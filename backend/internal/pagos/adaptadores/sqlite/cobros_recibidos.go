@@ -23,7 +23,8 @@ const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_exter
 	EXISTS (SELECT 1 FROM comprobante_fiscal fp WHERE fp.pago_id = cr.pago_id AND fp.tipo_cbte = 11 AND fp.cae IS NOT NULL),
 	CASE WHEN cr.estado = 'NoEsVenta' THEN (SELECT u.nombre FROM log_auditoria a JOIN usuario u ON u.id = a.usuario_id
 		WHERE a.entidad = 'cobro_recibido' AND a.entidad_id = cr.id AND a.accion = 'COBRO_NO_ES_VENTA' ORDER BY a.id DESC LIMIT 1) END,
-	(SELECT group_concat(e.venta_id) FROM cobro_ticket_espera e WHERE e.cobro_recibido_id = cr.id)`
+	(SELECT group_concat(e.venta_id) FROM cobro_ticket_espera e WHERE e.cobro_recibido_id = cr.id),
+	cr.monto_devuelto_centavos, (SELECT h.motivo FROM cobro_retencion h WHERE h.cobro_recibido_id = cr.id)`
 
 // joinFacturaCobro une la factura vigente (o, si no, la última) de cada cobro con una sola búsqueda por el índice
 // comprobante_fiscal_cobro (0032).
@@ -46,10 +47,12 @@ func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 		nombre, medio     sql.NullString
 		marcado           sql.NullString
 		retenido          sql.NullString
+		devuelto          int64
+		guardado          sql.NullString
 	)
 	if err := scan(&c.ID, &c.CuentaCobroID, &c.CuentaNombre, &c.IDExterno, &monto,
 		&fechaPago, &tipo, &estado, &pagoID, &e2e, &cre, &ticket, &cbteEstado, &cbteNumero, &cbteID, &cbteMonto,
-		&pv, &nombre, &medio, &c.VentaFacturada, &marcado, &retenido); err != nil {
+		&pv, &nombre, &medio, &c.VentaFacturada, &marcado, &retenido, &devuelto, &guardado); err != nil {
 		return dominio.CobroRecibido{}, err
 	}
 	if retenido.Valid {
@@ -62,6 +65,7 @@ func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 		}
 	}
 	c.NombrePagador, c.Medio, c.MarcadoPor = nombre.String, medio.String, marcado.String
+	c.MontoDevuelto, c.MotivoGuardado = dinero.Centavos(devuelto), dominio.MotivoARevisar(guardado.String)
 	c.OperacionID = strings.TrimPrefix(c.IDExterno, "mp:")
 	c.Monto = dinero.Centavos(monto)
 	c.Tipo = dominio.TipoCobroRecibido(tipo)
@@ -125,12 +129,12 @@ func (r *Repositorio) InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor,
 		e2e = sql.NullString{String: c.E2EFin, Valid: true}
 	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, e2e_fin, created_at, comision_real_centavos, nombre_pagador, medio)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
+		INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, e2e_fin, created_at, comision_real_centavos, nombre_pagador, medio, monto_devuelto_centavos)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)`,
 		c.CuentaCobroID, c.IDExterno, int64(c.Monto),
 		db.Fecha(c.FechaPago.UTC().Truncate(time.Millisecond)),
 		string(c.Tipo), string(c.Estado), c.PagoID, e2e,
-		db.Fecha(c.CreatedAt.UTC().Truncate(time.Millisecond)), comisionNull(c.ComisionReal), c.NombrePagador, c.Medio,
+		db.Fecha(c.CreatedAt.UTC().Truncate(time.Millisecond)), comisionNull(c.ComisionReal), c.NombrePagador, c.Medio, int64(c.MontoDevuelto),
 	)
 	if err != nil {
 		return dominio.CobroRecibido{}, false, fmt.Errorf("insertar cobro recibido: %w", err)
@@ -141,6 +145,36 @@ func (r *Repositorio) InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor,
 	}
 	guardado, _, err := r.cobroRecibidoPorWhere(ctx, tx, "cr.id = ?", id)
 	return guardado, true, err
+}
+
+// AnotarDevolucion guarda lo devuelto de un cobro (solo crece) y, si todavía se podía facturar solo, lo deja a revisar.
+func (r *Repositorio) AnotarDevolucion(ctx context.Context, tx db.Ejecutor, id int64, devuelto dinero.Centavos, ahora time.Time) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE cobro_recibido SET monto_devuelto_centavos = ?1
+		WHERE id = ?2 AND monto_devuelto_centavos < ?1`, int64(devuelto), id); err != nil {
+		return fmt.Errorf("anotar la devolución del cobro %d: %w", id, err)
+	}
+	return r.Retener(ctx, tx, id, dominio.MotivoDevuelto, ahora)
+}
+
+// Retener pasa un cobro Recibido a ARevisar y guarda por qué; con otro estado no hace nada.
+func (*Repositorio) Retener(ctx context.Context, tx db.Ejecutor, id int64, motivo dominio.MotivoARevisar, ahora time.Time) error {
+	res, err := tx.ExecContext(ctx, `UPDATE cobro_recibido SET estado = 'ARevisar' WHERE id = ? AND estado = 'Recibido'`, id)
+	if err != nil {
+		return fmt.Errorf("retener el cobro %d: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO cobro_retencion (cobro_recibido_id, motivo, created_at) VALUES (?, ?, ?)`,
+		id, string(motivo), db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("anotar la retención del cobro %d: %w", id, err)
+	}
+	return nil
+}
+
+// FacturasPedidas son los cobros con una factura pedida que el worker todavía no procesó.
+func (*Repositorio) FacturasPedidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error) {
+	return facturasPedidas(ctx, q)
 }
 
 // ListarCobrosRecibidos devuelve cobros recibidos ordenados del más reciente al más viejo.

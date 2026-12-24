@@ -76,6 +76,17 @@ func (e *entornoCobros) conFacturacion() *pubEspia {
 	return pub
 }
 
+// cerrarCaja pide las facturas que pediría el Cierre Z (ADR 0114).
+func (e *entornoCobros) cerrarCaja() {
+	e.t.Helper()
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+		_, err := e.svc.PedirFacturasDelCierre(e.ctx, tx)
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *entornoCobros) auditorias(accion string) int {
 	e.t.Helper()
 	return e.n(`SELECT count(*) FROM log_auditoria WHERE accion = ?`, accion)
@@ -193,6 +204,10 @@ func TestPollerPublicaEventoSoloSiElegible(t *testing.T) {
 		Operacion: "regular_payment", Monto: 100_000, Creado: desde.Add(2 * time.Minute), CollectorID: 100001}
 	e.mpPagos.pagos = []dominio.PagoMP{pago, viejo, otro}
 	cobros := e.consultar()
+	if n := len(pub.lista()); n != 0 {
+		t.Fatalf("al llegar: eventos = %d; quiero 0 (sale al Cierre Z)", n)
+	}
+	e.cerrarCaja()
 	ev := pub.lista()
 	if len(ev) != 1 || ev[0].tipo != servicio.EventoCobroRecibidoFacturacionPedida || ev[0].p.CobroID != cobros["3002"].ID || ev[0].p.Manual ||
 		ev[0].p.TopeCentavos == nil || *ev[0].p.TopeCentavos != topeFx {

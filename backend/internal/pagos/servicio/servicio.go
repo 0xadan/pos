@@ -93,8 +93,12 @@ type Repositorio interface {
 	PagosAnotadosPosibles(ctx context.Context, q db.Ejecutor, b dominio.BusquedaPagoAnotado) ([]dominio.CandidatoPagoAnotado, error)
 	VentaConOtroMonto(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) (*int64, error)
 	MarcarCobrosARevisar(ctx context.Context, tx db.Ejecutor, ids []int64) error
+	Retener(ctx context.Context, tx db.Ejecutor, id int64, motivo dominio.MotivoARevisar, ahora time.Time) error
+	AnotarDevolucion(ctx context.Context, tx db.Ejecutor, id int64, devuelto dinero.Centavos, ahora time.Time) error
+	FacturasPedidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error)
 	TicketsSinCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, desde, antesDe time.Time) ([]dominio.TicketEsperando, error)
 	RetenerPorTicket(ctx context.Context, tx db.Ejecutor, cobroID int64, tickets []dominio.TicketEsperando, ahora time.Time) error
+	TicketsPorCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, antesDe time.Time) ([]dominio.TicketEsperando, error)
 	TicketsDelCobro(ctx context.Context, q db.Ejecutor, cobroID int64) ([]dominio.TicketEsperando, error)
 	CobrosParaLaCaja(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]dominio.CobroRecibido, error)
 	CobroPorIDExterno(ctx context.Context, q db.Ejecutor, idExterno string) (dominio.CobroRecibido, bool, error)
@@ -140,6 +144,7 @@ type Servicio struct {
 	muPollCobros     sync.Mutex
 	ultimoPollCobros map[int64]time.Time
 	pubFacturacion   PublicadorEventos
+	proyectarTope    func(ctx context.Context, extra map[string]dinero.Centavos) ([]dominio.AvisoTope, error)
 	topeFacturacion  func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error)
 	exigeTope        dominio.ReglaTope // RN-09 (fiscal/dominio.ExigeIdentificacion); nil con tope > 0 = sobre el tope
 

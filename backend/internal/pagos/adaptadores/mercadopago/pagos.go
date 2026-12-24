@@ -36,6 +36,7 @@ type pagoRespuesta struct {
 	PaymentMethodID   string      `json:"payment_method_id"`
 	OperationType     string      `json:"operation_type"`
 	TransactionAmount json.Number `json:"transaction_amount"`
+	Refunded          json.Number `json:"transaction_amount_refunded"`
 	DateCreated       string      `json:"date_created"`
 	CollectorID       json.Number `json:"collector_id"`
 	ExternalReference string      `json:"external_reference"`
@@ -254,6 +255,15 @@ func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 	if err != nil {
 		return dominio.PagoMP{}, false
 	}
+	// Un devuelto ilegible cuenta como todo devuelto: no facturar de más (ADR 0114).
+	var devuelto dinero.Centavos
+	if r.Refunded != "" {
+		if d, err := dinero.ParsearPuntoExacto(string(r.Refunded)); err != nil {
+			devuelto = monto
+		} else {
+			devuelto = max(d, 0)
+		}
+	}
 	creado, err := time.Parse(time.RFC3339, r.DateCreated)
 	if err != nil {
 		return dominio.PagoMP{}, false
@@ -268,6 +278,6 @@ func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 		Creado: creado.UTC(), E2EID: r.PointOfInteraction.TransactionData.E2EID, CollectorID: collector,
 		ExternalReference: r.ExternalReference, OrderID: leerIDFlexible(r.Order.ID),
 		ComisionCentavos: leerComision(r.FeeDetails),
-		NombrePagador:    leerNombrePagador(r), Medio: leerMedio(r),
+		NombrePagador:    leerNombrePagador(r), Medio: leerMedio(r), Devuelto: devuelto,
 	}, true
 }

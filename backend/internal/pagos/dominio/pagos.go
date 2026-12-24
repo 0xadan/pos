@@ -31,6 +31,8 @@ type PagoMP struct {
 	// nunca va a los logs ni al asistente de IA (ADR 0100).
 	NombrePagador string
 	Medio         string
+	// Devuelto es lo devuelto del pago (transaction_amount_refunded); con algo devuelto no se factura solo (ADR 0114).
+	Devuelto dinero.Centavos
 }
 
 // FiltroPagos acota la búsqueda de pagos.

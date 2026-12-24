@@ -892,3 +892,39 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `GET /api/diagnostico` y el diagnóstico impreso: `detalle` es una respuesta corta; el detalle técnico queda en `pos-server diagnostico`.
 - Asistente: la instrucción pide negritas (`**…**`) para números y productos, y nada más de Markdown.
 
+
+## Facturas de cobros recibidos al Cierre Z (T-NUE-104, RF-81, RF-20, RN-23, ADR 0114)
+
+**Backend hecho; falta conectar la pantalla.**
+
+### `GET /api/cobros-recibidos/cierre-z`
+Qué pasaría si se cerrara ahora. Solo lee. Permisos: los del Cierre Z (Dueño y Cajero). Sin cuerpo ni parámetros. No pide turno abierto ni internet.
+
+Respuesta 200:
+```json
+{
+  "se_facturan":  {"cantidad": 2, "monto_centavos": 470000, "cuentas": [ {"cuenta_cobro_id": 1, "cuenta_nombre": "MP",
+                   "cantidad": 2, "monto_centavos": 470000, "cobros": [ {"...": "mismos campos que GET /api/cobros-recibidos"} ]} ]},
+  "a_revisar":    {"cantidad": 1, "monto_centavos": 80000, "cuentas": [ {"...": "", "cobros": [ {"motivo_a_revisar": "pago_anotado",
+                   "pago_anotado": {}, "venta_sugerida": null, "tickets": [], "candidatos": [ {"...": "igual que el 409 pago_anotado"} ]} ]} ]},
+  "sin_facturar": {"cantidad": 0, "monto_centavos": 0, "cuentas": [ {"motivo": "cuenta_apagada | antes_de_activar"} ]},
+  "ya_pedidas":   {"cantidad": 0, "monto_centavos": 0, "cuentas": []},
+  "tope": [ {"cuit": "20123456786", "razon_social": "Almacén", "nivel_ahora": "amarilla", "nivel_despues": "superado"} ]
+}
+```
+- `cantidad` y `monto_centavos` cuentan todo; `cobros` lista como mucho 200 por grupo.
+- `a_revisar`: los que el cierre va a apartar y los que ya estaban, de cualquier día.
+- `candidatos` solo con `pago_anotado`. `nombre_pagador` es el corto (ADR 0100).
+- `tope`: un renglón por CUIT con algo en `se_facturan` o `ya_pedidas`. Niveles: `sin_tope`, `normal`, `amarilla`, `roja`, `superado`. No frena nada.
+- Errores: solo los generales (401, 403, 500).
+
+### `POST /api/caja/turno/cierre-z`
+Mismo pedido y errores de antes. La respuesta suma `"facturas_de_cobros": {"pedidas": 2, "monto_centavos": 470000, "a_revisar": 1}` (`a_revisar`: los que apartó este cierre). Las facturas salen después, por su cola.
+
+### `GET /api/cobros-recibidos`
+- Motivo nuevo `devuelto` en `motivo_a_revisar` (texto sugerido: «Mercado Pago devolvió plata de este cobro»).
+- Campo nuevo `monto_devuelto_centavos` (se omite en 0).
+- `pago_anotado` ahora usa el mismo criterio que «Facturar» (cualquier cuenta y medio digital).
+- Con la llave prendida un cobro `Recibido` ya no está «por facturarse»: se factura al cerrar la caja. Cambiar los textos que digan «se factura solo».
+
+Sin avisos nuevos por `/ws`: la pantalla vuelve a pedir la lista después del cierre.

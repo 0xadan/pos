@@ -18,9 +18,20 @@ const columnasTicket = `v.id, v.numero_ticket, v.created_at, v.total_final_centa
 // TicketsSinCobrar son los tickets en espera o abiertos en la caja con ese total, creados en [desde, antesDe). Sin los que
 // ya esperan una transferencia: si es en esta cuenta la confirma ese cobro, y si es en otra, esta plata no es suya.
 func (*Repositorio) TicketsSinCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, desde, antesDe time.Time) ([]dominio.TicketEsperando, error) {
+	return ticketsAbiertos(ctx, q, `v.total_final_centavos = ?1`, monto, desde, antesDe)
+}
+
+// TicketsPorCobrar suma a los de TicketsSinCobrar los que tienen una parte paga y les falta justo ese monto (ADR 0114).
+func (*Repositorio) TicketsPorCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, antesDe time.Time) ([]dominio.TicketEsperando, error) {
+	return ticketsAbiertos(ctx, q, `(v.total_final_centavos = ?1 OR v.total_final_centavos - (SELECT COALESCE(SUM(a.monto_centavos), 0)
+		FROM intento_cobro a WHERE a.venta_id = v.id AND a.estado = 'Aprobado'
+		AND NOT EXISTS (SELECT 1 FROM devolucion_tramo d WHERE d.intento_id = a.id)) = ?1)`, monto, time.Time{}, antesDe)
+}
+
+func ticketsAbiertos(ctx context.Context, q db.Ejecutor, porMonto string, monto dinero.Centavos, desde, antesDe time.Time) ([]dominio.TicketEsperando, error) {
 	return leerTickets(q.QueryContext(ctx, `SELECT `+columnasTicket+` FROM venta v
-		WHERE v.estado IN ('EnCurso', 'Pausada', 'EsperandoPago') AND v.total_final_centavos = ?
-		AND v.created_at >= ? AND v.created_at < ?
+		WHERE v.estado IN ('EnCurso', 'Pausada', 'EsperandoPago') AND `+porMonto+`
+		AND v.created_at >= ?2 AND v.created_at < ?3
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.medio = 'TRANSFERENCIA'
 			AND i.estado IN ('Creado', 'EsperandoPago'))
 		ORDER BY v.created_at, v.id`, int64(monto), db.Fecha(desde), db.Fecha(antesDe)))
@@ -71,7 +82,7 @@ func leerTickets(filas *sql.Rows, err error) ([]dominio.TicketEsperando, error) 
 // pagados en [desde, hasta] y no marcados «No es venta».
 func (*Repositorio) CobrosParaLaCaja(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]dominio.CobroRecibido, error) {
 	return listarCobros(ctx, q, []string{"cr.cuenta_cobro_id = ?", "cr.monto_centavos = ?", "cr.fecha_pago BETWEEN ? AND ?",
-		"cr.pago_id IS NULL", "cr.estado <> 'NoEsVenta'", "cr.tipo IN ('TRANSFERENCIA_CVU', 'ENVIO_MP')"},
+		"cr.pago_id IS NULL", "cr.estado <> 'NoEsVenta'", "cr.monto_devuelto_centavos = 0", "cr.tipo IN ('TRANSFERENCIA_CVU', 'ENVIO_MP')"},
 		[]any{cuentaID, int64(monto), db.Fecha(desde), db.Fecha(hasta)}, 50)
 }
 

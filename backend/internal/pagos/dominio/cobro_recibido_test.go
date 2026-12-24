@@ -413,3 +413,16 @@ func TestEmparejarTransferenciaManual(t *testing.T) {
 		})
 	}
 }
+
+// RN-23 (ADR 0114): un pago devuelto en parte se guarda a revisar, nunca como listo para facturar.
+func TestClasificarPagoRecibido_Devuelto(t *testing.T) {
+	p := dominio.PagoMP{ID: 1, Estado: "approved", Detalle: "partially_refunded", TipoPago: "bank_transfer", MedioPago: "cvu",
+		Operacion: "account_fund", Monto: 1_000, CollectorID: 7, Devuelto: 1}
+	if tipo, estado, ok := dominio.ClasificarPagoRecibido(p, 7); !ok || tipo != dominio.TipoCobroTransferenciaCVU || estado != dominio.CobroRecibidoARevisar {
+		t.Errorf("devuelto en parte = %s %s %v", tipo, estado, ok)
+	}
+	p.Estado = "refunded"
+	if _, _, ok := dominio.ClasificarPagoRecibido(p, 7); ok {
+		t.Error("un pago que no está aprobado no se guarda")
+	}
+}

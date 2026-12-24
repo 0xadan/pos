@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	contabilidad "pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/pagos/adaptadores/falso"
 	"pos/backend/internal/pagos/adaptadores/sqlite"
 	pagosusuarios "pos/backend/internal/pagos/adaptadores/usuarios"
@@ -145,7 +146,7 @@ func nuevoEntornoCobros(t *testing.T) *entornoCobros {
 		t.Fatal(err)
 	}
 	repo := sqlite.NuevoRepositorio(b).ConCifrador(cif)
-	acciones := append(servicio.Acciones(), usuarios.Acciones()...)
+	acciones := append(append(servicio.Acciones(), usuarios.Acciones()...), contabilidad.Acciones()...)
 	aud := auditoria.NuevoServicio(r, b, acciones...)
 	hash := usuarios.NuevoHasheador(cifrado.ClaveAleatoria(), cifrado.ParametrosArgon2{MemoriaKiB: 64, Pasadas: 1, Hilos: 1})
 	usu := usuarios.NuevoServicio(b, r, hash, aud)

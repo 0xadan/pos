@@ -147,9 +147,9 @@ func TestConfigurarFacturacion_RelecturaEnTxNoReiniciaDesde(t *testing.T) {
 	}
 }
 
-// RN-23 RN-19 ADR 0047 (T4): un cobro nuevo con fecha_pago de hace 6 días en cuenta activa se encola igual: el worker lo pasa a
-// ARevisar con motivo «vencido» (no queda Recibido en silencio).
-func TestPollerEncolaCobroNuevoVencido(t *testing.T) {
+// RN-23 RN-19 ADR 0114: un cobro con fecha_pago de hace 6 días en cuenta activa no se factura: el cierre lo deja a
+// revisar con motivo «vencido» (no queda Recibido en silencio).
+func TestCierreCobroVencidoARevisar(t *testing.T) {
 	e := nuevoEntornoCobros(t)
 	pub := e.conFacturacion()
 	if _, _, err := e.svc.ConfigurarCobrosCuenta(e.ctx, e.cuentaMP, true, true, pin); err != nil {
@@ -159,9 +159,9 @@ func TestPollerEncolaCobroNuevoVencido(t *testing.T) {
 	e.sql(`UPDATE cuenta_cobro SET facturar_desde = ? WHERE id = ?`, db.Fecha(e.reloj.Ahora().Add(-240*time.Hour)), e.cuentaMP)
 	e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(3101, 100_000, e.reloj.Ahora().Add(-144*time.Hour))}
 	c := e.consultar()["3101"]
-	ev := pub.lista()
-	if len(ev) != 1 || ev[0].tipo != servicio.EventoCobroRecibidoFacturacionPedida || ev[0].p.CobroID != c.ID {
-		t.Errorf("eventos = %+v; quiero uno para el cobro vencido %d", ev, c.ID)
+	e.cerrarCaja()
+	if ev := pub.lista(); len(ev) != 0 || e.estadoCobro(c.ID) != "ARevisar" {
+		t.Errorf("eventos = %+v, estado %s; quiero ninguno y ARevisar", ev, e.estadoCobro(c.ID))
 	}
 }
 

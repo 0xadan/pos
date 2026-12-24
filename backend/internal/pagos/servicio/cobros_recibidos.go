@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"slices"
 	"strconv"
@@ -423,12 +424,22 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 				Medio:         medioDeCobro(tipo, p.Medio),
 				CreatedAt:     ahora,
 				ComisionReal:  p.ComisionCentavos,
+				MontoDevuelto: p.Devuelto,
 			})
 			if err != nil {
 				return err
 			}
 			if creado {
 				nuevos = append(nuevos, guardado)
+				if p.Devuelto > 0 {
+					if err := s.repo.Retener(dbCtx, tx, guardado.ID, dominio.MotivoDevuelto, ahora); err != nil {
+						return err
+					}
+				}
+			} else if p.Devuelto > guardado.MontoDevuelto {
+				if err := s.repo.AnotarDevolucion(dbCtx, tx, guardado.ID, p.Devuelto, ahora); err != nil {
+					return err
+				}
 			}
 		}
 		if len(nuevos) > 0 {
@@ -448,7 +459,7 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 			if err := s.retenerPorTicket(dbCtx, tx, cuentaID, nuevos, ahora); err != nil {
 				return err
 			}
-			if err := s.publicarFacturacionNuevos(dbCtx, tx, cuentaID, nuevos, ahora); err != nil {
+			if err := s.apartarDudosos(dbCtx, tx, cuentaID, nuevos, ahora); err != nil {
 				return err
 			}
 		}
@@ -766,9 +777,9 @@ func (s *Servicio) CobroPorIDExterno(ctx context.Context, idExterno string) (c d
 	return c, ok, err
 }
 
-// publicarFacturacionNuevos pide la factura automática (RN-23) de los cobros nuevos que cumplen, en la misma
-// transacción del poller y después del emparejamiento manual (RN-23.3). El tope y el plazo los verifica el worker.
-func (s *Servicio) publicarFacturacionNuevos(ctx context.Context, tx db.Ejecutor, cuentaID int64, nuevos []dominio.CobroRecibido, ahora time.Time) error {
+// apartarDudosos deja a revisar, al llegar, los cobros nuevos que se facturarían solos pero pueden ser un pago ya anotado
+// o el de una transferencia que la caja está esperando. No pide ninguna factura: eso lo hace el Cierre Z (ADR 0114).
+func (s *Servicio) apartarDudosos(ctx context.Context, tx db.Ejecutor, cuentaID int64, nuevos []dominio.CobroRecibido, ahora time.Time) error {
 	if s.pubFacturacion == nil {
 		return nil
 	}
@@ -800,17 +811,13 @@ func (s *Servicio) publicarFacturacionNuevos(ctx context.Context, tx db.Ejecutor
 				return err
 			}
 			nuevos[i].Estado = dominio.CobroRecibidoARevisar
-			continue
-		}
-		if err := s.publicarFacturacionCobro(ctx, tx, c.ID, false); err != nil {
-			return err
 		}
 	}
 	return nil
 }
 
-// completarMotivos deriva por qué un cobro ARevisar no se facturó solo (RN-23), con la configuración vigente
-// (el motivo no se guarda: es lo que decidiría el worker hoy; ver ADR 0047).
+// completarMotivos deriva por qué un cobro ARevisar no se facturó solo (RN-23): primero lo que hoy lo haría dudoso, después
+// lo que se guardó al retenerlo y por último la configuración vigente (ADR 0047 y 0114).
 func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros []dominio.CobroRecibido, cuentas []dominio.CuentaCobro) {
 	var tope dinero.Centavos
 	if p := s.topeCongelado(ctx, q); p != nil {
@@ -824,55 +831,55 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 	}
 	ahora := s.ahora()
 	for i, c := range cobros {
-		if c.Estado == dominio.CobroRecibidoARevisar {
-			if pago, err := s.pagoAnotadoDe(ctx, q, c); err == nil && pago != nil {
-				cobros[i].MotivoARevisar = dominio.MotivoPagoAnotado
-				if d, err := s.repo.DatosPagoAnotado(ctx, q, pago.ID); err == nil {
-					cobros[i].PagoAnotado = &d
-				}
-				continue
+		if c.Estado != dominio.CobroRecibidoARevisar {
+			continue
+		}
+		if c.MontoDevuelto > 0 {
+			cobros[i].MotivoARevisar = dominio.MotivoDevuelto
+			continue
+		}
+		if c.PagoID == nil {
+			d, err := s.dudaDe(ctx, q, c)
+			if err != nil {
+				slog.WarnContext(ctx, "pagos: no se pudo saber por qué un cobro está a revisar", "cobro_recibido_id", c.ID, "error", err)
 			}
-			if c.PagoID == nil && len(c.RetenidoPor) > 0 {
+			exacto := slices.ContainsFunc(d.anotados, func(a dominio.CandidatoPagoAnotado) bool { return a.Monto == c.Monto })
+			switch {
+			// Los tickets por los que se frenó se siguen mostrando aunque ya no estén.
+			case len(c.RetenidoPor) > 0 && !exacto:
 				cobros[i].MotivoARevisar = dominio.MotivoTicketEnEspera
 				if t, err := s.repo.TicketsDelCobro(ctx, q, c.ID); err == nil {
 					cobros[i].Tickets = t
 				}
 				continue
-			}
-			if c.PagoID == nil {
-				if hay, err := s.repo.CobroAbiertoPara(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes); err == nil && hay {
-					cobros[i].MotivoARevisar = dominio.MotivoCobroAbierto
-					continue
+			case d.motivo == dominio.MotivoPagoAnotado:
+				cobros[i].MotivoARevisar = d.motivo
+				if p, err := s.repo.DatosPagoAnotado(ctx, q, d.anotados[0].PagoID); err == nil {
+					cobros[i].PagoAnotado = &p
 				}
-				t, err := s.repo.VentaConOtroMonto(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago.Add(-margenOtraVenta), c.FechaPago.Add(margenOtraVenta))
-				if err == nil && t != nil {
-					cobros[i].MotivoARevisar, cobros[i].VentaSugerida = dominio.MotivoMontoDistintoVenta, t
-					continue
-				}
+				continue
+			case d.motivo == dominio.MotivoCobroAbierto || d.motivo == dominio.MotivoMontoDistintoVenta:
+				cobros[i].MotivoARevisar, cobros[i].VentaSugerida = d.motivo, d.venta
+				continue
+			case c.MotivoGuardado != "":
+				cobros[i].MotivoARevisar = c.MotivoGuardado
+				continue
 			}
-			_, cobros[i].MotivoARevisar = dominio.ElegibleRN23(c, cfgs[c.CuentaCobroID], tope, s.exigeTope, ahora)
-			if cobros[i].MotivoARevisar == dominio.MotivoNinguno {
-				// El worker también manda a ARevisar si el CUIT ya no habilita el rubro (AD-4).
-				cfg, cuit := cfgs[c.CuentaCobroID], cuits[c.CuentaCobroID]
-				if cfg.RubroID > 0 {
-					if ok, err := s.repo.RubroHabilitado(ctx, q, cuit, cfg.RubroID); err == nil && !ok {
-						cobros[i].MotivoARevisar = dominio.MotivoRubroNoHabilitado
-					}
+		}
+		_, cobros[i].MotivoARevisar = dominio.ElegibleRN23(c, cfgs[c.CuentaCobroID], tope, s.exigeTope, ahora)
+		if cobros[i].MotivoARevisar == dominio.MotivoNinguno {
+			// El worker también manda a ARevisar si el CUIT ya no habilita el rubro (AD-4).
+			cfg, cuit := cfgs[c.CuentaCobroID], cuits[c.CuentaCobroID]
+			if cfg.RubroID > 0 {
+				if ok, err := s.repo.RubroHabilitado(ctx, q, cuit, cfg.RubroID); err == nil && !ok {
+					cobros[i].MotivoARevisar = dominio.MotivoRubroNoHabilitado
 				}
 			}
 		}
 	}
 }
 
-// pagoAnotadoDe devuelve el primer pago anotado a mano que puede ser el cobro; nil si no hay.
-func (s *Servicio) pagoAnotadoDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) (*dominio.PagoTransferenciaManual, error) {
-	pagos, err := s.repo.PagosTransferenciaManualPendientes(ctx, q, c.CuentaCobroID)
-	if err != nil {
-		return nil, err
-	}
-	i := slices.IndexFunc(pagos, func(p dominio.PagoTransferenciaManual) bool { return p.EsCandidato(c, s.ventanaVinculo.Amplia()) })
-	if i < 0 {
-		return nil, nil
-	}
-	return &pagos[i], nil
+// pagosAnotadosDe son los pagos anotados a mano que pueden ser el cobro (los mismos que avisa «Facturar», ADR 0111).
+func (s *Servicio) pagosAnotadosDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) ([]dominio.CandidatoPagoAnotado, error) {
+	return s.repo.PagosAnotadosPosibles(ctx, q, dominio.BusquedaDe(c, s.ahora(), s.configCobrosRecibidos()))
 }

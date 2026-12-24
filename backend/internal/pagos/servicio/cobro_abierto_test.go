@@ -45,6 +45,7 @@ func TestPoller_ConEsperaAbiertaNoFactura(t *testing.T) {
 			e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(2001, monto, ahora), ingresoCVU(2002, monto+100, ahora)}
 			e.reloj.Avanzar(time.Minute)
 			cobros := e.consultar()
+			e.cerrarCaja()
 			c := cobros["2001"]
 			if c.Estado != dominio.CobroRecibidoARevisar || c.MotivoARevisar != dominio.MotivoCobroAbierto {
 				t.Fatalf("cobro igual al esperado = %s/%s; quiero ARevisar/cobro_abierto", c.Estado, c.MotivoARevisar)

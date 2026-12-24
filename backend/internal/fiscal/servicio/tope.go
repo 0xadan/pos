@@ -291,6 +291,40 @@ func (s *Servicio) ResumenTopesAl(ctx context.Context, al time.Time) (ResumenTop
 	return r, nil
 }
 
+// ProyeccionNivel es cómo queda el tope de un CUIT si además se factura un importe.
+type ProyeccionNivel struct {
+	CUIT, RazonSocial        string
+	NivelAhora, NivelDespues dominio.NivelTope
+}
+
+// ProyectarTope dice el nivel de cada CUIT de extra, hoy y con esos importes sumados (RN-02, ADR 0112 y 0114).
+func (s *Servicio) ProyectarTope(ctx context.Context, extra map[string]dinero.Centavos) ([]ProyeccionNivel, error) {
+	var c calculoTope
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		c, err = s.calcular(ctx, q)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	var out []ProyeccionNivel
+	for _, x := range c.cuits {
+		monto := extra[x.CUIT]
+		if monto <= 0 {
+			continue
+		}
+		var tope dinero.Centavos
+		if x.TopeAnualCentavos != nil {
+			tope = *x.TopeAnualCentavos
+		}
+		despues, err := dominio.EstadoTope(x.Facturado, x.EnTramite+monto, tope, 1)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ProyeccionNivel{CUIT: x.CUIT, RazonSocial: x.RazonSocial, NivelAhora: x.Estado.Nivel, NivelDespues: despues.Nivel})
+	}
+	return out, nil
+}
+
 // SugerenciaTope es la sugerencia para el cobro; lee con el ejecutor de quien llama.
 func (s *Servicio) SugerenciaTope(ctx context.Context, q db.Ejecutor) (SugerenciaTope, error) {
 	c, err := s.calcular(ctx, q)

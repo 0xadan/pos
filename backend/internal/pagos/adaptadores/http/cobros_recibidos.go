@@ -32,6 +32,7 @@ type cobroRecibidoSalida struct {
 	Medio             string                  `json:"medio,omitempty"`
 	VentaFacturada    *bool                   `json:"venta_facturada,omitempty"`
 	MarcadoPor        string                  `json:"marcado_por,omitempty"`
+	MontoDevuelto     int64                   `json:"monto_devuelto_centavos,omitempty"`
 	VentaSugerida     *int64                  `json:"venta_sugerida,omitempty"`
 	PagoAnotado       *pagoAnotadoSalida      `json:"pago_anotado,omitempty"`
 	Tickets           []ticketEsperandoSalida `json:"tickets,omitempty"`
@@ -91,6 +92,7 @@ func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
 	}
 	return cobroRecibidoSalida{
 		Tickets:       tickets,
+		MontoDevuelto: int64(c.MontoDevuelto),
 		NombrePagador: c.NombrePagador, Medio: c.Medio, VentaFacturada: facturada, MarcadoPor: c.MarcadoPor,
 		VentaSugerida: c.VentaSugerida, PagoAnotado: anotado,
 		ID:                c.ID,
@@ -304,8 +306,14 @@ type facturaPagoSalida struct {
 
 // responderPagoAnotado es el 409 pago_anotado con la lista de pagos que pueden ser el cobro.
 func responderPagoAnotado(w http.ResponseWriter, e *dominio.PagoAnotadoError) {
-	lista := make([]candidatoPagoSalida, 0, len(e.Candidatos))
-	for _, c := range e.Candidatos {
+	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+		"codigo": dominio.ErrCobroYaAnotado.Codigo, "mensaje": dominio.ErrCobroYaAnotado.Mensaje, "candidatos": salidaCandidatos(e.Candidatos),
+	}})
+}
+
+func salidaCandidatos(candidatos []dominio.CandidatoPagoAnotado) []candidatoPagoSalida {
+	lista := make([]candidatoPagoSalida, 0, len(candidatos))
+	for _, c := range candidatos {
 		s := candidatoPagoSalida{PagoID: c.PagoID, FechaHora: c.Fecha.UTC().Format(time.RFC3339), Medio: c.Medio,
 			MontoCentavos: int64(c.Monto), CuentaCobroID: c.CuentaCobroID, Cuenta: c.Cuenta,
 			VentaNumeroTicket: c.VentaTicket, CobroDeCuenta: c.DeCuenta, Cliente: c.Cliente}
@@ -314,9 +322,68 @@ func responderPagoAnotado(w http.ResponseWriter, e *dominio.PagoAnotadoError) {
 		}
 		lista = append(lista, s)
 	}
-	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
-		"codigo": dominio.ErrCobroYaAnotado.Codigo, "mensaje": dominio.ErrCobroYaAnotado.Mensaje, "candidatos": lista,
-	}})
+	return lista
+}
+
+type cobroCierreSalida struct {
+	cobroRecibidoSalida
+	Candidatos []candidatoPagoSalida `json:"candidatos,omitempty"`
+}
+
+type cuentaCierreSalida struct {
+	CuentaCobroID int64               `json:"cuenta_cobro_id"`
+	CuentaNombre  string              `json:"cuenta_nombre"`
+	Motivo        string              `json:"motivo,omitempty"`
+	Cantidad      int                 `json:"cantidad"`
+	MontoCentavos int64               `json:"monto_centavos"`
+	Cobros        []cobroCierreSalida `json:"cobros"`
+}
+
+type grupoCierreSalida struct {
+	Cantidad      int                  `json:"cantidad"`
+	MontoCentavos int64                `json:"monto_centavos"`
+	Cuentas       []cuentaCierreSalida `json:"cuentas"`
+}
+
+type avisoTopeSalida struct {
+	CUIT         string `json:"cuit"`
+	RazonSocial  string `json:"razon_social"`
+	NivelAhora   string `json:"nivel_ahora"`
+	NivelDespues string `json:"nivel_despues"`
+}
+
+func salidaGrupoCierre(g dominio.GrupoCierre) grupoCierreSalida {
+	out := grupoCierreSalida{Cantidad: g.Cantidad, MontoCentavos: int64(g.Monto), Cuentas: []cuentaCierreSalida{}}
+	for _, c := range g.Cuentas {
+		cuenta := cuentaCierreSalida{CuentaCobroID: c.CuentaCobroID, CuentaNombre: c.CuentaNombre, Motivo: string(c.Motivo),
+			Cantidad: c.Cantidad, MontoCentavos: int64(c.Monto), Cobros: []cobroCierreSalida{}}
+		for _, x := range c.Cobros {
+			s := cobroCierreSalida{cobroRecibidoSalida: salidaCobro(x.Cobro)}
+			if len(x.Candidatos) > 0 {
+				s.Candidatos = salidaCandidatos(x.Candidatos)
+			}
+			cuenta.Cobros = append(cuenta.Cobros, s)
+		}
+		out.Cuentas = append(out.Cuentas, cuenta)
+	}
+	return out
+}
+
+// vistaPreviaCierre dice qué cobros recibidos se van a facturar si se cierra la caja ahora (RN-23, ADR 0114). Solo lee.
+func (m *manejador) vistaPreviaCierre(w http.ResponseWriter, r *http.Request) {
+	v, err := m.svc.VistaPreviaCierre(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	tope := []avisoTopeSalida{}
+	for _, t := range v.Tope {
+		tope = append(tope, avisoTopeSalida{CUIT: t.CUIT, RazonSocial: t.RazonSocial, NivelAhora: t.NivelAhora, NivelDespues: t.NivelDespues})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
+		"se_facturan": salidaGrupoCierre(v.SeFacturan), "a_revisar": salidaGrupoCierre(v.ARevisar),
+		"sin_facturar": salidaGrupoCierre(v.SinFacturar), "ya_pedidas": salidaGrupoCierre(v.YaPedidas), "tope": tope,
+	})
 }
 
 func (m *manejador) noEsVentaCobro(w http.ResponseWriter, r *http.Request) {
