@@ -309,7 +309,9 @@
   {#if verCosto}
     <div class="flex flex-col gap-2" data-testid="calcular-desde-costo">
       <h4 class="sr-only">Calcular desde el costo</h4>
-      <div class="grid grid-cols-[minmax(0,.9fr)_minmax(0,1.5fr)_minmax(0,.8fr)] items-start gap-2.5 max-[1279px]:grid-cols-2">
+      <!-- En una columna angosta, de a dos: así el margen con decimales no se corta. -->
+      <div class="@container">
+      <div class="grid grid-cols-[minmax(0,.95fr)_minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-2.5 @max-[300px]:grid-cols-2">
         <div class="flex min-w-0 flex-col gap-0.75">
           <label class="truncate text-minimo font-semibold text-tinta-suave" for="prod-costo">{pesable ? 'Costo por kg' : 'Costo'}</label>
           <CampoConUnidad diseno="base" id="prod-costo" bind:valor={campos.costo} sufijo="$" importe placeholder="0" alEditar={() => void recalcular()} />
@@ -332,6 +334,7 @@
           <label class="truncate text-minimo font-semibold text-tinta-suave" for="prod-margen-calculo">Margen</label>
           <CampoConUnidad diseno="base" id="prod-margen-calculo" bind:valor={margen} sufijo="%" alEditar={() => void recalcular()} />
         </div>
+      </div>
       </div>
       {#if errorCalculo}
         <p class="m-0 text-minimo font-semibold text-error" role="alert" data-testid="precio-calculo-error">✕ {errorCalculo}</p>

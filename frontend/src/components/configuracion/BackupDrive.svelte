@@ -244,17 +244,18 @@
 
   const esDeDisco = (b: Backup): boolean => /disco|space|ENOSPC/i.test(b.error)
 
-  function estadoDe(b: Backup): { tono: TonoEstado; texto: string } {
+  function estadoDe(b: Backup): { tono: TonoEstado; texto: string; clase?: string } {
     if (b.estado === 'SIN_FRASE') return { tono: 'error', texto: 'No se guardó: falta la contraseña' }
     if (b.estado === 'FALLIDO') return { tono: 'error', texto: esDeDisco(b) ? 'No se guardó: disco lleno' : 'No se guardó' }
     switch (b.subida?.estado) {
       case 'SUBIENDO':
-        return { tono: 'espera', texto: `Subiendo… ${b.subida.progresoPb == null ? '—' : `${Math.floor(b.subida.progresoPb / 100)} %`}` }
+        // En marcha, no es una advertencia: gris (lámina H-Copias-de-seguridad).
+        return { tono: 'espera', clase: 'text-tinta-suave!', texto: `Subiendo… ${b.subida.progresoPb == null ? '—' : `${Math.floor(b.subida.progresoPb / 100)} %`}` }
       case 'PENDIENTE':
         return { tono: 'espera', texto: 'Esperando para subir' }
       case 'ERROR': {
         const motivo = motivoSubida(b.subida.ultimoError)
-        return { tono: 'error', texto: motivo ? `No se subió: ${motivo.charAt(0).toLowerCase()}${motivo.slice(1)}` : 'No se subió' }
+        return { tono: 'error', texto: motivo ? `No se subió: ${motivo.startsWith('Google') || motivo.startsWith('Drive') ? motivo : motivo.charAt(0).toLowerCase() + motivo.slice(1)}` : 'No se subió' }
       }
       case 'SUBIDO':
         return { tono: 'listo', texto: 'Subida a Google Drive' }
@@ -270,7 +271,8 @@
   {:else if c.id === 'tamano'}{b.estado === 'CREADO' ? tamano(b.tamanoBytes) : '—'}
   {:else if c.id === 'estado'}
     {@const e = estadoDe(b)}
-    <span title={e.texto}><Estado tono={e.tono} texto={e.texto} testid="backup-insignia" /></span>
+    <!-- El motivo se lee entero: si no entra en un renglón, sigue en otro. -->
+    <Estado tono={e.tono} texto={e.texto} testid="backup-insignia" class="leading-tight whitespace-normal! [&>span]:whitespace-normal! {e.clase ?? ''}" />
   {:else if b.subida?.estado === 'ERROR'}
     <Boton tamano="renglon" disabled={ocupado} onclick={() => void reintentar(b.id)}>Reintentar</Boton>
   {:else if b.estado === 'FALLIDO' && esDeDisco(b)}

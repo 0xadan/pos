@@ -53,6 +53,26 @@ test('nota: se guarda, y queda en la ficha', async ({ page }) => {
   await expect(campo(page)).toHaveValue(NOTA)
 })
 
+// Un margen con decimales entra en su campo.
+test('ficha: el margen con decimales no se corta', async ({ page }) => {
+  await entrar(page)
+  const margen = page.locator('#prod-margen-calculo')
+  await margen.evaluate((i: HTMLInputElement) => (i.value = '39,96'))
+  expect(await margen.evaluate((i) => i.scrollWidth <= i.clientWidth)).toBe(true)
+})
+
+// RF-36: la ventana «Hay cambios sin guardar» muestra la nota nueva, no la palabra «cambiada».
+test('nota: al salir sin guardar se ve la nota nueva', async ({ page }) => {
+  await entrar(page)
+  await campo(page).fill('Vence 05/2027')
+  await page.evaluate(() => (location.hash = '#/ofertas'))
+  const ventana = page.getByRole('dialog', { name: 'Hay cambios sin guardar' })
+  await expect(ventana).toContainText('Vence 05/2027')
+  await expect(ventana).not.toContainText('cambiada')
+  await ventana.getByRole('button', { name: 'Descartar los cambios' }).click()
+  expect(await notaApi(page)).toBe(NOTA)
+})
+
 // RF-36: «Para revisar» › «Con nota de vencimiento» deja el producto en la lista.
 test('nota: el filtro «Con nota de vencimiento» lo muestra', async ({ page }) => {
   await abrirEmparejada(page)

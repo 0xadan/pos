@@ -93,11 +93,12 @@
   const zona = 'America/Argentina/Buenos_Aires'
   const ultimaPrueba = $derived.by(() => {
     if (probado) return `hoy ${probado}`
-    if (!f?.probadoEn) return '—'
+    if (!f?.probadoEn) return ''
     const d = new Date(f.probadoEn)
     const hora = d.toLocaleTimeString('es-AR', { timeZone: zona, hour: '2-digit', minute: '2-digit', hour12: false })
     return fecha.format(d) === fecha.format(new Date()) ? `hoy ${hora}` : `el ${fecha.format(d)} ${hora}`
   })
+  const textoPrueba = $derived(ultimaPrueba ? `Probado ${ultimaPrueba}` : 'Todavía no se probó')
   const produccion = $derived((entornoVisto || entorno) === 'produccion')
   const faltaPv = $derived(f !== undefined && f.puntoVenta === null)
   // El punto de venta que falta se pide arriba solo con el certificado sano; si el panel de arriba está ocupado con el
@@ -256,7 +257,7 @@
         <div>{@render cargar('Renovar el certificado', true)}</div>
       {:else}
         {#if faltaPv}
-          {#if probado}<Aviso tipo="listo" titulo="Conectado con ARCA{produccion ? ', en Producción' : ' en Modo prueba'}." />{/if}
+          {#if probado && !falloPrueba}<Aviso tipo="listo" titulo="Conectado con ARCA{produccion ? ', en Producción' : ' en Modo prueba'}." />{/if}
           <Aviso tipo="atencion" titulo="Falta el punto de venta." texto="Sin él, los pagos digitales de este negocio no se facturan." />
           <div class="flex items-end gap-2">
             <Campo class="w-40" rotulo="Punto de venta" inputmode="numeric" bind:value={v.pv} error={errores.puntoVenta} />
@@ -264,10 +265,10 @@
           </div>
           <p class="m-0 text-detalle text-tinta-suave">Es el que diste de alta en ARCA como «Factura electrónica – Web services».</p>
         {:else if !produccion}
-          <Aviso tipo="info" titulo="Conectado con ARCA en Modo prueba." texto="Las facturas no son reales. Sirve para probar antes de empezar." />
+          {#if !falloPrueba}<Aviso tipo="info" titulo="Conectado con ARCA en Modo prueba." texto="Las facturas no son reales. Sirve para probar antes de empezar." />{/if}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="cuit-certificado">Pasar a Producción se hace una sola vez, al instalar. Si ves esto en el local, avisá a quien te instaló el sistema.</p>
-        {:else}
-          <Aviso tipo="listo" titulo="Conectado con ARCA, en Producción." testid="cuit-certificado" texto="Probado {ultimaPrueba} · punto de venta {f.puntoVenta ?? '—'} · el certificado vence el {vence}." />
+        {:else if !falloPrueba}
+          <Aviso tipo="listo" titulo="Conectado con ARCA, en Producción." testid="cuit-certificado" texto="{textoPrueba} · punto de venta {f.puntoVenta ?? '—'} · el certificado vence el {vence}." />
         {/if}
         <div class="flex gap-2">{@render probarBoton()}{@render cargar('Cambiar el certificado', false)}</div>
       {/if}

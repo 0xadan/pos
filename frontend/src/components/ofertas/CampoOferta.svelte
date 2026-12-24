@@ -27,10 +27,21 @@
     const e = entradaCanonica(valor)
     return e === null ? valor : importeVisible(e)
   })
-  function alEnfocar(): void {
+  // El foco llegó con el mouse o el dedo (no con Tab ni desde el código).
+  let puntero = false
+  // Sincrónico, como `CampoConUnidad`: el texto sin miles se pone ya en el campo. Reescribirlo pierde la selección
+  // que dejó el Tab: se vuelve a elegir todo, así lo que se teclea reemplaza al importe anterior.
+  function alEnfocar(ev: FocusEvent): void {
+    const conPuntero = puntero
+    puntero = false
     const e = importe ? entradaCanonica(valor) : null
     if (e !== null && e !== valor) valor = e
     editando = true
+    const c = ev.currentTarget as HTMLInputElement
+    if (importe && c.value !== valor) {
+      c.value = valor
+      if (!conPuntero) c.select()
+    }
   }
   function alSalir(): void {
     const e = importe ? entradaCanonica(valor) : null
@@ -53,6 +64,7 @@
       valor = ev.currentTarget.value
       alEscribir?.()
     }}
+    onpointerdown={() => (puntero = true)}
     onfocus={alEnfocar}
     onblur={alSalir}
   />

@@ -302,7 +302,8 @@
         stockMinimo = textoMinimo(producto)
         campos = camposDesdeProducto(producto)
         if (errores.length > 0) error = errores.join(' ')
-        ok = 'Producto guardado.'
+        // Guardado a medias: lo dice el aviso de arriba, no además «Producto guardado.».
+        if (r.avisoFoto === null) ok = 'Producto guardado.'
         vigia.limpiar()
         if (r.avisoFoto !== null) parcialDeFoto(creado.id, r.avisoFoto.texto, pendiente, codigoSugerida)
         alCrear?.(creado, r.error === null && errorCodigos === null)
@@ -516,7 +517,7 @@
           ...(vistaStock.ajustar && stockMinimo.trim() !== textoMinimo(producto)
             ? [{ rotulo: 'Avisar cuando queden', enFrase: { articulo: 'el' as const, nombre: 'aviso de stock' }, antes: textoMinimo(producto) || '—', despues: stockMinimo.trim() || '—' }]
             : []),
-          ...(nota?.haCambiado() ? [{ rotulo: 'Nota de vencimiento', enFrase: { articulo: 'la' as const, nombre: 'nota de vencimiento' }, antes: producto.notaVencimiento ?? '—', despues: 'cambiada' }] : []),
+          ...(nota?.haCambiado() ? [{ rotulo: 'Nota de vencimiento', enFrase: { articulo: 'la' as const, nombre: 'nota de vencimiento' }, antes: producto.notaVencimiento ?? '—', despues: nota.textoNuevo() ?? '—' }] : []),
           ...(codigos?.haCambiado() ? [{ rotulo: 'Códigos de barras', enFrase: { articulo: 'los' as const, nombre: 'códigos' }, antes: '—', despues: 'cambiados' }] : []),
           ...(grupoFicha?.haCambiado() ? [{ rotulo: 'Grupo de precio', enFrase: { articulo: 'el' as const, nombre: 'grupo de precio' }, antes: producto.grupoPrecio?.nombre ?? 'Sin grupo', despues: 'cambiado' }] : []),
         ],

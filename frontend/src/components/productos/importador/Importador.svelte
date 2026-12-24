@@ -329,7 +329,8 @@
                   <td class="truncate">{d.nombre}</td>
                   <td class="pr-2.5 text-right">{formatearPantalla(d.precio_centavos)}</td>
                   <td class="truncate">{categoriaDe(d)}</td>
-                  <td class="truncate" title={d.mensaje || undefined}>
+                  <!-- La explicación se lee entera: baja de renglón en vez de cortarse. -->
+                  <td class="py-1 pr-2 leading-tight [&>span]:whitespace-normal! [&>span>span]:whitespace-normal!">
                     {#if d.estado === 'error'}<Estado tono="atencion" texto={d.mensaje || 'Con problemas'} />
                     {:else if d.estado === 'descartado'}<Estado tono="apagado" texto={d.mensaje || 'No se trae'} />
                     {:else if d.renumerado}<Estado tono="atencion" texto={d.mensaje || 'Código nuevo'} />

@@ -109,7 +109,7 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   const revAceite = await revisar(page, aceite, 115_000)
   expect(revAceite.alerta_costo).toBe(true)
   const a = fila(page, 'Aceite Alertas E2E')
-  await expect(a.getByTestId('linea-alerta-variacion')).toHaveText('Subió 15%')
+  await expect(a.getByTestId('linea-alerta-variacion')).toHaveText('Subió 15 %')
   await expect(a.getByTestId('linea-margen-bajo')).toHaveCount(revAceite.margen_bajo ? 1 : 0)
   expect(revAceite.precio_sugerido_centavos).not.toBeNull()
   await expect(page.getByTestId('aviso-alerta-costo')).toContainText(`el precio sugerido es ${pesos(revAceite.precio_sugerido_centavos!)} (hoy ${pesos(revAceite.precio_vigente_centavos!)})`)
@@ -121,7 +121,7 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   expect(revYerba.margen_bajo).toBe(true)
   const y = fila(page, 'Yerba Alertas E2E')
   await expect(y.getByTestId('linea-margen-bajo')).toHaveText(/^Margen bajo: -?\d+ %$/)
-  await expect(y.getByTestId('linea-alerta-variacion')).toHaveText('Subió 80%')
+  await expect(y.getByTestId('linea-alerta-variacion')).toHaveText('Subió 80 %')
 
   await lineaPorNombre(page, 'Queso Alertas E2E', '4', '8400', 'Costo por kg')
   const revQueso = await revisar(page, queso, 840_000)
@@ -139,7 +139,7 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   const aceite = await producto(page, 'Aceite Alertas Guardar E2E', 'NORMAL', 200_000, 100_000, null)
   await nuevaCompra(page, 'Distribuidora Alertas Guardar E2E')
   await lineaPorNombre(page, 'Aceite Alertas Guardar E2E', '6', '1150')
-  await expect(fila(page, 'Aceite Alertas Guardar E2E').getByTestId('linea-alerta-variacion')).toHaveText('Subió 15%')
+  await expect(fila(page, 'Aceite Alertas Guardar E2E').getByTestId('linea-alerta-variacion')).toHaveText('Subió 15 %')
 
   await page.getByTestId('guardar-compra').click()
   await expect(page).toHaveURL(/#\/compras\/\d+$/)

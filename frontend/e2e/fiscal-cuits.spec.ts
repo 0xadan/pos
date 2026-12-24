@@ -188,3 +188,14 @@ test('fiscal: Probar conexión muestra el vencimiento y el entorno de prueba com
   await expect(ficha.getByTestId('entorno-arca')).toHaveText('Modo prueba')
   await expect(ficha.getByRole('alert')).toHaveCount(0)
 })
+
+// RF-09: con ARCA caída se ve solo el aviso rojo, nunca a la vez «Conectado con ARCA».
+test('fiscal: si ARCA no responde al probar, no queda el cartel de «Conectado»', async ({ page }) => {
+  await abrirEmparejada(page)
+  await comoVigente(page, CUIT_CON_CERT)
+  await page.route('**/wsaa/probar', (r) => r.fulfill({ status: 503, json: { error: { codigo: 'arca_no_disponible', mensaje: 'ARCA no responde.' } } }))
+  const ficha = await abrirFicha(page, CUIT_CON_CERT)
+  await ficha.getByRole('button', { name: 'Probar la conexión' }).click()
+  await expect(ficha.getByRole('alert')).toContainText('ARCA no respondió.')
+  await expect(ficha.getByText('Conectado con ARCA')).toHaveCount(0)
+})

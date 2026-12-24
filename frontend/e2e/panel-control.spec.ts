@@ -52,6 +52,17 @@ test('HU-15: Arroz con 45 días sale en la lista y «Cambiar el precio» abre la
   await expect(page).toHaveURL(/#\/productos\/7$/)
 })
 
+// Lámina I-Precios-sin-cambiar: hasta 120 días el atraso va en ámbar; más, en rojo.
+test('el atraso va en rojo recién pasados los 120 días', async ({ page }) => {
+  await simular(page, () => cuerpo(30, 2, [fila(7, 'Arroz', 131), fila(8, 'Fideos', 118)]))
+  await abrirEmparejada(page)
+  await abrirControl(page)
+  const dias = page.getByTestId('dias-fila')
+  await expect(dias).toHaveCount(2)
+  await expect(dias.filter({ hasText: '131' }).locator('..')).toHaveClass(/text-error/)
+  await expect(dias.filter({ hasText: '118' }).locator('..')).toHaveClass(/text-atencion/)
+})
+
 test('HU-15: «Más de 60 días» pide ese plazo', async ({ page }) => {
   const pedidos = await simular(page, () => cuerpo(30, 1, [fila(7, 'Arroz Gallo Oro 1 kg', 45)]))
   await abrirEmparejada(page)

@@ -217,6 +217,15 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
   await expect(filas.nth(0).getByTestId('linea-costo-final')).toHaveText('$1.488')
   // El segundo producto va al 10,5 %: su final es $1.362 y el total usa los finales.
   await filas.nth(1).getByTestId('linea-iva').selectOption('1050')
+  // «10,5 %» se lee entero: el texto elegido entra en la lista.
+  const sobra = await filas.nth(1).getByTestId('linea-iva').evaluate((s: HTMLSelectElement) => {
+    const e = getComputedStyle(s)
+    const c = document.createElement('canvas').getContext('2d')!
+    c.font = `${e.fontWeight} ${e.fontSize} ${e.fontFamily}`
+    return s.clientWidth - parseFloat(e.paddingLeft) - parseFloat(e.paddingRight) - c.measureText(s.options[s.selectedIndex]!.text).width
+  })
+  expect(sobra).toBeGreaterThanOrEqual(6)
+  await page.screenshot({ path: 'test-results/compra-iva.png' })
   await expect(filas.nth(1).getByTestId('linea-costo-final')).toHaveText('$1.362')
   await expect(filas.nth(0).getByTestId('linea-costo-final')).toHaveText('$1.488')
   await expect(page.getByTestId('compra-total')).toContainText('$2.850')

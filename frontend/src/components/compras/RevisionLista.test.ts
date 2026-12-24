@@ -37,6 +37,12 @@ describe('RevisionLista (RF-17, CP-17)', () => {
     expect(h.match(/data-testid="lista-linea"/g)).toHaveLength(8)
   })
 
+  it('viene en: hasta 6 es un pack; más, una caja (como la comparación)', async () => {
+    const t = texto(await html())
+    expect(t).toContain('Caja de 12')
+    expect(t).not.toContain('Pack de 12')
+  })
+
   it('lo que dice la lista, el precio del pack y el precio por unidad', async () => {
     const t = texto(await html())
     expect(t).toContain('YERBA PLAYADITO 1KG')

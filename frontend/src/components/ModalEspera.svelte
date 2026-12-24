@@ -113,7 +113,7 @@
                 descarteEspera.preguntar(t)
               }}>Descartar</Boton
             >
-            <b class="w-20 shrink-0 text-right text-panel tabular-nums">{formatearPantalla(t.totalFinalCentavos)}</b>
+            <b class="min-w-20 shrink-0 text-right text-panel tabular-nums" data-testid="espera-importe">{formatearPantalla(t.totalFinalCentavos)}</b>
             <Boton
               sinFoco
               class="h-8!"

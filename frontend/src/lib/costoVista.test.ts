@@ -56,7 +56,7 @@ describe('textos de la alerta', () => {
     const r = mapearRevision(fixture.lectura.lineas[2].revision)
     expect(r.costoAnteriorCentavos).toBe(100000)
     expect(r.costoNuevoCentavos).toBe(115000)
-    expect(textoVariacion(r.variacionPb)).toBe('Subió 15%')
+    expect(textoVariacion(r.variacionPb)).toBe('Subió 15 %')
   })
 })
 

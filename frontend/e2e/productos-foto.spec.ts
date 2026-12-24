@@ -61,6 +61,23 @@ test('crear el producto de la spec', async ({ page }) => {
   expect(productoId).toBeGreaterThan(0)
 })
 
+// Guardado parcial (lámina P-Guardado-parcial): se dice una sola vez qué quedó y qué no; no además «Producto guardado.».
+test('productos-foto: si la foto del alta no se guarda, avisa el guardado parcial y no «Producto guardado.»', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.route('**/api/productos/*/foto', (r) =>
+    r.request().method() === 'POST' ? r.fulfill({ status: 500, json: err('interno', 'No se pudo guardar la foto.') }) : r.fallback(),
+  )
+  await page.goto('/#/productos/nuevo')
+  const nombre = `${NOMBRE} parcial`
+  await page.getByLabel('Nombre', { exact: true }).fill(nombre)
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
+  await page.getByLabel('Precio de venta', { exact: true }).fill('800')
+  await page.getByTestId('foto-archivo').setInputFiles(archivo(page, pngJamon(), 'jamon.png', 'image/png'))
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('pero no la foto')).toBeVisible()
+  await expect(page.getByText('Producto guardado.')).toHaveCount(0)
+})
+
 // RF-56: sin foto solo se ven «Subir foto» y «Sacar con la webcam»; subir un PNG la muestra.
 test('productos-foto: sin foto, subir un PNG por archivo', async ({ page }) => {
   await entrar(page)

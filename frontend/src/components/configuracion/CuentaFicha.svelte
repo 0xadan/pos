@@ -120,7 +120,7 @@
       const d = new Date(cuenta.probadaEn)
       return ddmm(d) === ddmm(new Date()) ? `hoy ${hhmm(d)}` : `el ${ddmm(d)} ${hhmm(d)}`
     }
-    return prueba?.estado === 'ok' ? `hoy ${prueba.hora}` : '—'
+    return prueba?.estado === 'ok' ? `hoy ${prueba.hora}` : ''
   })
   const anduvo = $derived(cuenta.ultimaOkEn ? `${ddmm(new Date(cuenta.ultimaOkEn))} ${hhmm(new Date(cuenta.ultimaOkEn))}` : '—')
   const rubroElegido = $derived(listaRubros.find((r) => String(r.id) === b.rubroId)?.nombre)
@@ -380,7 +380,7 @@
         <Aviso
           tipo="listo"
           titulo="Conectada con Mercado Pago."
-          texto="Probada {probada} · la cuenta es de {cuenta.mpCuit ? cuitConGuiones(cuenta.mpCuit) : '—'}."
+          texto="{probada ? `Probada ${probada}` : 'Todavía no se probó'}{cuenta.mpCuit ? ` · la cuenta es de ${cuitConGuiones(cuenta.mpCuit)}` : ''}."
           testid="cuenta-mp-detalle"
         />
         <div class="grid grid-cols-2 items-end gap-2">

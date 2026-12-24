@@ -256,7 +256,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await expect(insignia(213)).toHaveText('Esperando para subir')
     await expect(page.getByTestId('backup-fila-213')).toContainText('13/12 21:38')
     await expect(page.getByTestId('backup-fila-213')).toContainText('Cierre del turno 213')
-    await expect(insignia(212)).toHaveText('No se subió: drive lleno')
+    await expect(insignia(212)).toHaveText('No se subió: Drive lleno')
     await expect(insignia(211)).toHaveText('Subida a Google Drive')
     await expect(insignia(210)).toHaveText('No se guardó')
 

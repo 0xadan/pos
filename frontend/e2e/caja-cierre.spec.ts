@@ -817,6 +817,13 @@ test('cierre: F6 reimprime el último Z sin turno abierto', async ({ page }) => 
   await expect(filas).toHaveCount(Math.min(cierres.length, 10))
   await expect(filas.first()).toHaveAttribute('aria-selected', 'true')
   await expect(filas.first()).toHaveAttribute('data-turno', String(ultimo))
+  // Una diferencia de cinco cifras entra en un renglón, con los dos botones del Dueño.
+  const efectivo = filas.first().getByTestId('cierre-efectivo')
+  const original = await efectivo.textContent()
+  await efectivo.evaluate((e) => (e.textContent = 'Sobraron $18.550'))
+  expect((await efectivo.boundingBox())!.height).toBeLessThan(30)
+  expect(await f6.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+  await efectivo.evaluate((e, t) => (e.textContent = t), original)
   if (cierres.length > 1) {
     await page.keyboard.press('ArrowDown')
     await expect(filas.nth(1)).toHaveAttribute('aria-selected', 'true')

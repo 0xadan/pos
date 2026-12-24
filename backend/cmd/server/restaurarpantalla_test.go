@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -149,6 +150,10 @@ func TestRecuperarCopiaDesdeLaPantalla(t *testing.T) {
 	}
 	if s != 200 || json.Unmarshal(b, &p) != nil || p.ID == "" || p.CopiaDe == "" || p.Perdidas.Ventas != 1 || len(p.Avisos) == 0 {
 		t.Fatalf("preparar = %d %s", s, b)
+	}
+	// En pantalla se llama «contraseña», no «frase».
+	if aviso := strings.Join(p.Avisos, " "); strings.Contains(aviso, "frase") || !strings.Contains(aviso, "la contraseña") {
+		t.Errorf("avisos = %q", aviso)
 	}
 	if s, b := r.confirmar(p.ID, ""); s != 400 || codigoDe(b) != "falta_confirmar" {
 		t.Fatalf("sin confirmar = %d %s", s, b)

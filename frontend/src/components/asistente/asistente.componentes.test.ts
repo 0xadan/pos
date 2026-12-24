@@ -89,6 +89,8 @@ describe('PiePregunta', () => {
   it('respondiendo: el campo apagado y avisa que espere', () => {
     const h = render(PiePregunta, { props: { ...base, texto: 'hola', respondiendo: true } }).body
     expect(h).toContain('Esperá a que termine de responder')
+    // La pregunta enviada no queda escrita: taparía el aviso.
+    expect(h).not.toContain('value="hola"')
     expect(h).toMatch(/<input[^>]*\sdisabled=""/)
   })
   it('borde rojo solo con datos inválidos', () => {

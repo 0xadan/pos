@@ -80,7 +80,8 @@
     const l = estado.lineas[i]!
     if (l.producto?.tipo === 'PESABLE') return 'Por kilo'
     const n = l.unidadesPorPack ?? l.leida.unidadPack
-    return n !== null && n > 1 ? `Pack de ${n}` : 'Unidad'
+    // Como la comparación (ListasCorredores): hasta 6 es un pack; más, una caja (lámina Q-Lista-revisar).
+    return n !== null && n > 1 ? `${n > 6 ? 'Caja' : 'Pack'} de ${n}` : 'Unidad'
   }
 
   function lecturaDe(i: number): { tono: TonoEstado; texto: string } {

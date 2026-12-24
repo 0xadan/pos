@@ -119,8 +119,11 @@
   // comparación (acumulada) va aparte de los productos de esta.
   const unida = $derived(comparacion !== null && comparacion.compras.length <= 1)
 
+  /** «48 u.»; el pesable ya lleva kg o g (lámina Q-Detalle). */
+  const enUnidades = (m: number, tipo: Parameters<typeof textoCantidad>[1]): string => `${textoCantidad(m, tipo)}${tipo === 'PESABLE' ? '' : ' u.'}`
+
   function pedisteTexto(r: RenglonComparacion): string {
-    return r.situacion === 'NO_PEDIDO' ? '—' : textoCantidad(r.pedidoMilesimas, tipoDe(r.productoId))
+    return r.situacion === 'NO_PEDIDO' ? '—' : enUnidades(r.pedidoMilesimas, tipoDe(r.productoId))
   }
 
   async function cargarComparacion(pedidoId: number): Promise<void> {
@@ -320,11 +323,11 @@
                   {pedisteTexto(r)}
                 {:else if col.id === 'llego'}
                   {@const ins = insigniaComparacion(r, tipoDe(r.productoId))}
-                  {@const llegado = textoCantidad(r.recibidoMilesimas, tipoDe(r.productoId))}
+                  {@const llegado = enUnidades(r.recibidoMilesimas, tipoDe(r.productoId))}
                   {#if r.situacion === 'COMPLETO'}
                     {llegado}
                   {:else}
-                    <Estado tono={ins.tono === 'error' ? 'error' : ins.tono === 'aviso' ? 'atencion' : 'info'} texto="{llegado} · {ins.texto.replace(/^[✓!✕] /, '')}" />
+                    <Estado tono={ins.tono === 'error' ? 'error' : ins.tono === 'aviso' ? 'atencion' : 'info'} texto="{llegado} · {ins.texto.replace(/^[✓!✕] /, '').replace(/^Faltan/, 'faltan')}" />
                   {/if}
                 {:else if col.id === 'costo'}
                   {it ? formatearPantalla(it.costoUnitarioCentavos) : '—'}

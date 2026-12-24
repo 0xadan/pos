@@ -197,6 +197,13 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   // T-DIS-04 (lienzo Espera): «4 artículos · …, … y 2 más», sin panel de vista previa.
   await expect(filas.first()).toContainText('4 artículos · Coca-Cola, Cerveza y 2 más')
 
+  // Un importe largo no toca «Retomar».
+  const importe = modal.getByTestId('espera-importe')
+  await importe.evaluate((e) => (e.textContent = '$1.042.682,50'))
+  const a = (await importe.boundingBox())!
+  const b = (await filas.first().getByRole('button', { name: 'Retomar' }).boundingBox())!
+  expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(8)
+
   const tRetoma = performance.now()
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)

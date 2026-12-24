@@ -275,6 +275,18 @@ test('proveedores: alta, edición, baja y reactivación', async ({ page }) => {
   await expect(fila).toBeVisible()
 })
 
+// Lámina Q-Proveedores: lo que se le compra, con lo más reciente arriba (no por nombre).
+test('proveedor: los productos van por última compra', async ({ page }) => {
+  await abrirEmparejada(page)
+  const id = await crearProveedorAPI(page, `Orden ${Date.now()}`)
+  const producto = (n: number, nombre: string, fecha: string) => ({ id: n, nombre, cada_dias: null, ultima_compra: fecha, costo_centavos: 100, stock_milesimas: null })
+  await page.route(`**/api/proveedores/${id}/productos`, (ruta) =>
+    ruta.fulfill({ json: { productos: [producto(1, 'Aceite', '2026-01-10'), producto(2, 'Zapallo', '2026-03-05')] } }),
+  )
+  await page.goto(`/#/compras/proveedores/${id}`)
+  await expect(page.getByTestId('proveedor-productos').locator('tbody tr').first()).toContainText('Zapallo')
+})
+
 // RF-65: la caja no pierde el ticket al ir a Compras y Y sigue andando.
 test('enlace desde la caja y vuelta con el ticket intacto; Y abre Pago a proveedor', async ({ page }) => {
   await abrirEmparejada(page)

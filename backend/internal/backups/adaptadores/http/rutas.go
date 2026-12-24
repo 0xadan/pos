@@ -272,7 +272,7 @@ func (m *manejador) fallo(w stdhttp.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, servicio.ErrFaltaFrase):
 		servidor.ResponderError(w, stdhttp.StatusConflict, "falta_frase",
-			"Primero cargá la frase de las copias en Configuración, Copias de seguridad.")
+			"Primero cargá la contraseña de las copias en Configuración, Copias de seguridad.")
 	case errors.Is(err, servicio.ErrCopiaEnCurso):
 		servidor.ResponderError(w, stdhttp.StatusConflict, "copia_en_curso", "Ya se está haciendo una copia. Esperá un momento.")
 	case errors.Is(err, servicio.ErrCopiaFallida):

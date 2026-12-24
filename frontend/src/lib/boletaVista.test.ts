@@ -96,10 +96,12 @@ describe('motivoPrincipal', () => {
 
 describe('textoVariacion (HU-20)', () => {
   it('sube, baja y decimales: salen de variacion_pb, sin calcular', () => {
-    expect(textoVariacion(1500)).toBe('Subió 15%')
-    expect(textoVariacion(-2200)).toBe('Bajó 22%')
-    expect(textoVariacion(1505)).toBe('Subió 15,05%')
-    expect(textoVariacion(-3333)).toBe('Bajó 33,33%')
+    expect(textoVariacion(1500)).toBe('Subió 15 %')
+    expect(textoVariacion(-2200)).toBe('Bajó 22 %')
+    expect(textoVariacion(1505)).toBe('Subió 15 %')
+    expect(textoVariacion(1707)).toBe('Subió 17 %')
+    expect(textoVariacion(50)).toBe('Subió 0,5 %')
+    expect(textoVariacion(-3333)).toBe('Bajó 33 %')
   })
   it('0 y null no dicen nada', () => {
     expect(textoVariacion(0)).toBeNull()

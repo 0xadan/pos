@@ -73,6 +73,8 @@
       <span class="sr-only" data-testid="asistente-adjunto-nombre">{adjunto.nombre}</span>
     </span>
   {/if}
+  <!-- Mientras responde, la pregunta ya está en la conversación: el campo solo dice que espere. El texto se conserva
+       para reintentar. -->
   <input
     bind:this={campo}
     type="text"
@@ -81,7 +83,7 @@
     maxlength={MAX_LETRAS_CONSULTA}
     autocomplete="off"
     disabled={bloqueado}
-    value={texto}
+    value={respondiendo ? '' : texto}
     data-testid="asistente-campo"
     class="h-10 min-w-40 flex-1 rounded-control border bg-superficie px-3 text-control text-tinta placeholder:text-tinta-suave disabled:border-dashed disabled:border-borde-control disabled:bg-fondo {bordeRojo ? 'border-error shadow-[inset_0_0_0_1px_var(--color-error)]' : 'border-borde-control'}"
     oninput={(ev) => onTexto(ev.currentTarget.value)}

@@ -23,7 +23,7 @@
   let { filas, total, dias, alCambiar }: Props = $props()
 
   /** A partir de acá el atraso va en rojo. */
-  const MUY_VIEJO_DIAS = 100
+  const MUY_VIEJO_DIAS = 120
   const FILTROS: readonly { id: FiltroPrecios; nombre: string }[] = [
     { id: 'todos', nombre: 'Todos' },
     { id: 'subio', nombre: 'Donde subió el costo' },

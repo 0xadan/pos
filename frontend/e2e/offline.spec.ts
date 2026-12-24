@@ -69,3 +69,16 @@ test('offline: informe de ventas (Alt+Z) y consultar ventas (Alt+T)', async ({ p
   await expect(ventas).toBeVisible()
   await expect(ventas.getByRole('alert')).toHaveCount(0)
 })
+
+// Sin internet la caja lo dice una sola vez en el encabezado.
+test('offline: un solo cartel de «Sin internet» en la caja', async ({ page }) => {
+  await abrirEmparejada(page)
+  await esperarConectada(page)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true })
+    window.dispatchEvent(new Event('offline'))
+  })
+  await expect(page.getByTestId('aviso-sin-internet')).toBeVisible()
+  await expect(page.locator('header').getByText(/Sin internet/)).toHaveCount(1)
+  await expect(page.getByTestId('indicador-conexion').first()).toHaveAttribute('data-estado', 'sin-internet')
+})

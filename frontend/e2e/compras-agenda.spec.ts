@@ -174,8 +174,8 @@ test('HU-14: compra con el pedido elegido muestra «! Faltan 6» y «✕ Faltan 
 
   const sec = page.getByTestId('compra-pedido-seccion')
   await expect(sec).toBeVisible()
-  await expect(filaCmp(page, d.yerba)).toContainText('Faltan 6')
-  await expect(filaCmp(page, d.azucar)).toContainText('Faltan 12')
+  await expect(filaCmp(page, d.yerba)).toContainText('30 u. · faltan 6')
+  await expect(filaCmp(page, d.azucar)).toContainText('faltan 12')
   await expect(page.getByTestId('compra-pedido-recibido')).toBeVisible()
 
   expect((await productoAPI(page, d.y.id)).costo_centavos).toBe(330_000)

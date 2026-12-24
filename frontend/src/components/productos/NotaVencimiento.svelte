@@ -51,6 +51,11 @@
     }
   }
 
+  /** Lo que quedaría al guardar; null si se borra. */
+  export function textoNuevo(): string | null {
+    return normalizarNota(texto)
+  }
+
   /** Hay algo escrito sin guardar (cuenta para «Cambios sin guardar»). */
   export function haCambiado(): boolean {
     return cambio

@@ -266,6 +266,11 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
     await expect(tarjetas(page)).toHaveCount(0)
 
     await expect(espera(page).getByTestId('transf-mensaje')).toContainText('La ventana de búsqueda terminó', { timeout: 100_000 })
+    // El aviso lo dice una sola vez: sin «Esperando $X» ni «Buscamos hasta».
+    await expect(espera(page).getByTestId('estado-espera-titulo')).toHaveText('No apareció')
+    await expect(espera(page).getByTestId('transf-mensaje')).toHaveClass(/sr-only/)
+    await expect(espera(page).getByTestId('espera-pie')).toHaveCount(0)
+    await expect(espera(page).getByTestId('transf-ventana')).toHaveCount(0)
     await expect(espera(page)).toBeVisible() // el intento sigue esperando (RN-03)
     await expect(tarjetas(page)).toHaveCount(0)
     await espera(page).getByRole('button', { name: 'Revisar ahora' }).click()

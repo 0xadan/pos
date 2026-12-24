@@ -419,6 +419,20 @@ test('ofertas: HU-11 CP-26 alta de «2 Yogures a $3.500» con el simulador y «G
   }
 })
 
+// Al tomar el foco con el teclado el precio queda elegido: lo que se escribe reemplaza, no se pega al anterior.
+test('ofertas: al volver al precio con Tab, lo escrito reemplaza al importe', async ({ page }) => {
+  await abrirEmparejada(page)
+  await abrirNueva(page)
+  await page.getByTestId('oferta-tipo-PRECIO').click()
+  const precio = page.getByTestId('oferta-precio')
+  await precio.fill('6900')
+  await page.getByTestId('oferta-titulo').click()
+  await expect(precio).toHaveValue('6.900')
+  await precio.focus()
+  await page.keyboard.type('3200')
+  await expect(precio).toHaveValue('3200')
+})
+
 // AD-1 (candado en vuelo): un doble clic en guardar manda un solo POST.
 test('ofertas: AD-1 doble clic en «Guardar borrador» manda un solo POST y crea una sola oferta', async ({ page }) => {
   await abrirEmparejada(page)

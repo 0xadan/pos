@@ -92,7 +92,9 @@
   const ultimas = $derived(ultimasCompras(vivas, 6))
   const FILAS_PRODUCTOS = 9
   let verProductos = $state(false)
-  const productosVisibles = $derived(verProductos ? productos : productos.slice(0, FILAS_PRODUCTOS))
+  // Primero lo comprado más recientemente (lámina Q-Proveedores); el mismo día, por nombre.
+  const ordenados = $derived(productos.toSorted((a, b) => b.ultimaCompra.localeCompare(a.ultimaCompra) || a.nombre.localeCompare(b.nombre, 'es')))
+  const productosVisibles = $derived(verProductos ? ordenados : ordenados.slice(0, FILAS_PRODUCTOS))
 
   const mesDe = (anio: number, mes: number): string => `${anio}-${String(mes).padStart(2, '0')}`
   const anio = Number(hoy.slice(0, 4))

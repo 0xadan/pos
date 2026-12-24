@@ -8,7 +8,8 @@
 
   onMount(() => observarInternet())
 
-  let { estado }: { estado: EstadoConexion } = $props()
+  /** `sinInternetAparte`: la pantalla ya dice «Sin internet» por su cuenta (la caja): acá no se repite; queda `data-estado`. */
+  let { estado, sinInternetAparte = false }: { estado: EstadoConexion; sinInternetAparte?: boolean } = $props()
 
   const texto = $derived(
     estado === 'conectado'
@@ -25,7 +26,9 @@
   )
 </script>
 
-{#if texto === '' && !internet.enLinea}
+{#if texto === '' && !internet.enLinea && sinInternetAparte}
+  <span class="hidden" data-testid="indicador-conexion" data-estado="sin-internet"></span>
+{:else if texto === '' && !internet.enLinea}
   <p
     role="status"
     aria-live="polite"

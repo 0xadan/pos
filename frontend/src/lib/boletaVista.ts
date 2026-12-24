@@ -1,6 +1,5 @@
 // Textos puros de «Leer boleta» (RF-72, HU-12, HU-20, CP-17). Sin DOM. Los motivos son los de diseno.md (punto 4):
 // el contrato da solo códigos. La pantalla no calcula porcentajes: «Subió X%» sale de variacion_pb. Plan T-PC5-09, tanda 1.
-import { textoPorcentajePB } from './topeVista'
 
 /** Los 11 motivos del contrato. */
 export const MOTIVOS: readonly string[] = [
@@ -54,10 +53,13 @@ export function motivoPrincipal(motivos: readonly string[]): string | null {
   return ORDEN_MOTIVOS.find((m) => motivos.includes(m)) ?? null
 }
 
-/** «Subió 15%» / «Bajó 22%» a partir de variacion_pb (con signo); null con 0 o sin dato. */
+/** «Subió 15 %» / «Bajó 22 %» a partir de variacion_pb (con signo), sin decimales (menos de 1 %: uno); null con 0 o sin dato. */
 export function textoVariacion(pb: number | null): string | null {
   if (pb === null || pb === 0) return null
-  return `${pb > 0 ? 'Subió' : 'Bajó'} ${textoPorcentajePB(Math.abs(pb))}`
+  const a = Math.abs(pb)
+  // Entero, mitad hacia arriba; una suba chica no se muestra como «0 %».
+  const pct = a >= 100 ? String(Math.floor((a + 50) / 100)) : `0,${Math.max(1, Math.floor(a / 10))}`
+  return `${pb > 0 ? 'Subió' : 'Bajó'} ${pct} %`
 }
 
 /** Lo leído de cantidad y pack, como en la boleta: «2 · x8», «5 kg · x4». */

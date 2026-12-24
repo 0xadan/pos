@@ -1376,6 +1376,11 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		} else {
 			refFinal = asignarNuevaRef()
 			renumerado = true
+		}
+		// Se informa «renumerado» solo si el archivo traía un código y cambió: el que venía sin código interno recibe
+		// uno, pero ningún código suyo cambió (RF-49).
+		cambioCodigo := renumerado && inf.refOrig != ""
+		if cambioCodigo {
 			tot.Renumerados++
 		}
 
@@ -1447,12 +1452,8 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			tot.Advertencias++
 		}
 		var partesMsg []string
-		if renumerado {
-			orig := inf.refOrig
-			if orig == "" {
-				orig = "(sin referencia)"
-			}
-			partesMsg = append(partesMsg, fmt.Sprintf("Renumerado: %s → %s", orig, refFinal))
+		if cambioCodigo {
+			partesMsg = append(partesMsg, fmt.Sprintf("Renumerado: %s → %s", inf.refOrig, refFinal))
 		}
 		partesMsg = append(partesMsg, advMsgs...)
 		msg := "Importado"
@@ -1463,7 +1464,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		detalle = append(detalle, DetalleFilaImportacion{
 			Fila:               fila.Numero,
 			Resultado:          ResultadoImportado,
-			Renumerado:         renumerado,
+			Renumerado:         cambioCodigo,
 			Advertencia:        len(advMsgs) > 0,
 			ReferenciaOriginal: inf.refOrig,
 			ReferenciaFinal:    refFinal,

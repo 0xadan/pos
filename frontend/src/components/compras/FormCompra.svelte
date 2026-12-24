@@ -535,7 +535,7 @@
     { id: 'cantidad', titulo: 'Cantidad', ancho: angosto ? 84 : 64, derecha: true },
     ...(angosto ? [] : [{ id: 'son', titulo: 'Son', ancho: 50, derecha: true }]),
     { id: 'costo', titulo: 'Costo por unidad', ancho: angosto ? 100 : 112, derecha: true },
-    ...(sumando ? [{ id: 'iva', titulo: 'IVA', ancho: 66 }] : []),
+    ...(sumando ? [{ id: 'iva', titulo: 'IVA', ancho: 86 }] : []),
     { id: 'alerta', titulo: 'Aviso de costo', ancho: angosto ? 134 : 140, tituloOculto: true },
     { id: 'importe', titulo: 'Importe', ancho: 92, derecha: true },
     { id: 'quitar', titulo: 'Quitar', ancho: 36, derecha: true, tituloOculto: true },
@@ -725,17 +725,14 @@
         {:else if col.id === 'costo'}
           <span data-testid="linea-costo-final">{formatearPantalla(l.costoUnitarioCentavos)}{u}</span>
         {:else if col.id === 'iva'}
-          <select
-            class="h-7 w-full cursor-pointer rounded-control border bg-superficie px-1 text-control {(l.ivaPropioPb ?? null) !== null ? 'border-azul font-bold shadow-[inset_0_0_0_1px_var(--color-azul)]' : 'border-borde-control'}"
-            aria-label="IVA de {l.descripcion}"
+          <ListaElegir
+            class="[&_select]:h-7! [&_select]:pr-5.5! [&_select]:pl-1.5! [&_select]:text-control! [&_svg]:right-1! {(l.ivaPropioPb ?? null) !== null ? '[&_select]:border-azul! [&_select]:font-bold! [&_select]:shadow-[inset_0_0_0_1px_var(--color-azul)]' : ''}"
+            etiqueta="IVA de {l.descripcion}"
             data-testid="linea-iva"
             value={String(ivaDeLinea(borrador, l))}
-            onchange={(ev) => elegirIva(l.productoId, ev.currentTarget.value)}
-          >
-            {#each OPCIONES_IVA as o (o.pb)}
-              <option value={String(o.pb)}>{o.etiqueta}</option>
-            {/each}
-          </select>
+            opciones={OPCIONES_IVA.map((o) => ({ id: String(o.pb), nombre: o.etiqueta }))}
+            onchange={(v) => elegirIva(l.productoId, v)}
+          />
         {:else if col.id === 'alerta'}
           {#if rev !== undefined && alertaVisible(rev)}
             {@const variacion = rev.alertaCosto ? textoVariacion(rev.variacionPb) : null}

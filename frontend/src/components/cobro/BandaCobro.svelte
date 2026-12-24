@@ -24,7 +24,7 @@
   role="status"
   aria-label={totalTicket === null ? `${rotulo} ${importe}` : `Total del ticket ${totalTicket}. ${rotulo} ${importe}`}
 >
-  <span class="text-control font-bold whitespace-nowrap">{rotulo}</span>
+  <span class="min-w-0 text-control font-bold">{rotulo}</span>
   <span class="flex-1"></span>
   {#if ticket !== null}
     <span class="text-right text-detalle leading-[1.35] font-semibold">
@@ -32,7 +32,8 @@
       <span class="block">+ recargo {recargo}</span>
     </span>
   {:else if nota}
-    <span class="text-right text-detalle leading-[1.35] font-semibold whitespace-nowrap max-xl:hidden">{nota}</span>
+    <!-- K-Mixto: «monto exacto» va en dos renglones para que el importe entre en la franja. -->
+    <span class="shrink-0 text-right text-detalle leading-[1.35] font-semibold max-xl:hidden {nota === 'monto exacto' ? 'w-min' : 'whitespace-nowrap'}">{nota}</span>
   {/if}
   <span class="text-n40 leading-[1.1] font-black tracking-[-0.03em] whitespace-nowrap">
     {#if totalTicket !== null && ticket === null}

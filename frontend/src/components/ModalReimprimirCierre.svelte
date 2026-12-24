@@ -140,7 +140,7 @@
 <Ventana
   titulo="Cierres anteriores"
   idTitulo="titulo-reimprimir-cierre"
-  tamano="max-w-200"
+  tamano="max-w-210"
   bind:dialogo
   {onCerrar}
   cerrarDeshabilitado={enviando}
@@ -178,7 +178,7 @@
               <span class="w-27.5 shrink-0 font-normal text-tinta-suave">{hora.format(new Date(c.apertura))} a {hora.format(new Date(c.cierre))}</span>
               <span class="w-15 shrink-0 truncate font-normal">{c.cerradoPor ?? '—'}</span>
               <b class="w-22.5 shrink-0 text-right">{c.vendidoCentavos === undefined ? '—' : formatearPantalla(c.vendidoCentavos)}</b>
-              <span class="min-w-0 flex-1 leading-tight font-semibold {e.clase}">{e.texto}</span>
+              <span class="flex-1 font-semibold whitespace-nowrap {e.clase}" data-testid="cierre-efectivo">{e.texto}</span>
               <Boton
                 tamano="chico"
                 icono="impresora"

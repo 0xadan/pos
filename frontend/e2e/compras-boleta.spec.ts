@@ -439,7 +439,7 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
   await expect(filas.nth(6).getByTestId('boleta-tildar')).toBeDisabled()
   await filas.nth(5).getByTestId('boleta-tildar').click({ force: true })
   await expect(filas.nth(5).getByTestId('boleta-tildar')).not.toBeChecked()
-  await expect(filas.nth(2).getByTestId('boleta-variacion')).toHaveText('Subió 15%')
+  await expect(filas.nth(2).getByTestId('boleta-variacion')).toHaveText('Subió 15 %')
   await expect(filas.nth(2).getByTestId('boleta-antes')).toHaveText('Antes $1.000')
   await expect(filas.nth(0).getByTestId('boleta-variacion')).toHaveCount(0)
   await expect(filas.nth(1).getByTestId('boleta-subtotal')).toHaveText('$19.200')

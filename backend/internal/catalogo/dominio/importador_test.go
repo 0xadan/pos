@@ -281,7 +281,7 @@ func TestPlanificarImportacion_EquivalenciasYCodigos_CP12(t *testing.T) {
 	verificarInvarianteTotales(t, tot, len(plan.Resumen.Detalle))
 
 	if tot.Leidos != 15 || tot.Importados != 10 || tot.Descartados != 5 ||
-		tot.DescartadosGenericos != 4 || tot.InactivosOmitidos != 1 || tot.Renumerados != 4 {
+		tot.DescartadosGenericos != 4 || tot.InactivosOmitidos != 1 || tot.Renumerados != 3 {
 		t.Fatalf("totales = %+v; quiero Leidos=15 Importados=10 Descartados=5 (Genericos=4 Inactivos=1) Renumerados=4", tot)
 	}
 	// Advertencias: Terma (barra c), Arcor Fideo (barra 105), Alimento Gato (PRECIO-LIBRE), Producto de Balanza (BALANZA-PRECIO).
@@ -326,8 +326,12 @@ func TestPlanificarImportacion_EquivalenciasYCodigos_CP12(t *testing.T) {
 	vistas := map[string]bool{"4000": true, "4001": true, "4002": true}
 	for _, n := range []string{"Arcor Fideo 500g", "Choque Generico", "Codigo Con Letras", "Sin Referencia"} {
 		d := buscarDetallePorNombre(t, plan.Resumen, n)
-		if !d.Renumerado || d.ReferenciaFinal == "" {
-			t.Errorf("%s no quedó renumerado: %+v", n, d)
+		// El que venía sin código recibe uno, pero no cuenta como código que cambió (RF-49).
+		if d.Renumerado != (n != "Sin Referencia") || d.ReferenciaFinal == "" {
+			t.Errorf("%s no quedó renumerado como se esperaba: %+v", n, d)
+		}
+		if n == "Sin Referencia" && strings.Contains(d.Mensaje, "Renumerado") {
+			t.Errorf("sin código de origen no dice «Renumerado»: %q", d.Mensaje)
 		}
 		if err := dominio.ValidarReferencia(d.ReferenciaFinal); err != nil {
 			t.Errorf("%s referencia final %q inválida: %v", n, d.ReferenciaFinal, err)

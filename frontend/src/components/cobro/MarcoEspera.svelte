@@ -31,11 +31,13 @@
     onBoton: (id: string) => void
     /** A la derecha del pie (confirmar la transferencia). */
     principal?: Snippet
+    /** Se dejó de esperar sin que el cobro terminara (la transferencia no apareció): sin «Esperando $X». */
+    sinEsperando?: boolean
     children: Snippet
   }
   let {
     subtitulo, idTitulo, testid, enviando, final, onCerrar, banda, detalleBanda = [], monto, idMonto, resto = '', pagado = '', falta,
-    botonesPie, onBoton, principal, children,
+    botonesPie, onBoton, principal, sinEsperando = false, children,
   }: Props = $props()
 </script>
 
@@ -98,7 +100,7 @@
       {#if principal}
         <span class="flex-1"></span>
         {@render principal()}
-      {:else}
+      {:else if !sinEsperando}
         <span class="inline-flex items-center gap-1.5 text-control font-bold text-azul tabular-nums" data-testid="espera-pie">
           <Icono nombre="reloj" tamano={15} />Esperando {monto}
         </span>
