@@ -1,6 +1,6 @@
 # Propuesta 0115 — El precio calculado se redondea al múltiplo más cercano
 
-- Estado: aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro
+- Estado: aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27)
 - Requisitos: RF-40, CP-43, HU-06
 - Decisión técnica: ADR 0110
 

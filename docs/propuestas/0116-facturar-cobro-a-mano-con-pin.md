@@ -1,6 +1,6 @@
 # Propuesta 0116 — «Facturar» un cobro recibido pide PIN y avisa siempre que pueda estar anotado
 
-- Estado: aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro
+- Estado: aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27)
 - Detectada en: T-NUE-101
 - Sección del documento maestro: RF-81, RN-21, RN-23.3
 - Decisión técnica: ADR 0111

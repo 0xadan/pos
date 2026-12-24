@@ -1,6 +1,6 @@
 # Propuesta 0117 — Lo facturado fuera del sistema cuenta para el tope del Monotributo
 
-- Estado: aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro
+- Estado: aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27)
 - Detectada en: T-NUE-102
 - Sección del documento maestro: RF-11, RN-02
 - Decisión técnica: ADR 0112

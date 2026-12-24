@@ -1,6 +1,6 @@
 # Propuesta 0118 — Transferencia que llega mientras el ticket está en espera
 
-- Estado: aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro
+- Estado: aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27)
 - Requisitos: RF-08, RF-80, RN-03, RN-23
 - Decisión técnica: ADR 0113
 

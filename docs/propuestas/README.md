@@ -123,6 +123,10 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0112 | El PIN no se repite entre usuarios activos (RF-26) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-95 |
 | 0113 | Seguimiento de la etapa: factura a pedido del cobro de cuenta en efectivo, 7.2 y 7.4 con las migraciones 0079 a 0102, conciliación, códigos de auditoría y ajustes de RF-07, RF-12, RF-22, RF-26, RF-53, RF-87, RF-89, RF-93 y 10.5 (RN-01, RN-04, RN-21) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-14 a T-NUE-95 |
 | 0114 | Qué vuelve a ser facturable tras una Nota de Crédito (RF-38, RN-04) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.26 | T-NUE-97 |
-| 0115 | El precio calculado se redondea al múltiplo más cercano (RF-40, CP-43, HU-06) | aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro | T-NUE-100 |
-| 0116 | «Facturar» un cobro recibido pide PIN y avisa de los pagos anotados a mano (RF-81, RN-21, RN-23) | aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro | T-NUE-101 |
-| 0117 | Lo facturado fuera del sistema cuenta para el tope del Monotributo (RF-11, RN-02) | aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro | T-NUE-102 |
+| 0115 | El precio calculado se redondea al múltiplo más cercano (RF-40, CP-43, HU-06) | aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-100 |
+| 0116 | «Facturar» un cobro recibido pide PIN y avisa de los pagos anotados a mano (RF-81, RN-21, RN-23) | aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-101 |
+| 0117 | Lo facturado fuera del sistema cuenta para el tope del Monotributo (RF-11, RN-02) | aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-102 |
+| 0118 | Transferencia que llega mientras el ticket está en espera (RF-08, RF-80, RN-03, RN-23) | aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-103 |
+| 0119 | La factura automática de los cobros recibidos sale al Cierre Z (RF-20, RF-81, RN-23) | aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |
+| 0120 | No facturar dos veces al anotar el pago después, y avisos de «Facturar» (RF-20, RF-81, RN-23) | aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |
+| 0121 | Aclaraciones de las facturas de cobros recibidos: una sola definición de las dudas, 5 días, pausa, auditoría y escenario del Cierre Z (RN-23, 7.4, HU-08, CP-48) | aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |

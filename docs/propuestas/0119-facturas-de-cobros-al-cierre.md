@@ -1,6 +1,6 @@
 # Propuesta 0119 — La factura automática de los cobros recibidos sale al Cierre Z
 
-- Estado: aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro
+- Estado: aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27)
 - Requisitos: RF-20, RF-81, RN-23
 - Decisión técnica: ADR 0114
 

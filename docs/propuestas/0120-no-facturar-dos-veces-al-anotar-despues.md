@@ -1,6 +1,6 @@
 # Propuesta 0120 — No facturar dos veces al anotar el pago después, y avisos de «Facturar»
 
-- Estado: aprobada por delegación del Dueño (2026-12-24); pendiente de aplicar al maestro
+- Estado: aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27)
 - Requisitos: RF-20, RF-81, RN-23
 - Decisión técnica: ADR 0114
 
