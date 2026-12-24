@@ -372,7 +372,7 @@ func TestEspera_TicketDescartadoQuedaARevisar(t *testing.T) {
 	if err := e.base.Lector().QueryRowContext(t.Context(), `SELECT id FROM cobro_recibido`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.pagos.FacturarCobroAMano(conCaja(t), id, false); err != nil {
+	if err := e.pagos.FacturarCobroAMano(conCaja(t), id, false, pin); err != nil {
 		t.Fatal(err)
 	}
 	e.drenar()
