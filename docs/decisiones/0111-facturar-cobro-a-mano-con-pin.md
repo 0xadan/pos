@@ -14,3 +14,6 @@
 
 ## Motivo
 El Dueño factura muy pocos cobros a mano: un aviso de más cuesta un toque y uno de menos cuesta dos facturas por la misma plata.
+
+## Actualización
+ADR 0114 (2026-12-24): el 409 `pago_anotado` cubre además las dudas del Cierre Z y lleva `motivos[]`.

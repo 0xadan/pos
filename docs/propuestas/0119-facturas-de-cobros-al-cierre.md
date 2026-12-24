@@ -19,7 +19,7 @@ Facturar al instante sacaba dos facturas cuando esa plata era de una venta que s
 **Agregar:** «La factura automática se pide al Cierre Z y abarca los cobros sin resolver de cualquier día desde que se activó.»
 
 ## Cambio en RN-23, punto 3
-**Agregar antes de «La elección no pide PIN»:** «Al cierre no se factura solo, y queda **A revisar**, un cobro que: puede ser un pago digital anotado a mano (monto igual hasta 7 días antes, o parecido el mismo día, de cualquier cuenta, en ventas o cobros de cuenta); coincide con el total o el saldo de un ticket sin cobrar; es el que la caja o la cuenta corriente están esperando; o tiene plata devuelta en Mercado Pago. Lo que queda A revisar pasa al día siguiente y nunca se factura solo.»
+**Agregar antes de «La elección no pide PIN»:** «Al cierre no se factura solo, y queda **A revisar**, un cobro que: puede ser un pago digital anotado a mano (monto igual hasta 7 días antes, o parecido el mismo día, de cualquier cuenta, en ventas o cobros de cuenta); coincide con el total o el saldo de un ticket sin cobrar; es el que la caja o la cuenta corriente están esperando; o tiene plata devuelta en Mercado Pago, o Mercado Pago no lo muestra. Lo que queda A revisar pasa al día siguiente y nunca se factura solo.»
 
 ## Cambio en RN-23, punto 4
 **Texto actual:** «y los cobros de más de 5 días (RN-19).»
