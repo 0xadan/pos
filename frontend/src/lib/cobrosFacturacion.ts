@@ -17,6 +17,7 @@ export const MOTIVOS_A_REVISAR = [
   'pago_anotado',
   'monto_distinto_venta',
   'cobro_abierto',
+  'ticket_en_espera',
 ] as const
 export type MotivoARevisar = (typeof MOTIVOS_A_REVISAR)[number]
 
@@ -102,6 +103,7 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   pago_anotado: 'Puede ser un pago que ya anotaste',
   monto_distinto_venta: 'el monto no es el de la venta',
   cobro_abierto: 'Hay un cobro esperando ese monto en la caja o en la cuenta',
+  ticket_en_espera: 'Coincide con un ticket en espera',
 }
 
 // Un código que el frontend no conoce igual explica algo (RN-23).
@@ -135,7 +137,38 @@ export function hrefResolverFactura(cobro: Pick<CobroConFactura, 'comprobante'>)
   return c !== null && c.estado === 'RechazadaARCA' ? `#/facturacion-pendiente/${c.id}` : null
 }
 
-/** Textos de «¿Facturar $X?»: facturar no pide PIN, pero deshacerlo exige una nota de crédito con PIN (RN-21). */
+/** Un pago ya anotado a mano que puede ser el mismo cobro (409 `pago_anotado`, ADR 0111). Sin datos de quien pagó. */
+export interface PagoPosible {
+  pagoId: number
+  fechaHora: string
+  medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'
+  montoCentavos: number
+  cuenta: string
+  ventaNumeroTicket: number | null
+  cobroDeCuenta: boolean
+  cliente: string
+  factura: { estado: string; numero: number | null; puntoVenta: number } | null
+}
+
+export function pagosPosiblesDe(e: unknown): PagoPosible[] {
+  if (!(e instanceof ErrorApi) || !Array.isArray(e.detalle.candidatos)) return []
+  return (e.detalle.candidatos as Array<Record<string, unknown>>).map((c) => {
+    const f = c.factura as Record<string, unknown> | null | undefined
+    return {
+      pagoId: entero(c.pago_id),
+      fechaHora: String(c.fecha_hora),
+      medio: c.medio === 'QR' ? 'QR' : c.medio === 'TARJETA' ? 'TARJETA' : 'TRANSFERENCIA',
+      montoCentavos: entero(c.monto_centavos),
+      cuenta: String(c.cuenta ?? ''),
+      ventaNumeroTicket: typeof c.venta_numero_ticket === 'number' ? c.venta_numero_ticket : null,
+      cobroDeCuenta: c.cobro_de_cuenta === true,
+      cliente: String(c.cliente ?? ''),
+      factura: f ? { estado: String(f.estado), numero: typeof f.numero === 'number' ? f.numero : null, puntoVenta: entero(f.punto_venta) } : null,
+    }
+  })
+}
+
+/** Textos de «¿Facturar $X?»: facturar pide el PIN del Dueño y deshacerlo exige una nota de crédito (RN-21). */
 export function confirmacionFacturar(cobro: { montoCentavos: number; cuentaNombre: string }): { titulo: string; texto: string; detalle: string; verbo: string } {
   return {
     titulo: `¿Facturar ${formatearPantalla(cobro.montoCentavos)}?`,
@@ -197,9 +230,9 @@ export function crearClienteCobrosFacturacion(api: Api) {
     async configurarFacturacion(id: number, d: { activo: boolean; rubroId: number | null; pin: string }): Promise<void> {
       await api.pedir('PUT', `/api/cuentas-cobro/${id}/facturacion`, { activo: d.activo, rubro_id: d.rubroId, pin: d.pin })
     },
-    /** `confirmar`: «Facturar igual» un cobro que puede ser un pago ya anotado (409 `pago_anotado`). */
-    async facturar(id: number, confirmar = false): Promise<void> {
-      await api.pedir('POST', `/api/cobros-recibidos/${id}/facturar`, confirmar ? { confirmar: true } : undefined)
+    /** PIN del Dueño (`''` si ya está verificado). `confirmar`: «Facturar igual» tras el 409 `pago_anotado`. */
+    async facturar(id: number, pin: string, confirmar = false): Promise<void> {
+      await api.pedir('POST', `/api/cobros-recibidos/${id}/facturar`, confirmar ? { pin, confirmar: true } : { pin })
     },
     async noEsVenta(id: number): Promise<void> {
       await api.pedir('POST', `/api/cobros-recibidos/${id}/no-es-venta`)

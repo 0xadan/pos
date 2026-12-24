@@ -8,6 +8,7 @@
   import Boton from '../base/Boton.svelte'
   import Estado from '../base/Estado.svelte'
   import Icono from '../base/Icono.svelte'
+  import TicketsDelCobro from './TicketsDelCobro.svelte'
 
   interface Props {
     cobros: readonly CobroRecibido[]
@@ -92,11 +93,9 @@
         {:else if c.estado === 'NoEsVenta'}
           <Estado tono="apagado" texto="No es venta · lo marcó {c.marcadoPor ?? '—'}" />
         {:else if vinculo}
-          <span class="flex items-center gap-1 text-detalle font-semibold {c.estado === 'ARevisar' ? 'text-error' : 'text-listo'}">
-            <Icono nombre={c.estado === 'ARevisar' ? 'atencion' : 'listo'} tamano={13} />
-            <span data-testid="cobro-vinculo">{c.estado === 'ARevisar'
-                ? vinculo
-                : `De ${c.ventaNumeroTicket === null ? 'una venta de la caja' : `la venta ${numeroLienzo(c.ventaNumeroTicket)}`}${c.ventaFacturada === undefined ? ' · —' : c.ventaFacturada ? ' · facturado' : ''}`}</span>
+          <span class="flex items-center gap-1 text-detalle font-semibold text-listo">
+            <Icono nombre="listo" tamano={13} />
+            <span data-testid="cobro-vinculo">De {c.ventaNumeroTicket === null ? 'una venta de la caja' : `la venta ${numeroLienzo(c.ventaNumeroTicket)}`}{c.ventaFacturada === undefined ? ' · —' : c.ventaFacturada ? ' · facturado' : ''}</span>
           </span>
         {:else if categoriaCobro(c) === 'revisar'}
           <span class="flex items-center gap-1 text-detalle font-semibold text-error">
@@ -105,6 +104,9 @@
           </span>
         {:else}
           <Estado tono="apagado" texto="Para facturar" icono="reloj" />
+        {/if}
+        {#if c.motivoARevisar === 'ticket_en_espera' && c.pagoId === null}
+          <TicketsDelCobro tickets={c.tickets ?? []} />
         {/if}
         {#if a.aviso && !enviada}
           <span class="text-minimo font-normal text-tinta-suave" data-testid={a.aviso.includes('rubro') ? 'cobro-aviso-rubro' : 'cobro-aviso'}>{a.aviso}</span>

@@ -20,6 +20,7 @@
   import Estado from '../base/Estado.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
+  import FacturadoAfuera from './FacturadoAfuera.svelte'
   import { mensajeDe, type PedirPin } from './comun'
 
   let {
@@ -35,6 +36,7 @@
     topeDni = null,
     abrirCertificado,
     onResultado,
+    onTopeCambiado,
     cambios = $bindable(false),
     pie,
   }: {
@@ -51,6 +53,8 @@
     topeDni?: number | null
     abrirCertificado?: (origen: HTMLElement) => void
     onResultado: (r: { estado?: string; error?: string }) => void
+    /** Cambió lo facturado afuera: releer el tope. */
+    onTopeCambiado?: () => void
     cambios?: boolean
     pie?: Snippet
   } = $props()
@@ -283,6 +287,11 @@
           >facturado en los últimos 12 meses, de {formatearPantalla(tope.topeAnualCentavos)}{tope.enTramiteCentavos > 0 ? ` (más ${formatearPantalla(tope.enTramiteCentavos)} en trámite)` : ''}</span
         >
       </p>
+      <p class="m-0 flex flex-wrap gap-x-4.5 text-control" data-testid="tope-desglose">
+        <span>Facturado acá <b>{formatearPantalla(tope.facturadoSistemaCentavos)}</b></span>
+        <span>Facturado afuera <b>{formatearPantalla(tope.facturadoAfueraCentavos)}</b></span>
+        <span>Total <b>{formatearPantalla(tope.facturadoCentavos)}</b></span>
+      </p>
       {#if barra !== null}
         <div class="h-3 overflow-hidden rounded-control border border-linea bg-fondo" role="img" aria-label="Va por el {barra} % del tope">
           <div class="h-full {colorBarra}" style:width="{barra}%"></div>
@@ -309,6 +318,8 @@
       Avisa al llegar al 80 % y al 95 % del tope. {topeDni ? `En una venta de ${formatearPantalla(topeDni)} o más se pide el DNI. ` : ''}Mide lo facturado, no los ingresos brutos que usa ARCA para recategorizar.
     </p>
   </Panel>
+
+  <FacturadoAfuera cuit={c.cuit} onCambiado={() => onTopeCambiado?.()} {onResultado} />
 
   {#if f}
     <Panel titulo="Datos que salen en la factura" class="shrink-0">

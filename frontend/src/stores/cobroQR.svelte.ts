@@ -33,8 +33,11 @@ export const cobroQR = {
   alMensajeWS(m: MensajeWS): void {
     if (m.tipo.startsWith('cobro_qr')) poner(alMensajeQR(estado, m).estado)
   },
-  leido(r: LecturaQR, pedidaEn: number): void {
-    if (pedidaEn === version) poner(alLeer(estado, r))
+  /** true: la lectura se aplicó (no llegó nada más nuevo en el medio). */
+  leido(r: LecturaQR, pedidaEn: number): boolean {
+    if (pedidaEn !== version) return false
+    poner(alLeer(estado, r))
+    return true
   },
   respuesta(c: CobroQR): void {
     poner(alRespuesta(estado, c))

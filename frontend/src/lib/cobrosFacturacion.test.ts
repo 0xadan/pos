@@ -11,7 +11,7 @@
 //   accionesCuenta(cuenta) -> { activar, pausar, reanudar } (cada una pide PIN)
 //   crearClienteCobrosFacturacion(api) -> { configurarFacturacion, facturar, noEsVenta, volverARevisar, notaCredito }
 import { describe, expect, it, vi } from 'vitest'
-import { crearApi } from './api'
+import { crearApi, ErrorApi } from './api'
 import {
   accionesCobro,
   accionesCuenta,
@@ -21,6 +21,7 @@ import {
   etiquetaFiscalCobro,
   etiquetaMotivoARevisar,
   motivoARevisarDeJSON,
+  pagosPosiblesDe,
   type CobroConFactura,
   type ComprobanteCobro,
   type CuentaFacturacion,
@@ -237,17 +238,38 @@ describe('cliente HTTP de facturación de cobros (RF-81, RN-21)', () => {
   it('arma rutas, métodos y cuerpos del plan', async () => {
     const { cliente, llamadas } = armar({}, {}, {}, {}, {})
     await cliente.configurarFacturacion(7, { activo: true, rubroId: 3, pin: '1234' })
-    await cliente.facturar(42)
+    await cliente.facturar(42, '1234')
     await cliente.noEsVenta(42)
     await cliente.volverARevisar(42)
     await cliente.notaCredito(42, { montoCentavos: 150_000, pin: '1234' })
     expect(llamadas()).toEqual([
       ['PUT', '/api/cuentas-cobro/7/facturacion', { activo: true, rubro_id: 3, pin: '1234' }],
-      ['POST', '/api/cobros-recibidos/42/facturar', undefined],
+      ['POST', '/api/cobros-recibidos/42/facturar', { pin: '1234' }],
       ['POST', '/api/cobros-recibidos/42/no-es-venta', undefined],
       ['POST', '/api/cobros-recibidos/42/volver-a-revisar', undefined],
       ['POST', '/api/fiscal/cobros-recibidos/42/nota-credito', { monto_centavos: 150_000, pin: '1234' }],
     ])
+  })
+  // RF-81, RN-21, ADR 0111: «Facturar igual» repite con confirmar y el PIN; el 409 trae los pagos anotados.
+  it('facturar igual manda pin y confirmar, y lee los candidatos del 409', async () => {
+    const { cliente, llamadas } = armar({})
+    await cliente.facturar(42, '1234', true)
+    expect(llamadas()[0][2]).toEqual({ pin: '1234', confirmar: true })
+    const e = new ErrorApi('pago_anotado', 'Puede ser un pago anotado.', 409, {
+      candidatos: [
+        {
+          pago_id: 5, fecha_hora: '2026-12-24T13:31:00Z', medio: 'QR', monto_centavos: 850_000, cuenta_cobro_id: 1, cuenta: 'Local',
+          venta_numero_ticket: 1284, cobro_de_cuenta: false, cliente: '', factura: { estado: 'FacturadaCAE', numero: 1902, punto_venta: 3 },
+        },
+      ],
+    })
+    expect(pagosPosiblesDe(e)).toEqual([
+      {
+        pagoId: 5, fechaHora: '2026-12-24T13:31:00Z', medio: 'QR', montoCentavos: 850_000, cuenta: 'Local', ventaNumeroTicket: 1284,
+        cobroDeCuenta: false, cliente: '', factura: { estado: 'FacturadaCAE', numero: 1902, puntoVenta: 3 },
+      },
+    ])
+    expect(pagosPosiblesDe(new Error('x'))).toEqual([])
   })
   it('NC total: sin monto_centavos en el cuerpo', async () => {
     const { cliente, llamadas } = armar({})

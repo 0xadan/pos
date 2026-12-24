@@ -8,6 +8,7 @@
     horaVentana,
     mensajeEspera,
     candidataElegida,
+    diaHoraCandidata,
     teclaEspera,
     tarjetaDeCandidata,
     ventanaTerminada,
@@ -63,10 +64,12 @@
   const usadas = $derived(cobro.usadas ?? [])
   const filas = $derived(
     [
-      ...cobro.candidatas.map((c) => ({ t: tarjetaDeCandidata(c), creado: c.creado, usada: null as string | null })),
+      ...cobro.candidatas.map((c) => ({ t: tarjetaDeCandidata(c), creado: c.creado, nombre: c.nombrePagador ?? '', facturada: c.facturada === true, usada: null as string | null })),
       ...usadas.map((u) => ({
         t: tarjetaDeCandidata(u),
         creado: u.creado,
+        nombre: '',
+        facturada: false,
         usada: u.ventaNumeroTicket === null ? 'Ya usada en un cobro de cuenta' : `Ya usada en la venta ${u.ventaNumeroTicket.toLocaleString('es-AR')}`,
       })),
     ].sort((a, b) => Date.parse(b.creado) - Date.parse(a.creado)),
@@ -179,7 +182,7 @@
         >
           <span aria-hidden="true" class="size-4 shrink-0"></span>
           <b class="w-27.5 shrink-0 text-panel text-tinta tabular-nums">{t.monto}</b>
-          <span class="shrink-0 text-control tabular-nums">{t.hora.slice(0, 5)} · operación {t.operacion}</span>
+          <span class="shrink-0 text-control tabular-nums">{diaHoraCandidata(f.creado)} · operación {t.operacion}</span>
           <span class="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-control font-bold text-atencion"><Icono nombre="atencion" tamano={15} />{f.usada}</span>
         </div>
       {:else}
@@ -187,7 +190,7 @@
         type="button"
         role="radio"
         aria-checked={si}
-        aria-label="Transferencia de {t.monto} a las {t.hora}, operación {t.operacion}"
+        aria-label="Transferencia de {t.monto}{f.nombre ? ` de ${f.nombre}` : ''} a las {t.hora}, operación {t.operacion}{f.facturada ? ', ya facturada' : ''}"
         tabindex="-1"
         disabled={enviando}
         data-testid="transf-tarjeta"
@@ -200,9 +203,12 @@
         <span aria-hidden="true" class="size-4 shrink-0 rounded-full {si ? 'border-[0.3125rem] border-azul' : 'border-[1.5px] border-borde-control'}"></span>
         <b class="w-27.5 shrink-0 text-panel tabular-nums" data-testid="transf-tarjeta-monto">{t.monto}</b>
         <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums">
-          <span data-testid="transf-tarjeta-hora">{t.hora.slice(0, 5)}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>
+          {#if f.nombre}<b class="text-tinta" data-testid="transf-tarjeta-nombre">{f.nombre}</b>&#32;·&#32;{/if}<span data-testid="transf-tarjeta-hora">{diaHoraCandidata(f.creado)}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>
           <span class="sr-only">· COELSA <span data-testid="transf-tarjeta-coelsa">{t.coelsa}</span></span>
         </span>
+        {#if f.facturada}
+          <span class="flex shrink-0 items-center gap-1 text-control font-bold text-listo" data-testid="transf-ya-facturada"><Icono nombre="listo" tamano={15} />Ya facturada</span>
+        {/if}
       </button>
       {/if}
     {/each}

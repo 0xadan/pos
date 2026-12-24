@@ -13,6 +13,10 @@ export interface CandidataTransferencia {
   montoCentavos: number
   creado: string
   e2eFin: string
+  /** Nombre corto de quien pagó (ADR 0100): solo en las respuestas HTTP, nunca en /ws. */
+  nombrePagador?: string
+  /** Ese cobro ya tiene factura: al confirmarlo no sale otra (ADR 0113). */
+  facturada?: boolean
 }
 
 /** Transferencia del mismo monto que ya cerró otra venta (o un cobro de cuenta, sin número): se ve, no se elige. */
@@ -119,6 +123,8 @@ function candidataDeJSON(o: Objeto): CandidataTransferencia {
     montoCentavos: Number(o.monto_centavos),
     creado: String(o.creado),
     e2eFin: String(o.e2e_fin ?? ''),
+    ...(typeof o.nombre_pagador === 'string' && o.nombre_pagador !== '' ? { nombrePagador: o.nombre_pagador } : {}),
+    ...(typeof o.facturada === 'boolean' ? { facturada: o.facturada } : {}),
   }
 }
 
@@ -284,6 +290,14 @@ const HORA_BA = new Intl.DateTimeFormat('es-AR', {
 })
 
 /** Lo que se muestra de cada candidata: nunca el pagador (RN-03). */
+/** «11:20» si es de hoy; «23/12 22:10» si es de antes (la ventana llega hasta 12 h atrás, ADR 0113). */
+export function diaHoraCandidata(creado: string, ahora: Date = new Date()): string {
+  const d = new Date(creado)
+  const hora = HORA_BA.format(d).slice(0, 5)
+  const dia = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
+  return dia.format(d) === dia.format(ahora) ? hora : `${dia.format(d)} ${hora}`
+}
+
 export function tarjetaDeCandidata(c: CandidataTransferencia): TarjetaCandidata {
   return {
     id: c.id,
@@ -393,11 +407,26 @@ export function alLeer(e: EstadoQR, r: LecturaQR): EstadoQR {
   return { ...base, cobro: botonesDe(c).includes('volver') ? c : null }
 }
 
+/** El aviso de /ws no trae el nombre ni «facturada»: se conservan los de la última respuesta del servidor. */
+function conDatosPrevios(nuevo: CobroQR, previo: CobroQR | null): CobroQR {
+  if (previo === null || previo.ventaId !== nuevo.ventaId || previo.numero !== nuevo.numero) return nuevo
+  return {
+    ...nuevo,
+    candidatas: nuevo.candidatas.map((c) => {
+      const p = previo.candidatas.find((x) => x.id === c.id)
+      if (p === undefined) return c
+      const nombre = c.nombrePagador ?? p.nombrePagador
+      const facturada = c.facturada ?? p.facturada
+      return { ...c, ...(nombre === undefined ? {} : { nombrePagador: nombre }), ...(facturada === undefined ? {} : { facturada }) }
+    }),
+  }
+}
+
 export function alMensajeQR(e: EstadoQR, m: MensajeWS): { estado: EstadoQR; aprobado: boolean } {
   const datos = (m.datos ?? {}) as Objeto
   const sin = { estado: e, aprobado: false }
   if (m.tipo === 'cobro_qr') {
-    const c = cobroDeJSON(datos)
+    const c = conDatosPrevios(cobroDeJSON(datos), e.cobro)
     const resuelto = c.estado === 'Aprobado' || c.estado === 'Cancelado'
     const pagados = resuelto ? e.pagados.filter((p) => p.ventaId !== c.ventaId) : e.pagados
     const propio = e.cobro !== null && e.cobro.ventaId === c.ventaId && !atrasado(e.cobro, c)

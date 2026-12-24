@@ -20,6 +20,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { crearApi } from './api'
 import {
+  diaHoraCandidata,
   alEntendido,
   alLeer,
   avisosNuevos,
@@ -725,5 +726,20 @@ describe('tramos del mixto digital (RF-06, RF-53, RN-04)', () => {
     expect(puedeSumarMedio('QR', [qrB, point, efectivo, qrA], [parcial])).toBe(false) // 1 + 4 = 5
     // Un parcial pasado a mano no cuenta para el máximo.
     expect(puedeSumarMedio('QR', [qrB, point, efectivo, qrA], [{ ...parcial, pasadoManual: true }])).toBe(true)
+  })
+})
+
+// ADR 0113: nombre corto y «Ya facturada»; el aviso de /ws no trae el nombre y no tiene que borrarlo.
+describe('candidatas con nombre y ya facturada (RF-08)', () => {
+  it('se conservan cuando llega el aviso sin ellos', () => {
+    const antes: CobroQR = { ...COBRO, medio: 'TRANSFERENCIA', candidatas: [{ ...CANDIDATA, nombrePagador: 'Juan P.', facturada: true }] }
+    const e = alRespuesta(estadoInicialQR(), antes)
+    const { estado } = alMensajeQR(e, ws('cobro_qr', { ...JSON_COBRO, medio: 'TRANSFERENCIA', candidatas: [JSON_CANDIDATA] }))
+    expect(estado.cobro?.candidatas[0]).toMatchObject({ nombrePagador: 'Juan P.', facturada: true })
+  })
+  it('la hora lleva el día solo si no es de hoy', () => {
+    const ahora = new Date('2026-12-24T15:00:00Z')
+    expect(diaHoraCandidata('2026-12-24T14:20:00Z', ahora)).toBe('11:20')
+    expect(diaHoraCandidata('2026-12-24T01:10:00Z', ahora)).toBe('23/12 22:10')
   })
 })

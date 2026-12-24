@@ -80,6 +80,13 @@ async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
   await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
+/** RF-81 RN-21 (ADR 0111): «Facturar» pide el PIN del Dueño en la misma ventana. */
+async function confirmarFacturar(page: Page): Promise<void> {
+  const d = page.getByTestId('modal-facturar-cobro')
+  await d.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+  await page.getByTestId('modal-facturar-cobro-confirmar').click()
+}
+
 /** «Hacer la nota de crédito» lleva el PIN dentro de su ventana (I-Nota-de-credito-y-pausa). */
 async function confirmarPinNC(page: Page, pin = PIN_E2E): Promise<Locator> {
   const d = page.getByRole('dialog', { name: 'Hacer la nota de crédito' })
@@ -184,7 +191,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await expect(cobro).toBeVisible()
     await expect(cobro.getByTestId('cobro-factura-estado')).toHaveCount(0)
 
-    // Facturar a mano ignora la pausa (hueco 11) y no pide PIN.
+    // Facturar a mano ignora la pausa (hueco 11) y pide el PIN del Dueño (ADR 0111).
     // Pregunta antes: «Volver» no factura nada.
     await cobro.getByTestId('boton-facturar-cobro').click()
     await expect(page.getByRole('dialog', { name: '¿Facturar este cobro?' })).toBeVisible()
@@ -192,7 +199,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
     await expect(cobro.getByTestId('cobro-factura-estado')).toHaveCount(0)
     await cobro.getByTestId('boton-facturar-cobro').click()
-    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    await confirmarFacturar(page)
     await expect(page.getByTestId('aviso-cobros')).toBeVisible()
     // El worker emite después del clic y la lista no se refresca sola: se recarga hasta que aparezca.
     await expect(async () => {
@@ -247,7 +254,7 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     const cvu = fila(page, '$3.500')
     await cvu.getByTestId('boton-facturar-cobro').click()
-    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    await confirmarFacturar(page)
     await expect(page.getByTestId('aviso-cobros')).toBeVisible()
     await recargarHasta(page, id, async () => {
       await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}/, { timeout: 1_500 })
@@ -269,6 +276,66 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
       await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toContainText('anulada con nota de crédito', { timeout: 1_500 })
     })
     await expect(fila(page, '$3.500').getByTestId('boton-nc-cobro')).toHaveCount(0)
+  } finally {
+    await borrarCuenta(page, id)
+  }
+})
+
+// RF-81 RN-21 RN-23 (ADR 0111): si puede ser plata ya anotada, se muestran los candidatos; «Facturar igual» repite
+// con `confirmar` y el PIN, y «No facturar» no pide nada más. El 409 se simula (el cálculo lo prueba Go).
+test('cobrosFacturacion_pagoAnotado: PIN, lista de candidatos, «No facturar» y «Facturar igual»', async ({ page }) => {
+  test.setTimeout(90_000)
+  await abrirEmparejada(page)
+  const uid = nuevoUsuario()
+  const id = await crearCuentaMP(page, `MP Anotado ${uid}`, `TEST-usuario-${uid}-recibidos-4`)
+  const rubro = await rubroAlmacen(page)
+  const cuerpos: unknown[] = []
+  await page.route(/\/api\/cobros-recibidos\/\d+\/facturar$/, async (r) => {
+    const cuerpo = r.request().postDataJSON() as { confirmar?: boolean }
+    cuerpos.push(cuerpo)
+    if (cuerpo.confirmar === true) return r.fulfill({ json: { ok: true } })
+    return r.fulfill({
+      status: 409,
+      json: {
+        error: {
+          codigo: 'pago_anotado',
+          mensaje: 'Puede ser un pago que ya anotaste.',
+          candidatos: [
+            {
+              pago_id: 1, fecha_hora: new Date().toISOString(), medio: 'TRANSFERENCIA', monto_centavos: 350_000, cuenta_cobro_id: id, cuenta: 'Local',
+              venta_numero_ticket: 1284, cobro_de_cuenta: false, cliente: '', factura: { estado: 'FacturadaCAE', numero: 1902, punto_venta: 3 },
+            },
+            {
+              pago_id: 2, fecha_hora: new Date().toISOString(), medio: 'QR', monto_centavos: 340_000, cuenta_cobro_id: id, cuenta: 'Local',
+              venta_numero_ticket: null, cobro_de_cuenta: true, cliente: 'Marta Gómez', factura: null,
+            },
+          ],
+        },
+      },
+    })
+  })
+  try {
+    await activarPorApi(page, id, false, rubro)
+    await actualizarCobros(page)
+    await irACobros(page, id)
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    await confirmarFacturar(page)
+    const lista = page.getByTestId('modal-pago-anotado')
+    await expect(lista).toContainText('Puede ser esta plata que ya anotaste')
+    await expect(lista.getByTestId('pago-posible')).toHaveCount(2)
+    await expect(lista.getByTestId('pago-posible').first()).toContainText('Venta 1.284')
+    await expect(lista.getByTestId('pago-posible').first()).toContainText('Factura C 0003-00001902')
+    await expect(lista.getByTestId('pago-posible').nth(1)).toContainText('Cobro de cuenta de Marta Gómez')
+    await page.getByTestId('modal-pago-anotado-volver').click()
+    await expect(lista).toHaveCount(0)
+    expect(cuerpos).toEqual([{ pin: PIN_E2E }])
+
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    await confirmarFacturar(page)
+    await lista.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+    await page.getByTestId('modal-pago-anotado-confirmar').click()
+    await expect(page.getByTestId('aviso-cobros')).toContainText('Factura pedida.')
+    expect(cuerpos.at(-1)).toEqual({ pin: PIN_E2E, confirmar: true })
   } finally {
     await borrarCuenta(page, id)
   }

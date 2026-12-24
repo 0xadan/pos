@@ -7,6 +7,7 @@ import {
   crearCalculoPrecio,
   gananciaCentavos,
   margenImplicitoPb,
+  actuaPisoDeCosto,
   textoMargenImplicito,
   type EntradaPrecio,
   type EstadoPrecio,
@@ -236,5 +237,17 @@ describe('crearCalculoPrecio', () => {
     calculo.cancelar()
     await vi.advanceTimersByTimeAsync(500)
     expect(precioSugerido).not.toHaveBeenCalled()
+  })
+})
+
+// T-NUE-100 (ADR 0110): el texto del redondeo cambia cuando actúa el piso del costo.
+describe('actuaPisoDeCosto (RF-40)', () => {
+  it('costo $110 sin margen con múltiplo $50: el más cercano ($100) quedaba bajo el costo', () => {
+    expect(actuaPisoDeCosto(11_000, 15_000, 5_000, 11_000)).toBe(true)
+  })
+  it('costo $100 da $100, y un redondeo hacia arriba normal no es el piso', () => {
+    expect(actuaPisoDeCosto(10_000, 10_000, 5_000, 10_000)).toBe(false)
+    expect(actuaPisoDeCosto(13_000, 15_000, 5_000, 10_000)).toBe(false)
+    expect(actuaPisoDeCosto(11_000, 11_000, 0, 11_000)).toBe(false)
   })
 })

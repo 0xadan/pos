@@ -26,9 +26,8 @@ export function opcionesFiltroEstado(): { id: FiltroEstadoVista; nombre: string 
  * descartada se ve solo en «Todos» (se resuelve en Facturas).
  */
 export function categoriaCobro(c: Pick<CobroRecibido, 'estado' | 'pagoId' | 'comprobante'>): CategoriaCobro {
-  if (c.estado === 'ARevisar') return 'revisar'
   if (c.estado === 'NoEsVenta') return 'no_venta'
-  if (c.estado === 'Recibido') return c.pagoId !== null ? 'facturados' : 'revisar'
+  if (c.estado === 'ARevisar' || c.estado === 'Recibido') return c.pagoId !== null ? 'facturados' : 'revisar'
   const e = c.comprobante?.estado
   return e === 'FacturadaCAE' || e === 'ConNCParcial' || e === 'AnuladaConNC' ? 'facturados' : 'en_tramite'
 }

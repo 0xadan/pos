@@ -34,8 +34,14 @@
     /** Debajo del PIN. */
     despues?: Snippet
     testid?: string
+    textoVolver?: string
+    testidVolver?: string
+    testidAceptar?: string
+    /** Falta completar algo: el verbo queda apagado. */
+    inhabilitado?: boolean
+    onEnviando?: (v: boolean) => void
   }
-  let { titulo, verbo, variante = 'principal', icono, motivo, tamano = 'max-w-125', accion, alTerminar, children, antes, despues, testid }: Props = $props()
+  let { titulo, verbo, variante = 'principal', icono, motivo, tamano = 'max-w-125', accion, alTerminar, children, antes, despues, testid, textoVolver = 'Volver', testidVolver = 'ventana-pin-volver', testidAceptar = 'ventana-pin-aceptar', inhabilitado = false, onEnviando }: Props = $props()
 
   const audio = crearAudioWeb()
   let conCampo = $state(untrack(() => !pinDirecto(operador.operador)))
@@ -47,6 +53,14 @@
   let terminado = false
 
   onMount(() => campo?.focus())
+  $effect(() => {
+    const v = enviando
+    untrack(() => onEnviando?.(v))
+  })
+
+  export function enviar(): void {
+    void confirmar()
+  }
 
   function terminar(r: { hecho: boolean; error?: unknown }): void {
     if (terminado) return
@@ -64,6 +78,10 @@
 
   async function confirmar(): Promise<void> {
     if (enviando || terminado) return
+    if (inhabilitado) {
+      audio.error()
+      return
+    }
     if (bloqueado) {
       audio.error()
       return
@@ -119,7 +137,7 @@
   {@render despues?.()}
 
   {#snippet pie()}
-    <Boton disabled={enviando} onclick={() => terminar({ hecho: false })} data-testid="ventana-pin-volver" data-foco-inicial={conCampo ? undefined : true}>Volver</Boton>
-    <Boton variante={variante} {icono} disabled={enviando || bloqueado} data-testid="ventana-pin-aceptar" onclick={() => void confirmar()}>{enviando ? 'Un momento…' : verbo}</Boton>
+    <Boton disabled={enviando} onclick={() => terminar({ hecho: false })} data-testid={testidVolver} data-foco-inicial={conCampo ? undefined : true}>{textoVolver}</Boton>
+    <Boton variante={variante} {icono} disabled={enviando || bloqueado || inhabilitado} data-testid={testidAceptar} onclick={() => void confirmar()}>{enviando ? 'Un momento…' : verbo}</Boton>
   {/snippet}
 </Ventana>

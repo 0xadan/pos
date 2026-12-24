@@ -32,6 +32,7 @@
     onActualizar,
     onDespuesDeAccion,
     enVentana = false,
+    sinFacturar = false,
   }: {
     cobros: CobroRecibido[]
     cuentas: EstadoCuentaCobros[]
@@ -53,6 +54,8 @@
     onDespuesDeAccion?: () => void
     /** Dentro del panel de la caja (lienzo C-Cobros-recibidos): sin marco ni título propios. */
     enVentana?: boolean
+    /** El Cajero no ve «Facturar» (ADR 0111). */
+    sinFacturar?: boolean
   } = $props()
 
   const NOTA = 'Es plata que entró sin una venta de la caja. El nombre aparece solo si Mercado Pago lo informa.'
@@ -165,6 +168,7 @@
             resaltado={resaltados.includes(c.id)}
             pedida={pedidas.includes(c.id)}
             {ocupado}
+            {sinFacturar}
             {onFacturar}
             {onNoEsVenta}
           />

@@ -40,6 +40,16 @@ export function gananciaCentavos(costoFinalCentavos: number | null, precioCentav
   return precioCentavos - costoFinalCentavos
 }
 
+/**
+ * ¿El redondeo al más cercano dejaba el precio bajo el costo y actuó el piso (ADR 0110)? El precio final queda por
+ * encima del múltiplo más cercano al precio sin redondear, y ese múltiplo estaba bajo el costo.
+ */
+export function actuaPisoDeCosto(sinRedondearCentavos: number, precioCentavos: number, multiploCentavos: number, costoCentavos: number): boolean {
+  if (multiploCentavos <= 0 || sinRedondearCentavos <= 0) return false
+  const cercano = Math.max(multiploCentavos, Math.floor((sinRedondearCentavos * 2 + multiploCentavos) / (multiploCentavos * 2)) * multiploCentavos)
+  return cercano < costoCentavos && precioCentavos > cercano
+}
+
 export interface EntradaPrecio {
   tipo: TipoProducto
   /** Costo tal como se tipeó (el precio del proveedor si falta sumar impuestos; el final si ya está incluido). */

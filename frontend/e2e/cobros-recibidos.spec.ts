@@ -20,8 +20,8 @@
 // T-PC2-07 tanda 3 (RF-77 RF-80 RN-23 CU-01 CP-06 Acepta 1): un cobro vinculado a una venta NO se oculta ni suena.
 //   - Cada cobro vinculado (pago_id) lleva data-testid="cobro-vinculo" dentro de su ítem del panel
 //     (cobro-recibido-item) y de su fila (fila-cobro-recibido), con el texto de etiquetaVinculoCobro:
-//     «A revisar · vinculado a la venta N» (vínculo manual, estado ARevisar) o «vinculado a la venta N»
-//     (transferencia integrada, estado Recibido). N sale de `venta_numero_ticket`. No se resalta
+//     «vinculado a la venta N» (caja) o «De la venta N» (pantalla), sea vínculo manual (ARevisar) o transferencia
+//     integrada (Recibido): unido a una venta ya no pide revisión (ADR 0113). N sale de `venta_numero_ticket`. No se resalta
 //     (data-resaltado distinto de "true") y no cuenta para el sonido.
 //   - Caja: boton-confirmar-cobro (principal del modal de cobro) y medio-transferencia.
 import { expect, test, type Page } from '@playwright/test'
@@ -296,7 +296,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
 // (servidor.sh) y el falso fecha el cobro un minuto antes de la consulta, así que haría falta esperar ~1 min
 // entre la venta y la consulta. El listado se simula con page.route; el vínculo en la base lo prueban
 // TestConsultarCobrosCuenta_VinculoARevisar y TestTransfManual_OrdenInvertido (Go).
-test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel y en la pantalla completa', async ({ page }) => {
+test('cobrosRecibidos_vinculoManual: el unido a una venta no pide revisión, a la venta, en el panel y en la pantalla completa', async ({ page }) => {
   test.setTimeout(60_000)
   await contarTonosOk(page)
   const ahora = new Date().toISOString()
@@ -332,7 +332,7 @@ test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel
         }),
   )
   await abrirEmparejada(page)
-  const texto = 'Para revisar · vinculado a la venta 22'
+  const texto = 'vinculado a la venta 22'
   const panel = await abrirPanelCobros(page)
   const items = panel.getByTestId('cobro-recibido-item')
   await expect(items).toHaveCount(3)
@@ -345,8 +345,8 @@ test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel
   await panel.getByTestId('ver-todos-cobros').click()
   await expect(page).toHaveURL(/#\/cobros-recibidos$/)
   const fila = page.getByTestId('fila-cobro-recibido').filter({ hasText: '$3.500' })
-  await expect(fila.getByTestId('cobro-vinculo')).toHaveText(texto)
-  await expect(fila).toContainText('Para revisar')
+  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('De la venta 22 · —')
+  await expect(fila).not.toContainText('Para revisar')
   await expect(page.getByTestId('fila-cobro-recibido').filter({ hasText: '$1.200' }).getByTestId('cobro-vinculo')).toHaveCount(0)
 })
 

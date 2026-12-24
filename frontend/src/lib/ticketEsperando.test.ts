@@ -1,0 +1,40 @@
+// RF-08, RF-80, RN-23, ADR 0113: transferencia que coincide con un ticket sin cobrar.
+import { describe, expect, it } from 'vitest'
+import { cobroRecibidoDeJSON, contarCobrosPendientes, type CobroRecibido, type EstadoCuentaCobros } from './cobrosRecibidos'
+import { etiquetaMotivoARevisar } from './cobrosFacturacion'
+import { categoriaCobro } from './cobrosRecibidosVista'
+import { dondeTicket, textoAvisoTicket } from './ticketEsperando'
+
+const JSON_COBRO = {
+  id: 1, cuenta_cobro_id: 1, cuenta_nombre: 'Local', operacion_id: '600', monto_centavos: 850_000, fecha_pago: '2026-12-24T14:25:00Z',
+  tipo: 'TRANSFERENCIA_CVU', estado: 'ARevisar', pago_id: null, venta_numero_ticket: null, e2e_fin: null, motivo_a_revisar: 'ticket_en_espera',
+  tickets: [{ venta_id: 7, numero_ticket: 12, hora: '2026-12-24T14:20:00Z', total_centavos: 850_000, en_espera: true }],
+}
+const cuentas = [{ cuentaCobroId: 1, verCobros: true }] as unknown as EstadoCuentaCobros[]
+
+describe('ticket en espera (ADR 0113)', () => {
+  it('lee el motivo y los tickets', () => {
+    const c = cobroRecibidoDeJSON(JSON_COBRO)
+    expect(c.motivoARevisar).toBe('ticket_en_espera')
+    expect(c.tickets).toEqual([{ ventaId: 7, numeroTicket: 12, hora: '2026-12-24T14:20:00Z', totalCentavos: 850_000, enEspera: true }])
+    expect(etiquetaMotivoARevisar('ticket_en_espera')).toBe('Coincide con un ticket en espera')
+  })
+
+  it('el aviso dice monto y hora de Buenos Aires, sin nombre', () => {
+    const c = cobroRecibidoDeJSON({ ...JSON_COBRO, nombre_pagador: 'Juan P.' })
+    const texto = textoAvisoTicket(c.montoCentavos, c.tickets!)
+    expect(texto).toBe('Llegaron $8.500 por transferencia: coincide con el ticket en espera de las 11:20.')
+    expect(texto).not.toContain('Juan')
+    const dos = [...c.tickets!, { ...c.tickets![0]!, ventaId: 8, hora: '2026-12-24T14:40:00Z' }]
+    expect(textoAvisoTicket(c.montoCentavos, dos)).toContain('los tickets de las 11:20 y las 11:40')
+    expect(dondeTicket({ enEspera: false, estado: 'Cancelada' })).toBe('descartado')
+  })
+
+  it('el contador «A revisar» no cuenta los ya unidos a una venta', () => {
+    const libre = cobroRecibidoDeJSON(JSON_COBRO)
+    const unido: CobroRecibido = { ...libre, id: 2, pagoId: 9, ventaNumeroTicket: 12 }
+    expect(contarCobrosPendientes([libre, unido], cuentas)).toBe(1)
+    expect(categoriaCobro(unido)).toBe('facturados')
+    expect(categoriaCobro(libre)).toBe('revisar')
+  })
+})

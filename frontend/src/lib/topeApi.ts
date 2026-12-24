@@ -16,6 +16,9 @@ export interface CuitTope {
   categoria: string
   topeAnualCentavos: number | null
   facturadoCentavos: number
+  /** El total se compone de lo facturado acá y lo que el Dueño cargó como facturado afuera (ADR 0112). */
+  facturadoSistemaCentavos: number
+  facturadoAfueraCentavos: number
   enTramiteCentavos: number
   categoriaInvalida: boolean
   porcentajePB: number | null
@@ -37,6 +40,8 @@ interface CuitJSON {
   categoria: string
   tope_anual_centavos: number | null
   facturado_centavos: number
+  facturado_sistema_centavos?: number
+  facturado_afuera_centavos?: number
   en_tramite_centavos: number
   categoria_invalida: boolean
   porcentaje_pb: number | null
@@ -56,9 +61,23 @@ function proyeccion(p: CuitJSON['proyeccion']): ProyeccionTope {
   return p.tipo === 'meses' ? { tipo: 'meses', meses: p.meses ?? 0 } : { tipo: p.tipo }
 }
 
+export interface MesExterno {
+  mes: string
+  montoCentavos: number
+}
+export interface FacturadoExterno {
+  desdeMes: string
+  hastaMes: string
+  meses: MesExterno[]
+  totalEnVentanaCentavos: number
+}
+
 export interface ClienteTope {
   resumen(): Promise<ResumenTope>
   listarTopes(): Promise<TopeCategoria[]>
+  externo(cuit: string): Promise<FacturadoExterno>
+  guardarExterno(cuit: string, mes: string, montoCentavos: number, pin: string): Promise<void>
+  borrarExterno(cuit: string, mes: string, pin: string): Promise<void>
   crearTope(d: DatosTope, pin: string): Promise<void>
   editarTope(id: number, d: { topeAnualCentavos: number; vigenciaDesde: string }, pin: string): Promise<void>
 }
@@ -76,6 +95,8 @@ export function crearClienteTope(api: Api): ClienteTope {
           categoria: c.categoria,
           topeAnualCentavos: c.tope_anual_centavos,
           facturadoCentavos: c.facturado_centavos,
+          facturadoSistemaCentavos: c.facturado_sistema_centavos ?? c.facturado_centavos,
+          facturadoAfueraCentavos: c.facturado_afuera_centavos ?? 0,
           enTramiteCentavos: c.en_tramite_centavos,
           categoriaInvalida: c.categoria_invalida,
           porcentajePB: c.porcentaje_pb,
@@ -90,6 +111,24 @@ export function crearClienteTope(api: Api): ClienteTope {
     async listarTopes() {
       const r = await api.pedir<Array<{ id: number; categoria: string; tope_anual_centavos: number; vigencia_desde: string }> | null>('GET', '/api/fiscal/topes')
       return (r ?? []).map((t) => ({ id: t.id, categoria: t.categoria, topeAnualCentavos: t.tope_anual_centavos, vigenciaDesde: t.vigencia_desde }))
+    },
+    async externo(cuit) {
+      const r = await api.pedir<{ ventana: { desde_mes: string; hasta_mes: string }; meses: Array<{ mes: string; monto_centavos: number }> | null; total_en_ventana_centavos: number }>(
+        'GET',
+        `/api/fiscal/cuits/${cuit}/facturado-externo`,
+      )
+      return {
+        desdeMes: r.ventana.desde_mes,
+        hastaMes: r.ventana.hasta_mes,
+        meses: (r.meses ?? []).map((m) => ({ mes: m.mes, montoCentavos: m.monto_centavos })),
+        totalEnVentanaCentavos: r.total_en_ventana_centavos,
+      }
+    },
+    async guardarExterno(cuit, mes, montoCentavos, pin) {
+      await api.pedir('PUT', `/api/fiscal/cuits/${cuit}/facturado-externo/${mes}`, { monto_centavos: montoCentavos, pin })
+    },
+    async borrarExterno(cuit, mes, pin) {
+      await api.pedir('POST', `/api/fiscal/cuits/${cuit}/facturado-externo/${mes}/borrar`, { pin })
     },
     async crearTope(d, pin) {
       await api.pedir('POST', '/api/fiscal/topes', {

@@ -209,6 +209,23 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     }
   }
 
+  /** «Retomar ese ticket» del aviso de transferencia: si hace falta, primero deja en espera el actual (ADR 0113). */
+  async function retomarDeAviso(id: number, dejarActual: boolean): Promise<boolean> {
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return false
+    operandoEspera = true
+    modales.avisoCaja = null
+    try {
+      await deps.esperarLecturas()
+      while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      const ok = (!dejarActual || (await espera.pausar())) && (await espera.retomar(id))
+      if (ok) limpiarTrasEspera()
+      else if (espera.estado.error) modales.avisoCaja = espera.estado.error
+      return ok
+    } finally {
+      operandoEspera = false
+    }
+  }
+
   function abrirModalCliente(): void {
     if (modales.abierto) return
     modales.avisoCaja = null
@@ -413,6 +430,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     cerrarEspera,
     pausarTicket,
     retomarTicket,
+    retomarDeAviso,
     abrirModalCliente,
     cerrarModalCliente,
     asignarClienteATicket,

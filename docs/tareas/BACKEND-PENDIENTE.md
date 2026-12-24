@@ -851,14 +851,14 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `POST /api/compras` y `POST /api/compras/boleta/confirmar`: `iva_centavos` y `percepciones_centavos` se mandan **sobre la suma de las líneas** (como hoy); con `descuento_centavos`, el backend los guarda en proporción a lo que se paga. La pantalla que muestre el desglose antes de guardar tiene que aplicar la misma proporción (o mostrar el de la respuesta).
 
 ## Facturar un cobro recibido: PIN y aviso con candidatos (T-NUE-101, RF-81, RN-21, RN-23)
-- **Backend hecho; falta conectar en pantalla** (propuesta 0116, ADR 0111). Solo el Dueño: el Cajero recibe 403 `sin_permiso` (la pantalla no le muestra «Facturar»).
+- **Conectado.** (propuesta 0116, ADR 0111). Solo el Dueño: el Cajero recibe 403 `sin_permiso` (la pantalla no le muestra «Facturar»).
 - `POST /api/cobros-recibidos/{id}/facturar` `{pin?, confirmar?}` → 200 `{ok:true}`. Sin `pin` vale solo con el Dueño verificado.
 - Errores: 409 `pin_requerido`; 403 `pin_incorrecto`; 400 `pin_formato`; 429/bloqueo como en el resto de las acciones con PIN; 404 `no_existe`; 400 `datos_invalidos`; 409 `pago_anotado` y los de antes (rubro, tope).
 - 409 `pago_anotado`: `{error: {codigo, mensaje, candidatos: [{pago_id, fecha_hora (RFC 3339 UTC), medio: "TRANSFERENCIA"|"QR"|"TARJETA", monto_centavos, cuenta_cobro_id|null, cuenta, venta_numero_ticket|null, cobro_de_cuenta, cliente, factura: {estado, numero|null, punto_venta}|null}]}}`. Mostrar la lista y repetir con `confirmar: true` y el PIN.
-- La llamada actual de la pantalla (`{confirmar}` sin PIN) deja de andar hasta conectar el PIN.
+- La pantalla manda `{pin}` (`""` con el Dueño verificado) y, tras los candidatos, `{pin, confirmar: true}`; el PIN no se guarda entre las dos ventanas.
 
 ## Facturado fuera del sistema para el tope (T-NUE-102, RF-11, RN-02, RN-21)
-- **Backend hecho; falta conectar en pantalla** (propuesta 0117, ADR 0112, migración `facturado_externo`).
+- **Conectado** (Configuración › Facturación y tope; propuesta 0117, ADR 0112, migración `facturado_externo`).
 - `GET /api/fiscal/cuits/{cuit}/facturado-externo` → `{cuit, ventana: {desde_mes, hasta_mes}, meses: [{mes: "AAAA-MM", monto_centavos, cuenta}], total_en_ventana_centavos}` (del mes más nuevo al más viejo; `cuenta: false` = ya salió de los 12 meses). Solo el Dueño.
 - `PUT /api/fiscal/cuits/{cuit}/facturado-externo/{mes}` `{monto_centavos, pin?}` → 200 `{mes, monto_centavos, cuenta}`. Alta o cambio (el total del mes, no se suma al anterior); repetirlo no hace nada. Solo el Dueño.
 - `POST /api/fiscal/cuits/{cuit}/facturado-externo/{mes}/borrar` `{pin?}` → 200 `{ok: true}`. Solo el Dueño.
@@ -866,7 +866,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `GET /api/fiscal/tope`: cada CUIT suma `facturado_sistema_centavos` y `facturado_afuera_centavos`; `facturado_centavos` es ahora el total. Cambió el texto de `aclaracion`.
 
 ## Transferencia con el ticket en espera (T-NUE-103, RF-08, RF-80, RN-23, ADR 0113)
-**Backend hecho; falta conectar en pantalla.** Sin rutas nuevas, sin PIN, permisos y errores como estaban.
+**Conectado.** Sin rutas nuevas, sin PIN, permisos y errores como estaban.
 
 1. **Aviso en la caja.** En `/ws` `cobros_recibidos_nuevos`, el cobro que coincide con un ticket sin cobrar trae `estado: "ARevisar"`, `motivo_a_revisar: "ticket_en_espera"` y `tickets: [{venta_id, numero_ticket, hora, total_centavos, en_espera}]` (hora = creación del ticket, UTC; `en_espera: false` = es el abierto en la caja). Sin nombre. Texto: «Llegaron $ 8.500: coincide con el ticket en espera de las 11:20» (con dos tickets, los dos); retomar con el `venta_id`.
 2. **Cobros recibidos.** `GET /api/cobros-recibidos`: motivo nuevo `ticket_en_espera` (necesita su texto) y `tickets` como arriba más `estado` de la venta hoy (`Pausada`, `EnCurso`, `EsperandoPago`, `Cancelada`, `Confirmada`…). «Facturar» y «No es venta» funcionan como siempre.

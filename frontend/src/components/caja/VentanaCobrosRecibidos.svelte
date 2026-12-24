@@ -1,8 +1,8 @@
 <script lang="ts">
   // Cobros recibidos sin venta (T-DIS-02, decisión 5; RF-80, RF-81, RN-23, CP-51), lienzo C-Cobros-recibidos: la
   // columna de la derecha, en el lugar de los productos, con «Facturar» y «No es venta» por cobro. No es un modal: se
-  // sigue vendiendo y el lector suma al ticket (RN-15); Esc o «Productos» la cierran. Solo la pregunta de antes de
-  // facturar es un modal.
+  // sigue vendiendo y el lector suma al ticket (RN-15); Esc o «Productos» la cierran. Solo la ventana de «Facturar»
+  // (PIN del Dueño, ADR 0111) es un modal: ahí la lectura se ignora con sonido de error.
   import { onDestroy, onMount, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import {
@@ -11,9 +11,11 @@
     crearClienteCobrosFacturacion,
     leerTopeConsumidorFinal,
   } from '../../lib/cobrosFacturacion'
+  import { formatearPantalla } from '../../lib/dinero'
   import { cobroComoFactura, type CobroRecibido, type EstadoCuentaCobros } from '../../lib/cobrosRecibidos'
   import { api } from '../../stores/sesion.svelte'
-  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
+  import { operador } from '../../stores/operador.svelte'
+  import FacturarCobro from '../cobros/FacturarCobro.svelte'
   import Boton from '../base/Boton.svelte'
   import PanelCobrosRecibidos from '../PanelCobrosRecibidos.svelte'
 
@@ -56,40 +58,18 @@
   let topeCentavos = $state<number | null>(null)
   let ocupado = $state(false)
   let errorAccion = $state('')
-  // «¿Facturar $X?» encima de la ventana: Esc cierra solo la pregunta.
+  // La ventana de «Facturar» encima de la columna: Esc cierra solo la ventana.
   let facturarPara = $state<CobroRecibido | null>(null)
+  let enviandoFactura = false
+  const sinFacturar = $derived(operador.estado.rol === 'CAJERO')
 
-  // 409 `pago_anotado`: se pregunta de nuevo y «Facturar igual» confirma.
-  let anotadoPara = $state<{ cobro: CobroRecibido; mensaje: string } | null>(null)
-  const MENSAJE_ANOTADO = 'Puede ser un pago que ya anotaste a mano. Si lo facturás, la misma plata puede quedar con dos facturas.'
-
-  function pedirFacturar(c: CobroRecibido): void {
-    if (c.motivoARevisar === 'pago_anotado') anotadoPara = { cobro: c, mensaje: MENSAJE_ANOTADO }
-    else facturarPara = c
-  }
-
-  function facturar(c: CobroRecibido, confirmado: boolean): void {
-    void ejecutar(async () => {
-      try {
-        await facturacion.facturar(c.id, confirmado)
-      } catch (e) {
-        if (!confirmado && e instanceof ErrorApi && e.codigo === 'pago_anotado') {
-          anotadoPara = { cobro: c, mensaje: e.message }
-          return
-        }
-        throw e
-      }
-      onFacturaPedida?.(c.id)
-    })
-  }
-
-  function cerrarPregunta(): void {
-    facturarPara = null
-    anotadoPara = null
+  async function facturar(id: number, pin: string, confirmar: boolean): Promise<void> {
+    await facturacion.facturar(id, pin, confirmar)
+    onFacturaPedida?.(id)
   }
 
   $effect(() => {
-    const abierta = facturarPara !== null || anotadoPara !== null
+    const abierta = facturarPara !== null
     untrack(() => onPregunta(abierta))
   })
   onDestroy(() => {
@@ -99,8 +79,8 @@
 
   /** Esc en la caja: si está la pregunta, la cierra y avisa que ya se usó la tecla. */
   export function volver(): boolean {
-    if (facturarPara === null && anotadoPara === null) return false
-    cerrarPregunta()
+    if (facturarPara === null) return false
+    if (!enviandoFactura) facturarPara = null
     return true
   }
 
@@ -110,7 +90,8 @@
 
   function accionesDe(c: CobroRecibido) {
     const rubroId = cuentas.find((x) => x.cuentaCobroId === c.cuentaCobroId)?.rubroId ?? null
-    return accionesCobro(cobroComoFactura(c), { rubroId }, topeCentavos)
+    const a = accionesCobro(cobroComoFactura(c), { rubroId }, topeCentavos)
+    return sinFacturar ? { ...a, facturar: false, aviso: null } : a
   }
 
   async function ejecutar(accion: () => Promise<void>): Promise<void> {
@@ -153,9 +134,10 @@
     {ocupado}
     {errorAccion}
     enVentana
+    {sinFacturar}
     onFacturar={(id) => {
       const c = cobros.find((x) => x.id === id)
-      if (c) pedirFacturar(c)
+      if (c) facturarPara = c
     }}
     onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id))}
     {onActualizar}
@@ -165,37 +147,22 @@
 {#if facturarPara !== null}
   {@const c = facturarPara}
   {@const t = confirmacionFacturar(c)}
-  <ModalConfirmarSimple
+  <FacturarCobro
+    cobro={c}
     titulo={t.titulo}
-    texto={t.texto}
+    filas={[['Cuenta', c.cuentaNombre], ['Importe', formatearPantalla(c.montoCentavos)]]}
+    aviso={t.texto}
     detalle={t.detalle}
     verbo={t.verbo}
-    testid="modal-facturar-cobro"
-    capa="encima"
-    alCerrar={cerrarPregunta}
-    alConfirmar={() => {
-      // {@const} es derivado: el cobro se lee antes de cerrar la pregunta.
-      const cobro = c
-      cerrarPregunta()
-      facturar(cobro, false)
-    }}
-  />
-{/if}
-
-{#if anotadoPara !== null}
-  {@const p = anotadoPara}
-  <ModalConfirmarSimple
-    titulo="Puede ser un pago que ya anotaste"
-    texto={p.mensaje}
-    detalle="Si es el mismo, ya está contado en su cuenta."
-    verbo="Facturar igual"
-    testid="modal-pago-anotado"
-    capa="encima"
-    alCerrar={cerrarPregunta}
-    alConfirmar={() => {
-      const cobro = p.cobro
-      cerrarPregunta()
-      facturar(cobro, true)
+    facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}
+    onEnviando={(v) => (enviandoFactura = v)}
+    alTerminar={(r) => {
+      facturarPara = null
+      if (r.error) errorAccion = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
+      else if (r.hecho) {
+        errorAccion = ''
+        void onRecargar()
+      }
     }}
   />
 {/if}

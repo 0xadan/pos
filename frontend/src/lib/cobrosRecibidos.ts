@@ -8,6 +8,18 @@ export type EstadoCobroRecibido = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsV
 export type TipoCobroRecibido = 'TRANSFERENCIA_CVU' | 'ENVIO_MP' | 'OTRO_INGRESO'
 export type EstadoConsultaCobros = 'OK' | 'SIN_CONEXION' | 'TOKEN_RECHAZADO'
 
+/** Ticket sin cobrar que coincide con el monto de un cobro (RN-23, ADR 0113). */
+export interface TicketEsperando {
+  ventaId: number
+  numeroTicket: number
+  /** Creación del ticket, RFC 3339 en UTC. */
+  hora: string
+  totalCentavos: number
+  /** false: es el ticket abierto en la caja. */
+  enEspera: boolean
+  estado?: string
+}
+
 export interface CobroRecibido {
   id: number
   cuentaCobroId: number
@@ -30,6 +42,7 @@ export interface CobroRecibido {
   ventaSugeridaNumero?: number
   pagoAnotado?: { fechaHora: string; cliente: string; montoCentavos: number }
   motivoARevisar?: MotivoARevisar | null
+  tickets?: TicketEsperando[]
 }
 
 export interface EstadoCuentaCobros {
@@ -117,7 +130,20 @@ function extrasDeJSON(o: Record<string, unknown>): Partial<CobroRecibido> {
     const p = objeto(o.pago_anotado)
     x.pagoAnotado = { fechaHora: texto(p.fecha_hora), cliente: texto(p.cliente), montoCentavos: entero(p.monto_centavos) }
   }
+  if (Array.isArray(o.tickets) && o.tickets.length > 0) x.tickets = o.tickets.map(ticketDeJSON)
   return x
+}
+
+function ticketDeJSON(v: unknown): TicketEsperando {
+  const o = objeto(v)
+  return {
+    ventaId: entero(o.venta_id),
+    numeroTicket: entero(o.numero_ticket),
+    hora: texto(o.hora),
+    totalCentavos: entero(o.total_centavos),
+    enEspera: booleano(o.en_espera),
+    ...(typeof o.estado === 'string' && o.estado !== '' ? { estado: o.estado } : {}),
+  }
 }
 
 export function cobroRecibidoDeJSON(v: unknown): CobroRecibido {
@@ -244,7 +270,8 @@ export function filtrarCobrosPanel(
 export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null {
   if (c.pagoId === null) return null
   const venta = numeroVenta === null ? 'una venta' : `la venta ${numeroVenta}`
-  return `${c.estado === 'ARevisar' ? 'Para revisar · ' : ''}vinculado a ${venta}`
+  // Un cobro unido a una venta ya está resuelto aunque siga «ARevisar» (ADR 0113).
+  return `vinculado a ${venta}`
 }
 
 export function evaluarAvisoCobrosNuevos(op: {
@@ -331,14 +358,14 @@ export function etiquetaTipoCobro(tipo: TipoCobroRecibido): string {
 
 /**
  * Cobros que piden una decisión de las cuentas con `ver_cobros`: el contador del botón de la caja y del menú. Son los «A revisar» y los
- * «Recibido» sin venta; un «Recibido» atado a una venta de la caja ya está resuelto (la pantalla lo muestra «Facturado»).
+ * «Recibido» sin venta; uno atado a una venta de la caja ya está resuelto, sea cual sea su estado (ADR 0113).
  */
 export function contarCobrosPendientes(
   cobros: ReadonlyArray<CobroRecibido>,
   cuentas: ReadonlyArray<EstadoCuentaCobros>,
 ): number {
   const monitoreadas = new Set(cuentas.filter((c) => c.verCobros).map((c) => c.cuentaCobroId))
-  return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && (c.estado === 'ARevisar' || (c.estado === 'Recibido' && c.pagoId === null))).length
+  return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && c.pagoId === null && (c.estado === 'ARevisar' || c.estado === 'Recibido')).length
 }
 
 /**

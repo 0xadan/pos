@@ -18,7 +18,7 @@
   import {
     crearCalculoPrecio,
     gananciaCentavos,
-    margenImplicitoPb,
+    actuaPisoDeCosto, margenImplicitoPb,
     textoMargenImplicito,
     type EntradaPrecio,
     type EstadoPrecio,
@@ -254,6 +254,11 @@
     if (sugerido !== null) multiplo = sugerido.multiploCentavos
   })
   const textoRedondeo = $derived(multiplo === null || multiplo === 0 ? 'al más cercano' : `al más cercano, de a ${formatearPantalla(multiplo)}`)
+  /** El piso del costo subió el redondeo: «al más cercano» sería mentira (ADR 0110). */
+  const piso = $derived(
+    sugerido?.sinRedondearCentavos !== undefined && costoFinal !== null && actuaPisoDeCosto(sugerido.sinRedondearCentavos, sugerido.precioCentavos, sugerido.multiploCentavos, costoFinal),
+  )
+  const TEXTO_PISO = 'Redondeado hacia arriba para no quedar bajo el costo'
   /** «31,6»: el porcentaje con un decimal, mitad lejos de cero. */
   const unDecimal = (pb: number): string => `${pb < 0 ? '-' : ''}${pbAEntrada(Math.floor((Math.abs(pb) + 5) / 10) * 10)}`
   const gananciaPb = $derived(margenImplicitoPb(costoFinal, precioCentavos))
@@ -345,7 +350,7 @@
           </p>
           <p class="m-0 text-detalle text-tinta-suave" data-testid="impuestos-ayuda">
             {#if !existente && sugerido?.sinRedondearCentavos !== undefined}
-              Pediste {unDecimal(sugerido.margenPb)} %: daba {formatearPantalla(sugerido.sinRedondearCentavos)} y se redondea {textoRedondeo}.
+              Pediste {unDecimal(sugerido.margenPb)} %: daba {formatearPantalla(sugerido.sinRedondearCentavos)}{#if piso}. {TEXTO_PISO}.{:else}&#32;y se redondea {textoRedondeo}.{/if}
             {:else}
               El precio calculado se redondea {textoRedondeo}.
             {/if}
@@ -368,7 +373,7 @@
           <div><dt>Costo final</dt><dd>{formatearPantalla(costoFinal)}</dd></div>
           {#if sugerido?.margenCentavos !== undefined && sugerido.redondeoCentavos !== undefined}
             <div><dt>Margen {unDecimal(sugerido.margenPb)} %</dt><dd>+ {formatearPantalla(sugerido.margenCentavos)}</dd></div>
-            <div><dt>Redondeo {textoRedondeo}</dt><dd>{sugerido.redondeoCentavos < 0 ? '−' : '+'} {formatearPantalla(Math.abs(sugerido.redondeoCentavos))}</dd></div>
+            <div><dt>{piso ? TEXTO_PISO : `Redondeo ${textoRedondeo}`}</dt><dd>{sugerido.redondeoCentavos < 0 ? '−' : '+'} {formatearPantalla(Math.abs(sugerido.redondeoCentavos))}</dd></div>
           {:else if ganancia !== null}
             <div><dt>{ganancia < 0 ? 'Pérdida' : 'Ganancia'}</dt><dd>{formatearPantalla(Math.abs(ganancia))}</dd></div>
           {/if}

@@ -109,3 +109,35 @@ test('tope: un CUIT con el 60% facturado y 8% por mes muestra «a este ritmo pas
   await expect(fila.getByRole('img', { name: 'Va por el 60 % del tope' })).toBeVisible()
   await expect(fila.getByTestId('tope-proyeccion')).toContainText('Estimación: a este ritmo pasás el tope en 5 meses.')
 })
+
+// RF-11 RN-02 RN-21 (ADR 0112): lo facturado afuera se carga por mes con PIN y suma al total del tope.
+test('tope: cargar, corregir y borrar un mes facturado afuera', async ({ page }) => {
+  await abrirEmparejada(page)
+  const region = await irATope(page)
+  const panel = region.getByTestId('facturado-afuera')
+  await expect(panel.getByTestId('externo-total')).toHaveText('$0')
+  const mes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()).slice(0, 7)
+  const fila = panel.getByTestId(`externo-mes-${mes}`)
+
+  const cargar = async (monto: string): Promise<void> => {
+    await fila.getByTestId('externo-cargar').click()
+    const d = page.getByTestId('modal-externo')
+    await d.getByTestId('externo-monto').fill(monto)
+    await d.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+    await d.getByTestId('ventana-pin-aceptar').click()
+    await expect(d).toHaveCount(0)
+  }
+  await cargar('1250,50')
+  await expect(fila).toContainText('$1.250,50')
+  await expect(panel.getByTestId('externo-total')).toHaveText('$1.250,50')
+  await expect(region.getByTestId('tope-desglose')).toContainText('Facturado afuera $1.250,50')
+  await cargar('2000')
+  await expect(panel.getByTestId('externo-total')).toHaveText('$2.000')
+
+  await fila.getByTestId('externo-borrar').click()
+  const borrar = page.getByTestId('modal-externo-borrar')
+  await borrar.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+  await borrar.getByTestId('ventana-pin-aceptar').click()
+  await expect(panel.getByTestId('externo-total')).toHaveText('$0')
+  await expect(fila).toContainText('—')
+})

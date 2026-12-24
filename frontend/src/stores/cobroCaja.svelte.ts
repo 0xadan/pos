@@ -79,11 +79,13 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       .catch(() => {})
   }
 
-  function leerCobroQR(): void {
+  function leerCobroQR(alAplicar?: () => void): void {
     const pedidaEn = cobroQR.version()
     void clienteQR
       .ver()
-      .then((r) => cobroQR.leido(r, pedidaEn))
+      .then((r) => {
+        if (cobroQR.leido(r, pedidaEn)) alAplicar?.()
+      })
       .catch(() => {})
   }
 
@@ -387,6 +389,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
   let cobroPrevio: CobroQR | null = null
   const dedupeMarca = crearDedupeMarca()
   const candidatasVistas = crearCandidatasVistas()
+  const candidatasLeidas: string[] = []
 
   /**
    * Los 4 $effect del cobro. Se llaman desde el <script> de CajaPC en el mismo lugar relativo que antes
@@ -466,6 +469,15 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       untrack(() => {
         if (candidatasVistas.alVer(c)) audio.ok()
       })
+    })
+
+    // El aviso de /ws no trae el nombre de quien pagó ni «ya facturada»: se piden al servidor (ADR 0113).
+    $effect(() => {
+      const c = esperaQR
+      if (c === null || c.medio !== 'TRANSFERENCIA' || c.candidatas.length === 0) return
+      const clave = `${c.ventaId}-${c.numero}-${c.candidatas.map((k) => k.id).join(',')}`
+      if (candidatasLeidas.includes(clave)) return
+      untrack(() => leerCobroQR(() => candidatasLeidas.push(clave)))
     })
 
     // Cada aviso de pago suena una vez (D1, D6).

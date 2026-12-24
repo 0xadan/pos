@@ -16,6 +16,7 @@
   import ListaElegir from '../components/base/ListaElegir.svelte'
   import Panel from '../components/base/Panel.svelte'
   import Ventana from '../components/base/Ventana.svelte'
+  import FacturarCobro from '../components/cobros/FacturarCobro.svelte'
   import ResumenCobro from '../components/cobros/ResumenCobro.svelte'
   import TablaCobros from '../components/cobros/TablaCobros.svelte'
   import VentanaConPin from '../components/cobros/VentanaConPin.svelte'
@@ -57,6 +58,7 @@
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
@@ -85,8 +87,6 @@
   let motivoNc = $state('')
   let facturarPara = $state<CobroRecibido | null>(null)
   let noEsVentaPara = $state<CobroRecibido | null>(null)
-  // 409 `pago_anotado`: se pregunta de nuevo y «Facturar igual» confirma.
-  let anotadoPara = $state<{ cobro: CobroRecibido; mensaje: string } | null>(null)
   let pausa = $state<AccionFacturacionGlobal | null>(null)
   let topeCentavos = $state<number | null>(null)
   onMount(() => {
@@ -96,7 +96,7 @@
   let aviso = $state<{ tono: 'exito' | 'error'; texto: string } | null>(null)
   // `corriendo`: una acción directa en vuelo. `ocupado` suma las ventanitas de PIN abiertas (modo directo: no se ve nada).
   let corriendo = $state(false)
-  const ocupado = $derived(corriendo || ncPara !== null || pausa !== null)
+  const ocupado = $derived(corriendo || facturarPara !== null || ncPara !== null || pausa !== null)
   // Facturar deja la factura «en trámite» hasta que llega el CAE: no hay evento, se vuelve a preguntar un rato.
   let tandaTramite = $state(0)
   const TRAMITE_CADA_MS = 3_000
@@ -135,30 +135,17 @@
     }
   }
 
-  const MENSAJE_ANOTADO = 'Puede ser un pago que ya anotaste a mano. Si lo facturás, la misma plata puede quedar con dos facturas.'
+  // «Facturar» pide el PIN del Dueño: el Cajero no lo ve (ADR 0111).
+  const sinFacturar = $derived(operador.estado.rol === 'CAJERO')
 
   function pedirFacturar(c: CobroRecibido): void {
     aviso = null
-    if (c.motivoARevisar === 'pago_anotado') anotadoPara = { cobro: c, mensaje: MENSAJE_ANOTADO }
-    else facturarPara = c
+    facturarPara = c
   }
 
-  async function facturar(c: CobroRecibido, confirmado: boolean): Promise<void> {
-    if (ocupado) return
-    corriendo = true
-    aviso = null
-    try {
-      await facturacion.facturar(c.id, confirmado)
-      cobrosRecibidos.seguirFactura(c.id)
-      avisarHecho('Factura pedida.')
-      tandaTramite++
-      await Promise.all([cobrosRecibidos.cargar(), facturacionPendiente.cargar()])
-    } catch (e) {
-      if (!confirmado && e instanceof ErrorApi && e.codigo === 'pago_anotado') anotadoPara = { cobro: c, mensaje: e.message }
-      else avisarError(e instanceof ErrorApi ? e.message : MENSAJE_GENERICO)
-    } finally {
-      corriendo = false
-    }
+  async function facturar(id: number, pin: string, confirmar: boolean): Promise<void> {
+    await facturacion.facturar(id, pin, confirmar)
+    cobrosRecibidos.seguirFactura(id)
   }
 
   let filtroCuentaTexto = $state('')
@@ -242,7 +229,10 @@
   const deHoy = $derived(propios.filter((c) => diaBA(c.fechaPago) === diaBA(ahora.toISOString())))
   const paraRevisar = $derived(propios.filter((c) => categoriaCobro(c) === 'revisar'))
   const elegida = $derived(pedido ?? filas.find((c) => categoriaCobro(c) === 'revisar')?.id ?? null)
-  const accionesDe = (c: CobroRecibido) => accionesCobro(cobroComoFactura(c), { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)
+  const accionesDe = (c: CobroRecibido) => {
+    const a = accionesCobro(cobroComoFactura(c), { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)
+    return sinFacturar ? { ...a, facturar: false, aviso: null } : a
+  }
 
   // «Pausar / Reanudar la facturación · PIN» (8.3): un PIN, el mismo PUT por cuenta que Configuración.
   const cuentasApi = crearClienteCuentas(api)
@@ -481,7 +471,7 @@
   {/if}
 
   <p class="m-0 shrink-0 text-detalle text-tinta-suave">
-    El nombre aparece cuando Mercado Pago lo informa; si no, queda solo el medio. Un cobro que coincide con una venta se resuelve solo. «Facturar» pide confirmar. «Nota de crédito» y «Pausar» piden el PIN del Dueño. Con la facturación en
+    El nombre aparece cuando Mercado Pago lo informa; si no, queda solo el medio. Un cobro que coincide con una venta se resuelve solo. «Facturar», «Nota de crédito» y «Pausar» piden el PIN del Dueño. Con la facturación en
     pausa no se factura nada hasta reanudar.
   </p>
 </Panel>
@@ -496,25 +486,23 @@
   {@const c = facturarPara}
   {@const monto = formatearPantalla(c.montoCentavos)}
   {@const cuit = cuitDeCuenta(c.cuentaCobroId)}
-  <Ventana titulo="¿Facturar este cobro?" onCerrar={() => (facturarPara = null)} tamano="max-w-105" testid="modal-facturar-cobro">
-    <ResumenCobro filas={[['Cobro', `${detalleCobro(c)} · ${cuandoEnFrase(c)}`], ['Cuenta', c.cuentaNombre], ['Importe', monto]]} />
-    <Aviso tipo="info" titulo="Sale una Factura C a Consumidor Final por {monto}," texto={cuit ? `con el CUIT de ${c.cuentaNombre} (${cuitConGuiones(cuit)}).` : `con el CUIT de ${c.cuentaNombre}.`} />
-    <p class="m-0 text-detalle text-tinta-suave">Una vez pedida no se puede deshacer; si fue un error, se hace una nota de crédito.</p>
-    {#snippet pie()}
-      <Boton data-foco-inicial data-testid="modal-facturar-cobro-volver" onclick={() => (facturarPara = null)}>Volver</Boton>
-      <Boton
-        variante="principal"
-        icono="listo"
-        data-testid="modal-facturar-cobro-confirmar"
-        onclick={() => {
-          // {@const} es derivado: el cobro se lee antes de cerrar la pregunta.
-          const cobro = c
-          facturarPara = null
-          void facturar(cobro, false)
-        }}>Facturar {monto}</Boton
-      >
-    {/snippet}
-  </Ventana>
+  <FacturarCobro
+    cobro={c}
+    titulo="¿Facturar este cobro?"
+    filas={[['Cobro', `${detalleCobro(c)} · ${cuandoEnFrase(c)}`], ['Cuenta', c.cuentaNombre], ['Importe', monto]]}
+    aviso="Sale una Factura C a Consumidor Final por {monto}, con el CUIT de {c.cuentaNombre}{cuit ? ` (${cuitConGuiones(cuit)})` : ''}."
+    detalle="Una vez pedida no se puede deshacer; si fue un error, se hace una nota de crédito."
+    verbo="Facturar {monto}"
+    facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}
+    alTerminar={(r) => {
+      facturarPara = null
+      if (r.hecho) {
+        avisarHecho('Factura pedida.')
+        tandaTramite++
+        void Promise.all([cobrosRecibidos.cargar(), facturacionPendiente.cargar()])
+      } else if (r.error) avisarError(r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO)
+    }}
+  />
 {/if}
 
 {#if noEsVentaPara !== null}
@@ -532,36 +520,6 @@
           noEsVentaPara = null
           void ejecutar(() => facturacion.noEsVenta(id), 'Marcado como «No es venta».')
         }}>Marcar que no es venta</Boton
-      >
-    {/snippet}
-  </Ventana>
-{/if}
-
-{#if anotadoPara !== null}
-  {@const p = anotadoPara}
-  <Ventana titulo="Puede ser un pago que ya anotaste" onCerrar={() => (anotadoPara = null)} tamano="max-w-100" testid="modal-pago-anotado">
-    <ResumenCobro
-      filas={[
-        ['Cobro', `${detalleCobro(p.cobro)} · ${cuandoEnFrase(p.cobro)}`],
-        ['Importe', formatearPantalla(p.cobro.montoCentavos)],
-      ]}
-    />
-    {@const anotado = p.cobro.pagoAnotado}
-    <Aviso
-      tipo="atencion"
-      titulo="{anotado ? cuandoCobro(anotado.fechaHora, ahora) : '—'} anotaste un pago de {anotado?.cliente ?? '—'} por {anotado ? formatearPantalla(anotado.montoCentavos) : '—'}."
-      texto="Si es el mismo, ya está contado en su cuenta: facturarlo acá lo facturaría dos veces."
-    />
-    {#snippet pie()}
-      <Boton data-foco-inicial data-testid="modal-pago-anotado-volver" onclick={() => (anotadoPara = null)}>No facturar</Boton>
-      <Boton
-        variante="peligro"
-        data-testid="modal-pago-anotado-confirmar"
-        onclick={() => {
-          const cobro = p.cobro
-          anotadoPara = null
-          void facturar(cobro, true)
-        }}>Facturar igual</Boton
       >
     {/snippet}
   </Ventana>

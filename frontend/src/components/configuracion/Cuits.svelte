@@ -219,6 +219,7 @@
         {recargar}
         {topeDni}
         rubros={() => productos.listarRubros(false)}
+        onTopeCambiado={() => void cargarResumen()}
         abrirCertificado={abrirCertificado ? (o) => abrirCertificado(actual.cuit, o) : undefined}
         onResultado={(r) => {
           estado = r.estado ?? ''

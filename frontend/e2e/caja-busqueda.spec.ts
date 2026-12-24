@@ -782,7 +782,14 @@ test('F4: v + EAN en una sola ráfaga sin turno va al consultor sin la v', async
 test('F4: la lectura en Búsqueda conserva la fila seleccionada', async ({ page }) => {
   await cajaLista(page)
   const ps = capturarPedidos(page)
+  // La tecla a tecla (120 ms) es más lenta que la espera de la búsqueda (80 ms): cada prefijo pide, y «yer» ya da las
+  // mismas 3 filas. Se espera la respuesta del texto completo para contar los pedidos.
+  const completa = page.waitForResponse((r) => {
+    const u = new URL(r.url())
+    return u.pathname === '/api/caja/busqueda' && u.searchParams.get('texto') === 'yerba'
+  })
   await buscar(page, 'm', 'yerba')
+  await completa
   await expect(filas(page)).toHaveCount(3)
   await page.keyboard.press('ArrowDown')
   await expect(filas(page).nth(1)).toHaveAttribute('aria-selected', 'true')

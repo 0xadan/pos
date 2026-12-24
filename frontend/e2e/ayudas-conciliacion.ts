@@ -59,7 +59,7 @@ export async function elegirRubroAlmacen(page: Page, cuentaId: number): Promise<
 }
 
 export async function facturarCobroPorApi(page: Page, cobroId: number): Promise<void> {
-  const r = await page.request.post(`/api/cobros-recibidos/${cobroId}/facturar`, con({}))
+  const r = await page.request.post(`/api/cobros-recibidos/${cobroId}/facturar`, con({ pin: PIN_E2E, confirmar: true }))
   expect(r.status(), await r.text()).toBeLessThan(300)
 }
 

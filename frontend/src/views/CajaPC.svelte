@@ -25,6 +25,7 @@
   import CajaSinTurno from '../components/caja/CajaSinTurno.svelte'
   import CajaCobrar from '../components/caja/CajaCobrar.svelte'
   import CajaTicket from '../components/caja/CajaTicket.svelte'
+  import AvisoTicketEnEspera from '../components/caja/AvisoTicketEnEspera.svelte'
   import VentanaCobrosRecibidos from '../components/caja/VentanaCobrosRecibidos.svelte'
   import ModalAjuste from '../components/ModalAjuste.svelte'
   import ModalAsignarCliente from '../components/ModalAsignarCliente.svelte'
@@ -349,6 +350,21 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
   const cobrosPendientes = $derived(contarCobrosPendientes(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas))
   const cobrosNuevos = $derived(idsCobrosNuevos(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas, cobrosRecibidos.estado.vistos))
+  // Transferencias que coinciden con un ticket sin cobrar (ADR 0113): mientras sigan sin venta.
+  const avisosTicket = $derived(
+    cobrosRecibidos.estado.cobros.filter(
+      (c) => cobrosRecibidos.estado.avisosTicket.includes(c.id) && c.pagoId === null && c.estado === 'ARevisar' && c.motivoARevisar === 'ticket_en_espera',
+    ),
+  )
+  const ocupaOtroTicket = (ventaId: number): boolean => {
+    const v = ticket.estado.venta
+    return v !== null && v.id !== ventaId && v.items.length > 0
+  }
+  async function retomarDeAviso(cobroId: number, ventaId: number): Promise<void> {
+    if (modales.abierto) return
+    if (await ops.retomarDeAviso(ventaId, ocupaOtroTicket(ventaId))) cobrosRecibidos.cerrarAvisoTicket(cobroId)
+  }
+
   const itemAjustableSeleccionado = $derived.by(() => {
     const v = ticket.estado.venta
     if (!v || ticket.estado.itemSeleccionadoId === null) return null
@@ -1073,6 +1089,20 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onCerrarNoCobrado={() => (cobro.noCobradoQR = null)}
       onCerrarAvisoCaja={cerrarAvisoActivo}
     />
+    {#if turno.estado.carga === 'abierto'}
+      {#each avisosTicket as c (c.id)}
+        <AvisoTicketEnEspera
+          cobro={c}
+          ocupaOtro={(t) => ocupaOtroTicket(t.ventaId)}
+          deshabilitado={modales.abierto || ops.operandoEspera}
+          onRetomar={(t) => void retomarDeAviso(c.id, t.ventaId)}
+          onCerrar={() => {
+            cobrosRecibidos.cerrarAvisoTicket(c.id)
+            enfocarCampo()
+          }}
+        />
+      {/each}
+    {/if}
     {#if devolucionesSinResolver.length > 0 && !cobro.abierto}
       <Aviso tipo="atencion" rol="alert" testid="aviso-devoluciones-pendientes" class="mx-3 mb-2 shrink-0" titulo={textoDevoluciones}>
         {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={modales.abrirDevolucionesPartes}>Ver</Boton>{/snippet}

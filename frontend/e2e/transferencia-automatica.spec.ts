@@ -148,6 +148,28 @@ test('transferenciaAutomatica_CP06: una tarjeta a los 10 s y Confirmar cierra si
   }
 })
 
+// RF-08 RF-80 (ADR 0113): la candidata muestra el nombre corto y «Ya facturada». El aviso de /ws no trae el nombre: la
+// pantalla pide el cobro al servidor (se le agregan acá los datos a la respuesta real).
+test('transferenciaAutomatica_nombreYFacturada: la candidata dice de quién es y que ya está facturada', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.route(/\/api\/caja\/ticket\/cobro-qr$/, async (r) => {
+    if (r.request().method() !== 'GET') return r.continue()
+    const res = await r.fetch()
+    const json = (await res.json()) as { cobro: { candidatas?: Array<Record<string, unknown>> } | null }
+    for (const c of json.cobro?.candidatas ?? []) Object.assign(c, { nombre_pagador: 'Juan P.', facturada: true })
+    await r.fulfill({ response: res, json })
+  })
+  const id = await preparar(page, 'TEST-transf-una-nombre')
+  try {
+    await pedirTransferencia(page, id)
+    await expect(tarjetas(page)).toHaveCount(1, { timeout: 30_000 })
+    await expect(tarjetas(page).first().getByTestId('transf-tarjeta-nombre')).toHaveText('Juan P.')
+    await expect(tarjetas(page).first().getByTestId('transf-ya-facturada')).toHaveText('Ya facturada')
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
 // CP-06 RN-03: con una sola candidata queda preseleccionada, no cierra sola y Enter confirma.
 test('transferenciaAutomatica_CP06: una tarjeta preseleccionada, no cierra sola y Enter confirma', async ({ page }) => {
   test.setTimeout(90_000)

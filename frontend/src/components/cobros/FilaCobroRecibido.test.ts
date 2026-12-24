@@ -78,3 +78,11 @@ describe('FilaCobroRecibido y TablaCobros', () => {
     for (const h of salidas('PendienteCAE')) expect(h).not.toContain('resolver-factura-cobro')
   })
 })
+
+describe('«Facturar» y el Cajero (RF-81, RN-21, ADR 0111)', () => {
+  it('pide el PIN del Dueño: el Cajero solo ve «No es venta»', () => {
+    const h = render(FilaCobroRecibido, { props: { variante: 'caja', cobro, acciones, sinFacturar: true } }).body
+    expect(h).not.toContain('boton-facturar-cobro')
+    expect(h).toContain('boton-no-es-venta')
+  })
+})

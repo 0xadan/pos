@@ -40,6 +40,8 @@ export interface EstadoCobrosRecibidosDatos {
   cobros: CobroRecibido[]
   cuentas: EstadoCuentaCobros[]
   resaltados: number[]
+  /** Cobros que llegaron por /ws coincidiendo con un ticket sin cobrar: el aviso de la caja (ADR 0113). */
+  avisosTicket: number[]
   /** Cobros ya mirados en la columna de la caja. */
   vistos: number[]
   /** Cobros con la factura recién pedida, hasta que el worker los toma (sin botones mientras tanto). */
@@ -69,6 +71,7 @@ export function crearEstadoCobrosRecibidos(
     cobros: [],
     cuentas: [],
     resaltados: [],
+    avisosTicket: [],
     vistos: leerVistos(),
     pedidas: [],
     cargando: false,
@@ -210,6 +213,10 @@ export function crearEstadoCobrosRecibidos(
         }
       }
       const previosIds = estado.cobros.map((c) => c.id)
+      const porTicket = entrantes.filter(
+        (c) => c.motivoARevisar === 'ticket_en_espera' && c.pagoId === null && (c.tickets?.length ?? 0) > 0 && !estado.avisosTicket.includes(c.id) && !avisosCerrados.includes(c.id),
+      )
+      if (porTicket.length > 0) estado.avisosTicket = [...estado.avisosTicket, ...porTicket.map((c) => c.id)]
       const nuevos = entrantes.filter((c) => !previosIds.includes(c.id))
       estado.cobros = fusionarCobrosRecibidos(estado.cobros, entrantes)
       if (nuevos.length > 0) {
@@ -245,6 +252,12 @@ export function crearEstadoCobrosRecibidos(
     }
   }
 
+  let avisosCerrados: number[] = []
+  function cerrarAvisoTicket(id: number): void {
+    avisosCerrados.push(id)
+    estado.avisosTicket = estado.avisosTicket.filter((x) => x !== id)
+  }
+
   function fijarModalCobroAbierto(abierto: boolean): void {
     estado.modalCobroAbierto = abierto
   }
@@ -257,6 +270,8 @@ export function crearEstadoCobrosRecibidos(
     estado.cobros = []
     estado.cuentas = []
     estado.resaltados = []
+    estado.avisosTicket = []
+    avisosCerrados = []
     estado.cargando = false
     estado.cargado = false
     estado.ampliado = false
@@ -274,6 +289,7 @@ export function crearEstadoCobrosRecibidos(
     actualizar,
     seguirFactura,
     marcarVistos,
+    cerrarAvisoTicket,
     alMensajeWS,
     fijarModalCobroAbierto,
     limpiar,
