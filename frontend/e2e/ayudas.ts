@@ -49,10 +49,11 @@ export const TXT_PLACEHOLDER_CODIGO = 'Escaneá o escribí un código'
 
 /**
  * Espera la conexión en vivo: el indicador no dice nada cuando anda bien (T-DIS-02, decisión 4), así
- * que se espera el atributo `data-estado="conectado"` del indicador (condición positiva).
+ * que se espera el atributo `data-estado="conectado"` del indicador (condición positiva). `sin-internet`
+ * también vale: solo se muestra con el sistema conectado y depende de la red de la PC que corre las pruebas.
  */
 export async function esperarConectada(page: Page): Promise<void> {
-  await expect(page.locator('[data-testid="indicador-conexion"]').first()).toHaveAttribute('data-estado', 'conectado')
+  await expect(page.locator('[data-testid="indicador-conexion"]').first()).toHaveAttribute('data-estado', /^(conectado|sin-internet)$/)
 }
 
 /**

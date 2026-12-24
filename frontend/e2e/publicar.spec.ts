@@ -89,6 +89,8 @@ function filaDe(page: Page, titulo: string) {
 async function abrirModal(page: Page, titulo: string): Promise<void> {
   // «WhatsApp» está en la fila elegida (vigente); la lista puede estar vieja.
   const boton = filaDe(page, titulo).getByTestId('oferta-fila-whatsapp')
+  // Primero la fila: si la lista todavía carga y la fila ya viene elegida, el clic de abajo abriría la ficha.
+  await expect(filaDe(page, titulo)).toBeVisible()
   if (!(await boton.isVisible())) await filaDe(page, titulo).locator('td').nth(1).click()
   await boton.click()
   await expect(page.getByTestId('modal-publicar')).toBeVisible()
