@@ -98,13 +98,19 @@ func (m *ManejadorFacturacion) manejarCobroRecibido(ctx context.Context, ev outb
 	var plan plan
 	revisar := !p.Manual && m.revisorCobros != nil
 	if revisar {
+		var sinPV bool
 		if err := m.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
-			previo, err = m.evaluarCobro(ctx, q, p.CobroID, false, p.TopeCentavos)
+			if previo, err = m.evaluarCobro(ctx, q, p.CobroID, false, p.TopeCentavos); err != nil || previo.accion != dominio.CobroFacturar {
+				return err
+			}
+			// Sin punto de venta no hay qué emitir: no se le pregunta nada a Mercado Pago.
+			pl, err := m.armar(ctx, q, []dominio.ComprobanteAPedir{dominio.DecidirCobroRecibido(previo.cobro)}, true)
+			sinPV = pl.faltaPV
 			return err
 		}); err != nil {
 			return outbox.Resultado{}, err
 		}
-		if previo.accion == dominio.CobroFacturar {
+		if previo.accion == dominio.CobroFacturar && !sinPV {
 			espera, err := m.revisorCobros.ComprobarDevolucion(ctx, p.CobroID)
 			if err != nil || espera > 0 {
 				return outbox.Resultado{SeguirEn: espera}, err

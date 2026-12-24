@@ -77,7 +77,7 @@ func (e *entornoEspera) llega(id, monto int64) {
 	}
 	// La factura automática la pide el Cierre Z (ADR 0114): acá se pide enseguida, con los tickets como están.
 	if err := e.base.EnTransaccion(conCaja(e.t), func(tx db.Ejecutor) error {
-		_, err := e.pagos.PedirFacturasDelCierre(conCaja(e.t), tx)
+		_, err := e.pagos.PedirFacturasDelCierre(conCaja(e.t), tx, nil)
 		return err
 	}); err != nil {
 		e.t.Fatal(err)
@@ -285,7 +285,7 @@ func TestEspera_ElTotalCambiaDespuesDelAviso(t *testing.T) {
 	}
 }
 
-// La transferencia anterior al ticket (y a la ventana de RN-03) no es de él: se factura sola, no es candidata ni frena.
+// La transferencia anterior al ticket (y a la ventana de RN-03) no es candidata del cobro integrado.
 func TestEspera_CobroAnteriorAlTicketNoEsCandidato(t *testing.T) {
 	e := nuevoEntornoEspera(t, true)
 	e.llega(9001, totalEspera)
@@ -306,8 +306,18 @@ func TestEspera_CobroAnteriorAlTicketNoEsCandidato(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.yaPago()
-	if l, err := e.pagos.TransferenciasAElegir(conCaja(t)); err != nil || len(l) != 0 || e.facturas() != 2 {
-		t.Errorf("a elegir %+v (%v), facturas %d; quiero la venta facturada sin preguntar", l, err, e.facturas())
+	// Ese cobro ya tiene factura: antes de sacar otra por el mismo monto se pregunta (ADR 0114).
+	l, err := e.pagos.TransferenciasAElegir(conCaja(t))
+	if err != nil || len(l) != 1 || e.facturas() != 1 {
+		t.Fatalf("a elegir %+v (%v), facturas %d; quiero preguntar", l, err, e.facturas())
+	}
+	if err := e.pagos.ElegirTransferencia(conCaja(t), l[0].PagoID, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.reloj.Avanzar(2 * time.Minute)
+	e.drenar()
+	if e.facturas() != 2 {
+		t.Errorf("facturas = %d; es otra plata: se factura", e.facturas())
 	}
 }
 
@@ -391,3 +401,27 @@ func TestEspera_TicketDescartadoQuedaARevisar(t *testing.T) {
 var ventanaRN03 = pagosdominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute}
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// RN-23.3 (ADR 0114): el cobro ya se facturó y después el ticket se cobra con QR o tarjeta a mano: esa factura espera.
+func TestEspera_QRAManoDeUnCobroYaFacturado(t *testing.T) {
+	for _, medio := range []dominio.MedioPago{dominio.MedioQR, dominio.MedioTransferencia} {
+		t.Run(string(medio), func(t *testing.T) {
+			e := nuevoEntornoEspera(t, true)
+			e.llega(9001, totalEspera)
+			if e.facturas() != 1 {
+				t.Fatalf("facturas = %d", e.facturas())
+			}
+			e.reloj.Avanzar(time.Hour)
+			e.ticket()
+			if _, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+				Tramos: []dominio.TramoCobro{{Medio: medio, MontoCentavos: totalEspera, CuentaCobroID: &e.cuentaT}}, Receptor: dni()}); err != nil {
+				t.Fatal(err)
+			}
+			e.drenar()
+			l, err := e.pagos.TransferenciasAElegir(conCaja(t))
+			if err != nil || len(l) != 1 || e.facturas() != 1 {
+				t.Fatalf("a elegir %+v (%v), facturas %d; quiero retenida", l, err, e.facturas())
+			}
+		})
+	}
+}

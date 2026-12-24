@@ -426,3 +426,18 @@ func TestClasificarPagoRecibido_Devuelto(t *testing.T) {
 		t.Error("un pago que no está aprobado no se guarda")
 	}
 }
+
+// RN-23.3 (ADR 0114): un pago que espera que se elija su cobro también compite por él, con su ventana ancha.
+func TestEmparejar_ElQueEsperaEleccionCompite(t *testing.T) {
+	ahora := time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)
+	v := dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute}
+	cobro := dominio.CobroRecibido{ID: 1, CuentaCobroID: 1, Monto: 100, FechaPago: ahora.Add(-time.Hour),
+		Tipo: dominio.TipoCobroTransferenciaCVU, Estado: dominio.CobroRecibidoRecibido}
+	viejo := dominio.PagoTransferenciaManual{ID: 1, CuentaCobroID: 1, Monto: 100, DeCuenta: true, Esperando: true,
+		InicioCobro: ahora.Add(-30 * time.Minute), CreadoEn: ahora.Add(-30 * time.Minute)}
+	nuevo := dominio.PagoTransferenciaManual{ID: 2, CuentaCobroID: 1, Monto: 100,
+		InicioCobro: ahora.Add(-59 * time.Minute), CreadoEn: ahora.Add(-59 * time.Minute)}
+	if r := dominio.EmparejarTransferenciaManual([]dominio.PagoTransferenciaManual{nuevo, viejo}, []dominio.CobroRecibido{cobro}, v); len(r.Pares) != 0 {
+		t.Fatalf("pares = %+v; quiero ninguno", r.Pares)
+	}
+}

@@ -91,7 +91,8 @@ type Repositorio interface {
 	PagosTransferenciaManualPendientes(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.PagoTransferenciaManual, error)
 	DatosPagoAnotado(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.PagoAnotado, error)
 	PagosAnotadosPosibles(ctx context.Context, q db.Ejecutor, b dominio.BusquedaPagoAnotado) ([]dominio.CandidatoPagoAnotado, error)
-	VentaConOtroMonto(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) (*int64, error)
+	VentaConOtroMonto(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) (bool, *int64, error)
+	UltimaRestauracion(ctx context.Context, q db.Ejecutor) (time.Time, bool, error)
 	MarcarCobrosARevisar(ctx context.Context, tx db.Ejecutor, ids []int64) error
 	Retener(ctx context.Context, tx db.Ejecutor, id int64, motivo dominio.MotivoARevisar, ahora time.Time) error
 	AnotarDevolucion(ctx context.Context, tx db.Ejecutor, id int64, devuelto dinero.Centavos, ahora time.Time) error

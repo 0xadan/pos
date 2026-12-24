@@ -589,8 +589,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcContabilidad.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcContabilidad.ConCancelarEspera(svcPOS.CancelarEsperaPorCierre) // T-NUE-20: el Cierre Z cancela los tickets en espera
-	svcContabilidad.ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor) (contabilidaddominio.FacturasCobros, error) {
-		f, err := svcPagos.PedirFacturasDelCierre(ctx, tx)
+	svcContabilidad.ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor, vistos []int64) (contabilidaddominio.FacturasCobros, error) {
+		f, err := svcPagos.PedirFacturasDelCierre(ctx, tx, vistos)
 		return contabilidaddominio.FacturasCobros{Pedidas: f.Pedidas, Retenidas: f.Retenidas, MontoCentavos: f.Monto}, err
 	})
 	svcPOS.ConStock(poscat.Nuevo(svcCatalogo))

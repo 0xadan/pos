@@ -74,7 +74,7 @@ func TestTransferenciaAnterior_CobroDeCuentaPregunta(t *testing.T) {
 	}
 }
 
-// En una venta solo espera si el cobro es del momento y ya se facturó o está por facturarse: con 7 días esperarían casi todas.
+// En una venta espera si hay un cobro de ese monto, de los 7 días anteriores, ya facturado o por facturarse (ADR 0114).
 func TestTransferenciaAnterior_Venta(t *testing.T) {
 	for _, c := range []struct {
 		nombre string
@@ -84,7 +84,8 @@ func TestTransferenciaAnterior_Venta(t *testing.T) {
 		quiero bool
 	}{
 		{"facturadas del momento", dominio.CobroRecibidoAFacturar, "", 2 * time.Minute, true},
-		{"facturadas 8 horas antes", dominio.CobroRecibidoAFacturar, "", 8 * time.Hour, false},
+		{"facturadas 8 horas antes", dominio.CobroRecibidoAFacturar, "", 8 * time.Hour, true},
+		{"facturadas 8 días antes", dominio.CobroRecibidoAFacturar, "", 8 * 24 * time.Hour, false},
 		{"a revisar: la automática ya no sale", dominio.CobroRecibidoARevisar, "false", 2 * time.Minute, false},
 		{"a revisar con «Facturar» tocado", dominio.CobroRecibidoARevisar, "true", 2 * time.Minute, true},
 	} {
@@ -93,6 +94,9 @@ func TestTransferenciaAnterior_Venta(t *testing.T) {
 			ahora := e.reloj.Ahora()
 			for i, op := range []string{"7001", "7002"} { // dos iguales: con una sola se une sin preguntar
 				id := e.cobroEn(c.estado, dominio.TipoCobroTransferenciaCVU, op, montoIgual, ahora.Add(-c.antes).Add(time.Duration(i)*time.Second))
+				if c.estado == dominio.CobroRecibidoAFacturar { // siempre tiene su factura
+					e.facturaDe(id)
+				}
 				if c.cola != "" {
 					f := db.Fecha(ahora)
 					e.sql(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at) VALUES (?, json_object('cobro_recibido_id', ?, 'manual', json(?)), 'PENDIENTE', 0, ?, ?)`,
@@ -197,4 +201,12 @@ func TestTransferenciaAnterior_ApareceDespuesDelPago(t *testing.T) {
 			}
 		})
 	}
+}
+
+// facturaDe deja al cobro con una factura en trámite, sin validar sus claves.
+func (e *entornoCobros) facturaDe(cobro int64) {
+	e.t.Helper()
+	f := db.Fecha(e.reloj.Ahora())
+	e.sql(`INSERT INTO comprobante_fiscal (cobro_recibido_id, cuit, punto_venta, tipo_cbte, monto_centavos, doc_tipo, doc_nro,
+		condicion_iva_receptor, estado, intentos, created_at, updated_at) VALUES (?, ?, 4, 11, ?, 99, '0', 5, 'PendienteCAE', 0, ?, ?)`, cobro, cuit1, montoIgual, f, f)
 }

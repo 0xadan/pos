@@ -39,41 +39,72 @@ type duda struct {
 	venta    *int64 // monto_distinto_venta
 }
 
-// dudaDe junta en un solo lugar los criterios del cierre, de la vista previa y del worker.
+// dudaDe es el motivo principal por el que facturar el cobro solo puede duplicar (o sobrar) una factura; cero si no hay.
 func (s *Servicio) dudaDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) (duda, error) {
-	if c.MontoDevuelto > 0 {
-		return duda{motivo: dominio.MotivoDevuelto}, nil
+	dudas, err := s.dudasDe(ctx, q, c)
+	if err != nil || len(dudas) == 0 {
+		return duda{}, err
 	}
+	return dudas[0], nil
+}
+
+// dudasDe junta en un solo lugar los criterios del cierre, de la vista previa, del worker, de la lista y de «Facturar»,
+// con el principal primero. Un cobro ya usado por un cobro integrado o una venta corta ahí.
+func (s *Servicio) dudasDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) ([]duda, error) {
 	usado, err := s.repo.PagoExternoUsado(ctx, q, c.IDExterno)
 	if err != nil || usado {
-		return duda{motivo: dominio.MotivoVinculado}, err
+		return []duda{{motivo: dominio.MotivoVinculado}}, err
+	}
+	var out []duda
+	if c.MontoDevuelto > 0 {
+		out = append(out, duda{motivo: dominio.MotivoDevuelto})
+	}
+	if c.MotivoGuardado == dominio.MotivoNoFigura {
+		out = append(out, duda{motivo: dominio.MotivoNoFigura})
 	}
 	anotados, err := s.pagosAnotadosDe(ctx, q, c)
 	if err != nil {
-		return duda{}, err
+		return nil, err
 	}
 	porAnotado := duda{motivo: dominio.MotivoPagoAnotado, anotados: anotados}
-	if slices.ContainsFunc(anotados, func(a dominio.CandidatoPagoAnotado) bool { return a.Monto == c.Monto }) {
-		return porAnotado, nil
+	exacto := slices.ContainsFunc(anotados, func(a dominio.CandidatoPagoAnotado) bool { return a.Monto == c.Monto })
+	if exacto {
+		out = append(out, porAnotado)
 	}
 	// Cualquier ticket sin cobrar con ese monto, haya llegado el cobro antes o después.
 	tickets, err := s.repo.TicketsPorCobrar(ctx, q, c.Monto, s.ahora().Add(time.Millisecond))
-	if err != nil || len(tickets) > 0 {
-		return duda{motivo: dominio.MotivoTicketEnEspera, tickets: tickets}, err
+	if err != nil {
+		return nil, err
+	}
+	if len(tickets) > 0 {
+		out = append(out, duda{motivo: dominio.MotivoTicketEnEspera, tickets: tickets})
 	}
 	abierto, err := s.repo.CobroAbiertoPara(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes)
-	if err != nil || abierto {
-		return duda{motivo: dominio.MotivoCobroAbierto}, err
+	if err != nil {
+		return nil, err
 	}
-	venta, err := s.repo.VentaConOtroMonto(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago.Add(-margenOtraVenta), c.FechaPago.Add(margenOtraVenta))
-	if err != nil || venta != nil {
-		return duda{motivo: dominio.MotivoMontoDistintoVenta, venta: venta}, err
+	if abierto {
+		out = append(out, duda{motivo: dominio.MotivoCobroAbierto})
+	}
+	hay, venta, err := s.repo.VentaConOtroMonto(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago.Add(-margenOtraVenta), c.FechaPago.Add(margenOtraVenta))
+	if err != nil {
+		return nil, err
+	}
+	if hay {
+		out = append(out, duda{motivo: dominio.MotivoMontoDistintoVenta, venta: venta})
 	}
 	// Un monto parecido anotado el mismo día, al final: «no es el de la venta N» explica más.
-	if len(anotados) > 0 {
-		return porAnotado, nil
+	if !exacto && len(anotados) > 0 {
+		out = append(out, porAnotado)
 	}
-	return duda{}, nil
+	restaurada, ok, err := s.repo.UltimaRestauracion(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if ok && c.FechaPago.Before(restaurada) {
+		out = append(out, duda{motivo: dominio.MotivoRestaurado})
+	}
+	return out, nil
 }
 
 // cobroEvaluado es un cobro Recibido y lo que le toca en el cierre.
@@ -177,7 +208,8 @@ func (s *Servicio) retener(ctx context.Context, tx db.Ejecutor, id int64, d duda
 
 // PedirFacturasDelCierre corre dentro de la transacción del Cierre Z, antes de cancelar los tickets en espera: publica el
 // pedido de factura de los cobros sin ninguna duda y deja a revisar los demás. No llama a ARCA ni a Mercado Pago.
-func (s *Servicio) PedirFacturasDelCierre(ctx context.Context, tx db.Ejecutor) (dominio.FacturasDelCierre, error) {
+// Con vistos (no nil) solo pide los de esos ids, los que se mostraron antes de confirmar: el resto queda para el próximo.
+func (s *Servicio) PedirFacturasDelCierre(ctx context.Context, tx db.Ejecutor, vistos []int64) (dominio.FacturasDelCierre, error) {
 	var out dominio.FacturasDelCierre
 	if s.pubFacturacion == nil {
 		return out, nil
@@ -193,6 +225,9 @@ func (s *Servicio) PedirFacturasDelCierre(ctx context.Context, tx db.Ejecutor) (
 		out.Retenidas = append(out.Retenidas, e.cobro.ID)
 	}
 	for _, e := range plan.pedir {
+		if vistos != nil && !slices.Contains(vistos, e.cobro.ID) {
+			continue
+		}
 		if err := s.publicarFacturacionCobro(ctx, tx, e.cobro.ID, false); err != nil {
 			return out, err
 		}
@@ -308,27 +343,36 @@ func (s *Servicio) ComprobarDevolucion(ctx context.Context, cobroID int64) (time
 	if hasta, ok := s.limiteMP.PuedeConsultar(c.CuentaCobroID, s.ahora()); !ok {
 		return max(hasta.Sub(s.ahora()), time.Second), nil
 	}
+	if hasta, ok := s.limiteMP.PuedeComprobar(c.CuentaCobroID, s.ahora()); !ok {
+		return max(hasta.Sub(s.ahora()), time.Second), nil
+	}
 	pago, err := s.buscarCobro(ctx, c)
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
 		}
-		if limite, ok := errors.AsType[*dominio.LimiteMP](err); ok {
-			s.limiteMP.Registrar429(c.CuentaCobroID, s.ahora(), limite.Espera)
-		}
 		slog.WarnContext(ctx, "pagos: no se pudo comprobar un cobro antes de facturarlo", "cobro_recibido_id", cobroID, "error", err)
-		return esperaSinDevolucion, nil
+		if limite, ok := errors.AsType[*dominio.LimiteMP](err); ok {
+			hasta, _ := s.limiteMP.Registrar429(c.CuentaCobroID, s.ahora(), limite.Espera)
+			return max(hasta.Sub(s.ahora()), time.Second), nil
+		}
+		// Espera por cuenta: los demás cobros de ella no vuelven a colgarse ni traban el carril fiscal.
+		return s.limiteMP.RegistrarSinRespuesta(c.CuentaCobroID, s.ahora()), nil
 	}
 	s.limiteMP.RegistrarExito(c.CuentaCobroID)
-	devuelto := c.Monto // ya no figura aprobado y acreditado
-	if pago != nil && (pago.Detalle == "accredited" || pago.Devuelto > 0) {
-		devuelto = pago.Devuelto
-	}
-	if devuelto <= 0 {
+	s.limiteMP.RegistrarRespuesta(c.CuentaCobroID)
+	if pago != nil && pago.Devuelto <= 0 && pago.Detalle == "accredited" {
 		return 0, nil
 	}
 	return 0, s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		return s.repo.AnotarDevolucion(ctx, tx, cobroID, devuelto, s.ahora())
+		if pago != nil && pago.Devuelto > 0 {
+			return s.repo.AnotarDevolucion(ctx, tx, cobroID, pago.Devuelto, s.ahora())
+		}
+		// Que la búsqueda no lo traiga no prueba que se haya devuelto: queda a revisar sin anotar monto.
+		if err := s.repo.Retener(ctx, tx, cobroID, dominio.MotivoNoFigura, s.ahora()); err != nil {
+			return err
+		}
+		return s.resolverSinOpciones(ctx, tx)
 	})
 }
 

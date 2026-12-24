@@ -85,11 +85,7 @@ func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
 	if p := c.PagoAnotado; p != nil {
 		anotado = &pagoAnotadoSalida{FechaHora: db.Fecha(p.Fecha), Cliente: p.Cliente, MontoCentavos: int64(p.Monto)}
 	}
-	var tickets []ticketEsperandoSalida
-	for _, t := range c.Tickets {
-		tickets = append(tickets, ticketEsperandoSalida{VentaID: t.VentaID, NumeroTicket: t.NumeroTicket, Hora: db.Fecha(t.Hora),
-			TotalCentavos: int64(t.Total), EnEspera: t.EnEspera, Estado: t.Estado})
-	}
+	tickets := salidaTickets(c.Tickets)
 	return cobroRecibidoSalida{
 		Tickets:       tickets,
 		MontoDevuelto: int64(c.MontoDevuelto),
@@ -304,11 +300,28 @@ type facturaPagoSalida struct {
 	PuntoVenta int    `json:"punto_venta"`
 }
 
-// responderPagoAnotado es el 409 pago_anotado con la lista de pagos que pueden ser el cobro.
+// responderPagoAnotado es el 409 pago_anotado: los motivos para no facturar sin confirmar y los pagos que pueden ser el cobro.
 func responderPagoAnotado(w http.ResponseWriter, e *dominio.PagoAnotadoError) {
+	mensaje, motivos := dominio.ErrCobroYaAnotado.Mensaje, []dudaSalida{}
+	for i, d := range e.Dudas {
+		if i == 0 {
+			mensaje = d.Mensaje()
+		}
+		motivos = append(motivos, dudaSalida{Motivo: string(d.Motivo), Mensaje: d.Mensaje(), MontoDevuelto: int64(d.MontoDevuelto),
+			VentaNumeroTicket: d.VentaSugerida, Tickets: salidaTickets(d.Tickets)})
+	}
 	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
-		"codigo": dominio.ErrCobroYaAnotado.Codigo, "mensaje": dominio.ErrCobroYaAnotado.Mensaje, "candidatos": salidaCandidatos(e.Candidatos),
+		"codigo": dominio.ErrCobroYaAnotado.Codigo, "mensaje": mensaje, "candidatos": salidaCandidatos(e.Candidatos), "motivos": motivos,
 	}})
+}
+
+// dudaSalida es un motivo del 409 de «Facturar», con sus datos.
+type dudaSalida struct {
+	Motivo            string                  `json:"motivo"`
+	Mensaje           string                  `json:"mensaje"`
+	MontoDevuelto     int64                   `json:"monto_devuelto_centavos,omitempty"`
+	VentaNumeroTicket *int64                  `json:"venta_numero_ticket,omitempty"`
+	Tickets           []ticketEsperandoSalida `json:"tickets,omitempty"`
 }
 
 func salidaCandidatos(candidatos []dominio.CandidatoPagoAnotado) []candidatoPagoSalida {
@@ -340,6 +353,7 @@ type cuentaCierreSalida struct {
 }
 
 type grupoCierreSalida struct {
+	IDs           []int64              `json:"ids"`
 	Cantidad      int                  `json:"cantidad"`
 	MontoCentavos int64                `json:"monto_centavos"`
 	Cuentas       []cuentaCierreSalida `json:"cuentas"`
@@ -353,7 +367,7 @@ type avisoTopeSalida struct {
 }
 
 func salidaGrupoCierre(g dominio.GrupoCierre) grupoCierreSalida {
-	out := grupoCierreSalida{Cantidad: g.Cantidad, MontoCentavos: int64(g.Monto), Cuentas: []cuentaCierreSalida{}}
+	out := grupoCierreSalida{Cantidad: g.Cantidad, MontoCentavos: int64(g.Monto), IDs: append([]int64{}, g.IDs...), Cuentas: []cuentaCierreSalida{}}
 	for _, c := range g.Cuentas {
 		cuenta := cuentaCierreSalida{CuentaCobroID: c.CuentaCobroID, CuentaNombre: c.CuentaNombre, Motivo: string(c.Motivo),
 			Cantidad: c.Cantidad, MontoCentavos: int64(c.Monto), Cobros: []cobroCierreSalida{}}
@@ -405,4 +419,13 @@ func (m *manejador) cambiarCobro(w http.ResponseWriter, r *http.Request, f func(
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"cobro": salidaCobro(c)})
+}
+
+func salidaTickets(lista []dominio.TicketEsperando) []ticketEsperandoSalida {
+	var tickets []ticketEsperandoSalida
+	for _, t := range lista {
+		tickets = append(tickets, ticketEsperandoSalida{VentaID: t.VentaID, NumeroTicket: t.NumeroTicket, Hora: db.Fecha(t.Hora),
+			TotalCentavos: int64(t.Total), EnEspera: t.EnEspera, Estado: t.Estado})
+	}
+	return tickets
 }

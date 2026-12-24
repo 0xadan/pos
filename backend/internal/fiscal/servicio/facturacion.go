@@ -39,6 +39,11 @@ const EsperaTransferencia = time.Minute
 // pagoRetenido: el pago p puede ser un cobro recibido que ya se facturó y falta elegir cuál (RN-23.3, ADR 0084).
 const pagoRetenido = `(p.id_externo IS NULL AND EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL))`
 
+// facturadoPorSuCobro: la plata del pago p ya salió con la factura de su cobro recibido. Anulada entera con Nota de
+// Crédito deja de contar (con NC parcial sigue contando, ADR 0109).
+const facturadoPorSuCobro = `EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
+	WHERE cr.pago_id = p.id AND cf.tipo_cbte = 11 AND cf.estado <> 'AnuladaConNC')`
+
 // errPuntoVentaCambio: entre la lectura y el cierre del evento un CUIT perdió el punto de venta; se reintenta.
 var errPuntoVentaCambio = errors.New("fiscal: un CUIT perdió el punto de venta antes de crear el comprobante")
 
@@ -182,8 +187,7 @@ func (m *ManejadorFacturacion) politicaCallada() dominio.PoliticaFacturacion {
 // planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado; el cobro recibido ya facturado y descartado tampoco se refactura).
 func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, ventaID int64, manual bool, cuitFactura string, tope *int64) (plan, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.cuit, ''),
-			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
-				WHERE cr.pago_id = p.id), `+pagoRetenido+`
+			`+facturadoPorSuCobro+`, `+pagoRetenido+`
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		WHERE p.venta_id = ? AND p.devolucion_id IS NULL AND p.estado = 'APROBADO' ORDER BY p.id`, ventaID)
 	if err != nil {
@@ -253,7 +257,7 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol do
 				AND NOT (i.cargo_movimiento_id > i.abono_movimiento_id
 					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0)
 				+ COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
-			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id WHERE cr.pago_id = p.id), `+pagoRetenido+`,
+			`+facturadoPorSuCobro+`, `+pagoRetenido+`,
 			mc.receptor_doc_tipo, mc.receptor_doc_nro, mc.receptor_condicion_iva
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		JOIN movimiento_cc mc ON mc.id = p.movimiento_cc_id

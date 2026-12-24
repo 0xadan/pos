@@ -223,6 +223,12 @@ func (s *Servicio) CerrarZConConteo(ctx context.Context, contado, esperadoVisto 
 
 // CerrarZConNota es CerrarZConConteo guardando además la nota del cierre.
 func (s *Servicio) CerrarZConNota(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, conteo []dominio.RenglonConteo, nota string, frase registro.Secreto) (dominio.ResultadoCierreZ, error) {
+	return s.CerrarZViendo(ctx, contado, esperadoVisto, declaraciones, conteo, nota, frase, nil)
+}
+
+// CerrarZViendo es CerrarZConNota limitando las facturas de cobros recibidos a los que se mostraron antes de confirmar
+// (nil: todos los limpios; ADR 0114).
+func (s *Servicio) CerrarZViendo(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, conteo []dominio.RenglonConteo, nota string, frase registro.Secreto, cobrosVistos []int64) (dominio.ResultadoCierreZ, error) {
 	nota, err := dominio.NotaCierre(nota)
 	if err != nil {
 		return dominio.ResultadoCierreZ{}, err
@@ -298,7 +304,7 @@ func (s *Servicio) CerrarZConNota(ctx context.Context, contado, esperadoVisto di
 		}
 		var cobros dominio.FacturasCobros
 		if s.facturasCobros != nil {
-			if cobros, err = s.facturasCobros(ctx, tx); err != nil {
+			if cobros, err = s.facturasCobros(ctx, tx, cobrosVistos); err != nil {
 				return err
 			}
 		}

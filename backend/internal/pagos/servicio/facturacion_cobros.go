@@ -216,7 +216,8 @@ var errCobroNoExiste = dominio.NoExiste("Ese cobro no existe.")
 
 // FacturarCobroAMano pide la Factura C de un cobro recibido (RF-81): pide PIN del Dueño (RN-21) y audita; ignora pausa y
 // facturar_desde, no el vínculo con una venta ni el rubro. La emite el worker fiscal.
-// Si puede ser un pago ya anotado a mano, da PagoAnotadoError (con los candidatos) salvo con confirmado.
+// Con cualquiera de las dudas del cierre da PagoAnotadoError (motivos y candidatos) salvo con confirmado; con todo
+// devuelto o ya usado por una venta, no se puede.
 func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confirmado bool, pin registro.Secreto) error {
 	if s.pubFacturacion == nil {
 		return errors.New("pagos: facturación de cobros sin configurar")
@@ -239,12 +240,19 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
 			return dominio.ErrCobroEstado
 		}
-		candidatos, err := s.repo.PagosAnotadosPosibles(ctx, tx, dominio.BusquedaDe(c, s.ahora(), s.configCobrosRecibidos()))
+		dudas, err := s.dudasDe(ctx, tx, c)
 		if err != nil {
 			return err
 		}
-		if len(candidatos) > 0 && !confirmado {
-			return &dominio.PagoAnotadoError{Candidatos: candidatos}
+		if len(dudas) > 0 && dudas[0].motivo == dominio.MotivoVinculado {
+			return dominio.ErrCobroVinculado
+		}
+		if c.MontoDevuelto >= c.Monto {
+			return dominio.ErrCobroDevuelto
+		}
+		aviso := avisoDe(c, dudas)
+		if len(dudas) > 0 && !confirmado {
+			return aviso
 		}
 		cuenta, ok, err := s.repo.ObtenerCuenta(ctx, tx, c.CuentaCobroID)
 		if err != nil {
@@ -263,8 +271,8 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		if err := s.publicarFacturacionCobro(ctx, tx, cobroID, true); err != nil {
 			return err
 		}
-		pagos := make([]int64, 0, len(candidatos))
-		for _, p := range candidatos {
+		pagos := make([]int64, 0, len(aviso.Candidatos))
+		for _, p := range aviso.Candidatos {
 			pagos = append(pagos, p.PagoID)
 		}
 		entID := cobroID
@@ -274,7 +282,7 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 			Detalle: map[string]any{
 				"cobro_recibido_id": cobroID, "cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
 				// se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
-				"pago_anotado": len(candidatos) > 0, "pagos_posibles": pagos, "pedido": true,
+				"pago_anotado": len(aviso.Candidatos) > 0, "pagos_posibles": pagos, "motivos": motivosDe(aviso.Dudas), "pedido": true,
 			},
 		})
 		return err
@@ -325,4 +333,25 @@ func (s *Servicio) cambiarEstadoCobro(ctx context.Context, cobroID int64, ev dom
 		return s.resolverSinOpciones(ctx, tx)
 	})
 	return out, err
+}
+
+func avisoDe(c dominio.CobroRecibido, dudas []duda) *dominio.PagoAnotadoError {
+	e := &dominio.PagoAnotadoError{}
+	for _, d := range dudas {
+		x := dominio.DudaCobro{Motivo: d.motivo, VentaSugerida: d.venta, Tickets: d.tickets}
+		if d.motivo == dominio.MotivoDevuelto {
+			x.MontoDevuelto = c.MontoDevuelto
+		}
+		e.Dudas = append(e.Dudas, x)
+		e.Candidatos = append(e.Candidatos, d.anotados...)
+	}
+	return e
+}
+
+func motivosDe(dudas []dominio.DudaCobro) []dominio.MotivoARevisar {
+	out := make([]dominio.MotivoARevisar, 0, len(dudas))
+	for _, d := range dudas {
+		out = append(out, d.Motivo)
+	}
+	return out
 }

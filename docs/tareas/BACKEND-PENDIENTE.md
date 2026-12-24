@@ -912,19 +912,39 @@ Respuesta 200:
   "tope": [ {"cuit": "20123456786", "razon_social": "Almacén", "nivel_ahora": "amarilla", "nivel_despues": "superado"} ]
 }
 ```
-- `cantidad` y `monto_centavos` cuentan todo; `cobros` lista como mucho 200 por grupo.
+- `cantidad`, `monto_centavos` e `ids` cuentan todo; `cobros` lista como mucho 200 por grupo.
+- Cada grupo trae `ids`: la pantalla guarda `se_facturan.ids` y los manda al cerrar en `cobros_vistos`.
 - `a_revisar`: los que el cierre va a apartar y los que ya estaban, de cualquier día.
 - `candidatos` solo con `pago_anotado`. `nombre_pagador` es el corto (ADR 0100).
 - `tope`: un renglón por CUIT con algo en `se_facturan` o `ya_pedidas`. Niveles: `sin_tope`, `normal`, `amarilla`, `roja`, `superado`. No frena nada.
 - Errores: solo los generales (401, 403, 500).
 
 ### `POST /api/caja/turno/cierre-z`
-Mismo pedido y errores de antes. La respuesta suma `"facturas_de_cobros": {"pedidas": 2, "monto_centavos": 470000, "a_revisar": 1}` (`a_revisar`: los que apartó este cierre). Las facturas salen después, por su cola.
+Campo nuevo opcional `cobros_vistos: [ids]`: con él se piden solo las facturas de esos cobros (si siguen limpios); `[]` no pide ninguna; sin el campo, todos los limpios. Errores de antes. La respuesta suma `"facturas_de_cobros": {"pedidas": 2, "monto_centavos": 470000, "a_revisar": 1}` (`a_revisar`: los que apartó este cierre). Las facturas salen después, por su cola.
 
 ### `GET /api/cobros-recibidos`
-- Motivo nuevo `devuelto` en `motivo_a_revisar` (texto sugerido: «Mercado Pago devolvió plata de este cobro»).
+- Motivos nuevos en `motivo_a_revisar` (hoy la pantalla los ignora; agregar texto): `devuelto` («Mercado Pago devolvió plata de este cobro»), `no_figura` («Mercado Pago no muestra este cobro») y `restaurado` («Puede haberse facturado antes de recuperar la copia»).
 - Campo nuevo `monto_devuelto_centavos` (se omite en 0).
 - `pago_anotado` ahora usa el mismo criterio que «Facturar» (cualquier cuenta y medio digital).
 - Con la llave prendida un cobro `Recibido` ya no está «por facturarse»: se factura al cerrar la caja. Cambiar los textos que digan «se factura solo».
 
 Sin avisos nuevos por `/ws`: la pantalla vuelve a pedir la lista después del cierre.
+
+### `POST /api/cobros-recibidos/{id}/facturar`
+Cuerpo igual: `{"pin": "...", "confirmar": false}`.
+- 409 `pago_anotado` (mismo código y `candidatos` de antes) ahora también por otras dudas, y con `candidatos: []` si no hay pagos anotados:
+```json
+{"error": {"codigo": "pago_anotado", "mensaje": "<el del primer motivo>", "candidatos": [],
+  "motivos": [ {"motivo": "devuelto | no_figura | pago_anotado | ticket_en_espera | cobro_abierto | monto_distinto_venta | restaurado",
+                "mensaje": "...", "monto_devuelto_centavos": 100, "venta_numero_ticket": 12,
+                "tickets": [ {"venta_id": 1, "numero_ticket": 12, "hora": "...", "total_centavos": 850000, "en_espera": true, "estado": "Pausada"} ]} ]}}
+```
+  Los tres campos de datos van solo en su motivo. La pantalla tiene que mostrar `motivos` (hoy su ventana dice «plata anotada a mano» aunque el motivo sea otro) y repetir con `confirmar: true` y el PIN.
+- 409 `cobro_devuelto`: toda la plata devuelta; no se confirma.
+- 400 `datos_invalidos` «Ese cobro ya está ligado a una venta o a un cobro de deuda.»: no se confirma.
+
+### Transferencias a elegir
+`GET /api/transferencias-a-elegir`, mismo formato. Ahora un pago puede ser QR o tarjeta a mano, y un candidato puede ser de otra cuenta (mostrar `cuenta_nombre` del candidato y revisar los textos que digan «transferencia»).
+
+### `GET /api/fiscal/tope`
+`aclaracion` suma «Cargá solo lo que facturaste fuera del sistema.»

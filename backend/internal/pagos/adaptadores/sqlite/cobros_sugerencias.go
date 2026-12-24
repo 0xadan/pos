@@ -33,9 +33,9 @@ func (*Repositorio) DatosPagoAnotado(ctx context.Context, q db.Ejecutor, pagoID 
 	return p, err
 }
 
-// VentaConOtroMonto devuelve el ticket de la única venta cobrada a mano (QR o transferencia, sin cobro unido) por la
-// cuenta dentro de [desde, hasta] con un monto distinto; nil si no hay o hay más de una.
-func (*Repositorio) VentaConOtroMonto(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) (*int64, error) {
+// VentaConOtroMonto dice si hay ventas cobradas a mano (QR o transferencia, sin cobro unido) por la cuenta dentro de
+// [desde, hasta] con un monto distinto: con una o varias, el cobro puede ser esa plata. El ticket va solo si es una.
+func (*Repositorio) VentaConOtroMonto(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) (bool, *int64, error) {
 	var n, ticket sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT count(*), min(v.numero_ticket) FROM pago p
 		JOIN venta v ON v.id = p.venta_id
@@ -45,10 +45,10 @@ func (*Repositorio) VentaConOtroMonto(ctx context.Context, q db.Ejecutor, cuenta
 			AND NOT EXISTS (SELECT 1 FROM cobro_recibido r WHERE r.pago_id = p.id)`,
 		cuentaID, db.Fecha(desde), db.Fecha(hasta), int64(monto)).Scan(&n, &ticket)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("buscar una venta con otro monto: %w", err)
+		return false, nil, fmt.Errorf("buscar una venta con otro monto: %w", err)
 	}
 	if n.Int64 != 1 {
-		return nil, nil
+		return n.Int64 > 0, nil, nil
 	}
-	return &ticket.Int64, nil
+	return true, &ticket.Int64, nil
 }

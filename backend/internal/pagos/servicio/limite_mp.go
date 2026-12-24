@@ -24,13 +24,17 @@ type estadoLimiteCuenta struct {
 type ControlLimiteMP struct {
 	mu      sync.Mutex
 	cuentas map[int64]*estadoLimiteCuenta
-	locks   map[int64]*sync.Mutex
+	// mudas son las cuentas en las que la comprobación previa a facturar no obtuvo respuesta. Aparte de la espera ante 429:
+	// un corte al comprobar un cobro viejo no frena el cobro de la caja.
+	mudas map[int64]*estadoLimiteCuenta
+	locks map[int64]*sync.Mutex
 }
 
 // NuevoControlLimiteMP crea el coordinador compartido de límites y locks por cuenta MP.
 func NuevoControlLimiteMP() *ControlLimiteMP {
 	return &ControlLimiteMP{
 		cuentas: map[int64]*estadoLimiteCuenta{},
+		mudas:   map[int64]*estadoLimiteCuenta{},
 		locks:   map[int64]*sync.Mutex{},
 	}
 }
@@ -109,4 +113,40 @@ func (c *ControlLimiteMP) RegistrarExito(cuentaID int64) (salio bool) {
 	}
 	*st = estadoLimiteCuenta{}
 	return true
+}
+
+// escalonSinRespuesta es la espera creciente cuando Mercado Pago no contesta una comprobación.
+var escalonSinRespuesta = [...]time.Duration{4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute}
+
+// PuedeComprobar indica si la cuenta puede volver a intentar la comprobación previa a facturar.
+func (c *ControlLimiteMP) PuedeComprobar(cuentaID int64, ahora time.Time) (hasta time.Time, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.mudas[cuentaID]
+	if st == nil || !ahora.Before(st.proxima) {
+		return time.Time{}, true
+	}
+	return st.proxima, false
+}
+
+// RegistrarSinRespuesta alarga la espera de la cuenta y la devuelve.
+func (c *ControlLimiteMP) RegistrarSinRespuesta(cuentaID int64, ahora time.Time) time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.mudas[cuentaID]
+	if st == nil {
+		st = &estadoLimiteCuenta{}
+		c.mudas[cuentaID] = st
+	}
+	espera := escalonSinRespuesta[min(st.seguidos, len(escalonSinRespuesta)-1)]
+	st.seguidos++
+	st.proxima = ahora.Add(espera)
+	return espera
+}
+
+// RegistrarRespuesta borra la espera de la cuenta.
+func (c *ControlLimiteMP) RegistrarRespuesta(cuentaID int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.mudas, cuentaID)
 }

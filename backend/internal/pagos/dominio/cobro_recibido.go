@@ -261,6 +261,8 @@ type PagoTransferenciaManual struct {
 	CreadoEn          time.Time
 	// SinCobro: ya se dijo que no es ninguno de los cobros facturados que había (ADR 0084).
 	SinCobro bool
+	// Esperando: su factura está retenida hasta que se elija su cobro.
+	Esperando bool
 	// DeCuenta: es un cobro de cuenta corriente (Alt+W); el cliente suele transferir mucho antes de avisar.
 	DeCuenta bool
 	// VentaID e InicioVenta son los de la venta (cero en un cobro de cuenta): el ticket pudo estar en espera (ADR 0113).
@@ -393,6 +395,14 @@ func EmparejarTransferenciaManual(pagos []PagoTransferenciaManual, cobros []Cobr
 			}
 			candidatos[i] = append(candidatos[i], j)
 			pagosDeCobro[j]++
+		}
+	}
+	// Los que esperan que se elija compiten también por los de su ventana ancha, aunque no se unan solos a ellos.
+	for i, p := range pagos {
+		for j, c := range cobros {
+			if p.Esperando && !slices.Contains(candidatos[i], j) && p.EsCandidato(c, p.VentanaParaElegir(v)) {
+				pagosDeCobro[j]++
+			}
 		}
 	}
 	var res ResultadoVinculo

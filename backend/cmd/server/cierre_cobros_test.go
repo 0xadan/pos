@@ -68,12 +68,21 @@ func TestRun_CierreZFacturaLosCobros_RN23(t *testing.T) {
 		Cantidad      int   `json:"cantidad"`
 		MontoCentavos int64 `json:"monto_centavos"`
 	}
+	var ids struct {
+		SeFacturan struct {
+			IDs []int64 `json:"ids"`
+		} `json:"se_facturan"`
+	}
 	var vista struct {
 		SeFacturan grupo `json:"se_facturan"`
 		ARevisar   grupo `json:"a_revisar"`
 	}
 	if err := json.Unmarshal(pedir("GET", "/api/cobros-recibidos/cierre-z", nil, http.StatusOK), &vista); err != nil {
 		t.Fatal(err)
+	}
+	cuerpo := pedir("GET", "/api/cobros-recibidos/cierre-z", nil, http.StatusOK)
+	if err := json.Unmarshal(cuerpo, &ids); err != nil || len(ids.SeFacturan.IDs) != 2 {
+		t.Fatalf("ids = %+v, %v", ids, err)
 	}
 	// La transferencia y el envío; el cobro con QR es «otro ingreso» y ya estaba a revisar.
 	if vista.SeFacturan != (grupo{2, 470_000}) || vista.ARevisar != (grupo{1, 80_000}) {
@@ -94,14 +103,42 @@ func TestRun_CierreZFacturaLosCobros_RN23(t *testing.T) {
 		} `json:"facturas_de_cobros"`
 	}
 	if err := json.Unmarshal(pedir("POST", "/api/caja/turno/cierre-z", map[string]any{
-		"contado_efectivo_centavos": 2_000_000, "esperado_visto_centavos": previa.Esperado}, http.StatusOK), &z); err != nil {
+		"contado_efectivo_centavos": 2_000_000, "esperado_visto_centavos": previa.Esperado, "cobros_vistos": ids.SeFacturan.IDs[:1]}, http.StatusOK), &z); err != nil {
 		t.Fatal(err)
 	}
-	if z.Facturas.Pedidas != 2 || z.Facturas.Monto != 470_000 || z.Facturas.ARevisar != 0 {
+	if z.Facturas.Pedidas != 1 || z.Facturas.ARevisar != 0 {
 		t.Fatalf("cierre = %+v", z.Facturas)
 	}
-	esperarQue(t, "el worker crea las dos Facturas C", func() bool {
+	esperarQue(t, "el worker crea la Factura C del que se vio", func() bool {
 		return contar(`SELECT count(*) FROM comprobante_fiscal WHERE tipo_cbte = 11 AND cuit = '20123456786'
-			AND doc_tipo = 99 AND condicion_iva_receptor = 5 AND estado = 'PendienteCAE'`) == 2
+			AND doc_tipo = 99 AND condicion_iva_receptor = 5 AND estado = 'PendienteCAE'`) == 1
 	})
+
+	// «Facturar» el que quedó, con una devolución anotada: 409 con el mismo código de siempre más los motivos.
+	if err := base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE cobro_recibido SET monto_devuelto_centavos = 100 WHERE id = ?`, ids.SeFacturan.IDs[1])
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var aviso struct {
+		Error struct {
+			Codigo     string            `json:"codigo"`
+			Candidatos []json.RawMessage `json:"candidatos"`
+			Motivos    []struct {
+				Motivo        string `json:"motivo"`
+				Mensaje       string `json:"mensaje"`
+				MontoDevuelto int64  `json:"monto_devuelto_centavos"`
+			} `json:"motivos"`
+		} `json:"error"`
+	}
+	facturar := "/api/cobros-recibidos/" + strconv.FormatInt(ids.SeFacturan.IDs[1], 10) + "/facturar"
+	if err := json.Unmarshal(pedir("POST", facturar, map[string]any{"pin": pinBueno}, http.StatusConflict), &aviso); err != nil {
+		t.Fatal(err)
+	}
+	if e := aviso.Error; e.Codigo != "pago_anotado" || e.Candidatos == nil || len(e.Motivos) != 1 || e.Motivos[0].Motivo != "devuelto" ||
+		e.Motivos[0].MontoDevuelto != 100 || e.Motivos[0].Mensaje == "" {
+		t.Fatalf("aviso = %+v", e)
+	}
+	pedir("POST", facturar, map[string]any{"pin": pinBueno, "confirmar": true}, http.StatusOK)
 }

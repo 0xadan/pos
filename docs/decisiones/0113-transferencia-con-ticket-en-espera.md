@@ -19,3 +19,6 @@
 - **No cubre:** monto distinto del total (redondeo del cliente, o el ticket cambió antes de que llegara), pago en partes (se compara el total del ticket, no lo que falta), y el cobro que el poller lee antes de que el total llegue a ese monto: ese se factura solo y la venta después pregunta. Tampoco un ticket recuperado o rehecho (su creación es la nueva).
 - Con `ver_cobros` apagado no hay cobros guardados ni aviso: queda la búsqueda con la ventana larga.
 - Los cobros de cuenta no cambian (7 días, ADR 0085).
+
+## Actualización
+ADR 0114 (2026-12-24): la factura automática ya no sale al llegar sino al Cierre Z, y al anotar un pago se miran los cobros facturados de 7 días y de cualquier cuenta.
