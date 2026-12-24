@@ -16,6 +16,7 @@ export const MOTIVOS_A_REVISAR = [
   'rubro_no_habilitado',
   'pago_anotado',
   'monto_distinto_venta',
+  'cobro_abierto',
 ] as const
 export type MotivoARevisar = (typeof MOTIVOS_A_REVISAR)[number]
 
@@ -100,6 +101,7 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   rubro_no_habilitado: 'El rubro no está habilitado para este CUIT',
   pago_anotado: 'Puede ser un pago que ya anotaste',
   monto_distinto_venta: 'el monto no es el de la venta',
+  cobro_abierto: 'Hay un cobro esperando ese monto en la caja o en la cuenta',
 }
 
 // Un código que el frontend no conoce igual explica algo (RN-23).

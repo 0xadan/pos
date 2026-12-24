@@ -345,7 +345,8 @@
         <FichaVentas productoId={id} {pesable} version={versionHistorial} cajero={!esDueno} />
       {/if}
       {#if !alta && !soloLectura && producto !== null}
-        <div class="mt-auto flex justify-end border-t border-linea pt-2.5">
+        <!-- Pegado al borde de abajo: con historial largo y pantalla baja la baja queda a la vista. -->
+        <div class="sticky bottom-0 mt-auto flex justify-end border-t border-linea bg-superficie pt-2.5">
           <Boton variante="peligro" data-testid="ficha-baja" onclick={onBaja}>{producto.activo ? 'Dar de baja el producto' : 'Reactivar el producto'}</Boton>
         </div>
       {/if}

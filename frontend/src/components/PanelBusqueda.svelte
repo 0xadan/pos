@@ -21,6 +21,8 @@
     onElegir,
     verStock = false,
     onAlternarStock = () => {},
+    teclaStock = null,
+    onCerrar,
     productosEnTicket = 0,
     soloLectura = false,
   }: {
@@ -30,6 +32,10 @@
     /** RF-19: «Stock» apretado (Alt+S); lo guarda la caja y se apaga al cerrar la búsqueda. */
     verStock?: boolean
     onAlternarStock?: () => void
+    /** Tecla de «Stock» según `config/atajos.json` (`stock_articulo`). */
+    teclaStock?: string | null
+    /** Cerrar la búsqueda con el mouse (ADR 0028): como Esc. */
+    onCerrar: () => void
     /** Renglones del ticket que queda detrás. */
     productosEnTicket?: number
     /** Sin turno: solo consulta, sin «agregar al ticket». */
@@ -124,6 +130,15 @@
         aria-controls="lista-busqueda"
         aria-activedescendant={estado.seleccion >= 0 ? `resultado-busqueda-${estado.seleccion}` : undefined}
       />
+      <button
+        type="button"
+        tabindex="-1"
+        class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-tinta-suave hover:bg-azul-muy-claro"
+        aria-label="Cerrar la búsqueda"
+        data-testid="cerrar-busqueda"
+        onmousedown={retenerFoco}
+        onclick={onCerrar}><Icono nombre="cerrar" tamano={16} /></button
+      >
     </div>
   </div>
 
@@ -196,7 +211,7 @@
             <span>El ticket sigue con {productosEnTicket === 1 ? 'su producto' : `sus ${productosEnTicket} productos`}.</span>
           {/if}
           {#if hayBotonStock}
-            <Boton tamano="renglon" data-testid="boton-stock" aria-pressed={verStock} class={verStock ? 'bg-azul-claro!' : ''} onmousedown={retenerFoco} onclick={onAlternarStock}>Stock <kbd>Alt+S</kbd></Boton>
+            <Boton tamano="renglon" data-testid="boton-stock" aria-pressed={verStock} class={verStock ? 'bg-azul-claro!' : ''} onmousedown={retenerFoco} onclick={onAlternarStock}>Stock {#if teclaStock}<kbd>{teclaStock}</kbd>{/if}</Boton>
           {/if}
         </span>
       </div>

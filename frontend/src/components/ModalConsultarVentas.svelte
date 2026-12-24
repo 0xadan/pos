@@ -32,6 +32,7 @@
   import ComprobantesVenta from './ComprobantesVenta.svelte'
   import PanelVenta from './consultar/PanelVenta.svelte'
   import TablaVentas from './consultar/TablaVentas.svelte'
+  import VentanaFacturaDeNuevo from './consultar/VentanaFacturaDeNuevo.svelte'
   import VentanaNotaCreditoVenta from './consultar/VentanaNotaCreditoVenta.svelte'
   import VentanaDeshacer, { type OpcionDeshacer } from './consultar/VentanaDeshacer.svelte'
   import ModalDevolucion from './ModalDevolucion.svelte'
@@ -104,10 +105,23 @@
   let devolucionRef: { confirmar(): void; volver(): boolean } | undefined = $state()
 
   let corrigiendo = $state(false)
+  let refacturando = $state(false)
+  let refacturaRef: ReturnType<typeof VentanaFacturaDeNuevo> | undefined = $state()
   let correccionRef: { confirmar(): void } | undefined = $state()
   const facturasConSaldo = $derived(
     comprobantes.filter((c) => c.tipoCbte === 11 && (c.estado === 'FacturadaCAE' || c.estado === 'ConNCParcial') && (c.saldoCentavos ?? 0) > 0),
   )
+  // «Facturar de nuevo» (ADR 0109): una venta sin devoluciones con su «C» anulada y sin otra que ya la cubra. Si un
+  // cobro de la cuenta ya usó ese saldo, el backend responde que no queda nada.
+  const puedeRefacturar = $derived.by(() => {
+    if (detalle === null || detalle.venta.estado !== 'Confirmada' || detalle.devoluciones.length > 0) return false
+    const propias = comprobantes.filter((c) => c.tipoCbte === 11 && c.pagoId === null && c.medio === null)
+    if (propias.length === 0) return false
+    const primera = Math.min(...propias.map((c) => c.id))
+    const anulado = propias.reduce((t, c) => t + c.ncConCaeCentavos, 0)
+    const nuevas = propias.reduce((t, c) => t + (c.id > primera && c.estado !== 'Descartado' ? c.montoCentavos : 0), 0)
+    return anulado > nuevas
+  })
   const puedeDevolver = $derived(detalle !== null && detalle.venta.estado !== 'Anulada' && detalle.remanenteCentavos > 0)
   const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
   const ocupado = $derived(enviando || pidiendoFactura || registrandoEntrega || pidiendoQR)
@@ -371,6 +385,17 @@
     recargarFacturasEnUnRato(ventaId, true)
   }
 
+  async function alRefacturar(montoCentavos: number): Promise<void> {
+    if (!detalle) return
+    const ventaId = detalle.venta.id
+    refacturando = false
+    await tick()
+    dialogo?.querySelector<HTMLElement>(`[data-venta-id="${ventaId}"]`)?.focus()
+    mensajeExito = montoCentavos > 0 ? `Factura pedida por ${formatearPantalla(montoCentavos)}.` : 'La factura ya estaba pedida.'
+    await cargarComprobantes(ventaId)
+    recargarFacturasEnUnRato(ventaId, true)
+  }
+
   function seguirDeshacer(): void {
     deshaciendo = false
     if (opcionDeshacer === 'corregir') {
@@ -438,6 +463,10 @@
 
   /** Esc o Alt+V: con la devolución abierta, vuelve a Ventas (la caja no cierra el modal). */
   export function volver(): boolean {
+    if (refacturando) {
+      refacturando = false
+      return true
+    }
     if (corrigiendo) {
       corrigiendo = false
       return true
@@ -453,6 +482,7 @@
   export async function confirmar(): Promise<void> {
     if (devolucion !== null) return devolucionRef?.confirmar()
     if (corrigiendo) return correccionRef?.confirmar()
+    if (refacturando) return refacturaRef?.confirmar()
     if (enviando) return
     const activo = document.activeElement
     if (deshaciendo) {
@@ -554,6 +584,14 @@
     facturas={facturasConSaldo}
     onListo={(m) => void alCorregir(m)}
     onVolver={() => (corrigiendo = false)}
+  />
+{:else if refacturando && detalle !== null}
+  <VentanaFacturaDeNuevo
+    bind:this={refacturaRef}
+    ventaId={detalle.venta.id}
+    numeroTicket={detalle.venta.numeroTicket}
+    onListo={(m) => void alRefacturar(m)}
+    onVolver={() => (refacturando = false)}
   />
 {:else if deshaciendo && detalle !== null}
   <VentanaDeshacer conFactura={facturasConSaldo.length > 0} {detalle} {hoy} bind:elegida={opcionDeshacer} onSeguir={seguirDeshacer} onVolver={() => void cerrarDeshacer()} />
@@ -667,6 +705,17 @@
         <Boton sinFoco data-testid="btn-whatsapp-ticket" disabled={!detalle || ocupado} onclick={() => void pedirTelefono()}>Mandar el ticket por WhatsApp</Boton>
       {/if}
       <span class="flex-1"></span>
+      {#if puedeRefacturar}
+        <Boton
+          sinFoco
+          data-testid="btn-facturar-de-nuevo"
+          disabled={ocupado}
+          onclick={() => {
+            limpiarMensajes()
+            refacturando = true
+          }}>Facturar de nuevo…</Boton
+        >
+      {/if}
       <Boton variante="peligro" sinFoco data-testid="btn-deshacer-venta" disabled={ocupado || !puedeDevolver} onclick={abrirDeshacer}>Deshacer esta venta…</Boton>
       <Boton variante="principal" sinFoco data-testid="btn-cerrar-ventas" disabled={enviando} onclick={onCerrar}>Cerrar</Boton>
     {/snippet}

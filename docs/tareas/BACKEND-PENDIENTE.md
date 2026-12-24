@@ -366,6 +366,14 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **«Imprimir la lista» de deudores (L-Deudores):** no hay endpoint.
 - **Medio en los movimientos:** `GET /api/clientes/{id}/movimientos` no dice con qué pagó («Pagó · efectivo»).
 
+### Nota de crédito de un cobro de cuenta: saldo de la factura (RF-38, ADR 0109)
+- **Falta el backend.** En `GET /api/clientes/{id}/movimientos`, `factura` suma `saldo_centavos` (monto menos notas con CAE).
+  Sin el dato la pantalla ofrece «Nota de crédito» aun con la factura ya anulada (el backend la rechaza) y la ventana no muestra cuánto queda.
+
+### Ventas: cuándo ofrecer «Facturar de nuevo» (RF-38, ADR 0109)
+- **Falta el backend.** En `GET /api/ventas/{id}`, `refacturable_centavos` (0 si no corresponde). Hoy la pantalla lo deduce de
+  las facturas de la venta y no ve lo que ya usó un cobro de la cuenta: en ese caso el backend responde `nada_para_facturar`.
+
 # Fidelidad al lienzo: backend hecho
 
 ### Revisado sin cambios de backend (K-Espera-fallas, Q-Listas-de-precios, I-Mapa-de-productos)
@@ -817,13 +825,13 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - Auditoría: la acción `COBRO_CC_TRANSFERENCIA` necesita su etiqueta en la pantalla.
 
 ## Devoluciones de partes y cobros abiertos (T-NUE-96, RF-38, RF-80)
-- **Backend hecho; falta conectar la pantalla.**
+- **Backend hecho. Conectado.**
 - `POST /api/caja/devoluciones-tramo/{id}/no-salio` `{pin}` (Dueño, con PIN): para una devolución `PENDIENTE` que no salió por Mercado Pago. Consulta primero; si ya está devuelta queda `DEVUELTA`, si no `A_MANO` y auditada (`PARTE_COBRO_DEVOLUCION_NO_SALIO`, necesita etiqueta).
 - Devolver una parte que ya tiene factura: 409 `parte_facturada` «Esa transferencia ya tiene factura. Hacé la nota de crédito antes de devolverla.».
 - Cobros recibidos: motivo nuevo `cobro_abierto` en «A revisar» (hay un cobro de la caja o de la cuenta corriente esperando ese monto). Necesita su texto en la pantalla.
 
 ## Notas de crédito de cobros de cuenta y «factura de nuevo» (T-NUE-97, RF-38, ADR 0109)
-- **Backend hecho; falta conectar la pantalla.** Las dos piden el PIN del Dueño.
+- **Backend hecho. Conectado.** Las dos piden el PIN del Dueño.
 - `POST /api/fiscal/comprobantes/{id}/nota-credito` `{monto_centavos?, motivo, pin, clave_solicitud}` → `{id, comprobante_id, monto_centavos, estado, repetida}`. Solo facturas de un cobro de cuenta. Sin monto = todo lo que queda. Errores: 404 `no_existe`; 400 `datos_invalidos`; 409 `clave_repetida`, `falta_punto_venta`.
 - `POST /api/ventas/{id}/factura-de-nuevo` `{pin}` → `{comprobante_id, monto_centavos, repetida}`. Después de anular la factura de un fiado. Errores: 409 `nada_para_facturar`, `venta_con_devolucion`, `falta_punto_venta`.
 - `GET /api/fiscal/pendientes`: `omitidos` incluye cobros de cuenta y suma `pago_id` (`venta_id` es `null` en esos).
@@ -831,10 +839,12 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - Acciones de auditoría nuevas con etiqueta pendiente: `NOTA_CREDITO_COBRO_CUENTA`, `FACTURA_C_DE_NUEVO`.
 
 ## Permisos (T-NUE-98, RF-20, RF-32, RF-62)
+- **Conectado.** «Hoy» pide el efectivo en el cajón recién al tocar «Ver».
 - `POST /api/ia/categorizacion/sugerir` y `/sugerir-filas`: solo el Dueño verificado (403 `dueno_sin_verificar`; al Cajero, 403 `sin_permiso`).
 - `GET /api/caja/turno/efectivo-esperado` no existe más: borrar la declaración en `frontend/src/lib/clientesApi.ts` (línea 555). El esperado se ve con la vista previa del cierre.
 - `POST /api/caja/turno/cierre-z/previa` queda auditada siempre (`EFECTIVO_ESPERADO_VISTO`, o `ARQUEO_DECLARADO` con `anotar`).
 - `GET /api/usuarios`: al Cajero se le ignora `incluir_bajas` y `ultimo_ingreso` va `null`.
 
 ## Compra con bonificación (T-NUE-99, RF-41)
+- **Conectado.** Antes de guardar, el IVA se rotula «antes del descuento»; la compra guardada muestra lo que devuelve el backend.
 - `POST /api/compras` y `POST /api/compras/boleta/confirmar`: `iva_centavos` y `percepciones_centavos` se mandan **sobre la suma de las líneas** (como hoy); con `descuento_centavos`, el backend los guarda en proporción a lo que se paga. La pantalla que muestre el desglose antes de guardar tiene que aplicar la misma proporción (o mostrar el de la respuesta).

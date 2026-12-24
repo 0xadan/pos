@@ -39,6 +39,9 @@ export interface ComprobanteVenta {
 
 export type MedioFacturado = 'TRANSFERENCIA' | 'QR' | 'TARJETA'
 
+/** Lo que necesita la ventana de la nota de crédito. En un cobro de cuenta no se conoce el saldo (null). */
+export type FacturaNC = Pick<ComprobanteVenta, 'id' | 'puntoVenta' | 'numero' | 'montoCentavos' | 'saldoCentavos' | 'ncConCaeCentavos' | 'medio'>
+
 export interface AsociadoComprobante {
   tipoCbte: number
   puntoVenta: number

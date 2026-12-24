@@ -213,9 +213,9 @@
     <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
       {#if partes !== null}
         <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Subtotal</dt><dd class="m-0 font-bold">{formatearPantalla(partes.subtotalCentavos)}</dd></div>
-        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>{rotuloIva}</dt><dd class="m-0 font-bold">{formatearPantalla(partes.ivaCentavos)}</dd></div>
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>{rotuloIva}{descuento > 0 ? ' (antes del descuento)' : ''}</dt><dd class="m-0 font-bold">{formatearPantalla(partes.ivaCentavos)}</dd></div>
         {#if partes.percepcionesCentavos > 0}
-          <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Otros impuestos {estado.impuestos.otros.trim().replace('.', ',')} %</dt><dd class="m-0 font-bold">{formatearPantalla(partes.percepcionesCentavos)}</dd></div>
+          <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Otros impuestos {estado.impuestos.otros.trim().replace('.', ',')} %{descuento > 0 ? ' (antes del descuento)' : ''}</dt><dd class="m-0 font-bold">{formatearPantalla(partes.percepcionesCentavos)}</dd></div>
         {/if}
       {/if}
       {#if descuento > 0}

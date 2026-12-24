@@ -41,11 +41,29 @@
       enviando = false
     }
   }
+
+  async function noSalio(id: number, pin: string): Promise<string | null> {
+    if (enviando) return null
+    enviando = true
+    error = null
+    try {
+      const d = await cliente.noSalio(id, pin)
+      const nueva = sinResolver(lista.map((x) => (x.id === d.id ? d : x)))
+      onCambio(nueva)
+      if (nueva.length === 0) onCerrar()
+      return null
+    } catch (e) {
+      audio.error()
+      return e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    } finally {
+      enviando = false
+    }
+  }
 </script>
 
 <Ventana titulo="Falta devolver plata" {onCerrar} tamano="max-w-150" testid="ventana-devoluciones">
   <p class="m-0 text-control">Lo de abajo todavía no le volvió al cliente.</p>
-  <DevolucionesPartes {lista} {enviando} onReintentar={(id) => void operar(cliente.reintentar, id)} onHecha={(id) => void operar(cliente.hecha, id)} />
+  <DevolucionesPartes {lista} {enviando} onReintentar={(id) => void operar(cliente.reintentar, id)} onHecha={(id) => void operar(cliente.hecha, id)} onNoSalio={noSalio} />
   {#if error}<Aviso tipo="error" rol="alert" titulo={error} />{/if}
   {#snippet pie()}
     <Boton sinFoco onclick={onCerrar}>Volver a la caja</Boton>

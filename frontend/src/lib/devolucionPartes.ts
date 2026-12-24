@@ -50,6 +50,10 @@ export function crearClienteDevolucionPartes(api: Api) {
     async reintentar(id: number): Promise<DevolucionParte> {
       return deJSON(await api.pedir<DevolucionJSON>('POST', `${RUTA}/${id}/reintentar`))
     },
+    /** «Confirmé en Mercado Pago que no salió»: el backend consulta antes; queda devuelta o a mano (PIN del Dueño). */
+    async noSalio(id: number, pin: string): Promise<DevolucionParte> {
+      return deJSON(await api.pedir<DevolucionJSON>('POST', `${RUTA}/${id}/no-salio`, { pin }))
+    },
     async hecha(id: number): Promise<DevolucionParte> {
       return deJSON(await api.pedir<DevolucionJSON>('POST', `${RUTA}/${id}/hecha`))
     },

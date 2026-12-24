@@ -354,7 +354,11 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     const habilitados = ventana.locator('[data-testid="boton-facturar-cobro"]:enabled')
     const antes = await habilitados.count()
     await habilitados.first().click()
-    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    // RN-15: con el teclado, Enter acciona el botón enfocado de la pregunta.
+    await expect(page.getByTestId('modal-facturar-cobro-volver')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId('modal-facturar-cobro-confirmar')).toBeFocused()
+    await page.keyboard.press('Enter')
     await expect(ventana.getByTestId('cobro-factura-pedida')).toHaveCount(1)
     await expect(habilitados).toHaveCount(antes - 1)
     await expect(ventana.getByTestId('error-accion-cobro')).toHaveCount(0)

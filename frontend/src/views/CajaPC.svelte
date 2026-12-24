@@ -775,7 +775,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   async function confirmarModalActivo(): Promise<void> {
     const cual = modalActivo(modales.estado, 'confirmar')
     // Enter con un botón enfocado (se llega con Tab): lo acciona, no confirma el modal.
-    if (cual !== null && cual !== 'pin') {
+    // En «Cobros recibidos» Enter no confirma nada, pero sí acciona el botón enfocado («¿Facturar $X?», «Facturar igual»).
+    if ((cual !== null && cual !== 'pin') || (cual === null && modales.estado.cobrosRecibidos)) {
       const b = botonAActivar(document.activeElement as HTMLButtonElement | null)
       if (b !== null) {
         b.click()
@@ -1173,6 +1174,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
               onElegir={(i) => void busq.elegirResultadoPorIndice(i)}
               {verStock}
               onAlternarStock={alternarStock}
+              teclaStock={teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'stock_articulo') : null}
+              onCerrar={() => busq.cerrarBusqueda()}
               productosEnTicket={items.filter((i) => i.tipo !== 'AJUSTE').length}
               soloLectura={!abierta}
             />

@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Corregido
+- **Pantallas al día y el teclado no se pierde.** Ya se puede marcar «no salió» una devolución, hacer la nota de crédito de un cobro de cuenta y facturar de nuevo una venta; «Hoy» muestra el efectivo del cajón recién al tocar «Ver»; un PIN equivocado o un cobro que falla dejan el cursor donde estaba; la búsqueda se cierra con el mouse.
 - **Devolver una parte de un cobro ya no queda «a mano» por error** (doble clic o Mercado Pago sin responder). Si no salió, se puede marcar con tu PIN. Una transferencia con factura pide la nota de crédito antes.
 - **No se factura dos veces** un cobro que la caja o la cuenta corriente están esperando, ni la plata que ya se había facturado al cobrar un fiado que después se devolvió.
 - **Nota de crédito de un cobro de cuenta**, y si anulás la factura de un fiado, lo anulado se factura con el pago siguiente o la podés sacar de nuevo.

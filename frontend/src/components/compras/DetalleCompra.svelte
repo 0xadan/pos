@@ -97,7 +97,8 @@
       { rotulo: rotuloIva(c), valor: importe(c.ivaCentavos) },
       { rotulo: 'Percepciones', valor: importe(c.percepcionesCentavos) },
     ]
-    if (c.descuentoCentavos !== undefined) filas.push({ rotulo: 'Descuento', valor: `−${formatearPantalla(c.descuentoCentavos)}` })
+    // T-NUE-99: el backend ya reparte el IVA y las percepciones después de la bonificación; la fila solo la informa.
+    if (c.descuentoCentavos !== undefined) filas.push({ rotulo: 'Descuento (ya restado)', valor: `−${formatearPantalla(c.descuentoCentavos)}` })
     return filas
   }
 

@@ -266,6 +266,21 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     void tick().then(() => dialogoEl?.querySelector<HTMLElement>(selector)?.focus())
   }
 
+  /** Enfoca el campo con error o el principal del medio visible; sin ninguno, la ventana (nunca queda en `body`). */
+  function enfocarPrincipal(): void {
+    void tick().then(() => {
+      if (!dialogoEl) return
+      const t = tramoVisible
+      const base = t === null ? '' : `[data-tramo="${t.id}"] `
+      const campos = t === null ? [] : enPartes ? [t.medio === 'EFECTIVO' ? 'recibido' : 'monto', 'monto'] : ['recibido', 'marca', 'cuotas', 'cuenta', 'monto']
+      for (const s of ['[aria-invalid="true"]', ...campos.map((c) => `${base}[data-campo="${c}"]`)]) {
+        const el = dialogoEl.querySelector<HTMLElement>(`${s}:not(:disabled)`)
+        if (el !== null && el.offsetParent !== null) return el.focus()
+      }
+      dialogoEl.focus()
+    })
+  }
+
   const nuevoTramo = (medio: MedioPago, cuentaId: number | null = null): TramoEd => nuevoTramoEd(proximoId++, medio, cuentaId)
   const cuentaInicial = (medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'): number | null =>
     cuentaInicialDe(medio, tramos, cuentasDe(medio), aptitud, qrIntegrado, pointIntegrado)
@@ -335,14 +350,32 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
           return { listo: true }
         } catch (e) {
           if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return resultadoErrorPin(e.codigo, e.message)
-          mostrarAviso(mensajeDe(e))
+          mostrarAviso(mensajeDeDevolver(e))
           return { listo: true }
         } finally {
           devolviendo = false
         }
       },
-      alErrorDirecto: (e) => mostrarAviso(mensajeDe(e)),
+      alErrorDirecto: (e) => mostrarAviso(mensajeDeDevolver(e)),
     })
+  }
+
+  const mensajeDeDevolver = (e: unknown): string =>
+    e instanceof ErrorApi && e.codigo === 'parte_facturada' ? 'Esa parte ya tiene factura: se devuelve desde la venta, con su nota de crédito.' : mensajeDe(e)
+
+  async function noSalioDevolucion(id: number, pin: string): Promise<string | null> {
+    if (devolviendo) return null
+    devolviendo = true
+    limpiarError()
+    try {
+      const d = await clienteDevolucion.noSalio(id, pin)
+      devoluciones = sinResolver(devoluciones.map((x) => (x.id === d.id ? d : x)))
+      return null
+    } catch (e) {
+      return mensajeDe(e)
+    } finally {
+      devolviendo = false
+    }
   }
 
   async function operarDevolucion(op: (id: number) => Promise<DevolucionParte>, id: number): Promise<void> {
@@ -610,6 +643,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     if (idVisible === id) idVisible = tramos[tramos.length - 1].id
     limpiarError()
     cambiarPaso(pasoDeMedio((tramos.find((t) => t.id === idVisible) ?? tramos[tramos.length - 1]).medio))
+    enfocarPrincipal()
   }
 
   export function aplicarBillete(accion: AccionBillete): void {
@@ -1013,6 +1047,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       return
     }
     cobrarIgual()
+    enfocarPrincipal()
   }
 
   // Datos del cliente: se abren solos la primera vez que son obligatorios (un solo medio) o si el backend los pide.
@@ -1165,7 +1200,25 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     textoPin = ''
     limpiarError()
     cambiarPaso(pasoDeMedio(tramos[0]?.medio ?? 'EFECTIVO'))
+    enfocarPrincipal()
   }
+
+  // «Registrando…» reemplaza el cuerpo: si el cobro falla y la ventana sigue, el foco vuelve a un campo.
+  let estuvoLento = false
+  $effect(() => {
+    if (lento) {
+      estuvoLento = true
+      return
+    }
+    if (!estuvoLento) return
+    estuvoLento = false
+    void tick().then(() => {
+      const a = document.activeElement
+      if (a !== null && a !== document.body && a !== dialogoEl) return
+      if (paso === 'pin') campoPin?.focus()
+      else enfocarPrincipal()
+    })
+  })
 </script>
 
 {#snippet pie()}
@@ -1487,6 +1540,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       enviando={devolviendo}
       onReintentar={(id) => void operarDevolucion(clienteDevolucion.reintentar, id)}
       onHecha={(id) => void operarDevolucion(clienteDevolucion.hecha, id)}
+      onNoSalio={noSalioDevolucion}
     />
   {:else if vista === 'cuenta' && tramoElegir !== null}
     <h3 class="m-0 text-pantalla font-extrabold">{rotuloDeCuenta(tramoElegir)}</h3>
@@ -1599,6 +1653,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         enviando={devolviendo}
         onReintentar={(id) => void operarDevolucion(clienteDevolucion.reintentar, id)}
         onHecha={(id) => void operarDevolucion(clienteDevolucion.hecha, id)}
+      onNoSalio={noSalioDevolucion}
       />
     {/if}
     {#if paso === 'selector'}

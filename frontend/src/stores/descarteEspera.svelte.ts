@@ -15,6 +15,7 @@ function crearDescarteEspera() {
   let motivo = $state<MotivoCancelar | null>(null)
   let enviando = $state(false)
   let error = $state<string | null>(null)
+  let deshaciendo = false
   let descartado = $state.raw<{ id: number; hora: string; totalCentavos: number; error: string | null } | null>(null)
 
   function limpiar(): void {
@@ -33,7 +34,8 @@ function crearDescarteEspera() {
     },
     async deshacer(): Promise<void> {
       const d = descartado
-      if (d === null) return
+      if (d === null || deshaciendo) return
+      deshaciendo = true
       try {
         await recuperarDescartado(api, d.id)
         descartado = null
@@ -41,6 +43,8 @@ function crearDescarteEspera() {
       } catch (e) {
         audio.error()
         descartado = { ...d, error: e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO }
+      } finally {
+        deshaciendo = false
       }
     },
     get pendiente(): VentaTicket | null {

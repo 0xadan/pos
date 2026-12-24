@@ -1,11 +1,13 @@
 <script lang="ts">
+  // Con `cuenta`, la de la factura de un cobro de cuenta (RF-38, ADR 0109): no se sabe cuánto queda (puede tener otras
+  // notas), así que «Todo lo que queda» se manda sin importe y lo resuelve el backend.
   // «Hacer una nota de crédito» de una venta sin devolver plata (lienzo F-Nota-de-credito-de-una-venta; RF-33, RN-21,
   // ADR 0044). Se elige la factura, cuánto (todo lo que queda o una parte), el motivo y el PIN del Dueño. La clave de
   // la solicitud vive mientras los datos no cambien: repetir el envío no hace dos notas. Modo MODAL 'ignorar'.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
-  import type { ComprobanteVenta } from '../../lib/comprobantesApi'
+  import type { FacturaNC } from '../../lib/comprobantesApi'
   import { formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { crearGuardaRafaga } from '../../lib/rafaga'
@@ -24,14 +26,17 @@
   let {
     ventaId,
     numeroTicket,
+    cuenta,
     facturas,
     onListo,
     onVolver,
   }: {
-    ventaId: number
-    numeroTicket: number
-    /** Facturas de la venta con saldo para anular (al menos una). */
-    facturas: ComprobanteVenta[]
+    ventaId?: number
+    numeroTicket?: number
+    /** La factura es de un cobro de cuenta de este cliente (sin venta). */
+    cuenta?: { nombre: string }
+    /** Facturas con saldo para anular (al menos una). */
+    facturas: FacturaNC[]
     onListo: (montoCentavos: number) => void
     onVolver: () => void
   } = $props()
@@ -57,7 +62,8 @@
   let campoPin: HTMLInputElement | undefined = $state()
 
   const factura = $derived(facturas.find((f) => f.id === elegida) ?? facturas[0])
-  const queda = $derived(factura?.saldoCentavos ?? 0)
+  const queda = $derived(cuenta ? (factura?.montoCentavos ?? 0) : (factura?.saldoCentavos ?? 0))
+  const todoSinImporte = $derived(cuenta !== undefined && cuanto === 'TODO')
   const centavos = $derived(cuanto === 'TODO' ? queda : (parsearCentavos(sinComaFinal(parte)) ?? 0))
 
   const opciones = $derived(
@@ -97,21 +103,22 @@
 
   export async function confirmar(): Promise<void> {
     if (enviando || !factura) return
-    if (centavos <= 0) return fallar('Ingresá un importe mayor a $0.', campoImporte)
-    if (centavos > queda) return fallar(`No puede superar lo que queda de la factura: ${formatearPantalla(queda)}.`, campoImporte)
+    if (!todoSinImporte && centavos <= 0) return fallar('Ingresá un importe mayor a $0.', campoImporte)
+    if (!todoSinImporte && centavos > queda) return fallar(`No puede superar lo que queda de la factura: ${formatearPantalla(queda)}.`, campoImporte)
     const motivoLimpio = motivo.trim()
     if (motivoLimpio === '') return fallar('Escribí el motivo.', campoMotivo)
     if (pin.length < 4) return fallar('Ingresá el PIN del Dueño.', campoPin)
     enviando = true
     error = null
     try {
-      await api.pedir('POST', `/api/ventas/${ventaId}/comprobantes/${factura.id}/nota-credito`, {
-        monto_centavos: centavos,
+      const ruta = cuenta ? `/api/fiscal/comprobantes/${factura.id}/nota-credito` : `/api/ventas/${ventaId}/comprobantes/${factura.id}/nota-credito`
+      const r = await api.pedir<{ monto_centavos?: number }>('POST', ruta, {
+        ...(todoSinImporte ? {} : { monto_centavos: centavos }),
         motivo: motivoLimpio,
         pin,
         clave_solicitud: clave,
       })
-      onListo(centavos)
+      onListo(todoSinImporte ? (r?.monto_centavos ?? centavos) : centavos)
     } catch (e) {
       pin = ''
       if (e instanceof ErrorApi) {
@@ -127,13 +134,20 @@
 
 <Ventana
   titulo="Hacer una nota de crédito"
-  tituloSufijo={`Venta ${numeroVentaCorto(numeroTicket)}`}
+  tituloSufijo={cuenta ? `Cobro de cuenta de ${cuenta.nombre}` : `Venta ${numeroVentaCorto(numeroTicket ?? 0)}`}
   onCerrar={onVolver}
   cerrarDeshabilitado={enviando}
   tamano="max-w-187"
   testid="ventana-nota-credito-venta"
-  ariaCerrar="Volver a Ventas"
-  onkeydown={(ev) => guarda.alTeclear(ev)}
+  ariaCerrar={cuenta ? 'Volver a la cuenta' : 'Volver a Ventas'}
+  onkeydown={(ev) => {
+    guarda.alTeclear(ev)
+    // En Ventas, Enter lo resuelve la caja; en la cuenta del cliente no hay quien lo haga.
+    if (cuenta && ev.key === 'Enter' && ev.target instanceof HTMLInputElement && !ev.defaultPrevented && !esDeRafaga(ev)) {
+      ev.preventDefault()
+      void confirmar()
+    }
+  }}
 >
   <Circulos
     opciones={opciones}
@@ -171,7 +185,7 @@
       inputmode="decimal"
       unidad="$"
       disabled={cuanto === 'TODO' || enviando}
-      value={cuanto === 'TODO' ? mostrar(entradaDesdeTexto(formatearPantalla(queda))) : mostrar(parte)}
+      value={todoSinImporte ? '' : cuanto === 'TODO' ? mostrar(entradaDesdeTexto(formatearPantalla(queda))) : mostrar(parte)}
       bind:elemento={campoImporte}
       oninput={(ev) => {
         const c = ev.currentTarget as HTMLInputElement
@@ -184,7 +198,11 @@
       }}
     />
   </div>
-  {#if factura}
+  {#if factura && cuenta}
+    <dl class="m-0 rounded-control border border-linea text-control tabular-nums">
+      <div class="flex justify-between px-3 py-1.5"><dt>Factura</dt><dd class="m-0 font-bold">{formatearPantalla(factura.montoCentavos)}</dd></div>
+    </dl>
+  {:else if factura}
     <dl class="m-0 rounded-control border border-linea text-control tabular-nums">
       <div class="flex justify-between border-b border-linea-renglon px-3 py-1.5"><dt>Factura</dt><dd class="m-0 font-bold">{formatearPantalla(factura.montoCentavos)}</dd></div>
       <div class="flex justify-between border-b border-linea-renglon px-3 py-1.5"><dt>Ya devuelto con nota de crédito</dt><dd class="m-0 font-bold">{factura.ncConCaeCentavos > 0 ? `−${formatearPantalla(factura.ncConCaeCentavos)}` : formatearPantalla(0)}</dd></div>
@@ -229,7 +247,7 @@
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onVolver}>Volver</Boton>
     <Boton variante="peligro" sinFoco data-testid="nc-venta-confirmar" disabled={enviando} onclick={() => void confirmar()}
-      >{enviando ? 'Enviando…' : `Hacer la nota de crédito${centavos > 0 ? ` por ${formatearPantalla(centavos)}` : ''}`}</Boton
+      >{enviando ? 'Enviando…' : `Hacer la nota de crédito${todoSinImporte ? ' por todo lo que queda' : centavos > 0 ? ` por ${formatearPantalla(centavos)}` : ''}`}</Boton
     >
   {/snippet}
 </Ventana>

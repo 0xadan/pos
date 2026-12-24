@@ -7,7 +7,7 @@
   // T-DIS-12 (propuesta 0058): es el único modal de cobro de cuenta. La ficha del cliente (Gestión) lo abre con el cliente
   // fijo (`clienteFijo`: sin «Cambiar») y le pone las teclas y la ventanita del PIN (components/clientes/ModalCobroCuenta).
   import { parsearCuotas } from '../lib/tramosCobro'
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type PreviaCobroCC, type ResultadoCobroCC } from '../lib/clientesApi'
@@ -425,6 +425,16 @@
     return `${deudorSeleccionado.cliente.nombre} (${textoDocumento(r.docNro)})`
   })
   const esperando = $derived(formulario && !buscando && transferencia.espera !== null)
+  // Entrar y salir de la espera cambia todo el cuerpo: el foco va a la ventana (Enter confirma, Tab no se escapa) y
+  // al volver, al monto. Nunca a «Cancelar el cobro»: un Enter lo apretaría.
+  let dialogo = $state<HTMLDivElement>()
+  let habiaEspera = false
+  $effect(() => {
+    const e = esperando
+    if (e === habiaEspera) return
+    habiaEspera = e
+    void tick().then(() => (!e && campoMonto?.isConnected ? campoMonto : dialogo)?.focus())
+  })
   const cuentaEspera = $derived(cuentas.find((c) => c.id === transferencia.espera?.cuentaCobroId) ?? null)
 
   function pagarTodo(): void {
@@ -585,6 +595,7 @@
 
 <Ventana
   idTitulo="titulo-cobro-cc"
+  bind:dialogo
   {titulo}
   tituloSufijo={hecho ? '' : 'Cobro de cuenta'}
   {onCerrar}

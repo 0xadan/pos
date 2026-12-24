@@ -16,6 +16,8 @@
   import type { AvisoPago } from '../lib/agendaApi'
   import { ALTOS_BARRA, ANCHOS_BARRA, pasoBarra } from '../lib/barras'
   import { crearClienteCaja } from '../lib/cajaApi'
+  import PinEnVentana from '../components/base/PinEnVentana.svelte'
+  import Ventana from '../components/base/Ventana.svelte'
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { formatearPantalla } from '../lib/dinero'
   import { hoyLocal } from '../lib/fecha'
@@ -42,7 +44,9 @@
   import { partirAviso } from '../lib/saludVista'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { clienteAgenda, pagosAvisos } from '../stores/pagosAvisos.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
+  import { turno } from '../stores/turno.svelte'
 
   const hoy = hoyLocal()
   const informes = crearClienteInformes(api)
@@ -55,7 +59,7 @@
   }
 
   /** Cada bloque que puede fallar y volver a pedirse solo. */
-  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'cajon' | 'avisos' | 'semana' | 'reponer' | 'pagos'
+  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'semana' | 'reponer' | 'pagos'
   let errores = $state<Partial<Record<Bloque, string>>>({})
 
   let hoyInforme = $state<InformeVentas | null>(null)
@@ -63,7 +67,16 @@
   let sinCosto = $state<number | null>(null)
   let gananciaCentavos = $state<number | null>(null)
   let cajonCentavos = $state<number | null>(null)
-  let sinTurno = $state(false)
+  // «Efectivo en el cajón» no se pide solo: cada consulta queda auditada (EFECTIVO_ESPERADO_VISTO). Se pide al tocar
+  // «Ver» y se recuerda mientras dure la pantalla.
+  let pidiendoCajon = $state(false)
+  let errorCajon = $state<string | null>(null)
+  let pidePin = $state(false)
+  let pin = $state('')
+  let errorPin = $state<string | null>(null)
+  let campoPin: HTMLInputElement | undefined = $state()
+  let sinTurnoAlPedir = $state(false)
+  const sinTurno = $derived(sinTurnoAlPedir || turno.estado.carga === 'sin_turno')
   let semana = $state<InformeVentas | null>(null)
   let avisos = $state<AvisoSalud[] | null>(null)
   let avisosPago = $state<AvisoPago[]>([])
@@ -179,22 +192,6 @@
           sinCosto = productosSinCosto(r.productos)
         },
       ),
-    cajon: () =>
-      pedir(
-        'cajon',
-        // El esperado se ve con la vista previa del cierre (solo el Dueño, queda auditado); no cierra ni anota nada.
-        () => crearClienteCaja(api).previaZ(0),
-        (r) => {
-          cajonCentavos = r.esperadoEfectivoCentavos
-          sinTurno = false
-        },
-        (e) => {
-          cajonCentavos = null
-          // Sin turno abierto no es una falla.
-          sinTurno = e instanceof ErrorApi && e.estado === 409
-          if (!sinTurno) errores.cajon = mensaje(e)
-        },
-      ),
     avisos: () => {
       pedir('avisos', () => crearClienteSalud(api).avisos(), (r) => (avisos = r))
       void pagosAvisos.cargar().then(() => (avisosPago = [...pagosAvisos.avisos]), () => {})
@@ -204,11 +201,54 @@
     pagos: () => pedir('pagos', () => clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r))),
   }
 
+  function verCajon(): void {
+    errorCajon = null
+    if (operador.duenoVerificado) {
+      void pedirCajon('')
+      return
+    }
+    pin = ''
+    errorPin = null
+    pidePin = true
+  }
+
+  async function pedirCajon(conPin: string): Promise<void> {
+    if (pidiendoCajon) return
+    pidiendoCajon = true
+    errorPin = null
+    try {
+      cajonCentavos = await crearClienteCaja(api).efectivoEnCajon(conPin)
+      pidePin = false
+    } catch (e) {
+      pin = ''
+      // Sin turno abierto no es una falla.
+      if (e instanceof ErrorApi && e.estado === 409) {
+        sinTurnoAlPedir = true
+        pidePin = false
+      } else if (pidePin) {
+        errorPin = mensaje(e)
+        campoPin?.focus()
+      } else errorCajon = mensaje(e)
+    } finally {
+      pidiendoCajon = false
+    }
+  }
+
+  function confirmarPin(): void {
+    if (pin.length < 4) {
+      errorPin = 'Ingresá el PIN del Dueño.'
+      campoPin?.focus()
+    } else void pedirCajon(pin)
+  }
+
   const HORA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
 
   function cargar(): void {
     actualizado = HORA.format(new Date())
     for (const p of Object.values(PEDIDOS)) p()
+    sinTurnoAlPedir = false
+    errorCajon = null
+    void turno.cargar()
     void cobrosRecibidos.cargar()
   }
 
@@ -310,9 +350,14 @@
     {/if}
   </Tarjeta>
   <Tarjeta rotulo="Efectivo en el cajón" valor={cajonCentavos === null ? '—' : formatearPantalla(cajonCentavos)} testid="hoy-cajon" testidValor="hoy-cajon-cifra">
+    {#if cajonCentavos === null && !sinTurno}
+      <Boton tamano="chico" disabled={pidiendoCajon} data-testid="hoy-cajon-ver" onclick={verCajon}>{pidiendoCajon ? 'Buscando…' : 'Ver'}</Boton>
+    {/if}
     {#snippet debajo()}
-      {#if errores.cajon}
-        {@render chico(errores.cajon, 'hoy-cajon-error', 'cajon')}
+      {#if errorCajon}
+        <span class="flex items-center gap-1.5 text-detalle font-semibold text-error" role="alert" data-testid="hoy-cajon-error">
+          <Icono nombre="atencion" tamano={13} />{errorCajon}
+        </span>
       {:else if sinTurno}
         <span class="text-detalle text-tinta-suave">Sin turno abierto.</span>
       {/if}
@@ -322,6 +367,16 @@
     {/snippet}
   </Tarjeta>
 </div>
+
+{#if pidePin}
+  <Ventana titulo="Efectivo en el cajón" onCerrar={() => (pidePin = false)} testid="ventana-hoy-cajon">
+    <PinEnVentana bind:value={pin} bind:elemento={campoPin} error={errorPin} disabled={pidiendoCajon} onEnter={confirmarPin} />
+    {#snippet pie()}
+      <Boton onclick={() => (pidePin = false)}>Volver</Boton>
+      <Boton variante="principal" disabled={pidiendoCajon} data-testid="hoy-cajon-confirmar" onclick={confirmarPin}>Ver</Boton>
+    {/snippet}
+  </Ventana>
+{/if}
 
 <div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_23.75rem] xl:overflow-visible">
   <div class="flex flex-col gap-3 xl:min-h-0 xl:overflow-y-auto" data-testid="hoy-avisos">

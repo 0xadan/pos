@@ -3,7 +3,8 @@
   // «Editar» y «Cobrar»; abajo los avisos, cuánto debe, su límite, lo más viejo y el último pago, los movimientos con el
   // saldo corrido que calcula el backend, sus datos y «Dar de baja el cliente». «Cobrar» abre el cobro de cuenta de la caja.
   import { onMount } from 'svelte'
-  import type { Cliente, ClienteClientesApi, MovimientoCC } from '../../lib/clientesApi'
+  import type { Cliente, ClienteClientesApi, FacturaCobroCC, MovimientoCC } from '../../lib/clientesApi'
+  import type { FacturaNC } from '../../lib/comprobantesApi'
   import { MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
   import { diaMes, fechaHoraCorta, mesAnio, textoDocumento, textoMovimiento } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
@@ -19,6 +20,7 @@
   import Panel from '../base/Panel.svelte'
   import Ventana from '../base/Ventana.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
+  import VentanaNotaCreditoVenta from '../consultar/VentanaNotaCreditoVenta.svelte'
   import ModalCliente from './ModalCliente.svelte'
   import ModalCobroCuenta from './ModalCobroCuenta.svelte'
   import ModalEnviarSaldo from './ModalEnviarSaldo.svelte'
@@ -47,6 +49,15 @@
   let reactivando = $state(false)
   let editando = $state(false)
   let cobrando = $state(false)
+  /** La factura de un cobro de cuenta a la que se le hace la nota de crédito (RF-38, ADR 0109). */
+  let notaDe = $state<FacturaNC | null>(null)
+  let avisoNota = $state<string | null>(null)
+
+  function abrirNota(f: FacturaCobroCC): void {
+    if (f.comprobanteId === null) return
+    avisoNota = null
+    notaDe = { id: f.comprobanteId, puntoVenta: f.puntoVenta ?? 0, numero: f.numero, montoCentavos: f.montoCentavos, saldoCentavos: null, ncConCaeCentavos: 0, medio: null }
+  }
   let avisoTurno = $state<string | null>(null)
   let ultimoPagoServidor = $state<{ montoCentavos: number; fechaHora: string } | null>(null)
 
@@ -249,6 +260,10 @@
         />
       {/if}
 
+      {#if avisoNota}
+        <Aviso tipo="listo" titulo={avisoNota} rol="status" onCerrar={() => (avisoNota = null)} class="shrink-0" />
+      {/if}
+
       {#if cliente}
         <div class="grid shrink-0 grid-cols-[1.2fr_1fr_1fr_1fr] gap-2.5 max-[1279px]:grid-cols-2" data-testid="tarjetas-cuenta">
           <div class="rounded-control border-2 border-azul px-3 py-1.75">
@@ -280,10 +295,15 @@
                 <span role="columnheader" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">Saldo</span>
               </div>
               {#each movimientos.slice(0, visibles) as m (m.id)}
-                <div role="row" class="flex h-9 items-center gap-2.5 border-b border-linea-renglon px-3" data-testid="movimiento-fila">
+                <div role="row" class="flex min-h-9 items-center gap-2.5 border-b border-linea-renglon px-3" data-testid="movimiento-fila">
                   <span role="cell" class="w-25 shrink-0 max-[1535px]:w-19 truncate">{fechaHoraCorta(m.fechaHora)}</span>
-                  <span role="cell" class="min-w-0 flex-1 truncate">
-                    {#if m.tipo === 'PAGO'}
+                  <span role="cell" class="min-w-0 flex-1 {m.factura?.estado === 'emitida' ? '' : 'truncate'}">
+                    {#if m.tipo === 'PAGO' && m.factura?.estado === 'emitida' && m.factura.comprobanteId !== null}
+                      <span class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1">
+                        <Estado tono="listo" texto={textoMovimiento(m)} class="max-w-full min-w-0" />
+                        <Boton tamano="chico" class="h-7! shrink-0" data-testid="nc-cobro-cuenta" onclick={() => m.factura && abrirNota(m.factura)}>Nota de crédito</Boton>
+                      </span>
+                    {:else if m.tipo === 'PAGO'}
                       <Estado tono="listo" texto={textoMovimiento(m)} class="max-w-full" />
                     {:else if m.tipo === 'AJUSTE' && m.montoCentavos < 0 && m.ventaId !== null}
                       <Estado tono="info" texto={textoMovimiento(m)} class="max-w-full" />
@@ -363,6 +383,19 @@
       <Boton variante="principal" data-foco-inicial onclick={() => (sinBaja = false)}>Volver</Boton>
     {/snippet}
   </Ventana>
+{/if}
+{#if notaDe && cliente}
+  <VentanaNotaCreditoVenta
+    cuenta={{ nombre: cliente.nombre }}
+    facturas={[notaDe]}
+    onListo={(m) => {
+      notaDe = null
+      avisoNota = m > 0 ? `Nota de crédito pedida por ${formatearPantalla(m)}.` : 'Nota de crédito pedida.'
+      void cargar()
+      alCambiar()
+    }}
+    onVolver={() => (notaDe = null)}
+  />
 {/if}
 {#if enviando && cliente}
   <ModalEnviarSaldo cola={[cliente]} {comercio} onCerrar={() => (enviando = false)} />
