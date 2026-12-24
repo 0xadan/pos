@@ -27,7 +27,7 @@ import type { ComprobanteVenta } from '../lib/comprobantesApi'
 const CON_CAE: ComprobanteVenta = {
   id: 501, tipoCbte: 11, puntoVenta: 2, numero: 123, fechaCbte: '2026-12-05', montoCentavos: 495_000,
   estado: 'FacturadaCAE', cae: '70123456789012', caeVto: '2026-12-15', entrega: null, cuit: '20123456786',
-  razonSocial: 'Pérez Juan Carlos', urlQr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+  razonSocial: 'Pérez Juan Carlos', urlQr: 'https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
   medio: 'QR', pagoId: 31, cbteAsociadoId: null, asociado: null, ncConCaeCentavos: 0, saldoCentavos: 495_000,
 }
 const PENDIENTE: ComprobanteVenta = {
@@ -99,7 +99,7 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     const texto = new URL(href).searchParams.get('text')
     expect(texto).toContain('Factura C 00002-00000123')
     expect(texto).toContain('CAE 70123456789012')
-    expect(texto).toContain('https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9')
+    expect(texto).toContain('https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9')
   })
 
   it('sin teléfono: WhatsApp es un botón que lo pide, nunca un enlace; imprimir y rechazar siguen', () => {

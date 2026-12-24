@@ -350,14 +350,15 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     await page.keyboard.press('Escape')
     await expect(pregunta).toHaveCount(0)
     await expect(ventana).toBeVisible()
+    await expect(ventana.locator('[data-testid="boton-facturar-cobro"]:enabled').first()).toBeFocused()
     // Confirmar sí factura: ese cobro dice «Factura pedida…» y deja de ofrecer los botones.
     const habilitados = ventana.locator('[data-testid="boton-facturar-cobro"]:enabled')
     const antes = await habilitados.count()
     await habilitados.first().click()
-    // RN-15: con el teclado, Enter acciona el botón enfocado de la pregunta.
-    await expect(page.getByTestId('modal-facturar-cobro-volver')).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(page.getByTestId('modal-facturar-cobro-confirmar')).toBeFocused()
+    // ADR 0111: pide el PIN del Dueño, con el foco en el campo; Enter confirma.
+    const campoPin = pregunta.getByTestId('ventana-pin-campo')
+    await expect(campoPin).toBeFocused()
+    await campoPin.fill(PIN_E2E)
     await page.keyboard.press('Enter')
     await expect(ventana.getByTestId('cobro-factura-pedida')).toHaveCount(1)
     await expect(habilitados).toHaveCount(antes - 1)

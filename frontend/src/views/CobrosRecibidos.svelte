@@ -41,6 +41,7 @@
     categoriaCobro,
     cobroPedido,
     cuandoCobro,
+    cuandoEnFrase,
     deLaCuenta,
     diaBA,
     filtrarCobrosVista,
@@ -56,6 +57,7 @@
   import { idsQueSeFacturanAlCierre } from '../lib/cierreCobros'
   import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
+  import { devolverFoco } from '../lib/foco'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
@@ -139,8 +141,10 @@
   // «Facturar» pide el PIN del Dueño: el Cajero no lo ve (ADR 0111).
   const sinFacturar = $derived(operador.estado.rol === 'CAJERO')
 
-  function pedirFacturar(c: CobroRecibido): void {
+  let origenFacturar: HTMLElement | null = null
+  function pedirFacturar(c: CobroRecibido, origen: HTMLElement): void {
     aviso = null
+    origenFacturar = origen
     facturarPara = c
   }
 
@@ -311,8 +315,6 @@
   )
   const nombreCuenta = (id: number): string => cuentasCobro.find((c) => c.id === id)?.nombre ?? ''
   const cuitDeCuenta = (id: number): string => cuentasCobro.find((c) => c.id === id)?.cuit ?? ''
-  const cuandoEnFrase = (c: CobroRecibido): string => cuandoCobro(c.fechaPago, ahora).replace(/^(Hoy|Ayer)/, (x) => x.toLowerCase())
-
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
     void cobrosRecibidos.cargar()
@@ -499,13 +501,14 @@
   <FacturarCobro
     cobro={c}
     titulo="¿Facturar este cobro?"
-    filas={[['Cobro', `${detalleCobro(c)} · ${cuandoEnFrase(c)}`], ['Cuenta', c.cuentaNombre], ['Importe', monto]]}
+    filas={[['Cobro', `${detalleCobro(c)} · ${cuandoEnFrase(c.fechaPago, ahora)}`], ['Cuenta', c.cuentaNombre], ['Importe', monto]]}
     aviso="Sale una Factura C a Consumidor Final por {monto}, con el CUIT de {c.cuentaNombre}{cuit ? ` (${cuitConGuiones(cuit)})` : ''}."
     detalle="Una vez pedida no se puede deshacer; si fue un error, se hace una nota de crédito."
     verbo="Facturar {monto}"
     facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}
     alTerminar={(r) => {
       facturarPara = null
+      if (!r.hecho) void devolverFoco(origenFacturar)
       if (r.hecho) {
         avisarHecho('Factura pedida.')
         tandaTramite++
@@ -558,7 +561,7 @@
     {#if c}
       <ResumenCobro
         filas={[
-          ['Factura', `${numeroFactura(cbte)} · ${cuandoEnFrase(c)}`],
+          ['Factura', `${numeroFactura(cbte)} · ${cuandoEnFrase(c.fechaPago, ahora)}`],
           ['Cobro', detalleCobro(c)],
           ['Importe', formatearPantalla(cbte?.montoCentavos ?? c.montoCentavos)],
         ]}

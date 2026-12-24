@@ -50,7 +50,7 @@
     accionesDe?: (c: CobroRecibido) => AccionesCobro
     ocupado?: boolean
     errorAccion?: string
-    onFacturar?: (id: number) => void
+    onFacturar?: (id: number, origen: HTMLElement) => void
     onNoEsVenta?: (id: number) => void
     onActualizar?: () => void
     onDespuesDeAccion?: () => void

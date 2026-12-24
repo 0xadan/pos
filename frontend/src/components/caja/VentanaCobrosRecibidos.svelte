@@ -12,6 +12,7 @@
     leerTopeConsumidorFinal,
   } from '../../lib/cobrosFacturacion'
   import { formatearPantalla } from '../../lib/dinero'
+  import { devolverFoco } from '../../lib/foco'
   import { cobroComoFactura, type CobroRecibido, type EstadoCuentaCobros } from '../../lib/cobrosRecibidos'
   import { api } from '../../stores/sesion.svelte'
   import { operador } from '../../stores/operador.svelte'
@@ -60,6 +61,7 @@
   let errorAccion = $state('')
   // La ventana de «Facturar» encima de la columna: Esc cierra solo la ventana.
   let facturarPara = $state<CobroRecibido | null>(null)
+  let origenFacturar: HTMLElement | null = null
   let enviandoFactura = false
   const sinFacturar = $derived(operador.estado.rol === 'CAJERO')
 
@@ -80,7 +82,10 @@
   /** Esc en la caja: si está la pregunta, la cierra y avisa que ya se usó la tecla. */
   export function volver(): boolean {
     if (facturarPara === null) return false
-    if (!enviandoFactura) facturarPara = null
+    if (!enviandoFactura) {
+      facturarPara = null
+      void devolverFoco(origenFacturar)
+    }
     return true
   }
 
@@ -135,7 +140,8 @@
     {errorAccion}
     enVentana
     {sinFacturar}
-    onFacturar={(id) => {
+    onFacturar={(id, origen) => {
+      origenFacturar = origen
       const c = cobros.find((x) => x.id === id)
       if (c) facturarPara = c
     }}
@@ -158,6 +164,7 @@
     onEnviando={(v) => (enviandoFactura = v)}
     alTerminar={(r) => {
       facturarPara = null
+      if (!r.hecho) void devolverFoco(origenFacturar)
       if (r.error) errorAccion = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
       else if (r.hecho) {
         errorAccion = ''

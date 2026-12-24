@@ -155,7 +155,7 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\//)
   const href = (await wa.getAttribute('href')) ?? ''
   expect(href.startsWith('https://wa.me/5491155551234?text=')).toBe(true)
-  expect(decodeURIComponent(href)).toContain('https://www.afip.gob.ar/fe/qr/?p=') // el enlace del QR de ARCA
+  expect(decodeURIComponent(href)).toContain('https://www.arca.gob.ar/fe/qr/?p=') // el enlace del QR de ARCA
 
   // Nunca sale a la red real: wa.me se atiende acá. El clic abre la pestaña y registra DIGITAL.
   await context.route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }))
@@ -222,7 +222,7 @@ test('factura: si falla la carga de facturas avisa y deja reintentar', async ({ 
 const falsoComprobante = (ventaId: number) => ({
   id: 9000 + ventaId, tipo_cbte: 11, punto_venta: 3, numero: 100 + ventaId, fecha_cbte: '2026-12-05', monto_centavos: 495_000,
   estado: 'FacturadaCAE', cae: '70123456789012', cae_vto: '2026-12-15', entrega: null, cuit: CUIT,
-  razon_social: 'Comercio de prueba', url_qr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+  razon_social: 'Comercio de prueba', url_qr: 'https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
 })
 
 async function dosVentasEnEfectivo(page: Page): Promise<void> {

@@ -290,7 +290,6 @@
       <p class="m-0 flex flex-wrap gap-x-4.5 text-control" data-testid="tope-desglose">
         <span>Facturado acá <b>{formatearPantalla(tope.facturadoSistemaCentavos)}</b></span>
         <span>Facturado afuera <b>{formatearPantalla(tope.facturadoAfueraCentavos)}</b></span>
-        <span>Total <b>{formatearPantalla(tope.facturadoCentavos)}</b></span>
       </p>
       {#if barra !== null}
         <div class="h-3 overflow-hidden rounded-control border border-linea bg-fondo" role="img" aria-label="Va por el {barra} % del tope">
@@ -318,8 +317,6 @@
       Avisa al llegar al 80 % y al 95 % del tope. {topeDni ? `En una venta de ${formatearPantalla(topeDni)} o más se pide el DNI. ` : ''}Mide lo facturado, no los ingresos brutos que usa ARCA para recategorizar.
     </p>
   </Panel>
-
-  <FacturadoAfuera cuit={c.cuit} onCambiado={() => onTopeCambiado?.()} {onResultado} />
 
   {#if f}
     <Panel titulo="Datos que salen en la factura" class="shrink-0">
@@ -357,5 +354,6 @@
     {/if}
     <p class="m-0 text-detalle text-tinta-suave">Un ticket con un rubro sin marcar avisa al cobrar con esta cuenta. Sin ninguno marcado, factura todos.</p>
   </Panel>
+  <FacturadoAfuera cuit={c.cuit} onCambiado={() => onTopeCambiado?.()} {onResultado} />
   {#if pie}{@render pie()}{/if}
 </div>

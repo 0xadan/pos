@@ -98,7 +98,7 @@ test('cajaTicketsMismoTotal: dos en espera y el abierto por $3.500, con los dos 
     await page.goto('/#/cobros-recibidos')
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     const fila = page.getByTestId('fila-cobro-recibido').filter({ hasText: '$3.500' })
-    await expect(fila.getByTestId('cobro-motivo-revisar')).toHaveText('Coincide con un ticket en espera')
+    await expect(fila.getByTestId('cobro-motivo-revisar')).toHaveText('Coincide con un ticket sin cobrar')
     await expect(fila.getByTestId('ticket-esperando')).toHaveCount(3)
   } finally {
     await borrarCuentaMP(page, id)
@@ -137,10 +137,13 @@ test('cajaPagoAnotado: venta cobrada por transferencia a mano y después «Factu
     await page.getByTestId('modal-facturar-cobro').getByTestId('ventana-pin-campo').fill(PIN_E2E)
     await page.getByTestId('modal-facturar-cobro-confirmar').click()
     const lista = page.getByTestId('modal-pago-anotado')
-    await expect(lista).toContainText('Puede ser esta plata que ya anotaste')
-    await expect(lista.getByTestId('pago-posible').filter({ hasText: new RegExp(`Venta ${String(numero).replace(/\B(?=(\d{3})+(?!\d))/g, '\\.')}\\b`) })).toHaveCount(1)
+    await expect(lista).toContainText('Puede ser un pago que ya anotaste')
+    // Con un solo pago va en el aviso; la lista aparece si hay más de uno.
+    const venta = new RegExp(`[Vv]enta ${String(numero).replace(/\B(?=(\d{3})+(?!\d))/g, '\\.')}\\b`)
+    await expect(lista.getByTestId('aviso-antes-de-facturar').or(lista.getByTestId('pagos-posibles')).filter({ hasText: venta })).toHaveCount(1)
     await page.getByTestId('modal-pago-anotado-volver').click()
     await expect(lista).toHaveCount(0)
+    await expect(fila.getByTestId('boton-facturar-cobro')).toBeFocused()
     await expect(fila.getByTestId('cobro-factura-estado')).toHaveCount(0)
   } finally {
     if (id !== 0) await borrarCuentaMP(page, id)

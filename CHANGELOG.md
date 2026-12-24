@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- Retoques de pantalla: la ventana de «Facturar» avisa en una frase cuando puede ser un pago que ya anotaste, los avisos de transferencia de un ticket entran en la fila de avisos de la caja (de a uno) y «Facturado afuera» se ve como tabla.
 - El QR de las facturas nuevas apunta a la dirección de ARCA (`www.arca.gob.ar`); las ya emitidas conservan la suya.
 - **«Facturarlos solos» ahora factura al cerrar la caja, no al llegar la plata.** Al Cierre Z salen las facturas de los cobros que no tienen ninguna duda. Los que pueden ser una venta que ya anotaste o que todavía no cobraste (mismo monto, ticket en espera, QR o tarjeta a mano, otra cuenta), o que tienen plata devuelta, quedan «A revisar» para que decidas. Antes de cerrar ves cuántas van a salir y por cuánto (por cuenta), cuáles quedan para revisar y por qué, cuáles no se facturan y si con eso te acercás al tope; después de cerrar, cuántas se pidieron. En «Cobros recibidos» y en la caja, el cobro dice «Se factura con el cierre de caja».
 - **«Facturarlos solos» ahora factura al cerrar la caja, no al llegar la plata.** Al Cierre Z salen las facturas de los cobros que no tienen ninguna duda. Los que pueden ser una venta que ya anotaste o que todavía no cobraste (mismo monto, ticket en espera, QR o tarjeta a mano, otra cuenta), o que tienen plata devuelta, quedan «A revisar» para que decidas. La pantalla para verlos antes de cerrar se conecta después.

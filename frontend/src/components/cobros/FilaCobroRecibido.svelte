@@ -28,7 +28,7 @@
     pedida?: boolean
     /** El Cajero no ve «Facturar». */
     sinFacturar?: boolean
-    onFacturar?: (id: number) => void
+    onFacturar?: (id: number, origen: HTMLElement) => void
     onNoEsVenta?: (id: number) => void
   }
   let { cobro: c, acciones: a, resaltado = false, alCierre = false, ocupado = false, pedida = false, sinFacturar = false, onFacturar, onNoEsVenta }: Props = $props()
@@ -81,7 +81,7 @@
   {/if}
   {#if c.motivoARevisar === 'ticket_en_espera' && c.pagoId === null}
     <p class="m-0 text-detalle text-tinta-suave" data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar)}</p>
-    <TicketsDelCobro tickets={c.tickets ?? []} />
+    <TicketsDelCobro tickets={c.tickets ?? []} grande />
   {/if}
   {#if vinculo}
     <p class="m-0 text-detalle font-semibold text-tinta-suave" data-testid="cobro-vinculo">{vinculo}</p>
@@ -101,7 +101,7 @@
     {#if a.facturar || a.noEsVenta}
       <div class="flex flex-wrap gap-2">
         {#if !sinFacturar}
-          <Boton tamano="chico" sinFoco data-testid="boton-facturar-cobro" disabled={ocupado || !a.facturar} onclick={() => onFacturar?.(c.id)}>Facturar</Boton>
+          <Boton tamano="chico" sinFoco data-testid="boton-facturar-cobro" disabled={ocupado || !a.facturar} onclick={(ev) => onFacturar?.(c.id, ev.currentTarget as HTMLElement)}>Facturar</Boton>
         {/if}
         <Boton variante="fantasma" tamano="chico" sinFoco data-testid="boton-no-es-venta" disabled={ocupado || !a.noEsVenta} onclick={() => onNoEsVenta?.(c.id)}
           >No es venta</Boton

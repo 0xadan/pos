@@ -3,9 +3,9 @@
 //
 // Contrato (función pura, sin DOM ni stores) que asumen estas pruebas:
 //
-//   export type TipoAviso = 'qr' | 'codigo' | 'impresora' | 'tope' | 'reimpresion' | 'informativo' | 'nota'  // T-PC4-08: 'nota' último
+//   export type TipoAviso = 'qr' | 'codigo' | 'ticket' | 'impresora' | 'tope' | 'reimpresion' | 'informativo' | 'nota'  // T-PC4-08: 'nota' último
 //   export const PRIORIDAD_AVISOS: readonly TipoAviso[]
-//     // de mayor a menor: QR > error de código > impresora > tope > reimpresión > informativos
+//     // de mayor a menor: QR > error de código > ticket sin cobrar > impresora > tope > reimpresión > informativos
 //   export function prioridadAviso(tipo: TipoAviso): number          // 0 = la más alta
 //   export function ordenarAvisos<T extends { tipo: TipoAviso }>(avisos: readonly T[]): T[]
 //     // por prioridad; estable (mismo tipo = mismo orden de llegada); no muta la entrada
@@ -17,8 +17,8 @@ import { PRIORIDAD_AVISOS, avisoPrioritario, ordenarAvisos, prioridadAviso, type
 const aviso = (tipo: TipoAviso, id: string = tipo) => ({ tipo, id })
 
 describe('avisosCaja: prioridad de la banda', () => {
-  it('el orden es QR > error de código > impresora > tope > reimpresión > informativos > nota (T-PC4-08, RF-91)', () => {
-    expect(PRIORIDAD_AVISOS).toEqual(['qr', 'codigo', 'impresora', 'tope', 'reimpresion', 'informativo', 'nota'])
+  it('el orden es QR > error de código > ticket sin cobrar > impresora > tope > reimpresión > informativos > nota (T-PC4-08, RF-91)', () => {
+    expect(PRIORIDAD_AVISOS).toEqual(['qr', 'codigo', 'ticket', 'impresora', 'tope', 'reimpresion', 'informativo', 'nota'])
   })
 
   it('prioridadAviso: 0 es la más alta y crece en el orden de la lista', () => {

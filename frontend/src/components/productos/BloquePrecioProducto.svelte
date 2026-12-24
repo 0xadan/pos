@@ -253,7 +253,7 @@
   $effect(() => {
     if (sugerido !== null) multiplo = sugerido.multiploCentavos
   })
-  const textoRedondeo = $derived(multiplo === null || multiplo === 0 ? 'al más cercano' : `al más cercano, de a ${formatearPantalla(multiplo)}`)
+  const textoRedondeo = $derived(multiplo === null ? 'al más cercano' : `al más cercano, de a ${formatearPantalla(multiplo)}`)
   /** El piso del costo subió el redondeo: «al más cercano» sería mentira (ADR 0110). */
   const piso = $derived(
     sugerido?.sinRedondearCentavos !== undefined && costoFinal !== null && actuaPisoDeCosto(sugerido.sinRedondearCentavos, sugerido.precioCentavos, sugerido.multiploCentavos, costoFinal),
@@ -348,6 +348,7 @@
           <p class="m-0 text-control font-bold" role="status" data-testid="costo-final-ganancia">
             {existente ? 'Costo' : 'Costo final'} {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{#if gananciaPb !== null}&nbsp;({unDecimal(gananciaPb)} %){/if}{/if}
           </p>
+          {#if multiplo !== 0}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="impuestos-ayuda">
             {#if !existente && sugerido?.sinRedondearCentavos !== undefined}
               Pediste {unDecimal(sugerido.margenPb)} %: daba {formatearPantalla(sugerido.sinRedondearCentavos)}{#if piso}. {TEXTO_PISO}.{:else}&#32;y se redondea {textoRedondeo}.{/if}
@@ -355,6 +356,7 @@
               El precio calculado se redondea {textoRedondeo}.
             {/if}
           </p>
+          {/if}
         </div>
       {:else if estado.fase === 'calculando'}
         <p class="m-0 text-detalle text-tinta-suave" role="status">Calculando…</p>
@@ -373,7 +375,7 @@
           <div><dt>Costo final</dt><dd>{formatearPantalla(costoFinal)}</dd></div>
           {#if sugerido?.margenCentavos !== undefined && sugerido.redondeoCentavos !== undefined}
             <div><dt>Margen {unDecimal(sugerido.margenPb)} %</dt><dd>+ {formatearPantalla(sugerido.margenCentavos)}</dd></div>
-            <div><dt>{piso ? TEXTO_PISO : `Redondeo ${textoRedondeo}`}</dt><dd>{sugerido.redondeoCentavos < 0 ? '−' : '+'} {formatearPantalla(Math.abs(sugerido.redondeoCentavos))}</dd></div>
+            {#if multiplo !== 0}<div><dt>{piso ? 'Redondeo para cubrir el costo' : `Redondeo ${textoRedondeo}`}</dt><dd>{sugerido.redondeoCentavos < 0 ? '−' : '+'} {formatearPantalla(Math.abs(sugerido.redondeoCentavos))}</dd></div>{/if}
           {:else if ganancia !== null}
             <div><dt>{ganancia < 0 ? 'Pérdida' : 'Ganancia'}</dt><dd>{formatearPantalla(Math.abs(ganancia))}</dd></div>
           {/if}

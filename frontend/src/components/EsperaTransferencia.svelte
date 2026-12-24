@@ -203,7 +203,8 @@
         <span aria-hidden="true" class="size-4 shrink-0 rounded-full {si ? 'border-[0.3125rem] border-azul' : 'border-[1.5px] border-borde-control'}"></span>
         <b class="w-27.5 shrink-0 text-panel tabular-nums" data-testid="transf-tarjeta-monto">{t.monto}</b>
         <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums">
-          {#if f.nombre}<b class="text-tinta" data-testid="transf-tarjeta-nombre">{f.nombre}</b>&#32;·&#32;{/if}<span data-testid="transf-tarjeta-hora">{diaHoraCandidata(f.creado)}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>
+          <!-- eslint-disable-next-line svelte/no-useless-mustaches -- como texto, el espacio se pierde al compilar -->
+          {#if f.nombre}<b class="text-tinta" data-testid="transf-tarjeta-nombre">{f.nombre}</b>{' · '}{/if}<span data-testid="transf-tarjeta-hora">{diaHoraCandidata(f.creado)}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>
           <span class="sr-only">· COELSA <span data-testid="transf-tarjeta-coelsa">{t.coelsa}</span></span>
         </span>
         {#if f.facturada}

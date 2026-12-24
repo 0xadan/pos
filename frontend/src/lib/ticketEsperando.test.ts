@@ -17,16 +17,16 @@ describe('ticket en espera (ADR 0113)', () => {
     const c = cobroRecibidoDeJSON(JSON_COBRO)
     expect(c.motivoARevisar).toBe('ticket_en_espera')
     expect(c.tickets).toEqual([{ ventaId: 7, numeroTicket: 12, hora: '2026-12-24T14:20:00Z', totalCentavos: 850_000, enEspera: true }])
-    expect(etiquetaMotivoARevisar('ticket_en_espera')).toBe('Coincide con un ticket en espera')
+    expect(etiquetaMotivoARevisar('ticket_en_espera')).toBe('Coincide con un ticket sin cobrar')
   })
 
   it('el aviso dice monto y hora de Buenos Aires, sin nombre', () => {
     const c = cobroRecibidoDeJSON({ ...JSON_COBRO, nombre_pagador: 'Juan P.' })
     const texto = textoAvisoTicket(c.montoCentavos, c.tickets!)
-    expect(texto).toBe('Llegaron $8.500 por transferencia: coincide con el ticket en espera de las 11:20.')
-    expect(texto).not.toContain('Juan')
+    expect(texto).toEqual({ titulo: 'Llegaron $8.500 por transferencia.', texto: 'Coincide con el ticket en espera de las 11:20.' })
+    expect(JSON.stringify(texto)).not.toContain('Juan')
     const dos = [...c.tickets!, { ...c.tickets![0]!, ventaId: 8, hora: '2026-12-24T14:40:00Z' }]
-    expect(textoAvisoTicket(c.montoCentavos, dos)).toContain('los tickets de las 11:20 y las 11:40')
+    expect(textoAvisoTicket(c.montoCentavos, dos).texto).toContain('los tickets de las 11:20 y las 11:40')
     expect(dondeTicket({ enEspera: false, estado: 'Cancelada' })).toBe('descartado')
   })
 

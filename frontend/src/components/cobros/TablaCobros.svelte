@@ -24,7 +24,7 @@
     /** Los que se facturan si se cierra la caja ahora (ADR 0114). */
     alCierre?: readonly number[]
     ocupado: boolean
-    onFacturar?: (c: CobroRecibido) => void
+    onFacturar?: (c: CobroRecibido, origen: HTMLElement) => void
     onNoEsVenta?: (c: CobroRecibido) => void
     onVolverARevisar?: (id: number) => void
     onNotaCredito?: (id: number) => void
@@ -124,7 +124,7 @@
         {/if}
         {#if !enviada}
           {#if a.facturar}
-            <Boton variante={activa ? 'principal' : 'secundario'} tamano="renglon" data-testid="boton-facturar-cobro" disabled={ocupado} onclick={() => onFacturar?.(c)}>Facturar</Boton>
+            <Boton variante={activa ? 'principal' : 'secundario'} tamano="renglon" data-testid="boton-facturar-cobro" disabled={ocupado} onclick={(ev) => onFacturar?.(c, ev.currentTarget as HTMLElement)}>Facturar</Boton>
           {/if}
           {#if a.noEsVenta}
             <Boton tamano="renglon" data-testid="boton-no-es-venta" disabled={ocupado} onclick={() => onNoEsVenta?.(c)}>No es venta</Boton>

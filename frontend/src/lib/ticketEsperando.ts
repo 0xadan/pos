@@ -27,11 +27,11 @@ export function dondeTicket(t: Pick<TicketEsperando, 'enEspera' | 'estado'>): st
   }
 }
 
-/** «Llegaron $8.500 por transferencia: coincide con el ticket en espera de las 11:20.» */
-export function textoAvisoTicket(montoCentavos: number, tickets: readonly TicketEsperando[]): string {
-  const inicio = `Llegaron ${formatearPantalla(montoCentavos)} por transferencia: coincide con`
+/** «Llegaron $8.500 por transferencia.» (negrita) y «Coincide con el ticket en espera de las 11:20.» (suave). */
+export function textoAvisoTicket(montoCentavos: number, tickets: readonly TicketEsperando[]): { titulo: string; texto: string } {
+  const titulo = `Llegaron ${formatearPantalla(montoCentavos)} por transferencia.`
   const horas = tickets.map((t) => horaTicket(t.hora))
   const y = horas.length <= 1 ? (horas[0] ?? '—') : `${horas.slice(0, -1).join(', ')} y las ${horas[horas.length - 1]}`
-  if (tickets.length === 1) return `${inicio} el ticket ${tickets[0]?.enEspera ? 'en espera' : 'abierto'} de las ${y}.`
-  return `${inicio} los tickets de las ${y}.`
+  if (tickets.length === 1) return { titulo, texto: `Coincide con el ticket ${tickets[0]?.enEspera ? 'en espera' : 'abierto'} de las ${y}.` }
+  return { titulo, texto: `Coincide con los tickets de las ${y}.` }
 }

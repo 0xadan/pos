@@ -39,7 +39,7 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
   try {
     await actualizarCobros(page)
     const aviso = page.getByTestId('aviso-ticket-transferencia').filter({ hasText: '$3.500' }).first()
-    await expect(aviso).toContainText(/Llegaron \$3\.500 por transferencia: coincide con .*de las \d{2}:\d{2}/, { timeout: 20_000 })
+    await expect(aviso).toContainText(/Llegaron \$3\.500 por transferencia\.\s*Coincide con .*de las \d{2}:\d{2}/, { timeout: 20_000 })
     // RN-15: el aviso no roba el foco ni corta el escaneo.
     await expect(page.locator('#campo-codigo')).toBeFocused()
     const retomar = aviso.getByTestId('aviso-ticket-retomar').first()
@@ -52,7 +52,7 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
     await page.goto('/#/cobros-recibidos')
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     const fila = page.getByTestId('fila-cobro-recibido').filter({ hasText: '$3.500' })
-    await expect(fila.getByTestId('cobro-motivo-revisar')).toHaveText('Coincide con un ticket en espera')
+    await expect(fila.getByTestId('cobro-motivo-revisar')).toHaveText('Coincide con un ticket sin cobrar')
     await expect(fila.getByTestId('ticket-esperando').first()).toContainText(/Ticket [\d.]+ de las \d{2}:\d{2} · \$3\.500 · abierto en la caja/)
   } finally {
     await borrarCuentaMP(page, id)

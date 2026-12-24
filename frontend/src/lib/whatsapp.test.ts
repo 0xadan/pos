@@ -71,7 +71,7 @@ describe('whatsapp: urlWhatsAppFactura', () => {
   const DATOS = {
     tipo: 'Factura C', puntoVenta: 2, numero: 123, fechaCbte: '2026-12-05', montoCentavos: 495_000,
     cae: '70123456789012', caeVto: '2026-12-15', razonSocial: 'Pérez Juan Carlos',
-    urlQr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+    urlQr: 'https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
   }
 
   it('importe cero o negativo no arma enlace (revisión ronda 1)', () => {
@@ -87,7 +87,7 @@ describe('whatsapp: urlWhatsAppFactura', () => {
     expect(parsed.pathname).toBe('/5491155551234')
     expect(parsed.searchParams.get('text')).toBe(
       'Hola, te enviamos tu Factura C 00002-00000123 del 05/12/2026 por $4.950 de Pérez Juan Carlos. ' +
-        'CAE 70123456789012 (vence 15/12/2026). Verificala acá: https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+        'CAE 70123456789012 (vence 15/12/2026). Verificala acá: https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
     )
   })
 

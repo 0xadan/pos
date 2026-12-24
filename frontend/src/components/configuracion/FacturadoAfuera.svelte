@@ -1,5 +1,5 @@
 <script lang="ts">
-  // «Facturado fuera del sistema» (RF-11, RN-02, RN-21, ADR 0112): lo que el negocio facturó por otro lado, mes por
+  // «Facturado afuera» (RF-11, RN-02, RN-21, ADR 0112): lo que el negocio facturó por otro lado, mes por
   // mes de la ventana del tope. Cargar, corregir (el total del mes, no se suma) y borrar piden el PIN del Dueño. Solo
   // el Dueño: a otro el backend le responde 403 y el panel no se muestra.
   import { onMount, untrack } from 'svelte'
@@ -7,10 +7,12 @@
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import { crearClienteTope, type FacturadoExterno } from '../../lib/topeApi'
   import { mesesDeVentana, nombreMes } from '../../lib/topeVista'
+  import type { ColumnaTabla } from '../base/tabla'
   import { api } from '../../stores/sesion.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import Panel from '../base/Panel.svelte'
+  import Tabla from '../base/Tabla.svelte'
   import VentanaConPin from '../cobros/VentanaConPin.svelte'
   import { mensajeDe } from './comun'
 
@@ -30,6 +32,12 @@
 
   const cargados = $derived(new Map((datos?.meses ?? []).map((m) => [m.mes, m.montoCentavos])))
   const meses = $derived(datos ? mesesDeVentana(datos.desdeMes, datos.hastaMes) : [])
+  const titulo = (mes: string): string => nombreMes(mes).replace(/^./, (x) => x.toUpperCase())
+  const COLUMNAS: ColumnaTabla[] = [
+    { id: 'mes', titulo: 'Mes' },
+    { id: 'monto', titulo: 'Monto', derecha: true, ancho: 120 },
+    { id: 'acciones', titulo: 'Acciones', tituloOculto: true, derecha: true, ancho: 160 },
+  ]
   const monto = $derived(editando ? parsearCentavos(editando.texto) : null)
   const montoListo = $derived(monto !== null && monto > 0)
 
@@ -56,26 +64,24 @@
 </script>
 
 {#if !oculto && datos}
-  <Panel titulo="Facturado fuera del sistema" class="shrink-0" testid="facturado-afuera">
-    <p class="m-0 text-detalle text-tinta-suave">Cargá solo lo que no salió de este sistema: suma al tope. Total: <b class="text-tinta" data-testid="externo-total">{formatearPantalla(datos.totalEnVentanaCentavos)}</b></p>
-    <table class="w-full border-collapse text-control">
-      <thead class="sr-only"><tr><th>Mes</th><th>Monto</th><th>Acciones</th></tr></thead>
-      <tbody>
-        {#each meses as mes (mes)}
-          {@const m = cargados.get(mes)}
-          <tr class="h-8 border-t border-linea-renglon" data-testid="externo-mes-{mes}">
-            <th scope="row" class="text-left font-medium">{nombreMes(mes)}</th>
-            <td class="text-right font-bold tabular-nums">{m === undefined ? '—' : formatearPantalla(m)}</td>
-            <td class="w-44 py-0.5 text-right whitespace-nowrap">
-              <Boton tamano="renglon" data-testid="externo-cargar" aria-label="{m === undefined ? 'Cargar' : 'Cambiar'} {nombreMes(mes)}" onclick={() => (editando = { mes, texto: m === undefined ? '' : centavosAEntrada(m) })}>{m === undefined ? 'Cargar' : 'Cambiar'}</Boton>
-              {#if m !== undefined}
-                <Boton tamano="renglon" variante="fantasma" data-testid="externo-borrar" aria-label="Borrar {nombreMes(mes)}" onclick={() => (borrando = mes)}>Borrar</Boton>
-              {/if}
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+  <Panel titulo="Facturado afuera" class="shrink-0" testid="facturado-afuera">
+    <p class="m-0 text-detalle text-tinta-suave">Cargá solo lo que facturaste fuera del sistema.</p>
+    <p class="m-0 text-control">Afuera en estos meses: <b data-testid="externo-total">{formatearPantalla(datos.totalEnVentanaCentavos)}</b></p>
+    <Tabla class="shrink-0" etiqueta="Facturado afuera por mes" altoFila={34} columnas={COLUMNAS} filas={meses} clave={(mes) => mes} testidFila={(mes) => `externo-mes-${mes}`}>
+      {#snippet celda(mes, columna)}
+        {@const m = cargados.get(mes)}
+        {#if columna.id === 'mes'}
+          {titulo(mes)}
+        {:else if columna.id === 'monto'}
+          <b class="tabular-nums">{m === undefined ? '—' : formatearPantalla(m)}</b>
+        {:else}
+          <Boton tamano="renglon" data-testid="externo-cargar" aria-label="{m === undefined ? 'Cargar' : 'Cambiar'} {titulo(mes)}" onclick={() => (editando = { mes, texto: m === undefined ? '' : centavosAEntrada(m) })}>{m === undefined ? 'Cargar' : 'Cambiar'}</Boton>
+          {#if m !== undefined}
+            <Boton tamano="renglon" variante="peligro" data-testid="externo-borrar" aria-label="Borrar {titulo(mes)}" onclick={() => (borrando = mes)}>Borrar</Boton>
+          {/if}
+        {/if}
+      {/snippet}
+    </Tabla>
   </Panel>
 {/if}
 
@@ -83,7 +89,7 @@
   {@const e = editando}
   <VentanaConPin
     bind:this={ventana}
-    titulo="Facturado afuera en {nombreMes(e.mes)}"
+    titulo="Facturado afuera en {titulo(e.mes)}"
     verbo="Guardar"
     motivo="Cargar este monto pide el PIN del Dueño."
     tamano="max-w-110"
@@ -114,7 +120,7 @@
 {#if borrando}
   {@const mes = borrando}
   <VentanaConPin
-    titulo="Borrar {nombreMes(mes)}"
+    titulo="Borrar {titulo(mes)}"
     verbo="Borrar"
     variante="peligro"
     motivo="Borrar este monto pide el PIN del Dueño."
@@ -123,6 +129,6 @@
     accion={(pin) => cliente.borrarExterno(cuit, mes, pin)}
     alTerminar={(r) => terminar(r, 'Borrado.')}
   >
-    <p class="m-0 text-control">Se saca del tope lo facturado afuera en {nombreMes(mes)}: <b>{formatearPantalla(cargados.get(mes) ?? 0)}</b>.</p>
+    <p class="m-0 text-control">Se saca del tope lo facturado afuera en {titulo(mes)}: <b>{formatearPantalla(cargados.get(mes) ?? 0)}</b>.</p>
   </VentanaConPin>
 {/if}

@@ -18,30 +18,29 @@
   let { cobro, ocupaOtro, deshabilitado = false, onRetomar, onCerrar }: Props = $props()
 
   const tickets = $derived(cobro.tickets ?? [])
+  const textos = $derived(textoAvisoTicket(cobro.montoCentavos, tickets))
   const enEspera = $derived(tickets.filter((t) => t.enEspera))
   const unico = $derived(tickets.length === 1 && enEspera.length === 1 ? enEspera[0] : undefined)
 </script>
 
-<div class="mx-3 mb-2.5 flex shrink-0 flex-col">
-  <Aviso tipo="atencion" testid="aviso-ticket-transferencia" titulo={textoAvisoTicket(cobro.montoCentavos, tickets)} {onCerrar}>
-    {#if tickets.some((t) => !t.enEspera) && enEspera.length === 0}
-      <span class="text-tinta-suave">Cobralo por transferencia.</span>
-    {:else if unico === undefined}
-      <span class="mt-1 flex flex-col items-start gap-1">
-        {#each enEspera as t (t.ventaId)}
-          <Boton tamano="chico" sinFoco data-testid="aviso-ticket-retomar" disabled={deshabilitado} onclick={() => onRetomar(t)}
-            >{ocupaOtro(t) ? 'Dejar este en espera y retomar' : 'Retomar'} el de las {horaTicket(t.hora)} · {formatearPantalla(t.totalCentavos)}</Boton
-          >
-        {/each}
-      </span>
-    {/if}
-    {#snippet acciones()}
-      {#if unico !== undefined}
-        {@const t = unico}
+<Aviso tipo="atencion" testid="aviso-ticket-transferencia" titulo={textos.titulo} texto={textos.texto} {onCerrar}>
+  {#if tickets.some((t) => !t.enEspera) && enEspera.length === 0}
+    <span class="text-tinta-suave">Cobralo por transferencia.</span>
+  {:else if unico === undefined}
+    <span class="mt-1 flex flex-col items-start gap-1">
+      {#each enEspera as t (t.ventaId)}
         <Boton tamano="chico" sinFoco data-testid="aviso-ticket-retomar" disabled={deshabilitado} onclick={() => onRetomar(t)}
-          >{ocupaOtro(t) ? 'Dejar este en espera y retomar' : 'Retomar ese ticket'}</Boton
+          >{ocupaOtro(t) ? 'Dejar este en espera y retomar' : 'Retomar'} el de las {horaTicket(t.hora)} · {formatearPantalla(t.totalCentavos)}</Boton
         >
-      {/if}
-    {/snippet}
-  </Aviso>
-</div>
+      {/each}
+    </span>
+  {/if}
+  {#snippet acciones()}
+    {#if unico !== undefined}
+      {@const t = unico}
+      <Boton tamano="chico" sinFoco data-testid="aviso-ticket-retomar" disabled={deshabilitado} onclick={() => onRetomar(t)}
+        >{ocupaOtro(t) ? 'Dejar este en espera y retomar' : 'Retomar ese ticket'}</Boton
+      >
+    {/if}
+  {/snippet}
+</Aviso>

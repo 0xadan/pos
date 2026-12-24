@@ -22,7 +22,7 @@ import { crearClienteComprobantes } from './comprobantesApi'
 const FILA = {
   id: 501, tipo_cbte: 11, punto_venta: 2, numero: 123, fecha_cbte: '2026-12-05', monto_centavos: 495_000,
   estado: 'FacturadaCAE', cae: '70123456789012', cae_vto: '2026-12-15', entrega: null, cuit: '20123456786',
-  razon_social: 'Pérez Juan Carlos', url_qr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+  razon_social: 'Pérez Juan Carlos', url_qr: 'https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
 }
 const PENDIENTE = { ...FILA, id: 502, numero: null, fecha_cbte: null, estado: 'PendienteCAE', cae: null, cae_vto: null, url_qr: null }
 
@@ -46,7 +46,7 @@ describe('cliente de comprobantes (RF-55)', () => {
     expect(r[0]).toEqual({
       id: 501, tipoCbte: 11, puntoVenta: 2, numero: 123, fechaCbte: '2026-12-05', montoCentavos: 495_000,
       estado: 'FacturadaCAE', cae: '70123456789012', caeVto: '2026-12-15', entrega: null, cuit: '20123456786',
-      razonSocial: 'Pérez Juan Carlos', urlQr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+      razonSocial: 'Pérez Juan Carlos', urlQr: 'https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
       // T-PC3-07: sin los campos nuevos en el JSON, quedan en su valor neutro.
       medio: null, pagoId: null, cbteAsociadoId: null, asociado: null, ncConCaeCentavos: 0, saldoCentavos: null,
     })

@@ -104,7 +104,7 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   pago_anotado: 'Puede ser un pago que ya anotaste',
   monto_distinto_venta: 'el monto no es el de la venta',
   cobro_abierto: 'Hay un cobro esperando ese monto en la caja o en la cuenta',
-  ticket_en_espera: 'Coincide con un ticket en espera',
+  ticket_en_espera: 'Coincide con un ticket sin cobrar',
   devuelto: 'Tiene plata devuelta',
 }
 

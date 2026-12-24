@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > impresora > tope > reimpresión >
+  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > impresora > tope > reimpresión >
   // informativos > nota del turno, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
@@ -7,6 +7,8 @@
   import Boton from '../base/Boton.svelte'
   import AvisoTope from '../AvisoTope.svelte'
   import AvisoNota from './AvisoNota.svelte'
+  import AvisoTicketEnEspera from './AvisoTicketEnEspera.svelte'
+  import type { CobroRecibido, TicketEsperando } from '../../lib/cobrosRecibidos'
   import Icono from '../base/Icono.svelte'
   import { principal, textoVerLos } from '../../lib/salud'
   import type { Aviso } from '../../lib/saludApi'
@@ -25,6 +27,11 @@
     qrPagados,
     qrSinVenta,
     qrNoCobrado,
+    avisosTicket = [],
+    ocupaOtroTicket = () => false,
+    ticketDeshabilitado = false,
+    onRetomarTicket,
+    onCerrarTicket,
     resumenTope,
     turnoId,
     mensajeReimpresion,
@@ -53,6 +60,12 @@
     qrPagados: PagoSinCobrar[]
     qrSinVenta: PagoSinVenta[]
     qrNoCobrado: string | null
+    /** Transferencias que coinciden con un ticket sin cobrar (ADR 0113): un aviso cada una. */
+    avisosTicket?: readonly CobroRecibido[]
+    ocupaOtroTicket?: (t: TicketEsperando) => boolean
+    ticketDeshabilitado?: boolean
+    onRetomarTicket?: (cobroId: number, t: TicketEsperando) => void
+    onCerrarTicket?: (cobroId: number) => void
     resumenTope: ResumenTope | null
     turnoId: number | null
     mensajeReimpresion: { texto: string; error: boolean } | null
@@ -110,9 +123,11 @@
   const hayQR = $derived(qrPagados.length > 0 || qrSinVenta.length > 0 || qrNoCobrado !== null)
   const hayImpresora = $derived(Object.values(avisosImpresora).some((a) => a !== null))
   // El QR (plata cobrada sin ticket) es lo más prioritario: nada lo tapa.
+  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido }
   const candidatos = $derived.by(() => {
-    const l: { tipo: TipoAviso }[] = []
+    const l: Candidato[] = []
     if (codigoInexistente) l.push({ tipo: 'codigo' })
+    for (const c of avisosTicket) l.push({ tipo: 'ticket', cobro: c })
     if (hayImpresora) l.push({ tipo: 'impresora' })
     if (hayQR) l.push({ tipo: 'qr' })
     if (topeActivo) l.push({ tipo: 'tope' })
@@ -125,6 +140,7 @@
   const ocultos = $derived(avisosOcultos(candidatos))
   const NOMBRE_AVISO: Record<string, string> = {
     codigo: 'código inexistente',
+    ticket: 'transferencia',
     impresora: 'impresora',
     qr: 'cobro QR',
     tope: 'tope',
@@ -137,9 +153,9 @@
   $effect(() => {
     if (ocultos === 0) verTodos = false
   })
-  const visibles = $derived(verTodos ? ordenarAvisos(candidatos).map((c) => c.tipo) : actual === null ? [] : [actual])
+  const visibles = $derived(verTodos ? ordenarAvisos(candidatos) : ordenarAvisos(candidatos).slice(0, 1))
   const textoOcultos = $derived.by(() => {
-    const tipos = candidatos.filter((c) => c.tipo !== actual).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
+    const tipos = ordenarAvisos(candidatos).slice(1).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
     return `${ocultos} ${ocultos === 1 ? 'aviso oculto' : 'avisos ocultos'}: ${tipos.join(', ')}`
   })
   const saludPrincipal = $derived(actual === null ? principal(avisosSalud) : null)
@@ -150,8 +166,16 @@
   <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {onclick} />
 {/snippet}
 
-{#snippet aviso(tipo: TipoAviso)}
-  {#if tipo === 'codigo'}
+{#snippet aviso({ tipo, cobro }: Candidato)}
+  {#if tipo === 'ticket' && cobro}
+    <AvisoTicketEnEspera
+      {cobro}
+      ocupaOtro={ocupaOtroTicket}
+      deshabilitado={ticketDeshabilitado}
+      onRetomar={(t) => onRetomarTicket?.(cobro.id, t)}
+      onCerrar={() => onCerrarTicket?.(cobro.id)}
+    />
+  {:else if tipo === 'codigo'}
     <Aviso_ tipo="error" rol="alert" testid="aviso-codigo-inexistente" titulo="No encontramos el código {codigoInexistente}.">
       {#snippet acciones()}
         <Boton tamano="chico" sinFoco onclick={onCrearProducto}>Crear producto</Boton>
@@ -225,8 +249,8 @@
     data-testid="banda-avisos"
   >
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      {#each visibles as tipo (tipo)}
-        {@render aviso(tipo)}
+      {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? 0}`)}
+        {@render aviso(c)}
       {/each}
     </div>
     {#if ocultos > 0}

@@ -1,7 +1,7 @@
 // Vista de la pantalla Cobros recibidos (T-DIS-06 carril D).
 // Lógica pura: filtros, búsqueda y textos. RF-80, RF-81, RN-23. RNF-03, RNF-04, CP-51: nunca el nombre de quien
 // paga; el detalle es el tipo de cobro y el número de operación. El backend decide y valida todo.
-import { estadoFacturacionCuenta, type CuentaFacturacion } from './cobrosFacturacion'
+import { estadoFacturacionCuenta, type CuentaFacturacion, type PagoPosible } from './cobrosFacturacion'
 import type { CobroRecibido } from './cobrosRecibidos'
 import { formatearPantalla } from './dinero'
 
@@ -186,4 +186,63 @@ export function cobroPedido(partes: readonly string[]): number | null {
   const p = partes[0]
   if (p === undefined || !/^[1-9][0-9]{0,14}$/.test(p)) return null
   return Number(p)
+}
+
+/** «hoy 18:10», «ayer 9:00», «20/12 18:10»: la fecha dentro de una frase. */
+export function cuandoEnFrase(iso: string, ahora: Date): string {
+  return cuandoCobro(iso, ahora).replace(/^(Hoy|Ayer)/, (x) => x.toLowerCase())
+}
+
+/** Motivos para pensarlo dos veces antes de facturar. Hoy el backend solo manda `pago_anotado` (409). */
+export type MotivoFacturar = 'ticket_sin_cobrar' | 'cobro_abierto' | 'otro_monto' | 'devolucion_parcial' | 'cobro_anterior'
+
+export interface AvisoFacturar {
+  titulo: string
+  texto: string
+}
+
+export const AVISOS_FACTURAR: Record<MotivoFacturar, AvisoFacturar> = {
+  ticket_sin_cobrar: { titulo: 'Hay un ticket sin cobrar por ese monto.', texto: 'Si es de esa venta, cobrala en la caja en vez de facturarlo acá.' },
+  cobro_abierto: { titulo: 'Hay un cobro abierto en la caja por ese monto.', texto: 'Si es el mismo, terminá ese cobro en vez de facturarlo acá.' },
+  otro_monto: { titulo: 'El monto no es el de la venta.', texto: 'Revisá a qué venta corresponde antes de facturarlo.' },
+  devolucion_parcial: { titulo: 'Parte de esta plata ya se devolvió.', texto: 'Revisá el monto antes de facturarlo.' },
+  cobro_anterior: { titulo: 'El cobro es anterior a recuperar una copia de seguridad.', texto: 'Revisá que no esté facturado.' },
+}
+
+/** El estado de la factura de un pago anotado, para meterlo en una frase. */
+export function textoFacturaAnotada(f: PagoPosible['factura']): string {
+  if (f === null) return 'sin factura'
+  const numero = f.numero === null ? '' : ` ${numeroFactura({ numero: f.numero, puntoVenta: f.puntoVenta })}`
+  switch (f.estado) {
+    case 'PendienteCAE':
+      return 'factura en trámite'
+    case 'RechazadaARCA':
+      return 'factura rechazada por ARCA'
+    case 'Descartado':
+      return 'factura descartada'
+    case 'AnuladaConNC':
+      return `factura${numero} anulada con nota de crédito`
+    case 'ConNCParcial':
+      return `factura${numero} con nota de crédito parcial`
+    default:
+      return `factura${numero}`
+  }
+}
+
+/** El aviso de la segunda ventana de «Facturar» (I-Facturar-o-no-es-venta); con varios pagos, el detalle va en la lista. */
+export function avisoPagoAnotado(candidatos: readonly PagoPosible[], ahora: Date): AvisoFacturar {
+  const [p] = candidatos
+  if (candidatos.length !== 1 || p === undefined) {
+    return {
+      titulo: candidatos.length === 0 ? 'Puede ser un pago que ya anotaste.' : `Hay ${candidatos.length} pagos anotados que pueden ser este.`,
+      texto: 'Si es el mismo, facturarlo acá lo facturaría dos veces.',
+    }
+  }
+  const cuando = cuandoCobro(p.fechaHora, ahora)
+  const donde = p.cobroDeCuenta ? (p.cliente ? 'su cuenta' : 'la cuenta de un cliente') : p.ventaNumeroTicket === null ? 'una venta' : `la venta ${numeroLienzo(p.ventaNumeroTicket)}`
+  const factura = p.factura === null ? '' : ` (${textoFacturaAnotada(p.factura)})`
+  return {
+    titulo: `${/^\d/.test(cuando) ? 'El ' : ''}${cuando} anotaste un pago${p.cliente ? ` de ${p.cliente}` : ''} por ${formatearPantalla(p.montoCentavos)}.`,
+    texto: `Si es el mismo, ya está contado en ${donde}${factura}: facturarlo acá lo facturaría dos veces.`,
+  }
 }
