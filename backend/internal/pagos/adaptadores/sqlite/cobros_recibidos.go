@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +22,8 @@ const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_exter
 	f.estado, f.numero, f.id, f.monto_centavos, f.punto_venta, cr.nombre_pagador, cr.medio,
 	EXISTS (SELECT 1 FROM comprobante_fiscal fp WHERE fp.pago_id = cr.pago_id AND fp.tipo_cbte = 11 AND fp.cae IS NOT NULL),
 	CASE WHEN cr.estado = 'NoEsVenta' THEN (SELECT u.nombre FROM log_auditoria a JOIN usuario u ON u.id = a.usuario_id
-		WHERE a.entidad = 'cobro_recibido' AND a.entidad_id = cr.id AND a.accion = 'COBRO_NO_ES_VENTA' ORDER BY a.id DESC LIMIT 1) END`
+		WHERE a.entidad = 'cobro_recibido' AND a.entidad_id = cr.id AND a.accion = 'COBRO_NO_ES_VENTA' ORDER BY a.id DESC LIMIT 1) END,
+	(SELECT group_concat(e.venta_id) FROM cobro_ticket_espera e WHERE e.cobro_recibido_id = cr.id)`
 
 // joinFacturaCobro une la factura vigente (o, si no, la última) de cada cobro con una sola búsqueda por el índice
 // comprobante_fiscal_cobro (0032).
@@ -43,11 +45,21 @@ func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 		pv                sql.NullInt64
 		nombre, medio     sql.NullString
 		marcado           sql.NullString
+		retenido          sql.NullString
 	)
 	if err := scan(&c.ID, &c.CuentaCobroID, &c.CuentaNombre, &c.IDExterno, &monto,
 		&fechaPago, &tipo, &estado, &pagoID, &e2e, &cre, &ticket, &cbteEstado, &cbteNumero, &cbteID, &cbteMonto,
-		&pv, &nombre, &medio, &c.VentaFacturada, &marcado); err != nil {
+		&pv, &nombre, &medio, &c.VentaFacturada, &marcado, &retenido); err != nil {
 		return dominio.CobroRecibido{}, err
+	}
+	if retenido.Valid {
+		for _, s := range strings.Split(retenido.String, ",") {
+			id, err := strconv.ParseInt(s, 10, 64)
+			if err != nil {
+				return dominio.CobroRecibido{}, fmt.Errorf("leer ticket del cobro %d: %w", c.ID, err)
+			}
+			c.RetenidoPor = append(c.RetenidoPor, id)
+		}
 	}
 	c.NombrePagador, c.Medio, c.MarcadoPor = nombre.String, medio.String, marcado.String
 	c.OperacionID = strings.TrimPrefix(c.IDExterno, "mp:")
@@ -291,7 +303,8 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.cuenta_cobro_id, p.monto_centavos, p.created_at,
 			COALESCE((SELECT MIN(i.created_at) FROM intento_cobro i WHERE i.venta_id = p.venta_id), p.created_at),
 			EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NOT NULL),
-			p.movimiento_cc_id IS NOT NULL
+			p.movimiento_cc_id IS NOT NULL, COALESCE(p.venta_id, 0),
+			(SELECT v.created_at FROM venta v WHERE v.id = p.venta_id)
 		FROM pago p
 		WHERE (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL) AND p.devolucion_id IS NULL AND p.medio = 'TRANSFERENCIA' AND p.aprobado_manual = 1
 		AND p.estado = 'APROBADO' AND p.id_externo IS NULL AND p.cuenta_cobro_id IS NOT NULL AND `+extra+` ORDER BY p.id`, arg)
@@ -305,8 +318,9 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 			p            dominio.PagoTransferenciaManual
 			monto        int64
 			creado, inic string
+			venta        sql.NullString
 		)
-		if err := filas.Scan(&p.ID, &p.CuentaCobroID, &monto, &creado, &inic, &p.SinCobro, &p.DeCuenta); err != nil {
+		if err := filas.Scan(&p.ID, &p.CuentaCobroID, &monto, &creado, &inic, &p.SinCobro, &p.DeCuenta, &p.VentaID, &venta); err != nil {
 			return nil, fmt.Errorf("leer transferencia manual: %w", err)
 		}
 		p.Monto = dinero.Centavos(monto)
@@ -315,6 +329,11 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 		}
 		if p.InicioCobro, err = db.LeerFecha(inic); err != nil {
 			return nil, err
+		}
+		if venta.Valid {
+			if p.InicioVenta, err = db.LeerFecha(venta.String); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, p)
 	}
@@ -328,7 +347,14 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 	if len(pagos) == 0 {
 		return nil, nil
 	}
-	desde, hasta := pagos[0].InicioCobro, pagos[0].CreadoEn
+	// desdeDe: en una venta se traen los cobros desde que se creó el ticket; en un cobro de cuenta manda v.
+	desdeDe := func(p dominio.PagoTransferenciaManual) time.Time {
+		if p.DeCuenta {
+			return p.InicioCobro.Add(-v.Antes)
+		}
+		return p.InicioCobro.Add(-p.VentanaParaElegir(v).Antes)
+	}
+	desde, hasta := desdeDe(pagos[0]), pagos[0].CreadoEn
 	montos := make([]int64, 0, len(pagos))
 	for _, p := range pagos {
 		montos = append(montos, int64(p.Monto))
@@ -338,8 +364,8 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		return nil, err
 	}
 	for _, p := range pagos[1:] {
-		if p.InicioCobro.Before(desde) {
-			desde = p.InicioCobro
+		if d := desdeDe(p); d.Before(desde) {
+			desde = d
 		}
 		if p.CreadoEn.After(hasta) {
 			hasta = p.CreadoEn
@@ -356,7 +382,7 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
 			AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
 		AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
-		ORDER BY cr.id`, cuentaID, db.Fecha(desde.Add(-v.Antes)), db.Fecha(hasta.Add(v.Despues)), string(montosJSON))
+		ORDER BY cr.id`, cuentaID, db.Fecha(desde), db.Fecha(hasta.Add(v.Despues)), string(montosJSON))
 	if err != nil {
 		return nil, fmt.Errorf("listar cobros sin vínculo: %w", err)
 	}

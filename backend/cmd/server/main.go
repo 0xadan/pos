@@ -461,7 +461,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
 		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP)).
 		ConPoint(pointDe(cfg.MP)).
-		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: ventanaQR.Antes, Despues: ventanaQR.Despues}).
+		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: ventanaQR.Antes, Despues: ventanaQR.Despues, TicketMax: ventanaQR.TicketMax}).
 		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
 		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() }).
 		// Facturación de cobros recibidos (T-PC3-11, ADR 0047): el evento va por el outbox; el tope de RN-09 se congela al publicar.
@@ -890,6 +890,9 @@ func configQR(f flags.Features) pos.ConfigQR {
 	v := pos.VentanaDe(3, 5)
 	if t := f.TransferenciaVentana; t.AntesMin != 0 || t.DespuesMin != 0 {
 		v = pos.VentanaDe(t.AntesMin, t.DespuesMin)
+	}
+	if h := f.TransferenciaVentana.TicketMaxHoras; h >= 1 && h <= 24 {
+		v.TicketMax = time.Duration(h) * time.Hour
 	}
 	return pos.ConfigQR{
 		Integrado:   f.MPIntegracionEnabled,

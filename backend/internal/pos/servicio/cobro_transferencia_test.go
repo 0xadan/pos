@@ -749,7 +749,7 @@ func TestTransfManual_OrdenInvertido(t *testing.T) {
 		e.mpp.agregar(e.pago(5001, t0.Add(10*time.Second), totalTransf))
 		e.irA(t0.Add(30 * time.Second))
 		e.consultarCobros()
-		e.quieroCobro("5001", "Recibido", false)
+		e.quieroCobro("5001", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 
 		e.reloj.Avanzar(time.Minute)
 		res := e.cobrar(e.transfManual(totalTransf))
@@ -810,8 +810,8 @@ func TestTransfManual_OrdenInvertido(t *testing.T) {
 		e.mpp.agregar(e.pago(5003, t0.Add(10*time.Second), totalTransf), e.pago(5004, t0.Add(40*time.Second), totalTransf))
 		e.irA(t0.Add(time.Minute))
 		e.consultarCobros()
-		e.quieroCobro("5003", "Recibido", false)
-		e.quieroCobro("5004", "Recibido", false)
+		e.quieroCobro("5003", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
+		e.quieroCobro("5004", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 		e.cobrar(e.transfManual(totalTransf))
 		e.quieroCobro("5003", "ARevisar", false)
 		e.quieroCobro("5004", "ARevisar", false)
@@ -883,7 +883,7 @@ func TestCobroVinculado_NoElegibleEnCaja(t *testing.T) {
 	}
 	quieroIDs(t, *a, 5001)
 	e.consultarCobros()
-	e.quieroCobro("5001", "Recibido", false)
+	e.quieroCobro("5001", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 
 	e.reloj.Avanzar(20 * time.Second)
 	e.cobrar(e.transfManual(totalTransf)) // la venta 1 se cobra a mano y vincula la 5001

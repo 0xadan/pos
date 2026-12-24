@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Corregido
+- **Transferencia de un ticket en espera.** Si el cliente te transfiere mientras atendés a otro, ese cobro ya no se factura solo: queda «A revisar» y, al retomar su ticket, la caja lo encuentra. Con «Ya pagó», el sistema pregunta cuál es en vez de sacar dos facturas por la misma plata. Las pantallas del aviso y de la lista se conectan después.
 - **Descuidos de las pantallas nuevas.** El precio de una oferta se reemplaza al entrar con Tab; el importador ya no cuenta como «código que cambió» al que venía sin código interno; «Sin internet» y los avisos de ARCA y de la transferencia que no apareció se dicen una sola vez; importes y textos largos ya no se cortan; porcentajes, unidades y «contraseña» escritos como en el resto.
 - **Pantallas al día y el teclado no se pierde.** Ya se puede marcar «no salió» una devolución, hacer la nota de crédito de un cobro de cuenta y facturar de nuevo una venta; «Hoy» muestra el efectivo del cajón recién al tocar «Ver»; un PIN equivocado o un cobro que falla dejan el cursor donde estaba; la búsqueda se cierra con el mouse.
 - **Devolver una parte de un cobro ya no queda «a mano» por error** (doble clic o Mercado Pago sin responder). Si no salió, se puede marcar con tu PIN. Una transferencia con factura pide la nota de crédito antes.

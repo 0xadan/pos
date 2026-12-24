@@ -848,3 +848,12 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Compra con bonificación (T-NUE-99, RF-41)
 - **Conectado.** Antes de guardar, el IVA se rotula «antes del descuento»; la compra guardada muestra lo que devuelve el backend.
 - `POST /api/compras` y `POST /api/compras/boleta/confirmar`: `iva_centavos` y `percepciones_centavos` se mandan **sobre la suma de las líneas** (como hoy); con `descuento_centavos`, el backend los guarda en proporción a lo que se paga. La pantalla que muestre el desglose antes de guardar tiene que aplicar la misma proporción (o mostrar el de la respuesta).
+
+## Transferencia con el ticket en espera (T-NUE-103, RF-08, RF-80, RN-23, ADR 0113)
+**Backend hecho; falta conectar en pantalla.** Sin rutas nuevas, sin PIN, permisos y errores como estaban.
+
+1. **Aviso en la caja.** En `/ws` `cobros_recibidos_nuevos`, el cobro que coincide con un ticket sin cobrar trae `estado: "ARevisar"`, `motivo_a_revisar: "ticket_en_espera"` y `tickets: [{venta_id, numero_ticket, hora, total_centavos, en_espera}]` (hora = creación del ticket, UTC; `en_espera: false` = es el abierto en la caja). Sin nombre. Texto: «Llegaron $ 8.500: coincide con el ticket en espera de las 11:20» (con dos tickets, los dos); retomar con el `venta_id`.
+2. **Cobros recibidos.** `GET /api/cobros-recibidos`: motivo nuevo `ticket_en_espera` (necesita su texto) y `tickets` como arriba más `estado` de la venta hoy (`Pausada`, `EnCurso`, `EsperandoPago`, `Cancelada`, `Confirmada`…). «Facturar» y «No es venta» funcionan como siempre.
+3. **Cobro por transferencia.** Cada elemento de `candidatas` (respuestas de `.../cobro-transferencia`, `GET .../cobro-qr`, `.../verificar`) suma `nombre_pagador` (puede faltar) y `facturada` (bool: ese cobro ya tiene factura; al confirmarlo no sale otra). Pueden venir desde que se creó el ticket: mostrar día/hora. **El aviso `cobro_qr` de `/ws` no trae `nombre_pagador`:** pedir `GET /api/caja/ticket/cobro-qr` al recibirlo para mostrar los nombres.
+4. **«Elegí cuál es»** (`/api/transferencias-a-elegir`) ahora aparece también en ventas cuyo ticket estuvo en espera.
+5. **Contador «A revisar».** Un cobro unido a una venta sigue en `ARevisar` con `pago_id` y `venta_numero_ticket` (no hay estado nuevo): `contarARevisar` no tiene que contar los que traen `pago_id`.

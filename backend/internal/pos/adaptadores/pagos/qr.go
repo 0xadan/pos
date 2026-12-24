@@ -3,6 +3,7 @@ package pagos
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	pagosdominio "pos/backend/internal/pagos/dominio"
@@ -165,6 +166,33 @@ func (a *Adaptador) CrearIntentoTransferencia(ctx context.Context, tx db.Ejecuto
 func (a *Adaptador) IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (servicio.IntentoQR, bool, error) {
 	i, ok, err := a.svc.IntentoPorPagoExterno(ctx, q, idExterno)
 	return intento(i), ok, traducirError(err)
+}
+
+// CobrosRecibidosPara son los cobros recibidos sin pago que la caja puede ofrecer.
+func (a *Adaptador) CobrosRecibidosPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]servicio.CandidataTransferencia, error) {
+	cobros, err := a.svc.CobrosParaLaCaja(ctx, q, cuentaID, monto, desde, hasta)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	var out []servicio.CandidataTransferencia
+	for _, c := range cobros {
+		id, err := strconv.ParseInt(c.OperacionID, 10, 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, servicio.CandidataTransferencia{ID: id, MontoCentavos: c.Monto, Creado: c.FechaPago.UTC(), E2EFin: c.E2EFin})
+	}
+	return out, nil
+}
+
+// DatosCobroRecibido: nombre corto de quien pagó y si el cobro ya tiene factura; vacío si no está guardado.
+func (a *Adaptador) DatosCobroRecibido(ctx context.Context, idExterno string) (string, bool, error) {
+	c, ok, err := a.svc.CobroPorIDExterno(ctx, idExterno)
+	if err != nil || !ok {
+		return "", false, traducirError(err)
+	}
+	facturada := c.Estado == pagosdominio.CobroRecibidoAFacturar || (c.Comprobante != nil && c.Comprobante.Estado != "Descartado")
+	return c.NombrePagador, facturada, nil
 }
 
 // BuscarTransferencias busca las transferencias del intento en Mercado Pago.
