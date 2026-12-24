@@ -70,8 +70,11 @@ func TestSinARCAReal(t *testing.T) {
 				return err
 			}
 			revisados++
+			// La dirección del QR de la factura (ADR 0043) es un texto que se
+			// imprime y nunca se consulta: no cuenta como host de ARCA.
+			texto := strings.ReplaceAll(string(b), "www."+"arca"+".gob.ar/fe/qr/", "")
 			for _, h := range prohibidas {
-				if strings.Contains(string(b), h) {
+				if strings.Contains(texto, h) {
 					t.Errorf("%s nombra %s: las pruebas usan el WSAA falso o httptest", p, h)
 				}
 			}
