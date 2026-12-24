@@ -31,12 +31,12 @@ func TestCobroCC_VinculaElCobroRecibidoAntesDePedirLaFactura(t *testing.T) {
 	if ev := e.eventos(); !slices.Equal(ev, []int64{res.Pago.ID}) {
 		t.Errorf("eventos = %v; quiero uno", ev)
 	}
-	// Solo la transferencia se busca entre los cobros recibidos (RN-23.1).
+	// El QR a mano también se busca: puede ser un cobro recibido que ya se facturó (ADR 0114).
 	if _, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, e.qr(100_000)); err != nil {
 		t.Fatal(err)
 	}
-	if len(vistos) != 1 {
-		t.Errorf("un cobro con QR buscó vínculo: %v", vistos)
+	if len(vistos) != 2 {
+		t.Errorf("un cobro con QR a mano tiene que buscar el cobro ya facturado: %v", vistos)
 	}
 }
 
