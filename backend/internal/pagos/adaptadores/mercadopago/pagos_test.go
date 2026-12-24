@@ -5,6 +5,7 @@ package mercadopago_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -423,5 +424,25 @@ func TestBuscarPagos_NombreYMedio(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "Laura") || strings.Contains(logs.String(), "Paredes") {
 		t.Errorf("los logs expusieron el nombre: %s", logs.String())
+	}
+}
+
+// RN-23 (T-NUE-104): se lee lo devuelto del pago; uno ilegible cuenta como todo devuelto.
+func TestBuscarPagos_Devuelto(t *testing.T) {
+	const fila = `{"id":%d,"status":"approved","status_detail":"accredited","transaction_amount":13000,%s"date_created":"2026-12-09T12:04:00.000-03:00"}`
+	filas := []string{}
+	for i, campo := range []string{"", `"transaction_amount_refunded":0,`, `"transaction_amount_refunded":150.5,`, `"transaction_amount_refunded":1e3,`} {
+		filas = append(filas, fmt.Sprintf(fila, i+1, campo))
+	}
+	cuerpo := `{"paging":{"total":4},"results":[` + strings.Join(filas, ",") + `]}`
+	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cuerpo)) }, time.Second)
+	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
+	if err != nil || len(pagos) != 4 {
+		t.Fatalf("pagos = %+v, %v", pagos, err)
+	}
+	for i, quiero := range []int64{0, 0, 15_050, 1_300_000} {
+		if int64(pagos[i].Devuelto) != quiero {
+			t.Errorf("pago %d: devuelto = %d; quiero %d", pagos[i].ID, pagos[i].Devuelto, quiero)
+		}
 	}
 }

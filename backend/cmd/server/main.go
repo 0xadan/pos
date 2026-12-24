@@ -514,7 +514,21 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcPOS.ConComprobantes(posfiscal.Nuevo(svcFiscal))
 	// Creación de los comprobantes PendienteCAE por pago (T-PC3-04): lee eventos del repartidor y de Alt+W; nunca llama a
 	// ARCA. La misma instancia calcula los bloqueos de la Nota de Crédito (T-PC3-07, RF-38).
-	manejadorFacturacion := fiscalservicio.NuevoManejadorFacturacion(base, politicaFacturacion, cola, reloj.Sistema{})
+	// RN-23, ADR 0114: la factura automática de un cobro recibido la pide el Cierre Z; el worker la vuelve a controlar.
+	manejadorFacturacion := fiscalservicio.NuevoManejadorFacturacion(base, politicaFacturacion, cola, reloj.Sistema{}).
+		ConRevisorCobros(svcPagos)
+	svcPagos.ConProyeccionTope(func(ctx context.Context, extra map[string]dinero.Centavos) ([]pagosdominio.AvisoTope, error) {
+		ps, err := svcFiscal.ProyectarTope(ctx, extra)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]pagosdominio.AvisoTope, 0, len(ps))
+		for _, p := range ps {
+			out = append(out, pagosdominio.AvisoTope{CUIT: p.CUIT, RazonSocial: p.RazonSocial,
+				NivelAhora: string(p.NivelAhora), NivelDespues: string(p.NivelDespues)})
+		}
+		return out, nil
+	})
 	svcFiscal.ConFacturacionNC(manejadorFacturacion, cola)
 	svcPOS.ConNotasCredito(posfiscal.Nuevo(svcFiscal))
 	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica).
@@ -575,6 +589,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcContabilidad.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcContabilidad.ConCancelarEspera(svcPOS.CancelarEsperaPorCierre) // T-NUE-20: el Cierre Z cancela los tickets en espera
+	svcContabilidad.ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor) (contabilidaddominio.FacturasCobros, error) {
+		f, err := svcPagos.PedirFacturasDelCierre(ctx, tx)
+		return contabilidaddominio.FacturasCobros{Pedidas: f.Pedidas, Retenidas: f.Retenidas, MontoCentavos: f.Monto}, err
+	})
 	svcPOS.ConStock(poscat.Nuevo(svcCatalogo))
 	// T-DIS-22 (RF-12, ADR 0080): cada fuente de códigos se prende o apaga en Configuración, sin reinicio.
 	svcCatalogo.FijarFuenteEANPrendida(func(fuente string) bool { return fuenteEANPrendida(vigentes.Actual(), fuente) })

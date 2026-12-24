@@ -120,6 +120,10 @@ type CobroRecibido struct {
 	PagoAnotado   *PagoAnotado
 	E2EFin        string
 	CreatedAt     time.Time
+	// MontoDevuelto es lo que Mercado Pago informó devuelto del cobro. MotivoGuardado es por qué el cierre o el worker lo
+	// dejaron a revisar (cobro_retencion).
+	MontoDevuelto  dinero.Centavos
+	MotivoGuardado MotivoARevisar
 	// ComisionReal es la comisión que informó MP al detectar el cobro (RN-26, ADR 0055); nil si no llegó.
 	// Se guarda solo al insertar y no se lee en los listados.
 	ComisionReal *dinero.Centavos
@@ -219,6 +223,12 @@ func ClasificarPagoRecibido(p PagoMP, mpUserID int64) (TipoCobroRecibido, Estado
 	if p.ID <= 0 || p.Monto <= 0 {
 		return "", "", false
 	}
+	// Un pago devuelto en parte sigue aprobado: se guarda para verlo, pero nunca se factura solo (ADR 0114).
+	if p.Devuelto > 0 {
+		p.Detalle = "accredited"
+		tipo, _, ok := ClasificarPagoRecibido(conDevuelto(p, 0), mpUserID)
+		return tipo, CobroRecibidoARevisar, ok
+	}
 	if p.Estado != "approved" || p.Detalle != "accredited" {
 		return "", "", false
 	}
@@ -235,6 +245,11 @@ func ClasificarPagoRecibido(p PagoMP, mpUserID int64) (TipoCobroRecibido, Estado
 		return TipoCobroEnvioMP, CobroRecibidoRecibido, true
 	}
 	return TipoCobroOtroIngreso, CobroRecibidoARevisar, true
+}
+
+func conDevuelto(p PagoMP, d dinero.Centavos) PagoMP {
+	p.Devuelto = d
+	return p
 }
 
 // PagoTransferenciaManual es un pago de transferencia pasado a mano que espera

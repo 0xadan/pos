@@ -263,6 +263,7 @@ type cierreZSalida struct {
 	Cierre                   string                   `json:"cierre"`
 	TicketsEnEspera          int                      `json:"tickets_en_espera"`
 	TicketsCancelados        int                      `json:"tickets_cancelados"`
+	FacturasCobros           facturasCobrosSalida     `json:"facturas_de_cobros"`
 	Nota                     string                   `json:"nota"`
 	LotesPendientes          int                      `json:"lotes_pendientes"`
 	LotesConDiferencia       int                      `json:"lotes_con_diferencia"`
@@ -270,6 +271,13 @@ type cierreZSalida struct {
 	Avisos                   []avisoSalida            `json:"avisos"`
 	Backup                   backupZSalida            `json:"backup"`
 	Detalle                  []dominio.RenglonConteo  `json:"detalle"`
+}
+
+// facturasCobrosSalida son las facturas de cobros recibidos que pidió este Z (ADR 0114); las emite el worker.
+type facturasCobrosSalida struct {
+	Pedidas       int   `json:"pedidas"`
+	MontoCentavos int64 `json:"monto_centavos"`
+	ARevisar      int   `json:"a_revisar"`
 }
 
 // backupZSalida es el backup de este Z (T-PC6-14); estado y texto, como en el resumen diario.
@@ -332,6 +340,7 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 		EsperadoEfectivoCentavos: int64(z.EsperadoCentavos), ContadoEfectivoCentavos: int64(z.ContadoCentavos),
 		DiferenciaCentavos: int64(z.DiferenciaCentavos), Cierre: db.Fecha(z.Cierre), TicketsEnEspera: z.TicketsEnEspera,
 		TicketsCancelados: z.TicketsCancelados, Nota: z.Nota,
+		FacturasCobros:  facturasCobrosSalida{Pedidas: z.FacturasCobros, MontoCentavos: int64(z.MontoFacturasCobros), ARevisar: z.CobrosARevisar},
 		LotesPendientes: z.LotesPendientes, LotesConDiferencia: z.LotesConDiferencia, ConciliacionesLote: conc,
 		Avisos: salidaAvisos(z.Avisos), Detalle: conteoSalida(e.Detalle),
 		Backup: backupZSalida{Estado: z.Backup.Estado, Texto: z.Backup.Texto, FraseIgnorada: z.FraseIgnorada},

@@ -122,13 +122,17 @@ type ResultadoCierreZ struct {
 	Cierre             time.Time
 	TicketsEnEspera    int // los que quedaron en espera (con plata sin cerrar)
 	TicketsCancelados  int
-	Nota               string
-	ConciliacionesLote []ConciliacionLote
-	LotesPendientes    int
-	LotesConDiferencia int
-	Avisos             []Aviso
-	Backup             BackupResumen // el de este Z (los Avisos hablan del anterior)
-	FraseIgnorada      bool          // escribieron una frase y ya había una cargada: rige la cargada
+	// Facturas de cobros recibidos pedidas por este cierre y cobros que dejó a revisar (RN-23, ADR 0114).
+	FacturasCobros      int
+	MontoFacturasCobros dinero.Centavos
+	CobrosARevisar      int
+	Nota                string
+	ConciliacionesLote  []ConciliacionLote
+	LotesPendientes     int
+	LotesConDiferencia  int
+	Avisos              []Aviso
+	Backup              BackupResumen // el de este Z (los Avisos hablan del anterior)
+	FraseIgnorada       bool          // escribieron una frase y ya había una cargada: rige la cargada
 }
 
 // ImpresionCierre es lo que hace falta para imprimir un X o un Z.
@@ -250,4 +254,10 @@ func NotaCierre(nota string) (string, error) {
 		return "", DatosInvalidos("La nota del cierre es muy larga.")
 	}
 	return nota, nil
+}
+
+// FacturasCobros es lo que pidió el cierre sobre los cobros recibidos (ids), y cuánto suman los pedidos.
+type FacturasCobros struct {
+	Pedidas, Retenidas []int64
+	MontoCentavos      dinero.Centavos
 }

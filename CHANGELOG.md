@@ -3,6 +3,8 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Cambiado
+- **«Facturarlos solos» ahora factura al cerrar la caja, no al llegar la plata.** Al Cierre Z salen las facturas de los cobros que no tienen ninguna duda. Los que pueden ser una venta que ya anotaste o que todavía no cobraste (mismo monto, ticket en espera, QR o tarjeta a mano, otra cuenta), o que tienen plata devuelta, quedan «A revisar» para que decidas. La pantalla para verlos antes de cerrar se conecta después.
 ### Agregado
 - **Lo que facturaste afuera cuenta para el tope.** Podés cargar, por CUIT y por mes, lo que facturaste en la web de ARCA (con tu PIN). Se suma al total de los últimos 12 meses y se ve aparte de lo facturado acá. Falta la pantalla.
 ### Cambiado

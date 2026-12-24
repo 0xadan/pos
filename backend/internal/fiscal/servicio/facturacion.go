@@ -53,6 +53,8 @@ type ManejadorFacturacion struct {
 	pol   dominio.PoliticaFacturacion
 	pub   PublicadorOutbox
 	reloj reloj.Reloj
+	// revisorCobros es el último control de la factura automática de un cobro (nil en pruebas de otra cosa).
+	revisorCobros RevisorCobros
 	// sinCUIT recuerda los pagos de cuentas sin CUIT ya avisados: un único Warn por pago, aunque el evento se reintente.
 	sinCUIT sync.Map
 }
@@ -64,12 +66,13 @@ func NuevoManejadorFacturacion(b *db.Base, pol dominio.PoliticaFacturacion, pub 
 	return &ManejadorFacturacion{base: b, pol: pol, pub: pub, reloj: r}
 }
 
-// Registrar suma los tres eventos al outbox, sin tope de intentos. Van en el carril de la caja: no llaman a ARCA y tienen
-// que quedar resueltos antes del ticket de la misma venta, que sale detrás por id (ADR 0043 y 0074).
+// Registrar suma los tres eventos al outbox, sin tope de intentos. Los de una venta o un cobro de cuenta van en el carril
+// de la caja: no llaman a la red y tienen que quedar resueltos antes del ticket, que sale detrás por id (ADR 0043 y 0074).
+// El de un cobro recibido no tiene ticket y puede preguntarle a Mercado Pago: va en el fiscal (ADR 0114).
 func (m *ManejadorFacturacion) Registrar(o *outbox.Outbox) {
 	o.Registrar(EventoVentaFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
 	o.Registrar(EventoCobroCCFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
-	o.Registrar(EventoCobroRecibidoFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
+	o.Registrar(EventoCobroRecibidoFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope, Carril: outbox.CarrilFiscal})
 }
 
 // plan es lo que falta crear y si algún CUIT espera su punto de venta.

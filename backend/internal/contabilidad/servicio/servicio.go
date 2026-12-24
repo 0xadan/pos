@@ -244,6 +244,7 @@ type Servicio struct {
 	pub             PublicadorOutbox
 	crearBackup     func(context.Context, int64, registro.Secreto) (bool, error)
 	cancelarEspera  func(ctx context.Context, tx db.Ejecutor, usuarioID int64) (int, error)
+	facturasCobros  func(ctx context.Context, tx db.Ejecutor) (dominio.FacturasCobros, error)
 	pin             AutorizadorPIN
 	salud           *salud
 	plazoFiado      func() int
@@ -330,6 +331,13 @@ func (s *Servicio) ConBackup(crear func(context.Context, int64, registro.Secreto
 // (RF-02, RF-20). Sin ella quedan en espera.
 func (s *Servicio) ConCancelarEspera(f func(ctx context.Context, tx db.Ejecutor, usuarioID int64) (int, error)) *Servicio {
 	s.cancelarEspera = f
+	return s
+}
+
+// ConFacturasCobros conecta el pedido de las facturas de los cobros recibidos dentro de la transacción del Cierre Z
+// (RN-23, ADR 0114). Corre antes de cancelar los tickets en espera, que cuentan para no duplicar.
+func (s *Servicio) ConFacturasCobros(f func(ctx context.Context, tx db.Ejecutor) (dominio.FacturasCobros, error)) *Servicio {
+	s.facturasCobros = f
 	return s
 }
 

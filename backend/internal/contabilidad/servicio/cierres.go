@@ -33,6 +33,9 @@ type detalleCierreZ struct {
 	DiferenciaCentavos       dinero.Centavos `json:"diferencia_centavos"`
 	Pausadas                 int             `json:"pausadas"`
 	EnEsperaCancelados       int             `json:"en_espera_cancelados"`
+	// Cobros recibidos: a cuáles se les pidió factura y cuáles quedaron a revisar (ADR 0114).
+	CobrosAFacturar []int64 `json:"cobros_a_facturar,omitempty"`
+	CobrosARevisar  []int64 `json:"cobros_a_revisar,omitempty"`
 }
 
 type detalleArqueo struct {
@@ -293,6 +296,12 @@ func (s *Servicio) CerrarZConNota(ctx context.Context, contado, esperadoVisto di
 				return err
 			}
 		}
+		var cobros dominio.FacturasCobros
+		if s.facturasCobros != nil {
+			if cobros, err = s.facturasCobros(ctx, tx); err != nil {
+				return err
+			}
+		}
 		cancelados := 0
 		if s.cancelarEspera != nil {
 			if cancelados, err = s.cancelarEspera(ctx, tx, usuario); err != nil {
@@ -307,7 +316,8 @@ func (s *Servicio) CerrarZConNota(ctx context.Context, contado, esperadoVisto di
 			UsuarioID: usuario, DispositivoID: disp.ID, Accion: AccionCierreZ,
 			Entidad: entidadTurno, EntidadID: &turnoID,
 			Detalle: detalleCierreZ{TurnoID: turnoID, EsperadoEfectivoCentavos: esp,
-				ContadoEfectivoCentavos: contado, DiferenciaCentavos: dif, Pausadas: pausadas, EnEsperaCancelados: cancelados},
+				ContadoEfectivoCentavos: contado, DiferenciaCentavos: dif, Pausadas: pausadas, EnEsperaCancelados: cancelados,
+				CobrosAFacturar: cobros.Pedidas, CobrosARevisar: cobros.Retenidas},
 		}); err != nil {
 			return err
 		}
@@ -318,17 +328,20 @@ func (s *Servicio) CerrarZConNota(ctx context.Context, contado, esperadoVisto di
 			return err
 		}
 		out = dominio.ResultadoCierreZ{
-			Resumen:            r,
-			EsperadoCentavos:   esp,
-			ContadoCentavos:    contado,
-			DiferenciaCentavos: dif,
-			Cierre:             cierre,
-			TicketsEnEspera:    pausadas,
-			TicketsCancelados:  cancelados,
-			Nota:               nota,
-			ConciliacionesLote: conc.Lotes,
-			LotesPendientes:    conc.LotesPendientes,
-			LotesConDiferencia: conc.LotesConDiferencia,
+			Resumen:             r,
+			EsperadoCentavos:    esp,
+			ContadoCentavos:     contado,
+			DiferenciaCentavos:  dif,
+			Cierre:              cierre,
+			TicketsEnEspera:     pausadas,
+			TicketsCancelados:   cancelados,
+			FacturasCobros:      len(cobros.Pedidas),
+			MontoFacturasCobros: cobros.MontoCentavos,
+			CobrosARevisar:      len(cobros.Retenidas),
+			Nota:                nota,
+			ConciliacionesLote:  conc.Lotes,
+			LotesPendientes:     conc.LotesPendientes,
+			LotesConDiferencia:  conc.LotesConDiferencia,
 		}
 		return nil
 	})

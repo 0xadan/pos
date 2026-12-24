@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/db"
@@ -16,6 +17,20 @@ import (
 
 // Facturación de un cobro recibido sin venta (RF-81, RN-23, ADR 0047): una Factura C a Consumidor Final por su monto y con
 // el CUIT de la cuenta. Todo se decide dentro de la transacción que cierra el evento; nunca se llama a ARCA acá.
+
+// RevisorCobros es lo que pagos comprueba antes de emitir la factura automática de un cobro recibido (ADR 0114).
+type RevisorCobros interface {
+	// ComprobarDevolucion corre fuera de toda transacción (pregunta a Mercado Pago); con una espera, se reintenta después.
+	ComprobarDevolucion(ctx context.Context, cobroID int64) (time.Duration, error)
+	// FrenarSiDuplica corre en la transacción que crearía el comprobante; true si dejó el cobro a revisar.
+	FrenarSiDuplica(ctx context.Context, tx db.Ejecutor, cobroID int64) (bool, error)
+}
+
+// ConRevisorCobros conecta el último control de la factura automática.
+func (m *ManejadorFacturacion) ConRevisorCobros(r RevisorCobros) *ManejadorFacturacion {
+	m.revisorCobros = r
+	return m
+}
 
 type decisionCobro struct {
 	accion dominio.AccionCobro
@@ -81,6 +96,21 @@ func (m *ManejadorFacturacion) manejarCobroRecibido(ctx context.Context, ev outb
 	}
 	var previo decisionCobro
 	var plan plan
+	revisar := !p.Manual && m.revisorCobros != nil
+	if revisar {
+		if err := m.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+			previo, err = m.evaluarCobro(ctx, q, p.CobroID, false, p.TopeCentavos)
+			return err
+		}); err != nil {
+			return outbox.Resultado{}, err
+		}
+		if previo.accion == dominio.CobroFacturar {
+			espera, err := m.revisorCobros.ComprobarDevolucion(ctx, p.CobroID)
+			if err != nil || espera > 0 {
+				return outbox.Resultado{SeguirEn: espera}, err
+			}
+		}
+	}
 	if err := m.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
 		if previo, err = m.evaluarCobro(ctx, q, p.CobroID, p.Manual, p.TopeCentavos); err != nil {
 			return err
@@ -100,7 +130,15 @@ func (m *ManejadorFacturacion) manejarCobroRecibido(ctx context.Context, ev outb
 		switch {
 		case ahora.accion == dominio.CobroARevisar && ahora.estado == "Recibido":
 			return pasarCobro(ctx, tx, p.CobroID, "ARevisar")
-		case ahora.accion != dominio.CobroFacturar || previo.accion != dominio.CobroFacturar || plan.faltaPV:
+		case ahora.accion != dominio.CobroFacturar || previo.accion != dominio.CobroFacturar:
+			return nil
+		}
+		if revisar {
+			if frenado, err := m.revisorCobros.FrenarSiDuplica(ctx, tx, p.CobroID); err != nil || frenado {
+				return err
+			}
+		}
+		if plan.faltaPV {
 			return nil
 		}
 		pl, err := m.armar(ctx, tx, []dominio.ComprobanteAPedir{dominio.DecidirCobroRecibido(ahora.cobro)}, true)

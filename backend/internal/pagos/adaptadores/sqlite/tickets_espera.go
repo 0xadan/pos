@@ -19,8 +19,12 @@ const columnasTicket = `v.id, v.numero_ticket, v.created_at, v.total_final_centa
 // ya esperan una transferencia: si es en esta cuenta la confirma ese cobro, y si es en otra, esta plata no es suya.
 func (*Repositorio) TicketsSinCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, desde, antesDe time.Time) ([]dominio.TicketEsperando, error) {
 	return leerTickets(q.QueryContext(ctx, `SELECT `+columnasTicket+` FROM venta v
-		WHERE v.estado IN ('EnCurso', 'Pausada', 'EsperandoPago') AND v.total_final_centavos = ?
-		AND v.created_at >= ? AND v.created_at < ?
+		WHERE v.estado IN ('EnCurso', 'Pausada', 'EsperandoPago')
+		-- El total, o lo que falta cobrar de un ticket con una parte ya paga.
+		AND (v.total_final_centavos = ?1 OR v.total_final_centavos - (SELECT COALESCE(SUM(a.monto_centavos), 0)
+			FROM intento_cobro a WHERE a.venta_id = v.id AND a.estado = 'Aprobado'
+			AND NOT EXISTS (SELECT 1 FROM devolucion_tramo d WHERE d.intento_id = a.id)) = ?1)
+		AND v.created_at >= ?2 AND v.created_at < ?3
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.medio = 'TRANSFERENCIA'
 			AND i.estado IN ('Creado', 'EsperandoPago'))
 		ORDER BY v.created_at, v.id`, int64(monto), db.Fecha(desde), db.Fecha(antesDe)))
@@ -71,7 +75,7 @@ func leerTickets(filas *sql.Rows, err error) ([]dominio.TicketEsperando, error) 
 // pagados en [desde, hasta] y no marcados «No es venta».
 func (*Repositorio) CobrosParaLaCaja(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]dominio.CobroRecibido, error) {
 	return listarCobros(ctx, q, []string{"cr.cuenta_cobro_id = ?", "cr.monto_centavos = ?", "cr.fecha_pago BETWEEN ? AND ?",
-		"cr.pago_id IS NULL", "cr.estado <> 'NoEsVenta'", "cr.tipo IN ('TRANSFERENCIA_CVU', 'ENVIO_MP')"},
+		"cr.pago_id IS NULL", "cr.estado <> 'NoEsVenta'", "cr.monto_devuelto_centavos = 0", "cr.tipo IN ('TRANSFERENCIA_CVU', 'ENVIO_MP')"},
 		[]any{cuentaID, int64(monto), db.Fecha(desde), db.Fecha(hasta)}, 50)
 }
 

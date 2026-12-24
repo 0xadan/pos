@@ -174,7 +174,7 @@ func TestTransferenciaAnterior_ApareceDespuesDelPago(t *testing.T) {
 		monto  int64
 		estado string
 		pedida int
-	}{{"mismo monto", montoIgual, "ARevisar", 0}, {"otro monto", montoIgual + 100, "Recibido", 1}} {
+	}{{"mismo monto", montoIgual, "ARevisar", 0}, {"otro monto", montoIgual + 60_000, "Recibido", 1}} {
 		t.Run(c.nombre, func(t *testing.T) {
 			e := entornoAnterior(t)
 			pub := e.conFacturacion()
@@ -188,6 +188,7 @@ func TestTransferenciaAnterior_ApareceDespuesDelPago(t *testing.T) {
 			e.vincular(1)
 			e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(7001, c.monto, transferida)}
 			cobros := e.consultar()
+			e.cerrarCaja()
 			if got := string(cobros["7001"].Estado); got != c.estado {
 				t.Errorf("estado = %q; quiero %q (%+v)", got, c.estado, cobros)
 			}
