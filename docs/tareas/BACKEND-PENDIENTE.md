@@ -895,7 +895,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 
 ## Facturas de cobros recibidos al Cierre Z (T-NUE-104, RF-81, RF-20, RN-23, ADR 0114)
 
-**Conectado (2026-12-24).** Pantalla del Cierre Z, «Cobros recibidos», columna de cobros de la caja y ficha de la cuenta. `ya_pedidas` no se muestra.
+**Conectado (2026-12-24).** Pantalla del Cierre Z (con `cobros_vistos`), «Cobros recibidos», columna de cobros de la caja, ficha de la cuenta, «Facturar» (motivos, `cobro_devuelto`) y «Elegí cuál es» en Facturas. `ya_pedidas` no se muestra.
 
 ### `GET /api/cobros-recibidos/cierre-z`
 Qué pasaría si se cerrara ahora. Solo lee. Permisos: los del Cierre Z (Dueño y Cajero). Sin cuerpo ni parámetros. No pide turno abierto ni internet.
@@ -948,3 +948,9 @@ Cuerpo igual: `{"pin": "...", "confirmar": false}`.
 
 ### `GET /api/fiscal/tope`
 `aclaracion` suma «Cargá solo lo que facturaste fuera del sistema.»
+
+## Elegir el cobro: «Factura pedida» en los candidatos (T-NUE-104)
+- **Falta el backend.** `GET /api/transferencias-a-elegir`: cada candidato suma `"factura_pedida": true` cuando tiene un pedido de factura sin procesar (se omite si no). Sin rutas ni errores nuevos.
+- Hoy un candidato pedido y todavía sin comprobante llega como `Recibido` y la pantalla dice «Todavía sin factura»; «Factura pedida» sale solo con `estado: "AFacturar"`. El frontend ya lee el campo.
+- El 409 `elegir_transferencia` (nota de crédito) dice «a qué transferencia corresponde» y «Facturas pendientes»: ahora puede ser QR o tarjeta; texto sugerido «Primero elegí qué cobro es, en Facturas.»
+

@@ -25,7 +25,9 @@ import {
   type CobroConFactura,
   type ComprobanteCobro,
   type CuentaFacturacion,
+  dudasDe,
 } from './cobrosFacturacion'
+import { avisoDeDuda } from './cobrosRecibidosVista'
 
 function comp(p: Partial<ComprobanteCobro> = {}): ComprobanteCobro {
   return { id: 5, estado: 'FacturadaCAE', numero: 12, montoCentavos: 350_000, cobroRecibidoId: 1, ...p }
@@ -308,5 +310,34 @@ describe('accionesCobro: tope de RN-09 con la regla compartida (RN-09, CP-08)', 
     const a = accionesCobro(cobro({ estado: 'ARevisar', montoCentavos: monto }), cuentaConRubro, tope)
     expect(a.facturar).toBe(facturar)
     if (!facturar) expect(a.aviso).toBe('El monto llega al tope de consumidor final: no se factura desde acá.')
+  })
+})
+
+// RF-81 RN-23 (ADR 0114): el 409 de «Facturar» trae un motivo por cada duda.
+describe('dudasDe y los motivos nuevos', () => {
+  it('lee los motivos con sus datos', () => {
+    const e = new ErrorApi('pago_anotado', 'x', 409, {
+      motivos: [
+        { motivo: 'devuelto', mensaje: 'm', monto_devuelto_centavos: 100 },
+        { motivo: 'ticket_en_espera', mensaje: 'm', tickets: [{ venta_id: 1, numero_ticket: 12, hora: '2026-12-22T14:00:00.000Z', total_centavos: 850000, en_espera: true }] },
+        { motivo: 'monto_distinto_venta', mensaje: 'm', venta_numero_ticket: 7 },
+      ],
+    })
+    expect(dudasDe(e)).toMatchObject([
+      { motivo: 'devuelto', devueltoCentavos: 100 },
+      { motivo: 'ticket_en_espera', tickets: [{ numeroTicket: 12, totalCentavos: 850000, enEspera: true }] },
+      { motivo: 'monto_distinto_venta', ventaNumeroTicket: 7 },
+    ])
+    expect(dudasDe(new ErrorApi('pago_anotado', 'x', 409))).toEqual([])
+    const ahora = new Date('2026-12-22T18:00:00.000Z')
+    const avisos = dudasDe(e).map((d) => avisoDeDuda(d, ahora))
+    expect(avisos[0]?.titulo).toBe('Mercado Pago devolvió $1 de este cobro.')
+    expect(avisos[1]?.texto).toContain('Ticket 12 de hoy 11:00 · $8.500 · en espera.')
+    expect(avisos[2]?.titulo).toBe('A esa hora está la venta 7, por otro monto.')
+  })
+
+  it('textos de «no figura» y «restaurado» en la lista', () => {
+    expect(etiquetaMotivoARevisar('no_figura')).toBe('Mercado Pago no lo muestra: revisalo en la app')
+    expect(etiquetaMotivoARevisar('restaurado')).toBe('Puede haberse facturado antes de recuperar la copia')
   })
 })

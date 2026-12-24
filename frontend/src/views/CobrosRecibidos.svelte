@@ -502,7 +502,8 @@
     cobro={c}
     titulo="¿Facturar este cobro?"
     filas={[['Cobro', `${detalleCobro(c)} · ${cuandoEnFrase(c.fechaPago, ahora)}`], ['Cuenta', c.cuentaNombre], ['Importe', monto]]}
-    aviso="Sale una Factura C a Consumidor Final por {monto}, con el CUIT de {c.cuentaNombre}{cuit ? ` (${cuitConGuiones(cuit)})` : ''}."
+    aviso="Sale una Factura C a Consumidor Final por {monto},"
+    avisoResto="con el CUIT de {c.cuentaNombre}{cuit ? ` (${cuitConGuiones(cuit)})` : ''}."
     detalle="Una vez pedida no se puede deshacer; si fue un error, se hace una nota de crédito."
     verbo="Facturar {monto}"
     facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}

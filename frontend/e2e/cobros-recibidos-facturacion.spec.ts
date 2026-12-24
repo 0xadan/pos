@@ -312,6 +312,11 @@ test('cobrosFacturacion_pagoAnotado: PIN, lista de candidatos, «No facturar» y
         error: {
           codigo: 'pago_anotado',
           mensaje: 'Puede ser un pago que ya anotaste.',
+          motivos: [
+            { motivo: 'pago_anotado', mensaje: 'Puede ser un pago que ya anotaste.' },
+            { motivo: 'restaurado', mensaje: 'Puede haberse facturado antes de recuperar la copia.' },
+            { motivo: 'cobro_abierto', mensaje: 'La caja está esperando una transferencia por este monto.' },
+          ],
           candidatos: [
             {
               pago_id: 1, fecha_hora: new Date().toISOString(), medio: 'TRANSFERENCIA', monto_centavos: 350_000, cuenta_cobro_id: id, cuenta: 'Local',
@@ -333,7 +338,14 @@ test('cobrosFacturacion_pagoAnotado: PIN, lista de candidatos, «No facturar» y
     await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
     await confirmarFacturar(page)
     const lista = page.getByTestId('modal-pago-anotado')
-    await expect(lista).toContainText('Puede ser un pago que ya anotaste')
+    await expect(lista).toContainText('Revisá antes de facturar')
+    await expect(lista.getByTestId('aviso-antes-de-facturar')).toHaveCount(3)
+    await expect(lista).toContainText('Puede haberse facturado antes de recuperar la copia.')
+    await expect(lista).toContainText('Hay un cobro abierto en la caja por ese monto.')
+    if (process.env.CAPTURAS) {
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      await page.screenshot({ path: `${process.env.CAPTURAS}/f-facturar-varios.png` })
+    }
     await expect(lista.getByTestId('pago-posible')).toHaveCount(2)
     await expect(lista.getByTestId('pago-posible').first()).toContainText('Venta 1.284')
     await expect(lista.getByTestId('pago-posible').first()).toContainText('Factura C 0003-00001902')
@@ -349,6 +361,34 @@ test('cobrosFacturacion_pagoAnotado: PIN, lista de candidatos, «No facturar» y
     await page.getByTestId('modal-pago-anotado-confirmar').click()
     await expect(page.getByTestId('aviso-cobros')).toContainText('Factura pedida.')
     expect(cuerpos.at(-1)).toEqual({ pin: PIN_E2E, confirmar: true })
+  } finally {
+    await borrarCuenta(page, id)
+  }
+})
+
+// RF-81 RN-23 (ADR 0114): con toda la plata devuelta no hay nada que confirmar. El 409 se simula (el falso no devuelve).
+test('cobrosFacturacion_devuelto: toda la plata devuelta, sin «Facturar igual»', async ({ page }) => {
+  test.setTimeout(90_000)
+  await abrirEmparejada(page)
+  const uid = nuevoUsuario()
+  const id = await crearCuentaMP(page, `MP Devuelto ${uid}`, `TEST-usuario-${uid}-recibidos-5`)
+  const rubro = await rubroAlmacen(page)
+  await page.route(/\/api\/cobros-recibidos\/\d+\/facturar$/, (r) =>
+    r.fulfill({ status: 409, json: { error: { codigo: 'cobro_devuelto', mensaje: 'Mercado Pago devolvió toda la plata de este cobro. No se factura.' } } }),
+  )
+  try {
+    await activarPorApi(page, id, false, rubro)
+    await actualizarCobros(page)
+    await irACobros(page, id)
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    if (process.env.CAPTURAS) {
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      await page.screenshot({ path: `${process.env.CAPTURAS}/f-facturar-primera.png` })
+    }
+    await confirmarFacturar(page)
+    await expect(page.getByText('No se puede facturar: la plata se devolvió entera.')).toBeVisible()
+    await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
+    await expect(page.getByTestId('modal-pago-anotado')).toHaveCount(0)
   } finally {
     await borrarCuenta(page, id)
   }

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Transferencias iguales ya facturadas (una o varias, incluso de días antes) (RN-23.3, ADR 0084): la factura del pago espera hasta que se elige a
-  // cuál corresponde. Usa la tarjeta de Facturación pendiente. Dos pasos (marcar y confirmar).
+  // Un pago anotado a mano que puede ser un cobro ya facturado o con factura pedida (RN-23.3, ADR 0084 y 0114): su
+  // factura espera hasta que se elige cuál es, o ninguno. Usa la tarjeta de Facturación pendiente. Dos pasos (marcar y confirmar).
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
   import { elegirTransferencia, listarTransferenciasAElegir, tituloTransferencia, type TransferenciaAElegir } from '../../lib/transferenciasAElegir'
@@ -44,7 +44,7 @@
     error = null
     try {
       await elegirTransferencia(api, t.pagoId, elegida === 'ninguna' ? null : elegida)
-      alElegir(elegida === 'ninguna' ? 'Listo. Este cobro se factura aparte.' : 'Listo. Quedó anotado a qué transferencia corresponde.')
+      alElegir(elegida === 'ninguna' ? 'Listo. Este cobro se factura aparte.' : 'Listo. Quedó anotado qué cobro es.')
     } catch (e) {
       error = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
     } finally {
@@ -60,8 +60,8 @@
     <TarjetaPendiente
       estado="aviso"
       simbolo="!"
-      titulo="{tituloTransferencia(t)}: ¿cuál es su transferencia?"
-      frase="Puede ser una transferencia anterior. Elegila solo si es la de este cobro."
+      titulo="{tituloTransferencia(t)}: ¿cuál es su cobro?"
+      frase="Esta plata puede ser un cobro que ya se facturó. Elegí cuál es, o “Ninguna de estas” si es otra plata."
       datos="Cobrado {fechaHora(t.creado)} · {formatearPantalla(t.montoCentavos)} en {t.cuentaNombre}"
       detalleAbierto
       testid="a-elegir-{t.pagoId}"
@@ -71,16 +71,19 @@
       {/snippet}
       {#snippet detalle()}
         <fieldset class="m-0 flex flex-col gap-1 border-0 p-0" disabled={enviando}>
-          <legend class="sr-only">Transferencias de {formatearPantalla(t.montoCentavos)}</legend>
+          <legend class="sr-only">Cobros que pueden ser los {formatearPantalla(t.montoCentavos)}</legend>
           {#each t.candidatos as c (c.id)}
             <label class="flex min-h-9 cursor-pointer items-center gap-3 tabular-nums">
               <input type="radio" class="size-4" name="transferencia-{t.pagoId}" value={c.id} bind:group={elegidas[t.pagoId]} />
-              <b class="font-bold">{fechaHora(c.fechaPago)}</b> · Operación {c.operacionId} · {c.factura}
+              <span class="min-w-0 py-1">
+                <b class="font-bold">{fechaHora(c.fechaPago)}</b> · {c.detalle} · <b class="font-bold">{formatearPantalla(c.montoCentavos)}</b>{c.otraCuenta ? ` · de la cuenta ${c.otraCuenta}` : ''}
+                <span class="block text-detalle text-tinta-suave">{c.factura} · Operación {c.operacionId}</span>
+              </span>
             </label>
           {/each}
           <label class="flex min-h-9 cursor-pointer items-center gap-3">
             <input type="radio" class="size-4" name="transferencia-{t.pagoId}" value="ninguna" bind:group={elegidas[t.pagoId]} />
-            Ninguna de estas (se factura aparte)
+            Ninguna de estas (es otra plata: se factura aparte)
           </label>
         </fieldset>
       {/snippet}

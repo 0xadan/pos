@@ -22,6 +22,8 @@ export interface CuentaDelCierre {
 }
 
 export interface GrupoCierre {
+  /** Todos los cobros del grupo (la lista de `cobros` corta en 200). */
+  ids: number[]
   cantidad: number
   montoCentavos: number
   cuentas: CuentaDelCierre[]
@@ -56,6 +58,7 @@ function lista(v: unknown): unknown[] {
 function grupoDeJSON(v: unknown): GrupoCierre {
   const g = objeto(v)
   return {
+    ids: lista(g.ids).map(entero),
     cantidad: entero(g.cantidad),
     montoCentavos: entero(g.monto_centavos),
     cuentas: lista(g.cuentas).map((x) => {
@@ -95,7 +98,7 @@ export async function vistaCierreCobros(api: Api): Promise<VistaCierreCobros> {
 /** Ids que se facturan si se cierra ahora. Sin respuesta, ninguno: no se promete lo que no se sabe. */
 export async function idsQueSeFacturanAlCierre(api: Api): Promise<number[]> {
   try {
-    return (await vistaCierreCobros(api)).seFacturan.cuentas.flatMap((c) => c.cobros.map((x) => x.id))
+    return (await vistaCierreCobros(api)).seFacturan.ids
   } catch {
     return []
   }

@@ -404,9 +404,12 @@
     aviso = null
     try {
       const lotes = construirDeclaracionesLote()
-      const r = await (nota.trim() === ''
-        ? caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle())
-        : caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle(), nota))
+      // Sin vista previa no se manda `cobros_vistos`: el backend pide las de todos los cobros limpios (ADR 0114).
+      const r = await (cobros !== null
+        ? caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle(), nota, cobros.seFacturan.ids)
+        : nota.trim() === ''
+          ? caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle())
+          : caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle(), nota))
       resultado = r
       paso = 'cerrado'
       hijo = null

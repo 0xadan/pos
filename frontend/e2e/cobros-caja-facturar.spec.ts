@@ -2,9 +2,16 @@
 // respuestas. «Facturar» desde la columna de cobros de la caja, el aviso con dos tickets del mismo total y el abierto, y
 // la lista `pago_anotado` de una venta cobrada por transferencia a mano. POS_MP=falso: «-recibidos-<n>» trae $3.500.
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, escanearConLector, esperarConectada, limpiarTicketSiExiste } from './ayudas'
+import { CUIT_FACTURABLE, ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, escanearConLector, esperarConectada, limpiarTicketSiExiste } from './ayudas'
 import { crearCuentaMedios, limpiarMedios } from './ayudas-medios'
-import { actualizarCobros, borrarCuentaMP, crearCuentaMPConCobros, elegirRubroAlmacen } from './ayudas-conciliacion'
+import {
+  actualizarCobros,
+  apartarPagosAnotadosAjenos,
+  borrarCuentaMP,
+  crearCuentaMPConCobros,
+  elegirRubroAlmacen,
+  facturarCobroPorApi,
+} from './ayudas-conciliacion'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1920, height: 1080 } })
@@ -100,6 +107,20 @@ test('cajaTicketsMismoTotal: dos en espera y el abierto por $3.500, con los dos 
     const fila = page.getByTestId('fila-cobro-recibido').filter({ hasText: '$3.500' })
     await expect(fila.getByTestId('cobro-motivo-revisar')).toHaveText('Coincide con un ticket sin cobrar')
     await expect(fila.getByTestId('ticket-esperando')).toHaveCount(3)
+
+    // ADR 0114: «Facturar» avisa el motivo con sus tickets; «No facturar» no pide nada.
+    await elegirRubroAlmacen(page, id)
+    await page.reload()
+    await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
+    await fila.getByTestId('boton-facturar-cobro').click()
+    await page.getByTestId('modal-facturar-cobro').getByTestId('ventana-pin-campo').fill(PIN_E2E)
+    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    const revisar = page.getByTestId('modal-pago-anotado')
+    await expect(revisar.getByTestId('aviso-antes-de-facturar').filter({ hasText: 'Hay un ticket sin cobrar por ese monto.' })).toContainText(/Ticket [\d.]+ de hoy \d{2}:\d{2} · \$3\.500/)
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/f-facturar-motivos.png` })
+    await page.getByTestId('modal-pago-anotado-volver').click()
+    await expect(revisar).toHaveCount(0)
+    await expect(fila.getByTestId('cobro-factura-estado')).toHaveCount(0)
   } finally {
     await borrarCuentaMP(page, id)
     await page.goto('/#/')
@@ -147,6 +168,71 @@ test('cajaPagoAnotado: venta cobrada por transferencia a mano y después «Factu
     await expect(fila.getByTestId('cobro-factura-estado')).toHaveCount(0)
   } finally {
     if (id !== 0) await borrarCuentaMP(page, id)
+    await limpiarMedios(page, [aMano])
+  }
+})
+
+// RF-81 RN-23.3 (ADR 0114, propuesta 0120): se factura un cobro y después se anota a mano un QR por el mismo monto. La
+// factura de la venta espera la elección; al elegir ese cobro queda una sola factura.
+test('cajaElegirCobro: QR a mano de un cobro ya facturado, una sola factura', async ({ page }) => {
+  test.setTimeout(120_000)
+  await preparar(page)
+  await asegurarProducto(page, { nombre: 'Fiambre anotado e2e', precioCentavos: 120_000, codigos: [{ codigo: EAN_C }] })
+  apartarPagosAnotadosAjenos()
+  const uid = Date.now()
+  const cuenta = `MP Facturada ${uid}`
+  const id = await crearCuentaMPConCobros(page, cuenta, `TEST-usuario-${uid}-recibidos-14`)
+  // Con el CUIT facturable (tiene punto de venta): si no esperara la elección, la venta saldría facturada.
+  const alta = await page.request.post(
+    '/api/cuentas-cobro',
+    con({
+      cuit: CUIT_FACTURABLE, tipo: 'MANUAL', nombre: `QR a mano ${uid}`, alias: null, cvu: null, terminal_id: null,
+      admite_transferencia: false, admite_qr: true, admite_tarjeta: false, pin: PIN_E2E,
+    }),
+  )
+  expect(alta.status(), await alta.text()).toBe(201)
+  const aMano = ((await alta.json()) as { cuenta: { id: number } }).cuenta.id
+  try {
+    await elegirRubroAlmacen(page, id)
+    await actualizarCobros(page)
+    type Cobro = { id: number; cuenta_cobro_id: number; monto_centavos: number; comprobante?: { estado: string } }
+    const cobroDe = async () => {
+      const r = (await (await page.request.get('/api/cobros-recibidos')).json()) as { cobros: Cobro[] }
+      return r.cobros.find((c) => c.cuenta_cobro_id === id && c.monto_centavos === 120_000)!
+    }
+    await facturarCobroPorApi(page, (await cobroDe()).id)
+    await expect.poll(async () => (await cobroDe()).comprobante?.estado, { timeout: 25_000 }).toBe('FacturadaCAE')
+
+    const e = await page.request.post('/api/caja/ticket/escanear', con({ codigo: EAN_C, origen: 'teclado', multiplicador: 1, importe_centavos: null }))
+    expect(e.status(), await e.text()).toBe(200)
+    const c = await page.request.post('/api/caja/ticket/cobrar', con({ pagos: [{ medio: 'QR', monto_centavos: 120_000, cuenta_cobro_id: aMano }], imprimir: false }))
+    expect(c.status(), await c.text()).toBe(200)
+    const venta = ((await c.json()) as { venta: { id: number; numero_ticket: number } }).venta
+
+    await page.goto('/#/facturacion-pendiente')
+    const tarjeta = page.locator('[data-testid^="a-elegir-"]').filter({ hasText: `Ticket ${venta.numero_ticket}:` })
+    await expect(tarjeta).toContainText('Esta plata puede ser un cobro que ya se facturó.')
+    const opcion = tarjeta.locator('label').filter({ hasText: `de la cuenta ${cuenta}` })
+    await expect(opcion).toContainText('Ya facturada')
+    await expect(opcion).toContainText('$1.200')
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/f-elegir-cobro.png` })
+    await opcion.getByRole('radio').check()
+    await tarjeta.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(tarjeta).toHaveCount(0)
+    await expect
+      .poll(async () => {
+        const r = (await (await page.request.get('/api/cobros-recibidos')).json()) as { cobros: Array<Cobro & { pago_id: number | null }> }
+        return r.cobros.find((x) => x.cuenta_cobro_id === id && x.monto_centavos === 120_000)?.pago_id ?? null
+      })
+      .not.toBeNull()
+    // Una sola factura: la del cobro; la venta no suma otra.
+    await page.waitForTimeout(3_000)
+    const f = await page.request.get(`/api/fiscal/comprobantes?venta_id=${venta.id}`)
+    expect(f.status()).toBe(200)
+    const deLaVenta = ((await f.json()) as Array<{ cobro_recibido_id?: number | null }>).filter((x) => !x.cobro_recibido_id)
+    expect(deLaVenta).toEqual([])
+  } finally {
+    await borrarCuentaMP(page, id)
     await limpiarMedios(page, [aMano])
   }
 })

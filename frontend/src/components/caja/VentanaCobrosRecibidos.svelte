@@ -158,6 +158,7 @@
     titulo={t.titulo}
     filas={[['Cuenta', c.cuentaNombre], ['Importe', formatearPantalla(c.montoCentavos)]]}
     aviso={t.texto}
+    avisoResto={t.resto}
     detalle={t.detalle}
     verbo={t.verbo}
     facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}

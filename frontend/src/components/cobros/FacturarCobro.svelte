@@ -1,18 +1,17 @@
 <script lang="ts">
   // «Facturar» un cobro recibido (RF-81, RN-21, RN-23, ADR 0111): confirmación con el PIN del Dueño y, si el backend
-  // responde que puede ser un pago ya anotado a mano (409 `pago_anotado`), un aviso por motivo (la lista solo con más
-  // de un pago) con «Facturar igual» (repite con `confirmar` y el PIN) o «No facturar». El PIN no se guarda: la segunda
+  // tiene dudas (409 `pago_anotado` con `motivos[]`, ADR 0114), un aviso por motivo (la lista de pagos anotados solo
+  // con más de uno) con «Facturar igual» (repite con `confirmar` y el PIN) o «No facturar». El PIN no se guarda: la segunda
   // ventana lo vuelve a pedir.
   import { ErrorApi } from '../../lib/api'
-  import { pagosPosiblesDe, type PagoPosible } from '../../lib/cobrosFacturacion'
+  import { dudasDe, pagosPosiblesDe, type DudaFacturar, type PagoPosible } from '../../lib/cobrosFacturacion'
   import type { CobroRecibido } from '../../lib/cobrosRecibidos'
   import {
-    AVISOS_FACTURAR,
+    avisoDeDuda,
     avisoPagoAnotado,
     cuandoCobro,
     cuandoEnFrase,
     detalleCobro,
-    type MotivoFacturar,
     numeroLienzo,
     textoFacturaAnotada,
   } from '../../lib/cobrosRecibidosVista'
@@ -26,8 +25,10 @@
     titulo: string
     /** El cuadro de arriba de la confirmación. */
     filas: [string, string][]
-    /** Qué sale: «Sale una Factura C … por lo que entró en Local.» */
+    /** Qué sale, en negrita: «Sale una Factura C … por $12.500,» */
     aviso: string
+    /** El resto de esa frase, sin negrita. */
+    avisoResto: string
     /** La nota de deshacer. */
     detalle: string
     /** Texto del botón (con el monto en la pantalla). */
@@ -38,20 +39,38 @@
     /** `hecho`: factura pedida. `error`: falló (no por PIN). Sin ninguno: se cerró sin facturar. */
     alTerminar: (r: { hecho: boolean; error?: unknown }) => void
   }
-  let { cobro, titulo, filas, aviso, detalle, verbo, facturar, onEnviando, alTerminar }: Props = $props()
+  let { cobro, titulo, filas, aviso, avisoResto, detalle, verbo, facturar, onEnviando, alTerminar }: Props = $props()
 
   const MEDIOS = { TRANSFERENCIA: 'Transferencia', QR: 'QR', TARJETA: 'Tarjeta' } as const
 
-  /** Lo que hay que mirar antes de facturar; `motivos` espera a que el backend mande los demás. */
-  let revisar = $state<{ candidatos: PagoPosible[]; motivos: MotivoFacturar[] } | null>(null)
+  /** Lo que hay que mirar antes de facturar. */
+  let revisar = $state<{ candidatos: PagoPosible[]; dudas: DudaFacturar[] } | null>(null)
   const ahora = new Date()
 
   function alResultado(r: { hecho: boolean; error?: unknown }): void {
     if (revisar === null && r.error instanceof ErrorApi && r.error.codigo === 'pago_anotado') {
-      revisar = { candidatos: pagosPosiblesDe(r.error), motivos: [] }
+      revisar = { candidatos: pagosPosiblesDe(r.error), dudas: dudasDe(r.error) }
+      return
+    }
+    terminar(r)
+  }
+
+  // Toda la plata devuelta: no hay nada que confirmar.
+  function terminar(r: { hecho: boolean; error?: unknown }): void {
+    if (r.error instanceof ErrorApi && r.error.codigo === 'cobro_devuelto') {
+      alTerminar({ hecho: false, error: new ErrorApi('cobro_devuelto', 'No se puede facturar: la plata se devolvió entera.', r.error.estado) })
       return
     }
     alTerminar(r)
+  }
+
+  /** El de pagos anotados va primero; sin `motivos` (o sin ninguno conocido) queda solo ese. */
+  function avisos(candidatos: readonly PagoPosible[], dudas: readonly DudaFacturar[]) {
+    const anotado = candidatos.length > 0 || dudas.length === 0 || dudas.some((d) => d.motivo === 'pago_anotado')
+    return [
+      ...(anotado ? [avisoPagoAnotado(candidatos, ahora)] : []),
+      ...dudas.filter((d) => d.motivo !== 'pago_anotado').map((d) => avisoDeDuda(d, ahora)),
+    ]
   }
 
   const mayuscula = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
@@ -75,13 +94,13 @@
     alTerminar={alResultado}
   >
     <ResumenCobro {filas} />
-    <Aviso tipo="info" titulo={aviso} />
+    <Aviso tipo="info" titulo={aviso} texto={avisoResto} />
     <p class="m-0 text-detalle text-tinta-suave">{detalle}</p>
   </VentanaConPin>
 {:else}
-  {@const { candidatos, motivos } = revisar}
+  {@const { candidatos, dudas } = revisar}
   <VentanaConPin
-    titulo={motivos.length === 0 ? 'Puede ser un pago que ya anotaste' : 'Revisá antes de facturar'}
+    titulo={dudas.every((d) => d.motivo === 'pago_anotado') ? 'Puede ser un pago que ya anotaste' : 'Revisá antes de facturar'}
     verbo="Facturar igual"
     variante="peligro"
     textoVolver="No facturar"
@@ -92,10 +111,10 @@
     testidAceptar="modal-pago-anotado-confirmar"
     {onEnviando}
     accion={(pin) => facturar(pin, true)}
-    alTerminar={alTerminar}
+    alTerminar={terminar}
   >
     <ResumenCobro filas={[['Cobro', `${detalleCobro(cobro)} · ${cuandoEnFrase(cobro.fechaPago, ahora)}`], ['Importe', formatearPantalla(cobro.montoCentavos)]]} />
-    {#each [...(candidatos.length > 0 || motivos.length === 0 ? [avisoPagoAnotado(candidatos, ahora)] : []), ...motivos.map((m) => AVISOS_FACTURAR[m])] as a (a.titulo)}
+    {#each avisos(candidatos, dudas) as a (a.titulo)}
       <Aviso tipo="atencion" titulo={a.titulo} texto={a.texto} testid="aviso-antes-de-facturar" />
     {/each}
     {#if candidatos.length > 1}

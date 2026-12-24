@@ -148,6 +148,8 @@ export interface ClienteCaja {
     conciliacionesLote?: DeclaracionLote[],
     detalle?: RenglonConteo[],
     nota?: string,
+    /** Los cobros que la vista previa dijo que se facturaban: solo se piden esas facturas (ADR 0114). */
+    cobrosVistos?: number[],
   ): Promise<ResultadoCierreZ>
   /** Efectivo que tendría que haber ahora (T-NUE-21): solo Dueño; cada consulta queda auditada. */
   efectivoEnCajon(pin: string): Promise<number>
@@ -306,7 +308,7 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       return mapearPrevia(r)
     },
 
-    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote, detalle, nota) {
+    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote, detalle, nota, cobrosVistos) {
       const cuerpo: {
         contado_efectivo_centavos: number
         esperado_visto_centavos: number
@@ -318,12 +320,14 @@ export function crearClienteCaja(api: Api): ClienteCaja {
         }>
         detalle?: RenglonConteo[]
         nota?: string
+        cobros_vistos?: number[]
       } = {
         contado_efectivo_centavos: contadoCentavos,
         esperado_visto_centavos: esperadoVistoCentavos,
       }
       if (detalle && detalle.length > 0) cuerpo.detalle = detalle
       if (nota !== undefined && nota.trim() !== '') cuerpo.nota = nota.trim()
+      if (cobrosVistos !== undefined) cuerpo.cobros_vistos = cobrosVistos
       if (conciliacionesLote !== undefined) {
         cuerpo.conciliaciones_lote = conciliacionesLote.map((c) => ({
           cuenta_cobro_id: c.cuentaCobroId,

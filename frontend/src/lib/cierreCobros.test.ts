@@ -11,7 +11,8 @@ import {
   vistaCierreCobros,
 } from './cierreCobros'
 
-const grupo = (cantidad: number, monto: number, cobros: object[] = []) => ({
+const grupo = (cantidad: number, monto: number, cobros: Array<{ id: number }> = []) => ({
+  ids: cobros.map((c) => c.id),
   cantidad,
   monto_centavos: monto,
   cuentas: cantidad === 0 ? [] : [{ cuenta_cobro_id: 1, cuenta_nombre: 'MP', cantidad, monto_centavos: monto, cobros }],
@@ -37,6 +38,11 @@ describe('cierreCobros', () => {
     expect(hayQueInformar(v)).toBe(true)
     expect(await idsQueSeFacturanAlCierre(api(respuesta))).toEqual([1, 2])
     expect(await idsQueSeFacturanAlCierre(api({}))).toEqual([])
+  })
+
+  it('los ids son todos los del grupo, aunque la lista venga cortada (cobros_vistos, ADR 0114)', async () => {
+    const r = { ...respuesta, se_facturan: { ...respuesta.se_facturan, ids: [1, 2, 201] } }
+    expect(await idsQueSeFacturanAlCierre(api(r))).toEqual([1, 2, 201])
   })
 
   it('agrupa lo que queda para revisar por motivo, con lo que no vino listado', async () => {

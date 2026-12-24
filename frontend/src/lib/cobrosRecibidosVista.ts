@@ -1,7 +1,7 @@
 // Vista de la pantalla Cobros recibidos (T-DIS-06 carril D).
 // Lógica pura: filtros, búsqueda y textos. RF-80, RF-81, RN-23. RNF-03, RNF-04, CP-51: nunca el nombre de quien
 // paga; el detalle es el tipo de cobro y el número de operación. El backend decide y valida todo.
-import { estadoFacturacionCuenta, type CuentaFacturacion, type PagoPosible } from './cobrosFacturacion'
+import { estadoFacturacionCuenta, type CuentaFacturacion, type DudaFacturar, type PagoPosible } from './cobrosFacturacion'
 import type { CobroRecibido } from './cobrosRecibidos'
 import { formatearPantalla } from './dinero'
 
@@ -193,20 +193,42 @@ export function cuandoEnFrase(iso: string, ahora: Date): string {
   return cuandoCobro(iso, ahora).replace(/^(Hoy|Ayer)/, (x) => x.toLowerCase())
 }
 
-/** Motivos para pensarlo dos veces antes de facturar. Hoy el backend solo manda `pago_anotado` (409). */
-export type MotivoFacturar = 'ticket_sin_cobrar' | 'cobro_abierto' | 'otro_monto' | 'devolucion_parcial' | 'cobro_anterior'
-
 export interface AvisoFacturar {
   titulo: string
   texto: string
 }
 
-export const AVISOS_FACTURAR: Record<MotivoFacturar, AvisoFacturar> = {
-  ticket_sin_cobrar: { titulo: 'Hay un ticket sin cobrar por ese monto.', texto: 'Si es de esa venta, cobrala en la caja en vez de facturarlo acá.' },
-  cobro_abierto: { titulo: 'Hay un cobro abierto en la caja por ese monto.', texto: 'Si es el mismo, terminá ese cobro en vez de facturarlo acá.' },
-  otro_monto: { titulo: 'El monto no es el de la venta.', texto: 'Revisá a qué venta corresponde antes de facturarlo.' },
-  devolucion_parcial: { titulo: 'Parte de esta plata ya se devolvió.', texto: 'Revisá el monto antes de facturarlo.' },
-  cobro_anterior: { titulo: 'El cobro es anterior a recuperar una copia de seguridad.', texto: 'Revisá que no esté facturado.' },
+/** Un aviso por cada motivo del 409 de «Facturar» (ADR 0114); «pago anotado» sale de `avisoPagoAnotado`. */
+export function avisoDeDuda(d: DudaFacturar, ahora: Date): AvisoFacturar {
+  switch (d.motivo) {
+    case 'devuelto':
+      return {
+        titulo: d.devueltoCentavos > 0 ? `Mercado Pago devolvió ${formatearPantalla(d.devueltoCentavos)} de este cobro.` : 'Mercado Pago devolvió parte de este cobro.',
+        texto: 'Si lo facturás, sale por el total.',
+      }
+    case 'no_figura':
+      return { titulo: 'Mercado Pago no muestra este cobro.', texto: 'Revisalo en la app antes de facturarlo.' }
+    case 'ticket_en_espera': {
+      const tickets = d.tickets.map(
+        (t) => `Ticket ${numeroLienzo(t.numeroTicket)} de ${cuandoEnFrase(t.hora, ahora)} · ${formatearPantalla(t.totalCentavos)}${t.enEspera ? ' · en espera' : ' · abierto en la caja'}.`,
+      )
+      return {
+        titulo: 'Hay un ticket sin cobrar por ese monto.',
+        texto: [...tickets, 'Si es de esa venta, cobrala en la caja: facturando acá puede quedar con dos facturas.'].join(' '),
+      }
+    }
+    case 'cobro_abierto':
+      return { titulo: 'Hay un cobro abierto en la caja por ese monto.', texto: 'Si es el mismo, terminá ese cobro en vez de facturarlo acá.' }
+    case 'monto_distinto_venta':
+      return {
+        titulo: d.ventaNumeroTicket === null ? 'Hay ventas anotadas a esa hora por otro monto.' : `A esa hora está la venta ${numeroLienzo(d.ventaNumeroTicket)}, por otro monto.`,
+        texto: 'Puede ser esa plata: revisalo antes de facturarlo.',
+      }
+    case 'restaurado':
+      return { titulo: 'Puede haberse facturado antes de recuperar la copia.', texto: 'Fijate en ARCA antes de facturarlo.' }
+    default:
+      return { titulo: d.mensaje || 'Hay que revisarlo antes de facturar.', texto: '' }
+  }
 }
 
 /** El estado de la factura de un pago anotado, para meterlo en una frase. */

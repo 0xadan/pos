@@ -19,6 +19,8 @@ export const MOTIVOS_A_REVISAR = [
   'cobro_abierto',
   'ticket_en_espera',
   'devuelto',
+  'no_figura',
+  'restaurado',
 ] as const
 export type MotivoARevisar = (typeof MOTIVOS_A_REVISAR)[number]
 
@@ -106,6 +108,8 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   cobro_abierto: 'Hay un cobro esperando ese monto en la caja o en la cuenta',
   ticket_en_espera: 'Coincide con un ticket sin cobrar',
   devuelto: 'Tiene plata devuelta',
+  no_figura: 'Mercado Pago no lo muestra: revisalo en la app',
+  restaurado: 'Puede haberse facturado antes de recuperar la copia',
 }
 
 // Un código que el frontend no conoce igual explica algo (RN-23).
@@ -153,6 +157,31 @@ export interface PagoPosible {
   factura: { estado: string; numero: number | null; puntoVenta: number } | null
 }
 
+/** Un motivo del 409 de «Facturar», con los datos que trae (ADR 0114). */
+export interface DudaFacturar {
+  motivo: string
+  mensaje: string
+  devueltoCentavos: number
+  ventaNumeroTicket: number | null
+  tickets: { numeroTicket: number; hora: string; totalCentavos: number; enEspera: boolean }[]
+}
+
+export function dudasDe(e: unknown): DudaFacturar[] {
+  if (!(e instanceof ErrorApi) || !Array.isArray(e.detalle.motivos)) return []
+  return (e.detalle.motivos as Array<Record<string, unknown>>).map((m) => ({
+    motivo: String(m.motivo ?? ''),
+    mensaje: String(m.mensaje ?? ''),
+    devueltoCentavos: m.monto_devuelto_centavos === undefined ? 0 : entero(m.monto_devuelto_centavos),
+    ventaNumeroTicket: typeof m.venta_numero_ticket === 'number' ? m.venta_numero_ticket : null,
+    tickets: (Array.isArray(m.tickets) ? (m.tickets as Array<Record<string, unknown>>) : []).map((t) => ({
+      numeroTicket: entero(t.numero_ticket),
+      hora: String(t.hora),
+      totalCentavos: entero(t.total_centavos),
+      enEspera: t.en_espera === true,
+    })),
+  }))
+}
+
 export function pagosPosiblesDe(e: unknown): PagoPosible[] {
   if (!(e instanceof ErrorApi) || !Array.isArray(e.detalle.candidatos)) return []
   return (e.detalle.candidatos as Array<Record<string, unknown>>).map((c) => {
@@ -172,10 +201,11 @@ export function pagosPosiblesDe(e: unknown): PagoPosible[] {
 }
 
 /** Textos de «¿Facturar $X?»: facturar pide el PIN del Dueño y deshacerlo exige una nota de crédito (RN-21). */
-export function confirmacionFacturar(cobro: { montoCentavos: number; cuentaNombre: string }): { titulo: string; texto: string; detalle: string; verbo: string } {
+export function confirmacionFacturar(cobro: { montoCentavos: number; cuentaNombre: string }): { titulo: string; texto: string; resto: string; detalle: string; verbo: string } {
   return {
     titulo: `¿Facturar ${formatearPantalla(cobro.montoCentavos)}?`,
-    texto: `Sale una Factura C a Consumidor Final por lo que entró en ${cobro.cuentaNombre}.`,
+    texto: 'Sale una Factura C a Consumidor Final',
+    resto: `por lo que entró en ${cobro.cuentaNombre}.`,
     detalle: 'Si te equivocás, para deshacerla hay que hacer una nota de crédito con el PIN del Dueño.',
     verbo: 'Facturar',
   }

@@ -67,8 +67,16 @@ test('cierreCobros_vistaPrevia: se facturan, quedan para revisar, cierre con res
     await expect(page).toHaveURL(/#\/cobros-recibidos$/)
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
+    const vista = page.waitForResponse((r) => r.url().endsWith('/api/cobros-recibidos/cierre-z'))
     z = await abrirResumenZ(page)
+    const { ids } = ((await (await vista).json()) as { se_facturan: { ids: number[] } }).se_facturan
+    expect(ids.length).toBeGreaterThanOrEqual(2)
+    await expect(z.getByTestId('cierre-facturas-cobros')).toBeVisible()
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/f-cierre-z.png` })
+    const cierre = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/caja/turno/cierre-z'))
     await cerrarTurnoZ(z)
+    // ADR 0114: se piden solo las facturas que la vista previa mostró.
+    expect((await cierre).postDataJSON()).toMatchObject({ cobros_vistos: ids })
     await expect(z.getByTestId('cierre-cerrado-facturas')).toContainText(/Se pidieron \d+ facturas por \$[\d.]+\./)
     await terminarZ(z)
 
@@ -108,6 +116,8 @@ test('cierreCobros_fallo: sin la vista previa se avisa y el turno se cierra igua
   const z = await abrirResumenZ(page)
   await expect(z.getByTestId('cierre-cobros-fallo')).toContainText('Podés cerrar igual.')
   await expect(z.getByTestId('cierre-facturas-cobros')).toHaveCount(0)
+  const cierre = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/caja/turno/cierre-z'))
   await cerrarTurnoZ(z)
+  expect((await cierre).postDataJSON()).not.toHaveProperty('cobros_vistos')
   await terminarZ(z)
 })

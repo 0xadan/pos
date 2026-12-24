@@ -25,6 +25,9 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
   await asegurarProducto(page, { nombre: 'Galleta suelta e2e', precioCentavos: 90_000, codigos: [{ codigo: EAN_OTRO }] })
   await page.reload()
   await esperarConectada(page)
+  // La conexión puede estar lista antes que el turno: sin turno cargado la lectura se ignora y el total queda en $0.
+  await expect(page.getByTestId('resumen-turno')).toBeAttached()
+  await expect(page.locator('#campo-codigo')).toBeFocused()
 
   await escanearConLector(page, EAN_JUSTO)
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.500')

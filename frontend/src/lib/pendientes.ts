@@ -243,7 +243,7 @@ export function porQueSinFactura(motivo: MotivoEvento | 'OMITIDA'): QuePasa {
     case 'SIN_PUNTO_VENTA':
       return { tono: 'atencion', icono: 'atencion', texto: 'El negocio no tiene punto de venta cargado' }
     case 'ELEGIR_TRANSFERENCIA':
-      return { tono: 'atencion', icono: 'atencion', texto: 'Falta elegir la transferencia' }
+      return { tono: 'atencion', icono: 'atencion', texto: 'Falta elegir el cobro' }
     case 'ERROR':
       return { tono: 'error', icono: 'atencion', texto: 'Falló y no se reintenta solo' }
     case 'EN_ESPERA':
