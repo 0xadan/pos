@@ -153,7 +153,7 @@ test('publicar: HU-11 copia imagen y texto, abre WhatsApp Web y marca la oferta 
     await esperarLienzo(page)
     await expect(page.getByTestId('publicar-canvas')).toHaveJSProperty('width', 1080)
     await expect(page.getByTestId('publicar-canvas')).toHaveJSProperty('height', 1080)
-    await expect(page.getByTestId('publicar-texto')).toHaveValue(new RegExp(`^¡Oferta! ${o.titulo}\\nVálido`))
+    await expect(page.getByTestId('publicar-texto')).toHaveValue(/^🛒 ¡Oferta de la semana.*!\n• .+\nHasta el \d{2}\/\d{2} o hasta agotar stock\./u)
     await captura('Publicar', page)
 
     await page.getByTestId('publicar-copiar-imagen').click()

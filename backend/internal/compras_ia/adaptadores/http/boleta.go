@@ -264,6 +264,7 @@ type lineaConfirmarEntrada struct {
 	Packs           int64            `json:"packs"`
 	UnidadesPorPack int64            `json:"unidades_por_pack"`
 	CostoPack       dinero.Centavos  `json:"costo_pack_centavos"`
+	Neto            *dinero.Centavos `json:"neto_centavos"`
 }
 
 type confirmarEntrada struct {
@@ -330,7 +331,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 	for i, l := range e.Lineas {
 		lineas[i] = servicio.LineaConfirmada{
 			ProductoID: l.ProductoID, Modo: l.Modo, CantidadMilesimas: l.Cantidad, CostoUnitario: l.CostoUnitario,
-			Packs: l.Packs, UnidadesPorPack: l.UnidadesPorPack, CostoPack: l.CostoPack,
+			Packs: l.Packs, UnidadesPorPack: l.UnidadesPorPack, CostoPack: l.CostoPack, Neto: l.Neto,
 		}
 	}
 	var pago *servicio.PagoCompraBoleta

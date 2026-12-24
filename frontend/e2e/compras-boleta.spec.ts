@@ -347,7 +347,7 @@ test('RF-72, CP-17: lectura real con el backend (POS_LLM=falso) manda la foto cr
     if ((await fila.getAttribute('data-estado')) !== 'buena') await expect(fila).toHaveAttribute('data-tildada', 'no')
   }
   await page.getByTestId('pasar-compra').click()
-  await expect(jamon.getByTestId('boleta-tildar')).not.toBeChecked()
+  await expect(jamon.getByTestId('boleta-sumar')).toBeVisible()
   await expect(page.getByTestId('boleta-restantes')).toContainText('lecturas hoy.')
   // Leer no cambia ningún costo.
   expect(await costos()).toBe(costosAntes)
@@ -435,10 +435,8 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
 
   // En la compra: las bloqueadas no se pueden tildar; la variación sale de la revisión, no de un cálculo en pantalla.
   await pasar(page)
-  await expect(filas.nth(5).getByTestId('boleta-tildar')).toBeDisabled()
-  await expect(filas.nth(6).getByTestId('boleta-tildar')).toBeDisabled()
-  await filas.nth(5).getByTestId('boleta-tildar').click({ force: true })
-  await expect(filas.nth(5).getByTestId('boleta-tildar')).not.toBeChecked()
+  await expect(filas.nth(5).getByTestId('boleta-sumar')).toBeDisabled()
+  await expect(filas.nth(6).getByTestId('boleta-sumar')).toBeDisabled()
   await expect(filas.nth(2).getByTestId('boleta-variacion')).toHaveText('Subió 15 %')
   await expect(filas.nth(2).getByTestId('boleta-antes')).toHaveText('Antes $1.000')
   await expect(filas.nth(0).getByTestId('boleta-variacion')).toHaveCount(0)
@@ -449,12 +447,12 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
   await expect(page.getByTestId('boleta-total')).toHaveText('$58.800')
   await expect(page.getByTestId('guardar-boleta')).toHaveText('Guardar la compra')
   // Tildar una dudosa a mano suma al total y al contador; destildarla lo saca.
-  await filas.nth(2).getByTestId('boleta-tildar').check()
+  await filas.nth(2).getByTestId('boleta-sumar').click()
   await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 4')
   await expect(page.getByTestId('boleta-total')).toHaveText('$65.700')
-  await filas.nth(2).getByTestId('boleta-tildar').uncheck()
+  await filas.nth(2).getByTestId('boleta-quitar').click()
   await expect(page.getByTestId('boleta-total')).toHaveText('$58.800')
-  await page.getByTestId('boleta-volver-revision').click()
+  // La compra no vuelve a la revisión: «Descartar» (lámina Q-Cargar-compra) tira la lectura.
 
   // «Leer otra» vuelve a subir, con el mismo proveedor.
   await page.getByTestId('leer-otra').click()
@@ -529,8 +527,8 @@ test('RF-72, RN-15: «Elegir producto» asigna un parecido; la lectura del lecto
   expect((await revision).status()).toBe(200)
   await expect(fila.getByTestId('boleta-motivo')).toHaveCount(0)
   await pasar(page)
-  await expect(fila.getByTestId('boleta-tildar')).toBeEnabled()
-  await fila.getByTestId('boleta-tildar').check()
+  await expect(fila.getByTestId('boleta-sumar')).toBeEnabled()
+  await fila.getByTestId('boleta-sumar').click()
   await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 4')
 })
 
@@ -560,7 +558,7 @@ test('RF-72: «+ Nuevo producto» abre el alta con el código leído y deja el p
   await expect(page.getByTestId('modal-elegir-producto')).toHaveCount(0)
   await expect(fila.getByTestId('boleta-producto')).toHaveText('Galletitas Nuevas Boleta E2E')
   await pasar(page)
-  await expect(fila.getByTestId('boleta-tildar')).toBeEnabled()
+  await expect(fila.getByTestId('boleta-sumar')).toBeEnabled()
 })
 
 // 9. BoletaEditarLinea.
@@ -615,9 +613,9 @@ test('RF-72: «Editar línea» pasa el queso a «Por unidad», calcula «Cada un
   await expect(filas.nth(5).getByTestId('boleta-motivo')).toHaveCount(0)
   await pasar(page)
   await expect(filas.nth(1).getByTestId('boleta-subtotal')).toHaveText('$20.000')
-  await expect(filas.nth(1).getByTestId('boleta-tildar')).toBeEnabled()
+  await expect(filas.nth(1).getByTestId('boleta-sumar')).toBeEnabled()
   await expect(filas.nth(5).getByTestId('boleta-subtotal')).toHaveText('$31.000')
-  await expect(filas.nth(5).getByTestId('boleta-tildar')).toBeEnabled()
+  await expect(filas.nth(5).getByTestId('boleta-sumar')).toBeEnabled()
 })
 
 // 10b. Datos hostiles (CP-54, RN-24): todo lo que trae la IA se ve como texto.
@@ -652,8 +650,8 @@ test('RF-72: si la revisión de costo falla, la línea no se puede tildar hasta 
 
   await expect(fila.getByTestId('boleta-revision-fallo')).toHaveText('No se pudo comparar el costo. Reintentá.')
   await pasar(page)
-  await expect(fila.getByTestId('boleta-tildar')).toBeDisabled()
-  await expect(fila.getByTestId('boleta-tildar')).not.toBeChecked()
+  await expect(fila.getByTestId('boleta-sumar')).toBeDisabled()
+  await expect(fila.getByTestId('boleta-sumar')).toBeVisible()
   await captura(page, 'BoletaRevisionFallo')
   await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 6')
 
@@ -662,9 +660,31 @@ test('RF-72: si la revisión de costo falla, la línea no se puede tildar hasta 
   await revisionSimulada(page)
   await fila.getByTestId('boleta-revision-reintentar').click()
   await expect(fila.getByTestId('boleta-revision-fallo')).toHaveCount(0)
-  await expect(fila.getByTestId('boleta-tildar')).toBeEnabled()
-  await fila.getByTestId('boleta-tildar').check()
+  await expect(fila.getByTestId('boleta-sumar')).toBeEnabled()
+  await fila.getByTestId('boleta-sumar').click()
   await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 5')
+})
+
+// Lámina Q-Cargar-compra: en la compra se puede sumar un producto que no vino en el papel.
+test('RF-72: en la compra de la boleta se suma un producto buscándolo y entra con su costo', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombre = `Galletitas Sumadas ${Date.now()}`
+  await asegurarProducto(page, { nombre, precioCentavos: 300_000 })
+  await revisionSimulada(page)
+  await leerConRoute(page, LECTURA_DIBUJO({}))
+  await pasar(page)
+  const filas = page.getByTestId('boleta-linea')
+  await expect(filas).toHaveCount(7)
+  await page.getByTestId('buscar-producto-compra').fill(nombre)
+  await page.getByTestId('buscar-producto-compra').press('Enter')
+  await page.getByTestId('resultado-opcion').filter({ hasText: nombre }).click()
+  await page.getByTestId('editar-cantidad').fill('2')
+  await page.getByTestId('editar-costo-unitario').fill('500')
+  await page.getByTestId('editar-listo').click()
+  const nueva = filas.filter({ hasText: nombre })
+  await expect(nueva.getByTestId('boleta-subtotal')).toHaveText('$1.000')
+  await expect(nueva.getByTestId('boleta-quitar')).toBeVisible()
+  await expect(filas).toHaveCount(8)
 })
 
 // ───────────────────────────── Parte 3: guardar y alertas (tanda 3) ─────────────────────────────
@@ -798,7 +818,7 @@ async function pasar(page: Page): Promise<void> {
 }
 
 const fila = (page: Page, texto: string) => page.getByTestId('boleta-linea').filter({ hasText: texto })
-const tildarFila = (page: Page, texto: string) => fila(page, texto).getByTestId('boleta-tildar').check()
+const tildarFila = (page: Page, texto: string) => fila(page, texto).getByTestId('boleta-sumar').click()
 const guardarBoleta = (page: Page) => page.getByTestId('guardar-boleta')
 const esConfirmar = (r: { url(): string; method(): string }) => r.url().includes('/api/compras/boleta/confirmar') && r.method() === 'POST'
 
@@ -810,8 +830,8 @@ test('HU-12, RF-72: guarda las tildadas, muestra las alertas y las conserva al v
   await leerRealConPropios(page, propios, 'Distribuidora Boleta Guardar E2E')
 
   // Las buenas arrancan tildadas, las dudosas no; se tilda una dudosa (los fideos) y el jamón queda afuera.
-  await expect(fila(page, 'Yerba').getByTestId('boleta-tildar')).toBeChecked()
-  await expect(fila(page, 'Jamón').getByTestId('boleta-tildar')).not.toBeChecked()
+  await expect(fila(page, 'Yerba').getByTestId('boleta-quitar')).toBeVisible()
+  await expect(fila(page, 'Jamón').getByTestId('boleta-sumar')).toBeVisible()
   await tildarFila(page, 'FIDEOS')
   await captura(page, 'BoletaRevisionGuardar')
 
@@ -946,7 +966,7 @@ test('HU-12: una compra sin alertas no muestra «Alertas de costo» y el pesable
   const propios = await propiosDeBoleta(page, 2)
   await leerRealConPropios(page, propios, 'Distribuidora Boleta SinAlertas E2E')
   // Solo el jamón (dudosa por confianza): mismo costo, margen sano, sin alerta.
-  await fila(page, 'Yerba').getByTestId('boleta-tildar').uncheck()
+  await fila(page, 'Yerba').getByTestId('boleta-quitar').click()
   await tildarFila(page, 'Jamón')
   await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 2')
   await guardarBoleta(page).click()

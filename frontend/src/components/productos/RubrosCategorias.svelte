@@ -222,7 +222,21 @@
     const cats = n === 1 ? '1 categoría' : `${n} categorías`
     const res = resumenes[r.id]
     if (res === undefined) return cats
-    return `${cats} · ${res.productos > 0 ? 'con productos' : 'sin productos'}`
+    // P-Categorias: debajo del rubro se dice por qué no se puede borrar, o que se puede (ADR 0086).
+    if (res.noBorrable === 'cuit') return 'Lo usa un CUIT'
+    if (res.noBorrable === 'cuenta') return 'Lo usa una cuenta de cobro'
+    if (res.noBorrable === null && res.productos === 0) return 'Se puede borrar'
+    return `${cats} · con productos`
+  }
+
+  const MOTIVO_NO_BORRAR = { con_productos: 'Tiene productos.', cuit: 'Lo usa un CUIT para facturar.', cuenta: 'Lo usa una cuenta de cobro.' } as const
+
+  /** El «Borrar» punteado no borra: al tocarlo dice por qué. */
+  function pedirBorrar(r: Rubro): void {
+    const motivo = resumenes[r.id]?.noBorrable
+    ok = null
+    if (motivo) error = `No se puede borrar «${r.nombre}». ${MOTIVO_NO_BORRAR[motivo]}`
+    else borrando = r
   }
 </script>
 
@@ -269,7 +283,14 @@
               </td>
               <td class="pr-3 text-right">
                 {#if !soloLectura}
-                  <Boton tamano="renglon" variante={(res?.productos ?? 0) > 0 ? 'punteado' : 'secundario'} data-testid="rubro-borrar-{r.id}" disabled={trabajando || (res?.productos ?? 0) > 0} onclick={() => (borrando = r)}>Borrar</Boton>
+                  <Boton
+                    tamano="renglon"
+                    class={res?.noBorrable ? 'border-dashed! bg-fondo! text-tinta-suave!' : ''}
+                    data-testid="rubro-borrar-{r.id}"
+                    aria-disabled={res?.noBorrable ? 'true' : undefined}
+                    title={res?.noBorrable ? MOTIVO_NO_BORRAR[res.noBorrable] : undefined}
+                    disabled={trabajando}
+                    onclick={() => pedirBorrar(r)}>Borrar</Boton>
                 {/if}
               </td>
             </tr>

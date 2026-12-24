@@ -71,7 +71,7 @@ func leerCompra(f escaneable) (dominio.Compra, error) {
 // itemsDeCompra devuelve los ítems en el orden en que se cargaron.
 func itemsDeCompra(ctx context.Context, q db.Ejecutor, compraID int64) ([]dominio.ItemCompra, error) {
 	filas, err := q.QueryContext(ctx, `SELECT producto_id, descripcion, cantidad_milesimas,
-		unidades_por_pack, costo_unitario_centavos FROM compra_item WHERE compra_id = ? ORDER BY id`, compraID)
+		unidades_por_pack, costo_unitario_centavos, costo_neto_unitario_centavos FROM compra_item WHERE compra_id = ? ORDER BY id`, compraID)
 	if err != nil {
 		return nil, fmt.Errorf("listar ítems de compra: %w", err)
 	}
@@ -79,10 +79,12 @@ func itemsDeCompra(ctx context.Context, q db.Ejecutor, compraID int64) ([]domini
 	var items []dominio.ItemCompra
 	for filas.Next() {
 		var it dominio.ItemCompra
+		var neto sql.NullInt64
 		if err := filas.Scan(&it.ProductoID, &it.Descripcion, &it.Cantidad,
-			&it.UnidadesPorPack, &it.CostoUnitario); err != nil {
+			&it.UnidadesPorPack, &it.CostoUnitario, &neto); err != nil {
 			return nil, fmt.Errorf("leer ítem de compra: %w", err)
 		}
+		it.CostoNetoUnitario = enteroNulo[dinero.Centavos](neto)
 		items = append(items, it)
 	}
 	return items, filas.Err()
@@ -190,9 +192,9 @@ func (*Repositorio) InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio
 	}
 	for _, it := range c.Items {
 		if _, err := q.ExecContext(ctx, `INSERT INTO compra_item (compra_id, producto_id, descripcion,
-			cantidad_milesimas, unidades_por_pack, costo_unitario_centavos, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			id, it.ProductoID, it.Descripcion, it.Cantidad, it.UnidadesPorPack, it.CostoUnitario, f); err != nil {
+			cantidad_milesimas, unidades_por_pack, costo_unitario_centavos, costo_neto_unitario_centavos, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, it.ProductoID, it.Descripcion, it.Cantidad, it.UnidadesPorPack, it.CostoUnitario, entero(it.CostoNetoUnitario), f); err != nil {
 			return 0, fmt.Errorf("insertar ítem de compra: %w", err)
 		}
 	}

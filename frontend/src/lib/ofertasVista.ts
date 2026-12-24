@@ -413,6 +413,16 @@ export interface PendienteOferta {
 }
 
 /** Vigentes ahora (filtro «Activas»). */
+/** P-Ofertas: vigentes, programadas, borradores y al final las terminadas; en cada grupo, el orden del backend. */
+export function ordenarLista(ofertas: readonly Oferta[], ahora: Date): Oferta[] {
+  const lugar = (o: Oferta): number => {
+    if (o.estado === 'FINALIZADA' || (o.estado === 'ACTIVA' && vencida(o, ahora))) return 3
+    if (o.estado === 'BORRADOR') return 2
+    return Date.parse(o.vigenciaDesde) > ahora.getTime() ? 1 : 0
+  }
+  return [...ofertas].sort((a, b) => lugar(a) - lugar(b))
+}
+
 export function vigentes(ofertas: readonly Oferta[], ahora: Date): Oferta[] {
   return filtrar(ofertas, 'activas', [], ahora)
 }

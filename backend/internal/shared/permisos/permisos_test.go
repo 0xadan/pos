@@ -347,3 +347,19 @@ func TestVedadas_AjusteStock(t *testing.T) {
 		}
 	}
 }
+
+// Lienzo L-Sin-turno: al cliente lo da de baja solo el Dueño (el Cajero recibe 403 y la pantalla no lo ofrece).
+func TestVedadas_BajaDeCliente(t *testing.T) {
+	const baja = "POST /api/clientes/{id}/baja"
+	if !permisos.Vedadas[baja] || permisos.Permitidas[baja] {
+		t.Errorf("%s tiene que estar vedada al Cajero", baja)
+	}
+	m := nuevoMux()
+	m.mux.HandleFunc(baja, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	if w := m.pedir(t, cajero, "POST", "/api/clientes/1/baja", "", true); w.Code != 403 || codigoError(w) != "sin_permiso" {
+		t.Errorf("Cajero: %d %s; quiero 403 sin_permiso", w.Code, w.Body.String())
+	}
+	if w := m.pedir(t, dueno, "POST", "/api/clientes/1/baja", "", true); w.Code != 204 {
+		t.Errorf("Dueño: %d; quiero 204", w.Code)
+	}
+}

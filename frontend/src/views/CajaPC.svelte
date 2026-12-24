@@ -74,7 +74,7 @@
   import { botonAActivar } from '../teclado/botonEnfocado'
   import { botonesDe } from '../lib/cobroQR'
   import { textoSinCuenta } from '../lib/cobro'
-  import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
+  import { contarCobrosPendientes, idsCobrosNuevos } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
   import { crearBusquedaCaja, type BusquedaCaja } from '../stores/busquedaCaja'
@@ -348,6 +348,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const avisoActivo = $derived(modales.avisoCaja ?? ticket.estado.aviso)
   const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
   const cobrosPendientes = $derived(contarCobrosPendientes(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas))
+  const cobrosNuevos = $derived(idsCobrosNuevos(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas, cobrosRecibidos.estado.vistos))
   const itemAjustableSeleccionado = $derived.by(() => {
     const v = ticket.estado.venta
     if (!v || ticket.estado.itemSeleccionadoId === null) return null
@@ -768,7 +769,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'generico': return entrada.cerrarModalGenerico()
       case 'pesable': return entrada.cerrarModalPesable()
       case 'rapido': return entrada.cerrarModalRapido()
-      case 'cobrosRecibidos': return ventanaCobrosRef?.volver() ? undefined : modales.cerrarCobrosRecibidos()
+      case 'cobrosRecibidos': return void ventanaCobrosRef?.volver()
     }
   }
 
@@ -963,6 +964,12 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   ])
 
   function alTeclear(ev: KeyboardEvent): void {
+    // La columna de cobros no es un modal: Esc la cierra si no hay otra cosa que Esc tenga que cerrar antes.
+    if (ev.key === 'Escape' && modales.cobrosRecibidosAbierto && !modales.abierto && !busquedaAbierta && !ventanaPin.abierta && menusCaja.abiertos === 0 && entrada.entradaCodigo === '') {
+      ev.preventDefault()
+      modales.cerrarCobrosRecibidos()
+      return
+    }
     const accion = accionCaja(ev, {
       turno: turno.estado.carga,
       modalAbierto: modales.abierto,
@@ -1015,6 +1022,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   {modo}
   ventanaConCampo={modales.tipo === 'campo_codigo' || modales.tipo === 'consultor'}
   enPausa={menusCaja.abiertos > 0}
+  cobrando={cobro.abierto || esperaQR !== null}
   conexion={conexion.estado}
   turno={turno.estado.carga === 'abierto' ? turno.estado.turno : null}
   sinTurno={turno.estado.carga === 'sin_turno'}
@@ -1130,7 +1138,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
                 textoNota={notasTurno.estado.pendientes[0]?.texto ?? null}
                 facturasPendientes={facturacionPendiente.alertas}
                 cobrosSinVenta={tieneCobrosMonitoreados ? cobrosPendientes : 0}
-                pagosPorVencer={operador.estado.rol === 'DUENO' ? pagosAvisos.cantidad : 0}
+                pagos={operador.estado.rol === 'DUENO' ? pagosAvisos.avisos : []}
                 teclaAbrir={teclaMapa('fondo_fijo', 'F')}
                 onAbrirNotas={() => modales.abrirNotas()}
                 onAbrirCobros={modales.abrirCobrosRecibidos}
@@ -1252,26 +1260,45 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         />
       </section>
 
-      <CajaColumnaProductos
-        datos={panel.estado.panel}
-        mapa={teclado.estado.mapa}
-        cargando={panel.estado.cargando}
-        error={panel.estado.error}
-        pestanaActiva={panel.estado.pestanaActiva}
-        enviando={ticket.estado.enviando}
-        apagada={!abierta}
-        onSeleccionarPestana={(idx) => {
-          panel.seleccionarPestana(idx)
-          enfocarCampo()
-        }}
-        onElegirProducto={entrada.alElegirProductoPanel}
-        onReintentar={() => void panel.cargar()}
-        mostrarCobros={tieneCobrosMonitoreados}
-        {cobrosPendientes}
-        cobrosResaltados={cobrosRecibidos.estado.resaltados.length}
-        cobrosDeshabilitado={modales.abierto}
-        onAbrirCobros={modales.abrirCobrosRecibidos}
-      />
+      {#if modales.cobrosRecibidosAbierto}
+        <VentanaCobrosRecibidos
+          bind:this={ventanaCobrosRef}
+          cobros={cobrosRecibidos.estado.cobros}
+          cuentas={cobrosRecibidos.estado.cuentas}
+          resaltados={cobrosNuevos}
+          pedidas={cobrosRecibidos.estado.pedidas}
+          onFacturaPedida={cobrosRecibidos.seguirFactura}
+          cargando={cobrosRecibidos.estado.cargando}
+          actualizando={cobrosRecibidos.estado.actualizando}
+          error={cobrosRecibidos.estado.error}
+          onActualizar={() => void cobrosRecibidos.actualizar()}
+          onRecargar={() => cobrosRecibidos.cargar()}
+          onPregunta={(abierta) => (modales.cobrosPreguntaAbierta = abierta)}
+          onVistos={cobrosRecibidos.marcarVistos}
+          onCerrar={modales.cerrarCobrosRecibidos}
+        />
+      {:else}
+        <CajaColumnaProductos
+          datos={panel.estado.panel}
+          mapa={teclado.estado.mapa}
+          cargando={panel.estado.cargando}
+          error={panel.estado.error}
+          pestanaActiva={panel.estado.pestanaActiva}
+          enviando={ticket.estado.enviando}
+          apagada={!abierta}
+          onSeleccionarPestana={(idx) => {
+            panel.seleccionarPestana(idx)
+            enfocarCampo()
+          }}
+          onElegirProducto={entrada.alElegirProductoPanel}
+          onReintentar={() => void panel.cargar()}
+          mostrarCobros={tieneCobrosMonitoreados}
+          cobrosNuevos={cobrosNuevos.length}
+          cobrosResaltados={cobrosRecibidos.estado.resaltados.length}
+          cobrosDeshabilitado={modales.abierto}
+          onAbrirCobros={modales.abrirCobrosRecibidos}
+        />
+      {/if}
     </div>
   {:else if turno.estado.carga === 'error'}
     <div class="flex flex-col items-center gap-3 p-6">
@@ -1290,22 +1317,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <VentanaNotaTicket bind:this={notaTicketRef} notaActual={ticket.estado.venta?.nota ?? ''} onGuardar={guardarNotaTicket} onCerrar={() => modales.cerrarNotaTicket()} />
 {/if}
 
-{#if modales.cobrosRecibidosAbierto}
-  <VentanaCobrosRecibidos
-    bind:this={ventanaCobrosRef}
-    cobros={cobrosRecibidos.estado.cobros}
-    cuentas={cobrosRecibidos.estado.cuentas}
-    resaltados={cobrosRecibidos.estado.resaltados}
-    pedidas={cobrosRecibidos.estado.pedidas}
-    onFacturaPedida={cobrosRecibidos.seguirFactura}
-    cargando={cobrosRecibidos.estado.cargando}
-    actualizando={cobrosRecibidos.estado.actualizando}
-    error={cobrosRecibidos.estado.error}
-    onActualizar={() => void cobrosRecibidos.actualizar()}
-    onRecargar={() => cobrosRecibidos.cargar()}
-    onCerrar={modales.cerrarCobrosRecibidos}
-  />
-{/if}
 
 {#if modales.fondoAbierto}
   <ModalFondoFijo

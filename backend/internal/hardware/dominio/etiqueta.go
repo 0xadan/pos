@@ -15,6 +15,9 @@ type DatosEtiqueta struct {
 	PrecioCentavos      dinero.Centavos
 	CodigoBarras        string
 	PrecioActualizadoEn time.Time
+	// Precio por kilo o litro («kilo», «litro»; "" = no lleva).
+	PorMedidaCentavos dinero.Centavos
+	Medida            string
 }
 
 // renglonesNombreEtiqueta es el máximo de renglones del nombre (hueco 12).
@@ -54,6 +57,9 @@ func ComponerEtiqueta(d DatosEtiqueta, columnas int) ([]Linea, error) {
 		ls = append(ls, centro(Linea{Texto: recortar(dinero.FormatearImpreso(dinero.Centavos(por100))+"/100 g", columnas)}))
 	} else {
 		ls = append(ls, grande(dinero.FormatearImpreso(d.PrecioCentavos)))
+		if d.Medida != "" {
+			ls = append(ls, centro(Linea{Texto: recortar(dinero.FormatearImpreso(d.PorMedidaCentavos)+" por "+d.Medida, columnas)}))
+		}
 	}
 	ls = append(ls, centro(Linea{Texto: "Precio al " + d.PrecioActualizadoEn.In(locBuenosAires).Format("02/01/2006")}))
 	if d.CodigoBarras != "" {

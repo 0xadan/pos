@@ -23,6 +23,7 @@
     modo,
     ventanaConCampo = false,
     enPausa = false,
+    cobrando = false,
     turno,
     sinTurno = false,
     conexion,
@@ -40,6 +41,8 @@
     ventanaConCampo?: boolean
     /** Un menú abierto: la lectura se ignora. */
     enPausa?: boolean
+    /** Con el cobro a la vista, la ventana ya dice que no hay internet: acá no se repite (lienzo K-Sin-internet). */
+    cobrando?: boolean
     /** Turno abierto, o null (sin turno, cargando o con error): no hay resumen. */
     turno: Turno | null
     sinTurno?: boolean
@@ -75,7 +78,7 @@
   {#if sinTurno}
     <span class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-apagado-fondo px-2.5 text-detalle font-bold whitespace-nowrap text-apagado"><Icono nombre="candado" tamano={14} />Caja cerrada</span>
   {/if}
-  {#if !internet.enLinea}
+  {#if !internet.enLinea && !cobrando}
     <span role="status" class="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full bg-apagado-fondo px-2.5 text-detalle font-bold text-apagado" data-testid="aviso-sin-internet">
       <Icono nombre="sin-internet" tamano={15} /><span class="truncate" title="Sin internet: QR, tarjeta y facturas esperan">Sin internet: QR, tarjeta y facturas esperan</span>
     </span>

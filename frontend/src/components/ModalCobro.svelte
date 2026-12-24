@@ -10,7 +10,7 @@
   // de cada tramo se queda acá (muta `t` directo) y el resto son componentes de cobro/.
   import { onMount, tick } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
-import { aplicarBilleteRapido, preseleccionarCuenta, TIPOS_DOCUMENTO, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, textoSinCuenta, textoFiadoSinCliente, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
+import { aplicarBilleteRapido, preseleccionarCuenta, TIPOS_DOCUMENTO, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, textoSinCuenta, textoFiadoSinCliente, superaLimiteFiado, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import type { PedidoCobrar } from '../lib/ticket'
   import { mostrarConfirmarAMano, primerTramoIntegrado, puedeSumarMedio, usaQRIntegrado, type PedidoQR } from '../lib/cobroQR'
@@ -656,6 +656,29 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     limpiarError()
   }
 
+  // Lienzo K-Fiado: un fiado que pasa el límite muestra el campo del PIN apenas se elige (RN-21), sin apretar antes
+  // «Anotar». El paso sigue siendo «fiado»: ↑/↓ y Alt+N siguen cambiando de medio. En partes, el PIN se pide al cobrar.
+  const pidePinDirecto = $derived(
+    paso === 'fiado' && !enMixto && tramoFiado !== null && fiadoEnabled && cliente !== null &&
+      superaLimiteFiado({ saldoCentavos: cliente.saldoCentavos, limiteCentavos: cliente.limiteCentavos }, montoOCero(tramoFiado)),
+  )
+  const pidePin = $derived(paso === 'pin' || pidePinDirecto)
+  $effect(() => {
+    if (!pidePinDirecto) return
+    // Después de los focos que acompañan al cambio de medio.
+    const t = setTimeout(() => campoPin?.focus(), 0)
+    return () => clearTimeout(t)
+  })
+
+  /** El PIN tipeado si sirve para mandarlo; si no, avisa, vuelve al campo y da null. */
+  function pinIngresado(): string | null {
+    const pin = textoPin.trim()
+    if (pinListo(pin)) return pin
+    mostrarAviso(pin === '' ? 'Ingresá el PIN del Dueño.' : 'El PIN tiene entre 4 y 8 números.')
+    void tick().then(() => campoPin?.focus())
+    return null
+  }
+
   async function enviarCobro(lista: TramoCobroInput[], imprimir: boolean, pin?: string): Promise<void> {
     const pedido: PedidoCobrar = { pagos: lista.map(aPedidoPago), imprimir }
     if (pin !== undefined) pedido.pin = pin
@@ -669,7 +692,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     }
     if (pedirCuitFactura) pedido.cuitFactura = cuitFacturaElegido
     const ok = await onConfirmarCobro(pedido)
-    if (!ok && paso === 'pin') {
+    if (!ok && (paso === 'pin' || pidePinDirecto)) {
       textoPin = ''
       void tick().then(() => campoPin?.focus())
     }
@@ -708,19 +731,10 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     }
 
     if (paso === 'pin') {
-      const pinLimpio = textoPin.trim()
-      if (pinLimpio === '') {
-        mostrarAviso('Ingresá el PIN del Dueño.')
-        void tick().then(() => campoPin?.focus())
-        return
-      }
-      if (!pinListo(pinLimpio)) {
-        mostrarAviso('El PIN tiene entre 4 y 8 números.')
-        void tick().then(() => campoPin?.focus())
-        return
-      }
+      const pin = pinIngresado()
+      if (pin === null) return
       limpiarError()
-      await enviarCobro(tramosPendientes, imprimirPendiente, pinLimpio)
+      await enviarCobro(tramosPendientes, imprimirPendiente, pin)
       return
     }
 
@@ -791,6 +805,12 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
     const imprimirFinal = resolverImpresion(impresionModo, impresionDefault, forzarImprimir ? true : imprimirElegido)
     limpiarError()
+
+    if (validacion.superaLimiteFiado && pidePinDirecto) {
+      const pin = pinIngresado()
+      if (pin !== null) await enviarCobro(lista, imprimirFinal, pin)
+      return
+    }
 
     if (validacion.superaLimiteFiado) {
       tramosPendientes = lista
@@ -1176,14 +1196,14 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   const cuponRepetido = $derived(codigoErrorExterno === 'cupon_repetido' && errorExterno !== null)
   const avisoPie = $derived.by(() => {
     if (cuponRepetido) return 'Corregí el cupón'
-    if (paso === 'pin') return textoPin.trim() === '' ? 'Falta el PIN del Dueño' : null
+    if (pidePin) return textoPin.trim() === '' ? 'Falta el PIN del Dueño' : null
     return faltaEfectivoCentavos === null ? null : `Falta ${formatearPantalla(faltaEfectivoCentavos)}`
   })
   // Todas las partes con monto y no alcanzan (lámina K-Mixto-falta). Con una vacía, el botón sigue para decir cuál.
   const partesCortas = $derived(enPartes && faltaPartesCentavos > 0 && tramos.every((t) => (montoDe(t) ?? 0) > 0))
   const bloqueado = $derived(
     faltaAlgoFiscal || cuponRepetido || paso === 'selector' || faltaEfectivoCentavos !== null || partesCortas ||
-      (paso === 'pin' && textoPin.trim() === ''),
+      (pidePin && textoPin.trim() === ''),
   )
 
   /** Esc o «Volver»: de un paso de la ventana vuelve al cobro (true); si no hay paso, false y la caja cierra. */
@@ -1393,7 +1413,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               {enMixto}
               {enviando}
               {debeDesde}
-              pin={paso === 'pin' ? { texto: textoPin, onInput: alEditarPin } : null}
+              pin={pidePin ? { texto: textoPin, onInput: alEditarPin } : null}
               onCambiarCliente={paso === 'pin' ? volverDePin : undefined}
               bind:campoPin
             />

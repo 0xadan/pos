@@ -268,8 +268,21 @@ func textoAviso(prod dominio.ProductoTicket, cand *dominio.AvisoCruzada) string 
 
 // motivoAviso arma «Oferta porque lleva 2 X y 200 g de Y» con los disparadores de la oferta.
 func (s *Servicio) motivoAviso(ctx context.Context, q db.Ejecutor, cand *dominio.AvisoCruzada) (string, error) {
-	partes := make([]string, 0, len(cand.Disparadores))
+	items := make([]dominio.ItemOfertaTicket, 0, len(cand.Disparadores))
 	for _, d := range cand.Disparadores {
+		items = append(items, dominio.ItemOfertaTicket{ProductoID: d.ProductoID, CantidadMilesimas: d.CantidadMilesimas})
+	}
+	lista, err := s.listaConCantidad(ctx, q, items)
+	if err != nil || lista == "" {
+		return "", err
+	}
+	return "Oferta porque lleva " + lista, nil
+}
+
+// listaConCantidad escribe «2 X y 200 g de Y». Si un producto ya no está activo, "".
+func (s *Servicio) listaConCantidad(ctx context.Context, q db.Ejecutor, items []dominio.ItemOfertaTicket) (string, error) {
+	partes := make([]string, 0, len(items))
+	for _, d := range items {
 		p, ok, err := s.cat.BuscarActivoPorID(ctx, q, d.ProductoID)
 		if err != nil || !ok {
 			return "", err
@@ -284,11 +297,10 @@ func (s *Servicio) motivoAviso(ctx context.Context, q db.Ejecutor, cand *dominio
 	if n == 0 {
 		return "", nil
 	}
-	lista := partes[n-1]
-	if n > 1 {
-		lista = strings.Join(partes[:n-1], ", ") + " y " + lista
+	if n == 1 {
+		return partes[0], nil
 	}
-	return "Oferta porque lleva " + lista, nil
+	return strings.Join(partes[:n-1], ", ") + " y " + partes[n-1], nil
 }
 
 // MarcarAvisoCruzada registra que se mostró (o aceptó) la venta cruzada en el ticket en curso.

@@ -124,7 +124,8 @@
   let notaInicial = $state('')
   /** «Avisar cuando queden» (stock mínimo en unidades o kg enteros; vacío = no avisa). */
   let stockMinimo = $state('')
-  let imprimirEtiqueta = $state(false)
+  /** P-Producto-nuevo: la casilla viene marcada (solo la ve el alta de la ficha, no la ventana de Cargar compra). */
+  let imprimirEtiqueta = $state(true)
   let parcial = $state<GuardadoParcial | null>(null)
   let ajustando = $state(false)
   /** Confirmación de «Dar de baja» y guarda contra el doble clic. */
@@ -182,10 +183,10 @@
   }
 
   /** La foto del alta que no se pudo guardar se puede volver a intentar sin rehacer el producto. */
-  function parcialDeFoto(pid: number, motivo: string, pendiente: Blob | null, codigoSugerida: string | null): void {
+  function parcialDeFoto(pid: number, pendiente: Blob | null, codigoSugerida: string | null): void {
     poneParcial({
       titulo: 'Se guardaron los datos y el precio, pero no la foto.',
-      texto: `El producto ya se puede vender. ${motivo.replace(/^El producto se guardó, pero la foto no\.\s*/, '')}`,
+      texto: 'El producto ya se puede vender. Probá subir la foto de nuevo.',
       testid: 'foto-aviso',
       reintentar: {
         texto: 'Reintentar la foto',
@@ -193,7 +194,7 @@
           void (async () => {
             const r = pendiente !== null ? await subirFotoDiferida(fotos, pid, pendiente) : codigoSugerida !== null ? await usarFotoSugeridaDiferida(fotos, pid, codigoSugerida) : null
             if (r === null) return
-            if (r.aviso !== null) return parcialDeFoto(pid, r.aviso.texto, pendiente, codigoSugerida)
+            if (r.aviso !== null) return parcialDeFoto(pid, pendiente, codigoSugerida)
             poneParcial(null, true)
             if (producto) producto = { ...producto, fotoUrl: r.fotoUrl }
             alGuardado?.()
@@ -287,7 +288,8 @@
         // Los renglones de «Otro código o pack» se guardan ahora que el producto existe.
         const errorCodigos = codigos ? await codigos.guardarAlta(creado.id) : null
         if (errorCodigos !== null) errores.push(errorCodigos)
-        if (imprimirEtiqueta) {
+        // Sin precio fijo (genérico) no hay etiqueta; el alta desde Cargar compra no tiene la casilla.
+        if (imprimirEtiqueta && conFicha && creado.tipo !== 'PRECIO_LIBRE') {
           try {
             const etiqueta = await etiquetasApi.agregarProducto(creado.id)
             const impresion = await etiquetasApi.imprimir([etiqueta.id])
@@ -305,7 +307,7 @@
         // Guardado a medias: lo dice el aviso de arriba, no además «Producto guardado.».
         if (r.avisoFoto === null) ok = 'Producto guardado.'
         vigia.limpiar()
-        if (r.avisoFoto !== null) parcialDeFoto(creado.id, r.avisoFoto.texto, pendiente, codigoSugerida)
+        if (r.avisoFoto !== null) parcialDeFoto(creado.id, pendiente, codigoSugerida)
         alCrear?.(creado, r.error === null && errorCodigos === null)
         alGuardado?.()
       } else {
@@ -631,7 +633,9 @@
       {:else}
         {#if sucio}<span class="flex items-center gap-1.5 text-control font-bold text-atencion" role="status" data-testid="cambios-sin-guardar"><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>{/if}
         {#if id === null}<Boton data-testid="alta-descartar" onclick={alCerrar}>Descartar</Boton>{/if}
-        <Boton variante="principal" icono="listo" type="submit" form="form-producto" disabled={guardando || (id !== null && !sucio)}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
+        <!-- P-Guardado-parcial: sin nada para guardar, el botón queda claro y con borde de puntos. -->
+        <Boton variante="principal" icono="listo" type="submit" form="form-producto" disabled={guardando || (id !== null && !sucio)}
+          class="disabled:border-dashed! disabled:border-borde-control! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!">{guardando ? 'Guardando…' : 'Guardar'}</Boton>
       {/if}
     </header>
     {#if error || ok || avisoFoto || (parcial !== null && alParcial === undefined)}

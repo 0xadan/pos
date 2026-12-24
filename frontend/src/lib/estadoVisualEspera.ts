@@ -58,7 +58,7 @@ export function estadoVisualEspera(c: CobroQR, ahoraMs: number, destino: Destino
           : 'No sabemos si pagó. Miralo en el celular del cliente antes de seguir.'
     return ver('aviso', 'Mercado Pago no responde', texto)
   }
-  if (c.limitado) return ver('aviso', 'Un momento', 'No hace falta tocar nada.')
+  if (c.limitado) return ver('aviso', 'Mercado Pago pide esperar un momento', 'No hace falta tocar nada.')
   if (c.revisarPago) return ver('aviso', 'Revisá el pago', 'El cobro sigue esperando.')
   if (c.medio === 'POINT') {
     return c.cancelacionPendiente

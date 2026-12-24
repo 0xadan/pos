@@ -81,8 +81,8 @@ async function abrir(page: Page, respuesta: Respuesta): Promise<void> {
   await page.goto('/#/informes/control/auditoria')
   await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
   await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-current', 'page')
-  // Arranca en «Solo con PIN» (lámina I-Auditoria): estas pruebas miran todo.
-  await page.getByTestId('auditoria-pin').selectOption('todos')
+  // Arranca mostrando todo (lienzo I-Auditoria).
+  await expect(page.getByTestId('auditoria-pin')).toHaveValue('todos')
 }
 const idDevolucion = HOY[2].id
 

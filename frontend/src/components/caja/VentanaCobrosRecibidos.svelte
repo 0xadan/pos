@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Cobros recibidos sin venta (T-DIS-02, decisión 5; RF-80, RF-81, RN-23, CP-51), lienzo C-Cobros-recibidos: panel a
-  // la derecha que abre el botón de la caja, con «Facturar» y «No es venta» por cobro. Para la caja es un modal más
-  // (lib/modalesCaja, bandera `cobrosRecibidos`): Esc lo cierra y el lector se ignora (RN-15).
-  import { onMount } from 'svelte'
+  // Cobros recibidos sin venta (T-DIS-02, decisión 5; RF-80, RF-81, RN-23, CP-51), lienzo C-Cobros-recibidos: la
+  // columna de la derecha, en el lugar de los productos, con «Facturar» y «No es venta» por cobro. No es un modal: se
+  // sigue vendiendo y el lector suma al ticket (RN-15); Esc o «Productos» la cierran. Solo la pregunta de antes de
+  // facturar es un modal.
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import {
     accionesCobro,
@@ -27,6 +28,8 @@
     onActualizar,
     onRecargar,
     onFacturaPedida,
+    onPregunta,
+    onVistos,
     onCerrar,
   }: {
     cobros: CobroRecibido[]
@@ -42,6 +45,10 @@
     onRecargar: () => Promise<void>
     /** Se pidió la factura de un cobro: seguirla hasta que cambie. */
     onFacturaPedida?: (id: number) => void
+    /** Hay una pregunta abierta encima de la columna (cuenta como modal). */
+    onPregunta: (abierta: boolean) => void
+    /** Al cerrarse la columna: los cobros que se mostraron. */
+    onVistos: (ids: number[]) => void
     onCerrar: () => void
   } = $props()
 
@@ -49,7 +56,6 @@
   let topeCentavos = $state<number | null>(null)
   let ocupado = $state(false)
   let errorAccion = $state('')
-  let cuerpo: HTMLDivElement | undefined = $state()
   // «¿Facturar $X?» encima de la ventana: Esc cierra solo la pregunta.
   let facturarPara = $state<CobroRecibido | null>(null)
 
@@ -80,8 +86,16 @@
   function cerrarPregunta(): void {
     facturarPara = null
     anotadoPara = null
-    cuerpo?.focus()
   }
+
+  $effect(() => {
+    const abierta = facturarPara !== null || anotadoPara !== null
+    untrack(() => onPregunta(abierta))
+  })
+  onDestroy(() => {
+    onPregunta(false)
+    onVistos(cobros.map((c) => c.id))
+  })
 
   /** Esc en la caja: si está la pregunta, la cierra y avisa que ya se usó la tecla. */
   export function volver(): boolean {
@@ -92,8 +106,6 @@
 
   onMount(() => {
     void leerTopeConsumidorFinal(api).then((t) => (topeCentavos = t))
-    // El foco queda en la ventana: lo que se teclea no llega al campo Código.
-    cuerpo?.focus()
   })
 
   function accionesDe(c: CobroRecibido) {
@@ -116,40 +128,38 @@
   }
 </script>
 
-<div class="fixed inset-0 z-20" role="presentation" onclick={(ev) => ev.target === ev.currentTarget && onCerrar()} onmousedown={(ev) => ev.preventDefault()}>
-  <div
-    class="sin-aro absolute top-16 right-3 bottom-3 flex w-120 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie text-texto text-tinta outline-none max-xl:w-72.5"
-    role="dialog"
-    aria-labelledby="titulo-ventana-cobros"
-    tabindex="-1"
-    data-testid="ventana-cobros-recibidos"
-    bind:this={cuerpo}
-  >
-    <header class="flex shrink-0 items-center gap-2 border-b border-linea py-2 pr-2 pl-3">
-      <h2 id="titulo-ventana-cobros" class="m-0 min-w-0 flex-1 truncate text-panel font-bold">Cobros recibidos</h2>
-      <Boton tamano="chico" sinFoco icono="derecha" data-testid="ventana-cerrar" onclick={onCerrar}>Productos</Boton>
-    </header>
-    <PanelCobrosRecibidos
-      {cobros}
-      {cuentas}
-      {resaltados}
-      {pedidas}
-      {cargando}
-      {actualizando}
-      {error}
-      limite={50}
-      {accionesDe}
-      {ocupado}
-      {errorAccion}
-      enVentana
-      onFacturar={(id) => {
-        const c = cobros.find((x) => x.id === id)
-        if (c) pedirFacturar(c)
-      }}
-      onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id))}
-      {onActualizar}
-    />
-  </div>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div
+  class="flex min-h-0 w-73 shrink-0 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie text-texto text-tinta xl:w-120"
+  role="region"
+  aria-labelledby="titulo-ventana-cobros"
+  data-testid="ventana-cobros-recibidos"
+  onmousedown={(ev) => ev.preventDefault()}
+>
+  <header class="flex shrink-0 items-center gap-2 border-b border-linea py-2 pr-2 pl-3">
+    <h2 id="titulo-ventana-cobros" class="m-0 min-w-0 flex-1 truncate text-panel font-bold">Cobros recibidos</h2>
+    <Boton tamano="chico" sinFoco icono="derecha" data-testid="ventana-cerrar" onclick={onCerrar}>Productos</Boton>
+  </header>
+  <PanelCobrosRecibidos
+    {cobros}
+    {cuentas}
+    {resaltados}
+    {pedidas}
+    {cargando}
+    {actualizando}
+    {error}
+    limite={50}
+    {accionesDe}
+    {ocupado}
+    {errorAccion}
+    enVentana
+    onFacturar={(id) => {
+      const c = cobros.find((x) => x.id === id)
+      if (c) pedirFacturar(c)
+    }}
+    onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id))}
+    {onActualizar}
+  />
 </div>
 
 {#if facturarPara !== null}

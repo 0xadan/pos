@@ -75,7 +75,7 @@ export interface SugerenciaProducto {
 
 export interface LoteSugerencias {
   sugerencias: SugerenciaProducto[]
-  sin_sugerencia: { producto_id: number; motivo: string }[]
+  sin_sugerencia: { producto_id: number; nombre?: string; motivo: string }[]
   siguiente_desde_id: number | null
 }
 

@@ -14,7 +14,7 @@
 //   avisosNuevos(e, vistos), mensajeEspera(cobro, ahoraMs?), textoVentaCobrada(numeroTicket)
 // T-PC2-04 tanda 4 (429, RF-77): CobroQR suma limitado: boolean y reintentoEn: string | null
 //   (JSON limitado, reintento_en; ausentes = false / null). mensajeEspera(c, ahoraMs) con
-//   limitado y sin sinConexion devuelve «Mercado Pago pide esperar. Volvemos a consultar en N s.»
+//   limitado y sin sinConexion devuelve «Volvemos a revisar en N segundos.»
 //   (N = segundosRestantes(reintentoEn, ahoraMs), nunca negativo). Con sinConexion manda c.mensaje.
 //   Manual solo con sinConexion. El store ignora cobro_visor (es del visor de PC-5).
 import { describe, expect, it, vi } from 'vitest'
@@ -308,17 +308,17 @@ describe('espera por límite de Mercado Pago (429, RF-77)', () => {
     [3_999, 1],
     [4_000, 0],
   ])('con %i ms transcurridos faltan %i s', (ms, faltan) => {
-    expect(mensajeEspera(limitado(), t0 + ms)).toBe(`Mercado Pago pide esperar. Volvemos a consultar en ${faltan} s.`)
+    expect(mensajeEspera(limitado(), t0 + ms)).toBe(`Volvemos a revisar en ${faltan} ${faltan === 1 ? 'segundo' : 'segundos'}.`)
   })
 
   it('cuenta regresiva: con reintento_en pasado es 0, sin números negativos', () => {
-    expect(mensajeEspera(limitado(), t0 + 4_000)).toBe('Mercado Pago pide esperar. Volvemos a consultar en 0 s.')
-    expect(mensajeEspera(limitado(), t0 + 60_000)).toBe('Mercado Pago pide esperar. Volvemos a consultar en 0 s.')
+    expect(mensajeEspera(limitado(), t0 + 4_000)).toBe('Volvemos a revisar en 0 segundos.')
+    expect(mensajeEspera(limitado(), t0 + 60_000)).toBe('Volvemos a revisar en 0 segundos.')
     expect(segundosRestantes('2026-12-08T15:00:04Z', t0 + 9_000)).toBe(0)
   })
 
   it('limitado sin reintento_en: texto fijo, sin número', () => {
-    expect(mensajeEspera(limitado({ reintentoEn: null }), t0)).toBe('Mercado Pago pide esperar. Volvemos a consultar enseguida.')
+    expect(mensajeEspera(limitado({ reintentoEn: null }), t0)).toBe('Volvemos a revisar enseguida.')
   })
 
   it('el aviso de espera no es un corte de red: sin Manual ni «Verificar» (se consulta solo)', () => {

@@ -171,9 +171,9 @@
   <div class="grid min-h-full grid-cols-1 items-stretch gap-3.5 px-3.5 py-3 @[34rem]:grid-cols-2 @[46rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,.9fr)]">
     <!-- Datos, códigos, stock y vencimiento -->
     <div class="flex min-w-0 flex-col gap-3.5" data-testid={alta ? 'alta-producto' : undefined}>
-      {#if alta && hayEstadoEAN}<div class="flex flex-col gap-2">{@render estadoEAN()}</div>{/if}
       <fieldset disabled={soloLectura && !alta} class="contents">
         <BloqueFicha titulo="Datos">
+          {#if alta && hayEstadoEAN}<div class="flex flex-col gap-2">{@render estadoEAN()}</div>{/if}
           <Campo rotulo="Nombre" id="prod-nombre" bind:elemento={campoNombre} bind:value={campos.nombre} maxlength={100} disabled={soloLectura && !alta} />
           <div class="grid grid-cols-2 gap-2.5">
             <Campo rotulo="Marca" id="prod-marca" bind:value={campos.marca} maxlength={60} disabled={soloLectura && !alta} />

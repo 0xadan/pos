@@ -15,6 +15,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 - 200: `{"stock": "18" | "3,400 kg" | null, "stock_milesimas": 18000 | null, "grupo": "Coca-Cola 2,25 L" | null, "oferta": "2 × $5.800 hasta el 31/12" | null}`.
 - Errores: los de `GET /api/caja/consultor/{codigo}` (404 `codigo_inexistente`, `generico_no_cargado`, `plu_no_cargado`; 400).
 - Frontend: `consultorFichaApi.ts` (`consultarFichaExtra`) tiene que mandar `origen`.
+- **Hecho y conectado (decisión del Dueño, 2026-12-24, C-Consultor):** en una venta cruzada `oferta` dice con qué se lleva, sin fecha: «Con 100 g de queso cremoso: $300 menos» (desde el complemento, los disparadores).
 
 ## Juntar productos en un grupo de precio («Elegir varios»)
 
@@ -399,7 +400,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 **Backend hecho. Conectado (fidelidad).**
 
-- `POST /api/catalogo/precio-sugerido` (mismo cuerpo y permisos que hasta ahora) suma a la respuesta `margen_centavos` («Margen 35 % + $677,60»), `sin_redondear_centavos` («daba $2.613,60») y `redondeo_centavos` («+ $36,40»). `multiplo_centavos` es el «a $50». Siempre: costo + margen = sin redondear; sin redondear + redondeo = `precio_centavos`.
+- `POST /api/catalogo/precio-sugerido` (mismo cuerpo y permisos que hasta ahora) suma a la respuesta `margen_centavos` («Margen 35 % + $677,60»), `sin_redondear_centavos` («daba $2.613,60») y `redondeo_centavos` («+ $36,40»). `multiplo_centavos` es el «a $50». Siempre: costo + margen = sin redondear; sin redondear + redondeo = `precio_centavos`. Desde T-NUE-100 (ADR 0110) se redondea al más cercano y `redondeo_centavos` puede ser negativo.
 - Las filas «Costo / IVA / Costo final» salen de `POST /api/catalogo/costo-con-impuestos` (la ruta que ya usa la ficha).
 
 ## «Impuestos del costo»: otros impuestos como porcentaje libre (T-NUE-26, RF-92)
@@ -857,3 +858,21 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 3. **Cobro por transferencia.** Cada elemento de `candidatas` (respuestas de `.../cobro-transferencia`, `GET .../cobro-qr`, `.../verificar`) suma `nombre_pagador` (puede faltar) y `facturada` (bool: ese cobro ya tiene factura; al confirmarlo no sale otra). Pueden venir desde que se creó el ticket: mostrar día/hora. **El aviso `cobro_qr` de `/ws` no trae `nombre_pagador`:** pedir `GET /api/caja/ticket/cobro-qr` al recibirlo para mostrar los nombres.
 4. **«Elegí cuál es»** (`/api/transferencias-a-elegir`) ahora aparece también en ventas cuyo ticket estuvo en espera.
 5. **Contador «A revisar».** Un cobro unido a una venta sigue en `ARevisar` con `pago_id` y `venta_numero_ticket` (no hay estado nuevo): `contarARevisar` no tiene que contar los que traen `pago_id`.
+## Baja de cliente solo del Dueño (decisión del Dueño, 2026-12-24, L-Sin-turno)
+- **Hecho y conectado.** `POST /api/clientes/{id}/baja` pasó a las rutas vedadas al Cajero: 403 `sin_permiso`. La pantalla no le muestra el botón.
+
+## Productos, importador, ofertas, etiquetas y WhatsApp (T-CERO-10, grupo B)
+- **Hecho y conectado.**
+- `POST /api/ia/categorizacion/sugerir`: cada `sin_sugerencia` suma `nombre`.
+- `GET /api/ofertas/{id}/publicacion` (`texto_propuesto`) y la pieza de varias ofertas (`texto`): mensaje nuevo, un renglón por oferta, «Hasta el dd/mm o hasta agotar stock.» y la dirección de `comercio.json`.
+- Importador de StarPOS: mensajes cortos («Código nuevo: …», «No se trae: lo cubre el genérico Verdulería (04)»).
+- Etiquetas: `textos.por_medida` («$1.755,56 por litro») en los datos de la etiqueta de un producto con contenido neto; también sale impreso en la clásica.
+
+## Compras, configuración y asistente (T-CERO-10, grupo C). Backend hecho y conectado
+
+- `POST /api/compras` y `POST /api/compras/boleta/confirmar`: cada línea admite `neto_centavos` opcional (precio sin impuestos, por unidad o del pack; de 0 al costo final, si no 400 `datos_invalidos`). Solo para mostrar: el costo del producto sigue siendo el final (RN-17). Migración 0105 (`compra_item.costo_neto_unitario_centavos`).
+- `GET /api/compras/{id}`: cada ítem suma `costo_neto_unitario_centavos` e `importe_neto_centavos` (`null` si la compra no sumó impuestos aparte o es anterior).
+- 409 `pago_repetido`: «Ya hay un pago igual anotado para el dd/mm. ¿Anotarlo de nuevo?».
+- `POST …/restaurar/preparar`: `avisos` ya no repite lo que dice la pantalla; solo trae el de las facturas de ARCA.
+- `GET /api/diagnostico` y el diagnóstico impreso: `detalle` es una respuesta corta; el detalle técnico queda en `pos-server diagnostico`.
+- Asistente: la instrucción pide negritas (`**…**`) para números y productos, y nada más de Markdown.

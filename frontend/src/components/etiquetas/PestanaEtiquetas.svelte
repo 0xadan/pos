@@ -4,7 +4,7 @@
   // renglón. Derecha: «Cómo salen» (modelo, vista previa del renglón elegido e «Imprimir N etiquetas»).
   // La lectura del lector (RN-15) suma el código a la cola. Si la impresora falla, lo que no salió queda pendiente.
   // Las copias no existen en la API de la cola (cada etiqueta sale una vez): sin contador.
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteBusqueda, type ClienteBusqueda, type FilaBusqueda } from '../../lib/busqueda'
   import { esBusquedaPorNombre, precioResultado } from '../../lib/colaEtiquetasBusqueda'
@@ -437,6 +437,9 @@
       await recargar()
     } finally {
       trabajando = false
+      // P-Etiquetas-falla: después de imprimir (salga o falle) el buscador queda listo para seguir escaneando.
+      await tick()
+      campo?.focus()
     }
   }
 

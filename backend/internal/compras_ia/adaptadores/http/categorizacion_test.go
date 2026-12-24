@@ -6,7 +6,7 @@
 //	        "categoria_actual":{"id","nombre","rubro_id"},
 //	        "sugerencia":{"rubro_id","rubro","categoria_id","categoria","marca","confianza_pb"},
 //	        "aplicar_categoria","aplicar_marca"}],
-//	       "sin_sugerencia":[{"producto_id","motivo"}],"siguiente_desde_id"}
+//	       "sin_sugerencia":[{"producto_id","nombre","motivo"}],"siguiente_desde_id"}
 //
 // categoria_id null en la sugerencia = categoría nueva; marca_actual null =
 // sin marca; las listas van siempre como arreglo. Errores: ia_desactivada
@@ -239,7 +239,7 @@ func TestAPI_Sugerir(t *testing.T) {
 			t.Fatalf("sin_sugerencia = %v; quiero 1", m["sin_sugerencia"])
 		}
 		g, _ := sin[0].(map[string]any)
-		if !reflect.DeepEqual(claves(g), []string{"motivo", "producto_id"}) || entero(t, g["producto_id"]) != galletitas || g["motivo"] != "sin_respuesta" {
+		if !reflect.DeepEqual(claves(g), []string{"motivo", "nombre", "producto_id"}) || entero(t, g["producto_id"]) != galletitas || g["motivo"] != "sin_respuesta" {
 			t.Errorf("sin_sugerencia = %v", g)
 		}
 	})

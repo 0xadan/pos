@@ -164,6 +164,10 @@ export interface Desglose {
   percepcionesCentavos: number
 }
 
+/** Precio sin impuestos de una unidad (en PACK, el del pack dividido como el costo): el que se ve en el renglón. */
+export const costoNetoUnitario = (modo: ModoCompra, precioCentavos: number, unidadesPorPack: number): number =>
+  modo === 'PACK' ? costoUnitarioDePack(precioCentavos, unidadesPorPack) : precioCentavos
+
 /** Un renglón con lo que hace falta para desglosar: precio e IVA del proveedor (en PACK, los del pack). */
 export interface RenglonDesglose {
   modo: ModoCompra
@@ -181,9 +185,8 @@ export function desglose(renglones: readonly RenglonDesglose[], total: number, o
   let subtotal = 0
   let iva = 0
   for (const r of renglones) {
-    const pack = r.modo === 'PACK'
-    subtotal += importeLinea(pack ? costoUnitarioDePack(r.precioCentavos, r.unidadesPorPack) : r.precioCentavos, r.cantidadMilesimas)
-    iva += importeLinea(pack ? costoUnitarioDePack(r.ivaCentavos, r.unidadesPorPack) : r.ivaCentavos, r.cantidadMilesimas)
+    subtotal += importeLinea(costoNetoUnitario(r.modo, r.precioCentavos, r.unidadesPorPack), r.cantidadMilesimas)
+    iva += importeLinea(costoNetoUnitario(r.modo, r.ivaCentavos, r.unidadesPorPack), r.cantidadMilesimas)
   }
   const resto = total - subtotal
   // Sin otros impuestos, el centavo que sobre del redondeo por pack es IVA, no una percepción.
@@ -226,8 +229,10 @@ export function pedidoCompra(
       pago,
       aceptar_numero_repetido: aceptarNumeroRepetido,
       ...(desglose === null ? {} : { iva_centavos: desglose.ivaCentavos, percepciones_centavos: desglose.percepcionesCentavos }),
-      lineas: b.lineas.map((l) =>
-        l.modo === 'PACK'
+      lineas: b.lineas.map((l) => ({
+        // Sin impuestos (por unidad o del pack): solo para mostrarlo después en el detalle.
+        ...(desglose === null ? {} : { neto_centavos: precioProveedorDe(l) }),
+        ...(l.modo === 'PACK'
           ? {
               producto_id: l.productoId,
               modo: l.modo,
@@ -240,8 +245,8 @@ export function pedidoCompra(
               modo: l.modo,
               cantidad_milesimas: l.cantidadMilesimas,
               costo_unitario_centavos: l.costoUnitarioCentavos,
-            },
-      ),
+            }),
+      })),
     },
   }
 }

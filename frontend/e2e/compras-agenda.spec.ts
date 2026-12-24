@@ -292,7 +292,7 @@ test('RF-43: anotar pago, «Cargar igual», «Pagado» sin tocar la caja, pagos 
   // Repetido: pide confirmación y «Cargar igual» crea el segundo.
   await anotar()
   const m = page.getByTestId('modal-pago-nuevo')
-  await expect(m.getByTestId('pago-repetido')).toContainText('Ya anotaste un pago igual')
+  await expect(m.getByTestId('pago-repetido')).toContainText(/Ya hay un pago igual anotado para el \d{2}\/\d{2}\. ¿Anotarlo de nuevo\?/)
   await m.getByTestId('pago-cargar-igual').click()
   await expect(m).toHaveCount(0)
   await expect(filas).toHaveCount(2)

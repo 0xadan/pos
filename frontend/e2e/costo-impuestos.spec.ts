@@ -214,7 +214,10 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
   await agregarLinea(page, nombre2, '1200')
   const filas = page.getByTestId('compra-linea')
   await expect(filas).toHaveCount(2)
-  await expect(filas.nth(0).getByTestId('linea-costo-final')).toHaveText('$1.488')
+  // El renglón muestra el precio de la boleta, sin los impuestos (se suman abajo y los renglones suman el subtotal).
+  await expect(filas.nth(0).getByTestId('linea-costo')).toHaveText('$1.200')
+  await expect(filas.nth(0).getByTestId('linea-importe')).toHaveText('$1.200')
+  await expect(page.getByTestId('compra-subtotal')).toHaveText('$2.400')
   // El segundo producto va al 10,5 %: su final es $1.362 y el total usa los finales.
   await filas.nth(1).getByTestId('linea-iva').selectOption('1050')
   // «10,5 %» se lee entero: el texto elegido entra en la lista.
@@ -226,8 +229,8 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
   })
   expect(sobra).toBeGreaterThanOrEqual(6)
   await page.screenshot({ path: 'test-results/compra-iva.png' })
-  await expect(filas.nth(1).getByTestId('linea-costo-final')).toHaveText('$1.362')
-  await expect(filas.nth(0).getByTestId('linea-costo-final')).toHaveText('$1.488')
+  await expect(filas.nth(1).getByTestId('linea-costo')).toHaveText('$1.200')
+  await expect(filas.nth(0).getByTestId('linea-costo')).toHaveText('$1.200')
   await expect(page.getByTestId('compra-total')).toContainText('$2.850')
 
   // Alternar «precio final» y «falta sumar» no compone impuestos.
@@ -238,6 +241,9 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
 
   await page.getByTestId('guardar-compra').click()
   await expect(page.getByTestId('compra-detalle')).toBeVisible()
+  // En el detalle, lo mismo: cada renglón sin impuestos.
+  for (const renglon of await page.getByTestId('compra-detalle-linea').all()) await expect(renglon).toContainText('$1.200')
+  await expect(page.getByTestId('compra-detalle')).not.toContainText('$1.488')
   const compras = (await (await page.request.get(`/api/compras?proveedor_id=${provId}`)).json()) as Array<{ id: number }>
   expect(compras).toHaveLength(1)
   // RF-65: la compra actualiza el costo de cada producto con el FINAL de su línea.
@@ -332,7 +338,7 @@ test('boleta leída: precarga lo del proveedor, el IVA se cambia por producto y 
     await expect(franja(page)).toHaveAttribute('data-modo', 'SUMAR')
     await expect(page.getByTestId('costo-otros')).toHaveValue('3')
     const filas = page.getByTestId('boleta-linea')
-    await expect(filas.nth(0).getByTestId('boleta-costo')).toHaveText('$1.488')
+    await expect(filas.nth(0).getByTestId('boleta-costo')).toHaveText('$1.200')
 
     // Editar la segunda línea: IVA de este producto al 10,5 %.
     await filas.nth(1).getByTestId('boleta-editar').click()
@@ -342,10 +348,11 @@ test('boleta leída: precarga lo del proveedor, el IVA se cambia por producto y 
     await page.getByTestId('editar-iva-1050').click()
     await expect(page.getByTestId('editar-adelanto')).toContainText('$1.362')
     await page.getByTestId('editar-listo').click()
-    await expect(filas.nth(1).getByTestId('boleta-costo')).toHaveText('$1.362')
-    await expect(filas.nth(0).getByTestId('boleta-tildar')).toBeChecked()
-    await expect(filas.nth(1).getByTestId('boleta-costo-iva')).toHaveText('$1.200 · IVA 10,5 %')
-    await filas.nth(1).getByTestId('boleta-tildar').check()
+    // El renglón sigue en la compra y con el precio de la boleta; cambia el IVA y el total.
+    await expect(filas.nth(1).getByTestId('linea-iva')).toHaveValue('1050')
+    await expect(filas.nth(1).getByTestId('boleta-costo')).toHaveText('$1.200')
+    await expect(filas.nth(0).getByTestId('boleta-quitar')).toBeVisible()
+    await expect(filas.nth(1).getByTestId('boleta-quitar')).toBeVisible()
     await expect(page.getByTestId('boleta-total')).toHaveText('$2.850')
 
     // Lo que se confirma lleva el costo final (el backend de la boleta es falso: se corta antes de guardar).

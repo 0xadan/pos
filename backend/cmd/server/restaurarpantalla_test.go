@@ -148,11 +148,11 @@ func TestRecuperarCopiaDesdeLaPantalla(t *testing.T) {
 		} `json:"perdidas"`
 		Avisos []string `json:"avisos"`
 	}
-	if s != 200 || json.Unmarshal(b, &p) != nil || p.ID == "" || p.CopiaDe == "" || p.Perdidas.Ventas != 1 || len(p.Avisos) == 0 {
+	if s != 200 || json.Unmarshal(b, &p) != nil || p.ID == "" || p.CopiaDe == "" || p.Perdidas.Ventas != 1 || p.Avisos == nil {
 		t.Fatalf("preparar = %d %s", s, b)
 	}
-	// En pantalla se llama «contraseña», no «frase».
-	if aviso := strings.Join(p.Avisos, " "); strings.Contains(aviso, "frase") || !strings.Contains(aviso, "la contraseña") {
+	// Sin facturas que perder no hay avisos de más; y en pantalla se llama «contraseña», no «frase».
+	if aviso := strings.Join(p.Avisos, " "); aviso != "" {
 		t.Errorf("avisos = %q", aviso)
 	}
 	if s, b := r.confirmar(p.ID, ""); s != 400 || codigoDe(b) != "falta_confirmar" {

@@ -52,6 +52,33 @@ type Publicacion struct {
 	TextoPropuesto       string
 }
 
+// ConDatosLocal da el nombre y la dirección del comercio del mensaje (comercio.json; se lee en cada pedido).
+func (s *Servicio) ConDatosLocal(f func() (nombre, direccion string)) *Servicio {
+	s.datosLocal = f
+	return s
+}
+
+func (s *Servicio) mensaje(ps ...Publicacion) string {
+	var nombre, direccion string
+	if s.datosLocal != nil {
+		nombre, direccion = s.datosLocal()
+	}
+	rs := make([]dominio.RenglonMensaje, len(ps))
+	for i, p := range ps {
+		r := dominio.RenglonMensaje{Nombre: p.Titulo, Varios: len(p.Items) != 1,
+			PrecioCentavos: p.PrecioOfertaCentavos, Hasta: p.VigenciaHasta}
+		if len(p.Items) == 1 {
+			r.Nombre = p.Items[0].Nombre
+			r.PorKilo = p.Tipo == dominio.TipoPrecio && p.Items[0].TipoProducto == dominio.TipoProductoPesable
+		}
+		if p.Tipo == dominio.TipoCantidad {
+			r.Lote = p.CantidadMinima
+		}
+		rs[i] = r
+	}
+	return dominio.TextoMensaje(rs, nombre, direccion, reloj.ZonaAR())
+}
+
 // Publicada es el resultado de marcar una oferta como publicada.
 type Publicada struct {
 	OfertaID    int64
@@ -106,7 +133,8 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 			DescuentoPB: o.DescuentoPB, VigenciaDesde: o.VigenciaDesde, VigenciaHasta: o.VigenciaHasta,
 			PrecioNormalCentavos: o.Evaluacion.PrecioNormalCentavos, PrecioOfertaCentavos: o.Evaluacion.PrecioOfertaCentavos,
 			VigenciaTexto: dominio.TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, loc), PublicadaEn: publicada,
-			Items: items, TextoPropuesto: dominio.TextoPropuesto(o.Oferta, loc)}
+			Items: items}
+		out.TextoPropuesto = s.mensaje(out)
 		return nil
 	})
 	return out, err

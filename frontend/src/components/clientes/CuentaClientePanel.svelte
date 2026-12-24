@@ -11,6 +11,7 @@
   import { ErrorApi } from '../../lib/api'
   import { hrefGestion } from '../../lib/gestion'
   import { normalizarTelefonoAR } from '../../lib/whatsapp'
+  import { operador } from '../../stores/operador.svelte'
   import { turno } from '../../stores/turno.svelte'
   import Aviso from '../base/Aviso.svelte'
   import BloqueFicha from '../base/BloqueFicha.svelte'
@@ -335,7 +336,8 @@
               </div>
             </BloqueFicha>
             <span class="flex-1"></span>
-            {#if cliente.activo}
+            <!-- Lienzo L-Sin-turno: la baja es solo del Dueño; al Cajero no se le muestra (el backend la rechaza). -->
+            {#if cliente.activo && operador.estado.rol === 'DUENO'}
               <div class="flex justify-end border-t border-linea pt-2">
                 <Boton variante="peligro" class="h-8!" data-testid="cliente-dar-de-baja" onclick={pedirBaja}>Dar de baja el cliente</Boton>
               </div>

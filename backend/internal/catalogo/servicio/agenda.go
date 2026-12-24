@@ -247,7 +247,7 @@ func (s *Servicio) AltaPagoPendiente(ctx context.Context, p PedidoPago) (v PagoV
 			}
 			nuevo := dominio.PagoPendiente{ProveedorID: p.ProveedorID, Monto: p.Monto, Vence: p.Vence}
 			if dominio.EsPagoRepetido(nuevo, existentes) {
-				return dominio.ErrPagoRepetido
+				return dominio.ErrorPagoRepetido(p.Vence)
 			}
 		}
 		dia := 0

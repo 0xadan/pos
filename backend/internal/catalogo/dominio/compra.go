@@ -28,6 +28,9 @@ type LineaCompra struct {
 	Packs           int64
 	UnidadesPorPack int64
 	CostoPack       dinero.Centavos
+	// Neto es el precio sin impuestos de la boleta (por unidad o del pack); nil si el costo ya es el precio final.
+	// Solo se muestra: el costo del producto sigue siendo CostoUnitario / CostoPack (RN-17).
+	Neto *dinero.Centavos
 }
 
 // ItemCompra es lo que se guarda (COMPRA_ITEM, 7.2).
@@ -38,6 +41,8 @@ type ItemCompra struct {
 	Cantidad        dinero.Milesimas
 	UnidadesPorPack int64
 	CostoUnitario   dinero.Centavos
+	// CostoNetoUnitario es el costo de una unidad sin impuestos; nil si no se sumaron aparte.
+	CostoNetoUnitario *dinero.Centavos
 }
 
 // OrigenCompraManual es COMPRA.origen de la carga a mano (7.2).
@@ -143,8 +148,11 @@ func NormalizarLinea(l LineaCompra, tipo Tipo) (ItemCompra, error) {
 		if l.CostoUnitario > dinero.MaxImporteCentavos {
 			return ItemCompra{}, DatosInvalidos("El costo es demasiado grande.")
 		}
+		if err := validarNeto(l.Neto, l.CostoUnitario); err != nil {
+			return ItemCompra{}, err
+		}
 		return ItemCompra{ProductoID: l.ProductoID, Cantidad: l.Cantidad,
-			UnidadesPorPack: 1, CostoUnitario: l.CostoUnitario}, nil
+			UnidadesPorPack: 1, CostoUnitario: l.CostoUnitario, CostoNetoUnitario: l.Neto}, nil
 	case ModoPack:
 		return normalizarPack(l, tipo)
 	}
@@ -174,12 +182,33 @@ func normalizarPack(l LineaCompra, tipo Tipo) (ItemCompra, error) {
 	if err != nil {
 		return ItemCompra{}, DatosInvalidos("El costo del pack no es válido.")
 	}
+	if err := validarNeto(l.Neto, l.CostoPack); err != nil {
+		return ItemCompra{}, err
+	}
+	var neto *dinero.Centavos
+	if l.Neto != nil {
+		n, err := dinero.MultiplicarDividir(int64(*l.Neto), 1, l.UnidadesPorPack)
+		if err != nil {
+			return ItemCompra{}, DatosInvalidos("El costo del pack no es válido.")
+		}
+		c := dinero.Centavos(n)
+		neto = &c
+	}
 	return ItemCompra{
-		ProductoID:      l.ProductoID,
-		Cantidad:        dinero.Milesimas(l.Packs * l.UnidadesPorPack * milesimasPorUnidad),
-		UnidadesPorPack: l.UnidadesPorPack,
-		CostoUnitario:   dinero.Centavos(unitario),
+		ProductoID:        l.ProductoID,
+		Cantidad:          dinero.Milesimas(l.Packs * l.UnidadesPorPack * milesimasPorUnidad),
+		UnidadesPorPack:   l.UnidadesPorPack,
+		CostoUnitario:     dinero.Centavos(unitario),
+		CostoNetoUnitario: neto,
 	}, nil
+}
+
+// validarNeto: los impuestos solo suman, así que el neto va de cero al costo final.
+func validarNeto(neto *dinero.Centavos, final dinero.Centavos) error {
+	if neto != nil && (*neto < 0 || *neto > final) {
+		return DatosInvalidos("El costo sin impuestos no puede superar el costo final.")
+	}
+	return nil
 }
 
 // TotalCompra suma los importes de línea, redondeados una por una. Rechaza

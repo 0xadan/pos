@@ -54,7 +54,9 @@ type Sugerencia struct {
 // SinSugerencia es un producto del lote que quedó sin sugerencia válida.
 type SinSugerencia struct {
 	ProductoID int64
-	Motivo     string
+	// Nombre es el del producto del lote, para mostrarlo en la lista de sugerencias.
+	Nombre string
+	Motivo string
 }
 
 // ValidarSugerencias valida la salida cruda del LLM contra el lote y los
@@ -86,15 +88,15 @@ func ValidarSugerencias(lote []ProductoCatalogo, rubros []RubroCatalogo, crudas 
 		fs := filas[p.ID]
 		switch {
 		case len(fs) == 0:
-			sin = append(sin, SinSugerencia{ProductoID: p.ID, Motivo: MotivoSinRespuesta})
+			sin = append(sin, SinSugerencia{ProductoID: p.ID, Nombre: p.Nombre, Motivo: MotivoSinRespuesta})
 		case len(fs) > 1:
-			sin = append(sin, SinSugerencia{ProductoID: p.ID, Motivo: MotivoInvalida})
+			sin = append(sin, SinSugerencia{ProductoID: p.ID, Nombre: p.Nombre, Motivo: MotivoInvalida})
 		default:
 			s, valida := validarFila(p, fs[0], porRubro, generalID)
 			if valida {
 				ok = append(ok, s)
 			} else {
-				sin = append(sin, SinSugerencia{ProductoID: p.ID, Motivo: MotivoInvalida})
+				sin = append(sin, SinSugerencia{ProductoID: p.ID, Nombre: p.Nombre, Motivo: MotivoInvalida})
 			}
 		}
 	}

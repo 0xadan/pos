@@ -75,6 +75,7 @@ test('productos-foto: si la foto del alta no se guarda, avisa el guardado parcia
   await page.getByTestId('foto-archivo').setInputFiles(archivo(page, pngJamon(), 'jamon.png', 'image/png'))
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
   await expect(page.getByText('pero no la foto')).toBeVisible()
+  await expect(page.getByText('Probá subir la foto de nuevo.')).toBeVisible()
   await expect(page.getByText('Producto guardado.')).toHaveCount(0)
 })
 

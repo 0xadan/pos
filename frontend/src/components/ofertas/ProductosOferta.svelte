@@ -6,6 +6,8 @@
     /** Costo final por unidad (o kg) y precio normal por unidad (o kg), en centavos; solo para el margen del Dueño. */
     costoCentavos?: number
     normalCentavos?: number | null
+    /** Cuántos productos tiene su grupo de precio (RF-93); 0 o sin dato = no está agrupado. */
+    grupo?: number
   }
 </script>
 
@@ -67,8 +69,9 @@
         <tbody>
           {#each filas as x (x.i)}
             {@const it = x.it}
+            {@const grupo = info[it.productoId]?.grupo ?? 0}
             <tr class="h-10 border-b border-linea-renglon last:border-b-0 {deshabilitado ? 'text-tinta-suave' : ''}" data-testid="oferta-producto" data-rol={it.rol} data-producto-id={it.productoId}>
-              <td class="truncate pl-3" title={nombreDe(it)}>{nombreDe(it)}</td>
+              <td class="truncate pl-3" title={nombreDe(it)}>{nombreDe(it)}{grupo > 0 ? ` · grupo de ${grupo}` : ''}</td>
               {#if conCantidad(rol)}
                 <td class="px-1.5">
                   <span class="flex items-center gap-1">
