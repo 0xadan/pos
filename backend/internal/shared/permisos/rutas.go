@@ -116,6 +116,7 @@ var Vedadas = map[string]bool{
 	"POST /api/backups/{id}/restaurar/preparar":              true, // recuperar una copia: solo el Dueño
 	"POST /api/backups/restaurar/confirmar":                  true,
 	"GET /api/backups/restauracion":                          true,
+	"POST /api/cobros-recibidos/{id}/facturar":               true, // RF-81, T-NUE-101: facturar a mano, solo el Dueño
 	"GET /api/ofertas":                                       true,
 	"GET /api/ofertas/{id}":                                  true,
 	"POST /api/ofertas":                                      true,
@@ -293,7 +294,6 @@ var Permitidas = map[string]bool{
 	"POST /api/clientes/{id}/reactivar":                     true,
 	"GET /api/cobros-recibidos":                             true,
 	"POST /api/cobros-recibidos/actualizar":                 true,
-	"POST /api/cobros-recibidos/{id}/facturar":              true,
 	"POST /api/cobros-recibidos/{id}/no-es-venta":           true,
 	"POST /api/cobros-recibidos/{id}/volver-a-revisar":      true,
 	"GET /api/transferencias-a-elegir":                      true,

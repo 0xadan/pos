@@ -46,16 +46,16 @@ func TestFacturarAManoRechazaTopeEIlegible(t *testing.T) {
 	pub := e.conFacturacion()
 	e.activarFacturacion()
 	en := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6101", topeFx, e.reloj.Ahora())
-	if err := e.svc.FacturarCobroAMano(e.ctx, en, false); !esError(err, dominio.ErrCobroSobreTope) {
+	if err := e.svc.FacturarCobroAMano(e.ctx, en, false, pin); !esError(err, dominio.ErrCobroSobreTope) {
 		t.Fatalf("monto == tope = %v; quiero ErrCobroSobreTope", err)
 	}
 	debajo := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6102", topeFx-1, e.reloj.Ahora())
-	if err := e.svc.FacturarCobroAMano(e.ctx, debajo, false); err != nil {
+	if err := e.svc.FacturarCobroAMano(e.ctx, debajo, false, pin); err != nil {
 		t.Fatalf("monto < tope: %v", err)
 	}
 	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 0, errors.New("ilegible") }, fiscaldominio.ExigeIdentificacion)
 	otro := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6103", 1_000, e.reloj.Ahora())
-	if err := e.svc.FacturarCobroAMano(e.ctx, otro, false); !esError(err, dominio.ErrCobroSobreTope) {
+	if err := e.svc.FacturarCobroAMano(e.ctx, otro, false, pin); !esError(err, dominio.ErrCobroSobreTope) {
 		t.Fatalf("tope ilegible = %v; quiero rechazo (falla cerrado)", err)
 	}
 	if n := len(pub.lista()); n != 1 {
@@ -63,7 +63,7 @@ func TestFacturarAManoRechazaTopeEIlegible(t *testing.T) {
 	}
 	// tope 0 = sin tope
 	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 0, nil }, fiscaldominio.ExigeIdentificacion)
-	if err := e.svc.FacturarCobroAMano(e.ctx, en, false); err != nil {
+	if err := e.svc.FacturarCobroAMano(e.ctx, en, false, pin); err != nil {
 		t.Errorf("tope 0 = sin tope: %v", err)
 	}
 }
@@ -74,7 +74,7 @@ func TestFacturarAManoAuditaPedido(t *testing.T) {
 	e.conFacturacion()
 	e.activarFacturacion()
 	c := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6201", 80_000, e.reloj.Ahora())
-	if err := e.svc.FacturarCobroAMano(e.ctx, c, false); err != nil {
+	if err := e.svc.FacturarCobroAMano(e.ctx, c, false, pin); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.n(`SELECT count(*) FROM log_auditoria WHERE accion = ? AND json_extract(detalle_json, '$.pedido') = 1`,
@@ -173,7 +173,7 @@ func TestFacturarAManoEstadoFinalRechazado(t *testing.T) {
 			pub := e.conFacturacion()
 			e.activarFacturacion()
 			c := e.cobroEn(est, dominio.TipoCobroTransferenciaCVU, "6301", 80_000, e.reloj.Ahora())
-			if err := e.svc.FacturarCobroAMano(e.ctx, c, false); !errors.Is(err, dominio.ErrCobroEstado) {
+			if err := e.svc.FacturarCobroAMano(e.ctx, c, false, pin); !errors.Is(err, dominio.ErrCobroEstado) {
 				t.Errorf("= %v; quiero ErrCobroEstado", err)
 			}
 			if n := len(pub.lista()); n != 0 {
@@ -192,16 +192,16 @@ func TestFacturarAMano_ReglaRN09Inyectada(t *testing.T) {
 	tope := func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil }
 	e.svc.ConFacturacionCobros(pub, tope, func(dinero.Centavos, dinero.Centavos) bool { return true })
 	bajo := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6201", topeFx-1, e.reloj.Ahora())
-	if err := e.svc.FacturarCobroAMano(e.ctx, bajo, false); !esError(err, dominio.ErrCobroSobreTope) {
+	if err := e.svc.FacturarCobroAMano(e.ctx, bajo, false, pin); !esError(err, dominio.ErrCobroSobreTope) {
 		t.Fatalf("regla espía que exige bajo el tope = %v; quiero ErrCobroSobreTope", err)
 	}
 	e.svc.ConFacturacionCobros(pub, tope, nil)
-	if err := e.svc.FacturarCobroAMano(e.ctx, bajo, false); !esError(err, dominio.ErrCobroSobreTope) {
+	if err := e.svc.FacturarCobroAMano(e.ctx, bajo, false, pin); !esError(err, dominio.ErrCobroSobreTope) {
 		t.Fatalf("sin regla con tope > 0 = %v; quiero ErrCobroSobreTope (falla cerrado)", err)
 	}
 	e.svc.ConFacturacionCobros(pub, tope, func(dinero.Centavos, dinero.Centavos) bool { return false })
 	sobre := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6202", topeFx, e.reloj.Ahora())
-	if err := e.svc.FacturarCobroAMano(e.ctx, sobre, false); err != nil {
+	if err := e.svc.FacturarCobroAMano(e.ctx, sobre, false, pin); err != nil {
 		t.Fatalf("regla espía que no exige sobre el tope: %v", err)
 	}
 	if n := len(pub.lista()); n != 1 {

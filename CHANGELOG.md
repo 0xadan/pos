@@ -3,6 +3,8 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Cambiado
+- **Facturar a mano un cobro recibido pide tu PIN** (el cajero no puede) y avisa si puede ser algo que ya anotaste a mano: mismo monto en los 7 días anteriores, o un monto parecido (10 % o $ 500) el mismo día, sea transferencia, QR o tarjeta y de cualquier cuenta. Muestra cuáles son antes de confirmar.
 ### Corregido
 - **Descuidos de las pantallas nuevas.** El precio de una oferta se reemplaza al entrar con Tab; el importador ya no cuenta como «código que cambió» al que venía sin código interno; «Sin internet» y los avisos de ARCA y de la transferencia que no apareció se dicen una sola vez; importes y textos largos ya no se cortan; porcentajes, unidades y «contraseña» escritos como en el resto.
 - **Pantallas al día y el teclado no se pierde.** Ya se puede marcar «no salió» una devolución, hacer la nota de crédito de un cobro de cuenta y facturar de nuevo una venta; «Hoy» muestra el efectivo del cajón recién al tocar «Ver»; un PIN equivocado o un cobro que falla dejan el cursor donde estaba; la búsqueda se cierra con el mouse.

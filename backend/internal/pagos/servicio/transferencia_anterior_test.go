@@ -128,10 +128,10 @@ func TestTransferenciaAnterior_FacturarAManoAvisa(t *testing.T) {
 	if c := vista[0]; c.MotivoARevisar != dominio.MotivoPagoAnotado {
 		t.Errorf("motivo = %q; quiero %q", c.MotivoARevisar, dominio.MotivoPagoAnotado)
 	}
-	if err := e.svc.FacturarCobroAMano(e.ctx, id, false); !esError(err, dominio.ErrCobroYaAnotado) || len(pub.eventos) != 0 {
+	if err := e.svc.FacturarCobroAMano(e.ctx, id, false, pin); !esError(err, dominio.ErrCobroYaAnotado) || len(pub.eventos) != 0 {
 		t.Fatalf("sin confirmar = %v con %d pedidos; quiero ErrCobroYaAnotado y ninguno", err, len(pub.eventos))
 	}
-	if err := e.svc.FacturarCobroAMano(e.ctx, id, true); err != nil || len(pub.eventos) != 1 {
+	if err := e.svc.FacturarCobroAMano(e.ctx, id, true, pin); err != nil || len(pub.eventos) != 1 {
 		t.Fatalf("confirmado = %v con %d pedidos; quiero uno", err, len(pub.eventos))
 	}
 }

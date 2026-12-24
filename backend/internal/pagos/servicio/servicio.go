@@ -90,6 +90,7 @@ type Repositorio interface {
 	CobroAbiertoPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time, antes time.Duration) (bool, error)
 	PagosTransferenciaManualPendientes(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.PagoTransferenciaManual, error)
 	DatosPagoAnotado(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.PagoAnotado, error)
+	PagosAnotadosPosibles(ctx context.Context, q db.Ejecutor, b dominio.BusquedaPagoAnotado) ([]dominio.CandidatoPagoAnotado, error)
 	VentaConOtroMonto(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) (*int64, error)
 	MarcarCobrosARevisar(ctx context.Context, tx db.Ejecutor, ids []int64) error
 	MarcarSinCobro(ctx context.Context, tx db.Ejecutor, pagoID int64, ahora time.Time) error
@@ -173,6 +174,11 @@ func (s *Servicio) ahora() time.Time {
 }
 
 func (s *Servicio) verificarPIN(ctx context.Context, pin registro.Secreto, mensajeRequerido string) (sesion.Dispositivo, int64, int64, error) {
+	return s.verificarPINPara(ctx, auditoria.AccionConfiguracionCambiada, pin, mensajeRequerido)
+}
+
+// verificarPINPara es verificarPIN anotando en un PIN rechazado la acción que se quería hacer.
+func (s *Servicio) verificarPINPara(ctx context.Context, accion string, pin registro.Secreto, mensajeRequerido string) (sesion.Dispositivo, int64, int64, error) {
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
 		return sesion.Dispositivo{}, 0, 0, ErrSinDispositivo
@@ -192,7 +198,7 @@ func (s *Servicio) verificarPIN(ctx context.Context, pin registro.Secreto, mensa
 	if s.pin == nil {
 		return sesion.Dispositivo{}, 0, 0, &dominio.Error{Codigo: dominio.CodigoFaltaDueno, Mensaje: "Falta configurar el PIN del Dueño."}
 	}
-	duenoID, err := s.pin.VerificarDueno(ctx, auditoria.AccionConfiguracionCambiada, operadorID, disp.ID, pin)
+	duenoID, err := s.pin.VerificarDueno(ctx, accion, operadorID, disp.ID, pin)
 	if err != nil {
 		return sesion.Dispositivo{}, 0, 0, err
 	}

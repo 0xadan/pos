@@ -848,3 +848,10 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Compra con bonificación (T-NUE-99, RF-41)
 - **Conectado.** Antes de guardar, el IVA se rotula «antes del descuento»; la compra guardada muestra lo que devuelve el backend.
 - `POST /api/compras` y `POST /api/compras/boleta/confirmar`: `iva_centavos` y `percepciones_centavos` se mandan **sobre la suma de las líneas** (como hoy); con `descuento_centavos`, el backend los guarda en proporción a lo que se paga. La pantalla que muestre el desglose antes de guardar tiene que aplicar la misma proporción (o mostrar el de la respuesta).
+
+## Facturar un cobro recibido: PIN y aviso con candidatos (T-NUE-101, RF-81, RN-21, RN-23)
+- **Backend hecho; falta conectar en pantalla** (propuesta 0116, ADR 0111). Solo el Dueño: el Cajero recibe 403 `sin_permiso` (la pantalla no le muestra «Facturar»).
+- `POST /api/cobros-recibidos/{id}/facturar` `{pin?, confirmar?}` → 200 `{ok:true}`. Sin `pin` vale solo con el Dueño verificado.
+- Errores: 409 `pin_requerido`; 403 `pin_incorrecto`; 400 `pin_formato`; 429/bloqueo como en el resto de las acciones con PIN; 404 `no_existe`; 400 `datos_invalidos`; 409 `pago_anotado` y los de antes (rubro, tope).
+- 409 `pago_anotado`: `{error: {codigo, mensaje, candidatos: [{pago_id, fecha_hora (RFC 3339 UTC), medio: "TRANSFERENCIA"|"QR"|"TARJETA", monto_centavos, cuenta_cobro_id|null, cuenta, venta_numero_ticket|null, cobro_de_cuenta, cliente, factura: {estado, numero|null, punto_venta}|null}]}}`. Mostrar la lista y repetir con `confirmar: true` y el PIN.
+- La llamada actual de la pantalla (`{confirmar}` sin PIN) deja de andar hasta conectar el PIN.

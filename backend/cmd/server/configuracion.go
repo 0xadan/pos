@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -71,8 +72,8 @@ func seccionCobrosRecibidos(vigente *atomic.Pointer[pagosdominio.ConfigCobrosRec
 		Nombre:     "cobros_recibidos",
 		Archivo:    "cobros_recibidos.json",
 		PorDefecto: porDefecto,
-		Validar: func(_, nuevo []byte) ([]byte, error) {
-			c, err := pagos.DecodificarConfigCobrosRecibidos(nuevo)
+		Validar: func(anterior, nuevo []byte) ([]byte, error) {
+			c, err := pagos.DecodificarConfigCobrosRecibidos(conLoAnterior(anterior, nuevo))
 			if err != nil {
 				return nil, err
 			}
@@ -184,4 +185,23 @@ func seccionRecargosCuotas(svcPOS *pos.Servicio, dir string) (configuracion.Secc
 			return nil
 		},
 	}, err
+}
+
+// conLoAnterior completa las claves que el pedido no manda con las que ya estaban (la pantalla edita solo el
+// intervalo y no tiene que volver el margen de aviso a sus valores por defecto). Ante un JSON raro devuelve nuevo.
+func conLoAnterior(anterior, nuevo []byte) []byte {
+	var a, n map[string]json.RawMessage
+	if json.Unmarshal(anterior, &a) != nil || json.Unmarshal(nuevo, &n) != nil || n == nil {
+		return nuevo
+	}
+	for k, v := range a {
+		if _, ok := n[k]; !ok && (k == "monto_cercano_pb" || k == "monto_cercano_centavos") {
+			n[k] = v
+		}
+	}
+	b, err := json.Marshal(n)
+	if err != nil {
+		return nuevo
+	}
+	return b
 }

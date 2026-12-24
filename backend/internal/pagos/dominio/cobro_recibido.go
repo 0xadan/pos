@@ -169,17 +169,32 @@ const (
 // ConfigCobrosRecibidos configura el monitoreo periódico de cobros recibidos (RF-80).
 type ConfigCobrosRecibidos struct {
 	IntervaloS int `json:"intervalo_s"`
+	// Cuánto puede diferir un pago anotado a mano el mismo día para avisar al «Facturar»: el mayor de los dos (ver
+	// MargenMontoCercano). Los dos en 0 = solo el monto igual.
+	MontoCercanoPB       int64           `json:"monto_cercano_pb"`
+	MontoCercanoCentavos dinero.Centavos `json:"monto_cercano_centavos"`
 }
+
+// Valores por defecto del monto «cercano»: 10 % o $ 500.
+const (
+	MontoCercanoPBPorDefecto                       = 1_000
+	MontoCercanoCentavosPorDefecto dinero.Centavos = 50_000
+	maxMontoCercanoCentavos        dinero.Centavos = 10_000_000_000
+)
 
 // ConfigCobrosRecibidosPorDefecto devuelve la configuración inicial (30 s).
 func ConfigCobrosRecibidosPorDefecto() ConfigCobrosRecibidos {
-	return ConfigCobrosRecibidos{IntervaloS: MinIntervaloCobrosS}
+	return ConfigCobrosRecibidos{IntervaloS: MinIntervaloCobrosS,
+		MontoCercanoPB: MontoCercanoPBPorDefecto, MontoCercanoCentavos: MontoCercanoCentavosPorDefecto}
 }
 
 // ValidarConfigCobrosRecibidos exige un intervalo entre 30 y 60 segundos.
 func ValidarConfigCobrosRecibidos(c ConfigCobrosRecibidos) error {
 	if c.IntervaloS < MinIntervaloCobrosS || c.IntervaloS > MaxIntervaloCobrosS {
 		return DatosInvalidos("Elegí un intervalo entre 30 y 60 segundos.")
+	}
+	if c.MontoCercanoPB < 0 || c.MontoCercanoPB > 10_000 || c.MontoCercanoCentavos < 0 || c.MontoCercanoCentavos > maxMontoCercanoCentavos {
+		return DatosInvalidos("El margen de monto para avisar no es válido.")
 	}
 	return nil
 }

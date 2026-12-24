@@ -635,6 +635,9 @@ func (s *Servicio) CorrerPollerCobros(ctx context.Context, ticks <-chan time.Tim
 
 type configCobrosJSON struct {
 	IntervaloS *int `json:"intervalo_s"`
+	// Opcionales: un archivo anterior no los tiene y vale el valor por defecto.
+	MontoCercanoPB       *int64 `json:"monto_cercano_pb,omitempty"`
+	MontoCercanoCentavos *int64 `json:"monto_cercano_centavos,omitempty"`
 }
 
 // CargarConfigCobrosRecibidos lee config/cobros_recibidos.json (sin archivo devuelve 30 s).
@@ -667,7 +670,14 @@ func DecodificarConfigCobrosRecibidos(b []byte) (dominio.ConfigCobrosRecibidos, 
 	if cj.IntervaloS == nil {
 		return dominio.ConfigCobrosRecibidos{}, errors.New("falta intervalo_s")
 	}
-	c := dominio.ConfigCobrosRecibidos{IntervaloS: *cj.IntervaloS}
+	c := dominio.ConfigCobrosRecibidosPorDefecto()
+	c.IntervaloS = *cj.IntervaloS
+	if cj.MontoCercanoPB != nil {
+		c.MontoCercanoPB = *cj.MontoCercanoPB
+	}
+	if cj.MontoCercanoCentavos != nil {
+		c.MontoCercanoCentavos = dinero.Centavos(*cj.MontoCercanoCentavos)
+	}
 	if err := dominio.ValidarConfigCobrosRecibidos(c); err != nil {
 		return dominio.ConfigCobrosRecibidos{}, err
 	}
@@ -679,7 +689,8 @@ func SerializarConfigCobrosRecibidos(c dominio.ConfigCobrosRecibidos) ([]byte, e
 	if err := dominio.ValidarConfigCobrosRecibidos(c); err != nil {
 		return nil, err
 	}
-	b, err := json.MarshalIndent(configCobrosJSON{IntervaloS: &c.IntervaloS}, "", "  ")
+	b, err := json.MarshalIndent(configCobrosJSON{IntervaloS: &c.IntervaloS,
+		MontoCercanoPB: &c.MontoCercanoPB, MontoCercanoCentavos: (*int64)(&c.MontoCercanoCentavos)}, "", "  ")
 	if err != nil {
 		return nil, err
 	}
@@ -775,12 +786,6 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 			}
 		}
 	}
-}
-
-// pagoYaAnotado: hay un pago anotado a mano, sin unir, que puede ser este cobro. Facturarlo puede dar dos facturas (RN-23.3).
-func (s *Servicio) pagoYaAnotado(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) (bool, error) {
-	p, err := s.pagoAnotadoDe(ctx, q, c)
-	return p != nil, err
 }
 
 // pagoAnotadoDe devuelve el primer pago anotado a mano que puede ser el cobro; nil si no hay.

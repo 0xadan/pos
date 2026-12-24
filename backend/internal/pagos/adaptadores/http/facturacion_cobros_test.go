@@ -4,7 +4,7 @@
 //	     -> 200 {"cuenta":{"id","facturar_automatico":bool,"facturar_desde":ISO|null,"rubro_id":int|null},"sin_cambios":bool}
 //	     403 pin_incorrecto · 400 datos_invalidos (activar sin rubro, rubro no habilitado en CUIT_RUBRO, cuenta sin MP) · 404 no_existe
 //	     GET /api/cuentas-cobro suma facturar_automatico, facturar_desde y rubro_id (sin secretos).
-//	POST /api/cobros-recibidos/{id}/facturar        (sin PIN) -> 200 {"ok":true}; 400 datos_invalidos (vinculado, sin rubro, estado)
+//	POST /api/cobros-recibidos/{id}/facturar        {"pin":"…","confirmar":bool} -> 200 {"ok":true}; 409 pin_requerido / pago_anotado; 400 datos_invalidos (vinculado, sin rubro, estado)
 //	POST /api/cobros-recibidos/{id}/no-es-venta     (sin PIN) -> 200 {"cobro":{...,"estado":"NoEsVenta"}}
 //	POST /api/cobros-recibidos/{id}/volver-a-revisar (sin PIN) -> 200 {"cobro":{...,"estado":"ARevisar"}}; transición no permitida -> 409
 //	GET  /api/cobros-recibidos suma por cobro "comprobante" ({"estado","numero"}|null) y "motivo_a_revisar" (string|null);
@@ -116,14 +116,20 @@ func TestHTTPCobrosFacturacion_AccionesDelCobro(t *testing.T) {
 	rc := func(id int64, accion string) string { return fmt.Sprintf("/api/cobros-recibidos/%d/%s", id, accion) }
 
 	// Sin rubro configurado en la cuenta, facturar a mano se bloquea; con rubro (activar y pausar) pasa, sin PIN.
-	a.post(rc(revisar, "facturar"), `{}`).quiere(t, http.StatusBadRequest)
+	conPIN := fmt.Sprintf(`{"pin":%q}`, pinPrueba)
+	// RN-21 (T-NUE-101): sin PIN no se factura a mano.
+	if cod := a.post(rc(revisar, "facturar"), `{}`).quiere(t, http.StatusConflict).codigoError(t); cod != "pin_requerido" {
+		t.Errorf("sin PIN: código = %q; quiero pin_requerido", cod)
+	}
+	a.post(rc(revisar, "facturar"), `{"pin":"0000"}`).quiere(t, http.StatusForbidden)
+	a.post(rc(revisar, "facturar"), conPIN).quiere(t, http.StatusBadRequest)
 	a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":true,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
 	a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":false,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
-	a.post(rc(revisar, "facturar"), `{}`).quiere(t, http.StatusOK)
+	a.post(rc(revisar, "facturar"), conPIN).quiere(t, http.StatusOK)
 	if n := a.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'COBRO_FACTURADO_MANUAL'`); n != 1 {
 		t.Errorf("auditorías COBRO_FACTURADO_MANUAL = %d; quiero 1", n)
 	}
-	a.post(rc(99999, "facturar"), `{}`).quiere(t, http.StatusNotFound)
+	a.post(rc(99999, "facturar"), conPIN).quiere(t, http.StatusNotFound)
 
 	r := a.post(rc(recibido, "no-es-venta"), `{}`).quiere(t, http.StatusOK)
 	var s struct {

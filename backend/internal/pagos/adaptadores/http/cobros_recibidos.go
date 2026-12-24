@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/db"
@@ -248,17 +249,58 @@ func (m *manejador) idCobroCon(w http.ResponseWriter, r *http.Request, cuerpo an
 
 func (m *manejador) facturarCobro(w http.ResponseWriter, r *http.Request) {
 	var cuerpo struct {
-		Confirmar bool `json:"confirmar"`
+		Confirmar bool             `json:"confirmar"`
+		PIN       registro.Secreto `json:"pin"`
 	}
 	id, ok := m.idCobroCon(w, r, &cuerpo)
 	if !ok {
 		return
 	}
-	if err := m.svc.FacturarCobroAMano(r.Context(), id, cuerpo.Confirmar); err != nil {
+	if err := m.svc.FacturarCobroAMano(r.Context(), id, cuerpo.Confirmar, cuerpo.PIN); err != nil {
+		if anotado, ok := errors.AsType[*dominio.PagoAnotadoError](err); ok {
+			responderPagoAnotado(w, anotado)
+			return
+		}
 		m.responderFallo(w, r, err)
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+type candidatoPagoSalida struct {
+	PagoID            int64              `json:"pago_id"`
+	FechaHora         string             `json:"fecha_hora"`
+	Medio             string             `json:"medio"`
+	MontoCentavos     int64              `json:"monto_centavos"`
+	CuentaCobroID     *int64             `json:"cuenta_cobro_id"`
+	Cuenta            string             `json:"cuenta"`
+	VentaNumeroTicket *int64             `json:"venta_numero_ticket"`
+	CobroDeCuenta     bool               `json:"cobro_de_cuenta"`
+	Cliente           string             `json:"cliente"`
+	Factura           *facturaPagoSalida `json:"factura"`
+}
+
+type facturaPagoSalida struct {
+	Estado     string `json:"estado"`
+	Numero     *int64 `json:"numero"`
+	PuntoVenta int    `json:"punto_venta"`
+}
+
+// responderPagoAnotado es el 409 pago_anotado con la lista de pagos que pueden ser el cobro.
+func responderPagoAnotado(w http.ResponseWriter, e *dominio.PagoAnotadoError) {
+	lista := make([]candidatoPagoSalida, 0, len(e.Candidatos))
+	for _, c := range e.Candidatos {
+		s := candidatoPagoSalida{PagoID: c.PagoID, FechaHora: c.Fecha.UTC().Format(time.RFC3339), Medio: c.Medio,
+			MontoCentavos: int64(c.Monto), CuentaCobroID: c.CuentaCobroID, Cuenta: c.Cuenta,
+			VentaNumeroTicket: c.VentaTicket, CobroDeCuenta: c.DeCuenta, Cliente: c.Cliente}
+		if f := c.Factura; f != nil {
+			s.Factura = &facturaPagoSalida{Estado: f.Estado, Numero: f.Numero, PuntoVenta: f.PuntoVenta}
+		}
+		lista = append(lista, s)
+	}
+	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+		"codigo": dominio.ErrCobroYaAnotado.Codigo, "mensaje": dominio.ErrCobroYaAnotado.Mensaje, "candidatos": lista,
+	}})
 }
 
 func (m *manejador) noEsVentaCobro(w http.ResponseWriter, r *http.Request) {

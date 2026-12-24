@@ -214,14 +214,14 @@ func (s *Servicio) auditarCobro(ctx context.Context, tx db.Ejecutor, disp sesion
 
 var errCobroNoExiste = dominio.NoExiste("Ese cobro no existe.")
 
-// FacturarCobroAMano pide la Factura C de un cobro recibido (RF-81): sin PIN, audita; ignora pausa y
+// FacturarCobroAMano pide la Factura C de un cobro recibido (RF-81): pide PIN del Dueño (RN-21) y audita; ignora pausa y
 // facturar_desde, no el vínculo con una venta ni el rubro. La emite el worker fiscal.
-// Si puede ser un pago ya anotado a mano, da ErrCobroYaAnotado salvo con confirmado (ADR 0085).
-func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confirmado bool) error {
+// Si puede ser un pago ya anotado a mano, da PagoAnotadoError (con los candidatos) salvo con confirmado.
+func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confirmado bool, pin registro.Secreto) error {
 	if s.pubFacturacion == nil {
 		return errors.New("pagos: facturación de cobros sin configurar")
 	}
-	disp, operadorID, err := s.contextoAuditoria(ctx)
+	disp, operadorID, duenoID, err := s.verificarPINPara(ctx, AccionCobroFacturadoManual, pin, "Ingresá el PIN del Dueño para facturar este cobro.")
 	if err != nil {
 		return err
 	}
@@ -239,12 +239,12 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
 			return dominio.ErrCobroEstado
 		}
-		ya, err := s.pagoYaAnotado(ctx, tx, c)
+		candidatos, err := s.repo.PagosAnotadosPosibles(ctx, tx, dominio.BusquedaDe(c, s.ahora(), s.configCobrosRecibidos()))
 		if err != nil {
 			return err
 		}
-		if ya && !confirmado {
-			return dominio.ErrCobroYaAnotado
+		if len(candidatos) > 0 && !confirmado {
+			return &dominio.PagoAnotadoError{Candidatos: candidatos}
 		}
 		cuenta, ok, err := s.repo.ObtenerCuenta(ctx, tx, c.CuentaCobroID)
 		if err != nil {
@@ -263,10 +263,21 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		if err := s.publicarFacturacionCobro(ctx, tx, cobroID, true); err != nil {
 			return err
 		}
-		return s.auditarCobro(ctx, tx, disp, operadorID, AccionCobroFacturadoManual, cobroID, map[string]any{
-			"cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
-			"pago_anotado": ya, "pedido": true, // se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
+		pagos := make([]int64, 0, len(candidatos))
+		for _, p := range candidatos {
+			pagos = append(pagos, p.PagoID)
+		}
+		entID := cobroID
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: operadorID, AutorizadoPor: &duenoID, DispositivoID: disp.ID,
+			Accion: AccionCobroFacturadoManual, Entidad: entidadCobroRecibido, EntidadID: &entID,
+			Detalle: map[string]any{
+				"cobro_recibido_id": cobroID, "cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
+				// se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
+				"pago_anotado": len(candidatos) > 0, "pagos_posibles": pagos, "pedido": true,
+			},
 		})
+		return err
 	})
 }
 
