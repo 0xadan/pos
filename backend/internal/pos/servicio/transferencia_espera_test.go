@@ -75,6 +75,13 @@ func (e *entornoEspera) llega(id, monto int64) {
 	if err := e.pagos.ConsultarCobrosCuenta(e.t.Context(), e.cuentaT); err != nil {
 		e.t.Fatal(err)
 	}
+	// La factura automática la pide el Cierre Z (ADR 0114): acá se pide enseguida, con los tickets como están.
+	if err := e.base.EnTransaccion(conCaja(e.t), func(tx db.Ejecutor) error {
+		_, err := e.pagos.PedirFacturasDelCierre(conCaja(e.t), tx)
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
 	e.drenar()
 }
 

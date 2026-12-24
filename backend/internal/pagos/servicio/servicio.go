@@ -98,6 +98,7 @@ type Repositorio interface {
 	FacturasPedidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error)
 	TicketsSinCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, desde, antesDe time.Time) ([]dominio.TicketEsperando, error)
 	RetenerPorTicket(ctx context.Context, tx db.Ejecutor, cobroID int64, tickets []dominio.TicketEsperando, ahora time.Time) error
+	TicketsPorCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, antesDe time.Time) ([]dominio.TicketEsperando, error)
 	TicketsDelCobro(ctx context.Context, q db.Ejecutor, cobroID int64) ([]dominio.TicketEsperando, error)
 	CobrosParaLaCaja(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]dominio.CobroRecibido, error)
 	CobroPorIDExterno(ctx context.Context, q db.Ejecutor, idExterno string) (dominio.CobroRecibido, bool, error)

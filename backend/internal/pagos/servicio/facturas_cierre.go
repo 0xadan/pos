@@ -57,7 +57,7 @@ func (s *Servicio) dudaDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRec
 		return porAnotado, nil
 	}
 	// Cualquier ticket sin cobrar con ese monto, haya llegado el cobro antes o después.
-	tickets, err := s.repo.TicketsSinCobrar(ctx, q, c.Monto, time.Time{}, s.ahora().Add(time.Millisecond))
+	tickets, err := s.repo.TicketsPorCobrar(ctx, q, c.Monto, s.ahora().Add(time.Millisecond))
 	if err != nil || len(tickets) > 0 {
 		return duda{motivo: dominio.MotivoTicketEnEspera, tickets: tickets}, err
 	}
@@ -251,7 +251,8 @@ func (s *Servicio) VistaPreviaCierre(ctx context.Context) (dominio.VistaCierre, 
 				sinFactura = append(sinFactura, c)
 			}
 		}
-		s.completarMotivos(ctx, q, sinFactura, activas)
+		// El motivo se calcula solo para los que se van a listar: los viejos sin resolver se acumulan.
+		s.completarMotivos(ctx, q, sinFactura[:min(len(sinFactura), maxCobrosVista)], activas)
 		for _, c := range sinFactura {
 			var anotados []dominio.CandidatoPagoAnotado
 			if c.MotivoARevisar == dominio.MotivoPagoAnotado {
