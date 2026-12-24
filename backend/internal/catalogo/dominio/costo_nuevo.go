@@ -37,12 +37,15 @@ func SubaPendiente(historial []HistorialPrecio) (SubaDeCosto, bool) {
 	return s, !s.Compra.IsZero() && s.Nuevo > s.Anterior
 }
 
-// PrecioConElMismoMargen lleva el precio en la proporción de la suba del costo y lo redondea hacia arriba
-// al múltiplo (RF-40).
+// PrecioConElMismoMargen lleva el precio en la proporción de la suba del costo (al centavo) y lo redondea
+// al múltiplo más cercano; si el costo subió, el precio no queda igual ni más bajo (RF-40).
 func PrecioConElMismoMargen(precio, anterior, nuevo, multiplo dinero.Centavos) (dinero.Centavos, error) {
-	p, err := dinero.MultiplicarDividirHaciaArriba(int64(precio), int64(nuevo), int64(anterior))
+	p, err := dinero.MultiplicarDividir(int64(precio), int64(nuevo), int64(anterior))
 	if err != nil {
 		return 0, err
+	}
+	if nuevo > anterior {
+		return dinero.RedondearPrecioDeSuba(dinero.Centavos(p), precio, multiplo)
 	}
 	return dinero.RedondearPrecio(dinero.Centavos(p), multiplo)
 }

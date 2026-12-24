@@ -1,8 +1,9 @@
-// RF-13 RF-40 @PC-1 HU-06 "Precio redondeado hacia arriba al múltiplo"
+// RF-13 RF-40 @PC-1 HU-06 "Precio redondeado al múltiplo más cercano"
 // (T-PC1-20, 02-plan.md "Diseño > Aumento masivo" y "Costo + margen",
 // hueco 7): cálculo del aumento masivo y del precio desde el costo.
 // % → base + AplicarPorcentaje(base, pb) (al centavo, mitad lejos de cero) y
-// después RedondearPrecio hacia arriba al múltiplo; $ → base + valor, sin
+// después RedondearPrecio al múltiplo más cercano (una suba nunca queda igual
+// ni más baja); $ → base + valor, sin
 // redondeo. Solo aumentos positivos: pb 1..1.000.000, importe > 0.
 //
 // Contrato que asumen estas pruebas (catalogo/dominio):
@@ -64,9 +65,15 @@ func TestCalcularAumento(t *testing.T) {
 		{"múltiplo 0: sin redondeo", 100_000, porcentaje(1300), 0, 113_000},
 		{"% al centavo mitad lejos de cero: 33.335 × 10% = 3.333,5 → 3.334", 33_335, porcentaje(1000), 0, 36_669},
 		{"% al centavo: 33.334 × 10% = 3.333,4 → 3.333", 33_334, porcentaje(1000), 0, 36_667},
-		// 1.005 × 10% = 100,5 → 101 → 1.106 → múltiplo 5 → 1.110 (truncando
-		// daría 1.105, que ya es múltiplo): el centavo se redondea antes.
-		{"redondeo al centavo antes del múltiplo", 1005, porcentaje(1000), 5, 1110},
+		// 1.005 × 10% = 100,5 → 101 → 1.106 → múltiplo 4 → 1.108 (truncando
+		// daría 1.105 → 1.104): el centavo se redondea antes.
+		{"redondeo al centavo antes del múltiplo", 1005, porcentaje(1000), 4, 1108},
+		{"CP-43: baja al más cercano: +12% sobre $1.000 → $1.100", 100_000, porcentaje(1200), 5000, 110_000},
+		{"una suba no vuelve al precio anterior: +2% sobre $1.000 → $1.050", 100_000, porcentaje(200), 5000, 105_000},
+		{"una suba no queda más baja: +1% sobre $1.060 → $1.100", 106_000, porcentaje(100), 5000, 110_000},
+		{"una baja no sube: -2% sobre $1.000 queda igual", 100_000, porcentaje(-200), 5000, 100_000},
+		{"una baja no sube: -1% sobre $1.040 queda igual", 104_000, porcentaje(-100), 5000, 104_000},
+		{"baja al más cercano: -10% sobre $1.130 → $1.000", 113_000, porcentaje(-1000), 5000, 100_000},
 		{"$ no redondea: +$50,50 sobre $1.000 = $1.050,50", 100_000, importe(5050), 5000, 105_050},
 		{"precio_kg: +10% sobre $12.000/kg = $13.200/kg", 1_200_000, porcentaje(1000), 5000, 1_320_000},
 		{"precio_kg: +13% sobre $12.345/kg = 1.394.985 → 1.395.000", 1_234_500, porcentaje(1300), 5000, 1_395_000},
@@ -115,8 +122,8 @@ func TestCalcularAumento_Errores(t *testing.T) {
 	}{
 		{"$ pasa de int64", math.MaxInt64 - 10, importe(100), 0},
 		{"% pasa de int64", math.MaxInt64 / 2, porcentaje(dominio.MaxAumentoPB), 0},
-		// 9.222.449.791.875.588.243 + 0,01% = MaxInt64 − 5, que no es múltiplo de 5.000.
-		{"el múltiplo pasa de int64", 9_222_449_791_875_588_243, porcentaje(1), 5000},
+		// 9.222.449.791.875.588.243 + 0,01% = MaxInt64 − 5, que sube al múltiplo de 10.000.
+		{"el múltiplo pasa de int64", 9_222_449_791_875_588_243, porcentaje(1), 10_000},
 	}
 	for _, c := range desbordes {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -165,7 +172,7 @@ func TestPedidoAumento_Validar(t *testing.T) {
 }
 
 // RF-40 (decisión 9, margen = recargo sobre el costo): precio = costo ×
-// (1 + margen/10000), al centavo, y hacia arriba al múltiplo.
+// (1 + margen/10000), al centavo, y al múltiplo más cercano.
 func TestPrecioDesdeCosto(t *testing.T) {
 	casos := []struct {
 		nombre              string
@@ -173,7 +180,8 @@ func TestPrecioDesdeCosto(t *testing.T) {
 		want                int64
 	}{
 		{"$800 + 30% = $1.040 → $1.050", 80_000, 3000, 5000, 105_000},
-		{"margen 0: solo redondeo", 80_001, 0, 5000, 85_000},
+		{"margen 0: solo redondeo", 80_001, 0, 5000, 80_000},
+		{"RF-40: $110 → $100", 11_000, 0, 5000, 10_000},
 		{"ya múltiplo", 100_000, 2000, 5000, 120_000},
 		{"múltiplo 0: sin redondeo", 80_000, 3333, 0, 106_664},
 		{"al centavo mitad lejos de cero: 1.005 × 10% = 100,5 → 101", 1005, 1000, 0, 1106},
@@ -191,5 +199,16 @@ func TestPrecioDesdeCosto(t *testing.T) {
 	}
 	if _, err := dominio.PrecioDesdeCosto(math.MaxInt64-10, 3000, 0); !errors.Is(err, dinero.ErrDesborde) {
 		t.Errorf("desborde: err = %v; quiero dinero.ErrDesborde", err)
+	}
+}
+
+// RF-40 (ADR 0110): con un redondeo elegido, un aumento en $ tampoco queda igual.
+func TestCalcularAumento_ImporteConRedondeoElegido(t *testing.T) {
+	m := dinero.Centavos(5000)
+	p := importe(1000)
+	p.Multiplo = &m
+	got, err := dominio.CalcularAumento(100_000, p, 0)
+	if err != nil || got != 105_000 {
+		t.Errorf("+$10 sobre $1.000 = %d, %v; quiero 105000", got, err)
 	}
 }

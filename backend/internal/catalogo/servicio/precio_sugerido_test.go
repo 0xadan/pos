@@ -1,7 +1,7 @@
 // RF-40 (T-DIS-13): «Calcular» con el margen propio. PrecioSugerido acepta un
 // margen opcional en puntos básicos que gana sobre el de la categoría; sin
 // margen usa el de la categoría como antes. Siempre costo + margen como
-// recargo sobre el costo, redondeado hacia arriba al múltiplo ($50 acá).
+// recargo sobre el costo, redondeado al múltiplo más cercano ($50 acá).
 //
 //	func (*Servicio) PrecioSugerido(ctx, costo dinero.Centavos, categoriaID int64, margen *dinero.PuntosBasicos) (SugerenciaPrecio, error)
 //	servicio.MargenSugeridoMaxPB = 100_000 (1.000 %)
@@ -29,9 +29,9 @@ func TestPrecioSugerido_MargenPropio_RF40(t *testing.T) {
 	}{
 		{"sin margen propio: el de la categoría", 80_000, ta.bebidas, nil, 105_000, 3000, ""},
 		{"margen propio gana sobre la categoría", 80_000, ta.bebidas, pb(5000), 120_000, 5000, ""},
-		// $800 + 40,10 % = $1.120,80 → hacia arriba a $1.150 (al más cercano sería $1.100).
-		{"redondea siempre hacia arriba", 80_000, ta.bebidas, pb(4010), 115_000, 4010, ""},
-		{"margen 0: el costo redondeado", 80_010, ta.bebidas, pb(0), 85_000, 0, ""},
+		// $800 + 40,10 % = $1.120,80 → al más cercano, $1.100 (ya no sube a $1.150).
+		{"redondea al más cercano", 80_000, ta.bebidas, pb(4010), 110_000, 4010, ""},
+		{"margen 0: el costo redondeado", 80_010, ta.bebidas, pb(0), 80_000, 0, ""},
 		{"margen propio sin categoría", 80_000, 0, pb(2500), 100_000, 2500, ""},
 		{"margen propio con categoría que no existe", 80_000, 99_999, pb(2500), 100_000, 2500, ""},
 		{"tope 1.000 %", 80_000, 0, pb(100_000), 880_000, 100_000, ""},
@@ -69,14 +69,14 @@ func TestPrecioSugerido_MargenPropio_RF40(t *testing.T) {
 	}
 }
 
-// RF-40: el ejemplo de la ficha: costo final $1.936 + 35 % = $2.613,60 → $2.650 (+$36,40).
+// RF-40: el ejemplo de la ficha: costo final $1.936 + 35 % = $2.613,60 → $2.600 (−$13,60).
 func TestPrecioSugerido_Desglose_RF40(t *testing.T) {
 	ta := nuevaTiendaAumento(t)
 	s, err := ta.svc.PrecioSugerido(t.Context(), 193_600, 0, pb(3500))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.MargenCentavos != 67_760 || s.SinRedondearCentavos != 261_360 || s.RedondeoCentavos != 3_640 || s.PrecioCentavos != 265_000 {
+	if s.MargenCentavos != 67_760 || s.SinRedondearCentavos != 261_360 || s.RedondeoCentavos != -1_360 || s.PrecioCentavos != 260_000 {
 		t.Errorf("desglose = %+v", s)
 	}
 }

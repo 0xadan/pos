@@ -20,8 +20,9 @@ export function margenPorcentaje(precioCentavos: number, costoFinal: number): nu
   return Math.floor(((precioCentavos - costoFinal) * 100 + Math.floor(costoFinal / 2)) / costoFinal)
 }
 
-/** Precio de venta para un margen en %: sube al peso entero (los precios calculados redondean hacia arriba). */
+/** Precio de venta para un margen en %: al peso entero más cercano (mitad hacia arriba), como mínimo $1. */
 export function precioDesdeMargen(costoFinal: number, margenPct: number): number {
-  const centavos = Math.ceil((costoFinal * (100 + margenPct)) / 100)
-  return Math.ceil(centavos / 100) * 100
+  const centesimos = costoFinal * (100 + margenPct) // diezmilésimas de peso
+  if (centesimos <= 0) return 0
+  return Math.max(1, Math.floor((centesimos + 5_000) / 10_000)) * 100
 }

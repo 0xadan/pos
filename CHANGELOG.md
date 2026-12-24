@@ -3,6 +3,9 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Cambiado
+- **El redondeo de precios va al más cercano, no siempre hacia arriba.** Con $50: $110 queda en $100 y $165 en $150 (la mitad exacta sube, y ningún precio queda en $0). Si subís precios, el redondeo nunca los deja iguales ni más bajos. Los precios que ya están guardados no se recalculan: vale para los próximos cálculos.
+
 ### Corregido
 - **Descuidos de las pantallas nuevas.** El precio de una oferta se reemplaza al entrar con Tab; el importador ya no cuenta como «código que cambió» al que venía sin código interno; «Sin internet» y los avisos de ARCA y de la transferencia que no apareció se dicen una sola vez; importes y textos largos ya no se cortan; porcentajes, unidades y «contraseña» escritos como en el resto.
 - **Pantallas al día y el teclado no se pierde.** Ya se puede marcar «no salió» una devolución, hacer la nota de crédito de un cobro de cuenta y facturar de nuevo una venta; «Hoy» muestra el efectivo del cajón recién al tocar «Ver»; un PIN equivocado o un cobro que falla dejan el cursor donde estaba; la búsqueda se cierra con el mouse.

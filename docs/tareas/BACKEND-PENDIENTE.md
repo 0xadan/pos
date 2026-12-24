@@ -399,7 +399,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 **Backend hecho. Conectado (fidelidad).**
 
-- `POST /api/catalogo/precio-sugerido` (mismo cuerpo y permisos que hasta ahora) suma a la respuesta `margen_centavos` («Margen 35 % + $677,60»), `sin_redondear_centavos` («daba $2.613,60») y `redondeo_centavos` («+ $36,40»). `multiplo_centavos` es el «a $50». Siempre: costo + margen = sin redondear; sin redondear + redondeo = `precio_centavos`.
+- `POST /api/catalogo/precio-sugerido` (mismo cuerpo y permisos que hasta ahora) suma a la respuesta `margen_centavos` («Margen 35 % + $677,60»), `sin_redondear_centavos` («daba $2.613,60») y `redondeo_centavos` («+ $36,40»). `multiplo_centavos` es el «a $50». Siempre: costo + margen = sin redondear; sin redondear + redondeo = `precio_centavos`. Desde T-NUE-100 (ADR 0110) se redondea al más cercano y `redondeo_centavos` puede ser negativo.
 - Las filas «Costo / IVA / Costo final» salen de `POST /api/catalogo/costo-con-impuestos` (la ruta que ya usa la ficha).
 
 ## «Impuestos del costo»: otros impuestos como porcentaje libre (T-NUE-26, RF-92)

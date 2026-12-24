@@ -123,3 +123,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0112 | El PIN no se repite entre usuarios activos (RF-26) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-95 |
 | 0113 | Seguimiento de la etapa: factura a pedido del cobro de cuenta en efectivo, 7.2 y 7.4 con las migraciones 0079 a 0102, conciliación, códigos de auditoría y ajustes de RF-07, RF-12, RF-22, RF-26, RF-53, RF-87, RF-89, RF-93 y 10.5 (RN-01, RN-04, RN-21) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-14 a T-NUE-95 |
 | 0114 | Qué vuelve a ser facturable tras una Nota de Crédito (RF-38, RN-04) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.26 | T-NUE-97 |
+| 0115 | El precio calculado se redondea al múltiplo más cercano (RF-40, CP-43, HU-06) | aprobada por el Dueño (2026-12-24); pendiente de aplicar al maestro | T-NUE-100 |

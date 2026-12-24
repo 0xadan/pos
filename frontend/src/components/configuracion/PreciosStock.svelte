@@ -91,12 +91,12 @@
     return salida
   }
 
-  // «Redondear los precios calculados»: no, o hacia arriba a $10 / $50 / $100. Un valor guardado distinto se suma.
+  // «Redondear los precios calculados»: no, o al más cercano de a $10 / $50 / $100. Un valor guardado distinto se suma.
   const BASE_REDONDEO = [0, 1000, 5000, 10000]
   const opcionesRedondeo = $derived.by(() => {
     const guardado = Number(flags.valores.redondeo_precio_multiplo_centavos)
     const todos = BASE_REDONDEO.includes(guardado) || !Number.isFinite(guardado) ? BASE_REDONDEO : [...BASE_REDONDEO, guardado].sort((x, y) => x - y)
-    return todos.map((c) => ({ id: String(c), nombre: c === 0 ? 'No redondear' : `Hacia arriba, a $${centavosAEntrada(c)}` }))
+    return todos.map((c) => ({ id: String(c), nombre: c === 0 ? 'No redondear' : `Al más cercano, de a $${centavosAEntrada(c)}` }))
   })
   const margenMinimo = $derived(Number(flags.valores.oferta_margen_minimo_pb ?? 1500))
 
