@@ -1,4 +1,4 @@
-// T-PC6-04, tanda 4 (RF-19, RN-05; boceto ConfigOpcionesStock): «Control de stock» pasa a «Se pueden cambiar».
+// T-PC6-04, tanda 4 (RF-19, RN-05): «Control de stock» pasa a «Se pueden cambiar».
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import PreciosStock from './PreciosStock.svelte'

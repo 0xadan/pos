@@ -250,9 +250,12 @@ test('venta cruzada: la tarjeta con el texto del backend, un solo «mostrado», 
     await llenarDisparadores(page, d)
     await expect(tarjeta(page)).toBeVisible()
     // RF-84: el texto sale del backend tal cual (`aviso.texto`).
-    const backend = (await (await page.request.get('/api/caja/ofertas/aviso')).json()) as { aviso: { texto: string; oferta_id: number } }
+    const backend = (await (await page.request.get('/api/caja/ofertas/aviso')).json()) as { aviso: { texto: string; motivo: string; oferta_id: number } }
     expect(backend.aviso.texto).not.toBe('')
     await expect(page.getByTestId('cruzada-texto')).toHaveText(backend.aviso.texto)
+    // C-Venta: al lado va el motivo («Oferta porque lleva …»), también del backend.
+    expect(backend.aviso.motivo).toMatch(/^Oferta porque lleva /)
+    await expect(page.getByTestId('cruzada-motivo')).toHaveText(backend.aviso.motivo)
     // «No suena» (ni error ni ok) y el foco sigue en el código para el lector.
     expect(await tonosError(page)).toBe(errorAntes)
     expect(await tonosOk(page)).toBe(okAntes)

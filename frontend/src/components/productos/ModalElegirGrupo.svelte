@@ -1,5 +1,5 @@
 <script lang="ts">
-  // «Sumar a un grupo de precio» (RF-93, bocetos 07 y 07b): buscador de grupos, lista (nombre, «N productos», precio) y
+  // «Sumar a un grupo de precio» (RF-93): buscador de grupos, lista (nombre, «N productos», precio) y
   // «+ Crear grupo nuevo», que muestra el nombre del grupo nuevo (arranca con lo que se buscó) y el pie «Crear grupo y
   // sumar». Elegir o crear lo resuelve quien lo abre (ficha: llama a la API; alta: lo guarda para crear el producto).
   import { onDestroy, onMount, tick } from 'svelte'

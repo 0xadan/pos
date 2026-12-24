@@ -2,9 +2,9 @@
   // Configuración (#/configuracion/<sección>, sin tecla): cada cambio pide el PIN del
   // Dueño y lo valida el backend (RN-21, RNF-10). El lector acá no hace nada
   // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 17 secciones en cuatro grupos
-  // (T-DIS-10, propuesta 0057: «Opciones» se repartió por tema), una por vez, con la sub-navegación del lienzo; la sección vive en la ruta (lib/gestion).
+  // (T-DIS-10, propuesta 0057: «Opciones» se repartió por tema), una por vez, con la sub-navegación a la izquierda; la sección vive en la ruta (lib/gestion).
   // T-PC4-02 tanda 4: «Usuarios» (solo con el Dueño verificado) y, con un Cajero, sin Usuarios, Facturación ni Tope anual.
-  // Carril C: cada sección como su boceto (SeccionConfig); el alta de cuentas en CuentaEditar; la edición, en la ficha de «Cuentas de cobro».
+  // Carril C: cada sección va en SeccionConfig; el alta de cuentas en CuentaEditar; la edición, en la ficha de «Cuentas de cobro».
   import { onMount, tick, untrack } from 'svelte'
   import Atajos from '../components/configuracion/Atajos.svelte'
   import BackupDrive from '../components/configuracion/BackupDrive.svelte'

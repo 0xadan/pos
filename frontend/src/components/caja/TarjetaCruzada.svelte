@@ -1,7 +1,6 @@
 <script lang="ts">
   // Oferta sugerida (RF-84; C-Venta): aviso informativo sobre las acciones del ticket. El texto y el motivo los
-  // arma el backend. No suena y ningún
-  // control toma el foco (RN-15): el lector sigue yendo al ticket.
+  // arma el backend. No suena y ningún control toma el foco (RN-15): el lector sigue yendo al ticket.
   import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
 

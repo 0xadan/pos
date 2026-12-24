@@ -102,7 +102,7 @@ export function mezclarFilas(filas: FilaGenerico[], previos: Generico[], nuevos:
   })
 }
 
-// --- T-DIS-06 carril C: textos e insignias del lienzo Configuracion y de los bocetos (LEEME-2). ---
+// --- T-DIS-06 carril C: textos e insignias. ---
 
 export type TonoInsigniaConfig = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
 export interface InsigniaConfig {

@@ -79,8 +79,16 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0089 | Difundir ofertas: pieza con varias, texto propuesto por la IA (lista blanca, cupo del asistente), diseños guardados y «Armar oferta con estos»; migraciones `0070` y `0071` | aceptada (2026-12-23) | T-PC6-22 |
 | 0091 | Volver a pendiente un pago de la agenda: fila nueva que reemplaza al pagado, sin tocar el candado (`0078_pago_reapertura.sql`) | aceptada (2026-12-23) | T-NUE-08 |
 | 0092 | Diagnóstico en pantalla: chequeos de solo lectura y estado ya conocido, sin salidas de red nuevas ni pulso de cajón; se imprime en el momento (amplía el 0070) | aceptada (2026-12-23), backend | T-NUE-12 |
+| 0093 | Nota de Crédito de una venta sin devolución: con motivo y PIN, sin mover plata ni stock (amplía los ADR 0044 y 0048) | aceptada (2026-12-23) | T-NUE-40 |
+| 0094 | Salir de un cobro mixto devolviendo lo ya cobrado (cambia el 0035) | aceptada (2026-12-23, Dueño delegado) | T-NUE-17 |
+| 0095 | Buscar la foto sugerida de un producto ya guardado (cambia los ADR 0021 y 0080 en cuándo se consultan las fuentes) | aceptada (2026-12-23) | T-NUE-28 |
+| 0096 | Factura de un cobro de cuenta en efectivo (amplía los ADR 0040 y 0042) | aceptada (2026-12-23) | T-NUE-42 |
+| 0097 | Saldo a favor en la cuenta corriente (amplía los ADR 0040 y 0042) | aceptada (2026-12-23) | T-NUE-44 |
+| 0098 | Ofertas que se pisan: se guardan y la caja elige la más conveniente | aceptada (2026-12-23, delegación del Dueño) | T-NUE-33 |
 | 0099 | Destrabar un conflicto de número con el número que le dio ARCA (amplía el 0085) | aceptada (2026-12-23), backend | T-NUE-51 |
 | 0100 | Nombre corto de quien pagó y medio (QR o Point) en los cobros recibidos; se lee lo mínimo del pagador | aceptada (2026-12-23), backend | T-NUE-54 |
+| 0101 | Datos del envío del pedido y texto de WhatsApp (reemplaza el punto 5 del 0064) | aceptada (2026-12-23) | |
+| 0102 | «Esperar transferencia» en el cobro de cuenta (`espera_transferencia_cc`, migración 0085) | aceptada (2026-12-23) | T-NUE-45 |
 | 0103 | El formato de la etiqueta de balanza (`balanza_ean`) es un flag editable con dos formatos en pantalla (cambia el punto 4 del 0025) | aceptada (2026-12-23), backend | T-NUE-71 |
 | 0104 | Cobro de cuenta: la factura sale a nombre del cliente con documento (cambia el 0042 y el 0041 bajo el tope) | aceptada (2026-12-23), backend | T-NUE-84 |
 | 0105 | La clave de Mercado Pago de otro CUIT se rechaza sin guardar (cambia el 0029) | aceptada (2026-12-23), backend | T-NUE-85 |

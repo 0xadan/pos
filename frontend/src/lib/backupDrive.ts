@@ -121,7 +121,7 @@ export const MOTIVO_PIN_DESCONECTAR = { para: '', que: 'Desconectar Google Drive
 export const SONDEO_DRIVE_MS = 3000
 export const SONDEO_LISTA_MS = 5000
 
-/** Aviso de una línea (boceto BackupErrorConectar): «<b>No hay internet.</b> Probá de nuevo.». */
+/** Aviso de una línea al conectar: «<b>No hay internet.</b> Probá de nuevo.». */
 export function partirAviso(mensaje: string): { negrita: string; resto: string } {
   const i = mensaje.indexOf('. ')
   return i < 0 ? { negrita: mensaje, resto: '' } : { negrita: mensaje.slice(0, i + 1), resto: mensaje.slice(i + 2) }

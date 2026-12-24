@@ -1,4 +1,4 @@
-// Vista de la pantalla Cobros recibidos (T-DIS-06 carril D; lienzo CobrosRecibidos y bocetos CobrosRecibidos*).
+// Vista de la pantalla Cobros recibidos (T-DIS-06 carril D).
 // Lógica pura: filtros, búsqueda y textos. RF-80, RF-81, RN-23. RNF-03, RNF-04, CP-51: nunca el nombre de quien
 // paga; el detalle es el tipo de cobro y el número de operación. El backend decide y valida todo.
 import { estadoFacturacionCuenta, type CuentaFacturacion } from './cobrosFacturacion'

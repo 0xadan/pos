@@ -338,7 +338,7 @@
       return error === null
     } catch (e) {
       const m = mensajeError(e)
-      // El 400 del contrato sobre el contenido va en su campo (artboard ProductoContenidoNetoError).
+      // El 400 del contrato sobre el contenido va en su campo.
       if (m === MENSAJE_CONTENIDO_INVALIDO) errorContenido = m
       else if (id !== null && !confirmarGrupo && esConfirmarGrupo(e)) grupo.pendiente = datos
       else error = m

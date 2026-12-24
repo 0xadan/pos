@@ -113,7 +113,7 @@ describe('ficha (2.5, 2.7)', () => {
   })
 })
 
-// RF-93 (T-DIS-23, boceto 10): subtítulo y pestañas de Productos con los grupos de precio.
+// RF-93 (T-DIS-23): subtítulo y pestañas de Productos con los grupos de precio.
 describe('grupos de precio en Productos', () => {
   it('«1 grupo de precio» y «7 grupos de precio»', () => {
     expect(textoCantidadGrupos(1)).toBe('1 grupo de precio')

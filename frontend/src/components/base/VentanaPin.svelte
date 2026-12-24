@@ -38,7 +38,7 @@
     secundario?: { texto: string; onClick: () => void }
     /** Ya bloqueado al abrir (fila bloqueada de la lista): «Demasiados intentos.» y el botón con la hora. */
     bloqueadoHasta?: Date | null
-    /** Textos y avisos del dibujo Almacén: «✕ PIN incorrecto.» y el aviso ámbar «Demasiados intentos.» con la hora. */
+    /** Textos y avisos: «✕ PIN incorrecto.» y el aviso ámbar «Demasiados intentos.» con la hora. */
     formatoAlmacen?: boolean
     /** Error con que abre tras el modo directo (Dueño verificado que igual recibió un error de PIN): no abre vacía. */
     errorInicial?: ErrorPinInicial | null

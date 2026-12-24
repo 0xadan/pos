@@ -1,6 +1,6 @@
 <script lang="ts">
-  // «Probar» un modelo de etiqueta guardado (RF-15, T-PC6-21 tanda 4; bocetos EtiquetaModeloProbar, …ElegirProducto,
-  // …NoApto, …Pesable, …Predeterminado, EtiquetaModeloPrueba…): elegir el producto, ver «Qué trae» y cómo sale,
+  // «Probar» un modelo de etiqueta guardado (RF-15, T-PC6-21 tanda 4):
+  // elegir el producto, ver «Qué trae» y cómo sale,
   // «Usar siempre este modelo» e imprimir una de prueba. La clásica no se prueba con imagen: se imprime desde la cola.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'

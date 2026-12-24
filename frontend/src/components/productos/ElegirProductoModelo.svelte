@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Elegir el producto con que se prueba un modelo de etiqueta (RF-15, T-PC6-21 tanda 4; boceto
-  // EtiquetaModeloProbarElegirProducto): busca por nombre o código y lista hasta 8 con precio.
+  // Elegir el producto con que se prueba un modelo de etiqueta (RF-15, T-PC6-21 tanda 4):
+  // busca por nombre o código y lista hasta 8 con precio.
   import { onMount } from 'svelte'
   import { lineaProducto, tienePrecio } from '../../lib/etiquetaModeloMuestra'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'

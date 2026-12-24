@@ -88,7 +88,7 @@
       error = 'La categoría va de la A a la K.'
       return
     }
-    // Boceto ConfigTopeAnual: «dd/mm/aaaa» escrito, no el date nativo; a la API va AAAA-MM-DD.
+    // «dd/mm/aaaa» escrito, no el date nativo; a la API va AAAA-MM-DD.
     const desde = fechaDesdeTexto(vigencia)
     if (desde === null) {
       error = 'Ingresá la fecha desde la que vale (dd/mm/aaaa).'

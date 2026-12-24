@@ -1,4 +1,4 @@
-// Mermas y consumo interno: lógica pura de las pantallas (RF-51, CP-15, T-PC5-07). Datos del dibujo Mermas (Almacén).
+// Mermas y consumo interno: lógica pura de las pantallas (RF-51, CP-15, T-PC5-07).
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from './api'
 import fixture from './fixtures/mermas.json'

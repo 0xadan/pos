@@ -52,5 +52,5 @@ export function fuentesCodigosDe(v: unknown): FuentesCodigos {
   return { openfoodfacts: o.openfoodfacts !== false, preciosclaros: o.preciosclaros !== false }
 }
 
-/** Casilla de 24 px (boceto ConfigOpciones). */
+/** Casilla de 24 px. */
 export const CASILLA = 'm-0 size-[1.5em] flex-none accent-tinta'

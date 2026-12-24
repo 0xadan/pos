@@ -1,4 +1,4 @@
-// T-DIS-06 carril C: textos e insignias de Configuración como el lienzo y los bocetos (LEEME-2).
+// T-DIS-06 carril C: textos e insignias de Configuración.
 // RF-07 (cuentas de cobro), RF-09 (certificado), RF-11/RF-70 (tope anual), RF-47 (impresión), RNF-04 (el token no se muestra).
 import { describe, expect, it } from 'vitest'
 import type { CuentaCobro } from './cuentasApi'
@@ -57,7 +57,7 @@ describe('tarjeta de cuenta de cobro (RF-07, lienzo Configuracion)', () => {
   })
 })
 
-describe('insignia del certificado (RF-09, boceto ConfigFacturacion)', () => {
+describe('insignia del certificado (RF-09)', () => {
   it.each([
     [{ estado: 'POR_VENCER', diasRestantes: 29 }, { tono: 'aviso', texto: '! Vence en 29 días' }],
     [{ estado: 'VENCIDO', diasRestantes: 0 }, { tono: 'error', texto: '✕ Certificado vencido' }],
@@ -68,7 +68,7 @@ describe('insignia del certificado (RF-09, boceto ConfigFacturacion)', () => {
   })
 })
 
-describe('insignia del tope anual (RF-11, RF-70, boceto ConfigTopeAnual)', () => {
+describe('insignia del tope anual (RF-11, RF-70)', () => {
   it.each([
     ['sin_tope', null, { tono: 'neutra', texto: '— Sin tope' }],
     ['normal', 4550, { tono: 'neutra', texto: '45,5%' }],

@@ -1,6 +1,6 @@
 // Mermas y consumo (RF-51, CP-15, T-PC5-07). Sin DOM (Vitest corre en node): las vistas se prueban con el HTML que
 // genera Svelte en el servidor; la carga, el error único y los períodos, con lib/mermasVista.ts y lib/periodo.ts. Los
-// clics, el foco y el 201 real van en Playwright (e2e/mermas.spec.ts, tanda 3). Datos del dibujo Mermas (Almacén).
+// clics, el foco y el 201 real van en Playwright (e2e/mermas.spec.ts, tanda 3).
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
 import type { ResumenMermas } from '../../lib/mermasApi'

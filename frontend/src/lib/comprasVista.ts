@@ -1,4 +1,4 @@
-// Presentación de Compras (T-DIS-06 carril B; lienzo Compras y CompraNueva, bocetos CompraDetalle y Proveedores).
+// Presentación de Compras (T-DIS-06 carril B).
 // Puro, sin DOM. RF-65, RF-66. Los totales los calcula el backend; acá solo se suman para la tarjeta del mes.
 import type { Compra } from './comprasApi'
 import type { EstadoLista } from './lista'

@@ -1,5 +1,5 @@
-// T-DIS-06 carril B: presentación de Clientes y de la cuenta del cliente (lienzo Clientes y ClienteFicha,
-// boceto ClientesDeudores). RF-21, RF-44, RF-71, RN-22. Importes en centavos enteros.
+// T-DIS-06 carril B: presentación de Clientes y de la cuenta del cliente.
+// RF-21, RF-44, RF-71, RN-22. Importes en centavos enteros.
 import { describe, expect, it } from 'vitest'
 import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
 import { formatearPantalla } from './dinero'
@@ -166,7 +166,7 @@ describe('movimientos (4.6 y 4.7)', () => {
   })
 })
 
-describe('deudores (boceto ClientesDeudores)', () => {
+describe('deudores', () => {
   const d = (nombre: string, telefono: string | null, docNro: string | null = null): Deudor => ({
     cliente: cliente({ nombre, telefono, docNro, saldoCentavos: 100 }),
     ultimoMovimiento: '2026-12-12T16:41:00Z',

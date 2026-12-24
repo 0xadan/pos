@@ -1,7 +1,7 @@
 // «Dar de baja» (RF-51, CP-15, RN-15, T-PC5-07). Sin DOM (Vitest corre en node): el formulario se prueba con el
 // HTML que genera Svelte en el servidor (estado inicial: sin producto) y con la lógica de lib/mermasVista.ts (que
 // cubre los textos del botón, la cantidad, los motivos, los errores y el buscador). Los clics, el lector y el POST
-// real van en Playwright (e2e/mermas.spec.ts, tanda 3). Datos de los dibujos MermaBaja* (Almacén).
+// real van en Playwright (e2e/mermas.spec.ts, tanda 3).
 import { readFileSync } from 'node:fs'
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'

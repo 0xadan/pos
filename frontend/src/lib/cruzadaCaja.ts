@@ -14,7 +14,7 @@ export interface AvisoCruzada {
   ofertaId: number
   titulo: string
   texto: string
-  /** «Oferta porque lleva 2 Coca-Cola 2,25 L». El backend todavía no lo manda (lienzo 00f4). */
+  /** «Oferta porque lleva 2 Coca-Cola 2,25 L». Va al lado del texto (C-Venta). */
   motivo: string | null
   descuentoCentavos: number
   yaMostrado: boolean

@@ -1,5 +1,5 @@
-// Presentación de Clientes y de la cuenta del cliente (T-DIS-06 carril B; lienzo Clientes y ClienteFicha, boceto
-// ClientesDeudores). Puro, sin DOM. RF-21, RF-44, RF-71, RN-22. Los importes y el saldo corrido los calcula el
+// Presentación de Clientes y de la cuenta del cliente (T-DIS-06 carril B).
+// Puro, sin DOM. RF-21, RF-44, RF-71, RN-22. Los importes y el saldo corrido los calcula el
 // backend (centavos enteros); acá solo se suman para las tarjetas de resumen y se les da formato.
 import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
 import { formatearPantalla } from './dinero'

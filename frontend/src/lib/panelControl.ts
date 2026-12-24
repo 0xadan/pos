@@ -1,4 +1,4 @@
-// Textos y reglas del panel Control (RF-45, HU-15 @PC-6; dibujos Almacén ControlPrecios*). Puro: sin DOM ni red.
+// Textos y reglas del panel Control (RF-45, HU-15 @PC-6). Puro: sin DOM ni red.
 // Las subpestañas van por datos: «Eventos» (el informe de control, la que abre), «Auditoría» y «Precios desactualizados».
 import { formatearPantalla } from './dinero'
 import type { TipoFila } from './preciosDesactualizadosApi'

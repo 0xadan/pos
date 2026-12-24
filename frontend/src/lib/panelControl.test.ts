@@ -1,4 +1,4 @@
-// HU-15 @PC-6 (parte de precio), RF-45: textos y reglas del panel Control (dibujos Almacén ControlPrecios*).
+// HU-15 @PC-6 (parte de precio), RF-45: textos y reglas del panel Control.
 import { describe, expect, it } from 'vitest'
 import {
   PESTANAS_CONTROL,

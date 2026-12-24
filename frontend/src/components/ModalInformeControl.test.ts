@@ -1,7 +1,7 @@
 // Informe de control (RF-76, HU-19, T-PC4-05). Sin DOM (Vitest corre en node): las vistas se prueban con el
 // HTML que genera Svelte en el servidor (`render` de svelte/server) y la carga, el error único, «Reintentar» y
 // «✓ Descargado», con la lógica de lib/informeControl.ts. Los clics y la descarga real van en Playwright
-// (e2e/informe-control.spec.ts, tanda 2). Datos del dibujo Control (Almacén).
+// (e2e/informe-control.spec.ts, tanda 2).
 import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from '../lib/api'

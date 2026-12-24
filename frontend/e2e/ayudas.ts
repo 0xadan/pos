@@ -25,7 +25,7 @@
 // tirón 4 o más caracteres + Enter sería una lectura.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, type CDPSession, type Locator, type Page } from '@playwright/test'
 
 export const PIN_E2E = process.env.POS_E2E_PIN ?? '7391'
 // Puerto del backend e2e: 7171, o el que fija e2e/paralelo.sh para cada parte
@@ -123,10 +123,35 @@ export const MS_HUMANO = 120
  * del Enter (para medir RNF-01 desde el Enter). RN-15. T-PC1-11.
  */
 export async function escanearConLector(page: Page, codigo: string): Promise<number> {
-  await page.keyboard.type(codigo, { delay: MS_LECTOR })
+  const cdp = await sesionCdp(page)
+  // Cada tecla lleva su hora (`timestamp`, la que la página ve en `event.timeStamp`): entre teclas pasan siempre
+  // MS_LECTOR, como en el lector real. Con `keyboard.type` la hora era la de llegada de cada pedido de Playwright y
+  // con la máquina cargada un hueco de 50 ms partía la lectura (RN-15): se leía solo el final del código.
+  let hora = Date.now()
+  const tecla = async (key: string, text: string, extra: { code?: string; windowsVirtualKeyCode?: number } = {}) => {
+    hora += MS_LECTOR
+    const comun = { key, ...extra, timestamp: hora / 1000 }
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', text, unmodifiedText: text, ...comun })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...comun })
+  }
+  for (const c of codigo) {
+    const code = /\d/.test(c) ? `Digit${c}` : /[a-z]/i.test(c) ? `Key${c.toUpperCase()}` : undefined
+    await tecla(c, c, code ? { code, windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) } : {})
+    await page.waitForTimeout(MS_LECTOR)
+  }
   const t = performance.now()
-  await page.keyboard.press('Enter')
+  await tecla('Enter', '\r', { code: 'Enter', windowsVirtualKeyCode: 13 })
+  // La próxima tecla de la spec no puede quedar «antes» que este Enter.
+  await page.waitForTimeout(Math.max(0, hora - Date.now()) + 1)
   return t
+}
+
+const sesionesCdp = new WeakMap<Page, Promise<CDPSession>>()
+
+function sesionCdp(page: Page): Promise<CDPSession> {
+  let s = sesionesCdp.get(page)
+  if (s === undefined) sesionesCdp.set(page, (s = page.context().newCDPSession(page)))
+  return s
 }
 
 /** Escribe `texto` en `loc` como una persona (120 ms entre teclas). T-PC1-11. */

@@ -733,8 +733,7 @@ test('F4: v + EAN en una sola ráfaga con turno va al consultor sin la v', async
   await expect(codigo).toHaveValue('12')
   await page.waitForTimeout(200)
 
-  await page.keyboard.type('v7791293000011', { delay: 5 })
-  await page.keyboard.press('Enter')
+  await escanearConLector(page, 'v7791293000011')
   const modal = consultor(page)
   await expect(modal).toBeVisible()
   await expect(modal.getByLabel('Código')).toHaveValue('7791293000011')
@@ -763,8 +762,7 @@ test('F4: v + EAN en una sola ráfaga sin turno va al consultor sin la v', async
   await expect(page.getByText('La caja está cerrada')).toBeVisible()
   const ps = capturarPedidos(page)
 
-  await page.keyboard.type(`v${EAN_COCA}`, { delay: 5 })
-  await page.keyboard.press('Enter')
+  await escanearConLector(page, `v${EAN_COCA}`)
   const modal = consultor(page)
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_COCA)
   await expect(modal.getByTestId('ficha-consultor')).toContainText('Coca-Cola 2.25L')

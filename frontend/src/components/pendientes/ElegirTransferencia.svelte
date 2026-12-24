@@ -1,6 +1,6 @@
 <script lang="ts">
   // Transferencias iguales ya facturadas (una o varias, incluso de días antes) (RN-23.3, ADR 0084): la factura del pago espera hasta que se elige a
-  // cuál corresponde. Sin boceto propio: usa la tarjeta de Facturación pendiente. Dos pasos (marcar y confirmar).
+  // cuál corresponde. Usa la tarjeta de Facturación pendiente. Dos pasos (marcar y confirmar).
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
   import { elegirTransferencia, listarTransferenciasAElegir, tituloTransferencia, type TransferenciaAElegir } from '../../lib/transferenciasAElegir'

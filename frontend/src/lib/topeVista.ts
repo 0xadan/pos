@@ -62,7 +62,7 @@ export function avisoNivelCuit(cuit: string, nivel: NivelTope, pb: number | null
 }
 
 /**
- * «Vigente desde» escrito como dd/mm/aaaa (boceto ConfigTopeAnual) → AAAA-MM-DD, la fecha que espera la API.
+ * «Vigente desde» escrito como dd/mm/aaaa → AAAA-MM-DD, la fecha que espera la API.
  * Acepta 1 o 2 dígitos en día y mes y «/», «-» o «.» como separador; null si no es una fecha que exista.
  */
 export function fechaDesdeTexto(texto: string): string | null {

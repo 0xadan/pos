@@ -1,4 +1,4 @@
-// T-PC6-04, tanda 4 (RF-22, RN-17, RN-05; bocetos MapaProductosInmovilizado*): columna «Capital parado».
+// T-PC6-04, tanda 4 (RF-22, RN-17, RN-05): columna «Capital parado».
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
 import type { EstadoMapa } from '../../lib/rentabilidad'

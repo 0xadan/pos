@@ -1,4 +1,4 @@
-// T-DIS-06 carril B: presentación de Compras (lienzo Compras y CompraNueva, boceto CompraDetalle). RF-65, RF-66.
+// T-DIS-06 carril B: presentación de Compras. RF-65, RF-66.
 import { describe, expect, it } from 'vitest'
 import type { EstadoLista } from './lista'
 import type { Compra } from './comprasApi'
