@@ -37,8 +37,8 @@ func qrCompleto(data string) []byte {
 
 // RF-55 11.1: bytes exactos de GS ( k.
 func TestCodificarQR(t *testing.T) {
-	const url = "https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9"
-	largo := "https://www.afip.gob.ar/fe/qr/?p=" + strings.Repeat("A", 267) // 300 bytes: pL pH cruzan 255
+	const url = "https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9"
+	largo := "https://www.arca.gob.ar/fe/qr/?p=" + strings.Repeat("A", 267) // 300 bytes: pL pH cruzan 255
 
 	casos := []struct {
 		nombre string

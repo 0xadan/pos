@@ -107,10 +107,10 @@ func TestAPIComprobantes_Listar(t *testing.T) {
 		f.FechaCbte == nil || *f.FechaCbte != "2026-12-05" || f.Entrega != nil || f.CUIT != fiscaltest.CuitA || f.RazonSocial != "Almacén de prueba" {
 		t.Errorf("factura con CAE = %+v", f)
 	}
-	if f.URLQR == nil || !strings.HasPrefix(*f.URLQR, "https://www.afip.gob.ar/fe/qr/?p=") {
+	if f.URLQR == nil || !strings.HasPrefix(*f.URLQR, "https://www.arca.gob.ar/fe/qr/?p=") {
 		t.Fatalf("url_qr = %v; quiero la URL de ARCA", f.URLQR)
 	}
-	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(*f.URLQR, "https://www.afip.gob.ar/fe/qr/?p="))
+	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(*f.URLQR, "https://www.arca.gob.ar/fe/qr/?p="))
 	if err != nil || !strings.Contains(string(b), `"nroCmp":123`) || !strings.Contains(string(b), `"importe":4950.00`) {
 		t.Errorf("JSON del QR = %s (%v)", b, err)
 	}

@@ -50,7 +50,7 @@ import (
 	"pos/backend/internal/hardware/dominio"
 )
 
-const urlQRFactura = "https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjEsImZlY2hhIjoiMjAyNi0xMi0wNSJ9"
+const urlQRFactura = "https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjEsImZlY2hhIjoiMjAyNi0xMi0wNSJ9"
 
 var fechaFactura = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 

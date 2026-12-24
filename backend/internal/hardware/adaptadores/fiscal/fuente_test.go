@@ -97,7 +97,7 @@ func TestFuente_DatosDeLaFactura(t *testing.T) {
 	if d.FechaCbte.Format("2006-01-02") != "2026-12-05" {
 		t.Errorf("fecha = %v", d.FechaCbte)
 	}
-	if !strings.HasPrefix(d.URLQR, "https://www.afip.gob.ar/fe/qr/?p=") {
+	if !strings.HasPrefix(d.URLQR, "https://www.arca.gob.ar/fe/qr/?p=") {
 		t.Errorf("URLQR = %q", d.URLQR)
 	}
 	if d.Comercio.NombreFantasia != "" {
