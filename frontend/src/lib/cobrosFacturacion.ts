@@ -18,6 +18,7 @@ export const MOTIVOS_A_REVISAR = [
   'monto_distinto_venta',
   'cobro_abierto',
   'ticket_en_espera',
+  'devuelto',
 ] as const
 export type MotivoARevisar = (typeof MOTIVOS_A_REVISAR)[number]
 
@@ -104,10 +105,12 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   monto_distinto_venta: 'el monto no es el de la venta',
   cobro_abierto: 'Hay un cobro esperando ese monto en la caja o en la cuenta',
   ticket_en_espera: 'Coincide con un ticket en espera',
+  devuelto: 'Tiene plata devuelta',
 }
 
 // Un código que el frontend no conoce igual explica algo (RN-23).
-export function etiquetaMotivoARevisar(m: MotivoARevisar | string): string {
+export function etiquetaMotivoARevisar(m: MotivoARevisar | string, devueltoCentavos = 0): string {
+  if (m === 'devuelto' && devueltoCentavos > 0) return `Tiene plata devuelta: ${formatearPantalla(devueltoCentavos)}`
   return (ETIQUETAS_MOTIVO as Record<string, string>)[m] ?? 'Hay que revisarlo a mano'
 }
 

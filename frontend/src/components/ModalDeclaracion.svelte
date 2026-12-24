@@ -7,7 +7,8 @@
   // Paso 2: F2 → «Resultado del arqueo» (lo contado queda anotado, T-NUE-24), Enter o Esc cierran. Z → resumen,
   // «Para revisar antes de cerrar» (tickets en espera que se cancelan, lotes de tarjeta, avisos de salud), nota del
   // cierre, «Imprimir sin cerrar» (cierre X) y «Cerrar el turno» (solo el botón: Enter no cierra, T-PC6-14). Esc vuelve
-  // al conteo. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar». Al cerrar queda
+  // al conteo. Antes de cerrar se ven las facturas de cobros de Mercado Pago que salen con el cierre (RN-23, ADR
+  // 0114); si esa vista falla se avisa y se puede cerrar igual. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar». Al cerrar queda
   // «Turno cerrado»; «Listo», la ✕, Esc o Enter avisan a la caja.
   // Modo MODAL (el lector se ignora).
   import { onMount, tick } from 'svelte'
@@ -15,6 +16,7 @@
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type DeclaracionLote, type PreviaZ, type ResultadoCierreZ } from '../lib/cajaApi'
   import { textoTicketsACancelar, tipoDiferencia } from '../lib/cierre'
+  import { hayQueInformar, textoFacturasPedidas, vistaCierreCobros, type VistaCierreCobros } from '../lib/cierreCobros'
   import { detalleConteo, FILAS_CONTEO, totalContado, type TextosConteo } from '../lib/conteoBilletes'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { crearGuardaRafaga } from '../lib/rafaga'
@@ -30,6 +32,7 @@
   import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
   import ConteoBilletes from './cierre/ConteoBilletes.svelte'
+  import FacturasDeCobros from './cierre/FacturasDeCobros.svelte'
   import ResumenCierre from './cierre/ResumenCierre.svelte'
   import ModalAvisos from './salud/ModalAvisos.svelte'
   import ModalResumen from './salud/ModalResumen.svelte'
@@ -77,6 +80,8 @@
   let lotesAbiertos = $state<Record<string, boolean>>({})
   let avisosSalud = $state<AvisoSalud[]>([])
   let resultado = $state<ResultadoCierreZ | null>(null)
+  let cobros = $state<VistaCierreCobros | null>(null)
+  let cobrosFallo = $state(false)
   /** Modal que se abre encima: la lista de avisos o el resumen del turno recién cerrado. */
   let hijo = $state<'avisos' | 'resumen' | null>(null)
   let avisado = false
@@ -240,7 +245,10 @@
       lotesEstado = siguiente
       contado = c
       paso = 'resumen'
-      if (modo === 'cierre_z') void cargarAvisos()
+      if (modo === 'cierre_z') {
+        void cargarAvisos()
+        void cargarCobros()
+      }
       focoPendiente = true
       return true
     } catch (e) {
@@ -256,6 +264,17 @@
       avisosSalud = await salud.avisos()
     } catch {
       avisosSalud = []
+    }
+  }
+
+  /** Facturas de cobros que saldrían al cerrar. Si falla, el cierre sigue igual. */
+  async function cargarCobros(): Promise<void> {
+    cobrosFallo = false
+    try {
+      cobros = await vistaCierreCobros(api)
+    } catch {
+      cobros = null
+      cobrosFallo = true
     }
   }
 
@@ -573,6 +592,9 @@
       </span>
     </div>
     <Aviso tipo="listo" titulo="El cierre se imprimió." class="shrink-0" />
+    {#if textoFacturasPedidas(resultado.facturasDeCobros)}
+      <Aviso tipo="info" titulo={textoFacturasPedidas(resultado.facturasDeCobros) ?? ''} class="shrink-0" testid="cierre-cerrado-facturas" />
+    {/if}
     {#if lineaBackup}
       <div class="shrink-0" data-testid="cierre-cerrado-backup" data-estado={resultado.backup?.estado}>
         <Aviso tipo={lineaBackup.tipo} rol={lineaBackup.tipo === 'error' ? 'alert' : undefined}>
@@ -670,6 +692,11 @@
               </Aviso>
             </div>
           {/if}
+        {/if}
+        {#if modo === 'cierre_z' && cobrosFallo}
+          <Aviso tipo="atencion" texto="No pudimos ver qué cobros de Mercado Pago se facturan. Podés cerrar igual." testid="cierre-cobros-fallo" />
+        {:else if modo === 'cierre_z' && cobros && hayQueInformar(cobros)}
+          <FacturasDeCobros vista={cobros} onVerCobros={onCerrar} />
         {/if}
       {/snippet}
       {#snippet derecha()}

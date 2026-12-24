@@ -895,7 +895,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 
 ## Facturas de cobros recibidos al Cierre Z (T-NUE-104, RF-81, RF-20, RN-23, ADR 0114)
 
-**Backend hecho; falta conectar la pantalla.**
+**Conectado (2026-12-24).** Pantalla del Cierre Z, «Cobros recibidos», columna de cobros de la caja y ficha de la cuenta. `ya_pedidas` no se muestra.
 
 ### `GET /api/cobros-recibidos/cierre-z`
 Qué pasaría si se cerrara ahora. Solo lee. Permisos: los del Cierre Z (Dueño y Cajero). Sin cuerpo ni parámetros. No pide turno abierto ni internet.

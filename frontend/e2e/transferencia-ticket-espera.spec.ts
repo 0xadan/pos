@@ -61,7 +61,7 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
     const r = await page.request.get('/api/caja/espera')
     const { tickets } = (await r.json()) as { tickets: Array<{ id: number }> }
     for (const t of tickets) {
-      await page.request.post(`/api/ventas/${t.id}/descartar`, { headers: { Origin: new URL(page.url()).origin }, data: { motivo: 'e2e' } })
+      await page.request.post(`/api/ventas/${t.id}/descartar`, { headers: { Origin: new URL(page.url()).origin }, data: { motivo: 'otro' } })
     }
   }
 })

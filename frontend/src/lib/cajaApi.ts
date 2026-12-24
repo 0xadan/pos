@@ -119,6 +119,8 @@ export interface ResultadoCierreZ extends PreviaZ {
   lotesPendientes?: number
   lotesConDiferencia?: number
   conciliacionesLote?: ConciliacionLote[]
+  /** Facturas de cobros recibidos que pidió este cierre (ADR 0114); `aRevisar`: los que apartó. */
+  facturasDeCobros?: { pedidas: number; montoCentavos: number; aRevisar: number }
 }
 
 export interface CierreListado {
@@ -340,6 +342,10 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       if (r.backup !== undefined && r.backup !== null) {
         const b = objeto(r.backup)
         out.backup = { estado: texto(b.estado), texto: texto(b.texto) }
+      }
+      if (r.facturas_de_cobros !== undefined && r.facturas_de_cobros !== null) {
+        const f = objeto(r.facturas_de_cobros)
+        out.facturasDeCobros = { pedidas: entero(f.pedidas, 0), montoCentavos: entero(f.monto_centavos, 0), aRevisar: entero(f.a_revisar, 0) }
       }
       if (r.lotes_pendientes !== undefined) out.lotesPendientes = entero(r.lotes_pendientes, 0)
       if (r.lotes_con_diferencia !== undefined) out.lotesConDiferencia = entero(r.lotes_con_diferencia, 0)

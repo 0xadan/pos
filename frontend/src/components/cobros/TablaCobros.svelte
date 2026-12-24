@@ -1,6 +1,7 @@
 <script lang="ts">
   // Tabla de la pantalla Cobros recibidos (I-Cobros-recibidos; RF-80, RF-81, RN-23, RNF-03, RNF-04, CP-51). El estado
   // va con ícono y palabra. Los datos que el backend todavía no manda salen con «—».
+  import { TEXTO_SE_FACTURA_AL_CIERRE } from '../../lib/cierreCobros'
   import { etiquetaFiscalCobro, etiquetaMotivoARevisar, hrefResolverFactura, type AccionesCobro } from '../../lib/cobrosFacturacion'
   import { cobroComoFactura, etiquetaVinculoCobro, type CobroRecibido } from '../../lib/cobrosRecibidos'
   import { categoriaCobro, cuandoCobro, detalleCobro, numeroFactura, numeroLienzo } from '../../lib/cobrosRecibidosVista'
@@ -20,6 +21,8 @@
     pedida?: number | null
     pedidas: readonly number[]
     resaltados: readonly number[]
+    /** Los que se facturan si se cierra la caja ahora (ADR 0114). */
+    alCierre?: readonly number[]
     ocupado: boolean
     onFacturar?: (c: CobroRecibido) => void
     onNoEsVenta?: (c: CobroRecibido) => void
@@ -34,6 +37,7 @@
     pedida = null,
     pedidas,
     resaltados,
+    alCierre = [],
     ocupado,
     onFacturar,
     onNoEsVenta,
@@ -97,10 +101,12 @@
             <Icono nombre="listo" tamano={13} />
             <span data-testid="cobro-vinculo">De {c.ventaNumeroTicket === null ? 'una venta de la caja' : `la venta ${numeroLienzo(c.ventaNumeroTicket)}`}{c.ventaFacturada === undefined ? ' · —' : c.ventaFacturada ? ' · facturado' : ''}</span>
           </span>
+        {:else if c.estado === 'Recibido' && alCierre.includes(c.id)}
+          <span class="flex items-center gap-1 text-detalle font-semibold text-apagado"><Icono nombre="reloj" tamano={13} /><span data-testid="cobro-al-cierre">{TEXTO_SE_FACTURA_AL_CIERRE}</span></span>
         {:else if categoriaCobro(c) === 'revisar'}
           <span class="flex items-center gap-1 text-detalle font-semibold text-error">
             <Icono nombre="atencion" tamano={13} />
-            <span>Para revisar{#if c.estado === 'ARevisar' && c.motivoARevisar}:&#32;<span data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar)}{c.motivoARevisar === 'monto_distinto_venta' ? ` ${c.ventaSugeridaNumero === undefined ? '—' : numeroLienzo(c.ventaSugeridaNumero)}` : ''}</span>{:else}: no coincide con ninguna venta{/if}</span>
+            <span>Para revisar{#if c.estado === 'ARevisar' && c.motivoARevisar}:&#32;<span data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar, c.montoDevueltoCentavos)}{c.motivoARevisar === 'monto_distinto_venta' ? ` ${c.ventaSugeridaNumero === undefined ? '—' : numeroLienzo(c.ventaSugeridaNumero)}` : ''}</span>{:else}: no coincide con ninguna venta{/if}</span>
           </span>
         {:else}
           <Estado tono="apagado" texto="Para facturar" icono="reloj" />

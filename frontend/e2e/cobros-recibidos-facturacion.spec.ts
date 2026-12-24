@@ -10,7 +10,8 @@
 //     cobro-motivo-revisar. Un botón no permitido no se renderiza.
 // Supuesto del arnés falso: los cobros del token «-recibidos-<n>» llevan fecha_pago de «ahora» (>= facturar_desde).
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion, irASeccionConfiguracion } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, cerrarTurnoPorAPI, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion, irASeccionConfiguracion } from './ayudas'
+import { apartarPagosAnotadosAjenos } from './ayudas-conciliacion'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -122,13 +123,15 @@ async function abrirCuenta(page: Page, nombre: string): Promise<{ ficha: Locator
   return { ficha, llave: ficha.getByTestId('llave-facturar').getByRole('switch'), guardar: region.getByTestId('cuenta-guardar') }
 }
 
-// RF-81 RN-23.1 RN-21 CP-48: activar con PIN desde Configuración; el cobro nuevo sale como Factura C;
-// un «Otro ingreso» no se factura.
-test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura C', async ({ page }) => {
+// RF-81 RF-20 RN-23.1 RN-21 CP-48 (ADR 0114): activar con PIN desde Configuración; el cobro nuevo no sale al llegar:
+// «Se factura con el cierre de caja» y la Factura C sale al cerrar. Un «Otro ingreso» no se factura.
+test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y la Factura C sale con el cierre de caja', async ({ page }) => {
   test.setTimeout(90_000)
   await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
   const uid = nuevoUsuario()
   const nombre = `MP Auto ${uid}`
+  apartarPagosAnotadosAjenos()
   const id = await crearCuentaMP(page, nombre, `TEST-usuario-${uid}-inicial`)
   try {
     // Primera consulta sin cobros: las siguientes miran solo lo reciente (ventana corta), o sea después de activar (RN-23.2).
@@ -137,6 +140,9 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const f = await abrirCuenta(page, nombre)
     await expect(f.llave).toHaveAttribute('aria-checked', 'false')
+    await expect(f.ficha.getByTestId('llave-facturar')).toContainText(
+      'Las facturas salen con el cierre de caja, solo de los cobros sin dudas. Los demás quedan para revisar.',
+    )
 
     await f.llave.click()
     await f.ficha.getByLabel('Rubro de la factura').selectOption({ label: 'Almacén' })
@@ -148,7 +154,12 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
 
     await conectarTokenMP(page, id, `TEST-usuario-${uid}-recibidos-1`)
     await actualizarCobros(page)
-    // El worker fiscal emite después del poller y la lista no se refresca sola: se recarga hasta que aparezca.
+    await irACobros(page, id)
+    await expect(fila(page, '$3.500').getByTestId('cobro-al-cierre')).toHaveText('Se factura con el cierre de caja')
+    await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveCount(0)
+
+    await cerrarTurnoPorAPI(page)
+    // El worker fiscal emite después del cierre y la lista no se refresca sola: se recarga hasta que aparezca.
     await expect(async () => {
       await page.reload()
       await irACobros(page, id)

@@ -438,7 +438,7 @@
           prendida={b.facturar}
           onCambiar={(v) => (b.facturar = v)}
           titulo="Facturarlos solos"
-          detalle={estadoFact === 'PAUSADA' && !b.facturar ? 'Pausada: lo que llegue mientras tanto no se factura solo.' : 'Cada cobro sin venta sale como Factura C a Consumidor Final.'}
+          detalle={estadoFact === 'PAUSADA' && !b.facturar ? 'Pausada: lo que llegue mientras tanto no se factura solo.' : 'Las facturas salen con el cierre de caja, solo de los cobros sin dudas. Los demás quedan para revisar.'}
           testid="llave-facturar"
         />
         {#if b.facturar && base.rubroId && !verRubro}

@@ -86,3 +86,23 @@ describe('«Facturar» y el Cajero (RF-81, RN-21, ADR 0111)', () => {
     expect(h).toContain('boton-no-es-venta')
   })
 })
+
+describe('factura con el cierre de caja y devoluciones (RF-20, RN-23, ADR 0114)', () => {
+  it('el que entra en el cierre dice «Se factura con el cierre de caja», no «para revisar»', () => {
+    const tabla = texto(render(TablaCobros, { props: { ...propsTabla, cobros: [cobro], alCierre: [cobro.id] } }).body)
+    expect(tabla).toContain('Se factura con el cierre de caja')
+    expect(tabla).not.toContain('no coincide con ninguna venta')
+    const fila = texto(render(FilaCobroRecibido, { props: { variante: 'caja', cobro, acciones, alCierre: true } }).body)
+    expect(fila).toContain('Se factura con el cierre de caja')
+  })
+
+  it('motivo devuelto con el monto, en la pantalla y en la columna de la caja', () => {
+    const devuelto: CobroRecibido = { ...cobro, estado: 'ARevisar', motivoARevisar: 'devuelto', montoDevueltoCentavos: 50_000 }
+    for (const h of [
+      render(TablaCobros, { props: { ...propsTabla, cobros: [devuelto] } }).body,
+      render(FilaCobroRecibido, { props: { variante: 'caja', cobro: devuelto, acciones } }).body,
+    ]) {
+      expect(texto(h)).toContain('Tiene plata devuelta: $500')
+    }
+  })
+})

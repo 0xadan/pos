@@ -43,6 +43,8 @@ export interface CobroRecibido {
   pagoAnotado?: { fechaHora: string; cliente: string; montoCentavos: number }
   motivoARevisar?: MotivoARevisar | null
   tickets?: TicketEsperando[]
+  /** Plata que Mercado Pago devolvió de este cobro (ADR 0114); se omite en 0. */
+  montoDevueltoCentavos?: number
 }
 
 export interface EstadoCuentaCobros {
@@ -130,6 +132,7 @@ function extrasDeJSON(o: Record<string, unknown>): Partial<CobroRecibido> {
     const p = objeto(o.pago_anotado)
     x.pagoAnotado = { fechaHora: texto(p.fecha_hora), cliente: texto(p.cliente), montoCentavos: entero(p.monto_centavos) }
   }
+  if (o.monto_devuelto_centavos !== undefined && o.monto_devuelto_centavos !== null) x.montoDevueltoCentavos = entero(o.monto_devuelto_centavos)
   if (Array.isArray(o.tickets) && o.tickets.length > 0) x.tickets = o.tickets.map(ticketDeJSON)
   return x
 }

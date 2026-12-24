@@ -8,6 +8,8 @@
     type CobroRecibido,
     type EstadoCuentaCobros,
   } from '../lib/cobrosRecibidos'
+  import { idsQueSeFacturanAlCierre } from '../lib/cierreCobros'
+  import { api } from '../stores/sesion.svelte'
   import type { AccionesCobro } from '../lib/cobrosFacturacion'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
@@ -75,6 +77,13 @@
   }
 
   let cuentaFiltroTexto = $state('')
+
+  // Los que saldrían facturados si se cierra ahora (ADR 0114).
+  let alCierre = $state<number[]>([])
+  $effect(() => {
+    void cobros
+    void idsQueSeFacturanAlCierre(api).then((ids) => (alCierre = ids))
+  })
 
   const cuentasMonitoreadas = $derived(cuentas.filter((c) => c.verCobros))
   const cuentasMonitoreadasIds = $derived(cuentasMonitoreadas.map((c) => c.cuentaCobroId))
@@ -166,6 +175,7 @@
             cobro={c}
             acciones={accionesDe?.(c)}
             resaltado={resaltados.includes(c.id)}
+            alCierre={alCierre.includes(c.id)}
             pedida={pedidas.includes(c.id)}
             {ocupado}
             {sinFacturar}

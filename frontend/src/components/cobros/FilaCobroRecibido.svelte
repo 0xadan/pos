@@ -8,6 +8,7 @@
     etiquetaVinculoCobro,
     type CobroRecibido,
   } from '../../lib/cobrosRecibidos'
+  import { TEXTO_SE_FACTURA_AL_CIERRE } from '../../lib/cierreCobros'
   import { queEsCobro } from '../../lib/cobrosRecibidosVista'
   import { etiquetaMotivoARevisar, hrefResolverFactura, type AccionesCobro } from '../../lib/cobrosFacturacion'
   import { formatearPantalla } from '../../lib/dinero'
@@ -20,6 +21,8 @@
     cobro: CobroRecibido
     acciones?: AccionesCobro
     resaltado?: boolean
+    /** Se factura si se cierra la caja ahora (ADR 0114). */
+    alCierre?: boolean
     ocupado?: boolean
     /** La factura se acaba de pedir: sin botones hasta que cambie el estado. */
     pedida?: boolean
@@ -28,7 +31,7 @@
     onFacturar?: (id: number) => void
     onNoEsVenta?: (id: number) => void
   }
-  let { cobro: c, acciones: a, resaltado = false, ocupado = false, pedida = false, sinFacturar = false, onFacturar, onNoEsVenta }: Props = $props()
+  let { cobro: c, acciones: a, resaltado = false, alCierre = false, ocupado = false, pedida = false, sinFacturar = false, onFacturar, onNoEsVenta }: Props = $props()
 
   const formatoHoraBA = new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
@@ -68,8 +71,13 @@
   <p class="m-0 text-detalle text-tinta-suave">{medio}{c.nombrePagador ? ` de ${c.nombrePagador}` : ''} · Mercado Pago · <span data-testid="cobro-cuenta">{c.cuentaNombre}</span></p>
   {#if resolver}
     <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error"><Icono nombre="atencion" tamano={13} />Rechazada por ARCA</p>
+  {:else if c.estado === 'Recibido' && alCierre && c.pagoId === null && !c.comprobante}
+    <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-tinta-suave" data-testid="cobro-al-cierre"><Icono nombre="reloj" tamano={13} />{TEXTO_SE_FACTURA_AL_CIERRE}</p>
   {:else if c.estado !== 'Recibido' && !(c.estado === 'ARevisar' && c.pagoId !== null)}
     <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-atencion"><Icono nombre="info" tamano={13} />{etiquetaEstadoCobro(c.estado)}</p>
+  {/if}
+  {#if c.motivoARevisar === 'devuelto' && c.pagoId === null}
+    <p class="m-0 text-detalle text-tinta-suave" data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar, c.montoDevueltoCentavos)}</p>
   {/if}
   {#if c.motivoARevisar === 'ticket_en_espera' && c.pagoId === null}
     <p class="m-0 text-detalle text-tinta-suave" data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar)}</p>

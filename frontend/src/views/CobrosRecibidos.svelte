@@ -53,6 +53,7 @@
     type FiltroEstadoVista,
     type PeriodoVista,
   } from '../lib/cobrosRecibidosVista'
+  import { idsQueSeFacturanAlCierre } from '../lib/cierreCobros'
   import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
@@ -278,6 +279,14 @@
     }
   }
 
+  // Los que saldrían facturados si se cierra ahora (ADR 0114): se vuelve a preguntar cuando cambian la lista o las cuentas.
+  let alCierre = $state<number[]>([])
+  $effect(() => {
+    void cobrosRecibidos.estado.cobros
+    void cuentasCobro
+    void idsQueSeFacturanAlCierre(api).then((ids) => (alCierre = ids))
+  })
+
   const sinConexion = $derived(hayCuentaSinConexion(cuentasMonitoreadas, filtroCuentaId))
   const tokenRechazado = $derived(
     cuentasMonitoreadas.some(
@@ -462,6 +471,7 @@
       pedida={pedido}
       pedidas={cobrosRecibidos.estado.pedidas}
       resaltados={cobrosRecibidos.estado.resaltados}
+      {alCierre}
       {ocupado}
       onFacturar={pedirFacturar}
       onNoEsVenta={(c) => (noEsVentaPara = c)}
@@ -600,7 +610,7 @@
     {#if pausar}
       <span class="text-control">Mientras esté en pausa, los cobros sin venta <b>no se facturan</b> y quedan esperando.</span>
     {:else}
-      <span class="text-control">Los cobros sin venta <b>vuelven a facturarse solos</b>. Lo que entró en la pausa queda para facturar a mano.</span>
+      <span class="text-control">Los cobros sin venta <b>vuelven a facturarse con el cierre de caja</b>. Lo que entró en la pausa queda para facturar a mano.</span>
     {/if}
     <p class="m-0 text-detalle text-tinta-suave">{n === 1 ? 'La pausa es por cuenta: esta es la de ' : `Son ${n} cuentas: `}<b>{nombres}</b>.</p>
   </VentanaConPin>
