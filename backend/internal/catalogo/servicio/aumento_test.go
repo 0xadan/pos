@@ -1,6 +1,6 @@
 // RF-13 RF-40 RF-37 RN-21 @PC-1 HU-06 "Aumento, sangría y Cierre Z" (parte
-// historial y cola de etiquetas) y "Precio redondeado hacia arriba al
-// múltiplo" (T-PC1-20, 02-plan.md "Diseño > Aumento masivo", huecos 7, 8 y
+// historial y cola de etiquetas) y "Precio redondeado al múltiplo más
+// cercano" (T-PC1-20, 02-plan.md "Diseño > Aumento masivo", huecos 7, 8 y
 // 15). SQLite en t.TempDir(), reloj falso, múltiplo $50.
 //
 // Contrato que asumen estas pruebas (catalogo/servicio y catalogo/dominio):
@@ -155,7 +155,7 @@ func TestAumento_Bebidas10_HU06(t *testing.T) {
 	filas := filasPorID(v)
 	want := map[int64][2]dinero.Centavos{
 		ta.coca.ID:   {330_000, 365_000}, // 363.000 → 365.000
-		ta.sprite.ID: {305_000, 340_000}, // 335.500 → 340.000
+		ta.sprite.ID: {305_000, 335_000}, // 335.500 → 335.000 (al más cercano)
 	}
 	if len(filas) != len(want) {
 		t.Fatalf("filas = %+v; quiero solo Coca y Sprite (sin Fanta de baja, Hielo libre ni Coca Zero de otra categoría)", v.Filas)
@@ -305,8 +305,8 @@ func TestAumento_PesableRubroYProveedor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := filasPorID(v); len(f) != 1 || f[ta.sprite.ID].DespuesCentavos != 340_000 {
-		t.Errorf("proveedor: %+v; quiero solo Sprite → 340.000", v.Filas)
+	if f := filasPorID(v); len(f) != 1 || f[ta.sprite.ID].DespuesCentavos != 335_000 {
+		t.Errorf("proveedor: %+v; quiero solo Sprite → 335.000", v.Filas)
 	}
 }
 
@@ -631,14 +631,14 @@ func TestCalcularAumento_Opciones_RF13(t *testing.T) {
 	}{
 		{"redondeo elegido", 100_000, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: 700, Multiplo: m(10_000)}, 110_000},
 		{"sin redondear", 100_100, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: 700, Multiplo: m(0)}, 107_107},
-		{"baja redondeada hacia arriba", 100_000, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: -700}, 95_000},
+		{"baja redondeada al más cercano", 100_000, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: -600}, 95_000},
 		{"una baja nunca sube", 98_000, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: -50}, 98_000},
 		{"importe sin redondeo elegido", 100_100, dominio.PedidoAumento{Tipo: dominio.AumentoImporte, ValorCentavos: 1_000}, 101_100},
 		{"importe con redondeo elegido", 100_100, dominio.PedidoAumento{Tipo: dominio.AumentoImporte, ValorCentavos: 1_000, Multiplo: m(5_000)}, 105_000},
 		{"importe negativo", 100_000, dominio.PedidoAumento{Tipo: dominio.AumentoImporte, ValorCentavos: -10_000}, 90_000},
 	}
 	for _, c := range casos {
-		got, err := dominio.CalcularAumento(c.base, c.p, 5_000)
+		got, err := dominio.CalcularAumento(c.base, 0, c.p, 5_000)
 		if err != nil || got != c.quiero {
 			t.Errorf("%s: %d (%v); quiero %d", c.nombre, got, err, c.quiero)
 		}

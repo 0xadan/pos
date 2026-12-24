@@ -1,5 +1,5 @@
 // RF-40 @PC-1 (T-PC1-20, decisión 9): precio sugerido = costo + margen de la
-// categoría (recargo sobre el costo), hacia arriba al múltiplo.
+// categoría (recargo sobre el costo), al múltiplo más cercano.
 //
 //	POST /api/catalogo/precio-sugerido {costo_centavos, categoria_id}
 //	  → 200 {precio_centavos, margen_pb, multiplo_centavos}
@@ -39,8 +39,8 @@ func TestHTTP_PrecioSugerido_MargenPropio(t *testing.T) {
 		cuerpo         map[string]any
 		precio, margen int64
 	}{
-		// $800 + 40,10 % = $1.120,80 → hacia arriba a $1.150.
-		{"gana sobre la categoría", map[string]any{"costo_centavos": 80_000, "categoria_id": cat, "margen_pb": 4010}, 115_000, 4010},
+		// $800 + 40,10 % = $1.120,80 → al más cercano, $1.100.
+		{"gana sobre la categoría", map[string]any{"costo_centavos": 80_000, "categoria_id": cat, "margen_pb": 4010}, 110_000, 4010},
 		{"sin categoría", map[string]any{"costo_centavos": 80_000, "margen_pb": 5000}, 120_000, 5000},
 		{"margen 0", map[string]any{"costo_centavos": 80_000, "categoria_id": 0, "margen_pb": 0}, 80_000, 0},
 		{"null = el de la categoría", map[string]any{"costo_centavos": 80_000, "categoria_id": cat, "margen_pb": nil}, 105_000, 3000},

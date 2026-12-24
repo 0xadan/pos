@@ -3,6 +3,9 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Cambiado
+- **El redondeo de precios va al más cercano, no siempre hacia arriba.** Con $50: $110 queda en $100 y $165 en $150 (la mitad exacta sube, y ningún precio queda en $0). Si subís precios, el redondeo nunca los deja iguales ni más bajos. El redondeo tampoco deja un precio por debajo de tu costo: si algo te cuesta $110 y no le ponés margen, queda en $150. Los precios que ya están guardados no se recalculan: vale para los próximos cálculos.
+
 ### Corregido
 - **Compras, configuración y asistente como en el diseño.** Cada renglón de una compra muestra el precio de la boleta sin impuestos y los renglones suman el subtotal (el costo que se guarda no cambia); la boleta leída se termina en «Cargar una compra», con buscador, IVA por producto, «Descartar» y una cruz para sacar renglones (los dudosos entran con «+»); el pago repetido dice para qué día está; recuperar una copia muestra menos avisos; «Cómo está todo» responde en pocas palabras, y el asistente resalta números y productos en negrita.
 - **Productos, importador, ofertas, etiquetas y WhatsApp como en el diseño.** La etiqueta viene marcada en el alta y muestra el precio por litro o kilo; el «Borrar» de un rubro que no se puede dice por qué; el importador explica más corto y muestra lo que la IA no supo; las ofertas vigentes van primero; el mensaje de WhatsApp lleva una oferta por renglón y la dirección.

@@ -67,7 +67,7 @@ export function pbAEntrada(pb: number): string {
 }
 
 // «Margen %» al lado de «Calcular» (RF-40, T-DIS-13): arranca con el margen de la categoría y se puede cambiar; el
-// precio lo calcula el backend (POST /api/catalogo/precio-sugerido con margen_pb), redondeado hacia arriba.
+// precio lo calcula el backend (POST /api/catalogo/precio-sugerido con margen_pb), redondeado al más cercano.
 
 /** Tope del margen propio que acepta el backend: 1.000 % (100.000 pb). */
 export const MARGEN_SUGERIDO_MAX_PB = 100_000

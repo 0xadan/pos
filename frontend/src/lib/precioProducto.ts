@@ -1,7 +1,7 @@
 // Precio del producto con el cálculo «desde el costo» (T-DIS-21; RF-40, RF-92). El Dueño puede escribir el precio
 // final directo, o calcularlo: Costo → Impuestos (ya incluidos / + IVA 21 % / + IVA 10,5 %) + Otros % → Margen %.
-// El backend calcula todo (POST /api/catalogo/costo-con-impuestos y /precio-sugerido, redondeo hacia arriba al
-// múltiplo): acá solo se encadenan los dos pedidos con espera corta y sin carreras. Sin DOM; todo en enteros.
+// El backend calcula todo (POST /api/catalogo/costo-con-impuestos y /precio-sugerido, redondeo al múltiplo más
+// cercano): acá solo se encadenan los dos pedidos con espera corta y sin carreras. Sin DOM; todo en enteros.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import type { ClienteCostoImpuestos, ModoCosto, ResultadoCosto } from './costoImpuestos'
 import { mensajeSinLinea, otrosPbDeTexto } from './costoImpuestos'

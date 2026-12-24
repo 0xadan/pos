@@ -39,7 +39,7 @@ type PedidoAumento struct {
 	Tipo          TipoAumento
 	ValorPB       dinero.PuntosBasicos
 	ValorCentavos dinero.Centavos
-	// Multiplo es el redondeo elegido en la pantalla (siempre hacia arriba; 0 = sin redondear); nil = el
+	// Multiplo es el redondeo elegido en la pantalla (al más cercano; 0 = sin redondear); nil = el
 	// configurado, que no se aplica a un aumento en pesos (RF-40). AumentarCosto sube también el costo.
 	Multiplo      *dinero.Centavos
 	AumentarCosto bool
@@ -93,10 +93,12 @@ func (p PedidoAumento) validarValor() error {
 }
 
 // CalcularAumento devuelve el precio nuevo: por % se suma el porcentaje (al
-// centavo, mitad lejos de cero) y se redondea hacia arriba al múltiplo; por $
-// se suma el importe, redondeado solo si se eligió un múltiplo. Una baja nunca
-// termina subiendo el precio por el redondeo. RF-13 RF-40.
-func CalcularAumento(base dinero.Centavos, p PedidoAumento, multiplo dinero.Centavos) (dinero.Centavos, error) {
+// centavo, mitad lejos de cero) y se redondea al múltiplo más cercano; por $
+// se suma el importe, redondeado solo si se eligió un múltiplo. Una suba nunca
+// deja el precio igual o más bajo por el redondeo (va el múltiplo siguiente) y
+// una baja nunca termina subiéndolo. El redondeo no deja el precio por debajo
+// de costo, el costo que queda después del aumento (0 = sin piso). RF-13 RF-40.
+func CalcularAumento(base, costo dinero.Centavos, p PedidoAumento, multiplo dinero.Centavos) (dinero.Centavos, error) {
 	if err := p.validarValor(); err != nil {
 		return 0, err
 	}
@@ -125,7 +127,20 @@ func CalcularAumento(base dinero.Centavos, p PedidoAumento, multiplo dinero.Cent
 	if v <= 0 {
 		return v, nil // el servicio lo rechaza: el precio quedaría en cero o menos
 	}
-	if v, err = dinero.RedondearPrecio(v, multiplo); err != nil {
+	sinRedondear := v
+	sube := p.ValorCentavos > 0
+	if p.Tipo == AumentoPorcentaje {
+		sube = p.ValorPB > 0
+	}
+	if sube {
+		v, err = dinero.RedondearPrecioDeSuba(v, base, multiplo)
+	} else {
+		v, err = dinero.RedondearPrecio(v, multiplo)
+	}
+	if err != nil {
+		return 0, err
+	}
+	if v, err = dinero.RespetarCosto(v, sinRedondear, costo, multiplo); err != nil {
 		return 0, err
 	}
 	if (p.ValorPB < 0 || p.ValorCentavos < 0) && v > base {
@@ -135,21 +150,22 @@ func CalcularAumento(base dinero.Centavos, p PedidoAumento, multiplo dinero.Cent
 }
 
 // PrecioDesdeCosto devuelve costo + margen (recargo sobre el costo, al
-// centavo) redondeado hacia arriba al múltiplo. RF-40.
+// centavo) redondeado al múltiplo más cercano, sin quedar por debajo del costo
+// por el redondeo. RF-40.
 func PrecioDesdeCosto(costo dinero.Centavos, margen dinero.PuntosBasicos, multiplo dinero.Centavos) (dinero.Centavos, error) {
-	return masPorcentaje(costo, margen, multiplo)
-}
-
-func masPorcentaje(base dinero.Centavos, pb dinero.PuntosBasicos, multiplo dinero.Centavos) (dinero.Centavos, error) {
-	extra, err := dinero.AplicarPorcentaje(base, pb)
+	extra, err := dinero.AplicarPorcentaje(costo, margen)
 	if err != nil {
 		return 0, err
 	}
-	v, err := sumar(base, extra)
+	exacto, err := sumar(costo, extra)
 	if err != nil {
 		return 0, err
 	}
-	return dinero.RedondearPrecio(v, multiplo)
+	v, err := dinero.RedondearPrecio(exacto, multiplo)
+	if err != nil {
+		return 0, err
+	}
+	return dinero.RespetarCosto(v, exacto, costo, multiplo)
 }
 
 func sumar(a, b dinero.Centavos) (dinero.Centavos, error) {

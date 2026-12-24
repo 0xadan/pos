@@ -1,6 +1,6 @@
 // «Margen que quiero ganar» de la ficha de oferta: costos, precio normal y margen que resulta de los productos del
 // formulario. Solo suma y multiplica enteros (centavos × milésimas, mitad lejos de cero, como ImporteLinea del backend);
-// el precio desde costo + margen lo calcula el backend (precio-sugerido, redondeo hacia arriba). El margen es sobre el
+// el precio desde costo + margen lo calcula el backend (precio-sugerido, redondeo al múltiplo más cercano). El margen es sobre el
 // costo, la misma definición de precio-sugerido y de «¿Conviene?». Sin DOM.
 import { centavosAEntrada, parsearCentavos } from './dinero'
 import { textoMargenImplicito } from './precioProducto'

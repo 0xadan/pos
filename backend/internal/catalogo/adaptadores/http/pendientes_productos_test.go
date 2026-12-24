@@ -101,7 +101,7 @@ func TestHTTP_GruposCostoNuevo_RF40(t *testing.T) {
 	if !ok {
 		t.Fatalf("costo nuevo = %v", m)
 	}
-	// 135.000 × 105/100 = 141.750 → hacia arriba al múltiplo $10.
+	// 135.000 × 105/100 = 141.750 → al múltiplo $10 más cercano.
 	if num(t, x, "costo_anterior_centavos") != 100_000 || num(t, x, "costo_nuevo_centavos") != 105_000 ||
 		x["fecha_compra"] != "2026-12-01" || num(t, x, "precio_sugerido_centavos") != 142_000 {
 		t.Errorf("costo nuevo = %v", x)

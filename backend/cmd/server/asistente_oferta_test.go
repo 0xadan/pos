@@ -96,7 +96,7 @@ func TestRun_ArmarOfertaConEstos(t *testing.T) { // RF-83
 	if s != http.StatusCreated || json.Unmarshal(b, &r) != nil {
 		t.Fatalf("armar = %d %s", s, b)
 	}
-	// Normal 5.000 y costo 3.000; margen mínimo del flag: la mitad del descuento seguro, redondeada hacia arriba a $50.
+	// Normal 5.000 y costo 3.000; margen mínimo del flag: la mitad del descuento seguro, redondeada al más cercano de $50.
 	if r.Oferta.Tipo != "COMBO" || r.Oferta.Estado != "BORRADOR" || r.Oferta.Origen != "ASISTENTE" || r.Oferta.Titulo != "Yerba + Aceite" ||
 		r.Oferta.PrecioCentavos >= 500_000 || r.Oferta.PrecioCentavos <= 300_000 || r.Oferta.PrecioCentavos%5000 != 0 {
 		t.Errorf("oferta = %s", b)

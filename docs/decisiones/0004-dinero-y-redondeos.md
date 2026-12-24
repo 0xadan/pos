@@ -1,6 +1,6 @@
 # 0004 — Dinero, cantidades y redondeos (`shared/dinero`)
 
-- Estado: aceptada (2026-11-29). **El punto 5 (redondeo de efectivo, RF-40) fue reemplazado por la propuesta 0002 (2026-11-29)**: el redondeo es del precio de venta calculado, hacia arriba, y los cobros no se redondean. Ver «Corrección 0002» al final.
+- Estado: aceptada (2026-11-29). **El punto 5 (redondeo de efectivo, RF-40) fue reemplazado por la propuesta 0002 (2026-11-29)**: el redondeo es del precio de venta calculado, hacia arriba, y los cobros no se redondean. Ver «Corrección 0002» al final. Desde T-NUE-100 el redondeo es al múltiplo más cercano (ADR 0110).
 - Tarea: T-PC1-02 (corregida por la propuesta 0002)
 - Requisitos: RNF-12 (dinero), RN-06 (pesables), RN-08 (ajustes y prorrateo), RF-40 (redondeo de precios, propuesta 0002), CP-40 y CP-43, HU-02, HU-06 y HU-18 (solo la aritmética, `@PC-1`)
 
