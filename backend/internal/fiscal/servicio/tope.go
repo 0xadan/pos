@@ -19,7 +19,7 @@ import (
 const (
 	entidadTope = "tope_monotributo"
 	// AclaracionTope aclara qué mide el número (no son los ingresos brutos que usa ARCA).
-	AclaracionTope = "Mide lo facturado desde este sistema y lo que cargaste como facturado afuera en los últimos 12 meses, no los ingresos brutos que usa ARCA."
+	AclaracionTope = "Mide lo facturado desde este sistema y lo que cargaste como facturado afuera en los últimos 12 meses, no los ingresos brutos que usa ARCA. Cargá solo lo que facturaste fuera del sistema."
 )
 
 // CuitTope es el estado de un CUIT frente a su tope.
