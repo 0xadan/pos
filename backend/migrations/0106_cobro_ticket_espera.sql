@@ -1,4 +1,4 @@
--- 0105_cobro_ticket_espera: cobros recibidos que no se facturan solos porque coinciden con un ticket sin cobrar
+-- 0106_cobro_ticket_espera: cobros recibidos que no se facturan solos porque coinciden con un ticket sin cobrar
 -- (T-NUE-103, RN-23, RF-80, ADR 0113). De solo agregado: es lo que explica por qué el cobro quedó a revisar.
 
 CREATE TABLE cobro_ticket_espera (
