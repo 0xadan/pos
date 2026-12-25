@@ -45,6 +45,7 @@
     turnoId,
     mensajeReimpresion,
     avisoCaja,
+    avisoBueno = null,
     sinPermiso = false,
     nota = null,
     avisosSalud = [],
@@ -89,6 +90,8 @@
     turnoId: number | null
     mensajeReimpresion: { texto: string; error: boolean } | null
     avisoCaja: string | null
+    /** El aviso de la caja es una buena noticia: va en azul (lámina 0128-2). */
+    avisoBueno?: { titulo: string; texto: string } | null
     /** 403 `sin_permiso` (RN-21): aviso rojo del dibujo CajaSinPermiso. */
     sinPermiso?: boolean
     /** Nota para el turno (T-PC4-08): solo cuando se presenta como banda; la última en prioridad. */
@@ -247,6 +250,10 @@
         <Boton tamano="chico" sinFoco onclick={() => onCambiarOperador?.()}>Cambiar operador</Boton>
         {@render cerrar(() => onCerrarSinPermiso?.())}
       {/snippet}
+    </Aviso_>
+  {:else if tipo === 'informativo' && avisoBueno}
+    <Aviso_ tipo="info" icono="reloj" testid="aviso-caja-info" titulo={avisoBueno.titulo} texto={avisoBueno.texto}>
+      {#snippet acciones()}{@render cerrar(onCerrarAvisoCaja)}{/snippet}
     </Aviso_>
   {:else if tipo === 'informativo' && avisoCaja}
     <Aviso_ tipo="atencion" rol="alert" testid="aviso-caja" titulo={avisoCaja}>
