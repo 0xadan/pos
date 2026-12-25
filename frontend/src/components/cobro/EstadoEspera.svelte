@@ -75,7 +75,7 @@
 {/snippet}
 
 {#snippet texto()}
-  <span data-testid="estado-espera-texto">{visual.texto}{#if visual.destacado}<b class="text-tinta" data-testid={idDestacado}>{visual.destacado}</b>{/if}</span>
+  <span data-testid="estado-espera-texto">{visual.texto}{#if visual.destacado}<b class="text-tinta" data-testid={idDestacado}>{visual.destacado}</b>.{/if}</span>
 {/snippet}
 
 {#if conProblema}

@@ -79,9 +79,9 @@ describe('estadoVisualEspera: Point', () => {
 
 describe('estadoVisualEspera: transferencia', () => {
   const transf = (p: Partial<CobroQR>) => cobro({ medio: 'TRANSFERENCIA', ventanaHasta: '2026-12-13T15:05:00Z', ...p })
-  it('buscando: «Que transfiera a …» con el alias destacado aparte', () => {
+  it('buscando: «Que transfiera el monto exacto a …» con el alias destacado aparte (lámina 0128-1)', () => {
     expect(estadoVisualEspera(transf({}), AHORA, { alias: 'local.adan.mp', cvu: '000123' })).toEqual({
-      tono: 'espera', titulo: 'Todavía no llegó', texto: 'Que transfiera a ', destacado: 'local.adan.mp',
+      tono: 'espera', titulo: 'Todavía no llegó', texto: 'Que transfiera el monto exacto a ', destacado: 'local.adan.mp',
     })
   })
   it('sin alias: el CVU; sin ninguno, el monto exacto', () => {

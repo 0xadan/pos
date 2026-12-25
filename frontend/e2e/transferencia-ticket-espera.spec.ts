@@ -91,6 +91,8 @@ test('atenderAOtro: de la espera de la transferencia al ticket en espera, y del 
       )
       await expect(page.getByTestId('ticket-total')).toHaveText('$0')
       await expect(page.locator('#campo-codigo')).toBeFocused()
+      // Ya se puede escanear: el cartel de la lectura ignorada no queda sobre la caja vacía.
+      await expect(page.getByTestId('aviso-lector')).toHaveCount(0, { timeout: 500 })
       expect(await enEspera()).toBe(n)
       await capturar(page, `2-en-espera-${n}`)
     }
@@ -152,6 +154,8 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
 
   await page.waitForTimeout(65_000)
   const uid = Date.now()
+  // Primero la otra: es la que el cobro propone sola, y la plata entra en la segunda.
+  const otra = await crearCuentaMPConCobros(page, `MP Otra ${uid}`, `TEST-usuario-${uid}1-vacia`)
   const id = await crearCuentaMPConCobros(page, `MP Espera ${uid}`, `TEST-usuario-${uid}-recibidos-9`)
   try {
     await actualizarCobros(page)
@@ -182,6 +186,36 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
     await expect(page.getByTestId('ticket-total')).toHaveText('$3.500')
     await expect(page.getByTestId('indicador-espera')).toBeVisible()
     await expect(page.getByTestId('aviso-ticket-transferencia')).toHaveCount(0)
+    // Sin el aviso, el cobro propone la otra cuenta: la de recién salió de la transferencia.
+    await page.getByTestId('boton-cobrar').click()
+    await cobro.getByTestId('medio-transferencia').click()
+    await expect.poll(() => cuentaElegida(cobro.getByTestId('cobro-transferencia'))).toBe(String(otra))
+    await page.keyboard.press('Escape')
+    await expect(cobro).toHaveCount(0)
+
+    // RN-09: ahora la caja busca sola, pero al ticket le falta el DNI: abre el cobro en esa cuenta y dice por qué. El tope
+    // no se puede bajar a $3.500, así que solo ese rechazo del backend va simulado.
+    await page.keyboard.press('F3')
+    await expect(page.getByTestId('ticket-total')).toHaveText('$0')
+    await guardarFlagsMedios(page, { mp_integracion_enabled: true })
+    await page.route('**/api/caja/ticket/cobro-transferencia', (r) =>
+      r.fulfill({ status: 409, json: { error: { codigo: 'falta_receptor', mensaje: 'Falta el documento del cliente.' } } }),
+    )
+    // El aviso ya atendido no vuelve: se olvida ese cierre para usarlo otra vez.
+    await page.evaluate(() => localStorage.removeItem('pos.cobros_avisos_cerrados'))
+    await page.reload()
+    await esperarConectada(page)
+    await expect(retomar).toHaveText(/^\s*Retomar y cobrar\s*$/, { timeout: 20_000 })
+    await retomar.click()
+    await expect(cobro.getByTestId('cobro-error')).toHaveText('Pedí DNI, CUIT o CUIL del cliente.')
+    await expect(cobro.getByTestId('bloque-receptor')).toBeVisible()
+    await capturar(page, '7-falta-dni')
+    await cobro.getByRole('button', { name: 'Volver al cobro' }).click()
+    await expect(cobro.getByTestId('cobro-transferencia')).toBeVisible()
+    expect(await cuentaElegida(cobro.getByTestId('cobro-transferencia'))).toBe(String(id))
+    await page.keyboard.press('Escape')
+    await expect(cobro).toHaveCount(0)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$3.500')
 
     await page.goto('/#/cobros-recibidos')
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
@@ -189,7 +223,9 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
     await expect(fila.getByTestId('cobro-motivo-revisar')).toHaveText('Coincide con un ticket sin cobrar')
     await expect(fila.getByTestId('ticket-esperando').first()).toContainText(/Ticket [\d.]+ de las \d{2}:\d{2} · \$3\.500 · abierto en la caja/)
   } finally {
+    await guardarFlagsMedios(page, { mp_integracion_enabled: false })
     await borrarCuentaMP(page, id)
+    await borrarCuentaMP(page, otra)
     await page.goto('/#/')
     await limpiarTicketSiExiste(page)
     await descartarEspera(page)

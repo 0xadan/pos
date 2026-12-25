@@ -146,7 +146,7 @@ test('espera de transferencia: «Todavía no llegó», alias y botones del lienz
     await verificarMarcoEspera(espera, null)
     await expect(espera.getByTestId('transf-atender-otro')).toBeVisible()
     await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Todavía no llegó')
-    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('Que transfiera a local.lienzo.mp')
+    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('Que transfiera el monto exacto a local.lienzo.mp.')
     await expect(espera.getByTestId('transf-cuenta')).toHaveText('local.lienzo.mp')
     await botonesEnFila(espera, ['Revisar ahora', 'Ya pagó: cargar a mano'])
     expect((await caja(espera.getByRole('button', { name: 'Revisar ahora' }))).height).toBeGreaterThanOrEqual(30)

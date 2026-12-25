@@ -256,6 +256,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
       if (!(await cobro.soltarTransferencia())) return
       if (await espera.pausar()) {
         limpiarTrasEspera()
+        modales.avisoLector = null // «Terminá el cobro antes de escanear»: ya se puede
         modales.avisarBien(textoTicketEnEspera(cobrosRecibidos.avisaCuenta(cuentaId), deps.teclaVerEspera?.() ?? 'Q'))
       } else if (espera.estado.error) modales.avisoCaja = espera.estado.error
     } finally {

@@ -99,6 +99,12 @@ describe('Atender a otro mientras llega', () => {
     expect(modales.avisoBueno).toBeNull()
   })
 
+  it('saca el «Terminá el cobro antes de escanear»: la caja ya está lista para el siguiente', async () => {
+    modales.avisoLector = { texto: 'Terminá el cobro antes de escanear', marca: 1 }
+    await ops.atenderAOtro()
+    expect(modales.avisoLector).toBeNull()
+  })
+
   it('si ya había un aviso de ese ticket, lo relee: pasó de abierto a en espera', async () => {
     const releer = vi.spyOn(cobrosRecibidos, 'releerTrasCobro').mockImplementation(() => {})
     await ops.atenderAOtro()
