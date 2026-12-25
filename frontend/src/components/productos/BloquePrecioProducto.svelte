@@ -200,13 +200,14 @@
     })
   })
 
-  /** Costo que se guarda: el costo final (con impuestos sumados si falta sumarlos). Espera el cálculo si está en curso. */
+  /** Costo que se guarda: el costo final (con impuestos sumados si falta sumarlos). Espera el precio si se está calculando. */
   export async function costoAGuardar(): Promise<{ ok: true; costo: string; netoCentavos?: number; ivaPb?: number; otrosPb?: number } | { ok: false; error: string }> {
-    if (!verCosto || modo === 'FINAL' || campos.costo.trim() === '' || campos.tipo === 'PRECIO_LIBRE') return { ok: true, costo: campos.costo }
+    if (!verCosto || (modo === 'FINAL' && !faltaPrecio) || campos.costo.trim() === '' || campos.tipo === 'PRECIO_LIBRE') return { ok: true, costo: campos.costo }
     if (centavosDeCampo(campos.costo) === null) return { ok: false, error: 'El costo no es válido.' }
     // Guardar no toca el precio por su cuenta (RF-40): solo se espera el que la persona dejó calculándose.
     calculo.programar(entrada(), { soloCosto: !faltaPrecio })
     const e = await calculo.terminar()
+    if (e.fase === 'listo' && modo === 'FINAL') return { ok: true, costo: campos.costo }
     if (e.fase === 'listo' && e.costoFinalCentavos !== null) {
       const neto = centavosDeCampo(campos.costo)
       return {
@@ -215,7 +216,7 @@
         ...(neto === null ? {} : { netoCentavos: neto, ivaPb, otrosPb }),
       }
     }
-    return { ok: false, error: e.fase === 'error' ? e.mensaje : 'No se pudo calcular el costo final.' }
+    return { ok: false, error: e.fase === 'error' ? e.mensaje : modo === 'FINAL' ? 'No se pudo calcular el precio.' : 'No se pudo calcular el costo final.' }
   }
 
   /**
