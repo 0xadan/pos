@@ -104,7 +104,7 @@ func TestNCSinDevolucion_ElPagoPosteriorSeFactura(t *testing.T) {
 func TestNCSinDevolucion_FacturarDeNuevo(t *testing.T) {
 	e := nuevoEntornoFiado(t)
 	v := e.fiar(true)
-	pin := registro.Secreto(pinDuenoPrueba)
+	pin := fiscalservicio.PedidoFacturaDeNuevo{PIN: registro.Secreto(pinDuenoPrueba)}
 	if _, err := e.fsvc.FacturarDeNuevoVenta(conCaja(t), v, pin); err == nil {
 		t.Fatal("sin nada anulado no hay C de nuevo")
 	}

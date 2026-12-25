@@ -130,6 +130,7 @@ const (
 	subcomandoVersion           = "version"
 	subcomandoCrearBackup       = "crear-backup"
 	subcomandoActualizarGuardia = "actualizar-guardia"
+	subcomandoRevisarModoARCA   = "revisar-modo-arca"
 
 	AccionRestaurarBackup      = "RESTAURAR_BACKUP"
 	AccionBackupCreado         = "BACKUP_CREADO"
@@ -138,7 +139,7 @@ const (
 )
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
+const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | revisar-modo-arca | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -156,6 +157,8 @@ func main() {
 		err = runRestaurarBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoActualizarGuardia:
 		err = runActualizarGuardia(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) == 2 && os.Args[1] == subcomandoRevisarModoARCA:
+		err = runRevisarModoARCA(ctx, os.Getenv, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoLLMClave:
 		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoPruebaImpresora:
@@ -211,6 +214,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		fmt.Fprintf(stderr, "no se pudo armar el registro: %v\n", err)
 		return err
 	}
+
+	motivo := archivoNoArranca(getenv)
+	logger = slog.New(anotadorNoArranca{Handler: logger.Handler(), archivo: motivo})
 
 	// El puerto primero: si ya hay otro pos-server, este no toca la base ni retoma su trabajo (ADR 0039 y 0083). Hasta
 	// Serve, los pedidos esperan en la cola del sistema.
@@ -786,6 +792,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()
 
+	if motivo != "" {
+		if err := os.Remove(motivo); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			logger.Warn("no se pudo borrar el motivo de un arranque anterior", "error", err)
+		}
+	}
 	logger.Info("servidor escuchando", "direccion", addr, "version", version)
 	if listo != nil {
 		listo(addr)

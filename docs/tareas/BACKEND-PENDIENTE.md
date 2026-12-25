@@ -835,7 +835,8 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Notas de crédito de cobros de cuenta y «factura de nuevo» (T-NUE-97, RF-38, ADR 0109)
 - **Backend hecho. Conectado.** Las dos piden el PIN del Dueño.
 - `POST /api/fiscal/comprobantes/{id}/nota-credito` `{monto_centavos?, motivo, pin, clave_solicitud}` → `{id, comprobante_id, monto_centavos, estado, repetida}`. Solo facturas de un cobro de cuenta. Sin monto = todo lo que queda. Errores: 404 `no_existe`; 400 `datos_invalidos`; 409 `clave_repetida`, `falta_punto_venta`.
-- `POST /api/ventas/{id}/factura-de-nuevo` `{pin}` → `{comprobante_id, monto_centavos, repetida}`. Después de anular la factura de un fiado. Errores: 409 `nada_para_facturar`, `venta_con_devolucion`, `falta_punto_venta`.
+- `POST /api/ventas/{id}/factura-de-nuevo` `{pin, receptor?: {doc_tipo, doc_nro, condicion_iva}, cuit?, rubro_confirmado?}` → `{comprobante_id, monto_centavos, repetida}`. Después de anular la factura de un fiado. Errores: 409 `nada_para_facturar`, `venta_con_devolucion`, `falta_punto_venta`, `cuit_factura_invalido`, `rubro_no_habilitado_c`, `receptor_requerido`; 400 `datos_invalidos`. `GET` en la misma ruta → `{monto_centavos, cuit, receptor: {doc_tipo, doc_nro_enmascarado, condicion_iva}, cuits: [{cuit, razon_social, rubros_faltan}]}` (I31).
+- `GET /api/fiscal/comprobantes?venta_id=N` incluye los comprobantes de los cobros recibidos unidos a los pagos de la venta (I30); sus facturas llevan `"del_cobro_recibido": true` (I28). La marca la usa «Después de cobrar».
 - `GET /api/fiscal/pendientes`: `omitidos` incluye cobros de cuenta y suma `pago_id` (`venta_id` es `null` en esos).
 - El cobro de cuenta devuelve `factura: null` (no «en trámite») si falta el receptor obligatorio.
 - Acciones de auditoría nuevas con etiqueta pendiente: `NOTA_CREDITO_COBRO_CUENTA`, `FACTURA_C_DE_NUEVO`.
