@@ -1508,6 +1508,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     bind:this={modalCobroCCRef}
     cuentas={cobro.cuentas}
     clientePreseleccionadoId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    clientePreseleccionadoNombre={ticket.estado.venta?.cliente?.nombre ?? null}
     onCobrado={ops.alCobrarCC}
     onEnviandoChange={(v) => (modales.operandoCobroCC = v)}
     onCerrar={ops.cerrarModalCobroCC}
