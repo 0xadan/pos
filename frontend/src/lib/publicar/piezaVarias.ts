@@ -42,15 +42,22 @@ export interface Renglon {
   nombre: string
   antes: string
   precio: string
+  /** En fiambrería por kilo mandan los 100 g y el kilo va en chico («$11.900 el kilo»); vacío en las demás. */
+  kilo: string
 }
 
 /** El renglón de una oferta: con un producto, su nombre; con varios, el título de la oferta. */
 export function renglonDe(p: Publicacion): Renglon {
   const uno = p.items.length === 1 ? p.items[0] : undefined
+  if (p.precio100gCentavos !== undefined) {
+    const cien = (c: number): string => `${formatearPantalla(c)}/100 g`
+    const normal = p.normal100gCentavos ?? 0
+    return { nombre: uno?.nombre ?? p.titulo, antes: normal > p.precio100gCentavos ? cien(normal) : '', precio: cien(p.precio100gCentavos), kilo: `${formatearPantalla(p.precioOfertaCentavos)} el kilo` }
+  }
   const porKg = p.tipo === 'PRECIO' && uno?.tipoProducto === 'PESABLE' ? '/kg' : ''
   const lote = p.tipo === 'CANTIDAD' && p.cantidadMinima !== null ? `${p.cantidadMinima} × ` : ''
   const antes = p.precioNormalCentavos > p.precioOfertaCentavos ? `${lote}${formatearPantalla(p.precioNormalCentavos)}${porKg}` : ''
-  return { nombre: uno?.nombre ?? p.titulo, antes, precio: `${lote}${formatearPantalla(p.precioOfertaCentavos)}${porKg}` }
+  return { nombre: uno?.nombre ?? p.titulo, antes, precio: `${lote}${formatearPantalla(p.precioOfertaCentavos)}${porKg}`, kilo: '' }
 }
 
 /** «Hasta el 31/12»: la primera que vence manda (la vigencia termina a las 00:00 de Argentina del día siguiente). */
@@ -85,9 +92,10 @@ export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: stri
     const libre = ANCHO - 2 * MARGEN - medir(r.precio, tamPrecio, 900) - 30
     const nombre = medir(r.nombre, tamNombre, 800) <= libre ? r.nombre : cortarConPuntos(r.nombre, libre, tamNombre, medir)
     ops.push({ tipo: 'texto', texto: nombre, x: MARGEN, y: y + Math.round(paso * 0.45), tam: tamNombre, color: BLANCO, peso: 800, alinear: 'start' })
+    const tam = Math.round(tamNombre * 0.8)
+    const base = y + Math.round(paso * 0.45) + tam + 14
+    if (r.kilo !== '') ops.push({ tipo: 'texto', texto: r.kilo, x: ANCHO - MARGEN, y: base, tam, color: SUAVE, peso: 600, alinear: 'end' })
     if (r.antes !== '') {
-      const tam = Math.round(tamNombre * 0.8)
-      const base = y + Math.round(paso * 0.45) + tam + 14
       ops.push({ tipo: 'texto', texto: r.antes, x: MARGEN, y: base, tam, color: SUAVE, peso: 500, alinear: 'start' })
       ops.push({ tipo: 'tachado', x: MARGEN, y: base - Math.round(tam * 0.32), ancho: medir(r.antes, tam, 500), color: SUAVE })
     }

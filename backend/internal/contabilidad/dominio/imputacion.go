@@ -46,6 +46,8 @@ type ResultadoImputacion struct {
 	Imputaciones       []Imputacion
 	FacturableCentavos dinero.Centavos
 	CargosCubiertos    []int64 // cargos que pasan a facturado = 1
+	// SobreFacturadoCentavos es lo que un abono que se factura (o ya se facturó) le paga a cargos que ya tienen factura.
+	SobreFacturadoCentavos dinero.Centavos
 }
 
 // Sumar agrega otro reparto. Lo del mismo abono a la misma deuda y del mismo tipo se junta en una sola imputación.
@@ -62,6 +64,7 @@ func (r *ResultadoImputacion) Sumar(otro ResultadoImputacion) {
 		r.Imputaciones[i].RefacturadoCentavos += im.RefacturadoCentavos
 	}
 	r.FacturableCentavos += otro.FacturableCentavos
+	r.SobreFacturadoCentavos += otro.SobreFacturadoCentavos
 	r.CargosCubiertos = append(r.CargosCubiertos, otro.CargosCubiertos...)
 }
 
@@ -93,6 +96,7 @@ func ImputarFIFO(deudas []DeudaCC, abono AbonoCC) (ResultadoImputacion, error) {
 		if abono.Digital && d.Tipo == MovCargo && d.Facturado {
 			refact = max(min(toma, d.RefacturableCentavos), 0)
 			r.FacturableCentavos += refact
+			r.SobreFacturadoCentavos += toma - refact
 		}
 		r.Imputaciones = append(r.Imputaciones, Imputacion{AbonoID: abono.MovimientoID, CargoID: d.MovimientoID,
 			MontoCentavos: toma, Facturable: fact, RefacturadoCentavos: refact})

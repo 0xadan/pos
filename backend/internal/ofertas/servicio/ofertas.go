@@ -127,6 +127,9 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (do
 		MargenMinimoPB: margen, VigenciaDesde: p.VigenciaDesde.UTC().Truncate(time.Millisecond),
 		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), DiasSemana: p.DiasSemana, Items: items,
 	}
+	if o.PorKilo() {
+		o.Items[0].CantidadMilesimas = 1000 // el precio es por 1 kg, venga la cantidad que venga
+	}
 	if err := o.Validar(); err != nil {
 		return dominio.Oferta{}, err
 	}

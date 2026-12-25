@@ -62,7 +62,11 @@ func (s *Servicio) ritmoDe(ctx context.Context, o dominio.Oferta, ev dominio.Eva
 		return nil, err
 	}
 	r := &Ritmo{VendiaPorDia: vendido / DiasRitmo}
-	r.NecesitaPorDia, _ = dominio.NecesitaPorDia(r.VendiaPorDia, ev.MargenSinOfertaCentavos, ev.MargenCentavos)
+	paso := dinero.Milesimas(1000)
+	if o.PorKilo() {
+		paso = 1
+	}
+	r.NecesitaPorDia, _ = dominio.NecesitaPorDia(r.VendiaPorDia, ev.MargenSinOfertaCentavos, ev.MargenCentavos, paso)
 	return r, nil
 }
 

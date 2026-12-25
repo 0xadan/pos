@@ -109,3 +109,6 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0121 | PIN nuevo del Dueño con la frase de las copias, solo por terminal y sin ruta en la API (completa el 0006 y el 0063) | aceptada (2026-12-25, Dueño) | T-NUE-139 |
 | 0122 | Un cobro que puede ser el pago de un fiado ya facturado queda A revisar (completa los 0083 y 0114) | aceptada (2026-12-25, Dueño) | T-NUE-126 |
 | 0123 | Cuotas con el Point: las elegidas viajan en la orden a cargo del local y se comparan con las pagadas (extiende el 0034) | aceptada (2026-12-25, Dueño), falta validar con una terminal real | T-NUE-131 |
+| 0124 | Volver a facturar un pago digital cuya factura se anuló entera (cambia el punto 4 del 0056) | aceptada (2026-12-25, Dueño) | T-NUE-127 |
+| 0125 | Ofertas por kilo: la oferta de precio acepta productos por peso, las líneas por importe valen lo que dicen (`item_venta.por_importe`, migración 0120) y las consultas de la caja dan también el precio de oferta | aceptada (2026-12-25, Dueño) | T-NUE-135 |
+| 0126 | Anular un cobro de cuenta corriente con PIN, motivo y Nota de Crédito previa si tiene factura (`anulacion_cobro_cc`, migración 0119; lo que cuenta se lee de vistas; completa los 0062 y 0109) | aceptada (2026-12-25, Dueño) | T-NUE-123 |

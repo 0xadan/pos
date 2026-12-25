@@ -341,12 +341,12 @@
 {#if elegir}
   {@const eleccion = elegir}
   <Ventana titulo="Armar una oferta" onCerrar={() => (elegir = null)} testid="asistente-elegir-productos">
-    <p class="m-0 text-control">Elegí hasta {MAX_OFERTA} productos. Los que se venden por peso no van en una oferta.</p>
+    <p class="m-0 text-control">Elegí hasta {MAX_OFERTA} productos. Los que se venden por peso van solos.</p>
     {#each eleccion.productos as p (p.id)}
       <Casilla
         texto={p.pesable ? `${p.nombre} (se vende por peso)` : p.nombre}
         checked={eleccion.marcados.includes(p.id)}
-        disabled={p.pesable || (eleccion.marcados.length >= MAX_OFERTA && !eleccion.marcados.includes(p.id))}
+        disabled={!eleccion.marcados.includes(p.id) && (eleccion.marcados.length >= MAX_OFERTA || (eleccion.marcados.length > 0 && (p.pesable || eleccion.productos.some((x) => x.pesable && eleccion.marcados.includes(x.id)))))}
         onchange={(si) => marcar(p.id, si)}
       />
     {/each}

@@ -50,6 +50,7 @@
     clienteFijo = false,
     conEspera = false,
     onVerCuenta,
+    montoInicialCentavos = null,
   }: {
     clientePreseleccionadoId?: number | null
     /** Para decir «X no debe nada» si el cliente del ticket no tiene deuda. */
@@ -65,6 +66,8 @@
     conEspera?: boolean
     /** «Ver cuenta» tras el 409: en la ficha ya está abierta, así que la relee en vez de navegar. */
     onVerCuenta?: (clienteId: number | null) => void
+    /** Cuánto paga al abrir y al elegir cliente, en lugar de toda la deuda: el cobro anulado que se carga de nuevo (ADR 0126). */
+    montoInicialCentavos?: number | null
   } = $props()
 
   const OPCIONES_DOC = TIPOS_DOCUMENTO.map((d) => ({ id: String(d.tipo), nombre: d.nombre }))
@@ -282,7 +285,7 @@
     cuitFactura = ''
     aMano = false
     if (d) void transferencia.reanudar(d.cliente.id)
-    if (d) entradaMonto = entradaDeCentavosCC(d.cliente.saldoCentavos)
+    if (d) entradaMonto = entradaDeCentavosCC(montoInicialCentavos ?? d.cliente.saldoCentavos)
     const pre = precargarReceptorCC(d?.cliente.docNro ?? null)
     docTipo = pre?.docTipo ?? 96
     docNro = pre?.docNro ?? ''

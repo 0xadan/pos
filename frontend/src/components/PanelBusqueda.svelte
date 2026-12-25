@@ -9,6 +9,7 @@
   import { onMount } from 'svelte'
   import { textoPack, type FilaBusqueda } from '../lib/busqueda'
   import { formatearPantalla } from '../lib/dinero'
+  import { enOferta } from '../lib/precioOferta'
   import { formatearStock } from '../lib/stock'
   import type { EstadoBusquedaDatos } from '../stores/busqueda.svelte'
   import { faltantes } from '../stores/faltantes.svelte'
@@ -168,7 +169,8 @@
           <ul id="lista-busqueda" bind:this={lista} class="m-0 list-none p-0" role="listbox" aria-label="Resultados">
             {#each estado.resultados as f, i (`${f.productoId}-${f.codigo ?? ''}`)}
               {@const elegida = i === estado.seleccion}
-              {@const texto = precio(f)}
+              {@const oferta = enOferta(f)}
+              {@const texto = precio(oferta ?? f)}
               <li
                 id="resultado-busqueda-{i}"
                 data-testid="resultado-busqueda"
@@ -187,6 +189,7 @@
                   {f.nombre}
                   {#if f.marca}<span class="text-detalle font-normal text-tinta-suave">· {f.marca}</span>{/if}
                 </span>
+                {#if oferta !== null}<span class="shrink-0 text-detalle text-tinta-suave tabular-nums" data-testid="resultado-oferta"><b class="text-azul">Oferta</b> <s>{precio(f)}</s></span>{/if}
                 <span class="min-w-21 shrink-0 text-detalle whitespace-nowrap tabular-nums {stockDe(f) === 'Sin stock' ? 'text-atencion' : 'text-tinta-suave'}">
                   {#if elegida && verStock && f.controlaStockEfectivo && f.stockMilesimas !== null}
                     <span class="rounded-etiqueta border border-borde-control bg-superficie px-1 font-bold text-tinta" data-testid="insignia-stock">Stock {formatearStock(f.stockMilesimas, f.tipo === 'PESABLE')}</span>

@@ -56,7 +56,7 @@ func TestNecesitaPorDia(t *testing.T) {
 		{1000, 100, 0, 0, false},
 		{1000, 0, 50, 0, false},
 	} {
-		n, ok := dominio.NecesitaPorDia(c.vendia, c.sin, c.con)
+		n, ok := dominio.NecesitaPorDia(c.vendia, c.sin, c.con, 1000)
 		if n != c.quiero || ok != c.ok {
 			t.Errorf("NecesitaPorDia(%d, %d, %d) = %d, %v", c.vendia, c.sin, c.con, n, ok)
 		}

@@ -25,7 +25,7 @@
   const valor = (i: number): string => sim?.filas[i]?.valor ?? '—'
   /** La oferta no baja el precio: lo que se gana es igual a lo que se ganaba sin ella. */
   const sinBaja = $derived(evaluacion !== null && (evaluacion.precioOfertaCentavos >= evaluacion.precioNormalCentavos || evaluacion.margenCentavos === evaluacion.margenSinOfertaCentavos))
-  const porCada = $derived(tipo === 'PRECIO' ? ' por unidad' : tipo === 'COMBO' ? ' por combo' : tipo === 'CANTIDAD' ? ' por lote' : '')
+  const porCada = $derived(tipo === 'PRECIO' ? (pesable ? ' por kilo' : ' por unidad') : tipo === 'COMBO' ? ' por combo' : tipo === 'CANTIDAD' ? ' por lote' : '')
   /** «1,9»: cuántas veces más hay que vender para ganar lo mismo (el backend da las ventas extra cada 100). */
   const veces = $derived.by(() => {
     const x = evaluacion?.ventasExtraCada100 ?? null
@@ -59,7 +59,7 @@
     {:else if sinBaja}
       <Aviso tipo="atencion" titulo="Esta oferta no baja el precio." testid="sim-sin-baja" />
     {:else if necesita !== null && vendePorDia !== null && vendePorDia < necesita}
-      <Aviso tipo="atencion" titulo="Hoy no conviene: vendés {corta(vendePorDia)} por día y necesitás {corta(necesita)}." testid="sim-ritmo-aviso" />
+      <Aviso tipo="atencion" titulo="Hoy no conviene: vendés {corta(vendePorDia)} por día y necesitás {textoCantidadCorta(necesita)}." testid="sim-ritmo-aviso" />
     {:else if necesita !== null && vendePorDia === null}
       <Aviso tipo="info" texto="Para ganar lo mismo necesitás vender {corta(necesita)} por día." testid="sim-ritmo-aviso" />
     {/if}

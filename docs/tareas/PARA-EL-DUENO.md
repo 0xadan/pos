@@ -87,3 +87,17 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-NUE-136 «Se acabó» (2026-12-25)
 - **Para hacer vos:** contale a quien atiende la caja que ahora puede anotar «Se acabó» en la búsqueda y en la consulta de precio, sin PIN, y que eso no cambia el stock ni impide vender.
 - **Para mirar, un detalle que la lámina no dibuja:** en Reposición, cuando está el aviso de que al borrador le faltan anotados, «N marcados · $X estimado» baja debajo del título para que entre todo. Sin el aviso queda como en la lámina.
+
+## T-NUE-127 Volver a facturar un pago anulado (2026-12-25)
+- **Para mirar:** en Conciliación pueden aparecer facturas viejas como «Factura anulada y sin rehacer». Si alguna la anulaste a propósito, no hagas nada; si le faltaba la factura nueva, se hace desde la venta.
+- **Para decidir, un caso raro:** si hay un cobro del mismo monto ya facturado, la ventana dice «Puede que esta plata ya esté facturada. Elegí primero a qué transferencia corresponde.», pero a veces ese pago no figura en Facturas pendientes y no hay dónde elegirlo. El sistema no factura, que es lo seguro. ¿Sumamos un lugar para elegirla o cambiamos el texto?
+
+## T-NUE-123 Anular un cobro de cuenta (2026-12-25)
+- **Para decidir, una regla que la propuesta no nombra:** si el cliente tiene plata a favor que ya salió en la factura de otro cobro, y al anular este esa plata pasaría a una compra que ya tiene su factura, el sistema no lo anula. Dice «Primero anulá ese otro cobro.». Sin esa regla, la misma plata quedaría facturada dos veces. El aviso aparece recién al confirmar con el PIN. ¿La confirmás? (ADR 0126, punto 4)
+- **Para saber:** anular no devuelve plata por Mercado Pago ni por la terminal. Si la plata entró de verdad y hay que devolverla, se hace aparte.
+
+## T-NUE-135 Ofertas por kilo (2026-12-25)
+- **Para hacer vos:** si usás la balanza que imprime etiquetas con el importe, mandale los precios al empezar y al terminar cada oferta por kilo. La caja cobra siempre lo que dice la etiqueta.
+- **Para saber:** en los modelos de cartel que subís vos, la marca `{precio}` es siempre el precio del kilo, también en fiambrería. Si querés los 100 g en grande, el modelo tiene que usar `{precio_100g}`.
+- **Para decidir, un texto del documento maestro:** el modelo de datos (7.2) no nombra el dato nuevo de la línea del ticket, `por_importe` (si se cargó por importe o con una etiqueta que ya lo trae). ¿Lo agregamos?
+- **Falta:** la lista de precios para la balanza y el resto de CP-89 esperan a que se compre la balanza (tarea 2).

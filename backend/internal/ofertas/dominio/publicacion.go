@@ -19,7 +19,9 @@ type RenglonMensaje struct {
 	Varios         bool
 	PorKilo        bool
 	PrecioCentavos dinero.Centavos
-	Hasta          time.Time
+	// Precio100Centavos es el de los 100 g en una oferta por kilo de fiambrería (0 = solo el kilo), como en el cartel.
+	Precio100Centavos dinero.Centavos
+	Hasta             time.Time
 	// Dias es la máscara de días en que rige (0 = todos).
 	Dias uint8
 }
@@ -52,7 +54,11 @@ func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Loc
 			if r.Lote > 0 || r.Varios {
 				prep = " por "
 			}
-			l += prep + dinero.FormatearPantalla(r.PrecioCentavos)
+			l += prep
+			if r.Precio100Centavos > 0 {
+				l += dinero.FormatearPantalla(r.Precio100Centavos) + " los 100 g · "
+			}
+			l += dinero.FormatearPantalla(r.PrecioCentavos)
 			if r.PorKilo {
 				l += " el kilo"
 			}
