@@ -48,6 +48,14 @@ func (v *Venta) enLineaLibre(ofertaID int64) bool {
 	return false
 }
 
+// ajustaLinea dice si la oferta tiene un AJUSTE activo sobre la línea.
+func (v *Venta) ajustaLinea(ofertaID, lineaID int64) bool {
+	return slices.ContainsFunc(v.Items, func(a ItemVenta) bool {
+		return a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.OfertaID != nil && *a.OfertaID == ofertaID &&
+			a.ItemAjustadoID != nil && *a.ItemAjustadoID == lineaID
+	})
+}
+
 // gruposEnDisputa junta las ofertas que se pisan (directa o indirectamente). Una oferta sola entra igual si
 // ya había descontado una línea libre (la otra terminó con el ticket abierto); la cruzada sola no lo necesita.
 func (v *Venta) gruposEnDisputa(ofertas []OfertaTicket) [][]OfertaTicket {
@@ -85,6 +93,7 @@ type tanteo struct {
 	neto   []dinero.Centavos // importe de la línea con los ajustes ajenos al grupo y lo ya descontado
 	partes map[int64][]ajusteDeLinea
 	total  dinero.Centavos
+	puesta func(ofertaID, lineaID int64) bool // la oferta ya descuenta esa línea
 }
 
 // usable dice si la oferta puede tomar unidades de la línea: la de precio y la cruzada solo de líneas libres
@@ -177,10 +186,16 @@ func (t *tanteo) descontar(ofertaID int64, linea int, parte dinero.Centavos) {
 	t.partes[ofertaID] = append(t.partes[ofertaID], ajusteDeLinea{t.lineas[linea].ID, -parte})
 }
 
+// admitePrecio dice si la oferta de precio puede descontar la línea. Por peso (RN-06, RN-18): una línea por importe vale
+// lo que dice, y una oferta terminada conserva lo que ya había puesto pero no toma pesadas nuevas.
+func (t *tanteo) admitePrecio(o OfertaTicket, l ItemVenta) bool {
+	return l.Tipo == ItemProducto || (l.Tipo == ItemPesable && !l.PorImporte && (o.Vigente || t.puesta(o.ID, l.ID)))
+}
+
 func (t *tanteo) precio(o OfertaTicket) error {
 	for _, it := range o.Items {
 		for i, l := range t.lineas {
-			if *l.ProductoID != it.ProductoID || t.libre[i] <= 0 || !usable(o, l) || l.Tipo != ItemProducto {
+			if *l.ProductoID != it.ProductoID || t.libre[i] <= 0 || !usable(o, l) || !t.admitePrecio(o, l) {
 				continue
 			}
 			q := t.libre[i]
@@ -372,7 +387,7 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 		lineas, netos = append(lineas, l), append(netos, neto)
 	}
 	nuevo := func() *tanteo {
-		t := &tanteo{lineas: lineas, neto: slices.Clone(netos), partes: map[int64][]ajusteDeLinea{},
+		t := &tanteo{lineas: lineas, neto: slices.Clone(netos), partes: map[int64][]ajusteDeLinea{}, puesta: v.ajustaLinea,
 			libre: make([]dinero.Milesimas, len(lineas))}
 		for i, l := range lineas {
 			t.libre[i] = l.CantidadMilesimas

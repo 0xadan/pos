@@ -33,21 +33,26 @@ func TextoStock(tipo string, saldo dinero.Milesimas) string {
 }
 
 // OfertaDelProducto elige la oferta a mostrar entre las vigentes: primero una de precio propio y, si no hay,
-// una venta cruzada.
+// una venta cruzada. Entre varias de precio, la más barata: es la que cobra la caja.
 func OfertaDelProducto(ofertas []OfertaTicket, productoID int64) (OfertaTicket, bool) {
-	var cruzada *OfertaTicket
+	var propia, cruzada *OfertaTicket
 	for i, o := range ofertas {
 		for _, it := range o.Items {
 			if it.ProductoID != productoID {
 				continue
 			}
-			if o.Tipo != OfertaCruzada {
-				return o, true
-			}
-			if cruzada == nil {
-				cruzada = &ofertas[i]
+			switch {
+			case o.Tipo == OfertaCruzada:
+				if cruzada == nil {
+					cruzada = &ofertas[i]
+				}
+			case propia == nil || (propia.Tipo == OfertaPrecio && o.Tipo == OfertaPrecio && o.PrecioCentavos < propia.PrecioCentavos):
+				propia = &ofertas[i]
 			}
 		}
+	}
+	if propia != nil {
+		return *propia, true
 	}
 	if cruzada == nil {
 		return OfertaTicket{}, false
@@ -96,6 +101,9 @@ func TextoOfertaConsultor(o OfertaTicket, con string, loc *time.Location) string
 		t = "Combinada: " + descuento + " menos"
 	default:
 		t = dinero.FormatearPantalla(o.PrecioCentavos)
+		if len(o.Items) == 1 && o.Items[0].Pesable {
+			t += " el kilo"
+		}
 	}
 	return t + " hasta el " + o.VigenciaHasta.Add(-time.Millisecond).In(loc).Format("02/01")
 }

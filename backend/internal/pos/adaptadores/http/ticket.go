@@ -14,24 +14,26 @@ import (
 )
 
 type itemVentaSalida struct {
-	ID                     int64  `json:"id"`
-	VentaID                int64  `json:"venta_id"`
-	ProductoID             *int64 `json:"producto_id"`
-	RubroID                *int64 `json:"rubro_id"`
-	RubroNombre            string `json:"rubro_nombre,omitempty"`
-	OfertaID               *int64 `json:"oferta_id"`
-	ItemAjustadoID         *int64 `json:"item_ajustado_id"`
-	Tipo                   string `json:"tipo"`
-	Descripcion            string `json:"descripcion"`
-	CantidadMilesimas      int64  `json:"cantidad_milesimas"`
-	UnidadesPorPack        int64  `json:"unidades_por_pack"`
-	PrecioUnitarioCentavos int64  `json:"precio_unitario_centavos"`
-	ImporteCentavos        int64  `json:"importe_centavos"`
-	CostoUnitarioCentavos  int64  `json:"costo_unitario_centavos"`
-	CostoEstimado          bool   `json:"costo_estimado"`
-	DevueltoMilesimas      int64  `json:"devuelto_milesimas"`
-	TieneAjuste            bool   `json:"tiene_ajuste"`
-	CreatedAt              string `json:"created_at"`
+	ID          int64  `json:"id"`
+	VentaID     int64  `json:"venta_id"`
+	ProductoID  *int64 `json:"producto_id"`
+	RubroID     *int64 `json:"rubro_id"`
+	RubroNombre string `json:"rubro_nombre,omitempty"`
+	OfertaID    *int64 `json:"oferta_id"`
+	// PRECIO, CANTIDAD, COMBO o CRUZADA; null sin oferta. La caja pone «Oferta» en las de PRECIO (propuesta 0130).
+	OfertaTipo             *string `json:"oferta_tipo"`
+	ItemAjustadoID         *int64  `json:"item_ajustado_id"`
+	Tipo                   string  `json:"tipo"`
+	Descripcion            string  `json:"descripcion"`
+	CantidadMilesimas      int64   `json:"cantidad_milesimas"`
+	UnidadesPorPack        int64   `json:"unidades_por_pack"`
+	PrecioUnitarioCentavos int64   `json:"precio_unitario_centavos"`
+	ImporteCentavos        int64   `json:"importe_centavos"`
+	CostoUnitarioCentavos  int64   `json:"costo_unitario_centavos"`
+	CostoEstimado          bool    `json:"costo_estimado"`
+	DevueltoMilesimas      int64   `json:"devuelto_milesimas"`
+	TieneAjuste            bool    `json:"tiene_ajuste"`
+	CreatedAt              string  `json:"created_at"`
 }
 
 type clienteVentaSalida struct {
@@ -99,6 +101,7 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 			RubroID:                it.RubroID,
 			RubroNombre:            it.RubroNombre,
 			OfertaID:               it.OfertaID,
+			OfertaTipo:             textoONulo(string(it.OfertaTipo)),
 			ItemAjustadoID:         it.ItemAjustadoID,
 			Tipo:                   string(it.Tipo),
 			Descripcion:            it.Descripcion,
@@ -272,6 +275,9 @@ type productoPanelSalida struct {
 	RubroNombre         string  `json:"rubro_nombre"`
 	Activo              bool    `json:"activo"`
 	FotoURL             *string `json:"foto_url"`
+	// Precio de la oferta que rige ahora (por unidad o por kilo) y su oferta; null = sin precio de oferta (propuesta 0130).
+	PrecioOfertaCentavos *int64 `json:"precio_oferta_centavos"`
+	OfertaID             *int64 `json:"oferta_id"`
 }
 
 type categoriaPanelSalida struct {
@@ -289,22 +295,40 @@ type panelSalida struct {
 	Categorias []categoriaPanelSalida `json:"categorias"`
 }
 
+// textoONulo devuelve nil para el texto vacío.
+func textoONulo(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func salidaPrecioOferta(o *dominio.PrecioOferta) (precio, oferta *int64) {
+	if o == nil {
+		return nil, nil
+	}
+	return centavosPtr(&o.PrecioCentavos), &o.OfertaID
+}
+
 func salidaProductoPanel(p dominio.ProductoPanel) productoPanelSalida {
+	precio, oferta := salidaPrecioOferta(p.EnOferta)
 	return productoPanelSalida{
-		Posicion:            p.Posicion,
-		ProductoID:          p.ProductoID,
-		Nombre:              p.Nombre,
-		Tipo:                p.Tipo,
-		CodigoGenerico:      p.CodigoGenerico,
-		PLU:                 p.PLU,
-		PrecioVentaCentavos: centavosPtr(p.PrecioVentaCentavos),
-		PrecioKgCentavos:    centavosPtr(p.PrecioKgCentavos),
-		CategoriaID:         p.CategoriaID,
-		CategoriaNombre:     p.CategoriaNombre,
-		RubroID:             p.RubroID,
-		RubroNombre:         p.RubroNombre,
-		Activo:              p.Activo,
-		FotoURL:             p.FotoURL,
+		Posicion:             p.Posicion,
+		ProductoID:           p.ProductoID,
+		Nombre:               p.Nombre,
+		Tipo:                 p.Tipo,
+		CodigoGenerico:       p.CodigoGenerico,
+		PLU:                  p.PLU,
+		PrecioVentaCentavos:  centavosPtr(p.PrecioVentaCentavos),
+		PrecioKgCentavos:     centavosPtr(p.PrecioKgCentavos),
+		CategoriaID:          p.CategoriaID,
+		CategoriaNombre:      p.CategoriaNombre,
+		RubroID:              p.RubroID,
+		RubroNombre:          p.RubroNombre,
+		Activo:               p.Activo,
+		FotoURL:              p.FotoURL,
+		PrecioOfertaCentavos: precio,
+		OfertaID:             oferta,
 	}
 }
 
@@ -359,6 +383,9 @@ type codigoCajaSalida struct {
 	RubroID             int64   `json:"rubro_id"`
 	RubroNombre         string  `json:"rubro_nombre"`
 	CategoriaNombre     string  `json:"categoria_nombre"`
+	// Precio de la oferta que rige ahora (por unidad o por kilo) y su oferta; null = sin precio de oferta (propuesta 0130).
+	PrecioOfertaCentavos *int64 `json:"precio_oferta_centavos"`
+	OfertaID             *int64 `json:"oferta_id"`
 }
 
 type respuestaCodigoCaja struct {
@@ -371,20 +398,25 @@ func (m *manejador) consultarCodigo(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, respuestaCodigoCaja{
-		Producto: codigoCajaSalida{
-			ProductoID:          prod.ProductoID,
-			Nombre:              prod.Nombre,
-			Tipo:                prod.Tipo,
-			CodigoGenerico:      prod.CodigoGenerico,
-			PLU:                 prod.PLU,
-			PrecioVentaCentavos: centavosPtr(prod.PrecioVentaCentavos),
-			PrecioKgCentavos:    centavosPtr(prod.PrecioKgCentavos),
-			RubroID:             prod.RubroID,
-			RubroNombre:         prod.RubroNombre,
-			CategoriaNombre:     prod.CategoriaNombre,
-		},
-	})
+	servidor.ResponderJSON(w, http.StatusOK, respuestaCodigoCaja{Producto: salidaCodigoCaja(prod)})
+}
+
+func salidaCodigoCaja(prod dominio.ProductoTicket) codigoCajaSalida {
+	precio, oferta := salidaPrecioOferta(prod.EnOferta)
+	return codigoCajaSalida{
+		ProductoID:           prod.ProductoID,
+		Nombre:               prod.Nombre,
+		Tipo:                 prod.Tipo,
+		CodigoGenerico:       prod.CodigoGenerico,
+		PLU:                  prod.PLU,
+		PrecioVentaCentavos:  centavosPtr(prod.PrecioVentaCentavos),
+		PrecioKgCentavos:     centavosPtr(prod.PrecioKgCentavos),
+		RubroID:              prod.RubroID,
+		RubroNombre:          prod.RubroNombre,
+		CategoriaNombre:      prod.CategoriaNombre,
+		PrecioOfertaCentavos: precio,
+		OfertaID:             oferta,
+	}
 }
 
 type agregarPesableEntrada struct {

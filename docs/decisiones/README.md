@@ -106,3 +106,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0119 | Aviso «Sacá el cartel» al terminar una oferta (tabla `oferta_cartel`: Epson con la primera copia, A4 al armar el PDF) y tira «Estante» para cualquier oferta de precio (cambia el 0082) | aceptada (2026-12-25, Dueño) | T-NUE-134 |
 | 0121 | PIN nuevo del Dueño con la frase de las copias, solo por terminal y sin ruta en la API (completa el 0006 y el 0063) | aceptada (2026-12-25, Dueño) | T-NUE-139 |
 | 0122 | Un cobro que puede ser el pago de un fiado ya facturado queda A revisar (completa los 0083 y 0114) | aceptada (2026-12-25, Dueño) | T-NUE-126 |
+| 0125 | Ofertas por kilo: la oferta de precio acepta productos por peso, las líneas por importe valen lo que dicen (`item_venta.por_importe`) y las consultas de la caja dan también el precio de oferta | aceptada (2026-12-25, Dueño) | T-NUE-135 |

@@ -64,6 +64,42 @@ func vigentesDe(ofertas []dominio.OfertaTicket) []dominio.OfertaTicket {
 	return out
 }
 
+// ofertasVigentes lee las ofertas que rigen ahora, sin ticket: para mostrar el precio de oferta en las consultas.
+func (s *Servicio) ofertasVigentes(ctx context.Context, q db.Ejecutor) ([]dominio.OfertaTicket, error) {
+	if s.ofertas == nil {
+		return nil, nil
+	}
+	ofertas, err := s.ofertas.Aplicables(ctx, q, nil)
+	return vigentesDe(ofertas), err
+}
+
+// conPrecioDeOferta completa EnOferta del producto consultado (propuesta 0130).
+func (s *Servicio) conPrecioDeOferta(ctx context.Context, q db.Ejecutor, p *dominio.ProductoTicket) error {
+	ofertas, err := s.ofertasVigentes(ctx, q)
+	if err != nil {
+		return err
+	}
+	p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
+	return nil
+}
+
+// buscarConOferta busca en el catálogo y completa EnOferta de cada fila.
+func (s *Servicio) buscarConOferta(ctx context.Context, q db.Ejecutor, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error) {
+	r, err := s.cat.BuscarProductos(ctx, q, f)
+	if err != nil || len(r.Filas) == 0 {
+		return r, err
+	}
+	ofertas, err := s.ofertasVigentes(ctx, q)
+	if err != nil {
+		return dominio.ResultadoBusqueda{}, err
+	}
+	for i := range r.Filas {
+		p := &r.Filas[i]
+		p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
+	}
+	return r, nil
+}
+
 // aplicarOfertas recalcula los ajustes de oferta del ticket y los guarda en la misma
 // transacción: anula (cantidad 0, sin borrar) los que ya no van y agrega los nuevos.
 // Actualiza los totales solo si algo cambió. Si una línea quedara en $0 o menos, falla

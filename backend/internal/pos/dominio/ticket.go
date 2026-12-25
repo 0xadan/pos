@@ -117,7 +117,11 @@ type ProductoTicket struct {
 	PrecioPackCentavos  *dinero.Centavos
 
 	// T-PC5-01: la oferta que le toca a la línea que nace (ConOferta, RN-18).
-	OfertaID *int64
+	OfertaID   *int64
+	OfertaTipo TipoOferta
+
+	// EnOferta es el precio de oferta que se muestra al lado del normal en las consultas (propuesta 0130); nil = no hay.
+	EnOferta *PrecioOferta
 
 	// T-PC4-01: solo el consultor V con una etiqueta de la balanza (RF-03).
 	ImporteEtiquetaCentavos *dinero.Centavos
@@ -136,6 +140,8 @@ type ItemVenta struct {
 	RubroID                *int64
 	RubroNombre            string // solo lectura: nombre del rubro para la insignia del ticket
 	OfertaID               *int64
+	OfertaTipo             TipoOferta // solo lectura: el tipo de la oferta de OfertaID ("" = sin oferta)
+	PorImporte             bool       // pesable cargado por importe o con una etiqueta que lo trae (RN-06)
 	ItemAjustadoID         *int64
 	Tipo                   TipoItem
 	Descripcion            string
@@ -399,6 +405,7 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 		RubroID:                &rubroID,
 		RubroNombre:            p.RubroNombre,
 		OfertaID:               p.OfertaID,
+		OfertaTipo:             p.OfertaTipo,
 		Tipo:                   ItemProducto,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      cantidadAgregar,
@@ -497,6 +504,8 @@ func (v *Venta) AgregarPesablePorGramos(p ProductoTicket, gramos dinero.Milesima
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
 		RubroNombre:            p.RubroNombre,
+		OfertaID:               p.OfertaID,
+		OfertaTipo:             p.OfertaTipo,
 		Tipo:                   ItemPesable,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      gramos,
@@ -538,6 +547,9 @@ func (v *Venta) AgregarPesablePorImporte(p ProductoTicket, importe dinero.Centav
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
 		RubroNombre:            p.RubroNombre,
+		OfertaID:               p.OfertaID,
+		OfertaTipo:             p.OfertaTipo,
+		PorImporte:             true,
 		Tipo:                   ItemPesable,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      gramos,

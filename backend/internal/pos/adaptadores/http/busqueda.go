@@ -15,15 +15,18 @@ type filaBusquedaSalida struct {
 	Tipo                string  `json:"tipo"`
 	PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
 	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
-	CodigoGenerico      *string `json:"codigo_generico"`
-	PLU                 *int64  `json:"plu"`
-	Referencia          *string `json:"referencia"`
-	Codigo              *string `json:"codigo"`
-	CodigoExacto        bool    `json:"codigo_exacto"`
-	UnidadesPorPack     int64   `json:"unidades_por_pack"`
-	PrecioPackCentavos  *int64  `json:"precio_pack_centavos"`
-	RubroNombre         string  `json:"rubro_nombre"`
-	CategoriaNombre     string  `json:"categoria_nombre"`
+	// Precio de la oferta que rige ahora (por unidad o por kilo) y su oferta; null = sin precio de oferta (propuesta 0130).
+	PrecioOfertaCentavos *int64  `json:"precio_oferta_centavos"`
+	OfertaID             *int64  `json:"oferta_id"`
+	CodigoGenerico       *string `json:"codigo_generico"`
+	PLU                  *int64  `json:"plu"`
+	Referencia           *string `json:"referencia"`
+	Codigo               *string `json:"codigo"`
+	CodigoExacto         bool    `json:"codigo_exacto"`
+	UnidadesPorPack      int64   `json:"unidades_por_pack"`
+	PrecioPackCentavos   *int64  `json:"precio_pack_centavos"`
+	RubroNombre          string  `json:"rubro_nombre"`
+	CategoriaNombre      string  `json:"categoria_nombre"`
 	// Alt+S (RF-19): el saldo solo si el control de stock rige para el producto.
 	ControlaStockEfectivo bool   `json:"controla_stock_efectivo"`
 	StockMilesimas        *int64 `json:"stock_milesimas"`
@@ -70,6 +73,7 @@ func (m *manejador) consultorPorNombre(w http.ResponseWriter, r *http.Request) {
 func salidaBusqueda(res dominio.ResultadoBusqueda) respuestaBusqueda {
 	out := respuestaBusqueda{Resultados: make([]filaBusquedaSalida, 0, len(res.Filas)), HayMas: res.HayMas}
 	for _, f := range res.Filas {
+		precio, oferta := salidaPrecioOferta(f.EnOferta)
 		out.Resultados = append(out.Resultados, filaBusquedaSalida{
 			ProductoID:            f.ProductoID,
 			Nombre:                f.Nombre,
@@ -77,6 +81,8 @@ func salidaBusqueda(res dominio.ResultadoBusqueda) respuestaBusqueda {
 			Tipo:                  f.Tipo,
 			PrecioVentaCentavos:   centavosPtr(f.PrecioVentaCentavos),
 			PrecioKgCentavos:      centavosPtr(f.PrecioKgCentavos),
+			PrecioOfertaCentavos:  precio,
+			OfertaID:              oferta,
 			CodigoGenerico:        f.CodigoGenerico,
 			PLU:                   f.PLU,
 			Referencia:            f.Referencia,
@@ -128,18 +134,7 @@ func (m *manejador) consultor(w http.ResponseWriter, r *http.Request) {
 		gramos = &g
 	}
 	servidor.ResponderJSON(w, http.StatusOK, respuestaConsultor{Producto: consultorSalida{
-		codigoCajaSalida: codigoCajaSalida{
-			ProductoID:          prod.ProductoID,
-			Nombre:              prod.Nombre,
-			Tipo:                prod.Tipo,
-			CodigoGenerico:      prod.CodigoGenerico,
-			PLU:                 prod.PLU,
-			PrecioVentaCentavos: centavosPtr(prod.PrecioVentaCentavos),
-			PrecioKgCentavos:    centavosPtr(prod.PrecioKgCentavos),
-			RubroID:             prod.RubroID,
-			RubroNombre:         prod.RubroNombre,
-			CategoriaNombre:     prod.CategoriaNombre,
-		},
+		codigoCajaSalida:        salidaCodigoCaja(prod),
 		Codigo:                  codigo,
 		UnidadesPorPack:         unidades,
 		PrecioPackCentavos:      centavosPtr(prod.PrecioPackCentavos),
@@ -157,18 +152,12 @@ func (m *manejador) consultorExtra(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	nulo := func(s string) *string {
-		if s == "" {
-			return nil
-		}
-		return &s
-	}
 	var milesimas *int64
 	if extra.StockMilesimas != nil {
 		v := int64(*extra.StockMilesimas)
 		milesimas = &v
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
-		"stock": nulo(extra.Stock), "stock_milesimas": milesimas, "grupo": nulo(extra.Grupo), "oferta": nulo(extra.Oferta),
+		"stock": textoONulo(extra.Stock), "stock_milesimas": milesimas, "grupo": textoONulo(extra.Grupo), "oferta": textoONulo(extra.Oferta),
 	})
 }

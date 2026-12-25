@@ -153,7 +153,11 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 		if err != nil {
 			return err
 		}
-		prod = prod.ConOferta(vigentesDe(ofertas))
+		if prod.Tipo == "PESABLE" {
+			prod = prod.ConOfertaPorKilo(vigentesDe(ofertas), p.ImporteCentavos != nil)
+		} else {
+			prod = prod.ConOferta(vigentesDe(ofertas))
+		}
 		var (
 			item     dominio.ItemVenta
 			agrupado bool
@@ -333,6 +337,16 @@ func (s *Servicio) PanelLateral(ctx context.Context) (dominio.PanelLateral, erro
 		if err != nil {
 			return err
 		}
+		ofertas, err := s.ofertasVigentes(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, lista := range [][]dominio.ProductoPanel{masUsados, productos} {
+			for i := range lista {
+				p := &lista[i]
+				p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, false)
+			}
+		}
 		out = dominio.ArmarPanelLateral(turnoID, masUsados, productos)
 		return nil
 	})
@@ -381,7 +395,7 @@ func (s *Servicio) ConsultarCodigoCaja(ctx context.Context, codigo string) (domi
 				return dominio.ErrPesableSinPrecio
 			}
 			out = prod
-			return nil
+			return s.conPrecioDeOferta(ctx, q, &out)
 		default:
 			return dominio.DatosInvalidos("Ingresá un código genérico (01–09) o un PLU (100–399).")
 		}
@@ -429,6 +443,7 @@ func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (
 		if err != nil {
 			return err
 		}
+		prod = prod.ConOfertaPorKilo(vigentesDe(ofertas), p.ImporteCentavos != nil)
 		var item dominio.ItemVenta
 		if p.GramosMilesimas != nil {
 			item, err = v.AgregarPesablePorGramos(prod, *p.GramosMilesimas, s.ahora())
