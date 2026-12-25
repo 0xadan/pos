@@ -5,6 +5,9 @@
   // recibe `{ id, describe }` para enlazarlo.
   import type { Snippet } from 'svelte'
   import type { HTMLInputAttributes } from 'svelte/elements'
+  import { escribirComaNumerica } from '../../lib/comaNumerica'
+  import { entradaDesdeTexto, marcaPuntoDecimal } from '../../lib/montoEntrada'
+  import AvisoPuntoDecimal from '../AvisoPuntoDecimal.svelte'
   import Icono from './Icono.svelte'
 
   type Props = Omit<HTMLInputAttributes, 'class' | 'value' | 'children'> & {
@@ -21,6 +24,11 @@
     /** 'grande': 56 px y el número en 32/900 a la derecha (importes, gramos). */
     tamano?: 'normal' | 'grande'
     derecha?: boolean
+    /**
+     * Importe en pesos (con `oninput` y lib/montoEntrada): el «.» del numérico escribe la coma y, si «1.250» quedó en
+     * $1,25, lo avisa abajo. 'porcentaje': cualquier «.» es la coma.
+     */
+    importe?: boolean | 'porcentaje'
     /** Clases de la columna entera (ancho, flex). */
     class?: string
     elemento?: HTMLInputElement
@@ -39,6 +47,7 @@
     ayuda,
     tamano = 'normal',
     derecha = false,
+    importe = false,
     class: clase = '',
     elemento = $bindable(),
     junto,
@@ -50,6 +59,8 @@
     'aria-describedby': descripto,
     ...resto
   }: Props = $props()
+
+  let marcaPunto = $state<string | null>(null)
 
   const mal = $derived(invalido || !!error)
   const describe = $derived([descripto, error ? `${id}-error` : ayuda ? `${id}-ayuda` : null].filter(Boolean).join(' ') || undefined)
@@ -79,7 +90,12 @@
         spellcheck="false"
         aria-invalid={mal ? 'true' : undefined}
         aria-describedby={describe}
+        onkeydown={(ev) => {
+          if (importe) escribirComaNumerica(ev, importe === 'porcentaje')
+          resto.onkeydown?.(ev)
+        }}
         oninput={(ev) => {
+          if (importe) marcaPunto = importe === true ? marcaPuntoDecimal(ev.currentTarget.value) : null
           // Con `oninput` el valor lo maneja el que usa el campo (controlado); sin él, `bind:value`.
           if (resto.oninput) resto.oninput(ev)
           else value = ev.currentTarget.value
@@ -94,4 +110,5 @@
   {:else if ayuda}
     <span id="{id}-ayuda" class="text-minimo text-tinta-suave">{ayuda}</span>
   {/if}
+  {#if importe}<AvisoPuntoDecimal marca={marcaPunto} entrada={entradaDesdeTexto(String(value ?? ''))} />{/if}
 </div>

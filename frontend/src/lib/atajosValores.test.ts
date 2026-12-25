@@ -5,6 +5,8 @@ import {
   aplicarTeclaGramos,
   ATAJOS_IMPORTE,
   ATAJOS_PESO,
+  avisoGramos,
+  editarGramos,
   entradaDeAtajoImporte,
   entradaGramosDesdeTexto,
   formatearGramos,
@@ -78,5 +80,49 @@ describe('entrada de gramos', () => {
     expect(aplicarTeclaGramos('250', '⌫')).toBe('25')
     expect(aplicarTeclaGramos('', '⌫')).toBe('')
     expect(aplicarTeclaGramos('1234567', '8')).toBe('1234567')
+  })
+})
+
+// RF-29, RN-06 (auditoría 2026-12-25, I2): «1,5» no puede cargar 15 gramos.
+describe('gramos con coma o punto', () => {
+  /** Tecleo de a una tecla sobre el campo, con lo que se ve reescrito en cada paso. */
+  const teclear = (texto: string, desde = ''): string =>
+    [...texto].reduce(
+      (e, c) => editarGramos(formatearGramosEntrada(e) + c, { inputType: 'insertText', data: c }, e),
+      desde,
+    )
+
+  it.each(['1,5', '1.5', '125,5', '1,500', '1,', '12.50', '1.2500.', '..5'])('%j no pega los dígitos ni vale', (texto) => {
+    expect(teclear(texto)).toMatch(/[.,]/)
+    expect(parsearGramosEnteros(teclear(texto))).toBeNull()
+    expect(parsearGramosEnteros(editarGramos(texto, {}, '250'))).toBeNull()
+  })
+
+  it.each([
+    ['1.250', 1250],
+    ['1250', 1250],
+    ['12500', 12500],
+    ['1.000.000', 1_000_000],
+    ['250', 250],
+  ])('%j son %i g, tecleado o pegado', (texto, gramos) => {
+    expect(parsearGramosEnteros(teclear(texto))).toBe(gramos)
+    expect(parsearGramosEnteros(editarGramos(texto, { inputType: 'insertFromPaste' }, '99'))).toBe(gramos)
+  })
+
+  it('el punto que pone la pantalla no molesta al borrar ni al corregir en el medio', () => {
+    expect(editarGramos('1.25', { inputType: 'deleteContentBackward', data: null }, '1250')).toBe('125')
+    expect(editarGramos('1.2350', { inputType: 'insertText', data: '3' }, '1250')).toBe('12350')
+  })
+
+  it('lo tecleado queda a la vista y al borrar la coma vuelve a valer', () => {
+    expect(formatearGramosEntrada(teclear('1,5'))).toBe('1,5')
+    expect(editarGramos('1,', { inputType: 'deleteContentBackward', data: null }, '1,5')).toBe('1,')
+    expect(editarGramos('1', { inputType: 'deleteContentBackward', data: null }, '1,')).toBe('1')
+  })
+
+  it('avisa con la coma o un punto que no separa miles, no a mitad de «1.250»', () => {
+    const aviso = 'Escribí los gramos enteros: un kilo y medio son 1500.'
+    for (const e of ['1,', '1,5', '1.2.', '1234.', '.']) expect(avisoGramos(e), e).toBe(aviso)
+    for (const e of ['', '1250', '1.', '1.2', '1.25', '1.000.0']) expect(avisoGramos(e), e).toBeNull()
   })
 })

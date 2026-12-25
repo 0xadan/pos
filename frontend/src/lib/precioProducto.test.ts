@@ -180,6 +180,24 @@ describe('crearCalculoPrecio', () => {
     expect(listos[0]).toMatchObject({ costoFinalCentavos: 200000, precioCentavos: 260000 })
   })
 
+  // T-NUE-106 (I4): la respuesta del costo a medio escribir llega entre dos teclas, antes de que salga el pedido nuevo.
+  it.each(['FINAL', 'SUMAR'] as const)('carrera: programar otro cálculo descarta la respuesta del que está en vuelo (RF-40, %s)', async (modo) => {
+    const { calculo, precioSugerido, estados } = armar()
+    let soltarVieja: (v: { precioCentavos: number; margenPb: number; multiploCentavos: number }) => void = () => {}
+    precioSugerido.mockImplementationOnce(
+      () => new Promise((res) => {
+        soltarVieja = res
+      }),
+    )
+    calculo.programar({ ...BASE, modo, ivaPb: 0, costo: '20' })
+    await vi.advanceTimersByTimeAsync(250) // sale el pedido de $20 y queda colgado
+    calculo.programar({ ...BASE, modo, ivaPb: 0, costo: '2000' })
+    soltarVieja({ precioCentavos: 2600, margenPb: 3000, multiploCentavos: 0 })
+    await vi.advanceTimersByTimeAsync(0) // todavía no salió el de $2.000
+    expect(estados.filter((e) => e.fase === 'listo')).toHaveLength(0)
+    expect(await calculo.terminar()).toMatchObject({ fase: 'listo', costoFinalCentavos: 200000, precioCentavos: 260000 })
+  })
+
   it('precio a mano con un cálculo en vuelo: no lo pisa (deja el costo final)', async () => {
     const { calculo, precioSugerido, estados } = armar()
     let soltar: (v: { precioCentavos: number; margenPb: number; multiploCentavos: number }) => void = () => {}

@@ -631,6 +631,38 @@ test('pesables: regresión precio/kg = 0 sin modal ni errores, importe > 1.000 k
   }
 })
 
+// RF-29, RF-63, RN-06 (auditoría M1): al cambiar de pestaña, lo que se teclea reemplaza el valor calculado.
+test('pesables: al cambiar de pestaña lo que se teclea reemplaza el valor calculado', async ({ page }) => {
+  await prepararCajaConJamon(page)
+  await teclearHumano(page.locator('#campo-codigo'), '101')
+  await page.keyboard.press('Enter')
+  const modal = page.getByRole('dialog')
+  const campoGramos = modal.getByLabel('Gramos')
+  const campoImporte = modal.getByLabel('Importe')
+  const vista = modal.getByTestId('vista-previa-pesable')
+  await expect(campoGramos).toBeFocused()
+
+  // «250 g» y «mejor dame $2.000»: Tab y 2000, sin borrar los $3.000 calculados.
+  await modal.getByTestId('atajo-valor').filter({ hasText: '250 g' }).click()
+  await page.keyboard.press('Tab')
+  await expect(campoImporte).toBeFocused()
+  await expect(campoImporte).toHaveValue('$3.000')
+  await teclearHumano(campoImporte, '2000')
+  await expect(campoImporte).toHaveValue('$2.000')
+  await expect(vista).toHaveText('167 g')
+
+  // De vuelta a gramos, con el mouse: también reemplaza.
+  await modal.getByRole('tab', { name: 'Por peso' }).click()
+  await expect(campoGramos).toBeFocused()
+  await expect(campoGramos).toHaveValue('167')
+  await teclearHumano(campoGramos, '500')
+  await expect(campoGramos).toHaveValue('500')
+  await expect(vista).toHaveText('$6.000')
+
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+})
+
 // RN-15, RF-31, RF-27, CP-46, RNF-16: ráfaga del lector dentro de ModalPesable
 // se ignora con sonido y aviso; ayuda H muestra Alt+1..Alt+5 habilitadas.
 test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitadas y baja final de PLU 101', async ({

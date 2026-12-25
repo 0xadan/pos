@@ -1,7 +1,7 @@
 // T-DIS-05 tanda 4: el monto que se escribe en pesos (RNF-12: sin float; el valor sale en centavos enteros).
 import { describe, expect, it } from 'vitest'
 import { parsearCentavos } from './dinero'
-import { comaEnCursor, conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from './montoEntrada'
+import { comaEnCursor, conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from './montoEntrada'
 
 describe('entradaDesdeTexto', () => {
   it.each([
@@ -69,6 +69,29 @@ describe('coma', () => {
     expect(conComaDecimal('1250')).toBe('1250,')
     expect(conComaDecimal('1250,5')).toBe('1250,5')
     expect(conComaDecimal('')).toBe('0,')
+  })
+})
+
+// Auditoría 2026-12-25, I1: «1.250» con el teclado principal son miles; con el numérico es coma y se avisa.
+describe('punto del numérico', () => {
+  const tecla = (key: string, code: string, ctrlKey = false) => ({ key, code, ctrlKey, altKey: false, metaKey: false })
+  it('solo el «.» del numérico es la coma decimal', () => {
+    expect(esPuntoNumerico(tecla('.', 'NumpadDecimal'))).toBe(true)
+    expect(esPuntoNumerico(tecla('.', 'Period'))).toBe(false)
+    expect(esPuntoNumerico(tecla('Delete', 'NumpadDecimal'))).toBe(false) // sin Bloq Num es Supr
+    expect(esPuntoNumerico(tecla('.', 'NumpadDecimal', true))).toBe(false)
+  })
+  it.each([
+    ['1,250', '1,25'],
+    ['$250,500', '250,50'],
+    ['1,25', null],
+    ['1.250', null],
+    ['1.250,567', null],
+    ['1250', null],
+    ['0,250', null],
+    ['', null],
+  ])('marcaPuntoDecimal %j → %j', (texto, esperado) => {
+    expect(marcaPuntoDecimal(texto)).toBe(esperado)
   })
 })
 

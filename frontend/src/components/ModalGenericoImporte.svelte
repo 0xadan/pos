@@ -5,10 +5,11 @@
   // $500 / $1.000 / $2.000. Enter, Esc y Alt+V los resuelve la caja (teclado/caja.ts); en modo Modal las letras
   // no son comandos y el foco queda en el campo (RN-15). Al padre le llega el importe sin la coma final.
   import { ATAJOS_IMPORTE, entradaDeAtajoImporte } from '../lib/atajosValores'
-  import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
+  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
   import { parsearMultiplicador } from '../lib/dinero'
   import { ticket } from '../stores/ticket.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import Icono from './base/Icono.svelte'
@@ -40,6 +41,8 @@
   /** Entrada canónica en pesos ("2500", "1250,5" y, mientras se escribe, "1250,"). */
   let entrada = $state(entradaDesdeTexto(texto))
 
+  let marcaPunto = $state<string | null>(null)
+
   let campoCantidad: HTMLInputElement | undefined = $state()
   /** La cantidad es el multiplicador «N*» de la caja: editarla la cambia ahí (lo que se manda no cambia). */
   let cantidad = $state(untrack(() => String(multiplicador)))
@@ -70,13 +73,14 @@
 
   function alEditar(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
+    marcaPunto = marcaPuntoDecimal(el.value)
     poner(entradaDesdeTexto(el.value))
     el.value = mostrar(entrada)
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
-    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+    // El punto del teclado numérico es la coma decimal; los demás puntos son miles (lib/montoEntrada).
+    if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
       poner(conComaDecimal(entrada))
     }
@@ -122,6 +126,7 @@
         bind:elemento={campoCantidad}
       />
     </div>
+    <AvisoPuntoDecimal marca={marcaPunto} {entrada} />
     <div class="flex gap-1.5">
       {#each ATAJOS_IMPORTE as a (a.rotulo)}
         <Boton sinFoco class="h-8! flex-1" disabled={enviando} data-testid="atajo-valor" onclick={() => poner(entradaDeAtajoImporte(a))}>{a.rotulo}</Boton>
