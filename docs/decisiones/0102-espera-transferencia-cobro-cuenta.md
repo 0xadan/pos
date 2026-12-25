@@ -11,6 +11,8 @@
 - No duplica la factura: si el cobro recibido ya se facturó, el cobro de cuenta no factura (RN-23.3). La transferencia a elegir de los ADR 0084 y 0085 no aplica: acá el ID del pago se conoce.
 - Un cobro de cuenta anotado a mano cancela la espera abierta del cliente. Sin internet, el modo Manual sigue igual.
 
+- 2026-12-25 (aprobado por el Dueño, I12): «Buscar de nuevo» busca desde que se abrió la espera (con los minutos previos de RN-03) hasta el momento en que se toca, con un tope de 12 h después de abrirla (`TopeBuscarDeNuevo`). La búsqueda automática no cambia: ventana de RN-03 más 30 s. Sigue confirmando el cajero. Para el cobro de cuenta reemplaza lo que el ADR 0032 decía de un pago tardío.
+
 ## Consecuencias
 - Con una venta y una deuda esperando en la misma cuenta, esa cuenta recibe hasta dos consultas cada 2 s; el 429 las frena a las dos.
 - Si entre abrir y confirmar lo facturable pasara a exigir receptor, lo resuelve el control fiscal (el comprobante queda a la vista), no se rechaza el cobro.

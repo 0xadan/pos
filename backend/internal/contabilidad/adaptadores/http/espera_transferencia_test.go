@@ -12,6 +12,7 @@ import (
 
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/contabilidad/servicio"
+	pagosdominio "pos/backend/internal/pagos/dominio"
 	pagos "pos/backend/internal/pagos/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
@@ -22,12 +23,23 @@ type transfFalsas struct {
 	pagos    []contabilidaddominio.TransferenciaCC
 	err      error
 	llamadas int
+	// enMP, si está, pasa por el filtro de fechas real de pagos.
+	enMP         []pagosdominio.PagoMP
+	desde, hasta time.Time // última ventana pedida
 }
 
 func (f *transfFalsas) Cuenta(context.Context, db.Ejecutor, int64) error { return nil }
 
-func (f *transfFalsas) Buscar(context.Context, int64, dinero.Centavos, time.Time, time.Time) ([]contabilidaddominio.TransferenciaCC, error) {
+func (f *transfFalsas) Buscar(_ context.Context, _ int64, monto dinero.Centavos, desde, hasta time.Time) ([]contabilidaddominio.TransferenciaCC, error) {
 	f.llamadas++
+	f.desde, f.hasta = desde, hasta
+	if f.enMP != nil {
+		var out []contabilidaddominio.TransferenciaCC
+		for _, p := range pagosdominio.Candidatas(f.enMP, monto, desde, hasta) {
+			out = append(out, contabilidaddominio.TransferenciaCC{ID: p.ID, MontoCentavos: p.Monto, Creado: p.Creado})
+		}
+		return out, f.err
+	}
 	return f.pagos, f.err
 }
 
@@ -214,5 +226,51 @@ func TestEsperaTransferencia_GuardaElReceptorSinNadaFacturable(t *testing.T) {
 	a.esperar("e-rec", 500_000).quiere(t, http.StatusCreated)
 	if n := a.contar(`SELECT count(*) FROM espera_transferencia_cc WHERE receptor_doc_nro = '30123456'`); n != 1 {
 		t.Fatalf("esperas con receptor = %d; quiero 1", n)
+	}
+}
+
+// RF-08, RF-21, RN-03, ADR 0102 (I12): «Buscar de nuevo» llega hasta el momento en que se toca, con un tope de 12 h.
+func TestEsperaTransferencia_BuscarDeNuevoLlegaHastaAhora(t *testing.T) {
+	a, f := conTransferencias(t, true)
+	inicio := a.rel.Ahora()
+	f.enMP = []pagosdominio.PagoMP{{ID: 707, Monto: 500_000, Creado: inicio.Add(7 * time.Minute)}}
+	e := leerEsperaJSON(t, a.esperar("e-1", 500_000).quiere(t, http.StatusCreated))
+	revisar := a.transferencia(fmt.Sprintf("/%d/revisar", e.Espera.ID))
+
+	// Antes de vencer, la ventana es la de RN-03.
+	a.post(revisar, `{}`).quiere(t, http.StatusOK)
+	if !f.desde.Equal(inicio.Add(-3*time.Minute)) || !f.hasta.Equal(inicio.Add(5*time.Minute)) {
+		t.Errorf("ventana abierta = %s a %s", f.desde, f.hasta)
+	}
+
+	a.rel.Avanzar(12 * time.Minute)
+	v := leerEsperaJSON(t, a.post(revisar, `{}`).quiere(t, http.StatusOK))
+	if len(v.Espera.Candidatas) != 1 || v.Espera.Candidatas[0].ID != 707 || v.Espera.Estado != "EsperandoPago" {
+		t.Fatalf("minuto 12: %+v; quiero la transferencia del minuto 7 para confirmar", v.Espera)
+	}
+	if !f.desde.Equal(inicio.Add(-3 * time.Minute)) {
+		t.Errorf("desde = %s; arranca con la espera", f.desde)
+	}
+
+	a.rel.Avanzar(24 * time.Hour)
+	a.post(revisar, `{}`).quiere(t, http.StatusOK)
+	if !f.hasta.Equal(inicio.Add(12 * time.Hour)) {
+		t.Errorf("hasta = %s; quiero el tope de 12 h", f.hasta)
+	}
+	a.post(a.transferencia(fmt.Sprintf("/%d/confirmar", e.Espera.ID)), `{"pago_mp_id":707}`).quiere(t, http.StatusCreated)
+}
+
+// I12: en los 30 s que el poller sigue después de la ventana no borra lo que encontró «Buscar de nuevo».
+func TestEsperaTransferencia_ElPollerNoBorraLoEncontradoFueraDeLaVentana(t *testing.T) {
+	a, f := conTransferencias(t, true)
+	f.enMP = []pagosdominio.PagoMP{{ID: 510, Monto: 500_000, Creado: a.rel.Ahora().Add(5*time.Minute + 10*time.Second)}}
+	e := leerEsperaJSON(t, a.esperar("e-1", 500_000).quiere(t, http.StatusCreated))
+	a.rel.Avanzar(5*time.Minute + 20*time.Second)
+	a.post(a.transferencia(fmt.Sprintf("/%d/revisar", e.Espera.ID)), `{}`).quiere(t, http.StatusOK)
+	f.llamadas = 0
+	a.vuelta()
+	v := leerEsperaJSON(t, a.get(a.transferencia("")))
+	if f.llamadas != 1 || len(v.Espera.Candidatas) != 1 || v.Espera.Candidatas[0].ID != 510 {
+		t.Errorf("llamadas %d, candidatas %+v", f.llamadas, v.Espera.Candidatas)
 	}
 }

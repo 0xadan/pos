@@ -328,7 +328,8 @@ func (s *Servicio) anotarTransferencia(ctx context.Context, tx db.Ejecutor, pago
 	return err
 }
 
-// RevisarEsperaCC busca ahora, aunque la ventana haya pasado, y devuelve la espera.
+// RevisarEsperaCC busca ahora, aunque la ventana haya pasado, y devuelve la espera. Mira desde que se abrió la espera hasta
+// este momento, con tope (ADR 0102).
 func (s *Servicio) RevisarEsperaCC(ctx context.Context, clienteID, esperaID int64) (VistaEspera, error) {
 	if s.transf == nil {
 		return VistaEspera{}, dominio.ErrTransferenciaApagada
@@ -346,7 +347,7 @@ func (s *Servicio) RevisarEsperaCC(ctx context.Context, clienteID, esperaID int6
 	if e.Estado != dominio.EsperaAbierta {
 		return VistaEspera{}, dominio.ErrEsperaCerrada
 	}
-	if err := s.buscarEspera(ctx, e); err != nil {
+	if err := s.buscarEspera(ctx, e, e.HastaBuscarDeNuevo(s.reloj.Ahora())); err != nil {
 		return VistaEspera{}, err
 	}
 	if err := leer(); err != nil {
@@ -379,13 +380,13 @@ func (s *Servicio) VueltaTransferencias(ctx context.Context) error {
 	s.transf.mu.Unlock()
 	var errs []error
 	for _, e := range porCuenta {
-		errs = append(errs, s.buscarEspera(ctx, e))
+		errs = append(errs, s.buscarEspera(ctx, e, e.VenceEn))
 	}
 	return errors.Join(errs...)
 }
 
-// buscarEspera consulta Mercado Pago una vez y guarda las candidatas que no estén usadas. Nunca confirma (CP-06).
-func (s *Servicio) buscarEspera(ctx context.Context, e dominio.EsperaTransferencia) error {
+// buscarEspera consulta Mercado Pago una vez, de e.Desde a hasta, y guarda las candidatas que no estén usadas. Nunca confirma (CP-06).
+func (s *Servicio) buscarEspera(ctx context.Context, e dominio.EsperaTransferencia, hasta time.Time) error {
 	t := s.transf
 	ahora := s.reloj.Ahora()
 	if _, ok := t.coord.PuedeConsultar(e.CuentaCobroID, ahora); !ok {
@@ -400,7 +401,7 @@ func (s *Servicio) buscarEspera(ctx context.Context, e dominio.EsperaTransferenc
 	t.mu.Lock()
 	t.ultima[e.ID] = ahora
 	t.mu.Unlock()
-	encontradas, err := t.puerto.Buscar(ctx, e.CuentaCobroID, e.MontoCentavos, e.Desde, e.VenceEn)
+	encontradas, err := t.puerto.Buscar(ctx, e.CuentaCobroID, e.MontoCentavos, e.Desde, hasta)
 	if err != nil {
 		if limite, ok := errors.AsType[*dominio.EsperaMP](err); ok {
 			t.coord.Registrar429(e.CuentaCobroID, s.reloj.Ahora(), limite.Espera)
@@ -420,8 +421,11 @@ func (s *Servicio) buscarEspera(ctx context.Context, e dominio.EsperaTransferenc
 		if err != nil || !ok || actual.Estado != dominio.EsperaAbierta {
 			return err
 		}
+		// Lo que encontró «Buscar de nuevo» más allá de esta ventana se conserva: esta búsqueda no lo miró.
+		todas := append(slices.DeleteFunc(slices.Clone(actual.Candidatas),
+			func(c dominio.TransferenciaCC) bool { return !c.Creado.After(hasta) }), encontradas...)
 		var libres []dominio.TransferenciaCC
-		for _, c := range encontradas {
+		for _, c := range todas {
 			usada, err := t.puerto.Usada(ctx, tx, dominio.IDExternoMP(c.ID))
 			if err != nil {
 				return err
