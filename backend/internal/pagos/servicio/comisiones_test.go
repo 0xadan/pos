@@ -230,19 +230,23 @@ func TestComisionInformada_CP92(t *testing.T) {
 	}
 }
 
+// devolverVenta devuelve $1 de la venta 1 por ese medio y cuenta.
+func (e *entornoCobros) devolverVenta(medio string, cuenta any) {
+	e.t.Helper()
+	ahora := db.Fecha(e.reloj.Ahora())
+	e.sql(`INSERT INTO devolucion (id, venta_id, tipo, usuario_id, motivo, total, monto_centavos, fecha_hora, created_at)
+		VALUES (1, 1, 'VENTA', 1, 'x', 0, 100, ?, ?)`, ahora, ahora)
+	e.sql(`INSERT INTO pago (devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, created_at)
+		VALUES (1, 1, ?, ?, -100, 'APROBADO', ?)`, cuenta, medio, ahora)
+}
+
 // RN-26 (T-NUE-132): un pago que se devolvió después de anotado sale del promedio, cualquiera sea el camino.
 func TestComisionInformada_DevueltaDespues(t *testing.T) {
 	for _, c := range []struct {
 		nombre   string
 		devolver func(e *entornoCobros)
 	}{
-		{"devolución de la venta", func(e *entornoCobros) {
-			ahora := db.Fecha(e.reloj.Ahora())
-			e.sql(`INSERT INTO devolucion (id, venta_id, tipo, usuario_id, motivo, total, monto_centavos, fecha_hora, created_at)
-				VALUES (1, 1, 'VENTA', 1, 'x', 0, 100, ?, ?)`, ahora, ahora)
-			e.sql(`INSERT INTO pago (devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, created_at)
-				VALUES (1, 1, ?, 'QR', -100, 'APROBADO', ?)`, e.cuentaMP, ahora)
-		}},
+		{"devolución de la venta", func(e *entornoCobros) { e.devolverVenta("QR", e.cuentaMP) }},
 		{"parte devuelta de un cobro mixto", func(e *entornoCobros) {
 			e.sql(`INSERT INTO devolucion_tramo (venta_id, intento_id, turno_id, dispositivo_id, usuario_id, autorizado_por, cuenta_cobro_id,
 				medio, monto_centavos, modo, estado, clave_idempotencia, created_at)
@@ -261,6 +265,73 @@ func TestComisionInformada_DevueltaDespues(t *testing.T) {
 			c.devolver(e)
 			if l := e.comparaciones(); len(l) != 1 || l[0].Pagos != 1 || l[0].PromedioPB != 120 {
 				t.Fatalf("después = %+v; quiero solo el otro pago", l)
+			}
+		})
+	}
+	// Una transferencia de la caja no tiene orden: la fila queda sin intento y se junta por el id del pago.
+	transferencia := func(t *testing.T) *entornoCobros {
+		e := nuevoEntornoCobros(t)
+		e.sinClavesAjenas()
+		ahora := e.reloj.Ahora()
+		p := ingresoCVU(9, 1_000_000, ahora.Add(-time.Minute))
+		fee := dinero.Centavos(7_000)
+		p.ComisionCentavos = &fee
+		e.mpPagos.pagos = []dominio.PagoMP{p}
+		if _, err := e.svc.BuscarTransferencias(e.ctx, dominio.IntentoCobro{CuentaCobroID: e.cuentaMP, Monto: 1_000_000}, ahora.Add(-time.Hour), ahora); err != nil {
+			t.Fatal(err)
+		}
+		if n := e.n(`SELECT count(*) FROM comision_informada WHERE id_externo = 'mp:9' AND intento_cobro_id IS NULL`); n != 1 {
+			t.Fatalf("anotadas sin orden = %d; quiero 1", n)
+		}
+		e.sql(`INSERT INTO venta (id, numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora, estado, created_at)
+			VALUES (1, 1, 1, 1, 1, ?, 'EsperandoPago', ?)`, db.Fecha(ahora), db.Fecha(ahora))
+		return e
+	}
+	t.Run("venta con transferencia", func(t *testing.T) {
+		e := transferencia(t)
+		ahora := db.Fecha(e.reloj.Ahora())
+		e.sql(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, id_externo, created_at)
+			VALUES (1, 1, ?, 'TRANSFERENCIA', 1000000, 'APROBADO', 'mp:9', ?)`, e.cuentaMP, ahora)
+		if l := e.comparaciones(); len(l) != 1 || l[0].Pagos != 1 {
+			t.Fatalf("antes = %+v", l)
+		}
+		e.devolverVenta("TRANSFERENCIA", e.cuentaMP)
+		if l := e.comparaciones(); len(l) != 0 {
+			t.Fatalf("después = %+v", l)
+		}
+	})
+	t.Run("transferencia de un cobro mixto", func(t *testing.T) {
+		e := transferencia(t)
+		ahora := db.Fecha(e.reloj.Ahora())
+		e.sql(`INSERT INTO intento_cobro (id, venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference,
+			estado, respuesta_json, vence_en, imprimir, created_at)
+			VALUES (7, 1, 1, 'TRANSFERENCIA', ?, 1000000, 'k-tr', 'venta-1-1', 'Aprobado', json_object('id_externo', 'mp:9'), ?, 0, ?)`, e.cuentaMP, ahora, ahora)
+		if l := e.comparaciones(); len(l) != 1 || l[0].Pagos != 1 {
+			t.Fatalf("antes = %+v", l)
+		}
+		e.sql(`INSERT INTO devolucion_tramo (venta_id, intento_id, turno_id, dispositivo_id, usuario_id, autorizado_por, cuenta_cobro_id,
+			medio, monto_centavos, modo, estado, clave_idempotencia, created_at)
+			VALUES (1, 7, 1, 1, 1, 1, ?, 'TRANSFERENCIA', 1000000, 'MANUAL', 'A_MANO', 'k-dev', ?)`, e.cuentaMP, ahora)
+		if l := e.comparaciones(); len(l) != 0 {
+			t.Fatalf("después = %+v; una parte devuelta no cuenta", l)
+		}
+	})
+	// La plata de Mercado Pago no volvió: el pago sigue contando.
+	for _, c := range []struct {
+		nombre, medio string
+		cuenta        func(e *entornoCobros) any
+	}{
+		{"venta devuelta en efectivo", "EFECTIVO", func(*entornoCobros) any { return nil }},
+		{"venta devuelta por otra cuenta", "QR", func(e *entornoCobros) any { return e.manualID }},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := nuevoEntornoCobros(t)
+			e.sinClavesAjenas()
+			e.mpPagos.pagos = []dominio.PagoMP{e.pagoCaja(1, dominio.MedioIntentoQR, 1_000_000, 12_000)}
+			e.consultar()
+			e.devolverVenta(c.medio, c.cuenta(e))
+			if l := e.comparaciones(); len(l) != 1 || l[0].Pagos != 1 {
+				t.Fatalf("después = %+v; quiero que siga contando", l)
 			}
 		})
 	}

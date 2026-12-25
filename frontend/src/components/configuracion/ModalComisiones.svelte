@@ -74,6 +74,7 @@
 
   const vigentes = $derived(ordenarVigentes(datos.vigentes))
   const historial = $derived(ordenarHistorial(datos.historial))
+  // Con más de dos avisos la ventana crece, así entran enteros sin achicar el formulario.
   const distintas = $derived(datos.informadas.filter((i) => i.avisar))
   // Sin la lista cargada no se guarda: tras un error incierto, recién con el GET ok se sabe si la fila ya está (RN-26).
   const puedeGuardar = $derived(valorTxt.trim() !== '' && !enviando && carga === 'ok')
@@ -240,12 +241,12 @@
 
 {#snippet vacio()}<EstadoVacio titulo="Todavía no hay comisiones." />{/snippet}
 
-<Ventana titulo="Comisiones · {cuenta.nombre}" tamano="max-w-200 h-140" cerrarDeshabilitado={enviando} testid="comisiones" onCerrar={onCerrar} bind:dialogo>
+<Ventana titulo="Comisiones · {cuenta.nombre}" tamano="max-w-200 {distintas.length > 2 ? 'h-172' : 'h-140'}" cerrarDeshabilitado={enviando} testid="comisiones" onCerrar={onCerrar} bind:dialogo>
   {#if hecho}<Aviso tipo="listo" titulo={hecho} />{/if}
   {#if errorInformada}<Aviso tipo="error" titulo={errorInformada} rol="alert" testid="comisiones-informada-error" />{/if}
   {#if aviso}<Aviso tipo="error" titulo={aviso} rol="alert" />{/if}
   {#if distintas.length > 0}
-    <div class="flex max-h-44 shrink-0 flex-col gap-2 overflow-y-auto" data-testid="comisiones-distintas">
+    <div class="flex max-h-72 shrink-0 flex-col gap-2 overflow-y-auto" data-testid="comisiones-distintas">
       {#each distintas as i (`${i.medio}-${i.cuotas ?? 1}`)}
         {@const t = textoInformada(i)}
         <Aviso tipo="atencion" testid="comision-distinta">

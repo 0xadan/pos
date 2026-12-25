@@ -48,6 +48,15 @@ func TestAvisosComision(t *testing.T) {
 	if err := json.Unmarshal(debe(http.StatusOK, "GET", "/api/cuentas-cobro", nil), &cuentas); err != nil || len(cuentas.Cuentas) != 1 {
 		t.Fatalf("cuentas = %+v, %v", cuentas, err)
 	}
+	// Es solo para el Dueño: con el Cajero operando no viaja, aunque la caja lea la misma ruta.
+	c.cajeroEnCaja()
+	if a := debe(http.StatusOK, "GET", "/api/salud/avisos", nil); contiene(a, `COMISION_DISTINTA`) || contiene(a, "te cobran") {
+		t.Errorf("el Cajero no tiene que recibir el aviso: %s", a)
+	}
+	debe(http.StatusOK, "POST", "/api/operador", map[string]any{"usuario_id": 1, "pin": pinBueno}) // el Dueño
+	if a := debe(http.StatusOK, "GET", "/api/salud/avisos", nil); !contiene(a, texto) {
+		t.Errorf("al volver el Dueño, falta el aviso: %s", a)
+	}
 	debe(http.StatusCreated, "POST", fmt.Sprintf("/api/cuentas-cobro/%d/comisiones", cuentas.Cuentas[0].ID),
 		map[string]any{"medio": "QR", "cuotas": nil, "comision_pb": 120, "pin": pinBueno})
 	if a := debe(http.StatusOK, "GET", "/api/salud/avisos", nil); contiene(a, `"COMISION_DISTINTA"`) {

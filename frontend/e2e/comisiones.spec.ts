@@ -500,6 +500,29 @@ test('comisión distinta en tarjeta: recuerda el recargo, manda las cuotas y el 
   }
 })
 
+test('una cuenta sin comisiones cargadas: los cuatro avisos entran enteros a 1366×768, con «Usar desde hoy» a la vista', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await abrirEmparejada(page)
+  const c = await crearCuenta(page)
+  const inf = (medio: string, cuotas: number | null, promedio: number) => ({
+    medio, cuotas, pagos: 23, monto_centavos: 23_000_000, comision_centavos: 2300 * promedio, promedio_pb: promedio, cargada_pb: null, desde: '2026-12-07T12:00:00.000Z', avisar: true,
+  })
+  await page.route(`**/api/cuentas-cobro/${c.id}/comisiones`, (route) =>
+    route.fulfill({ json: { vigentes: [], historial: [], informadas: [inf('TRANSFERENCIA', null, 60), inf('QR', null, 120), inf('TARJETA', null, 325), inf('TARJETA', 6, 1290)] } }),
+  )
+  try {
+    const modal = await abrirModal(page, c)
+    await expect(modal.getByTestId('comision-distinta')).toHaveCount(4)
+    const tapado = await modal.getByTestId('comisiones-distintas').evaluate((n) => n.scrollHeight - n.clientHeight)
+    expect(tapado, 'px de avisos sin ver').toBeLessThanOrEqual(0)
+    await expect(modal.getByTestId('comision-usar-TARJETA-6')).toBeInViewport({ ratio: 1 })
+    await expect(modal.getByTestId('comisiones-guardar')).toBeInViewport({ ratio: 1 })
+    await captura(page, 'comisiones-cuatro-avisos')
+  } finally {
+    await darDeBaja(page, c.id)
+  }
+})
+
 // Capturas de los dibujos (solo si se pide con CAPTURAS_DIR=<carpeta>; CAPTURAS_COMISIONES sigue valiendo como alias): datos del dibujo con page.route.
 test('capturas de Comisiones', async ({ page }) => {
   const carpeta = process.env.CAPTURAS_DIR ?? process.env.CAPTURAS_COMISIONES

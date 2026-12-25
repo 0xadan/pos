@@ -50,12 +50,15 @@ func (*Repositorio) InsertarComisionInformada(ctx context.Context, tx db.Ejecuto
 
 // ListarComisionesInformadas devuelve las de los pagos hechos desde una fecha, de una cuenta o de todas (cuentaID = 0), sin
 // los que después tuvieron plata devuelta: el cobro sin venta, la parte de un cobro mixto o la venta, por ese mismo medio.
+// Una transferencia de la caja no tiene orden: su parte se junta por el id del pago guardado en el intento.
 func (*Repositorio) ListarComisionesInformadas(ctx context.Context, q db.Ejecutor, cuentaID int64, desde time.Time) ([]dominio.ComisionInformada, error) {
 	filas, err := q.QueryContext(ctx, `SELECT ci.cuenta_cobro_id, ci.medio, ci.cuotas, ci.monto_centavos, ci.comision_centavos, ci.fecha_pago
 		FROM comision_informada ci
 		WHERE ci.fecha_pago >= ?1 AND (?2 = 0 OR ci.cuenta_cobro_id = ?2)
 			AND NOT EXISTS (SELECT 1 FROM cobro_recibido cr WHERE cr.id_externo = ci.id_externo AND cr.monto_devuelto_centavos > 0)
-			AND NOT EXISTS (SELECT 1 FROM devolucion_tramo dt WHERE dt.intento_id = ci.intento_cobro_id)
+			AND NOT EXISTS (SELECT 1 FROM devolucion_tramo dt JOIN intento_cobro i ON i.id = dt.intento_id
+				WHERE i.id = ci.intento_cobro_id
+					OR CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = ci.id_externo)
 			AND NOT EXISTS (SELECT 1 FROM devolucion d JOIN pago n ON n.devolucion_id = d.id
 				WHERE n.medio = ci.medio AND (n.cuenta_cobro_id IS NULL OR n.cuenta_cobro_id = ci.cuenta_cobro_id)
 					AND d.venta_id = COALESCE((SELECT i.venta_id FROM intento_cobro i WHERE i.id = ci.intento_cobro_id),
