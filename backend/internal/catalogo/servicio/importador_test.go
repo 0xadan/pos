@@ -852,6 +852,73 @@ func TestImportarStarPOS_MensajeLimiteConfigurado(t *testing.T) {
 	}
 }
 
+// RF-49, CP-12, RF-37 (I42): un artículo nuevo de StarPOS cuyo número ya lo usó el importador para renumerar otro
+// producto es un alta con otro número; no pisa el precio ajeno, y al reimportar se reconoce por su clave.
+func TestImportarStarPOS_NumeroPuestoPorElImportador_RF49(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	si := true
+	importar := func(opts dominio.OpcionesImportacion, filas ...string) dominio.ResumenImportacion {
+		t.Helper()
+		csv := "referencia;nombre;barra;precio\n" + strings.Join(filas, "\n") + "\n"
+		r, err := e.svc.ImportarStarPOS(conCaja(t), []byte(csv), opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	actualizar := dominio.OpcionesImportacion{ActualizarExistentes: &si}
+	quierePrecio := func(nombre string, precio int64) dominio.Producto {
+		t.Helper()
+		p := e.productoPorNombre(nombre)
+		if int64(*p.PrecioVentaCentavos) != precio {
+			t.Errorf("%s = %d; quiero %d", nombre, *p.PrecioVentaCentavos, precio)
+		}
+		return p
+	}
+
+	importar(dominio.OpcionesImportacion{}, "105;Turrón Fibra;105;25.0", "106;Alfajor;106;30.0")
+	refTurron := *e.productoPorNombre("Turrón Fibra").Referencia
+	refAlfajor := *e.productoPorNombre("Alfajor").Referencia
+
+	// Salteando los existentes entra igual, con otro número y avisado en el resumen.
+	r := importar(dominio.OpcionesImportacion{}, refTurron+";Aceite Nuevo 900ml;7790000000017;2500.0")
+	d := r.Detalle[0]
+	if d.Resultado != dominio.ResultadoImportado || !d.Renumerado || d.ReferenciaFinal == refTurron ||
+		d.Mensaje != "Ese número ya era de otro producto. Código nuevo: "+d.ReferenciaFinal {
+		t.Fatalf("aceite = %+v; quiero IMPORTADO con otro número", d)
+	}
+	// Actualizando, sin código de barras.
+	r = importar(actualizar, refAlfajor+";Vinagre;;900.0")
+	if r.Detalle[0].Resultado != dominio.ResultadoImportado {
+		t.Fatalf("vinagre = %+v; quiero IMPORTADO", r.Detalle[0])
+	}
+	quierePrecio("Turrón Fibra", 2_500)
+	quierePrecio("Alfajor", 3_000)
+	quierePrecio("Aceite Nuevo 900ml", 250_000)
+	quierePrecio("Vinagre", 90_000)
+
+	// Reimportar no duplica: cada fila encuentra a su producto.
+	antes := e.contar("SELECT count(*) FROM producto")
+	r = importar(actualizar, "105;Turrón Fibra;105;26.0", "106;Alfajor;106;31.0",
+		refTurron+";Aceite Nuevo 900ml;7790000000017;2600.0", refAlfajor+";Vinagre;;950.0")
+	if r.Totales.Actualizados != 4 || e.contar("SELECT count(*) FROM producto") != antes {
+		t.Errorf("reimportar = %+v; quiero 4 actualizados y ninguno nuevo", r.Totales)
+	}
+	quierePrecio("Turrón Fibra", 2_600)
+	quierePrecio("Alfajor", 3_100)
+	quierePrecio("Aceite Nuevo 900ml", 260_000)
+	quierePrecio("Vinagre", 95_000)
+
+	// En una planilla propia, el mismo número con el mismo nombre sí es ese producto.
+	lista, err := e.svc.SubirListaProductos(conCaja(t), []byte("referencia;nombre;precio\n"+refTurron+";Turrón Fibra;27\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lista.Totales.SinCambios != 1 || lista.Totales.Importados != 0 {
+		t.Errorf("planilla = %+v; quiero 1 sin cambios", lista.Totales)
+	}
+}
+
 // RF-93 RF-37 RF-49 (T-DIS-23, ADR 0081): importar con «actualizar existentes» un precio nuevo de un producto
 // agrupado cambia todo el grupo: historial IMPORTACION por producto y sin etiquetas (la importación no encola).
 func TestImportador_PropagaGrupo(t *testing.T) {

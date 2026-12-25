@@ -66,7 +66,7 @@ func ConfigImportadorPorDefecto() ConfigImportador {
 		SumarIVAAlCosto:      true,
 		IncluirInactivos:     false,
 		ActualizarExistentes: false,
-		ReferenciaInicial:    4000,
+		ReferenciaInicial:    50000,    // lejos de los números que StarPOS sigue dando (ADR 0008)
 		MaxArchivoBytes:      10 << 20, // 10 MiB
 	}
 }
@@ -641,6 +641,8 @@ func mensajeGenericoDescartado(codOrig, genDest string) string {
 // mensajeCodigoNuevo dice qué se hizo con un código que no se pudo conservar y, si chocaba, con qué (RF-49).
 func mensajeCodigoNuevo(refOrig, refFinal string) string {
 	switch {
+	case ValidarReferencia(refOrig) == nil:
+		return "Ese número ya era de otro producto. Código nuevo: " + refFinal
 	case soloDigitos(refOrig) && esGenerico(refOrig):
 		return "Chocaba con un genérico. Código nuevo: " + refFinal
 	case soloDigitos(refOrig) && esPLU(refOrig):
@@ -710,6 +712,14 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		if p.Referencia != nil && *p.Referencia != "" {
 			prodPorRef[*p.Referencia] = p
 			refsUsadas[*p.Referencia] = true
+		}
+	}
+
+	// Productos cuyo número lo puso el importador: en StarPOS ese número es de otro artículo.
+	renumeradoAntes := map[int64]bool{}
+	for clave, id := range estado.Mapeos {
+		if p, ok := prodPorID[id]; ok && p.Referencia != nil && *p.Referencia != clave {
+			renumeradoAntes[id] = true
 		}
 	}
 
@@ -1133,11 +1143,19 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 
 		// Búsqueda de producto existente en la base (idempotencia).
 		var existente *ProductoImportable
+		numeroAjeno := false
 		if inf.refEsValida {
 			if p, ok := prodPorRef[inf.refOrig]; ok {
-				existente = &p
+				// Una planilla propia sí puede traer el número que puso el POS: ahí decide el nombre.
+				mismo := opts.PorNombre && ClaveNombre(p.Nombre) == ClaveNombre(nombreVal)
+				if renumeradoAntes[p.ID] && !mismo {
+					numeroAjeno = true
+				} else {
+					existente = &p
+				}
 			}
-		} else {
+		}
+		if existente == nil && (!inf.refEsValida || numeroAjeno) {
 			if inf.refOrig != "" {
 				if pid, ok := estado.Mapeos[inf.refOrig]; ok {
 					if p, ok := prodPorID[pid]; ok {
@@ -1382,7 +1400,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		// Alta nueva.
 		var refFinal string
 		var renumerado bool
-		if inf.refEsValida {
+		if inf.refEsValida && !numeroAjeno {
 			refFinal = inf.refOrig
 		} else {
 			refFinal = asignarNuevaRef()

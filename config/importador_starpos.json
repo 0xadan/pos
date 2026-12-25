@@ -13,6 +13,6 @@
   "sumar_iva_al_costo": true,
   "incluir_inactivos": false,
   "actualizar_existentes": false,
-  "referencia_inicial": 4000,
+  "referencia_inicial": 50000,
   "max_archivo_bytes": 10485760
 }

@@ -28,7 +28,7 @@ Se adopta la **Opción A**, aprobada en Parada 1 (migración `0003` y topes) y c
 
 2. **Archivo de configuración `config/importador_starpos.json`:**
    - Separa las reglas del importador de `config/features.json` (cuyo cargador exige coincidencia exacta con 10.5).
-   - Valores por defecto: `equivalencias.prefijos` (`Ver` → `04`, `HU` → `05`), `equivalencias.exactos` (`01` → `01`, `02` → `02`, `000000002` → `02`), `sumar_iva_al_costo: true`, `incluir_inactivos: false`, `actualizar_existentes: false`, `referencia_inicial: 4000` y `max_archivo_bytes: 10485760` (`10 MiB`).
+   - Valores por defecto: `equivalencias.prefijos` (`Ver` → `04`, `HU` → `05`), `equivalencias.exactos` (`01` → `01`, `02` → `02`, `000000002` → `02`), `sumar_iva_al_costo: true`, `incluir_inactivos: false`, `actualizar_existentes: false`, `referencia_inicial: 50000` (antes 4000; ver la actualización del 2026-12-25) y `max_archivo_bytes: 10485760` (`10 MiB`).
    - `cmd/server` lo carga desde `DirConfig` si existe (con validación estricta) y cae a los mismos defaults si el archivo no está presente en entornos de prueba mínimos.
 
 3. **Streaming multipart hasta `10 MiB` y protección CSV en `/exportar`:**
@@ -44,6 +44,10 @@ Se adopta la **Opción A**, aprobada en Parada 1 (migración `0003` y topes) y c
 5. **Sin nuevas dependencias en `go.mod`:**
    - La decodificación de Windows-1252 se implementa con una tabla fija de 32 runas para el rango `0x80`–`0x9F` (`U+FFFD` en los 5 códigos indefinidos `0x81`, `0x8D`, `0x8F`, `0x90`, `0x9D`; `0xA0`–`0xFF` mapea directo a Unicode).
    - El parseo decimal (`ParsearCentavos`, `ParsearPorcentajePB` y `ParsearCostoConIVA` en `shared/dinero/parseo.go`) usa aritmética entera exacta con `math/big.Int` en un único paso con redondeo mitad lejos de cero, evitando errores de 1 centavo observados en costos netos con 4 a 10 decimales de `ARTICULOS1.csv`.
+
+### Actualización 2026-12-25 (T-NUE-116, punto I42 de la auditoría, aprobado por el Dueño)
+- `referencia_inicial` pasa de 4000 a **50000**: StarPOS ya va por el artículo 3964 y se sigue usando mientras se prueba el POS, así que pronto daría números que el importador ya había puesto. No renumera lo ya importado.
+- Un número del archivo que en el POS es de un producto renumerado por el importador (está en `importacion_mapeo` con otra clave) **no** es ese producto: la fila se busca por `importacion_mapeo` y por código de barras y, si no aparece, es un alta con número nuevo, que guarda su clave para las reimportaciones. En la planilla propia (`PorNombre`), si además coincide el nombre, sí es el mismo producto.
 
 ## Consecuencias
 - El módulo `catalogo` incorpora el flujo completo de previsualización, importación transaccional y exportación del resumen sin tocar `0002_catalogo.sql`, `servidor.MaxCuerpo` ni `go.mod`.

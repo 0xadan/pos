@@ -273,7 +273,9 @@ func TestPlanificarImportacion_EquivalenciasYCodigos_CP12(t *testing.T) {
 		{ID: 99, Referencia: ptr("4002"), Nombre: "Existente 4002", Tipo: dominio.TipoNormal, CategoriaID: 1, PrecioVentaCentavos: &precio4002},
 	}
 
-	plan, err := dominio.PlanificarImportacion(archivo, dominio.OpcionesImportacion{}, est, dominio.ConfigImportadorPorDefecto())
+	cfg := dominio.ConfigImportadorPorDefecto()
+	cfg.ReferenciaInicial = 4000 // para que la renumeración se cruce con 4000–4002
+	plan, err := dominio.PlanificarImportacion(archivo, dominio.OpcionesImportacion{}, est, cfg)
 	if err != nil {
 		t.Fatalf("PlanificarImportacion: %v", err)
 	}
