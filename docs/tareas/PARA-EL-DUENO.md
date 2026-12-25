@@ -33,16 +33,13 @@ Con los cuatro tildados se puede abrir. Empieza la semana de control del paso 6 
 **Puede esperar, no frena la instalación:** carteles y modelos de etiqueta en la impresora real, balanza y Gemini.
 
 ## Hasta PC-3 (pasado desde `historial/AUTONOMO-2026-12.md`)
-- **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (corrida real de T-PC3-10, propuestas 0032–0034, ADR 0041).
+- **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (solo queda el ADR 0041).
 - **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.
 - **T-PC2-08 (opcional):** corrida real de 50 cobros QR con tu token de Mercado Pago; guía y consulta SQL en `docs/tareas/T-PC2-08/persona.md`. PC-2 no se marca terminada sin tu OK.
 - **Cierre de PC-2:** lo aprobó el Dueño delegado; falta tu OK. Pendiente tuyo para la validación final: ver `docs/tareas/CIERRE-PC-2.md`.
-- **T-PC3-06 — propuesta tuya para la factura del cobro de cuenta (`Alt+W`, CP-47):** hoy no sale factura y no tiene tarea. Hace falta decidir si debe salir, con qué concepto y a nombre de quién. Después se arma la propuesta en `docs/propuestas/`.
-- **T-PC3-07 — aprobar o no la propuesta 0032** (`docs/propuestas/0032-nota-credito-en-11-1-y-7-2.md`): NC impresa en 11.1, `devolucion_nc` en 7.2 y la aclaración de RN-01 y RF-86 del ajuste de fiado. No bloquea nada; el maestro no se editó.
-- **T-PC3-08 — aprobar o no la propuesta 0033** (`docs/propuestas/0033-rn21-contingencia-fiscal.md`): suma a RN-21 Reenviar, Descartar y Destrabar con PIN y auditoría y aclara 7.4. El código ya lo hace; el maestro no se editó.
 
 ## T-PC4-03 Backup a Google Drive
-- Revisar el ADR 0051 (decisión 13 y la del PIN de ~30 min) y aprobar o no la propuesta 0036 (tablas de backup en 7.2).
+- Revisar el ADR 0051 (decisión 13 y la del PIN de ~30 min).
 - Hueco: un Cierre Z con Drive desconectada no se sube nunca desde la pantalla.
 
 ## PC-5 con pantallas (cierre 2026-12-18)
