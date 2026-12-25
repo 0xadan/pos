@@ -34,7 +34,8 @@ const (
 	CodigoRelojSinConfirmar     = "RELOJ_SIN_CONFIRMAR"  // la hora no se confirmó por red o es anterior a lo último registrado
 	CodigoTopeSinCargar         = "TOPE_SIN_CARGAR"
 	CodigoAfueraSinCargar       = "FACTURADO_AFUERA_SIN_CARGAR"
-	CodigoComisionDistinta      = "COMISION_DISTINTA" // Mercado Pago cobra otra comisión que la cargada, o no hay cargada
+	CodigoComisionDistinta      = "COMISION_DISTINTA"   // Mercado Pago cobra otra comisión que la cargada, o no hay cargada
+	CodigoLotesSinControlar     = "LOTES_SIN_CONTROLAR" // lotes de la terminal a mano con más de ConfigSalud.LotesDias días (RN-22)
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.
@@ -321,42 +322,54 @@ func AvisoFacturasRechazadas(l []FacturaRechazada) *Aviso {
 // ConfigSalud es config/salud.json.
 type ConfigSalud struct {
 	DiscoLibreMinPB int
+	LotesDias       int // con más de estos días sin controlar, un lote de tarjeta avisa en Hoy
 }
 
 // ConfigSaludPorDefecto es lo que rige sin archivo.
-func ConfigSaludPorDefecto() ConfigSalud { return ConfigSalud{DiscoLibreMinPB: 1000} }
+func ConfigSaludPorDefecto() ConfigSalud { return ConfigSalud{DiscoLibreMinPB: 1000, LotesDias: 3} }
 
-// ParsearConfigSalud decodifica salud.json; vacío = defecto. Campo faltante, desconocido o fuera de 1 a 5000: error.
-// El dominio no importa encoding/json: el archivo es un objeto plano con un único entero.
+// ParsearConfigSalud decodifica salud.json; vacío = defecto. disco_libre_min_pb es obligatorio (1 a 5000); lotes_dias (1 a 60)
+// puede faltar en una copia vieja y vale 3. Campo desconocido, repetido o fuera de rango: error.
+// El dominio no importa encoding/json: el archivo es un objeto plano de enteros.
 func ParsearConfigSalud(datos []byte) (ConfigSalud, error) {
+	cfg := ConfigSaludPorDefecto()
 	t := strings.TrimSpace(string(datos))
 	if t == "" {
-		return ConfigSaludPorDefecto(), nil
+		return cfg, nil
 	}
-	errForma := errors.New("salud.json inválido: tiene que ser {\"disco_libre_min_pb\": número}")
 	if len(t) < 2 || t[0] != '{' || t[len(t)-1] != '}' {
-		return ConfigSalud{}, errForma
+		return ConfigSalud{}, errors.New("salud.json inválido: tiene que ser {\"disco_libre_min_pb\": número, \"lotes_dias\": número}")
 	}
-	cuerpo := strings.TrimSpace(t[1 : len(t)-1])
-	if cuerpo == "" {
+	vistos := map[string]bool{}
+	if cuerpo := strings.TrimSpace(t[1 : len(t)-1]); cuerpo != "" {
+		for _, par := range strings.Split(cuerpo, ",") {
+			clave, valor, _ := strings.Cut(par, ":")
+			clave = strings.TrimSpace(clave)
+			destino, maximo := &cfg.DiscoLibreMinPB, 5000
+			switch {
+			case vistos[clave]:
+				return ConfigSalud{}, fmt.Errorf("salud.json: %s está repetido", clave)
+			case clave == `"lotes_dias"`:
+				destino, maximo = &cfg.LotesDias, 60
+			case clave != `"disco_libre_min_pb"`:
+				return ConfigSalud{}, errors.New("salud.json: solo se admiten disco_libre_min_pb y lotes_dias")
+			}
+			vistos[clave] = true
+			v := strings.TrimSpace(valor)
+			n, err := strconv.Atoi(v)
+			if err != nil || strings.TrimLeft(v, "0123456789") != "" { // JSON no admite el signo +
+				return ConfigSalud{}, fmt.Errorf("salud.json: %s tiene que ser un número entero", clave)
+			}
+			if n < 1 || n > maximo {
+				return ConfigSalud{}, fmt.Errorf("salud.json: %s tiene que estar entre 1 y %d", clave, maximo)
+			}
+			*destino = n
+		}
+	}
+	if !vistos[`"disco_libre_min_pb"`] {
 		return ConfigSalud{}, errors.New("salud.json: falta disco_libre_min_pb")
 	}
-	if strings.Contains(cuerpo, ",") {
-		return ConfigSalud{}, errors.New("salud.json: solo se admite disco_libre_min_pb")
-	}
-	clave, valor, ok := strings.Cut(cuerpo, ":")
-	if !ok || strings.TrimSpace(clave) != `"disco_libre_min_pb"` {
-		return ConfigSalud{}, errors.New("salud.json: solo se admite disco_libre_min_pb")
-	}
-	v := strings.TrimSpace(valor)
-	n, err := strconv.Atoi(v)
-	if err != nil || strings.TrimLeft(v, "0123456789") != "" { // JSON no admite el signo +
-		return ConfigSalud{}, errors.New("salud.json: disco_libre_min_pb tiene que ser un número entero")
-	}
-	if n < 1 || n > 5000 {
-		return ConfigSalud{}, errors.New("salud.json: disco_libre_min_pb tiene que estar entre 1 y 5000")
-	}
-	return ConfigSalud{DiscoLibreMinPB: n}, nil
+	return cfg, nil
 }
 
 // TopeCUIT es el porcentaje del tope anual de un CUIT; PorcentajePB nil = sin tope cargado.

@@ -243,6 +243,20 @@ func frase(accion string, d detalleResumen, nombre string, numero int64) string 
 		return unir(venta("Venta ", numero), fmt.Sprintf("%d → %d cuotas", elegidas, pagadas), recargo)
 	case "AJUSTE_STOCK":
 		return unir(nombre, d.texto("antes")+" → "+d.texto("despues"), motivo)
+	case "LOTE_CONTROLADO":
+		declarado, _ := d.entero("declarado_centavos")
+		cuanto := "Sin diferencia"
+		switch dif, _ := d.entero("diferencia_centavos"); {
+		case dif < 0:
+			cuanto = "Faltaron " + pesos(dif)
+		case dif > 0:
+			cuanto = "Sobraron " + pesos(dif)
+		}
+		nota := d.texto("nota")
+		if nota != "" {
+			nota = "«" + nota + "»"
+		}
+		return unir("Lote "+d.texto("lote"), nombre, pesos(declarado), cuanto, nota)
 	case "CONFIGURACION_CAMBIADA":
 		antes, despues := d.escalar("antes"), d.escalar("despues")
 		if antes != "" && despues != "" {

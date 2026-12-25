@@ -10,7 +10,7 @@ import (
 )
 
 // AvisosPantalla son los avisos de salud más lo que no va en el Cierre Z: el turno sin cerrar, la hora de la PC
-// sin confirmar y la deuda vencida (RF-86). El Cierre Z usa avisosDeSalud.
+// sin confirmar, los lotes de tarjeta sin controlar (RN-22) y la deuda vencida (RF-86). El Cierre Z usa avisosDeSalud.
 func (s *Servicio) AvisosPantalla(ctx context.Context) ([]dominio.Aviso, error) {
 	out, err := s.Avisos(ctx)
 	if err != nil {
@@ -24,6 +24,12 @@ func (s *Servicio) AvisosPantalla(ctx context.Context) ([]dominio.Aviso, error) 
 	}
 	if a, err := s.avisoReloj(ctx); err != nil {
 		omitida("reloj", err)
+	} else if a != nil {
+		out = append(out, *a)
+		ordenarAvisos(out)
+	}
+	if a, err := s.avisoLotes(ctx); err != nil {
+		omitida("lotes de tarjeta", err)
 	} else if a != nil {
 		out = append(out, *a)
 		ordenarAvisos(out)

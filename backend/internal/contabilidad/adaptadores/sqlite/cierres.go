@@ -414,9 +414,7 @@ func (*Repositorio) InsertarConciliacionesLote(ctx context.Context, tx db.Ejecut
 // ListarConciliacionesLote devuelve las conciliaciones de lote de tarjeta guardadas para un turno.
 func (*Repositorio) ListarConciliacionesLote(ctx context.Context, q db.Ejecutor, turnoID int64) ([]dominio.ConciliacionLote, error) {
 	filas, err := q.QueryContext(ctx, `SELECT cl.cuenta_cobro_id, c.nombre, cl.lote,
-		COALESCE((SELECT COUNT(*) FROM pago p WHERE p.turno_id = cl.turno_id AND p.venta_id IS NOT NULL
-			AND p.medio = 'TARJETA' AND p.estado = 'APROBADO'
-			AND p.cuenta_cobro_id = cl.cuenta_cobro_id AND p.lote = cl.lote), 0),
+		`+pagosDeLote+`,
 		cl.esperado_centavos, cl.declarado_centavos, cl.diferencia_centavos, cl.conciliado
 		FROM conciliacion_lote cl
 		JOIN cuenta_cobro c ON c.id = cl.cuenta_cobro_id

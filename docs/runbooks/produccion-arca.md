@@ -17,7 +17,7 @@ Convención: `<CARPETA_PRIVADA>` es una carpeta de tu PC fuera de `/tmp` y de `/
 Practicar deja ventas de prueba en la base, y **alcanza con una sola venta por transferencia, QR o tarjeta para que esa base ya no pueda pasar a producción**, aunque no hayas cargado ningún certificado ni punto de venta. No hay forma de llevar los productos y los clientes de una base a otra: lo que se recupera es la copia entera. Por eso, en este orden:
 
 1. Instalá con el modo de prueba (Enter en la pregunta de ARCA).
-2. Traé los productos de StarPOS y acomodalos: precios, categorías, pesables. Cargá los clientes con lo que ya debían («Ya debía (saldo inicial)») y la configuración del local. Todavía no vendas nada, ni conectes Mercado Pago ni prendas «Ver los cobros que entran sin venta»: un cobro que entra también ata la base.
+2. Traé los productos de StarPOS y acomodalos: precios, categorías, pesables. Cargá los clientes con lo que ya debían («Ya debía (saldo inicial)») y la configuración del local. Si cobrás con más de una terminal a mano, cargá **cada terminal como una cuenta de cobro propia**: el sistema distingue los lotes por cuenta, y en una sola se mezclan. Todavía no vendas nada, ni conectes Mercado Pago ni prendas «Ver los cobros que entran sin venta»: un cobro que entra también ata la base.
 3. Con la caja cerrada, en Configuración › Copias de seguridad cargá la contraseña de las copias (anotala) y tocá «Hacer una copia ahora». Anotá el día y la hora.
 4. Pasá esa copia a un pendrive con otro nombre. La pantalla muestra solo las últimas 10 copias, y cada cierre de turno suma una:
    ```bash

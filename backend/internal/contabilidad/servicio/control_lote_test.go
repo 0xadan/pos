@@ -1,0 +1,233 @@
+// RN-22 RN-21 RF-75 CP-93 HU-12 (T-NUE-133, propuesta 0132, ADR 0130): los lotes de tarjeta se controlan cuando llega la
+// liquidación, sin tocar los Cierres Z.
+package servicio_test
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/contabilidad/servicio"
+	"pos/backend/internal/shared/dinero"
+)
+
+var cupones int
+
+// cobrarLote guarda una venta cobrada con la terminal a mano en el turno abierto.
+func (e *ccDigital) cobrarLote(lote string, monto int64) {
+	e.t.Helper()
+	cupones++
+	turno := e.turnoAbierto()
+	v := e.venta(turno, monto, "Confirmada")
+	e.item(v, false)
+	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
+		SELECT ?, ?, ?, 'TARJETA', ?, 0, 'APROBADO', 1, 'Visa', 1, ?, ?, fecha_hora FROM venta WHERE id = ?`,
+		v, turno, e.cuenta, monto, lote, fmt.Sprintf("c%d", cupones), v)
+}
+
+// cerrarDia hace el Cierre Z del turno abierto, anotando (o no) el lote, y abre el del día siguiente.
+func (e *ccDigital) cerrarDia(declaraciones ...dominio.DeclaracionLote) int64 {
+	e.t.Helper()
+	e.avanzar()
+	turno, esp := e.turnoAbierto(), dineroDe(e.esperado())
+	if _, err := e.svc.CerrarZConLotes(conCaja(e.t), esp, esp, declaraciones); err != nil {
+		e.t.Fatalf("cerrar: %v", err)
+	}
+	e.reloj.Avanzar(24 * time.Hour)
+	e.abrir(2_000_000)
+	return turno
+}
+
+func (e *ccDigital) lotes() dominio.LotesTarjeta {
+	e.t.Helper()
+	l, err := e.svc.LotesTarjeta(e.t.Context())
+	if err != nil {
+		e.t.Fatalf("LotesTarjeta: %v", err)
+	}
+	return l
+}
+
+func pedidoLote(l dominio.LoteTarjeta, declarado int64) dominio.PedidoControlLote {
+	p := dominio.PedidoControlLote{DeclaradoCentavos: dineroDe(declarado)}
+	for _, c := range l.Cierres {
+		p.Conciliaciones = append(p.Conciliaciones, c.ConciliacionID)
+	}
+	return p
+}
+
+func TestLotesTarjeta_CP93(t *testing.T) {
+	e := nuevoCCDigital(t, 5_000_000)
+	if l := e.lotes(); l.HuboLotes || len(l.PorControlar)+len(l.Controlados) != 0 {
+		t.Fatalf("sin cobros con tarjeta a mano = %+v", l)
+	}
+	// Lunes: $50.000 en el lote 0012, una parte por un cobro de cuenta. Martes: $30.000 más en el mismo lote.
+	e.cobrarLote("0012", 3_000_000)
+	e.avanzar()
+	e.cobrar(e.tarjeta(2_000_000))
+	if !e.lotes().HuboLotes {
+		t.Error("la pestaña tiene que aparecer desde el primer cobro, antes de cerrar")
+	}
+	lunes := e.cerrarDia()
+	e.cobrarLote("0012", 3_000_000)
+	martes := e.cerrarDia()
+	antes := []dominio.ImpresionCierre{}
+	for _, turno := range []int64{lunes, martes} {
+		imp, err := e.svc.ImpresionCierre(t.Context(), turno, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		antes = append(antes, imp)
+	}
+	if c := antes[0].ConciliacionesLote; len(c) != 1 || c[0].CantidadPagos != 2 {
+		t.Errorf("la reimpresión tiene que contar también el cobro de cuenta: %+v", c)
+	}
+	efectivo := e.esperado()
+
+	l := e.lotes()
+	if len(l.PorControlar) != 1 || len(l.Controlados) != 0 {
+		t.Fatalf("lotes = %+v", l)
+	}
+	lote := l.PorControlar[0]
+	if lote.Lote != "0012" || lote.CuentaNombre != "Caja B" || lote.EsperadoCentavos != 8_000_000 || lote.CantidadPagos != 3 ||
+		len(lote.Cierres) != 2 || lote.Cierres[0].TurnoID != lunes || lote.Cierres[1].TurnoID != martes || lote.DeclaradoCentavos != nil {
+		t.Fatalf("lote = %+v", lote)
+	}
+
+	// No coincide: queda en la lista con la diferencia. Sin nota no se cierra. Repetir el envío no agrega nada.
+	p := pedidoLote(lote, 7_500_000)
+	r, err := e.svc.ControlarLote(conCaja(t), p)
+	if err != nil || r.Repetido || !r.Lote.PorControlar || *r.Lote.DiferenciaCentavos != -500_000 {
+		t.Fatalf("con diferencia = %+v, %v", r, err)
+	}
+	if r, err = e.svc.ControlarLote(conCaja(t), p); err != nil || !r.Repetido {
+		t.Errorf("repetido = %+v, %v", r, err)
+	}
+	p.CerrarConDiferencia = true
+	if _, err := e.svc.ControlarLote(conCaja(t), p); !esDatosInvalidos(err) {
+		t.Errorf("sin nota: %v", err)
+	}
+	p.Nota = "Devolución hecha en la terminal"
+	if r, err = e.svc.ControlarLote(conCaja(t), p); err != nil || r.Lote.PorControlar || r.Lote.Control.Nota != p.Nota {
+		t.Errorf("cerrado con nota = %+v, %v", r, err)
+	}
+	// Se anotó mal: se vuelve a controlar y vale el último.
+	if r, err = e.svc.ControlarLote(conCaja(t), pedidoLote(lote, 8_000_000)); err != nil || r.Lote.PorControlar || *r.Lote.DiferenciaCentavos != 0 {
+		t.Errorf("coincide = %+v, %v", r, err)
+	}
+	if l = e.lotes(); len(l.PorControlar) != 0 || len(l.Controlados) != 1 || l.Controlados[0].Control.UsuarioNombre == "" {
+		t.Errorf("controlado = %+v", l)
+	}
+	if n := e.contar(`SELECT (SELECT count(*) FROM control_lote) * 10 + (SELECT count(*) FROM control_lote_cierre)`); n != 36 {
+		t.Errorf("filas = %d; quiero 3 controles con 2 cierres cada uno", n)
+	}
+	aud := e.auditorias(servicio.AccionLoteControlado)
+	if len(aud) != 3 || aud[1].AutorizadoPor != nil || aud[1].UsuarioID != e.dueno {
+		t.Fatalf("auditoría = %+v", aud)
+	}
+	var d map[string]any
+	if err := json.Unmarshal([]byte(aud[1].Detalle), &d); err != nil || d["nombre"] != "Caja B" || d["lote"] != "0012" ||
+		d["diferencia_centavos"] != -500_000.0 || d["cerrado"] != true || d["nota"] != p.Nota {
+		t.Errorf("detalle = %v, %v", d, err)
+	}
+
+	// Los dos Cierres Z y el efectivo esperado siguen como estaban.
+	for i, turno := range []int64{lunes, martes} {
+		if imp, err := e.svc.ImpresionCierre(t.Context(), turno, nil); err != nil || !reflect.DeepEqual(imp, antes[i]) {
+			t.Errorf("el cierre del turno %d cambió: %+v, %v", turno, imp, err)
+		}
+	}
+	if got := e.esperado(); got != efectivo {
+		t.Errorf("efectivo esperado = %d; quiero %d", got, efectivo)
+	}
+
+	// Otro cierre del mismo lote lo devuelve a la lista, y lo que se mandó mirando la suma vieja no vale.
+	e.cobrarLote("0012", 100_000)
+	e.cerrarDia()
+	if l = e.lotes(); len(l.PorControlar) != 1 || l.PorControlar[0].EsperadoCentavos != 8_100_000 || l.PorControlar[0].DeclaradoCentavos != nil ||
+		l.PorControlar[0].Control == nil {
+		t.Fatalf("con otro cierre = %+v", l)
+	}
+	if _, err := e.svc.ControlarLote(conCaja(t), pedidoLote(lote, 8_000_000)); !errors.Is(err, dominio.ErrLoteCambio) {
+		t.Errorf("con la suma vieja: %v", err)
+	}
+	if n := len(e.auditorias(servicio.AccionLoteControlado)); n != 3 {
+		t.Errorf("auditorías = %d; un rechazo no escribe", n)
+	}
+}
+
+func TestControlarLote_Rechazos(t *testing.T) {
+	e := nuevoCCDigital(t)
+	e.cobrarLote("0012", 100_000)
+	e.cobrarLote("0013", 100_000)
+	e.cerrarDia()
+	l := e.lotes().PorControlar
+	if len(l) != 2 {
+		t.Fatalf("lotes = %+v", l)
+	}
+	for nombre, c := range map[string]struct {
+		ids    []int64
+		quiero error
+	}{
+		"sin cierres":      {nil, dominio.ErrLoteNoExiste},
+		"inexistente":      {[]int64{9999}, dominio.ErrLoteNoExiste},
+		"dos lotes juntos": {[]int64{l[0].Cierres[0].ConciliacionID, l[1].Cierres[0].ConciliacionID}, dominio.ErrLoteCambio},
+	} {
+		if _, err := e.svc.ControlarLote(conCaja(t), dominio.PedidoControlLote{Conciliaciones: c.ids, DeclaradoCentavos: 1}); !errors.Is(err, c.quiero) {
+			t.Errorf("%s: %v; quiero %v", nombre, err, c.quiero)
+		}
+	}
+	if _, err := e.svc.ControlarLote(t.Context(), pedidoLote(l[0], 1)); !errors.Is(err, servicio.ErrSinDispositivo) {
+		t.Errorf("sin dispositivo: %v", err)
+	}
+	if n := e.contar(`SELECT count(*) FROM control_lote`); n != 0 {
+		t.Errorf("controles = %d; quiero 0", n)
+	}
+}
+
+// Lo que cuadra en el propio Cierre Z no pide control.
+func TestLotesTarjeta_AnotadoEnElZ(t *testing.T) {
+	e := nuevoCCDigital(t)
+	e.cobrarLote("0012", 100_000)
+	monto := dinero.Centavos(100_000)
+	e.cerrarDia(dominio.DeclaracionLote{CuentaCobroID: e.cuenta, Lote: "0012", DeclaradoCentavos: &monto})
+	if l := e.lotes(); len(l.PorControlar) != 0 || len(l.Controlados) != 1 || l.Controlados[0].Control != nil {
+		t.Errorf("lotes = %+v", l)
+	}
+}
+
+// RF-75: el aviso sale en Hoy pasados los 3 días, nunca en el Cierre Z, y se va al controlar.
+func TestAvisoLotes_SoloEnHoy(t *testing.T) {
+	e := nuevoCCDigital(t)
+	e.cobrarLote("0012", 100_000)
+	e.cerrarDia()
+	hay := func() bool {
+		t.Helper()
+		av, err := e.svc.AvisosPantalla(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(strings.Join(codigos(av), ","), dominio.CodigoLotesSinControlar)
+	}
+	if hay() {
+		t.Error("al día siguiente todavía no avisa")
+	}
+	e.reloj.Avanzar(48*time.Hour + time.Second)
+	if !hay() {
+		t.Error("pasados los 3 días tiene que avisar")
+	}
+	p, err := e.svc.PreviaZ(conCaja(t), 0)
+	if err != nil || strings.Contains(strings.Join(codigos(p.Avisos), ","), dominio.CodigoLotesSinControlar) {
+		t.Errorf("no va en el Cierre Z: %v, %v", codigos(p.Avisos), err)
+	}
+	if _, err := e.svc.ControlarLote(conCaja(t), pedidoLote(e.lotes().PorControlar[0], 100_000)); err != nil {
+		t.Fatal(err)
+	}
+	if hay() {
+		t.Error("controlado, el aviso se va")
+	}
+}

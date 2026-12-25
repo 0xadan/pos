@@ -21,6 +21,8 @@ func TestFrase(t *testing.T) {
 		{"DEUDA_INICIAL_CORREGIDA", `{"cliente_id":7,"movimiento_id":9,"anterior_centavos":5000000,"nuevo_centavos":0,"motivo":"Error al pasar el cuaderno"}`, "Marta Giménez", 0, "Marta Giménez · $50.000 → $0 · «Error al pasar el cuaderno»"},
 		{"AJUSTE_STOCK", `{"antes":"30 u.","despues":"28 u.","motivo":"Conté el estante"}`, "Yerba 1kg", 0, "Yerba 1kg · 30 u. → 28 u. · «Conté el estante»"},
 		{"COBRO_CC_ANULADO", `{"cliente_id":7,"pago_id":3,"movimiento_id":9,"medio":"EFECTIVO","monto_centavos":800000,"turno_original_id":1,"turno_id":2,"motivo":"Cliente equivocado"}`, "Marta Giménez", 0, "Marta Giménez · $8.000 · «Cliente equivocado»"},
+		{"LOTE_CONTROLADO", `{"nombre":"Posnet Caja","lote":"12","esperado_centavos":8000000,"declarado_centavos":7500000,"diferencia_centavos":-500000,"cerrado":true,"nota":"Devolución en la terminal"}`, "Posnet Caja", 0, "Lote 12 · Posnet Caja · $75.000 · Faltaron $5.000 · «Devolución en la terminal»"},
+		{"LOTE_CONTROLADO", `{"lote":"12","declarado_centavos":8000000,"diferencia_centavos":0,"cerrado":true}`, "Posnet Caja", 0, "Lote 12 · Posnet Caja · $80.000 · Sin diferencia"},
 		{"LIMITE_FIADO_CAMBIADO", `{"anterior_centavos":4000000,"nuevo_centavos":6000000}`, "Marta Giménez", 0, "Marta Giménez · $40.000 → $60.000"},
 		{"COMPROBANTE_REENVIADO", `{"motivo":"Faltaba un dígito del DNI"}`, "", 1281, "Venta 1.281 · «Faltaba un dígito del DNI»"},
 		{"PAGO_QR_SIN_VENTA", `{"motivo":"monto_distinto"}`, "", 0, ""},

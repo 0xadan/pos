@@ -30,8 +30,8 @@ func salidaAvisos(l []dominio.Aviso) []avisoSalida {
 	return out
 }
 
-// avisosSalud: GET /api/salud/avisos (RF-75). Solo lectura; sin PIN. Al Cajero no le llega la comisión distinta de la
-// cargada, que es solo para el Dueño (ADR 0127).
+// avisosSalud: GET /api/salud/avisos (RF-75). Solo lectura; sin PIN. Al Cajero no le llegan la comisión distinta de la
+// cargada ni los lotes sin controlar, que son solo para el Dueño (ADR 0127, ADR 0130).
 func (m *manejador) avisosSalud(w http.ResponseWriter, r *http.Request) {
 	av, err := m.svc.AvisosPantalla(r.Context())
 	if err != nil {
@@ -40,7 +40,9 @@ func (m *manejador) avisosSalud(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if op, ok := operador.De(r.Context()); ok && op.Rol == operador.RolCajero {
-		av = slices.DeleteFunc(av, func(a dominio.Aviso) bool { return a.Codigo == dominio.CodigoComisionDistinta })
+		av = slices.DeleteFunc(av, func(a dominio.Aviso) bool {
+			return a.Codigo == dominio.CodigoComisionDistinta || a.Codigo == dominio.CodigoLotesSinControlar
+		})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, struct {
 		Avisos []avisoSalida `json:"avisos"`

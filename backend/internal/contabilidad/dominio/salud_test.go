@@ -247,6 +247,12 @@ func TestConfigSalud(t *testing.T) {
 		{"decimal", `{"disco_libre_min_pb": 10.5}`, 0, true},
 		{"signo más", `{"disco_libre_min_pb": +5}`, 0, true},
 		{"con saltos de línea", "{\n  \"disco_libre_min_pb\": 700\n}\n", 700, false},
+		{"con los días de los lotes", `{"disco_libre_min_pb": 700, "lotes_dias": 5}`, 700, false},
+		{"días de los lotes en 0", `{"disco_libre_min_pb": 700, "lotes_dias": 0}`, 0, true},
+		{"días de los lotes sobre 60", `{"disco_libre_min_pb": 700, "lotes_dias": 61}`, 0, true},
+		{"solo los días de los lotes", `{"lotes_dias": 5}`, 0, true},
+		{"clave repetida", `{"disco_libre_min_pb": 700, "disco_libre_min_pb": 700}`, 0, true},
+		{"coma de más", `{"disco_libre_min_pb": 700,}`, 0, true},
 		{"dos objetos", `{"disco_libre_min_pb": 700} {}`, 0, true},
 	}
 	for _, c := range casos {
@@ -262,6 +268,16 @@ func TestConfigSalud(t *testing.T) {
 				t.Errorf("ParsearConfigSalud(%q) = %+v, %v; quiero %d", c.datos, cfg, err, c.quiero)
 			}
 		})
+	}
+}
+
+// RF-75 (T-NUE-133): los días sin controlar un lote; una copia vieja sin la clave usa 3.
+func TestConfigSalud_LotesDias(t *testing.T) {
+	for datos, quiero := range map[string]int{"": 3, `{"disco_libre_min_pb": 1000}`: 3, `{"disco_libre_min_pb": 1000, "lotes_dias": 10}`: 10,
+		`{"lotes_dias": 1, "disco_libre_min_pb": 1000}`: 1} {
+		if cfg, err := dominio.ParsearConfigSalud([]byte(datos)); err != nil || cfg.LotesDias != quiero {
+			t.Errorf("ParsearConfigSalud(%q) = %+v, %v; quiero %d días", datos, cfg, err, quiero)
+		}
 	}
 }
 

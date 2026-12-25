@@ -55,7 +55,7 @@ const (
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
 		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionDeudaInicialCorregida, AccionCobroCCAnulado, AccionVinculoCobroFallido,
-		AccionCobroTransferenciaCC, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado}
+		AccionCobroTransferenciaCC, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado, AccionLoteControlado}
 }
 
 // AccionEfectivoEsperadoVisto: el Dueño miró cuánto efectivo debería haber en el cajón, fuera del cierre.
@@ -224,6 +224,11 @@ type Repositorio interface {
 	ListarMovimientosTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) ([]dominio.DetalleMovimiento, error)
 	// ResumenTurno arma el resumen del turno hasta "hasta"; inexistente: ErrSinTurno.
 	ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) (dominio.ResumenTurno, error)
+	// Control de los lotes de tarjeta después del cierre (ADR 0130).
+	HuboLotes(ctx context.Context, q db.Ejecutor) (bool, error)
+	CierresDeLotes(ctx context.Context, q db.Ejecutor, conPagos bool) ([]dominio.CierreLote, error)
+	ControlesDeLotes(ctx context.Context, q db.Ejecutor) ([]dominio.ControlLote, error)
+	InsertarControlLote(ctx context.Context, tx db.Ejecutor, c dominio.ControlLote) (int64, error)
 	// CerrarTurno pasa el turno ABIERTO a CERRADO; si no está ABIERTO, ErrSinTurno.
 	CerrarTurno(ctx context.Context, q db.Ejecutor, turnoID int64, esperado, contado, diferencia dinero.Centavos, cierre time.Time, nota string) error
 	// ContarBloqueosCierre cuenta las ventas EnCurso con ítems activos y EsperandoPago.
