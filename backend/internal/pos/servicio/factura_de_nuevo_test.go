@@ -171,3 +171,22 @@ func TestFacturarDeNuevo_DesdeElTopePideElDocumento(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// RF-38, ADR 0109: rechazada y descartada la corrección, no vuelve a ofrecerse el dato que falló sino el de la anulada.
+func TestFacturarDeNuevo_LaDescartadaNoEsLaUltima(t *testing.T) {
+	e := nuevoEntornoFiado(t)
+	v := e.ventaCAnulada()
+	e.wsfe.Rechazar(10015)
+	r, err := e.fsvc.FacturarDeNuevoVenta(conCaja(t), v, deNuevo(&fiscaldominio.Receptor{DocTipo: 96, DocNro: "27999888", CondicionIVA: 5}, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.drenar()
+	if _, err := e.fsvc.Descartar(conCaja(t), r.ComprobanteID, fiscalservicio.PedidoDescarte{PIN: registro.Secreto(pinDuenoPrueba), Motivo: "DNI mal"}); err != nil {
+		t.Fatal(err)
+	}
+	op, err := e.fsvc.OpcionesFacturaDeNuevo(conCaja(t), v)
+	if err != nil || op.Receptor.DocNroEnmascarado != "*****456" || op.MontoCentavos != queso300 {
+		t.Fatalf("opciones = %+v, %v; quiero el documento de la anulada", op, err)
+	}
+}

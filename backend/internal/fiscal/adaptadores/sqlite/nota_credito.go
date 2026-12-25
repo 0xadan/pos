@@ -270,7 +270,8 @@ func (*Repositorio) LeerRefacturable(ctx context.Context, q db.Ejecutor, ventaID
 	}
 	var doc string
 	if err := q.QueryRowContext(ctx, `SELECT cuit, doc_tipo, doc_nro, condicion_iva_receptor FROM comprobante_fiscal
-		WHERE venta_id = ? AND tipo_cbte = 11 AND pago_id IS NULL AND cobro_recibido_id IS NULL ORDER BY id DESC LIMIT 1`, ventaID).
+		WHERE venta_id = ? AND tipo_cbte = 11 AND pago_id IS NULL AND cobro_recibido_id IS NULL AND estado <> 'Descartado'
+		ORDER BY id DESC LIMIT 1`, ventaID).
 		Scan(&r.Ultima.CUIT, &r.Ultima.DocTipo, &doc, &r.Ultima.CondicionIVAReceptor); err != nil {
 		return r, fmt.Errorf("fiscal: leer la última factura de la venta: %w", err)
 	}
