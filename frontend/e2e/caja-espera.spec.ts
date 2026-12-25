@@ -14,7 +14,8 @@
 //   - ModalEspera: role="dialog" con nombre "Tickets en espera"; contenedor
 //     enfocable (tabindex="-1", foco al abrir); indicador-modo = "MODAL".
 //     - Lista vacía: texto "No hay tickets en espera.".
-//     - Lista no vacía: filas data-testid="espera-fila" (más viejo arriba; arranca marcado el último guardado)
+//     - Con productos en el ticket, la primera fila es «Este ticket» (data-testid="espera-actual"), ya marcada (CP-98).
+//     - Lista no vacía: filas data-testid="espera-fila" (más viejo arriba; con el ticket vacío arranca marcado el último guardado)
 //       con aria-selected="true"|"false", mostrando hora BA, «N artículos · …»
 //       y total en $ (lienzo Espera, T-DIS-04), con «Retomar» en cada fila.
 //     - ↑/↓ navegan; Enter o «Retomar» retoman; Esc / Alt+V cierran sin tocar ticket.
@@ -40,6 +41,7 @@ import {
   teclearHumano,
   tonosError,
   esperarConectada,
+  esperarUltimoMarcado,
   TITULO_AYUDA,
 } from './ayudas'
 
@@ -183,7 +185,7 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
-  // Presiona Q → ve el ticket en espera (hora BA, resumen y vista previa) y lo retoma con Enter.
+  // Presiona Q → ve el ticket en espera (hora BA, resumen); lo elige con ↑ (Enter solo guardaría este, CP-98) y lo retoma.
   await page.keyboard.press('q')
   const modal = page.getByRole('dialog', { name: 'Tickets en espera' })
   await expect(modal).toBeVisible()
@@ -191,17 +193,19 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
 
   const filas = modal.getByTestId('espera-fila')
   await expect(filas).toHaveCount(1)
+  await expect(modal.getByTestId('espera-actual')).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowUp')
   await expect(filas.first()).toHaveAttribute('aria-selected', 'true')
   await expect(filas.first()).toContainText(/\d{2}:\d{2}/)
   await expect(filas.first()).toContainText('$12.500')
   // T-DIS-04 (lienzo Espera): «4 artículos · …, … y 2 más», sin panel de vista previa.
   await expect(filas.first()).toContainText('4 artículos · Coca-Cola, Cerveza y 2 más')
 
-  // Un importe largo no toca «Retomar».
+  // Un importe largo no toca los botones de la fila.
   const importe = modal.getByTestId('espera-importe')
   await importe.evaluate((e) => (e.textContent = '$1.042.682,50'))
   const a = (await importe.boundingBox())!
-  const b = (await filas.first().getByRole('button', { name: 'Retomar' }).boundingBox())!
+  const b = (await filas.first().getByTestId('poner-sena').boundingBox())!
   expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(8)
 
   const tRetoma = performance.now()
@@ -445,7 +449,7 @@ test('espera: auto-pausa, Supr vacío y F3 vacío sin errores de consola ni peti
 
   await page.keyboard.press('q')
   const modal = page.getByRole('dialog', { name: 'Tickets en espera' })
-  await expect(modal).toBeVisible()
+  await esperarUltimoMarcado(page)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
@@ -458,7 +462,8 @@ test('espera: auto-pausa, Supr vacío y F3 vacío sin errores de consola ni peti
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.000')
 
   await page.keyboard.press('q')
-  await expect(modal).toBeVisible()
+  await expect(modal.getByTestId('espera-fila')).toHaveCount(1)
+  await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
@@ -471,4 +476,151 @@ test('espera: auto-pausa, Supr vacío y F3 vacío sin errores de consola ni peti
 
   expect(erroresConsola).toEqual([])
   expect(ajenas).toEqual([])
+})
+
+// @PC-1 HU-03 «Guardar el ticket en espera con Q y Enter», «Retomar el último…» y «Seña para reconocer…»;
+// CP-98, RF-02, RN-15 (propuesta 0138).
+test('espera: CP-98 Q y Enter guardan y retoman, con seña y con números', async ({ page }) => {
+  await prepararCajaEspera(page)
+  const modal = page.getByRole('dialog', { name: 'Tickets en espera' })
+  const filas = modal.getByTestId('espera-fila')
+  const total = page.getByTestId('ticket-total')
+  const enEspera = page.getByTestId('indicador-espera')
+  const codigo = page.locator('#campo-codigo')
+
+  // Con productos: Q y Enter lo guarda, cierra y el lector sigue en Código.
+  await escanearConLector(page, EAN_COCA)
+  await expect(total).toHaveText('$1.500')
+  await page.keyboard.press('q')
+  await expect(modal.getByTestId('espera-actual')).toHaveAttribute('aria-selected', 'true')
+  await expect(modal.getByTestId('espera-confirmar')).toHaveText(/Guardar este ticket en espera/)
+  await expect(modal.getByTestId('espera-teclas').getByText('Enter', { exact: true })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await expect(enEspera).toHaveText('· 1')
+  await expect(codigo).toBeFocused()
+
+  // Vacío: Q y Enter lo retoma.
+  await page.keyboard.press('q')
+  await esperarUltimoMarcado(page)
+  await expect(modal.getByTestId('espera-confirmar')).toHaveText(/Retomar el de las \d{2}:\d{2}/)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(total).toHaveText('$1.500')
+  await expect(enEspera).toHaveCount(0)
+
+  // Q, Tab, la seña y Enter: guarda las dos cosas. Los números son de la seña.
+  await page.keyboard.press('q')
+  await page.keyboard.press('Tab')
+  const campo = modal.getByTestId('sena-actual')
+  await expect(campo).toBeFocused()
+  await teclearHumano(campo, 'campera 1')
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(enEspera).toHaveText('· 1')
+
+  // Otro ticket; en la lista la seña va en lugar de «Sin cliente». Se le pone una al segundo con el mouse.
+  await escanearConLector(page, EAN_CERVEZA)
+  await expect(total).toHaveText('$1.000')
+  await page.keyboard.press('q')
+  await page.keyboard.press('Enter')
+  await expect(enEspera).toHaveText('· 2')
+  await page.keyboard.press('q')
+  await esperarUltimoMarcado(page)
+  await expect(filas.nth(0)).toContainText('campera 1')
+  await expect(filas.nth(0)).not.toContainText('Sin cliente')
+  await expect(filas.nth(1)).toContainText('Sin cliente')
+  await filas.nth(1).getByTestId('poner-sena').click()
+  const campoFila = modal.getByTestId('sena-fila')
+  await expect(campoFila).toBeFocused()
+  await campoFila.fill('x'.repeat(29))
+  await campoFila.pressSequentially('123', { delay: MS_HUMANO })
+  await expect(campoFila).toHaveValue('x'.repeat(29) + '1') // hasta 30
+  await campoFila.fill('remera azul')
+  await page.keyboard.press('Enter')
+  await expect(modal).toBeVisible()
+  await expect(filas.nth(1)).toContainText('remera azul')
+  // Esc deja la seña como estaba y no cierra; otro Esc cierra.
+  await page.keyboard.press('Tab')
+  await campoFila.fill('otra')
+  await page.keyboard.press('Escape')
+  await expect(campoFila).toHaveCount(0)
+  await expect(filas.nth(1)).toContainText('remera azul')
+
+  // Un número retoma el de esa fila; con otro abierto, el abierto queda en espera.
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await expect(modal).toHaveCount(0)
+  await expect(total).toHaveText('$1.500')
+  await page.keyboard.press('q')
+  await expect(modal.getByTestId('sena-actual')).toHaveValue('campera 1')
+  await expect(filas).toHaveCount(1)
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await expect(modal).toHaveCount(0)
+  await expect(total).toHaveText('$1.000')
+  await expect(enEspera).toHaveText('· 1')
+})
+
+// CP-98, RN-15: el lector no retoma ni guarda, tampoco con un código corto; Q y Enter antes de cargar la lista, seguro.
+test('espera: CP-98 el lector y un Enter apurado no tocan otro ticket', async ({ page }) => {
+  await prepararCajaEspera(page)
+  const modal = page.getByRole('dialog', { name: 'Tickets en espera' })
+  const total = page.getByTestId('ticket-total')
+  const enEspera = page.getByTestId('indicador-espera')
+  await escanearConLector(page, EAN_COCA)
+  await page.keyboard.press('F3')
+  await expect(enEspera).toHaveText('· 1')
+  await escanearConLector(page, EAN_CERVEZA)
+  await expect(total).toHaveText('$1.000')
+
+  const posts = capturarPosts(page)
+  await page.keyboard.press('q')
+  await expect(modal.getByTestId('espera-fila')).toHaveCount(1)
+  for (const c of ['1790001000017', '101', '1']) {
+    await pausaHumana(page)
+    await escanearConLector(page, c)
+  }
+  await page.waitForTimeout(500)
+  await expect(modal).toBeVisible()
+  expect(posts).toEqual([])
+  // Tampoco en el campo de la seña: suena y queda como estaba.
+  await page.keyboard.press('Tab')
+  const campo = modal.getByTestId('sena-actual')
+  await campo.fill('gorra')
+  const antes = await tonosError(page)
+  await escanearConLector(page, '1790001000017')
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+  await expect(campo).toHaveValue('gorra')
+  await expect(modal).toBeVisible()
+  expect(posts).toEqual([])
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+
+  // La lista no llega: con productos, Q y Enter guarda este ticket; con el ticket vacío no hace nada.
+  let soltar: () => void = () => {}
+  const retenida = new Promise<void>((r) => (soltar = r))
+  await page.route('**/api/caja/espera', async (route) => {
+    await retenida
+    await route.continue()
+  })
+  await pausaHumana(page)
+  await page.keyboard.press('q')
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await expect(enEspera).toHaveText('· 2')
+  await page.keyboard.press('q')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('1')
+  await page.waitForTimeout(300)
+  await expect(modal).toBeVisible()
+  expect(posts.map((p) => p.ruta)).toEqual(['/api/caja/ticket/espera'])
+  soltar()
+  await esperarUltimoMarcado(page)
+  expect(posts).toHaveLength(1)
+  await page.keyboard.press('Escape')
 })

@@ -20,6 +20,7 @@ import {
   asegurarProducto,
   contarTonosError,
   escanearConLector,
+  esperarUltimoMarcado,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   prepararCuitFacturable, TITULO_COBRO,} from './ayudas'
@@ -207,7 +208,7 @@ async function correr(page: Page, e: Entrada): Promise<void> {
   // Lo que dejó un efecto en el ticket o en la espera se limpia.
   if (e.accion === 'enviar_espera') {
     await tecla(page, 'q')
-    await expect(page.locator('[role="dialog"][aria-labelledby="titulo-espera"]')).toBeVisible()
+    await esperarUltimoMarcado(page)
     await tecla(page, 'Enter')
     await expect(filas(page)).toHaveCount(1)
   }

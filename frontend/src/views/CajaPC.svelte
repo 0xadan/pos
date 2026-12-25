@@ -86,7 +86,7 @@
   import { busqueda as buscador } from '../stores/busqueda.svelte'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
-  import { espera } from '../stores/espera.svelte'
+  import { espera, ticketConProductos } from '../stores/espera.svelte'
   import { esperasCuenta } from '../stores/esperasCuenta.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
@@ -111,9 +111,10 @@
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarFocoCaja } from '../teclado/focoCajaDom'
 import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
-  import { FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
+  import { FILAS_ESPERA, FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
   import { AVISO_SIN_TURNO, avisoLecturasSinCaja, type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
   import { crearTeclaEnEspera } from '../teclado/teclaEnEspera'
+  import { crearTeclasListaEspera } from '../teclado/teclasListaEspera'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
   import { modalActivo } from '../lib/modalesCaja'
@@ -351,7 +352,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       : new Set([...ACCIONES_IMPLEMENTADAS].filter((a) => a !== 'asignar_cliente' && a !== 'cobro_cuenta_corriente')),
   )
   const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, accionesHabilitadas) : [])
-  const fijas = $derived(teclado.estado.config ? [...filasFijas(teclado.estado.config.fijas), ...FILAS_MEDIO_COBRO] : [])
+  const fijas = $derived(teclado.estado.config ? [...filasFijas(teclado.estado.config.fijas), ...FILAS_MEDIO_COBRO, ...FILAS_ESPERA] : [])
   const enviandoModal = $derived(
     turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || ops.operandoEspera ||
       modales.operandoCobroCC || cobro.operandoQR || modales.operandoCaja || modales.operandoDevoluciones ||
@@ -825,7 +826,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'caja': return modalCajaRef?.volver?.() ? undefined : modales.cerrarModalCaja()
       case 'ayuda': modales.ayudaAbierta = false; return
       case 'consultor': return ops.cerrarConsultor()
-      case 'espera': return ops.cerrarEspera()
+      case 'espera': return ops.volverEspera()
       case 'cliente': return modalClienteRef?.volver?.() ? undefined : cerrarCliente()
       case 'cobroCC': return modalCobroCCRef?.volverDelBuscador() ? undefined : ops.cerrarModalCobroCC()
       case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
@@ -864,7 +865,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'caja': return await modalCajaRef?.confirmar()
       case 'ayuda': modales.ayudaAbierta = false; return
       case 'consultor': return consultorNombre.elegirMarcada(ops.consultorCodigo) ? undefined : await ops.consultarPrecio(ops.consultorCodigo, 'teclado')
-      case 'espera': return await ops.retomarTicket()
+      case 'espera': return await ops.confirmarEspera()
       case 'cliente': return await modalClienteRef?.confirmar()
       case 'cobroCC': return await modalCobroCCRef?.confirmar()
       case 'cobro': return await modalCobroRef?.confirmar(false)
@@ -892,6 +893,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     modales.avisoCaja = null
     ticket.cerrarAviso()
     enfocarCampo()
+  }
+
+  // «Tickets en espera» (RF-02, CP-98): 1 a 9 retoman el de esa fila; una lectura del lector no retoma nada (RN-15).
+  const teclasListaEspera = crearTeclasListaEspera(() => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS)
+  function retomarPorNumero(n: number): void {
+    const id = espera.ticketNumero(n)
+    if (id === null) return
+    teclasListaEspera.numero(() => {
+      if (esperaAbierta && espera.estado.editando === null && descarteEspera.pendiente === null) void ops.retomarTicket(id)
+    })
   }
 
   // Tabla acción -> manejador (teclado/despachoCaja); cada acción tiene el suyo.
@@ -926,6 +937,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     ver_espera: () => ops.abrirEspera(),
     espera_anterior: () => espera.moverSeleccion(-1),
     espera_siguiente: () => espera.moverSeleccion(1),
+    espera_numero: (ev) => retomarPorNumero(Number(ev.key)),
+    espera_sena: () => espera.editarSena(),
     consultor_anterior: () => consultorNombre.mover(-1),
     consultor_siguiente: () => consultorNombre.mover(1),
     abrir_asignar_cliente: () => (cobro.abierto ? cambiarClienteDesdeFiado() : ops.abrirModalCliente()),
@@ -1044,6 +1057,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       busqueda: busquedaAbierta,
       ayudaAbierta: modales.ayudaAbierta,
       esperaAbierta,
+      esperaSena: espera.estado.editando !== null,
+      esperaPregunta: descarteEspera.pendiente !== null,
       consultorAbierto: modales.consultorAbierto,
       clienteAbierto: modales.clienteAbierto,
       cobroCCAbierto: modales.cobroCCAbierto,
@@ -1090,6 +1105,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') {
       if (tapada() || esCampoTexto(ev.target)) teclaEnEspera.descartar()
       else teclaEnEspera.anotar(ev, esDeRafaga(ev))
+    }
+    if (esperaAbierta && teclasListaEspera.tragar(ev)) {
+      ev.preventDefault()
+      return
     }
     const accion = accionDe(ev)
     if (accion === 'ninguna') return
@@ -1505,18 +1524,23 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 {#if esperaAbierta}
   <ModalEspera
     tickets={espera.estado.tickets}
+    actual={ticketConProductos()}
+    enActual={espera.enActual}
     seleccion={espera.estado.seleccion}
+    editando={espera.estado.editando}
+    senaActual={espera.senaActual}
+    textoFila={espera.estado.textoFila}
+    listaCargada={espera.estado.listaCargada}
     cargando={espera.estado.cargando}
     enviando={espera.estado.enviando || ops.operandoEspera}
     error={espera.estado.error}
-    hayTicketActual={(ticket.estado.venta?.items.length ?? 0) > 0}
-    onGuardarActual={() =>
-      // Guarda el ticket en curso (como F3) y deja el modal abierto con la lista al día (T-DIS-04, integración).
-      void ops.pausarTicket().then(() => (espera.estado.abierto ? espera.cargar() : undefined))}
     onReintentar={() => void espera.cargar()}
     onSeleccionar={(i) => espera.seleccionar(i)}
+    onSeleccionarActual={espera.seleccionarActual}
+    onEditarSena={espera.editarSena}
+    onEscribirSena={espera.escribirSena}
     onRetomar={(id) => void ops.retomarTicket(id)}
-    onConfirmar={() => void ops.retomarTicket()}
+    onConfirmar={() => void ops.confirmarEspera()}
     onCerrar={ops.cerrarEspera}
   />
 {/if}

@@ -35,6 +35,8 @@ export type AccionCaja =
   | 'ver_espera'
   | 'espera_anterior'
   | 'espera_siguiente'
+  | 'espera_numero'
+  | 'espera_sena'
   | 'consultor_anterior'
   | 'consultor_siguiente'
   | 'abrir_asignar_cliente'
@@ -111,6 +113,10 @@ export interface ContextoCaja {
   ayudaAbierta?: boolean
   /** El modal abierto es Tickets en espera Q (va con modalAbierto: true) (T-PC1-14). */
   esperaAbierta?: boolean
+  /** En Q se está escribiendo una seña: los números, las flechas y Tab son del campo (RF-02, RN-15). */
+  esperaSena?: boolean
+  /** En Q está abierta la pregunta de «Descartar». */
+  esperaPregunta?: boolean
   /** El modal abierto es el consultor V (va con modalAbierto: true): ↑/↓ marcan un producto de la lista (RF-30). */
   consultorAbierto?: boolean
   /** El modal abierto es Asignar cliente W (va con modalAbierto: true) (T-PC1-15). */
@@ -289,9 +295,13 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     // RN-15: con la orden abierta solo se puede cancelar o volver.
     if (ctx.esperandoQR) return 'ninguna'
     if (ctx.ayudaAbierta && !t.repeat && !ctx.enRafaga && mapa !== null && accionPara(mapa, id, 'escaneo') === 'ayuda') return 'cancelar'
-    if (ctx.esperaAbierta && sinMods) {
+    if (ctx.esperaAbierta && !ctx.esperaSena && sinMods) {
       if (t.key === 'ArrowUp') return 'espera_anterior'
       if (t.key === 'ArrowDown') return 'espera_siguiente'
+      if (!ctx.esperaPregunta && !t.repeat && !ctx.enRafaga) {
+        if (/^[1-9]$/.test(t.key)) return 'espera_numero'
+        if (t.key === 'Tab') return 'espera_sena'
+      }
     }
     if (ctx.consultorAbierto && sinMods) {
       if (t.key === 'ArrowUp') return 'consultor_anterior'
