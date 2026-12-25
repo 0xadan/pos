@@ -57,8 +57,6 @@ fi
 if ! id "$POS_USUARIO_CAJA" >/dev/null 2>&1; then
 	useradd --create-home --shell /bin/bash "$POS_USUARIO_CAJA"
 fi
-# Lee el registro del sistema para mostrar por qué no arranca el servidor (iniciar-caja.sh).
-usermod -aG systemd-journal "$POS_USUARIO_CAJA"
 
 # 3. Carpetas del sistema, releases y datos con permisos 0700.
 mkdir -p "$POS_DIR_OPT" "$POS_DIR_RELEASES" "$POS_DIR_OPT/scripts/mint" "$POS_DIR_OPT/scripts/interfaz"
@@ -71,8 +69,10 @@ VERSION_BIN="${VERSION_BIN:-dev}"
 pos_validar_version "$VERSION_BIN"
 DIR_RELEASE="$POS_DIR_RELEASES/$VERSION_BIN"
 mkdir -p "$DIR_RELEASE"
-cp "$BINARIO" "$DIR_RELEASE/pos-server"
-chmod 0755 "$DIR_RELEASE/pos-server"
+# A un temporal y después mv: con el servicio prendido no se puede escribir sobre el binario en uso.
+cp "$BINARIO" "$DIR_RELEASE/.pos-server.nuevo"
+chmod 0755 "$DIR_RELEASE/.pos-server.nuevo"
+mv -f "$DIR_RELEASE/.pos-server.nuevo" "$DIR_RELEASE/pos-server"
 printf '%s\n' "$VERSION_BIN" >"$DIR_RELEASE/VERSION"
 
 if [[ -d "$RAIZ_ORIGEN/config" ]]; then
@@ -167,6 +167,7 @@ pos_render_plantilla \
 pos_render_plantilla \
 	"$SCRIPT_DIR/mint/pos-caja.desktop" \
 	"$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop" \
+	"__POS_USUARIO_CAJA__=$POS_USUARIO_CAJA" \
 	"__POS_DIR_OPT__=$POS_DIR_OPT"
 
 if [[ -n "${POS_TAURI_DEB:-}" && -f "${POS_TAURI_DEB:-}" ]]; then

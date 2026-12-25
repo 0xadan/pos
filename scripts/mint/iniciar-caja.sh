@@ -6,34 +6,22 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=comun.sh
 source "$SCRIPT_DIR/comun.sh"
 
+# El arranque automático corre para cualquiera que entre al escritorio: con otro usuario
+# (el del Dueño, por ejemplo) no se tocan sus atajos ni se abre la caja.
+if [[ "$(id -un)" != "$POS_USUARIO_CAJA" ]]; then
+	pos_info "La caja se abre sola solo con el usuario $POS_USUARIO_CAJA."
+	exit 0
+fi
+
 if [[ -x "$SCRIPT_DIR/configurar-escritorio.sh" ]]; then
 	"$SCRIPT_DIR/configurar-escritorio.sh" || \
 		pos_aviso "No se pudieron aplicar los bloqueos de atajos del escritorio al iniciar la caja."
 fi
 
-# Imprime el último «no arranca» del registro desde que se prendió la PC (vacío si no hay o no se puede leer).
-motivo_no_arranca() {
-	{ journalctl -u "$POS_SERVICIO" -b -n 200 -o cat --no-pager 2>/dev/null || true; } | python3 -c '
-import json, sys
-
-motivo = ""
-for linea in sys.stdin.buffer:
-    try:
-        d = json.loads(linea)
-        msg = d["msg"]
-        if msg.startswith("no arranca"):
-            motivo = d.get("motivo") or msg.removeprefix("no arranca").lstrip(": ")
-    except (ValueError, KeyError, TypeError, AttributeError):
-        pass
-if motivo:
-    print(motivo[:1].upper() + motivo[1:])
-'
-}
-
 # Ventana con el motivo. Sale 0 con «Probar de nuevo» y otra cosa si se cierra o no hay con qué mostrarla.
 mostrar_no_arranca() {
 	local motivo texto
-	motivo="$(motivo_no_arranca)" || motivo=""
+	motivo="$(cat "$POS_NO_ARRANCA" 2>/dev/null)" || motivo=""
 	texto="El sistema no arranca."
 	[[ -z "$motivo" ]] || texto+=$'\n\n'"$motivo"
 	if [[ "$motivo" == *ARCA* ]]; then

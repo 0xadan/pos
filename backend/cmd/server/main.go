@@ -215,6 +215,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
+	motivo := archivoNoArranca(getenv)
+	logger = slog.New(anotadorNoArranca{Handler: logger.Handler(), archivo: motivo})
+
 	// El puerto primero: si ya hay otro pos-server, este no toca la base ni retoma su trabajo (ADR 0039 y 0083). Hasta
 	// Serve, los pedidos esperan en la cola del sistema.
 	ln, err := servidor.Escuchar(cfg.Direccion)
@@ -789,6 +792,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()
 
+	if motivo != "" {
+		if err := os.Remove(motivo); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			logger.Warn("no se pudo borrar el motivo de un arranque anterior", "error", err)
+		}
+	}
 	logger.Info("servidor escuchando", "direccion", addr, "version", version)
 	if listo != nil {
 		listo(addr)

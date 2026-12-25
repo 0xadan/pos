@@ -256,7 +256,7 @@ for a in "$@"; do
 	esac
 done
 if [[ -z "$user" ]]; then
-	echo "0"
+	[[ "$*" == "-un" ]] && echo "${STUB_USUARIO:-root}" || echo "0"
 	exit 0
 fi
 if [[ ! -f "$STUB_STATE/users/$user" ]]; then
@@ -538,7 +538,7 @@ test_instalar_idempotente_sistema() {
 
 	# LightDM autologin + autostart + dconf bloqueando Alt+F4 / Alt+Tab / Super / Ctrl+Alt+*
 	grep -q 'autologin-user=caja' "$POS_DIR_SISTEMA/lightdm/lightdm.conf.d/50-pos-autologin.conf"
-	grep -q 'iniciar-caja.sh' "$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop"
+	grep -qxF "Exec=env POS_USUARIO_CAJA=caja $POS_DIR_OPT/scripts/mint/iniciar-caja.sh" "$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop"
 	grep -q 'dconf' "$STUB_LOG"
 	grep -q 'close' "$STUB_LOG"
 	grep -q 'switch-windows' "$STUB_LOG"
@@ -651,27 +651,25 @@ echo "pos-caja abierta" >>"$STUB_LOG"
 STUB
 	chmod +x "$base/stubs/pos-caja"
 
+	# El arranque automático corre para cualquiera que entre al escritorio: si no es el usuario de caja, no toca nada.
+	STUB_USUARIO=dueno timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || { echo "falló con otro usuario" >&2; return 1; }
+	if grep -qE '^(xfconf-query|dconf|pos-caja)' "$STUB_LOG"; then echo "con otro usuario tocó el escritorio o abrió la caja" >&2; return 1; fi
+	export STUB_USUARIO=caja
+
 	salida="$(PATH="$base/stubs:$PATH" timeout 30 bash "$base/mint/iniciar-caja.sh" 2>&1)" || rc=$?
 	[[ "$(grep -cxF 'pos-caja abierta' "$STUB_LOG")" == 5 ]] || { echo "no se volvió a abrir: $salida" >&2; return 1; }
 	[[ "$rc" == 1 ]] || { echo "rc=$rc: $salida" >&2; return 1; }
 	grep -q 'se cierra apenas abre' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
 }
 
-# RF-26 @PC-1 (auditoría M173): si el servidor no arranca, la caja lo dice con el motivo del registro.
+# RF-26 @PC-1 (auditoría M173): si el servidor no arranca, la caja lo dice con el motivo que dejó anotado.
 test_caja_avisa_por_que_no_arranca() {
 	local base="$TMP/t-m173" salida rc=0
 	preparar_entorno "$base" 7070 0
 	cp -r "$RAIZ/scripts/mint" "$base/mint"
 	printf '\npos_esperar_salud() { return 1; }\n' >>"$base/mint/comun.sh"
-	cat >"$base/stubs/journalctl" <<'STUB'
-#!/usr/bin/env bash
-cat <<'LOG'
-{"level":"ERROR","msg":"no arranca: comercio.json inválido","error":"viejo"}
-pos.service: Scheduled restart job
-{"level":"ERROR","msg":"no arranca","motivo":"La base es de prueba de ARCA y no se puede usar en producción.","error":"detalle técnico"}
-pos.service: Main process exited
-LOG
-STUB
+	export STUB_USUARIO=caja POS_NO_ARRANCA="$base/no-arranca"
+	echo 'La base es de prueba de ARCA y no se puede usar en producción.' >"$POS_NO_ARRANCA"
 	# Primero «Probar de nuevo», después se cierra la ventana.
 	cat >"$base/stubs/zenity" <<'STUB'
 #!/usr/bin/env bash
@@ -679,25 +677,19 @@ echo "zenity $*" >>"$STUB_LOG"
 [[ ! -e "$STUB_STATE/segunda" ]] || exit 1
 : >"$STUB_STATE/segunda"
 STUB
-	chmod +x "$base/stubs/journalctl" "$base/stubs/zenity"
+	chmod +x "$base/stubs/zenity"
 
 	salida="$(timeout 30 bash "$base/mint/iniciar-caja.sh" 2>&1)" || rc=$?
 	[[ "$rc" == 1 ]] || { echo "rc=$rc: $salida" >&2; return 1; }
 	[[ "$(grep -c '^zenity ' "$STUB_LOG")" == 2 ]] || { echo "no mostró el aviso dos veces: $salida" >&2; return 1; }
 	grep -q 'La base es de prueba de ARCA' "$STUB_LOG" || { echo "el aviso no dice el motivo" >&2; return 1; }
 	grep -q 'modo de ARCA anterior' "$STUB_LOG" || { echo "el aviso no dice cómo seguir" >&2; return 1; }
-	if grep -qE 'detalle técnico|comercio.json' "$STUB_LOG"; then echo "el aviso muestra otra cosa que el último motivo" >&2; return 1; fi
 
-	# Un motivo sin campo propio sale del mensaje; sin registro legible, el aviso sale igual.
-	rm "$STUB_STATE/segunda"
-	printf '#!/usr/bin/env bash\necho '"'"'{"msg":"no arranca: comercio.json inválido","error":"x"}'"'"'\n' >"$base/stubs/journalctl"
-	timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || true
-	grep -q 'Comercio.json inválido' "$STUB_LOG" || { echo "no mostró el motivo del mensaje" >&2; return 1; }
-	rm "$STUB_STATE/segunda"
-	printf '#!/usr/bin/env bash\nexit 1\n' >"$base/stubs/journalctl"
+	# Sin motivo anotado, el aviso sale igual.
+	rm "$STUB_STATE/segunda" "$POS_NO_ARRANCA"
 	: >"$STUB_LOG"
 	timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || true
-	grep -q 'El sistema no arranca' "$STUB_LOG" || { echo "sin registro no avisó" >&2; return 1; }
+	grep -q 'El sistema no arranca' "$STUB_LOG" || { echo "sin motivo no avisó" >&2; return 1; }
 }
 
 # RF-26 RF-09 @PC-1 (auditoría M173): el instalador no cambia a un modo de ARCA que la base rechaza al arrancar.
@@ -709,6 +701,14 @@ test_instalar_no_cambia_a_modo_arca_rechazado() {
 	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
 	POS_ARCA=falso systemctl start pos.service
 	esperar_salud "$POS_DIRECCION" "0.1.0"
+
+	# I37: con el servicio prendido y la misma versión se puede cambiar el modo, y el servicio sigue andando.
+	salida="$(POS_ARCA=homologacion bash "$RAIZ/scripts/instalar.sh" 2>&1)" || { echo "no cambió el modo con el servicio prendido: $salida" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=homologacion' "$svc"
+	cmp "$BIN_N" "$POS_LINK_ACTUAL/pos-server"
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
+
 	python3 - "$POS_DIR_DATOS/pos.db" <<'PY'
 import sqlite3, sys
 con = sqlite3.connect(sys.argv[1])
@@ -732,8 +732,9 @@ PY
 	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" 2>&1)" || { echo "no dejó volver: $salida" >&2; return 1; }
 	grep -qx 'Environment=POS_ARCA=falso' "$svc"
 
-	# El usuario de caja lee el registro para mostrar el motivo.
-	grep -q 'systemd-journal' "$STUB_STATE/users/caja" || { echo "caja no puede leer el registro" >&2; return 1; }
+	# El motivo le llega a la caja por /run/pos, sin darle el registro de todo el sistema.
+	grep -qx 'RuntimeDirectory=pos' "$svc" || { echo "la unidad no crea /run/pos" >&2; return 1; }
+	if grep -q 'systemd-journal' "$STUB_STATE/users/caja"; then echo "caja puede leer el registro del sistema" >&2; return 1; fi
 }
 
 # RF-26 RNF-04 RF-74 @PC-1
