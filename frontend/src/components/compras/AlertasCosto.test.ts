@@ -31,5 +31,8 @@ describe('casilla de entrada', () => {
     expect(tildada).toBe(false)
     expect(html).toContain('data-testid="alerta-costo"')
     expect(html).not.toContain('Aplicar 1 precio')
+    // Sin nada tildado el botón no cuenta: queda apagado y dice qué hace.
+    expect(html).not.toContain('Aplicar 0')
+    expect(html).toMatch(/<button[^>]*\sdisabled[^>]*>(?:(?!<\/button>)[\s\S])*Aplicar precios/)
   })
 })

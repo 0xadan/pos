@@ -154,7 +154,7 @@
     <span class="flex-1"></span>
     {#if alDejar}<Boton tamano="encabezado" data-testid="dejar-precios" onclick={alDejar}>Dejar los precios como están</Boton>{/if}
     <Boton variante="principal" tamano="encabezado" icono="listo" data-testid="aplicar-precios" disabled={aplicando || elegidas.length === 0} onclick={() => void aplicar()}>
-      {elegidas.length === 1 ? 'Aplicar 1 precio' : `Aplicar ${elegidas.length} precios`}
+      {elegidas.length === 0 ? 'Aplicar precios' : elegidas.length === 1 ? 'Aplicar 1 precio' : `Aplicar ${elegidas.length} precios`}
     </Boton>
   </div>
 </section>

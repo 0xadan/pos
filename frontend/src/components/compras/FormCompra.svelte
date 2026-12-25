@@ -805,9 +805,10 @@
         {/if}
       {/if}
       <div class="flex items-center justify-between gap-2 border-b border-linea-renglon px-2.5 py-1">
-        <dt>Descuento</dt>
+        <!-- Se resta del total ya con impuestos: si el papel lo trae sin IVA, hay que saberlo al tipearlo (RF-92). -->
+        <dt data-testid="compra-descuento-rotulo">Descuento{sumando ? ' (sobre el total con impuestos)' : ''}</dt>
         <dd class="m-0 w-32">
-          <Campo rotulo="Descuento de la boleta" rotuloOculto unidad="$" derecha inputmode="decimal" placeholder="0" invalido={descuento === null} data-testid="compra-descuento" bind:value={borrador.descuento} />
+          <Campo rotulo={sumando ? 'Descuento de la boleta, sobre el total con impuestos' : 'Descuento de la boleta'} rotuloOculto unidad="$" derecha inputmode="decimal" placeholder="0" invalido={descuento === null} data-testid="compra-descuento" bind:value={borrador.descuento} />
         </dd>
       </div>
       <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5 font-bold" data-testid="compra-total">
