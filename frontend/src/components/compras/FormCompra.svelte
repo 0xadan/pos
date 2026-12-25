@@ -44,7 +44,7 @@
   } from '../../lib/impuestosBoleta'
   import { textoVariacion } from '../../lib/boletaVista'
   import type { ClienteCompras, Compra, RevisionCosto } from '../../lib/comprasApi'
-  import { alertaVisible, alertasDesdeRevisiones } from '../../lib/costoVista'
+  import { alertaVisible, alertasDesdeRevisiones, textoPrecioSugerido } from '../../lib/costoVista'
   import { costoUnitarioDePack, centavosAEntrada, formatearCantidadEntera, formatearPantalla, importeLinea, parsearCentavos } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
@@ -574,14 +574,10 @@
       const v = textoVariacion(r.variacionPb)
       if (v === null) continue
       const u = l.pesable ? '/kg' : ''
-      const precio =
-        r.precioSugeridoCentavos !== null && r.precioVigenteCentavos !== null
-          ? `Para mantener tu margen, el precio sugerido es ${formatearPantalla(r.precioSugeridoCentavos)}${u} (hoy ${formatearPantalla(r.precioVigenteCentavos)}${u}).`
-          : ''
       return {
         productoId: l.productoId,
         titulo: `${l.descripcion} ${v.charAt(0).toLowerCase()}${v.slice(1)} (de ${formatearPantalla(r.costoAnteriorCentavos)}${u} a ${formatearPantalla(r.costoNuevoCentavos)}${u}).`,
-        texto: precio,
+        texto: textoPrecioSugerido(r, l.pesable === true),
       }
     }
     return null

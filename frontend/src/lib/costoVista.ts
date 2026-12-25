@@ -31,6 +31,21 @@ export function textoPrecioVigente(r: RevisionCosto, pesable: boolean): string {
   return r.precioVigenteCentavos === null ? '—' : importe(r.precioVigenteCentavos, pesable)
 }
 
+/** El sugerido (costo nuevo + margen de la categoría) supera el precio de hoy, o no hay precio de hoy. */
+export function sugeridoSube(r: RevisionCosto): boolean {
+  return r.precioSugeridoCentavos !== null && (r.precioVigenteCentavos === null || r.precioSugeridoCentavos > r.precioVigenteCentavos)
+}
+
+/**
+ * Lo que dice el aviso de costo al cargar la compra. Si el sugerido no supera el precio de hoy, no propone bajarlo; con
+ * margen bajo por el redondeo del sugerido, no dice nada. Sin precio de hoy o sin sugerido, tampoco.
+ */
+export function textoPrecioSugerido(r: RevisionCosto, pesable: boolean): string {
+  if (r.precioSugeridoCentavos === null || r.precioVigenteCentavos === null) return ''
+  if (sugeridoSube(r)) return `Para mantener tu margen, el precio sugerido es ${importe(r.precioSugeridoCentavos, pesable)} (hoy ${importe(r.precioVigenteCentavos, pesable)}).`
+  return r.margenBajo ? '' : 'Tu precio de hoy ya cubre el margen de la categoría.'
+}
+
 /** «Costo $1.150 · antes $1.000 · Precio $1.300 · Sugerido $1.500» (con «/kg» en los pesables). */
 export function detalleAlerta(r: RevisionCosto, pesable: boolean): string {
   const base = `Costo ${importe(r.costoNuevoCentavos, pesable)} · antes ${importe(r.costoAnteriorCentavos, pesable)}`
