@@ -218,15 +218,16 @@ func (c *Conciliador) ComprobantesCSV(ctx context.Context, mes, cuit string) ([]
 }
 
 var etiquetaInconsistencia = map[string]string{
-	dominio.IncSinComprobante:   "Cobrado sin comprobante",
-	dominio.IncPendienteVencido: "Comprobante en trámite hace más de 24 horas",
-	dominio.IncRechazado:        "Comprobante rechazado por ARCA",
-	dominio.IncDescartado:       "Comprobante descartado por el Dueño",
-	dominio.IncCobroSinFactura:  "Cobro recibido sin factura",
-	dominio.IncMontoDistinto:    "El monto del comprobante no coincide",
-	dominio.IncDobleComprobante: "El pago tiene más de un comprobante vigente",
-	dominio.IncCuitDistinto:     "El comprobante es de otro CUIT que la cuenta del pago",
-	dominio.IncDevolucionSinNC:  "Devolución de un pago facturado sin Nota de Crédito",
+	dominio.IncSinComprobante:    "Cobrado sin comprobante",
+	dominio.IncPendienteVencido:  "Comprobante en trámite hace más de 24 horas",
+	dominio.IncRechazado:         "Comprobante rechazado por ARCA",
+	dominio.IncDescartado:        "Comprobante descartado por el Dueño",
+	dominio.IncAnuladaSinRehacer: "Factura anulada y sin rehacer",
+	dominio.IncCobroSinFactura:   "Cobro recibido sin factura",
+	dominio.IncMontoDistinto:     "El monto del comprobante no coincide",
+	dominio.IncDobleComprobante:  "El pago tiene más de un comprobante vigente",
+	dominio.IncCuitDistinto:      "El comprobante es de otro CUIT que la cuenta del pago",
+	dominio.IncDevolucionSinNC:   "Devolución de un pago facturado sin Nota de Crédito",
 }
 
 var etiquetaAccion = map[string]string{
