@@ -143,10 +143,15 @@ describe('cobroPedido', () => {
   })
 })
 
-// I32 (RF-81, RN-04): anulada la factura de un cobro que ya es de una venta, el pago no se puede facturar de nuevo.
+// I32 (RF-81, RN-04, ADR 0124): anulada la factura de un cobro que ya es de una venta, se rehace desde esa venta; la de
+// un cobro de cuenta, no.
 describe('avisoNcCobro', () => {
   it('avisa solo si el cobro ya está unido a un pago', () => {
-    expect(avisoNcCobro(cobro({ pagoId: 3 }))?.texto).toBe('Lo que anules no se va a poder volver a facturar desde el sistema.')
+    expect(avisoNcCobro(cobro({ pagoId: 3, ventaNumeroTicket: 1284 }))).toMatchObject({
+      tipo: 'info',
+      texto: 'Cuando ARCA la autorice, vas a poder hacer la factura de nuevo desde la venta 1.284, si no tiene devoluciones.',
+    })
+    expect(avisoNcCobro(cobro({ pagoId: 3, ventaNumeroTicket: null }))?.texto).toBe('Lo que anules no se va a poder volver a facturar desde el sistema.')
     expect(avisoNcCobro(cobro({ pagoId: null }))).toBeNull()
   })
 })

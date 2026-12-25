@@ -285,8 +285,16 @@ export function avisoPagoAnotado(candidatos: readonly PagoPosible[], ahora: Date
   }
 }
 
-/** Antes de anular la factura de un cobro que ya es de una venta o de una cuenta: ese pago no se puede facturar de nuevo. */
-export function avisoNcCobro(c: Pick<CobroRecibido, 'pagoId'>): AvisoFacturar | null {
+/** Antes de anular la factura de un cobro que ya es de un pago: si es de una venta se rehace desde ahí (ADR 0124); si es de una cuenta, no. */
+export function avisoNcCobro(c: Pick<CobroRecibido, 'pagoId' | 'ventaNumeroTicket'>): (AvisoFacturar & { tipo: 'info' | 'atencion' }) | null {
   if (c.pagoId === null) return null
-  return { titulo: 'Este cobro ya está unido a un pago anotado.', texto: 'Lo que anules no se va a poder volver a facturar desde el sistema.' }
+  const titulo = 'Este cobro ya está unido a un pago anotado.'
+  if (c.ventaNumeroTicket !== null) {
+    return {
+      tipo: 'info',
+      titulo,
+      texto: `Cuando ARCA la autorice, vas a poder hacer la factura de nuevo desde la venta ${numeroLienzo(c.ventaNumeroTicket)}, si no tiene devoluciones.`,
+    }
+  }
+  return { tipo: 'atencion', titulo, texto: 'Lo que anules no se va a poder volver a facturar desde el sistema.' }
 }
