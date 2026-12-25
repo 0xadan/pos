@@ -828,12 +828,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 }
 
 // cargarAtajos lee el mapa de teclas vigente: sin archivo usa el mapa por
-// defecto y lo registra; inválido, registra el error (con la acción) y el
+// defecto y lo registra; una acción que falta (archivo de una versión
+// anterior) se completa y se registra (ADR 0116); inválido, registra el error (con la acción) y el
 // servidor no arranca (RF-27, hueco 5 de T-PC1-11).
 func cargarAtajos(ruta string, logger *slog.Logger) (atajos.Mapa, error) {
 	m, err := atajos.Cargar(ruta)
 	switch {
 	case err == nil:
+		for _, a := range m.Completadas() {
+			logger.Warn("atajos.json no tiene una acción; se completa", "accion", a.Accion, "tecla", a.Tecla)
+		}
 		return m, nil
 	case errors.Is(err, fs.ErrNotExist):
 		logger.Info("no hay atajos.json; se usa el mapa de atajos por defecto", "ruta", ruta)

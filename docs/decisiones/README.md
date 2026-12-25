@@ -101,3 +101,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0112 | Lo facturado fuera del sistema (por CUIT y mes) suma al tope del monotributo; cuenta todo mes con algún día en la ventana | aceptada (2026-12-24, Dueño), backend | T-NUE-102 |
 | 0113 | Transferencia que llega mientras el ticket está en espera (ventana desde que se creó el ticket, cobro frenado, `cobro_ticket_espera`, migración 0106) | aceptada (2026-12-24) | T-NUE-103 |
 | 0115 | El envío entre cuentas de Mercado Pago se reconoce por `operation_type = money_transfer` y se ofrece al esperar una transferencia (cambia el 0032 y el 0033) | aceptada (2026-12-25, Dueño), falta validar con un envío real | T-NUE-111 |
+| 0116 | Un `atajos.json` de una versión anterior no frena el arranque: la acción que falta recibe su tecla por defecto o una libre (cambia el 0013) | aceptada (2026-12-25, Dueño) | T-NUE-115 |

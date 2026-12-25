@@ -52,6 +52,7 @@ Hubo que decidir dónde vive el catálogo de acciones, cómo se valida el archiv
 ## Consecuencias
 - Cambiar una tecla es editar `config/atajos.json` y reiniciar el programa. No hay edición desde la pantalla (queda fuera de la etapa PC-1).
   - **Nota (T-PC1-24, 2026-12-08):** esta línea queda reemplazada por ADR 0025. Desde la pantalla Configuración se editan las teclas, con validación de las mismas reglas de arranque y botón **Restaurar**; el cambio rige al reiniciar. El resto de este ADR sigue vigente.
+  - **Nota (T-NUE-115, 2026-12-25):** al arrancar, una acción que falta en el archivo ya no es un error: se completa (ADR 0116).
 - Sumar una acción nueva exige tocar cuatro lugares: el catálogo en Go, el vector `testdata/teclado/catalogo.json`, el mapa por defecto y `ACCIONES_IMPLEMENTADAS` cuando la acción ya funcione.
 - Sin dependencias nuevas, sin migración, sin estados nuevos, sin outbox, sin cambios en el dinero ni en la auditoría.
 - Cambios en `CLAUDE.md`: ninguno. La regla «el mapa vive en `config/atajos.json`» ya lo cubre.
