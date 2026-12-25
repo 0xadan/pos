@@ -20,6 +20,7 @@ import (
 type Fuente struct {
 	base   *db.Base
 	svc    *fiscalservicio.Servicio
+	prueba bool
 	gancho func(etapa string) // solo pruebas: corre entre las lecturas del snapshot
 }
 
@@ -46,6 +47,12 @@ var (
 
 // Nuevo arma la fuente.
 func Nuevo(b *db.Base, svc *fiscalservicio.Servicio) *Fuente { return &Fuente{base: b, svc: svc} }
+
+// EnEntorno fija el modo de ARCA: fuera de producción, cada factura sale marcada como de prueba.
+func (f *Fuente) EnEntorno(modoARCA string) *Fuente {
+	f.prueba = modoARCA != fiscaldominio.EntornoProduccion
+	return f
+}
 
 // MarcarImpresos delega en fiscal: marca IMPRESO en la transacción que cierra el evento.
 func (f *Fuente) MarcarImpresos(ctx context.Context, tx db.Ejecutor, ids []int64, sobrescribir bool) error {
@@ -249,6 +256,6 @@ func (f *Fuente) armar(ctx context.Context, c fiscalservicio.ComprobanteVenta, t
 		RazonSocial: c.RazonSocial, CUIT: c.CUIT, IIBB: c.IIBB, Domicilio: c.Domicilio, InicioActividades: c.InicioActividades,
 		PuntoVenta: c.PuntoVenta, Numero: c.Numero, FechaCbte: c.FechaCbte, DocTipo: c.DocTipo, DocNro: c.DocNro,
 		CondicionIVAID: cond, CondicionIVA: nombre, NumeroTicket: ticket, MontoCentavos: c.MontoCentavos,
-		CAE: c.CAE, CAEVto: c.CAEVto, URLQR: c.URLQR,
+		CAE: c.CAE, CAEVto: c.CAEVto, URLQR: c.URLQR, Prueba: f.prueba,
 	}}, nil
 }

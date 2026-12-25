@@ -18,7 +18,7 @@ Opción **B**.
 
 - `GET /api/diagnostico` y `POST /api/diagnostico/imprimir`, solo Dueño, sin PIN (la página de prueba tampoco lo pide).
 - Se reusan `ChequearImpresora`, `ChequearReloj`, `ChequearUltimoBackup`, `ChequearEspacio` y `ChequearUPS`. Udev, grupos, CUPS y carpetas se agregan solo cuando algo está mal (y nunca con la impresora simulada). La escritura de prueba, la carga sintética, la RAM y la búsqueda quedan en la consola.
-- **Sin salidas de red nuevas.** «Internet» es si la PC tiene ruta por defecto (`/proc/net/route`, archivo local). «Mercado Pago» es el resultado de la última consulta de cobros y la espera ante 429. «ARCA» es el modo, el vencimiento del certificado y las facturas trabadas. «Google Drive» es el estado de la conexión guardado.
+- **Sin salidas de red nuevas.** «Internet» es si la PC tiene ruta por defecto (`/proc/net/route`, archivo local). «Mercado Pago» es el resultado de la última consulta de cobros y la espera ante 429. «ARCA» es el modo, el vencimiento del certificado y las facturas trabadas. «Google Drive» es el estado de la conexión guardado. Con ARCA fuera de producción, el renglón nunca sale en verde: como mínimo es un aviso, «Modo prueba · las facturas no valen» (2026-12-25, auditoría M174).
 - **Cajón:** no se manda ningún pulso; se deduce de la impresora.
 - Se imprime en el momento, por la misma impresora y ancho que las etiquetas, una sola vez, sin outbox y sin pulso de cajón.
 

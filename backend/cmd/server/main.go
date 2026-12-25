@@ -607,7 +607,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	})
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
-	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)
+	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal).EnEntorno(modoARCA)
 	modHardware, err := hardware.Nuevo(hwservicio.Dependencias{
 		Impresora:  impresora,
 		Fuente:     hwpos.NuevaFuente(svcPOS),
