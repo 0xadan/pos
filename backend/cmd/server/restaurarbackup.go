@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"pos/backend/internal/backups"
@@ -21,6 +22,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -49,6 +51,22 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	if err != nil {
 		return err
 	}
+	// El puerto primero, como al arrancar, y tomado hasta el final: con el servidor prendido la caja seguiría cobrando
+	// en la base vieja, ya borrada. Tampoco puede arrancar uno a mitad de camino.
+	ln, err := servidor.Escuchar(cfg.Direccion)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		script := "scripts/restaurar.sh"
+		if volverAtras {
+			script = "scripts/volver-atras.sh"
+		}
+		fmt.Fprintln(stderr, "Primero apagá el sistema: está prendido y no se tocó nada. Con "+script+" se apaga y se vuelve a prender solo.")
+		return err
+	}
+	if err != nil {
+		logger.Error("no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
+		return err
+	}
+	defer ln.Close()
 	if err := verificarCarpeta(cfg.DirDatos, 0o022, msjFaltaDatos, msjDatosInseguros, msjDatosInvalida); err != nil {
 		registrarNoArranca(logger, err)
 		return err
