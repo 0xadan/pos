@@ -589,6 +589,15 @@ func (v *Venta) ItemSumable(itemID int64) (ItemVenta, error) {
 // ítems no-ajuste), rechaza si el total restante sería <= 0 sin mutar, y recalcula
 // totales y destacado.
 func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
+	return v.suprimir(itemID, false)
+}
+
+// QuitarItem es SuprimirItem con la línea completa, tenga las unidades que tenga.
+func (v *Venta) QuitarItem(itemID int64) (ItemVenta, error) {
+	return v.suprimir(itemID, true)
+}
+
+func (v *Venta) suprimir(itemID int64, completa bool) (ItemVenta, error) {
 	if v.Estado != VentaEnCurso {
 		return ItemVenta{}, ErrTransicionInvalida
 	}
@@ -628,7 +637,7 @@ func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
 				v.UltimoItemID = v.ultimoItemNoAjusteActivoID()
 			}
 		} else {
-			esLineaCompleta := v.Items[i].Tipo == ItemPesable || v.Items[i].Tipo == ItemGenerico ||
+			esLineaCompleta := completa || v.Items[i].Tipo == ItemPesable || v.Items[i].Tipo == ItemGenerico ||
 				v.Items[i].Tipo == ItemSena || v.Items[i].Tipo == ItemEnvase
 			if !esLineaCompleta && v.Items[i].CantidadMilesimas > 1000 {
 				v.Items[i].CantidadMilesimas -= 1000

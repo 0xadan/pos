@@ -10,7 +10,7 @@ import (
 	"pos/backend/internal/shared/operador"
 )
 
-// renglonQuitado es lo necesario para deshacer el último Supr de un dispositivo.
+// renglonQuitado es lo necesario para deshacer el último Supr (o la última línea quitada entera) de un dispositivo.
 type renglonQuitado struct {
 	ventaID, itemID int64
 	huella          string              // del ticket tal como quedó

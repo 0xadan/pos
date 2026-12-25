@@ -689,6 +689,16 @@ func (s *Servicio) persistirItemNuevo(ctx context.Context, tx db.Ejecutor, v *do
 // físicamente y registra ITEM_BORRADO en LOG_AUDITORIA en la misma transacción (RN-21).
 // Al quitar el último renglón suelta la factura, el cliente y la nota: el próximo cliente usa el mismo ticket.
 func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Venta, error) {
+	return s.suprimir(ctx, itemID, (*dominio.Venta).SuprimirItem)
+}
+
+// QuitarItem quita la línea entera como un solo paso: se audita una vez y RestaurarItem devuelve todas sus
+// unidades (RF-02).
+func (s *Servicio) QuitarItem(ctx context.Context, itemID int64) (dominio.Venta, error) {
+	return s.suprimir(ctx, itemID, (*dominio.Venta).QuitarItem)
+}
+
+func (s *Servicio) suprimir(ctx context.Context, itemID int64, quitar func(*dominio.Venta, int64) (dominio.ItemVenta, error)) (dominio.Venta, error) {
 	disp, err := dispositivoDe(ctx)
 	if err != nil {
 		return dominio.Venta{}, err
@@ -724,7 +734,7 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 			}
 		}
 
-		actualizado, err := v.SuprimirItem(itemID)
+		actualizado, err := quitar(v, itemID)
 		if err != nil {
 			return err
 		}

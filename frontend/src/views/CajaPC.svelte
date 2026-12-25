@@ -720,7 +720,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   })
   const rubroDe = (it: ItemTicket): string | null => it.rubroNombre ?? (it.productoId === null ? null : (rubrosDelPanel.get(it.productoId) ?? null))
 
-  // T-DIS-02: la X de cada fila quita la fila entera: repite Supr (una unidad por vez) hasta que desaparece.
+  // T-DIS-02: la X de cada fila quita la fila entera en un solo pedido, así «Deshacer» devuelve todas las unidades (RF-02).
   async function quitarFila(id: number): Promise<void> {
     if (modales.abierto || ops.operandoEspera || ticket.estado.enviando) return
     ticket.seleccionarItem(id)
@@ -732,7 +732,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       cambio: () => String(ticket.estado.venta?.items.find((i) => i.id === id)?.cantidadMilesimas ?? ''),
       enviando: () => ticket.estado.enviando,
       hayError: () => !!ticket.estado.error,
-      suprimir: () => ticket.suprimirSeleccionado(),
+      suprimir: () => ticket.quitarSeleccionado(),
       pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
     })
     if (!quitada && !ticket.estado.error) modales.avisoCaja = TXT_NO_SE_PUDO_QUITAR
