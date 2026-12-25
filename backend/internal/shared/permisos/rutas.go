@@ -307,6 +307,18 @@ var Permitidas = map[string]bool{
 	"POST /api/clientes/{id}/transferencia/{eid}/confirmar": true,
 	"POST /api/clientes/{id}/transferencia/{eid}/cancelar":  true,
 	"POST /api/clientes/{id}/transferencia/{eid}/revisar":   true,
+
+	// Cobro de cuenta con QR (ADR 0128).
+	"GET /api/clientes/cobros-integrados":                     true,
+	"GET /api/clientes/{id}/cobro-integrado":                  true,
+	"POST /api/clientes/{id}/cobro-integrado":                 true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/verificar": true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/cancelar":  true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/manual":    true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/visto":     true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/anotar":    true, // con el PIN del Dueño (RN-21)
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/devuelto":  true, // con el PIN del Dueño (RN-21)
+
 	"POST /api/clientes/{id}/reactivar":                     true,
 	"GET /api/cobros-recibidos":                             true,
 	"GET /api/cobros-recibidos/cierre-z":                    true,

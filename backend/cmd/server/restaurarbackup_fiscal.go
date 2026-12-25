@@ -38,11 +38,12 @@ func frenarFacturacion(ctx context.Context, rutaBase string) (frenoFiscal, error
 		return out, fmt.Errorf("abrir la base del backup: %w", err)
 	}
 	err = base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		var conCuentas, conComprobantes, conIntentos, conElegir bool
+		var conCuentas, conComprobantes, conIntentos, conIntentosCC, conElegir bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('cuenta_cobro') WHERE name = 'facturar_automatico'),
 			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'comprobante_fiscal'),
 			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'intento_cobro'),
-			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'transferencia_a_elegir')`).Scan(&conCuentas, &conComprobantes, &conIntentos, &conElegir); err != nil {
+			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'intento_cobro_cc'),
+			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'transferencia_a_elegir')`).Scan(&conCuentas, &conComprobantes, &conIntentos, &conIntentosCC, &conElegir); err != nil {
 			return err
 		}
 		if conIntentos {
@@ -50,6 +51,14 @@ func frenarFacturacion(ctx context.Context, rutaBase string) (frenoFiscal, error
 				WHERE medio IN ('QR', 'POINT') AND estado IN ('Creado', 'EsperandoPago', 'Timeout')`).Scan(&out.Cobros); err != nil {
 				return err
 			}
+		}
+		if conIntentosCC {
+			var n int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM intento_cobro_cc
+				WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout')`).Scan(&n); err != nil {
+				return err
+			}
+			out.Cobros += n
 		}
 		if conElegir {
 			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM transferencia_a_elegir t JOIN pago p ON p.id = t.pago_id

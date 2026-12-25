@@ -111,3 +111,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0123 | Cuotas con el Point: las elegidas viajan en la orden a cargo del local y se comparan con las pagadas (extiende el 0034) | aceptada (2026-12-25, Dueño), falta validar con una terminal real | T-NUE-131 |
 | 0124 | Volver a facturar un pago digital cuya factura se anuló entera (cambia el punto 4 del 0056) | aceptada (2026-12-25, Dueño) | T-NUE-127 |
 | 0126 | Anular un cobro de cuenta corriente con PIN, motivo y Nota de Crédito previa si tiene factura (`anulacion_cobro_cc`, migración 0119; lo que cuenta se lee de vistas; completa los 0062 y 0109) | aceptada (2026-12-25, Dueño) | T-NUE-123 |
+| 0128 | Cobro de cuenta con el QR de la caja: tabla `intento_cobro_cc` (migración 0120), un cobro abierto por cuenta entre ventas y deudas, y pago tardío a decidir (completa los 0030, 0031, 0062, 0102 y 0114) | aceptada (2026-12-25, Dueño), servidor con QR; falta el Point | T-NUE-124 |
