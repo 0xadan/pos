@@ -29,13 +29,61 @@ import (
 // txtFraseRestaurada avisa que rige la frase de la época del backup restaurado (ADR 0063).
 const txtFraseRestaurada = "Desde ahora los backups usan la frase que estaba cargada en este backup. Si después la habías cambiado, volvé a cargarla."
 
+// intentosFrase es cuántas veces se puede escribir la frase: no se ve al escribir y es fácil equivocarse.
+const intentosFrase = 3
+
+const txtNoSeRestauro = "No se pudo restaurar la copia."
+
 const txtUsoRestaurarBackup = "Uso: pos-server restaurar-backup [--volver-atras] <archivo>"
+
+// textoFallaRestaurar es lo que la terminal le dice al Dueño cuando no se pudo restaurar; "" si ya se avisó.
+func textoFallaRestaurar(err error) string {
+	inicio, esInicio := errors.AsType[*errInicio](err)
+	switch {
+	case errors.Is(err, errRestauracionSinConfirmar):
+		return ""
+	case errors.Is(err, backups.ErrFrase), errors.Is(err, backups.ErrFraseVacia):
+		return "Esa frase no abre la copia."
+	case errors.Is(err, backups.ErrPaquete), errors.Is(err, backups.ErrFormato):
+		return "El archivo de la copia está dañado o incompleto. Volvé a copiarlo o probá con otra copia."
+	case errors.Is(err, syscall.ENOSPC):
+		return "No hay lugar en el disco. Liberá espacio y probá de nuevo."
+	case usuarios.EsBloqueo(err):
+		return usuarios.ErrPINBloqueado{}.Error()
+	case errors.Is(err, usuarios.ErrPINIncorrecto):
+		return usuarios.ErrPINIncorrecto.Error()
+	case errors.Is(err, usuarios.ErrFormatoPIN):
+		return usuarios.ErrFormatoPIN.Error()
+	case errors.Is(err, errSinTerminal):
+		return "Corré la restauración desde una terminal: el PIN y la frase no se pueden pasar por un pipe."
+	case errors.Is(err, io.EOF), errors.Is(err, context.Canceled):
+		return "Se canceló: no se restauró nada."
+	case esInicio:
+		return inicio.mensaje
+	}
+	return txtNoSeRestauro
+}
+
+// descifrarBackup pide la frase y deja la copia descifrada en staging. Una frase que no abre se puede reintentar.
+func descifrarBackup(ctx context.Context, lector LectorPIN, paquete, staging string, stderr io.Writer) error {
+	for intento := 1; ; intento++ {
+		frase, err := lector.LeerPIN(ctx, "Frase del Dueño:")
+		if err != nil {
+			return err
+		}
+		err = backups.Restaurar(ctx, paquete, staging, frase)
+		if intento == intentosFrase || !errors.Is(err, backups.ErrFrase) && !errors.Is(err, backups.ErrFraseVacia) {
+			return err
+		}
+		fmt.Fprintln(stderr, textoFallaRestaurar(err)+" Probá de nuevo.")
+	}
+}
 
 // runRestaurarBackup valida PIN (si ya existe instalación) y frase antes de
 // reemplazar la base, configuración y secretos con el paquete de backup.
 // Soporta recuperación en PC nueva (RNF-11) y --volver-atras sobre bases con
 // migraciones más nuevas (RF-74, CP-33).
-func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector LectorPIN, args []string, stdout, stderr io.Writer) error {
+func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector LectorPIN, args []string, stdout, stderr io.Writer) (err error) {
 	volverAtras, paquete, err := parsearArgsRestaurar(args)
 	if err != nil {
 		fmt.Fprintln(stderr, txtUsoRestaurarBackup)
@@ -71,6 +119,19 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		registrarNoArranca(logger, err)
 		return err
 	}
+	// De acá en más, toda falla se dice en la terminal: sin eso no se sabe si fue el PIN, la frase o el archivo.
+	defer func() {
+		if err == nil {
+			return
+		}
+		texto := textoFallaRestaurar(err)
+		if texto == txtNoSeRestauro { // sin causa conocida: el detalle queda para quien ayude
+			logger.Error("restaurar backup", "error", err)
+		}
+		if texto != "" {
+			fmt.Fprintln(stderr, texto)
+		}
+	}()
 	// Una recuperación de la pantalla cortada a mitad de camino se deshace antes de mirar la base.
 	if err := deshacerRestauracionCortada(cfg); err != nil {
 		return err
@@ -108,16 +169,12 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		}
 	}()
 
-	frase, err := lector.LeerPIN(ctx, "Frase del Dueño:")
-	if err != nil {
-		return err
-	}
 	staging, err := os.MkdirTemp(cfg.DirDatos, ".restauracion-*")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(staging)
-	if err := backups.Restaurar(ctx, paquete, staging, frase); err != nil {
+	if err := descifrarBackup(ctx, lector, paquete, staging, stderr); err != nil {
 		return err
 	}
 

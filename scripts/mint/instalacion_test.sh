@@ -881,7 +881,23 @@ assert det and "manual" in det[0], det
 PY
 	local ultimo_bkp
 	ultimo_bkp="$(ls -1t "$POS_DIR_BACKUPS"/*.posbkp | head -n1)"
+
+	# Auditoría 2026-12-25, I35: si la restauración falla, se dice por qué y la caja que estaba prendida queda prendida.
+	local rc=0
+	correr_pty 30 "$base/rest_pin.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "restaurar.sh debió fallar con el PIN equivocado" >&2; return 1; }
+	esperar_salud "$POS_DIRECCION" "0.1.0" || { echo "la caja quedó apagada tras fallar la restauración" >&2; return 1; }
+	grep -q 'PIN incorrecto' "$base/rest_pin.log" || { echo "no dijo qué falló" >&2; cat "$base/rest_pin.log" >&2; return 1; }
+	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid" 113000
 	systemctl stop pos.service
+
+	# Si estaba apagada, queda apagada.
+	rc=0
+	correr_pty 30 "$base/rest_pin2.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "restaurar.sh debió fallar con el PIN equivocado" >&2; return 1; }
+	! systemctl is-active --quiet pos.service || { echo "prendió una caja que estaba apagada" >&2; return 1; }
 
 	# Restauración en PC nueva (sin pos.db ni clave-datos previos)
 	local base_n="$TMP/t4_nueva"
