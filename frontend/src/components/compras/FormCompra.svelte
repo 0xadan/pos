@@ -17,6 +17,7 @@
     armarLinea,
     cambiarIvaLinea,
     costoNetoUnitario,
+    descuentoDe,
     desgloseBorrador,
     tienePrecioProveedor,
     esLaMismaCompra,
@@ -27,7 +28,7 @@
     pedidoImpuestos,
     precioProveedorDe,
     quitarLinea,
-    totalBorrador,
+    totalConDescuento,
     type Borrador,
     type CamposLinea,
     type LineaBorrador,
@@ -44,7 +45,7 @@
   } from '../../lib/impuestosBoleta'
   import { textoVariacion } from '../../lib/boletaVista'
   import type { ClienteCompras, Compra, RevisionCosto } from '../../lib/comprasApi'
-  import { alertaVisible, alertasDesdeRevisiones } from '../../lib/costoVista'
+  import { alertaVisible, alertasDesdeRevisiones, textoPrecioSugerido } from '../../lib/costoVista'
   import { costoUnitarioDePack, centavosAEntrada, formatearCantidadEntera, formatearPantalla, importeLinea, parsearCentavos } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
@@ -145,7 +146,8 @@
   let campoCantidad = $state<HTMLInputElement>()
   let form = $state<ReturnType<typeof FormProducto>>()
 
-  const total = $derived(totalBorrador(borrador))
+  const total = $derived(totalConDescuento(borrador))
+  const descuento = $derived(descuentoDe(borrador))
   const pesable = $derived(elegido?.tipo === 'PESABLE')
   const unitarioPack = $derived.by(() => {
     const costo = parsearCentavos(campos.costo)
@@ -258,6 +260,7 @@
   }
 
   function cancelarEdicion(): void {
+    error = null
     elegido = null
     editandoId = null
   }
@@ -429,6 +432,12 @@
     error = null
     repetido = null
     conflicto = false
+    // Un producto elegido o un cambio sin agregar no está en el borrador: guardar lo perdería (RF-65).
+    if (elegido !== null) {
+      error = editandoId !== null ? `Te falta guardar el cambio de ${elegido.nombre}.` : `Te falta agregar ${elegido.nombre}.`
+      campoCantidad?.focus()
+      return
+    }
     const p = pedidoCompra(borrador, aceptarRepetido)
     if (!p.ok) {
       error = p.error
@@ -574,14 +583,10 @@
       const v = textoVariacion(r.variacionPb)
       if (v === null) continue
       const u = l.pesable ? '/kg' : ''
-      const precio =
-        r.precioSugeridoCentavos !== null && r.precioVigenteCentavos !== null
-          ? `Para mantener tu margen, el precio sugerido es ${formatearPantalla(r.precioSugeridoCentavos)}${u} (hoy ${formatearPantalla(r.precioVigenteCentavos)}${u}).`
-          : ''
       return {
         productoId: l.productoId,
         titulo: `${l.descripcion} ${v.charAt(0).toLowerCase()}${v.slice(1)} (de ${formatearPantalla(r.costoAnteriorCentavos)}${u} a ${formatearPantalla(r.costoNuevoCentavos)}${u}).`,
-        texto: precio,
+        texto: textoPrecioSugerido(r, l.pesable === true),
       }
     }
     return null
@@ -700,7 +705,7 @@
           {/if}
           <Campo class="min-w-36 flex-1" rotulo={campos.modo === 'PACK' ? 'Costo del pack' : pesable ? 'Costo por kg' : 'Costo unitario'} unidad="$" derecha inputmode="decimal" bind:value={campos.costo} />
           <Boton type="submit" data-testid="agregar-linea" disabled={calculoPendiente}>{agregando ? 'Calculando…' : editandoId !== null ? 'Guardar cambio' : 'Agregar'}</Boton>
-          {#if editandoId !== null}<Boton variante="fantasma" data-testid="cancelar-linea" onclick={cancelarEdicion}>Cancelar</Boton>{/if}
+          <Boton variante="fantasma" data-testid="cancelar-linea" onclick={cancelarEdicion}>Cancelar</Boton>
         </div>
         {#if campos.modo === 'PACK' && unitarioPack !== null && !sumando}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>
@@ -789,16 +794,23 @@
           <dd class="m-0 font-bold" data-testid="compra-subtotal">{formatearPantalla(desglose.subtotalCentavos)}</dd>
         </div>
         <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
-          <dt>{rotuloIva}</dt>
+          <dt>{rotuloIva}{descuento ? ' (antes del descuento)' : ''}</dt>
           <dd class="m-0 font-bold" data-testid="compra-iva">{formatearPantalla(desglose.ivaCentavos)}</dd>
         </div>
         {#if desglose.percepcionesCentavos > 0}
           <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
-            <dt>Otros impuestos {borrador.impuestos.otros.trim().replace('.', ',')} %</dt>
+            <dt>Otros impuestos {borrador.impuestos.otros.trim().replace('.', ',')} %{descuento ? ' (antes del descuento)' : ''}</dt>
             <dd class="m-0 font-bold" data-testid="compra-otros">{formatearPantalla(desglose.percepcionesCentavos)}</dd>
           </div>
         {/if}
       {/if}
+      <div class="flex items-center justify-between gap-2 border-b border-linea-renglon px-2.5 py-1">
+        <!-- Se resta del total ya con impuestos: si el papel lo trae sin IVA, hay que saberlo al tipearlo (RF-92). -->
+        <dt data-testid="compra-descuento-rotulo">Descuento{sumando ? ' (sobre el total con impuestos)' : ''}</dt>
+        <dd class="m-0 w-32">
+          <Campo rotulo={sumando ? 'Descuento de la boleta, sobre el total con impuestos' : 'Descuento de la boleta'} rotuloOculto unidad="$" derecha inputmode="decimal" placeholder="0" invalido={descuento === null} data-testid="compra-descuento" bind:value={borrador.descuento} />
+        </dd>
+      </div>
       <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5 font-bold" data-testid="compra-total">
         <dt>Total de la boleta</dt>
         <dd class="m-0">{formatearPantalla(total)}</dd>

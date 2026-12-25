@@ -1,6 +1,6 @@
 <script lang="ts">
   // Visor del cliente, `#/visor-cliente` (RF-52, HU-13, CP-16, RF-55), como los lienzos C-Visor y C-Visor-factura:
-  // segunda pantalla de solo lectura con los ítems y el total en vivo, el aviso del QR de cobro, el «¡Gracias!» y,
+  // segunda pantalla de solo lectura con los ítems y el total en vivo, el aviso de cómo pagar (QR, transferencia o tarjeta), el «¡Gracias!» y,
   // cuando la caja lo pide, el QR de la factura. Sin menú, sin teclas, sin botones y sin sonidos.
   import { onMount } from 'svelte'
   import Icono from '../components/base/Icono.svelte'
@@ -120,8 +120,11 @@
     </section>
     {#if aviso !== null}
       <div role="status" class="mt-3 flex shrink-0 items-center gap-4 rounded-ventana border-2 border-white px-6 py-3" data-testid="visor-aviso-qr">
-        <Icono nombre="qr" tamano={34} />
-        <span class="text-cifra font-extrabold">Escaneá el QR de la caja</span>
+        <Icono nombre={aviso.icono} tamano={34} />
+        <span class="shrink-0 text-cifra font-extrabold">{aviso.texto}</span>
+        {#if aviso.destino !== null}
+          <span class="min-w-0 text-n40 font-black break-all" data-testid="visor-aviso-destino">{aviso.destino}</span>
+        {/if}
         {#if aviso.monto !== null}
           <span class="flex-1"></span>
           <span class="text-precio font-black" data-testid="visor-aviso-monto">{aviso.monto}</span>

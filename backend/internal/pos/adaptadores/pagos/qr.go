@@ -155,6 +155,12 @@ func (a *Adaptador) CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuen
 	return traducirError(a.svc.CuentaTransferencia(ctx, q, cuentaID))
 }
 
+// DestinoTransferencia devuelve el alias o el CVU de la cuenta.
+func (a *Adaptador) DestinoTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) (string, error) {
+	d, err := a.svc.DestinoTransferencia(ctx, q, cuentaID)
+	return d, traducirError(err)
+}
+
 // CrearIntentoTransferencia guarda un intento nuevo de transferencia.
 func (a *Adaptador) CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
 	vencimiento time.Duration, imprimir bool) (servicio.IntentoQR, error) {

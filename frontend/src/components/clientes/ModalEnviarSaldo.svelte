@@ -3,6 +3,7 @@
   // WhatsApp con el texto listo (o se copia). Con varios marcados va de a uno. Los que no tienen teléfono no entran.
   import type { Cliente } from '../../lib/clientesApi'
   import { diaMes } from '../../lib/clientesVista'
+  import { seAbrioEnlace } from '../../lib/enlaceExterno'
   import { textoRecordatorio, urlWhatsAppRecordatorio } from '../../lib/whatsapp'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -28,6 +29,11 @@
     copiado = null
     if (indice + 1 < cola.length) indice++
     else onCerrar()
+  }
+
+  async function alAbrir(): Promise<void> {
+    const este = c
+    if (await seAbrioEnlace()) setTimeout(() => c === este && siguiente())
   }
 
   async function copiar(): Promise<void> {
@@ -66,8 +72,8 @@
       {/if}
       <span class="flex-1"></span>
       <Boton onclick={() => void copiar()} data-testid="saldo-copiar">{copiado === 'si' ? 'Copiado' : 'Copiar el texto'}</Boton>
-      <!-- Sin `preventDefault`: el enlace abre la pestaña y después se pasa al siguiente. -->
-      <Boton variante="principal" href={url ?? undefined} target="_blank" data-testid="abrir-whatsapp" onclick={() => setTimeout(siguiente)}>Abrir WhatsApp</Boton>
+      <!-- Sin `preventDefault`: el enlace abre la pestaña y, si se abrió, se pasa al siguiente. -->
+      <Boton variante="principal" href={url ?? undefined} target="_blank" data-testid="abrir-whatsapp" onclick={() => void alAbrir()}>Abrir WhatsApp</Boton>
     {/snippet}
   </Ventana>
 {/if}

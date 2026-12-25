@@ -191,6 +191,53 @@ test('código desconocido: alta en modal sin perder el borrador; Esc cierra solo
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
 })
 
+// RF-65 (auditoría I48): un producto a medio cargar no se pierde al guardar.
+test('guardar con un producto a medio cargar avisa, no guarda y no borra lo escrito', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarProducto(page, ACEITE)
+  await asegurarProducto(page, QUESO)
+  const prov = await crearProveedorAPI(page, 'Distribuidora A Medias E2E')
+  await irACompras(page)
+  await nuevaCompra(page, 'Distribuidora A Medias E2E')
+  await lineaPorUnidad(page, EAN_ACEITE, ACEITE.nombre, '10', '1000')
+  await expect(page.getByTestId('compra-linea')).toHaveCount(1)
+  const guardar = page.getByRole('button', { name: 'Guardar la compra' })
+
+  // Producto elegido sin tocar «Agregar».
+  const buscar = page.getByLabel('Código o nombre')
+  await teclearHumano(buscar, 'Queso Compras')
+  await buscar.press('Enter')
+  await expect(page.getByTestId('linea-nombre')).toHaveText(QUESO.nombre)
+  await page.getByLabel('Cantidad (kg)').fill('2')
+  await page.getByLabel('Costo por kg').fill('8000')
+  await guardar.click()
+  await expect(page.getByRole('alert')).toContainText(`Te falta agregar ${QUESO.nombre}.`)
+  await expect(page.getByLabel('Cantidad (kg)')).toBeFocused()
+  await expect(page.getByLabel('Cantidad (kg)')).toHaveValue('2')
+  await expect(page.getByLabel('Costo por kg')).toHaveValue('8000')
+  expect(await comprasAPI(page, prov)).toHaveLength(0)
+
+  // Elegido por error: «Cancelar» lo suelta, y el aviso se va con él.
+  await page.getByTestId('cancelar-linea').click()
+  await expect(page.getByTestId('linea-compra')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  // Renglón en cambio sin tocar «Guardar cambio».
+  await page.getByTestId('linea-cambiar').click()
+  await expect(page.getByLabel('Cantidad', { exact: true })).toHaveValue('10')
+  await page.getByLabel('Cantidad', { exact: true }).fill('20')
+  await guardar.click()
+  await expect(page.getByRole('alert')).toContainText(`Te falta guardar el cambio de ${ACEITE.nombre}.`)
+  await expect(page.getByLabel('Cantidad', { exact: true })).toHaveValue('20')
+  expect(await comprasAPI(page, prov)).toHaveLength(0)
+
+  await page.getByTestId('agregar-linea').click()
+  await expect(page.getByTestId('compra-total')).toContainText('$20.000')
+  await guardar.click()
+  await compraGuardadaVisible(page)
+  expect(await comprasAPI(page, prov)).toMatchObject([{ total_centavos: 2_000_000 }])
+})
+
 // RF-65: aviso de número repetido, confirmación y doble envío.
 test('número repetido pide confirmación y el doble clic guarda una sola compra', async ({ page }) => {
   await abrirEmparejada(page)
@@ -404,3 +451,33 @@ for (const [via, sufijo, ean] of [
     await expect(page.getByRole('button', { name: 'Crear producto' })).toHaveCount(0)
   })
 }
+
+// RF-65 RF-41: «Corregir» abre otra compra con los mismos datos, incluido el descuento de la boleta.
+test('RF-65: corregir una compra con descuento la deja con el mismo total', async ({ page }) => {
+  await abrirEmparejada(page)
+  const aceite = await asegurarProducto(page, ACEITE)
+  const prov = await crearProveedorAPI(page, 'Distribuidora Descuento E2E')
+  const r = await page.request.post('/api/compras', {
+    headers: { Origin: ORIGEN },
+    data: {
+      clave_solicitud: crypto.randomUUID(),
+      proveedor_id: prov,
+      fecha: '2026-01-05',
+      numero_comprobante: 'D-1',
+      aceptar_numero_repetido: false,
+      descuento_centavos: 1_000_000,
+      lineas: [{ producto_id: aceite, modo: 'UNIDAD', cantidad_milesimas: 100_000, costo_unitario_centavos: 100_000 }],
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  const { id } = (await r.json()) as { id: number }
+  await page.goto(`/#/compras/${id}`)
+  await page.getByTestId('compra-corregir').click()
+  await page.getByRole('button', { name: 'Anular y corregir' }).click()
+  await expect(page.getByLabel('Descuento de la boleta')).toHaveValue('10000')
+  await expect(page.getByTestId('compra-total')).toContainText('$90.000')
+  await page.getByRole('button', { name: 'Guardar la compra' }).click()
+  await compraGuardadaVisible(page)
+  const compras = await comprasAPI(page, prov)
+  expect(compras.map((c) => c.total_centavos)).toEqual([9_000_000, 9_000_000])
+})

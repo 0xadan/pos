@@ -17,7 +17,7 @@
   import Panel from '../base/Panel.svelte'
   import Ventana from '../base/Ventana.svelte'
   import BotonGuardar from './BotonGuardar.svelte'
-  import type { PedirPin } from './comun'
+  import type { GuardarSeccion, PedirPin } from './comun'
   import CuentaFicha, { type Prueba } from './CuentaFicha.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
@@ -28,6 +28,8 @@
     cuits = [],
     recargar,
     pedirPin,
+    llaves,
+    guardarLlaves,
     mp,
     cobrosApi,
     facturacionApi,
@@ -45,6 +47,9 @@
     cuits?: CuitMonotributo[]
     recargar: () => Promise<void>
     pedirPin: PedirPin
+    /** Valores de `flags` y su guardado: la ficha avisa si la caja todavía cobra a mano. */
+    llaves: Record<string, unknown>
+    guardarLlaves: GuardarSeccion
     mp: ReturnType<typeof crearClienteMP>
     cobrosApi: ClienteCobrosRecibidos
     facturacionApi: ClienteCobrosFacturacion
@@ -186,6 +191,8 @@
         {comisionesApi}
         {rubros}
         {pedirPin}
+        {llaves}
+        {guardarLlaves}
         {recargar}
         {abrirComisiones}
         {esCajero}

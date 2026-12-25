@@ -70,20 +70,48 @@ func (m *manejador) notaCreditoCuenta(w http.ResponseWriter, r *http.Request) {
 		"monto_centavos": int64(res.MontoCentavos), "estado": res.Estado, "repetida": res.Repetida})
 }
 
-// facturaDeNuevo es POST /api/ventas/{id}/factura-de-nuevo (ADR 0109).
+// opcionesFacturaDeNuevo es GET /api/ventas/{id}/factura-de-nuevo: a nombre de quién y con qué CUIT saldría. Sin PIN: el
+// documento va enmascarado.
+func (m *manejador) opcionesFacturaDeNuevo(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	o, err := m.svc.OpcionesFacturaDeNuevo(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	cuits := make([]map[string]any, 0, len(o.Cuits))
+	for _, c := range o.Cuits {
+		cuits = append(cuits, map[string]any{"cuit": c.CUIT, "razon_social": c.RazonSocial, "rubros_faltan": append([]string{}, c.RubrosFaltan...)})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"monto_centavos": int64(o.MontoCentavos), "cuit": o.CUIT,
+		"receptor": receptorEnmascaradoSalida{DocTipo: o.Receptor.DocTipo, DocNroEnmascarado: o.Receptor.DocNroEnmascarado, CondicionIVA: o.Receptor.CondicionIVA},
+		"cuits":    cuits})
+}
+
+// facturaDeNuevo es POST /api/ventas/{id}/factura-de-nuevo {pin, receptor?, cuit?, rubro_confirmado?} (ADR 0109).
 func (m *manejador) facturaDeNuevo(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDe(w, r)
 	if !ok {
 		return
 	}
 	var e struct {
-		PIN registro.Secreto `json:"pin"`
+		PIN             registro.Secreto `json:"pin"`
+		Receptor        *receptorEntrada `json:"receptor"`
+		CUIT            string           `json:"cuit"`
+		RubroConfirmado bool             `json:"rubro_confirmado"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		m.cuerpoInvalido(w)
 		return
 	}
-	res, err := m.svc.FacturarDeNuevoVenta(r.Context(), id, e.PIN)
+	p := servicio.PedidoFacturaDeNuevo{PIN: e.PIN, CUIT: e.CUIT, RubroConfirmado: e.RubroConfirmado}
+	if e.Receptor != nil {
+		p.Receptor = &dominio.Receptor{DocTipo: e.Receptor.DocTipo, DocNro: e.Receptor.DocNro, CondicionIVA: e.Receptor.CondicionIVA}
+	}
+	res, err := m.svc.FacturarDeNuevoVenta(r.Context(), id, p)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

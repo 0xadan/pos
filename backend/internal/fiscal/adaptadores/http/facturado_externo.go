@@ -61,3 +61,19 @@ func (m *manejador) borrarFacturadoExterno(w http.ResponseWriter, r *http.Reques
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
+
+// sinFacturadoExterno: «No facturé nada afuera», apaga el aviso de «Hoy».
+func (m *manejador) sinFacturadoExterno(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		PIN registro.Secreto `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.cuerpoInvalido(w)
+		return
+	}
+	if err := m.svc.MarcarSinFacturadoExterno(r.Context(), r.PathValue("cuit"), e.PIN); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

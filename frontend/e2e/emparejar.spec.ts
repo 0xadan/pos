@@ -91,3 +91,26 @@ test('emparejar: sin conexión con el sistema', async ({ page, context }) => {
   await emparejar(page)
   await expect(tituloCaja(page)).toBeVisible()
 })
+
+// M172 (ADR 0087): la guía de primeros pasos sale al entrar mientras no se terminó. Si la pantalla se recarga en
+// medio, terminarla lleva a la caja y no vuelve a empezar, aunque el sistema tarde en anotarlo.
+test('emparejar: la guía de primeros pasos sale y al terminarla no vuelve', async ({ page }) => {
+  let terminado = false
+  await page.route('**/api/primer-uso', (r) => r.fulfill({ json: { terminado, starpos: null, saltados: [] } }))
+  await page.route('**/api/primer-uso/terminado', async (r) => {
+    await new Promise((listo) => setTimeout(listo, 500))
+    terminado = true
+    await r.fulfill({ status: 204 })
+  })
+  await page.goto('/')
+  await emparejar(page)
+  await expect(page.getByTestId('primer-uso')).toHaveAttribute('data-paso', '1')
+
+  await page.goto('/#/primer-uso/4')
+  await page.reload()
+  await page.getByTestId('primer-escanear').click()
+  await expect(tituloCaja(page)).toBeVisible()
+  await page.waitForTimeout(1000)
+  await expect(tituloCaja(page)).toBeVisible()
+  await expect(page.getByTestId('primer-uso')).toHaveCount(0)
+})

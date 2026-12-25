@@ -244,6 +244,26 @@ func TestReloj(t *testing.T) {
 	}
 }
 
+// RNF-15 (auditoría M122): lo que usa el aviso de la caja; sin respuesta clara, no se sabe.
+func TestHoraConfirmada_M122(t *testing.T) {
+	for _, c := range []struct {
+		salida           string
+		err              error
+		confirmada, sabe bool
+	}{
+		{"NTPSynchronized=yes\nTimezone=UTC\n", nil, true, true},
+		{"NTPSynchronized=no\nTimezone=UTC\n", nil, false, true},
+		{"", nil, false, false},
+		{"", d.ErrSinComando, false, false},
+	} {
+		s := falso.Nuevo()
+		s.Comando(cmdReloj, c.salida, c.err)
+		if conf, sabe := d.HoraConfirmada(ctx, s); conf != c.confirmada || sabe != c.sabe {
+			t.Errorf("%q %v: %v, %v; quiero %v, %v", c.salida, c.err, conf, sabe, c.confirmada, c.sabe)
+		}
+	}
+}
+
 // RNF-02 / sec. 13: libre >= 5 GiB y >= 10 %; escritura de 1 MiB + fsync < 250 ms.
 func TestEspacioYEscritura(t *testing.T) {
 	const gib = uint64(1) << 30

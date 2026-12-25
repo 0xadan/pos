@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { CobroRecibido } from './cobrosRecibidos'
 import {
   accionFacturacionGlobal,
+  avisoNcCobro,
   cobroPedido,
   categoriaCobro,
   contarARevisar,
@@ -139,5 +140,13 @@ describe('cobroPedido', () => {
     expect(cobroPedido(['abc'])).toBeNull()
     expect(cobroPedido(['07'])).toBeNull()
     expect(cobroPedido([''])).toBeNull()
+  })
+})
+
+// I32 (RF-81, RN-04): anulada la factura de un cobro que ya es de una venta, el pago no se puede facturar de nuevo.
+describe('avisoNcCobro', () => {
+  it('avisa solo si el cobro ya está unido a un pago', () => {
+    expect(avisoNcCobro(cobro({ pagoId: 3 }))?.texto).toBe('Lo que anules no se va a poder volver a facturar desde el sistema.')
+    expect(avisoNcCobro(cobro({ pagoId: null }))).toBeNull()
   })
 })

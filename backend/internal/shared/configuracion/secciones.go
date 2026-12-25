@@ -116,6 +116,7 @@ func SeccionAtajos() Seccion {
 		Nombre:     seccionAtajos,
 		Archivo:    "atajos.json",
 		PorDefecto: porDefecto,
+		completar:  atajos.Completar,
 		Validar: func(_, nuevo []byte) ([]byte, error) {
 			t, err := atajos.Decodificar(nuevo)
 			if err != nil {

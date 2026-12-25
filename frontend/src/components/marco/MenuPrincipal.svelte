@@ -5,7 +5,7 @@
   import { contarCobrosPendientes } from '../../lib/cobrosRecibidos'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { navGestionPara, seccionNav, TEXTO_VOLVER_CAJA, type ContadorNav, type PantallaGestion } from '../../lib/gestion'
-  import { horaBloqueo as horaLocal } from '../../lib/operador'
+  import { textoDesdeApertura } from '../../lib/modalesDinero'
   import { crearClienteTurno, type Turno } from '../../lib/turno'
   import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
   import { conexion } from '../../stores/conexion.svelte'
@@ -25,6 +25,12 @@
   let marca = $state('')
   // Turno leído acá solo si nadie lo cargó (se entró directo a una pantalla de gestión): no toca el store de la caja.
   let turnoPropio = $state<Turno | null>(null)
+  // Si la PC queda prendida de un día para el otro, «desde las 08:00» pasa a «desde ayer 08:00».
+  let ahora = $state(new Date())
+  $effect(() => {
+    const t = setInterval(() => (ahora = new Date()), 60_000)
+    return () => clearInterval(t)
+  })
 
   onMount(() => {
     crearClienteConfiguracion(api)
@@ -79,7 +85,7 @@
     const t = turno.estado.carga === 'cargando' ? turnoPropio : turno.estado.turno
     if (turno.estado.carga === 'sin_turno') return 'Sin turno abierto'
     if (t === null || t.estado !== 'ABIERTO') return ''
-    const desde = `desde las ${horaLocal(new Date(t.apertura))}`
+    const desde = textoDesdeApertura(t.apertura, ahora)
     return operador.operador === null || t.usuario.id === operador.operador.usuarioId ? `Turno ${desde}` : `Turno de ${t.usuario.nombre} ${desde}`
   })
 </script>

@@ -107,6 +107,14 @@ test('ventas: «Facturar de nuevo» una venta cuya factura C se anuló', async (
   await modal.getByTestId('btn-facturar-de-nuevo').click()
   const v = page.getByTestId('ventana-factura-de-nuevo')
   await expect(v.getByLabel('PIN del Dueño')).toBeFocused()
+  // Se ve a nombre de quién y con qué CUIT sale, y se puede corregir el documento (I31).
+  await expect(v.getByText('Consumidor final, sin documento')).toBeVisible()
+  await expect(v.getByTestId('de-nuevo-cuit')).toHaveValue(CUIT_FACTURABLE)
+  await v.getByTestId('de-nuevo-quien-OTRO').check()
+  await v.getByLabel('Número de documento').fill('12')
+  await v.getByTestId('factura-de-nuevo-confirmar').click()
+  await expect(v.getByLabel('Número de documento')).toBeFocused()
+  await v.getByLabel('Número de documento').fill('27.999.888')
   await v.getByLabel('PIN del Dueño').fill('0000')
   await page.keyboard.press('Enter')
   await expect(v.getByRole('alert')).toBeVisible()
@@ -188,6 +196,44 @@ test('hoy: el efectivo en el cajón se pide recién al tocar «Ver»', async ({ 
   await page.getByTestId('hoy-actualizar').click()
   await expect(page.getByTestId('hoy-actualizar')).toBeEnabled()
   expect(pedidos).toHaveLength(1)
+})
+
+// RF-11, RN-02 (D10): lo que falta cargar para el tope se ve en «Hoy», y «No facturé nada afuera» lo apaga con PIN.
+test('hoy: avisa lo que falta para el tope y se apaga con «No facturé nada afuera»', async ({ page }) => {
+  const cuit = '20123456786'
+  let marcado = false
+  const cuerpos: unknown[] = []
+  await page.route('**/api/salud/avisos', (r) =>
+    r.fulfill({
+      json: {
+        avisos: [
+          ...(marcado ? [] : [{ codigo: 'FACTURADO_AFUERA_SIN_CARGAR', nivel: 'advertencia', texto: 'Falta cargar lo que Almacén facturó afuera en los últimos 12 meses.', datos: { cuit } }]),
+          { codigo: 'TOPE_SIN_CARGAR', nivel: 'advertencia', texto: 'A Almacén le falta el tope anual.', datos: { cuit } },
+        ],
+      },
+    }),
+  )
+  await page.route(`**/api/fiscal/cuits/${cuit}/facturado-externo/nada`, (r) => {
+    cuerpos.push(r.request().postDataJSON())
+    marcado = true
+    return r.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/#/hoy')
+  const tope = page.getByTestId('hoy-aviso-info').filter({ hasText: 'A Almacén le falta el tope anual.' })
+  await expect(tope.getByRole('link', { name: 'Ir a Facturación' })).toHaveAttribute('href', '#/configuracion/facturacion')
+  const afuera = page.getByTestId('hoy-aviso-info').filter({ hasText: 'facturó afuera' })
+  await expect(afuera.getByRole('link', { name: 'Ir a Facturación' })).toBeVisible()
+  await captura(page, 'hoy-falta-tope')
+  await afuera.getByRole('button', { name: 'No facturé nada afuera' }).click()
+  const v = page.getByTestId('ventana-nada-afuera')
+  const campo = v.getByLabel('PIN del Dueño')
+  await expect(v).toBeVisible()
+  if ((await campo.count()) > 0) await campo.fill(PIN_E2E)
+  await v.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(v).toHaveCount(0)
+  await expect(afuera).toHaveCount(0)
+  await expect(tope).toBeVisible()
+  expect(cuerpos).toHaveLength(1)
 })
 
 // ADR 0094, RN-21: «Confirmé en Mercado Pago que no salió» (el estado pendiente y la respuesta, simulados).

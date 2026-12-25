@@ -51,6 +51,10 @@ type Seccion struct {
 	// enCaliente devuelve lo que queda en uso al guardar nuevo sin reiniciar,
 	// partiendo de lo cargado al arrancar. nil: todo si hay Aplicar; si no, nada.
 	enCaliente func(cargado, nuevo []byte) ([]byte, error)
+
+	// completar agrega a lo leído del disco lo que el arranque completa solo
+	// (un archivo de una versión anterior). nil: se usa tal cual.
+	completar func(leido []byte) []byte
 }
 
 func (s Seccion) efectivo(cargado, nuevo []byte) ([]byte, error) {
@@ -104,6 +108,9 @@ func (s *Servicio) leerArchivo(sec *seccion) (contenido []byte, existe bool, err
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("leer %s: %w", sec.Archivo, err)
+	}
+	if sec.completar != nil {
+		b = sec.completar(b)
 	}
 	return b, true, nil
 }

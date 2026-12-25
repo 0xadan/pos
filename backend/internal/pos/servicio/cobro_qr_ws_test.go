@@ -6,8 +6,8 @@
 //     al entrar en la espera (primer 429 de la racha), al cruzar los 60 s (sin_conexion
 //     pasa a true) y al salir (primera respuesta válida); no en cada vuelta ni en
 //     cada 429 repetido.
-//   - "cobro_visor" {venta_id, monto_centavos, estado, vence_en}, y nada más, se
-//     publica una vez por cada "cobro_qr" (mismos venta_id, monto, estado y vence_en).
+//   - "cobro_visor" {venta_id, medio, destino, monto_centavos, estado, vence_en}, y nada más,
+//     se publica una vez por cada "cobro_qr" de un cobro que no se pasó a mano.
 //   - "cobro_qr_pagado" y "cobro_qr_sin_venta" no cambian de forma.
 //   - testdata/ws/cobro_qr.json: forma exacta de cobro_qr limitado y de cobro_visor.
 package servicio_test
@@ -161,12 +161,15 @@ func TestWS_CobroVisor_SoloCamposPermitidos(t *testing.T) {
 	if len(visor) == 0 || len(visor) != len(qr) {
 		t.Fatalf("cobro_visor = %d avisos, cobro_qr = %d; quiero uno por cada cobro_qr", len(visor), len(qr))
 	}
-	quieroClaves := []string{"estado", "monto_centavos", "vence_en", "venta_id"}
+	quieroClaves := []string{"destino", "estado", "medio", "monto_centavos", "vence_en", "venta_id"}
 	for i, m := range visor {
 		if got := claves(m); !reflect.DeepEqual(got, quieroClaves) {
 			t.Fatalf("cobro_visor[%d] tiene %v; quiero solo %v (sin cuenta, mensajes ni cliente)", i, got, quieroClaves)
 		}
-		for _, c := range quieroClaves {
+		if m["destino"] != "" {
+			t.Fatalf("cobro_visor[%d].destino = %v; con QR no hay alias", i, m["destino"])
+		}
+		for _, c := range quieroClaves[1:] {
 			if !reflect.DeepEqual(m[c], qr[i][c]) {
 				t.Errorf("cobro_visor[%d].%s = %v; cobro_qr dice %v", i, c, m[c], qr[i][c])
 			}
@@ -218,9 +221,11 @@ func TestWS_CobroQRPagadoYSinVenta_SinCambios(t *testing.T) {
 	if got := claves(sv[0]); !reflect.DeepEqual(got, quiero) {
 		t.Errorf("cobro_qr_sin_venta tiene %v; quiero %v", got, quiero)
 	}
-	// El visor no recibe estos avisos: solo acompaña a cobro_qr.
-	if e.avisos.cuantos("cobro_visor") != e.avisos.cuantos("cobro_qr") {
-		t.Error("cobro_visor no es uno por cada cobro_qr")
+	// El visor no recibe estos avisos, ni los del cobro después de pasarlo a mano (D24).
+	for _, m := range e.avisos.de("cobro_visor") {
+		if m["estado"] != "Creado" && m["estado"] != "EsperandoPago" {
+			t.Errorf("cobro_visor = %v; quiero solo los de antes de pasar a mano", m)
+		}
 	}
 }
 
