@@ -162,3 +162,48 @@ func TestHTTPCobrosFacturacion_AccionesDelCobro(t *testing.T) {
 	}
 	sinSecretos(t, a, r, v, l)
 }
+
+// RF-81 RN-23 CP-82 (T-NUE-126): el fiado ya facturado viaja en la lista y en el aviso de «Facturar», y el nombre del
+// cliente no va al registro.
+func TestHTTPCobrosFacturacion_FiadoYaFacturado(t *testing.T) {
+	a, _, ruta := nuevaAPIFacturacionCobros(t)
+	a.put(ruta+"/cobros", fmt.Sprintf(`{"ver_cobros":true,"sonido_cobros":false,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	a.post("/api/cobros-recibidos/actualizar", `{}`).quiere(t, http.StatusOK)
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "PRAGMA foreign_keys = OFF"); err != nil {
+		t.Fatal(err)
+	}
+	const f = "2026-12-01T12:00:00.000Z"
+	var cobro int64
+	var monto int64
+	if err := a.base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+		if err := tx.QueryRowContext(t.Context(), `SELECT id, monto_centavos FROM cobro_recibido WHERE estado = 'Recibido' ORDER BY id LIMIT 1`).Scan(&cobro, &monto); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(t.Context(), `UPDATE cobro_recibido SET estado = 'ARevisar' WHERE id = ?`, cobro); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(t.Context(), `INSERT INTO cliente (id, nombre, limite_centavos, activo, created_at, updated_at) VALUES (7, 'Marta G.', 0, 1, ?, ?)`, f, f); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO movimiento_cc (cliente_id, venta_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+			VALUES (7, 1, 1, 1, 'CARGO', ?, 1, ?, ?)`, monto, f, f)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fiados := fmt.Sprintf(`"fiados":[{"cliente_id":7,"cliente":"Marta G.","monto_centavos":%d,"saldo_completo":false}]`, monto)
+	lista := a.get("/api/cobros-recibidos").quiere(t, http.StatusOK)
+	previa := a.get("/api/cobros-recibidos/cierre-z").quiere(t, http.StatusOK)
+	aviso := a.post(fmt.Sprintf("/api/cobros-recibidos/%d/facturar", cobro), fmt.Sprintf(`{"pin":%q}`, pinPrueba)).quiere(t, http.StatusConflict)
+	for nombre, r := range map[string]string{"lista": string(lista.cuerpo), "vista previa": string(previa.cuerpo), "aviso": string(aviso.cuerpo)} {
+		if !strings.Contains(r, fiados) || !strings.Contains(r, `"fiado_facturado"`) {
+			t.Errorf("%s sin %s: %s", nombre, fiados, r)
+		}
+	}
+	if cod := aviso.codigoError(t); cod != "pago_anotado" || !strings.Contains(string(aviso.cuerpo), `"candidatos":[]`) {
+		t.Errorf("aviso = %s", aviso.cuerpo)
+	}
+	if strings.Contains(a.logBuf.String(), "Marta") {
+		t.Error("el nombre del cliente quedó en el registro")
+	}
+}

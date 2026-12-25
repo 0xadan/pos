@@ -61,3 +61,6 @@ Con los cuatro tildados se puede abrir. Empieza la semana de control del paso 6 
 - **Datos por confirmar del equipo:** resolución real de la pantalla (`1366×768` vs `1024×768`), si el táctil es capacitivo o resistivo, y la versión exacta de Linux Mint Xfce. Medir `RNF-02` al instalar.
 - **Otros periféricos si querés registrarlos:** balanza etiquetadora, lector de códigos, cajón, UPS (T-PC6-17), segunda pantalla/webcam y terminal(es) MP Point.
 
+## T-NUE-139 PIN olvidado (2026-12-25)
+- **Para decidir, un texto:** la ventana «¿Olvidaste el PIN?» dice «la frase de las copias», como quedó aprobado en la propuesta 0126, pero las demás pantallas dicen «contraseña de las copias». ¿Lo cambiamos por «Con la frase del Dueño (la contraseña de las copias) podés poner un PIN nuevo…»? Lo mismo con el renglón de la auditoría, «PIN del Dueño restablecido con la frase».
+- **Para hacer vos:** anotá el PIN y la frase juntos, fuera de la PC. Si perdés los dos, no hay forma de poner un PIN nuevo.
