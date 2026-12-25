@@ -15,6 +15,7 @@
   import Panel from '../components/base/Panel.svelte'
   import BotonPaquete from '../components/conciliacion/BotonPaquete.svelte'
   import PanelCuit from '../components/conciliacion/PanelCuit.svelte'
+  import TablaCobrosAnulados from '../components/conciliacion/TablaCobrosAnulados.svelte'
   import TablaCuentas from '../components/conciliacion/TablaCuentas.svelte'
   import TablaDevoluciones from '../components/conciliacion/TablaDevoluciones.svelte'
   import TablaMedios from '../components/conciliacion/TablaMedios.svelte'
@@ -49,7 +50,7 @@
   const TEXTO_ERROR_PAQUETE = 'No se pudo descargar el paquete.'
   const TEXTO_ERROR_PLANILLA = 'No se pudo descargar la planilla.'
 
-  type Pestana = 'revisar' | 'monto' | 'otro-mes' | 'nc' | 'devoluciones' | 'cuentas'
+  type Pestana = 'revisar' | 'monto' | 'otro-mes' | 'nc' | 'devoluciones' | 'anulados' | 'cuentas'
 
   const audio = crearAudioWeb()
   const cliente = crearClienteConciliacion(api)
@@ -104,6 +105,7 @@
         return
       }
       datos = filtrada ?? completa
+      if (pestana === 'anulados' && datos?.cobrosAnulados.length === 0) pestana = 'revisar'
       error = null
     } catch (e) {
       if (!vigencia.esVigente(token)) return
@@ -154,6 +156,8 @@
     { id: 'otro-mes' as const, nombre: `Facturado en otro mes · ${datos?.facturadoEnOtroMes.length ?? 0}` },
     { id: 'nc' as const, nombre: `Anuladas · ${datos?.notasCredito.length ?? 0}` },
     { id: 'devoluciones' as const, nombre: `Devoluciones · ${datos?.devoluciones.length ?? 0}` },
+    // Solo si hubo (ADR 0126).
+    ...(datos !== null && datos.cobrosAnulados.length > 0 ? [{ id: 'anulados' as const, nombre: `Cobros anulados · ${datos.cobrosAnulados.length}` }] : []),
     { id: 'cuentas' as const, nombre: 'Última consulta a Mercado Pago' },
   ])
   const vacioRevisar = $derived(datos !== null && datos.inconsistencias.length === 0 ? `${nombreMes} cierra: todo lo cobrado está facturado.` : 'Nada para revisar.')
@@ -265,6 +269,8 @@
       <TablaNotasCredito filas={datos.notasCredito} negocio={nombreCuit} />
     {:else if pestana === 'devoluciones'}
       <TablaDevoluciones filas={datos.devoluciones} negocio={nombreCuit} />
+    {:else if pestana === 'anulados'}
+      <TablaCobrosAnulados filas={datos.cobrosAnulados} />
     {:else}
       <TablaCuentas filas={datos.ultimaConsultaCuentas} negocio={nombreCuit} />
     {/if}

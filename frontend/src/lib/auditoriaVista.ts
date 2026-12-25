@@ -65,6 +65,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   NOTA_CREDITO_COBRO: 'Nota de crédito de un cobro',
   NOTA_CREDITO_VENTA: 'Nota de crédito de una venta',
   COBRO_CC_TRANSFERENCIA: 'Cobro de cuenta por transferencia',
+  COBRO_CC_ANULADO: 'Cobro de cuenta anulado',
   PARTE_COBRO_DEVOLUCION_NO_SALIO: 'Devolución que no salió',
   NOTA_CREDITO_COBRO_CUENTA: 'Nota de crédito de un cobro de cuenta',
   FACTURA_C_DE_NUEVO: 'Factura hecha de nuevo',

@@ -19,6 +19,7 @@ Un cobro de cuenta cargado al cliente o por el monto equivocado no se podía des
 8. **Idempotencia.** `clave_solicitud` obligatoria y única en `anulacion_cobro_cc`: repetirla devuelve la primera anulación (200); con otro cobro o motivo, 409 `clave_repetida`.
 9. **Cupón (RN-12).** El de un cobro anulado se puede volver a cargar. Un índice único no puede mirar otra tabla: `pago_cupon_manual` queda solo para buscar y el control vive en `pago_sin_reemplazo`. El ID externo sigue siendo único siempre.
 10. **Conciliación (RF-89).** Resta en el mes en que se anuló y no pide factura. Si Mercado Pago había confirmado la plata, va aparte en `cobros_anulados`.
+11. **Pantalla.** «Anular» en cada cobro de la ficha del cliente (`ModalAnularCobro`); con factura ofrece la Nota de Crédito que ya existe. Al terminar, «Cobrar de nuevo a X» y «Cobrarle a otro cliente» abren el cobro de cuenta de siempre (`ModalCobroCC`) con el monto anterior. El cierre suma «Cobros de cuenta anulados» y la conciliación la pestaña «Cobros anulados», las dos solo si hubo.
 
 ## Consecuencias
 - Toda consulta nueva que sume imputaciones lee `imputacion_cc_vigente`, y la que pregunte si un fiado está facturado, `cargo_cc_facturacion`.
