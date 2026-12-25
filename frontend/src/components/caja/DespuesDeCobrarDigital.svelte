@@ -45,7 +45,7 @@
     const mirar = async (): Promise<void> => {
       intentos++
       try {
-        const lista = await clienteComprobantes.listar(aviso.digital.ventaId)
+        const lista = await clienteComprobantes.listar(aviso.digital.ventaId, { conCobro: true })
         if (!vivo) return
         factura = lista.find((c) => c.tipoCbte === 11) ?? null
       } catch {

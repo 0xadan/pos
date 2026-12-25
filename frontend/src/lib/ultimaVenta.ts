@@ -56,18 +56,23 @@ export function textoResumenUltima(u: DatosUltimaVenta): string {
 /**
  * Renglón «Factura C» de «Después de cobrar» (RF-55). `terminado`: ya no se vuelve a preguntar. Sin comprobante no es
  * que no va a salir: el pedido puede estar esperando (elegir la transferencia, el punto de venta) y salir solo después.
- * `imprime` en false: la factura sale igual, pero no en papel.
+ * `imprime` en false: la factura sale igual, pero no en papel. La del cobro recibido ya estaba: ni sale otra ni se imprime.
  */
 export function estadoFacturaDespues(
-  factura: Pick<ComprobanteVenta, 'estado' | 'puntoVenta' | 'numero'> | null,
+  factura: Pick<ComprobanteVenta, 'estado' | 'puntoVenta' | 'numero' | 'delCobroRecibido'> | null,
   terminado: boolean,
   imprime = true,
 ): { tono: 'listo' | 'atencion' | 'error' | 'espera'; texto: string } {
   const saliendo = { tono: 'espera', texto: imprime ? 'Saliendo: se imprime sola en unos segundos' : 'Saliendo…' } as const
   if (factura === null) return terminado ? { tono: 'atencion', texto: 'Todavía no salió: mirala en Facturas' } : saliendo
   if (factura.estado === 'RechazadaARCA') return { tono: 'error', texto: 'Rechazada: resolvela en Facturas' }
+  if (factura.delCobroRecibido === true) {
+    if (factura.estado === 'PendienteCAE') return { tono: 'espera', texto: 'Ya estaba pedida: sale sola cuando ARCA responda' }
+    if (factura.estado === 'Descartado') return { tono: 'atencion', texto: 'La factura de este cobro se descartó' }
+  }
   if (factura.estado !== 'PendienteCAE') {
     const numero = factura.numero !== null ? numeroComprobante(factura.puntoVenta, factura.numero) : ''
+    if (factura.delCobroRecibido === true) return { tono: 'listo', texto: `Ya estaba facturada · ${numero}` }
     return { tono: 'listo', texto: `Factura C ${numero} · lista` }
   }
   return terminado ? { tono: 'espera', texto: 'En trámite: sale sola cuando ARCA responda' } : saliendo

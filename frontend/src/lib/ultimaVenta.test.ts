@@ -62,6 +62,14 @@ describe('estadoFacturaDespues', () => {
     expect(estadoFacturaDespues(null, false, true)).toEqual(saliendo)
   })
 
+  // RN-23.3 (I28): la plata ya se había facturado como cobro recibido: no va a salir otra y no hay que esperarla.
+  it('si el cobro ya estaba facturado lo dice, sin prometer otra factura ni papel', () => {
+    const f = { estado: 'FacturadaCAE', puntoVenta: 3, numero: 1913, delCobroRecibido: true } as const
+    expect(estadoFacturaDespues(f, true)).toEqual({ tono: 'listo', texto: 'Ya estaba facturada · 00003-00001913' })
+    expect(estadoFacturaDespues({ ...f, estado: 'PendienteCAE', numero: null }, false)).toEqual({ tono: 'espera', texto: 'Ya estaba pedida: sale sola cuando ARCA responda' })
+    expect(estadoFacturaDespues({ ...f, estado: 'Descartado', numero: null }, true)).toEqual({ tono: 'atencion', texto: 'La factura de este cobro se descartó' })
+  })
+
   it('con comprobante dice cómo va', () => {
     const pendiente = { estado: 'PendienteCAE', puntoVenta: 3, numero: null } as const
     expect(estadoFacturaDespues(pendiente, false)).toEqual(saliendo)

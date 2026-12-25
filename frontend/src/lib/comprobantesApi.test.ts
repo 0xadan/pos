@@ -53,6 +53,13 @@ describe('cliente de comprobantes (RF-55)', () => {
     expect(r[1]).toMatchObject({ id: 502, numero: null, fechaCbte: null, cae: null, caeVto: null, urlQr: null, estado: 'PendienteCAE' })
   })
 
+  it('conCobro pide también la factura del cobro recibido unido a la venta (I28)', async () => {
+    const { cliente, llamada } = armar(200, [{ ...FILA, del_cobro_recibido: true }])
+    const r = await cliente.listar(77, { conCobro: true })
+    expect(llamada().url).toBe('/api/fiscal/comprobantes?venta_id=77&con_cobro=1')
+    expect(r[0].delCobroRecibido).toBe(true)
+  })
+
   it('una venta sin comprobantes da lista vacía', async () => {
     const { cliente } = armar(200, [])
     expect(await cliente.listar(77)).toEqual([])

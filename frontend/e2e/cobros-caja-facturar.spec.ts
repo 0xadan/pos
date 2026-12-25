@@ -231,6 +231,9 @@ test('cajaElegirCobro: QR a mano de un cobro ya facturado, una sola factura', as
     expect(f.status()).toBe(200)
     const deLaVenta = ((await f.json()) as Array<{ cobro_recibido_id?: number | null }>).filter((x) => !x.cobro_recibido_id)
     expect(deLaVenta).toEqual([])
+    // «Después de cobrar» la pide con con_cobro: ya estaba facturada (I28).
+    const conCobro = await page.request.get(`/api/fiscal/comprobantes?venta_id=${venta.id}&con_cobro=1`)
+    expect(await conCobro.json()).toMatchObject([{ tipo_cbte: 11, estado: 'FacturadaCAE', monto_centavos: 120_000, del_cobro_recibido: true }])
   } finally {
     await borrarCuentaMP(page, id)
     await limpiarMedios(page, [aMano])

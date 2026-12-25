@@ -209,7 +209,18 @@ func escanearEmitido(r escaner) (dominio.ComprobanteEmitido, error) {
 
 // ListarComprobantesVenta devuelve los comprobantes de la venta, en orden de id, con los datos del emisor.
 func (*Repositorio) ListarComprobantesVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error) {
-	filas, err := q.QueryContext(ctx, `SELECT `+columnasEmitido+desdeEmitido+` WHERE c.venta_id = ? ORDER BY c.id`, ventaID)
+	return listarEmitidos(ctx, q, `c.venta_id = ?`, ventaID)
+}
+
+// ListarFacturasDeCobrosDeVenta devuelve las facturas de los cobros recibidos unidos a un pago de la venta, con la misma
+// regla que facturadoPorSuCobro: anulada entera con Nota de Crédito deja de contar (RN-23.3).
+func (*Repositorio) ListarFacturasDeCobrosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error) {
+	return listarEmitidos(ctx, q, `c.tipo_cbte = 11 AND c.estado <> 'AnuladaConNC' AND c.cobro_recibido_id IN (SELECT cr.id
+		FROM cobro_recibido cr JOIN pago v ON v.id = cr.pago_id WHERE v.venta_id = ? AND v.devolucion_id IS NULL)`, ventaID)
+}
+
+func listarEmitidos(ctx context.Context, q db.Ejecutor, donde string, ventaID int64) ([]dominio.ComprobanteEmitido, error) {
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasEmitido+desdeEmitido+` WHERE `+donde+` ORDER BY c.id`, ventaID)
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: listar comprobantes de la venta: %w", err)
 	}

@@ -35,6 +35,8 @@ export interface ComprobanteVenta {
   ncConCaeCentavos: number
   /** Monto menos NC con CAE; null en una NC. */
   saldoCentavos: number | null
+  /** La factura es del cobro recibido unido a la venta: ya estaba, no sale otra. Solo con `conCobro`. */
+  delCobroRecibido?: boolean
 }
 
 export type MedioFacturado = 'TRANSFERENCIA' | 'QR' | 'TARJETA'
@@ -49,7 +51,8 @@ export interface AsociadoComprobante {
 }
 
 export interface ClienteComprobantes {
-  listar(ventaId: number): Promise<ComprobanteVenta[]>
+  /** `conCobro` suma la factura que ya tenía el cobro recibido unido a la venta (RN-23.3). */
+  listar(ventaId: number, opciones?: { conCobro?: boolean }): Promise<ComprobanteVenta[]>
   imprimir(ventaId: number, comprobanteId: number): Promise<{ numeroTicket: number }>
   registrarEntrega(comprobanteId: number, entrega: 'DIGITAL' | 'RECHAZADO'): Promise<ComprobanteVenta>
 }
@@ -74,6 +77,7 @@ interface ComprobanteJSON {
   asociado?: { tipo_cbte: number; punto_venta: number; numero: number } | null
   nc_con_cae_centavos?: number | null
   saldo_centavos?: number | null
+  del_cobro_recibido?: boolean
 }
 
 function mapear(c: ComprobanteJSON): ComprobanteVenta {
@@ -99,6 +103,7 @@ function mapear(c: ComprobanteJSON): ComprobanteVenta {
       : null,
     ncConCaeCentavos: c.nc_con_cae_centavos ?? 0,
     saldoCentavos: c.saldo_centavos ?? null,
+    ...(c.del_cobro_recibido === true ? { delCobroRecibido: true } : {}),
   }
 }
 
@@ -108,9 +113,9 @@ function exigirId(n: number, que: string): void {
 
 export function crearClienteComprobantes(api: Api): ClienteComprobantes {
   return {
-    async listar(ventaId) {
+    async listar(ventaId, opciones) {
       exigirId(ventaId, 'Esa venta')
-      const r = await api.pedir<ComprobanteJSON[]>('GET', `/api/fiscal/comprobantes?venta_id=${ventaId}`)
+      const r = await api.pedir<ComprobanteJSON[]>('GET', `/api/fiscal/comprobantes?venta_id=${ventaId}${opciones?.conCobro === true ? '&con_cobro=1' : ''}`)
       return (r ?? []).map(mapear)
     },
     async imprimir(ventaId, comprobanteId) {

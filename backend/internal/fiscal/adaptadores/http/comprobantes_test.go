@@ -217,3 +217,32 @@ func TestAPIComprobantes_EntregaErrores(t *testing.T) {
 		t.Errorf("el PendienteCAE no tiene entrega: %v", *e)
 	}
 }
+
+// RF-55, RN-04, RN-23.3 (I28): con_cobro=1 suma la factura del cobro recibido unido a un pago de la venta, marcada;
+// sin él la lista es la de siempre, y anulada entera con Nota de Crédito deja de contar.
+func TestAPIComprobantes_ConLaFacturaDelCobroRecibido(t *testing.T) {
+	a := nuevaAPI(t)
+	a.Sembrar(fiscaltest.CuitA, true)
+	a.PuntoVenta(fiscaltest.CuitA, 2)
+	v := a.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_300_000, Cuit: fiscaltest.CuitA})
+	a.CobroRecibidoFacturado(v.Pagos[0], fiscaltest.CuitA)
+	var id int64
+	if err := a.Base.Lector().QueryRowContext(t.Context(), `SELECT id FROM comprobante_fiscal WHERE cobro_recibido_id IS NOT NULL`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	a.facturar(id, 1913)
+	ruta := "/api/fiscal/comprobantes?venta_id=" + itoa(v.ID)
+
+	if l := decodificarLista(t, a.get(ruta).quiere(t, 200)); len(l) != 0 {
+		t.Fatalf("sin con_cobro = %+v; quiero vacío", l)
+	}
+	r := a.get(ruta+"&con_cobro=1").quiere(t, 200)
+	l := decodificarLista(t, r)
+	if len(l) != 1 || l[0].ID != id || l[0].Numero == nil || *l[0].Numero != 1913 || !strings.Contains(string(r.cuerpo), `"del_cobro_recibido":true`) {
+		t.Fatalf("con_cobro = %s", r.cuerpo)
+	}
+	a.SQL(`UPDATE comprobante_fiscal SET estado = 'AnuladaConNC' WHERE id = ?`, id)
+	if l := decodificarLista(t, a.get(ruta+"&con_cobro=1").quiere(t, 200)); len(l) != 0 {
+		t.Fatalf("anulada = %+v; quiero vacío", l)
+	}
+}
