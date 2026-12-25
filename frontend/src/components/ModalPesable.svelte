@@ -110,7 +110,9 @@
   async function elegirPestana(p: Pestana): Promise<void> {
     pestana = p
     await tick()
-    campoActivo()?.focus()
+    const c = campoActivo()
+    c?.focus()
+    c?.select() // Lo que se teclea reemplaza el valor calculado.
   }
 
   function ponerGramos(entrada: string): void {
