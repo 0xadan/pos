@@ -10,6 +10,7 @@ Convención: `<CARPETA_PRIVADA>` es una carpeta de tu PC fuera de `/tmp` y de `/
 - La corrida de homologación de `docs/tareas/T-PC3-10/persona.md` salió con **Resultado: OK** (informe aprobado).
 - El CUIT de cada cuenta de cobro del local (cada CUIT emisor), con clave fiscal y acceso a ARCA.
 - Un backup vigente de la base del local (`/var/lib/pos/pos.db`), antes de cualquier cambio.
+- **La PC del local no se bloquea sola.** Prendela, dejá que la caja se abra y no la toques por **media hora**. La caja tiene que seguir a la vista, sin pantalla negra ni pedido de contraseña, y al tocar una tecla tiene que responder. El usuario de caja no tiene contraseña: si se bloquea, hay que reiniciar la PC. Si pasa, no abras el local así: en una terminal del usuario de caja corré `/opt/pos/scripts/mint/configurar-escritorio.sh`, `xfconf-query -c xfce4-screensaver -lv` y `xfconf-query -c xfce4-power-manager -lv`, y anotá lo que muestran (`/saver/enabled`, `/lock/enabled` y `dpms-enabled` tienen que estar en `false`).
 
 ## 1. Base limpia (obligatoria)
 La base del local no puede tener **ningún comprobante de homologación**. El tope anual suma por CUIT sin mirar el punto de venta (RF-11, RN-02), así que un CAE de homologación contaría como facturado en producción y podría reimprimirse. **No hay alternativa**: no sirve cambiar el PV ni «limpiar a mano».

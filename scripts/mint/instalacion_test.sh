@@ -320,6 +320,13 @@ echo "$cmd \$*" >>"\$STUB_LOG"
 STUB
 	done
 
+	cat >"$dir_stubs/xfconf-query" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "xfconf-query $*" >>"$STUB_LOG"
+exit "${STUB_XFCONF_RC:-0}"
+STUB
+
 	cat >"$dir_stubs/lpstat" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -549,6 +556,36 @@ test_instalar_idempotente_sistema() {
 		echo "esperaba fallo si existe blacklist usblp" >&2
 		return 1
 	fi
+}
+
+# RF-26 RNF-16 @PC-1 (auditoría S2): el usuario de caja no tiene contraseña, así que
+# la pantalla no se bloquea ni la PC se suspende sola, en Xfce ni en Cinnamon.
+test_escritorio_no_se_bloquea_por_inactividad() {
+	local base="$TMP/t-s2" salida propiedad
+	preparar_entorno "$base" 7070 0
+	bash "$RAIZ/scripts/mint/configurar-escritorio.sh"
+
+	for propiedad in \
+		"xfce4-screensaver -p /saver/enabled -n -t bool -s false" \
+		"xfce4-screensaver -p /lock/enabled -n -t bool -s false" \
+		"xfce4-power-manager -p /xfce4-power-manager/dpms-enabled -n -t bool -s false" \
+		"xfce4-power-manager -p /xfce4-power-manager/blank-on-ac -n -t int -s 0" \
+		"xfce4-power-manager -p /xfce4-power-manager/inactivity-on-ac -n -t uint -s 30000"; do
+		grep -qxF -- "xfconf-query -c $propiedad" "$STUB_LOG" || { echo "Xfce: falta $propiedad" >&2; return 1; }
+	done
+
+	for propiedad in 'lock-enabled=false' 'idle-delay=uint32 0' 'sleep-display-ac=0' 'sleep-inactive-ac-timeout=0'; do
+		grep -qxF -- "$propiedad" "$STUB_LOG" || { echo "Cinnamon: falta $propiedad" >&2; return 1; }
+	done
+	# En una carga aparte de la de los atajos: dconf descarta entera la que tenga un valor inválido.
+	[[ "$(grep -cxF 'dconf load /org/cinnamon/' "$STUB_LOG")" == 2 ]] || { echo "Cinnamon: el bloqueo va mezclado con los atajos" >&2; return 1; }
+
+	# Sin sesión gráfica (al instalar) xfconf falla: avisa y no corta. Tampoco depende de dconf.
+	salida="$(STUB_XFCONF_RC=1 bash "$RAIZ/scripts/mint/configurar-escritorio.sh" 2>&1)" || { echo "cortó sin sesión gráfica" >&2; return 1; }
+	grep -q 'bloqueo de pantalla' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
+
+	# La caja lo aplica en cada inicio de sesión, antes de esperar al servidor.
+	grep -q '"$SCRIPT_DIR/configurar-escritorio.sh"' "$RAIZ/scripts/mint/iniciar-caja.sh"
 }
 
 # RF-26 RNF-04 RF-74 @PC-1
@@ -1040,6 +1077,7 @@ correr_bloque() {
 exec </dev/null
 compilar_binarios
 correr_bloque test_instalar_idempotente_sistema
+correr_bloque test_escritorio_no_se_bloquea_por_inactividad
 correr_bloque test_instalar_modo_arca_y_ups
 correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33
