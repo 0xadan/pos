@@ -3,7 +3,7 @@
   // las cuentas y Fiado) y al lado la ficha de la elegida. «Guardar» del encabezado guarda lo cambiado con un PIN (RN-21).
   // Las opciones de Mercado Pago (vencimiento del QR, Point, intervalo de cobros) y la tabla de recargo por cuotas no
   // están en la lámina: van en «Opciones y cuotas», al pie de la lista.
-  import { onMount, tick, type Snippet } from 'svelte'
+  import { onMount, tick, untrack, type Snippet } from 'svelte'
   import type { ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
   import type { ClienteComisiones } from '../../lib/comisionesApi'
@@ -37,9 +37,11 @@
     rubros,
     abrirCuenta,
     abrirComisiones,
+    versionComisiones = 0,
     fiado,
     opciones,
     enOpciones = false,
+    cuentaInicial = null,
     aviso = '',
   }: {
     admin: ReturnType<typeof crearAdminCuentas>
@@ -59,19 +61,22 @@
     abrirCuenta: (id: number | null, origen: HTMLElement) => void
     /** Historial de comisiones de una cuenta (RN-26); el Cajero no lo ve. */
     abrirComisiones: (id: number, origen: HTMLElement) => void
+    versionComisiones?: number
     /** El fiado está prendido (renglón fijo de la lista). */
     fiado?: boolean
     /** Las opciones de Mercado Pago (FlagsCobros y ConfigCobrosRecibidos). */
     opciones?: Snippet
     /** Abre directo en las opciones (#/configuracion/cobros-recibidos). */
     enOpciones?: boolean
+    /** La cuenta que pide la ruta (las comisiones desde «Hoy»). */
+    cuentaInicial?: number | null
     aviso?: string
   } = $props()
 
   const esCajero = $derived(operador.estado.rol === 'CAJERO')
   const ordenadas = $derived([...cuentas.filter((c) => c.activo), ...cuentas.filter((c) => !c.activo)])
 
-  let elegida = $state<number | 'opciones' | null>(null)
+  let elegida = $state<number | 'opciones' | null>(untrack(() => cuentaInicial))
   const actual = $derived(elegida === 'opciones' ? null : (ordenadas.find((c) => c.id === elegida) ?? ordenadas[0] ?? null))
   const verOpciones = $derived(elegida === 'opciones' || (elegida === null && enOpciones))
   let pruebas = $state<Record<number, Prueba>>({})
@@ -195,6 +200,7 @@
         {guardarLlaves}
         {recargar}
         {abrirComisiones}
+        {versionComisiones}
         {esCajero}
         {aviso}
         prueba={pruebas[actual.id]}

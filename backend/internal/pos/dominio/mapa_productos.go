@@ -36,18 +36,23 @@ func (c CategoriaMapa) prioridad() int {
 	return 4
 }
 
-// ConfigRentabilidad son los umbrales de config/rentabilidad.json (valores iniciales del maestro).
+// ConfigRentabilidad son los umbrales de config/rentabilidad.json (valores iniciales del maestro): los del mapa y los del
+// aviso de comisión distinta de la cargada (RN-26), que usa pagos.
 type ConfigRentabilidad struct {
 	MargenAltoPB         dinero.PuntosBasicos `json:"margen_alto_pb"`
 	MargenBajoPB         dinero.PuntosBasicos `json:"margen_bajo_pb"`
 	GanchoTicketFactorPB dinero.PuntosBasicos `json:"gancho_ticket_factor_pb"`
 	FrecuenciaCortePB    dinero.PuntosBasicos `json:"frecuencia_corte_pb"`
 	InmovilizadoAltaDias int                  `json:"inmovilizado_alta_dias"`
+	ComisionAvisoDias    int                  `json:"comision_aviso_dias"`
+	ComisionAvisoPagos   int                  `json:"comision_aviso_pagos"`
+	ComisionAvisoPB      dinero.PuntosBasicos `json:"comision_aviso_pb"`
 }
 
 // ConfigRentabilidadPorDefecto devuelve los valores iniciales del maestro.
 func ConfigRentabilidadPorDefecto() ConfigRentabilidad {
-	return ConfigRentabilidad{MargenAltoPB: 2500, MargenBajoPB: 1000, GanchoTicketFactorPB: 13000, FrecuenciaCortePB: 2000, InmovilizadoAltaDias: 60}
+	return ConfigRentabilidad{MargenAltoPB: 2500, MargenBajoPB: 1000, GanchoTicketFactorPB: 13000, FrecuenciaCortePB: 2000, InmovilizadoAltaDias: 60,
+		ComisionAvisoDias: 30, ComisionAvisoPagos: 10, ComisionAvisoPB: 10}
 }
 
 // Validar revisa que los umbrales tengan sentido; uno fuera de rango corta el arranque.
@@ -57,7 +62,10 @@ func (c ConfigRentabilidad) Validar() error {
 		c.MargenBajoPB < 0 || c.MargenBajoPB > c.MargenAltoPB,
 		c.GanchoTicketFactorPB < 10_000 || c.GanchoTicketFactorPB > 1_000_000,
 		c.FrecuenciaCortePB < 1 || c.FrecuenciaCortePB > 5_000,
-		c.InmovilizadoAltaDias < 0 || c.InmovilizadoAltaDias > 3650:
+		c.InmovilizadoAltaDias < 0 || c.InmovilizadoAltaDias > 3650,
+		c.ComisionAvisoDias < 1 || c.ComisionAvisoDias > 365,
+		c.ComisionAvisoPagos < 1 || c.ComisionAvisoPagos > 10_000,
+		c.ComisionAvisoPB < 1 || c.ComisionAvisoPB > 10_000:
 		return errors.New("rentabilidad.json tiene un umbral fuera de rango")
 	}
 	return nil

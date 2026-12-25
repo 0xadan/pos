@@ -33,7 +33,7 @@
   import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
   import SubNavegacion from '../components/gestion/SubNavegacion.svelte'
-  import { hrefGestion, hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionDelMenu, seccionesConfiguracionPara } from '../lib/gestion'
+  import { cuentaDeComisiones, hrefGestion, hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionDelMenu, seccionesConfiguracionPara } from '../lib/gestion'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteBackups, type EstadoFrase } from '../lib/backupsApi'
@@ -80,7 +80,13 @@
   // Alta de una cuenta de cobro (la edición vive en la ficha, dentro de CuentasCobro).
   let enCuenta = $state<{ origen: HTMLElement } | null>(null)
   // Comisiones de una cuenta activa (RN-26, T-PC5-06 tanda 2).
-  let enComisiones = $state<{ id: number; origen: HTMLElement } | null>(null)
+  let enComisiones = $state<{ id: number; origen?: HTMLElement } | null>(null)
+  let versionComisiones = $state(0)
+  // El aviso de «Hoy» entra con las comisiones de esa cuenta abiertas (RN-26); el Cajero no las ve.
+  const comisionesDeRuta = $derived(cuentaDeComisiones(ruta.partes))
+  $effect(() => {
+    if (comisionesDeRuta !== null && !esCajero && cuentas.some((c) => c.id === comisionesDeRuta)) enComisiones = { id: comisionesDeRuta }
+  })
   const cuentaComisiones = $derived(cuentas.find((c) => c.id === enComisiones?.id))
   const cuitFiscal = $derived(fiscal.cuits.find((c) => c.cuit === enFiscal?.cuit))
   // Marcas de la lista: lo que hay para resolver en cada sección, según los avisos de salud.
@@ -229,9 +235,13 @@
   }
 
   async function cerrarComisiones(): Promise<void> {
-    const origen = enComisiones?.origen
+    const previa = enComisiones
     enComisiones = null
+    versionComisiones++
+    // Se entró desde «Hoy»: la ruta queda en la sección, así no se vuelve a abrir.
+    if (comisionesDeRuta !== null) location.replace(hrefSeccionConfiguracion('cuentas-de-cobro'))
     await tick()
+    const origen = previa?.origen ?? document.querySelector<HTMLElement>(`[data-testid="cuenta-comisiones-${previa?.id}"]`)
     origen?.focus()
   }
 
@@ -421,7 +431,9 @@
               rubros={() => productosApi.listarRubros(false)}
               {abrirCuenta}
               {abrirComisiones}
+              {versionComisiones}
               fiado={config.flags.valores.fiado_enabled === true}
+              cuentaInicial={comisionesDeRuta}
               enOpciones={seccion === 'cobros-recibidos'}
               aviso={pedido === null ? avisoLector : ''}
             >

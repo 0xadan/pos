@@ -104,3 +104,13 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 
 ## T-NUE-129 Atender a otro mientras llega la transferencia (2026-12-25)
 - **Para hacer vos:** contale a quien atiende la caja que, mientras espera una transferencia, puede tocar «Atender a otro mientras llega» o `F3`. El aviso «Retomar y cobrar» sale solo en las cuentas con «Ver cobros» prendido; en las demás, el ticket se retoma con `Q` cuando el cliente muestra la transferencia.
+
+## T-NUE-132 Comisiones de Mercado Pago (2026-12-25)
+- **Para hacer vos:** con los primeros pagos reales, compará uno de cada medio (transferencia, QR y tarjeta) con su detalle en Mercado Pago. Lo descontado que muestra Comisiones tiene que ser todo lo que te sacaron, con el IVA.
+- **Para hacer vos:** prendé «Ver los cobros» en las cuentas que cobran con QR o con el Point. Sin eso, el sistema no ve cuánto te descuentan en esos pagos y no puede avisarte.
+- **Para decidir, un texto:** si no cargaste la comisión, la ficha de la cuenta dice «la que informa Mercado Pago», como en la lámina aprobada, pero el aviso nuevo dice que no la tenés cargada. ¿Ponemos «Sin cargar» en la ficha?
+
+## T-NUE-130 Aviso de mucho efectivo (2026-12-25)
+- **Para hacer vos:** viene apagado. Después de dos o tres semanas, mirá el efectivo de los Cierres Z y elegí el monto en Configuración › Caja y teclas, «Aviso de retiro».
+- **Para hacer vos:** tocá «Salir» cuando dejás la caja. Mientras siga puesto tu nombre con el PIN, quien quede ahí ve el aviso.
+- **Para saber:** sin tu PIN puesto, Auditoría muestra que se cambió el monto del aviso y cuándo, pero no el monto.

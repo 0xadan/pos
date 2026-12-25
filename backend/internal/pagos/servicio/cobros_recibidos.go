@@ -427,6 +427,10 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 	lim.RegistrarExito(cuentaID)
 	var nuevos []dominio.CobroRecibido
 	if err := s.base.EnTransaccion(dbCtx, func(tx db.Ejecutor) error {
+		// Antes de saltear los de la caja: su comisión también cuenta (RN-26).
+		if err := s.anotarComisiones(dbCtx, tx, cuentaID, mpUserID, pagos, ahora); err != nil {
+			return err
+		}
 		for _, p := range pagos {
 			tipo, estado, ok := dominio.ClasificarPagoRecibido(p, mpUserID)
 			if !ok {

@@ -2,6 +2,7 @@
 
 - Estado: aceptada (2026-12-15; decisión conservadora del carril, sin ampliar el maestro). Backend en T-PC5-06; pantalla programada (T-PC5-06, 2026-12-17; ver `docs/tareas/FRONTEND-PENDIENTE.md`).
 - Cambiado en parte por: ADR 0075 (un `rentabilidad.json` inválido ya no corta el arranque)
+- Ampliado por: ADR 0127 (la comisión de QR y Point se anota aparte para compararla con la cargada; en Rentabilidad siguen estimadas)
 - Tarea: T-PC5-06
 - Requisitos: RF-22, RN-26, RN-21; CP-66, CP-67.
 
