@@ -457,6 +457,9 @@ test('Mercado Pago cobra otra comisión: Hoy avisa, el botón abre las comisione
     const avisos = (await (await page.request.get('/api/salud/avisos')).json()) as { avisos: Array<{ codigo: string; datos: { cuenta_id?: number } }> }
     expect(avisos.avisos.filter((a) => a.codigo === 'COMISION_DISTINTA' && a.datos.cuenta_id === c.id)).toHaveLength(0)
   } finally {
+    // Los 10 cobros sin venta quedarían en el Cierre Z de las specs que siguen, que miden su ventana.
+    const { cobros } = (await (await page.request.get(`/api/cobros-recibidos?cuenta_cobro_id=${c.id}`)).json()) as { cobros: Array<{ id: number }> }
+    for (const { id } of cobros) expect((await page.request.post(`/api/cobros-recibidos/${id}/no-es-venta`, con({}))).status()).toBe(200)
     await page.request.post(`/api/cuentas-cobro/${c.id}/mp/quitar`, con({ pin: PIN_E2E }))
     await darDeBaja(page, c.id)
   }
