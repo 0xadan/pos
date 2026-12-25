@@ -49,6 +49,7 @@ test('RF-26: al emparejar, explica cómo poner un PIN nuevo, copia el comando y 
   await ventana(page).getByRole('textbox').press('Enter')
   await ventana(page).getByRole('button', { name: 'Copiar el comando', exact: true }).click()
   await expect(ventana(page).getByRole('button', { name: 'Copiado', exact: true })).toBeVisible()
+  await expect(ventana(page).getByTestId('pin-olvidado-copiar').locator('svg')).toHaveCount(1)
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(COMANDO)
 
   await ventana(page).getByTestId('pin-olvidado-cerrar').click()

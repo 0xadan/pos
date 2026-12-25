@@ -35,6 +35,6 @@
   {/if}
   {#snippet pie()}
     <Boton data-testid="pin-olvidado-cerrar" onclick={onCerrar}>Cerrar</Boton>
-    <Boton variante="principal" data-testid="pin-olvidado-copiar" onclick={() => void copiar()}>{copiado === 'si' ? 'Copiado' : 'Copiar el comando'}</Boton>
+    <Boton variante="principal" aria-live="polite" icono={copiado === 'si' ? 'listo' : undefined} data-testid="pin-olvidado-copiar" onclick={() => void copiar()}>{copiado === 'si' ? 'Copiado' : 'Copiar el comando'}</Boton>
   {/snippet}
 </Ventana>

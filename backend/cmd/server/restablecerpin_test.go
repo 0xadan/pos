@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -103,16 +105,20 @@ func TestRestablecerPIN_ConLaFrase(t *testing.T) {
 
 // CP-84: copia recuperada en una PC nueva; con la frase de esa copia se pone el PIN nuevo y lo demás queda igual.
 func TestRestablecerPIN_CP84_PCNueva(t *testing.T) {
-	env, dir, _ := pcConFrase(t)
+	env, dir, primera := pcConFrase(t)
 	venta := sembrarVentaEnN(t, env, dir)
 	var out, errOut bufferSeguro
 	if err := runCrearBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno), &out, &errOut); err != nil {
 		t.Fatal(err)
 	}
-	copias := archivosBackup(t, filepath.Join(dir, "backups"))
+	// El nombre de la copia es al azar: la que tiene la venta es la que no es la primera.
+	copias := slices.DeleteFunc(archivosBackup(t, filepath.Dir(primera)), func(r string) bool { return r == primera })
+	if len(copias) != 1 {
+		t.Fatalf("copias nuevas = %d; quiero 1", len(copias))
+	}
 
 	envNueva, dirNueva := envBase(t)
-	if err := runRestaurarBackup(t.Context(), entorno(envNueva), nuevoLectorFalso(frasePruebaAct), []string{copias[len(copias)-1]}, &out, &errOut); err != nil {
+	if err := runRestaurarBackup(t.Context(), entorno(envNueva), nuevoLectorFalso(frasePruebaAct), copias, &out, &errOut); err != nil {
 		t.Fatalf("restaurar = %v\n%s", err, errOut.String())
 	}
 	if s := correrRestablecer(t, envNueva, nuevoLectorFalso("otra frase", "otra frase", "otra frase", frasePruebaAct)); s.err == nil {
@@ -282,4 +288,40 @@ func TestRestablecerPIN_Cancelar(t *testing.T) {
 		t.Errorf("sin terminal = %v\n%s", s.err, s.todo())
 	}
 	revisarPIN(t, dir, pinBueno, 0, 0)
+}
+
+// lectorQueCancela entrega la respuesta y cancela, como un Ctrl+C mientras se comprueba la frase.
+type lectorQueCancela struct {
+	*lectorFalso
+	cancelar context.CancelFunc
+}
+
+func (l lectorQueCancela) LeerPIN(ctx context.Context, mensaje string) (registro.Secreto, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	defer l.cancelar()
+	return l.lectorFalso.LeerPIN(ctx, mensaje)
+}
+
+// RF-26, RN-21: cortar mientras se comprueba la frase no saltea la auditoría ni deja ver si la frase era la buena.
+func TestRestablecerPIN_CortarAlComprobarLaFrase(t *testing.T) {
+	env, dir, _ := pcConFrase(t)
+	correr := func(frase string) string {
+		ctx, cancelar := context.WithCancel(t.Context())
+		defer cancelar()
+		var out, errOut bufferSeguro
+		err := runRestablecerPIN(ctx, entorno(env), lectorQueCancela{nuevoLectorFalso(frase), cancelar}, &out, &errOut)
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("cortar = %v; quiero context.Canceled", err)
+		}
+		return out.String() + errOut.String()
+	}
+	mala := correr("otra frase")
+	revisarPIN(t, dir, pinBueno, 0, 1)
+	buena := correr(frasePruebaAct)
+	revisarPIN(t, dir, pinBueno, 0, 1)
+	if quiero := txtPINCancelado + "\n"; mala != quiero || buena != quiero {
+		t.Errorf("con la mala dijo %q y con la buena %q; quiero %q en las dos", mala, buena, quiero)
+	}
 }

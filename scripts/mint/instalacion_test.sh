@@ -80,7 +80,7 @@ PY
 correr_pty() {
 	# Uso: correr_pty <timeout_seg> <salida_log> <pasos_json> -- <cmd...>
 	python3 - "$@" <<'PY'
-import errno, json, os, pty, re, select, signal, subprocess, sys, time
+import errno, json, os, pty, re, select, signal, subprocess, sys, termios, time
 
 timeout_seg = float(sys.argv[1])
 log_path = sys.argv[2]
@@ -98,6 +98,13 @@ proc = subprocess.Popen(
     start_new_session=True,
 )
 os.close(slave)
+
+def esperar_sin_eco():
+    # El texto sale un instante antes de apagar el eco: contestar en ese hueco mostraría el PIN o la frase, cosa que
+    # a una persona no le pasa. Las preguntas con eco siguen después de 2 s.
+    fin = time.monotonic() + 2
+    while termios.tcgetattr(master)[3] & termios.ECHO and time.monotonic() < fin:
+        time.sleep(0.005)
 
 buf = b""
 salida_total = bytearray()
@@ -128,6 +135,7 @@ try:
                 m = re.search(patron, texto)
                 if not m:
                     break
+                esperar_sin_eco()
                 os.write(master, (resp + "\n").encode("utf-8"))
                 texto = texto[m.end():]
                 buf = texto.encode("utf-8")

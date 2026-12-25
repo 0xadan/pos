@@ -115,7 +115,8 @@ func fraseCargada(ctx context.Context, ini *arranque) (*cifrado.ClaveFrase, erro
 	return cf, err
 }
 
-// comprobarFrase pide la frase hasta 3 veces. Si una equivocada no se puede auditar, corta.
+// comprobarFrase pide la frase hasta 3 veces. Si una equivocada no se puede auditar, corta. Cancelar (Ctrl+C)
+// mientras se comprueba no saltea la auditoría.
 func comprobarFrase(ctx context.Context, ini *arranque, cf *cifrado.ClaveFrase, lector LectorPIN, caja int64, logger *slog.Logger, stderr io.Writer) error {
 	for range intentosFrase {
 		frase, err := lector.LeerPIN(ctx, txtPedirFrasePIN)
@@ -129,8 +130,11 @@ func comprobarFrase(ctx context.Context, ini *arranque, cf *cifrado.ClaveFrase, 
 		if ok {
 			return nil
 		}
-		if err := ini.usuarios.RegistrarFraseRechazada(ctx, caja); err != nil {
+		if err := ini.usuarios.RegistrarFraseRechazada(context.WithoutCancel(ctx), caja); err != nil {
 			return errRestablecer(logger, stderr, err)
+		}
+		if err := ctx.Err(); err != nil { // el mismo aviso que con la frase buena
+			return errLecturaRestablecer(stderr, err)
 		}
 		fmt.Fprintln(stderr, txtOtraFrase)
 	}

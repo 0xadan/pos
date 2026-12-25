@@ -19,6 +19,10 @@ describe('PinOlvidado', () => {
     expect(html).toMatch(/>(<!--.*?-->)*Cerrar</)
   })
 
+  it('el botón de copiar anuncia «Copiado», como en Publicar', () => {
+    expect(html.match(/<button[^>]*data-testid="pin-olvidado-copiar"[^>]*>/)?.[0]).toContain('aria-live="polite"')
+  })
+
   it('no pide ningún dato: el único campo es el comando, de solo lectura', () => {
     const campos = html.match(/<input[^>]*>/g) ?? []
     expect(campos).toHaveLength(1)
