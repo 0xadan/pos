@@ -9,9 +9,9 @@
 - **Fiado anulado con NC sin devolución.** Con la Nota de Crédito autorizada (CAE), el cargo vuelve a ser facturable por lo anulado: el pago posterior (digital, o efectivo con «Hacer factura») lo factura. No se toca ninguna fila: la vista `venta_refacturable` calcula lo disponible y `imputacion_cc_refacturada` anota cuánto de cada imputación lo usó.
 - **«C» de nuevo.** `POST /api/ventas/{id}/factura-de-nuevo` (PIN) emite una «C» por lo anulado y no usado por un pago. No va si la venta tiene devoluciones. Repetirla devuelve la misma. El índice de una «C» por venta ignora las descartadas y las que tienen NC.
 - **Factura de un cobro de cuenta.** `POST /api/fiscal/comprobantes/{id}/nota-credito` (PIN, `clave_solicitud`): total o parcial, con el mismo CUIT, PV y receptor; la NC lleva el `pago_id`.
-- **Devolver un fiado ya facturado.** El ajuste hereda lo facturado (`ajuste_cc_facturado`).
+- **Devolver un fiado ya facturado.** El ajuste hereda lo facturado (`ajuste_cc_facturado`). Si solo una parte estaba facturada, al cubrir un fiado nuevo salen dos imputaciones del mismo par, una facturable y otra no (`UNIQUE(abono, cargo, facturable)`, migración 0110); si las dos son del mismo tipo, van juntas en una.
 - El motivo de la NC enmascara los números de documento antes de guardarse.
-- Migración 0103.
+- Migraciones 0103 y 0110.
 
 ## Límite
 Una NC **parcial** de la factura de un cobro de cuenta no devuelve el cargo a «sin facturar»: el excedente de ese cobro sigue contando como facturado.

@@ -779,6 +779,7 @@ func (s *Servicio) aplicarRemanentes(ctx context.Context, tx db.Ejecutor, client
 	if err != nil {
 		return err
 	}
+	var total dominio.ResultadoImputacion
 	for _, a := range pendientes {
 		if a.MovimientoID == excluir {
 			continue
@@ -788,27 +789,35 @@ func (s *Servicio) aplicarRemanentes(ctx context.Context, tx db.Ejecutor, client
 			continue
 		}
 		abono := dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto, Digital: a.YaFacturado}
-		if _, err := s.aplicarAbono(ctx, tx, deudas, abono, ahora); err != nil {
+		r, err := repartirAbono(deudas, abono)
+		if err != nil {
 			return err
 		}
+		total.Sumar(r) // un mismo saldo a favor puede venir en dos partes
 	}
-	return nil
+	return s.guardarImputaciones(ctx, tx, total, ahora)
 }
 
 // aplicarAbono guarda las imputaciones de un abono y actualiza deudas en memoria.
 func (s *Servicio) aplicarAbono(ctx context.Context, tx db.Ejecutor, deudas []dominio.DeudaCC, a dominio.AbonoCC,
 	ahora time.Time) (dinero.Centavos, error) {
-	r, err := dominio.ImputarFIFO(deudas, a)
-	if errors.Is(err, dominio.ErrAbonoSinDeuda) {
-		return 0, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
-	}
+	r, err := repartirAbono(deudas, a)
 	if err != nil {
 		return 0, err
 	}
+	return r.FacturableCentavos, s.guardarImputaciones(ctx, tx, r, ahora)
+}
+
+// repartirAbono reparte el abono FIFO y actualiza deudas en memoria, sin guardar.
+func repartirAbono(deudas []dominio.DeudaCC, a dominio.AbonoCC) (dominio.ResultadoImputacion, error) {
+	r, err := dominio.ImputarFIFO(deudas, a)
+	if errors.Is(err, dominio.ErrAbonoSinDeuda) {
+		return r, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
+	}
+	if err != nil {
+		return r, err
+	}
 	for _, im := range r.Imputaciones {
-		if err := s.repo.InsertarImputacion(ctx, tx, im, ahora); err != nil {
-			return 0, err
-		}
 		for i := range deudas {
 			if deudas[i].MovimientoID == im.CargoID {
 				deudas[i].ImputadoCentavos += im.MontoCentavos
@@ -820,16 +829,28 @@ func (s *Servicio) aplicarAbono(ctx context.Context, tx db.Ejecutor, deudas []do
 		}
 	}
 	for _, id := range r.CargosCubiertos {
-		if err := s.repo.MarcarCargoFacturado(ctx, tx, id); err != nil {
-			return 0, err
-		}
 		for i := range deudas {
 			if deudas[i].MovimientoID == id {
 				deudas[i].Facturado = true
 			}
 		}
 	}
-	return r.FacturableCentavos, nil
+	return r, nil
+}
+
+// guardarImputaciones guarda lo repartido y marca los cargos que quedaron facturados enteros.
+func (s *Servicio) guardarImputaciones(ctx context.Context, tx db.Ejecutor, r dominio.ResultadoImputacion, ahora time.Time) error {
+	for _, im := range r.Imputaciones {
+		if err := s.repo.InsertarImputacion(ctx, tx, im, ahora); err != nil {
+			return err
+		}
+	}
+	for _, id := range r.CargosCubiertos {
+		if err := s.repo.MarcarCargoFacturado(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // EfectivoEsperadoTurnoAbierto calcula el efectivo esperado (RN-22) del turno abierto.
