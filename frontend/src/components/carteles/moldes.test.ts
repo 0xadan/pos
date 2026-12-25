@@ -101,9 +101,29 @@ describe('moldes de carteles', () => {
     const e = textos(svg(MoldeTira, { partes: { ...PARTES, tipo: 'PRECIO' }, modelo: 'estante' }))
     expect(e).toContain('OFERTA')
     expect(e).not.toContain('VERDULERÍA')
-    for (const t of ['Coca-Cola 2,25 L', '2.500', 'Antes $3.000', 'AHORRÁS $500', 'Del 14/12/2026 al 19/12/2026', 'Precio por kilo $1.666,67']) expect(e).toContain(t)
+    for (const t of ['Coca-Cola 2,25 L', '2.500', 'Antes $3.000', 'AHORRÁS $500', 'Del 14/12/2026|al 19/12/2026', 'Precio por kilo $1.666,67']) expect(e).toContain(t)
     const v = textos(svg(MoldeTira, { partes: { ...PARTES, tipo: 'PRECIO' }, modelo: 'verduleria' }))
     expect(v).toContain('HOY EN|VERDULERÍA|SÁBADO 19/12')
+  })
+
+  it('RF-16 (0134) en «Estante» la vigencia se lee entera, sin apretar la letra ni salirse de la tira', () => {
+    const casos: [string, string[]][] = [
+      ['Válida el 24/12/2026', ['Válida el 24/12/2026']],
+      ['Del 24/12/2026 al 30/12/2026, viernes y sábados', ['Del 24/12/2026', 'al 30/12/2026', 'viernes y sábados']],
+      ['Del 24/12/2026 al 30/12/2026, lunes, martes, miércoles, jueves y viernes', ['Del 24/12/2026', 'al 30/12/2026', 'lunes, martes,', 'miércoles, jueves', 'y viernes']],
+      ['Del 24/12/2026 al 30/12/2026, martes, miércoles, jueves, viernes, sábados y domingos', ['Del 24/12/2026', 'al 30/12/2026', 'martes, miércoles,', 'jueves, viernes,', 'sábados y domingos']],
+    ]
+    for (const [texto, renglones] of casos) {
+      const html = svg(MoldeTira, { partes: { ...PARTES, tipo: 'PRECIO', vigencia: { ...PARTES.vigencia, texto } }, modelo: 'estante' })
+      const columna = [...html.matchAll(/<text([^>]*)>([^<]*)<\/text>/g)].filter((m) => m[1].includes(' x="24"') && m[2] !== 'OFERTA')
+      expect(columna.map((m) => m[2]), texto).toEqual(renglones)
+      for (const [, atributos, t] of columna) {
+        expect(atributos, t).not.toContain('textLength')
+        const y = Number(/ y="([\d.]+)"/.exec(atributos)![1])
+        expect(y, t).toBeGreaterThan(42)
+        expect(y, t).toBeLessThan(69)
+      }
+    }
   })
 
   it('RF-16 el 16 % solo sale en la Cinta (y en el A4 por porcentaje)', () => {

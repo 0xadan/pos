@@ -126,6 +126,35 @@ test('Hoy: con más de tres carteles, un renglón con los nombres; si falla lo d
   expect(cuerpos).toEqual([{ oferta_ids: [1, 2, 3, 4, 5, 6] }, { oferta_ids: [1, 2, 3, 4, 5, 6] }])
 })
 
+test('Hoy con teclado: «Ya lo saqué» lleva el foco al aviso que sigue y, sin avisos, a «Actualizar»; si falla, no lo pierde', async ({ page }) => {
+  let avisos = ['Yerba 1kg a $3.500', 'Fideos a $900'].map((titulo, i) => ({ oferta_id: i + 1, titulo, impreso_en: enDias(-6), termino_en: enDias(-1), termino_dia: '2026-12-20' }))
+  let fallar = true
+  await page.route('**/api/ofertas/carteles/colgados', (r) => r.fulfill({ json: { avisos } }))
+  await page.route('**/api/ofertas/carteles/sacados', (r) => {
+    if (fallar) return r.fulfill({ status: 500, json: { error: { codigo: 'error_interno', mensaje: 'No se pudo guardar.' } } })
+    const { oferta_ids } = r.request().postDataJSON() as { oferta_ids: number[] }
+    avisos = avisos.filter((a) => !oferta_ids.includes(a.oferta_id))
+    return r.fulfill({ json: { avisos } })
+  })
+  await abrirEmparejada(page)
+  await page.goto('/#/hoy')
+  await expect(page.getByTestId('hoy-actualizar')).toHaveText('Actualizar')
+  const boton = (titulo: string) => page.getByTestId('hoy-aviso-cartel').filter({ hasText: titulo }).getByTestId('hoy-cartel-sacado')
+
+  await boton('Yerba').press('Enter')
+  await expect(page.getByTestId('hoy-cartel-error')).toBeVisible()
+  await expect(boton('Yerba')).toBeFocused()
+
+  fallar = false
+  await page.keyboard.press('Enter')
+  await expect(boton('Yerba')).toHaveCount(0)
+  await expect(boton('Fideos')).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('hoy-aviso-cartel')).toHaveCount(0)
+  await expect(page.getByTestId('hoy-actualizar')).toBeFocused()
+})
+
 test('Modelos: «Estante» está con los del sistema y no se puede eliminar; «Verdulería» sí', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/etiquetas/modelos')

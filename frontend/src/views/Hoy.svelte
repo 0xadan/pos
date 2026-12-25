@@ -3,7 +3,7 @@
   // números del día; abajo, lo que hay que resolver y tener en cuenta, cómo viene la semana, lo más vendido, los pagos
   // y qué reponer. Solo lee, salvo «Ya lo saqué» y «No facturé nada afuera». Cada bloque carga por su cuenta: si uno falla lo dice, ofrece probar de nuevo y los demás
   // siguen.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { conexion } from '../stores/conexion.svelte'
   import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
@@ -22,6 +22,7 @@
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { formatearPantalla } from '../lib/dinero'
   import { hoyLocal } from '../lib/fecha'
+  import { devolverFoco } from '../lib/foco'
   import { hrefGestion } from '../lib/gestion'
   import {
     accionDeAviso,
@@ -219,16 +220,33 @@
   }
 
   /** «Ya lo saqué»: sin PIN; la respuesta trae los avisos que quedan. */
-  function sacarCartel(ofertaIds: number[]): void {
+  function sacarCartel(ofertaIds: number[], boton: HTMLElement): void {
     if (sacando) return
+    const lugar = document.activeElement === boton ? botonesDeCartel().indexOf(boton) : -1
     sacando = true
     errorCartel = null
     pedir(
       'carteles',
       () => clienteCarteles.sacados(ofertaIds).finally(() => (sacando = false)),
-      (r) => (carteles = r),
-      (e) => (errorCartel = mensaje(e)),
+      (r) => {
+        carteles = r
+        void focoTrasSacar(lugar)
+      },
+      (e) => {
+        errorCartel = mensaje(e)
+        void focoTrasSacar(lugar)
+      },
     )
+  }
+
+  const botonesDeCartel = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid="hoy-cartel-sacado"]')]
+
+  /** El botón se apaga al guardar y pierde el foco: vuelve a ese lugar de la lista (el mismo si falló, el que sigue si se fue) o a «Actualizar». */
+  async function focoTrasSacar(lugar: number): Promise<void> {
+    await tick()
+    if (lugar < 0 || document.activeElement !== document.body) return
+    const quedan = botonesDeCartel()
+    await devolverFoco(quedan[Math.min(lugar, quedan.length - 1)] ?? document.querySelector<HTMLElement>('[data-testid="hoy-actualizar"]'))
   }
 
   let nadaAfuera = $state<string | null>(null)
@@ -348,7 +366,7 @@
         {/if}
         {#if a.cartel}
           {@const { boton, ofertaIds } = a.cartel}
-          <Boton tamano="encabezado" disabled={sacando} data-testid="hoy-cartel-sacado" onclick={() => sacarCartel(ofertaIds)}>{boton}</Boton>
+          <Boton tamano="encabezado" disabled={sacando} data-testid="hoy-cartel-sacado" onclick={(ev: MouseEvent) => sacarCartel(ofertaIds, ev.currentTarget as HTMLElement)}>{boton}</Boton>
         {/if}
       </div>
     </div>
