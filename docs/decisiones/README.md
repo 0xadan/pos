@@ -107,3 +107,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0120 | Corregir la deuda inicial de un cliente con un `AJUSTE` por la diferencia (`correccion_deuda_inicial`, migración 0115, con PIN; cambia el punto 5 del 0016) | aceptada (2026-12-25, Dueño) | T-NUE-122 |
 | 0121 | PIN nuevo del Dueño con la frase de las copias, solo por terminal y sin ruta en la API (completa el 0006 y el 0063) | aceptada (2026-12-25, Dueño) | T-NUE-139 |
 | 0122 | Un cobro que puede ser el pago de un fiado ya facturado queda A revisar (completa los 0083 y 0114) | aceptada (2026-12-25, Dueño) | T-NUE-126 |
+| 0126 | Anular un cobro de cuenta corriente con PIN, motivo y Nota de Crédito previa si tiene factura (`anulacion_cobro_cc`, migración 0116; lo que cuenta se lee de vistas; completa los 0062 y 0109) | aceptada (2026-12-25, Dueño) | T-NUE-123 |
