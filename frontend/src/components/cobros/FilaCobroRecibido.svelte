@@ -68,7 +68,7 @@
     <span class="flex-1"></span>
     <span class="text-detalle text-tinta-suave tabular-nums">{horaBA(c.fechaPago)}</span>
   </div>
-  <p class="m-0 text-detalle text-tinta-suave">{medio}{c.nombrePagador ? ` de ${c.nombrePagador}` : ''} · Mercado Pago · <span data-testid="cobro-cuenta">{c.cuentaNombre}</span></p>
+  <p class="m-0 text-detalle text-tinta-suave">{medio}{c.nombrePagador ? ` de ${c.nombrePagador}` : ''} · Mercado Pago · <span data-testid="cobro-cuenta">{c.cuentaNombre}</span>{#if c.e2eFin}&#32;· <span class="whitespace-nowrap" data-testid="cobro-termina-en">termina en {c.e2eFin}</span>{/if}</p>
   {#if resolver}
     <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error"><Icono nombre="atencion" tamano={13} />Rechazada por ARCA</p>
   {:else if c.estado === 'Recibido' && alCierre && c.pagoId === null && !c.comprobante}

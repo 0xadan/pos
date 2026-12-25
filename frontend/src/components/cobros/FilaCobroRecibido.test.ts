@@ -77,6 +77,15 @@ describe('FilaCobroRecibido y TablaCobros', () => {
     }
   })
 
+  it('RF-80, ADR 0002: se ve el final del código del comprobante, y sin el dato no dice nada', () => {
+    const salidas = (e2eFin: string | null) => [
+      render(FilaCobroRecibido, { props: { variante: 'caja', cobro: { ...cobro, e2eFin }, acciones } }).body,
+      render(TablaCobros, { props: { ...propsTabla, cobros: [{ ...cobro, e2eFin }] } }).body,
+    ]
+    for (const h of salidas('4F7K2Q')) expect(texto(h)).toContain('termina en 4F7K2Q')
+    for (const h of salidas(null)) expect(texto(h)).not.toContain('termina en')
+  })
+
   it('RF-81: con la factura rechazada, «Resolver» lleva a esa factura; en trámite no aparece', () => {
     const con = (estado: 'RechazadaARCA' | 'PendienteCAE'): CobroRecibido => ({
       ...cobro,

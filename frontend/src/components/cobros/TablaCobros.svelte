@@ -87,7 +87,7 @@
       <span role="cell">{cuandoCobro(c.fechaPago, ahora)}</span>
       <span role="cell" class="truncate" title={c.cuentaNombre}>{c.cuentaNombre}</span>
       <span role="cell" class="min-w-0 truncate" title="Operación {c.operacionId}" data-testid="cobro-operacion">#{c.operacionId}</span>
-      <span role="cell" class="min-w-0">{detalleCobro(c)}</span>
+      <span role="cell" class="min-w-0">{detalleCobro(c)}{#if c.e2eFin}<span class="block text-minimo font-normal text-tinta-suave" data-testid="cobro-termina-en">termina en {c.e2eFin}</span>{/if}</span>
       <span role="cell" class="text-right font-bold">{formatearPantalla(c.montoCentavos)}</span>
       <span role="cell" class="flex min-w-0 flex-col items-start gap-px">
         {#if enviada}
