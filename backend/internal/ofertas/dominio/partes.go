@@ -293,7 +293,7 @@ func modelosPartes(p PartesCartel, o Oferta) Modelos {
 		}
 		switch o.Tipo {
 		case TipoPrecio:
-			m.Tira = append(m.Tira, "verduleria")
+			m.Tira = append(m.Tira, "estante", "verduleria") // la primera sirve para cualquier rubro (propuesta 0134)
 			if len(o.Items) == 1 && o.Items[0].TipoProducto == TipoProductoPesable {
 				m.A4 = append(m.A4, "pesable")
 			}
