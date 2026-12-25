@@ -453,7 +453,7 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
     ['01…09', 'Genérico (importe libre)'],
     ['Enter', 'Confirmar'],
     ['Esc', 'Volver'],
-    [', .', 'Decimales'],
+    [',', 'Decimales (o el punto del numérico)'],
     ['Alt+1…5', 'Medio de pago'],
     ['↑ ↓', 'Otro medio'],
     ['0…9', 'Escribir el monto'],
