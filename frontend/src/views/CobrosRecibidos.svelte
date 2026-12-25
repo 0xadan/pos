@@ -38,6 +38,7 @@
   } from '../lib/cobrosRecibidos'
   import {
     accionFacturacionGlobal,
+    avisoNcCobro,
     categoriaCobro,
     cobroPedido,
     cuandoCobro,
@@ -543,6 +544,7 @@
   {@const id = ncPara}
   {@const c = cobrosRecibidos.estado.cobros.find((x) => x.id === id) ?? null}
   {@const cbte = c?.comprobante ?? null}
+  {@const avisoNc = c ? avisoNcCobro(c) : null}
   <VentanaConPin
     titulo="Hacer la nota de crédito"
     verbo="Hacer la nota de crédito"
@@ -568,6 +570,7 @@
         ]}
       />
     {/if}
+    {#if avisoNc}<Aviso tipo="atencion" titulo={avisoNc.titulo} texto={avisoNc.texto} testid="nc-cobro-aviso-sin-refacturar" />{/if}
     {#snippet antes()}
       <label class="flex shrink-0 flex-col gap-0.75 text-minimo font-semibold text-tinta-suave">
         Motivo

@@ -268,3 +268,9 @@ export function avisoPagoAnotado(candidatos: readonly PagoPosible[], ahora: Date
     texto: `Si es el mismo, ya está contado en ${donde}${factura}: facturarlo acá lo facturaría dos veces.`,
   }
 }
+
+/** Antes de anular la factura de un cobro que ya es de una venta o de una cuenta: ese pago no se puede facturar de nuevo. */
+export function avisoNcCobro(c: Pick<CobroRecibido, 'pagoId'>): AvisoFacturar | null {
+  if (c.pagoId === null) return null
+  return { titulo: 'Este cobro ya está unido a un pago anotado.', texto: 'Lo que anules no se va a poder volver a facturar desde el sistema.' }
+}
