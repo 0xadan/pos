@@ -10,6 +10,7 @@
   import type { Cliente, ResultadoCobroCC } from '../../lib/clientesApi'
   import { crearClienteCuentas, type CuentaCobro } from '../../lib/cuentasApi'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { ventanaPin } from '../../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
@@ -68,7 +69,10 @@
   {cuentas}
   clientePreseleccionadoId={cliente.id}
   clienteFijo
-  onCobrado={(r) => alCobrar(r)}
+  onCobrado={(r) => {
+    void cobrosRecibidos.cargar() // el pago pudo usar un cobro recibido: el número del menú baja
+    alCobrar(r)
+  }}
   onEnviandoChange={(v) => (operando = v)}
   onCerrar={cerrar}
   onVerCuenta={() => (alVerCuenta ? alVerCuenta() : alCerrar())}

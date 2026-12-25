@@ -155,3 +155,40 @@ describe('cobrosRecibidos: aviso de un ticket sin cobrar al releer la lista', ()
     expect(recargada.estado.avisosTicket).toEqual([8])
   })
 })
+
+// I17 (RF-80, RN-23): un cobro confirmado o el Cierre Z cambian la lista en el servidor; la pantalla no puede quedar vieja.
+describe('cobrosRecibidos: releer cuando un cobro cambia de estado', () => {
+  it('al aprobarse un cobro de la caja relee y el cobro queda unido; en los demás estados no', async () => {
+    const listar = vi
+      .fn()
+      .mockResolvedValueOnce({ cobros: [COBRO], cuentas: [] })
+      .mockResolvedValue({ cobros: [{ ...COBRO, pagoId: 3 }], cuentas: [] })
+    const s = crearEstadoCobrosRecibidos(cliente(listar), audio)
+    await s.cargar()
+    s.alMensajeWS({ tipo: 'cobro_qr', datos: { venta_id: 3, estado: 'EsperandoPago' } })
+    expect(listar).toHaveBeenCalledTimes(1)
+    s.alMensajeWS({ tipo: 'cobro_qr', datos: { venta_id: 3, estado: 'Aprobado' } })
+    await vi.waitFor(() => expect(s.estado.cobros[0].pagoId).toBe(3))
+    expect(listar).toHaveBeenCalledTimes(2)
+  })
+
+  it('tras el Cierre Z relee una vez; con facturas pedidas sigue 30 s, hasta que el worker las toma', async () => {
+    vi.useFakeTimers()
+    try {
+      const listar = vi.fn(async () => ({ cobros: [], cuentas: [] }))
+      const s = crearEstadoCobrosRecibidos(cliente(listar), audio)
+      s.releerTrasCierre(0)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(listar).toHaveBeenCalledTimes(1)
+      s.releerTrasCierre(2)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(listar).toHaveBeenCalledTimes(12)
+      s.releerTrasCierre(2)
+      s.limpiar()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(listar).toHaveBeenCalledTimes(13)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

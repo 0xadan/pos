@@ -44,6 +44,9 @@ const LIMITE_LISTADO = 200
 // «Facturar» solo deja el pedido: el worker fiscal cambia el cobro un instante después. Se relee hasta verlo.
 const PEDIDA_CADA_MS = 1_500
 const PEDIDA_TOPE_MS = 30_000
+// Tras el Cierre Z el worker toma de a una las facturas que pidió: se relee un rato para que el número baje.
+const CIERRE_CADA_MS = 3_000
+const CIERRE_TOPE_MS = 30_000
 // Tope del backend (GET /api/cobros-recibidos?limite=): no hay pedido por id.
 const LIMITE_AMPLIADO = 500
 
@@ -126,6 +129,24 @@ export function crearEstadoCobrosRecibidos(
       if (estado.cargando) return
       void cargar().then(revisarPedidas)
     }, PEDIDA_CADA_MS)
+  }
+
+  let timerCierre: ReturnType<typeof setInterval> | null = null
+  function frenarCierre(): void {
+    if (timerCierre !== null) clearInterval(timerCierre)
+    timerCierre = null
+  }
+
+  /** Tras el Cierre Z: relee la lista y, si pidió facturas, sigue hasta que el worker las toma. */
+  function releerTrasCierre(pedidas: number): void {
+    frenarCierre()
+    void cargar()
+    if (pedidas === 0) return
+    const desde = Date.now()
+    timerCierre = setInterval(() => {
+      if (Date.now() - desde >= CIERRE_TOPE_MS) frenarCierre()
+      if (!estado.cargando) void cargar()
+    }, CIERRE_CADA_MS)
   }
 
   function marcarVistos(ids: readonly number[]): void {
@@ -224,6 +245,12 @@ export function crearEstadoCobrosRecibidos(
   function alMensajeWS(m: MensajeWS): void {
     const datos = (typeof m.datos === 'object' && m.datos !== null ? m.datos : m) as Record<string, unknown>
 
+    // Un cobro de la caja aprobado pudo usar uno de la lista: el backend no avisa ese cambio aparte.
+    if (m.tipo === 'cobro_qr') {
+      if (datos.estado === 'Aprobado') void cargar()
+      return
+    }
+
     if (m.tipo === 'cobros_recibidos_nuevos') {
       versionWS++
       if (!Array.isArray(datos.cobros)) return
@@ -288,6 +315,7 @@ export function crearEstadoCobrosRecibidos(
     versionWS++
     limpiarTimer()
     frenarPedidas()
+    frenarCierre()
     estado.cobros = []
     estado.cuentas = []
     estado.resaltados = []
@@ -308,6 +336,7 @@ export function crearEstadoCobrosRecibidos(
     ampliar,
     actualizar,
     seguirFactura,
+    releerTrasCierre,
     marcarVistos,
     cerrarAvisoTicket,
     alMensajeWS,
