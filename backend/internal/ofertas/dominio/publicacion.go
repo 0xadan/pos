@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,10 +20,13 @@ type RenglonMensaje struct {
 	PorKilo        bool
 	PrecioCentavos dinero.Centavos
 	Hasta          time.Time
+	// Dias es la máscara de días en que rige (0 = todos).
+	Dias uint8
 }
 
 // TextoMensaje arma el texto para WhatsApp por plantilla fija, sin IA (RF-57, RF-73; lámina P-WhatsApp): saludo con el
 // nombre del local, un renglón por oferta con su precio, hasta cuándo vale (la que vence primero) y la dirección.
+// Los días en que rige van una sola vez al final si son los mismos en todas; si no, en el renglón de cada una.
 func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Location) string {
 	if len(rs) == 0 {
 		return ""
@@ -36,6 +40,7 @@ func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Loc
 	}
 	lineas := []string{saludo + "!"}
 	hasta := rs[0].Hasta
+	mismosDias := !slices.ContainsFunc(rs, func(r RenglonMensaje) bool { return r.Dias != rs[0].Dias })
 	for _, r := range rs {
 		l := "• "
 		if r.Lote > 0 {
@@ -52,26 +57,37 @@ func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Loc
 				l += " el kilo"
 			}
 		}
+		if ds := textoDias(r.Dias); ds != "" && !mismosDias {
+			l += " (solo los " + ds + ")"
+		}
 		lineas = append(lineas, l)
 		if r.Hasta.Before(hasta) {
 			hasta = r.Hasta
 		}
 	}
-	lineas = append(lineas, "Hasta el "+ultimoDiaVigencia(hasta, loc).Format("02/01")+" o hasta agotar stock.")
+	vale := "Hasta el "
+	if ds := textoDias(rs[0].Dias); ds != "" && mismosDias {
+		vale = "Solo los " + ds + ", hasta el "
+	}
+	lineas = append(lineas, vale+ultimoDiaVigencia(hasta, loc).Format("02/01")+" o hasta agotar stock.")
 	if direccion != "" {
 		lineas = append(lineas, "📍 "+direccion)
 	}
 	return strings.Join(lineas, "\n")
 }
 
-// TextoVigencia escribe la vigencia en hora local: el último día es el de hasta − 1 ms.
-func TextoVigencia(desde, hasta time.Time, loc *time.Location) string {
+// TextoVigencia escribe la vigencia en hora local: el último día es el de hasta − 1 ms. Con días elegidos, los nombra.
+func TextoVigencia(desde, hasta time.Time, dias uint8, loc *time.Location) string {
 	d := desde.In(loc)
 	h := ultimoDiaVigencia(hasta, loc)
 	if d.Year() == h.Year() && d.YearDay() == h.YearDay() {
 		return "Válido solo el " + d.Format("02/01") + "."
 	}
-	return "Válido del " + d.Format("02/01") + " al " + h.Format("02/01") + "."
+	texto := "Válido del " + d.Format("02/01") + " al " + h.Format("02/01")
+	if ds := textoDias(dias); ds != "" {
+		texto += ", solo los " + ds
+	}
+	return texto + "."
 }
 
 // decimal escribe n milésimas con coma y sin ceros finales.

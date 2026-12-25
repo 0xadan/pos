@@ -40,7 +40,7 @@ func TestVigencia_CartelYPublicacionCoinciden_PC5H5(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pub := dominio.TextoVigencia(desde, c.hasta, zona)
+		pub := dominio.TextoVigencia(desde, c.hasta, 0, zona)
 		if !strings.Contains(cartel.Vigencia, c.dia) && !strings.Contains(cartel.Vigencia, "Válida el 20/12") {
 			t.Errorf("%s: cartel %q no termina el %s", c.nombre, cartel.Vigencia, c.dia)
 		}
