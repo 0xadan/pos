@@ -27,7 +27,7 @@ func (*Repositorio) SinFactura(ctx context.Context, q db.Ejecutor, ventaID, pago
 		monto                 sql.NullInt64
 	)
 	err := q.QueryRowContext(ctx, `SELECT count(DISTINCT `+nombreMedio+`), min(`+nombreMedio+`),
-			count(DISTINCT p.cuenta_cobro_id), min(cc.nombre), sum(p.cuenta_cobro_id IS NULL), sum(p.monto_centavos)
+			count(DISTINCT p.cuenta_cobro_id), min(cc.nombre), COALESCE(sum(p.cuenta_cobro_id IS NULL), 0), sum(p.monto_centavos)
 		FROM pago p
 		LEFT JOIN intento_cobro i ON i.id = p.intento_cobro_id
 		LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id

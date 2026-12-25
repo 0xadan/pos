@@ -216,7 +216,8 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 				FacturarManual bool `json:"facturar_manual"`
 			}
 			_ = json.Unmarshal([]byte(ev.Payload), &pl)
-			if p.DatosSinFactura, err = s.repo.SinFactura(ctx, q, idO0(p.VentaID), idO0(p.PagoID), pl.FacturarManual); err != nil {
+			// Un cobro de cuenta en efectivo solo tiene pedido si se eligió facturarlo.
+			if p.DatosSinFactura, err = s.repo.SinFactura(ctx, q, idO0(p.VentaID), idO0(p.PagoID), pl.FacturarManual || p.PagoID != nil); err != nil {
 				return err
 			}
 			out.Eventos = append(out.Eventos, p)
