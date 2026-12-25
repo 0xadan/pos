@@ -77,6 +77,17 @@ describe('textosDeCartel', () => {
     expect(textosDeCartel(combo).nombre).toBe('Fernet + Coca')
     expect(rellenoDeCartel(combo).codigoBarras).toBeNull()
   })
+  it('por kilo: el precio, el de antes y el ahorro son siempre los del kilo, también en fiambrería; los 100 g tienen su marca (0130)', () => {
+    const jamon = (destacar: 'KG' | '100'): Partes => ({
+      ...PARTES,
+      productos: [{ ...PARTES.productos[0], nombre: 'Jamón', pesable: true, presentacion: null, precio_normal_centavos: 1_490_000 }],
+      precio_centavos: 1_190_000, antes_centavos: 1_490_000, ahorro_centavos: 300_000,
+      precio_unidad: { unidad: 'KG', por_unidad_centavos: 1_190_000, por_100_centavos: 119_000, llevando: null, destacar, antes_por_100_centavos: 149_000, ahorro_por_100_centavos: 30_000 },
+    })
+    for (const d of ['KG', '100'] as const) {
+      expect(textosDeCartel(jamon(d)), d).toMatchObject({ precio: '$11.900', precio_antes: '$14.900', ahorro: '$3.000', precio_kilo: '$11.900', precio_100g: '$1.190', presentacion: 'el kilo' })
+    }
+  })
   it('se reemplaza en una sola pasada: un nombre con marcas sale tal cual', () => {
     const t = textosDeCartel({ ...PARTES, productos: [{ ...PARTES.productos[0], nombre: '{{precio}}' }] })
     expect(reemplazarMarcasDe('{{nombre}} a {{precio}}', t)).toBe('{{precio}} a $3.990')

@@ -5,6 +5,7 @@ package permisos
 var Vedadas = map[string]bool{
 	"POST /api/clientes/{id}/baja":                           true, // lienzo L-Sin-turno: la baja de un cliente es solo del Dueño
 	"GET /api/caja/cierres/{id}/resumen-diario":              true, // RF-58, T-NUE-23: «Solo el Dueño»
+	"GET /api/caja/turno/aviso-retiro":                       true, // RF-20, T-NUE-130: el Cajero cuenta sin pistas
 	"POST /api/ia/categorizacion/sugerir":                    true, // RF-62: consume el cupo de la IA y lee el catálogo
 	"POST /api/ia/categorizacion/sugerir-filas":              true,
 	"POST /api/etiquetas/modelos/validar":                    true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)
@@ -21,6 +22,7 @@ var Vedadas = map[string]bool{
 	"POST /api/productos/{id}/foto/sugerida":                 true,
 	"POST /api/productos/{id}/foto/sugerida/buscar":          true,
 	"POST /api/productos/{id}/stock/ajuste":                  true, // RF-19, T-PC6-04: solo el Dueño verificado
+	"GET /api/productos/{id}/stock/movimientos":              true, // RF-19, propuesta 0133: solo el Dueño, como el historial de costos
 	"GET /api/reposicion":                                    true,
 	"GET /api/pedidos":                                       true,
 	"POST /api/pedidos":                                      true,
@@ -74,6 +76,7 @@ var Vedadas = map[string]bool{
 	"GET /api/compras/{id}":                                  true,
 	"POST /api/compras/{id}/aplicar-precios":                 true,
 	"POST /api/compras/{id}/anular":                          true,
+	"POST /api/compras/{id}/pedido":                          true, // RF-90, RN-21
 	"POST /api/reposicion/asignar-proveedor":                 true,
 	"GET /api/proveedores/{id}/productos":                    true,
 	"POST /api/compras":                                      true,

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
@@ -293,9 +294,19 @@ type PedidoAjusteStock struct {
 	Motivo                 string
 }
 
+// detalleAjusteStock es el detalle_json de AJUSTE_STOCK; los números exactos quedan en el movimiento.
+type detalleAjusteStock struct {
+	ProductoID   int64  `json:"producto_id"`
+	Nombre       string `json:"nombre"`
+	MovimientoID int64  `json:"movimiento_id"`
+	Antes        string `json:"antes"`
+	Despues      string `json:"despues"`
+	Motivo       string `json:"motivo"`
+}
+
 // AjustarStock corrige el saldo con un movimiento AJUSTE (usuario, dispositivo, motivo, anterior y nuevo quedan en
-// el registro; RN-21 no lo lista: sin PIN ni LOG_AUDITORIA). nuevo es false si la clave ya se había usado con los
-// mismos datos (devuelve el primero).
+// el registro) y lo deja en LOG_AUDITORIA, sin PIN (RN-21, propuesta 0133). nuevo es false si la clave ya se había
+// usado con los mismos datos (devuelve el primero, sin auditar de nuevo).
 func (s *Servicio) AjustarStock(ctx context.Context, productoID int64, p PedidoAjusteStock) (m dominio.MovimientoStock, nuevo bool, err error) {
 	if op, ok := operador.De(ctx); !ok || op.Rol != operador.RolDueno || !op.DuenoVerificado {
 		return m, false, dominio.ErrDuenoSinVerificar
@@ -303,6 +314,11 @@ func (s *Servicio) AjustarStock(ctx context.Context, productoID int64, p PedidoA
 	p.Motivo = strings.TrimSpace(p.Motivo)
 	if p.ClaveSolicitud == "" {
 		return m, false, dominio.DatosInvalidos("Falta la clave de la solicitud.")
+	}
+	// Las claves con «:» las pone el sistema (merma, stock inicial, compra anulada) y dicen qué AJUSTE es (ADR 0071,
+	// punto 17): una de afuera haría pasar el ajuste a mano por otra cosa.
+	if strings.Contains(p.ClaveSolicitud, ":") {
+		return m, false, dominio.DatosInvalidos("La clave de la solicitud no es válida.")
 	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		quien, err := s.actor(ctx, tx)
@@ -345,6 +361,17 @@ func (s *Servicio) AjustarStock(ctx context.Context, productoID int64, p PedidoA
 			Motivo: p.Motivo, ClaveSolicitud: p.ClaveSolicitud, CreatedAt: s.ahora(),
 		}
 		if m.ID, err = s.repo.InsertarMovimientoStock(ctx, tx, m); err != nil {
+			return err
+		}
+		prod, err := s.repo.LeerProducto(ctx, tx, productoID)
+		if err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
+			Accion: AccionAjusteStock, Entidad: entidadProducto, EntidadID: &productoID,
+			Detalle: detalleAjusteStock{ProductoID: productoID, Nombre: prod.Nombre, MovimientoID: m.ID,
+				Antes: dominio.TextoStock(prod.Tipo, ctl.Saldo), Despues: dominio.TextoStock(prod.Tipo, m.StockNuevoMilesimas),
+				Motivo: m.Motivo}}); err != nil {
 			return err
 		}
 		nuevo = true

@@ -27,6 +27,9 @@ func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error)
 	switch o.Tipo {
 	case TipoPrecio, TipoCombo:
 		c.Destacado = dinero.FormatearPantalla(o.PrecioCentavos)
+		if o.PorKilo() {
+			c.Productos, c.Destacado = []string{o.Items[0].Nombre}, c.Destacado+" el kilo"
+		}
 	case TipoCantidad:
 		c.Destacado = fmt.Sprintf("%d x %s", o.CantidadMinima, dinero.FormatearPantalla(o.PrecioCentavos))
 	case TipoCruzada:

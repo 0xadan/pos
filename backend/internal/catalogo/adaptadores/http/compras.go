@@ -326,6 +326,49 @@ func (m *manejador) anularCompra(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, salidaCompra(c))
 }
 
+type cambiarPedidoEntrada struct {
+	PedidoID *int64 `json:"pedido_id"`
+}
+
+// camposCambiarPedido: pedido_id va siempre; null es «Sin pedido».
+var camposCambiarPedido = map[string]bool{"pedido_id": true}
+
+type pedidoCambiadoSalida struct {
+	ID        int64   `json:"id"`
+	EnviadoEn *string `json:"enviado_en"`
+	Estado    string  `json:"estado"`
+	// Reabierto: estaba recibido y con este cambio volvió a ENVIADO.
+	Reabierto bool `json:"reabierto"`
+}
+
+func salidaPedidoCambiado(p *dominio.Pedido, reabierto bool) *pedidoCambiadoSalida {
+	if p == nil {
+		return nil
+	}
+	return &pedidoCambiadoSalida{ID: p.ID, EnviadoEn: fechaNula(p.EnviadoEn), Estado: string(p.Estado), Reabierto: reabierto}
+}
+
+// cambiarPedidoCompra es POST /api/compras/{id}/pedido (propuesta 0136): 200 con la compra y cómo quedaron los pedidos.
+func (m *manejador) cambiarPedidoCompra(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	var e cambiarPedidoEntrada
+	if !leerCompleto(w, r, &e, camposCambiarPedido) {
+		return
+	}
+	c, err := m.svc.CambiarPedidoCompra(r.Context(), id, e.PedidoID)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
+		"compra": salidaCompra(c.Compra), "cambiado": c.Cambiado,
+		"pedido_anterior": salidaPedidoCambiado(c.Anterior, c.Reabierto), "pedido_nuevo": salidaPedidoCambiado(c.Nuevo, false),
+	})
+}
+
 type asignarProveedorEntrada struct {
 	ProductoID  int64 `json:"producto_id"`
 	ProveedorID int64 `json:"proveedor_id"`

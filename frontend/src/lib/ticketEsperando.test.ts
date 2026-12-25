@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { cobroRecibidoDeJSON, contarCobrosPendientes, type CobroRecibido, type EstadoCuentaCobros } from './cobrosRecibidos'
 import { etiquetaMotivoARevisar } from './cobrosFacturacion'
 import { categoriaCobro } from './cobrosRecibidosVista'
-import { dondeTicket, textoAvisoTicket, ticketsSinCobrar } from './ticketEsperando'
+import { dondeTicket, textoAvisoTicket, textoRetomarYCobrar, textoTicketEnEspera, ticketsSinCobrar } from './ticketEsperando'
 
 const JSON_COBRO = {
   id: 1, cuenta_cobro_id: 1, cuenta_nombre: 'Local', operacion_id: '600', monto_centavos: 850_000, fecha_pago: '2026-12-24T14:25:00Z',
@@ -28,6 +28,19 @@ describe('ticket en espera (ADR 0113)', () => {
     const dos = [...c.tickets!, { ...c.tickets![0]!, ventaId: 8, hora: '2026-12-24T14:40:00Z' }]
     expect(textoAvisoTicket(c.montoCentavos, dos).texto).toContain('los tickets de las 11:20 y las 11:40')
     expect(dondeTicket({ enEspera: false, estado: 'Cancelada' })).toBe('descartado')
+  })
+
+  it('«Retomar y cobrar» dice qué pasa con el ticket abierto y, si hay varios, cuál es (propuesta 0128)', () => {
+    const t = { hora: '2026-12-24T14:20:00Z', totalCentavos: 850_000 }
+    expect(textoRetomarYCobrar(t, false, false)).toBe('Retomar y cobrar')
+    expect(textoRetomarYCobrar(t, true, false)).toBe('Dejar este en espera y cobrar')
+    expect(textoRetomarYCobrar(t, false, true)).toBe('Retomar y cobrar el de las 11:20 · $8.500')
+    expect(textoRetomarYCobrar(t, true, true)).toBe('Dejar este en espera y cobrar el de las 11:20 · $8.500')
+  })
+
+  it('al dejarlo en espera promete avisar solo si la cuenta tiene «Ver cobros»', () => {
+    expect(textoTicketEnEspera(true, 'Q').texto).toBe('Te avisamos cuando llegue la transferencia.')
+    expect(textoTicketEnEspera(false, 'Q').texto).toBe('Cuando te muestre la transferencia, retomalo con Q.')
   })
 
   it('para el aviso cuentan solo los tickets que siguen sin cobrar', () => {

@@ -71,13 +71,14 @@ async function abrirCobroCon(page: Page, medio: 'transferencia' | 'qr' | 'tarjet
   return panel
 }
 
-/** Lo común a toda espera: ventana «Cobrar el ticket», franja con el importe, ícono decorativo y pie. */
-async function verificarMarcoEspera(espera: Locator, pie: RegExp): Promise<void> {
+/** Lo común a toda espera: ventana «Cobrar el ticket», franja con el importe, ícono decorativo y pie (null: sin «Esperando»). */
+async function verificarMarcoEspera(espera: Locator, pie: RegExp | null): Promise<void> {
   await expect(espera).toHaveAttribute('role', 'dialog')
   await expect(espera.getByRole('heading', { name: /^Cobrar el ticket/ })).toBeVisible()
   // El ícono es decorativo: el estado lo dicen el título y el texto (no solo el color).
   await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('aria-hidden', 'true')
-  await expect(espera.getByTestId('espera-pie')).toHaveText(pie)
+  if (pie === null) await expect(espera.getByTestId('espera-pie')).toHaveCount(0)
+  else await expect(espera.getByTestId('espera-pie')).toHaveText(pie)
   await expect(espera.getByTestId('cobro-total')).toHaveText(/^\$[\d.]+$/)
   await expect(espera).not.toContainText(SIN_PROMESAS)
 }
@@ -141,9 +142,11 @@ test('espera de transferencia: «Todavía no llegó», alias y botones del lienz
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     const espera = page.getByTestId('esperando-transferencia')
     await expect(espera).toBeVisible()
-    await verificarMarcoEspera(espera, /^Esperando \$[\d.]+$/)
+    // Lámina 0128-1: a la derecha del pie va «Atender a otro mientras llega» y no «Esperando $X».
+    await verificarMarcoEspera(espera, null)
+    await expect(espera.getByTestId('transf-atender-otro')).toBeVisible()
     await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Todavía no llegó')
-    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('Que transfiera a local.lienzo.mp')
+    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('Que transfiera el monto exacto a local.lienzo.mp.')
     await expect(espera.getByTestId('transf-cuenta')).toHaveText('local.lienzo.mp')
     await botonesEnFila(espera, ['Revisar ahora', 'Ya pagó: cargar a mano'])
     expect((await caja(espera.getByRole('button', { name: 'Revisar ahora' }))).height).toBeGreaterThanOrEqual(30)

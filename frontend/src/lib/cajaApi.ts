@@ -172,6 +172,8 @@ export interface ClienteCaja {
   ): Promise<ResultadoCierreZ>
   /** Efectivo que tendría que haber ahora (T-NUE-21): solo Dueño; cada consulta queda auditada. */
   efectivoEnCajon(pin: string): Promise<number>
+  /** Solo sí o no, sin cifras, y solo con el Dueño verificado (RF-20, propuesta 0135). */
+  convieneRetiro(): Promise<boolean>
   listarCierres(limite?: number): Promise<CierreListado[]>
   reimprimirCierre(turnoId: number): Promise<void>
 }
@@ -430,6 +432,10 @@ export function crearClienteCaja(api: Api): ClienteCaja {
     async efectivoEnCajon(pin) {
       const r = objeto(await api.pedir<unknown>('POST', '/api/caja/turno/efectivo-en-cajon', { pin }))
       return entero(r.esperado_efectivo_centavos)
+    },
+
+    async convieneRetiro() {
+      return objeto(await api.pedir<unknown>('GET', '/api/caja/turno/aviso-retiro')).avisar === true
     },
 
     async reimprimirCierre(turnoId) {

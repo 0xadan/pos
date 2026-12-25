@@ -124,8 +124,8 @@
       }
       const parte = otro.preparar()
       if (parte === 'invalido') {
-        // El detalle queda bajo su campo, más abajo; el aviso de la sección dice que hay algo para revisar.
-        error = 'Revisá los números de «Lector y búsqueda».'
+        // El detalle queda bajo su campo; el aviso de la sección dice cuál es.
+        error = otro.revisar()
         return
       }
       estado = await guardarVarias([{ nombre: 'atajos', cambios: { teclas: { ...teclas } } }, parte])

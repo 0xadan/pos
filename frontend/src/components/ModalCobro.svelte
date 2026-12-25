@@ -67,7 +67,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     teclas = { billete1000: 'F5', billete2000: 'F6', billete10000: 'F7', billete20000: 'F8', justo: 'J', confirmarImprimir: 'P' },
     qrIntegrado = false, pointIntegrado = false, manualQR = null, manualTransferencia = null, manualPoint = null,
     onPedirQR, onPedirTransferencia, onPedirPoint, onPasoChange, onCampoTextoChange, onConfirmarCobro, onCancelar,
-    onPartesDevueltas, onLimpiarError, cargarAptitud, articulos = null, onFacturar, medioInicial = null, debeDesde = null,
+    onPartesDevueltas, onLimpiarError, cargarAptitud, articulos = null, onFacturar, medioInicial = null, cuentaMedioInicial = null, debeDesde = null,
   }: PropsModalCobro = $props()
 
   const audio = crearAudioWeb()
@@ -421,6 +421,10 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     else if (manualPoint !== null) elegirTarjeta()
     // Desde una espera terminada se abre ya en el medio tocado; si no se puede, o si no hay pedido, Efectivo.
     else if (medioInicial !== null) ELEGIR[medioInicial]()
+    if (medioInicial !== null && tramos[0] && cuentasDe(tramos[0].medio).some((c) => c.id === cuentaMedioInicial)) {
+      tramos[0].cuentaId = cuentaMedioInicial
+      tramos[0].cuentaManual = true
+    }
     if (tramos.length === 0) elegirEfectivo() // T-DIS-05 (decisión 1): el cobro abre con Efectivo elegido
     if (manual !== null && tramos[0]) {
       tramos[0].cuentaId = manual.cuentaCobroId

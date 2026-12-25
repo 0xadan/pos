@@ -26,6 +26,9 @@ export interface Publicacion {
   descuentoPb: number | null
   precioNormalCentavos: number
   precioOfertaCentavos: number
+  /** Los 100 g de una oferta por kilo de fiambrería, con y sin oferta (propuesta 0130); ausentes en las demás. */
+  precio100gCentavos?: number
+  normal100gCentavos?: number
   vigenciaDesde: string
   vigenciaHasta: string
   vigenciaTexto: string
@@ -99,6 +102,7 @@ export function mapearPublicacion(v: unknown): Publicacion {
     descuentoPb: enteroONulo(o.descuento_pb),
     precioNormalCentavos: entero(o.precio_normal_centavos),
     precioOfertaCentavos: entero(o.precio_oferta_centavos),
+    ...(o.precio_100g_centavos === undefined ? {} : { precio100gCentavos: entero(o.precio_100g_centavos), normal100gCentavos: entero(o.normal_100g_centavos) }),
     vigenciaDesde: texto(o.vigencia_desde),
     vigenciaHasta: texto(o.vigencia_hasta),
     vigenciaTexto: texto(o.vigencia_texto),

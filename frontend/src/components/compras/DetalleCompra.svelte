@@ -4,19 +4,20 @@
   // línea son vista previa con la misma aritmética entera que el backend; el total es el que guardó el backend.
   // Recién guardada (T-PC5-09, tandas 3 y 4; BoletaGuardada*, CompraGuardadaAlertas): suma el aviso de éxito (o el de la
   // foto), las alertas de costo y «kg» en los pesables, mientras se vuelva a la misma compra sin pasar por la lista.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { ErrorApi } from '../../lib/api'
   import type { ClienteAgenda, ComparacionPedido as Comparacion, RenglonComparacion } from '../../lib/agendaApi'
-  import { accionErrorPedido, diaMesDeInstante, insigniaComparacion, textoFaltantes } from '../../lib/agendaVista'
+  import { accionErrorPedido, diaMesDeInstante, insigniaComparacion, textoCambioPedido, textoFaltantes, textoOpcionPedido } from '../../lib/agendaVista'
   import type { ClienteProductos } from '../../lib/productosApi'
   import { compraParaCorregir } from '../../lib/compraPrecargada'
   import { irA } from '../../stores/ruta.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
-  import type { ClienteCompras, Compra } from '../../lib/comprasApi'
-  import type { TipoReposicion } from '../../lib/reposicionApi'
+  import type { CambioPedidoCompra, ClienteCompras, Compra } from '../../lib/comprasApi'
+  import type { ClienteReposicion, TipoReposicion } from '../../lib/reposicionApi'
   import { textoCantidad } from '../../lib/reposicionVista'
   import { textoPagoCompra } from '../../lib/comprasVista'
   import { hoyAR } from './fecha'
+  import ModalCambiarPedido from './ModalCambiarPedido.svelte'
   import ModalCerrarPedido from './reposicion/ModalCerrarPedido.svelte'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
   import { alertaVisible } from '../../lib/costoVista'
@@ -41,8 +42,9 @@
     proveedores: FichaProveedor[]
     productosApi: Pick<ClienteProductos, 'ver'>
     agendaApi: Pick<ClienteAgenda, 'comparacion' | 'recibido'>
+    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
   }
-  let { id, comprasApi, proveedores, productosApi, agendaApi }: Props = $props()
+  let { id, comprasApi, proveedores, productosApi, agendaApi, reposicionApi }: Props = $props()
 
   let compra = $state<Compra | null>(null)
   let error = $state<string | null>(null)
@@ -170,6 +172,37 @@
     pedidoCerrado = avisoPedido === null
   }
 
+  // Cambiar el pedido de una compra ya guardada (RF-90, propuesta 0136). El servidor cierra y reabre los pedidos.
+  let cambiandoPedido = $state(false)
+  let avisoCambio = $state<string | null>(null)
+  let botonCambiar = $state<HTMLElement>()
+  const pedidoDeAhora = $derived(
+    comparacion === null
+      ? 'Sin pedido'
+      : textoOpcionPedido({ enviadoEn: comparacion.enviadoEn, createdAt: '', cantidadItems: comparacion.renglones.filter((r) => r.situacion !== 'NO_PEDIDO').length }),
+  )
+
+  async function alCambiarPedido(r: CambioPedidoCompra): Promise<void> {
+    cambiandoPedido = false
+    compra = r.compra
+    avisoCambio = textoCambioPedido(r)
+    avisoPedido = null
+    // «El pedido llegó completo» hablaba del pedido de antes.
+    cerrarExito = true
+    comparacion = null
+    if (r.compra.pedidoId !== null) await cargarComparacion(r.compra.pedidoId)
+    // El botón que abrió la ventana se volvió a dibujar: el foco vuelve a él.
+    await tick()
+    if (document.activeElement === document.body) botonCambiar?.focus()
+  }
+
+  function alEstarAnulada(mensaje: string): void {
+    cambiandoPedido = false
+    avisoCambio = null
+    error = mensaje
+    comprasApi.ver(id).then((c) => (compra = c), () => {})
+  }
+
   // Anular o corregir una compra mal cargada (propuesta 0067). «Corregir» anula esta y abre otra con los mismos datos.
   let confirmando = $state<'anular' | 'corregir' | null>(null)
   let anulando = $state(false)
@@ -194,6 +227,7 @@
       const nueva = corregir ? await compraParaCorregir(compra, productosApi, hoyAR()) : null
       const anulada = await comprasApi.anular(compra.id)
       olvidarCompraGuardada()
+      avisoCambio = null
       void pagosAvisos.cargar()
       if (nueva !== null) {
         precargarCompra(nueva)
@@ -247,6 +281,10 @@
   {#if guardada.alertasNoDisponibles && !cerrarSinAlertas}
     <Aviso tipo="atencion" titulo="No se pudieron mostrar las alertas de costo." testid="alertas-no-disponibles" onCerrar={() => (cerrarSinAlertas = true)} class="shrink-0 text-texto" />
   {/if}
+{/if}
+
+{#if avisoCambio}
+  <Aviso tipo="listo" titulo={avisoCambio} testid="compra-pedido-cambiado" onCerrar={() => (avisoCambio = null)} class="shrink-0 text-texto" />
 {/if}
 
 {#if compra?.anulada}
@@ -303,6 +341,9 @@
                 texto={comparacion.estado === 'RECIBIDO' ? 'Recibido' : comparacion.estado === 'ANULADO' ? 'Anulado' : 'Enviado'}
                 testid="compra-pedido-estado"
               />
+              {#if !c.anulada}
+                <Boton tamano="renglon" disabled={ocupado} data-testid="compra-cambiar-pedido" bind:elemento={botonCambiar} onclick={() => (cambiandoPedido = true)}>Cambiar pedido</Boton>
+              {/if}
               <span class="flex-1"></span>
               {#if comparacion.estado === 'ENVIADO'}
                 <Boton tamano="renglon" disabled={ocupado} data-testid="compra-pedido-recibido" onclick={() => (modalRecibir = true)}>Recibido</Boton>
@@ -349,6 +390,11 @@
               accion={{ texto: 'Reintentar', testid: 'compra-pedido-reintentar', onclick: () => c.pedidoId != null && void cargarComparacion(c.pedidoId) }}
             />
           {/if}
+        </section>
+      {:else if !c.anulada}
+        <section class="flex min-h-8 shrink-0 items-center gap-2 border-b border-linea pb-1" data-testid="compra-sin-pedido" aria-label="Pedido de la compra">
+          <h3 class="m-0 text-detalle font-bold text-azul">Sin pedido</h3>
+          <Boton tamano="renglon" data-testid="compra-elegir-pedido" bind:elemento={botonCambiar} onclick={() => (cambiandoPedido = true)}>Elegir pedido</Boton>
         </section>
       {/if}
 
@@ -413,6 +459,18 @@
     alConfirmar={() => void anular()}
     alCerrar={() => (confirmando = null)}
     testid="compra-anular-modal"
+  />
+{/if}
+
+{#if cambiandoPedido && compra}
+  <ModalCambiarPedido
+    {compra}
+    ahora={pedidoDeAhora}
+    {comprasApi}
+    {reposicionApi}
+    alCambiar={(r) => void alCambiarPedido(r)}
+    alAnulada={alEstarAnulada}
+    alCerrar={() => (cambiandoPedido = false)}
   />
 {/if}
 

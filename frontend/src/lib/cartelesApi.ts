@@ -21,6 +21,10 @@ export interface PrecioUnidad {
   por_unidad_centavos: number
   por_100_centavos: number
   llevando: number | null
+  /** Solo en una oferta por kilo (propuesta 0130): qué va en grande, el kilo o (fiambrería) los 100 g. */
+  destacar?: 'KG' | '100' | null
+  antes_por_100_centavos?: number | null
+  ahorro_por_100_centavos?: number | null
 }
 
 export interface VigenciaCartel {

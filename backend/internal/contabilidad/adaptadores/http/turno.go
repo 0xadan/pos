@@ -133,3 +133,15 @@ func (m *manejador) efectivoEnCajon(w http.ResponseWriter, r *http.Request) {
 		EsperadoEfectivoCentavos int64 `json:"esperado_efectivo_centavos"`
 	}{esp.TurnoID, int64(esp.EsperadoEfectivoCentavos)})
 }
+
+// avisoRetiro es «Conviene hacer un retiro.» (RF-20): sí o no, sin ninguna cifra. Vedada al Cajero (shared/permisos).
+func (m *manejador) avisoRetiro(w http.ResponseWriter, r *http.Request) {
+	avisar, err := m.svc.AvisoRetiro(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		Avisar bool `json:"avisar"`
+	}{avisar})
+}

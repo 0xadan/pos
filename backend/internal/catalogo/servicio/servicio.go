@@ -30,9 +30,13 @@ const (
 	AccionPrecioPackCambiado = "PRECIO_PACK_CAMBIADO"
 	// AccionCompraAnulada: compra mal cargada que se anuló (propuesta 0067), entidad compra.
 	AccionCompraAnulada = "COMPRA_ANULADA"
+	// AccionCompraPedidoCambiado: la compra pasó a otro pedido, o a ninguno (propuesta 0136), sin PIN, entidad compra.
+	AccionCompraPedidoCambiado = "COMPRA_PEDIDO_CAMBIADO"
 	// AccionCompraCargada y AccionProductoBaja (T-NUE-91): sin PIN, entidades compra y producto.
 	AccionCompraCargada = "COMPRA_CARGADA"
 	AccionProductoBaja  = "PRODUCTO_DADO_DE_BAJA"
+	// AccionAjusteStock: el Dueño corrigió a mano el stock de un producto (propuesta 0133), sin PIN, entidad producto.
+	AccionAjusteStock = "AJUSTE_STOCK"
 	// AccionPagoReabierto: un pago de la agenda marcado pagado por error vuelve a pendiente (propuesta 0078),
 	// entidad pago_pendiente, sin PIN.
 	AccionPagoReabierto = "PAGO_PENDIENTE_REABIERTO"
@@ -48,7 +52,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionCompraCargada, AccionProductoBaja, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado, AccionPagoReabierto,
+	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionCompraPedidoCambiado, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
@@ -352,6 +356,10 @@ type Repositorio interface {
 	ContarComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) (int64, error)
 	// CerrarPedido pasa un ENVIADO a RECIBIDO o ANULADO; false si ya no es ENVIADO.
 	CerrarPedido(ctx context.Context, q db.Ejecutor, id int64, destino dominio.EstadoPedido, ahora time.Time) (bool, error)
+	// ReabrirPedido vuelve un RECIBIDO a ENVIADO; la base lo rechaza si no se le sacó una compra o no le falta nada.
+	ReabrirPedido(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	// InsertarCambioPedidoCompra anota a qué pedido pasa la compra (nil = ninguno).
+	InsertarCambioPedidoCompra(ctx context.Context, q db.Ejecutor, compraID int64, pedidoID *int64, usuarioID int64, ahora time.Time) error
 	// ComprasDePedido: compras vinculadas al pedido (sin ítems), por id.
 	ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.Compra, error)
 	// RecibidoDePedido: ítems de las compras vinculadas, en el orden en que se cargaron.
@@ -368,6 +376,8 @@ type Repositorio interface {
 	LeerControlStock(ctx context.Context, q db.Ejecutor, productoID int64) (ControlStock, error)
 	InsertarMovimientoStock(ctx context.Context, q db.Ejecutor, m dominio.MovimientoStock) (int64, error)
 	LeerAjusteStock(ctx context.Context, q db.Ejecutor, clave string) (dominio.MovimientoStock, bool, error)
+	// ListarMovimientosStock: del más nuevo al más viejo, hasta f.Limite.
+	ListarMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64, f FiltroMovimientosStock) ([]dominio.MovimientoStockVista, error)
 	ExisteMovimientoVenta(ctx context.Context, q db.Ejecutor, itemVentaID int64) (bool, error)
 	ExisteMovimientoDevolucion(ctx context.Context, q db.Ejecutor, devolucionID, itemVentaID int64) (bool, error)
 	ExisteMovimientoCompra(ctx context.Context, q db.Ejecutor, compraID, productoID int64) (bool, error)

@@ -121,3 +121,31 @@ describe('errorAjuste: un caso por código (contrato de T-PC6-04)', () => {
     expect(errorAjuste(null)).toMatchObject({ texto: MENSAJE_GENERICO })
   })
 })
+
+// RF-19 (T-NUE-137): GET /api/productos/{id}/stock/movimientos.
+describe('stockApi.movimientos', () => {
+  const M = {
+    id: 40, fecha_hora: '2026-12-24T23:15:00Z', tipo: 'VENTA', delta_milesimas: -2_000, stock_anterior_milesimas: 30_000, stock_nuevo_milesimas: 28_000,
+    usuario: 'Marta', venta_id: 3, numero_ticket: 1532, compra_id: null, compra_numero: null, proveedor: null, merma_id: null, motivo: null,
+  }
+  const P = { producto_id: 5, nombre: 'Yerba 1kg', tipo: 'NORMAL', stock_milesimas: 28_000, movimientos: [M], siguiente_antes_de_id: 40 }
+
+  it('pide todo, o sin las ventas y desde un id, y mapea la página', async () => {
+    const f = fetchFalso(respuesta(200, P), respuesta(200, { ...P, tipo: 'PESABLE', stock_milesimas: null, movimientos: [], siguiente_antes_de_id: null }))
+    const c = cliente(f)
+    expect(await c.movimientos(5, { sinVentas: false })).toEqual({
+      nombre: 'Yerba 1kg', pesable: false, stockMilesimas: 28_000, siguienteAntesDeId: 40,
+      movimientos: [{
+        id: 40, fechaHora: '2026-12-24T23:15:00Z', tipo: 'VENTA', deltaMilesimas: -2_000, stockNuevoMilesimas: 28_000,
+        usuario: 'Marta', numeroTicket: 1532, compraNumero: null, proveedor: null, motivo: null,
+      }],
+    })
+    expect(await c.movimientos(5, { sinVentas: true, antesDeId: 40 })).toMatchObject({ pesable: true, stockMilesimas: null, movimientos: [], siguienteAntesDeId: null })
+    expect(f.mock.calls.map(([u]) => String(u))).toEqual(['/api/productos/5/stock/movimientos', '/api/productos/5/stock/movimientos?sin_ventas=true&antes_de_id=40'])
+  })
+
+  it('una respuesta con números que no cierran es un error', async () => {
+    for (const malo of [{ ...P, movimientos: null }, { ...P, movimientos: [{ ...M, delta_milesimas: 1.5 }] }, { ...P, movimientos: [{ ...M, stock_nuevo_milesimas: 27_000 }] }])
+      await expect(cliente(fetchFalso(respuesta(200, malo))).movimientos(5, { sinVentas: false })).rejects.toMatchObject({ message: MENSAJE_GENERICO })
+  })
+})

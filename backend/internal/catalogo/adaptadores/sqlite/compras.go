@@ -16,7 +16,8 @@ import (
 // de la agenda ligado: PAGADA si se dijo «ya la pagué» o el pago ligado se marcó PAGADO; PENDIENTE (con su
 // vence) mientras el pago ligado sigue pendiente; sin dato si no hay o si el pago ligado se anuló.
 const columnasCompra = `id, proveedor_id, usuario_id, fecha, numero_comprobante,
-	total_centavos, origen, archivo_path, pedido_id, created_at,
+	total_centavos, origen, archivo_path, pedido_id,
+	(SELECT v.pedido_id FROM compra_pedido_vigente v WHERE v.compra_id = compra.id), created_at,
 	CASE compra.pago_estado WHEN 'PAGADA' THEN 'PAGADA' WHEN 'PENDIENTE' THEN
 		(SELECT CASE p.estado WHEN 'PENDIENTE' THEN 'PENDIENTE' WHEN 'PAGADO' THEN 'PAGADA' END
 		 FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id
@@ -34,6 +35,7 @@ func leerCompra(f escaneable) (dominio.Compra, error) {
 		c       dominio.Compra
 		numero  sql.NullString
 		archivo sql.NullString
+		elegido sql.NullInt64
 		pedido  sql.NullInt64
 		creado  string
 		pago    sql.NullString
@@ -44,7 +46,7 @@ func leerCompra(f escaneable) (dominio.Compra, error) {
 		por, en sql.NullString
 	)
 	if err := f.Scan(&c.ID, &c.ProveedorID, &c.UsuarioID, &c.Fecha, &numero,
-		&c.TotalCentavos, &c.Origen, &archivo, &pedido, &creado, &pago, &vence, &c.Anulada, &iva, &percep, &desc, &c.UsuarioNombre, &por, &en); err != nil {
+		&c.TotalCentavos, &c.Origen, &archivo, &elegido, &pedido, &creado, &pago, &vence, &c.Anulada, &iva, &percep, &desc, &c.UsuarioNombre, &por, &en); err != nil {
 		return c, err
 	}
 	c.DescuentoCentavos = enteroNulo[dinero.Centavos](desc)
@@ -59,7 +61,7 @@ func leerCompra(f escaneable) (dominio.Compra, error) {
 	}
 	c.NumeroComprobante = textoNulo(numero)
 	c.ArchivoPath = textoNulo(archivo)
-	c.PedidoID = enteroNulo[int64](pedido)
+	c.PedidoOriginalID, c.PedidoID = enteroNulo[int64](elegido), enteroNulo[int64](pedido)
 	if pago.Valid {
 		c.Pago = &dominio.PagoCompra{Estado: pago.String, Vence: textoNulo(vence)}
 	}

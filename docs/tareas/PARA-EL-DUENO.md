@@ -95,3 +95,27 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-NUE-123 Anular un cobro de cuenta (2026-12-25)
 - **Para decidir, una regla que la propuesta no nombra:** si el cliente tiene plata a favor que ya salió en la factura de otro cobro, y al anular este esa plata pasaría a una compra que ya tiene su factura, el sistema no lo anula. Dice «Primero anulá ese otro cobro.». Sin esa regla, la misma plata quedaría facturada dos veces. El aviso aparece recién al confirmar con el PIN. ¿La confirmás? (ADR 0126, punto 4)
 - **Para saber:** anular no devuelve plata por Mercado Pago ni por la terminal. Si la plata entró de verdad y hay que devolverla, se hace aparte.
+
+## T-NUE-135 Ofertas por kilo (2026-12-25)
+- **Para hacer vos:** si usás la balanza que imprime etiquetas con el importe, mandale los precios al empezar y al terminar cada oferta por kilo. La caja cobra siempre lo que dice la etiqueta.
+- **Para saber:** en los modelos de cartel que subís vos, la marca `{precio}` es siempre el precio del kilo, también en fiambrería. Si querés los 100 g en grande, el modelo tiene que usar `{precio_100g}`.
+- **Para decidir, un texto del documento maestro:** el modelo de datos (7.2) no nombra el dato nuevo de la línea del ticket, `por_importe` (si se cargó por importe o con una etiqueta que ya lo trae). ¿Lo agregamos?
+- **Falta:** la lista de precios para la balanza y el resto de CP-89 esperan a que se compre la balanza (tarea 2).
+
+## T-NUE-129 Atender a otro mientras llega la transferencia (2026-12-25)
+- **Para hacer vos:** contale a quien atiende la caja que, mientras espera una transferencia, puede tocar «Atender a otro mientras llega» o `F3`. El aviso «Retomar y cobrar» sale solo en las cuentas con «Ver cobros» prendido; en las demás, el ticket se retoma con `Q` cuando el cliente muestra la transferencia.
+
+## T-NUE-132 Comisiones de Mercado Pago (2026-12-25)
+- **Para hacer vos:** con los primeros pagos reales, compará uno de cada medio (transferencia, QR y tarjeta) con su detalle en Mercado Pago. Lo descontado que muestra Comisiones tiene que ser todo lo que te sacaron, con el IVA.
+- **Para hacer vos:** prendé «Ver los cobros» en las cuentas que cobran con QR o con el Point. Sin eso, el sistema no ve cuánto te descuentan en esos pagos y no puede avisarte.
+- **Para decidir, un texto:** si no cargaste la comisión, la ficha de la cuenta dice «la que informa Mercado Pago», como en la lámina aprobada, pero el aviso nuevo dice que no la tenés cargada. ¿Ponemos «Sin cargar» en la ficha?
+
+## T-NUE-130 Aviso de mucho efectivo (2026-12-25)
+- **Para hacer vos:** viene apagado. Después de dos o tres semanas, mirá el efectivo de los Cierres Z y elegí el monto en Configuración › Caja y teclas, «Aviso de retiro».
+- **Para hacer vos:** tocá «Salir» cuando dejás la caja. Mientras siga puesto tu nombre con el PIN, quien quede ahí ve el aviso.
+- **Para saber:** sin tu PIN puesto, Auditoría muestra que se cambió el monto del aviso y cuándo, pero no el monto.
+
+## T-NUE-124 Cobrar una deuda con el QR (2026-12-25)
+- **Para hacer vos, antes de usarlo:** un cobro real chico de una deuda con el QR de la caja. Tiene que bajar la deuda, salir una sola factura y no aparecer en Cobros recibidos.
+- **Para hacer vos:** contale a quien atiende la caja que, si queda el aviso «Entró un pago QR de… sin anotar», lo tenés que resolver con tu PIN. «Lo devolví en Mercado Pago» no devuelve la plata: primero devolvela desde Mercado Pago.
+- **Falta:** cobrar una deuda con el Point. Por ahora se anota a mano, como siempre.

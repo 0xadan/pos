@@ -33,6 +33,7 @@ export const NOMBRES: Record<string, string> = {
   fiado_plazo_dias: 'Plazo de pago del fiado (días)',
   busqueda: 'Búsqueda tolerante',
   fuentes_codigos: 'Códigos de barras',
+  efectivo_aviso_retiro_centavos: 'Aviso de retiro',
 }
 
 /** Fuentes del alta por código (RF-12, ADR 0080), en el orden en que se consultan. */

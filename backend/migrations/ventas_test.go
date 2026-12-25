@@ -138,6 +138,7 @@ func TestVentas0006_ColumnasYCheck(t *testing.T) {
 			{"costo_estimado", "INTEGER", 1, 0},
 			{"devuelto_milesimas", "INTEGER", 1, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"por_importe", "INTEGER", 1, 0}, // 0120 (T-NUE-135)
 		},
 	}
 	for tabla, quiero := range esperadas {

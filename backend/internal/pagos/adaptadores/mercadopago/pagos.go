@@ -41,8 +41,9 @@ type pagoRespuesta struct {
 	CollectorID       json.Number `json:"collector_id"`
 	ExternalReference string      `json:"external_reference"`
 	// FeeDetails se lee aparte: uno ilegible no descarta el pago (RN-26).
-	FeeDetails json.RawMessage `json:"fee_details"`
-	Order      struct {
+	FeeDetails   json.RawMessage `json:"fee_details"`
+	Installments json.RawMessage `json:"installments"`
+	Order        struct {
 		ID json.RawMessage `json:"id"`
 	} `json:"order"`
 	// Payer se lee aparte y solo por el nombre (ADR 0100): ni documento, ni correo.
@@ -240,6 +241,15 @@ func leerComision(crudo json.RawMessage) *dinero.Centavos {
 	return &total
 }
 
+// leerCuotas lee installments; ausente, ilegible o menor a 1 es 0 y no descarta el pago.
+func leerCuotas(crudo json.RawMessage) int {
+	n, err := strconv.Atoi(leerIDFlexible(crudo))
+	if err != nil {
+		return 0
+	}
+	return max(n, 0)
+}
+
 func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 	var r pagoRespuesta
 	d := json.NewDecoder(bytes.NewReader(crudo))
@@ -277,7 +287,7 @@ func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 		MedioPago: r.PaymentMethodID, Operacion: r.OperationType, Monto: monto,
 		Creado: creado.UTC(), E2EID: r.PointOfInteraction.TransactionData.E2EID, CollectorID: collector,
 		ExternalReference: r.ExternalReference, OrderID: leerIDFlexible(r.Order.ID),
-		ComisionCentavos: leerComision(r.FeeDetails),
-		NombrePagador:    leerNombrePagador(r), Medio: leerMedio(r), Devuelto: devuelto,
+		ComisionCentavos: leerComision(r.FeeDetails), Cuotas: leerCuotas(r.Installments),
+		NombrePagador: leerNombrePagador(r), Medio: leerMedio(r), Devuelto: devuelto,
 	}, true
 }

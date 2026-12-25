@@ -12,6 +12,7 @@
   import { formatearPantalla } from '../lib/dinero'
   import VentanaNotaTicket from '../components/caja/VentanaNotaTicket.svelte'
   import { recordarQuitado, sigueEnPie, type RenglonQuitado } from '../lib/deshacerQuitar'
+  import { alCambiarElDia } from '../lib/ofertasVista'
   import { crearClienteVentaExtra } from '../lib/ventaExtraApi'
   import { onDestroy, onMount, tick } from 'svelte'
   import { ponerCambiarClienteFiado } from '../components/cobro/contextoFiado'
@@ -51,6 +52,7 @@
   import ModalOperador from '../components/caja/ModalOperador.svelte'
   import ModalNotas from '../components/caja/ModalNotas.svelte'
   import ModalAvisos from '../components/salud/ModalAvisos.svelte'
+  import { avisoRetiro } from '../stores/avisoRetiro.svelte'
   import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
@@ -73,7 +75,7 @@
   import { ticketsSinCobrar } from '../lib/ticketEsperando'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonAActivar } from '../teclado/botonEnfocado'
-  import { botonesDe } from '../lib/cobroQR'
+  import { botonesDe, puedeAtenderAOtro } from '../lib/cobroQR'
   import { crearClienteCobroIntegradoCC, type CobroIntegradoCC, type DecisionTardio } from '../lib/cobroIntegradoCC'
   import { textoSinCuenta } from '../lib/cobro'
   import { contarCobrosPendientes, idsCobrosNuevos } from '../lib/cobrosRecibidos'
@@ -313,6 +315,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     },
     enfocarCodigo: () => campoCodigo?.focus(),
     enfocarCampo: () => enfocarCampo(),
+    teclaVerEspera: () => teclaEspera,
   })
 
   const busq: BusquedaCaja = crearBusquedaCaja({
@@ -379,10 +382,18 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     const v = ticket.estado.venta
     return v !== null && v.id !== ventaId && v.items.length > 0
   }
-  async function retomarDeAviso(cobroId: number, ventaId: number): Promise<void> {
-    if (modales.abierto) return
-    if (await ops.retomarDeAviso(ventaId, ocupaOtroTicket(ventaId))) cobrosRecibidos.cerrarAvisoTicket(cobroId)
+  async function retomarYCobrar(cobroId: number, ventaId: number): Promise<void> {
+    const recibido = avisosTicket.find((c) => c.id === cobroId)
+    if (modales.abierto || recibido === undefined) return
+    const falta = await ops.retomarYCobrar(recibido, ventaId, ocupaOtroTicket(ventaId))
+    if (falta === null) return
+    await tick()
+    modalCobroRef?.mostrarAviso(falta)
   }
+  // «Ticket en espera. Te avisamos…» se va con el primer producto del siguiente cliente.
+  $effect(() => {
+    if (modales.avisoBueno !== null && (ticket.estado.venta?.items.length ?? 0) > 0) modales.avisoCaja = null
+  })
 
   const itemAjustableSeleccionado = $derived.by(() => {
     const v = ticket.estado.venta
@@ -460,6 +471,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       void panel.cargar()
       void espera.cargar()
     }
+    // Las ofertas empiezan y terminan a la medianoche: con la caja abierta, el panel se vuelve a pedir al cambiar el día.
+    const cortarDia = alCambiarElDia(() => void panel.cargar())
     // T-DIS-15: antes que el lector (su oyente de captura tiene que correr primero). Sin turno, modal, menú ni cobro no actúa.
     const desinstalarFoco = instalarFocoCaja({
       activo: () => turno.estado.carga === 'abierto' && !modales.abierto && menusCaja.abiertos === 0 && !ventanaPin.abierta && !cobro.abierto && esperaQR === null && !esperaAbierta,
@@ -476,6 +489,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     return () => {
       desinstalarLector()
       desinstalarFoco()
+      cortarDia()
       cobrosRecibidos.fijarModalCobroAbierto(false)
     }
   })
@@ -610,6 +624,15 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   $effect(() => {
     saludCaja.alCambiarTurno(turno.estado.carga === 'abierto' ? (turno.estado.turno?.id ?? null) : null)
   })
+
+  // «Conviene hacer un retiro.» (RF-20, propuesta 0135): se pregunta al abrir la caja, cuando entra el Dueño, al cerrarse
+  // una ventana (cobrar, retirar, pagar: todo lo que mueve efectivo pasa por una) y al cambiar la configuración.
+  $effect(() => {
+    void avisos.configuracion
+    const c = { turnoId: conTurno ? (turno.estado.turno?.id ?? null) : null, dueno: operador.duenoVerificado, ocupada: modales.abierto }
+    untrack(() => avisoRetiro.actualizar(c))
+  })
+  onDestroy(() => avisoRetiro.actualizar({ turnoId: null, dueno: false, ocupada: false }))
 
   // Al volver la conexión en vivo se releen los features y lo que no cargó.
   let conexionPrevia = conexion.estado
@@ -1018,7 +1041,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     elegir_resultado: () => void busq.elegirResultado(),
     resultado_anterior: () => buscador.anterior(),
     resultado_siguiente: () => buscador.siguiente(),
-    enviar_espera: () => void ops.pausarTicket(),
+    enviar_espera: () => void (esperaQR !== null ? ops.atenderAOtro() : ops.pausarTicket()),
     ver_espera: () => ops.abrirEspera(),
     espera_anterior: () => espera.moverSeleccion(-1),
     espera_siguiente: () => espera.moverSeleccion(1),
@@ -1150,6 +1173,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       cobroAbierto: cobro.abierto,
       cobroPaso: cobro.paso,
       esperandoQR: esperaQR !== null,
+      puedeAtenderAOtro: esperaQR !== null && puedeAtenderAOtro(esperaQR, cobro.restoTrasTramo(esperaQR), ticket.estado.venta?.pagosParciales ?? []),
       cancelarAbierto: modales.cancelarAbierto,
       ticketConItems: (ticket.estado.venta?.items.length ?? 0) > 0,
       pagoProveedorAbierto: modales.modalCaja === 'pago_proveedor',
@@ -1251,7 +1275,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       avisosTicket={turno.estado.carga === 'abierto' ? avisosTicket : []}
       ocupaOtroTicket={(t) => ocupaOtroTicket(t.ventaId)}
       ticketDeshabilitado={modales.abierto || ops.operandoEspera}
-      onRetomarTicket={(cobroId, t) => void retomarDeAviso(cobroId, t.ventaId)}
+      onRetomarTicket={(cobroId, t) => void retomarYCobrar(cobroId, t.ventaId)}
       onCerrarTicket={(cobroId) => {
         cobrosRecibidos.cerrarAvisoTicket(cobroId)
         enfocarCampo()
@@ -1271,8 +1295,12 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
       avisoCaja={avisoActivo}
+      avisoBueno={modales.avisoBueno}
       sinPermiso={operador.estado.sinPermiso}
       nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
+      convieneRetiro={avisoRetiro.visible && conTurno && operador.duenoVerificado && !cobroOcupado}
+      onHacerRetiro={() => modales.abrirModalCaja('retiro')}
+      onCerrarRetiro={() => { avisoRetiro.cerrar(); enfocarCampo() }}
       avisosSalud={saludCaja.avisos}
       onVerAvisosSalud={() => modales.abrirAvisosSalud()}
       onCerrarSalud={() => { saludCaja.descartar(); enfocarCampo() }}
@@ -1693,6 +1721,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     articulos={ticket.estado.venta.unidades ?? null}
     onFacturar={() => void ops.alternarFacturaTicket()}
     medioInicial={cobro.medioInicial}
+    cuentaMedioInicial={cobro.cuentaInicial}
     debeDesde={debeDesdeCliente}
     onPedirQR={cobro.pedirQR}
     onPedirTransferencia={cobro.pedirTransferencia}
@@ -1712,6 +1741,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onAccion={(b) => void cobro.accionQR(b)}
     onConfirmar={(id) => void cobro.confirmarTransferencia(id)}
     onOtroMedio={(m) => void cobro.abrirModalCobro(m)}
+    onAtenderAOtro={() => void ops.atenderAOtro()}
+    teclaAtender={teclaEsperaF3}
+    avisa={cobrosRecibidos.avisaCuenta(esperaQR.cuentaCobroId)}
   />
 {:else if esperaQR && esperaQR.medio === 'POINT' && botonesDe(esperaQR).length > 0}
   <EsperaPoint

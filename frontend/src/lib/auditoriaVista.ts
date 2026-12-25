@@ -43,7 +43,9 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   PRECIO_PACK_CAMBIADO: 'Cambio de precio del pack',
   COMPRA_ANULADA: 'Compra anulada',
   COMPRA_CARGADA: 'Compra cargada',
+  COMPRA_PEDIDO_CAMBIADO: 'Pedido de la compra cambiado',
   PRODUCTO_DADO_DE_BAJA: 'Producto dado de baja',
+  AJUSTE_STOCK: 'Stock ajustado',
   CUENTA_COBRO_CONECTADA: 'Cuenta de cobro conectada',
   BACKUP_SUBIDO: 'Copia de seguridad',
   LIMITE_FIADO_CAMBIADO: 'Límite de fiado cambiado',
@@ -165,6 +167,7 @@ const ACENTOS: Readonly<Record<string, string>> = {
   autorizacion: 'Autorización',
   clave: 'Clave',
   decision: 'Decisión',
+  despues: 'Después',
 }
 
 /** Rótulo de una clave: sin `_id` ni `_centavos`; guiones a espacios y mayúscula inicial (tabla chica de acentos). */

@@ -1,7 +1,7 @@
 // Lógica pura de las comisiones por cuenta de cobro (RN-26, RN-21). T-PC5-06 tanda 2.
 // La conversión % ↔ puntos básicos es entera, sobre el texto (nada de float).
-import type { Comision, MedioComision } from './comisionesApi'
-import { parsearPuntosBasicosNoNegativo } from './dinero'
+import type { Comision, ComisionInformada, MedioComision } from './comisionesApi'
+import { formatearPantalla, parsearPuntosBasicosNoNegativo } from './dinero'
 import type { CuentaCobro } from './cuentasApi'
 
 export const ERROR_RANGO = 'La comisión va de 0 % a 100 %.'
@@ -114,6 +114,17 @@ export function fechaCorta(iso: string): string {
 export function fechaHoraCorta(iso: string): string {
   const p = partes(iso)
   return p ? `${p.day}/${p.month} ${p.hour}:${p.minute}` : iso
+}
+
+/** El bloque de arriba de la lista: qué cobra Mercado Pago, qué hay cargado y de dónde sale (RN-26). La primera frase es la del aviso de «Hoy». */
+export function textoInformada(i: ComisionInformada): { titulo: string; detalle: string } {
+  const medio = i.medio === 'TARJETA' ? `tarjeta en ${i.cuotas === null ? '1 pago' : `${i.cuotas} cuotas`}` : i.medio === 'QR' ? 'QR' : 'transferencia'
+  const cargada = i.cargadaPb === null ? 'no tenés cargada la comisión' : `tenés cargado ${textoPb(i.cargadaPb)}`
+  const recargo = i.medio === 'TARJETA' ? ' Revisá también el recargo por cuotas.' : ''
+  return {
+    titulo: `En ${medio} te cobran ${textoPb(i.promedioPb)} y ${cargada}.`,
+    detalle: `Son ${i.pagos} pagos desde el ${fechaCorta(i.desde)}: ${formatearPantalla(i.montoCentavos)} cobrados y ${formatearPantalla(i.comisionCentavos)} descontados.${recargo}`,
+  }
 }
 
 /** Para qué es la ventanita del PIN: dice cuenta, medio, porcentaje y fecha, así un «99» por «0,99» se ve antes. */

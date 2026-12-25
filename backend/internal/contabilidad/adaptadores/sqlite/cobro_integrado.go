@@ -12,7 +12,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// Cobros de cuenta con QR o Point (migración 0120).
+// Cobros de cuenta con QR o Point (migración 0123).
 
 const (
 	columnasCobroCC = `id, cliente_id, cuenta_cobro_id, medio, monto_centavos, clave_solicitud, idempotency_key, external_reference,

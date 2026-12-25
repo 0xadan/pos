@@ -64,10 +64,12 @@ type Compra struct {
 	Origen            string
 	// ArchivoPath es la foto de la boleta (relativa a la carpeta de datos); nil en la compra manual.
 	ArchivoPath *string
-	// PedidoID es el pedido ENVIADO del proveedor al que responde la compra (RF-90); nil si no hay.
-	PedidoID  *int64
-	CreatedAt time.Time
-	Items     []ItemCompra
+	// PedidoID es el pedido del proveedor al que responde hoy la compra (RF-90); nil si no hay.
+	PedidoID *int64
+	// PedidoOriginalID es el elegido al cargarla; solo al leer. Sirve para reconocer la repetición del alta.
+	PedidoOriginalID *int64
+	CreatedAt        time.Time
+	Items            []ItemCompra
 	// IVACentavos y PercepcionesCentavos van incluidos en el total; nil = sin desglose (T-NUE-35).
 	IVACentavos          *dinero.Centavos
 	PercepcionesCentavos *dinero.Centavos

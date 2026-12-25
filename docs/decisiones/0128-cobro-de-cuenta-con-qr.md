@@ -1,7 +1,7 @@
 # 0128 — Cobro de cuenta con el QR de la caja
 
 - Estado: aceptada (2026-12-25, Dueño)
-- Tarea: T-NUE-124 (propuesta 0131, auditoría D29). Solo QR y solo servidor: el Point y las pantallas van aparte
+- Tarea: T-NUE-124 (propuesta 0131, auditoría D29). Solo QR, servidor y pantalla; el Point va aparte
 - Requisitos: RF-08, RF-20, RF-21, RN-03, RN-04, RN-09, RN-12, RN-21, RN-23, RNF-08, HU-07
 - Completa: ADR 0030 y 0031 (cobro con QR y poller), ADR 0062 y 0102 (cobro de cuenta), ADR 0114 (cobros recibidos)
 
@@ -9,7 +9,7 @@
 Una deuda se cobraba con QR solo a mano: el cajero miraba el teléfono y anotaba. `intento_cobro` cuelga de una venta y es de solo agregado, así que no sirve para una deuda sin rehacerla.
 
 ## Decisión
-1. **Tabla propia, `intento_cobro_cc`** (migración 0120), con la misma máquina 7.4 y dueña en `contabilidad`. `external_reference = cuenta-{id}` (nunca choca con `venta-{id}-{intento}`) y `X-Idempotency-Key` = UUID del intento. `medio` ya admite `POINT`: el Point usa la misma tabla, el mismo servicio y el mismo puerto (`CobrosIntegrados`); hoy responde `no_disponible`.
+1. **Tabla propia, `intento_cobro_cc`** (migración 0123), con la misma máquina 7.4 y dueña en `contabilidad`. `external_reference = cuenta-{id}` (nunca choca con `venta-{id}-{intento}`) y `X-Idempotency-Key` = UUID del intento. `medio` ya admite `POINT`: el Point usa la misma tabla, el mismo servicio y el mismo puerto (`CobrosIntegrados`); hoy responde `no_disponible`.
 2. **Un cobro abierto por cuenta de cobro, contando ventas y deudas.** Lo garantizan un índice único y dos triggers cruzados; el servicio contesta antes con `cobro_en_curso`. Un cliente tampoco puede tener otro cobro ni una espera de transferencia mientras tanto.
 3. **Todo se valida al abrir** (turno, deuda, cuenta, receptor), con el cliente presente, y el tope de RN-09 queda congelado. Al llegar el pago no se valida de nuevo: la plata ya entró. Si la deuda bajó, el sobrante queda a favor (ADR 0097).
 4. **Las defensas de la venta, iguales:** el intento se guarda antes de salir a la red, sin respuesta se repite el mismo pedido con la misma clave, siempre se consulta después de cancelar, monto distinto o pago ya usado no se registra (`pago_no_coincide`), y se comparten candado por cuenta y espera ante 429. Los candados se toman **antes** de la transacción, nunca adentro.
@@ -23,7 +23,7 @@ Una deuda se cobraba con QR solo a mano: el cajero miraba el teléfono y anotaba
 ## Consecuencias
 - Toda consulta nueva que pregunte «¿este pago es de la caja?» o «¿la cuenta está ocupada?» mira `intento_cobro` e `intento_cobro_cc`.
 - Para saber si un pago de cuenta fue con Point se mira `intento_cobro_cc.pago_id`: `pago.intento_cobro_id` es solo de ventas.
-- La comisión real queda vacía, como en el QR de una venta: la orden no la trae.
+- La comisión real queda vacía, como en el QR de una venta: la orden no la trae. La que informa Mercado Pago se anota en `comision_informada` como QR, sin `intento_cobro_id`, que es solo de ventas (ADR 0127).
 
 ## Cómo se revierte
 Con `mp_integracion_enabled` apagado no se abren cobros nuevos y los abiertos se terminan de seguir. La tabla queda: explica cobros ya hechos.

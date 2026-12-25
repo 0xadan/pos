@@ -13,6 +13,7 @@
   import AumentoMasivo from '../components/productos/AumentoMasivo.svelte'
   import BalanzaImportar from '../components/productos/BalanzaImportar.svelte'
   import Genericos from '../components/productos/Genericos.svelte'
+  import MovimientosStock from '../components/productos/MovimientosStock.svelte'
   import ModalGrupoNuevo from '../components/productos/ModalGrupoNuevo.svelte'
   import FichaGrupoPrecio from '../components/productos/FichaGrupoPrecio.svelte'
   import FichaGenerico from '../components/productos/FichaGenerico.svelte'
@@ -47,7 +48,7 @@
   const gruposApi = crearClienteGruposPrecio(api)
   const audio = crearAudioWeb()
 
-  type Vista = 'lista' | 'nuevo' | 'ficha' | 'historial' | 'genericos' | 'aumento' | 'categorias' | 'sinonimos' | 'balanza' | 'grupos' | 'grupo'
+  type Vista = 'lista' | 'nuevo' | 'ficha' | 'historial' | 'movimientos' | 'genericos' | 'aumento' | 'categorias' | 'sinonimos' | 'balanza' | 'grupos' | 'grupo'
 
   const parte = $derived(ruta.partes[0])
   /** RN-21: alta y Aumento masivo son del Dueño; sin cargar (rol null) se trata como Cajero. */
@@ -70,8 +71,8 @@
             : parte === 'nuevo' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos' || parte === 'balanza'
               ? parte
               : /^[1-9][0-9]*$/.test(parte)
-                ? ruta.partes[1] === 'historial' && !soloLectura
-                  ? 'historial'
+                ? (ruta.partes[1] === 'historial' || ruta.partes[1] === 'movimientos') && !soloLectura
+                  ? ruta.partes[1]
                   : 'ficha'
                 : 'lista',
   )
@@ -324,12 +325,12 @@
 {#snippet encabezado()}
 <EncabezadoPantalla titulo="Productos" testid="cabecera-gestion" class="-mx-3 -mt-3 text-texto">
   {#snippet pestanas()}
-    {#if vista !== 'historial'}
+    {#if vista !== 'historial' && vista !== 'movimientos'}
     <Pestanas pestanas={PESTANAS} elegida={pestana} etiqueta="Secciones de Productos" testid="pestanas-productos" />
     {/if}
   {/snippet}
   {#snippet acciones()}
-    {#if soloLectura || vista === 'historial'}
+    {#if soloLectura || vista === 'historial' || vista === 'movimientos'}
       <!-- El Cajero no crea (RN-21). -->
     {:else if pestana === 'grupos'}
       <Boton icono="mas" href={hrefGestion('productos', 'grupos', 'nuevo')}>Grupo nuevo</Boton>
@@ -443,6 +444,8 @@
   </div>
 {:else if vista === 'historial'}
   <HistorialPrecio completo productoId={Number(parte)} {productosApi} nombre={nombreHistorial} soloPrecio={soloLectura} />
+{:else if vista === 'movimientos'}
+  {#key parte}<MovimientosStock productoId={Number(parte)} />{/key}
 {:else if vista === 'grupos' || vista === 'grupo'}
   <div class="flex min-h-0 flex-1 gap-3" data-testid="grupos-con-panel">
     <ListaGruposPrecio bind:this={listaGrupos} {gruposApi} elegidoId={grupoId} alContar={(n) => (totalGrupos = n)} alCrearSugerido={crearSugerido} />

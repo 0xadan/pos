@@ -1,4 +1,4 @@
-// RN-03 RN-12 7.2 7.4 (T-NUE-124, propuesta 0131, 0120): el cobro de cuenta con QR o Point.
+// RN-03 RN-12 7.2 7.4 (T-NUE-124, propuesta 0131, 0123): el cobro de cuenta con QR o Point.
 package migrations_test
 
 import (
@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestMigracion0120_IntentoCobroCC(t *testing.T) {
+func TestMigracion0123_IntentoCobroCC(t *testing.T) {
 	b := abrir(t)
 	usuario := nuevoUsuario(t, b)
 	caja := cajaPC(t, b)

@@ -67,6 +67,8 @@ export interface PropsModalCobro {
   onFacturar?: () => void
   /** Medio con el que abrir (desde una espera terminada sin pago); null = Efectivo. */
   medioInicial?: MedioPago | null
+  /** Cuenta de `medioInicial` (la de la transferencia que llegó, RF-80); null = la que se propone siempre. */
+  cuentaMedioInicial?: number | null
   /** RF-86: desde cuándo debe el cliente del fiado (ISO). */
   debeDesde?: string | null
 }

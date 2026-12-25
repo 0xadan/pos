@@ -88,6 +88,23 @@ export interface RespuestaRevision {
 /** Compra recién guardada, con las alertas de costo que calculó el backend. */
 export type CompraGuardada = Compra & { alertasCosto: RevisionCosto[] }
 
+/** Cómo quedó uno de los dos pedidos al cambiar el de una compra (RF-90). */
+export interface PedidoDeCompra {
+  id: number
+  /** Instante UTC. */
+  enviadoEn: string
+  estado: 'ENVIADO' | 'RECIBIDO' | 'ANULADO'
+  /** Estaba recibido y volvió a «Enviado» porque sin esta compra le faltan productos. */
+  reabierto: boolean
+}
+
+export interface CambioPedidoCompra {
+  compra: Compra
+  /** null = sin pedido. */
+  anterior: PedidoDeCompra | null
+  nuevo: PedidoDeCompra | null
+}
+
 export interface ClienteCompras {
   listar(f?: FiltroCompras): Promise<Compra[]>
   ver(id: number): Promise<Compra>
@@ -96,6 +113,8 @@ export interface ClienteCompras {
   /** POST /api/compras/{id}/aplicar-precios: cambia de una vez el precio de venta de los productos tildados (RF-72). */
   /** POST /api/compras/{id}/anular: devuelve la compra anulada. 409 `compra_anulada` si ya lo estaba. */
   anular(id: number): Promise<Compra>
+  /** POST /api/compras/{id}/pedido: la une a otro pedido enviado, o a ninguno (null). Repetirlo no cambia nada. */
+  cambiarPedido(id: number, pedidoId: number | null): Promise<CambioPedidoCompra>
   aplicarPrecios(compraId: number, precios: readonly { productoId: number; precioCentavos: number }[]): Promise<{ cambiados: number }>
 }
 
@@ -208,6 +227,13 @@ function mapearPagoCompra(v: unknown): PagoCompra | null {
   return { estado: o.estado, vence: typeof o.vence === 'string' && o.vence !== '' ? o.vence : null }
 }
 
+function mapearPedidoDeCompra(v: unknown): PedidoDeCompra | null {
+  if (v === null) return null
+  const o = obj(v)
+  if (o.estado !== 'ENVIADO' && o.estado !== 'RECIBIDO' && o.estado !== 'ANULADO') throw invalido()
+  return { id: entero(o.id), enviadoEn: texto(o.enviado_en), estado: o.estado, reabierto: logico(o.reabierto) }
+}
+
 const mapear = mapearCompra
 
 export function crearClienteCompras(api: Api): ClienteCompras {
@@ -236,6 +262,10 @@ export function crearClienteCompras(api: Api): ClienteCompras {
     },
     async anular(id) {
       return mapear(await api.pedir<unknown>('POST', `/api/compras/${id}/anular`, {}))
+    },
+    async cambiarPedido(id, pedidoId) {
+      const o = obj(await api.pedir<unknown>('POST', `/api/compras/${id}/pedido`, { pedido_id: pedidoId }))
+      return { compra: mapear(o.compra), anterior: mapearPedidoDeCompra(o.pedido_anterior), nuevo: mapearPedidoDeCompra(o.pedido_nuevo) }
     },
     async aplicarPrecios(compraId, precios) {
       const cuerpo = { precios: precios.map((p) => ({ producto_id: p.productoId, precio_centavos: p.precioCentavos })) }

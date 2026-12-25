@@ -450,3 +450,23 @@ func TestBuscarPagos_Devuelto(t *testing.T) {
 		}
 	}
 }
+
+// RN-26 (T-NUE-132): las cuotas salen de la misma respuesta; ausentes o ilegibles = 0 y el pago se conserva.
+func TestBuscarPagos_Cuotas(t *testing.T) {
+	const fila = `{"id":%d,"status":"approved","status_detail":"accredited","transaction_amount":13000,%s"date_created":"2026-12-09T12:04:00.000-03:00"}`
+	filas := []string{}
+	for i, campo := range []string{"", `"installments":1,`, `"installments":6,`, `"installments":"3",`, `"installments":"x",`, `"installments":-2,`, `"installments":{},`} {
+		filas = append(filas, fmt.Sprintf(fila, i+1, campo))
+	}
+	cuerpo := `{"paging":{"total":7},"results":[` + strings.Join(filas, ",") + `]}`
+	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cuerpo)) }, time.Second)
+	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
+	if err != nil || len(pagos) != 7 {
+		t.Fatalf("pagos = %+v, %v", pagos, err)
+	}
+	for i, quiero := range []int{0, 1, 6, 3, 0, 0, 0} {
+		if pagos[i].Cuotas != quiero {
+			t.Errorf("pago %d: cuotas = %d; quiero %d", pagos[i].ID, pagos[i].Cuotas, quiero)
+		}
+	}
+}

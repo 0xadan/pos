@@ -97,6 +97,23 @@ func TestCobroDeCuentaConQR_NoEntraEnCobrosRecibidos(t *testing.T) {
 	}
 }
 
+// RN-26 (ADR 0127 y 0128): la comisión del QR de una deuda se anota como QR, aunque Mercado Pago lo muestre como transferencia.
+func TestCobroDeCuentaConQR_ComisionInformada(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	e.conCobroQR()
+	m := e.cliente("Marta G.")
+	e.fiar(m, 900, montoFiado, false)
+	v := e.cobrarConQR(m, montoFiado)
+	e.vueltaQR(11 * time.Second)
+	p := pagoQR(101, montoFiado, e.reloj.Ahora(), v.ReferenciaExterna, v.OrdenID)
+	fee := dinero.Centavos(100)
+	p.ComisionCentavos = &fee
+	e.llega(p)
+	if n := e.n(`SELECT count(*) FROM comision_informada WHERE medio = 'QR' AND intento_cobro_id IS NULL`); n != 1 {
+		t.Errorf("comisiones anotadas como QR = %d; quiero 1", n)
+	}
+}
+
 // Un cobro que ya estaba en Cobros recibidos con el mismo ID externo no se factura solo, ni a mano, ni se ofrece para unir.
 func TestCobroDeCuentaConQR_YaRecibido(t *testing.T) {
 	e := nuevoEntornoCierre(t)

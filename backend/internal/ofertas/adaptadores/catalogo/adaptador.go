@@ -36,7 +36,7 @@ func (a *Adaptador) ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids 
 			continue
 		}
 		p := pv.Producto
-		it := dominio.ItemOferta{ProductoID: p.ID, Nombre: p.Nombre, CostoCentavos: p.CostoCentavos, CostoReal: p.CostoReal}
+		it := dominio.ItemOferta{ProductoID: p.ID, Nombre: p.Nombre, CostoCentavos: p.CostoCentavos, CostoReal: p.CostoReal, RubroNombre: pv.RubroNombre}
 		switch p.Tipo {
 		case catdominio.TipoNormal:
 			it.TipoProducto = dominio.TipoProductoNormal

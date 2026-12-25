@@ -527,12 +527,12 @@ export function pedidoConfirmarBoleta(
 
 /**
  * Con la misma clave el backend devuelve la compra anterior (200): dice si es la que se acaba de mandar. Compara
- * proveedor, fecha, número y, por producto, cantidad, costo unitario y unidades por pack; no mira el orden.
+ * proveedor, fecha, número y, por producto, cantidad, costo unitario y unidades por pack; no mira el orden ni
+ * el pedido: el que vuelve es el de ahora, que pudo cambiar después (propuesta 0136); si no es el original, da 409.
  */
 export function esLaMismaConfirmacion(pedido: Record<string, unknown>, c: Compra): boolean {
   if (pedido.proveedor_id !== c.proveedorId || pedido.fecha !== c.fecha) return false
   if (((pedido.numero_comprobante as string | null) ?? '') !== (c.numeroComprobante ?? '')) return false
-  if (((pedido.pedido_id as number | null | undefined) ?? null) !== c.pedidoId) return false
   const enviadas = pedido.lineas as Record<string, number | string>[]
   if (enviadas.length !== c.items.length) return false
   const guardados = new Map(c.items.map((i) => [i.productoId, i]))

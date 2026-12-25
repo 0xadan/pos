@@ -532,7 +532,7 @@ func TestOfertas_ValidacionYSimulador(t *testing.T) {
 		msg    string
 	}{
 		{"producto inexistente", func() servicio.PedidoOferta { p := e.combo(230000); p.Items[1].ProductoID = 9999; return p }, "Ese producto no existe o está dado de baja."},
-		{"pesable en combo", func() servicio.PedidoOferta { p := e.combo(230000); p.Items[1].ProductoID = e.cheddar; return p }, "Los productos por peso solo van en una venta cruzada."},
+		{"pesable en combo", func() servicio.PedidoOferta { p := e.combo(230000); p.Items[1].ProductoID = e.cheddar; return p }, "Los productos por peso solo van en una oferta de precio o en una venta cruzada."},
 		{"sin título", func() servicio.PedidoOferta { p := e.combo(230000); p.Titulo = " "; return p }, "Poné un título."},
 		{"margen fuera de rango", func() servicio.PedidoOferta {
 			p := e.combo(230000)

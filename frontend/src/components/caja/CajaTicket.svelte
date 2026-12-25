@@ -6,7 +6,7 @@
   import type { Snippet } from 'svelte'
   import { formatearKg, formatearPantalla } from '../../lib/dinero'
   import { type ItemTicket, type VentaTicket } from '../../lib/ticket'
-  import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, ordenarTicket } from '../../lib/lineaTicket'
+  import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, llevaOferta, ordenarTicket } from '../../lib/lineaTicket'
   import { textoResumenUltima, textoUltimaVenta, type DatosUltimaVenta } from '../../lib/ultimaVenta'
   import { textoVentaCobrada } from '../../lib/cobroQR'
   import Boton from '../base/Boton.svelte'
@@ -241,6 +241,7 @@
                 <span class="flex min-w-0 flex-1 items-center gap-1.5 {destacado ? 'font-bold' : 'font-medium'}">
                   <span data-testid="item-nombre" class="truncate" title={it.descripcion}>{it.descripcion}</span>
                   {#if detalle}<span data-testid="item-detalle" class="shrink-0 text-detalle font-normal text-tinta-suave">{detalle}</span>{/if}
+                  {#if llevaOferta(it, items)}<span data-testid="item-oferta" class="shrink-0 rounded-etiqueta border border-azul bg-superficie px-1.5 text-minimo font-bold text-azul">Oferta</span>{/if}
                   {#if INSIGNIAS[it.tipo]}<span class="shrink-0 rounded-etiqueta border border-borde-control px-1 text-minimo font-bold text-tinta-suave">{INSIGNIAS[it.tipo]}</span>{/if}
                 </span>
                 {#if destacado && controlesLinea(it) === 'pasos'}

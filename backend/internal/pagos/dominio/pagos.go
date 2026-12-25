@@ -27,6 +27,7 @@ type PagoMP struct {
 	// ComisionCentavos es la comisión que MP le cobra al vendedor (fee_details
 	// con fee_payer collector, RN-26). nil = MP no la informó o no se entiende.
 	ComisionCentavos *dinero.Centavos
+	Cuotas           int // las del pago; 0 = no las informó
 	// NombrePagador es «Juan P.» (ver NombreCorto) y Medio "qr" o "point"; "" si Mercado Pago no lo informa. El nombre
 	// nunca va a los logs ni al asistente de IA (ADR 0100).
 	NombrePagador string

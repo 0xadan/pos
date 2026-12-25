@@ -1,4 +1,4 @@
--- 0120_intento_cobro_cc: cobro de cuenta corriente con QR o Point (T-NUE-124, propuesta 0131, RN-03, 7.2, 7.4).
+-- 0123_intento_cobro_cc: cobro de cuenta corriente con QR o Point (T-NUE-124, propuesta 0131, RN-03, 7.2, 7.4).
 -- Los estados y pasos son los de intento_cobro; va aparte porque no tiene venta. Registro de solo agregado.
 CREATE TABLE intento_cobro_cc (
 	id                     INTEGER PRIMARY KEY CHECK (id > 0),

@@ -99,7 +99,7 @@ test('cajaTicketsMismoTotal: dos en espera y el abierto por $3.500, con los dos 
     await expect(aviso).toBeVisible({ timeout: 20_000 })
     const retomar = aviso.getByTestId('aviso-ticket-retomar')
     await expect(retomar).toHaveCount(2)
-    await expect(retomar.first()).toContainText(/Dejar este en espera y retomar el de las \d{2}:\d{2} · \$3\.500/)
+    await expect(retomar.first()).toContainText(/Dejar este en espera y cobrar el de las \d{2}:\d{2} · \$3\.500/)
     await expect(page.locator('#campo-codigo')).toBeFocused()
 
     await page.goto('/#/cobros-recibidos')

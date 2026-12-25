@@ -3,5 +3,8 @@
   "margen_bajo_pb": 1000,
   "gancho_ticket_factor_pb": 13000,
   "frecuencia_corte_pb": 2000,
-  "inmovilizado_alta_dias": 60
+  "inmovilizado_alta_dias": 60,
+  "comision_aviso_dias": 30,
+  "comision_aviso_pagos": 10,
+  "comision_aviso_pb": 10
 }

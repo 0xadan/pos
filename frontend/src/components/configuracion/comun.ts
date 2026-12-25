@@ -39,6 +39,8 @@ export interface Acompanante {
   hayCambios?(): boolean
   /** Valida y devuelve lo que cambia; `'invalido'` si algo no está bien (el aviso queda en su tarjeta). */
   preparar(): ParteGuardado | 'invalido'
+  /** Qué hay que revisar después de un `'invalido'`, nombrando el dato («Revisá el monto de «Aviso de retiro».»). */
+  revisar(): string
   /** Muestra el resultado del guardado compartido. */
   terminar(estado: string, error: string): void
 }

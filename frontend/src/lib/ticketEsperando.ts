@@ -32,6 +32,20 @@ export function ticketsSinCobrar(tickets: readonly TicketEsperando[] | undefined
   return (tickets ?? []).filter((t) => t.estado === undefined || t.estado === 'Pausada' || t.estado === 'EnCurso' || t.estado === 'EsperandoPago')
 }
 
+/** Renglón que confirma «Atender a otro mientras llega» (RF-08): `avisa` = la cuenta tiene «Ver cobros» prendido. */
+export function textoTicketEnEspera(avisa: boolean, teclaVerEspera: string): { titulo: string; texto: string } {
+  return {
+    titulo: 'Ticket en espera.',
+    texto: avisa ? 'Te avisamos cuando llegue la transferencia.' : `Cuando te muestre la transferencia, retomalo con ${teclaVerEspera}.`,
+  }
+}
+
+/** Botón del aviso (RF-80): con otro ticket abierto, ese queda en espera. `elegir`: hay más de uno para elegir. */
+export function textoRetomarYCobrar(t: Pick<TicketEsperando, 'hora' | 'totalCentavos'>, ocupaOtro: boolean, elegir: boolean): string {
+  const que = ocupaOtro ? 'Dejar este en espera y cobrar' : 'Retomar y cobrar'
+  return elegir ? `${que} el de las ${horaTicket(t.hora)} · ${formatearPantalla(t.totalCentavos)}` : que
+}
+
 /** «Llegaron $8.500 por transferencia.» (negrita) y «Coincide con el ticket en espera de las 11:20.» (suave). */
 export function textoAvisoTicket(montoCentavos: number, tickets: readonly TicketEsperando[]): { titulo: string; texto: string } {
   const titulo = `Llegaron ${formatearPantalla(montoCentavos)} por transferencia.`
