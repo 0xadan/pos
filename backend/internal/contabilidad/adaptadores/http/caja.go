@@ -194,7 +194,9 @@ type previaSalida struct {
 	ContadoEfectivoCentavos  int64         `json:"contado_efectivo_centavos"`
 	DiferenciaCentavos       int64         `json:"diferencia_centavos"`
 	TicketsEnEspera          int           `json:"tickets_en_espera"`
-	Avisos                   []avisoSalida `json:"avisos"`
+	// Cobros de cuenta que esperan una transferencia, sin confirmar.
+	EsperasCuenta []esperaCuentaSalida `json:"esperas_cuenta"`
+	Avisos        []avisoSalida        `json:"avisos"`
 }
 
 func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +224,7 @@ func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, previaSalida{
 		Resumen: salidaResumen(p.Resumen), EsperadoEfectivoCentavos: int64(p.EsperadoCentavos),
 		ContadoEfectivoCentavos: int64(p.ContadoCentavos), DiferenciaCentavos: int64(p.DiferenciaCentavos),
-		TicketsEnEspera: p.TicketsEnEspera, Avisos: salidaAvisos(p.Avisos),
+		TicketsEnEspera: p.TicketsEnEspera, EsperasCuenta: salidaEsperasCuenta(p.EsperasCuenta), Avisos: salidaAvisos(p.Avisos),
 	})
 }
 

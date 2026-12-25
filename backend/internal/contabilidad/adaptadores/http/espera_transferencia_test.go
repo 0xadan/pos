@@ -26,6 +26,7 @@ type transfFalsas struct {
 	// enMP, si está, pasa por el filtro de fechas real de pagos.
 	enMP         []pagosdominio.PagoMP
 	desde, hasta time.Time // última ventana pedida
+	usadas       map[string]bool
 }
 
 func (f *transfFalsas) Cuenta(context.Context, db.Ejecutor, int64) error { return nil }
@@ -44,6 +45,9 @@ func (f *transfFalsas) Buscar(_ context.Context, _ int64, monto dinero.Centavos,
 }
 
 func (f *transfFalsas) Usada(ctx context.Context, q db.Ejecutor, id string) (bool, error) {
+	if f.usadas[id] {
+		return true, nil
+	}
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM pago WHERE id_externo = ?`, id).Scan(&n)
 	return n > 0, err
@@ -272,5 +276,82 @@ func TestEsperaTransferencia_ElPollerNoBorraLoEncontradoFueraDeLaVentana(t *test
 	v := leerEsperaJSON(t, a.get(a.transferencia("")))
 	if f.llamadas != 1 || len(v.Espera.Candidatas) != 1 || v.Espera.Candidatas[0].ID != 510 {
 		t.Errorf("llamadas %d, candidatas %+v", f.llamadas, v.Espera.Candidatas)
+	}
+}
+
+type avisadorFalso struct{ tipos, datos []string }
+
+func (f *avisadorFalso) Publicar(tipo string, datos any) error {
+	b, err := json.Marshal(datos)
+	f.tipos, f.datos = append(f.tipos, tipo), append(f.datos, string(b))
+	return err
+}
+
+// RF-08, RF-20, RF-21, CP-06 (I10): la transferencia que llega con la ventana cerrada se avisa por WebSocket (sin decir de
+// quién es), queda en la lista de esperas y figura en la vista previa del Cierre Z hasta que se confirma.
+func TestEsperaTransferencia_LoQueLlegaSeAvisaYFiguraEnElCierre(t *testing.T) {
+	a, f := conTransferencias(t, true)
+	av := &avisadorFalso{}
+	a.svc.ConAvisadorEsperas(av)
+	lista := func() string { return string(a.get("/api/clientes/transferencias").quiere(t, http.StatusOK).cuerpo) }
+	previa := func() string {
+		r := a.post("/api/caja/turno/cierre-z/previa", `{"contado_efectivo_centavos":2000000}`).quiere(t, http.StatusOK)
+		var p struct {
+			Esperas json.RawMessage `json:"esperas_cuenta"`
+		}
+		if err := json.Unmarshal(r.cuerpo, &p); err != nil {
+			t.Fatal(err)
+		}
+		return `{"esperas":` + string(p.Esperas) + `}`
+	}
+	quiere := func(momento, quiero string) {
+		t.Helper()
+		for nombre, tengo := range map[string]string{"lista": lista(), "previa": previa()} {
+			if strings.TrimSpace(tengo) != quiero {
+				t.Errorf("%s, %s = %s; quiero %s", momento, nombre, tengo, quiero)
+			}
+		}
+	}
+	nada := `{"esperas":[]}`
+	quiere("sin esperas", nada)
+
+	e := leerEsperaJSON(t, a.esperar("e-1", 500_000).quiere(t, http.StatusCreated))
+	var nombre string
+	if err := a.base.Escritor().QueryRowContext(t.Context(), `SELECT nombre FROM cliente WHERE id = ?`, a.cliente).Scan(&nombre); err != nil {
+		t.Fatal(err)
+	}
+	fila := func(llego bool) string {
+		return fmt.Sprintf(`{"esperas":[{"espera_id":%d,"cliente_id":%d,"cliente_nombre":%q,"monto_centavos":500000,"llego":%t}]}`,
+			e.Espera.ID, a.cliente, nombre, llego)
+	}
+	a.vuelta()
+	if len(av.tipos) != 0 {
+		t.Errorf("todavía no llegó nada: %v", av.tipos)
+	}
+	quiere("esperando", fila(false))
+
+	f.pagos = []contabilidaddominio.TransferenciaCC{{ID: 777, MontoCentavos: 500_000, Creado: apertura}}
+	a.vuelta()
+	a.vuelta() // la misma no se avisa dos veces
+	if len(av.tipos) != 1 || av.tipos[0] != "esperas_cuenta_cambio" || av.datos[0] != "{}" {
+		t.Fatalf("avisos = %v %v", av.tipos, av.datos)
+	}
+	// Con la ventana de búsqueda vencida sigue a la vista.
+	a.rel.Avanzar(time.Hour)
+	quiere("llegó", fila(true))
+
+	a.post(a.transferencia(fmt.Sprintf("/%d/confirmar", e.Espera.ID)), `{"pago_mp_id":777}`).quiere(t, http.StatusCreated)
+	quiere("confirmada", nada)
+}
+
+// I10, RN-12: si esa transferencia se usó en otro cobro, la espera deja de decir que llegó.
+func TestEsperaTransferencia_LaUsadaEnOtroCobroNoFiguraComoLlegada(t *testing.T) {
+	a, f := conTransferencias(t, true)
+	a.esperar("e-1", 500_000).quiere(t, http.StatusCreated)
+	f.pagos = []contabilidaddominio.TransferenciaCC{{ID: 777, MontoCentavos: 500_000, Creado: apertura}}
+	a.vuelta()
+	f.usadas = map[string]bool{"mp:777": true}
+	if r := a.get("/api/clientes/transferencias").quiere(t, http.StatusOK); !strings.Contains(string(r.cuerpo), `"llego":false`) {
+		t.Errorf("lista = %s", r.cuerpo)
 	}
 }

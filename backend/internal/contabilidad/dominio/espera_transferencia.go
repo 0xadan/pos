@@ -64,6 +64,14 @@ type EsperaTransferencia struct {
 	PagoID                       *int64
 }
 
+// EsperaDeCuenta es una espera abierta como se lista en la caja y en el Cierre Z: sin nada de quien pagó.
+type EsperaDeCuenta struct {
+	EsperaID, ClienteID int64
+	ClienteNombre       string
+	MontoCentavos       dinero.Centavos
+	Llego               bool // hay al menos una transferencia sin usar para confirmar
+}
+
 // HastaBuscarDeNuevo es hasta dónde busca «Buscar de nuevo»: el momento en que se toca, con el tope y nunca antes de que
 // venza la ventana de RN-03.
 func (e EsperaTransferencia) HastaBuscarDeNuevo(ahora time.Time) time.Time {

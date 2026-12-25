@@ -53,7 +53,9 @@ type transferencias struct {
 	coord  CoordinadorMP
 	config func() ConfigTransferencia
 
-	mu     sync.Mutex
+	mu       sync.Mutex
+	avisador AvisadorEsperas // nil = sin aviso
+
 	avisos map[int64]string    // esperas cuya última búsqueda no salió bien
 	ultima map[int64]time.Time // última búsqueda de cada espera
 }
@@ -61,6 +63,23 @@ type transferencias struct {
 // ConTransferencias conecta «Esperar transferencia» del cobro de cuenta.
 func (s *Servicio) ConTransferencias(p TransferenciasCC, c CoordinadorMP, config func() ConfigTransferencia) *Servicio {
 	s.transf = &transferencias{puerto: p, coord: c, config: config, avisos: map[int64]string{}, ultima: map[int64]time.Time{}}
+	return s
+}
+
+// AvisoEsperasCuenta es el evento de WebSocket: cambió lo que llegó para alguna espera. Va sin datos (ni cliente ni
+// quién pagó); la pantalla relee EsperasCuenta.
+const AvisoEsperasCuenta = "esperas_cuenta_cambio"
+
+// AvisadorEsperas publica eventos en tiempo real por WebSocket.
+type AvisadorEsperas interface {
+	Publicar(tipo string, datos any) error
+}
+
+// ConAvisadorEsperas conecta el aviso de que llegó una transferencia. Va después de ConTransferencias.
+func (s *Servicio) ConAvisadorEsperas(a AvisadorEsperas) *Servicio {
+	if s.transf != nil {
+		s.transf.avisador = a
+	}
 	return s
 }
 
@@ -208,6 +227,54 @@ func (s *Servicio) EsperaDelCliente(ctx context.Context, clienteID int64) (Vista
 		return VistaEspera{}, false, err
 	}
 	return s.vistaEspera(e), true, nil
+}
+
+// EsperasCuenta lista los cobros de cuenta que siguen esperando una transferencia, para avisar en la caja lo que llegó.
+func (s *Servicio) EsperasCuenta(ctx context.Context) (out []dominio.EsperaDeCuenta, err error) {
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		out, err = s.esperasCuenta(ctx, q)
+		return err
+	})
+	return out, err
+}
+
+func (s *Servicio) esperasCuenta(ctx context.Context, q db.Ejecutor) ([]dominio.EsperaDeCuenta, error) {
+	if s.transf == nil {
+		return nil, nil
+	}
+	abiertas, err := s.repo.EsperasAbiertas(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var out []dominio.EsperaDeCuenta
+	for _, e := range abiertas {
+		cli, err := s.repo.ObtenerClientePorID(ctx, q, e.ClienteID)
+		if err != nil {
+			return nil, err
+		}
+		libres, err := s.sinUsar(ctx, q, e.Candidatas)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, dominio.EsperaDeCuenta{EsperaID: e.ID, ClienteID: e.ClienteID, ClienteNombre: cli.Nombre,
+			MontoCentavos: e.MontoCentavos, Llego: len(libres) > 0})
+	}
+	return out, nil
+}
+
+// sinUsar deja las transferencias que todavía no están en el registro (RN-12).
+func (s *Servicio) sinUsar(ctx context.Context, q db.Ejecutor, todas []dominio.TransferenciaCC) ([]dominio.TransferenciaCC, error) {
+	var libres []dominio.TransferenciaCC
+	for _, c := range todas {
+		usada, err := s.transf.puerto.Usada(ctx, q, dominio.IDExternoMP(c.ID))
+		if err != nil {
+			return nil, err
+		}
+		if !usada {
+			libres = append(libres, c)
+		}
+	}
+	return libres, nil
 }
 
 func (s *Servicio) esperaDe(ctx context.Context, q db.Ejecutor, clienteID, esperaID int64) (dominio.EsperaTransferencia, error) {
@@ -416,7 +483,9 @@ func (s *Servicio) buscarEspera(ctx context.Context, e dominio.EsperaTransferenc
 	}
 	t.coord.RegistrarExito(e.CuentaCobroID)
 	t.avisar(e.ID, "")
-	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	cambio := false
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		cambio = false
 		actual, ok, err := s.repo.EsperaPorID(ctx, tx, e.ID)
 		if err != nil || !ok || actual.Estado != dominio.EsperaAbierta {
 			return err
@@ -424,21 +493,20 @@ func (s *Servicio) buscarEspera(ctx context.Context, e dominio.EsperaTransferenc
 		// Lo que encontró «Buscar de nuevo» más allá de esta ventana se conserva: esta búsqueda no lo miró.
 		todas := append(slices.DeleteFunc(slices.Clone(actual.Candidatas),
 			func(c dominio.TransferenciaCC) bool { return !c.Creado.After(hasta) }), encontradas...)
-		var libres []dominio.TransferenciaCC
-		for _, c := range todas {
-			usada, err := t.puerto.Usada(ctx, tx, dominio.IDExternoMP(c.ID))
-			if err != nil {
-				return err
-			}
-			if !usada {
-				libres = append(libres, c)
-			}
+		libres, err := s.sinUsar(ctx, tx, todas)
+		if err != nil {
+			return err
 		}
 		if slices.EqualFunc(actual.Candidatas, libres, func(a, b dominio.TransferenciaCC) bool { return a.ID == b.ID }) {
 			return nil
 		}
+		cambio = true
 		return s.repo.GuardarCandidatas(ctx, tx, e.ID, libres)
 	})
+	if err == nil && cambio && t.avisador != nil {
+		_ = t.avisador.Publicar(AvisoEsperasCuenta, struct{}{}) // si no llega, la caja lo relee al reconectar
+	}
+	return err
 }
 
 func (t *transferencias) avisar(id int64, aviso string) {

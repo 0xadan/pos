@@ -313,3 +313,47 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
     await limpiar(page, id)
   }
 })
+
+// RF-08 RF-20 RF-21 (I10, ADR 0102): la transferencia de una deuda llega con la ventana cerrada. La caja avisa, el Cierre Z
+// la lista y desde los dos se abre el cobro en ese cliente, aunque haya otro deudor o un ticket sin cliente.
+test('transferenciaCuenta_I10: aviso en la caja, Cierre Z y confirmar', async ({ page }) => {
+  test.setTimeout(120_000)
+  const id = await preparar(page, 'TEST-transf-una')
+  const nombre = `Rosa Cuenta ${Date.now()}`
+  const alta = async (n: string, saldo: number): Promise<number> => {
+    const r = await page.request.post('/api/clientes', con({ nombre: n, telefono: null, doc_nro: null, limite_centavos: 0, saldo_inicial_centavos: saldo }))
+    return ((await r.json()) as { cliente: { id: number } }).cliente.id
+  }
+  try {
+    await alta(`Otro ${nombre}`, 900_000)
+    const cliente = await alta(nombre, 120_000)
+    const e = await page.request.post(`/api/clientes/${cliente}/transferencia`, con({ clave_solicitud: `i10-${Date.now()}`, monto_centavos: 120_000, cuenta_cobro_id: id }))
+    expect(e.status(), await e.text()).toBe(201)
+
+    const aviso = page.getByTestId('aviso-cuenta-transferencia').filter({ hasText: nombre })
+    await expect(aviso).toContainText(`Llegó una transferencia para la cuenta de ${nombre}: confirmala.`, { timeout: 30_000 })
+    await expect(aviso).toContainText('$1.200')
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/i10-caja.png` })
+    const v = page.getByTestId('ventana-cobro-cc')
+    await aviso.getByTestId('aviso-cuenta-abrir').click()
+    await expect(v).toContainText(`Cobrar a ${nombre}`)
+    await expect(v.getByTestId('cc-espera-confirmar')).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await expect(v).toHaveCount(0)
+
+    await page.keyboard.press('z')
+    await page.getByRole('dialog').getByTestId('conteo-confirmar').click()
+    const linea = page.getByTestId('cierre-aviso-cuenta').filter({ hasText: nombre })
+    await expect(linea).toContainText('confirmala')
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/i10-z.png` })
+    await linea.getByRole('button', { name: 'Ir al cobro' }).click()
+    await expect(v).toContainText(`Cobrar a ${nombre}`)
+    await v.getByTestId('cc-espera-confirmar').click()
+    await expect(v).toContainText('Cobro registrado')
+    await page.keyboard.press('Escape')
+    await expect(v).toHaveCount(0)
+    await expect(aviso).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})

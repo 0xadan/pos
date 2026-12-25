@@ -5,7 +5,7 @@
   // (arqueo ciego). Enter / ↓ pasan a la fila siguiente, ↑ a la anterior; Enter en la última (o el botón) pide la
   // previa con lo contado y el detalle (N6).
   // Paso 2: F2 → «Resultado del arqueo» (lo contado queda anotado, T-NUE-24), Enter o Esc cierran. Z → resumen,
-  // «Para revisar antes de cerrar» (tickets en espera que se cancelan, lotes de tarjeta, avisos de salud), nota del
+  // «Para revisar antes de cerrar» (tickets en espera que se cancelan, transferencias de cuentas sin confirmar, lotes de tarjeta, avisos de salud), nota del
   // cierre, «Imprimir sin cerrar» (cierre X) y «Cerrar el turno» (solo el botón: Enter no cierra, T-PC6-14). Esc vuelve
   // al conteo. Antes de cerrar se ven las facturas de cobros de Mercado Pago que salen con el cierre (RN-23, ADR
   // 0114); si esa vista falla se avisa y se puede cerrar igual. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar». Al cerrar queda
@@ -43,6 +43,7 @@
     onEnviandoChange,
     onCerrar,
     onVerTickets,
+    onVerCuenta,
   }: {
     modo: 'declaracion' | 'cierre_z'
     onCerrado?: (r: ResultadoCierreZ) => void
@@ -50,6 +51,8 @@
     onCerrar: () => void
     /** «Ver los tickets» en espera: cierra este modal y abre la lista (solo Z). */
     onVerTickets?: () => void
+    /** «Ir al cobro» de una transferencia esperada: cierra este modal y abre el cobro de cuenta de ese cliente (solo Z). */
+    onVerCuenta?: (clienteId: number) => void
   } = $props()
 
   const caja = crearClienteCaja(api)
@@ -125,8 +128,9 @@
   const idTitulo = $derived(modo === 'cierre_z' ? 'titulo-cierre-z' : 'titulo-declaracion')
   const partesEspera = $derived(modo === 'cierre_z' ? textoTicketsACancelar(previa?.ticketsEnEspera ?? 0) : null)
   const lineaAvisos = $derived(lineaAvisosCierre(avisosSalud))
+  const esperasCuenta = $derived(modo === 'cierre_z' ? (previa?.esperasCuenta ?? []) : [])
   const lotes = $derived(modo === 'cierre_z' ? (previa?.resumen.lotesTarjeta ?? []) : [])
-  const hayParaRevisar = $derived(modo === 'cierre_z' && (partesEspera !== null || lotes.length > 0 || avisoPrincipal !== null))
+  const hayParaRevisar = $derived(modo === 'cierre_z' && (partesEspera !== null || esperasCuenta.length > 0 || lotes.length > 0 || avisoPrincipal !== null))
   const totalVendido = $derived(resultado?.resumen.ventasPorMedio.reduce((s, v) => s + v.montoCentavos, 0) ?? 0)
 
   function claveLote(cuentaCobroId: number, lote: string): string {
@@ -617,6 +621,15 @@
               <span data-testid="cierre-aviso-espera"><b>{partesEspera[0]}</b> <span class="text-tinta-suave">{partesEspera[1]}</span></span>
             </Aviso>
           {/if}
+          {#each esperasCuenta as e (e.esperaId)}
+            <Aviso
+              tipo="atencion"
+              testid="cierre-aviso-cuenta"
+              titulo={e.llego ? `Llegó una transferencia para la cuenta de ${e.clienteNombre}: confirmala.` : `La cuenta de ${e.clienteNombre} espera una transferencia.`}
+              texto="{formatearPantalla(e.montoCentavos)}."
+              accion={onVerCuenta ? { texto: 'Ir al cobro', onclick: () => onVerCuenta(e.clienteId) } : undefined}
+            />
+          {/each}
           {#if lotes.length > 0}
             <section class="flex flex-col gap-2" data-testid="conciliacion-lotes" aria-label="Conciliación de lotes de tarjeta">
               {#if resumenLotes.conDiferencia > 0}

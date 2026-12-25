@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > impresora > tope > reimpresión >
+  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > transferencia de una cuenta > impresora > tope > reimpresión >
   // informativos > nota del turno, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
@@ -12,6 +12,8 @@
   import Icono from '../base/Icono.svelte'
   import { principal, textoVerLos } from '../../lib/salud'
   import type { Aviso } from '../../lib/saludApi'
+  import type { EsperaCuenta } from '../../lib/clientesApi'
+  import { formatearPantalla } from '../../lib/dinero'
   import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
   import { avisoPrioritario, avisosOcultos, ordenarAvisos, type TipoAviso } from '../../lib/avisosCaja'
@@ -32,6 +34,9 @@
     ticketDeshabilitado = false,
     onRetomarTicket,
     onCerrarTicket,
+    avisosCuenta = [],
+    onAbrirCuenta,
+    onCerrarCuenta,
     resumenTope,
     turnoId,
     mensajeReimpresion,
@@ -66,6 +71,10 @@
     ticketDeshabilitado?: boolean
     onRetomarTicket?: (cobroId: number, t: TicketEsperando) => void
     onCerrarTicket?: (cobroId: number) => void
+    /** Transferencias que llegaron para un cobro de cuenta sin confirmar (ADR 0102): un aviso cada una. */
+    avisosCuenta?: readonly EsperaCuenta[]
+    onAbrirCuenta?: (clienteId: number) => void
+    onCerrarCuenta?: (esperaId: number) => void
     resumenTope: ResumenTope | null
     turnoId: number | null
     mensajeReimpresion: { texto: string; error: boolean } | null
@@ -123,11 +132,12 @@
   const hayQR = $derived(qrPagados.length > 0 || qrSinVenta.length > 0 || qrNoCobrado !== null)
   const hayImpresora = $derived(Object.values(avisosImpresora).some((a) => a !== null))
   // El QR (plata cobrada sin ticket) es lo más prioritario: nada lo tapa.
-  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido }
+  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta }
   const candidatos = $derived.by(() => {
     const l: Candidato[] = []
     if (codigoInexistente) l.push({ tipo: 'codigo' })
     for (const c of avisosTicket) l.push({ tipo: 'ticket', cobro: c })
+    for (const e of avisosCuenta) l.push({ tipo: 'cuenta', cuenta: e })
     if (hayImpresora) l.push({ tipo: 'impresora' })
     if (hayQR) l.push({ tipo: 'qr' })
     if (topeActivo) l.push({ tipo: 'tope' })
@@ -141,6 +151,7 @@
   const NOMBRE_AVISO: Record<string, string> = {
     codigo: 'código inexistente',
     ticket: 'transferencia',
+    cuenta: 'transferencia de una cuenta',
     impresora: 'impresora',
     qr: 'cobro QR',
     tope: 'tope',
@@ -166,7 +177,7 @@
   <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {onclick} />
 {/snippet}
 
-{#snippet aviso({ tipo, cobro }: Candidato)}
+{#snippet aviso({ tipo, cobro, cuenta }: Candidato)}
   {#if tipo === 'ticket' && cobro}
     <AvisoTicketEnEspera
       {cobro}
@@ -175,6 +186,13 @@
       onRetomar={(t) => onRetomarTicket?.(cobro.id, t)}
       onCerrar={() => onCerrarTicket?.(cobro.id)}
     />
+  {:else if tipo === 'cuenta' && cuenta}
+    <Aviso_ tipo="atencion" testid="aviso-cuenta-transferencia" titulo="Llegó una transferencia para la cuenta de {cuenta.clienteNombre}: confirmala." texto="{formatearPantalla(cuenta.montoCentavos)}.">
+      {#snippet acciones()}
+        <Boton tamano="chico" sinFoco data-testid="aviso-cuenta-abrir" disabled={modalAbierto} onclick={() => onAbrirCuenta?.(cuenta.clienteId)}>Abrir el cobro</Boton>
+        {@render cerrar(() => onCerrarCuenta?.(cuenta.esperaId))}
+      {/snippet}
+    </Aviso_>
   {:else if tipo === 'codigo'}
     <Aviso_ tipo="error" rol="alert" testid="aviso-codigo-inexistente" titulo="No encontramos el código {codigoInexistente}.">
       {#snippet acciones()}
@@ -249,7 +267,7 @@
     data-testid="banda-avisos"
   >
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? 0}`)}
+      {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? 0}`)}
         {@render aviso(c)}
       {/each}
     </div>

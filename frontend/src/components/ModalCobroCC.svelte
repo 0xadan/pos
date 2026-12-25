@@ -48,6 +48,7 @@
     onEnviandoChange,
     onCerrar,
     clienteFijo = false,
+    conEspera = false,
     onVerCuenta,
   }: {
     clientePreseleccionadoId?: number | null
@@ -60,6 +61,8 @@
     onCerrar: () => void
     /** Cobro desde la ficha de un cliente: se cobra solo a `clientePreseleccionadoId` y no se puede cambiar. */
     clienteFijo?: boolean
+    /** Se abre por una transferencia esperada de ese cliente: se muestra aunque ya no deba nada (ADR 0102). */
+    conEspera?: boolean
     /** «Ver cuenta» tras el 409: en la ficha ya está abierta, así que la relee en vez de navegar. */
     onVerCuenta?: (clienteId: number | null) => void
   } = $props()
@@ -305,6 +308,9 @@
       const lista = await clientesApi.listarDeudores(0)
       // Con el cliente fijo (ficha) solo cuenta ese cliente: si ya no debe, no se cae en otro por defecto.
       deudores = clienteFijo ? lista.filter((d) => d.cliente.id === clientePreseleccionadoId) : lista
+      if (conEspera && clientePreseleccionadoId !== null && !deudores.some((d) => d.cliente.id === clientePreseleccionadoId)) {
+        deudores = [...deudores, { cliente: await clientesApi.obtener(clientePreseleccionadoId), ultimoMovimiento: '', diasDeuda: 0 }]
+      }
       if (deudores.length > 0) {
         const pre =
           clientePreseleccionadoId !== null

@@ -299,6 +299,17 @@ describe('cajaApi: previaZ (F2 y paso 1 del Z) y cerrarZ', () => {
     })
   })
 
+  it('RF-20, RF-21 (I10): la previa trae los cobros de cuenta que esperan una transferencia', async () => {
+    const { cliente } = fetchFalso({
+      estado: 200,
+      cuerpo: {
+        resumen: RESUMEN, esperado_efectivo_centavos: 1, contado_efectivo_centavos: 1, diferencia_centavos: 0,
+        esperas_cuenta: [{ espera_id: 4, cliente_id: 9, cliente_nombre: 'Rosa', monto_centavos: 500_000, llego: true }],
+      },
+    })
+    expect((await cliente.previaZ(1)).esperasCuenta).toEqual([{ esperaId: 4, clienteId: 9, clienteNombre: 'Rosa', montoCentavos: 500_000, llego: true }])
+  })
+
   it('Z con diferencia calculada: contado $19.500, esperado visto $19.700 → faltante −$200 y tickets en espera', async () => {
     const { cliente, llamadas } = fetchFalso({
       estado: 200,
