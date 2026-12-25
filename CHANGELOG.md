@@ -3,6 +3,8 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Corregido
+- **Al abrir la caja no se pierde nada.** Si apretás F mientras la pantalla todavía carga, el fondo se abre apenas termina; lo que leas con el lector espera y ya no avisa «Abrí la caja» cuando está abierta.
 ### Cambiado
 - **«Facturar» explica cada duda** (ticket sin cobrar, cobro abierto en la caja, venta por otro monto, devolución, copia recuperada) y, si la plata se devolvió entera, dice que no se puede. Al anotar a mano una plata que puede estar facturada, «Elegí cuál es» muestra medio, quién pagó, monto, cuenta y si ya tiene factura. El Cierre Z pide solo las facturas que te mostró.
 - Retoques de pantalla: la ventana de «Facturar» avisa en una frase cuando puede ser un pago que ya anotaste, los avisos de transferencia de un ticket entran en la fila de avisos de la caja (de a uno) y «Facturado afuera» se ve como tabla.

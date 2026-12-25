@@ -44,7 +44,8 @@ export function destinoLectura(e: EstadoModos & { turno: CargaTurno; menu?: bool
   if (e.modal !== null) return { tipo: 'ignorar', aviso: AVISO_MODAL }
   // Con un menú desplegado el ticket está tapado por el velo: la lectura se ignora como en un modal.
   if (e.menu) return { tipo: 'ignorar', aviso: AVISO_MODAL }
-  if (e.turno !== 'abierto') return { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }
+  // Mientras el turno carga no se sabe si la caja está cerrada: la lectura va al ticket y la cola espera a saberlo.
+  if (e.turno !== 'abierto' && e.turno !== 'cargando') return { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }
   return { tipo: 'ticket' }
 }
 

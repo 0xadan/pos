@@ -550,7 +550,7 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   await expect(page.getByText('La caja está cerrada')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Abrir turno', exact: true })).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
-    { contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000, detalle: [{ monedas_centavos: 1_950_000 }] },
+    { contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000, detalle: [{ monedas_centavos: 1_950_000 }], cobros_vistos: [] },
   ])
 
   const l = await page.request.get('/api/caja/cierres?limite=10')
@@ -602,8 +602,8 @@ test('cierre: (a) con la frase cargada el Z no la pide y dice que la copia qued�
   await turnoNuevo(page, 2_000_000)
   const { z, posts } = await zHastaCerrado(page, { estado: 'LOCAL', texto: 'Copia local creada' })
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => Object.keys(p.cuerpo as object).sort())).toEqual([
-    // Sin la frase: el Z manda lo contado (con su detalle) y lo que se vio.
-    ['contado_efectivo_centavos', 'detalle', 'esperado_visto_centavos'],
+    // Sin la frase: el Z manda lo contado (con su detalle) y lo que se vio (también los cobros, aunque sean ninguno).
+    ['cobros_vistos', 'contado_efectivo_centavos', 'detalle', 'esperado_visto_centavos'],
   ])
   await expect(z.getByTestId('cierre-cerrado-backup')).toContainText('La copia de seguridad se guardó en esta PC.')
   await expect(z.getByTestId('linea-aviso')).toHaveCount(0)
@@ -789,8 +789,8 @@ test('cierre: esperado cambiado entre F2 y Enter vuelve a mostrar el resumen', a
   await terminarZ(z)
   await expect(page.getByText('La caja está cerrada')).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
-    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_000_000, detalle: [{ monedas_centavos: 2_000_000 }] },
-    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_150_000, detalle: [{ monedas_centavos: 2_000_000 }] },
+    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_000_000, detalle: [{ monedas_centavos: 2_000_000 }], cobros_vistos: [] },
+    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_150_000, detalle: [{ monedas_centavos: 2_000_000 }], cobros_vistos: [] },
   ])
 })
 

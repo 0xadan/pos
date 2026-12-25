@@ -39,6 +39,11 @@ import { expect, test, type Page, type Request } from '@playwright/test'
 import {
   abrirEmparejada,
   cerrarTurnoPorAPI,
+  escanearConLector,
+  EAN_COCA,
+  asegurarCocaCola,
+  asegurarTurnoAbierto,
+  limpiarTicketSiExiste,
   teclearHumano,
   tituloCaja,
   esperarConectada,
@@ -192,6 +197,35 @@ test('caja: importe ilegible', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(modal(page)).toHaveCount(0)
   expect((await turnoDelBackend(page)).turno).toBeNull()
+})
+
+// RF-20, RN-15: con el turno y las teclas todavía cargando, F no se pierde y una
+// lectura no avisa «Abrí la caja» hasta saber que está cerrada.
+test('caja: F y una lectura mientras carga', async ({ page }) => {
+  await abrirEmparejada(page)
+  await esperarConectada(page)
+  let soltar = () => {}
+  const paso = new Promise<void>((r) => (soltar = r))
+  for (const ruta of ['**/api/caja/turno', '**/api/caja/teclado']) {
+    await page.route(ruta, async (r) => {
+      await paso
+      await r.continue()
+    })
+  }
+  await page.reload()
+  await expect(page.getByText('Cargando…')).toBeVisible()
+  await page.keyboard.press('f')
+  await escanearConLector(page, EAN_COCA)
+  await page.keyboard.press('f')
+  await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
+  await expect(modal(page)).toHaveCount(0)
+
+  soltar()
+  await expect(modal(page)).toBeVisible()
+  await expect(campoFondo(page)).toHaveValue('')
+  await expect(page.getByTestId('aviso-lector')).toContainText('Abrí la caja con F antes de escanear.')
+  await page.keyboard.press('Escape')
+  await expect(modal(page)).toHaveCount(0)
 })
 
 // F4 ronda 1 (PC táctil): tocar el botón de abrir con el campo vacío muestra
@@ -400,4 +434,26 @@ test('caja: Más usados al abrir', async ({ page }) => {
     expect(p.plu).toBeNull()
     expect(p.activo).toBe(true)
   }
+})
+
+// RF-20: con la caja abierta, lo leído mientras carga entra al ticket sin ningún aviso.
+test('caja: una lectura mientras carga entra al ticket', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketSiExiste(page)
+  await esperarConectada(page)
+  let soltar = () => {}
+  const paso = new Promise<void>((r) => (soltar = r))
+  await page.route('**/api/caja/turno', async (r) => {
+    await paso
+    await r.continue()
+  })
+  await page.reload()
+  await expect(page.getByText('Cargando…')).toBeVisible()
+  await escanearConLector(page, EAN_COCA)
+  soltar()
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
+  await limpiarTicketSiExiste(page)
 })

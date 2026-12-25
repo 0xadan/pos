@@ -109,7 +109,8 @@
   import { instalarFocoCaja } from '../teclado/focoCajaDom'
 import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
-  import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
+  import { AVISO_SIN_TURNO, type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
+  import { crearTeclaEnEspera } from '../teclado/teclaEnEspera'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
   import { modalActivo } from '../lib/modalesCaja'
@@ -382,8 +383,13 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
   // Lecturas del lector en orden, de a una, sin perderse (hueco 11).
   const colaLecturas = crearColaSerial<string>(async (codigo) => {
-    // Si hay otro envío en vuelo (Enter a mano, Supr), la lectura espera su turno.
-    while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+    // Si hay otro envío en vuelo (Enter a mano, Supr) o el turno todavía carga, la lectura espera su turno.
+    while (ticket.estado.enviando || turno.estado.carga === 'cargando') await new Promise((r) => setTimeout(r, 10))
+    if (turno.estado.carga !== 'abierto') {
+      audio.error()
+      modales.mostrarAvisoLector(AVISO_SIN_TURNO)
+      return
+    }
     await ticket.escanear(codigo, 'lector')
   })
 
@@ -978,14 +984,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     { teclas: [teclaMapa('abrir_cajon', 'G')], accion: 'cajón' },
   ])
 
-  function alTeclear(ev: KeyboardEvent): void {
-    // La columna de cobros no es un modal: Esc la cierra si no hay otra cosa que Esc tenga que cerrar antes.
-    if (ev.key === 'Escape' && modales.cobrosRecibidosAbierto && !modales.abierto && !busquedaAbierta && !ventanaPin.abierta && menusCaja.abiertos === 0 && entrada.entradaCodigo === '') {
-      ev.preventDefault()
-      modales.cerrarCobrosRecibidos()
-      return
-    }
-    const accion = accionCaja(ev, {
+  function accionDe(ev: KeyboardEvent): ReturnType<typeof accionCaja> {
+    return accionCaja(ev, {
       turno: turno.estado.carga,
       modalAbierto: modales.abierto,
       enviando: enviandoModal,
@@ -1015,6 +1015,28 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       enRafaga: esDeRafaga(ev),
       pinAbierto: ventanaPin.abierta,
     })
+  }
+
+  // La F apretada antes de saber el turno (o las teclas) abre el fondo apenas se sabe que no hay turno.
+  const teclaEnEspera = crearTeclaEnEspera<KeyboardEvent>()
+  $effect(() => {
+    if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') return
+    untrack(() => {
+      const ev = teclaEnEspera.tomar()
+      if (ev === null || modales.abierto || menusCaja.abiertos > 0) return
+      if (accionDe(ev) === 'abrir_modal') despachar('abrir_modal', ev)
+    })
+  })
+
+  function alTeclear(ev: KeyboardEvent): void {
+    // La columna de cobros no es un modal: Esc la cierra si no hay otra cosa que Esc tenga que cerrar antes.
+    if (ev.key === 'Escape' && modales.cobrosRecibidosAbierto && !modales.abierto && !busquedaAbierta && !ventanaPin.abierta && menusCaja.abiertos === 0 && entrada.entradaCodigo === '') {
+      ev.preventDefault()
+      modales.cerrarCobrosRecibidos()
+      return
+    }
+    if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') teclaEnEspera.anotar(ev, esDeRafaga(ev))
+    const accion = accionDe(ev)
     if (accion === 'ninguna') return
     ev.preventDefault()
     if (ops.operandoEspera && !modales.abierto) return

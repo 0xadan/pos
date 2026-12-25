@@ -119,10 +119,13 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
     await expect(pildora).toHaveText('3 nuevos')
     expect(await css(pildora, 'background-color')).toBe(AZUL)
 
-    // Abre la ventana «Cobros recibidos» (el nombre de la ventana no cambia, D8) y Esc devuelve el foco a Código.
+    // Abre la columna «Cobros recibidos» (no es un modal: el foco sigue en Código) y Esc la cierra.
     await boton.click()
-    await expect(page.getByRole('dialog', { name: 'Cobros recibidos' })).toBeVisible()
+    const columna = page.getByTestId('ventana-cobros-recibidos')
+    await expect(columna).toBeVisible()
+    await expect.poll(() => enCodigo(page)).toBe('campo-codigo')
     await page.keyboard.press('Escape')
+    await expect(columna).toHaveCount(0)
     expect(await enCodigo(page)).toBe('campo-codigo')
   } finally {
     await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))

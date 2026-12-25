@@ -71,7 +71,7 @@ describe('modos: destinoLectura (RN-15)', () => {
     ['búsqueda con turno', { modal: null, busqueda: true, turno: 'abierto' }, { tipo: 'ticket' }],
     // Sin turno (hueco 14).
     ['escaneo sin turno', { modal: null, busqueda: false, turno: 'sin_turno' }, { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }],
-    ['cargando el turno', { modal: null, busqueda: false, turno: 'cargando' }, { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }],
+    ['cargando el turno (espera en la cola, sin aviso)', { modal: null, busqueda: false, turno: 'cargando' }, { tipo: 'ticket' }],
     ['error al leer el turno', { modal: null, busqueda: false, turno: 'error' }, { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }],
     // CP-38: modal con campo de código («Crear producto ahora»).
     ['modal con campo de código', { modal: 'campo_codigo', busqueda: false, turno: 'abierto' }, { tipo: 'campo_codigo' }],
