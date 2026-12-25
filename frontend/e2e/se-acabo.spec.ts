@@ -10,6 +10,7 @@ test.use({ actionTimeout: 15_000, locale: 'es-AR' })
 const S = `${Date.now()}`.slice(-7)
 const YERBA = `Yerba Taragüí ${S}`
 const YERBA_2 = `Yerba Playadito ${S}`
+const YERBA_LARGA = 'Yerba Taragüí con palo 500 g'
 const GENERICO = `Importe suelto ${S}`
 const PROVEEDOR = `Distribuidora Sur ${S}`
 let proveedorId = 0
@@ -81,6 +82,28 @@ test('HU-14 en la búsqueda: «Se acabó» anota sin agregar al ticket ni sacar 
   expect(alTicket).toEqual([])
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
 
+  // Tampoco agrega tocar «Anotado hoy», ni un doble clic en el borde izquierdo de «Se acabó», donde después queda ese texto.
+  await renglon(page, YERBA).getByTestId('se-acabo-anotado').click()
+  await renglon(page, YERBA_2).getByTestId('se-acabo').dblclick({ position: { x: 4, y: 14 } })
+  await expect(renglon(page, YERBA_2).getByTestId('se-acabo-anotado')).toBeVisible()
+  await expect(page.getByTestId('panel-busqueda')).toBeVisible()
+  await expect(buscarEn(page)).toBeFocused()
+  expect(alTicket).toEqual([])
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await renglon(page, YERBA_2).getByTestId('se-acabo-quitar').click()
+
+  // Si no se puede guardar dice qué no se hizo y con cuál; al buscar otra cosa se va.
+  await page.route('**/api/productos/*/faltante', (r) => r.abort())
+  await renglon(page, YERBA).getByTestId('se-acabo-quitar').click()
+  await expect(page.getByTestId('se-acabo-error')).toHaveText(`No se quitó ${YERBA}. Sin conexión con el sistema.`)
+  await capturar(page, 'busqueda-error')
+  await buscarEn(page).fill(YERBA_2)
+  await expect(renglon(page, YERBA)).toHaveCount(0)
+  await expect(renglon(page, YERBA_2)).toBeVisible()
+  await expect(page.getByTestId('se-acabo-error')).toHaveCount(0)
+  await page.unroute('**/api/productos/*/faltante')
+  await buscarEn(page).fill(S)
+
   // No impide venderlo: tocar el renglón lo agrega como siempre.
   await renglon(page, YERBA).click({ position: { x: 80, y: 20 } })
   await expect(page.getByTestId('ticket-item').filter({ hasText: YERBA })).toHaveCount(1)
@@ -107,8 +130,15 @@ test('RF-30: la consulta de precio anota, queda abierta y ofrece «Quitar»', as
   // Si no se puede guardar lo dice y no queda anotado.
   await page.route('**/api/productos/*/faltante', (r) => r.abort())
   await v.getByTestId('se-acabo').click()
-  await expect(v.getByTestId('se-acabo-error')).toHaveText('Sin conexión con el sistema.')
+  await expect(v.getByTestId('se-acabo-error')).toHaveText(`No se anotó ${YERBA_2}. Sin conexión con el sistema.`)
   await expect(v.getByTestId('se-acabo')).toBeVisible()
+  await capturar(page, 'consulta-error')
+
+  // El aviso es de ese producto: no queda debajo del precio de otro.
+  await v.getByLabel('Código o nombre').fill(YERBA)
+  await page.keyboard.press('Enter')
+  await expect(v.getByTestId('ficha-consultor')).toContainText(YERBA)
+  await expect(v.getByTestId('se-acabo-error')).toHaveCount(0)
 })
 
 test('un genérico de precio libre no se puede anotar', async ({ page }) => {
@@ -138,7 +168,9 @@ test('anotado otro día dice la fecha, sin pisar el precio', async ({ page }) =>
 test('CP-87 en Reposición: lo anotado va primero sin ventas, avisa lo que falta en el borrador, se quita y se va con la compra', async ({ page }) => {
   await abrirEmparejada(page)
   await page.request.post(`/api/productos/${ids[YERBA_2]}/faltante`, { headers: { Origin: ORIGEN } })
-  // Un borrador que solo tiene una de las dos.
+  await crearProducto(page, YERBA_LARGA)
+  await page.request.post(`/api/productos/${ids[YERBA_LARGA]}/faltante`, { headers: { Origin: ORIGEN } })
+  // Un borrador que solo tiene una de las tres.
   await post(page, '/api/pedidos', {
     proveedor_id: proveedorId, incluye_costos: false,
     items: [{ producto_id: ids[YERBA_2], cantidad_milesimas: 5000, unidades_por_pack: 1, cantidad_sugerida_milesimas: null }],
@@ -146,18 +178,41 @@ test('CP-87 en Reposición: lo anotado va primero sin ventas, avisa lo que falta
   await reposicion(page)
   const fila = (n: string) => page.getByTestId('reposicion-fila').filter({ hasText: n })
   const proveedor = page.getByTestId('reposicion-proveedor').filter({ hasText: PROVEEDOR })
-  await expect(proveedor.getByTestId('reposicion-anotados')).toHaveText('2 anotados')
+  await expect(proveedor.getByTestId('reposicion-anotados')).toHaveText('3 anotados')
   await expect(fila(YERBA).getByTestId('reposicion-anotado')).toHaveText(/^Anotado hoy · \S/)
   await expect(fila(YERBA).getByTestId('reposicion-pedir')).toHaveText('1')
-  await expect(page.getByTestId('reposicion-fuera-borrador')).toHaveText('1 anotado no está en el borrador.')
+  await expect(page.getByTestId('reposicion-fuera-borrador')).toHaveText('2 anotados no están en el borrador.')
   await capturar(page, 'reposicion')
+
+  // El nombre usa todo el ancho de la columna: el tamaño (500 g o 1 kg) se lee aunque esté anotado.
+  const nombre = fila(YERBA_LARGA).getByTestId('reposicion-nombre')
+  await expect(nombre).toHaveAttribute('title', new RegExp(`^${YERBA_LARGA} · `))
+  const entra = (soloNombre: boolean) =>
+    nombre.evaluate((e, solo) => {
+      const r = document.createRange()
+      if (solo) r.selectNode([...e.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent !== '')!)
+      else r.selectNodeContents(e)
+      return r.getBoundingClientRect().width > 0 && r.getBoundingClientRect().right <= e.getBoundingClientRect().right
+    }, soloNombre)
+  expect(await entra(true)).toBe(true)
+  // El encabezado queda en una línea, con el aviso pegado a «Editar el pedido».
+  await page.setViewportSize({ width: 1536, height: 864 })
+  expect(await entra(false)).toBe(true)
+  const centro = async (id: string) => {
+    const c = (await page.getByTestId(id).boundingBox())!
+    return c.y + c.height / 2
+  }
+  expect(Math.abs((await centro('reposicion-ia')) - (await centro('reposicion-editar')))).toBeLessThan(2)
+  expect(Math.abs((await centro('reposicion-fuera-borrador')) - (await centro('reposicion-editar')))).toBeLessThan(4)
+  await capturar(page, 'reposicion-1536')
+  await page.setViewportSize({ width: 1366, height: 768 })
 
   // Quitar una no pisa lo corregido en la otra ni cambia de proveedor.
   await fila(YERBA).getByRole('button', { name: `Más ${YERBA}` }).click()
   await fila(YERBA_2).getByTestId('reposicion-quitar-anotado').click()
   await expect(fila(YERBA_2)).toHaveCount(0)
   await expect(fila(YERBA).getByTestId('reposicion-pedir')).toHaveText('2')
-  await expect(proveedor.getByTestId('reposicion-anotados')).toHaveText('1 anotado')
+  await expect(proveedor.getByTestId('reposicion-anotados')).toHaveText('2 anotados')
 
   await page.goto('/#/hoy')
   await expect(page.getByTestId('hoy-reponer-fila').first()).toContainText(YERBA)

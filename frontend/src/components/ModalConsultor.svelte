@@ -47,6 +47,7 @@
   const elegida = $derived(consultorNombre.elegida)
 
   const ficha = $derived(elegida !== null ? productoDeFila(elegida) : producto)
+  const errorSeAcabo = $derived(ficha === null ? null : faltantes.errorDe(ficha.productoId))
   const lista = $derived(elegida === null && producto === null && !error ? consultorNombre.resultados : [])
   const esFiambreria = $derived(ficha !== null && ficha.rubroNombre.toLowerCase() === 'fiambrería')
   const precioKg = $derived(ficha !== null && ficha.precioKgCentavos !== null && ficha.precioKgCentavos > 0 ? ficha.precioKgCentavos : null)
@@ -182,8 +183,8 @@
         {:else if avisoExtra}
           <p class="m-0 flex items-center gap-1.5 text-detalle text-atencion" data-testid="consultor-extra-aviso"><Icono nombre="atencion" tamano={14} />{avisoExtra}</p>
         {/if}
-        {#if faltantes.error}
-          <p class="m-0 flex items-center gap-1.5 text-detalle text-error" role="alert" data-testid="se-acabo-error"><Icono nombre="atencion" tamano={14} />{faltantes.error}</p>
+        {#if errorSeAcabo}
+          <p class="m-0 flex items-center gap-1.5 text-detalle text-error" role="alert" data-testid="se-acabo-error"><Icono nombre="atencion" tamano={14} />{errorSeAcabo}</p>
         {/if}
       {:else if lista.length > 0}
         <ul bind:this={listaEl} class="m-0 max-h-55 list-none overflow-y-auto rounded-control border border-linea p-0" aria-label="Productos encontrados" data-testid="consultor-lista">

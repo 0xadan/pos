@@ -22,16 +22,16 @@ describe('faltantes (CP-87)', () => {
     await f.cargar()
     expect(f.de(1)?.usuarioNombre).toBe('Marta')
     expect(f.de(2)).toBeNull()
-    await f.anotar(2)
+    await f.anotar(2, 'Yerba')
     expect(f.de(2)).not.toBeNull()
-    await f.quitar(1)
+    await f.quitar(1, 'Yerba')
     expect(f.de(1)).toBeNull()
     expect(cliente.quitar).toHaveBeenCalledWith(1)
   })
 
   it('dos toques seguidos hacen un solo pedido', async () => {
     const { f, cliente } = armar()
-    await Promise.all([f.anotar(2), f.anotar(2)])
+    await Promise.all([f.anotar(2, 'Yerba'), f.anotar(2, 'Yerba')])
     expect(cliente.anotar).toHaveBeenCalledTimes(1)
   })
 
@@ -39,7 +39,7 @@ describe('faltantes (CP-87)', () => {
     let soltar: (v: Faltante[]) => void = () => {}
     const { f } = armar({ listar: () => new Promise<Faltante[]>((r) => (soltar = r)) })
     const carga = f.cargar()
-    await f.anotar(2)
+    await f.anotar(2, 'Yerba')
     soltar([])
     await carga
     expect(f.de(2)).not.toBeNull()
@@ -53,19 +53,28 @@ describe('faltantes (CP-87)', () => {
         return marca(id)
       },
     })
-    await f.anotar(2)
-    expect(f.error).toBe('Sin conexión con el sistema.')
+    await f.anotar(2, 'Yerba')
+    expect(f.errorDe(2)).toBe('No se anotó Yerba. Sin conexión con el sistema.')
+    expect(f.errorDe(1)).toBeNull() // es de ese producto, no del que se mire después
     expect(f.de(2)).toBeNull()
     falla = false
-    await f.anotar(2)
-    expect(f.error).toBeNull()
+    await f.anotar(2, 'Yerba')
+    expect(f.errorDe(2)).toBeNull()
     expect(f.de(2)).not.toBeNull()
+  })
+
+  it('si no se pudo quitar, dice cuál y la marca queda', async () => {
+    const { f } = armar({ quitar: async () => Promise.reject(new ErrorApi('sin_conexion', 'Sin conexión con el sistema.', 0)) })
+    await f.cargar()
+    await f.quitar(1, 'Yerba')
+    expect(f.errorDe(1)).toBe('No se quitó Yerba. Sin conexión con el sistema.')
+    expect(f.de(1)).not.toBeNull()
   })
 
   it('si no se pudo traer la lista, no molesta: el botón queda en «Se acabó»', async () => {
     const { f } = armar({ listar: async () => Promise.reject(new ErrorApi('sin_conexion', 'x', 0)) })
     await f.cargar()
-    expect(f.error).toBeNull()
+    expect(f.errorDe(1)).toBeNull()
     expect(f.de(1)).toBeNull()
   })
 })

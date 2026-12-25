@@ -16,14 +16,15 @@
   }
   let { productoId, nombre, anotado, tamano = 'renglon', class: clase = '' }: Props = $props()
 
-  /** El renglón no se entera del toque, y el segundo de un doble clic no deshace lo del primero. */
-  function tocar(ev: MouseEvent, hacer: (id: number) => Promise<void>): void {
-    ev.stopPropagation()
-    if (ev.detail <= 1) void hacer(productoId)
+  /** El segundo toque de un doble clic no deshace lo del primero. */
+  function tocar(ev: MouseEvent, hacer: (id: number, nombre: string) => Promise<void>): void {
+    if (ev.detail <= 1) void hacer(productoId, nombre)
   }
 </script>
 
-<span class="flex shrink-0 items-center gap-0.5 {clase}">
+<!-- El renglón no se entera de ningún toque de acá, tampoco sobre «Anotado hoy»: no agrega nada al ticket. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<span class="flex shrink-0 items-center gap-0.5 {clase}" onclick={(ev) => ev.stopPropagation()}>
   {#if anotado}
     <Estado tono="listo" texto={textoAnotado(anotado.anotadoEn)} testid="se-acabo-anotado" />
     <Boton variante="fantasma" {tamano} sinFoco class="px-2!" aria-label="Quitar lo anotado de {nombre}" data-testid="se-acabo-quitar" onclick={(ev) => tocar(ev, faltantes.quitar)}>Quitar</Boton>

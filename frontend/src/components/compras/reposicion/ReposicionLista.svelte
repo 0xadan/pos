@@ -222,6 +222,14 @@
   onMount(() => recargar())
 </script>
 
+{#snippet loMarcado()}
+  {#if actual?.grupo}
+    <span class="text-detalle whitespace-nowrap text-tinta-suave" data-testid="reposicion-estimado" title={estimado.parcial ? 'Falta el costo de algún producto' : undefined}>
+      {marcados.length === 1 ? '1 marcado' : `${marcados.length} marcados`} · {estimado.parcial ? 'más de ' : ''}{formatearPantalla(estimado.centavos)} estimado
+    </span>
+  {/if}
+{/snippet}
+
 <div class="flex min-h-0 flex-1 flex-col gap-3 text-texto">
   <ComprasTabs activa="reposicion">
     {#snippet acciones()}
@@ -298,13 +306,12 @@
         {#if actual}
           <section class="flex min-h-64 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" data-testid="reposicion-grupo" data-proveedor={actual.nombre} aria-label="Para pedir a {actual.nombre}">
             <header class="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-linea px-3 py-1">
-              <h2 class="m-0 min-w-0 truncate text-panel font-extrabold">{actual.nombre} · {items.length === 1 ? '1 producto' : `${items.length} productos`} para pedir</h2>
-              <span class="flex-1"></span>
-              {#if actual.grupo}
-                <span class="text-detalle whitespace-nowrap text-tinta-suave" data-testid="reposicion-estimado" title={estimado.parcial ? 'Falta el costo de algún producto' : undefined}>
-                  {marcados.length === 1 ? '1 marcado' : `${marcados.length} marcados`} · {estimado.parcial ? 'más de ' : ''}{formatearPantalla(estimado.centavos)} estimado
-                </span>
-              {/if}
+              <!-- Con el aviso del borrador, lo marcado baja debajo del título para que todo entre en una línea. -->
+              <div class="min-w-0 flex-auto">
+                <h2 class="m-0 truncate text-panel font-extrabold">{actual.nombre} · {items.length === 1 ? '1 producto' : `${items.length} productos`} para pedir</h2>
+                {#if fueraDelBorrador}{@render loMarcado()}{/if}
+              </div>
+              {#if !fueraDelBorrador}{@render loMarcado()}{/if}
               <Boton tamano="encabezado" href={hrefGestion('asistente')} data-testid="reposicion-ia">Sugerencias de la IA</Boton>
               {#if actual.grupo}
                 <!-- Juntos: el aviso habla del borrador que abre el botón. -->
@@ -339,14 +346,16 @@
                 {#snippet celda(i, c)}
                   <span class="flex min-h-10 min-w-0 items-center {c.derecha ? 'justify-end' : ''}">
                     {#if c.id === 'producto'}
-                      <span class="truncate" title={i.marca ? `${i.marca} · ${i.rubroNombre}` : i.rubroNombre}>{i.nombre}{#if i.vendidoMilesimas === 0}<span class="ml-1 text-detalle font-normal text-tinta-suave">· sin ventas</span>{/if}
+                      <!-- «Quitar» va en el segundo renglón: el nombre usa todo el ancho y se lee el tamaño. -->
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate" data-testid="reposicion-nombre" title={[i.nombre, i.marca, i.rubroNombre].filter(Boolean).join(' · ')}>{i.nombre}{#if i.vendidoMilesimas === 0}<span class="ml-1 text-detalle font-normal text-tinta-suave">· sin ventas</span>{/if}</span>
                         {#if i.anotado}
-                          <span class="block"><Estado tono="listo" texto="{textoAnotado(i.anotado.anotadoEn)} · {i.anotado.usuarioNombre}" testid="reposicion-anotado" /></span>
+                          <span class="-mt-0.5 flex items-center gap-1">
+                            <Estado tono="listo" texto="{textoAnotado(i.anotado.anotadoEn)} · {i.anotado.usuarioNombre}" testid="reposicion-anotado" />
+                            <Boton variante="fantasma" tamano="renglon" aria-label="Quitar lo anotado de {i.nombre}" disabled={quitando} data-testid="reposicion-quitar-anotado" onclick={(ev) => { ev.stopPropagation(); void quitarAnotado(i) }}>Quitar</Boton>
+                          </span>
                         {/if}
                       </span>
-                      {#if i.anotado}
-                        <Boton variante="fantasma" tamano="renglon" class="ml-auto" aria-label="Quitar lo anotado de {i.nombre}" disabled={quitando} data-testid="reposicion-quitar-anotado" onclick={(ev) => { ev.stopPropagation(); void quitarAnotado(i) }}>Quitar</Boton>
-                      {/if}
                     {:else if c.id === 'vendido'}
                       {textoCantidad(i.vendidoMilesimas, i.tipo)}{i.tipo === 'PESABLE' ? '' : ' u.'}
                     {:else if c.id === 'quedan'}

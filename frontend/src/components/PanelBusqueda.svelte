@@ -101,6 +101,8 @@
     if (f.stockMilesimas === 0) return 'Sin stock'
     return `${formatearStock(f.stockMilesimas, f.tipo === 'PESABLE').replace(/ unidad(es)?$/, '')} en stock`
   }
+  /** Solo mientras el producto que no se pudo anotar o quitar siga entre los resultados. */
+  const errorSeAcabo = $derived(estado.resultados.map((f) => faltantes.errorDe(f.productoId)).find((e) => e !== null) ?? null)
   const hayPanel = $derived(estado.error !== null || sinResultados || estado.resultados.length > 0)
 
   /** El clic no se lleva el foco de Buscar. */
@@ -205,8 +207,8 @@
           <p class="m-0 px-4 py-2.5 text-detalle text-tinta-suave">Hay más resultados: escribí más para afinar.</p>
         {/if}
       </div>
-      {#if faltantes.error}
-        <p class="m-0 shrink-0 bg-error-fondo px-4 py-2 text-texto font-medium text-error" role="alert" data-testid="se-acabo-error">{faltantes.error}</p>
+      {#if errorSeAcabo}
+        <p class="m-0 flex shrink-0 items-center gap-1.5 bg-error-fondo px-4 py-2 text-texto font-medium text-error" role="alert" data-testid="se-acabo-error"><Icono nombre="atencion" tamano={14} />{errorSeAcabo}</p>
       {/if}
       <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-linea px-4 py-1.5 text-detalle text-tinta-suave">
         <span class="con-teclas flex items-center gap-1"><Tecla tecla="↑" /><Tecla tecla="↓" /> elegir</span>

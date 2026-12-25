@@ -7,12 +7,12 @@ import { api } from './sesion.svelte'
 
 export function crearEstadoFaltantes(cliente: ClienteFaltantes) {
   let marcas = $state<Record<number, Faltante>>({})
-  let error = $state<string | null>(null)
+  let error = $state<{ productoId: number; texto: string } | null>(null)
   const ocupados = new SvelteSet<number>()
   // Cada cambio invalida la lista que venía en camino: podría no traerlo.
   let version = 0
 
-  async function cambiar(id: number, hacer: () => Promise<void>): Promise<void> {
+  async function cambiar(id: number, noSeHizo: string, hacer: () => Promise<void>): Promise<void> {
     if (ocupados.has(id)) return
     ocupados.add(id)
     error = null
@@ -20,15 +20,16 @@ export function crearEstadoFaltantes(cliente: ClienteFaltantes) {
       await hacer()
       version++
     } catch (e) {
-      error = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+      error = { productoId: id, texto: `${noSeHizo}. ${e instanceof ErrorApi ? e.message : MENSAJE_GENERICO}` }
     } finally {
       ocupados.delete(id)
     }
   }
 
   return {
-    get error(): string | null {
-      return error
+    /** Lo que no se pudo anotar o quitar de ese producto; no se muestra con otro. */
+    errorDe(id: number): string | null {
+      return error?.productoId === id ? error.texto : null
     },
     de(id: number): Anotado | null {
       return marcas[id] ?? null
@@ -43,13 +44,13 @@ export function crearEstadoFaltantes(cliente: ClienteFaltantes) {
         // Queda lo que se sabía.
       }
     },
-    anotar(id: number): Promise<void> {
-      return cambiar(id, async () => {
+    anotar(id: number, nombre: string): Promise<void> {
+      return cambiar(id, `No se anotó ${nombre}`, async () => {
         marcas[id] = await cliente.anotar(id)
       })
     },
-    quitar(id: number): Promise<void> {
-      return cambiar(id, async () => {
+    quitar(id: number, nombre: string): Promise<void> {
+      return cambiar(id, `No se quitó ${nombre}`, async () => {
         await cliente.quitar(id)
         delete marcas[id]
       })
