@@ -340,6 +340,55 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
   }
 })
 
+// RF-07 RN-21 (M103): sin ningún CUIT, «Cuenta nueva» deja cargarlo ahí mismo y vuelve con ese negocio elegido; el
+// nombre y el negocio se revisan antes de pedir el PIN. Los CUIT y las cuentas se responden acá: la base e2e ya trae.
+test('configuracion: «Cuenta nueva» sin ningún CUIT cargado', async ({ page }) => {
+  let cuits: Array<{ cuit: string; razon_social: string; activo: boolean }> = []
+  let creada: Record<string, unknown> | null = null
+  await page.route(/\/api\/cuits(\?|$)/, async (ruta) => {
+    if (ruta.request().method() === 'POST') {
+      cuits = [{ cuit: CUIT, razon_social: 'Titular Config e2e', activo: true }]
+      return ruta.fulfill({ status: 201, json: cuits[0] })
+    }
+    return ruta.fulfill({ json: { cuits } })
+  })
+  await page.route('**/api/cuentas-cobro', async (ruta) => {
+    if (ruta.request().method() !== 'POST') return ruta.continue()
+    creada = ruta.request().postDataJSON() as Record<string, unknown>
+    return ruta.fulfill({ status: 201, json: {} })
+  })
+  await abrirEmparejada(page)
+  await irAConfiguracion(page, 'cuentas-de-cobro')
+  await region(page, 'Cuentas de cobro').getByRole('button', { name: 'Cuenta nueva' }).click()
+  const alta = page.getByRole('dialog', { name: 'Nueva cuenta de cobro' })
+  await expect(alta).toContainText('Primero cargá el CUIT que factura.')
+  await alta.getByRole('button', { name: 'Agregar un CUIT' }).click()
+
+  const altaCuit = page.getByRole('dialog', { name: 'Nuevo CUIT' })
+  await altaCuit.getByLabel('CUIT', { exact: true }).fill('20-11111111-2')
+  await altaCuit.getByLabel('Razón social').fill('Titular Config e2e')
+  await altaCuit.getByRole('button', { name: 'Agregar · PIN', exact: true }).click()
+  await confirmarPin(page)
+  await expect(altaCuit).toHaveCount(0)
+  await expect(alta.getByLabel('Negocio que factura')).toHaveValue(CUIT)
+
+  // Falta el nombre: lo dice en el campo y no pide el PIN.
+  await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
+  await expect(alta.getByText('Escribí el nombre de la cuenta.')).toBeVisible()
+  await alta.getByLabel('Negocio que factura').selectOption('')
+  await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
+  await expect(alta.getByText('Elegí el negocio que factura.')).toBeVisible()
+  await expect(dialogoPin(page)).toHaveCount(0)
+
+  await alta.getByLabel('Nombre', { exact: true }).fill(CUENTA)
+  await alta.getByLabel('Negocio que factura').selectOption(CUIT)
+  await alta.getByRole('checkbox', { name: 'Transferencia' }).check()
+  await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
+  await confirmarPin(page)
+  await expect(alta).toHaveCount(0)
+  expect(creada).toMatchObject({ cuit: CUIT, nombre: CUENTA })
+})
+
 // RF-12 RN-21 (T-DIS-22, ADR 0080): las fuentes del alta por código se prenden y apagan con el «Guardar · PIN» de la
 // sección; la atribución queda como ayuda del texto y no como frase fija.
 test('configuracion: fuentes de códigos de barras desde «Fiado, precios y stock»', async ({ page }) => {
