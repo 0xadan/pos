@@ -54,6 +54,28 @@ func TestFacturacion_CuitDeLaCuentaQueCobro(t *testing.T) {
 	}
 }
 
+// La lista «Sin factura» nombra la cuenta que cobró: es la del CUIT al que le falta el punto de venta.
+func TestPendientes_NombraLaCuentaQueCobro(t *testing.T) {
+	c := nuevoCt(t)
+	c.CuentaCobro(cuitB)
+	c.SinPuntoVenta(cuitB)
+	v := c.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 400_000, Cuit: cuitA})
+	c.pedirVenta(v.ID, nil)
+	unirCobro(c.Entorno, v.Pagos[0], cuitB, 400_000)
+	c.procesar()
+	evs := c.pendientes().Eventos
+	if len(evs) != 1 || evs[0].CuentaNombre == nil || evs[0].MontoCentavos != 400_000 {
+		t.Fatalf("eventos = %+v; quiero uno por 400000 con su cuenta", evs)
+	}
+	var quiero string
+	if err := c.Base.Lector().QueryRowContext(t.Context(), `SELECT nombre FROM cuenta_cobro WHERE cuit = ? ORDER BY id LIMIT 1`, cuitB).Scan(&quiero); err != nil {
+		t.Fatal(err)
+	}
+	if got := *evs[0].CuentaNombre; got != quiero {
+		t.Errorf("cuenta = %q; quiero la que cobró, %q", got, quiero)
+	}
+}
+
 func TestConciliacion_PagoUnidoACobroDeOtroCuit(t *testing.T) {
 	e := nuevoEntornoConc(t)
 	ahora := e.Reloj.Ahora().UTC().Format(iso)

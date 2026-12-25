@@ -19,6 +19,7 @@ const nombreMedio = `CASE p.medio WHEN 'EFECTIVO' THEN 'Efectivo' WHEN 'TRANSFER
 	ELSE 'Tarjeta' END END`
 
 // SinFactura junta los pagos aprobados sin Factura C vigente. Sin ninguno, devuelve el valor vacío.
+// La cuenta es la que cobró (RN-16): la del cobro recibido unido al pago, si tiene.
 func (*Repositorio) SinFactura(ctx context.Context, q db.Ejecutor, ventaID, pagoID int64, manual bool) (servicio.DatosSinFactura, error) {
 	var (
 		d                     servicio.DatosSinFactura
@@ -27,10 +28,11 @@ func (*Repositorio) SinFactura(ctx context.Context, q db.Ejecutor, ventaID, pago
 		monto                 sql.NullInt64
 	)
 	err := q.QueryRowContext(ctx, `SELECT count(DISTINCT `+nombreMedio+`), min(`+nombreMedio+`),
-			count(DISTINCT p.cuenta_cobro_id), min(cc.nombre), COALESCE(sum(p.cuenta_cobro_id IS NULL), 0), sum(p.monto_centavos)
+			count(DISTINCT cc.id), min(cc.nombre), COALESCE(sum(cc.id IS NULL), 0), sum(p.monto_centavos)
 		FROM pago p
 		LEFT JOIN intento_cobro i ON i.id = p.intento_cobro_id
-		LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
+		LEFT JOIN cobro_recibido cr ON cr.pago_id = p.id
+		LEFT JOIN cuenta_cobro cc ON cc.id = COALESCE(cr.cuenta_cobro_id, p.cuenta_cobro_id)
 		WHERE (CASE WHEN ?1 > 0 THEN p.id = ?1 ELSE p.venta_id = ?2 END) AND p.devolucion_id IS NULL AND p.estado = 'APROBADO'
 			AND (?3 OR p.medio IN ('TRANSFERENCIA', 'QR', 'TARJETA'))
 			AND NOT EXISTS (SELECT 1 FROM comprobante_fiscal c WHERE c.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado <> 'Descartado')
