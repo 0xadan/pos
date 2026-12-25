@@ -60,11 +60,11 @@ describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
 
 type Vista = ReturnType<typeof vistaFilaStock>
 const huevos = { id: 7, nombre: 'Huevos maple x 30', tipo: 'NORMAL', precioVentaCentavos: 100_000, stockMilesimas: 12_000, controlaStock: true }
-function fila(vistaStock: Vista, o: { controla?: boolean } = {}): string {
+function fila(vistaStock: Vista, o: { controla?: boolean; esDueno?: boolean } = {}): string {
   const props = {
     campos: { ...CAMPOS_VACIOS, tipo: 'NORMAL' as const, nombre: huevos.nombre, categoriaId: 2 },
     codigo: '', id: 7, producto: { ...huevos, controlaStockEfectivo: o.controla ?? false } as never, categorias, proveedores: [], productosApi: {} as never, gruposApi: {} as never,
-    verCosto: false, soloLectura: !vistaStock.casilla, esDueno: false, guardando: false, errorContenido: null, hayEstadoEAN: false,
+    verCosto: false, soloLectura: !vistaStock.casilla, esDueno: o.esDueno ?? false, guardando: false, errorContenido: null, hayEstadoEAN: false,
     estadoEAN: (() => {}) as never, consultarEAN: noop, grupoAlta: null, alElegirGrupoAlta: noop,
     hermanos: null, alGuardarNota: noop, alBorrarErrorContenido: noop, vistaStock, onControlStock: noop,
     onAjustar: noop, altaConStock: false, stockInicial: '', notaInicial: '', stockMinimo: '', imprimirEtiqueta: false, notaPrecio: '',
@@ -85,6 +85,12 @@ describe('Ficha: fila de stock', () => {
     expect(m).toContain('stock-controlar-siempre')
     expect(m).toContain('stock-controlar-categoria')
     expect(m).toMatch(/data-testid="stock-controlar-siempre"[^>]*(checked|aria-checked="true")|(checked|aria-checked="true")[^>]*data-testid="stock-controlar-siempre"/)
+  })
+  it('RF-19 (T-NUE-137): «Movimientos» solo para el Dueño y si el producto controla stock', () => {
+    const h = fila(vista, { controla: true, esDueno: true })
+    expect(h).toMatch(/href="#\/productos\/7\/movimientos"[^>]*data-testid="stock-movimientos"|data-testid="stock-movimientos"[^>]*href="#\/productos\/7\/movimientos"/)
+    expect(fila(vista, { controla: true })).not.toContain('stock-movimientos')
+    expect(fila({ ...vista, ajustar: false, stock: null }, { esDueno: true })).not.toContain('stock-movimientos')
   })
   it('Cajero: el stock con «Cambiar» y «Ajustar» apagados (lámina); sin vista: nada', () => {
     const c = fila({ ...vista, casilla: false, ajustar: false })

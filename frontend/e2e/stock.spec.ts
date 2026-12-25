@@ -25,6 +25,7 @@ import {
   LABEL_PIN,
   NOMBRE_ACEPTAR_PIN,
   teclearHumano,
+  tonosError,
 } from './ayudas'
 import { bajarCajeros } from './ayudas'
 import { guardarFlagsMedios } from './ayudas-medios'
@@ -465,6 +466,88 @@ test('stock: el mapa muestra «—» y «≈» en Capital parado', async ({ page
   await page.unroute('**/api/informes/mapa-productos*')
 })
 
+// RF-19, RN-21, HU-14, CP-94 (T-NUE-137, propuesta 0133): «Ver por qué cambió el stock de un producto».
+test('stock: Movimientos muestra cómo se llegó al número, y el ajuste queda en Auditoría', async ({ page }) => {
+  await cajaLista(page)
+  const yerba = await crearNormal(page, nombreAzar('Yerba Movimientos'), true)
+  const ini = await page.request.post(`/api/productos/${yerba.id}/stock/inicial`, con({ cantidad_milesimas: 20_000 }))
+  expect(ini.ok(), await ini.text()).toBe(true)
+  const prov = await page.request.post('/api/proveedores', con({ nombre: nombreAzar('Distribuidora Sur'), cuit: null, telefono: null, contacto: null, dias_visita: null, notas: null }))
+  expect(prov.status(), await prov.text()).toBe(201)
+  const { id: provId, nombre: provNombre } = (await prov.json()) as { id: number; nombre: string }
+  const compra = await page.request.post(
+    '/api/compras',
+    con({
+      clave_solicitud: randomUUID(), proveedor_id: provId, fecha: '2026-01-05', numero_comprobante: '0001-48', aceptar_numero_repetido: false,
+      lineas: [{ producto_id: yerba.id, modo: 'UNIDAD', cantidad_milesimas: 12_000, costo_unitario_centavos: 50_000 }],
+    }),
+  )
+  expect(compra.status(), await compra.text()).toBe(201)
+  await vender(page, yerba.codigo!)
+
+  // El ajuste se hace en la ficha y «Movimientos» está al lado.
+  await ficha(page, yerba.id)
+  await page.getByTestId('stock-ajustar').click()
+  const modal = page.getByTestId('ajustar-stock-modal')
+  await modal.getByTestId('ajustar-stock-nuevo').fill('28')
+  await modal.getByTestId('ajustar-stock-motivo').fill('Conté el estante')
+  await modal.getByTestId('ajustar-stock-confirmar').click()
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('stock-valor')).toHaveText('28')
+  await page.getByTestId('stock-movimientos').click()
+
+  const pantalla = page.getByTestId('movimientos-stock')
+  await expect(pantalla.getByRole('heading')).toHaveText(`${yerba.nombre} · movimientos de stock`)
+  await expect(pantalla.getByTestId('movimientos-stock-ahora')).toHaveText('Hay ahora 28 u.')
+  await expect(pantalla).toContainText('Se anota solo lo que pasa con el control de stock prendido.')
+  const filas = pantalla.getByTestId('movimiento-fila')
+  const celdas = async (i: number): Promise<string[]> => (await filas.nth(i).getByRole('cell').allInnerTexts()).slice(1, 4).map((t) => t.trim())
+  await expect(filas).toHaveCount(4)
+  expect(await celdas(0)).toEqual(['Ajuste: «Conté el estante»', `${MENOS}3 u.`, '28 u.'])
+  expect((await celdas(1))[0]).toMatch(/^Venta, ticket \d+$/)
+  expect((await celdas(1)).slice(1)).toEqual([`${MENOS}1 u.`, '31 u.'])
+  expect(await celdas(2)).toEqual([`Compra 0001-48, ${provNombre}`, '+12 u.', '32 u.'])
+  expect(await celdas(3)).toEqual(['Stock inicial', '+20 u.', '20 u.'])
+
+  // «Sin las ventas» saca solo la venta.
+  await pantalla.getByTestId('movimientos-filtro-sin-ventas').click()
+  await expect(filas).toHaveCount(3)
+  await expect(pantalla).not.toContainText('Venta, ticket')
+  expect((await celdas(1)).slice(1)).toEqual(['+12 u.', '32 u.'])
+
+  // RN-15: una lectura acá se ignora con sonido de error y no saca de la pantalla.
+  const tonos = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos)
+  await expect(pantalla).toBeVisible()
+
+  await pantalla.getByTestId('movimientos-volver').click()
+  await expect(page.getByTestId('stock-valor')).toHaveText('28')
+
+  await page.goto('/#/informes/control/auditoria')
+  const enAuditoria = page.getByTestId('auditoria-tabla').getByRole('row').filter({ hasText: yerba.nombre }).filter({ hasText: 'Stock ajustado' })
+  await expect(enAuditoria).toHaveCount(1)
+  await expect(enAuditoria).toContainText('31 u. → 28 u. · «Conté el estante»')
+})
+
+// RF-19 (T-NUE-137): de a 50 con «Ver más», un pesable en kilos y el producto sin movimientos.
+test('stock: Movimientos de a 50, en kilos y vacío', async ({ page }) => {
+  await cajaLista(page)
+  const queso = await crearPesable(page, nombreAzar('Queso Movimientos'))
+  await page.goto(`/#/productos/${queso.id}/movimientos`)
+  const pantalla = page.getByTestId('movimientos-stock')
+  await expect(pantalla.getByTestId('movimientos-vacio')).toHaveText('Todavía no hay movimientos.')
+  for (let i = 1; i <= 52; i++) await ajustarPorApi(page, queso.id, i * 350)
+  await page.reload()
+  const filas = pantalla.getByTestId('movimiento-fila')
+  await expect(filas).toHaveCount(50)
+  await expect(filas.first()).toContainText('+0,350 kg')
+  await expect(filas.first()).toContainText('18,200 kg')
+  await pantalla.getByTestId('movimientos-ver-mas').click()
+  await expect(filas).toHaveCount(52)
+  await expect(pantalla.getByTestId('movimientos-ver-mas')).toHaveCount(0)
+})
+
 // RN-21: el Cajero ve el stock pero no la casilla ni «Ajustar stock» (ni en Categorías).
 test('stock: el Cajero no ve casilla ni «Ajustar stock»', async ({ page }) => {
   await cajaLista(page)
@@ -484,6 +567,12 @@ test('stock: el Cajero no ve casilla ni «Ajustar stock»', async ({ page }) => 
     await expect(page.getByTestId('stock-valor')).toBeVisible()
     await expect(page.getByTestId('stock-cambiar')).toBeDisabled()
     await expect(page.getByTestId('stock-ajustar')).toBeDisabled()
+    // Los movimientos son solo del Dueño: sin botón, y por la dirección cae en la ficha.
+    await expect(page.getByTestId('stock-movimientos')).toHaveCount(0)
+    await page.goto(`/#/productos/${normal.id}/movimientos`)
+    await expect(page.getByTestId('fila-stock')).toBeVisible()
+    await expect(page.getByTestId('movimientos-stock')).toHaveCount(0)
+    expect((await page.request.get(`/api/productos/${normal.id}/stock/movimientos`)).status()).toBe(403)
     await page.goto('/#/productos/categorias')
     await expect(page.getByTestId('cat-controlar')).toHaveCount(0)
   } finally {
