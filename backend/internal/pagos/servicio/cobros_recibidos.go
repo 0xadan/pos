@@ -226,33 +226,52 @@ func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, es
 		// Como en la vista previa del cierre: los viejos se acumulan y cada motivo cuesta varias consultas.
 		s.completarMotivos(ctx, q, viejos[:min(len(viejos), maxCobrosVista)], activas)
 		cobros = append(cobros, viejos...)
-		estados, err := s.repo.ListarEstadosConsultaCobros(ctx, q)
+		cuentas, err = s.estadosConsulta(ctx, q, activas)
+		return err
+	})
+	return cobros, cuentas, err
+}
+
+// EstadosConsultaCobros devuelve cómo salió la última consulta de cada cuenta con «Ver los cobros», sin leer los cobros.
+func (s *Servicio) EstadosConsultaCobros(ctx context.Context) ([]dominio.EstadoConsultaCuenta, error) {
+	var cuentas []dominio.EstadoConsultaCuenta
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		activas, err := s.repo.ListarCuentas(ctx, q, false, "")
 		if err != nil {
 			return err
 		}
-		porCuenta := make(map[int64]dominio.EstadoConsultaCuenta, len(estados))
-		for _, e := range estados {
-			porCuenta[e.CuentaCobroID] = e
-		}
-		cuentas = make([]dominio.EstadoConsultaCuenta, 0, len(activas))
-		for _, c := range activas {
-			if c.Tipo != dominio.TipoCuentaMP || !c.VerCobros {
-				continue
-			}
-			if e, ok := porCuenta[c.ID]; ok {
-				cuentas = append(cuentas, e)
-			} else {
-				cuentas = append(cuentas, dominio.EstadoConsultaCuenta{
-					CuentaCobroID: c.ID,
-					CuentaNombre:  c.Nombre,
-					VerCobros:     c.VerCobros,
-					SonidoCobros:  c.SonidoCobros,
-				})
-			}
-		}
-		return nil
+		cuentas, err = s.estadosConsulta(ctx, q, activas)
+		return err
 	})
-	return cobros, cuentas, err
+	return cuentas, err
+}
+
+func (s *Servicio) estadosConsulta(ctx context.Context, q db.Ejecutor, activas []dominio.CuentaCobro) ([]dominio.EstadoConsultaCuenta, error) {
+	estados, err := s.repo.ListarEstadosConsultaCobros(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	porCuenta := make(map[int64]dominio.EstadoConsultaCuenta, len(estados))
+	for _, e := range estados {
+		porCuenta[e.CuentaCobroID] = e
+	}
+	cuentas := make([]dominio.EstadoConsultaCuenta, 0, len(activas))
+	for _, c := range activas {
+		if c.Tipo != dominio.TipoCuentaMP || !c.VerCobros {
+			continue
+		}
+		if e, ok := porCuenta[c.ID]; ok {
+			cuentas = append(cuentas, e)
+		} else {
+			cuentas = append(cuentas, dominio.EstadoConsultaCuenta{
+				CuentaCobroID: c.ID,
+				CuentaNombre:  c.Nombre,
+				VerCobros:     c.VerCobros,
+				SonidoCobros:  c.SonidoCobros,
+			})
+		}
+	}
+	return cuentas, nil
 }
 
 // medioDeCobro: una transferencia o un envío no llevan QR ni Point.

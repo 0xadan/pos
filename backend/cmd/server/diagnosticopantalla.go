@@ -80,7 +80,7 @@ func (d *diagnosticoPantalla) estadoMP(ctx context.Context) (diagnostico.EstadoM
 	if err != nil {
 		return e, err
 	}
-	_, consultas, err := d.pagos.ListarCobrosRecibidos(ctx, 0, "", 1)
+	consultas, err := d.pagos.EstadosConsultaCobros(ctx)
 	if err != nil {
 		return e, err
 	}
