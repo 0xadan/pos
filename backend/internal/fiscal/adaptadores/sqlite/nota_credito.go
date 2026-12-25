@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"pos/backend/internal/fiscal/dominio"
@@ -264,19 +265,54 @@ func (*Repositorio) LeerRefacturable(ctx context.Context, q db.Ejecutor, ventaID
 		return r, fmt.Errorf("fiscal: leer lo que se puede volver a facturar: %w", err)
 	}
 	r.MontoCentavos = dinero.Centavos(monto)
+	if r.MontoCentavos <= 0 {
+		return r, nil
+	}
+	var doc string
+	if err := q.QueryRowContext(ctx, `SELECT cuit, doc_tipo, doc_nro, condicion_iva_receptor FROM comprobante_fiscal
+		WHERE venta_id = ? AND tipo_cbte = 11 AND pago_id IS NULL AND cobro_recibido_id IS NULL AND estado <> 'Descartado'
+		ORDER BY id DESC LIMIT 1`, ventaID).
+		Scan(&r.Ultima.CUIT, &r.Ultima.DocTipo, &doc, &r.Ultima.CondicionIVAReceptor); err != nil {
+		return r, fmt.Errorf("fiscal: leer la última factura de la venta: %w", err)
+	}
+	if r.Ultima.DocNro, err = strconv.ParseInt(doc, 10, 64); err != nil {
+		return r, fmt.Errorf("fiscal: documento del comprobante: %w", err)
+	}
+	r.Ultima.VentaID, r.Ultima.TipoCbte, r.Ultima.MontoCentavos = ventaID, 11, r.MontoCentavos
 	return r, nil
 }
 
-// InsertarCDeNuevo crea otra «C» PendienteCAE de la venta, con el CUIT y el receptor de la anulada y el punto de venta
-// vigente. 0 = al CUIT le falta el punto de venta.
-func (*Repositorio) InsertarCDeNuevo(ctx context.Context, tx db.Ejecutor, ventaID int64, monto dinero.Centavos, ahora time.Time) (int64, error) {
+// RubrosQueFaltan compara los rubros de los ítems que quedaron en la venta con los del CUIT (RF-54, RN-16).
+func (*Repositorio) RubrosQueFaltan(ctx context.Context, q db.Ejecutor, ventaID int64, cuit string) ([]string, error) {
+	filas, err := q.QueryContext(ctx, `SELECT r.nombre FROM item_venta i JOIN rubro r ON r.id = i.rubro_id
+		WHERE i.venta_id = ?1
+			AND EXISTS (SELECT 1 FROM cuit_rubro h JOIN rubro x ON x.id = h.rubro_id WHERE h.cuit = ?2 AND x.deleted_at IS NULL)
+			AND NOT EXISTS (SELECT 1 FROM cuit_rubro h WHERE h.cuit = ?2 AND h.rubro_id = i.rubro_id)
+		GROUP BY r.id HAVING SUM(i.cantidad_milesimas) > 0 ORDER BY r.nombre`, ventaID, cuit)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: leer los rubros de la venta: %w", err)
+	}
+	defer filas.Close()
+	var out []string
+	for filas.Next() {
+		var n string
+		if err := filas.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, filas.Err()
+}
+
+// InsertarCDeNuevo crea otra «C» PendienteCAE de la venta con el CUIT y el receptor de c y el punto de venta vigente.
+// 0 = al CUIT le falta el punto de venta.
+func (*Repositorio) InsertarCDeNuevo(ctx context.Context, tx db.Ejecutor, c dominio.Comprobante, ahora time.Time) (int64, error) {
 	f := db.Fecha(ahora)
 	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
 			condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
-		SELECT c.venta_id, c.cuit, m.punto_venta, 11, c.doc_tipo, c.doc_nro, c.condicion_iva_receptor, ?, 'PendienteCAE', 0, ?, ?
-		FROM comprobante_fiscal c JOIN cuit_monotributo m ON m.cuit = c.cuit AND m.punto_venta IS NOT NULL
-		WHERE c.venta_id = ? AND c.tipo_cbte = 11 AND c.pago_id IS NULL AND c.cobro_recibido_id IS NULL
-		ORDER BY c.id LIMIT 1`, int64(monto), f, f, ventaID)
+		SELECT ?, cuit, punto_venta, 11, ?, ?, ?, ?, 'PendienteCAE', 0, ?, ?
+		FROM cuit_monotributo WHERE cuit = ? AND punto_venta IS NOT NULL`,
+		c.VentaID, c.DocTipo, strconv.FormatInt(c.DocNro, 10), c.CondicionIVAReceptor, int64(c.MontoCentavos), f, f, c.CUIT)
 	if err != nil {
 		return 0, fmt.Errorf("fiscal: crear la factura de nuevo: %w", err)
 	}

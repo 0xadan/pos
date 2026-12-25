@@ -24,15 +24,16 @@ const (
 
 // MovimientoCaja es una fila inmutable de MOVIMIENTO_CAJA (7.2).
 type MovimientoCaja struct {
-	ID            int64
-	TurnoID       int64
-	UsuarioID     int64
-	Tipo          TipoMovimiento
-	ProveedorID   *int64
-	MontoCentavos dinero.Centavos
-	Concepto      *string
-	FechaHora     time.Time
-	CreatedAt     time.Time
+	ID             int64
+	TurnoID        int64
+	UsuarioID      int64
+	Tipo           TipoMovimiento
+	ProveedorID    *int64
+	MontoCentavos  dinero.Centavos
+	Concepto       *string
+	FechaHora      time.Time
+	CreatedAt      time.Time
+	ClaveSolicitud *string // clave por envío (ADR 0019); solo se escribe en el INSERT
 }
 
 // PedidoMovimiento es lo que llega por API para R (retiro), Alt+I (ingreso)
@@ -42,6 +43,18 @@ type PedidoMovimiento struct {
 	MontoCentavos dinero.Centavos
 	Concepto      *string
 	ProveedorID   *int64
+	// ClaveSolicitud identifica el envío: repetirla devuelve el primer movimiento (ADR 0019). nil = sin protección.
+	ClaveSolicitud *string
+}
+
+// MismoMovimiento compara un pedido ya validado con el movimiento que guardó su clave.
+func (p PedidoMovimiento) MismoMovimiento(m MovimientoCaja) bool {
+	return p.Tipo == m.Tipo && p.MontoCentavos == m.MontoCentavos &&
+		punterosIguales(p.Concepto, m.Concepto) && punterosIguales(p.ProveedorID, m.ProveedorID)
+}
+
+func punterosIguales[T comparable](a, b *T) bool {
+	return (a == nil) == (b == nil) && (a == nil || *a == *b)
 }
 
 // ValidarMovimiento valida el pedido y lo devuelve normalizado: concepto
@@ -82,10 +95,11 @@ func ValidarMovimiento(p PedidoMovimiento) (PedidoMovimiento, error) {
 	}
 
 	return PedidoMovimiento{
-		Tipo:          p.Tipo,
-		MontoCentavos: p.MontoCentavos,
-		Concepto:      concepto,
-		ProveedorID:   proveedor,
+		Tipo:           p.Tipo,
+		MontoCentavos:  p.MontoCentavos,
+		Concepto:       concepto,
+		ProveedorID:    proveedor,
+		ClaveSolicitud: p.ClaveSolicitud,
 	}, nil
 }
 
@@ -95,4 +109,6 @@ type DetalleMovimiento struct {
 	MovimientoCaja
 	ProveedorNombre *string
 	UsuarioNombre   string
+	// Repetido: la clave ya estaba y este es el primer movimiento; no se escribió nada.
+	Repetido bool
 }

@@ -609,7 +609,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcContabilidad.ConTransferencias(conttransf.Nuevo(svcPagos), limiteMP, func() contabilidad.ConfigTransferencia {
 		c := configQR(vigentes.Actual())
 		return contabilidad.ConfigTransferencia{Integrado: c.Integrado, Antes: c.Ventana.Antes, Despues: c.Ventana.Despues}
-	})
+	}).ConAvisadorEsperas(difusor)
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
 	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)

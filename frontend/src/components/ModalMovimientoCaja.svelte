@@ -7,8 +7,10 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
+  import { ErrorNoGuardado } from '../lib/cobroCuentaPendiente'
   import { parsearCentavos } from '../lib/dinero'
   import { conceptoMovimiento, motivosDe, type MotivoMovimiento, type TipoMovimiento } from '../lib/modalesDinero'
+  import { enviarMovimiento, ErrorMovimientoIncierto, movimientoPendiente, textoIncierto, textoYaRegistrado } from '../lib/movimientoPendiente'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { api } from '../stores/sesion.svelte'
@@ -48,6 +50,11 @@
   let error = $state<string | null>(null)
   /** Dónde va el mensaje: bajo el importe, bajo «¿Cuál?» o arriba. */
   let errorEn = $state<'monto' | 'otro' | 'general'>('general')
+  /** Un envío anterior quedó sin respuesta (también si se cerró la ventana): se reintenta con su misma clave. */
+  let incierto = $state<string | null>(null)
+  /** El reintento encontró el movimiento ya registrado: solo queda cerrar. */
+  let registrado = $state<MovimientoCaja | null>(null)
+  interface Cargado { monto: string; motivo: MotivoMovimiento | null; otro: string; detalle: string }
 
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
 
@@ -64,11 +71,16 @@
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
+    return e instanceof ErrorNoGuardado ? e.message : MENSAJE_GENERICO
   }
 
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const p = movimientoPendiente<Cargado>(tipo)
+    if (p !== null) {
+      ;({ monto, motivo, otro, detalle } = p.formulario)
+      incierto = textoIncierto(tipo, p.montoCentavos)
+    }
     campoMonto?.focus()
     return () => {
       onEnviandoChange?.(false)
@@ -118,6 +130,10 @@
 
   export async function confirmar(): Promise<void> {
     if (enviando) return
+    if (registrado !== null) {
+      onHecho(registrado)
+      return
+    }
     if (centavos === null || centavos <= 0) {
       fallar('Ingresá un importe mayor a $0.', 'monto')
       return
@@ -130,10 +146,18 @@
     enviando = true
     onEnviandoChange?.(true)
     error = null
+    incierto = null
     try {
-      const m = await caja.registrarMovimiento({ tipo, montoCentavos: centavos, concepto: c.concepto, proveedorId: null })
-      onHecho(m)
+      const m = await enviarMovimiento<Cargado>(caja, { tipo, montoCentavos: centavos, concepto: c.concepto, proveedorId: null }, { monto, motivo, otro, detalle })
+      if (m.yaRegistrado) registrado = m
+      else onHecho(m)
     } catch (e) {
+      if (e instanceof ErrorMovimientoIncierto) {
+        audio.error()
+        incierto = textoIncierto(tipo, centavos)
+        return
+      }
+      if (movimientoPendiente<Cargado>(tipo) !== null) incierto = textoIncierto(tipo, centavos)
       fallar(mensajeError(e), 'general')
     } finally {
       enviando = false
@@ -153,6 +177,11 @@
 >
   {#if error && errorEn === 'general'}
     <Aviso tipo="error" texto={error} rol="alert" class="shrink-0" />
+  {/if}
+  {#if registrado}
+    <Aviso tipo="listo" texto={textoYaRegistrado(registrado)} class="shrink-0" testid="movimiento-ya-registrado" />
+  {:else if incierto}
+    <Aviso tipo="atencion" texto={incierto} rol="alert" class="shrink-0" testid="movimiento-incierto" />
   {/if}
   <Campo
     rotulo="Importe"
@@ -185,7 +214,7 @@
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>
     <Boton variante="principal" icono="listo" sinFoco data-testid="movimiento-confirmar" disabled={enviando} onclick={() => void confirmar()}>
-      {enviando ? 'Registrando…' : retiro ? 'Registrar el retiro' : 'Registrar el ingreso'}
+      {enviando ? 'Registrando…' : registrado ? 'Cerrar' : incierto ? 'Reintentar' : retiro ? 'Registrar el retiro' : 'Registrar el ingreso'}
     </Boton>
   {/snippet}
 </Ventana>

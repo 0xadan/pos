@@ -40,6 +40,9 @@ func (s *Servicio) ahoraMs() time.Time { return s.reloj.Ahora().UTC().Truncate(t
 // validación → proveedor activo → movimiento → auditoría (RN-21) → pulso del
 // cajón (vence a los 60 s) → ticket interno (vence a los 120 s). Después del
 // commit despierta al worker. No compara contra el esperado (arqueo ciego).
+// Con ClaveSolicitud, repetir el mismo envío devuelve el primer movimiento sin
+// escribir nada, aunque el turno ya se haya cerrado; con otros datos,
+// ErrClaveMovimientoRepetida (ADR 0019).
 func (s *Servicio) RegistrarMovimiento(ctx context.Context, p dominio.PedidoMovimiento) (dominio.DetalleMovimiento, error) {
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
@@ -48,15 +51,32 @@ func (s *Servicio) RegistrarMovimiento(ctx context.Context, p dominio.PedidoMovi
 	if s.pub == nil {
 		return dominio.DetalleMovimiento{}, errSinOutbox
 	}
+	if err := dominio.ValidarClaveSolicitud(p.ClaveSolicitud); err != nil {
+		return dominio.DetalleMovimiento{}, err
+	}
+	ped, errPedido := dominio.ValidarMovimiento(p)
 	var out dominio.DetalleMovimiento
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		// Primero la clave: la única conexión de escritura pone en fila dos envíos a la vez.
+		if p.ClaveSolicitud != nil {
+			primero, ok, err := s.repo.MovimientoPorClave(ctx, tx, *p.ClaveSolicitud)
+			if err != nil {
+				return err
+			}
+			if ok {
+				if errPedido != nil || !ped.MismoMovimiento(primero.MovimientoCaja) {
+					return dominio.ErrClaveMovimientoRepetida
+				}
+				out, out.Repetido = primero, true
+				return nil
+			}
+		}
 		turnoID, err := s.ExigirTurnoAbierto(ctx, tx)
 		if err != nil {
 			return err
 		}
-		ped, err := dominio.ValidarMovimiento(p)
-		if err != nil {
-			return err
+		if errPedido != nil {
+			return errPedido
 		}
 		accion, ok := accionMovimiento[ped.Tipo]
 		if !ok {
@@ -77,6 +97,7 @@ func (s *Servicio) RegistrarMovimiento(ctx context.Context, p dominio.PedidoMovi
 		id, err := s.repo.InsertarMovimiento(ctx, tx, dominio.MovimientoCaja{
 			TurnoID: turnoID, UsuarioID: usuario, Tipo: ped.Tipo, ProveedorID: ped.ProveedorID,
 			MontoCentavos: ped.MontoCentavos, Concepto: ped.Concepto, FechaHora: ahora, CreatedAt: ahora,
+			ClaveSolicitud: ped.ClaveSolicitud,
 		})
 		if err != nil {
 			return err
@@ -109,7 +130,9 @@ func (s *Servicio) RegistrarMovimiento(ctx context.Context, p dominio.PedidoMovi
 	if err != nil {
 		return dominio.DetalleMovimiento{}, err
 	}
-	s.pub.Despertar()
+	if !out.Repetido {
+		s.pub.Despertar()
+	}
 	return out, nil
 }
 

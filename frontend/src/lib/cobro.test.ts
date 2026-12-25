@@ -96,6 +96,7 @@ import {
   restanteCobro,
   superaLimiteFiado,
   validarCobro,
+  habilitarPointAMano,
   type AccionBillete,
   type CuentaCobro,
   type MedioPago,
@@ -859,5 +860,27 @@ describe('avisos del selector de medios (propuesta 0059)', () => {
   it('fiado sin cliente: usa la tecla del mapa', () => {
     expect(textoFiadoSinCliente()).toBe('Elegí un cliente para fiar (W).')
     expect(textoFiadoSinCliente('Alt+K')).toBe('Elegí un cliente para fiar (Alt+K).')
+  })
+})
+
+// RF-77 RN-14 (T-NUE-108, I59): el Point de este ticket pasado a manual se termina a mano con su cuenta, aunque sea «solo Point».
+describe('habilitarPointAMano', () => {
+  const soloPoint = (id: number): CuentaCobro => ({
+    id, cuit: '20123456786', tipo: 'MP', nombre: `Point ${id}`, activo: true, admiteTransferencia: false, admiteQr: false,
+    admiteTarjeta: true, admiteTarjetaManual: false, admitePoint: true,
+  })
+  const cobrar = (cuentas: CuentaCobro[], cuentaCobroId: number) =>
+    validarCobro({
+      totalFinalCentavos: 1000, cliente: null, fiadoEnabled: true, cuentas,
+      tramos: [{ medio: 'TARJETA', montoCentavos: 1000, cuentaCobroId, marcaTarjeta: 'Visa', cuotas: 1, recargoPb: 0, lote: '1', cupon: '2', ultimos4: '1234' }],
+    })
+
+  it('deja cobrar a mano solo con la cuenta pasada a manual', () => {
+    const cuentas = [soloPoint(1), soloPoint(2)]
+    expect(cobrar(cuentas, 1)).toMatchObject({ valido: false, errorMensaje: 'Esa cuenta no cobra tarjeta a mano.' })
+    const con = habilitarPointAMano(cuentas, [1])
+    expect(cobrar(con, 1)).toMatchObject({ valido: true })
+    expect(cobrar(con, 2)).toMatchObject({ valido: false, errorMensaje: 'Esa cuenta no cobra tarjeta a mano.' })
+    expect(cuentas[0].admiteTarjetaManual).toBe(false)
   })
 })

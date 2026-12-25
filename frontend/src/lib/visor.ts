@@ -14,6 +14,10 @@ export interface VisorItem {
 
 export interface VisorQR {
   ventaId: number
+  /** QR, TRANSFERENCIA o POINT. */
+  medio: string
+  /** Alias (o CVU) mientras se espera una transferencia; si no, vacío. */
+  destino: string
   montoCentavos: number
   estado: string
   venceEn: string
@@ -39,7 +43,7 @@ export const TICKET_VACIO: VisorTicket = {
   cobroQR: null,
 }
 
-/** Estados del cobro QR en que el cliente tiene que escanear (como `PENDIENTES` de lib/cobroQR). */
+/** Estados del cobro en que el cliente tiene que pagar (como `PENDIENTES` de lib/cobroQR). */
 const QR_EN_ESPERA: ReadonlySet<string> = new Set(['Creado', 'EsperandoPago', 'Timeout'])
 
 /** Altura mínima de una fila en em de la base de la pantalla (3em de fila × 1,5em de letra). */
@@ -88,7 +92,14 @@ export function ticketDeJSON(v: unknown): VisorTicket {
 export function qrDeJSON(v: unknown): VisorQR | null {
   const r = registro(v)
   if (r === null) return null
-  return { ventaId: entero(r.venta_id), montoCentavos: entero(r.monto_centavos), estado: texto(r.estado), venceEn: texto(r.vence_en) }
+  return {
+    ventaId: entero(r.venta_id),
+    medio: texto(r.medio),
+    destino: texto(r.destino),
+    montoCentavos: entero(r.monto_centavos),
+    estado: texto(r.estado),
+    venceEn: texto(r.vence_en),
+  }
 }
 
 const esEntera = (milesimas: number): boolean => milesimas % 1000 === 0
@@ -120,15 +131,26 @@ export function textoArticulos(n: number): string {
 }
 
 export interface AvisoQR {
-  /** Monto del QR, solo si no es el total del ticket (pago mixto); null si no hay que repetirlo. */
+  icono: 'qr' | 'transferencia' | 'tarjeta'
+  texto: string
+  /** Alias o CVU al que hay que transferir; null si no es una transferencia o la cuenta no lo tiene cargado. */
+  destino: string | null
+  /** Monto del cobro, solo si no es el total del ticket (pago mixto); null si no hay que repetirlo. */
   monto: string | null
 }
 
-/** Aviso «Escaneá el QR de la caja» mientras el cobro QR sigue en espera; null si no corresponde. */
+/** Qué tiene que hacer el cliente mientras el cobro sigue en espera (QR, transferencia o Point); null si no corresponde. */
 export function avisoQR(t: VisorTicket): AvisoQR | null {
   const q = t.cobroQR
   if (q === null || !QR_EN_ESPERA.has(q.estado)) return null
-  return { monto: q.montoCentavos === t.totalCentavos ? null : formatearPantalla(q.montoCentavos) }
+  const importe = formatearPantalla(q.montoCentavos)
+  if (q.medio === 'TRANSFERENCIA') {
+    const destino = q.destino || null
+    return { icono: 'transferencia', texto: destino === null ? `Transferí ${importe}` : `Transferí ${importe} a`, destino, monto: null }
+  }
+  const monto = q.montoCentavos === t.totalCentavos ? null : importe
+  if (q.medio === 'POINT') return { icono: 'tarjeta', texto: 'Pasá la tarjeta', destino: null, monto }
+  return { icono: 'qr', texto: 'Escaneá el QR de la caja', destino: null, monto }
 }
 
 /** `cobro_visor`: el estado ya no es de espera (Vencido, Cancelado, Rechazado, Aprobado). */

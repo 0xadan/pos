@@ -3,6 +3,7 @@
 import { ErrorApi } from './api'
 import type { PedidoCobrar, TramoCobroPedido } from './ticket'
 import { botonesDe, reaperturaParcial, ventaCerrada, type CobroQR } from './cobroQR'
+import type { DatosUltimaVenta } from './ultimaVenta'
 
 export { reaperturaParcial }
 
@@ -44,6 +45,23 @@ export function accionCobro(c: CobroQR, cerradoPorCajero: string): AccionCobro {
   }
   if (botonesDe(c).includes('volver')) return 'volver-error'
   return 'ninguna'
+}
+
+/** Aviso de «Después de cobrar» de un cobro confirmado por Mercado Pago (RF-55). `v`: el ticket que se cobró, si se conoce. */
+export function avisoCobroDigital(
+  c: CobroQR,
+  v: { numeroTicket: number; totalCentavos: number; conParciales: boolean } | null,
+  cuenta: string,
+): DatosUltimaVenta & { imprimir: boolean | null } {
+  return {
+    numeroTicket: v?.numeroTicket ?? null,
+    // En un cobro mixto el aviso lleva el total de la venta, no el del último tramo.
+    totalCentavos: v?.conParciales ? v.totalCentavos + c.recargoCentavos : c.montoCentavos,
+    vueltoCentavos: 0,
+    tuvoEfectivo: false,
+    imprimir: c.imprimir,
+    ...(v?.conParciales ? {} : { digital: { ventaId: c.ventaId, medio: c.medio === 'POINT' ? 'TARJETA' : c.medio, cuenta, automatico: true } }),
+  }
 }
 
 /**
@@ -91,4 +109,15 @@ export function esCobroManualSinPin(e: unknown): boolean {
 /** Copia del pedido con el PIN (no muta el original). */
 export function pedidoConPin(p: PedidoCobrar, pin: string): PedidoCobrar {
   return { ...p, pin }
+}
+
+/**
+ * «Ya pagó: cargar a mano» terminó sin pago: ¿se abre el cobro a mano con esa cuenta? Una cuenta «solo Point» cobra a
+ * mano únicamente mientras Mercado Pago no cerró la orden (Timeout); con la orden cancelada o rechazada, no (RN-14).
+ */
+export function abreCobroAMano(
+  c: Pick<CobroQR, 'medio' | 'estado'>,
+  cuenta: { admiteTarjetaManual?: boolean } | undefined,
+): boolean {
+  return c.medio !== 'POINT' || c.estado === 'Timeout' || cuenta?.admiteTarjetaManual !== false
 }

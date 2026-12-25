@@ -130,6 +130,7 @@ type Repositorio interface {
 	EsperaPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.EsperaTransferencia, bool, error)
 	UltimaEspera(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.EsperaTransferencia, bool, error)
 	EsperasEnBusqueda(ctx context.Context, q db.Ejecutor, desde time.Time) ([]dominio.EsperaTransferencia, error)
+	EsperasAbiertas(ctx context.Context, q db.Ejecutor) ([]dominio.EsperaTransferencia, error)
 	GuardarCandidatas(ctx context.Context, q db.Ejecutor, id int64, candidatas []dominio.TransferenciaCC) error
 	AprobarEspera(ctx context.Context, q db.Ejecutor, id, pagoID int64) error
 	CancelarEsperas(ctx context.Context, q db.Ejecutor, clienteID int64) error
@@ -196,6 +197,8 @@ type Repositorio interface {
 	InsertarMovimiento(ctx context.Context, q db.Ejecutor, m dominio.MovimientoCaja) (int64, error)
 	// ObtenerMovimiento devuelve un movimiento con nombres; inexistente: ErrMovimientoNoExiste.
 	ObtenerMovimiento(ctx context.Context, q db.Ejecutor, id int64) (dominio.DetalleMovimiento, error)
+	// MovimientoPorClave devuelve el movimiento guardado con esa clave de envío; false si no hay.
+	MovimientoPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.DetalleMovimiento, bool, error)
 	// ProveedorActivo devuelve el nombre; inexistente o de baja: ErrProveedorInvalido.
 	ProveedorActivo(ctx context.Context, q db.Ejecutor, id int64) (string, error)
 	// ListarMovimientosTurno lista los movimientos del turno hasta "hasta" (inclusive).

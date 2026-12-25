@@ -61,6 +61,8 @@ var (
 	ErrCuponRepetido      = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
 	// ErrClaveCobroRepetida: la clave del envío ya se usó para un cobro de cuenta con otros datos (ADR 0062).
 	ErrClaveCobroRepetida = &Error{"clave_repetida", "Ese cobro ya se registró con otros datos. Revisá la cuenta del cliente."}
+	// ErrClaveMovimientoRepetida: la clave del envío ya se usó para un movimiento de caja con otros datos (ADR 0019).
+	ErrClaveMovimientoRepetida = &Error{"clave_repetida", "El movimiento anterior ya se registró, con otros datos. Si este es otro, registralo de nuevo."}
 )
 
 // PINRequerido es un pin_requerido con el mensaje de la acción (RN-21).

@@ -54,7 +54,10 @@ type RepoNC interface {
 	NCCuentaPorClave(ctx context.Context, q db.Ejecutor, clave string) (NCVentaGuardada, bool, error)
 	RegistrarNCCuenta(ctx context.Context, tx db.Ejecutor, g NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error
 	LeerRefacturable(ctx context.Context, q db.Ejecutor, ventaID int64) (Refacturable, error)
-	InsertarCDeNuevo(ctx context.Context, tx db.Ejecutor, ventaID int64, monto dinero.Centavos, ahora time.Time) (int64, error)
+	// InsertarCDeNuevo usa de c la venta, el CUIT, el receptor y el monto; el punto de venta es el vigente del CUIT.
+	InsertarCDeNuevo(ctx context.Context, tx db.Ejecutor, c dominio.Comprobante, ahora time.Time) (int64, error)
+	// RubrosQueFaltan son los nombres de los rubros de la venta que el CUIT no factura (sin rubros cargados factura todos).
+	RubrosQueFaltan(ctx context.Context, q db.Ejecutor, ventaID int64, cuit string) ([]string, error)
 	// LeerNCCobro lee la factura de un cobro recibido y sus NC (RF-81, ADR 0048).
 	LeerNCCobro(ctx context.Context, q db.Ejecutor, cobroID int64) (DatosNCCobro, error)
 }

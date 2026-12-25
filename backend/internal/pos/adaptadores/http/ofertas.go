@@ -29,6 +29,9 @@ type avisoSalida struct {
 func (m *manejador) avisoOferta(w http.ResponseWriter, r *http.Request) {
 	a, err := m.svc.AvisoCruzada(r.Context())
 	if err != nil {
+		if r.Context().Err() != nil {
+			return // la caja cortó el pedido porque cambió el ticket: no hay a quién contestar
+		}
 		m.responderFallo(w, r, err)
 		return
 	}

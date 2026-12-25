@@ -13,7 +13,7 @@ import (
 func TestFechasDelCertificado_RF09(t *testing.T) {
 	e := nuevoFx(t)
 	par := fiscaltest.Par(t, fiscaltest.CuitA, 200)
-	c, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, registro.Secreto(par.ClavePEM), fiscaltest.PIN)
+	c, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, registro.Secreto(par.ClavePEM), fiscaltest.PIN, false)
 	if err != nil {
 		t.Fatal(err)
 	}

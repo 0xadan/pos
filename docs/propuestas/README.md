@@ -145,6 +145,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0134 | Avisar «Sacá el cartel» cuando termina una oferta, y tira de estante para almacén (RF-16) | propuesta | auditoría 2026-12-25, D38 |
 | 0135 | Aviso de mucho efectivo en el cajón (RF-20) | propuesta | auditoría 2026-12-25, D40 |
 | 0136 | Cambiar el pedido al que quedó unida una compra (RF-90, RN-21) | propuesta | auditoría 2026-12-25, D41 |
+| 0137 | Clave por envío en los movimientos de caja (7.2) | propuesta (2026-12-25) | T-NUE-111 |
 
 **Al aplicar 0122 a 0136:** varias agregan texto a la misma regla. No se contradicen: se suman todos los agregados. Los CP se numeran en ese momento, desde CP-80.
 

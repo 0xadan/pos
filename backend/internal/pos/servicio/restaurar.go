@@ -10,11 +10,41 @@ import (
 	"pos/backend/internal/shared/operador"
 )
 
-// renglonQuitado es lo necesario para deshacer el último Supr de un dispositivo.
+// renglonQuitado es lo necesario para deshacer el último Supr (o la última línea quitada entera) de un dispositivo.
 type renglonQuitado struct {
 	ventaID, itemID int64
 	huella          string              // del ticket tal como quedó
 	antes           []dominio.ItemVenta // las líneas que cambiaron, como estaban
+	sueltos         datosTicket         // lo que se soltó si el ticket quedó vacío
+}
+
+// datosTicket es lo que acompaña a los renglones y se suelta cuando el ticket queda vacío.
+type datosTicket struct {
+	facturar  bool
+	clienteID *int64
+	nota      *string
+	receptor  *ReceptorPedido // el documento que quedó de un cobro cancelado
+}
+
+// guardarDatosTicket deja en el ticket EnCurso la marca de factura, el cliente, la nota y el receptor de d.
+func (s *Servicio) guardarDatosTicket(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, d datosTicket) error {
+	if err := v.MarcarFactura(d.facturar); err != nil {
+		return err
+	}
+	if err := v.AsignarCliente(d.clienteID); err != nil {
+		return err
+	}
+	v.Nota = d.nota
+	if err := s.repo.ActualizarFacturaVenta(ctx, tx, v.ID, d.facturar); err != nil {
+		return err
+	}
+	if err := s.repo.ActualizarClienteVenta(ctx, tx, v.ID, d.clienteID); err != nil {
+		return err
+	}
+	if err := s.repo.ActualizarNotaVenta(ctx, tx, v.ID, d.nota); err != nil {
+		return err
+	}
+	return s.repo.GuardarReceptorVenta(ctx, tx, v.ID, true, d.receptor, nil)
 }
 
 // quitados guarda el último renglón quitado por dispositivo. Vive en memoria: es solo el «Deshacer» del
@@ -111,6 +141,23 @@ func (s *Servicio) RestaurarItem(ctx context.Context, ventaID, itemID int64) (do
 			}
 		}
 		v.Items = activos
+		if q.sueltos != (datosTicket{}) {
+			// Vuelve lo que se soltó; lo que ya se le puso al ticket vacío queda.
+			d := q.sueltos
+			d.facturar = d.facturar || v.FacturarManual
+			if v.ClienteID != nil {
+				if d.clienteID == nil || *d.clienteID != *v.ClienteID {
+					d.receptor = nil // el documento era del cliente anterior
+				}
+				d.clienteID = v.ClienteID
+			}
+			if v.Nota != nil {
+				d.nota = v.Nota
+			}
+			if err := s.guardarDatosTicket(ctx, tx, v, d); err != nil {
+				return err
+			}
+		}
 		if err := s.hidratarCliente(ctx, tx, v); err != nil {
 			return err
 		}

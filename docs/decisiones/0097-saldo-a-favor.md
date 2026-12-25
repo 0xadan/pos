@@ -6,6 +6,7 @@
 
 ## Decisión
 - El cobro de cuenta acepta un monto mayor que la deuda solo con `a_favor: true`. Sin deuda no se cobra por adelantado (`sin_deuda`).
+- La pantalla no manda `a_favor` sin avisar: si el monto supera la deuda, muestra «Queda a favor $X» y pide confirmar otra vez (T-NUE-105).
 - El sobrante queda como abono sin imputar (saldo negativo) y se imputa FIFO cuando nace el próximo fiado.
 - **Factura.** Si el cobro se factura (digital, o efectivo con factura pedida), sale por todo lo pagado, sobrante incluido (RN-04). `cobro_cc_excedente` (solo agregado) lo anota.
 - **Una sola vez.** El sobrante ya facturado se imputa al fiado nuevo como facturable: el cargo queda marcado y la «C» de esa venta se descuenta esa parte. Lo facturable de un cobro son sus imputaciones facturables (sin contar las que hizo después su sobrante ya facturado) más ese sobrante.

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -142,7 +143,8 @@ const cierreOmitidoReceptor = "omitido_receptor"
 const conReintento = `((o.estado = 'EN_PROCESO' AND o.intentos > 1) OR (o.estado = 'PENDIENTE' AND o.intentos > 0))`
 
 // conteoFiscal completa VentaResumen.Fiscal de toda la página en una sola
-// consulta: una fila por comprobante (facturas y NC, no descartados) con su
+// consulta: una fila por comprobante (facturas y NC, no descartados; también
+// los de un cobro recibido unido a un pago de la venta, ADR 0047) con su
 // emisión resumida por EXISTS (varios eventos no cuentan de más), una por
 // VentaFacturacionPedida abierto (índice outbox_abiertos) y una por pedido
 // cerrado con omitido_receptor (índice outbox_cierres).
@@ -157,8 +159,7 @@ func conteoFiscal(ctx context.Context, q db.Ejecutor, ventas []servicio.VentaRes
 		ids = append(ids, ventas[i].ID)
 	}
 	lista := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := []any{eventoEmisionComprobante, eventoEmisionComprobante}
-	args = append(args, ids...)
+	args := slices.Concat(ids, ids, []any{eventoEmisionComprobante, eventoEmisionComprobante})
 	args = append(args, servicio.EventoVentaFacturacionPedida)
 	args = append(args, ids...)
 	args = append(args, servicio.EventoVentaFacturacionPedida, cierreOmitidoReceptor)
@@ -166,12 +167,19 @@ func conteoFiscal(ctx context.Context, q db.Ejecutor, ventas []servicio.VentaRes
 	emision := `SELECT 1 FROM outbox o WHERE o.evento = ? AND o.estado <> 'PROCESADO'
 			AND json_extract(o.payload_json, '$.comprobante_id') = cf.id`
 	filas, err := q.QueryContext(ctx, `
-		SELECT cf.venta_id, cf.tipo_cbte, cf.estado,
+		WITH de_venta (venta_id, comprobante_id) AS (
+			SELECT venta_id, id FROM comprobante_fiscal WHERE venta_id IN (`+lista+`)
+			UNION
+			SELECT p.venta_id, c.id FROM pago p JOIN cobro_recibido cr ON cr.pago_id = p.id
+				JOIN comprobante_fiscal c ON c.cobro_recibido_id = cr.id
+			WHERE p.venta_id IN (`+lista+`)
+		)
+		SELECT dv.venta_id, cf.tipo_cbte, cf.estado,
 			EXISTS (`+emision+` AND o.estado IN ('PENDIENTE', 'EN_PROCESO')),
 			EXISTS (`+emision+` AND `+conReintento+`),
 			0
-		FROM comprobante_fiscal cf
-		WHERE cf.tipo_cbte IN (11, 13) AND cf.estado <> 'Descartado' AND cf.venta_id IN (`+lista+`)
+		FROM de_venta dv JOIN comprobante_fiscal cf ON cf.id = dv.comprobante_id
+		WHERE cf.tipo_cbte IN (11, 13) AND cf.estado <> 'Descartado'
 		UNION ALL
 		SELECT json_extract(o.payload_json, '$.venta_id'), 0, 'PEDIDO', 1, `+conReintento+`, o.estado = 'ERROR'
 		FROM outbox o

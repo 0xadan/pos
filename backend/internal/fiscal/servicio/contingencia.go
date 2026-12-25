@@ -72,6 +72,11 @@ type RepoContingencia interface {
 	EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (ev EventoEmision, ok bool, err error)
 	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos, en espera o en ERROR.
 	EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
+	// PedidosFacturaAbiertos devuelve los pedidos de factura (venta, cobro de cuenta y cobro recibido) que el worker va a
+	// procesar, hayan corrido o no.
+	PedidosFacturaAbiertos(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
+	// FacturasPorSalir devuelve las facturas PendienteCAE del CUIT con su emisión abierta y sin detener.
+	FacturasPorSalir(ctx context.Context, q db.Ejecutor, cuit string) ([]FacturaAtrasada, error)
 	// Omitidos devuelve los VentaFacturacionPedida cerrados con omitido_receptor desde la fecha.
 	Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]FilaEvento, error)
 	// TopeDeComprobante es el tope de RN-09 congelado para el comprobante (nil = no se encontró).
@@ -216,7 +221,8 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 				FacturarManual bool `json:"facturar_manual"`
 			}
 			_ = json.Unmarshal([]byte(ev.Payload), &pl)
-			if p.DatosSinFactura, err = s.repo.SinFactura(ctx, q, idO0(p.VentaID), idO0(p.PagoID), pl.FacturarManual); err != nil {
+			// Un cobro de cuenta en efectivo solo tiene pedido si se eligió facturarlo.
+			if p.DatosSinFactura, err = s.repo.SinFactura(ctx, q, idO0(p.VentaID), idO0(p.PagoID), pl.FacturarManual || p.PagoID != nil); err != nil {
 				return err
 			}
 			out.Eventos = append(out.Eventos, p)

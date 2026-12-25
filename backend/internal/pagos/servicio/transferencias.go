@@ -28,6 +28,20 @@ func (s *Servicio) CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuent
 	return err
 }
 
+// DestinoTransferencia es el alias de la cuenta o, si no tiene, su CVU; nunca el nombre. Vacío si no hay ninguno.
+func (s *Servicio) DestinoTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) (string, error) {
+	c, err := s.cuentaActiva(ctx, q, cuentaID)
+	switch {
+	case err != nil:
+		return "", err
+	case c.Alias != nil && *c.Alias != "":
+		return *c.Alias, nil
+	case c.CVU != nil:
+		return *c.CVU, nil
+	}
+	return "", nil
+}
+
 // CrearIntentoTransferencia guarda un intento Creado de transferencia (sin orden).
 func (s *Servicio) CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
 	vencimiento time.Duration, imprimir bool) (dominio.IntentoCobro, error) {
@@ -39,8 +53,8 @@ func (s *Servicio) IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idE
 	return s.repo.IntentoPorPagoExterno(ctx, q, idExterno)
 }
 
-// BuscarTransferencias busca en Mercado Pago las transferencias al CVU por el
-// monto del intento dentro de [desde, hasta], del más reciente al más viejo.
+// BuscarTransferencias busca en Mercado Pago las transferencias al CVU y los
+// envíos entre cuentas de Mercado Pago (ADR 0115) por el monto del intento dentro de [desde, hasta], del más reciente al más viejo.
 // Lee el token en su propia lectura: no usar dentro de una transacción.
 func (s *Servicio) BuscarTransferencias(ctx context.Context, i dominio.IntentoCobro, desde, hasta time.Time) ([]dominio.PagoMP, error) {
 	if s.pagosMP == nil {
@@ -71,7 +85,7 @@ func (s *Servicio) BuscarTransferencias(ctx context.Context, i dominio.IntentoCo
 	}
 	validos := make([]dominio.PagoMP, 0, len(pagos))
 	for _, p := range pagos {
-		if dominio.EsTransferenciaCVU(p, userID) {
+		if dominio.EsTransferenciaCVU(p, userID) || dominio.EsEnvioMP(p, userID) {
 			validos = append(validos, p)
 		}
 	}

@@ -214,6 +214,7 @@ func TestPOS_AsignarCliente_TicketVacioConItemsYQuitar(t *testing.T) {
 // por sin turno, fiado_enabled=false, cliente inactivo/inexistente y estados finales.
 func TestPOS_AsignarCliente_EsperaEstadosYAdaptadorReal(t *testing.T) {
 	e := nuevoEntorno(t, true)
+	e.cont.ConOutbox(posfalso.NuevoPublicadorOutbox())
 
 	// Sin turno abierto -> ErrSinTurno.
 	if _, err := e.pos.AsignarCliente(conCaja(t), ptr(int64(1))); !errors.Is(err, dominio.ErrSinTurno) {

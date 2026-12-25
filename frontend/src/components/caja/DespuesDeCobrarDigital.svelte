@@ -7,10 +7,10 @@
   import { textoVentaCobrada } from '../../lib/cobroQR'
   import { horaVenta, numeroComprobante } from '../../lib/ventasLista'
   import { mostrarEnVisor } from '../../lib/visorFactura'
-  import type { DatosUltimaVenta } from '../../lib/ultimaVenta'
+  import { estadoFacturaDespues, facturaDespues, type DatosUltimaVenta } from '../../lib/ultimaVenta'
   import { api } from '../../stores/sesion.svelte'
   import Boton from '../base/Boton.svelte'
-  import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import Estado from '../base/Estado.svelte'
   import Icono from '../base/Icono.svelte'
 
   let {
@@ -47,7 +47,7 @@
       try {
         const lista = await clienteComprobantes.listar(aviso.digital.ventaId)
         if (!vivo) return
-        factura = lista.find((c) => c.tipoCbte === 11) ?? null
+        factura = facturaDespues(lista)
       } catch {
         if (!vivo) return
       }
@@ -64,12 +64,7 @@
 
   const numero = $derived(factura?.numero != null ? numeroComprobante(factura.puntoVenta, factura.numero) : null)
   const conQR = $derived(factura !== null && factura.urlQr !== null && numero !== null)
-  const estadoFactura = $derived.by<{ tono: TonoEstado; texto: string }>(() => {
-    if (factura === null) return terminado ? { tono: 'apagado', texto: 'No salió factura' } : { tono: 'espera', texto: 'Saliendo: se imprime sola en unos segundos' }
-    if (factura.estado === 'RechazadaARCA') return { tono: 'error', texto: 'Rechazada: resolvela en Facturas' }
-    if (factura.estado !== 'PendienteCAE') return { tono: 'listo', texto: `Factura C ${numero ?? ''} · lista` }
-    return terminado ? { tono: 'espera', texto: 'En trámite: sale sola cuando ARCA responda' } : { tono: 'espera', texto: 'Saliendo: se imprime sola en unos segundos' }
-  })
+  const estadoFactura = $derived(estadoFacturaDespues(factura, terminado, aviso.imprimir !== false))
 
   async function mostrarQR(): Promise<void> {
     const f = factura

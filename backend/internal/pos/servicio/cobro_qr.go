@@ -82,6 +82,8 @@ type PagosQR interface {
 	CajaQR(ctx context.Context, q db.Ejecutor, cuentaID int64) error
 	// CuentaTransferencia exige una cuenta MP con token que admita transferencia (T-PC2-05).
 	CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) error
+	// DestinoTransferencia es a dónde transfiere el cliente: el alias o, si no tiene, el CVU. Vacío si no hay ninguno.
+	DestinoTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) (string, error)
 	CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, vencimiento time.Duration, imprimir bool) (IntentoQR, error)
 	IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (IntentoQR, bool, error)
 	CrearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, vencimiento time.Duration, imprimir bool) (IntentoQR, error)

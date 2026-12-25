@@ -55,6 +55,15 @@ func esPoint(o string) string {
 	return `EXISTS (SELECT 1 FROM intento_cobro i WHERE i.id = ` + o + `.intento_cobro_id AND i.medio = 'POINT')`
 }
 
+// cuentaQueCobro: la cuenta donde entró la plata del pago p: la de su cobro recibido, si se unió a uno, o la anotada
+// (RN-16, RN-23.5). Una devolución lleva la cuenta anotada en el pago de su venta, así que sigue al cobro de ese pago.
+const cuentaQueCobro = `COALESCE(
+	(SELECT r.cuenta_cobro_id FROM cobro_recibido r WHERE r.pago_id = p.id),
+	(SELECT r.cuenta_cobro_id FROM devolucion d JOIN pago o ON o.venta_id = d.venta_id AND o.medio = p.medio
+		AND o.cuenta_cobro_id = p.cuenta_cobro_id AND o.estado = 'APROBADO' JOIN cobro_recibido r ON r.pago_id = o.id
+		WHERE d.id = p.devolucion_id ORDER BY o.id LIMIT 1),
+	p.cuenta_cobro_id)`
+
 // DatosConciliacion lee, solo de la base local, lo que RF-89 cruza para el mes (hora de Argentina). No escribe nada.
 func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes dominio.Mes) (dominio.EntradaConciliacion, error) {
 	e := dominio.EntradaConciliacion{Mes: mes}
@@ -69,7 +78,7 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 				+ COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
 			`+esPoint("p")+` OR EXISTS (SELECT 1 FROM devolucion d JOIN pago o ON o.venta_id = d.venta_id AND o.medio = 'TARJETA'
 				AND o.cuenta_cobro_id IS p.cuenta_cobro_id WHERE d.id = p.devolucion_id AND p.medio = 'TARJETA' AND `+esPoint("o")+`)
-		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
+		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = `+cuentaQueCobro+`
 		WHERE p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND p.created_at >= ?1 AND p.created_at < ?2 ORDER BY p.id`, desde, hasta)
 	if err != nil {
 		return e, fmt.Errorf("fiscal: conciliación, pagos: %w", err)

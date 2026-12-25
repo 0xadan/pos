@@ -24,6 +24,8 @@ type movimientoEntrada struct {
 	MontoCentavos *int64  `json:"monto_centavos"`
 	Concepto      *string `json:"concepto"`
 	ProveedorID   *int64  `json:"proveedor_id"`
+	// Clave por envío, obligatoria: repetirla devuelve el primer movimiento con 200 (ADR 0019).
+	ClaveSolicitud *string `json:"clave_solicitud"`
 }
 
 type movimientoSalida struct {
@@ -143,18 +145,27 @@ func (m *manejador) registrarMovimiento(w http.ResponseWriter, r *http.Request) 
 		m.responderFallo(w, r, errCuerpoMovimiento)
 		return
 	}
+	if e.ClaveSolicitud == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Falta la clave de la solicitud."))
+		return
+	}
 	var monto dinero.Centavos
 	if e.MontoCentavos != nil {
 		monto = dinero.Centavos(*e.MontoCentavos)
 	}
 	mov, err := m.svc.RegistrarMovimiento(r.Context(), dominio.PedidoMovimiento{
 		Tipo: dominio.TipoMovimiento(e.Tipo), MontoCentavos: monto, Concepto: e.Concepto, ProveedorID: e.ProveedorID,
+		ClaveSolicitud: e.ClaveSolicitud,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, salidaMovimiento(mov))
+	estado := http.StatusCreated
+	if mov.Repetido {
+		estado = http.StatusOK
+	}
+	servidor.ResponderJSON(w, estado, salidaMovimiento(mov))
 }
 
 type cierreXEntrada struct {
@@ -194,7 +205,9 @@ type previaSalida struct {
 	ContadoEfectivoCentavos  int64         `json:"contado_efectivo_centavos"`
 	DiferenciaCentavos       int64         `json:"diferencia_centavos"`
 	TicketsEnEspera          int           `json:"tickets_en_espera"`
-	Avisos                   []avisoSalida `json:"avisos"`
+	// Cobros de cuenta que esperan una transferencia, sin confirmar.
+	EsperasCuenta []esperaCuentaSalida `json:"esperas_cuenta"`
+	Avisos        []avisoSalida        `json:"avisos"`
 }
 
 func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +235,7 @@ func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, previaSalida{
 		Resumen: salidaResumen(p.Resumen), EsperadoEfectivoCentavos: int64(p.EsperadoCentavos),
 		ContadoEfectivoCentavos: int64(p.ContadoCentavos), DiferenciaCentavos: int64(p.DiferenciaCentavos),
-		TicketsEnEspera: p.TicketsEnEspera, Avisos: salidaAvisos(p.Avisos),
+		TicketsEnEspera: p.TicketsEnEspera, EsperasCuenta: salidaEsperasCuenta(p.EsperasCuenta), Avisos: salidaAvisos(p.Avisos),
 	})
 }
 

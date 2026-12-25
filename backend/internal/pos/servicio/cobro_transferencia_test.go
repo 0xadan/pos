@@ -205,9 +205,9 @@ func TestCobroTransferencia_UnaCoincidencia_CP06(t *testing.T) {
 		}(), // salida de otra cuenta
 		func() pagosdominio.PagoMP {
 			p := e.pago(1004, t0.Add(13*time.Second), totalTransf)
-			p.TipoPago = "money_transfer"
+			p.TipoPago, p.MedioPago, p.Operacion = "account_money", "account_money", "regular_payment"
 			return p
-		}(),
+		}(), // otro ingreso (un pago con QR)
 	)
 	e.irA(t0.Add(10 * time.Second))
 	e.seguir()
@@ -225,6 +225,30 @@ func TestCobroTransferencia_UnaCoincidencia_CP06(t *testing.T) {
 	if av := e.avisos.de("cobro_qr"); len(av) == 0 || av[len(av)-1]["medio"] != "TRANSFERENCIA" ||
 		len(av[len(av)-1]["candidatas"].([]any)) != 1 || av[len(av)-1]["ventana_hasta"] == nil {
 		t.Errorf("último aviso cobro_qr = %v", av[len(av)-1])
+	}
+}
+
+// RN-03, RN-23.1, ADR 0115: la plata mandada desde otra cuenta de Mercado Pago (sin CVU ni COELSA) se ofrece y se
+// confirma igual que una transferencia al CVU.
+func TestCobroTransferencia_EnvioEntreCuentasMP_RN03(t *testing.T) {
+	e := nuevoEntornoTransf(t)
+	v, _ := e.vender()
+	t0 := e.reloj.Ahora()
+	envio := e.pago(1001, t0.Add(10*time.Second), totalTransf)
+	envio.TipoPago, envio.MedioPago, envio.Operacion, envio.E2EID = "account_money", "account_money", "money_transfer", ""
+	salida := envio
+	salida.ID, salida.CollectorID = 1002, 555 // la mandó el local a otra cuenta
+	e.mpp.agregar(envio, salida)
+	e.irA(t0.Add(10 * time.Second))
+	e.seguir()
+	quieroIDs(t, e.actual(), 1001)
+
+	if c, err := e.confirmar(1001); err != nil || c.Estado != "Aprobado" {
+		t.Fatalf("confirmar 1001 = %+v, %v", c, err)
+	}
+	e.quieroEstados(v.ID, "Confirmada/Aprobado")
+	if e.contar("SELECT count(*) FROM pago WHERE id_externo = 'mp:1001'") != 1 {
+		t.Fatal("falta el pago con su ID externo")
 	}
 }
 

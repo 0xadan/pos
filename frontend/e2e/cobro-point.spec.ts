@@ -82,6 +82,21 @@ async function crearCuentaPoint(page: Page, token: string): Promise<number> {
   return id
 }
 
+/** Los campos de la cuenta que acepta el PUT, tal como vinieron. */
+function cuentaEditable(c: object | undefined): Record<string, unknown> {
+  const campos = ['cuit', 'tipo', 'nombre', 'alias', 'cvu', 'terminal_id', 'admite_transferencia', 'admite_qr']
+  return Object.fromEntries(Object.entries(c ?? {}).filter(([k]) => campos.includes(k)))
+}
+
+async function dejarSoloPoint(page: Page, id: number): Promise<void> {
+  const { cuentas } = (await (await page.request.get('/api/cuentas-cobro')).json()) as { cuentas: Array<{ id: number }> }
+  const r = await page.request.put(
+    `/api/cuentas-cobro/${id}`,
+    con({ ...cuentaEditable(cuentas.find((c) => c.id === id)), admite_tarjeta: true, admite_tarjeta_manual: false, admite_point: true, pin: PIN_E2E }),
+  )
+  expect(r.status(), await r.text()).toBe(200)
+}
+
 async function preparar(page: Page, token: string): Promise<number> {
   await contarTonosError(page)
   await abrirEmparejada(page)
@@ -229,6 +244,79 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
     })
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000')
   } finally {
+    await limpiar(page, id)
+  }
+})
+
+// RF-77 RN-14 @PC-2 (T-NUE-108, I59): una cuenta «solo Point» se termina a mano, también al volver a abrir el cobro.
+test('cobroPoint_soloPoint: pasado a manual se cobra a mano con la misma cuenta', async ({ page }) => {
+  test.setTimeout(60_000)
+  const id = await preparar(page, 'TEST-point-caido-solo')
+  try {
+    await dejarSoloPoint(page, id)
+
+    await abrirPointPorTeclado(page, id)
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click({ timeout: 20_000 })
+    const panel = dialogo(page).getByTestId('cobro-tarjeta')
+    await expect(panel.getByTestId('aviso-point-manual')).toBeVisible()
+    await expect(panel.locator(`[data-testid="cobro-cuenta"][data-cuenta="${id}"]`)).toBeVisible()
+
+    // Se cierra el cobro y se vuelve a abrir: «A mano» sigue disponible con esa cuenta.
+    await dialogo(page).getByTestId('marco-cobro-cerrar').click()
+    await expect(dialogo(page)).toHaveCount(0)
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press(' ')
+    await expect(dialogo(page)).toBeVisible()
+    await page.waitForTimeout(MS_HUMANO)
+    await elegirMedio(page, 'TARJETA')
+    await elegirCuenta(panel, id)
+    await panel.getByRole('radio', { name: 'A mano' }).click()
+    await panel.getByLabel('Marca').fill('Visa')
+    await panel.getByLabel('Lote').fill('12')
+    await panel.getByLabel('Cupón').fill('207')
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000')
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// RN-14 @PC-2 (auditoría I59): al pasar a mano, Mercado Pago contesta que la orden ya se cerró: con una cuenta «solo
+// Point» no se abre el cobro a mano (el backend lo rechazaría); se avisa y se puede mandar otra vez al Point.
+test('cobroPoint_soloPoint: con la orden ya cerrada no ofrece cobrar a mano', async ({ page }) => {
+  test.setTimeout(60_000)
+  const id = await preparar(page, 'TEST-point-caido-cerrada')
+  try {
+    await dejarSoloPoint(page, id)
+    // Vuelve la red justo antes del pedido: la terminal falsa no conoce la orden y la da por vencida.
+    await page.route('**/api/caja/ticket/cobro-qr/manual', async (ruta) => {
+      const mp = await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-point-ok-volvio', pin: PIN_E2E }))
+      expect(mp.status(), await mp.text()).toBe(200)
+      await ruta.continue()
+    })
+    await abrirPointPorTeclado(page, id)
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click({ timeout: 20_000 })
+
+    await expect(espera(page)).toContainText('El cobro venció.')
+    await expect(espera(page).getByRole('button', { name: 'Cobrar de nuevo con el Point' })).toBeVisible()
+    await expect(page.getByTestId('aviso-point-manual')).toHaveCount(0)
+    await espera(page).getByRole('button', { name: 'Volver al ticket' }).click()
+    await expect(espera(page)).toHaveCount(0)
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press(' ')
+    await expect(dialogo(page)).toBeVisible()
+    await page.waitForTimeout(MS_HUMANO)
+    await elegirMedio(page, 'TARJETA')
+    const panel = dialogo(page).getByTestId('cobro-tarjeta')
+    await elegirCuenta(panel, id)
+    await expect(panel.getByRole('radio', { name: 'Con el Point' })).toBeChecked()
+    await expect(panel.getByRole('radio', { name: 'A mano' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialogo(page)).toHaveCount(0)
+  } finally {
+    await page.unroute('**/api/caja/ticket/cobro-qr/manual')
     await limpiar(page, id)
   }
 })

@@ -355,7 +355,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			requierePIN: false,
 			ejecutar: func(_ string) (int, []byte) {
 				return c.pedir("POST", "/api/caja/movimientos", map[string]any{
-					"tipo": "RETIRO", "monto_centavos": 50_000, "concepto": "Retiro RN21",
+					"clave_solicitud": "mov-1", "tipo": "RETIRO", "monto_centavos": 50_000, "concepto": "Retiro RN21",
 				}, origin)
 			},
 			wantStatus: http.StatusCreated,
@@ -365,7 +365,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			requierePIN: false,
 			ejecutar: func(_ string) (int, []byte) {
 				return c.pedir("POST", "/api/caja/movimientos", map[string]any{
-					"tipo": "PAGO_PROVEEDOR", "monto_centavos": 100_000, "proveedor_id": provResp.ID,
+					"clave_solicitud": "mov-2", "tipo": "PAGO_PROVEEDOR", "monto_centavos": 100_000, "proveedor_id": provResp.ID,
 				}, origin)
 			},
 			wantStatus: http.StatusCreated,
@@ -375,7 +375,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			requierePIN: false,
 			ejecutar: func(_ string) (int, []byte) {
 				return c.pedir("POST", "/api/caja/movimientos", map[string]any{
-					"tipo": "INGRESO", "monto_centavos": 200_000, "concepto": "Ingreso RN21",
+					"clave_solicitud": "mov-3", "tipo": "INGRESO", "monto_centavos": 200_000, "concepto": "Ingreso RN21",
 				}, origin)
 			},
 			wantStatus: http.StatusCreated,

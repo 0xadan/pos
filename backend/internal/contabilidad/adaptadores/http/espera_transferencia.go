@@ -44,6 +44,34 @@ func salidaEspera(v servicio.VistaEspera) esperaSalida {
 	return o
 }
 
+// esperaCuentaSalida es una espera sin confirmar en la caja y en la vista previa del Cierre Z.
+type esperaCuentaSalida struct {
+	EsperaID      int64  `json:"espera_id"`
+	ClienteID     int64  `json:"cliente_id"`
+	ClienteNombre string `json:"cliente_nombre"`
+	MontoCentavos int64  `json:"monto_centavos"`
+	Llego         bool   `json:"llego"`
+}
+
+func salidaEsperasCuenta(l []dominio.EsperaDeCuenta) []esperaCuentaSalida {
+	out := make([]esperaCuentaSalida, 0, len(l))
+	for _, e := range l {
+		out = append(out, esperaCuentaSalida{EsperaID: e.EsperaID, ClienteID: e.ClienteID, ClienteNombre: e.ClienteNombre,
+			MontoCentavos: int64(e.MontoCentavos), Llego: e.Llego})
+	}
+	return out
+}
+
+// listarEsperas es GET /api/clientes/transferencias.
+func (m *manejador) listarEsperas(w http.ResponseWriter, r *http.Request) {
+	l, err := m.svc.EsperasCuenta(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"esperas": salidaEsperasCuenta(l)})
+}
+
 func (m *manejador) iniciarEspera(w http.ResponseWriter, r *http.Request) {
 	id, err := parsearIDCliente(r)
 	if err != nil {

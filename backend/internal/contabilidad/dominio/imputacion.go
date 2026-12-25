@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"errors"
+	"slices"
 
 	"pos/backend/internal/shared/dinero"
 )
@@ -43,6 +44,23 @@ type ResultadoImputacion struct {
 	Imputaciones       []Imputacion
 	FacturableCentavos dinero.Centavos
 	CargosCubiertos    []int64 // cargos que pasan a facturado = 1
+}
+
+// Sumar agrega otro reparto. Lo del mismo abono a la misma deuda y del mismo tipo se junta en una sola imputación.
+func (r *ResultadoImputacion) Sumar(otro ResultadoImputacion) {
+	for _, im := range otro.Imputaciones {
+		i := slices.IndexFunc(r.Imputaciones, func(x Imputacion) bool {
+			return x.AbonoID == im.AbonoID && x.CargoID == im.CargoID && x.Facturable == im.Facturable
+		})
+		if i < 0 {
+			r.Imputaciones = append(r.Imputaciones, im)
+			continue
+		}
+		r.Imputaciones[i].MontoCentavos += im.MontoCentavos
+		r.Imputaciones[i].RefacturadoCentavos += im.RefacturadoCentavos
+	}
+	r.FacturableCentavos += otro.FacturableCentavos
+	r.CargosCubiertos = append(r.CargosCubiertos, otro.CargosCubiertos...)
 }
 
 // ErrAbonoSinDeuda: el abono supera el saldo de las deudas.

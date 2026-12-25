@@ -100,8 +100,8 @@ func (a *Adaptador) MarcarAviso(ctx context.Context, ventaID, ofertaID int64, ac
 }
 
 // AvisoDe devuelve el aviso de la oferta en la venta, si existe.
-func (a *Adaptador) AvisoDe(ctx context.Context, ventaID, ofertaID int64) (servicio.AvisoOferta, bool, error) {
-	av, ok, err := a.svc.AvisoDe(ctx, ventaID, ofertaID)
+func (a *Adaptador) AvisoDe(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (servicio.AvisoOferta, bool, error) {
+	av, ok, err := a.svc.AvisoDe(ctx, q, ventaID, ofertaID)
 	if err != nil || !ok {
 		return servicio.AvisoOferta{}, false, err
 	}

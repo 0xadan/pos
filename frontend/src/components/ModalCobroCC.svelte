@@ -42,14 +42,18 @@
 
   let {
     clientePreseleccionadoId = null,
+    clientePreseleccionadoNombre = null,
     cuentas = [],
     onCobrado,
     onEnviandoChange,
     onCerrar,
     clienteFijo = false,
+    conEspera = false,
     onVerCuenta,
   }: {
     clientePreseleccionadoId?: number | null
+    /** Para decir «X no debe nada» si el cliente del ticket no tiene deuda. */
+    clientePreseleccionadoNombre?: string | null
     /** Cuentas de cobro activas (T-PC3-04: Alt+W con medio digital en modo Manual, RF-77). */
     cuentas?: CuentaCobro[]
     onCobrado: (res: ResultadoCobroCC) => Promise<void> | void
@@ -57,6 +61,8 @@
     onCerrar: () => void
     /** Cobro desde la ficha de un cliente: se cobra solo a `clientePreseleccionadoId` y no se puede cambiar. */
     clienteFijo?: boolean
+    /** Se abre por una transferencia esperada de ese cliente: se muestra aunque ya no deba nada (ADR 0102). */
+    conEspera?: boolean
     /** «Ver cuenta» tras el 409: en la ficha ya está abierta, así que la relee en vez de navegar. */
     onVerCuenta?: (clienteId: number | null) => void
   } = $props()
@@ -98,6 +104,9 @@
   let campoBuscar: HTMLInputElement | undefined = $state()
   let buscando = $state(false)
   let textoBuscar = $state('')
+  /** Enter en el buscador sin escribir nada: no se elige a nadie. */
+  let faltaElegir = $state(false)
+  let noDebeNada = $state(false)
 
   let deudores = $state<Deudor[]>([])
   let cargando = $state(true)
@@ -161,6 +170,11 @@
   const deudoresFiltrados = $derived(filtrarDeudoresCC(deudores, textoBuscar))
   const montoCentavos = $derived(centavosDeEntradaCC(entradaMonto))
   const recibidoCentavos = $derived(centavosDeEntradaCC(entradaRecibido))
+  const sobranteCentavos = $derived(montoCentavos !== null && deudorSeleccionado !== null ? Math.max(0, montoCentavos - deudorSeleccionado.cliente.saldoCentavos) : 0)
+  // Pagar más que la deuda pide un segundo paso; vale para ese cliente y ese monto. `desde` descarta el doble toque.
+  const ESPERA_A_FAVOR_MS = 500
+  let aFavorAvisado = $state.raw<{ clienteId: string; montoCentavos: number; desde: number } | null>(null)
+  const avisoAFavor = $derived(sobranteCentavos > 0 && aFavorAvisado?.clienteId === clienteIdStr && aFavorAvisado.montoCentavos === montoCentavos)
   const totalTexto = $derived(montoCentavos !== null && montoCentavos > 0 ? formatearPantalla(montoCentavos) : '$0')
 
   const vueltoTexto = $derived(vueltoTextoCC(montoCentavos, recibidoCentavos))
@@ -215,6 +229,20 @@
     error = null
   }
 
+  /** El monto viene puesto: queda todo elegido para que lo que se teclee lo reemplace y no se le pegue atrás. */
+  async function enfocarMonto(): Promise<void> {
+    await tick()
+    campoMonto?.focus()
+    campoMonto?.select()
+  }
+
+  /** Al abrir: el monto, o el buscador si todavía no hay cliente elegido. */
+  async function enfocarInicio(): Promise<void> {
+    if (!buscando) return enfocarMonto()
+    await tick()
+    campoBuscar?.focus()
+  }
+
   function abrirBuscador(): void {
     if (buscando) {
       cerrarBuscador()
@@ -228,12 +256,13 @@
   function cerrarBuscador(): void {
     buscando = false
     textoBuscar = ''
-    queueMicrotask(() => campoMonto?.focus())
+    faltaElegir = false
+    void enfocarMonto()
   }
 
-  /** Esc / Alt+V con el buscador abierto: cierra solo el buscador (true); sin buscador, false y la caja cierra el cobro. */
+  /** Esc / Alt+V con el buscador abierto: cierra solo el buscador (true); sin buscador, o sin cliente elegido al que volver, false y la caja cierra el cobro. */
   export function volverDelBuscador(): boolean {
-    if (!buscando) return false
+    if (!buscando || deudorSeleccionado === null) return false
     cerrarBuscador()
     return true
   }
@@ -279,13 +308,20 @@
       const lista = await clientesApi.listarDeudores(0)
       // Con el cliente fijo (ficha) solo cuenta ese cliente: si ya no debe, no se cae en otro por defecto.
       deudores = clienteFijo ? lista.filter((d) => d.cliente.id === clientePreseleccionadoId) : lista
+      if (conEspera && clientePreseleccionadoId !== null && !deudores.some((d) => d.cliente.id === clientePreseleccionadoId)) {
+        deudores = [...deudores, { cliente: await clientesApi.obtener(clientePreseleccionadoId), ultimoMovimiento: '', diasDeuda: 0 }]
+      }
       if (deudores.length > 0) {
         const pre =
           clientePreseleccionadoId !== null
             ? deudores.find((d) => d.cliente.id === clientePreseleccionadoId)
             : undefined
-        const inicial = pre ?? deudores[0]
-        seleccionarDeudor(String(inicial.cliente.id))
+        // Sin cliente en el ticket, o si no debe nada, se elige en el buscador: nunca se cae en otro deudor.
+        if (pre) seleccionarDeudor(String(pre.cliente.id))
+        else {
+          noDebeNada = clientePreseleccionadoId !== null
+          buscando = true
+        }
       } else {
         clienteIdStr = ''
       }
@@ -384,7 +420,7 @@
       ? (flujo.hayPendiente(clientePreseleccionadoId) ? clientePreseleccionadoId : null)
       : flujo.primerClienteConPendiente()
     if (pendienteDe !== null) void flujo.revisar(pendienteDe)
-    void cargarDeudores().then(() => campoMonto?.focus())
+    void cargarDeudores().then(enfocarInicio)
     void clientesApi
       .obtenerFeatures()
       .then((f) => {
@@ -433,7 +469,7 @@
     const e = esperando
     if (e === habiaEspera) return
     habiaEspera = e
-    void tick().then(() => (!e && campoMonto?.isConnected ? campoMonto : dialogo)?.focus())
+    void tick().then(() => (!e && campoMonto?.isConnected ? enfocarMonto() : dialogo?.focus()))
   })
   const cuentaEspera = $derived(cuentas.find((c) => c.id === transferencia.espera?.cuentaCobroId) ?? null)
 
@@ -441,7 +477,7 @@
     if (deudorSeleccionado === null) return
     entradaMonto = entradaDeCentavosCC(deudorSeleccionado.cliente.saldoCentavos)
     error = null
-    campoMonto?.focus()
+    void enfocarMonto()
   }
 
   /** «Mercado Pago · Local · CUIT 27-18456789-3». */
@@ -500,6 +536,11 @@
     if (cargando) return
     if (enviando) return
     if (buscando) {
+      if (textoBuscar.trim() === '') {
+        audio.error()
+        faltaElegir = true
+        return
+      }
       const primero = deudoresFiltrados[0]
       if (primero === undefined) {
         audio.error()
@@ -550,7 +591,13 @@
     }
 
     error = null
-    const aFavor = montoCentavos > deudorSeleccionado.cliente.saldoCentavos
+    const aFavor = sobranteCentavos > 0
+    if (aFavor && !avisoAFavor) {
+      audio.error()
+      aFavorAvisado = { clienteId: clienteIdStr, montoCentavos, desde: performance.now() }
+      return
+    }
+    if (aFavor && performance.now() - (aFavorAvisado?.desde ?? 0) < ESPERA_A_FAVOR_MS) return
     if (esperaSola) {
       await transferencia.iniciar(deudorSeleccionado.cliente.id, {
         montoCentavos,
@@ -607,7 +654,7 @@
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
   {#snippet cabeceraExtra()}
-    {#if !clienteFijo && formulario}
+    {#if !clienteFijo && formulario && deudorSeleccionado !== null}
       <button
         type="button"
         tabindex="-1"
@@ -636,7 +683,7 @@
   {:else if cargando}
     <p class="m-0 text-control text-tinta-suave">Cargando clientes con deuda…</p>
   {:else if fallaCarga && deudores.length === 0}
-    <Aviso tipo="error" rol="alert" titulo={error ?? 'No se pudo cargar los clientes con deuda.'} testid="cc-error-carga" accion={{ texto: 'Reintentar', onclick: () => void cargarDeudores().then(() => campoMonto?.focus()) }} />
+    <Aviso tipo="error" rol="alert" titulo={error ?? 'No se pudo cargar los clientes con deuda.'} testid="cc-error-carga" accion={{ texto: 'Reintentar', onclick: () => void cargarDeudores().then(enfocarInicio) }} />
   {:else if deudores.length === 0}
     <p class="m-0 text-control text-tinta-suave">No hay clientes con saldo pendiente.</p>
     {#if error}
@@ -659,6 +706,9 @@
       <Aviso tipo="error" rol="alert" titulo={transferencia.error} />
     {/if}
   {:else if buscando}
+    {#if noDebeNada && deudorSeleccionado === null}
+      <Aviso tipo="info" titulo="{clientePreseleccionadoNombre ?? 'El cliente del ticket'} no debe nada." testid="cc-no-debe" />
+    {/if}
     <BuscadorClienteCC
       bind:texto={textoBuscar}
       bind:campo={campoBuscar}
@@ -666,6 +716,11 @@
       elegidoId={deudorSeleccionado?.cliente.id ?? null}
       onElegir={elegirDeudor}
     />
+    {#if faltaElegir && textoBuscar.trim() === ''}
+      <Aviso tipo="error" rol="alert" titulo="Elegí un cliente." />
+    {:else if error}
+      <Aviso tipo="error" rol="alert" titulo={error} />
+    {/if}
   {:else if deudorSeleccionado}
     <div class="flex gap-4 max-[1023px]:flex-col">
       <div class="flex min-w-0 flex-[1.2] flex-col gap-2.5">
@@ -815,6 +870,9 @@
               <p class="m-0 text-detalle text-tinta-suave">Pedí DNI, CUIT o CUIL del cliente.</p>
             {/if}
           </fieldset>
+        {/if}
+        {#if avisoAFavor}
+          <Aviso tipo="atencion" rol="alert" titulo="Queda a favor {formatearPantalla(sobranteCentavos)}." texto="Paga más de lo que debe. Si está bien, confirmá otra vez." testid="cc-aviso-a-favor" />
         {/if}
         {#if error ?? transferencia.error}
           <Aviso tipo="error" rol="alert" titulo={error ?? transferencia.error ?? ''} />
