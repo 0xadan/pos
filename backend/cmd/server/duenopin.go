@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/db"
@@ -19,7 +20,7 @@ const (
 	txtPedirPIN      = "PIN del Dueño (4 a 8 números):"
 	txtRepetirPIN    = "Repetilo:"
 	txtPINGuardado   = "Listo: el PIN quedó guardado."
-	txtPINYaGuardado = "El PIN ya está configurado. Para cambiarlo, usá Configuración."
+	txtPINYaGuardado = "El PIN ya está configurado. Para cambiarlo, usá Configuración. Si lo olvidaste, usá restablecer-pin.sh."
 	txtNoCoinciden   = "Los dos PIN no coinciden."
 	txtSinTerminal   = "Corré dueno-pin desde una terminal: el PIN no se puede pasar por un pipe."
 	txtCancelado     = "Se canceló: el PIN no quedó guardado."
@@ -36,30 +37,11 @@ var errDemasiadosIntentos = errors.New("demasiados intentos al cargar el PIN")
 // dos veces sin eco (hasta 3 intentos) y lo guarda con su auditoría. Puede
 // correr con el servidor levantado (busy_timeout).
 func runDuenoPIN(ctx context.Context, getenv func(string) string, lector LectorPIN, stdout, stderr io.Writer) error {
-	cfg, err := config.Cargar(getenv)
+	ini, logger, cerrar, err := abrirParaPIN(ctx, getenv, stderr)
 	if err != nil {
-		fmt.Fprintf(stderr, "configuración inválida: %v\n", err)
 		return err
 	}
-	logger, err := registro.Nuevo(stderr, cfg.LogFormato, cfg.LogNivel)
-	if err != nil {
-		fmt.Fprintf(stderr, "no se pudo armar el registro: %v\n", err)
-		return err
-	}
-
-	ini, err := inicializar(ctx, cfg, logger)
-	if err != nil {
-		registrarNoArranca(logger, err)
-		if e, ok := errors.AsType[*errInicio](err); ok {
-			fmt.Fprintln(stderr, e.mensaje)
-		}
-		return err
-	}
-	defer func() {
-		if err := ini.base.Cerrar(); err != nil {
-			logger.Error("no se pudo cerrar la base de datos", "error", err)
-		}
-	}()
+	defer cerrar()
 
 	if ini.dueno.TienePIN {
 		fmt.Fprintln(stderr, txtPINYaGuardado)
@@ -96,6 +78,34 @@ func runDuenoPIN(ctx context.Context, getenv func(string) string, lector LectorP
 	}
 	fmt.Fprintln(stderr, txtDemasiados)
 	return errDemasiadosIntentos
+}
+
+// abrirParaPIN deja lista la base como el servidor (inicializar) para los comandos del PIN del Dueño. Un error ya
+// está avisado en stderr; si no hay, el llamador tiene que llamar a cerrar.
+func abrirParaPIN(ctx context.Context, getenv func(string) string, stderr io.Writer) (ini *arranque, logger *slog.Logger, cerrar func(), err error) {
+	cfg, err := config.Cargar(getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "configuración inválida: %v\n", err)
+		return nil, nil, nil, err
+	}
+	logger, err = registro.Nuevo(stderr, cfg.LogFormato, cfg.LogNivel)
+	if err != nil {
+		fmt.Fprintf(stderr, "no se pudo armar el registro: %v\n", err)
+		return nil, nil, nil, err
+	}
+	ini, err = inicializar(ctx, cfg, logger)
+	if err != nil {
+		registrarNoArranca(logger, err)
+		if e, ok := errors.AsType[*errInicio](err); ok {
+			fmt.Fprintln(stderr, e.mensaje)
+		}
+		return nil, nil, nil, err
+	}
+	return ini, logger, func() {
+		if err := ini.base.Cerrar(); err != nil {
+			logger.Error("no se pudo cerrar la base de datos", "error", err)
+		}
+	}, nil
 }
 
 // pedirPINDosVeces pide el PIN y, si tiene formato válido, que lo repita. Si

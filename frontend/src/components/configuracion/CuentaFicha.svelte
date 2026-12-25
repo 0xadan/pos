@@ -481,6 +481,7 @@
           detalle={estadoFact === 'PAUSADA' && !b.facturar ? 'Pausada: lo que llegue mientras tanto no se factura solo.' : 'Las facturas salen con el cierre de caja, solo de los cobros sin dudas. Los demás quedan para revisar.'}
           testid="llave-facturar"
         />
+        <p class="m-0 -mt-2 ml-12 text-detalle text-tinta-suave" data-testid="nota-fiado-facturado">Si un cliente te paga un fiado ya facturado, anotalo en su cuenta antes del cierre.</p>
         {#if avisoFacturar}
           <Aviso tipo="atencion" titulo={avisoFacturar.titulo} texto={avisoFacturar.texto} testid="aviso-facturar-solos" />
         {/if}

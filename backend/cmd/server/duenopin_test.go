@@ -31,7 +31,7 @@ const (
 	pedirPIN       = "PIN del Dueño (4 a 8 números):"
 	pedirRepetir   = "Repetilo:"
 	msjListo       = "Listo: el PIN quedó guardado."
-	msjYaConfig    = "El PIN ya está configurado. Para cambiarlo, usá Configuración."
+	msjYaConfig    = "El PIN ya está configurado. Para cambiarlo, usá Configuración. Si lo olvidaste, usá restablecer-pin.sh."
 	msjFormatoPIN  = "El PIN tiene que tener de 4 a 8 números."
 	pinBueno       = "7391"
 	pinMalo        = "73915"

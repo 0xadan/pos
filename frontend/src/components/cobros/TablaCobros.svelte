@@ -112,7 +112,7 @@
         {:else if categoriaCobro(c) === 'revisar'}
           <span class="flex items-center gap-1 text-detalle font-semibold text-error">
             <Icono nombre="atencion" tamano={13} />
-            <span>Para revisar{#if c.estado === 'ARevisar' && c.motivoARevisar}:&#32;<span data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar, c.montoDevueltoCentavos)}{c.motivoARevisar === 'monto_distinto_venta' ? ` ${c.ventaSugeridaNumero === undefined ? '—' : numeroLienzo(c.ventaSugeridaNumero)}` : ''}</span>{:else if c.estado === 'Recibido'}: no coincide con ninguna venta{/if}</span>
+            <span>Para revisar{#if c.estado === 'ARevisar' && c.motivoARevisar}:&#32;<span data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar, c.montoDevueltoCentavos, c.fiados)}{c.motivoARevisar === 'monto_distinto_venta' ? ` ${c.ventaSugeridaNumero === undefined ? '—' : numeroLienzo(c.ventaSugeridaNumero)}` : ''}</span>{:else if c.estado === 'Recibido'}: no coincide con ninguna venta{/if}</span>
           </span>
         {:else}
           <Estado tono="apagado" texto="Para facturar" icono="reloj" />
