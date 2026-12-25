@@ -9,7 +9,7 @@ import (
 	"pos/backend/internal/shared/db"
 )
 
-// «Se acabó» (T-NUE-136, RF-18, ADR 0118; migración 0113). faltante_anotado no se borra: solo se quita.
+// «Se acabó» (T-NUE-136, RF-18, ADR 0118; migración 0117). faltante_anotado no se borra: solo se quita.
 
 // ListarFaltantes trae la marca vigente de cada producto activo que se puede pedir (productoID 0 = todos), de la más
 // nueva a la más vieja. Vigente: nadie la quitó, no venció y no hay una compra sin anular, cargada después, con ese

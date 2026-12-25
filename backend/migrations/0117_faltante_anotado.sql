@@ -1,4 +1,4 @@
--- 0113_faltante_anotado: «Se acabó», lo que alguien anotó que falta (T-NUE-136, RF-18, propuesta 0129, ADR 0118).
+-- 0117_faltante_anotado: «Se acabó», lo que alguien anotó que falta (T-NUE-136, RF-18, propuesta 0129, ADR 0118).
 -- La marca no guarda si sigue vigente: se calcula (sin quitar, menos de 30 días y sin una compra posterior sin anular
 -- con ese producto). No se borra: el único cambio permitido es quitarla, una sola vez.
 -- Una vez aplicada, esta migración NO se edita: los cambios van en una nueva.

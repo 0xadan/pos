@@ -76,7 +76,7 @@ func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, erro
 
 const columnasVenta = `id, numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id,
 	fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos,
-	estado, facturar_manual, motivo_cancelacion, created_at, nota`
+	estado, facturar_manual, motivo_cancelacion, created_at, nota, sena`
 
 const columnasItem = `iv.id, iv.venta_id, iv.producto_id, iv.rubro_id, iv.oferta_id, iv.item_ajustado_id,
 	iv.tipo, iv.descripcion, iv.cantidad_milesimas, iv.unidades_por_pack,
@@ -97,11 +97,11 @@ func escanearVenta(s escaner) (dominio.Venta, error) {
 		bruto, ajustes, final int64
 		estado                string
 		facturarManual        int64
-		motivo, nota          sql.NullString
+		motivo, nota, sena    sql.NullString
 	)
 	if err := s.Scan(&v.ID, &v.NumeroTicket, &v.TurnoID, &v.UsuarioID, &v.DispositivoID, &cliente,
 		&fechaHora, &bruto, &ajustes, &final,
-		&estado, &facturarManual, &motivo, &creado, &nota); err != nil {
+		&estado, &facturarManual, &motivo, &creado, &nota, &sena); err != nil {
 		return dominio.Venta{}, err
 	}
 	var err error
@@ -119,6 +119,7 @@ func escanearVenta(s escaner) (dominio.Venta, error) {
 	v.FacturarManual = facturarManual == 1
 	v.MotivoCancelacion = textoNulo(motivo)
 	v.Nota = textoNulo(nota)
+	v.Sena = textoNulo(sena)
 	v.Items = []dominio.ItemVenta{}
 	return v, nil
 }
@@ -333,11 +334,11 @@ func (*Repositorio) SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (i
 func (*Repositorio) InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO venta
 		(numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id, fecha_hora,
-		 total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, motivo_cancelacion, created_at, nota)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, motivo_cancelacion, created_at, nota, sena)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.NumeroTicket, v.TurnoID, v.UsuarioID, v.DispositivoID, entero(v.ClienteID), db.Fecha(v.FechaHora),
 		int64(v.TotalBrutoCentavos), int64(v.AjustesCentavos), int64(v.TotalFinalCentavos),
-		string(v.Estado), bit(v.FacturarManual), texto(v.MotivoCancelacion), db.Fecha(v.CreatedAt), texto(v.Nota))
+		string(v.Estado), bit(v.FacturarManual), texto(v.MotivoCancelacion), db.Fecha(v.CreatedAt), texto(v.Nota), texto(v.Sena))
 	if err != nil {
 		return 0, fmt.Errorf("guardar venta: %w", err)
 	}
@@ -392,6 +393,12 @@ func (*Repositorio) ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v
 func (*Repositorio) ActualizarNotaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, nota *string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE venta SET nota = ? WHERE id = ? AND estado = 'EnCurso'`, texto(nota), ventaID)
 	return exigirUnaFila(res, err, fmt.Sprintf("actualizar nota de venta %d", ventaID), dominio.ErrTransicionInvalida)
+}
+
+// ActualizarSenaVenta guarda o borra la seña de un ticket abierto o en espera (RF-02).
+func (*Repositorio) ActualizarSenaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, sena *string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta SET sena = ? WHERE id = ? AND estado IN ('EnCurso', 'Pausada')`, texto(sena), ventaID)
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar seña de venta %d", ventaID), dominio.ErrTransicionInvalida)
 }
 
 // ActualizarClienteVenta asigna o quita cliente_id solo si la venta está EnCurso (7.4, RNF-14).

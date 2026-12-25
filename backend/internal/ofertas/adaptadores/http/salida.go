@@ -52,6 +52,8 @@ type ofertaSalida struct {
 	Evaluacion        evaluacionSalida `json:"evaluacion"`
 	CreatedAt         string           `json:"created_at"`
 	UpdatedAt         string           `json:"updated_at"`
+	// CartelColgado: se imprimió un cartel y no se marcó como sacado (propuesta 0134).
+	CartelColgado bool `json:"cartel_colgado"`
 	// SePisaCon son las otras ofertas activas que comparten un producto en esas fechas.
 	SePisaCon []pisadaSalida `json:"se_pisa_con,omitempty"`
 	// Solo en el detalle: «venías vendiendo» y «necesitás N por día».

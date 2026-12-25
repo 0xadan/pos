@@ -86,7 +86,7 @@ fi
 
 # Copiar scripts operativos a POS_DIR_OPT/scripts (si no estamos ya ahí).
 if [[ "$(readlink -f "$RAIZ_ORIGEN")" != "$(readlink -f "$POS_DIR_OPT")" ]]; then
-	for f in instalar.sh primer-arranque.sh actualizar.sh volver-atras.sh restaurar.sh empaquetar-release.sh; do
+	for f in instalar.sh primer-arranque.sh actualizar.sh volver-atras.sh restaurar.sh restablecer-pin.sh empaquetar-release.sh; do
 		if [[ -f "$RAIZ_ORIGEN/scripts/$f" ]]; then
 			cp "$RAIZ_ORIGEN/scripts/$f" "$POS_DIR_OPT/scripts/$f"
 			chmod 0755 "$POS_DIR_OPT/scripts/$f"

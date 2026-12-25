@@ -50,6 +50,14 @@ async function capturar(p: Promise<unknown>): Promise<ErrorApi> {
 }
 
 describe('ofertasApi: mapeo de la Oferta (fixture de salida.go)', () => {
+  // RF-16 (propuesta 0134): para «Acordate de sacar el cartel.» al terminarla.
+  it('cartel_colgado', async () => {
+    const f = fetchFalso(respuesta(200, { ...fixture.oferta, cartel_colgado: true }), respuesta(200, { ...fixture.oferta, cartel_colgado: false }))
+    const c = ofertasApi(f)
+    expect((await c.obtener(12)).cartelColgado).toBe(true)
+    expect((await c.obtener(12)).cartelColgado).toBe(false)
+  })
+
   // HU-11, RF-14, RN-25, CP-58: la cruzada de $420 (el máximo seguro) se mapea completa.
   it('obtener(12) mapea todas las claves a camelCase y deja margen_pb en su valor', async () => {
     const f = fetchFalso(respuesta(200, fixture.oferta))

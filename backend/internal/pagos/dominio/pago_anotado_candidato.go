@@ -69,6 +69,7 @@ type DudaCobro struct {
 	MontoDevuelto dinero.Centavos
 	VentaSugerida *int64
 	Tickets       []TicketEsperando
+	Fiados        []FiadoPosible
 }
 
 func (e *PagoAnotadoError) Error() string { return ErrCobroYaAnotado.Error() }
@@ -91,6 +92,8 @@ func (d DudaCobro) Mensaje() string {
 		return "Puede haberse facturado antes de recuperar la copia. Fijate en ARCA."
 	case MotivoNoFigura:
 		return "Mercado Pago no muestra este cobro. Fijate en la cuenta antes de facturarlo."
+	case MotivoFiadoFacturado:
+		return "Puede ser el pago de un fiado ya facturado. Si es ese pago, anotalo en su cuenta: facturando acá queda con dos facturas."
 	default:
 		return ErrCobroYaAnotado.Mensaje
 	}

@@ -21,10 +21,12 @@ type clienteSalida struct {
 	LimiteCentavos int64   `json:"limite_centavos"`
 	SaldoCentavos  int64   `json:"saldo_centavos"`
 	EstadoDeuda    string  `json:"estado_deuda"`
-	Activo         bool    `json:"activo"`
-	CreatedAt      string  `json:"created_at"`
-	UpdatedAt      string  `json:"updated_at"`
-	DeletedAt      *string `json:"deleted_at"`
+	// DeudaInicialCentavos es la vigente: la cargada al crear el cliente más sus correcciones (ADR 0120).
+	DeudaInicialCentavos int64   `json:"deuda_inicial_centavos"`
+	Activo               bool    `json:"activo"`
+	CreatedAt            string  `json:"created_at"`
+	UpdatedAt            string  `json:"updated_at"`
+	DeletedAt            *string `json:"deleted_at"`
 
 	PlazoDias         *int             `json:"plazo_dias"`
 	PlazoEfectivoDias int              `json:"plazo_efectivo_dias"`
@@ -90,6 +92,8 @@ type movimientoCuentaSalida struct {
 	PagoID  *int64              `json:"pago_id"`
 	Medio   *string             `json:"medio"`
 	Factura *facturaCobroSalida `json:"factura"`
+	// Solo en el AJUSTE que corrige la deuda inicial (ADR 0120).
+	Correccion *correccionDeudaSalida `json:"correccion_deuda_inicial"`
 }
 
 type ultimoPagoSalida struct {
@@ -101,6 +105,8 @@ type respuestaMovimientos struct {
 	Cliente     clienteSalida            `json:"cliente"`
 	UltimoPago  *ultimoPagoSalida        `json:"ultimo_pago"`
 	Movimientos []movimientoCuentaSalida `json:"movimientos"`
+	// Cuánto de la deuda inicial vigente ya se pagó: si se corrige por debajo de esto, la diferencia queda a favor.
+	DeudaInicialPagadaCentavos int64 `json:"deuda_inicial_pagada_centavos"`
 }
 
 type deudorSalida struct {
@@ -196,10 +202,13 @@ func salidaCliente(c dominio.Cliente) clienteSalida {
 		LimiteCentavos: int64(c.LimiteCentavos),
 		SaldoCentavos:  int64(c.SaldoCentavos),
 		EstadoDeuda:    string(c.EstadoDeuda),
-		Activo:         c.Activo,
-		CreatedAt:      db.Fecha(c.CreatedAt),
-		UpdatedAt:      db.Fecha(c.UpdatedAt),
-		DeletedAt:      deleted,
+
+		DeudaInicialCentavos: int64(c.DeudaInicialCentavos),
+
+		Activo:    c.Activo,
+		CreatedAt: db.Fecha(c.CreatedAt),
+		UpdatedAt: db.Fecha(c.UpdatedAt),
+		DeletedAt: deleted,
 
 		PlazoDias:         c.PlazoDias,
 		PlazoEfectivoDias: c.PlazoEfectivoDias,
@@ -435,7 +444,7 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 	for _, mv := range movs {
 		f := movimientoCuentaSalida{movimientoCCSalida: salidaMovimientoCC(mv),
 			VentaNumeroTicket: mv.VentaNumeroTicket, SaldoDespuesCentavos: int64(mv.SaldoDespuesCentavos),
-			PagoID: mv.PagoID, Factura: salidaFactura(mv.Factura)}
+			PagoID: mv.PagoID, Factura: salidaFactura(mv.Factura), Correccion: salidaCorreccion(mv.Correccion)}
 		if mv.Medio != "" {
 			f.Medio = &mv.Medio
 		}
@@ -448,6 +457,8 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 		Cliente:     salidaCliente(cli),
 		UltimoPago:  ultimo,
 		Movimientos: out,
+
+		DeudaInicialPagadaCentavos: int64(cli.DeudaInicialPagadaCentavos),
 	})
 }
 

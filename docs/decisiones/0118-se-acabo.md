@@ -3,7 +3,7 @@
 - Estado: aceptada (2026-12-25; el Dueño aprobó la propuesta 0129)
 - Tarea: T-NUE-136
 - Requisitos: RF-18, RF-30, HU-14, CP-87
-- Migración: `0113_faltante_anotado.sql`
+- Migración: `0117_faltante_anotado.sql`
 
 ## Contexto
 Reposición sale de lo vendido y de «Avisar con» (ADR 0064 y 0086). Un producto que se terminó y no se vende hace días no aparece. La propuesta 0129 suma una marca que pone cualquier operador desde la búsqueda o la consulta de precio.

@@ -933,6 +933,29 @@ describe('teclado caja: tickets en espera F3 y Q (T-PC1-14)', () => {
     }
   })
 
+  // CP-98 (propuesta 0138): 1 a 9 retoman el de esa fila y Tab escribe la seña.
+  it('en la lista: 1 a 9 y Tab; en ráfaga, repetidas, con modificadores o con la pregunta de descartar, nada', () => {
+    for (const k of ['1', '5', '9']) {
+      expect(accionCaja(t(k), ESPERA), k).toBe('espera_numero')
+      expect(accionCaja(t(k), { ...ESPERA, enRafaga: true }), k).toBe('ninguna')
+      expect(accionCaja(t(k, { repeat: true }), ESPERA), k).toBe('ninguna')
+      expect(accionCaja(t(k, { alt: true }), ESPERA), k).toBe('ninguna')
+      expect(accionCaja(t(k), { ...ESPERA, esperaPregunta: true }), k).toBe('ninguna')
+      expect(accionCaja(t(k), { ...ESPERA, enviando: true }), k).toBe('ninguna')
+      expect(accionCaja(t(k), AYUDA), k).toBe('ninguna')
+    }
+    expect(accionCaja(t('0'), ESPERA)).toBe('ninguna')
+    expect(accionCaja(t('Tab'), ESPERA)).toBe('espera_sena')
+    expect(accionCaja(t('Tab'), { ...ESPERA, esperaPregunta: true })).toBe('ninguna')
+  })
+
+  it('escribiendo la seña, los números y las flechas son del campo; Enter y Esc siguen', () => {
+    const SENA: ContextoCaja = { ...ESPERA, esperaSena: true }
+    for (const k of ['1', '9', 'a', 'Tab', 'ArrowUp', 'ArrowDown']) expect(accionCaja(t(k), SENA), k).toBe('ninguna')
+    expect(accionCaja(t('Enter'), SENA)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), SENA)).toBe('cancelar')
+  })
+
   it('en otros modales (sin esperaAbierta) ↑/↓ siguen siendo ninguna', () => {
     expect(accionCaja(t('ArrowUp'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
     expect(accionCaja(t('ArrowDown'), AYUDA)).toBe('ninguna')

@@ -404,5 +404,8 @@ func (s *Servicio) publicarResolucion(i *IntentoQR, res resolucionPago, ordenID 
 	if res.sinVenta != nil {
 		_ = s.avisadorQR.Publicar(avisoSinVenta, *res.sinVenta)
 	}
+	if res.cuotas != nil {
+		_ = s.avisadorQR.Publicar(avisoCuotas, *res.cuotas)
+	}
 	return nil
 }

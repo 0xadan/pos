@@ -7,6 +7,8 @@ import { montoAbreviado } from './informeVentasVista'
 import { restarDias } from './periodo'
 import { hrefGestion, hrefSeccionConfiguracion } from './gestion'
 import type { PagoPendiente } from './agendaApi'
+import type { AvisoCartel } from './cartelesApi'
+import { diaMesDeFecha } from './ofertasVista'
 import type { Aviso } from './saludApi'
 import { partirAviso, type AvisoPartido } from './saludVista'
 import type { InformeVentas } from './informesApi'
@@ -232,6 +234,28 @@ function detalleRechazadas(datos: Record<string, unknown>): string {
     })
     .filter(Boolean)
     .join(' ')
+}
+
+export interface RenglonCartel {
+  clave: string
+  titulo: string
+  detalle: string
+  boton: string
+  /** Lo que marca el botón. */
+  ofertaIds: number[]
+}
+
+/** «Sacá el cartel de…» (RF-16, propuesta 0134): un renglón por oferta; con más de tres, uno solo con los nombres. */
+export function avisosDeCartel(avisos: readonly AvisoCartel[], hoy: string): RenglonCartel[] {
+  if (avisos.length > 3) {
+    const nombres = avisos.map((a) => a.titulo)
+    const ultimo = nombres.pop()
+    return [{ clave: 'carteles', titulo: `Sacá los carteles de ${avisos.length} ofertas.`, detalle: `${nombres.join(', ')} y ${ultimo}.`, boton: 'Ya los saqué', ofertaIds: avisos.map((a) => a.oferta_id) }]
+  }
+  return avisos.map((a) => {
+    const cuando = a.termino_dia === hoy ? 'hoy' : a.termino_dia === restarDias(hoy, 1) ? 'ayer' : `el ${diaMesDeFecha(a.termino_dia)}`
+    return { clave: `cartel-${a.oferta_id}`, titulo: `Sacá el cartel de ${a.titulo}.`, detalle: `Terminó ${cuando}. La caja ya cobra el precio normal.`, boton: 'Ya lo saqué', ofertaIds: [a.oferta_id] }
+  })
 }
 
 export function partirAvisoHoy(a: Aviso): AvisoPartido {
