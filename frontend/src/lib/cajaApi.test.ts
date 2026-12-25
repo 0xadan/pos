@@ -190,13 +190,13 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
       tipo: 'INGRESO',
       montoCentavos: 1_000_000,
       concepto: '  Cambio del banco  ',
-      proveedorId: null,
+      proveedorId: null, claveSolicitud: 'k-1',
     })
     expect(llamadas).toEqual([
       {
         ruta: '/api/caja/movimientos',
         metodo: 'POST',
-        cuerpo: { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null },
+        cuerpo: { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null, clave_solicitud: 'k-1' },
       },
     ])
     expect(m).toEqual(RESUMEN_CAMEL.movimientos[0])
@@ -204,8 +204,8 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
 
   it('@PC-1 HU-20: Y $40.000 a Distribuidora Sur → proveedor_id y concepto null', async () => {
     const { cliente, llamadas } = fetchFalso({ estado: 201, cuerpo: MOV_PAGO })
-    const m = await cliente.registrarMovimiento({ tipo: 'PAGO_PROVEEDOR', montoCentavos: 4_000_000, concepto: '', proveedorId: 9 })
-    expect(llamadas[0].cuerpo).toEqual({ tipo: 'PAGO_PROVEEDOR', monto_centavos: 4_000_000, concepto: null, proveedor_id: 9 })
+    const m = await cliente.registrarMovimiento({ tipo: 'PAGO_PROVEEDOR', montoCentavos: 4_000_000, concepto: '', proveedorId: 9, claveSolicitud: 'k-1' })
+    expect(llamadas[0].cuerpo).toEqual({ tipo: 'PAGO_PROVEEDOR', monto_centavos: 4_000_000, concepto: null, proveedor_id: 9, clave_solicitud: 'k-1' })
     expect(m).toMatchObject({ id: 2, proveedorId: 9, proveedorNombre: 'Distribuidora Sur', montoCentavos: 4_000_000 })
   })
 
@@ -214,8 +214,8 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
       estado: 201,
       cuerpo: { ...MOV_INGRESO, id: 3, tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: null },
     })
-    const m = await cliente.registrarMovimiento({ tipo: 'RETIRO', montoCentavos: 5_000_000, concepto: '   ', proveedorId: null })
-    expect(llamadas[0].cuerpo).toEqual({ tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: null, proveedor_id: null })
+    const m = await cliente.registrarMovimiento({ tipo: 'RETIRO', montoCentavos: 5_000_000, concepto: '   ', proveedorId: null, claveSolicitud: 'k-1' })
+    expect(llamadas[0].cuerpo).toEqual({ tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: null, proveedor_id: null, clave_solicitud: 'k-1' })
     expect(m).toMatchObject({ id: 3, tipo: 'RETIRO', montoCentavos: 5_000_000, concepto: null })
   })
 
@@ -226,16 +226,22 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
       [400, 'datos_invalidos', 'Escribí un concepto de hasta 80 caracteres.'],
     ] as const) {
       const { cliente } = fetchFalso(errorBackend(estado, codigo, mensaje))
-      const e = await capturar(cliente.registrarMovimiento({ tipo: 'RETIRO', montoCentavos: 100, concepto: null, proveedorId: null }))
+      const e = await capturar(cliente.registrarMovimiento({ tipo: 'RETIRO', montoCentavos: 100, concepto: null, proveedorId: null, claveSolicitud: 'k-1' }))
       expect(e.estado).toBe(estado)
       expect(e.codigo).toBe(codigo)
       expect(e.message).toBe(mensaje)
     }
   })
 
+  it('ADR 0019: 200 = la clave ya estaba, no se registró otro', async () => {
+    const { cliente } = fetchFalso({ estado: 200, cuerpo: MOV_INGRESO })
+    const m = await cliente.registrarMovimiento({ tipo: 'INGRESO', montoCentavos: 1_000_000, concepto: 'x', proveedorId: null, claveSolicitud: 'k-1' })
+    expect(m).toEqual({ ...RESUMEN_CAMEL.movimientos[0], yaRegistrado: true })
+  })
+
   it('RNF-12: 201 con monto no entero → error genérico', async () => {
     const { cliente } = fetchFalso({ estado: 201, cuerpo: { ...MOV_INGRESO, monto_centavos: 1000.5 } })
-    const e = await capturar(cliente.registrarMovimiento({ tipo: 'INGRESO', montoCentavos: 1000, concepto: 'x', proveedorId: null }))
+    const e = await capturar(cliente.registrarMovimiento({ tipo: 'INGRESO', montoCentavos: 1000, concepto: 'x', proveedorId: null, claveSolicitud: 'k-1' }))
     expect(e.codigo).toBe('error_interno')
     expect(e.message).toBe(MENSAJE_GENERICO)
   })
@@ -297,6 +303,17 @@ describe('cajaApi: previaZ (F2 y paso 1 del Z) y cerrarZ', () => {
       contadoEfectivoCentavos: 3_000_000,
       diferenciaCentavos: 0,
     })
+  })
+
+  it('RF-20, RF-21 (I10): la previa trae los cobros de cuenta que esperan una transferencia', async () => {
+    const { cliente } = fetchFalso({
+      estado: 200,
+      cuerpo: {
+        resumen: RESUMEN, esperado_efectivo_centavos: 1, contado_efectivo_centavos: 1, diferencia_centavos: 0,
+        esperas_cuenta: [{ espera_id: 4, cliente_id: 9, cliente_nombre: 'Rosa', monto_centavos: 500_000, llego: true }],
+      },
+    })
+    expect((await cliente.previaZ(1)).esperasCuenta).toEqual([{ esperaId: 4, clienteId: 9, clienteNombre: 'Rosa', montoCentavos: 500_000, llego: true }])
   })
 
   it('Z con diferencia calculada: contado $19.500, esperado visto $19.700 → faltante −$200 y tickets en espera', async () => {

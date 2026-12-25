@@ -12,7 +12,9 @@
 //   puntoVenta (number | null), categoria, certificado { estado, vence, diasRestantes, huella }.
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteFiscal } from './fiscalApi'
+import { formatearPantalla } from './dinero'
+import { crearClienteFiscal, facturasAtrasadasDe } from './fiscalApi'
+import { tituloAtrasadas } from './fiscalVista'
 
 const PIN = '7391'
 // Los PEM se arman con la etiqueta como variable: no hay claves reales ni literales en el repo.
@@ -105,5 +107,44 @@ describe('cliente fiscal (RF-09, RN-21)', () => {
     const e = await fiscal.probar('20300000011').catch((x: unknown) => x)
     expect((e as ErrorApi).codigo).toBe('cuit_de_baja')
     expect((e as ErrorApi).estado).toBe(409)
+  })
+})
+
+// T-NUE-110 (I41): lo cobrado antes de cargar el punto de venta o el certificado no se factura sin que el Dueño lo vea.
+describe('facturas atrasadas (RF-09, RN-21)', () => {
+  const DATOS = { domicilio: '', inicioActividades: '', iibb: '', puntoVenta: 3, categoria: '' }
+
+  it('el 409 trae cuántas son, por cuánta plata y cuáles', async () => {
+    const { fiscal } = armar(409, {
+      error: {
+        codigo: 'facturas_atrasadas', mensaje: 'Van a salir facturas atrasadas. Hay que confirmarlo.', total_centavos: 160_000,
+        facturas: [
+          { venta_id: 40, pago_id: 51, cobrado: '2026-12-11T15:09:00.000Z', monto_centavos: 140_000 },
+          { venta_id: null, pago_id: null, cobrado: '2026-12-12T15:09:00.000Z', monto_centavos: 20_000 },
+        ],
+      },
+    })
+    const e = await fiscal.guardarDatos('20300000011', DATOS, PIN).catch((x: unknown) => x)
+    const van = facturasAtrasadasDe(e)!
+    expect(van).toEqual({
+      totalCentavos: 160_000,
+      facturas: [
+        { ventaId: 40, pagoId: 51, cobrado: '2026-12-11T15:09:00.000Z', montoCentavos: 140_000 },
+        { ventaId: null, pagoId: null, cobrado: '2026-12-12T15:09:00.000Z', montoCentavos: 20_000 },
+      ],
+    })
+    expect(tituloAtrasadas(van)).toBe(`Van a salir 2 facturas atrasadas por ${formatearPantalla(160_000)}`)
+    expect(tituloAtrasadas({ facturas: van.facturas.slice(0, 1), totalCentavos: 140_000 })).toBe(`Va a salir 1 factura atrasada por ${formatearPantalla(140_000)}`)
+    expect(facturasAtrasadasDe(new ErrorApi('pin_requerido', 'x', 409))).toBeNull()
+    expect(facturasAtrasadasDe(new Error('x'))).toBeNull()
+  })
+
+  it('confirmadas viajan como confirmar_atrasadas en los dos pedidos', async () => {
+    const datos = armar(200, {})
+    await datos.fiscal.guardarDatos('20300000011', DATOS, PIN, true)
+    expect(datos.llamada().cuerpo).toMatchObject({ punto_venta: 3, pin: PIN, confirmar_atrasadas: true })
+    const cert = armar(200, {})
+    await cert.fiscal.cargarCertificado('20300000011', CERT, CLAVE, PIN, true)
+    expect(cert.llamada().cuerpo).toEqual({ cert_pem: CERT, clave_pem: CLAVE, pin: PIN, confirmar_atrasadas: true })
   })
 })

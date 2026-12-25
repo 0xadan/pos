@@ -266,7 +266,7 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 			return outbox.Resultado{}, nil
 		}
 	} else {
-		log = log.With("venta_id", p.VentaID, "devolucion_id", p.DevolucionID, "numero_ticket", p.NumeroTicket, "movimiento_id", p.MovimientoID)
+		log = log.With("venta_id", p.VentaID, "devolucion_id", p.DevolucionID, "numero_ticket", p.NumeroTicket, "movimiento_id", p.MovimientoID, "pago_id", p.PagoID)
 	}
 	if p.VenceEn == nil || p.VenceEn.IsZero() {
 		log.Warn("pedido de impresora sin vence_en: se descarta")

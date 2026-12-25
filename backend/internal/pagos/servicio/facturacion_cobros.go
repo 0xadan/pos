@@ -145,24 +145,7 @@ func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, ac
 		if mod, err = s.repo.ConfigurarFacturacionCuenta(ctx, tx, id, activo, desde, rub, s.ahora()); err != nil {
 			return err
 		}
-		entID := mod.ID
-		aut := duenoID
-		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
-			UsuarioID:     operadorID,
-			AutorizadoPor: &aut,
-			DispositivoID: disp.ID,
-			Accion:        AccionFacturacionCobrosCambiada,
-			Entidad:       entidadCuenta,
-			EntidadID:     &entID,
-			Detalle: map[string]any{
-				"cuenta_cobro_id": mod.ID,
-				"nombre":          mod.Nombre,
-				"activo":          mod.FacturarAutomatico,
-				"rubro_id":        mod.RubroID,
-				"facturar_desde":  mod.FacturarDesde,
-			},
-		})
-		return err
+		return s.auditarFacturacionCuenta(ctx, tx, disp, operadorID, duenoID, mod)
 	})
 	if err != nil {
 		return dominio.CuentaCobro{}, false, err
@@ -170,11 +153,34 @@ func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, ac
 	return mod, false, nil
 }
 
-// validarConfigFacturacion lee la cuenta y comprueba el rubro: el pedido, o el que ya tiene la cuenta si no se manda uno nuevo.
+func (s *Servicio) auditarFacturacionCuenta(ctx context.Context, tx db.Ejecutor, disp sesion.Dispositivo, operadorID, duenoID int64, c dominio.CuentaCobro) error {
+	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+		UsuarioID:     operadorID,
+		AutorizadoPor: &duenoID,
+		DispositivoID: disp.ID,
+		Accion:        AccionFacturacionCobrosCambiada,
+		Entidad:       entidadCuenta,
+		EntidadID:     &c.ID,
+		Detalle: map[string]any{
+			"cuenta_cobro_id": c.ID,
+			"nombre":          c.Nombre,
+			"activo":          c.FacturarAutomatico,
+			"rubro_id":        c.RubroID,
+			"facturar_desde":  c.FacturarDesde,
+		},
+	})
+	return err
+}
+
+// validarConfigFacturacion lee la cuenta y comprueba que se vean sus cobros (sin eso no se leen ni se facturan) y el rubro: el
+// pedido, o el que ya tiene la cuenta si no se manda uno nuevo.
 func (s *Servicio) validarConfigFacturacion(ctx context.Context, q db.Ejecutor, id int64, activo bool, rubroID int64) (dominio.CuentaCobro, error) {
 	actual, err := s.cuentaConectada(ctx, q, id)
 	if err != nil {
 		return actual, err
+	}
+	if activo && !actual.VerCobros {
+		return actual, dominio.ErrFacturarSinVerCobros
 	}
 	if rubroID <= 0 && actual.RubroID != nil {
 		rubroID = *actual.RubroID

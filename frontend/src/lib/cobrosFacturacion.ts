@@ -243,6 +243,27 @@ export function estadoFacturacionCuenta(c: CuentaFacturacion): 'APAGADA' | 'ACTI
   return c.facturarAutomatico ? 'ACTIVA' : 'APAGADA'
 }
 
+/** Las llaves «Ver los cobros…» y «Facturarlos solos» de una cuenta. */
+export interface LlavesCobros {
+  verCobros: boolean
+  facturar: boolean
+}
+
+/** «Facturarlos solos» exige «Ver los cobros»: sin verlos no se leen (ADR 0047). El backend lo valida igual. */
+export const llavesAlVer = (l: LlavesCobros, prender: boolean): LlavesCobros => ({ verCobros: prender, facturar: prender && l.facturar })
+export const llavesAlFacturar = (l: LlavesCobros, prender: boolean): LlavesCobros => ({ verCobros: prender || l.verCobros, facturar: prender })
+
+/** Qué cambia al guardar, comparando con lo guardado: solo se factura lo que entra desde que se prende (RN-23.2). */
+export function avisoFacturarSolos(antes: LlavesCobros, ahora: LlavesCobros): { titulo: string; texto: string } | null {
+  if (ahora.facturar && !ahora.verCobros) return { titulo: 'Esta cuenta no factura los cobros nuevos.', texto: 'Prendé «Ver los cobros que entran sin venta» o apagá «Facturarlos solos».' }
+  if (ahora.facturar === antes.facturar) return null
+  if (ahora.facturar) return { titulo: 'Se factura solo lo que entre desde que guardes.', texto: 'Lo anterior lo facturás a mano desde Cobros.' }
+  return {
+    titulo: 'Esta cuenta deja de facturar sola.',
+    texto: `${ahora.verCobros ? '' : 'Sin ver los cobros tampoco se pueden facturar. '}Si la volvés a prender, solo se factura lo que entre desde ese momento; lo anterior, a mano desde Cobros.`,
+  }
+}
+
 export function accionesCuenta(c: CuentaFacturacion): { activar: boolean; pausar: boolean; reanudar: boolean } {
   const e = estadoFacturacionCuenta(c)
   return { activar: e === 'APAGADA', pausar: e === 'ACTIVA', reanudar: e === 'PAUSADA' }

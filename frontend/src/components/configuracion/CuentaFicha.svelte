@@ -16,7 +16,7 @@
   // Fuera de la lámina quedan, plegados: «Alias y CVU», el rubro de la factura una vez elegido y, detrás del campo de la
   // comisión de QR y transferencia, todas las comisiones (RN-26).
   import { onMount, tick, untrack } from 'svelte'
-  import { estadoFacturacionCuenta, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
+  import { avisoFacturarSolos, estadoFacturacionCuenta, llavesAlFacturar, llavesAlVer, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
   import { parsearComision, textoPb } from '../../lib/comisiones'
   import type { ClienteComisiones, Comision } from '../../lib/comisionesApi'
@@ -144,6 +144,7 @@
       pausada: cuenta.pausada ?? false,
     }),
   )
+  const avisoFacturar = $derived(avisoFacturarSolos(base, b))
   const nombreCaja = $derived(cajas.find((c) => c.externalId === cuenta.mpExternalPosId)?.nombre ?? cuenta.mpExternalPosId ?? '')
 
   const comisionQR = $derived.by(() => {
@@ -468,18 +469,21 @@
       {#if conectada && cuenta.activo}
         <AjusteLlave
           prendida={b.verCobros}
-          onCambiar={(v) => (b.verCobros = v)}
+          onCambiar={(v) => Object.assign(b, llavesAlVer(b, v))}
           titulo="Ver los cobros que entran sin venta"
           detalle="Aparecen en Cobros y en el panel de la caja."
           testid="llave-ver-cobros"
         />
         <AjusteLlave
           prendida={b.facturar}
-          onCambiar={(v) => (b.facturar = v)}
+          onCambiar={(v) => Object.assign(b, llavesAlFacturar(b, v))}
           titulo="Facturarlos solos"
           detalle={estadoFact === 'PAUSADA' && !b.facturar ? 'Pausada: lo que llegue mientras tanto no se factura solo.' : 'Las facturas salen con el cierre de caja, solo de los cobros sin dudas. Los demás quedan para revisar.'}
           testid="llave-facturar"
         />
+        {#if avisoFacturar}
+          <Aviso tipo="atencion" titulo={avisoFacturar.titulo} texto={avisoFacturar.texto} testid="aviso-facturar-solos" />
+        {/if}
         {#if b.facturar && base.rubroId && !verRubro}
           <Boton class="-mt-2 ml-11.5 self-start" variante="fantasma" tamano="renglon" data-testid="cuenta-cambiar-rubro" onclick={() => (verRubro = true)}>Rubro de la factura: {rubroElegido ?? '—'}</Boton>
         {:else if b.facturar}

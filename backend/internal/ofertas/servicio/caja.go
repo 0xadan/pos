@@ -77,13 +77,13 @@ func (s *Servicio) MarcarAviso(ctx context.Context, ventaID, ofertaID int64, ace
 	return out, err
 }
 
-// AvisoDe devuelve el aviso de la oferta en la venta, si existe.
-func (s *Servicio) AvisoDe(ctx context.Context, ventaID, ofertaID int64) (Aviso, bool, error) {
+// AvisoDe devuelve el aviso de la oferta en la venta, si existe. q nil = una lectura propia.
+func (s *Servicio) AvisoDe(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (Aviso, bool, error) {
 	var (
 		a  Aviso
 		ok bool
 	)
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+	err := s.enLectura(ctx, q, func(q db.Ejecutor) error {
 		var err error
 		a, ok, err = s.repo.LeerAviso(ctx, q, ventaID, ofertaID)
 		return err

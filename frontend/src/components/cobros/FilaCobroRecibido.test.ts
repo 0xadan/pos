@@ -48,6 +48,23 @@ describe('FilaCobroRecibido y TablaCobros', () => {
     for (const t of ['Hoy 12:30', 'Cuenta Mostrador', '#123456', 'Transferencia', '$1.250,50', 'Para revisar']) expect(texto(h)).toContain(t)
   })
 
+  it('RF-80: una lista larga sale de a 200 con «Ver más cobros», y el cobro que pide la ruta se ve siempre', () => {
+    const muchos = Array.from({ length: 450 }, (_, i) => ({ ...cobro, id: i + 1 }))
+    const filas = (h: string) => h.split('data-testid="fila-cobro-recibido"').length - 1
+    const h = render(TablaCobros, { props: { ...propsTabla, cobros: muchos } }).body
+    expect(filas(h)).toBe(200)
+    expect(texto(h)).toContain('Ver más cobros')
+    const conPedida = render(TablaCobros, { props: { ...propsTabla, cobros: muchos, pedida: 430 } }).body
+    expect(conPedida).toContain('data-elegida="true"')
+    expect(texto(render(TablaCobros, { props: { ...propsTabla, cobros: muchos.slice(0, 200) } }).body)).not.toContain('Ver más')
+  })
+
+  it('RN-23: un cobro «A revisar» sin motivo no dice que no coincide con ninguna venta', () => {
+    const h = texto(render(TablaCobros, { props: { ...propsTabla, cobros: [{ ...cobro, estado: 'ARevisar' }] } }).body)
+    expect(h).toContain('Para revisar')
+    expect(h).not.toContain('no coincide')
+  })
+
   it('RF-80: se ve el nombre corto de quien pagó, y nunca el documento ni el correo', () => {
     const conPagador = { ...cobro, nombrePagador: 'Juan P.', documento: '30111222', email: 'juan@correo.test' } as unknown as CobroRecibido
     for (const h of [
@@ -58,6 +75,15 @@ describe('FilaCobroRecibido y TablaCobros', () => {
       expect(h).not.toContain('30111222')
       expect(h).not.toContain('juan@correo.test')
     }
+  })
+
+  it('RF-80, ADR 0002: se ve el final del código del comprobante, y sin el dato no dice nada', () => {
+    const salidas = (e2eFin: string | null) => [
+      render(FilaCobroRecibido, { props: { variante: 'caja', cobro: { ...cobro, e2eFin }, acciones } }).body,
+      render(TablaCobros, { props: { ...propsTabla, cobros: [{ ...cobro, e2eFin }] } }).body,
+    ]
+    for (const h of salidas('4F7K2Q')) expect(texto(h)).toContain('termina en 4F7K2Q')
+    for (const h of salidas(null)) expect(texto(h)).not.toContain('termina en')
   })
 
   it('RF-81: con la factura rechazada, «Resolver» lleva a esa factura; en trámite no aparece', () => {

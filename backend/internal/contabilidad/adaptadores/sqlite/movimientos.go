@@ -20,10 +20,10 @@ func (*Repositorio) InsertarMovimiento(ctx context.Context, q db.Ejecutor, m dom
 		concepto = *m.Concepto
 	}
 	r, err := q.ExecContext(ctx, `INSERT INTO movimiento_caja
-		(turno_id, usuario_id, tipo, proveedor_id, monto_centavos, concepto, fecha_hora, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		(turno_id, usuario_id, tipo, proveedor_id, monto_centavos, concepto, fecha_hora, created_at, clave_solicitud)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.TurnoID, m.UsuarioID, string(m.Tipo), int64Ptr(m.ProveedorID), int64(m.MontoCentavos), concepto,
-		db.Fecha(m.FechaHora), db.Fecha(m.CreatedAt))
+		db.Fecha(m.FechaHora), db.Fecha(m.CreatedAt), textoPtr(m.ClaveSolicitud))
 	if err != nil {
 		return 0, fmt.Errorf("guardar el movimiento de caja: %w", err)
 	}
@@ -92,6 +92,18 @@ func (*Repositorio) ObtenerMovimiento(ctx context.Context, q db.Ejecutor, id int
 		return dominio.DetalleMovimiento{}, fmt.Errorf("leer el movimiento %d: %w", id, err)
 	}
 	return d, nil
+}
+
+// MovimientoPorClave devuelve el movimiento guardado con esa clave de envío (ADR 0019); false si no hay.
+func (*Repositorio) MovimientoPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.DetalleMovimiento, bool, error) {
+	d, err := escanearMovimiento(q.QueryRowContext(ctx, selectMovimiento+` WHERE m.clave_solicitud = ?`, clave))
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.DetalleMovimiento{}, false, nil
+	}
+	if err != nil {
+		return dominio.DetalleMovimiento{}, false, fmt.Errorf("leer el movimiento por clave: %w", err)
+	}
+	return d, true, nil
 }
 
 // ListarMovimientosTurno lista los movimientos del turno con fecha_hora <=

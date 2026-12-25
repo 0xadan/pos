@@ -3,6 +3,7 @@
 // El Cierre X no expone esperado, contado ni diferencia (arqueo ciego). Sin
 // reintentos en los POST. Plan T-PC1-18, tanda 3.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { mapearEsperaCuenta, type EsperaCuenta, type EsperaCuentaJSON } from './clientesApi'
 import type { RenglonConteo } from './conteoBilletes'
 
 export type TipoMovimientoCaja = 'RETIRO' | 'INGRESO' | 'PAGO_PROVEEDOR' | 'GASTO'
@@ -12,6 +13,8 @@ export interface PedidoMovimiento {
   montoCentavos: number
   concepto: string | null
   proveedorId: number | null
+  /** Clave por envío: repetirla devuelve el primer movimiento (ADR 0019). La pone lib/movimientoPendiente. */
+  claveSolicitud: string
 }
 
 export interface MovimientoCaja {
@@ -22,6 +25,8 @@ export interface MovimientoCaja {
   proveedorId: number | null
   proveedorNombre: string | null
   fechaHora: string
+  /** La clave ya estaba (200): es el primer movimiento y no se registró otro. */
+  yaRegistrado?: true
 }
 
 export interface VentaPorMedio {
@@ -103,6 +108,8 @@ export interface PreviaZ {
   diferenciaCentavos: number
   /** En la previa del Z: los que se van a cancelar al cerrar (T-NUE-20). */
   ticketsEnEspera?: number
+  /** Cobros de cuenta que esperan una transferencia, sin confirmar (ADR 0102). */
+  esperasCuenta?: EsperaCuenta[]
 }
 
 /** Backup de ese Z (T-PC6-14): `estado` LOCAL, PENDIENTE, SUBIDO, NO_SUBIDO, NO_CREADO, SIN_FRASE o SIN_DATO. `frase_ignorada` no se mapea. */
@@ -277,6 +284,7 @@ function mapearPrevia(v: unknown): PreviaZ {
     diferenciaCentavos: entero(p.diferencia_centavos),
   }
   if (p.tickets_en_espera !== undefined) out.ticketsEnEspera = entero(p.tickets_en_espera, 0)
+  if (p.esperas_cuenta !== undefined) out.esperasCuenta = (lista(p.esperas_cuenta) as EsperaCuentaJSON[]).map(mapearEsperaCuenta)
   return out
 }
 
@@ -284,13 +292,17 @@ export function crearClienteCaja(api: Api): ClienteCaja {
   return {
     async registrarMovimiento(p) {
       const concepto = p.concepto === null ? null : p.concepto.trim()
-      const r = await api.pedir<unknown>('POST', '/api/caja/movimientos', {
+      let estado = 0
+      const cuerpo = {
         tipo: p.tipo,
         monto_centavos: p.montoCentavos,
         concepto: concepto === '' ? null : concepto,
         proveedor_id: p.proveedorId,
-      })
-      return mapearMovimiento(r)
+        clave_solicitud: p.claveSolicitud,
+      }
+      const r = await api.pedir<unknown>('POST', '/api/caja/movimientos', cuerpo, { alEstado: (e) => (estado = e) })
+      const m = mapearMovimiento(r)
+      return estado === 200 ? { ...m, yaRegistrado: true } : m
     },
 
     async cierreX(op) {

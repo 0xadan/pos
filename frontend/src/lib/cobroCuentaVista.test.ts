@@ -54,6 +54,9 @@ describe('centavos ↔ entrada (enteros, sin float)', () => {
     }
     expect(formatearEntradaCC(entradaDeCentavosCC(123_450))).toBe('$1.234,50')
   })
+  it('un cliente con saldo a favor no debe nada: se precarga 0 (I10, ADR 0102)', () => {
+    expect(entradaDeCentavosCC(-300_000)).toBe('0')
+  })
 })
 
 describe('teclado numérico (orden del lienzo)', () => {

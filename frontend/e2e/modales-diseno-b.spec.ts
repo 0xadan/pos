@@ -137,7 +137,7 @@ test('movimiento: motivos sin marcar y concepto obligatorio en el ingreso', asyn
   await otro.fill('Cambio del banco')
   await tecla(page, 'Enter')
   await expect(m).toHaveCount(0)
-  expect(posts).toEqual([{ tipo: 'INGRESO', monto_centavos: 300_000, concepto: 'Cambio del banco', proveedor_id: null }])
+  expect(posts).toEqual([{ tipo: 'INGRESO', monto_centavos: 300_000, concepto: 'Cambio del banco', proveedor_id: null, clave_solicitud: expect.any(String) }])
 
   // Retiro con motivo: manda su texto.
   await tecla(page, 'r')
@@ -148,14 +148,14 @@ test('movimiento: motivos sin marcar y concepto obligatorio en el ingreso', asyn
   await m.getByRole('radio', { name: 'Pago de un servicio' }).click()
   await m.getByRole('button', { name: NOMBRE_RETIRAR }).click()
   await expect(m).toHaveCount(0)
-  expect(posts[1]).toEqual({ tipo: 'RETIRO', monto_centavos: 100_000, concepto: 'Pago de un servicio', proveedor_id: null })
+  expect(posts[1]).toEqual({ tipo: 'RETIRO', monto_centavos: 100_000, concepto: 'Pago de un servicio', proveedor_id: null, clave_solicitud: expect.any(String) })
 
   // Retiro sin motivo: va sin concepto (opcional, como hoy).
   await tecla(page, 'r')
   await m.getByLabel(LABEL_IMPORTE).fill('500')
   await tecla(page, 'Enter')
   await expect(m).toHaveCount(0)
-  expect(posts[2]).toEqual({ tipo: 'RETIRO', monto_centavos: 50_000, concepto: null, proveedor_id: null })
+  expect(posts[2]).toEqual({ tipo: 'RETIRO', monto_centavos: 50_000, concepto: null, proveedor_id: null, clave_solicitud: expect.any(String) })
 })
 
 // RF-50: un solo paso; «Cambiar» vuelve a la lista sin perder el importe; la factura viaja en el concepto.

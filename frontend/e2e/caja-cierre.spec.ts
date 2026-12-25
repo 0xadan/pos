@@ -64,6 +64,7 @@
 // Bytes que se buscan en el archivo (config/impresora.json: 48 columnas,
 // pin 2; golden en testdata/escpos/): pulso ESC p 0 25 250; "Nº" = N + 0xA7 y
 // "Ó" = 0xE0 en PC858.
+import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   EAN_COCA,
@@ -253,7 +254,7 @@ async function movimientoAPI(
 ): Promise<void> {
   const r = await page.request.post(RUTA_MOVIMIENTOS, {
     headers: { Origin: ORIGEN },
-    data: { concepto: null, proveedor_id: null, ...d },
+    data: { concepto: null, proveedor_id: null, clave_solicitud: randomUUID(), ...d },
   })
   expect(r.status(), await r.text()).toBe(201)
 }
@@ -294,6 +295,47 @@ async function declarar(page: Page, conteo: Locator, pesos: string, titulo: stri
   return paso2
 }
 
+// RF-20, CP-45 (auditoría M4): «Ver los tickets» del Z no tira lo contado. Al volver a apretar Z en el mismo turno
+// está el conteo por billete y la nota, y «Seguir» pide la previa de nuevo. Después de cerrar no queda nada.
+test('cierre: CP-45 «Ver los tickets» conserva el conteo y la nota del Cierre Z', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 2_000_000)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await pausaHumana(page)
+  await page.keyboard.press('F3')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('· 1')
+
+  const conteo = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  await conteo.getByLabel('Billetes de $10.000', { exact: true }).fill('1')
+  const z = await declarar(page, conteo, '9500', TITULO_Z)
+  await z.getByLabel('Nota del cierre (opcional)').fill('Faltó cambio')
+  await z.getByRole('button', { name: 'Ver los tickets' }).click()
+  await expect(z).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  const otra = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  await expect(otra.getByTestId('conteo-contado')).toHaveText('$19.500')
+  await expect(otra.getByLabel('Billetes de $10.000', { exact: true })).toHaveValue('1')
+  const previa = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/caja/turno/cierre-z/previa'))
+  await otra.getByTestId('conteo-confirmar').click()
+  expect((await previa).postDataJSON()).toMatchObject({ contado_efectivo_centavos: 1_950_000 })
+  const z2 = page.getByRole('dialog', { name: TITULO_Z })
+  await expect(z2.getByTestId('declaracion-diferencia')).toContainText('$500')
+  await expect(z2.getByLabel('Nota del cierre (opcional)')).toHaveValue('Faltó cambio')
+  await cerrarTurnoZ(z2)
+  await terminarZ(z2)
+
+  // El turno siguiente empieza a contar de cero.
+  await turnoNuevo(page, 2_000_000)
+  const limpio = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  await expect(limpio.getByTestId('conteo-contado')).toHaveText('$0')
+  await page.keyboard.press('Escape')
+  await expect(limpio).toHaveCount(0)
+})
+
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage()
   try {
@@ -327,7 +369,7 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
-    { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null },
+    { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null, clave_solicitud: expect.any(String) },
   ])
   expect(await esperadoAPI(page)).toBe(3_000_000)
 
@@ -447,6 +489,134 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS)).toHaveLength(1)
 })
 
+// RF-50 RN-22 (M6, ADR 0019): el servidor registró el retiro y la respuesta se perdió. Al cerrar y reabrir la ventana se
+// avisa y se reintenta con la misma clave: queda un solo retiro. Igual con el pago a proveedor.
+test('cierre: un retiro o pago a proveedor con la respuesta perdida no se registra dos veces', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 20_000_000)
+  const posts = capturarPosts(page)
+  const perderRespuesta = () =>
+    page.route('**' + RUTA_MOVIMIENTOS, async (ruta) => {
+      await ruta.fetch()
+      await ruta.abort()
+    }, { times: 1 })
+
+  await perderRespuesta()
+  const r = await abrirConTecla(page, 'r', TITULO_MOVIMIENTO)
+  await r.getByLabel(LABEL_IMPORTE).fill('50000')
+  await page.keyboard.press('Enter')
+  const aviso = 'No sabemos si se registró el retiro de $50.000. Reintentá: no se registra dos veces.'
+  await expect(r.getByTestId('movimiento-incierto')).toHaveText(aviso)
+  await page.keyboard.press('Escape')
+  await expect(r).toHaveCount(0)
+  await abrirConTecla(page, 'r', TITULO_MOVIMIENTO)
+  await expect(r.getByTestId('movimiento-incierto')).toHaveText(aviso)
+  await expect(r.getByLabel(LABEL_IMPORTE)).toHaveValue('50.000')
+  await page.keyboard.press('Enter')
+  await expect(r.getByTestId('movimiento-ya-registrado')).toContainText('Ya se había registrado: $50.000')
+  await page.keyboard.press('Enter')
+  await expect(r).toHaveCount(0)
+  expect(await esperadoAPI(page)).toBe(15_000_000)
+
+  // El siguiente retiro igual es otro: clave nueva.
+  await abrirConTecla(page, 'r', TITULO_MOVIMIENTO)
+  await expect(r.getByTestId('movimiento-incierto')).toHaveCount(0)
+  await r.getByLabel(LABEL_IMPORTE).fill('50000')
+  await page.keyboard.press('Enter')
+  await expect(r).toHaveCount(0)
+  expect(await esperadoAPI(page)).toBe(10_000_000)
+
+  // Pago a proveedor: vuelve con el proveedor y el importe cargados.
+  const proveedor = `Proveedor cortado ${randomUUID().slice(0, 8)}`
+  const y = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
+  await y.getByRole('button', { name: BOTON_NUEVO_PROVEEDOR, exact: true }).click()
+  await y.getByLabel('Nombre del proveedor').fill(proveedor)
+  await page.keyboard.press('Enter')
+  await y.getByLabel(LABEL_IMPORTE).fill('30000')
+  await perderRespuesta()
+  await page.keyboard.press('Enter')
+  await expect(y.getByTestId('proveedor-incierto')).toContainText('el pago de $30.000')
+  await page.keyboard.press('Escape')
+  await expect(y).toHaveCount(0)
+  await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
+  await expect(y.getByTestId('proveedor-elegido')).toHaveText(proveedor)
+  await page.keyboard.press('Enter')
+  await expect(y.getByTestId('proveedor-ya-registrado')).toContainText('Ya se había registrado: $30.000')
+  await page.keyboard.press('Enter')
+  await expect(y).toHaveCount(0)
+  expect(await esperadoAPI(page)).toBe(7_000_000)
+
+  const claves = posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => (p.cuerpo as { clave_solicitud: string }).clave_solicitud)
+  expect(claves).toHaveLength(5)
+  expect(claves[1]).toBe(claves[0])
+  expect(claves[2]).not.toBe(claves[0])
+  expect(claves[4]).toBe(claves[3])
+})
+
+// RF-50 RN-22 (M6, ADR 0019): el pago de la agenda elegido no se pierde aunque la lista no cargue al reabrir, y el aviso
+// del pago sin respuesta es solo de su proveedor.
+test('cierre: el pago a proveedor sin respuesta conserva su pago de la agenda y no se confunde con otro proveedor', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 20_000_000)
+  const marca = randomUUID().slice(0, 8)
+  const [nombreA, nombreB] = [`Agenda cortada ${marca}`, `Otro proveedor ${marca}`]
+  const idA = await asegurarProveedor(page, nombreA)
+  await asegurarProveedor(page, nombreB)
+  const alta = await page.request.post('/api/pagos-pendientes', {
+    headers: { Origin: ORIGEN },
+    data: { clave_solicitud: randomUUID(), proveedor_id: idA, concepto: `Boleta ${marca}`, monto_centavos: 5_000_000, vence: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10), aceptar_repetido: true },
+  })
+  expect(alta.status(), await alta.text()).toBe(201)
+  const pagoId = ((await alta.json()) as { id: number }).id
+
+  const y = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
+  const elegirProveedor = async (nombre: string) => {
+    await y.getByLabel('Buscar proveedor').fill(nombre)
+    await y.getByTestId('proveedor-fila').filter({ hasText: nombre }).click()
+    await expect(y.getByTestId('proveedor-elegido')).toHaveText(nombre)
+  }
+  await elegirProveedor(nombreA)
+  await y.getByTestId('pago-de-agenda').filter({ hasText: `Boleta ${marca}` }).click()
+  await page.route('**' + RUTA_MOVIMIENTOS, async (ruta) => {
+    await ruta.fetch()
+    await ruta.abort()
+  }, { times: 1 })
+  await y.getByTestId('proveedor-confirmar').click()
+  await expect(y.getByTestId('proveedor-incierto')).toContainText('el pago de $50.000')
+  await page.keyboard.press('Escape')
+  await expect(y).toHaveCount(0)
+
+  // Reabre con el servidor todavía caído: ni la agenda ni el reintento responden.
+  const caido = (url: URL) => url.pathname === '/api/pagos-pendientes' || url.pathname === RUTA_MOVIMIENTOS
+  await page.route(caido, (ruta) => ruta.abort())
+  await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
+  await expect(y.getByTestId('proveedor-elegido')).toHaveText(nombreA)
+  const confirmar = y.getByTestId('proveedor-confirmar')
+  await confirmar.click()
+  await expect(y.getByTestId('proveedor-incierto')).toContainText('Reintentá: no se registra dos veces.')
+
+  // Con otro proveedor el aviso nombra al del pago sin respuesta y el botón no habla de reintentar.
+  await y.getByRole('button', { name: `Cambiar proveedor: ${nombreA}` }).click()
+  await elegirProveedor(nombreB)
+  await expect(y.getByTestId('proveedor-incierto')).toHaveText(
+    `No sabemos si se registró el pago de $50.000 a ${nombreA}. Para saberlo, volvé a elegir ese proveedor y reintentá.`,
+  )
+  await expect(confirmar).toHaveText('Registrar el pago')
+  await y.getByRole('button', { name: `Cambiar proveedor: ${nombreB}` }).click()
+  await elegirProveedor(nombreA)
+  await expect(confirmar).toHaveText('Reintentar')
+
+  // Vuelve el servidor: el pago ya estaba, no se anota otro y la agenda queda pagada.
+  await page.unroute(caido)
+  await confirmar.click()
+  await expect(y.getByTestId('proveedor-ya-registrado')).toContainText('Ya se había registrado: $50.000')
+  await page.keyboard.press('Enter')
+  await expect(y).toHaveCount(0)
+  expect(await esperadoAPI(page)).toBe(15_000_000)
+  const pagos = (await (await page.request.get(`/api/pagos-pendientes?estado=PAGADO&proveedor_id=${idA}`)).json()) as Array<{ id: number; estado: string }>
+  expect(pagos.find((p) => p.id === pagoId)?.estado).toBe('PAGADO')
+})
+
 // CP-15 (retiro) + @PC-1 HU-06 parcial: R $50.000 → el esperado baja $50.000
 // (RN-22), abre el cajón e imprime «RETIRO DE CAJA»; F2 lo refleja y el Z cierra
 // con «Sin diferencia».
@@ -464,7 +634,7 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(r).toHaveCount(0)
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
-    { tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: 'Depósito en el banco', proveedor_id: null },
+    { tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: 'Depósito en el banco', proveedor_id: null, clave_solicitud: expect.any(String) },
   ])
   expect(await esperadoAPI(page)).toBe(3_000_000)
   const impreso = await esperarImpreso(page, bytes0, latin1('RETIRO DE CAJA'))
@@ -1163,6 +1333,32 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     await filaL002.getByTestId('lote-anotar').click()
     await expect(filaL002.getByTestId('lote-conciliado-check')).not.toBeChecked()
 
+    // Auditoría M4: L002 conciliado y después otra venta en ese lote: al volver a pedir el resumen deja de estar
+    // conciliado y conserva lo declarado; L001, que no cambió, sigue igual.
+    await filaL002.getByTestId('lote-conciliado-check').check()
+    await expect(filaL002.getByTestId('lote-declarado-input')).toHaveValue('5000')
+    await venderAPI(page, ean5000, [
+      {
+        medio: 'TARJETA',
+        monto_centavos: 500_000,
+        cuenta_cobro_id: cuentaTarjetaId,
+        marca_tarjeta: 'Mastercard',
+        cuotas: 1,
+        recargo_pb: 0,
+        lote: 'L002',
+        cupon: `CZ3-${sufijo}`,
+      },
+    ])
+    await pausaHumana(page)
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog', { name: TITULO_CONTEO }).getByTestId('conteo-confirmar').click()
+    await expect(filaL002).toContainText('$10.000')
+    await expect(filaL002.getByTestId('lote-conciliado-check')).not.toBeChecked()
+    await expect(filaL002.getByTestId('lote-declarado-input')).toHaveValue('5000')
+    await expect(filaL001.getByTestId('lote-conciliado-check')).toBeChecked()
+    await expect(filaL001.getByTestId('lote-declarado-input')).toHaveValue('10500')
+    await filaL002.getByTestId('lote-declarado-input').fill('')
+
     // Enter en un lote pasa al siguiente; en el último no hace nada y no cierra.
     await filaL001.getByTestId('lote-declarado-input').focus()
     await page.keyboard.press('Enter')
@@ -1202,7 +1398,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
         }),
         expect.objectContaining({
           lote: 'L002',
-          esperado_centavos: 500_000,
+          esperado_centavos: 1_000_000,
           declarado_centavos: null,
           diferencia_centavos: null,
           conciliado: false,

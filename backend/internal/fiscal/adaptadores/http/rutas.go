@@ -86,6 +86,10 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 		responderConflicto(w, c)
 		return
 	}
+	if a, ok := errors.AsType[*servicio.AtrasadasSinConfirmar](err); ok {
+		responderAtrasadas(w, a)
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		// Los códigos de la API van en minúscula (T-PC3-08): NO_TRABADO se informa como no_trabado.
 		codigo := strings.ToLower(e.Codigo)
@@ -95,6 +99,29 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 	// Solo el tipo de ruta y el error: nunca el cuerpo del pedido.
 	m.logger.Error("fiscal: error interno", "metodo", r.Method, "ruta", r.Pattern, "error", err)
 	servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
+}
+
+// responderAtrasadas es el 409 facturas_atrasadas: las que saldrían solas van dentro del objeto de error.
+func responderAtrasadas(w http.ResponseWriter, a *servicio.AtrasadasSinConfirmar) {
+	type factura struct {
+		VentaID       *int64 `json:"venta_id"`
+		PagoID        *int64 `json:"pago_id"`
+		Cobrado       string `json:"cobrado"`
+		MontoCentavos int64  `json:"monto_centavos"`
+	}
+	idONada := func(id int64) *int64 {
+		if id == 0 {
+			return nil
+		}
+		return &id
+	}
+	fs := make([]factura, 0, len(a.Facturas))
+	for _, f := range a.Facturas {
+		fs = append(fs, factura{VentaID: idONada(f.VentaID), PagoID: idONada(f.PagoID), Cobrado: db.Fecha(f.Cobrado), MontoCentavos: int64(f.MontoCentavos)})
+	}
+	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+		"codigo": dominio.ErrFacturasAtrasadas.Codigo, "mensaje": dominio.ErrFacturasAtrasadas.Mensaje,
+		"facturas": fs, "total_centavos": int64(a.Total())}})
 }
 
 func (m *manejador) cuerpoInvalido(w http.ResponseWriter) {
@@ -166,6 +193,8 @@ type datosEntrada struct {
 	PuntoVenta        *int             `json:"punto_venta"`
 	Categoria         string           `json:"categoria"`
 	PIN               registro.Secreto `json:"pin"`
+	// ConfirmarAtrasadas: el Dueño vio las facturas en espera que van a salir (409 facturas_atrasadas).
+	ConfirmarAtrasadas bool `json:"confirmar_atrasadas"`
 }
 
 func (m *manejador) guardarDatos(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +206,7 @@ func (m *manejador) guardarDatos(w http.ResponseWriter, r *http.Request) {
 	c, err := m.svc.GuardarDatos(r.Context(), r.PathValue("cuit"), dominio.DatosFiscalesCuit{
 		Domicilio: e.Domicilio, InicioActividades: e.InicioActividades, IIBB: e.IIBB,
 		PuntoVenta: e.PuntoVenta, Categoria: e.Categoria,
-	}, e.PIN)
+	}, e.PIN, e.ConfirmarAtrasadas)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -189,6 +218,8 @@ type certificadoEntrada struct {
 	CertPEM  string           `json:"cert_pem"`
 	ClavePEM registro.Secreto `json:"clave_pem"`
 	PIN      registro.Secreto `json:"pin"`
+	// ConfirmarAtrasadas: igual que en los datos fiscales.
+	ConfirmarAtrasadas bool `json:"confirmar_atrasadas"`
 }
 
 func (m *manejador) cargarCertificado(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +228,7 @@ func (m *manejador) cargarCertificado(w http.ResponseWriter, r *http.Request) {
 		m.cuerpoInvalido(w)
 		return
 	}
-	c, err := m.svc.CargarCertificado(r.Context(), r.PathValue("cuit"), []byte(e.CertPEM), e.ClavePEM, e.PIN)
+	c, err := m.svc.CargarCertificado(r.Context(), r.PathValue("cuit"), []byte(e.CertPEM), e.ClavePEM, e.PIN, e.ConfirmarAtrasadas)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

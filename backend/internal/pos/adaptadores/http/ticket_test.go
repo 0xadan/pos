@@ -296,6 +296,7 @@ func TestRutasTicket_SinSesionYOrigenAjeno(t *testing.T) {
 		{metodo: "POST", ruta: "/api/caja/ticket/escanear", cuerpo: &cuerpo},
 		{metodo: "POST", ruta: "/api/caja/ticket/items/1/supr", cuerpo: &vacio},
 		{metodo: "POST", ruta: "/api/caja/ticket/items/1/sumar", cuerpo: &vacio},
+		{metodo: "POST", ruta: "/api/caja/ticket/items/1/quitar", cuerpo: &vacio},
 		{metodo: "POST", ruta: "/api/caja/ticket/producto-rapido", cuerpo: &vacio},
 		{metodo: "GET", ruta: "/api/caja/panel"},
 		{metodo: "GET", ruta: "/api/caja/ticket/codigo/101"},
