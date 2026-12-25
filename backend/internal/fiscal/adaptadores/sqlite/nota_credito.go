@@ -306,15 +306,49 @@ func (*Repositorio) RubrosQueFaltan(ctx context.Context, q db.Ejecutor, ventaID 
 	return out, filas.Err()
 }
 
-// InsertarCDeNuevo crea otra «C» PendienteCAE de la venta con el CUIT y el receptor de c y el punto de venta vigente.
+// PagosConFactura: cada pago va con el CUIT de la cuenta donde entró la plata (RN-16, RN-23.5) y sus facturas, propias o
+// de su cobro recibido (RN-23.3).
+func (*Repositorio) PagosConFactura(ctx context.Context, q db.Ejecutor, ventaID int64) ([]servicio.PagoConFactura, error) {
+	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.nombre, ''), COALESCE(cc.cuit, ''), v.estado = 'Confirmada',
+			f.id, f.estado, f.monto_centavos, f.doc_tipo, f.doc_nro, f.condicion_iva_receptor,
+			COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = f.id AND n.tipo_cbte = 13), 0),
+			(SELECT count(*) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = f.id AND n.tipo_cbte = 13 AND n.estado = 'PendienteCAE'),
+			(SELECT count(*) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = f.id AND n.tipo_cbte = 13 AND n.estado = 'RechazadaARCA')
+		FROM pago p JOIN venta v ON v.id = p.venta_id LEFT JOIN cuenta_cobro cc ON cc.id = `+cuentaQueCobro+`
+		JOIN comprobante_fiscal f ON f.tipo_cbte = 11
+			AND (f.pago_id = p.id OR f.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = p.id))
+		WHERE p.venta_id = ? AND p.devolucion_id IS NULL AND p.estado = 'APROBADO' AND p.medio IN `+digitales+` ORDER BY p.id, f.id`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: leer las facturas de los pagos: %w", err)
+	}
+	defer filas.Close()
+	var out []servicio.PagoConFactura
+	for filas.Next() {
+		var p servicio.PagoConFactura
+		var f servicio.FacturaDePago
+		if err := filas.Scan(&p.Ultima.PagoID, &p.Medio, &p.MontoCentavos, &p.Cuenta, &p.Ultima.CUIT, &p.Confirmada, &f.ID, &f.Estado,
+			&f.MontoCentavos, &f.DocTipo, &f.DocNro, &f.CondicionIVAReceptor, &f.Notas, &f.NotasPendientes, &f.Rechazadas); err != nil {
+			return nil, fmt.Errorf("fiscal: leer la factura de un pago: %w", err)
+		}
+		if n := len(out); n == 0 || out[n-1].Ultima.PagoID != p.Ultima.PagoID {
+			p.Ultima.VentaID, p.Ultima.TipoCbte, p.Ultima.MontoCentavos = ventaID, 11, p.MontoCentavos
+			out = append(out, p)
+		}
+		u := &out[len(out)-1]
+		u.Facturas = append(u.Facturas, f)
+	}
+	return out, filas.Err()
+}
+
+// InsertarCDeNuevo crea otra factura PendienteCAE de la venta (la «C» o la de un pago digital) con el CUIT y el receptor de c y el punto de venta vigente.
 // 0 = al CUIT le falta el punto de venta.
 func (*Repositorio) InsertarCDeNuevo(ctx context.Context, tx db.Ejecutor, c dominio.Comprobante, ahora time.Time) (int64, error) {
 	f := db.Fecha(ahora)
-	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, pago_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
 			condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
-		SELECT ?, cuit, punto_venta, 11, ?, ?, ?, ?, 'PendienteCAE', 0, ?, ?
+		SELECT ?, NULLIF(?, 0), cuit, punto_venta, 11, ?, ?, ?, ?, 'PendienteCAE', 0, ?, ?
 		FROM cuit_monotributo WHERE cuit = ? AND punto_venta IS NOT NULL`,
-		c.VentaID, c.DocTipo, strconv.FormatInt(c.DocNro, 10), c.CondicionIVAReceptor, int64(c.MontoCentavos), f, f, c.CUIT)
+		c.VentaID, c.PagoID, c.DocTipo, strconv.FormatInt(c.DocNro, 10), c.CondicionIVAReceptor, int64(c.MontoCentavos), f, f, c.CUIT)
 	if err != nil {
 		return 0, fmt.Errorf("fiscal: crear la factura de nuevo: %w", err)
 	}

@@ -11,7 +11,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// Anulación de un cobro de cuenta corriente (0116, ADR 0126).
+// Anulación de un cobro de cuenta corriente (0119, ADR 0126).
 
 // InsertarAnulacionCobro agrega la anulación, deja de contar las imputaciones del cobro y devuelve su id (solo agregado).
 func (*Repositorio) InsertarAnulacionCobro(ctx context.Context, tx db.Ejecutor, a dominio.AnulacionCobro) (int64, error) {

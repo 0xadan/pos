@@ -59,6 +59,7 @@ type ventaSalida struct {
 	FacturarManual     bool                `json:"facturar_manual"`
 	MotivoCancelacion  *string             `json:"motivo_cancelacion"`
 	Nota               *string             `json:"nota"`
+	Sena               *string             `json:"sena"`
 	Unidades           int64               `json:"unidades"`
 	UltimoItemID       *int64              `json:"ultimo_item_id"`
 	CreatedAt          string              `json:"created_at"`
@@ -139,6 +140,7 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 		Estado:             string(v.Estado),
 		FacturarManual:     v.FacturarManual,
 		Nota:               v.Nota,
+		Sena:               v.Sena,
 		MotivoCancelacion:  v.MotivoCancelacion,
 		Unidades:           v.Unidades(),
 		UltimoItemID:       v.UltimoItemID,

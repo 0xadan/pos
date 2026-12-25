@@ -729,7 +729,8 @@ func (*Repositorio) DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor
 func (*Repositorio) PagosDevolvibles(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.PagoDevolvible, map[string]map[int64]dinero.Centavos, error) {
 	filas, err := q.QueryContext(ctx, `
 		SELECT 0, p.medio, p.cuenta_cobro_id, p.monto_centavos, COALESCE(
-			(SELECT c.id FROM comprobante_fiscal c WHERE c.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'),
+			(SELECT c.id FROM comprobante_fiscal c WHERE c.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'
+				ORDER BY c.estado = 'AnuladaConNC', c.id DESC LIMIT 1),
 			(SELECT min(c.id) FROM cobro_recibido cr JOIN comprobante_fiscal c ON c.cobro_recibido_id = cr.id
 				WHERE cr.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'), 0), p.id
 		FROM pago p WHERE p.venta_id = ? AND p.estado = 'APROBADO' AND p.cuenta_cobro_id IS NOT NULL

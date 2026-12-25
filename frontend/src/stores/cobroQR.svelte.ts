@@ -31,7 +31,7 @@ export const cobroQR = {
   },
   version: () => version,
   alMensajeWS(m: MensajeWS): void {
-    if (m.tipo.startsWith('cobro_qr')) poner(alMensajeQR(estado, m).estado)
+    if (m.tipo.startsWith('cobro_qr') || m.tipo === 'cobro_point_cuotas') poner(alMensajeQR(estado, m).estado)
   },
   /** true: la lectura se aplicó (no llegó nada más nuevo en el medio). */
   leido(r: LecturaQR, pedidaEn: number): boolean {
@@ -45,8 +45,8 @@ export const cobroQR = {
   cerrar(): void {
     poner({ ...estado, cobro: null })
   },
-  entendido(pendientes: PagoSinVenta[]): void {
-    poner(alEntendido(estado, pendientes))
+  entendido(pendientes: PagoSinVenta[], intentoId: number): void {
+    poner(alEntendido(estado, pendientes, intentoId))
   },
   hayAvisosNuevos: () => avisosNuevos(estado, sonados),
 }

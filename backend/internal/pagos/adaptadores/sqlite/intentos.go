@@ -60,10 +60,11 @@ func (*Repositorio) IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]domi
 	return listarIntentos(ctx, q, intentoAbierto)
 }
 
-// IntentosConAviso devuelve los que dejaron un aviso que nadie marcó como visto.
+// IntentosConAviso devuelve los que dejaron un aviso (texto o cuotas distintas) que nadie marcó como visto.
 func (*Repositorio) IntentosConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error) {
 	return listarIntentos(ctx, q, `visto_en IS NULL AND estado IN ('Aprobado', 'Cancelado')
-		AND json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaAviso+`') IS NOT NULL`)
+		AND (json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaAviso+`') IS NOT NULL
+			OR json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaCuotasDistintas+`') IS NOT NULL)`)
 }
 
 // MarcarAvisoVisto anota el "Entendido". Repetirlo no cambia nada.

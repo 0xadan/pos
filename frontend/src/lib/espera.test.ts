@@ -31,7 +31,7 @@
 //   export function detalleEspera(items: readonly ItemTicket[]): string
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteEspera, formatearHoraEspera, detalleEspera } from './espera'
+import { crearClienteEspera, formatearHoraEspera, detalleEspera, quienEspera } from './espera'
 import type { ItemTicket } from './ticket'
 
 const VENTA_PAUSADA_JSON = {
@@ -267,5 +267,22 @@ describe('espera helpers: detalleEspera', () => {
     ]
     expect(detalleEspera(items)).toBe('4 artículos · Rexona, Coca-Cola y 2 más')
     expect(detalleEspera(items)).not.toContain('0.25')
+  })
+})
+
+// RF-02, CP-98 (propuesta 0138): la seña va en lugar de «Sin cliente» o al lado del cliente.
+describe('espera helpers: quienEspera', () => {
+  const cliente = { id: 1, nombre: 'Jorge Ramírez' } as never
+  it('cliente, seña, los dos o «Sin cliente»', () => {
+    expect(quienEspera({})).toBe('Sin cliente')
+    expect(quienEspera({ sena: 'campera roja' })).toBe('campera roja')
+    expect(quienEspera({ cliente })).toBe('Jorge Ramírez')
+    expect(quienEspera({ cliente, sena: 'fue a buscar pan' })).toBe('Jorge Ramírez · fue a buscar pan')
+  })
+  it('la seña viene de la API', async () => {
+    const f = fetchFalso(respuesta(200, { tickets: [{ ...VENTA_PAUSADA_JSON, sena: 'campera roja' }, { ...VENTA_PAUSADA_JSON, sena: null }], cantidad: 2 }))
+    const r = await crearClienteEspera(crearApi({ fetch: f as unknown as typeof fetch })).listar()
+    expect(r.tickets[0].sena).toBe('campera roja')
+    expect(r.tickets[1].sena).toBeUndefined()
   })
 })

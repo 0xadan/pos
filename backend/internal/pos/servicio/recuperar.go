@@ -103,8 +103,8 @@ func (s *Servicio) RecuperarTicketDescartado(ctx context.Context, ventaID int64)
 	return out, nil
 }
 
-// copiarEnEsperaTx crea un ticket Pausada con los renglones activos, el cliente, la marca de factura y la nota
-// de vieja. El receptor y el tope no se copian: se validan de nuevo al cobrar.
+// copiarEnEsperaTx crea un ticket Pausada con los renglones activos, el cliente, la marca de factura, la nota
+// y la seña de vieja. El receptor y el tope no se copian: se validan de nuevo al cobrar.
 func (s *Servicio) copiarEnEsperaTx(ctx context.Context, tx db.Ejecutor, vieja dominio.Venta) (*dominio.Venta, error) {
 	numero, err := s.repo.SiguienteNumeroTicket(ctx, tx)
 	if err != nil {

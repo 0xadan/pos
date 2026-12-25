@@ -571,7 +571,7 @@
         ]}
       />
     {/if}
-    {#if avisoNc}<Aviso tipo="atencion" titulo={avisoNc.titulo} texto={avisoNc.texto} testid="nc-cobro-aviso-sin-refacturar" />{/if}
+    {#if avisoNc}<Aviso tipo={avisoNc.tipo} titulo={avisoNc.titulo} texto={avisoNc.texto} testid="nc-cobro-aviso-refacturar" />{/if}
     {#snippet antes()}
       <label class="flex shrink-0 flex-col gap-0.75 text-minimo font-semibold text-tinta-suave">
         Motivo

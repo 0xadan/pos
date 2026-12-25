@@ -79,3 +79,9 @@ func (s *Servicio) resolverSinOpciones(ctx context.Context, tx db.Ejecutor) erro
 	}
 	return nil
 }
+
+// PagoPorElegir dice si la plata de un pago anotado a mano puede ser la de un cobro recibido ya facturado: espera que se
+// elija cuál es, o hay uno del mismo monto (ADR 0114). Lo usa fiscal antes de volver a facturar el pago (ADR 0124).
+func (s *Servicio) PagoPorElegir(ctx context.Context, q db.Ejecutor, pagoID int64) (bool, error) {
+	return s.repo.PagoPorElegir(ctx, q, pagoID, s.ventanaVinculo)
+}

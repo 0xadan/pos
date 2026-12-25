@@ -75,7 +75,8 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 			COALESCE((SELECT g.monto_centavos FROM cobro_cc_facturable g WHERE g.pago_id = p.id), 0),
 			`+esPoint("p")+` OR EXISTS (SELECT 1 FROM devolucion d JOIN pago o ON o.venta_id = d.venta_id AND o.medio = 'TARJETA'
 				AND o.cuenta_cobro_id IS p.cuenta_cobro_id WHERE d.id = p.devolucion_id AND p.medio = 'TARJETA' AND `+esPoint("o")+`),
-			EXISTS (SELECT 1 FROM anulacion_cobro_cc n WHERE n.pago_id = p.id)
+			EXISTS (SELECT 1 FROM anulacion_cobro_cc n WHERE n.pago_id = p.id),
+			COALESCE((SELECT v.estado <> 'Confirmada' FROM venta v WHERE v.id = p.venta_id), 0)
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = `+cuentaQueCobro+`
 		WHERE p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND p.created_at >= ?1 AND p.created_at < ?2 ORDER BY p.id`, desde, hasta)
 	if err != nil {
@@ -84,7 +85,7 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	for filas.Next() {
 		var p dominio.PagoConc
 		var m, f int64
-		if err := filas.Scan(&p.ID, &p.VentaID, &p.MovimientoCCID, &p.DevolucionID, &p.Medio, &p.CUIT, &p.Cuenta, &p.Fecha, &m, &f, &p.Point, &p.Anulado); err != nil {
+		if err := filas.Scan(&p.ID, &p.VentaID, &p.MovimientoCCID, &p.DevolucionID, &p.Medio, &p.CUIT, &p.Cuenta, &p.Fecha, &m, &f, &p.Point, &p.Anulado, &p.VentaConDevolucion); err != nil {
 			filas.Close()
 			return e, fmt.Errorf("fiscal: conciliación, leer pago: %w", err)
 		}
@@ -276,7 +277,9 @@ func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []
 			OR EXISTS (SELECT 1 FROM nota_credito_venta s JOIN comprobante_fiscal n ON n.id = s.nota_credito_id AND n.estado <> 'RechazadaARCA'
 				JOIN comprobante_fiscal c ON c.id = s.comprobante_id JOIN pago o ON o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
 					AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))
-				WHERE s.venta_id = d.venta_id)
+				WHERE s.venta_id = d.venta_id
+					-- La nota de una factura que después se rehízo no es la de la nueva (ADR 0124).
+					AND NOT EXISTS (SELECT 1 FROM comprobante_fiscal h WHERE h.pago_id = o.id AND h.tipo_cbte = 11 AND h.id > c.id AND h.estado <> 'Descartado'))
 		FROM devolucion d JOIN pago p ON p.devolucion_id = d.id
 		WHERE d.venta_id IS NOT NULL AND p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND d.fecha_hora >= ?1 AND d.fecha_hora < ?2
 		GROUP BY d.id, p.medio ORDER BY d.id, p.medio`, desde, hasta)

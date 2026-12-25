@@ -18,22 +18,23 @@ const HorasPendienteVencido = 24
 
 // Tipos de inconsistencia (RF-89 a, b, c, d).
 const (
-	IncSinComprobante    = "sin_comprobante"    // (a) pago digital sin comprobante con CAE
-	IncPendienteVencido  = "pendiente_vencido"  // (a) PendienteCAE de más de 24 h
-	IncRechazado         = "rechazado"          // (a) RechazadaARCA sin resolver
-	IncDescartado        = "descartado"         // (a) descartado por el Dueño, sin otro comprobante
-	IncCobroSinFactura   = "cobro_sin_factura"  // (b) cobro recibido sin venta, sin factura vigente y sin «No es venta»
-	IncMontoDistinto     = "monto_distinto"     // (c) el comprobante no coincide con su pago o cobro
-	IncDobleComprobante  = "doble_comprobante"  // el pago o cobro tiene más de una factura vigente (H19 a)
-	IncCuitDistinto      = "cuit_distinto"      // la factura es de otro CUIT que la cuenta del pago (RN-16, H19 b)
-	IncDevolucionSinNC   = "devolucion_sin_nc"  // (d) devolución de un pago facturado sin Nota de Crédito
-	AccionFacturar       = "facturar"           // acciones sugeridas: la conciliación nunca las ejecuta
-	AccionMarcarNoVenta  = "marcar_no_es_venta" //
-	AccionRevisar        = "revisar"            //
-	PantallaComprobantes = "comprobantes"       // pantallas que ya existen para resolver cada caso
-	PantallaContingencia = "contingencia"       //
-	PantallaCobros       = "cobros_recibidos"   //
-	PantallaDevoluciones = "devoluciones"       //
+	IncSinComprobante    = "sin_comprobante"     // (a) pago digital sin comprobante con CAE
+	IncPendienteVencido  = "pendiente_vencido"   // (a) PendienteCAE de más de 24 h
+	IncRechazado         = "rechazado"           // (a) RechazadaARCA sin resolver
+	IncDescartado        = "descartado"          // (a) descartado por el Dueño, sin otro comprobante
+	IncAnuladaSinRehacer = "anulada_sin_rehacer" // pago de una venta con su factura anulada entera y sin otra (ADR 0124)
+	IncCobroSinFactura   = "cobro_sin_factura"   // (b) cobro recibido sin venta, sin factura vigente y sin «No es venta»
+	IncMontoDistinto     = "monto_distinto"      // (c) el comprobante no coincide con su pago o cobro
+	IncDobleComprobante  = "doble_comprobante"   // el pago o cobro tiene más de una factura vigente (H19 a)
+	IncCuitDistinto      = "cuit_distinto"       // la factura es de otro CUIT que la cuenta del pago (RN-16, H19 b)
+	IncDevolucionSinNC   = "devolucion_sin_nc"   // (d) devolución de un pago facturado sin Nota de Crédito
+	AccionFacturar       = "facturar"            // acciones sugeridas: la conciliación nunca las ejecuta
+	AccionMarcarNoVenta  = "marcar_no_es_venta"  //
+	AccionRevisar        = "revisar"             //
+	PantallaComprobantes = "comprobantes"        // pantallas que ya existen para resolver cada caso
+	PantallaContingencia = "contingencia"        //
+	PantallaCobros       = "cobros_recibidos"    //
+	PantallaDevoluciones = "devoluciones"        //
 )
 
 var reMes = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
@@ -101,6 +102,8 @@ type PagoConc struct {
 	Monto                                     dinero.Centavos
 	// Point: la tarjeta se cobró con la terminal Point (o la devolución devuelve un cobro así).
 	Point bool
+	// VentaConDevolucion: la venta del pago tiene devoluciones, así que ya no se vuelve a facturar.
+	VentaConDevolucion bool
 	// FacturableCC es lo imputado a cargos no facturados (RN-01); solo aplica a un pago de cuenta corriente.
 	FacturableCC dinero.Centavos
 	// Anulado: cobro de cuenta anulado después, en este mes o en otro. No se pide su factura (ADR 0126).
@@ -444,6 +447,25 @@ func sinAnuladasDeCobro(cs []ComprobanteConc) []ComprobanteConc {
 	})
 }
 
+// sinReemplazadas deja, de las facturas del pago de una venta, las que no están anuladas enteras; si todas lo están, la
+// última. anulada dice que quedó solo esa (ADR 0124).
+func sinReemplazadas(cs []ComprobanteConc) (quedan []ComprobanteConc, anulada bool) {
+	var ultima *ComprobanteConc
+	otra := false
+	for i := range cs {
+		if cs[i].Estado == string(AnuladaConNC) {
+			ultima = &cs[i]
+			continue
+		}
+		quedan = append(quedan, cs[i])
+		otra = otra || vigente(cs[i])
+	}
+	if ultima == nil || otra {
+		return quedan, false
+	}
+	return []ComprobanteConc{*ultima}, true
+}
+
 // facturaDeCobro devuelve la factura vigente del cobro recibido vinculado (RN-23.3), o nil. Sale por el ingreso entero
 // aunque solo una parte de la deuda fuera facturable.
 func facturaDeCobro(cs []ComprobanteConc) *ComprobanteConc {
@@ -520,6 +542,16 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 		inc := Inconsistencia{CUIT: cuit, Fecha: dia(p.Fecha), Ref: Referencia{PagoID: p.ID, VentaID: p.VentaID},
 			FechaHora: p.Fecha, Cuenta: p.Cuenta, Medio: p.Medio}
+		if p.VentaID != 0 {
+			quedan, anulada := sinReemplazadas(cs)
+			if cs = quedan; anulada && !p.VentaConDevolucion {
+				inc.Tipo, inc.Monto, inc.Ref.ComprobanteID = IncAnuladaSinRehacer, esperado, cs[0].ID
+				inc.Acciones, inc.Pantalla = []string{AccionFacturar}, PantallaComprobantes
+				inc.Detalle = "La factura se anuló con Nota de Crédito y no se volvió a hacer."
+				r.Inconsistencias = append(r.Inconsistencias, inc)
+				continue
+			}
+		}
 		malo, otro := juzgar(inc, esperado, cs, e.Mes, ahora, IncSinComprobante)
 		if malo != nil && malo.Tipo == IncMontoDistinto && deCobro != nil {
 			malo.Detalle = "Se facturó el ingreso entero, pero solo una parte de la deuda (o nada) era para facturar."

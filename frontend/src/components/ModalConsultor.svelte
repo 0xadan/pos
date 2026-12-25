@@ -4,16 +4,19 @@
   // Enter consulta lo tecleado (un código por GET /api/caja/consultor/{codigo}; un texto, por nombre con ?q=) y una
   // lectura del lector llena el campo y consulta sola (RN-15); ambas las resuelve la caja. Con varios productos por
   // nombre, la lista para elegir con ↑/↓ y Enter o tocando (stores/consultorNombre). Para un pesable el precio es por kilo y para un pack se ve
-  // el del pack y el de la unidad: nunca un precio a secas que engañe.
+  // el del pack y el de la unidad: nunca un precio a secas que engañe. «Se acabó» anota el producto para el pedido (RF-18).
+  import { onMount } from 'svelte'
   import { productoDeFila, textoPack, type FilaBusqueda, type ProductoConsultado } from '../lib/busqueda'
   import { formatearPantalla, precioCada100g } from '../lib/dinero'
   import { consultarFichaExtra, type FichaExtraConsultor } from '../lib/consultorFichaApi'
   import { consultorNombre } from '../stores/consultorNombre.svelte'
+  import { faltantes } from '../stores/faltantes.svelte'
   import { api } from '../stores/sesion.svelte'
   import Boton from './base/Boton.svelte'
   import EtiquetaRubro from './base/EtiquetaRubro.svelte'
   import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
+  import SeAcabo from './SeAcabo.svelte'
 
   let {
     codigo = $bindable(''),
@@ -44,6 +47,7 @@
   const elegida = $derived(consultorNombre.elegida)
 
   const ficha = $derived(elegida !== null ? productoDeFila(elegida) : producto)
+  const errorSeAcabo = $derived(ficha === null ? null : faltantes.errorDe(ficha.productoId))
   const lista = $derived(elegida === null && producto === null && !error ? consultorNombre.resultados : [])
   const esFiambreria = $derived(ficha !== null && ficha.rubroNombre.toLowerCase() === 'fiambrería')
   const precioKg = $derived(ficha !== null && ficha.precioKgCentavos !== null && ficha.precioKgCentavos > 0 ? ficha.precioKgCentavos : null)
@@ -54,6 +58,8 @@
   $effect(() => {
     campo?.focus()
   })
+
+  onMount(() => void faltantes.cargar())
 
   // Stock, grupo y oferta llegan aparte; si fallan, la ficha queda sin esos renglones y se avisa.
   let extra = $state<FichaExtraConsultor | null>(null)
@@ -177,6 +183,9 @@
         {:else if avisoExtra}
           <p class="m-0 flex items-center gap-1.5 text-detalle text-atencion" data-testid="consultor-extra-aviso"><Icono nombre="atencion" tamano={14} />{avisoExtra}</p>
         {/if}
+        {#if errorSeAcabo}
+          <p class="m-0 flex items-center gap-1.5 text-detalle text-error" role="alert" data-testid="se-acabo-error"><Icono nombre="atencion" tamano={14} />{errorSeAcabo}</p>
+        {/if}
       {:else if lista.length > 0}
         <ul bind:this={listaEl} class="m-0 max-h-55 list-none overflow-y-auto rounded-control border border-linea p-0" aria-label="Productos encontrados" data-testid="consultor-lista">
           {#each lista as f, i (f.productoId)}
@@ -211,6 +220,9 @@
       {/if}
     </div>
     {#snippet pie()}
+      {#if !error && ficha && ficha.tipo !== 'PRECIO_LIBRE'}
+        <SeAcabo productoId={ficha.productoId} nombre={ficha.nombre} anotado={faltantes.de(ficha.productoId)} tamano="normal" class="mr-auto" />
+      {/if}
       <Boton sinFoco onclick={onCerrar}>Cerrar</Boton>
       <Boton variante="principal" sinFoco icono="mas" data-testid="consultor-agregar" disabled={!agregable} onclick={() => ficha && onAgregar(codigoFicha, ficha)}>Agregar al ticket</Boton>
     {/snippet}

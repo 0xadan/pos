@@ -9,6 +9,7 @@
   import { crearAudioWeb } from '../../lib/audio'
   import type { FacturaNC } from '../../lib/comprobantesApi'
   import { formatearPantalla, parsearCentavos } from '../../lib/dinero'
+  import { avisoNcPago } from '../../lib/facturaDeNuevo'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { crearGuardaRafaga } from '../../lib/rafaga'
   import { numeroComprobante, numeroVentaCorto } from '../../lib/ventasLista'
@@ -27,6 +28,7 @@
   let {
     ventaId,
     numeroTicket,
+    conDevoluciones = false,
     cuenta,
     facturas,
     onListo,
@@ -34,6 +36,8 @@
   }: {
     ventaId?: number
     numeroTicket?: number
+    /** La venta tiene devoluciones: sus facturas no se pueden rehacer. */
+    conDevoluciones?: boolean
     /** La factura es de un cobro de cuenta de este cliente (sin venta). */
     cuenta?: { nombre: string }
     /** Facturas con saldo para anular (al menos una). */
@@ -66,6 +70,8 @@
   const queda = $derived(cuenta ? (factura?.montoCentavos ?? 0) : (factura?.saldoCentavos ?? 0))
   const todoSinImporte = $derived(cuenta !== undefined && cuanto === 'TODO')
   const centavos = $derived(cuanto === 'TODO' ? queda : (parsearCentavos(sinComaFinal(parte)) ?? 0))
+
+  const aviso = $derived(factura ? avisoNcPago(factura.medio, { entera: cuanto === 'TODO' || centavos === queda, conDevoluciones, deCuenta: cuenta !== undefined }) : null)
 
   const opciones = $derived(
     facturas.map((f) => ({
@@ -211,15 +217,7 @@
       <div class="flex justify-between px-3 py-1.5 font-bold"><dt>Como mucho se puede hacer por</dt><dd class="m-0 font-extrabold">{formatearPantalla(queda)}</dd></div>
     </dl>
   {/if}
-  {#if factura?.medio}
-    <!-- «Facturar de nuevo» solo rehace la «C» (ADR 0109). -->
-    <Aviso
-      tipo="atencion"
-      titulo={`Es la factura de un pago con ${MEDIOS[factura.medio]}.`}
-      texto="Lo que anules no se va a poder volver a facturar desde el sistema."
-      testid="nc-aviso-sin-refacturar"
-    />
-  {/if}
+  {#if aviso}<Aviso {...aviso} testid="nc-aviso-refacturar" />{/if}
   <Campo
     rotulo="Motivo"
     id="nc-motivo"

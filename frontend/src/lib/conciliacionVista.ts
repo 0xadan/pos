@@ -90,6 +90,7 @@ const TITULOS: Record<string, string> = {
   devolucion_sin_nc: 'Devolución sin Nota de Crédito',
   doble_comprobante: 'Pago con dos facturas',
   cuit_distinto: 'Factura de otro CUIT',
+  anulada_sin_rehacer: 'Factura anulada y sin rehacer',
 }
 const TITULOS_NC: Record<string, string> = {
   pendiente_vencido: 'Nota de Crédito en trámite hace más de 24 h',
@@ -141,6 +142,8 @@ export function queFalta(i: Pick<Inconsistencia, 'tipo' | 'notaCredito' | 'monto
       return 'Tiene dos facturas'
     case 'cuit_distinto':
       return 'Facturada con otro CUIT'
+    case 'anulada_sin_rehacer':
+      return 'Falta hacerla de nuevo'
     default:
       return 'Para revisar'
   }

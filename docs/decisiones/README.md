@@ -103,8 +103,11 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0115 | El envío entre cuentas de Mercado Pago se reconoce por `operation_type = money_transfer` y se ofrece al esperar una transferencia (cambia el 0032 y el 0033) | aceptada (2026-12-25, Dueño), falta validar con un envío real | T-NUE-111 |
 | 0116 | Un `atajos.json` de una versión anterior no frena el arranque: la acción que falta recibe su tecla por defecto o una libre (cambia el 0013) | aceptada (2026-12-25, Dueño) | T-NUE-115 |
 | 0117 | Go 1.27.5, por los arreglos de seguridad en `net/http` y `mime/multipart` (cambia la versión del 0003) | aceptada (2026-12-25, Dueño) | T-NUE-121 |
+| 0118 | «Se acabó»: tabla `faltante_anotado` con la vigencia calculada (compra posterior, 30 días o quitada), migración 0117 | aceptada (2026-12-25, Dueño), backend | T-NUE-136 |
 | 0119 | Aviso «Sacá el cartel» al terminar una oferta (tabla `oferta_cartel`: Epson con la primera copia, A4 al armar el PDF) y tira «Estante» para cualquier oferta de precio (cambia el 0082) | aceptada (2026-12-25, Dueño) | T-NUE-134 |
 | 0120 | Corregir la deuda inicial de un cliente con un `AJUSTE` por la diferencia (`correccion_deuda_inicial`, migración 0115, con PIN; cambia el punto 5 del 0016) | aceptada (2026-12-25, Dueño) | T-NUE-122 |
 | 0121 | PIN nuevo del Dueño con la frase de las copias, solo por terminal y sin ruta en la API (completa el 0006 y el 0063) | aceptada (2026-12-25, Dueño) | T-NUE-139 |
 | 0122 | Un cobro que puede ser el pago de un fiado ya facturado queda A revisar (completa los 0083 y 0114) | aceptada (2026-12-25, Dueño) | T-NUE-126 |
-| 0126 | Anular un cobro de cuenta corriente con PIN, motivo y Nota de Crédito previa si tiene factura (`anulacion_cobro_cc`, migración 0116; lo que cuenta se lee de vistas; completa los 0062 y 0109) | aceptada (2026-12-25, Dueño) | T-NUE-123 |
+| 0123 | Cuotas con el Point: las elegidas viajan en la orden a cargo del local y se comparan con las pagadas (extiende el 0034) | aceptada (2026-12-25, Dueño), falta validar con una terminal real | T-NUE-131 |
+| 0124 | Volver a facturar un pago digital cuya factura se anuló entera (cambia el punto 4 del 0056) | aceptada (2026-12-25, Dueño) | T-NUE-127 |
+| 0126 | Anular un cobro de cuenta corriente con PIN, motivo y Nota de Crédito previa si tiene factura (`anulacion_cobro_cc`, migración 0119; lo que cuenta se lee de vistas; completa los 0062 y 0109) | aceptada (2026-12-25, Dueño) | T-NUE-123 |

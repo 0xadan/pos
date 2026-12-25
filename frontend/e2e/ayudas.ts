@@ -669,7 +669,11 @@ export const BOTON_VENDER_SIN_CLIENTE = 'Vender sin cliente'
 export const NOMBRE_ASIGNAR_A = /^Asignar a /
 export const TITULO_ESPERA = 'Tickets en espera'
 export const BOTON_RETOMAR = 'Retomar'
-export const BOTON_GUARDAR_EN_ESPERA = 'Guardar el ticket actual en espera'
+/** Con el ticket vacío, la lista cargó y el último guardado quedó marcado: antes, Enter no hace nada (CP-98). */
+export async function esperarUltimoMarcado(page: Page): Promise<void> {
+  await expect(page.getByTestId('modal-espera').getByTestId('espera-fila').last()).toHaveAttribute('aria-selected', 'true')
+}
+export const BOTON_GUARDAR_EN_ESPERA = 'Guardar este ticket en espera'
 export const TITULO_CANCELAR_TICKET = 'Cancelar el ticket'
 export const BOTON_CANCELAR_TICKET = 'Cancelar el ticket'
 export const ETIQUETA_POR_QUE = '¿Por qué?'

@@ -49,7 +49,7 @@ func TestListarCobros_NoRecorreLosComprobantes(t *testing.T) {
 		t.Fatal(err)
 	}
 	texto := strings.Join(plan, "\n")
-	if strings.Contains(texto, "SCAN fp") || !strings.Contains(texto, "comprobante_fiscal_pago ") {
-		t.Fatalf("la factura del pago no se busca por el índice comprobante_fiscal_pago:\n%s", texto)
+	if strings.Contains(texto, "SCAN fp") || !strings.Contains(texto, "comprobante_fiscal_pago_id ") {
+		t.Fatalf("la factura del pago no se busca por el índice comprobante_fiscal_pago_id:\n%s", texto)
 	}
 }

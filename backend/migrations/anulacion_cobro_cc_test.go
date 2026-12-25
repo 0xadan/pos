@@ -28,8 +28,8 @@ func (f *fixtureImp) cobro(monto int64) (mov, pago int64) {
 	return mov, int64(contar(f.t, f.b, `SELECT max(id) FROM pago`))
 }
 
-// RF-21 RN-01 (0116, ADR 0126): las imputaciones que ya había quedan iguales, y un cobro anulado deja de contar sin borrar nada.
-func TestMigracion0116_AnulacionCobroCC(t *testing.T) {
+// RF-21 RN-01 (0119, ADR 0126): las imputaciones que ya había quedan iguales, y un cobro anulado deja de contar sin borrar nada.
+func TestMigracion0119_AnulacionCobroCC(t *testing.T) {
 	previas := fstest.MapFS{}
 	nombres, err := fs.Glob(migrations.Archivos, "*.sql")
 	if err != nil {
@@ -115,7 +115,7 @@ func TestMigracion0116_AnulacionCobroCC(t *testing.T) {
 }
 
 // RN-22: se anula en un turno abierto.
-func TestMigracion0116_TurnoAbierto(t *testing.T) {
+func TestMigracion0119_TurnoAbierto(t *testing.T) {
 	f := nuevoFixtureImp(t)
 	_, pago := f.cobro(500_000)
 	ajuste := f.mov("AJUSTE", 500_000)

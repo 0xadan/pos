@@ -1,4 +1,4 @@
--- 0116_anulacion_cobro_cc: anular un cobro de cuenta corriente (T-NUE-123, RF-21, RF-89, RN-01, RN-12, RN-21, RN-22, ADR 0126).
+-- 0119_anulacion_cobro_cc: anular un cobro de cuenta corriente (T-NUE-123, RF-21, RF-89, RN-01, RN-12, RN-21, RN-22, ADR 0126).
 -- Solo agregado: el cobro, sus imputaciones y la marca facturado de las compras no se tocan; dejan de contar.
 -- imputacion_cc se rehace porque una deuda que vuelve a quedar abierta puede recibir otra parte del mismo abono, y SQLite
 -- no deja quitar un UNIQUE. Las filas se copian tal cual.

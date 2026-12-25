@@ -57,6 +57,8 @@ export interface VentaTicket {
   facturarManual?: boolean
   /** Nota del ticket (N3); sale al pie del ticket impreso. */
   nota?: string
+  /** Seña para reconocerlo en la lista de espera (RF-02); no sale impresa. */
+  sena?: string
 }
 
 /** Si Cobrar está habilitado y por cuánto (total o restante tras pagos parciales). */
@@ -297,6 +299,7 @@ export interface VentaJSON {
   items: ItemVentaJSON[]
   facturar_manual?: boolean
   nota?: string | null
+  sena?: string | null
 }
 
 interface RespuestaVentaJSON {
@@ -408,6 +411,7 @@ export function mapearVenta(v: VentaJSON): VentaTicket {
   if (v.cliente !== undefined) venta.cliente = v.cliente === null ? null : mapearClienteVenta(v.cliente)
   if (v.facturar_manual !== undefined) venta.facturarManual = v.facturar_manual
   if (v.nota) venta.nota = v.nota
+  if (v.sena) venta.sena = v.sena
   return venta
 }
 
