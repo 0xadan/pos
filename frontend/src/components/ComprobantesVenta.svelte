@@ -4,6 +4,7 @@
   // quiere). Solo vista: la lógica vive en lib/. La nota de crédito sale de «Deshacer esta venta…».
   import type { ComprobanteVenta, Entrega } from '../lib/comprobantesApi'
   import { formatearPantalla } from '../lib/dinero'
+  import { seAbrioEnlace } from '../lib/enlaceExterno'
   import { textoEstadoFactura } from '../lib/notaCredito'
   import { urlWhatsAppFactura } from '../lib/whatsapp'
   import Boton from './base/Boton.svelte'
@@ -35,6 +36,11 @@
     /** Se tocó WhatsApp sin un teléfono válido. */
     alPedirTelefono?: () => void
   } = $props()
+
+  /** La factura se anota entregada solo si WhatsApp se abrió (RF-55). */
+  async function alAbrirWhatsApp(id: number): Promise<void> {
+    if (await seAbrioEnlace()) alWhatsApp(id)
+  }
 
   const TEXTO_ENTREGA: Record<Entrega, string> = { IMPRESO: 'Impresa', DIGITAL: 'Entregada en digital', RECHAZADO: 'No la quiso' }
   const TONO: Partial<Record<ComprobanteVenta['estado'], TonoEstado>> = {
@@ -124,7 +130,7 @@
           {:else}
             <Boton tamano="chico" sinFoco icono="impresora" data-testid="btn-imprimir-factura-{c.id}" disabled={!con || ocupado} onclick={() => alImprimir(c.id)}>Imprimir</Boton>
             {#if url !== null && !ocupado}
-              <a data-testid="btn-whatsapp-factura-{c.id}" class={ENLACE} href={url} target="_blank" rel="noopener noreferrer" tabindex="-1" onclick={() => alWhatsApp(c.id)}>
+              <a data-testid="btn-whatsapp-factura-{c.id}" class={ENLACE} href={url} target="_blank" rel="noopener noreferrer" tabindex="-1" onclick={() => void alAbrirWhatsApp(c.id)}>
                 Mandar por WhatsApp
               </a>
             {:else}

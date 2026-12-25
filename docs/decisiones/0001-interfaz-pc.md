@@ -188,3 +188,13 @@ Una fila por tecla de `teclasVerificar.ts`. En Tauri y Kiosco: `✔` llega sin a
 - Kiosco: `kiosco.sh` usa `--password-store=basic`, así que Chromium guarda las cookies (incluida `pos_sesion`, ADR 0010) **sin** cifrar con el llavero del escritorio. El token queda en disco protegido solo por los permisos del perfil (`POS_KIOSCO_PERFIL`, `0700`, del usuario de la caja). **Riesgo aceptado** en esta tarea: quien lea el perfil con ese usuario (o root) puede usar la sesión desde la PC, que igual solo escucha en `127.0.0.1`. Lo resuelve T-PC1-26 (usuario dedicado de la caja y endurecimiento de la sesión). Con Tauri pasa lo mismo con el almacén de WebKitGTK.
 - Si una tecla de la sección 5 no llega en la opción elegida, se reasigna en `config/atajos.json` (10.2) con aprobación del Dueño.
 - Cambios en `CLAUDE.md`: actualizado para nombrar Tauri 2 como interfaz elegida (ADR 0001).
+
+## Enlaces que salen de la caja (2026-12-25, T-NUE-115, I34)
+La ventana de Tauri no abre ventanas nuevas: sin un manejador, `target="_blank"` y `window.open` no hacían nada, sin aviso. Ahora:
+- `on_new_window` responde siempre `Deny` y pasa la dirección a `xdg-open` como argumento, nunca por una shell, para que la abra el navegador de la PC (`frontend/src-tauri/src/enlaces.rs`).
+- Lista cerrada, solo `https`, sin puerto ni usuario: `wa.me`, `web.whatsapp.com` y las cuatro bases `world.` de la familia Open Food Facts (ficha de una foto).
+- Sigue sin comandos ni permisos de IPC. La ventana solo le avisa a la página: pone `window.POS_VENTANA` y, después de cada enlace, manda el evento `pos:enlace` con `abierto` (`frontend/src/lib/enlaceExterno.ts`). Si no se abrió o no contesta en 5 s, la caja avisa y no anota la entrega de la factura, no marca la oferta como publicada ni pasa al próximo saldo.
+- `abierto` quiere decir que `xdg-open` no falló, no que el mensaje se haya mandado.
+- `about:blank` no abre nada: el pedido al proveedor pide el enlace cuando ya lo conoce y los carteles de vidriera siguen bajando el PDF.
+- **Volver a la caja:** se cierra la ventana del navegador con su botón (`Alt+Tab` y `Alt+F4` están anulados).
+- **A probar en Mint [Persona]:** que haya un navegador por defecto para el usuario de la caja, que su ventana quede por delante de la caja a pantalla completa y que al cerrarla se vuelva a la caja.
