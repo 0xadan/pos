@@ -352,6 +352,9 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 	if err != nil {
 		return dominio.ResultadoCobroCC{}, err
 	}
+	if out.Pago.Medio == "EFECTIVO" && !out.Repetido {
+		s.pub.Despertar() // el cajón se abre ya, sin esperar al próximo tick
+	}
 	return out, nil
 }
 
@@ -582,6 +585,21 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 				if err := s.vincularCobroRecibido(ctx, tx, pagoID, usuarioID, disp.ID); err != nil {
 					return err
 				}
+			}
+		}
+		// El pulso va primero, como en la venta (RF-39, ADR 0018).
+		if !digital {
+			d, ok := sesion.DispositivoDe(ctx)
+			if !ok {
+				return ErrSinDispositivo
+			}
+			if s.pub == nil {
+				return errSinOutbox
+			}
+			if _, err := s.pub.Publicar(ctx, tx, EventoCajonAperturaPedida, payloadCajon{
+				PagoID: pagoID, DispositivoID: d.ID, VenceEn: ahora.Add(VentanaCajon),
+			}); err != nil {
+				return err
 			}
 		}
 		var eventoFactura int64
