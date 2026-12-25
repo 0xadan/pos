@@ -14,7 +14,7 @@
     rellenarDesdeEAN,
     type OrigenEAN,
   } from '../lib/ean'
-  import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
+  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { api } from '../stores/sesion.svelte'
   import type { CategoriaActiva } from '../lib/ticket'
@@ -26,6 +26,7 @@
   import { CODIGO_PRECIO_DISTINTO } from '../lib/gruposPrecioApi'
   import { productoRapidoExtras as extras } from '../stores/productoRapidoExtras.svelte'
   import { ticket } from '../stores/ticket.svelte'
+  import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
@@ -73,6 +74,9 @@
   /** Precio en pesos como se escribe ("1850", "1850,5"); al padre le llega sin la coma final. */
   let entradaPrecio = $state(entradaDesdeTexto(precioTexto))
   let entradaCosto = $state(entradaDesdeTexto(costoTexto))
+
+  let marcaPrecio = $state<string | null>(null)
+  let marcaCosto = $state<string | null>(null)
 
   const eanApi = crearClienteEAN(api)
   let consultaEAN = 0
@@ -217,12 +221,13 @@
 
   function alEditarCosto(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
+    marcaCosto = marcaPuntoDecimal(el.value)
     ponerCosto(entradaDesdeTexto(el.value))
     el.value = sinSigno(entradaCosto)
   }
 
   function alTeclearCosto(ev: KeyboardEvent): void {
-    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+    if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
       ponerCosto(conComaDecimal(entradaCosto))
     }
@@ -231,13 +236,14 @@
   function alEditarPrecio(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
     margenPedido = null
+    marcaPrecio = marcaPuntoDecimal(el.value)
     ponerPrecio(entradaDesdeTexto(el.value))
     el.value = conCosto ? formatearEntrada(entradaPrecio) : sinSigno(entradaPrecio)
   }
 
   function alTeclearPrecio(ev: KeyboardEvent): void {
-    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
-    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+    // El punto del teclado numérico es la coma decimal; los demás puntos son miles (lib/montoEntrada).
+    if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
       ponerPrecio(conComaDecimal(entradaPrecio))
     }
@@ -285,6 +291,7 @@
       <Campo id="rapido-precio" rotulo="Precio de venta" aria-label="Precio" class="flex-1" inputmode="decimal" unidad="$" value={sinSigno(entradaPrecio)} oninput={alEditarPrecio} onkeydown={alTeclearPrecio} />
       <span class="flex-[1.4] pb-2 text-detalle text-tinta-suave">Es el precio final, el que paga el cliente.</span>
     </div>
+    <AvisoPuntoDecimal marca={marcaPrecio} entrada={entradaPrecio} />
     <Aviso tipo="info" titulo="El costo y el margen los completa el Dueño." texto="El producto queda marcado para que lo revise." />
   {:else}
     <div class="flex items-end gap-2.5">
@@ -314,6 +321,7 @@
         onblur={() => (margenEscrito = null)}
       />
     </div>
+    <AvisoPuntoDecimal marca={marcaCosto} entrada={entradaCosto} />
     <div class="flex items-center gap-3">
       <div class="min-w-0 flex-1">
       <label class="block rounded-control bg-amarillo px-3 py-2 text-azul-oscuro focus-within:shadow-[inset_0_0_0_2px_var(--color-azul)]">
@@ -344,6 +352,7 @@
         </p>
       </div>
     </div>
+    <AvisoPuntoDecimal marca={marcaPrecio} entrada={entradaPrecio} />
     <ListaElegir
       id="rapido-grupo"
       rotulo="Grupo de precio (opcional)"

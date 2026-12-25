@@ -20,7 +20,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { accionAlTocarMedio, listaMedios } from '../lib/listaMedios'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
+  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
   import { etiquetaMedio, totalCobro, tramoAlTocarMedio, tramoVecino, tramoDeSelector } from '../lib/resumenMixto'
   import { usaPointIntegrado } from '../lib/cobroQR'
   import { internet, observarInternet } from '../lib/enLinea.svelte'
@@ -32,6 +32,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { ticket } from '../stores/ticket.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import DevolucionesPartes from './cobro/DevolucionesPartes.svelte'
+  import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
@@ -441,9 +442,14 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   const alTeclearModal = guardaRafaga.alTeclear
 
+  // Importe que quedó en pocos pesos por el punto del numérico: se avisa bajo su campo.
+  let marcaPunto = $state<{ id: number; campo: 'recibido' | 'monto'; entrada: string | null } | null>(null)
+  const marcaDe = (t: TramoEd, campo: 'recibido' | 'monto'): string | null =>
+    marcaPunto?.id === t.id && marcaPunto.campo === campo ? marcaPunto.entrada : null
+
   function alTeclearRecibido(t: TramoEd, ev: KeyboardEvent): void {
-    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
-    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+    // El punto del teclado numérico es la coma decimal; los demás puntos son miles (lib/montoEntrada).
+    if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
       t.recibido = conComaDecimal(t.recibido)
       limpiarError()
@@ -468,6 +474,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   function alEditarRecibido(t: TramoEd, ev: Event): void {
     const campo = ev.currentTarget as HTMLInputElement
     const valor = entradaDesdeTexto(campo.value)
+    marcaPunto = { id: t.id, campo: 'recibido', entrada: marcaPuntoDecimal(campo.value) }
     if (!intentarRestaurarTrasRafaga({ id: t.id, campo: 'recibido' }, valor, ev)) {
       t.recibido = valor
       limpiarError()
@@ -483,6 +490,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   function alEditarMontoMedio(t: TramoEd, ev: Event): void {
     const campo = ev.currentTarget as HTMLInputElement
     const valor = entradaDesdeTexto(campo.value)
+    marcaPunto = { id: t.id, campo: 'monto', entrada: marcaPuntoDecimal(campo.value) }
     if (!intentarRestaurarTrasRafaga({ id: t.id, campo: 'monto' }, valor, ev)) {
       t.monto = valor
       const otro = tramos.length === 2 ? tramos.find((x) => x.id !== t.id) : undefined
@@ -498,7 +506,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   // El punto del teclado numérico es la coma decimal (como en «Recibió»).
   function alTeclearMonto(t: TramoEd, ev: KeyboardEvent): void {
-    if (ev.key !== '.' || ev.ctrlKey || ev.altKey || ev.metaKey || esDeRafaga(ev)) return
+    if (!esPuntoNumerico(ev) || esDeRafaga(ev)) return
     ev.preventDefault()
     t.monto = conComaDecimal(t.monto)
     limpiarError()
@@ -1346,6 +1354,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         <span class="mt-4.75 self-center text-control text-tinta-suave">Es lo que falta después {despuesDe}.</span>
       {/if}
     </div>
+    <AvisoPuntoDecimal marca={marcaDe(t, 'monto')} entrada={t.monto} />
   {/if}
 {/snippet}
 
@@ -1361,6 +1370,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
             <PanelEfectivo
               tramoId={t.id}
               recibido={t.recibido}
+              marcaPunto={marcaDe(t, 'recibido')}
               {enviando}
               vuelto={vueltoTextoDe(t)}
               {teclas}
