@@ -451,3 +451,33 @@ for (const [via, sufijo, ean] of [
     await expect(page.getByRole('button', { name: 'Crear producto' })).toHaveCount(0)
   })
 }
+
+// RF-65 RF-41: «Corregir» abre otra compra con los mismos datos, incluido el descuento de la boleta.
+test('RF-65: corregir una compra con descuento la deja con el mismo total', async ({ page }) => {
+  await abrirEmparejada(page)
+  const aceite = await asegurarProducto(page, ACEITE)
+  const prov = await crearProveedorAPI(page, 'Distribuidora Descuento E2E')
+  const r = await page.request.post('/api/compras', {
+    headers: { Origin: ORIGEN },
+    data: {
+      clave_solicitud: crypto.randomUUID(),
+      proveedor_id: prov,
+      fecha: '2026-01-05',
+      numero_comprobante: 'D-1',
+      aceptar_numero_repetido: false,
+      descuento_centavos: 1_000_000,
+      lineas: [{ producto_id: aceite, modo: 'UNIDAD', cantidad_milesimas: 100_000, costo_unitario_centavos: 100_000 }],
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  const { id } = (await r.json()) as { id: number }
+  await page.goto(`/#/compras/${id}`)
+  await page.getByTestId('compra-corregir').click()
+  await page.getByRole('button', { name: 'Anular y corregir' }).click()
+  await expect(page.getByLabel('Descuento de la boleta')).toHaveValue('10000')
+  await expect(page.getByTestId('compra-total')).toContainText('$90.000')
+  await page.getByRole('button', { name: 'Guardar la compra' }).click()
+  await compraGuardadaVisible(page)
+  const compras = await comprasAPI(page, prov)
+  expect(compras.map((c) => c.total_centavos)).toEqual([9_000_000, 9_000_000])
+})

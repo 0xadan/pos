@@ -17,6 +17,7 @@
     armarLinea,
     cambiarIvaLinea,
     costoNetoUnitario,
+    descuentoDe,
     desgloseBorrador,
     tienePrecioProveedor,
     esLaMismaCompra,
@@ -27,7 +28,7 @@
     pedidoImpuestos,
     precioProveedorDe,
     quitarLinea,
-    totalBorrador,
+    totalConDescuento,
     type Borrador,
     type CamposLinea,
     type LineaBorrador,
@@ -145,7 +146,8 @@
   let campoCantidad = $state<HTMLInputElement>()
   let form = $state<ReturnType<typeof FormProducto>>()
 
-  const total = $derived(totalBorrador(borrador))
+  const total = $derived(totalConDescuento(borrador))
+  const descuento = $derived(descuentoDe(borrador))
   const pesable = $derived(elegido?.tipo === 'PESABLE')
   const unitarioPack = $derived.by(() => {
     const costo = parsearCentavos(campos.costo)
@@ -792,16 +794,22 @@
           <dd class="m-0 font-bold" data-testid="compra-subtotal">{formatearPantalla(desglose.subtotalCentavos)}</dd>
         </div>
         <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
-          <dt>{rotuloIva}</dt>
+          <dt>{rotuloIva}{descuento ? ' (antes del descuento)' : ''}</dt>
           <dd class="m-0 font-bold" data-testid="compra-iva">{formatearPantalla(desglose.ivaCentavos)}</dd>
         </div>
         {#if desglose.percepcionesCentavos > 0}
           <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
-            <dt>Otros impuestos {borrador.impuestos.otros.trim().replace('.', ',')} %</dt>
+            <dt>Otros impuestos {borrador.impuestos.otros.trim().replace('.', ',')} %{descuento ? ' (antes del descuento)' : ''}</dt>
             <dd class="m-0 font-bold" data-testid="compra-otros">{formatearPantalla(desglose.percepcionesCentavos)}</dd>
           </div>
         {/if}
       {/if}
+      <div class="flex items-center justify-between gap-2 border-b border-linea-renglon px-2.5 py-1">
+        <dt>Descuento</dt>
+        <dd class="m-0 w-32">
+          <Campo rotulo="Descuento de la boleta" rotuloOculto unidad="$" derecha inputmode="decimal" placeholder="0" invalido={descuento === null} data-testid="compra-descuento" bind:value={borrador.descuento} />
+        </dd>
+      </div>
       <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5 font-bold" data-testid="compra-total">
         <dt>Total de la boleta</dt>
         <dd class="m-0">{formatearPantalla(total)}</dd>
