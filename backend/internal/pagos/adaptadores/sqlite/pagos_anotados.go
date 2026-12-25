@@ -21,7 +21,8 @@ func (*Repositorio) PagosAnotadosPosibles(ctx context.Context, q db.Ejecutor, b 
 		LEFT JOIN venta v ON v.id = p.venta_id
 		LEFT JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
 		LEFT JOIN cliente c ON c.id = COALESCE(m.cliente_id, v.cliente_id)
-		LEFT JOIN comprobante_fiscal f ON f.pago_id = p.id AND f.tipo_cbte = 11 AND f.estado <> 'Descartado'
+		LEFT JOIN comprobante_fiscal f ON f.id = (SELECT x.id FROM comprobante_fiscal x WHERE x.pago_id = p.id AND x.tipo_cbte = 11
+			AND x.estado <> 'Descartado' ORDER BY x.estado = 'AnuladaConNC', x.id DESC LIMIT 1) -- una por pago: la vigente gana (ADR 0124)
 		WHERE (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL) AND p.devolucion_id IS NULL
 			AND p.medio IN ('TRANSFERENCIA', 'QR', 'TARJETA') AND p.estado = 'APROBADO'
 			AND p.aprobado_manual = 1 AND p.id_externo IS NULL
