@@ -117,6 +117,7 @@ func (s *Servicio) publicarCobrosWS(tipo string, datos any) {
 
 // ConfigurarCobrosCuenta habilita o deshabilita el monitoreo y sonido de cobros
 // recibidos de una cuenta MP conectada, exigiendo PIN del Dueño si hay cambios (RF-80, RN-21).
+// Dejar de ver los cobros apaga también la facturación automática: sin leerlos no hay qué facturar (ADR 0047).
 func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobros, sonidoCobros bool, pin registro.Secreto) (dominio.CuentaCobro, bool, error) {
 	if id <= 0 {
 		return dominio.CuentaCobro{}, false, dominio.ErrCuentaNoExiste
@@ -132,7 +133,7 @@ func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobr
 	}); err != nil {
 		return dominio.CuentaCobro{}, false, err
 	}
-	if actual.VerCobros == verCobros && actual.SonidoCobros == sonidoCobros {
+	if actual.VerCobros == verCobros && actual.SonidoCobros == sonidoCobros && (verCobros || !actual.FacturarAutomatico) {
 		return actual, true, nil
 	}
 
@@ -143,13 +144,13 @@ func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobr
 
 	var mod dominio.CuentaCobro
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if _, err := s.cuentaConectada(ctx, tx, id); err != nil {
+		antes, err := s.cuentaConectada(ctx, tx, id)
+		if err != nil {
 			return err
 		}
 		if _, err := s.repo.LeerTokenMP(ctx, tx, id); err != nil {
 			return err
 		}
-		var err error
 		if mod, err = s.repo.ConfigurarCobrosCuenta(ctx, tx, id, verCobros, sonidoCobros, s.ahora()); err != nil {
 			return err
 		}
@@ -170,7 +171,10 @@ func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobr
 				"accion":          "cobros_recibidos",
 			},
 		})
-		return err
+		if err != nil || antes.FacturarAutomatico == mod.FacturarAutomatico {
+			return err
+		}
+		return s.auditarFacturacionCuenta(ctx, tx, disp, operadorID, duenoID, mod)
 	})
 	if err != nil {
 		return dominio.CuentaCobro{}, false, err

@@ -330,11 +330,12 @@ func (*Repositorio) ListarEstadosConsultaCobros(ctx context.Context, q db.Ejecut
 }
 
 // ConfigurarCobrosCuenta actualiza los flags ver_cobros y sonido_cobros de una cuenta MP activa.
+// Sin ver_cobros apaga también facturar_automatico (ADR 0047).
 func (r *Repositorio) ConfigurarCobrosCuenta(ctx context.Context, tx db.Ejecutor, id int64, verCobros, sonidoCobros bool, ahora time.Time) (dominio.CuentaCobro, error) {
 	return r.cambiarMP(ctx, tx, id, `UPDATE cuenta_cobro
-		SET ver_cobros = ?, sonido_cobros = ?, updated_at = ?
+		SET ver_cobros = ?, sonido_cobros = ?, facturar_automatico = CASE WHEN ? = 1 THEN facturar_automatico ELSE 0 END, updated_at = ?
 		WHERE id = ? AND activo = 1 AND tipo = 'MP'`,
-		boolInt(verCobros), boolInt(sonidoCobros), db.Fecha(ahora.UTC().Truncate(time.Millisecond)), id)
+		boolInt(verCobros), boolInt(sonidoCobros), boolInt(verCobros), db.Fecha(ahora.UTC().Truncate(time.Millisecond)), id)
 }
 
 // PagosTransferenciaManualPendientes lista los PAGO por transferencia pasados a mano
