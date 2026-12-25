@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { cobroRecibidoDeJSON, contarCobrosPendientes, type CobroRecibido, type EstadoCuentaCobros } from './cobrosRecibidos'
 import { etiquetaMotivoARevisar } from './cobrosFacturacion'
 import { categoriaCobro } from './cobrosRecibidosVista'
-import { dondeTicket, textoAvisoTicket } from './ticketEsperando'
+import { dondeTicket, textoAvisoTicket, ticketsSinCobrar } from './ticketEsperando'
 
 const JSON_COBRO = {
   id: 1, cuenta_cobro_id: 1, cuenta_nombre: 'Local', operacion_id: '600', monto_centavos: 850_000, fecha_pago: '2026-12-24T14:25:00Z',
@@ -28,6 +28,14 @@ describe('ticket en espera (ADR 0113)', () => {
     const dos = [...c.tickets!, { ...c.tickets![0]!, ventaId: 8, hora: '2026-12-24T14:40:00Z' }]
     expect(textoAvisoTicket(c.montoCentavos, dos).texto).toContain('los tickets de las 11:20 y las 11:40')
     expect(dondeTicket({ enEspera: false, estado: 'Cancelada' })).toBe('descartado')
+  })
+
+  it('para el aviso cuentan solo los tickets que siguen sin cobrar', () => {
+    const t = cobroRecibidoDeJSON(JSON_COBRO).tickets![0]!
+    const con = (estado: string) => ({ ...t, estado })
+    expect(ticketsSinCobrar(['Cancelada', 'Pausada', 'Confirmada', 'EnCurso', 'EsperandoPago'].map(con)).map((x) => x.estado)).toEqual(['Pausada', 'EnCurso', 'EsperandoPago'])
+    expect(ticketsSinCobrar([t])).toEqual([t])
+    expect(ticketsSinCobrar(undefined)).toEqual([])
   })
 
   it('el contador «A revisar» no cuenta los ya unidos a una venta', () => {

@@ -36,7 +36,6 @@ type Repositorio interface {
 	GuardarTA(ctx context.Context, tx db.Ejecutor, cuit, servicio string, ta dominio.TAGuardado, ahora time.Time) error
 	// T-PC3-06: lectura de comprobantes para listar e imprimir y marca de entrega.
 	ListarComprobantesVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error)
-	ListarFacturasDeCobrosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error)
 	ObtenerComprobanteEmitido(ctx context.Context, q db.Ejecutor, id int64) (dominio.ComprobanteEmitido, bool, error)
 	NombreCondicionIVA(ctx context.Context, q db.Ejecutor, id int) (string, error)
 	// FijarEntrega escribe la entrega solo en comprobantes con CAE; con soloSiVacia no pisa una entrega previa.

@@ -332,8 +332,8 @@ func TestBuscarPagos_ExternalReferenceYOrderID_RF80(t *testing.T) {
 		 "date_created":"2026-12-09T12:05:10.000-03:00","collector_id":100001,
 		 "external_reference":"venta-42-1","order":{"id":"9876543210","type":"mercadopago"},
 		 "payer":{"id":"555","email":"secreto-pagador@ejemplo.test","first_name":"Juan"}},
-		{"id":7002,"status":"approved","status_detail":"accredited","payment_type_id":"money_transfer",
-		 "operation_type":"account_fund","transaction_amount":1200.5,
+		{"id":7002,"status":"approved","status_detail":"accredited","payment_type_id":"account_money",
+		 "operation_type":"money_transfer","transaction_amount":1200.5,
 		 "date_created":"2026-12-09T12:06:00.000-03:00","collector_id":100001,
 		 "order":{"id":9876543211,"type":"mercadopago"},
 		 "payer":{"id":"556","email":"otro-pagador@ejemplo.test"}},
@@ -357,6 +357,10 @@ func TestBuscarPagos_ExternalReferenceYOrderID_RF80(t *testing.T) {
 	}
 	if pagos[2].ExternalReference != "" || pagos[2].OrderID != "" || pagos[2].Monto != 10_000 {
 		t.Errorf("pago[2] = %+v; quiero ref='', order='', monto=10000", pagos[2])
+	}
+	// ADR 0115: el envío entre cuentas se reconoce con la forma real de la respuesta.
+	if !dominio.EsEnvioMP(pagos[1], 100001) || dominio.EsEnvioMP(pagos[0], 100001) || dominio.EsEnvioMP(pagos[2], 100001) {
+		t.Error("solo el pago 7002 es un envío entre cuentas de Mercado Pago")
 	}
 	for i := range reflect.TypeFor[dominio.PagoMP]().NumField() {
 		if n := reflect.TypeFor[dominio.PagoMP]().Field(i).Name; strings.Contains(strings.ToLower(n), "payer") {

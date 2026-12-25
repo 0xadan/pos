@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"pos/backend/internal/shared/operador"
+	"slices"
 	"strings"
 
 	"pos/backend/internal/pos/dominio"
@@ -31,6 +32,17 @@ func medioDe(i IntentoQR) dominio.MedioPago {
 // esManualPendiente: un Timeout que el cajero pasó a mano y Mercado Pago todavía no cerró.
 func esManualPendiente(i IntentoQR) bool {
 	return i.Estado == intentoTimeout && respuestaDe(i).PasadoManual
+}
+
+// cuentasPointAMano son las cuentas con un Point de la venta pasado a manual y sin cerrar.
+func cuentasPointAMano(intentos []IntentoQR) []int64 {
+	out := []int64{}
+	for _, i := range intentos {
+		if esPoint(i) && esManualPendiente(i) && !slices.Contains(out, i.CuentaCobroID) {
+			out = append(out, i.CuentaCobroID)
+		}
+	}
+	return out
 }
 
 // abiertoActivo: hay una espera en curso (un Timeout pasado a mano ya no es una espera).

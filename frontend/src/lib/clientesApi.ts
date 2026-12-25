@@ -111,6 +111,16 @@ export interface EsperaCC {
   candidatas: Array<{ id: number; montoCentavos: number; creado: string; e2eFin: string }>
 }
 
+/** Una espera sin confirmar, como la listan la caja y el Cierre Z. Nunca dice quién pagó. */
+export interface EsperaCuenta {
+  esperaId: number
+  clienteId: number
+  clienteNombre: string
+  montoCentavos: number
+  /** Hay una transferencia para confirmar. */
+  llego: boolean
+}
+
 export interface PedidoEsperaCC {
   claveSolicitud: string
   montoCentavos: number
@@ -241,6 +251,7 @@ export interface ClienteClientesApi {
   detallePago(id: number, pagoId: number): Promise<ResultadoCobroCC>
   imprimirPago(id: number, pagoId: number): Promise<void>
   imprimirDeudores(filtro: FiltroDeudores): Promise<void>
+  listarEsperasCC(): Promise<EsperaCuenta[]>
   verEsperaCC(id: number): Promise<EsperaCC | null>
   iniciarEsperaCC(id: number, p: PedidoEsperaCC): Promise<EsperaCC>
   confirmarEsperaCC(id: number, esperaId: number, pagoMpId: number): Promise<ResultadoCobroCC>
@@ -304,6 +315,14 @@ interface EsperaCCJSON {
   aviso?: 'sin_conexion' | 'limite'
   pago_id?: number
   candidatas: Array<{ id: number; monto_centavos: number; creado: string; e2e_fin: string }>
+}
+
+export interface EsperaCuentaJSON {
+  espera_id: number
+  cliente_id: number
+  cliente_nombre: string
+  monto_centavos: number
+  llego: boolean
 }
 
 interface PagoCCJSON {
@@ -442,6 +461,10 @@ function mapearEspera(e: EsperaCCJSON): EsperaCC {
     pagoId: e.pago_id ?? null,
     candidatas: e.candidatas.map((c) => ({ id: c.id, montoCentavos: c.monto_centavos, creado: c.creado, e2eFin: c.e2e_fin })),
   }
+}
+
+export function mapearEsperaCuenta(e: EsperaCuentaJSON): EsperaCuenta {
+  return { esperaId: e.espera_id, clienteId: e.cliente_id, clienteNombre: e.cliente_nombre, montoCentavos: e.monto_centavos, llego: e.llego }
 }
 
 function exigirClave(clave: string): void {
@@ -734,6 +757,11 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
 
     async imprimirDeudores(filtro) {
       await api.pedir('POST', '/api/clientes/deudores/imprimir', { filtro })
+    },
+
+    async listarEsperasCC() {
+      const r = await api.pedir<{ esperas: EsperaCuentaJSON[] }>('GET', '/api/clientes/transferencias')
+      return r.esperas.map(mapearEsperaCuenta)
     },
 
     async verEsperaCC(id) {

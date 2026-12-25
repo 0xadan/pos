@@ -47,6 +47,8 @@ describe('columnasAyuda con el catálogo real', () => {
   it('las teclas fijas también están, con texto corto', () => {
     const fijas = cols.flatMap((c) => c.filas.filter((f) => f.fija).map((f) => `${f.tecla}=${f.texto}`))
     expect(fijas).toEqual(expect.arrayContaining(['N*=Varios iguales', '01…09=Genérico (importe libre)', 'Enter=Confirmar', 'Esc=Volver', 'Alt+1…5=Medio de pago', '0…9=Escribir el monto']))
+    // Auditoría 2026-12-25, I1: en un importe el «.» del teclado principal separa miles; no es decimal.
+    expect(fijas).toContain(',=Decimales (o el punto del numérico)')
     expect(fijas).toHaveLength(8)
   })
 })

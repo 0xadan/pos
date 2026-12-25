@@ -125,6 +125,8 @@ export interface ContextoCaja {
   tarjetaHabilitada?: boolean
   /** Cobro con un solo medio y sin cobro en curso: ↑/↓ y Alt+1…Alt+5 cambian de medio (T-DIS-05, decisión 13). */
   cobroMedioCambiable?: boolean
+  /** Se ve «Elegí un cliente para fiar» con su botón: la tecla de asignar cliente hace lo mismo (T-NUE-108, M3). */
+  cobroFaltaCliente?: boolean
   /** Foco en campo de texto libre (marca/lote/cupón) en cobro: inhibe P/J (T-PC1-23). */
   enCampoTexto?: boolean
   /** El modal abierto es ModalCancelarTicket F11 (va con modalAbierto: true) (T-PC1-16). */
@@ -315,6 +317,9 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
           if (acc !== null && acc !== 'volver' && ACCIONES_IMPLEMENTADAS.has(acc) && ACCIONES_COBRO.has(acc)) {
             if (ctx.enCampoTexto && t.key.length === 1 && sinMods) return 'ninguna'
             return acc as AccionCaja
+          }
+          if (ctx.cobroFaltaCliente === true && ctx.enCampoTexto !== true && accionPara(mapa, id, 'escaneo') === 'asignar_cliente') {
+            return 'abrir_asignar_cliente'
           }
         }
         if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'

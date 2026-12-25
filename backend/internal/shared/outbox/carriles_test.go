@@ -5,6 +5,7 @@ package outbox_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -197,5 +198,37 @@ func TestCarriles_ElQueYaNoEsperaNoSeAdelanta(t *testing.T) {
 	esperarEstado(t, e, segunda, "PROCESADO")
 	if f := e.fila(ticket); vueltas != 2 || f.proximo != antes.proximo {
 		t.Errorf("ticket = %+v tras %d vueltas; quiero próximo %s y 2 vueltas", f, vueltas, antes.proximo)
+	}
+}
+
+// M5, RN-13, RF-39: sin papel, el reintento de un ticket viejo no pasa adelante de la venta nueva (cajón y pedido de
+// factura). Solo en el carril de la caja: el fiscal sigue por id (ADR 0039, ADR 0074).
+func TestCarriles_LaCajaTomaPrimeroLoQueNoFallo(t *testing.T) {
+	for _, c := range []struct {
+		nombre string
+		carril outbox.Carril
+		orden  []int // índices de publicación
+	}{
+		{"caja: primero lo nuevo, después los reintentos por id", outbox.CarrilCaja, []int{2, 3, 0, 1}},
+		{"fiscal: por id", outbox.CarrilFiscal, []int{0, 1, 2, 3}},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := nuevoEntorno(t)
+			vistos := make(chan int64, 16)
+			e.ob.Registrar("Prueba", manejadorFunc(func(_ context.Context, ev outbox.Evento) (outbox.Resultado, error) {
+				vistos <- ev.ID
+				return outbox.Resultado{}, nil
+			}), outbox.Politica{Carril: c.carril})
+			ids := []int64{
+				e.insertarFila("Prueba", "PENDIENTE", 3), // reintentos ya vencidos
+				e.insertarFila("Prueba", "PENDIENTE", 1),
+				e.publicar("Prueba", map[string]any{"n": 3}),
+				e.publicar("Prueba", map[string]any{"n": 4}),
+			}
+			correr(t, e, make(chan time.Time))
+			for i, k := range c.orden {
+				esperarEvento(t, vistos, ids[k], fmt.Sprintf("lugar %d", i+1))
+			}
+		})
 	}
 }

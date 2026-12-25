@@ -55,10 +55,10 @@
     type FiltroEstadoVista,
     type PeriodoVista,
   } from '../lib/cobrosRecibidosVista'
-  import { idsQueSeFacturanAlCierre } from '../lib/cierreCobros'
   import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
   import { devolverFoco } from '../lib/foco'
+  import { cobrosAlCierre } from '../stores/cobrosAlCierre'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
@@ -286,10 +286,11 @@
 
   // Los que saldrían facturados si se cierra ahora (ADR 0114): se vuelve a preguntar cuando cambian la lista o las cuentas.
   let alCierre = $state<number[]>([])
+  $effect(() => cobrosAlCierre.seguir((ids) => (alCierre = ids)))
   $effect(() => {
     void cobrosRecibidos.estado.cobros
     void cuentasCobro
-    void idsQueSeFacturanAlCierre(api).then((ids) => (alCierre = ids))
+    cobrosAlCierre.pedir()
   })
 
   const sinConexion = $derived(hayCuentaSinConexion(cuentasMonitoreadas, filtroCuentaId))

@@ -13,7 +13,7 @@
 //	    // Oferta devuelve una oferta (cualquier estado) por id: la devolución la lee tal como era al vender (AD-2).
 //	    Oferta(ctx context.Context, q db.Ejecutor, id int64) (dominio.OfertaTicket, bool, error)
 //	    MarcarAviso(ctx context.Context, ventaID, ofertaID int64, aceptado bool) (AvisoOferta, error)
-//	    AvisoDe(ctx context.Context, ventaID, ofertaID int64) (AvisoOferta, bool, error)
+//	    AvisoDe(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (AvisoOferta, bool, error)
 //	  }
 //	  func (s *Servicio) ConOfertas(o Ofertas) *Servicio
 //	  Se aplica (dominio.Venta.AplicarOfertas + ProductoTicket.ConOferta) en escanear, pesable, por id, sumar y supr,

@@ -142,9 +142,9 @@ func TestClasificarPagoRecibido_RN23_RF80(t *testing.T) {
 		{
 			nombre: "MP a MP (money_transfer) con collector igual al usuario",
 			mutar: func(p *dominio.PagoMP) {
-				p.TipoPago = "money_transfer"
+				p.TipoPago = "account_money"
 				p.MedioPago = "account_money"
-				p.Operacion = "account_fund"
+				p.Operacion = "money_transfer"
 				p.CollectorID = mpUserID
 			},
 			wantTipo:   dominio.TipoCobroEnvioMP,
@@ -154,9 +154,9 @@ func TestClasificarPagoRecibido_RN23_RF80(t *testing.T) {
 		{
 			nombre: "MP a MP (money_transfer) sin collector_id se descarta",
 			mutar: func(p *dominio.PagoMP) {
-				p.TipoPago = "money_transfer"
+				p.TipoPago = "account_money"
 				p.MedioPago = "account_money"
-				p.Operacion = "account_fund"
+				p.Operacion = "money_transfer"
 				p.CollectorID = 0
 			},
 			wantOK: false,
@@ -191,9 +191,9 @@ func TestClasificarPagoRecibido_RN23_RF80(t *testing.T) {
 		{
 			nombre: "salida money_transfer (collector distinto) se descarta",
 			mutar: func(p *dominio.PagoMP) {
-				p.TipoPago = "money_transfer"
+				p.TipoPago = "account_money"
 				p.MedioPago = "account_money"
-				p.Operacion = "account_fund"
+				p.Operacion = "money_transfer"
 				p.CollectorID = 999
 			},
 			wantOK: false,

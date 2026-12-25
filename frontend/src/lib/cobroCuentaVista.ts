@@ -12,9 +12,9 @@ export function centavosDeEntradaCC(entrada: string): number | null {
   return parsearCentavos(sinComaFinal(e))
 }
 
-/** Centavos → entrada canónica (para precargar la deuda). */
+/** Centavos → entrada canónica (para precargar la deuda). Con saldo a favor no hay deuda: 0. */
 export function entradaDeCentavosCC(centavos: number): string {
-  return centavosAEntrada(centavos)
+  return centavosAEntrada(Math.max(0, centavos))
 }
 
 export interface LineaSaldoCC {

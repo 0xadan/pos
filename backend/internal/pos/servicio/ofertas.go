@@ -29,7 +29,8 @@ type Ofertas interface {
 	// Oferta devuelve una oferta en cualquier estado: la devolución la lee tal como era (AD-2).
 	Oferta(ctx context.Context, q db.Ejecutor, id int64) (dominio.OfertaTicket, bool, error)
 	MarcarAviso(ctx context.Context, ventaID, ofertaID int64, aceptado bool) (AvisoOferta, error)
-	AvisoDe(ctx context.Context, ventaID, ofertaID int64) (AvisoOferta, bool, error)
+	// AvisoDe lee con q: quien llama ya tiene una conexión de lectura y no puede pedir otra.
+	AvisoDe(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (AvisoOferta, bool, error)
 }
 
 // ConOfertas configura el puerto Ofertas (nil = sin ofertas).
@@ -236,7 +237,7 @@ func (s *Servicio) AvisoCruzada(ctx context.Context) (*AvisoCaja, error) {
 		if err != nil || !ok {
 			return err
 		}
-		_, mostrado, err := s.ofertas.AvisoDe(ctx, v.ID, cand.OfertaID)
+		_, mostrado, err := s.ofertas.AvisoDe(ctx, q, v.ID, cand.OfertaID)
 		if err != nil {
 			return err
 		}
@@ -330,7 +331,7 @@ func (s *Servicio) MarcarAvisoCruzada(ctx context.Context, ofertaID int64, acept
 			return nil
 		}
 		// Ya mostrada en esta venta: seguir con «mostrado» o «aceptado» es idempotente.
-		if _, hay, err := s.ofertas.AvisoDe(ctx, v.ID, ofertaID); err != nil {
+		if _, hay, err := s.ofertas.AvisoDe(ctx, q, v.ID, ofertaID); err != nil {
 			return err
 		} else if hay {
 			return nil

@@ -110,3 +110,14 @@ export function esCobroManualSinPin(e: unknown): boolean {
 export function pedidoConPin(p: PedidoCobrar, pin: string): PedidoCobrar {
   return { ...p, pin }
 }
+
+/**
+ * «Ya pagó: cargar a mano» terminó sin pago: ¿se abre el cobro a mano con esa cuenta? Una cuenta «solo Point» cobra a
+ * mano únicamente mientras Mercado Pago no cerró la orden (Timeout); con la orden cancelada o rechazada, no (RN-14).
+ */
+export function abreCobroAMano(
+  c: Pick<CobroQR, 'medio' | 'estado'>,
+  cuenta: { admiteTarjetaManual?: boolean } | undefined,
+): boolean {
+  return c.medio !== 'POINT' || c.estado === 'Timeout' || cuenta?.admiteTarjetaManual !== false
+}

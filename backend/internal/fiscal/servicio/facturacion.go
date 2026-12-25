@@ -44,6 +44,10 @@ const pagoRetenido = `(p.id_externo IS NULL AND EXISTS (SELECT 1 FROM transferen
 const facturadoPorSuCobro = `EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
 	WHERE cr.pago_id = p.id AND cf.tipo_cbte = 11 AND cf.estado <> 'AnuladaConNC')`
 
+// cuitDelCobro: el CUIT de la cuenta donde entró de verdad la plata del pago p, si se unió a un cobro recibido; puede ser
+// otra que la anotada, y factura siempre la que cobró (RN-16, RN-23.5). Vacío si no está unido.
+const cuitDelCobro = `(SELECT cq.cuit FROM cobro_recibido cr JOIN cuenta_cobro cq ON cq.id = cr.cuenta_cobro_id WHERE cr.pago_id = p.id)`
+
 // errPuntoVentaCambio: entre la lectura y el cierre del evento un CUIT perdió el punto de venta; se reintenta.
 var errPuntoVentaCambio = errors.New("fiscal: un CUIT perdió el punto de venta antes de crear el comprobante")
 
@@ -87,6 +91,8 @@ type plan struct {
 	// retenido: hay un pago que espera que se elija su transferencia; los demás se facturan igual.
 	retenido bool
 	sinPV    []string // CUIT del comercio a los que les falta el punto de venta (para el mensaje de la devolución)
+	// esperanPV: lo que se crearía si esos CUIT tuvieran punto de venta.
+	esperanPV []dominio.ComprobanteAPedir
 	// omitidos: pagos sin comprobante por falta de receptor sobre el tope de RN-09 (T-PC3-08, pendiente 2).
 	omitidos int
 }
@@ -186,7 +192,7 @@ func (m *ManejadorFacturacion) politicaCallada() dominio.PoliticaFacturacion {
 
 // planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado; el cobro recibido ya facturado y descartado tampoco se refactura).
 func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, ventaID int64, manual bool, cuitFactura string, tope *int64) (plan, error) {
-	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.cuit, ''),
+	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(`+cuitDelCobro+`, cc.cuit, ''),
 			`+facturadoPorSuCobro+`, `+pagoRetenido+`
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		WHERE p.venta_id = ? AND p.devolucion_id IS NULL AND p.estado = 'APROBADO' ORDER BY p.id`, ventaID)
@@ -252,7 +258,7 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol do
 	var yaFacturado, retenido bool
 	var tipo, cond sql.NullInt64
 	var nro sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(cc.cuit, ''), (SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), ''),
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(`+cuitDelCobro+`, NULLIF(cc.cuit, ''), (SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), ''),
 			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_facturable i WHERE i.abono_movimiento_id = p.movimiento_cc_id
 				AND NOT (i.cargo_movimiento_id > i.abono_movimiento_id
 					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0)
@@ -325,6 +331,7 @@ func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos
 		if !pv.Valid {
 			p.faltaPV = true
 			p.sinPV = append(p.sinPV, c.CUIT)
+			p.esperanPV = append(p.esperanPV, c)
 			continue
 		}
 		p.crear = append(p.crear, pedidoConPV{ComprobanteAPedir: c, PuntoVenta: int(pv.Int64)})

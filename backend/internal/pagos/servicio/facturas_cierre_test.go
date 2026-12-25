@@ -62,6 +62,7 @@ func nuevoEntornoCierre(t *testing.T) *entornoCierre {
 			return contabilidaddominio.FacturasCobros{Pedidas: f.Pedidas, Retenidas: f.Retenidas, MontoCentavos: f.Monto}, err
 		})
 	e.abrirTurno()
+	e.sql(`UPDATE cuenta_cobro SET ver_cobros = 1 WHERE id = ?`, e.cuentaMP) // «Facturarlos solos» lo exige
 	e.activarFacturacion()
 	e.reloj.Avanzar(time.Minute)
 	return e

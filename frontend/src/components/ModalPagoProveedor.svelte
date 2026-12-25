@@ -11,8 +11,10 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
+  import { ErrorNoGuardado } from '../lib/cobroCuentaPendiente'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { conceptoProveedor, MAX_FACTURA_PROVEEDOR } from '../lib/modalesDinero'
+  import { enviarMovimiento, ErrorMovimientoIncierto, movimientoPendiente, textoIncierto, textoInciertoDeOtro, textoYaRegistrado } from '../lib/movimientoPendiente'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
   import { crearGuardaRafaga } from '../lib/rafaga'
@@ -65,18 +67,37 @@
 
   // Pagos pendientes del proveedor elegido (solo Dueño; si no cargan, no se ofrecen y el pago sigue igual).
   let pendientes = $state<PagoPendiente[]>([])
-  let pagoElegido = $state<number | null>(null)
-  /** El egreso ya se registró pero la agenda no se pudo actualizar: solo queda cerrar, nunca volver a pagar. */
+  type PagoDeAgenda = Pick<PagoPendiente, 'id' | 'montoCentavos'>
+  /** Con su importe: tras un envío sin respuesta se marca en la agenda aunque la lista no haya cargado. */
+  let pagoAgenda = $state<PagoDeAgenda | null>(null)
+  interface Cargado { proveedor: Proveedor; monto: string; factura: string; pagoAgenda: PagoDeAgenda | null }
+  /** Un envío anterior quedó sin respuesta (también si se cerró la ventana): se reintenta con su misma clave. */
+  let sinRespuesta = $state<{ proveedor: Proveedor; montoCentavos: number } | null>(null)
+  const reintenta = $derived(sinRespuesta !== null && sinRespuesta.proveedor.id === elegido?.id)
+  const incierto = $derived.by(() => {
+    if (sinRespuesta === null) return null
+    const { proveedor, montoCentavos } = sinRespuesta
+    return reintenta ? textoIncierto('PAGO_PROVEEDOR', montoCentavos) : textoInciertoDeOtro(proveedor.nombre, montoCentavos)
+  })
+  /** El egreso ya se registró, pero la agenda no se pudo actualizar o era de un envío anterior: solo queda cerrar, nunca volver a pagar. */
   let registrado = $state<MovimientoCaja | null>(null)
-  const pagoAgenda = $derived(pendientes.find((p) => p.id === pagoElegido) ?? null)
 
-  async function cargarPendientes(proveedorId: number): Promise<void> {
+  function leerSinRespuesta(): Cargado | null {
+    const p = movimientoPendiente<Cargado>('PAGO_PROVEEDOR')
+    sinRespuesta = p === null ? null : { proveedor: p.formulario.proveedor, montoCentavos: p.montoCentavos }
+    return p?.formulario ?? null
+  }
+
+  /** `guardado`: el pago de un envío sin respuesta; se suelta solo si la lista carga y ya no está pendiente. */
+  async function cargarPendientes(proveedorId: number, guardado: PagoDeAgenda | null = null): Promise<void> {
     pendientes = []
-    pagoElegido = null
+    pagoAgenda = guardado
     if (operador.estado.rol !== 'DUENO') return
     try {
       const r = await clienteAgenda.pagos({ estado: 'PENDIENTE', proveedorId, limite: 50 })
-      if (elegido?.id === proveedorId) pendientes = r
+      if (elegido?.id !== proveedorId) return
+      pendientes = r
+      pagoAgenda = r.find((p) => p.id === guardado?.id) ?? null
     } catch {
       // Sin la agenda se paga igual.
     }
@@ -85,12 +106,8 @@
   function elegirPago(p: PagoPendiente | null): void {
     if (enviando || registrado !== null) return
     error = null
-    if (p === null) {
-      pagoElegido = null
-      return
-    }
-    pagoElegido = p.id
-    monto = centavosAEntrada(p.montoCentavos)
+    pagoAgenda = p === null ? null : { id: p.id, montoCentavos: p.montoCentavos }
+    if (p !== null) monto = centavosAEntrada(p.montoCentavos)
   }
 
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
@@ -105,6 +122,7 @@
   const rotulo = $derived.by(() => {
     if (enviando) return 'Enviando…'
     if (registrado !== null) return 'Cerrar'
+    if (paso === 'datos' && reintenta) return 'Reintentar'
     if (paso === 'buscar') return errorCarga && proveedores.length === 0 && !cargando ? 'Reintentar' : 'Elegir'
     if (paso === 'alta') return 'Crear'
     return 'Registrar el pago'
@@ -136,7 +154,7 @@
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
+    return e instanceof ErrorNoGuardado ? e.message : MENSAJE_GENERICO
   }
 
   function marcarEnviando(v: boolean): void {
@@ -164,6 +182,8 @@
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     campoBuscar?.focus()
     carga = cargar()
+    const c = leerSinRespuesta()
+    if (c !== null) recuperar(c)
     return () => {
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
@@ -185,9 +205,23 @@
   }
 
   function elegir(p: Proveedor): void {
-    elegido = p
     error = null
+    const c = leerSinRespuesta()
+    if (c?.proveedor.id === p.id) {
+      recuperar(c)
+      return
+    }
+    elegido = p
     void cargarPendientes(p.id)
+    void irA('datos')
+  }
+
+  /** Vuelve a mostrar el pago que quedó sin respuesta, con su pago de la agenda. */
+  function recuperar(c: Cargado): void {
+    elegido = c.proveedor
+    monto = c.monto
+    factura = c.factura
+    void cargarPendientes(c.proveedor.id, c.pagoAgenda)
     void irA('datos')
   }
 
@@ -287,16 +321,18 @@
     }
     marcarEnviando(true)
     error = null
+    sinRespuesta = null
+    // Se fija antes de mandar: la lista puede terminar de cargar mientras tanto.
+    const deAgenda = $state.snapshot(pagoAgenda)
     try {
-      const m = await caja.registrarMovimiento({
-        tipo: 'PAGO_PROVEEDOR',
-        montoCentavos: centavos,
-        concepto: conceptoProveedor(factura),
-        proveedorId: elegido.id,
-      })
-      if (pagoAgenda !== null && pagoAgenda.montoCentavos === centavos) {
+      const m = await enviarMovimiento<Cargado>(
+        caja,
+        { tipo: 'PAGO_PROVEEDOR', montoCentavos: centavos, concepto: conceptoProveedor(factura), proveedorId: elegido.id },
+        { proveedor: $state.snapshot(elegido), monto, factura, pagoAgenda: deAgenda },
+      )
+      if (deAgenda !== null && deAgenda.montoCentavos === centavos) {
         try {
-          await clienteAgenda.pagado(pagoAgenda.id)
+          await clienteAgenda.pagado(deAgenda.id)
           void pagosAvisos.cargar()
         } catch {
           audio.error()
@@ -305,9 +341,12 @@
           return
         }
       }
-      onHecho(m)
+      if (m.yaRegistrado) registrado = m
+      else onHecho(m)
     } catch (e) {
       audio.error()
+      leerSinRespuesta()
+      if (e instanceof ErrorMovimientoIncierto) return
       error = mensajeError(e)
     } finally {
       marcarEnviando(false)
@@ -358,6 +397,11 @@
   {#if error}
     <Aviso tipo="error" texto={error} rol="alert" class="shrink-0" />
   {/if}
+  {#if registrado?.yaRegistrado}
+    <Aviso tipo="listo" texto={textoYaRegistrado(registrado)} class="shrink-0" testid="proveedor-ya-registrado" />
+  {:else if incierto && paso === 'datos'}
+    <Aviso tipo="atencion" texto={incierto} rol="alert" class="shrink-0" testid="proveedor-incierto" />
+  {/if}
   {#if paso === 'datos'}
     <div class="flex shrink-0 items-end gap-2.5">
       <div class="flex min-w-0 flex-1 flex-col gap-0.75">
@@ -377,7 +421,7 @@
       <Boton tamano="encabezado" icono="mas" sinFoco disabled={enviando} onclick={abrirAlta}>Proveedor nuevo</Boton>
     </div>
     <div class="flex shrink-0 gap-2.5">
-      <Campo rotulo="Importe" unidad="$" inputmode="decimal" class="flex-1" value={formatearEntrada(monto).replace('$', '')} oninput={alEscribirMonto} bind:elemento={campoMonto} />
+      <Campo rotulo="Importe" unidad="$" inputmode="decimal" class="flex-1" importe value={formatearEntrada(monto).replace('$', '')} oninput={alEscribirMonto} bind:elemento={campoMonto} />
       <Campo rotulo="N.º de factura o remito (opcional)" class="flex-[1.4]" maxlength={MAX_FACTURA_PROVEEDOR} value={factura} oninput={alEscribirFactura} />
     </div>
     {#if pendientes.length > 0}
@@ -385,7 +429,7 @@
         <legend class="mb-1 p-0 text-minimo font-semibold text-tinta-suave">¿Es por uno de estos pagos pendientes? <span class="font-normal">· lo ve solo el Dueño</span></legend>
         <div class="max-h-30 overflow-y-auto rounded-control border border-linea text-control">
           {#each [...pendientes, null] as p (p?.id ?? 0)}
-            {@const marcado = pagoElegido === (p?.id ?? null)}
+            {@const marcado = (pagoAgenda?.id ?? null) === (p?.id ?? null)}
             <label class="flex min-h-10 cursor-pointer items-center gap-2.5 border-b border-linea-renglon px-2.5 last:border-b-0 {marcado ? 'bg-azul-claro' : 'hover:bg-azul-muy-claro'}" data-testid={p ? 'pago-de-agenda' : 'pago-otro'}>
               <input
                 type="radio"

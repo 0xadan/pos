@@ -46,8 +46,8 @@ export interface PendienteCobroCC {
 
 /** No se pudo guardar el pendiente: no se envía nada. */
 export class ErrorNoGuardado extends Error {
-  constructor() {
-    super(MENSAJE_NO_GUARDADO)
+  constructor(mensaje = MENSAJE_NO_GUARDADO) {
+    super(mensaje)
     this.name = 'ErrorNoGuardado'
   }
 }

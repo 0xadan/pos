@@ -142,6 +142,68 @@ func TestDevolverFiadoFacturado_NoSeFacturaDosVeces(t *testing.T) {
 	}
 }
 
+// pagarMixto paga $1.000 en efectivo y $2.000 por transferencia (salen en factura).
+func (e *entornoFiado) pagarMixto() {
+	e.t.Helper()
+	clave := "cc-efectivo"
+	if _, err := e.cont.CobrarCuentaCorriente(conCaja(e.t), e.cliente, contdominio.PedidoCobroCC{MontoCentavos: 100_000,
+		Medio: "EFECTIVO", ClaveSolicitud: &clave}); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, f := e.pagar(200_000, false); f != 200_000 {
+		e.t.Fatalf("factura del cobro = %d; quiero 200000", f)
+	}
+}
+
+// RF-21, RN-01, RN-04, ADR 0109: el saldo a favor de un fiado devuelto que estaba facturado solo en parte cubre un
+// fiado nuevo: lo ya facturado queda anotado aparte y no se factura de nuevo.
+func TestDevolverFiadoPagadoMixto_SePuedeVolverAFiar(t *testing.T) {
+	for _, conC := range []bool{false, true} {
+		e := nuevoEntornoFiado(t)
+		a := e.fiar(false)
+		e.pagarMixto()
+		e.debeDevolver(servicio.DevolverVentaPedido{VentaID: a, Total: true})
+		e.drenar()
+		b := e.fiar(conC)
+		if n := e.contar(`SELECT SUM(monto_centavos) FROM movimiento_cc WHERE cliente_id = ?`, e.cliente); n != 0 {
+			t.Fatalf("saldo = %d; quiero 0", n)
+		}
+		imputado := `SELECT COALESCE(SUM(i.monto_centavos), 0) FROM imputacion_cc i JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id
+			WHERE m.venta_id = ? AND i.facturable = ?`
+		if f, r := e.contar(imputado, b, 1), e.contar(imputado, b, 0); f != 200_000 || r != 100_000 {
+			t.Fatalf("imputado: ya facturado %d, resto %d; quiero 200000 y 100000", f, r)
+		}
+		if conC { // la C lleva solo lo que no estaba facturado
+			if n := e.contar(`SELECT SUM(monto_centavos) FROM comprobante_fiscal WHERE venta_id = ? AND tipo_cbte = 11`, b); n != 100_000 {
+				t.Fatalf("C = %d; quiero 100000", n)
+			}
+		}
+		e.fiar(false) // y el cobro posterior sigue andando
+		if _, f := e.pagar(300_000, false); f != 300_000 {
+			t.Fatalf("factura del cobro posterior = %d; quiero 300000", f)
+		}
+	}
+}
+
+// RF-21, ADR 0109: con otra deuda ya facturada con «C», las dos partes de ese saldo a favor son del mismo tipo y van
+// en una sola imputación; el cobro de lo que falta no falla.
+func TestDevolverFiadoPagadoMixto_ConOtraDeudaFacturada(t *testing.T) {
+	e := nuevoEntornoFiado(t)
+	a := e.fiar(false)
+	e.pagarMixto()
+	b := e.fiar(true)
+	e.debeDevolver(servicio.DevolverVentaPedido{VentaID: a, Total: true})
+	e.drenar()
+	c := e.fiar(false)
+	if _, f := e.pagar(300_000, false); f != 300_000 {
+		t.Fatalf("factura del cobro de la venta %d = %d; quiero 300000", c, f)
+	}
+	if n := e.contar(`SELECT SUM(i.monto_centavos) FROM imputacion_cc i JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id
+		WHERE m.venta_id = ? AND i.facturable = 0`, b); n != 300_000 {
+		t.Fatalf("imputado a la deuda con C = %d; quiero 300000", n)
+	}
+}
+
 // RF-38, ADR 0109: la factura de un cobro de cuenta también se anula con Nota de Crédito, con PIN.
 func TestNCDeCobroDeCuenta(t *testing.T) {
 	e := nuevoEntornoFiado(t)

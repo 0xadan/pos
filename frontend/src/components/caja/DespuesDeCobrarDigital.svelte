@@ -7,7 +7,7 @@
   import { textoVentaCobrada } from '../../lib/cobroQR'
   import { horaVenta, numeroComprobante } from '../../lib/ventasLista'
   import { mostrarEnVisor } from '../../lib/visorFactura'
-  import { estadoFacturaDespues, type DatosUltimaVenta } from '../../lib/ultimaVenta'
+  import { estadoFacturaDespues, facturaDespues, type DatosUltimaVenta } from '../../lib/ultimaVenta'
   import { api } from '../../stores/sesion.svelte'
   import Boton from '../base/Boton.svelte'
   import Estado from '../base/Estado.svelte'
@@ -45,9 +45,9 @@
     const mirar = async (): Promise<void> => {
       intentos++
       try {
-        const lista = await clienteComprobantes.listar(aviso.digital.ventaId, { conCobro: true })
+        const lista = await clienteComprobantes.listar(aviso.digital.ventaId)
         if (!vivo) return
-        factura = lista.find((c) => c.tipoCbte === 11) ?? null
+        factura = facturaDespues(lista)
       } catch {
         if (!vivo) return
       }

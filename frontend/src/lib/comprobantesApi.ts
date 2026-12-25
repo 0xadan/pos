@@ -35,7 +35,7 @@ export interface ComprobanteVenta {
   ncConCaeCentavos: number
   /** Monto menos NC con CAE; null en una NC. */
   saldoCentavos: number | null
-  /** La factura es del cobro recibido unido a la venta: ya estaba, no sale otra. Solo con `conCobro`. */
+  /** La factura es del cobro recibido unido a la venta: ya estaba, no sale otra. */
   delCobroRecibido?: boolean
 }
 
@@ -51,8 +51,7 @@ export interface AsociadoComprobante {
 }
 
 export interface ClienteComprobantes {
-  /** `conCobro` suma la factura que ya tenía el cobro recibido unido a la venta (RN-23.3). */
-  listar(ventaId: number, opciones?: { conCobro?: boolean }): Promise<ComprobanteVenta[]>
+  listar(ventaId: number): Promise<ComprobanteVenta[]>
   imprimir(ventaId: number, comprobanteId: number): Promise<{ numeroTicket: number }>
   registrarEntrega(comprobanteId: number, entrega: 'DIGITAL' | 'RECHAZADO'): Promise<ComprobanteVenta>
 }
@@ -113,9 +112,9 @@ function exigirId(n: number, que: string): void {
 
 export function crearClienteComprobantes(api: Api): ClienteComprobantes {
   return {
-    async listar(ventaId, opciones) {
+    async listar(ventaId) {
       exigirId(ventaId, 'Esa venta')
-      const r = await api.pedir<ComprobanteJSON[]>('GET', `/api/fiscal/comprobantes?venta_id=${ventaId}${opciones?.conCobro === true ? '&con_cobro=1' : ''}`)
+      const r = await api.pedir<ComprobanteJSON[]>('GET', `/api/fiscal/comprobantes?venta_id=${ventaId}`)
       return (r ?? []).map(mapear)
     },
     async imprimir(ventaId, comprobanteId) {

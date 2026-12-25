@@ -54,6 +54,19 @@ export function textoResumenUltima(u: DatosUltimaVenta): string {
 }
 
 /**
+ * La factura que muestra «Después de cobrar»: la propia de la venta o, si no hay, la que ya tenía el cobro recibido unido
+ * a su pago. Esa, anulada entera con Nota de Crédito, no cuenta: por la venta sale otra (RN-23.3).
+ */
+export function facturaDespues<T extends Pick<ComprobanteVenta, 'tipoCbte' | 'estado' | 'delCobroRecibido'>>(lista: T[]): T | null {
+  const facturas = lista.filter((c) => c.tipoCbte === 11)
+  return (
+    facturas.find((c) => c.delCobroRecibido !== true) ??
+    facturas.find((c) => c.estado !== 'AnuladaConNC') ??
+    null
+  )
+}
+
+/**
  * Renglón «Factura C» de «Después de cobrar» (RF-55). `terminado`: ya no se vuelve a preguntar. Sin comprobante no es
  * que no va a salir: el pedido puede estar esperando (elegir la transferencia, el punto de venta) y salir solo después.
  * `imprime` en false: la factura sale igual, pero no en papel. La del cobro recibido ya estaba: ni sale otra ni se imprime.

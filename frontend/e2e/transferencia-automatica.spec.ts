@@ -313,3 +313,93 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
     await limpiar(page, id)
   }
 })
+
+// RF-08 RF-20 RF-21 (I10, ADR 0102): la transferencia de una deuda llega con la ventana cerrada. La caja avisa, el Cierre Z
+// la lista y desde los dos se abre el cobro en ese cliente, aunque haya otro deudor o un ticket sin cliente.
+test('transferenciaCuenta_I10: aviso en la caja, Cierre Z y confirmar', async ({ page }) => {
+  test.setTimeout(120_000)
+  const id = await preparar(page, 'TEST-transf-una')
+  const nombre = `Rosa Cuenta ${Date.now()}`
+  const alta = async (n: string, saldo: number): Promise<number> => {
+    const r = await page.request.post('/api/clientes', con({ nombre: n, telefono: null, doc_nro: null, limite_centavos: 0, saldo_inicial_centavos: saldo }))
+    return ((await r.json()) as { cliente: { id: number } }).cliente.id
+  }
+  try {
+    await alta(`Otro ${nombre}`, 900_000)
+    const cliente = await alta(nombre, 120_000)
+    const e = await page.request.post(`/api/clientes/${cliente}/transferencia`, con({ clave_solicitud: `i10-${Date.now()}`, monto_centavos: 120_000, cuenta_cobro_id: id }))
+    expect(e.status(), await e.text()).toBe(201)
+
+    const aviso = page.getByTestId('aviso-cuenta-transferencia').filter({ hasText: nombre })
+    await expect(aviso).toContainText(`Llegó una transferencia para la cuenta de ${nombre}: confirmala.`, { timeout: 30_000 })
+    await expect(aviso).toContainText('$1.200')
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/i10-caja.png` })
+    const v = page.getByTestId('ventana-cobro-cc')
+    await aviso.getByTestId('aviso-cuenta-abrir').click()
+    await expect(v).toContainText(`Cobrar a ${nombre}`)
+    await expect(v.getByTestId('cc-espera-confirmar')).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await expect(v).toHaveCount(0)
+
+    await page.keyboard.press('z')
+    await page.getByRole('dialog').getByTestId('conteo-confirmar').click()
+    const linea = page.getByTestId('cierre-aviso-cuenta').filter({ hasText: nombre })
+    await expect(linea).toContainText('confirmala')
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/i10-z.png` })
+    await linea.getByRole('button', { name: 'Ir al cobro' }).click()
+    await expect(v).toContainText(`Cobrar a ${nombre}`)
+    await v.getByTestId('cc-espera-confirmar').click()
+    await expect(v).toContainText('Cobro registrado')
+    await page.keyboard.press('Escape')
+    await expect(v).toHaveCount(0)
+    await expect(aviso).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// RF-21 (I10, ADR 0102): el cobro abierto desde el aviso sirve aunque el cliente haya quedado con saldo a favor, y el
+// aviso se relee al cobrar un ticket, que pudo usar esa misma transferencia. La lista y el saldo se simulan.
+test('transferenciaCuenta_I10: cliente con saldo a favor y aviso que se va al cobrar un ticket', async ({ page }) => {
+  let esperas: object[] = []
+  await page.route('**/api/clientes/transferencias', (r) => r.fulfill({ json: { esperas } }))
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await limpiarTicketSiExiste(page)
+  await asegurarProducto(page, { nombre: 'Aceite Bidón Transf', precioCentavos: 1_300_000, codigos: [{ codigo: EAN }] })
+  const nombre = `Rosa A Favor ${Date.now()}`
+  const alta = await page.request.post('/api/clientes', con({ nombre, telefono: null, doc_nro: null, limite_centavos: 0, saldo_inicial_centavos: 0 }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  const id = ((await alta.json()) as { cliente: { id: number } }).cliente.id
+  await page.route(`**/api/clientes/${id}`, async (r) => {
+    const res = await r.fetch()
+    const json = (await res.json()) as { cliente: object }
+    await r.fulfill({ response: res, json: { ...json, cliente: { ...json.cliente, saldo_centavos: -300_000 } } })
+  })
+  esperas = [{ espera_id: 9001, cliente_id: id, cliente_nombre: nombre, monto_centavos: 120_000, llego: true }]
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+
+  const aviso = page.getByTestId('aviso-cuenta-transferencia').filter({ hasText: nombre })
+  await aviso.getByTestId('aviso-cuenta-abrir').click()
+  const v = page.getByTestId('ventana-cobro-cc')
+  await expect(v).toContainText(`Cobrar a ${nombre}`)
+  await expect(v.locator('#cc-monto')).toHaveValue('0')
+  await expect(v.getByTestId('cc-cliente-debe')).toHaveText('-$3.000')
+  await expect(v.getByRole('alert')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(v).toHaveCount(0)
+
+  await escanearConLector(page, EAN)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
+  await expect(aviso).toBeVisible()
+  esperas = []
+  const r = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
+  await page.getByTestId('boton-cobrar').click()
+  await dialogo(page).getByTestId('medio-efectivo').click()
+  await dialogo(page).getByRole('button', { name: 'Justo', exact: true }).click()
+  await page.getByTestId('boton-confirmar-cobro').click()
+  expect((await r).status()).toBe(200)
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
+  await expect(aviso).toHaveCount(0)
+})

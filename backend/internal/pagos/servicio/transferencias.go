@@ -53,8 +53,8 @@ func (s *Servicio) IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idE
 	return s.repo.IntentoPorPagoExterno(ctx, q, idExterno)
 }
 
-// BuscarTransferencias busca en Mercado Pago las transferencias al CVU por el
-// monto del intento dentro de [desde, hasta], del más reciente al más viejo.
+// BuscarTransferencias busca en Mercado Pago las transferencias al CVU y los
+// envíos entre cuentas de Mercado Pago (ADR 0115) por el monto del intento dentro de [desde, hasta], del más reciente al más viejo.
 // Lee el token en su propia lectura: no usar dentro de una transacción.
 func (s *Servicio) BuscarTransferencias(ctx context.Context, i dominio.IntentoCobro, desde, hasta time.Time) ([]dominio.PagoMP, error) {
 	if s.pagosMP == nil {
@@ -85,7 +85,7 @@ func (s *Servicio) BuscarTransferencias(ctx context.Context, i dominio.IntentoCo
 	}
 	validos := make([]dominio.PagoMP, 0, len(pagos))
 	for _, p := range pagos {
-		if dominio.EsTransferenciaCVU(p, userID) {
+		if dominio.EsTransferenciaCVU(p, userID) || dominio.EsEnvioMP(p, userID) {
 			validos = append(validos, p)
 		}
 	}

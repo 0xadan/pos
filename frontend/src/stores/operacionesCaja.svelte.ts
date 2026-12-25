@@ -20,6 +20,7 @@ import {
 } from '../lib/operacionesCajaPuro'
 import type { PedidoAgregarAjuste, PedidoAgregarSenaEnvase, TipoAjuste } from '../lib/ticket'
 import { clienteBusqueda } from './busqueda.svelte'
+import { cobrosRecibidos } from './cobrosRecibidos.svelte'
 import { consultorNombre } from './consultorNombre.svelte'
 import { descarteEspera } from './descarteEspera.svelte'
 import type { CobroCaja } from './cobroCaja.svelte'
@@ -252,11 +253,13 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     }
   }
 
-  async function abrirModalCobroCC(): Promise<void> {
+  /** `clienteEspera`: abre en el cliente de una transferencia esperada. */
+  async function abrirModalCobroCC(clienteEspera: number | null = null): Promise<void> {
     if (modales.abierto) return
     modales.avisoCaja = null
     await cobro.recargarCuentas(true)
     if (modales.abierto) return // mientras cargaba se abrió otro modal (Alt+W y enseguida R)
+    modales.cobroCCEspera = clienteEspera
     modales.cobroCCAbierto = true
   }
 
@@ -267,6 +270,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
 
   /** Alt+W cobró una cuenta: refresca el ticket si es de ese cliente y avisa si quedó anotado. */
   async function alCobrarCC(res: { cliente: { id: number }; pago: { medio: string } }): Promise<void> {
+    cobrosRecibidos.releerTrasCobro()
     await ticket.refrescarSiCliente(res.cliente.id)
     const aviso = avisoCobroCCAnotado(res.pago.medio)
     if (aviso !== null) modales.avisoCaja = aviso
@@ -345,6 +349,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     modales.ultimaVentaAviso = null
     void turno.cargar()
     void espera.cargar() // el cierre cancela tickets: el contador tiene que bajar
+    cobrosRecibidos.releerTrasCierre(r.facturasDeCobros?.pedidas ?? 0)
     modales.avisoCaja = textoTicketsEnEspera(r.ticketsEnEspera)
   }
 

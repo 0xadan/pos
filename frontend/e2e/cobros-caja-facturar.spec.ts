@@ -195,7 +195,7 @@ test('cajaElegirCobro: QR a mano de un cobro ya facturado, una sola factura', as
   try {
     await elegirRubroAlmacen(page, id)
     await actualizarCobros(page)
-    type Cobro = { id: number; cuenta_cobro_id: number; monto_centavos: number; comprobante?: { estado: string } }
+    type Cobro = { id: number; cuenta_cobro_id: number; monto_centavos: number; comprobante?: { id: number; estado: string } }
     const cobroDe = async () => {
       const r = (await (await page.request.get('/api/cobros-recibidos')).json()) as { cobros: Cobro[] }
       return r.cobros.find((c) => c.cuenta_cobro_id === id && c.monto_centavos === 120_000)!
@@ -225,15 +225,13 @@ test('cajaElegirCobro: QR a mano de un cobro ya facturado, una sola factura', as
         return r.cobros.find((x) => x.cuenta_cobro_id === id && x.monto_centavos === 120_000)?.pago_id ?? null
       })
       .not.toBeNull()
-    // Una sola factura: la del cobro; la venta no suma otra.
+    // Una sola factura: la venta muestra la del cobro y no suma otra.
     await page.waitForTimeout(3_000)
     const f = await page.request.get(`/api/fiscal/comprobantes?venta_id=${venta.id}`)
     expect(f.status()).toBe(200)
-    const deLaVenta = ((await f.json()) as Array<{ cobro_recibido_id?: number | null }>).filter((x) => !x.cobro_recibido_id)
-    expect(deLaVenta).toEqual([])
-    // «Después de cobrar» la pide con con_cobro: ya estaba facturada (I28).
-    const conCobro = await page.request.get(`/api/fiscal/comprobantes?venta_id=${venta.id}&con_cobro=1`)
-    expect(await conCobro.json()).toMatchObject([{ tipo_cbte: 11, estado: 'FacturadaCAE', monto_centavos: 120_000, del_cobro_recibido: true }])
+    const deLaVenta = (await f.json()) as Array<{ id: number; tipo_cbte: number; del_cobro_recibido?: boolean }>
+    // Marcada, para que «Después de cobrar» diga «Ya estaba facturada» (I28).
+    expect(deLaVenta.map((x) => [x.id, x.tipo_cbte, x.del_cobro_recibido])).toEqual([[(await cobroDe()).comprobante!.id, 11, true]])
   } finally {
     await borrarCuentaMP(page, id)
     await limpiarMedios(page, [aMano])

@@ -1,7 +1,7 @@
 // RF-06, RF-67 · T-DIS-02 (relevamiento completo, decisión 3 del Dueño): la tarjeta de la última venta muestra lo
 // recibido en efectivo y el vuelto, como el lienzo CajaVacia («Total $11.400 · pagó $15.700 en efectivo · 14:02»; lienzo 00f4).
 import { describe, expect, it } from 'vitest'
-import { estadoFacturaDespues, textoUltimaVenta } from './ultimaVenta'
+import { estadoFacturaDespues, facturaDespues, textoUltimaVenta } from './ultimaVenta'
 
 const base = { numeroTicket: 12, totalCentavos: 1_140_000, vueltoCentavos: 0, tuvoEfectivo: false }
 
@@ -68,6 +68,15 @@ describe('estadoFacturaDespues', () => {
     expect(estadoFacturaDespues(f, true)).toEqual({ tono: 'listo', texto: 'Ya estaba facturada · 00003-00001913' })
     expect(estadoFacturaDespues({ ...f, estado: 'PendienteCAE', numero: null }, false)).toEqual({ tono: 'espera', texto: 'Ya estaba pedida: sale sola cuando ARCA responda' })
     expect(estadoFacturaDespues({ ...f, estado: 'Descartado', numero: null }, true)).toEqual({ tono: 'atencion', texto: 'La factura de este cobro se descartó' })
+  })
+
+  it('muestra la factura propia antes que la del cobro, y la del cobro anulada no cuenta', () => {
+    const propia = { tipoCbte: 11, estado: 'PendienteCAE' } as const
+    const delCobro = { tipoCbte: 11, estado: 'FacturadaCAE', delCobroRecibido: true } as const
+    expect(facturaDespues([delCobro, propia])).toBe(propia)
+    expect(facturaDespues([{ tipoCbte: 13, estado: 'FacturadaCAE' }, delCobro])).toBe(delCobro)
+    expect(facturaDespues([{ ...delCobro, estado: 'AnuladaConNC' }])).toBeNull()
+    expect(facturaDespues([])).toBeNull()
   })
 
   it('con comprobante dice cómo va', () => {

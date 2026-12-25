@@ -156,22 +156,25 @@ func (*Repositorio) RegistrarIncierto(ctx context.Context, tx db.Ejecutor, id in
 
 // columnasEmitido son las columnas de comprobante_fiscal y del emisor que lee el listado.
 const columnasEmitido = `c.id, c.cuit, c.punto_venta, c.tipo_cbte, c.numero, c.fecha_cbte, c.doc_tipo, c.doc_nro,
-	c.condicion_iva_receptor, c.monto_centavos, c.cae, c.cae_vto, c.estado, c.intentos, c.entrega, c.venta_id, c.pago_id,
+	c.condicion_iva_receptor, c.monto_centavos, c.cae, c.cae_vto, c.estado, c.intentos, c.entrega, COALESCE(c.venta_id, pc.venta_id), p.id, c.cobro_recibido_id,
 	m.razon_social, m.domicilio, m.iibb, m.inicio_actividades,
 	c.cbte_asociado_id, a.tipo_cbte, a.punto_venta, a.numero, a.cuit, a.fecha_cbte, p.medio,
 	COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
 		WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'FacturadaCAE'), 0)`
 
-// desdeEmitido son los JOIN que acompañan a columnasEmitido: el emisor, el asociado de una NC y el pago (medio).
+// desdeEmitido son los JOIN que acompañan a columnasEmitido: el emisor, el asociado de una NC y el pago (medio). La
+// factura de un cobro recibido unido después a un pago toma de ahí la venta y el pago (ADR 0047); su NC, solo la venta.
 const desdeEmitido = ` FROM comprobante_fiscal c JOIN cuit_monotributo m ON m.cuit = c.cuit
-	LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id LEFT JOIN pago p ON p.id = c.pago_id`
+	LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id
+	LEFT JOIN cobro_recibido cr ON cr.id = c.cobro_recibido_id LEFT JOIN pago pc ON pc.id = cr.pago_id
+	LEFT JOIN pago p ON p.id = COALESCE(c.pago_id, CASE WHEN c.tipo_cbte <> 13 THEN cr.pago_id END)`
 
 type escaner interface{ Scan(dest ...any) error }
 
 func escanearEmitido(r escaner) (dominio.ComprobanteEmitido, error) {
 	var (
 		c                           dominio.ComprobanteEmitido
-		numero, venta, pago         sql.NullInt64
+		numero, venta, pago, cobro  sql.NullInt64
 		fecha, cae, caeVto, entrega sql.NullString
 		dom, iibb, inicio, medio    sql.NullString
 		docNro, estado              string
@@ -179,7 +182,7 @@ func escanearEmitido(r escaner) (dominio.ComprobanteEmitido, error) {
 		asoc                        asociadoFila
 	)
 	if err := r.Scan(&c.ID, &c.CUIT, &c.PuntoVenta, &c.TipoCbte, &numero, &fecha, &c.DocTipo, &docNro,
-		&condicion, &montoCen, &cae, &caeVto, &estado, &c.Intentos, &entrega, &venta, &pago,
+		&condicion, &montoCen, &cae, &caeVto, &estado, &c.Intentos, &entrega, &venta, &pago, &cobro,
 		&c.RazonSocial, &dom, &iibb, &inicio,
 		&asoc.id, &asoc.tipo, &asoc.pv, &asoc.numero, &asoc.cuit, &asoc.fecha, &medio, &ncCAE); err != nil {
 		return dominio.ComprobanteEmitido{}, err
@@ -200,27 +203,20 @@ func escanearEmitido(r escaner) (dominio.ComprobanteEmitido, error) {
 	c.MontoCentavos = dinero.Centavos(montoCen)
 	c.CAE, c.CAEVto, c.Estado = cae.String, caeVto.String, dominio.EstadoComprobante(estado)
 	c.Entrega = dominio.Entrega(entrega.String)
-	c.VentaID, c.PagoID = venta.Int64, pago.Int64
+	c.VentaID, c.PagoID, c.CobroRecibidoID = venta.Int64, pago.Int64, cobro.Int64
 	c.Domicilio, c.IIBB, c.InicioActividades = dom.String, iibb.String, inicio.String
 	c.CbteAsociadoID, c.Asociado = asoc.id.Int64, asoc.cbte()
 	c.Medio, c.NCConCAE = medio.String, dinero.Centavos(ncCAE)
 	return c, nil
 }
 
-// ListarComprobantesVenta devuelve los comprobantes de la venta, en orden de id, con los datos del emisor.
+// ListarComprobantesVenta devuelve los comprobantes de la venta, en orden de id, con los datos del emisor. Incluye los
+// de un cobro recibido unido a un pago de la venta, como LeerNC (llevan cobro_recibido_id, no venta_id).
 func (*Repositorio) ListarComprobantesVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error) {
-	return listarEmitidos(ctx, q, `c.venta_id = ?`, ventaID)
-}
-
-// ListarFacturasDeCobrosDeVenta devuelve las facturas de los cobros recibidos unidos a un pago de la venta, con la misma
-// regla que facturadoPorSuCobro: anulada entera con Nota de Crédito deja de contar (RN-23.3).
-func (*Repositorio) ListarFacturasDeCobrosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error) {
-	return listarEmitidos(ctx, q, `c.tipo_cbte = 11 AND c.estado <> 'AnuladaConNC' AND c.cobro_recibido_id IN (SELECT cr.id
-		FROM cobro_recibido cr JOIN pago v ON v.id = cr.pago_id WHERE v.venta_id = ? AND v.devolucion_id IS NULL)`, ventaID)
-}
-
-func listarEmitidos(ctx context.Context, q db.Ejecutor, donde string, ventaID int64) ([]dominio.ComprobanteEmitido, error) {
-	filas, err := q.QueryContext(ctx, `SELECT `+columnasEmitido+desdeEmitido+` WHERE `+donde+` ORDER BY c.id`, ventaID)
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasEmitido+desdeEmitido+` WHERE c.id IN (
+		SELECT id FROM comprobante_fiscal WHERE venta_id = ?1
+		UNION ALL SELECT cu.id FROM pago pv JOIN cobro_recibido cv ON cv.pago_id = pv.id
+			JOIN comprobante_fiscal cu ON cu.cobro_recibido_id = cv.id WHERE pv.venta_id = ?1) ORDER BY c.id`, ventaID)
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: listar comprobantes de la venta: %w", err)
 	}

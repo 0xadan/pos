@@ -52,20 +52,6 @@ func (s *Servicio) ComprobantesDeVentaEn(ctx context.Context, q db.Ejecutor, ven
 	return out, nil
 }
 
-// FacturasDeCobrosDeVenta lista las facturas que ya tenían los cobros recibidos unidos a los pagos de la venta: por esos
-// pagos no sale otra (RN-04, RN-23.3).
-func (s *Servicio) FacturasDeCobrosDeVenta(ctx context.Context, ventaID int64) ([]ComprobanteVenta, error) {
-	var out []ComprobanteVenta
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		lista, err := s.repo.ListarFacturasDeCobrosDeVenta(ctx, q, ventaID)
-		for _, c := range lista {
-			out = append(out, armarComprobanteVenta(c))
-		}
-		return err
-	})
-	return out, err
-}
-
 // ComprobanteDe devuelve un comprobante con los datos de su emisor (ErrComprobanteNoExiste si no está).
 func (s *Servicio) ComprobanteDe(ctx context.Context, id int64) (ComprobanteVenta, error) {
 	var out ComprobanteVenta

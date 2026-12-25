@@ -5,11 +5,11 @@
 //
 //   export interface ComplementoAviso { productoId: number; nombre: string; tipo: 'NORMAL' | 'PESABLE'; plu: number | null; cantidadMilesimas: number }
 //   export interface AvisoCruzada { ofertaId: number; titulo: string; texto: string; descuentoCentavos: number; yaMostrado: boolean; complemento: ComplementoAviso }
-//   export function crearClienteCruzada(api: Api): { aviso(): Promise<AvisoCruzada | null>; mostrado(ofertaId: number): Promise<void>; aceptado(ofertaId: number): Promise<void> }
+//   export function crearClienteCruzada(api: Api): { aviso(signal?: AbortSignal): Promise<AvisoCruzada | null>; mostrado(ofertaId: number): Promise<void>; aceptado(ofertaId: number): Promise<void> }
 //   export function claveAviso(ventaId: number, ofertaId: number): string                 // `${ventaId}:${ofertaId}`
 //   export function tarjetaVisible(aviso: AvisoCruzada | null, ventaId: number, mostradas: ReadonlySet<string>, cerradas: ReadonlySet<string>, cobroAbierto: boolean): boolean
 //   export function debeMarcarMostrado(aviso: AvisoCruzada | null, ventaId: number, mostradas: ReadonlySet<string>): boolean
-//   export function crearConsultaAviso(pedir: () => Promise<AvisoCruzada | null>): { consultar(): Promise<{ vigente: boolean; aviso: AvisoCruzada | null }> }
+//   export function crearConsultaAviso(pedir: (signal: AbortSignal) => Promise<AvisoCruzada | null>): { consultar(): Promise<{ vigente: boolean; aviso: AvisoCruzada | null }> }
 //   export function multiplicadorComplemento(cantidadMilesimas: number): number            // entero >= 1 o lanza Error
 import { describe, expect, it, vi } from 'vitest'
 import { crearApi } from './api'
@@ -132,6 +132,26 @@ describe('respuesta vieja del aviso (cambió el ticket mientras volaba)', () => 
   it('una consulta sin otra después es vigente y trae el aviso', async () => {
     const consulta = crearConsultaAviso(async () => AVISO)
     expect(await consulta.consultar()).toEqual({ vigente: true, aviso: AVISO })
+  })
+  // RF-84 T-NUE-111 (I22): los pedidos viejos no se acumulan en el backend
+  it('una consulta nueva corta el pedido anterior y no el suyo', async () => {
+    const cortes: AbortSignal[] = []
+    const consulta = crearConsultaAviso(async (signal) => {
+      cortes.push(signal)
+      return AVISO
+    })
+    const primera = consulta.consultar()
+    expect(cortes[0].aborted).toBe(false)
+    const segunda = consulta.consultar()
+    expect(cortes.map((s) => s.aborted)).toEqual([true, false])
+    expect(await primera).toMatchObject({ vigente: false })
+    expect(await segunda).toEqual({ vigente: true, aviso: AVISO })
+  })
+  it('el corte llega al pedido HTTP', async () => {
+    const f = fetchFalso(respuesta(200, { aviso: null }))
+    const corte = new AbortController()
+    await cliente(f).aviso(corte.signal)
+    expect(f.mock.calls[0][1]?.signal).toBe(corte.signal)
   })
   // RF-84: si falla no hay tarjeta (y no suena)
   it('si el pedido falla, el resultado vigente es sin aviso', async () => {

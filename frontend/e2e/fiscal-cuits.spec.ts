@@ -199,3 +199,59 @@ test('fiscal: si ARCA no responde al probar, no queda el cartel de «Conectado»
   await expect(ficha.getByRole('alert')).toContainText('ARCA no respondió.')
   await expect(ficha.getByText('Conectado con ARCA')).toHaveCount(0)
 })
+
+// T-NUE-110 (I41), RF-09 RN-21: antes de que salgan solas las facturas de lo cobrado sin punto de venta o certificado,
+// se ven cuántas son y por cuánta plata. «Volver» no guarda; «Guardar y facturar» repite el pedido confirmado, con PIN.
+async function conAtrasadas(page: Page, ruta: string): Promise<boolean[]> {
+  const confirmados: boolean[] = []
+  await page.route(ruta, async (r) => {
+    if (r.request().method() === 'GET') return r.fallback()
+    const si = (r.request().postDataJSON() as { confirmar_atrasadas?: boolean }).confirmar_atrasadas === true
+    confirmados.push(si)
+    if (si) return r.continue()
+    await r.fulfill({ status: 409, json: { error: { codigo: 'facturas_atrasadas', mensaje: 'Van a salir facturas atrasadas. Hay que confirmarlo.', total_centavos: 160_000, facturas: [
+      { venta_id: 40, pago_id: 51, cobrado: '2026-12-11T15:09:00.000Z', monto_centavos: 140_000 },
+      { venta_id: null, pago_id: 52, cobrado: '2026-12-11T15:20:00.000Z', monto_centavos: 20_000 },
+    ] } } })
+  })
+  return confirmados
+}
+
+test('fiscal: al guardar el punto de venta se confirman las facturas atrasadas', async ({ page }) => {
+  await abrirEmparejada(page)
+  const confirmados = await conAtrasadas(page, `**/api/fiscal/cuits/${CUIT_PARA_CARGAR}`)
+  const ficha = await abrirFicha(page, CUIT_PARA_CARGAR)
+  await ficha.getByLabel('Domicilio fiscal').fill('Belgrano 789, Rosario')
+  await page.getByTestId('cuit-guardar').click()
+  await confirmarPin(page)
+  const aviso = page.getByRole('dialog', { name: /^Van a salir 2 facturas atrasadas por \$\s?1\.600/ })
+  await expect(aviso.getByRole('listitem')).toHaveCount(2)
+  await expect(aviso.getByRole('listitem').first()).toContainText('Venta 40')
+  await aviso.getByRole('button', { name: 'Volver', exact: true }).click()
+  await expect(aviso).toHaveCount(0)
+  // Lo escrito sigue ahí, sin guardar.
+  await expect(ficha.getByLabel('Domicilio fiscal')).toHaveValue('Belgrano 789, Rosario')
+  expect((await filaApi(page, CUIT_PARA_CARGAR)).domicilio).not.toBe('Belgrano 789, Rosario')
+
+  await page.getByTestId('cuit-guardar').click()
+  await confirmarPin(page)
+  await aviso.getByRole('button', { name: 'Guardar y facturar · PIN' }).click()
+  await confirmarPin(page)
+  await expect(page.getByRole('status').filter({ hasText: 'Guardado' })).toBeVisible()
+  expect((await filaApi(page, CUIT_PARA_CARGAR)).domicilio).toBe('Belgrano 789, Rosario')
+  expect(confirmados).toEqual([false, false, true])
+})
+
+test('fiscal: al cargar el certificado se confirman las facturas atrasadas', async ({ page }) => {
+  await abrirEmparejada(page)
+  const confirmados = await conAtrasadas(page, `**/api/fiscal/cuits/${CUIT_PARA_CARGAR}/certificado`)
+  const modal = await abrirCertificado(page, CUIT_PARA_CARGAR)
+  await modal.getByLabel('Archivo del certificado (.crt)').setInputFiles(join(carpetaPar(), 'certificado.crt'))
+  await modal.getByLabel('Archivo de la clave (.key)').setInputFiles(join(carpetaPar(), 'clave.key'))
+  await modal.getByRole('button', { name: 'Cargar certificado · PIN' }).click()
+  await confirmarPin(page)
+  await page.getByTestId('facturas-atrasadas').getByRole('button', { name: 'Guardar y facturar · PIN' }).click()
+  await confirmarPin(page)
+  await expect(modal.getByRole('status')).toContainText('Certificado cargado')
+  expect(confirmados).toEqual([false, true])
+})

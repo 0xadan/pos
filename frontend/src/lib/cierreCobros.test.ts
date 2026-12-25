@@ -1,8 +1,9 @@
 // RF-20, RF-81, RN-23, RN-02, ADR 0114: vista previa y resumen de las facturas de cobros del Cierre Z.
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from './api'
 import {
   avisosTope,
+  crearSeguidorAlCierre,
   hayQueInformar,
   idsQueSeFacturanAlCierre,
   motivosARevisar,
@@ -68,5 +69,66 @@ describe('cierreCobros', () => {
     expect(textoFacturasPedidas({ pedidas: 1, montoCentavos: 100, aRevisar: 0 })).toBe('Se pidió 1 factura por $1.')
     expect(textoFacturasPedidas({ pedidas: 0, montoCentavos: 0, aRevisar: 0 })).toBeNull()
     expect(textoFacturasPedidas(undefined)).toBeNull()
+  })
+})
+
+// I21: la vista previa es pesada; pedida en cada cambio de la lista ocupaba todas las lecturas y colgaba la búsqueda.
+describe('crearSeguidorAlCierre', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  function armar() {
+    const respuestas: ((ids: number[]) => void)[] = []
+    const consultar = vi.fn(() => new Promise<number[]>((listo) => respuestas.push(listo)))
+    return { consultar, respuestas, seguidor: crearSeguidorAlCierre(consultar, 300) }
+  }
+
+  it('varios cambios seguidos hacen un solo pedido, tras una pausa corta', async () => {
+    const { consultar, seguidor } = armar()
+    seguidor.seguir(() => {})
+    for (let i = 0; i < 4; i++) seguidor.pedir()
+    expect(consultar).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(consultar).toHaveBeenCalledTimes(1)
+  })
+
+  it('con uno en vuelo, los demás esperan y al terminar sale uno solo', async () => {
+    const { consultar, respuestas, seguidor } = armar()
+    const llegadas: number[][] = []
+    seguidor.seguir((ids) => llegadas.push(ids))
+    seguidor.pedir()
+    await vi.advanceTimersByTimeAsync(300)
+    for (let i = 0; i < 15; i++) {
+      seguidor.pedir()
+      await vi.advanceTimersByTimeAsync(1_500)
+    }
+    expect(consultar).toHaveBeenCalledTimes(1)
+    respuestas[0]([1])
+    await vi.advanceTimersByTimeAsync(300)
+    expect(llegadas).toEqual([[1]])
+    expect(consultar).toHaveBeenCalledTimes(2)
+    respuestas[1]([1, 2])
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(llegadas).toEqual([[1], [1, 2]])
+    expect(consultar).toHaveBeenCalledTimes(2)
+  })
+
+  it('si nadie mira, el que esperaba no sale; al volver a abrir no se apila', async () => {
+    const { consultar, respuestas, seguidor } = armar()
+    const dejar = seguidor.seguir(() => {})
+    seguidor.pedir()
+    await vi.advanceTimersByTimeAsync(300)
+    seguidor.pedir()
+    dejar()
+    const llegadas: number[][] = []
+    const dejarOtra = seguidor.seguir((ids) => llegadas.push(ids))
+    seguidor.pedir()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(consultar).toHaveBeenCalledTimes(1)
+    dejarOtra()
+    respuestas[0]([1])
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(consultar).toHaveBeenCalledTimes(1)
+    expect(llegadas).toEqual([])
   })
 })

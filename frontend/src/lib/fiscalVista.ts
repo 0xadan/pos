@@ -1,5 +1,6 @@
 // Lógica pura de la pantalla de datos fiscales (RF-09, ADR 0028).
-import type { CertificadoFiscal, DatosFiscales } from './fiscalApi'
+import { formatearPantalla } from './dinero'
+import type { CertificadoFiscal, DatosFiscales, FacturasAtrasadas } from './fiscalApi'
 
 export type NivelAlerta = 'ninguna' | 'ambar' | 'rojo' | 'gris'
 
@@ -96,4 +97,10 @@ export function leerPEM(texto: string, tipo: 'certificado' | 'clave'): LecturaPE
     }
   }
   return { ok: true, pem: limpio + '\n' }
+}
+
+/** «Van a salir 3 facturas atrasadas por $4.200» (RF-09): antes de cargar el punto de venta o el certificado que faltaba. */
+export function tituloAtrasadas(a: FacturasAtrasadas): string {
+  const n = a.facturas.length
+  return `${n === 1 ? 'Va a salir 1 factura atrasada' : `Van a salir ${n} facturas atrasadas`} por ${formatearPantalla(a.totalCentavos)}`
 }

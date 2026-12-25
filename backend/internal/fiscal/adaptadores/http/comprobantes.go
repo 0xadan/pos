@@ -33,7 +33,7 @@ type comprobanteSalida struct {
 	Asociado       *asociadoSalida `json:"asociado"`
 	NCConCAE       int64           `json:"nc_con_cae_centavos"`
 	SaldoCentavos  *int64          `json:"saldo_centavos"` // monto − NC con CAE; null en una NC
-	// DelCobroRecibido: la factura es de un cobro recibido unido a un pago de la venta (solo con con_cobro=1).
+	// DelCobroRecibido: la factura es de un cobro recibido unido a un pago de la venta.
 	DelCobroRecibido bool `json:"del_cobro_recibido,omitempty"`
 }
 
@@ -81,6 +81,7 @@ func aSalida(c servicio.ComprobanteVenta) comprobanteSalida {
 	if c.Asociado != nil {
 		s.Asociado = &asociadoSalida{TipoCbte: c.Asociado.Tipo, PuntoVenta: c.Asociado.PtoVta, Numero: c.Asociado.Nro}
 	}
+	s.DelCobroRecibido = c.TipoCbte == 11 && c.CobroRecibidoID != 0 && c.VentaID != 0
 	s.NCConCAE = int64(c.NCConCAE)
 	if c.TipoCbte != 13 {
 		saldo := int64(c.MontoCentavos - c.NCConCAE)
@@ -89,8 +90,7 @@ func aSalida(c servicio.ComprobanteVenta) comprobanteSalida {
 	return s
 }
 
-// GET /api/fiscal/comprobantes?venta_id=N[&con_cobro=1]: con con_cobro suma, al final, las facturas que ya tenían los
-// cobros recibidos unidos a la venta.
+// GET /api/fiscal/comprobantes?venta_id=N
 func (m *manejador) listarComprobantes(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.URL.Query().Get("venta_id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -105,18 +105,6 @@ func (m *manejador) listarComprobantes(w http.ResponseWriter, r *http.Request) {
 	out := make([]comprobanteSalida, 0, len(lista))
 	for _, c := range lista {
 		out = append(out, aSalida(c))
-	}
-	if r.URL.Query().Get("con_cobro") == "1" {
-		deCobros, err := m.svc.FacturasDeCobrosDeVenta(r.Context(), id)
-		if err != nil {
-			m.responderFallo(w, r, err)
-			return
-		}
-		for _, c := range deCobros {
-			s := aSalida(c)
-			s.DelCobroRecibido = true
-			out = append(out, s)
-		}
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
