@@ -368,6 +368,54 @@ test('configuracion: fuentes de códigos de barras desde «Fiado, precios y stoc
   }
 })
 
+// RF-92 (T-NUE-113, M102): sin la lista cargada no se agregan ni se guardan impuestos (lo que no viaja se da de baja);
+// lo demás se guarda igual y «Reintentar» la trae.
+test('configuracion: si los impuestos de las compras no cargan, no se pueden agregar ni se pisan', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombres = async () => ((await (await page.request.get('/api/catalogo/impuestos-compra')).json()) as { impuestos: Array<{ nombre: string }> }).impuestos.map((i) => i.nombre)
+  const antes = await nombres()
+  expect(antes.length).toBeGreaterThan(0)
+  let falla = true
+  let guardados = 0
+  await page.route('**/api/catalogo/impuestos-compra', (r) => {
+    if (r.request().method() === 'PUT') guardados++
+    return falla ? r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'error_interno', mensaje: 'Algo falló.' } }) }) : r.fallback()
+  })
+  await irAConfiguracion(page, 'fiado')
+  const op = region(page, 'Fiado, precios y stock')
+  const panel = op.getByTestId('impuestos-compra')
+  const aviso = panel.getByRole('alert').filter({ hasText: 'No se pudieron cargar los impuestos.' })
+  const agregar = panel.getByTestId('impuesto-agregar')
+  await expect(panel.getByRole('alert')).toBeVisible()
+  await expect(agregar).toBeDisabled()
+  await expect(aviso).toBeVisible()
+
+  // Guardar otra cosa no manda impuestos ni esconde el aviso.
+  const dias = op.locator('#flag-precio-dias')
+  const original = await dias.inputValue()
+  const guardarDias = async (v: string) => {
+    await dias.fill(v)
+    await op.getByRole('button', { name: 'Guardar' }).click()
+    await confirmarPin(page)
+    await expect(dialogoPin(page)).toHaveCount(0)
+    await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+  }
+  try {
+    await guardarDias(original === '45' ? '46' : '45')
+    await expect(aviso).toBeVisible()
+  } finally {
+    await guardarDias(original)
+  }
+
+  falla = false
+  await aviso.getByRole('button', { name: 'Reintentar' }).click()
+  await expect(aviso).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: /^Quitar / })).toHaveCount(antes.length)
+  await expect(agregar).toBeEnabled()
+  expect(guardados).toBe(0)
+  expect(await nombres()).toEqual(antes)
+})
+
 // RF-40 RNF-12 RN-21: el redondeo se elige en la lista y se guarda en centavos.
 test('configuracion: redondeo de precios desde la pantalla', async ({ page }) => {
   await abrirEmparejada(page)
