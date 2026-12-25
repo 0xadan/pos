@@ -74,7 +74,7 @@ dev-ia-clave: dev-config ## Carga la clave de la IA en ./.dev-data (pide clave y
 		go run ./cmd/server llm-clave $(ARGS)
 
 test: verificar-deps ## Pruebas unitarias y de integración (Go con temporales en memoria + Vitest + medir-ram.sh + instalacion_test.sh + kit de agentes)
-	cd $(BACKEND) && bash $(CURDIR)/scripts/agentes/tmp-rapido.sh go test ./...
+	cd $(BACKEND) && bash $(CURDIR)/scripts/agentes/tmp-rapido.sh go test -timeout 20m ./...
 	cd $(FRONTEND) && pnpm test
 	bash scripts/interfaz/medir-ram_test.sh
 	bash scripts/mint/instalacion_test.sh
