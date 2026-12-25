@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"errors"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
@@ -21,6 +22,12 @@ type AvisoCuotas struct {
 	RecargoCentavos dinero.Centavos `json:"recargo_centavos"`
 	Mensaje         string          `json:"mensaje"`
 	Detalle         string          `json:"detalle"` // vacío si no hay nada que agregar
+}
+
+// mensajeCuotasRechazadas es el motivo que guarda enviarPoint cuando Mercado Pago rechaza la orden en 2 cuotas o más.
+func mensajeCuotasRechazadas(cuotas int) string {
+	e, _ := errors.AsType[*dominio.Error](dominio.ErrCuotasNoAceptadas(cuotas))
+	return e.Mensaje
 }
 
 type detalleCuotasDistintas struct {

@@ -26,8 +26,9 @@ func TextoCuotasDistintas(numeroTicket int64, elegidas, pagadas int, recargo din
 	return mensaje, detalle
 }
 
-// ErrCuotasNoAceptadas: Mercado Pago rechazó la orden con las cuotas elegidas y no cobró nada (CU-05).
+// ErrCuotasNoAceptadas: Mercado Pago rechazó la orden con las cuotas elegidas y no cobró nada (CU-05). No afirma que
+// la causa sean las cuotas: el mismo rechazo llega por otros datos de la orden.
 func ErrCuotasNoAceptadas(cuotas int) error {
 	return &Error{Codigo: "mp_orden_rechazada",
-		Mensaje: "Mercado Pago no aceptó el cobro en " + strconv.Itoa(cuotas) + " cuotas. Elegí otra cantidad u otro medio."}
+		Mensaje: "Mercado Pago rechazó el cobro en " + strconv.Itoa(cuotas) + " cuotas. Probá con otra cantidad u otro medio."}
 }

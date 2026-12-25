@@ -31,7 +31,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio, irAConfiguracion,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio, irAConfiguracion, ingresarPin, LABEL_RECIBIDO, NOMBRE_SUMAR_MEDIO,} from './ayudas'
 import { elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -230,6 +230,39 @@ test('cobroPoint_cuotasDistintas: avisa, no frena la caja y «Ver la venta» la 
     await expect(page.getByTestId('ticket-total')).toHaveText('$20.000')
     await page.reload()
     await expect(page.getByTestId('ticket-total')).toHaveText('$20.000')
+    await expect(aviso).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// T-NUE-131 RF-06 RF-53 CP-85 ADR 0094: en un cobro en partes el aviso sale sin «Ver la venta» (falta cobrar) y, al
+// devolver la parte, se va: ese recargo ya no está cobrado.
+test('cobroPoint_cuotasEnPartes: sin «Ver la venta» mientras falta cobrar y sin aviso al devolver', async ({ page }) => {
+  test.setTimeout(90_000)
+  const id = await preparar(page, 'TEST-point-cuotas-1-partes')
+  try {
+    await abrirPointPorTeclado(page, id)
+    const tarjeta = dialogo(page).getByTestId('cobro-tarjeta')
+    await tarjeta.getByLabel('Cuotas', { exact: true }).fill('3')
+    await tarjeta.getByLabel('Recargo (%)').fill('15')
+    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
+    await dialogo(page).getByTestId('sumar-medio-efectivo').click()
+    const tramo = (i: number) => dialogo(page).getByTestId('tramo-cobro').nth(i)
+    await tramo(1).getByLabel('Monto de esta parte · Efectivo').fill('6000')
+    await tramo(1).getByLabel(LABEL_RECIBIDO).fill('6000')
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await expect(espera(page).getByTestId('point-monto')).toHaveText('$4.600')
+
+    await expect(dialogo(page).getByTestId('devolver-partes')).toBeVisible({ timeout: 25_000 })
+    const aviso = page.getByTestId('aviso-cuotas-distintas')
+    await expect(aviso).toContainText('Se cobró un recargo de $600.')
+    await expect(aviso.getByRole('button', { name: 'Ver la venta' })).toHaveCount(0)
+
+    await dialogo(page).getByTestId('devolver-partes').click()
+    await ingresarPin(page)
+    await expect(dialogo(page)).toHaveCount(0)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
     await expect(aviso).toHaveCount(0)
   } finally {
     await limpiar(page, id)

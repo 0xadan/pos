@@ -25,4 +25,12 @@ describe('EsperaPoint: cuotas', () => {
     expect(texto(pantalla({ sinConexion: true }))).toContain('Tiene que ser en 3 cuotas')
     expect(texto(pantalla({ estado: 'Rechazado' }))).not.toContain('Tiene que ser')
   })
+  // CU-05: Mercado Pago rechazó la orden con esas cuotas; nadie pasó una tarjeta.
+  it('orden rechazada con esas cuotas: no habla de la tarjeta; la tarjeta rechazada sigue igual', () => {
+    const orden = texto(pantalla({ estado: 'Rechazado', cuotasRechazadas: true }))
+    expect(orden).toContain('Mercado Pago rechazó el cobro en 3 cuotas')
+    expect(orden).toContain('No se cobró nada. Probá con otra cantidad u otro medio.')
+    expect(orden).not.toContain('rechazó la tarjeta')
+    expect(texto(pantalla({ estado: 'Rechazado' }))).toContain('El Point rechazó la tarjeta')
+  })
 })

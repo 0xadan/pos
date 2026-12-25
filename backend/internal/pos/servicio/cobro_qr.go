@@ -181,6 +181,8 @@ type CobroQR struct {
 	RecargoCentavos      dinero.Centavos      `json:"recargo_centavos,omitempty"`
 	RequiereAccion       bool                 `json:"requiere_accion,omitempty"`
 	CancelacionPendiente bool                 `json:"cancelacion_pendiente,omitempty"`
+	// CuotasRechazadas: el Rechazado es de la orden en esas cuotas (CU-05), no de la tarjeta.
+	CuotasRechazadas bool `json:"cuotas_rechazadas,omitempty"`
 	// Tramo aprobado de una venta que todavía no está cubierta (T-PC2-07): la pantalla
 	// reabre el cobro por lo que falta.
 	Parcial          bool            `json:"parcial,omitempty"`
@@ -482,6 +484,7 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		c.RecargoCentavos = r.RecargoCentavos
 		c.RequiereAccion = r.RequiereAccion
 		c.CancelacionPendiente = r.CancelPendiente
+		c.CuotasRechazadas = i.Estado == intentoRechazado && r.Motivo == mensajeCuotasRechazadas(r.Cuotas)
 		if r.RequiereAccion && c.Mensaje == "" && (i.Estado == intentoEsperando || i.Estado == intentoTimeout) {
 			c.Mensaje = "La terminal espera una acción. Revisala o pasá a cobro manual."
 		}

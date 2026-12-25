@@ -152,10 +152,55 @@ func TestPointCuotas_CobroEnPartes_CP85(t *testing.T) {
 	}
 }
 
+// RF-06, ADR 0094: devuelta la parte, el recargo ya no está cobrado y el aviso se va; la auditoría queda.
+func TestPointCuotas_DevolverPartes_SacaElAviso_CP85(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-cuotas-1-ok")
+	v := e.escanear(codPoint2, 1)
+	e.pagarPoint(400_000, 3, 1500)
+	if n := len(e.avisosCuotas()); n != 1 {
+		t.Fatalf("antes de devolver hay %d avisos; quiero 1", n)
+	}
+	e.partes(t, v.ID, pinDuenoPrueba)
+	if a := e.avisosCuotas(); len(a) != 0 {
+		t.Fatalf("devuelta la parte, quedan avisos: %+v", a)
+	}
+	if e.contar(distintasSQL) != 1 || e.contar("SELECT count(*) FROM venta WHERE id = ? AND total_final_centavos = 1000000", v.ID) != 1 {
+		t.Fatal("la auditoría queda y el ticket vuelve sin recargo")
+	}
+}
+
+// CU-05: con el 429 del primer envío, el rechazo de la orden llega con la espera abierta. Se distingue de una tarjeta rechazada.
+func TestPointCuotas_RechazoConLaEsperaAbierta_CU05(t *testing.T) {
+	for _, tc := range []struct {
+		nombre string
+		cuotas int
+		fallar func(*entornoPoint)
+		quiero any
+	}{
+		{"orden rechazada en 3 cuotas", 3, func(e *entornoPoint) { e.tp.FallarCon(pagosdominio.ErrOrdenMPRechazada) }, true},
+		{"orden rechazada en 1 cuota", 1, func(e *entornoPoint) { e.tp.FallarCon(pagosdominio.ErrOrdenMPRechazada) }, nil},
+		{"tarjeta rechazada en 3 cuotas", 3, func(e *entornoPoint) { e.tp.ProgramarRechazo("Tarjeta rechazada.") }, nil},
+	} {
+		t.Run(tc.nombre, func(t *testing.T) {
+			e := nuevoEntornoPoint(t, "TEST-point-limite5-1")
+			v := e.escanear(codPoint2, 1)
+			e.iniciarPoint(1_000_000, tc.cuotas, 1200)
+			e.reloj.Avanzar(6 * time.Second)
+			tc.fallar(e)
+			e.seguir()
+			e.quieroEstados(v.ID, "EnCurso/Rechazado")
+			l := e.avisos.de("cobro_qr")
+			if u := l[len(l)-1]; u["estado"] != "Rechazado" || u["cuotas_rechazadas"] != tc.quiero {
+				t.Fatalf("aviso = %v; quiero cuotas_rechazadas %v", u, tc.quiero)
+			}
+		})
+	}
+}
+
 // CU-05, alternativo «cuotas no aceptadas»: no se cobra y el ticket vuelve sin recargo.
 func TestPointCuotas_NoAceptadas_CU05(t *testing.T) {
 	for cuotas, quiero := range map[int]string{
-		3: "Mercado Pago no aceptó el cobro en 3 cuotas. Elegí otra cantidad u otro medio.",
+		3: "Mercado Pago rechazó el cobro en 3 cuotas. Probá con otra cantidad u otro medio.",
 		1: "Mercado Pago rechazó la orden.",
 	} {
 		e := nuevoEntornoPoint(t, "TEST-point-ok-1")

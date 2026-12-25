@@ -53,6 +53,8 @@ export interface CobroQR {
   recargoCentavos: number
   requiereAccion: boolean
   cancelacionPendiente: boolean
+  /** Rechazado porque Mercado Pago no tomó la orden en esas cuotas: nadie pasó la tarjeta (CU-05). */
+  cuotasRechazadas?: boolean
   /** Tramo de un cobro mixto: aprobado, pero la venta sigue abierta por `restanteCentavos`. */
   parcial?: boolean
   restanteCentavos?: number
@@ -170,6 +172,7 @@ function cobroDeJSON(o: Objeto): CobroQR {
       typeof o.recargo_centavos === 'number' && Number.isFinite(o.recargo_centavos) ? o.recargo_centavos : 0,
     requiereAccion: o.requiere_accion === true,
     cancelacionPendiente: o.cancelacion_pendiente === true,
+    ...(o.cuotas_rechazadas === true ? { cuotasRechazadas: true } : {}),
     parcial: o.parcial === true,
     restanteCentavos:
       typeof o.restante_centavos === 'number' && Number.isSafeInteger(o.restante_centavos) ? o.restante_centavos : 0,

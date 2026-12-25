@@ -67,7 +67,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     teclas = { billete1000: 'F5', billete2000: 'F6', billete10000: 'F7', billete20000: 'F8', justo: 'J', confirmarImprimir: 'P' },
     qrIntegrado = false, pointIntegrado = false, manualQR = null, manualTransferencia = null, manualPoint = null,
     onPedirQR, onPedirTransferencia, onPedirPoint, onPasoChange, onCampoTextoChange, onConfirmarCobro, onCancelar,
-    onLimpiarError, cargarAptitud, articulos = null, onFacturar, medioInicial = null, debeDesde = null,
+    onPartesDevueltas, onLimpiarError, cargarAptitud, articulos = null, onFacturar, medioInicial = null, debeDesde = null,
   }: PropsModalCobro = $props()
 
   const audio = crearAudioWeb()
@@ -346,6 +346,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         devolviendo = true
         try {
           const hechas = await clienteDevolucion.devolver(venta.id, pin)
+          onPartesDevueltas?.()
           await ticket.cargar()
           devoluciones = sinResolver(hechas)
           if (devoluciones.length === 0) onCancelar()

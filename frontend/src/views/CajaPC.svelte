@@ -1588,6 +1588,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onCampoTextoChange={(v) => (cobro.enCampoTexto = v)}
     onConfirmarCobro={cobro.alConfirmarCobro}
     onCancelar={cobro.cerrarModalCobro}
+    onPartesDevueltas={() => cobro.leerCobroQR()}
     onLimpiarError={() => ticket.limpiarError()}
     qrIntegrado={cobro.qrIntegrado}
     pointIntegrado={cobro.pointIntegrado}

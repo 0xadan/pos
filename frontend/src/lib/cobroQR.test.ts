@@ -650,6 +650,11 @@ describe('usaPointIntegrado (RF-53, RF-07)', () => {
 })
 
 describe('estado y botones de Point (RN-14, CP-22)', () => {
+  // T-NUE-131 CU-05
+  it('rechazado: lee cuotas_rechazadas', () => {
+    const r = alMensajeQR(conCobro(), ws('cobro_qr', { ...JSON_POINT, estado: 'Rechazado', cuotas_rechazadas: true }))
+    expect(r.estado.cobro?.cuotasRechazadas).toBe(true)
+  })
   it('mapea campos POINT en WS cobro_qr y deja defaults en 0/false si faltan', () => {
     const r1 = alMensajeQR(conCobro(), ws('cobro_qr', { ...JSON_POINT, requiere_accion: true, cancelacion_pendiente: true }))
     expect(r1.estado.cobro).toMatchObject({
