@@ -1,7 +1,7 @@
 // RF-06, RF-67 · T-DIS-02 (relevamiento completo, decisión 3 del Dueño): la tarjeta de la última venta muestra lo
 // recibido en efectivo y el vuelto, como el lienzo CajaVacia («Total $11.400 · pagó $15.700 en efectivo · 14:02»; lienzo 00f4).
 import { describe, expect, it } from 'vitest'
-import { textoUltimaVenta } from './ultimaVenta'
+import { estadoFacturaDespues, textoUltimaVenta } from './ultimaVenta'
 
 const base = { numeroTicket: 12, totalCentavos: 1_140_000, vueltoCentavos: 0, tuvoEfectivo: false }
 
@@ -42,5 +42,23 @@ describe('textoUltimaVenta', () => {
   it('sin efectivo: la venta cobrada con el total', () => {
     const t = textoUltimaVenta(base, '14:02')
     expect(t).toEqual({ rotulo: 'Venta 12 cobrada', importeCentavos: 1_140_000, detalle: 'Total $11.400 · 14:02' })
+  })
+})
+
+// RF-55, RN-04 (AUD-I28): renglón «Factura C» de «Después de cobrar».
+describe('estadoFacturaDespues', () => {
+  const saliendo = { tono: 'espera', texto: 'Saliendo: se imprime sola en unos segundos' }
+
+  it('sin comprobante al terminar la espera no dice que no salió: puede salir sola más tarde', () => {
+    expect(estadoFacturaDespues(null, false)).toEqual(saliendo)
+    expect(estadoFacturaDespues(null, true)).toEqual({ tono: 'atencion', texto: 'Todavía no salió: mirala en Facturas' })
+  })
+
+  it('con comprobante dice cómo va', () => {
+    const pendiente = { estado: 'PendienteCAE', puntoVenta: 3, numero: null } as const
+    expect(estadoFacturaDespues(pendiente, false)).toEqual(saliendo)
+    expect(estadoFacturaDespues(pendiente, true)).toEqual({ tono: 'espera', texto: 'En trámite: sale sola cuando ARCA responda' })
+    expect(estadoFacturaDespues({ ...pendiente, estado: 'RechazadaARCA' }, true)).toEqual({ tono: 'error', texto: 'Rechazada: resolvela en Facturas' })
+    expect(estadoFacturaDespues({ estado: 'FacturadaCAE', puntoVenta: 3, numero: 1913 }, true)).toEqual({ tono: 'listo', texto: 'Factura C 00003-00001913 · lista' })
   })
 })

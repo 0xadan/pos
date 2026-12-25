@@ -1,7 +1,9 @@
 // Textos de la tarjeta de la última venta (caja vacía, lienzo CajaVacia; T-DIS-02, decisión 3 del
 // relevamiento completo). Con efectivo, el protagonista es el vuelto y el renglón dice lo recibido.
 import { textoVentaCobrada } from './cobroQR'
+import type { ComprobanteVenta } from './comprobantesApi'
 import { formatearPantalla } from './dinero'
+import { numeroComprobante } from './ventasLista'
 
 export interface DatosUltimaVenta {
   numeroTicket: number | null
@@ -49,4 +51,22 @@ export function textoUltimaVenta(u: DatosUltimaVenta, hora: string): TextoUltima
 export function textoResumenUltima(u: DatosUltimaVenta): string {
   if (u.soloEfectivo === true) return u.vueltoCentavos > 0 ? `Efectivo · vuelto ${formatearPantalla(u.vueltoCentavos)}` : 'Efectivo'
   return u.tuvoEfectivo ? 'Con efectivo' : 'Sin efectivo'
+}
+
+/**
+ * Renglón «Factura C» de «Después de cobrar» (RF-55). `terminado`: ya no se vuelve a preguntar. Sin comprobante no es
+ * que no va a salir: el pedido puede estar esperando (elegir la transferencia, el punto de venta) y salir solo después.
+ */
+export function estadoFacturaDespues(
+  factura: Pick<ComprobanteVenta, 'estado' | 'puntoVenta' | 'numero'> | null,
+  terminado: boolean,
+): { tono: 'listo' | 'atencion' | 'error' | 'espera'; texto: string } {
+  const saliendo = { tono: 'espera', texto: 'Saliendo: se imprime sola en unos segundos' } as const
+  if (factura === null) return terminado ? { tono: 'atencion', texto: 'Todavía no salió: mirala en Facturas' } : saliendo
+  if (factura.estado === 'RechazadaARCA') return { tono: 'error', texto: 'Rechazada: resolvela en Facturas' }
+  if (factura.estado !== 'PendienteCAE') {
+    const numero = factura.numero !== null ? numeroComprobante(factura.puntoVenta, factura.numero) : ''
+    return { tono: 'listo', texto: `Factura C ${numero} · lista` }
+  }
+  return terminado ? { tono: 'espera', texto: 'En trámite: sale sola cuando ARCA responda' } : saliendo
 }
