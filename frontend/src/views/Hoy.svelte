@@ -1,7 +1,7 @@
 <script lang="ts">
   // «Hoy» (#/hoy; I-Hoy, I-Hoy-bloque-sin-cargar): lo primero que ve el Dueño (el Cajero no la ve, RN-21). Arriba, cuatro
   // números del día; abajo, lo que hay que resolver y tener en cuenta, cómo viene la semana, lo más vendido, los pagos
-  // y qué reponer. Solo lee. Cada bloque carga por su cuenta: si uno falla lo dice, ofrece probar de nuevo y los demás
+  // y qué reponer. Solo lee, salvo «Ya lo saqué» y «No facturé nada afuera». Cada bloque carga por su cuenta: si uno falla lo dice, ofrece probar de nuevo y los demás
   // siguen.
   import { onMount } from 'svelte'
   import { conexion } from '../stores/conexion.svelte'
@@ -16,6 +16,7 @@
   import type { AvisoPago } from '../lib/agendaApi'
   import { ALTOS_BARRA, ANCHOS_BARRA, pasoBarra } from '../lib/barras'
   import { crearClienteCaja } from '../lib/cajaApi'
+  import { crearClienteCarteles, type AvisoCartel } from '../lib/cartelesApi'
   import PinEnVentana from '../components/base/PinEnVentana.svelte'
   import Ventana from '../components/base/Ventana.svelte'
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
@@ -24,6 +25,7 @@
   import { hrefGestion } from '../lib/gestion'
   import {
     accionDeAviso,
+    avisosDeCartel,
     partirAvisoHoy,
     cierraLosDomingos,
     cobradoSinEfectivo,
@@ -54,6 +56,7 @@
 
   const hoy = hoyLocal()
   const informes = crearClienteInformes(api)
+  const clienteCarteles = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
   const unDia = { desde: hoy, hasta: hoy }
   const previo = periodoAnterior(unDia)
 
@@ -63,7 +66,7 @@
   }
 
   /** Cada bloque que puede fallar y volver a pedirse solo. */
-  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'semana' | 'reponer' | 'pagos'
+  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'carteles' | 'semana' | 'reponer' | 'pagos'
   let errores = $state<Partial<Record<Bloque, string>>>({})
 
   let hoyInforme = $state<InformeVentas | null>(null)
@@ -84,6 +87,9 @@
   let semana = $state<InformeVentas | null>(null)
   let avisos = $state<AvisoSalud[] | null>(null)
   let avisosPago = $state<AvisoPago[]>([])
+  let carteles = $state<AvisoCartel[] | null>(null)
+  let sacando = $state(false)
+  let errorCartel = $state<string | null>(null)
   let reponer = $state<ReturnType<typeof paraReponer> | null>(null)
   let pagos = $state<FilaPago[] | null>(null)
   let actualizado = $state('')
@@ -113,6 +119,8 @@
     testid: string
     /** El CUIT que se puede marcar con «No facturé nada afuera». */
     cuitSinAfuera?: string | null
+    /** «Ya lo saqué»: de qué ofertas es el cartel (RF-16). */
+    cartel?: { boton: string; ofertaIds: number[] }
   }
 
   // El orden de la lámina; lo que no está dibujado va al final.
@@ -144,6 +152,8 @@
         testid: 'hoy-aviso',
       })
     }
+    // Los carteles van al final: después de la plata y las facturas (propuesta 0134).
+    lista.push(...avisosDeCartel(carteles ?? [], hoy).map(({ clave, titulo, detalle, boton, ofertaIds }) => ({ clave, titulo, detalle, accion: null, testid: 'hoy-aviso-cartel', cartel: { boton, ofertaIds } })))
     return lista.sort((a, b) => orden(a) - orden(b))
   })
   const enCuenta = $derived.by((): Renglon[] => {
@@ -202,9 +212,23 @@
       pedir('avisos', () => crearClienteSalud(api).avisos(), (r) => (avisos = r))
       void pagosAvisos.cargar().then(() => (avisosPago = [...pagosAvisos.avisos]), () => {})
     },
+    carteles: () => pedir('carteles', () => clienteCarteles.colgados(), (r) => (carteles = r)),
     semana: () => pedir('semana', () => informes.ventas({ desde: restarDias(hoy, 13), hasta: hoy }), (r) => (semana = r)),
     reponer: () => pedir('reponer', () => crearClienteReposicion(api).reposicion({ dias: 7 }), (r) => (reponer = paraReponer(r))),
     pagos: () => pedir('pagos', () => clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r))),
+  }
+
+  /** «Ya lo saqué»: sin PIN; la respuesta trae los avisos que quedan. */
+  function sacarCartel(ofertaIds: number[]): void {
+    if (sacando) return
+    sacando = true
+    errorCartel = null
+    pedir(
+      'carteles',
+      () => clienteCarteles.sacados(ofertaIds).finally(() => (sacando = false)),
+      (r) => (carteles = r),
+      (e) => (errorCartel = mensaje(e)),
+    )
   }
 
   let nadaAfuera = $state<string | null>(null)
@@ -268,6 +292,7 @@
     for (const p of Object.values(PEDIDOS)) p()
     sinTurnoAlPedir = false
     errorCajon = null
+    errorCartel = null
     void turno.cargar()
     void cobrosRecibidos.cargar()
   }
@@ -320,6 +345,10 @@
         {#if a.accion}<Boton tamano="encabezado" href={a.accion.href}>{a.accion.rotulo}</Boton>{/if}
         {#if a.cuitSinAfuera}
           <Boton tamano="encabezado" data-testid="hoy-nada-afuera" onclick={() => abrirNadaAfuera(a.cuitSinAfuera!)}>No facturé nada afuera</Boton>
+        {/if}
+        {#if a.cartel}
+          {@const { boton, ofertaIds } = a.cartel}
+          <Boton tamano="encabezado" disabled={sacando} data-testid="hoy-cartel-sacado" onclick={() => sacarCartel(ofertaIds)}>{boton}</Boton>
         {/if}
       </div>
     </div>
@@ -421,9 +450,10 @@
 <div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_23.75rem] xl:overflow-visible">
   <div class="flex flex-col gap-3 xl:min-h-0 xl:overflow-y-auto" data-testid="hoy-avisos">
     <Panel titulo="Hay que resolver{resolver.length > 0 ? ` · ${resolver.length}` : ''}" class="shrink-0" claseCuerpo="flex flex-col px-3 py-2">
-      {#if errores.avisos}
-        {@render falla('los avisos', 'hoy-avisos-error', ['avisos'])}
-      {:else if avisos !== null && resolver.length === 0}
+      {#if errorCartel}<Aviso tipo="error" rol="alert" titulo={errorCartel} testid="hoy-cartel-error" />{/if}
+      {#if errores.avisos || errores.carteles}
+        {@render falla('los avisos', 'hoy-avisos-error', (['avisos', 'carteles'] as const).filter((b) => errores[b]))}
+      {:else if avisos !== null && carteles !== null && resolver.length === 0}
         <p class="m-0 flex items-center gap-1.5 py-1.5 font-semibold text-listo" data-testid="hoy-nada-que-resolver"><Icono nombre="listo" tamano={16} />No hay nada para resolver.</p>
       {/if}
       {@render renglones(resolver, 'error')}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Tira de estante para la Epson de 80 mm: 150 × 72 mm (verdulería, 2x1, combo) o 180 × 72 mm (tira larga).
+  // Tira de estante para la Epson de 80 mm: 150 × 72 mm (estante, verdulería, 2x1, combo) o 180 × 72 mm (tira larga).
   // Sale girada: el papel de 72 mm queda como alto. Copia de `Cartel80Horizontal2` (tiras) y `Cartel80Tira`
   // del lienzo, con los textos y números de `Partes` (RF-16, ADR 0068). La pantalla no calcula plata.
   import Dibujo from './Dibujo.svelte'
@@ -9,16 +9,20 @@
 
   interface Props {
     partes: Partes
-    /** `verduleria`, `dos_por_uno`, `combo` o `tira` (claves de `Partes.modelos.tira`). */
+    /** `estante`, `verduleria`, `dos_por_uno`, `combo` o `tira` (claves de `Partes.modelos.tira`). */
     modelo: string
   }
   let { partes, modelo }: Props = $props()
 
   const H = 72
 
-  function verduleria(d: DatosCartel, p: Partes): { w: number; els: El[] } {
-    const o: El[] = [R(0, 0, 48, H), T(24, 22, 'HOY EN', 4, { a: 'middle', fill: BLANCO, ls: 0.6 }), T(24, 33, 'VERDULERÍA', 6.2, { a: 'middle', fill: BLANCO, maxw: 42 })]
-    o.push(L(8, 39, 40, 39, 0.6, BLANCO), T(24, 48, diaYFecha(p.vigencia), 3.6, { a: 'middle', fill: BLANCO, ls: 0.3, maxw: 42 }))
+  const HOY_EN_VERDULERIA = [T(24, 22, 'HOY EN', 4, { a: 'middle', fill: BLANCO, ls: 0.6 }), T(24, 33, 'VERDULERÍA', 6.2, { a: 'middle', fill: BLANCO, maxw: 42 })]
+  const OFERTA = [T(24, 31, 'OFERTA', 9, { a: 'middle', fill: BLANCO, maxw: 42 })]
+
+  /** Oferta de precio: «Estante» y «Verdulería» solo cambian la columna negra (propuesta 0134). La fecha sola se lee bien con «HOY»; con «OFERTA» va la vigencia entera. */
+  function dePrecio(d: DatosCartel, titulo: El[], vigencia: El): { w: number; els: El[] } {
+    const o: El[] = [R(0, 0, 48, H), ...titulo]
+    o.push(L(8, 39, 40, 39, 0.6, BLANCO), vigencia)
     o.push(T(54, 17, d.nombre, 7, { maxw: 90 }))
     if (d.antesTexto) o.push(...tach(54, 25.5, `Antes ${d.antesTexto} ${d.unidad}`, 3.6))
     if (d.precio) o.push(...precio(146, 55, d.precio.entero, d.precio.centavos, 26, 88).els, T(146, 64.5, d.unidad.toUpperCase(), 3.4, { a: 'end', ls: 0.5 }))
@@ -80,8 +84,10 @@
   const dibujo = $derived.by(() => {
     const d = datosCartel(partes)
     switch (modelo) {
+      case 'estante':
+        return dePrecio(d, OFERTA, T(24, 48, d.vigenciaTexto, 3, { a: 'middle', fill: BLANCO, maxw: 42 }))
       case 'verduleria':
-        return verduleria(d, partes)
+        return dePrecio(d, HOY_EN_VERDULERIA, T(24, 48, diaYFecha(partes.vigencia), 3.6, { a: 'middle', fill: BLANCO, ls: 0.3, maxw: 42 }))
       case 'dos_por_uno':
         return dosPorUno(d)
       case 'combo':

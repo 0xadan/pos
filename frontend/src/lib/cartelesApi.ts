@@ -95,6 +95,16 @@ export interface Cartel {
   mensaje?: string
 }
 
+/** Una oferta terminada con un cartel impreso que no se marcó como sacado (RF-16, ADR 0119). */
+export interface AvisoCartel {
+  oferta_id: number
+  titulo: string
+  impreso_en: string
+  termino_en: string
+  /** Último día de la oferta en Buenos Aires, AAAA-MM-DD. */
+  termino_dia: string
+}
+
 export interface OpcionesImprimir {
   copias: number
   /** Ausente = la «Lista de ofertas» (la version es la de `vigentes()`). */
@@ -121,6 +131,10 @@ export interface ClienteCarteles {
   /** Reintenta un cartel pendiente: recalcula la versión; 409 `cartel_desactualizado` o `oferta_no_imprimible` solo se descartan. */
   reintentar(id: number): Promise<Cartel>
   descartar(id: number): Promise<void>
+  /** Avisos «Sacá el cartel de…» (solo el Dueño). */
+  colgados(): Promise<AvisoCartel[]>
+  /** «Ya lo saqué»: devuelve los avisos que quedan. Repetirlo no cambia nada. */
+  sacados(ofertaIds: number[]): Promise<AvisoCartel[]>
 }
 
 export const MENSAJE_CARTEL_DESACTUALIZADO = 'La oferta cambió. Revisá el cartel.'
@@ -157,6 +171,8 @@ export function crearClienteCarteles(api: Api, fetchFn: typeof fetch): ClienteCa
     async descartar(id) {
       await api.pedir<unknown>('POST', `/api/carteles/${id}/descartar`)
     },
+    colgados: async () => (await api.pedir<{ avisos: AvisoCartel[] }>('GET', '/api/ofertas/carteles/colgados')).avisos,
+    sacados: async (ids) => (await api.pedir<{ avisos: AvisoCartel[] }>('POST', '/api/ofertas/carteles/sacados', { oferta_ids: ids })).avisos,
     async pdf(porHoja, imagenes) {
       const cuerpo = {
         por_hoja: porHoja,
