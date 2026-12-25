@@ -330,6 +330,11 @@ type Repositorio interface {
 	// ListarReposicion: ventas netas (cantidad - devuelto) × pack de ventas Confirmada o DevueltaParcial
 	// de la ventana, por producto activo NORMAL o PESABLE; orden vendido, tickets, nombre, id.
 	ListarReposicion(ctx context.Context, q db.Ejecutor, f FiltroReposicion) ([]FilaReposicion, error)
+	// «Se acabó» (T-NUE-136, RF-18). ListarFaltantes: la marca vigente de cada producto (productoID 0 = todos), de la más
+	// nueva a la más vieja. QuitarFaltante cierra las del producto; sin marcas no hace nada.
+	ListarFaltantes(ctx context.Context, q db.Ejecutor, productoID int64, ahora time.Time) ([]dominio.Faltante, error)
+	InsertarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
+	QuitarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
 	// LeerPedido trae cabecera y renglones (con el último costo del producto); dominio.ErrNoExiste si no está.
 	LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (dominio.Pedido, error)
 	ListarPedidos(ctx context.Context, q db.Ejecutor, f FiltroPedidos) ([]dominio.ResumenPedido, error)
