@@ -2,8 +2,9 @@
 // Puro, sin DOM. RF-21, RF-44, RF-71, RN-22. Los importes y el saldo corrido los calcula el
 // backend (centavos enteros); acá solo se suman para las tarjetas de resumen y se les da formato.
 import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, MAX_IMPORTE_CENTAVOS, parsearCentavos } from './dinero'
 import { insigniaCliente } from './iniciales'
+import { sinComaFinal } from './montoEntrada'
 import { numeroVentaCorto } from './ventasLista'
 
 export type TonoInsigniaSaldo = 'exito' | 'aviso' | 'error'
@@ -83,10 +84,62 @@ export function textoMovimiento(m: MovimientoCC): string {
       base = 'Saldo inicial'
       break
     case 'AJUSTE':
-      base = m.montoCentavos < 0 && venta !== null ? con('Devolución') : 'Ajuste'
+      base = m.correccionDeudaInicial ? 'Corrección de la deuda inicial' : m.montoCentavos < 0 && venta !== null ? con('Devolución') : 'Ajuste'
       break
   }
   return m.nota ? `${base} · ${m.nota}` : base
+}
+
+// --- Corregir la deuda inicial (RF-21, RN-01; propuesta 0123, ADR 0120) ---
+
+/** Letras que admite el motivo de la corrección (la misma cuenta que el backend). */
+export const MAX_MOTIVO_CORRECCION = 120
+
+export interface ResumenCorreccionDeuda {
+  texto: string
+  /** Ya había pagado más que la deuda corregida. */
+  aviso: { titulo: string; texto?: string } | null
+}
+
+/** Lo que se ve antes de guardar: «Se descuentan $45.000. Juan va a deber $5.000.» y, si ya pagó de más, el aviso. */
+export function resumenCorreccionDeuda(
+  c: Pick<Cliente, 'nombre' | 'saldoCentavos'>,
+  anteriorCentavos: number,
+  nuevaCentavos: number,
+  pagadaCentavos: number,
+): ResumenCorreccionDeuda {
+  const diferencia = nuevaCentavos - anteriorCentavos
+  const saldo = c.saldoCentavos + diferencia
+  const cambio = diferencia < 0 ? `Se descuentan ${formatearPantalla(-diferencia)}.` : `Se agregan ${formatearPantalla(diferencia)}.`
+  const queda =
+    saldo > 0 ? `va a deber ${formatearPantalla(saldo)}` : saldo === 0 ? 'va a quedar al día' : `va a quedar con ${formatearPantalla(-saldo)} a favor`
+  const deMas = pagadaCentavos - nuevaCentavos
+  return {
+    texto: `${cambio} ${c.nombre} ${queda}.`,
+    aviso:
+      deMas > 0
+        ? {
+            titulo: `Ya pagó ${formatearPantalla(pagadaCentavos)} de esta deuda: le quedan ${formatearPantalla(deMas)} a favor.`,
+            // Tiene compras sin pagar: lo que queda a favor las baja (RN-01) y el saldo final no es ese.
+            ...(saldo > -deMas ? { texto: 'Se descuentan de lo que compró.' } : {}),
+          }
+        : null,
+  }
+}
+
+export type CorreccionDeudaValidada = { ok: true; nuevaCentavos: number; motivo: string } | { ok: false; campo: 'monto' | 'motivo'; error: string }
+
+/** Lo escrito en la ventana. El backend valida lo mismo. */
+export function validarCorreccionDeuda(monto: string, motivo: string, anteriorCentavos: number, fiadoHabilitado: boolean): CorreccionDeudaValidada {
+  const mal = (campo: 'monto' | 'motivo', error: string): CorreccionDeudaValidada => ({ ok: false, campo, error })
+  if (monto.trim() === '') return mal('monto', 'Escribí cuánto debía de verdad.')
+  const nuevaCentavos = parsearCentavos(sinComaFinal(monto))
+  if (nuevaCentavos === null || nuevaCentavos > MAX_IMPORTE_CENTAVOS) return mal('monto', 'La deuda inicial tiene que estar entre $0 y $100.000.000.')
+  if (nuevaCentavos === anteriorCentavos) return mal('monto', 'Ese es el monto que ya figura.')
+  if (nuevaCentavos > anteriorCentavos && !fiadoHabilitado) return mal('monto', 'Con el fiado apagado solo se puede bajar.')
+  const m = motivo.trim()
+  if (m === '') return mal('motivo', 'Escribí el motivo.')
+  return { ok: true, nuevaCentavos, motivo: m }
 }
 
 /** Columnas Compra / Pago / Saldo (4.6): lo que suma va en Compra, lo que resta en Pago; el saldo es el del backend. */

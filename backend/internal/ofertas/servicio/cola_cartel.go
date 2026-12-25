@@ -76,6 +76,7 @@ type NuevaFilaCartel struct {
 // RepositorioCartel persiste cola_cartel. Todo corre en el ejecutor de quien llama.
 type RepositorioCartel interface {
 	RepositorioModelosFijos
+	RepositorioCartelColgado
 	InsertarCartel(ctx context.Context, q db.Ejecutor, f NuevaFilaCartel, ahora time.Time) (int64, error)
 	ContarPendientesCartel(ctx context.Context, q db.Ejecutor) (int, error)
 	PendientePorHuella(ctx context.Context, q db.Ejecutor, huella string) (FilaCartel, bool, error)
@@ -347,6 +348,9 @@ func (s *Servicio) imprimirCopias(ctx context.Context, f FilaCartel, mapa *raste
 			slog.Warn("carteles: la impresora falló", "cartel", f.ID, "error", err)
 			return s.cartelLeido(ctx, f.ID, mensajeSinRespuesta)
 		}
+		if i == 0 { // con una copia entera ya hay cartel colgado, aunque después se corte (ADR 0119)
+			s.anotarImpresos(ctx, f.OfertaID)
+		}
 	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error { return repo.MarcarImpresaCartel(ctx, tx, f.ID, s.ahora()) })
 	if err != nil {
@@ -501,5 +505,10 @@ func (s *Servicio) CartelesPDF(ctx context.Context, porHoja int, imagenes []Imag
 	if err != nil {
 		return nil, fmt.Errorf("armar el PDF de carteles: %w", err)
 	}
+	ofertas := make([]*int64, 0, len(imagenes))
+	for _, im := range imagenes {
+		ofertas = append(ofertas, im.OfertaID)
+	}
+	s.anotarImpresos(ctx, ofertas...) // no se sabe si lo imprime: cuenta igual (propuesta 0134)
 	return b, nil
 }

@@ -91,6 +91,7 @@
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
   import { descarteEspera } from '../stores/descarteEspera.svelte'
+  import { hoyLocal } from '../lib/fecha'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
@@ -512,6 +513,24 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   $effect(() => {
     if (!modales.consultarVentasAbierto) ventaPedida = null
   })
+
+  // «Ver la venta» del aviso de cuotas (T-NUE-131): el aviso puede ser de otro día; el día sale de la venta.
+  async function verVentaDeAviso(ventaId: number): Promise<void> {
+    if (modales.abierto) return
+    try {
+      const { venta } = await devolucionesApi.detalleVenta(ventaId)
+      if (modales.abierto) return
+      if (!['Confirmada', 'DevueltaParcial', 'Anulada'].includes(venta.estado)) {
+        modales.avisoCaja = 'Esa venta todavía no se terminó de cobrar.'
+        return
+      }
+      ventaPedida = { ventaId, dia: hoyLocal(new Date(venta.fechaHora)) }
+      modales.abrirModalConsultarVentas()
+    } catch (e) {
+      audio.error()
+      modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+  }
 
   // Otra pantalla guardó la Configuración: se releen los features (T-PC1-24).
   let avisoPrevio = avisos.configuracion
@@ -1174,6 +1193,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       avisosCuenta={turno.estado.carga === 'abierto' ? esperasCuenta.avisos : []}
       onAbrirCuenta={(id) => void ops.abrirModalCobroCC(id)}
       onCerrarCuenta={(id) => { esperasCuenta.cerrar(id); enfocarCampo() }}
+      avisosCuotas={cobroQR.estado.avisosCuotas}
+      ventaAbiertaId={ticket.estado.venta?.id ?? null}
+      onVerVentaCuotas={(id) => void verVentaDeAviso(id)}
+      onCerrarCuotas={(id) => { void cobro.entenderPagoQR(id); enfocarCampo() }}
       {resumenTope}
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
@@ -1589,6 +1612,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onCampoTextoChange={(v) => (cobro.enCampoTexto = v)}
     onConfirmarCobro={cobro.alConfirmarCobro}
     onCancelar={cobro.cerrarModalCobro}
+    onPartesDevueltas={() => cobro.leerCobroQR()}
     onLimpiarError={() => ticket.limpiarError()}
     qrIntegrado={cobro.qrIntegrado}
     pointIntegrado={cobro.pointIntegrado}

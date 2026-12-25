@@ -533,6 +533,7 @@ type resolucionPago struct {
 	restante   dinero.Centavos
 	sinVenta   *PagoQRSinVenta
 	sinCobrar  *PagoQRSinCobrar
+	cuotas     *AvisoCuotas // Point pagado en otra cantidad de cuotas (CP-85)
 }
 
 // pagoLlegado es un pago aprobado que informó Mercado Pago para un intento (QR o Point). Todo
@@ -548,6 +549,8 @@ type pagoLlegado struct {
 	ordenID   string
 	recargo   dinero.Centavos // Point: recargo por cuotas que entra como AJUSTE al aprobar
 	cuotas    int
+	// cuotasPagadas son las que informó la terminal (0: no las informó y no se comparan).
+	cuotasPagadas int
 }
 
 func (p pagoLlegado) viaPoint() bool { return esPoint(p.cur) }
@@ -616,6 +619,14 @@ func (s *Servicio) resolverPago(ctx context.Context, tx db.Ejecutor, p pagoLlega
 			}
 		}
 		rec.IDExterno, rec.Revisar, rec.Motivo = p.idExterno, false, ""
+		if p.viaPoint() && p.cuotasPagadas > 0 && rec.Cuotas > 0 && p.cuotasPagadas != rec.Cuotas {
+			rec.CuotasDistintas = true
+			aviso := vistaCuotas(cur, v, rec)
+			res.cuotas = &aviso
+			if err := s.auditarCuotas(ctx, tx, v, cur, aviso, p.idExterno); err != nil {
+				return res, err
+			}
+		}
 		if cubierto == total {
 			if err := s.confirmarIntegrado(ctx, tx, v, cur, rec); err != nil {
 				return res, err

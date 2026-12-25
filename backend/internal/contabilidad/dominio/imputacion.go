@@ -20,6 +20,8 @@ type DeudaCC struct {
 	// RefacturableCentavos: cargo facturado cuya «C» se anuló con Nota de Crédito; hasta este monto, un pago que se
 	// factura vuelve a facturarlo (ADR 0109).
 	RefacturableCentavos dinero.Centavos
+	// Inicial: es la deuda inicial o una corrección que la subió (ADR 0120).
+	Inicial bool
 }
 
 // AbonoCC es un abono nuevo (monto en positivo).

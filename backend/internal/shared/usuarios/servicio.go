@@ -23,15 +23,17 @@ const (
 	AccionPINRechazado        = "PIN_RECHAZADO"
 	AccionPINDuenoConfigurado = "PIN_DUENO_CONFIGURADO"
 	AccionPINDuenoCambiado    = "PIN_DUENO_CAMBIADO"
-	AccionUsuarioCreado       = "USUARIO_CREADO"
-	AccionUsuarioDesactivado  = "USUARIO_DESACTIVADO"
-	AccionUsuarioPINCambiado  = "USUARIO_PIN_CAMBIADO"
-	AccionUsuarioBloqueado    = "USUARIO_BLOQUEADO"
+	// AccionPINDuenoRestablecido: PIN nuevo con la frase de las copias, sin el PIN actual (ADR 0121).
+	AccionPINDuenoRestablecido = "PIN_DUENO_RESTABLECIDO"
+	AccionUsuarioCreado        = "USUARIO_CREADO"
+	AccionUsuarioDesactivado   = "USUARIO_DESACTIVADO"
+	AccionUsuarioPINCambiado   = "USUARIO_PIN_CAMBIADO"
+	AccionUsuarioBloqueado     = "USUARIO_BLOQUEADO"
 )
 
 // Acciones devuelve el catálogo de este paquete para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado,
+	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado, AccionPINDuenoRestablecido,
 		AccionUsuarioCreado, AccionUsuarioDesactivado, AccionUsuarioPINCambiado, AccionUsuarioBloqueado,
 		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado, AccionUsuarioReactivado}
 }

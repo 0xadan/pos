@@ -1,7 +1,7 @@
 // Lógica pura y cliente HTTP de cobros recibidos sin venta (RF-80, RN-23,
 // RNF-03, RNF-04, CP-51). Nunca lee ni expone datos personales del pagador.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
-import { comprobanteCobroDeJSON, motivoARevisarDeJSON, type CobroConFactura, type ComprobanteCobro, type MotivoARevisar } from './cobrosFacturacion'
+import { comprobanteCobroDeJSON, fiadosDeJSON, motivoARevisarDeJSON, type CobroConFactura, type ComprobanteCobro, type FiadoPosible, type MotivoARevisar } from './cobrosFacturacion'
 import { cuentaDeJSON, type CuentaCobro, type CuentaCobroJSON } from './cuentasApi'
 
 export type EstadoCobroRecibido = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
@@ -43,6 +43,8 @@ export interface CobroRecibido {
   pagoAnotado?: { fechaHora: string; cliente: string; montoCentavos: number }
   motivoARevisar?: MotivoARevisar | null
   tickets?: TicketEsperando[]
+  /** Clientes que deben justo ese monto, con un fiado ya facturado (motivo `fiado_facturado`). */
+  fiados?: FiadoPosible[]
   /** Plata que Mercado Pago devolvió de este cobro (ADR 0114); se omite en 0. */
   montoDevueltoCentavos?: number
 }
@@ -134,6 +136,8 @@ function extrasDeJSON(o: Record<string, unknown>): Partial<CobroRecibido> {
   }
   if (o.monto_devuelto_centavos !== undefined && o.monto_devuelto_centavos !== null) x.montoDevueltoCentavos = entero(o.monto_devuelto_centavos)
   if (Array.isArray(o.tickets) && o.tickets.length > 0) x.tickets = o.tickets.map(ticketDeJSON)
+  const fiados = fiadosDeJSON(o.fiados)
+  if (fiados.length > 0) x.fiados = fiados
   return x
 }
 

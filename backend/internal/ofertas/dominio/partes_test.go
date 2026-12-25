@@ -397,9 +397,9 @@ func TestModelosPorTipo(t *testing.T) {
 		solo80, tira, a4 []string
 		soloHoy          bool
 	}{
-		{"PRECIO con ahorro", precio(80000, 100000), ochenta(todos...), []string{"verduleria"}, []string{"precio", "porcentaje"}, false},
-		{"PRECIO sin ahorro: se apagan los que lo necesitan", precio(100000, 100000), ochenta(), []string{"verduleria"}, []string{"precio"}, false},
-		{"PRECIO con ahorro menor a 1 %", precio(995000, 1000000), ochenta(), []string{"verduleria"}, []string{"precio"}, false},
+		{"PRECIO con ahorro", precio(80000, 100000), ochenta(todos...), []string{"estante", "verduleria"}, []string{"precio", "porcentaje"}, false},
+		{"PRECIO sin ahorro: se apagan los que lo necesitan", precio(100000, 100000), ochenta(), []string{"estante", "verduleria"}, []string{"precio"}, false},
+		{"PRECIO con ahorro menor a 1 %", precio(995000, 1000000), ochenta(), []string{"estante", "verduleria"}, []string{"precio"}, false},
 		{"CANTIDAD 3 x $2.500 sobre $1.000: sin dos_por_uno", cant(3, 250000, 100000), ochenta(todos...), []string{}, []string{"precio", "porcentaje"}, false},
 		{"CANTIDAD 2 x precio normal: dos por uno", cant(2, 100000, 100000), ochenta(todos...), []string{"dos_por_uno"}, []string{"precio", "porcentaje", "dos_por_uno"}, false},
 		{"CANTIDAD 2 x un centavo menos que el normal: no es dos por uno", cant(2, 99999, 100000), ochenta(todos...), []string{}, []string{"precio", "porcentaje"}, false},
@@ -428,6 +428,12 @@ func TestModelosPorTipo(t *testing.T) {
 			}
 		})
 	}
+	// RF-16 (propuesta 0134): la tira de almacén va primera; «Verdulería» queda para elegirla.
+	t.Run("PRECIO: estante es la primera tira", func(t *testing.T) {
+		if m := armar(t, entrada(t, precio(80000, 100000))).Modelos; !slices.Equal(m.Tira, []string{"estante", "verduleria"}) {
+			t.Errorf("tira = %v; quiero estante y verduleria, en ese orden", m.Tira)
+		}
+	})
 	t.Run("solo_hoy y pesable en A4", func(t *testing.T) {
 		o := precio(80000, 100000)
 		e := entrada(t, o)

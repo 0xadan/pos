@@ -40,6 +40,9 @@ export function estadoVisualEspera(c: CobroQR, ahoraMs: number, destino: Destino
   const ver = (tono: TonoEspera, titulo: string, texto: string, destacado = ''): VisualEspera => ({ tono, titulo, texto, destacado })
   const fin = terminoSinPago(c)
   if (fin === 'Rechazado') {
+    if (c.cuotasRechazadas === true) {
+      return ver('error', `Mercado Pago rechazó el cobro en ${c.cuotas} cuotas`, 'No se cobró nada. Probá con otra cantidad u otro medio.')
+    }
     return c.medio === 'POINT'
       ? ver('error', 'El Point rechazó la tarjeta', 'No se cobró nada. Probá con otra tarjeta u otro medio.')
       : ver('error', 'Mercado Pago rechazó el pago', 'El cliente puede probar con otra tarjeta o cuenta.')

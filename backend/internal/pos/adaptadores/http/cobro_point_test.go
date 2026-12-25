@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -249,6 +250,51 @@ func TestAPICobroPoint_RF53_RN14(t *testing.T) {
 	if n := contar("SELECT count(*) FROM item_venta WHERE tipo = 'AJUSTE' AND importe_centavos = 150000"); n != 1 {
 		t.Fatalf("AJUSTE al confirmar = %d; quiero 1", n)
 	}
+
+	// CP-85 (T-NUE-131): pagado en otras cuotas. El aviso va en el GET y se cierra con /entendido.
+	tp.PagarEnCuotas(1)
+	escanear()
+	if s, resp := a.post(rutaPoint, cuerpo); s != http.StatusOK {
+		t.Fatalf("cobro en 3 cuotas = %d %s", s, resp)
+	}
+	r.Avanzar(10 * time.Second)
+	if s, resp := a.post(rutaQR+"/verificar", `{}`); s != http.StatusOK || !strings.Contains(string(resp), `"cuotas":3,"cuotas_pagadas":1`) {
+		t.Fatalf("verificar = %d %s; quiero cuotas 3 y pagadas 1", s, resp)
+	}
+	type avisoCuotas struct {
+		IntentoID int64 `json:"intento_id"`
+		VentaID   int64 `json:"venta_id"`
+		Elegidas  int   `json:"cuotas_elegidas"`
+		Pagadas   int   `json:"cuotas_pagadas"`
+		Recargo   int64 `json:"recargo_centavos"`
+		Mensaje   string
+		Detalle   string
+	}
+	leerAvisos := func(resp []byte) (sinVenta []any, out []avisoCuotas) {
+		t.Helper()
+		var v struct {
+			SinVenta []any         `json:"pagos_sin_venta"`
+			Avisos   []avisoCuotas `json:"avisos_cuotas"`
+		}
+		if err := json.Unmarshal(resp, &v); err != nil || v.SinVenta == nil || v.Avisos == nil {
+			t.Fatalf("respuesta = %s, %v; quiero los dos arreglos", resp, err)
+		}
+		return v.SinVenta, v.Avisos
+	}
+	_, resp = a.get(rutaQR)
+	sinVenta, avisos := leerAvisos(resp)
+	if len(sinVenta) != 0 || len(avisos) != 1 || avisos[0].VentaID == 0 || avisos[0].Elegidas != 3 || avisos[0].Pagadas != 1 ||
+		avisos[0].Recargo != 150_000 || avisos[0].Mensaje == "" || avisos[0].Detalle != "Se cobró un recargo de $1.500." {
+		t.Fatalf("GET = %s", resp)
+	}
+	if u := ws.ultimo("cobro_point_cuotas"); u["intento_id"] != float64(avisos[0].IntentoID) {
+		t.Fatalf("/ws = %v", u)
+	}
+	s, resp = a.post(rutaQR+"/entendido", fmt.Sprintf(`{"intento_id":%d}`, avisos[0].IntentoID))
+	if _, quedan := leerAvisos(resp); s != http.StatusOK || len(quedan) != 0 {
+		t.Fatalf("entendido = %d %s", s, resp)
+	}
+	tp.PagarEnCuotas(3)
 
 	// Nuevo ticket: falla red -> 3 verificar -> /cobro-qr/manual (RN-14) -> cobrar efectivo completo.
 	escanear()

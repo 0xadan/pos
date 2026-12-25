@@ -47,12 +47,19 @@ describe('rótulos de acción', () => {
   it('un código sin rótulo sale con guiones a espacios y mayúscula inicial', () => {
     expect(rotuloAccion('ALGO_NUEVO_RARO')).toBe('Algo nuevo raro')
   })
+  it('RF-26 RN-21: el PIN puesto con la frase tiene su nombre (0126)', () => {
+    expect(rotuloAccion('PIN_DUENO_RESTABLECIDO')).toBe('PIN del Dueño restablecido con la frase')
+  })
   it('RF-93 RN-21: las cinco acciones de grupos de precio tienen rótulo propio', () => {
     const grupos = Object.keys(ROTULOS_ACCION).filter((c) => c.startsWith('GRUPO_PRECIO_'))
     expect(grupos.sort()).toEqual(['GRUPO_PRECIO_BORRADO', 'GRUPO_PRECIO_CREADO', 'GRUPO_PRECIO_PRODUCTO_SACADO', 'GRUPO_PRECIO_PRODUCTO_SUMADO', 'GRUPO_PRECIO_RENOMBRADO'])
     expect(rotuloAccion('GRUPO_PRECIO_PRODUCTO_SUMADO')).toBe('Producto sumado a un grupo')
   })
+  it('RN-21: corregir la deuda inicial tiene rótulo propio', () => {
+    expect(ROTULOS_ACCION.DEUDA_INICIAL_CORREGIDA).toBe('Deuda inicial corregida')
+  })
   it('el catálogo completo (~45) tiene rótulo propio y sin guiones bajos', () => {
+    expect(ROTULOS_ACCION.CUOTAS_DISTINTAS).toBe('Cuotas distintas a las elegidas') // RN-21, T-NUE-131
     expect(Object.keys(ROTULOS_ACCION).length).toBeGreaterThanOrEqual(45)
     for (const r of Object.values(ROTULOS_ACCION)) expect(r).not.toMatch(/_/)
   })

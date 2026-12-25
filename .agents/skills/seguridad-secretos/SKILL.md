@@ -1,6 +1,6 @@
 ---
 name: seguridad-secretos
-description: Seguridad del POS — clave de datos local de 256 bits y cifrado AES-256-GCM de secretos, frase del Dueño con Argon2id solo para backups, PIN con Argon2id y verificación reutilizable "requiere PIN", tabla de acciones sensibles RN-21 con LOG_AUDITORIA de solo agregado, filtro de slog que nunca escribe secretos, API sin secretos, permisos de archivos y backend solo en 127.0.0.1. Usala al tocar cripto, usuarios, PIN, auditoría, logs, configuración o instalación.
+description: Seguridad del POS — clave de datos local de 256 bits y cifrado AES-256-GCM de secretos, frase del Dueño con Argon2id para los backups y para poner un PIN nuevo por terminal, PIN con Argon2id y verificación reutilizable "requiere PIN", tabla de acciones sensibles RN-21 con LOG_AUDITORIA de solo agregado, filtro de slog que nunca escribe secretos, API sin secretos, permisos de archivos y backend solo en 127.0.0.1. Usala al tocar cripto, usuarios, PIN, auditoría, logs, configuración o instalación.
 ---
 
 # Seguridad, secretos, PIN y auditoría
@@ -12,8 +12,8 @@ Fuentes: `CLAUDE.md`, RNF-04, RF-26, RF-46, RN-21, 13, T-PC1-04.
 | :--- | :--- | :--- |
 | Qué es | 32 bytes aleatorios (`crypto/rand`) | texto que el Dueño guarda fuera de la PC |
 | Dónde | `/var/lib/pos/secretos/clave-datos`, `0600`, carpeta `0700`, dueño `pos` (`systemd-creds` si está) | en ningún lado del sistema; se guarda solo la clave que sale de ella, cifrada con la clave de datos (AAD `backup.clave_frase`, ADR 0063) |
-| Para qué | cifrar certificados, tokens, credenciales → el servicio arranca solo tras un corte | Argon2id → clave que cifra backups y **envuelve la clave de datos** dentro del backup |
-| Cuándo se pide | nunca | al cargarla (dos veces, con PIN) y al restaurar; el Cierre Z no la pide |
+| Para qué | cifrar certificados, tokens, credenciales → el servicio arranca solo tras un corte | Argon2id → clave que cifra backups y **envuelve la clave de datos** dentro del backup; también permite poner un PIN nuevo del Dueño (ADR 0121) |
+| Cuándo se pide | nunca | al cargarla (dos veces, con PIN), al restaurar y en `dueno-pin restablecer` (solo por terminal, nunca por la API); el Cierre Z no la pide |
 Rutas configurables; en pruebas, `t.TempDir()`. Verificar permisos al arrancar (avisar si son más abiertos).
 
 ## AES-256-GCM

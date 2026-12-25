@@ -139,6 +139,8 @@ type CobroRecibido struct {
 	RetenidoPor []int64
 	// Tickets son esos tickets, para mostrarlos (solo lectura).
 	Tickets []TicketEsperando
+	// Fiados son los clientes que deben justo este monto de algo ya facturado (motivo fiado_facturado). Solo lectura.
+	Fiados []FiadoPosible
 }
 
 // TicketEsperando es un ticket sin cobrar (en espera o abierto en la caja) cuyo total coincide con un cobro que llegó.

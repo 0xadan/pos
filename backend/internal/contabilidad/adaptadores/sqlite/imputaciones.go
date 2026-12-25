@@ -34,7 +34,8 @@ func (*Repositorio) DeudasConSaldo(ctx context.Context, q db.Ejecutor, clienteID
 	filas, err := q.QueryContext(ctx, `SELECT m.id, m.tipo, m.monto_centavos, m.facturado,
 			COALESCE(SUM(i.monto_centavos), 0), COALESCE(SUM(CASE WHEN i.facturable = 1 THEN i.monto_centavos ELSE 0 END), 0),
 			CASE WHEN m.tipo = 'CARGO' AND m.facturado = 1 THEN
-				max(COALESCE((SELECT v.monto_centavos FROM venta_refacturable v WHERE v.venta_id = m.venta_id), 0), 0) ELSE 0 END
+				max(COALESCE((SELECT v.monto_centavos FROM venta_refacturable v WHERE v.venta_id = m.venta_id), 0), 0) ELSE 0 END,
+			m.tipo = 'SALDO_INICIAL' OR EXISTS (SELECT 1 FROM correccion_deuda_inicial k WHERE k.movimiento_id = m.id)
 		FROM movimiento_cc m LEFT JOIN imputacion_cc i ON i.cargo_movimiento_id = m.id
 		WHERE m.cliente_id = ? AND m.monto_centavos > 0
 		GROUP BY m.id ORDER BY m.fecha_hora, m.id`, clienteID)
@@ -48,7 +49,7 @@ func (*Repositorio) DeudasConSaldo(ctx context.Context, q db.Ejecutor, clienteID
 		var tipo string
 		var monto, imp, impFact, refact int64
 		var fact int
-		if err := filas.Scan(&d.MovimientoID, &tipo, &monto, &fact, &imp, &impFact, &refact); err != nil {
+		if err := filas.Scan(&d.MovimientoID, &tipo, &monto, &fact, &imp, &impFact, &refact, &d.Inicial); err != nil {
 			return nil, err
 		}
 		d.Tipo, d.MontoCentavos, d.Facturado = dominio.TipoMovimientoCC(tipo), dinero.Centavos(monto), fact == 1

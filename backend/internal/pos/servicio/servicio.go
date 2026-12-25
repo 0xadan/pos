@@ -34,6 +34,7 @@ const (
 	AccionCajonAbierto         = dominio.AuditoriaCajonAbierto
 	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
 	AccionCobroPointManual     = "COBRO_POINT_MANUAL"
+	AccionCuotasDistintas      = "CUOTAS_DISTINTAS"
 	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"
 	AccionPagoQRNoCoincide     = "PAGO_QR_NO_COINCIDE"
 	AccionCobroQRSinConfirmar  = "COBRO_QR_SIN_CONFIRMAR"
@@ -59,6 +60,7 @@ func Acciones() []string {
 		AccionCajonAbierto,
 		AccionCobroDigitalManual,
 		AccionCobroPointManual,
+		AccionCuotasDistintas,
 		AccionPagoQRSinVenta,
 		AccionPagoQRNoCoincide,
 		AccionCobroQRSinConfirmar,

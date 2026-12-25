@@ -50,6 +50,7 @@ const EN: Record<string, Medio[]> = {
   estrella: ['gondola', 'mostrador'],
   antes_ahora: ['gondola', 'mostrador'],
   cinta: ['gondola', 'mostrador'],
+  estante: ['estante'],
   verduleria: ['estante'],
   dos_por_uno: ['estante', 'vidriera'],
   combo: ['estante'],

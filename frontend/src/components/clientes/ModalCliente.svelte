@@ -27,13 +27,11 @@
     plazoGeneralDias?: number | null
     /** Con el fiado apagado no se carga saldo inicial (409). */
     fiadoHabilitado?: boolean
-    /** Edición: el saldo con el que se creó (se muestra, no se cambia). */
-    saldoInicialCentavos?: number
     /** Se guardó. */
     alGuardar: () => void
     alCerrar: () => void
   }
-  let { cliente, clientesApi, plazoGeneralDias = null, fiadoHabilitado = true, saldoInicialCentavos: saldoDeAlta = 0, alGuardar, alCerrar }: Props = $props()
+  let { cliente, clientesApi, plazoGeneralDias = null, fiadoHabilitado = true, alGuardar, alCerrar }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   const editando = cliente
@@ -46,8 +44,8 @@
   let tipoDoc = $state<'DNI' | 'CUIT'>(editando?.docNro?.length === 11 ? 'CUIT' : 'DNI')
   let plazo = $state(editando?.plazoDias != null ? String(editando.plazoDias) : '')
   let errorPlazo = $state<string | null>(null)
-  // svelte-ignore state_referenced_locally
-  let saldoInicial = $state(cliente ? centavosAEntrada(saldoDeAlta) : '')
+  /** Edición: la deuda inicial vigente; se muestra y se corrige desde la ficha (ADR 0120). */
+  let saldoInicial = $state(editando ? centavosAEntrada(editando.deudaInicialCentavos ?? 0) : '')
   let error = $state<string | null>(null)
   let ocupado = $state(false)
   let campoNombre = $state<HTMLInputElement>()
@@ -233,7 +231,7 @@
       <p id="cli-plazo-error" data-testid="cli-plazo-error" role="alert" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{errorPlazo}</p>
     {/if}
     <p class="m-0 text-detalle text-tinta-suave">
-      Plazo vacío: usa el general{plazoGeneralDias === null ? '' : ` (${plazoGeneralDias} días)`}. El saldo inicial se carga una sola vez, al crear el cliente.
+      Plazo vacío: usa el general{plazoGeneralDias === null ? '' : ` (${plazoGeneralDias} días)`}. La deuda inicial se corrige desde la ficha del cliente.
     </p>
     {#if conPin}
       <div class="flex min-h-13 items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-detalle text-tinta-suave">

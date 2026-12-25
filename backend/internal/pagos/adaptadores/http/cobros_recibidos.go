@@ -36,6 +36,23 @@ type cobroRecibidoSalida struct {
 	VentaSugerida     *int64                  `json:"venta_sugerida,omitempty"`
 	PagoAnotado       *pagoAnotadoSalida      `json:"pago_anotado,omitempty"`
 	Tickets           []ticketEsperandoSalida `json:"tickets,omitempty"`
+	Fiados            []fiadoPosibleSalida    `json:"fiados,omitempty"`
+}
+
+// fiadoPosibleSalida es un cliente que debe justo ese monto de algo ya facturado (motivo fiado_facturado).
+type fiadoPosibleSalida struct {
+	ClienteID     int64  `json:"cliente_id"`
+	Cliente       string `json:"cliente"`
+	MontoCentavos int64  `json:"monto_centavos"`
+	SaldoCompleto bool   `json:"saldo_completo"`
+}
+
+func salidaFiados(lista []dominio.FiadoPosible) []fiadoPosibleSalida {
+	var out []fiadoPosibleSalida
+	for _, f := range lista {
+		out = append(out, fiadoPosibleSalida{ClienteID: f.ClienteID, Cliente: f.Cliente, MontoCentavos: int64(f.Monto), SaldoCompleto: f.SaldoCompleto})
+	}
+	return out
 }
 
 type ticketEsperandoSalida struct {
@@ -88,6 +105,7 @@ func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
 	tickets := salidaTickets(c.Tickets)
 	return cobroRecibidoSalida{
 		Tickets:       tickets,
+		Fiados:        salidaFiados(c.Fiados),
 		MontoDevuelto: int64(c.MontoDevuelto),
 		NombrePagador: c.NombrePagador, Medio: c.Medio, VentaFacturada: facturada, MarcadoPor: c.MarcadoPor,
 		VentaSugerida: c.VentaSugerida, PagoAnotado: anotado,
@@ -308,7 +326,7 @@ func responderPagoAnotado(w http.ResponseWriter, e *dominio.PagoAnotadoError) {
 			mensaje = d.Mensaje()
 		}
 		motivos = append(motivos, dudaSalida{Motivo: string(d.Motivo), Mensaje: d.Mensaje(), MontoDevuelto: int64(d.MontoDevuelto),
-			VentaNumeroTicket: d.VentaSugerida, Tickets: salidaTickets(d.Tickets)})
+			VentaNumeroTicket: d.VentaSugerida, Tickets: salidaTickets(d.Tickets), Fiados: salidaFiados(d.Fiados)})
 	}
 	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
 		"codigo": dominio.ErrCobroYaAnotado.Codigo, "mensaje": mensaje, "candidatos": salidaCandidatos(e.Candidatos), "motivos": motivos,
@@ -322,6 +340,7 @@ type dudaSalida struct {
 	MontoDevuelto     int64                   `json:"monto_devuelto_centavos,omitempty"`
 	VentaNumeroTicket *int64                  `json:"venta_numero_ticket,omitempty"`
 	Tickets           []ticketEsperandoSalida `json:"tickets,omitempty"`
+	Fiados            []fiadoPosibleSalida    `json:"fiados,omitempty"`
 }
 
 func salidaCandidatos(candidatos []dominio.CandidatoPagoAnotado) []candidatoPagoSalida {

@@ -61,6 +61,8 @@ export interface Oferta {
   sePisaCon?: SePisa[]
   /** Solo en el detalle. */
   ritmo?: Ritmo
+  /** Hay un cartel impreso que no se marcó como sacado, termine o no la oferta (RF-16). */
+  cartelColgado?: boolean
 }
 
 export interface SePisa {
@@ -217,6 +219,7 @@ export function mapearOferta(v: unknown): Oferta {
     ...(o.vendido_milesimas === undefined ? {} : { vendidoMilesimas: entero(o.vendido_milesimas) }),
     ...(Array.isArray(o.se_pisa_con) && o.se_pisa_con.length > 0 ? { sePisaCon: o.se_pisa_con.map(mapearSePisa) } : {}),
     ...(o.ritmo === undefined || o.ritmo === null ? {} : { ritmo: mapearRitmo(o.ritmo)! }),
+    ...(o.cartel_colgado === undefined ? {} : { cartelColgado: booleano(o.cartel_colgado) }),
   }
 }
 

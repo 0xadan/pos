@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { PagoParcialCobro, MedioPago } from '../lib/cobro'
-  // Espera del pago con tarjeta en Mercado Pago Point (RF-53, RN-14, CP-22), lámina K-Espera-Point. Solo vista: los
+  // Espera del pago con tarjeta en Mercado Pago Point (RF-53, RN-14, CP-22), láminas K-Espera-Point y 0127-1. Solo vista: los
   // botones salen del estado del intento. Terminada sin pago, elegir otro medio vuelve al cobro.
   import { onMount } from 'svelte'
-  import { botonesDe, formatoCuenta, mensajeEspera, segundosRestantes, type BotonQR, type CobroQR } from '../lib/cobroQR'
+  import { botonesDe, formatoCuenta, mensajeEspera, segundosRestantes, textoCuotasPoint, type BotonQR, type CobroQR } from '../lib/cobroQR'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
   import { botonesEspera, estadoVisualEspera, textoBotonEspera, tituloBanda } from '../lib/estadoVisualEspera'
   import { etiquetaMedio } from '../lib/resumenMixto'
+  import Icono from './base/Icono.svelte'
   import EstadoEspera from './cobro/EstadoEspera.svelte'
   import MarcoEspera from './cobro/MarcoEspera.svelte'
   import MediosEspera from './cobro/MediosEspera.svelte'
@@ -54,8 +55,6 @@
   const comoBoton = (b: BotonQR) => ({ id: b, texto: textoBotonEspera(cobro, b) })
   const mensaje = $derived(mensajeEspera(cobro, ahora))
   const terminal = $derived((cuenta ?? cuentas.find((c) => c.id === cobro.cuentaCobroId))?.nombre ?? '')
-  const cuotas = $derived(cobro.cuotas > 0 ? (cobro.cuotas === 1 ? '1 cuota' : `${cobro.cuotas} cuotas`) : '')
-  const prefijo = $derived([terminal, cuotas].filter(Boolean).join(' · '))
   // Con recargo, la franja muestra de dónde sale lo que se le pide al cliente.
   const detalleBanda = $derived(
     cobro.recargoCentavos > 0
@@ -95,6 +94,14 @@
   onBoton={(id) => onAccion(id as BotonQR)}
 >
   {#if final}<MediosEspera medio="tarjeta" {enviando} onElegir={otroMedio} />{/if}
+  {#if !final && cobro.cuotas > 0}
+    <!-- En grande: la terminal puede dejar elegir otra cantidad (con 1 cuota no va fijada; con más, si la tarjeta no la admite). -->
+    <div class="flex shrink-0 flex-wrap items-center gap-x-3 rounded-bloque border-2 border-azul px-4 py-2" data-testid="point-cuotas">
+      <Icono nombre="tarjeta" tamano={26} class="text-azul" />
+      <span class="text-control font-bold">En la terminal</span>
+      <span class="ml-auto text-cifra leading-[1.1] font-black tracking-[-0.02em]">{textoCuotasPoint(cobro.cuotas)}</span>
+    </div>
+  {/if}
   <EstadoEspera
     {visual}
     iconoMedio="tarjeta"
@@ -103,7 +110,7 @@
     idMensaje="point-mensaje"
     mensajeRedundante={cobro.estado === 'Vencido' || cobro.estado === 'Rechazado'}
     {error}
-    detalle={!final && prefijo ? detalle : undefined}
+    detalle={!final && terminal ? detalle : undefined}
     botones={reparto.cuerpo.map(comoBoton)}
     {enviando}
     onBoton={(id) => onAccion(id as BotonQR)}
@@ -112,7 +119,7 @@
 </MarcoEspera>
 
 {#snippet detalle()}
-  <span data-testid="point-detalle">{prefijo}.</span>{ESPACIO}
+  <span data-testid="point-detalle">{terminal}.</span>{ESPACIO}
 {/snippet}
 
 {#snippet vence()}
