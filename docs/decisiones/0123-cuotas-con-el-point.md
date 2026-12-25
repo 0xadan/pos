@@ -1,6 +1,6 @@
 # 0123 — Cuotas con el Point: las elegidas viajan en la orden, las paga el local y se comparan al aprobarse
 
-- Estado: aceptada (2026-12-25, Dueño: propuesta 0127, opción A), backend. Falta validar con una terminal real
+- Estado: aceptada (2026-12-25, Dueño: propuesta 0127, opción A). Falta validar con una terminal real
 - Tarea: T-NUE-131. Extiende el ADR 0034
 - Requisitos: RF-53, RN-08, RN-14, RN-21, RN-26, CU-05, CP-22, CP-85
 

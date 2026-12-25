@@ -30,6 +30,8 @@ export interface Cliente {
   plazoEfectivoDias: number | null
   /** RF-86, CP-62: null si el backend no la manda o no es coherente con el saldo. */
   antiguedad: Antiguedad | null
+  /** Lo que ya debía antes de usar el sistema, con sus correcciones; 0 = no tenía (RF-21, ADR 0120). */
+  deudaInicialCentavos?: number
 }
 
 export interface Antiguedad {
@@ -63,6 +65,8 @@ export interface MovimientoCC {
   pagoId?: number | null
   medio?: string | null
   factura?: FacturaCobroCC | null
+  /** Solo en la cuenta del cliente: este AJUSTE corrige la deuda inicial (ADR 0120). */
+  correccionDeudaInicial?: { anteriorCentavos: number; nuevaCentavos: number } | null
 }
 
 /** T-NUE-43: la factura de un cobro de cuenta. */
@@ -162,6 +166,8 @@ export interface ResultadoMovimientosCliente {
   cliente: Cliente
   movimientos: MovimientoCC[]
   ultimoPago?: { montoCentavos: number; fechaHora: string } | null
+  /** Cuánto de la deuda inicial vigente ya se pagó. */
+  deudaInicialPagadaCentavos?: number
 }
 
 export interface ResultadoCobroCC {
@@ -200,6 +206,17 @@ export interface PedidoActualizarCliente {
   plazoDias?: number | null
   /** PIN del Dueño: un Cajero que cambia el límite de fiado lo necesita (RN-21, 409 `pin_requerido`). */
   pin?: string
+}
+
+/** Corregir la deuda inicial (RF-21, RN-21, ADR 0120). */
+export interface PedidoCorreccionDeuda {
+  /** La que mostraba la ventana: si cambió mientras tanto, 409 `deuda_inicial_cambio`. */
+  anteriorCentavos: number
+  nuevaCentavos: number
+  motivo: string
+  claveSolicitud: string
+  /** PIN del Dueño; vacío = Dueño verificado. */
+  pin: string
 }
 
 export interface PedidoCobroCC {
@@ -245,6 +262,7 @@ export interface ClienteClientesApi {
   darDeBaja(id: number): Promise<void>
   reactivar(id: number): Promise<void>
   listarMovimientos(id: number): Promise<ResultadoMovimientosCliente>
+  corregirDeudaInicial(id: number, p: PedidoCorreccionDeuda): Promise<Cliente>
   listarDeudores(minDias?: number, orden?: 'saldo' | 'antiguedad'): Promise<Deudor[]>
   registrarPago(id: number, p: PedidoCobroCC): Promise<ResultadoCobroCC>
   previaCobroCC(id: number, montoCentavos: number, medio: string, facturar?: boolean): Promise<PreviaCobroCC>
@@ -274,6 +292,7 @@ interface ClienteJSON {
   plazo_dias?: number | null
   plazo_efectivo_dias?: number | null
   antiguedad?: Record<string, unknown> | null
+  deuda_inicial_centavos?: number
 }
 
 interface MovimientoCCJSON {
@@ -293,6 +312,7 @@ interface MovimientoCCJSON {
   pago_id?: number | null
   medio?: string | null
   factura?: FacturaCobroJSON | null
+  correccion_deuda_inicial?: { anterior_centavos: number; nueva_centavos: number } | null
 }
 
 interface FacturaCobroJSON {
@@ -405,6 +425,7 @@ function mapearCliente(c: ClienteJSON): Cliente {
     plazoDias: c.plazo_dias ?? null,
     plazoEfectivoDias: c.plazo_efectivo_dias ?? null,
     antiguedad: mapearAntiguedad(c.antiguedad, c.saldo_centavos),
+    ...(c.deuda_inicial_centavos !== undefined ? { deudaInicialCentavos: c.deuda_inicial_centavos } : {}),
   }
 }
 
@@ -426,6 +447,14 @@ function mapearMovimiento(m: MovimientoCCJSON): MovimientoCC {
     ...(m.pago_id !== undefined ? { pagoId: m.pago_id } : {}),
     ...(m.medio !== undefined ? { medio: m.medio } : {}),
     ...(m.factura !== undefined ? { factura: mapearFactura(m.factura) } : {}),
+    ...(m.correccion_deuda_inicial !== undefined
+      ? {
+          correccionDeudaInicial:
+            m.correccion_deuda_inicial === null
+              ? null
+              : { anteriorCentavos: m.correccion_deuda_inicial.anterior_centavos, nuevaCentavos: m.correccion_deuda_inicial.nueva_centavos },
+        }
+      : {}),
   }
 }
 
@@ -611,6 +640,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         cliente: ClienteJSON
         movimientos: MovimientoCCJSON[]
         ultimo_pago?: { monto_centavos: number; fecha_hora: string } | null
+        deuda_inicial_pagada_centavos?: number
       }>(
         'GET',
         `/api/clientes/${id}/movimientos`,
@@ -621,7 +651,21 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         ...(r.ultimo_pago !== undefined
           ? { ultimoPago: r.ultimo_pago === null ? null : { montoCentavos: r.ultimo_pago.monto_centavos, fechaHora: r.ultimo_pago.fecha_hora } }
           : {}),
+        ...(r.deuda_inicial_pagada_centavos !== undefined ? { deudaInicialPagadaCentavos: r.deuda_inicial_pagada_centavos } : {}),
       }
+    },
+
+    async corregirDeudaInicial(id, p) {
+      exigirId(id)
+      exigirClave(p.claveSolicitud)
+      const r = await api.pedir<{ cliente: ClienteJSON }>('POST', `/api/clientes/${id}/deuda-inicial`, {
+        anterior_centavos: p.anteriorCentavos,
+        nueva_centavos: p.nuevaCentavos,
+        motivo: p.motivo,
+        clave_solicitud: p.claveSolicitud,
+        pin: p.pin,
+      })
+      return mapearCliente(r.cliente)
     },
 
     async listarDeudores(minDias = 0, orden) {

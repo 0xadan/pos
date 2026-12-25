@@ -17,12 +17,22 @@ export const MOTIVOS_A_REVISAR = [
   'pago_anotado',
   'monto_distinto_venta',
   'cobro_abierto',
+  'fiado_facturado',
   'ticket_en_espera',
   'devuelto',
   'no_figura',
   'restaurado',
 ] as const
 export type MotivoARevisar = (typeof MOTIVOS_A_REVISAR)[number]
+
+/** Cliente al que le falta pagar justo el monto del cobro, con un fiado ya facturado (RN-23.3 f, ADR 0122). */
+export interface FiadoPosible {
+  clienteId: number
+  cliente: string
+  montoCentavos: number
+  /** true: es todo lo que debe; false: lo que falta de un fiado facturado. */
+  saldoCompleto: boolean
+}
 
 export interface ComprobanteCobro {
   id: number
@@ -95,6 +105,16 @@ export function motivoARevisarDeJSON(v: unknown): MotivoARevisar | null {
   return MOTIVOS_A_REVISAR.find((m) => m === v) ?? null
 }
 
+export function fiadosDeJSON(v: unknown): FiadoPosible[] {
+  if (!Array.isArray(v)) return []
+  return (v as Array<Record<string, unknown>>).map((f) => ({
+    clienteId: entero(f.cliente_id),
+    cliente: String(f.cliente ?? ''),
+    montoCentavos: entero(f.monto_centavos),
+    saldoCompleto: f.saldo_completo === true,
+  }))
+}
+
 const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   tope: 'El monto llega al tope: se factura a mano',
   vencido: 'Pasaron más de 5 días desde el cobro',
@@ -106,6 +126,7 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   pago_anotado: 'Puede ser un pago que ya anotaste',
   monto_distinto_venta: 'el monto no es el de la venta',
   cobro_abierto: 'Hay un cobro esperando ese monto en la caja o en la cuenta',
+  fiado_facturado: 'Puede ser el pago de un fiado ya facturado',
   ticket_en_espera: 'Coincide con un ticket sin cobrar',
   devuelto: 'Tiene plata devuelta',
   no_figura: 'Mercado Pago no lo muestra: revisalo en la app',
@@ -113,8 +134,11 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
 }
 
 // Un código que el frontend no conoce igual explica algo (RN-23).
-export function etiquetaMotivoARevisar(m: MotivoARevisar | string, devueltoCentavos = 0): string {
+export function etiquetaMotivoARevisar(m: MotivoARevisar | string, devueltoCentavos = 0, fiados: readonly FiadoPosible[] = []): string {
   if (m === 'devuelto' && devueltoCentavos > 0) return `Tiene plata devuelta: ${formatearPantalla(devueltoCentavos)}`
+  if (m === 'fiado_facturado' && fiados.length > 0) {
+    return `${ETIQUETAS_MOTIVO.fiado_facturado} de ${fiados.length === 1 ? fiados[0]?.cliente : `${fiados.length} clientes`}`
+  }
   return (ETIQUETAS_MOTIVO as Record<string, string>)[m] ?? 'Hay que revisarlo a mano'
 }
 
@@ -164,6 +188,7 @@ export interface DudaFacturar {
   devueltoCentavos: number
   ventaNumeroTicket: number | null
   tickets: { numeroTicket: number; hora: string; totalCentavos: number; enEspera: boolean }[]
+  fiados: FiadoPosible[]
 }
 
 export function dudasDe(e: unknown): DudaFacturar[] {
@@ -179,6 +204,7 @@ export function dudasDe(e: unknown): DudaFacturar[] {
       totalCentavos: entero(t.total_centavos),
       enEspera: t.en_espera === true,
     })),
+    fiados: fiadosDeJSON(m.fiados),
   }))
 }
 

@@ -1,8 +1,8 @@
 // Facturas de cobros recibidos que salen con el Cierre Z (RF-20, RF-81, RN-23, RN-02, ADR 0114).
 // Cliente de la vista previa y textos del bloque del cierre. El backend decide qué entra; acá solo se muestra.
-// Nunca lee quién pagó (RNF-03): solo cantidades, montos, cuentas y motivos.
+// Nunca lee quién pagó (RNF-03): solo cantidades, montos, cuentas y motivos (con el cliente que debe, si es un fiado ya facturado).
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
-import { etiquetaMotivoARevisar, motivoARevisarDeJSON, type MotivoARevisar } from './cobrosFacturacion'
+import { etiquetaMotivoARevisar, fiadosDeJSON, motivoARevisarDeJSON, type FiadoPosible, type MotivoARevisar } from './cobrosFacturacion'
 import { formatearPantalla } from './dinero'
 
 export interface CobroDelCierre {
@@ -10,6 +10,7 @@ export interface CobroDelCierre {
   montoCentavos: number
   motivo: MotivoARevisar | null
   devueltoCentavos: number
+  fiados: FiadoPosible[]
 }
 
 export interface CuentaDelCierre {
@@ -75,6 +76,7 @@ function grupoDeJSON(v: unknown): GrupoCierre {
             montoCentavos: entero(k.monto_centavos),
             motivo: motivoARevisarDeJSON(k.motivo_a_revisar),
             devueltoCentavos: k.monto_devuelto_centavos === undefined ? 0 : entero(k.monto_devuelto_centavos),
+            fiados: fiadosDeJSON(k.fiados),
           }
         }),
       }
@@ -172,7 +174,7 @@ export function motivosARevisar(g: GrupoCierre): RenglonCierre[] {
   for (const cuenta of g.cuentas) {
     for (const c of cuenta.cobros) {
       const texto =
-        c.motivo === 'devuelto' ? 'Tiene plata devuelta' : c.motivo === null ? 'Hay que revisarlo a mano' : conMayuscula(etiquetaMotivoARevisar(c.motivo))
+        c.motivo === 'devuelto' ? 'Tiene plata devuelta' : c.motivo === null ? 'Hay que revisarlo a mano' : conMayuscula(etiquetaMotivoARevisar(c.motivo, 0, c.fiados))
       const previo = r.get(texto) ?? { texto, cantidad: 0, montoCentavos: 0 }
       r.set(texto, { texto, cantidad: previo.cantidad + 1, montoCentavos: previo.montoCentavos + c.montoCentavos })
       cantidad++

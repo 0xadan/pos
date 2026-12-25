@@ -132,6 +132,8 @@ var Vedadas = map[string]bool{
 	"GET /api/ofertas/{id}/resultado":                        true,
 	"GET /api/ofertas/{id}/cartel":                           true, // RF-16, T-PC6-18: partes del cartel
 	"GET /api/ofertas/carteles":                              true, // RF-16, T-PC6-18: lote por ids o vigentes
+	"GET /api/ofertas/carteles/colgados":                     true, // RF-16, propuesta 0134: «Sacá el cartel»
+	"POST /api/ofertas/carteles/sacados":                     true,
 	"POST /api/carteles/imprimir":                            true, // RF-16, T-PC6-18: cartel a la Epson por la cola
 	"GET /api/carteles":                                      true, // RF-16, T-PC6-18: cola de carteles
 	"POST /api/carteles/pdf":                                 true, // RF-16, T-PC6-18: hojas A4
@@ -290,6 +292,7 @@ var Permitidas = map[string]bool{
 	"GET /api/clientes/{id}/aptitud-cobro-cc":               true,
 	"GET /api/clientes/{id}/movimientos":                    true,
 	"POST /api/clientes/{id}/pagos":                         true,
+	"POST /api/clientes/{id}/deuda-inicial":                 true, // con el PIN del Dueño (RN-21)
 	"GET /api/clientes/{id}/cobro-previa":                   true,
 	"GET /api/clientes/{id}/pagos/{pago_id}":                true,
 	"POST /api/clientes/{id}/pagos/{pago_id}/imprimir":      true,

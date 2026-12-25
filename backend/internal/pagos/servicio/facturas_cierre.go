@@ -37,11 +37,12 @@ type duda struct {
 	anotados []dominio.CandidatoPagoAnotado
 	tickets  []dominio.TicketEsperando
 	venta    *int64 // monto_distinto_venta
+	fiados   []dominio.FiadoPosible
 }
 
 // dudaDe es el motivo principal por el que facturar el cobro solo puede duplicar (o sobrar) una factura; cero si no hay.
-func (s *Servicio) dudaDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) (duda, error) {
-	dudas, err := s.dudasDe(ctx, q, c)
+func (s *Servicio) dudaDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido, fiados []dominio.FiadoFacturado) (duda, error) {
+	dudas, err := s.dudasDe(ctx, q, c, fiados)
 	if err != nil || len(dudas) == 0 {
 		return duda{}, err
 	}
@@ -49,8 +50,9 @@ func (s *Servicio) dudaDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRec
 }
 
 // dudasDe junta en un solo lugar los criterios del cierre, de la vista previa, del worker, de la lista y de «Facturar»,
-// con el principal primero. Un cobro ya usado por un cobro integrado o una venta corta ahí.
-func (s *Servicio) dudasDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) ([]duda, error) {
+// con el principal primero. Un cobro ya usado por un cobro integrado o una venta corta ahí. fiados son los de
+// FiadosFacturadosSinPagar: quien mira muchos cobros los lee una sola vez.
+func (s *Servicio) dudasDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido, fiados []dominio.FiadoFacturado) ([]duda, error) {
 	usado, err := s.repo.PagoExternoUsado(ctx, q, c.IDExterno)
 	if err != nil || usado {
 		return []duda{{motivo: dominio.MotivoVinculado}}, err
@@ -85,6 +87,9 @@ func (s *Servicio) dudasDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRe
 	}
 	if abierto {
 		out = append(out, duda{motivo: dominio.MotivoCobroAbierto})
+	}
+	if f := dominio.FiadosQueCoinciden(c.Monto, fiados); len(f) > 0 {
+		out = append(out, duda{motivo: dominio.MotivoFiadoFacturado, fiados: f})
 	}
 	hay, venta, err := s.repo.VentaConOtroMonto(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago.Add(-margenOtraVenta), c.FechaPago.Add(margenOtraVenta))
 	if err != nil {
@@ -137,6 +142,10 @@ func (s *Servicio) planDelCierre(ctx context.Context, q db.Ejecutor) (planCierre
 	if err != nil {
 		return p, err
 	}
+	fiados, err := s.repo.FiadosFacturadosSinPagar(ctx, q)
+	if err != nil {
+		return p, err
+	}
 	tope := s.topeCongelado(ctx, q)
 	ahora := s.ahora()
 	// Viejo primero: las facturas se piden en el orden en que entró la plata.
@@ -162,7 +171,7 @@ func (s *Servicio) planDelCierre(ctx context.Context, q db.Ejecutor) (planCierre
 			p.sinFacturar = append(p.sinFacturar, e)
 			continue
 		}
-		if e.duda, err = s.dudaDe(ctx, q, c); err != nil {
+		if e.duda, err = s.dudaDe(ctx, q, c, fiados); err != nil {
 			return p, err
 		}
 		if e.duda.motivo == dominio.MotivoNinguno {
@@ -262,6 +271,7 @@ func (s *Servicio) VistaPreviaCierre(ctx context.Context) (dominio.VistaCierre, 
 		}
 		for _, e := range plan.revisar {
 			e.cobro.MotivoARevisar, e.cobro.Tickets, e.cobro.VentaSugerida = e.duda.motivo, e.duda.tickets, e.duda.venta
+			e.cobro.Fiados = e.duda.fiados
 			if len(e.duda.anotados) > 0 {
 				d, err := s.repo.DatosPagoAnotado(ctx, q, e.duda.anotados[0].PagoID)
 				if err != nil {
@@ -313,7 +323,11 @@ func (s *Servicio) FrenarSiDuplica(ctx context.Context, tx db.Ejecutor, cobroID 
 	if err != nil || !ok || c.Estado != dominio.CobroRecibidoRecibido || c.PagoID != nil {
 		return false, err
 	}
-	d, err := s.dudaDe(ctx, tx, c)
+	fiados, err := s.repo.FiadosFacturadosSinPagar(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	d, err := s.dudaDe(ctx, tx, c, fiados)
 	if err != nil || d.motivo == dominio.MotivoNinguno {
 		return false, err
 	}

@@ -18,6 +18,7 @@ func TestFrase(t *testing.T) {
 		{"DESCUENTO_MANUAL", `{"modo":"PORCENTAJE","valor":1000}`, "Descuento", 1266, "10 % a la venta 1.266"},
 		{"DEVOLUCION_REGISTRADA", `{"monto_centavos":150000,"motivo":"x"}`, "", 1170, "Venta 1.170 · $1.500"},
 		{"FIADO_SOBRE_LIMITE", `{"monto_fiado_centavos":620000}`, "Jorge Ramírez", 3, "Jorge Ramírez · $6.200"},
+		{"DEUDA_INICIAL_CORREGIDA", `{"cliente_id":7,"movimiento_id":9,"anterior_centavos":5000000,"nuevo_centavos":0,"motivo":"Error al pasar el cuaderno"}`, "Marta Giménez", 0, "Marta Giménez · $50.000 → $0 · «Error al pasar el cuaderno»"},
 		{"LIMITE_FIADO_CAMBIADO", `{"anterior_centavos":4000000,"nuevo_centavos":6000000}`, "Marta Giménez", 0, "Marta Giménez · $40.000 → $60.000"},
 		{"COMPROBANTE_REENVIADO", `{"motivo":"Faltaba un dígito del DNI"}`, "", 1281, "Venta 1.281 · «Faltaba un dígito del DNI»"},
 		{"PAGO_QR_SIN_VENTA", `{"motivo":"monto_distinto"}`, "", 0, ""},

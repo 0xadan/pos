@@ -219,6 +219,22 @@ export function avisoDeDuda(d: DudaFacturar, ahora: Date): AvisoFacturar {
     }
     case 'cobro_abierto':
       return { titulo: 'Hay un cobro abierto en la caja por ese monto.', texto: 'Si es el mismo, terminá ese cobro en vez de facturarlo acá.' }
+    case 'fiado_facturado': {
+      const [f] = d.fiados
+      const queda = 'anotalo en su cuenta: facturando acá queda con dos facturas.'
+      if (f === undefined) return { titulo: 'Puede ser el pago de un fiado ya facturado.', texto: `Si es ese pago, ${queda}` }
+      const monto = formatearPantalla(f.montoCentavos)
+      if (d.fiados.length > 1) {
+        return {
+          titulo: `${listaY(d.fiados.map((x) => x.cliente))} deben ${monto} cada uno, con un fiado que ya tiene factura.`,
+          texto: `Si es el pago de uno de ellos, ${queda}`,
+        }
+      }
+      return {
+        titulo: `${f.cliente} debe ${monto} ${f.saldoCompleto ? 'en total, con' : 'de'} un fiado que ya tiene factura.`,
+        texto: `Si es ese pago, ${queda}`,
+      }
+    }
     case 'monto_distinto_venta':
       return {
         titulo: d.ventaNumeroTicket === null ? 'Hay ventas anotadas a esa hora por otro monto.' : `A esa hora está la venta ${numeroLienzo(d.ventaNumeroTicket)}, por otro monto.`,

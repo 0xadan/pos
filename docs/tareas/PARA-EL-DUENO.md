@@ -48,6 +48,8 @@ No frena la instalación: el Point viene apagado. **No lo prendas** hasta tener 
 
 Consultá también con el contador si podés cobrar distinto con tarjeta que en efectivo.
 
+**Para confirmar:** la propuesta 0127 dice que el aviso de cuotas distintas queda hasta que lo cerrás. Si devolvés ese pago, el aviso se cierra solo, porque el recargo ya no está cobrado (en la auditoría queda). Si lo querés siempre a mano, avisá.
+
 ## Hasta PC-3 (pasado desde `historial/AUTONOMO-2026-12.md`)
 - **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (solo queda el ADR 0041).
 - **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.
@@ -74,3 +76,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **Datos por confirmar del equipo:** resolución real de la pantalla (`1366×768` vs `1024×768`), si el táctil es capacitivo o resistivo, y la versión exacta de Linux Mint Xfce. Medir `RNF-02` al instalar.
 - **Otros periféricos si querés registrarlos:** balanza etiquetadora, lector de códigos, cajón, UPS (T-PC6-17), segunda pantalla/webcam y terminal(es) MP Point.
 
+## T-NUE-139 PIN olvidado (2026-12-25)
+- **Para decidir, un texto:** la ventana «¿Olvidaste el PIN?» dice «la frase de las copias», como quedó aprobado en la propuesta 0126, pero las demás pantallas dicen «contraseña de las copias». ¿Lo cambiamos por «Con la frase del Dueño (la contraseña de las copias) podés poner un PIN nuevo…»? Lo mismo con el renglón de la auditoría, «PIN del Dueño restablecido con la frase».
+- **Para hacer vos:** anotá el PIN y la frase juntos, fuera de la PC. Si perdés los dos, no hay forma de poner un PIN nuevo.

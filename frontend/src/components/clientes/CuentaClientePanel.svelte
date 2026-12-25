@@ -23,6 +23,7 @@
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import VentanaNotaCreditoVenta from '../consultar/VentanaNotaCreditoVenta.svelte'
   import ModalCliente from './ModalCliente.svelte'
+  import ModalCorregirDeuda from './ModalCorregirDeuda.svelte'
   import ModalCobroCuenta from './ModalCobroCuenta.svelte'
   import ModalEnviarSaldo from './ModalEnviarSaldo.svelte'
   import { mensajeError } from './errores'
@@ -52,11 +53,15 @@
   let cobrando = $state(false)
   /** La factura de un cobro de cuenta a la que se le hace la nota de crédito (RF-38, ADR 0109). */
   let notaDe = $state<FacturaNC | null>(null)
-  let avisoNota = $state<string | null>(null)
+  /** «Nota de crédito pedida…», «Deuda inicial corregida…». */
+  let avisoListo = $state<string | null>(null)
+  let corrigiendo = $state(false)
+  /** Cuánto de la deuda inicial ya se pagó; null mientras no llega la cuenta. */
+  let deudaPagada = $state<number | null>(null)
 
   function abrirNota(f: FacturaCobroCC): void {
     if (f.comprobanteId === null) return
-    avisoNota = null
+    avisoListo = null
     notaDe = { id: f.comprobanteId, puntoVenta: f.puntoVenta ?? 0, numero: f.numero, montoCentavos: f.montoCentavos, saldoCentavos: null, ncConCaeCentavos: 0, medio: null }
   }
   let avisoTurno = $state<string | null>(null)
@@ -67,7 +72,7 @@
   const sinTurno = $derived(turno.estado.carga === 'sin_turno')
   const debe = $derived(cliente !== null && cliente.saldoCentavos > 0)
   const conTelefono = $derived(cliente !== null && normalizarTelefonoAR(cliente.telefono) !== null)
-  const saldoInicial = $derived(movimientos.find((m) => m.tipo === 'SALDO_INICIAL')?.montoCentavos ?? 0)
+  const deudaInicial = $derived(cliente?.deudaInicialCentavos ?? 0)
   let visibles = $state(9)
   let enviando = $state(false)
   let confirmandoBaja = $state(false)
@@ -151,6 +156,7 @@
       cliente = c
       movimientos = r.movimientos
       ultimoPagoServidor = r.ultimoPago ?? null
+      deudaPagada = r.deudaInicialPagadaCentavos ?? 0
       error = null
       noExiste = false
     } catch (e) {
@@ -261,8 +267,8 @@
         />
       {/if}
 
-      {#if avisoNota}
-        <Aviso tipo="listo" titulo={avisoNota} rol="status" onCerrar={() => (avisoNota = null)} class="shrink-0" />
+      {#if avisoListo}
+        <Aviso tipo="listo" titulo={avisoListo} rol="status" onCerrar={() => (avisoListo = null)} class="shrink-0" />
       {/if}
 
       {#if cliente}
@@ -298,7 +304,7 @@
               {#each movimientos.slice(0, visibles) as m (m.id)}
                 <div role="row" class="flex min-h-9 items-center gap-2.5 border-b border-linea-renglon px-3" data-testid="movimiento-fila">
                   <span role="cell" class="w-25 shrink-0 max-[1535px]:w-19 truncate">{fechaHoraCorta(m.fechaHora)}</span>
-                  <span role="cell" class="min-w-0 flex-1 {m.factura?.estado === 'emitida' ? '' : 'truncate'}">
+                  <span role="cell" class="min-w-0 flex-1 {m.factura?.estado === 'emitida' ? '' : m.correccionDeudaInicial ? 'py-1 wrap-anywhere' : 'truncate'}">
                     {#if m.tipo === 'PAGO' && m.factura?.estado === 'emitida' && m.factura.comprobanteId !== null}
                       <span class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1">
                         <Estado tono="listo" texto={textoMovimiento(m)} class="max-w-full min-w-0" />
@@ -333,6 +339,17 @@
                     <b>{valor}</b>
                   </div>
                 {/each}
+                <div class="flex min-h-7.5 flex-wrap items-center justify-end gap-x-2 gap-y-1 px-2.5 py-1" data-testid="dato-deuda-inicial">
+                  <span class="flex-1 whitespace-nowrap">Deuda inicial</span>
+                  <b>{deudaInicial > 0 ? formatearPantalla(deudaInicial) : 'No tenía'}</b>
+                  <!-- De baja no se corrige: primero se reactiva. -->
+                  {#if cliente.activo}
+                    <Boton tamano="chico" class="h-7!" disabled={deudaPagada === null} aria-label="Corregir la deuda inicial" data-testid="corregir-deuda-inicial" onclick={() => {
+                      avisoListo = null
+                      corrigiendo = true
+                    }}>Corregir</Boton>
+                  {/if}
+                </div>
               </div>
             </BloqueFicha>
             <span class="flex-1"></span>
@@ -355,13 +372,31 @@
     {clientesApi}
     {plazoGeneralDias}
     {fiadoHabilitado}
-    saldoInicialCentavos={saldoInicial}
     alGuardar={() => {
       editando = false
       void cargar()
       alCambiar()
     }}
     alCerrar={() => (editando = false)}
+  />
+{/if}
+{#if corrigiendo && cliente}
+  <ModalCorregirDeuda
+    {cliente}
+    {clientesApi}
+    {fiadoHabilitado}
+    pagadaCentavos={deudaPagada ?? 0}
+    alReleer={async () => {
+      await cargar()
+      alCambiar()
+    }}
+    alCorregir={(nueva) => {
+      corrigiendo = false
+      avisoListo = nueva > 0 ? `Deuda inicial corregida: ahora figura ${formatearPantalla(nueva)}.` : 'Deuda inicial corregida: ahora no figura ninguna.'
+      void cargar()
+      alCambiar()
+    }}
+    alCerrar={() => (corrigiendo = false)}
   />
 {/if}
 {#if confirmandoBaja && cliente}
@@ -392,7 +427,7 @@
     facturas={[notaDe]}
     onListo={(m) => {
       notaDe = null
-      avisoNota = m > 0 ? `Nota de crédito pedida por ${formatearPantalla(m)}.` : 'Nota de crédito pedida.'
+      avisoListo = m > 0 ? `Nota de crédito pedida por ${formatearPantalla(m)}.` : 'Nota de crédito pedida.'
       void cargar()
       alCambiar()
     }}
