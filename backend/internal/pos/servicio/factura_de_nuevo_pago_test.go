@@ -193,6 +193,45 @@ func TestRehacerPago_PagoMixto_CP83(t *testing.T) {
 	}
 }
 
+// RF-38: con la «C» y el pago digital anulados a la vez se ofrecen las dos, la «C» adelante, y se rehace de a una en
+// cualquier orden sin tocar la otra.
+func TestRehacerPago_ConLaCTambienAnulada(t *testing.T) {
+	for _, primeroC := range []bool{true, false} {
+		e := nuevoEntornoPagoNuevo(t)
+		v := e.venderC(true, []itemNC{queso, jamon}, e.transf(400_000),
+			dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: 600_000, EfectivoRecibidoCentavos: cent(600_000)})
+		e.drenar()
+		fs := e.facturas(v.ID)
+		if len(fs) != 2 {
+			t.Fatalf("facturas = %+v; quiero la del pago y la «C»", fs)
+		}
+		var pago int64
+		for _, f := range fs {
+			pago = max(pago, f.PagoID)
+			e.nota(v.ID, f.ID, 0)
+			e.drenar() // una nota en trámite por venta
+		}
+		op, err := e.fsvc.OpcionesFacturaDeNuevo(conCaja(t), v.ID)
+		if err != nil || len(op.Facturas) != 2 || op.Facturas[0].PagoID != 0 || op.Facturas[0].MontoCentavos != 600_000 ||
+			op.Facturas[1].PagoID != pago || op.Facturas[1].MontoCentavos != 400_000 {
+			t.Fatalf("opciones = %+v, %v", op, err)
+		}
+		primero, segundo, queda := int64(0), pago, dinero.Centavos(400_000)
+		if !primeroC {
+			primero, segundo, queda = pago, 0, 600_000
+		}
+		e.debeRehacer(v.ID, primero, nil)
+		op, err = e.fsvc.OpcionesFacturaDeNuevo(conCaja(t), v.ID)
+		if err != nil || len(op.Facturas) != 1 || op.Facturas[0].PagoID != segundo || op.Facturas[0].MontoCentavos != queda {
+			t.Fatalf("primero la C = %v: después quedan %+v, %v", primeroC, op, err)
+		}
+		e.debeRehacer(v.ID, segundo, nil)
+		if n := len(e.facturas(v.ID)); n != 4 {
+			t.Fatalf("facturas = %d; quiero las dos anuladas y las dos nuevas", n)
+		}
+	}
+}
+
 func TestRehacerPago_CuandoNoSePuede(t *testing.T) {
 	e := nuevoEntornoPagoNuevo(t)
 	v, f := e.ventaQueso()

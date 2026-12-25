@@ -216,3 +216,21 @@ test('CP-83: pago mixto, se ofrece solo lo anulado y se hace de a una', async ({
   await expect(v).toHaveCount(0)
   await expect(modal).toBeVisible()
 })
+
+test('RF-38: con la nota de crédito rechazada, el aviso lleva a Facturas y no ofrece reintentar', async ({ page }) => {
+  const venta = await vender(page, [2_000_000])
+  const [factura] = await comprobantes(page, venta)
+  await anularPorApi(page, venta, factura.id)
+  const modal = await abrirVenta(page, venta)
+  await page.route(`**/api/ventas/${venta}/factura-de-nuevo`, (r) =>
+    r.fulfill({ status: 409, json: { error: { codigo: 'comprobante_rechazado', mensaje: 'ARCA rechazó la nota de crédito: resolvela primero en Facturas pendientes.' } } }),
+  )
+  await modal.getByTestId('btn-facturar-de-nuevo').click()
+  const v = page.getByTestId('ventana-factura-de-nuevo')
+  await expect(v.getByTestId('de-nuevo-no-se-puede')).toContainText('ARCA rechazó la nota de crédito: resolvela primero en Facturas pendientes.')
+  await expect(v.getByTestId('factura-de-nuevo-confirmar')).toHaveCount(0)
+  await captura(page, '10-nota-rechazada')
+  await v.getByRole('link', { name: 'Ir a Facturas' }).click()
+  await expect(page).toHaveURL(/#\/facturacion-pendiente/)
+  await expect(v).toHaveCount(0)
+})

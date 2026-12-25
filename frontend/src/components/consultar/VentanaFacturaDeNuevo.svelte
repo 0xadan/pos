@@ -44,6 +44,7 @@
   let elegida = $state(0) // id del pago; 0 = la «C»
   let errorCarga = $state<string | null>(null)
   let noSePuede = $state(false) // lo dijo el backend; no es una falla de conexión, y no se pide el PIN
+  let notaRechazada = $state(false) // se resuelve en Facturas pendientes: reintentar acá da lo mismo
   let dialogo: HTMLDivElement | undefined = $state()
   let quien = $state<'MISMO' | 'FINAL' | 'OTRO'>('MISMO')
   let docTipo = $state<80 | 86 | 96>(96)
@@ -76,6 +77,7 @@
       }
     } catch (e) {
       noSePuede = e instanceof ErrorApi && e.estado === 409
+      notaRechazada = noSePuede && (e as ErrorApi).codigo === 'comprobante_rechazado'
       errorCarga = mensajeDe(e)
       if (noSePuede) dialogo?.focus()
     }
@@ -93,7 +95,7 @@
   }
 
   export async function confirmar(): Promise<void> {
-    if (enviando) return
+    if (enviando || notaRechazada) return
     if (opciones === null) {
       if (errorCarga !== null) await cargar()
       return
@@ -177,6 +179,7 @@
       tipo={noSePuede ? 'atencion' : 'error'}
       titulo={noSePuede ? 'Ahora no se puede facturar de nuevo.' : 'No se pudo ver a nombre de quién sale.'}
       texto={errorCarga}
+      accion={notaRechazada ? { texto: 'Ir a Facturas', href: '#/facturacion-pendiente' } : undefined}
       testid="de-nuevo-no-se-puede"
     />
   {:else if opciones !== null}
@@ -260,6 +263,6 @@
   {#if !noSePuede}<PinEnVentana bind:value={pin} bind:elemento={campo} {error} disabled={enviando} />{/if}
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onVolver}>Volver</Boton>
-    <Boton variante="principal" sinFoco data-testid="factura-de-nuevo-confirmar" disabled={enviando || (opciones === null && errorCarga === null)} onclick={() => void confirmar()}>{enviando ? 'Enviando…' : errorCarga !== null ? 'Reintentar' : 'Facturar de nuevo'}</Boton>
+    {#if !notaRechazada}<Boton variante="principal" sinFoco data-testid="factura-de-nuevo-confirmar" disabled={enviando || (opciones === null && errorCarga === null)} onclick={() => void confirmar()}>{enviando ? 'Enviando…' : errorCarga !== null ? 'Reintentar' : 'Facturar de nuevo'}</Boton>{/if}
   {/snippet}
 </Ventana>
