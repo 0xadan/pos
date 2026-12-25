@@ -36,7 +36,7 @@ sqlite3 -readonly /var/lib/pos/pos.db "SELECT (SELECT COUNT(*) FROM cobro_recibi
 ## 2. Fijar `POS_ARCA=produccion`
 - **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (T-PC6-17) como `Environment=POS_ARCA=<modo>` en `pos.service`:
   - En una instalación nueva (sin `pos.service` todavía), el instalador pregunta el modo: Enter deja `homologacion`; para producción hay que escribir `produccion` completo. Sin terminal queda `homologacion` con un aviso.
-  - Con el servicio ya instalado **no pregunta**: conserva el modo que tiene la unidad (también al actualizar). Para cambiarlo, pasalo explícito, desde la carpeta del paquete con que instalaste la versión vigente (la que trae `pos-server` al lado de `scripts/`): `sudo POS_ARCA=produccion scripts/instalar.sh`. Muestra «Modo de ARCA: antes homologacion, ahora produccion».
+  - Con el servicio ya instalado **no pregunta**: conserva el modo que tiene la unidad (también al actualizar). Para cambiarlo, pasalo explícito, desde la carpeta del paquete con que instalaste la versión vigente (la que trae `pos-server` al lado de `scripts/`): `sudo POS_ARCA=produccion scripts/instalar.sh`. Muestra «Modo de ARCA: antes homologacion, ahora produccion». Si la base tiene comprobantes o cobros pendientes de prueba, el instalador se niega, dice por qué y no toca el servicio.
   - Después: `sudo systemctl restart pos.service` (el instalador no reinicia el servicio) y seguí con el control de abajo.
 - Un valor distinto de `homologacion`, `produccion` o `falso` corta el arranque (ADR 0037), y el instalador lo frena antes. `falso` no sirve en el local. El modo se cambia solo con el instalador, no editando `pos.service` a mano.
 - Después de arrancar, pedí en el registro la línea de ARCA: tiene que decir `modo=produccion` y las URL `wsaa.afip.gov.ar` (WSAA) y `servicios1.afip.gov.ar` (WSFEv1). Si dice `homologacion` o muestra `wsaahomo`/`wswhomo`, no sigas.
@@ -98,4 +98,11 @@ Revisión diaria, 5 minutos: abrí la pantalla de pendientes fiscales y mirá al
 
 ## Si algo sale mal
 - Un rechazo de ARCA o un incierto: no reenvíes a mano. La contingencia (ADR 0045) pide PIN y queda auditada.
+- **La caja no abre después de cambiar el modo.** El instalador no deja pasar a un modo que la base no acepta, y la caja muestra una ventana con el motivo. Si igual quedó sin arrancar, volvé al modo anterior desde la carpeta del paquete y reiniciá la PC:
+  ```bash
+  sudo systemctl stop pos.service
+  sudo POS_ARCA=homologacion scripts/instalar.sh
+  sudo reboot
+  ```
+  El motivo completo está en `sudo journalctl -u pos.service -b | grep 'no arranca'`. Este comando es solo para una base que todavía no emitió en producción: una que ya emitió no arranca en `homologacion`.
 - Si hay que volver atrás, restaurá el backup previo (RF-74). Las tablas de registro nunca se borran.

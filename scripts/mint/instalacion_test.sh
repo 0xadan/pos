@@ -657,6 +657,85 @@ STUB
 	grep -q 'se cierra apenas abre' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
 }
 
+# RF-26 @PC-1 (auditoría M173): si el servidor no arranca, la caja lo dice con el motivo del registro.
+test_caja_avisa_por_que_no_arranca() {
+	local base="$TMP/t-m173" salida rc=0
+	preparar_entorno "$base" 7070 0
+	cp -r "$RAIZ/scripts/mint" "$base/mint"
+	printf '\npos_esperar_salud() { return 1; }\n' >>"$base/mint/comun.sh"
+	cat >"$base/stubs/journalctl" <<'STUB'
+#!/usr/bin/env bash
+cat <<'LOG'
+{"level":"ERROR","msg":"no arranca: comercio.json inválido","error":"viejo"}
+pos.service: Scheduled restart job
+{"level":"ERROR","msg":"no arranca","motivo":"La base es de prueba de ARCA y no se puede usar en producción.","error":"detalle técnico"}
+pos.service: Main process exited
+LOG
+STUB
+	# Primero «Probar de nuevo», después se cierra la ventana.
+	cat >"$base/stubs/zenity" <<'STUB'
+#!/usr/bin/env bash
+echo "zenity $*" >>"$STUB_LOG"
+[[ ! -e "$STUB_STATE/segunda" ]] || exit 1
+: >"$STUB_STATE/segunda"
+STUB
+	chmod +x "$base/stubs/journalctl" "$base/stubs/zenity"
+
+	salida="$(timeout 30 bash "$base/mint/iniciar-caja.sh" 2>&1)" || rc=$?
+	[[ "$rc" == 1 ]] || { echo "rc=$rc: $salida" >&2; return 1; }
+	[[ "$(grep -c '^zenity ' "$STUB_LOG")" == 2 ]] || { echo "no mostró el aviso dos veces: $salida" >&2; return 1; }
+	grep -q 'La base es de prueba de ARCA' "$STUB_LOG" || { echo "el aviso no dice el motivo" >&2; return 1; }
+	grep -q 'modo de ARCA anterior' "$STUB_LOG" || { echo "el aviso no dice cómo seguir" >&2; return 1; }
+	if grep -qE 'detalle técnico|comercio.json' "$STUB_LOG"; then echo "el aviso muestra otra cosa que el último motivo" >&2; return 1; fi
+
+	# Un motivo sin campo propio sale del mensaje; sin registro legible, el aviso sale igual.
+	rm "$STUB_STATE/segunda"
+	printf '#!/usr/bin/env bash\necho '"'"'{"msg":"no arranca: comercio.json inválido","error":"x"}'"'"'\n' >"$base/stubs/journalctl"
+	timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || true
+	grep -q 'Comercio.json inválido' "$STUB_LOG" || { echo "no mostró el motivo del mensaje" >&2; return 1; }
+	rm "$STUB_STATE/segunda"
+	printf '#!/usr/bin/env bash\nexit 1\n' >"$base/stubs/journalctl"
+	: >"$STUB_LOG"
+	timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || true
+	grep -q 'El sistema no arranca' "$STUB_LOG" || { echo "sin registro no avisó" >&2; return 1; }
+}
+
+# RF-26 RF-09 @PC-1 (auditoría M173): el instalador no cambia a un modo de ARCA que la base rechaza al arrancar.
+test_instalar_no_cambia_a_modo_arca_rechazado() {
+	local base="$TMP/t-m173b" puerto salida rc=0 svc suma
+	puerto="$(puerto_libre)"
+	preparar_entorno "$base" "$puerto" 1
+	svc="$POS_DIR_SISTEMA/systemd/system/pos.service"
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
+	POS_ARCA=falso systemctl start pos.service
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	python3 - "$POS_DIR_DATOS/pos.db" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("""INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro, condicion_iva_receptor,
+	monto_centavos, estado, intentos, created_at, updated_at)
+	VALUES (999, '20123456786', 2, 11, 99, '0', 5, 100000, 'PendienteCAE', 0, '2026-12-15T12:00:00.000Z', '2026-12-15T12:00:00.000Z')""")
+con.commit()
+PY
+	suma="$(sha256sum "$svc")"
+
+	salida="$(POS_ARCA=produccion bash "$RAIZ/scripts/instalar.sh" 2>&1)" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "cambió a un modo que la base rechaza: $salida" >&2; return 1; }
+	grep -q 'no se puede usar en producción' <<<"$salida" || { echo "no dijo el motivo: $salida" >&2; return 1; }
+	grep -q 'sigue en modo falso' <<<"$salida" || { echo "no dijo que no cambió nada: $salida" >&2; return 1; }
+	[[ "$(sha256sum "$svc")" == "$suma" ]] || { echo "tocó la unidad" >&2; return 1; }
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	systemctl stop pos.service
+
+	# Con el servicio ya en un modo rechazado, volver al anterior se puede.
+	sed -i 's/^Environment=POS_ARCA=.*/Environment=POS_ARCA=produccion/' "$svc"
+	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" 2>&1)" || { echo "no dejó volver: $salida" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=falso' "$svc"
+
+	# El usuario de caja lee el registro para mostrar el motivo.
+	grep -q 'systemd-journal' "$STUB_STATE/users/caja" || { echo "caja no puede leer el registro" >&2; return 1; }
+}
+
 # RF-26 RNF-04 RF-74 @PC-1
 test_primer_arranque_y_empaquetado() {
 	exigir_scripts \
@@ -1149,6 +1228,8 @@ correr_bloque test_instalar_idempotente_sistema
 correr_bloque test_escritorio_no_se_bloquea_por_inactividad
 correr_bloque test_atajos_xfce_bloqueados
 correr_bloque test_caja_se_vuelve_a_abrir
+correr_bloque test_caja_avisa_por_que_no_arranca
+correr_bloque test_instalar_no_cambia_a_modo_arca_rechazado
 correr_bloque test_instalar_modo_arca_y_ups
 correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33

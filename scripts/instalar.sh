@@ -30,6 +30,20 @@ POS_ARCA_ELEGIDO=""
 POS_ARCA_CAMBIADO=0
 pos_elegir_modo_arca "$UNIDAD_SERVICIO" || exit 1
 
+# Si la base no acepta el modo nuevo, el servicio no arrancaría: se corta acá, sin tocar el que anda (M173).
+# El binario se copia a una carpeta temporal porque el usuario del servicio puede no llegar a la del paquete.
+if [[ "$POS_ARCA_CAMBIADO" == "1" && -f "$POS_DIR_DATOS/pos.db" ]]; then
+	DIR_REVISION="$(mktemp -d)"
+	trap 'rm -rf "$DIR_REVISION"' EXIT
+	chmod 0755 "$DIR_REVISION"
+	cp "$BINARIO" "$DIR_REVISION/pos-server"
+	chmod 0755 "$DIR_REVISION/pos-server"
+	if ! pos_correr_como_servicio env "POS_ARCA=$POS_ARCA_ELEGIDO" "$DIR_REVISION/pos-server" revisar-modo-arca; then
+		pos_error "No se cambió nada: el servicio sigue en modo $(pos_modo_arca_de_unidad "$UNIDAD_SERVICIO")."
+		exit 1
+	fi
+fi
+
 # 1. Validar impresora sin CUPS y usblp activo antes de instalar.
 "$SCRIPT_DIR/mint/verificar-cups.sh"
 
@@ -43,6 +57,8 @@ fi
 if ! id "$POS_USUARIO_CAJA" >/dev/null 2>&1; then
 	useradd --create-home --shell /bin/bash "$POS_USUARIO_CAJA"
 fi
+# Lee el registro del sistema para mostrar por qué no arranca el servidor (iniciar-caja.sh).
+usermod -aG systemd-journal "$POS_USUARIO_CAJA"
 
 # 3. Carpetas del sistema, releases y datos con permisos 0700.
 mkdir -p "$POS_DIR_OPT" "$POS_DIR_RELEASES" "$POS_DIR_OPT/scripts/mint" "$POS_DIR_OPT/scripts/interfaz"
