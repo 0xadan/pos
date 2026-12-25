@@ -47,6 +47,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   CUENTA_COBRO_CONECTADA: 'Cuenta de cobro conectada',
   BACKUP_SUBIDO: 'Copia de seguridad',
   LIMITE_FIADO_CAMBIADO: 'Límite de fiado cambiado',
+  DEUDA_INICIAL_CORREGIDA: 'Deuda inicial corregida',
   OFERTA_BAJO_PISO: 'Oferta bajo el piso',
   PIN_DUENO_CONFIGURADO: 'PIN del Dueño creado',
   PIN_DUENO_CAMBIADO: 'Cambio de PIN del Dueño',
