@@ -22,7 +22,21 @@ if [[ "$POS_INTERFAZ" == "kiosco" ]]; then
 fi
 
 if command -v pos-caja >/dev/null 2>&1; then
-	exec pos-caja
+	# Si la ventana se cierra, se vuelve a abrir. Cinco cierres seguidos a menos de 5 s
+	# de abrir (falla, o se está cerrando la sesión) cortan.
+	cierres=0
+	while ((cierres < 5)); do
+		abierta=$SECONDS
+		pos-caja || true
+		if ((SECONDS - abierta < 5)); then
+			cierres=$((cierres + 1))
+		else
+			cierres=0
+		fi
+		sleep 1
+	done
+	pos_error "La caja se cierra apenas abre. Reiniciá la PC."
+	exit 1
 fi
 
 if [[ -x "$SCRIPT_DIR/../interfaz/kiosco.sh" ]]; then

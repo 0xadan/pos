@@ -141,7 +141,8 @@ systemctl enable "$POS_SERVICIO"
 timedatectl set-ntp true
 timedatectl set-timezone America/Argentina/Buenos_Aires
 
-# 9. Autologin LightDM, autostart de caja y bloqueo de atajos Cinnamon.
+# 9. Autologin LightDM, autostart de caja y bloqueo de atajos del escritorio.
+# La sesión (Xfce o Cinnamon) la fija cada edición de Mint en lightdm.conf.d.
 pos_render_plantilla \
 	"$SCRIPT_DIR/mint/50-pos-autologin.conf" \
 	"$POS_DIR_SISTEMA/lightdm/lightdm.conf.d/50-pos-autologin.conf" \

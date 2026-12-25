@@ -324,6 +324,13 @@ STUB
 #!/usr/bin/env bash
 set -euo pipefail
 echo "xfconf-query $*" >>"$STUB_LOG"
+atajos="$STUB_STATE/xfce-atajos"
+if [[ "${STUB_XFCONF_RC:-0}" == 0 && "$*" == "-c xfce4-keyboard-shortcuts "* && -f "$atajos" ]]; then
+	case "$3" in
+		-l) cat "$atajos" ;;
+		-r) grep -vxF -- "$5" "$atajos" >"$atajos.nuevo" || true; mv "$atajos.nuevo" "$atajos" ;;
+	esac
+fi
 exit "${STUB_XFCONF_RC:-0}"
 STUB
 
@@ -586,6 +593,68 @@ test_escritorio_no_se_bloquea_por_inactividad() {
 
 	# La caja lo aplica en cada inicio de sesión, antes de esperar al servidor.
 	grep -q '"$SCRIPT_DIR/configurar-escritorio.sh"' "$RAIZ/scripts/mint/iniciar-caja.sh"
+}
+
+# RNF-16 CP-46 @PC-1 (auditoría M171): la PC del local usa Mint Xfce, que no lee dconf.
+test_atajos_xfce_bloqueados() {
+	local base="$TMP/t-m171" salida
+	preparar_entorno "$base" 7070 0
+	# Lo que Xfce copia de fábrica a la configuración del usuario (más los de fábrica, que quedan).
+	cat >"$STUB_STATE/xfce-atajos" <<'ATAJOS'
+/commands/custom/<Alt>F2
+/commands/custom/<Alt>F2/startup-notify
+/commands/custom/<Primary><Alt>Delete
+/commands/custom/Super_L
+/commands/custom/override
+/commands/default/Super_L
+/providers
+/xfwm4/custom/<Alt>F4
+/xfwm4/custom/<Alt>Tab
+/xfwm4/custom/<Primary><Alt>Left
+/xfwm4/custom/override
+/xfwm4/default/<Alt>F4
+ATAJOS
+	bash "$RAIZ/scripts/mint/configurar-escritorio.sh"
+
+	salida="$(cat "$STUB_STATE/xfce-atajos")"
+	[[ "$salida" == $'/commands/custom/override\n/commands/default/Super_L\n/providers\n/xfwm4/custom/override\n/xfwm4/default/<Alt>F4' ]] || {
+		echo "atajos de Xfce que quedan: $salida" >&2
+		return 1
+	}
+	# Con override en true Xfce no vuelve a copiar los de fábrica.
+	local grupo
+	for grupo in commands xfwm4; do
+		grep -qxF -- "xfconf-query -c xfce4-keyboard-shortcuts -p /$grupo/custom/override -n -t bool -s true" "$STUB_LOG" || { echo "falta override de $grupo" >&2; return 1; }
+	done
+
+	# Sin sesión gráfica (al instalar) avisa y no corta.
+	salida="$(STUB_XFCONF_RC=1 bash "$RAIZ/scripts/mint/configurar-escritorio.sh" 2>&1)" || { echo "cortó sin sesión gráfica" >&2; return 1; }
+	grep -q 'atajos de Xfce' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
+
+	# La sesión la decide cada edición de Mint: fijar Cinnamon no sirve en Xfce.
+	if grep -q 'cinnamon' "$RAIZ/scripts/mint/50-pos-autologin.conf"; then
+		echo "el inicio automático fija la sesión de Cinnamon" >&2
+		return 1
+	fi
+}
+
+# RF-26 @PC-1 (auditoría M171): si la ventana de la caja se cierra, se vuelve a abrir;
+# si se cierra apenas abre varias veces seguidas, corta en vez de insistir para siempre.
+test_caja_se_vuelve_a_abrir() {
+	local base="$TMP/t-m171b" salida rc=0
+	preparar_entorno "$base" 7070 0
+	cp -r "$RAIZ/scripts/mint" "$base/mint"
+	printf '\npos_esperar_salud() { return 0; }\n' >>"$base/mint/comun.sh"
+	cat >"$base/stubs/pos-caja" <<'STUB'
+#!/usr/bin/env bash
+echo "pos-caja abierta" >>"$STUB_LOG"
+STUB
+	chmod +x "$base/stubs/pos-caja"
+
+	salida="$(PATH="$base/stubs:$PATH" timeout 30 bash "$base/mint/iniciar-caja.sh" 2>&1)" || rc=$?
+	[[ "$(grep -cxF 'pos-caja abierta' "$STUB_LOG")" == 5 ]] || { echo "no se volvió a abrir: $salida" >&2; return 1; }
+	[[ "$rc" == 1 ]] || { echo "rc=$rc: $salida" >&2; return 1; }
+	grep -q 'se cierra apenas abre' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
 }
 
 # RF-26 RNF-04 RF-74 @PC-1
@@ -1078,6 +1147,8 @@ exec </dev/null
 compilar_binarios
 correr_bloque test_instalar_idempotente_sistema
 correr_bloque test_escritorio_no_se_bloquea_por_inactividad
+correr_bloque test_atajos_xfce_bloqueados
+correr_bloque test_caja_se_vuelve_a_abrir
 correr_bloque test_instalar_modo_arca_y_ups
 correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33

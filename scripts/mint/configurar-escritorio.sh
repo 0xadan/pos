@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deshabilita atajos del escritorio Cinnamon (Alt+F4, Alt+Tab, Super, Ctrl+Alt+*,
+# Deshabilita atajos del escritorio, en Xfce y en Cinnamon (Alt+F4, Alt+Tab, Super, Ctrl+Alt+*,
 # teclas de función globales) y el teclado táctil en pantalla para el usuario de caja
 # (RNF-16). También apaga, en Xfce y en Cinnamon, el bloqueo por inactividad, el
 # apagado de pantalla y la suspensión con corriente: ese usuario no tiene contraseña
@@ -87,6 +87,26 @@ apagar_bloqueo_xfce() {
 
 if command -v xfconf-query >/dev/null 2>&1 && ! apagar_bloqueo_xfce 2>/dev/null; then
 	pos_aviso "No se pudo apagar el bloqueo de pantalla de Xfce ahora; se aplicará al iniciar sesión."
+fi
+
+# Atajos de Xfce (la PC del local). Xfce copia los de fábrica a «custom» y, con override
+# en true, solo mira esa copia: vaciarla los apaga en el momento y no vuelven a copiarse.
+bloquear_atajos_xfce() {
+	local fallo=0 canal=xfce4-keyboard-shortcuts atajos atajo
+	xfconf-query -c "$canal" -p /commands/custom/override -n -t bool -s true || fallo=1
+	xfconf-query -c "$canal" -p /xfwm4/custom/override -n -t bool -s true || fallo=1
+	atajos="$(xfconf-query -c "$canal" -l)" || return 1
+	while IFS= read -r atajo; do
+		case "$atajo" in
+			/commands/custom/override | /xfwm4/custom/override) ;;
+			/commands/custom/* | /xfwm4/custom/*) xfconf-query -c "$canal" -r -p "$atajo" || fallo=1 ;;
+		esac
+	done <<<"$atajos"
+	return "$fallo"
+}
+
+if command -v xfconf-query >/dev/null 2>&1 && ! bloquear_atajos_xfce 2>/dev/null; then
+	pos_aviso "No se pudieron bloquear los atajos de Xfce ahora; se aplicará al iniciar sesión."
 fi
 
 if ! command -v dconf >/dev/null 2>&1; then
