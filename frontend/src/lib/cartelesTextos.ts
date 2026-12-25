@@ -59,12 +59,15 @@ export function diaYFecha(vigencia: VigenciaCartel): string {
   return `${DIAS[f.semana].toUpperCase()} ${dos(f.dia)}/${dos(f.mes)}`
 }
 
-/** Días de la semana (lunes primero) que cubre la vigencia: hasta 7 desde el día de `desde`. */
+/** Días de la semana (lunes primero) en que vale la oferta: los de la vigencia (hasta 7 desde `desde`) que además se eligieron. */
 export function diasDeSemana(vigencia: VigenciaCartel): boolean[] {
   const f = fechaLocal(vigencia.desde)
   const lunes0 = (f.semana + 6) % 7
   const salida = [false, false, false, false, false, false, false]
-  for (let i = 0; i < Math.min(vigencia.dias, 7); i++) salida[(lunes0 + i) % 7] = true
+  for (let i = 0; i < Math.min(vigencia.dias, 7); i++) {
+    const d = (lunes0 + i) % 7
+    salida[d] = vigencia.dias_semana.length === 0 || vigencia.dias_semana.includes(d + 1)
+  }
   return salida
 }
 

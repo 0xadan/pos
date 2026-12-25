@@ -39,11 +39,13 @@ type PrecioUnidad struct {
 
 // VigenciaCartel es la vigencia de la oferta tal como la dice el cartel.
 type VigenciaCartel struct {
-	Desde   string `json:"desde"` // UTC, RFC 3339
-	Hasta   string `json:"hasta"`
-	Dias    int64  `json:"dias"` // días locales de Buenos Aires, de desde a hasta inclusive
-	SoloHoy bool   `json:"solo_hoy"`
-	Texto   string `json:"texto"`
+	Desde string `json:"desde"` // UTC, RFC 3339
+	Hasta string `json:"hasta"`
+	Dias  int64  `json:"dias"` // días locales de Buenos Aires, de desde a hasta inclusive
+	// DiasSemana son los días elegidos (1 = lunes … 7 = domingo); vacía = todos los días.
+	DiasSemana []int  `json:"dias_semana"`
+	SoloHoy    bool   `json:"solo_hoy"`
+	Texto      string `json:"texto"`
 }
 
 // Modelos son los modelos del lienzo del Dueño que le sirven a la oferta (vacíos, nunca null).
@@ -265,7 +267,7 @@ func vigenciaPartes(o Oferta, zona *time.Location, vigente bool) VigenciaCartel 
 	}
 	return VigenciaCartel{
 		Desde: o.VigenciaDesde.UTC().Format(time.RFC3339), Hasta: o.VigenciaHasta.UTC().Format(time.RFC3339),
-		Dias: dias, SoloHoy: dias == 1 && vigente, Texto: vigenciaCartel(o, zona),
+		Dias: dias, DiasSemana: ListaDias(o.DiasSemana), SoloHoy: dias == 1 && vigente, Texto: vigenciaCartel(o, zona),
 	}
 }
 
@@ -336,6 +338,9 @@ func Version(p PartesCartel) string {
 	}
 	fmt.Fprintf(&b, "oferta:%d|tipo:%s|estado:%s|titulo:%q|banda:%s|comercio:%q|desde:%s|hasta:%s|upd:%s\n",
 		p.OfertaID, p.Tipo, p.Estado, p.Titulo, p.Banda, p.Comercio, p.Vigencia.Desde, p.Vigencia.Hasta, p.ActualizadaEn)
+	if len(p.Vigencia.DiasSemana) > 0 { // sin días elegidos la versión no cambia
+		fmt.Fprintf(&b, "dias:%v\n", p.Vigencia.DiasSemana)
+	}
 	fmt.Fprintf(&b, "imp:%s|%s|%s|%s|%s|%s|%s|%s\n", num(p.PrecioCentavos), num(p.AntesCentavos), num(p.AhorroCentavos),
 		num(p.Porcentaje), num(p.CadaUnaCentavos), num(p.DescuentoCentavos), num(p.DescuentoPB), txt(p.Condicion))
 	if u := p.PrecioUnidad; u != nil {

@@ -37,7 +37,7 @@ const PARTES: Partes = {
   descuento_centavos: null,
   descuento_pb: null,
   precio_unidad: { unidad: 'KG', por_unidad_centavos: 166667, por_100_centavos: 16667, llevando: null },
-  vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-20T03:00:00Z', dias: 6, solo_hoy: false, texto: 'Del 14/12/2026 al 19/12/2026' },
+  vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-20T03:00:00Z', dias: 6, dias_semana: [], solo_hoy: false, texto: 'Del 14/12/2026 al 19/12/2026' },
   modelos: { vertical: [], horizontal: [], tira: [], a4: [] },
 }
 const SIN_NETO: Partes = { ...PARTES, precio_unidad: null }

@@ -81,7 +81,7 @@ export function partesDeMuestra(clave: string): Partes {
     productos: [prod(1, 'Fideos Matarazzo 500 g', 130000, '7790580000332')],
     precio_centavos: 109000, antes_centavos: 130000, ahorro_centavos: 21000, porcentaje: 16, cada_una_centavos: null, condicion: null,
     descuento_centavos: null, descuento_pb: null, precio_unidad: null,
-    vigencia: { desde: '2026-12-21T03:00:00Z', hasta: '2026-12-28T03:00:00Z', dias: 7, solo_hoy: clave === 'solo_hoy', texto: 'Del 21/12 al 27/12' },
+    vigencia: { desde: '2026-12-21T03:00:00Z', hasta: '2026-12-28T03:00:00Z', dias: 7, dias_semana: [], solo_hoy: clave === 'solo_hoy', texto: 'Del 21/12 al 27/12' },
     modelos,
   }
   switch (clave) {

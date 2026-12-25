@@ -30,7 +30,7 @@ const PARTES: Partes = {
   descuento_centavos: null,
   descuento_pb: null,
   precio_unidad: null,
-  vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2099-12-19T03:00:00Z', dias: 5, solo_hoy: false, texto: 'Hasta el sábado' },
+  vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2099-12-19T03:00:00Z', dias: 5, dias_semana: [], solo_hoy: false, texto: 'Hasta el sábado' },
   modelos: {
     vertical: ['precio_gigante', 'semana', 'estrella'],
     horizontal: ['precio_gigante', 'semana', 'estrella'],
