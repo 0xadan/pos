@@ -56,12 +56,14 @@ export function textoResumenUltima(u: DatosUltimaVenta): string {
 /**
  * Renglón «Factura C» de «Después de cobrar» (RF-55). `terminado`: ya no se vuelve a preguntar. Sin comprobante no es
  * que no va a salir: el pedido puede estar esperando (elegir la transferencia, el punto de venta) y salir solo después.
+ * `imprime` en false: la factura sale igual, pero no en papel.
  */
 export function estadoFacturaDespues(
   factura: Pick<ComprobanteVenta, 'estado' | 'puntoVenta' | 'numero'> | null,
   terminado: boolean,
+  imprime = true,
 ): { tono: 'listo' | 'atencion' | 'error' | 'espera'; texto: string } {
-  const saliendo = { tono: 'espera', texto: 'Saliendo: se imprime sola en unos segundos' } as const
+  const saliendo = { tono: 'espera', texto: imprime ? 'Saliendo: se imprime sola en unos segundos' : 'Saliendo…' } as const
   if (factura === null) return terminado ? { tono: 'atencion', texto: 'Todavía no salió: mirala en Facturas' } : saliendo
   if (factura.estado === 'RechazadaARCA') return { tono: 'error', texto: 'Rechazada: resolvela en Facturas' }
   if (factura.estado !== 'PendienteCAE') {

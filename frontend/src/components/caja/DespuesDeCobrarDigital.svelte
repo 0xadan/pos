@@ -64,7 +64,7 @@
 
   const numero = $derived(factura?.numero != null ? numeroComprobante(factura.puntoVenta, factura.numero) : null)
   const conQR = $derived(factura !== null && factura.urlQr !== null && numero !== null)
-  const estadoFactura = $derived(estadoFacturaDespues(factura, terminado))
+  const estadoFactura = $derived(estadoFacturaDespues(factura, terminado, aviso.imprimir !== false))
 
   async function mostrarQR(): Promise<void> {
     const f = factura

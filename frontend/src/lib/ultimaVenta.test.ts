@@ -54,6 +54,14 @@ describe('estadoFacturaDespues', () => {
     expect(estadoFacturaDespues(null, true)).toEqual({ tono: 'atencion', texto: 'Todavía no salió: mirala en Facturas' })
   })
 
+  // RF-55 (AUD-I29): sin impresión pedida no sale ningún papel, tampoco el de la factura.
+  it('si no se imprime no promete la factura impresa', () => {
+    const sinPapel = { tono: 'espera', texto: 'Saliendo…' }
+    expect(estadoFacturaDespues(null, false, false)).toEqual(sinPapel)
+    expect(estadoFacturaDespues({ estado: 'PendienteCAE', puntoVenta: 3, numero: null }, false, false)).toEqual(sinPapel)
+    expect(estadoFacturaDespues(null, false, true)).toEqual(saliendo)
+  })
+
   it('con comprobante dice cómo va', () => {
     const pendiente = { estado: 'PendienteCAE', puntoVenta: 3, numero: null } as const
     expect(estadoFacturaDespues(pendiente, false)).toEqual(saliendo)
