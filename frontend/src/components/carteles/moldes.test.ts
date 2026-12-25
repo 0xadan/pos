@@ -149,6 +149,19 @@ describe('moldes de carteles', () => {
     expect(t).toContain('DEL 14/12 AL 19/12')
   })
 
+  it('RF-16 la lista dice cuántas unidades cubre el precio de una oferta por cantidad', () => {
+    const renglon = (p: Partes): string => textos(svg(MoldeLista, { lista: [p] }))
+    // Con precio de antes: el precio es de las 3, no de una.
+    expect(renglon(PARTES)).toContain('3 × Coca-Cola 2,25 L|antes $3.000|')
+    // Sin ahorro no hay «antes», pero la cantidad se dice igual.
+    expect(renglon({ ...PARTES, antes_centavos: null, ahorro_centavos: null, porcentaje: null })).toContain('3 × Coca-Cola 2,25 L|')
+    // El 2x1 ya lo dice con su etiqueta, y las demás ofertas no llevan cantidad.
+    const dosPorUno = renglon({ ...PARTES, banda: 'LLEVANDO 2', modelos: { ...PARTES.modelos, a4: ['dos_por_uno'] } })
+    expect(dosPorUno).toContain('|Coca-Cola 2,25 L|2x1|las dos|')
+    expect(renglon({ ...PARTES, tipo: 'PRECIO', banda: 'OFERTA', cada_una_centavos: null })).toContain('|Coca-Cola 2,25 L|antes $3.000|')
+    expect(renglon(COMBO)).not.toContain('×')
+  })
+
   it('RF-16 el código de barras solo se dibuja si es un EAN válido', () => {
     const con = svg(Molde80Vertical, { partes: PARTES, modelo: 'precio_gigante' })
     expect(con).toContain('7790895000997')
