@@ -35,6 +35,19 @@ Con los cuatro tildados se puede abrir. Empieza la semana de control del paso 6 
 
 **Puede esperar, no frena la instalación:** carteles y modelos de etiqueta en la impresora real, balanza y Gemini.
 
+## T-NUE-131 Cuotas con el Point: antes de prenderlo
+No frena la instalación: el Point viene apagado. **No lo prendas** hasta tener los cinco pasos.
+- [ ] **1. Pedirle a Mercado Pago que habilite la preconfiguración de cuotas** en el Point, para la cuenta que cobra. Lo hace su equipo comercial. Si dicen que no, avisá: hay un plan de respaldo (opción C de la propuesta 0127).
+- [ ] **2. Activar en esa cuenta el plan de cuotas a cargo del local** (sin interés para el cliente) y anotar qué cobra por cada cantidad y desde qué monto.
+- [ ] **3. Cargar los recargos** en la tabla de cuotas de Configuración. El costo se descuenta de todo lo cobrado, recargo incluido: para recuperar un 12 % hace falta un recargo de 13,64 % (12 ÷ 88).
+- [ ] **4. Cargar la comisión de Tarjeta por cantidad de cuotas**, con el costo de las cuotas sumado. Sin eso, la ganancia de esas ventas aparece más alta de lo que es.
+- [ ] **5. Dos cobros reales y chicos** (el monto tiene que llegar al mínimo del plan). Cada uno hace una factura real.
+  - En 3 cuotas con crédito: la terminal tiene que ir directo a 3 cuotas, sin interés para el cliente. En la caja no tiene que aparecer el aviso de cuotas distintas.
+  - Con débito, eligiendo 1 cuota: la terminal tiene que aceptarlo, sin aviso.
+  - Si algo sale distinto, apagá el Point, anotá qué dijo la terminal y avisá.
+
+Consultá también con el contador si podés cobrar distinto con tarjeta que en efectivo.
+
 ## Hasta PC-3 (pasado desde `historial/AUTONOMO-2026-12.md`)
 - **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (solo queda el ADR 0041).
 - **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.

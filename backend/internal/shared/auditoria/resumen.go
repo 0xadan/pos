@@ -233,6 +233,14 @@ func frase(accion string, d detalleResumen, nombre string, numero int64) string 
 		return unir(venta("Venta ", numero), monto)
 	case "FIADO_SOBRE_LIMITE":
 		return unir(nombre, monto)
+	case "CUOTAS_DISTINTAS":
+		elegidas, _ := d.entero("cuotas_elegidas")
+		pagadas, _ := d.entero("cuotas_pagadas")
+		recargo := ""
+		if r, _ := d.entero("recargo_centavos"); r > 0 {
+			recargo = "recargo de " + pesos(r)
+		}
+		return unir(venta("Venta ", numero), fmt.Sprintf("%d → %d cuotas", elegidas, pagadas), recargo)
 	case "CONFIGURACION_CAMBIADA":
 		antes, despues := d.escalar("antes"), d.escalar("despues")
 		if antes != "" && despues != "" {

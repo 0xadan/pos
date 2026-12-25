@@ -21,6 +21,8 @@ func TestFrase(t *testing.T) {
 		{"LIMITE_FIADO_CAMBIADO", `{"anterior_centavos":4000000,"nuevo_centavos":6000000}`, "Marta Giménez", 0, "Marta Giménez · $40.000 → $60.000"},
 		{"COMPROBANTE_REENVIADO", `{"motivo":"Faltaba un dígito del DNI"}`, "", 1281, "Venta 1.281 · «Faltaba un dígito del DNI»"},
 		{"PAGO_QR_SIN_VENTA", `{"motivo":"monto_distinto"}`, "", 0, ""},
+		{"CUOTAS_DISTINTAS", `{"cuotas_elegidas":3,"cuotas_pagadas":1,"recargo_centavos":120000}`, "", 1271, "Venta 1.271 · 3 → 1 cuotas · recargo de $1.200"},
+		{"CUOTAS_DISTINTAS", `{"cuotas_elegidas":1,"cuotas_pagadas":6,"recargo_centavos":0}`, "", 1271, "Venta 1.271 · 1 → 6 cuotas"},
 		{"PIN_RECHAZADO", `{"motivo":"incorrecto"}`, "", 0, ""},
 		{"CAJON_ABIERTO", `{"origen":"caja"}`, "", 0, ""},
 	}
