@@ -69,7 +69,7 @@ PY
 	chown "$POS_USUARIO_SERVICIO:$POS_USUARIO_SERVICIO" "$COMERCIO_JSON" 2>/dev/null || true
 fi
 
-pos_info "Importante: anotá el PIN y la frase del Dueño en papel fuera de la PC."
+pos_info "Importante: anotá el PIN y la frase del Dueño (contraseña de las copias) en papel fuera de la PC."
 
 # 3. Backup inicial cifrado.
 pos_correr_como_servicio "$BINARIO" crear-backup

@@ -70,6 +70,12 @@ func TestPantalla(t *testing.T) {
 	quiero(mal, "arca", "FALLA", "vencido")
 	quiero(mal, "drive", "FALLA", "Volver a conectar")
 
+	// Auditoría M174: en modo prueba, con todo lo demás bien, avisa igual que las facturas no valen.
+	prueba := filas(rutas, d.EstadoServidor{
+		ARCA: &d.EstadoARCA{Modo: "homologacion", Certificados: 1, PrimerVencimiento: ahora.AddDate(1, 0, 0)},
+	})
+	quiero(prueba, "arca", "AVISO", "Modo prueba · las facturas no valen")
+
 	// Con una impresora real que no está: fallan impresora y cajón, y aparece lo de la instalación.
 	rutas.Impresora = "/dev/impresora-prueba"
 	real := filas(rutas, d.EstadoServidor{})

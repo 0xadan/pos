@@ -280,6 +280,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 ## N5 · Deshacer el último renglón quitado (T-NUE-03)
 - **Conectado (T-CERO-02)** (propuesta 0081).
 - **Contrato:** `POST /api/ventas/{id}/items/{item_id}/restaurar`, sin cuerpo → 200 `{ "venta": {…} }`. `item_id` es el renglón sobre el que se hizo Supr; deshace ese solo Supr (una unidad o la línea entera, con sus descuentos).
+- **Renglón entero (la X):** `POST /api/caja/ticket/items/{id}/quitar`, sin cuerpo → 200 `{ "venta": {…} }`. Saca todas las unidades en un solo paso, con una sola auditoría `ITEM_BORRADO`; `restaurar` las devuelve todas. Mismos errores que `…/supr`.
 - **Errores:** 400 `datos_invalidos`; 409 `sin_deshacer` («Ya no se puede deshacer. Cargalo de nuevo.»: se cargó otra cosa, ya se deshizo, el renglón no es el último quitado, el ticket ya no es el abierto o el servidor se reinició), `sin_turno`, `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
 - **Permisos:** Cajero y Dueño, sin PIN. Audita `ITEM_RESTAURADO` (falta su nombre legible en Informes › Auditoría).
 
@@ -467,7 +468,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - Toda oferta devuelta trae `dias_semana`; `vigente` es `false` los días que no rige y la caja no la aplica ni la avisa. El cartel agrega «, lunes y sábados» a la vigencia.
 - `GET /api/ofertas`: cada oferta suma `vendido_milesimas` (unidades en milésimas o gramos en pesables, sin devoluciones) y el cuerpo `ganancia_mes_centavos` y `ganancia_mes_tipo` (`real`|`estimada`), del mes en curso en hora de Argentina, neta de costo y comisiones.
 - `GET /api/ofertas/{id}`: suma `ritmo: {vendia_por_dia_milesimas, necesita_por_dia_milesimas|null}`. `POST /api/ofertas/simular` devuelve `{evaluacion, ritmo}`. Ritmo = producto principal (el complemento en venta cruzada) en los 30 días antes del inicio (o antes de hoy si no empezó). `necesita` es `null` si no venía vendiendo o la oferta no deja margen.
-- `GET /api/ofertas/{id}/resultado`: suma `vendidas_milesimas`, `dias` (corridos desde el inicio), `vendidas_por_dia_milesimas` y `antes_por_dia_milesimas`. La ganancia con y sin oferta ya venía.
+- `GET /api/ofertas/{id}/resultado`: suma `vendidas_milesimas`, `dias` (días en que rigió, en hora de Argentina: desde el inicio hasta hoy, el fin de la vigencia o el día en que se terminó, lo que pase antes; si vale solo algunos días de la semana, cuenta solo esos), `vendidas_por_dia_milesimas` y `antes_por_dia_milesimas`. La ganancia con y sin oferta ya venía.
 
 ## Ofertas que se pisan (T-NUE-33, RF-14, RN-18, ADR 0098). Backend hecho. Conectado (fidelidad)
 
@@ -748,6 +749,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 
 ## Avisos de salud: impresora, tope anual y facturas rechazadas (T-NUE-22)
 - **Conectado (fidelidad)**. (Z-Salud; RF-75, RN-02). `GET /api/salud/avisos` (misma forma y permisos) suma tres códigos; también salen en la vista previa y el resultado del Z.
+- `RELOJ_SIN_CONFIRMAR` (auditoría M122; `datos.hora` en UTC): la PC no confirmó la hora por red (`advertencia`) o dice una anterior a la última venta, turno o auditoría (`grave`). Con la hora confirmada no sale. No va en el Cierre Z ni con `POS_IMPRESORA=falso`.
 - `IMPRESORA_SIN_RESPUESTA` (`grave`, `datos:{}`): la PC no puede usar el dispositivo (mismo chequeo que el diagnóstico; no manda nada). No detecta la falta de papel. Con `POS_IMPRESORA=falso` no sale.
 - `TOPE_ANUAL_ALTO` (`advertencia` en semáforo amarillo o rojo, `grave` superado): `datos:{"cuit","porcentaje_pb","nivel"}`. «Conviene cobrar con otra cuenta.» lo agrega la pantalla.
 - `FACTURA_RECHAZADA` (`grave`): `datos:{"cantidad":1,"facturas":[{"venta_id":41,"numero_ticket":1281,"monto_centavos":1530000}]}` (`venta_id` y `numero_ticket` 0 si no es de una venta).
@@ -834,7 +836,8 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Notas de crédito de cobros de cuenta y «factura de nuevo» (T-NUE-97, RF-38, ADR 0109)
 - **Backend hecho. Conectado.** Las dos piden el PIN del Dueño.
 - `POST /api/fiscal/comprobantes/{id}/nota-credito` `{monto_centavos?, motivo, pin, clave_solicitud}` → `{id, comprobante_id, monto_centavos, estado, repetida}`. Solo facturas de un cobro de cuenta. Sin monto = todo lo que queda. Errores: 404 `no_existe`; 400 `datos_invalidos`; 409 `clave_repetida`, `falta_punto_venta`.
-- `POST /api/ventas/{id}/factura-de-nuevo` `{pin}` → `{comprobante_id, monto_centavos, repetida}`. Después de anular la factura de un fiado. Errores: 409 `nada_para_facturar`, `venta_con_devolucion`, `falta_punto_venta`.
+- `POST /api/ventas/{id}/factura-de-nuevo` `{pin, receptor?: {doc_tipo, doc_nro, condicion_iva}, cuit?, rubro_confirmado?}` → `{comprobante_id, monto_centavos, repetida}`. Después de anular la factura de un fiado. Errores: 409 `nada_para_facturar`, `venta_con_devolucion`, `falta_punto_venta`, `cuit_factura_invalido`, `rubro_no_habilitado_c`, `receptor_requerido`; 400 `datos_invalidos`. `GET` en la misma ruta → `{monto_centavos, cuit, receptor: {doc_tipo, doc_nro_enmascarado, condicion_iva}, cuits: [{cuit, razon_social, rubros_faltan}]}` (I31).
+- `GET /api/fiscal/comprobantes?venta_id=N` incluye los comprobantes de los cobros recibidos unidos a los pagos de la venta (I30); sus facturas llevan `"del_cobro_recibido": true` (I28). La marca la usa «Después de cobrar».
 - `GET /api/fiscal/pendientes`: `omitidos` incluye cobros de cuenta y suma `pago_id` (`venta_id` es `null` en esos).
 - El cobro de cuenta devuelve `factura: null` (no «en trámite») si falta el receptor obligatorio.
 - Acciones de auditoría nuevas con etiqueta pendiente: `NOTA_CREDITO_COBRO_CUENTA`, `FACTURA_C_DE_NUEVO`.

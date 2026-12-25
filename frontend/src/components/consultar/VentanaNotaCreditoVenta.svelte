@@ -15,6 +15,7 @@
   import { pinDesdeTexto } from '../../lib/ventanaPin'
   import { api } from '../../stores/sesion.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
+  import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import CampoPin from '../base/CampoPin.svelte'
@@ -209,6 +210,15 @@
       <div class="flex justify-between border-b border-linea-renglon px-3 py-1.5"><dt>Ya devuelto con nota de crédito</dt><dd class="m-0 font-bold">{factura.ncConCaeCentavos > 0 ? `−${formatearPantalla(factura.ncConCaeCentavos)}` : formatearPantalla(0)}</dd></div>
       <div class="flex justify-between px-3 py-1.5 font-bold"><dt>Como mucho se puede hacer por</dt><dd class="m-0 font-extrabold">{formatearPantalla(queda)}</dd></div>
     </dl>
+  {/if}
+  {#if factura?.medio}
+    <!-- «Facturar de nuevo» solo rehace la «C» (ADR 0109). -->
+    <Aviso
+      tipo="atencion"
+      titulo={`Es la factura de un pago con ${MEDIOS[factura.medio]}.`}
+      texto="Lo que anules no se va a poder volver a facturar desde el sistema."
+      testid="nc-aviso-sin-refacturar"
+    />
   {/if}
   <Campo
     rotulo="Motivo"

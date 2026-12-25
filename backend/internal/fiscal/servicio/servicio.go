@@ -54,6 +54,8 @@ type Repositorio interface {
 	ListarFacturadoExterno(ctx context.Context, q db.Ejecutor, cuit string) ([]dominio.FacturadoExterno, error)
 	GuardarFacturadoExterno(ctx context.Context, tx db.Ejecutor, f dominio.FacturadoExterno, ahora time.Time) (int64, error)
 	BorrarFacturadoExterno(ctx context.Context, tx db.Ejecutor, id int64) error
+	CuitsSinFacturadoExterno(ctx context.Context, q db.Ejecutor) ([]string, error)
+	MarcarSinFacturadoExterno(ctx context.Context, tx db.Ejecutor, cuit string) (bool, error)
 }
 
 // Servicio orquesta datos fiscales, certificado y prueba de conexión.
@@ -74,7 +76,7 @@ type Servicio struct {
 // Acciones es el catálogo de auditoría del módulo (CONFIGURACION_CAMBIADA).
 func Acciones() []string {
 	return []string{auditoria.AccionConfiguracionCambiada, AccionComprobanteReenviado, AccionComprobanteDescartado, AccionSerieDestrabada, AccionNotaCreditoCobro, AccionNotaCreditoVenta,
-		AccionNotaCreditoCuenta, AccionFacturaDeNuevo}
+		AccionNotaCreditoCuenta, AccionFacturaDeNuevo, AccionRubroConfirmado}
 }
 
 // Nuevo arma el servicio.

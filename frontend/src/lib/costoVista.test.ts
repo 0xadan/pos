@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { mapearRevision, type RevisionCosto } from './comprasApi'
 import { textoVariacion } from './boletaVista'
 import fixture from './fixtures/boletaLectura.json'
-import { alertaVisible, alertasDesdeRevisiones, detalleAlerta, textoPreciosVistaPrevia } from './costoVista'
+import { alertaVisible, alertasDesdeRevisiones, detalleAlerta, sugeridoSube, textoPrecioSugerido, textoPreciosVistaPrevia } from './costoVista'
 
 const rev = (o: Partial<RevisionCosto> = {}): RevisionCosto => ({
   productoId: 13, costoAnteriorCentavos: 100000, costoNuevoCentavos: 115000, subaPb: 1500, variacionPb: 1500, variacionGrande: true,
@@ -74,5 +74,33 @@ describe('alertasDesdeRevisiones (AdD 2: un 200 de repetición no trae las alert
   })
   it('sin líneas no hay nada que mostrar ni aviso', () => {
     expect(alertasDesdeRevisiones([])).toEqual({ alertas: [], noDisponibles: false })
+  })
+})
+
+// I7 (HU-20, RF-72): el sugerido sale del margen de la categoría; si no supera el precio de hoy, no es una suba.
+describe('sugerido contra el precio de hoy', () => {
+  const coca = (hoy: number | null, o: Partial<RevisionCosto> = {}) =>
+    rev({ costoAnteriorCentavos: 150000, costoNuevoCentavos: 180000, precioVigenteCentavos: hoy, precioSugeridoCentavos: 235000, ...o })
+  it('sugeridoSube: solo si supera el precio de hoy, o si no hay precio de hoy', () => {
+    expect(sugeridoSube(coca(220000))).toBe(true)
+    expect(sugeridoSube(coca(null))).toBe(true)
+    expect(sugeridoSube(coca(235000))).toBe(false)
+    expect(sugeridoSube(coca(250000))).toBe(false)
+    expect(sugeridoSube(coca(250000, { precioSugeridoCentavos: null }))).toBe(false)
+  })
+  it('una suba dice el precio sugerido', () => {
+    expect(textoPrecioSugerido(coca(220000), false)).toBe('Para mantener tu margen, el precio sugerido es $2.350 (hoy $2.200).')
+    expect(textoPrecioSugerido(coca(220000), true)).toBe('Para mantener tu margen, el precio sugerido es $2.350/kg (hoy $2.200/kg).')
+  })
+  it('si el sugerido no supera el de hoy, no propone bajar', () => {
+    expect(textoPrecioSugerido(coca(250000), false)).toBe('Tu precio de hoy ya cubre el margen de la categoría.')
+    expect(textoPrecioSugerido(coca(235000), false)).toBe('Tu precio de hoy ya cubre el margen de la categoría.')
+  })
+  it('con margen bajo por el redondeo no dice que lo cubre', () => {
+    expect(textoPrecioSugerido(coca(235000, { margenBajo: true }), false)).toBe('')
+  })
+  it('sin precio de hoy o sin sugerido no dice nada', () => {
+    expect(textoPrecioSugerido(coca(null), false)).toBe('')
+    expect(textoPrecioSugerido(coca(250000, { precioSugeridoCentavos: null }), false)).toBe('')
   })
 })

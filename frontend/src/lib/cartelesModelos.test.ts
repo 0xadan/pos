@@ -38,7 +38,7 @@ function partes(extra: Partial<Partes> = {}): Partes {
     descuento_centavos: null,
     descuento_pb: null,
     precio_unidad: null,
-    vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-20T03:00:00Z', dias: 6, solo_hoy: false, texto: '' },
+    vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-20T03:00:00Z', dias: 6, dias_semana: [], solo_hoy: false, texto: '' },
     modelos: {
       vertical: ['precio_gigante', 'semana', 'estrella', 'antes_ahora', 'cinta'],
       horizontal: ['precio_gigante', 'semana', 'estrella', 'antes_ahora', 'cinta'],

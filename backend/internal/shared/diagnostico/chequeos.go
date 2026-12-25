@@ -228,12 +228,11 @@ func sisStatOpcional(sis Sistema, ruta string, sinPermiso *bool) (InfoArchivo, b
 	return info, true
 }
 
-func ChequearReloj(ctx context.Context, sis Sistema) Resultado {
+func leerReloj(ctx context.Context, sis Sistema) (sync, zona string, err error) {
 	salida, err := sis.Ejecutar(ctx, "timedatectl", "show", "-p", "NTPSynchronized", "-p", "Timezone")
 	if err != nil {
-		return falla(EtReloj, "no se pudo comprobar el reloj (timedatectl).")
+		return "", "", err
 	}
-	var sync, zona string
 	for _, l := range strings.Split(salida, "\n") {
 		k, v, _ := strings.Cut(strings.TrimSpace(l), "=")
 		switch k {
@@ -242,6 +241,20 @@ func ChequearReloj(ctx context.Context, sis Sistema) Resultado {
 		case "Timezone":
 			zona = v
 		}
+	}
+	return sync, zona, nil
+}
+
+// HoraConfirmada dice si la PC confirmó la hora por red; sabe = false si no se pudo averiguar.
+func HoraConfirmada(ctx context.Context, sis Sistema) (confirmada, sabe bool) {
+	sync, _, err := leerReloj(ctx, sis)
+	return sync == "yes", err == nil && sync != ""
+}
+
+func ChequearReloj(ctx context.Context, sis Sistema) Resultado {
+	sync, zona, err := leerReloj(ctx, sis)
+	if err != nil {
+		return falla(EtReloj, "no se pudo comprobar el reloj (timedatectl).")
 	}
 	var problemas []string
 	if sync != "yes" {

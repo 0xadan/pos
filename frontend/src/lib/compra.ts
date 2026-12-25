@@ -71,6 +71,8 @@ export interface Borrador {
   /** Pedido enviado del proveedor al que se vincula la compra (RF-90); se fija al guardar. */
   pedidoId: number | null
   lineas: LineaBorrador[]
+  /** Bonificación de la boleta, como se tipeó ('' = no hay): baja el total y la deuda, no los costos (RF-41). */
+  descuento: string
   /** Impuestos de la boleta (RF-92): «Ya es el precio final» hasta que se elija otra cosa. */
   impuestos: ImpuestosBoleta
   /** «Ya la pagué» (por defecto) o «Queda a pagar» con su vencimiento. */
@@ -84,7 +86,7 @@ function falla(error: string): Falla {
 }
 
 export function borradorVacio(claveSolicitud: string, fecha: string): Borrador {
-  return { claveSolicitud, proveedorId: null, fecha, numero: '', pedidoId: null, lineas: [], impuestos: impuestosPorDefecto(), pago: pagoPorDefecto() }
+  return { claveSolicitud, proveedorId: null, fecha, numero: '', pedidoId: null, lineas: [], descuento: '', impuestos: impuestosPorDefecto(), pago: pagoPorDefecto() }
 }
 
 /** Entero de 1 a 9999, o null. */
@@ -158,6 +160,16 @@ export function totalBorrador(b: Borrador): number {
   return b.lineas.reduce((t, l) => t + importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas), 0)
 }
 
+/** El descuento de la boleta en centavos (vacío = 0); null si no se entiende. */
+export function descuentoDe(b: Borrador): number | null {
+  return b.descuento.trim() === '' ? 0 : parsearCentavos(b.descuento)
+}
+
+/** Lo que se paga: los productos menos el descuento de la boleta. */
+export function totalConDescuento(b: Borrador): number {
+  return Math.max(0, totalBorrador(b) - (descuentoDe(b) ?? 0))
+}
+
 export interface Desglose {
   subtotalCentavos: number
   ivaCentavos: number
@@ -214,6 +226,9 @@ export function pedidoCompra(
   if (b.proveedorId === null) return falla('Elegí el proveedor.')
   if (b.fecha === '') return falla('Poné la fecha.')
   if (b.lineas.length === 0) return falla('Agregá al menos un producto.')
+  const descuento = descuentoDe(b)
+  if (descuento === null) return falla('Revisá el descuento.')
+  if (descuento > 0 && descuento >= totalBorrador(b)) return falla('El descuento tiene que ser menor que el total.')
   const pago = pagoDeCuerpo(b.pago)
   if (pago === null) return falla(MENSAJE_VENCE)
   const numero = b.numero.trim()
@@ -229,6 +244,7 @@ export function pedidoCompra(
       pago,
       aceptar_numero_repetido: aceptarNumeroRepetido,
       ...(desglose === null ? {} : { iva_centavos: desglose.ivaCentavos, percepciones_centavos: desglose.percepcionesCentavos }),
+      ...(descuento === 0 ? {} : { descuento_centavos: descuento }),
       lineas: b.lineas.map((l) => ({
         // Sin impuestos (por unidad o del pack): solo para mostrarlo después en el detalle.
         ...(desglose === null ? {} : { neto_centavos: precioProveedorDe(l) }),
@@ -328,6 +344,7 @@ export function esLaMismaCompra(b: Borrador, c: Compra): boolean {
   if (b.proveedorId !== c.proveedorId || b.fecha !== c.fecha) return false
   if (b.numero.trim() !== (c.numeroComprobante ?? '')) return false
   if (b.pedidoId !== c.pedidoId) return false
+  if (descuentoDe(b) !== (c.descuentoCentavos ?? 0)) return false
   if (b.lineas.length !== c.items.length) return false
   const guardados = new Map(c.items.map((i) => [i.productoId, i]))
   return b.lineas.every((l) => {

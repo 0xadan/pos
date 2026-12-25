@@ -366,3 +366,103 @@ test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Cuenta
     await borrarCuenta(page, id)
   }
 })
+
+// I15 (RF-07, RF-53, RN-21, ADR 0029): conectar no prende el cobro con Mercado Pago; la ficha lo avisa y lo prende con PIN.
+test('mercado pago: la ficha avisa que la caja cobra a mano y lo prende con PIN', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombre = `MP Aviso ${nuevoUsuario()}`
+  const id = await crearCuenta(page, nombre)
+  const ponerFlags = async (cambios: object) => {
+    const { flags } = (await (await page.request.get('/api/configuracion')).json()) as { flags: { huella: string; valores: object } }
+    const r = await page.request.put('/api/configuracion/flags', opciones({ huella: flags.huella, valores: { ...flags.valores, ...cambios }, pin: PIN_E2E }))
+    expect(r.status(), await r.text()).toBe(200)
+  }
+  const features = async () => (await (await page.request.get('/api/caja/features')).json()) as { mp_integracion_enabled: boolean; terminales: string[] }
+  try {
+    await ponerFlags({ mp_integracion_enabled: false, terminales: ['manual'] })
+    await conectarPorApi(page, id)
+    const region = await irAConfiguracion(page)
+    await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+    const ficha = region.getByTestId('cuenta-ficha')
+    const aviso = ficha.getByTestId('mp-apagado')
+    await expect(aviso).toContainText('La caja todavía cobra a mano.')
+    await aviso.getByRole('button', { name: 'Prender' }).click()
+    await confirmarPin(page)
+    await expect(aviso).toHaveCount(0)
+    expect(await features()).toMatchObject({ mp_integracion_enabled: true, terminales: ['manual'] })
+
+    // Con la terminal elegida, falta el Point.
+    await expect(ficha.getByLabel('Terminal Point')).toBeEnabled()
+    await ficha.getByLabel('Terminal Point').selectOption('TERM-1')
+    await ficha.getByRole('checkbox', { name: 'Tarjeta con Point' }).check()
+    await region.getByTestId('cuenta-guardar').click()
+    await confirmarPin(page)
+    await expect(aviso).toContainText('El Point todavía se cobra a mano.')
+    await aviso.getByRole('button', { name: 'Prender' }).click()
+    await confirmarPin(page)
+    await expect(aviso).toHaveCount(0)
+    expect((await features()).terminales).toEqual(['manual', 'mp_point'])
+  } finally {
+    await ponerFlags({ mp_integracion_enabled: false, terminales: ['manual'] })
+    await borrarCuenta(page, id)
+  }
+})
+
+// M101 (RF-07, RF-53, RN-21, RN-26): vaciar la terminal la saca de verdad; la comisión no se borra (se pone 0) y la
+// caja del QR elegida se cambia por otra. Nunca «Guardado.» sin haber guardado.
+test('mercado pago: vaciar terminal, comisión o caja no dice «Guardado.» en falso', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombre = `MP Vaciar ${nuevoUsuario()}`
+  const id = await crearCuenta(page, nombre)
+  const comisionTarjeta = async () => {
+    const r = await page.request.get(`/api/cuentas-cobro/${id}/comisiones`)
+    const { vigentes } = (await r.json()) as { vigentes: Array<{ medio: string; comision_pb: number }> }
+    return vigentes.find((v) => v.medio === 'TARJETA')?.comision_pb
+  }
+  try {
+    await conectarPorApi(page, id)
+    const region = await irAConfiguracion(page)
+    await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+    const ficha = region.getByTestId('cuenta-ficha')
+    const guardar = region.getByTestId('cuenta-guardar')
+    const guardado = region.getByRole('status').filter({ hasText: 'Guardado.' })
+    const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
+    const terminal = ficha.getByLabel('Terminal Point')
+    const caja = ficha.getByLabel('Caja del QR')
+    const comision = ficha.getByLabel('Comisión de tarjeta a mano')
+    await expect(terminal).toBeEnabled()
+    await terminal.selectOption('TERM-1')
+    await caja.selectOption({ index: 1 })
+    await comision.fill('1,5')
+    await guardar.click()
+    await confirmarPin(page)
+    await expect(guardado).toBeVisible()
+    expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: 'TERM-1', mp_external_pos_id: expect.any(String) })
+    expect(await comisionTarjeta()).toBe(150)
+
+    // Terminal: el vacío se guarda.
+    await terminal.selectOption('')
+    await guardar.click()
+    await confirmarPin(page)
+    await expect(pin).toHaveCount(0)
+    await expect(guardado).toBeVisible()
+    expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: null })
+
+    // Comisión: vacía no se guarda ni pide el PIN; con 0 sí.
+    await comision.fill('')
+    await guardar.click()
+    await expect(region.getByRole('alert').filter({ hasText: 'Poné 0 si no cobra comisión.' })).toBeVisible()
+    await expect(pin).toHaveCount(0)
+    await expect(guardado).toHaveCount(0)
+    await comision.fill('0')
+    await guardar.click()
+    await confirmarPin(page)
+    await expect(guardado).toBeVisible()
+    expect(await comisionTarjeta()).toBe(0)
+
+    // Caja del QR: con una elegida ya no se ofrece «Sin elegir».
+    await expect(caja.getByRole('option', { name: 'Sin elegir' })).toHaveCount(0)
+  } finally {
+    await borrarCuenta(page, id)
+  }
+})

@@ -83,6 +83,8 @@ type Repositorio interface {
 	TicketsEnCurso(ctx context.Context, q db.Ejecutor) ([]dominio.TicketAbierto, error)
 	// TurnoAbierto devuelve el turno ABIERTO o nil.
 	TurnoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.Turno, error)
+	// UltimoRegistro es la fecha más nueva entre ventas confirmadas, turnos y auditoría; cero = no hay nada.
+	UltimoRegistro(ctx context.Context, q db.Ejecutor) (time.Time, error)
 	// InsertarTurno crea un turno ABIERTO; si ya hay otro, dominio.ErrTurnoAbierto.
 	InsertarTurno(ctx context.Context, q db.Ejecutor, usuarioID, dispositivoID int64, t dominio.Turno) (int64, error)
 	// Candidatos lee los productos que pueden entrar en Más usados.
@@ -130,6 +132,7 @@ type Repositorio interface {
 	EsperaPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.EsperaTransferencia, bool, error)
 	UltimaEspera(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.EsperaTransferencia, bool, error)
 	EsperasEnBusqueda(ctx context.Context, q db.Ejecutor, desde time.Time) ([]dominio.EsperaTransferencia, error)
+	EsperasAbiertas(ctx context.Context, q db.Ejecutor) ([]dominio.EsperaTransferencia, error)
 	GuardarCandidatas(ctx context.Context, q db.Ejecutor, id int64, candidatas []dominio.TransferenciaCC) error
 	AprobarEspera(ctx context.Context, q db.Ejecutor, id, pagoID int64) error
 	CancelarEsperas(ctx context.Context, q db.Ejecutor, clienteID int64) error
@@ -252,6 +255,7 @@ type Servicio struct {
 	plazoFiado      func() int
 	impMermas       ImpresoraMermas
 	stockGlobal     func() bool
+	descontarMerma  func(ctx context.Context, tx db.Ejecutor, mermaID, productoID int64, tipo dominio.TipoMerma, cantidad dinero.Milesimas) error
 	vincular        func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
 	alAbrirTurno    func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
 	avisosExtra     []FuenteAvisos

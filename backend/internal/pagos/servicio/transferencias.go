@@ -28,6 +28,20 @@ func (s *Servicio) CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuent
 	return err
 }
 
+// DestinoTransferencia es el alias de la cuenta o, si no tiene, su CVU; nunca el nombre. Vacío si no hay ninguno.
+func (s *Servicio) DestinoTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) (string, error) {
+	c, err := s.cuentaActiva(ctx, q, cuentaID)
+	switch {
+	case err != nil:
+		return "", err
+	case c.Alias != nil && *c.Alias != "":
+		return *c.Alias, nil
+	case c.CVU != nil:
+		return *c.CVU, nil
+	}
+	return "", nil
+}
+
 // CrearIntentoTransferencia guarda un intento Creado de transferencia (sin orden).
 func (s *Servicio) CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
 	vencimiento time.Duration, imprimir bool) (dominio.IntentoCobro, error) {

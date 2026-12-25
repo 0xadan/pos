@@ -33,23 +33,26 @@ func TestPrimerUso(t *testing.T) {
 	}
 }
 
-// Una base que ya viene usada no muestra la guía: con datos del local, y queda guardado aunque después se borren.
+// M172: el instalador copia config/comercio.json, que ya trae los datos del local: la guía se muestra igual.
 func TestPrimerUso_ConDatosDelLocal(t *testing.T) {
 	env, dir := envBase(t)
 	fijarPINPrevio(t, env)
-	ruta := filepath.Join(env["POS_DIR_CONFIG"], "comercio.json")
-	if err := os.WriteFile(ruta, []byte(`{"nombre_fantasia":"El Molino","direccion":"","telefono":""}`), 0o600); err != nil {
+	datos, err := os.ReadFile(filepath.Join("..", "..", "..", "config", "comercio.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(env["POS_DIR_CONFIG"], "comercio.json"), datos, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c := operadorEn(t, env, dir)
-	if _, b := c.pedir("GET", "/api/primer-uso", nil, nil); !contiene(b, `"terminado":true`) {
-		t.Fatalf("con datos del local = %s", b)
+	if _, b := c.pedir("GET", "/api/primer-uso", nil, nil); !contiene(b, `"terminado":false`) {
+		t.Fatalf("recién instalado, con datos del local = %s", b)
 	}
-	if err := os.Remove(ruta); err != nil {
-		t.Fatal(err)
+	if s, b := c.post("/api/primer-uso/terminado", nil); s != http.StatusNoContent {
+		t.Fatalf("terminar = %d %s", s, b)
 	}
 	if _, b := c.pedir("GET", "/api/primer-uso", nil, nil); !contiene(b, `"terminado":true`) {
-		t.Fatalf("no quedó guardado = %s", b)
+		t.Fatalf("terminada = %s", b)
 	}
 }
 

@@ -83,7 +83,7 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 		return err
 	}
 
-	fraseSec, err := lector.LeerPIN(ctx, "Frase del Dueño para respaldar antes de actualizar:")
+	fraseSec, err := lector.LeerPIN(ctx, "Frase del Dueño (contraseña de las copias) para respaldar antes de actualizar:")
 	if err != nil {
 		return err
 	}

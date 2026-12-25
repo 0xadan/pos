@@ -10,6 +10,7 @@
 package dominio_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -465,5 +466,30 @@ func TestPartesCartel_TopesSinDesborde(t *testing.T) {
 	conContenido.Items = []dominio.ItemOferta{it}
 	if _, err := dominio.ArmarPartes(entrada(t, conContenido)); err != nil {
 		t.Errorf("en el tope (100.000 × 1.000.000 ml) arma sin error: %v", err)
+	}
+}
+
+// RF-14 RF-16 (I55): la vigencia lleva los días elegidos para que el cartel «De la semana» marque solo esos,
+// y limitar los días cambia la versión.
+func TestPartesCartel_DiasElegidos(t *testing.T) {
+	o := dominio.Oferta{Tipo: dominio.TipoPrecio, PrecioCentavos: 100000, Items: []dominio.ItemOferta{itemP(1, "Yerba", 150000, 1000)}}
+	todos := armar(t, entrada(t, o))
+	o.DiasSemana = 1 << 4 // viernes
+	viernes := armar(t, entrada(t, o))
+	for _, c := range []struct {
+		nombre string
+		p      dominio.PartesCartel
+		quiero string
+	}{{"todos", todos, `[]`}, {"viernes", viernes, `[5]`}} {
+		b, err := json.Marshal(c.p.Vigencia)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), `"dias_semana":`+c.quiero) {
+			t.Errorf("%s: vigencia %s; quiero dias_semana %s", c.nombre, b, c.quiero)
+		}
+	}
+	if todos.Version == viernes.Version {
+		t.Error("limitar los días tiene que cambiar la versión")
 	}
 }

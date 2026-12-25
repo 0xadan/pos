@@ -46,6 +46,7 @@ type Publicacion struct {
 	PrecioOfertaCentavos dinero.Centavos
 	VigenciaDesde        time.Time
 	VigenciaHasta        time.Time
+	DiasSemana           uint8 // 0 = todos los días
 	VigenciaTexto        string
 	PublicadaEn          *time.Time
 	Items                []ItemPublicacion
@@ -66,7 +67,7 @@ func (s *Servicio) mensaje(ps ...Publicacion) string {
 	rs := make([]dominio.RenglonMensaje, len(ps))
 	for i, p := range ps {
 		r := dominio.RenglonMensaje{Nombre: p.Titulo, Varios: len(p.Items) != 1,
-			PrecioCentavos: p.PrecioOfertaCentavos, Hasta: p.VigenciaHasta}
+			PrecioCentavos: p.PrecioOfertaCentavos, Hasta: p.VigenciaHasta, Dias: p.DiasSemana}
 		if len(p.Items) == 1 {
 			r.Nombre = p.Items[0].Nombre
 			r.PorKilo = p.Tipo == dominio.TipoPrecio && p.Items[0].TipoProducto == dominio.TipoProductoPesable
@@ -130,9 +131,9 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 		}
 		out = Publicacion{OfertaID: id, Titulo: o.Titulo, Tipo: o.Tipo, Estado: o.Estado, Vigente: o.Vigente,
 			PrecioCentavos: o.PrecioCentavos, CantidadMinima: o.CantidadMinima, DescuentoCentavos: o.DescuentoCentavos,
-			DescuentoPB: o.DescuentoPB, VigenciaDesde: o.VigenciaDesde, VigenciaHasta: o.VigenciaHasta,
+			DescuentoPB: o.DescuentoPB, VigenciaDesde: o.VigenciaDesde, VigenciaHasta: o.VigenciaHasta, DiasSemana: o.DiasSemana,
 			PrecioNormalCentavos: o.Evaluacion.PrecioNormalCentavos, PrecioOfertaCentavos: o.Evaluacion.PrecioOfertaCentavos,
-			VigenciaTexto: dominio.TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, loc), PublicadaEn: publicada,
+			VigenciaTexto: dominio.TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, o.DiasSemana, loc), PublicadaEn: publicada,
 			Items: items}
 		out.TextoPropuesto = s.mensaje(out)
 		return nil

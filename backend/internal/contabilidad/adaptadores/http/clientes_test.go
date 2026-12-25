@@ -8,6 +8,8 @@ package http_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -22,6 +24,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/flags"
+	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
@@ -45,6 +48,7 @@ func nuevaAPIConFiado(t *testing.T, conPIN, fiadoEnabled bool) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
+	svc.ConOutbox(outbox.Nuevo(b, r, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	u, _, err := usuarios.NuevoServicio(b, r, nil, aud).AsegurarDueno(t.Context())
 	if err != nil {
 		t.Fatal(err)

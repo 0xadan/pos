@@ -256,7 +256,7 @@ for a in "$@"; do
 	esac
 done
 if [[ -z "$user" ]]; then
-	echo "0"
+	[[ "$*" == "-un" ]] && echo "${STUB_USUARIO:-root}" || echo "0"
 	exit 0
 fi
 if [[ ! -f "$STUB_STATE/users/$user" ]]; then
@@ -319,6 +319,20 @@ set -euo pipefail
 echo "$cmd \$*" >>"\$STUB_LOG"
 STUB
 	done
+
+	cat >"$dir_stubs/xfconf-query" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "xfconf-query $*" >>"$STUB_LOG"
+atajos="$STUB_STATE/xfce-atajos"
+if [[ "${STUB_XFCONF_RC:-0}" == 0 && "$*" == "-c xfce4-keyboard-shortcuts "* && -f "$atajos" ]]; then
+	case "$3" in
+		-l) cat "$atajos" ;;
+		-r) grep -vxF -- "$5" "$atajos" >"$atajos.nuevo" || true; mv "$atajos.nuevo" "$atajos" ;;
+	esac
+fi
+exit "${STUB_XFCONF_RC:-0}"
+STUB
 
 	cat >"$dir_stubs/lpstat" <<'STUB'
 #!/usr/bin/env bash
@@ -524,7 +538,7 @@ test_instalar_idempotente_sistema() {
 
 	# LightDM autologin + autostart + dconf bloqueando Alt+F4 / Alt+Tab / Super / Ctrl+Alt+*
 	grep -q 'autologin-user=caja' "$POS_DIR_SISTEMA/lightdm/lightdm.conf.d/50-pos-autologin.conf"
-	grep -q 'iniciar-caja.sh' "$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop"
+	grep -qxF "Exec=env POS_USUARIO_CAJA=caja $POS_DIR_OPT/scripts/mint/iniciar-caja.sh" "$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop"
 	grep -q 'dconf' "$STUB_LOG"
 	grep -q 'close' "$STUB_LOG"
 	grep -q 'switch-windows' "$STUB_LOG"
@@ -551,6 +565,178 @@ test_instalar_idempotente_sistema() {
 	fi
 }
 
+# RF-26 RNF-16 @PC-1 (auditoría S2): el usuario de caja no tiene contraseña, así que
+# la pantalla no se bloquea ni la PC se suspende sola, en Xfce ni en Cinnamon.
+test_escritorio_no_se_bloquea_por_inactividad() {
+	local base="$TMP/t-s2" salida propiedad
+	preparar_entorno "$base" 7070 0
+	bash "$RAIZ/scripts/mint/configurar-escritorio.sh"
+
+	for propiedad in \
+		"xfce4-screensaver -p /saver/enabled -n -t bool -s false" \
+		"xfce4-screensaver -p /lock/enabled -n -t bool -s false" \
+		"xfce4-power-manager -p /xfce4-power-manager/dpms-enabled -n -t bool -s false" \
+		"xfce4-power-manager -p /xfce4-power-manager/blank-on-ac -n -t int -s 0" \
+		"xfce4-power-manager -p /xfce4-power-manager/inactivity-on-ac -n -t uint -s 30000"; do
+		grep -qxF -- "xfconf-query -c $propiedad" "$STUB_LOG" || { echo "Xfce: falta $propiedad" >&2; return 1; }
+	done
+
+	for propiedad in 'lock-enabled=false' 'idle-delay=uint32 0' 'sleep-display-ac=0' 'sleep-inactive-ac-timeout=0'; do
+		grep -qxF -- "$propiedad" "$STUB_LOG" || { echo "Cinnamon: falta $propiedad" >&2; return 1; }
+	done
+	# En una carga aparte de la de los atajos: dconf descarta entera la que tenga un valor inválido.
+	[[ "$(grep -cxF 'dconf load /org/cinnamon/' "$STUB_LOG")" == 2 ]] || { echo "Cinnamon: el bloqueo va mezclado con los atajos" >&2; return 1; }
+
+	# Sin sesión gráfica (al instalar) xfconf falla: avisa y no corta. Tampoco depende de dconf.
+	salida="$(STUB_XFCONF_RC=1 bash "$RAIZ/scripts/mint/configurar-escritorio.sh" 2>&1)" || { echo "cortó sin sesión gráfica" >&2; return 1; }
+	grep -q 'bloqueo de pantalla' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
+
+	# La caja lo aplica en cada inicio de sesión, antes de esperar al servidor.
+	grep -q '"$SCRIPT_DIR/configurar-escritorio.sh"' "$RAIZ/scripts/mint/iniciar-caja.sh"
+}
+
+# RNF-16 CP-46 @PC-1 (auditoría M171): la PC del local usa Mint Xfce, que no lee dconf.
+test_atajos_xfce_bloqueados() {
+	local base="$TMP/t-m171" salida
+	preparar_entorno "$base" 7070 0
+	# Lo que Xfce copia de fábrica a la configuración del usuario (más los de fábrica, que quedan).
+	cat >"$STUB_STATE/xfce-atajos" <<'ATAJOS'
+/commands/custom/<Alt>F2
+/commands/custom/<Alt>F2/startup-notify
+/commands/custom/<Primary><Alt>Delete
+/commands/custom/Super_L
+/commands/custom/override
+/commands/default/Super_L
+/providers
+/xfwm4/custom/<Alt>F4
+/xfwm4/custom/<Alt>Tab
+/xfwm4/custom/<Primary><Alt>Left
+/xfwm4/custom/override
+/xfwm4/default/<Alt>F4
+ATAJOS
+	bash "$RAIZ/scripts/mint/configurar-escritorio.sh"
+
+	salida="$(cat "$STUB_STATE/xfce-atajos")"
+	[[ "$salida" == $'/commands/custom/override\n/commands/default/Super_L\n/providers\n/xfwm4/custom/override\n/xfwm4/default/<Alt>F4' ]] || {
+		echo "atajos de Xfce que quedan: $salida" >&2
+		return 1
+	}
+	# Con override en true Xfce no vuelve a copiar los de fábrica.
+	local grupo
+	for grupo in commands xfwm4; do
+		grep -qxF -- "xfconf-query -c xfce4-keyboard-shortcuts -p /$grupo/custom/override -n -t bool -s true" "$STUB_LOG" || { echo "falta override de $grupo" >&2; return 1; }
+	done
+
+	# Sin sesión gráfica (al instalar) avisa y no corta.
+	salida="$(STUB_XFCONF_RC=1 bash "$RAIZ/scripts/mint/configurar-escritorio.sh" 2>&1)" || { echo "cortó sin sesión gráfica" >&2; return 1; }
+	grep -q 'atajos de Xfce' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
+
+	# La sesión la decide cada edición de Mint: fijar Cinnamon no sirve en Xfce.
+	if grep -q 'cinnamon' "$RAIZ/scripts/mint/50-pos-autologin.conf"; then
+		echo "el inicio automático fija la sesión de Cinnamon" >&2
+		return 1
+	fi
+}
+
+# RF-26 @PC-1 (auditoría M171): si la ventana de la caja se cierra, se vuelve a abrir;
+# si se cierra apenas abre varias veces seguidas, corta en vez de insistir para siempre.
+test_caja_se_vuelve_a_abrir() {
+	local base="$TMP/t-m171b" salida rc=0
+	preparar_entorno "$base" 7070 0
+	cp -r "$RAIZ/scripts/mint" "$base/mint"
+	printf '\npos_esperar_salud() { return 0; }\n' >>"$base/mint/comun.sh"
+	cat >"$base/stubs/pos-caja" <<'STUB'
+#!/usr/bin/env bash
+echo "pos-caja abierta" >>"$STUB_LOG"
+STUB
+	chmod +x "$base/stubs/pos-caja"
+
+	# El arranque automático corre para cualquiera que entre al escritorio: si no es el usuario de caja, no toca nada.
+	STUB_USUARIO=dueno timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || { echo "falló con otro usuario" >&2; return 1; }
+	if grep -qE '^(xfconf-query|dconf|pos-caja)' "$STUB_LOG"; then echo "con otro usuario tocó el escritorio o abrió la caja" >&2; return 1; fi
+	export STUB_USUARIO=caja
+
+	salida="$(PATH="$base/stubs:$PATH" timeout 30 bash "$base/mint/iniciar-caja.sh" 2>&1)" || rc=$?
+	[[ "$(grep -cxF 'pos-caja abierta' "$STUB_LOG")" == 5 ]] || { echo "no se volvió a abrir: $salida" >&2; return 1; }
+	[[ "$rc" == 1 ]] || { echo "rc=$rc: $salida" >&2; return 1; }
+	grep -q 'se cierra apenas abre' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
+}
+
+# RF-26 @PC-1 (auditoría M173): si el servidor no arranca, la caja lo dice con el motivo que dejó anotado.
+test_caja_avisa_por_que_no_arranca() {
+	local base="$TMP/t-m173" salida rc=0
+	preparar_entorno "$base" 7070 0
+	cp -r "$RAIZ/scripts/mint" "$base/mint"
+	printf '\npos_esperar_salud() { return 1; }\n' >>"$base/mint/comun.sh"
+	export STUB_USUARIO=caja POS_NO_ARRANCA="$base/no-arranca"
+	echo 'La base es de prueba de ARCA y no se puede usar en producción.' >"$POS_NO_ARRANCA"
+	# Primero «Probar de nuevo», después se cierra la ventana.
+	cat >"$base/stubs/zenity" <<'STUB'
+#!/usr/bin/env bash
+echo "zenity $*" >>"$STUB_LOG"
+[[ ! -e "$STUB_STATE/segunda" ]] || exit 1
+: >"$STUB_STATE/segunda"
+STUB
+	chmod +x "$base/stubs/zenity"
+
+	salida="$(timeout 30 bash "$base/mint/iniciar-caja.sh" 2>&1)" || rc=$?
+	[[ "$rc" == 1 ]] || { echo "rc=$rc: $salida" >&2; return 1; }
+	[[ "$(grep -c '^zenity ' "$STUB_LOG")" == 2 ]] || { echo "no mostró el aviso dos veces: $salida" >&2; return 1; }
+	grep -q 'La base es de prueba de ARCA' "$STUB_LOG" || { echo "el aviso no dice el motivo" >&2; return 1; }
+	grep -q 'modo de ARCA anterior' "$STUB_LOG" || { echo "el aviso no dice cómo seguir" >&2; return 1; }
+
+	# Sin motivo anotado, el aviso sale igual.
+	rm "$STUB_STATE/segunda" "$POS_NO_ARRANCA"
+	: >"$STUB_LOG"
+	timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || true
+	grep -q 'El sistema no arranca' "$STUB_LOG" || { echo "sin motivo no avisó" >&2; return 1; }
+}
+
+# RF-26 RF-09 @PC-1 (auditoría M173): el instalador no cambia a un modo de ARCA que la base rechaza al arrancar.
+test_instalar_no_cambia_a_modo_arca_rechazado() {
+	local base="$TMP/t-m173b" puerto salida rc=0 svc suma
+	puerto="$(puerto_libre)"
+	preparar_entorno "$base" "$puerto" 1
+	svc="$POS_DIR_SISTEMA/systemd/system/pos.service"
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
+	POS_ARCA=falso systemctl start pos.service
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+
+	# I37: con el servicio prendido y la misma versión se puede cambiar el modo, y el servicio sigue andando.
+	salida="$(POS_ARCA=homologacion bash "$RAIZ/scripts/instalar.sh" 2>&1)" || { echo "no cambió el modo con el servicio prendido: $salida" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=homologacion' "$svc"
+	cmp "$BIN_N" "$POS_LINK_ACTUAL/pos-server"
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
+
+	python3 - "$POS_DIR_DATOS/pos.db" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("""INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro, condicion_iva_receptor,
+	monto_centavos, estado, intentos, created_at, updated_at)
+	VALUES (999, '20123456786', 2, 11, 99, '0', 5, 100000, 'PendienteCAE', 0, '2026-12-15T12:00:00.000Z', '2026-12-15T12:00:00.000Z')""")
+con.commit()
+PY
+	suma="$(sha256sum "$svc")"
+
+	salida="$(POS_ARCA=produccion bash "$RAIZ/scripts/instalar.sh" 2>&1)" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "cambió a un modo que la base rechaza: $salida" >&2; return 1; }
+	grep -q 'no se puede usar en producción' <<<"$salida" || { echo "no dijo el motivo: $salida" >&2; return 1; }
+	grep -q 'sigue en modo falso' <<<"$salida" || { echo "no dijo que no cambió nada: $salida" >&2; return 1; }
+	[[ "$(sha256sum "$svc")" == "$suma" ]] || { echo "tocó la unidad" >&2; return 1; }
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	systemctl stop pos.service
+
+	# Con el servicio ya en un modo rechazado, volver al anterior se puede.
+	sed -i 's/^Environment=POS_ARCA=.*/Environment=POS_ARCA=produccion/' "$svc"
+	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" 2>&1)" || { echo "no dejó volver: $salida" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=falso' "$svc"
+
+	# El motivo le llega a la caja por /run/pos, sin darle el registro de todo el sistema.
+	grep -qx 'RuntimeDirectory=pos' "$svc" || { echo "la unidad no crea /run/pos" >&2; return 1; }
+	if grep -q 'systemd-journal' "$STUB_STATE/users/caja"; then echo "caja puede leer el registro del sistema" >&2; return 1; fi
+}
+
 # RF-26 RNF-04 RF-74 @PC-1
 test_primer_arranque_y_empaquetado() {
 	exigir_scripts \
@@ -573,7 +759,7 @@ test_primer_arranque_y_empaquetado() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -620,7 +806,7 @@ test_actualizar_falla_backup_deja_la_caja_prendida() {
   [\"Repetilo:\", \"$PIN_PRUEBA\"],
   [\"Confirmás\", \"s\"],
   [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
-  [\"Frase del Dueño para cifrar el backup:\", \"$FRASE_PRUEBA\"],
+  [\"Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:\", \"$FRASE_PRUEBA\"],
   [\"Repetí la frase del Dueño:\", \"$FRASE_PRUEBA\"]
 ]" -- bash "$RAIZ/scripts/primer-arranque.sh"
 	esperar_salud "$POS_DIRECCION" "0.1.0"
@@ -705,7 +891,7 @@ test_actualizar_y_rollback_cp33() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -734,8 +920,19 @@ JSON
 	vid_a="$(sembrar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA")"
 
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base_a/dist"
+	# Auditoría 2026-12-25, M180: los comandos instalados son de una versión vieja y se corre el propio actualizar.sh viejo.
+	local f
+	for f in actualizar.sh restaurar.sh volver-atras.sh mint/comun.sh; do
+		echo "# versión vieja" >>"$POS_DIR_OPT/scripts/$f"
+	done
 	POS_ROLLBACK_TIMEOUT_SEG=5 correr_pty 30 "$base_a/act.log" "$pasos_act" -- \
-		bash "$RAIZ/scripts/actualizar.sh" "$base_a/dist/pos-0.2.0.tar.gz"
+		bash "$POS_DIR_OPT/scripts/actualizar.sh" "$base_a/dist/pos-0.2.0.tar.gz"
+	for f in actualizar.sh restaurar.sh volver-atras.sh mint/comun.sh; do
+		cmp "$RAIZ/scripts/$f" "$POS_DIR_OPT/scripts/$f" || { echo "actualizar.sh dejó el $f viejo" >&2; return 1; }
+		[[ "$(stat -c '%a' "$POS_DIR_OPT/scripts/$f")" == "755" ]] || { echo "permisos de $f != 755" >&2; return 1; }
+	done
+	[[ -z "$(find "$POS_DIR_OPT/scripts" -name '.nuevo-*')" ]] || { echo "quedaron temporales en scripts" >&2; return 1; }
+	! grep -q 'instalar.sh' "$base_a/act.log" || { echo "pidió reinstalar sin que cambiara pos.service" >&2; return 1; }
 
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$POS_DIR_RELEASES/0.2.0")" ]]
 	esperar_salud "$POS_DIRECCION" "0.2.0"
@@ -787,6 +984,7 @@ ROTO
 	chmod +x "$bin_roto"
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.3.0-rota --binario "$bin_roto" --salida "$base_b/dist"
 
+	echo "# versión vieja" >>"$POS_DIR_OPT/scripts/restaurar.sh"
 	local rc_roto=0
 	set +e
 	POS_ROLLBACK_TIMEOUT_SEG=2 correr_pty 30 "$base_b/act_roto.log" "$pasos_act" -- \
@@ -798,6 +996,8 @@ ROTO
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$POS_DIR_RELEASES/0.1.0")" ]]
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid_b" 113000
+	# M180: si se vuelve a la versión anterior, los comandos instalados no cambian.
+	grep -q '# versión vieja' "$POS_DIR_OPT/scripts/restaurar.sh" || { echo "el rollback cambió los comandos" >&2; return 1; }
 	# T-PC6-17 (A6): el rollback tampoco toca la unidad ni el modo de ARCA.
 	[[ "$(sha256sum "$svc_b")" == "$suma_svc_b" ]] || { echo "el rollback cambió pos.service" >&2; return 1; }
 	grep -qx 'Environment=POS_ARCA=falso' "$svc_b"
@@ -833,7 +1033,7 @@ test_volver_atras_y_restaurar_pc_nueva() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -847,7 +1047,7 @@ JSON
 )
 	pasos_solo_frase=$(cat <<JSON
 [
-  ["Frase del Dueño:", "$FRASE_PRUEBA"]
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\):", "$FRASE_PRUEBA"]
 ]
 JSON
 )
@@ -863,8 +1063,12 @@ JSON
 	vid="$(sembrar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA")"
 
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
+	# M180: el servicio instalado salió de otra plantilla: se avisa, y se sigue avisando hasta reinstalar.
+	echo "# plantilla vieja" >>"$POS_DIR_OPT/scripts/mint/pos.service"
 	POS_ROLLBACK_TIMEOUT_SEG=5 correr_pty 30 "$base/act.log" "$pasos_pin_frase" -- \
 		bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.2.0.tar.gz"
+	grep -q 'pos.service cambió.*scripts/instalar.sh' "$base/act.log" || { echo "no avisó que cambió pos.service" >&2; return 1; }
+	grep -q '# plantilla vieja' "$POS_DIR_OPT/scripts/mint/pos.service" || { echo "pisó la plantilla que se usó al instalar" >&2; return 1; }
 	esperar_salud "$POS_DIRECCION" "0.2.0"
 
 	# Vuelta atrás manual con PIN + frase
@@ -881,14 +1085,33 @@ assert det and "manual" in det[0], det
 PY
 	local ultimo_bkp
 	ultimo_bkp="$(ls -1t "$POS_DIR_BACKUPS"/*.posbkp | head -n1)"
+
+	# Auditoría 2026-12-25, I35: si la restauración falla, se dice por qué y la caja que estaba prendida queda prendida.
+	local rc=0
+	correr_pty 30 "$base/rest_pin.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "restaurar.sh debió fallar con el PIN equivocado" >&2; return 1; }
+	esperar_salud "$POS_DIRECCION" "0.1.0" || { echo "la caja quedó apagada tras fallar la restauración" >&2; return 1; }
+	grep -q 'PIN incorrecto' "$base/rest_pin.log" || { echo "no dijo qué falló" >&2; cat "$base/rest_pin.log" >&2; return 1; }
+	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid" 113000
 	systemctl stop pos.service
+
+	# Si estaba apagada, queda apagada.
+	rc=0
+	correr_pty 30 "$base/rest_pin2.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "restaurar.sh debió fallar con el PIN equivocado" >&2; return 1; }
+	! systemctl is-active --quiet pos.service || { echo "prendió una caja que estaba apagada" >&2; return 1; }
 
 	# Restauración en PC nueva (sin pos.db ni clave-datos previos)
 	local base_n="$TMP/t4_nueva"
 	local p2
 	p2="$(puerto_libre)"
 	preparar_entorno "$base_n" "$p2" 1
-	bash "$RAIZ/scripts/instalar.sh"
+	# Auditoría 2026-12-25, M178: en una PC sin datos, el instalador dice cómo traer los de la que se rompió.
+	local salida
+	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	grep -q '¿Se rompió la otra PC?.*scripts/restaurar.sh <archivo>' <<<"$salida" || { echo "M178: el instalador no nombra la recuperación: $salida" >&2; return 1; }
 	rm -f "$POS_DIR_CONFIG/comercio.json"
 
 	correr_pty 30 "$base_n/rest.log" "$pasos_solo_frase" -- bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp"
@@ -899,6 +1122,10 @@ PY
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid" 113000
 	systemctl stop pos.service
+
+	# M178: con datos ya cargados no se propone restaurar.
+	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	if grep -q 'Se rompió la otra PC' <<<"$salida"; then echo "M178: propuso restaurar en una PC con datos" >&2; return 1; fi
 }
 
 # RNF-14 RF-09 T-PC6-17: el instalador fija POS_ARCA en la unidad sin elegir
@@ -948,6 +1175,12 @@ test_instalar_modo_arca_y_ups() {
 	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
 	grep -qx 'Environment=POS_ARCA=produccion' "$svc" || { echo "A5: con comillas perdió produccion" >&2; return 1; }
 	grep -q "Modo de ARCA: produccion." <<<"$salida" || { echo "A5: con comillas: $salida" >&2; return 1; }
+
+	# Auditoría 2026-12-25, I37: restaurar.sh le pasa al comando el modo del servicio, no el de quien lo corre.
+	printf '#!/usr/bin/env bash\necho "modo=${POS_ARCA:-sin modo}"\nexit 1\n' >"$POS_LINK_ACTUAL/pos-server"
+	printf 'x' >"$base/copia.posbkp"
+	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/restaurar.sh" "$base/copia.posbkp" 2>&1)" || true
+	grep -qx 'modo=produccion' <<<"$salida" || { echo "I37: restaurar.sh no pasó el modo de la unidad: $salida" >&2; return 1; }
 
 	# A9: unidad con un modo inválido editado a mano -> corta sin tocar la unidad.
 	sed -i 's/^Environment=POS_ARCA=.*/Environment=POS_ARCA=prod/' "$svc"
@@ -1018,6 +1251,11 @@ correr_bloque() {
 exec </dev/null
 compilar_binarios
 correr_bloque test_instalar_idempotente_sistema
+correr_bloque test_escritorio_no_se_bloquea_por_inactividad
+correr_bloque test_atajos_xfce_bloqueados
+correr_bloque test_caja_se_vuelve_a_abrir
+correr_bloque test_caja_avisa_por_que_no_arranca
+correr_bloque test_instalar_no_cambia_a_modo_arca_rechazado
 correr_bloque test_instalar_modo_arca_y_ups
 correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33

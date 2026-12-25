@@ -3,6 +3,7 @@
 // El Cierre X no expone esperado, contado ni diferencia (arqueo ciego). Sin
 // reintentos en los POST. Plan T-PC1-18, tanda 3.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { mapearEsperaCuenta, type EsperaCuenta, type EsperaCuentaJSON } from './clientesApi'
 import type { RenglonConteo } from './conteoBilletes'
 
 export type TipoMovimientoCaja = 'RETIRO' | 'INGRESO' | 'PAGO_PROVEEDOR' | 'GASTO'
@@ -107,6 +108,8 @@ export interface PreviaZ {
   diferenciaCentavos: number
   /** En la previa del Z: los que se van a cancelar al cerrar (T-NUE-20). */
   ticketsEnEspera?: number
+  /** Cobros de cuenta que esperan una transferencia, sin confirmar (ADR 0102). */
+  esperasCuenta?: EsperaCuenta[]
 }
 
 /** Backup de ese Z (T-PC6-14): `estado` LOCAL, PENDIENTE, SUBIDO, NO_SUBIDO, NO_CREADO, SIN_FRASE o SIN_DATO. `frase_ignorada` no se mapea. */
@@ -281,6 +284,7 @@ function mapearPrevia(v: unknown): PreviaZ {
     diferenciaCentavos: entero(p.diferencia_centavos),
   }
   if (p.tickets_en_espera !== undefined) out.ticketsEnEspera = entero(p.tickets_en_espera, 0)
+  if (p.esperas_cuenta !== undefined) out.esperasCuenta = (lista(p.esperas_cuenta) as EsperaCuentaJSON[]).map(mapearEsperaCuenta)
   return out
 }
 

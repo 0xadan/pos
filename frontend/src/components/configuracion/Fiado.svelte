@@ -70,17 +70,17 @@
     }
   }
 
-  /** Guarda el límite si cambió. `false` = se canceló el PIN o falló (el error queda bajo el campo). */
-  export async function guardarLimite(pedirPin: PedirPin): Promise<boolean> {
-    if (limite === limiteBase) return true
+  /** Guarda el límite si cambió. `'no'` = se canceló el PIN o falló (el error queda bajo el campo). */
+  export async function guardarLimite(pedirPin: PedirPin): Promise<'guardado' | 'igual' | 'no'> {
+    if (limite === limiteBase) return 'igual'
     const c = limite.trim() === '' ? null : centavosDe(limite)
     try {
-      if (!(await pedirPin((pin) => paneles.fijarLimiteFiado(c, pin)))) return false
+      if (!(await pedirPin((pin) => paneles.fijarLimiteFiado(c, pin)))) return 'no'
       limite = limiteBase = c === null ? '' : formatearPantalla(c)
-      return true
+      return 'guardado'
     } catch (e) {
       errorLimite = mensajeDe(e)
-      return false
+      return 'no'
     }
   }
 

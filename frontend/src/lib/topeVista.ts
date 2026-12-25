@@ -61,6 +61,23 @@ export function avisoNivelCuit(cuit: string, nivel: NivelTope, pb: number | null
   return null
 }
 
+const MILES = /^(\d{1,3}(?:\.\d{3})+)(?:,(\d{0,2}))?$/
+const SIN_MILES = /^(\d{1,12})(?:[.,](\d{0,2}))?$/
+
+/**
+ * Tope anual escrito → centavos enteros; null si no se entiende o es 0. Acepta «$» y puntos de miles, como lo muestra
+ * la lista. No usa MAX_IMPORTE_CENTAVOS: ese límite es de los importes de venta y hay topes que lo pasan.
+ */
+export function centavosDeTope(texto: string): number | null {
+  const t = texto.trim().replace(/^\$\s*/, '')
+  const m = MILES.exec(t) ?? SIN_MILES.exec(t)
+  if (m === null) return null
+  const pesos = m[1].replaceAll('.', '')
+  if (pesos.length > 12) return null
+  const centavos = Number(pesos + (m[2] ?? '').padEnd(2, '0'))
+  return centavos > 0 ? centavos : null
+}
+
 /**
  * «Vigente desde» escrito como dd/mm/aaaa → AAAA-MM-DD, la fecha que espera la API.
  * Acepta 1 o 2 dígitos en día y mes y «/», «-» o «.» como separador; null si no es una fecha que exista.

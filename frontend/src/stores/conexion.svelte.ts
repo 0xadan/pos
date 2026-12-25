@@ -4,6 +4,7 @@ import { crearEspera } from '../lib/reconexion'
 import { crearConexion, type Conexion, type EstadoConexion, type SocketMinimo } from '../lib/ws'
 import { cobroQR } from './cobroQR.svelte'
 import { cobrosRecibidos } from './cobrosRecibidos.svelte'
+import { esperasCuenta } from './esperasCuenta.svelte'
 import { impresora } from './impresora.svelte'
 import { marcarNoEmparejado, pedirSesion, sesion } from './sesion.svelte'
 import { visor } from './visor.svelte'
@@ -45,6 +46,7 @@ export function conectar(): void {
       if (m.tipo === 'configuracion_cambiada') avisos.configuracion++
       cobroQR.alMensajeWS(m)
       cobrosRecibidos.alMensajeWS(m)
+      esperasCuenta.alMensajeWS(m)
       visor.alMensajeWS(m)
       impresora.alMensajeWS(m, sesion.dispositivo?.id ?? null)
     },

@@ -87,6 +87,7 @@
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
+  import { esperasCuenta } from '../stores/esperasCuenta.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
   import { descarteEspera } from '../stores/descarteEspera.svelte'
@@ -192,6 +193,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         elegirFiado(): void
         moverMedio(delta: -1 | 1): void
         medioCambiable(): boolean
+        faltaCliente(): boolean
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
         confirmar(forzarImprimir?: boolean): Promise<void>
         volver(): boolean
@@ -471,6 +473,13 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (operador.estado.rol === 'DUENO') untrack(() => pagosAvisos.cargarUnaVez())
   })
 
+  // Transferencias de cobros de cuenta sin confirmar (ADR 0102): al entrar, al cerrar la ventana del cobro y al cobrar un
+  // ticket, que pudo usar una de ellas.
+  $effect(() => {
+    void modales.ultimaVentaAviso
+    if (!modales.cobroCCAbierto) untrack(() => void esperasCuenta.cargar())
+  })
+
   // Un modal que se abre cierra los menús desplegados.
   $effect(() => {
     if (modales.abierto) cerrarMenusCaja()
@@ -518,6 +527,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       cargarFeatures()
       if (!cobro.cuentasCargadas) cobro.cargarCuentasCobro()
       void cobrosRecibidos.cargar()
+      void esperasCuenta.cargar()
       cobro.leerCobroQR()
       if (!modales.notasAbierto) void notasTurno.cargar('pendientes')
     }
@@ -724,7 +734,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   })
   const rubroDe = (it: ItemTicket): string | null => it.rubroNombre ?? (it.productoId === null ? null : (rubrosDelPanel.get(it.productoId) ?? null))
 
-  // T-DIS-02: la X de cada fila quita la fila entera: repite Supr (una unidad por vez) hasta que desaparece.
+  // T-DIS-02: la X de cada fila quita la fila entera en un solo pedido, así «Deshacer» devuelve todas las unidades (RF-02).
   async function quitarFila(id: number): Promise<void> {
     if (modales.abierto || ops.operandoEspera || ticket.estado.enviando) return
     ticket.seleccionarItem(id)
@@ -736,7 +746,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       cambio: () => String(ticket.estado.venta?.items.find((i) => i.id === id)?.cantidadMilesimas ?? ''),
       enviando: () => ticket.estado.enviando,
       hayError: () => !!ticket.estado.error,
-      suprimir: () => ticket.suprimirSeleccionado(),
+      suprimir: () => ticket.quitarSeleccionado(),
       pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
     })
     if (!quitada && !ticket.estado.error) modales.avisoCaja = TXT_NO_SE_PUDO_QUITAR
@@ -908,7 +918,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     ver_espera: () => ops.abrirEspera(),
     espera_anterior: () => espera.moverSeleccion(-1),
     espera_siguiente: () => espera.moverSeleccion(1),
-    abrir_asignar_cliente: () => ops.abrirModalCliente(),
+    abrir_asignar_cliente: () => (cobro.abierto ? cambiarClienteDesdeFiado() : ops.abrirModalCliente()),
     abrir_cobro_cc: () => void ops.abrirModalCobroCC(),
     cliente_anterior: () => modalClienteRef?.moverSeleccion(-1),
     cliente_siguiente: () => modalClienteRef?.moverSeleccion(1),
@@ -1038,6 +1048,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       qrHabilitado: cobro.qrHabilitado,
       tarjetaHabilitada: cobro.tarjetaHabilitada,
       cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
+      cobroFaltaCliente: modalCobroRef?.faltaCliente() ?? false,
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
       pinAbierto: ventanaPin.abierta,
@@ -1130,6 +1141,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         cobrosRecibidos.cerrarAvisoTicket(cobroId)
         enfocarCampo()
       }}
+      avisosCuenta={turno.estado.carga === 'abierto' ? esperasCuenta.avisos : []}
+      onAbrirCuenta={(id) => void ops.abrirModalCobroCC(id)}
+      onCerrarCuenta={(id) => { esperasCuenta.cerrar(id); enfocarCampo() }}
       {resumenTope}
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
@@ -1511,7 +1525,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <ModalCobroCC
     bind:this={modalCobroCCRef}
     cuentas={cobro.cuentas}
-    clientePreseleccionadoId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    clientePreseleccionadoId={modales.cobroCCEspera ?? ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    conEspera={modales.cobroCCEspera !== null}
+    clientePreseleccionadoNombre={ticket.estado.venta?.cliente?.nombre ?? null}
     onCobrado={ops.alCobrarCC}
     onEnviandoChange={(v) => (modales.operandoCobroCC = v)}
     onCerrar={ops.cerrarModalCobroCC}
@@ -1645,6 +1661,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onVerTickets={() => {
         modales.cerrarModalCaja()
         ops.abrirEspera()
+      }}
+      onVerCuenta={(id) => {
+        modales.cerrarModalCaja()
+        void ops.abrirModalCobroCC(id)
       }}
       onEnviandoChange={(v) => (modales.operandoCaja = v)}
       onCerrar={modales.cerrarModalCaja}

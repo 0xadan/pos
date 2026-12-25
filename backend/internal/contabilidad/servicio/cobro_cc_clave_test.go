@@ -102,7 +102,7 @@ func TestCobroCC_MismoEnvioUnSoloPago(t *testing.T) {
 			p := e.efectivo(300_000, 500_000)
 			p.Nota = ptr("  a cuenta  ")
 			return p
-		}, huellaCC{1, 1, 1, 0, 0}, 2_300_000, 500_000},
+		}, huellaCC{1, 1, 1, 0, 1}, 2_300_000, 500_000}, // el evento es el pulso del cajón (RF-39)
 		"QR":                       {func(e *ccDigital) dominio.PedidoCobroCC { return e.qr(300_000) }, huellaCC{1, 1, 1, 1, 1}, 2_000_000, 300_000},
 		"tarjeta":                  {func(e *ccDigital) dominio.PedidoCobroCC { return e.tarjeta(300_000) }, huellaCC{1, 1, 1, 1, 1}, 2_000_000, 300_000},
 		"QR con receptor ignorado": {func(e *ccDigital) dominio.PedidoCobroCC { return e.qrCon(300_000, dni(dniJuan)) }, huellaCC{1, 1, 1, 1, 1}, 2_000_000, 300_000},
@@ -120,8 +120,8 @@ func TestCobroCC_MismoEnvioUnSoloPago(t *testing.T) {
 				t.Errorf("saldos = %d → %d, recibido %d; quiero 800000 → 500000 y %d", segundo.SaldoAnteriorCentavos,
 					segundo.SaldoActualCentavos, segundo.EfectivoRecibidoCentavos, c.recibido)
 			}
-			facturable := int64(300_000) // el cargo no estaba facturado (RN-01)
-			if c.quiero.Eventos == 0 {
+			facturable := int64(300_000)  // el cargo no estaba facturado (RN-01)
+			if c.quiero.Auditorias == 0 { // en efectivo no se factura
 				facturable = 0
 			}
 			if int64(segundo.FacturableCentavos) != facturable {
@@ -389,10 +389,11 @@ func TestCobroCC_ReintentoConFiadoApagado(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.svc.ConOutbox(e.pub)
 	esElPrimero(t, e.cobrar(p), primero)
 	// Una deuda que ya existe se sigue cobrando con el fiado apagado.
 	if _, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, conClave(p, claveB)); err != nil {
 		t.Errorf("cobro nuevo con el fiado apagado = %v", err)
 	}
-	e.quiereHuella("fiado apagado", huellaCC{2, 2, 2, 0, 0})
+	e.quiereHuella("fiado apagado", huellaCC{2, 2, 2, 0, 2})
 }

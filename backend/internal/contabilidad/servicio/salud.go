@@ -46,6 +46,9 @@ type FuentePruebaRestauracion interface {
 	PruebaPendiente(ahora time.Time) (bool, error)
 }
 
+// FuenteReloj dice si la PC confirmó la hora por red; sabe = false si no se pudo averiguar (lo implementa cmd/server).
+type FuenteReloj func(ctx context.Context) (confirmada, sabe bool)
+
 // salud agrupa lo conectado con ConSalud.
 type salud struct {
 	disco     Disco
@@ -55,6 +58,7 @@ type salud struct {
 	cfg       dominio.ConfigSalud
 	prueba    FuentePruebaRestauracion // nil = sin aviso mensual
 	impresora FuenteImpresora          // nil = sin aviso
+	reloj     FuenteReloj              // nil = sin aviso
 }
 
 // ConSalud conecta las fuentes de los avisos de salud (RF-75). Sin esto, los avisos salen vacíos.
@@ -84,6 +88,14 @@ func (s *Servicio) ConPruebaRestauracion(f FuentePruebaRestauracion) *Servicio {
 func (s *Servicio) ConImpresora(f FuenteImpresora) *Servicio {
 	if s.salud != nil {
 		s.salud.impresora = f
+	}
+	return s
+}
+
+// ConReloj suma el aviso de la hora de la PC (RNF-15). Va después de ConSalud.
+func (s *Servicio) ConReloj(f FuenteReloj) *Servicio {
+	if s.salud != nil {
+		s.salud.reloj = f
 	}
 	return s
 }

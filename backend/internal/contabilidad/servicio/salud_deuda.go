@@ -9,12 +9,24 @@ import (
 	"pos/backend/internal/contabilidad/dominio"
 )
 
-// AvisosPantalla son los avisos de salud más lo que solo se mira en «Hoy»: la deuda vencida (RF-86). El Cierre Z usa
-// Avisos.
+// AvisosPantalla son los avisos de salud más lo que no va en el Cierre Z: el turno sin cerrar, la hora de la PC
+// sin confirmar y la deuda vencida (RF-86). El Cierre Z usa avisosDeSalud.
 func (s *Servicio) AvisosPantalla(ctx context.Context) ([]dominio.Aviso, error) {
 	out, err := s.Avisos(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if t, err := s.repo.TurnoAbierto(ctx, s.base.Lector()); err != nil {
+		omitida("turno", err)
+	} else if a := dominio.AvisoTurnoSinCerrar(t, s.reloj.Ahora()); a != nil {
+		out = append(out, *a)
+		ordenarAvisos(out)
+	}
+	if a, err := s.avisoReloj(ctx); err != nil {
+		omitida("reloj", err)
+	} else if a != nil {
+		out = append(out, *a)
+		ordenarAvisos(out)
 	}
 	deudores, err := s.ListarDeudores(ctx, 0, "")
 	if err != nil {
@@ -46,4 +58,20 @@ func (s *Servicio) AvisosPantalla(ctx context.Context) ([]dominio.Aviso, error) 
 		return strings.Compare(a.Codigo, b.Codigo)
 	})
 	return out, nil
+}
+
+// avisoReloj compara la hora de la PC con lo último registrado, salvo que ya esté confirmada por red.
+func (s *Servicio) avisoReloj(ctx context.Context) (*dominio.Aviso, error) {
+	if s.salud == nil || s.salud.reloj == nil {
+		return nil, nil
+	}
+	confirmada, sabe := s.salud.reloj(ctx)
+	if confirmada {
+		return nil, nil
+	}
+	ultimo, err := s.repo.UltimoRegistro(ctx, s.base.Lector())
+	if err != nil {
+		return nil, err
+	}
+	return dominio.AvisoReloj(confirmada, sabe, s.reloj.Ahora(), ultimo), nil
 }

@@ -188,6 +188,7 @@ var Vedadas = map[string]bool{
 	"GET /api/fiscal/cuits/{cuit}/facturado-externo":               true,
 	"PUT /api/fiscal/cuits/{cuit}/facturado-externo/{mes}":         true,
 	"POST /api/fiscal/cuits/{cuit}/facturado-externo/{mes}/borrar": true,
+	"POST /api/fiscal/cuits/{cuit}/facturado-externo/nada":         true,
 }
 
 // Permitidas son los patrones que el Cajero sí puede usar. Una prueba recorre todos los
@@ -257,6 +258,7 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/ticket/escanear":                        true,
 	"POST /api/caja/ticket/espera":                          true,
 	"PUT /api/caja/ticket/factura":                          true,
+	"POST /api/caja/ticket/items/{id}/quitar":               true,
 	"POST /api/caja/ticket/items/{id}/sumar":                true,
 	"POST /api/caja/ticket/items/{id}/supr":                 true,
 	"POST /api/caja/ticket/pesables":                        true,
@@ -291,6 +293,7 @@ var Permitidas = map[string]bool{
 	"GET /api/clientes/{id}/pagos/{pago_id}":                true,
 	"POST /api/clientes/{id}/pagos/{pago_id}/imprimir":      true,
 	"POST /api/clientes/deudores/imprimir":                  true,
+	"GET /api/clientes/transferencias":                      true,
 	"GET /api/clientes/{id}/transferencia":                  true,
 	"POST /api/clientes/{id}/transferencia":                 true,
 	"POST /api/clientes/{id}/transferencia/{eid}/confirmar": true,
@@ -399,6 +402,7 @@ var Permitidas = map[string]bool{
 	"GET /api/ventas/{id}":                                  true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/imprimir":     true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/nota-credito": true, // pide el PIN del Dueño (ADR 0093)
+	"GET /api/ventas/{id}/factura-de-nuevo":                 true, // a nombre de quién saldría, con el documento enmascarado
 	"POST /api/ventas/{id}/factura-de-nuevo":                true, // pide el PIN del Dueño (ADR 0109)
 	"POST /api/ventas/{id}/descartar":                       true,
 	"POST /api/ventas/{id}/recuperar":                       true, // deshace su propio descarte

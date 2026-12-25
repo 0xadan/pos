@@ -150,6 +150,82 @@ describe('elegir producto', () => {
   })
 })
 
+// El servidor manda `propuesta: null` en todo renglón sin producto (revisarLista): al elegirlo vale lo que se leyó.
+describe('elegir producto conserva el precio y el pack leídos (RF-17, CP-17)', () => {
+  const MERMELADA = { id: 40, nombre: 'Mermelada BC 390', tipo: 'NORMAL' as const }
+
+  it('toma el precio y el pack de la lista: se puede tildar y «Editar línea» abre completa', async () => {
+    const e = await estado()
+    elegirProducto(e, 7, MERMELADA)
+    expect(e.lineas[7]!.precioCostoCentavos).toBe(2280000)
+    expect(e.lineas[7]!.unidadesPorPack).toBe(12)
+    expect(costoUnitario(e.lineas[7]!)).toBe(190000)
+    expect(abrirEdicion(e, 7)).toEqual({ modo: 'PACK', costo: '22800', unidadesPorPack: '12' })
+    expect(e.lineas[7]!.tildada).toBe(false)
+    expect(puedeTildar(e, 7)).toBe(true)
+  })
+
+  it('sin pack escrito es por unidad', async () => {
+    const e = await estado((c) => {
+      c.lineas[7].pack_texto = null
+      c.lineas[7].unidad_pack = null
+    })
+    elegirProducto(e, 7, MERMELADA)
+    expect(e.lineas[7]!.unidadesPorPack).toBe(1)
+    expect(e.lineas[7]!.precioCostoCentavos).toBe(2280000)
+  })
+
+  it('un pesable con pack no toma el precio del bulto como precio por kilo', async () => {
+    const e = await estado()
+    elegirProducto(e, 7, { id: 30, nombre: 'Jamón', tipo: 'PESABLE' })
+    expect(costoUnitario(e.lineas[7]!)).not.toBe(2280000)
+    expect(estadoFila(e, 7)).toBe('bloqueada')
+    expect(puedeTildar(e, 7)).toBe(false)
+    expect(abrirEdicion(e, 7)).toEqual({ modo: 'UNIDAD', costo: '', unidadesPorPack: '' })
+  })
+
+  it('sin precio leído sigue dudosa y sin poder tildarse', async () => {
+    const e = await estado((c) => {
+      c.lineas[7].precio_costo_centavos = null
+      c.lineas[7].motivos = ['sin_costo', 'sin_cruce']
+    })
+    elegirProducto(e, 7, MERMELADA)
+    expect(estadoFila(e, 7)).toBe('dudosa')
+    expect(motivosVigentes(e, 7)).toEqual(['sin_costo'])
+    expect(puedeTildar(e, 7)).toBe(false)
+  })
+
+  it('con un pack que no se entendió no supone «por unidad»: queda dudosa hasta corregirla', async () => {
+    const e = await estado((c) => {
+      c.lineas[7].pack_texto = 'bulto'
+      c.lineas[7].unidad_pack = null
+      c.lineas[7].tildable = false
+      c.lineas[7].motivos = ['pack_invalido', 'sin_cruce']
+    })
+    elegirProducto(e, 7, MERMELADA)
+    expect(e.lineas[7]!.precioCostoCentavos).toBeNull()
+    expect(motivosVigentes(e, 7)).toEqual(['pack_invalido'])
+    expect(puedeTildar(e, 7)).toBe(false)
+    listoLinea(e, 7, { modo: 'PACK', costo: '22800', unidadesPorPack: '12' })
+    expect(estadoFila(e, 7)).toBe('buena')
+  })
+
+  it('elegir el producto no da por buena una lectura dudosa', async () => {
+    const e = await estado((c) => (c.lineas[7].motivos = ['confianza_baja', 'sin_cruce']))
+    elegirProducto(e, 7, MERMELADA)
+    expect(motivosVigentes(e, 7)).toEqual(['confianza_baja'])
+  })
+
+  it('no pisa lo ya corregido a mano al cambiar otra vez de producto', async () => {
+    const e = await estado()
+    elegirProducto(e, 7, MERMELADA)
+    listoLinea(e, 7, { modo: 'PACK', costo: '20000', unidadesPorPack: '10' })
+    elegirProducto(e, 7, { id: 41, nombre: 'Mermelada light', tipo: 'NORMAL' })
+    expect(e.lineas[7]!.precioCostoCentavos).toBe(2000000)
+    expect(e.lineas[7]!.unidadesPorPack).toBe(10)
+  })
+})
+
 describe('listoLinea (editar producto, pack y costo)', () => {
   it('por pack: guarda unidades y costo del pack; el unitario sale con aritmética entera', async () => {
     const e = await estado()

@@ -30,6 +30,20 @@ POS_ARCA_ELEGIDO=""
 POS_ARCA_CAMBIADO=0
 pos_elegir_modo_arca "$UNIDAD_SERVICIO" || exit 1
 
+# Si la base no acepta el modo nuevo, el servicio no arrancaría: se corta acá, sin tocar el que anda (M173).
+# El binario se copia a una carpeta temporal porque el usuario del servicio puede no llegar a la del paquete.
+if [[ "$POS_ARCA_CAMBIADO" == "1" && -f "$POS_DIR_DATOS/pos.db" ]]; then
+	DIR_REVISION="$(mktemp -d)"
+	trap 'rm -rf "$DIR_REVISION"' EXIT
+	chmod 0755 "$DIR_REVISION"
+	cp "$BINARIO" "$DIR_REVISION/pos-server"
+	chmod 0755 "$DIR_REVISION/pos-server"
+	if ! pos_correr_como_servicio env "POS_ARCA=$POS_ARCA_ELEGIDO" "$DIR_REVISION/pos-server" revisar-modo-arca; then
+		pos_error "No se cambió nada: el servicio sigue en modo $(pos_modo_arca_de_unidad "$UNIDAD_SERVICIO")."
+		exit 1
+	fi
+fi
+
 # 1. Validar impresora sin CUPS y usblp activo antes de instalar.
 "$SCRIPT_DIR/mint/verificar-cups.sh"
 
@@ -55,8 +69,10 @@ VERSION_BIN="${VERSION_BIN:-dev}"
 pos_validar_version "$VERSION_BIN"
 DIR_RELEASE="$POS_DIR_RELEASES/$VERSION_BIN"
 mkdir -p "$DIR_RELEASE"
-cp "$BINARIO" "$DIR_RELEASE/pos-server"
-chmod 0755 "$DIR_RELEASE/pos-server"
+# A un temporal y después mv: con el servicio prendido no se puede escribir sobre el binario en uso.
+cp "$BINARIO" "$DIR_RELEASE/.pos-server.nuevo"
+chmod 0755 "$DIR_RELEASE/.pos-server.nuevo"
+mv -f "$DIR_RELEASE/.pos-server.nuevo" "$DIR_RELEASE/pos-server"
 printf '%s\n' "$VERSION_BIN" >"$DIR_RELEASE/VERSION"
 
 if [[ -d "$RAIZ_ORIGEN/config" ]]; then
@@ -141,7 +157,8 @@ systemctl enable "$POS_SERVICIO"
 timedatectl set-ntp true
 timedatectl set-timezone America/Argentina/Buenos_Aires
 
-# 9. Autologin LightDM, autostart de caja y bloqueo de atajos Cinnamon.
+# 9. Autologin LightDM, autostart de caja y bloqueo de atajos del escritorio.
+# La sesión (Xfce o Cinnamon) la fija cada edición de Mint en lightdm.conf.d.
 pos_render_plantilla \
 	"$SCRIPT_DIR/mint/50-pos-autologin.conf" \
 	"$POS_DIR_SISTEMA/lightdm/lightdm.conf.d/50-pos-autologin.conf" \
@@ -150,6 +167,7 @@ pos_render_plantilla \
 pos_render_plantilla \
 	"$SCRIPT_DIR/mint/pos-caja.desktop" \
 	"$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop" \
+	"__POS_USUARIO_CAJA__=$POS_USUARIO_CAJA" \
 	"__POS_DIR_OPT__=$POS_DIR_OPT"
 
 if [[ -n "${POS_TAURI_DEB:-}" && -f "${POS_TAURI_DEB:-}" ]]; then
@@ -179,4 +197,7 @@ if [[ "$POS_ARCA_CAMBIADO" == "1" ]]; then
 	pos_info "Instalación lista (versión $VERSION_BIN). Para que tome el modo de ARCA nuevo, reiniciá el servicio: sudo systemctl restart $POS_SERVICIO (si nunca corriste scripts/primer-arranque.sh, corrélo primero)."
 else
 	pos_info "Instalación lista (versión $VERSION_BIN). Ahora corré scripts/primer-arranque.sh."
+fi
+if [[ ! -f "$POS_DIR_DATOS/pos.db" ]]; then
+	pos_info "¿Se rompió la otra PC? En vez del primer arranque, corré scripts/restaurar.sh <archivo> con la última copia (.posbkp)."
 fi

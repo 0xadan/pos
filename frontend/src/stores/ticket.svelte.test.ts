@@ -133,6 +133,7 @@ function clienteFalso(op: {
     escanear: vi.fn(op.escanear ?? (async () => ventaCon([], null, 0, 0))),
     suprimirItem: vi.fn(op.suprimirItem ?? (async () => ventaCon([], null, 0, 0))),
     sumarItem: vi.fn(async () => ventaCon([], null, 0, 0)),
+    quitarItem: vi.fn(async () => ventaCon([], null, 0, 0)),
     crearProductoRapido: vi.fn(
       op.crearProductoRapido ??
         (async (p) => ({
@@ -594,6 +595,24 @@ describe('ticket store: agregarPesable y agregarProductoPanel', () => {
     expect(s.estado.venta).toEqual(vConHielo)
     expect(s.estado.itemSeleccionadoId).toBe(5)
     expect(audio.errores).toBe(0)
+  })
+})
+
+// RF-02 (I6): la X quita el renglón entero en un solo pedido, así «Deshacer» devuelve todas las unidades.
+describe('ticket store: quitarSeleccionado quita el renglón entero', () => {
+  it('con 4 unidades hace un solo pedido, sin Supr, y elige la vecina', async () => {
+    const c = clienteFalso({ obtener: [ventaCon([ITEM_COCA_4, ITEM_PAN], 1, 5, 750_000)] })
+    c.quitarItem.mockResolvedValueOnce(ventaCon([ITEM_PAN], 2, 1, 150_000))
+    const s = crearEstadoTicket(c, crearAudioFalso())
+    await s.cargar()
+
+    s.seleccionarItem(1)
+    await s.quitarSeleccionado()
+    expect(c.quitarItem).toHaveBeenCalledTimes(1)
+    expect(c.quitarItem).toHaveBeenCalledWith(1)
+    expect(c.suprimirItem).not.toHaveBeenCalled()
+    expect(s.estado.venta?.items).toEqual([ITEM_PAN])
+    expect(s.estado.itemSeleccionadoId).toBe(2)
   })
 })
 

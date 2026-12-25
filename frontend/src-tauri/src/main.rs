@@ -4,7 +4,9 @@
 // expone comandos ni permisos de IPC: toda la lógica está en el backend.
 // El backend tiene que estar arrancado antes (orden de arranque: T-PC1-26).
 // T-PC1-08 (b).
-use tauri::webview::DownloadEvent;
+mod enlaces;
+
+use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 fn main() {
@@ -16,12 +18,22 @@ fn main() {
                 return Err("la URL de la ventana tiene que ser la del backend".into());
             };
             let origen = url_caja.origin();
+            let app_enlaces = app.handle().clone();
             WebviewWindowBuilder::from_config(app.handle(), config)?
                 // El destino ya viene en la carpeta Descargas, sin pisar
                 // archivos (T-PC1-22, RF-64). Solo del backend local.
                 .on_download(move |_, evento| match evento {
                     DownloadEvent::Requested { url, .. } => url.origin() == origen,
                     _ => true,
+                })
+                // La página sabe que está en esta ventana y espera el evento
+                // «pos:enlace» (frontend/src/lib/enlaceExterno.ts).
+                .initialization_script(enlaces::MARCA)
+                // Nunca se abre otra ventana acá: WhatsApp y las fichas van al
+                // navegador de la PC (I34).
+                .on_new_window(move |url, _| {
+                    enlaces::atender(&app_enlaces, url);
+                    NewWindowResponse::Deny
                 })
                 .build()?;
             Ok(())

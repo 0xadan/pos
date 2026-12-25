@@ -5,27 +5,31 @@
   // (arqueo ciego). Enter / ↓ pasan a la fila siguiente, ↑ a la anterior; Enter en la última (o el botón) pide la
   // previa con lo contado y el detalle (N6).
   // Paso 2: F2 → «Resultado del arqueo» (lo contado queda anotado, T-NUE-24), Enter o Esc cierran. Z → resumen,
-  // «Para revisar antes de cerrar» (tickets en espera que se cancelan, lotes de tarjeta, avisos de salud), nota del
+  // «Para revisar antes de cerrar» (tickets en espera que se cancelan, transferencias de cuentas sin confirmar, lotes de tarjeta, avisos de salud), nota del
   // cierre, «Imprimir sin cerrar» (cierre X) y «Cerrar el turno» (solo el botón: Enter no cierra, T-PC6-14). Esc vuelve
   // al conteo. Antes de cerrar se ven las facturas de cobros de Mercado Pago que salen con el cierre (RN-23, ADR
   // 0114); si esa vista falla se avisa y se puede cerrar igual. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar». Al cerrar queda
   // «Turno cerrado»; «Listo», la ✕, Esc o Enter avisan a la caja.
+  // Si se sale del Z sin cerrar, lo escrito queda para volver en el mismo turno (stores/conteoCierre.ts).
   // Modo MODAL (el lector se ignora).
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type DeclaracionLote, type PreviaZ, type ResultadoCierreZ } from '../lib/cajaApi'
-  import { textoTicketsACancelar, tipoDiferencia } from '../lib/cierre'
+  import { lotesConLoAnotado, textoTicketsACancelar, tipoDiferencia, type EstadoLote } from '../lib/cierre'
   import { hayQueInformar, textoFacturasPedidas, vistaCierreCobros, type VistaCierreCobros } from '../lib/cierreCobros'
   import { detalleConteo, FILAS_CONTEO, totalContado, type TextosConteo } from '../lib/conteoBilletes'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { crearGuardaRafaga } from '../lib/rafaga'
+  import { textoDesdeApertura } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
-  import { lineaAvisosCierre, principal } from '../lib/salud'
+  import { avisosParaCierre, lineaAvisosCierre, principal } from '../lib/salud'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { conteoCierre } from '../stores/conteoCierre'
   import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
+  import { turno } from '../stores/turno.svelte'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
@@ -43,6 +47,7 @@
     onEnviandoChange,
     onCerrar,
     onVerTickets,
+    onVerCuenta,
   }: {
     modo: 'declaracion' | 'cierre_z'
     onCerrado?: (r: ResultadoCierreZ) => void
@@ -50,6 +55,8 @@
     onCerrar: () => void
     /** «Ver los tickets» en espera: cierra este modal y abre la lista (solo Z). */
     onVerTickets?: () => void
+    /** «Ir al cobro» de una transferencia esperada: cierra este modal y abre el cobro de cuenta de ese cliente (solo Z). */
+    onVerCuenta?: (clienteId: number) => void
   } = $props()
 
   const caja = crearClienteCaja(api)
@@ -69,7 +76,7 @@
   let textos = $state<TextosConteo>({})
   let contado = $state(0)
   let previa = $state<PreviaZ | null>(null)
-  let lotesEstado = $state<Record<string, { textoDeclarado: string; conciliado: boolean }>>({})
+  let lotesEstado = $state<Record<string, EstadoLote>>({})
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let aviso = $state<string | null>(null)
@@ -89,7 +96,7 @@
 
   // RN-15: una ráfaga del lector en el conteo, o un lote se deshace (como Movimiento). Su Enter no llega a
   // confirmar (lectorDom lo corta y teclado/caja.ts no confirma un Enter de ráfaga): el turno no se cierra.
-  type EstadoCampos = { textos: TextosConteo; textoTotal: string; nota: string; lotes: Record<string, { textoDeclarado: string; conciliado: boolean }>; error: string | null }
+  type EstadoCampos = { textos: TextosConteo; textoTotal: string; nota: string; lotes: Record<string, EstadoLote>; error: string | null }
   const guarda = crearGuardaRafaga<EstadoCampos>({
     capturar: () => ({ textos: { ...textos }, textoTotal, nota, lotes: { ...lotesEstado }, error }),
     aplicar: (p) => {
@@ -119,14 +126,15 @@
   const tituloSufijo = $derived.by(() => {
     if (modo !== 'cierre_z' || paso === 'cerrado' || paso === 'cambio') return ''
     if (paso === 'conteo' || previa === null) return 'Cierre Z · paso 1 de 2'
-    return `Cierre Z · paso 2 de 2 · ${previa.resumen.operador} · desde las ${hora.format(new Date(previa.resumen.apertura))}`
+    return `Cierre Z · paso 2 de 2 · ${previa.resumen.operador} · ${textoDesdeApertura(previa.resumen.apertura, new Date())}`
   })
   const avisoPrincipal = $derived(principal(avisosSalud))
   const idTitulo = $derived(modo === 'cierre_z' ? 'titulo-cierre-z' : 'titulo-declaracion')
   const partesEspera = $derived(modo === 'cierre_z' ? textoTicketsACancelar(previa?.ticketsEnEspera ?? 0) : null)
   const lineaAvisos = $derived(lineaAvisosCierre(avisosSalud))
+  const esperasCuenta = $derived(modo === 'cierre_z' ? (previa?.esperasCuenta ?? []) : [])
   const lotes = $derived(modo === 'cierre_z' ? (previa?.resumen.lotesTarjeta ?? []) : [])
-  const hayParaRevisar = $derived(modo === 'cierre_z' && (partesEspera !== null || lotes.length > 0 || avisoPrincipal !== null))
+  const hayParaRevisar = $derived(modo === 'cierre_z' && (partesEspera !== null || esperasCuenta.length > 0 || lotes.length > 0 || avisoPrincipal !== null))
   const totalVendido = $derived(resultado?.resumen.ventasPorMedio.reduce((s, v) => s + v.montoCentavos, 0) ?? 0)
 
   function claveLote(cuentaCobroId: number, lote: string): string {
@@ -221,7 +229,17 @@
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     tabla?.enfocarFila(0)
+    const turnoId = modo === 'cierre_z' ? (turno.estado.turno?.id ?? null) : null
+    const borrador = turnoId === null ? null : conteoCierre.recuperar(turnoId)
+    if (borrador !== null) {
+      ;({ soloTotal, textos, textoTotal, nota, lotesAbiertos } = borrador)
+      lotesEstado = borrador.lotes
+      void tick().then(() => enfocarConteo(0))
+    }
     return () => {
+      if (turnoId !== null && resultado === null) {
+        conteoCierre.guardar(turnoId, $state.snapshot({ soloTotal, textos, textoTotal, nota, lotes: lotesEstado, lotesAbiertos }))
+      }
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -237,12 +255,10 @@
     try {
       const p = await (modo === 'declaracion' ? caja.previaZ(c, detalle(), true) : caja.previaZ(c, detalle()))
       previa = p
-      const siguiente: Record<string, { textoDeclarado: string; conciliado: boolean }> = {}
-      for (const lt of p.resumen.lotesTarjeta ?? []) {
-        const k = claveLote(lt.cuentaCobroId, lt.lote)
-        siguiente[k] = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false }
-      }
-      lotesEstado = siguiente
+      lotesEstado = lotesConLoAnotado(
+        lotesEstado,
+        (p.resumen.lotesTarjeta ?? []).map((lt) => ({ clave: claveLote(lt.cuentaCobroId, lt.lote), esperadoCentavos: lt.esperadoCentavos })),
+      )
       contado = c
       paso = 'resumen'
       if (modo === 'cierre_z') {
@@ -258,10 +274,10 @@
     }
   }
 
-  /** Avisos de salud de la previa del Z (el mismo cálculo del backend). Si falla, no se muestra la línea. */
+  /** Avisos de salud de la previa del Z (los del backend, sin los que no van al cerrar). Si falla, no se muestra la línea. */
   async function cargarAvisos(): Promise<void> {
     try {
-      avisosSalud = await salud.avisos()
+      avisosSalud = avisosParaCierre(await salud.avisos())
     } catch {
       avisosSalud = []
     }
@@ -411,6 +427,7 @@
           ? caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle())
           : caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle(), nota))
       resultado = r
+      conteoCierre.limpiar()
       paso = 'cerrado'
       hijo = null
     } catch (e) {
@@ -617,6 +634,15 @@
               <span data-testid="cierre-aviso-espera"><b>{partesEspera[0]}</b> <span class="text-tinta-suave">{partesEspera[1]}</span></span>
             </Aviso>
           {/if}
+          {#each esperasCuenta as e (e.esperaId)}
+            <Aviso
+              tipo="atencion"
+              testid="cierre-aviso-cuenta"
+              titulo={e.llego ? `Llegó una transferencia para la cuenta de ${e.clienteNombre}: confirmala.` : `La cuenta de ${e.clienteNombre} espera una transferencia.`}
+              texto="{formatearPantalla(e.montoCentavos)}."
+              accion={onVerCuenta ? { texto: 'Ir al cobro', onclick: () => onVerCuenta(e.clienteId) } : undefined}
+            />
+          {/each}
           {#if lotes.length > 0}
             <section class="flex flex-col gap-2" data-testid="conciliacion-lotes" aria-label="Conciliación de lotes de tarjeta">
               {#if resumenLotes.conDiferencia > 0}
@@ -624,7 +650,7 @@
               {/if}
               {#each lotes as lt (claveLote(lt.cuentaCobroId, lt.lote))}
                 {@const k = claveLote(lt.cuentaCobroId, lt.lote)}
-                {@const est = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false }}
+                {@const est = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false, esperadoCentavos: lt.esperadoCentavos }}
                 {@const dec = est.textoDeclarado.trim() === '' ? null : parsearCentavos(est.textoDeclarado)}
                 <div class="flex flex-col gap-1.5 rounded-control border border-atencion-borde bg-atencion-fondo px-2.5 py-2 text-control" data-testid="conciliacion-lote-fila">
                   <div class="flex items-center gap-2.5">
@@ -665,7 +691,7 @@
                           onchange={(ev) => {
                             const checked = ev.currentTarget.checked
                             const textoDeclarado = checked && est.textoDeclarado.trim() === '' ? centavosAEntrada(lt.esperadoCentavos) : est.textoDeclarado
-                            lotesEstado = { ...lotesEstado, [k]: { textoDeclarado, conciliado: checked } }
+                            lotesEstado = { ...lotesEstado, [k]: { ...est, textoDeclarado, conciliado: checked } }
                             error = null
                           }}
                           class="size-4 cursor-pointer accent-azul"

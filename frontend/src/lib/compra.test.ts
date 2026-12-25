@@ -276,6 +276,7 @@ describe('esLaMismaCompra (RF-65)', () => {
     numero: ' A-1 ',
     pedidoId: null,
     lineas: [linea(1, 1000, 2000), linea(2, 2000, 500)],
+    descuento: '',
     impuestos: impuestosPorDefecto(),
     pago: { estado: 'PAGADA' as const, vence: '' },
   }

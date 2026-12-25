@@ -6,6 +6,7 @@
   import { onDestroy, untrack } from 'svelte'
   import { ErrorApi } from '../../../lib/api'
   import { crearAudioWeb } from '../../../lib/audio'
+  import { abrirEnVentanaPOS } from '../../../lib/enlaceExterno'
   import { formatearPantalla, importeLinea } from '../../../lib/dinero'
   import type { ClienteProductos, Producto } from '../../../lib/productosApi'
   import type { ClienteReposicion, CuerpoPedido, ItemPedido, Pedido } from '../../../lib/reposicionApi'
@@ -219,7 +220,8 @@
 
   /**
    * Lo que falte guardar se guarda antes. La ventana de WhatsApp se abre en el mismo clic, antes de cualquier espera,
-   * para que el navegador no la bloquee; si no hay enlace o algo falla, se cierra.
+   * para que el navegador no la bloquee; si no hay enlace o algo falla, se cierra. La ventana de la caja no abre
+   * ventanas en blanco: ahí el enlace se abre cuando ya se conoce.
    */
   async function enviar(): Promise<void> {
     if (ocupado) return
@@ -237,7 +239,7 @@
       if (ventana !== null && !ventana.closed) {
         if (r.urlWhatsapp) ventana.location.href = r.urlWhatsapp
         else ventana.close()
-      }
+      } else if (r.urlWhatsapp) void abrirEnVentanaPOS(r.urlWhatsapp)
       guardado.cancelar()
       alEnviado(r)
     } catch (e) {

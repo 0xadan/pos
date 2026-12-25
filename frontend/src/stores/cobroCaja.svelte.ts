@@ -6,7 +6,7 @@ import { untrack } from 'svelte'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import { cuentasParaMedio, mensajeErrorFiscal, type MedioPago } from '../lib/cobro'
 import { botonesDe, crearClienteCobroQR, usaPointIntegrado, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
-import { accionCobro, crearCandidatasVistas, crearDedupeMarca, montoCobroManual, pedidoConPin } from '../lib/cobroCajaPuro'
+import { abreCobroAMano, accionCobro, avisoCobroDigital, crearCandidatasVistas, crearDedupeMarca, montoCobroManual, pedidoConPin } from '../lib/cobroCajaPuro'
 import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
 import { ventanaPin } from './ventanaPin.svelte'
 import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
@@ -346,6 +346,16 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
           if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
           return
         }
+        if (!abreCobroAMano({ medio: c.medio, estado: r.estado }, cuentasCobro.find((x) => x.id === r.cuentaCobroId))) {
+          // Mercado Pago ya cerró la orden: se dice que no se cobró y la tarjeta se manda de nuevo al Point.
+          cerradoPorCajero = ''
+          if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
+          else {
+            audio.error()
+            noCobradoQR = `No se cobró: ${r.mensaje || 'El cobro se canceló.'}`
+          }
+          return
+        }
         cobroPrevio = null
         cobroQR.cerrar()
         await ticket.cargar()
@@ -372,15 +382,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
   function avisarCobradaQR(c: CobroQR): void {
     const v = ticketDelQR?.ventaId === c.ventaId ? ticketDelQR : null
     audio.ok()
-    deps.fijarVentaAviso({
-      numeroTicket: v?.numeroTicket ?? null,
-      // En un cobro mixto el aviso lleva el total de la venta, no el del último tramo.
-      totalCentavos: v?.conParciales ? v.totalCentavos + c.recargoCentavos : c.montoCentavos,
-      vueltoCentavos: 0,
-      tuvoEfectivo: false,
-      imprimir: null,
-      ...(v?.conParciales ? {} : { digital: { ventaId: c.ventaId, medio: c.medio === 'POINT' ? 'TARJETA' : c.medio, cuenta: nombreCuenta(c.cuentaCobroId), automatico: true } }),
-    })
+    deps.fijarVentaAviso(avisoCobroDigital(c, v, nombreCuenta(c.cuentaCobroId)))
     ticket.establecerVenta(null)
     deps.limpiarEntradaCodigo()
     void ticket.cargar()

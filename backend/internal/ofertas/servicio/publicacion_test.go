@@ -20,10 +20,12 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	ofsqlite "pos/backend/internal/ofertas/adaptadores/sqlite"
+	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/ofertas/servicio"
 	"pos/backend/internal/shared/db"
 )
@@ -107,6 +109,28 @@ func TestPublicacion_DatosEnCadaEstado(t *testing.T) {
 
 	_, err = svc.Publicacion(e.ctx, 999)
 	quiere(t, err, "no_existe", "Esa oferta no existe.")
+}
+
+// I54 RF-57 RF-14: una oferta por días lo dice en el mensaje y en la vigencia, sola o en una pieza.
+func TestPublicacion_OfertaPorDias(t *testing.T) {
+	e := nuevoEntorno(t)
+	svc := e.conPublicacion(fotosFalsas{})
+	p := e.yogures("Yogures")
+	p.DiasSemana, _ = dominio.MascaraDias([]int{2, 7}) // el reloj de prueba arranca un martes
+	o := e.crear(p)
+	got, err := svc.Publicacion(e.ctx, o.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pieza, err := svc.PublicacionVarias(e.ctx, []int64{o.ID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []string{got.VigenciaTexto, strings.ToLower(got.TextoPropuesto), strings.ToLower(pieza.Texto)} {
+		if !strings.Contains(x, "solo los martes y domingos") {
+			t.Errorf("no dice los días: %q", x)
+		}
+	}
 }
 
 // RF-57 (CU-04 p.5): guarda la última fecha; no cambia updated_at, estado ni otro campo; BORRADOR se puede marcar;
