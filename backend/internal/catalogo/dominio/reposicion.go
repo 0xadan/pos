@@ -61,6 +61,8 @@ type ItemReposicion struct {
 	// StockMinimoMilesimas es «Avisar con»; si está, es el límite de aviso y con ese stock o menos el producto
 	// entra en la lista aunque no se haya vendido (ADR 0086). nil sin control de stock.
 	StockMinimoMilesimas *dinero.Milesimas
+	// Anotado es la marca «Se acabó» vigente; nil si nadie lo anotó.
+	Anotado *Faltante
 }
 
 // GrupoReposicion son los productos de un proveedor.
@@ -70,6 +72,9 @@ type GrupoReposicion struct {
 	Activo          bool
 	Telefono        *string
 	Items           []ItemReposicion
+	// Anotados son los productos con «Se acabó»; FueraDelBorrador, cuántos de esos le faltan al pedido en borrador.
+	Anotados         int
+	FueraDelBorrador int
 }
 
 // Reposicion es la lista sugerida de una ventana de días (fechas YYYY-MM-DD, día local, inclusivas).

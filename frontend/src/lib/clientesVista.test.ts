@@ -18,6 +18,8 @@ import {
   parsearPlazo,
   plazoGeneral,
   resumenClientes,
+  resumenCorreccionDeuda,
+  validarCorreccionDeuda,
   tarjetasCuenta,
   textoAvisoVencido,
   textoLimite,
@@ -144,6 +146,12 @@ describe('movimientos (4.6 y 4.7)', () => {
     expect(textoMovimiento(mov({ tipo: 'PAGO', nota: 'a cuenta' }))).toBe('Pagó · a cuenta')
     expect(textoMovimiento(mov({ tipo: 'SALDO_INICIAL' }))).toBe('Saldo inicial')
     expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'devolución' }))).toBe('Ajuste · devolución')
+  })
+  // RF-21, propuesta 0123: el AJUSTE que corrige la deuda inicial se distingue de cualquier otro.
+  it('la corrección de la deuda inicial lleva su nombre y el motivo', () => {
+    const correccionDeudaInicial = { anteriorCentavos: 5_000_000, nuevaCentavos: 500_000 }
+    expect(textoMovimiento(mov({ tipo: 'AJUSTE', montoCentavos: -4_500_000, nota: 'Error al pasar el cuaderno', correccionDeudaInicial }))).toBe('Corrección de la deuda inicial · Error al pasar el cuaderno')
+    expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'otro', correccionDeudaInicial: null }))).toBe('Ajuste · otro')
   })
   it('columnas Compra / Pago / Saldo según el signo y el saldo del backend', () => {
     expect(columnasMovimiento(mov({ montoCentavos: 420_000, saldoDespuesCentavos: 1_250_000 }))).toEqual({
@@ -273,5 +281,51 @@ describe('lista con panel (lienzo 00f4)', () => {
     expect(h.map((x) => x.clienteId)).toEqual([1, 2])
     expect(h[1].texto).toBe('María debe $12.500 (nada vencido)')
     expect(h[1].boton).toBe('cuenta')
+  })
+})
+
+// RF-21, RN-01, HU-07, CP-81 (propuesta 0123): lo que se ve antes de guardar.
+describe('corregir la deuda inicial', () => {
+  const r = (saldoCentavos: number, anterior: number, nueva: number, pagada = 0) => resumenCorreccionDeuda({ nombre: 'Juan', saldoCentavos }, anterior, nueva, pagada)
+
+  it('baja: cuánto se descuenta y cuánto va a deber', () => {
+    expect(r(5_000_000, 5_000_000, 500_000)).toEqual({ texto: 'Se descuentan $45.000. Juan va a deber $5.000.', aviso: null })
+  })
+  it('sube, o se carga por primera vez: se suma a lo que compró', () => {
+    expect(r(300_000, 0, 800_000).texto).toBe('Se agregan $8.000. Juan va a deber $11.000.')
+  })
+  it('queda en cero o a favor', () => {
+    expect(r(5_000_000, 5_000_000, 0).texto).toBe('Se descuentan $50.000. Juan va a quedar al día.')
+    expect(r(-100_000, 200_000, 100_000).texto).toBe('Se descuentan $1.000. Juan va a quedar con $2.000 a favor.')
+  })
+  it('ya había pagado más que la deuda corregida: avisa cuánto queda a favor', () => {
+    expect(r(4_000_000, 5_000_000, 500_000, 1_000_000)).toEqual({
+      texto: 'Se descuentan $45.000. Juan va a quedar con $5.000 a favor.',
+      aviso: { titulo: 'Ya pagó $10.000 de esta deuda: le quedan $5.000 a favor.' },
+    })
+    expect(r(4_000_000, 5_000_000, 1_000_000, 1_000_000).aviso).toBeNull()
+  })
+  it('con compras sin pagar, lo que queda a favor se descuenta de ellas', () => {
+    expect(r(4_800_000, 5_000_000, 500_000, 1_000_000)).toEqual({
+      texto: 'Se descuentan $45.000. Juan va a deber $3.000.',
+      aviso: { titulo: 'Ya pagó $10.000 de esta deuda: le quedan $5.000 a favor.', texto: 'Se descuentan de lo que compró.' },
+    })
+  })
+
+  const v = (monto: string, motivo = 'Error', anterior = 5_000_000, fiado = true) => validarCorreccionDeuda(monto, motivo, anterior, fiado)
+  it('el monto: puede ser $0, no puede faltar, ser el mismo ni pasar el tope', () => {
+    expect(v('5000', '  Error al pasar  ')).toEqual({ ok: true, nuevaCentavos: 500_000, motivo: 'Error al pasar' })
+    expect(v('0')).toMatchObject({ ok: true, nuevaCentavos: 0 })
+    expect(v('5000,')).toMatchObject({ ok: true, nuevaCentavos: 500_000 })
+    expect(v('')).toEqual({ ok: false, campo: 'monto', error: 'Escribí cuánto debía de verdad.' })
+    expect(v('50000')).toEqual({ ok: false, campo: 'monto', error: 'Ese es el monto que ya figura.' })
+    expect(v('100000000,01')).toEqual({ ok: false, campo: 'monto', error: 'La deuda inicial tiene que estar entre $0 y $100.000.000.' })
+  })
+  it('el motivo es obligatorio', () => {
+    expect(v('5000', '   ')).toEqual({ ok: false, campo: 'motivo', error: 'Escribí el motivo.' })
+  })
+  it('con el fiado apagado solo se corrige para abajo', () => {
+    expect(v('60000', 'Error', 5_000_000, false)).toEqual({ ok: false, campo: 'monto', error: 'Con el fiado apagado solo se puede bajar.' })
+    expect(v('5000', 'Error', 5_000_000, false)).toMatchObject({ ok: true })
   })
 })

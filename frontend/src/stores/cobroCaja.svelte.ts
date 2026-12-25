@@ -495,7 +495,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
 
   async function entenderPagoQR(intentoId: number): Promise<void> {
     try {
-      cobroQR.entendido(await clienteQR.entendido(intentoId))
+      cobroQR.entendido(await clienteQR.entendido(intentoId), intentoId)
     } catch (e) {
       audio.error()
       deps.fijarAviso(textoDeError(e))

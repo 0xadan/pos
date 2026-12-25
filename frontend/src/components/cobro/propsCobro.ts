@@ -56,6 +56,8 @@ export interface PropsModalCobro {
   onCampoTextoChange?: (enTexto: boolean) => void
   onConfirmarCobro: (pedido: PedidoCobrar) => Promise<boolean>
   onCancelar: () => void
+  /** Se devolvieron las partes ya cobradas: la caja relee los avisos de esos cobros. */
+  onPartesDevueltas?: () => void
   onLimpiarError?: () => void
   /** Pide la aptitud de las cuentas y el tope al abrir (T-PC3-05); null si no se pudo (offline). */
   cargarAptitud?: () => Promise<AptitudCobro | null>

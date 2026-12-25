@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -20,20 +21,34 @@ import (
 // NORMAL o PESABLE con suma positiva. El pack sugerido es el de la última compra (si es > 1) o el único
 // pack > 1 de CODIGO_BARRA, y si no 1.
 func (*Repositorio) ListarReposicion(ctx context.Context, q db.Ejecutor, f servicio.FiltroReposicion) ([]servicio.FilaReposicion, error) {
-	ventana := []any{db.Fecha(f.Desde), db.Fecha(f.Hasta)}
-	out, err := listarReposicion(ctx, q, f.ProveedorID, `JOIN producto p ON p.id = v.producto_id`, "", ventana)
-	if err != nil || !f.ConMinimo {
-		return out, err
+	args := []any{db.Fecha(f.Desde), db.Fecha(f.Hasta)}
+	out, err := listarReposicion(ctx, q, f.ProveedorID, `JOIN producto p ON p.id = v.producto_id`, "", args)
+	if err != nil {
+		return nil, err
 	}
-	// «Avisar con» (ADR 0086): los que están en el mínimo o abajo y no se vendieron en la ventana.
-	bajos, err := listarReposicion(ctx, q, f.ProveedorID, `RIGHT JOIN producto p ON p.id = v.producto_id`,
-		` AND v.producto_id IS NULL AND p.stock_minimo_milesimas IS NOT NULL AND p.stock_milesimas <= p.stock_minimo_milesimas
-			AND (p.controla_stock = 1 OR (c.controla_stock = 1 AND p.stock_excluido = 0))`, ventana)
-	return append(out, bajos...), err
+	// Lo que entra aunque no se haya vendido en la ventana.
+	var entran []string
+	if f.ConMinimo { // «Avisar con» (ADR 0086): los que están en el mínimo o abajo.
+		entran = append(entran, `(p.stock_minimo_milesimas IS NOT NULL AND p.stock_milesimas <= p.stock_minimo_milesimas
+			AND (p.controla_stock = 1 OR (c.controla_stock = 1 AND p.stock_excluido = 0)))`)
+	}
+	if len(f.Anotados) > 0 { // «Se acabó» (ADR 0118).
+		entran = append(entran, "p.id IN ("+strings.Repeat("?,", len(f.Anotados)-1)+"?)")
+		for _, id := range f.Anotados {
+			args = append(args, id)
+		}
+	}
+	if len(entran) == 0 {
+		return out, nil
+	}
+	sinVentas, err := listarReposicion(ctx, q, f.ProveedorID, `RIGHT JOIN producto p ON p.id = v.producto_id`,
+		" AND v.producto_id IS NULL AND ("+strings.Join(entran, " OR ")+")", args)
+	return append(out, sinVentas...), err
 }
 
-// listarReposicion arma las filas; unionProducto y extra eligen entre lo vendido y lo que está en el mínimo.
-func listarReposicion(ctx context.Context, q db.Ejecutor, proveedorID int64, unionProducto, extra string, ventana []any) ([]servicio.FilaReposicion, error) {
+// listarReposicion arma las filas; unionProducto y extra eligen entre lo vendido y lo que entra sin ventas;
+// args son la ventana y los parámetros de extra.
+func listarReposicion(ctx context.Context, q db.Ejecutor, proveedorID int64, unionProducto, extra string, base []any) ([]servicio.FilaReposicion, error) {
 	consulta := `
 SELECT p.id, p.nombre, p.marca, p.tipo, r.id, r.nombre, c.id, c.nombre, p.costo_centavos, p.costo_real,
        p.proveedor_id, pr.nombre, pr.activo, pr.telefono, COALESCE(v.vendido, 0), COALESCE(v.tickets, 0),
@@ -61,7 +76,7 @@ JOIN categoria c ON c.id = p.categoria_id
 JOIN rubro r ON r.id = c.rubro_id
 LEFT JOIN proveedor pr ON pr.id = p.proveedor_id
 WHERE p.activo = 1 AND p.tipo IN ('NORMAL', 'PESABLE')` + extra
-	args := slices.Clone(ventana)
+	args := slices.Clone(base)
 	if proveedorID > 0 {
 		consulta += " AND p.proveedor_id = ?"
 		args = append(args, proveedorID)

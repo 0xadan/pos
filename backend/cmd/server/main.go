@@ -140,7 +140,7 @@ const (
 )
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | revisar-modo-arca | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
+const txtUso = "Uso: pos-server [version | dueno-pin [restablecer] | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | revisar-modo-arca | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -152,6 +152,8 @@ func main() {
 		_, err = fmt.Fprintln(os.Stdout, version)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoDuenoPIN:
 		err = runDuenoPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
+	case len(os.Args) == 3 && os.Args[1] == subcomandoDuenoPIN && os.Args[2] == argRestablecer:
+		err = runRestablecerPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoCrearBackup:
 		err = runCrearBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoRestaurarBackup:

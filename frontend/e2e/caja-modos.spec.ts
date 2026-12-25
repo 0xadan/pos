@@ -446,8 +446,8 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   }
   // Hallazgo 6 (hueco 15): también las teclas fijas, las bloqueadas y las reservadas de la API.
   const fijas = ayuda.getByTestId('ayuda-fija')
-  // T-DIS-05, decisión 13: más las dos del teclado del cobro (↑ ↓ y los dígitos del monto); Alt+1…Alt+5 salen del mapa (D41).
-  await expect(fijas).toHaveCount(7)
+  // T-DIS-05, decisión 13: más las dos del teclado del cobro (↑ ↓ y los dígitos del monto); Alt+1…Alt+5 salen del mapa (D41). Y las dos de «Tickets en espera» (CP-98).
+  await expect(fijas).toHaveCount(9)
   await expect(ayuda.locator('[data-testid="ayuda-fila"][data-acciones~="medio_qr"]')).toContainText('Alt+1…5')
   for (const [tecla, texto] of [
     ['N*', 'Varios iguales'],

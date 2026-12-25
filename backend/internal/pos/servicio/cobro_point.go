@@ -231,6 +231,9 @@ func (s *Servicio) enviarPoint(ctx context.Context, i *IntentoQR, primero bool) 
 		return err
 	}
 	if codigo == "terminal_ocupada" || codigo == "mp_orden_rechazada" || codigo == "mp_token_rechazado" || codigo == "datos_invalidos" {
+		if n := respuestaDe(*i).Cuotas; codigo == "mp_orden_rechazada" && n >= 2 {
+			err = dominio.ErrCuotasNoAceptadas(n)
+		}
 		de, _ := errors.AsType[*dominio.Error](err)
 		if fallarErr := s.fallarPoint(ctx, i, intentoRechazado, de.Mensaje, "", o.StatusMP); fallarErr != nil {
 			return fallarErr
@@ -580,7 +583,7 @@ func (s *Servicio) cobradoPoint(ctx context.Context, i *IntentoQR, o OrdenPoint)
 		}
 		res, err = s.resolverPago(ctx, tx, pagoLlegado{cur: cur, v: v, recibido: recibido, idExterno: idExterno,
 			monto: montoRecibido, coincide: o.MontoCentavos <= 0 || o.MontoCentavos == cur.MontoCentavos, usado: usado,
-			ordenID: o.OrdenID, recargo: pedido.RecargoCentavos, cuotas: cuotas})
+			ordenID: o.OrdenID, recargo: pedido.RecargoCentavos, cuotas: cuotas, cuotasPagadas: o.Cuotas})
 		return err
 	})
 	if err != nil {

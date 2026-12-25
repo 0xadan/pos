@@ -7,6 +7,8 @@ import { montoAbreviado } from './informeVentasVista'
 import { restarDias } from './periodo'
 import { hrefGestion, hrefSeccionConfiguracion } from './gestion'
 import type { PagoPendiente } from './agendaApi'
+import type { AvisoCartel } from './cartelesApi'
+import { diaMesDeFecha } from './ofertasVista'
 import type { Aviso } from './saludApi'
 import { partirAviso, type AvisoPartido } from './saludVista'
 import type { InformeVentas } from './informesApi'
@@ -73,16 +75,17 @@ function textoQuedan(i: ItemReposicion): string {
   return `${singular ? 'Queda' : 'Quedan'} ${t}`
 }
 
-/** Lo que más urge reponer: con stock conocido, lo que menos queda; sin él, lo que más se vendió. Total y primeros `n`. */
+/** Lo que más urge reponer: lo anotado con «Se acabó»; con stock conocido, lo que menos queda; sin él, lo que más se vendió. Total y primeros `n`. */
 export function paraReponer(r: Reposicion, n = 5): { total: number; filas: FilaReponer[]; principal: { nombre: string; cantidad: number } | null } {
   const todos = [
     ...r.grupos.flatMap((g) => g.items.map((i) => ({ i, proveedor: g.proveedorNombre }))),
     ...r.sinProveedor.map((i) => ({ i, proveedor: 'Sin proveedor' })),
   ]
   const orden = (x: { i: ItemReposicion }): number => (x.i.stockMilesimas == null ? Number.MAX_SAFE_INTEGER : x.i.stockMilesimas)
-  // Primero lo que ya está en el aviso de stock bajo.
+  // Primero lo anotado con «Se acabó» (RF-18) y después lo que ya está en el aviso de stock bajo.
+  const anotado = (x: { i: ItemReposicion }): boolean => x.i.anotado != null
   const bajo = (x: { i: ItemReposicion }): boolean => x.i.stockMilesimas != null && x.i.stockAvisoMilesimas != null && x.i.stockMilesimas <= x.i.stockAvisoMilesimas
-  todos.sort((a, b) => Number(bajo(b)) - Number(bajo(a)) || orden(a) - orden(b) || b.i.vendidoMilesimas - a.i.vendidoMilesimas)
+  todos.sort((a, b) => Number(anotado(b)) - Number(anotado(a)) || Number(bajo(b)) - Number(bajo(a)) || orden(a) - orden(b) || b.i.vendidoMilesimas - a.i.vendidoMilesimas)
   const mayor = [...r.grupos].sort((a, b) => b.items.length - a.items.length)[0]
   return {
     total: todos.length,
@@ -231,6 +234,28 @@ function detalleRechazadas(datos: Record<string, unknown>): string {
     })
     .filter(Boolean)
     .join(' ')
+}
+
+export interface RenglonCartel {
+  clave: string
+  titulo: string
+  detalle: string
+  boton: string
+  /** Lo que marca el botón. */
+  ofertaIds: number[]
+}
+
+/** «Sacá el cartel de…» (RF-16, propuesta 0134): un renglón por oferta; con más de tres, uno solo con los nombres. */
+export function avisosDeCartel(avisos: readonly AvisoCartel[], hoy: string): RenglonCartel[] {
+  if (avisos.length > 3) {
+    const nombres = avisos.map((a) => a.titulo)
+    const ultimo = nombres.pop()
+    return [{ clave: 'carteles', titulo: `Sacá los carteles de ${avisos.length} ofertas.`, detalle: `${nombres.join(', ')} y ${ultimo}.`, boton: 'Ya los saqué', ofertaIds: avisos.map((a) => a.oferta_id) }]
+  }
+  return avisos.map((a) => {
+    const cuando = a.termino_dia === hoy ? 'hoy' : a.termino_dia === restarDias(hoy, 1) ? 'ayer' : `el ${diaMesDeFecha(a.termino_dia)}`
+    return { clave: `cartel-${a.oferta_id}`, titulo: `Sacá el cartel de ${a.titulo}.`, detalle: `Terminó ${cuando}. La caja ya cobra el precio normal.`, boton: 'Ya lo saqué', ofertaIds: [a.oferta_id] }
+  })
 }
 
 export function partirAvisoHoy(a: Aviso): AvisoPartido {

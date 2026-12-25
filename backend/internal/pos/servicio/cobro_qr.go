@@ -30,6 +30,7 @@ const (
 	avisoCobroVisor = "cobro_visor"
 	avisoSinVenta   = "cobro_qr_sin_venta"
 	avisoPagado     = "cobro_qr_pagado"
+	avisoCuotas     = "cobro_point_cuotas"
 )
 
 const (
@@ -173,11 +174,15 @@ type CobroQR struct {
 	Usadas       []TransferenciaUsada `json:"usadas,omitempty"`
 	VentanaHasta *time.Time           `json:"ventana_hasta"`
 	// MP Point (T-PC2-06).
-	Cuotas               int                  `json:"cuotas,omitempty"`
+	Cuotas int `json:"cuotas,omitempty"`
+	// CuotasPagadas viene con el cobro Aprobado: las que informó la terminal o, si no las informó, las elegidas.
+	CuotasPagadas        int                  `json:"cuotas_pagadas,omitempty"`
 	RecargoPB            dinero.PuntosBasicos `json:"recargo_pb,omitempty"`
 	RecargoCentavos      dinero.Centavos      `json:"recargo_centavos,omitempty"`
 	RequiereAccion       bool                 `json:"requiere_accion,omitempty"`
 	CancelacionPendiente bool                 `json:"cancelacion_pendiente,omitempty"`
+	// CuotasRechazadas: el Rechazado es de la orden en esas cuotas (CU-05), no de la tarjeta.
+	CuotasRechazadas bool `json:"cuotas_rechazadas,omitempty"`
 	// Tramo aprobado de una venta que todavía no está cubierta (T-PC2-07): la pantalla
 	// reabre el cobro por lo que falta.
 	Parcial          bool            `json:"parcial,omitempty"`
@@ -233,6 +238,8 @@ type respuestaIntento struct {
 	ComisionCentavos *dinero.Centavos `json:"comision_centavos,omitempty"`
 	PasadoManual     bool             `json:"pasado_manual,omitempty"`
 	Tarjeta          *tarjetaIntento  `json:"tarjeta,omitempty"`
+	// CuotasDistintas: se pagó en otra cantidad que la elegida; aviso pendiente hasta cerrarlo (visto_en).
+	CuotasDistintas bool `json:"cuotas_distintas,omitempty"`
 }
 
 // tarjetaIntento son los datos de la tarjeta que informó la terminal Point.
@@ -321,16 +328,15 @@ func (s *Servicio) PagosQRSinCobrar(ctx context.Context) ([]PagoQRSinCobrar, err
 	return out, err
 }
 
-// PagosQRSinVenta lista los avisos sin "Entendido", de cualquier venta.
-func (s *Servicio) PagosQRSinVenta(ctx context.Context) ([]PagoQRSinVenta, error) {
+// intentosConAviso recorre los intentos con un aviso sin cerrar, de cualquier venta.
+func (s *Servicio) intentosConAviso(ctx context.Context, f func(IntentoQR, *dominio.Venta, respuestaIntento)) error {
 	if _, err := dispositivoDe(ctx); err != nil {
-		return nil, err
+		return err
 	}
-	out := []PagoQRSinVenta{}
 	if s.qr == nil {
-		return out, nil
+		return nil
 	}
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+	return s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		lista, err := s.qr.IntentosConAviso(ctx, q)
 		if err != nil {
 			return err
@@ -343,14 +349,24 @@ func (s *Servicio) PagosQRSinVenta(ctx context.Context) ([]PagoQRSinVenta, error
 			if v == nil {
 				return dominio.ErrNoExiste
 			}
-			r := respuestaDe(i)
-			monto := r.MontoCentavos
-			if monto == 0 {
-				monto = i.MontoCentavos
-			}
-			out = append(out, vistaSinVenta(i, v, monto, r.Aviso))
+			f(i, v, respuestaDe(i))
 		}
 		return nil
+	})
+}
+
+// PagosQRSinVenta lista los avisos sin "Entendido", de cualquier venta.
+func (s *Servicio) PagosQRSinVenta(ctx context.Context) ([]PagoQRSinVenta, error) {
+	out := []PagoQRSinVenta{}
+	err := s.intentosConAviso(ctx, func(i IntentoQR, v *dominio.Venta, r respuestaIntento) {
+		if r.Aviso == "" {
+			return
+		}
+		monto := r.MontoCentavos
+		if monto == 0 {
+			monto = i.MontoCentavos
+		}
+		out = append(out, vistaSinVenta(i, v, monto, r.Aviso))
 	})
 	return out, err
 }
@@ -360,7 +376,7 @@ func vistaSinVenta(i IntentoQR, v *dominio.Venta, monto dinero.Centavos, aviso s
 		MontoCentavos: monto, Mensaje: aviso}
 }
 
-// EntenderPagoQRSinVenta saca el aviso de la pantalla. Se puede repetir.
+// EntenderPagoQRSinVenta saca de la pantalla el aviso del intento (pago sin venta o cuotas distintas). Se puede repetir.
 func (s *Servicio) EntenderPagoQRSinVenta(ctx context.Context, intentoID int64) error {
 	if _, err := dispositivoDe(ctx); err != nil {
 		return err
@@ -461,10 +477,14 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 	} else if esPoint(i) {
 		c.Medio = MedioPointCobro
 		c.Cuotas = r.Cuotas
+		if i.Estado == intentoAprobado && r.Tarjeta != nil {
+			c.CuotasPagadas = r.Tarjeta.Cuotas
+		}
 		c.RecargoPB = r.RecargoPB
 		c.RecargoCentavos = r.RecargoCentavos
 		c.RequiereAccion = r.RequiereAccion
 		c.CancelacionPendiente = r.CancelPendiente
+		c.CuotasRechazadas = i.Estado == intentoRechazado && r.Motivo == mensajeCuotasRechazadas(r.Cuotas)
 		if r.RequiereAccion && c.Mensaje == "" && (i.Estado == intentoEsperando || i.Estado == intentoTimeout) {
 			c.Mensaje = "La terminal espera una acción. Revisala o pasá a cobro manual."
 		}

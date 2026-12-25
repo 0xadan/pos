@@ -42,5 +42,10 @@ describe('sirvePara', () => {
 })
 
 it('cada modelo del sistema tiene al menos un lugar', () => {
-  for (const c of ['precio_gigante', 'semana', 'verduleria', 'dos_por_uno', 'combo', 'precio', 'condicion', 'cinta']) expect(lugaresDe(c).length, c).toBeGreaterThan(0)
+  for (const c of ['precio_gigante', 'semana', 'estante', 'verduleria', 'dos_por_uno', 'combo', 'precio', 'condicion', 'cinta']) expect(lugaresDe(c).length, c).toBeGreaterThan(0)
+})
+
+it('RF-16 «Estante» va en el Estante y se muestra con un producto de almacén', () => {
+  expect(lugaresDe('estante')).toEqual(['estante'])
+  expect(partesDeMuestra('estante').productos[0].pesable).toBe(false)
 })

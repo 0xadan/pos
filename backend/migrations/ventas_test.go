@@ -119,6 +119,7 @@ func TestVentas0006_ColumnasYCheck(t *testing.T) {
 			{"motivo_cancelacion", "TEXT", 0, 0},
 			{"created_at", "TEXT", 1, 0},
 			{"nota", "TEXT", 0, 0}, // 0075 (T-NUE-02)
+			{"sena", "TEXT", 0, 0}, // T-NUE-128
 		},
 		"item_venta": {
 			{"id", "INTEGER", -1, 1},

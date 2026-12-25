@@ -1,4 +1,4 @@
--- 0113_refacturar_pago: la factura de un pago anulada entera con Nota de Crédito deja lugar a otra del mismo pago
+-- 0118_refacturar_pago: la factura de un pago anulada entera con Nota de Crédito deja lugar a otra del mismo pago
 -- (T-NUE-127, RF-38, RN-04, propuesta 0125, ADR 0124). Sigue habiendo una sola que no esté anulada ni descartada.
 -- El trigger es el de 0019 con esa única diferencia.
 -- Una vez aplicada, esta migración NO se edita: los cambios van en una nueva.

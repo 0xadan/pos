@@ -48,18 +48,25 @@ type itemReposicionSalida struct {
 	StockAvisoMilesimas *int64 `json:"stock_aviso_milesimas"`
 	// StockMinimoMilesimas es «Avisar con»; null sin mínimo o sin control de stock.
 	StockMinimoMilesimas *int64 `json:"stock_minimo_milesimas"`
+	// Anotado es la marca «Se acabó»; null si nadie lo anotó.
+	Anotado *anotadoSalida `json:"anotado"`
 }
 
 func salidaItemsReposicion(items []dominio.ItemReposicion) []itemReposicionSalida {
 	out := make([]itemReposicionSalida, 0, len(items))
 	for _, it := range items {
+		var anotado *anotadoSalida
+		if it.Anotado != nil {
+			a := salidaAnotado(*it.Anotado)
+			anotado = &a
+		}
 		out = append(out, itemReposicionSalida{
 			ProductoID: it.ProductoID, Nombre: it.Nombre, Marca: it.Marca, Tipo: string(it.Tipo),
 			RubroID: it.RubroID, RubroNombre: it.RubroNombre, CategoriaID: it.CategoriaID, CategoriaNombre: it.CategoriaNombre,
 			Vendido: int64(it.Vendido), CantidadSugerida: int64(it.CantidadSugerida), Tickets: it.Tickets,
 			UnidadesPorPack: it.UnidadesPorPack, UltimoCosto: int64(it.UltimoCosto), CostoReal: it.CostoReal,
 			StockMilesimas: entero(it.StockMilesimas), StockAvisoMilesimas: entero(it.StockAvisoMilesimas),
-			StockMinimoMilesimas: entero(it.StockMinimoMilesimas),
+			StockMinimoMilesimas: entero(it.StockMinimoMilesimas), Anotado: anotado,
 		})
 	}
 	return out
@@ -73,6 +80,9 @@ type grupoReposicionSalida struct {
 	TelefonoNormalizado *string                `json:"telefono_normalizado"`
 	TelefonoValido      bool                   `json:"telefono_valido"`
 	Items               []itemReposicionSalida `json:"items"`
+	// Anotados con «Se acabó» y cuántos de esos no están en el pedido en borrador (0 sin borrador).
+	Anotados         int `json:"anotados"`
+	FueraDelBorrador int `json:"anotados_fuera_del_borrador"`
 }
 
 func (m *manejador) verReposicion(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +109,7 @@ func (m *manejador) verReposicion(w http.ResponseWriter, r *http.Request) {
 		norm, valido := telefonoSalida(g.Telefono)
 		grupos = append(grupos, grupoReposicionSalida{ProveedorID: g.ProveedorID, ProveedorNombre: g.ProveedorNombre,
 			ProveedorActivo: g.Activo, Telefono: g.Telefono, TelefonoNormalizado: norm, TelefonoValido: valido,
-			Items: salidaItemsReposicion(g.Items)})
+			Items: salidaItemsReposicion(g.Items), Anotados: g.Anotados, FueraDelBorrador: g.FueraDelBorrador})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
 		"dias": rep.Dias, "desde_fecha": rep.DesdeFecha, "hasta_fecha": rep.HastaFecha,

@@ -24,3 +24,6 @@ Opción B.
 ## Consecuencias
 - Rutas nuevas, solo del Dueño: `GET /api/carteles/modelos-fijos`, `POST …/{clave}/baja`, `POST …/{clave}/restaurar`, `POST …/prueba`, `POST /api/carteles/modelo-predeterminado` y `POST /api/etiquetas/modelos/{id}/restaurar`.
 - Un modelo de cartel nuevo del sistema necesita su clave en el dominio y en una migración (el `CHECK` de la tabla).
+
+## Actualización
+ADR 0119 (2026-12-25): en el punto 3, `estante` reemplaza a `verduleria`, que ahora se puede eliminar.

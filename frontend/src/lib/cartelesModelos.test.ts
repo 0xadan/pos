@@ -90,6 +90,12 @@ describe('tamanoDestino', () => {
 })
 
 describe('galería por tipo y medio', () => {
+  it('RF-16 (0134) el Estante de una oferta de precio: «Estante» primero y «Verdulería» para elegir', () => {
+    const p = partes({ tipo: 'PRECIO', modelos: { vertical: [], horizontal: [], tira: ['estante', 'verduleria'], a4: [] } })
+    expect(galeria(p, 'estante').map((g) => g.nombre)).toEqual(['Estante', 'Verdulería'])
+    expect(modeloInicial(p, 'estante', null)).toBe('estante')
+  })
+
   it('Cantidad en Mostrador: los cinco modelos de 80 mm con sus nombres', () => {
     expect(galeria(partes(), 'mostrador').map((m) => m.nombre)).toEqual(['Precio gigante', 'De la semana', 'Estrella', 'Antes y ahora', 'Cinta'])
   })

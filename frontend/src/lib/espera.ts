@@ -127,6 +127,11 @@ export function formatearHoraEspera(fechaHoraIso: string, ahora: Date = new Date
   return `${f.day}/${f.month} ${f.hour}:${f.minute}`
 }
 
+/** De quién es un ticket en espera: cliente y seña; sin ninguno, «Sin cliente» (RF-02). */
+export function quienEspera(t: Pick<VentaTicket, 'cliente' | 'sena'>): string {
+  return [t.cliente?.nombre, t.sena].filter(Boolean).join(' · ') || 'Sin cliente'
+}
+
 /**
  * Detalle de una fila de Tickets en espera (T-DIS-04, lienzo Espera): «4 artículos · Rexona, Coca-Cola y 2 más»,
  * «1 artículo · Jamón cocido 0,300 kg». Cuenta filas del ticket (como la cabecera de la caja); hasta 3 se nombran

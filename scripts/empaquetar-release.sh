@@ -61,7 +61,7 @@ if [[ -d "$RAIZ/config" ]]; then
 	cp -a "$RAIZ/config/." "$DEST/config/"
 fi
 
-for f in instalar.sh primer-arranque.sh actualizar.sh volver-atras.sh restaurar.sh empaquetar-release.sh; do
+for f in instalar.sh primer-arranque.sh actualizar.sh volver-atras.sh restaurar.sh restablecer-pin.sh empaquetar-release.sh; do
 	if [[ -f "$RAIZ/scripts/$f" ]]; then
 		cp "$RAIZ/scripts/$f" "$DEST/scripts/$f"
 		chmod 0755 "$DEST/scripts/$f"

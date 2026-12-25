@@ -37,6 +37,26 @@ func TestNormalizarNota(t *testing.T) {
 	}
 }
 
+// RF-02 CP-98 (propuesta 0138): la seña tiene hasta 30 letras y se pone en el ticket abierto o en espera.
+func TestFijarSena(t *testing.T) {
+	largo := strings.Repeat("ñ", 30)
+	if got, err := dominio.NormalizarSena(" " + largo + "\n"); err != nil || valor(got) != largo {
+		t.Errorf("30 letras = %q, %v", valor(got), err)
+	}
+	if _, err := dominio.NormalizarSena(largo + "x"); err == nil || !strings.Contains(err.Error(), "La seña puede tener hasta 30 letras.") {
+		t.Errorf("31 letras: %v", err)
+	}
+	sena := "campera roja"
+	for _, e := range []dominio.EstadoVenta{dominio.VentaEnCurso, dominio.VentaPausada, dominio.VentaEsperandoPago,
+		dominio.VentaConfirmada, dominio.VentaDevueltaParcial, dominio.VentaAnulada, dominio.VentaCancelada} {
+		v := dominio.Venta{Estado: e}
+		err := v.FijarSena(&sena)
+		if quiero := e == dominio.VentaEnCurso || e == dominio.VentaPausada; (err == nil) != quiero || (v.Sena != nil) != quiero {
+			t.Errorf("FijarSena en %s: %v, %q", e, err, valor(v.Sena))
+		}
+	}
+}
+
 func valor(p *string) string {
 	if p == nil {
 		return ""

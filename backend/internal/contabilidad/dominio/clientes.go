@@ -64,6 +64,10 @@ type Cliente struct {
 	PlazoDias         *int
 	PlazoEfectivoDias int
 	Antiguedad        Antiguedad
+	// DeudaInicialCentavos es la deuda inicial vigente: el SALDO_INICIAL más sus correcciones (RF-21, ADR 0120).
+	DeudaInicialCentavos dinero.Centavos
+	// DeudaInicialPagadaCentavos es lo que ya se descontó de esa deuda. Solo lo llena MovimientosCliente.
+	DeudaInicialPagadaCentavos dinero.Centavos
 }
 
 // TipoMovimientoCC es MOVIMIENTO_CC.tipo (7.2).
@@ -99,6 +103,13 @@ type MovimientoCC struct {
 	PagoID  *int64
 	Medio   string
 	Factura *FacturaCobro
+	// Correccion: solo en el AJUSTE que corrige la deuda inicial (RF-21, ADR 0120); nil en los demás. Solo lectura.
+	Correccion *CambioDeudaInicial
+}
+
+// EsDeudaInicial dice si el movimiento es la deuda inicial o una de sus correcciones.
+func (m MovimientoCC) EsDeudaInicial() bool {
+	return m.Tipo == MovSaldoInicial || m.Correccion != nil
 }
 
 // ConSaldoCorrido llena SaldoDespuesCentavos en una lista ordenada de la más nueva a la más vieja (fecha_hora DESC,

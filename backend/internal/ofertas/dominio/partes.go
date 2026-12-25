@@ -11,8 +11,11 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// Estado ACTIVA de una oferta, que es el único que se imprime (el servicio guarda el estado como texto).
-const EstadoOfertaActiva = "ACTIVA"
+// Estados de una oferta que miran los carteles (el servicio guarda el estado como texto). Solo se imprime una ACTIVA.
+const (
+	EstadoOfertaActiva     = "ACTIVA"
+	EstadoOfertaFinalizada = "FINALIZADA"
+)
 
 // ProductoCartel es un producto del cartel.
 type ProductoCartel struct {
@@ -293,7 +296,7 @@ func modelosPartes(p PartesCartel, o Oferta) Modelos {
 		}
 		switch o.Tipo {
 		case TipoPrecio:
-			m.Tira = append(m.Tira, "verduleria")
+			m.Tira = append(m.Tira, "estante", "verduleria") // la primera sirve para cualquier rubro (propuesta 0134)
 			if len(o.Items) == 1 && o.Items[0].TipoProducto == TipoProductoPesable {
 				m.A4 = append(m.A4, "pesable")
 			}

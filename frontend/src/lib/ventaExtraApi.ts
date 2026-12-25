@@ -1,5 +1,5 @@
 // Funciones nuevas de la caja sobre la venta en curso (rediseño «desde cero»): deshacer el último renglón
-// quitado (N5) y nota en el ticket (N3). Contratos en BACKEND-PENDIENTE.md (N3, N5); sin reintentos.
+// quitado (N5), nota en el ticket (N3) y seña (RF-02). Contratos en BACKEND-PENDIENTE.md (N3, N5); sin reintentos.
 import type { Api } from './api'
 import { mapearVenta, type VentaJSON, type VentaTicket } from './ticket'
 
@@ -8,9 +8,12 @@ export interface ClienteVentaExtra {
   restaurarItem(ventaId: number, itemId: number): Promise<VentaTicket>
   /** PUT /api/ventas/{id}/nota (hasta 120 letras; vacía la borra). */
   guardarNota(ventaId: number, nota: string): Promise<VentaTicket>
+  /** PUT /api/ventas/{id}/sena (hasta 30 letras; vacía la quita): el ticket abierto o uno en espera (RF-02). */
+  guardarSena(ventaId: number, sena: string): Promise<VentaTicket>
 }
 
 export const MAX_NOTA_TICKET = 120
+export const MAX_SENA_TICKET = 30
 
 export function crearClienteVentaExtra(api: Api): ClienteVentaExtra {
   return {
@@ -19,6 +22,9 @@ export function crearClienteVentaExtra(api: Api): ClienteVentaExtra {
     },
     async guardarNota(ventaId, nota) {
       return mapearVenta((await api.pedir<{ venta: VentaJSON }>('PUT', `/api/ventas/${ventaId}/nota`, { nota })).venta)
+    },
+    async guardarSena(ventaId, sena) {
+      return mapearVenta((await api.pedir<{ venta: VentaJSON }>('PUT', `/api/ventas/${ventaId}/sena`, { sena })).venta)
     },
   }
 }

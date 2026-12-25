@@ -42,6 +42,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/ofertas/{id}/resultado", m.resultado)
 		mux.HandleFunc("GET /api/ofertas/{id}/cartel", m.partesCartel)
 		mux.HandleFunc("GET /api/ofertas/carteles", m.cartelesLote)
+		mux.HandleFunc("GET /api/ofertas/carteles/colgados", m.cartelesColgados)
+		mux.HandleFunc("POST /api/ofertas/carteles/sacados", m.cartelesSacados)
 		mux.HandleFunc("POST /api/carteles/imprimir", m.imprimirCartel)
 		mux.HandleFunc("GET /api/carteles", m.listarCarteles)
 		mux.HandleFunc("GET /api/carteles/modelos-fijos", m.modelosFijos)
@@ -172,9 +174,13 @@ func (m *manejador) id(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
-// salida suma a la oferta las que se le pisan; una terminada ya no se pisa con nada.
+// salida suma a la oferta si tiene un cartel colgado y las que se le pisan; una terminada ya no se pisa con nada.
 func (m *manejador) salida(ctx context.Context, o servicio.Oferta) (ofertaSalida, error) {
 	x := aSalida(o)
+	var err error
+	if x.CartelColgado, err = m.svc.TieneCartelColgado(ctx, o.ID); err != nil {
+		return x, err
+	}
 	if o.Estado == servicio.EstadoFinalizada {
 		return x, nil
 	}
