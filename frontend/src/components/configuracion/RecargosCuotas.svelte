@@ -60,6 +60,7 @@
 
 <Panel titulo="Recargo por cuotas" class="shrink-0" testid="recargos-cuotas">
   <p class="m-0 text-detalle text-tinta-suave">El recargo de cada cantidad de cuotas al cobrar con tarjeta. Sin renglones, se escribe a mano en el cobro.</p>
+  <p class="m-0 text-detalle text-tinta-suave">Con el Point, el costo de las cuotas lo paga el local. El recargo tiene que cubrirlo.</p>
   <Resultado {estado} />
   {#each filas as f, n (n)}
     <div class="flex items-end gap-2" data-testid="recargo-fila">

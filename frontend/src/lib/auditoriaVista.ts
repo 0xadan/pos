@@ -54,6 +54,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   USUARIO_BLOQUEADO: 'Usuario bloqueado',
   USUARIO_DESACTIVADO: 'Usuario dado de baja',
   COBRO_POINT_MANUAL: 'Cobro con tarjeta a mano',
+  CUOTAS_DISTINTAS: 'Cuotas distintas a las elegidas',
   COBRO_QR_SIN_CONFIRMAR: 'Cobro QR sin confirmar',
   COBRO_FACTURADO_MANUAL: 'Cobro facturado a mano',
   COBRO_NO_ES_VENTA: 'Cobro que no es una venta',

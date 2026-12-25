@@ -53,6 +53,7 @@ describe('rótulos de acción', () => {
     expect(rotuloAccion('GRUPO_PRECIO_PRODUCTO_SUMADO')).toBe('Producto sumado a un grupo')
   })
   it('el catálogo completo (~45) tiene rótulo propio y sin guiones bajos', () => {
+    expect(ROTULOS_ACCION.CUOTAS_DISTINTAS).toBe('Cuotas distintas a las elegidas') // RN-21, T-NUE-131
     expect(Object.keys(ROTULOS_ACCION).length).toBeGreaterThanOrEqual(45)
     for (const r of Object.values(ROTULOS_ACCION)) expect(r).not.toMatch(/_/)
   })

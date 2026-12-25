@@ -38,6 +38,19 @@ describe('store cobroQR (T-PC2-04)', () => {
   })
 })
 
+// T-NUE-131 (RF-53, CP-85): el aviso de cuotas entra al store y cerrarlo lo saca.
+it('store cobroQR: guarda y cierra el aviso de cuotas distintas', () => {
+  cobroQR.alMensajeWS({
+    tipo: 'cobro_point_cuotas',
+    datos: { intento_id: 8, venta_id: 12, mensaje: 'Ticket 12: se eligieron 3 cuotas y se pagó en 1.', detalle: '' },
+  })
+  expect(cobroQR.estado.avisosCuotas).toEqual([
+    { intentoId: 8, ventaId: 12, mensaje: 'Ticket 12: se eligieron 3 cuotas y se pagó en 1.', detalle: '' },
+  ])
+  cobroQR.entendido([], 8)
+  expect(cobroQR.estado.avisosCuotas).toEqual([])
+})
+
 // T-PC2-06 tanda 3: estado de cobro POINT (RF-53, RN-08, RN-14, CP-22).
 describe('store cobroQR con MP Point (T-PC2-06)', () => {
   const COBRO_POINT = {

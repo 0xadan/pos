@@ -4,6 +4,7 @@
 //   - TEST-point-ok-...         -> aprueba a los 10 s.
 //   - TEST-point-timeout-ok-... -> primer Cobrar falla por timeout pero crea la orden; Consultar la recupera (CP-22).
 //   - TEST-point-caido-...      -> sin conexión; habilita Pasar a Manual (RN-14).
+//   - TEST-point-cuotas-N-...  -> aprueba e informa N cuotas, sin importar las elegidas (T-NUE-131).
 //   - TEST-point-action-...     -> action_required; habilita Pasar a Manual (RN-14) sin aprobar solo.
 //
 // Contrato de pantalla:
@@ -30,7 +31,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio, irAConfiguracion,} from './ayudas'
 import { elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -183,6 +184,66 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
   } finally {
     await limpiar(page, id)
   }
+})
+
+// T-NUE-131 RF-53 RN-08 RN-15 RN-21 CP-85: se eligen 3 cuotas y se paga en 1. La venta se cierra igual, el aviso queda
+// hasta cerrarlo (también al recargar), no frena la venta siguiente y lleva a la venta. Láminas 0127-1 y 0127-2.
+test('cobroPoint_cuotasDistintas: avisa, no frena la caja y «Ver la venta» la abre', async ({ page }) => {
+  test.setTimeout(90_000)
+  const id = await preparar(page, 'TEST-point-cuotas-1-e2e')
+  try {
+    await abrirPointPorTeclado(page, id)
+    const panel = dialogo(page).getByTestId('cobro-tarjeta')
+    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
+    await panel.getByLabel('Recargo (%)').fill('12')
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await expect(espera(page).getByTestId('point-cuotas')).toHaveText(/En la terminal\s*Tiene que ser en 3 cuotas/)
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/0127-1.png` })
+
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$11.200', { timeout: 25_000 })
+    const aviso = page.getByTestId('aviso-cuotas-distintas')
+    await expect(aviso).toContainText(/^\s*Ticket [\d.]+: se eligieron 3 cuotas y se pagó en 1\. Se cobró un recargo de \$1\.200\./)
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/0127-2.png` })
+    const det = await ultimaVentaDetalle(page)
+    expect(det.venta).toMatchObject({ estado: 'Confirmada', total_final_centavos: 1_120_000 })
+
+    await page.reload()
+    await esperarConectada(page)
+    await expect(aviso).toHaveCount(1)
+    await aviso.getByRole('button', { name: 'Ver la venta' }).click()
+    const ventas = page.getByRole('dialog')
+    await expect(ventas).toContainText('$11.200')
+    await expect(ventas.locator(`[data-venta-id="${det.venta.id}"]`)).toHaveAttribute('aria-current', 'true')
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/0127-ver.png` })
+    await page.keyboard.press('Escape')
+    await expect(ventas).toHaveCount(0)
+
+    // La venta siguiente se carga con el aviso a la vista; cerrarlo no toca el ticket ni le saca el foco al lector.
+    await page.waitForTimeout(MS_HUMANO)
+    await escanearConLector(page, EAN)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
+    await expect(aviso).toBeVisible()
+    await aviso.getByRole('button', { name: 'Cerrar aviso' }).click()
+    await expect(aviso).toHaveCount(0)
+    await page.waitForTimeout(MS_HUMANO)
+    await escanearConLector(page, EAN)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$20.000')
+    await page.reload()
+    await expect(page.getByTestId('ticket-total')).toHaveText('$20.000')
+    await expect(aviso).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// T-NUE-131 RF-53: donde se cargan los recargos dice quién paga las cuotas con el Point.
+test('cobroPoint_configuracion: el recargo tiene que cubrir el costo de las cuotas', async ({ page }) => {
+  await abrirEmparejada(page)
+  await irAConfiguracion(page, 'cobros-recibidos')
+  const panel = page.getByTestId('recargos-cuotas')
+  await panel.scrollIntoViewIfNeeded()
+  await expect(panel).toContainText('Con el Point, el costo de las cuotas lo paga el local. El recargo tiene que cubrirlo.')
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/0127-config.png` })
 })
 
 // CP-22 RF-53 RN-12 @PC-2: timeout en Cobrar recuperado por Consultar sin segundo cobro.

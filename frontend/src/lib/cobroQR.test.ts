@@ -25,6 +25,7 @@ import {
   alLeer,
   avisosNuevos,
   mensajeEspera,
+  textoCuotasPoint,
   textoVentaCobrada,
   alMensajeQR,
   alRespuesta,
@@ -77,6 +78,11 @@ const JSON_SIN_VENTA = {
 const SIN_VENTA = {
   intentoId: 5, ventaId: 7, numeroTicket: 12, cuentaCobroId: 3, montoCentavos: 1_300_000, mensaje: JSON_SIN_VENTA.mensaje,
 }
+const JSON_CUOTAS = {
+  intento_id: 8, venta_id: 12, numero_ticket: 1286, cuotas_elegidas: 3, cuotas_pagadas: 1, recargo_centavos: 367_590,
+  mensaje: 'Ticket 1.286: se eligieron 3 cuotas y se pagó en 1.', detalle: 'Se cobró un recargo de $3.675,90.',
+}
+const CUOTAS = { intentoId: 8, ventaId: 12, mensaje: JSON_CUOTAS.mensaje, detalle: JSON_CUOTAS.detalle }
 const lectura = (r: object = {}) => ({ cobro: null, pagosSinCobrar: [], pagosSinVenta: [], ultimoFallido: null, ...r })
 const ws = (tipo: string, datos: object) => ({ tipo, datos })
 const conCobro = (c: Partial<CobroQR> = {}): EstadoQR => alRespuesta(estadoInicialQR(), { ...COBRO, ...c })
@@ -125,6 +131,12 @@ describe('cliente del cobro QR (RF-08)', () => {
     const { cliente, llamadas } = armar({ pagos_sin_venta: [JSON_SIN_VENTA] })
     expect(await cliente.entendido(9)).toEqual([SIN_VENTA])
     expect(llamadas()).toEqual([['POST', '/api/caja/ticket/cobro-qr/entendido', { intento_id: 9 }]])
+  })
+
+  // CP-85: el aviso de cuotas distintas queda guardado en el servidor; la misma ruta lo cierra.
+  it('ver trae los avisos de cuotas distintas', async () => {
+    const { cliente } = armar({ cobro: null, avisos_cuotas: [JSON_CUOTAS] })
+    expect((await cliente.ver()).avisosCuotas).toEqual([CUOTAS])
   })
 
   it('integrado según el flag', async () => {
@@ -223,6 +235,32 @@ describe('eventos WS (RN-03)', () => {
     expect(e.pagados).toEqual([])
     expect(e.sinVenta.map((p) => p.intentoId)).toEqual([5, 6])
     expect(alEntendido(e, []).sinVenta).toEqual([])
+  })
+})
+
+// T-NUE-131 RF-53 CP-85: cuotas pagadas distintas de las elegidas en el Point.
+describe('aviso de cuotas distintas', () => {
+  it('llega por /ws una sola vez aunque se repita, sin tocar el cobro en curso', () => {
+    const antes = conCobro()
+    const uno = alMensajeQR(antes, ws('cobro_point_cuotas', JSON_CUOTAS))
+    expect(uno.aprobado).toBe(false)
+    expect(uno.estado.cobro).toEqual(antes.cobro)
+    expect(alMensajeQR(uno.estado, ws('cobro_point_cuotas', JSON_CUOTAS)).estado.avisosCuotas).toEqual([CUOTAS])
+  })
+  it('sobrevive a recargar y vale lo guardado en el servidor', () => {
+    const e = alLeer(estadoInicialQR(), lectura({ avisosCuotas: [CUOTAS] }))
+    expect(e.avisosCuotas).toEqual([CUOTAS])
+    expect(alLeer(e, lectura({ avisosCuotas: [] })).avisosCuotas).toEqual([])
+  })
+  it('cerrarlo saca solo ese', () => {
+    const e = alLeer(estadoInicialQR(), lectura({ avisosCuotas: [CUOTAS, { ...CUOTAS, intentoId: 9 }], pagosSinVenta: [SIN_VENTA] }))
+    const r = alEntendido(e, [SIN_VENTA], 8)
+    expect(r.avisosCuotas.map((a) => a.intentoId)).toEqual([9])
+    expect(r.sinVenta).toEqual([SIN_VENTA])
+  })
+  it('la espera dice cuántas cuotas tienen que ser', () => {
+    expect(textoCuotasPoint(1)).toBe('Tiene que ser en 1 cuota')
+    expect(textoCuotasPoint(3)).toBe('Tiene que ser en 3 cuotas')
   })
 })
 
