@@ -22,11 +22,12 @@ type cargoPendiente struct {
 	fecha     time.Time
 	ventaID   *int64
 	pendiente dinero.Centavos
+	inicial   bool // la deuda inicial o una corrección que la subió
 }
 
 // CalcularAntiguedad calcula los tramos y el vencido del saldo según los movimientos (en cualquier orden).
-// Clasifica por signo (RN-01). Un AJUSTE negativo con venta baja primero el cargo de esa venta; el resto de los
-// créditos se descuenta de los cargos más viejos primero. Con saldo <= 0 todo da cero. Un cargo está vencido
+// Clasifica por signo (RN-01). Un AJUSTE negativo con venta baja primero el cargo de esa venta, y la corrección que
+// baja la deuda inicial, primero la deuda inicial (ADR 0120); el resto de los créditos se descuenta de los cargos más viejos primero. Con saldo <= 0 todo da cero. Un cargo está vencido
 // cuando sus días de calendario de Buenos Aires superan plazoDias.
 func CalcularAntiguedad(movs []MovimientoCC, plazoDias int, ahora time.Time) Antiguedad {
 	ordenados := make([]MovimientoCC, len(movs))
@@ -43,7 +44,7 @@ func CalcularAntiguedad(movs []MovimientoCC, plazoDias int, ahora time.Time) Ant
 	for _, m := range ordenados {
 		saldo += m.MontoCentavos
 		if m.MontoCentavos > 0 {
-			cargos = append(cargos, &cargoPendiente{fecha: m.FechaHora, ventaID: m.VentaID, pendiente: m.MontoCentavos})
+			cargos = append(cargos, &cargoPendiente{fecha: m.FechaHora, ventaID: m.VentaID, pendiente: m.MontoCentavos, inicial: m.EsDeudaInicial()})
 		}
 	}
 	if saldo <= 0 {
@@ -56,12 +57,16 @@ func CalcularAntiguedad(movs []MovimientoCC, plazoDias int, ahora time.Time) Ant
 			continue
 		}
 		resto := -m.MontoCentavos
-		if m.Tipo == MovAjuste && m.VentaID != nil {
+		if m.Tipo == MovAjuste && (m.VentaID != nil || m.Correccion != nil) {
 			for _, c := range cargos {
 				if resto == 0 {
 					break
 				}
-				if c.ventaID == nil || *c.ventaID != *m.VentaID {
+				propio := c.inicial
+				if m.VentaID != nil {
+					propio = c.ventaID != nil && *c.ventaID == *m.VentaID
+				}
+				if !propio {
 					continue
 				}
 				bajar := min(resto, c.pendiente)

@@ -248,6 +248,9 @@ func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cl
 			return err
 		}
 		cli = cs[0]
+		if cli.DeudaInicialPagadaCentavos, err = s.deudaInicialPagada(ctx, q, cli); err != nil {
+			return err
+		}
 		if movs, err = s.repo.ListarMovimientosCC(ctx, q, id); err != nil {
 			return err
 		}

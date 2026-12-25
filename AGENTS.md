@@ -99,6 +99,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
   - Terminales: `Consultar` por intento antes de reintentar.
   - Cobro de cuenta (`Alt+W`, ADR 0062): `clave_solicitud` por cobro sin resolver, única en `pago`; repetirla devuelve el primer cobro y con otros datos da 409. Obligatoria: sin ella, 400 «Falta la clave de la solicitud.». Con `a_favor: true` acepta más que la deuda; el sobrante queda a favor y se imputa al próximo fiado (ADR 0097). Sin deuda no se cobra por adelantado (`sin_deuda`).
   - Devolución (de venta, seña o envase, ADR 0084): la misma regla, con `clave_solicitud` única en `devolucion`.
+  - Corrección de la deuda inicial (ADR 0120): la misma regla, con `clave_solicitud` única en `correccion_deuda_inicial`. Es un `AJUSTE` por la diferencia, con PIN y auditoría, sin caja ni factura; la que baja descuenta primero la deuda inicial, nunca antes una compra.
   - Devolución de un tramo de cobro mixto (ADR 0094): `X-Idempotency-Key` propia derivada del intento; se consulta la orden antes de pedir el `refund`. Sin respuesta queda `PENDIENTE`, sin reintento automático, y no se marca hecha a mano. La transferencia (sin orden) nace `A_MANO`.
 
   Nunca reintentar un cobro a ciegas.

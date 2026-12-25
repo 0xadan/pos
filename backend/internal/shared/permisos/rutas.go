@@ -290,6 +290,7 @@ var Permitidas = map[string]bool{
 	"GET /api/clientes/{id}/aptitud-cobro-cc":               true,
 	"GET /api/clientes/{id}/movimientos":                    true,
 	"POST /api/clientes/{id}/pagos":                         true,
+	"POST /api/clientes/{id}/deuda-inicial":                 true, // con el PIN del Dueño (RN-21)
 	"GET /api/clientes/{id}/cobro-previa":                   true,
 	"GET /api/clientes/{id}/pagos/{pago_id}":                true,
 	"POST /api/clientes/{id}/pagos/{pago_id}/imprimir":      true,
