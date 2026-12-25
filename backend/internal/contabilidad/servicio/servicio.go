@@ -83,6 +83,8 @@ type Repositorio interface {
 	TicketsEnCurso(ctx context.Context, q db.Ejecutor) ([]dominio.TicketAbierto, error)
 	// TurnoAbierto devuelve el turno ABIERTO o nil.
 	TurnoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.Turno, error)
+	// UltimoRegistro es la fecha más nueva entre ventas confirmadas, turnos y auditoría; cero = no hay nada.
+	UltimoRegistro(ctx context.Context, q db.Ejecutor) (time.Time, error)
 	// InsertarTurno crea un turno ABIERTO; si ya hay otro, dominio.ErrTurnoAbierto.
 	InsertarTurno(ctx context.Context, q db.Ejecutor, usuarioID, dispositivoID int64, t dominio.Turno) (int64, error)
 	// Candidatos lee los productos que pueden entrar en Más usados.

@@ -18,6 +18,7 @@ const DETALLE_POR_CODIGO: Record<string, string> = {
   BACKUP_NO_CREADO: 'No se pudo armar la copia. Lo arregla el Dueño en Configuración.',
   RESTAURACION_SIN_PROBAR: 'Es una vez por mes, en otra computadora y con la frase del Dueño.',
   TURNO_SIN_CERRAR: 'Hasta el cierre no hay copia de seguridad ni facturas automáticas.',
+  RELOJ_SIN_CONFIRMAR: 'Si está mal, corregila antes de vender: sale en los tickets y en los informes.',
   PENDIENTE_CAE: 'Las destraba el Dueño en Facturas pendientes.',
   CERTIFICADO_VENCIDO: 'Lo renueva el Dueño en Configuración › Facturación.',
   CERTIFICADO_POR_VENCER: 'Lo renueva el Dueño en Configuración › Facturación.',

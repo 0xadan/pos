@@ -52,6 +52,9 @@ export function claveDescarteTurnoSinCerrar(turnoId: number): string {
   return `${claveDescarteSalud(turnoId)}.sin-cerrar`
 }
 
+/** La hora sin confirmar aparece al prender la PC, quizá a mitad del turno: su ✕ vale hasta el próximo arranque y no se guarda. */
+export const RELOJ_SIN_CONFIRMAR = 'RELOJ_SIN_CONFIRMAR'
+
 export function iconoNivel(nivel: NivelAviso): string {
   return nivel === 'grave' ? '✕' : '!'
 }

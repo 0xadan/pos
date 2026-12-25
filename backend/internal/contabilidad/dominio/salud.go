@@ -31,6 +31,7 @@ const (
 	CodigoCuentaMPRevisar       = "CUENTA_MP_REVISAR"    // Mercado Pago no acepta el token de una cuenta
 	CodigoPrimerUsoPendiente    = "PRIMER_USO_PENDIENTE" // un paso de la primera vez que se saltó
 	CodigoTurnoSinCerrar        = "TURNO_SIN_CERRAR"     // el turno lleva más de HorasTurnoSinCerrar abierto
+	CodigoRelojSinConfirmar     = "RELOJ_SIN_CONFIRMAR"  // la hora no se confirmó por red o es anterior a lo último registrado
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.
@@ -244,6 +245,27 @@ func AvisoTurnoSinCerrar(t *Turno, ahora time.Time) *Aviso {
 	return &Aviso{CodigoTurnoSinCerrar, NivelAdvertencia,
 		fmt.Sprintf("El turno lleva más de %d horas abierto: falta el Cierre Z.", HorasTurnoSinCerrar),
 		map[string]any{"turno_id": t.ID, "apertura": t.Apertura.UTC().Format(formatoFecha)}}
+}
+
+// AvisoReloj avisa que la fecha de la PC puede estar mal (RNF-15): no se confirmó por red, o es anterior a lo último
+// registrado (grave). Confirmada por red no avisa: si algo quedó con fecha posterior, la que estuvo mal fue aquella.
+// sabe = false: no se pudo averiguar si está confirmada, y solo cuenta lo registrado.
+func AvisoReloj(confirmada, sabe bool, ahora, ultimo time.Time) *Aviso {
+	atrasada := ahora.Before(ultimo)
+	if confirmada || (!sabe && !atrasada) {
+		return nil
+	}
+	nivel, formato := NivelAdvertencia, "02/01, 15:04"
+	if atrasada {
+		nivel = NivelGrave
+	}
+	local := ahora.In(zonaBuenosAires)
+	if !ultimo.IsZero() && ultimo.In(zonaBuenosAires).Year() != local.Year() {
+		formato = "02/01/2006, 15:04"
+	}
+	return &Aviso{CodigoRelojSinConfirmar, nivel,
+		fmt.Sprintf("La PC no pudo confirmar la hora. Dice %s %s. ¿Está bien?", diasSemana[local.Weekday()], local.Format(formato)),
+		map[string]any{"hora": ahora.UTC().Format(formatoFecha)}}
 }
 
 // AvisoImpresora avisa que la PC no puede usar la impresora.

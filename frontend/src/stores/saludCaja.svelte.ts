@@ -1,7 +1,7 @@
 // Avisos de salud de la banda de la caja (RF-75, CP-19; T-PC4-04 tanda 3, decisiones 6 y 7). Pide
 // `GET /api/salud/avisos` cada vez que el turno pasa a uno abierto (al cargar con turno o al abrir con F), saca
 // PENDIENTE_CAE (decisión 2 del Dueño) y respeta la ✕ guardada por turno. Si el pedido falla no se muestra nada.
-import { avisosParaCaja, claveDescarteSalud, claveDescarteTurnoSinCerrar, TURNO_SIN_CERRAR } from '../lib/salud'
+import { avisosParaCaja, claveDescarteSalud, claveDescarteTurnoSinCerrar, RELOJ_SIN_CONFIRMAR, TURNO_SIN_CERRAR } from '../lib/salud'
 import { crearClienteSalud, type Aviso, type ClienteSalud } from '../lib/saludApi'
 import { api } from './sesion.svelte'
 
@@ -14,6 +14,9 @@ export interface EstadoSaludCaja {
   descartar(): void
 }
 
+/** Con la hora sin confirmar se vuelve a pedir: suele arreglarse sola cuando vuelve internet. */
+const REVISAR_RELOJ_MS = 60_000
+
 export function crearEstadoSaludCaja(
   cliente: ClienteSalud,
   deps: { almacen?: () => Pick<Storage, 'getItem' | 'setItem'> | null } = {},
@@ -22,6 +25,7 @@ export function crearEstadoSaludCaja(
   let turnoId = $state<number | null>(null)
   let version = $state(0) // reactividad del descarte
   let pedido = 0
+  let relojDescartado = $state(false)
   const almacen = deps.almacen ?? (() => (typeof localStorage === 'undefined' ? null : localStorage))
 
   function descartado(clave: string): boolean {
@@ -32,24 +36,48 @@ export function crearEstadoSaludCaja(
     }
   }
 
+  const hayReloj = () => lista.some((a) => a.codigo === RELOJ_SIN_CONFIRMAR)
+
+  function revisarReloj(mio: number): void {
+    if (!hayReloj()) return
+    setTimeout(() => {
+      if (mio !== pedido || relojDescartado) return
+      void cliente
+        .avisos()
+        .then((l) => {
+          if (mio === pedido) lista = avisosParaCaja(l)
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (mio === pedido) revisarReloj(mio)
+        })
+    }, REVISAR_RELOJ_MS)
+  }
+
   return {
     get avisos() {
       void version
       if (turnoId === null) return []
       const id = turnoId
       if (!descartado(claveDescarteSalud(id))) return lista
-      return lista.filter((a) => a.codigo === TURNO_SIN_CERRAR && !descartado(claveDescarteTurnoSinCerrar(id)))
+      return lista.filter(
+        (a) =>
+          (a.codigo === TURNO_SIN_CERRAR && !descartado(claveDescarteTurnoSinCerrar(id))) || (a.codigo === RELOJ_SIN_CONFIRMAR && !relojDescartado),
+      )
     },
     alCambiarTurno(id) {
       if (id === turnoId) return
       turnoId = id
       const mio = ++pedido
       lista = []
+      relojDescartado = false
       if (id === null) return
       void cliente
         .avisos()
         .then((l) => {
-          if (mio === pedido) lista = avisosParaCaja(l)
+          if (mio !== pedido) return
+          lista = avisosParaCaja(l)
+          revisarReloj(mio)
         })
         .catch(() => {
           if (mio === pedido) lista = []
@@ -57,6 +85,7 @@ export function crearEstadoSaludCaja(
     },
     descartar() {
       if (turnoId === null) return
+      if (hayReloj()) relojDescartado = true
       try {
         almacen()?.setItem(claveDescarteSalud(turnoId), '1')
         if (lista.some((a) => a.codigo === TURNO_SIN_CERRAR)) almacen()?.setItem(claveDescarteTurnoSinCerrar(turnoId), '1')

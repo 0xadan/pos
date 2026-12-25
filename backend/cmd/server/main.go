@@ -90,6 +90,7 @@ import (
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/diagnostico"
 	"pos/backend/internal/shared/diagnostico/adaptadores/linux"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
@@ -706,6 +707,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	defer recuperador.descartar()
 	sisDiag, rutasDiag := rutasDiagnostico(cfg)
 	svcContabilidad.ConImpresora(impresoraSalud{sis: sisDiag, ruta: cfg.Impresora}) // T-NUE-22
+	// En desarrollo y pruebas (impresora simulada) la hora no se controla.
+	if cfg.Impresora != "falso" {
+		svcContabilidad.ConReloj(func(ctx context.Context) (bool, bool) { return diagnostico.HoraConfirmada(ctx, sisDiag) })
+	}
 	diagPantalla := &diagnosticoPantalla{sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
 		fiscal: svcFiscal, pagos: svcPagos, limiteMP: limiteMP, impresor: impEtiquetas, reloj: reloj.Sistema{}, log: logger}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
