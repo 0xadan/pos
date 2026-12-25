@@ -1,6 +1,7 @@
 package dominio_test
 
 import (
+	"slices"
 	"testing"
 
 	"pos/backend/internal/pos/dominio"
@@ -107,5 +108,54 @@ func TestAplicarOfertas_ComboSePisaProrratea(t *testing.T) {
 	}
 	if descuentoDe(v, 8) != 29_999 || descuentoDe(v, 20) != 0 || v.TotalFinalCentavos != 300_001 {
 		t.Fatalf("combo %d, precio %d, total %d", descuentoDe(v, 8), descuentoDe(v, 20), v.TotalFinalCentavos)
+	}
+}
+
+// RF-14, RN-18: con más ofertas de las que se comparan, ninguna deja de aplicarse si es la que conviene.
+func TestAplicarOfertas_MuchasSePisan(t *testing.T) {
+	combo := func(id, a, b int64) dominio.OfertaTicket {
+		return dominio.OfertaTicket{ID: id, Titulo: "Combo", Tipo: dominio.OfertaCombo, Vigente: true, PrecioCentavos: 190_000,
+			Items: []dominio.ItemOfertaTicket{ofItem(a, dominio.RolItem, 1000, 100_000), ofItem(b, dominio.RolItem, 1000, 100_000)}}
+	}
+	// Ocho ofertas más nuevas que «Pan a $800»: con el mismo pan, o encadenadas por otros productos.
+	var mismoPan, cadena []dominio.OfertaTicket
+	var pan1, todos2 []dominio.ItemVenta
+	pan1 = append(pan1, ofLinea(1, ofPan, nil, 1, 100_000))
+	todos2 = append(todos2, ofLinea(1, ofPan, nil, 2, 100_000))
+	anterior := int64(ofPan)
+	for i := range int64(8) {
+		otro := 500 + i
+		mismoPan = append(mismoPan, combo(10+i, ofPan, otro))
+		cadena = append(cadena, combo(10+i, anterior, otro))
+		anterior = otro
+		pan1 = append(pan1, ofLinea(2+i, otro, nil, 1, 100_000))
+		todos2 = append(todos2, ofLinea(2+i, otro, nil, 2, 100_000))
+	}
+	pan := ofPrecio(1, ofPan, 80_000)
+	casos := []struct {
+		nombre    string
+		ofertas   []dominio.OfertaTicket
+		items     []dominio.ItemVenta
+		porPan    int64
+		descuento int64
+	}{
+		{"un pan solo, ocho con el mismo pan", append(mismoPan, pan), pan1[:1], 20_000, 20_000},
+		{"un pan solo, ocho encadenadas", append(cadena, pan), pan1[:1], 20_000, 20_000},
+		{"las ocho se cumplen y conviene la más vieja", append(mismoPan, pan), pan1, 20_000, 20_000},
+		{"las ocho entran juntas", cadena, todos2, 0, 80_000},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			v := ofVenta(t, slices.Clone(c.items)...)
+			normal := int64(v.TotalFinalCentavos)
+			if _, err := v.AplicarOfertas(c.ofertas, ofAhora); err != nil {
+				t.Fatal(err)
+			}
+			if p, d := descuentoDe(v, 1), normal-int64(v.TotalFinalCentavos); p != c.porPan || d != c.descuento {
+				t.Fatalf("el pan descuenta %d y el ticket %d; quiero %d y %d", p, d, c.porPan, c.descuento)
+			}
+			cambios, err := v.AplicarOfertas(c.ofertas, ofAhora) // idempotente
+			ofSinCambios(t, cambios, err)
+		})
 	}
 }
