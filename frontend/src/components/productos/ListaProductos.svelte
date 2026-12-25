@@ -137,7 +137,8 @@
         ...(revisar !== null && !soloLectura ? { revisar } : {}),
         marca,
         proveedorId: numeroDe(proveedorId),
-        incluirBajas: c.incluirBajas,
+        // Un código leído se busca también entre los dados de baja: ahí ya está cargado.
+        incluirBajas: c.incluirBajas || codigoLeido !== null,
         tipo: c.tipo,
       },
       soloBajas: c.soloBajas,
@@ -234,17 +235,22 @@
     }
   }
 
-  /** Lectura del lector en la lista: busca ese código. */
+  /** Lectura del lector en la lista: busca ese código en todo el catálogo; los filtros puestos se sacan. */
   export function buscarCodigo(codigo: string): void {
+    chip = 'todos'
+    rubroOCategoria = marca = proveedorId = ''
+    revisar = null
     texto = codigo
     // El lector repone lo que había en el campo: el código leído queda a la vista (P-Codigo-sin-cargar).
     if (campoBuscar) campoBuscar.value = codigo
     codigoLeido = codigo
     void recargar().then(() => {
       // Un código que existe abre su ficha (P-Codigo-sin-cargar: «si existe se abre»).
-      if (codigoLeido === codigo && productos.length === 1) {
-        if (alAbrir) alAbrir(productos[0].id)
-        else irA(hrefGestion('productos', productos[0].id))
+      const activos = productos.filter((p) => p.activo)
+      const hallados = activos.length > 0 ? activos : productos
+      if (codigoLeido === codigo && hallados.length === 1) {
+        if (alAbrir) alAbrir(hallados[0].id)
+        else irA(hrefGestion('productos', hallados[0].id))
       }
     })
   }
