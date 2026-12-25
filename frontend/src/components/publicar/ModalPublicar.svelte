@@ -9,6 +9,7 @@
   import { crearClienteAsistente } from '../../lib/asistenteApi'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { crearClienteDifundir, type FotoCatalogo, type PiezaVarias } from '../../lib/difundirApi'
+  import { seAbrioEnlace } from '../../lib/enlaceExterno'
   import type { Oferta } from '../../lib/ofertasApi'
   import { crearClienteProductos, type Producto } from '../../lib/productosApi'
   import { crearClientePublicacion, type ClientePublicacion, type Publicacion } from '../../lib/publicacionApi'
@@ -158,6 +159,11 @@
   // Pinta la pieza al cargar y cuando cambia algo de ella; descarta un dibujo viejo si llega tarde.
   let vuelta = 0
   let dibujo: Promise<unknown> = Promise.resolve()
+  /** Se marca publicada solo si WhatsApp Web se abrió. */
+  async function alAbrirWhatsApp(): Promise<void> {
+    if (await seAbrioEnlace()) await control?.abrirWhatsApp()
+  }
+
   /** Espera a que termine el dibujo vigente: copiar antes sacaría una imagen a medio pintar. */
   async function dibujoTerminado(): Promise<void> {
     let v: number
@@ -378,7 +384,7 @@
     <Boton disabled={!lista} aria-live="polite" icono={estado.imagenCopiada ? 'listo' : undefined} data-testid="publicar-copiar-imagen" onclick={() => void control?.copiarImagen()}>{estado.imagenCopiada ? 'Imagen copiada' : 'Copiar la imagen'}</Boton>
     <Boton disabled={!lista} aria-live="polite" icono={estado.textoCopiado ? 'listo' : undefined} data-testid="publicar-copiar-texto" onclick={() => void control?.copiarTexto(texto)}>{estado.textoCopiado ? 'Texto copiado' : 'Copiar el texto'}</Boton>
     {#if lista && !sinInternet}
-      <Boton variante="principal" href="https://web.whatsapp.com" target="_blank" {...{ rel: 'noopener noreferrer' }} data-testid="publicar-whatsapp" onclick={() => void control?.abrirWhatsApp()}>Abrir WhatsApp Web</Boton>
+      <Boton variante="principal" href="https://web.whatsapp.com" target="_blank" {...{ rel: 'noopener noreferrer' }} data-testid="publicar-whatsapp" onclick={() => void alAbrirWhatsApp()}>Abrir WhatsApp Web</Boton>
     {:else}
       <Boton variante="principal" disabled role="link" aria-disabled="true" data-testid="publicar-whatsapp">Abrir WhatsApp Web</Boton>
     {/if}

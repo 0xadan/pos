@@ -749,6 +749,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 
 ## Avisos de salud: impresora, tope anual y facturas rechazadas (T-NUE-22)
 - **Conectado (fidelidad)**. (Z-Salud; RF-75, RN-02). `GET /api/salud/avisos` (misma forma y permisos) suma tres códigos; también salen en la vista previa y el resultado del Z.
+- `RELOJ_SIN_CONFIRMAR` (auditoría M122; `datos.hora` en UTC): la PC no confirmó la hora por red (`advertencia`) o dice una anterior a la última venta, turno o auditoría (`grave`). Con la hora confirmada no sale. No va en el Cierre Z ni con `POS_IMPRESORA=falso`.
 - `IMPRESORA_SIN_RESPUESTA` (`grave`, `datos:{}`): la PC no puede usar el dispositivo (mismo chequeo que el diagnóstico; no manda nada). No detecta la falta de papel. Con `POS_IMPRESORA=falso` no sale.
 - `TOPE_ANUAL_ALTO` (`advertencia` en semáforo amarillo o rojo, `grave` superado): `datos:{"cuit","porcentaje_pb","nivel"}`. «Conviene cobrar con otra cuenta.» lo agrega la pantalla.
 - `FACTURA_RECHAZADA` (`grave`): `datos:{"cantidad":1,"facturas":[{"venta_id":41,"numero_ticket":1281,"monto_centavos":1530000}]}` (`venta_id` y `numero_ticket` 0 si no es de una venta).
@@ -835,7 +836,8 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Notas de crédito de cobros de cuenta y «factura de nuevo» (T-NUE-97, RF-38, ADR 0109)
 - **Backend hecho. Conectado.** Las dos piden el PIN del Dueño.
 - `POST /api/fiscal/comprobantes/{id}/nota-credito` `{monto_centavos?, motivo, pin, clave_solicitud}` → `{id, comprobante_id, monto_centavos, estado, repetida}`. Solo facturas de un cobro de cuenta. Sin monto = todo lo que queda. Errores: 404 `no_existe`; 400 `datos_invalidos`; 409 `clave_repetida`, `falta_punto_venta`.
-- `POST /api/ventas/{id}/factura-de-nuevo` `{pin}` → `{comprobante_id, monto_centavos, repetida}`. Después de anular la factura de un fiado. Errores: 409 `nada_para_facturar`, `venta_con_devolucion`, `falta_punto_venta`.
+- `POST /api/ventas/{id}/factura-de-nuevo` `{pin, receptor?: {doc_tipo, doc_nro, condicion_iva}, cuit?, rubro_confirmado?}` → `{comprobante_id, monto_centavos, repetida}`. Después de anular la factura de un fiado. Errores: 409 `nada_para_facturar`, `venta_con_devolucion`, `falta_punto_venta`, `cuit_factura_invalido`, `rubro_no_habilitado_c`, `receptor_requerido`; 400 `datos_invalidos`. `GET` en la misma ruta → `{monto_centavos, cuit, receptor: {doc_tipo, doc_nro_enmascarado, condicion_iva}, cuits: [{cuit, razon_social, rubros_faltan}]}` (I31).
+- `GET /api/fiscal/comprobantes?venta_id=N` incluye los comprobantes de los cobros recibidos unidos a los pagos de la venta (I30); sus facturas llevan `"del_cobro_recibido": true` (I28). La marca la usa «Después de cobrar».
 - `GET /api/fiscal/pendientes`: `omitidos` incluye cobros de cuenta y suma `pago_id` (`venta_id` es `null` en esos).
 - El cobro de cuenta devuelve `factura: null` (no «en trámite») si falta el receptor obligatorio.
 - Acciones de auditoría nuevas con etiqueta pendiente: `NOTA_CREDITO_COBRO_CUENTA`, `FACTURA_C_DE_NUEVO`.

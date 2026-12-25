@@ -87,6 +87,7 @@
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
+  import { esperasCuenta } from '../stores/esperasCuenta.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
   import { descarteEspera } from '../stores/descarteEspera.svelte'
@@ -472,6 +473,13 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (operador.estado.rol === 'DUENO') untrack(() => pagosAvisos.cargarUnaVez())
   })
 
+  // Transferencias de cobros de cuenta sin confirmar (ADR 0102): al entrar, al cerrar la ventana del cobro y al cobrar un
+  // ticket, que pudo usar una de ellas.
+  $effect(() => {
+    void modales.ultimaVentaAviso
+    if (!modales.cobroCCAbierto) untrack(() => void esperasCuenta.cargar())
+  })
+
   // Un modal que se abre cierra los menús desplegados.
   $effect(() => {
     if (modales.abierto) cerrarMenusCaja()
@@ -519,6 +527,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       cargarFeatures()
       if (!cobro.cuentasCargadas) cobro.cargarCuentasCobro()
       void cobrosRecibidos.cargar()
+      void esperasCuenta.cargar()
       cobro.leerCobroQR()
       if (!modales.notasAbierto) void notasTurno.cargar('pendientes')
     }
@@ -1132,6 +1141,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         cobrosRecibidos.cerrarAvisoTicket(cobroId)
         enfocarCampo()
       }}
+      avisosCuenta={turno.estado.carga === 'abierto' ? esperasCuenta.avisos : []}
+      onAbrirCuenta={(id) => void ops.abrirModalCobroCC(id)}
+      onCerrarCuenta={(id) => { esperasCuenta.cerrar(id); enfocarCampo() }}
       {resumenTope}
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
@@ -1513,7 +1525,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <ModalCobroCC
     bind:this={modalCobroCCRef}
     cuentas={cobro.cuentas}
-    clientePreseleccionadoId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    clientePreseleccionadoId={modales.cobroCCEspera ?? ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    conEspera={modales.cobroCCEspera !== null}
+    clientePreseleccionadoNombre={ticket.estado.venta?.cliente?.nombre ?? null}
     onCobrado={ops.alCobrarCC}
     onEnviandoChange={(v) => (modales.operandoCobroCC = v)}
     onCerrar={ops.cerrarModalCobroCC}
@@ -1647,6 +1661,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onVerTickets={() => {
         modales.cerrarModalCaja()
         ops.abrirEspera()
+      }}
+      onVerCuenta={(id) => {
+        modales.cerrarModalCaja()
+        void ops.abrirModalCobroCC(id)
       }}
       onEnviandoChange={(v) => (modales.operandoCaja = v)}
       onCerrar={modales.cerrarModalCaja}

@@ -289,6 +289,25 @@ test(`HU-14: enviar a los ${esperaMs} ms de tildar «Incluir el último costo» 
 })
 }
 
+// I34: la ventana de la caja (Tauri) no abre ventanas en blanco; el enlace se pide cuando ya se conoce.
+test('RF-90: en la ventana de la caja, enviar pide el enlace de WhatsApp ya armado', async ({ page }) => {
+  test.setTimeout(180_000)
+  await entrar(page)
+  const d = await prepararDatos(page)
+  await armar(page, d)
+  await page.evaluate(() => {
+    const pedidas: string[] = []
+    Object.assign(window, { POS_VENTANA: true, pedidas, open: (u: string) => (pedidas.push(u), null) })
+  })
+  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('por WhatsApp')
+  const pedidas = await page.evaluate(() => (window as unknown as { pedidas: string[] }).pedidas)
+  expect(pedidas.at(-1)).toMatch(/^https:\/\/wa\.me\/5491112345678\?text=/)
+  // Sin respuesta de la ventana, se avisa; el enlace queda a mano.
+  await expect(page.getByTestId('aviso-enlace')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('pedido-abrir-whatsapp')).toBeVisible()
+})
+
 // CP-70: proveedor sin teléfono válido.
 test('CP-70: sin teléfono avisa que no hay WhatsApp, «Copiar el texto» sirve y «Marcar como enviado» no abre ningún enlace', async ({ page }) => {
   test.setTimeout(180_000)

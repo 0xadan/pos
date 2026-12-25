@@ -99,8 +99,16 @@ func (*Repositorio) UltimaEspera(ctx context.Context, q db.Ejecutor, clienteID i
 
 // EsperasEnBusqueda son las abiertas que no vencieron antes de «desde».
 func (*Repositorio) EsperasEnBusqueda(ctx context.Context, q db.Ejecutor, desde time.Time) ([]dominio.EsperaTransferencia, error) {
-	filas, err := q.QueryContext(ctx, `SELECT `+columnasEspera+` FROM espera_transferencia_cc
-		WHERE estado = 'EsperandoPago' AND vence_en >= ? ORDER BY id`, db.Fecha(desde))
+	return listarEsperas(ctx, q, "estado = 'EsperandoPago' AND vence_en >= ?", db.Fecha(desde))
+}
+
+// EsperasAbiertas son todas las que no se confirmaron ni cancelaron, vencidas o no.
+func (*Repositorio) EsperasAbiertas(ctx context.Context, q db.Ejecutor) ([]dominio.EsperaTransferencia, error) {
+	return listarEsperas(ctx, q, "estado = 'EsperandoPago'")
+}
+
+func listarEsperas(ctx context.Context, q db.Ejecutor, donde string, args ...any) ([]dominio.EsperaTransferencia, error) {
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasEspera+` FROM espera_transferencia_cc WHERE `+donde+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listar las esperas de transferencia: %w", err)
 	}

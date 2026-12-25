@@ -105,6 +105,27 @@ PY
 	fi
 }
 
+# Copia los comandos de la versión nueva a POS_DIR_OPT/scripts (M180). Cada uno va a un temporal y
+# después con mv: este mismo guion puede estar corriendo desde ahí. La plantilla pos.service no se
+# toca: es la que usó instalar.sh para el servicio instalado, y contra ella se ve si cambió.
+instalar_scripts_nuevos() {
+	local origen="$RELEASE_NUEVA/scripts"
+	local destino="$POS_DIR_OPT/scripts"
+	local lista rel tmp modo
+	lista="$(cd "$origen" && find . -type f ! -path ./mint/pos.service)" || return 1
+	while IFS= read -r rel; do
+		rel="${rel#./}"
+		modo=0644
+		[[ "$rel" != *.sh ]] || modo=0755
+		mkdir -p "$(dirname "$destino/$rel")" || return 1
+		tmp="$(mktemp "$(dirname "$destino/$rel")/.nuevo-XXXXXX")" || return 1
+		if ! { cp "$origen/$rel" "$tmp" && chmod "$modo" "$tmp" && mv -f "$tmp" "$destino/$rel"; }; then
+			rm -f "$tmp"
+			return 1
+		fi
+	done <<<"$lista"
+}
+
 PAQUETE=""
 ARCHIVO_SHA=""
 
@@ -279,6 +300,12 @@ resultado="$(cat "$RESULTADO_CTRL" 2>/dev/null || echo "ERROR")"
 case "$resultado" in
 	OK)
 		pos_info "Actualización completada a la versión $NUEVA_VERSION."
+		reinstalar="Descomprimí el paquete y, con la caja cerrada: sudo systemctl stop $POS_SERVICIO, después sudo scripts/instalar.sh y al final sudo systemctl start $POS_SERVICIO."
+		if ! instalar_scripts_nuevos; then
+			pos_aviso "La caja quedó actualizada, pero no se pudieron copiar los comandos nuevos a $POS_DIR_OPT/scripts. $reinstalar"
+		elif ! cmp -s "$RELEASE_NUEVA/scripts/mint/pos.service" "$POS_DIR_OPT/scripts/mint/pos.service"; then
+			pos_aviso "En esta versión pos.service cambió y actualizar no lo toca. $reinstalar"
+		fi
 		exit 0
 		;;
 	ROLLBACK)

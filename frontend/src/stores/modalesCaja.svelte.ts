@@ -34,6 +34,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let consultorAbierto = $state(false)
   let clienteAbierto = $state(false)
   let cobroCCAbierto = $state(false)
+  /** Cliente de una espera de transferencia: el cobro de cuenta se abre en él y no en el del ticket (ADR 0102). */
+  let cobroCCEspera = $state<number | null>(null)
   let cancelarAbierto = $state(false)
   let modalCaja = $state<ModalCaja | null>(null)
   let modalAjuste = $state<TipoAjuste | null>(null)
@@ -244,6 +246,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     set consultorAbierto(v: boolean) { consultorAbierto = v },
     get clienteAbierto() { return clienteAbierto },
     set clienteAbierto(v: boolean) { clienteAbierto = v },
+    get cobroCCEspera() { return cobroCCEspera },
+    set cobroCCEspera(v: number | null) { cobroCCEspera = v },
     get cobroCCAbierto() { return cobroCCAbierto },
     set cobroCCAbierto(v: boolean) { cobroCCAbierto = v },
     get cancelarAbierto() { return cancelarAbierto },

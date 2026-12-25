@@ -253,11 +253,13 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     }
   }
 
-  async function abrirModalCobroCC(): Promise<void> {
+  /** `clienteEspera`: abre en el cliente de una transferencia esperada. */
+  async function abrirModalCobroCC(clienteEspera: number | null = null): Promise<void> {
     if (modales.abierto) return
     modales.avisoCaja = null
     await cobro.recargarCuentas(true)
     if (modales.abierto) return // mientras cargaba se abrió otro modal (Alt+W y enseguida R)
+    modales.cobroCCEspera = clienteEspera
     modales.cobroCCAbierto = true
   }
 

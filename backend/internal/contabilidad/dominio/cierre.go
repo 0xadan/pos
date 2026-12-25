@@ -109,7 +109,8 @@ type PreviaCierre struct {
 	EsperadoCentavos   dinero.Centavos
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
-	TicketsEnEspera    int // los que se van a cancelar al cerrar
+	TicketsEnEspera    int              // los que se van a cancelar al cerrar
+	EsperasCuenta      []EsperaDeCuenta // cobros de cuenta esperando una transferencia, sin confirmar
 	Avisos             []Aviso
 }
 

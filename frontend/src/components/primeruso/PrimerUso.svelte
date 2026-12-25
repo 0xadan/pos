@@ -145,7 +145,8 @@
   }
 
   async function terminar(destino = '#/'): Promise<void> {
-    primerUso.terminar($state.snapshot(saltados)).catch(() => {})
+    // Se espera a que quede anotado: la caja, al abrirse, vuelve a preguntar si la guía terminó.
+    await primerUso.terminar($state.snapshot(saltados)).catch(() => {})
     irA(destino)
   }
 

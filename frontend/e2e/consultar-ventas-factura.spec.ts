@@ -159,6 +159,16 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
 
   // Nunca sale a la red real: wa.me se atiende acá. El clic abre la pestaña y registra DIGITAL.
   await context.route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }))
+  // En la ventana de la caja, si el navegador no se abrió: avisa y no la anota entregada (I34).
+  await page.evaluate(() => Object.assign(window, { POS_VENTANA: true }))
+  const [noAbierta] = await Promise.all([context.waitForEvent('page'), wa.click()])
+  await noAbierta.close()
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('pos:enlace', { detail: { abierto: false } })))
+  await expect(page.getByTestId('aviso-enlace')).toContainText('No se pudo abrir el enlace.')
+  await page.waitForTimeout(500)
+  expect(ultimoComprobante()?.entrega).toBe('IMPRESO')
+  await page.getByTestId('aviso-enlace').getByRole('button', { name: 'Cerrar aviso' }).click()
+  await page.evaluate(() => Object.assign(window, { POS_VENTANA: false }))
   const [pestania] = await Promise.all([context.waitForEvent('page'), wa.click()])
   await pestania.close()
   await expect.poll(() => ultimoComprobante()?.entrega ?? null, { timeout: 10_000 }).toBe('DIGITAL')

@@ -123,6 +123,8 @@
       elegido={yaEsta ? 'si' : 'no'}
       onElegir={(v) => {
         yaEsta = v === 'si'
+        // Con «No» no queda un número escrito que se ignore al destrabar (I25).
+        if (!yaEsta) numero = ''
         errorNumero = ''
         errorArca = ''
       }}
@@ -148,6 +150,7 @@
         bind:value={numero}
         error={errorNumero || null}
         inputmode="numeric"
+        disabled={!yaEsta}
         data-testid="campo-numero-arca"
         readonly={pin.enviando}
         oninput={(ev) => {

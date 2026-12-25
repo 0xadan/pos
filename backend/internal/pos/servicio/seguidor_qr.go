@@ -27,15 +27,15 @@ func (s *Servicio) publicarQR(i IntentoQR) {
 		v.Candidatas[k].NombrePagador = "" // ADR 0100: el nombre no va en avisos
 	}
 	_ = s.avisadorQR.Publicar(avisoCobroQR, v)
-	// Para el visor del cliente (PC-5): solo lo que puede mostrarse.
-	_ = s.avisadorQR.Publicar(avisoCobroVisor, VisorQR{
-		VentaID: v.VentaID, MontoCentavos: v.MontoCentavos, Estado: v.Estado, VenceEn: v.VenceEn,
-	})
+	s.publicarCobroVisor(i)
 }
 
-// VisorQR es el mensaje WS cobro_visor: sin cuenta, mensajes ni datos del cliente.
+// VisorQR es el mensaje WS cobro_visor: sin el nombre de la cuenta, mensajes ni datos del cliente.
 type VisorQR struct {
-	VentaID       int64           `json:"venta_id"`
+	VentaID int64  `json:"venta_id"`
+	Medio   string `json:"medio"`
+	// Destino es el alias (o, sin alias, el CVU) mientras se espera una transferencia; si no, vacío.
+	Destino       string          `json:"destino"`
 	MontoCentavos dinero.Centavos `json:"monto_centavos"`
 	Estado        string          `json:"estado"`
 	VenceEn       time.Time       `json:"vence_en"`

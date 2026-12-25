@@ -146,7 +146,10 @@ func (s *Servicio) previa(ctx context.Context, contado dinero.Centavos) (dominio
 		esp := r.EsperadoCentavos()
 		out = dominio.PreviaCierre{Resumen: r, EsperadoCentavos: esp, ContadoCentavos: contado,
 			DiferenciaCentavos: dominio.Diferencia(contado, esp)}
-		out.TicketsEnEspera, err = s.repo.ContarPausadas(ctx, q)
+		if out.TicketsEnEspera, err = s.repo.ContarPausadas(ctx, q); err != nil {
+			return err
+		}
+		out.EsperasCuenta, err = s.esperasCuenta(ctx, q)
 		return err
 	})
 	if err != nil {

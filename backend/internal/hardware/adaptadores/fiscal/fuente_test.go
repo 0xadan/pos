@@ -109,6 +109,25 @@ func TestFuente_DatosDeLaFactura(t *testing.T) {
 	}
 }
 
+// RF-55 (auditoría M174): solo en producción la factura sale sin la marca de prueba.
+func TestFuente_MarcaDePrueba(t *testing.T) {
+	x := nuevoFx(t)
+	cid, venta := x.comprobante(fiscaltest.DatosComprobante{})
+	x.facturar(cid, 123)
+	for modo, prueba := range map[string]bool{
+		fiscaldominio.EntornoProduccion: false, fiscaldominio.EntornoHomologacion: true, fiscaldominio.EntornoFalso: true,
+	} {
+		f := hwfiscal.Nuevo(x.Base, x.Svc).EnEntorno(modo)
+		r, err := f.FacturasDeVenta(t.Context(), venta, 0)
+		if err != nil || len(r.Facturas) != 1 || r.Facturas[0].Datos.Prueba != prueba {
+			t.Errorf("%s: facturas = %+v, %v; quiero Prueba = %v", modo, r.Facturas, err, prueba)
+		}
+		if uno, err := f.Factura(t.Context(), cid); err != nil || uno.Datos.Prueba != prueba {
+			t.Errorf("%s: Factura = %+v, %v; quiero Prueba = %v", modo, uno, err, prueba)
+		}
+	}
+}
+
 // RN-13 dec. 7: pendientes, resuelta y error previo.
 func TestFuente_EstadoDeLaFacturacion(t *testing.T) {
 	x := nuevoFx(t)

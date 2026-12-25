@@ -340,6 +340,55 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
   }
 })
 
+// RF-07 RN-21 (M103): sin ningún CUIT, «Cuenta nueva» deja cargarlo ahí mismo y vuelve con ese negocio elegido; el
+// nombre y el negocio se revisan antes de pedir el PIN. Los CUIT y las cuentas se responden acá: la base e2e ya trae.
+test('configuracion: «Cuenta nueva» sin ningún CUIT cargado', async ({ page }) => {
+  let cuits: Array<{ cuit: string; razon_social: string; activo: boolean }> = []
+  let creada: Record<string, unknown> | null = null
+  await page.route(/\/api\/cuits(\?|$)/, async (ruta) => {
+    if (ruta.request().method() === 'POST') {
+      cuits = [{ cuit: CUIT, razon_social: 'Titular Config e2e', activo: true }]
+      return ruta.fulfill({ status: 201, json: cuits[0] })
+    }
+    return ruta.fulfill({ json: { cuits } })
+  })
+  await page.route('**/api/cuentas-cobro', async (ruta) => {
+    if (ruta.request().method() !== 'POST') return ruta.continue()
+    creada = ruta.request().postDataJSON() as Record<string, unknown>
+    return ruta.fulfill({ status: 201, json: {} })
+  })
+  await abrirEmparejada(page)
+  await irAConfiguracion(page, 'cuentas-de-cobro')
+  await region(page, 'Cuentas de cobro').getByRole('button', { name: 'Cuenta nueva' }).click()
+  const alta = page.getByRole('dialog', { name: 'Nueva cuenta de cobro' })
+  await expect(alta).toContainText('Primero cargá el CUIT que factura.')
+  await alta.getByRole('button', { name: 'Agregar un CUIT' }).click()
+
+  const altaCuit = page.getByRole('dialog', { name: 'Nuevo CUIT' })
+  await altaCuit.getByLabel('CUIT', { exact: true }).fill('20-11111111-2')
+  await altaCuit.getByLabel('Razón social').fill('Titular Config e2e')
+  await altaCuit.getByRole('button', { name: 'Agregar · PIN', exact: true }).click()
+  await confirmarPin(page)
+  await expect(altaCuit).toHaveCount(0)
+  await expect(alta.getByLabel('Negocio que factura')).toHaveValue(CUIT)
+
+  // Falta el nombre: lo dice en el campo y no pide el PIN.
+  await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
+  await expect(alta.getByText('Escribí el nombre de la cuenta.')).toBeVisible()
+  await alta.getByLabel('Negocio que factura').selectOption('')
+  await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
+  await expect(alta.getByText('Elegí el negocio que factura.')).toBeVisible()
+  await expect(dialogoPin(page)).toHaveCount(0)
+
+  await alta.getByLabel('Nombre', { exact: true }).fill(CUENTA)
+  await alta.getByLabel('Negocio que factura').selectOption(CUIT)
+  await alta.getByRole('checkbox', { name: 'Transferencia' }).check()
+  await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
+  await confirmarPin(page)
+  await expect(alta).toHaveCount(0)
+  expect(creada).toMatchObject({ cuit: CUIT, nombre: CUENTA })
+})
+
 // RF-12 RN-21 (T-DIS-22, ADR 0080): las fuentes del alta por código se prenden y apagan con el «Guardar · PIN» de la
 // sección; la atribución queda como ayuda del texto y no como frase fija.
 test('configuracion: fuentes de códigos de barras desde «Fiado, precios y stock»', async ({ page }) => {
@@ -366,6 +415,54 @@ test('configuracion: fuentes de códigos de barras desde «Fiado, precios y stoc
   } finally {
     await guardar(true)
   }
+})
+
+// RF-92 (T-NUE-113, M102): sin la lista cargada no se agregan ni se guardan impuestos (lo que no viaja se da de baja);
+// lo demás se guarda igual y «Reintentar» la trae.
+test('configuracion: si los impuestos de las compras no cargan, no se pueden agregar ni se pisan', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombres = async () => ((await (await page.request.get('/api/catalogo/impuestos-compra')).json()) as { impuestos: Array<{ nombre: string }> }).impuestos.map((i) => i.nombre)
+  const antes = await nombres()
+  expect(antes.length).toBeGreaterThan(0)
+  let falla = true
+  let guardados = 0
+  await page.route('**/api/catalogo/impuestos-compra', (r) => {
+    if (r.request().method() === 'PUT') guardados++
+    return falla ? r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'error_interno', mensaje: 'Algo falló.' } }) }) : r.fallback()
+  })
+  await irAConfiguracion(page, 'fiado')
+  const op = region(page, 'Fiado, precios y stock')
+  const panel = op.getByTestId('impuestos-compra')
+  const aviso = panel.getByRole('alert').filter({ hasText: 'No se pudieron cargar los impuestos.' })
+  const agregar = panel.getByTestId('impuesto-agregar')
+  await expect(panel.getByRole('alert')).toBeVisible()
+  await expect(agregar).toBeDisabled()
+  await expect(aviso).toBeVisible()
+
+  // Guardar otra cosa no manda impuestos ni esconde el aviso.
+  const dias = op.locator('#flag-precio-dias')
+  const original = await dias.inputValue()
+  const guardarDias = async (v: string) => {
+    await dias.fill(v)
+    await op.getByRole('button', { name: 'Guardar' }).click()
+    await confirmarPin(page)
+    await expect(dialogoPin(page)).toHaveCount(0)
+    await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+  }
+  try {
+    await guardarDias(original === '45' ? '46' : '45')
+    await expect(aviso).toBeVisible()
+  } finally {
+    await guardarDias(original)
+  }
+
+  falla = false
+  await aviso.getByRole('button', { name: 'Reintentar' }).click()
+  await expect(aviso).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: /^Quitar / })).toHaveCount(antes.length)
+  await expect(agregar).toBeEnabled()
+  expect(guardados).toBe(0)
+  expect(await nombres()).toEqual(antes)
 })
 
 // RF-40 RNF-12 RN-21: el redondeo se elige en la lista y se guarda en centavos.
@@ -453,5 +550,32 @@ test('configuracion: plazo de pago del fiado con PIN y error de rango', async ({
     })
     expect(r.status()).toBe(200)
     await page.request.post(`/api/clientes/${clienteId}/baja`, { headers: { Origin: ORIGEN } })
+  }
+})
+
+// RF-71 (T-NUE-113, M104): el límite para clientes nuevos se guarda aparte de las llaves; cambiar solo eso avisa «Guardado.».
+test('configuracion: cambiar solo el límite de fiado avisa que se guardó', async ({ page }) => {
+  await abrirEmparejada(page)
+  const URL_LIMITE = '/api/configuracion/fiado/limite'
+  const guardado = async () => ((await (await page.request.get(URL_LIMITE)).json()) as { limite_centavos: number | null }).limite_centavos
+  const original = await guardado()
+  const cargado = page.waitForResponse((r) => r.url().endsWith(URL_LIMITE))
+  await irAConfiguracion(page, 'fiado')
+  await cargado
+  const op = region(page, 'Fiado, precios y stock')
+  const campo = op.getByLabel('Límite de deuda para clientes nuevos', { exact: true })
+  try {
+    for (const [texto, centavos] of [['50000', 5000000], ['', null]] as const) {
+      await campo.fill(texto)
+      await op.getByRole('button', { name: 'Guardar' }).click()
+      await confirmarPin(page)
+      await expect(dialogoPin(page)).toHaveCount(0)
+      await expect.poll(guardado).toBe(centavos)
+      await expect(op.getByRole('status').filter({ hasText: /Guardado|No hay cambios/ })).toHaveText('Guardado.')
+      await expect(op.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+    }
+  } finally {
+    const r = await page.request.put(URL_LIMITE, { headers: { Origin: ORIGEN }, data: { limite_centavos: original, pin: PIN_E2E } })
+    expect(r.ok()).toBe(true)
   }
 })
