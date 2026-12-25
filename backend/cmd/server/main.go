@@ -588,6 +588,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcContabilidad.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
+	svcContabilidad.ConDescuentoMerma(func(ctx context.Context, tx db.Ejecutor, mermaID, productoID int64,
+		tipo contabilidaddominio.TipoMerma, cantidad dinero.Milesimas) error {
+		motivo := fmt.Sprintf("Merma %d", mermaID)
+		if tipo == contabilidaddominio.TipoConsumoInterno {
+			motivo = fmt.Sprintf("Consumo interno %d", mermaID)
+		}
+		return svcCatalogo.DescontarMermaTx(ctx, tx, mermaID, productoID, motivo, cantidad)
+	})
 	svcContabilidad.ConCancelarEspera(svcPOS.CancelarEsperaPorCierre) // T-NUE-20: el Cierre Z cancela los tickets en espera
 	svcContabilidad.ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor, vistos []int64) (contabilidaddominio.FacturasCobros, error) {
 		f, err := svcPagos.PedirFacturasDelCierre(ctx, tx, vistos)
