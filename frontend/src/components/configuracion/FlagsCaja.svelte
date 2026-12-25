@@ -1,7 +1,7 @@
 <script lang="ts">
   // «Más usados», «Búsqueda y lector» (lámina H-Caja-y-teclas) y «Aviso de retiro» (RF-20), a la derecha de las teclas. Mismo guardado con PIN de
   // siempre (RN-21): el «Guardar» de la sección junta las teclas con esto.
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, parsearDiasMasVendidos } from '../../lib/configuracionVista'
   import { MAX_IMPORTE_CENTAVOS, centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
@@ -69,6 +69,19 @@
     return JSON.stringify(b) !== JSON.stringify(base)
   }
 
+  /** Lleva el foco al campo con error y deja su tarjeta entera a la vista, ya con el aviso de la sección puesto arriba. */
+  async function irAlCampo(id: string): Promise<void> {
+    await tick()
+    const campo = document.getElementById(id)
+    campo?.focus({ preventScroll: true })
+    campo?.closest('section')?.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  /** Lo que dice el aviso de la sección cuando `preparar` dio 'invalido': nombra el dato por el título de su tarjeta. */
+  export function revisar(): string {
+    return errorRetiro !== '' ? 'Revisá el monto de «Aviso de retiro».' : 'Revisá los días de «Búsqueda y lector».'
+  }
+
   /** Valida y devuelve las claves a guardar (el botón de la sección las guarda junto con los atajos). */
   export function preparar(): ParteGuardado | 'invalido' {
     estado = ''
@@ -78,12 +91,14 @@
     const diasBusqueda = editables.has('busqueda') ? parsearDiasMasVendidos(b.busqueda_dias) : null
     if (editables.has('busqueda') && diasBusqueda === null) {
       errorBusqueda = MENSAJE_DIAS_MAS_VENDIDOS
+      void irAlCampo('flag-busqueda-dias')
       return 'invalido'
     }
     // Vacío es lo mismo que 0: sin aviso.
     const retiro = veRetiro ? parsearCentavos(sinComaFinal(b.retiro) || '0') : null
     if (veRetiro && retiro === null) {
       errorRetiro = `El máximo es ${formatearPantalla(MAX_IMPORTE_CENTAVOS)}.`
+      void irAlCampo('flag-aviso-retiro')
       return 'invalido'
     }
     return {

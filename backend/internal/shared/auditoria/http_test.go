@@ -165,3 +165,37 @@ func TestHTTPAuditoria_Planilla(t *testing.T) {
 		t.Errorf("cajero = %d; quiero 403", code)
 	}
 }
+
+// RF-20, RN-21, CP-96 (T-NUE-130, propuesta 0135): de una llave reservada, quien no es el Dueño verificado ve que cambió
+// pero no el valor. Las demás se ven igual y lo guardado no se toca.
+func TestHTTPAuditoria_LlaveReservada(t *testing.T) {
+	e := nuevoEntorno(t, auditoria.AccionConfiguracionCambiada)
+	e.srv.ReservarConfiguracion("flags", []string{"secreta_centavos"})
+	cuando := time.Date(2026, 12, 16, 13, 0, 0, 0, time.UTC)
+	for _, d := range []string{
+		`{"seccion":"flags","campo":"secreta_centavos","antes":0,"despues":23456700}`,
+		`{"seccion":"flags","campo":"comun","antes":1,"despues":77}`,
+		`{"seccion":"otra","campo":"secreta_centavos","antes":1,"despues":88}`,
+	} {
+		e.insertar(cuando, e.dueno, ptr(e.dueno), auditoria.AccionConfiguracionCambiada, nil, d)
+	}
+	for _, verificado := range []bool{false, true, false} {
+		h := e.manejador(&operador.Operador{UsuarioID: e.dueno, Rol: "DUENO", DispositivoID: e.caja, DuenoVerificado: verificado})
+		for _, ruta := range []string{"/api/auditoria", "/api/auditoria.csv"} {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", ruta+"?desde=2026-12-16&hasta=2026-12-16", nil))
+			b := w.Body.String()
+			if w.Code != 200 || strings.Contains(b, "23456700") != verificado {
+				t.Errorf("%s verificado=%v = %d %s", ruta, verificado, w.Code, b)
+			}
+			for _, texto := range []string{"flags · secreta_centavos", "comun · 1 → 77", "secreta_centavos · 1 → 88"} {
+				if verificado && strings.HasPrefix(texto, "flags") {
+					texto = "secreta_centavos · 0 → 23456700"
+				}
+				if !strings.Contains(b, texto) {
+					t.Errorf("%s verificado=%v: falta %q en %s", ruta, verificado, texto, b)
+				}
+			}
+		}
+	}
+}
