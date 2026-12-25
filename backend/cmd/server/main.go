@@ -470,6 +470,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
 		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP)).
 		ConPoint(pointDe(cfg.MP)).
+		ConComisionInformada(pagosdominio.ConfigComisionInformada{Dias: cfgRentabilidad.ComisionAvisoDias,
+			Pagos: cfgRentabilidad.ComisionAvisoPagos, DiferenciaPB: cfgRentabilidad.ComisionAvisoPB}).
 		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: ventanaQR.Antes, Despues: ventanaQR.Despues, TicketMax: ventanaQR.TicketMax}).
 		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
 		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() }).
@@ -704,7 +706,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcContabilidad.ConSalud(contabilidaddisco.Statfs{}, cfg.DirDatos, fuenteBackupsSalud{svc: svcBackups},
 		fuenteFiscalSalud{svc: svcFiscal}, cfgSalud).ConPruebaRestauracion(pruebaRestauracionSalud{dirDatos: cfg.DirDatos})
 	conectarPrimerUso(svcConfig, svcCatalogo, svcContabilidad)
-	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos), avisosTopeSinCargar(svcFiscal))
+	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos), avisosTopeSinCargar(svcFiscal), avisosComision(svcPagos))
 	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
 	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,

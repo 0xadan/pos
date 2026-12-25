@@ -108,3 +108,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0121 | PIN nuevo del Dueño con la frase de las copias, solo por terminal y sin ruta en la API (completa el 0006 y el 0063) | aceptada (2026-12-25, Dueño) | T-NUE-139 |
 | 0122 | Un cobro que puede ser el pago de un fiado ya facturado queda A revisar (completa los 0083 y 0114) | aceptada (2026-12-25, Dueño) | T-NUE-126 |
 | 0123 | Cuotas con el Point: las elegidas viajan en la orden a cargo del local y se comparan con las pagadas (extiende el 0034) | aceptada (2026-12-25, Dueño), falta validar con una terminal real | T-NUE-131 |
+| 0127 | Comisión que informa Mercado Pago: tabla `comision_informada` (con la orden de la caja, fuera de 7.2) y comparación con la cargada al leer; tres números en `rentabilidad.json` (amplía el 0055) | aceptada (2026-12-25, Dueño) | T-NUE-132 |

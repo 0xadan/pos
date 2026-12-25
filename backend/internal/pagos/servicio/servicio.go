@@ -125,6 +125,12 @@ type Repositorio interface {
 
 	InsertarComision(ctx context.Context, tx db.Ejecutor, cuentaID int64, d dominio.DatosComision, vigenteDesde time.Time, usuarioID int64, ahora time.Time) (dominio.ComisionCobro, error)
 	ListarComisiones(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.ComisionCobro, error)
+
+	// IntentoDeOrden: la orden de la caja de un pago y su medio; id 0 = no es de ninguna.
+	IntentoDeOrden(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (int64, string, error)
+	ComisionInformadaExiste(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
+	InsertarComisionInformada(ctx context.Context, tx db.Ejecutor, c dominio.ComisionInformada, ahora time.Time) error
+	ListarComisionesInformadas(ctx context.Context, q db.Ejecutor, cuentaID int64, desde time.Time) ([]dominio.ComisionInformada, error)
 }
 
 // Servicio orquesta los casos de uso de pagos.
@@ -143,6 +149,7 @@ type Servicio struct {
 	avisadorCobros   AvisadorCobros
 	limiteMP         *ControlLimiteMP
 	configCobros     func() dominio.ConfigCobrosRecibidos
+	cfgInformada     dominio.ConfigComisionInformada // RN-26
 	ventanaVinculo   dominio.VentanaVinculo
 	despertarCobros  chan struct{}
 	muPollCobros     sync.Mutex
@@ -165,6 +172,7 @@ func Nuevo(b *db.Base, repo Repositorio, pin VerificadorPIN, r reloj.Reloj, aud 
 		reloj:            r,
 		aud:              aud,
 		limiteMP:         NuevoControlLimiteMP(),
+		cfgInformada:     dominio.ConfigComisionInformadaPorDefecto(),
 		despertarCobros:  make(chan struct{}, 1),
 		ultimoPollCobros: map[int64]time.Time{},
 		conexion:         map[int64]conexionAnotada{},
