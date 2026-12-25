@@ -24,7 +24,7 @@
   import { llavesPorPrender } from '../../lib/cobroQR'
   import { cuitConGuiones } from '../../lib/conciliacionVista'
   import type { crearAdminCuentas, CuentaCobro, CuitMonotributo, DatosCuenta } from '../../lib/cuentasApi'
-  import { cajasDeSucursal, textosAvisos, type CajaMP, type crearClienteMP, type SucursalMP, type TerminalMP } from '../../lib/cuentasMP'
+  import { AYUDA_TERMINALES, cajasDeSucursal, textosAvisos, type CajaMP, type crearClienteMP, type SucursalMP, type TerminalMP } from '../../lib/cuentasMP'
   import AjusteLlave from './AjusteLlave.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -386,6 +386,7 @@
           <Boton class="ml-auto" variante="fantasma" tamano="renglon" data-testid="cuenta-ver-alias" onclick={() => (verAlias = true)}>Alias y CVU</Boton>
         {/if}
       </div>
+      {#if b.manual && !base.manual}<p class="m-0 text-detalle text-tinta-suave" data-testid="ayuda-terminales">{AYUDA_TERMINALES}</p>{/if}
     </fieldset>
     {#if verAlias}
       <div class="grid grid-cols-2 gap-2">

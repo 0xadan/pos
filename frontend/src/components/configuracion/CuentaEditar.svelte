@@ -4,6 +4,7 @@
   // que facture no se puede crear la cuenta, así que primero se carga ahí mismo (M103).
   import type { ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
+  import { AYUDA_TERMINALES } from '../../lib/cuentasMP'
   import { cuitConGuiones } from '../../lib/conciliacionVista'
   import type { crearAdminCuentas, CuentaCobro, CuitMonotributo, DatosCuenta } from '../../lib/cuentasApi'
   import Aviso from '../base/Aviso.svelte'
@@ -121,6 +122,7 @@
           <Casilla class="min-h-7" texto="QR" bind:checked={qr} />
           <Casilla class="min-h-7" texto="Tarjeta" bind:checked={tarjeta} />
         </div>
+        {#if tarjeta}<p class="m-0 text-detalle text-tinta-suave" data-testid="ayuda-terminales">{AYUDA_TERMINALES}</p>{/if}
       </fieldset>
       <div class="grid grid-cols-2 gap-2">
         <Campo rotulo="Alias" bind:value={alias} />

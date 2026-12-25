@@ -9,8 +9,8 @@ export const TURNO_SIN_CERRAR = 'TURNO_SIN_CERRAR'
 /** La hora sin confirmar aparece al prender la PC, quizá a mitad del turno: su ✕ vale hasta el próximo arranque y no se guarda. */
 export const RELOJ_SIN_CONFIRMAR = 'RELOJ_SIN_CONFIRMAR'
 
-/** Lo que falta cargar para el tope (ADR 0112) y la comisión distinta de la cargada (RF-75, RN-26): se resuelven en «Hoy» y no salen ni en la caja ni en el Cierre Z. */
-const SOLO_EN_HOY = ['TOPE_SIN_CARGAR', 'FACTURADO_AFUERA_SIN_CARGAR', 'COMISION_DISTINTA']
+/** Lo que falta cargar para el tope (ADR 0112), la comisión distinta de la cargada (RF-75, RN-26) y los lotes de tarjeta sin controlar (RN-22): se resuelven en «Hoy» y no salen ni en la caja ni en el Cierre Z. */
+const SOLO_EN_HOY = ['TOPE_SIN_CARGAR', 'FACTURADO_AFUERA_SIN_CARGAR', 'COMISION_DISTINTA', 'LOTES_SIN_CONTROLAR']
 /** En el Cierre Z tampoco van el turno sin cerrar (ya se está cerrando) ni la hora sin confirmar (no la arregla el cierre). */
 const FUERA_DEL_CIERRE = new Set([TURNO_SIN_CERRAR, RELOJ_SIN_CONFIRMAR, ...SOLO_EN_HOY])
 /** En la caja tampoco van las facturas trabadas: tienen su chip. */

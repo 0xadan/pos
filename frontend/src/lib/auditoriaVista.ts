@@ -32,6 +32,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   TURNO_ABIERTO: 'Apertura de turno',
   CIERRE_X: 'Cierre X',
   CIERRE_Z: 'Cierre de turno',
+  LOTE_CONTROLADO: 'Lote de tarjeta controlado',
   PRECIO_CAMBIADO: 'Cambio de precios',
   COSTO_CAMBIADO: 'Cambio de costo',
   TICKET_REIMPRESO: 'Reimpresión de ticket',

@@ -186,6 +186,7 @@ export interface AccionAviso {
 
 const SIN_AFUERA = 'FACTURADO_AFUERA_SIN_CARGAR'
 const COMISION_DISTINTA = 'COMISION_DISTINTA'
+const LOTES_SIN_CONTROLAR = 'LOTES_SIN_CONTROLAR'
 
 /** El CUIT del aviso que se apaga con «No facturé nada afuera»; null en los demás. */
 export function cuitSinAfuera(a: Aviso): string | null {
@@ -202,6 +203,7 @@ export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {
   }
   if (codigo === 'TURNO_SIN_CERRAR') return { rotulo: 'Ir a la caja', href: '#/' }
   if (codigo === 'DEUDA_VENCIDA') return { rotulo: 'Ir a Deudores', href: hrefGestion('clientes', 'deudores') }
+  if (codigo === LOTES_SIN_CONTROLAR) return { rotulo: 'Ir a Lotes', href: hrefGestion('lotes-tarjeta') }
   if (codigo === COMISION_DISTINTA) {
     if (Number.isInteger(datos.cuenta_id)) return { rotulo: 'Ir a Comisiones', href: hrefComisionesCuenta(datos.cuenta_id as number) }
     return { rotulo: 'Ir a Cuentas de cobro', href: hrefSeccionConfiguracion('cuentas-de-cobro') }
@@ -216,13 +218,14 @@ export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {
 }
 
 /** En «Hoy» esto es para tener en cuenta; lo demás se resuelve. */
-const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE', 'TOPE_SIN_CARGAR', SIN_AFUERA, COMISION_DISTINTA])
+const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE', 'TOPE_SIN_CARGAR', SIN_AFUERA, COMISION_DISTINTA, LOTES_SIN_CONTROLAR])
 
 /** El detalle de «Hoy», cuando es distinto del de la lista de avisos. */
 const DETALLE_HOY: Record<string, string> = {
   TOPE_ANUAL_ALTO: 'Conviene cobrar con otra cuenta.',
   TOPE_SIN_CARGAR: 'Sin el tope no te puedo avisar cuando te acercás.',
   [SIN_AFUERA]: 'Cuenta para el tope anual.',
+  [LOTES_SIN_CONTROLAR]: 'Compará cada uno con la liquidación.',
   DEUDA_VENCIDA: 'Avisales por WhatsApp.',
   BACKUP_NO_SUBIDO: 'Revisá la conexión.',
   IMPRESORA_SIN_RESPUESTA: 'Revisá el cable y que esté prendida.',

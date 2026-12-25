@@ -412,6 +412,7 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
     { nombre: 'Cobros recibidos', hash: '#/cobros-recibidos' },
     { nombre: 'Facturas pendientes', hash: '#/facturacion-pendiente' },
     { nombre: 'Conciliación', hash: '#/conciliacion' },
+    { nombre: 'Lotes de tarjeta', hash: '#/lotes-tarjeta' },
     { nombre: 'Informes - Ventas', hash: '#/informes/ventas' },
     { nombre: 'Informes - Auditoría', hash: '#/informes/control/auditoria' },
     { nombre: 'Asistente', hash: '#/asistente' },

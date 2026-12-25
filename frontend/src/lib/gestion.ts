@@ -4,7 +4,7 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'hoy' | 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
+export type PantallaGestion = 'hoy' | 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'lotes-tarjeta' | 'informes' | 'asistente' | 'configuracion'
 
 /** Grupos del menú (SISTEMA «Navegación»): vender, lo que se vende, la gente, la plata y los papeles, el sistema. */
 export type GrupoNav = 'vender' | 'productos' | 'gente' | 'plata' | 'sistema'
@@ -46,8 +46,8 @@ export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'configuracion', texto: 'Configuración', href: '#/configuracion', grupo: 'sistema' },
 ]
 
-/** «Conciliación del mes» no está en el menú: es una pestaña de Cobros. */
-const PANTALLAS = new Set<string>([...NAV_GESTION.map((i) => i.id), 'conciliacion'])
+/** «Conciliación del mes» y «Lotes de tarjeta» no están en el menú: son pestañas de Cobros. */
+const PANTALLAS = new Set<string>([...NAV_GESTION.map((i) => i.id), 'conciliacion', 'lotes-tarjeta'])
 
 export function esPantallaGestion(r: string): r is PantallaGestion {
   return PANTALLAS.has(r)
@@ -55,7 +55,7 @@ export function esPantallaGestion(r: string): r is PantallaGestion {
 
 /** La sección del menú que se marca para una pantalla. */
 export function seccionNav(pantalla: PantallaGestion): PantallaGestion {
-  return pantalla === 'conciliacion' ? 'cobros-recibidos' : pantalla
+  return pantalla === 'conciliacion' || pantalla === 'lotes-tarjeta' ? 'cobros-recibidos' : pantalla
 }
 
 /** Texto del contador; con 0 no se muestra (null). */
@@ -209,8 +209,8 @@ export function cuentaDeComisiones(partes: readonly string[]): number | null {
 /** Rol del operador para la gestión; null = todavía no cargó (se ve todo, el backend igual valida). */
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 
-/** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, es solo del Dueño): sus rutas dan 403. */
-const VEDADAS_AL_CAJERO: readonly string[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'control', 'asistente']
+/** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, y los lotes de tarjeta, RN-22, son solo del Dueño): sus rutas dan 403. */
+const VEDADAS_AL_CAJERO: readonly string[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'control', 'asistente']
 
 /** El menú del Cajero (SISTEMA): sin las vedadas ni «Configuración» (la ruta sigue abierta para él). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {

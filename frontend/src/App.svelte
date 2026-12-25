@@ -38,6 +38,7 @@
     configuracion: () => import('./views/Configuracion.svelte'),
     'cobros-recibidos': () => import('./views/CobrosRecibidos.svelte'),
     conciliacion: () => import('./views/Conciliacion.svelte'),
+    'lotes-tarjeta': () => import('./views/LotesTarjeta.svelte'),
     informes: () => import('./views/Informes.svelte'),
     asistente: () => import('./views/Asistente.svelte'),
   }
