@@ -193,13 +193,25 @@ test('dedupe transferencia: cada candidata nueva suena una vez y tras recargar n
     const tarjetas = page.getByTestId('esperando-transferencia').getByTestId('transf-tarjeta')
     const ok0 = await tonosOk(page)
 
-    enviar(frame({ ...cobro, candidatas: [candidata(501, 1_300_000)] }))
+    // Al llegar el aviso la pantalla vuelve a pedir el cobro (el aviso no trae el nombre de quien pagó,
+    // ADR 0113): el backend de pruebas no tiene estas candidatas, así que la consulta responde lo simulado.
+    let simulado: object = cobro
+    const avisar = (c: object) => {
+      simulado = c
+      enviar(frame(c))
+    }
+    await page.route('**/api/caja/ticket/cobro-qr', (r) =>
+      r.request().method() === 'GET'
+        ? r.fulfill({ json: { cobro: simulado, pagos_sin_cobrar: [], pagos_sin_venta: [], ultimo_fallido: null } })
+        : r.fallback(),
+    )
+    avisar({ ...cobro, candidatas: [candidata(501, 1_300_000)] })
     await expect(tarjetas).toHaveCount(1)
     await expect.poll(() => tonosOk(page)).toBe(ok0 + OSC_POR_SONIDO)
 
     // El mismo conjunto reenviado y, enseguida, una tercera candidata: solo esta última suma un sonido.
-    enviar(frame({ ...cobro, candidatas: [candidata(501, 1_300_000)] }))
-    enviar(frame({ ...cobro, candidatas: [candidata(501, 1_300_000), candidata(502, 1_300_000)] }))
+    avisar({ ...cobro, candidatas: [candidata(501, 1_300_000)] })
+    avisar({ ...cobro, candidatas: [candidata(501, 1_300_000), candidata(502, 1_300_000)] })
     await expect(tarjetas).toHaveCount(2)
     await centinela(page, Number(cobro.venta_id))
     expect(await tonosOk(page)).toBe(ok0 + 2 * OSC_POR_SONIDO)
@@ -214,6 +226,7 @@ test('dedupe transferencia: cada candidata nueva suena una vez y tras recargar n
     await expect(tarjetas).toHaveCount(2)
     expect(await tonosOk(page)).toBe(0)
   } finally {
+    await page.unroute('**/api/caja/ticket/cobro-qr')
     await limpiar(page, id)
   }
 })
