@@ -477,6 +477,8 @@
       return
     }
     const p = producto
+    // La ficha muestra el costo sin impuestos (RF-92); acá va el final, tal como está guardado.
+    r.datos.costoCentavos = p.costoCentavos
     if (p.costoNetoCentavos != null) {
       r.datos.costoNetoCentavos = p.costoNetoCentavos
       r.datos.costoImpuestosIds = p.costoImpuestosIds
