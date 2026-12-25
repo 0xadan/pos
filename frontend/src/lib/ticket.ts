@@ -11,12 +11,16 @@ export type { MedioPago } from './cobro'
 export type TipoItem = 'PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE'
 export type OrigenCodigo = 'lector' | 'teclado'
 
+export type TipoOfertaItem = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
+
 export interface ItemTicket {
   id: number
   productoId: number | null
   itemAjustadoId?: number | null
   /** Oferta que dio este ítem o su ajuste (RF-84); null sin oferta. */
   ofertaId?: number | null
+  /** Tipo de esa oferta: las de precio llevan la palabra «Oferta» (propuesta 0130). */
+  ofertaTipo?: TipoOfertaItem | null
   tipo: TipoItem
   descripcion: string
   cantidadMilesimas: number
@@ -263,6 +267,7 @@ interface ItemVentaJSON {
   producto_id: number | null
   item_ajustado_id?: number | null
   oferta_id?: number | null
+  oferta_tipo?: TipoOfertaItem | null
   tipo: TipoItem
   descripcion: string
   cantidad_milesimas: number
@@ -375,6 +380,7 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
   }
   if (it.item_ajustado_id !== undefined) item.itemAjustadoId = it.item_ajustado_id
   if (it.oferta_id !== undefined) item.ofertaId = it.oferta_id
+  if (it.oferta_tipo) item.ofertaTipo = it.oferta_tipo
   if (it.rubro_nombre) item.rubroNombre = it.rubro_nombre
   return item
 }

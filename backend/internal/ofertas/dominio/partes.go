@@ -39,9 +39,11 @@ type PrecioUnidad struct {
 	Por100Centavos    int64  `json:"por_100_centavos"`
 	Llevando          *int64 `json:"llevando"`
 	// Solo en una oferta por kilo (propuesta 0130): qué va en grande ("KG" o, en fiambrería, "100") y el precio
-	// normal de los 100 g (el del kilo es antes_centavos); null en las demás y si no hay ahorro.
-	Destacar            *string `json:"destacar"`
-	AntesPor100Centavos *int64  `json:"antes_por_100_centavos"`
+	// normal y el ahorro de los 100 g (los del kilo son antes_centavos y ahorro_centavos); null en las demás y si
+	// no hay ahorro.
+	Destacar             *string `json:"destacar"`
+	AntesPor100Centavos  *int64  `json:"antes_por_100_centavos"`
+	AhorroPor100Centavos *int64  `json:"ahorro_por_100_centavos"`
 }
 
 // VigenciaCartel es la vigencia de la oferta tal como la dice el cartel.
@@ -273,7 +275,11 @@ func precioUnidadPartes(p *PartesCartel, o Oferta) error {
 		if err != nil {
 			return err
 		}
-		p.PrecioUnidad.AntesPor100Centavos = entero(antes.PorCien)
+		// Redondeados, los 100 g pueden quedar iguales con y sin oferta: ahí no hay «antes» ni ahorro que mostrar.
+		if ahorro := antes.PorCien - m.PorCien; ahorro > 0 {
+			p.PrecioUnidad.AntesPor100Centavos = entero(antes.PorCien)
+			p.PrecioUnidad.AhorroPor100Centavos = entero(ahorro)
+		}
 	}
 	return nil
 }

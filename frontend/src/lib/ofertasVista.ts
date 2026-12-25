@@ -45,6 +45,18 @@ export const TEXTO_TIPO: Record<TipoOferta, string> = {
   CRUZADA: 'Venta cruzada',
 }
 
+/** Oferta de precio de un producto por peso: el precio es por kilo (propuesta 0130). */
+export function esPorKilo(o: { tipo: TipoOferta; items: readonly { tipoProducto: 'NORMAL' | 'PESABLE' }[] }): boolean {
+  return o.tipo === 'PRECIO' && o.items[0]?.tipoProducto === 'PESABLE'
+}
+
+/** «$1.900 el kilo» en la lista de ofertas; null si no es por kilo o el título ya lo dice. */
+export function textoPrecioKilo(o: Pick<Oferta, 'tipo' | 'items' | 'precioCentavos' | 'titulo'>): string | null {
+  if (!esPorKilo(o) || o.precioCentavos === null) return null
+  const t = `${formatearPantalla(o.precioCentavos)} el kilo`
+  return o.titulo.includes(t) ? null : t
+}
+
 /** «hasta 20/12» (la lista de ofertas elegidas). */
 export function textoHasta(o: Oferta): string {
   return `hasta ${diaMes(o.vigenciaHasta)}`

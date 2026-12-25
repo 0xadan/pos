@@ -52,8 +52,9 @@ func TestPartesCartel_PorKiloDestaca(t *testing.T) {
 	for rubro, destacar := range map[string]string{"Verdulería": "KG", "Fiambrería": "100", "FIAMBRERIA": "100", "": "KG"} {
 		u := armar(t, entrada(t, tomate(150_000, rubro))).PrecioUnidad
 		if u == nil || u.Destacar == nil || *u.Destacar != destacar || u.PorUnidadCentavos != 150_000 || u.Por100Centavos != 15_000 ||
-			u.AntesPor100Centavos == nil || *u.AntesPor100Centavos != 20_000 {
-			t.Errorf("%q: precio_unidad = %+v; quiero destacar %s y antes 20000 los 100 g", rubro, u, destacar)
+			u.AntesPor100Centavos == nil || *u.AntesPor100Centavos != 20_000 ||
+			u.AhorroPor100Centavos == nil || *u.AhorroPor100Centavos != 5_000 {
+			t.Errorf("%q: precio_unidad = %+v; quiero destacar %s, antes 20000 y ahorro 5000 los 100 g", rubro, u, destacar)
 		}
 	}
 	// La versión cambia con el rubro (cambia lo impreso) y sin ahorro no hay «antes».

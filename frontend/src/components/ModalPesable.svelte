@@ -4,7 +4,7 @@
   // editado (gramos_milesimas o importe_centavos), sea cual sea la pestaña a la vista. Tab cambia de pestaña.
   // Enter, Esc y Alt+V los resuelve la caja (teclado/caja.ts); la lectura del lector se ignora con sonido de
   // error (RN-15) y el campo vuelve a como estaba (guarda de ráfaga).
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import {
     centavosAEntrada,
     formatearPantalla,
@@ -44,6 +44,8 @@
       nombre: string
       plu: number | null
       precioKgCentavos: number
+      /** Precio por kilo de la oferta vigente; null o ausente sin oferta. */
+      precioOfertaCentavos?: number | null
       rubroNombre: string
       gramosIniciales?: number
     }
@@ -70,7 +72,10 @@
   let ultimoEditado = $state<'gramos' | 'importe'>('gramos')
   let errorLocal = $state<string | null>(null)
 
-  const precioKgValido = $derived(Number.isSafeInteger(producto.precioKgCentavos) && producto.precioKgCentavos > 0)
+  const oferta = $derived(producto.precioOfertaCentavos ?? null)
+  /** El precio que rige: el de la oferta por kilo o el normal (RN-06, propuesta 0130). */
+  const precioKg = $derived(oferta ?? producto.precioKgCentavos)
+  const precioKgValido = $derived(Number.isSafeInteger(precioKg) && precioKg > 0)
   const errorVisible = $derived(errorLocal ?? error)
 
   /** Lo que sale con lo que se escribió (RN-06), para el recuadro. */
@@ -78,11 +83,22 @@
     if (!precioKgValido) return null
     if (ultimoEditado === 'gramos') {
       const g = parsearGramosEnteros(textoGramos)
-      return g === null ? null : { gramos: g, importe: importeLinea(producto.precioKgCentavos, g) }
+      return g === null ? null : { gramos: g, importe: importeLinea(precioKg, g) }
     }
     const imp = parsearCentavos(sinComaFinal(textoImporte))
     if (imp === null || imp <= 0) return null
-    return { gramos: gramosPorImporte(imp, producto.precioKgCentavos), importe: imp }
+    return { gramos: gramosPorImporte(imp, precioKg), importe: imp }
+  })
+
+  // El precio puede cambiar con el recuadro abierto (llegó el que rige ahora): el dato que no se escribió se vuelve a calcular.
+  $effect(() => {
+    void precioKg
+    untrack(() => {
+      const v = vistaPrevia
+      if (v === null) return
+      if (ultimoEditado === 'gramos') textoImporte = centavosAEntrada(v.importe)
+      else textoGramos = String(v.gramos)
+    })
   })
 
   const campoActivo = (): HTMLInputElement | undefined => (pestana === 'peso' ? campoGramos : campoImporte)
@@ -121,7 +137,7 @@
     errorLocal = avisoGramos(entrada)
     onEditar()
     const g = parsearGramosEnteros(entrada)
-    textoImporte = g === null || !precioKgValido ? '' : centavosAEntrada(importeLinea(producto.precioKgCentavos, g))
+    textoImporte = g === null || !precioKgValido ? '' : centavosAEntrada(importeLinea(precioKg, g))
   }
 
   function ponerImporte(entrada: string): void {
@@ -130,7 +146,7 @@
     errorLocal = null
     onEditar()
     const imp = parsearCentavos(sinComaFinal(entrada))
-    textoGramos = imp === null || imp <= 0 || !precioKgValido ? '' : String(gramosPorImporte(imp, producto.precioKgCentavos))
+    textoGramos = imp === null || imp <= 0 || !precioKgValido ? '' : String(gramosPorImporte(imp, precioKg))
   }
 
   interface EstadoEdicion {
@@ -225,7 +241,7 @@
       errorLocal = 'Ingresá un importe mayor a $0.'
       return
     }
-    const g = gramosPorImporte(imp, producto.precioKgCentavos)
+    const g = gramosPorImporte(imp, precioKg)
     if (g < 1) {
       errorLocal = 'Ese importe da menos de 1 gramo.'
       return
@@ -237,10 +253,10 @@
 
 <Ventana
   titulo={producto.nombre}
-  tituloSufijo={precioKgValido ? `${formatearPantalla(producto.precioKgCentavos)} el kilo` : 'Sin precio por kilo'}
+  tituloSufijo={precioKgValido ? `${formatearPantalla(precioKg)} el kilo${oferta !== null ? ` · Oferta, antes ${formatearPantalla(producto.precioKgCentavos)}` : ''}` : 'Sin precio por kilo'}
   onCerrar={onCancelar}
   idTitulo="titulo-modal-pesable"
-  tamano="max-w-105"
+  tamano={oferta !== null ? 'max-w-120' : 'max-w-105'}
   cerrarDeshabilitado={enviando}
   testid="modal-pesable"
   onkeydown={alTeclearModal}
@@ -311,7 +327,7 @@
           >
         {/each}
       </div>
-      <p class="m-0 text-detalle text-tinta-suave">Si elegís por importe, escribís la plata y te mostramos los gramos.</p>
+      <p class="m-0 text-detalle text-tinta-suave">{oferta !== null ? 'Los gramos y el importe se calculan con el precio de oferta.' : 'Si elegís por importe, escribís la plata y te mostramos los gramos.'}</p>
     {/if}
     {#if errorVisible}
       <p id="pesable-error" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert">

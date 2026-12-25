@@ -44,7 +44,7 @@ export function textosDeCartel(p: Partes): Record<string, string> {
     precio_100g: kg ? formatearPantalla(kg.por_100_centavos) : '',
     precio_litro: l ? formatearPantalla(l.por_unidad_centavos) : '',
     precio_100ml: l ? formatearPantalla(l.por_100_centavos) : '',
-    presentacion: uno?.presentacion ?? '',
+    presentacion: uno?.presentacion ?? d.porPeso ?? '',
     comercio: p.comercio,
   }
 }

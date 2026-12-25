@@ -12,6 +12,7 @@
   import { formatearPantalla } from '../lib/dinero'
   import VentanaNotaTicket from '../components/caja/VentanaNotaTicket.svelte'
   import { recordarQuitado, sigueEnPie, type RenglonQuitado } from '../lib/deshacerQuitar'
+  import { hoyBA } from '../lib/ofertasVista'
   import { crearClienteVentaExtra } from '../lib/ventaExtraApi'
   import { onDestroy, onMount, tick } from 'svelte'
   import { ponerCambiarClienteFiado } from '../components/cobro/contextoFiado'
@@ -455,6 +456,14 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       void panel.cargar()
       void espera.cargar()
     }
+    // Las ofertas empiezan y terminan a la medianoche: con la caja abierta, el panel se vuelve a pedir al cambiar el día.
+    let diaPanel = hoyBA(new Date())
+    const relojOfertas = setInterval(() => {
+      const hoy = hoyBA(new Date())
+      if (hoy === diaPanel) return
+      diaPanel = hoy
+      void panel.cargar()
+    }, 60_000)
     // T-DIS-15: antes que el lector (su oyente de captura tiene que correr primero). Sin turno, modal, menú ni cobro no actúa.
     const desinstalarFoco = instalarFocoCaja({
       activo: () => turno.estado.carga === 'abierto' && !modales.abierto && menusCaja.abiertos === 0 && !ventanaPin.abierta && !cobro.abierto && esperaQR === null && !esperaAbierta,
@@ -471,6 +480,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     return () => {
       desinstalarLector()
       desinstalarFoco()
+      clearInterval(relojOfertas)
       cobrosRecibidos.fijarModalCobroAbierto(false)
     }
   })

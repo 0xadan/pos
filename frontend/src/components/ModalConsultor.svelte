@@ -7,6 +7,7 @@
   // el del pack y el de la unidad: nunca un precio a secas que engañe.
   import { productoDeFila, textoPack, type FilaBusqueda, type ProductoConsultado } from '../lib/busqueda'
   import { formatearPantalla, precioCada100g } from '../lib/dinero'
+  import { enOferta } from '../lib/precioOferta'
   import { consultarFichaExtra, type FichaExtraConsultor } from '../lib/consultorFichaApi'
   import { consultorNombre } from '../stores/consultorNombre.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -46,7 +47,10 @@
   const ficha = $derived(elegida !== null ? productoDeFila(elegida) : producto)
   const lista = $derived(elegida === null && producto === null && !error ? consultorNombre.resultados : [])
   const esFiambreria = $derived(ficha !== null && ficha.rubroNombre.toLowerCase() === 'fiambrería')
-  const precioKg = $derived(ficha !== null && ficha.precioKgCentavos !== null && ficha.precioKgCentavos > 0 ? ficha.precioKgCentavos : null)
+  const kiloValido = (c: number | null): number | null => (c !== null && c > 0 ? c : null)
+  // Con una oferta de precio, el que se dice en voz alta es el de oferta; el normal queda como «antes» (propuesta 0130).
+  const oferta = $derived(ficha === null ? null : enOferta(ficha))
+  const precioKg = $derived(ficha === null ? null : kiloValido((oferta ?? ficha).precioKgCentavos))
   const pack = $derived(ficha !== null ? textoPack(ficha) : null)
   // Elegido de la lista por nombre no trae código: sirve el PLU o el código genérico.
   const codigoFicha = $derived(ficha === null ? '' : ficha.codigo || String(ficha.plu ?? ficha.codigoGenerico ?? ''))
@@ -103,9 +107,10 @@
   const precio = $derived.by((): { rotulo: string; valor: string } | null => {
     if (ficha === null) return null
     if (ficha.tipo === 'PRECIO_LIBRE') return { rotulo: 'Precio', valor: 'Importe libre' }
-    if (ficha.tipo === 'PESABLE') return precioKg === null ? null : { rotulo: 'Precio', valor: `${formatearPantalla(precioKg)} el kilo` }
+    if (ficha.tipo === 'PESABLE') return precioKg === null ? null : { rotulo: oferta === null || ficha.precioKgCentavos === null ? 'Precio' : `Oferta, antes ${formatearPantalla(ficha.precioKgCentavos)}`, valor: `${formatearPantalla(precioKg)} el kilo` }
     if (ficha.precioVentaCentavos === null) return null
     if (pack !== null) return { rotulo: 'Precio del pack', valor: pack.replace(/^.*: /, '') }
+    if (oferta?.precioVentaCentavos != null) return { rotulo: `Oferta, antes ${formatearPantalla(ficha.precioVentaCentavos)}`, valor: formatearPantalla(oferta.precioVentaCentavos) }
     return { rotulo: 'Precio', valor: formatearPantalla(ficha.precioVentaCentavos) }
   })
   const segundo = $derived.by((): { rotulo: string; valor: string } | null => {
@@ -181,6 +186,7 @@
         <ul bind:this={listaEl} class="m-0 max-h-55 list-none overflow-y-auto rounded-control border border-linea p-0" aria-label="Productos encontrados" data-testid="consultor-lista">
           {#each lista as f, i (f.productoId)}
             {@const marcada = i === consultorNombre.marcada}
+            {@const enOf = enOferta(f)}
             <li class="border-b border-linea-renglon last:border-b-0">
               <button
                 type="button"
@@ -193,8 +199,9 @@
                 onmousedown={(ev) => ev.preventDefault()}
                 onclick={() => consultorNombre.elegir(i)}
               >
-                <span class="truncate">{f.nombre}</span>
-                <span class="shrink-0 font-bold tabular-nums">{precioFila(f)}</span>
+                <span class="min-w-0 flex-1 truncate">{f.nombre}</span>
+                {#if enOf !== null}<span class="shrink-0 text-detalle font-normal text-tinta-suave tabular-nums"><b class="text-azul">Oferta</b> <s>{precioFila(f)}</s></span>{/if}
+                <span class="shrink-0 font-bold tabular-nums">{precioFila(enOf ?? f)}</span>
               </button>
             </li>
           {/each}
