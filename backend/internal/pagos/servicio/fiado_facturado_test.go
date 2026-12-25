@@ -89,12 +89,9 @@ func (e *entornoCierre) ponerCAE(id int64, numero int) {
 		fmt.Sprintf("7012345678%04d", numero), id)
 }
 
-// anularC hace la Nota de Crédito sin devolución de la «C» de la venta: 0 = entera. La autoriza.
-func (e *entornoCierre) anularC(venta, monto int64) *fiscal.Servicio {
+// fiscal es el servicio que emite las Notas de Crédito, con la cola de la prueba.
+func (e *entornoCierre) fiscal() *fiscal.Servicio {
 	e.t.Helper()
-	e.procesar()
-	factura := int64(e.n(`SELECT max(id) FROM comprobante_fiscal WHERE venta_id = ? AND tipo_cbte = 11 AND pago_id IS NULL`, venta))
-	e.ponerCAE(factura, 1)
 	pol, err := fiscaldominio.NuevaPolitica("digitales")
 	if err != nil {
 		e.t.Fatal(err)
@@ -102,6 +99,16 @@ func (e *entornoCierre) anularC(venta, monto int64) *fiscal.Servicio {
 	svc := fiscal.Nuevo(e.base, fiscalsqlite.NuevoRepositorio(e.base, nil), fiscalusuarios.Nuevo(e.usu), e.reloj,
 		auditoria.NuevoServicio(e.reloj, e.base, fiscal.Acciones()...))
 	svc.ConFacturacionNC(fiscal.NuevoManejadorFacturacion(e.base, pol, e.cola, e.reloj), e.cola)
+	return svc
+}
+
+// anularC hace la Nota de Crédito sin devolución de la «C» de la venta: 0 = entera. La autoriza.
+func (e *entornoCierre) anularC(venta, monto int64) *fiscal.Servicio {
+	e.t.Helper()
+	e.procesar()
+	factura := int64(e.n(`SELECT max(id) FROM comprobante_fiscal WHERE venta_id = ? AND tipo_cbte = 11 AND pago_id IS NULL`, venta))
+	e.ponerCAE(factura, 1)
+	svc := e.fiscal()
 	nc, err := svc.NotaCreditoVenta(e.ctx, venta, factura, fiscal.PedidoNCVenta{PIN: pin, MontoCentavos: dinero.Centavos(monto),
 		Motivo: "mal hecha", Clave: "nc-1"})
 	if err != nil {

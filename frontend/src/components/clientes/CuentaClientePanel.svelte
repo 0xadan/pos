@@ -339,7 +339,7 @@
                         {/if}
                         <!-- De baja no se anula: primero se reactiva. -->
                         {#if cliente.activo && m.pagoId != null}
-                          <Boton tamano="chico" class="h-7! shrink-0" aria-label="Anular el cobro de {formatearPantalla(Math.abs(m.montoCentavos))} del {diaMes(m.fechaHora)}" data-testid="anular-cobro" onclick={() => void abrirAnular(m)}>Anular</Boton>
+                          <Boton variante="peligro" tamano="chico" class="h-7! shrink-0" aria-label="Anular el cobro de {formatearPantalla(Math.abs(m.montoCentavos))} del {diaMes(m.fechaHora)}" data-testid="anular-cobro" onclick={() => void abrirAnular(m)}>Anular</Boton>
                         {/if}
                       </span>
                     {:else if m.tipo === 'AJUSTE' && m.montoCentavos < 0 && m.ventaId !== null}

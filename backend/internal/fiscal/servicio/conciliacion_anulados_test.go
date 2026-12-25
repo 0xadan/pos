@@ -10,8 +10,13 @@ import (
 	"pos/backend/internal/fiscal/fiscaltest"
 )
 
-// anularCobro anula el cobro como lo guarda contabilidad.
 func (e *entornoConc) anularCobro(pago int64, en string) {
+	e.T.Helper()
+	anularCobroCC(e.Entorno, pago, en)
+}
+
+// anularCobroCC anula el cobro como lo guarda contabilidad.
+func anularCobroCC(e *fiscaltest.Entorno, pago int64, en string) {
 	e.T.Helper()
 	e.SQL(`INSERT INTO movimiento_cc (cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
 		SELECT m.cliente_id, m.turno_id, m.usuario_id, 'AJUSTE', p.monto_centavos, 0, ?, ? FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id WHERE p.id = ?`, en, en, pago)
@@ -77,5 +82,30 @@ func TestConciliacion_CobroAnulado_LaPlataEntro(t *testing.T) {
 	}
 	if c := e.conciliar(mes, fiscaltest.CuitB); len(c.CobrosAnulados) != 0 {
 		t.Errorf("con otro CUIT = %+v", c.CobrosAnulados)
+	}
+}
+
+// RN-09 RF-21: el cobro que quedó sin factura por falta de receptor deja de listarse al anularlo; y si se anula antes de que
+// salga su pedido, no nace ningún comprobante.
+func TestCobroDeCuentaAnulado_NoPideFactura(t *testing.T) {
+	c := nuevoCt(t)
+	pago := c.cobroCC(topeCCFx)
+	c.pedirCC(pago, topeCCFx)
+	c.procesar()
+	if o := c.pendientes().Omitidos; len(o) != 1 || o[0].PagoID == nil || *o[0].PagoID != pago {
+		t.Fatalf("omitidos = %+v; quiero el cobro %d", o, pago)
+	}
+	anularCobroCC(c.Entorno, pago, c.Reloj.Ahora().UTC().Format(iso))
+	if o := c.pendientes().Omitidos; len(o) != 0 {
+		t.Errorf("omitidos del cobro anulado = %+v; quiero ninguno", o)
+	}
+
+	otro := c.cobroCC(topeCCFx - 1)
+	c.SQL(`INSERT INTO cobro_cc_excedente (pago_id, excedente_centavos, facturado, created_at) VALUES (?, 1, 1, ?)`, otro, c.Reloj.Ahora().UTC().Format(iso))
+	anularCobroCC(c.Entorno, otro, c.Reloj.Ahora().UTC().Format(iso))
+	ev := c.pedirCC(otro, topeCCFx)
+	c.procesar()
+	if estado, ultimo := c.cierre(ev); estado != "PROCESADO" || ultimo != "" || len(c.comprobantes()) != 0 {
+		t.Errorf("pedido de un cobro anulado = %s/%q con %+v; quiero PROCESADO y ningún comprobante", estado, ultimo, c.comprobantes())
 	}
 }

@@ -504,15 +504,22 @@ func (e *ccDigital) turnoAbierto() int64 {
 // fiar confirma una venta fiada del cliente.
 func (e *ccDigital) fiar(monto int64) {
 	e.t.Helper()
+	e.fiarVenta(monto, false)
+}
+
+// fiarVenta es fiar, con o sin «C», y devuelve la venta.
+func (e *ccDigital) fiarVenta(monto int64, conC bool) int64 {
+	e.t.Helper()
 	e.avanzar()
 	venta := e.venta(e.turnoAbierto(), monto, "Confirmada")
 	if err := e.base.EnTransaccion(conCaja(e.t), func(tx db.Ejecutor) error {
 		_, err := e.svc.RegistrarCobroVentaEnTx(conCaja(e.t), tx, dominio.PedidoCobroVentaTx{VentaID: venta, TurnoID: e.turnoAbierto(), UsuarioID: e.dueno,
-			ClienteID: &e.cliente, TotalFinalCentavos: dineroDe(monto), Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: dineroDe(monto)}}})
+			ClienteID: &e.cliente, FacturarManual: conC, TotalFinalCentavos: dineroDe(monto), Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: dineroDe(monto)}}})
 		return err
 	}); err != nil {
 		e.t.Fatal(err)
 	}
+	return venta
 }
 
 func exigirCodigo(t *testing.T, err error, codigo string) {
@@ -537,4 +544,118 @@ func (e *ccDigital) movDe(pago int64) dominio.MovimientoCC {
 	}
 	e.t.Fatalf("el cobro %d no está en la ficha", pago)
 	return dominio.MovimientoCC{}
+}
+
+// qrAFavor cobra con QR un monto que puede pasarse de la deuda.
+func (e *ccDigital) qrAFavor(monto int64) dominio.ResultadoCobroCC {
+	e.t.Helper()
+	e.avanzar()
+	p := e.qr(monto)
+	p.AFavor = true
+	return e.cobrar(p)
+}
+
+// facturaC guarda la «C» autorizada de la venta; con anulada, también su Nota de Crédito por el total.
+func (e *ccDigital) facturaC(venta, monto int64, anulada bool) {
+	e.t.Helper()
+	f := db.Fecha(e.reloj.Ahora())
+	cbte := func(tipo int, asociado any) int64 {
+		id := e.exec(`INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, cbte_asociado_id, doc_tipo, doc_nro,
+			condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
+			VALUES (?, ?, 1, ?, ?, 99, '0', 5, ?, 'PendienteCAE', 0, ?, ?)`, venta, cuitContB, tipo, asociado, monto, f, f)
+		e.exec(`UPDATE comprobante_fiscal SET numero = ?, fecha_cbte = '2026-12-01' WHERE id = ?`, id, id)
+		e.exec(`UPDATE comprobante_fiscal SET estado = 'FacturadaCAE', cae = '12345678901234', cae_vto = '2026-12-21' WHERE id = ?`, id)
+		return id
+	}
+	c := cbte(11, nil)
+	if !anulada {
+		return
+	}
+	nc := cbte(13, c)
+	e.exec(`UPDATE comprobante_fiscal SET estado = 'AnuladaConNC' WHERE id = ?`, c)
+	e.exec(`INSERT INTO nota_credito_venta (venta_id, comprobante_id, nota_credito_id, monto_centavos, total, motivo, clave_solicitud,
+		usuario_id, autorizado_por, created_at) VALUES (?, ?, ?, ?, 1, 'x', 'nc', ?, ?, ?)`, venta, c, nc, monto, e.dueno, e.dueno, f)
+}
+
+// RN-01 ADR 0097 0109: una compra con «C» que había usado un adelanto ya facturado. Anulado ese cobro, el correcto factura
+// lo que la «C» no llevó; si la «C» también se anuló, la compra entera y ni un peso más.
+func TestAnularCobro_AdelantoEnCompraConC(t *testing.T) {
+	for nombre, c := range map[string]struct {
+		cAnulada bool
+		quiero   int64
+	}{"con la «C» vigente": {false, 300_000}, "con la «C» anulada": {true, 1_000_000}} {
+		t.Run(nombre, func(t *testing.T) {
+			e := conPIN(t, 200_000)
+			adelanto := e.qrAFavor(500_000) // paga $2.000 y deja $3.000 a favor, facturados
+			venta := e.fiarVenta(1_000_000, true)
+			e.facturaC(venta, 700_000, c.cAnulada) // la «C» no lleva el adelanto
+			e.facturar(adelanto.Pago.ID, 0, "AnuladaConNC")
+			e.anular(adelanto.Pago.ID)
+			if n := e.contar(`SELECT COALESCE((SELECT monto_centavos FROM venta_refacturable WHERE venta_id = ?), 0)`, venta); c.cAnulada && int64(n) != c.quiero {
+				t.Errorf("para volver a facturar de la venta = %d; quiero %d", n, c.quiero)
+			}
+			nuevo := e.cobrar(e.qr(1_200_000))
+			if int64(nuevo.FacturableCentavos) != 200_000+c.quiero {
+				t.Errorf("facturable del cobro correcto = %d; quiero %d", nuevo.FacturableCentavos, 200_000+c.quiero)
+			}
+			e.facturar(nuevo.Pago.ID, 0, "FacturadaCAE")
+			if n := e.contar(`SELECT COALESCE(SUM(refacturable_centavos), 0) FROM cargo_cc_facturacion`); n != 0 {
+				t.Errorf("queda por facturar %d; quiero 0", n)
+			}
+			e.imputacionesCierran()
+		})
+	}
+}
+
+// RN-04 ADR 0109: una compra facturada en parte se devuelve y deja saldo a favor. Si se anula el cobro que la había
+// facturado, lo que queda de ese saldo ya no está facturado: el fiado nuevo que lo usa tampoco.
+func TestAnularCobro_SaldoDeUnaDevolucionYaFacturada(t *testing.T) {
+	for nombre, anula := range map[string]bool{"sin anular": false, "anulado": true} {
+		t.Run(nombre, func(t *testing.T) {
+			e := conPIN(t)
+			venta, _ := e.cargoDeVenta(800_000, false, time.Minute)
+			pago := e.cobrar(e.qr(500_000)).Pago.ID
+			e.cobrar(e.efectivo(300_000, 300_000))
+			e.avanzar()
+			e.devolverFiado(venta, 800_000)
+			quiero := 1
+			if anula {
+				quiero = 0
+				e.facturar(pago, 0, "AnuladaConNC")
+				e.anular(pago)
+				e.cierran(-300_000)
+			}
+			nueva := e.fiarVenta(300_000, false)
+			if n := e.contar(`SELECT f.facturado FROM cargo_cc_facturacion f JOIN movimiento_cc m ON m.id = f.movimiento_id WHERE m.venta_id = ?`, nueva); n != quiero {
+				t.Errorf("la compra nueva facturada = %d; quiero %d", n, quiero)
+			}
+			e.imputacionesCierran()
+		})
+	}
+}
+
+// RN-04 ADR 0097: el sobrante de otro cobro ya se facturó, una sola vez; no puede pasar a una compra que ya tiene su «C».
+// Se anula primero ese otro cobro y, al cargarlo de nuevo, la mercadería queda facturada justa.
+func TestAnularCobro_SaldoFacturadoNoCaeEnCompraConC(t *testing.T) {
+	e := conPIN(t)
+	e.cargo(1_000_000, true, time.Minute)
+	efectivo := e.cobrar(e.efectivo(1_000_000, 1_000_000)).Pago.ID
+	e.fiar(200_000)
+	otro := e.qrAFavor(700_000).Pago.ID // $2.000 de la compra y $5.000 adelantados, todo facturado
+	e.facturar(otro, 0, "FacturadaCAE")
+	e.noAnula("el adelanto ya facturado caería en la compra con «C»", efectivo, dominio.ErrAnularSaldoFacturado)
+
+	e.exec(`INSERT INTO comprobante_fiscal (pago_id, cuit, punto_venta, tipo_cbte, cbte_asociado_id, doc_tipo, doc_nro, condicion_iva_receptor,
+		monto_centavos, estado, intentos, created_at, updated_at) SELECT pago_id, cuit, 1, 13, id, 99, '0', 5, monto_centavos, 'PendienteCAE', 0, created_at, created_at
+		FROM comprobante_fiscal WHERE pago_id = ?`, otro)
+	e.exec(`UPDATE comprobante_fiscal SET numero = 1, fecha_cbte = '2026-12-01' WHERE tipo_cbte = 13`)
+	e.exec(`UPDATE comprobante_fiscal SET estado = 'FacturadaCAE', cae = '12345678901235', cae_vto = '2026-12-21' WHERE tipo_cbte = 13`)
+	e.exec(`UPDATE comprobante_fiscal SET estado = 'AnuladaConNC' WHERE pago_id = ? AND tipo_cbte = 11`, otro)
+	e.anular(otro)
+	e.anular(efectivo)
+	e.cierran(1_200_000)
+	if r := e.cobrar(e.qr(1_200_000)); r.FacturableCentavos != 200_000 {
+		t.Errorf("facturable = %d; quiero 200000: la otra ya tiene su «C»", r.FacturableCentavos)
+	}
+	e.imputacionesCierran()
 }

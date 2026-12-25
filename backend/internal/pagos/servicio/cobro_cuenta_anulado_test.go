@@ -4,11 +4,13 @@ package servicio_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
+	fiscal "pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
@@ -98,4 +100,66 @@ func TestCobroDeCuentaAnulado_FiadoYaFacturado(t *testing.T) {
 			}
 		})
 	}
+}
+
+// RF-21 RF-38 RN-23.3: si la factura es la de la transferencia que Mercado Pago ya había traído, la Nota de Crédito se pide
+// desde la ficha con esa factura y, autorizada, el cobro se anula.
+func TestCobroDeCuentaAnulado_FacturaDelCobroRecibido(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	e.svc.ConVentanaVinculo(ventanaRN03)
+	cobro := e.cvu(101, montoFiado)
+	e.cerrar()
+	e.procesar()
+	factura := int64(e.n(`SELECT id FROM comprobante_fiscal WHERE cobro_recibido_id = ? AND tipo_cbte = 11`, cobro))
+	e.ponerCAE(factura, 1)
+	e.abrirTurno()
+	m := e.cliente("Marta G.")
+	e.fiar(m, 900, montoFiado, false)
+	pago := e.transferenciaDeCuenta(m, montoFiado)
+	e.sql(`UPDATE cobro_recibido SET pago_id = ? WHERE id = ?`, pago, cobro)
+	e.procesar()
+	if err := e.anularCobro(m, pago); !errors.Is(err, contabilidaddominio.ErrAnularConFactura) {
+		t.Fatalf("con la factura del cobro recibido: %v; quiero %v", err, contabilidaddominio.ErrAnularConFactura)
+	}
+	d, err := e.cont.DetallePagoCC(e.ctx, m, pago)
+	if err != nil || d.Factura == nil || d.Factura.ComprobanteID != factura {
+		t.Fatalf("factura en la ficha = %+v, %v; quiero la %d", d.Factura, err, factura)
+	}
+	nc, err := e.fiscal().NotaCreditoCuenta(e.ctx, d.Factura.ComprobanteID, fiscal.PedidoNCVenta{PIN: pin, Motivo: "Cliente equivocado", Clave: "nc-1"})
+	if err != nil || nc.MontoCentavos != montoFiado {
+		t.Fatalf("nota de crédito = %+v, %v", nc, err)
+	}
+	if err := e.anularCobro(m, pago); !errors.Is(err, contabilidaddominio.ErrAnularNCEnTramite) {
+		t.Fatalf("con la nota en trámite: %v", err)
+	}
+	e.ponerCAE(nc.NCID, 1)
+	e.sql(`UPDATE comprobante_fiscal SET estado = 'AnuladaConNC' WHERE id = ?`, factura)
+	if err := e.anularCobro(m, pago); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE id = ? AND pago_id = ?`, cobro, pago); n != 1 {
+		t.Error("el pago de Mercado Pago tiene que seguir unido al cobro anulado")
+	}
+}
+
+// RF-38: la factura de un cobro recibido sin unir, o unido a una venta, no es de un cobro de cuenta.
+func TestNotaCreditoCuenta_SoloDeCobrosDeCuenta(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	cobro := e.cvu(101, montoFiado)
+	e.cerrar()
+	e.procesar()
+	factura := int64(e.n(`SELECT id FROM comprobante_fiscal WHERE cobro_recibido_id = ? AND tipo_cbte = 11`, cobro))
+	e.ponerCAE(factura, 1)
+	pedir := func(que string) {
+		t.Helper()
+		_, err := e.fiscal().NotaCreditoCuenta(e.ctx, factura, fiscal.PedidoNCVenta{PIN: pin, Motivo: "x", Clave: "nc-1"})
+		var d *fiscaldominio.Error
+		if !errors.As(err, &d) || d.Codigo != fiscaldominio.CodigoNoExiste {
+			t.Errorf("%s: %v; quiero %s", que, err, fiscaldominio.CodigoNoExiste)
+		}
+	}
+	pedir("sin unir")
+	e.ventaAMano(900, "TRANSFERENCIA", e.cuentaMP, montoFiado)
+	e.sql(`UPDATE cobro_recibido SET pago_id = 900 WHERE id = ?`, cobro)
+	pedir("unido a una venta")
 }

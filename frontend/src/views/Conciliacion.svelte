@@ -270,7 +270,7 @@
     {:else if pestana === 'devoluciones'}
       <TablaDevoluciones filas={datos.devoluciones} negocio={nombreCuit} />
     {:else if pestana === 'anulados'}
-      <TablaCobrosAnulados filas={datos.cobrosAnulados} />
+      <TablaCobrosAnulados filas={datos.cobrosAnulados} negocio={nombreCuit} />
     {:else}
       <TablaCuentas filas={datos.ultimaConsultaCuentas} negocio={nombreCuit} />
     {/if}

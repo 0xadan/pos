@@ -23,14 +23,17 @@ var (
 
 // Por qué un cobro todavía no se puede anular. El código también va en la cuenta del cliente.
 var (
-	ErrAnularConFactura   = &Error{"requiere_nota_credito", "Ese cobro tiene factura. Primero hacé la nota de crédito por el total."}
-	ErrAnularNCEnTramite  = &Error{"nota_credito_en_tramite", "La nota de crédito de ese cobro todavía está en trámite. Probá cuando ARCA la autorice."}
-	ErrAnularNCRechazada  = &Error{"nota_credito_rechazada", "ARCA rechazó la nota de crédito de ese cobro. Primero resolvela en Facturación pendiente."}
-	ErrAnularEnTramite    = &Error{"factura_en_tramite", "La factura de ese cobro todavía está en trámite. Probá cuando salga."}
-	ErrAnularRechazada    = &Error{"factura_rechazada", "ARCA rechazó la factura de ese cobro. Primero resolvela en Facturación pendiente."}
-	ErrAnularElegirCobro  = &Error{"transferencia_a_elegir", "Primero elegí a qué transferencia corresponde ese cobro."}
-	bloqueosAnulacion     = []*Error{ErrAnularElegirCobro, ErrAnularRechazada, ErrAnularEnTramite, ErrAnularNCRechazada, ErrAnularNCEnTramite, ErrAnularConFactura}
-	errPagoInvalidoAnular = DatosInvalidos("Ese cobro no es válido.")
+	ErrAnularConFactura  = &Error{"requiere_nota_credito", "Ese cobro tiene factura. Primero hacé la nota de crédito por el total."}
+	ErrAnularNCEnTramite = &Error{"nota_credito_en_tramite", "La nota de crédito de ese cobro todavía está en trámite. Probá cuando ARCA la autorice."}
+	ErrAnularNCRechazada = &Error{"nota_credito_rechazada", "ARCA rechazó la nota de crédito de ese cobro. Primero resolvela en Facturación pendiente."}
+	ErrAnularEnTramite   = &Error{"factura_en_tramite", "La factura de ese cobro todavía está en trámite. Probá cuando salga."}
+	ErrAnularRechazada   = &Error{"factura_rechazada", "ARCA rechazó la factura de ese cobro. Primero resolvela en Facturación pendiente."}
+	ErrAnularElegirCobro = &Error{"transferencia_a_elegir", "Primero elegí a qué transferencia corresponde ese cobro."}
+	// ErrAnularSaldoFacturado: al abrirse la deuda, plata a favor que ya salió en la factura de otro cobro pasaría a una
+	// compra que ya tiene la suya, y quedaría facturada dos veces (RN-04, ADR 0097).
+	ErrAnularSaldoFacturado = &Error{"saldo_ya_facturado", "Este cliente tiene plata a favor ya facturada por otro cobro, y pasaría a una compra que ya tiene factura. Primero anulá ese otro cobro."}
+	bloqueosAnulacion       = []*Error{ErrAnularElegirCobro, ErrAnularRechazada, ErrAnularEnTramite, ErrAnularNCRechazada, ErrAnularNCEnTramite, ErrAnularConFactura}
+	errPagoInvalidoAnular   = DatosInvalidos("Ese cobro no es válido.")
 )
 
 // FacturaDeCobroAnular es lo que se mira de la factura de un cobro, la suya o la del cobro recibido unido, antes de anularlo.

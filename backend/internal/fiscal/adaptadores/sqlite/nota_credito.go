@@ -194,7 +194,8 @@ func (*Repositorio) RegistrarNCVenta(ctx context.Context, tx db.Ejecutor, g serv
 	return nil
 }
 
-// LeerNCCuenta lee la factura de un cobro de cuenta (sin venta ni cobro recibido) con su saldo y sus NC.
+// LeerNCCuenta lee la factura de un cobro de cuenta, la suya o la del cobro recibido unido a él (RN-23.3), con su saldo y
+// sus NC.
 func (*Repositorio) LeerNCCuenta(ctx context.Context, q db.Ejecutor, comprobanteID int64) (servicio.DatosNCCobro, error) {
 	var out servicio.DatosNCCobro
 	err := q.QueryRowContext(ctx, `SELECT c.id, c.estado, c.monto_centavos,
@@ -203,7 +204,8 @@ func (*Repositorio) LeerNCCuenta(ctx context.Context, q db.Ejecutor, comprobante
 			(SELECT count(*) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'PendienteCAE'),
 			(SELECT count(*) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'RechazadaARCA')
 		FROM comprobante_fiscal c WHERE c.id = ? AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'
-			AND c.venta_id IS NULL AND c.cobro_recibido_id IS NULL AND c.pago_id IS NOT NULL`, comprobanteID).
+			AND c.venta_id IS NULL AND ((c.cobro_recibido_id IS NULL AND c.pago_id IS NOT NULL)
+				OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r JOIN pago p ON p.id = r.pago_id WHERE p.movimiento_cc_id IS NOT NULL))`, comprobanteID).
 		Scan(&out.FacturaID, &out.Estado, &out.MontoCentavos, &out.SaldoCentavos, &out.NCPendientes, &out.NCRechazadas)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil

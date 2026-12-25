@@ -152,14 +152,21 @@ func ComponerCierre(d DatosCierre, columnas int) ([]Linea, error) {
 			l = append(l, fila("  "+normalizar(vc.CuentaNombre), vc.MontoCentavos))
 		}
 	}
-	l = append(l, fila("Cobros cuenta corriente", d.CobrosCCEfectivoCentavos))
+	// Lo anulado de una cuenta ya resta en «Ventas por cuenta» y no es plata del cajón: va aparte. Lo de efectivo, debajo
+	// de los cobros, entre los renglones que suman el esperado.
+	const tituloAnulados = "Cobros de cuenta anulados"
+	var deCuentas, deEfectivo []Linea
 	for _, a := range d.CobrosAnulados {
-		nombre := "Cobros de cuenta anulados"
-		if a.CuentaNombre != "" {
-			nombre = "Anulados " + normalizar(a.CuentaNombre)
+		if a.CuentaNombre == "" {
+			deEfectivo = append(deEfectivo, fila(tituloAnulados, -a.MontoCentavos))
+			continue
 		}
-		l = append(l, fila(nombre, -a.MontoCentavos))
+		deCuentas = append(deCuentas, fila("  "+normalizar(a.CuentaNombre), -a.MontoCentavos))
 	}
+	if len(deCuentas) > 0 {
+		l = append(append(l, izquierda(tituloAnulados)), deCuentas...)
+	}
+	l = append(append(l, fila("Cobros cuenta corriente", d.CobrosCCEfectivoCentavos)), deEfectivo...)
 	l = append(l,
 		fila("Ingresos", d.IngresosCentavos),
 		fila("Retiros", d.RetirosCentavos),

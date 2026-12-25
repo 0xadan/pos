@@ -151,7 +151,9 @@ func (s *Servicio) anularEnTx(ctx context.Context, tx db.Ejecutor, cobro dominio
 }
 
 // reaplicarSaldoAFavor usa lo que estaba a favor en las deudas que se volvieron a abrir: primero cada ajuste en la suya
-// (la compra devuelta, la deuda inicial corregida) y el resto como siempre, de la más vieja a la más nueva (RN-01).
+// (la compra devuelta, la deuda inicial corregida) y el resto como siempre, de la más vieja a la más nueva (RN-01). Si un
+// sobrante que ya salió en su factura fuera a parar a una compra que ya tiene la suya, no se anula: esa plata quedaría
+// facturada dos veces (RN-04, ADR 0097).
 func (s *Servicio) reaplicarSaldoAFavor(ctx context.Context, tx db.Ejecutor, clienteID int64, ahora time.Time) error {
 	deudas, err := s.repo.DeudasConSaldo(ctx, tx, clienteID)
 	if err != nil {
@@ -174,5 +176,12 @@ func (s *Servicio) reaplicarSaldoAFavor(ctx context.Context, tx db.Ejecutor, cli
 			}
 		}
 	}
-	return s.aplicarRemanentes(ctx, tx, clienteID, 0, deudas, ahora)
+	r, err := s.aplicarRemanentes(ctx, tx, clienteID, 0, deudas, ahora)
+	if err != nil {
+		return err
+	}
+	if r.SobreFacturadoCentavos > 0 {
+		return dominio.ErrAnularSaldoFacturado
+	}
+	return nil
 }

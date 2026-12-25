@@ -9,15 +9,15 @@
   import Estado from '../base/Estado.svelte'
   import Rejilla from './Rejilla.svelte'
 
-  let { filas }: { filas: readonly CobroAnulado[] } = $props()
+  let { filas, negocio }: { filas: readonly CobroAnulado[]; negocio: (cuit: string) => string } = $props()
 
-  const COLUMNAS = 'grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)_6.5rem_minmax(0,15rem)_7rem]'
+  const COLUMNAS = 'grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_6.5rem_minmax(0,15rem)_7rem]'
 </script>
 
 <Rejilla
   etiqueta="Cobros anulados"
   columnas={COLUMNAS}
-  encabezados={[{ texto: 'Anulado el' }, { texto: 'Cliente' }, { texto: 'Cómo pagó' }, { texto: 'Importe', derecha: true }, { texto: 'Qué revisar' }, { texto: '' }]}
+  encabezados={[{ texto: 'Anulado el' }, { texto: 'Cliente' }, { texto: 'Cómo pagó' }, { texto: 'Negocio' }, { texto: 'Importe', derecha: true }, { texto: 'Qué revisar' }, { texto: '' }]}
   testid="tabla-cobros-anulados"
 >
   {#each filas as f (f.pagoId)}
@@ -25,6 +25,7 @@
       <span role="cell">{fechaHoraBA(f.anuladoFechaHora)}</span>
       <span role="cell" class="truncate">{f.clienteNombre}</span>
       <span role="cell" class="truncate">{nombreMedio(f.medio)} · {f.cuentaNombre}</span>
+      <span role="cell" class="truncate">{negocio(f.cuit)}</span>
       <span role="cell" class="text-right">{formatearPantalla(f.montoCentavos)}</span>
       <span role="cell" class="min-w-0"><Estado tono="atencion" texto="Cobro anulado: la plata entró" /></span>
       <span role="cell" class="text-right"><Boton tamano="chico" href={hrefGestion('clientes', f.clienteId)}>Ver la cuenta</Boton></span>

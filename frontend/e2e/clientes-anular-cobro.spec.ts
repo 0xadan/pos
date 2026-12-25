@@ -84,14 +84,14 @@ test('cliente equivocado: se anula con PIN, la deuda y la caja vuelven, y se cob
     if (r.url().endsWith('/anular')) pedidos++
   })
   await escanearConLector(page, '7790895000997')
-  await expect(w.getByTestId('anular-motivo-cliente')).toHaveAttribute('aria-checked', 'false')
+  await expect(w.getByTestId('anular-motivo-cliente')).not.toBeChecked()
 
   // Sin motivo o sin PIN no sale nada y el foco va a lo que falta.
   await w.getByTestId('anular-confirmar').click()
   await expect(w.getByRole('alert')).toContainText('Elegí el motivo.')
   await expect(w.getByTestId('anular-motivo-cliente')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(w.getByTestId('anular-motivo-cliente')).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Space')
+  await expect(w.getByTestId('anular-motivo-cliente')).toBeChecked()
   await page.keyboard.press('Tab')
   await expect(w.getByLabel(LABEL_PIN)).toBeFocused()
   await page.keyboard.press('Enter')
@@ -255,7 +255,7 @@ test('de otro turno avisa que se descuenta de hoy; sin turno o de baja no se anu
   const w = await abrirAnular(page, id)
   await expect(w.getByTestId('anular-aviso')).toHaveText([/Ese cobro es de un turno cerrado\.\s*El descuento va a la caja de hoy\./, 'La caja va a esperar $3.000 menos.'])
   await captura(page, 'ventana-turno-cerrado')
-  await w.getByRole('button', { name: 'Cancelar' }).click()
+  await w.getByRole('button', { name: 'Volver', exact: true }).click()
   await expect(w).toHaveCount(0)
   await expect(page.getByTestId('anular-cobro')).toBeFocused()
 
@@ -280,7 +280,7 @@ test('conciliación: el cobro anulado cuya plata entró va aparte, solo si hubo'
   await expect(page.getByTestId('pestana-anulados')).toHaveText('Cobros anulados · 1')
   await page.getByTestId('pestana-anulados').click()
   const fila = page.getByTestId('fila-cobro-anulado')
-  await expect(fila.getByRole('cell')).toHaveText(['25/12 12:00', 'Juan Pérez', 'Transferencia · Mercado Pago', '$8.000', 'Cobro anulado: la plata entró', 'Ver la cuenta'])
+  await expect(fila.getByRole('cell')).toHaveText(['25/12 12:00', 'Juan Pérez', 'Transferencia · Mercado Pago', CUIT_FACTURABLE.replace(/^(..)(.*)(.)$/, '$1-$2-$3'), '$8.000', 'Cobro anulado: la plata entró', 'Ver la cuenta'])
   await expect(fila.getByRole('link', { name: 'Ver la cuenta' })).toHaveAttribute('href', '#/clientes/7')
   await captura(page, 'conciliacion')
   // Otro mes sin anulados: la pestaña se va y queda «Para revisar».

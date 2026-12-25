@@ -26,7 +26,8 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
-  import FilaBotones from '../base/FilaBotones.svelte'
+  import Circulos from '../base/Circulos.svelte'
+  import Icono from '../base/Icono.svelte'
   import PinEnVentana from '../base/PinEnVentana.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { crearPinInline } from '../pendientes/pinInline.svelte'
@@ -82,7 +83,7 @@
 
   const enfocarMotivo = (): void => {
     if (elegido === 'otro') campoMotivo?.focus()
-    else zonaMotivo?.querySelector('button')?.focus()
+    else zonaMotivo?.querySelector('input')?.focus()
   }
 
   /** Otros datos = otra solicitud. */
@@ -197,9 +198,8 @@
       <Aviso tipo="atencion" titulo={bloqueo.texto} texto={bloqueo.detalle} rol="alert" testid="anular-bloqueo" />
     {:else}
       <div bind:this={zonaMotivo}>
-        <div class="mb-0.75 text-minimo font-semibold text-tinta-suave">¿Por qué?</div>
-        <FilaBotones
-          etiqueta="¿Por qué?"
+        <Circulos
+          rotulo="¿Por qué?"
           testid="anular-motivo"
           opciones={MOTIVOS_ANULACION}
           {elegido}
@@ -209,8 +209,6 @@
             if (m === 'otro') void tick().then(() => campoMotivo?.focus())
           }}
           deshabilitado={pin.enviando}
-          estirar
-          class="[&>button]:flex-auto"
         />
       </div>
       {#if elegido === 'otro'}
@@ -229,7 +227,7 @@
           }}
         />
       {:else if error?.campo === 'motivo'}
-        <Aviso tipo="error" titulo={error.mensaje} rol="alert" />
+        <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{error.mensaje}</p>
       {/if}
       {#each avisosAnulacion(cobro) as a (a.titulo)}
         <Aviso tipo={a.tono} titulo={a.titulo} texto={a.texto} testid="anular-aviso" />
@@ -261,7 +259,7 @@
         <Boton variante="principal" href={hrefGestion('facturacion-pendiente')} data-testid="anular-ir-facturas">Ir a Facturas</Boton>
       {/if}
     {:else}
-      <Boton disabled={pin.enviando} onclick={cerrar}>Cancelar</Boton>
+      <Boton disabled={pin.enviando} onclick={cerrar}>Volver</Boton>
       <Boton variante="peligro" data-testid="anular-confirmar" disabled={pin.enviando || pin.bloqueado} onclick={() => void confirmar()}>{pin.enviando ? 'Anulando…' : `Anular el cobro de ${formatearPantalla(monto)}`}</Boton>
     {/if}
   {/snippet}
