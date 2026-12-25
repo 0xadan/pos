@@ -181,12 +181,19 @@ export interface AccionAviso {
   href: string
 }
 
+const SIN_AFUERA = 'FACTURADO_AFUERA_SIN_CARGAR'
+
+/** El CUIT del aviso que se apaga con «No facturé nada afuera»; null en los demás. */
+export function cuitSinAfuera(a: Aviso): string | null {
+  return a.codigo === SIN_AFUERA && typeof a.datos.cuit === 'string' ? a.datos.cuit : null
+}
+
 /** Adónde lleva cada aviso de «Hoy»; los que no tienen pantalla propia (disco lleno) van sin botón. */
 export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {}): AccionAviso | null {
   if (codigo.startsWith('PAGO_PROVEEDOR')) return { rotulo: 'Ir a Pagos', href: hrefGestion('compras', 'reposicion', 'agenda') }
   if (codigo === 'PENDIENTE_CAE' || codigo === 'FACTURA_RECHAZADA') return { rotulo: 'Ir a Facturas', href: hrefGestion('facturacion-pendiente') }
   if (codigo.startsWith('BACKUP_')) return { rotulo: 'Ir a Copias', href: hrefSeccionConfiguracion('backup') }
-  if (codigo === 'CERTIFICADO_VENCIDO' || codigo === 'CERTIFICADO_POR_VENCER' || codigo === 'TOPE_ANUAL_ALTO') {
+  if (codigo === 'CERTIFICADO_VENCIDO' || codigo === 'CERTIFICADO_POR_VENCER' || codigo === 'TOPE_ANUAL_ALTO' || codigo === 'TOPE_SIN_CARGAR' || codigo === SIN_AFUERA) {
     return { rotulo: 'Ir a Facturación', href: hrefSeccionConfiguracion('facturacion') }
   }
   if (codigo === 'DEUDA_VENCIDA') return { rotulo: 'Ir a Deudores', href: hrefGestion('clientes', 'deudores') }
@@ -200,11 +207,13 @@ export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {
 }
 
 /** En «Hoy» esto es para tener en cuenta; lo demás se resuelve. */
-const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE'])
+const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE', 'TOPE_SIN_CARGAR', SIN_AFUERA])
 
 /** El detalle de «Hoy», cuando es distinto del de la lista de avisos. */
 const DETALLE_HOY: Record<string, string> = {
   TOPE_ANUAL_ALTO: 'Conviene cobrar con otra cuenta.',
+  TOPE_SIN_CARGAR: 'Sin el tope no te puedo avisar cuando te acercás.',
+  [SIN_AFUERA]: 'Cuenta para el tope anual.',
   DEUDA_VENCIDA: 'Avisales por WhatsApp.',
   BACKUP_NO_SUBIDO: 'Revisá la conexión.',
   IMPRESORA_SIN_RESPUESTA: 'Revisá el cable y que esté prendida.',

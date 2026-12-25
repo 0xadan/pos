@@ -687,7 +687,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcContabilidad.ConSalud(contabilidaddisco.Statfs{}, cfg.DirDatos, fuenteBackupsSalud{svc: svcBackups},
 		fuenteFiscalSalud{svc: svcFiscal}, cfgSalud).ConPruebaRestauracion(pruebaRestauracionSalud{dirDatos: cfg.DirDatos})
 	conectarPrimerUso(svcConfig, svcCatalogo, svcContabilidad)
-	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos))
+	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos), avisosTopeSinCargar(svcFiscal))
 	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
 	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,

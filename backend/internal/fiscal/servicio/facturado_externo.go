@@ -144,3 +144,52 @@ func (s *Servicio) BorrarFacturadoExterno(ctx context.Context, cuit, mes string,
 		})
 	})
 }
+
+// MarcarSinFacturadoExterno guarda que un CUIT no facturó nada fuera del sistema, con PIN del Dueño y auditoría (RN-21).
+// Solo apaga el aviso de «Hoy»; después se puede cargar un mes igual. Repetirlo no audita.
+func (s *Servicio) MarcarSinFacturadoExterno(ctx context.Context, cuit string, pin registro.Secreto) error {
+	disp, operadorID, duenoID, err := s.verificarPIN(ctx, pin)
+	if err != nil {
+		return err
+	}
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if err := s.cuitExistente(ctx, tx, cuit); err != nil {
+			return err
+		}
+		cambio, err := s.repo.MarcarSinFacturadoExterno(ctx, tx, cuit)
+		if err != nil || !cambio {
+			return err
+		}
+		return s.auditarEntidad(ctx, tx, disp, operadorID, duenoID, entidadFacturadoExterno, nil,
+			map[string]any{"accion": "facturado_externo_nada", "cuit": cuit})
+	})
+}
+
+// FaltanteTope es lo que falta cargar de un CUIT activo para que su tope sea confiable.
+type FaltanteTope struct {
+	CUIT, RazonSocial      string
+	FaltaTope, FaltaAfuera bool
+}
+
+// FaltantesTope lista los CUIT activos sin tope vigente o sin lo facturado afuera (D10).
+func (s *Servicio) FaltantesTope(ctx context.Context) ([]FaltanteTope, error) {
+	var out []FaltanteTope
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		c, err := s.calcular(ctx, q)
+		if err != nil {
+			return err
+		}
+		sinAfuera, err := s.repo.CuitsSinFacturadoExterno(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, x := range c.cuits {
+			f := FaltanteTope{CUIT: x.CUIT, RazonSocial: x.RazonSocial, FaltaTope: x.TopeAnualCentavos == nil, FaltaAfuera: slices.Contains(sinAfuera, x.CUIT)}
+			if f.FaltaTope || f.FaltaAfuera {
+				out = append(out, f)
+			}
+		}
+		return nil
+	})
+	return out, err
+}

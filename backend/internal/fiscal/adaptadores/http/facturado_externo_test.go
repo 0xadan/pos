@@ -102,3 +102,29 @@ func TestFacturadoExterno_HTTP(t *testing.T) {
 		t.Errorf("tope tras borrar = %+v", c)
 	}
 }
+
+// RN-02 RN-21 (D10): «No facturé nada afuera» pide PIN, queda guardado por CUIT y auditado una sola vez.
+func TestSinFacturadoExterno_HTTP(t *testing.T) {
+	a := nuevaAPI(t)
+	a.ConCertificado(fiscaltest.CuitA)
+	ruta := "/api/fiscal/cuits/" + fiscaltest.CuitA + "/facturado-externo/nada"
+	marcados := func() int {
+		return a.Contar(`SELECT count(*) FROM cuit_monotributo WHERE sin_facturado_externo = 1`)
+	}
+	auditados := func() int {
+		return a.Contar(`SELECT count(*) FROM log_auditoria WHERE entidad = 'facturado_externo' AND autorizado_por IS NOT NULL
+			AND json_extract(detalle_json, '$.accion') = 'facturado_externo_nada'`)
+	}
+	bien := fmt.Sprintf(`{"pin":%q}`, string(fiscaltest.PIN))
+	a.post(ruta, `{"pin":""}`).quiere(t, http.StatusConflict)
+	a.post(ruta, `{"pin":"0000"}`).quiere(t, http.StatusForbidden)
+	a.post("/api/fiscal/cuits/20999999999/facturado-externo/nada", bien).quiere(t, http.StatusNotFound)
+	if marcados() != 0 || auditados() != 0 {
+		t.Fatal("un rechazo no escribe ni audita")
+	}
+	a.post(ruta, bien).quiere(t, http.StatusOK)
+	a.post(ruta, bien).quiere(t, http.StatusOK)
+	if marcados() != 1 || auditados() != 1 {
+		t.Errorf("marcados = %d, auditados = %d; quiero 1 y 1", marcados(), auditados())
+	}
+}

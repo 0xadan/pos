@@ -190,6 +190,44 @@ test('hoy: el efectivo en el cajón se pide recién al tocar «Ver»', async ({ 
   expect(pedidos).toHaveLength(1)
 })
 
+// RF-11, RN-02 (D10): lo que falta cargar para el tope se ve en «Hoy», y «No facturé nada afuera» lo apaga con PIN.
+test('hoy: avisa lo que falta para el tope y se apaga con «No facturé nada afuera»', async ({ page }) => {
+  const cuit = '20123456786'
+  let marcado = false
+  const cuerpos: unknown[] = []
+  await page.route('**/api/salud/avisos', (r) =>
+    r.fulfill({
+      json: {
+        avisos: [
+          ...(marcado ? [] : [{ codigo: 'FACTURADO_AFUERA_SIN_CARGAR', nivel: 'advertencia', texto: 'Falta cargar lo que Almacén facturó afuera en los últimos 12 meses.', datos: { cuit } }]),
+          { codigo: 'TOPE_SIN_CARGAR', nivel: 'advertencia', texto: 'A Almacén le falta el tope anual.', datos: { cuit } },
+        ],
+      },
+    }),
+  )
+  await page.route(`**/api/fiscal/cuits/${cuit}/facturado-externo/nada`, (r) => {
+    cuerpos.push(r.request().postDataJSON())
+    marcado = true
+    return r.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/#/hoy')
+  const tope = page.getByTestId('hoy-aviso-info').filter({ hasText: 'A Almacén le falta el tope anual.' })
+  await expect(tope.getByRole('link', { name: 'Ir a Facturación' })).toHaveAttribute('href', '#/configuracion/facturacion')
+  const afuera = page.getByTestId('hoy-aviso-info').filter({ hasText: 'facturó afuera' })
+  await expect(afuera.getByRole('link', { name: 'Ir a Facturación' })).toBeVisible()
+  await captura(page, 'hoy-falta-tope')
+  await afuera.getByRole('button', { name: 'No facturé nada afuera' }).click()
+  const v = page.getByTestId('ventana-nada-afuera')
+  const campo = v.getByLabel('PIN del Dueño')
+  await expect(v).toBeVisible()
+  if ((await campo.count()) > 0) await campo.fill(PIN_E2E)
+  await v.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(v).toHaveCount(0)
+  await expect(afuera).toHaveCount(0)
+  await expect(tope).toBeVisible()
+  expect(cuerpos).toHaveLength(1)
+})
+
 // ADR 0094, RN-21: «Confirmé en Mercado Pago que no salió» (el estado pendiente y la respuesta, simulados).
 test('caja: una devolución que no salió pasa a «devolver a mano» con PIN', async ({ page }) => {
   const parte = { id: 41, venta_numero_ticket: 12, medio: 'QR', cuenta_nombre: 'Mercado Pago Local', monto_centavos: 450_000 }

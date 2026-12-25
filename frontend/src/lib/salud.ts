@@ -3,9 +3,12 @@
 // de la API (el más grave) y «Ver los N» para la lista.
 import type { Aviso, NivelAviso } from './saludApi'
 
-/** Los avisos de la banda de la caja: sin PENDIENTE_CAE, en el orden de la API. */
+/** Los que se resuelven en otro lado: las trabadas en su chip, lo que falta para el tope en «Hoy». */
+const FUERA_DE_CAJA = new Set(['PENDIENTE_CAE', 'TOPE_SIN_CARGAR', 'FACTURADO_AFUERA_SIN_CARGAR'])
+
+/** Los avisos de la banda de la caja: sin los de FUERA_DE_CAJA, en el orden de la API. */
 export function avisosParaCaja(avisos: readonly Aviso[]): Aviso[] {
-  return avisos.filter((a) => a.codigo !== 'PENDIENTE_CAE')
+  return avisos.filter((a) => !FUERA_DE_CAJA.has(a.codigo))
 }
 
 /** El aviso que se ve en la línea (el primero de la API, el más grave), o null. */

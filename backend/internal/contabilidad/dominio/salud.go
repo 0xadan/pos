@@ -30,6 +30,8 @@ const (
 	CodigoDeudaVencida          = "DEUDA_VENCIDA"
 	CodigoCuentaMPRevisar       = "CUENTA_MP_REVISAR"    // Mercado Pago no acepta el token de una cuenta
 	CodigoPrimerUsoPendiente    = "PRIMER_USO_PENDIENTE" // un paso de la primera vez que se saltó
+	CodigoTopeSinCargar         = "TOPE_SIN_CARGAR"
+	CodigoAfueraSinCargar       = "FACTURADO_AFUERA_SIN_CARGAR"
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.

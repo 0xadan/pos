@@ -11,6 +11,10 @@ describe('avisosParaCaja', () => {
     const r = avisosParaCaja([av('BACKUP_NO_CREADO', 'grave'), av('PENDIENTE_CAE'), av('DISCO_CASI_LLENO')])
     expect(r.map((a) => a.codigo)).toEqual(['BACKUP_NO_CREADO', 'DISCO_CASI_LLENO'])
   })
+  // D10: son de «Hoy»; en la caja no se puede hacer nada con ellos.
+  it('saca lo que falta cargar del tope', () => {
+    expect(avisosParaCaja([av('FACTURADO_AFUERA_SIN_CARGAR'), av('TOPE_ANUAL_ALTO'), av('TOPE_SIN_CARGAR')]).map((a) => a.codigo)).toEqual(['TOPE_ANUAL_ALTO'])
+  })
   it('no muta la entrada y devuelve [] si solo hay facturas trabadas', () => {
     const entrada = [av('PENDIENTE_CAE')]
     expect(avisosParaCaja(entrada)).toEqual([])
