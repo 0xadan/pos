@@ -191,6 +191,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         elegirFiado(): void
         moverMedio(delta: -1 | 1): void
         medioCambiable(): boolean
+        faltaCliente(): boolean
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
         confirmar(forzarImprimir?: boolean): Promise<void>
         volver(): boolean
@@ -904,7 +905,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     ver_espera: () => ops.abrirEspera(),
     espera_anterior: () => espera.moverSeleccion(-1),
     espera_siguiente: () => espera.moverSeleccion(1),
-    abrir_asignar_cliente: () => ops.abrirModalCliente(),
+    abrir_asignar_cliente: () => (cobro.abierto ? cambiarClienteDesdeFiado() : ops.abrirModalCliente()),
     abrir_cobro_cc: () => void ops.abrirModalCobroCC(),
     cliente_anterior: () => modalClienteRef?.moverSeleccion(-1),
     cliente_siguiente: () => modalClienteRef?.moverSeleccion(1),
@@ -1034,6 +1035,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       qrHabilitado: cobro.qrHabilitado,
       tarjetaHabilitada: cobro.tarjetaHabilitada,
       cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
+      cobroFaltaCliente: modalCobroRef?.faltaCliente() ?? false,
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
       pinAbierto: ventanaPin.abierta,

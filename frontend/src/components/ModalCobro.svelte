@@ -47,6 +47,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import MediosCobro from './cobro/MediosCobro.svelte'
   import PanelEfectivo from './cobro/PanelEfectivo.svelte'
   import PanelFiado from './cobro/PanelFiado.svelte'
+  import { tomarCambiarClienteFiado } from './cobro/contextoFiado'
   import PanelQR from './cobro/PanelQR.svelte'
   import PanelTarjeta from './cobro/PanelTarjeta.svelte'
   import PanelTransferencia from './cobro/PanelTransferencia.svelte'
@@ -603,9 +604,20 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     if (elegirDigital('TARJETA')) enfocar(esIntegrado(tramos[0]) ? '[data-campo="cuotas"]' : '[data-campo="marca"]')
   }
 
+  const textoSinCliente = $derived(textoFiadoSinCliente(teclas.asignarCliente ?? 'W'))
   function errorFiado(): string | null {
     if (!fiadoEnabled) return 'El pago fiado no está habilitado.'
-    return cliente === null ? textoFiadoSinCliente(teclas.asignarCliente ?? 'W') : null
+    return cliente === null ? textoSinCliente : null
+  }
+
+  // Nota de K-Fiado: sin cliente elegido, el botón dice «Elegir cliente» (el mismo camino que «Cambiar cliente»). Con
+  // varias partes no se ofrece, como ahí: elegir cierra el cobro y se perderían los montos cargados.
+  const elegirCliente = tomarCambiarClienteFiado()
+  const ofreceElegirCliente = $derived(elegirCliente !== null && cliente === null && !enMixto && errorLocal === textoSinCliente)
+
+  /** Se ve el aviso de fiado sin cliente con su botón: la tecla de asignar cliente hace lo mismo. */
+  export function faltaCliente(): boolean {
+    return ofreceElegirCliente && vista === null && !enviando
   }
 
   export function elegirFiado(): void {
@@ -1517,7 +1529,13 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   {#if errorVisible && !(cuponRepetido && errorLocal === null && tramoVisible?.medio === 'TARJETA')}
     <!-- En los datos del cliente el error ya se ve bajo el número (lámina K-Receptor): el aviso queda solo para lectores de pantalla. -->
     <div class={vista === 'receptor' && errorVisible === 'Revisá el documento del cliente.' ? 'sr-only' : 'contents'}>
-      <Aviso tipo="atencion" rol="alert" testid="cobro-error" texto={errorVisible} />
+      <Aviso tipo="atencion" rol="alert" testid="cobro-error" texto={errorVisible}>
+        {#snippet acciones()}
+          {#if ofreceElegirCliente}
+            <Boton tamano="chico" sinFoco disabled={enviando} onclick={() => elegirCliente?.()}>Elegir cliente</Boton>
+          {/if}
+        {/snippet}
+      </Aviso>
     </div>
   {/if}
 {/snippet}

@@ -95,3 +95,39 @@ test('fiado (lienzo): «Cambiar» abre Asignar cliente y vuelve al fiado con el 
     await limpiarTicketSiExiste(page)
   }
 })
+
+// T-NUE-108 (M3), nota de K-Fiado: sin cliente elegido, el botón dice «Elegir cliente»; W hace lo mismo.
+test('fiado sin cliente: «Elegir cliente» y W abren Asignar cliente y vuelven al fiado', async ({ page }) => {
+  const nombre = `Sin Cliente Previo ${Date.now()}`
+  try {
+    await ticketConCoca(page)
+    await crearClienteFiado(page, nombre, 5_000_000, 0)
+    await expect(page.getByTestId('cliente-ticket')).toHaveCount(0)
+    await page.waitForTimeout(150)
+    await page.keyboard.press(' ')
+    let d = dialogoCobro(page)
+    await d.getByTestId('medio-fiado').click()
+    await expect(d.getByTestId('cobro-error')).toContainText('Elegí un cliente para fiar (W).')
+
+    // W, con el foco en «Recibió» (donde abre el cobro); Esc vuelve al cobro con el mismo aviso.
+    await page.waitForTimeout(150)
+    await page.keyboard.press('w')
+    await expect(dialogoCliente(page)).toBeVisible()
+    await expect(dialogoCobro(page)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    d = dialogoCobro(page)
+    await expect(d.getByTestId('cobro-error')).toContainText('Elegí un cliente para fiar (W).')
+
+    // El botón: al elegir, el cobro vuelve con Fiado y su cliente.
+    await d.getByRole('button', { name: 'Elegir cliente', exact: true }).click()
+    await elegirEnAsignar(page, nombre)
+    d = dialogoCobro(page)
+    await expect(d.getByTestId('cobro-fiado-cliente')).toContainText(nombre)
+    await expect(d.getByTestId('medio-fiado')).toHaveAttribute('aria-pressed', 'true')
+    await expect(d.getByTestId('cobro-error')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(d).toHaveCount(0)
+  } finally {
+    await limpiarTicketSiExiste(page)
+  }
+})
