@@ -61,7 +61,9 @@ if pos_servicio is-active --quiet "$POS_SERVICIO" 2>/dev/null; then
 fi
 pos_detener_servicio_si_activo "$POS_SERVICIO"
 
-pos_correr_como_servicio "$BINARIO" restaurar-backup "$ARCHIVO_PARA_POS"
+# El modo de ARCA es el del servicio, el que va a regir al arrancar: si la copia es de otro, se corta antes de instalarla.
+MODO_ARCA="$(pos_modo_arca_de_unidad "$POS_DIR_SISTEMA/systemd/system/$POS_SERVICIO")"
+pos_correr_como_servicio env "POS_ARCA=$MODO_ARCA" "$BINARIO" restaurar-backup "$ARCHIVO_PARA_POS"
 
 chmod 0700 "$POS_DIR_DATOS" "$POS_DIR_CONFIG" "$POS_DIR_SECRETOS" "$POS_DIR_BACKUPS"
 if [[ -f "$POS_DIR_SECRETOS/clave-datos" ]]; then

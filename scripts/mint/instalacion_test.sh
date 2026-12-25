@@ -965,6 +965,12 @@ test_instalar_modo_arca_y_ups() {
 	grep -qx 'Environment=POS_ARCA=produccion' "$svc" || { echo "A5: con comillas perdió produccion" >&2; return 1; }
 	grep -q "Modo de ARCA: produccion." <<<"$salida" || { echo "A5: con comillas: $salida" >&2; return 1; }
 
+	# Auditoría 2026-12-25, I37: restaurar.sh le pasa al comando el modo del servicio, no el de quien lo corre.
+	printf '#!/usr/bin/env bash\necho "modo=${POS_ARCA:-sin modo}"\nexit 1\n' >"$POS_LINK_ACTUAL/pos-server"
+	printf 'x' >"$base/copia.posbkp"
+	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/restaurar.sh" "$base/copia.posbkp" 2>&1)" || true
+	grep -qx 'modo=produccion' <<<"$salida" || { echo "I37: restaurar.sh no pasó el modo de la unidad: $salida" >&2; return 1; }
+
 	# A9: unidad con un modo inválido editado a mano -> corta sin tocar la unidad.
 	sed -i 's/^Environment=POS_ARCA=.*/Environment=POS_ARCA=prod/' "$svc"
 	local suma

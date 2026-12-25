@@ -16,6 +16,8 @@ import (
 
 	"pos/backend/internal/backups"
 	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
+	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
@@ -24,6 +26,7 @@ import (
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/usuarios"
+	"pos/backend/migrations"
 )
 
 // txtFraseRestaurada avisa que rige la frase de la época del backup restaurado (ADR 0063).
@@ -94,6 +97,14 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	if err != nil {
 		fmt.Fprintln(stderr, "Configuración inválida:", err)
 		return err
+	}
+	// Lo pasa restaurar.sh con el modo del servicio. Vacío (comando a mano) = no se sabe cuál es: lo controla el arranque.
+	modoARCA := getenv("POS_ARCA")
+	if modoARCA != "" {
+		if modoARCA, err = arcaDe(getenv); err != nil {
+			fmt.Fprintln(stderr, "Configuración inválida:", err)
+			return err
+		}
 	}
 	logger, err := registro.Nuevo(stderr, cfg.LogFormato, cfg.LogNivel)
 	if err != nil {
@@ -177,6 +188,11 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	if err := descifrarBackup(ctx, lector, paquete, staging, stderr); err != nil {
 		return err
 	}
+	if modoARCA != "" {
+		if err := revisarModoARCA(ctx, staging, modoARCA, logger); err != nil {
+			return err
+		}
+	}
 
 	if base != nil {
 		err := confirmarPerdidas(ctx, base, staging, lector, stdout)
@@ -230,6 +246,40 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}
 	res.freno.avisar(stdout)
 	return nil
+}
+
+// revisarModoARCA corta si el arranque rechazaría la copia descifrada por ser de otro modo de ARCA (ADR 0066).
+func revisarModoARCA(ctx context.Context, staging, modo string, logger *slog.Logger) error {
+	base, err := db.Abrir(ctx, filepath.Join(staging, "datos", archivoBase), migrations.Archivos)
+	if err != nil {
+		err = &errInicio{msjBase, err}
+		registrarNoArranca(logger, err)
+		return err
+	}
+	_, err = fiscalsqlite.VerificarEntornoARCA(ctx, base, modo, time.Now().UTC())
+	if errCierre := base.Cerrar(); err == nil {
+		err = errCierre
+	}
+	if errors.Is(err, fiscaldominio.ErrEntornoARCA) {
+		return &errInicio{textoCopiaOtroModoARCA(err, modo), err}
+	}
+	return err
+}
+
+// textoCopiaOtroModoARCA dice por qué no se puede restaurar y cómo se cambia el modo. A una PC en producción nunca le
+// propone pasar a pruebas.
+func textoCopiaOtroModoARCA(err error, modo string) string {
+	distinto, ok := errors.AsType[*fiscaldominio.ErrEntornoDistinto](err)
+	if modo == arcaProduccion || !ok {
+		return "Esa copia es de prueba de ARCA y esta PC está en producción: no se puede restaurar acá. No se tocó nada. Probá con otra copia."
+	}
+	nombre := "de ARCA en modo " + distinto.Guardado
+	if distinto.Guardado == arcaProduccion {
+		nombre = "de producción de ARCA (facturas de verdad)"
+	}
+	return "Esa copia es " + nombre + " y esta PC está en modo " + modo + ". No se tocó nada.\n" +
+		"Cambiá el modo desde la carpeta del paquete con que instalaste y después restaurá la copia de nuevo:\n" +
+		"  sudo POS_ARCA=" + distinto.Guardado + " scripts/instalar.sh"
 }
 
 // pedidoRestauracion es un backup ya descifrado en staging y confirmado, listo para instalar. El servidor tiene que
