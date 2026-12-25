@@ -399,6 +399,7 @@ var Permitidas = map[string]bool{
 	"GET /api/ventas/{id}":                                  true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/imprimir":     true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/nota-credito": true, // pide el PIN del Dueño (ADR 0093)
+	"GET /api/ventas/{id}/factura-de-nuevo":                 true, // a nombre de quién saldría, con el documento enmascarado
 	"POST /api/ventas/{id}/factura-de-nuevo":                true, // pide el PIN del Dueño (ADR 0109)
 	"POST /api/ventas/{id}/descartar":                       true,
 	"POST /api/ventas/{id}/recuperar":                       true, // deshace su propio descarte
