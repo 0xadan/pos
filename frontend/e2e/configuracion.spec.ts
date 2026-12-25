@@ -552,3 +552,30 @@ test('configuracion: plazo de pago del fiado con PIN y error de rango', async ({
     await page.request.post(`/api/clientes/${clienteId}/baja`, { headers: { Origin: ORIGEN } })
   }
 })
+
+// RF-71 (T-NUE-113, M104): el límite para clientes nuevos se guarda aparte de las llaves; cambiar solo eso avisa «Guardado.».
+test('configuracion: cambiar solo el límite de fiado avisa que se guardó', async ({ page }) => {
+  await abrirEmparejada(page)
+  const URL_LIMITE = '/api/configuracion/fiado/limite'
+  const guardado = async () => ((await (await page.request.get(URL_LIMITE)).json()) as { limite_centavos: number | null }).limite_centavos
+  const original = await guardado()
+  const cargado = page.waitForResponse((r) => r.url().endsWith(URL_LIMITE))
+  await irAConfiguracion(page, 'fiado')
+  await cargado
+  const op = region(page, 'Fiado, precios y stock')
+  const campo = op.getByLabel('Límite de deuda para clientes nuevos', { exact: true })
+  try {
+    for (const [texto, centavos] of [['50000', 5000000], ['', null]] as const) {
+      await campo.fill(texto)
+      await op.getByRole('button', { name: 'Guardar' }).click()
+      await confirmarPin(page)
+      await expect(dialogoPin(page)).toHaveCount(0)
+      await expect.poll(guardado).toBe(centavos)
+      await expect(op.getByRole('status').filter({ hasText: /Guardado|No hay cambios/ })).toHaveText('Guardado.')
+      await expect(op.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+    }
+  } finally {
+    const r = await page.request.put(URL_LIMITE, { headers: { Origin: ORIGEN }, data: { limite_centavos: original, pin: PIN_E2E } })
+    expect(r.ok()).toBe(true)
+  }
+})

@@ -152,7 +152,8 @@
         })
         if (!hecho) return
       }
-      if (pedirPin !== undefined && fiado !== undefined && !(await fiado.guardarLimite(pedirPin))) return
+      const limite = pedirPin !== undefined && fiado !== undefined ? await fiado.guardarLimite(pedirPin) : 'igual'
+      if (limite === 'no') return
       estado = await guardar('flags', {
         ...deFiado,
         ...(editables.has('stock_control_global') ? { stock_control_global: b.stock_control_global } : {}),
@@ -169,6 +170,8 @@
         void stockGlobal.releer()
       }
       if (impuestos !== null && (estado === '' || estado === SIN_CAMBIOS)) estado = GUARDADO
+      // El límite ya quedó guardado aparte, aunque las llaves no hayan cambiado.
+      if (limite === 'guardado' && estado === SIN_CAMBIOS) estado = GUARDADO
     } catch (e) {
       error = mensajeDe(e)
     }
