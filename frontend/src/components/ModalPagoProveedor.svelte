@@ -11,8 +11,10 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
+  import { ErrorNoGuardado } from '../lib/cobroCuentaPendiente'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { conceptoProveedor, MAX_FACTURA_PROVEEDOR } from '../lib/modalesDinero'
+  import { enviarMovimiento, ErrorMovimientoIncierto, movimientoPendiente, textoIncierto, textoYaRegistrado } from '../lib/movimientoPendiente'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
   import { crearGuardaRafaga } from '../lib/rafaga'
@@ -66,7 +68,10 @@
   // Pagos pendientes del proveedor elegido (solo Dueño; si no cargan, no se ofrecen y el pago sigue igual).
   let pendientes = $state<PagoPendiente[]>([])
   let pagoElegido = $state<number | null>(null)
-  /** El egreso ya se registró pero la agenda no se pudo actualizar: solo queda cerrar, nunca volver a pagar. */
+  /** Un envío anterior quedó sin respuesta (también si se cerró la ventana): se reintenta con su misma clave. */
+  let incierto = $state<string | null>(null)
+  interface Cargado { proveedor: Proveedor; monto: string; factura: string; pagoElegido: number | null }
+  /** El egreso ya se registró, pero la agenda no se pudo actualizar o era de un envío anterior: solo queda cerrar, nunca volver a pagar. */
   let registrado = $state<MovimientoCaja | null>(null)
   const pagoAgenda = $derived(pendientes.find((p) => p.id === pagoElegido) ?? null)
 
@@ -105,6 +110,7 @@
   const rotulo = $derived.by(() => {
     if (enviando) return 'Enviando…'
     if (registrado !== null) return 'Cerrar'
+    if (paso === 'datos' && incierto !== null) return 'Reintentar'
     if (paso === 'buscar') return errorCarga && proveedores.length === 0 && !cargando ? 'Reintentar' : 'Elegir'
     if (paso === 'alta') return 'Crear'
     return 'Registrar el pago'
@@ -136,7 +142,7 @@
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
+    return e instanceof ErrorNoGuardado ? e.message : MENSAJE_GENERICO
   }
 
   function marcarEnviando(v: boolean): void {
@@ -164,6 +170,8 @@
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     campoBuscar?.focus()
     carga = cargar()
+    const p = movimientoPendiente<Cargado>('PAGO_PROVEEDOR')
+    if (p !== null) void recuperar(p.formulario, p.montoCentavos)
     return () => {
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
@@ -189,6 +197,17 @@
     error = null
     void cargarPendientes(p.id)
     void irA('datos')
+  }
+
+  /** Vuelve a mostrar el pago que quedó sin respuesta, con su pago de la agenda si sigue pendiente. */
+  async function recuperar(c: Cargado, montoCentavos: number): Promise<void> {
+    elegido = c.proveedor
+    monto = c.monto
+    factura = c.factura
+    incierto = textoIncierto('PAGO_PROVEEDOR', montoCentavos)
+    void irA('datos')
+    await cargarPendientes(c.proveedor.id)
+    if (elegido.id === c.proveedor.id && pendientes.some((p) => p.id === c.pagoElegido)) pagoElegido = c.pagoElegido
   }
 
   function alFiltrar(ev: Event): void {
@@ -287,13 +306,13 @@
     }
     marcarEnviando(true)
     error = null
+    incierto = null
     try {
-      const m = await caja.registrarMovimiento({
-        tipo: 'PAGO_PROVEEDOR',
-        montoCentavos: centavos,
-        concepto: conceptoProveedor(factura),
-        proveedorId: elegido.id,
-      })
+      const m = await enviarMovimiento<Cargado>(
+        caja,
+        { tipo: 'PAGO_PROVEEDOR', montoCentavos: centavos, concepto: conceptoProveedor(factura), proveedorId: elegido.id },
+        { proveedor: $state.snapshot(elegido), monto, factura, pagoElegido },
+      )
       if (pagoAgenda !== null && pagoAgenda.montoCentavos === centavos) {
         try {
           await clienteAgenda.pagado(pagoAgenda.id)
@@ -305,9 +324,13 @@
           return
         }
       }
-      onHecho(m)
+      if (m.yaRegistrado) registrado = m
+      else onHecho(m)
     } catch (e) {
       audio.error()
+      const sinResultado = e instanceof ErrorMovimientoIncierto
+      if (sinResultado || movimientoPendiente<Cargado>('PAGO_PROVEEDOR') !== null) incierto = textoIncierto('PAGO_PROVEEDOR', centavos)
+      if (sinResultado) return
       error = mensajeError(e)
     } finally {
       marcarEnviando(false)
@@ -357,6 +380,11 @@
 >
   {#if error}
     <Aviso tipo="error" texto={error} rol="alert" class="shrink-0" />
+  {/if}
+  {#if registrado?.yaRegistrado}
+    <Aviso tipo="listo" texto={textoYaRegistrado(registrado)} class="shrink-0" testid="proveedor-ya-registrado" />
+  {:else if incierto && paso === 'datos'}
+    <Aviso tipo="atencion" texto={incierto} rol="alert" class="shrink-0" testid="proveedor-incierto" />
   {/if}
   {#if paso === 'datos'}
     <div class="flex shrink-0 items-end gap-2.5">

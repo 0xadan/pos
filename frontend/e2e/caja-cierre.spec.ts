@@ -64,6 +64,7 @@
 // Bytes que se buscan en el archivo (config/impresora.json: 48 columnas,
 // pin 2; golden en testdata/escpos/): pulso ESC p 0 25 250; "Nº" = N + 0xA7 y
 // "Ó" = 0xE0 en PC858.
+import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   EAN_COCA,
@@ -253,7 +254,7 @@ async function movimientoAPI(
 ): Promise<void> {
   const r = await page.request.post(RUTA_MOVIMIENTOS, {
     headers: { Origin: ORIGEN },
-    data: { concepto: null, proveedor_id: null, ...d },
+    data: { concepto: null, proveedor_id: null, clave_solicitud: randomUUID(), ...d },
   })
   expect(r.status(), await r.text()).toBe(201)
 }
@@ -327,7 +328,7 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
-    { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null },
+    { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null, clave_solicitud: expect.any(String) },
   ])
   expect(await esperadoAPI(page)).toBe(3_000_000)
 
@@ -447,6 +448,70 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS)).toHaveLength(1)
 })
 
+// RF-50 RN-22 (M6, ADR 0019): el servidor registró el retiro y la respuesta se perdió. Al cerrar y reabrir la ventana se
+// avisa y se reintenta con la misma clave: queda un solo retiro. Igual con el pago a proveedor.
+test('cierre: un retiro o pago a proveedor con la respuesta perdida no se registra dos veces', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 20_000_000)
+  const posts = capturarPosts(page)
+  const perderRespuesta = () =>
+    page.route('**' + RUTA_MOVIMIENTOS, async (ruta) => {
+      await ruta.fetch()
+      await ruta.abort()
+    }, { times: 1 })
+
+  await perderRespuesta()
+  const r = await abrirConTecla(page, 'r', TITULO_MOVIMIENTO)
+  await r.getByLabel(LABEL_IMPORTE).fill('50000')
+  await page.keyboard.press('Enter')
+  const aviso = 'No sabemos si se registró el retiro de $50.000. Reintentá: no se registra dos veces.'
+  await expect(r.getByTestId('movimiento-incierto')).toHaveText(aviso)
+  await page.keyboard.press('Escape')
+  await expect(r).toHaveCount(0)
+  await abrirConTecla(page, 'r', TITULO_MOVIMIENTO)
+  await expect(r.getByTestId('movimiento-incierto')).toHaveText(aviso)
+  await expect(r.getByLabel(LABEL_IMPORTE)).toHaveValue('50.000')
+  await page.keyboard.press('Enter')
+  await expect(r.getByTestId('movimiento-ya-registrado')).toContainText('Ya se había registrado: $50.000')
+  await page.keyboard.press('Enter')
+  await expect(r).toHaveCount(0)
+  expect(await esperadoAPI(page)).toBe(15_000_000)
+
+  // El siguiente retiro igual es otro: clave nueva.
+  await abrirConTecla(page, 'r', TITULO_MOVIMIENTO)
+  await expect(r.getByTestId('movimiento-incierto')).toHaveCount(0)
+  await r.getByLabel(LABEL_IMPORTE).fill('50000')
+  await page.keyboard.press('Enter')
+  await expect(r).toHaveCount(0)
+  expect(await esperadoAPI(page)).toBe(10_000_000)
+
+  // Pago a proveedor: vuelve con el proveedor y el importe cargados.
+  const proveedor = `Proveedor cortado ${randomUUID().slice(0, 8)}`
+  const y = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
+  await y.getByRole('button', { name: BOTON_NUEVO_PROVEEDOR, exact: true }).click()
+  await y.getByLabel('Nombre del proveedor').fill(proveedor)
+  await page.keyboard.press('Enter')
+  await y.getByLabel(LABEL_IMPORTE).fill('30000')
+  await perderRespuesta()
+  await page.keyboard.press('Enter')
+  await expect(y.getByTestId('proveedor-incierto')).toContainText('el pago de $30.000')
+  await page.keyboard.press('Escape')
+  await expect(y).toHaveCount(0)
+  await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
+  await expect(y.getByTestId('proveedor-elegido')).toHaveText(proveedor)
+  await page.keyboard.press('Enter')
+  await expect(y.getByTestId('proveedor-ya-registrado')).toContainText('Ya se había registrado: $30.000')
+  await page.keyboard.press('Enter')
+  await expect(y).toHaveCount(0)
+  expect(await esperadoAPI(page)).toBe(7_000_000)
+
+  const claves = posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => (p.cuerpo as { clave_solicitud: string }).clave_solicitud)
+  expect(claves).toHaveLength(5)
+  expect(claves[1]).toBe(claves[0])
+  expect(claves[2]).not.toBe(claves[0])
+  expect(claves[4]).toBe(claves[3])
+})
+
 // CP-15 (retiro) + @PC-1 HU-06 parcial: R $50.000 → el esperado baja $50.000
 // (RN-22), abre el cajón e imprime «RETIRO DE CAJA»; F2 lo refleja y el Z cierra
 // con «Sin diferencia».
@@ -464,7 +529,7 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(r).toHaveCount(0)
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
-    { tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: 'Depósito en el banco', proveedor_id: null },
+    { tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: 'Depósito en el banco', proveedor_id: null, clave_solicitud: expect.any(String) },
   ])
   expect(await esperadoAPI(page)).toBe(3_000_000)
   const impreso = await esperarImpreso(page, bytes0, latin1('RETIRO DE CAJA'))
