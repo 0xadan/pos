@@ -3,12 +3,20 @@
 // de la API (el más grave) y «Ver los N» para la lista.
 import type { Aviso, NivelAviso } from './saludApi'
 
-/** Los que se resuelven en otro lado: las trabadas en su chip, lo que falta para el tope en «Hoy». */
-const FUERA_DE_CAJA = new Set(['PENDIENTE_CAE', 'TOPE_SIN_CARGAR', 'FACTURADO_AFUERA_SIN_CARGAR'])
+/** Lo que falta cargar para el tope: se resuelve en «Hoy» y no sale ni en la caja ni en el Cierre Z (ADR 0112). */
+const SOLO_EN_HOY = ['TOPE_SIN_CARGAR', 'FACTURADO_AFUERA_SIN_CARGAR']
+const FUERA_DEL_CIERRE = new Set(SOLO_EN_HOY)
+/** En la caja tampoco van las facturas trabadas: tienen su chip. */
+const FUERA_DE_CAJA = new Set(['PENDIENTE_CAE', ...SOLO_EN_HOY])
 
 /** Los avisos de la banda de la caja: sin los de FUERA_DE_CAJA, en el orden de la API. */
 export function avisosParaCaja(avisos: readonly Aviso[]): Aviso[] {
   return avisos.filter((a) => !FUERA_DE_CAJA.has(a.codigo))
+}
+
+/** Los avisos del Cierre Z: con las facturas trabadas, sin lo que se resuelve en «Hoy». */
+export function avisosParaCierre(avisos: readonly Aviso[]): Aviso[] {
+  return avisos.filter((a) => !FUERA_DEL_CIERRE.has(a.codigo))
 }
 
 /** El aviso que se ve en la línea (el primero de la API, el más grave), o null. */

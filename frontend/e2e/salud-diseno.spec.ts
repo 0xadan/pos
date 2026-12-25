@@ -23,6 +23,12 @@ const AVISOS = [
   { codigo: 'PENDIENTE_CAE', nivel: 'advertencia', texto: 'Hay 3 facturas trabadas hace más de 24 h.', datos: {} },
 ]
 
+// D10 (ADR 0112): el servidor los manda en la misma lista; son de «Hoy» y el Z no los muestra ni los cuenta.
+const FALTA_DEL_TOPE = [
+  { codigo: 'FACTURADO_AFUERA_SIN_CARGAR', nivel: 'advertencia', texto: 'Falta cargar lo que Almacén facturó afuera en los últimos 12 meses.', datos: {} },
+  { codigo: 'TOPE_SIN_CARGAR', nivel: 'advertencia', texto: 'A Almacén le falta el tope anual.', datos: {} },
+]
+
 const TEXTO = `Resumen del cierre Z del 12/12/2026 21:05
 Ventas por medio:
 - Efectivo: $142.300
@@ -57,7 +63,7 @@ test('salud: los estados del Z, del resumen y de «Cierres» se ven y no desbord
   test.setTimeout(120_000)
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:' + (process.env.POS_E2E_PUERTO ?? '7171') })
   await abrirEmparejada(page, { saludReal: true })
-  await page.route('**/api/salud/avisos', (r) => r.fulfill({ json: { avisos: AVISOS } }))
+  await page.route('**/api/salud/avisos', (r) => r.fulfill({ json: { avisos: [...FALTA_DEL_TOPE, ...AVISOS] } }))
   await page.route('**/api/caja/cierres/*/resumen-diario', (r) => r.fulfill({ json: RESUMEN }))
   // Turno nuevo: con las ventas de otras specs del mismo backend la previa crece y las medidas dejan de ser las del dibujo.
   await cerrarTurnoPorAPI(page)
