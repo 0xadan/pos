@@ -213,6 +213,81 @@ for (const c of [
   })
 }
 
+// RF-92, RF-93, CP-77 (T-NUE-106, I5): crear o elegir un grupo desde la ficha de un producto con «costo + IVA» conserva
+// el costo sin impuestos y su IVA; solo pregunta por el grupo si además se cambió el costo.
+test('grupo de precio desde la ficha: conserva el IVA del costo y no pregunta de más', async ({ page }) => {
+  await abrirEmparejada(page)
+  const azar = alAzar()
+  const categorias = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
+  const crear = async (nombre: string, neto: number, final: number, precio: number) => {
+    const r = await page.request.post('/api/productos', con({
+      referencia: null, nombre, marca: null, categoria_id: categorias.find((x) => x.nombre === 'General')!.id, proveedor_id: null, tipo: 'NORMAL', codigo_generico: null, plu: null,
+      costo_centavos: final, precio_venta_centavos: precio, precio_kg_centavos: null, margen_estimado_pb: null,
+      costo_neto_centavos: neto, costo_iva_pb: 2100, costo_otros_impuestos_pb: 0,
+    }))
+    expect(r.status(), await r.text()).toBe(201)
+    const id = ((await r.json()) as { id: number }).id
+    idsAlta.push(id)
+    return id
+  }
+  const guardado = async (id: number) => {
+    const p = (await (await page.request.get(`/api/productos/${id}`)).json()) as { costo_neto_centavos: number | null; costo_iva_pb: number | null; costo_centavos: number; precio_venta_centavos: number; grupo_precio: { nombre: string } | null }
+    return [p.grupo_precio?.nombre ?? null, p.costo_neto_centavos, p.costo_iva_pb, p.costo_centavos, p.precio_venta_centavos]
+  }
+  const abrir = async (id: number, nombre: string) => {
+    await page.goto(`/#/productos/${id}`)
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(nombre)
+    await expect(costoFinal(page)).toContainText('Ganás')
+  }
+  const elegirNuevo = async (grupo: string) => {
+    await page.getByTestId('grupo-nuevo-boton').click()
+    await page.getByTestId('grupo-crear-nuevo').click()
+    await page.getByLabel('Nombre del grupo nuevo').fill(grupo)
+    await page.getByTestId('grupo-crear-y-sumar').click()
+    await expect(page.getByTestId('modal-elegir-grupo')).toHaveCount(0)
+  }
+  const confirmar = page.getByTestId('modal-confirmar-grupo')
+  const listo = page.getByText('Cambios guardados.')
+
+  // Crear el grupo sin tocar el costo.
+  const a = await crear(`Gaseosa A ${azar}`, 100_000, 121_000, 165_000)
+  await abrir(a, `Gaseosa A ${azar}`)
+  await elegirNuevo(`Grupo A ${azar}`)
+  await guardar(page).click()
+  await expect(listo.or(confirmar)).toBeVisible()
+  await expect(confirmar).toHaveCount(0)
+  expect(await guardado(a)).toEqual([`Grupo A ${azar}`, 100_000, 2100, 121_000, 165_000])
+  await expect(page.locator('#prod-costo')).toHaveValue('1.000')
+  await expect(costoFinal(page)).toContainText('$1.210')
+
+  // Elegir un grupo que ya existe: con el mismo costo conserva el suyo sin impuestos; con otro, toma el final del grupo.
+  for (const x of [
+    { letra: 'B', neto: 100_000, final: 121_000, precio: 165_000, queda: [100_000, 2100] },
+    { letra: 'D', neto: 50_000, final: 60_500, precio: 80_000, queda: [null, null] },
+  ]) {
+    const id = await crear(`Gaseosa ${x.letra} ${azar}`, x.neto, x.final, x.precio)
+    await abrir(id, `Gaseosa ${x.letra} ${azar}`)
+    await page.getByTestId('grupo-buscar').selectOption({ label: `Grupo A ${azar}` })
+    await guardar(page).click()
+    await expect(listo.or(confirmar)).toBeVisible()
+    await expect(confirmar).toHaveCount(0)
+    expect(await guardado(id)).toEqual([`Grupo A ${azar}`, ...x.queda, 121_000, 165_000])
+    await expect(costoFinal(page)).toContainText('$1.210')
+  }
+
+  // Con un costo recién escrito sí pregunta, y guarda ese costo con su IVA y el precio que sale de él ($2.420 + 50 %).
+  const c = await crear(`Gaseosa C ${azar}`, 100_000, 121_000, 181_500)
+  await abrir(c, `Gaseosa C ${azar}`)
+  await expect(page.locator('#prod-margen-calculo')).toHaveValue('50')
+  await elegirNuevo(`Grupo C ${azar}`)
+  await page.locator('#prod-costo').fill('2000')
+  await page.locator('#prod-costo').press('Enter')
+  await expect(confirmar).toBeVisible()
+  await page.getByTestId('cambiar-grupo').click()
+  await expect(listo).toBeVisible()
+  expect(await guardado(c)).toEqual([`Grupo C ${azar}`, 200_000, 2100, 242_000, 363_000])
+})
+
 // RN-21: el Cajero ve la ficha de solo lectura, sin costos y sin «Sumar impuestos».
 test('costo con impuestos: el Cajero no ve el selector ni el costo', async ({ page }) => {
   await abrirEmparejada(page)

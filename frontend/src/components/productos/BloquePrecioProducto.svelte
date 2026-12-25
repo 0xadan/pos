@@ -221,7 +221,7 @@
 
   /**
    * Tras guardar. `conservar`: la ficha del producto ya recargó el costo sin impuestos y sus etiquetas, así que no se
-   * destildan, el precio no se toca y se vuelve a pedir el costo final; sin él (grupo de precio, alta desde la compra)
+   * destildan, el precio no se toca y se vuelve a pedir el costo final; sin él (grupo elegido en el alta, alta desde la compra)
    * el campo Costo pasa a ser el final y no queda nada tildado.
    */
   export function reiniciar(conservar = false): void {
