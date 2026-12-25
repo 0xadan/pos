@@ -15,7 +15,9 @@
   } from '../lib/dinero'
   import {
     ATAJOS_PESO,
-    entradaGramosDesdeTexto,
+    AVISO_GRAMOS_ENTEROS,
+    avisoGramos,
+    editarGramos,
     formatearGramos,
     formatearGramosEntrada,
   } from '../lib/atajosValores'
@@ -61,7 +63,7 @@
   let campoGramos: HTMLInputElement | undefined = $state()
   let campoImporte: HTMLInputElement | undefined = $state()
   let pestana = $state<Pestana>('peso')
-  /** Entradas canónicas: gramos en dígitos ("1250") e importe en pesos ("3000", "1250,5"). */
+  /** Entradas canónicas: gramos en dígitos ("1250"; «1,5» queda así y no vale) e importe en pesos ("3000", "1250,5"). */
   let textoGramos = $state('')
   let textoImporte = $state('')
   let marcaPunto = $state<string | null>(null)
@@ -114,7 +116,7 @@
   function ponerGramos(entrada: string): void {
     textoGramos = entrada
     ultimoEditado = 'gramos'
-    errorLocal = null
+    errorLocal = avisoGramos(entrada)
     onEditar()
     const g = parsearGramosEnteros(entrada)
     textoImporte = g === null || !precioKgValido ? '' : centavosAEntrada(importeLinea(producto.precioKgCentavos, g))
@@ -161,7 +163,7 @@
 
   function alEditarGramos(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
-    const entrada = entradaGramosDesdeTexto(el.value)
+    const entrada = editarGramos(el.value, ev as InputEvent, textoGramos)
     if (!intentarRestaurarTrasRafaga('gramos', entrada, ev)) ponerGramos(entrada)
     el.value = formatearGramosEntrada(textoGramos)
   }
@@ -209,7 +211,7 @@
     if (ultimoEditado === 'gramos') {
       const g = parsearGramosEnteros(textoGramos)
       if (g === null) {
-        errorLocal = 'Ingresá un peso entero entre 1 g y 1.000.000 g.'
+        errorLocal = /[.,]/.test(textoGramos) ? AVISO_GRAMOS_ENTEROS : 'Ingresá un peso entero entre 1 g y 1.000.000 g.'
         return
       }
       errorLocal = null

@@ -8,6 +8,7 @@ import {
 } from './ayudas'
 
 const PLU = 187
+const PLU_GRAMOS = 188
 
 async function cajaLista(page: Page): Promise<Locator> {
   await abrirEmparejada(page)
@@ -218,4 +219,36 @@ test('ficha del cliente y pago de la agenda: el punto del numérico es la coma',
   await page.getByTestId('agenda-anotar').click()
   const p = page.getByTestId('modal-pago-nuevo')
   await probarCampo(p, p.getByLabel('Importe'), '$')
+})
+
+// RF-29, RN-06 (auditoría 2026-12-25, I2): un kilo y medio escrito «1,5» no entra como 15 gramos.
+test('pesable: «1,5», «1.5» y «125,5» en Gramos avisan y no agregan; «1.250» son 1.250 g', async ({ page }) => {
+  const codigo = await cajaLista(page)
+  const id = await asegurarProducto(page, { nombre: 'Jamón gramos con coma', tipo: 'PESABLE', categoria: 'Fiambrería', plu: PLU_GRAMOS, precioKgCentavos: 1_200_000 })
+  await teclearHumano(codigo, String(PLU_GRAMOS))
+  await page.keyboard.press('Enter')
+  const d = page.getByTestId('modal-pesable')
+  const gramos = d.getByLabel('Gramos')
+  const vista = d.getByTestId('vista-previa-pesable')
+  await expect(gramos).toBeFocused()
+  for (const texto of ['1,5', '1.5', '125,5']) {
+    await gramos.fill('')
+    await teclearHumano(gramos, texto)
+    await expect(gramos).toHaveValue(texto)
+    await expect(vista).toHaveText('—')
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press('Enter')
+    await expect(d.getByRole('alert')).toHaveText('Escribí los gramos enteros: un kilo y medio son 1500.')
+    await expect(d).toBeVisible()
+  }
+  await gramos.fill('')
+  await teclearHumano(gramos, '1.250')
+  await expect(d.getByRole('alert')).toHaveCount(0)
+  await expect(vista).toHaveText('$15.000')
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('Enter')
+  await expect(d).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$15.000')
+  await limpiarTicketSiExiste(page)
+  await page.request.post(`/api/productos/${id}/baja`, { headers: { Origin: ORIGEN } })
 })
