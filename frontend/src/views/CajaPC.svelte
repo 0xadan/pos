@@ -52,6 +52,7 @@
   import ModalOperador from '../components/caja/ModalOperador.svelte'
   import ModalNotas from '../components/caja/ModalNotas.svelte'
   import ModalAvisos from '../components/salud/ModalAvisos.svelte'
+  import { avisoRetiro } from '../stores/avisoRetiro.svelte'
   import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
@@ -558,6 +559,15 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   $effect(() => {
     saludCaja.alCambiarTurno(turno.estado.carga === 'abierto' ? (turno.estado.turno?.id ?? null) : null)
   })
+
+  // «Conviene hacer un retiro.» (RF-20, propuesta 0135): se pregunta al abrir la caja, cuando entra el Dueño, al cerrarse
+  // una ventana (cobrar, retirar, pagar: todo lo que mueve efectivo pasa por una) y al cambiar la configuración.
+  $effect(() => {
+    void avisos.configuracion
+    const c = { turnoId: conTurno ? (turno.estado.turno?.id ?? null) : null, dueno: operador.duenoVerificado, ocupada: modales.abierto }
+    untrack(() => avisoRetiro.actualizar(c))
+  })
+  onDestroy(() => avisoRetiro.actualizar({ turnoId: null, dueno: false, ocupada: false }))
 
   // Al volver la conexión en vivo se releen los features y lo que no cargó.
   let conexionPrevia = conexion.estado
@@ -1218,6 +1228,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       avisoBueno={modales.avisoBueno}
       sinPermiso={operador.estado.sinPermiso}
       nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
+      convieneRetiro={avisoRetiro.visible && conTurno && operador.duenoVerificado && !cobroOcupado}
+      onHacerRetiro={() => modales.abrirModalCaja('retiro')}
+      onCerrarRetiro={() => { avisoRetiro.cerrar(); enfocarCampo() }}
       avisosSalud={saludCaja.avisos}
       onVerAvisosSalud={() => modales.abrirAvisosSalud()}
       onCerrarSalud={() => { saludCaja.descartar(); enfocarCampo() }}

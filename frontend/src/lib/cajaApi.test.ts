@@ -471,3 +471,12 @@ describe('cajaApi: listarCierres y reimprimirCierre (F6)', () => {
     expect(llamadas).toHaveLength(0)
   })
 })
+
+// RF-20 (propuesta 0135, T-NUE-130): el aviso de retiro es sí o no; cualquier otra cosa no avisa.
+describe('cajaApi: conviene un retiro', () => {
+  it.each([[{ avisar: true }, true], [{ avisar: false }, false], [{}, false], [{ avisar: 1 }, false]])('%j → %s', async (cuerpo, quiero) => {
+    const f = vi.fn(async () => new Response(JSON.stringify(cuerpo), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    expect(await crearClienteCaja(crearApi({ fetch: f as unknown as typeof fetch })).convieneRetiro()).toBe(quiero)
+    expect(f).toHaveBeenCalledWith('/api/caja/turno/aviso-retiro', expect.objectContaining({ method: 'GET' }))
+  })
+})

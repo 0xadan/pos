@@ -3,7 +3,7 @@
 //
 // Contrato (función pura, sin DOM ni stores) que asumen estas pruebas:
 //
-//   export type TipoAviso = 'qr' | 'codigo' | 'ticket' | 'impresora' | 'cuenta' | 'cuotas' | 'tope' | 'reimpresion' | 'informativo' | 'nota'  // T-PC4-08: 'nota' último
+//   export type TipoAviso = 'qr' | 'codigo' | 'ticket' | 'impresora' | 'cuenta' | 'cuotas' | 'tope' | 'reimpresion' | 'informativo' | 'nota' | 'retiro'  // T-NUE-130: 'retiro' último
 //   export const PRIORIDAD_AVISOS: readonly TipoAviso[]
 //     // de mayor a menor: QR > error de código > ticket sin cobrar > impresora > cuenta > cuotas > tope > reimpresión > informativos
 //   export function prioridadAviso(tipo: TipoAviso): number          // 0 = la más alta
@@ -17,8 +17,8 @@ import { PRIORIDAD_AVISOS, avisoPrioritario, ordenarAvisos, prioridadAviso, type
 const aviso = (tipo: TipoAviso, id: string = tipo) => ({ tipo, id })
 
 describe('avisosCaja: prioridad de la banda', () => {
-  it('el orden es QR > error de código > ticket sin cobrar > impresora > cuenta (I10) > cuotas distintas (T-NUE-131) > tope > reimpresión > informativos > nota (T-PC4-08, RF-91)', () => {
-    expect(PRIORIDAD_AVISOS).toEqual(['qr', 'codigo', 'ticket', 'impresora', 'cuenta', 'cuotas', 'tope', 'reimpresion', 'informativo', 'nota'])
+  it('el orden es QR > error de código > ticket sin cobrar > impresora > cuenta (I10) > cuotas distintas (T-NUE-131) > tope > reimpresión > informativos > nota (T-PC4-08, RF-91) > retiro (T-NUE-130, RF-20)', () => {
+    expect(PRIORIDAD_AVISOS).toEqual(['qr', 'codigo', 'ticket', 'impresora', 'cuenta', 'cuotas', 'tope', 'reimpresion', 'informativo', 'nota', 'retiro'])
   })
 
   it('prioridadAviso: 0 es la más alta y crece en el orden de la lista', () => {
@@ -57,7 +57,7 @@ describe('avisosCaja: prioridad de la banda', () => {
   })
 })
 
-describe('avisosCaja: la nota del turno es la última (T-PC4-08, RF-91 CP-72)', () => {
+describe('avisosCaja: la nota del turno va después de los demás avisos (T-PC4-08, RF-91 CP-72)', () => {
   it.each(['qr', 'codigo', 'impresora', 'tope', 'reimpresion', 'informativo'] as const)('%s tapa a la nota en cualquier orden', (tipo) => {
     expect(avisoPrioritario([aviso('nota'), aviso(tipo)])?.tipo).toBe(tipo)
     expect(avisoPrioritario([aviso(tipo), aviso('nota')])?.tipo).toBe(tipo)

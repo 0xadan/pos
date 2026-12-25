@@ -310,6 +310,18 @@
     untrack(() => void recargarCuentas().catch((e: unknown) => (errorGeneral = mensajeDe(e))))
   })
 
+  // El aviso de retiro llega solo al Dueño verificado (RF-20): al entrar o salir se vuelve a leer la configuración.
+  let quienVe = ''
+  $effect(() => {
+    const quien = `${operador.estado.usuarioId}:${operador.duenoVerificado}`
+    if (quien === quienVe) return
+    quienVe = quien
+    // La primera lectura es la de onMount. Sin conexión no se avisa: al volver se lee de nuevo.
+    untrack(() => {
+      if (config !== null) void recargar().catch(() => undefined)
+    })
+  })
+
   // Al entrar a «Backup» el Dueño trae el estado de la frase (RNF-04).
   $effect(() => {
     if (seccion === 'backup' && operador.estado.rol === 'DUENO') untrack(() => void cargarFrase())
@@ -373,7 +385,7 @@
                 {recargar}
               >
                 {#snippet pie()}
-                  {#if config}<FlagsCaja bind:this={llavesCaja} flags={config.flags} />{/if}
+                  {#if config}<FlagsCaja bind:this={llavesCaja} flags={config.flags} duenoVerificado={operador.duenoVerificado} />{/if}
                 {/snippet}
               </Atajos>
             {/if}

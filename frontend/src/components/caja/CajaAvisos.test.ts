@@ -58,3 +58,45 @@ describe('CajaAvisos: transferencia de un ticket en espera', () => {
     for (const h of [uno, dos]) for (const b of h.match(/<button[^>]*>/g) ?? []) expect(b).toContain('tabindex="-1"')
   })
 })
+
+// RF-20, HU-18, RN-15 (T-NUE-130, propuesta 0135, lámina 0135-1).
+describe('CajaAvisos: conviene hacer un retiro', () => {
+  const con = (props: object): string =>
+    render(CajaAvisos, {
+      props: {
+        modalAbierto: false, codigoInexistente: null, avisosImpresora: { ticket: null, cajon: null, caja: null },
+        qrPagados: [], qrSinVenta: [], qrNoCobrado: null, resumenTope: null, turnoId: 1, mensajeReimpresion: null, avisoCaja: null,
+        onCrearProducto: nada, onDescartarCodigo: nada, onCerrarImpresora: nada, onEntendidoQR: nada, onCerrarNoCobrado: nada, onCerrarAvisoCaja: nada,
+        ...props,
+      },
+    }).body
+
+  it('va en azul, sin cifras, con su botón y la X; no suena ni toma el foco', () => {
+    const h = con({ convieneRetiro: true })
+    expect(h).toContain('data-testid="aviso-retiro" data-tono="info"')
+    expect(h).toContain('Conviene hacer un retiro.')
+    expect(h).toMatch(/>Hacer un retiro</)
+    expect(h).toContain('Cerrar aviso')
+    expect(h).not.toContain('$')
+    expect(h).not.toContain('role="alert"')
+    for (const b of h.match(/<button[^>]*>/g) ?? []) expect(b).toContain('tabindex="-1"')
+  })
+
+  it('sin aviso no hay banda', () => {
+    expect(con({})).not.toContain('banda-avisos')
+  })
+
+  it('con otro aviso queda en «Ver 1 aviso más»', () => {
+    const h = con({ convieneRetiro: true, avisoCaja: 'Cajón abierto.' })
+    expect(h).toContain('data-testid="aviso-caja"')
+    expect(h).not.toContain('Conviene hacer un retiro.')
+    expect(h).toContain('Ver 1 aviso más')
+  })
+
+  it('no tapa un aviso del sistema (RF-75): también queda detrás', () => {
+    const h = con({ convieneRetiro: true, avisosSalud: [{ codigo: 'BACKUP_FALLIDO', nivel: 'grave', texto: 'Falló la copia.', datos: {} }] })
+    expect(h).toContain('Falló la copia.')
+    expect(h).not.toContain('Conviene hacer un retiro.')
+    expect(h).toContain('Ver 1 aviso más')
+  })
+})
