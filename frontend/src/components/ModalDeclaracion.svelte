@@ -10,6 +10,7 @@
   // al conteo. Antes de cerrar se ven las facturas de cobros de Mercado Pago que salen con el cierre (RN-23, ADR
   // 0114); si esa vista falla se avisa y se puede cerrar igual. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar». Al cerrar queda
   // «Turno cerrado»; «Listo», la ✕, Esc o Enter avisan a la caja.
+  // Si se sale del Z sin cerrar, lo escrito queda para volver en el mismo turno (stores/conteoCierre.ts).
   // Modo MODAL (el lector se ignora).
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
@@ -24,8 +25,10 @@
   import { lineaAvisosCierre, principal } from '../lib/salud'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { conteoCierre } from '../stores/conteoCierre'
   import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
+  import { turno } from '../stores/turno.svelte'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
@@ -221,7 +224,17 @@
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     tabla?.enfocarFila(0)
+    const turnoId = modo === 'cierre_z' ? (turno.estado.turno?.id ?? null) : null
+    const borrador = turnoId === null ? null : conteoCierre.recuperar(turnoId)
+    if (borrador !== null) {
+      ;({ soloTotal, textos, textoTotal, nota, lotesAbiertos } = borrador)
+      lotesEstado = borrador.lotes
+      void tick().then(() => enfocarConteo(0))
+    }
     return () => {
+      if (turnoId !== null && resultado === null) {
+        conteoCierre.guardar(turnoId, $state.snapshot({ soloTotal, textos, textoTotal, nota, lotes: lotesEstado, lotesAbiertos }))
+      }
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -411,6 +424,7 @@
           ? caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle())
           : caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle(), nota))
       resultado = r
+      conteoCierre.limpiar()
       paso = 'cerrado'
       hijo = null
     } catch (e) {
