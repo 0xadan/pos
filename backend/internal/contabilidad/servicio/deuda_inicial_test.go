@@ -129,11 +129,12 @@ func TestCorregirDeudaInicial_ClienteCreadoSinDeuda(t *testing.T) {
 }
 
 // CP-81: el ajuste baja solo la deuda inicial aunque la compra sea más vieja, y la compra sigue entera para facturar.
+// RF-86: la compra de hace 70 días también sigue entera en la antigüedad, vencida.
 func TestCorregirDeudaInicial_CP81(t *testing.T) {
 	e := conInicial(t, 5_000_000)
-	compra := e.cargo(300_000, false, -time.Hour)
+	compra := e.cargo(300_000, false, -70*24*time.Hour)
 	r := e.corregir(5_000_000, 500_000)
-	e.cierran(800_000)
+	exigirTramos(t, e.cierran(800_000).Antiguedad, 500_000, 0, 300_000, 300_000, 70)
 	exigirImputaciones(t, e.imputaciones(), []imput{{r.Movimiento.ID, e.inicial(), 4_500_000, false}})
 	e.avanzar()
 	if c := e.cobrar(e.qr(800_000)); c.FacturableCentavos != 300_000 || !e.facturado(compra) {
