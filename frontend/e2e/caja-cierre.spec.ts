@@ -512,6 +512,70 @@ test('cierre: un retiro o pago a proveedor con la respuesta perdida no se regist
   expect(claves[4]).toBe(claves[3])
 })
 
+// RF-50 RN-22 (M6, ADR 0019): el pago de la agenda elegido no se pierde aunque la lista no cargue al reabrir, y el aviso
+// del pago sin respuesta es solo de su proveedor.
+test('cierre: el pago a proveedor sin respuesta conserva su pago de la agenda y no se confunde con otro proveedor', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 20_000_000)
+  const marca = randomUUID().slice(0, 8)
+  const [nombreA, nombreB] = [`Agenda cortada ${marca}`, `Otro proveedor ${marca}`]
+  const idA = await asegurarProveedor(page, nombreA)
+  await asegurarProveedor(page, nombreB)
+  const alta = await page.request.post('/api/pagos-pendientes', {
+    headers: { Origin: ORIGEN },
+    data: { clave_solicitud: randomUUID(), proveedor_id: idA, concepto: `Boleta ${marca}`, monto_centavos: 5_000_000, vence: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10), aceptar_repetido: true },
+  })
+  expect(alta.status(), await alta.text()).toBe(201)
+  const pagoId = ((await alta.json()) as { id: number }).id
+
+  const y = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
+  const elegirProveedor = async (nombre: string) => {
+    await y.getByLabel('Buscar proveedor').fill(nombre)
+    await y.getByTestId('proveedor-fila').filter({ hasText: nombre }).click()
+    await expect(y.getByTestId('proveedor-elegido')).toHaveText(nombre)
+  }
+  await elegirProveedor(nombreA)
+  await y.getByTestId('pago-de-agenda').filter({ hasText: `Boleta ${marca}` }).click()
+  await page.route('**' + RUTA_MOVIMIENTOS, async (ruta) => {
+    await ruta.fetch()
+    await ruta.abort()
+  }, { times: 1 })
+  await y.getByTestId('proveedor-confirmar').click()
+  await expect(y.getByTestId('proveedor-incierto')).toContainText('el pago de $50.000')
+  await page.keyboard.press('Escape')
+  await expect(y).toHaveCount(0)
+
+  // Reabre con el servidor todavía caído: ni la agenda ni el reintento responden.
+  const caido = (url: URL) => url.pathname === '/api/pagos-pendientes' || url.pathname === RUTA_MOVIMIENTOS
+  await page.route(caido, (ruta) => ruta.abort())
+  await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
+  await expect(y.getByTestId('proveedor-elegido')).toHaveText(nombreA)
+  const confirmar = y.getByTestId('proveedor-confirmar')
+  await confirmar.click()
+  await expect(y.getByTestId('proveedor-incierto')).toContainText('Reintentá: no se registra dos veces.')
+
+  // Con otro proveedor el aviso nombra al del pago sin respuesta y el botón no habla de reintentar.
+  await y.getByRole('button', { name: `Cambiar proveedor: ${nombreA}` }).click()
+  await elegirProveedor(nombreB)
+  await expect(y.getByTestId('proveedor-incierto')).toHaveText(
+    `No sabemos si se registró el pago de $50.000 a ${nombreA}. Para saberlo, volvé a elegir ese proveedor y reintentá.`,
+  )
+  await expect(confirmar).toHaveText('Registrar el pago')
+  await y.getByRole('button', { name: `Cambiar proveedor: ${nombreB}` }).click()
+  await elegirProveedor(nombreA)
+  await expect(confirmar).toHaveText('Reintentar')
+
+  // Vuelve el servidor: el pago ya estaba, no se anota otro y la agenda queda pagada.
+  await page.unroute(caido)
+  await confirmar.click()
+  await expect(y.getByTestId('proveedor-ya-registrado')).toContainText('Ya se había registrado: $50.000')
+  await page.keyboard.press('Enter')
+  await expect(y).toHaveCount(0)
+  expect(await esperadoAPI(page)).toBe(15_000_000)
+  const pagos = (await (await page.request.get(`/api/pagos-pendientes?estado=PAGADO&proveedor_id=${idA}`)).json()) as Array<{ id: number; estado: string }>
+  expect(pagos.find((p) => p.id === pagoId)?.estado).toBe('PAGADO')
+})
+
 // CP-15 (retiro) + @PC-1 HU-06 parcial: R $50.000 → el esperado baja $50.000
 // (RN-22), abre el cajón e imprime «RETIRO DE CAJA»; F2 lo refleja y el Z cierra
 // con «Sin diferencia».

@@ -130,3 +130,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0119 | La factura automática de los cobros recibidos sale al Cierre Z (RF-20, RF-81, RN-23) | aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |
 | 0120 | No facturar dos veces al anotar el pago después, y avisos de «Facturar» (RF-20, RF-81, RN-23) | aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |
 | 0121 | Aclaraciones de las facturas de cobros recibidos: una sola definición de las dudas, 5 días, pausa, auditoría y escenario del Cierre Z (RN-23, 7.4, HU-08, CP-48) | aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |
+| 0137 | Clave por envío en los movimientos de caja (7.2) | propuesta (2026-12-25) | T-NUE-111 |

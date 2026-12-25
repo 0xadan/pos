@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorApi } from './api'
 import type { MovimientoCaja, PedidoMovimiento } from './cajaApi'
 import { ErrorNoGuardado, type AlmacenPendiente } from './cobroCuentaPendiente'
-import { enviarMovimiento, ErrorMovimientoIncierto, movimientoPendiente, textoIncierto, textoYaRegistrado } from './movimientoPendiente'
+import { enviarMovimiento, ErrorMovimientoIncierto, movimientoPendiente, textoIncierto, textoInciertoDeOtro, textoYaRegistrado } from './movimientoPendiente'
 
 class Almacen implements AlmacenPendiente {
   datos = new Map<string, string>()
@@ -79,6 +79,14 @@ describe('enviarMovimiento', () => {
     expect(movimientoPendiente('RETIRO', a)?.clave).toBe(caja.pedidos[0].claveSolicitud)
   })
 
+  it('un reintento con otros datos que no llegó a la caja no pisa lo que quedó sin respuesta', async () => {
+    const a = new Almacen()
+    const caja = cajaCon(corte(), new ErrorApi('sin_sesion', 'x', 401))
+    await expect(enviarMovimiento(caja, retiro, form, a)).rejects.toBeInstanceOf(ErrorMovimientoIncierto)
+    await expect(enviarMovimiento(caja, { ...retiro, montoCentavos: 1 }, { monto: '0,01' }, a)).rejects.toBeInstanceOf(ErrorApi)
+    expect(movimientoPendiente('RETIRO', a)).toEqual({ clave: caja.pedidos[0].claveSolicitud, montoCentavos: 5_000_000, formulario: form })
+  })
+
   it('si no puede guardar la clave no manda nada; un pendiente ilegible se ignora', async () => {
     const caja = cajaCon(MOV)
     await expect(enviarMovimiento(caja, retiro, form, null)).rejects.toBeInstanceOf(ErrorNoGuardado)
@@ -92,6 +100,9 @@ describe('enviarMovimiento', () => {
 
   it('textos', () => {
     expect(textoIncierto('RETIRO', 5_000_000)).toBe('No sabemos si se registró el retiro de $50.000. Reintentá: no se registra dos veces.')
+    expect(textoInciertoDeOtro('Sur', 5_000_000)).toBe(
+      'No sabemos si se registró el pago de $50.000 a Sur. Para saberlo, volvé a elegir ese proveedor y reintentá.',
+    )
     expect(textoYaRegistrado(MOV)).toMatch(/^Ya se había registrado: \$50\.000, .*10:32.*\. No se registró otra vez\.$/)
   })
 

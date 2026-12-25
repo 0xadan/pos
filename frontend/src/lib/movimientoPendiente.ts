@@ -75,6 +75,7 @@ export async function enviarMovimiento<F>(
     const sinEntrar = e instanceof ErrorApi && (e.estado === 401 || e.estado === 403 || e.estado === 429)
     if (sinEntrar) {
       if (previo === null) almacen.removeItem(llave)
+      else almacen.setItem(llave, JSON.stringify(previo))
       throw e
     }
     if (clasificarError(e, previo === null) === 'incierto') throw new ErrorMovimientoIncierto()
@@ -88,6 +89,11 @@ const NOMBRES: Record<Tipo, string> = { RETIRO: 'el retiro', INGRESO: 'el ingres
 /** «No sabemos si se registró el retiro de $50.000. Reintentá: no se registra dos veces.» */
 export function textoIncierto(tipo: Tipo, montoCentavos: number): string {
   return `No sabemos si se registró ${NOMBRES[tipo]} de ${formatearPantalla(montoCentavos)}. Reintentá: no se registra dos veces.`
+}
+
+/** El pago sin respuesta es de otro proveedor que el elegido ahora: se lo nombra. */
+export function textoInciertoDeOtro(proveedor: string, montoCentavos: number): string {
+  return `No sabemos si se registró el pago de ${formatearPantalla(montoCentavos)} a ${proveedor}. Para saberlo, volvé a elegir ese proveedor y reintentá.`
 }
 
 /** El reintento encontró el movimiento ya registrado: no se anotó otro. */
