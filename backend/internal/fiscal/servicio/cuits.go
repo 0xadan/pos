@@ -122,8 +122,9 @@ func camposCambiados(a, b dominio.DatosFiscalesCuit) []string {
 }
 
 // GuardarDatos guarda los datos fiscales con PIN del Dueño y auditoría
-// (detalle {accion:"datos_fiscales", campos:[...]}). Si nada cambió, no escribe.
-func (s *Servicio) GuardarDatos(ctx context.Context, cuit string, d dominio.DatosFiscalesCuit, pin registro.Secreto) (dominio.CuitFiscal, error) {
+// (detalle {accion:"datos_fiscales", campos:[...]}). Si nada cambió, no escribe. Cargar el punto de venta que faltaba con
+// facturas en espera pide confirmarAtrasadas (*AtrasadasSinConfirmar).
+func (s *Servicio) GuardarDatos(ctx context.Context, cuit string, d dominio.DatosFiscalesCuit, pin registro.Secreto, confirmarAtrasadas bool) (dominio.CuitFiscal, error) {
 	d.Domicilio = strings.TrimSpace(d.Domicilio)
 	d.IIBB = strings.TrimSpace(d.IIBB)
 	d.InicioActividades = strings.TrimSpace(d.InicioActividades)
@@ -149,12 +150,16 @@ func (s *Servicio) GuardarDatos(ctx context.Context, cuit string, d dominio.Dato
 			res = antes
 			return nil
 		}
+		detalle := map[string]any{"cuit": cuit, "accion": "datos_fiscales", "campos": campos}
+		if antes.PuntoVenta == nil && d.PuntoVenta != nil {
+			if err := s.confirmarAtrasadas(ctx, tx, cuit, confirmarAtrasadas, detalle); err != nil {
+				return err
+			}
+		}
 		if err := s.repo.GuardarDatos(ctx, tx, cuit, d, s.ahora()); err != nil {
 			return err
 		}
-		if err := s.auditar(ctx, tx, disp, operadorID, duenoID, map[string]any{
-			"cuit": cuit, "accion": "datos_fiscales", "campos": campos,
-		}); err != nil {
+		if err := s.auditar(ctx, tx, disp, operadorID, duenoID, detalle); err != nil {
 			return err
 		}
 		res, err = s.leer(ctx, tx, cuit)
@@ -164,8 +169,9 @@ func (s *Servicio) GuardarDatos(ctx context.Context, cuit string, d dominio.Dato
 }
 
 // CargarCertificado valida y guarda el par (rechaza CUIT de baja) con PIN y
-// auditoría (detalle {accion:"certificado_cargado", huella_sha256, vence, reemplazo}).
-func (s *Servicio) CargarCertificado(ctx context.Context, cuit string, certPEM []byte, clavePEM registro.Secreto, pin registro.Secreto) (dominio.CuitFiscal, error) {
+// auditoría (detalle {accion:"certificado_cargado", huella_sha256, vence, reemplazo}). Si el CUIT
+// no tenía uno vigente y hay facturas en espera, pide confirmarAtrasadas (*AtrasadasSinConfirmar).
+func (s *Servicio) CargarCertificado(ctx context.Context, cuit string, certPEM []byte, clavePEM registro.Secreto, pin registro.Secreto, confirmarAtrasadas bool) (dominio.CuitFiscal, error) {
 	actual, err := s.ObtenerFiscal(ctx, cuit)
 	if err != nil {
 		return dominio.CuitFiscal{}, err
@@ -190,13 +196,20 @@ func (s *Servicio) CargarCertificado(ctx context.Context, cuit string, certPEM [
 		if !antes.Activo {
 			return dominio.ErrCuitDeBaja
 		}
+		detalle := map[string]any{
+			"cuit": cuit, "accion": "certificado_cargado", "huella_sha256": par.HuellaSHA256,
+			"vence": db.Fecha(par.NotAfter), "reemplazo": !antes.CertVence.IsZero(),
+		}
+		// Sin punto de venta no sale nada todavía: pregunta quien lo cargue. Con un certificado vigente ya salían solas.
+		if antes.PuntoVenta != nil && !antes.CertVence.After(s.ahora()) {
+			if err := s.confirmarAtrasadas(ctx, tx, cuit, confirmarAtrasadas, detalle); err != nil {
+				return err
+			}
+		}
 		if err := s.repo.GuardarCertificado(ctx, tx, cuit, certPEM, clavePEM, par.NotAfter, s.ahora()); err != nil {
 			return err
 		}
-		if err := s.auditar(ctx, tx, disp, operadorID, duenoID, map[string]any{
-			"cuit": cuit, "accion": "certificado_cargado", "huella_sha256": par.HuellaSHA256,
-			"vence": db.Fecha(par.NotAfter), "reemplazo": !antes.CertVence.IsZero(),
-		}); err != nil {
+		if err := s.auditar(ctx, tx, disp, operadorID, duenoID, detalle); err != nil {
 			return err
 		}
 		res, err = s.leer(ctx, tx, cuit)

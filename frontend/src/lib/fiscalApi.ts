@@ -1,5 +1,5 @@
 // Cliente HTTP de los datos fiscales y certificados por CUIT (RF-09, RN-21).
-import type { Api } from './api'
+import { ErrorApi, type Api } from './api'
 
 export type EstadoCertificado = 'SIN_CERTIFICADO' | 'VIGENTE' | 'POR_VENCER' | 'VENCIDO'
 
@@ -39,10 +39,34 @@ export interface ResultadoProbar {
   entorno: string
 }
 
+/** Una factura que saldría sola al cargar el punto de venta o el certificado que faltaba. */
+export interface FacturaAtrasada {
+  ventaId: number | null
+  pagoId: number | null
+  cobrado: string
+  montoCentavos: number
+}
+
+export interface FacturasAtrasadas {
+  facturas: FacturaAtrasada[]
+  totalCentavos: number
+}
+
+/** El 409 `facturas_atrasadas`: hay que confirmarlas para guardar. null si es otro error. */
+export function facturasAtrasadasDe(e: unknown): FacturasAtrasadas | null {
+  if (!(e instanceof ErrorApi) || e.codigo !== 'facturas_atrasadas') return null
+  const d = e.detalle as { facturas: Array<{ venta_id: number | null; pago_id: number | null; cobrado: string; monto_centavos: number }>; total_centavos: number }
+  return {
+    facturas: d.facturas.map((f) => ({ ventaId: f.venta_id, pagoId: f.pago_id, cobrado: f.cobrado, montoCentavos: f.monto_centavos })),
+    totalCentavos: d.total_centavos,
+  }
+}
+
 export interface ClienteFiscal {
   listar(): Promise<ListaFiscal>
-  guardarDatos(cuit: string, datos: DatosFiscales, pin: string): Promise<void>
-  cargarCertificado(cuit: string, certPem: string, clavePem: string, pin: string): Promise<void>
+  /** `confirmarAtrasadas`: el Dueño ya vio las que van a salir (`facturasAtrasadasDe`). */
+  guardarDatos(cuit: string, datos: DatosFiscales, pin: string, confirmarAtrasadas?: boolean): Promise<void>
+  cargarCertificado(cuit: string, certPem: string, clavePem: string, pin: string, confirmarAtrasadas?: boolean): Promise<void>
   probar(cuit: string): Promise<ResultadoProbar>
   /** Rubros que el CUIT puede facturar (RF-54). Vacío = todos (T-PC3-05). */
   leerRubros(cuit: string): Promise<number[]>
@@ -90,7 +114,7 @@ export function crearClienteFiscal(api: Api): ClienteFiscal {
       const r = await api.pedir<{ entorno: string; cuits: FilaJson[] }>('GET', '/api/fiscal/cuits')
       return { entorno: r.entorno, cuits: r.cuits.map(aFila) }
     },
-    async guardarDatos(cuit, d, pin) {
+    async guardarDatos(cuit, d, pin, confirmarAtrasadas = false) {
       await api.pedir('PUT', base(cuit), {
         domicilio: d.domicilio,
         inicio_actividades: d.inicioActividades,
@@ -98,10 +122,11 @@ export function crearClienteFiscal(api: Api): ClienteFiscal {
         punto_venta: d.puntoVenta,
         categoria: d.categoria,
         pin,
+        ...(confirmarAtrasadas ? { confirmar_atrasadas: true } : {}),
       })
     },
-    async cargarCertificado(cuit, certPem, clavePem, pin) {
-      await api.pedir('POST', `${base(cuit)}/certificado`, { cert_pem: certPem, clave_pem: clavePem, pin })
+    async cargarCertificado(cuit, certPem, clavePem, pin, confirmarAtrasadas = false) {
+      await api.pedir('POST', `${base(cuit)}/certificado`, { cert_pem: certPem, clave_pem: clavePem, pin, ...(confirmarAtrasadas ? { confirmar_atrasadas: true } : {}) })
     },
     async probar(cuit) {
       const r = await api.pedir<ResultadoProbar>('POST', `${base(cuit)}/wsaa/probar`, {})

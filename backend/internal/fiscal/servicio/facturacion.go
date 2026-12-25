@@ -91,6 +91,8 @@ type plan struct {
 	// retenido: hay un pago que espera que se elija su transferencia; los demás se facturan igual.
 	retenido bool
 	sinPV    []string // CUIT del comercio a los que les falta el punto de venta (para el mensaje de la devolución)
+	// esperanPV: lo que se crearía si esos CUIT tuvieran punto de venta.
+	esperanPV []dominio.ComprobanteAPedir
 	// omitidos: pagos sin comprobante por falta de receptor sobre el tope de RN-09 (T-PC3-08, pendiente 2).
 	omitidos int
 }
@@ -329,6 +331,7 @@ func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos
 		if !pv.Valid {
 			p.faltaPV = true
 			p.sinPV = append(p.sinPV, c.CUIT)
+			p.esperanPV = append(p.esperanPV, c)
 			continue
 		}
 		p.crear = append(p.crear, pedidoConPV{ComprobanteAPedir: c, PuntoVenta: int(pv.Int64)})

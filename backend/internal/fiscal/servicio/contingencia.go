@@ -72,6 +72,11 @@ type RepoContingencia interface {
 	EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (ev EventoEmision, ok bool, err error)
 	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos, en espera o en ERROR.
 	EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
+	// PedidosFacturaAbiertos devuelve los pedidos de factura (venta, cobro de cuenta y cobro recibido) que el worker va a
+	// procesar, hayan corrido o no.
+	PedidosFacturaAbiertos(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
+	// FacturasPorSalir devuelve las facturas PendienteCAE del CUIT con su emisión abierta y sin detener.
+	FacturasPorSalir(ctx context.Context, q db.Ejecutor, cuit string) ([]FacturaAtrasada, error)
 	// Omitidos devuelve los VentaFacturacionPedida cerrados con omitido_receptor desde la fecha.
 	Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]FilaEvento, error)
 	// TopeDeComprobante es el tope de RN-09 congelado para el comprobante (nil = no se encontró).
