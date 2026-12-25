@@ -87,6 +87,20 @@ describe('saludCaja (RF-75)', () => {
       expect(s2.avisos).toEqual([])
     }
   })
+  it.each(['RELOJ_SIN_CONFIRMAR', 'TURNO_SIN_CERRAR'])('cerrar solo %s no tapa otro aviso que aparezca en el mismo turno', async (codigo) => {
+    let lista = [av(codigo)]
+    const { s, cliente, mem } = armar(async () => lista)
+    s.alCambiarTurno(1)
+    await asentar()
+    s.descartar()
+    expect(s.avisos).toEqual([])
+    // Se reinicia la PC con el mismo turno y ahora hay otro problema.
+    lista = [av('DISCO_CASI_LLENO')]
+    const s2 = crearEstadoSaludCaja(cliente, { almacen: () => ({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) }) })
+    s2.alCambiarTurno(1)
+    await asentar()
+    expect(s2.avisos.map((a) => a.codigo)).toEqual(['DISCO_CASI_LLENO'])
+  })
   it('la hora sin confirmar se vuelve a mirar cada minuto y se va sola al confirmarse (auditoría M122)', async () => {
     vi.useFakeTimers()
     try {

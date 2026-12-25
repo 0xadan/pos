@@ -8,6 +8,11 @@ export function avisosParaCaja(avisos: readonly Aviso[]): Aviso[] {
   return avisos.filter((a) => a.codigo !== 'PENDIENTE_CAE')
 }
 
+/** Los avisos del Cierre Z: sin el turno sin cerrar (ya se está cerrando) ni la hora sin confirmar (no la arregla el cierre). */
+export function avisosParaCierre(avisos: readonly Aviso[]): Aviso[] {
+  return avisos.filter((a) => a.codigo !== TURNO_SIN_CERRAR && a.codigo !== RELOJ_SIN_CONFIRMAR)
+}
+
 /** El aviso que se ve en la línea (el primero de la API, el más grave), o null. */
 export function principal(avisos: readonly Aviso[]): Aviso | null {
   return avisos[0] ?? null

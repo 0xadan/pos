@@ -59,11 +59,13 @@ export function crearEstadoSaludCaja(
       void version
       if (turnoId === null) return []
       const id = turnoId
-      if (!descartado(claveDescarteSalud(id))) return lista
-      return lista.filter(
-        (a) =>
-          (a.codigo === TURNO_SIN_CERRAR && !descartado(claveDescarteTurnoSinCerrar(id))) || (a.codigo === RELOJ_SIN_CONFIRMAR && !relojDescartado),
-      )
+      const general = descartado(claveDescarteSalud(id))
+      const sinCerrar = descartado(claveDescarteTurnoSinCerrar(id))
+      return lista.filter((a) => {
+        if (a.codigo === TURNO_SIN_CERRAR) return !sinCerrar
+        if (a.codigo === RELOJ_SIN_CONFIRMAR) return !relojDescartado
+        return !general
+      })
     },
     alCambiarTurno(id) {
       if (id === turnoId) return
@@ -87,7 +89,9 @@ export function crearEstadoSaludCaja(
       if (turnoId === null) return
       if (hayReloj()) relojDescartado = true
       try {
-        almacen()?.setItem(claveDescarteSalud(turnoId), '1')
+        // La ✕ general solo si había un aviso sin ✕ propia: si no, taparía uno que nadie vio.
+        const conGeneral = lista.some((a) => a.codigo !== TURNO_SIN_CERRAR && a.codigo !== RELOJ_SIN_CONFIRMAR)
+        if (conGeneral) almacen()?.setItem(claveDescarteSalud(turnoId), '1')
         if (lista.some((a) => a.codigo === TURNO_SIN_CERRAR)) almacen()?.setItem(claveDescarteTurnoSinCerrar(turnoId), '1')
       } catch {
         /* sin almacenamiento: la ✕ vale hasta recargar */

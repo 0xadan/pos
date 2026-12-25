@@ -1,7 +1,7 @@
 // RF-75 (avisos de salud en la caja y el Cierre Z), RF-58; @PC-4 HU-19. Decisiones del Dueño 1–3 de T-PC4-04:
 // «facturas trabadas» no va en la banda ni cuenta en «Ver los N»; una línea con el más grave (el primero de la API).
 import { describe, expect, it } from 'vitest'
-import { avisosParaCaja, claveDescarteSalud, iconoNivel, principal, textoVerLos } from './salud'
+import { avisosParaCaja, avisosParaCierre, claveDescarteSalud, iconoNivel, principal, textoVerLos } from './salud'
 import type { Aviso } from './saludApi'
 
 const av = (codigo: string, nivel: Aviso['nivel'] = 'advertencia'): Aviso => ({ codigo, nivel, texto: `texto ${codigo}`, datos: {} })
@@ -15,6 +15,13 @@ describe('avisosParaCaja', () => {
     const entrada = [av('PENDIENTE_CAE')]
     expect(avisosParaCaja(entrada)).toEqual([])
     expect(entrada).toHaveLength(1)
+  })
+})
+
+describe('avisosParaCierre', () => {
+  it('en el Cierre Z no van el turno sin cerrar ni la hora sin confirmar; las facturas trabadas sí (auditoría I45, M122)', () => {
+    const r = avisosParaCierre([av('RELOJ_SIN_CONFIRMAR', 'grave'), av('PENDIENTE_CAE'), av('TURNO_SIN_CERRAR'), av('DISCO_CASI_LLENO')])
+    expect(r.map((a) => a.codigo)).toEqual(['PENDIENTE_CAE', 'DISCO_CASI_LLENO'])
   })
 })
 

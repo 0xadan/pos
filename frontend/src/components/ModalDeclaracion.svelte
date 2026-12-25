@@ -22,7 +22,7 @@
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { textoDesdeApertura } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
-  import { lineaAvisosCierre, principal } from '../lib/salud'
+  import { avisosParaCierre, lineaAvisosCierre, principal } from '../lib/salud'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { operador } from '../stores/operador.svelte'
@@ -259,10 +259,10 @@
     }
   }
 
-  /** Avisos de salud de la previa del Z (el mismo cálculo del backend). Si falla, no se muestra la línea. */
+  /** Avisos de salud de la previa del Z (los de la caja menos los que no van al cerrar). Si falla, no se muestra la línea. */
   async function cargarAvisos(): Promise<void> {
     try {
-      avisosSalud = await salud.avisos()
+      avisosSalud = avisosParaCierre(await salud.avisos())
     } catch {
       avisosSalud = []
     }
