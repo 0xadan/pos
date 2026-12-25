@@ -1204,6 +1204,32 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     await filaL002.getByTestId('lote-anotar').click()
     await expect(filaL002.getByTestId('lote-conciliado-check')).not.toBeChecked()
 
+    // Auditoría M4: L002 conciliado y después otra venta en ese lote: al volver a pedir el resumen deja de estar
+    // conciliado y conserva lo declarado; L001, que no cambió, sigue igual.
+    await filaL002.getByTestId('lote-conciliado-check').check()
+    await expect(filaL002.getByTestId('lote-declarado-input')).toHaveValue('5000')
+    await venderAPI(page, ean5000, [
+      {
+        medio: 'TARJETA',
+        monto_centavos: 500_000,
+        cuenta_cobro_id: cuentaTarjetaId,
+        marca_tarjeta: 'Mastercard',
+        cuotas: 1,
+        recargo_pb: 0,
+        lote: 'L002',
+        cupon: `CZ3-${sufijo}`,
+      },
+    ])
+    await pausaHumana(page)
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog', { name: TITULO_CONTEO }).getByTestId('conteo-confirmar').click()
+    await expect(filaL002).toContainText('$10.000')
+    await expect(filaL002.getByTestId('lote-conciliado-check')).not.toBeChecked()
+    await expect(filaL002.getByTestId('lote-declarado-input')).toHaveValue('5000')
+    await expect(filaL001.getByTestId('lote-conciliado-check')).toBeChecked()
+    await expect(filaL001.getByTestId('lote-declarado-input')).toHaveValue('10500')
+    await filaL002.getByTestId('lote-declarado-input').fill('')
+
     // Enter en un lote pasa al siguiente; en el último no hace nada y no cierra.
     await filaL001.getByTestId('lote-declarado-input').focus()
     await page.keyboard.press('Enter')
@@ -1243,7 +1269,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
         }),
         expect.objectContaining({
           lote: 'L002',
-          esperado_centavos: 500_000,
+          esperado_centavos: 1_000_000,
           declarado_centavos: null,
           diferencia_centavos: null,
           conciliado: false,

@@ -7,7 +7,7 @@ const borrador: BorradorCierre = {
   textos: { b10000: '1', monedas: '9500' },
   textoTotal: '',
   nota: 'Faltó cambio',
-  lotes: { '3:12': { textoDeclarado: '1500', conciliado: true } },
+  lotes: { '3:12': { textoDeclarado: '1500', conciliado: true, esperadoCentavos: 150_000 } },
   lotesAbiertos: { '3:12': true },
 }
 

@@ -16,7 +16,7 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type DeclaracionLote, type PreviaZ, type ResultadoCierreZ } from '../lib/cajaApi'
-  import { textoTicketsACancelar, tipoDiferencia } from '../lib/cierre'
+  import { lotesConLoAnotado, textoTicketsACancelar, tipoDiferencia, type EstadoLote } from '../lib/cierre'
   import { hayQueInformar, textoFacturasPedidas, vistaCierreCobros, type VistaCierreCobros } from '../lib/cierreCobros'
   import { detalleConteo, FILAS_CONTEO, totalContado, type TextosConteo } from '../lib/conteoBilletes'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
@@ -72,7 +72,7 @@
   let textos = $state<TextosConteo>({})
   let contado = $state(0)
   let previa = $state<PreviaZ | null>(null)
-  let lotesEstado = $state<Record<string, { textoDeclarado: string; conciliado: boolean }>>({})
+  let lotesEstado = $state<Record<string, EstadoLote>>({})
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let aviso = $state<string | null>(null)
@@ -92,7 +92,7 @@
 
   // RN-15: una ráfaga del lector en el conteo, o un lote se deshace (como Movimiento). Su Enter no llega a
   // confirmar (lectorDom lo corta y teclado/caja.ts no confirma un Enter de ráfaga): el turno no se cierra.
-  type EstadoCampos = { textos: TextosConteo; textoTotal: string; nota: string; lotes: Record<string, { textoDeclarado: string; conciliado: boolean }>; error: string | null }
+  type EstadoCampos = { textos: TextosConteo; textoTotal: string; nota: string; lotes: Record<string, EstadoLote>; error: string | null }
   const guarda = crearGuardaRafaga<EstadoCampos>({
     capturar: () => ({ textos: { ...textos }, textoTotal, nota, lotes: { ...lotesEstado }, error }),
     aplicar: (p) => {
@@ -250,12 +250,10 @@
     try {
       const p = await (modo === 'declaracion' ? caja.previaZ(c, detalle(), true) : caja.previaZ(c, detalle()))
       previa = p
-      const siguiente: Record<string, { textoDeclarado: string; conciliado: boolean }> = {}
-      for (const lt of p.resumen.lotesTarjeta ?? []) {
-        const k = claveLote(lt.cuentaCobroId, lt.lote)
-        siguiente[k] = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false }
-      }
-      lotesEstado = siguiente
+      lotesEstado = lotesConLoAnotado(
+        lotesEstado,
+        (p.resumen.lotesTarjeta ?? []).map((lt) => ({ clave: claveLote(lt.cuentaCobroId, lt.lote), esperadoCentavos: lt.esperadoCentavos })),
+      )
       contado = c
       paso = 'resumen'
       if (modo === 'cierre_z') {
@@ -638,7 +636,7 @@
               {/if}
               {#each lotes as lt (claveLote(lt.cuentaCobroId, lt.lote))}
                 {@const k = claveLote(lt.cuentaCobroId, lt.lote)}
-                {@const est = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false }}
+                {@const est = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false, esperadoCentavos: lt.esperadoCentavos }}
                 {@const dec = est.textoDeclarado.trim() === '' ? null : parsearCentavos(est.textoDeclarado)}
                 <div class="flex flex-col gap-1.5 rounded-control border border-atencion-borde bg-atencion-fondo px-2.5 py-2 text-control" data-testid="conciliacion-lote-fila">
                   <div class="flex items-center gap-2.5">
@@ -679,7 +677,7 @@
                           onchange={(ev) => {
                             const checked = ev.currentTarget.checked
                             const textoDeclarado = checked && est.textoDeclarado.trim() === '' ? centavosAEntrada(lt.esperadoCentavos) : est.textoDeclarado
-                            lotesEstado = { ...lotesEstado, [k]: { textoDeclarado, conciliado: checked } }
+                            lotesEstado = { ...lotesEstado, [k]: { ...est, textoDeclarado, conciliado: checked } }
                             error = null
                           }}
                           class="size-4 cursor-pointer accent-azul"
