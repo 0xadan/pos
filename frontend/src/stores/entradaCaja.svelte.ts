@@ -46,6 +46,8 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
   let genericoNombre: string | null = $state(null)
   let genericoTexto = $state('')
   let genericoError: string | null = $state(null)
+  /** Multiplicador con que se abrió el importe libre: el campo Cantidad lo cambia y cancelar lo repone. */
+  let multiplicadorAlAbrir = 1
 
   let pesablePendiente: PesablePendiente | null = $state(null)
   let pesableError: string | null = $state(null)
@@ -66,6 +68,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
     genericoNombre = nombre
     genericoTexto = ''
     genericoError = null
+    multiplicadorAlAbrir = ticket.estado.multiplicador
   }
 
   /** Rechaza un pesable sin precio por kilo (suena error y avisa). true = se rechazó. */
@@ -120,6 +123,9 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
 
   function cerrarModalGenerico(): void {
     if (ticket.estado.enviando) return
+    if (genericoPendiente !== null && ticket.estado.multiplicador !== multiplicadorAlAbrir) {
+      ticket.fijarMultiplicador(multiplicadorAlAbrir)
+    }
     genericoPendiente = null
     genericoNombre = null
     genericoError = null
@@ -139,6 +145,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       genericoNombre = null
       genericoTexto = ''
     } else {
+      if (res === 'aviso') multiplicadorAlAbrir = ticket.estado.multiplicador // la caja ya lo soltó: cancelar no lo revive
       genericoError = ticket.estado.error ?? ticket.estado.aviso ?? MENSAJE_GENERICO
     }
   }

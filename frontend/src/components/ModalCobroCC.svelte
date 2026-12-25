@@ -669,7 +669,7 @@
   {:else if deudorSeleccionado}
     <div class="flex gap-4 max-[1023px]:flex-col">
       <div class="flex min-w-0 flex-[1.2] flex-col gap-2.5">
-        <div class="flex items-end gap-2">
+        <div class="flex items-start gap-2">
           <Campo
             id="cc-monto"
             rotulo="Cuánto paga"
@@ -678,11 +678,12 @@
             inputmode="decimal"
             disabled={enviando}
             data-foco-inicial
+            importe
             value={sinSigno(entradaMonto)}
             oninput={(ev) => alEscribir(ev as Event & { currentTarget: HTMLInputElement }, 'monto')}
             bind:elemento={campoMonto}
           />
-          <Boton class="h-8.5!" sinFoco disabled={enviando} data-testid="cc-todo" onclick={pagarTodo}>Todo: {formatearPantalla(deudorSeleccionado.cliente.saldoCentavos)}</Boton>
+          <Boton class="mt-4.75 h-8.5!" sinFoco disabled={enviando} data-testid="cc-todo" onclick={pagarTodo}>Todo: {formatearPantalla(deudorSeleccionado.cliente.saldoCentavos)}</Boton>
         </div>
         <div>
           <div class="mb-0.75 text-minimo font-semibold text-tinta-suave">Con qué paga</div>
@@ -699,7 +700,7 @@
           />
         </div>
         {#if medio === 'EFECTIVO'}
-          <div class="flex items-end gap-2">
+          <div class="flex items-start gap-2">
             <Campo
               id="cc-recibido"
               rotulo="Recibió"
@@ -708,11 +709,12 @@
               inputmode="decimal"
               placeholder="Exacto"
               disabled={enviando}
+              importe
               value={sinSigno(entradaRecibido)}
               oninput={(ev) => alEscribir(ev as Event & { currentTarget: HTMLInputElement }, 'recibido')}
               bind:elemento={campoRecibido}
             />
-            <div class="flex h-8.5 flex-1 items-center gap-1 text-texto font-bold">Vuelto <span data-testid="cobro-cc-vuelto">{vueltoTexto}</span></div>
+            <div class="mt-4.75 flex h-8.5 flex-1 items-center gap-1 text-texto font-bold">Vuelto <span data-testid="cobro-cc-vuelto">{vueltoTexto}</span></div>
           </div>
           {#if facturar && facturableCentavos !== null && facturableCentavos > 0}
             <Aviso tipo="listo" titulo="Se factura:" texto="Factura C por {formatearPantalla(facturableCentavos)} a nombre de {nombreFactura}." testid="cc-factura" />

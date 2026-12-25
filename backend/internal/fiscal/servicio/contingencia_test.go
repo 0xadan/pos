@@ -1269,3 +1269,35 @@ func TestPendientes_DescartadosYSinFactura(t *testing.T) {
 		t.Errorf("a los 31 días = %+v; quiero ninguno", d)
 	}
 }
+
+// RN-04 ADR 0096: un cobro de cuenta en efectivo con factura pedida que espera se lista con su importe, sin tapar lo demás.
+func TestPendientes_CobroDeCuentaEnEfectivoEnEspera(t *testing.T) {
+	c := nuevoCt(t)
+	pago := c.NuevoPagoCCEfectivo(cuitB, 500_000)
+	c.imputarCC(pago, 500_000, 1)
+	c.SinPuntoVenta(cuitB)
+	v := c.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 100_000, Cuit: cuitB})
+	c.pedirVenta(v.ID, nil)
+	c.procesar()
+	c.publicar(servicio.EventoCobroCCFacturacionPedida, map[string]any{"pago_id": pago})
+	c.procesar()
+	evs := c.pendientes().Eventos
+	if len(evs) != 2 {
+		t.Fatalf("eventos = %+v; quiero la venta y el cobro de cuenta", evs)
+	}
+	if e := evs[1]; e.PagoID == nil || *e.PagoID != pago || e.Medio != "Efectivo" || e.MontoCentavos != 500_000 || e.CuentaNombre != nil {
+		t.Errorf("cobro de cuenta = %+v; quiero Efectivo por 500000 sin cuenta", e)
+	}
+}
+
+// RN-04: el pedido de una venta solo en efectivo, sin nada para facturar, no tira abajo la lista.
+func TestPendientes_VentaSoloEnEfectivoEnReintento(t *testing.T) {
+	c := nuevoCt(t)
+	v := c.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "EFECTIVO", Monto: 100_000})
+	ev := c.pedirVenta(v.ID, nil)
+	c.SQL(`UPDATE outbox SET intentos = 1, ultimo_error = 'x' WHERE id = ?`, ev)
+	evs := c.pendientes().Eventos
+	if len(evs) != 1 || evs[0].Medio != "" || evs[0].MontoCentavos != 0 || evs[0].CuentaNombre != nil {
+		t.Fatalf("eventos = %+v; quiero el pedido sin importe", evs)
+	}
+}

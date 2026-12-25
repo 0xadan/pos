@@ -241,7 +241,7 @@ func ClasificarPagoRecibido(p PagoMP, mpUserID int64) (TipoCobroRecibido, Estado
 	if mpUserID <= 0 || p.CollectorID != mpUserID {
 		return "", "", false
 	}
-	if p.TipoPago == "money_transfer" {
+	if EsEnvioMP(p, mpUserID) {
 		return TipoCobroEnvioMP, CobroRecibidoRecibido, true
 	}
 	return TipoCobroOtroIngreso, CobroRecibidoARevisar, true

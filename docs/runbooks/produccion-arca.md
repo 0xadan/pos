@@ -42,6 +42,10 @@ sqlite3 -readonly /var/lib/pos/pos.db "SELECT (SELECT COUNT(*) FROM cobro_recibi
 ## 3. Certificado y punto de venta, por cada CUIT emisor
 El POS factura con el CUIT de cada cuenta de cobro (RN-16). **Repetí los pasos 3.1 a 3.5 por cada CUIT emisor activo**: cada CUIT tiene su certificado, su delegación de `wsfe` y su punto de venta exclusivo.
 
+**Hasta cargar el certificado y el punto de venta, practicá solo en efectivo y sin «C».** Con la base ya en producción, una venta de práctica por transferencia, QR o tarjeta queda esperando y sale como factura real apenas se cargan esos datos. No se arregla devolviéndola: la devolución se frena mientras falte el punto de venta o la factura esté en trámite. Si querés practicar con todos los medios, hacé antes una copia de la base y restaurala al terminar.
+
+Al guardar el punto de venta o el certificado, el POS avisa «Van a salir N facturas atrasadas por $X» con la lista. Si alguna es de práctica, tocá «Volver» y no sigas. Si son todas ventas reales, confirmá con el PIN.
+
 ### 3.1 Clave y pedido de certificado (CSR)
 Generá la clave y el CSR en una carpeta privada por CUIT, fuera de `/tmp` y de `/var/lib/pos`:
 ```bash

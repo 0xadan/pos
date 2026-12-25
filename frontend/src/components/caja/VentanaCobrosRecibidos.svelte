@@ -44,7 +44,7 @@
     actualizando: boolean
     error: string | null
     onActualizar: () => void
-    /** Releer la lista tras facturar o marcar «No es venta». */
+    /** Releer la lista: al abrir la columna y tras facturar o marcar «No es venta». */
     onRecargar: () => Promise<void>
     /** Se pidió la factura de un cobro: seguirla hasta que cambie. */
     onFacturaPedida?: (id: number) => void
@@ -90,6 +90,7 @@
   }
 
   onMount(() => {
+    void onRecargar() // al abrirse, la lista del momento
     void leerTopeConsumidorFinal(api).then((t) => (topeCentavos = t))
   })
 

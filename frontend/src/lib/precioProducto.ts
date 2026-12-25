@@ -69,7 +69,7 @@ export type EstadoPrecio =
 
 export interface CalculoPrecio {
   /**
-   * Pide el cálculo con espera corta; reemplaza al pedido anterior. Con `soloCosto` calcula únicamente el costo final y
+   * Pide el cálculo con espera corta; reemplaza al pedido anterior, aunque ya esté en vuelo. Con `soloCosto` calcula únicamente el costo final y
    * nunca pide ni escribe el precio (guardar con el precio escrito a mano, RF-40).
    */
   programar(entrada: EntradaPrecio, opciones?: { soloCosto?: boolean }): void
@@ -167,6 +167,7 @@ export function crearCalculoPrecio(
   return {
     programar(entrada, opciones) {
       clearTimeout(temporizador)
+      numero++ // lo que está en vuelo ya es de una entrada vieja: su respuesta no se entrega
       pendiente = entrada
       sinPrecio = opciones?.soloCosto === true
       temporizador = setTimeout(disparar, esperaMs)

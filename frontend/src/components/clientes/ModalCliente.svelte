@@ -196,6 +196,7 @@
         id="cli-limite"
         rotulo="Límite de fiado"
         unidad="$"
+        importe
         value={sinSigno(limite)}
         oninput={(ev) => {
           limiteTocado = true
@@ -219,6 +220,7 @@
           id="cli-saldo-inicial"
           rotulo="Ya debía (saldo inicial)"
           unidad="$"
+          importe
           value={sinSigno(saldoInicial)}
           oninput={(ev) => (saldoInicial = monto(ev))}
           disabled={editando !== null || !fiadoHabilitado}

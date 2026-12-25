@@ -3,12 +3,13 @@
   // factura y la prueba de la conexión viven en la ficha del CUIT. La clave se lee del archivo a memoria, nunca se
   // muestra y se descarta al enviar o cerrar (RNF-04). T-PC3-01.
   import { onMount } from 'svelte'
-  import type { CuitFiscal, crearClienteFiscal } from '../../lib/fiscalApi'
+  import { facturasAtrasadasDe, type CuitFiscal, type crearClienteFiscal } from '../../lib/fiscalApi'
   import { leerPEM } from '../../lib/fiscalVista'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
+  import FacturasAtrasadas from './FacturasAtrasadas.svelte'
   import { recuperarFoco } from './foco'
 
   let {
@@ -40,6 +41,7 @@
   let error = $state('')
   let ocupado = $state(false)
   let pegar = $state(false)
+  let atrasadas: { preguntar: FacturasAtrasadas['preguntar'] } | undefined = $state()
   const hayAlgo = $derived(nombreCert !== '' || nombreClave !== '' || certPegado.trim() !== '')
 
   onMount(() => {
@@ -97,7 +99,12 @@
     }
     ocupado = true
     try {
-      const hecho = await pedirPin((pin) => fiscal.cargarCertificado(cuit.cuit, cert.pem, clave.pem, pin))
+      const enviar = (confirmadas: boolean): Promise<boolean> => pedirPin((pin) => fiscal.cargarCertificado(cuit.cuit, cert.pem, clave.pem, pin, confirmadas))
+      const hecho = await enviar(false).catch(async (e: unknown) => {
+        const van = facturasAtrasadasDe(e)
+        if (!van) throw e
+        return ((await atrasadas?.preguntar(van)) ?? false) && (await enviar(true))
+      })
       olvidarSecretos()
       if (!hecho) return
       await recargar()
@@ -144,3 +151,5 @@
     <Boton variante="principal" icono="candado" disabled={ocupado || !hayAlgo} onclick={() => void cargarCertificado()} aria-label="Cargar certificado · PIN">Cargar certificado</Boton>
   {/snippet}
 </Ventana>
+
+<FacturasAtrasadas bind:this={atrasadas} />

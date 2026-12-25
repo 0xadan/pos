@@ -130,3 +130,25 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0119 | La factura automática de los cobros recibidos sale al Cierre Z (RF-20, RF-81, RN-23) | aprobada por el Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |
 | 0120 | No facturar dos veces al anotar el pago después, y avisos de «Facturar» (RF-20, RF-81, RN-23) | aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |
 | 0121 | Aclaraciones de las facturas de cobros recibidos: una sola definición de las dudas, 5 días, pausa, auditoría y escenario del Cierre Z (RN-23, 7.4, HU-08, CP-48) | aprobada por delegación del Dueño (2026-12-24); aplicada al maestro (v3.27) | T-NUE-104 |
+| 0122 | Anular un cobro de cuenta mal cargado (RF-21, RF-89, RN-01, RN-12, RN-21, RN-22, RN-23) | propuesta | auditoría 2026-12-25, I13 |
+| 0123 | Corregir la deuda inicial de un cliente (RF-21, RF-86, RN-01, RN-21) | propuesta | auditoría 2026-12-25, I14 |
+| 0124 | Un cobro que puede ser el pago de un fiado ya facturado queda A revisar (RF-81, RN-23) | propuesta | auditoría 2026-12-25, I24 |
+| 0125 | Volver a facturar un pago digital cuya factura se anuló (RF-38, RF-89, RN-04, RN-21) | propuesta | auditoría 2026-12-25, I32 |
+| 0126 | Poner un PIN nuevo con la frase cuando el Dueño lo olvidó (RF-26, RNF-04, RN-21) | propuesta | auditoría 2026-12-25, I39 |
+| 0127 | Cuotas con el Point: que se cobren las que se eligieron en la caja (RF-53, RN-08, RN-14, RN-21, RN-26) | propuesta | auditoría 2026-12-25, I58 |
+| 0128 | Atender a otro mientras llega la transferencia (RF-08, RF-80) | propuesta | auditoría 2026-12-25, D1 |
+| 0129 | Botón «Se acabó» para armar el pedido durante el día (RF-18, RF-30) | propuesta | auditoría 2026-12-25, D21 |
+| 0130 | Ofertas por kilo para fruta, verdura y fiambre (RF-14, RF-30, RF-63, RN-06, RN-18, RN-25) | propuesta | auditoría 2026-12-25, D26 |
+| 0131 | Cobrar una deuda con QR o con el Point sin anotarlo a mano (RF-08, RF-20, RF-21, RF-53, RN-03, RN-12, RN-14, RN-21) | propuesta | auditoría 2026-12-25, D29 |
+| 0132 | Controlar las comisiones y los lotes de tarjeta (RF-22, RF-75, RN-21, RN-22, RN-26) | propuesta | auditoría 2026-12-25, D33 |
+| 0133 | Ver los movimientos de stock de un producto (RF-19, RN-21) | propuesta | auditoría 2026-12-25, D37 |
+| 0134 | Avisar «Sacá el cartel» cuando termina una oferta, y tira de estante para almacén (RF-16) | propuesta | auditoría 2026-12-25, D38 |
+| 0135 | Aviso de mucho efectivo en el cajón (RF-20) | propuesta | auditoría 2026-12-25, D40 |
+| 0136 | Cambiar el pedido al que quedó unida una compra (RF-90, RN-21) | propuesta | auditoría 2026-12-25, D41 |
+| 0137 | Clave por envío en los movimientos de caja (7.2) | propuesta (2026-12-25) | T-NUE-111 |
+
+**Al aplicar 0122 a 0136:** varias agregan texto a la misma regla. No se contradicen: se suman todos los agregados. Los CP se numeran en ese momento, desde CP-80.
+
+- RF-20: 0131 y 0135. RF-21: 0122, 0123 y 0131. RF-53, RN-14 y CU-05: 0127 y 0131. RF-89: 0122 y 0125.
+- RN-01: 0122 y 0123. RN-12: 0122 y 0131. RN-22: 0122 y 0132. RN-23: 0122 y 0124. RN-26: 0127 y 0132.
+- La 0124 y la 0122 comparten el cálculo de qué compra sigue facturada. El Point de la 0131 espera a la 0127.

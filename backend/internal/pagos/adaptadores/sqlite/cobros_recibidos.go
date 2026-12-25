@@ -16,11 +16,14 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
+// columnasCobroRecibido: el filtro de Descartado (que nunca tiene CAE) no cambia el resultado; deja usar el índice
+// parcial comprobante_fiscal_pago en vez de recorrer todos los comprobantes por cada cobro.
 const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_externo, cr.monto_centavos,
 	cr.fecha_pago, cr.tipo, cr.estado, cr.pago_id, cr.e2e_fin, cr.created_at,
 	(SELECT v.numero_ticket FROM pago p JOIN venta v ON v.id = p.venta_id WHERE p.id = cr.pago_id),
 	f.estado, f.numero, f.id, f.monto_centavos, f.punto_venta, cr.nombre_pagador, cr.medio,
-	EXISTS (SELECT 1 FROM comprobante_fiscal fp WHERE fp.pago_id = cr.pago_id AND fp.tipo_cbte = 11 AND fp.cae IS NOT NULL),
+	EXISTS (SELECT 1 FROM comprobante_fiscal fp WHERE fp.pago_id = cr.pago_id AND fp.tipo_cbte = 11
+		AND fp.estado <> 'Descartado' AND fp.cae IS NOT NULL),
 	CASE WHEN cr.estado = 'NoEsVenta' THEN (SELECT u.nombre FROM log_auditoria a JOIN usuario u ON u.id = a.usuario_id
 		WHERE a.entidad = 'cobro_recibido' AND a.entidad_id = cr.id AND a.accion = 'COBRO_NO_ES_VENTA' ORDER BY a.id DESC LIMIT 1) END,
 	(SELECT group_concat(e.venta_id) FROM cobro_ticket_espera e WHERE e.cobro_recibido_id = cr.id),
@@ -192,6 +195,18 @@ func (*Repositorio) ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cu
 	return listarCobros(ctx, q, conds, args, limite)
 }
 
+// ListarPendientesAntesDe devuelve los cobros sin resolver (Recibido o ARevisar, sin venta) anteriores a ultimo en el
+// orden de ListarCobrosRecibidos, sin tope.
+func (*Repositorio) ListarPendientesAntesDe(ctx context.Context, q db.Ejecutor, cuentaID int64, ultimo dominio.CobroRecibido) ([]dominio.CobroRecibido, error) {
+	conds := []string{"cr.pago_id IS NULL", "cr.estado IN ('Recibido', 'ARevisar')", "(cr.fecha_pago, cr.id) < (?, ?)"}
+	args := []any{db.Fecha(ultimo.FechaPago), ultimo.ID}
+	if cuentaID > 0 {
+		conds = append(conds, "cr.cuenta_cobro_id = ?")
+		args = append(args, cuentaID)
+	}
+	return listarCobros(ctx, q, conds, args, 0)
+}
+
 // ListarCobrosEntre devuelve los cobros recibidos pagados en [desde, hasta), del más reciente al más viejo.
 func (*Repositorio) ListarCobrosEntre(ctx context.Context, q db.Ejecutor, desde, hasta time.Time, limite int) ([]dominio.CobroRecibido, error) {
 	return listarCobros(ctx, q, []string{"cr.fecha_pago >= ?", "cr.fecha_pago < ?"}, []any{db.Fecha(desde), db.Fecha(hasta)}, limite)
@@ -318,11 +333,12 @@ func (*Repositorio) ListarEstadosConsultaCobros(ctx context.Context, q db.Ejecut
 }
 
 // ConfigurarCobrosCuenta actualiza los flags ver_cobros y sonido_cobros de una cuenta MP activa.
+// Sin ver_cobros apaga también facturar_automatico (ADR 0047).
 func (r *Repositorio) ConfigurarCobrosCuenta(ctx context.Context, tx db.Ejecutor, id int64, verCobros, sonidoCobros bool, ahora time.Time) (dominio.CuentaCobro, error) {
 	return r.cambiarMP(ctx, tx, id, `UPDATE cuenta_cobro
-		SET ver_cobros = ?, sonido_cobros = ?, updated_at = ?
+		SET ver_cobros = ?, sonido_cobros = ?, facturar_automatico = CASE WHEN ? = 1 THEN facturar_automatico ELSE 0 END, updated_at = ?
 		WHERE id = ? AND activo = 1 AND tipo = 'MP'`,
-		boolInt(verCobros), boolInt(sonidoCobros), db.Fecha(ahora.UTC().Truncate(time.Millisecond)), id)
+		boolInt(verCobros), boolInt(sonidoCobros), boolInt(verCobros), db.Fecha(ahora.UTC().Truncate(time.Millisecond)), id)
 }
 
 // PagosTransferenciaManualPendientes lista los PAGO por transferencia pasados a mano

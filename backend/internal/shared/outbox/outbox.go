@@ -92,8 +92,8 @@ type Preparador interface {
 	Preparar(ctx context.Context, tx db.Ejecutor, ev Evento) error
 }
 
-// Carril separa los eventos que se procesan a la vez (ADR 0074). Dentro de un carril van de a uno y por id; entre
-// carriles no hay orden: un manejador que depende de otro carril mira su resultado y sigue después (SeguirEn).
+// Carril separa los eventos que se procesan a la vez (ADR 0074). Dentro de un carril van de a uno y por id (en el de la caja,
+// primero los que no fallaron); entre carriles no hay orden: un manejador que depende de otro carril mira su resultado y sigue después (SeguirEn).
 type Carril int
 
 const (
@@ -268,6 +268,13 @@ func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, err
 		return false, nil
 	}
 
+	// En la caja, un reintento (impresora sin papel: 5 s por envío) no pasa adelante de lo que todavía no falló: el cajón y
+	// el pedido de factura de la venta nueva van primero. El carril fiscal sigue por id (ADR 0074).
+	orden := "id"
+	if slices.Equal(carriles, []Carril{CarrilCaja}) {
+		orden = "(intentos > 0), id"
+	}
+
 	var ev Evento
 	var reg registrado
 	var errPreparar error
@@ -283,7 +290,7 @@ func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, err
 		var intentos int
 		err := tx.QueryRowContext(ctx, `SELECT id, evento, payload_json, intentos FROM outbox
 			WHERE estado = 'PENDIENTE' AND proximo_intento <= ? AND evento IN (`+marcas+`)
-			ORDER BY id LIMIT 1`, args...).Scan(&ev.ID, &ev.Tipo, &payload, &intentos)
+			ORDER BY `+orden+` LIMIT 1`, args...).Scan(&ev.ID, &ev.Tipo, &payload, &intentos)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

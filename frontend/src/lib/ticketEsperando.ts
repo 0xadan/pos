@@ -27,6 +27,11 @@ export function dondeTicket(t: Pick<TicketEsperando, 'enEspera' | 'estado'>): st
   }
 }
 
+/** Los tickets del cobro que siguen sin cobrar: la lista conserva también los descartados y los ya cobrados. */
+export function ticketsSinCobrar(tickets: readonly TicketEsperando[] | undefined): TicketEsperando[] {
+  return (tickets ?? []).filter((t) => t.estado === undefined || t.estado === 'Pausada' || t.estado === 'EnCurso' || t.estado === 'EsperandoPago')
+}
+
 /** «Llegaron $8.500 por transferencia.» (negrita) y «Coincide con el ticket en espera de las 11:20.» (suave). */
 export function textoAvisoTicket(montoCentavos: number, tickets: readonly TicketEsperando[]): { titulo: string; texto: string } {
   const titulo = `Llegaron ${formatearPantalla(montoCentavos)} por transferencia.`

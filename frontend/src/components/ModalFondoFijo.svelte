@@ -145,6 +145,7 @@
     unidad="$"
     inputmode="decimal"
     data-foco-inicial
+    importe
     value={formatearEntrada(texto).replace('$', '')}
     oninput={alEscribir}
     bind:elemento={campo}
