@@ -5,7 +5,7 @@
 // lote-cierre, lote-esperado, lote-total, lote-diferencia, lote-nota, lote-guardar, lote-cerrar-diferencia; lotes-aviso.
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, bajarCajeros, cerrarTurnoPorAPI, contarTonosError, escanearConLector, irASeccionConfiguracion, limpiarTicketSiExiste, tituloCaja, tonosError } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, bajarCajeros, cerrarTurnoPorAPI, contarTonosError, escanearConLector, limpiarTicketSiExiste, tituloCaja, tonosError } from './ayudas'
 import { crearCuentaMedios, limpiarMedios } from './ayudas-medios'
 
 test.describe.configure({ mode: 'serial' })
@@ -36,6 +36,7 @@ const fila = (page: Page, lote: string) => page.getByTestId('lote-fila').filter(
 test('cuando llega la liquidación: un renglón con la suma, coincide y sale; con diferencia se cierra con nota', async ({ page }) => {
   test.slow()
   const caja = `Posnet Caja ${SUF}`
+  await contarTonosError(page)
   await abrirEmparejada(page)
   const cuenta = await crearCuentaMedios(page, { nombre: caja, medio: 'TARJETA' })
   try {
@@ -75,7 +76,6 @@ test('cuando llega la liquidación: un renglón con la suma, coincide y sale; co
 
     // RN-15: una lectura del lector no escribe en el campo.
     await total.fill('7')
-    await contarTonosError(page)
     await escanearConLector(page, EAN)
     await expect(page.getByText('En esta pantalla no se puede escanear.')).toBeVisible()
     expect(await tonosError(page)).toBeGreaterThan(0)
@@ -138,8 +138,7 @@ test('las terminales a mano: la indicación al cargar la cuenta y al sumarle la 
   await abrirEmparejada(page)
   const cuenta = await crearCuentaMedios(page, { nombre: `Banco ${SUF}`, medio: 'TRANSFERENCIA' })
   try {
-    await page.reload()
-    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
+    await page.goto('/#/configuracion/cuentas-de-cobro')
     await page.getByRole('button', { name: 'Cuenta nueva' }).click()
     const alta = page.getByRole('dialog', { name: 'Nueva cuenta de cobro' })
     await expect(alta.getByTestId('ayuda-terminales')).toHaveCount(0)

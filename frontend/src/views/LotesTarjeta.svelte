@@ -30,7 +30,7 @@
 
   let vista = $state<'por-controlar' | 'controlados'>('por-controlar')
   let clave = $state<number | null>(null)
-  let aviso = $state('')
+  let aviso = $state<{ tipo: 'listo' | 'atencion'; texto: string } | null>(null)
   let ficha = $state<ReturnType<typeof FichaLote>>()
   let avisoLector = $state<{ texto: string; marca: number } | null>(null)
   let marcaAviso = 0
@@ -41,9 +41,9 @@
   let ancho = $state(1920)
   const angosto = $derived(ancho < 1536)
   const columnas = $derived<ColumnaTabla[]>([
-    { id: 'lote', titulo: 'Lote', ancho: angosto ? 56 : 80 },
+    { id: 'lote', titulo: 'Lote', ancho: angosto ? 72 : 90 },
     { id: 'cuenta', titulo: 'Cuenta' },
-    { id: 'cierres', titulo: 'Cierres', ancho: angosto ? 108 : 130 },
+    { id: 'cierres', titulo: 'Cierres', ancho: 134 },
     { id: 'pagos', titulo: 'Pagos', ancho: 42, derecha: true },
     { id: 'sistema', titulo: 'Sistema', ancho: angosto ? 78 : 100, derecha: true },
     { id: 'anotado', titulo: 'Anotado', ancho: angosto ? 78 : 100, derecha: true },
@@ -53,13 +53,13 @@
   /** Elegir un renglón deja el cursor en el total: se anota y se sigue con el próximo. */
   async function elegir(l: LoteTarjeta): Promise<void> {
     clave = claveLoteTarjeta(l)
-    aviso = ''
+    aviso = null
     await tick()
     ficha?.enfocar()
   }
 
   async function guardado(l: LoteTarjeta): Promise<void> {
-    aviso = resultadoLote(l)
+    aviso = { tipo: l.porControlar ? 'atencion' : 'listo', texto: resultadoLote(l) }
     await lotesTarjeta.cargar()
     await tick()
     ficha?.enfocar()
@@ -96,7 +96,7 @@
         <Aviso tipo="error" titulo="No se pudieron cargar los lotes." texto="Se muestra lo último que se supo." rol="alert" accion={{ texto: 'Reintentar', onclick: () => void lotesTarjeta.cargar() }} />
       {/if}
       {#if aviso}
-        <Aviso tipo="listo" titulo={aviso} rol="status" testid="lotes-aviso" onCerrar={() => (aviso = '')} />
+        <Aviso tipo={aviso.tipo} titulo={aviso.texto} rol="status" testid="lotes-aviso" onCerrar={() => (aviso = null)} />
       {/if}
       <FilaBotones
         class="shrink-0 self-start"
@@ -107,7 +107,7 @@
         onElegir={(id) => {
           vista = id
           clave = null
-          aviso = ''
+          aviso = null
         }}
         opciones={[
           { id: 'por-controlar', nombre: `Por controlar · ${e.porControlar.length}` },

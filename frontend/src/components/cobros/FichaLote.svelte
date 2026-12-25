@@ -115,7 +115,7 @@
     {#if lote.control && !lote.control.vigente}
       <Aviso tipo="atencion" titulo="Entró otro cierre de este lote." texto="Habías anotado {formatearPantalla(lote.control.declaradoCentavos)}. Controlá la suma nueva." testid="lote-otro-cierre" />
     {:else if lote.control}
-      <p class="m-0 text-detalle text-tinta-suave" data-testid="lote-ultimo-control">Lo controló {lote.control.usuario} el {fechaHoraBA(lote.control.fechaHora)}.</p>
+      <p class="m-0 text-detalle text-tinta-suave" data-testid="lote-ultimo-control">{lote.porControlar ? 'Lo anotó' : 'Lo controló'} {lote.control.usuario} el {fechaHoraBA(lote.control.fechaHora)}.</p>
     {:else if !lote.porControlar}
       <p class="m-0 text-detalle text-tinta-suave" data-testid="lote-ultimo-control">Coincidió con lo anotado en el Cierre Z.</p>
     {/if}
