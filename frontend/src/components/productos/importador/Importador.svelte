@@ -1,9 +1,3 @@
-<script module lang="ts">
-  import type { Resumen as ResumenGuardado } from '../../../lib/importadorApi'
-  // Al ir a una ficha desde el resumen, para encontrarlo al volver.
-  const memoria: { resumen: { resultado: ResumenGuardado; saltear: boolean } | null } = { resumen: null }
-</script>
-
 <script lang="ts">
   // Importar desde StarPOS (F-Importar-*, P-Balanza-e-importar; N8, RF-49, RF-62): Archivo → Columnas → Revisar →
   // Resumen. Nada se guarda hasta «Importar». El archivo queda en memoria y se vuelve a subir en cada paso. Solo el Dueño.
@@ -37,6 +31,7 @@
   import type { Snippet } from 'svelte'
   import PinSugerencias from '../PinSugerencias.svelte'
   import SugerenciasCategorias from '../SugerenciasCategorias.svelte'
+  import { memoria } from './memoria'
   import PasosImportar from './PasosImportar.svelte'
 
   interface Props {
@@ -151,9 +146,15 @@
     if (f) void analizar(f, false)
   }
 
-  /** Lo que hay que revisar va primero: en un archivo largo quedaría fuera de los renglones que se ven. */
-  const filasDe = (r: Resumen): FilaImportacion[] => [...r.detalle.filter((d) => d.advertencia), ...r.detalle.filter((d) => !d.advertencia)]
+  /** Primero lo que no entra y después lo que hay que revisar: en un archivo largo quedarían fuera de los renglones que se ven. */
+  const orden = (d: FilaImportacion): number => (d.estado === 'error' ? 0 : d.advertencia ? 1 : 2)
+  const filasDe = (r: Resumen): FilaImportacion[] => r.detalle.toSorted((a, b) => orden(a) - orden(b))
   const paraRevisar = (r: Resumen | null): FilaImportacion[] => r?.detalle.filter((d) => d.advertencia) ?? []
+  /** El motivo sin «Error fila N:», que ya está en la columna «Fila». */
+  const motivoDe = (d: FilaImportacion): string => {
+    const m = d.mensaje.replace(/^Error fila \d+: /, '')
+    return m === '' ? 'Con problemas' : m.charAt(0).toUpperCase() + m.slice(1)
+  }
 
   async function sugerir(r: Resumen): Promise<void> {
     errorIA = null
@@ -186,12 +187,14 @@
   async function importar(): Promise<void> {
     await con(async () => {
       resultado = await cliente.importar(archivo!, opciones())
+      if (resultado.totales.nuevos > 0) memoria.ultima = { resultado, saltear }
       paso = 4
     })
   }
 
   const revisarVista = $derived(paraRevisar(vista))
   const revisarResultado = $derived(paraRevisar(resultado))
+  const noEntraron = $derived(resultado?.detalle.filter((d) => d.estado === 'error') ?? [])
   const cambiados = $derived(resultado?.detalle.filter((d) => d.renumerado || d.estado === 'descartado') ?? [])
 
   async function descargar(filas: FilaImportacion[] | null, nombre: string): Promise<void> {
@@ -283,10 +286,10 @@
           {#if vista.totales.descartados > 0}
             <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>No se traen (genérico o dados de baja)</dt><dd class="m-0 font-bold">{num(vista.totales.descartados)}</dd></div>
           {/if}
+          <div class="flex h-7.5 items-center justify-between px-3 {revisarVista.length > 0 ? 'border-b border-linea-renglon' : ''}"><dt>Con problemas: no entran{vista.totales.con_error > 0 ? '. Van primero en la lista' : ''}</dt><dd class="m-0 font-bold {vista.totales.con_error > 0 ? 'text-atencion' : ''}">{num(vista.totales.con_error)}</dd></div>
           {#if revisarVista.length > 0}
-            <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Para revisar: van primero en la lista</dt><dd class="m-0 font-bold text-atencion" data-testid="importar-cuenta-revisar">{num(revisarVista.length)}</dd></div>
+            <div class="flex h-7.5 items-center justify-between px-3"><dt>Para revisar: van {vista.totales.con_error > 0 ? 'después de esos' : 'primero en la lista'}</dt><dd class="m-0 font-bold text-atencion" data-testid="importar-cuenta-revisar">{num(revisarVista.length)}</dd></div>
           {/if}
-          <div class="flex h-7.5 items-center justify-between px-3"><dt>Con problemas: no entran</dt><dd class="m-0 font-bold {vista.totales.con_error > 0 ? 'text-atencion' : ''}">{num(vista.totales.con_error)}</dd></div>
         </dl>
         <div class="min-h-32 flex-1 overflow-auto rounded-control border border-linea">
           <table class="w-full table-fixed border-collapse text-control" aria-label="Filas del archivo" data-testid="importar-filas">
@@ -308,7 +311,7 @@
                   <td class="truncate">{categoriaDe(d)}</td>
                   <!-- La explicación se lee entera: baja de renglón en vez de cortarse. -->
                   <td class="py-1 pr-2 leading-tight [&>span]:whitespace-normal! [&>span>span]:whitespace-normal!">
-                    {#if d.estado === 'error'}<Estado tono="atencion" texto={d.mensaje || 'Con problemas'} />
+                    {#if d.estado === 'error'}<Estado tono="error" texto={d.mensaje || 'Con problemas'} />
                     {:else if d.estado === 'descartado'}<Estado tono="apagado" texto={d.mensaje || 'No se trae'} />
                     {:else if d.renumerado || d.advertencia}<Estado tono="atencion" texto={d.mensaje || 'Código nuevo'} />
                     {:else if d.estado === 'existe'}<Estado tono="apagado" texto={saltear ? 'Ya existe: se saltea' : 'Ya existe: se actualiza'} />
@@ -430,6 +433,34 @@
           <span class="text-error"><Icono nombre="atencion" tamano={14} /></span>
         </TarjetaNumero>
       </div>
+      {#if noEntraron.length > 0}
+        <Panel titulo="No entraron · {num(noEntraron.length)}" class="min-h-0 flex-1" claseCuerpo="overflow-y-auto p-3" testid="importar-no-entraron">
+          {#snippet acciones()}
+            <Boton tamano="chico" disabled={ocupado} onclick={() => void descargar(noEntraron, 'no-entraron.csv')}>Descargar la lista</Boton>
+          {/snippet}
+          <div class="overflow-hidden rounded-control border border-linea">
+            <table class="w-full table-fixed border-collapse text-control" aria-label="No entraron">
+              <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
+                <tr class="h-6.5">
+                  <th class="w-20 pr-4 text-right">Fila</th>
+                  <th class="w-[34%] text-left">Producto</th>
+                  <th class="text-left">Por qué</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each noEntraron.slice(0, TOPE_FILAS) as d (d.fila)}
+                  <tr class="h-9 border-b border-linea-renglon last:border-b-0">
+                    <td class="pr-4 text-right">{d.fila}</td>
+                    <td class="truncate">{d.nombre || '—'}</td>
+                    <td class="py-1 pr-2 leading-tight [&>span]:whitespace-normal! [&>span>span]:whitespace-normal!"><Estado tono="error" texto={motivoDe(d)} /></td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          {#if noEntraron.length > TOPE_FILAS}<p class="m-0 mt-2.5 text-detalle text-tinta-suave">Se ven los primeros {TOPE_FILAS}; la lista descargada los trae todos.</p>{/if}
+        </Panel>
+      {/if}
       {#if revisarResultado.length > 0}
         <Panel titulo="Para revisar · {num(revisarResultado.length)}" class="min-h-0 flex-1" claseCuerpo="overflow-y-auto p-3" testid="importar-para-revisar">
           {#snippet acciones()}

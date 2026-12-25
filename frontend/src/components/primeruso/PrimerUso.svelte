@@ -22,6 +22,7 @@
   import CuentaEditar from '../configuracion/CuentaEditar.svelte'
   import ModalPIN from '../configuracion/ModalPIN.svelte'
   import UsuarioAlta from '../configuracion/UsuarioAlta.svelte'
+  import { memoria } from '../productos/importador/memoria'
 
   const cliente = crearClienteConfiguracion(api)
   const primerUso = crearClientePrimerUso(api)
@@ -147,6 +148,12 @@
   async function terminar(destino = '#/'): Promise<void> {
     primerUso.terminar($state.snapshot(saltados)).catch(() => {})
     irA(destino)
+  }
+
+  /** Vuelve al resumen de la importación, con lo que no entró y lo que hay que revisar. */
+  function revisarStarPOS(): void {
+    memoria.resumen = memoria.ultima
+    void terminar(hrefGestion('productos', 'balanza'))
   }
 
   function avanzar(): Promise<void> {
@@ -299,8 +306,8 @@
           </div>
         </div>
         {#if starpos}
-          <Aviso tipo="listo" titulo="Se trajeron {starpos.importados.toLocaleString('es-AR')} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (códigos repetidos, en $0 o que en StarPOS no tenían precio fijo).` : undefined} testid="primer-starpos-resultado"
-            accion={starpos.paraRevisar > 0 ? { texto: `Revisar los ${starpos.paraRevisar}`, onclick: () => void terminar(hrefGestion('productos', 'balanza')) } : undefined} />
+          <Aviso tipo="listo" titulo="Se trajeron {starpos.importados.toLocaleString('es-AR')} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (códigos repetidos, en $0 o que en StarPOS no tenían precio fijo).${memoria.ultima ? '' : ' Para verlos, elegí de nuevo el archivo: van primero en la lista.'}` : undefined} testid="primer-starpos-resultado"
+            accion={starpos.paraRevisar > 0 && memoria.ultima ? { texto: `Revisar los ${starpos.paraRevisar}`, onclick: revisarStarPOS } : undefined} />
         {/if}
         {#if lista}
           <Aviso
