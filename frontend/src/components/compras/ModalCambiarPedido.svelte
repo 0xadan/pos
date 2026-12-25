@@ -5,6 +5,7 @@
   import { esErrorDePedidoElegido } from '../../lib/agendaVista'
   import type { CambioPedidoCompra, ClienteCompras, Compra } from '../../lib/comprasApi'
   import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import { esDeRafaga } from '../../teclado/lectorDom'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Ventana from '../base/Ventana.svelte'
@@ -47,7 +48,18 @@
   }
 </script>
 
-<Ventana titulo={compra.pedidoId === null ? 'Elegir pedido' : 'Cambiar pedido'} onCerrar={alCerrar} cerrarDeshabilitado={guardando} testid="modal-cambiar-pedido">
+<Ventana
+  titulo={compra.pedidoId === null ? 'Elegir pedido' : 'Cambiar pedido'}
+  onCerrar={alCerrar}
+  cerrarDeshabilitado={guardando}
+  testid="modal-cambiar-pedido"
+  onkeydown={(ev) => {
+    if (ev.key === 'Enter' && ev.target instanceof HTMLInputElement && !ev.defaultPrevented && !esDeRafaga(ev)) {
+      ev.preventDefault()
+      void guardar()
+    }
+  }}
+>
   <div class="flex flex-col gap-0.75">
     <span class="text-minimo font-semibold text-tinta-suave">Pedido de ahora</span>
     <span class="font-bold" data-testid="cambiar-pedido-ahora">{ahora}</span>

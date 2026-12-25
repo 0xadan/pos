@@ -452,8 +452,19 @@ test('CP-97: cambiar el pedido de una compra rehace las dos comparaciones y no t
   await expect(modal.getByTestId('cambiar-pedido-error')).toContainText('Ese pedido ya está cerrado.')
   await expect(modal.getByTestId(`cambiar-pedido-${viejo}`)).toHaveCount(0)
   await expect(guardar).toBeDisabled()
-  await modal.getByTestId(`cambiar-pedido-${nuevo}`).check()
-  await guardar.click()
+  // Enter en un círculo guarda; sin nada elegido, no hace nada.
+  await modal.getByTestId('cambiar-pedido-cancelar').focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(modal.getByTestId(`cambiar-pedido-${nuevo}`)).toBeFocused()
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('Enter')
+  await expect(modal).toBeVisible()
+  await expect(guardar).toHaveText('Guardar')
+  await page.keyboard.press('Space')
+  await expect(guardar).toBeEnabled()
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('compra-pedido-estado')).toHaveText('Recibido')
   expect(await foto()).toEqual(antes)
 
@@ -493,8 +504,18 @@ test('CP-97: sin otros pedidos enviados solo queda «Sin pedido»; una compra an
   await capturar(page, 'ventana-solo-sin-pedido')
   await modal.getByTestId('cambiar-pedido-cancelar').click()
 
+  // Al anularla, el aviso del cambio se va: ya no vale.
+  await page.getByTestId('compra-cambiar-pedido').click()
+  await modal.getByTestId('cambiar-pedido-ninguno').check()
+  await modal.getByTestId('cambiar-pedido-guardar').click()
+  await expect(page.getByTestId('compra-pedido-cambiado')).toBeVisible()
+  await page.getByTestId('compra-anular').click()
+  await page.getByTestId('compra-anular-modal').getByRole('button', { name: 'Anular compra' }).click()
+  await expect(page.getByTestId('compra-anulada')).toBeVisible()
+  await expect(page.getByTestId('compra-pedido-cambiado')).toHaveCount(0)
+
+  expect((await page.request.post(`/api/compras/${suelta}/anular`, con({}))).status()).toBe(200)
   for (const id of [suelta, conPedido]) {
-    expect((await page.request.post(`/api/compras/${id}/anular`, con({}))).status()).toBe(200)
     await ir(page, `/#/compras/${id}`)
     await expect(page.getByTestId('compra-anulada')).toBeVisible()
     await expect(page.getByTestId('compra-cambiar-pedido')).toHaveCount(0)

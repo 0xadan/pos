@@ -198,6 +198,7 @@
 
   function alEstarAnulada(mensaje: string): void {
     cambiandoPedido = false
+    avisoCambio = null
     error = mensaje
     comprasApi.ver(id).then((c) => (compra = c), () => {})
   }
@@ -226,6 +227,7 @@
       const nueva = corregir ? await compraParaCorregir(compra, productosApi, hoyAR()) : null
       const anulada = await comprasApi.anular(compra.id)
       olvidarCompraGuardada()
+      avisoCambio = null
       void pagosAvisos.cargar()
       if (nueva !== null) {
         precargarCompra(nueva)
