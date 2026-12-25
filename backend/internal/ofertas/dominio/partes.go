@@ -38,6 +38,10 @@ type PrecioUnidad struct {
 	PorUnidadCentavos int64  `json:"por_unidad_centavos"`
 	Por100Centavos    int64  `json:"por_100_centavos"`
 	Llevando          *int64 `json:"llevando"`
+	// Solo en una oferta por kilo (propuesta 0130): qué va en grande ("KG" o, en fiambrería, "100") y el precio
+	// normal de los 100 g (el del kilo es antes_centavos); null en las demás y si no hay ahorro.
+	Destacar            *string `json:"destacar"`
+	AntesPor100Centavos *int64  `json:"antes_por_100_centavos"`
 }
 
 // VigenciaCartel es la vigencia de la oferta tal como la dice el cartel.
@@ -256,6 +260,21 @@ func precioUnidadPartes(p *PartesCartel, o Oferta) error {
 		return err
 	}
 	p.PrecioUnidad = &PrecioUnidad{Unidad: unidad, PorUnidadCentavos: int64(m.PorMil), Por100Centavos: int64(m.PorCien), Llevando: llevando}
+	if !o.PorKilo() {
+		return nil
+	}
+	destacar := "KG"
+	if strings.EqualFold(it.RubroNombre, "Fiambrería") || strings.EqualFold(it.RubroNombre, "Fiambreria") {
+		destacar = "100"
+	}
+	p.PrecioUnidad.Destacar = &destacar
+	if p.AntesCentavos != nil {
+		antes, err := dinero.PrecioPorMedida(dinero.Centavos(*p.AntesCentavos), 1000)
+		if err != nil {
+			return err
+		}
+		p.PrecioUnidad.AntesPor100Centavos = entero(antes.PorCien)
+	}
 	return nil
 }
 
@@ -348,6 +367,9 @@ func Version(p PartesCartel) string {
 		num(p.Porcentaje), num(p.CadaUnaCentavos), num(p.DescuentoCentavos), num(p.DescuentoPB), txt(p.Condicion))
 	if u := p.PrecioUnidad; u != nil {
 		fmt.Fprintf(&b, "unidad:%s|%d|%d|%s\n", u.Unidad, u.PorUnidadCentavos, u.Por100Centavos, num(u.Llevando))
+		if u.Destacar != nil { // solo por kilo: la versión de los demás no cambia
+			fmt.Fprintf(&b, "kilo:%s|%s\n", *u.Destacar, num(u.AntesPor100Centavos))
+		}
 	}
 	for _, pr := range p.Productos {
 		fmt.Fprintf(&b, "prod:%d|%q|%d|%t|%s|%s|%d|%d\n", pr.ProductoID, pr.Nombre, pr.CantidadMilesimas, pr.Pesable, txt(pr.Presentacion), txt(pr.CodigoBarras), pr.PrecioNormalCentavos, pr.ImporteCentavos)

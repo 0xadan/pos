@@ -52,6 +52,13 @@ type ItemOferta struct {
 	ContenidoMilesimas int64
 	UnidadContenido    string
 	CodigoBarras       string
+	// RubroNombre decide qué va en grande en el cartel de una oferta por kilo (propuesta 0130).
+	RubroNombre string
+}
+
+// PorKilo dice si es una oferta de precio de un producto por peso: el precio va por kilo (RN-18, propuesta 0130).
+func (o Oferta) PorKilo() bool {
+	return o.Tipo == TipoPrecio && len(o.Items) == 1 && o.Items[0].TipoProducto == TipoProductoPesable
 }
 
 // Oferta es la entidad; los ceros significan ausente.
@@ -96,10 +103,10 @@ func (o Oferta) Validar() error {
 			return datosInvalidos("Un producto de precio libre no puede ir en una oferta.")
 		}
 	}
-	if o.Tipo != TipoCruzada {
+	if o.Tipo != TipoCruzada && o.Tipo != TipoPrecio {
 		for _, it := range o.Items {
 			if it.TipoProducto == TipoProductoPesable {
-				return datosInvalidos("Los productos por peso solo van en una venta cruzada.")
+				return datosInvalidos("Los productos por peso solo van en una oferta de precio o en una venta cruzada.")
 			}
 		}
 	}
