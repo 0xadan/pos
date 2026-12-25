@@ -89,3 +89,60 @@ func TestMigracionModeloCartelEstante(t *testing.T) {
 		t.Errorf("usar siempre «Estante»: %v", err)
 	}
 }
+
+// Al crear la tabla entran las ofertas que siguen vigentes y ya tienen cartel de la Epson; las terminadas, no.
+func TestMigracionOfertaCartel_TomaLasVigentesConCartel(t *testing.T) {
+	const (
+		f      = "'2026-12-01T00:00:00.000Z'"
+		vieja  = "'2020-01-01T00:00:00.000Z'"
+		futura = "'2099-01-01T00:00:00.000Z'"
+	)
+	alta := func(id, estado, hasta string) string {
+		return `INSERT INTO oferta (id, titulo, tipo, estado, precio_centavos, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at)
+			VALUES (` + id + `, 'Oferta', 'PRECIO', '` + estado + `', 100, 0, '2019-01-01T00:00:00.000Z', ` + hasta + `, ` + f + `, ` + f + `)`
+	}
+	n := 0
+	cartel := func(oferta, estado, impresa string) string {
+		n++
+		imagen := "NULL"
+		if estado == "PENDIENTE" {
+			imagen = "x'89'"
+		}
+		return `INSERT INTO cola_cartel (oferta_id, version, descripcion, copias, alto_px, huella, imagen_png, estado, impresa_en, created_at, updated_at)
+			VALUES (` + oferta + `, '0123456789abcdef', 'Cartel', 1, 10, '` + strings.Repeat(string(rune('a'+n%6)), 64) + `', ` + imagen + `, '` + estado + `', ` + impresa + `, ` + f + `, ` + f + `)`
+	}
+	b := baseAntesDe(t, "_oferta_cartel.sql",
+		alta("1", "ACTIVA", futura), alta("2", "ACTIVA", vieja), alta("3", "FINALIZADA", futura), alta("4", "ACTIVA", futura), alta("5", "ACTIVA", futura),
+		cartel("1", "IMPRESA", "'2026-12-02T00:00:00.000Z'"), cartel("1", "IMPRESA", "'2026-12-03T00:00:00.000Z'"),
+		cartel("2", "IMPRESA", f), cartel("3", "IMPRESA", f), cartel("4", "PENDIENTE", "NULL"), cartel("NULL", "IMPRESA", f))
+	if n := contar(t, b, "SELECT count(*) FROM oferta_cartel"); n != 1 {
+		t.Errorf("filas = %d; quiero 1", n)
+	}
+	if n := contar(t, b, "SELECT count(*) FROM oferta_cartel WHERE oferta_id = 1 AND impreso_en = '2026-12-03T00:00:00.000Z' AND sacado_en IS NULL AND sacado_por IS NULL"); n != 1 {
+		t.Error("quiero la oferta 1 con la última impresión y sin marcar")
+	}
+}
+
+// 7.2: una fila por oferta, sin borrar, y «sacado» lleva siempre quién y cuándo.
+func TestMigracionOfertaCartel_Reglas(t *testing.T) {
+	b := abrir(t)
+	debeAndar(t, b, `INSERT INTO usuario (id, nombre, rol, activo, created_at, updated_at) VALUES (1, 'Dueño', 'DUENO', 1, ?, ?)`, ahora, ahora)
+	oferta, otra := ofertaValida(t, b, "PRECIO"), ofertaValida(t, b, "PRECIO")
+	const ins = "INSERT INTO oferta_cartel (oferta_id, impreso_en, sacado_en, sacado_por) VALUES (?, ?, ?, ?)"
+	for nombre, args := range map[string][]any{
+		"oferta inexistente": {9999, ahora, nil, nil}, "fecha mal": {oferta, "ayer", nil, nil}, "sin quién": {oferta, ahora, luego, nil},
+		"sin cuándo": {oferta, ahora, nil, 1}, "usuario inexistente": {oferta, ahora, luego, 99},
+	} {
+		if err := exec(t, b, ins, args...); err == nil {
+			t.Errorf("%s: aceptó la fila", nombre)
+		}
+	}
+	debeAndar(t, b, ins, oferta, ahora, nil, nil)
+	debeAndar(t, b, ins, otra, ahora, luego, 1)
+	if err := exec(t, b, ins, oferta, luego, nil, nil); err == nil {
+		t.Error("aceptó dos filas de la misma oferta")
+	}
+	if err := exec(t, b, "DELETE FROM oferta_cartel WHERE oferta_id = ?", oferta); err == nil {
+		t.Error("dejó borrar")
+	}
+}
