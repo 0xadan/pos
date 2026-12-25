@@ -70,7 +70,7 @@ func textoFallaRestaurar(err error) string {
 // descifrarBackup pide la frase y deja la copia descifrada en staging. Una frase que no abre se puede reintentar.
 func descifrarBackup(ctx context.Context, lector LectorPIN, paquete, staging string, stderr io.Writer) error {
 	for intento := 1; ; intento++ {
-		frase, err := lector.LeerPIN(ctx, "Frase del Dueño:")
+		frase, err := lector.LeerPIN(ctx, "Frase del Dueño (contraseña de las copias):")
 		if err != nil {
 			return err
 		}

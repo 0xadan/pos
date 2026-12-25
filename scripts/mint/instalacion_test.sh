@@ -758,7 +758,7 @@ test_primer_arranque_y_empaquetado() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -805,7 +805,7 @@ test_actualizar_falla_backup_deja_la_caja_prendida() {
   [\"Repetilo:\", \"$PIN_PRUEBA\"],
   [\"Confirmás\", \"s\"],
   [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
-  [\"Frase del Dueño para cifrar el backup:\", \"$FRASE_PRUEBA\"],
+  [\"Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:\", \"$FRASE_PRUEBA\"],
   [\"Repetí la frase del Dueño:\", \"$FRASE_PRUEBA\"]
 ]" -- bash "$RAIZ/scripts/primer-arranque.sh"
 	esperar_salud "$POS_DIRECCION" "0.1.0"
@@ -890,7 +890,7 @@ test_actualizar_y_rollback_cp33() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -1032,7 +1032,7 @@ test_volver_atras_y_restaurar_pc_nueva() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -1046,7 +1046,7 @@ JSON
 )
 	pasos_solo_frase=$(cat <<JSON
 [
-  ["Frase del Dueño:", "$FRASE_PRUEBA"]
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\):", "$FRASE_PRUEBA"]
 ]
 JSON
 )
@@ -1107,7 +1107,10 @@ PY
 	local p2
 	p2="$(puerto_libre)"
 	preparar_entorno "$base_n" "$p2" 1
-	bash "$RAIZ/scripts/instalar.sh"
+	# Auditoría 2026-12-25, M178: en una PC sin datos, el instalador dice cómo traer los de la que se rompió.
+	local salida
+	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	grep -q '¿Se rompió la otra PC?.*scripts/restaurar.sh <archivo>' <<<"$salida" || { echo "M178: el instalador no nombra la recuperación: $salida" >&2; return 1; }
 	rm -f "$POS_DIR_CONFIG/comercio.json"
 
 	correr_pty 30 "$base_n/rest.log" "$pasos_solo_frase" -- bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp"
@@ -1118,6 +1121,10 @@ PY
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid" 113000
 	systemctl stop pos.service
+
+	# M178: con datos ya cargados no se propone restaurar.
+	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	if grep -q 'Se rompió la otra PC' <<<"$salida"; then echo "M178: propuso restaurar en una PC con datos" >&2; return 1; fi
 }
 
 # RNF-14 RF-09 T-PC6-17: el instalador fija POS_ARCA en la unidad sin elegir

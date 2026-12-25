@@ -197,3 +197,6 @@ if [[ "$POS_ARCA_CAMBIADO" == "1" ]]; then
 else
 	pos_info "Instalación lista (versión $VERSION_BIN). Ahora corré scripts/primer-arranque.sh."
 fi
+if [[ ! -f "$POS_DIR_DATOS/pos.db" ]]; then
+	pos_info "¿Se rompió la otra PC? En vez del primer arranque, corré scripts/restaurar.sh <archivo> con la última copia (.posbkp)."
+fi
