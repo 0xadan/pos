@@ -5,12 +5,14 @@ import (
 	"testing"
 
 	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
 )
 
-// RF-20, RN-22, HU-18 @PC-4 (T-NUE-130, propuesta 0135): con el aviso en $200.000 y fondo de $20.000, avisa al Dueño
-// verificado desde el monto justo; un retiro lo saca; no audita ni avisa a los demás.
+// RF-20, RN-22, HU-18 @PC-4, CP-96 (T-NUE-130, propuesta 0135): con el aviso en $200.000 y fondo de $20.000, avisa al
+// Dueño verificado desde el monto justo; una venta por transferencia no lo cambia y un retiro lo saca; no audita ni avisa
+// a los demás.
 func TestAvisoRetiro(t *testing.T) {
 	e := nuevoCCDigital(t) // turno abierto con fondo fijo de $20.000
 	aviso := dinero.Centavos(0)
@@ -35,6 +37,11 @@ func TestAvisoRetiro(t *testing.T) {
 	quiere("apagado", dueno, false)
 	aviso = 20_000_000
 	quiere("un centavo menos", dueno, false)
+	v := e.venta(e.turnoAbierto(), 5_000_000, "Confirmada")
+	e.item(v, false)
+	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, ?, 'TRANSFERENCIA', 5000000, 0, 'APROBADO', 1, ?)`, v, e.turnoAbierto(), e.cuenta, db.Fecha(e.reloj.Ahora()))
+	quiere("con una venta por transferencia", dueno, false)
 	mover(dominio.MovCajaIngreso, 1)
 	quiere("justo", dueno, true)
 

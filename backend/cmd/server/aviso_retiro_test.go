@@ -6,14 +6,16 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"pos/backend/internal/shared/permisos"
 )
 
 const rutaAvisoRetiro = "/api/caja/turno/aviso-retiro"
 
-// RF-20, RN-22, HU-18 @PC-4, CP del aviso de retiro (T-NUE-130, propuesta 0135): el servidor completo avisa solo al
-// Dueño verificado, sin cifras, y el monto elegido no le llega al Cajero por ninguna ruta.
+// RF-20, RN-22, HU-18 @PC-4, CP-96 (T-NUE-130, propuesta 0135): el servidor completo avisa solo al
+// Dueño verificado, sin cifras, y el monto elegido no le llega al Cajero por ninguna ruta ni al Dueño sin PIN por la
+// auditoría.
 func TestServidor_AvisoRetiro(t *testing.T) {
 	const clave, monto, montoTexto = "efectivo_aviso_retiro_centavos", 23_456_700, "23456700"
 	c := arrancarStock(t) // turno abierto
@@ -58,11 +60,25 @@ func TestServidor_AvisoRetiro(t *testing.T) {
 	mover("RETIRO", monto)
 	quiere("después del retiro", `{"avisar":false}`)
 	mover("INGRESO", monto)
+	// El cambio queda en la auditoría (RN-21); el ingreso de la prueba, por el mismo monto, se deja afuera con el filtro.
+	hoy := time.Now().In(time.FixedZone("ART", -3*60*60))
+	auditoria := func(paso string, conMonto bool) {
+		t.Helper()
+		periodo := "?accion=CONFIGURACION_CAMBIADA&desde=" + hoy.AddDate(0, 0, -1).Format(time.DateOnly) + "&hasta=" + hoy.AddDate(0, 0, 1).Format(time.DateOnly)
+		for _, ruta := range []string{"/api/auditoria", "/api/auditoria.csv"} {
+			s, b := c.get(ruta + periodo)
+			if s != http.StatusOK || !strings.Contains(string(b), clave) || strings.Contains(string(b), montoTexto) != conMonto {
+				t.Errorf("%s: %s = %d %s; con el monto: quiero %v", paso, ruta, s, b, conMonto)
+			}
+		}
+	}
+	auditoria("Dueño verificado", true)
 
 	if s, b := c.post("/api/operador/salir", map[string]any{}); s != http.StatusOK {
 		t.Fatalf("salir = %d %s", s, b)
 	}
 	quiere("Dueño sin PIN", `{"avisar":false}`)
+	auditoria("Dueño sin PIN", false)
 
 	_, b := c.get("/api/operador")
 	var o struct {

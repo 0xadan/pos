@@ -100,6 +100,7 @@ func Nuevo(b *db.Base, dir string, u *usuarios.Servicio, a *auditoria.Servicio, 
 			return nil, err
 		}
 		svc.secciones[def.Nombre] = sec
+		a.ReservarConfiguracion(def.Nombre, def.reservadas)
 	}
 	return svc, nil
 }

@@ -37,6 +37,8 @@ type Servicio struct {
 	reloj    reloj.Reloj
 	base     *db.Base
 	acciones map[string]bool
+	// reservadas son las llaves de cada sección de configuración cuyo valor ve solo el Dueño verificado (RF-20).
+	reservadas map[string][]string
 }
 
 // NuevoServicio arma el servicio con el catálogo de acciones admitidas
@@ -47,6 +49,18 @@ func NuevoServicio(r reloj.Reloj, base *db.Base, acciones ...string) *Servicio {
 		cat[a] = true
 	}
 	return &Servicio{reloj: r, base: base, acciones: cat}
+}
+
+// ReservarConfiguracion declara, al armar el programa, las llaves de una sección cuyo valor no muestra Consultar a
+// quien no sea el Dueño verificado. Lo registrado no cambia.
+func (s *Servicio) ReservarConfiguracion(seccion string, llaves []string) {
+	if len(llaves) == 0 {
+		return
+	}
+	if s.reservadas == nil {
+		s.reservadas = map[string][]string{}
+	}
+	s.reservadas[seccion] = llaves
 }
 
 // Registrar escribe la entrada en la transacción de quien llama.
