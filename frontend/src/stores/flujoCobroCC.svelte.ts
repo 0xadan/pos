@@ -244,11 +244,11 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
 
     revisar,
 
-    /** El cobro lo registró la confirmación de una transferencia (T-NUE-45): pasa directo a «Cobro registrado». */
-    async registradoPorEspera(id: number, pedido: PedidoGuardado, nombre: string, res: ResultadoCobroCC): Promise<void> {
+    /** El cobro ya lo registró el backend (transferencia confirmada, T-NUE-45; QR de la caja, T-NUE-124): pasa directo a «Cobro registrado». */
+    async registradoPorEspera(id: number, pedido: PedidoGuardado, nombre: string, nombreMedio: string, res: ResultadoCobroCC): Promise<void> {
       if (!ir('cobrar')) return
       clienteId = id
-      pendiente = { clave: claveNueva(), pedido, nombre, nombreMedio: 'Transferencia', creadoEn: ahora() }
+      pendiente = { clave: claveNueva(), pedido, nombre, nombreMedio, creadoEn: ahora() }
       resultado = res
       ir(res.yaRegistrado ? 'yaEstaba' : 'creado')
       try {

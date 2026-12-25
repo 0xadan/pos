@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > cuotas distintas > tope > reimpresión >
+  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > QR de una deuda > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > cuotas distintas > tope > reimpresión >
   // informativos > nota del turno, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
@@ -13,6 +13,7 @@
   import { principal, textoVerLos } from '../../lib/salud'
   import type { Aviso } from '../../lib/saludApi'
   import type { EsperaCuenta } from '../../lib/clientesApi'
+  import type { CobroIntegradoCC, DecisionTardio } from '../../lib/cobroIntegradoCC'
   import { formatearPantalla } from '../../lib/dinero'
   import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
@@ -37,6 +38,10 @@
     avisosCuenta = [],
     onAbrirCuenta,
     onCerrarCuenta,
+    avisosCuentaQR = [],
+    resolviendoCuentaQR = false,
+    onResolverCuentaQR,
+    onEntendidoCuentaQR,
     avisosCuotas = [],
     ventaAbiertaId = null,
     onVerVentaCuotas,
@@ -79,6 +84,11 @@
     avisosCuenta?: readonly EsperaCuenta[]
     onAbrirCuenta?: (clienteId: number) => void
     onCerrarCuenta?: (esperaId: number) => void
+    /** Pagos con QR de una deuda que llegaron tarde (lámina 0131-6) o que no se pudieron confirmar. Fijos: sin ✕. */
+    avisosCuentaQR?: readonly CobroIntegradoCC[]
+    resolviendoCuentaQR?: boolean
+    onResolverCuentaQR?: (c: CobroIntegradoCC, d: DecisionTardio) => void
+    onEntendidoCuentaQR?: (c: CobroIntegradoCC) => void
     /** Cobros con el Point pagados en otras cuotas que las elegidas (RF-53, lámina 0127-2): uno cada uno, hasta cerrarlo. */
     avisosCuotas?: readonly AvisoCuotas[]
     /** El ticket en pantalla: mientras falte cobrar una parte, esa venta todavía no se puede ver. */
@@ -142,12 +152,13 @@
   const hayQR = $derived(qrPagados.length > 0 || qrSinVenta.length > 0 || qrNoCobrado !== null)
   const hayImpresora = $derived(Object.values(avisosImpresora).some((a) => a !== null))
   // El QR (plata cobrada sin ticket) es lo más prioritario: nada lo tapa.
-  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta; cuotas?: AvisoCuotas }
+  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta; cuentaQR?: CobroIntegradoCC; cuotas?: AvisoCuotas }
   const candidatos = $derived.by(() => {
     const l: Candidato[] = []
     if (codigoInexistente) l.push({ tipo: 'codigo' })
     for (const c of avisosTicket) l.push({ tipo: 'ticket', cobro: c })
     for (const e of avisosCuenta) l.push({ tipo: 'cuenta', cuenta: e })
+    for (const c of avisosCuentaQR) l.push({ tipo: 'cuentaQR', cuentaQR: c })
     for (const a of avisosCuotas) l.push({ tipo: 'cuotas', cuotas: a })
     if (hayImpresora) l.push({ tipo: 'impresora' })
     if (hayQR) l.push({ tipo: 'qr' })
@@ -163,6 +174,7 @@
     codigo: 'código inexistente',
     ticket: 'transferencia',
     cuenta: 'transferencia de una cuenta',
+    cuentaQR: 'pago QR de una cuenta',
     cuotas: 'cuotas distintas',
     impresora: 'impresora',
     qr: 'cobro QR',
@@ -189,7 +201,7 @@
   <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {onclick} />
 {/snippet}
 
-{#snippet aviso({ tipo, cobro, cuenta, cuotas }: Candidato)}
+{#snippet aviso({ tipo, cobro, cuenta, cuentaQR, cuotas }: Candidato)}
   {#if tipo === 'ticket' && cobro}
     <AvisoTicketEnEspera
       {cobro}
@@ -204,6 +216,17 @@
         <Boton tamano="chico" sinFoco data-testid="aviso-cuenta-abrir" disabled={modalAbierto} onclick={() => onAbrirCuenta?.(cuenta.clienteId)}>Abrir el cobro</Boton>
         {@render cerrar(() => onCerrarCuenta?.(cuenta.esperaId))}
       {/snippet}
+    </Aviso_>
+  {:else if tipo === 'cuentaQR' && cuentaQR && cuentaQR.tardio === 'PENDIENTE'}
+    <Aviso_ tipo="atencion" testid="aviso-pago-tardio" titulo={cuentaQR.mensaje}>
+      <span class="mt-1.5 flex flex-wrap gap-2">
+        <Boton tamano="chico" sinFoco data-testid="aviso-tardio-anotar" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'anotar')}>Anotarlo en su cuenta</Boton>
+        <Boton tamano="chico" sinFoco data-testid="aviso-tardio-devuelto" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'devuelto')}>Lo devolví en Mercado Pago</Boton>
+      </span>
+    </Aviso_>
+  {:else if tipo === 'cuentaQR' && cuentaQR}
+    <Aviso_ tipo="error" rol="alert" testid="aviso-cuenta-sin-confirmar" titulo={cuentaQR.mensaje} texto="Era de la cuenta de {cuentaQR.clienteNombre}.">
+      {#snippet acciones()}<Boton tamano="chico" sinFoco disabled={resolviendoCuentaQR} onclick={() => onEntendidoCuentaQR?.(cuentaQR)}>Entendido</Boton>{/snippet}
     </Aviso_>
   {:else if tipo === 'cuotas' && cuotas}
     <Aviso_ tipo="atencion" testid="aviso-cuotas-distintas" titulo={cuotas.mensaje} texto={cuotas.detalle}>
@@ -288,7 +311,7 @@
     data-testid="banda-avisos"
   >
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? c.cuotas?.intentoId ?? 0}`)}
+      {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? c.cuentaQR?.id ?? c.cuotas?.intentoId ?? 0}`)}
         {@render aviso(c)}
       {/each}
     </div>

@@ -30,7 +30,7 @@
 
   let cuentas = $state<CuentaCobro[]>([])
   let operando = $state(false)
-  let modalRef = $state<{ confirmar(): Promise<void>; volverDelBuscador(): boolean }>()
+  let modalRef = $state<{ confirmar(): Promise<void>; volver(): boolean }>()
   let ventanaPinRef = $state<{ confirmar(): Promise<void> }>()
 
   onMount(() => {
@@ -53,7 +53,7 @@
     if (esTeclaVolver(ev)) {
       usarTecla(ev)
       if (pinAbierto) ventanaPin.cancelar()
-      else if (!(modalRef?.volverDelBuscador() ?? false)) cerrar()
+      else if (!(modalRef?.volver() ?? false)) cerrar()
       return
     }
     if (ev.key !== 'Enter' || ev.target instanceof HTMLButtonElement) return
