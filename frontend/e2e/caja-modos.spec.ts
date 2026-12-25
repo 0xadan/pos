@@ -437,24 +437,24 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('stock_articulo')).not.toContainText('PC-6')
   await expect(fila('stock_articulo')).not.toHaveAttribute('aria-disabled', 'true')
   await expect(fila('panel_pestana_1')).toContainText('Alt+1')
-  // Las 44 acciones del mapa están, cada una en una sola fila.
+  // Las 49 acciones del mapa están, cada una en una sola fila.
   const acciones = (await ayuda.locator('[data-testid="ayuda-fila"]').evaluateAll((fs) => fs.map((f) => f.getAttribute('data-acciones') ?? ''))).flatMap((a) => a.split(' '))
-  expect(acciones).toHaveLength(44)
-  expect(new Set(acciones).size).toBe(44)
+  expect(acciones).toHaveLength(49)
+  expect(new Set(acciones).size).toBe(49)
   for (const k of ['N', 'L', 'F9', 'F4', 'F12', 'I', 'P']) {
     await expect(ayuda.getByTestId('ayuda-eliminadas')).toContainText(k)
   }
   // Hallazgo 6 (hueco 15): también las teclas fijas, las bloqueadas y las reservadas de la API.
   const fijas = ayuda.getByTestId('ayuda-fija')
-  // T-DIS-05, decisión 13: más las tres del teclado del cobro (Alt+1…Alt+5, ↑ ↓ y los dígitos del monto).
-  await expect(fijas).toHaveCount(8)
+  // T-DIS-05, decisión 13: más las dos del teclado del cobro (↑ ↓ y los dígitos del monto); Alt+1…Alt+5 salen del mapa (D41).
+  await expect(fijas).toHaveCount(7)
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-acciones~="medio_qr"]')).toContainText('Alt+1…5')
   for (const [tecla, texto] of [
     ['N*', 'Varios iguales'],
     ['01…09', 'Genérico (importe libre)'],
     ['Enter', 'Confirmar'],
     ['Esc', 'Volver'],
     [',', 'Decimales (o el punto del numérico)'],
-    ['Alt+1…5', 'Medio de pago'],
     ['↑ ↓', 'Otro medio'],
     ['0…9', 'Escribir el monto'],
   ]) {

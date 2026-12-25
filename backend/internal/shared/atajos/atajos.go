@@ -131,7 +131,7 @@ func Serializar(teclas map[string]string) ([]byte, error) {
 }
 
 // decodificar lee la forma del archivo y devuelve {acción: tecla} con
-// exactamente las acciones del catálogo.
+// exactamente las acciones del catálogo (las agregadas pueden faltar).
 func decodificar(b []byte) (map[string]string, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	var raiz map[string]json.RawMessage
@@ -179,6 +179,9 @@ func decodificar(b []byte) (map[string]string, error) {
 	teclas := make(map[string]string, len(catalogo))
 	for _, a := range catalogo {
 		cruda, ok := crudas[a.ID]
+		if !ok && slices.Contains(agregadas, a.ID) {
+			continue
+		}
 		if !ok {
 			return nil, fmt.Errorf("falta la acción %s", a.ID)
 		}
@@ -191,7 +194,39 @@ func decodificar(b []byte) (map[string]string, error) {
 		}
 		teclas[a.ID] = tecla
 	}
+	completar(teclas)
 	return teclas, nil
+}
+
+// completar pone la tecla de fábrica a las acciones agregadas que faltan. Si
+// en su modo (o en el global) ya la usa otra acción, va la primera Alt+número
+// o Alt+letra libre: actualizar nunca pisa una tecla elegida ni traba el arranque.
+func completar(teclas map[string]string) {
+	for _, a := range catalogo {
+		if _, ok := teclas[a.ID]; ok {
+			continue
+		}
+		ocupada := func(tecla string) bool {
+			return slices.ContainsFunc(catalogo, func(b Accion) bool {
+				if b.ID == a.ID || (b.Modo != a.Modo && b.Modo != ModoGlobal) {
+					return false
+				}
+				puesta, ok := teclas[b.ID]
+				if !ok {
+					puesta = b.Tecla // otra que falta: su tecla de fábrica queda reservada
+				}
+				return puesta == tecla
+			})
+		}
+		tecla := a.Tecla
+		for _, c := range "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
+			if !ocupada(tecla) {
+				break
+			}
+			tecla = "Alt+" + string(c)
+		}
+		teclas[a.ID] = tecla
+	}
 }
 
 // validar revisa cada tecla (gramática y listas especiales) y los choques

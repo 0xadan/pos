@@ -384,3 +384,29 @@ func TestFotoAPI_NoGuardada(t *testing.T) {
 		t.Errorf("la respuesta filtra el detalle del error: %s", w.Body)
 	}
 }
+
+// RF-56, D41: POST /api/productos/{id}/foto/volver con {"actual","anterior"} (el ?v= de cada foto).
+func TestFotoAPI_VolverALaAnterior(t *testing.T) {
+	a := nuevaAPIFotos(t)
+	pid := a.nuevoProducto()
+	subir := func(c color.NRGBA) string {
+		w := a.bin("POST", rutaFoto(pid), pngBytes(t, 8, 8, c), nil)
+		if w.Code != 200 {
+			t.Fatalf("subir: %d %s", w.Code, w.Body)
+		}
+		u := enJSON(w).objeto(t)["foto_url"].(string)
+		return u[strings.Index(u, "?v=")+3:]
+	}
+	primera := subir(color.NRGBA{200, 30, 30, 255})
+	segunda := subir(color.NRGBA{30, 30, 200, 255})
+	cuerpo := map[string]any{"actual": segunda, "anterior": primera}
+	ruta := rutaFoto(pid) + "/volver"
+
+	o := a.pedir("POST", ruta, cuerpo).quiere(t, 200).objeto(t)
+	if o["foto_url"] != rutaFoto(pid)+"?v="+primera || o["formato"] != "png" || num(t, o, "ancho") != 8 {
+		t.Errorf("respuesta = %v", o)
+	}
+	a.pedir("POST", ruta, cuerpo).quiereError(t, 409, "foto_cambio")
+	a.pedir("POST", ruta, map[string]any{"actual": primera, "anterior": "0123456789abcdef"}).quiereError(t, 404, "sin_foto")
+	a.pedir("POST", ruta, map[string]any{"actual": primera}).quiereError(t, 400, "datos_invalidos")
+}

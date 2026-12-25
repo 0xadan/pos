@@ -33,6 +33,8 @@ export interface PropsModalCobro {
     asignarCliente?: string
     /** Tecla de «Con factura» (C): la nombra la línea «Sin factura · C» bajo el total. */
     facturarC?: string
+    /** Tecla de cada medio de pago. */
+    medios?: Record<MedioPago, string>
   }
   /** Flag mp_integracion_enabled (T-PC2-03). */
   qrIntegrado?: boolean

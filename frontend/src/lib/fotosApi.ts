@@ -24,6 +24,8 @@ export interface ClienteFotos {
   /** «Usar la foto sugerida» de un producto guardado (ADR 0095): sale a internet; solo cuando el Dueño lo toca. */
   buscarSugerida(id: number): Promise<{ codigo: string; url: string }>
   quitarFondo(id: number): Promise<FotoGuardada>
+  /** Vuelve a la foto anterior (solo el Dueño): el archivo sigue en el servidor, con su atribución. */
+  volver(id: number, actualUrl: string, anteriorUrl: string): Promise<FotoGuardada>
   quitar(id: number): Promise<void>
   /** La foto como `data:` (null si no se pudo leer o la ruta no es propia). */
   copiarComoDataURL(fotoUrl: string): Promise<string | null>
@@ -52,6 +54,9 @@ function mapear(v: unknown): FotoGuardada {
 
 /** La miniatura sugerida tiene que ser una ruta de este sistema. */
 const fotoUrlPropiaEan = (v: unknown): string | null => (typeof v === 'string' && /^\/api\/catalogo\/ean\/[0-9]{8,14}\/foto-sugerida$/.test(v) ? v : null)
+
+/** El `?v=` de una foto propia: identifica el archivo. */
+const versionFoto = (url: string): string | null => (fotoUrlPropia(url) === null ? null : (/\?v=(.+)$/.exec(url)?.[1] ?? null))
 
 function base64(bytes: Uint8Array): string {
   let s = ''
@@ -84,6 +89,13 @@ export function crearClienteFotos(api: Api, buscar: typeof fetch = (...a) => glo
     async quitarFondo(id) {
       exigirId(id)
       return mapear(await api.pedir<unknown>('POST', `/api/productos/${id}/foto/quitar-fondo`))
+    },
+
+    async volver(id, actualUrl, anteriorUrl) {
+      exigirId(id)
+      const [actual, anterior] = [versionFoto(actualUrl), versionFoto(anteriorUrl)]
+      if (actual === null || anterior === null) throw new ErrorApi('datos_invalidos', 'No encontramos la foto anterior.', 0)
+      return mapear(await api.pedir<unknown>('POST', `/api/productos/${id}/foto/volver`, { actual, anterior }))
     },
 
     async quitar(id) {

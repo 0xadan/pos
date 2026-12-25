@@ -849,7 +849,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   }
 
   // En el PIN de un solo medio los demás se pueden tocar (lámina K-Fiado): es salir del PIN y elegir.
-  const itemsMedios = $derived(listaMedios({ paso: paso === 'pin' && tramos.length === 1 ? 'fiado' : paso, medios: tramos.map((t) => t.medio), visible: tramoVisible?.medio ?? null, enviando, fiadoEnabled, cliente,
+  const itemsMedios = $derived(listaMedios({ paso: paso === 'pin' && tramos.length === 1 ? 'fiado' : paso, medios: tramos.map((t) => t.medio), visible: tramoVisible?.medio ?? null, enviando, fiadoEnabled, cliente, teclas: teclas.medios,
     cuentas: { TRANSFERENCIA: cuentasTransferencia.length, QR: cuentasQr.length, TARJETA: cuentasTarjeta.length } }))
   const ELEGIR = { EFECTIVO: elegirEfectivo, TRANSFERENCIA: elegirTransferencia, QR: elegirQr, TARJETA: elegirTarjeta, FIADO: elegirFiado }
 

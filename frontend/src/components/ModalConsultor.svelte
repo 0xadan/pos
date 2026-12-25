@@ -3,7 +3,7 @@
   // en amarillo y stock, oferta vigente y grupo de precio. Muestra el precio sin sumarlo al ticket y anda sin turno.
   // Enter consulta lo tecleado (un código por GET /api/caja/consultor/{codigo}; un texto, por nombre con ?q=) y una
   // lectura del lector llena el campo y consulta sola (RN-15); ambas las resuelve la caja. Con varios productos por
-  // nombre, la lista para elegir (stores/consultorNombre). Para un pesable el precio es por kilo y para un pack se ve
+  // nombre, la lista para elegir con ↑/↓ y Enter o tocando (stores/consultorNombre). Para un pesable el precio es por kilo y para un pack se ve
   // el del pack y el de la unidad: nunca un precio a secas que engañe.
   import { productoDeFila, textoPack, type FilaBusqueda, type ProductoConsultado } from '../lib/busqueda'
   import { formatearPantalla, precioCada100g } from '../lib/dinero'
@@ -39,8 +39,9 @@
   } = $props()
 
   let campo: HTMLInputElement | undefined = $state()
-  // Fila elegida de la lista por nombre (se olvida con cada respuesta nueva).
-  let elegida = $state<FilaBusqueda | null>(null)
+  let listaEl: HTMLUListElement | undefined = $state()
+  // Fila elegida de la lista por nombre (se olvida con cada consulta nueva).
+  const elegida = $derived(consultorNombre.elegida)
 
   const ficha = $derived(elegida !== null ? productoDeFila(elegida) : producto)
   const lista = $derived(elegida === null && producto === null && !error ? consultorNombre.resultados : [])
@@ -77,10 +78,15 @@
   // cajero ya escribió otra cosa mientras esperaba, no se le pisa.
   $effect(() => {
     const r = respuesta
-    elegida = null
     if (r === null || !campo) return
     campo.focus()
     if (campo.value.trim() === r.codigo.trim()) campo.select()
+  })
+
+  // La fila marcada con ↑/↓ siempre a la vista.
+  $effect(() => {
+    const el = listaEl?.children[consultorNombre.marcada] as HTMLElement | undefined
+    el?.scrollIntoView?.({ block: 'nearest' })
   })
 
   function retenerFoco(ev: Event): void {
@@ -172,16 +178,20 @@
           <p class="m-0 flex items-center gap-1.5 text-detalle text-atencion" data-testid="consultor-extra-aviso"><Icono nombre="atencion" tamano={14} />{avisoExtra}</p>
         {/if}
       {:else if lista.length > 0}
-        <ul class="m-0 max-h-55 list-none overflow-y-auto rounded-control border border-linea p-0" aria-label="Productos encontrados" data-testid="consultor-lista">
-          {#each lista as f (f.productoId)}
+        <ul bind:this={listaEl} class="m-0 max-h-55 list-none overflow-y-auto rounded-control border border-linea p-0" aria-label="Productos encontrados" data-testid="consultor-lista">
+          {#each lista as f, i (f.productoId)}
+            {@const marcada = i === consultorNombre.marcada}
             <li class="border-b border-linea-renglon last:border-b-0">
               <button
                 type="button"
                 tabindex="-1"
                 data-testid="consultor-opcion"
-                class="flex h-11.5 w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent px-3 text-left text-control hover:bg-azul-muy-claro"
+                aria-current={marcada ? 'true' : undefined}
+                class="flex h-11.5 w-full cursor-pointer items-center justify-between gap-3 border-0 px-3 text-left text-control {marcada
+                  ? 'bg-azul-claro font-bold shadow-[inset_0.25rem_0_0_var(--color-azul)]'
+                  : 'bg-transparent hover:bg-azul-muy-claro'}"
                 onmousedown={(ev) => ev.preventDefault()}
-                onclick={() => (elegida = f)}
+                onclick={() => consultorNombre.elegir(i)}
               >
                 <span class="truncate">{f.nombre}</span>
                 <span class="shrink-0 font-bold tabular-nums">{precioFila(f)}</span>
@@ -192,7 +202,7 @@
         {#if consultorNombre.hayMas}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="consultor-hay-mas">Hay más: escribí un poco más del nombre.</p>
         {:else if lista.length > 3}
-          <p class="m-0 text-detalle text-tinta-suave" data-testid="consultor-hay-mas">{lista.length} productos: deslizá para ver los {lista.length - 3} que faltan.</p>
+          <p class="m-0 text-detalle text-tinta-suave" data-testid="consultor-hay-mas">{lista.length} productos: elegí con ↑ ↓ y Enter, o tocá uno.</p>
         {/if}
       {:else if cargando}
         <p class="m-0 py-3 text-control text-tinta-suave">Consultando…</p>

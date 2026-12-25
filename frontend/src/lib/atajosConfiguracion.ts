@@ -30,6 +30,11 @@ const NOMBRES: Record<string, string> = {
   etiquetas: 'Etiquetas',
   consultar_ventas: 'Ventas del día (reimprimir o anular)',
   reportes: 'Informes y planillas',
+  medio_efectivo: 'En el cobro: Efectivo',
+  medio_transferencia: 'En el cobro: Transferencia',
+  medio_qr: 'En el cobro: QR',
+  medio_tarjeta: 'En el cobro: Tarjeta',
+  medio_fiado: 'En el cobro: Fiado',
 }
 
 /** Las acciones que dibuja la lámina, en su orden; las demás se ven al pedirlas o al buscarlas. */

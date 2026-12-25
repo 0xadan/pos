@@ -849,7 +849,17 @@ func (s *Servicio) SumarItem(ctx context.Context, itemID int64) (dominio.Venta, 
 			ok   bool
 		)
 		if linea.UnidadesPorPack > 1 {
-			prod, ok, err = s.cat.BuscarActivoPackPorID(ctx, tx, *linea.ProductoID, linea.UnidadesPorPack)
+			packs, errPacks := s.cat.PacksDeProducto(ctx, tx, *linea.ProductoID, linea.UnidadesPorPack)
+			if errPacks != nil {
+				return errPacks
+			}
+			codigo, errPack := dominio.ElegirPack(packs, linea.PrecioUnitarioCentavos)
+			if errPack != nil {
+				return errPack
+			}
+			if codigo != "" {
+				prod, ok, err = s.cat.BuscarActivoPorCodigoBarra(ctx, tx, codigo)
+			}
 		} else {
 			prod, ok, err = s.cat.BuscarActivoPorID(ctx, tx, *linea.ProductoID)
 		}

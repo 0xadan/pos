@@ -12,6 +12,8 @@ export interface EntradaListaMedios {
   cliente: { nombre: string } | null
   /** Cuentas de cobro habilitadas por medio. */
   cuentas: { TRANSFERENCIA: number; QR: number; TARJETA: number }
+  /** Tecla vigente de cada medio (config/atajos.json); sin esto, las de fábrica. */
+  teclas?: Record<MedioPago, string>
   /** Medio del tramo que se ve en el panel (mixto: un medio por vez, T-DIS-05 tanda 6). */
   visible?: MedioPago | null
 }
@@ -20,7 +22,7 @@ export interface ItemMedio {
   medio: MedioPago
   testid: string
   etiqueta: string
-  /** Atajo Alt+1…Alt+5 (T-DIS-05, decisión 13); va en un <kbd> oculto salvo con Alt. */
+  /** Su tecla (Alt+1…Alt+5 de fábrica; T-DIS-05, decisión 13); va en un <kbd> oculto salvo con Alt. */
   atajo: string
   elegido: boolean
   /** En mixto: el medio tiene un tramo (tocarlo lo muestra en el panel). */
@@ -61,7 +63,7 @@ export function listaMedios(e: EntradaListaMedios): ItemMedio[] {
     const avisaAlTocar = sinOpcion && !mixto && !bloqueada && !e.enviando
     return {
       ...m,
-      atajo: `Alt+${i + 1}`,
+      atajo: e.teclas?.[m.medio] ?? `Alt+${i + 1}`,
       elegido: mixto ? e.visible === m.medio : enTramos.has(m.medio),
       conTramo,
       deshabilitado: e.enviando || bloqueada || (mixto ? !conTramo : sinOpcion),

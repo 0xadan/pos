@@ -30,6 +30,11 @@ export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string> = new Set([
   'billete_20000', // T-PC1-16
   'justo', // T-PC1-16
   'confirmar_imprimir', // T-PC1-16
+  'medio_efectivo', // D41 (las cinco)
+  'medio_transferencia',
+  'medio_qr',
+  'medio_tarjeta',
+  'medio_fiado',
   'reimprimir_ultimo', // T-PC1-17
   'retiro', // T-PC1-18
   'ingreso_valores', // T-PC1-18

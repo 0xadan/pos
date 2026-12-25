@@ -134,7 +134,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
           audio.error()
           consultorError = 'No encontramos ese producto.'
         } else if (r.resultados.length === 1) consultorProducto = productoDeFila(r.resultados[0])
-        else consultorNombre.fijar(r.resultados, r.hayMas)
+        else consultorNombre.fijar(codigo, r.resultados, r.hayMas)
         return
       }
       const p = await clienteBusqueda.consultarPrecio(codigo, origen)

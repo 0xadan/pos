@@ -34,6 +34,7 @@ describe('columnasAyuda con el catálogo real', () => {
   it('las que comparten texto van en una fila', () => {
     expect(cols[0].filas.find((f) => f.texto === 'Renglón arriba o abajo')).toMatchObject({ tecla: '↑ ↓', acciones: ['linea_anterior', 'linea_siguiente'] })
     expect(cols[4].filas.find((f) => f.texto === 'Pestañas de rápidos')?.tecla).toBe('Alt+1…5')
+    expect(cols[3].filas.find((f) => f.texto === 'Medio de pago')?.tecla).toBe('Alt+1…5')
   })
   it('las habilitadas no llevan etapa', () => {
     // T-PC4-02 y T-PC6-04: cambiar_usuario (U) y stock_articulo (Alt+S) ya están habilitadas.
@@ -46,10 +47,10 @@ describe('columnasAyuda con el catálogo real', () => {
   })
   it('las teclas fijas también están, con texto corto', () => {
     const fijas = cols.flatMap((c) => c.filas.filter((f) => f.fija).map((f) => `${f.tecla}=${f.texto}`))
-    expect(fijas).toEqual(expect.arrayContaining(['N*=Varios iguales', '01…09=Genérico (importe libre)', 'Enter=Confirmar', 'Esc=Volver', 'Alt+1…5=Medio de pago', '0…9=Escribir el monto']))
+    expect(fijas).toEqual(expect.arrayContaining(['N*=Varios iguales', '01…09=Genérico (importe libre)', 'Enter=Confirmar', 'Esc=Volver', '0…9=Escribir el monto']))
     // Auditoría 2026-12-25, I1: en un importe el «.» del teclado principal separa miles; no es decimal.
     expect(fijas).toContain(',=Decimales (o el punto del numérico)')
-    expect(fijas).toHaveLength(8)
+    expect(fijas).toHaveLength(7)
   })
 })
 

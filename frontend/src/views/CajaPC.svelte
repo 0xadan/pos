@@ -95,6 +95,7 @@
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
+  import { consultorNombre } from '../stores/consultorNombre.svelte'
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
   import { operador } from '../stores/operador.svelte'
@@ -336,6 +337,13 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     confirmarImprimir: teclaMapa('confirmar_imprimir', 'P'),
     asignarCliente: teclaMapa('asignar_cliente', 'W'),
     facturarC: teclaMapa('alternar_factura', 'C'),
+    medios: {
+      EFECTIVO: teclaMapa('medio_efectivo', 'Alt+1'),
+      TRANSFERENCIA: teclaMapa('medio_transferencia', 'Alt+2'),
+      QR: teclaMapa('medio_qr', 'Alt+3'),
+      TARJETA: teclaMapa('medio_tarjeta', 'Alt+4'),
+      FIADO: teclaMapa('medio_fiado', 'Alt+5'),
+    },
   })
   const accionesHabilitadas = $derived(
     fiadoHabilitado
@@ -855,7 +863,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'senaEnvase': return await modalSenaEnvaseRef?.confirmar()
       case 'caja': return await modalCajaRef?.confirmar()
       case 'ayuda': modales.ayudaAbierta = false; return
-      case 'consultor': return await ops.consultarPrecio(ops.consultorCodigo, 'teclado')
+      case 'consultor': return consultorNombre.elegirMarcada(ops.consultorCodigo) ? undefined : await ops.consultarPrecio(ops.consultorCodigo, 'teclado')
       case 'espera': return await ops.retomarTicket()
       case 'cliente': return await modalClienteRef?.confirmar()
       case 'cobroCC': return await modalCobroCCRef?.confirmar()
@@ -918,6 +926,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     ver_espera: () => ops.abrirEspera(),
     espera_anterior: () => espera.moverSeleccion(-1),
     espera_siguiente: () => espera.moverSeleccion(1),
+    consultor_anterior: () => consultorNombre.mover(-1),
+    consultor_siguiente: () => consultorNombre.mover(1),
     abrir_asignar_cliente: () => (cobro.abierto ? cambiarClienteDesdeFiado() : ops.abrirModalCliente()),
     abrir_cobro_cc: () => void ops.abrirModalCobroCC(),
     cliente_anterior: () => modalClienteRef?.moverSeleccion(-1),
@@ -963,7 +973,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       if (cobro.abierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
       else modales.avisoCaja = TXT_NO_DISPONIBLE
     },
-    // Alt+2…5 en el cobro sin cuenta (o con el fiado apagado): el aviso dice qué falta; sin enlace (propuesta 0059).
+    // La tecla de un medio sin cuenta en el cobro (o con el fiado apagado): el aviso dice qué falta; sin enlace (propuesta 0059).
     sin_cuenta_transferencia: () => modalCobroRef?.mostrarAviso(textoSinCuenta('TRANSFERENCIA')),
     sin_cuenta_qr: () => modalCobroRef?.mostrarAviso(textoSinCuenta('QR')),
     sin_cuenta_tarjeta: () => modalCobroRef?.mostrarAviso(textoSinCuenta('TARJETA')),
@@ -1034,6 +1044,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       busqueda: busquedaAbierta,
       ayudaAbierta: modales.ayudaAbierta,
       esperaAbierta,
+      consultorAbierto: modales.consultorAbierto,
       clienteAbierto: modales.clienteAbierto,
       cobroCCAbierto: modales.cobroCCAbierto,
       cobroAbierto: cobro.abierto,

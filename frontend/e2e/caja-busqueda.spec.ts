@@ -498,6 +498,27 @@ test('consultor: Acepta V + código tecleado muestra el precio sin sumarlo', asy
   await limpiarTicketSiExiste(page)
 })
 
+// RF-30, D41: con varios productos por nombre, ↑/↓ marcan y Enter muestra el precio del marcado.
+test('consultor: por nombre se elige con las flechas y Enter', async ({ page }) => {
+  await cajaLista(page)
+  await page.keyboard.press('v')
+  const modal = consultor(page)
+  const campo = modal.getByLabel('Código')
+  await teclearHumano(campo, 'yerba')
+  await page.keyboard.press('Enter')
+  const opciones = modal.getByTestId('consultor-opcion')
+  await expect(opciones.nth(1)).toBeVisible()
+  await expect(opciones.nth(0)).toHaveAttribute('aria-current', 'true')
+  const segundo = (await opciones.nth(1).locator('span').first().innerText()).trim()
+  await page.keyboard.press('ArrowDown')
+  await expect(opciones.nth(1)).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('Enter')
+  await expect(modal.getByTestId('consultor-lista')).toHaveCount(0)
+  await expect(modal.getByTestId('ficha-consultor')).toContainText(segundo)
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+})
+
 // RF-30 RN-15 RN-20: con V abierto, una lectura llena su campo y consulta
 // sola (origen lector); no toca el ticket ni hace POST; una segunda lectura
 // reemplaza la consulta.

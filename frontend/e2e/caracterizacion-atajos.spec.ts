@@ -37,8 +37,9 @@ interface Entrada {
 
 const TEXTO_MODO = { ESCANEO: 'Modo Escaneo', 'BÚSQUEDA': 'Modo Búsqueda', MODAL: /Lector en pausa|Ventana abierta/ } as const
 
+// Los medios del cobro (medio_*) los cubren las specs del cobro con elegirMedio().
 // T-DIS-18: Alt+E ya no abre un modal sino la pantalla #/etiquetas; esa fila la cubre e2e/etiquetas-y-carteles.spec.ts.
-const TABLA = Object.values(leerTabla<Record<string, Entrada>>('despachoCaja.json')).filter((e) => e.accion !== 'etiquetas')
+const TABLA = Object.values(leerTabla<Record<string, Entrada>>('despachoCaja.json')).filter((e) => e.accion !== 'etiquetas' && !e.accion.startsWith('medio_'))
 
 const EAN_ALFAJOR = '7799999000777'
 const ALFAJOR = { nombre: 'Alfajor carac T-DIS-01', precioCentavos: 80_000, codigos: [{ codigo: EAN_ALFAJOR }] }

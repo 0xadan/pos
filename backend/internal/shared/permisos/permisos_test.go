@@ -296,7 +296,7 @@ func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
 		// T-PC5-09 (RN-24, RF-72): leer boletas con IA, confirmarlas y revisar costos son del Dueño.
 		"POST /api/compras/boleta/leer", "POST /api/compras/boleta/confirmar", "POST /api/compras/revisar-costos",
 		// T-PC6-13 (RF-56): quitar el fondo con IA es del Dueño; subir la foto sigue permitida.
-		"POST /api/productos/{id}/foto/quitar-fondo",
+		"POST /api/productos/{id}/foto/quitar-fondo", "POST /api/productos/{id}/foto/volver",
 	} {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
 			t.Errorf("%s tiene que estar vedada al Cajero", p)

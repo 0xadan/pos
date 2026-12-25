@@ -2,7 +2,7 @@
   // Columna «Foto» de la ficha del producto (RF-56; P-Productos y P-Producto-nuevo). Miniatura o «Sin foto»; sin foto,
   // «Subir» (archivo .jpg/.png) y «Cámara»; con foto, «Cambiar» (ventana «Foto del producto»), «Quitar fondo» (solo el
   // Dueño; manda la foto a Google) y «Quitar la foto» (con confirmación).
-  // Quitar fondo espera hasta 45 s con los cuatro botones apagados y, al terminar, muestra Antes/Después. La API no
+  // Quitar fondo espera hasta 45 s con los cuatro botones apagados y, al terminar, muestra Antes/Después, con «Volver a la anterior». La API no
   // dice si la foto ya no tiene fondo: «✓ Sin fondo» se fija tras un 200 o un 409 ya_sin_fondo y se pierde al salir
   // de la ficha. Los errores salen por `alAviso` (aviso de arriba de la ficha); el tope, en la tarjeta. El «Antes»
   // se copia como data: antes de pedir el cambio (la CSP no deja blob: ni sirve ?v=).
@@ -81,6 +81,9 @@
   let quitarAbierto = $state(false)
   let antes = $state<string | null>(null)
   let despues = $state<string | null>(null)
+  /** Ruta de la foto con fondo, para «Volver a la anterior». */
+  let urlAnterior: string | null = null
+  let errorVolver = $state<string | null>(null)
   let entrada = $state<HTMLInputElement>()
   /** Miniatura sugerida que no cargó (la fuente no respondió): no se ofrece. */
   let sugeridaRota = $state<string | null>(null)
@@ -171,12 +174,15 @@
     ocupado = true
     alAviso(null)
     try {
-      const copia = await fotos.copiarComoDataURL(fotoUrl)
+      const previa = fotoUrl
+      const copia = await fotos.copiarComoDataURL(previa)
       esperando = true
       const r = await fotos.quitarFondo(productoId)
       sinFondo = true
       alCambiar(r.fotoUrl, true)
       if (copia !== null) {
+        urlAnterior = previa
+        errorVolver = null
         antes = copia
         despues = r.fotoUrl
       }
@@ -184,6 +190,27 @@
       fallo(e)
     } finally {
       esperando = false
+      ocupado = false
+    }
+  }
+
+  function cerrarAntesDespues(): void {
+    antes = null
+    despues = null
+  }
+
+  async function volverALaAnterior(): Promise<void> {
+    if (productoId === null || despues === null || urlAnterior === null || ocupado) return
+    ocupado = true
+    errorVolver = null
+    try {
+      const r = await fotos.volver(productoId, despues, urlAnterior)
+      sinFondo = false
+      alCambiar(r.fotoUrl, true)
+      cerrarAntesDespues()
+    } catch (e) {
+      errorVolver = avisoDeErrorFoto(e)?.texto ?? null
+    } finally {
       ocupado = false
     }
   }
@@ -307,5 +334,5 @@
   <ModalQuitarFoto {fotoUrl} onConfirmar={() => void confirmarQuitar()} onCerrar={() => (quitarAbierto = false)} />
 {/if}
 {#if antes !== null && despues !== null}
-  <ModalAntesDespues {antes} {despues} onCerrar={() => { antes = null; despues = null }} />
+  <ModalAntesDespues {antes} {despues} volviendo={ocupado} error={errorVolver} onVolver={() => void volverALaAnterior()} onCerrar={cerrarAntesDespues} />
 {/if}

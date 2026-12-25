@@ -22,7 +22,9 @@ const LUGARES: ReadonlyArray<readonly [accion: string, columna: ClaveColumna, te
   ['cambiar_usuario', 'caja', 'Cambiar de usuario'],
   ['billete_1000', 'cobro', 'Billete de $1.000'], ['billete_2000', 'cobro', 'Billete de $2.000'], ['billete_10000', 'cobro', 'Billete de $10.000'],
   ['billete_20000', 'cobro', 'Billete de $20.000'], ['justo', 'cobro', 'Pago justo'], ['confirmar_imprimir', 'cobro', 'Confirmar e imprimir'],
-  ['Alt+1…Alt+5', 'cobro', 'Medio de pago'], ['↑ ↓', 'cobro', 'Otro medio'], ['0…9', 'cobro', 'Escribir el monto'], [', .', 'cobro', 'Decimales (o el punto del numérico)'],
+  ['medio_efectivo', 'cobro', 'Medio de pago'], ['medio_transferencia', 'cobro', 'Medio de pago'], ['medio_qr', 'cobro', 'Medio de pago'],
+  ['medio_tarjeta', 'cobro', 'Medio de pago'], ['medio_fiado', 'cobro', 'Medio de pago'],
+  ['↑ ↓', 'cobro', 'Otro medio'], ['0…9', 'cobro', 'Escribir el monto'], [', .', 'cobro', 'Decimales (o el punto del numérico)'],
   ['Enter', 'cobro', 'Confirmar'], ['Esc', 'cobro', 'Volver'],
   ['consultar_ventas', 'ir', 'Ventas'], ['etiquetas', 'ir'], ['reportes', 'ir', 'Informes'],
   ['panel_pestana_1', 'ir', 'Pestañas de rápidos'], ['panel_pestana_2', 'ir', 'Pestañas de rápidos'], ['panel_pestana_3', 'ir', 'Pestañas de rápidos'],
@@ -32,7 +34,7 @@ const LUGARES: ReadonlyArray<readonly [accion: string, columna: ClaveColumna, te
 
 const POR_CLAVE = new Map(LUGARES.map(([accion, columna, texto], orden) => [accion, { columna, texto, orden }]))
 // En un importe el «.» del teclado principal separa miles: como tecla decimal se muestra solo la coma.
-const TECLA_FIJA: Record<string, string> = { '01…09 + Enter': '01…09', 'Alt+1…Alt+5': 'Alt+1…5', ', .': ',' }
+const TECLA_FIJA: Record<string, string> = { '01…09 + Enter': '01…09', ', .': ',' }
 
 export interface FilaColumna {
   /** Acciones del mapa que muestra la fila (vacía en una fija). */

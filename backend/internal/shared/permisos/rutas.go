@@ -16,6 +16,7 @@ var Vedadas = map[string]bool{
 	"POST /api/etiquetas/modelos/prueba":                     true,
 	"GET /api/productos/{id}/etiqueta":                       true,
 	"POST /api/productos/{id}/foto/quitar-fondo":             true, // RF-56, T-PC6-13: solo el Dueño (cuesta plata)
+	"POST /api/productos/{id}/foto/volver":                   true, // RF-56: deshace «Quitar fondo», que es del Dueño
 	"GET /api/catalogo/ean/{codigo}/foto-sugerida":           true, // RF-12, T-DIS-22: la foto sugerida la baja el servidor; solo el Dueño
 	"POST /api/productos/{id}/foto/sugerida":                 true,
 	"POST /api/productos/{id}/foto/sugerida/buscar":          true,

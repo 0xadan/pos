@@ -306,5 +306,40 @@
     "preparacion": "ninguna",
     "observable": "sin-dialogos",
     "modo": "ESCANEO"
+  },
+  "medio_efectivo": {
+    "accion": "medio_efectivo",
+    "tecla": "Alt+1",
+    "preparacion": "cobro_efectivo",
+    "observable": "medio:efectivo",
+    "modo": "MODAL"
+  },
+  "medio_transferencia": {
+    "accion": "medio_transferencia",
+    "tecla": "Alt+2",
+    "preparacion": "cobro_efectivo",
+    "observable": "medio:transferencia",
+    "modo": "MODAL"
+  },
+  "medio_qr": {
+    "accion": "medio_qr",
+    "tecla": "Alt+3",
+    "preparacion": "cobro_efectivo",
+    "observable": "medio:qr",
+    "modo": "MODAL"
+  },
+  "medio_tarjeta": {
+    "accion": "medio_tarjeta",
+    "tecla": "Alt+4",
+    "preparacion": "cobro_efectivo",
+    "observable": "medio:tarjeta",
+    "modo": "MODAL"
+  },
+  "medio_fiado": {
+    "accion": "medio_fiado",
+    "tecla": "Alt+5",
+    "preparacion": "cobro_efectivo",
+    "observable": "medio:fiado",
+    "modo": "MODAL"
   }
 }

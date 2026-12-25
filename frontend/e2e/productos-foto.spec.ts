@@ -132,6 +132,13 @@ test('productos-foto: quitar fondo, antes y después, y «✓ Sin fondo»', asyn
   await expect.poll(() => page.getByTestId('foto-despues').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(640)
   expect(await page.getByTestId('foto-despues').getAttribute('src')).not.toBe(urlAntes)
   await cap(page, 'ProductoFotoAntesDespues')
+  // «Volver a la anterior»: queda la foto con fondo y se puede volver a quitar.
+  await page.getByTestId('foto-volver-anterior').click()
+  await expect(modal).toHaveCount(0)
+  await expect(miniatura(page)).toHaveAttribute('src', urlAntes!)
+  await expect(page.getByTestId('foto-quitar-fondo')).toHaveText('Quitar fondo')
+  await page.getByTestId('foto-quitar-fondo').click()
+  await expect(modal).toBeVisible()
   await modal.getByRole('button', { name: 'Listo' }).click()
   await expect(modal).toHaveCount(0)
 

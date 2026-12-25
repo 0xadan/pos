@@ -99,7 +99,17 @@ var catalogo = []Accion{
 	{"billete_20000", ModoCobro, "Billete de $20.000", "PC-1", "F8", TemaCobroPanel, "Billete $20.000"},
 	{"justo", ModoCobro, "Justo (efectivo exacto)", "PC-1", "J", TemaCobroPanel, "Justo"},
 	{"confirmar_imprimir", ModoCobro, "Confirmar e imprimir", "PC-1", "P", TemaCobroPanel, "Cobrar e imprimir"},
+	// RF-06, propuesta 0037: medio de pago en el cobro.
+	{"medio_efectivo", ModoCobro, "Cobrar con efectivo", "PC-1", "Alt+1", TemaCobroPanel, "Medio de pago"},
+	{"medio_transferencia", ModoCobro, "Cobrar con transferencia", "PC-1", "Alt+2", TemaCobroPanel, "Medio de pago"},
+	{"medio_qr", ModoCobro, "Cobrar con QR", "PC-1", "Alt+3", TemaCobroPanel, "Medio de pago"},
+	{"medio_tarjeta", ModoCobro, "Cobrar con tarjeta", "PC-1", "Alt+4", TemaCobroPanel, "Medio de pago"},
+	{"medio_fiado", ModoCobro, "Cobrar con fiado", "PC-1", "Alt+5", TemaCobroPanel, "Medio de pago"},
 }
+
+// agregadas son las acciones que un atajos.json de una versión anterior no
+// trae: al cargarlo toman su tecla de fábrica (completar).
+var agregadas = []string{"medio_efectivo", "medio_transferencia", "medio_qr", "medio_tarjeta", "medio_fiado"}
 
 // fijas son las teclas del campo de código (cantidad, multiplicador,
 // decimales, confirmar y cancelar): no se reasignan.

@@ -477,6 +477,11 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'cobrar',
         'cobro_cuenta_corriente',
         'confirmar_imprimir',
+        'medio_efectivo', // D41
+        'medio_transferencia',
+        'medio_qr',
+        'medio_tarjeta',
+        'medio_fiado',
         'consultar_precio',
         'enviar_espera',
         'fondo_fijo',

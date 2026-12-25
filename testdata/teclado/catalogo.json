@@ -396,6 +396,51 @@
       "etapa": "PC-1",
       "tema": "cobro_panel",
       "corto": "Cobrar e imprimir"
+    },
+    {
+      "accion": "medio_efectivo",
+      "tecla": "Alt+1",
+      "modo": "cobro",
+      "descripcion": "Cobrar con efectivo",
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Medio de pago"
+    },
+    {
+      "accion": "medio_transferencia",
+      "tecla": "Alt+2",
+      "modo": "cobro",
+      "descripcion": "Cobrar con transferencia",
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Medio de pago"
+    },
+    {
+      "accion": "medio_qr",
+      "tecla": "Alt+3",
+      "modo": "cobro",
+      "descripcion": "Cobrar con QR",
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Medio de pago"
+    },
+    {
+      "accion": "medio_tarjeta",
+      "tecla": "Alt+4",
+      "modo": "cobro",
+      "descripcion": "Cobrar con tarjeta",
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Medio de pago"
+    },
+    {
+      "accion": "medio_fiado",
+      "tecla": "Alt+5",
+      "modo": "cobro",
+      "descripcion": "Cobrar con fiado",
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Medio de pago"
     }
   ],
   "fijas": [

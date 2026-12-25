@@ -64,7 +64,11 @@
     todas || busqueda.trim() !== '' ? encontradas : encontradas.filter((a) => ACCIONES_LAMINA.has(a.accion) || teclas[a.accion] !== guardadas()[a.accion]),
   )
   const ocultas = $derived(encontradas.length - filas.length)
-  const guardadas = () => ({ ...(atajos.valores.teclas as Record<string, string>) })
+  // Un atajos.json de una versión anterior no trae las acciones nuevas: valen con la tecla vigente.
+  const guardadas = (): Record<string, string> => ({
+    ...Object.fromEntries(config.atajos.map((a) => [a.accion, a.tecla])),
+    ...(atajos.valores.teclas as Record<string, string>),
+  })
 
   let teclas = $state(untrack(guardadas))
   const cambiado = $derived(JSON.stringify(teclas) !== JSON.stringify(guardadas()))

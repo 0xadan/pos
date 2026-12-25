@@ -43,6 +43,13 @@ describe('listaMedios: orden, etiquetas y atajos (RN-15)', () => {
   })
 })
 
+describe('listaMedios: teclas cambiadas en Configuración (RF-27, D41)', () => {
+  it('muestra la tecla vigente de cada medio', () => {
+    const l = listaMedios(con({ teclas: { EFECTIVO: 'Alt+1', TRANSFERENCIA: 'T', QR: 'Alt+Q', TARJETA: 'Alt+4', FIADO: 'Alt+5' } }))
+    expect(l.map((i) => i.atajo)).toEqual(['Alt+1', 'T', 'Alt+Q', 'Alt+4', 'Alt+5'])
+  })
+})
+
 describe('listaMedios: sin medio elegido al abrir (decisión 1 del Dueño)', () => {
   it('en el paso selector ningún medio está elegido', () => {
     expect(listaMedios(base).some((i) => i.elegido)).toBe(false)

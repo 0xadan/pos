@@ -34,6 +34,17 @@ describe('fotosApi: subir, quitar fondo y quitar (RF-56)', () => {
     expect((init?.headers as Record<string, string>)['Content-Type']).toBe('image/jpeg')
   })
 
+  it('volver manda el ?v= de las dos fotos y no sale con una ruta ajena', async () => {
+    const f = fetchFalso(resp(200, OK))
+    expect(await cliente(f).volver(12, '/api/productos/12/foto?v=1111222233334444', '/api/productos/12/foto?v=ab12cd34ef567890')).toEqual(FOTO)
+    const [url, init] = f.mock.calls[0]
+    expect(String(url)).toBe('/api/productos/12/foto/volver')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ actual: '1111222233334444', anterior: 'ab12cd34ef567890' })
+    await expect(cliente(f).volver(12, '/api/productos/12/foto', 'https://x.example/foto?v=ab')).rejects.toBeInstanceOf(ErrorApi)
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+
   it('quitarFondo es POST sin cuerpo a /foto/quitar-fondo', async () => {
     const f = fetchFalso(resp(200, { ...OK, formato: 'png' }))
     expect((await cliente(f).quitarFondo(12)).formato).toBe('png')
