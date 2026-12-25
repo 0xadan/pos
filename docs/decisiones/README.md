@@ -100,3 +100,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0111 | «Facturar» un cobro recibido pide PIN (solo el Dueño) y avisa de los pagos anotados a mano de monto igual o cercano (cambia el 0047 y el 0085) | aceptada (2026-12-24, Dueño), backend | T-NUE-101 |
 | 0112 | Lo facturado fuera del sistema (por CUIT y mes) suma al tope del monotributo; cuenta todo mes con algún día en la ventana | aceptada (2026-12-24, Dueño), backend | T-NUE-102 |
 | 0113 | Transferencia que llega mientras el ticket está en espera (ventana desde que se creó el ticket, cobro frenado, `cobro_ticket_espera`, migración 0106) | aceptada (2026-12-24) | T-NUE-103 |
+| 0115 | El envío entre cuentas de Mercado Pago se reconoce por `operation_type = money_transfer` y se ofrece al esperar una transferencia (cambia el 0032 y el 0033) | aceptada (2026-12-25, Dueño), falta validar con un envío real | T-NUE-111 |
