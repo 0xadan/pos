@@ -27,3 +27,34 @@ describe('CajaAvisos: cuotas distintas', () => {
     expect(h).not.toContain('aviso-cuotas-ver')
   })
 })
+
+// RF-08, RF-80, RN-15 (propuesta 0128, láminas 0128-2 a 0128-5).
+describe('CajaAvisos: transferencia de un ticket en espera', () => {
+  const t = (ventaId: number, hora: string) => ({ ventaId, numeroTicket: ventaId, hora, totalCentavos: 850_000, enEspera: true })
+  const con = (props: object): string =>
+    render(CajaAvisos, {
+      props: {
+        modalAbierto: false, codigoInexistente: null, avisosImpresora: { ticket: null, cajon: null, caja: null },
+        qrPagados: [], qrSinVenta: [], qrNoCobrado: null, resumenTope: null, turnoId: 1, mensajeReimpresion: null, avisoCaja: null,
+        onCrearProducto: nada, onDescartarCodigo: nada, onCerrarImpresora: nada, onEntendidoQR: nada, onCerrarNoCobrado: nada, onCerrarAvisoCaja: nada,
+        ...props,
+      },
+    }).body
+  const cobro = (tickets: object[]) => [{ id: 5, montoCentavos: 850_000, cuentaCobroId: 1, nombrePagador: 'Juana P.', tickets }]
+
+  it('«Ticket en espera» va en azul y no como problema', () => {
+    const h = con({ avisoCaja: 'Ticket en espera. Te avisamos.', avisoBueno: { titulo: 'Ticket en espera.', texto: 'Te avisamos.' } })
+    expect(h).toContain('data-testid="aviso-caja-info" data-tono="info"')
+    expect(h).toContain('Cerrar aviso')
+    expect(h).not.toContain('role="alert"')
+  })
+
+  it('un botón por ticket, ninguno toma el foco y nunca dice quién pagó', () => {
+    const uno = con({ avisosTicket: cobro([t(1, '2026-12-25T13:41:00Z')]) })
+    expect(uno).toMatch(/>Retomar y cobrar</)
+    const dos = con({ avisosTicket: cobro([t(1, '2026-12-25T13:41:00Z'), t(2, '2026-12-25T13:52:00Z')]), ocupaOtroTicket: () => true })
+    expect(dos.match(/Dejar este en espera y cobrar el de las 10:(41|52) · \$8\.500/g)).toHaveLength(2)
+    expect(dos).not.toContain('Juana')
+    for (const h of [uno, dos]) for (const b of h.match(/<button[^>]*>/g) ?? []) expect(b).toContain('tabindex="-1"')
+  })
+})

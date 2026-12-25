@@ -112,8 +112,10 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
 
   // Medio con el que abrir el cobro (lo pide una espera terminada sin pago); null = Efectivo.
   let medioInicial = $state<MedioPago | null>(null)
+  // Cuenta con la que abrir ese medio: la de la transferencia que llegó (RF-80); null = la de siempre.
+  let cuentaInicial = $state<number | null>(null)
 
-  async function abrirModalCobro(medio: MedioPago | null = null): Promise<void> {
+  async function abrirModalCobro(medio: MedioPago | null = null, cuentaId: number | null = null): Promise<void> {
     if (abriendoCobro || deps.operandoEspera() || deps.modalAbierto()) return
     abriendoCobro = true
     try {
@@ -144,6 +146,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       manualPoint = null
       noCobradoQR = null
       medioInicial = medio
+      cuentaInicial = cuentaId
       cobroAbierto = true
     } finally {
       abriendoCobro = false
@@ -300,6 +303,34 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       audio.error()
       errorQR = textoDeError(e)
       leerCobroQR()
+    } finally {
+      operandoQR = false
+    }
+  }
+
+  /** Cancela la búsqueda de la transferencia y deja el ticket abierto (RF-08). `false`: no se canceló y la espera sigue. */
+  async function soltarTransferencia(): Promise<boolean> {
+    const c = cobroQR.estado.cobro
+    if (c === null || operandoQR) return false
+    operandoQR = true
+    errorQR = null
+    cerradoPorCajero = `${c.ventaId}-${c.numero}`
+    try {
+      const r = await clienteQR.cancelar()
+      if (r.estado !== 'Cancelado') {
+        cobroQR.respuesta(r)
+        return false
+      }
+      cobroPrevio = null
+      cobroQR.cerrar()
+      await ticket.cargar()
+      return true
+    } catch (e) {
+      cerradoPorCajero = ''
+      audio.error()
+      errorQR = textoDeError(e)
+      leerCobroQR()
+      return false
     } finally {
       operandoQR = false
     }
@@ -541,6 +572,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     manualPoint = null
     noCobradoQR = null
     medioInicial = null
+    cuentaInicial = null
     cobroPaso = 'selector'
     cobroEnCampoTexto = false
     cobroAbierto = true
@@ -557,6 +589,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     get qrHabilitado() { return qrHabilitado },
     get tarjetaHabilitada() { return tarjetaHabilitada },
     get medioInicial() { return medioInicial },
+    get cuentaInicial() { return cuentaInicial },
     get abierto() { return cobroAbierto },
     set abierto(v: boolean) { cobroAbierto = v },
     get reabriendo() { return reabriendoCobro },
@@ -587,6 +620,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     alConfirmarCobro,
     pedirQR,
     pedirTransferencia,
+    soltarTransferencia,
     pedirPoint,
     confirmarTransferencia,
     accionQR,

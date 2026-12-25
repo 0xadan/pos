@@ -2,7 +2,7 @@
 // Qué modelos sirven lo dice el backend en `Partes.modelos`; acá solo se les pone nombre, se ordenan por medio y
 // se calcula el tamaño de la imagen. Sin plata: todo es aritmética de puntos enteros.
 import type { ModelosCartel, Partes, TipoOfertaCartel } from './cartelesApi'
-import { cantidadDeBanda, TEXTOS_CARTEL } from './cartelesTextos'
+import { cantidadDeBanda, importesGrandes, TEXTOS_CARTEL } from './cartelesTextos'
 import { formatearPantalla } from './dinero'
 
 export type Medio = 'gondola' | 'mostrador' | 'estante' | 'vidriera'
@@ -117,9 +117,10 @@ export function orientacionEfectiva(elegida: Orientacion, modelo: string, porHoj
 /** Qué se destaca en la hoja: «3 x $4.200» o «$1.800»; «Ahorrás $300». Sin ahorro hay un solo chip, ya elegido. */
 export function opcionesDestacar(p: Partes): { id: Destacar; nombre: string }[] {
   const n = cantidadDeBanda(p.banda)
-  const precio = p.precio_centavos === null ? 'Precio' : n !== null && p.tipo === 'CANTIDAD' ? `${n} x ${formatearPantalla(p.precio_centavos)}` : formatearPantalla(p.precio_centavos)
+  const g = importesGrandes(p)
+  const precio = g.precio === null ? 'Precio' : n !== null && p.tipo === 'CANTIDAD' ? `${n} x ${formatearPantalla(g.precio)}` : formatearPantalla(g.precio)
   const opciones: { id: Destacar; nombre: string }[] = [{ id: 'precio', nombre: precio }]
-  if (p.ahorro_centavos !== null) opciones.push({ id: 'ahorro', nombre: `${TEXTOS_CARTEL.ahorras} ${formatearPantalla(p.ahorro_centavos)}` })
+  if (g.ahorro !== null) opciones.push({ id: 'ahorro', nombre: `${TEXTOS_CARTEL.ahorras} ${formatearPantalla(g.ahorro)}` })
   return opciones
 }
 

@@ -1,4 +1,4 @@
--- 0116_comision_informada: la comisión que Mercado Pago informa de cada pago que ve (T-NUE-132, RF-22, RN-26, 7.2, ADR 0127).
+-- 0121_comision_informada: la comisión que Mercado Pago informa de cada pago que ve (T-NUE-132, RF-22, RN-26, 7.2, ADR 0127).
 -- Solo agregado: no se toca ninguna fila existente.
 -- Una vez aplicada, esta migración NO se edita: los cambios van en una nueva.
 

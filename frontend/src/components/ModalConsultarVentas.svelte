@@ -13,6 +13,7 @@
   import { crearClienteComprobantes, type ComprobanteVenta } from '../lib/comprobantesApi'
   import { AVISO_DEVOLUCION_REPETIDA, crearClienteDevoluciones, type DetalleVenta, type ResultadoDevolucion, type VentaResumen } from '../lib/devolucionesApi'
   import { formatearPantalla } from '../lib/dinero'
+  import { puedeRefacturar } from '../lib/facturaDeNuevo'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
   import { resultadoCargaFacturas, resumenNotasCredito, type EstadoFacturas } from '../lib/notaCredito'
   import { crearGuardaRafaga } from '../lib/rafaga'
@@ -111,17 +112,9 @@
   const facturasConSaldo = $derived(
     comprobantes.filter((c) => c.tipoCbte === 11 && (c.estado === 'FacturadaCAE' || c.estado === 'ConNCParcial') && (c.saldoCentavos ?? 0) > 0),
   )
-  // «Facturar de nuevo» (ADR 0109): una venta sin devoluciones con su «C» anulada y sin otra que ya la cubra. Si un
-  // cobro de la cuenta ya usó ese saldo, el backend responde que no queda nada.
-  const puedeRefacturar = $derived.by(() => {
-    if (detalle === null || detalle.venta.estado !== 'Confirmada' || detalle.devoluciones.length > 0) return false
-    const propias = comprobantes.filter((c) => c.tipoCbte === 11 && c.pagoId === null && c.medio === null)
-    if (propias.length === 0) return false
-    const primera = Math.min(...propias.map((c) => c.id))
-    const anulado = propias.reduce((t, c) => t + c.ncConCaeCentavos, 0)
-    const nuevas = propias.reduce((t, c) => t + (c.id > primera && c.estado !== 'Descartado' ? c.montoCentavos : 0), 0)
-    return anulado > nuevas
-  })
+  // Si un cobro de la cuenta ya usó el saldo de la «C», el backend responde que no queda nada.
+  const conDevoluciones = $derived(detalle !== null && detalle.devoluciones.length > 0)
+  const refacturable = $derived(detalle !== null && puedeRefacturar({ estado: detalle.venta.estado, conDevoluciones }, comprobantes))
   const puedeDevolver = $derived(detalle !== null && detalle.venta.estado !== 'Anulada' && detalle.remanenteCentavos > 0)
   const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
   const ocupado = $derived(enviando || pidiendoFactura || registrandoEntrega || pidiendoQR)
@@ -581,6 +574,7 @@
     bind:this={correccionRef}
     ventaId={detalle.venta.id}
     numeroTicket={detalle.venta.numeroTicket}
+    {conDevoluciones}
     facturas={facturasConSaldo}
     onListo={(m) => void alCorregir(m)}
     onVolver={() => (corrigiendo = false)}
@@ -705,7 +699,7 @@
         <Boton sinFoco data-testid="btn-whatsapp-ticket" disabled={!detalle || ocupado} onclick={() => void pedirTelefono()}>Mandar el ticket por WhatsApp</Boton>
       {/if}
       <span class="flex-1"></span>
-      {#if puedeRefacturar}
+      {#if refacturable}
         <Boton
           sinFoco
           data-testid="btn-facturar-de-nuevo"

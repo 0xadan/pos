@@ -337,8 +337,10 @@ func TestVedadas_AgendaProveedores(t *testing.T) {
 // producto y categoría siguen permitidas (el 403 de controla_stock lo da el servicio, no este filtro).
 func TestVedadas_AjusteStock(t *testing.T) {
 	const ajuste = "POST /api/productos/{id}/stock/ajuste"
-	if !permisos.Vedadas[ajuste] || permisos.Permitidas[ajuste] {
-		t.Errorf("%s tiene que estar vedada al Cajero", ajuste)
+	for _, p := range []string{ajuste, "GET /api/productos/{id}/stock/movimientos"} { // propuesta 0133
+		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
+			t.Errorf("%s tiene que estar vedada al Cajero", p)
+		}
 	}
 	for _, p := range []string{"POST /api/productos", "PUT /api/productos/{id}", "POST /api/categorias", "PUT /api/categorias/{id}",
 		"GET /api/productos/{id}", "GET /api/categorias"} {

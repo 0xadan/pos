@@ -33,6 +33,8 @@ const (
 	// AccionCompraCargada y AccionProductoBaja (T-NUE-91): sin PIN, entidades compra y producto.
 	AccionCompraCargada = "COMPRA_CARGADA"
 	AccionProductoBaja  = "PRODUCTO_DADO_DE_BAJA"
+	// AccionAjusteStock: el Dueño corrigió a mano el stock de un producto (propuesta 0133), sin PIN, entidad producto.
+	AccionAjusteStock = "AJUSTE_STOCK"
 	// AccionPagoReabierto: un pago de la agenda marcado pagado por error vuelve a pendiente (propuesta 0078),
 	// entidad pago_pendiente, sin PIN.
 	AccionPagoReabierto = "PAGO_PENDIENTE_REABIERTO"
@@ -48,7 +50,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionCompraCargada, AccionProductoBaja, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado, AccionPagoReabierto,
+	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
@@ -330,6 +332,11 @@ type Repositorio interface {
 	// ListarReposicion: ventas netas (cantidad - devuelto) × pack de ventas Confirmada o DevueltaParcial
 	// de la ventana, por producto activo NORMAL o PESABLE; orden vendido, tickets, nombre, id.
 	ListarReposicion(ctx context.Context, q db.Ejecutor, f FiltroReposicion) ([]FilaReposicion, error)
+	// «Se acabó» (T-NUE-136, RF-18). ListarFaltantes: la marca vigente de cada producto (productoID 0 = todos), de la más
+	// nueva a la más vieja. QuitarFaltante cierra las del producto; sin marcas no hace nada.
+	ListarFaltantes(ctx context.Context, q db.Ejecutor, productoID int64, ahora time.Time) ([]dominio.Faltante, error)
+	InsertarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
+	QuitarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
 	// LeerPedido trae cabecera y renglones (con el último costo del producto); dominio.ErrNoExiste si no está.
 	LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (dominio.Pedido, error)
 	ListarPedidos(ctx context.Context, q db.Ejecutor, f FiltroPedidos) ([]dominio.ResumenPedido, error)
@@ -363,6 +370,8 @@ type Repositorio interface {
 	LeerControlStock(ctx context.Context, q db.Ejecutor, productoID int64) (ControlStock, error)
 	InsertarMovimientoStock(ctx context.Context, q db.Ejecutor, m dominio.MovimientoStock) (int64, error)
 	LeerAjusteStock(ctx context.Context, q db.Ejecutor, clave string) (dominio.MovimientoStock, bool, error)
+	// ListarMovimientosStock: del más nuevo al más viejo, hasta f.Limite.
+	ListarMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64, f FiltroMovimientosStock) ([]dominio.MovimientoStockVista, error)
 	ExisteMovimientoVenta(ctx context.Context, q db.Ejecutor, itemVentaID int64) (bool, error)
 	ExisteMovimientoDevolucion(ctx context.Context, q db.Ejecutor, devolucionID, itemVentaID int64) (bool, error)
 	ExisteMovimientoCompra(ctx context.Context, q db.Ejecutor, compraID, productoID int64) (bool, error)

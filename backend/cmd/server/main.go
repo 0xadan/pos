@@ -540,7 +540,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		}
 		return out, nil
 	})
-	svcFiscal.ConFacturacionNC(manejadorFacturacion, cola)
+	svcFiscal.ConFacturacionNC(manejadorFacturacion, cola).ConRevisorPagos(svcPagos)
 	svcPOS.ConNotasCredito(posfiscal.Nuevo(svcFiscal))
 	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica).
 		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) },

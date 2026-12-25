@@ -67,6 +67,37 @@ export interface MovimientoCC {
   factura?: FacturaCobroCC | null
   /** Solo en la cuenta del cliente: este AJUSTE corrige la deuda inicial (ADR 0120). */
   correccionDeudaInicial?: { anteriorCentavos: number; nuevaCentavos: number } | null
+  /** En el cobro anulado y en el AJUSTE que lo anula (ADR 0126). */
+  anulacion?: AnulacionCobroCC | null
+  /** Código de por qué ese cobro todavía no se puede anular; null si se puede. */
+  bloqueoAnulacion?: string | null
+  /** El turno de ese cobro ya cerró: al anularlo, el descuento va al de hoy. */
+  turnoCerrado?: boolean
+}
+
+/** Cuándo, quién y por qué se anuló un cobro de cuenta. */
+export interface AnulacionCobroCC {
+  pagoId: number
+  montoCentavos: number
+  motivo: string
+  usuarioNombre: string
+  autorizoNombre: string
+  fechaHora: string
+  cobroFechaHora: string
+}
+
+export interface PedidoAnulacionCC {
+  motivo: string
+  claveSolicitud: string
+  /** PIN del Dueño; vacío = Dueño verificado. */
+  pin: string
+}
+
+export interface ResultadoAnulacionCC {
+  cliente: Cliente
+  montoCentavos: number
+  saldoActualCentavos: number
+  otroTurno: boolean
 }
 
 /** T-NUE-43: la factura de un cobro de cuenta. */
@@ -267,6 +298,7 @@ export interface ClienteClientesApi {
   registrarPago(id: number, p: PedidoCobroCC): Promise<ResultadoCobroCC>
   previaCobroCC(id: number, montoCentavos: number, medio: string, facturar?: boolean): Promise<PreviaCobroCC>
   detallePago(id: number, pagoId: number): Promise<ResultadoCobroCC>
+  anularCobroCC(id: number, pagoId: number, p: PedidoAnulacionCC): Promise<ResultadoAnulacionCC>
   imprimirPago(id: number, pagoId: number): Promise<void>
   imprimirDeudores(filtro: FiltroDeudores): Promise<void>
   listarEsperasCC(): Promise<EsperaCuenta[]>
@@ -313,6 +345,19 @@ interface MovimientoCCJSON {
   medio?: string | null
   factura?: FacturaCobroJSON | null
   correccion_deuda_inicial?: { anterior_centavos: number; nueva_centavos: number } | null
+  anulacion?: AnulacionJSON | null
+  bloqueo_anulacion?: string | null
+  turno_cerrado?: boolean
+}
+
+interface AnulacionJSON {
+  pago_id: number
+  monto_centavos: number
+  motivo: string
+  usuario_nombre: string
+  autorizo_nombre: string
+  fecha_hora: string
+  cobro_fecha_hora: string
 }
 
 interface FacturaCobroJSON {
@@ -455,6 +500,22 @@ function mapearMovimiento(m: MovimientoCCJSON): MovimientoCC {
               : { anteriorCentavos: m.correccion_deuda_inicial.anterior_centavos, nuevaCentavos: m.correccion_deuda_inicial.nueva_centavos },
         }
       : {}),
+    ...(m.anulacion !== undefined ? { anulacion: mapearAnulacion(m.anulacion) } : {}),
+    ...(m.bloqueo_anulacion !== undefined ? { bloqueoAnulacion: m.bloqueo_anulacion } : {}),
+    ...(m.turno_cerrado !== undefined ? { turnoCerrado: m.turno_cerrado } : {}),
+  }
+}
+
+function mapearAnulacion(a: AnulacionJSON | null): AnulacionCobroCC | null {
+  if (a === null) return null
+  return {
+    pagoId: a.pago_id,
+    montoCentavos: a.monto_centavos,
+    motivo: a.motivo,
+    usuarioNombre: a.usuario_nombre,
+    autorizoNombre: a.autorizo_nombre,
+    fechaHora: a.fecha_hora,
+    cobroFechaHora: a.cobro_fecha_hora,
   }
 }
 
@@ -792,6 +853,18 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
     async detallePago(id, pagoId) {
       exigirId(id)
       return mapearCobro(await api.pedir<CobroCCJSON>('GET', `/api/clientes/${id}/pagos/${pagoId}`), false)
+    },
+
+    async anularCobroCC(id, pagoId, p) {
+      exigirId(id)
+      exigirId(pagoId, 'Ese cobro no es válido.')
+      exigirClave(p.claveSolicitud)
+      const r = await api.pedir<{ cliente: ClienteJSON; anulacion: AnulacionJSON; saldo_actual_centavos: number; otro_turno: boolean }>(
+        'POST',
+        `/api/clientes/${id}/pagos/${pagoId}/anular`,
+        { motivo: p.motivo, clave_solicitud: p.claveSolicitud, pin: p.pin },
+      )
+      return { cliente: mapearCliente(r.cliente), montoCentavos: r.anulacion.monto_centavos, saldoActualCentavos: r.saldo_actual_centavos, otroTurno: r.otro_turno }
     },
 
     async imprimirPago(id, pagoId) {

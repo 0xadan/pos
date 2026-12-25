@@ -18,8 +18,10 @@
     camposInvalidos,
     cuerpoForzado,
     cuerpoOferta,
+    esPorKilo,
     estadoVisible,
     formDesdeOferta,
+    diaMesDeFecha,
     formNuevo,
     forzadoBajoPiso,
     forzadoEditar,
@@ -147,7 +149,7 @@
 
   // --- Apertura ---
   function precioTexto(p: Producto): string {
-    if (p.tipo === 'PESABLE' && p.precioKgCentavos !== null) return `${formatearPantalla(p.precioKgCentavos)}/kg`
+    if (p.tipo === 'PESABLE' && p.precioKgCentavos !== null) return `${formatearPantalla(p.precioKgCentavos)} el kilo`
     if (p.precioVentaCentavos !== null) return formatearPantalla(p.precioVentaCentavos)
     return ''
   }
@@ -324,6 +326,9 @@
     if (form.items.some((i) => datosCosto[i.productoId] === undefined)) return 'Buscando el costo…'
     return 'Completá las cantidades para calcular por margen.'
   })
+  /** Oferta por kilo (propuesta 0130): el precio, el margen y el ritmo son del kilo. */
+  const porKilo = $derived(esPorKilo(form))
+  const normalKilo = $derived(porKilo ? (info[form.items[0].productoId]?.normalCentavos ?? null) : null)
   const unidadCantidad = $derived(form.items[0]?.tipoProducto === 'PESABLE' ? 'kg' : 'unid.')
   const rotuloImporte = $derived.by(() => {
     if (form.tipo === 'CRUZADA') return 'Descuento en el producto ofrecido'
@@ -652,7 +657,10 @@
         }}
       />
     {:else}
-      <CampoOferta class="min-w-36 flex-1" rotulo={form.tipo === 'PRECIO' ? 'Precio en oferta' : rotuloImporte} unidad="$" importe inputmode="decimal" testid="oferta-precio" bind:valor={form.precio} error={errorDe('precio')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
+      <CampoOferta class="min-w-36 flex-1" rotulo={porKilo ? 'Precio por kilo' : form.tipo === 'PRECIO' ? 'Precio en oferta' : rotuloImporte} unidad="$" importe inputmode="decimal" testid="oferta-precio" bind:valor={form.precio} error={errorDe('precio')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
+    {/if}
+    {#if normalKilo !== null}
+      <span class="mt-6 shrink-0 text-control text-tinta-suave" data-testid="oferta-normal-kilo">Normal: <b class="num text-tinta">{formatearPantalla(normalKilo)} el kilo</b></span>
     {/if}
     {#if esDueno}
       <span class="mt-6 text-tinta-suave" aria-hidden="true"><Icono nombre="transferencia" /></span>
@@ -662,7 +670,11 @@
   </div>
   {#if esDueno}
     <p class="m-0 shrink-0 text-detalle text-tinta-suave">
+      {#if porKilo}
+        El precio y el margen se calculan entre sí{evaluacion === null ? '' : evaluacion.costoEstimado ? ', con el costo estimado del kilo' : `, con el costo real del kilo${evaluacion.costoCompraFecha ? ` (compra del ${diaMesDeFecha(evaluacion.costoCompraFecha)})` : ''}`}.
+      {:else}
       El precio y el margen se calculan entre sí. {evaluacion === null ? '' : evaluacion.costoEstimado ? 'Se usa el costo estimado.' : evaluacion.costoCompraFecha ? `Se usa el costo real, de la compra del ${evaluacion.costoCompraFecha.slice(8, 10)}/${evaluacion.costoCompraFecha.slice(5, 7)}; sin compras cargadas diría costo estimado.` : 'Se usa el costo real.'}
+      {/if}
     </p>
     {#if notaMargen !== null}<p class="m-0 text-detalle text-tinta-suave" data-testid="oferta-margen-nota">{notaMargen}</p>{/if}
     {#if avisoMargen !== null}<p class="m-0 text-detalle font-semibold text-atencion" data-testid="oferta-margen-aviso" role="status">{avisoMargen}</p>{/if}
@@ -756,6 +768,9 @@
         <CampoOferta class="min-w-36 flex-1" rotulo="Hasta" type="date" testid="oferta-hasta" bind:valor={form.hasta} disabled={soloLectura || sinVerificar} />
         <ListaElegir class="min-w-36 flex-1" rotulo="Días" data-testid="oferta-dias" value={diasElegidos} opciones={opcionesDias} disabled={congelado} onchange={elegirDias} />
       </div>
+      {#if porKilo && modo !== 'terminada'}
+        <Aviso tipo="info" testid="oferta-aviso-balanza" titulo="Si usás la balanza que imprime etiquetas," texto=" mandale los precios al empezar y al terminar. Las etiquetas ya impresas se cobran por lo que dicen." />
+      {/if}
       {#if sePisa.length > 0 && modo !== 'terminada'}
         <Aviso tipo="atencion" testid="oferta-se-pisa" titulo="Se pisa con {sePisa.map((p) => `«${p.titulo}» del ${textoFechas(p)}`).join(' y ')}." texto="En la caja se aplica la que más le conviene al cliente." />
       {/if}

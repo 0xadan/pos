@@ -20,6 +20,10 @@ import {
   resumenClientes,
   resumenCorreccionDeuda,
   validarCorreccionDeuda,
+  avisosAnulacion,
+  resumenAnulacion,
+  textoBloqueoAnulacion,
+  validarMotivoAnulacion,
   tarjetasCuenta,
   textoAvisoVencido,
   textoLimite,
@@ -327,5 +331,71 @@ describe('corregir la deuda inicial', () => {
   it('con el fiado apagado solo se corrige para abajo', () => {
     expect(v('60000', 'Error', 5_000_000, false)).toEqual({ ok: false, campo: 'monto', error: 'Con el fiado apagado solo se puede bajar.' })
     expect(v('5000', 'Error', 5_000_000, false)).toMatchObject({ ok: true })
+  })
+})
+
+// RF-21, RN-21, RN-22, HU-07, CP-80 (propuesta 0122, ADR 0126).
+describe('anular un cobro de cuenta', () => {
+  const anulacion = {
+    pagoId: 5,
+    montoCentavos: 800_000,
+    motivo: 'Cliente equivocado',
+    usuarioNombre: 'Marta',
+    autorizoNombre: 'Dueño',
+    fechaHora: '2026-12-25T15:00:00.000Z',
+    cobroFechaHora: '2026-12-24T15:00:00.000Z',
+  }
+
+  it('el movimiento que lo anula dice qué cobro, por qué y quién; el cobro anulado conserva su texto', () => {
+    const ajuste = mov({ tipo: 'AJUSTE', montoCentavos: 800_000, nota: 'Cliente equivocado', anulacion })
+    expect(textoMovimiento(ajuste)).toBe('Se anuló el cobro del 24/12 · Cliente equivocado · Marta, con el PIN de Dueño')
+    expect(textoMovimiento({ ...ajuste, anulacion: { ...anulacion, usuarioNombre: 'Dueño' } })).toBe('Se anuló el cobro del 24/12 · Cliente equivocado · Dueño')
+    expect(textoMovimiento(mov({ tipo: 'PAGO', medio: 'EFECTIVO', montoCentavos: -800_000, anulacion }))).toBe('Pagó · efectivo')
+    expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'otro', anulacion: null }))).toBe('Ajuste · otro')
+  })
+
+  it('cuánto debe ahora y cuánto va a deber, también con saldo a favor', () => {
+    expect(resumenAnulacion(1_200_000, 800_000)).toEqual([
+      ['Debe ahora', '$12.000'],
+      ['Va a deber', '$20.000'],
+    ])
+    expect(resumenAnulacion(-300_000, 800_000)).toEqual([
+      ['Ahora tiene a favor', '$3.000'],
+      ['Va a deber', '$5.000'],
+    ])
+    expect(resumenAnulacion(-300_000, 100_000)).toEqual([
+      ['Ahora tiene a favor', '$3.000'],
+      ['Le van a quedar a favor', '$2.000'],
+    ])
+    expect(resumenAnulacion(-100_000, 100_000)[1]).toEqual(['Va a deber', '$0'])
+  })
+
+  it('avisa según el medio y el turno', () => {
+    const efectivo = { tono: 'info', titulo: 'La caja va a esperar $8.000 menos.' }
+    const cerrado = { tono: 'atencion', titulo: 'Ese cobro es de un turno cerrado.', texto: 'El descuento va a la caja de hoy.' }
+    const digital = { tono: 'atencion', titulo: 'Esto no devuelve la plata.', texto: 'Si entró, cargala de nuevo al cliente correcto.' }
+    const cobro = (medio: string, turnoCerrado: boolean) => avisosAnulacion(mov({ tipo: 'PAGO', montoCentavos: -800_000, medio, turnoCerrado }))
+    expect(cobro('EFECTIVO', false)).toEqual([efectivo])
+    expect(cobro('EFECTIVO', true)).toEqual([cerrado, efectivo])
+    for (const m of ['TRANSFERENCIA', 'QR', 'TARJETA']) expect(cobro(m, false)).toEqual([digital])
+    expect(cobro('TARJETA', true)).toEqual([cerrado, digital])
+  })
+
+  it('cada bloqueo de la factura dice qué falta y adónde ir', () => {
+    expect(textoBloqueoAnulacion('requiere_nota_credito')).toEqual({ texto: 'Ese cobro tiene factura.', detalle: 'Primero hacé la nota de crédito por el total.', enFacturas: false })
+    expect(textoBloqueoAnulacion('nota_credito_en_tramite')?.enFacturas).toBe(false)
+    expect(textoBloqueoAnulacion('factura_en_tramite')?.enFacturas).toBe(false)
+    for (const c of ['nota_credito_rechazada', 'factura_rechazada', 'transferencia_a_elegir']) expect(textoBloqueoAnulacion(c)?.enFacturas, c).toBe(true)
+    // Otro error del servidor no es un bloqueo: se muestra su mensaje.
+    expect(textoBloqueoAnulacion('cobro_anulado')).toBeNull()
+    expect(textoBloqueoAnulacion(null)).toBeNull()
+  })
+
+  it('el motivo es uno de los rápidos o el que se escribe', () => {
+    expect(validarMotivoAnulacion(null, '')).toEqual({ ok: false, error: 'Elegí el motivo.' })
+    expect(validarMotivoAnulacion('cliente', 'x')).toEqual({ ok: true, motivo: 'Cliente equivocado' })
+    expect(validarMotivoAnulacion('monto', '')).toEqual({ ok: true, motivo: 'Monto equivocado' })
+    expect(validarMotivoAnulacion('otro', '  ')).toEqual({ ok: false, error: 'Escribí el motivo.' })
+    expect(validarMotivoAnulacion('otro', ' lo cargué dos veces ')).toEqual({ ok: true, motivo: 'lo cargué dos veces' })
   })
 })

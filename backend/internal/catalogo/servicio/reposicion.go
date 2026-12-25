@@ -24,6 +24,8 @@ type FiltroReposicion struct {
 	ProveedorID int64
 	// ConMinimo suma los productos con control de stock que están en su «Avisar con» o abajo.
 	ConMinimo bool
+	// Anotados suma los productos con «Se acabó» que no se vendieron (T-NUE-136).
+	Anotados []int64
 }
 
 // FilaReposicion es un producto de la lista con su proveedor (nil = «Sin proveedor»).
@@ -95,7 +97,7 @@ func ventanaReposicion(ahora time.Time, dias int) (desde, hasta time.Time, desde
 }
 
 // Reposicion arma la lista sugerida de los últimos dias días (0 = 7; 1 a 90), agrupada por
-// proveedor y con «Sin proveedor» aparte. Con proveedorID, solo ese proveedor y sin_proveedor vacío.
+// proveedor (los que tienen algo anotado con «Se acabó», primero) y con «Sin proveedor» aparte. Con proveedorID, solo ese proveedor y sin_proveedor vacío.
 func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) (dominio.Reposicion, error) {
 	if dias == 0 {
 		dias = dominio.DiasReposicionPorDefecto
@@ -110,11 +112,25 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 		}
 	}
 	desde, hasta, df, hf := ventanaReposicion(s.ahora(), dias)
-	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID,
-		ConMinimo: s.StockGlobal()})
+	faltantes, err := s.repo.ListarFaltantes(ctx, q, 0, s.ahora())
 	if err != nil {
 		return dominio.Reposicion{}, err
 	}
+	anotados := make(map[int64]*dominio.Faltante, len(faltantes))
+	idsAnotados := make([]int64, 0, len(faltantes))
+	for i, f := range faltantes {
+		anotados[f.ProductoID] = &faltantes[i]
+		idsAnotados = append(idsAnotados, f.ProductoID)
+	}
+	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID,
+		ConMinimo: s.StockGlobal(), Anotados: idsAnotados})
+	if err != nil {
+		return dominio.Reposicion{}, err
+	}
+	// Lo anotado va primero; el resto queda en el orden de siempre.
+	sort.SliceStable(filas, func(a, b int) bool {
+		return anotados[filas[a].ProductoID] != nil && anotados[filas[b].ProductoID] == nil
+	})
 	rep := dominio.Reposicion{Dias: dias, DesdeFecha: df, HastaFecha: hf,
 		Grupos: []dominio.GrupoReposicion{}, SinProveedor: []dominio.ItemReposicion{}}
 	indice := map[int64]int{}
@@ -135,6 +151,9 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 				}
 			}
 		}
+		if it.Anotado = anotados[it.ProductoID]; it.Anotado != nil {
+			it.CantidadSugerida = dominio.SugeridaAnotado(it.CantidadSugerida)
+		}
 		if it.Tipo == dominio.TipoNormal {
 			it.CantidadSugerida = dominio.SugeridaEnPacks(it.CantidadSugerida, it.UnidadesPorPack)
 		}
@@ -150,8 +169,23 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 				ProveedorNombre: f.ProveedorNombre, Activo: f.ProveedorActivo, Telefono: f.ProveedorTelefono})
 		}
 		rep.Grupos[i].Items = append(rep.Grupos[i].Items, it)
+		if it.Anotado != nil {
+			rep.Grupos[i].Anotados++
+		}
+	}
+	for i := range rep.Grupos {
+		g := &rep.Grupos[i]
+		if g.Anotados == 0 {
+			continue
+		}
+		if g.FueraDelBorrador, err = s.faltaEnBorrador(ctx, q, g.ProveedorID, g.Items); err != nil {
+			return dominio.Reposicion{}, err
+		}
 	}
 	sort.SliceStable(rep.Grupos, func(a, b int) bool {
+		if x, y := rep.Grupos[a].Anotados > 0, rep.Grupos[b].Anotados > 0; x != y {
+			return x
+		}
 		x, y := strings.ToLower(rep.Grupos[a].ProveedorNombre), strings.ToLower(rep.Grupos[b].ProveedorNombre)
 		if x != y {
 			return x < y

@@ -7,6 +7,7 @@
     botonesDe,
     horaVentana,
     mensajeEspera,
+    puedeAtenderAOtro,
     candidataElegida,
     diaHoraCandidata,
     teclaEspera,
@@ -21,6 +22,7 @@
   import { etiquetaMedio } from '../lib/resumenMixto'
   import Boton from './base/Boton.svelte'
   import Icono from './base/Icono.svelte'
+  import Tecla from './base/Tecla.svelte'
   import EstadoEspera from './cobro/EstadoEspera.svelte'
   import MarcoEspera from './cobro/MarcoEspera.svelte'
   import MediosEspera from './cobro/MediosEspera.svelte'
@@ -36,6 +38,9 @@
     onAccion,
     onConfirmar,
     onOtroMedio,
+    onAtenderAOtro,
+    teclaAtender = 'F3',
+    avisa = false,
   }: {
     cobro: CobroQR
     /** Lo que falta cobrar después de este tramo (cobro mixto). */
@@ -51,6 +56,11 @@
     onConfirmar: (pagoId: number) => void
     /** Después de «Elegir otro medio» (volver): abre el cobro de nuevo. */
     onOtroMedio?: (medio: MedioPago) => void
+    /** «Atender a otro mientras llega» (RF-08, propuesta 0128): se ofrece solo si está y todavía no apareció ninguna. */
+    onAtenderAOtro?: () => void
+    teclaAtender?: string
+    /** La cuenta tiene «Ver cobros»: la caja avisa cuando llega. */
+    avisa?: boolean
   } = $props()
 
   let ahora = $state(Date.now())
@@ -91,6 +101,7 @@
     titulo: `Encontramos ${tarjetas.length} ${tarjetas.length === 1 ? 'transferencia' : 'transferencias'} de ${formatearPantalla(cobro.montoCentavos)}`,
     texto: tarjetas.length === 1 ? 'Confirmá que es la de este cliente.' : 'Elegí cuál es la de este cliente. Nunca se elige sola.',
   })
+  const ofreceAtender = $derived(onAtenderAOtro !== undefined && puedeAtenderAOtro(cobro, restoCentavos, pagados))
   const destino = $derived(cuenta?.alias || cuenta?.cvu || cuenta?.nombre || '')
 
   const mensaje = $derived.by(() => {
@@ -144,7 +155,7 @@
   falta={formatearPantalla(cobro.montoCentavos + restoCentavos)}
   botonesPie={reparto.pie.map(comoBoton)}
   onBoton={(id) => onAccion(id as BotonQR)}
-  principal={!final && tarjetas.length > 0 ? confirmar : undefined}
+  principal={!final && tarjetas.length > 0 ? confirmar : ofreceAtender ? atender : undefined}
   sinEsperando={noAparecio}
 >
   {#if final}<MediosEspera medio="transferencia" {enviando} onElegir={otroMedio} />{/if}
@@ -160,10 +171,16 @@
     lista={filas.length > 0 ? lista : undefined}
     {encabezado}
     botones={reparto.cuerpo.map(comoBoton)}
+    accionesAbajo
     {enviando}
     onBoton={(id) => onAccion(id as BotonQR)}
     linea={cobro.ventanaHasta && !final && !noAparecio ? ventana : undefined}
   />
+  {#if ofreceAtender}
+    <p class="m-0 text-detalle text-tinta-suave" data-testid="transf-atender-nota">
+      Si tarda, podés atender a otro: el ticket queda en espera{avisa ? ' y te avisamos cuando llegue la transferencia' : ''}.
+    </p>
+  {/if}
 </MarcoEspera>
 
 {#snippet ventana()}
@@ -219,6 +236,19 @@
       {/if}
     {/each}
   </div>
+{/snippet}
+
+<!-- La tecla se ve siempre: en esta ventana es la única salida que deja atender a otro. -->
+{#snippet atender()}
+  <Boton
+    tamano="grande"
+    class="px-3! text-control! font-semibold!"
+    icono="reloj"
+    sinFoco
+    disabled={enviando}
+    data-testid="transf-atender-otro"
+    onclick={() => onAtenderAOtro?.()}>Atender a otro mientras llega <span class="con-teclas inline-flex"><Tecla tecla={teclaAtender} /></span></Boton
+  >
 {/snippet}
 
 {#snippet confirmar()}

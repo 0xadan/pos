@@ -65,8 +65,8 @@ func (s *Servicio) BorradorConProductos(ctx context.Context, ids []int64) (Ofert
 	nombres := make([]string, 0, len(items))
 	var normal dinero.Centavos
 	for _, it := range items {
-		if it.TipoProducto == dominio.TipoProductoPesable {
-			return Oferta{}, dominio.DatosInvalidos("Los productos por peso solo van en una venta cruzada. Armala desde Ofertas.")
+		if it.TipoProducto == dominio.TipoProductoPesable && len(items) > 1 {
+			return Oferta{}, dominio.DatosInvalidos("Los productos por peso solo van en una oferta de precio o en una venta cruzada. Armala desde Ofertas.")
 		}
 		if (it.CostoReal && it.CostoCentavos <= 0) || (!it.CostoReal && it.MargenEstimadoPB <= 0) {
 			return Oferta{}, dominio.NuevoError(dominio.CodigoSinMargen,

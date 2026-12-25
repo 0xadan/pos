@@ -30,14 +30,14 @@
   const datos = $derived.by(() => {
     if (estado.tipo !== 'listo') return null
     const r = estado.resultado
-    const vendidas = r.vendidasMilesimas === undefined ? null : `${corta(r.vendidasMilesimas)}${pesable ? '' : ' u.'} · ${corta(r.vendidasPorDia ?? 0)} por día`
+    const vendidas = r.vendidasMilesimas === undefined ? null : `${corta(r.vendidasMilesimas)}${pesable ? '' : ' u.'} · ${textoCantidadCorta(r.vendidasPorDia ?? 0)} por día`
     const falta = necesitaPorDia !== null && r.vendidasPorDia !== undefined && necesitaPorDia > r.vendidasPorDia ? necesitaPorDia - r.vendidasPorDia : null
     const texto = [
       r.avisosMostrados > 0 ? `La caja la ofreció ${r.avisosMostrados} veces y la aceptaron ${r.avisosAceptados}.` : '',
-      falta === null ? '' : `Todavía no llega a compensar: faltan ${corta(falta)} ventas por día.`,
+      falta === null ? '' : `Todavía no llega a compensar: faltan ${corta(falta)}${pesable ? '' : ' ventas'} por día.`,
     ].filter((t) => t !== '')
     return {
-      rotuloVendidas: r.dias === undefined ? 'Vendidas' : `Vendidas en ${r.dias} ${r.dias === 1 ? 'día' : 'días'}`,
+      rotuloVendidas: r.dias === undefined ? (pesable ? 'Vendidos' : 'Vendidas') : `${pesable ? 'Vendidos' : 'Vendidas'} en ${r.dias} ${r.dias === 1 ? 'día' : 'días'}`,
       vendidas: vendidas ?? '—',
       sinOferta: r.sinOfertaCentavos === undefined ? '—' : importeConSigno(r.sinOfertaCentavos),
       antes: r.antesPorDia === undefined ? '—' : `${corta(r.antesPorDia)} por día`,

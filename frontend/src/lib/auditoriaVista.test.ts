@@ -58,6 +58,9 @@ describe('rótulos de acción', () => {
   it('RN-21: corregir la deuda inicial tiene rótulo propio', () => {
     expect(ROTULOS_ACCION.DEUDA_INICIAL_CORREGIDA).toBe('Deuda inicial corregida')
   })
+  it('RN-21: anular un cobro de cuenta tiene rótulo propio (0122)', () => {
+    expect(ROTULOS_ACCION.COBRO_CC_ANULADO).toBe('Cobro de cuenta anulado')
+  })
   it('el catálogo completo (~45) tiene rótulo propio y sin guiones bajos', () => {
     expect(ROTULOS_ACCION.CUOTAS_DISTINTAS).toBe('Cuotas distintas a las elegidas') // RN-21, T-NUE-131
     expect(Object.keys(ROTULOS_ACCION).length).toBeGreaterThanOrEqual(45)
@@ -113,6 +116,7 @@ describe('rotuloClave', () => {
     expect(rotuloClave('sin_nota_credito')).toBe('Factura sin anular')
     expect(rotuloClave('motivo')).toBe('Motivo')
     expect(rotuloClave('precio_anterior')).toBe('Precio anterior')
+    expect(rotuloClave('despues')).toBe('Después')
   })
 })
 

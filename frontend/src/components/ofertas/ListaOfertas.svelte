@@ -17,6 +17,7 @@
     TEXTO_TIPO,
     textoFechas,
     textoMargenPb,
+    textoPrecioKilo,
     textoVence,
     vencePronto,
     vigentes,
@@ -211,9 +212,11 @@
         <Tabla altoFila={42} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
           {#snippet celda(o, col)}
             {@const m = marca(o, ids)}
+            {@const kilo = textoPrecioKilo(o)}
             {#if col.id === 'oferta'}
               <span class="flex min-w-0 items-baseline gap-2" data-id={o.id} data-estado={o.estado}>
                 <a class="min-w-0 truncate text-tinta no-underline hover:underline" href={hrefGestion('ofertas', o.id)} tabindex="-1" data-testid="oferta-abrir" title={o.titulo} onclick={(ev) => ev.stopPropagation()}>{o.titulo}</a>
+                {#if kilo !== null}<span class="num shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-precio-kilo">{kilo}</span>{/if}
                 {#if m === 'costo-estimado'}<span class="shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-marca" data-marca={m}>costo estimado</span>{/if}
                 {#if o.origen === 'ASISTENTE'}<span class="shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-armada-asistente">La armó el asistente</span>{/if}
               </span>

@@ -102,8 +102,12 @@ func (s *Servicio) ReimprimirCobroCC(ctx context.Context, clienteID, pagoID int6
 		return ErrSinDispositivo
 	}
 	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if _, err := s.detallePagoCC(ctx, tx, clienteID, pagoID); err != nil {
+		r, err := s.detallePagoCC(ctx, tx, clienteID, pagoID)
+		if err != nil {
 			return err
+		}
+		if r.Anulacion != nil {
+			return dominio.ErrCobroAnulado // el comprobante no puede volver a salir como si valiera
 		}
 		return s.pedirImpresionCobro(ctx, tx, pagoID, disp.ID, 0, true, s.reloj.Ahora().UTC().Truncate(time.Millisecond))
 	})

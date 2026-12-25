@@ -11,12 +11,16 @@ export type { MedioPago } from './cobro'
 export type TipoItem = 'PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE'
 export type OrigenCodigo = 'lector' | 'teclado'
 
+export type TipoOfertaItem = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
+
 export interface ItemTicket {
   id: number
   productoId: number | null
   itemAjustadoId?: number | null
   /** Oferta que dio este ítem o su ajuste (RF-84); null sin oferta. */
   ofertaId?: number | null
+  /** Tipo de esa oferta: las de precio llevan la palabra «Oferta» (propuesta 0130). */
+  ofertaTipo?: TipoOfertaItem | null
   tipo: TipoItem
   descripcion: string
   cantidadMilesimas: number
@@ -57,6 +61,8 @@ export interface VentaTicket {
   facturarManual?: boolean
   /** Nota del ticket (N3); sale al pie del ticket impreso. */
   nota?: string
+  /** Seña para reconocerlo en la lista de espera (RF-02); no sale impresa. */
+  sena?: string
 }
 
 /** Si Cobrar está habilitado y por cuánto (total o restante tras pagos parciales). */
@@ -263,6 +269,7 @@ interface ItemVentaJSON {
   producto_id: number | null
   item_ajustado_id?: number | null
   oferta_id?: number | null
+  oferta_tipo?: TipoOfertaItem | null
   tipo: TipoItem
   descripcion: string
   cantidad_milesimas: number
@@ -297,6 +304,7 @@ export interface VentaJSON {
   items: ItemVentaJSON[]
   facturar_manual?: boolean
   nota?: string | null
+  sena?: string | null
 }
 
 interface RespuestaVentaJSON {
@@ -375,6 +383,7 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
   }
   if (it.item_ajustado_id !== undefined) item.itemAjustadoId = it.item_ajustado_id
   if (it.oferta_id !== undefined) item.ofertaId = it.oferta_id
+  if (it.oferta_tipo) item.ofertaTipo = it.oferta_tipo
   if (it.rubro_nombre) item.rubroNombre = it.rubro_nombre
   return item
 }
@@ -408,6 +417,7 @@ export function mapearVenta(v: VentaJSON): VentaTicket {
   if (v.cliente !== undefined) venta.cliente = v.cliente === null ? null : mapearClienteVenta(v.cliente)
   if (v.facturar_manual !== undefined) venta.facturarManual = v.facturar_manual
   if (v.nota) venta.nota = v.nota
+  if (v.sena) venta.sena = v.sena
   return venta
 }
 

@@ -36,6 +36,11 @@ describe('parsearConciliacion', () => {
     expect(c.ultimaConsultaCuentas).toEqual([])
     expect(c.cuits[0].tope).toBeNull()
   })
+  it('RF-89: los cobros de cuenta anulados cuya plata entró (0122); sin la lista, []', () => {
+    const c = parsearConciliacion({ cobros_anulados: [{ pago_id: 31, cliente_id: 7, cliente_nombre: 'Juan Pérez', cuit: '20123456789', cuenta_nombre: 'Mercado Pago', medio: 'TRANSFERENCIA', monto_centavos: 800_000, cobro_fecha_hora: '2026-12-24T15:00:00.000Z', anulado_fecha_hora: '2026-12-25T15:00:00.000Z' }] })
+    expect(c.cobrosAnulados).toEqual([{ pagoId: 31, clienteId: 7, clienteNombre: 'Juan Pérez', cuit: '20123456789', cuentaNombre: 'Mercado Pago', medio: 'TRANSFERENCIA', montoCentavos: 800_000, cobroFechaHora: '2026-12-24T15:00:00.000Z', anuladoFechaHora: '2026-12-25T15:00:00.000Z' }])
+    expect(parsearConciliacion({}).cobrosAnulados).toEqual([])
+  })
   it('estado de la NC desconocido queda null', () => {
     const c = parsearConciliacion({ devoluciones: [{ id: 1, nota_credito_estado: 'trabada' }, { id: 2, nota_credito_estado: 'raro' }] })
     expect(c.devoluciones.map((d) => d.notaCreditoEstado)).toEqual(['trabada', null])

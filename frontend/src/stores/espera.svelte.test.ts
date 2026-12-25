@@ -26,7 +26,7 @@
 //     moverSeleccion(delta: -1 | 1): void
 //     seleccionar(indice: number): void
 //     pausar(): Promise<boolean>
-//     retomarSeleccionado(): Promise<boolean>
+//     retomar(id: number): Promise<boolean>
 //   }
 //   export function crearEstadoEspera(
 //     cliente: ClienteEspera,
@@ -231,9 +231,9 @@ describe('espera store: abrir, descarte al cerrar y navegación ↑/↓', () => 
   })
 })
 
-// RF-02, RF-05, RF-31, RF-68, RNF-03: pausar, retomarSeleccionado, bloqueo de
+// RF-02, RF-05, RF-31, RF-68, RNF-03: pausar, retomar, bloqueo de
 // doble envío y errores con audio.error().
-describe('espera store: pausar y retomarSeleccionado', () => {
+describe('espera store: pausar y retomar', () => {
   it('pausar limpia ticket en curso, actualiza cantidad y bloquea doble envío', async () => {
     let resolverPausa!: (r: ResultadoPausa) => void
     const c = clienteFalso({
@@ -286,7 +286,7 @@ describe('espera store: pausar y retomarSeleccionado', () => {
     expect(s2.estado.error).toBe(MENSAJE_SIN_CONEXION)
   })
 
-  it('retomarSeleccionado actualiza ticket, actualiza cantidad, cierra modal y bloquea doble envío', async () => {
+  it('retomar actualiza ticket, actualiza cantidad, cierra modal y bloquea doble envío', async () => {
     const t1 = ventaPausada(10, 4, 750_000, 44)
     const t2 = ventaPausada(9, 3, 150_000, 33)
     const t2EnCurso: VentaTicket = { ...t2, estado: 'EnCurso' }
@@ -304,12 +304,11 @@ describe('espera store: pausar y retomarSeleccionado', () => {
     const s = crearEstadoEspera(c, t, audio)
 
     await s.abrir()
-    s.moverSeleccion(1) // elige t2 (id 9)
-    expect(s.estado.seleccion).toBe(1)
+    expect(s.objetivo()).toEqual({ tipo: 'ticket', id: 9 }) // t2, el último
 
-    const p1 = s.retomarSeleccionado()
+    const p1 = s.retomar(9)
     expect(s.estado.enviando).toBe(true)
-    expect(await s.retomarSeleccionado()).toBe(false) // bloquea doble envío
+    expect(await s.retomar(9)).toBe(false) // bloquea doble envío
     expect(c.retomar).toHaveBeenCalledTimes(1)
     expect(c.retomar).toHaveBeenCalledWith(9)
 
@@ -323,12 +322,13 @@ describe('espera store: pausar y retomarSeleccionado', () => {
     expect(audio.errores).toBe(0)
   })
 
-  it('retomarSeleccionado en fallo suena audio.error(), conserva modal abierto y con lista vacía no llama API', async () => {
+  it('retomar en fallo suena audio.error(), conserva modal abierto y sin un ticket válido no llama API', async () => {
     const t1 = ventaPausada(10, 4, 750_000)
     const cVacio = clienteFalso({ listar: [{ tickets: [], cantidad: 0 }] })
     const sVacio = crearEstadoEspera(cVacio, ticketFalso(), crearAudioFalso())
     await sVacio.abrir()
-    expect(await sVacio.retomarSeleccionado()).toBe(false)
+    expect(sVacio.objetivo()).toBeNull()
+    for (const malo of [0, -1, 1.5, Number.NaN]) expect(await sVacio.retomar(malo), String(malo)).toBe(false)
     expect(cVacio.retomar).not.toHaveBeenCalled()
 
     const audio = crearAudioFalso()
@@ -341,7 +341,7 @@ describe('espera store: pausar y retomarSeleccionado', () => {
     })
     const sFalla = crearEstadoEspera(cFalla, t, audio)
     await sFalla.abrir()
-    expect(await sFalla.retomarSeleccionado()).toBe(false)
+    expect(await sFalla.retomar(10)).toBe(false)
     expect(audio.errores).toBe(1)
     expect(sFalla.estado.abierto).toBe(true)
     expect(sFalla.estado.error).toBe('No se puede hacer ese cambio en el estado actual de la venta.')

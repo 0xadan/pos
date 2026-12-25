@@ -23,7 +23,7 @@ func (s *Servicio) BuscarProductos(ctx context.Context, f dominio.FiltroBusqueda
 			return err
 		}
 		f.TurnoID = turno
-		r, err := s.cat.BuscarProductos(ctx, q, f)
+		r, err := s.buscarConOferta(ctx, q, f)
 		if err != nil {
 			return err
 		}
@@ -45,7 +45,7 @@ func (s *Servicio) BuscarProductos(ctx context.Context, f dominio.FiltroBusqueda
 func (s *Servicio) BuscarParaConsultor(ctx context.Context, texto string) (dominio.ResultadoBusqueda, error) {
 	var out dominio.ResultadoBusqueda
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		r, err := s.cat.BuscarProductos(ctx, q, dominio.FiltroBusqueda{Tipo: dominio.BusquedaArticulo, Texto: texto})
+		r, err := s.buscarConOferta(ctx, q, dominio.FiltroBusqueda{Tipo: dominio.BusquedaArticulo, Texto: texto})
 		out = r
 		return err
 	})
@@ -119,7 +119,7 @@ func (s *Servicio) ConsultarPrecio(ctx context.Context, codigo string, origen do
 			return dominio.DatosInvalidos("El código no es válido.")
 		}
 		out = prod
-		return nil
+		return s.conPrecioDeOferta(ctx, q, &out)
 	})
 	if err != nil {
 		return dominio.ProductoTicket{}, err

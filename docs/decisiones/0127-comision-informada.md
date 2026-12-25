@@ -2,6 +2,7 @@
 
 - Estado: aceptada (2026-12-25, Dueño: propuesta 0132, parte de comisiones)
 - Tarea: T-NUE-132
+- Migración: `0121_comision_informada.sql`
 - Requisitos: RF-22, RF-75, RN-21, RN-26, 7.2, HU-12, CP-92
 - Amplía: el 0055 (los pagos de QR y Point ya se anotan, pero en Rentabilidad siguen como «estimada»)
 

@@ -153,7 +153,11 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 		if err != nil {
 			return err
 		}
-		prod = prod.ConOferta(vigentesDe(ofertas))
+		if prod.Tipo == "PESABLE" {
+			prod = prod.ConOfertaPorKilo(vigentesDe(ofertas), p.ImporteCentavos != nil)
+		} else {
+			prod = prod.ConOferta(vigentesDe(ofertas))
+		}
 		var (
 			item     dominio.ItemVenta
 			agrupado bool
@@ -333,6 +337,16 @@ func (s *Servicio) PanelLateral(ctx context.Context) (dominio.PanelLateral, erro
 		if err != nil {
 			return err
 		}
+		ofertas, err := s.ofertasVigentes(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, lista := range [][]dominio.ProductoPanel{masUsados, productos} {
+			for i := range lista {
+				p := &lista[i]
+				p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, false)
+			}
+		}
 		out = dominio.ArmarPanelLateral(turnoID, masUsados, productos)
 		return nil
 	})
@@ -381,7 +395,7 @@ func (s *Servicio) ConsultarCodigoCaja(ctx context.Context, codigo string) (domi
 				return dominio.ErrPesableSinPrecio
 			}
 			out = prod
-			return nil
+			return s.conPrecioDeOferta(ctx, q, &out)
 		default:
 			return dominio.DatosInvalidos("Ingresá un código genérico (01–09) o un PLU (100–399).")
 		}
@@ -429,6 +443,7 @@ func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (
 		if err != nil {
 			return err
 		}
+		prod = prod.ConOfertaPorKilo(vigentesDe(ofertas), p.ImporteCentavos != nil)
 		var item dominio.ItemVenta
 		if p.GramosMilesimas != nil {
 			item, err = v.AgregarPesablePorGramos(prod, *p.GramosMilesimas, s.ahora())
@@ -687,7 +702,7 @@ func (s *Servicio) persistirItemNuevo(ctx context.Context, tx db.Ejecutor, v *do
 
 // SuprimirItem resta una unidad de un ítem o lo deja en cantidad 0 sin borrarlo
 // físicamente y registra ITEM_BORRADO en LOG_AUDITORIA en la misma transacción (RN-21).
-// Al quitar el último renglón suelta la factura, el cliente y la nota: el próximo cliente usa el mismo ticket.
+// Al quitar el último renglón suelta la factura, el cliente, la nota y la seña: el próximo cliente usa el mismo ticket.
 func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Venta, error) {
 	return s.suprimir(ctx, itemID, (*dominio.Venta).SuprimirItem)
 }
@@ -797,7 +812,7 @@ func (s *Servicio) suprimir(ctx context.Context, itemID int64, quitar func(*domi
 			if err != nil {
 				return err
 			}
-			sueltos = datosTicket{facturar: v.FacturarManual, clienteID: v.ClienteID, nota: v.Nota, receptor: guardado.Receptor}
+			sueltos = datosTicket{facturar: v.FacturarManual, clienteID: v.ClienteID, nota: v.Nota, sena: v.Sena, receptor: guardado.Receptor}
 			if err := s.guardarDatosTicket(ctx, tx, v, datosTicket{}); err != nil {
 				return err
 			}

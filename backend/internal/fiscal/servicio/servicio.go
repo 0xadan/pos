@@ -70,6 +70,7 @@ type Servicio struct {
 	fact  *ManejadorFacturacion // T-PC3-07: bloqueos de facturación en curso (nil = no se miran)
 	pub   PublicadorOutbox      // T-PC3-07: publica la emisión de la NC en la transacción de la devolución
 	adel  AdelantadorOutbox     // T-DIS-06: «Reintentar ahora» (nil = no conectado)
+	rev   RevisorPagos          // ADR 0124: ¿la plata del pago es de un cobro ya facturado? (al rehacer su factura)
 	emi   *Emisor               // T-PC3-08: candado de la serie y cliente de ARCA para destrabar (nil = sin contingencia)
 }
 

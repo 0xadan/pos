@@ -5,7 +5,7 @@
 import { MENSAJE_GENERICO } from '../lib/api'
 import type { ProductoPanel } from '../lib/panel'
 import type { CategoriaActiva, PedidoAgregarPesable } from '../lib/ticket'
-import { esCaracterCodigoValido, filtrarEntradaCodigo, parsearEntradaCodigo } from '../teclado/caja'
+import { esCaracterCodigoValido, esCodigoPLU, filtrarEntradaCodigo, parsearEntradaCodigo } from '../teclado/caja'
 import {
   AVISO_PESABLE_SIN_PRECIO,
   categoriaPorDefecto,
@@ -17,6 +17,7 @@ import {
 } from '../lib/entradaCajaPuro'
 import type { ModalesCaja } from './modalesCaja.svelte'
 import { operador } from './operador.svelte'
+import { clientePanel } from './panel.svelte'
 import { clienteTicket, ticket } from './ticket.svelte'
 import { productoRapidoExtras } from './productoRapidoExtras.svelte'
 
@@ -25,6 +26,8 @@ export interface PesablePendiente {
   nombre: string
   plu: number | null
   precioKgCentavos: number
+  /** Precio por kilo de la oferta vigente; null sin oferta (propuesta 0130). */
+  precioOfertaCentavos?: number | null
   rubroNombre: string
   /** Gramos con los que arranca el recuadro (complemento de una venta cruzada, RF-84). */
   gramosIniciales?: number
@@ -86,10 +89,23 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       nombre: p.nombre,
       plu: p.plu,
       precioKgCentavos: p.precioKgCentavos ?? 0,
+      precioOfertaCentavos: p.precioOfertaCentavos ?? null,
       rubroNombre: p.rubroNombre,
       ...(p.gramosIniciales !== undefined ? { gramosIniciales: p.gramosIniciales } : {}),
     }
     pesableError = null
+  }
+
+  /**
+   * El panel guarda los precios de cuando se cargó: al abrir el recuadro se pide el que rige ahora, por si una oferta
+   * empezó o terminó. Si no se puede, sigue el del botón; el importe final siempre lo pone el backend.
+   */
+  async function actualizarPrecioPesable(productoId: number, plu: number | null): Promise<void> {
+    if (plu === null || !esCodigoPLU(String(plu))) return
+    const p = await clientePanel.consultarCodigo(String(plu)).catch(() => null)
+    if (p === null || p.productoId !== productoId || p.tipo !== 'PESABLE' || !precioKgValido(p.precioKgCentavos)) return
+    if (pesablePendiente?.productoId !== productoId) return
+    pesablePendiente = { ...pesablePendiente, precioKgCentavos: p.precioKgCentavos ?? 0, precioOfertaCentavos: p.precioOfertaCentavos ?? null }
   }
 
   async function enviarCodigoActual(): Promise<void> {
@@ -181,6 +197,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
         return
       }
       abrirPesable(prod)
+      void actualizarPrecioPesable(prod.productoId, prod.plu)
       return
     }
     if (prod.tipo === 'PRECIO_LIBRE') {

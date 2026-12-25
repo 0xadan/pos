@@ -44,6 +44,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   COMPRA_ANULADA: 'Compra anulada',
   COMPRA_CARGADA: 'Compra cargada',
   PRODUCTO_DADO_DE_BAJA: 'Producto dado de baja',
+  AJUSTE_STOCK: 'Stock ajustado',
   CUENTA_COBRO_CONECTADA: 'Cuenta de cobro conectada',
   BACKUP_SUBIDO: 'Copia de seguridad',
   LIMITE_FIADO_CAMBIADO: 'Límite de fiado cambiado',
@@ -66,6 +67,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   NOTA_CREDITO_COBRO: 'Nota de crédito de un cobro',
   NOTA_CREDITO_VENTA: 'Nota de crédito de una venta',
   COBRO_CC_TRANSFERENCIA: 'Cobro de cuenta por transferencia',
+  COBRO_CC_ANULADO: 'Cobro de cuenta anulado',
   PARTE_COBRO_DEVOLUCION_NO_SALIO: 'Devolución que no salió',
   NOTA_CREDITO_COBRO_CUENTA: 'Nota de crédito de un cobro de cuenta',
   FACTURA_C_DE_NUEVO: 'Factura hecha de nuevo',
@@ -160,6 +162,7 @@ const ACENTOS: Readonly<Record<string, string>> = {
   codigo: 'Código',
   autorizacion: 'Autorización',
   clave: 'Clave',
+  despues: 'Después',
 }
 
 /** Rótulo de una clave: sin `_id` ni `_centavos`; guiones a espacios y mayúscula inicial (tabla chica de acentos). */

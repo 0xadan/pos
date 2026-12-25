@@ -29,16 +29,17 @@ func (*Repositorio) CuentaCobroParaCC(ctx context.Context, q db.Ejecutor, id int
 	return c, true, nil
 }
 
-// DeudasConSaldo devuelve los movimientos con monto > 0 del cliente en orden fecha_hora, id, con lo imputado.
+// DeudasConSaldo devuelve los movimientos con monto > 0 del cliente en orden fecha_hora, id, con lo imputado. Lo de un
+// cobro anulado no cuenta, y el AJUSTE que lo anula no es una deuda (ADR 0126).
 func (*Repositorio) DeudasConSaldo(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.DeudaCC, error) {
-	filas, err := q.QueryContext(ctx, `SELECT m.id, m.tipo, m.monto_centavos, m.facturado,
-			COALESCE(SUM(i.monto_centavos), 0), COALESCE(SUM(CASE WHEN i.facturable = 1 THEN i.monto_centavos ELSE 0 END), 0),
-			CASE WHEN m.tipo = 'CARGO' AND m.facturado = 1 THEN
-				max(COALESCE((SELECT v.monto_centavos FROM venta_refacturable v WHERE v.venta_id = m.venta_id), 0), 0) ELSE 0 END,
+	filas, err := q.QueryContext(ctx, `SELECT m.id, m.tipo, m.monto_centavos, COALESCE((SELECT g.facturado FROM cargo_cc_facturacion g WHERE g.movimiento_id = m.id), 0),
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc_vigente i WHERE i.cargo_movimiento_id = m.id), 0),
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc_vigente i WHERE i.cargo_movimiento_id = m.id AND i.facturable = 1), 0),
+			COALESCE((SELECT g.refacturable_centavos FROM cargo_cc_facturacion g WHERE g.movimiento_id = m.id), 0),
 			m.tipo = 'SALDO_INICIAL' OR EXISTS (SELECT 1 FROM correccion_deuda_inicial k WHERE k.movimiento_id = m.id)
-		FROM movimiento_cc m LEFT JOIN imputacion_cc i ON i.cargo_movimiento_id = m.id
-		WHERE m.cliente_id = ? AND m.monto_centavos > 0
-		GROUP BY m.id ORDER BY m.fecha_hora, m.id`, clienteID)
+		FROM movimiento_cc m
+		WHERE m.cliente_id = ? AND m.monto_centavos > 0 AND NOT EXISTS (SELECT 1 FROM anulacion_cobro_cc n WHERE n.movimiento_cc_id = m.id)
+		ORDER BY m.fecha_hora, m.id`, clienteID)
 	if err != nil {
 		return nil, fmt.Errorf("leer las deudas del cliente %d: %w", clienteID, err)
 	}
@@ -61,18 +62,23 @@ func (*Repositorio) DeudasConSaldo(ctx context.Context, q db.Ejecutor, clienteID
 }
 
 // AbonosConRemanente devuelve los abonos (monto < 0) con parte sin imputar, en orden fecha_hora, id. El saldo a
-// favor de una devolución de fiado puede salir en dos: primero lo que ya se había facturado y después el resto.
+// favor de una devolución de fiado puede salir en dos: primero lo que ya se había facturado (y sigue facturado: lo de un
+// cobro anulado no) y después el resto. Un cobro anulado no tiene remanente.
 func (*Repositorio) AbonosConRemanente(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.AbonoPendienteCC, error) {
-	filas, err := q.QueryContext(ctx, `SELECT m.id, -m.monto_centavos - COALESCE(SUM(i.monto_centavos), 0),
+	filas, err := q.QueryContext(ctx, `SELECT * FROM (SELECT m.id, -m.monto_centavos
+				- COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc_vigente i WHERE i.abono_movimiento_id = m.id), 0) AS resto,
 			EXISTS (SELECT 1 FROM pago p JOIN cobro_cc_excedente x ON x.pago_id = p.id WHERE p.movimiento_cc_id = m.id AND x.facturado = 1
 				-- anulada entera con Nota de Crédito, esa factura ya no cubre nada
 				AND NOT EXISTS (SELECT 1 FROM comprobante_fiscal c WHERE c.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado = 'AnuladaConNC')),
-			COALESCE((SELECT a.monto_centavos FROM ajuste_cc_facturado a WHERE a.movimiento_id = m.id), 0)
-				- COALESCE((SELECT SUM(f.monto_centavos) FROM imputacion_cc f WHERE f.abono_movimiento_id = m.id AND f.facturable = 1), 0)
-		FROM movimiento_cc m LEFT JOIN imputacion_cc i ON i.abono_movimiento_id = m.id
+			COALESCE((SELECT min(a.monto_centavos, max(0,
+					COALESCE((SELECT SUM(g.monto_centavos) FROM imputacion_facturable g WHERE g.cargo_movimiento_id = a.cargo_movimiento_id), 0)
+					- COALESCE((SELECT SUM(o.monto_centavos) FROM ajuste_cc_facturado o WHERE o.cargo_movimiento_id = a.cargo_movimiento_id AND o.movimiento_id < a.movimiento_id), 0)))
+				FROM ajuste_cc_facturado a WHERE a.movimiento_id = m.id), 0)
+				- COALESCE((SELECT SUM(f.monto_centavos) FROM imputacion_cc_vigente f WHERE f.abono_movimiento_id = m.id AND f.facturable = 1), 0)
+		FROM movimiento_cc m
 		WHERE m.cliente_id = ? AND m.monto_centavos < 0
-		GROUP BY m.id HAVING -m.monto_centavos - COALESCE(SUM(i.monto_centavos), 0) > 0
-		ORDER BY m.fecha_hora, m.id`, clienteID)
+			AND NOT EXISTS (SELECT 1 FROM pago p JOIN anulacion_cobro_cc n ON n.pago_id = p.id WHERE p.movimiento_cc_id = m.id)
+		ORDER BY m.fecha_hora, m.id) WHERE resto > 0`, clienteID)
 	if err != nil {
 		return nil, fmt.Errorf("leer los abonos del cliente %d: %w", clienteID, err)
 	}
@@ -133,14 +139,15 @@ func (*Repositorio) InsertarImputacion(ctx context.Context, tx db.Ejecutor, i do
 	return nil
 }
 
-// MarcarCargoFacturado pasa el CARGO de facturado 0 a 1 (el trigger de 0007 solo permite ese cambio).
+// MarcarCargoFacturado deja el CARGO en facturado = 1 (el trigger de 0007 solo permite pasar de 0 a 1). Puede estar en 1 si
+// se anuló el cobro que lo había facturado: ahí no cambia nada (ADR 0126).
 func (*Repositorio) MarcarCargoFacturado(ctx context.Context, tx db.Ejecutor, movimientoID int64) error {
-	r, err := tx.ExecContext(ctx, `UPDATE movimiento_cc SET facturado = 1 WHERE id = ? AND tipo = 'CARGO' AND facturado = 0`, movimientoID)
+	r, err := tx.ExecContext(ctx, `UPDATE movimiento_cc SET facturado = 1 WHERE id = ? AND tipo = 'CARGO'`, movimientoID)
 	if err != nil {
 		return fmt.Errorf("marcar el cargo %d como facturado: %w", movimientoID, err)
 	}
 	if n, err := r.RowsAffected(); err != nil || n != 1 {
-		return fmt.Errorf("marcar el cargo %d como facturado: no hay un cargo sin facturar con ese id", movimientoID)
+		return fmt.Errorf("marcar el cargo %d como facturado: no hay un cargo con ese id", movimientoID)
 	}
 	return nil
 }
@@ -148,7 +155,7 @@ func (*Repositorio) MarcarCargoFacturado(ctx context.Context, tx db.Ejecutor, mo
 // CargoDeVenta devuelve el CARGO de la venta con lo que le queda sin imputar (monto − Σ imputado); ok=false si no hay.
 func (*Repositorio) CargoDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, dinero.Centavos, bool, error) {
 	var id, libre int64
-	err := q.QueryRowContext(ctx, `SELECT m.id, m.monto_centavos - COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i
+	err := q.QueryRowContext(ctx, `SELECT m.id, m.monto_centavos - COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc_vigente i
 			WHERE i.cargo_movimiento_id = m.id), 0)
 		FROM movimiento_cc m WHERE m.venta_id = ? AND m.tipo = 'CARGO' ORDER BY m.id LIMIT 1`, ventaID).Scan(&id, &libre)
 	if errors.Is(err, sql.ErrNoRows) {

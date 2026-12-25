@@ -425,3 +425,67 @@ func TestEspera_QRAManoDeUnCobroYaFacturado(t *testing.T) {
 		})
 	}
 }
+
+// CP-86 (propuesta 0128): dos tickets del mismo total que se dejan en espera desde la búsqueda de la transferencia y una
+// sola transferencia. Se cobra el que se elige, una vez, y la transferencia usada no sirve para el otro.
+func TestEspera_AtenderAOtroMientrasLlega_CP86(t *testing.T) {
+	e := nuevoEntornoEspera(t, true)
+	dejar := func() int64 {
+		v := e.ticket()
+		if c := e.abrirTransferencia(); len(c.Candidatas) != 0 {
+			t.Fatalf("candidatas = %+v; todavía no llegó ninguna", c.Candidatas)
+		}
+		c, err := e.pos.CancelarCobroQR(conCaja(t))
+		if err != nil || c.Estado != "Cancelado" {
+			t.Fatalf("cancelar = %+v, %v", c, err)
+		}
+		e.pausar()
+		e.reloj.Avanzar(time.Minute)
+		return v
+	}
+	a, b := dejar(), dejar()
+	if n := e.contar(`SELECT count(*) FROM pago`); n != 0 {
+		t.Fatalf("pagos en espera = %d; quiero 0", n)
+	}
+	e.llega(9001, totalEspera)
+	if m, tk := e.motivo(9001); m != "ticket_en_espera" || !slices.Equal(tk, []int64{a, b}) || e.facturas() != 0 {
+		t.Fatalf("motivo %q tickets %v facturas %d; quiero los dos tickets y ninguna factura", m, tk, e.facturas())
+	}
+
+	e.retomar(a)
+	c := e.abrirTransferencia()
+	quieroIDs(t, c, 9001)
+	if n := e.contar(`SELECT count(*) FROM pago`); n != 0 {
+		t.Fatal("se cobró sin que nadie confirme")
+	}
+	if _, err := e.confirmar(9001); err != nil {
+		t.Fatal(err)
+	}
+	e.drenar()
+	unaSola := func(cuando string) {
+		t.Helper()
+		if pagos, facturas := e.contar(`SELECT count(*) FROM pago`), e.facturas(); pagos != 1 || facturas != 1 {
+			t.Errorf("%s: %d pagos y %d facturas; quiero uno y una", cuando, pagos, facturas)
+		}
+	}
+	unaSola("al confirmar")
+	if n := e.contar(`SELECT count(*) FROM venta WHERE id = ` + itoa(a) + ` AND estado = 'Confirmada'`); n != 1 {
+		t.Error("el ticket elegido no quedó cobrado")
+	}
+	if n := e.contar(`SELECT count(*) FROM venta WHERE id = ` + itoa(b) + ` AND estado = 'Pausada'`); n != 1 {
+		t.Error("el otro ticket no sigue en espera")
+	}
+
+	e.retomar(b)
+	e.abrirTransferencia()
+	e.seguir()
+	c = e.actual()
+	if len(c.Candidatas) != 0 || len(c.Usadas) != 1 || c.Usadas[0].ID != 9001 {
+		t.Fatalf("candidatas %+v usadas %+v; quiero la 9001 como ya usada", c.Candidatas, c.Usadas)
+	}
+	if _, err := e.confirmar(9001); err == nil {
+		t.Error("dejó usar la misma transferencia en otra venta")
+	}
+	e.drenar()
+	unaSola("al reusarla")
+}

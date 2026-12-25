@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Atajo } from './teclado'
 import { columnasAyuda, compactarTeclas, unirTeclas } from './ayudaColumnas'
-import { ETAPA_ACTUAL, FILAS_MEDIO_COBRO, filasAyuda, filasFijas } from '../teclado/mapa'
+import { ETAPA_ACTUAL, FILAS_ESPERA, FILAS_MEDIO_COBRO, filasAyuda, filasFijas } from '../teclado/mapa'
 import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
 
 const CATALOGO = JSON.parse(readFileSync(new URL('../../../testdata/teclado/catalogo.json', import.meta.url), 'utf8')) as { acciones: Atajo[] }
-const FIJAS = [...filasFijas(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', 'Enter', 'Esc', ',', '.']), ...FILAS_MEDIO_COBRO]
+const FIJAS = [...filasFijas(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', 'Enter', 'Esc', ',', '.']), ...FILAS_MEDIO_COBRO, ...FILAS_ESPERA]
 
 describe('unirTeclas', () => {
   it('flechas con espacio, Alt seguidas con rango', () => {
@@ -31,6 +31,9 @@ describe('columnasAyuda con el catálogo real', () => {
   it('entra sin scroll: hasta 13 filas por columna', () => {
     for (const c of cols) expect(c.filas.length, c.titulo).toBeLessThanOrEqual(13)
   })
+  it('F3 dice que también sirve esperando una transferencia (RF-08, propuesta 0128)', () => {
+    expect(cols[1].filas.find((f) => f.acciones[0] === 'enviar_espera')).toMatchObject({ tecla: 'F3', texto: 'Mandar a espera (también esperando una transferencia)' })
+  })
   it('las que comparten texto van en una fila', () => {
     expect(cols[0].filas.find((f) => f.texto === 'Renglón arriba o abajo')).toMatchObject({ tecla: '↑ ↓', acciones: ['linea_anterior', 'linea_siguiente'] })
     expect(cols[4].filas.find((f) => f.texto === 'Pestañas de rápidos')?.tecla).toBe('Alt+1…5')
@@ -50,7 +53,9 @@ describe('columnasAyuda con el catálogo real', () => {
     expect(fijas).toEqual(expect.arrayContaining(['N*=Varios iguales', '01…09=Genérico (importe libre)', 'Enter=Confirmar', 'Esc=Volver', '0…9=Escribir el monto']))
     // Auditoría 2026-12-25, I1: en un importe el «.» del teclado principal separa miles; no es decimal.
     expect(fijas).toContain(',=Decimales (o el punto del numérico)')
-    expect(fijas).toHaveLength(7)
+    // CP-98 (propuesta 0138): las teclas de «Tickets en espera».
+    expect(cols[1].filas.filter((f) => f.fija).map((f) => `${f.tecla}=${f.texto}`)).toEqual(['1…9=En espera: retomar ese', 'Tab=En espera: poner seña'])
+    expect(fijas).toHaveLength(9)
   })
 })
 

@@ -7,6 +7,8 @@ import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
 import { MENSAJE_GENERICO } from '../lib/api'
 import { esCodigoConsultor, mensajeConsultor, productoDeFila, type OrigenConsulta, type ProductoConsultado } from '../lib/busqueda'
 import type { ResultadoCierreZ } from '../lib/cajaApi'
+import { buscaDirecto } from '../lib/cobroQR'
+import type { CobroRecibido } from '../lib/cobrosRecibidos'
 import { textoTicketsEnEspera } from '../lib/cierre'
 import { avisoCobroCCAnotado } from '../lib/cobro'
 import { AVISO_DEVOLUCION_REPETIDA, type ResultadoDevolucion } from '../lib/devolucionesApi'
@@ -18,6 +20,7 @@ import {
   validarAjuste,
   validarFondo,
 } from '../lib/operacionesCajaPuro'
+import { textoTicketEnEspera } from '../lib/ticketEsperando'
 import type { PedidoAgregarAjuste, PedidoAgregarSenaEnvase, TipoAjuste } from '../lib/ticket'
 import { clienteBusqueda } from './busqueda.svelte'
 import { cobrosRecibidos } from './cobrosRecibidos.svelte'
@@ -44,6 +47,8 @@ export interface DepsOperacionesCaja {
   enfocarCodigo(): void
   /** Foco en Código (o Buscar) solo si no hay modal. */
   enfocarCampo(): void
+  /** La tecla de «Tickets en espera» vigente. */
+  teclaVerEspera?(): string
 }
 
 export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
@@ -166,6 +171,13 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     espera.cerrar()
   }
 
+  /** Esc: si se está escribiendo la seña, la deja como estaba; si no, cierra. */
+  function volverEspera(): void {
+    if (operandoEspera || espera.estado.enviando) return
+    if (descarteEspera.pendiente === null && espera.estado.editando !== null) return espera.dejarSena()
+    cerrarEspera()
+  }
+
   /** Después de pausar o retomar: el ticket nuevo arranca con la entrada limpia. */
   function limpiarTrasEspera(): void {
     entrada.entradaCodigo = ''
@@ -173,18 +185,41 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     ticket.limpiarEntrada()
     ticket.cerrarAviso()
     modales.avisoCaja = null
+    // El aviso de una transferencia dice si su ticket está en espera o abierto: eso acaba de cambiar.
+    if (cobrosRecibidos.estado.avisosTicket.length > 0) cobrosRecibidos.releerTrasCobro()
     deps.enfocarCampo()
   }
 
-  async function pausarTicket(): Promise<void> {
+  /**
+   * Enter en «Tickets en espera» y su botón azul, que dice lo mismo (RF-02, propuesta 0138): guarda la seña que se está
+   * escribiendo, guarda este ticket en espera o retoma el marcado. Sin nada marcado (la lista no cargó) no hace nada.
+   */
+  async function confirmarEspera(): Promise<void> {
+    if (descarteEspera.pendiente !== null) return descarteEspera.confirmar()
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
+    if (typeof espera.estado.editando === 'number') return void (await espera.guardarSena())
+    const marcado = espera.objetivo()
+    if (marcado?.tipo === 'actual') return pausarTicket(marcado.id)
+    if (marcado?.tipo === 'ticket') return retomarTicket(marcado.id)
+  }
+
+  /** F3; con `deLista`, el id de «Este ticket» en la ventana: guarda antes su seña y cierra la ventana. */
+  async function pausarTicket(deLista?: number): Promise<void> {
     if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
     operandoEspera = true
     modales.avisoCaja = null
     try {
       await deps.esperarLecturas()
       while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      if (deLista !== undefined) {
+        // Una lectura en curso pudo cambiar el ticket: solo se guarda el que se veía marcado.
+        const ahora = espera.objetivo()
+        if (!espera.estado.abierto || ahora?.tipo !== 'actual' || ahora.id !== deLista) return
+        if (!(await espera.guardarSenaActual())) return
+      }
       const ok = await espera.pausar()
       if (ok) {
+        if (deLista !== undefined) espera.cerrar()
         limpiarTrasEspera()
       } else if (espera.estado.error) {
         modales.avisoCaja = espera.estado.error
@@ -194,8 +229,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     }
   }
 
-  async function retomarTicket(id?: number): Promise<void> {
-    if (id === undefined && descarteEspera.pendiente !== null) return descarteEspera.confirmar()
+  async function retomarTicket(id: number): Promise<void> {
     if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
     operandoEspera = true
     try {
@@ -203,28 +237,62 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
       while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
       while (espera.estado.cargando && espera.estado.abierto) await new Promise((r) => setTimeout(r, 10))
       if (!espera.estado.abierto) return
-      const ok = id === undefined ? await espera.retomarSeleccionado() : await espera.retomar(id)
+      // El abierto pasa a espera solo: lo escrito en su seña va con él.
+      if (!(await espera.guardarSenaActual())) return
+      const ok = await espera.retomar(id)
       if (ok) limpiarTrasEspera()
     } finally {
       operandoEspera = false
     }
   }
 
-  /** «Retomar ese ticket» del aviso de transferencia: si hace falta, primero deja en espera el actual (ADR 0113). */
-  async function retomarDeAviso(id: number, dejarActual: boolean): Promise<boolean> {
-    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return false
+  /** «Atender a otro mientras llega» (RF-08, propuesta 0128): cancela la búsqueda y deja el ticket en espera, todo junto. */
+  async function atenderAOtro(): Promise<void> {
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
+    const cuentaId = cobro.espera?.cuentaCobroId
+    operandoEspera = true
+    modales.avisoCaja = null
+    try {
+      if (!(await cobro.soltarTransferencia())) return
+      if (await espera.pausar()) {
+        limpiarTrasEspera()
+        modales.avisoLector = null // «Terminá el cobro antes de escanear»: ya se puede
+        modales.avisarBien(textoTicketEnEspera(cobrosRecibidos.avisaCuenta(cuentaId), deps.teclaVerEspera?.() ?? 'Q'))
+      } else if (espera.estado.error) modales.avisoCaja = espera.estado.error
+    } finally {
+      operandoEspera = false
+    }
+  }
+
+  /**
+   * «Retomar y cobrar» del aviso de transferencia (RF-80, propuesta 0128): si hace falta, primero deja en espera el actual,
+   * y busca la transferencia en la cuenta donde entró. Si falta un dato o el total cambió, abre el cobro en Transferencia;
+   * devuelve lo que falta, para mostrarlo ahí.
+   */
+  async function retomarYCobrar(recibido: Pick<CobroRecibido, 'id' | 'cuentaCobroId' | 'montoCentavos'>, id: number, dejarActual: boolean): Promise<string | null> {
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando || cobro.abriendo) return null
+    const { cuentaCobroId, montoCentavos } = recibido
+    let falta: string | null = null
     operandoEspera = true
     modales.avisoCaja = null
     try {
       await deps.esperarLecturas()
       while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
-      const ok = (!dejarActual || (await espera.pausar())) && (await espera.retomar(id))
-      if (ok) limpiarTrasEspera()
-      else if (espera.estado.error) modales.avisoCaja = espera.estado.error
-      return ok
+      if (!((!dejarActual || (await espera.pausar())) && (await espera.retomar(id)))) {
+        if (espera.estado.error) modales.avisoCaja = espera.estado.error
+        return null
+      }
+      cobrosRecibidos.cerrarAvisoTicket(recibido.id)
+      limpiarTrasEspera()
+      if (buscaDirecto(ticket.estado.venta, montoCentavos, cobro.qrIntegrado, cobro.cuentas.find((c) => c.id === cuentaCobroId))) {
+        falta = await cobro.pedirTransferencia({ cuentaCobroId, montoCentavos, imprimir: null })
+        if (falta === null) return null
+      }
     } finally {
       operandoEspera = false
     }
+    await cobro.abrirModalCobro('TRANSFERENCIA', cuentaCobroId)
+    return falta
   }
 
   function abrirModalCliente(): void {
@@ -433,9 +501,12 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     consultarPrecio,
     abrirEspera,
     cerrarEspera,
+    volverEspera,
+    confirmarEspera,
     pausarTicket,
     retomarTicket,
-    retomarDeAviso,
+    atenderAOtro,
+    retomarYCobrar,
     abrirModalCliente,
     cerrarModalCliente,
     asignarClienteATicket,
