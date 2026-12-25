@@ -8,7 +8,7 @@
   import { cuitConGuiones } from '../../lib/conciliacionVista'
   import { formatearPantalla } from '../../lib/dinero'
   import type { crearAdminCuentas, CuitMonotributo } from '../../lib/cuentasApi'
-  import type { CuitFiscal, crearClienteFiscal } from '../../lib/fiscalApi'
+  import { facturasAtrasadasDe, type CuitFiscal, type crearClienteFiscal } from '../../lib/fiscalApi'
   import { validarFormFiscal } from '../../lib/fiscalVista'
   import type { Rubro } from '../../lib/productosApi'
   import type { CuitTope } from '../../lib/topeApi'
@@ -21,6 +21,7 @@
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
   import FacturadoAfuera from './FacturadoAfuera.svelte'
+  import FacturasAtrasadas from './FacturasAtrasadas.svelte'
   import { mensajeDe, type PedirPin } from './comun'
 
   let {
@@ -77,6 +78,7 @@
   let rubrosCargados = $state(false)
   let errores = $state<Record<string, string>>({})
   let ocupado = $state(false)
+  let atrasadas: { preguntar: FacturasAtrasadas['preguntar'] } | undefined = $state()
   let probando = $state(false)
   let probado = $state('')
   let falloPrueba = $state('')
@@ -168,22 +170,33 @@
       datos = r.datos
     }
     const ids = [...marcados]
+    let confirmadas = false
     const pasos: Array<[boolean, (pin: string) => Promise<unknown>]> = [
       [razon !== c.razonSocial, (pin) => admin.modificarCuit(c.cuit, razon, pin)],
-      [datos !== null, (pin) => fiscal.guardarDatos(c.cuit, datos!, pin)],
+      [datos !== null, (pin) => fiscal.guardarDatos(c.cuit, datos!, pin, confirmadas)],
       [rubrosCambiados, (pin) => fiscal.guardarRubros(c.cuit, ids, pin)],
     ]
     const hechos: number[] = []
     ocupado = true
     try {
-      const listo = await pedirPin(async (pin) => {
-        for (const [i, [hacer, paso]] of pasos.entries()) {
-          if (!hacer || hechos.includes(i)) continue
-          await paso(pin)
-          hechos.push(i)
-        }
+      const enviar = (): Promise<boolean> =>
+        pedirPin(async (pin) => {
+          for (const [i, [hacer, paso]] of pasos.entries()) {
+            if (!hacer || hechos.includes(i)) continue
+            await paso(pin)
+            hechos.push(i)
+          }
+        })
+      const listo = await enviar().catch(async (e: unknown) => {
+        const van = facturasAtrasadasDe(e)
+        if (!van) throw e
+        confirmadas = (await atrasadas?.preguntar(van)) ?? false
+        return confirmadas && (await enviar())
       })
-      if (!listo) return
+      if (!listo) {
+        if (hechos.length > 0) await recargar()
+        return
+      }
       guardados = ids
       await recargar()
       await tick()
@@ -225,6 +238,8 @@
 {#snippet probarBoton()}
   <Boton disabled={probando} onclick={() => void probar()}>Probar la conexión</Boton>
 {/snippet}
+
+<FacturasAtrasadas bind:this={atrasadas} />
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="cuit-ficha">
   <h3 class="sr-only">{c.razonSocial} · CUIT {cuitConGuiones(c.cuit)}</h3>

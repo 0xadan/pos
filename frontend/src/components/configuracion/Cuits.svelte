@@ -16,12 +16,12 @@
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
-  import Campo from '../base/Campo.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
   import Ventana from '../base/Ventana.svelte'
   import BotonGuardar from './BotonGuardar.svelte'
   import { mensajeDe, type ConfirmarAccion, type PedirPin } from './comun'
+  import CuitAlta from './CuitAlta.svelte'
   import CuitFicha from './CuitFicha.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
@@ -59,7 +59,7 @@
   let cambios = $state(false)
   let ficha = $state<ReturnType<typeof CuitFicha>>()
   let pendiente = $state<{ cuit: string } | null>(null)
-  let alta = $state<{ cuit: string; razon: string; error: string } | null>(null)
+  let alta = $state(false)
 
   const topeActual = $derived(actual ? (resumen?.cuits.find((t) => t.cuit === actual.cuit) ?? null) : null)
 
@@ -123,21 +123,11 @@
     }
   }
 
-  async function agregar(ev: SubmitEvent): Promise<void> {
-    ev.preventDefault()
-    if (!alta) return
-    const numero = alta.cuit.trim()
-    const razon = alta.razon.trim()
-    try {
-      if (!(await pedirPin((pin) => admin.crearCuit(numero, razon, pin)))) return
-      await recargar()
-      alta = null
-      await tick()
-      mostrar(numero)
-      estado = 'Guardado.'
-    } catch (e) {
-      if (alta) alta.error = mensajeDe(e)
-    }
+  async function creado(numero: string): Promise<void> {
+    alta = false
+    await tick()
+    mostrar(numero)
+    estado = 'Guardado.'
   }
 
   function darBaja(c: CuitMonotributo): void {
@@ -195,7 +185,7 @@
         {/each}
       </ul>
       <div class="p-3">
-        <Boton tamano="encabezado" icono="mas" data-testid="cuit-agregar" onclick={() => (alta = { cuit: '', razon: '', error: '' })}>Agregar un CUIT</Boton>
+        <Boton tamano="encabezado" icono="mas" data-testid="cuit-agregar" onclick={() => (alta = true)}>Agregar un CUIT</Boton>
       </div>
     </Panel>
     <Panel titulo="Topes del monotributo" class="shrink-0 grow">
@@ -245,17 +235,7 @@
 </SeccionConfig>
 
 {#if alta}
-  <Ventana titulo="Nuevo CUIT" onCerrar={() => (alta = null)}>
-    <form id="form-cuit" class="flex flex-col gap-2.5" onsubmit={agregar}>
-      <Campo rotulo="CUIT" id="cuit-numero" inputmode="numeric" placeholder="Solo números" bind:value={alta.cuit} data-foco-inicial />
-      <Campo rotulo="Razón social" id="cuit-razon" bind:value={alta.razon} />
-    </form>
-    {#if alta.error}<Aviso tipo="error" titulo={alta.error} rol="alert" />{/if}
-    {#snippet pie()}
-      <Boton onclick={() => (alta = null)}>Volver</Boton>
-      <Boton type="submit" form="form-cuit" variante="principal" icono="listo" aria-label="Agregar · PIN">Agregar</Boton>
-    {/snippet}
-  </Ventana>
+  <CuitAlta {admin} {recargar} {pedirPin} alCrear={creado} onCerrar={() => (alta = false)} />
 {/if}
 
 {#if pendiente}

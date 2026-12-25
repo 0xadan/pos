@@ -32,6 +32,8 @@ const (
 	CodigoPrimerUsoPendiente    = "PRIMER_USO_PENDIENTE" // un paso de la primera vez que se saltó
 	CodigoTurnoSinCerrar        = "TURNO_SIN_CERRAR"     // el turno lleva más de HorasTurnoSinCerrar abierto
 	CodigoRelojSinConfirmar     = "RELOJ_SIN_CONFIRMAR"  // la hora no se confirmó por red o es anterior a lo último registrado
+	CodigoTopeSinCargar         = "TOPE_SIN_CARGAR"
+	CodigoAfueraSinCargar       = "FACTURADO_AFUERA_SIN_CARGAR"
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.

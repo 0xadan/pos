@@ -216,7 +216,7 @@ func TestServicioClientes_ABMSaldoInicialYBaja(t *testing.T) {
 // $5.000, esperado $30.000 y sin auditoría extra; rechazos sin turno, sin
 // deuda, abono > deuda, cliente inactivo y fiado_enabled=false.
 func TestServicioClientes_CobroCC_EfectivoRN22YRechazos(t *testing.T) {
-	e := armarClientes(t, duenoConPIN, true)
+	e := nuevaCajaDe(t, armarClientes(t, duenoConPIN, true))
 
 	juan, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{
 		Nombre:               "Juan Pérez",
@@ -554,7 +554,7 @@ func TestServicioClientes_AbonoSinDeudaEsDatosInvalidos(t *testing.T) {
 func TestSaldoAFavor_SeUsaEnElProximoFiado(t *testing.T) {
 	for nombre, facturado := range map[string]bool{"sobrante sin factura": false, "sobrante facturado": true} {
 		t.Run(nombre, func(t *testing.T) {
-			e := armarClientes(t, duenoConPIN, true)
+			e := nuevaCajaDe(t, armarClientes(t, duenoConPIN, true))
 			cli, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Juan", SaldoInicialCentavos: 100_000})
 			if err != nil {
 				t.Fatal(err)

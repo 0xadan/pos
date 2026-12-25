@@ -43,6 +43,8 @@
   let renglones = $state<Renglon[]>([])
   let base = $state('[]')
   let errorImpuestos = $state('')
+  // Guardar da de baja lo que no viene en la lista: sin haberla leído no se agrega ni se manda nada.
+  let cargaImpuestos = $state<'cargando' | 'lista' | 'error'>('cargando')
   // IVA: lo quitado en el servidor y lo que se quita o repone recién al guardar.
   let ivaQuitados = $state<number[]>([])
   let quitarIva = $state<Renglon[]>([])
@@ -59,6 +61,11 @@
     ivaQuitados = l.ivaQuitados
     quitarIva = []
     reponerIva = []
+    cargaImpuestos = 'lista'
+  }
+  function cargarImpuestos(): void {
+    cargaImpuestos = 'cargando'
+    impuestosApi.listarTodo().then(ponerRenglones, () => (cargaImpuestos = 'error'))
   }
   function quitar(n: number): void {
     errorImpuestos = ''
@@ -66,12 +73,11 @@
     if (r.esIva) quitarIva = [...quitarIva, r]
   }
   onMount(() => {
-    if (pedirPin === undefined) return
-    impuestosApi.listarTodo().then(ponerRenglones, (e: unknown) => (errorImpuestos = mensajeDe(e)))
+    if (pedirPin !== undefined) cargarImpuestos()
   })
   /** null = no cambió nada; 'invalido' = hay un renglón mal (el aviso queda debajo). */
   function impuestosAGuardar(): ImpuestoAGuardar[] | null | 'invalido' {
-    if (pedirPin === undefined || !cambioImpuestos) return null
+    if (pedirPin === undefined || cargaImpuestos !== 'lista' || !cambioImpuestos) return null
     const salida: ImpuestoAGuardar[] = []
     for (const r of renglones) {
       const nombre = r.nombre.trim()
@@ -146,7 +152,8 @@
         })
         if (!hecho) return
       }
-      if (pedirPin !== undefined && fiado !== undefined && !(await fiado.guardarLimite(pedirPin))) return
+      const limite = pedirPin !== undefined && fiado !== undefined ? await fiado.guardarLimite(pedirPin) : 'igual'
+      if (limite === 'no') return
       estado = await guardar('flags', {
         ...deFiado,
         ...(editables.has('stock_control_global') ? { stock_control_global: b.stock_control_global } : {}),
@@ -163,6 +170,8 @@
         void stockGlobal.releer()
       }
       if (impuestos !== null && (estado === '' || estado === SIN_CAMBIOS)) estado = GUARDADO
+      // El límite ya quedó guardado aparte, aunque las llaves no hayan cambiado.
+      if (limite === 'guardado' && estado === SIN_CAMBIOS) estado = GUARDADO
     } catch (e) {
       error = mensajeDe(e)
     }
@@ -273,9 +282,10 @@
             </tbody>
           </table>
         </div>
+        {#if cargaImpuestos === 'error'}<Aviso tipo="error" titulo="No se pudieron cargar los impuestos." rol="alert" accion={{ texto: 'Reintentar', onclick: cargarImpuestos }} />{/if}
         {#if errorImpuestos}<Aviso tipo="error" titulo={errorImpuestos} rol="alert" />{/if}
         <div class="flex flex-wrap items-center gap-2">
-          <Boton icono="mas" data-testid="impuesto-agregar" onclick={() => renglones.push({ nombre: '', pb: '', esIva: false, editando: true })}>Agregar un impuesto</Boton>
+          <Boton icono="mas" data-testid="impuesto-agregar" disabled={cargaImpuestos !== 'lista'} onclick={() => renglones.push({ nombre: '', pb: '', esIva: false, editando: true })}>Agregar un impuesto</Boton>
           {#each reponibles as r (r.nombre)}
             <Boton variante="fantasma" tamano="chico" onclick={r.deshacer}>Reponer {r.nombre}</Boton>
           {/each}

@@ -397,6 +397,14 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await page.keyboard.press('Enter')
       await expect(conflicto).toBeVisible()
       await expect(conflicto.getByTestId('campo-motivo')).toHaveValue('ARCA respondió tarde')
+      // I25: el número en ARCA solo se escribe con «Sí»; al volver a «No» se borra, no queda uno que se ignore.
+      const numeroArca = conflicto.getByTestId('campo-numero-arca')
+      await expect(numeroArca).toBeDisabled()
+      await conflicto.getByTestId('ya-en-arca-si').check()
+      await numeroArca.fill('44')
+      await conflicto.getByTestId('ya-en-arca-no').check()
+      await expect(numeroArca).toBeDisabled()
+      await expect(numeroArca).toHaveValue('')
       await page.keyboard.press('Escape')
       await expect(conflicto).toHaveCount(0)
 

@@ -455,6 +455,7 @@ type Servicio struct {
 	// visor del cliente (RF-52)
 	avisadorVisor AvisadorQR
 	visorActivo   func() bool
+	muVisor       sync.Mutex // leer y avisar, de a uno: un aviso viejo no pisa al de «ya se cobró»
 	coordMP       CoordinadorCuentaMP
 	// poller: estado por cuenta y lock por intento del cobro con QR (ADR 0031).
 	poller   pollerQR

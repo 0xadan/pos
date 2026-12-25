@@ -10,6 +10,8 @@ Convención: `<CARPETA_PRIVADA>` es una carpeta de tu PC fuera de `/tmp` y de `/
 - La corrida de homologación de `docs/tareas/T-PC3-10/persona.md` salió con **Resultado: OK** (informe aprobado).
 - El CUIT de cada cuenta de cobro del local (cada CUIT emisor), con clave fiscal y acceso a ARCA.
 - Un backup vigente de la base del local (`/var/lib/pos/pos.db`), antes de cualquier cambio.
+- **La PC del local no se bloquea sola.** Prendela, dejá que la caja se abra y no la toques por **media hora**. La caja tiene que seguir a la vista, sin pantalla negra ni pedido de contraseña, y al tocar una tecla tiene que responder. El usuario de caja no tiene contraseña: si se bloquea, hay que reiniciar la PC. Si pasa, no abras el local así: en una terminal del usuario de caja corré `/opt/pos/scripts/mint/configurar-escritorio.sh`, `xfconf-query -c xfce4-screensaver -lv` y `xfconf-query -c xfce4-power-manager -lv`, y anotá lo que muestran (`/saver/enabled`, `/lock/enabled` y `dpms-enabled` tienen que estar en `false`).
+- **El escritorio no se queda con las teclas (CP-46).** Con la caja abierta apretá `Alt+F4`, `Alt+Tab`, la tecla Windows y `Ctrl+Alt+Supr`: no tiene que cerrarse nada ni abrirse ningún menú. Reiniciá la PC y probalo otra vez. Si algo se abre, en una terminal del usuario de caja corré `xfconf-query -c xfce4-keyboard-shortcuts -lv` y anotá lo que muestra (en `/commands/custom` y `/xfwm4/custom` solo tiene que quedar `override`).
 
 ## 1. Base limpia (obligatoria)
 La base del local no puede tener **ningún comprobante de homologación**. El tope anual suma por CUIT sin mirar el punto de venta (RF-11, RN-02), así que un CAE de homologación contaría como facturado en producción y podría reimprimirse. **No hay alternativa**: no sirve cambiar el PV ni «limpiar a mano».
@@ -34,13 +36,17 @@ sqlite3 -readonly /var/lib/pos/pos.db "SELECT (SELECT COUNT(*) FROM cobro_recibi
 ## 2. Fijar `POS_ARCA=produccion`
 - **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (T-PC6-17) como `Environment=POS_ARCA=<modo>` en `pos.service`:
   - En una instalación nueva (sin `pos.service` todavía), el instalador pregunta el modo: Enter deja `homologacion`; para producción hay que escribir `produccion` completo. Sin terminal queda `homologacion` con un aviso.
-  - Con el servicio ya instalado **no pregunta**: conserva el modo que tiene la unidad (también al actualizar). Para cambiarlo, pasalo explícito, desde la carpeta del paquete con que instalaste la versión vigente (la que trae `pos-server` al lado de `scripts/`): `sudo POS_ARCA=produccion scripts/instalar.sh`. Muestra «Modo de ARCA: antes homologacion, ahora produccion».
+  - Con el servicio ya instalado **no pregunta**: conserva el modo que tiene la unidad (también al actualizar). Para cambiarlo, pasalo explícito, desde la carpeta del paquete con que instalaste la versión vigente (la que trae `pos-server` al lado de `scripts/`): `sudo POS_ARCA=produccion scripts/instalar.sh`. Muestra «Modo de ARCA: antes homologacion, ahora produccion». Si la base tiene comprobantes o cobros pendientes de prueba, el instalador se niega, dice por qué y no toca el servicio.
   - Después: `sudo systemctl restart pos.service` (el instalador no reinicia el servicio) y seguí con el control de abajo.
 - Un valor distinto de `homologacion`, `produccion` o `falso` corta el arranque (ADR 0037), y el instalador lo frena antes. `falso` no sirve en el local. El modo se cambia solo con el instalador, no editando `pos.service` a mano.
 - Después de arrancar, pedí en el registro la línea de ARCA: tiene que decir `modo=produccion` y las URL `wsaa.afip.gov.ar` (WSAA) y `servicios1.afip.gov.ar` (WSFEv1). Si dice `homologacion` o muestra `wsaahomo`/`wswhomo`, no sigas.
 
 ## 3. Certificado y punto de venta, por cada CUIT emisor
 El POS factura con el CUIT de cada cuenta de cobro (RN-16). **Repetí los pasos 3.1 a 3.5 por cada CUIT emisor activo**: cada CUIT tiene su certificado, su delegación de `wsfe` y su punto de venta exclusivo.
+
+**Hasta cargar el certificado y el punto de venta, practicá solo en efectivo y sin «C».** Con la base ya en producción, una venta de práctica por transferencia, QR o tarjeta queda esperando y sale como factura real apenas se cargan esos datos. No se arregla devolviéndola: la devolución se frena mientras falte el punto de venta o la factura esté en trámite. Si querés practicar con todos los medios, hacé antes una copia de la base y restaurala al terminar.
+
+Al guardar el punto de venta o el certificado, el POS avisa «Van a salir N facturas atrasadas por $X» con la lista. Si alguna es de práctica, tocá «Volver» y no sigas. Si son todas ventas reales, confirmá con el PIN.
 
 ### 3.1 Clave y pedido de certificado (CSR)
 Generá la clave y el CSR en una carpeta privada por CUIT, fuera de `/tmp` y de `/var/lib/pos`:
@@ -96,4 +102,11 @@ Revisión diaria, 5 minutos: abrí la pantalla de pendientes fiscales y mirá al
 
 ## Si algo sale mal
 - Un rechazo de ARCA o un incierto: no reenvíes a mano. La contingencia (ADR 0045) pide PIN y queda auditada.
+- **La caja no abre después de cambiar el modo.** El instalador no deja pasar a un modo que la base no acepta, y la caja muestra una ventana con el motivo. Si igual quedó sin arrancar, volvé al modo anterior desde la carpeta del paquete y reiniciá la PC:
+  ```bash
+  sudo systemctl stop pos.service
+  sudo POS_ARCA=homologacion scripts/instalar.sh
+  sudo reboot
+  ```
+  El motivo completo está en `sudo journalctl -u pos.service -b | grep 'no arranca'`. Este comando es solo para una base que todavía no emitió en producción: una que ya emitió no arranca en `homologacion`.
 - Si hay que volver atrás, restaurá el backup previo (RF-74). Las tablas de registro nunca se borran.

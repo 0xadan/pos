@@ -274,3 +274,22 @@ func TestEntornoARCA_BaseViejaConCobroNoArrancaEnProduccion(t *testing.T) {
 		t.Errorf("la tabla quedó con %d filas; quiero 0", filas)
 	}
 }
+
+// Auditoría 2026-12-25, M173: revisar aplica la misma regla sin escribir (la base puede estar en uso con otro modo).
+func TestRevisarEntornoARCA_NoEscribe(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	fijar(e, "homologacion")
+	if err := sqlite.RevisarEntornoARCA(t.Context(), e.Base, "produccion"); err != nil {
+		t.Errorf("base virgen: err = %v; quiero nil", err)
+	}
+	if modo, _, _ := guardadoEn(e); modo != "homologacion" {
+		t.Errorf("guardado = %q; quiero homologacion, sin tocar", modo)
+	}
+	evento(e, "VentaFacturacionPedida", "PENDIENTE")
+	if err := sqlite.RevisarEntornoARCA(t.Context(), e.Base, "produccion"); !errors.Is(err, dominio.ErrEntornoARCA) {
+		t.Errorf("con un evento pendiente: err = %v; quiero ErrEntornoARCA", err)
+	}
+	if err := sqlite.RevisarEntornoARCA(t.Context(), e.Base, "homologacion"); err != nil {
+		t.Errorf("mismo modo: err = %v; quiero nil", err)
+	}
+}

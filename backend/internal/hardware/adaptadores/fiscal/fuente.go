@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
@@ -60,7 +61,8 @@ func (f *Fuente) MarcarImpresos(ctx context.Context, tx db.Ejecutor, ids []int64
 }
 
 // FacturasDeVenta devuelve el estado de la facturación de la venta y sus Facturas C con CAE, en orden de id.
-// facturacionEventoID 0 (reimpresión) cuenta como resuelta: no hay evento que esperar.
+// facturacionEventoID 0 (reimpresión) cuenta como resuelta: no hay evento que esperar. La factura de un cobro recibido
+// unido a la venta entra solo en la reimpresión: no la pidió esta venta, así que el ticket ni la espera ni la imprime solo.
 func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEventoID int64) (servicio.FacturasVenta, error) {
 	var out servicio.FacturasVenta
 	var lista []fiscalservicio.ComprobanteVenta
@@ -88,6 +90,9 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 		var err error
 		if lista, err = f.svc.ComprobantesDeVentaEn(ctx, q, ventaID); err != nil {
 			return err
+		}
+		if facturacionEventoID != 0 {
+			lista = slices.DeleteFunc(lista, func(c fiscalservicio.ComprobanteVenta) bool { return c.CobroRecibidoID != 0 })
 		}
 		f.enGancho(EtapaTrasLista)
 		for _, c := range lista {

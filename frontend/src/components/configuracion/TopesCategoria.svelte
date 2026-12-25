@@ -3,9 +3,9 @@
   // del negocio elegido resaltada, y «Cambiar los topes», que abre la ventana con todos (editar y agregar). Cada alta o
   // cambio pide el PIN del Dueño. T-PC3-09.
   import { onMount } from 'svelte'
-  import { formatearPantalla, parsearCentavos, centavosAEntrada } from '../../lib/dinero'
+  import { formatearPantalla, centavosAEntrada } from '../../lib/dinero'
   import { crearClienteTope, type TopeCategoria } from '../../lib/topeApi'
-  import { fechaDesdeTexto, textoDesdeFecha } from '../../lib/topeVista'
+  import { centavosDeTope, fechaDesdeTexto, textoDesdeFecha } from '../../lib/topeVista'
   import { api } from '../../stores/sesion.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
@@ -78,10 +78,10 @@
     ev.preventDefault()
     estado = ''
     error = ''
-    const centavos = parsearCentavos(monto)
+    const centavos = centavosDeTope(monto)
     const cat = categoria.trim().toUpperCase()
-    if (centavos === null || centavos <= 0) {
-      error = 'Ingresá el tope en pesos.'
+    if (centavos === null) {
+      error = monto.trim() === '' ? 'Ingresá el tope en pesos.' : 'No se entiende el tope. Escribilo así: 95.000.000,50.'
       return
     }
     if (editando === null && !/^[A-K]$/.test(cat)) {

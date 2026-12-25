@@ -3,14 +3,27 @@
 // de la API (el más grave) y «Ver los N» para la lista.
 import type { Aviso, NivelAviso } from './saludApi'
 
-/** Los avisos de la banda de la caja: sin PENDIENTE_CAE, en el orden de la API. */
+/** El turno sin cerrar aparece recién al otro día: tiene su propia ✕, porque la del turno pudo ser por otro aviso. */
+export const TURNO_SIN_CERRAR = 'TURNO_SIN_CERRAR'
+
+/** La hora sin confirmar aparece al prender la PC, quizá a mitad del turno: su ✕ vale hasta el próximo arranque y no se guarda. */
+export const RELOJ_SIN_CONFIRMAR = 'RELOJ_SIN_CONFIRMAR'
+
+/** Lo que falta cargar para el tope: se resuelve en «Hoy» y no sale ni en la caja ni en el Cierre Z (ADR 0112). */
+const SOLO_EN_HOY = ['TOPE_SIN_CARGAR', 'FACTURADO_AFUERA_SIN_CARGAR']
+/** En el Cierre Z tampoco van el turno sin cerrar (ya se está cerrando) ni la hora sin confirmar (no la arregla el cierre). */
+const FUERA_DEL_CIERRE = new Set([TURNO_SIN_CERRAR, RELOJ_SIN_CONFIRMAR, ...SOLO_EN_HOY])
+/** En la caja tampoco van las facturas trabadas: tienen su chip. */
+const FUERA_DE_CAJA = new Set(['PENDIENTE_CAE', ...SOLO_EN_HOY])
+
+/** Los avisos de la banda de la caja: sin los de FUERA_DE_CAJA, en el orden de la API. */
 export function avisosParaCaja(avisos: readonly Aviso[]): Aviso[] {
-  return avisos.filter((a) => a.codigo !== 'PENDIENTE_CAE')
+  return avisos.filter((a) => !FUERA_DE_CAJA.has(a.codigo))
 }
 
-/** Los avisos del Cierre Z: sin el turno sin cerrar (ya se está cerrando) ni la hora sin confirmar (no la arregla el cierre). */
+/** Los avisos del Cierre Z: con las facturas trabadas, sin los de FUERA_DEL_CIERRE. */
 export function avisosParaCierre(avisos: readonly Aviso[]): Aviso[] {
-  return avisos.filter((a) => a.codigo !== TURNO_SIN_CERRAR && a.codigo !== RELOJ_SIN_CONFIRMAR)
+  return avisos.filter((a) => !FUERA_DEL_CIERRE.has(a.codigo))
 }
 
 /** El aviso que se ve en la línea (el primero de la API, el más grave), o null. */
@@ -50,15 +63,9 @@ export function claveDescarteSalud(turnoId: number): string {
   return `pos.salud.descarte.${turnoId}`
 }
 
-/** El turno sin cerrar aparece recién al otro día: tiene su propia ✕, porque la del turno pudo ser por otro aviso. */
-export const TURNO_SIN_CERRAR = 'TURNO_SIN_CERRAR'
-
 export function claveDescarteTurnoSinCerrar(turnoId: number): string {
   return `${claveDescarteSalud(turnoId)}.sin-cerrar`
 }
-
-/** La hora sin confirmar aparece al prender la PC, quizá a mitad del turno: su ✕ vale hasta el próximo arranque y no se guarda. */
-export const RELOJ_SIN_CONFIRMAR = 'RELOJ_SIN_CONFIRMAR'
 
 export function iconoNivel(nivel: NivelAviso): string {
   return nivel === 'grave' ? '✕' : '!'

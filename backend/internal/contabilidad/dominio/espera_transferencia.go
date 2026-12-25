@@ -20,6 +20,9 @@ const (
 // MargenIndexadoTransferencia es lo que se sigue buscando después de la ventana: Mercado Pago tarda en indexar un pago.
 const MargenIndexadoTransferencia = 30 * time.Second
 
+// TopeBuscarDeNuevo es hasta cuánto después de abrir la espera llega «Buscar de nuevo».
+const TopeBuscarDeNuevo = 12 * time.Hour
+
 var (
 	ErrTransferenciaApagada    = &Error{Codigo: "no_disponible", Mensaje: "El cobro automático por transferencia está apagado."}
 	ErrEsperaNoExiste          = &Error{Codigo: "no_existe", Mensaje: "Esa espera no existe."}
@@ -59,6 +62,27 @@ type EsperaTransferencia struct {
 	UsuarioID                    int64
 	Candidatas                   []TransferenciaCC
 	PagoID                       *int64
+}
+
+// EsperaDeCuenta es una espera abierta como se lista en la caja y en el Cierre Z: sin nada de quien pagó.
+type EsperaDeCuenta struct {
+	EsperaID, ClienteID int64
+	ClienteNombre       string
+	MontoCentavos       dinero.Centavos
+	Llego               bool // hay al menos una transferencia sin usar para confirmar
+}
+
+// HastaBuscarDeNuevo es hasta dónde busca «Buscar de nuevo»: el momento en que se toca, con el tope y nunca antes de que
+// venza la ventana de RN-03.
+func (e EsperaTransferencia) HastaBuscarDeNuevo(ahora time.Time) time.Time {
+	hasta := ahora
+	if tope := e.CreatedAt.Add(TopeBuscarDeNuevo); hasta.After(tope) {
+		hasta = tope
+	}
+	if hasta.Before(e.VenceEn) {
+		return e.VenceEn
+	}
+	return hasta
 }
 
 // Buscando dice si todavía se consulta a Mercado Pago por ella.

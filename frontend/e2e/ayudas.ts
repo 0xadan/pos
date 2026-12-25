@@ -577,9 +577,12 @@ export const TESTID_COBRAR_CC = 'cobro-cc-confirmar'
 export const NOMBRE_COBRAR_CC = /^Cobrar \$/
 export type MedioCC = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA'
 
-/** Elige el cliente con «Cambiar cliente» → buscador → el deudor. */
+/** Elige el cliente en el buscador; con uno ya elegido, lo abre con «Cambiar cliente». */
 export async function elegirClienteCC(modal: Locator, id: number | string): Promise<void> {
-  await modal.getByTestId('cc-cambiar').click()
+  const buscador = modal.getByTestId('cc-buscador')
+  const cambiar = modal.getByTestId('cc-cambiar')
+  await expect(buscador.or(cambiar).first()).toBeVisible()
+  if (!(await buscador.isVisible())) await cambiar.click()
   await modal.getByTestId(`cc-deudor-${id}`).click()
 }
 

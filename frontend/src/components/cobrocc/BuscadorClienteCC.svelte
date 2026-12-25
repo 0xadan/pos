@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Buscador de «Cambiar cliente» en el cobro de cuenta (Alt+W): una fila por deudor. Enter elige la primera (lo
-  // resuelve el modal). El lienzo no lo dibuja: va con las piezas de la base.
+  // Buscador de «Cambiar cliente» en el cobro de cuenta (Alt+W): una fila por deudor. Con algo escrito, Enter elige la
+  // primera (lo resuelve el modal). El lienzo no lo dibuja: va con las piezas de la base.
   import type { Deudor } from '../../lib/clientesApi'
   import { formatearPantalla } from '../../lib/dinero'
   import Buscador from '../base/Buscador.svelte'
@@ -30,7 +30,7 @@
         <ItemLista
           titulo={d.cliente.nombre}
           importe={formatearPantalla(d.cliente.saldoCentavos)}
-          elegido={d.cliente.id === elegidoId || (elegidoId === null && i === 0)}
+          elegido={d.cliente.id === elegidoId || (elegidoId === null && i === 0 && texto.trim() !== '')}
           testid="cc-deudor-{d.cliente.id}"
           onclick={() => onElegir(d.cliente.id)}
         />

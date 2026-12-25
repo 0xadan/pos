@@ -400,6 +400,8 @@
               {cuits}
               recargar={recargarCuentas}
               {pedirPin}
+              llaves={config.flags.valores}
+              guardarLlaves={guardarSeccion}
               {mp}
               {cobrosApi}
               {facturacionApi}

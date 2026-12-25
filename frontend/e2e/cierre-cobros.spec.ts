@@ -63,6 +63,7 @@ test('cierreCobros_vistaPrevia: se facturan, quedan para revisar, cierre con res
     await expect(bloque.getByTestId('cierre-cobros-a-revisar')).toContainText(/Quedan para revisar \d+/)
     await expect(bloque).not.toContainText('Laura')
     await expect(bloque).not.toContainText('Juan P.')
+    await z.getByLabel('Nota del cierre (opcional)').fill('Miré los cobros')
     await bloque.getByRole('link', { name: 'Ver en Cobros recibidos' }).click()
     await expect(page).toHaveURL(/#\/cobros-recibidos$/)
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -72,6 +73,8 @@ test('cierreCobros_vistaPrevia: se facturan, quedan para revisar, cierre con res
     const { ids } = ((await (await vista).json()) as { se_facturan: { ids: number[] } }).se_facturan
     expect(ids.length).toBeGreaterThanOrEqual(2)
     await expect(z.getByTestId('cierre-facturas-cobros')).toBeVisible()
+    // Auditoría M4: salir a mirar los cobros no tira lo escrito en el Z.
+    await expect(z.getByLabel('Nota del cierre (opcional)')).toHaveValue('Miré los cobros')
     if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/f-cierre-z.png` })
     const cierre = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/caja/turno/cierre-z'))
     await cerrarTurnoZ(z)

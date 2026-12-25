@@ -8,6 +8,10 @@ Type=simple
 User=__POS_USUARIO_SERVICIO__
 Group=__POS_USUARIO_SERVICIO__
 SupplementaryGroups=lp dialout
+# /run/pos: ahí deja el motivo si no arranca, para que lo muestre la caja (iniciar-caja.sh).
+RuntimeDirectory=pos
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
 WorkingDirectory=__POS_DIR_DATOS__
 Environment=POS_DIR_DATOS=__POS_DIR_DATOS__
 Environment=POS_DIR_CONFIG=__POS_DIR_CONFIG__

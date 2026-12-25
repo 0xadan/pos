@@ -163,6 +163,11 @@ export function cuentasTarjetaAMano(cuentas: readonly CuentaCobro[]): CuentaCobr
   return cuentasParaMedio(cuentas, 'TARJETA').filter((c) => c.admiteTarjetaManual !== false)
 }
 
+/** Las cuentas de `ids` (un Point de este ticket pasado a manual) cobran la tarjeta a mano aunque sean «solo Point» (RN-14). */
+export function habilitarPointAMano(cuentas: readonly CuentaCobro[], ids: readonly number[]): CuentaCobro[] {
+  return cuentas.map((c) => (c.admiteTarjetaManual === false && ids.includes(c.id) ? { ...c, admiteTarjetaManual: true } : c))
+}
+
 function esMedioValido(medio: string): medio is MedioPago {
   return (
     medio === 'EFECTIVO' ||
@@ -575,6 +580,8 @@ export interface AptitudCobro {
   /** CUIT con más margen de tope (T-PC3-09); null si no hay. */
   cuitSugerido: string | null
   topesMonotributo: NivelTopeCuit[]
+  /** Cuentas con un Point de este ticket pasado a manual: cobran a mano aunque sean «solo Point» (RN-14). */
+  pointAMano?: number[]
 }
 
 export const TIPOS_DOCUMENTO: ReadonlyArray<{ tipo: 80 | 86 | 96; nombre: string }> = [
