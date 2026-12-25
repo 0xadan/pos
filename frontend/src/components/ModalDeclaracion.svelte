@@ -547,7 +547,7 @@
     <div class="grid shrink-0 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <div class="min-w-0">
         {#if soloTotal}
-          <Campo rotulo="Total contado" unidad="$" tamano="grande" inputmode="decimal" disabled={enviando} value={formatearEntrada(textoTotal).replace('$', '')} oninput={escribirTotal} bind:elemento={campoTotal} />
+          <Campo rotulo="Total contado" unidad="$" tamano="grande" inputmode="decimal" disabled={enviando} importe value={formatearEntrada(textoTotal).replace('$', '')} oninput={escribirTotal} bind:elemento={campoTotal} />
         {:else}
           <ConteoBilletes bind:this={tabla} {textos} deshabilitado={enviando} onEscribir={escribirBillete} />
         {/if}

@@ -13,6 +13,7 @@ import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
 import { avisoReaperturaFallida, puedeAbrirCobro, type PedidoCobrar } from '../lib/ticket'
 import type { PasoCobro } from '../components/ModalCobro.svelte'
 import { cobroQR } from './cobroQR.svelte'
+import { cobrosRecibidos } from './cobrosRecibidos.svelte'
 import { api } from './sesion.svelte'
 import { ticket } from './ticket.svelte'
 import type { DatosUltimaVenta } from '../lib/ultimaVenta'
@@ -200,6 +201,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     let res = await ticket.cobrar(pedido)
     if (res === null && ticket.estado.codigoError === 'pin_requerido') res = await cobrarConPin(pedido)
     if (res === null) return false
+    cobrosRecibidos.releerTrasCobro() // el cobro pudo usar uno recibido o cerrar el ticket que esperaba
     deps.fijarVentaAviso({
       numeroTicket: res.venta.numeroTicket,
       totalCentavos: res.venta.totalFinalCentavos || totalPrevio,

@@ -15,13 +15,16 @@
   } from '../lib/dinero'
   import {
     ATAJOS_PESO,
-    entradaGramosDesdeTexto,
+    AVISO_GRAMOS_ENTEROS,
+    avisoGramos,
+    editarGramos,
     formatearGramos,
     formatearGramosEntrada,
   } from '../lib/atajosValores'
-  import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
+  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
   import type { PedidoAgregarPesable } from '../lib/ticket'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import FilaBotones from './base/FilaBotones.svelte'
@@ -60,9 +63,10 @@
   let campoGramos: HTMLInputElement | undefined = $state()
   let campoImporte: HTMLInputElement | undefined = $state()
   let pestana = $state<Pestana>('peso')
-  /** Entradas canónicas: gramos en dígitos ("1250") e importe en pesos ("3000", "1250,5"). */
+  /** Entradas canónicas: gramos en dígitos ("1250"; «1,5» queda así y no vale) e importe en pesos ("3000", "1250,5"). */
   let textoGramos = $state('')
   let textoImporte = $state('')
+  let marcaPunto = $state<string | null>(null)
   let ultimoEditado = $state<'gramos' | 'importe'>('gramos')
   let errorLocal = $state<string | null>(null)
 
@@ -106,13 +110,15 @@
   async function elegirPestana(p: Pestana): Promise<void> {
     pestana = p
     await tick()
-    campoActivo()?.focus()
+    const c = campoActivo()
+    c?.focus()
+    c?.select() // Lo que se teclea reemplaza el valor calculado.
   }
 
   function ponerGramos(entrada: string): void {
     textoGramos = entrada
     ultimoEditado = 'gramos'
-    errorLocal = null
+    errorLocal = avisoGramos(entrada)
     onEditar()
     const g = parsearGramosEnteros(entrada)
     textoImporte = g === null || !precioKgValido ? '' : centavosAEntrada(importeLinea(producto.precioKgCentavos, g))
@@ -159,7 +165,7 @@
 
   function alEditarGramos(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
-    const entrada = entradaGramosDesdeTexto(el.value)
+    const entrada = editarGramos(el.value, ev as InputEvent, textoGramos)
     if (!intentarRestaurarTrasRafaga('gramos', entrada, ev)) ponerGramos(entrada)
     el.value = formatearGramosEntrada(textoGramos)
   }
@@ -167,13 +173,14 @@
   function alEditarImporte(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
     const entrada = entradaDesdeTexto(el.value)
+    marcaPunto = marcaPuntoDecimal(el.value)
     if (!intentarRestaurarTrasRafaga('importe', entrada, ev)) ponerImporte(entrada)
     el.value = formatearEntrada(textoImporte)
   }
 
   function alTeclearImporte(ev: KeyboardEvent): void {
-    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
-    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+    // El punto del teclado numérico es la coma decimal; los demás puntos son miles (lib/montoEntrada).
+    if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
       ponerImporte(conComaDecimal(textoImporte))
     }
@@ -206,7 +213,7 @@
     if (ultimoEditado === 'gramos') {
       const g = parsearGramosEnteros(textoGramos)
       if (g === null) {
-        errorLocal = 'Ingresá un peso entero entre 1 g y 1.000.000 g.'
+        errorLocal = /[.,]/.test(textoGramos) ? AVISO_GRAMOS_ENTEROS : 'Ingresá un peso entero entre 1 g y 1.000.000 g.'
         return
       }
       errorLocal = null
@@ -289,6 +296,7 @@
       </div>
       </div>
     </div>
+    {#if pestana === 'importe'}<AvisoPuntoDecimal marca={marcaPunto} entrada={textoImporte} />{/if}
     {#if pestana === 'peso'}
       <div class="flex gap-1.5" role="radiogroup" aria-label="Pesos rápidos">
         {#each ATAJOS_PESO as a (a.rotulo)}

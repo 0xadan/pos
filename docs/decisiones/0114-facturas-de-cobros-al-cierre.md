@@ -28,6 +28,7 @@ Con «Facturarlos solos», el cobro se facturaba al llegar. Si esa plata era de 
 - **Cierre con `cobros_vistos`:** pide solo esos; los dudosos se apartan igual, porque el cierre cancela los tickets que los delatan.
 - **NC sobre la factura del cobro (ADR 0109):** anulada entera (`AnuladaConNC`), la venta unida a ese cobro vuelve a facturarse. Con NC parcial no cambia: la factura sigue vigente y la venta no factura ese pago; lo anulado se rehace a mano.
 - Índice parcial `pago_anotado_a_mano` (migración 0109).
+- **Lista de cobros (`GET /api/cobros-recibidos`):** sin `estado`, `limite` corta solo los resueltos; los pendientes (`Recibido` o `ARevisar` sin venta) vienen todos, los anteriores al final. De esos anteriores solo los 200 más nuevos llevan el motivo, como en la vista previa del cierre.
 
 ## Alternativas
 - Estado nuevo «esperando cierre»: no hace falta; `Recibido` ya lo dice.

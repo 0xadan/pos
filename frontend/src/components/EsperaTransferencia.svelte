@@ -170,6 +170,12 @@
   <span data-testid="transf-ventana">Buscamos hasta las {horaVentana(cobro.ventanaHasta ?? '')}</span>
 {/snippet}
 
+<!-- El final del código que el cliente ve en su comprobante (ADR 0002): distingue dos transferencias iguales. -->
+{#snippet terminaEn(fin: string)}
+  <!-- eslint-disable-next-line svelte/no-useless-mustaches -- como texto, el espacio se pierde al compilar -->
+  {#if fin}{' · '}<span class="whitespace-nowrap">termina en <b class="text-tinta" data-testid="transf-tarjeta-coelsa">{fin}</b></span>{/if}
+{/snippet}
+
 {#snippet lista()}
   <div class="shrink-0 overflow-hidden rounded-control border border-linea" role="radiogroup" aria-label="Transferencias encontradas">
     {#each filas as f (f.t.id)}
@@ -182,15 +188,15 @@
         >
           <span aria-hidden="true" class="size-4 shrink-0"></span>
           <b class="w-27.5 shrink-0 text-panel text-tinta tabular-nums">{t.monto}</b>
-          <span class="shrink-0 text-control tabular-nums">{diaHoraCandidata(f.creado)} · operación {t.operacion}</span>
-          <span class="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-control font-bold text-atencion"><Icono nombre="atencion" tamano={15} />{f.usada}</span>
+          <span class="min-w-0 flex-1 text-control tabular-nums">{diaHoraCandidata(f.creado)} · operación {t.operacion}{@render terminaEn(t.coelsa)}</span>
+          <span class="flex shrink-0 items-center justify-end gap-1.5 text-control font-bold text-atencion"><Icono nombre="atencion" tamano={15} />{f.usada}</span>
         </div>
       {:else}
       <button
         type="button"
         role="radio"
         aria-checked={si}
-        aria-label="Transferencia de {t.monto}{f.nombre ? ` de ${f.nombre}` : ''} a las {t.hora}, operación {t.operacion}{f.facturada ? ', ya facturada' : ''}"
+        aria-label="Transferencia de {t.monto}{f.nombre ? ` de ${f.nombre}` : ''} a las {t.hora}, operación {t.operacion}{t.coelsa ? `, termina en ${t.coelsa}` : ''}{f.facturada ? ', ya facturada' : ''}"
         tabindex="-1"
         disabled={enviando}
         data-testid="transf-tarjeta"
@@ -204,8 +210,7 @@
         <b class="w-27.5 shrink-0 text-panel tabular-nums" data-testid="transf-tarjeta-monto">{t.monto}</b>
         <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums">
           <!-- eslint-disable-next-line svelte/no-useless-mustaches -- como texto, el espacio se pierde al compilar -->
-          {#if f.nombre}<b class="text-tinta" data-testid="transf-tarjeta-nombre">{f.nombre}</b>{' · '}{/if}<span data-testid="transf-tarjeta-hora">{diaHoraCandidata(f.creado)}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>
-          <span class="sr-only">· COELSA <span data-testid="transf-tarjeta-coelsa">{t.coelsa}</span></span>
+          {#if f.nombre}<b class="text-tinta" data-testid="transf-tarjeta-nombre">{f.nombre}</b>{' · '}{/if}<span data-testid="transf-tarjeta-hora">{diaHoraCandidata(f.creado)}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>{@render terminaEn(t.coelsa)}
         </span>
         {#if f.facturada}
           <span class="flex shrink-0 items-center gap-1 text-control font-bold text-listo" data-testid="transf-ya-facturada"><Icono nombre="listo" tamano={15} />Ya facturada</span>

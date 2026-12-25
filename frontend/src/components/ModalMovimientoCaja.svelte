@@ -188,6 +188,7 @@
     unidad="$"
     inputmode="decimal"
     data-foco-inicial
+    importe
     value={formatearEntrada(monto).replace('$', '')}
     oninput={alEscribirMonto}
     bind:elemento={campoMonto}

@@ -242,14 +242,15 @@ export function fusionarCobrosRecibidos(
   entrantes: ReadonlyArray<CobroRecibido>,
 ): CobroRecibido[] {
   const lista: CobroRecibido[] = []
+  // Por índice y no recorriendo la lista: los pendientes vienen todos y se acumulan.
+  const porId = new Map<number, number>()
+  const porOperacion = new Map<string, number>()
   const agregar = (c: CobroRecibido) => {
     const claveOp = `${c.cuentaCobroId}:${c.operacionId}`
-    const idx = lista.findIndex((x) => x.id === c.id || `${x.cuentaCobroId}:${x.operacionId}` === claveOp)
-    if (idx >= 0) {
-      lista[idx] = c
-    } else {
-      lista.push(c)
-    }
+    const idx = porId.get(c.id) ?? porOperacion.get(claveOp) ?? lista.length
+    lista[idx] = c
+    porId.set(c.id, idx)
+    porOperacion.set(claveOp, idx)
   }
   for (const c of actuales) agregar(c)
   for (const c of entrantes) agregar(c)

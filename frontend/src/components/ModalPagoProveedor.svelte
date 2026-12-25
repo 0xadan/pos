@@ -421,7 +421,7 @@
       <Boton tamano="encabezado" icono="mas" sinFoco disabled={enviando} onclick={abrirAlta}>Proveedor nuevo</Boton>
     </div>
     <div class="flex shrink-0 gap-2.5">
-      <Campo rotulo="Importe" unidad="$" inputmode="decimal" class="flex-1" value={formatearEntrada(monto).replace('$', '')} oninput={alEscribirMonto} bind:elemento={campoMonto} />
+      <Campo rotulo="Importe" unidad="$" inputmode="decimal" class="flex-1" importe value={formatearEntrada(monto).replace('$', '')} oninput={alEscribirMonto} bind:elemento={campoMonto} />
       <Campo rotulo="N.º de factura o remito (opcional)" class="flex-[1.4]" maxlength={MAX_FACTURA_PROVEEDOR} value={factura} oninput={alEscribirFactura} />
     </div>
     {#if pendientes.length > 0}

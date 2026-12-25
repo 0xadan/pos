@@ -64,6 +64,12 @@ type cuentaFacturacionSalida struct {
 
 func TestHTTPCobrosFacturacion_ActivarPausar(t *testing.T) {
 	a, cuentaID, ruta := nuevaAPIFacturacionCobros(t)
+	// «Facturarlos solos» exige «Ver los cobros» (I19).
+	sinVer := a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":true,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusBadRequest)
+	if !strings.Contains(string(sinVer.cuerpo), "Ver los cobros") {
+		t.Errorf("facturar sin ver los cobros = %s", sinVer.cuerpo)
+	}
+	a.put(ruta+"/cobros", fmt.Sprintf(`{"ver_cobros":true,"sonido_cobros":true,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
 	malPIN := a.put(ruta+"/facturacion", `{"activo":true,"rubro_id":1,"pin":"0000"}`).quiere(t, http.StatusForbidden)
 	if cod := malPIN.codigoError(t); cod != "pin_incorrecto" {
 		t.Errorf("código = %q; quiero pin_incorrecto", cod)
