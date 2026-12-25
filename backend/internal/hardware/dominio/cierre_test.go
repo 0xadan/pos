@@ -424,3 +424,20 @@ func TestComponerCierre(t *testing.T) {
 		}
 	})
 }
+
+// RN-22 RF-20 (ADR 0126): los cobros de cuenta anulados salen restando, solo si hubo.
+func TestComponerCierre_CobrosAnulados(t *testing.T) {
+	d := datosCierreX()
+	if got := componerCierre(t, d, 42); conTexto(got, "nulados") >= 0 {
+		t.Errorf("sin anulaciones no va el renglón:\n%s", mostrar(got))
+	}
+	d.CobrosAnulados = []dominio.TotalCuenta{{MontoCentavos: 800_000}, {CuentaNombre: "Caja B", MontoCentavos: 300_000}}
+	for _, n := range []int{42, 48} {
+		got := componerCierre(t, d, n)
+		anchoMaximo(t, got, n)
+		i := indiceTexto(got, fila("Cobros cuenta corriente", "$3.000,00", n))
+		if i < 0 || got[i+1].Texto != fila("Cobros de cuenta anulados", "-$8.000,00", n) || got[i+2].Texto != fila("Anulados Caja B", "-$3.000,00", n) {
+			t.Errorf("faltan los anulados debajo de los cobros:\n%s", mostrar(got))
+		}
+	}
+}

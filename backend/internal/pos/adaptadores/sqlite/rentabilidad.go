@@ -165,8 +165,13 @@ func (r *Repositorio) DatosRentabilidad(ctx context.Context, q db.Ejecutor, desd
 		return d, err
 	}
 
-	err = recorrer("pagos de cuenta corriente", `SELECT `+columnasPagoRent+` FROM pago p
+	// De un cobro anulado cuenta solo la comisión que Mercado Pago cobró de verdad, nunca una estimada (ADR 0126).
+	err = recorrer("pagos de cuenta corriente", `SELECT p.medio, p.cuenta_cobro_id, p.cuotas, p.monto_centavos, p.real, p.created_at FROM (
+			SELECT x.*, n.id IS NOT NULL AS anulado, COALESCE(x.comision_real_centavos, CASE WHEN n.id IS NOT NULL THEN
+				(SELECT r.comision_real_centavos FROM cobro_recibido r WHERE r.pago_id = x.id) END) AS real
+			FROM pago x LEFT JOIN anulacion_cobro_cc n ON n.pago_id = x.id) p
 		WHERE p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at >= ? AND p.created_at < ?
+			AND (p.anulado = 0 OR p.real IS NOT NULL)
 		ORDER BY p.id`, rango, func(f *sql.Rows) error {
 		p, err := escanearPagoRent(f)
 		if err != nil {

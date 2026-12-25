@@ -368,7 +368,8 @@ func pagosAMano(ctx context.Context, q db.Ejecutor, extra string, arg int64) ([]
 			EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL)
 		FROM pago p
 		WHERE (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL) AND p.devolucion_id IS NULL AND p.aprobado_manual = 1
-		AND p.estado = 'APROBADO' AND p.id_externo IS NULL AND p.cuenta_cobro_id IS NOT NULL AND `+extra+` ORDER BY p.id`, arg)
+		AND p.estado = 'APROBADO' AND p.id_externo IS NULL AND p.cuenta_cobro_id IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM anulacion_cobro_cc n WHERE n.pago_id = p.id) AND `+extra+` ORDER BY p.id`, arg)
 	if err != nil {
 		return nil, fmt.Errorf("listar transferencias manuales pendientes: %w", err)
 	}

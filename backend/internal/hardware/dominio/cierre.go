@@ -64,6 +64,7 @@ type DatosCierre struct {
 	VentasPorCuenta              []TotalCuenta
 	LotesTarjeta                 []LoteCierre
 	CobrosCCEfectivoCentavos     dinero.Centavos
+	CobrosAnulados               []TotalCuenta // cobros de cuenta anulados, en positivo; sin cuenta: efectivo
 	IngresosCentavos             dinero.Centavos
 	RetirosCentavos              dinero.Centavos
 	PagosProveedorCentavos       dinero.Centavos
@@ -151,8 +152,15 @@ func ComponerCierre(d DatosCierre, columnas int) ([]Linea, error) {
 			l = append(l, fila("  "+normalizar(vc.CuentaNombre), vc.MontoCentavos))
 		}
 	}
+	l = append(l, fila("Cobros cuenta corriente", d.CobrosCCEfectivoCentavos))
+	for _, a := range d.CobrosAnulados {
+		nombre := "Cobros de cuenta anulados"
+		if a.CuentaNombre != "" {
+			nombre = "Anulados " + normalizar(a.CuentaNombre)
+		}
+		l = append(l, fila(nombre, -a.MontoCentavos))
+	}
 	l = append(l,
-		fila("Cobros cuenta corriente", d.CobrosCCEfectivoCentavos),
 		fila("Ingresos", d.IngresosCentavos),
 		fila("Retiros", d.RetirosCentavos),
 		fila("Pagos a proveedores", d.PagosProveedorCentavos),

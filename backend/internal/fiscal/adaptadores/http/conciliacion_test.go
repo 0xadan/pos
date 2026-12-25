@@ -196,3 +196,33 @@ func TestConciliacion_HTTP_DevolucionEstadoNC(t *testing.T) {
 		t.Errorf("inconsistencias = %s; quiero la de un cobro y alguna con venta", r.cuerpo)
 	}
 }
+
+// RF-89 (T-NUE-123, ADR 0126): los cobros de cuenta anulados cuya plata entró van en su propia lista; nunca null.
+func TestConciliacion_HTTP_CobrosAnulados(t *testing.T) {
+	a := nuevaAPIConc(t)
+	leer := func() []map[string]any {
+		t.Helper()
+		var out struct {
+			Cobros []map[string]any `json:"cobros_anulados"`
+		}
+		if err := json.Unmarshal(a.get("/api/fiscal/conciliacion?mes=2026-12").quiere(t, http.StatusOK).cuerpo, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Cobros
+	}
+	pago := a.NuevoPagoCC(fiscaltest.CuitA, 50_000)
+	if l := leer(); l == nil || len(l) != 0 {
+		t.Fatalf("sin anulados = %v; quiero []", l)
+	}
+	a.SQL(`UPDATE pago SET id_externo = 'mp:1' WHERE id = ?`, pago)
+	f := "2026-12-20T15:00:00.000Z"
+	a.SQL(`INSERT INTO movimiento_cc (cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+		SELECT m.cliente_id, m.turno_id, m.usuario_id, 'AJUSTE', 50000, 0, ?, ? FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id WHERE p.id = ?`, f, f, pago)
+	a.SQL(`INSERT INTO anulacion_cobro_cc (pago_id, movimiento_cc_id, turno_id, monto_centavos, motivo, usuario_id, autorizado_por, clave_solicitud, created_at)
+		SELECT id, (SELECT max(id) FROM movimiento_cc), turno_id, 50000, 'x', ?, ?, 'k1', ? FROM pago WHERE id = ?`, a.Dueno, a.Dueno, f, pago)
+	l := leer()
+	if len(l) != 1 || l[0]["pago_id"] != float64(pago) || l[0]["monto_centavos"] != float64(50_000) || l[0]["cliente_nombre"] != "Juan Pérez" ||
+		l[0]["cuit"] != fiscaltest.CuitA || l[0]["medio"] != "QR" || l[0]["anulado_fecha_hora"] != f || l[0]["cobro_fecha_hora"] == "" || l[0]["cuenta_nombre"] == "" {
+		t.Errorf("cobros_anulados = %v", l)
+	}
+}

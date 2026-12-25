@@ -284,10 +284,12 @@ func (*Repositorio) FacturasPorSalir(ctx context.Context, q db.Ejecutor, cuit st
 	return out, filas.Err()
 }
 
-// Omitidos: eventos de venta o de cobro de cuenta cerrados con omitido_receptor desde la fecha (índice outbox_cierres).
+// Omitidos: eventos de venta o de cobro de cuenta cerrados con omitido_receptor desde la fecha (índice outbox_cierres). Un
+// cobro anulado ya no lleva factura (ADR 0126).
 func (*Repositorio) Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]servicio.FilaEvento, error) {
 	filas, err := q.QueryContext(ctx, `SELECT id, evento, estado, payload_json, ultimo_error, intentos, created_at FROM outbox
 		WHERE estado = 'PROCESADO' AND ultimo_error IS NOT NULL AND evento IN (?, ?) AND ultimo_error = ? AND created_at >= ?
+			AND NOT EXISTS (SELECT 1 FROM anulacion_cobro_cc n WHERE n.pago_id = json_extract(outbox.payload_json, '$.pago_id'))
 		ORDER BY created_at DESC, id DESC`, servicio.EventoVentaFacturacionPedida, servicio.EventoCobroCCFacturacionPedida,
 		dominio.CierreOmitidoReceptor, db.Fecha(desde))
 	if err != nil {

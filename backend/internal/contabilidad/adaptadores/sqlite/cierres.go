@@ -76,15 +76,18 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 		return dominio.ResumenTurno{}, err
 	}
 
-	filasCta, err := q.QueryContext(ctx, `SELECT p.cuenta_cobro_id, c.nombre, SUM(p.monto_centavos)
-		FROM pago p
-		JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
-		WHERE p.turno_id = ? AND p.cuenta_cobro_id IS NOT NULL
-		  AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL OR p.devolucion_id IS NOT NULL)
-		  AND p.estado = 'APROBADO' AND p.created_at <= ?
-		GROUP BY p.cuenta_cobro_id, c.nombre
-		HAVING SUM(p.monto_centavos) <> 0
-		ORDER BY c.nombre ASC, p.cuenta_cobro_id ASC`, turnoID, corte)
+	filasCta, err := q.QueryContext(ctx, `SELECT x.cuenta, c.nombre, SUM(x.monto) FROM (
+			SELECT p.cuenta_cobro_id AS cuenta, p.monto_centavos AS monto FROM pago p
+			WHERE p.turno_id = ?1 AND p.cuenta_cobro_id IS NOT NULL
+			  AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL OR p.devolucion_id IS NOT NULL)
+			  AND p.estado = 'APROBADO' AND p.created_at <= ?2
+			UNION ALL
+			SELECT p.cuenta_cobro_id, -a.monto_centavos FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id
+			WHERE a.turno_id = ?1 AND p.cuenta_cobro_id IS NOT NULL AND a.created_at <= ?2) x
+		JOIN cuenta_cobro c ON c.id = x.cuenta
+		GROUP BY x.cuenta, c.nombre
+		HAVING SUM(x.monto) <> 0
+		ORDER BY c.nombre ASC, x.cuenta ASC`, turnoID, corte)
 	if err != nil {
 		return dominio.ResumenTurno{}, fmt.Errorf("sumar ventas por cuenta del turno %d: %w", turnoID, err)
 	}
@@ -106,15 +109,20 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	}
 	filasCta.Close()
 
-	filasLotes, err := q.QueryContext(ctx, `SELECT p.cuenta_cobro_id, c.nombre, p.lote, COUNT(*), SUM(p.monto_centavos)
-		FROM pago p
-		JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
-		WHERE p.turno_id = ? AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL)
-		  AND p.medio = 'TARJETA' AND p.estado = 'APROBADO'
-		  AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
-		  AND p.created_at <= ?
-		GROUP BY p.cuenta_cobro_id, c.nombre, p.lote
-		ORDER BY p.cuenta_cobro_id ASC, p.lote ASC`, turnoID, corte)
+	filasLotes, err := q.QueryContext(ctx, `SELECT x.cuenta, c.nombre, x.lote, max(SUM(x.pagos), 0), SUM(x.monto) FROM (
+			SELECT p.cuenta_cobro_id AS cuenta, p.lote, 1 AS pagos, p.monto_centavos AS monto FROM pago p
+			WHERE p.turno_id = ?1 AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL)
+			  AND p.medio = 'TARJETA' AND p.estado = 'APROBADO'
+			  AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
+			  AND p.created_at <= ?2
+			UNION ALL
+			SELECT p.cuenta_cobro_id, p.lote, -1, -a.monto_centavos FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id
+			WHERE a.turno_id = ?1 AND p.medio = 'TARJETA' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL AND a.created_at <= ?2) x
+		JOIN cuenta_cobro c ON c.id = x.cuenta
+		GROUP BY x.cuenta, c.nombre, x.lote
+		-- Con anulaciones, un lote en cero o menos no entra en la conciliación por lote (RN-22).
+		HAVING SUM(x.monto) > 0 OR MIN(x.pagos) > 0
+		ORDER BY x.cuenta ASC, x.lote ASC`, turnoID, corte)
 	if err != nil {
 		return dominio.ResumenTurno{}, fmt.Errorf("agrupar lotes de tarjeta del turno %d: %w", turnoID, err)
 	}
@@ -136,10 +144,39 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	}
 	filasLotes.Close()
 
+	if out.CobrosAnulados, err = cobrosAnulados(ctx, q, turnoID, corte); err != nil {
+		return dominio.ResumenTurno{}, err
+	}
 	if out.Movimientos, err = r.ListarMovimientosTurno(ctx, q, turnoID, hasta); err != nil {
 		return dominio.ResumenTurno{}, err
 	}
 	return out, nil
+}
+
+// cobrosAnulados agrupa por medio y cuenta los cobros de cuenta anulados en el turno (RN-22).
+func cobrosAnulados(ctx context.Context, q db.Ejecutor, turnoID int64, corte string) ([]dominio.CobrosAnulados, error) {
+	filas, err := q.QueryContext(ctx, `SELECT p.medio, p.cuenta_cobro_id, COALESCE(c.nombre, ''), count(*), SUM(a.monto_centavos)
+		FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id LEFT JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
+		WHERE a.turno_id = ? AND a.created_at <= ? GROUP BY p.medio, p.cuenta_cobro_id, c.nombre
+		ORDER BY c.nombre, p.cuenta_cobro_id, p.medio`, turnoID, corte)
+	if err != nil {
+		return nil, fmt.Errorf("sumar los cobros anulados del turno %d: %w", turnoID, err)
+	}
+	defer filas.Close()
+	out := []dominio.CobrosAnulados{}
+	for filas.Next() {
+		var (
+			a      dominio.CobrosAnulados
+			cuenta sql.NullInt64
+			monto  int64
+		)
+		if err := filas.Scan(&a.Medio, &cuenta, &a.CuentaNombre, &a.Cantidad, &monto); err != nil {
+			return nil, fmt.Errorf("leer los cobros anulados del turno %d: %w", turnoID, err)
+		}
+		a.CuentaCobroID, a.MontoCentavos = int64Nulo(cuenta), dinero.Centavos(monto)
+		out = append(out, a)
+	}
+	return out, filas.Err()
 }
 
 // ventasDetalle agrupa las ventas del turno por medio y cuenta, en el orden en que se muestran.

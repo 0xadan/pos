@@ -263,6 +263,15 @@ func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cl
 				return err
 			}
 			if ok {
+				if movs[i].Anulacion == nil {
+					f, err := s.repo.FacturaParaAnular(ctx, q, *movs[i].PagoID)
+					if err != nil {
+						return err
+					}
+					if b := f.Bloqueo(); b != nil {
+						movs[i].BloqueoAnulacion = b.Codigo
+					}
+				}
 				if movs[i].Factura, err = s.facturaDe(ctx, q, *movs[i].PagoID, p.FacturableCentavos); err != nil {
 					return err
 				}

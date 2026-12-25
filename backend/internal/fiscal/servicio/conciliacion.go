@@ -129,6 +129,7 @@ func filtrarPorCuit(r dominio.Resultado, cuit string) dominio.Resultado {
 	r.OtroMes = slices.DeleteFunc(slices.Clone(r.OtroMes), func(o dominio.FacturadoOtroMes) bool { return o.CUIT != cuit })
 	r.NotasCredito = slices.DeleteFunc(slices.Clone(r.NotasCredito), func(c dominio.ComprobanteConc) bool { return c.CUIT != cuit })
 	r.Devoluciones = slices.DeleteFunc(slices.Clone(r.Devoluciones), func(d dominio.DevolucionConc) bool { return !slices.Contains(d.CUITs(), cuit) })
+	r.CobrosAnulados = slices.DeleteFunc(slices.Clone(r.CobrosAnulados), func(c dominio.CobroAnuladoConc) bool { return c.CUIT != cuit })
 	r.Consultas = slices.DeleteFunc(slices.Clone(r.Consultas), func(c dominio.ConsultaCuenta) bool { return c.CUIT != cuit })
 	return r
 }

@@ -81,6 +81,13 @@ func (f *Fuente) DatosCierre(ctx context.Context, turnoID int64, hasta *time.Tim
 			MontoCentavos: vc.MontoCentavos,
 		})
 	}
+	for _, a := range r.CobrosAnulados { // un renglón para el efectivo y uno por cuenta
+		if n := len(d.CobrosAnulados); n > 0 && d.CobrosAnulados[n-1].CuentaNombre == a.CuentaNombre {
+			d.CobrosAnulados[n-1].MontoCentavos += a.MontoCentavos
+			continue
+		}
+		d.CobrosAnulados = append(d.CobrosAnulados, dominio.TotalCuenta{CuentaNombre: a.CuentaNombre, MontoCentavos: a.MontoCentavos})
+	}
 	for _, m := range r.Movimientos {
 		d.Movimientos = append(d.Movimientos, movimientoCierre(m))
 	}

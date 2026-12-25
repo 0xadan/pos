@@ -72,12 +72,10 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 
 	filas, err := q.QueryContext(ctx, `SELECT p.id, COALESCE(p.venta_id, 0), COALESCE(p.movimiento_cc_id, 0), COALESCE(p.devolucion_id, 0), p.medio,
 			COALESCE(cc.cuit, ''), COALESCE(cc.nombre, ''), p.created_at, p.monto_centavos,
-			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_facturable i WHERE i.abono_movimiento_id = p.movimiento_cc_id
-				AND NOT (i.cargo_movimiento_id > i.abono_movimiento_id
-					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0)
-				+ COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
+			COALESCE((SELECT g.monto_centavos FROM cobro_cc_facturable g WHERE g.pago_id = p.id), 0),
 			`+esPoint("p")+` OR EXISTS (SELECT 1 FROM devolucion d JOIN pago o ON o.venta_id = d.venta_id AND o.medio = 'TARJETA'
-				AND o.cuenta_cobro_id IS p.cuenta_cobro_id WHERE d.id = p.devolucion_id AND p.medio = 'TARJETA' AND `+esPoint("o")+`)
+				AND o.cuenta_cobro_id IS p.cuenta_cobro_id WHERE d.id = p.devolucion_id AND p.medio = 'TARJETA' AND `+esPoint("o")+`),
+			EXISTS (SELECT 1 FROM anulacion_cobro_cc n WHERE n.pago_id = p.id)
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = `+cuentaQueCobro+`
 		WHERE p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND p.created_at >= ?1 AND p.created_at < ?2 ORDER BY p.id`, desde, hasta)
 	if err != nil {
@@ -86,7 +84,7 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	for filas.Next() {
 		var p dominio.PagoConc
 		var m, f int64
-		if err := filas.Scan(&p.ID, &p.VentaID, &p.MovimientoCCID, &p.DevolucionID, &p.Medio, &p.CUIT, &p.Cuenta, &p.Fecha, &m, &f, &p.Point); err != nil {
+		if err := filas.Scan(&p.ID, &p.VentaID, &p.MovimientoCCID, &p.DevolucionID, &p.Medio, &p.CUIT, &p.Cuenta, &p.Fecha, &m, &f, &p.Point, &p.Anulado); err != nil {
 			filas.Close()
 			return e, fmt.Errorf("fiscal: conciliación, leer pago: %w", err)
 		}
@@ -98,6 +96,10 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 		return e, err
 	}
 	filas.Close()
+
+	if e.CobrosAnulados, err = leerCobrosAnulados(ctx, q, desde, hasta); err != nil {
+		return e, err
+	}
 
 	if e.ComprobantesDePagos, err = leerComprobantes(ctx, q, `SELECT `+colsComprobantePago+fromComprobantePago+`
 		WHERE c.tipo_cbte = 11 AND p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND p.created_at >= ?1 AND p.created_at < ?2 ORDER BY c.id`, desde, hasta); err != nil {
@@ -192,6 +194,32 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 		e.Consultas = append(e.Consultas, c)
 	}
 	return e, filas.Err()
+}
+
+// leerCobrosAnulados trae los cobros de cuenta digitales anulados en el mes, sean de este mes o de otro (RF-89). PlataEntro:
+// Mercado Pago había confirmado esa plata (id externo o cobro recibido unido).
+func leerCobrosAnulados(ctx context.Context, q db.Ejecutor, desde, hasta string) ([]dominio.CobroAnuladoConc, error) {
+	filas, err := q.QueryContext(ctx, `SELECT n.id, p.id, COALESCE(m.cliente_id, 0), COALESCE(k.nombre, ''), p.medio, COALESCE(cc.cuit, ''), COALESCE(cc.nombre, ''),
+			p.created_at, n.created_at, n.monto_centavos, `+esPoint("p")+`,
+			p.id_externo IS NOT NULL OR EXISTS (SELECT 1 FROM cobro_recibido r WHERE r.pago_id = p.id)
+		FROM anulacion_cobro_cc n JOIN pago p ON p.id = n.pago_id LEFT JOIN cuenta_cobro cc ON cc.id = `+cuentaQueCobro+`
+		LEFT JOIN movimiento_cc m ON m.id = p.movimiento_cc_id LEFT JOIN cliente k ON k.id = m.cliente_id
+		WHERE p.medio IN `+digitales+` AND n.created_at >= ?1 AND n.created_at < ?2 ORDER BY n.id`, desde, hasta)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: conciliación, cobros anulados: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.CobroAnuladoConc
+	for filas.Next() {
+		var c dominio.CobroAnuladoConc
+		var m int64
+		if err := filas.Scan(&c.AnulacionID, &c.PagoID, &c.ClienteID, &c.Cliente, &c.Medio, &c.CUIT, &c.Cuenta, &c.Fecha, &c.AnuladoEn, &m, &c.Point, &c.PlataEntro); err != nil {
+			return nil, fmt.Errorf("fiscal: conciliación, leer cobro anulado: %w", err)
+		}
+		c.Monto = dinero.Centavos(m)
+		out = append(out, c)
+	}
+	return out, filas.Err()
 }
 
 // leerFacturadoMedios reparte por CUIT y medio lo facturado del mes (mismos comprobantes que los totales por

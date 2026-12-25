@@ -103,6 +103,18 @@ type PagoConc struct {
 	Point bool
 	// FacturableCC es lo imputado a cargos no facturados (RN-01); solo aplica a un pago de cuenta corriente.
 	FacturableCC dinero.Centavos
+	// Anulado: cobro de cuenta anulado después, en este mes o en otro. No se pide su factura (ADR 0126).
+	Anulado bool
+}
+
+// CobroAnuladoConc es un cobro de cuenta digital anulado en el mes: resta en el mes en que se anuló (RF-89, ADR 0126).
+type CobroAnuladoConc struct {
+	AnulacionID, PagoID, ClienteID                 int64
+	Cliente, Medio, CUIT, Cuenta, Fecha, AnuladoEn string // Fecha: la del cobro; las dos, instantes UTC
+	Monto                                          dinero.Centavos
+	Point                                          bool
+	// PlataEntro: Mercado Pago había confirmado esa plata.
+	PlataEntro bool
 }
 
 // ComprobanteConc es un comprobante (Factura o NC) tal como está guardado.
@@ -189,7 +201,9 @@ type EntradaConciliacion struct {
 	// Pagos: pagos digitales aprobados del mes (positivos) y devoluciones digitales del mes (negativos).
 	Pagos []PagoConc
 	// ComprobantesDePagos: los comprobantes tipo 11 de esos pagos, de cualquier mes.
-	ComprobantesDePagos  []ComprobanteConc
+	ComprobantesDePagos []ComprobanteConc
+	// CobrosAnulados: los cobros de cuenta digitales anulados en el mes, sean de cualquier mes.
+	CobrosAnulados       []CobroAnuladoConc
 	Cobros               []CobroConc
 	ComprobantesDeCobros []ComprobanteConc
 	// ConCAE: todos los comprobantes con CAE cuya fecha_cbte cae en el mes (facturas y NC), de cualquier origen.
@@ -294,7 +308,7 @@ type TotalesCuit struct {
 	CUIT string
 	// Facturas y NC con CAE del mes por fecha_cbte; Facturado = Facturas − NC. PorC: parte de Facturas por «C» (efectivo o fiado).
 	Facturas, NotasCredito, Facturado, FacturadoPorC dinero.Centavos
-	// CobradoDigital: pagos digitales − devoluciones digitales + cobros recibidos que no son «No es venta».
+	// CobradoDigital: pagos digitales − devoluciones digitales − cobros de cuenta anulados + cobros recibidos que no son «No es venta».
 	CobradoDigital       dinero.Centavos
 	CantFacturas, CantNC int
 }
@@ -310,6 +324,8 @@ type Resultado struct {
 	Consultas       []ConsultaCuenta
 	// Medios: totales por CUIT y medio; SumarMedios los junta.
 	Medios []TotalMedio
+	// CobrosAnulados: «Cobro anulado: la plata entró», para revisar que se haya cargado de nuevo.
+	CobrosAnulados []CobroAnuladoConc
 }
 
 func dia(utc string) string {
@@ -442,7 +458,8 @@ func facturaDeCobro(cs []ComprobanteConc) *ComprobanteConc {
 // Conciliar cruza los cobros digitales con los comprobantes del mes (RF-89). No decide nada por nadie: solo informa.
 func Conciliar(e EntradaConciliacion) Resultado {
 	r := Resultado{Mes: e.Mes, NotasCredito: []ComprobanteConc{}, Inconsistencias: []Inconsistencia{}, OtroMes: []FacturadoOtroMes{},
-		Devoluciones: slices.Clone(e.Devoluciones), Consultas: e.Consultas, Medios: slices.Clone(e.FacturadoMedios)}
+		Devoluciones: slices.Clone(e.Devoluciones), Consultas: e.Consultas, Medios: slices.Clone(e.FacturadoMedios),
+		CobrosAnulados: []CobroAnuladoConc{}}
 	tot := map[string]*TotalesCuit{}
 	de := func(cuit string) *TotalesCuit {
 		if tot[cuit] == nil {
@@ -485,7 +502,7 @@ func Conciliar(e EntradaConciliacion) Resultado {
 			}
 			r.Medios = append(r.Medios, m)
 		}
-		if p.DevolucionID != 0 {
+		if p.DevolucionID != 0 || p.Anulado { // un cobro anulado no lleva factura: resta en el mes en que se anuló
 			continue
 		}
 		esperado := p.Monto
@@ -515,6 +532,16 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 		if otro != nil {
 			r.OtroMes = append(r.OtroMes, FacturadoOtroMes{CUIT: cuit, PagoID: p.ID, Monto: esperado, Comprobante: otro.ID, FechaCbte: otro.FechaCbte})
+		}
+	}
+
+	for _, a := range e.CobrosAnulados {
+		if a.CUIT != "" {
+			de(a.CUIT).CobradoDigital -= a.Monto
+			r.Medios = append(r.Medios, TotalMedio{CUIT: a.CUIT, Medio: medioDePago(PagoConc{Medio: a.Medio, Point: a.Point}), Cobrado: -a.Monto})
+		}
+		if a.PlataEntro {
+			r.CobrosAnulados = append(r.CobrosAnulados, a)
 		}
 	}
 
