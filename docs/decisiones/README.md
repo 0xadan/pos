@@ -7,7 +7,7 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 
 | Nº | Título | Estado | Tarea |
 | :--- | :--- | :--- | :--- |
-| 0001 | Interfaz de la PC (Tauri 2 o navegador en kiosco) | aceptada (2026-12-01): Tauri 2 (kiosco queda como plan B opcional) | T-PC1-08 |
+| 0001 | Interfaz de la PC (Tauri 2 o navegador en kiosco) | aceptada (2026-12-01): Tauri 2 (kiosco queda como plan B opcional); los enlaces externos se abren en el navegador de la PC (2026-12-25) | T-PC1-08, T-NUE-115 |
 | 0002 | Detección de transferencias al CVU por API de Mercado Pago (`GET /v1/payments/search`) | aceptada (2026-12-08): funciona; `T-PC2-05` sigue adelante | T-PC2-01 |
 | 0003 | Estructura del backend, variables `POS_*` y módulo `pos/backend` | aceptada (2026-11-29) | T-PC1-01 |
 | 0004 | Dinero, cantidades y redondeos (`shared/dinero`) | aceptada (2026-11-29); punto de redondeo de efectivo reemplazado por la propuesta 0002 | T-PC1-02 |
@@ -101,3 +101,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0112 | Lo facturado fuera del sistema (por CUIT y mes) suma al tope del monotributo; cuenta todo mes con algún día en la ventana | aceptada (2026-12-24, Dueño), backend | T-NUE-102 |
 | 0113 | Transferencia que llega mientras el ticket está en espera (ventana desde que se creó el ticket, cobro frenado, `cobro_ticket_espera`, migración 0106) | aceptada (2026-12-24) | T-NUE-103 |
 | 0115 | El envío entre cuentas de Mercado Pago se reconoce por `operation_type = money_transfer` y se ofrece al esperar una transferencia (cambia el 0032 y el 0033) | aceptada (2026-12-25, Dueño), falta validar con un envío real | T-NUE-111 |
+| 0116 | Un `atajos.json` de una versión anterior no frena el arranque: la acción que falta recibe su tecla por defecto o una libre (cambia el 0013) | aceptada (2026-12-25, Dueño) | T-NUE-115 |

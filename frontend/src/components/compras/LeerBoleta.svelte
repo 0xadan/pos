@@ -21,6 +21,7 @@
   import { estadoUsoIA, motivoSinLectura, type UsoIA } from '../../lib/usoIA'
   import {
     abrirLectura,
+    aplicarImpuestosDelProveedor,
     boletaEnCurso,
     cambiarImpuestosDeBoleta,
     cancelarLectura,
@@ -159,6 +160,13 @@
     const id = lecturaId
     // Solo depende de la ruta: al guardar, el store se vacía y no tiene que volver a pedir la lectura.
     if (id !== null) untrack(() => void abrirLectura(boletaApi, id))
+  })
+
+  // La lectura reabierta arranca con los impuestos de su proveedor, como al leer la foto; entrando directo por la ruta,
+  // la lista de proveedores puede llegar después (RF-92).
+  $effect(() => {
+    const lista = proveedores
+    if (puedeSumar && b.faltanImpuestosProveedor) untrack(() => void aplicarImpuestosDelProveedor(lista, costoApi, comprasApi))
   })
 
   // La compra ya se guardó: se navega a ella (si la pantalla no estaba, se ve al volver).

@@ -49,3 +49,32 @@ func (*Repositorio) BorrarFacturadoExterno(ctx context.Context, tx db.Ejecutor, 
 	}
 	return nil
 }
+
+// CuitsSinFacturadoExterno devuelve los CUIT activos sin ningún mes cargado y sin la marca de que no facturaron afuera.
+func (*Repositorio) CuitsSinFacturadoExterno(ctx context.Context, q db.Ejecutor) ([]string, error) {
+	filas, err := q.QueryContext(ctx, `SELECT cuit FROM cuit_monotributo c WHERE activo = 1 AND sin_facturado_externo = 0
+		AND NOT EXISTS (SELECT 1 FROM facturado_externo f WHERE f.cuit = c.cuit) ORDER BY cuit`)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: buscar los CUIT sin lo facturado afuera: %w", err)
+	}
+	defer filas.Close()
+	var out []string
+	for filas.Next() {
+		var cuit string
+		if err := filas.Scan(&cuit); err != nil {
+			return nil, fmt.Errorf("fiscal: leer los CUIT sin lo facturado afuera: %w", err)
+		}
+		out = append(out, cuit)
+	}
+	return out, filas.Err()
+}
+
+// MarcarSinFacturadoExterno guarda que un CUIT no facturó nada afuera; dice si cambió algo.
+func (*Repositorio) MarcarSinFacturadoExterno(ctx context.Context, tx db.Ejecutor, cuit string) (bool, error) {
+	r, err := tx.ExecContext(ctx, `UPDATE cuit_monotributo SET sin_facturado_externo = 1 WHERE cuit = ? AND sin_facturado_externo = 0`, cuit)
+	if err != nil {
+		return false, fmt.Errorf("fiscal: marcar que no facturó afuera: %w", err)
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}

@@ -182,7 +182,6 @@ func TestCargar_Invalido(t *testing.T) {
 		{"version decimal", `{"version":1.5,"teclas":` + teclasJSON(t, nil) + `}`, ""},
 		{"teclas no es objeto", `{"version":1,"teclas":["R"]}`, ""},
 		{"acción desconocida", conTeclas(t, map[string]any{"accion_inventada": "F1"}), "accion_inventada"},
-		{"falta una acción", conTeclas(t, map[string]any{"retiro": ""}), "retiro"},
 		{"tecla nula", conTeclas(t, map[string]any{"retiro": nulo}), "retiro"},
 		{"tecla número", conTeclas(t, map[string]any{"retiro": 5}), "retiro"},
 		{"tecla vacía", strings.Replace(conTeclas(t, nil), `"retiro":"R"`, `"retiro":""`, 1), "retiro"},
@@ -288,5 +287,59 @@ func TestCargar_ReasignaComando(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// RF-27 M179 (ADR 0116): a un atajos.json de una versión
+// anterior le falta la acción nueva; carga igual con su tecla por defecto.
+func TestCargar_AccionNueva_M179(t *testing.T) {
+	m, err := atajos.Cargar(archivoAtajos(t, conTeclas(t, map[string]any{"abrir_cajon": "", "retiro": "Alt+R"})))
+	if err != nil {
+		t.Fatalf("Cargar sin abrir_cajon: %v", err)
+	}
+	if m.Tecla("abrir_cajon") != "G" || m.Tecla("retiro") != "Alt+R" {
+		t.Errorf("abrir_cajon = %q, retiro = %q; quiero G y Alt+R", m.Tecla("abrir_cajon"), m.Tecla("retiro"))
+	}
+	if c := m.Completadas(); len(c) != 1 || c[0].Accion != "abrir_cajon" || c[0].Tecla != "G" {
+		t.Errorf("Completadas() = %+v; quiero solo abrir_cajon con G", c)
+	}
+	if c := atajos.PorDefecto().Completadas(); len(c) != 0 {
+		t.Errorf("PorDefecto().Completadas() = %+v", c)
+	}
+}
+
+// RF-27 M179: si el Dueño ya usa la tecla por defecto de la acción nueva, la
+// suya no se toca y la nueva recibe una libre: ninguna queda muda.
+func TestCargar_AccionNuevaConTeclaOcupada_M179(t *testing.T) {
+	for _, c := range []struct{ falta, otra, tecla string }{
+		{"abrir_cajon", "retiro", "G"}, // escaneo
+		{"volver", "retiro", "Alt+V"},  // global contra escaneo
+		{"justo", "billete_1000", "J"}, // cobro
+		{"cobrar", "volver", "Alt+9"},  // sin choque: va la de fábrica
+	} {
+		t.Run(c.falta, func(t *testing.T) {
+			m, err := atajos.Cargar(archivoAtajos(t, conTeclas(t, map[string]any{c.falta: "", c.otra: c.tecla})))
+			if err != nil {
+				t.Fatalf("Cargar: %v", err)
+			}
+			if m.Tecla(c.otra) != c.tecla {
+				t.Errorf("%s = %q; quiero la del Dueño, %q", c.otra, m.Tecla(c.otra), c.tecla)
+			}
+			fabrica := atajos.PorDefecto().Tecla(c.falta)
+			if got := m.Tecla(c.falta); got == "" || (got == fabrica) != (c.tecla != fabrica) {
+				t.Errorf("%s = %q (de fábrica %q)", c.falta, got, fabrica)
+			}
+			if err := atajos.Validar(teclasDe(m)); err != nil {
+				t.Errorf("el mapa completado no es válido: %v", err)
+			}
+		})
+	}
+}
+
+// RF-27 M179: al guardar siguen haciendo falta todas las acciones.
+func TestDecodificar_ExigeTodasLasAcciones_M179(t *testing.T) {
+	_, err := atajos.Decodificar([]byte(conTeclas(t, map[string]any{"retiro": ""})))
+	if err == nil || !strings.Contains(err.Error(), "retiro") {
+		t.Errorf("Decodificar sin retiro = %v; quiero un error que la nombre", err)
 	}
 }

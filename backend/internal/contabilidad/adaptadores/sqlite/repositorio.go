@@ -72,6 +72,22 @@ func (*Repositorio) TurnoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.T
 	return &t, nil
 }
 
+// UltimoRegistro devuelve la fecha más nueva entre las ventas confirmadas, los turnos y la auditoría; cero = no hay nada.
+func (*Repositorio) UltimoRegistro(ctx context.Context, q db.Ejecutor) (time.Time, error) {
+	var f string
+	err := q.QueryRowContext(ctx, `SELECT MAX(
+		COALESCE((SELECT MAX(fecha_hora) FROM venta WHERE estado = 'Confirmada'), ''),
+		COALESCE((SELECT MAX(MAX(apertura, COALESCE(cierre, ''))) FROM caja_turno), ''),
+		COALESCE((SELECT MAX(fecha_hora) FROM log_auditoria), ''))`).Scan(&f)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("leer lo último registrado: %w", err)
+	}
+	if f == "" {
+		return time.Time{}, nil
+	}
+	return db.LeerFecha(f)
+}
+
 // msgYaHayAbierto es el RAISE de caja_turno_sin_reemplazo (0005) cuando ya
 // hay un turno ABIERTO. Salta antes que el índice caja_turno_un_abierto.
 const msgYaHayAbierto = "caja_turno: ya hay un turno ABIERTO"

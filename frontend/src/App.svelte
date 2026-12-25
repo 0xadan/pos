@@ -3,6 +3,7 @@
   // conexión en vivo y muestra la pantalla del hash (la caja o una de las
   // pantallas de prueba). T-PC1-08 (a) y (b); turno en T-PC1-09; ticket en T-PC1-10.
   import { onMount, type Component } from 'svelte'
+  import AvisoEnlace from './components/AvisoEnlace.svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
   import MarcoGestion from './components/gestion/MarcoGestion.svelte'
   import MenuPrincipal from './components/marco/MenuPrincipal.svelte'
@@ -112,6 +113,7 @@
 </script>
 
 <svelte:window onhashchange={() => (hash = location.hash)} />
+<AvisoEnlace />
 
 <!-- Pantallas sin menú: visor del cliente, primer uso, emparejar y las de prueba. -->
 {#if vistaMuestra !== null && hash.startsWith('#/muestra-base')}

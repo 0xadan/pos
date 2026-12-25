@@ -27,6 +27,7 @@
     partirAvisoHoy,
     cierraLosDomingos,
     cobradoSinEfectivo,
+    cuitSinAfuera,
     comoVieneLaSemana,
     fechaLarga,
     masVendidos,
@@ -42,6 +43,9 @@
   import { crearClienteReposicion } from '../lib/reposicionApi'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { partirAviso } from '../lib/saludVista'
+  import { cuitConGuiones } from '../lib/conciliacionVista'
+  import { crearClienteTope } from '../lib/topeApi'
+  import VentanaConPin from '../components/cobros/VentanaConPin.svelte'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { clienteAgenda, pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { operador } from '../stores/operador.svelte'
@@ -107,6 +111,8 @@
     detalle: string
     accion: { rotulo: string; href: string } | null
     testid: string
+    /** El CUIT que se puede marcar con «No facturé nada afuera». */
+    cuitSinAfuera?: string | null
   }
 
   // El orden de la lámina; lo que no está dibujado va al final.
@@ -143,7 +149,7 @@
   const enCuenta = $derived.by((): Renglon[] => {
     const lista: Renglon[] = partidos
       .filter((p) => p.grupo === 'tener-en-cuenta')
-      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo, p.aviso.datos), testid: 'hoy-aviso-info' }))
+      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo, p.aviso.datos), testid: 'hoy-aviso-info', cuitSinAfuera: cuitSinAfuera(p.aviso) }))
     if (reponer && reponer.total > 0) {
       lista.push({
         clave: 'reponer',
@@ -199,6 +205,20 @@
     semana: () => pedir('semana', () => informes.ventas({ desde: restarDias(hoy, 13), hasta: hoy }), (r) => (semana = r)),
     reponer: () => pedir('reponer', () => crearClienteReposicion(api).reposicion({ dias: 7 }), (r) => (reponer = paraReponer(r))),
     pagos: () => pedir('pagos', () => clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r))),
+  }
+
+  let nadaAfuera = $state<string | null>(null)
+  let errorNadaAfuera = $state<string | null>(null)
+
+  function abrirNadaAfuera(cuit: string): void {
+    errorNadaAfuera = null
+    nadaAfuera = cuit
+  }
+
+  function terminarNadaAfuera(r: { hecho: boolean; error?: unknown }): void {
+    nadaAfuera = null
+    if (r.hecho) PEDIDOS.avisos()
+    else if (r.error) errorNadaAfuera = mensaje(r.error)
   }
 
   function verCajon(): void {
@@ -296,7 +316,12 @@
         </span>
         {#if a.detalle}<span class="pl-4.75 text-control text-tinta-suave">{a.detalle}</span>{/if}
       </div>
-      {#if a.accion}<Boton tamano="encabezado" href={a.accion.href}>{a.accion.rotulo}</Boton>{/if}
+      <div class="flex shrink-0 flex-col gap-1.5">
+        {#if a.accion}<Boton tamano="encabezado" href={a.accion.href}>{a.accion.rotulo}</Boton>{/if}
+        {#if a.cuitSinAfuera}
+          <Boton tamano="encabezado" data-testid="hoy-nada-afuera" onclick={() => abrirNadaAfuera(a.cuitSinAfuera!)}>No facturé nada afuera</Boton>
+        {/if}
+      </div>
     </div>
   {/each}
 {/snippet}
@@ -378,6 +403,21 @@
   </Ventana>
 {/if}
 
+{#if nadaAfuera}
+  {@const cuit = nadaAfuera}
+  <VentanaConPin
+    titulo="No facturé nada afuera"
+    verbo="Confirmar"
+    motivo="Guardar esto pide el PIN del Dueño."
+    tamano="max-w-110"
+    testid="ventana-nada-afuera"
+    accion={(pin) => crearClienteTope(api).marcarSinExterno(cuit, pin)}
+    alTerminar={terminarNadaAfuera}
+  >
+    <p class="m-0 text-control">El tope anual del CUIT {cuitConGuiones(cuit)} va a contar solo lo que factures con este sistema. Si después encontrás algo, lo cargás en Facturación y tope.</p>
+  </VentanaConPin>
+{/if}
+
 <div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_23.75rem] xl:overflow-visible">
   <div class="flex flex-col gap-3 xl:min-h-0 xl:overflow-y-auto" data-testid="hoy-avisos">
     <Panel titulo="Hay que resolver{resolver.length > 0 ? ` · ${resolver.length}` : ''}" class="shrink-0" claseCuerpo="flex flex-col px-3 py-2">
@@ -390,6 +430,7 @@
     </Panel>
     {#if enCuenta.length > 0}
       <Panel titulo="Para tener en cuenta{enCuenta.length > 0 ? ` · ${enCuenta.length}` : ''}" class="shrink-0 xl:min-h-0 xl:flex-1 xl:shrink" claseCuerpo="flex flex-col overflow-y-auto px-3 py-2">
+        {#if errorNadaAfuera}<Aviso tipo="error" rol="alert" titulo={errorNadaAfuera} testid="hoy-nada-afuera-error" />{/if}
         {@render renglones(enCuenta, 'atencion')}
       </Panel>
     {/if}

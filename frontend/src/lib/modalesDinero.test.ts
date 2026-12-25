@@ -12,6 +12,7 @@ import {
   MOTIVOS_RETIRO,
   rotuloConImporte,
   textoPreviaAjuste,
+  textoDesdeApertura,
   textoUltimoCierre,
 } from './modalesDinero'
 
@@ -95,6 +96,16 @@ describe('conceptoProveedor', () => {
     expect(conceptoProveedor('')).toBeNull()
     expect(conceptoProveedor('   ')).toBeNull()
   })
+})
+
+describe('textoDesdeApertura (auditoría I45, hora de Buenos Aires)', () => {
+  const ahora = new Date('2026-12-14T18:00:00Z')
+  it.each([
+    ['hoy, solo la hora', '2026-12-14T11:00:00Z', 'desde las 08:00'],
+    ['ayer a la noche, que en UTC ya es hoy', '2026-12-14T00:10:00Z', 'desde ayer 21:10'],
+    ['antes de ayer', '2026-12-12T11:00:00Z', 'desde el 12/12 08:00'],
+    ['otro año', '2025-12-30T11:00:00Z', 'desde el 30/12/2025 08:00'],
+  ])('%s', (_, apertura, quiero) => expect(textoDesdeApertura(apertura, ahora)).toBe(quiero))
 })
 
 describe('textoUltimoCierre (hora de Buenos Aires)', () => {

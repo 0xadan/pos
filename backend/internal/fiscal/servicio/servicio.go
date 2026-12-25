@@ -54,6 +54,8 @@ type Repositorio interface {
 	ListarFacturadoExterno(ctx context.Context, q db.Ejecutor, cuit string) ([]dominio.FacturadoExterno, error)
 	GuardarFacturadoExterno(ctx context.Context, tx db.Ejecutor, f dominio.FacturadoExterno, ahora time.Time) (int64, error)
 	BorrarFacturadoExterno(ctx context.Context, tx db.Ejecutor, id int64) error
+	CuitsSinFacturadoExterno(ctx context.Context, q db.Ejecutor) ([]string, error)
+	MarcarSinFacturadoExterno(ctx context.Context, tx db.Ejecutor, cuit string) (bool, error)
 }
 
 // Servicio orquesta datos fiscales, certificado y prueba de conexión.

@@ -90,6 +90,7 @@ import (
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/diagnostico"
 	"pos/backend/internal/shared/diagnostico/adaptadores/linux"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
@@ -594,6 +595,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcContabilidad.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
+	svcContabilidad.ConDescuentoMerma(func(ctx context.Context, tx db.Ejecutor, mermaID, productoID int64,
+		tipo contabilidaddominio.TipoMerma, cantidad dinero.Milesimas) error {
+		motivo := fmt.Sprintf("Merma %d", mermaID)
+		if tipo == contabilidaddominio.TipoConsumoInterno {
+			motivo = fmt.Sprintf("Consumo interno %d", mermaID)
+		}
+		return svcCatalogo.DescontarMermaTx(ctx, tx, mermaID, productoID, motivo, cantidad)
+	})
 	svcContabilidad.ConCancelarEspera(svcPOS.CancelarEsperaPorCierre) // T-NUE-20: el Cierre Z cancela los tickets en espera
 	svcContabilidad.ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor, vistos []int64) (contabilidaddominio.FacturasCobros, error) {
 		f, err := svcPagos.PedirFacturasDelCierre(ctx, tx, vistos)
@@ -612,7 +621,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}).ConAvisadorEsperas(difusor)
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
-	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)
+	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal).EnEntorno(modoARCA)
 	modHardware, err := hardware.Nuevo(hwservicio.Dependencias{
 		Impresora:  impresora,
 		Fuente:     hwpos.NuevaFuente(svcPOS),
@@ -693,7 +702,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcContabilidad.ConSalud(contabilidaddisco.Statfs{}, cfg.DirDatos, fuenteBackupsSalud{svc: svcBackups},
 		fuenteFiscalSalud{svc: svcFiscal}, cfgSalud).ConPruebaRestauracion(pruebaRestauracionSalud{dirDatos: cfg.DirDatos})
 	conectarPrimerUso(svcConfig, svcCatalogo, svcContabilidad)
-	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos))
+	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos), avisosTopeSinCargar(svcFiscal))
 	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
 	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
@@ -712,6 +721,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	defer recuperador.descartar()
 	sisDiag, rutasDiag := rutasDiagnostico(cfg)
 	svcContabilidad.ConImpresora(impresoraSalud{sis: sisDiag, ruta: cfg.Impresora}) // T-NUE-22
+	// En desarrollo y pruebas (impresora simulada) la hora no se controla.
+	if cfg.Impresora != "falso" {
+		svcContabilidad.ConReloj(func(ctx context.Context) (bool, bool) { return diagnostico.HoraConfirmada(ctx, sisDiag) })
+	}
 	diagPantalla := &diagnosticoPantalla{sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
 		fiscal: svcFiscal, pagos: svcPagos, limiteMP: limiteMP, impresor: impEtiquetas, reloj: reloj.Sistema{}, log: logger}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
@@ -834,12 +847,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 }
 
 // cargarAtajos lee el mapa de teclas vigente: sin archivo usa el mapa por
-// defecto y lo registra; inválido, registra el error (con la acción) y el
+// defecto y lo registra; una acción que falta (archivo de una versión
+// anterior) se completa y se registra (ADR 0116); inválido, registra el error (con la acción) y el
 // servidor no arranca (RF-27, hueco 5 de T-PC1-11).
 func cargarAtajos(ruta string, logger *slog.Logger) (atajos.Mapa, error) {
 	m, err := atajos.Cargar(ruta)
 	switch {
 	case err == nil:
+		for _, a := range m.Completadas() {
+			logger.Warn("atajos.json no tiene una acción; se completa", "accion", a.Accion, "tecla", a.Tecla)
+		}
 		return m, nil
 	case errors.Is(err, fs.ErrNotExist):
 		logger.Info("no hay atajos.json; se usa el mapa de atajos por defecto", "ruta", ruta)

@@ -6,6 +6,7 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type CierreX } from '../lib/cajaApi'
+  import { textoDesdeApertura } from '../lib/modalesDinero'
   import { api } from '../stores/sesion.svelte'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
@@ -24,7 +25,6 @@
 
   const caja = crearClienteCaja(api)
   const audio = crearAudioWeb()
-  const hora = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
 
   let dialogo: HTMLDivElement | undefined = $state()
   let visto = $state<CierreX | null>(null)
@@ -84,7 +84,7 @@
 
 <Ventana
   titulo="Cómo va el turno"
-  tituloSufijo={visto ? `Cierre X · ${visto.resumen.operador} · desde las ${hora.format(new Date(visto.resumen.apertura))}` : 'Cierre X'}
+  tituloSufijo={visto ? `Cierre X · ${visto.resumen.operador} · ${textoDesdeApertura(visto.resumen.apertura, new Date())}` : 'Cierre X'}
   idTitulo="titulo-cierre-x"
   tamano="max-w-225"
   alinearPie="libre"
