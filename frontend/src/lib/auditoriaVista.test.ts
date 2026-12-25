@@ -113,6 +113,7 @@ describe('rotuloClave', () => {
     expect(rotuloClave('sin_nota_credito')).toBe('Factura sin anular')
     expect(rotuloClave('motivo')).toBe('Motivo')
     expect(rotuloClave('precio_anterior')).toBe('Precio anterior')
+    expect(rotuloClave('despues')).toBe('Después')
   })
 })
 

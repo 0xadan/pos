@@ -161,6 +161,7 @@ const ACENTOS: Readonly<Record<string, string>> = {
   codigo: 'Código',
   autorizacion: 'Autorización',
   clave: 'Clave',
+  despues: 'Después',
 }
 
 /** Rótulo de una clave: sin `_id` ni `_centavos`; guiones a espacios y mayúscula inicial (tabla chica de acentos). */

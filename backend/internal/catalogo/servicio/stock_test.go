@@ -296,6 +296,10 @@ func TestStock_AjusteManual_RF19(t *testing.T) {
 		"fuera de rango neg": ped("k-6", 12000, -1_000_000_001, "Conteo"),
 		"igual al actual":    ped("k-7", 12000, 12000, "Conteo"),
 		"sin clave":          ped("", 12000, 5000, "Conteo"),
+		// Claves del sistema: la lista de movimientos lee el tipo del AJUSTE en ellas (ADR 0071, punto 17).
+		"clave de merma":          ped("merma:12", 12000, 5000, "Conteo"),
+		"clave de stock inicial":  ped("stock-inicial:999", 12000, 5000, "Conteo"),
+		"clave de compra anulada": ped("compra-anulada:3:1", 12000, 5000, "Conteo"),
 	} {
 		if _, _, err := e.svc.AjustarStock(dv, y.ID, p); codErr(err) != dominio.CodigoDatosInvalidos {
 			t.Errorf("%s: err = %v; quiero datos_invalidos", nombre, err)

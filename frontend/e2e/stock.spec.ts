@@ -546,6 +546,16 @@ test('stock: Movimientos de a 50, en kilos y vacío', async ({ page }) => {
   await pantalla.getByTestId('movimientos-ver-mas').click()
   await expect(filas).toHaveCount(52)
   await expect(pantalla.getByTestId('movimientos-ver-mas')).toHaveCount(0)
+
+  // En la ficha, «Movimientos» no le quita lugar al número: «18,200» se lee entero también en una pantalla angosta.
+  await pantalla.getByTestId('movimientos-volver').click()
+  const valor = page.getByTestId('stock-valor')
+  await expect(valor).toHaveText('18,200')
+  for (const width of [1024, 1280, 1366, 1920]) {
+    await page.setViewportSize({ width, height: 768 })
+    await expect(page.getByTestId('stock-movimientos')).toBeVisible()
+    await expect.poll(() => valor.evaluate((e) => e.scrollWidth - e.clientWidth), { message: `a ${width} px` }).toBe(0)
+  }
 })
 
 // RN-21: el Cajero ve el stock pero no la casilla ni «Ajustar stock» (ni en Categorías).

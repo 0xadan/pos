@@ -259,10 +259,11 @@
           </div>
           {#if altaConStock}<p class="m-0 text-detalle text-tinta-suave">La categoría controla el stock. Para guardar el stock inicial hay que estar como Dueño.</p>{/if}
         {:else}
-          <div class="grid items-end gap-2.5 {!vistaStock.visible ? 'grid-cols-1' : verMovimientos ? 'grid-cols-[minmax(0,1fr)_auto_auto] max-[1439px]:gap-x-1.5 max-[1439px]:[&_.boton-stock]:px-2 [&>:last-child]:col-span-3' : 'grid-cols-[6.875rem_auto_minmax(0,1fr)] max-[1439px]:grid-cols-[minmax(0,1fr)_auto] max-[1439px]:[&>:last-child]:col-span-2'}">
+          <div class="grid items-end gap-2.5 {!vistaStock.visible ? 'grid-cols-1' : verMovimientos ? 'grid-cols-[minmax(0,1fr)_auto_auto] max-[1439px]:gap-x-1.5 max-[1439px]:[&_.boton-stock]:px-2 [&>:last-child]:col-span-3 max-[1279px]:grid-cols-2 max-[1279px]:[&>:last-child]:col-span-2' : 'grid-cols-[6.875rem_auto_minmax(0,1fr)] max-[1439px]:grid-cols-[minmax(0,1fr)_auto] max-[1439px]:[&>:last-child]:col-span-2'}">
             {#if vistaStock.visible}
               <div class="contents" data-testid="fila-stock">
-                <div class="flex min-w-0 flex-col gap-0.75">
+                <!-- Angosta y con «Movimientos»: el número en su renglón, para que «18,200» se lea entero. -->
+                <div class="flex min-w-0 flex-col gap-0.75 {verMovimientos ? 'max-[1279px]:col-span-2' : ''}">
                   <span class="text-minimo font-semibold text-tinta-suave">Stock</span>
                   <span class="flex h-8.5 items-center justify-between gap-1 rounded-control border border-borde-control bg-superficie px-2.5 font-medium">
                     <span class="truncate" data-testid="stock-valor">{vistaStock.stock !== null && stock !== null ? stock.valor : '—'}</span>
