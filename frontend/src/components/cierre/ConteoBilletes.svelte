@@ -2,6 +2,7 @@
   // Tabla del conteo por billete (Z-Contar): cantidad por billete, subtotal y Monedas como importe. Enter / ↓ pasan a
   // la fila siguiente y ↑ a la anterior (Enter lo resuelve el que la monta). Solo presentación.
   import { FILAS_CONTEO, subtotalFila, type TextosConteo } from '../../lib/conteoBilletes'
+  import { escribirComaNumerica } from '../../lib/comaNumerica'
   import { formatearPantalla } from '../../lib/dinero'
 
   let {
@@ -23,6 +24,7 @@
   }
 
   function alTeclear(ev: KeyboardEvent, i: number): void {
+    if (FILAS_CONTEO[i].denominacionCentavos === null) escribirComaNumerica(ev)
     if (ev.altKey || ev.ctrlKey || ev.metaKey || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return
     ev.preventDefault()
     enfocarFila(i + (ev.key === 'ArrowDown' ? 1 : -1))

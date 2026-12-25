@@ -233,6 +233,7 @@
       rotulo={esDevolucion ? 'Importe' : 'Importe de cada uno'}
       class="flex-2"
       inputmode="decimal"
+      importe
       value={mostrar(monto)}
       unidad="$"
       oninput={alEscribirMonto}

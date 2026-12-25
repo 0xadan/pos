@@ -3,8 +3,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   BOTON_CREAR_PRODUCTO, EAN_COCA, LABEL_PRECIO, LABEL_RECIBIDO, MS_HUMANO, ORIGEN, PESTANAS_PESABLE,
-  TITULO_COBRO, TITULO_PRODUCTO_NUEVO, abrirEmparejada, asegurarCocaCola, asegurarProducto, asegurarTurnoAbierto,
-  elegirMedio, escanearConLector, limpiarTicketSiExiste, teclearHumano,
+  TITULO_COBRO, TITULO_PRODUCTO_NUEVO, abrirEmparejada, abrirMas, asegurarCocaCola, asegurarProducto, asegurarTurnoAbierto,
+  dialogoCobroCC, elegirClienteCC, elegirMedio, escanearConLector, limpiarTicketSiExiste, teclearHumano,
 } from './ayudas'
 
 const PLU = 187
@@ -109,4 +109,113 @@ test('cobro: el punto principal separa miles en «Recibió»', async ({ page }) 
   await probarCampo(d, d.getByLabel(LABEL_RECIBIDO))
   await page.keyboard.press('Escape')
   await limpiarTicketSiExiste(page)
+})
+
+// Auditoría 2026-12-25, I3: la misma tecla en las demás ventanas con importes (RF-20, RF-21, RF-27, RF-35, RN-22).
+test('descuento: «2.5» es 2,5 % con cualquiera de los dos puntos; en $ el principal separa miles', async ({ page }) => {
+  await cajaLista(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await page.waitForTimeout(150)
+  await page.keyboard.press('d')
+  const d = page.getByTestId('modal-ajuste')
+  const cuanto = d.getByLabel('Cuánto')
+  await expect(cuanto).toBeFocused()
+  await teclearConNumerico(cuanto, '2.5')
+  await expect(cuanto).toHaveValue('2,5')
+  await cuanto.fill('')
+  await teclearHumano(cuanto, '2.5')
+  await expect(cuanto).toHaveValue('2,5')
+  await expect(aviso(d)).toHaveCount(0)
+  await d.getByRole('radio', { name: '$', exact: true }).click()
+  await probarCampo(d, cuanto, '$')
+  await page.keyboard.press('Escape')
+  await limpiarTicketSiExiste(page)
+})
+
+test('retiro: la coma va donde está el cursor o en lugar de lo elegido', async ({ page }) => {
+  await cajaLista(page)
+  await page.keyboard.press('r')
+  const d = page.getByTestId('modal-movimiento')
+  const importe = d.getByLabel('Importe')
+  await probarCampo(d, importe)
+  await importe.fill('')
+  await teclearConNumerico(importe, '1500.50')
+  await expect(importe).toHaveValue('1.500,50')
+  await importe.fill('150050')
+  await importe.press('ArrowLeft')
+  await importe.press('ArrowLeft')
+  await page.waitForTimeout(150)
+  await teclearConNumerico(importe, '.7')
+  await expect(importe).toHaveValue('1.500,75')
+  await importe.selectText()
+  await page.waitForTimeout(150)
+  await teclearConNumerico(importe, '.5')
+  await expect(importe).toHaveValue('0,5')
+  await page.keyboard.press('Escape')
+})
+
+test('seña, conteo del cierre y total contado: el punto del numérico es la coma', async ({ page }) => {
+  await cajaLista(page)
+  await abrirMas(page, 'sena')
+  const sena = page.getByTestId('modal-sena-envase')
+  await probarCampo(sena, sena.locator('#sena-monto'))
+  await page.keyboard.press('Escape')
+  await expect(sena).toHaveCount(0)
+
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('F2')
+  const contado = page.getByTestId('conteo-contado')
+  await teclearConNumerico(page.getByLabel('Monedas', { exact: true }), '350.50')
+  await expect(contado).toHaveText('$350,50')
+  await page.getByTestId('conteo-modo').click()
+  const total = page.getByLabel('Total contado')
+  await probarCampo(page.getByRole('dialog'), total)
+  await page.keyboard.press('Escape')
+})
+
+test('cobro de cuenta: «1500.50» con el numérico no se cobra como 150.050', async ({ page }) => {
+  await cajaLista(page)
+  const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+  const alta = await page.request.post('/api/clientes', con({ nombre: `Punto CC ${Date.now()}`, limite_centavos: 2_000_000_000 }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  const id = ((await alta.json()) as { cliente: { id: number } }).cliente.id
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  expect((await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: id }))).status()).toBe(200)
+  const total = (await page.getByTestId('ticket-total').innerText()).replace(/[$.]/g, '')
+  const f = await page.request.post('/api/caja/ticket/cobrar', con({ pagos: [{ medio: 'FIADO', monto_centavos: Number(total) * 100 }], imprimir: false }))
+  expect(f.status(), await f.text()).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await page.keyboard.press('Alt+w')
+  const d = dialogoCobroCC(page)
+  await elegirClienteCC(d, id)
+  const monto = d.locator('#cc-monto')
+  await probarCampo(d, monto)
+  // Tecla rápida (como del lector) y después el punto: no deshace lo escrito.
+  await monto.fill('')
+  await monto.press('1', { delay: MS_HUMANO })
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.type('500')
+  await page.waitForTimeout(150)
+  await teclearConNumerico(monto, '.50')
+  await expect(monto).toHaveValue('1.500,50')
+  await probarCampo(d, d.locator('#cc-recibido'))
+  await page.keyboard.press('Escape')
+})
+
+test('ficha del cliente y pago de la agenda: el punto del numérico es la coma', async ({ page }) => {
+  await cajaLista(page)
+  await page.goto('/#/clientes')
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Cliente nuevo' }).click()
+  const c = page.getByTestId('modal-cliente')
+  await probarCampo(c, c.locator('#cli-limite'))
+  await probarCampo(c, c.locator('#cli-saldo-inicial'))
+  await page.keyboard.press('Escape')
+  await expect(c).toHaveCount(0)
+  await page.goto('/#/compras/reposicion/agenda')
+  await page.getByTestId('agenda-anotar').click()
+  const p = page.getByTestId('modal-pago-nuevo')
+  await probarCampo(p, p.getByLabel('Importe'), '$')
 })
