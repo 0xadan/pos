@@ -33,6 +33,8 @@ Un cobro recibido por la cuenta de Mercado Pago (transferencia al CVU o envío a
 
 **Vínculo de un cobro `AFacturar` sin `pago_id` (Dueño delegado).** Un cobro `AFacturar` (o con comprobante) sin `pago_id` sí es candidato de vínculo 1:1 con un pago de venta. Se escribe `pago.id_externo` y `cobro_recibido.pago_id` **sin cambiar el estado** (el trigger `cobro_recibido_inmutable` permite `pago_id` NULL→valor en cualquier estado). `planVenta` salta ese pago, así que la venta no emite otra factura. Esto ajusta la decisión 6 de ADR 0035 (que hablaba solo de `Recibido`/`ARevisar`). La vinculación de un cobro con `pago_id` ya no pasa a `ARevisar` si ya está en `AFacturar`: el trigger lo rechazaría.
 
+La venta unida muestra esa factura y sus notas de crédito como propias: en Ventas, en el listado, al devolver y al corregir la factura. Se imprime al reimprimir el ticket (`Alt+P`) y con «Imprimir factura». El ticket automático no la espera ni la imprime, porque no la pidió esa venta (T-NUE-110, I30).
+
 **Cuenta dada de baja o desconectada.** `CambiarEstadoCuenta` (baja) y `QuitarMP` apagan `facturar_automatico`, igual que la desconexión. Así, al reactivar, no vuelve sola con el `facturar_desde` viejo (RN-23.2).
 
 **CUIT emisor.** El CUIT de la factura se lee de la cuenta al emitir, no al recibir el cobro. Queda abierto (menor F8): si el Dueño cambia el CUIT de una cuenta con facturación activa, la factura sale con el CUIT nuevo. Se decide antes de habilitar la facturación en producción (propuesta, no bloquea esta tarea).
