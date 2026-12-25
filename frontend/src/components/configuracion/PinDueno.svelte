@@ -7,6 +7,7 @@
   import Icono from '../base/Icono.svelte'
   import Panel from '../base/Panel.svelte'
   import { mensajeDe } from './comun'
+  import PinOlvidado from './PinOlvidado.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
@@ -16,6 +17,7 @@
   let nuevo = $state('')
   let repetido = $state('')
   let enviando = $state(false)
+  let olvidado = $state(false)
   let estado = $state('')
   // Validación de la pantalla: debajo de los campos; lo que responde el backend, como aviso.
   let error = $state('')
@@ -88,6 +90,9 @@
       {:else}
         <p class="m-0 text-detalle text-tinta-suave">De 4 a 8 números.</p>
       {/if}
+      <Boton variante="fantasma" tamano="chico" class="-ml-3 self-start" data-testid="pin-olvidado" onclick={() => (olvidado = true)}>¿Olvidaste el PIN?</Boton>
     </form>
   </Panel>
 </SeccionConfig>
+
+{#if olvidado}<PinOlvidado onCerrar={() => (olvidado = false)} />{/if}

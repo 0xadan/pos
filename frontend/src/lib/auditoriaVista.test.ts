@@ -47,6 +47,9 @@ describe('rótulos de acción', () => {
   it('un código sin rótulo sale con guiones a espacios y mayúscula inicial', () => {
     expect(rotuloAccion('ALGO_NUEVO_RARO')).toBe('Algo nuevo raro')
   })
+  it('RF-26 RN-21: el PIN puesto con la frase tiene su nombre (0126)', () => {
+    expect(rotuloAccion('PIN_DUENO_RESTABLECIDO')).toBe('PIN del Dueño restablecido con la frase')
+  })
   it('RF-93 RN-21: las cinco acciones de grupos de precio tienen rótulo propio', () => {
     const grupos = Object.keys(ROTULOS_ACCION).filter((c) => c.startsWith('GRUPO_PRECIO_'))
     expect(grupos.sort()).toEqual(['GRUPO_PRECIO_BORRADO', 'GRUPO_PRECIO_CREADO', 'GRUPO_PRECIO_PRODUCTO_SACADO', 'GRUPO_PRECIO_PRODUCTO_SUMADO', 'GRUPO_PRECIO_RENOMBRADO'])
