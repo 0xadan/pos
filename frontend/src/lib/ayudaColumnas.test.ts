@@ -31,6 +31,9 @@ describe('columnasAyuda con el catálogo real', () => {
   it('entra sin scroll: hasta 13 filas por columna', () => {
     for (const c of cols) expect(c.filas.length, c.titulo).toBeLessThanOrEqual(13)
   })
+  it('F3 dice que también sirve esperando una transferencia (RF-08, propuesta 0128)', () => {
+    expect(cols[1].filas.find((f) => f.acciones[0] === 'enviar_espera')).toMatchObject({ tecla: 'F3', texto: 'Mandar a espera (también esperando una transferencia)' })
+  })
   it('las que comparten texto van en una fila', () => {
     expect(cols[0].filas.find((f) => f.texto === 'Renglón arriba o abajo')).toMatchObject({ tecla: '↑ ↓', acciones: ['linea_anterior', 'linea_siguiente'] })
     expect(cols[4].filas.find((f) => f.texto === 'Pestañas de rápidos')?.tecla).toBe('Alt+1…5')

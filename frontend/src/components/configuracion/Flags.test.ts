@@ -116,3 +116,29 @@ describe('Flags: precio desactualizado (RF-45, HU-15, ConfigOpcionesPrecio)', ()
     expect(htmlPrecios(flags(['fiado_enabled']))).not.toContain('id="flag-precio-dias"')
   })
 })
+
+describe('Flags: aviso de retiro (RF-20, HU-18, propuesta 0135)', () => {
+  const con = (centavos: number, dueno = true) => {
+    const f = flags(['busqueda'], { ...VALORES, efectivo_aviso_retiro_centavos: centavos })
+    f.catalogo.push({ clave: 'efectivo_aviso_retiro_centavos', etapa: 'PC-4', editable: true, aplica: 'instante' })
+    return render(FlagsCaja, { props: { flags: f, duenoVerificado: dueno } }).body
+  }
+
+  it('muestra el monto en pesos y qué cuenta', () => {
+    const h = con(20_000_000)
+    expect(h).toContain('Avisarme cuando en el cajón haya')
+    expect(h.match(/<input[^>]*id="flag-aviso-retiro"[^>]*>/)![0]).toContain('value="200.000"')
+    expect(h).toContain('0 = no avisar. Cuenta también el fondo fijo. Solo lo ves vos, cuando entraste con tu PIN.')
+  })
+
+  it('apagado muestra 0', () => {
+    expect(con(0).match(/<input[^>]*id="flag-aviso-retiro"[^>]*>/)![0]).toContain('value="0"')
+  })
+
+  it('no está si el servidor no mandó la llave, ni mientras no esté el Dueño verificado', () => {
+    expect(render(FlagsCaja, { props: { flags: flags(['busqueda']), duenoVerificado: true } }).body).not.toContain('flag-aviso-retiro')
+    const h = con(20_000_000, false)
+    expect(h).not.toContain('flag-aviso-retiro')
+    expect(h).not.toContain('200.000')
+  })
+})

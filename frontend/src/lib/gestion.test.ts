@@ -3,7 +3,9 @@
 // «Esc» que vuelve primero a la lista. ADR 0028: todo se llega tocando; las teclas son aceleradores.
 import { describe, expect, it } from 'vitest'
 import {
+  cuentaDeComisiones,
   hashControlRedirigido,
+  hrefComisionesCuenta,
   esPantallaGestion,
   gruposNavGestionPara,
   hashAlVolver,
@@ -130,6 +132,15 @@ describe('SECCIONES_CONFIGURACION (T-DIS-10, propuesta 0057)', () => {
     }
   })
 
+  // RN-26 (propuesta 0132): el aviso de «Hoy» abre las comisiones de una cuenta.
+  it('la ruta de las comisiones de una cuenta', () => {
+    const { partes } = partesDeHash(hrefComisionesCuenta(7))
+    expect(seccionConfiguracionDe(partes)).toBe('cuentas-de-cobro')
+    expect(cuentaDeComisiones(partes)).toBe(7)
+    for (const p of [[], ['cuentas-de-cobro'], ['cuentas-de-cobro', '7'], ['cuentas-de-cobro', '0', 'comisiones'], ['cuentas-de-cobro', 'x', 'comisiones'], ['fiado', '7', 'comisiones']]) {
+      expect(cuentaDeComisiones(p)).toBeNull()
+    }
+  })
   it('el enlace viejo #/configuracion/opciones lleva a «Caja y teclas»', () => {
     expect(seccionConfiguracionDe(['opciones'])).toBe('caja-y-teclas')
     expect(seccionConfiguracionDe(partesDeHash(hrefSeccionConfiguracion('opciones')).partes)).toBe('caja-y-teclas')

@@ -2,9 +2,10 @@
 // (RF-08, RN-03, RF-77, CP-05, CP-36; decisiones 6, D1 y D6). El backend es la
 // fuente de verdad: acá solo se decide qué mostrar. T-PC2-03.
 import type { Api } from './api'
-import { receptorAJSON, type ReceptorCobro } from './cobro'
+import { receptorAJSON, type PagoParcialCobro, type ReceptorCobro } from './cobro'
 import type { CuentaCobro } from './cuentasApi'
 import { formatearPantalla } from './dinero'
+import type { VentaTicket } from './ticket'
 import type { MensajeWS } from './ws'
 
 /** Pago de MP que podría ser la transferencia del cobro. Sin datos del pagador (RN-03). */
@@ -424,6 +425,24 @@ export function botonesDe(c: CobroQR): BotonQR[] {
     return c.limitado ? ['cancelar'] : ['cancelar', 'verificar']
   }
   return c.estado === 'Vencido' || c.estado === 'Rechazado' ? ['otro', 'volver'] : []
+}
+
+/**
+ * «Atender a otro mientras llega» (RF-08, propuesta 0128): solo la transferencia por el total del ticket que todavía no
+ * apareció. Con una parte cobrada el ticket no va a espera, y con una parte pendiente el aviso no lo reconocería.
+ */
+export function puedeAtenderAOtro(c: CobroQR | null, restoCentavos: number, pagados: readonly PagoParcialCobro[]): boolean {
+  if (c === null || c.medio !== 'TRANSFERENCIA' || !PENDIENTES.has(c.estado)) return false
+  return c.candidatas.length === 0 && restoCentavos === 0 && !pagados.some((p) => p.pasadoManual !== true)
+}
+
+/**
+ * «Retomar y cobrar» (RF-80) va derecho a buscar la transferencia si el ticket sigue valiendo lo que llegó y la cuenta
+ * busca sola; si no, se abre el cobro de siempre.
+ */
+export function buscaDirecto(v: VentaTicket | null, montoCentavos: number, integrado: boolean, cuenta: CuentaCobro | undefined): boolean {
+  if (v === null || cuenta === undefined || !usaTransferenciaIntegrada(integrado, cuenta)) return false
+  return v.totalFinalCentavos === montoCentavos && !(v.pagosParciales ?? []).some((p) => p.pasadoManual !== true)
 }
 
 export function estadoInicialQR(): EstadoQR {

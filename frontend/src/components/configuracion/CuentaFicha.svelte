@@ -49,6 +49,7 @@
     guardarLlaves,
     recargar,
     abrirComisiones,
+    versionComisiones = 0,
     prueba,
     onPrueba,
     onResultado,
@@ -70,6 +71,8 @@
     guardarLlaves: GuardarSeccion
     recargar: () => Promise<void>
     abrirComisiones: (id: number, origen: HTMLElement) => void
+    /** Cambia al cerrar «Comisiones»: lo que se ve acá se vuelve a pedir. */
+    versionComisiones?: number
     prueba?: Prueba
     onPrueba: (p: Prueba) => void
     /** Resultado de una acción: se muestra arriba de la sección. */
@@ -191,9 +194,13 @@
     if (sinTocar) b.comision = texto
   }
 
+  $effect(() => {
+    void versionComisiones
+    untrack(() => void cargarComision())
+  })
+
   onMount(() => {
     void cargarListas()
-    void cargarComision()
     if (cuenta.activo && cuenta.tieneToken && !esCajero) {
       void rubros().then(
         (r) => (listaRubros = r),

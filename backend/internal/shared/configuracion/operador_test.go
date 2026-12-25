@@ -1,9 +1,10 @@
 package configuracion_test
 
 import (
+	"bytes"
 	"testing"
 
-	"pos/backend/internal/shared/flags"
+	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/usuarios"
@@ -18,9 +19,14 @@ func TestGuardar_ConCajeroOperandoAuditaAlCajero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nuevo := e.flagsCon(func(f *flags.Features) { f.ImpresionModo = "siempre" })
 	e.ctx = operador.Con(e.ctx, operador.Operador{UsuarioID: c.ID, Rol: operador.RolCajero, DispositivoID: 1})
-	if _, err := e.guardar("flags", nuevo, string(pin)); err != nil {
+	// Se guarda lo que leyó el Cajero: sin el monto del aviso de retiro y con su huella (RF-20, T-NUE-130).
+	est, err := e.svc.LeerPara(e.ctx, "flags")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nuevo := bytes.Replace(est.Contenido, []byte(`"impresion_modo":"preguntar"`), []byte(`"impresion_modo":"siempre"`), 1)
+	if _, err := e.svc.Guardar(e.ctx, configuracion.Pedido{Seccion: "flags", Contenido: nuevo, Huella: est.Huella, PIN: pin}); err != nil {
 		t.Fatal(err)
 	}
 	var usuario, autorizo int64

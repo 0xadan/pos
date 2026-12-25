@@ -1,7 +1,9 @@
 // RF-08, RN-03, CP-06, ADR 0002: dos transferencias iguales se distinguen por el final del código del comprobante.
+import type { ComponentProps } from 'svelte'
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
 import type { CandidataTransferencia, CobroQR } from '../lib/cobroQR'
+import type { PagoParcialCobro } from '../lib/cobro'
 import EsperaTransferencia from './EsperaTransferencia.svelte'
 
 const visible = (h: string) =>
@@ -13,14 +15,14 @@ const visible = (h: string) =>
 
 const candidata = (id: number, e2eFin: string): CandidataTransferencia => ({ id, montoCentavos: 530_000, creado: '2026-12-25T14:20:00Z', e2eFin })
 
-function pantalla(datos: Pick<CobroQR, 'candidatas' | 'usadas'>): string {
+function pantalla(datos: Partial<CobroQR>, props: Partial<ComponentProps<typeof EsperaTransferencia>> = {}): string {
   const cobro: CobroQR = {
     ventaId: 1, numero: 1, estado: 'EsperandoPago', cuentaCobroId: 1, montoCentavos: 530_000, venceEn: '2026-12-25T14:30:00Z',
     sinConexion: false, mensaje: '', imprimir: false, revisarPago: false, limitado: false, reintentoEn: null,
     medio: 'TRANSFERENCIA', ventanaHasta: '2026-12-25T14:30:00Z', cuotas: 0, recargoPb: 0, recargoCentavos: 0,
-    requiereAccion: false, cancelacionPendiente: false, ...datos,
+    requiereAccion: false, cancelacionPendiente: false, candidatas: [], ...datos,
   }
-  return render(EsperaTransferencia, { props: { cobro, enviando: false, onAccion: () => {}, onConfirmar: () => {} } }).body
+  return render(EsperaTransferencia, { props: { cobro, enviando: false, onAccion: () => {}, onConfirmar: () => {}, ...props } }).body
 }
 
 describe('EsperaTransferencia', () => {
@@ -38,5 +40,34 @@ describe('EsperaTransferencia', () => {
 
   it('sin el código no dice «termina en»', () => {
     expect(pantalla({ candidatas: [candidata(1001, '')] })).not.toContain('termina en')
+  })
+})
+
+// RF-08 (propuesta 0128, lámina 0128-1).
+describe('Atender a otro mientras llega', () => {
+  const BOTON = 'transf-atender-otro'
+  const con = { onAtenderAOtro: () => {}, teclaAtender: 'F9', avisa: true }
+
+  it('se ofrece mientras no apareció ninguna, con la tecla a la vista y separado de «Cancelar el cobro»', () => {
+    const h = pantalla({}, con)
+    expect(visible(h)).toMatch(/Atender a otro mientras llega\s*F9/)
+    expect(h.indexOf('Cancelar el cobro')).toBeLessThan(h.indexOf(BOTON))
+    expect(visible(h)).toContain('te avisamos cuando llegue la transferencia')
+    expect(visible(pantalla({}, { ...con, avisa: false }))).not.toContain('te avisamos')
+  })
+
+  it('no se ofrece con una transferencia a la vista, en un pago en partes ni terminada', () => {
+    const parte = { medio: 'EFECTIVO', montoCentavos: 100 } as PagoParcialCobro
+    expect(pantalla({ candidatas: [candidata(1001, '')] }, con)).not.toContain(BOTON)
+    expect(pantalla({}, { ...con, restoCentavos: 100 })).not.toContain(BOTON)
+    expect(pantalla({}, { ...con, pagados: [parte] })).not.toContain(BOTON)
+    expect(pantalla({ estado: 'Vencido' }, con)).not.toContain(BOTON)
+    // Una parte que se pasó a mano no se cobró: el ticket puede ir a espera.
+    expect(pantalla({}, { ...con, pagados: [{ ...parte, pasadoManual: true }] })).toContain(BOTON)
+  })
+
+  it('sin internet y con la búsqueda terminada también', () => {
+    expect(pantalla({ sinConexion: true }, con)).toContain(BOTON)
+    expect(pantalla({ ventanaHasta: '2020-01-01T00:00:00Z' }, con)).toContain(BOTON)
   })
 })

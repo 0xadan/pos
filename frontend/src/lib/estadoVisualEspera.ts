@@ -8,7 +8,7 @@ export type TonoEspera = 'espera' | 'aviso' | 'error'
 export interface VisualEspera {
   tono: TonoEspera
   titulo: string
-  /** Texto bajo el título; si hay `destacado` (alias o CVU), va pegado al final. */
+  /** Texto bajo el título; si hay `destacado` (alias o CVU), va pegado al final y lleva el punto. */
   texto: string
   destacado: string
 }
@@ -77,7 +77,7 @@ export function estadoVisualEspera(c: CobroQR, ahoraMs: number, destino: Destino
   }
   if (ventanaTerminada(c, ahoraMs)) return ver('aviso', 'No apareció', 'Si ya la mandó, miralo en su celular y cargala a mano.')
   const cuenta = destino.alias || destino.cvu
-  return cuenta ? ver('espera', 'Todavía no llegó', 'Que transfiera a ', cuenta) : ver('espera', 'Todavía no llegó', 'Que transfiera el monto exacto.')
+  return cuenta ? ver('espera', 'Todavía no llegó', 'Que transfiera el monto exacto a ', cuenta) : ver('espera', 'Todavía no llegó', 'Que transfiera el monto exacto.')
 }
 
 /** Texto de cada botón de la espera, como el lienzo. */

@@ -1,4 +1,4 @@
--- 0121_compra_pedido_cambio: cambiar el pedido al que quedó unida una compra (T-NUE-138, RF-90, RN-21, CP-97, ADR 0129).
+-- 0122_compra_pedido_cambio: cambiar el pedido al que quedó unida una compra (T-NUE-138, RF-90, RN-21, CP-97, ADR 0129).
 -- 1) compra_pedido_cambio: solo agregado; la compra no se toca (compra_sin_update) y vale el último cambio.
 -- 2) compra_pedido_vigente: la única definición de a qué pedido corresponde hoy una compra. compra.pedido_id queda
 --    como el elegido al cargarla: solo lo usa la repetición del alta.

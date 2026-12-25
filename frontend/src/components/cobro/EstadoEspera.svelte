@@ -30,12 +30,14 @@
     /** Píldora con la cuenta regresiva o la ventana. */
     linea?: Snippet
     botones: { id: string; texto: string }[]
+    /** Los botones van debajo de la tarjeta, con «cargar a mano» a la derecha (lámina 0128-1), y no adentro. */
+    accionesAbajo?: boolean
     enviando: boolean
     onBoton: (id: string) => void
   }
   const {
     visual, iconoMedio, deTiempo = false, idDestacado, mensaje, idMensaje, mensajeRedundante = false, error = null, detalle, lista,
-    encabezado, linea, botones, enviando, onBoton,
+    encabezado, linea, botones, accionesAbajo = false, enviando, onBoton,
   }: Props = $props()
 
   const conProblema = $derived(visual.tono !== 'espera')
@@ -53,7 +55,7 @@
       {/if}
       {#each botones as b (b.id)}
         <Boton
-          class="h-8! {lista && b.id === 'manual' ? 'ml-auto' : ''}"
+          class="h-8! {(lista || accionesAbajo) && b.id === 'manual' ? 'ml-auto' : ''}"
           icono={b.id === 'manual' ? 'candado' : undefined}
           sinFoco
           disabled={enviando}
@@ -73,7 +75,7 @@
 {/snippet}
 
 {#snippet texto()}
-  <span data-testid="estado-espera-texto">{visual.texto}{#if visual.destacado}<b class="text-tinta" data-testid={idDestacado}>{visual.destacado}</b>{/if}</span>
+  <span data-testid="estado-espera-texto">{visual.texto}{#if visual.destacado}<b class="text-tinta" data-testid={idDestacado}>{visual.destacado}</b>.{/if}</span>
 {/snippet}
 
 {#if conProblema}
@@ -108,9 +110,10 @@
       <h3 class="m-0 text-titular font-bold tracking-[-0.01em]" data-testid="estado-espera-titulo">{visual.titulo}</h3>
       <p class="m-0 text-control text-tinta-suave tabular-nums">{@render detalle?.()}{@render texto()}</p>
       {@render estadoMensaje()}
-      <div class="mt-0.5 empty:hidden">{@render acciones()}</div>
+      {#if !accionesAbajo}<div class="mt-0.5 empty:hidden">{@render acciones()}</div>{/if}
     </div>
   </div>
+  {#if accionesAbajo}{@render acciones()}{/if}
 {/if}
 
 {#if error && error !== mensaje}

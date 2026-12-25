@@ -12,10 +12,11 @@ import {
   ordenarHistorial,
   ordenarVigentes,
   parsearComision,
+  textoInformada,
   textoMedio,
   textoPb,
 } from './comisiones'
-import type { Comision } from './comisionesApi'
+import type { Comision, ComisionInformada } from './comisionesApi'
 
 const ok = (pb: number) => ({ tipo: 'ok', pb })
 const RANGO = { tipo: 'error', mensaje: 'La comisión va de 0 % a 100 %.' }
@@ -120,6 +121,26 @@ describe('motivoPin (condición 2)', () => {
   it('dice cuenta, medio, porcentaje y fecha', () => {
     expect(motivoPin('Almacén MP', 'QR', null, 99, null)).toEqual({ para: '', que: 'Guardar 0,99 % para QR en Almacén MP desde hoy.' })
     expect(motivoPin('Almacén MP', 'TARJETA', 6, 2250, '2026-12-05').que).toBe('Guardar 22,5 % para Tarjeta, 6 cuotas en Almacén MP desde 05/12/2026.')
+  })
+})
+
+// RN-26, CP-92 (propuesta 0132): el bloque de arriba de la lista.
+describe('textoInformada', () => {
+  const qr: ComisionInformada = { medio: 'QR', cuotas: null, pagos: 23, montoCentavos: 23000000, comisionCentavos: 276000, promedioPb: 120, cargadaPb: 80, desde: '2026-12-07T12:00:00.000Z', avisar: true }
+  it('dice el promedio, lo cargado y de dónde sale', () => {
+    expect(textoInformada(qr)).toEqual({
+      titulo: 'En QR te cobran 1,2 % y tenés cargado 0,8 %.',
+      detalle: 'Son 23 pagos desde el 07/12/2026: $230.000 cobrados y $2.760 descontados.',
+    })
+  })
+  it('sin comisión cargada', () => {
+    expect(textoInformada({ ...qr, medio: 'TRANSFERENCIA', cargadaPb: null }).titulo).toBe('En transferencia te cobran 1,2 % y no tenés cargada la comisión.')
+  })
+  it('en tarjeta dice las cuotas y recuerda el recargo', () => {
+    const t = textoInformada({ ...qr, medio: 'TARJETA', cuotas: 6 })
+    expect(t.titulo).toBe('En tarjeta en 6 cuotas te cobran 1,2 % y tenés cargado 0,8 %.')
+    expect(t.detalle).toMatch(/ Revisá también el recargo por cuotas\.$/)
+    expect(textoInformada({ ...qr, medio: 'TARJETA' }).titulo).toContain('En tarjeta en 1 pago te cobran')
   })
 })
 

@@ -5,6 +5,7 @@ package permisos
 var Vedadas = map[string]bool{
 	"POST /api/clientes/{id}/baja":                           true, // lienzo L-Sin-turno: la baja de un cliente es solo del Dueño
 	"GET /api/caja/cierres/{id}/resumen-diario":              true, // RF-58, T-NUE-23: «Solo el Dueño»
+	"GET /api/caja/turno/aviso-retiro":                       true, // RF-20, T-NUE-130: el Cajero cuenta sin pistas
 	"POST /api/ia/categorizacion/sugerir":                    true, // RF-62: consume el cupo de la IA y lee el catálogo
 	"POST /api/ia/categorizacion/sugerir-filas":              true,
 	"POST /api/etiquetas/modelos/validar":                    true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)

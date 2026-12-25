@@ -15,6 +15,11 @@ describe('avisosParaCaja', () => {
   it('saca lo que falta cargar del tope', () => {
     expect(avisosParaCaja([av('FACTURADO_AFUERA_SIN_CARGAR'), av('TOPE_ANUAL_ALTO'), av('TOPE_SIN_CARGAR')]).map((a) => a.codigo)).toEqual(['TOPE_ANUAL_ALTO'])
   })
+  // RF-75, RN-26 (propuesta 0132): solo en «Hoy» y solo para el Dueño.
+  it('saca la comisión distinta de la cargada, en la caja y en el Cierre Z', () => {
+    expect(avisosParaCaja([av('COMISION_DISTINTA'), av('TOPE_ANUAL_ALTO')]).map((a) => a.codigo)).toEqual(['TOPE_ANUAL_ALTO'])
+    expect(avisosParaCierre([av('COMISION_DISTINTA'), av('TOPE_ANUAL_ALTO')]).map((a) => a.codigo)).toEqual(['TOPE_ANUAL_ALTO'])
+  })
   it('no muta la entrada y devuelve [] si solo hay facturas trabadas', () => {
     const entrada = [av('PENDIENTE_CAE')]
     expect(avisosParaCaja(entrada)).toEqual([])

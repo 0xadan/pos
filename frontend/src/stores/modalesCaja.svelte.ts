@@ -58,6 +58,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
 
   // Aviso de caja: «La caja ya está abierta.» (T-PC1-09) o «Todavía no está disponible.» (T-PC1-11).
   let avisoCaja: string | null = $state(null)
+  // Una buena noticia (azul). Va como `avisoCaja`, así la cierra todo lo que ya cierra ese aviso; vale mientras siga siendo él.
+  let avisoBueno: { titulo: string; texto: string } | null = $state(null)
   let avisoLector: { texto: string; marca: number } | null = $state(null)
   let marcaAviso = 0
   let ultimaVentaAviso = $state<AvisoVentaCobrada | null>(null)
@@ -89,6 +91,11 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   })
   const abierto = $derived(hayModalAbierto(estado))
   const tipo = $derived(tipoModalCaja(estado))
+
+  function avisarBien(aviso: { titulo: string; texto: string }): void {
+    avisoBueno = aviso
+    avisoCaja = `${aviso.titulo} ${aviso.texto}`
+  }
 
   function mostrarAvisoLector(texto: string): void {
     avisoLector = { texto, marca: ++marcaAviso }
@@ -283,6 +290,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     set operandoDevoluciones(v: boolean) { operandoDevoluciones = v },
     get avisoCaja() { return avisoCaja },
     set avisoCaja(v: string | null) { avisoCaja = v },
+    get avisoBueno() { return avisoBueno !== null && avisoCaja === `${avisoBueno.titulo} ${avisoBueno.texto}` ? avisoBueno : null },
+    avisarBien,
     get avisoLector() { return avisoLector },
     set avisoLector(v: { texto: string; marca: number } | null) { avisoLector = v },
     get ultimaVentaAviso() { return ultimaVentaAviso },

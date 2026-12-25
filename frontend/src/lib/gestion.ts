@@ -196,6 +196,16 @@ export function hrefSeccionConfiguracion(id: PantallaConfiguracion | 'opciones')
   return hrefGestion('configuracion', id)
 }
 
+/** Cuentas de cobro con las comisiones de esa cuenta abiertas (RN-26): ahí lleva el aviso de «Hoy». */
+export function hrefComisionesCuenta(cuentaId: number): string {
+  return hrefGestion('configuracion', 'cuentas-de-cobro', cuentaId, 'comisiones')
+}
+
+/** La cuenta de `hrefComisionesCuenta`, o null en cualquier otra ruta. */
+export function cuentaDeComisiones(partes: readonly string[]): number | null {
+  return partes[0] === 'cuentas-de-cobro' && partes[2] === 'comisiones' && /^[1-9]\d*$/.test(partes[1]) ? Number(partes[1]) : null
+}
+
 /** Rol del operador para la gestión; null = todavía no cargó (se ve todo, el backend igual valida). */
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 

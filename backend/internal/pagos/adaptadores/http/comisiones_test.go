@@ -8,8 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
+
+	"pos/backend/internal/shared/db"
 )
 
 type comisionJSON struct {
@@ -121,5 +124,35 @@ func TestComisiones_HTTP(t *testing.T) {
 	a.post(ruta+"/baja", fmt.Sprintf(`{"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
 	if got := a.post(url, fmt.Sprintf(`{"medio":"QR","comision_pb":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusConflict).codigoError(t); got != "cuenta_inactiva" {
 		t.Errorf("cuenta de baja = %s", got)
+	}
+}
+
+// CP-92, RN-26 (T-NUE-132): el GET trae lo que informa Mercado Pago por medio, y el POST de siempre lo apaga.
+func TestComisiones_InformadasHTTP(t *testing.T) {
+	a := nuevaAPIPagos(t)
+	ruta, _ := cuentaDePrueba(a)
+	url := ruta + "/comisiones"
+	if !strings.Contains(string(a.get(url).quiere(t, http.StatusOK).cuerpo), `"informadas":[]`) {
+		t.Error("informadas tiene que ser [] y no null")
+	}
+	a.post(url, fmt.Sprintf(`{"medio":"QR","comision_pb":80,"pin":%q}`, pinPrueba)).quiere(t, http.StatusCreated)
+	for i := range 23 {
+		if _, err := a.base.Escritor().ExecContext(t.Context(), `INSERT INTO comision_informada
+			(cuenta_cobro_id, id_externo, medio, monto_centavos, comision_centavos, fecha_pago, created_at)
+			SELECT id, ?, 'QR', 1000000, 12000, ?, ? FROM cuenta_cobro`,
+			fmt.Sprintf("mp:%d", i+1), db.Fecha(fechaRef), db.Fecha(fechaRef)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var lista struct {
+		Informadas []map[string]any `json:"informadas"`
+	}
+	if err := json.Unmarshal(a.get(url).quiere(t, http.StatusOK).cuerpo, &lista); err != nil || len(lista.Informadas) != 1 {
+		t.Fatalf("informadas = %+v, %v", lista, err)
+	}
+	quiero := map[string]any{"medio": "QR", "cuotas": nil, "pagos": 23.0, "monto_centavos": 23_000_000.0, "comision_centavos": 276_000.0,
+		"promedio_pb": 120.0, "cargada_pb": 80.0, "desde": db.Fecha(fechaRef), "avisar": true}
+	if !reflect.DeepEqual(lista.Informadas[0], quiero) {
+		t.Errorf("informada = %v; quiero %v", lista.Informadas[0], quiero)
 	}
 }

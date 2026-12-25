@@ -325,6 +325,9 @@ export function crearEstadoCobrosRecibidos(
     estado.avisosTicket = estado.avisosTicket.filter((x) => x !== id)
   }
 
+  /** La cuenta tiene «Ver cobros» prendido: la caja avisa cuando entra una transferencia. */
+  const avisaCuenta = (id: number | undefined): boolean => estado.cuentas.some((c) => c.cuentaCobroId === id && c.verCobros)
+
   function fijarModalCobroAbierto(abierto: boolean): void {
     estado.modalCobroAbierto = abierto
   }
@@ -360,6 +363,7 @@ export function crearEstadoCobrosRecibidos(
     releerTrasCobro,
     marcarVistos,
     cerrarAvisoTicket,
+    avisaCuenta,
     alMensajeWS,
     fijarModalCobroAbierto,
     limpiar,

@@ -83,6 +83,7 @@ func (s *Servicio) BuscarTransferencias(ctx context.Context, i dominio.IntentoCo
 	if err != nil {
 		return nil, err
 	}
+	s.anotarComisionesVistas(ctx, i.CuentaCobroID, userID, pagos)
 	validos := make([]dominio.PagoMP, 0, len(pagos))
 	for _, p := range pagos {
 		if dominio.EsTransferenciaCVU(p, userID) || dominio.EsEnvioMP(p, userID) {

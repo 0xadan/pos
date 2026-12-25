@@ -17,6 +17,7 @@ function armar(estado: number, cuerpo: unknown) {
 
 // Misma forma que `comisionSalida` (backend/.../http/comisiones.go).
 const FILA = { id: 5, medio: 'TARJETA', cuotas: 6, comision_pb: 2250, vigente_desde: '2026-12-01T03:00:00Z', usuario_id: 1, created_at: '2026-11-28T13:14:00Z' }
+const INFORMADA = { medio: 'QR', cuotas: null, pagos: 23, monto_centavos: 23000000, comision_centavos: 276000, promedio_pb: 120, cargada_pb: 80, desde: '2026-12-07T12:00:00.000Z', avisar: true }
 const FILA_QR = { id: 6, medio: 'QR', cuotas: null, comision_pb: 99, vigente_desde: '2026-12-01T03:00:00Z', usuario_id: 1, created_at: '2026-11-28T13:15:00Z' }
 
 describe('comisiones por cuenta', () => {
@@ -27,9 +28,16 @@ describe('comisiones por cuenta', () => {
     expect(r.vigentes).toEqual([{ id: 6, medio: 'QR', cuotas: null, comisionPb: 99, vigenteDesde: '2026-12-01T03:00:00Z', usuarioId: 1, createdAt: '2026-11-28T13:15:00Z' }])
     expect(r.historial[0]).toEqual({ id: 5, medio: 'TARJETA', cuotas: 6, comisionPb: 2250, vigenteDesde: '2026-12-01T03:00:00Z', usuarioId: 1, createdAt: '2026-11-28T13:14:00Z' })
   })
+  // RN-26, CP-92: lo que informa Mercado Pago.
+  it('las informadas se mapean enteras', async () => {
+    const { c } = armar(200, { vigentes: [], historial: [], informadas: [INFORMADA, { ...INFORMADA, medio: 'TARJETA', cuotas: 6, cargada_pb: null, avisar: false }] })
+    const { informadas } = await c.listar(7)
+    expect(informadas[0]).toEqual({ medio: 'QR', cuotas: null, pagos: 23, montoCentavos: 23000000, comisionCentavos: 276000, promedioPb: 120, cargadaPb: 80, desde: '2026-12-07T12:00:00.000Z', avisar: true })
+    expect(informadas[1]).toMatchObject({ medio: 'TARJETA', cuotas: 6, cargadaPb: null, avisar: false })
+  })
   it('listas nulas dan vacías', async () => {
     const { c } = armar(200, { vigentes: null, historial: null })
-    expect(await c.listar(7)).toEqual({ vigentes: [], historial: [] })
+    expect(await c.listar(7)).toEqual({ vigentes: [], historial: [], informadas: [] })
   })
   it('POST exacto: QR con 99', async () => {
     const { c, llamada } = armar(201, FILA_QR)
