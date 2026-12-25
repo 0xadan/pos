@@ -161,6 +161,11 @@
   const deudoresFiltrados = $derived(filtrarDeudoresCC(deudores, textoBuscar))
   const montoCentavos = $derived(centavosDeEntradaCC(entradaMonto))
   const recibidoCentavos = $derived(centavosDeEntradaCC(entradaRecibido))
+  const sobranteCentavos = $derived(montoCentavos !== null && deudorSeleccionado !== null ? Math.max(0, montoCentavos - deudorSeleccionado.cliente.saldoCentavos) : 0)
+  // Pagar más que la deuda pide un segundo paso; vale para ese cliente y ese monto. `desde` descarta el doble toque.
+  const ESPERA_A_FAVOR_MS = 500
+  let aFavorAvisado = $state.raw<{ clienteId: string; montoCentavos: number; desde: number } | null>(null)
+  const avisoAFavor = $derived(sobranteCentavos > 0 && aFavorAvisado?.clienteId === clienteIdStr && aFavorAvisado.montoCentavos === montoCentavos)
   const totalTexto = $derived(montoCentavos !== null && montoCentavos > 0 ? formatearPantalla(montoCentavos) : '$0')
 
   const vueltoTexto = $derived(vueltoTextoCC(montoCentavos, recibidoCentavos))
@@ -215,6 +220,13 @@
     error = null
   }
 
+  /** El monto viene puesto: queda todo elegido para que lo que se teclee lo reemplace y no se le pegue atrás. */
+  async function enfocarMonto(): Promise<void> {
+    await tick()
+    campoMonto?.focus()
+    campoMonto?.select()
+  }
+
   function abrirBuscador(): void {
     if (buscando) {
       cerrarBuscador()
@@ -228,7 +240,7 @@
   function cerrarBuscador(): void {
     buscando = false
     textoBuscar = ''
-    queueMicrotask(() => campoMonto?.focus())
+    void enfocarMonto()
   }
 
   /** Esc / Alt+V con el buscador abierto: cierra solo el buscador (true); sin buscador, false y la caja cierra el cobro. */
@@ -384,7 +396,7 @@
       ? (flujo.hayPendiente(clientePreseleccionadoId) ? clientePreseleccionadoId : null)
       : flujo.primerClienteConPendiente()
     if (pendienteDe !== null) void flujo.revisar(pendienteDe)
-    void cargarDeudores().then(() => campoMonto?.focus())
+    void cargarDeudores().then(enfocarMonto)
     void clientesApi
       .obtenerFeatures()
       .then((f) => {
@@ -433,7 +445,7 @@
     const e = esperando
     if (e === habiaEspera) return
     habiaEspera = e
-    void tick().then(() => (!e && campoMonto?.isConnected ? campoMonto : dialogo)?.focus())
+    void tick().then(() => (!e && campoMonto?.isConnected ? enfocarMonto() : dialogo?.focus()))
   })
   const cuentaEspera = $derived(cuentas.find((c) => c.id === transferencia.espera?.cuentaCobroId) ?? null)
 
@@ -441,7 +453,7 @@
     if (deudorSeleccionado === null) return
     entradaMonto = entradaDeCentavosCC(deudorSeleccionado.cliente.saldoCentavos)
     error = null
-    campoMonto?.focus()
+    void enfocarMonto()
   }
 
   /** «Mercado Pago · Local · CUIT 27-18456789-3». */
@@ -550,7 +562,13 @@
     }
 
     error = null
-    const aFavor = montoCentavos > deudorSeleccionado.cliente.saldoCentavos
+    const aFavor = sobranteCentavos > 0
+    if (aFavor && !avisoAFavor) {
+      audio.error()
+      aFavorAvisado = { clienteId: clienteIdStr, montoCentavos, desde: performance.now() }
+      return
+    }
+    if (aFavor && performance.now() - (aFavorAvisado?.desde ?? 0) < ESPERA_A_FAVOR_MS) return
     if (esperaSola) {
       await transferencia.iniciar(deudorSeleccionado.cliente.id, {
         montoCentavos,
@@ -636,7 +654,7 @@
   {:else if cargando}
     <p class="m-0 text-control text-tinta-suave">Cargando clientes con deuda…</p>
   {:else if fallaCarga && deudores.length === 0}
-    <Aviso tipo="error" rol="alert" titulo={error ?? 'No se pudo cargar los clientes con deuda.'} testid="cc-error-carga" accion={{ texto: 'Reintentar', onclick: () => void cargarDeudores().then(() => campoMonto?.focus()) }} />
+    <Aviso tipo="error" rol="alert" titulo={error ?? 'No se pudo cargar los clientes con deuda.'} testid="cc-error-carga" accion={{ texto: 'Reintentar', onclick: () => void cargarDeudores().then(enfocarMonto) }} />
   {:else if deudores.length === 0}
     <p class="m-0 text-control text-tinta-suave">No hay clientes con saldo pendiente.</p>
     {#if error}
@@ -813,6 +831,9 @@
               <p class="m-0 text-detalle text-tinta-suave">Pedí DNI, CUIT o CUIL del cliente.</p>
             {/if}
           </fieldset>
+        {/if}
+        {#if avisoAFavor}
+          <Aviso tipo="atencion" rol="alert" titulo="Queda a favor {formatearPantalla(sobranteCentavos)}." texto="Paga más de lo que debe. Si está bien, confirmá otra vez." testid="cc-aviso-a-favor" />
         {/if}
         {#if error ?? transferencia.error}
           <Aviso tipo="error" rol="alert" titulo={error ?? transferencia.error ?? ''} />

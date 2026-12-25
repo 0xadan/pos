@@ -167,3 +167,70 @@ test('cobro-cc-diseno: una lectura en «Cuánto paga» y en la nota no los ensuc
   await expect(d).toBeVisible()
   expect(cobros).toEqual([])
 })
+
+// B1 (auditoría 2026-12-25), RF-21: con teclado real y no con fill(), que reemplaza el texto y tapa el error.
+test('cobro-cc-diseno: lo que se teclea reemplaza el monto que viene puesto', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  const sufijo = Date.now()
+  const idA = await clienteConDeuda(page, `Ana Teclas ${sufijo}`, 4)
+  const idB = await clienteConDeuda(page, `Beto Teclas ${sufijo}`, 2)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await page.keyboard.press('Alt+w')
+  const d = dialogoCobroCC(page)
+  const monto = d.getByLabel(LABEL_PAGA_AHORA)
+  const teclear = async (texto: string, queda: string): Promise<void> => {
+    await expect(monto).toBeFocused()
+    await page.waitForTimeout(200)
+    await page.keyboard.type(texto, { delay: 90 })
+    await expect(monto).toHaveValue(queda)
+  }
+  // Al abrir, sin tocar nada.
+  await expect(monto).not.toHaveValue('')
+  await teclear('700', '700')
+  // Al cambiar de cliente.
+  await elegirClienteCC(d, idB)
+  await expect(monto).toHaveValue('2.469')
+  await teclear('800', '800')
+  await elegirClienteCC(d, idA)
+  await expect(monto).toHaveValue('4.938')
+  await teclear('900', '900')
+  // Con «Todo», con el campo ya enfocado.
+  await d.getByTestId('cc-todo').click()
+  await expect(monto).toHaveValue('4.938')
+  await teclear('600', '600')
+  // Al volver del buscador.
+  await d.getByTestId('cc-cambiar').click()
+  await expect(d.getByLabel('Buscar cliente')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await teclear('500', '500')
+  await page.keyboard.press('Enter')
+  await expect(d.getByTestId('cobro-cc-panel')).toContainText('pagó $500')
+})
+
+test('cobro-cc-diseno: si paga más de lo que debe, pide confirmar antes de dejarlo a favor', async ({ page }) => {
+  const { d } = await abrir(page, { width: 1366, height: 768 })
+  const cobros: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname.startsWith('/api/clientes/')) cobros.push(r.url())
+  })
+  const monto = d.getByLabel(LABEL_PAGA_AHORA)
+  const aviso = d.getByTestId('cc-aviso-a-favor')
+  await monto.fill('3000')
+  // Un doble toque no cuenta como confirmación.
+  await d.getByTestId(TESTID_COBRAR_CC).dblclick()
+  await expect(aviso).toContainText('Queda a favor $1.765,50')
+  await page.waitForTimeout(600)
+  expect(cobros).toEqual([])
+  // Con otro monto se vuelve a preguntar.
+  await monto.fill('2000')
+  await expect(aviso).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(aviso).toContainText('Queda a favor $765,50')
+  await page.waitForTimeout(600)
+  expect(cobros).toEqual([])
+  await page.keyboard.press('Enter')
+  await expect(d.getByTestId('cobro-cc-panel')).toContainText('pagó $2.000')
+  expect(cobros).toHaveLength(1)
+})
