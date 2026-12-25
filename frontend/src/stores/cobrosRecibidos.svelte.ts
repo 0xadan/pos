@@ -42,6 +42,8 @@ function guardarIds(clave: string, ids: readonly number[]): void {
   }
 }
 const LIMITE_LISTADO = 200
+// Un mismo cobro puede avisar dos veces (la respuesta y el /ws): se junta en una sola lectura.
+const PAUSA_TRAS_COBRO_MS = 300
 // «Facturar» solo deja el pedido: el worker fiscal cambia el cobro un instante después. Se relee hasta verlo.
 const PEDIDA_CADA_MS = 1_500
 const PEDIDA_TOPE_MS = 30_000
@@ -150,6 +152,22 @@ export function crearEstadoCobrosRecibidos(
     }, CIERRE_CADA_MS)
   }
 
+  let timerCobro: ReturnType<typeof setTimeout> | null = null
+  function frenarCobro(): void {
+    if (timerCobro !== null) clearTimeout(timerCobro)
+    timerCobro = null
+  }
+
+  /** Un cobro de la caja o de una cuenta pudo usar uno de la lista: la relee, salvo que no haya nada que pueda cambiar. */
+  function releerTrasCobro(): void {
+    const sinResolver = estado.cobros.some((c) => c.pagoId === null && (c.estado === 'Recibido' || c.estado === 'ARevisar'))
+    if (estado.cargado && estado.cuentas.length === 0 && !sinResolver) return
+    timerCobro ??= setTimeout(() => {
+      timerCobro = null
+      void cargar()
+    }, PAUSA_TRAS_COBRO_MS)
+  }
+
   function marcarVistos(ids: readonly number[]): void {
     const nuevos = ids.filter((id) => !estado.vistos.includes(id))
     if (nuevos.length === 0) return
@@ -248,7 +266,7 @@ export function crearEstadoCobrosRecibidos(
 
     // Un cobro de la caja aprobado pudo usar uno de la lista: el backend no avisa ese cambio aparte.
     if (m.tipo === 'cobro_qr') {
-      if (datos.estado === 'Aprobado') void cargar()
+      if (datos.estado === 'Aprobado') releerTrasCobro()
       return
     }
 
@@ -317,6 +335,7 @@ export function crearEstadoCobrosRecibidos(
     limpiarTimer()
     frenarPedidas()
     frenarCierre()
+    frenarCobro()
     estado.cobros = []
     estado.cuentas = []
     estado.resaltados = []
@@ -338,6 +357,7 @@ export function crearEstadoCobrosRecibidos(
     actualizar,
     seguirFactura,
     releerTrasCierre,
+    releerTrasCobro,
     marcarVistos,
     cerrarAvisoTicket,
     alMensajeWS,

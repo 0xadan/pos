@@ -200,4 +200,37 @@ describe('cobrosRecibidos: vistos con muchos pendientes', () => {
     e.marcarVistos(ids)
     expect(ids.filter((id) => !e.estado.vistos.includes(id))).toEqual([])
   })
+
+  it('tras un cobro relee una sola vez aunque avisen dos, y no relee si no hay nada que mirar', async () => {
+    vi.useFakeTimers()
+    try {
+      const cuenta = { cuentaCobroId: 1, verCobros: true } as never
+      const listar = vi
+        .fn<ClienteCobrosRecibidos['listar']>()
+        .mockResolvedValueOnce({ cobros: [], cuentas: [cuenta] })
+        .mockResolvedValueOnce({ cobros: [COBRO], cuentas: [] })
+        .mockResolvedValue({ cobros: [{ ...COBRO, estado: 'NoEsVenta' }], cuentas: [] })
+      const s = crearEstadoCobrosRecibidos(cliente(listar), audio)
+      const cobrar = async () => {
+        s.releerTrasCobro()
+        s.alMensajeWS({ tipo: 'cobro_qr', datos: { venta_id: 3, estado: 'Aprobado' } })
+        await vi.advanceTimersByTimeAsync(5_000)
+      }
+      await cobrar() // todavía no se leyó
+      expect(listar).toHaveBeenCalledTimes(1)
+      await cobrar() // hay una cuenta con «Ver los cobros»
+      expect(listar).toHaveBeenCalledTimes(2)
+      await cobrar() // ya no, pero queda uno sin resolver
+      expect(listar).toHaveBeenCalledTimes(3)
+      await cobrar()
+      expect(listar).toHaveBeenCalledTimes(3)
+      s.limpiar()
+      s.releerTrasCobro()
+      s.limpiar()
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(listar).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

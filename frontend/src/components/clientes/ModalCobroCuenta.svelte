@@ -70,7 +70,7 @@
   clientePreseleccionadoId={cliente.id}
   clienteFijo
   onCobrado={(r) => {
-    void cobrosRecibidos.cargar() // el pago pudo usar un cobro recibido: el número del menú baja
+    cobrosRecibidos.releerTrasCobro() // el pago pudo usar un cobro recibido: el número del menú baja
     alCobrar(r)
   }}
   onEnviandoChange={(v) => (operando = v)}

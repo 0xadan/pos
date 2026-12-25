@@ -201,7 +201,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     let res = await ticket.cobrar(pedido)
     if (res === null && ticket.estado.codigoError === 'pin_requerido') res = await cobrarConPin(pedido)
     if (res === null) return false
-    void cobrosRecibidos.cargar() // el cobro pudo usar uno recibido o cerrar el ticket que esperaba
+    cobrosRecibidos.releerTrasCobro() // el cobro pudo usar uno recibido o cerrar el ticket que esperaba
     deps.fijarVentaAviso({
       numeroTicket: res.venta.numeroTicket,
       totalCentavos: res.venta.totalFinalCentavos || totalPrevio,

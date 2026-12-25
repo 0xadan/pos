@@ -268,7 +268,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
 
   /** Alt+W cobró una cuenta: refresca el ticket si es de ese cliente y avisa si quedó anotado. */
   async function alCobrarCC(res: { cliente: { id: number }; pago: { medio: string } }): Promise<void> {
-    void cobrosRecibidos.cargar()
+    cobrosRecibidos.releerTrasCobro()
     await ticket.refrescarSiCliente(res.cliente.id)
     const aviso = avisoCobroCCAnotado(res.pago.medio)
     if (aviso !== null) modales.avisoCaja = aviso
