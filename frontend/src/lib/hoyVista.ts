@@ -73,16 +73,17 @@ function textoQuedan(i: ItemReposicion): string {
   return `${singular ? 'Queda' : 'Quedan'} ${t}`
 }
 
-/** Lo que más urge reponer: con stock conocido, lo que menos queda; sin él, lo que más se vendió. Total y primeros `n`. */
+/** Lo que más urge reponer: lo anotado con «Se acabó»; con stock conocido, lo que menos queda; sin él, lo que más se vendió. Total y primeros `n`. */
 export function paraReponer(r: Reposicion, n = 5): { total: number; filas: FilaReponer[]; principal: { nombre: string; cantidad: number } | null } {
   const todos = [
     ...r.grupos.flatMap((g) => g.items.map((i) => ({ i, proveedor: g.proveedorNombre }))),
     ...r.sinProveedor.map((i) => ({ i, proveedor: 'Sin proveedor' })),
   ]
   const orden = (x: { i: ItemReposicion }): number => (x.i.stockMilesimas == null ? Number.MAX_SAFE_INTEGER : x.i.stockMilesimas)
-  // Primero lo que ya está en el aviso de stock bajo.
+  // Primero lo anotado con «Se acabó» (RF-18) y después lo que ya está en el aviso de stock bajo.
+  const anotado = (x: { i: ItemReposicion }): boolean => x.i.anotado != null
   const bajo = (x: { i: ItemReposicion }): boolean => x.i.stockMilesimas != null && x.i.stockAvisoMilesimas != null && x.i.stockMilesimas <= x.i.stockAvisoMilesimas
-  todos.sort((a, b) => Number(bajo(b)) - Number(bajo(a)) || orden(a) - orden(b) || b.i.vendidoMilesimas - a.i.vendidoMilesimas)
+  todos.sort((a, b) => Number(anotado(b)) - Number(anotado(a)) || Number(bajo(b)) - Number(bajo(a)) || orden(a) - orden(b) || b.i.vendidoMilesimas - a.i.vendidoMilesimas)
   const mayor = [...r.grupos].sort((a, b) => b.items.length - a.items.length)[0]
   return {
     total: todos.length,

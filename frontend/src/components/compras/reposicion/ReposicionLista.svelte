@@ -2,14 +2,17 @@
   // Reposición (lámina Q-Reposicion; RF-18, HU-14). A la izquierda los proveedores con cuántos productos hay que pedirles;
   // a la derecha, los del elegido: qué se vendió, cuánto queda, el mínimo y cuánto pedir (en packs cuando entra justo).
   // El backend calcula lo sugerido; acá se marca, se corrige y se arma el borrador, o se abre el que ya existe.
+  // Lo anotado con «Se acabó» va primero, con quién lo anotó, y desde acá se quita (T-NUE-136).
   // «Sugerencias de la IA» lleva al Asistente: el backend solo las da como borrador suyo (RF-83).
   import { onMount } from 'svelte'
   import { ErrorApi } from '../../../lib/api'
   import { formatearPantalla, importeLinea } from '../../../lib/dinero'
+  import { textoAnotado, textoFueraDelBorrador } from '../../../lib/faltantesApi'
   import { hrefGestion } from '../../../lib/gestion'
   import type { FichaProveedor } from '../../../lib/proveedores'
   import type { ClienteReposicion, CuerpoPedido, ItemReposicion, Reposicion } from '../../../lib/reposicionApi'
-  import { borradorPorProveedor, puedeRestar, restarPack, sumarPack, textoCantidad, textoVacio, validarDias } from '../../../lib/reposicionVista'
+  import { borradorPorProveedor, proveedoresReposicion, puedeRestar, restarPack, SIN_PROVEEDOR, sumarPack, textoCantidad, textoVacio, validarDias } from '../../../lib/reposicionVista'
+  import { clienteFaltantes } from '../../../stores/faltantes.svelte'
   import { irA } from '../../../stores/ruta.svelte'
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
@@ -32,7 +35,6 @@
   let { reposicionApi, proveedores }: Props = $props()
 
   type IdDias = '7' | '15' | '30' | 'otro'
-  const SIN_PROVEEDOR = 0
 
   let dias = $state<IdDias>('30')
   let otroTexto = $state('')
@@ -44,6 +46,7 @@
   let borradores = $state<Parameters<typeof borradorPorProveedor>[0]>([])
   let armando = $state(false)
   let asignando = $state(false)
+  let quitando = $state(false)
   let elegidoId = $state<number | null>(null)
   /** Lo que se corrigió a mano, por producto (milésimas; 0 = no pedirlo). Lo demás va con lo sugerido. */
   let cambios = $state<Record<number, number>>({})
@@ -57,13 +60,10 @@
     return i.stockMilesimas != null && i.stockAvisoMilesimas != null && i.stockMilesimas <= i.stockAvisoMilesimas
   }
 
-  const grupos = $derived.by(() => {
-    if (datos === null) return []
-    const lista = datos.grupos.map((g) => ({ id: g.proveedorId, nombre: g.proveedorNombre, items: g.items, grupo: g }))
-    return datos.sinProveedor.length > 0 ? [...lista, { id: SIN_PROVEEDOR, nombre: 'Sin proveedor', items: datos.sinProveedor, grupo: null }] : lista
-  })
+  const grupos = $derived(datos === null ? [] : proveedoresReposicion(datos))
   const actual = $derived(grupos.find((g) => g.id === elegidoId) ?? grupos[0] ?? null)
   const borrador = $derived(actual?.grupo ? borradorPorProveedor(borradores, actual.id) : null)
+  const fueraDelBorrador = $derived(borrador === null ? null : textoFueraDelBorrador(actual?.grupo?.anotadosFueraDelBorrador ?? 0))
   const items = $derived(actual?.items ?? [])
 
   const pedir = (i: ItemReposicion): number => cambios[i.productoId] ?? i.cantidadSugeridaMilesimas
@@ -102,7 +102,8 @@
     return v.ok ? v.dias : null
   }
 
-  async function cargar(n: number): Promise<void> {
+  /** Con `conservar` queda lo que ya se corrigió a mano. */
+  async function cargar(n: number, conservar = false): Promise<void> {
     const mia = ++consulta
     cargando = true
     try {
@@ -110,7 +111,7 @@
       if (mia !== consulta) return
       datos = r
       borradores = b
-      cambios = {}
+      if (!conservar) cambios = {}
       falloCarga = null
       errorDias = null
     } catch (e) {
@@ -147,6 +148,22 @@
     }
     errorDias = null
     void cargar(v.dias)
+  }
+
+  /** Quita la marca «Se acabó»; el proveedor elegido y lo corregido a mano quedan como estaban. */
+  async function quitarAnotado(i: ItemReposicion): Promise<void> {
+    if (quitando) return
+    quitando = true
+    aviso = null
+    elegidoId = actual?.id ?? null
+    try {
+      await clienteFaltantes.quitar(i.productoId)
+      await cargar(datos?.dias ?? 30, true)
+    } catch (e) {
+      aviso = mensajeError(e)
+    } finally {
+      quitando = false
+    }
   }
 
   async function asignar(i: ItemReposicion, v: string): Promise<void> {
@@ -266,6 +283,9 @@
                 >
                   <td class="truncate pl-3 {si ? 'shadow-[inset_4px_0_0_var(--color-azul)]' : ''}">
                     {#if g.id === SIN_PROVEEDOR}<Estado tono="atencion" texto="Sin proveedor" />{:else}{g.nombre}{/if}
+                    {#if g.anotados > 0}
+                      <span class="block text-detalle font-normal text-tinta-suave" data-testid="reposicion-anotados">{g.anotados === 1 ? '1 anotado' : `${g.anotados} anotados`}</span>
+                    {/if}
                   </td>
                   <td class="pr-3 text-right">{g.items.length}</td>
                 </tr>
@@ -287,14 +307,18 @@
               {/if}
               <Boton tamano="encabezado" href={hrefGestion('asistente')} data-testid="reposicion-ia">Sugerencias de la IA</Boton>
               {#if actual.grupo}
-                <Boton
-                  variante="principal"
-                  tamano="encabezado"
-                  icono="listo"
-                  disabled={armando || (borrador === null && marcados.length === 0)}
-                  data-testid={borrador !== null ? 'reposicion-editar' : 'reposicion-armar'}
-                  onclick={() => void armar()}>{borrador !== null ? 'Editar el pedido' : 'Armar el pedido'}</Boton
-                >
+                <!-- Juntos: el aviso habla del borrador que abre el botón. -->
+                <span class="ml-auto flex items-center gap-3">
+                  {#if fueraDelBorrador}<Estado tono="atencion" texto={fueraDelBorrador} testid="reposicion-fuera-borrador" />{/if}
+                  <Boton
+                    variante="principal"
+                    tamano="encabezado"
+                    icono="listo"
+                    disabled={armando || (borrador === null && marcados.length === 0)}
+                    data-testid={borrador !== null ? 'reposicion-editar' : 'reposicion-armar'}
+                    onclick={() => void armar()}>{borrador !== null ? 'Editar el pedido' : 'Armar el pedido'}</Boton
+                  >
+                </span>
               {/if}
             </header>
             <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
@@ -315,7 +339,14 @@
                 {#snippet celda(i, c)}
                   <span class="flex min-h-10 min-w-0 items-center {c.derecha ? 'justify-end' : ''}">
                     {#if c.id === 'producto'}
-                      <span class="truncate" title={i.marca ? `${i.marca} · ${i.rubroNombre}` : i.rubroNombre}>{i.nombre}{#if i.vendidoMilesimas === 0}<span class="ml-1 text-detalle font-normal text-tinta-suave">· sin ventas</span>{/if}</span>
+                      <span class="truncate" title={i.marca ? `${i.marca} · ${i.rubroNombre}` : i.rubroNombre}>{i.nombre}{#if i.vendidoMilesimas === 0}<span class="ml-1 text-detalle font-normal text-tinta-suave">· sin ventas</span>{/if}
+                        {#if i.anotado}
+                          <span class="block"><Estado tono="listo" texto="{textoAnotado(i.anotado.anotadoEn)} · {i.anotado.usuarioNombre}" testid="reposicion-anotado" /></span>
+                        {/if}
+                      </span>
+                      {#if i.anotado}
+                        <Boton variante="fantasma" tamano="renglon" class="ml-auto" aria-label="Quitar lo anotado de {i.nombre}" disabled={quitando} data-testid="reposicion-quitar-anotado" onclick={(ev) => { ev.stopPropagation(); void quitarAnotado(i) }}>Quitar</Boton>
+                      {/if}
                     {:else if c.id === 'vendido'}
                       {textoCantidad(i.vendidoMilesimas, i.tipo)}{i.tipo === 'PESABLE' ? '' : ' u.'}
                     {:else if c.id === 'quedan'}
@@ -358,7 +389,7 @@
                 {/if}
               {/if}
               <p class="m-0 text-detalle text-tinta-suave">
-                Entran los que se vendieron y los que están en su mínimo o por debajo, aunque no se hayan vendido. El sugerido es lo mayor entre lo vendido y lo que falta para el mínimo. El mínimo se pone en la ficha del producto.
+                Entran los anotados con «Se acabó», los que se vendieron y los que están en su mínimo o por debajo, aunque no se hayan vendido. El sugerido es lo mayor entre lo vendido y lo que falta para el mínimo. El mínimo se pone en la ficha del producto.
               </p>
             </div>
           </section>
