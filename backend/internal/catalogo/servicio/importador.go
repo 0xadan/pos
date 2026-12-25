@@ -41,7 +41,7 @@ func (s *Servicio) cargarEstadoImportacion(ctx context.Context, q db.Ejecutor) (
 	if err != nil {
 		return dominio.EstadoCatalogoImportacion{}, err
 	}
-	cods, err := s.repo.ListarCodigosParaImportar(ctx, q)
+	cods, packs, err := s.repo.ListarCodigosParaImportar(ctx, q)
 	if err != nil {
 		return dominio.EstadoCatalogoImportacion{}, err
 	}
@@ -72,6 +72,7 @@ func (s *Servicio) cargarEstadoImportacion(ctx context.Context, q db.Ejecutor) (
 	return dominio.EstadoCatalogoImportacion{
 		Productos:  prods,
 		Codigos:    cods,
+		Packs:      packs,
 		Mapeos:     mapeos,
 		Categorias: catsExistentes,
 	}, nil
@@ -176,6 +177,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			}
 		}
 
+		altasPorFila := make(map[int]int64, len(plan.Altas))
 		for _, alta := range plan.Altas {
 			datos := alta.Datos
 			if datos.CategoriaID == 0 {
@@ -203,6 +205,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			if err != nil {
 				return err
 			}
+			altasPorFila[alta.Fila] = prodID
 			if alta.Barra != nil && alta.Activo {
 				if err := s.repo.InsertarCodigo(ctx, tx, dominio.CodigoBarra{
 					Codigo:     *alta.Barra,
@@ -227,9 +230,22 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			if _, err := s.cambiarPreciosTx(ctx, tx, act.ProductoID, act.Precios, dominio.OrigenImportacion, ""); err != nil {
 				return err
 			}
+			if act.Barra != nil {
+				if err := s.repo.InsertarCodigo(ctx, tx, dominio.CodigoBarra{
+					Codigo: *act.Barra, ProductoID: act.ProductoID,
+					DatosCodigoBarra: dominio.DatosCodigoBarra{UnidadesPorPack: 1}, CreatedAt: ahora, UpdatedAt: ahora,
+				}); err != nil {
+					return err
+				}
+			}
 		}
 
 		resumen = plan.Resumen
+		for i := range resumen.Detalle {
+			if id, ok := altasPorFila[resumen.Detalle[i].Fila]; ok {
+				resumen.Detalle[i].ProductoID = id
+			}
+		}
 		resumen.Totales.CategoriasCreadas = catsCreadas
 		resumen.Totales.CategoriasACrear = []string{}
 		// Lo que trajo StarPOS queda anotado para la guía del primer uso (T-NUE-67); la planilla suelta no.

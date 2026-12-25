@@ -23,7 +23,7 @@ var textoPasoPendiente = map[string]string{
 func conectarPrimerUso(cfg *configuracion.Servicio, cat *catalogo.Servicio, cont *contabilidad.Servicio) {
 	cat.AlImportarStarPOS(func(ctx context.Context, tx db.Ejecutor, t catalogodom.TotalesImportacion) error {
 		return configuracion.AnotarStarPOS(ctx, tx, configuracion.ResultadoStarPOS{
-			Importados: t.Importados, ParaRevisar: t.Duplicados + t.Errores})
+			Importados: t.Importados, ParaRevisar: t.Duplicados + t.Errores + t.Advertencias})
 	})
 	cont.ConAvisosExtra(avisosPrimerUso(cfg))
 }

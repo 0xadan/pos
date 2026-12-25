@@ -1,11 +1,11 @@
 <script lang="ts">
   // «Precios para revisar» de una compra recién guardada (lienzo Q-Detalle; HU-20, HU-12, RF-72). Una fila por producto
-  // con alerta: casilla (tildada si hay precio sugerido), nombre, costo de antes → de ahora, precio de hoy,
+  // con alerta: casilla (tildada si el sugerido supera el precio de hoy), nombre, costo de antes → de ahora, precio de hoy,
   // sugerido (editable: arranca en el que calcula el backend) y margen de hoy → objetivo. «Aplicar N precios» cambia
   // los tildados de una vez. Los que ya se aplicaron quedan marcados y no se vuelven a mandar; si falla, lo dice y no
   // cambia nada (el backend aplica todos o ninguno).
   import type { ClienteCompras, RevisionCosto } from '../../lib/comprasApi'
-  import { textoPrecioVigente } from '../../lib/costoVista'
+  import { sugeridoSube, textoPrecioVigente } from '../../lib/costoVista'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -46,7 +46,7 @@
   }
 
   // svelte-ignore state_referenced_locally
-  let tildados = $state<Record<number, boolean>>(Object.fromEntries(alertas.map((r) => [r.productoId, r.precioSugeridoCentavos !== null])))
+  let tildados = $state<Record<number, boolean>>(Object.fromEntries(alertas.map((r) => [r.productoId, sugeridoSube(r)])))
   // svelte-ignore state_referenced_locally
   let textos = $state<Record<number, string>>(Object.fromEntries(alertas.map((r) => [r.productoId, inicial(r)])))
   let aplicando = $state(false)
@@ -154,7 +154,7 @@
     <span class="flex-1"></span>
     {#if alDejar}<Boton tamano="encabezado" data-testid="dejar-precios" onclick={alDejar}>Dejar los precios como están</Boton>{/if}
     <Boton variante="principal" tamano="encabezado" icono="listo" data-testid="aplicar-precios" disabled={aplicando || elegidas.length === 0} onclick={() => void aplicar()}>
-      {elegidas.length === 1 ? 'Aplicar 1 precio' : `Aplicar ${elegidas.length} precios`}
+      {elegidas.length === 0 ? 'Aplicar precios' : elegidas.length === 1 ? 'Aplicar 1 precio' : `Aplicar ${elegidas.length} precios`}
     </Boton>
   </div>
 </section>

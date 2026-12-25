@@ -468,7 +468,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - Toda oferta devuelta trae `dias_semana`; `vigente` es `false` los días que no rige y la caja no la aplica ni la avisa. El cartel agrega «, lunes y sábados» a la vigencia.
 - `GET /api/ofertas`: cada oferta suma `vendido_milesimas` (unidades en milésimas o gramos en pesables, sin devoluciones) y el cuerpo `ganancia_mes_centavos` y `ganancia_mes_tipo` (`real`|`estimada`), del mes en curso en hora de Argentina, neta de costo y comisiones.
 - `GET /api/ofertas/{id}`: suma `ritmo: {vendia_por_dia_milesimas, necesita_por_dia_milesimas|null}`. `POST /api/ofertas/simular` devuelve `{evaluacion, ritmo}`. Ritmo = producto principal (el complemento en venta cruzada) en los 30 días antes del inicio (o antes de hoy si no empezó). `necesita` es `null` si no venía vendiendo o la oferta no deja margen.
-- `GET /api/ofertas/{id}/resultado`: suma `vendidas_milesimas`, `dias` (corridos desde el inicio), `vendidas_por_dia_milesimas` y `antes_por_dia_milesimas`. La ganancia con y sin oferta ya venía.
+- `GET /api/ofertas/{id}/resultado`: suma `vendidas_milesimas`, `dias` (días en que rigió, en hora de Argentina: desde el inicio hasta hoy, el fin de la vigencia o el día en que se terminó, lo que pase antes; si vale solo algunos días de la semana, cuenta solo esos), `vendidas_por_dia_milesimas` y `antes_por_dia_milesimas`. La ganancia con y sin oferta ya venía.
 
 ## Ofertas que se pisan (T-NUE-33, RF-14, RN-18, ADR 0098). Backend hecho. Conectado (fidelidad)
 
@@ -749,6 +749,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 
 ## Avisos de salud: impresora, tope anual y facturas rechazadas (T-NUE-22)
 - **Conectado (fidelidad)**. (Z-Salud; RF-75, RN-02). `GET /api/salud/avisos` (misma forma y permisos) suma tres códigos; también salen en la vista previa y el resultado del Z.
+- `RELOJ_SIN_CONFIRMAR` (auditoría M122; `datos.hora` en UTC): la PC no confirmó la hora por red (`advertencia`) o dice una anterior a la última venta, turno o auditoría (`grave`). Con la hora confirmada no sale. No va en el Cierre Z ni con `POS_IMPRESORA=falso`.
 - `IMPRESORA_SIN_RESPUESTA` (`grave`, `datos:{}`): la PC no puede usar el dispositivo (mismo chequeo que el diagnóstico; no manda nada). No detecta la falta de papel. Con `POS_IMPRESORA=falso` no sale.
 - `TOPE_ANUAL_ALTO` (`advertencia` en semáforo amarillo o rojo, `grave` superado): `datos:{"cuit","porcentaje_pb","nivel"}`. «Conviene cobrar con otra cuenta.» lo agrega la pantalla.
 - `FACTURA_RECHAZADA` (`grave`): `datos:{"cantidad":1,"facturas":[{"venta_id":41,"numero_ticket":1281,"monto_centavos":1530000}]}` (`venta_id` y `numero_ticket` 0 si no es de una venta).

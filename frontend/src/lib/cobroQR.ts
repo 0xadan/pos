@@ -273,6 +273,29 @@ export function usaPointIntegrado(flagMP: boolean, flagPoint: boolean, c: Cuenta
   )
 }
 
+/**
+ * Lo que falta prender para que la caja cobre sola con una cuenta ya conectada (ADR 0029: conectar no lo prende);
+ * null si no falta nada. `cambios` va a la sección `flags` de la configuración.
+ */
+export function llavesPorPrender(
+  valores: Record<string, unknown>,
+  c: CuentaCobro,
+): { falta: 'todo' | 'point'; cambios: Record<string, unknown> } | null {
+  const integracion = valores.mp_integracion_enabled === true
+  const terminales = Array.isArray(valores.terminales) ? (valores.terminales as string[]) : ['manual']
+  const conPoint = usaPointIntegrado(true, true, c)
+  const faltaPoint = conPoint && !terminales.includes('mp_point')
+  const faltaTodo = !integracion && (conPoint || usaQRIntegrado(true, c) || usaTransferenciaIntegrada(true, c))
+  if (!faltaTodo && !faltaPoint) return null
+  return {
+    falta: faltaTodo ? 'todo' : 'point',
+    cambios: {
+      ...(faltaTodo ? { mp_integracion_enabled: true } : {}),
+      ...(faltaPoint ? { terminales: [...terminales, 'mp_point'] } : {}),
+    },
+  }
+}
+
 export interface TarjetaCandidata {
   id: number
   monto: string

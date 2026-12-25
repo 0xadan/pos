@@ -97,8 +97,8 @@ const fila = (page: Page, nombre: string) => page.getByTestId('compra-linea').fi
 test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen y el precio sugerido del backend', async ({ page }) => {
   await abrirEmparejada(page)
   await crearProveedor(page, 'Distribuidora Alertas E2E')
-  // Costo $1.000 y precio $2.000: margen sano, aunque la suba es de 15 %.
-  const aceite = await producto(page, 'Aceite Alertas E2E', 'NORMAL', 200_000, 100_000, null)
+  // Costo $1.000 y precio $1.300: con la suba de 15 %, el sugerido supera el precio de hoy.
+  const aceite = await producto(page, 'Aceite Alertas E2E', 'NORMAL', 130_000, 100_000, null)
   // Costo $500 y precio $1.000: con costo $900 el margen queda bajo.
   const yerba = await producto(page, 'Yerba Alertas E2E', 'NORMAL', 100_000, 50_000, null)
   // Pesable: costo $7.000/kg y precio $14.000/kg.
@@ -140,6 +140,8 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   await nuevaCompra(page, 'Distribuidora Alertas Guardar E2E')
   await lineaPorNombre(page, 'Aceite Alertas Guardar E2E', '6', '1150')
   await expect(fila(page, 'Aceite Alertas Guardar E2E').getByTestId('linea-alerta-variacion')).toHaveText('Subió 15 %')
+  // Con precio $2.000 el sugerido es menor: no se propone bajar el precio.
+  await expect(page.getByTestId('aviso-alerta-costo')).toContainText('Tu precio de hoy ya cubre el margen de la categoría.')
 
   await page.getByTestId('guardar-compra').click()
   await expect(page).toHaveURL(/#\/compras\/\d+$/)
@@ -155,6 +157,9 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   // Lienzo 64be: la tarjeta trae el precio nuevo editable (arranca en el sugerido) y «Aplicar N precios».
   // RF-72, HU-20: «Aplicar» cambia el precio de venta de los tildados de una vez y lo dice; el precio queda en el producto.
   await expect(page.getByText('Precios para revisar · 1')).toBeVisible()
+  // El sugerido no supera el precio de hoy: la fila arranca sin tildar; escribir un precio la tilda.
+  await expect(tarjeta.getByRole('checkbox')).not.toBeChecked()
+  await expect(page.getByTestId('aplicar-precios')).toBeDisabled()
   await tarjeta.getByTestId('alerta-precio').fill('2350')
   await page.getByTestId('aplicar-precios').click()
   await expect(page.getByTestId('aplicar-precios-hecho')).toContainText('Se cambió 1 precio.')

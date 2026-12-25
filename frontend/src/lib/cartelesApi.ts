@@ -27,6 +27,8 @@ export interface VigenciaCartel {
   desde: string
   hasta: string
   dias: number
+  /** Días elegidos (1 = lunes … 7 = domingo); vacía = todos. */
+  dias_semana: number[]
   solo_hoy: boolean
   texto: string
 }

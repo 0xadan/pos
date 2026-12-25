@@ -78,6 +78,8 @@ export interface ClienteTope {
   externo(cuit: string): Promise<FacturadoExterno>
   guardarExterno(cuit: string, mes: string, montoCentavos: number, pin: string): Promise<void>
   borrarExterno(cuit: string, mes: string, pin: string): Promise<void>
+  /** «No facturé nada afuera»: apaga el aviso de «Hoy». */
+  marcarSinExterno(cuit: string, pin: string): Promise<void>
   crearTope(d: DatosTope, pin: string): Promise<void>
   editarTope(id: number, d: { topeAnualCentavos: number; vigenciaDesde: string }, pin: string): Promise<void>
 }
@@ -129,6 +131,9 @@ export function crearClienteTope(api: Api): ClienteTope {
     },
     async borrarExterno(cuit, mes, pin) {
       await api.pedir('POST', `/api/fiscal/cuits/${cuit}/facturado-externo/${mes}/borrar`, { pin })
+    },
+    async marcarSinExterno(cuit, pin) {
+      await api.pedir('POST', `/api/fiscal/cuits/${cuit}/facturado-externo/nada`, { pin })
     },
     async crearTope(d, pin) {
       await api.pedir('POST', '/api/fiscal/topes', {

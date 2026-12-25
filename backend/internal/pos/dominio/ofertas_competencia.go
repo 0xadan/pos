@@ -10,7 +10,8 @@ import (
 // combinación que más le conviene al cliente y cada unidad entra en una sola. Las líneas de esos productos
 // van a precio normal y sin oferta puesta: todo el descuento sale en AJUSTE, que se recalcula solo.
 
-// maxEnDisputa acota las ofertas de un mismo grupo que se comparan (6! órdenes); quedan las más recientes.
+// maxEnDisputa acota las ofertas de un mismo grupo que se comparan en todos los órdenes (6!): las más
+// recientes que alcanzan con lo que hay en el ticket. Las que sobran se prueban igual (ver repartirDisputa).
 const maxEnDisputa = 6
 
 // ofertasCon cuenta las ofertas que nombran al producto, en cualquier rol.
@@ -106,6 +107,32 @@ func (t *tanteo) disponibles(o OfertaTicket, productoID int64) (total dinero.Mil
 		total += t.libre[i]
 	}
 	return total, minimo
+}
+
+// alcanza dice si el ticket tiene lo que pide la oferta, con todo libre. Si no, no descuenta en ningún orden.
+// De una cruzada cuenta solo el primer complemento, el único que descuenta (ver cruzada).
+func (t *tanteo) alcanza(o OfertaTicket) bool {
+	hay := func(it ItemOfertaTicket) bool {
+		pide := it.CantidadMilesimas
+		switch {
+		case o.Tipo == OfertaPrecio || it.Rol == RolComplemento:
+			pide = 1
+		case o.Tipo == OfertaCantidad:
+			pide = dinero.Milesimas(o.CantidadMinima * 1000)
+		}
+		total, _ := t.disponibles(o, it.ProductoID)
+		return total >= pide
+	}
+	if o.Tipo == OfertaPrecio {
+		return slices.ContainsFunc(o.Items, hay)
+	}
+	primero := slices.IndexFunc(o.Items, func(it ItemOfertaTicket) bool { return it.Rol == RolComplemento })
+	for i, it := range o.Items {
+		if (it.Rol != RolComplemento || i == primero) && !hay(it) {
+			return false
+		}
+	}
+	return true
 }
 
 type tomado struct {
@@ -320,6 +347,7 @@ func permutaciones(n int, f func([]int) error) error {
 
 // repartirDisputa prueba las ofertas del grupo en todos los órdenes (cada una toma los juegos que puede de
 // lo que quedó libre) y se queda con el que más descuenta; en un empate, el que empieza por la más reciente.
+// Pasadas las maxEnDisputa, las que sobran van al final de cada orden y además cada una se prueba primera.
 func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea, error) {
 	delGrupo := map[int64]bool{}
 	for _, o := range grupo {
@@ -343,22 +371,35 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 		}
 		lineas, netos = append(lineas, l), append(netos, neto)
 	}
-	// Una cruzada vencida solo compite si ya estaba puesta, y no agrega nada.
-	candidatas := slices.DeleteFunc(slices.Clone(grupo), func(o OfertaTicket) bool {
-		return o.Tipo == OfertaCruzada && !o.Vigente && !slices.ContainsFunc(v.Items, func(a ItemVenta) bool {
-			return a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.OfertaID != nil && *a.OfertaID == o.ID
-		})
-	})
-	if len(candidatas) > maxEnDisputa {
-		candidatas = candidatas[:maxEnDisputa]
-	}
-	var mejor *tanteo
-	err := permutaciones(len(candidatas), func(orden []int) error {
+	nuevo := func() *tanteo {
 		t := &tanteo{lineas: lineas, neto: slices.Clone(netos), partes: map[int64][]ajusteDeLinea{},
 			libre: make([]dinero.Milesimas, len(lineas))}
 		for i, l := range lineas {
 			t.libre[i] = l.CantidadMilesimas
 		}
+		return t
+	}
+	// Una cruzada vencida solo compite si ya estaba puesta, y no agrega nada.
+	entero := nuevo()
+	candidatas := slices.DeleteFunc(slices.Clone(grupo), func(o OfertaTicket) bool {
+		return !entero.alcanza(o) || o.Tipo == OfertaCruzada && !o.Vigente && !slices.ContainsFunc(v.Items, func(a ItemVenta) bool {
+			return a.Tipo == ItemAjuste && a.CantidadMilesimas > 0 && a.OfertaID != nil && *a.OfertaID == o.ID
+		})
+	})
+	slices.SortFunc(candidatas, func(a, b OfertaTicket) int {
+		if masReciente(a, b) {
+			return -1
+		}
+		return 1
+	})
+	comparadas := min(len(candidatas), maxEnDisputa)
+	var sobran []int
+	for i := comparadas; i < len(candidatas); i++ {
+		sobran = append(sobran, i)
+	}
+	var mejor *tanteo
+	probar := func(orden []int) error {
+		t := nuevo()
 		for _, i := range orden {
 			o := candidatas[i]
 			var err error
@@ -378,9 +419,21 @@ func (v *Venta) repartirDisputa(grupo []OfertaTicket) (map[int64][]ajusteDeLinea
 			mejor = t
 		}
 		return nil
-	})
+	}
+	err := permutaciones(comparadas, func(orden []int) error { return probar(slices.Concat(orden, sobran)) })
 	if err != nil {
 		return nil, err
+	}
+	for _, primera := range sobran {
+		orden := []int{primera}
+		for i := range candidatas {
+			if i != primera {
+				orden = append(orden, i)
+			}
+		}
+		if err := probar(orden); err != nil {
+			return nil, err
+		}
 	}
 	out := make(map[int64][]ajusteDeLinea, len(grupo))
 	for _, o := range grupo {

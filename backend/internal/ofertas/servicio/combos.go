@@ -469,7 +469,7 @@ type ResultadoOferta struct {
 	Oferta          ImportesVentas
 	Conjunto        ConjuntoVentas
 	Avisos          []AvisoComision
-	// «Vendidas en N días» y «Antes de la oferta» (T-NUE-32); Dias en 0 = sin el puerto de ventas.
+	// «Vendidas en N días» y «Antes de la oferta» (T-NUE-32); Dias son los que rigió; 0 = ninguno o sin el puerto de ventas.
 	Vendidas    dinero.Milesimas
 	Dias        int
 	AntesPorDia dinero.Milesimas
@@ -524,13 +524,7 @@ func (s *Servicio) Resultado(ctx context.Context, id int64) (ResultadoOferta, er
 			return ResultadoOferta{}, err
 		}
 		res.Vendidas = vendido[id]
-		hasta := s.ahora()
-		if g.VigenciaHasta.Before(hasta) {
-			hasta = g.VigenciaHasta
-		}
-		if hasta.After(g.VigenciaDesde) {
-			res.Dias = int(hasta.Sub(g.VigenciaDesde)/(24*time.Hour)) + 1
-		}
+		res.Dias = diasQueRigio(g, s.ahora())
 		r, err := s.ritmoDe(ctx, g.Oferta, dominio.Evaluacion{})
 		if err != nil {
 			return ResultadoOferta{}, err
@@ -543,4 +537,27 @@ func (s *Servicio) Resultado(ctx context.Context, id int64) (ResultadoOferta, er
 		}
 	}
 	return res, nil
+}
+
+// diasQueRigio cuenta los días locales en que la oferta rigió, el de hoy incluido: hasta el fin de la vigencia o
+// hasta que se terminó, si fue antes (nada cambia UpdatedAt de una FINALIZADA), y solo sus días de la semana.
+func diasQueRigio(g Guardada, ahora time.Time) int {
+	hasta := ahora
+	if g.VigenciaHasta.Before(hasta) {
+		hasta = g.VigenciaHasta
+	}
+	if g.Estado == EstadoFinalizada && g.UpdatedAt.Before(hasta) {
+		hasta = g.UpdatedAt
+	}
+	if !hasta.After(g.VigenciaDesde) {
+		return 0
+	}
+	d := g.VigenciaDesde.In(zonaLocal)
+	n := 0
+	for dia := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, zonaLocal); !dia.After(hasta); dia = dia.AddDate(0, 0, 1) {
+		if g.RigeEn(dia, zonaLocal) {
+			n++
+		}
+	}
+	return n
 }

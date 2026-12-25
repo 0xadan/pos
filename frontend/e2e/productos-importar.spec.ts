@@ -56,3 +56,70 @@ test('importar: el resumen muestra la fila «No supo» y la frase de las sugeren
     'La IA sugirió rubro, categoría y marca para 0 productos; 1 quedó sin sugerencia y va a «General».',
   )
 })
+
+// RF-49 (M175): lo que en StarPOS pedía el precio y lo que viene en $0 se avisa antes de importar y en el resumen, con
+// enlace a la ficha; al volver de la ficha el resumen sigue ahí.
+test('importar: lo que hay que revisar se ve en «Revisar» y en el resumen, con enlace a cada ficha', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.goto('/#/productos')
+  await page.getByRole('link', { name: 'Balanza e importar' }).or(page.getByRole('tab', { name: 'Balanza e importar' })).click()
+  const s = String(Date.now()).slice(-9)
+  const comunes = Array.from({ length: 100 }, (_, i) => `;Comun ${i} ${s};;900;NORMAL`)
+  const csv = ['referencia;nombre;barra;precio;tipo', ...comunes, `;Alimento Gato ${s};;250;PRECIO-LIBRE`, `;Sin Precio ${s};;0;NORMAL`].join('\n')
+  await page.getByTestId('importar-archivo').setInputFiles({ name: 'productos.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf-8') })
+  await page.getByRole('button', { name: 'Seguir' }).click()
+  await page.getByRole('button', { name: 'Seguir' }).click()
+  // Van primero, aunque estén al final de un archivo largo.
+  const filas = page.getByTestId('importar-filas').locator('tbody tr')
+  await expect(filas.nth(0)).toContainText('En StarPOS pedía el precio al vender: acá queda con precio fijo')
+  await expect(filas.nth(1)).toContainText('Está en $0: cargale el precio')
+  await expect(page.getByTestId('importar-cuenta-revisar')).toHaveText('2')
+  await test.info().attach('revisar', { body: await page.screenshot({ path: 'test-results/importar-para-revisar.png' }), contentType: 'image/png' })
+
+  await page.getByTestId('importar-confirmar').click()
+  const panel = page.getByTestId('importar-para-revisar')
+  await expect(panel).toContainText('Para revisar · 2')
+  await expect(panel).toContainText('Está en $0: cargale el precio')
+  await test.info().attach('resumen', { body: await page.screenshot({ path: 'test-results/importar-resumen-revisar.png' }), contentType: 'image/png' })
+  await panel.getByRole('link', { name: `Alimento Gato ${s}` }).click()
+  await expect(page).toHaveURL(/#\/productos\/\d+$/)
+  await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(`Alimento Gato ${s}`)
+  await page.goBack()
+  await expect(panel).toContainText(`Sin Precio ${s}`)
+})
+
+// RF-49 (M177): lo que no entra va primero en «Revisar» y el resumen dice cuáles son y por qué; «Revisar los N» de los
+// primeros pasos vuelve a ese resumen y, si ya no está, dice cómo verlos.
+test('importar: las filas que no entran se ven con su motivo, también desde los primeros pasos', async ({ page }) => {
+  await page.route('**/api/primer-uso/terminado', (r) => r.fulfill({ status: 204 }))
+  await abrirEmparejada(page)
+  await page.goto('/#/productos')
+  await page.getByRole('link', { name: 'Balanza e importar' }).or(page.getByRole('tab', { name: 'Balanza e importar' })).click()
+  const s = String(Date.now()).slice(-9)
+  const comunes = Array.from({ length: 100 }, (_, i) => `;Bueno ${i} ${s};;900;NORMAL`)
+  const csv = ['referencia;nombre;barra;precio;tipo', ...comunes, `;En Cero ${s};;0;NORMAL`, `;Tipo Raro ${s};;500;RARO`].join('\n')
+  await page.getByTestId('importar-archivo').setInputFiles({ name: 'productos.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf-8') })
+  await page.getByRole('button', { name: 'Seguir' }).click()
+  await page.getByRole('button', { name: 'Seguir' }).click()
+  const filas = page.getByTestId('importar-filas').locator('tbody tr')
+  await expect(filas.nth(0)).toContainText(`Tipo Raro ${s}`)
+  await expect(filas.nth(1)).toContainText(`En Cero ${s}`)
+
+  await page.getByTestId('importar-confirmar').click()
+  const panel = page.getByTestId('importar-no-entraron')
+  await expect(panel).toContainText('No entraron · 1')
+  await expect(panel.locator('tbody tr')).toHaveText(/^103\s*Tipo Raro \d+\s*Tipo de producto desconocido/)
+  await test.info().attach('resumen', { body: await page.screenshot({ path: 'test-results/importar-no-entraron.png' }), contentType: 'image/png' })
+
+  await page.getByRole('button', { name: 'Terminar' }).click()
+  await page.goto('/#/primer-uso/4')
+  const aviso = page.getByTestId('primer-starpos-resultado')
+  await aviso.getByRole('button', { name: 'Revisar los 2' }).click()
+  await expect(panel).toContainText(`Tipo Raro ${s}`)
+
+  // Al reabrir el programa el resumen ya no está: no se ofrece un botón que abre el importador vacío.
+  await page.goto('/#/primer-uso/4')
+  await page.reload()
+  await expect(aviso).toContainText('Para verlos, elegí de nuevo el archivo')
+  await expect(aviso.getByRole('button', { name: /Revisar los/ })).toHaveCount(0)
+})

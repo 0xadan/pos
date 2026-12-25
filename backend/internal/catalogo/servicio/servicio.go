@@ -247,7 +247,7 @@ type Repositorio interface {
 
 	// Importador StarPOS (T-PC1-06).
 	ListarProductosParaImportar(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoImportable, error)
-	ListarCodigosParaImportar(ctx context.Context, q db.Ejecutor) (map[string]int64, error)
+	ListarCodigosParaImportar(ctx context.Context, q db.Ejecutor) (codigos map[string]int64, packs map[string]bool, err error)
 	ListarMapeosImportacion(ctx context.Context, q db.Ejecutor, origen string) (map[string]int64, error)
 	GuardarMapeoImportacion(ctx context.Context, q db.Ejecutor, origen, claveOrigen string, productoID int64, ahora time.Time) error
 

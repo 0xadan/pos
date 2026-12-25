@@ -218,6 +218,9 @@ func renglonARCA(e *EstadoARCA, ahora time.Time) Renglon {
 	case e.PrimerVencimiento.Before(ahora.AddDate(0, 0, diasAvisoCertificado)):
 		return Renglon{que, PantallaAviso, modo + " · certificado vence el " + vence}
 	}
+	if e.Modo != "produccion" {
+		return Renglon{que, PantallaAviso, "Modo prueba · las facturas no valen"}
+	}
 	return Renglon{que, PantallaOK, modo + " · certificado al día"}
 }
 

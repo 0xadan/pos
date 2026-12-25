@@ -2,22 +2,47 @@
 
 Lo que solo vos podés hacer o decidir. Ninguno frena el trabajo de los agentes. Los agentes **no leen** este archivo en cada iteración: lo que una corrida necesita preguntarte aparece en `make autonomo-estado`, y al cerrarse se copia acá.
 
+## Puesta en marcha: lo que falta probar de verdad
+La única lista, en este orden. No pases al paso siguiente si el anterior no salió bien: anotá qué viste y avisá. Todavía no abras el local con el sistema: eso viene después del paso 4.
+
+**Ya está, no lo repitas:** la corrida en homologación de ARCA salió OK el 2026-12-12: 110 comprobantes con CAE, sin duplicados, y ARCA aceptó la firma (`docs/tareas/T-PC3-10/persona.md`, «Resultado»).
+
+- [ ] **1. La caja contra homologación.** Es lo único que quedó de esa prueba: paso 6 de `docs/tareas/T-PC3-10/persona.md`, con una base de prueba y nunca la del local.
+  - Vender con pago digital a un cliente identificado y devolver esa venta. La factura y la Nota de Crédito tienen que quedar con CAE.
+  - Con pago digital, una venta a un cliente con cada condición IVA que pide CUIT (1 Responsable Inscripto, 4 Exento y 6 Monotributo) y una con CUIL. Anotá si ARCA la acepta o qué código da.
+  - Destrabar un número con conflicto: si no se da solo, anotalo como «no probado». No lo fuerces.
+  - El QR impreso se mira en el paso 3.
+- [ ] **2. Base limpia y certificados de producción.** `docs/runbooks/produccion-arca.md`, desde «Antes de empezar» hasta el paso 4 inclusive.
+  - Va con una instalación nueva en la PC del local: ni un comprobante de prueba en la base.
+  - **¿Querés practicar antes?** Primero traé y acomodá los productos, cargá los clientes y hacé una copia; recién ahí practicá, mejor solo en efectivo. Para empezar en serio, recuperá esa copia. Una sola venta de práctica por transferencia ya no deja pasar esa base a producción. Son los pasos del punto 0 del runbook.
+  - Por cada CUIT que cobra: certificado, punto de venta exclusivo del sistema y tope del Monotributo.
+- [ ] **3. La PC del local: diagnóstico, ticket, cajón y factura con QR.**
+  - `sudo -u pos /opt/pos/current/pos-server diagnostico`: ningún renglón con ❌. Los ⚠ se leen y se anotan.
+  - Configuración › Local y equipos: «Imprimir una prueba» (que se lean los acentos y no se corte el ancho) y «Abrir el cajón».
+  - Una venta chica en efectivo: sale el ticket y se abre el cajón.
+  - Una venta chica por transferencia o QR, por cada CUIT (paso 5 del runbook). **Es una factura real.** Tiene que salir impresa y el QR, escaneado con el celular, llevar a la página de ARCA. Si el QR no sale en el papel, la impresora no avisa: miralo.
+- [ ] **4. Copia en Google Drive y prueba de recuperarla.**
+  - Pasos 1 a 7 de `docs/tareas/T-PC4-03/persona.md`. Los nombres de la consola de Google están escritos de memoria: pueden variar.
+  - Bajá de Drive la última copia y abrila en una carpeta aparte (en lugar del paso 8 de esa guía). No toca los datos del local y se puede hacer con el sistema prendido:
+    ```bash
+    mkdir -m 700 ~/prueba-copia ~/prueba-copia/secretos
+    POS_DIR_DATOS="$HOME/prueba-copia" POS_DIRECCION=127.0.0.1:7199 /opt/pos/current/pos-server restaurar-backup "$HOME/Descargas/<archivo>.posbkp"
+    ```
+    Pide la contraseña de las copias y tiene que decir «Backup restaurado». Lo de «Reiniciá el servidor» acá no hace falta. Después borrá la carpeta `prueba-copia`: tiene los datos y las claves del local.
+  - Imprimí y completá `docs/runbooks/recuperar-en-otra-pc.md`, y guardala fuera del local.
+
+Con los cuatro tildados se puede abrir. Empieza la semana de control del paso 6 del runbook.
+
+**Puede esperar, no frena la instalación:** carteles y modelos de etiqueta en la impresora real, balanza y Gemini.
+
 ## Hasta PC-3 (pasado desde `historial/AUTONOMO-2026-12.md`)
-- **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (corrida real de T-PC3-10, propuestas 0032–0034, ADR 0041).
+- **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (solo queda el ADR 0041).
 - **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.
 - **T-PC2-08 (opcional):** corrida real de 50 cobros QR con tu token de Mercado Pago; guía y consulta SQL en `docs/tareas/T-PC2-08/persona.md`. PC-2 no se marca terminada sin tu OK.
 - **Cierre de PC-2:** lo aprobó el Dueño delegado; falta tu OK. Pendiente tuyo para la validación final: ver `docs/tareas/CIERRE-PC-2.md`.
-- **T-PC3-06 — [Persona] recomendado antes de producción:** con `POS_IMPRESORA` real, vender con transferencia y cliente identificado, imprimir la factura en la TM-T20II y escanearla con el celular. Tiene que llevar a la página de ARCA. Si el símbolo no entra, la impresora lo omite sin error.
-- **T-PC3-06 — propuesta tuya para la factura del cobro de cuenta (`Alt+W`, CP-47):** hoy no sale factura y no tiene tarea. Hace falta decidir si debe salir, con qué concepto y a nombre de quién. Después se arma la propuesta en `docs/propuestas/`.
-- **T-PC3-07 — aprobar o no la propuesta 0032** (`docs/propuestas/0032-nota-credito-en-11-1-y-7-2.md`): NC impresa en 11.1, `devolucion_nc` en 7.2 y la aclaración de RN-01 y RF-86 del ajuste de fiado. No bloquea nada; el maestro no se editó.
-- **T-PC3-08 — aprobar o no la propuesta 0033** (`docs/propuestas/0033-rn21-contingencia-fiscal.md`): suma a RN-21 Reenviar, Descartar y Destrabar con PIN y auditoría y aclara 7.4. El código ya lo hace; el maestro no se editó.
-- **T-PC3-10 — corrida real en homologación [Persona]:** con tu certificado de homologación exclusivo del subcomando y un PV de prueba que la caja no use, corré `pos-server homologacion` en una sola invocación (incluido `--condicion-invalida`). Guion, chequeos y lo que tenés que devolver en `docs/tareas/T-PC3-10/persona.md`. No bloquea nada más: la tarea queda `cerrada salvo [Persona]`.
-- **T-PC3-10 — certificados de producción y paso a producción [Persona]:** certificado de producción, PV exclusivo del POS, topes y `POS_ARCA=produccion`, con la primera factura de prueba chica y una semana con 0 incidentes. Todo en `docs/runbooks/produccion-arca.md`.
-- **T-PC3-10 — base limpia obligatoria antes de producción:** la base del local no puede tener ni un comprobante de homologación. El tope suma por CUIT sin mirar el PV, así que un CAE de prueba contaría como facturado de verdad y podría reimprimirse. Chequeos (paso 1 del runbook): `comprobante_fiscal` y eventos de facturación sin procesar en el outbox, los dos en 0. No hay alternativa con un PV nuevo.
 
 ## T-PC4-03 Backup a Google Drive
-- Revisar el ADR 0051 (decisión 13 y la del PIN de ~30 min) y aprobar o no la propuesta 0036 (tablas de backup en 7.2).
-- [Persona] `docs/tareas/T-PC4-03/persona.md`: app de Google Cloud. Los nombres de la consola están escritos de memoria: confirmarlos.
+- Revisar el ADR 0051 (decisión 13 y la del PIN de ~30 min).
 - Hueco: un Cierre Z con Drive desconectada no se sube nunca desde la pantalla.
 
 ## PC-5 con pantallas (cierre 2026-12-18)

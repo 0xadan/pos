@@ -74,7 +74,7 @@ func TestCargarConfigImportador_ArchivoRealYValidacion(t *testing.T) {
 		if !reflect.DeepEqual(cfg, def) {
 			t.Errorf("config del repo = %+v; quiero igual a ConfigImportadorPorDefecto() = %+v", cfg, def)
 		}
-		if cfg.ReferenciaInicial != 4000 || cfg.MaxArchivoBytes != 10<<20 || !cfg.SumarIVAAlCosto || cfg.IncluirInactivos || cfg.ActualizarExistentes {
+		if cfg.ReferenciaInicial != 50000 || cfg.MaxArchivoBytes != 10<<20 || !cfg.SumarIVAAlCosto || cfg.IncluirInactivos || cfg.ActualizarExistentes {
 			t.Errorf("valores inesperados: %+v", cfg)
 		}
 	})

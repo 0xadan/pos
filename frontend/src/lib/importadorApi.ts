@@ -29,6 +29,10 @@ export interface FilaImportacion {
   fila: number
   estado: EstadoFila
   renumerado: boolean
+  /** Entra (o ya está), pero conviene revisarlo: el motivo va en `mensaje`. */
+  advertencia: boolean
+  /** Falta en la vista previa de un alta y en lo que no entra. */
+  producto_id?: number
   referencia_original: string
   barra_original: string
   barra_final: string

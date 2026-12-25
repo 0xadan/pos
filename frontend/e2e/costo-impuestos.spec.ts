@@ -399,9 +399,17 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
   await expect(filas.nth(0).getByTestId('linea-costo')).toHaveText('$1.200')
   await expect(page.getByTestId('compra-total')).toContainText('$2.850')
 
+  // RF-41, RF-92: sumando impuestos, el descuento avisa que baja el total ya con impuestos; en precio final no hace falta.
+  await expect(page.getByTestId('compra-descuento-rotulo')).toHaveText('Descuento (sobre el total con impuestos)')
+  await page.getByLabel('Descuento de la boleta, sobre el total con impuestos').fill('100')
+  await expect(page.getByTestId('compra-total')).toContainText('$2.750')
+  await page.screenshot({ path: 'test-results/compra-descuento.png' })
+  await page.getByTestId('compra-descuento').fill('')
+
   // Alternar «precio final» y «falta sumar» no compone impuestos.
   await page.getByTestId('costo-modo').selectOption('FINAL')
   await expect(page.getByTestId('compra-total')).toContainText('$2.400')
+  await expect(page.getByTestId('compra-descuento-rotulo')).toHaveText('Descuento')
   await page.getByTestId('costo-modo').selectOption('SUMAR')
   await expect(page.getByTestId('compra-total')).toContainText('$2.850')
 

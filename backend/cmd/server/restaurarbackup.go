@@ -11,29 +11,82 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"pos/backend/internal/backups"
 	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
+	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/usuarios"
+	"pos/backend/migrations"
 )
 
 // txtFraseRestaurada avisa que rige la frase de la época del backup restaurado (ADR 0063).
 const txtFraseRestaurada = "Desde ahora los backups usan la frase que estaba cargada en este backup. Si después la habías cambiado, volvé a cargarla."
 
+// intentosFrase es cuántas veces se puede escribir la frase: no se ve al escribir y es fácil equivocarse.
+const intentosFrase = 3
+
+const txtNoSeRestauro = "No se pudo restaurar la copia."
+
 const txtUsoRestaurarBackup = "Uso: pos-server restaurar-backup [--volver-atras] <archivo>"
+
+// textoFallaRestaurar es lo que la terminal le dice al Dueño cuando no se pudo restaurar; "" si ya se avisó.
+func textoFallaRestaurar(err error) string {
+	inicio, esInicio := errors.AsType[*errInicio](err)
+	switch {
+	case errors.Is(err, errRestauracionSinConfirmar):
+		return ""
+	case errors.Is(err, backups.ErrFrase), errors.Is(err, backups.ErrFraseVacia):
+		return "Esa frase no abre la copia."
+	case errors.Is(err, backups.ErrPaquete), errors.Is(err, backups.ErrFormato):
+		return "El archivo de la copia está dañado o incompleto. Volvé a copiarlo o probá con otra copia."
+	case errors.Is(err, syscall.ENOSPC):
+		return "No hay lugar en el disco. Liberá espacio y probá de nuevo."
+	case usuarios.EsBloqueo(err):
+		return usuarios.ErrPINBloqueado{}.Error()
+	case errors.Is(err, usuarios.ErrPINIncorrecto):
+		return usuarios.ErrPINIncorrecto.Error()
+	case errors.Is(err, usuarios.ErrFormatoPIN):
+		return usuarios.ErrFormatoPIN.Error()
+	case errors.Is(err, errSinTerminal):
+		return "Corré la restauración desde una terminal: el PIN y la frase no se pueden pasar por un pipe."
+	case errors.Is(err, io.EOF), errors.Is(err, context.Canceled):
+		return "Se canceló: no se restauró nada."
+	case esInicio:
+		return inicio.mensaje
+	}
+	return txtNoSeRestauro
+}
+
+// descifrarBackup pide la frase y deja la copia descifrada en staging. Una frase que no abre se puede reintentar.
+func descifrarBackup(ctx context.Context, lector LectorPIN, paquete, staging string, stderr io.Writer) error {
+	for intento := 1; ; intento++ {
+		frase, err := lector.LeerPIN(ctx, "Frase del Dueño (contraseña de las copias):")
+		if err != nil {
+			return err
+		}
+		err = backups.Restaurar(ctx, paquete, staging, frase)
+		if intento == intentosFrase || !errors.Is(err, backups.ErrFrase) && !errors.Is(err, backups.ErrFraseVacia) {
+			return err
+		}
+		fmt.Fprintln(stderr, textoFallaRestaurar(err)+" Probá de nuevo.")
+	}
+}
 
 // runRestaurarBackup valida PIN (si ya existe instalación) y frase antes de
 // reemplazar la base, configuración y secretos con el paquete de backup.
 // Soporta recuperación en PC nueva (RNF-11) y --volver-atras sobre bases con
 // migraciones más nuevas (RF-74, CP-33).
-func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector LectorPIN, args []string, stdout, stderr io.Writer) error {
+func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector LectorPIN, args []string, stdout, stderr io.Writer) (err error) {
 	volverAtras, paquete, err := parsearArgsRestaurar(args)
 	if err != nil {
 		fmt.Fprintln(stderr, txtUsoRestaurarBackup)
@@ -45,14 +98,51 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		fmt.Fprintln(stderr, "Configuración inválida:", err)
 		return err
 	}
+	// Lo pasa restaurar.sh con el modo del servicio. Vacío (comando a mano) = no se sabe cuál es: lo controla el arranque.
+	modoARCA := getenv("POS_ARCA")
+	if modoARCA != "" {
+		if modoARCA, err = arcaDe(getenv); err != nil {
+			fmt.Fprintln(stderr, "Configuración inválida:", err)
+			return err
+		}
+	}
 	logger, err := registro.Nuevo(stderr, cfg.LogFormato, cfg.LogNivel)
 	if err != nil {
 		return err
 	}
+	// El puerto primero, como al arrancar, y tomado hasta el final: con el servidor prendido la caja seguiría cobrando
+	// en la base vieja, ya borrada. Tampoco puede arrancar uno a mitad de camino.
+	ln, err := servidor.Escuchar(cfg.Direccion)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		script := "scripts/restaurar.sh"
+		if volverAtras {
+			script = "scripts/volver-atras.sh"
+		}
+		fmt.Fprintln(stderr, "Primero apagá el sistema: está prendido y no se tocó nada. Con "+script+" se apaga y se vuelve a prender solo.")
+		return err
+	}
+	if err != nil {
+		logger.Error("no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
+		return err
+	}
+	defer ln.Close()
 	if err := verificarCarpeta(cfg.DirDatos, 0o022, msjFaltaDatos, msjDatosInseguros, msjDatosInvalida); err != nil {
 		registrarNoArranca(logger, err)
 		return err
 	}
+	// De acá en más, toda falla se dice en la terminal: sin eso no se sabe si fue el PIN, la frase o el archivo.
+	defer func() {
+		if err == nil {
+			return
+		}
+		texto := textoFallaRestaurar(err)
+		if texto == txtNoSeRestauro { // sin causa conocida: el detalle queda para quien ayude
+			logger.Error("restaurar backup", "error", err)
+		}
+		if texto != "" {
+			fmt.Fprintln(stderr, texto)
+		}
+	}()
 	// Una recuperación de la pantalla cortada a mitad de camino se deshace antes de mirar la base.
 	if err := deshacerRestauracionCortada(cfg); err != nil {
 		return err
@@ -90,17 +180,18 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		}
 	}()
 
-	frase, err := lector.LeerPIN(ctx, "Frase del Dueño:")
-	if err != nil {
-		return err
-	}
 	staging, err := os.MkdirTemp(cfg.DirDatos, ".restauracion-*")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(staging)
-	if err := backups.Restaurar(ctx, paquete, staging, frase); err != nil {
+	if err := descifrarBackup(ctx, lector, paquete, staging, stderr); err != nil {
 		return err
+	}
+	if modoARCA != "" {
+		if err := revisarModoARCA(ctx, staging, modoARCA, logger); err != nil {
+			return err
+		}
 	}
 
 	if base != nil {
@@ -155,6 +246,40 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}
 	res.freno.avisar(stdout)
 	return nil
+}
+
+// revisarModoARCA corta si el arranque rechazaría la copia descifrada por ser de otro modo de ARCA (ADR 0066).
+func revisarModoARCA(ctx context.Context, staging, modo string, logger *slog.Logger) error {
+	base, err := db.Abrir(ctx, filepath.Join(staging, "datos", archivoBase), migrations.Archivos)
+	if err != nil {
+		err = &errInicio{msjBase, err}
+		registrarNoArranca(logger, err)
+		return err
+	}
+	_, err = fiscalsqlite.VerificarEntornoARCA(ctx, base, modo, time.Now().UTC())
+	if errCierre := base.Cerrar(); err == nil {
+		err = errCierre
+	}
+	if errors.Is(err, fiscaldominio.ErrEntornoARCA) {
+		return &errInicio{textoCopiaOtroModoARCA(err, modo), err}
+	}
+	return err
+}
+
+// textoCopiaOtroModoARCA dice por qué no se puede restaurar y cómo se cambia el modo. A una PC en producción nunca le
+// propone pasar a pruebas.
+func textoCopiaOtroModoARCA(err error, modo string) string {
+	distinto, ok := errors.AsType[*fiscaldominio.ErrEntornoDistinto](err)
+	if modo == arcaProduccion || !ok {
+		return "Esa copia es de prueba de ARCA y esta PC está en producción: no se puede restaurar acá. No se tocó nada. Probá con otra copia."
+	}
+	nombre := "de ARCA en modo " + distinto.Guardado
+	if distinto.Guardado == arcaProduccion {
+		nombre = "de producción de ARCA (facturas de verdad)"
+	}
+	return "Esa copia es " + nombre + " y esta PC está en modo " + modo + ". No se tocó nada.\n" +
+		"Cambiá el modo desde la carpeta del paquete con que instalaste y después restaurá la copia de nuevo:\n" +
+		"  sudo POS_ARCA=" + distinto.Guardado + " scripts/instalar.sh"
 }
 
 // pedidoRestauracion es un backup ya descifrado en staging y confirmado, listo para instalar. El servidor tiene que
@@ -280,7 +405,9 @@ func parsearArgsRestaurar(args []string) (volverAtras bool, paquete string, err 
 
 // autorizarRestauracion abre la base existente sin migrar (si existe) para
 // verificar el PIN del Dueño. En PC nueva (sin pos.db previa, RNF-11) devuelve
-// base=nil y autorizadoPor=nil para pedir solo la frase del paquete.
+// base=nil y autorizadoPor=nil para pedir solo la frase del paquete. Si la PC
+// nueva ya arrancó una vez, el Dueño existe sin PIN: tampoco se pide, pero la
+// base vuelve para comparar lo que se pierde.
 func autorizarRestauracion(ctx context.Context, cfg config.Config, lector LectorPIN, accion string) (*db.Base, *int64, error) {
 	rutaDB := filepath.Join(cfg.DirDatos, archivoBase)
 	_, err := os.Lstat(rutaDB)
@@ -328,6 +455,10 @@ func autorizarRestauracion(ctx context.Context, cfg config.Config, lector Lector
 	}
 	if err != nil {
 		return nil, nil, &errInicio{msjDueno, err}
+	}
+	if !dueno.TienePIN {
+		cerrar = false
+		return base, nil, nil
 	}
 	dispID, err := idCajaPC(ctx, base)
 	if err != nil {

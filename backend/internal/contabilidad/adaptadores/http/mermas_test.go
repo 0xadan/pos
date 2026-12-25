@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"pos/backend/internal/contabilidad/adaptadores/sqlite"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/sesion"
 )
@@ -262,4 +263,33 @@ func comoCajero(h http.Handler, usuario int64) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(operador.Con(r.Context(), operador.Operador{UsuarioID: usuario, Rol: operador.RolCajero})))
 	})
+}
+
+// RF-19 RF-51 (I51): «No controlar» gana sobre la categoría también en la vista previa: no promete un descuento que
+// no se hace.
+func TestMermas_NoControlarNoInformaStock(t *testing.T) {
+	a := nuevaAPI(t, true)
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	controla := func() bool {
+		t.Helper()
+		p, err := sqlite.NuevoRepositorio(a.base).ProductoParaMerma(t.Context(), a.base.Lector(), leche)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.ControlaStock
+	}
+	ejecutar := func(q string) {
+		t.Helper()
+		if _, err := a.base.Escritor().ExecContext(t.Context(), q, leche); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ejecutar("UPDATE categoria SET controla_stock = 1 WHERE id = (SELECT categoria_id FROM producto WHERE id = ?)")
+	if !controla() {
+		t.Error("sigue a la categoría: tiene que controlar")
+	}
+	ejecutar("UPDATE producto SET stock_excluido = 1 WHERE id = ?")
+	if controla() {
+		t.Error("«No controlar» no tiene que informar stock")
+	}
 }

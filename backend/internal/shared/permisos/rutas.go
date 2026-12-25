@@ -189,6 +189,7 @@ var Vedadas = map[string]bool{
 	"GET /api/fiscal/cuits/{cuit}/facturado-externo":               true,
 	"PUT /api/fiscal/cuits/{cuit}/facturado-externo/{mes}":         true,
 	"POST /api/fiscal/cuits/{cuit}/facturado-externo/{mes}/borrar": true,
+	"POST /api/fiscal/cuits/{cuit}/facturado-externo/nada":         true,
 }
 
 // Permitidas son los patrones que el Cajero sí puede usar. Una prueba recorre todos los

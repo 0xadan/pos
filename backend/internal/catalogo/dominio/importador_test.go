@@ -273,7 +273,9 @@ func TestPlanificarImportacion_EquivalenciasYCodigos_CP12(t *testing.T) {
 		{ID: 99, Referencia: ptr("4002"), Nombre: "Existente 4002", Tipo: dominio.TipoNormal, CategoriaID: 1, PrecioVentaCentavos: &precio4002},
 	}
 
-	plan, err := dominio.PlanificarImportacion(archivo, dominio.OpcionesImportacion{}, est, dominio.ConfigImportadorPorDefecto())
+	cfg := dominio.ConfigImportadorPorDefecto()
+	cfg.ReferenciaInicial = 4000 // para que la renumeración se cruce con 4000–4002
+	plan, err := dominio.PlanificarImportacion(archivo, dominio.OpcionesImportacion{}, est, cfg)
 	if err != nil {
 		t.Fatalf("PlanificarImportacion: %v", err)
 	}
@@ -615,6 +617,17 @@ func TestPlanificarImportacion_PreciosTopesYDuplicados_RF49(t *testing.T) {
 					"5002;Pesable Curado;250.0;  ",
 					"5003;Libre Curado;999.0;",
 					"5004;Nuevo Sin Costo;150.0;",
+				}, "\n"),
+			},
+			{
+				// StarPOS trae «0.0» en casi todos los costos (RF-49).
+				nombre: "CSV con costo 0.0",
+				csv: strings.Join([]string{
+					"referencia;nombre;precio;costo",
+					"5001;Normal Curado;120.0;0.0",
+					"5002;Pesable Curado;250.0;0",
+					"5003;Libre Curado;999.0;0.0",
+					"5004;Nuevo Sin Costo;150.0;0.0",
 				}, "\n"),
 			},
 		}

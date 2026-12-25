@@ -107,10 +107,6 @@ var catalogo = []Accion{
 	{"medio_fiado", ModoCobro, "Cobrar con fiado", "PC-1", "Alt+5", TemaCobroPanel, "Medio de pago"},
 }
 
-// agregadas son las acciones que un atajos.json de una versión anterior no
-// trae: al cargarlo toman su tecla de fábrica (completar).
-var agregadas = []string{"medio_efectivo", "medio_transferencia", "medio_qr", "medio_tarjeta", "medio_fiado"}
-
 // fijas son las teclas del campo de código (cantidad, multiplicador,
 // decimales, confirmar y cancelar): no se reasignan.
 var fijas = []string{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", ",", ".", "Enter", "Esc"}

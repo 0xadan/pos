@@ -70,6 +70,7 @@ type totalesJSON struct {
 
 type detalleFilaJSON struct {
 	Fila               int    `json:"fila"`
+	ProductoID         int64  `json:"producto_id,omitempty"`
 	Resultado          string `json:"resultado"`
 	Estado             string `json:"estado"`
 	Renumerado         bool   `json:"renumerado"`
@@ -128,6 +129,7 @@ func aResumenJSON(r dominio.ResumenImportacion) resumenJSON {
 	for _, d := range r.Detalle {
 		det = append(det, detalleFilaJSON{
 			Fila:               d.Fila,
+			ProductoID:         d.ProductoID,
 			Resultado:          string(d.Resultado),
 			Estado:             estadoFila(d.Resultado),
 			Renumerado:         d.Renumerado,
@@ -180,6 +182,7 @@ func aResumenDominio(r resumenJSON) dominio.ResumenImportacion {
 	for _, d := range r.Detalle {
 		det = append(det, dominio.DetalleFilaImportacion{
 			Fila:               d.Fila,
+			ProductoID:         d.ProductoID,
 			Resultado:          dominio.ResultadoFila(d.Resultado),
 			Renumerado:         d.Renumerado,
 			Advertencia:        d.Advertencia,

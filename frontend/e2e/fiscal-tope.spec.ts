@@ -82,6 +82,26 @@ test('tope: cargar el tope de la categoría con PIN muestra el porcentaje y la a
   expect(topesApi.find((t) => t.categoria === 'C')?.tope_anual_centavos).toBe(1_000_000_000)
 })
 
+// RF-11 RF-70 (I33): un tope de más de $100.000.000 se carga escrito como lo muestra la lista, y lo que no se entiende dice cómo escribirlo.
+test('tope: se carga uno de más de cien millones con puntos de miles', async ({ page }) => {
+  await abrirEmparejada(page)
+  const region = await irATope(page)
+  await region.getByTestId('topes-categoria').getByRole('button', { name: 'Cambiar los topes' }).click()
+  const topes = page.getByRole('dialog', { name: 'Cambiar los topes' })
+  await topes.getByLabel('Categoría').fill('K')
+  await topes.getByLabel('Vigente desde').fill('01/01/2020')
+  await topes.getByLabel('Tope anual (pesos)').fill('108.357.08')
+  await topes.getByRole('button', { name: 'Guardar tope · PIN' }).click()
+  await expect(topes.getByText('No se entiende el tope. Escribilo así: 95.000.000,50.')).toBeVisible()
+  await topes.getByLabel('Tope anual (pesos)').fill('108.357.084,05')
+  await topes.getByRole('button', { name: 'Guardar tope · PIN' }).click()
+  const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
+  await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+  await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
+  await expect(topes.getByRole('status').filter({ hasText: 'Tope guardado' })).toBeVisible()
+  await expect(topes.getByRole('listitem').filter({ hasText: 'Categoría K' })).toContainText('$108.357.084,05')
+})
+
 // @PC-3 HU-21 «Recordatorio de recategorización»: 1 de julio -> hasta el 5 de agosto.
 test('tope: al abrir la caja el 1/7 sale el recordatorio con el facturado y «Entendido» lo cierra', async ({ page }) => {
   await simular(page, resumen({ recordatorio: { vence: '2027-08-05' } }))

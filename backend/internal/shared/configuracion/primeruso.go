@@ -20,7 +20,7 @@ import (
 const clavePrimerUso = "primer_uso_terminado"
 
 // PrimerUsoTerminado dice si no hay que mostrar la guía: porque se terminó o porque el local ya está en uso (hay una
-// venta o datos del comercio). Cuando lo deduce, lo guarda.
+// venta). Cuando lo deduce, lo guarda. Los datos del local no cuentan: el instalador ya los deja cargados.
 func (s *Servicio) PrimerUsoTerminado(ctx context.Context) (bool, error) {
 	var marcado, hayVentas bool
 	err := s.base.Lector().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ajuste_sistema WHERE clave = ?),
@@ -31,7 +31,7 @@ func (s *Servicio) PrimerUsoTerminado(ctx context.Context) (bool, error) {
 	if marcado {
 		return true, nil
 	}
-	if !hayVentas && !s.hayDatosDelLocal() {
+	if !hayVentas {
 		return false, nil
 	}
 	return true, s.TerminarPrimerUso(ctx)

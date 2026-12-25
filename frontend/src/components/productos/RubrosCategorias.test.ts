@@ -24,6 +24,7 @@ describe('RubrosCategorias para el Cajero (RN-21)', () => {
     expect(h).not.toContain('Margen sugerido')
     expect(h).not.toContain('rubro-borrar')
     expect(h).not.toContain('Botón en la caja')
+    expect(h).not.toContain('Sugerir categorías')
   })
   it('el alta de rubro no se abre: queda el panel vacío', () => {
     const h = vista({ soloLectura: true, elegido: 'nuevo' })
@@ -37,6 +38,8 @@ describe('RubrosCategorias para el Cajero (RN-21)', () => {
     expect(h).toContain('rubro-borrar-1')
     expect(h).toContain('categoria-form')
     expect(h).toContain('rubro-nuevo')
+    // RF-62: pedir categorías a la IA no depende de volver a importar.
+    expect(h).toContain('Sugerir categorías')
   })
 })
 

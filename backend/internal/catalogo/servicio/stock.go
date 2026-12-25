@@ -265,6 +265,26 @@ func (s *Servicio) sumarCompraStockTx(ctx context.Context, tx db.Ejecutor, quien
 	return nil
 }
 
+// DescontarMermaTx baja lo que se dio de baja por merma o consumo interno (RF-51), dentro de la transacción de quien
+// llama: un AJUSTE con el motivo dado, solo con control efectivo. La clave «merma:<id>» impide descontarla dos veces.
+func (s *Servicio) DescontarMermaTx(ctx context.Context, tx db.Ejecutor, mermaID, productoID int64, motivo string, cantidad dinero.Milesimas) error {
+	if !s.StockGlobal() {
+		return nil
+	}
+	ctl, ok, err := s.leerControl(ctx, tx, productoID)
+	if err != nil || !ok || !dominio.ControlaStockEfectivo(true, ctl.Marca, ctl.MarcaCategoria, ctl.Tipo) {
+		return err
+	}
+	quien, hay, err := s.quienMueve(ctx, tx)
+	if err != nil || !hay {
+		return err
+	}
+	return s.mover(ctx, tx, quien, dominio.MovStockAjuste, ctl, dominio.MovimientoStock{
+		ProductoID: productoID, DeltaMilesimas: -cantidad,
+		Motivo: motivo, ClaveSolicitud: fmt.Sprintf("merma:%d", mermaID),
+	})
+}
+
 // PedidoAjusteStock es la corrección manual del stock de un producto (solo el Dueño verificado).
 type PedidoAjusteStock struct {
 	ClaveSolicitud         string

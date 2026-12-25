@@ -37,7 +37,7 @@ const PARTES: Partes = {
   descuento_centavos: null,
   descuento_pb: null,
   precio_unidad: { unidad: 'KG', por_unidad_centavos: 166667, por_100_centavos: 16667, llevando: null },
-  vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-20T03:00:00Z', dias: 6, solo_hoy: false, texto: 'Del 14/12/2026 al 19/12/2026' },
+  vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-20T03:00:00Z', dias: 6, dias_semana: [], solo_hoy: false, texto: 'Del 14/12/2026 al 19/12/2026' },
   modelos: { vertical: [], horizontal: [], tira: [], a4: [] },
 }
 const SIN_NETO: Partes = { ...PARTES, precio_unidad: null }
@@ -147,6 +147,19 @@ describe('moldes de carteles', () => {
     expect(t).toContain('2.500')
     expect(t).toContain('1.800')
     expect(t).toContain('DEL 14/12 AL 19/12')
+  })
+
+  it('RF-16 la lista dice cuántas unidades cubre el precio de una oferta por cantidad', () => {
+    const renglon = (p: Partes): string => textos(svg(MoldeLista, { lista: [p] }))
+    // Con precio de antes: el precio es de las 3, no de una.
+    expect(renglon(PARTES)).toContain('3 × Coca-Cola 2,25 L|antes $3.000|')
+    // Sin ahorro no hay «antes», pero la cantidad se dice igual.
+    expect(renglon({ ...PARTES, antes_centavos: null, ahorro_centavos: null, porcentaje: null })).toContain('3 × Coca-Cola 2,25 L|')
+    // El 2x1 ya lo dice con su etiqueta, y las demás ofertas no llevan cantidad.
+    const dosPorUno = renglon({ ...PARTES, banda: 'LLEVANDO 2', modelos: { ...PARTES.modelos, a4: ['dos_por_uno'] } })
+    expect(dosPorUno).toContain('|Coca-Cola 2,25 L|2x1|las dos|')
+    expect(renglon({ ...PARTES, tipo: 'PRECIO', banda: 'OFERTA', cada_una_centavos: null })).toContain('|Coca-Cola 2,25 L|antes $3.000|')
+    expect(renglon(COMBO)).not.toContain('×')
   })
 
   it('RF-16 el código de barras solo se dibuja si es un EAN válido', () => {

@@ -27,7 +27,7 @@ const PARTES: Partes = {
   descuento_centavos: null,
   descuento_pb: null,
   precio_unidad: { unidad: 'L', por_unidad_centavos: 266000, por_100_centavos: 26600, llevando: null },
-  vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-19T03:00:00Z', dias: 5, solo_hoy: false, texto: 'Hasta el sábado' },
+  vigencia: { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-19T03:00:00Z', dias: 5, dias_semana: [], solo_hoy: false, texto: 'Hasta el sábado' },
   modelos: { vertical: ['precio_gigante'], horizontal: ['precio_gigante'], tira: ['cinta'], a4: ['precio'] },
 }
 
