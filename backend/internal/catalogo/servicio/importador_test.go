@@ -956,3 +956,43 @@ func TestImportador_PropagaGrupo(t *testing.T) {
 		t.Errorf("el producto sin grupo tiene %d historiales", n)
 	}
 }
+
+// RF-49, RN-17, RF-93: StarPOS exporta «0.0» cuando no tiene el costo.
+// Reimportar con actualizar_existentes no borra el costo cargado ni la marca
+// costo_real, tampoco en los demás productos del grupo de precio.
+func TestImportador_CostoCeroNoPisaElCargado(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	cat := e.categoria("Almacén", "Almacén")
+	nuevo := func(ref, nombre string) dominio.Producto {
+		return e.crearSinEtiqueta(dominio.DatosProducto{
+			Referencia: ptr(ref), Nombre: nombre, CategoriaID: cat, Tipo: dominio.TipoNormal,
+			CostoCentavos: 320_000, PrecioVentaCentavos: centavos(500_000),
+		})
+	}
+	yerba, a, b := nuevo("5001", "Yerba 1kg"), nuevo("5002", "Gaseosa Cola"), nuevo("5003", "Gaseosa Zero")
+	e.grupoCon("Gaseosas", a, b)
+
+	actualizar := true
+	res, err := e.svc.ImportarStarPOS(conCaja(t), []byte(
+		"referencia;nombre;precio;costo\n5001;Yerba 1kg;5200.0;0.0\n5002;Gaseosa Cola;5200.0;0.0\n"),
+		dominio.OpcionesImportacion{ActualizarExistentes: &actualizar})
+	if err != nil {
+		t.Fatalf("ImportarStarPOS: %v", err)
+	}
+	if res.Totales.Actualizados != 2 || res.Totales.Errores != 0 {
+		t.Fatalf("totales = %+v; quiero 2 actualizados", res.Totales)
+	}
+	e.quierePrecioCosto(520_000, 320_000, yerba.ID, a.ID, b.ID)
+	for _, id := range []int64{yerba.ID, a.ID, b.ID} {
+		p, err := e.svc.Producto(conCaja(t), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !p.CostoReal {
+			t.Errorf("%s perdió la marca de costo real", p.Nombre)
+		}
+	}
+	if n := e.contar("SELECT count(*) FROM historial_precio WHERE campo = 'COSTO'"); n != 0 {
+		t.Errorf("generó %d filas de historial COSTO", n)
+	}
+}

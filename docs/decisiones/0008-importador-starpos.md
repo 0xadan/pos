@@ -49,6 +49,9 @@ Se adopta la **Opción A**, aprobada en Parada 1 (migración `0003` y topes) y c
 - `referencia_inicial` pasa de 4000 a **50000**: StarPOS ya va por el artículo 3964 y se sigue usando mientras se prueba el POS, así que pronto daría números que el importador ya había puesto. No renumera lo ya importado.
 - Un número del archivo que en el POS es de un producto renumerado por el importador (está en `importacion_mapeo` con otra clave) **no** es ese producto: la fila se busca por `importacion_mapeo` y por código de barras y, si no aparece, es un alta con número nuevo, que guarda su clave para las reimportaciones. En la planilla propia (`PorNombre`), si además coincide el nombre, sí es el mismo producto.
 
+### Actualización 2026-12-25 (T-NUE-116, punto I44 de la auditoría, aprobado por el Dueño)
+- Con `actualizar_existentes`, un costo `0` del archivo cuenta como «no informado», igual que la columna ausente o la celda vacía: no toca el costo ni `costo_real` del producto que ya existe (misma regla que en las compras, ADR 0022). En las altas el costo queda en 0.
+
 ## Consecuencias
 - El módulo `catalogo` incorpora el flujo completo de previsualización, importación transaccional y exportación del resumen sin tocar `0002_catalogo.sql`, `servidor.MaxCuerpo` ni `go.mod`.
 - Las importaciones de otro origen futuro (por ejemplo `T-PC1-27` desde PostgreSQL) pueden reutilizar `importacion_mapeo` con su propio valor de `origen`.

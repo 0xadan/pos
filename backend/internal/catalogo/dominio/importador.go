@@ -1234,6 +1234,9 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 
 		// Producto existente en la base.
 		if existente != nil {
+			// StarPOS exporta «0.0» cuando no tiene el costo: un 0 es «no informado»
+			// y no pisa el costo cargado, como en las compras (ADR 0022).
+			tieneCosto = tieneCosto && costoCentavos > 0
 			refFinal := ""
 			if existente.Referencia != nil {
 				refFinal = *existente.Referencia
