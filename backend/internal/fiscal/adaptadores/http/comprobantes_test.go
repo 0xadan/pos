@@ -241,6 +241,11 @@ func TestAPIComprobantes_ConLaFacturaDelCobroRecibido(t *testing.T) {
 	if len(l) != 1 || l[0].ID != id || l[0].Numero == nil || *l[0].Numero != 1913 || !strings.Contains(string(r.cuerpo), `"del_cobro_recibido":true`) {
 		t.Fatalf("con_cobro = %s", r.cuerpo)
 	}
+	a.SQL(`INSERT INTO comprobante_fiscal (cobro_recibido_id, cbte_asociado_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+		condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
+		SELECT cobro_recibido_id, id, cuit, punto_venta, 13, doc_tipo, doc_nro, condicion_iva_receptor, monto_centavos,
+		'PendienteCAE', 0, created_at, updated_at FROM comprobante_fiscal WHERE id = ?`, id)
+	a.facturar(id+1, 40)
 	a.SQL(`UPDATE comprobante_fiscal SET estado = 'AnuladaConNC' WHERE id = ?`, id)
 	if l := decodificarLista(t, a.get(ruta+"&con_cobro=1").quiere(t, 200)); len(l) != 0 {
 		t.Fatalf("anulada = %+v; quiero vacío", l)
