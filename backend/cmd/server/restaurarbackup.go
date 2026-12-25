@@ -280,7 +280,9 @@ func parsearArgsRestaurar(args []string) (volverAtras bool, paquete string, err 
 
 // autorizarRestauracion abre la base existente sin migrar (si existe) para
 // verificar el PIN del Dueño. En PC nueva (sin pos.db previa, RNF-11) devuelve
-// base=nil y autorizadoPor=nil para pedir solo la frase del paquete.
+// base=nil y autorizadoPor=nil para pedir solo la frase del paquete. Si la PC
+// nueva ya arrancó una vez, el Dueño existe sin PIN: tampoco se pide, pero la
+// base vuelve para comparar lo que se pierde.
 func autorizarRestauracion(ctx context.Context, cfg config.Config, lector LectorPIN, accion string) (*db.Base, *int64, error) {
 	rutaDB := filepath.Join(cfg.DirDatos, archivoBase)
 	_, err := os.Lstat(rutaDB)
@@ -328,6 +330,10 @@ func autorizarRestauracion(ctx context.Context, cfg config.Config, lector Lector
 	}
 	if err != nil {
 		return nil, nil, &errInicio{msjDueno, err}
+	}
+	if !dueno.TienePIN {
+		cerrar = false
+		return base, nil, nil
 	}
 	dispID, err := idCajaPC(ctx, base)
 	if err != nil {
