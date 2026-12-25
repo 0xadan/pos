@@ -192,3 +192,12 @@ describe('cobrosRecibidos: releer cuando un cobro cambia de estado', () => {
     }
   })
 })
+
+describe('cobrosRecibidos: vistos con muchos pendientes', () => {
+  it('RF-80: con más de 1000 pendientes, los últimos en entrar no vuelven a salir como «Nuevo»', () => {
+    const e = crearEstadoCobrosRecibidos(cliente(vi.fn()), audio)
+    const ids = Array.from({ length: 1500 }, (_, i) => 1500 - i)
+    e.marcarVistos(ids)
+    expect(ids.filter((id) => !e.estado.vistos.includes(id))).toEqual([])
+  })
+})

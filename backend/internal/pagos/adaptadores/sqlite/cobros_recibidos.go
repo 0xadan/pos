@@ -192,6 +192,18 @@ func (*Repositorio) ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cu
 	return listarCobros(ctx, q, conds, args, limite)
 }
 
+// ListarPendientesAntesDe devuelve los cobros sin resolver (Recibido o ARevisar, sin venta) anteriores a ultimo en el
+// orden de ListarCobrosRecibidos, sin tope.
+func (*Repositorio) ListarPendientesAntesDe(ctx context.Context, q db.Ejecutor, cuentaID int64, ultimo dominio.CobroRecibido) ([]dominio.CobroRecibido, error) {
+	conds := []string{"cr.pago_id IS NULL", "cr.estado IN ('Recibido', 'ARevisar')", "(cr.fecha_pago, cr.id) < (?, ?)"}
+	args := []any{db.Fecha(ultimo.FechaPago), ultimo.ID}
+	if cuentaID > 0 {
+		conds = append(conds, "cr.cuenta_cobro_id = ?")
+		args = append(args, cuentaID)
+	}
+	return listarCobros(ctx, q, conds, args, 0)
+}
+
 // ListarCobrosEntre devuelve los cobros recibidos pagados en [desde, hasta), del más reciente al más viejo.
 func (*Repositorio) ListarCobrosEntre(ctx context.Context, q db.Ejecutor, desde, hasta time.Time, limite int) ([]dominio.CobroRecibido, error) {
 	return listarCobros(ctx, q, []string{"cr.fecha_pago >= ?", "cr.fecha_pago < ?"}, []any{db.Fecha(desde), db.Fecha(hasta)}, limite)

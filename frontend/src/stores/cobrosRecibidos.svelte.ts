@@ -22,7 +22,8 @@ const RESALTE_MS = 15_000
 const CLAVE_VISTOS = 'pos.cobros_vistos'
 // Los avisos de ticket ya cerrados: al releer la lista no vuelven a salir (ADR 0113).
 const CLAVE_AVISOS_CERRADOS = 'pos.cobros_avisos_cerrados'
-const TOPE_VISTOS = 1000
+// Holgado: la lista trae todos los pendientes, y lo que no entra vuelve a salir como «Nuevo».
+const TOPE_VISTOS = 10_000
 
 function leerIds(clave: string): number[] {
   try {

@@ -2,6 +2,7 @@
 package servicio_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -49,4 +50,54 @@ func TestCobrosRecibidos_DatosParaLaPantalla(t *testing.T) {
 		return
 	}
 	t.Error("no está el cobro 7002")
+}
+
+// RF-80, RN-23, ADR 0114: lo que espera una decisión viene siempre, aunque haya más cobros nuevos que el límite.
+func TestCobrosRecibidos_LosPendientesViejosNoSeCaen(t *testing.T) {
+	e := nuevoEntornoCobros(t)
+	ahora := e.reloj.Ahora()
+	if _, err := e.base.Escritor().ExecContext(e.ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		t.Fatal(err)
+	}
+	tipo, viejo := dominio.TipoCobroTransferenciaCVU, ahora.Add(-96*time.Hour)
+	revisar := e.cobroEn(dominio.CobroRecibidoARevisar, tipo, "7101", 10_100, viejo)
+	recibido := e.cobroEn(dominio.CobroRecibidoRecibido, tipo, "7102", 10_200, viejo)
+	e.cobroEn(dominio.CobroRecibidoNoEsVenta, tipo, "7103", 10_300, viejo)
+	conVenta := e.cobroEn(dominio.CobroRecibidoARevisar, tipo, "7104", 10_400, viejo)
+	if _, err := e.base.Escritor().ExecContext(e.ctx, "UPDATE cobro_recibido SET pago_id = 1 WHERE id = ?", conVenta); err != nil {
+		t.Fatal(err)
+	}
+	// Con la misma fecha que el último que entra en el límite: ni falta ni se repite.
+	empatado := e.cobroEn(dominio.CobroRecibidoARevisar, tipo, "7105", 10_500, ahora.Add(-time.Hour))
+	nuevo1 := e.cobroEn(dominio.CobroRecibidoARevisar, tipo, "7106", 10_600, ahora.Add(-time.Hour))
+	nuevo2 := e.cobroEn(dominio.CobroRecibidoNoEsVenta, tipo, "7107", 10_700, ahora)
+
+	listar := func(cuenta int64, estado dominio.EstadoCobroRecibido) []int64 {
+		t.Helper()
+		lista, _, err := e.svc.ListarCobrosRecibidos(e.ctx, cuenta, estado, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int64
+		for _, c := range lista {
+			ids = append(ids, c.ID)
+			if c.Estado == dominio.CobroRecibidoARevisar && c.MotivoARevisar == "" {
+				t.Errorf("el cobro %d vino sin motivo", c.ID)
+			}
+		}
+		return ids
+	}
+	quiero := []int64{nuevo2, nuevo1, empatado, recibido, revisar}
+	if ids := listar(0, ""); !slices.Equal(ids, quiero) {
+		t.Errorf("lista = %v; quiero %v", ids, quiero)
+	}
+	if ids := listar(e.cuentaMP, ""); !slices.Equal(ids, quiero) {
+		t.Errorf("lista de la cuenta = %v; quiero %v", ids, quiero)
+	}
+	if ids := listar(e.cuentaMP+1000, ""); len(ids) != 0 {
+		t.Errorf("lista de otra cuenta = %v; quiero vacía", ids)
+	}
+	if ids := listar(0, dominio.CobroRecibidoARevisar); len(ids) != 2 {
+		t.Errorf("con un estado pedido el límite manda: %v", ids)
+	}
 }

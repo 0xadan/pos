@@ -189,7 +189,8 @@ func (s *Servicio) ListarCobrosEntre(ctx context.Context, desde, hasta time.Time
 }
 
 // ListarCobrosRecibidos devuelve los cobros recibidos persistidos y el estado de
-// consulta de las cuentas MP marcadas para monitoreo.
+// consulta de las cuentas MP marcadas para monitoreo. Sin filtro de estado, limite
+// no corta los pendientes: los anteriores se agregan al final.
 func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, []dominio.EstadoConsultaCuenta, error) {
 	if estado != "" && !estado.Valido() {
 		return nil, nil, dominio.DatosInvalidos("Ese estado de cobro recibido no es válido.")
@@ -199,16 +200,28 @@ func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, es
 		cuentas []dominio.EstadoConsultaCuenta
 	)
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		var err error
+		var (
+			viejos []dominio.CobroRecibido
+			err    error
+		)
 		cobros, err = s.repo.ListarCobrosRecibidos(ctx, q, cuentaID, estado, limite)
 		if err != nil {
 			return err
+		}
+		// Sin un estado pedido, los que esperan una decisión vienen siempre, por viejos que sean (RF-80, ADR 0114).
+		if estado == "" && limite > 0 && len(cobros) == limite {
+			if viejos, err = s.repo.ListarPendientesAntesDe(ctx, q, cuentaID, cobros[limite-1]); err != nil {
+				return err
+			}
 		}
 		activas, err := s.repo.ListarCuentas(ctx, q, false, "")
 		if err != nil {
 			return err
 		}
 		s.completarMotivos(ctx, q, cobros, activas)
+		// Como en la vista previa del cierre: los viejos se acumulan y cada motivo cuesta varias consultas.
+		s.completarMotivos(ctx, q, viejos[:min(len(viejos), maxCobrosVista)], activas)
+		cobros = append(cobros, viejos...)
 		estados, err := s.repo.ListarEstadosConsultaCobros(ctx, q)
 		if err != nil {
 			return err
