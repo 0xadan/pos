@@ -240,10 +240,12 @@
     if (b.facturar && !b.rubroId) return onResultado({ error: 'Elegí el rubro de facturación antes de activar.' })
     if (b.point && !b.terminal) return onResultado({ error: conectada ? 'Elegí la terminal Point.' : 'Conectá Mercado Pago para cobrar con el Point.' })
     let comisionPb: number | null = null
-    if (b.comision !== base.comision && b.comision.trim() !== '') {
+    if (b.comision.trim() !== base.comision) {
       const c = parsearComision(b.comision)
       if (c.tipo === 'error') return onResultado({ error: c.mensaje })
-      if (c.tipo === 'ok') comisionPb = c.pb
+      // Las comisiones solo se agregan (RN-26): una cargada no se borra, se pone en 0.
+      if (c.tipo === 'vacio') return onResultado({ error: 'Poné 0 si no cobra comisión.' })
+      comisionPb = c.pb
     }
     const distinto = (...claves: (keyof typeof b)[]): boolean => claves.some((k) => b[k] !== base[k])
     const id = cuenta.id
@@ -251,10 +253,16 @@
       [distinto('nombre', 'alias', 'cvu', 'transferencia', 'qr', 'point', 'manual'), (pin) => admin.modificarCuenta(id, datosCuenta(), pin)],
       [distinto('verCobros', 'sonidoCobros'), (pin) => cobrosApi.configurarCuenta(id, { verCobros: b.verCobros, sonidoCobros: b.sonidoCobros, pin })],
       [distinto('facturar', 'rubroId'), (pin) => facturacionApi.configurarFacturacion(id, { activo: b.facturar, rubroId: b.rubroId === '' ? null : Number(b.rubroId), pin })],
-      [distinto('caja') && b.caja !== '', (pin) => mp.elegirCaja(id, cajas.find((c) => c.externalId === b.caja)?.sucursalId ?? cuenta.mpStoreId ?? '', b.caja, pin)],
-      [distinto('terminal') && b.terminal !== '', (pin) => mp.guardarTerminalMP(id, b.terminal, pin)],
+      [distinto('caja'), (pin) => mp.elegirCaja(id, cajas.find((c) => c.externalId === b.caja)?.sucursalId ?? cuenta.mpStoreId ?? '', b.caja, pin)],
+      // Vacía, el backend la limpia.
+      [distinto('terminal'), (pin) => mp.guardarTerminalMP(id, b.terminal, pin)],
       [comisionPb !== null, (pin) => comisionesApi.cargar(id, { medio: 'TARJETA', cuotas: null, comisionPb: comisionPb!, vigenteDesde: null }, pin)],
     ]
+    // Solo espacios en la comisión: no hay nada para mandar, no se pide el PIN.
+    if (!pasos.some(([hacer]) => hacer)) {
+      b.comision = base.comision
+      return
+    }
     const hechos: number[] = []
     ocupado = true
     try {
@@ -406,7 +414,8 @@
         />
         <div class="grid grid-cols-2 items-end gap-2">
           <ListaElegir rotulo="Caja del QR" bind:value={b.caja} disabled={esCajero || !listas || cajas.length === 0}>
-            <option value="">Sin elegir</option>
+            <!-- La caja se cambia por otra; no se puede dejar sin caja. -->
+            {#if !base.caja}<option value="">Sin elegir</option>{/if}
             {#if !listas && b.caja}<option value={b.caja}>{b.caja}</option>{/if}
             {#each sucursales as s (s.id)}
               {#each cajasDeSucursal(cajas, s.id) as c (c.externalId)}
