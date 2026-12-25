@@ -104,3 +104,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0116 | Un `atajos.json` de una versión anterior no frena el arranque: la acción que falta recibe su tecla por defecto o una libre (cambia el 0013) | aceptada (2026-12-25, Dueño) | T-NUE-115 |
 | 0117 | Go 1.27.5, por los arreglos de seguridad en `net/http` y `mime/multipart` (cambia la versión del 0003) | aceptada (2026-12-25, Dueño) | T-NUE-121 |
 | 0122 | Un cobro que puede ser el pago de un fiado ya facturado queda A revisar (completa los 0083 y 0114) | aceptada (2026-12-25, Dueño) | T-NUE-126 |
+| 0124 | Volver a facturar un pago digital cuya factura se anuló entera (cambia el punto 4 del 0056) | aceptada (2026-12-25, Dueño) | T-NUE-127 |
