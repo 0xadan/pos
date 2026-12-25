@@ -36,16 +36,20 @@ func (e *entornoCierre) cliente(nombre string) int64 {
 	return c.ID
 }
 
-// fiar cierra una venta fiada; con conC sale con su Factura C.
-func (e *entornoCierre) fiar(cliente, venta, monto int64, conC bool) {
+// fiar cierra una venta fiada; con conC sale con su Factura C. Los tramos de más la hacen mixta.
+func (e *entornoCierre) fiar(cliente, venta, monto int64, conC bool, otros ...contabilidaddominio.TramoPagoVenta) {
 	e.t.Helper()
-	e.ticket(venta, monto, "EsperandoPago")
+	total := dinero.Centavos(monto)
+	for _, o := range otros {
+		total += o.MontoCentavos
+	}
+	e.ticket(venta, int64(total), "EsperandoPago")
 	e.sql(`UPDATE venta SET receptor_tope_centavos = 0 WHERE id = ?`, venta)
 	e.sql(`UPDATE venta SET estado = 'Confirmada' WHERE id = ?`, venta)
 	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
 		if _, err := e.cont.RegistrarCobroVentaEnTx(e.ctx, tx, contabilidaddominio.PedidoCobroVentaTx{VentaID: venta, TurnoID: 1, UsuarioID: 1,
-			ClienteID: &cliente, TotalFinalCentavos: dinero.Centavos(monto), FacturarManual: conC,
-			Tramos: []contabilidaddominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: dinero.Centavos(monto)}}}); err != nil {
+			ClienteID: &cliente, TotalFinalCentavos: total, FacturarManual: conC,
+			Tramos: append(otros, contabilidaddominio.TramoPagoVenta{Medio: "FIADO", MontoCentavos: dinero.Centavos(monto)})}); err != nil {
 			return err
 		}
 		if !conC {
@@ -89,7 +93,7 @@ func (e *entornoCierre) ponerCAE(id int64, numero int) {
 func (e *entornoCierre) anularC(venta, monto int64) *fiscal.Servicio {
 	e.t.Helper()
 	e.procesar()
-	factura := int64(e.n(`SELECT max(id) FROM comprobante_fiscal WHERE venta_id = ? AND tipo_cbte = 11`, venta))
+	factura := int64(e.n(`SELECT max(id) FROM comprobante_fiscal WHERE venta_id = ? AND tipo_cbte = 11 AND pago_id IS NULL`, venta))
 	e.ponerCAE(factura, 1)
 	pol, err := fiscaldominio.NuevaPolitica("digitales")
 	if err != nil {
@@ -193,6 +197,14 @@ func TestCierreZ_FiadoYaFacturado_CP82(t *testing.T) {
 		"la «C» anulada entera": {func(e *entornoCierre) {
 			e.fiar(e.cliente("Marta G."), 900, montoFiado, true)
 			e.anularC(900, 0)
+		}, nil},
+		"mixta: la «C» anulada entera y la factura del QR vigente": {func(e *entornoCierre) {
+			e.fiar(e.cliente("Marta G."), 900, montoFiado, true, contabilidaddominio.TramoPagoVenta{Medio: "QR", MontoCentavos: 150_000,
+				CuentaCobroID: &e.cuentaMP, AprobadoManual: true})
+			e.procesar()
+			e.ponerCAE(int64(e.n(`SELECT id FROM comprobante_fiscal WHERE venta_id = 900 AND tipo_cbte = 11 AND pago_id IS NOT NULL`)), 2)
+			e.anularC(900, 0)
+			e.reloj.Avanzar(time.Hour) // lejos del QR a mano, que es otra duda
 		}, nil},
 		"la «C» rechazada y descartada": {func(e *entornoCierre) {
 			e.fiar(e.cliente("Marta G."), 900, montoFiado, true)
