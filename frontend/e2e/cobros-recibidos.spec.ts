@@ -382,6 +382,40 @@ test('cobrosRecibidos_columnaAlDia: al abrirla no ofrece «Facturar» un cobro y
   await expect(item.getByTestId('boton-facturar-cobro')).toHaveCount(0)
 })
 
+// RF-80 RN-23 @PC-2 (I21): cada cambio de la lista pregunta qué sale con el cierre; nunca más de un pedido a la vez.
+test('cobrosRecibidos_marcaSinApilar: con la vista previa lenta hay un solo pedido en vuelo, en la columna y en la pantalla', async ({ page }) => {
+  let enVuelo = 0
+  let maximo = 0
+  let pedidos = 0
+  const ahora = new Date().toISOString()
+  const cuenta = {
+    cuenta_cobro_id: 7004, cuenta_nombre: 'MP Lenta', ver_cobros: true, sonido_cobros: false,
+    ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+  }
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) => r.fulfill({ json: { cobros: [], cuentas: [cuenta] } }))
+  await page.route('**/api/cobros-recibidos/cierre-z', async (r) => {
+    pedidos++
+    maximo = Math.max(maximo, ++enVuelo)
+    await new Promise((listo) => setTimeout(listo, 2_000))
+    enVuelo--
+    const vacio = { ids: [], cantidad: 0, monto_centavos: 0, cuentas: [] }
+    await r.fulfill({ json: { se_facturan: vacio, a_revisar: vacio, sin_facturar: vacio, tope: [] } }).catch(() => {})
+  })
+  await abrirEmparejada(page)
+  await abrirPanelCobros(page)
+  await expect.poll(() => pedidos, { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
+  await page.goto('/#/cobros-recibidos')
+  const actualizar = page.getByRole('button', { name: 'Actualizar', exact: true })
+  for (let i = 0; i < 4; i++) {
+    const lista = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/cobros-recibidos(\?.*)?$/.test(r.url()))
+    await actualizar.click()
+    await lista
+  }
+  // El último cambio también se pregunta, cuando termina el anterior.
+  await expect.poll(() => pedidos, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+  expect(maximo).toBe(1)
+})
+
 // RF-80 RN-23 RN-12 @PC-2: transferencia integrada cuyo cobro ya estaba recibido → «vinculado a la venta N»,
 // en Recibido, sin pedir revisión ni sonar. El adaptador falso no genera el mismo id de MP en el cobro recibido y
 // en la transferencia integrada (los dos ids salen de hashes distintos), así que la respuesta del listado se

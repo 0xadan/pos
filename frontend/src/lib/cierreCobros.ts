@@ -104,6 +104,52 @@ export async function idsQueSeFacturanAlCierre(api: Api): Promise<number[]> {
   }
 }
 
+const PAUSA_AL_CIERRE_MS = 300
+
+/**
+ * Pide esos ids sin apilar: la vista previa es pesada y ocupa las lecturas que usa la búsqueda. Hay un solo pedido
+ * en vuelo y, como mucho, uno esperando; cada uno sale tras una pausa corta y solo si alguien lo está mirando.
+ */
+export function crearSeguidorAlCierre(consultar: () => Promise<number[]>, pausaMs = PAUSA_AL_CIERRE_MS) {
+  const oyentes = new Set<(ids: number[]) => void>()
+  let enVuelo = false
+  let pendiente = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  function programar(): void {
+    if (enVuelo || !pendiente || timer !== null) return
+    timer = setTimeout(() => {
+      timer = null
+      void consultarAhora()
+    }, pausaMs)
+  }
+
+  async function consultarAhora(): Promise<void> {
+    pendiente = false
+    if (oyentes.size === 0) return
+    enVuelo = true
+    try {
+      const ids = await consultar()
+      for (const avisar of oyentes) avisar(ids)
+    } finally {
+      enVuelo = false
+      programar()
+    }
+  }
+
+  return {
+    /** Recibe los ids cada vez que llegan; devuelve cómo dejar de recibirlos. */
+    seguir(avisar: (ids: number[]) => void): () => void {
+      oyentes.add(avisar)
+      return () => void oyentes.delete(avisar)
+    },
+    pedir(): void {
+      pendiente = true
+      programar()
+    },
+  }
+}
+
 export const TEXTO_SE_FACTURA_AL_CIERRE = 'Se factura con el cierre de caja'
 
 export function textoCobros(n: number): string {
