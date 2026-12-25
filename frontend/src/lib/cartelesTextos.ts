@@ -156,6 +156,8 @@ export interface DatosCartel {
   pesable: boolean
   /** «c/u», «el kilo», «los 3», «el combo». */
   unidad: string
+  /** Oferta por kilo: de cuánto es el precio grande («el kilo» o «los 100 g · $14.900 el kilo»); null en las demás. */
+  porPeso: string | null
   /** Código de barras del único producto, o null. */
   codigo: string | null
   /** Nombres de todos los productos (combos). */
@@ -165,32 +167,46 @@ export interface DatosCartel {
 export function datosCartel(p: Partes): DatosCartel {
   const uno = p.productos.length === 1 ? p.productos[0] : null
   const imp = (c: number | null): string | null => (c === null ? null : formatearPantalla(c))
+  const u = p.precio_unidad
+  const g = importesGrandes(p)
+  const unidad = unidadPrecio(p)
+  // En una oferta por kilo la unidad va al lado del precio: el renglón de abajo solo hace falta con los 100 g en grande.
+  const ppu = u?.destacar ? (u.destacar === '100' ? `${formatearPantalla(u.por_unidad_centavos)} el kilo` : null) : textoPrecioUnidad(p)
   return {
     comercio: p.comercio,
     fecha: fechaCorta(p.vigencia.desde),
     banda: p.banda,
     nombre: uno?.nombre ?? p.titulo,
     detalle: uno?.presentacion ?? '',
-    precio: p.precio_centavos === null ? null : partirPrecio(p.precio_centavos),
-    precioTexto: imp(p.precio_centavos),
-    antesTexto: imp(p.antes_centavos),
-    ahorroTexto: imp(p.ahorro_centavos),
+    precio: g.precio === null ? null : partirPrecio(g.precio),
+    precioTexto: imp(g.precio),
+    antesTexto: imp(g.antes),
+    ahorroTexto: imp(g.ahorro),
     pct: p.porcentaje === null ? null : `${p.porcentaje} %`,
     cadaUnaTexto: imp(p.cada_una_centavos),
-    ppu: textoPrecioUnidad(p),
+    ppu,
     n: cantidadDeBanda(p.banda),
     vigencia: `${p.vigencia.texto} ${TEXTOS_CARTEL.hastaAgotar}`,
     vigenciaMayus: `${p.vigencia.texto.toUpperCase()} ${TEXTOS_CARTEL.hastaAgotarMayus}`,
     vigenciaTexto: p.vigencia.texto,
     pesable: uno?.pesable ?? false,
-    unidad: unidadPrecio(p),
+    unidad,
+    porPeso: u?.destacar ? [unidad, ppu].filter((t) => t !== null).join(' · ') : null,
     codigo: uno?.codigo_barras ?? null,
     nombres: p.productos.map((x) => x.nombre),
   }
 }
 
-/** Lo que dice el precio grande: «el kilo» (pesable), «los 3» (por cantidad), «el combo» o «c/u». */
+/** El precio que va en grande con su «antes» y su ahorro: los de los 100 g en la fiambrería por kilo, si no los de la oferta. */
+export function importesGrandes(p: Partes): { precio: number | null; antes: number | null; ahorro: number | null } {
+  const u = p.precio_unidad
+  if (u?.destacar === '100') return { precio: u.por_100_centavos, antes: u.antes_por_100_centavos ?? null, ahorro: u.ahorro_por_100_centavos ?? null }
+  return { precio: p.precio_centavos, antes: p.antes_centavos, ahorro: p.ahorro_centavos }
+}
+
+/** Lo que dice el precio grande: «el kilo» o «los 100 g» (pesable), «los 3» (por cantidad), «el combo» o «c/u». */
 export function unidadPrecio(p: Partes): string {
+  if (p.precio_unidad?.destacar === '100') return 'los 100 g'
   if (p.productos.length === 1 && p.productos[0].pesable) return 'el kilo'
   const n = cantidadDeBanda(p.banda)
   if (n !== null) return `los ${n}`

@@ -94,6 +94,12 @@ type movimientoCuentaSalida struct {
 	Factura *facturaCobroSalida `json:"factura"`
 	// Solo en el AJUSTE que corrige la deuda inicial (ADR 0120).
 	Correccion *correccionDeudaSalida `json:"correccion_deuda_inicial"`
+	// En el PAGO anulado y en el AJUSTE que lo anula (ADR 0126).
+	Anulacion *anulacionSalida `json:"anulacion"`
+	// BloqueoAnulacion: por qué un PAGO todavía no se puede anular (el mismo código de error que daría); null si se puede.
+	BloqueoAnulacion *string `json:"bloqueo_anulacion"`
+	// TurnoCerrado: al anularlo, el descuento va al turno de hoy.
+	TurnoCerrado bool `json:"turno_cerrado"`
 }
 
 type ultimoPagoSalida struct {
@@ -144,6 +150,8 @@ type respuestaCobroCC struct {
 	Factura                  *facturaCobroSalida `json:"factura"`
 	// SinFacturaMotivo: "nada_para_facturar" cuando no lleva factura porque no había qué facturar (T-NUE-94).
 	SinFacturaMotivo string `json:"sin_factura_motivo,omitempty"`
+	// Anulacion: el cobro se anuló (ADR 0126); null si vale.
+	Anulacion *anulacionSalida `json:"anulacion"`
 }
 
 type facturaCobroSalida struct {
@@ -182,6 +190,7 @@ func salidaCobroCC(res dominio.ResultadoCobroCC) respuestaCobroCC {
 		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
 	}
 	out.Factura = salidaFactura(res.Factura)
+	out.Anulacion = salidaAnulacion(res.Anulacion)
 	if res.NadaParaFacturar {
 		out.SinFacturaMotivo = dominio.ErrNadaParaFacturar.Codigo
 	}
@@ -444,12 +453,16 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 	for _, mv := range movs {
 		f := movimientoCuentaSalida{movimientoCCSalida: salidaMovimientoCC(mv),
 			VentaNumeroTicket: mv.VentaNumeroTicket, SaldoDespuesCentavos: int64(mv.SaldoDespuesCentavos),
-			PagoID: mv.PagoID, Factura: salidaFactura(mv.Factura), Correccion: salidaCorreccion(mv.Correccion)}
+			PagoID: mv.PagoID, Factura: salidaFactura(mv.Factura), Correccion: salidaCorreccion(mv.Correccion),
+			Anulacion: salidaAnulacion(mv.Anulacion), TurnoCerrado: mv.TurnoCerrado}
+		if mv.BloqueoAnulacion != "" {
+			f.BloqueoAnulacion = &mv.BloqueoAnulacion
+		}
 		if mv.Medio != "" {
 			f.Medio = &mv.Medio
 		}
 		out = append(out, f)
-		if ultimo == nil && mv.Tipo == dominio.MovPago { // la lista viene de lo más nuevo a lo más viejo
+		if ultimo == nil && mv.Tipo == dominio.MovPago && mv.Anulacion == nil { // la lista viene de lo más nuevo a lo más viejo
 			ultimo = &ultimoPagoSalida{MontoCentavos: -int64(mv.MontoCentavos), FechaHora: db.Fecha(mv.FechaHora)}
 		}
 	}

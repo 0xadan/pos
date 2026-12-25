@@ -239,3 +239,67 @@ describe('moldes de carteles', () => {
     expect(LETRAS.length).toBeGreaterThanOrEqual(usadas.size)
   })
 })
+
+// RF-16 CP-88, propuesta 0130 (T-NUE-135), lámina 0130-2: en grande va el kilo y, en fiambrería, los 100 g; siempre con su
+// unidad al lado del precio, en todos los modelos.
+describe('oferta por kilo', () => {
+  const kilo = (destacar: 'KG' | '100'): Partes => ({
+    ...PARTES, tipo: 'PRECIO',
+    banda: 'OFERTA',
+    productos: [{ producto_id: 9, nombre: 'Tomate redondo', cantidad_milesimas: 1000, pesable: true, presentacion: null, codigo_barras: null, precio_normal_centavos: 240_000, importe_centavos: 240_000 }],
+    precio_centavos: 190_000, antes_centavos: 240_000, ahorro_centavos: 50_000, porcentaje: 20, cada_una_centavos: null,
+    precio_unidad: { unidad: 'KG', por_unidad_centavos: 190_000, por_100_centavos: 19_000, llevando: null, destacar, antes_por_100_centavos: 24_000, ahorro_por_100_centavos: 5_000 },
+  })
+  const casos: [string, (p: Partes) => string][] = [
+    ...['precio_gigante', 'estrella', 'antes_ahora', 'cinta', 'semana'].flatMap((m): [string, (p: Partes) => string][] => [
+      [`mostrador ${m}`, (p) => svg(Molde80Vertical, { partes: p, modelo: m })],
+      [`góndola ${m}`, (p) => svg(Molde80Horizontal, { partes: p, modelo: m })],
+    ]),
+    ...['estante', 'verduleria'].map((m): [string, (p: Partes) => string] => [`estante ${m}`, (p) => svg(MoldeTira, { partes: p, modelo: m })]),
+    ...['precio', 'pesable', 'solo_hoy'].flatMap((m): [string, (p: Partes) => string][] => [
+      [`A4 ${m}`, (p) => svg(MoldeA4, { partes: p, modelo: m, orientacion: 'vertical', porHoja: 1 })],
+      [`A4 apaisado ${m}`, (p) => svg(MoldeA4, { partes: p, modelo: m, orientacion: 'horizontal', porHoja: 1 })],
+    ]),
+    ['lista', (p) => svg(MoldeLista, { lista: [p] })],
+  ]
+  it.each(casos)('%s: verdulería, el kilo', (_n, dibujar) => {
+    const t = textos(dibujar(kilo('KG')))
+    expect(t).toMatch(/(^|\|)1\.900(\||$)/)
+    expect(t.toLowerCase()).toContain('el kilo')
+    expect(t).not.toContain('Precio por kilo')
+  })
+  it.each(casos)('%s: fiambrería, los 100 g y el kilo en chico', (n, dibujar) => {
+    const t = textos(dibujar(kilo('100')))
+    expect(t).toMatch(/(^|\|)190(\||$)/)
+    expect(t.toLowerCase()).toContain('los 100 g')
+    if (n !== 'lista') expect(t).toContain('$1.900 el kilo')
+    expect(t).not.toMatch(/\$500|\$2\.400/) // el «antes» y el ahorro son de lo mismo que el precio grande
+  })
+  it('A4 «Por kilo»: debajo del precio va grande de cuánto es; en fiambrería el kilo va en chico y en verdulería no hay 100 g', () => {
+    const letra = (html: string, t: string): number => Number(/font-size="([\d.]+)"/.exec([...html.matchAll(/<text([^>]*)>([^<]*)<\/text>/g)].find((m) => m[2] === t)?.[1] ?? '')?.[1] ?? 0)
+    const vertical = (p: Partes): string => svg(MoldeA4, { partes: p, modelo: 'pesable', orientacion: 'vertical', porHoja: 1 })
+    expect(letra(vertical(kilo('KG')), 'el kilo')).toBe(20)
+    expect(letra(vertical(kilo('100')), 'los 100 g')).toBe(20)
+    expect(letra(vertical(kilo('100')), '$1.900 el kilo')).toBe(9)
+    const apaisado = (p: Partes): string => textos(svg(MoldeA4, { partes: p, modelo: 'pesable', orientacion: 'horizontal', porHoja: 1 }))
+    expect(apaisado(kilo('KG'))).toContain('|el kilo|antes $2.400|')
+    expect(apaisado(kilo('100'))).toContain('|los 100 g|antes $240 · $1.900 el kilo|')
+    for (const t of [textos(vertical(kilo('KG'))), apaisado(kilo('KG'))]) expect(t).not.toContain('100 g')
+  })
+  it('góndola «De la semana»: el renglón de cuánto es no toca el borde de abajo', () => {
+    const html = svg(Molde80Horizontal, { partes: kilo('100'), modelo: 'semana' })
+    const alto = Number(/viewBox="0 0 72 ([\d.]+)"/.exec(html)?.[1])
+    const y = Number(/ y="([\d.]+)"[^>]*>los 100 g · /.exec(html)?.[1])
+    expect(alto - y).toBeGreaterThanOrEqual(2.6) // como «Cinta» y «Estrella»
+  })
+  it('porcentaje: «Queda a» dice de cuánto', () => {
+    expect(textos(svg(MoldeA4, { partes: kilo('KG'), modelo: 'porcentaje', orientacion: 'vertical', porHoja: 1 }))).toContain('Queda a $1.900 el kilo')
+    expect(textos(svg(MoldeA4, { partes: kilo('100'), modelo: 'porcentaje', orientacion: 'vertical', porHoja: 1 }))).toContain('Queda a $190 los 100 g')
+  })
+  it('«Antes y ahora» del mostrador: el precio entra en el recuadro (se salía por la derecha y se cortaba)', () => {
+    const s = svg(Molde80Vertical, { partes: kilo('KG'), modelo: 'antes_ahora' })
+    const m = /<text([^>]*)>1\.900</.exec(s)
+    expect(m?.[1]).toBeDefined()
+    expect(Number(/ x="([\d.]+)"/.exec(m![1])?.[1])).toBeLessThan(40)
+  })
+})

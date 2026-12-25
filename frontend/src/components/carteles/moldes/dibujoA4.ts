@@ -2,7 +2,7 @@
 // CartelA4x4 y CartelTipos del lienzo, con los textos de `Partes`. La pantalla no calcula plata: solo da forma
 // a lo que trae el backend. Medidas en mm sobre la hoja (210 × 297); la letra «Narrow» del lienzo se dibuja
 // con CartelSans comprimida por textLength (decisión 1 del plan).
-import { BLANCO, L, R, T, anchoDigitos, corte, con, type El } from './dibujo'
+import { BLANCO, L, R, T, W, anchoDigitos, corte, con, type El } from './dibujo'
 import { TEXTOS_CARTEL, datosCartel, diaYFecha, porcentajeDePB, partirPrecio, type DatosCartel } from '../../../lib/cartelesTextos'
 import { formatearPantalla } from '../../../lib/dinero'
 import type { Partes } from '../../../lib/cartelesApi'
@@ -45,13 +45,15 @@ function titular(p: Partes, d: DatosCartel, modelo: string, destacar: Destacar):
   const cantidad = 'OFERTA POR CANTIDAD'
   switch (modelo) {
     case 'porcentaje':
-      return { ...base, texto: d.pct === null ? base.texto : `−${d.pct}`, dolar: d.pct === null && d.precio !== null, sub: d.precioTexto === null ? null : `Queda a ${d.precioTexto}`, cond: null, antes: null, banda: base.banda }
+      return { ...base, texto: d.pct === null ? base.texto : `−${d.pct}`, dolar: d.pct === null && d.precio !== null, sub: d.precioTexto === null ? null : `Queda a ${d.precioTexto}${d.porPeso ? ` ${d.unidad}` : ''}`, cond: null, antes: null, banda: base.banda }
     case 'dos_por_uno':
       return { ...base, banda: cantidad, texto: '2x1', dolar: false, sub: d.precioTexto === null ? null : `Llevás 2 y pagás ${d.precioTexto}`, cond: null, antes: null, ahorro: d.cadaUnaTexto === null ? null : `Cada una sale ${d.cadaUnaTexto}` }
     case 'segunda_al_50':
       return { ...base, banda: cantidad, texto: '2ª al 50%', dolar: false, sub: d.precioTexto === null ? null : `Las dos por ${d.precioTexto}`, cond: null, antes: null, ahorro: d.cadaUnaTexto === null ? null : `Cada una sale ${d.cadaUnaTexto}` }
     case 'pesable': {
       const u = p.precio_unidad
+      // Oferta por kilo (lámina 0130-2): de cuánto es va grande debajo del precio; el kilo de la fiambrería, en chico (`ppu`).
+      if (d.porPeso) return { ...base, sub: d.unidad, cond: null }
       return { ...base, ppu: null, sub: u === null ? null : `${formatearPantalla(u.por_100_centavos)} cada 100 g` }
     }
     case 'solo_hoy':
@@ -68,7 +70,7 @@ function titular(p: Partes, d: DatosCartel, modelo: string, destacar: Destacar):
   }
   // Destacar el ahorro: el importe del ahorro va grande y el precio pasa a la línea de abajo.
   if (destacar === 'ahorro' && d.ahorroTexto !== null && d.precioTexto !== null) {
-    return { ...base, texto: d.ahorroTexto.replace('$', ''), dolar: true, sub: `Ahorrás · queda a ${d.precioTexto}`, cond: null, ahorro: null }
+    return { ...base, texto: d.ahorroTexto.replace('$', ''), dolar: true, sub: `Ahorrás · queda a ${d.precioTexto}${d.porPeso ? ` ${d.unidad}` : ''}`, cond: null, ahorro: null }
   }
   return base
 }
@@ -94,8 +96,8 @@ export function cartelVertical(p: Partes, modelo: string, destacar: Destacar): E
   } else if (t.texto) {
     o.push(T(105, 190, t.texto, 118, { a: 'middle', fit: Math.min(sub ? 170 : 186, t.texto.length * 40) }))
   }
-  if (t.cond) o.push(T(200, sub ? 197 : 216, t.cond, 13, { a: 'end' }))
-  if (t.sub) o.push(T(105, 218, t.sub, 20, { a: 'middle', fit: Math.min(186, ancho(t.sub, 20)) }))
+  if (t.cond) o.push(T(200, sub ? 197 : 216, t.cond, d.porPeso && !sub ? 18 : 13, { a: 'end' }))
+  if (t.sub) o.push(T(105, 218, t.sub, 20, { a: 'middle', ...(t.sub === d.unidad ? { maxw: 186 } : { fit: Math.min(186, ancho(t.sub, 20)) }) }))
   o.push(L(10, 226, 200, 226, 0.6))
   if (t.ahorro) o.push(T(105, 249, t.ahorro, 18, { a: 'middle', fit: Math.min(150, ancho(t.ahorro, 18)) }))
   if (t.ppu) o.push(T(105, 263, t.ppu, 9, { b: false, a: 'middle', fit: Math.min(170, ancho(t.ppu, 9, 0.5)) }))
@@ -134,14 +136,19 @@ export function cartelHorizontal(p: Partes, modelo: string, destacar: Destacar):
   o.push(T(x, 165, t.texto, 108, { fit: Math.min(l, 285 - x) }))
   o.push(L(10, 174, 287, 174, 0.6))
   const partes: string[] = []
-  if (t.sub) partes.push(t.sub)
+  // El apaisado no tiene lugar al lado del precio: de cuánto es va primero en el renglón de abajo, en letra más grande.
+  const unidadAbajo = d.porPeso !== null && (t.cond === d.unidad || t.sub === d.unidad)
+  if (unidadAbajo && d.antesTexto) partes.push(`${TEXTOS_CARTEL.antes.toLowerCase()} ${d.antesTexto}`)
+  if (t.sub && !(unidadAbajo && t.sub === d.unidad)) partes.push(t.sub)
   if (p.tipo === 'COMBO' && d.antesTexto) partes.push(`${TEXTOS_CARTEL.porSeparado}: ${d.antesTexto}`)
   if (modelo === 'precio' && p.tipo === 'CANTIDAD' && d.cadaUnaTexto) partes.push(`Cada una sale ${d.cadaUnaTexto}`)
   if (modelo !== 'precio' && t.ahorro && !t.ahorro.startsWith(TEXTOS_CARTEL.ahorras)) partes.push(t.ahorro)
   if (t.detalle && modelo === 'condicion') partes.unshift(t.detalle)
   if (t.ppu) partes.push(t.ppu)
   const linea = partes.join(' · ')
-  if (linea) o.push(T(12, 190, linea, 10, { b: false, fit: Math.min(180, ancho(linea, 10, 0.5)) }))
+  const xLinea = unidadAbajo ? 12 + W(d.unidad, 17) + 6 : 12
+  if (unidadAbajo) o.push(T(12, 190, d.unidad, 17))
+  if (linea) o.push(T(xLinea, 190, linea, 10, { b: false, fit: Math.min(192 - xLinea, ancho(linea, 10, 0.5)) }))
   if (t.ahorro && t.ahorro.startsWith(TEXTOS_CARTEL.ahorras)) o.push(T(285, 190, t.ahorro, 15, { a: 'end', fit: Math.min(85, ancho(t.ahorro, 15)) }))
   o.push(T(148.5, 203, t.vigencia, 7, { b: false, a: 'middle', maxw: 280 }))
   return o

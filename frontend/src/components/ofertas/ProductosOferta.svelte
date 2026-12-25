@@ -1,7 +1,7 @@
 <script lang="ts" module>
   export interface InfoProducto {
     nombre: string
-    /** «$850 c/u» o «$13.000/kg»; vacío si no se pudo leer. */
+    /** «$850 c/u» o «$13.000 el kilo»; vacío si no se pudo leer. */
     precio: string
     /** Costo final por unidad (o kg) y precio normal por unidad (o kg), en centavos; solo para el margen del Dueño. */
     costoCentavos?: number
@@ -49,6 +49,7 @@
   const indices = (rol: string) => form.items.map((it, i) => ({ it, i })).filter((x) => x.it.rol === rol)
   const nombreDe = (it: ItemForm) => info[it.productoId]?.nombre ?? it.nombre ?? `Producto ${it.productoId}`
   const normalDe = (it: ItemForm): string => info[it.productoId]?.precio ?? ''
+  const pesa = (it: ItemForm): boolean => it.tipoProducto === 'PESABLE'
   const conCantidad = (rol: string) => tipo === 'COMBO' || rol !== 'ITEM'
 </script>
 
@@ -61,8 +62,8 @@
           <tr class="h-6.5 bg-azul text-minimo font-bold text-white">
             <th scope="col" class="pl-3 text-left">Producto</th>
             {#if conCantidad(rol)}<th scope="col" class="w-24 px-1.5 text-left">Cantidad</th>{/if}
-            <th scope="col" class="w-28 px-1.5 text-right">Precio normal</th>
-            {#if verCostos}<th scope="col" class="w-22 px-1.5 text-right">Costo</th>{/if}
+            <th scope="col" class="w-30 px-1.5 text-right">Precio normal</th>
+            {#if verCostos}<th scope="col" class="w-28 px-1.5 text-right">Costo</th>{/if}
             <th scope="col" class="w-19 pr-3"><span class="sr-only">Sacar</span></th>
           </tr>
         </thead>
@@ -71,7 +72,7 @@
             {@const it = x.it}
             {@const grupo = info[it.productoId]?.grupo ?? 0}
             <tr class="h-10 border-b border-linea-renglon last:border-b-0 {deshabilitado ? 'text-tinta-suave' : ''}" data-testid="oferta-producto" data-rol={it.rol} data-producto-id={it.productoId}>
-              <td class="truncate pl-3" title={nombreDe(it)}>{nombreDe(it)}{grupo > 0 ? ` · grupo de ${grupo}` : ''}</td>
+              <td class="truncate pl-3" title={nombreDe(it)}>{nombreDe(it)}{grupo > 0 ? ` · grupo de ${grupo}` : ''}{pesa(it) ? ' · se vende por peso' : ''}</td>
               {#if conCantidad(rol)}
                 <td class="px-1.5">
                   <span class="flex items-center gap-1">
@@ -92,7 +93,7 @@
               <td class="num truncate px-1.5 text-right">{normalDe(it)}</td>
               {#if verCostos}
                 <td class="num truncate px-1.5 text-right">
-                  {#if (info[it.productoId]?.costoCentavos ?? 0) > 0}<span data-testid="oferta-producto-costo">{formatearPantalla(info[it.productoId].costoCentavos ?? 0)}</span>{:else}—{/if}
+                  {#if (info[it.productoId]?.costoCentavos ?? 0) > 0}<span data-testid="oferta-producto-costo">{formatearPantalla(info[it.productoId].costoCentavos ?? 0)}{pesa(it) ? ' el kilo' : ''}</span>{:else}—{/if}
                 </td>
               {/if}
               <td class="pr-3 text-right">

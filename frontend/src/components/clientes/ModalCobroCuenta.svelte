@@ -23,8 +23,10 @@
     alCerrar: () => void
     /** «Ver cuenta» tras el 409: la ficha se relee (ya está abierta). Sin definir, solo se cierra el modal. */
     alVerCuenta?: () => void
+    /** El cobro anulado que se carga de nuevo (ADR 0126): con ese monto y, si era de otro, eligiendo a quién. */
+    deNuevo?: { montoCentavos: number; aOtro: boolean } | null
   }
-  let { cliente, alCobrar, alCerrar, alVerCuenta }: Props = $props()
+  let { cliente, alCobrar, alCerrar, alVerCuenta, deNuevo = null }: Props = $props()
 
   let cuentas = $state<CuentaCobro[]>([])
   let operando = $state(false)
@@ -76,6 +78,8 @@
   onEnviandoChange={(v) => (operando = v)}
   onCerrar={cerrar}
   onVerCuenta={() => (alVerCuenta ? alVerCuenta() : alCerrar())}
+  montoInicialCentavos={deNuevo?.montoCentavos}
+  {...deNuevo?.aOtro ? { clientePreseleccionadoId: null, clienteFijo: false, onVerCuenta: undefined } : {}}
 />
 
 {#if ventanaPin.pedido && !ventanaPin.oculta}

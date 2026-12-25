@@ -424,3 +424,30 @@ func TestComponerCierre(t *testing.T) {
 		}
 	})
 }
+
+// RN-22 RF-20 (ADR 0126): los cobros de cuenta anulados salen restando, solo si hubo. El efectivo va entre los renglones que
+// suman el esperado; los de una cuenta, en su propio bloque, porque no son plata del cajón y ya restan en su cuenta.
+func TestComponerCierre_CobrosAnulados(t *testing.T) {
+	d := datosCierreX()
+	if got := componerCierre(t, d, 42); conTexto(got, "nulados") >= 0 {
+		t.Errorf("sin anulaciones no va el renglón:\n%s", mostrar(got))
+	}
+	for _, n := range []int{42, 48} {
+		d.CobrosAnulados = []dominio.TotalCuenta{{MontoCentavos: 800_000}, {CuentaNombre: "Caja B", MontoCentavos: 300_000}}
+		got := componerCierre(t, d, n)
+		anchoMaximo(t, got, n)
+		i := indiceTexto(got, fila("Cobros cuenta corriente", "$3.000,00", n))
+		if i < 0 || got[i+1].Texto != fila("Cobros de cuenta anulados", "-$8.000,00", n) || !strings.HasPrefix(got[i+2].Texto, "Ingresos") {
+			t.Errorf("debajo de los cobros va solo lo anulado en efectivo:\n%s", mostrar(got))
+		}
+		j := indiceTexto(got, fila("  Caja B", "-$3.000,00", n))
+		if j < 0 || j > i || got[j-1].Texto != "Cobros de cuenta anulados" {
+			t.Errorf("lo anulado de una cuenta va en su bloque, antes de los renglones del cajón:\n%s", mostrar(got))
+		}
+		d.CobrosAnulados = d.CobrosAnulados[1:]
+		got = componerCierre(t, d, n)
+		if i := indiceTexto(got, fila("Cobros cuenta corriente", "$3.000,00", n)); !strings.HasPrefix(got[i+1].Texto, "Ingresos") {
+			t.Errorf("sin anulados en efectivo no va el renglón del cajón:\n%s", mostrar(got))
+		}
+	}
+}

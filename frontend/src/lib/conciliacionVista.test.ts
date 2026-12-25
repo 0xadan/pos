@@ -73,6 +73,7 @@ describe('inconsistencias (CP-68)', () => {
     expect(t('devolucion_sin_nc')).toBe('Devolución sin Nota de Crédito')
     expect(t('doble_comprobante')).toBe('Pago con dos facturas')
     expect(t('cuit_distinto')).toBe('Factura de otro CUIT')
+    expect(t('anulada_sin_rehacer')).toBe('Factura anulada y sin rehacer')
     expect(t('algo_nuevo')).toBe('detalle del backend')
   })
   it('el detalle es la venta; en monto_distinto suma el monto de la factura; sin venta no hay detalle', () => {
@@ -165,6 +166,7 @@ describe('nombreMedio, queFalta y textoDestino', () => {
   it('qué falta y a dónde lleva el botón', () => {
     expect(queFalta({ tipo: 'cobro_sin_factura', notaCredito: false, montoComprobanteCentavos: null })).toBe('Cobrado y sin facturar')
     expect(queFalta({ tipo: 'monto_distinto', notaCredito: false, montoComprobanteCentavos: 900_000 })).toBe('Facturada por $9.000')
+    expect(queFalta({ tipo: 'anulada_sin_rehacer', notaCredito: false, montoComprobanteCentavos: null })).toBe('Falta hacerla de nuevo')
     expect(textoDestino('#/cobros-recibidos/17')).toBe('Ir a Cobros')
     expect(textoDestino('#/facturacion-pendiente')).toBe('Ir a Facturas')
     expect(textoDestino({ caja: null })).toBe('Ir a la venta')

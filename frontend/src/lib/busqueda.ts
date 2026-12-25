@@ -5,6 +5,7 @@
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, type Api } from './api'
 import { formatearPantalla, precioPack } from './dinero'
 import type { TipoProductoPanel } from './panel'
+import { mapearPrecioOferta, type PrecioOferta, type PrecioOfertaJSON } from './precioOferta'
 
 export type TipoBusqueda = 'articulo' | 'nombre' | 'referencia'
 export type OrigenConsulta = 'teclado' | 'lector'
@@ -14,7 +15,7 @@ export const TXT_CODIGO_NO_ENCONTRADO = 'No encontramos ese código.'
 const TXT_CODIGO_INVALIDO = 'Ingresá un código válido.'
 const TXT_TEXTO_INVALIDO = 'Escribí entre 1 y 100 caracteres.'
 
-export interface FilaBusqueda {
+export interface FilaBusqueda extends PrecioOferta {
   productoId: number
   nombre: string
   marca: string | null
@@ -41,7 +42,7 @@ export interface ResultadoBusqueda {
   hayMas: boolean
 }
 
-export interface ProductoConsultado {
+export interface ProductoConsultado extends PrecioOferta {
   productoId: number
   nombre: string
   tipo: TipoProductoPanel
@@ -64,7 +65,7 @@ export interface ClienteBusqueda {
   consultarNombre(texto: string): Promise<ResultadoBusqueda>
 }
 
-interface FilaBusquedaJSON {
+interface FilaBusquedaJSON extends PrecioOfertaJSON {
   producto_id: number
   nombre: string
   marca: string | null
@@ -89,7 +90,7 @@ interface BusquedaJSON {
   hay_mas: boolean
 }
 
-interface ConsultadoJSON {
+interface ConsultadoJSON extends PrecioOfertaJSON {
   producto_id: number
   nombre: string
   tipo: TipoProductoPanel
@@ -131,6 +132,7 @@ function mapearFila(f: FilaBusquedaJSON): FilaBusqueda {
     rubroNombre: f.rubro_nombre,
     categoriaNombre: f.categoria_nombre,
     ...stockDe(f),
+    ...mapearPrecioOferta(f),
   }
 }
 
@@ -181,6 +183,7 @@ export function crearClienteBusqueda(api: Api): ClienteBusqueda {
         codigo: p.codigo,
         unidadesPorPack: p.unidades_por_pack,
         precioPackCentavos: p.precio_pack_centavos,
+        ...mapearPrecioOferta(p),
       }
     },
   }
@@ -231,5 +234,7 @@ export function productoDeFila(f: FilaBusqueda): ProductoConsultado {
     codigo: f.codigo ?? '',
     unidadesPorPack: f.unidadesPorPack,
     precioPackCentavos: f.precioPackCentavos,
+    precioOfertaCentavos: f.precioOfertaCentavos,
+    ofertaId: f.ofertaId,
   }
 }

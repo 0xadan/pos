@@ -50,6 +50,12 @@
       }))
     })
   })
+  // Los de efectivo van con el cajón, a la derecha.
+  const anulados = $derived(
+    (resumen.cobrosCcAnulados ?? [])
+      .filter((a) => a.medio !== 'EFECTIVO')
+      .map((a) => ({ rotulo: `${MEDIOS.find(([m]) => m === a.medio)?.[1] ?? a.medio} · ${a.cuentaNombre ?? '—'}`, montoCentavos: a.montoCentavos })),
+  )
   const totalVendido = $derived(resumen.ventasPorMedio.reduce((s, v) => s + v.montoCentavos, 0))
   const efectivoVentas = $derived(resumen.ventasPorMedio.find((v) => v.medio === 'EFECTIVO')?.montoCentavos ?? 0)
 
@@ -81,6 +87,14 @@
         <span class="text-panel">{formatearPantalla(totalVendido)}</span>
       </div>
     </div>
+    {#if anulados.length > 0}
+      <h3 class={TITULO}>Cobros de cuenta anulados</h3>
+      <div class={TABLA} data-testid="cierre-anulados">
+        {#each anulados as a (a.rotulo)}
+          {@render dato(a.rotulo, importeEgreso(a.montoCentavos))}
+        {/each}
+      </div>
+    {/if}
     {@render izquierda?.()}
   </div>
 
@@ -91,6 +105,9 @@
       {@render dato('Ventas en efectivo', formatearPantalla(efectivoVentas))}
       {#if resumen.cobrosCcEfectivoCentavos !== 0}
         {@render dato('Deudas cobradas', formatearPantalla(resumen.cobrosCcEfectivoCentavos))}
+      {/if}
+      {#if resumen.cobrosCcAnuladosEfectivoCentavos}
+        {@render dato('Cobros de cuenta anulados', importeEgreso(resumen.cobrosCcAnuladosEfectivoCentavos), false, 'cierre-anulados-efectivo')}
       {/if}
       {@render dato('Ingresos', formatearPantalla(resumen.ingresosCentavos))}
       {@render dato('Retiros', importeEgreso(resumen.retirosCentavos))}

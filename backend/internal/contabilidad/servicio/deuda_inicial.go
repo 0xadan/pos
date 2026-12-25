@@ -122,7 +122,7 @@ func (s *Servicio) corregirEnTx(ctx context.Context, tx db.Ejecutor, c *dominio.
 		}
 	case cli.SaldoCentavos < 0:
 		// El saldo a favor se consume primero, igual que con un fiado nuevo (ADR 0097).
-		if err := s.aplicarRemanentes(ctx, tx, c.ClienteID, 0, deudas, c.CreatedAt); err != nil {
+		if _, err := s.aplicarRemanentes(ctx, tx, c.ClienteID, 0, deudas, c.CreatedAt); err != nil {
 			return 0, err
 		}
 	}

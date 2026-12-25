@@ -243,7 +243,8 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol
 	return p, err
 }
 
-// anticipoFacturado: lo que el fiado de la venta ya tenía facturado cuando nació, cubierto con saldo a favor.
+// anticipoFacturado: lo que el fiado de la venta ya tenía facturado cuando nació, cubierto con saldo a favor. Si ese cobro
+// se anula después, sigue sin entrar en la «C»: lo vuelve a facturar el cobro correcto (cargo_cc_facturacion, ADR 0126).
 const anticipoFacturado = `SELECT COALESCE(SUM(i.monto_centavos), 0) FROM imputacion_cc i
 	JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id
 	WHERE m.venta_id = ? AND m.tipo = 'CARGO' AND i.facturable = 1 AND i.abono_movimiento_id < i.cargo_movimiento_id
@@ -259,10 +260,7 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol do
 	var tipo, cond sql.NullInt64
 	var nro sql.NullString
 	err := q.QueryRowContext(ctx, `SELECT COALESCE(`+cuitDelCobro+`, NULLIF(cc.cuit, ''), (SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), ''),
-			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_facturable i WHERE i.abono_movimiento_id = p.movimiento_cc_id
-				AND NOT (i.cargo_movimiento_id > i.abono_movimiento_id
-					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0)
-				+ COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
+			(SELECT g.monto_centavos FROM cobro_cc_facturable g WHERE g.pago_id = p.id), -- 0 si el cobro se anuló
 			`+facturadoPorSuCobro+`, `+pagoRetenido+`,
 			mc.receptor_doc_tipo, mc.receptor_doc_nro, mc.receptor_condicion_iva
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id

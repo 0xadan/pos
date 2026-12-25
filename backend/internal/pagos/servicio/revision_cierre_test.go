@@ -14,12 +14,9 @@ import (
 	"time"
 
 	contabilidad "pos/backend/internal/contabilidad/servicio"
-	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
-	fiscalusuarios "pos/backend/internal/fiscal/adaptadores/usuarios"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscal "pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/pagos/dominio"
-	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/outbox"
@@ -675,14 +672,7 @@ func (e *entornoCierre) notaCreditoParcial(cobro, monto int64) {
 	}
 	factura := int64(e.n(`SELECT id FROM comprobante_fiscal WHERE cobro_recibido_id = ? AND tipo_cbte = 11`, cobro))
 	cae(factura, 1)
-	pol, err := fiscaldominio.NuevaPolitica("digitales")
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	aud := auditoria.NuevoServicio(e.reloj, e.base, fiscal.Acciones()...)
-	svc := fiscal.Nuevo(e.base, fiscalsqlite.NuevoRepositorio(e.base, nil), fiscalusuarios.Nuevo(e.usu), e.reloj, aud)
-	svc.ConFacturacionNC(fiscal.NuevoManejadorFacturacion(e.base, pol, e.cola, e.reloj), e.cola)
-	nc, err := svc.NotaCreditoCobro(e.ctx, cobro, fiscal.PedidoNCCobro{PIN: pin, MontoCentavos: dinero.Centavos(monto)})
+	nc, err := e.fiscal().NotaCreditoCobro(e.ctx, cobro, fiscal.PedidoNCCobro{PIN: pin, MontoCentavos: dinero.Centavos(monto)})
 	if err != nil {
 		e.t.Fatal(err)
 	}

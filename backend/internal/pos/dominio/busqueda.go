@@ -31,6 +31,7 @@ type FilaBusqueda struct {
 	Tipo                string // NORMAL | PRECIO_LIBRE | PESABLE
 	PrecioVentaCentavos *dinero.Centavos
 	PrecioKgCentavos    *dinero.Centavos
+	EnOferta            *PrecioOferta // nil = sin precio de oferta (propuesta 0130)
 	CodigoGenerico      *string
 	PLU                 *int64
 	Referencia          *string

@@ -42,7 +42,7 @@
     o.push(L(8, 39, 40, 39, 0.6, BLANCO), ...vigencia)
     o.push(T(54, 17, d.nombre, 7, { maxw: 90 }))
     if (d.antesTexto) o.push(...tach(54, 25.5, `Antes ${d.antesTexto} ${d.unidad}`, 3.6))
-    if (d.precio) o.push(...precio(146, 55, d.precio.entero, d.precio.centavos, 26, 88).els, T(146, 64.5, d.unidad.toUpperCase(), 3.4, { a: 'end', ls: 0.5 }))
+    if (d.precio) o.push(...precio(146, 55, d.precio.entero, d.precio.centavos, 26, 88).els, T(146, 64.5, d.unidad.toUpperCase(), d.porPeso ? 4.6 : 3.4, { a: 'end', ls: 0.5 }))
     if (d.ahorroTexto) o.push(...badge(54, 65, `AHORRÁS ${d.ahorroTexto}`, 4, 1.4).els)
     if (d.ppu) o.push(T(146, 69.8, d.ppu, 2.4, { b: false, a: 'end' }))
     return { w: 150, els: o }

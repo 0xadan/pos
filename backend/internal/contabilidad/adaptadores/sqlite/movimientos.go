@@ -131,7 +131,7 @@ func (*Repositorio) ListarMovimientosTurno(ctx context.Context, q db.Ejecutor, t
 }
 
 // componentes suma RN-22 del turno: pagos APROBADO por PAGO.turno_id y
-// movimientos por movimiento_caja.turno_id. Con hasta, solo lo registrado
+// movimientos por movimiento_caja.turno_id, menos los cobros de cuenta anulados en él. Con hasta, solo lo registrado
 // hasta ese momento (inclusive). Turno inexistente: dominio.ErrSinTurno.
 func componentes(ctx context.Context, q db.Ejecutor, turnoID int64, hasta *time.Time) (dominio.ComponentesEsperado, error) {
 	var c dominio.ComponentesEsperado
@@ -160,6 +160,12 @@ func componentes(ctx context.Context, q db.Ejecutor, turnoID int64, hasta *time.
 		return c, fmt.Errorf("sumar efectivo del turno %d: %w", turnoID, err)
 	}
 
+	var anulados int64
+	if err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(a.monto_centavos), 0) FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id
+		WHERE a.turno_id = ? AND p.medio = 'EFECTIVO' AND a.created_at <= ?`, turnoID, corte).Scan(&anulados); err != nil {
+		return c, fmt.Errorf("sumar los cobros anulados del turno %d: %w", turnoID, err)
+	}
+
 	var ing, ret, prov, gas int64
 	if err := q.QueryRowContext(ctx, `SELECT
 		COALESCE(SUM(CASE WHEN tipo = 'INGRESO' THEN monto_centavos ELSE 0 END), 0),
@@ -176,6 +182,7 @@ func componentes(ctx context.Context, q db.Ejecutor, turnoID int64, hasta *time.
 		FondoFijoCentavos:            dinero.Centavos(fondo),
 		PagosEfectivoVentasCentavos:  dinero.Centavos(ventas),
 		CobrosCCEfectivoCentavos:     dinero.Centavos(cc),
+		CobrosCCAnuladosCentavos:     dinero.Centavos(anulados),
 		IngresosCentavos:             dinero.Centavos(ing),
 		RetirosCentavos:              dinero.Centavos(ret),
 		PagosProveedorCentavos:       dinero.Centavos(prov),

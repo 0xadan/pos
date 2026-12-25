@@ -222,7 +222,7 @@ test('carteles: RF-16 «Lista de todas» sale con oferta_id nulo', async ({ page
   }
 })
 
-// El backend solo deja productos por peso en una venta CRUZADA (400 «Los productos por peso solo van en una venta
+// El backend no deja productos por peso en un COMBO (400 «Los productos por peso solo van en una oferta de precio o en una venta
 // cruzada»), así que el combo se arma con productos por unidad y las `Partes` se completan con page.route como las
 // daría un combo de fiambrería (pesable, precio por kilo e importe de 100 g). Lo que se prueba es el dibujo.
 test('carteles: RF-16 fiambrería con el precio por kilo y el importe de cada producto', async ({ page }) => {

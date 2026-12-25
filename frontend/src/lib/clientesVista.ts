@@ -65,6 +65,9 @@ export function tarjetasCuenta(c: Pick<Cliente, 'saldoCentavos' | 'limiteCentavo
 
 const NOMBRE_MEDIO: Record<string, string> = { EFECTIVO: 'efectivo', TRANSFERENCIA: 'transferencia', QR: 'QR', TARJETA: 'tarjeta' }
 
+/** «efectivo», «transferencia», «QR», «tarjeta»; otro, como vino. */
+export const nombreMedioCC = (medio: string): string => NOMBRE_MEDIO[medio] ?? medio
+
 /** Texto del movimiento (L-Clientes): «Compra · venta 1.284», «Pagó», «Devolución · venta 1.170»; la nota se conserva. */
 export function textoMovimiento(m: MovimientoCC): string {
   const venta = m.ventaNumeroTicket != null ? `venta ${numeroVentaCorto(m.ventaNumeroTicket)}` : m.ventaId !== null ? `venta ${m.ventaId}` : null
@@ -84,6 +87,11 @@ export function textoMovimiento(m: MovimientoCC): string {
       base = 'Saldo inicial'
       break
     case 'AJUSTE':
+      if (m.anulacion) {
+        const a = m.anulacion
+        const quien = a.autorizoNombre === a.usuarioNombre ? a.usuarioNombre : `${a.usuarioNombre}, con el PIN de ${a.autorizoNombre}`
+        return [`Se anuló el cobro del ${diaMes(a.cobroFechaHora)}`, a.motivo, quien].join(' · ')
+      }
       base = m.correccionDeudaInicial ? 'Corrección de la deuda inicial' : m.montoCentavos < 0 && venta !== null ? con('Devolución') : 'Ajuste'
       break
   }
@@ -140,6 +148,72 @@ export function validarCorreccionDeuda(monto: string, motivo: string, anteriorCe
   const m = motivo.trim()
   if (m === '') return mal('motivo', 'Escribí el motivo.')
   return { ok: true, nuevaCentavos, motivo: m }
+}
+
+// --- Anular un cobro de cuenta (RF-21, RN-22; propuesta 0122, ADR 0126) ---
+
+/** Letras que admite el motivo de la anulación (la misma cuenta que el backend). */
+export const MAX_MOTIVO_ANULACION = 120
+
+export type MotivoAnulacion = 'cliente' | 'monto' | 'otro'
+export const MOTIVOS_ANULACION: readonly { id: MotivoAnulacion; nombre: string }[] = [
+  { id: 'cliente', nombre: 'Cliente equivocado' },
+  { id: 'monto', nombre: 'Monto equivocado' },
+  { id: 'otro', nombre: 'Otro' },
+]
+
+export function validarMotivoAnulacion(elegido: MotivoAnulacion | null, escrito: string): { ok: true; motivo: string } | { ok: false; error: string } {
+  if (elegido === null) return { ok: false, error: 'Elegí el motivo.' }
+  const motivo = elegido === 'otro' ? escrito.trim() : (MOTIVOS_ANULACION.find((m) => m.id === elegido)?.nombre ?? '')
+  return motivo === '' ? { ok: false, error: 'Escribí el motivo.' } : { ok: true, motivo }
+}
+
+/** Cuánto debe ahora y cuánto va a deber al anular: rótulo e importe. */
+export function resumenAnulacion(saldoCentavos: number, montoCentavos: number): [string, string][] {
+  const despues = saldoCentavos + montoCentavos
+  return [
+    [saldoCentavos < 0 ? 'Ahora tiene a favor' : 'Debe ahora', formatearPantalla(Math.abs(saldoCentavos))],
+    [despues < 0 ? 'Le van a quedar a favor' : 'Va a deber', formatearPantalla(Math.abs(despues))],
+  ]
+}
+
+export interface AvisoAnulacion {
+  tono: 'info' | 'atencion'
+  titulo: string
+  texto?: string
+}
+
+/** Lo que hay que saber antes de anular ese cobro: de qué caja se descuenta y que no se devuelve plata. */
+export function avisosAnulacion(m: Pick<MovimientoCC, 'medio' | 'montoCentavos' | 'turnoCerrado'>): AvisoAnulacion[] {
+  const avisos: AvisoAnulacion[] = []
+  if (m.turnoCerrado) avisos.push({ tono: 'atencion', titulo: 'Ese cobro es de un turno cerrado.', texto: 'El descuento va a la caja de hoy.' })
+  avisos.push(
+    m.medio === 'EFECTIVO'
+      ? { tono: 'info', titulo: `La caja va a esperar ${formatearPantalla(Math.abs(m.montoCentavos))} menos.` }
+      : { tono: 'atencion', titulo: 'Esto no devuelve la plata.', texto: 'Si entró, cargala de nuevo al cliente correcto.' },
+  )
+  return avisos
+}
+
+export interface BloqueoAnulacion {
+  texto: string
+  detalle: string
+  /** Se resuelve en Facturas. */
+  enFacturas: boolean
+}
+
+const BLOQUEOS_ANULACION: Record<string, BloqueoAnulacion> = {
+  requiere_nota_credito: { texto: 'Ese cobro tiene factura.', detalle: 'Primero hacé la nota de crédito por el total.', enFacturas: false },
+  nota_credito_en_tramite: { texto: 'La nota de crédito todavía está en trámite.', detalle: 'Probá cuando ARCA la autorice.', enFacturas: false },
+  nota_credito_rechazada: { texto: 'ARCA rechazó la nota de crédito de ese cobro.', detalle: 'Primero resolvela.', enFacturas: true },
+  factura_en_tramite: { texto: 'La factura de ese cobro todavía está en trámite.', detalle: 'Probá cuando salga.', enFacturas: false },
+  factura_rechazada: { texto: 'ARCA rechazó la factura de ese cobro.', detalle: 'Primero resolvela.', enFacturas: true },
+  transferencia_a_elegir: { texto: 'Falta elegir a qué transferencia corresponde ese cobro.', detalle: 'Primero elegila.', enFacturas: true },
+}
+
+/** Por qué un cobro todavía no se puede anular, según su código; null si el código no es de la factura. */
+export function textoBloqueoAnulacion(codigo: string | null | undefined): BloqueoAnulacion | null {
+  return codigo ? (BLOQUEOS_ANULACION[codigo] ?? null) : null
 }
 
 /** Columnas Compra / Pago / Saldo (4.6): lo que suma va en Compra, lo que resta en Pago; el saldo es el del backend. */

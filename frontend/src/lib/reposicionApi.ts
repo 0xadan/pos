@@ -2,6 +2,7 @@
 // en milésimas, siempre enteros (RNF-12). El backend calcula textos, totales y el enlace de WhatsApp: la pantalla
 // no los arma. Contrato: docs/tareas/T-PC6-02/02-plan.md. Plan T-PC6-02, tanda 1.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { mapearAnotado, type Anotado } from './faltantesApi'
 
 export type TipoReposicion = 'NORMAL' | 'PESABLE'
 export type EstadoPedido = 'BORRADOR' | 'ENVIADO' | 'RECIBIDO' | 'ANULADO'
@@ -29,6 +30,8 @@ export interface ItemReposicion {
   stockAvisoMilesimas?: number | null
   /** «Avisar con» del producto (ADR 0086); null si no tiene. */
   stockMinimoMilesimas?: number | null
+  /** Anotado con «Se acabó» (ADR 0118); null si no lo está. */
+  anotado?: Anotado | null
 }
 
 export interface GrupoReposicion {
@@ -39,6 +42,8 @@ export interface GrupoReposicion {
   telefonoNormalizado: string | null
   telefonoValido: boolean
   items: ItemReposicion[]
+  /** Anotados con «Se acabó» que no están en el pedido en borrador (0 sin borrador). */
+  anotadosFueraDelBorrador?: number
 }
 
 export interface Reposicion {
@@ -213,6 +218,7 @@ function mapearItemRepo(v: unknown): ItemReposicion {
     stockMilesimas: typeof o.stock_milesimas === 'number' && Number.isSafeInteger(o.stock_milesimas) ? o.stock_milesimas : null,
     stockAvisoMilesimas: typeof o.stock_aviso_milesimas === 'number' && Number.isSafeInteger(o.stock_aviso_milesimas) ? o.stock_aviso_milesimas : null,
     stockMinimoMilesimas: typeof o.stock_minimo_milesimas === 'number' && Number.isSafeInteger(o.stock_minimo_milesimas) ? o.stock_minimo_milesimas : null,
+    anotado: o.anotado == null ? null : mapearAnotado(o.anotado),
   }
 }
 
@@ -226,6 +232,7 @@ function mapearGrupo(v: unknown): GrupoReposicion {
     telefonoNormalizado: textoONulo(o.telefono_normalizado),
     telefonoValido: logico(o.telefono_valido),
     items: lista(o.items).map(mapearItemRepo),
+    anotadosFueraDelBorrador: enteroONulo(o.anotados_fuera_del_borrador) ?? 0,
   }
 }
 

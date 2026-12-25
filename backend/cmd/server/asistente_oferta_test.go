@@ -104,10 +104,14 @@ func TestRun_ArmarOfertaConEstos(t *testing.T) { // RF-83
 	if s, b := c.post(ruta, map[string]any{"producto_ids": []int64{yerba, aceite}}); s != http.StatusConflict || codigoDe(b) != "oferta_solapada" {
 		t.Errorf("repetir = %d %s", s, b)
 	}
-	for _, malo := range [][]int64{{}, {queso}, {9999}, {yerba, yerba}, {1, 2, 3, 4, 5, 6}} {
+	for _, malo := range [][]int64{{}, {queso, yerba}, {9999}, {yerba, yerba}, {1, 2, 3, 4, 5, 6}} {
 		if s, b := c.post(ruta, map[string]any{"producto_ids": malo}); s != http.StatusBadRequest {
 			t.Errorf("%v = %d %s; quiero 400", malo, s, b)
 		}
+	}
+	// Propuesta 0130: un solo producto por peso arma una oferta por kilo.
+	if s, b := c.post(ruta, map[string]any{"producto_ids": []int64{queso}}); s != http.StatusCreated || json.Unmarshal(b, &r) != nil || r.Oferta.Tipo != "PRECIO" {
+		t.Errorf("por kilo = %d %s", s, b)
 	}
 }
 

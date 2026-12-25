@@ -53,7 +53,7 @@
         {#if esCobro}
           <span data-testid="inconsistencia-titulo">Cobro en {i.cuentaNombre || cobro?.cuentaNombre || '—'} · {medio === 'Transferencia' || medio.startsWith('Transferencia ') ? `t${medio.slice(1)}` : medio.replace(/^Pago con /, '')}</span>
         {:else}
-          <span data-testid="inconsistencia-titulo">{x.titulo}</span>{#if x.detalle}<span class="text-tinta-suave" data-testid="inconsistencia-detalle"> · {x.detalle}</span>{/if}
+          <span data-testid="inconsistencia-titulo">{x.titulo}</span>{#if x.detalle}<span class="text-tinta-suave" data-testid="inconsistencia-detalle">{` · ${x.detalle}`}</span>{/if}
         {/if}
       </span>
       <span role="cell" class="truncate">{negocio(i.cuit)}</span>

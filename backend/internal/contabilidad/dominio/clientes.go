@@ -105,6 +105,12 @@ type MovimientoCC struct {
 	Factura *FacturaCobro
 	// Correccion: solo en el AJUSTE que corrige la deuda inicial (RF-21, ADR 0120); nil en los demás. Solo lectura.
 	Correccion *CambioDeudaInicial
+	// Anulacion: en el PAGO anulado y en el AJUSTE que lo anula (RF-21, ADR 0126); nil en los demás. Solo lectura.
+	Anulacion *AnulacionCobro
+	// BloqueoAnulacion dice por qué un PAGO sin anular todavía no se puede anular (código de error); "" si se puede.
+	BloqueoAnulacion string
+	// TurnoCerrado: el movimiento es de un turno que ya se cerró.
+	TurnoCerrado bool
 }
 
 // EsDeudaInicial dice si el movimiento es la deuda inicial o una de sus correcciones.
@@ -245,6 +251,7 @@ type EfectivoEsperadoTurno struct {
 	FondoFijoCentavos            dinero.Centavos
 	PagosEfectivoVentasCentavos  dinero.Centavos
 	CobrosCCEfectivoCentavos     dinero.Centavos
+	CobrosCCAnuladosCentavos     dinero.Centavos // efectivo, en positivo: resta
 	IngresosCentavos             dinero.Centavos
 	RetirosCentavos              dinero.Centavos
 	PagosProveedorCentavos       dinero.Centavos
@@ -261,6 +268,7 @@ func NuevoEfectivoEsperadoTurno(turnoID int64, c ComponentesEsperado) EfectivoEs
 		FondoFijoCentavos:            c.FondoFijoCentavos,
 		PagosEfectivoVentasCentavos:  c.PagosEfectivoVentasCentavos,
 		CobrosCCEfectivoCentavos:     c.CobrosCCEfectivoCentavos,
+		CobrosCCAnuladosCentavos:     c.CobrosCCAnuladosCentavos,
 		IngresosCentavos:             c.IngresosCentavos,
 		RetirosCentavos:              c.RetirosCentavos,
 		PagosProveedorCentavos:       c.PagosProveedorCentavos,
@@ -276,6 +284,7 @@ func (e EfectivoEsperadoTurno) Componentes() ComponentesEsperado {
 		FondoFijoCentavos:            e.FondoFijoCentavos,
 		PagosEfectivoVentasCentavos:  e.PagosEfectivoVentasCentavos,
 		CobrosCCEfectivoCentavos:     e.CobrosCCEfectivoCentavos,
+		CobrosCCAnuladosCentavos:     e.CobrosCCAnuladosCentavos,
 		IngresosCentavos:             e.IngresosCentavos,
 		RetirosCentavos:              e.RetirosCentavos,
 		PagosProveedorCentavos:       e.PagosProveedorCentavos,
@@ -342,6 +351,8 @@ type ResultadoCobroCC struct {
 	// NadaParaFacturar: lo pagado no tenía nada facturable (saldo inicial o ya facturado), con el medio que fuera.
 	// Solo en la respuesta del cobro, no al releerlo (T-NUE-94).
 	NadaParaFacturar bool
+	// Anulacion del cobro (ADR 0126); nil si vale. Un cobro anulado no factura nada.
+	Anulacion *AnulacionCobro
 }
 
 // Estados del comprobante de un cobro, como los ve la pantalla.

@@ -115,3 +115,19 @@ func TestValidarAjusteStock_RF19(t *testing.T) {
 		})
 	}
 }
+
+// RN-21, propuesta 0133: el antes y el después del ajuste, como se leen en Auditoría.
+func TestTextoStock(t *testing.T) {
+	for _, c := range []struct {
+		tipo   dominio.Tipo
+		saldo  dinero.Milesimas
+		quiero string
+	}{
+		{dominio.TipoNormal, 28_000, "28 u."}, {dominio.TipoNormal, -3000, "-3 u."}, {dominio.TipoNormal, 0, "0 u."},
+		{dominio.TipoPesable, 2350, "2,350 kg"}, {dominio.TipoPesable, -50, "-0,050 kg"},
+	} {
+		if got := dominio.TextoStock(c.tipo, c.saldo); got != c.quiero {
+			t.Errorf("TextoStock(%s, %d) = %q; quiero %q", c.tipo, c.saldo, got, c.quiero)
+		}
+	}
+}

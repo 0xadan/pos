@@ -18,22 +18,23 @@ const HorasPendienteVencido = 24
 
 // Tipos de inconsistencia (RF-89 a, b, c, d).
 const (
-	IncSinComprobante    = "sin_comprobante"    // (a) pago digital sin comprobante con CAE
-	IncPendienteVencido  = "pendiente_vencido"  // (a) PendienteCAE de más de 24 h
-	IncRechazado         = "rechazado"          // (a) RechazadaARCA sin resolver
-	IncDescartado        = "descartado"         // (a) descartado por el Dueño, sin otro comprobante
-	IncCobroSinFactura   = "cobro_sin_factura"  // (b) cobro recibido sin venta, sin factura vigente y sin «No es venta»
-	IncMontoDistinto     = "monto_distinto"     // (c) el comprobante no coincide con su pago o cobro
-	IncDobleComprobante  = "doble_comprobante"  // el pago o cobro tiene más de una factura vigente (H19 a)
-	IncCuitDistinto      = "cuit_distinto"      // la factura es de otro CUIT que la cuenta del pago (RN-16, H19 b)
-	IncDevolucionSinNC   = "devolucion_sin_nc"  // (d) devolución de un pago facturado sin Nota de Crédito
-	AccionFacturar       = "facturar"           // acciones sugeridas: la conciliación nunca las ejecuta
-	AccionMarcarNoVenta  = "marcar_no_es_venta" //
-	AccionRevisar        = "revisar"            //
-	PantallaComprobantes = "comprobantes"       // pantallas que ya existen para resolver cada caso
-	PantallaContingencia = "contingencia"       //
-	PantallaCobros       = "cobros_recibidos"   //
-	PantallaDevoluciones = "devoluciones"       //
+	IncSinComprobante    = "sin_comprobante"     // (a) pago digital sin comprobante con CAE
+	IncPendienteVencido  = "pendiente_vencido"   // (a) PendienteCAE de más de 24 h
+	IncRechazado         = "rechazado"           // (a) RechazadaARCA sin resolver
+	IncDescartado        = "descartado"          // (a) descartado por el Dueño, sin otro comprobante
+	IncAnuladaSinRehacer = "anulada_sin_rehacer" // pago de una venta con su factura anulada entera y sin otra (ADR 0124)
+	IncCobroSinFactura   = "cobro_sin_factura"   // (b) cobro recibido sin venta, sin factura vigente y sin «No es venta»
+	IncMontoDistinto     = "monto_distinto"      // (c) el comprobante no coincide con su pago o cobro
+	IncDobleComprobante  = "doble_comprobante"   // el pago o cobro tiene más de una factura vigente (H19 a)
+	IncCuitDistinto      = "cuit_distinto"       // la factura es de otro CUIT que la cuenta del pago (RN-16, H19 b)
+	IncDevolucionSinNC   = "devolucion_sin_nc"   // (d) devolución de un pago facturado sin Nota de Crédito
+	AccionFacturar       = "facturar"            // acciones sugeridas: la conciliación nunca las ejecuta
+	AccionMarcarNoVenta  = "marcar_no_es_venta"  //
+	AccionRevisar        = "revisar"             //
+	PantallaComprobantes = "comprobantes"        // pantallas que ya existen para resolver cada caso
+	PantallaContingencia = "contingencia"        //
+	PantallaCobros       = "cobros_recibidos"    //
+	PantallaDevoluciones = "devoluciones"        //
 )
 
 var reMes = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
@@ -101,8 +102,22 @@ type PagoConc struct {
 	Monto                                     dinero.Centavos
 	// Point: la tarjeta se cobró con la terminal Point (o la devolución devuelve un cobro así).
 	Point bool
+	// VentaConDevolucion: la venta del pago tiene devoluciones, así que ya no se vuelve a facturar.
+	VentaConDevolucion bool
 	// FacturableCC es lo imputado a cargos no facturados (RN-01); solo aplica a un pago de cuenta corriente.
 	FacturableCC dinero.Centavos
+	// Anulado: cobro de cuenta anulado después, en este mes o en otro. No se pide su factura (ADR 0126).
+	Anulado bool
+}
+
+// CobroAnuladoConc es un cobro de cuenta digital anulado en el mes: resta en el mes en que se anuló (RF-89, ADR 0126).
+type CobroAnuladoConc struct {
+	AnulacionID, PagoID, ClienteID                 int64
+	Cliente, Medio, CUIT, Cuenta, Fecha, AnuladoEn string // Fecha: la del cobro; las dos, instantes UTC
+	Monto                                          dinero.Centavos
+	Point                                          bool
+	// PlataEntro: Mercado Pago había confirmado esa plata.
+	PlataEntro bool
 }
 
 // ComprobanteConc es un comprobante (Factura o NC) tal como está guardado.
@@ -189,7 +204,9 @@ type EntradaConciliacion struct {
 	// Pagos: pagos digitales aprobados del mes (positivos) y devoluciones digitales del mes (negativos).
 	Pagos []PagoConc
 	// ComprobantesDePagos: los comprobantes tipo 11 de esos pagos, de cualquier mes.
-	ComprobantesDePagos  []ComprobanteConc
+	ComprobantesDePagos []ComprobanteConc
+	// CobrosAnulados: los cobros de cuenta digitales anulados en el mes, sean de cualquier mes.
+	CobrosAnulados       []CobroAnuladoConc
 	Cobros               []CobroConc
 	ComprobantesDeCobros []ComprobanteConc
 	// ConCAE: todos los comprobantes con CAE cuya fecha_cbte cae en el mes (facturas y NC), de cualquier origen.
@@ -294,7 +311,7 @@ type TotalesCuit struct {
 	CUIT string
 	// Facturas y NC con CAE del mes por fecha_cbte; Facturado = Facturas − NC. PorC: parte de Facturas por «C» (efectivo o fiado).
 	Facturas, NotasCredito, Facturado, FacturadoPorC dinero.Centavos
-	// CobradoDigital: pagos digitales − devoluciones digitales + cobros recibidos que no son «No es venta».
+	// CobradoDigital: pagos digitales − devoluciones digitales − cobros de cuenta anulados + cobros recibidos que no son «No es venta».
 	CobradoDigital       dinero.Centavos
 	CantFacturas, CantNC int
 }
@@ -310,6 +327,8 @@ type Resultado struct {
 	Consultas       []ConsultaCuenta
 	// Medios: totales por CUIT y medio; SumarMedios los junta.
 	Medios []TotalMedio
+	// CobrosAnulados: «Cobro anulado: la plata entró», para revisar que se haya cargado de nuevo.
+	CobrosAnulados []CobroAnuladoConc
 }
 
 func dia(utc string) string {
@@ -428,6 +447,25 @@ func sinAnuladasDeCobro(cs []ComprobanteConc) []ComprobanteConc {
 	})
 }
 
+// sinReemplazadas deja, de las facturas del pago de una venta, las que no están anuladas enteras; si todas lo están, la
+// última. anulada dice que quedó solo esa (ADR 0124).
+func sinReemplazadas(cs []ComprobanteConc) (quedan []ComprobanteConc, anulada bool) {
+	var ultima *ComprobanteConc
+	otra := false
+	for i := range cs {
+		if cs[i].Estado == string(AnuladaConNC) {
+			ultima = &cs[i]
+			continue
+		}
+		quedan = append(quedan, cs[i])
+		otra = otra || vigente(cs[i])
+	}
+	if ultima == nil || otra {
+		return quedan, false
+	}
+	return []ComprobanteConc{*ultima}, true
+}
+
 // facturaDeCobro devuelve la factura vigente del cobro recibido vinculado (RN-23.3), o nil. Sale por el ingreso entero
 // aunque solo una parte de la deuda fuera facturable.
 func facturaDeCobro(cs []ComprobanteConc) *ComprobanteConc {
@@ -442,7 +480,8 @@ func facturaDeCobro(cs []ComprobanteConc) *ComprobanteConc {
 // Conciliar cruza los cobros digitales con los comprobantes del mes (RF-89). No decide nada por nadie: solo informa.
 func Conciliar(e EntradaConciliacion) Resultado {
 	r := Resultado{Mes: e.Mes, NotasCredito: []ComprobanteConc{}, Inconsistencias: []Inconsistencia{}, OtroMes: []FacturadoOtroMes{},
-		Devoluciones: slices.Clone(e.Devoluciones), Consultas: e.Consultas, Medios: slices.Clone(e.FacturadoMedios)}
+		Devoluciones: slices.Clone(e.Devoluciones), Consultas: e.Consultas, Medios: slices.Clone(e.FacturadoMedios),
+		CobrosAnulados: []CobroAnuladoConc{}}
 	tot := map[string]*TotalesCuit{}
 	de := func(cuit string) *TotalesCuit {
 		if tot[cuit] == nil {
@@ -485,7 +524,7 @@ func Conciliar(e EntradaConciliacion) Resultado {
 			}
 			r.Medios = append(r.Medios, m)
 		}
-		if p.DevolucionID != 0 {
+		if p.DevolucionID != 0 || p.Anulado { // un cobro anulado no lleva factura: resta en el mes en que se anuló
 			continue
 		}
 		esperado := p.Monto
@@ -503,6 +542,16 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 		inc := Inconsistencia{CUIT: cuit, Fecha: dia(p.Fecha), Ref: Referencia{PagoID: p.ID, VentaID: p.VentaID},
 			FechaHora: p.Fecha, Cuenta: p.Cuenta, Medio: p.Medio}
+		if p.VentaID != 0 {
+			quedan, anulada := sinReemplazadas(cs)
+			if cs = quedan; anulada && !p.VentaConDevolucion {
+				inc.Tipo, inc.Monto, inc.Ref.ComprobanteID = IncAnuladaSinRehacer, esperado, cs[0].ID
+				inc.Acciones, inc.Pantalla = []string{AccionFacturar}, PantallaComprobantes
+				inc.Detalle = "La factura se anuló con Nota de Crédito y no se volvió a hacer."
+				r.Inconsistencias = append(r.Inconsistencias, inc)
+				continue
+			}
+		}
 		malo, otro := juzgar(inc, esperado, cs, e.Mes, ahora, IncSinComprobante)
 		if malo != nil && malo.Tipo == IncMontoDistinto && deCobro != nil {
 			malo.Detalle = "Se facturó el ingreso entero, pero solo una parte de la deuda (o nada) era para facturar."
@@ -515,6 +564,16 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 		if otro != nil {
 			r.OtroMes = append(r.OtroMes, FacturadoOtroMes{CUIT: cuit, PagoID: p.ID, Monto: esperado, Comprobante: otro.ID, FechaCbte: otro.FechaCbte})
+		}
+	}
+
+	for _, a := range e.CobrosAnulados {
+		if a.CUIT != "" {
+			de(a.CUIT).CobradoDigital -= a.Monto
+			r.Medios = append(r.Medios, TotalMedio{CUIT: a.CUIT, Medio: medioDePago(PagoConc{Medio: a.Medio, Point: a.Point}), Cobrado: -a.Monto})
+		}
+		if a.PlataEntro {
+			r.CobrosAnulados = append(r.CobrosAnulados, a)
 		}
 	}
 

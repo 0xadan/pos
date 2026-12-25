@@ -70,6 +70,8 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
 		// T-PC6-04: ajuste manual del stock (RF-19), solo Dueño verificado.
 		mux.HandleFunc("POST /api/productos/{id}/stock/ajuste", m.ajustarStock)
+		// T-NUE-137: cómo se llegó a ese stock (RF-19, propuesta 0133), solo Dueño.
+		mux.HandleFunc("GET /api/productos/{id}/stock/movimientos", m.movimientosStock)
 
 		// T-PC6-22: pendientes del rediseño de Productos (ADR 0086).
 		mux.HandleFunc("GET /api/productos/para-revisar", m.paraRevisar)
@@ -185,6 +187,10 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 
 		// T-PC6-02: reposición y pedidos al proveedor (RF-18, RF-90), solo Dueño.
 		mux.HandleFunc("GET /api/reposicion", m.verReposicion)
+		// T-NUE-136: «Se acabó» (RF-18, RF-30), Cajero y Dueño.
+		mux.HandleFunc("GET /api/faltantes", m.listarFaltantes)
+		mux.HandleFunc("POST /api/productos/{id}/faltante", m.anotarFaltante)
+		mux.HandleFunc("DELETE /api/productos/{id}/faltante", m.quitarFaltante)
 		mux.HandleFunc("GET /api/pedidos", m.listarPedidos)
 		mux.HandleFunc("POST /api/pedidos", m.crearPedido)
 		mux.HandleFunc("GET /api/pedidos/{id}", m.verPedido)

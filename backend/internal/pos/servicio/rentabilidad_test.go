@@ -3,6 +3,7 @@ package servicio_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -113,5 +114,53 @@ func TestRentabilidad_CambioDeComisionNoTocaPasado(t *testing.T) {
 	}
 	if _, err := e.pos.MapaProductos(conCaja(t), 45); err == nil {
 		t.Fatal("45 días no es válido")
+	}
+}
+
+// RN-26 (T-NUE-123, ADR 0126): de un cobro de cuenta anulado no se cuenta la comisión estimada; la que Mercado Pago cobró de
+// verdad, sí.
+func TestRentabilidad_CobroDeCuentaAnulado(t *testing.T) {
+	e := nuevoEntornoCobro(t)
+	e.prepararProducto("Yerba", 100_000, "7790387000019")
+	e.escanear("7790387000019", 1)
+	e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(100_000)})
+	f := db.Fecha(e.reloj.Ahora())
+	sql := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.base.Escritor().ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sql(`INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('20123456786', 'Don José', 1, ?, ?)`, f, f)
+	sql(`INSERT INTO cuenta_cobro (id, cuit, tipo, nombre, admite_qr, activo, created_at, updated_at) VALUES (7, '20123456786', 'MANUAL', 'Caja QR', 1, 1, ?, ?)`, f, f)
+	sql(`INSERT INTO cliente (id, nombre, limite_centavos, activo, created_at, updated_at) VALUES (70, 'Marta', 0, 1, ?, ?)`, f, f)
+	for i, real := range []any{nil, 1_234} { // uno con comisión estimada y otro con la real
+		pago, mov := 700+i, 800+10*i
+		sql(`INSERT INTO movimiento_cc (id, cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+			SELECT ?, 70, turno_id, usuario_id, 'PAGO', -100000, 0, ?, ? FROM venta LIMIT 1`, mov, f, f)
+		sql(`INSERT INTO movimiento_cc (id, cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+			SELECT ?, 70, turno_id, usuario_id, 'AJUSTE', 100000, 0, ?, ? FROM venta LIMIT 1`, mov+1, f, f)
+		sql(`INSERT INTO pago (id, movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, comision_real_centavos, created_at)
+			SELECT ?, ?, turno_id, 7, 'QR', 100000, 'APROBADO', ?, ? FROM venta LIMIT 1`, pago, mov, real, f)
+	}
+	e.pos.ConComisiones(&comisionesFalsas{filas: []dominio.TarifaComision{{ID: 1, CuentaCobroID: 7, Medio: dominio.MedioQR, PB: 99,
+		VigenteDesde: e.reloj.Ahora().Add(-24 * time.Hour)}}}, dominio.ConfigRentabilidadPorDefecto())
+	comision := func() dinero.Centavos {
+		t.Helper()
+		r, err := e.pos.Rentabilidad(conCaja(t), "2026-12-01", "2026-12-02")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.CuentaCorrienteCentavos
+	}
+	if c := comision(); c != 990+1_234 {
+		t.Fatalf("antes de anular = %d; quiero %d", c, 990+1_234)
+	}
+	for i := range 2 {
+		sql(`INSERT INTO anulacion_cobro_cc (pago_id, movimiento_cc_id, turno_id, monto_centavos, motivo, usuario_id, autorizado_por, clave_solicitud, created_at)
+			SELECT ?, ?, turno_id, 100000, 'x', usuario_id, usuario_id, ?, ? FROM venta LIMIT 1`, 700+i, 801+10*i, fmt.Sprintf("k%d", i), f)
+	}
+	if c := comision(); c != 1_234 {
+		t.Errorf("anulados = %d; quiero solo la real, 1234", c)
 	}
 }
