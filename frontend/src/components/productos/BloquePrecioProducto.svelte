@@ -94,13 +94,15 @@
       if (campos.categoriaId !== categoriaCargada) return deCategoria
     }
     const real = untrack(() =>
-      textoMargenImplicito(margenImplicitoPb(centavosDeCampo(campos.costo), centavosDeCampo(campos.tipo === 'PESABLE' ? campos.precioKg : campos.precio))),
+      textoMargenImplicito(margenImplicitoPb(costoFinal, centavosDeCampo(campos.tipo === 'PESABLE' ? campos.precioKg : campos.precio))),
     )
     return real !== '' ? real : deCategoria
   })
   let estado = $state<EstadoPrecio>({ fase: 'inactivo' })
   let costoFinalApi = $state<number | null>(null)
   let precioAMano = false
+  /** La persona cambió costo, impuestos o margen y el precio que sale de eso todavía no se escribió. */
+  let faltaPrecio = false
   let tocoImpuestos = false
 
   const pesable = $derived(campos.tipo === 'PESABLE')
@@ -130,7 +132,7 @@
       costoFinalApi = e.costoFinalCentavos
       if (e.precioCentavos !== null) {
         escribirPrecio(e.precioCentavos)
-        precioAMano = false
+        precioAMano = faltaPrecio = false
       } else if (precioAMano) {
         margen = textoMargenImplicito(margenImplicitoPb(modo === 'FINAL' ? centavosDeCampo(campos.costo) : e.costoFinalCentavos, centavosDeCampo(pesable ? campos.precioKg : campos.precio)))
       }
@@ -141,6 +143,7 @@
 
   /** Cambió costo, impuestos, otros o margen: se pide el cálculo (después de que el valor ya está en el estado). */
   async function recalcular(): Promise<void> {
+    faltaPrecio = true
     await tick()
     calculo.programar(entrada())
   }
@@ -163,6 +166,7 @@
   async function alEscribirPrecio(): Promise<void> {
     await tick()
     precioAMano = true
+    faltaPrecio = false
     calculo.precioAMano()
     const pb = margenImplicitoPb(costoFinal, precioCentavos)
     if (pb !== null) margen = textoMargenImplicito(pb)
@@ -200,8 +204,8 @@
   export async function costoAGuardar(): Promise<{ ok: true; costo: string; netoCentavos?: number; ivaPb?: number; otrosPb?: number } | { ok: false; error: string }> {
     if (!verCosto || modo === 'FINAL' || campos.costo.trim() === '' || campos.tipo === 'PRECIO_LIBRE') return { ok: true, costo: campos.costo }
     if (centavosDeCampo(campos.costo) === null) return { ok: false, error: 'El costo no es válido.' }
-    // Con el precio escrito a mano se calcula solo el costo final: guardar no toca el precio (RF-40).
-    calculo.programar(entrada(), { soloCosto: precioAMano })
+    // Guardar no toca el precio por su cuenta (RF-40): solo se espera el que la persona dejó calculándose.
+    calculo.programar(entrada(), { soloCosto: !faltaPrecio })
     const e = await calculo.terminar()
     if (e.fase === 'listo' && e.costoFinalCentavos !== null) {
       const neto = centavosDeCampo(campos.costo)
@@ -216,7 +220,8 @@
 
   /**
    * Tras guardar. `conservar`: la ficha del producto ya recargó el costo sin impuestos y sus etiquetas, así que no se
-   * destildan; sin él (grupo de precio, alta desde la compra) el campo Costo pasa a ser el final y no queda nada tildado.
+   * destildan, el precio no se toca y se vuelve a pedir el costo final; sin él (grupo de precio, alta desde la compra)
+   * el campo Costo pasa a ser el final y no queda nada tildado.
    */
   export function reiniciar(conservar = false): void {
     calculo.cancelar()
@@ -224,10 +229,12 @@
       campos.impuestosIds = []
       campos.costoIvaPb = campos.costoOtrosPb = null
     }
-    tocoImpuestos = false
-    costoFinalApi = null
-    precioAMano = false
+    tocoImpuestos = faltaPrecio = false
     netoVisto = ''
+    // Con impuestos sumados, el costo final recién guardado queda a la vista (y el margen sobre él) hasta que llega el nuevo.
+    precioAMano = conservar && verCosto && modo === 'SUMAR'
+    if (precioAMano) calculo.programar(entrada(), { soloCosto: true })
+    else costoFinalApi = null
   }
 
   function usarCosto(costo: string, iva: number, otrosImpuestos: number): void {

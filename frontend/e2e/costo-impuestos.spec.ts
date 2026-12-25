@@ -122,6 +122,44 @@ test('costo con impuestos: si el cálculo falla muestra el error y no toca el co
   await guardarImpuestos(page, (await impuestosApi(page)).filter((i) => i.nombre !== OTRO))
 })
 
+// RF-40, RF-92 (T-NUE-106, B2): guardar varias veces en la misma ficha no recalcula el precio de un producto con
+// «costo + IVA»; el margen se sigue viendo sobre el costo con impuestos. Costo $1.000 + 21 % = $1.210; $1.573 es un 30 %.
+test('costo con impuestos: guardar tres veces cambiando solo el nombre no toca el precio', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombre = `Yerba IVA ${alAzar()}`
+  const categorias = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
+  const r = await page.request.post('/api/productos', con({
+    referencia: null, nombre, marca: null, categoria_id: categorias.find((c) => c.nombre === 'General')!.id, proveedor_id: null, tipo: 'NORMAL', codigo_generico: null, plu: null,
+    costo_centavos: 121_000, precio_venta_centavos: 157_300, precio_kg_centavos: null, margen_estimado_pb: null,
+    costo_neto_centavos: 100_000, costo_iva_pb: 2100, costo_otros_impuestos_pb: 0,
+  }))
+  expect(r.status(), await r.text()).toBe(201)
+  const id = ((await r.json()) as { id: number }).id
+  idsAlta.push(id)
+  const guardado = async () => {
+    const p = (await (await page.request.get(`/api/productos/${id}`)).json()) as { nombre: string; precio_venta_centavos: number; costo_centavos: number }
+    return [p.nombre, p.precio_venta_centavos, p.costo_centavos]
+  }
+
+  await page.goto(`/#/productos/${id}`)
+  await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(nombre)
+  await expect(costoFinal(page)).toContainText('$1.210')
+  for (const n of [1, 2, 3]) {
+    await page.getByLabel('Nombre', { exact: true }).fill(`${nombre} ${n}`)
+    await guardar(page).click()
+    await expect.poll(guardado).toEqual([`${nombre} ${n}`, 157_300, 121_000])
+    await expect(page.getByText('Cambios guardados.')).toBeVisible()
+  }
+  await expect(costoFinal(page)).toContainText('$1.210')
+  await expect(costoFinal(page)).toContainText('(30 %)')
+  await expect(page.locator('#prod-margen-calculo')).toHaveValue('30')
+
+  // Un costo recién escrito sí mueve el precio, aunque se guarde sin esperar el cálculo: $2.420 + 30 % = $3.146.
+  await page.locator('#prod-costo').fill('2000')
+  await guardar(page).click()
+  await expect.poll(guardado).toEqual([`${nombre} 3`, 314_600, 242_000])
+})
+
 // RN-21: el Cajero ve la ficha de solo lectura, sin costos y sin «Sumar impuestos».
 test('costo con impuestos: el Cajero no ve el selector ni el costo', async ({ page }) => {
   await abrirEmparejada(page)
