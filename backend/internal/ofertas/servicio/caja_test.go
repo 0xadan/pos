@@ -9,7 +9,7 @@
 //	    // idempotente: una fila por (venta, oferta); «aceptado» crea el «mostrado» si faltaba y nunca baja a falso;
 //	    // la oferta tiene que estar vigente: si no, *dominio.Error código "aviso_no_corresponde",
 //	    // mensaje «Ese aviso ya no corresponde.» (409)
-//	func (*Servicio) AvisoDe(ctx, ventaID, ofertaID int64) (Aviso, bool, error)
+//	func (*Servicio) AvisoDe(ctx, q db.Ejecutor, ventaID, ofertaID int64) (Aviso, bool, error)
 //
 // OFERTA_AVISO es una tabla de registro (oferta_aviso, 0039): no va a LOG_AUDITORIA.
 package servicio_test
@@ -136,7 +136,7 @@ func TestCaja_AvisoMostradoYAceptadoIdempotente(t *testing.T) {
 	o := e.crear(e.cruzada(42000))
 	venta := e.ventaEnCurso(1)
 
-	if _, ok, err := e.svc.AvisoDe(e.ctx, venta, o.ID); err != nil || ok {
+	if _, ok, err := e.svc.AvisoDe(e.ctx, nil, venta, o.ID); err != nil || ok {
 		t.Fatalf("AvisoDe antes de mostrar = %v, %v", ok, err)
 	}
 	a1, err := e.svc.MarcarAviso(e.ctx, venta, o.ID, false)
@@ -162,7 +162,7 @@ func TestCaja_AvisoMostradoYAceptadoIdempotente(t *testing.T) {
 	if n := e.contar("SELECT count(*) FROM oferta_aviso WHERE venta_id = ? AND oferta_id = ?", venta, o.ID); n != 1 {
 		t.Errorf("filas = %d; quiero 1", n)
 	}
-	if g, ok, err := e.svc.AvisoDe(e.ctx, venta, o.ID); err != nil || !ok || !g.Aceptado || g.ID != a1.ID {
+	if g, ok, err := e.svc.AvisoDe(e.ctx, nil, venta, o.ID); err != nil || !ok || !g.Aceptado || g.ID != a1.ID {
 		t.Errorf("AvisoDe = %+v %v %v", g, ok, err)
 	}
 

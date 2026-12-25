@@ -572,7 +572,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
   // Venta cruzada (RF-84, T-PC5-01): el backend dice si hay aviso; la tarjeta no suena y no toma el foco.
   const cruzadaApi = crearClienteCruzada(api)
-  const consultaAviso = crearConsultaAviso(() => cruzadaApi.aviso())
+  const consultaAviso = crearConsultaAviso((signal) => cruzadaApi.aviso(signal))
   let avisoCruzada = $state<AvisoCruzada | null>(null)
   let mostradasCruzada = $state<ReadonlySet<string>>(new Set())
   let cerradasCruzada = $state<ReadonlySet<string>>(new Set())
