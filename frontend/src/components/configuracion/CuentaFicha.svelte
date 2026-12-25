@@ -21,6 +21,7 @@
   import { parsearComision, textoPb } from '../../lib/comisiones'
   import type { ClienteComisiones, Comision } from '../../lib/comisionesApi'
   import { ErrorApi } from '../../lib/api'
+  import { llavesPorPrender } from '../../lib/cobroQR'
   import { cuitConGuiones } from '../../lib/conciliacionVista'
   import type { crearAdminCuentas, CuentaCobro, CuitMonotributo, DatosCuenta } from '../../lib/cuentasApi'
   import { cajasDeSucursal, textosAvisos, type CajaMP, type crearClienteMP, type SucursalMP, type TerminalMP } from '../../lib/cuentasMP'
@@ -31,7 +32,7 @@
   import Casilla from '../base/Casilla.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
-  import { confirmarQuitarMP, mensajeDe, type ConfirmarAccion, type PedirPin } from './comun'
+  import { confirmarQuitarMP, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type PedirPin } from './comun'
   import ConexionMP from './ConexionMP.svelte'
 
   let {
@@ -44,6 +45,8 @@
     comisionesApi,
     rubros,
     pedirPin,
+    llaves,
+    guardarLlaves,
     recargar,
     abrirComisiones,
     prueba,
@@ -62,6 +65,9 @@
     comisionesApi: ClienteComisiones
     rubros: () => Promise<Array<{ id: number; nombre: string }>>
     pedirPin: PedirPin
+    /** Valores de `flags`: si el cobro con Mercado Pago y el Point están prendidos en la caja. */
+    llaves: Record<string, unknown>
+    guardarLlaves: GuardarSeccion
     recargar: () => Promise<void>
     abrirComisiones: (id: number, origen: HTMLElement) => void
     prueba?: Prueba
@@ -125,6 +131,7 @@
   const anduvo = $derived(cuenta.ultimaOkEn ? `${ddmm(new Date(cuenta.ultimaOkEn))} ${hhmm(new Date(cuenta.ultimaOkEn))}` : '—')
   const rubroElegido = $derived(listaRubros.find((r) => String(r.id) === b.rubroId)?.nombre)
   const faltaCaja = $derived(conectada && b.qr && !b.caja)
+  const porPrender = $derived(cuenta.activo && !revisar ? llavesPorPrender(llaves, cuenta) : null)
   const cambio = $derived(JSON.stringify(b) !== JSON.stringify(base))
   $effect(() => {
     cambios = cambio && !esCajero
@@ -287,6 +294,20 @@
     }
   }
 
+  /** Prende en la caja lo que le falta a esta cuenta (ADR 0029: conectar no lo prende solo). */
+  async function prender(): Promise<void> {
+    if (ocupado || !porPrender) return
+    onResultado({})
+    ocupado = true
+    try {
+      onResultado({ estado: await guardarLlaves('flags', porPrender.cambios) })
+    } catch (e) {
+      onResultado({ error: mensajeDe(e) })
+    } finally {
+      ocupado = false
+    }
+  }
+
   const horaAhora = (): string => new Date().toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
 
   async function probar(): Promise<void> {
@@ -404,6 +425,15 @@
         {#if listas && terminalesFallo}
           <p class="m-0 text-detalle font-semibold text-error" data-testid="mp-terminales-error">No pudimos traer las terminales. Probá de nuevo en un rato.</p>
         {/if}
+      {/if}
+      {#if porPrender}
+        <Aviso
+          tipo="atencion"
+          titulo={porPrender.falta === 'todo' ? 'La caja todavía cobra a mano.' : 'El Point todavía se cobra a mano.'}
+          texto={porPrender.falta === 'todo' ? 'Falta prender el cobro con Mercado Pago. Vale para todas las cuentas conectadas.' : 'Falta prender el cobro con el Point. Vale para todas las cuentas conectadas.'}
+          testid="mp-apagado"
+          accion={esCajero ? undefined : { texto: 'Prender', onclick: () => void prender(), testid: 'mp-prender' }}
+        />
       {/if}
       {#if faltaCaja && cuenta.activo && !esCajero}
         <Aviso tipo="atencion" titulo="Falta elegir la caja del QR." texto="Sin caja no se puede cobrar con QR." accion={{ texto: 'Elegir', onclick: () => (enMP = { paso: 'caja', origen: document.activeElement as HTMLElement }) }} />

@@ -366,3 +366,44 @@ test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Cuenta
     await borrarCuenta(page, id)
   }
 })
+
+// I15 (RF-07, RF-53, RN-21, ADR 0029): conectar no prende el cobro con Mercado Pago; la ficha lo avisa y lo prende con PIN.
+test('mercado pago: la ficha avisa que la caja cobra a mano y lo prende con PIN', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombre = `MP Aviso ${nuevoUsuario()}`
+  const id = await crearCuenta(page, nombre)
+  const ponerFlags = async (cambios: object) => {
+    const { flags } = (await (await page.request.get('/api/configuracion')).json()) as { flags: { huella: string; valores: object } }
+    const r = await page.request.put('/api/configuracion/flags', opciones({ huella: flags.huella, valores: { ...flags.valores, ...cambios }, pin: PIN_E2E }))
+    expect(r.status(), await r.text()).toBe(200)
+  }
+  const features = async () => (await (await page.request.get('/api/caja/features')).json()) as { mp_integracion_enabled: boolean; terminales: string[] }
+  try {
+    await ponerFlags({ mp_integracion_enabled: false, terminales: ['manual'] })
+    await conectarPorApi(page, id)
+    const region = await irAConfiguracion(page)
+    await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+    const ficha = region.getByTestId('cuenta-ficha')
+    const aviso = ficha.getByTestId('mp-apagado')
+    await expect(aviso).toContainText('La caja todavía cobra a mano.')
+    await aviso.getByRole('button', { name: 'Prender' }).click()
+    await confirmarPin(page)
+    await expect(aviso).toHaveCount(0)
+    expect(await features()).toMatchObject({ mp_integracion_enabled: true, terminales: ['manual'] })
+
+    // Con la terminal elegida, falta el Point.
+    await expect(ficha.getByLabel('Terminal Point')).toBeEnabled()
+    await ficha.getByLabel('Terminal Point').selectOption('TERM-1')
+    await ficha.getByRole('checkbox', { name: 'Tarjeta con Point' }).check()
+    await region.getByTestId('cuenta-guardar').click()
+    await confirmarPin(page)
+    await expect(aviso).toContainText('El Point todavía se cobra a mano.')
+    await aviso.getByRole('button', { name: 'Prender' }).click()
+    await confirmarPin(page)
+    await expect(aviso).toHaveCount(0)
+    expect((await features()).terminales).toEqual(['manual', 'mp_point'])
+  } finally {
+    await ponerFlags({ mp_integracion_enabled: false, terminales: ['manual'] })
+    await borrarCuenta(page, id)
+  }
+})
