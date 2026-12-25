@@ -23,9 +23,10 @@ type datosTicket struct {
 	facturar  bool
 	clienteID *int64
 	nota      *string
+	receptor  *ReceptorPedido // el documento que quedó de un cobro cancelado
 }
 
-// guardarDatosTicket deja en el ticket EnCurso la marca de factura, el cliente y la nota de d.
+// guardarDatosTicket deja en el ticket EnCurso la marca de factura, el cliente, la nota y el receptor de d.
 func (s *Servicio) guardarDatosTicket(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, d datosTicket) error {
 	if err := v.MarcarFactura(d.facturar); err != nil {
 		return err
@@ -40,7 +41,10 @@ func (s *Servicio) guardarDatosTicket(ctx context.Context, tx db.Ejecutor, v *do
 	if err := s.repo.ActualizarClienteVenta(ctx, tx, v.ID, d.clienteID); err != nil {
 		return err
 	}
-	return s.repo.ActualizarNotaVenta(ctx, tx, v.ID, d.nota)
+	if err := s.repo.ActualizarNotaVenta(ctx, tx, v.ID, d.nota); err != nil {
+		return err
+	}
+	return s.repo.GuardarReceptorVenta(ctx, tx, v.ID, true, d.receptor, nil)
 }
 
 // quitados guarda el último renglón quitado por dispositivo. Vive en memoria: es solo el «Deshacer» del
@@ -142,6 +146,9 @@ func (s *Servicio) RestaurarItem(ctx context.Context, ventaID, itemID int64) (do
 			d := q.sueltos
 			d.facturar = d.facturar || v.FacturarManual
 			if v.ClienteID != nil {
+				if d.clienteID == nil || *d.clienteID != *v.ClienteID {
+					d.receptor = nil // el documento era del cliente anterior
+				}
 				d.clienteID = v.ClienteID
 			}
 			if v.Nota != nil {

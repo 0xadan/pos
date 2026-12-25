@@ -793,7 +793,11 @@ func (s *Servicio) suprimir(ctx context.Context, itemID int64, quitar func(*domi
 		v.Items = activos
 		var sueltos datosTicket
 		if len(activos) == 0 {
-			sueltos = datosTicket{facturar: v.FacturarManual, clienteID: v.ClienteID, nota: v.Nota}
+			guardado, err := s.repo.LeerReceptorVenta(ctx, tx, v.ID)
+			if err != nil {
+				return err
+			}
+			sueltos = datosTicket{facturar: v.FacturarManual, clienteID: v.ClienteID, nota: v.Nota, receptor: guardado.Receptor}
 			if err := s.guardarDatosTicket(ctx, tx, v, datosTicket{}); err != nil {
 				return err
 			}

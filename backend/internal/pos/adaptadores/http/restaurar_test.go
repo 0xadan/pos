@@ -61,8 +61,9 @@ func TestHTTP_RestaurarRenglon(t *testing.T) {
 	}
 }
 
-// RF-10, RF-21, RN-04: vaciar el ticket suelta la factura, el cliente y la nota (el siguiente no los hereda) y
-// «Deshacer» los devuelve, sin pisar lo que ya se le puso al ticket vacío.
+// RF-10, RF-21, RN-04, RN-09: vaciar el ticket suelta la factura, el cliente, la nota y el documento que quedó de un
+// cobro cancelado (el siguiente no los hereda) y «Deshacer» los devuelve, sin pisar lo que ya se le puso al ticket
+// vacío. Si ya se eligió otro cliente, el documento del anterior no vuelve.
 func TestHTTP_VaciarTicketSueltaFacturaClienteYNota(t *testing.T) {
 	a := nuevaAPICobro(t, conAPICuitsFacturables(cuitFacA))
 	a.sembrarProducto("Yerba", 250_000, "7790001000011")
@@ -109,25 +110,41 @@ func TestHTTP_VaciarTicketSueltaFacturaClienteYNota(t *testing.T) {
 		}
 	}
 	supr := func(id int64) ticket { return leer(a.post(fmt.Sprintf("/api/caja/ticket/items/%d/supr", id), "")) }
+	const dni = "27999888"
+	documento := func(cuando, nro string) {
+		t.Helper()
+		var got string
+		if r := a.aptitud().Fijado; r != nil {
+			got = r.DocNro
+		}
+		if got != nro {
+			t.Errorf("%s: documento %q; quiero %q", cuando, got, nro)
+		}
+	}
 
 	a.escanear("7790001000011")
 	a.escanear("7790895000997")
 	a.asignarCliente(rosa)
 	v := leer(a.put("/api/caja/ticket/factura", `{"facturar":true}`))
 	leer(a.put(fmt.Sprintf("/api/ventas/%d/nota", v.ID), `{"nota":"Envolver"}`))
+	a.sql(`UPDATE venta SET receptor_doc_tipo = 96, receptor_doc_nro = ?, receptor_condicion_iva = 5 WHERE id = ?`, dni, v.ID)
 	yerba, coca := v.Items[0].ID, v.Items[1].ID
 	restaurar := fmt.Sprintf("/api/ventas/%d/items/%d/restaurar", v.ID, coca)
 
 	quiero("queda un renglón", supr(yerba), true, rosa, "Envolver")
+	documento("queda un renglón", dni)
 	quiero("vaciado", supr(coca), false, 0, "")
 	quiero("vaciado, en la base", leer(a.get("/api/caja/ticket")), false, 0, "")
+	documento("vaciado", "")
 
 	quiero("deshecho", leer(a.post(restaurar, "")), true, rosa, "Envolver")
 	quiero("deshecho, en la base", leer(a.get("/api/caja/ticket")), true, rosa, "Envolver")
+	documento("deshecho", dni)
 
 	supr(coca)
 	a.asignarCliente(juan)
 	quiero("deshecho con otro cliente ya elegido", leer(a.post(restaurar, "")), true, juan, "Envolver")
+	documento("deshecho con otro cliente ya elegido", "")
 
 	supr(coca)
 	a.escanear("7790001000011")
