@@ -10,12 +10,13 @@
   // al conteo. Antes de cerrar se ven las facturas de cobros de Mercado Pago que salen con el cierre (RN-23, ADR
   // 0114); si esa vista falla se avisa y se puede cerrar igual. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar». Al cerrar queda
   // «Turno cerrado»; «Listo», la ✕, Esc o Enter avisan a la caja.
+  // Si se sale del Z sin cerrar, lo escrito queda para volver en el mismo turno (stores/conteoCierre.ts).
   // Modo MODAL (el lector se ignora).
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type DeclaracionLote, type PreviaZ, type ResultadoCierreZ } from '../lib/cajaApi'
-  import { textoTicketsACancelar, tipoDiferencia } from '../lib/cierre'
+  import { lotesConLoAnotado, textoTicketsACancelar, tipoDiferencia, type EstadoLote } from '../lib/cierre'
   import { hayQueInformar, textoFacturasPedidas, vistaCierreCobros, type VistaCierreCobros } from '../lib/cierreCobros'
   import { detalleConteo, FILAS_CONTEO, totalContado, type TextosConteo } from '../lib/conteoBilletes'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
@@ -24,8 +25,10 @@
   import { lineaAvisosCierre, principal } from '../lib/salud'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { conteoCierre } from '../stores/conteoCierre'
   import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
+  import { turno } from '../stores/turno.svelte'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
@@ -72,7 +75,7 @@
   let textos = $state<TextosConteo>({})
   let contado = $state(0)
   let previa = $state<PreviaZ | null>(null)
-  let lotesEstado = $state<Record<string, { textoDeclarado: string; conciliado: boolean }>>({})
+  let lotesEstado = $state<Record<string, EstadoLote>>({})
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let aviso = $state<string | null>(null)
@@ -92,7 +95,7 @@
 
   // RN-15: una ráfaga del lector en el conteo, o un lote se deshace (como Movimiento). Su Enter no llega a
   // confirmar (lectorDom lo corta y teclado/caja.ts no confirma un Enter de ráfaga): el turno no se cierra.
-  type EstadoCampos = { textos: TextosConteo; textoTotal: string; nota: string; lotes: Record<string, { textoDeclarado: string; conciliado: boolean }>; error: string | null }
+  type EstadoCampos = { textos: TextosConteo; textoTotal: string; nota: string; lotes: Record<string, EstadoLote>; error: string | null }
   const guarda = crearGuardaRafaga<EstadoCampos>({
     capturar: () => ({ textos: { ...textos }, textoTotal, nota, lotes: { ...lotesEstado }, error }),
     aplicar: (p) => {
@@ -225,7 +228,17 @@
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     tabla?.enfocarFila(0)
+    const turnoId = modo === 'cierre_z' ? (turno.estado.turno?.id ?? null) : null
+    const borrador = turnoId === null ? null : conteoCierre.recuperar(turnoId)
+    if (borrador !== null) {
+      ;({ soloTotal, textos, textoTotal, nota, lotesAbiertos } = borrador)
+      lotesEstado = borrador.lotes
+      void tick().then(() => enfocarConteo(0))
+    }
     return () => {
+      if (turnoId !== null && resultado === null) {
+        conteoCierre.guardar(turnoId, $state.snapshot({ soloTotal, textos, textoTotal, nota, lotes: lotesEstado, lotesAbiertos }))
+      }
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -241,12 +254,10 @@
     try {
       const p = await (modo === 'declaracion' ? caja.previaZ(c, detalle(), true) : caja.previaZ(c, detalle()))
       previa = p
-      const siguiente: Record<string, { textoDeclarado: string; conciliado: boolean }> = {}
-      for (const lt of p.resumen.lotesTarjeta ?? []) {
-        const k = claveLote(lt.cuentaCobroId, lt.lote)
-        siguiente[k] = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false }
-      }
-      lotesEstado = siguiente
+      lotesEstado = lotesConLoAnotado(
+        lotesEstado,
+        (p.resumen.lotesTarjeta ?? []).map((lt) => ({ clave: claveLote(lt.cuentaCobroId, lt.lote), esperadoCentavos: lt.esperadoCentavos })),
+      )
       contado = c
       paso = 'resumen'
       if (modo === 'cierre_z') {
@@ -415,6 +426,7 @@
           ? caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle())
           : caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle(), nota))
       resultado = r
+      conteoCierre.limpiar()
       paso = 'cerrado'
       hijo = null
     } catch (e) {
@@ -551,7 +563,7 @@
     <div class="grid shrink-0 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <div class="min-w-0">
         {#if soloTotal}
-          <Campo rotulo="Total contado" unidad="$" tamano="grande" inputmode="decimal" disabled={enviando} value={formatearEntrada(textoTotal).replace('$', '')} oninput={escribirTotal} bind:elemento={campoTotal} />
+          <Campo rotulo="Total contado" unidad="$" tamano="grande" inputmode="decimal" disabled={enviando} importe value={formatearEntrada(textoTotal).replace('$', '')} oninput={escribirTotal} bind:elemento={campoTotal} />
         {:else}
           <ConteoBilletes bind:this={tabla} {textos} deshabilitado={enviando} onEscribir={escribirBillete} />
         {/if}
@@ -637,7 +649,7 @@
               {/if}
               {#each lotes as lt (claveLote(lt.cuentaCobroId, lt.lote))}
                 {@const k = claveLote(lt.cuentaCobroId, lt.lote)}
-                {@const est = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false }}
+                {@const est = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false, esperadoCentavos: lt.esperadoCentavos }}
                 {@const dec = est.textoDeclarado.trim() === '' ? null : parsearCentavos(est.textoDeclarado)}
                 <div class="flex flex-col gap-1.5 rounded-control border border-atencion-borde bg-atencion-fondo px-2.5 py-2 text-control" data-testid="conciliacion-lote-fila">
                   <div class="flex items-center gap-2.5">
@@ -678,7 +690,7 @@
                           onchange={(ev) => {
                             const checked = ev.currentTarget.checked
                             const textoDeclarado = checked && est.textoDeclarado.trim() === '' ? centavosAEntrada(lt.esperadoCentavos) : est.textoDeclarado
-                            lotesEstado = { ...lotesEstado, [k]: { textoDeclarado, conciliado: checked } }
+                            lotesEstado = { ...lotesEstado, [k]: { ...est, textoDeclarado, conciliado: checked } }
                             error = null
                           }}
                           class="size-4 cursor-pointer accent-azul"

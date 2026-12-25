@@ -350,6 +350,72 @@ test('cobrosRecibidos_vinculoManual: el unido a una venta no pide revisión, a l
   await expect(page.getByTestId('fila-cobro-recibido').filter({ hasText: '$1.200' }).getByTestId('cobro-vinculo')).toHaveCount(0)
 })
 
+// RF-80 RN-23 @PC-2 (I17): el cobro se usó en una venta sin que la caja se enterara; al abrir la columna se ve unido.
+test('cobrosRecibidos_columnaAlDia: al abrirla no ofrece «Facturar» un cobro ya usado', async ({ page }) => {
+  let usado = false
+  const ahora = new Date().toISOString()
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) =>
+    r.fulfill({
+      json: {
+        cobros: [
+          {
+            id: 9011, cuenta_cobro_id: 7003, cuenta_nombre: 'MP Al día', operacion_id: '898877000011',
+            monto_centavos: 400_000, fecha_pago: ahora, tipo: 'TRANSFERENCIA_CVU', estado: 'ARevisar',
+            pago_id: usado ? 57 : null, venta_numero_ticket: usado ? 23 : null, e2e_fin: null,
+          },
+        ],
+        cuentas: [
+          {
+            cuenta_cobro_id: 7003, cuenta_nombre: 'MP Al día', ver_cobros: true, sonido_cobros: false,
+            ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+          },
+        ],
+      },
+    }),
+  )
+  await abrirEmparejada(page)
+  await expect(page.getByTestId('contador-cobros-recibidos')).toBeVisible()
+  usado = true
+  const panel = await abrirPanelCobros(page)
+  const item = panel.getByTestId('cobro-recibido-item').filter({ hasText: '$4.000' })
+  await expect(item.getByTestId('cobro-vinculo')).toHaveText('vinculado a la venta 23')
+  await expect(item.getByTestId('boton-facturar-cobro')).toHaveCount(0)
+})
+
+// RF-80 RN-23 @PC-2 (I21): cada cambio de la lista pregunta qué sale con el cierre; nunca más de un pedido a la vez.
+test('cobrosRecibidos_marcaSinApilar: con la vista previa lenta hay un solo pedido en vuelo, en la columna y en la pantalla', async ({ page }) => {
+  let enVuelo = 0
+  let maximo = 0
+  let pedidos = 0
+  const ahora = new Date().toISOString()
+  const cuenta = {
+    cuenta_cobro_id: 7004, cuenta_nombre: 'MP Lenta', ver_cobros: true, sonido_cobros: false,
+    ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+  }
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) => r.fulfill({ json: { cobros: [], cuentas: [cuenta] } }))
+  await page.route('**/api/cobros-recibidos/cierre-z', async (r) => {
+    pedidos++
+    maximo = Math.max(maximo, ++enVuelo)
+    await new Promise((listo) => setTimeout(listo, 2_000))
+    enVuelo--
+    const vacio = { ids: [], cantidad: 0, monto_centavos: 0, cuentas: [] }
+    await r.fulfill({ json: { se_facturan: vacio, a_revisar: vacio, sin_facturar: vacio, tope: [] } }).catch(() => {})
+  })
+  await abrirEmparejada(page)
+  await abrirPanelCobros(page)
+  await expect.poll(() => pedidos, { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
+  await page.goto('/#/cobros-recibidos')
+  const actualizar = page.getByRole('button', { name: 'Actualizar', exact: true })
+  for (let i = 0; i < 4; i++) {
+    const lista = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/cobros-recibidos(\?.*)?$/.test(r.url()))
+    await actualizar.click()
+    await lista
+  }
+  // El último cambio también se pregunta, cuando termina el anterior.
+  await expect.poll(() => pedidos, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+  expect(maximo).toBe(1)
+})
+
 // RF-80 RN-23 RN-12 @PC-2: transferencia integrada cuyo cobro ya estaba recibido → «vinculado a la venta N»,
 // en Recibido, sin pedir revisión ni sonar. El adaptador falso no genera el mismo id de MP en el cobro recibido y
 // en la transferencia integrada (los dos ids salen de hashes distintos), así que la respuesta del listado se

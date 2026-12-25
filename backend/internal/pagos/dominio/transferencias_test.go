@@ -33,7 +33,7 @@ func TestEsTransferenciaCVU_Filtros_ADR0002(t *testing.T) {
 		{"pending", func(p *dominio.PagoMP) { p.Estado = "pending" }, 0, false},
 		{"rejected", func(p *dominio.PagoMP) { p.Estado = "rejected" }, 0, false},
 		{"detalle distinto", func(p *dominio.PagoMP) { p.Detalle = "pending_waiting_transfer" }, 0, false},
-		{"MP a MP (money_transfer)", func(p *dominio.PagoMP) { p.TipoPago = "money_transfer" }, 0, false},
+		{"MP a MP (money_transfer)", func(p *dominio.PagoMP) { p.TipoPago, p.Operacion = "account_money", "money_transfer" }, 0, false},
 		{"otro medio", func(p *dominio.PagoMP) { p.MedioPago = "visa" }, 0, false},
 		{"otra operación", func(p *dominio.PagoMP) { p.Operacion = "regular_payment" }, 0, false},
 		{"collector igual al usuario", func(p *dominio.PagoMP) { p.CollectorID = 555 }, 555, true},
@@ -46,6 +46,39 @@ func TestEsTransferenciaCVU_Filtros_ADR0002(t *testing.T) {
 			c.mutar(&p)
 			if got := dominio.EsTransferenciaCVU(p, c.mpUserID); got != c.quiere {
 				t.Fatalf("EsTransferenciaCVU = %v, quiero %v", got, c.quiere)
+			}
+		})
+	}
+}
+
+// RN-03, RN-23.1, ADR 0115: el envío entre cuentas de Mercado Pago, con la forma de los movimientos reales
+// (operation_type = money_transfer, payment_type_id = account_money).
+func TestEsEnvioMP_RN23(t *testing.T) {
+	envio := func() dominio.PagoMP {
+		return dominio.PagoMP{ID: 1002, Estado: "approved", Detalle: "accredited", TipoPago: "account_money",
+			MedioPago: "account_money", Operacion: "money_transfer", Monto: 1300000, Creado: base, CollectorID: 555}
+	}
+	casos := []struct {
+		nombre   string
+		mutar    func(p *dominio.PagoMP)
+		mpUserID int64
+		quiere   bool
+	}{
+		{"completo", func(*dominio.PagoMP) {}, 555, true},
+		{"pending", func(p *dominio.PagoMP) { p.Estado = "pending" }, 555, false},
+		{"sin acreditar", func(p *dominio.PagoMP) { p.Detalle = "pending_contingency" }, 555, false},
+		{"pago común con dinero en cuenta (QR)", func(p *dominio.PagoMP) { p.Operacion = "regular_payment" }, 555, false},
+		{"transferencia al CVU", func(p *dominio.PagoMP) { *p = pagoOK() }, 555, false},
+		{"salida (collector distinto)", func(p *dominio.PagoMP) { p.CollectorID = 999 }, 555, false},
+		{"sin collector no se sabe si entra o sale", func(p *dominio.PagoMP) { p.CollectorID = 0 }, 555, false},
+		{"sin collector ni usuario", func(p *dominio.PagoMP) { p.CollectorID = 0 }, 0, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			p := envio()
+			c.mutar(&p)
+			if got := dominio.EsEnvioMP(p, c.mpUserID); got != c.quiere {
+				t.Fatalf("EsEnvioMP = %v, quiero %v", got, c.quiere)
 			}
 		})
 	}

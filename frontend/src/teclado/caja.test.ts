@@ -1145,6 +1145,23 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
     }
   })
 
+  // RF-21, RN-15 (T-NUE-108, M3): con el aviso «Elegí un cliente para fiar (W)» a la vista, W elige el cliente.
+  it('en ModalCobro, con el aviso de fiado sin cliente, W abre Asignar cliente; en un campo de texto o en ráfaga no', () => {
+    for (const cobroPaso of ['efectivo', 'transferencia', 'qr', 'tarjeta'] as const) {
+      const ctx: ContextoCaja = { ...COBRO_EFECTIVO, cobroPaso, cobroFaltaCliente: true }
+      expect(accionCaja(t('w'), ctx), cobroPaso).toBe('abrir_asignar_cliente')
+      expect(accionCaja(t('W'), ctx), cobroPaso).toBe('abrir_asignar_cliente')
+      expect(accionCaja(t('w'), { ...ctx, enCampoTexto: true }), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('w'), { ...ctx, enRafaga: true }), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('w', { repeat: true }), ctx), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('w'), { ...ctx, enviando: true }), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('w'), { ...ctx, cobroFaltaCliente: false }), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('m'), ctx), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('j'), ctx), cobroPaso).toBe('justo')
+    }
+    expect(accionCaja(t('w'), { ...COBRO_PIN, cobroFaltaCliente: true })).toBe('ninguna')
+  })
+
   it('en ModalCobro subpaso pin: F5-F8/J/P y dígitos quedan aislados; solo Enter confirma y Esc/Alt+V cancelan', () => {
     for (const k of [t('F5'), t('F6'), t('F7'), t('F8'), t('j'), t('p'), t('1'), t('5'), t('a'), t('w')]) {
       expect(accionCaja(k, COBRO_PIN), `pin ${k.key}`).toBe('ninguna')

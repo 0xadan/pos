@@ -185,6 +185,7 @@
       inputmode="decimal"
       unidad="$"
       disabled={cuanto === 'TODO' || enviando}
+      importe
       value={todoSinImporte ? '' : cuanto === 'TODO' ? mostrar(entradaDesdeTexto(formatearPantalla(queda))) : mostrar(parte)}
       bind:elemento={campoImporte}
       oninput={(ev) => {

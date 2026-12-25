@@ -53,3 +53,27 @@ export function textoDiferenciaLienzo(diferenciaCentavos: number): string {
 export function importeEgreso(centavos: number): string {
   return centavos > 0 ? `−${formatearPantalla(centavos)}` : formatearPantalla(centavos)
 }
+
+/** Lo anotado de un lote de tarjeta en el Z, con el esperado que tenía entonces. */
+export interface EstadoLote {
+  textoDeclarado: string
+  conciliado: boolean
+  esperadoCentavos: number
+}
+
+/** Los lotes de una previa nueva con lo ya anotado. Si el total de un lote cambió, deja de estar «Conciliado». */
+export function lotesConLoAnotado(
+  anotado: Readonly<Record<string, EstadoLote>>,
+  lotes: ReadonlyArray<{ clave: string; esperadoCentavos: number }>,
+): Record<string, EstadoLote> {
+  return Object.fromEntries(
+    lotes.map(({ clave, esperadoCentavos }) => {
+      const previo = anotado[clave]
+      return [clave, {
+        textoDeclarado: previo?.textoDeclarado ?? '',
+        conciliado: previo?.conciliado === true && previo.esperadoCentavos === esperadoCentavos,
+        esperadoCentavos,
+      }]
+    }),
+  )
+}

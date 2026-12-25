@@ -70,6 +70,7 @@
   import { crearClienteDevolucionPartes, sinResolver, type DevolucionParte } from '../lib/devolucionPartes'
   import Aviso from '../components/base/Aviso.svelte'
   import ModalDevolucionesPartes from '../components/caja/ModalDevolucionesPartes.svelte'
+  import { ticketsSinCobrar } from '../lib/ticketEsperando'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonAActivar } from '../teclado/botonEnfocado'
   import { botonesDe } from '../lib/cobroQR'
@@ -192,6 +193,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         elegirFiado(): void
         moverMedio(delta: -1 | 1): void
         medioCambiable(): boolean
+        faltaCliente(): boolean
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
         confirmar(forzarImprimir?: boolean): Promise<void>
         volver(): boolean
@@ -353,9 +355,12 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const cobrosNuevos = $derived(idsCobrosNuevos(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas, cobrosRecibidos.estado.vistos))
   // Transferencias que coinciden con un ticket sin cobrar (ADR 0113): mientras sigan sin venta.
   const avisosTicket = $derived(
-    cobrosRecibidos.estado.cobros.filter(
-      (c) => cobrosRecibidos.estado.avisosTicket.includes(c.id) && c.pagoId === null && c.estado === 'ARevisar' && c.motivoARevisar === 'ticket_en_espera',
-    ),
+    cobrosRecibidos.estado.cobros
+      .filter(
+        (c) => cobrosRecibidos.estado.avisosTicket.includes(c.id) && c.pagoId === null && c.estado === 'ARevisar' && c.motivoARevisar === 'ticket_en_espera',
+      )
+      .map((c) => ({ ...c, tickets: ticketsSinCobrar(c.tickets) }))
+      .filter((c) => c.tickets.length > 0),
   )
   const ocupaOtroTicket = (ventaId: number): boolean => {
     const v = ticket.estado.venta
@@ -581,7 +586,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
   // Venta cruzada (RF-84, T-PC5-01): el backend dice si hay aviso; la tarjeta no suena y no toma el foco.
   const cruzadaApi = crearClienteCruzada(api)
-  const consultaAviso = crearConsultaAviso(() => cruzadaApi.aviso())
+  const consultaAviso = crearConsultaAviso((signal) => cruzadaApi.aviso(signal))
   let avisoCruzada = $state<AvisoCruzada | null>(null)
   let mostradasCruzada = $state<ReadonlySet<string>>(new Set())
   let cerradasCruzada = $state<ReadonlySet<string>>(new Set())
@@ -729,7 +734,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   })
   const rubroDe = (it: ItemTicket): string | null => it.rubroNombre ?? (it.productoId === null ? null : (rubrosDelPanel.get(it.productoId) ?? null))
 
-  // T-DIS-02: la X de cada fila quita la fila entera: repite Supr (una unidad por vez) hasta que desaparece.
+  // T-DIS-02: la X de cada fila quita la fila entera en un solo pedido, así «Deshacer» devuelve todas las unidades (RF-02).
   async function quitarFila(id: number): Promise<void> {
     if (modales.abierto || ops.operandoEspera || ticket.estado.enviando) return
     ticket.seleccionarItem(id)
@@ -741,7 +746,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       cambio: () => String(ticket.estado.venta?.items.find((i) => i.id === id)?.cantidadMilesimas ?? ''),
       enviando: () => ticket.estado.enviando,
       hayError: () => !!ticket.estado.error,
-      suprimir: () => ticket.suprimirSeleccionado(),
+      suprimir: () => ticket.quitarSeleccionado(),
       pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
     })
     if (!quitada && !ticket.estado.error) modales.avisoCaja = TXT_NO_SE_PUDO_QUITAR
@@ -913,7 +918,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     ver_espera: () => ops.abrirEspera(),
     espera_anterior: () => espera.moverSeleccion(-1),
     espera_siguiente: () => espera.moverSeleccion(1),
-    abrir_asignar_cliente: () => ops.abrirModalCliente(),
+    abrir_asignar_cliente: () => (cobro.abierto ? cambiarClienteDesdeFiado() : ops.abrirModalCliente()),
     abrir_cobro_cc: () => void ops.abrirModalCobroCC(),
     cliente_anterior: () => modalClienteRef?.moverSeleccion(-1),
     cliente_siguiente: () => modalClienteRef?.moverSeleccion(1),
@@ -1043,6 +1048,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       qrHabilitado: cobro.qrHabilitado,
       tarjetaHabilitada: cobro.tarjetaHabilitada,
       cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
+      cobroFaltaCliente: modalCobroRef?.faltaCliente() ?? false,
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
       pinAbierto: ventanaPin.abierta,

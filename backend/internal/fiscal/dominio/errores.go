@@ -71,4 +71,6 @@ var (
 	ErrPINIncorrecto  = &Error{CodigoPINIncorrecto, "El PIN del Dueño no coincide."}
 	ErrPINFormato     = &Error{CodigoPINFormato, "El PIN tiene que tener entre 4 y 6 números."}
 	ErrFaltaDueno     = &Error{CodigoFaltaDueno, "Falta configurar el PIN del Dueño."}
+	// ErrFacturasAtrasadas: al guardar saldrían solas facturas de cobros anteriores; hay que confirmarlo.
+	ErrFacturasAtrasadas = &Error{"facturas_atrasadas", "Van a salir facturas atrasadas. Hay que confirmarlo."}
 )

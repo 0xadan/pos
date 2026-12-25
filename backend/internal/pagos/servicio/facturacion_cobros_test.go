@@ -72,6 +72,7 @@ const topeFx = 500_000
 func (e *entornoCobros) conFacturacion() *pubEspia {
 	e.t.Helper()
 	pub := &pubEspia{}
+	e.sql(`UPDATE cuenta_cobro SET ver_cobros = 1 WHERE id = ?`, e.cuentaMP) // «Facturarlos solos» lo exige
 	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil }, fiscaldominio.ExigeIdentificacion)
 	return pub
 }

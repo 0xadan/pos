@@ -10,7 +10,7 @@
   // de cada tramo se queda acá (muta `t` directo) y el resto son componentes de cobro/.
   import { onMount, tick } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
-import { aplicarBilleteRapido, preseleccionarCuenta, TIPOS_DOCUMENTO, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, textoSinCuenta, textoFiadoSinCliente, superaLimiteFiado, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
+import { aplicarBilleteRapido, preseleccionarCuenta, TIPOS_DOCUMENTO, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, textoSinCuenta, textoFiadoSinCliente, superaLimiteFiado, habilitarPointAMano, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import type { PedidoCobrar } from '../lib/ticket'
   import { mostrarConfirmarAMano, primerTramoIntegrado, puedeSumarMedio, usaQRIntegrado, type PedidoQR } from '../lib/cobroQR'
@@ -20,7 +20,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { accionAlTocarMedio, listaMedios } from '../lib/listaMedios'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
+  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
   import { etiquetaMedio, totalCobro, tramoAlTocarMedio, tramoVecino, tramoDeSelector } from '../lib/resumenMixto'
   import { usaPointIntegrado } from '../lib/cobroQR'
   import { internet, observarInternet } from '../lib/enLinea.svelte'
@@ -32,6 +32,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { ticket } from '../stores/ticket.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import DevolucionesPartes from './cobro/DevolucionesPartes.svelte'
+  import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
@@ -47,6 +48,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import MediosCobro from './cobro/MediosCobro.svelte'
   import PanelEfectivo from './cobro/PanelEfectivo.svelte'
   import PanelFiado from './cobro/PanelFiado.svelte'
+  import { tomarCambiarClienteFiado } from './cobro/contextoFiado'
   import PanelQR from './cobro/PanelQR.svelte'
   import PanelTarjeta from './cobro/PanelTarjeta.svelte'
   import PanelTransferencia from './cobro/PanelTransferencia.svelte'
@@ -59,7 +61,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import type { PasoCobro, PropsModalCobro } from './cobro/propsCobro'
 
   let {
-    totalFinalCentavos, pagosParciales = [], cliente = null, fiadoEnabled = true, cuentas = [], facturar = false,
+    totalFinalCentavos, pagosParciales = [], cliente = null, fiadoEnabled = true, cuentas: cuentasCaja = [], facturar = false,
     cuitsFacturables = [], impresionModo = 'preguntar', impresionDefault = 'no_imprimir', enviando = false,
     errorExterno = null, codigoErrorExterno = null,
     teclas = { billete1000: 'F5', billete2000: 'F6', billete10000: 'F7', billete20000: 'F8', justo: 'J', confirmarImprimir: 'P' },
@@ -91,6 +93,12 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   let cuentaPropuesta = $state<number | null>(null)
   let opcionRubro = $state<'sugerida' | 'igual' | null>(null)
 
+  // T-PC3-05: aptitud de cuentas, tope y receptor (lógica en lib/cobro.ts y lib/fiscalCobro.ts).
+  let aptitud = $state<AptitudCobro | null>(null)
+  // El Point de este ticket pasado a manual se termina a mano con su cuenta, aunque sea «solo Point» (RN-14).
+  const cuentas = $derived(
+    habilitarPointAMano(cuentasCaja, [...(manualPoint === null ? [] : [manualPoint.cuentaCobroId]), ...(aptitud?.pointAMano ?? [])]),
+  )
   const cuentasTransferencia = $derived(cuentasParaMedio(cuentas, 'TRANSFERENCIA'))
   const cuentasQr = $derived(cuentasParaMedio(cuentas, 'QR'))
   // Las que cobran a mano o, mientras no se pasó a manual, con el Point (el backend rechaza el otro modo).
@@ -132,8 +140,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     if (pedirCuitFactura) void tick().then(() => enfocar('[data-testid="selector-cuit-factura"]'))
   })
 
-  // T-PC3-05: aptitud de cuentas, tope y receptor (lógica en lib/cobro.ts y lib/fiscalCobro.ts).
-  let aptitud = $state<AptitudCobro | null>(null)
   let cuentasConfirmadas = $state<number[]>([])
   let receptorAbierto = $state(false)
   let docTipo = $state<80 | 86 | 96>(96)
@@ -441,9 +447,14 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   const alTeclearModal = guardaRafaga.alTeclear
 
+  // Importe que quedó en pocos pesos por el punto del numérico: se avisa bajo su campo.
+  let marcaPunto = $state<{ id: number; campo: 'recibido' | 'monto'; entrada: string | null } | null>(null)
+  const marcaDe = (t: TramoEd, campo: 'recibido' | 'monto'): string | null =>
+    marcaPunto?.id === t.id && marcaPunto.campo === campo ? marcaPunto.entrada : null
+
   function alTeclearRecibido(t: TramoEd, ev: KeyboardEvent): void {
-    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
-    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+    // El punto del teclado numérico es la coma decimal; los demás puntos son miles (lib/montoEntrada).
+    if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
       t.recibido = conComaDecimal(t.recibido)
       limpiarError()
@@ -468,6 +479,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   function alEditarRecibido(t: TramoEd, ev: Event): void {
     const campo = ev.currentTarget as HTMLInputElement
     const valor = entradaDesdeTexto(campo.value)
+    marcaPunto = { id: t.id, campo: 'recibido', entrada: marcaPuntoDecimal(campo.value) }
     if (!intentarRestaurarTrasRafaga({ id: t.id, campo: 'recibido' }, valor, ev)) {
       t.recibido = valor
       limpiarError()
@@ -483,6 +495,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   function alEditarMontoMedio(t: TramoEd, ev: Event): void {
     const campo = ev.currentTarget as HTMLInputElement
     const valor = entradaDesdeTexto(campo.value)
+    marcaPunto = { id: t.id, campo: 'monto', entrada: marcaPuntoDecimal(campo.value) }
     if (!intentarRestaurarTrasRafaga({ id: t.id, campo: 'monto' }, valor, ev)) {
       t.monto = valor
       const otro = tramos.length === 2 ? tramos.find((x) => x.id !== t.id) : undefined
@@ -498,7 +511,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   // El punto del teclado numérico es la coma decimal (como en «Recibió»).
   function alTeclearMonto(t: TramoEd, ev: KeyboardEvent): void {
-    if (ev.key !== '.' || ev.ctrlKey || ev.altKey || ev.metaKey || esDeRafaga(ev)) return
+    if (!esPuntoNumerico(ev) || esDeRafaga(ev)) return
     ev.preventDefault()
     t.monto = conComaDecimal(t.monto)
     limpiarError()
@@ -603,9 +616,20 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     if (elegirDigital('TARJETA')) enfocar(esIntegrado(tramos[0]) ? '[data-campo="cuotas"]' : '[data-campo="marca"]')
   }
 
+  const textoSinCliente = $derived(textoFiadoSinCliente(teclas.asignarCliente ?? 'W'))
   function errorFiado(): string | null {
     if (!fiadoEnabled) return 'El pago fiado no está habilitado.'
-    return cliente === null ? textoFiadoSinCliente(teclas.asignarCliente ?? 'W') : null
+    return cliente === null ? textoSinCliente : null
+  }
+
+  // Nota de K-Fiado: sin cliente elegido, el botón dice «Elegir cliente» (el mismo camino que «Cambiar cliente»). Con
+  // varias partes no se ofrece, como ahí: elegir cierra el cobro y se perderían los montos cargados.
+  const elegirCliente = tomarCambiarClienteFiado()
+  const ofreceElegirCliente = $derived(elegirCliente !== null && cliente === null && !enMixto && errorLocal === textoSinCliente)
+
+  /** Se ve el aviso de fiado sin cliente con su botón: la tecla de asignar cliente hace lo mismo. */
+  export function faltaCliente(): boolean {
+    return ofreceElegirCliente && vista === null && !enviando
   }
 
   export function elegirFiado(): void {
@@ -1346,6 +1370,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         <span class="mt-4.75 self-center text-control text-tinta-suave">Es lo que falta después {despuesDe}.</span>
       {/if}
     </div>
+    <AvisoPuntoDecimal marca={marcaDe(t, 'monto')} entrada={t.monto} />
   {/if}
 {/snippet}
 
@@ -1361,6 +1386,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
             <PanelEfectivo
               tramoId={t.id}
               recibido={t.recibido}
+              marcaPunto={marcaDe(t, 'recibido')}
               {enviando}
               vuelto={vueltoTextoDe(t)}
               {teclas}
@@ -1517,7 +1543,13 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   {#if errorVisible && !(cuponRepetido && errorLocal === null && tramoVisible?.medio === 'TARJETA')}
     <!-- En los datos del cliente el error ya se ve bajo el número (lámina K-Receptor): el aviso queda solo para lectores de pantalla. -->
     <div class={vista === 'receptor' && errorVisible === 'Revisá el documento del cliente.' ? 'sr-only' : 'contents'}>
-      <Aviso tipo="atencion" rol="alert" testid="cobro-error" texto={errorVisible} />
+      <Aviso tipo="atencion" rol="alert" testid="cobro-error" texto={errorVisible}>
+        {#snippet acciones()}
+          {#if ofreceElegirCliente}
+            <Boton tamano="chico" sinFoco disabled={enviando} onclick={() => elegirCliente?.()}>Elegir cliente</Boton>
+          {/if}
+        {/snippet}
+      </Aviso>
     </div>
   {/if}
 {/snippet}

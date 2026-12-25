@@ -15,10 +15,13 @@ import { crearApi, ErrorApi } from './api'
 import {
   accionesCobro,
   accionesCuenta,
+  avisoFacturarSolos,
   comprobanteCobroDeJSON,
   crearClienteCobrosFacturacion,
   estadoFacturacionCuenta,
   etiquetaFiscalCobro,
+  llavesAlFacturar,
+  llavesAlVer,
   etiquetaMotivoARevisar,
   motivoARevisarDeJSON,
   pagosPosiblesDe,
@@ -339,5 +342,33 @@ describe('dudasDe y los motivos nuevos', () => {
   it('textos de «no figura» y «restaurado» en la lista', () => {
     expect(etiquetaMotivoARevisar('no_figura')).toBe('Mercado Pago no lo muestra: revisalo en la app')
     expect(etiquetaMotivoARevisar('restaurado')).toBe('Puede haberse facturado antes de recuperar la copia')
+  })
+})
+
+describe('«Ver los cobros» y «Facturarlos solos» van atadas (RF-80, RF-81, RN-23.2)', () => {
+  it('apagar «Ver» apaga «Facturarlos solos»; prenderla no la prende', () => {
+    expect(llavesAlVer({ verCobros: true, facturar: true }, false)).toEqual({ verCobros: false, facturar: false })
+    expect(llavesAlVer({ verCobros: false, facturar: false }, true)).toEqual({ verCobros: true, facturar: false })
+  })
+  it('prender «Facturarlos solos» prende «Ver»; apagarla no la toca', () => {
+    expect(llavesAlFacturar({ verCobros: false, facturar: false }, true)).toEqual({ verCobros: true, facturar: true })
+    expect(llavesAlFacturar({ verCobros: true, facturar: true }, false)).toEqual({ verCobros: true, facturar: false })
+  })
+  it('avisa antes de guardar que la cuenta deja de facturar y qué pasa al volver a prenderla', () => {
+    const antes = { verCobros: true, facturar: true }
+    expect(avisoFacturarSolos(antes, antes)).toBeNull()
+    expect(avisoFacturarSolos({ verCobros: true, facturar: false }, { verCobros: false, facturar: false })).toBeNull()
+    const sinVer = avisoFacturarSolos(antes, { verCobros: false, facturar: false })
+    expect(sinVer?.titulo).toBe('Esta cuenta deja de facturar sola.')
+    expect(sinVer?.texto).toContain('Sin ver los cobros')
+    expect(sinVer?.texto).toContain('solo se factura lo que entre desde ese momento')
+    expect(avisoFacturarSolos(antes, { verCobros: true, facturar: false })?.texto).not.toContain('Sin ver los cobros')
+  })
+  it('avisa al prenderla que lo anterior no se factura solo', () => {
+    expect(avisoFacturarSolos({ verCobros: true, facturar: false }, { verCobros: true, facturar: true })?.titulo).toBe('Se factura solo lo que entre desde que guardes.')
+  })
+  it('avisa si la cuenta ya venía facturando sin ver los cobros', () => {
+    const suelta = { verCobros: false, facturar: true }
+    expect(avisoFacturarSolos(suelta, suelta)?.titulo).toBe('Esta cuenta no factura los cobros nuevos.')
   })
 })

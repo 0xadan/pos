@@ -24,10 +24,12 @@ Con «Facturarlos solos», el cobro se facturaba al llegar. Si esa plata era de 
 - **«Facturar» a mano** usa la misma función (`dudasDe`) en su transacción: 409 `pago_anotado` con `motivos[]`, solo sigue con `confirmar` y PIN. Todo devuelto (`cobro_devuelto`) y usado por un cobro integrado o una venta no se pueden confirmar.
 - **Recuperar una copia:** un cobro con `fecha_pago` anterior al último `RESTAURAR_BACKUP` o `VOLVER_ATRAS` de la auditoría pide confirmar (`restaurado`). Sin migración nueva.
 - **Camino inverso:** al anotar una transferencia (cualquier cuenta), QR o tarjeta a mano, un cobro sin venta del mismo monto, de los 7 días anteriores, con factura vigente o pedida retiene la factura del pago en `transferencia_a_elegir`. No se emparejan solos el QR ni la tarjeta.
+- **Cobro elegido de otra cuenta** (auditoría 2026-12-25, I26): si el cobro unido al pago todavía no tiene factura, la del pago sale con el CUIT de la cuenta de ese cobro, no con el de la anotada (RN-16, RN-23.5), y espera si a ese CUIT le falta el punto de venta. La conciliación suma y compara con esa misma cuenta, también al devolver. Si una venta tiene dos pagos del mismo medio anotados en la misma cuenta y solo uno se unió a un cobro de otra, la devolución se resta en la cuenta de ese cobro. El cierre de caja sigue mostrando la cuenta anotada.
 - **Los que esperan elección** compiten por los cobros de su ventana ancha: un pago nuevo no se une solo a uno de ellos.
 - **Cierre con `cobros_vistos`:** pide solo esos; los dudosos se apartan igual, porque el cierre cancela los tickets que los delatan.
 - **NC sobre la factura del cobro (ADR 0109):** anulada entera (`AnuladaConNC`), la venta unida a ese cobro vuelve a facturarse. Con NC parcial no cambia: la factura sigue vigente y la venta no factura ese pago; lo anulado se rehace a mano.
 - Índice parcial `pago_anotado_a_mano` (migración 0109).
+- **Lista de cobros (`GET /api/cobros-recibidos`):** sin `estado`, `limite` corta solo los resueltos; los pendientes (`Recibido` o `ARevisar` sin venta) vienen todos, los anteriores al final. De esos anteriores solo los 200 más nuevos llevan el motivo, como en la vista previa del cierre.
 
 ## Alternativas
 - Estado nuevo «esperando cierre»: no hace falta; `Recibido` ya lo dice.

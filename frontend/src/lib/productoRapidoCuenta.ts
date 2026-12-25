@@ -14,17 +14,24 @@ export function costoFinalCentavos(costoCentavos: number, ivaPb: IvaPb): number 
   return Math.floor((costoCentavos * (10_000 + ivaPb) + 5_000) / 10_000)
 }
 
-/** Margen sobre el costo final en % entero (mitad hacia arriba); null sin costo. */
-export function margenPorcentaje(precioCentavos: number, costoFinal: number): number | null {
+/** Margen sobre el costo final en puntos básicos, al `pasoPb` más cercano (100 = % entero, 10 = un decimal; mitad hacia arriba); null sin costo. */
+export function margenPb(precioCentavos: number, costoFinal: number, pasoPb: 100 | 10 = 100): number | null {
   if (costoFinal <= 0) return null
-  return Math.floor(((precioCentavos - costoFinal) * 100 + Math.floor(costoFinal / 2)) / costoFinal)
+  return Math.floor(((precioCentavos - costoFinal) * (10_000 / pasoPb) + Math.floor(costoFinal / 2)) / costoFinal) * pasoPb
 }
 
-/** Precio de venta para un margen en %: al peso entero más cercano (mitad hacia arriba), como mínimo $1 y sin que el redondeo baje del costo. */
-export function precioDesdeMargen(costoFinal: number, margenPct: number): number {
-  const centesimos = costoFinal * (100 + margenPct) // diezmilésimas de peso
-  if (centesimos <= 0) return 0
-  const precio = Math.max(1, Math.floor((centesimos + 5_000) / 10_000)) * 100
+/** Margen como se escribe: hasta 4 cifras y un decimal; el punto vale como coma («12.5» → «12,5»). */
+export function margenDesdeTexto(texto: string): string {
+  const [enteros, ...resto] = texto.replace(/[^0-9.,]/g, '').split(/[.,]/)
+  if (resto.length === 0) return enteros.slice(0, 4)
+  return `${enteros.slice(0, 4) || '0'},${resto.join('').slice(0, 1)}`
+}
+
+/** Precio de venta para un margen en puntos básicos: al peso entero más cercano (mitad hacia arriba), como mínimo $1 y sin que el redondeo baje del costo. */
+export function precioDesdeMargen(costoFinal: number, margenPb: number): number {
+  const millonesimos = costoFinal * (10_000 + margenPb) // millonésimas de peso
+  if (millonesimos <= 0) return 0
+  const precio = Math.max(1, Math.floor((millonesimos + 500_000) / 1_000_000)) * 100
   // Piso: solo si el redondeo lo dejó bajo el costo (con margen negativo ya estaba abajo).
-  return margenPct >= 0 && precio < costoFinal ? Math.ceil(costoFinal / 100) * 100 : precio
+  return margenPb >= 0 && precio < costoFinal ? Math.ceil(costoFinal / 100) * 100 : precio
 }

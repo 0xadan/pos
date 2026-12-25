@@ -257,6 +257,7 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/ticket/escanear":                        true,
 	"POST /api/caja/ticket/espera":                          true,
 	"PUT /api/caja/ticket/factura":                          true,
+	"POST /api/caja/ticket/items/{id}/quitar":               true,
 	"POST /api/caja/ticket/items/{id}/sumar":                true,
 	"POST /api/caja/ticket/items/{id}/supr":                 true,
 	"POST /api/caja/ticket/pesables":                        true,

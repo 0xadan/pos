@@ -660,7 +660,7 @@ test('cobro (lienzo): el monto recibido se ve con formato y se envía en centavo
   await expect(recibido).toHaveValue('13.000')
   await recibido.fill('')
   await recibido.pressSequentially('0', { delay: 120 })
-  await recibido.press('.') // el punto del teclado numérico es la coma decimal
+  await recibido.press('Shift+NumpadDecimal') // el punto del teclado numérico es la coma decimal
   await page.waitForTimeout(150)
   await recibido.pressSequentially('5', { delay: 120 })
   await expect(recibido).toHaveValue('0,5')
@@ -675,6 +675,33 @@ test('cobro (lienzo): el monto recibido se ve con formato y se envía en centavo
   expect(total).not.toBe('')
   await expect(d).toHaveCount(0)
   await limpiarTicketSiExiste(page)
+})
+
+// Auditoría 2026-12-25, I1: en «Monto de esta parte» el punto principal separa miles; el del numérico es coma y avisa.
+test('cobro mixto: «1.250» en el monto de una parte son $1.250; con el punto del numérico avisa', async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  const cuentaId = await cuentaManualTodos(page)
+  try {
+    const d = await abrirCobro(page, VISTAS[0], true)
+    await (await aEfectivo(page, d)).fill('100')
+    await pagarRestoCon(d, 'qr')
+    const monto = d.getByLabel('Monto de esta parte · QR')
+    await monto.fill('')
+    await teclearHumano(monto, '1.250')
+    await expect(monto).toHaveValue('1.250')
+    await monto.fill('')
+    for (const c of ['1', 'Shift+NumpadDecimal', '2', '5', '0']) await monto.press(c, { delay: MS_HUMANO })
+    await expect(monto).toHaveValue('1,25')
+    const aviso = d.getByTestId('aviso-punto-decimal')
+    await expect(aviso).toHaveText('Quedó en $1,25. Para poner miles, escribilo sin punto.')
+    await monto.fill('1250')
+    await expect(aviso).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await limpiarTicketSiExiste(page)
+  } finally {
+    await bajaCuenta(page, cuentaId)
+  }
 })
 
 // K-Efectivo: sin teclado numérico en pantalla; con el mouse se arma el monto con los billetes, sin robar el foco.

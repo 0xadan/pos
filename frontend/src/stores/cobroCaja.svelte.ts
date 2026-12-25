@@ -6,13 +6,14 @@ import { untrack } from 'svelte'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import { cuentasParaMedio, mensajeErrorFiscal, type MedioPago } from '../lib/cobro'
 import { botonesDe, crearClienteCobroQR, usaPointIntegrado, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
-import { accionCobro, crearCandidatasVistas, crearDedupeMarca, montoCobroManual, pedidoConPin } from '../lib/cobroCajaPuro'
+import { abreCobroAMano, accionCobro, crearCandidatasVistas, crearDedupeMarca, montoCobroManual, pedidoConPin } from '../lib/cobroCajaPuro'
 import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
 import { ventanaPin } from './ventanaPin.svelte'
 import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
 import { avisoReaperturaFallida, puedeAbrirCobro, type PedidoCobrar } from '../lib/ticket'
 import type { PasoCobro } from '../components/ModalCobro.svelte'
 import { cobroQR } from './cobroQR.svelte'
+import { cobrosRecibidos } from './cobrosRecibidos.svelte'
 import { api } from './sesion.svelte'
 import { ticket } from './ticket.svelte'
 import type { DatosUltimaVenta } from '../lib/ultimaVenta'
@@ -200,6 +201,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     let res = await ticket.cobrar(pedido)
     if (res === null && ticket.estado.codigoError === 'pin_requerido') res = await cobrarConPin(pedido)
     if (res === null) return false
+    cobrosRecibidos.releerTrasCobro() // el cobro pudo usar uno recibido o cerrar el ticket que esperaba
     deps.fijarVentaAviso({
       numeroTicket: res.venta.numeroTicket,
       totalCentavos: res.venta.totalFinalCentavos || totalPrevio,
@@ -342,6 +344,16 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       if (b === 'manual') {
         if (r.estado === 'Aprobado') {
           if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
+          return
+        }
+        if (!abreCobroAMano({ medio: c.medio, estado: r.estado }, cuentasCobro.find((x) => x.id === r.cuentaCobroId))) {
+          // Mercado Pago ya cerró la orden: se dice que no se cobró y la tarjeta se manda de nuevo al Point.
+          cerradoPorCajero = ''
+          if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
+          else {
+            audio.error()
+            noCobradoQR = `No se cobró: ${r.mensaje || 'El cobro se canceló.'}`
+          }
           return
         }
         cobroPrevio = null

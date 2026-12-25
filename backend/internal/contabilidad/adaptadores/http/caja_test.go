@@ -65,6 +65,14 @@ type apiCaja struct {
 	*api
 	reloj *reloj.Falso
 	num   int64
+	movs  int
+}
+
+// mover registra un movimiento con una clave de envío nueva (ADR 0019).
+func (a *apiCaja) mover(cuerpo string) respuesta {
+	a.t.Helper()
+	a.movs++
+	return a.post("/api/caja/movimientos", strings.Replace(cuerpo, "{", fmt.Sprintf(`{"clave_solicitud":"mov-%d",`, a.movs), 1))
 }
 
 func nuevaAPICaja(t *testing.T) *apiCaja {
@@ -192,7 +200,7 @@ func TestHTTP_Movimientos(t *testing.T) {
 	a := nuevaAPICaja(t)
 
 	// Sin turno: 409 sin_turno.
-	a.post("/api/caja/movimientos", `{"tipo":"RETIRO","monto_centavos":5000000}`).quiereError(t, http.StatusConflict, "sin_turno", msjSinTurno)
+	a.mover(`{"tipo":"RETIRO","monto_centavos":5000000}`).quiereError(t, http.StatusConflict, "sin_turno", msjSinTurno)
 
 	turno := a.abrir(2_000_000)
 	sur := a.proveedor("Distribuidora Sur", false)
@@ -200,7 +208,7 @@ func TestHTTP_Movimientos(t *testing.T) {
 	a.reloj.Avanzar(time.Hour)
 
 	t.Run("Alt+I HU-18 201 con cuerpo", func(t *testing.T) {
-		r := a.post("/api/caja/movimientos", `{"tipo":"INGRESO","monto_centavos":1000000,"concepto":"Cambio del banco"}`).quiere(t, http.StatusCreated)
+		r := a.mover(`{"tipo":"INGRESO","monto_centavos":1000000,"concepto":"Cambio del banco"}`).quiere(t, http.StatusCreated)
 		m := decodificarMapa(t, r.cuerpo)
 		if num(t, m, "id") <= 0 || m["tipo"] != "INGRESO" || num(t, m, "monto_centavos") != 1_000_000 || m["concepto"] != "Cambio del banco" ||
 			m["proveedor_id"] != nil || m["proveedor_nombre"] != nil || m["fecha_hora"] != "2026-12-02T01:30:00.000Z" {
@@ -208,14 +216,14 @@ func TestHTTP_Movimientos(t *testing.T) {
 		}
 	})
 	t.Run("Y HU-20 con el nombre del proveedor", func(t *testing.T) {
-		r := a.post("/api/caja/movimientos", fmt.Sprintf(`{"tipo":"PAGO_PROVEEDOR","monto_centavos":4000000,"proveedor_id":%d}`, sur)).quiere(t, http.StatusCreated)
+		r := a.mover(fmt.Sprintf(`{"tipo":"PAGO_PROVEEDOR","monto_centavos":4000000,"proveedor_id":%d}`, sur)).quiere(t, http.StatusCreated)
 		m := decodificarMapa(t, r.cuerpo)
 		if num(t, m, "proveedor_id") != sur || m["proveedor_nombre"] != "Distribuidora Sur" || m["concepto"] != nil {
 			t.Fatalf("cuerpo = %s", r.cuerpo)
 		}
 	})
 	t.Run("R CP-15 sin concepto", func(t *testing.T) {
-		a.post("/api/caja/movimientos", `{"tipo":"RETIRO","monto_centavos":500000}`).quiere(t, http.StatusCreated)
+		a.mover(`{"tipo":"RETIRO","monto_centavos":500000}`).quiere(t, http.StatusCreated)
 	})
 
 	movAntes := a.contar("SELECT count(*) FROM movimiento_caja")
@@ -236,7 +244,7 @@ func TestHTTP_Movimientos(t *testing.T) {
 		{"monto con decimales", `{"tipo":"RETIRO","monto_centavos":10.5}`, ""},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
-			r := a.post("/api/caja/movimientos", c.cuerpo)
+			r := a.mover(c.cuerpo)
 			if c.mensaje != "" {
 				r.quiereError(t, http.StatusBadRequest, "datos_invalidos", c.mensaje)
 				return
@@ -280,7 +288,7 @@ func TestHTTP_Cierres(t *testing.T) {
 
 	turno := a.abrir(2_000_000)
 	a.reloj.Avanzar(time.Minute)
-	a.post("/api/caja/movimientos", `{"tipo":"INGRESO","monto_centavos":1000000,"concepto":"Cambio del banco"}`).quiere(t, http.StatusCreated)
+	a.mover(`{"tipo":"INGRESO","monto_centavos":1000000,"concepto":"Cambio del banco"}`).quiere(t, http.StatusCreated)
 	a.reloj.Avanzar(time.Minute)
 
 	t.Run("cierre-x sin esperado ni diferencia", func(t *testing.T) {

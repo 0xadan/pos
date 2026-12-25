@@ -13,6 +13,8 @@ export interface PedidoMovimiento {
   montoCentavos: number
   concepto: string | null
   proveedorId: number | null
+  /** Clave por envío: repetirla devuelve el primer movimiento (ADR 0019). La pone lib/movimientoPendiente. */
+  claveSolicitud: string
 }
 
 export interface MovimientoCaja {
@@ -23,6 +25,8 @@ export interface MovimientoCaja {
   proveedorId: number | null
   proveedorNombre: string | null
   fechaHora: string
+  /** La clave ya estaba (200): es el primer movimiento y no se registró otro. */
+  yaRegistrado?: true
 }
 
 export interface VentaPorMedio {
@@ -288,13 +292,17 @@ export function crearClienteCaja(api: Api): ClienteCaja {
   return {
     async registrarMovimiento(p) {
       const concepto = p.concepto === null ? null : p.concepto.trim()
-      const r = await api.pedir<unknown>('POST', '/api/caja/movimientos', {
+      let estado = 0
+      const cuerpo = {
         tipo: p.tipo,
         monto_centavos: p.montoCentavos,
         concepto: concepto === '' ? null : concepto,
         proveedor_id: p.proveedorId,
-      })
-      return mapearMovimiento(r)
+        clave_solicitud: p.claveSolicitud,
+      }
+      const r = await api.pedir<unknown>('POST', '/api/caja/movimientos', cuerpo, { alEstado: (e) => (estado = e) })
+      const m = mapearMovimiento(r)
+      return estado === 200 ? { ...m, yaRegistrado: true } : m
     },
 
     async cierreX(op) {

@@ -280,6 +280,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 ## N5 · Deshacer el último renglón quitado (T-NUE-03)
 - **Conectado (T-CERO-02)** (propuesta 0081).
 - **Contrato:** `POST /api/ventas/{id}/items/{item_id}/restaurar`, sin cuerpo → 200 `{ "venta": {…} }`. `item_id` es el renglón sobre el que se hizo Supr; deshace ese solo Supr (una unidad o la línea entera, con sus descuentos).
+- **Renglón entero (la X):** `POST /api/caja/ticket/items/{id}/quitar`, sin cuerpo → 200 `{ "venta": {…} }`. Saca todas las unidades en un solo paso, con una sola auditoría `ITEM_BORRADO`; `restaurar` las devuelve todas. Mismos errores que `…/supr`.
 - **Errores:** 400 `datos_invalidos`; 409 `sin_deshacer` («Ya no se puede deshacer. Cargalo de nuevo.»: se cargó otra cosa, ya se deshizo, el renglón no es el último quitado, el ticket ya no es el abierto o el servidor se reinició), `sin_turno`, `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
 - **Permisos:** Cajero y Dueño, sin PIN. Audita `ITEM_RESTAURADO` (falta su nombre legible en Informes › Auditoría).
 

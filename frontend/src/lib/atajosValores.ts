@@ -43,8 +43,32 @@ export function entradaGramosDesdeTexto(texto: string): string {
   return digitos.replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITOS_GRAMOS)
 }
 
-/** Entrada de gramos → texto visible con puntos de miles: "1250" → "1.250"; '' → ''. */
+const CON_SEPARADOR = /[.,]/
+/** «1.250», y también a mitad de camino («1.», «1.25»). */
+const MILES = /^\d{1,3}(\.\d{3})+$/
+const MILES_A_MEDIAS = /^\d{1,3}(\.\d{3})*\.\d{0,2}$/
+
+export const AVISO_GRAMOS_ENTEROS = 'Escribí los gramos enteros: un kilo y medio son 1500.'
+
+/**
+ * Campo «Gramos» editado → entrada. Los puntos de miles que puso la pantalla se sacan; una coma o un punto escritos
+ * que no separan miles quedan como están («1,5» no es 15): así la entrada no vale para `parsearGramosEnteros`.
+ */
+export function editarGramos(texto: string, ev: { inputType?: string; data?: string | null }, anterior: string): string {
+  const tecleo = ev.inputType === 'insertText' || (ev.inputType ?? '').startsWith('delete')
+  if (tecleo && !CON_SEPARADOR.test(anterior) && !CON_SEPARADOR.test(ev.data ?? '')) return entradaGramosDesdeTexto(texto)
+  const limpio = texto.replace(/[^\d.,]/g, '')
+  return !CON_SEPARADOR.test(limpio) || MILES.test(limpio) ? entradaGramosDesdeTexto(limpio) : limpio
+}
+
+/** Aviso mientras se escribe: con coma o con un punto que ya no puede separar miles. */
+export function avisoGramos(entrada: string): string | null {
+  return CON_SEPARADOR.test(entrada) && !MILES_A_MEDIAS.test(entrada) ? AVISO_GRAMOS_ENTEROS : null
+}
+
+/** Entrada de gramos → texto visible con puntos de miles: "1250" → "1.250"; '' → ''; «1,5» queda igual. */
 export function formatearGramosEntrada(entrada: string): string {
+  if (CON_SEPARADOR.test(entrada)) return entrada
   const e = entradaGramosDesdeTexto(entrada)
   return e.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }

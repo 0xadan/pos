@@ -111,7 +111,7 @@ func TestCobroRecibido_GuardaComisionReal(t *testing.T) {
 	e.mpPagos.pagos = []dominio.PagoMP{
 		{ID: 2001, Estado: "approved", Detalle: "accredited", TipoPago: "bank_transfer", MedioPago: "cvu", Operacion: "account_fund",
 			Monto: 350_000, Creado: ahora.Add(-90 * time.Second), CollectorID: 100001, E2EID: "E999000111222", ComisionCentavos: &fee},
-		{ID: 2002, Estado: "approved", Detalle: "accredited", TipoPago: "money_transfer", Operacion: "account_fund",
+		{ID: 2002, Estado: "approved", Detalle: "accredited", TipoPago: "account_money", Operacion: "money_transfer",
 			Monto: 120_000, Creado: ahora.Add(-60 * time.Second), CollectorID: 100001},
 	}
 	if err := e.svc.ConsultarCobrosCuenta(e.ctx, e.cuentaMP); err != nil {

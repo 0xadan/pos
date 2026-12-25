@@ -74,3 +74,44 @@ describe('ticket.limpiarError', () => {
     expect(ticket.estado.multiplicador).toBe(1)
   })
 })
+
+describe('importe libre: la cantidad escrita en la ventana se descarta al cancelar (RF-28, RN-15)', () => {
+  function armar() {
+    ticket.limpiarEntrada()
+    return crearEntradaCaja({ audio: { error() {} }, modales: modalesFalsos(), enfocarCampo() {} })
+  }
+
+  it('«Volver» y Esc dejan la cantidad en 1: el próximo producto no se multiplica', () => {
+    const entrada = armar()
+    entrada.abrirGenerico('01', 'Fiambres')
+    ticket.fijarMultiplicador(3) // lo que hace el campo Cantidad
+    entrada.cerrarModalGenerico()
+    expect(entrada.genericoPendiente).toBeNull()
+    expect(ticket.estado.multiplicador).toBe(1)
+  })
+
+  it('un «2*» marcado antes de abrir la ventana se conserva', () => {
+    const entrada = armar()
+    ticket.fijarMultiplicador(2)
+    entrada.abrirGenerico('01', 'Fiambres')
+    ticket.fijarMultiplicador(5)
+    entrada.cerrarModalGenerico()
+    expect(ticket.estado.multiplicador).toBe(2)
+    ticket.limpiarEntrada()
+  })
+
+  it('si al confirmar la caja ya soltó la cantidad, cancelar no la revive', async () => {
+    const entrada = armar()
+    ticket.fijarMultiplicador(2)
+    entrada.abrirGenerico('01', 'Fiambres')
+    entrada.genericoTexto = '1500'
+    const escanear = vi.spyOn(ticket, 'escanear').mockImplementation(async () => {
+      ticket.tomarMultiplicador()
+      return 'aviso'
+    })
+    await entrada.confirmarGenerico()
+    escanear.mockRestore()
+    entrada.cerrarModalGenerico()
+    expect(ticket.estado.multiplicador).toBe(1)
+  })
+})

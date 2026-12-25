@@ -24,6 +24,8 @@ type movimientoEntrada struct {
 	MontoCentavos *int64  `json:"monto_centavos"`
 	Concepto      *string `json:"concepto"`
 	ProveedorID   *int64  `json:"proveedor_id"`
+	// Clave por envío, obligatoria: repetirla devuelve el primer movimiento con 200 (ADR 0019).
+	ClaveSolicitud *string `json:"clave_solicitud"`
 }
 
 type movimientoSalida struct {
@@ -143,18 +145,27 @@ func (m *manejador) registrarMovimiento(w http.ResponseWriter, r *http.Request) 
 		m.responderFallo(w, r, errCuerpoMovimiento)
 		return
 	}
+	if e.ClaveSolicitud == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Falta la clave de la solicitud."))
+		return
+	}
 	var monto dinero.Centavos
 	if e.MontoCentavos != nil {
 		monto = dinero.Centavos(*e.MontoCentavos)
 	}
 	mov, err := m.svc.RegistrarMovimiento(r.Context(), dominio.PedidoMovimiento{
 		Tipo: dominio.TipoMovimiento(e.Tipo), MontoCentavos: monto, Concepto: e.Concepto, ProveedorID: e.ProveedorID,
+		ClaveSolicitud: e.ClaveSolicitud,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, salidaMovimiento(mov))
+	estado := http.StatusCreated
+	if mov.Repetido {
+		estado = http.StatusOK
+	}
+	servidor.ResponderJSON(w, estado, salidaMovimiento(mov))
 }
 
 type cierreXEntrada struct {
