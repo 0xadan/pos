@@ -468,7 +468,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - Toda oferta devuelta trae `dias_semana`; `vigente` es `false` los días que no rige y la caja no la aplica ni la avisa. El cartel agrega «, lunes y sábados» a la vigencia.
 - `GET /api/ofertas`: cada oferta suma `vendido_milesimas` (unidades en milésimas o gramos en pesables, sin devoluciones) y el cuerpo `ganancia_mes_centavos` y `ganancia_mes_tipo` (`real`|`estimada`), del mes en curso en hora de Argentina, neta de costo y comisiones.
 - `GET /api/ofertas/{id}`: suma `ritmo: {vendia_por_dia_milesimas, necesita_por_dia_milesimas|null}`. `POST /api/ofertas/simular` devuelve `{evaluacion, ritmo}`. Ritmo = producto principal (el complemento en venta cruzada) en los 30 días antes del inicio (o antes de hoy si no empezó). `necesita` es `null` si no venía vendiendo o la oferta no deja margen.
-- `GET /api/ofertas/{id}/resultado`: suma `vendidas_milesimas`, `dias` (corridos desde el inicio), `vendidas_por_dia_milesimas` y `antes_por_dia_milesimas`. La ganancia con y sin oferta ya venía.
+- `GET /api/ofertas/{id}/resultado`: suma `vendidas_milesimas`, `dias` (días en que rigió, en hora de Argentina: desde el inicio hasta hoy, el fin de la vigencia o el día en que se terminó, lo que pase antes; si vale solo algunos días de la semana, cuenta solo esos), `vendidas_por_dia_milesimas` y `antes_por_dia_milesimas`. La ganancia con y sin oferta ya venía.
 
 ## Ofertas que se pisan (T-NUE-33, RF-14, RN-18, ADR 0098). Backend hecho. Conectado (fidelidad)
 
