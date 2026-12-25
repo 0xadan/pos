@@ -40,14 +40,16 @@
 
   let ancho = $state(1920)
   const angosto = $derived(ancho < 1536)
+  // Los importes entran enteros con más de un millón y centavos: es lo que se compara. En 1280 la cantidad de pagos queda
+  // solo en la ficha, para que se lea la cuenta.
   const columnas = $derived<ColumnaTabla[]>([
-    { id: 'lote', titulo: 'Lote', ancho: angosto ? 72 : 90 },
+    { id: 'lote', titulo: 'Lote', ancho: angosto ? 56 : 90 },
     { id: 'cuenta', titulo: 'Cuenta' },
-    { id: 'cierres', titulo: 'Cierres', ancho: 134 },
-    { id: 'pagos', titulo: 'Pagos', ancho: 42, derecha: true },
-    { id: 'sistema', titulo: 'Sistema', ancho: angosto ? 78 : 100, derecha: true },
-    { id: 'anotado', titulo: 'Anotado', ancho: angosto ? 78 : 100, derecha: true },
-    { id: 'diferencia', titulo: 'Diferencia', ancho: angosto ? 88 : 110, derecha: true },
+    { id: 'cierres', titulo: 'Cierres', ancho: angosto ? 118 : 134 },
+    ...(ancho < 1366 ? [] : [{ id: 'pagos', titulo: 'Pagos', ancho: 42, derecha: true }]),
+    { id: 'sistema', titulo: 'Sistema', ancho: 105, derecha: true },
+    { id: 'anotado', titulo: 'Anotado', ancho: 105, derecha: true },
+    { id: 'diferencia', titulo: 'Diferencia', ancho: 124, derecha: true },
   ])
 
   /** Elegir un renglón deja el cursor en el total: se anota y se sigue con el próximo. */
@@ -61,6 +63,11 @@
   async function guardado(l: LoteTarjeta): Promise<void> {
     aviso = { tipo: l.porControlar ? 'atencion' : 'listo', texto: resultadoLote(l) }
     await lotesTarjeta.cargar()
+    // Corregido en «Controlados» y ya no coincide: se sigue mirando ese lote, no el que quedó en su lugar.
+    if (vista === 'controlados' && e.porControlar.some((p) => claveLoteTarjeta(p) === claveLoteTarjeta(l))) {
+      vista = 'por-controlar'
+      clave = claveLoteTarjeta(l)
+    }
     await tick()
     ficha?.enfocar()
   }
@@ -82,6 +89,11 @@
 
 <EncabezadoPantalla titulo="Cobros" class="-mx-3 -mt-3">
   {#snippet pestanas()}<PestanasCobros elegida="lotes-tarjeta" />{/snippet}
+  {#snippet acciones()}
+    {#if !e.cargado && !e.error}
+      <span class="text-control text-tinta-suave" role="status" data-testid="lotes-cargando">Cargando…</span>
+    {/if}
+  {/snippet}
 </EncabezadoPantalla>
 
 {#if !e.cargado && e.error}

@@ -189,6 +189,25 @@ func TestControlarLote_Rechazos(t *testing.T) {
 	}
 }
 
+// Un cobro de cuenta anulado en el turno no cuenta como pago del lote, igual que su importe (RN-22, ADR 0126).
+func TestLotesTarjeta_DescuentaAnulados(t *testing.T) {
+	e := conPIN(t, 5_000_000)
+	e.cobrarLote("0012", 100_000)
+	pago := e.cobrar(e.tarjeta(300_000)).Pago.ID
+	e.facturar(pago, 0, "AnuladaConNC")
+	e.anular(pago)
+	imp, err := e.svc.ImpresionCierre(t.Context(), e.cerrarDia(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := imp.ConciliacionesLote; len(c) != 1 || c[0].CantidadPagos != 1 || c[0].EsperadoCentavos != 100_000 {
+		t.Errorf("reimpresión = %+v; quiero un pago por 100000", c)
+	}
+	if l := e.lotes().PorControlar; len(l) != 1 || l[0].CantidadPagos != 1 || l[0].EsperadoCentavos != 100_000 {
+		t.Errorf("lotes = %+v; quiero un pago por 100000", l)
+	}
+}
+
 // Lo que cuadra en el propio Cierre Z no pide control.
 func TestLotesTarjeta_AnotadoEnElZ(t *testing.T) {
 	e := nuevoCCDigital(t)

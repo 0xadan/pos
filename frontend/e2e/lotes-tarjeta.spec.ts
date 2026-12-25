@@ -116,9 +116,21 @@ test('cuando llega la liquidación: un renglón con la suma, coincide y sale; co
     await expect(ficha.getByTestId('lote-ultimo-control')).toContainText('Lo controló')
     await expect(ficha.getByTestId('lote-guardar')).toBeDisabled()
     await captura(page, '4-controlados')
+    // Corregido y ya no coincide: vuelve a «Por controlar» y se sigue mirando ese lote, no el de al lado.
+    await total.fill('18000')
+    await ficha.getByTestId('lote-guardar').click()
+    await expect(page.getByTestId('lotes-aviso')).toContainText(`Lote 13${SUF} guardado. Faltan $2.000: queda en la lista.`)
+    await expect(page.getByTestId('lotes-vista-por-controlar')).toHaveAttribute('aria-selected', 'true')
+    await expect(trece).toHaveAttribute('aria-selected', 'true')
+    await expect(ficha).toContainText(`Lote 13${SUF}`)
+    await expect(total).toBeFocused()
+    await expect(total).toHaveValue('18.000')
     await total.fill('20000')
     await ficha.getByTestId('lote-guardar').click()
     await expect(page.getByTestId('lotes-aviso')).toContainText('controlado: coincide.')
+    await expect(trece).toHaveCount(0)
+    await page.getByTestId('lotes-vista-controlados').click()
+    await trece.click()
     await expect(trece).toContainText('$20.000')
 
     // Entró otro cierre mientras se miraba: se avisa y se vuelve a leer la suma.
@@ -131,6 +143,44 @@ test('cuando llega la liquidación: un renglón con la suma, coincide y sale; co
     await expect(total).toHaveValue('19.000')
   } finally {
     await limpiarMedios(page, [cuenta])
+  }
+})
+
+test('los importes de más de un millón con centavos se leen enteros; mientras carga lo dice', async ({ page }) => {
+  await abrirEmparejada(page)
+  const cierre = (id: number, fecha: string, esperado: number, declarado: number | null) => ({
+    conciliacion_id: id, turno_id: id, cierre: fecha, cantidad_pagos: 128, esperado_centavos: esperado, declarado_centavos: declarado, diferencia_centavos: declarado === null ? null : declarado - esperado,
+  })
+  const lote = (n: string, cierres: ReturnType<typeof cierre>[], declarado: number) => {
+    const esperado = cierres.reduce((t, c) => t + c.esperado_centavos, 0)
+    return { cuenta_cobro_id: 1, cuenta_nombre: 'Posnet Caja', lote: n, cantidad_pagos: 256, esperado_centavos: esperado, declarado_centavos: declarado, diferencia_centavos: declarado - esperado, por_controlar: true, cierres, control: null }
+  }
+  const por_controlar = [
+    lote('0012', [cierre(1, '2026-12-21T23:30:00Z', 123_456_750, 123_456_750), cierre(2, '2026-12-22T23:30:00Z', 223_456_750, 200_000_025)], 323_456_775),
+    lote('0013', [cierre(3, '2026-12-22T23:30:00Z', 246_911_875, null)], 123_455_125),
+  ]
+  let soltar = (): void => {}
+  const demora = new Promise<void>((r) => (soltar = r))
+  await page.route('**/api/lotes-tarjeta', async (r) => {
+    await demora
+    await r.fulfill({ json: { hubo_lotes: true, por_controlar, controlados: [] } })
+  })
+  await page.goto('/#/lotes-tarjeta')
+  await expect(page.getByTestId('lotes-cargando')).toHaveText('Cargando…')
+  soltar()
+  await expect(page.getByTestId('lote-fila')).toHaveCount(2)
+  await expect(page.getByTestId('lotes-cargando')).toHaveCount(0)
+  for (const [width, height] of [[1366, 768], [1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height })
+    for (const n of [0, 1]) {
+      await page.getByTestId('lote-fila').nth(n).click()
+      // El nombre de la cuenta (segunda columna) se puede cortar: está entero en la ficha.
+      const cortadas = await page.locator('[data-testid="lote-fila"] td:not(:nth-child(2)), [data-testid="lote-cierre"] td, [data-testid="ficha-lote"] th, [data-testid="tabla-lotes"] th').evaluateAll((celdas) =>
+        celdas.filter((c) => [c, ...c.querySelectorAll('*')].some((x) => x.scrollWidth > x.clientWidth && getComputedStyle(x).overflow !== 'visible')).map((c) => c.textContent),
+      )
+      expect.soft(cortadas, `${width}×${height}, renglón ${n + 1}`).toEqual([])
+    }
+    await captura(page, `7-importes-${width}`)
   }
 })
 

@@ -70,6 +70,10 @@ func TestJuntarLotes_CP93(t *testing.T) {
 			[]dominio.ControlLote{control(1, 5000, 5000, true, 101), control(2, 4000, 5000, false, 101)}, []string{"1/5000/4000/-1000/true/7"}},
 		{"un cierre nuevo lo devuelve con la suma nueva", []dominio.CierreLote{cierreLote(1, 5000, -1), cierreLote(2, 3000, 3000)},
 			[]dominio.ControlLote{control(1, 5000, 5000, true, 101)}, []string{"2/8000/-/-/true/8"}},
+		{"un cierre nuevo no reinicia la cuenta de uno que quedó con diferencia", []dominio.CierreLote{cierreLote(1, 5000, -1), cierreLote(2, 3000, -1)},
+			[]dominio.ControlLote{control(1, 4000, 5000, false, 101)}, []string{"2/8000/-/-/true/7"}},
+		{"igual si el Z del primero coincidía", []dominio.CierreLote{cierreLote(1, 5000, 5000), cierreLote(2, 3000, -1)},
+			[]dominio.ControlLote{control(1, 4000, 5000, false, 101)}, []string{"2/8000/-/-/true/7"}},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

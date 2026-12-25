@@ -29,11 +29,12 @@
   }
   let { lote, alGuardar, alCambiar, alFallar }: Props = $props()
 
+  // Sistema y Anotado se reparten lo que sobra: entran importes de más de un millón con centavos.
   const COLUMNAS: readonly ColumnaTabla[] = [
-    { id: 'cierre', titulo: 'Cierre' },
+    { id: 'cierre', titulo: 'Cierre', ancho: 95 },
     { id: 'pagos', titulo: 'Pagos', ancho: 40, derecha: true },
-    { id: 'sistema', titulo: 'Sistema', ancho: 84, derecha: true },
-    { id: 'anotado', titulo: 'Anotado', ancho: 84, derecha: true },
+    { id: 'sistema', titulo: 'Sistema', derecha: true },
+    { id: 'anotado', titulo: 'Anotado', derecha: true },
   ]
 
   let total = $state(untrack(() => (lote.declaradoCentavos === null ? '' : centavosAEntrada(lote.declaradoCentavos))))

@@ -118,14 +118,15 @@ func JuntarLotes(cierres []CierreLote, controles []ControlLote) []LoteTarjeta {
 }
 
 func (l *LoteTarjeta) resolver() {
-	sinControlar := l.Cierres
+	pendientes := l.Cierres
 	switch {
 	case l.ControlVigente():
 		l.DeclaradoCentavos, l.PorControlar = &l.Control.DeclaradoCentavos, !l.Control.Cerrado
 	case l.Control != nil: // entró otro cierre: hay que controlar la suma nueva
 		l.PorControlar = true
-		sinControlar = slices.DeleteFunc(slices.Clone(l.Cierres), func(c CierreLote) bool {
-			return slices.Contains(l.Control.Conciliaciones, c.ConciliacionID)
+		// Cerrado, los días cuentan desde lo que entró después; si quedó con diferencia, siguen desde los cierres que abarcaba.
+		pendientes = slices.DeleteFunc(slices.Clone(l.Cierres), func(c CierreLote) bool {
+			return slices.Contains(l.Control.Conciliaciones, c.ConciliacionID) == l.Control.Cerrado
 		})
 	default:
 		var suma dinero.Centavos
@@ -144,7 +145,7 @@ func (l *LoteTarjeta) resolver() {
 		d := Diferencia(*l.DeclaradoCentavos, l.EsperadoCentavos)
 		l.DiferenciaCentavos = &d
 	}
-	l.Desde = sinControlar[max(0, slices.IndexFunc(sinControlar, func(c CierreLote) bool { return !c.coincide() }))].Cierre
+	l.Desde = pendientes[max(0, slices.IndexFunc(pendientes, func(c CierreLote) bool { return !c.coincide() }))].Cierre
 }
 
 // PedidoControlLote es lo que manda el Dueño para controlar un lote.

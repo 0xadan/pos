@@ -22,7 +22,7 @@ Opción B.
 3. **El pedido lleva los cierres que vio el Dueño** (`conciliaciones`), no el número de lote. Si ya no son todos, 409 `lote_cambio` y no se escribe nada. Por eso no hay `clave_solicitud`: repetir el mismo control responde 200 con lo guardado.
 4. **Cerrar con diferencia** pide una nota de hasta 200 caracteres. Un lote resuelto se puede volver a controlar.
 5. **Solo el Dueño, sin PIN** (RN-21): las dos rutas están vedadas al Cajero. Cada control queda como `LOTE_CONTROLADO`.
-6. **Aviso `LOTES_SIN_CONTROLAR`** en Hoy, uno solo con la cantidad, cuando pasaron más de `lotes_dias` (3, en `salud.json`) desde el cierre más viejo sin controlar. No sale en el Cierre Z ni le llega al Cajero. Una copia vieja de `salud.json` sin esa clave usa 3.
+6. **Aviso `LOTES_SIN_CONTROLAR`** en Hoy, uno solo con la cantidad, cuando pasaron más de `lotes_dias` (3, en `salud.json`) desde el cierre más viejo sin controlar. Un cierre nuevo no reinicia la cuenta de un lote que había quedado con diferencia. No sale en el Cierre Z ni le llega al Cajero. Una copia vieja de `salud.json` sin esa clave usa 3.
 7. **Cantidad de pagos del lote** en la impresión del Z: ahora cuenta también los cobros de cuenta y descuenta los anulados, igual que el importe.
 
 ## Consecuencias
