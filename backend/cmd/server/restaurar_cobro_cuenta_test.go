@@ -46,3 +46,46 @@ func TestImpedimentoRestaurar_CobroDeCuentaAbierto(t *testing.T) {
 		t.Fatalf("resuelto = %q, %v", m, err)
 	}
 }
+
+// RN-04: un pago tardío sin anotar en la copia pudo anotarse y facturarse después. Se avisa antes de volver a anotarlo.
+func TestFrenarFacturacion_PagoTardioDeCuenta(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "pos.db")
+	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Cerrar()
+	const f = "2026-12-22T15:00:00.000Z"
+	for _, q := range []string{
+		`INSERT INTO usuario (id, nombre, rol, created_at, updated_at) VALUES (1, 'Dueño', 'DUENO', '` + f + `', '` + f + `')`,
+		`INSERT INTO cliente (id, nombre, created_at, updated_at) VALUES (1, 'Marta', '` + f + `', '` + f + `')`,
+		`INSERT INTO cuit_monotributo (cuit, razon_social, created_at, updated_at) VALUES ('20123456786', 'A', '` + f + `', '` + f + `')`,
+		`INSERT INTO cuenta_cobro (id, cuit, tipo, nombre, admite_qr, created_at, updated_at) VALUES (1, '20123456786', 'MANUAL', 'A', 1, '` + f + `', '` + f + `')`,
+		`INSERT INTO intento_cobro_cc (id, cliente_id, cuenta_cobro_id, medio, monto_centavos, clave_solicitud, idempotency_key, external_reference,
+			estado, vence_en, tope_centavos, a_favor, imprimir, usuario_id, dispositivo_id, tardio, created_at)
+			VALUES (1, 1, 1, 'QR', 800000, 'k', 'u', 'cuenta-1', 'Aprobado', '` + f + `', 0, 0, 0, 1, 1, 'PENDIENTE', '` + f + `')`,
+	} {
+		if _, err := b.Escritor().ExecContext(t.Context(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	avisa := func() string {
+		t.Helper()
+		freno, err := frenarFacturacion(t.Context(), ruta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w strings.Builder
+		freno.avisar(&w)
+		return w.String()
+	}
+	if a := avisa(); !strings.Contains(a, "sin anotar") || !strings.Contains(a, "fijate en ARCA") {
+		t.Errorf("aviso = %q", a)
+	}
+	if _, err := b.Escritor().ExecContext(t.Context(), `UPDATE intento_cobro_cc SET tardio = 'DEVUELTO'`); err != nil {
+		t.Fatal(err)
+	}
+	if a := avisa(); a != "" {
+		t.Errorf("resuelto, avisa %q", a)
+	}
+}

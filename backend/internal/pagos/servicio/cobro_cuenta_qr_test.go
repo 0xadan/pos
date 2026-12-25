@@ -139,3 +139,116 @@ func TestCobroDeCuentaConQR_OcupaLaCuenta(t *testing.T) {
 		t.Errorf("desconectar = %v", err)
 	}
 }
+
+// entraTarde deja el cobro de cuenta v pasado a mano y aprobado con ese ID externo, sin anotar.
+func (e *entornoCierre) entraTarde(v contabilidad.VistaCobroCC, idExterno string) {
+	e.t.Helper()
+	e.sql(`UPDATE intento_cobro_cc SET estado = 'Aprobado', tardio = 'PENDIENTE', respuesta_json = json_object('id_externo', ?) WHERE id = ?`, idExterno, v.ID)
+}
+
+// RN-04 RN-12 RN-23: la factura del cobro recibido ya estaba pedida cuando ese mismo pago se aprobó en el cobro de cuenta. El
+// worker vuelve a mirar y no emite.
+func TestCobroDeCuentaConQR_ConLaFacturaYaPedida(t *testing.T) {
+	const monto = 200_000 // otro que el del QR: así lo reconoce solo por su ID
+	for _, c := range []struct {
+		nombre, externo string
+		quiero          int
+	}{{"es el del cobro de cuenta", "mp:101", 0}, {"es otro pago", "mp:999", 1}} {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := nuevoEntornoCierre(t)
+			e.conCobroQR()
+			cobro := e.cvu(101, monto)
+			e.cerrar()
+			if e.eventos() != 1 {
+				t.Fatal("el cierre tenía que pedir la factura")
+			}
+			e.abrirTurno()
+			e.tardio(c.externo)
+			e.procesar()
+			if n := e.cbtes(cobro); n != c.quiero {
+				t.Errorf("facturas del cobro recibido = %d; quiero %d", n, c.quiero)
+			}
+		})
+	}
+}
+
+// tardio deja un cobro de cuenta con QR de montoFiado aprobado con ese ID externo y sin anotar.
+func (e *entornoCierre) tardio(idExterno string) {
+	e.t.Helper()
+	m := e.cliente("Marta G.")
+	e.fiar(m, 900, montoFiado, false)
+	v := e.cobrarConQR(m, montoFiado)
+	e.sql(`UPDATE intento_cobro_cc SET estado = 'Timeout' WHERE id = ?`, v.ID)
+	e.sql(`UPDATE intento_cobro_cc SET estado = 'Aprobado', tardio = 'PENDIENTE', respuesta_json = json_object('id_externo', ?) WHERE id = ?`, idExterno, v.ID)
+}
+
+// RN-12 RN-23.3: el cobro recibido que es del cobro de cuenta no se une a una transferencia igual anotada a mano.
+func TestCobroDeCuentaConQR_NoSeUneAOtroPago(t *testing.T) {
+	for externo, quiero := range map[string]int{"mp:101": 0, "mp:999": 1} {
+		t.Run(externo, func(t *testing.T) {
+			e := nuevoEntornoCierre(t)
+			e.svc.ConVentanaVinculo(ventanaRN03)
+			e.conCobroQR()
+			e.cvu(101, montoFiado)
+			e.tardio(externo)
+			e.ventaAMano(901, "TRANSFERENCIA", e.cuentaMP, montoFiado)
+			e.vincular(901)
+			if n := e.n(`SELECT count(*) FROM pago WHERE id = 901 AND id_externo = 'mp:101'`); n != quiero {
+				t.Errorf("unidos = %d; quiero %d", n, quiero)
+			}
+		})
+	}
+}
+
+// RN-23.3 ADR 0114: ya facturado, tampoco se ofrece para elegir ni hace esperar la factura de esa transferencia.
+func TestCobroDeCuentaConQR_NoSeOfreceParaElegir(t *testing.T) {
+	for externo, quiero := range map[string]int{"mp:101": 0, "mp:999": 1} {
+		t.Run(externo, func(t *testing.T) {
+			e := nuevoEntornoCierre(t)
+			e.svc.ConVentanaVinculo(ventanaRN03)
+			e.conCobroQR()
+			cobro := e.cvu(101, montoFiado)
+			e.cerrar()
+			e.procesar()
+			if e.cbtes(cobro) != 1 {
+				t.Fatal("tenía que estar facturado")
+			}
+			e.abrirTurno()
+			// Dos transferencias que ya esperaban que se elija: una en la misma cuenta y otra en una manual.
+			e.reloj.Avanzar(time.Hour)
+			for id, cuenta := range map[int64]int64{901: e.cuentaMP, 902: e.manualID} {
+				e.ventaAMano(id, "TRANSFERENCIA", cuenta, montoFiado)
+				e.vincular(id)
+			}
+			antes := e.candidatos()
+			if antes[901] != 1 || antes[902] != 1 {
+				t.Fatalf("candidatos antes = %v; quiero uno en cada una", antes)
+			}
+			e.tardio(externo)
+			for id, n := range e.candidatos() {
+				if n != quiero {
+					t.Errorf("candidatos de %d = %d; quiero %d", id, n, quiero)
+				}
+			}
+			e.ventaAMano(950, "TRANSFERENCIA", e.manualID, montoFiado)
+			espera, err := e.repo.PagoPorElegir(e.ctx, e.base.Lector(), 950, ventanaRN03)
+			if err != nil || espera != (quiero == 1) {
+				t.Errorf("la factura espera = %v, %v", espera, err)
+			}
+		})
+	}
+}
+
+// candidatos cuenta los cobros recibidos que se ofrecen para cada pago sin resolver.
+func (e *entornoCierre) candidatos() map[int64]int {
+	e.t.Helper()
+	lista, err := e.svc.TransferenciasAElegir(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := map[int64]int{}
+	for _, x := range lista {
+		out[x.PagoID] = len(x.Candidatos)
+	}
+	return out
+}

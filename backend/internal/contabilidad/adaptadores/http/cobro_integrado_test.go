@@ -630,7 +630,32 @@ func TestCobroQR_TardioSeUneALoAnotado(t *testing.T) {
 		`SELECT count(*) FROM pago WHERE id_externo = 'mp:PAY-1' AND clave_solicitud = 'm-1' AND aprobado_manual = 1`: 1})
 }
 
-// Los anteriores al pase, los de otra forma y los anulados no son ese pago.
+// RN-03, ADR 0126: un cobro anulado no es ese pago. Si se uniera, la plata quedaría en un cobro que ya no cuenta.
+func TestCobroQR_TardioNoSeUneAUnoAnulado(t *testing.T) {
+	a, c := pasadoAMano(t, 500_000)
+	a.post(a.pagos(), fmt.Sprintf(`{"clave_solicitud":"m-1","monto_centavos":500000,"medio":"QR","cuenta_cobro_id":%d}`, a.cuenta)).quiere(t, http.StatusCreated)
+	// Su factura se descartó: sin eso no se anula.
+	if _, err := a.base.Escritor().ExecContext(t.Context(), `UPDATE outbox SET estado = 'PROCESADO', procesado_en = created_at
+		WHERE evento = 'CobroCCFacturacionPedida'`); err != nil {
+		t.Fatal(err)
+	}
+	pago := a.contar(`SELECT id FROM pago WHERE clave_solicitud = 'm-1'`)
+	a.post(fmt.Sprintf("%s/%d/anular", a.pagos(), pago), `{"motivo":"Cliente equivocado","clave_solicitud":"an-1","pin":"1234"}`).quiere(t, http.StatusCreated)
+	a.mp.fallar(nil)
+	a.mp.poner(c.ID, "processed", 0)
+	a.vueltas(2)
+	if r := a.actual(); r.Estado != "Aprobado" || r.Tardio != "PENDIENTE" || r.PagoID != nil {
+		t.Fatalf("cobro = %+v", r)
+	}
+	a.numeros(map[string]int{nPagos: 1, saldoCC: 800_000, nFacturas: 1, `SELECT count(*) FROM pago WHERE id_externo IS NOT NULL`: 0})
+	for range 2 {
+		a.accion(c.ID, "anotar", "").quiere(t, http.StatusOK)
+	}
+	a.numeros(map[string]int{nPagos: 2, saldoCC: 300_000, nFacturas: 2,
+		`SELECT count(*) FROM pago WHERE id_externo = 'mp:PAY-1' AND clave_solicitud = 'q-1'`: 1})
+}
+
+// Los anteriores al pase y los de otra forma no son ese pago.
 func TestCobroQR_TardioNoSeUneACualquiera(t *testing.T) {
 	a := conQR(t)
 	a.post(a.pagos(), fmt.Sprintf(`{"clave_solicitud":"antes","monto_centavos":200000,"medio":"QR","cuenta_cobro_id":%d}`, a.cuenta)).quiere(t, http.StatusCreated)
@@ -693,9 +718,40 @@ func TestCobroQR_TardioSinAnotar(t *testing.T) {
 	})
 	t.Run("lo anotó a mano después del aviso", func(t *testing.T) {
 		a, c := preparar(t)
-		a.post(a.pagos(), fmt.Sprintf(`{"clave_solicitud":"m-1","monto_centavos":500000,"medio":"QR","cuenta_cobro_id":%d}`, a.cuenta)).quiere(t, http.StatusCreated)
-		a.accion(c.ID, "anotar", "").quiere(t, http.StatusOK)
-		a.numeros(map[string]int{nPagos: 1, saldoCC: 300_000, nFacturas: 1})
+		a.h = comoCajero(a.h, a.dueno)
+		manual := func(clave, medio string, monto, estado int) {
+			a.post(a.pagos(), fmt.Sprintf(`{"clave_solicitud":%q,"monto_centavos":%d,"medio":%q,"cuenta_cobro_id":%d,"pin":"1234"}`, clave, monto, medio, a.cuenta)).
+				quiere(t, estado)
+		}
+		// Otro monto u otro medio no son ese pago.
+		manual("m-0", "QR", 100_000, http.StatusCreated)
+		manual("m-t", "TRANSFERENCIA", 500_000, http.StatusCreated)
+		if r := a.actual(); r.Tardio != "PENDIENTE" {
+			t.Fatalf("cobro = %+v", r)
+		}
+		a.av.tipos = nil
+		a.post(a.pagos(), fmt.Sprintf(`{"clave_solicitud":"m-1","monto_centavos":500000,"medio":"QR","cuenta_cobro_id":%d,"a_favor":true,"pin":"1234"}`, a.cuenta)).
+			quiere(t, http.StatusCreated)
+		// Queda unido solo: el aviso se va y no se puede marcar devuelto un pago que ya está en la cuenta.
+		if r := a.actual(); r.Tardio != "ANOTADO" || r.PagoID == nil {
+			t.Fatalf("cobro = %+v", r)
+		}
+		if !slices.Contains(a.av.tipos, servicio.AvisoCobroIntegrado+"{}") {
+			t.Errorf("avisos = %v", a.av.tipos)
+		}
+		if l := string(a.get("/api/clientes/cobros-integrados").quiere(t, http.StatusOK).cuerpo); strings.Contains(l, `"id":`) {
+			t.Errorf("lista = %s", l)
+		}
+		if e := a.accion(c.ID, "devuelto", `{"pin":"1234"}`).quiere(t, http.StatusConflict).codigoError(t); e != "pago_resuelto" {
+			t.Errorf("código = %s", e)
+		}
+		a.accion(c.ID, "anotar", `{"pin":"1234"}`).quiere(t, http.StatusOK)
+		a.post(a.pagos(), fmt.Sprintf(`{"clave_solicitud":"m-1","monto_centavos":500000,"medio":"QR","cuenta_cobro_id":%d,"a_favor":true,"pin":"1234"}`, a.cuenta)).
+			quiere(t, http.StatusOK)
+		a.numeros(map[string]int{nPagos: 3, saldoCC: -300_000, nFacturas: 3, nTardio: 1,
+			`SELECT count(*) FROM pago WHERE id_externo = 'mp:PAY-1' AND clave_solicitud = 'm-1' AND aprobado_manual = 1`: 1,
+			`SELECT count(*) FROM log_auditoria WHERE accion = 'PAGO_CC_TARDIO_RESUELTO' AND autorizado_por IS NOT NULL
+				AND json_extract(detalle_json, '$.unido') = 1 AND json_extract(detalle_json, '$.decision') = 'ANOTADO'`: 1})
 	})
 	t.Run("con un Cajero pide PIN", func(t *testing.T) {
 		a, c := preparar(t)

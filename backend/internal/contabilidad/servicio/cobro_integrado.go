@@ -277,7 +277,14 @@ func (s *Servicio) avisarCobroCC(i dominio.IntentoCobroCC) {
 		delete(s.integ.marcas, i.ID)
 		s.integ.mu.Unlock()
 	}
-	if cambio && s.integ.avisador != nil {
+	if cambio {
+		s.avisarCambioCC()
+	}
+}
+
+// avisarCambioCC hace que las pantallas relean los cobros de cuenta.
+func (s *Servicio) avisarCambioCC() {
+	if s.integ != nil && s.integ.avisador != nil {
 		_ = s.integ.avisador.Publicar(AvisoCobroIntegrado, struct{}{}) // si no llega, la caja lo relee al reconectar
 	}
 }
@@ -695,9 +702,7 @@ func (s *Servicio) ResolverPagoTardio(ctx context.Context, clienteID, id int64, 
 	if s.pub != nil {
 		s.pub.Despertar()
 	}
-	if s.integ.avisador != nil {
-		_ = s.integ.avisador.Publicar(AvisoCobroIntegrado, struct{}{})
-	}
+	s.avisarCambioCC()
 	return s.verCobroCC(ctx, id)
 }
 
@@ -1060,6 +1065,33 @@ func (s *Servicio) unirCC(ctx context.Context, tx db.Ejecutor, i dominio.Intento
 		return 0, nil
 	}
 	return s.repo.UnirPagoManualCC(ctx, tx, i.ClienteID, i.CuentaCobroID, i.MedioPago(), montoEntrado(i), *r.PasadoEn, r.IDExterno)
+}
+
+// tardioSinAnotar es el otro orden de unirCC: el pago de Mercado Pago llegó antes de que se anotara el cobro a mano. Devuelve
+// el primero sin resolver, pasado a mano, de ese cliente, cuenta, medio y monto; nil si no hay.
+func (s *Servicio) tardioSinAnotar(ctx context.Context, tx db.Ejecutor, clienteID, cuentaID int64, medio string, monto dinero.Centavos) (*dominio.IntentoCobroCC, error) {
+	conAviso, err := s.repo.IntentosCCConAviso(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	for _, i := range conAviso {
+		if i.Tardio == dominio.TardioPendiente && i.ClienteID == clienteID && i.CuentaCobroID == cuentaID && i.MedioPago() == medio &&
+			montoEntrado(i) == monto && respuestaDeCC(i).PasadoManual {
+			return &i, nil
+		}
+	}
+	return nil, nil
+}
+
+// unirTardioCC cierra un pago tardío con el cobro recién anotado a mano, que ya lleva su ID externo.
+func (s *Servicio) unirTardioCC(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobroCC, pagoID, usuarioID, dispositivoID int64, autorizo *int64) error {
+	i.Tardio, i.PagoID = dominio.TardioAnotado, &pagoID
+	if err := s.repo.CambiarIntentoCC(ctx, tx, i.Estado, i); err != nil {
+		return err
+	}
+	d := detalleDeCC(i)
+	d.Decision, d.Unido = dominio.TardioAnotado, true
+	return s.auditarCC(ctx, tx, AccionTardioCC, i, usuarioID, dispositivoID, autorizo, d)
 }
 
 // registrarCC anota en la cuenta el pago aprobado de i. La plata ya entró: no se vuelve a validar nada (RF-21).

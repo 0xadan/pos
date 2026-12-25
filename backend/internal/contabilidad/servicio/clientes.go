@@ -367,6 +367,9 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 	if out.Pago.Medio == "EFECTIVO" && !out.Repetido {
 		s.pub.Despertar() // el cajón se abre ya, sin esperar al próximo tick
 	}
+	if out.Pago.IDExterno != nil && !out.Repetido {
+		s.avisarCambioCC() // era un pago tardío: el aviso de la caja se va
+	}
 	return out, nil
 }
 
@@ -557,11 +560,27 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 				pago.MarcaTarjeta, pago.Cuotas, pago.Lote, pago.Cupon = p.MarcaTarjeta, p.Cuotas, p.Lote, p.Cupon
 			}
 		}
+		// Si Mercado Pago ya había informado ese pago, este cobro es ese y no otro (RN-03).
+		var tardio *dominio.IntentoCobroCC
+		if digital && integ == nil {
+			if tardio, err = s.tardioSinAnotar(ctx, tx, clienteID, *p.CuentaCobroID, val.Medio, val.MontoCentavos); err != nil {
+				return err
+			}
+			if tardio != nil {
+				id := respuestaDeCC(*tardio).IDExterno
+				pago.IDExterno = &id
+			}
+		}
 		pagoID, err := s.repo.InsertarPagoCC(ctx, tx, pago)
 		if err != nil {
 			return err
 		}
 		pago.ID = pagoID
+		if tardio != nil {
+			if err := s.unirTardioCC(ctx, tx, *tardio, pagoID, usuarioID, disp.ID, autorizo); err != nil {
+				return err
+			}
+		}
 		if pideFactura {
 			if err := s.repo.InsertarCobroCCFactura(ctx, tx, pagoID, cuitFactura, ahora); err != nil {
 				return err
@@ -609,7 +628,7 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 				if err := s.anotarTransferencia(ctx, tx, pagoID, usuarioID, disp.ID); err != nil {
 					return err
 				}
-			} else if integ == nil { // transferencia, QR o tarjeta a mano (ADR 0114)
+			} else if integ == nil && tardio == nil { // transferencia, QR o tarjeta a mano (ADR 0114)
 				if err := s.vincularCobroRecibido(ctx, tx, pagoID, usuarioID, disp.ID); err != nil {
 					return err
 				}
