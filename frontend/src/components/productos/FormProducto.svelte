@@ -381,16 +381,27 @@
     // Grupo de precio elegido, creado o sacado en la ficha: se aplica primero y la ficha toma el precio y el costo del grupo.
     if (id !== null && grupoFicha?.haCambiado()) {
       const errorGrupo = await grupoFicha.guardar()
-      const sinTocar = producto !== null && campos.precio === camposDesdeProducto(producto).precio && campos.costo === camposDesdeProducto(producto).costo
+      const antes = producto === null ? null : camposDesdeProducto(producto)
+      const sinTocar =
+        antes !== null &&
+        campos.precio === antes.precio &&
+        campos.costo === antes.costo &&
+        campos.costoIvaPb === antes.costoIvaPb &&
+        campos.costoOtrosPb === antes.costoOtrosPb &&
+        campos.impuestosIds?.join() === antes.impuestosIds?.join()
       try {
         const p = await productosApi.ver(id)
         if (sinTocar) {
           const c = camposDesdeProducto(p)
           campos.precio = c.precio
           campos.costo = c.costo
+          campos.impuestosIds = c.impuestosIds
+          campos.costoIvaPb = c.costoIvaPb
+          campos.costoOtrosPb = c.costoOtrosPb
+          bloque?.reiniciar(true)
         }
+        // Con algo a medio cambiar no se reinicia: siguen los impuestos elegidos y el precio que se esté calculando.
         producto = p
-        bloque?.reiniciar()
         grupo.version++
         versionHistorial++
       } catch (e) {
@@ -466,6 +477,8 @@
       return
     }
     const p = producto
+    // La ficha muestra el costo sin impuestos (RF-92); acá va el final, tal como está guardado.
+    r.datos.costoCentavos = p.costoCentavos
     if (p.costoNetoCentavos != null) {
       r.datos.costoNetoCentavos = p.costoNetoCentavos
       r.datos.costoImpuestosIds = p.costoImpuestosIds

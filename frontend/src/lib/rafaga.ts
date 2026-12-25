@@ -34,6 +34,7 @@ export function crearGuardaRafaga<S>(op: OpcionesGuardaRafaga<S>): GuardaRafaga<
       }
     },
     restaurarSi(ev, coincide) {
+      if ((ev as InputEvent).inputType === 'insertText') return false // la coma de lib/comaNumerica
       if (!enRafaga || previo === null || ev.isTrusted || !coincide(previo)) return false
       const p = previo
       op.aplicar(p)

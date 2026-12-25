@@ -45,6 +45,12 @@
     onNotaCredito,
   }: Props = $props()
 
+  // Lo pendiente viene completo del backend y se puede acumular: se dibuja de a tandas.
+  const TANDA = 200
+  let tandas = $state(1)
+  // El cobro que pide la ruta se ve siempre, aunque esté más abajo.
+  const tope = $derived(Math.max(tandas * TANDA, pedida === null ? 0 : cobros.findIndex((c) => c.id === pedida) + 1))
+
   const COLUMNAS =
     'grid grid-cols-[5.625rem_7.5rem_6.875rem_12.5rem_6.25rem_minmax(0,1fr)_12.5rem] items-center gap-2.5 px-3 max-[1279px]:grid-cols-[4.5rem_minmax(0,5.5rem)_minmax(0,6rem)_minmax(0,1fr)_5.5rem_minmax(0,1.4fr)_8.25rem] max-[1279px]:gap-2'
 </script>
@@ -59,7 +65,7 @@
     <span role="columnheader">Estado</span>
     <span role="columnheader"><span class="sr-only">Qué hacer</span></span>
   </div>
-  {#each cobros as c (c.id)}
+  {#each cobros.slice(0, tope) as c (c.id)}
     {@const a = accionesDe(c)}
     {@const f = cobroComoFactura(c)}
     {@const fiscal = etiquetaFiscalCobro(f)}
@@ -81,7 +87,7 @@
       <span role="cell">{cuandoCobro(c.fechaPago, ahora)}</span>
       <span role="cell" class="truncate" title={c.cuentaNombre}>{c.cuentaNombre}</span>
       <span role="cell" class="min-w-0 truncate" title="Operación {c.operacionId}" data-testid="cobro-operacion">#{c.operacionId}</span>
-      <span role="cell" class="min-w-0">{detalleCobro(c)}</span>
+      <span role="cell" class="min-w-0">{detalleCobro(c)}{#if c.e2eFin}<span class="block text-minimo font-normal text-tinta-suave" data-testid="cobro-termina-en">termina en {c.e2eFin}</span>{/if}</span>
       <span role="cell" class="text-right font-bold">{formatearPantalla(c.montoCentavos)}</span>
       <span role="cell" class="flex min-w-0 flex-col items-start gap-px">
         {#if enviada}
@@ -106,7 +112,7 @@
         {:else if categoriaCobro(c) === 'revisar'}
           <span class="flex items-center gap-1 text-detalle font-semibold text-error">
             <Icono nombre="atencion" tamano={13} />
-            <span>Para revisar{#if c.estado === 'ARevisar' && c.motivoARevisar}:&#32;<span data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar, c.montoDevueltoCentavos)}{c.motivoARevisar === 'monto_distinto_venta' ? ` ${c.ventaSugeridaNumero === undefined ? '—' : numeroLienzo(c.ventaSugeridaNumero)}` : ''}</span>{:else}: no coincide con ninguna venta{/if}</span>
+            <span>Para revisar{#if c.estado === 'ARevisar' && c.motivoARevisar}:&#32;<span data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar, c.montoDevueltoCentavos)}{c.motivoARevisar === 'monto_distinto_venta' ? ` ${c.ventaSugeridaNumero === undefined ? '—' : numeroLienzo(c.ventaSugeridaNumero)}` : ''}</span>{:else if c.estado === 'Recibido'}: no coincide con ninguna venta{/if}</span>
           </span>
         {:else}
           <Estado tono="apagado" texto="Para facturar" icono="reloj" />
@@ -139,4 +145,9 @@
       </span>
     </div>
   {/each}
+  {#if cobros.length > tope}
+    <div class="flex justify-center py-2">
+      <Boton tamano="chico" data-testid="mas-cobros" onclick={() => (tandas = Math.ceil(tope / TANDA) + 1)}>Ver más cobros</Boton>
+    </div>
+  {/if}
 </div>

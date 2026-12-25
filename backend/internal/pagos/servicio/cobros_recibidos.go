@@ -117,6 +117,7 @@ func (s *Servicio) publicarCobrosWS(tipo string, datos any) {
 
 // ConfigurarCobrosCuenta habilita o deshabilita el monitoreo y sonido de cobros
 // recibidos de una cuenta MP conectada, exigiendo PIN del Dueño si hay cambios (RF-80, RN-21).
+// Dejar de ver los cobros apaga también la facturación automática: sin leerlos no hay qué facturar (ADR 0047).
 func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobros, sonidoCobros bool, pin registro.Secreto) (dominio.CuentaCobro, bool, error) {
 	if id <= 0 {
 		return dominio.CuentaCobro{}, false, dominio.ErrCuentaNoExiste
@@ -132,7 +133,7 @@ func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobr
 	}); err != nil {
 		return dominio.CuentaCobro{}, false, err
 	}
-	if actual.VerCobros == verCobros && actual.SonidoCobros == sonidoCobros {
+	if actual.VerCobros == verCobros && actual.SonidoCobros == sonidoCobros && (verCobros || !actual.FacturarAutomatico) {
 		return actual, true, nil
 	}
 
@@ -143,13 +144,13 @@ func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobr
 
 	var mod dominio.CuentaCobro
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if _, err := s.cuentaConectada(ctx, tx, id); err != nil {
+		antes, err := s.cuentaConectada(ctx, tx, id)
+		if err != nil {
 			return err
 		}
 		if _, err := s.repo.LeerTokenMP(ctx, tx, id); err != nil {
 			return err
 		}
-		var err error
 		if mod, err = s.repo.ConfigurarCobrosCuenta(ctx, tx, id, verCobros, sonidoCobros, s.ahora()); err != nil {
 			return err
 		}
@@ -170,7 +171,10 @@ func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobr
 				"accion":          "cobros_recibidos",
 			},
 		})
-		return err
+		if err != nil || antes.FacturarAutomatico == mod.FacturarAutomatico {
+			return err
+		}
+		return s.auditarFacturacionCuenta(ctx, tx, disp, operadorID, duenoID, mod)
 	})
 	if err != nil {
 		return dominio.CuentaCobro{}, false, err
@@ -189,7 +193,8 @@ func (s *Servicio) ListarCobrosEntre(ctx context.Context, desde, hasta time.Time
 }
 
 // ListarCobrosRecibidos devuelve los cobros recibidos persistidos y el estado de
-// consulta de las cuentas MP marcadas para monitoreo.
+// consulta de las cuentas MP marcadas para monitoreo. Sin filtro de estado, limite
+// no corta los pendientes: los anteriores se agregan al final.
 func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, []dominio.EstadoConsultaCuenta, error) {
 	if estado != "" && !estado.Valido() {
 		return nil, nil, dominio.DatosInvalidos("Ese estado de cobro recibido no es válido.")
@@ -199,43 +204,74 @@ func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, es
 		cuentas []dominio.EstadoConsultaCuenta
 	)
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		var err error
+		var (
+			viejos []dominio.CobroRecibido
+			err    error
+		)
 		cobros, err = s.repo.ListarCobrosRecibidos(ctx, q, cuentaID, estado, limite)
 		if err != nil {
 			return err
+		}
+		// Sin un estado pedido, los que esperan una decisión vienen siempre, por viejos que sean (RF-80, ADR 0114).
+		if estado == "" && limite > 0 && len(cobros) == limite {
+			if viejos, err = s.repo.ListarPendientesAntesDe(ctx, q, cuentaID, cobros[limite-1]); err != nil {
+				return err
+			}
 		}
 		activas, err := s.repo.ListarCuentas(ctx, q, false, "")
 		if err != nil {
 			return err
 		}
 		s.completarMotivos(ctx, q, cobros, activas)
-		estados, err := s.repo.ListarEstadosConsultaCobros(ctx, q)
+		// Como en la vista previa del cierre: los viejos se acumulan y cada motivo cuesta varias consultas.
+		s.completarMotivos(ctx, q, viejos[:min(len(viejos), maxCobrosVista)], activas)
+		cobros = append(cobros, viejos...)
+		cuentas, err = s.estadosConsulta(ctx, q, activas)
+		return err
+	})
+	return cobros, cuentas, err
+}
+
+// EstadosConsultaCobros devuelve cómo salió la última consulta de cada cuenta con «Ver los cobros», sin leer los cobros.
+func (s *Servicio) EstadosConsultaCobros(ctx context.Context) ([]dominio.EstadoConsultaCuenta, error) {
+	var cuentas []dominio.EstadoConsultaCuenta
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		activas, err := s.repo.ListarCuentas(ctx, q, false, "")
 		if err != nil {
 			return err
 		}
-		porCuenta := make(map[int64]dominio.EstadoConsultaCuenta, len(estados))
-		for _, e := range estados {
-			porCuenta[e.CuentaCobroID] = e
-		}
-		cuentas = make([]dominio.EstadoConsultaCuenta, 0, len(activas))
-		for _, c := range activas {
-			if c.Tipo != dominio.TipoCuentaMP || !c.VerCobros {
-				continue
-			}
-			if e, ok := porCuenta[c.ID]; ok {
-				cuentas = append(cuentas, e)
-			} else {
-				cuentas = append(cuentas, dominio.EstadoConsultaCuenta{
-					CuentaCobroID: c.ID,
-					CuentaNombre:  c.Nombre,
-					VerCobros:     c.VerCobros,
-					SonidoCobros:  c.SonidoCobros,
-				})
-			}
-		}
-		return nil
+		cuentas, err = s.estadosConsulta(ctx, q, activas)
+		return err
 	})
-	return cobros, cuentas, err
+	return cuentas, err
+}
+
+func (s *Servicio) estadosConsulta(ctx context.Context, q db.Ejecutor, activas []dominio.CuentaCobro) ([]dominio.EstadoConsultaCuenta, error) {
+	estados, err := s.repo.ListarEstadosConsultaCobros(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	porCuenta := make(map[int64]dominio.EstadoConsultaCuenta, len(estados))
+	for _, e := range estados {
+		porCuenta[e.CuentaCobroID] = e
+	}
+	cuentas := make([]dominio.EstadoConsultaCuenta, 0, len(activas))
+	for _, c := range activas {
+		if c.Tipo != dominio.TipoCuentaMP || !c.VerCobros {
+			continue
+		}
+		if e, ok := porCuenta[c.ID]; ok {
+			cuentas = append(cuentas, e)
+		} else {
+			cuentas = append(cuentas, dominio.EstadoConsultaCuenta{
+				CuentaCobroID: c.ID,
+				CuentaNombre:  c.Nombre,
+				VerCobros:     c.VerCobros,
+				SonidoCobros:  c.SonidoCobros,
+			})
+		}
+	}
+	return cuentas, nil
 }
 
 // medioDeCobro: una transferencia o un envío no llevan QR ni Point.

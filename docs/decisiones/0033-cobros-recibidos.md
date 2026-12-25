@@ -1,5 +1,7 @@
 # 0033 — Cobros recibidos sin venta: esquema `0016`, clasificación RN-23.1, coordinador 429 compartido e intervalo configurable
 
+> Nota (2026-12-25, ADR 0115): el envío entre cuentas de Mercado Pago se reconoce por `operation_type == "money_transfer"`, no por el tipo de pago. Aclara la clasificación RN-23.1.
+
 - Estado: aceptada (2026-12-09). Extiende ADR 0031 y ADR 0032 para el monitoreo periódico de ingresos sin venta.
 - Tarea: T-PC2-09
 - Requisitos: RF-80, RN-23 (punto 1 y unicidad `mp:<id>`), RF-07, RF-46, RN-15, RN-21, RNF-01, RNF-03, RNF-04, RNF-12, RNF-15, CP-51, 7.2, 7.4

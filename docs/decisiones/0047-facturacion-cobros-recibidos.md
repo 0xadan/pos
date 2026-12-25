@@ -37,6 +37,8 @@ La venta unida muestra esa factura y sus notas de crédito como propias: en Vent
 
 **Cuenta dada de baja o desconectada.** `CambiarEstadoCuenta` (baja) y `QuitarMP` apagan `facturar_automatico`, igual que la desconexión. Así, al reactivar, no vuelve sola con el `facturar_desde` viejo (RN-23.2).
 
+**«Facturarlos solos» exige «Ver los cobros» (T-NUE-109, 2026-12-25).** El lector solo recorre las cuentas con `ver_cobros`; con esa llave apagada, los cobros nuevos no se guardan ni se facturan. Por eso prender la facturación sin `ver_cobros` da 400, y apagar `ver_cobros` apaga también `facturar_automatico` en la misma transacción (con su `FACTURACION_COBROS_CAMBIADA`). Volver a prender «Ver» no prende la facturación, y al prenderla vale desde ese momento (RN-23.2). La ficha ata las dos llaves y lo avisa antes de guardar.
+
 **CUIT emisor.** El CUIT de la factura se lee de la cuenta al emitir, no al recibir el cobro. Queda abierto (menor F8): si el Dueño cambia el CUIT de una cuenta con facturación activa, la factura sale con el CUIT nuevo. Se decide antes de habilitar la facturación en producción (propuesta, no bloquea esta tarea).
 
 **Migraciones.** `0031_facturacion_cobros_recibidos.sql`: columnas `cuenta_cobro.facturar_automatico`, `facturar_desde` (UTC) y `rubro_id`, CHECK (activo exige `facturar_desde` y `rubro_id`), índice único parcial de una factura vigente por cobro, y trigger de NC por `cobro_recibido_id` (ADR 0048). `0032_indice_cobro_comprobante.sql`: índice `comprobante_fiscal_cobro (cobro_recibido_id) WHERE cobro_recibido_id IS NOT NULL` para las lecturas (el índice único excluye `Descartado`, así que no sirve a esas consultas).

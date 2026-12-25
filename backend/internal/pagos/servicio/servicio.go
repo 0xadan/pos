@@ -107,6 +107,7 @@ type Repositorio interface {
 
 	InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor, c dominio.CobroRecibido) (dominio.CobroRecibido, bool, error)
 	ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, error)
+	ListarPendientesAntesDe(ctx context.Context, q db.Ejecutor, cuentaID int64, ultimo dominio.CobroRecibido) ([]dominio.CobroRecibido, error)
 	// ListarCobrosEntre: los pagados en [desde, hasta), del más nuevo al más viejo.
 	ListarCobrosEntre(ctx context.Context, q db.Ejecutor, desde, hasta time.Time, limite int) ([]dominio.CobroRecibido, error)
 	PagoDeIntentoCaja(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (bool, error)

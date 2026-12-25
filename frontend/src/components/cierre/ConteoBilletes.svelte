@@ -2,7 +2,10 @@
   // Tabla del conteo por billete (Z-Contar): cantidad por billete, subtotal y Monedas como importe. Enter / ↓ pasan a
   // la fila siguiente y ↑ a la anterior (Enter lo resuelve el que la monta). Solo presentación.
   import { FILAS_CONTEO, subtotalFila, type TextosConteo } from '../../lib/conteoBilletes'
+  import { escribirComaNumerica } from '../../lib/comaNumerica'
   import { formatearPantalla } from '../../lib/dinero'
+  import { marcaPuntoDecimal } from '../../lib/montoEntrada'
+  import AvisoPuntoDecimal from '../AvisoPuntoDecimal.svelte'
 
   let {
     textos,
@@ -23,6 +26,7 @@
   }
 
   function alTeclear(ev: KeyboardEvent, i: number): void {
+    if (FILAS_CONTEO[i].denominacionCentavos === null) escribirComaNumerica(ev)
     if (ev.altKey || ev.ctrlKey || ev.metaKey || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return
     ev.preventDefault()
     enfocarFila(i + (ev.key === 'ArrowDown' ? 1 : -1))
@@ -52,5 +56,10 @@
       <span class="flex-1"></span>
       <b>{#if sub === null}?{:else if (textos[f.id] ?? '').trim() !== ''}{formatearPantalla(sub)}{/if}</b>
     </div>
+    <!-- «1.250» con el numérico queda en $1,25 (auditoría 2026-12-25, I3). El texto es el tecleado, sin formato. -->
+    {@const marca = f.denominacionCentavos === null ? marcaPuntoDecimal(textos[f.id] ?? '') : null}
+    {#if marca !== null}
+      <div class="px-2.5 pb-1.5"><AvisoPuntoDecimal {marca} entrada={marca} /></div>
+    {/if}
   {/each}
 </div>

@@ -4,6 +4,7 @@
   // presentación: el vuelto y los handlers llegan de ModalCobro.
   import type { AccionBillete } from '../../lib/cobro'
   import { formatearEntrada } from '../../lib/montoEntrada'
+  import AvisoPuntoDecimal from '../AvisoPuntoDecimal.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
@@ -11,6 +12,8 @@
   interface Props {
     tramoId: number
     recibido: string
+    /** Entrada que quedó en pocos pesos por el punto del numérico; null si no. */
+    marcaPunto?: string | null
     enviando: boolean
     vuelto: string
     teclas: { billete1000: string; billete2000: string; billete10000: string; billete20000: string; justo: string }
@@ -22,7 +25,7 @@
     puedeResto?: boolean
     onResto?: () => void
   }
-  const { tramoId, recibido, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onBillete, falta = null, puedeResto = false, onResto }: Props = $props()
+  const { tramoId, recibido, marcaPunto = null, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onBillete, falta = null, puedeResto = false, onResto }: Props = $props()
 
   const billetes = $derived([
     { accion: 'billete_1000', texto: '$1.000', tecla: teclas.billete1000 },
@@ -56,6 +59,8 @@
       </div>
     </div>
   </div>
+
+  <AvisoPuntoDecimal marca={marcaPunto} entrada={recibido} />
 
   {#if falta !== null}
     <div data-testid="cobro-falta-efectivo">

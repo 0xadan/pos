@@ -121,7 +121,7 @@ func simularCobrosRecibidos(token registro.Secreto, filtro dominio.FiltroPagos) 
 		nombre, qr      string
 	}{
 		{"bank_transfer", "cvu", "account_fund", 350_000, collector, true, "", ""},
-		{"money_transfer", "", "account_fund", 120_000, collector, false, "Juan P.", ""},
+		{"account_money", "account_money", "money_transfer", 120_000, collector, false, "Juan P.", ""},
 		{"account_money", "", "regular_payment", 80_000, collector, false, "Laura M.", dominio.MedioCobroQR},
 		{"bank_transfer", "cvu", "account_fund", 50_000, collector + 899998, false, "", ""},
 	}

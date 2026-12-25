@@ -48,6 +48,19 @@ export function sinComaFinal(entrada: string): string {
   return entrada.endsWith(',') ? entrada.slice(0, -1) : entrada
 }
 
+/** El «.» del teclado numérico (con Bloq Num), que es la coma decimal; el del teclado principal separa miles. */
+export function esPuntoNumerico(ev: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'metaKey'>): boolean {
+  return ev.code === 'NumpadDecimal' && ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey
+}
+
+/**
+ * Texto recién escrito con forma de miles pero con coma («1,250»: el punto del numérico y tres dígitos): devuelve
+ * la entrada que quedó («1,25») para avisar que son pocos pesos; si no, null.
+ */
+export function marcaPuntoDecimal(texto: string): string | null {
+  return /^\$?[1-9]\d{0,2},\d{3}/.test(texto) ? entradaDesdeTexto(texto) : null
+}
+
 /** Agrega la coma decimal si todavía no hay una (la tecla «.» del teclado numérico). */
 export function conComaDecimal(entrada: string): string {
   if (entrada.includes(',')) return entrada

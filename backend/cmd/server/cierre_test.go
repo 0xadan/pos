@@ -104,7 +104,7 @@ func TestCajaCierre_PuntaAPunta(t *testing.T) {
 	p.post("/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), http.StatusCreated)
 
 	// R $5.000 (CP-15): pulso y después el ticket interno.
-	p.post("/api/caja/movimientos", map[string]any{"tipo": "RETIRO", "monto_centavos": 500_000, "concepto": "Depósito en el banco"}, http.StatusCreated)
+	p.post("/api/caja/movimientos", map[string]any{"clave_solicitud": "mov-1", "tipo": "RETIRO", "monto_centavos": 500_000, "concepto": "Depósito en el banco"}, http.StatusCreated)
 	esperarQue(t, "el retiro llegue a la impresora falsa", func() bool {
 		b := leerImpresora(p.ruta)
 		return bytes.Contains(b, []byte("RETIRO DE CAJA")) && bytes.HasSuffix(b, corteESCPOS)
@@ -118,7 +118,7 @@ func TestCajaCierre_PuntaAPunta(t *testing.T) {
 	}
 
 	// Alt+I HU-18 y Y HU-20 con alta rápida de "Distribuidora Sur".
-	p.post("/api/caja/movimientos", map[string]any{"tipo": "INGRESO", "monto_centavos": 1_000_000, "concepto": "Cambio del banco"}, http.StatusCreated)
+	p.post("/api/caja/movimientos", map[string]any{"clave_solicitud": "mov-2", "tipo": "INGRESO", "monto_centavos": 1_000_000, "concepto": "Cambio del banco"}, http.StatusCreated)
 	var prov struct {
 		ID int64 `json:"id"`
 	}
@@ -126,7 +126,7 @@ func TestCajaCierre_PuntaAPunta(t *testing.T) {
 		"cuit": nil, "telefono": nil, "contacto": nil, "dias_visita": nil, "notas": nil}, http.StatusCreated), &prov); err != nil || prov.ID <= 0 {
 		t.Fatalf("alta de proveedor: %v %+v", err, prov)
 	}
-	p.post("/api/caja/movimientos", map[string]any{"tipo": "PAGO_PROVEEDOR", "monto_centavos": 4_000_000, "proveedor_id": prov.ID}, http.StatusCreated)
+	p.post("/api/caja/movimientos", map[string]any{"clave_solicitud": "mov-3", "tipo": "PAGO_PROVEEDOR", "monto_centavos": 4_000_000, "proveedor_id": prov.ID}, http.StatusCreated)
 	esperarQue(t, "ingreso y pago impresos", func() bool {
 		b := leerImpresora(p.ruta)
 		return bytes.Contains(b, []byte("PAGO A PROVEEDOR")) && bytes.Contains(b, []byte("Distribuidora Sur")) &&

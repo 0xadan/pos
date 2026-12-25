@@ -119,6 +119,55 @@ func TestBajaCuentaApagaFacturacion(t *testing.T) {
 	}
 }
 
+// RF-80 RF-81 RN-23.2 (ADR 0047): «Facturarlos solos» exige «Ver los cobros»; apagar «Ver» apaga las dos, con su auditoría, y
+// al volver a prender solo entra lo nuevo.
+func TestFacturarSolosExigeVerCobros(t *testing.T) {
+	e := nuevoEntornoCobros(t)
+	e.conFacturacion()
+	e.sql(`UPDATE cuenta_cobro SET ver_cobros = 0 WHERE id = ?`, e.cuentaMP)
+	if _, _, err := e.svc.ConfigurarFacturacionCobros(e.ctx, e.cuentaMP, true, 1, pin); !esError(err, dominio.ErrFacturarSinVerCobros) {
+		t.Fatalf("facturar sin ver los cobros = %v; quiero ErrFacturarSinVerCobros", err)
+	}
+	ver := func(prendida bool) dominio.CuentaCobro {
+		t.Helper()
+		cta, _, err := e.svc.ConfigurarCobrosCuenta(e.ctx, e.cuentaMP, prendida, true, pin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cta
+	}
+	ver(true)
+	e.activarFacturacion()
+	cobro := e.cobroEn(dominio.CobroRecibidoRecibido, dominio.TipoCobroTransferenciaCVU, "901", 100_000, e.reloj.Ahora())
+	if cta := ver(false); cta.VerCobros || cta.FacturarAutomatico {
+		t.Fatalf("apagar «Ver» dejó ver=%v facturar=%v; quiero las dos apagadas", cta.VerCobros, cta.FacturarAutomatico)
+	}
+	if n := e.auditorias(servicio.AccionFacturacionCobrosCambiada); n != 2 {
+		t.Errorf("auditorías FACTURACION_COBROS_CAMBIADA = %d; quiero 2 (activar y apagar con «Ver»)", n)
+	}
+	e.reloj.Avanzar(time.Minute)
+	if cta := ver(true); cta.FacturarAutomatico {
+		t.Fatal("volver a prender «Ver» no prende la facturación")
+	}
+	e.activarFacturacion()
+	e.cerrarCaja()
+	if s := e.estadoCobro(cobro); s != "Recibido" {
+		t.Errorf("cobro anterior = %s; quiero Recibido, sin tocar (RN-23.2)", s)
+	}
+}
+
+// Una cuenta que ya había quedado facturando sin ver se corrige al volver a guardar «Ver» apagado.
+func TestApagarVerCorrigeCuentaDesatada(t *testing.T) {
+	e := nuevoEntornoCobros(t)
+	e.conFacturacion()
+	e.activarFacturacion()
+	e.sql(`UPDATE cuenta_cobro SET ver_cobros = 0 WHERE id = ?`, e.cuentaMP)
+	cta, sinCambios, err := e.svc.ConfigurarCobrosCuenta(e.ctx, e.cuentaMP, false, true, pin)
+	if err != nil || sinCambios || cta.FacturarAutomatico {
+		t.Fatalf("guardar «Ver» apagado = (facturar=%v, %v, %v); quiero facturar apagada", cta.FacturarAutomatico, sinCambios, err)
+	}
+}
+
 // pinConHook acepta cualquier PIN del Dueño y corre un gancho antes: simula otro dispositivo cambiando la cuenta entre la
 // lectura previa y la transacción.
 type pinConHook struct{ hook func() }
@@ -132,6 +181,7 @@ func (p pinConHook) VerificarDueno(context.Context, string, int64, int64, regist
 func TestConfigurarFacturacion_RelecturaEnTxNoReiniciaDesde(t *testing.T) {
 	e := nuevoEntornoCobros(t)
 	aud := auditoria.NuevoServicio(e.reloj, e.base, append(servicio.Acciones(), usuarios.Acciones()...)...)
+	e.sql(`UPDATE cuenta_cobro SET ver_cobros = 1 WHERE id = ?`, e.cuentaMP)
 	original := e.reloj.Ahora().Add(-2 * time.Hour)
 	pin := pinConHook{hook: func() {
 		e.sql(`UPDATE cuenta_cobro SET facturar_automatico = 1, facturar_desde = ?, rubro_id = 1 WHERE id = ?`, db.Fecha(original), e.cuentaMP)

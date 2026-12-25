@@ -70,6 +70,7 @@
   import { crearClienteDevolucionPartes, sinResolver, type DevolucionParte } from '../lib/devolucionPartes'
   import Aviso from '../components/base/Aviso.svelte'
   import ModalDevolucionesPartes from '../components/caja/ModalDevolucionesPartes.svelte'
+  import { ticketsSinCobrar } from '../lib/ticketEsperando'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonAActivar } from '../teclado/botonEnfocado'
   import { botonesDe } from '../lib/cobroQR'
@@ -352,9 +353,12 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const cobrosNuevos = $derived(idsCobrosNuevos(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas, cobrosRecibidos.estado.vistos))
   // Transferencias que coinciden con un ticket sin cobrar (ADR 0113): mientras sigan sin venta.
   const avisosTicket = $derived(
-    cobrosRecibidos.estado.cobros.filter(
-      (c) => cobrosRecibidos.estado.avisosTicket.includes(c.id) && c.pagoId === null && c.estado === 'ARevisar' && c.motivoARevisar === 'ticket_en_espera',
-    ),
+    cobrosRecibidos.estado.cobros
+      .filter(
+        (c) => cobrosRecibidos.estado.avisosTicket.includes(c.id) && c.pagoId === null && c.estado === 'ARevisar' && c.motivoARevisar === 'ticket_en_espera',
+      )
+      .map((c) => ({ ...c, tickets: ticketsSinCobrar(c.tickets) }))
+      .filter((c) => c.tickets.length > 0),
   )
   const ocupaOtroTicket = (ventaId: number): boolean => {
     const v = ticket.estado.venta
@@ -572,7 +576,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
   // Venta cruzada (RF-84, T-PC5-01): el backend dice si hay aviso; la tarjeta no suena y no toma el foco.
   const cruzadaApi = crearClienteCruzada(api)
-  const consultaAviso = crearConsultaAviso(() => cruzadaApi.aviso())
+  const consultaAviso = crearConsultaAviso((signal) => cruzadaApi.aviso(signal))
   let avisoCruzada = $state<AvisoCruzada | null>(null)
   let mostradasCruzada = $state<ReadonlySet<string>>(new Set())
   let cerradasCruzada = $state<ReadonlySet<string>>(new Set())
