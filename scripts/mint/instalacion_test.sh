@@ -742,6 +742,7 @@ test_primer_arranque_y_empaquetado() {
 	exigir_scripts \
 		scripts/instalar.sh \
 		scripts/primer-arranque.sh \
+		scripts/restablecer-pin.sh \
 		scripts/empaquetar-release.sh \
 		scripts/actualizar.sh
 
@@ -772,9 +773,26 @@ JSON
 	[[ "$bkp_cnt" -ge 1 ]] || { echo "no se creó backup inicial" >&2; return 1; }
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 
+	# T-NUE-139 HU-03 RNF-04: el Dueño olvidó el PIN; con la frase pone uno nuevo sin cerrar el sistema.
+	grep -q 'sudo .*/scripts/restablecer-pin.sh' "$base/primer-arranque.log" || { echo "el primer arranque no dice cómo poner un PIN nuevo" >&2; return 1; }
+	local pin_nuevo="864209"
+	correr_pty 30 "$base/restablecer.log" "[
+  [\"Frase del Dueño \\\\(no se muestra\\\\):\", \"$FRASE_PRUEBA\"],
+  [\"PIN del Dueño \\\\(4 a 8 números\\\\):\", \"$pin_nuevo\"],
+  [\"Repetilo:\", \"$pin_nuevo\"]
+]" -- bash "$POS_DIR_OPT/scripts/restablecer-pin.sh"
+	grep -q 'Listo: el PIN nuevo ya funciona' "$base/restablecer.log" || { echo "no confirmó el PIN nuevo" >&2; return 1; }
+	if grep -qF -e "$FRASE_PRUEBA" -e "$pin_nuevo" "$base/restablecer.log"; then echo "mostró la frase o el PIN" >&2; return 1; fi
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	sembrar_venta_http "$POS_DIRECCION" "$pin_nuevo" >/dev/null || { echo "el PIN nuevo no sirve en la pantalla" >&2; return 1; }
+	# Por un pipe no se puede, y falla con código distinto de 0.
+	if printf '%s\n' "$FRASE_PRUEBA" | bash "$POS_DIR_OPT/scripts/restablecer-pin.sh" >"$base/pipe.log" 2>&1; then echo "aceptó la frase por un pipe" >&2; return 1; fi
+	grep -q 'desde una terminal' "$base/pipe.log" || { echo "no explicó que hace falta una terminal" >&2; return 1; }
+
 	# Empaquetado .tar.gz + .sha256
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
 	[[ -f "$base/dist/pos-0.2.0.tar.gz" && -f "$base/dist/pos-0.2.0.tar.gz.sha256" ]]
+	tar -tzf "$base/dist/pos-0.2.0.tar.gz" | grep '/scripts/restablecer-pin.sh$' >/dev/null || { echo "el paquete no trae restablecer-pin.sh" >&2; return 1; }
 	(cd "$base/dist" && sha256sum -c pos-0.2.0.tar.gz.sha256 >/dev/null)
 
 	# actualizar.sh rechaza checksum alterado sin tocar current
