@@ -258,6 +258,7 @@
   }
 
   function cancelarEdicion(): void {
+    error = null
     elegido = null
     editandoId = null
   }
@@ -429,6 +430,12 @@
     error = null
     repetido = null
     conflicto = false
+    // Un producto elegido o un cambio sin agregar no está en el borrador: guardar lo perdería (RF-65).
+    if (elegido !== null) {
+      error = editandoId !== null ? `Te falta guardar el cambio de ${elegido.nombre}.` : `Te falta agregar ${elegido.nombre}.`
+      campoCantidad?.focus()
+      return
+    }
     const p = pedidoCompra(borrador, aceptarRepetido)
     if (!p.ok) {
       error = p.error
@@ -696,7 +703,7 @@
           {/if}
           <Campo class="min-w-36 flex-1" rotulo={campos.modo === 'PACK' ? 'Costo del pack' : pesable ? 'Costo por kg' : 'Costo unitario'} unidad="$" derecha inputmode="decimal" bind:value={campos.costo} />
           <Boton type="submit" data-testid="agregar-linea" disabled={calculoPendiente}>{agregando ? 'Calculando…' : editandoId !== null ? 'Guardar cambio' : 'Agregar'}</Boton>
-          {#if editandoId !== null}<Boton variante="fantasma" data-testid="cancelar-linea" onclick={cancelarEdicion}>Cancelar</Boton>{/if}
+          <Boton variante="fantasma" data-testid="cancelar-linea" onclick={cancelarEdicion}>Cancelar</Boton>
         </div>
         {#if campos.modo === 'PACK' && unitarioPack !== null && !sumando}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>
