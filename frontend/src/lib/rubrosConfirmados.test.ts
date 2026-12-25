@@ -97,6 +97,10 @@ describe('aptitud', () => {
     const { api } = apiGrabadora({ '/api/caja/ticket/aptitud-cobro': base, '/api/rubros': new Error('x') })
     expect((await crearClienteAptitud(api).cargar()).rubros).toEqual([])
   })
+  it('trae las cuentas con el Point del ticket pasado a manual (I59)', async () => {
+    const { api } = apiGrabadora({ '/api/caja/ticket/aptitud-cobro': { ...base, point_a_mano: [7] }, '/api/rubros': [] })
+    expect((await crearClienteAptitud(api).cargar()).pointAMano).toEqual([7])
+  })
   it('doc_tipo desconocido no se descarta en silencio: corta', async () => {
     const { api } = apiGrabadora({
       '/api/caja/ticket/aptitud-cobro': { ...base, receptor_fijado: { doc_tipo: 99, doc_nro: '1', condicion_iva: 5 } },

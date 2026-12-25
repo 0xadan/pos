@@ -627,6 +627,13 @@ func (s *Servicio) CancelarTicket(ctx context.Context, motivo string) (dominio.V
 // el restante de una venta que ya tiene tramos cobrados (T-PC2-07).
 func validarCierre(v *dominio.Venta, intentos []IntentoQR, tramos []dominio.TramoCobro, fiado bool,
 	cuentas map[int64]dominio.CuentaCobro) (dominio.ResumenCobro, error) {
+	// Un Point de esta venta pasado a manual se termina a mano con su cuenta, aunque sea «solo Point» (RF-77, RN-14).
+	for _, id := range cuentasPointAMano(intentos) {
+		if c, ok := cuentas[id]; ok {
+			c.SinTarjetaManual = false
+			cuentas[id] = c
+		}
+	}
 	if v != nil && v.Estado == dominio.VentaEsperandoPago {
 		return dominio.ValidarCobroRestante(v, previosDe(intentos), tramos, fiado, cuentas)
 	}
