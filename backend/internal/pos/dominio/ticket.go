@@ -183,6 +183,7 @@ type Venta struct {
 	FacturarManual     bool
 	MotivoCancelacion  *string
 	Nota               *string // nota corta del ticket (11.1)
+	Sena               *string // para reconocerlo en espera (RF-02); no sale impresa
 	CreatedAt          time.Time
 	Items              []ItemVenta
 	UltimoItemID       *int64

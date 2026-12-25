@@ -264,6 +264,24 @@ describe('cajaApi: cierreX (X)', () => {
     ])
   })
 
+  it('RN-22 (0122): trae los cobros de cuenta anulados en el turno, por medio y cuenta', async () => {
+    const resumen = {
+      ...RESUMEN,
+      cobros_cc_anulados_efectivo_centavos: 800_000,
+      cobros_cc_anulados: [
+        { medio: 'EFECTIVO', cuenta_cobro_id: null, cuenta_nombre: null, cantidad: 1, monto_centavos: 800_000 },
+        { medio: 'TRANSFERENCIA', cuenta_cobro_id: 3, cuenta_nombre: 'Mercado Pago', cantidad: 2, monto_centavos: 500_000 },
+      ],
+    }
+    const { cliente } = fetchFalso({ estado: 200, cuerpo: { turno_id: 12, hasta: RESUMEN.hasta, resumen } })
+    const visto = await cliente.cierreX({ imprimir: false })
+    expect(visto.resumen.cobrosCcAnuladosEfectivoCentavos).toBe(800_000)
+    expect(visto.resumen.cobrosCcAnulados).toEqual([
+      { medio: 'EFECTIVO', cuentaNombre: null, cantidad: 1, montoCentavos: 800_000 },
+      { medio: 'TRANSFERENCIA', cuentaNombre: 'Mercado Pago', cantidad: 2, montoCentavos: 500_000 },
+    ])
+  })
+
   it('arqueo ciego: aunque el backend mandara un esperado, el X no lo expone', async () => {
     const { cliente } = fetchFalso({
       estado: 200,

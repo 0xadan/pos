@@ -23,10 +23,11 @@ type datosTicket struct {
 	facturar  bool
 	clienteID *int64
 	nota      *string
+	sena      *string
 	receptor  *ReceptorPedido // el documento que quedó de un cobro cancelado
 }
 
-// guardarDatosTicket deja en el ticket EnCurso la marca de factura, el cliente, la nota y el receptor de d.
+// guardarDatosTicket deja en el ticket EnCurso la marca de factura, el cliente, la nota, la seña y el receptor de d.
 func (s *Servicio) guardarDatosTicket(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, d datosTicket) error {
 	if err := v.MarcarFactura(d.facturar); err != nil {
 		return err
@@ -34,7 +35,7 @@ func (s *Servicio) guardarDatosTicket(ctx context.Context, tx db.Ejecutor, v *do
 	if err := v.AsignarCliente(d.clienteID); err != nil {
 		return err
 	}
-	v.Nota = d.nota
+	v.Nota, v.Sena = d.nota, d.sena
 	if err := s.repo.ActualizarFacturaVenta(ctx, tx, v.ID, d.facturar); err != nil {
 		return err
 	}
@@ -42,6 +43,9 @@ func (s *Servicio) guardarDatosTicket(ctx context.Context, tx db.Ejecutor, v *do
 		return err
 	}
 	if err := s.repo.ActualizarNotaVenta(ctx, tx, v.ID, d.nota); err != nil {
+		return err
+	}
+	if err := s.repo.ActualizarSenaVenta(ctx, tx, v.ID, d.sena); err != nil {
 		return err
 	}
 	return s.repo.GuardarReceptorVenta(ctx, tx, v.ID, true, d.receptor, nil)
@@ -153,6 +157,9 @@ func (s *Servicio) RestaurarItem(ctx context.Context, ventaID, itemID int64) (do
 			}
 			if v.Nota != nil {
 				d.nota = v.Nota
+			}
+			if v.Sena != nil {
+				d.sena = v.Sena
 			}
 			if err := s.guardarDatosTicket(ctx, tx, v, d); err != nil {
 				return err

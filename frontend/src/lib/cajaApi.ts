@@ -75,6 +75,15 @@ export interface ConciliacionLote {
   conciliado: boolean
 }
 
+/** Cobros de cuenta de un medio y una cuenta anulados en el turno; el monto, en positivo. */
+export interface CobrosAnulados {
+  medio: string
+  /** null: efectivo. */
+  cuentaNombre: string | null
+  cantidad: number
+  montoCentavos: number
+}
+
 export interface ResumenTurnoCaja {
   turnoId: number
   apertura: string
@@ -87,6 +96,9 @@ export interface ResumenTurnoCaja {
   lotesTarjeta?: LoteTarjetaEsperado[]
   ventasDetalle?: VentaDetalle[]
   cobrosCcEfectivoCentavos: number
+  /** Cobros de cuenta en efectivo anulados en el turno, en positivo: restan (RN-22, ADR 0126). */
+  cobrosCcAnuladosEfectivoCentavos?: number
+  cobrosCcAnulados?: CobrosAnulados[]
   ingresosCentavos: number
   retirosCentavos: number
   pagosProveedorCentavos: number
@@ -237,6 +249,18 @@ function mapearResumen(v: unknown): ResumenTurnoCaja {
     gastosCentavos: entero(r.gastos_centavos),
     devolucionesEfectivoCentavos: entero(r.devoluciones_efectivo_centavos),
     movimientos: lista(r.movimientos).map(mapearMovimiento),
+  }
+  if (r.cobros_cc_anulados_efectivo_centavos !== undefined) out.cobrosCcAnuladosEfectivoCentavos = entero(r.cobros_cc_anulados_efectivo_centavos, 0)
+  if (r.cobros_cc_anulados !== undefined) {
+    out.cobrosCcAnulados = lista(r.cobros_cc_anulados).map((x) => {
+      const o = objeto(x)
+      return {
+        medio: texto(o.medio),
+        cuentaNombre: textoONulo(o.cuenta_nombre ?? null),
+        cantidad: entero(o.cantidad, 1),
+        montoCentavos: entero(o.monto_centavos, 0),
+      }
+    })
   }
   if (r.ventas_por_cuenta !== undefined) {
     out.ventasPorCuenta = lista(r.ventas_por_cuenta).map((x) => {

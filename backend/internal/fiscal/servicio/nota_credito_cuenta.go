@@ -3,7 +3,6 @@ package servicio
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -153,6 +152,8 @@ type PedidoFacturaDeNuevo struct {
 	Receptor *dominio.Receptor // nil = el de la última «C»
 	// RubroConfirmado: el Dueño vio el aviso de que el CUIT elegido no factura algún rubro de la venta (RN-16).
 	RubroConfirmado bool
+	// PagoID: se rehace la factura anulada de ese pago digital de la venta (ADR 0124); 0 = la «C».
+	PagoID int64
 }
 
 // CuitDeNuevo es un CUIT con el que puede salir la factura y los rubros de la venta que no factura.
@@ -161,13 +162,21 @@ type CuitDeNuevo struct {
 	RubrosFaltan      []string
 }
 
-// OpcionesFacturaDeNuevo es lo que se muestra antes de volver a facturar: cómo saldría sin corregir nada (el documento
-// va enmascarado) y los CUIT que se pueden elegir.
-type OpcionesFacturaDeNuevo struct {
+// OpcionDeNuevo es una factura anulada que se puede rehacer: cómo saldría sin corregir nada (el documento va enmascarado).
+type OpcionDeNuevo struct {
+	PagoID        int64  // 0 = la «C» de efectivo o fiado
+	Medio, Cuenta string // del pago digital
 	MontoCentavos dinero.Centavos
 	CUIT          string
 	Receptor      ReceptorEnmascarado
-	Cuits         []CuitDeNuevo
+	// Cuits son los que se pueden elegir; un pago digital sale siempre con el de su cuenta y no trae ninguno (RN-16).
+	Cuits []CuitDeNuevo
+}
+
+// OpcionesFacturaDeNuevo es lo que se muestra antes de volver a facturar: la primera de Facturas y todas, la «C» adelante.
+type OpcionesFacturaDeNuevo struct {
+	OpcionDeNuevo
+	Facturas []OpcionDeNuevo
 }
 
 // OpcionesFacturaDeNuevo solo lee.
@@ -175,15 +184,21 @@ func (s *Servicio) OpcionesFacturaDeNuevo(ctx context.Context, ventaID int64) (O
 	var out OpcionesFacturaDeNuevo
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		r, err := s.leerRefacturable(ctx, q, ventaID)
-		if err != nil {
+		if err != nil && !errors.Is(err, errNadaAnulado) {
 			return err
 		}
+		pagos, errPagos := s.opcionesDePagos(ctx, q, ventaID)
 		if r.MontoCentavos <= 0 {
-			return errNadaAnulado
+			if errPagos != nil {
+				return errPagos
+			}
+			out = OpcionesFacturaDeNuevo{OpcionDeNuevo: pagos[0], Facturas: pagos}
+			return nil
 		}
-		u := r.Ultima
-		out = OpcionesFacturaDeNuevo{MontoCentavos: r.MontoCentavos, CUIT: u.CUIT, Receptor: ReceptorEnmascarado{DocTipo: u.DocTipo,
-			DocNroEnmascarado: dominio.EnmascararDocumento(fmt.Sprint(u.DocNro)), CondicionIVA: u.CondicionIVAReceptor}}
+		if _, ok := errors.AsType[*dominio.Error](errPagos); errPagos != nil && !ok {
+			return errPagos
+		}
+		out.OpcionDeNuevo = opcionDe(r)
 		aptos, err := s.CuitsParaFacturar(ctx, q)
 		if err != nil {
 			return err
@@ -195,6 +210,7 @@ func (s *Servicio) OpcionesFacturaDeNuevo(ctx context.Context, ventaID int64) (O
 			}
 			out.Cuits = append(out.Cuits, CuitDeNuevo{CUIT: a.CUIT, RazonSocial: a.RazonSocial, RubrosFaltan: faltan})
 		}
+		out.Facturas = append([]OpcionDeNuevo{out.OpcionDeNuevo}, pagos...)
 		return nil
 	})
 	return out, err
@@ -216,15 +232,12 @@ func (s *Servicio) leerRefacturable(ctx context.Context, q db.Ejecutor, ventaID 
 // armarCDeNuevo aplica las correcciones del pedido sobre la última «C» y las valida: el receptor y el tope como en
 // Reenviar (RN-09), y un CUIT distinto como al cobrar con «C» (RN-16).
 func (s *Servicio) armarCDeNuevo(ctx context.Context, q db.Ejecutor, r Refacturable, p PedidoFacturaDeNuevo) (c dominio.Comprobante, confirmoRubro bool, err error) {
-	c = r.Ultima
-	if err := s.validarReceptorReenvio(ctx, q, c, p.Receptor); err != nil {
+	if p.PagoID != 0 {
+		c, err = s.armarPagoDeNuevo(ctx, q, r, p)
 		return c, false, err
 	}
-	if p.Receptor != nil {
-		if c.DocNro, err = strconv.ParseInt(p.Receptor.DocNro, 10, 64); err != nil {
-			return c, false, err
-		}
-		c.DocTipo, c.CondicionIVAReceptor = p.Receptor.DocTipo, p.Receptor.CondicionIVA
+	if c, err = s.conReceptor(ctx, q, r.Ultima, p.Receptor); err != nil {
+		return c, false, err
 	}
 	if p.CUIT == "" || p.CUIT == c.CUIT {
 		return c, false, nil
@@ -247,14 +260,33 @@ func (s *Servicio) armarCDeNuevo(ctx context.Context, q db.Ejecutor, r Refactura
 	return c, len(faltan) > 0, nil
 }
 
-// FacturarDeNuevoVenta saca otra «C» por lo que se anuló con Nota de Crédito y todavía no se volvió a facturar. No
-// mueve plata. Repetirlo devuelve la que ya salió.
+// conReceptor valida el receptor corregido (nil = el que ya tiene c) y lo pone en c.
+func (s *Servicio) conReceptor(ctx context.Context, q db.Ejecutor, c dominio.Comprobante, r *dominio.Receptor) (dominio.Comprobante, error) {
+	if err := s.validarReceptorReenvio(ctx, q, c, r); err != nil || r == nil {
+		return c, err
+	}
+	nro, err := strconv.ParseInt(r.DocNro, 10, 64)
+	if err != nil {
+		return c, err
+	}
+	c.DocTipo, c.DocNro, c.CondicionIVAReceptor = r.DocTipo, nro, r.CondicionIVA
+	return c, nil
+}
+
+// FacturarDeNuevoVenta saca otra factura por lo que se anuló con Nota de Crédito y todavía no se volvió a facturar: la
+// «C» o, con PagoID, la de ese pago digital. No mueve plata. Repetirlo devuelve la que ya salió.
 func (s *Servicio) FacturarDeNuevoVenta(ctx context.Context, ventaID int64, p PedidoFacturaDeNuevo) (FacturaDeNuevo, error) {
 	if s.pub == nil {
 		return FacturaDeNuevo{}, errors.New("fiscal: publicador de outbox sin configurar para las facturas")
 	}
+	leer := s.leerRefacturable
+	if p.PagoID != 0 {
+		leer = func(ctx context.Context, q db.Ejecutor, ventaID int64) (Refacturable, error) {
+			return s.leerPagoRefacturable(ctx, q, ventaID, p.PagoID)
+		}
+	}
 	evaluar := func(q db.Ejecutor) (Refacturable, dominio.Comprobante, bool, error) {
-		r, err := s.leerRefacturable(ctx, q, ventaID)
+		r, err := leer(ctx, q, ventaID)
 		if err != nil || r.MontoCentavos <= 0 {
 			return r, dominio.Comprobante{}, false, err
 		}
@@ -297,10 +329,14 @@ func (s *Servicio) FacturarDeNuevoVenta(ctx context.Context, ventaID int64, p Pe
 				return err
 			}
 		}
-		return s.auditarComprobante(ctx, tx, AccionFacturaDeNuevo, op, dueno, disp.ID, id, map[string]any{
+		detalle := map[string]any{
 			"venta_id": ventaID, "monto_centavos": int64(r.MontoCentavos), "cuit": c.CUIT,
 			"corrigio_receptor": p.Receptor != nil, "cambio_cuit": c.CUIT != r.Ultima.CUIT,
-		})
+		}
+		if p.PagoID != 0 {
+			detalle["pago_id"] = p.PagoID
+		}
+		return s.auditarComprobante(ctx, tx, AccionFacturaDeNuevo, op, dueno, disp.ID, id, detalle)
 	})
 	if err != nil {
 		return FacturaDeNuevo{}, err

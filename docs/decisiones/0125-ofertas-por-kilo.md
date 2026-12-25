@@ -26,6 +26,6 @@ Opción C.
 8. **«Necesitás vender»** se redondea al gramo en una oferta por kilo y a la unidad en las demás.
 
 ## Consecuencias
-- Migración que agrega `por_importe` (0 en lo anterior; no cambia después de guardada).
+- Migración 0120, que agrega `por_importe` (0 en lo anterior; no cambia después de guardada).
 - Una línea por importe de un producto que no tiene oferta por kilo pero sí venta cruzada recibe el descuento de la cruzada, como hasta ahora.
 - Los precios de oferta se calculan al consultar: una pantalla que guarda el panel tiene que volver a pedirlo para ver una oferta que empieza o termina.

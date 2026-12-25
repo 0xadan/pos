@@ -5,7 +5,7 @@
   import { onMount } from 'svelte'
   import type { Cliente, ClienteClientesApi, FacturaCobroCC, MovimientoCC } from '../../lib/clientesApi'
   import type { FacturaNC } from '../../lib/comprobantesApi'
-  import { MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
+  import { MENSAJE_SIN_TURNO_ANULAR, MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
   import { diaMes, fechaHoraCorta, mesAnio, textoDocumento, textoMovimiento } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
   import { ErrorApi } from '../../lib/api'
@@ -22,7 +22,9 @@
   import Ventana from '../base/Ventana.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import VentanaNotaCreditoVenta from '../consultar/VentanaNotaCreditoVenta.svelte'
+  import ModalAnularCobro from './ModalAnularCobro.svelte'
   import ModalCliente from './ModalCliente.svelte'
+  import ModalCorregirDeuda from './ModalCorregirDeuda.svelte'
   import ModalCobroCuenta from './ModalCobroCuenta.svelte'
   import ModalEnviarSaldo from './ModalEnviarSaldo.svelte'
   import { mensajeError } from './errores'
@@ -52,11 +54,19 @@
   let cobrando = $state(false)
   /** La factura de un cobro de cuenta a la que se le hace la nota de crédito (RF-38, ADR 0109). */
   let notaDe = $state<FacturaNC | null>(null)
-  let avisoNota = $state<string | null>(null)
+  /** «Nota de crédito pedida…», «Deuda inicial corregida…». */
+  let avisoListo = $state<string | null>(null)
+  let corrigiendo = $state(false)
+  /** El cobro que se está anulando (ADR 0126). */
+  let anulando = $state.raw<MovimientoCC | null>(null)
+  /** El cobro anulado que se carga de nuevo. */
+  let deNuevo = $state.raw<{ montoCentavos: number; aOtro: boolean } | null>(null)
+  /** Cuánto de la deuda inicial ya se pagó; null mientras no llega la cuenta. */
+  let deudaPagada = $state<number | null>(null)
 
   function abrirNota(f: FacturaCobroCC): void {
     if (f.comprobanteId === null) return
-    avisoNota = null
+    avisoListo = null
     notaDe = { id: f.comprobanteId, puntoVenta: f.puntoVenta ?? 0, numero: f.numero, montoCentavos: f.montoCentavos, saldoCentavos: null, ncConCaeCentavos: 0, medio: null }
   }
   let avisoTurno = $state<string | null>(null)
@@ -67,7 +77,7 @@
   const sinTurno = $derived(turno.estado.carga === 'sin_turno')
   const debe = $derived(cliente !== null && cliente.saldoCentavos > 0)
   const conTelefono = $derived(cliente !== null && normalizarTelefonoAR(cliente.telefono) !== null)
-  const saldoInicial = $derived(movimientos.find((m) => m.tipo === 'SALDO_INICIAL')?.montoCentavos ?? 0)
+  const deudaInicial = $derived(cliente?.deudaInicialCentavos ?? 0)
   let visibles = $state(9)
   let enviando = $state(false)
   let confirmandoBaja = $state(false)
@@ -151,6 +161,7 @@
       cliente = c
       movimientos = r.movimientos
       ultimoPagoServidor = r.ultimoPago ?? null
+      deudaPagada = r.deudaInicialPagadaCentavos ?? 0
       error = null
       noExiste = false
     } catch (e) {
@@ -163,19 +174,35 @@
 
   /** «Cobrar»: abre el mismo modal de la caja (Alt+W) con este cliente; sin turno avisa y no abre (RF-21, RN-22). */
   async function abrirCobro(): Promise<void> {
-    if (turno.estado.carga === 'cargando') return
-    // Otra pantalla pudo cerrar el turno desde que se abrió la ficha: se relee antes de abrir el cobro.
-    await turno.cargar()
-    if (turno.estado.carga === 'error') {
-      avisoTurno = 'No se pudo consultar el turno. Probá de nuevo.'
-      return
-    }
+    if (!(await leerTurno())) return
     if (!turnoAbierto) {
       avisoTurno = MENSAJE_SIN_TURNO_COBRO
       return
     }
     avisoTurno = null
+    deNuevo = null
     cobrando = true
+  }
+
+  /** Otra pantalla pudo cerrar el turno desde que se abrió la ficha: se relee antes de tocar la caja. */
+  async function leerTurno(): Promise<boolean> {
+    if (turno.estado.carga === 'cargando') return false
+    await turno.cargar()
+    if (turno.estado.carga !== 'error') return true
+    avisoTurno = 'No se pudo consultar el turno. Probá de nuevo.'
+    return false
+  }
+
+  /** «Anular» un cobro: el descuento va al turno abierto; sin turno avisa y no abre (RF-21, RN-22, ADR 0126). */
+  async function abrirAnular(m: MovimientoCC): Promise<void> {
+    if (!(await leerTurno())) return
+    if (!turnoAbierto) {
+      avisoTurno = MENSAJE_SIN_TURNO_ANULAR
+      return
+    }
+    avisoTurno = null
+    avisoListo = null
+    anulando = m
   }
 
   // El modal sigue abierto con el resultado (T-PC6-15); «Cerrar» lo cierra. La cuenta se relee ya.
@@ -250,19 +277,19 @@
           testid="aviso-de-baja"
           class="shrink-0"
         />
-      {:else if cliente && debe && (sinTurno || avisoTurno)}
+      {:else if cliente && ((debe && sinTurno) || avisoTurno)}
         <Aviso
           tipo="atencion"
           titulo={avisoTurno ?? MENSAJE_SIN_TURNO_COBRO}
-          texto={avisoTurno && !sinTurno ? undefined : 'Con la caja cerrada no se puede cobrar una deuda.'}
+          texto={avisoTurno && !sinTurno ? undefined : avisoTurno === MENSAJE_SIN_TURNO_ANULAR ? 'El descuento va a la caja abierta.' : 'Con la caja cerrada no se puede cobrar una deuda.'}
           accion={{ texto: 'Ir a la caja', href: '#/' }}
           testid="aviso-sin-turno"
           class="shrink-0"
         />
       {/if}
 
-      {#if avisoNota}
-        <Aviso tipo="listo" titulo={avisoNota} rol="status" onCerrar={() => (avisoNota = null)} class="shrink-0" />
+      {#if avisoListo}
+        <Aviso tipo="listo" titulo={avisoListo} rol="status" onCerrar={() => (avisoListo = null)} class="shrink-0" />
       {/if}
 
       {#if cliente}
@@ -298,21 +325,30 @@
               {#each movimientos.slice(0, visibles) as m (m.id)}
                 <div role="row" class="flex min-h-9 items-center gap-2.5 border-b border-linea-renglon px-3" data-testid="movimiento-fila">
                   <span role="cell" class="w-25 shrink-0 max-[1535px]:w-19 truncate">{fechaHoraCorta(m.fechaHora)}</span>
-                  <span role="cell" class="min-w-0 flex-1 {m.factura?.estado === 'emitida' ? '' : 'truncate'}">
-                    {#if m.tipo === 'PAGO' && m.factura?.estado === 'emitida' && m.factura.comprobanteId !== null}
-                      <span class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1">
-                        <Estado tono="listo" texto={textoMovimiento(m)} class="max-w-full min-w-0" />
-                        <Boton tamano="chico" class="h-7! shrink-0" data-testid="nc-cobro-cuenta" onclick={() => m.factura && abrirNota(m.factura)}>Nota de crédito</Boton>
+                  <span role="cell" class="min-w-0 flex-1 {m.tipo === 'PAGO' ? '' : m.correccionDeudaInicial || m.anulacion ? 'py-1 wrap-anywhere' : 'truncate'}">
+                    {#if m.tipo === 'PAGO' && m.anulacion}
+                      <span class="flex min-w-0 items-center gap-2">
+                        <Estado tono="apagado" texto="Anulado" class="shrink-0" />
+                        <s class="min-w-0 truncate text-tinta-suave">{textoMovimiento(m)}</s>
                       </span>
                     {:else if m.tipo === 'PAGO'}
-                      <Estado tono="listo" texto={textoMovimiento(m)} class="max-w-full" />
+                      <span class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1">
+                        <Estado tono="listo" texto={textoMovimiento(m)} class="max-w-full min-w-0" />
+                        {#if m.factura?.estado === 'emitida' && m.factura.comprobanteId !== null}
+                          <Boton tamano="chico" class="h-7! shrink-0" data-testid="nc-cobro-cuenta" onclick={() => m.factura && abrirNota(m.factura)}>Nota de crédito</Boton>
+                        {/if}
+                        <!-- De baja no se anula: primero se reactiva. -->
+                        {#if cliente.activo && m.pagoId != null}
+                          <Boton variante="peligro" tamano="chico" class="h-7! shrink-0" aria-label="Anular el cobro de {formatearPantalla(Math.abs(m.montoCentavos))} del {diaMes(m.fechaHora)}" data-testid="anular-cobro" onclick={() => void abrirAnular(m)}>Anular</Boton>
+                        {/if}
+                      </span>
                     {:else if m.tipo === 'AJUSTE' && m.montoCentavos < 0 && m.ventaId !== null}
                       <Estado tono="info" texto={textoMovimiento(m)} class="max-w-full" />
                     {:else}
                       {textoMovimiento(m)}
                     {/if}
                   </span>
-                  <b role="cell" class="w-22.5 shrink-0 text-right max-[1535px]:w-17 {m.montoCentavos < 0 ? 'text-listo' : ''}">{m.montoCentavos < 0 ? '−' : '+'}{formatearPantalla(Math.abs(m.montoCentavos))}</b>
+                  <b role="cell" class="w-22.5 shrink-0 text-right max-[1535px]:w-17 {m.tipo === 'PAGO' && m.anulacion ? 'text-tinta-suave line-through' : m.montoCentavos < 0 ? 'text-listo' : ''}">{m.montoCentavos < 0 ? '−' : '+'}{formatearPantalla(Math.abs(m.montoCentavos))}</b>
                   <span role="cell" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">{m.saldoDespuesCentavos === undefined ? '' : formatearPantalla(m.saldoDespuesCentavos)}</span>
                 </div>
               {:else}
@@ -333,6 +369,17 @@
                     <b>{valor}</b>
                   </div>
                 {/each}
+                <div class="flex min-h-7.5 flex-wrap items-center justify-end gap-x-2 gap-y-1 px-2.5 py-1" data-testid="dato-deuda-inicial">
+                  <span class="flex-1 whitespace-nowrap">Deuda inicial</span>
+                  <b>{deudaInicial > 0 ? formatearPantalla(deudaInicial) : 'No tenía'}</b>
+                  <!-- De baja no se corrige: primero se reactiva. -->
+                  {#if cliente.activo}
+                    <Boton tamano="chico" class="h-7!" disabled={deudaPagada === null} aria-label="Corregir la deuda inicial" data-testid="corregir-deuda-inicial" onclick={() => {
+                      avisoListo = null
+                      corrigiendo = true
+                    }}>Corregir</Boton>
+                  {/if}
+                </div>
               </div>
             </BloqueFicha>
             <span class="flex-1"></span>
@@ -355,13 +402,52 @@
     {clientesApi}
     {plazoGeneralDias}
     {fiadoHabilitado}
-    saldoInicialCentavos={saldoInicial}
     alGuardar={() => {
       editando = false
       void cargar()
       alCambiar()
     }}
     alCerrar={() => (editando = false)}
+  />
+{/if}
+{#if corrigiendo && cliente}
+  <ModalCorregirDeuda
+    {cliente}
+    {clientesApi}
+    {fiadoHabilitado}
+    pagadaCentavos={deudaPagada ?? 0}
+    alReleer={async () => {
+      await cargar()
+      alCambiar()
+    }}
+    alCorregir={(nueva) => {
+      corrigiendo = false
+      avisoListo = nueva > 0 ? `Deuda inicial corregida: ahora figura ${formatearPantalla(nueva)}.` : 'Deuda inicial corregida: ahora no figura ninguna.'
+      void cargar()
+      alCambiar()
+    }}
+    alCerrar={() => (corrigiendo = false)}
+  />
+{/if}
+{#if anulando && cliente}
+  <ModalAnularCobro
+    {cliente}
+    cobro={anulando}
+    {clientesApi}
+    alReleer={async () => {
+      await cargar()
+      alCambiar()
+    }}
+    alHacerNota={(f) => {
+      anulando = null
+      abrirNota(f)
+    }}
+    alCobrarDeNuevo={(montoCentavos, aOtro) => {
+      anulando = null
+      deNuevo = { montoCentavos, aOtro }
+      cobrando = true
+    }}
+    alCerrar={() => (anulando = null)}
   />
 {/if}
 {#if confirmandoBaja && cliente}
@@ -392,7 +478,7 @@
     facturas={[notaDe]}
     onListo={(m) => {
       notaDe = null
-      avisoNota = m > 0 ? `Nota de crédito pedida por ${formatearPantalla(m)}.` : 'Nota de crédito pedida.'
+      avisoListo = m > 0 ? `Nota de crédito pedida por ${formatearPantalla(m)}.` : 'Nota de crédito pedida.'
       void cargar()
       alCambiar()
     }}
@@ -405,6 +491,7 @@
 {#if cobrando && cliente}
   <ModalCobroCuenta
     {cliente}
+    {deNuevo}
     {alCobrar}
     alCerrar={() => (cobrando = false)}
     alVerCuenta={() => {

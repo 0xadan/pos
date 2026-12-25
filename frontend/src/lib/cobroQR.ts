@@ -53,6 +53,8 @@ export interface CobroQR {
   recargoCentavos: number
   requiereAccion: boolean
   cancelacionPendiente: boolean
+  /** Rechazado porque Mercado Pago no tomó la orden en esas cuotas: nadie pasó la tarjeta (CU-05). */
+  cuotasRechazadas?: boolean
   /** Tramo de un cobro mixto: aprobado, pero la venta sigue abierta por `restanteCentavos`. */
   parcial?: boolean
   restanteCentavos?: number
@@ -69,6 +71,14 @@ export interface PagoSinCobrar {
 /** Queda guardado en el backend hasta el «Entendido». */
 export interface PagoSinVenta extends PagoSinCobrar {
   intentoId: number
+}
+
+/** Cobro con Point pagado en otras cuotas que las elegidas (RF-53, CP-85). Guardado en el backend hasta cerrarlo. */
+export interface AvisoCuotas {
+  intentoId: number
+  ventaId: number
+  mensaje: string
+  detalle: string
 }
 
 export interface PedidoQR {
@@ -94,6 +104,7 @@ export interface LecturaQR {
   pagosSinCobrar: PagoSinCobrar[]
   pagosSinVenta: PagoSinVenta[]
   ultimoFallido: CobroQR | null
+  avisosCuotas?: AvisoCuotas[]
 }
 
 export type BotonQR = 'cancelar' | 'verificar' | 'manual' | 'otro' | 'volver'
@@ -102,6 +113,7 @@ export interface EstadoQR {
   cobro: CobroQR | null
   pagados: PagoSinCobrar[]
   sinVenta: PagoSinVenta[]
+  avisosCuotas: AvisoCuotas[]
 }
 
 function camposFiscales(p: { receptor?: ReceptorCobro; rubrosConfirmados?: number[] }): Objeto {
@@ -160,6 +172,7 @@ function cobroDeJSON(o: Objeto): CobroQR {
       typeof o.recargo_centavos === 'number' && Number.isFinite(o.recargo_centavos) ? o.recargo_centavos : 0,
     requiereAccion: o.requiere_accion === true,
     cancelacionPendiente: o.cancelacion_pendiente === true,
+    ...(o.cuotas_rechazadas === true ? { cuotasRechazadas: true } : {}),
     parcial: o.parcial === true,
     restanteCentavos:
       typeof o.restante_centavos === 'number' && Number.isSafeInteger(o.restante_centavos) ? o.restante_centavos : 0,
@@ -178,6 +191,15 @@ function pagadoDeJSON(o: Objeto): PagoSinCobrar {
 
 function sinVentaDeJSON(o: Objeto): PagoSinVenta {
   return { ...pagadoDeJSON(o), intentoId: Number(o.intento_id) }
+}
+
+function cuotasDeJSON(o: Objeto): AvisoCuotas {
+  return {
+    intentoId: Number(o.intento_id),
+    ventaId: Number(o.venta_id),
+    mensaje: String(o.mensaje),
+    detalle: String(o.detalle ?? ''),
+  }
 }
 
 export function crearClienteCobroQR(api: Api) {
@@ -204,12 +226,14 @@ export function crearClienteCobroQR(api: Api) {
         pagos_sin_cobrar?: Objeto[]
         pagos_sin_venta?: Objeto[]
         ultimo_fallido?: Objeto | null
+        avisos_cuotas?: Objeto[]
       }>('GET', RUTA)
       return {
         pagosSinVenta: (r.pagos_sin_venta ?? []).map(sinVentaDeJSON),
         ultimoFallido: r.ultimo_fallido ? cobroDeJSON(r.ultimo_fallido) : null,
         cobro: r.cobro ? cobroDeJSON(r.cobro) : null,
         pagosSinCobrar: (r.pagos_sin_cobrar ?? []).map(pagadoDeJSON),
+        avisosCuotas: r.avisos_cuotas?.map(cuotasDeJSON),
       }
     },
     iniciar(p: PedidoQR): Promise<CobroQR> {
@@ -403,7 +427,7 @@ export function botonesDe(c: CobroQR): BotonQR[] {
 }
 
 export function estadoInicialQR(): EstadoQR {
-  return { cobro: null, pagados: [], sinVenta: [] }
+  return { cobro: null, pagados: [], sinVenta: [], avisosCuotas: [] }
 }
 
 /** Una respuesta atrasada no pisa un intento más nuevo ni un resultado final. */
@@ -418,7 +442,7 @@ export function alRespuesta(e: EstadoQR, cobro: CobroQR): EstadoQR {
 }
 
 export function alLeer(e: EstadoQR, r: LecturaQR): EstadoQR {
-  const base = { ...e, pagados: r.pagosSinCobrar, sinVenta: r.pagosSinVenta }
+  const base = { ...e, pagados: r.pagosSinCobrar, sinVenta: r.pagosSinVenta, avisosCuotas: r.avisosCuotas ?? [] }
   if (r.cobro !== null) return alRespuesta(base, r.cobro)
   const c = e.cobro
   if (c === null) return base
@@ -473,11 +497,16 @@ export function alMensajeQR(e: EstadoQR, m: MensajeWS): { estado: EstadoQR; apro
       aprobado: false,
     }
   }
+  if (m.tipo === 'cobro_point_cuotas') {
+    const a = cuotasDeJSON(datos)
+    return { estado: { ...e, avisosCuotas: [...e.avisosCuotas.filter((x) => x.intentoId !== a.intentoId), a] }, aprobado: false }
+  }
   return sin
 }
 
-export function alEntendido(e: EstadoQR, sinVenta: PagoSinVenta[]): EstadoQR {
-  return { ...e, sinVenta }
+/** Se cerró el aviso de `intentoId`: `sinVenta` es lo que queda en el servidor. */
+export function alEntendido(e: EstadoQR, sinVenta: PagoSinVenta[], intentoId?: number): EstadoQR {
+  return { ...e, sinVenta, avisosCuotas: e.avisosCuotas.filter((a) => a.intentoId !== intentoId) }
 }
 
 /** Anota en `vistos` los avisos y dice si había alguno sin anotar (para el sonido). */
@@ -499,6 +528,11 @@ export function mensajeEspera(c: CobroQR, ahoraMs: number = Date.now()): string 
     return `Volvemos a revisar en ${s} ${s === 1 ? 'segundo' : 'segundos'}.`
   }
   return c.mensaje || (c.sinConexion && !c.revisarPago ? 'Mercado Pago no responde.' : '')
+}
+
+/** En la espera del Point, qué tiene que marcar la terminal (CU-05). */
+export function textoCuotasPoint(cuotas: number): string {
+  return `Tiene que ser en ${cuotas} ${cuotas === 1 ? 'cuota' : 'cuotas'}`
 }
 
 export function textoVentaCobrada(numeroTicket: number | null): string {

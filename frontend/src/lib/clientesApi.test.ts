@@ -474,3 +474,76 @@ describe('clientesApi.registrarPago: clave_solicitud', () => {
     expect((await capturar(api.registrarPago(7, { claveSolicitud: 'x'.repeat(100), montoCentavos: 0 }))).codigo).toBe('datos_invalidos')
   })
 })
+
+// RF-21, RN-21, CP-81 (propuesta 0123, ADR 0120).
+describe('corregir la deuda inicial', () => {
+  const MOVIMIENTO = { id: 9, cliente_id: 7, venta_id: null, turno_id: null, usuario_id: 1, tipo: 'AJUSTE', monto_centavos: -4_500_000, facturado: false, nota: 'Error', fecha_hora: '2026-12-02T00:30:00.000Z', created_at: '2026-12-02T00:30:00.000Z' }
+  const PEDIDO = { anteriorCentavos: 5_000_000, nuevaCentavos: 500_000, motivo: 'Error', claveSolicitud: 'clave-1', pin: '1234' }
+
+  it('manda el cuerpo del contrato y devuelve la ficha', async () => {
+    const f = fetchFalso(respuesta(201, { cliente: { ...CLIENTE_JSON, deuda_inicial_centavos: 500_000 }, movimiento: MOVIMIENTO, saldo_anterior_centavos: 6_000_000, saldo_actual_centavos: 1_500_000 }))
+    const c = await clientesApi(f).corregirDeudaInicial(7, PEDIDO)
+    expect(c.deudaInicialCentavos).toBe(500_000)
+    expect(f.mock.calls[0][0]).toBe('/api/clientes/7/deuda-inicial')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ anterior_centavos: 5_000_000, nueva_centavos: 500_000, motivo: 'Error', clave_solicitud: 'clave-1', pin: '1234' })
+  })
+  it('sin respuesta no reintenta solo', async () => {
+    const f = fetchFalso(new TypeError('sin red'))
+    await expect(clientesApi(f).corregirDeudaInicial(7, PEDIDO)).rejects.toMatchObject({ codigo: 'sin_conexion' })
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+  it('sin clave no sale', async () => {
+    const f = fetchFalso()
+    await expect(clientesApi(f).corregirDeudaInicial(7, { ...PEDIDO, claveSolicitud: '' })).rejects.toBeInstanceOf(ErrorApi)
+    expect(f).not.toHaveBeenCalled()
+  })
+  it('la cuenta trae cuánto se pagó de la deuda inicial y qué ajuste es una corrección', async () => {
+    const f = fetchFalso(
+      respuesta(200, { cliente: CLIENTE_JSON, movimientos: [{ ...MOVIMIENTO, correccion_deuda_inicial: { anterior_centavos: 5_000_000, nueva_centavos: 500_000 } }, { ...MOVIMIENTO, id: 8, correccion_deuda_inicial: null }], deuda_inicial_pagada_centavos: 100_000 }),
+    )
+    const r = await clientesApi(f).listarMovimientos(7)
+    expect(r.deudaInicialPagadaCentavos).toBe(100_000)
+    expect(r.movimientos[0].correccionDeudaInicial).toEqual({ anteriorCentavos: 5_000_000, nuevaCentavos: 500_000 })
+    expect(r.movimientos[1].correccionDeudaInicial).toBeNull()
+  })
+})
+
+// RF-21, RN-21, CP-80 (propuesta 0122, ADR 0126).
+describe('anular un cobro de cuenta', () => {
+  const MOVIMIENTO = { id: 9, cliente_id: 7, venta_id: null, turno_id: null, usuario_id: 1, tipo: 'AJUSTE', monto_centavos: 800_000, facturado: false, nota: null, fecha_hora: '2026-12-25T15:00:00.000Z', created_at: '2026-12-25T15:00:00.000Z' }
+  const ANULACION = { id: 1, pago_id: 31, movimiento_id: 9, turno_id: 4, monto_centavos: 800_000, motivo: 'Cliente equivocado', usuario_nombre: 'Marta', autorizo_nombre: 'Dueño', fecha_hora: '2026-12-25T15:00:00.000Z', cobro_fecha_hora: '2026-12-24T15:00:00.000Z' }
+  const PEDIDO = { motivo: 'Cliente equivocado', claveSolicitud: 'clave-1', pin: '1234' }
+
+  it('manda el cuerpo del contrato y devuelve la ficha y los saldos', async () => {
+    const f = fetchFalso(respuesta(201, { cliente: { ...CLIENTE_JSON, saldo_centavos: 2_000_000 }, movimiento: MOVIMIENTO, pago: {}, anulacion: ANULACION, saldo_anterior_centavos: 1_200_000, saldo_actual_centavos: 2_000_000, otro_turno: true }))
+    const r = await clientesApi(f).anularCobroCC(7, 31, PEDIDO)
+    expect(r).toMatchObject({ saldoActualCentavos: 2_000_000, montoCentavos: 800_000, otroTurno: true })
+    expect(r.cliente.saldoCentavos).toBe(2_000_000)
+    expect(f.mock.calls[0][0]).toBe('/api/clientes/7/pagos/31/anular')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ motivo: 'Cliente equivocado', clave_solicitud: 'clave-1', pin: '1234' })
+  })
+  it('sin respuesta no reintenta solo y sin clave no sale', async () => {
+    const f = fetchFalso(new TypeError('sin red'))
+    await expect(clientesApi(f).anularCobroCC(7, 31, PEDIDO)).rejects.toMatchObject({ codigo: 'sin_conexion' })
+    expect(f).toHaveBeenCalledTimes(1)
+    await expect(clientesApi(f).anularCobroCC(7, 31, { ...PEDIDO, claveSolicitud: '' })).rejects.toBeInstanceOf(ErrorApi)
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+  it('la cuenta trae qué cobro está anulado, qué lo frena y si era de otro turno', async () => {
+    const f = fetchFalso(
+      respuesta(200, {
+        cliente: CLIENTE_JSON,
+        movimientos: [
+          { ...MOVIMIENTO, anulacion: ANULACION, bloqueo_anulacion: null, turno_cerrado: false },
+          { ...MOVIMIENTO, id: 8, anulacion: null, bloqueo_anulacion: 'requiere_nota_credito', turno_cerrado: true },
+        ],
+      }),
+    )
+    const r = await clientesApi(f).listarMovimientos(7)
+    expect(r.movimientos[0].anulacion).toEqual({ pagoId: 31, montoCentavos: 800_000, motivo: 'Cliente equivocado', usuarioNombre: 'Marta', autorizoNombre: 'Dueño', fechaHora: '2026-12-25T15:00:00.000Z', cobroFechaHora: '2026-12-24T15:00:00.000Z' })
+    expect(r.movimientos[0].bloqueoAnulacion).toBeNull()
+    expect(r.movimientos[1]).toMatchObject({ anulacion: null, bloqueoAnulacion: 'requiere_nota_credito', turnoCerrado: true })
+  })
+})

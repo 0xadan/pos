@@ -14,5 +14,7 @@
 - El motivo de la NC enmascara los números de documento antes de guardarse.
 - Migraciones 0103 y 0110.
 
+- La factura de un pago digital se vuelve a hacer por la misma ruta, con `pago_id` (ADR 0124).
+
 ## Límite
 Una NC **parcial** de la factura de un cobro de cuenta no devuelve el cargo a «sin facturar»: el excedente de ese cobro sigue contando como facturado.

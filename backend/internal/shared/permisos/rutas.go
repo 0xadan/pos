@@ -202,6 +202,9 @@ var Permitidas = map[string]bool{
 	"POST /api/mermas":                                      true,
 	"GET /api/mermas":                                       true,
 	"GET /api/mermas/vista-previa":                          true,
+	"GET /api/faltantes":                                    true, // RF-18, T-NUE-136: «Se acabó», cualquier operador
+	"POST /api/productos/{id}/faltante":                     true,
+	"DELETE /api/productos/{id}/faltante":                   true,
 	"GET /api/etiquetas/modelos":                            true, // RF-15, T-PC6-21: el Cajero ve e imprime con modelos (D4)
 	"GET /api/etiquetas/modelos/{id}":                       true,
 	"GET /api/etiquetas/datos":                              true,
@@ -292,9 +295,11 @@ var Permitidas = map[string]bool{
 	"GET /api/clientes/{id}/aptitud-cobro-cc":               true,
 	"GET /api/clientes/{id}/movimientos":                    true,
 	"POST /api/clientes/{id}/pagos":                         true,
+	"POST /api/clientes/{id}/deuda-inicial":                 true, // con el PIN del Dueño (RN-21)
 	"GET /api/clientes/{id}/cobro-previa":                   true,
 	"GET /api/clientes/{id}/pagos/{pago_id}":                true,
 	"POST /api/clientes/{id}/pagos/{pago_id}/imprimir":      true,
+	"POST /api/clientes/{id}/pagos/{pago_id}/anular":        true, // con el PIN del Dueño (RN-21)
 	"POST /api/clientes/deudores/imprimir":                  true,
 	"GET /api/clientes/transferencias":                      true,
 	"GET /api/clientes/{id}/transferencia":                  true,
@@ -412,6 +417,7 @@ var Permitidas = map[string]bool{
 	"POST /api/ventas/{id}/devoluciones":                    true,
 	"POST /api/ventas/{id}/reimprimir":                      true,
 	"PUT /api/ventas/{id}/nota":                             true,
+	"PUT /api/ventas/{id}/sena":                             true,
 	"POST /api/ventas/{id}/items/{item_id}/restaurar":       true,
 	"GET /assets/":                                          true,
 	"GET /salud":                                            true,

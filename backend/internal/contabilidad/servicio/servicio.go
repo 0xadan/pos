@@ -29,6 +29,12 @@ const AccionCobroDigitalManual = "COBRO_DIGITAL_MANUAL"
 // AccionLimiteFiadoCambiado es fijar o cambiar el límite de fiado de un cliente (RN-21: un Cajero pide el PIN del Dueño).
 const AccionLimiteFiadoCambiado = "LIMITE_FIADO_CAMBIADO"
 
+// AccionCobroCCAnulado es anular un cobro de cuenta corriente (RN-21, con PIN y motivo).
+const AccionCobroCCAnulado = "COBRO_CC_ANULADO"
+
+// AccionDeudaInicialCorregida es corregir la deuda inicial de un cliente, o cargarla después de crearlo (RN-21, con PIN).
+const AccionDeudaInicialCorregida = "DEUDA_INICIAL_CORREGIDA"
+
 // AccionVinculoCobroFallido es la misma acción que usa pos cuando un pago no se pudo ligar a su cobro recibido (RN-23).
 const AccionVinculoCobroFallido = "VINCULO_COBRO_FALLIDO"
 
@@ -48,7 +54,7 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
-		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido,
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionDeudaInicialCorregida, AccionCobroCCAnulado, AccionVinculoCobroFallido,
 		AccionCobroTransferenciaCC, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado}
 }
 
@@ -190,6 +196,17 @@ type Repositorio interface {
 	CargoDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (movimientoID int64, libreCentavos dinero.Centavos, ok bool, err error)
 	// InsertarImputacion agrega una imputación (solo agregado).
 	InsertarImputacion(ctx context.Context, tx db.Ejecutor, i dominio.Imputacion, ahora time.Time) error
+	// InsertarCorreccionDeuda agrega una corrección de la deuda inicial (solo agregado, ADR 0120).
+	InsertarCorreccionDeuda(ctx context.Context, tx db.Ejecutor, c dominio.CorreccionDeuda) error
+	// CorreccionDeudaPorClave devuelve la corrección con esa clave de envío y el saldo de antes; false si no se usó.
+	CorreccionDeudaPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.CorreccionDeuda, dinero.Centavos, bool, error)
+	// Anulación de un cobro de cuenta (ADR 0126).
+	InsertarAnulacionCobro(ctx context.Context, tx db.Ejecutor, a dominio.AnulacionCobro) (int64, error)
+	AnulacionPorClave(ctx context.Context, q db.Ejecutor, clave string) (*dominio.AnulacionCobro, error)
+	// FacturaParaAnular mira si la factura del cobro impide anularlo.
+	FacturaParaAnular(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.FacturaDeCobroAnular, error)
+	// AjustesPropiosPendientes son los saldos a favor que bajan primero una deuda en particular.
+	AjustesPropiosPendientes(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.AjustePropio, error)
 	// MarcarCargoFacturado pasa un CARGO de facturado 0 a 1.
 	MarcarCargoFacturado(ctx context.Context, tx db.Ejecutor, movimientoID int64) error
 

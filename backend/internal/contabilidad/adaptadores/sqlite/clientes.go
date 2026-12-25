@@ -68,12 +68,13 @@ func escanearClienteConSaldo(s escaner, extra ...any) (dominio.Cliente, error) {
 		c                     dominio.Cliente
 		tel, doc              sql.NullString
 		limite, saldo, activo int64
+		inicial               int64
 		creado, actualizado   string
 		borrado               sql.NullString
 		plazo                 sql.NullInt64
 	)
-	dest := make([]any, 0, 11+len(extra))
-	dest = append(dest, &c.ID, &c.Nombre, &tel, &doc, &limite, &activo, &creado, &actualizado, &borrado, &plazo, &saldo)
+	dest := make([]any, 0, 12+len(extra))
+	dest = append(dest, &c.ID, &c.Nombre, &tel, &doc, &limite, &activo, &creado, &actualizado, &borrado, &plazo, &saldo, &inicial)
 	dest = append(dest, extra...)
 	if err := s.Scan(dest...); err != nil {
 		return dominio.Cliente{}, err
@@ -86,6 +87,7 @@ func escanearClienteConSaldo(s escaner, extra ...any) (dominio.Cliente, error) {
 	}
 	c.LimiteCentavos = dinero.Centavos(limite)
 	c.SaldoCentavos = dinero.Centavos(saldo)
+	c.DeudaInicialCentavos = dinero.Centavos(inicial)
 	c.EstadoDeuda = dominio.EvaluarEstadoDeuda(c.SaldoCentavos, c.LimiteCentavos)
 	c.Activo = activo == 1
 	var err error
@@ -125,7 +127,7 @@ func (*Repositorio) InsertarCliente(ctx context.Context, q db.Ejecutor, d domini
 func (*Repositorio) ObtenerClientePorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.Cliente, error) {
 	c, err := escanearClienteConSaldo(q.QueryRowContext(ctx, `SELECT
 		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at, c.plazo_dias,
-		COALESCE((SELECT SUM(m.monto_centavos) FROM movimiento_cc m WHERE m.cliente_id = c.id), 0)
+		COALESCE((SELECT SUM(m.monto_centavos) FROM movimiento_cc m WHERE m.cliente_id = c.id), 0), `+deudaInicialVigente+`
 		FROM cliente c
 		WHERE c.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -182,7 +184,7 @@ func coincideCliente(c dominio.Cliente, palabras []string) bool {
 func (*Repositorio) ListarClientes(ctx context.Context, q db.Ejecutor, incluirBajas bool, texto string) ([]dominio.Cliente, error) {
 	query := `SELECT
 		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at, c.plazo_dias,
-		COALESCE((SELECT SUM(m.monto_centavos) FROM movimiento_cc m WHERE m.cliente_id = c.id), 0)
+		COALESCE((SELECT SUM(m.monto_centavos) FROM movimiento_cc m WHERE m.cliente_id = c.id), 0), ` + deudaInicialVigente + `
 		FROM cliente c`
 	if !incluirBajas {
 		query += ` WHERE c.activo = 1`
@@ -343,11 +345,15 @@ func (*Repositorio) InsertarMovimientoCC(ctx context.Context, q db.Ejecutor, m d
 // ListarMovimientosCC devuelve los movimientos de un cliente en orden fecha_hora DESC, id DESC.
 func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.MovimientoCC, error) {
 	filas, err := q.QueryContext(ctx, `SELECT
-		m.id, m.cliente_id, m.venta_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota,
-		m.fecha_hora, m.created_at, v.numero_ticket, p.id, p.medio
+		m.id, m.cliente_id, m.venta_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos,
+		COALESCE((SELECT g.facturado FROM cargo_cc_facturacion g WHERE g.movimiento_id = m.id), m.facturado), m.nota,
+		m.fecha_hora, m.created_at, v.numero_ticket, p.id, p.medio, k.anterior_centavos, k.nueva_centavos,
+		(SELECT a.id FROM anulacion_cobro_cc a WHERE a.movimiento_cc_id = m.id OR a.pago_id = p.id),
+		EXISTS (SELECT 1 FROM caja_turno t WHERE t.id = m.turno_id AND t.estado = 'CERRADO')
 		FROM movimiento_cc m
 		LEFT JOIN venta v ON v.id = m.venta_id
 		LEFT JOIN pago p ON p.movimiento_cc_id = m.id
+		LEFT JOIN correccion_deuda_inicial k ON k.movimiento_id = m.id
 		WHERE m.cliente_id = ?
 		ORDER BY m.fecha_hora DESC, m.id DESC`, clienteID)
 	if err != nil {
@@ -356,6 +362,7 @@ func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clie
 	defer filas.Close()
 
 	out := []dominio.MovimientoCC{}
+	anuladas := map[int]int64{}
 	for filas.Next() {
 		var (
 			m               dominio.MovimientoCC
@@ -366,15 +373,18 @@ func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clie
 			fechaHora, creo string
 			ticket, pago    sql.NullInt64
 			medio           sql.NullString
+			antes, despues  sql.NullInt64
+			anulacion       sql.NullInt64
 		)
 		if err := filas.Scan(&m.ID, &m.ClienteID, &ventaID, &turno, &m.UsuarioID,
-			&tipo, &monto, &fact, &nota, &fechaHora, &creo, &ticket, &pago, &medio); err != nil {
+			&tipo, &monto, &fact, &nota, &fechaHora, &creo, &ticket, &pago, &medio, &antes, &despues, &anulacion, &m.TurnoCerrado); err != nil {
 			return nil, fmt.Errorf("leer movimiento CC: %w", err)
 		}
 		m.VentaID = int64Nulo(ventaID)
 		m.TurnoID = int64Nulo(turno)
 		m.VentaNumeroTicket = int64Nulo(ticket)
 		m.PagoID, m.Medio = int64Nulo(pago), medio.String
+		m.Correccion = cambioDeudaInicial(antes, despues)
 		m.Nota = textoNulo(nota)
 		m.Tipo = dominio.TipoMovimientoCC(tipo)
 		m.MontoCentavos = dinero.Centavos(monto)
@@ -386,10 +396,19 @@ func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clie
 		if m.CreatedAt, err = db.LeerFecha(creo); err != nil {
 			return nil, fmt.Errorf("movimiento %d created_at: %w", m.ID, err)
 		}
+		if anulacion.Valid {
+			anuladas[len(out)] = anulacion.Int64
+		}
 		out = append(out, m)
 	}
 	if err := filas.Err(); err != nil {
 		return nil, fmt.Errorf("listar movimientos CC del cliente %d: %w", clienteID, err)
+	}
+	filas.Close()
+	for i, id := range anuladas {
+		if out[i].Anulacion, err = leerAnulacion(ctx, q, "a.id = ?", id); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -398,7 +417,7 @@ func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clie
 func (*Repositorio) ListarDeudores(ctx context.Context, q db.Ejecutor) ([]dominio.Deudor, error) {
 	filas, err := q.QueryContext(ctx, `SELECT
 		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at, c.plazo_dias,
-		SUM(m.monto_centavos) AS saldo_centavos,
+		SUM(m.monto_centavos) AS saldo_centavos, `+deudaInicialVigente+`,
 		MAX(m.fecha_hora) AS ultimo_movimiento
 		FROM cliente c
 		JOIN movimiento_cc m ON m.cliente_id = c.id
@@ -559,9 +578,7 @@ func leerCobroCC(ctx context.Context, q db.Ejecutor, condicion string, arg any) 
 		m.id, m.cliente_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota, m.fecha_hora, m.created_at,
 		m.receptor_doc_tipo, m.receptor_doc_nro, m.receptor_condicion_iva,
 		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0),
-		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_facturable i WHERE i.abono_movimiento_id = m.id
-			AND NOT (i.cargo_movimiento_id > m.id
-			AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0) + COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
+		(SELECT g.monto_centavos FROM cobro_cc_facturable g WHERE g.pago_id = p.id),
 		(SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), p.clave_solicitud
 		FROM pago p
 		JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
@@ -599,7 +616,8 @@ func leerCobroCC(ctx context.Context, q db.Ejecutor, condicion string, arg any) 
 	r.SaldoAnteriorCentavos, r.FacturableCentavos = dinero.Centavos(anterior), dinero.Centavos(facturable)
 	r.SaldoActualCentavos = r.SaldoAnteriorCentavos + m.MontoCentavos
 	r.FacturaPedida, r.CuitFactura = cuitFactura.Valid, cuitFactura.String
-	return r, true, nil
+	r.Anulacion, err = leerAnulacion(ctx, q, "a.pago_id = ?", p.ID)
+	return r, err == nil, err
 }
 
 // InsertarCobroCCFactura deja anotado que se pidió la factura de un cobro en efectivo (solo agregado, 0083).
@@ -711,7 +729,8 @@ func (*Repositorio) DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor
 func (*Repositorio) PagosDevolvibles(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.PagoDevolvible, map[string]map[int64]dinero.Centavos, error) {
 	filas, err := q.QueryContext(ctx, `
 		SELECT 0, p.medio, p.cuenta_cobro_id, p.monto_centavos, COALESCE(
-			(SELECT c.id FROM comprobante_fiscal c WHERE c.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'),
+			(SELECT c.id FROM comprobante_fiscal c WHERE c.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'
+				ORDER BY c.estado = 'AnuladaConNC', c.id DESC LIMIT 1),
 			(SELECT min(c.id) FROM cobro_recibido cr JOIN comprobante_fiscal c ON c.cobro_recibido_id = cr.id
 				WHERE cr.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'), 0), p.id
 		FROM pago p WHERE p.venta_id = ? AND p.estado = 'APROBADO' AND p.cuenta_cobro_id IS NOT NULL
@@ -822,9 +841,12 @@ func (*Repositorio) MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor
 	for i, id := range ids {
 		args[i] = id
 	}
-	filas, err := q.QueryContext(ctx, `SELECT id, cliente_id, venta_id, tipo, monto_centavos, fecha_hora
-		FROM movimiento_cc WHERE cliente_id IN (`+marcas+`)
-		ORDER BY cliente_id, fecha_hora ASC, id ASC`, args...)
+	filas, err := q.QueryContext(ctx, `SELECT m.id, m.cliente_id, m.venta_id, m.tipo, m.monto_centavos, m.fecha_hora,
+			k.anterior_centavos, k.nueva_centavos
+		FROM movimiento_cc m LEFT JOIN correccion_deuda_inicial k ON k.movimiento_id = m.id
+		WHERE m.cliente_id IN (`+marcas+`)
+			AND m.id NOT IN (SELECT movimiento_id FROM movimiento_cc_anulado) -- se compensan entre sí (RN-01)
+		ORDER BY m.cliente_id, m.fecha_hora ASC, m.id ASC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("movimientos para antigüedad: %w", err)
 	}
@@ -836,11 +858,14 @@ func (*Repositorio) MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor
 			tipo    string
 			monto   int64
 			fechaTx string
+
+			antes, despues sql.NullInt64
 		)
-		if err := filas.Scan(&m.ID, &m.ClienteID, &venta, &tipo, &monto, &fechaTx); err != nil {
+		if err := filas.Scan(&m.ID, &m.ClienteID, &venta, &tipo, &monto, &fechaTx, &antes, &despues); err != nil {
 			return nil, fmt.Errorf("leer movimiento para antigüedad: %w", err)
 		}
 		m.VentaID = int64Nulo(venta)
+		m.Correccion = cambioDeudaInicial(antes, despues)
 		m.Tipo = dominio.TipoMovimientoCC(tipo)
 		m.MontoCentavos = dinero.Centavos(monto)
 		if m.FechaHora, err = db.LeerFecha(fechaTx); err != nil {

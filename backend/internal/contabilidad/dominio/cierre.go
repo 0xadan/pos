@@ -15,6 +15,7 @@ type ComponentesEsperado struct {
 	FondoFijoCentavos            dinero.Centavos
 	PagosEfectivoVentasCentavos  dinero.Centavos // neto de vuelto
 	CobrosCCEfectivoCentavos     dinero.Centavos
+	CobrosCCAnuladosCentavos     dinero.Centavos // efectivo, en positivo: resta
 	IngresosCentavos             dinero.Centavos
 	RetirosCentavos              dinero.Centavos
 	PagosProveedorCentavos       dinero.Centavos
@@ -23,12 +24,13 @@ type ComponentesEsperado struct {
 }
 
 // CalcularEsperado aplica RN-22: fondo + efectivo de ventas + cobros CC en
-// efectivo + ingresos − retiros − pagos a proveedores − gastos +
+// efectivo − los anulados + ingresos − retiros − pagos a proveedores − gastos +
 // devoluciones. Puede dar negativo (supuesto 4: sin tope contra el esperado).
 func CalcularEsperado(c ComponentesEsperado) dinero.Centavos {
 	return c.FondoFijoCentavos +
 		c.PagosEfectivoVentasCentavos +
-		c.CobrosCCEfectivoCentavos +
+		c.CobrosCCEfectivoCentavos -
+		c.CobrosCCAnuladosCentavos +
 		c.IngresosCentavos -
 		c.RetirosCentavos -
 		c.PagosProveedorCentavos -
@@ -82,6 +84,7 @@ type ResumenTurno struct {
 	LotesTarjeta    []LoteTarjetaEsperado
 	Componentes     ComponentesEsperado
 	Movimientos     []DetalleMovimiento
+	CobrosAnulados  []CobrosAnulados // de cualquier medio, anulados en este turno
 }
 
 // EsperadoCentavos es el efectivo esperado del resumen (RN-22).

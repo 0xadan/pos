@@ -1,4 +1,4 @@
-// RN-06 RN-18 (propuesta 0130, ADR 0125): 0115_item_por_importe.sql, solo hacia adelante.
+// RN-06 RN-18 (propuesta 0130, ADR 0125): 0120_item_por_importe.sql, solo hacia adelante.
 package migrations_test
 
 import "testing"

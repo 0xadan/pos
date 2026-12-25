@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > tope > reimpresión >
+  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > cuotas distintas > tope > reimpresión >
   // informativos > nota del turno, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
@@ -18,7 +18,7 @@
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
   import { avisoPrioritario, avisosOcultos, ordenarAvisos, type TipoAviso } from '../../lib/avisosCaja'
   import { claveDescarteRecordatorio } from '../../lib/topeVista'
-  import type { PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
+  import type { AvisoCuotas, PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
   import type { AvisoImpresora as AvisoImp, ObjetoImpresora } from '../../lib/impresora'
   import type { ResumenTope } from '../../lib/topeApi'
 
@@ -37,6 +37,10 @@
     avisosCuenta = [],
     onAbrirCuenta,
     onCerrarCuenta,
+    avisosCuotas = [],
+    ventaAbiertaId = null,
+    onVerVentaCuotas,
+    onCerrarCuotas,
     resumenTope,
     turnoId,
     mensajeReimpresion,
@@ -75,6 +79,12 @@
     avisosCuenta?: readonly EsperaCuenta[]
     onAbrirCuenta?: (clienteId: number) => void
     onCerrarCuenta?: (esperaId: number) => void
+    /** Cobros con el Point pagados en otras cuotas que las elegidas (RF-53, lámina 0127-2): uno cada uno, hasta cerrarlo. */
+    avisosCuotas?: readonly AvisoCuotas[]
+    /** El ticket en pantalla: mientras falte cobrar una parte, esa venta todavía no se puede ver. */
+    ventaAbiertaId?: number | null
+    onVerVentaCuotas?: (ventaId: number) => void
+    onCerrarCuotas?: (intentoId: number) => void
     resumenTope: ResumenTope | null
     turnoId: number | null
     mensajeReimpresion: { texto: string; error: boolean } | null
@@ -132,12 +142,13 @@
   const hayQR = $derived(qrPagados.length > 0 || qrSinVenta.length > 0 || qrNoCobrado !== null)
   const hayImpresora = $derived(Object.values(avisosImpresora).some((a) => a !== null))
   // El QR (plata cobrada sin ticket) es lo más prioritario: nada lo tapa.
-  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta }
+  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta; cuotas?: AvisoCuotas }
   const candidatos = $derived.by(() => {
     const l: Candidato[] = []
     if (codigoInexistente) l.push({ tipo: 'codigo' })
     for (const c of avisosTicket) l.push({ tipo: 'ticket', cobro: c })
     for (const e of avisosCuenta) l.push({ tipo: 'cuenta', cuenta: e })
+    for (const a of avisosCuotas) l.push({ tipo: 'cuotas', cuotas: a })
     if (hayImpresora) l.push({ tipo: 'impresora' })
     if (hayQR) l.push({ tipo: 'qr' })
     if (topeActivo) l.push({ tipo: 'tope' })
@@ -152,6 +163,7 @@
     codigo: 'código inexistente',
     ticket: 'transferencia',
     cuenta: 'transferencia de una cuenta',
+    cuotas: 'cuotas distintas',
     impresora: 'impresora',
     qr: 'cobro QR',
     tope: 'tope',
@@ -177,7 +189,7 @@
   <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {onclick} />
 {/snippet}
 
-{#snippet aviso({ tipo, cobro, cuenta }: Candidato)}
+{#snippet aviso({ tipo, cobro, cuenta, cuotas }: Candidato)}
   {#if tipo === 'ticket' && cobro}
     <AvisoTicketEnEspera
       {cobro}
@@ -191,6 +203,15 @@
       {#snippet acciones()}
         <Boton tamano="chico" sinFoco data-testid="aviso-cuenta-abrir" disabled={modalAbierto} onclick={() => onAbrirCuenta?.(cuenta.clienteId)}>Abrir el cobro</Boton>
         {@render cerrar(() => onCerrarCuenta?.(cuenta.esperaId))}
+      {/snippet}
+    </Aviso_>
+  {:else if tipo === 'cuotas' && cuotas}
+    <Aviso_ tipo="atencion" testid="aviso-cuotas-distintas" titulo={cuotas.mensaje} texto={cuotas.detalle}>
+      {#snippet acciones()}
+        {#if cuotas.ventaId !== ventaAbiertaId}
+          <Boton tamano="chico" sinFoco data-testid="aviso-cuotas-ver" disabled={modalAbierto} onclick={() => onVerVentaCuotas?.(cuotas.ventaId)}>Ver la venta</Boton>
+        {/if}
+        {@render cerrar(() => onCerrarCuotas?.(cuotas.intentoId))}
       {/snippet}
     </Aviso_>
   {:else if tipo === 'codigo'}
@@ -267,7 +288,7 @@
     data-testid="banda-avisos"
   >
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? 0}`)}
+      {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? c.cuotas?.intentoId ?? 0}`)}
         {@render aviso(c)}
       {/each}
     </div>

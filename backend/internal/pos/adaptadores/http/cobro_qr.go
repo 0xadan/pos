@@ -50,6 +50,7 @@ type respuestaVerCobroQR struct {
 	PagosSinCobrar []servicio.PagoQRSinCobrar `json:"pagos_sin_cobrar"`
 	PagosSinVenta  []servicio.PagoQRSinVenta  `json:"pagos_sin_venta"`
 	UltimoFallido  *servicio.CobroQR          `json:"ultimo_fallido"`
+	AvisosCuotas   []servicio.AvisoCuotas     `json:"avisos_cuotas"`
 }
 
 func (m *manejador) responderCobroQR(w http.ResponseWriter, r *http.Request, c *servicio.CobroQR, err error) {
@@ -86,7 +87,12 @@ func (m *manejador) verCobroQR(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, respuestaVerCobroQR{respuestaCobroQR{Cobro: c}, salidaParciales(estado), pagados, sinVenta, fallido})
+	cuotas, err := m.svc.AvisosCuotas(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVerCobroQR{respuestaCobroQR{Cobro: c}, salidaParciales(estado), pagados, sinVenta, fallido, cuotas})
 }
 
 func (m *manejador) entenderPagoQR(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +112,12 @@ func (m *manejador) entenderPagoQR(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"pagos_sin_venta": sinVenta})
+	cuotas, err := m.svc.AvisosCuotas(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"pagos_sin_venta": sinVenta, "avisos_cuotas": cuotas})
 }
 
 // Si la pantalla se cierra, la operación con Mercado Pago se termina igual.

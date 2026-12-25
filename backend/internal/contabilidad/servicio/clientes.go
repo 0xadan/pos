@@ -248,6 +248,9 @@ func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cl
 			return err
 		}
 		cli = cs[0]
+		if cli.DeudaInicialPagadaCentavos, err = s.deudaInicialPagada(ctx, q, cli); err != nil {
+			return err
+		}
 		if movs, err = s.repo.ListarMovimientosCC(ctx, q, id); err != nil {
 			return err
 		}
@@ -260,6 +263,15 @@ func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cl
 				return err
 			}
 			if ok {
+				if movs[i].Anulacion == nil {
+					f, err := s.repo.FacturaParaAnular(ctx, q, *movs[i].PagoID)
+					if err != nil {
+						return err
+					}
+					if b := f.Bloqueo(); b != nil {
+						movs[i].BloqueoAnulacion = b.Codigo
+					}
+				}
 				if movs[i].Factura, err = s.facturaDe(ctx, q, *movs[i].PagoID, p.FacturableCentavos); err != nil {
 					return err
 				}
@@ -771,7 +783,7 @@ func (s *Servicio) imputar(ctx context.Context, tx db.Ejecutor, clienteID, abono
 	if err != nil {
 		return 0, 0, err
 	}
-	if err := s.aplicarRemanentes(ctx, tx, clienteID, abonoID, deudas, ahora); err != nil {
+	if _, err := s.aplicarRemanentes(ctx, tx, clienteID, abonoID, deudas, ahora); err != nil {
 		return 0, 0, err
 	}
 	toma := min(monto, sinImputar(deudas))
@@ -790,14 +802,13 @@ func sinImputar(deudas []dominio.DeudaCC) (libre dinero.Centavos) {
 }
 
 // aplicarRemanentes usa lo que quedó sin imputar de abonos anteriores. Solo es facturable (ya facturado) el sobrante de
-// un cobro que salió en su factura: así el cargo queda marcado y no se factura de nuevo.
+// un cobro que salió en su factura: así el cargo queda marcado y no se factura de nuevo. Devuelve lo que repartió.
 func (s *Servicio) aplicarRemanentes(ctx context.Context, tx db.Ejecutor, clienteID, excluir int64,
-	deudas []dominio.DeudaCC, ahora time.Time) error {
+	deudas []dominio.DeudaCC, ahora time.Time) (total dominio.ResultadoImputacion, err error) {
 	pendientes, err := s.repo.AbonosConRemanente(ctx, tx, clienteID)
 	if err != nil {
-		return err
+		return total, err
 	}
-	var total dominio.ResultadoImputacion
 	for _, a := range pendientes {
 		if a.MovimientoID == excluir {
 			continue
@@ -809,11 +820,11 @@ func (s *Servicio) aplicarRemanentes(ctx context.Context, tx db.Ejecutor, client
 		abono := dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto, Digital: a.YaFacturado}
 		r, err := repartirAbono(deudas, abono)
 		if err != nil {
-			return err
+			return total, err
 		}
 		total.Sumar(r) // un mismo saldo a favor puede venir en dos partes
 	}
-	return s.guardarImputaciones(ctx, tx, total, ahora)
+	return total, s.guardarImputaciones(ctx, tx, total, ahora)
 }
 
 // aplicarAbono guarda las imputaciones de un abono y actualiza deudas en memoria.
@@ -968,7 +979,7 @@ func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, 
 			if err != nil {
 				return dominio.ResultadoCobroVenta{}, err
 			}
-			if err := s.aplicarRemanentes(ctx, tx, cliAntes.ID, 0, deudas, ahora); err != nil {
+			if _, err := s.aplicarRemanentes(ctx, tx, cliAntes.ID, 0, deudas, ahora); err != nil {
 				return dominio.ResultadoCobroVenta{}, err
 			}
 			for _, d := range deudas {

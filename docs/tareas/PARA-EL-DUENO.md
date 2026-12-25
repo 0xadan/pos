@@ -35,6 +35,21 @@ Con los cuatro tildados se puede abrir. Empieza la semana de control del paso 6 
 
 **Puede esperar, no frena la instalación:** carteles y modelos de etiqueta en la impresora real, balanza y Gemini.
 
+## T-NUE-131 Cuotas con el Point: antes de prenderlo
+No frena la instalación: el Point viene apagado. **No lo prendas** hasta tener los cinco pasos.
+- [ ] **1. Pedirle a Mercado Pago que habilite la preconfiguración de cuotas** en el Point, para la cuenta que cobra. Lo hace su equipo comercial. Si dicen que no, avisá: hay un plan de respaldo (opción C de la propuesta 0127).
+- [ ] **2. Activar en esa cuenta el plan de cuotas a cargo del local** (sin interés para el cliente) y anotar qué cobra por cada cantidad y desde qué monto.
+- [ ] **3. Cargar los recargos** en la tabla de cuotas de Configuración. El costo se descuenta de todo lo cobrado, recargo incluido: para recuperar un 12 % hace falta un recargo de 13,64 % (12 ÷ 88).
+- [ ] **4. Cargar la comisión de Tarjeta por cantidad de cuotas**, con el costo de las cuotas sumado. Sin eso, la ganancia de esas ventas aparece más alta de lo que es.
+- [ ] **5. Dos cobros reales y chicos** (el monto tiene que llegar al mínimo del plan). Cada uno hace una factura real.
+  - En 3 cuotas con crédito: la terminal tiene que ir directo a 3 cuotas, sin interés para el cliente. En la caja no tiene que aparecer el aviso de cuotas distintas.
+  - Con débito, eligiendo 1 cuota: la terminal tiene que aceptarlo, sin aviso.
+  - Si algo sale distinto, apagá el Point, anotá qué dijo la terminal y avisá.
+
+Consultá también con el contador si podés cobrar distinto con tarjeta que en efectivo.
+
+**Para confirmar:** la propuesta 0127 dice que el aviso de cuotas distintas queda hasta que lo cerrás. Si devolvés ese pago, el aviso se cierra solo, porque el recargo ya no está cobrado (en la auditoría queda). Si lo querés siempre a mano, avisá.
+
 ## Hasta PC-3 (pasado desde `historial/AUTONOMO-2026-12.md`)
 - **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (solo queda el ADR 0041).
 - **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.
@@ -64,3 +79,25 @@ Con los cuatro tildados se puede abrir. Empieza la semana de control del paso 6 
 ## T-NUE-139 PIN olvidado (2026-12-25)
 - **Para decidir, un texto:** la ventana «¿Olvidaste el PIN?» dice «la frase de las copias», como quedó aprobado en la propuesta 0126, pero las demás pantallas dicen «contraseña de las copias». ¿Lo cambiamos por «Con la frase del Dueño (la contraseña de las copias) podés poner un PIN nuevo…»? Lo mismo con el renglón de la auditoría, «PIN del Dueño restablecido con la frase».
 - **Para hacer vos:** anotá el PIN y la frase juntos, fuera de la PC. Si perdés los dos, no hay forma de poner un PIN nuevo.
+
+## T-NUE-128 Tickets en espera con Q y Enter (2026-12-25)
+- **Para hacer vos:** avisale a quien atiende la caja que cambió la costumbre. Con productos en el ticket, `Q` y `Enter` ahora lo guarda; para retomar otro va su número (`1` a `9`) o las flechas.
+- **Para decidir, un texto del documento maestro:** CP-98 dice que `Enter` antes de que cargue la lista no hace nada. La caja lo cumple con el ticket vacío; si tiene productos, lo guarda en espera igual, porque para eso no hace falta la lista. ¿Aclaramos CP-98 con «con el ticket vacío»?
+
+## T-NUE-136 «Se acabó» (2026-12-25)
+- **Para hacer vos:** contale a quien atiende la caja que ahora puede anotar «Se acabó» en la búsqueda y en la consulta de precio, sin PIN, y que eso no cambia el stock ni impide vender.
+- **Para mirar, un detalle que la lámina no dibuja:** en Reposición, cuando está el aviso de que al borrador le faltan anotados, «N marcados · $X estimado» baja debajo del título para que entre todo. Sin el aviso queda como en la lámina.
+
+## T-NUE-127 Volver a facturar un pago anulado (2026-12-25)
+- **Para mirar:** en Conciliación pueden aparecer facturas viejas como «Factura anulada y sin rehacer». Si alguna la anulaste a propósito, no hagas nada; si le faltaba la factura nueva, se hace desde la venta.
+- **Para decidir, un caso raro:** si hay un cobro del mismo monto ya facturado, la ventana dice «Puede que esta plata ya esté facturada. Elegí primero a qué transferencia corresponde.», pero a veces ese pago no figura en Facturas pendientes y no hay dónde elegirlo. El sistema no factura, que es lo seguro. ¿Sumamos un lugar para elegirla o cambiamos el texto?
+
+## T-NUE-123 Anular un cobro de cuenta (2026-12-25)
+- **Para decidir, una regla que la propuesta no nombra:** si el cliente tiene plata a favor que ya salió en la factura de otro cobro, y al anular este esa plata pasaría a una compra que ya tiene su factura, el sistema no lo anula. Dice «Primero anulá ese otro cobro.». Sin esa regla, la misma plata quedaría facturada dos veces. El aviso aparece recién al confirmar con el PIN. ¿La confirmás? (ADR 0126, punto 4)
+- **Para saber:** anular no devuelve plata por Mercado Pago ni por la terminal. Si la plata entró de verdad y hay que devolverla, se hace aparte.
+
+## T-NUE-135 Ofertas por kilo (2026-12-25)
+- **Para hacer vos:** si usás la balanza que imprime etiquetas con el importe, mandale los precios al empezar y al terminar cada oferta por kilo. La caja cobra siempre lo que dice la etiqueta.
+- **Para saber:** en los modelos de cartel que subís vos, la marca `{precio}` es siempre el precio del kilo, también en fiambrería. Si querés los 100 g en grande, el modelo tiene que usar `{precio_100g}`.
+- **Para decidir, un texto del documento maestro:** el modelo de datos (7.2) no nombra el dato nuevo de la línea del ticket, `por_importe` (si se cargó por importe o con una etiqueta que ya lo trae). ¿Lo agregamos?
+- **Falta:** la lista de precios para la balanza y el resto de CP-89 esperan a que se compre la balanza (tarea 2).

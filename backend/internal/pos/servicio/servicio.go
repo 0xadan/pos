@@ -34,6 +34,7 @@ const (
 	AccionCajonAbierto         = dominio.AuditoriaCajonAbierto
 	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
 	AccionCobroPointManual     = "COBRO_POINT_MANUAL"
+	AccionCuotasDistintas      = "CUOTAS_DISTINTAS"
 	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"
 	AccionPagoQRNoCoincide     = "PAGO_QR_NO_COINCIDE"
 	AccionCobroQRSinConfirmar  = "COBRO_QR_SIN_CONFIRMAR"
@@ -59,6 +60,7 @@ func Acciones() []string {
 		AccionCajonAbierto,
 		AccionCobroDigitalManual,
 		AccionCobroPointManual,
+		AccionCuotasDistintas,
 		AccionPagoQRSinVenta,
 		AccionPagoQRNoCoincide,
 		AccionCobroQRSinConfirmar,
@@ -350,6 +352,8 @@ type Repositorio interface {
 	ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	// ActualizarNotaVenta guarda o borra (nil) la nota de una venta EnCurso.
 	ActualizarNotaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, nota *string) error
+	// ActualizarSenaVenta guarda o borra (nil) la seña de una venta EnCurso o Pausada (RF-02).
+	ActualizarSenaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, sena *string) error
 	// UltimoDescarte dice cuándo se descartó desde la espera (false si no se descartó así); VentaRecuperada,
 	// la venta nueva que ya salió de ella.
 	UltimoDescarte(ctx context.Context, q db.Ejecutor, ventaID int64) (time.Time, bool, error)

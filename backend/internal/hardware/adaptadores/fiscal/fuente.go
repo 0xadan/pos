@@ -94,6 +94,11 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 		if facturacionEventoID != 0 {
 			lista = slices.DeleteFunc(lista, func(c fiscalservicio.ComprobanteVenta) bool { return c.CobroRecibidoID != 0 })
 		}
+		viejas, err := reemplazadas(ctx, q, ventaID)
+		if err != nil {
+			return err
+		}
+		lista = slices.DeleteFunc(lista, func(c fiscalservicio.ComprobanteVenta) bool { return viejas[c.ID] })
 		f.enGancho(EtapaTrasLista)
 		for _, c := range lista {
 			if c.TipoCbte != 11 || c.Estado != fiscaldominio.PendienteCAE { // las NC no cuentan para el ticket (T-PC3-07)
@@ -154,6 +159,29 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 		}
 	}
 	return out, nil
+}
+
+// reemplazadas son las facturas anuladas enteras de los pagos de la venta que se volvieron a hacer (ADR 0124). No salen con
+// las demás: queda la nueva, y la vieja se imprime de a una con Factura.
+func reemplazadas(ctx context.Context, q db.Ejecutor, ventaID int64) (map[int64]bool, error) {
+	filas, err := q.QueryContext(ctx, `SELECT c.id FROM pago p
+		JOIN comprobante_fiscal c ON c.tipo_cbte = 11 AND c.estado = 'AnuladaConNC'
+			AND (c.pago_id = p.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = p.id))
+		WHERE p.venta_id = ? AND EXISTS (SELECT 1 FROM comprobante_fiscal h WHERE h.pago_id = p.id AND h.tipo_cbte = 11
+			AND h.id > c.id AND h.estado <> 'Descartado')`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("hardware: leer las facturas rehechas: %w", err)
+	}
+	defer filas.Close()
+	out := map[int64]bool{}
+	for filas.Next() {
+		var id int64
+		if err := filas.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, filas.Err()
 }
 
 // FacturasDePago devuelve el estado de la facturación de un pago de cuenta corriente y su Factura C con CAE (la suya o

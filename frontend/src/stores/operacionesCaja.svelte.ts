@@ -166,6 +166,13 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     espera.cerrar()
   }
 
+  /** Esc: si se está escribiendo la seña, la deja como estaba; si no, cierra. */
+  function volverEspera(): void {
+    if (operandoEspera || espera.estado.enviando) return
+    if (descarteEspera.pendiente === null && espera.estado.editando !== null) return espera.dejarSena()
+    cerrarEspera()
+  }
+
   /** Después de pausar o retomar: el ticket nuevo arranca con la entrada limpia. */
   function limpiarTrasEspera(): void {
     entrada.entradaCodigo = ''
@@ -176,15 +183,36 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     deps.enfocarCampo()
   }
 
-  async function pausarTicket(): Promise<void> {
+  /**
+   * Enter en «Tickets en espera» y su botón azul, que dice lo mismo (RF-02, propuesta 0138): guarda la seña que se está
+   * escribiendo, guarda este ticket en espera o retoma el marcado. Sin nada marcado (la lista no cargó) no hace nada.
+   */
+  async function confirmarEspera(): Promise<void> {
+    if (descarteEspera.pendiente !== null) return descarteEspera.confirmar()
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
+    if (typeof espera.estado.editando === 'number') return void (await espera.guardarSena())
+    const marcado = espera.objetivo()
+    if (marcado?.tipo === 'actual') return pausarTicket(marcado.id)
+    if (marcado?.tipo === 'ticket') return retomarTicket(marcado.id)
+  }
+
+  /** F3; con `deLista`, el id de «Este ticket» en la ventana: guarda antes su seña y cierra la ventana. */
+  async function pausarTicket(deLista?: number): Promise<void> {
     if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
     operandoEspera = true
     modales.avisoCaja = null
     try {
       await deps.esperarLecturas()
       while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      if (deLista !== undefined) {
+        // Una lectura en curso pudo cambiar el ticket: solo se guarda el que se veía marcado.
+        const ahora = espera.objetivo()
+        if (!espera.estado.abierto || ahora?.tipo !== 'actual' || ahora.id !== deLista) return
+        if (!(await espera.guardarSenaActual())) return
+      }
       const ok = await espera.pausar()
       if (ok) {
+        if (deLista !== undefined) espera.cerrar()
         limpiarTrasEspera()
       } else if (espera.estado.error) {
         modales.avisoCaja = espera.estado.error
@@ -194,8 +222,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     }
   }
 
-  async function retomarTicket(id?: number): Promise<void> {
-    if (id === undefined && descarteEspera.pendiente !== null) return descarteEspera.confirmar()
+  async function retomarTicket(id: number): Promise<void> {
     if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
     operandoEspera = true
     try {
@@ -203,7 +230,9 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
       while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
       while (espera.estado.cargando && espera.estado.abierto) await new Promise((r) => setTimeout(r, 10))
       if (!espera.estado.abierto) return
-      const ok = id === undefined ? await espera.retomarSeleccionado() : await espera.retomar(id)
+      // El abierto pasa a espera solo: lo escrito en su seña va con él.
+      if (!(await espera.guardarSenaActual())) return
+      const ok = await espera.retomar(id)
       if (ok) limpiarTrasEspera()
     } finally {
       operandoEspera = false
@@ -433,6 +462,8 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     consultarPrecio,
     abrirEspera,
     cerrarEspera,
+    volverEspera,
+    confirmarEspera,
     pausarTicket,
     retomarTicket,
     retomarDeAviso,

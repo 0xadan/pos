@@ -127,6 +127,19 @@ type medioSalida struct {
 	Facturado int64  `json:"facturado_centavos"`
 }
 
+// cobroAnuladoSalida es un cobro de cuenta anulado en el mes cuya plata Mercado Pago había confirmado (RF-89).
+type cobroAnuladoSalida struct {
+	PagoID        int64  `json:"pago_id"`
+	ClienteID     int64  `json:"cliente_id"`
+	ClienteNombre string `json:"cliente_nombre"`
+	CUIT          string `json:"cuit"`
+	CuentaNombre  string `json:"cuenta_nombre"`
+	Medio         string `json:"medio"`
+	Monto         int64  `json:"monto_centavos"`
+	Cobrado       string `json:"cobro_fecha_hora"`
+	Anulado       string `json:"anulado_fecha_hora"`
+}
+
 type conciliacionSalida struct {
 	Mes              string                 `json:"mes"`
 	CUIT             string                 `json:"cuit"`
@@ -138,6 +151,7 @@ type conciliacionSalida struct {
 	Devoluciones     []devolucionSalida     `json:"devoluciones"`
 	Consultas        []consultaSalida       `json:"ultima_consulta_cuentas"`
 	Medios           []medioSalida          `json:"medios"`
+	CobrosAnulados   []cobroAnuladoSalida   `json:"cobros_anulados"`
 }
 
 func i64(c dinero.Centavos) int64 { return int64(c) }
@@ -145,9 +159,13 @@ func i64(c dinero.Centavos) int64 { return int64(c) }
 func salidaConciliacion(c servicio.Conciliacion) conciliacionSalida {
 	o := conciliacionSalida{Mes: string(c.Mes), CUIT: c.CUIT, Aclaracion: c.Aclaracion, Cuits: []totalesSalida{},
 		Inconsistencias: []inconsistenciaSalida{}, FacturadoOtroMes: []otroMesSalida{}, NotasCredito: []ncSalida{},
-		Devoluciones: []devolucionSalida{}, Consultas: []consultaSalida{}, Medios: []medioSalida{}}
+		Devoluciones: []devolucionSalida{}, Consultas: []consultaSalida{}, Medios: []medioSalida{}, CobrosAnulados: []cobroAnuladoSalida{}}
 	for _, x := range c.Medios {
 		o.Medios = append(o.Medios, medioSalida{Medio: x.Medio, Cobros: x.Cobros, Cobrado: i64(x.Cobrado), Facturado: i64(x.Facturado)})
+	}
+	for _, x := range c.CobrosAnulados {
+		o.CobrosAnulados = append(o.CobrosAnulados, cobroAnuladoSalida{PagoID: x.PagoID, ClienteID: x.ClienteID, ClienteNombre: x.Cliente, CUIT: x.CUIT,
+			CuentaNombre: x.Cuenta, Medio: x.Medio, Monto: i64(x.Monto), Cobrado: x.Fecha, Anulado: x.AnuladoEn})
 	}
 	for _, x := range c.Cuits {
 		t := totalesSalida{CUIT: x.CUIT, RazonSocial: x.RazonSocial, Facturas: i64(x.Facturas), NotasCredito: i64(x.NotasCredito),

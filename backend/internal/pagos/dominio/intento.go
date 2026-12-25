@@ -120,6 +120,7 @@ type IntentoCobro struct {
 // escribe pos/servicio (struct respuestaIntento); una prueba de contrato fija que coincidan
 // (RN-12: renombrar un tag sin cambiar esto dejaría pasar un pago externo usado).
 const (
-	ClaveRespuestaAviso     = "aviso"
-	ClaveRespuestaIDExterno = "id_externo"
+	ClaveRespuestaAviso           = "aviso"
+	ClaveRespuestaIDExterno       = "id_externo"
+	ClaveRespuestaCuotasDistintas = "cuotas_distintas"
 )

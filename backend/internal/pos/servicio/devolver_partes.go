@@ -185,6 +185,11 @@ func (s *Servicio) anotarDevoluciones(ctx context.Context, tx db.Ejecutor, dispo
 		if esPoint(i) && r.RecargoCentavos > 0 {
 			recargos = append(recargos, r.RecargoCentavos)
 		}
+		if r.CuotasDistintas { // el recargo se devuelve: el aviso ya no vale (la auditoría queda)
+			if err := s.qr.MarcarAvisoVisto(ctx, tx, i.ID); err != nil {
+				return err
+			}
+		}
 		if err := s.repo.InsertarDevolucionTramo(ctx, tx, d); err != nil {
 			return err
 		}

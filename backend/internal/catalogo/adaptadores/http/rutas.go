@@ -185,6 +185,10 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 
 		// T-PC6-02: reposición y pedidos al proveedor (RF-18, RF-90), solo Dueño.
 		mux.HandleFunc("GET /api/reposicion", m.verReposicion)
+		// T-NUE-136: «Se acabó» (RF-18, RF-30), Cajero y Dueño.
+		mux.HandleFunc("GET /api/faltantes", m.listarFaltantes)
+		mux.HandleFunc("POST /api/productos/{id}/faltante", m.anotarFaltante)
+		mux.HandleFunc("DELETE /api/productos/{id}/faltante", m.quitarFaltante)
 		mux.HandleFunc("GET /api/pedidos", m.listarPedidos)
 		mux.HandleFunc("POST /api/pedidos", m.crearPedido)
 		mux.HandleFunc("GET /api/pedidos/{id}", m.verPedido)

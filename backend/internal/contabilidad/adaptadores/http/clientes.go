@@ -21,10 +21,12 @@ type clienteSalida struct {
 	LimiteCentavos int64   `json:"limite_centavos"`
 	SaldoCentavos  int64   `json:"saldo_centavos"`
 	EstadoDeuda    string  `json:"estado_deuda"`
-	Activo         bool    `json:"activo"`
-	CreatedAt      string  `json:"created_at"`
-	UpdatedAt      string  `json:"updated_at"`
-	DeletedAt      *string `json:"deleted_at"`
+	// DeudaInicialCentavos es la vigente: la cargada al crear el cliente más sus correcciones (ADR 0120).
+	DeudaInicialCentavos int64   `json:"deuda_inicial_centavos"`
+	Activo               bool    `json:"activo"`
+	CreatedAt            string  `json:"created_at"`
+	UpdatedAt            string  `json:"updated_at"`
+	DeletedAt            *string `json:"deleted_at"`
 
 	PlazoDias         *int             `json:"plazo_dias"`
 	PlazoEfectivoDias int              `json:"plazo_efectivo_dias"`
@@ -90,6 +92,14 @@ type movimientoCuentaSalida struct {
 	PagoID  *int64              `json:"pago_id"`
 	Medio   *string             `json:"medio"`
 	Factura *facturaCobroSalida `json:"factura"`
+	// Solo en el AJUSTE que corrige la deuda inicial (ADR 0120).
+	Correccion *correccionDeudaSalida `json:"correccion_deuda_inicial"`
+	// En el PAGO anulado y en el AJUSTE que lo anula (ADR 0126).
+	Anulacion *anulacionSalida `json:"anulacion"`
+	// BloqueoAnulacion: por qué un PAGO todavía no se puede anular (el mismo código de error que daría); null si se puede.
+	BloqueoAnulacion *string `json:"bloqueo_anulacion"`
+	// TurnoCerrado: al anularlo, el descuento va al turno de hoy.
+	TurnoCerrado bool `json:"turno_cerrado"`
 }
 
 type ultimoPagoSalida struct {
@@ -101,6 +111,8 @@ type respuestaMovimientos struct {
 	Cliente     clienteSalida            `json:"cliente"`
 	UltimoPago  *ultimoPagoSalida        `json:"ultimo_pago"`
 	Movimientos []movimientoCuentaSalida `json:"movimientos"`
+	// Cuánto de la deuda inicial vigente ya se pagó: si se corrige por debajo de esto, la diferencia queda a favor.
+	DeudaInicialPagadaCentavos int64 `json:"deuda_inicial_pagada_centavos"`
 }
 
 type deudorSalida struct {
@@ -138,6 +150,8 @@ type respuestaCobroCC struct {
 	Factura                  *facturaCobroSalida `json:"factura"`
 	// SinFacturaMotivo: "nada_para_facturar" cuando no lleva factura porque no había qué facturar (T-NUE-94).
 	SinFacturaMotivo string `json:"sin_factura_motivo,omitempty"`
+	// Anulacion: el cobro se anuló (ADR 0126); null si vale.
+	Anulacion *anulacionSalida `json:"anulacion"`
 }
 
 type facturaCobroSalida struct {
@@ -176,6 +190,7 @@ func salidaCobroCC(res dominio.ResultadoCobroCC) respuestaCobroCC {
 		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
 	}
 	out.Factura = salidaFactura(res.Factura)
+	out.Anulacion = salidaAnulacion(res.Anulacion)
 	if res.NadaParaFacturar {
 		out.SinFacturaMotivo = dominio.ErrNadaParaFacturar.Codigo
 	}
@@ -196,10 +211,13 @@ func salidaCliente(c dominio.Cliente) clienteSalida {
 		LimiteCentavos: int64(c.LimiteCentavos),
 		SaldoCentavos:  int64(c.SaldoCentavos),
 		EstadoDeuda:    string(c.EstadoDeuda),
-		Activo:         c.Activo,
-		CreatedAt:      db.Fecha(c.CreatedAt),
-		UpdatedAt:      db.Fecha(c.UpdatedAt),
-		DeletedAt:      deleted,
+
+		DeudaInicialCentavos: int64(c.DeudaInicialCentavos),
+
+		Activo:    c.Activo,
+		CreatedAt: db.Fecha(c.CreatedAt),
+		UpdatedAt: db.Fecha(c.UpdatedAt),
+		DeletedAt: deleted,
 
 		PlazoDias:         c.PlazoDias,
 		PlazoEfectivoDias: c.PlazoEfectivoDias,
@@ -435,12 +453,16 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 	for _, mv := range movs {
 		f := movimientoCuentaSalida{movimientoCCSalida: salidaMovimientoCC(mv),
 			VentaNumeroTicket: mv.VentaNumeroTicket, SaldoDespuesCentavos: int64(mv.SaldoDespuesCentavos),
-			PagoID: mv.PagoID, Factura: salidaFactura(mv.Factura)}
+			PagoID: mv.PagoID, Factura: salidaFactura(mv.Factura), Correccion: salidaCorreccion(mv.Correccion),
+			Anulacion: salidaAnulacion(mv.Anulacion), TurnoCerrado: mv.TurnoCerrado}
+		if mv.BloqueoAnulacion != "" {
+			f.BloqueoAnulacion = &mv.BloqueoAnulacion
+		}
 		if mv.Medio != "" {
 			f.Medio = &mv.Medio
 		}
 		out = append(out, f)
-		if ultimo == nil && mv.Tipo == dominio.MovPago { // la lista viene de lo más nuevo a lo más viejo
+		if ultimo == nil && mv.Tipo == dominio.MovPago && mv.Anulacion == nil { // la lista viene de lo más nuevo a lo más viejo
 			ultimo = &ultimoPagoSalida{MontoCentavos: -int64(mv.MontoCentavos), FechaHora: db.Fecha(mv.FechaHora)}
 		}
 	}
@@ -448,6 +470,8 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 		Cliente:     salidaCliente(cli),
 		UltimoPago:  ultimo,
 		Movimientos: out,
+
+		DeudaInicialPagadaCentavos: int64(cli.DeudaInicialPagadaCentavos),
 	})
 }
 

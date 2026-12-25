@@ -60,6 +60,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("PUT /api/clientes/{id}", m.actualizarCliente)
 		mux.HandleFunc("POST /api/clientes/{id}/baja", m.darDeBajaCliente)
 		mux.HandleFunc("POST /api/clientes/{id}/reactivar", m.reactivarCliente)
+		mux.HandleFunc("POST /api/clientes/{id}/deuda-inicial", m.corregirDeudaInicial)
 		mux.HandleFunc("GET /api/clientes/{id}/movimientos", m.movimientosCliente)
 		mux.HandleFunc("POST /api/clientes/{id}/pagos", m.cobrarCC)
 		mux.HandleFunc("POST /api/clientes/{id}/transferencia", m.iniciarEspera)
@@ -69,6 +70,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/clientes/{id}/transferencia/{eid}/revisar", m.revisarEspera)
 		mux.HandleFunc("GET /api/clientes/{id}/pagos/{pago_id}", m.detallePagoCC)
 		mux.HandleFunc("POST /api/clientes/{id}/pagos/{pago_id}/imprimir", m.imprimirPagoCC)
+		mux.HandleFunc("POST /api/clientes/{id}/pagos/{pago_id}/anular", m.anularCobroCC)
 		mux.HandleFunc("GET /api/clientes/{id}/aptitud-cobro-cc", m.aptitudCobroCC)
 		mux.HandleFunc("GET /api/clientes/{id}/cobro-previa", m.previaCobroCC)
 	}

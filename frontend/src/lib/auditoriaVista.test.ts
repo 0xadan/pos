@@ -55,7 +55,14 @@ describe('rótulos de acción', () => {
     expect(grupos.sort()).toEqual(['GRUPO_PRECIO_BORRADO', 'GRUPO_PRECIO_CREADO', 'GRUPO_PRECIO_PRODUCTO_SACADO', 'GRUPO_PRECIO_PRODUCTO_SUMADO', 'GRUPO_PRECIO_RENOMBRADO'])
     expect(rotuloAccion('GRUPO_PRECIO_PRODUCTO_SUMADO')).toBe('Producto sumado a un grupo')
   })
+  it('RN-21: corregir la deuda inicial tiene rótulo propio', () => {
+    expect(ROTULOS_ACCION.DEUDA_INICIAL_CORREGIDA).toBe('Deuda inicial corregida')
+  })
+  it('RN-21: anular un cobro de cuenta tiene rótulo propio (0122)', () => {
+    expect(ROTULOS_ACCION.COBRO_CC_ANULADO).toBe('Cobro de cuenta anulado')
+  })
   it('el catálogo completo (~45) tiene rótulo propio y sin guiones bajos', () => {
+    expect(ROTULOS_ACCION.CUOTAS_DISTINTAS).toBe('Cuotas distintas a las elegidas') // RN-21, T-NUE-131
     expect(Object.keys(ROTULOS_ACCION).length).toBeGreaterThanOrEqual(45)
     for (const r of Object.values(ROTULOS_ACCION)) expect(r).not.toMatch(/_/)
   })
