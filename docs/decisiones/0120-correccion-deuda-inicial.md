@@ -9,7 +9,7 @@
 La deuda que un cliente traía del cuaderno se cargaba una sola vez, al crearlo. Si estaba mal o faltaba, la única salida era anotar un cobro inventado, que descuadra la caja o los cobros de una cuenta.
 
 ## Decisión
-1. **Un `AJUSTE` por la diferencia**, sin venta ni turno, más una fila en `correccion_deuda_inicial` (migración `0113`, solo agregado) con la deuda anterior, la nueva, el motivo (hasta 120 letras), la clave, quién la hizo y quién la autorizó. `movimiento_cc` no cambia; el motivo va también en su `nota`, como en la devolución.
+1. **Un `AJUSTE` por la diferencia**, sin venta ni turno, más una fila en `correccion_deuda_inicial` (migración `0115`, solo agregado) con la deuda anterior, la nueva, el motivo (hasta 120 letras), la clave, quién la hizo y quién la autorizó. `movimiento_cc` no cambia; el motivo va también en su `nota`, como en la devolución.
 2. **Qué es deuda inicial.** Un movimiento es de la deuda inicial si es `SALDO_INICIAL` o tiene fila en `correccion_deuda_inicial`. No se deduce del tipo `AJUSTE`: hay otros ajustes. La vigente es la suma de esos movimientos, y un trigger exige que `anterior_centavos` sea la vigente y que el monto del `AJUSTE` sea la diferencia.
 3. **Imputación (RN-01).** La que baja se imputa a las deudas iniciales, de la más vieja a la más nueva y con `facturable = 0`, hasta lo que tengan sin pagar. Lo que sobra queda sin imputar y sigue el camino de cualquier saldo a favor. La que sube es una deuda más; si el cliente tenía saldo a favor, se usa en el momento, igual que con un fiado nuevo (ADR 0097).
 4. **Antigüedad (RF-86).** Mismo orden: la corrección que baja descuenta primero la deuda inicial y recién el resto entra al FIFO.

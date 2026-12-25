@@ -246,7 +246,11 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
 			return dominio.ErrCobroEstado
 		}
-		dudas, err := s.dudasDe(ctx, tx, c)
+		fiados, err := s.repo.FiadosFacturadosSinPagar(ctx, tx)
+		if err != nil {
+			return err
+		}
+		dudas, err := s.dudasDe(ctx, tx, c, fiados)
 		if err != nil {
 			return err
 		}
@@ -344,7 +348,7 @@ func (s *Servicio) cambiarEstadoCobro(ctx context.Context, cobroID int64, ev dom
 func avisoDe(c dominio.CobroRecibido, dudas []duda) *dominio.PagoAnotadoError {
 	e := &dominio.PagoAnotadoError{}
 	for _, d := range dudas {
-		x := dominio.DudaCobro{Motivo: d.motivo, VentaSugerida: d.venta, Tickets: d.tickets}
+		x := dominio.DudaCobro{Motivo: d.motivo, VentaSugerida: d.venta, Tickets: d.tickets, Fiados: d.fiados}
 		if d.motivo == dominio.MotivoDevuelto {
 			x.MontoDevuelto = c.MontoDevuelto
 		}

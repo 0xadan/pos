@@ -9,6 +9,7 @@
   import Boton from '../components/base/Boton.svelte'
   import Campo from '../components/base/Campo.svelte'
   import CampoPin from '../components/base/CampoPin.svelte'
+  import PinOlvidado from '../components/configuracion/PinOlvidado.svelte'
   import { api, emparejar, pedirSesion } from '../stores/sesion.svelte'
 
   const SIN_CONEXION = 'No se puede conectar con el sistema. Fijate que el programa esté abierto.'
@@ -20,6 +21,7 @@
   let repetido = $state('')
   let error = $state<{ titulo: string; texto?: string } | null>(null)
   let enviando = $state(false)
+  let olvidado = $state(false)
   let campo = $state<HTMLInputElement>()
 
   onMount(() => {
@@ -85,6 +87,13 @@
     }
   }
 
+  // El foco vuelve al PIN, listo para escribir.
+  async function cerrarOlvidado(): Promise<void> {
+    olvidado = false
+    await tick()
+    campo?.focus()
+  }
+
   const PIN_GRANDE = 'h-10! w-42.5!'
 </script>
 
@@ -116,10 +125,12 @@
           <span class="text-minimo font-semibold text-tinta-suave">PIN del Dueño</span>
           <CampoPin class="{PIN_GRANDE} {error ? 'border-error!' : ''}" bind:value={pin} bind:elemento={campo} />
         </label>
+        <Boton variante="fantasma" tamano="chico" class="-ml-3 self-start" data-testid="pin-olvidado" onclick={() => (olvidado = true)}>¿Olvidaste el PIN?</Boton>
       {/if}
       <div class="flex justify-end">
         <Boton type="submit" variante="principal" tamano="codigo" icono={crear ? undefined : 'candado'} disabled={enviando}>{crear ? 'Crear el PIN y seguir' : 'Emparejar'}</Boton>
       </div>
     </form>
   </section>
+  {#if olvidado}<PinOlvidado onCerrar={() => void cerrarOlvidado()} />{/if}
 </div>

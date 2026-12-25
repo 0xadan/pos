@@ -104,6 +104,11 @@ Reemplazá `<CUIT_EMISOR>` por el CUIT de la cuenta, sin guiones.
 - Buscá cada comprobante en la página de ARCA con el número y el CAE. Tienen que coincidir monto, fecha y CUIT.
 - Si el ticket salió con «Comprobante en trámite», esperá y mirá después en `Alt+T` que la factura quedó con CAE.
 
+### Si vas a prender «Facturarlos solos»
+- **Si un cliente te paga un fiado ya facturado, anotalo en su cuenta (`Alt+W`) antes del Cierre Z.** Si no, esa plata puede salir facturada dos veces.
+- El sistema frena solo el cobro que es justo lo que falta de ese fiado, o todo lo que debe el cliente: queda «A revisar» con su nombre. Un pago en partes, redondeado o que junta algunos fiados no lo reconoce.
+- Si ya salieron dos facturas, se corrige con una Nota de Crédito.
+
 ## 6. Una semana en producción, con 0 incidentes
 Un incidente es cualquiera de estos. Si pasa uno, se corrige antes de seguir la cuenta de la semana:
 - Un comprobante en **RechazadaARCA** sin resolver, o un **PendienteCAE** que no se resuelve en 10 minutos.

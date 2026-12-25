@@ -58,6 +58,7 @@ const NOMBRES: Record<string, string> = {
   antes_ahora: 'Antes y ahora',
   cinta: 'Cinta',
   semana: 'De la semana',
+  estante: 'Estante',
   verduleria: 'Verdulería',
   dos_por_uno: '2x1',
   combo: 'Combo',

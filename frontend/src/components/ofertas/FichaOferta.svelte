@@ -778,5 +778,5 @@
 {/if}
 
 {#if terminarAbierto}
-  <ConfirmarTerminar ocupado={enVuelo} onConfirmar={() => void terminar()} onCancelar={() => (terminarAbierto = false)} />
+  <ConfirmarTerminar ocupado={enVuelo} conCartel={oferta?.cartelColgado === true} onConfirmar={() => void terminar()} onCancelar={() => (terminarAbierto = false)} />
 {/if}

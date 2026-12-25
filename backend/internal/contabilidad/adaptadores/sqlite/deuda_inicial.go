@@ -23,7 +23,7 @@ func cambioDeudaInicial(anterior, nueva sql.NullInt64) *dominio.CambioDeudaInici
 	return &dominio.CambioDeudaInicial{AnteriorCentavos: dinero.Centavos(anterior.Int64), NuevaCentavos: dinero.Centavos(nueva.Int64)}
 }
 
-// InsertarCorreccionDeuda agrega una corrección de la deuda inicial (solo agregado, 0113).
+// InsertarCorreccionDeuda agrega una corrección de la deuda inicial (solo agregado, 0115).
 func (*Repositorio) InsertarCorreccionDeuda(ctx context.Context, tx db.Ejecutor, c dominio.CorreccionDeuda) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO correccion_deuda_inicial
 		(movimiento_id, cliente_id, anterior_centavos, nueva_centavos, motivo, clave_solicitud, usuario_id, autorizado_por, created_at)

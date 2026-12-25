@@ -49,11 +49,13 @@ const (
 const (
 	MotivoRestaurado MotivoARevisar = "restaurado"
 	MotivoNoFigura   MotivoARevisar = "no_figura"
+	// MotivoFiadoFacturado: puede ser el pago de un fiado que ya tiene factura (RN-23.3, propuesta 0124).
+	MotivoFiadoFacturado MotivoARevisar = "fiado_facturado"
 )
 
 // MotivosARevisar es la lista exacta de códigos que viajan en `motivo_a_revisar` (contrato con el frontend).
 func MotivosARevisar() []MotivoARevisar {
-	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado, MotivoMontoDistintoVenta, MotivoCobroAbierto, MotivoTicketEnEspera, MotivoDevuelto, MotivoRestaurado, MotivoNoFigura}
+	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado, MotivoMontoDistintoVenta, MotivoCobroAbierto, MotivoTicketEnEspera, MotivoDevuelto, MotivoRestaurado, MotivoNoFigura, MotivoFiadoFacturado}
 }
 
 // ReglaTope es la regla de RN-09 (monto igual o superior al tope); la canónica es fiscal/dominio.ExigeIdentificacion

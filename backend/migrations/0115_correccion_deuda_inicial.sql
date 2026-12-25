@@ -1,4 +1,4 @@
--- 0113_correccion_deuda_inicial: corrección de la deuda inicial de un cliente (T-NUE-122, RF-21, RN-01, RN-21, ADR 0120).
+-- 0115_correccion_deuda_inicial: corrección de la deuda inicial de un cliente (T-NUE-122, RF-21, RN-01, RN-21, ADR 0120).
 -- Cada fila acompaña al AJUSTE que lleva la diferencia. Solo agregado: no se toca ninguna fila existente.
 -- Una vez aplicada, esta migración NO se edita: los cambios van en una nueva.
 

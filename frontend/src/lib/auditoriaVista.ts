@@ -51,6 +51,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   OFERTA_BAJO_PISO: 'Oferta bajo el piso',
   PIN_DUENO_CONFIGURADO: 'PIN del Dueño creado',
   PIN_DUENO_CAMBIADO: 'Cambio de PIN del Dueño',
+  PIN_DUENO_RESTABLECIDO: 'PIN del Dueño restablecido con la frase',
   USUARIO_PIN_CAMBIADO: 'Cambio de PIN de usuario',
   USUARIO_BLOQUEADO: 'Usuario bloqueado',
   USUARIO_DESACTIVADO: 'Usuario dado de baja',

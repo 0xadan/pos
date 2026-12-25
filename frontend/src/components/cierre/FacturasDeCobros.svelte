@@ -1,6 +1,6 @@
 <script lang="ts">
   // «Facturas de cobros de Mercado Pago» del paso 2 del Cierre Z (RF-20, RF-81, RN-23, ADR 0114). Sigue el patrón de
-  // «Ventas por medio» (título + tabla), sin plegables. Solo cantidades, montos y cuentas: nunca quién pagó.
+  // «Ventas por medio» (título + tabla), sin plegables. Solo cantidades, montos y cuentas: nunca quién pagó (un fiado ya facturado nombra al que debe).
   import { avisosTope, motivosARevisar, textoCobros, textoSinFacturar, type VistaCierreCobros } from '../../lib/cierreCobros'
   import { formatearPantalla } from '../../lib/dinero'
   import Aviso from '../base/Aviso.svelte'
