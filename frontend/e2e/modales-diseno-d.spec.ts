@@ -317,7 +317,9 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(stock).not.toHaveAttribute('aria-disabled', 'true')
     await expect(m.locator('[data-testid="ayuda-fila"][data-acciones="linea_anterior linea_siguiente"]')).toContainText('↑ ↓')
     await expect(m.locator('[data-testid="ayuda-fila"][data-accion="cobrar"]')).toHaveText(/Cobrar\s*Espacio/)
-    await expect(m.getByTestId('ayuda-fija')).toHaveCount(8)
+    // D41: los medios de pago se pueden cambiar en Configuración, así que ya no son teclas fijas, pero siguen en la ayuda.
+    await expect(m.getByTestId('ayuda-fila').filter({ hasText: 'Medio de pago' })).toHaveText(/Medio de pago\s*Alt\+1…5/)
+    await expect(m.getByTestId('ayuda-fija')).toHaveCount(7)
     // Sin scroll a 1366×768.
     const cuerpo = m.getByTestId('ayuda-cuerpo')
     expect(await cuerpo.evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true)
