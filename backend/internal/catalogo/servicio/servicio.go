@@ -33,6 +33,8 @@ const (
 	// AccionCompraCargada y AccionProductoBaja (T-NUE-91): sin PIN, entidades compra y producto.
 	AccionCompraCargada = "COMPRA_CARGADA"
 	AccionProductoBaja  = "PRODUCTO_DADO_DE_BAJA"
+	// AccionAjusteStock: el Dueño corrigió a mano el stock de un producto (propuesta 0133), sin PIN, entidad producto.
+	AccionAjusteStock = "AJUSTE_STOCK"
 	// AccionPagoReabierto: un pago de la agenda marcado pagado por error vuelve a pendiente (propuesta 0078),
 	// entidad pago_pendiente, sin PIN.
 	AccionPagoReabierto = "PAGO_PENDIENTE_REABIERTO"
@@ -48,7 +50,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionCompraCargada, AccionProductoBaja, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado, AccionPagoReabierto,
+	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
@@ -368,6 +370,8 @@ type Repositorio interface {
 	LeerControlStock(ctx context.Context, q db.Ejecutor, productoID int64) (ControlStock, error)
 	InsertarMovimientoStock(ctx context.Context, q db.Ejecutor, m dominio.MovimientoStock) (int64, error)
 	LeerAjusteStock(ctx context.Context, q db.Ejecutor, clave string) (dominio.MovimientoStock, bool, error)
+	// ListarMovimientosStock: del más nuevo al más viejo, hasta f.Limite.
+	ListarMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64, f FiltroMovimientosStock) ([]dominio.MovimientoStockVista, error)
 	ExisteMovimientoVenta(ctx context.Context, q db.Ejecutor, itemVentaID int64) (bool, error)
 	ExisteMovimientoDevolucion(ctx context.Context, q db.Ejecutor, devolucionID, itemVentaID int64) (bool, error)
 	ExisteMovimientoCompra(ctx context.Context, q db.Ejecutor, compraID, productoID int64) (bool, error)

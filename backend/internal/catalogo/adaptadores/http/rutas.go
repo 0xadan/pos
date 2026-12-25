@@ -70,6 +70,8 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
 		// T-PC6-04: ajuste manual del stock (RF-19), solo Dueño verificado.
 		mux.HandleFunc("POST /api/productos/{id}/stock/ajuste", m.ajustarStock)
+		// T-NUE-137: cómo se llegó a ese stock (RF-19, propuesta 0133), solo Dueño.
+		mux.HandleFunc("GET /api/productos/{id}/stock/movimientos", m.movimientosStock)
 
 		// T-PC6-22: pendientes del rediseño de Productos (ADR 0086).
 		mux.HandleFunc("GET /api/productos/para-revisar", m.paraRevisar)

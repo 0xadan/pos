@@ -21,6 +21,7 @@ var Vedadas = map[string]bool{
 	"POST /api/productos/{id}/foto/sugerida":                 true,
 	"POST /api/productos/{id}/foto/sugerida/buscar":          true,
 	"POST /api/productos/{id}/stock/ajuste":                  true, // RF-19, T-PC6-04: solo el Dueño verificado
+	"GET /api/productos/{id}/stock/movimientos":              true, // RF-19, propuesta 0133: solo el Dueño, como el historial de costos
 	"GET /api/reposicion":                                    true,
 	"GET /api/pedidos":                                       true,
 	"POST /api/pedidos":                                      true,
