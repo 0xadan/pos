@@ -468,8 +468,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (operador.estado.rol === 'DUENO') untrack(() => pagosAvisos.cargarUnaVez())
   })
 
-  // Transferencias de cobros de cuenta sin confirmar (ADR 0102): al entrar y al cerrar la ventana del cobro.
+  // Transferencias de cobros de cuenta sin confirmar (ADR 0102): al entrar, al cerrar la ventana del cobro y al cobrar un
+  // ticket, que pudo usar una de ellas.
   $effect(() => {
+    void modales.ultimaVentaAviso
     if (!modales.cobroCCAbierto) untrack(() => void esperasCuenta.cargar())
   })
 

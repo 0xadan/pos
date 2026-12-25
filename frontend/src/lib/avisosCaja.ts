@@ -1,8 +1,8 @@
 // Prioridad de la banda única de avisos de la caja (T-DIS-02, tanda 3). Función pura: sin DOM ni stores.
-// Un aviso de QR es plata cobrada sin ticket: nunca queda tapado. De mayor a menor: QR > error de código > transferencia de un ticket sin cobrar > transferencia de una cuenta > impresora > tope > reimpresión > informativos > nota del turno (T-PC4-08, RF-91).
-export type TipoAviso = 'qr' | 'codigo' | 'ticket' | 'cuenta' | 'impresora' | 'tope' | 'reimpresion' | 'informativo' | 'nota'
+// Un aviso de QR es plata cobrada sin ticket: nunca queda tapado. De mayor a menor: QR > error de código > transferencia de un ticket sin cobrar > impresora > transferencia de una cuenta > tope > reimpresión > informativos > nota del turno (T-PC4-08, RF-91).
+export type TipoAviso = 'qr' | 'codigo' | 'ticket' | 'impresora' | 'cuenta' | 'tope' | 'reimpresion' | 'informativo' | 'nota'
 
-export const PRIORIDAD_AVISOS: readonly TipoAviso[] = ['qr', 'codigo', 'ticket', 'cuenta', 'impresora', 'tope', 'reimpresion', 'informativo', 'nota']
+export const PRIORIDAD_AVISOS: readonly TipoAviso[] = ['qr', 'codigo', 'ticket', 'impresora', 'cuenta', 'tope', 'reimpresion', 'informativo', 'nota']
 
 /** 0 es la prioridad más alta. */
 export function prioridadAviso(tipo: TipoAviso): number {

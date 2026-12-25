@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > transferencia de una cuenta > impresora > tope > reimpresión >
+  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > tope > reimpresión >
   // informativos > nota del turno, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'

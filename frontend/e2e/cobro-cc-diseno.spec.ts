@@ -262,6 +262,17 @@ test('cobro-cc-diseno: sin cliente elegido abre el buscador y Enter no cobra ni 
   await page.keyboard.press('Enter')
   await expect(buscar).toBeVisible()
   expect(cobros).toEqual([])
+  // Una lectura del lector se ignora con sonido de error: no queda en el buscador ni vacía la lista (RN-15).
+  for (const escrito of ['', 'chico']) {
+    await buscar.fill(escrito)
+    await page.waitForTimeout(150)
+    const antes = await tonosError(page)
+    await escanearConLector(page, '7790001000017')
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+    await expect(buscar).toHaveValue(escrito)
+    await expect(d.getByTestId(`cc-deudor-${chico}`)).toBeVisible()
+  }
+  expect(cobros).toEqual([])
   // Escribiendo el nombre, Enter elige.
   await buscar.fill(`chico ${sufijo}`)
   await expect(d.getByRole('alert')).toHaveCount(0)
