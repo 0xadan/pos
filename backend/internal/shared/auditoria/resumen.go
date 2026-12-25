@@ -243,6 +243,8 @@ func frase(accion string, d detalleResumen, nombre string, numero int64) string 
 		return unir(venta("Venta ", numero), fmt.Sprintf("%d → %d cuotas", elegidas, pagadas), recargo)
 	case "AJUSTE_STOCK":
 		return unir(nombre, d.texto("antes")+" → "+d.texto("despues"), motivo)
+	case "COMPRA_PEDIDO_CAMBIADO":
+		return unir(nombre, d.texto("compra"), d.texto("antes")+" → "+d.texto("despues"))
 	case "CONFIGURACION_CAMBIADA":
 		antes, despues := d.escalar("antes"), d.escalar("despues")
 		if antes != "" && despues != "" {

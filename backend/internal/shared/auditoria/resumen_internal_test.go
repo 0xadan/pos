@@ -20,6 +20,7 @@ func TestFrase(t *testing.T) {
 		{"FIADO_SOBRE_LIMITE", `{"monto_fiado_centavos":620000}`, "Jorge Ramírez", 3, "Jorge Ramírez · $6.200"},
 		{"DEUDA_INICIAL_CORREGIDA", `{"cliente_id":7,"movimiento_id":9,"anterior_centavos":5000000,"nuevo_centavos":0,"motivo":"Error al pasar el cuaderno"}`, "Marta Giménez", 0, "Marta Giménez · $50.000 → $0 · «Error al pasar el cuaderno»"},
 		{"AJUSTE_STOCK", `{"antes":"30 u.","despues":"28 u.","motivo":"Conté el estante"}`, "Yerba 1kg", 0, "Yerba 1kg · 30 u. → 28 u. · «Conté el estante»"},
+		{"COMPRA_PEDIDO_CAMBIADO", `{"proveedor_id":2,"compra":"Compra del 17/12","antes":"Pedido del 10/12","despues":"Pedido del 17/12","pedido_anterior_id":3,"pedido_nuevo_id":4}`, "Distribuidora Sur", 0, "Distribuidora Sur · Compra del 17/12 · Pedido del 10/12 → Pedido del 17/12"},
 		{"COBRO_CC_ANULADO", `{"cliente_id":7,"pago_id":3,"movimiento_id":9,"medio":"EFECTIVO","monto_centavos":800000,"turno_original_id":1,"turno_id":2,"motivo":"Cliente equivocado"}`, "Marta Giménez", 0, "Marta Giménez · $8.000 · «Cliente equivocado»"},
 		{"LIMITE_FIADO_CAMBIADO", `{"anterior_centavos":4000000,"nuevo_centavos":6000000}`, "Marta Giménez", 0, "Marta Giménez · $40.000 → $60.000"},
 		{"COMPROBANTE_REENVIADO", `{"motivo":"Faltaba un dígito del DNI"}`, "", 1281, "Venta 1.281 · «Faltaba un dígito del DNI»"},
