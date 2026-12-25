@@ -866,6 +866,13 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 		cuits[c.ID] = c.CUIT
 	}
 	ahora := s.ahora()
+	var fiados []dominio.FiadoFacturado
+	if slices.ContainsFunc(cobros, func(c dominio.CobroRecibido) bool { return c.Estado == dominio.CobroRecibidoARevisar }) {
+		var err error
+		if fiados, err = s.repo.FiadosFacturadosSinPagar(ctx, q); err != nil {
+			slog.WarnContext(ctx, "pagos: no se pudieron leer los fiados facturados", "error", err)
+		}
+	}
 	for i, c := range cobros {
 		if c.Estado != dominio.CobroRecibidoARevisar {
 			continue
@@ -879,9 +886,13 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 			continue
 		}
 		if c.PagoID == nil {
-			d, err := s.dudaDe(ctx, q, c)
+			dudas, err := s.dudasDe(ctx, q, c, fiados)
 			if err != nil {
 				slog.WarnContext(ctx, "pagos: no se pudo saber por qué un cobro está a revisar", "cobro_recibido_id", c.ID, "error", err)
+			}
+			var d duda
+			if len(dudas) > 0 {
+				d = dudas[0]
 			}
 			exacto := slices.ContainsFunc(d.anotados, func(a dominio.CandidatoPagoAnotado) bool { return a.Monto == c.Monto })
 			switch {
@@ -898,11 +909,17 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 					cobros[i].PagoAnotado = &p
 				}
 				continue
+			case d.motivo == dominio.MotivoFiadoFacturado:
+				cobros[i].MotivoARevisar, cobros[i].Fiados = d.motivo, d.fiados
+				continue
 			case d.motivo == dominio.MotivoCobroAbierto || d.motivo == dominio.MotivoMontoDistintoVenta || d.motivo == dominio.MotivoRestaurado:
 				cobros[i].MotivoARevisar, cobros[i].VentaSugerida = d.motivo, d.venta
 				continue
 			case c.MotivoGuardado != "":
 				cobros[i].MotivoARevisar = c.MotivoGuardado
+				if c.MotivoGuardado == dominio.MotivoFiadoFacturado {
+					cobros[i].Fiados = dominio.FiadosQueCoinciden(c.Monto, fiados)
+				}
 				continue
 			}
 		}
