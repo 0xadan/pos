@@ -118,6 +118,15 @@ function diaAnterior(fecha: string): string {
   return f.toISOString().slice(0, 10)
 }
 
+/** «desde las 08:00» si el turno se abrió hoy; si no, con el día: «desde ayer 08:00», «desde el 23/12 08:00». */
+export function textoDesdeApertura(aperturaISO: string, ahora: Date): string {
+  const pa = partesAR(new Date(aperturaISO))
+  const ph = partesAR(ahora)
+  if (pa.fecha === ph.fecha) return `desde las ${pa.hora}`
+  if (pa.fecha === diaAnterior(ph.fecha)) return `desde ayer ${pa.hora}`
+  return `desde el ${pa.dia}/${pa.mes}${pa.anio === ph.anio ? '' : `/${pa.anio}`} ${pa.hora}`
+}
+
 /** «El último turno cerró ayer a las 21:10.» en hora de Buenos Aires; null si la fecha no se entiende. */
 export function textoUltimoCierre(cierreISO: string, ahora: Date): string | null {
   const c = new Date(cierreISO)

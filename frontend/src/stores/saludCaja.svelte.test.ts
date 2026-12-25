@@ -55,6 +55,21 @@ describe('saludCaja (RF-75)', () => {
     await asentar()
     expect(s.avisos.map((a) => a.codigo)).toEqual(['A'])
   })
+  it('el turno sin cerrar se avisa aunque ese turno ya haya descartado otro aviso, y tiene su propia ✕ (auditoría I45)', async () => {
+    let lista = [av('A')]
+    const { s, cliente, mem } = armar(async () => lista)
+    s.alCambiarTurno(1)
+    await asentar()
+    s.descartar()
+    // Al otro día se vuelve a prender la PC, con el mismo turno abierto.
+    lista = [av('A'), av('TURNO_SIN_CERRAR')]
+    const s2 = crearEstadoSaludCaja(cliente, { almacen: () => ({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) }) })
+    s2.alCambiarTurno(1)
+    await asentar()
+    expect(s2.avisos.map((a) => a.codigo)).toEqual(['TURNO_SIN_CERRAR'])
+    s2.descartar()
+    expect(s2.avisos).toEqual([])
+  })
   it('la respuesta de un turno viejo no pisa la del nuevo', async () => {
     let n = 0
     const { s } = armar(() => {

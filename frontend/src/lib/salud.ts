@@ -45,6 +45,13 @@ export function claveDescarteSalud(turnoId: number): string {
   return `pos.salud.descarte.${turnoId}`
 }
 
+/** El turno sin cerrar aparece recién al otro día: tiene su propia ✕, porque la del turno pudo ser por otro aviso. */
+export const TURNO_SIN_CERRAR = 'TURNO_SIN_CERRAR'
+
+export function claveDescarteTurnoSinCerrar(turnoId: number): string {
+  return `${claveDescarteSalud(turnoId)}.sin-cerrar`
+}
+
 export function iconoNivel(nivel: NivelAviso): string {
   return nivel === 'grave' ? '✕' : '!'
 }

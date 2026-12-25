@@ -9,12 +9,18 @@ import (
 	"pos/backend/internal/contabilidad/dominio"
 )
 
-// AvisosPantalla son los avisos de salud más lo que solo se mira en «Hoy»: la deuda vencida (RF-86). El Cierre Z usa
-// Avisos.
+// AvisosPantalla son los avisos de salud más lo que no va en el Cierre Z: el turno sin cerrar y la deuda vencida
+// (RF-86). El Cierre Z usa avisosDeSalud.
 func (s *Servicio) AvisosPantalla(ctx context.Context) ([]dominio.Aviso, error) {
 	out, err := s.Avisos(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if t, err := s.repo.TurnoAbierto(ctx, s.base.Lector()); err != nil {
+		omitida("turno", err)
+	} else if a := dominio.AvisoTurnoSinCerrar(t, s.reloj.Ahora()); a != nil {
+		out = append(out, *a)
+		ordenarAvisos(out)
 	}
 	deudores, err := s.ListarDeudores(ctx, 0, "")
 	if err != nil {

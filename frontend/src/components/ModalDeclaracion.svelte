@@ -20,6 +20,7 @@
   import { detalleConteo, FILAS_CONTEO, totalContado, type TextosConteo } from '../lib/conteoBilletes'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { crearGuardaRafaga } from '../lib/rafaga'
+  import { textoDesdeApertura } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { lineaAvisosCierre, principal } from '../lib/salud'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
@@ -119,7 +120,7 @@
   const tituloSufijo = $derived.by(() => {
     if (modo !== 'cierre_z' || paso === 'cerrado' || paso === 'cambio') return ''
     if (paso === 'conteo' || previa === null) return 'Cierre Z · paso 1 de 2'
-    return `Cierre Z · paso 2 de 2 · ${previa.resumen.operador} · desde las ${hora.format(new Date(previa.resumen.apertura))}`
+    return `Cierre Z · paso 2 de 2 · ${previa.resumen.operador} · ${textoDesdeApertura(previa.resumen.apertura, new Date())}`
   })
   const avisoPrincipal = $derived(principal(avisosSalud))
   const idTitulo = $derived(modo === 'cierre_z' ? 'titulo-cierre-z' : 'titulo-declaracion')

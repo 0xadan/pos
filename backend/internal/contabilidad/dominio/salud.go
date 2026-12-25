@@ -30,10 +30,14 @@ const (
 	CodigoDeudaVencida          = "DEUDA_VENCIDA"
 	CodigoCuentaMPRevisar       = "CUENTA_MP_REVISAR"    // Mercado Pago no acepta el token de una cuenta
 	CodigoPrimerUsoPendiente    = "PRIMER_USO_PENDIENTE" // un paso de la primera vez que se saltó
+	CodigoTurnoSinCerrar        = "TURNO_SIN_CERRAR"     // el turno lleva más de HorasTurnoSinCerrar abierto
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.
 const diasAlertaCertificado = 30
+
+// HorasTurnoSinCerrar: pasadas estas horas, un turno abierto es un Cierre Z olvidado.
+const HorasTurnoSinCerrar = 18
 
 const formatoFecha = "2006-01-02T15:04:05.000Z"
 
@@ -229,6 +233,17 @@ func AvisoPendienteCAE(cantidad int) *Aviso {
 		texto = "Hay 1 factura trabada hace más de 24 h."
 	}
 	return &Aviso{CodigoPendienteCAE, NivelAdvertencia, texto, map[string]any{"cantidad": cantidad}}
+}
+
+// AvisoTurnoSinCerrar avisa que falta el Cierre Z: sin él no hay copia de seguridad (RN-07) ni facturas automáticas de
+// los cobros recibidos (RN-23). nil = sin turno abierto.
+func AvisoTurnoSinCerrar(t *Turno, ahora time.Time) *Aviso {
+	if t == nil || ahora.Sub(t.Apertura) <= HorasTurnoSinCerrar*time.Hour {
+		return nil
+	}
+	return &Aviso{CodigoTurnoSinCerrar, NivelAdvertencia,
+		fmt.Sprintf("El turno lleva más de %d horas abierto: falta el Cierre Z.", HorasTurnoSinCerrar),
+		map[string]any{"turno_id": t.ID, "apertura": t.Apertura.UTC().Format(formatoFecha)}}
 }
 
 // AvisoImpresora avisa que la PC no puede usar la impresora.

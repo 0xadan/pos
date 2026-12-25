@@ -189,6 +189,7 @@ export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {
   if (codigo === 'CERTIFICADO_VENCIDO' || codigo === 'CERTIFICADO_POR_VENCER' || codigo === 'TOPE_ANUAL_ALTO') {
     return { rotulo: 'Ir a Facturación', href: hrefSeccionConfiguracion('facturacion') }
   }
+  if (codigo === 'TURNO_SIN_CERRAR') return { rotulo: 'Ir a la caja', href: '#/' }
   if (codigo === 'DEUDA_VENCIDA') return { rotulo: 'Ir a Deudores', href: hrefGestion('clientes', 'deudores') }
   if (codigo === 'PRIMER_USO_PENDIENTE') {
     if (datos.paso === 'local') return { rotulo: 'Ir a Comercio', href: hrefSeccionConfiguracion('comercio') }
