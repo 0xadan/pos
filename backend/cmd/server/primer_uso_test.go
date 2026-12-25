@@ -119,3 +119,16 @@ func TestPrimerUso_PasoSaltadoSeAvisa(t *testing.T) {
 		t.Fatalf("con un producto cargado sigue el aviso: %s", b)
 	}
 }
+
+// RF-49 (M175): el aviso del primer uso cuenta también lo que entró con aviso (precio libre en StarPOS, precio en $0).
+func TestPrimerUso_StarPOSParaRevisar(t *testing.T) {
+	c := arrancarOperador(t)
+	csv := []byte("referencia;nombre;precio;tipo\n75;Alimento Gato;250.0;PRECIO-LIBRE\n5001;Yerba;0.0;NORMAL\n5001;Repetida;10.0;NORMAL\n5002;Fideo;500.0;NORMAL\n")
+	s, b := c.pedirMultipart("/api/catalogo/importar/starpos", "ini.csv", csv, "", nil)
+	if s != http.StatusOK || !contiene(b, `"producto_id":`) {
+		t.Fatalf("importar = %d %s", s, b)
+	}
+	if _, b := c.pedir("GET", "/api/primer-uso", nil, nil); !contiene(b, `"starpos":{"importados":3,"para_revisar":3}`) {
+		t.Fatalf("primer uso = %s", b)
+	}
+}

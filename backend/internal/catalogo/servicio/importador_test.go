@@ -1096,3 +1096,58 @@ func TestImportarStarPOS_ReconocePorCodigoDeBarras_RF49(t *testing.T) {
 		}
 	})
 }
+
+// RF-49 (M175): lo que StarPOS vendía pidiendo el precio o por balanza, y lo que queda en $0, sale con su aviso y con el
+// producto para ir a la ficha. El de un producto que ya no es común no se repite.
+func TestImportarStarPOS_ParaRevisar_RF49(t *testing.T) {
+	const encabezado = "referencia;nombre;barra;precio;tipo;activo\n"
+	const archivo = encabezado + "75;Alimento Gato;000000012;250.0;PRECIO-LIBRE;S\n" +
+		"1463;Queso Suelto;;100.0;BALANZA-PRECIO;S\n" +
+		"5001;Yerba;7790000000031;0.0;NORMAL;S\n" +
+		"5002;Fideo;7790000000048;500.0;NORMAL;S\n" +
+		"5003;Viejo;7790000000055;0.0;NORMAL;N\n"
+	si := true
+	e := nuevoEntorno(t, true)
+	importar := func(csv string) dominio.ResumenImportacion {
+		t.Helper()
+		r, err := e.svc.ImportarStarPOS(conCaja(t), []byte(csv), dominio.OpcionesImportacion{ActualizarExistentes: &si, IncluirInactivos: &si})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := importar(archivo)
+	if r.Totales.Importados != 5 || r.Totales.Advertencias != 3 {
+		t.Fatalf("totales = %+v; quiero 5 importados y 3 advertencias", r.Totales)
+	}
+	for i, mensaje := range []string{
+		"En StarPOS pedía el precio al vender: acá queda con precio fijo",
+		"En StarPOS salía de la balanza: acá queda con precio fijo",
+		"Está en $0: cargale el precio",
+		"Importado",
+	} {
+		d := r.Detalle[i]
+		if d.Mensaje != mensaje || d.Advertencia != (i < 3) {
+			t.Errorf("%s = %q advertencia=%v; quiero %q", d.Nombre, d.Mensaje, d.Advertencia, mensaje)
+		}
+		if id := e.productoPorNombre(d.Nombre).ID; d.ProductoID != id {
+			t.Errorf("%s: ProductoID = %d; quiero %d", d.Nombre, d.ProductoID, id)
+		}
+	}
+
+	// Un producto ya cargado que queda en $0 también avisa.
+	r = importar(encabezado + "5002;Fideo;7790000000048;0.0;NORMAL;S\n")
+	if d := r.Detalle[0]; !d.Advertencia || d.Mensaje != "Actualizado: Está en $0: cargale el precio" ||
+		d.ProductoID != e.productoPorNombre("Fideo").ID {
+		t.Errorf("existente en $0 = %+v", d)
+	}
+
+	// Ya pasado a pesable en el POS, no se vuelve a pedir que lo revisen.
+	e.crear(dominio.DatosProducto{
+		Referencia: ptr("1500"), Nombre: "Jamón", CategoriaID: e.categoria("Fiambrería", "Fiambrería"),
+		Tipo: dominio.TipoPesable, PLU: ptr(int64(150)), PrecioKgCentavos: centavos(10_000),
+	})
+	if r = importar(encabezado + "1500;Jamón;;100.0;BALANZA-PRECIO;S\n"); r.Totales.Advertencias != 0 {
+		t.Errorf("pesable ya revisado = %+v", r.Detalle[0])
+	}
+}

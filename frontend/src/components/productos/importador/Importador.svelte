@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import type { Resumen as ResumenGuardado } from '../../../lib/importadorApi'
+  // Al ir a una ficha desde el resumen, para encontrarlo al volver.
+  const memoria: { resumen: { resultado: ResumenGuardado; saltear: boolean } | null } = { resumen: null }
+</script>
+
 <script lang="ts">
   // Importar desde StarPOS (F-Importar-*, P-Balanza-e-importar; N8, RF-49, RF-62): Archivo → Columnas → Revisar →
   // Resumen. Nada se guarda hasta «Importar». El archivo queda en memoria y se vuelve a subir en cada paso. Solo el Dueño.
@@ -62,6 +68,15 @@
   let error = $state<string | null>(null)
   let ocupado = $state(false)
   let entrada = $state<HTMLInputElement>()
+
+  if (memoria.resumen !== null) {
+    // Sin volver a pedirle sugerencias a la IA: siguen en Categorías.
+    resultado = memoria.resumen.resultado
+    saltear = memoria.resumen.saltear
+    conIA = false
+    paso = 4
+    memoria.resumen = null
+  }
 
   /** 403 al pedir sugerencias en «Revisar»: falta el PIN del Dueño. */
   let faltaPin = $state(false)
@@ -136,10 +151,14 @@
     if (f) void analizar(f, false)
   }
 
+  /** Lo que hay que revisar va primero: en un archivo largo quedaría fuera de los renglones que se ven. */
+  const filasDe = (r: Resumen): FilaImportacion[] => [...r.detalle.filter((d) => d.advertencia), ...r.detalle.filter((d) => !d.advertencia)]
+  const paraRevisar = (r: Resumen | null): FilaImportacion[] => r?.detalle.filter((d) => d.advertencia) ?? []
+
   async function sugerir(r: Resumen): Promise<void> {
     errorIA = null
     faltaPin = false
-    const filas = r.detalle.slice(0, TOPE_FILAS).filter((d) => d.estado === 'nuevo' && d.nombre.trim() !== '')
+    const filas = filasDe(r).slice(0, TOPE_FILAS).filter((d) => d.estado === 'nuevo' && d.nombre.trim() !== '')
     if (!conIA || filas.length === 0) return
     try {
       const s = await cliente.sugerirFilas(filas.map((d) => ({ fila: d.fila, nombre: d.nombre, marca: d.marca })))
@@ -171,6 +190,8 @@
     })
   }
 
+  const revisarVista = $derived(paraRevisar(vista))
+  const revisarResultado = $derived(paraRevisar(resultado))
   const cambiados = $derived(resultado?.detalle.filter((d) => d.renumerado || d.estado === 'descartado') ?? [])
 
   async function descargar(filas: FilaImportacion[] | null, nombre: string): Promise<void> {
@@ -262,6 +283,9 @@
           {#if vista.totales.descartados > 0}
             <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>No se traen (genérico o dados de baja)</dt><dd class="m-0 font-bold">{num(vista.totales.descartados)}</dd></div>
           {/if}
+          {#if revisarVista.length > 0}
+            <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Para revisar: van primero en la lista</dt><dd class="m-0 font-bold text-atencion" data-testid="importar-cuenta-revisar">{num(revisarVista.length)}</dd></div>
+          {/if}
           <div class="flex h-7.5 items-center justify-between px-3"><dt>Con problemas: no entran</dt><dd class="m-0 font-bold {vista.totales.con_error > 0 ? 'text-atencion' : ''}">{num(vista.totales.con_error)}</dd></div>
         </dl>
         <div class="min-h-32 flex-1 overflow-auto rounded-control border border-linea">
@@ -276,7 +300,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each vista.detalle.slice(0, TOPE_FILAS) as d (d.fila)}
+              {#each filasDe(vista).slice(0, TOPE_FILAS) as d (d.fila)}
                 <tr class="h-9 border-b border-linea-renglon">
                   <td class="truncate pl-3">{codigoDe(d)}</td>
                   <td class="truncate">{d.nombre}</td>
@@ -286,7 +310,7 @@
                   <td class="py-1 pr-2 leading-tight [&>span]:whitespace-normal! [&>span>span]:whitespace-normal!">
                     {#if d.estado === 'error'}<Estado tono="atencion" texto={d.mensaje || 'Con problemas'} />
                     {:else if d.estado === 'descartado'}<Estado tono="apagado" texto={d.mensaje || 'No se trae'} />
-                    {:else if d.renumerado}<Estado tono="atencion" texto={d.mensaje || 'Código nuevo'} />
+                    {:else if d.renumerado || d.advertencia}<Estado tono="atencion" texto={d.mensaje || 'Código nuevo'} />
                     {:else if d.estado === 'existe'}<Estado tono="apagado" texto={saltear ? 'Ya existe: se saltea' : 'Ya existe: se actualiza'} />
                     {:else}<Estado tono="listo" texto="Nuevo" />{/if}
                   </td>
@@ -406,6 +430,38 @@
           <span class="text-error"><Icono nombre="atencion" tamano={14} /></span>
         </TarjetaNumero>
       </div>
+      {#if revisarResultado.length > 0}
+        <Panel titulo="Para revisar · {num(revisarResultado.length)}" class="min-h-0 flex-1" claseCuerpo="overflow-y-auto p-3" testid="importar-para-revisar">
+          {#snippet acciones()}
+            <Boton tamano="chico" disabled={ocupado} onclick={() => void descargar(revisarResultado, 'para-revisar.csv')}>Descargar la lista</Boton>
+          {/snippet}
+          <div class="overflow-hidden rounded-control border border-linea">
+            <table class="w-full table-fixed border-collapse text-control" aria-label="Para revisar">
+              <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
+                <tr class="h-6.5">
+                  <th class="w-[34%] pl-3 text-left">Producto</th>
+                  <th class="w-22 pr-4 text-right">Precio</th>
+                  <th class="text-left">Qué revisar</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each revisarResultado.slice(0, TOPE_FILAS) as d (d.fila)}
+                  <tr class="h-9 border-b border-linea-renglon last:border-b-0">
+                    <td class="truncate pl-3">
+                      {#if d.producto_id}
+                        <a class="font-bold text-azul" href={hrefGestion('productos', d.producto_id)} onclick={() => resultado && (memoria.resumen = { resultado, saltear })}>{d.nombre}</a>
+                      {:else}{d.nombre}{/if}
+                    </td>
+                    <td class="pr-4 text-right">{formatearPantalla(d.precio_centavos)}</td>
+                    <td class="py-1 pr-2 leading-tight [&>span]:whitespace-normal! [&>span>span]:whitespace-normal!"><Estado tono="atencion" texto={d.mensaje} /></td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          {#if revisarResultado.length > TOPE_FILAS}<p class="m-0 mt-2.5 text-detalle text-tinta-suave">Se ven los primeros {TOPE_FILAS}; la lista descargada los trae todos.</p>{/if}
+        </Panel>
+      {/if}
       <Panel titulo="Códigos que cambiaron · {num(cambiados.length)}" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
         {#snippet acciones()}
           {#if cambiados.length > 0}

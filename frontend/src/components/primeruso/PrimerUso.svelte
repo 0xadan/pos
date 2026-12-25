@@ -299,7 +299,7 @@
           </div>
         </div>
         {#if starpos}
-          <Aviso tipo="listo" titulo="Se trajeron {starpos.importados.toLocaleString('es-AR')} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (códigos repetidos o sin precio).` : undefined} testid="primer-starpos-resultado"
+          <Aviso tipo="listo" titulo="Se trajeron {starpos.importados.toLocaleString('es-AR')} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (códigos repetidos, en $0 o que en StarPOS no tenían precio fijo).` : undefined} testid="primer-starpos-resultado"
             accion={starpos.paraRevisar > 0 ? { texto: `Revisar los ${starpos.paraRevisar}`, onclick: () => void terminar(hrefGestion('productos', 'balanza')) } : undefined} />
         {/if}
         {#if lista}

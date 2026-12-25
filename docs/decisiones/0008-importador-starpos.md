@@ -56,6 +56,9 @@ Se adopta la **Opción A**, aprobada en Parada 1 (migración `0003` y topes) y c
 - Si el número de la fila no lleva a ningún producto, se busca por `importacion_mapeo` y por código de barras **también cuando el número es válido** (un producto cargado en la caja, por ejemplo): es el mismo producto y no un «Duplicado». No vale si ese producto tiene su propia fila en el archivo: ahí la otra fila sigue siendo «Duplicado».
 - Un código de barras del archivo, libre y nuevo para un producto normal que ya existe, se agrega con `actualizar_existentes` (conserva los anteriores; la fila cuenta como actualizada aunque no cambie el precio). Sin `actualizar_existentes` no se toca y queda como advertencia en el resumen.
 
+### Actualización 2026-12-25 (T-NUE-116, punto M175 de la auditoría, aprobado por el Dueño)
+- Los `PRECIO-LIBRE` y `BALANZA-PRECIO` que no son genéricos siguen entrando como `NORMAL`, y un precio en $0 sigue entrando: los dos llevan ahora una advertencia que se ve en «Revisar» (esas filas van primero), en el resumen («Para revisar», con enlace a cada ficha por `producto_id`) y en el `para_revisar` del primer uso (duplicados + errores + advertencias). Un producto que en el POS ya no es `NORMAL` no repite el aviso del tipo.
+
 ## Consecuencias
 - El módulo `catalogo` incorpora el flujo completo de previsualización, importación transaccional y exportación del resumen sin tocar `0002_catalogo.sql`, `servidor.MaxCuerpo` ni `go.mod`.
 - Las importaciones de otro origen futuro (por ejemplo `T-PC1-27` desde PostgreSQL) pueden reutilizar `importacion_mapeo` con su propio valor de `origen`.

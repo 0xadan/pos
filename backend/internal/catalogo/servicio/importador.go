@@ -176,6 +176,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			}
 		}
 
+		altasPorFila := make(map[int]int64, len(plan.Altas))
 		for _, alta := range plan.Altas {
 			datos := alta.Datos
 			if datos.CategoriaID == 0 {
@@ -203,6 +204,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			if err != nil {
 				return err
 			}
+			altasPorFila[alta.Fila] = prodID
 			if alta.Barra != nil && alta.Activo {
 				if err := s.repo.InsertarCodigo(ctx, tx, dominio.CodigoBarra{
 					Codigo:     *alta.Barra,
@@ -238,6 +240,11 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 		}
 
 		resumen = plan.Resumen
+		for i := range resumen.Detalle {
+			if id, ok := altasPorFila[resumen.Detalle[i].Fila]; ok {
+				resumen.Detalle[i].ProductoID = id
+			}
+		}
 		resumen.Totales.CategoriasCreadas = catsCreadas
 		resumen.Totales.CategoriasACrear = []string{}
 		// Lo que trajo StarPOS queda anotado para la guía del primer uso (T-NUE-67); la planilla suelta no.

@@ -425,6 +425,7 @@ type TotalesImportacion struct {
 // DetalleFilaImportacion describe el resultado de una fila del CSV.
 type DetalleFilaImportacion struct {
 	Fila               int
+	ProductoID         int64 // 0 en la vista previa de un alta y en lo que no entra
 	Resultado          ResultadoFila
 	Renumerado         bool
 	Advertencia        bool
@@ -916,11 +917,14 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		}
 
 		var advMsgs []string
+		avisoTipo := ""
 		tipoUpper := strings.ToUpper(inf.tipoCSV)
 		switch tipoUpper {
 		case "", "NORMAL":
-		case "PRECIO-LIBRE", "PRECIO_LIBRE", "BALANZA-PRECIO", "BALANZA_PRECIO":
-			advMsgs = append(advMsgs, fmt.Sprintf("Importado como NORMAL (era %s): revisar si es pesable o precio libre", inf.tipoCSV))
+		case "PRECIO-LIBRE", "PRECIO_LIBRE":
+			avisoTipo = "En StarPOS pedía el precio al vender: acá queda con precio fijo"
+		case "BALANZA-PRECIO", "BALANZA_PRECIO":
+			avisoTipo = "En StarPOS salía de la balanza: acá queda con precio fijo"
 		default:
 			tot.Errores++
 			detalle = append(detalle, DetalleFilaImportacion{
@@ -1236,6 +1240,15 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			}
 		}
 
+		// Un producto que en el POS ya no es común ya se revisó: no se avisa otra vez.
+		if avisoTipo != "" && (existente == nil || existente.Tipo == TipoNormal) {
+			advMsgs = append([]string{avisoTipo}, advMsgs...)
+		}
+		if precioCentavos == 0 && !inf.inactivo &&
+			(existente == nil || actualizarExistentes && existente.Tipo != TipoPrecioLibre) {
+			advMsgs = append(advMsgs, "Está en $0: cargale el precio")
+		}
+
 		if inf.refOrig != "" {
 			refVistos[inf.refOrig] = true
 		}
@@ -1270,6 +1283,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 					Resultado:          ResultadoOmitido,
 					Advertencia:        len(advMsgs) > 0,
 					ReferenciaOriginal: inf.refOrig,
+					ProductoID:         existente.ID,
 					ReferenciaFinal:    refFinal,
 					BarraOriginal:      inf.barraOrig,
 					BarraFinal:         barraFinal,
@@ -1306,6 +1320,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 					Resultado:          ResultadoOmitido,
 					Advertencia:        len(advMsgs) > 0,
 					ReferenciaOriginal: inf.refOrig,
+					ProductoID:         existente.ID,
 					ReferenciaFinal:    refFinal,
 					BarraOriginal:      inf.barraOrig,
 					BarraFinal:         barraFinal,
@@ -1371,6 +1386,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 					Resultado:          ResultadoOmitido,
 					Advertencia:        len(advMsgs) > 0,
 					ReferenciaOriginal: inf.refOrig,
+					ProductoID:         existente.ID,
 					ReferenciaFinal:    refFinal,
 					BarraOriginal:      inf.barraOrig,
 					BarraFinal:         barraFinal,
@@ -1409,6 +1425,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 				Resultado:          ResultadoActualizado,
 				Advertencia:        len(advMsgs) > 0,
 				ReferenciaOriginal: inf.refOrig,
+				ProductoID:         existente.ID,
 				ReferenciaFinal:    refFinal,
 				BarraOriginal:      inf.barraOrig,
 				BarraFinal:         barraFinal,
