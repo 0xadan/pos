@@ -13,20 +13,31 @@ import {
   type CobroRecibido,
   type EstadoCuentaCobros,
 } from '../lib/cobrosRecibidos'
+import { ticketsSinCobrar } from '../lib/ticketEsperando'
 import type { MensajeWS } from '../lib/ws'
 import { api } from './sesion.svelte'
 
 const RESALTE_MS = 15_000
 // Los cobros ya mirados en la caja se recuerdan en este equipo: recargar no los vuelve a marcar «Nuevo».
 const CLAVE_VISTOS = 'pos.cobros_vistos'
+// Los avisos de ticket ya cerrados: al releer la lista no vuelven a salir (ADR 0113).
+const CLAVE_AVISOS_CERRADOS = 'pos.cobros_avisos_cerrados'
 const TOPE_VISTOS = 1000
 
-function leerVistos(): number[] {
+function leerIds(clave: string): number[] {
   try {
-    const v: unknown = JSON.parse(localStorage.getItem(CLAVE_VISTOS) ?? '[]')
+    const v: unknown = JSON.parse(localStorage.getItem(clave) ?? '[]')
     return Array.isArray(v) ? v.filter((x): x is number => Number.isSafeInteger(x)) : []
   } catch {
     return []
+  }
+}
+
+function guardarIds(clave: string, ids: readonly number[]): void {
+  try {
+    localStorage.setItem(clave, JSON.stringify(ids))
+  } catch {
+    // sin almacenamiento: valen hasta recargar
   }
 }
 const LIMITE_LISTADO = 200
@@ -40,7 +51,7 @@ export interface EstadoCobrosRecibidosDatos {
   cobros: CobroRecibido[]
   cuentas: EstadoCuentaCobros[]
   resaltados: number[]
-  /** Cobros que llegaron por /ws coincidiendo con un ticket sin cobrar: el aviso de la caja (ADR 0113). */
+  /** Cobros que coinciden con un ticket sin cobrar, llegados por /ws o al releer la lista: el aviso de la caja (ADR 0113). */
   avisosTicket: number[]
   /** Cobros ya mirados en la columna de la caja. */
   vistos: number[]
@@ -72,7 +83,7 @@ export function crearEstadoCobrosRecibidos(
     cuentas: [],
     resaltados: [],
     avisosTicket: [],
-    vistos: leerVistos(),
+    vistos: leerIds(CLAVE_VISTOS),
     pedidas: [],
     cargando: false,
     cargado: false,
@@ -121,11 +132,7 @@ export function crearEstadoCobrosRecibidos(
     const nuevos = ids.filter((id) => !estado.vistos.includes(id))
     if (nuevos.length === 0) return
     estado.vistos = [...estado.vistos, ...nuevos].slice(-TOPE_VISTOS)
-    try {
-      localStorage.setItem(CLAVE_VISTOS, JSON.stringify(estado.vistos))
-    } catch {
-      // sin almacenamiento: valen hasta recargar
-    }
+    guardarIds(CLAVE_VISTOS, estado.vistos)
   }
 
   function limpiarTimer(): void {
@@ -146,6 +153,20 @@ export function crearEstadoCobrosRecibidos(
     }
   }
 
+  /** Suma los avisos de ticket de esos cobros, menos los que ya se cerraron. */
+  function avisarTickets(cobros: readonly CobroRecibido[]): void {
+    const nuevos = cobros.filter(
+      (c) =>
+        c.estado === 'ARevisar' &&
+        c.motivoARevisar === 'ticket_en_espera' &&
+        c.pagoId === null &&
+        ticketsSinCobrar(c.tickets).length > 0 &&
+        !estado.avisosTicket.includes(c.id) &&
+        !avisosCerrados.includes(c.id),
+    )
+    if (nuevos.length > 0) estado.avisosTicket = [...estado.avisosTicket, ...nuevos.map((c) => c.id)]
+  }
+
   async function cargar(): Promise<void> {
     const mia = ++lectura
     const wsAntes = versionWS
@@ -157,6 +178,8 @@ export function crearEstadoCobrosRecibidos(
         wsAntes === versionWS
           ? fusionarCobrosRecibidos([], res.cobros)
           : fusionarCobrosRecibidos(estado.cobros, res.cobros)
+      // El aviso por /ws sale una sola vez: lo que entró con la caja desconectada o antes de recargar se ve acá.
+      avisarTickets(estado.cobros)
       if (wsAntes === versionWS) {
         estado.cuentas = res.cuentas
       } else {
@@ -213,10 +236,7 @@ export function crearEstadoCobrosRecibidos(
         }
       }
       const previosIds = estado.cobros.map((c) => c.id)
-      const porTicket = entrantes.filter(
-        (c) => c.motivoARevisar === 'ticket_en_espera' && c.pagoId === null && (c.tickets?.length ?? 0) > 0 && !estado.avisosTicket.includes(c.id) && !avisosCerrados.includes(c.id),
-      )
-      if (porTicket.length > 0) estado.avisosTicket = [...estado.avisosTicket, ...porTicket.map((c) => c.id)]
+      avisarTickets(entrantes)
       const nuevos = entrantes.filter((c) => !previosIds.includes(c.id))
       estado.cobros = fusionarCobrosRecibidos(estado.cobros, entrantes)
       if (nuevos.length > 0) {
@@ -252,9 +272,10 @@ export function crearEstadoCobrosRecibidos(
     }
   }
 
-  let avisosCerrados: number[] = []
+  let avisosCerrados = leerIds(CLAVE_AVISOS_CERRADOS)
   function cerrarAvisoTicket(id: number): void {
-    avisosCerrados.push(id)
+    avisosCerrados = [...avisosCerrados.filter((x) => x !== id), id].slice(-TOPE_VISTOS)
+    guardarIds(CLAVE_AVISOS_CERRADOS, avisosCerrados)
     estado.avisosTicket = estado.avisosTicket.filter((x) => x !== id)
   }
 
@@ -271,7 +292,6 @@ export function crearEstadoCobrosRecibidos(
     estado.cuentas = []
     estado.resaltados = []
     estado.avisosTicket = []
-    avisosCerrados = []
     estado.cargando = false
     estado.cargado = false
     estado.ampliado = false

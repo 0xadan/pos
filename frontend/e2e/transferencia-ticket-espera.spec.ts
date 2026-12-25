@@ -45,6 +45,11 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
     await expect(aviso).toContainText(/Llegaron \$3\.500 por transferencia\.\s*Coincide con .*de las \d{2}:\d{2}/, { timeout: 20_000 })
     // RN-15: el aviso no roba el foco ni corta el escaneo.
     await expect(page.locator('#campo-codigo')).toBeFocused()
+    // Recargar no lo pierde: el aviso por /ws sale una sola vez y la caja lo rearma al leer la lista.
+    await page.reload()
+    await esperarConectada(page)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$900')
+    await expect(aviso).toContainText('Llegaron $3.500 por transferencia.', { timeout: 20_000 })
     const retomar = aviso.getByTestId('aviso-ticket-retomar').first()
     await expect(retomar).toContainText('Dejar este en espera y retomar')
     await retomar.click()

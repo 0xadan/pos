@@ -1,6 +1,6 @@
 // RF-80 (HU-12): «Facturar ›» desde Conciliación pide un cobro que puede quedar fuera de los últimos 200: la lista se
 // vuelve a pedir una vez con el tope más alto del backend (no hay pedido por id) y recién entonces se avisa.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReproductorAudio } from '../lib/audio'
 import type { ClienteCobrosRecibidos, CobroRecibido } from '../lib/cobrosRecibidos'
 import { crearEstadoCobrosRecibidos } from './cobrosRecibidos.svelte'
@@ -102,5 +102,56 @@ describe('cobrosRecibidos: seguirFactura', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+// RF-08, RF-80, RN-23, ADR 0113: el aviso «Llegaron $X…» no depende de que la caja estuviera conectada al entrar el cobro.
+describe('cobrosRecibidos: aviso de un ticket sin cobrar al releer la lista', () => {
+  const con = (cambios: Partial<CobroRecibido>, ...estados: string[]): CobroRecibido => ({
+    ...COBRO,
+    estado: 'ARevisar',
+    motivoARevisar: 'ticket_en_espera',
+    tickets: estados.map((estado, i) => ({
+      ventaId: 40 + i, numeroTicket: 12 + i, hora: '2026-12-18T15:20:00Z', totalCentavos: COBRO.montoCentavos, enEspera: estado === 'Pausada', estado,
+    })),
+    ...cambios,
+  })
+  const crear = (...cobros: CobroRecibido[]) =>
+    crearEstadoCobrosRecibidos(cliente(vi.fn(async () => ({ cobros, cuentas: [] }))), audio)
+
+  beforeEach(() => {
+    const datos = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => void datos.set(k, v) })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(['Pausada', 'EnCurso', 'EsperandoPago'])('avisa una sola vez si el ticket sigue %s', async (estado) => {
+    const s = crear(con({}, estado))
+    await s.cargar()
+    await s.cargar()
+    expect(s.estado.avisosTicket).toEqual([7])
+  })
+
+  it('no avisa con todos los tickets cerrados, el cobro ya unido, facturándose o con otro motivo', async () => {
+    const s = crear(
+      con({ id: 1 }, 'Cancelada', 'Confirmada'),
+      con({ id: 2, pagoId: 9 }, 'Pausada'),
+      con({ id: 3, estado: 'AFacturar' }, 'Pausada'),
+      con({ id: 4, motivoARevisar: null }, 'Pausada'),
+      con({ id: 5 }, 'Cancelada', 'Pausada'),
+    )
+    await s.cargar()
+    expect(s.estado.avisosTicket).toEqual([5])
+  })
+
+  it('el aviso cerrado no vuelve al releer ni al recargar la pantalla', async () => {
+    const s = crear(con({}, 'Pausada'))
+    await s.cargar()
+    s.cerrarAvisoTicket(7)
+    await s.cargar()
+    expect(s.estado.avisosTicket).toEqual([])
+    const recargada = crear(con({}, 'Pausada'), con({ id: 8 }, 'Pausada'))
+    await recargada.cargar()
+    expect(recargada.estado.avisosTicket).toEqual([8])
   })
 })
