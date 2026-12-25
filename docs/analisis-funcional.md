@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.27 (aplica las propuestas 0115 a 0121, aprobadas por el Dueño el 2026-12-24 (0118, 0120 y 0121, por delegación): 0115, el precio calculado se redondea al múltiplo más cercano (RF-40, HU-06, CP-43); 0116, «Facturar» un cobro recibido pide PIN y avisa de los pagos anotados a mano (RF-81, RN-21, RN-23); 0117, lo facturado fuera del sistema cuenta para el tope del Monotributo (RN-02); 0118, transferencia que llega mientras el ticket está en espera (RF-08, RF-80, RN-03, RN-23); 0119, la factura automática de los cobros recibidos sale al Cierre Z (RF-20, RF-81, RN-23, 7.4); 0120, no facturar dos veces al anotar el pago después, y avisos de «Facturar» (RF-20, RN-23); 0121, aclaraciones de las facturas de cobros recibidos: una sola definición de las dudas, el plazo de 5 días, la pausa, la auditoría y el escenario del Cierre Z (RN-23, 7.4, HU-08, CP-48); además, el modelo de datos de las migraciones 0105 a 0108 (7.2). La 3.26 aplica la propuesta 0114, aprobada por delegación del Dueño el 2026-12-23: qué vuelve a ser facturable tras una Nota de Crédito (RF-38, RN-04). La 3.25 aplica las propuestas 0109 a 0113, aprobadas por delegación del Dueño el 2026-12-23: 0109, a nombre de quién va la factura de un cobro de cuenta bajo el tope (RN-09); 0110, deshacer el descarte de un ticket en espera (RF-02, 7.4); 0111, acciones nuevas en la auditoría (RN-21); 0112, el PIN no se repite (RF-26); 0113, seguimiento de la etapa: factura a pedido de un cobro de cuenta en efectivo (RN-01, RN-04), modelo de datos de las migraciones 0079 a 0102 (7.2), partes devueltas, espera de transferencia y nota de crédito sin devolución en 7.4, conciliación (RF-89), códigos y PIN de la auditoría (RN-21), y ajustes de RF-07, RF-12, RF-22, RF-26, RF-53, RF-87, RF-93 y 10.5; antes, v3.24, aplica las propuestas 0083 a 0108, aprobadas por delegación del Dueño el 2026-12-23: 0083, nota de crédito de una venta sin devolución; 0084, «Más usados» sin turno y ocultable; 0085, recargo por cuotas que fija el Dueño; 0086, salir de un cobro mixto devolviendo lo cobrado; 0087, el Cierre Z cancela los tickets en espera y admite nota; 0088, efectivo del cajón solo para el Dueño; 0089, resumen del día solo para el Dueño; 0090, «No controlar» el stock de un producto; 0091, aumento con redondeo a elección y bajada de precios; 0092, factura de un pago en efectivo de la cuenta corriente; 0093, cambiar precios de un grupo sin mandar etiquetas; 0094, saldo a favor; 0095, días y ritmo de las ofertas; 0096, ofertas que se pisan; 0097, ideas de combos con período elegible y título de la IA; 0098, IVA, percepciones y autor de la compra; 0099, total y bonificaciones de la boleta; 0100, nombre corto de quien pagó en cobros recibidos; 0101, fiado apagado; 0102, IVA de las listas de corredores; 0103, lo que queda de un pedido enviado; 0104, esperar la transferencia en el cobro de cuenta; 0105, avisos de salud y arqueo declarado; 0106, rubro del proveedor y reposición en packs; 0107, impuestos de las compras; 0108, mermas del cajero; antes, v3.23, aplica las propuestas 0077, pagos de la agenda que se repiten todos los meses, y 0078, deshacer un pago marcado pagado; antes, v3.22, aplica las propuestas 0079, descartar un ticket en espera, 0080, nota en el ticket, 0081, deshacer el último renglón quitado, y 0082, mensaje al pie del ticket; antes, v3.21, aplica las propuestas 0066 y 0067, compras con su pago, anular o corregir y agenda por fecha; 0068, modelos del sistema que se eliminan; 0072, transferencia hecha antes de anotar un cobro de cuenta; 0073, Productos; 0074, permisos del cajero y copias desde la pantalla; 0075, probar los equipos, subir una lista e Informes; y 0076, difundir ofertas; antes, v3.20, las propuestas 0070, clave por envío en las devoluciones, y 0071, transferencias iguales: elegir antes de facturar; antes, v3.19, la propuesta 0064, PC del local Elipos 4210 y Linux Mint Xfce; antes, v3.18, la propuesta 0063, grupos de precio; antes, v3.17, las propuestas 0061, pantalla «Etiquetas y carteles» y ayudas detrás del «?», y 0062, más fuentes de códigos de barras con foto sugerida; antes, v3.16, la propuesta 0060: modelos de cartel de oferta subidos por el Dueño; y antes, v3.15, las propuestas 0053, 0057 y 0059: pantalla «Informes» y Asistente en Gestión, Configuración en cuatro grupos sin «Opciones», y reimpresión del último ticket con `Alt+P`; antes, v3.14, las propuestas 0049, 0050 y 0051: etiqueta automática del producto nuevo, costo con impuestos (RF-92) y modelos de etiqueta diseñados por el Dueño; antes, v3.13, las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.28 (aplica las propuestas 0122 a 0138, aprobadas por el Dueño el 2026-12-25 («Apruebo todas con lo recomendado»); la 0132 quedó aprobada entera, lotes de tarjeta incluidos, porque el Dueño va a cobrar con varias terminales; la 0127 con el local como quien paga el costo de las cuotas: 0122, anular un cobro de cuenta corriente mal cargado (RF-21, RF-89, RN-01, RN-12, RN-22, RN-23, 7.2, HU-07); 0123, corregir la deuda inicial (RF-21, RF-86, RN-01, RN-21, 7.2, HU-07); 0124, un cobro que puede ser el pago de un fiado ya facturado queda A revisar (RN-23, HU-08); 0125, volver a facturar un pago digital anulado (RF-38, RF-89, RN-04, RN-21, 7.2, 7.4, HU-08); 0126, PIN nuevo con la frase (RF-26, RNF-04, RN-21, sección 13, HU-03); 0127, cuotas con el Point a cargo del local (RF-53, RN-08, RN-14, RN-21, RN-26, CU-01, CU-05); 0128, atender a otro mientras llega la transferencia (RF-08, RF-80, CU-01, sección 5, HU-03); 0129, botón «Se acabó» (RF-18, RF-30, 7.2, HU-14, sección 11); 0130, ofertas por kilo (RF-14, RF-30, RF-63, RN-06, RN-18, RN-25, 10.4, HU-11); 0131, cobro de cuenta con QR o Point (RF-08, RF-20, RF-21, RF-53, RNF-13, RN-03, RN-12, RN-14, RN-21, 7.2, 7.4, CU-01, CU-05, HU-07); 0132, comisiones que informa Mercado Pago y lotes de tarjeta (RF-22, RF-75, RN-21, RN-22, RN-26, 7.2, HU-12, sección 11); 0133, movimientos de stock (RF-19, RN-21, HU-14, sección 11); 0134, aviso de «Sacá el cartel» y tira «Estante» (RF-16, 7.2, HU-11); 0135, aviso de retiro de efectivo (RF-20, HU-18, 10.5, sección 11); 0136, cambiar el pedido de una compra (RF-90, RN-21, 7.2, 7.4, HU-14); 0137, clave por envío en MOVIMIENTO_CAJA (7.2); y 0138, Q y Enter para guardar y retomar tickets en espera, con seña (RF-02, sección 5, RN-15, 7.2, HU-03). CP-80 a CP-98). La 3.27 (aplica las propuestas 0115 a 0121, aprobadas por el Dueño el 2026-12-24 (0118, 0120 y 0121, por delegación): 0115, el precio calculado se redondea al múltiplo más cercano (RF-40, HU-06, CP-43); 0116, «Facturar» un cobro recibido pide PIN y avisa de los pagos anotados a mano (RF-81, RN-21, RN-23); 0117, lo facturado fuera del sistema cuenta para el tope del Monotributo (RN-02); 0118, transferencia que llega mientras el ticket está en espera (RF-08, RF-80, RN-03, RN-23); 0119, la factura automática de los cobros recibidos sale al Cierre Z (RF-20, RF-81, RN-23, 7.4); 0120, no facturar dos veces al anotar el pago después, y avisos de «Facturar» (RF-20, RN-23); 0121, aclaraciones de las facturas de cobros recibidos: una sola definición de las dudas, el plazo de 5 días, la pausa, la auditoría y el escenario del Cierre Z (RN-23, 7.4, HU-08, CP-48); además, el modelo de datos de las migraciones 0105 a 0108 (7.2). La 3.26 aplica la propuesta 0114, aprobada por delegación del Dueño el 2026-12-23: qué vuelve a ser facturable tras una Nota de Crédito (RF-38, RN-04). La 3.25 aplica las propuestas 0109 a 0113, aprobadas por delegación del Dueño el 2026-12-23: 0109, a nombre de quién va la factura de un cobro de cuenta bajo el tope (RN-09); 0110, deshacer el descarte de un ticket en espera (RF-02, 7.4); 0111, acciones nuevas en la auditoría (RN-21); 0112, el PIN no se repite (RF-26); 0113, seguimiento de la etapa: factura a pedido de un cobro de cuenta en efectivo (RN-01, RN-04), modelo de datos de las migraciones 0079 a 0102 (7.2), partes devueltas, espera de transferencia y nota de crédito sin devolución en 7.4, conciliación (RF-89), códigos y PIN de la auditoría (RN-21), y ajustes de RF-07, RF-12, RF-22, RF-26, RF-53, RF-87, RF-93 y 10.5; antes, v3.24, aplica las propuestas 0083 a 0108, aprobadas por delegación del Dueño el 2026-12-23: 0083, nota de crédito de una venta sin devolución; 0084, «Más usados» sin turno y ocultable; 0085, recargo por cuotas que fija el Dueño; 0086, salir de un cobro mixto devolviendo lo cobrado; 0087, el Cierre Z cancela los tickets en espera y admite nota; 0088, efectivo del cajón solo para el Dueño; 0089, resumen del día solo para el Dueño; 0090, «No controlar» el stock de un producto; 0091, aumento con redondeo a elección y bajada de precios; 0092, factura de un pago en efectivo de la cuenta corriente; 0093, cambiar precios de un grupo sin mandar etiquetas; 0094, saldo a favor; 0095, días y ritmo de las ofertas; 0096, ofertas que se pisan; 0097, ideas de combos con período elegible y título de la IA; 0098, IVA, percepciones y autor de la compra; 0099, total y bonificaciones de la boleta; 0100, nombre corto de quien pagó en cobros recibidos; 0101, fiado apagado; 0102, IVA de las listas de corredores; 0103, lo que queda de un pedido enviado; 0104, esperar la transferencia en el cobro de cuenta; 0105, avisos de salud y arqueo declarado; 0106, rubro del proveedor y reposición en packs; 0107, impuestos de las compras; 0108, mermas del cajero; antes, v3.23, aplica las propuestas 0077, pagos de la agenda que se repiten todos los meses, y 0078, deshacer un pago marcado pagado; antes, v3.22, aplica las propuestas 0079, descartar un ticket en espera, 0080, nota en el ticket, 0081, deshacer el último renglón quitado, y 0082, mensaje al pie del ticket; antes, v3.21, aplica las propuestas 0066 y 0067, compras con su pago, anular o corregir y agenda por fecha; 0068, modelos del sistema que se eliminan; 0072, transferencia hecha antes de anotar un cobro de cuenta; 0073, Productos; 0074, permisos del cajero y copias desde la pantalla; 0075, probar los equipos, subir una lista e Informes; y 0076, difundir ofertas; antes, v3.20, las propuestas 0070, clave por envío en las devoluciones, y 0071, transferencias iguales: elegir antes de facturar; antes, v3.19, la propuesta 0064, PC del local Elipos 4210 y Linux Mint Xfce; antes, v3.18, la propuesta 0063, grupos de precio; antes, v3.17, las propuestas 0061, pantalla «Etiquetas y carteles» y ayudas detrás del «?», y 0062, más fuentes de códigos de barras con foto sugerida; antes, v3.16, la propuesta 0060: modelos de cartel de oferta subidos por el Dueño; y antes, v3.15, las propuestas 0053, 0057 y 0059: pantalla «Informes» y Asistente en Gestión, Configuración en cuatro grupos sin «Opciones», y reimpresión del último ticket con `Alt+P`; antes, v3.14, las propuestas 0049, 0050 y 0051: etiqueta automática del producto nuevo, costo con impuestos (RF-92) y modelos de etiqueta diseñados por el Dueño; antes, v3.13, las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -163,14 +163,14 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
 | :--- | :--- | :--- | :--- | :--- |
 | **RF-01** | Registrar ventas por lector, búsqueda por nombre/código y panel de botones rápidos. | Must | PC-1 | OBJ-01 |
-| **RF-02** | Pausar y retomar múltiples tickets en espera, persistidos en SQLite (sobreviven a un corte de luz). Un ticket en espera se puede descartar sin retomarlo, eligiendo el motivo («No lo lleva», «Error de carga» u «Otro»): queda como cancelado y auditado. El descarte se puede deshacer durante 10 minutos, en la misma caja y el mismo turno: se crea un ticket en espera nuevo con los mismos renglones; el cancelado queda como está y la auditoría liga los dos. Con un cobro abierto o un pago no se descarta. Al hacer el Cierre Z se cancelan los que queden, con el motivo «Cierre de caja», auditados. El último renglón quitado del ticket se puede recuperar, con sus descuentos, mientras no se haya cargado nada más ni abierto un cobro. | Must | PC-1 | OBJ-01 |
+| **RF-02** | Pausar y retomar múltiples tickets en espera, persistidos en SQLite (sobreviven a un corte de luz). Un ticket en espera se puede descartar sin retomarlo, eligiendo el motivo («No lo lleva», «Error de carga» u «Otro»): queda como cancelado y auditado. El descarte se puede deshacer durante 10 minutos, en la misma caja y el mismo turno: se crea un ticket en espera nuevo con los mismos renglones; el cancelado queda como está y la auditoría liga los dos. Con un cobro abierto o un pago no se descarta. Al hacer el Cierre Z se cancelan los que queden, con el motivo «Cierre de caja», auditados. El último renglón quitado del ticket se puede recuperar, con sus descuentos, mientras no se haya cargado nada más ni abierto un cobro. `Q` abre la lista de tickets en espera. Con productos en el ticket abierto, la primera fila es «Este ticket: guardarlo en espera», ya marcada, y `Enter` lo guarda y cierra la ventana. Con el ticket vacío, queda marcado el último guardado y `Enter` lo retoma. Las flechas pasan a otro ticket: `Enter` en él lo retoma y deja el abierto en espera. Los números `1` a `9` retoman directo el ticket de esa fila. `F3` sigue igual. Si se aprieta `Enter` antes de que cargue la lista, no se pierde nada ni actúa sobre otro ticket; una lectura del lector con la ventana abierta no tiene efecto (RN-15). Cada ticket puede tener una seña corta y opcional (hasta 40 caracteres) para reconocerlo en la lista; no frena `Q` y `Enter`, no sale en el ticket impreso y se limpia al vaciar el ticket. Mientras se escribe, `Enter` guarda la seña y el ticket (RN-15). | Must | PC-1 | OBJ-01 |
 | **RF-03** | Leer etiquetas EAN-13 de balanza (importe o peso embebido, formato configurable en `balanza_ean`). El peso en vivo por USB/serie queda **fuera de la fase PC** (la balanza recomendada no lo envía, ver 10.4); se deja previsto detrás del flag `balanza_serie_enabled`. | Must | PC-4 | OBJ-01 |
 | **RF-04** | Imprimir tickets no fiscales y facturas en Epson 80mm (ESC/POS, página de códigos CP850/PC858). QR de factura con `GS ( k` si el modelo lo soporta; si no, como imagen rasterizada (`GS v 0`). Contenido mínimo del ticket no fiscal en 11.1. | Must | PC-1/PC-3 | OBJ-01 |
 | **RF-05** | Operar sin internet: cobros en efectivo, fiado y medios en modo Manual, encolando lo que requiera red. El ticket en curso se guarda en SQLite en cada cambio. | Must | PC-1 | OBJ-01 |
 | **RF-27** | Atajos de teclado con letras compatibles con StarPOS (sección 5) y tres modos de teclado: Escaneo, Búsqueda y Modal. Mapa configurable. | Must | PC-1 | OBJ-01 |
 | **RF-28** | Genéricos de precio libre accesibles con su código (`01`–`09` + `Enter`) y como botones en el panel lateral; la pestaña **Más usados** es la de RF-63. Atajos configurables. | Must | PC-1 | OBJ-01 |
 | **RF-29** | Venta por importe directo para genéricos y pesables. | Must | PC-1 | OBJ-01 |
-| **RF-30** | Consultor de precios (`V`) sin sumar al ticket. Muestra además el stock (si el producto lo controla), el grupo de precio y la oferta vigente; nunca el costo. | Should | PC-1 | OBJ-01 |
+| **RF-30** | Consultor de precios (`V`) sin sumar al ticket. Muestra además el stock (si el producto lo controla), el grupo de precio y la oferta vigente (en un producto por peso, por kilo); nunca el costo. Desde ahí se puede anotar «Se acabó» (RF-18). | Should | PC-1 | OBJ-01 |
 | **RF-87** | **Búsqueda tolerante** por nombre (`A` y `M`), sin internet y sin IA. Además de lo de RF-01 (sin mayúsculas ni tildes, palabras en cualquier orden): (1) **prefijos**: cada palabra puede ser el comienzo de una palabra del producto («coca 2» → «Coca Cola 2,25 L»); (2) **errores de tipeo**: las palabras de 4 a 7 letras admiten 1 error y las de 8 o más, 2 (letra de más, de menos, cambiada o dos letras invertidas). Las palabras de 1 a 3 letras y las que tienen números no admiten errores; (3) **sinónimos** editables por el Dueño: una palabra puede equivaler a otra en los dos sentidos («lavandina» ↔ «cloro») o en uno solo, o llevar a una categoría («fiambre» → Fiambrería). **Orden:** primero los códigos (exacto y prefijo, como hoy). Después, por nombre: palabras exactas, prefijo, contenida en otra palabra (como hoy), y por último por error de tipeo o por sinónimo. Dentro de cada grupo, primero los más vendidos: tickets distintos en los últimos `busqueda.dias_mas_vendidos` días, recalculado al abrir la caja. Después, por nombre y por id. No cambia la búsqueda por código (`B`, RN-20) ni el lector. Se puede buscar también con la caja cerrada, solo para consultar. El Dueño puede quitar un sinónimo (baja lógica, sin borrarlo). | Should | PC-5 | OBJ-01 |
 | **RF-31** | Sonidos diferenciados: código inexistente y pago aprobado. | Should | PC-1 | OBJ-01 |
 | **RF-33** | Devoluciones y anulaciones (ítem o venta, total o parcial) con motivo obligatorio. El dinero devuelto sale por el medio elegido (efectivo descuenta del arqueo; fiado genera un ajuste a favor en la cuenta corriente). Requieren PIN del Dueño (RN-21). | Must | PC-1 | OBJ-01 |
@@ -183,7 +183,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-60** | Agrupar escaneos del mismo producto en una sola línea con cantidad, **aunque no sean consecutivos**, siempre que tengan el mismo precio unitario y la misma oferta. No se agrupan genéricos, pesables ni líneas con descuento propio. | Should | PC-1 | OBJ-01 |
 | **RF-67** | Billetes rápidos en el cobro en efectivo: `F5` $1.000, `F6` $2.000, `F7` $10.000, `F8` $20.000 (se **acumulan**: `F5` dos veces = $2.000) y `J` justo (dentro del modal de cobro), con vuelto inmediato. `Retroceso` borra el importe entregado. | Should | PC-1 | OBJ-01 |
 | **RF-68** | Contador de unidades del ticket y último ítem destacado en grande. | Should | PC-1 | OBJ-01 |
-| **RF-63** | Panel lateral derecho con pestañas: **Más usados** (16 productos de los últimos 7 días, recalculado solo al abrir la caja; si hay menos de 16 con ventas, se completa con los genéricos y luego con los pesables por PLU). Precisiones: el ranking cuenta **tickets distintos** donde aparece el producto (no líneas ni cantidades); desempate por la venta más reciente y luego por el id del producto; elegibles: productos activos de tipo precio libre, pesable y normal **sin código de barras cargado**; la ventana es móvil: los últimos `mas_usados.dias` días (7, es decir 168 h) antes de la apertura del turno; la lista se fija al abrir y queda igual hasta la próxima apertura. Sin turno abierto el panel se puede leer: muestra, sin poder usarse, la lista que tendría la apertura en ese momento, sin guardar nada. El Dueño puede ocultar la pestaña (`mas_usados_activo`). La apertura de caja no pide PIN del Dueño y queda en la auditoría (RN-21). Y una pestaña por categoría de pesables/genéricos (Fiambrería, Panadería, Verdulería, Otros). Cada botón muestra nombre, precio por kg (y por 100 g en fiambres), PLU y foto opcional. Al elegir un pesable (toque o PLU + `Enter`) se abre un recuadro con **gramos** (foco) e **importe** que se calculan entre sí. `Alt+1`…`Alt+5` cambian de pestaña. | Must | PC-1 | OBJ-01 |
+| **RF-63** | Panel lateral derecho con pestañas: **Más usados** (16 productos de los últimos 7 días, recalculado solo al abrir la caja; si hay menos de 16 con ventas, se completa con los genéricos y luego con los pesables por PLU). Precisiones: el ranking cuenta **tickets distintos** donde aparece el producto (no líneas ni cantidades); desempate por la venta más reciente y luego por el id del producto; elegibles: productos activos de tipo precio libre, pesable y normal **sin código de barras cargado**; la ventana es móvil: los últimos `mas_usados.dias` días (7, es decir 168 h) antes de la apertura del turno; la lista se fija al abrir y queda igual hasta la próxima apertura. Sin turno abierto el panel se puede leer: muestra, sin poder usarse, la lista que tendría la apertura en ese momento, sin guardar nada. El Dueño puede ocultar la pestaña (`mas_usados_activo`). La apertura de caja no pide PIN del Dueño y queda en la auditoría (RN-21). Y una pestaña por categoría de pesables/genéricos (Fiambrería, Panadería, Verdulería, Otros). Cada botón muestra nombre, precio por kg (y por 100 g en fiambres), PLU y foto opcional. Con una oferta por kilo vigente muestra el precio de la oferta, marcado como oferta, y el recuadro calcula con ese precio. Al elegir un pesable (toque o PLU + `Enter`) se abre un recuadro con **gramos** (foco) e **importe** que se calculan entre sí. `Alt+1`…`Alt+5` cambian de pestaña. | Must | PC-1 | OBJ-01 |
 
 ### 2.2 Módulo Cobros y Medios de Pago
 
@@ -191,10 +191,10 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | :--- | :--- | :--- | :--- | :--- |
 | **RF-06** | Medios: Efectivo (vuelto), Transferencia MP, QR MP, Tarjeta (Point o Manual), Fiado y pagos mixtos. Cada medio se registra por separado como un `PAGO`. Con una parte ya cobrada por Mercado Pago se puede salir del cobro devolviéndola, con PIN del Dueño: QR y Point por API (con clave idempotente, consultando antes de reintentar); una transferencia, o lo que Mercado Pago no devuelva, queda anotado para devolver a mano. No se registra `PAGO` ni comprobante, y el ticket vuelve a editarse. | Must | PC-1/PC-2 | OBJ-02 |
 | **RF-07** | Múltiples cuentas de cobro (MP y terminales), cada una asociada a un CUIT. En la PC-1 existen como cuentas de tipo `MANUAL` (alias y CUIT); en la PC-2 se completan con token y, para QR/Point, con la sucursal y la caja creadas en MP (`external_pos_id`). Si Mercado Pago informa un CUIT distinto del de la cuenta, la clave no se guarda (ADR 0105). La cuenta guarda el estado de su última conexión (ok o rechazada, y cuándo) y se avisa cuando hay que revisarla. | Must | PC-1/PC-2 | OBJ-02 |
-| **RF-08** | QR estático de la caja (impreso) con el monto cargado por orden en la API de Orders (`config.qr.mode: static`), con un `INTENTO_COBRO` por orden: `external_reference = venta-{id}-{intento}` (única por orden, como exige MP) y `X-Idempotency-Key` = UUID del intento; vencimiento explícito (`mp_qr_vencimiento`). Detección de transferencias por polling con pago de uso único, sujeta a la prueba de concepto de T-PC2-01. La búsqueda de la transferencia de un ticket que estuvo en espera llega hasta que se creó (RN-03). | Must | PC-2 | OBJ-02 |
+| **RF-08** | QR estático de la caja (impreso) con el monto cargado por orden en la API de Orders (`config.qr.mode: static`), con un `INTENTO_COBRO` por orden: `external_reference = venta-{id}-{intento}` (única por orden, como exige MP) y `X-Idempotency-Key` = UUID del intento; vencimiento explícito (`mp_qr_vencimiento`). En un cobro de cuenta corriente el intento es un `INTENTO_COBRO_CC`, con `external_reference = cuenta-{id del intento}` y las mismas reglas. Detección de transferencias por polling con pago de uso único, sujeta a la prueba de concepto de T-PC2-01. La búsqueda de la transferencia de un ticket que estuvo en espera llega hasta que se creó (RN-03). Mientras se espera una transferencia por el total del ticket y todavía no apareció ninguna, «Atender a otro mientras llega» (o `F3`) cancela la búsqueda y deja el ticket en espera en un solo paso, sin PIN. | Must | PC-2 | OBJ-02 |
 | **RF-77** | Cobros digitales en **modo Manual**: Transferencia (`2`) y QR (`3`) se confirman a mano eligiendo la cuenta de cobro, como hoy con el celular a la vista. Desde la PC-2 sigue disponible como respaldo (con PIN si el operador es Cajero, RN-21). | Must | PC-1 | OBJ-02 |
-| **RF-80** | Pantalla **Cobros recibidos** y **panel en la pantalla principal**: transferencias que entran a las cuentas MP que el Dueño marque, con fecha, hora, monto, número de operación y estado. Cuando Mercado Pago lo informa, muestra quién pagó (nombre e inicial del apellido, «Juan P.») y si fue con QR o con Point; si no, queda solo el medio. De quien paga se guarda únicamente ese nombre corto: nunca documento ni correo, y no va a los registros ni al asistente de IA. Sin internet muestra lo ya traído y la hora de la última consulta. El panel de la pantalla principal muestra los últimos cobros recibidos de **todas** las cuentas marcadas, con el nombre de la cuenta de origen bien visible. Cuando entra un cobro nuevo se resalta y suena un aviso. El aviso no tapa el ticket y no suena ni interrumpe con un modal de cobro abierto (queda en el panel). Para cada cuenta el Dueño elige si el aviso **suena** o si solo se resalta en el panel. El panel tiene un filtro por cuenta. Un botón abre la pantalla completa. El panel se actualiza por WebSocket. El backend consulta cada 30 s (ajustable entre 30 y 60 s) mientras la PC está prendida y espera cuando MP responde HTTP 429. Un cobro que coincide con un ticket en espera avisa a la caja («Llegaron $ 8.500: coincide con el ticket en espera de las 11:20») y queda A revisar (RN-23). | Should | PC-2 | OBJ-02 |
-| **RF-53** | Puerto `TerminalTarjeta` (`Cobrar`, `Consultar`, `Cancelar`, `Devolver`) con adaptadores: **Manual** (PC-1; sirve para cualquier terminal) y **MP Point** por API de Orders (PC-2). El recargo por cantidad de cuotas lo fija el Dueño en Configuración (tabla cuotas → recargo, guardada en `recargos_cuotas.json`, con PIN y auditado) y rige para las dos; la caja ofrece las cuotas de la tabla y el backend rechaza otras o un recargo distinto. Mientras el Dueño no cargue la tabla, el recargo se indica en cada cobro. | Must | PC-1/PC-2 | OBJ-02 |
+| **RF-80** | Pantalla **Cobros recibidos** y **panel en la pantalla principal**: transferencias que entran a las cuentas MP que el Dueño marque, con fecha, hora, monto, número de operación y estado. Cuando Mercado Pago lo informa, muestra quién pagó (nombre e inicial del apellido, «Juan P.») y si fue con QR o con Point; si no, queda solo el medio. De quien paga se guarda únicamente ese nombre corto: nunca documento ni correo, y no va a los registros ni al asistente de IA. Sin internet muestra lo ya traído y la hora de la última consulta. El panel de la pantalla principal muestra los últimos cobros recibidos de **todas** las cuentas marcadas, con el nombre de la cuenta de origen bien visible. Cuando entra un cobro nuevo se resalta y suena un aviso. El aviso no tapa el ticket y no suena ni interrumpe con un modal de cobro abierto (queda en el panel). Para cada cuenta el Dueño elige si el aviso **suena** o si solo se resalta en el panel. El panel tiene un filtro por cuenta. Un botón abre la pantalla completa. El panel se actualiza por WebSocket. El backend consulta cada 30 s (ajustable entre 30 y 60 s) mientras la PC está prendida y espera cuando MP responde HTTP 429. Un cobro que coincide con un ticket en espera avisa a la caja («Llegaron $ 8.500: coincide con el ticket en espera de las 11:20») y queda A revisar (RN-23). Desde el aviso, «Retomar y cobrar» retoma ese ticket (el que esté abierto con productos queda en espera) y abre la búsqueda de la transferencia en la cuenta donde entró. Siempre confirma una persona. Si falta un dato o el total cambió, abre el cobro en Transferencia para completarlo. | Should | PC-2 | OBJ-02 |
+| **RF-53** | Puerto `TerminalTarjeta` (`Cobrar`, `Consultar`, `Cancelar`, `Devolver`) con adaptadores: **Manual** (PC-1; sirve para cualquier terminal) y **MP Point** por API de Orders (PC-2). El recargo por cantidad de cuotas lo fija el Dueño en Configuración (tabla cuotas → recargo, guardada en `recargos_cuotas.json`, con PIN y auditado) y rige para las dos; la caja ofrece las cuotas de la tabla y el backend rechaza otras o un recargo distinto. Mientras el Dueño no cargue la tabla, el recargo se indica en cada cobro. Con MP Point, si se eligen 2 cuotas o más, la orden lleva esa cantidad, acepta solo crédito e indica que el costo de financiación lo paga el **local**, que lo recupera con su recargo; nunca se cobra el recargo del local junto con el interés de Mercado Pago al cliente. Con 1 cuota no se fija nada, para seguir aceptando débito. Al aprobarse el pago se comparan las cuotas elegidas con las informadas (el débito cuenta como 1): si difieren, la venta se confirma igual por el monto cobrado, la caja lo avisa y queda auditado. No se devuelve ni se cobra la diferencia sola. En un cobro de cuenta corriente no hay recargo: con MP Point es en 1 pago y en modo Manual se anotan las cuotas del cupón. | Must | PC-1/PC-2 | OBJ-02 |
 
 ### 2.3 Módulo Fiscal Multi-CUIT (ARCA)
 
@@ -203,18 +203,19 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-09** | Administrar CUITs de Monotributo: certificado, punto de venta, categoría, tope anual con vigencia, vencimiento de certificado. | Must | PC-3 | OBJ-03 |
 | **RF-10** | Emitir Factura C con CAE **por cada pago digital**, por su monto y con el CUIT de la cuenta que cobró (RN-01, RN-04); ticket no fiscal en los demás casos, con opción "Facturar esta venta" (`C`), que factura también la parte en efectivo o fiado. | Must | PC-3 | OBJ-03 |
 | **RF-11** | Calcular el **facturado** de cada CUIT en ventana móvil de 12 meses y alertar al 80% y 95% del tope anual; sugerir el CUIT con más margen (RN-02). La pantalla aclara que mide lo facturado, no los ingresos brutos totales que usa ARCA para recategorizar. | Must | PC-3 | OBJ-03 |
-| **RF-38** | Nota de Crédito C en 1 clic (total o parcial) asociada al comprobante del pago que se devuelve; si la venta tiene varios comprobantes, el operador elige cuál. El monto de la NC no puede superar el del comprobante asociado. También se puede hacer sin devolución, para corregir solo la factura (total o por una parte, con motivo y PIN): no devuelve plata ni mercadería, y una devolución posterior no la repite. Vale también para la factura de un cobro de cuenta corriente. Autorizada la Nota de Crédito sobre la factura de un fiado, lo anulado vuelve a ser facturable: se factura con el pago posterior (RN-04) o se vuelve a emitir la factura de la venta por ese monto, con PIN. | Must | PC-3 | OBJ-03 |
+| **RF-38** | Nota de Crédito C en 1 clic (total o parcial) asociada al comprobante del pago que se devuelve; si la venta tiene varios comprobantes, el operador elige cuál. El monto de la NC no puede superar el del comprobante asociado. También se puede hacer sin devolución, para corregir solo la factura (total o por una parte, con motivo y PIN): no devuelve plata ni mercadería, y una devolución posterior no la repite. Vale también para la factura de un cobro de cuenta corriente. Autorizada la Nota de Crédito sobre la factura de un fiado, lo anulado vuelve a ser facturable: se factura con el pago posterior (RN-04) o se vuelve a emitir la factura de la venta por ese monto, con PIN. Anulada entera, con Notas de Crédito autorizadas, la factura de un pago digital de una venta (la propia o la del cobro recibido unido a ese pago), ese pago se puede volver a facturar a mano, con PIN, si la venta no tiene devoluciones: por el monto del pago, con el CUIT de su cuenta (RN-16) y con el mismo receptor o uno corregido (RN-09, RN-11). El sistema nunca rehace solo una factura anulada. | Must | PC-3 | OBJ-03 |
 | **RF-48** | Exportación mensual CSV/Excel de comprobantes por CUIT. | Should | PC-5 | OBJ-03 |
 | **RF-54** | Rubros (Almacén, Verdulería, Fiambrería, Panadería…) y tabla `CUIT_RUBRO` con los rubros que cada CUIT puede facturar. **Al abrir el cobro** el modal solo preselecciona cuentas cuyo CUIT tenga habilitados todos los rubros del ticket y avisa si se elige otra (RN-16). Un CUIT sin filas en `CUIT_RUBRO` factura todos los rubros; Configuración lo avisa («Sin rubros cargados: factura todos»). Una vez cargado, no se puede guardar sin ningún rubro. Los ítems sin rubro (genéricos, seña, envase, ajuste) no cuentan para la validación. El aviso al elegir una cuenta no apta **no bloquea**: el operador puede cobrar igual, y el rastro queda en `LOG_AUDITORIA`. `CUIT_RUBRO` es configuración (no de registro): se reemplaza entera con el PIN del Dueño y queda auditada; un rubro dado de baja no se puede habilitar. Cada rubro puede tener un color de la guía y se puede apagar su botón en la caja (por defecto prendido); apagado, sus productos siguen en «Más usados», en la búsqueda y por código. El Dueño puede borrar (baja lógica, con sus categorías vacías) un rubro sin productos activos y que ningún CUIT ni cuenta de cobro activa use. | Must | PC-3 | OBJ-03 |
 | **RF-70** | Proyección de tope por CUIT ("a este ritmo llega al tope en N meses") y recordatorio de recategorización al inicio de **enero y julio** (vence el 5 de febrero y el 5 de agosto) con el facturado de 12 meses. El ritmo es el facturado de la ventana dividido por los días desde su primera factura hasta hoy (como mucho, los días de la ventana); el mes son 30 días. Se rotula como estimación: si el operador alterna CUIT, el ritmo de cada uno no predice el futuro. | Should | PC-3 | OBJ-03 |
 | **RF-55** | Registrar la entrega del comprobante facturado (`impreso`, `digital`, `rechazado`) y ofrecer entrega digital (QR en visor o envío `wa.me`). | Should | PC-3 | OBJ-03 |
 | **RF-81** | **Facturación automática** de cobros recibidos, activable por cuenta (apagada por defecto), con botón **Pausar**. Cada cobro que cumple RN-23 genera una Factura C a Consumidor Final por su monto **al confirmar el Cierre Z**, no al llegar. Antes de cerrar se ve cuáles se van a facturar (con el aviso del tope, RN-02) y cuáles quedan «A revisar» con su motivo. Desde la pantalla se puede facturar a mano (solo el Dueño, con PIN), marcar "No es venta" o hacer una Nota de Crédito (RF-38). | Should | PC-3 | OBJ-03 |
-| **RF-89** | **Conciliación del mes para el contador.** Para un mes y un CUIT (o todos), cruza los cobros digitales con los comprobantes usando solo los datos ya guardados (sin consultar a Mercado Pago ni a ARCA, funciona sin internet). Muestra: (a) pagos digitales de ventas y de cuenta corriente sin comprobante con CAE, o con su comprobante `PendienteCAE` de más de 24 h o `RechazadaARCA` sin resolver (RN-19); (b) cobros recibidos sin venta vinculada, sin factura vigente y sin marca "No es venta" (RN-23), con quién pagó si Mercado Pago lo informó (RF-80); (c) comprobantes cuyo monto no coincide con el de su pago o cobro recibido (RN-04); (d) Notas de Crédito y devoluciones del mes, marcando la devolución de un pago facturado sin NC (una Nota de Crédito sin devolución de la venta cuenta como «con nota de crédito», ADR 0093); (e) por CUIT, el total facturado (Facturas − NC con CAE) contra el total cobrado digital, y el avance del tope anual (RN-02, RF-11). Cada inconsistencia trae una acción sugerida (facturar, marcar "No es venta", revisar) que abre la pantalla que ya existe para resolverla; la conciliación nunca factura, marca ni anula por su cuenta. El resultado es determinista: con los mismos datos da siempre lo mismo. Muestra la hora de la última consulta de cada cuenta (RF-80). Cada cobro muestra su hora, su cuenta y su medio. Exporta el **paquete del mes** a un archivo: los CSV/Excel de RF-48 de cada CUIT más un resumen de la conciliación (totales e inconsistencias abiertas). El envío al contador es manual. No usa IA. | Should | PC-5 | OBJ-03 |
+| **RF-89** | **Conciliación del mes para el contador.** Para un mes y un CUIT (o todos), cruza los cobros digitales con los comprobantes usando solo los datos ya guardados (sin consultar a Mercado Pago ni a ARCA, funciona sin internet). Muestra: (a) pagos digitales de ventas y de cuenta corriente sin comprobante con CAE, o con su comprobante `PendienteCAE` de más de 24 h o `RechazadaARCA` sin resolver (RN-19), y pagos digitales de una venta sin devoluciones cuya factura se anuló entera con Nota de Crédito y no se volvió a facturar; (b) cobros recibidos sin venta vinculada, sin factura vigente y sin marca "No es venta" (RN-23), con quién pagó si Mercado Pago lo informó (RF-80); (c) comprobantes cuyo monto no coincide con el de su pago o cobro recibido (RN-04); (d) Notas de Crédito y devoluciones del mes, marcando la devolución de un pago facturado sin NC (una Nota de Crédito sin devolución de la venta cuenta como «con nota de crédito», ADR 0093); (e) por CUIT, el total facturado (Facturas − NC con CAE) contra el total cobrado digital, y el avance del tope anual (RN-02, RF-11). Cada inconsistencia trae una acción sugerida (facturar, marcar "No es venta", revisar) que abre la pantalla que ya existe para resolverla; la conciliación nunca factura, marca ni anula por su cuenta. El resultado es determinista: con los mismos datos da siempre lo mismo. Muestra la hora de la última consulta de cada cuenta (RF-80). Cada cobro muestra su hora, su cuenta y su medio. Exporta el **paquete del mes** a un archivo: los CSV/Excel de RF-48 de cada CUIT más un resumen de la conciliación (totales e inconsistencias abiertas). El envío al contador es manual. No usa IA. | Should | PC-5 | OBJ-03 |
 
 **Reglas de cálculo de RF-89:**
+- Si un pago se volvió a facturar, se compara contra la factura nueva; la anulada no cuenta como comprobante duplicado.
 
 - El mes se toma en hora de Argentina. Un pago pertenece al mes de su fecha. Un comprobante se cuenta por su `fecha_cbte`. Si el pago es de un mes y su comprobante del siguiente (por ejemplo, el último día a la noche), se muestra como «facturado en otro mes», no como inconsistencia.
-- «Cobrado digital» suma los pagos Transferencia, QR y Tarjeta (integrados o en modo Manual) de ventas y de cuenta corriente, menos las devoluciones a medios digitales, más los cobros recibidos que no estén marcados «No es venta». Un cobro recibido vinculado a una venta (`pago_id`) se cuenta una sola vez, por el pago.
+- «Cobrado digital» suma los pagos Transferencia, QR y Tarjeta (integrados o en modo Manual) de ventas y de cuenta corriente, menos las devoluciones a medios digitales **y los cobros de cuenta anulados**, más los cobros recibidos que no estén marcados «No es venta». **Un cobro de cuenta anulado se resta en el mes en que se anuló y no se pide su factura. Si Mercado Pago había confirmado esa plata, se muestra aparte como «Cobro anulado: la plata entró», para revisar que se haya cargado de nuevo.** Un cobro recibido vinculado a una venta (`pago_id`) se cuenta una sola vez, por el pago.
 - En los cobros digitales de cuenta corriente se compara contra la parte imputada a cargos no facturados (RN-01), no contra el pago entero.
 - Las facturas por `C` (efectivo o fiado) suman al facturado y se muestran aparte; no son inconsistencias.
 - Un comprobante `Descartado` (7.4) no cuenta como facturado; su pago se muestra en (a) con el estado «descartado por el Dueño».
@@ -225,9 +226,9 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | :--- | :--- | :--- | :--- | :--- |
 | **RF-12** | Consultar API de códigos de barras al dar de alta un EAN (con caché local en `CACHE_EAN`). Fuentes, en orden: la familia Open Food Facts (alimentos, limpieza, mascotas y perfumería, con un solo pedido) y Precios Claros (nombre, marca y presentación de productos argentinos); solo viaja el código de barras. Si la fuente trae foto, el alta, o un producto ya guardado con «Usar la foto sugerida», la ofrece como sugerencia y el Dueño decide usarla; se guarda en la PC del local con su atribución. El alta muestra de dónde vino cada dato y todo se puede corregir. Cada fuente se prende o apaga en Configuración. Sin internet, o sin datos en ninguna fuente, el alta sigue con los campos vacíos. | Should | PC-1 | OBJ-04 |
 | **RF-13** | Aumento masivo (% o $) por categoría, rubro, marca o proveedor, enviando las etiquetas afectadas a la cola de impresión. Un valor negativo baja los precios (hasta -99,99 %; ningún producto puede quedar sin precio). Al aplicarlo se puede elegir el redondeo y aumentar también el costo en la misma proporción o importe. Un cambio manual del precio de venta o del precio por kg de un producto también envía su etiqueta a la cola (motivo `PRECIO_MANUAL`; al armar o cambiar un grupo de precio, o un producto suyo, se puede destildar), y el alta de un producto con precio, también la rápida desde la caja, envía la suya (motivo `PRODUCTO_NUEVO`). La importación inicial del catálogo y los genéricos de precio libre no encolan. Como máximo hay una etiqueta pendiente por producto. Si el aumento alcanza a un producto de un grupo de precio (RF-93), alcanza al grupo entero, y la vista previa lo muestra. | Must | PC-1 | OBJ-04 |
-| **RF-14** | Ofertas como entidad: productos, precio o combo, precio por cantidad, **venta cruzada** (descuento en un producto complementario cuando el ticket ya tiene los productos disparadores), vigencia (con la opción de limitarla a algunos días de la semana) y **margen mínimo**; la caja aplica el precio al escanear; si dos ofertas se pisan, aplica la más conveniente (RN-18). Al crear o editar una oferta se muestra el **simulador** (RF-85) y la oferta no se guarda por debajo del margen mínimo (RN-25). | Must | PC-5 | OBJ-04 |
+| **RF-14** | Ofertas como entidad: productos, precio o combo, precio por cantidad, **venta cruzada** (descuento en un producto complementario cuando el ticket ya tiene los productos disparadores), vigencia (con la opción de limitarla a algunos días de la semana) y **margen mínimo**; la caja aplica el precio al escanear; si dos ofertas se pisan, aplica la más conveniente (RN-18). Una oferta de precio también puede ser de un **producto por peso**: el precio es **por kilo** y se aplica al pesarlo en la caja. Los productos por peso no van en ofertas por cantidad ni en combos, y los de precio libre no van en ninguna oferta. Al crear o editar una oferta se muestra el **simulador** (RF-85) y la oferta no se guarda por debajo del margen mínimo (RN-25). | Must | PC-5 | OBJ-04 |
 | **RF-15** | Etiquetas de góndola en Epson 80mm desde PC y, en la fase Android, desde el celular, con precio por kg/100 g en fiambres. El Dueño puede subir **modelos de etiqueta** propios, diseñados afuera, como archivo SVG de 576 puntos de ancho en blanco y negro con marcas que el sistema completa (`{{nombre}}`, `{{precio}}`, `{{precio_kilo}}`, `{{precio_100g}}`, `{{antes}}`, `{{fecha}}` y el recuadro `codigo_barras`). Al subirlo se muestra con un producto real y se puede imprimir una prueba. Un modelo sin `{{nombre}}` o `{{precio}}` no se acepta; para usarlo con pesables tiene que llevar además `{{precio_kilo}}` y `{{precio_100g}}`. Se pueden eliminar todos menos la etiqueta clásica: los que subió el Dueño, para siempre; los del sistema se pueden volver a poner. Al imprimir se elige el modelo; los productos a los que ese modelo no les sirve (un pesable con uno sin precio por kilo) salen con la clásica, y la pantalla avisa antes cuántos son. | Must | PC-1/PC-6 (modelos)/AND-1 | OBJ-06 |
-| **RF-16** | Carteles de ofertas generados desde las Ofertas, con los modelos del diseño del Dueño: en la Epson 80 mm (vertical, horizontal y tira de estante, impresos como imagen) y en A4/PDF (hoja entera, de a 2 y de a 4). El Dueño puede subir modelos de cartel propios para la Epson 80 mm, igual que los de etiqueta (RF-15): archivo SVG de 576 puntos de ancho en blanco y negro con marcas que el sistema completa (`{{nombre}}`, `{{precio}}`, `{{precio_antes}}`, `{{ahorro}}`, `{{vigencia}}`…), revisado con la misma lista blanca antes de guardarlo; aparecen en la galería de modelos con su vista previa. El cartel muestra el precio por kilo o litro cuando el producto tiene contenido neto o es pesable. Se pueden imprimir varias ofertas en lote y una «Lista de ofertas» vigentes en un ticket. Los modelos de cartel del sistema también se pueden eliminar y volver a poner, salvo los que hacen falta para que ninguna oferta quede sin cartel (Verdulería, 2x1, Combo, Precio, Condición y al menos uno entre Precio gigante y De la semana). Se puede marcar un modelo de cartel como el que se usa siempre; si no sirve para la oferta o el lugar, se usa el último usado. | Should | PC-5/PC-6 | OBJ-06 |
+| **RF-16** | Carteles de ofertas generados desde las Ofertas, con los modelos del diseño del Dueño: en la Epson 80 mm (vertical, horizontal y tira de estante, impresos como imagen) y en A4/PDF (hoja entera, de a 2 y de a 4). El Dueño puede subir modelos de cartel propios para la Epson 80 mm, igual que los de etiqueta (RF-15): archivo SVG de 576 puntos de ancho en blanco y negro con marcas que el sistema completa (`{{nombre}}`, `{{precio}}`, `{{precio_antes}}`, `{{ahorro}}`, `{{vigencia}}`…), revisado con la misma lista blanca antes de guardarlo; aparecen en la galería de modelos con su vista previa. El cartel muestra el precio por kilo o litro cuando el producto tiene contenido neto o es pesable. Se pueden imprimir varias ofertas en lote y una «Lista de ofertas» vigentes en un ticket. **La tira de estante de una oferta de precio tiene dos modelos: «Estante», para cualquier producto, y «Verdulería».** Los modelos de cartel del sistema también se pueden eliminar y volver a poner, salvo los que hacen falta para que ninguna oferta quede sin cartel (**Estante**, 2x1, Combo, Precio, Condición y al menos uno entre Precio gigante y De la semana). Se puede marcar un modelo de cartel como el que se usa siempre; si no sirve para la oferta o el lugar, se usa el último usado. El sistema anota de qué ofertas se imprimió un cartel (en la Epson, si salió al menos una copia; en A4, al armar el PDF). Cuando la oferta termina, por fecha o a mano, la pantalla Hoy avisa «Sacá el cartel de…» hasta que el Dueño toca «Ya lo saqué», sin PIN. Hay un aviso por oferta, no por copia. La «Lista de ofertas» no se anota. | Should | PC-5/PC-6 | OBJ-06 |
 | **RF-34** | Múltiples códigos por producto, con precio de pack opcional. | Should | PC-1 | OBJ-04 |
 | **RF-36** | Nota opcional de vencimiento próximo. Productos muestra «Para revisar»: con nota de vencimiento, sin costo, con el precio sin cambiar hace más de `precio_desactualizado_dias` días (RF-45) y sin foto. La ficha muestra lo vendido en el mes y la última compra. | Could | PC-6 | OBJ-05 |
 | **RF-92** | **Costo con impuestos.** Al cargar el costo en la ficha, en el alta o en una compra, el operador elige «Falta sumar impuestos» (IVA 21 %, 10,5 % o sin IVA, más un porcentaje de otros impuestos) o «Ya es el precio final». Los dos porcentajes se calculan sobre el precio del proveedor, sin IVA. En Configuración el Dueño puede sacar de la lista el IVA que no usa (y reponerlo) y anotar un impuesto sin alícuota («a mano»), que no suma nada solo: su importe lo pone el operador en el costo. La pantalla muestra el desglose, y el costo que se guarda es siempre el **final**. En una compra se aplica a toda la boleta, el IVA se puede cambiar en cada producto, y la elección se puede recordar para el proveedor. | Should | PC-6 | OBJ-04 |
@@ -246,26 +247,26 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
 | :--- | :--- | :--- | :--- | :--- |
 | **RF-17** | IA para listas de corredores (PDF/foto) con comparación entre proveedores. La comparación filtra lo que está más barato que el costo actual, marca los precios de más de 30 días y suma el producto a un pedido. Al guardar una lista se indica si sus precios vienen con IVA, sin IVA o si no lo aclara. La comparación usa el precio final por unidad: a los precios sin IVA les suma los impuestos del proveedor (RF-92); cuando la lista no lo aclara, usa la preferencia del proveedor y marca el costo como estimado. La pantalla muestra la última lista cargada de cada proveedor. | Should | PC-6 | OBJ-05 |
-| **RF-18** | Lista de reposición basada en ventas + sugerencias IA. La reposición muestra el total estimado por proveedor y avisa si no llega a su pedido mínimo; primero va lo que se está por terminar. Un producto sin proveedor se asigna ahí mismo. «Llegó», en un pedido enviado, abre la compra con lo pedido y el último costo; al guardarla sin faltantes, el pedido queda recibido. Un producto que controla stock puede tener «Avisar con» (stock mínimo en unidades): con ese stock o menos entra en la lista aunque no se haya vendido. Un producto que se compra en pack se sugiere en packs enteros, redondeando hacia arriba. Sin «Avisar con», la lista no marca el producto como bajo. | Should | PC-6 | OBJ-05 |
-| **RF-19** | Control de stock opcional (global/categoría/producto). Cada producto sigue a su categoría, se controla siempre o no se controla (ni descuenta ni avisa faltantes). Hasta la PC-6 queda apagado. Al crear un producto, el Dueño puede cargar el stock inicial, una sola vez y solo si el producto no tuvo movimientos. | Could | PC-6 | OBJ-05 |
+| **RF-18** | Lista de reposición basada en ventas + sugerencias IA. La reposición muestra el total estimado por proveedor y avisa si no llega a su pedido mínimo; primero va **lo anotado con «Se acabó» y después** lo que se está por terminar. Un producto sin proveedor se asigna ahí mismo. «Llegó», en un pedido enviado, abre la compra con lo pedido y el último costo; al guardarla sin faltantes, el pedido queda recibido. Un producto que controla stock puede tener «Avisar con» (stock mínimo en unidades): con ese stock o menos entra en la lista aunque no se haya vendido. Un producto que se compra en pack se sugiere en packs enteros, redondeando hacia arriba. Sin «Avisar con», la lista no marca el producto como bajo. **«Se acabó»**, en la búsqueda y en la consulta de precio, anota que un producto falta: entra en la lista aunque no se haya vendido ni controle stock, con quién lo anotó y cuándo. Lo puede anotar o quitar cualquier operador, sin PIN, con o sin turno y sin internet; no cambia el stock ni impide venderlo. La cantidad sugerida es la de siempre y, si no hay ninguna, un pack (o una unidad, o un kilo). La marca es una por producto y se va al cargar una compra que lo incluye (si esa compra se anula, vuelve), al quitarla o a los 30 días. No vale para los genéricos de precio libre. Si el proveedor ya tiene un pedido en borrador, la lista avisa cuántos anotados le faltan; no se agregan solos. | Should | PC-6 | OBJ-05 |
+| **RF-19** | Control de stock opcional (global/categoría/producto). Cada producto sigue a su categoría, se controla siempre o no se controla (ni descuenta ni avisa faltantes). Hasta la PC-6 queda apagado. Al crear un producto, el Dueño puede cargar el stock inicial, una sola vez y solo si el producto no tuvo movimientos. En la ficha de un producto que controla stock, el Dueño puede ver sus **movimientos**, del más nuevo al más viejo: fecha y hora, qué pasó (venta, devolución, compra, compra anulada, baja, ajuste a mano o stock inicial) con su número o su motivo, cuánto entró o salió, cuánto quedó y quién fue. Se pueden ver todos o sin las ventas. Es solo de lectura: el stock se corrige con un ajuste, que pide motivo y lo hace solo el Dueño (RN-21). | Could | PC-6 | OBJ-05 |
 | **RF-41** | IA para boletas de compra: costos nuevos, alerta de margen bajo, precio sugerido. La lectura trae además el total de la boleta y marca los renglones de bonificación, que no son productos: se restan del total de la compra sin cambiar los costos. La pantalla muestra las lecturas del día, la última, y permite abrir la lectura de una foto ya leída (24 horas) sin gastar otra. | Should | PC-5 | OBJ-05 |
 | **RF-43** | Agenda de proveedores y pagos pendientes. Un pago puede nacer de una compra (RF-65): queda ligado a ella, uno por compra, y al marcarlo «Pagado» la compra pasa a «Pagada». La agenda se ordena por vencimiento: vencidos, hoy, próximos 7 días y más adelante, con el total de cada grupo. Al registrar un pago a proveedor (`Y`) el Dueño puede elegir a qué pago pendiente corresponde; si el importe es el mismo, queda «Pagado». Un pago anotado puede marcarse «Se repite: todos los meses». Al marcarlo «Pagado» se anota solo, en la misma operación, el del mes siguiente, con el mismo proveedor, concepto e importe y el mismo día del mes (el último si ese mes es más corto). Anularlo corta la repetición. Con el proveedor dado de baja no se anota el siguiente. Un pago marcado «Pagado» por error se puede volver a pendiente (solo el Dueño; queda auditado, `PAGO_PENDIENTE_REABIERTO`). El registro pagado no se edita: se anota un pendiente nuevo que lo reemplaza, y la compra ligada vuelve a «Se debe». No mueve la caja. Si el pago era mensual, el del mes siguiente queda como está y no se anota otro al volver a pagarlo. | Could | PC-6 | OBJ-05 |
 | **RF-65** | Carga manual de compras: proveedor, ítems, cantidades y costo unitario; actualiza costo e historial. Se puede anotar cuánto del total es IVA y percepciones, como figura en la boleta; la compra muestra subtotal, IVA, percepciones, total y quién la cargó o anuló, y el historial de costos, de qué compra salió cada cambio. Al cargarla se indica cómo se paga: «Ya la pagué» (por defecto) o «Queda a pagar», con la fecha en que vence. Con «Queda a pagar» se anota, en la misma operación, un pago pendiente en la agenda (RF-43) por el total de la compra. La lista de compras muestra el estado: «Pagada», «Se debe · vence dd/mm» o «Vencida el dd/mm». Una compra mal cargada se puede anular o corregir; solo el Dueño, sin PIN, y queda auditado (`COMPRA_ANULADA`, RN-21). La compra anulada se sigue viendo, pero no suma. El costo vuelve al que tendría sin ella (la última compra sin anular o el último cambio a mano), se descuenta el stock que había sumado y se anula su pago pendiente. No cambian los precios de venta ni un pago ya hecho. «Corregir» la anula y abre otra con los mismos datos. | Must | PC-1 | OBJ-05 |
 | **RF-66** | Alta, baja y modificación de proveedores (necesario para `Y` pago a proveedores y compras). El proveedor puede tener un pedido mínimo en pesos (opcional). También un rubro opcional, texto libre. Su ficha muestra lo que se le compra: cada cuántos días, la última compra, el último costo y cuánto queda. | Must | PC-1 | OBJ-05 |
 | **RF-72** | Alerta cuando un costo sube más de X% respecto de la compra anterior, con precio sugerido. Los precios sugeridos tras una compra se pueden aplicar todos juntos («Aplicar N precios»), por el mismo camino que cualquier cambio de precio (historial, etiquetas y grupos de precio, RF-93). | Should | PC-5 | OBJ-05 |
-| **RF-90** | **Pedido al proveedor por WhatsApp.** Desde la lista de reposición (RF-18) o desde la agenda de proveedores (RF-43) se arma un borrador de pedido por proveedor: productos, cantidades sugeridas que el Dueño puede editar, y el texto no lleva precios salvo que el Dueño marque «Incluir último costo»; la pantalla muestra siempre el último costo y el total estimado. El pedido se envía con un enlace `wa.me` al teléfono del proveedor con el texto prearmado, igual que RF-44 (S9: sin WhatsApp Business API ni envío automático). Si el proveedor no tiene teléfono válido, el botón queda deshabilitado («Sin teléfono») y se puede copiar el texto. Al enviarlo, el pedido queda guardado como enviado, con fecha y usuario, y no se edita más. Al cargar la compra de ese proveedor (RF-65 o RF-41) se puede elegir el pedido y ver pedido contra recibido: faltantes, cantidades de menos o de más, y productos que llegaron sin pedirse. La comparación solo informa: no cambia costos, precios ni stock. Al enviarlo quedan guardados el último costo de cada renglón, el total estimado, el contacto, el medio (WhatsApp o texto copiado) y la fecha en que llega (la indicada o el próximo día de visita del proveedor). Un pesable se puede pedir por piezas. El texto saluda al contacto del proveedor y habla en packs cuando la cantidad es múltiplo exacto del pack. | Could | PC-6 | OBJ-05 |
+| **RF-90** | **Pedido al proveedor por WhatsApp.** Desde la lista de reposición (RF-18) o desde la agenda de proveedores (RF-43) se arma un borrador de pedido por proveedor: productos, cantidades sugeridas que el Dueño puede editar, y el texto no lleva precios salvo que el Dueño marque «Incluir último costo»; la pantalla muestra siempre el último costo y el total estimado. El pedido se envía con un enlace `wa.me` al teléfono del proveedor con el texto prearmado, igual que RF-44 (S9: sin WhatsApp Business API ni envío automático). Si el proveedor no tiene teléfono válido, el botón queda deshabilitado («Sin teléfono») y se puede copiar el texto. Al enviarlo, el pedido queda guardado como enviado, con fecha y usuario, y no se edita más. Al cargar la compra de ese proveedor (RF-65 o RF-41) se puede elegir el pedido y ver pedido contra recibido: faltantes, cantidades de menos o de más, y productos que llegaron sin pedirse. La comparación solo informa: no cambia costos, precios ni stock. Si la compra quedó unida a un pedido equivocado, o a ninguno, el Dueño puede **cambiar el pedido** después de guardarla: elige otro pedido enviado del mismo proveedor, o «Sin pedido». La compra no se modifica: el cambio se anota aparte y vale el último. No cambia costos, precios, stock, total ni pagos. Si el pedido que deja estaba recibido y sin esa compra le faltan productos, vuelve a «Enviado»; si al nuevo ya no le falta nada, queda «Recibido». Una compra anulada no cambia de pedido. No pide PIN y queda auditado (`COMPRA_PEDIDO_CAMBIADO`, RN-21). Al enviarlo quedan guardados el último costo de cada renglón, el total estimado, el contacto, el medio (WhatsApp o texto copiado) y la fecha en que llega (la indicada o el próximo día de visita del proveedor). Un pesable se puede pedir por piezas. El texto saluda al contacto del proveedor y habla en packs cuando la cantidad es múltiplo exacto del pack. | Could | PC-6 | OBJ-05 |
 
 ### 2.6 Módulo Contabilidad Operativa, Analítica, Móvil, Backups y Seguridad
 
 | ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
 | :--- | :--- | :--- | :--- | :--- |
-| **RF-20** | Apertura (fondo fijo), movimientos, pago a proveedores, arqueo ciego y cierre discriminado por medio y cuenta. Fuera del cierre, el efectivo que debería haber en el cajón lo ve solo el Dueño (verificado o con su PIN) y queda auditado; al Cajero no se le muestra. Se puede declarar el efectivo contado sin cerrar el turno: queda auditado y se sigue vendiendo. No se puede vender sin turno abierto (la caja ofrece `F`). Antes de cerrar, el Cierre Z avisa cuántos tickets en espera hay; al cerrar se cancelan en la misma transacción (RF-02), salvo uno con plata cobrada sin cerrar, que pasa al turno siguiente. El cierre admite una nota opcional de hasta 200 caracteres, que queda guardada y se imprime. Fórmula del efectivo esperado en RN-22. Al cerrar se piden, en la misma transacción, las facturas de los cobros recibidos sin ninguna duda de duplicado (RN-23); el cierre no espera a ARCA. El cierre factura solo los cobros que se mostraron antes de confirmar; los que entraron después quedan para el próximo. | Must | PC-1 | OBJ-07 |
-| **RF-21** | Cuenta corriente (fiado): saldo como suma de movimientos, pagos parciales, búsqueda de cliente (`W`) y cobro (`Alt+W`). Si paga más de lo que debe, el resto queda a favor y se descuenta del próximo fiado; lo que ya salió en una factura no se factura de nuevo. Cada cobro de cuenta corriente es un `PAGO` con su medio y turno (entra al arqueo si es efectivo). En efectivo se puede pedir «Hacer factura por este pago»: se factura lo que el pago cubre de compras sin facturar, igual que un cobro digital. Con el fiado apagado (`fiado_enabled`) no se puede fiar ni cargar una deuda inicial; los clientes se cargan, editan y eligen igual, y las deudas que ya existen se cobran. Con la integración de Mercado Pago prendida, una transferencia se puede esperar: el sistema la busca como en la caja (RN-03) y el cajero la confirma; sin internet se anota en modo Manual. | Must | PC-1 | OBJ-07 |
-| **RF-22** | Ranking de más vendidos (unidades, monto, ganancia real o estimada) y **rentabilidad neta**: ganancia menos la comisión de cobro de cada pago digital (RN-26). Incluye un **mapa de productos** del período (30 o 60 días) que clasifica cada producto como **Estrella**, **Gancho**, **Inmovilizado** o **A revisar** con reglas fijas, sin IA. Cada producto del mapa muestra también la cantidad vendida en el período y su stock. La columna «Margen» del mapa muestra el margen sobre el costo, como la ficha del producto (vacío si alguna venta no tenía el costo cargado); las categorías se siguen calculando con el margen neto. | Must | PC-5 | OBJ-07 |
+| **RF-20** | Apertura (fondo fijo), movimientos, pago a proveedores, arqueo ciego y cierre discriminado por medio y cuenta. Fuera del cierre, el efectivo que debería haber en el cajón lo ve solo el Dueño (verificado o con su PIN) y queda auditado; al Cajero no se le muestra. **Aviso de retiro:** el Dueño puede fijar un monto (`efectivo_aviso_retiro_centavos`; 0 = apagado). Cuando el efectivo esperado (RN-22) es igual o mayor, la caja avisa «Conviene hacer un retiro.», sin decir cuánto hay ni cuál es el monto, y solo si el operador es el Dueño verificado. No bloquea ni suena, no pide PIN y no se audita, porque no muestra el efectivo. Al Cajero no se le muestra el aviso ni el monto elegido. Se va cuando el efectivo esperado baja del monto; cerrado a mano, vuelve una hora después si sigue igual. Se puede declarar el efectivo contado sin cerrar el turno: queda auditado y se sigue vendiendo. No se puede vender sin turno abierto (la caja ofrece `F`). **No se cierra con un cobro de cuenta corriente por QR o Point esperando el pago: primero se resuelve, se cancela o se pasa a modo Manual.** Antes de cerrar, el Cierre Z avisa cuántos tickets en espera hay; al cerrar se cancelan en la misma transacción (RF-02), salvo uno con plata cobrada sin cerrar, que pasa al turno siguiente. El cierre admite una nota opcional de hasta 200 caracteres, que queda guardada y se imprime. Fórmula del efectivo esperado en RN-22. Al cerrar se piden, en la misma transacción, las facturas de los cobros recibidos sin ninguna duda de duplicado (RN-23); el cierre no espera a ARCA. El cierre factura solo los cobros que se mostraron antes de confirmar; los que entraron después quedan para el próximo. | Must | PC-1 | OBJ-07 |
+| **RF-21** | Cuenta corriente (fiado): saldo como suma de movimientos, pagos parciales, búsqueda de cliente (`W`) y cobro (`Alt+W`). Si paga más de lo que debe, el resto queda a favor y se descuenta del próximo fiado; lo que ya salió en una factura no se factura de nuevo. Cada cobro de cuenta corriente es un `PAGO` con su medio y turno (entra al arqueo si es efectivo). En efectivo se puede pedir «Hacer factura por este pago»: se factura lo que el pago cubre de compras sin facturar, igual que un cobro digital. Con el fiado apagado (`fiado_enabled`) no se puede fiar ni cargar o subir una deuda inicial; los clientes se cargan, editan y eligen igual, y las deudas que ya existen se cobran o se corrigen para abajo. **La deuda inicial** (lo que el cliente ya debía antes de usar el sistema) se carga al crearlo y después se puede **corregir**, o cargar por primera vez si se creó sin deuda: se escribe cuánto debía de verdad (puede ser $0) y el motivo, y el sistema agrega un movimiento `AJUSTE` por la diferencia. Pide PIN (RN-21), no necesita turno abierto, no es un `PAGO`, no entra al arqueo y nunca se factura. El movimiento original no se modifica ni se borra. La deuda inicial vigente es el `SALDO_INICIAL` (o $0) más sus correcciones; no incluye las compras ni los pagos. Funciona sin internet. Con la integración de Mercado Pago prendida, una transferencia se puede esperar: el sistema la busca como en la caja (RN-03) y el cajero la confirma. **También se puede cobrar con el QR de la caja y con MP Point: el sistema manda el monto, espera el pago y, al aprobarse, registra el cobro solo, sin PIN. Cada cobro lleva un solo medio; con Point es en 1 pago y sin recargo (en cuotas, en modo Manual). Las validaciones (turno, deuda o saldo a favor, receptor y tope) se hacen antes de mandar el monto y no se repiten al aprobarse, porque la plata ya entró: si mientras tanto bajó la deuda, el resto queda a favor. Con el pago sin resolver no se anota otro cobro de ese cliente, salvo que se pase a modo Manual.** Sin internet se anota en modo Manual. Un cobro de cuenta corriente mal cargado se puede **anular**, siempre entero, con motivo y PIN del Dueño, y con un turno abierto. No borra nada: el cobro queda marcado «Anulado» y se agrega un movimiento que devuelve la deuda. Si tiene factura (la propia o la del cobro recibido unido a él), antes hay que anularla entera con una Nota de Crédito autorizada (RF-38); con la factura en trámite, rechazada sin resolver o a la espera de elegir la transferencia, no se anula. Anular no devuelve plata por Mercado Pago ni por la terminal: si la plata entró, se cobra de nuevo al cliente correcto en modo Manual. Un cobro anulado no se puede volver a anular ni a facturar. A un cliente dado de baja hay que reactivarlo antes. | Must | PC-1 | OBJ-07 |
+| **RF-22** | Ranking de más vendidos (unidades, monto, ganancia real o estimada) y **rentabilidad neta**: ganancia menos la comisión de cobro de cada pago digital (RN-26). El sistema avisa cuando la comisión que cobra Mercado Pago se aleja de la cargada (RN-26). Incluye un **mapa de productos** del período (30 o 60 días) que clasifica cada producto como **Estrella**, **Gancho**, **Inmovilizado** o **A revisar** con reglas fijas, sin IA. Cada producto del mapa muestra también la cantidad vendida en el período y su stock. La columna «Margen» del mapa muestra el margen sobre el costo, como la ficha del producto (vacío si alguna venta no tenía el costo cargado); las categorías se siguen calculando con el margen neto. | Must | PC-5 | OBJ-07 |
 | **RF-23** | PWA en red local: productos, cobro, etiquetas, consultas. | Must | AND-1 | OBJ-06 |
 | **RF-24** | Modo Mayorista offline en la PWA. | Must | AND-2 | OBJ-07 |
 | **RF-25** | Backup al cierre: `VACUUM INTO` + config + plantillas + clave de datos envuelta, cifrado con la frase del Dueño, copia local (PC-1) y Google Drive (PC-4); aviso mensual para hacer la restauración de prueba, que se apaga al restaurar en esta PC o cuando el Dueño anota, con su PIN, que la probó en otra. También se puede hacer una copia en el momento desde la pantalla (con PIN), que sigue el mismo camino. | Must | PC-1/PC-4 | OBJ-07 |
-| **RF-26** | Usuarios y roles. **PC-1:** usuario Dueño creado en la instalación, con PIN (Argon2id), que autoriza las acciones sensibles (RN-21). **PC-4:** usuarios Cajero con permisos restringidos y bloqueo tras 5 PIN fallidos; el Dueño puede levantar el bloqueo y habilitar a cada cajero, por separado, descuentos, apertura del cajón y devoluciones de hasta la mitad de una venta sin su PIN (apagados por defecto). Un cajero dado de baja se lista con su último ingreso y se reactiva con PIN del Dueño (auditado, `USUARIO_REACTIVADO`). El primer PIN del Dueño se crea por terminal o desde la pantalla, solo mientras no haya ninguno. Dos usuarios activos no pueden tener el mismo PIN: al darlo de alta o cambiarlo se avisa «Ese PIN ya lo usa otra persona.». | Must | PC-1/PC-4 | OBJ-01 |
+| **RF-26** | Usuarios y roles. **PC-1:** usuario Dueño creado en la instalación, con PIN (Argon2id), que autoriza las acciones sensibles (RN-21). **PC-4:** usuarios Cajero con permisos restringidos y bloqueo tras 5 PIN fallidos; el Dueño puede levantar el bloqueo y habilitar a cada cajero, por separado, descuentos, apertura del cajón y devoluciones de hasta la mitad de una venta sin su PIN (apagados por defecto). Un cajero dado de baja se lista con su último ingreso y se reactiva con PIN del Dueño (auditado, `USUARIO_REACTIVADO`). El primer PIN del Dueño se crea por terminal o desde la pantalla, solo mientras no haya ninguno. **Si el Dueño lo olvidó, se pone uno nuevo por terminal, en la PC del local, con la frase de las copias (RNF-04): 3 intentos por vez, sin internet y auditado (`PIN_DUENO_RESTABLECIDO`; cada frase equivocada queda como `PIN_RECHAZADO`). Vale solo la frase cargada en ese momento; sin frase cargada, o si no se puede leer, no se puede. Restablecerlo levanta el bloqueo del Dueño y no cambia ningún otro dato.** Dos usuarios activos no pueden tener el mismo PIN: al darlo de alta o cambiarlo se avisa «Ese PIN ya lo usa otra persona.». | Must | PC-1/PC-4 | OBJ-01 |
 | **RF-32** | Cambio de operador con PIN (`U`) sin perder el ticket activo. | Should | PC-4 | OBJ-01 |
 | **RF-42** | Calculadora pack/bulto en Modo Mayorista. | Should | AND-2 | OBJ-07 |
 | **RF-44** | Enviar ticket o saldo de fiado por WhatsApp mediante enlace `wa.me` con texto prearmado. | Should | PC-1 | OBJ-07 |
@@ -277,7 +278,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-71** | Límite de fiado por cliente, con un valor por defecto para los clientes nuevos (no cambia a los que ya existen), aviso al asignar con `W` un cliente con deuda y lista semanal de deudores con enlace `wa.me` por cliente. La antigüedad y el saldo vencido se ven según RF-86. | Should | PC-1 | OBJ-07 |
 | **RF-86** | **Antigüedad del fiado y saldo vencido.** Cada cliente tiene un plazo de pago en días: el general (`fiado_plazo_dias`, 10.5) o uno propio (`CLIENTE.plazo_dias`). El saldo se reparte por antigüedad en tres tramos (0–30, 31–60 y más de 60 días) y la parte que supera el plazo es el **saldo vencido**. Para el cálculo, todo lo pagado se descuenta primero de los cargos más viejos (FIFO, el mismo orden que RN-01), salvo la devolución de un fiado: su ajuste se descuenta primero del cargo de su propia venta, y solo el resto sigue FIFO. La lista de deudores (RF-71) muestra los tramos, marca «Vencido» y se ordena por la deuda más vieja. Al asignar con `W` un cliente con saldo vencido, la caja avisa el monto vencido, sin bloquear (el límite sigue pidiendo PIN según RN-21). El recordatorio `wa.me` (RF-44) menciona el monto vencido; nunca se envía solo (S9). Funciona sin internet. | Should | PC-4 | OBJ-07 |
 | **RF-74** | Actualización del sistema con un comando que conserva la versión anterior y permite volver atrás: backup antes de migrar la base y, si hay vuelta atrás, se restaura ese backup junto con el binario anterior (ver 13). Una copia local se puede recuperar desde la pantalla, con PIN, frase y confirmación de lo que se pierde; se instala al reiniciar el servicio y, si algo falla, queda lo que estaba. | Must | PC-1 | OBJ-07 |
-| **RF-75** | Avisos de salud en pantalla y en el Cierre Z: backup fallido, disco casi lleno, certificado ARCA por vencer, comprobantes `PendienteCAE`, facturas rechazadas por ARCA, impresora que no responde y CUIT cerca de su tope anual (RN-02). | Should | PC-4 | OBJ-07 |
+| **RF-75** | Avisos de salud en pantalla y en el Cierre Z: backup fallido, disco casi lleno, certificado ARCA por vencer, comprobantes `PendienteCAE`, facturas rechazadas por ARCA, impresora que no responde y CUIT cerca de su tope anual (RN-02). Solo en Hoy y solo para el Dueño, sin salir en el Cierre Z: comisión distinta de la cargada (RN-26) y lotes de tarjeta con más de 3 días sin controlar (RN-22). | Should | PC-4 | OBJ-07 |
 | **RF-76** | Informe de aperturas de cajón sin venta, anulaciones y descuentos por usuario. | Should | PC-4 | OBJ-01 |
 | **RF-58** | Resumen diario al Dueño al cierre, que solo el Dueño puede ver y mandar (ventas por medio, diferencia de caja, % de tope por CUIT, estado del backup), enviable por `wa.me`. | Should | PC-4 | OBJ-07 |
 | **RF-78** | Lista de compras con tildes en la PWA, generada desde las ventas y la lista de reposición; funciona offline. | Should | AND-2 | OBJ-07 |
@@ -291,12 +292,12 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 **Reglas de RF-86 (antigüedad del fiado):**
 
 - **Cargos** son los movimientos que suben la deuda (`CARGO`, `SALDO_INICIAL` y `AJUSTE` positivo). **Créditos** son los que la bajan (`PAGO` y `AJUSTE` negativo).
-- Se suman todos los créditos y ese total se descuenta de los cargos de más viejo a más nuevo (por `fecha_hora` y, si empatan, por `id`). Lo que queda sin cubrir de cada cargo es su **parte pendiente**.
+- Se suman todos los créditos y ese total se descuenta de los cargos de más viejo a más nuevo (por `fecha_hora` y, si empatan, por `id`), salvo la devolución de un fiado, que baja primero el cargo de su venta, y la corrección que baja la deuda inicial, que baja primero la deuda inicial. Lo que queda sin cubrir de cada cargo es su **parte pendiente**.
 - La **antigüedad** de una parte pendiente son los días de calendario de Buenos Aires desde la fecha de su cargo hasta hoy.
 - Una parte pendiente está **vencida** cuando su antigüedad es **mayor** que el plazo del cliente. El día del plazo todavía no vence.
 - Si el saldo es cero o a favor, no hay nada vencido.
 - La suma de los tres tramos es igual al saldo (RF-21). Todo en centavos, sin redondeos.
-- El `SALDO_INICIAL` cuenta desde la fecha en que se cargó.
+- El `SALDO_INICIAL` cuenta desde la fecha en que se cargó. Lo que agrega una corrección cuenta desde la fecha de la corrección; una corrección que baja la deuda no cambia la fecha de lo que queda.
 
 **Reglas del mapa de productos (RF-22):** El período es de 30 o 60 días. La frecuencia se cuenta en **tickets distintos**, igual que RF-63. Los umbrales se configuran en `config/rentabilidad.json`. Los valores iniciales (abajo) los confirma el Dueño:
 
@@ -317,7 +318,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 | **RNF-01** | Rendimiento | Escaneo y agregado < 300 ms; consultas SQLite < 10 ms. **Búsqueda por nombre, incluida la tolerante (RF-87): resultados en pantalla < 300 ms desde la última tecla, con 4.000 productos en la PC del local; el backend responde en < 50 ms.** |
 | **RNF-02** | Recursos | Medido en la PC real con la caja abierta y un ticket de 50 ítems: backend ≤ 100 MB de RSS. La interfaz (Tauri o navegador en kiosco) se mide igual y se elige la de menor consumo que cumpla RNF-01 y capture todos los atajos de la sección 5; el total backend + interfaz no supera el 50% de la RAM libre con el sistema operativo en reposo. Resultado y decisión en `docs/decisiones/0001-interfaz-pc.md`. |
 | **RNF-03** | Offline | Efectivo, fiado, medios en modo Manual, búsqueda, cierre y consultas sin internet; Modo Mayorista desde IndexedDB. |
-| **RNF-04** | Seguridad | **Clave de datos** aleatoria de 256 bits, guardada en `/var/lib/pos/secretos/clave-datos` (dueño `pos`, permisos `0600`; con `systemd-creds` si está disponible): cifra certificados, tokens y credenciales (AES-256-GCM) y permite que el servicio arranque solo después de un corte. **Frase del Dueño** (guardada fuera de la PC): con Argon2id deriva la clave que cifra los backups y envuelve la clave de datos dentro de cada backup; se pide solo para cargarla y para restaurar (por terminal o desde la pantalla), y nunca se guarda. PINs con Argon2id; bloqueo tras 5 PIN fallidos; token por dispositivo para PWA y visor. En PC-1 el backend escucha solo en `127.0.0.1`; desde AND-1 también en la interfaz de Tailscale. Nunca se escriben secretos en logs. |
+| **RNF-04** | Seguridad | **Clave de datos** aleatoria de 256 bits, guardada en `/var/lib/pos/secretos/clave-datos` (dueño `pos`, permisos `0600`; con `systemd-creds` si está disponible): cifra certificados, tokens y credenciales (AES-256-GCM) y permite que el servicio arranque solo después de un corte. **Frase del Dueño** (guardada fuera de la PC): con Argon2id deriva la clave que cifra los backups y envuelve la clave de datos dentro de cada backup; se pide solo para cargarla, para restaurar (por terminal o desde la pantalla) **y para poner un PIN nuevo si el Dueño lo olvidó (solo por terminal; se compara con la clave derivada ya guardada)**, y nunca se guarda. PINs con Argon2id; bloqueo tras 5 PIN fallidos; token por dispositivo para PWA y visor. En PC-1 el backend escucha solo en `127.0.0.1`; desde AND-1 también en la interfaz de Tailscale. Nunca se escriben secretos en logs. |
 | **RNF-05** | Hardware Linux | Epson TM-T20II por USB vía el módulo `usblp` (`/dev/usb/lp0`, ESC/POS crudo, sin driver ni CUPS); reglas `udev` con nombres persistentes (`/dev/epson-pos`, `/dev/balanza-pos`); usuario del servicio en los grupos `lp` y `dialout`. |
 | **RNF-06** | Costos IA | LLM solo bajo demanda. El asistente también, con cupo diario. |
 | **RNF-07** | Monolito Modular | Módulos: `pos`, `catalogo`, `ofertas`, `pagos`, `fiscal`, `hardware`, `contabilidad`, `compras_ia`, `backups`, `shared`. Los mismos nombres en código y documentación. |
@@ -335,28 +336,28 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 
 ## 4. Reglas de Negocio (`RN-XX`)
 
-* **RN-01 (Política de facturación configurable):** Por defecto, **cada pago** con Transferencia, QR o Tarjeta genera una Factura C por su monto. Efectivo y Fiado emiten ticket no fiscal salvo que el operador presione `C` ("Facturar esta venta"); en ese caso la parte en efectivo o fiado se factura en un comprobante aparte con el CUIT sugerido (RN-16). Los cobros digitales de cuenta corriente (`Alt+W`) se imputan a los cargos más viejos (FIFO) y se factura la parte imputada a cargos que no se facturaron (la imputación se guarda en `IMPUTACION_CC`: deudas = movimientos mayores que 0 en orden `fecha_hora, id`; antes de imputar un abono nuevo se imputan los remanentes de abonos anteriores con `facturable = 0`; un cargo pasa a `facturado = 1` cuando la suma de sus imputaciones facturables iguala su monto). Una venta tiene como máximo una `C` que cubre efectivo y fiado (`tipo_cbte = 11`, `pago_id` y `cobro_recibido_id` nulos, estado distinto de `Descartado`; las NC no cuentan). La política es una Strategy configurable por el Dueño. Los cobros recibidos sin venta siguen RN-23. En la devolución de un fiado, el ajuste se imputa primero al cargo de su propia venta (con `facturable = 0`); el resto, si lo hay, sigue FIFO. Un cobro de cuenta corriente en efectivo se factura solo si se pide «Hacer factura por este pago» (ADR 0096): lo que se factura es lo imputado a cargos no facturados, igual que un cobro digital.
+* **RN-01 (Política de facturación configurable):** Por defecto, **cada pago** con Transferencia, QR o Tarjeta genera una Factura C por su monto. Efectivo y Fiado emiten ticket no fiscal salvo que el operador presione `C` ("Facturar esta venta"); en ese caso la parte en efectivo o fiado se factura en un comprobante aparte con el CUIT sugerido (RN-16). Los cobros digitales de cuenta corriente (`Alt+W`) se imputan a los cargos más viejos (FIFO) y se factura la parte imputada a cargos que no se facturaron (la imputación se guarda en `IMPUTACION_CC`: deudas = movimientos mayores que 0 en orden `fecha_hora, id`; antes de imputar un abono nuevo se imputan los remanentes de abonos anteriores con `facturable = 0`; un cargo pasa a `facturado = 1` cuando la suma de sus imputaciones facturables iguala su monto). Una venta tiene como máximo una `C` que cubre efectivo y fiado (`tipo_cbte = 11`, `pago_id` y `cobro_recibido_id` nulos, estado distinto de `Descartado`; las NC no cuentan). La política es una Strategy configurable por el Dueño. Los cobros recibidos sin venta siguen RN-23. En la devolución de un fiado, el ajuste se imputa primero al cargo de su propia venta (con `facturable = 0`); el resto, si lo hay, sigue FIFO. La corrección que **baja** la deuda inicial se imputa primero a la propia deuda inicial (el `SALDO_INICIAL` y las correcciones que la subieron, con `facturable = 0`), nunca antes a una compra; el resto, si lo hay porque el cliente ya había pagado más que la deuda corregida, queda a favor y sigue FIFO. La corrección que **sube** la deuda inicial es una deuda más, que no se factura. Un cobro de cuenta corriente en efectivo se factura solo si se pide «Hacer factura por este pago» (ADR 0096): lo que se factura es lo imputado a cargos no facturados, igual que un cobro digital. Al anular un cobro de cuenta corriente, sus imputaciones dejan de contar: cada cargo recupera lo que ese cobro había pagado, con su fecha original, y lo que se había facturado con ese cobro y se anuló con Nota de Crédito vuelve a ser facturable. El cobro anulado y el movimiento que lo anula se compensan entre sí: ninguno de los dos cuenta para la antigüedad (RF-86) ni se imputa a otra deuda.
 * **RN-02 (Tope anual de Monotributo):** El facturado de cada CUIT se calcula sumando sus comprobantes (Facturas − NC) de los últimos 12 meses, más lo que el Dueño cargue como facturado fuera del sistema: un total por CUIT y mes, que suma mientras algún día de ese mes esté dentro de esos 12 meses. Cargarlo, cambiarlo y borrarlo pide PIN y queda auditado. La pantalla muestra el total y cuánto es de acá y cuánto de afuera. Umbrales: 80% alerta amarilla, 95% alerta roja. Los topes se cargan con fecha de vigencia (ARCA los actualiza dos veces al año). El sistema sugiere pero nunca cambia de CUIT por sí solo. El facturado oficial suma facturas con CAE (y las NC con CAE, solo si su factura está en la ventana); la alerta y el sugerido cuentan además las facturas en trámite (`PendienteCAE`), para avisar antes, pero el número de facturado que se muestra no las incluye. Una NC pendiente no resta hasta tener CAE. **CUIT sugerido:** el de más margen hasta su tope, en centavos; los rojos (95% o más) solo si no hay otro. Las alertas del 80% y el 95% avisan cuando un CUIT se acerca a su límite. Nunca se sugiere un CUIT sin tope vigente, con certificado vencido o al 100% o más.
 * **RN-03 (Conciliación MP):**
   * **Intento de cobro:** cada orden QR o Point es un `INTENTO_COBRO` con número correlativo dentro de la venta, `external_reference = venta-{id}-{intento}` y `X-Idempotency-Key` = UUID del intento. Si una orden vence o se cancela, el próximo cobro crea un intento nuevo; nunca se reutiliza la clave de un intento anterior.
   * **QR / Point:** la venta se confirma cuando la orden pasa a `processed` (pago aprobado en la API de Orders). Si la orden vence (`mp_qr_vencimiento`) o se cambia de medio, se cancela por API (`POST /v1/orders/{id}/cancel`) y se consulta su estado antes de cerrar el intento.
   * **Transferencia:** se buscan pagos aprobados de transferencia en la cuenta elegida (con su token), con monto exacto, desde que se creó el ticket (pudo estar en espera), con un tope de `transferencia_ventana.ticket_max_horas` (12) y nunca menos de `transferencia_ventana.antes_min` minutos antes de abrir el cobro, hasta `transferencia_ventana.despues_min` minutos después. La caja también ofrece los cobros recibidos que ya trajo, con quién pagó si se sabe y si ya tienen factura. Un pago confirmado a mano se une solo únicamente si hay un solo candidato y cae entre `antes_min` antes de cobrar y `despues_min` después de anotarlo. Los pagos ya asociados a otra venta se descartan (RN-12). El nombre del pagador se muestra solo si MP lo informa. Con 2+ coincidencias se exige selección manual. Opcional: sumar centavos aleatorios al monto pedido para evitar empates.
-* **RN-04 (Pagos mixtos y una factura por pago):** Cada pago digital genera su propio comprobante, por su monto y con el CUIT de su cuenta; una venta puede tener varios comprobantes. El efectivo y el fiado siguen RN-01; un cobro de cuenta corriente en efectivo se factura solo si se pide «Hacer factura por este pago» (ADR 0096). El recargo por cuotas forma parte del pago con tarjeta y de su factura. Ejemplo: venta de $20.000 = $7.000 en efectivo + $13.000 por transferencia → Factura C por $13.000 con el CUIT de la cuenta que recibió la transferencia; con `C`, además, Factura C por $7.000 con el CUIT sugerido. Lo que ya se facturó al cobrar no se factura de nuevo, aunque la mercadería se devuelva y la plata quede como saldo a favor. Lo anulado con Nota de Crédito sí vuelve a ser facturable (RF-38).
+* **RN-04 (Pagos mixtos y una factura por pago):** Cada pago digital genera su propio comprobante, por su monto y con el CUIT de su cuenta; una venta puede tener varios comprobantes. El efectivo y el fiado siguen RN-01; un cobro de cuenta corriente en efectivo se factura solo si se pide «Hacer factura por este pago» (ADR 0096). El recargo por cuotas forma parte del pago con tarjeta y de su factura. Ejemplo: venta de $20.000 = $7.000 en efectivo + $13.000 por transferencia → Factura C por $13.000 con el CUIT de la cuenta que recibió la transferencia; con `C`, además, Factura C por $7.000 con el CUIT sugerido. Lo que ya se facturó al cobrar no se factura de nuevo, aunque la mercadería se devuelva y la plata quede como saldo a favor. Lo anulado con Nota de Crédito sí vuelve a ser facturable (RF-38). Un pago digital tiene como máximo una factura sin anular ni descartar: solo admite otra cuando la anterior quedó anulada entera (`AnuladaConNC`); con una Nota de Crédito parcial no se emite otra.
 * **RN-05 (Stock opcional):** Con stock desactivado no se descuenta inventario ni se bloquea el cobro. Hasta la PC-6 está desactivado globalmente.
-* **RN-06 (Pesables):** Por gramos: `Subtotal = Precio_por_Kg × Peso_en_gramos / 1000`, en enteros, redondeo al centavo (RNF-12). **Por importe:** el subtotal es el importe pedido por el cliente, sin recalcular; la cantidad se calcula como `importe × 1000 / precio_por_kg` redondeada al gramo y es informativa (ejemplo: $1.000 de jamón a $12.000/kg → línea de $1.000 con 83 g). En etiquetas de balanza con importe embebido se toma el importe tal cual y la cantidad se deriva igual.
+* **RN-06 (Pesables):** Por gramos: `Subtotal = Precio_por_Kg × Peso_en_gramos / 1000`, en enteros, redondeo al centavo (RNF-12). **Por importe:** el subtotal es el importe pedido por el cliente, sin recalcular; la cantidad se calcula como `importe × 1000 / precio_por_kg` redondeada al gramo y es informativa (ejemplo: $1.000 de jamón a $12.000/kg → línea de $1.000 con 83 g). En etiquetas de balanza con importe embebido se toma el importe tal cual y la cantidad se deriva igual. **Con una oferta por kilo vigente (RF-14), `Precio_por_Kg` es el de la oferta: por gramos baja el subtotal; por importe se cobra lo pedido y suben los gramos. Una etiqueta con **importe** embebido se cobra por lo impreso, sin otro descuento, también si se imprimió antes de empezar la oferta o si se cobra después de terminar; la cantidad se deriva con el precio que rige al leerla y puede ser aproximada en esos dos casos. Una etiqueta con **peso** embebido usa el precio que rige al leerla.**
 * **RN-07 (Backup al cierre):** Al confirmar el Cierre Z: `VACUUM INTO`, empaquetado, cifrado con la clave derivada de la frase del Dueño (RNF-04), copia local y, desde la PC-4, subida a Drive (en cola si no hay internet).
-* **RN-08 (Recargos y descuentos):** `%` o `$`, por ítem o total, siempre como **líneas** `AJUSTE` en `ITEM_VENTA` (con `item_ajustado_id` si es por ítem). Para los informes por producto y rubro, un ajuste total se prorratea entre los ítems en proporción a su importe; cada parte se trunca hacia cero y el resto va al ítem de mayor importe (la suma de las partes es exacta). El recargo por cuotas de tarjeta es un recargo.
+* **RN-08 (Recargos y descuentos):** `%` o `$`, por ítem o total, siempre como **líneas** `AJUSTE` en `ITEM_VENTA` (con `item_ajustado_id` si es por ítem). Para los informes por producto y rubro, un ajuste total se prorratea entre los ítems en proporción a su importe; cada parte se trunca hacia cero y el resto va al ítem de mayor importe (la suma de las partes es exacta). El recargo por cuotas de tarjeta es un recargo; se calcula por las cuotas elegidas en la caja y no cambia si en la terminal se pagó en otra cantidad (RF-53).
 * **RN-09 (Identificación del Consumidor Final):** Si el monto de un comprobante es **igual o superior** al tope vigente (configurable; hoy $10.000.000 según RG 5700/2025), se exige DNI/CUIT/CUIL **al abrir el cobro**, con el cliente presente; el worker fiscal solo verifica que el dato esté. Un valor 0 en la configuración significa "sin tope", no "pedir siempre". El monto se compara por comprobante (el tramo digital con su recargo, o la parte en efectivo neto de vuelto y fiado de la venta para la `C`), no por el total de la venta. El tope vigente se congela la primera vez que se abre un cobro con comprobante; el worker verifica contra ese valor. Un comprobante que llega al tope sin receptor no se crea y queda un aviso en el log (sin documento). El monto que se compara es el facturable imputado (lo que cubre cargos no facturados), y la regla también aplica al cobro de deuda de cuenta corriente (`Alt+W`). En el cobro de cuenta, además, si el cliente tiene documento cargado la factura se hace a su nombre aunque el monto esté bajo el tope; sin documento (o si no sirve) sale a Consumidor Final sin identificar y el cobro no se frena.
 * **RN-10 (Secuencialidad ARCA):** Una cola por **CUIT + Punto de Venta**; antes de reintentar se consulta si el número ya tiene CAE.
 * **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato. La condición se elige entre la caché de `ARCA_CONDICION_IVA` (se reemplaza entera al refrescarse; no es de solo agregado) o, si está vacía, el respaldo {1, 4, 5, 6}. Abrir el cobro no consulta ARCA: la caché se refresca con `FEParamGetCondicionIvaReceptor` como máximo una vez por día, después de emitir.
-* **RN-12 (Pago de uso único):** Un pago externo (MP, Point) se asocia a una sola venta: `UNIQUE` sobre su ID externo. En tarjeta Manual la clave única es (cuenta de cobro, lote, cupón).
+* **RN-12 (Pago de uso único):** Un pago externo (MP, Point) se asocia a una sola venta **o a un solo cobro de cuenta corriente**: `UNIQUE` sobre su ID externo. En tarjeta Manual la clave única es (cuenta de cobro, lote, cupón), salvo un cobro de cuenta corriente anulado, cuyo cupón se puede volver a cargar. Un pago externo que quedó unido a un cobro anulado no se puede usar en otro.
 * **RN-13 (Impresión y entrega):** Imprimir es opcional por venta. Si la impresora no imprime el ticket, se reintenta hasta 120 s desde la confirmación; después se descarta, la venta queda igual y la caja avisa, según desde dónde se pidió la impresión:
   * Al cobrar o al reimprimir con `Alt+P` (RF-47): «No se imprimió el ticket Nº …. Revisá la impresora y apretá Alt+P para reimprimir.».
   * Al reimprimir una venta desde la consulta de ventas (`Alt+T`): «No se imprimió el ticket Nº …. Revisá la impresora y reimprimilo desde Alt+T.».
 
   La reimpresión (`Alt+P` o `Alt+T`, RF-47 y RF-64) la reemplaza. En ventas facturadas se registra cómo se entregó cada comprobante. Si el comprobante todavía está `PendienteCAE` cuando el cliente se va, se entrega el ticket con la leyenda "Comprobante en trámite" y, al obtener el CAE, se ofrece reimprimirlo (`Alt+T`) o enviarlo por `wa.me`.
-* **RN-14 (Terminal sin respuesta):** Ante timeout se ejecuta `Consultar`; nunca se reintenta un cobro sin consultar. Si la terminal no responde, se pasa a carga manual con el monto completo.
-* **RN-15 (Modos de teclado y lector):** En Escaneo, las letras son comandos; en Búsqueda y Modal, no. Una lectura del lector es una ráfaga de teclas a menos de `lector_umbral_ms` (50 ms) terminada en `Enter`. Destino de la lectura según dónde está el foco:
+* **RN-14 (Terminal sin respuesta):** Ante timeout se ejecuta `Consultar`; nunca se reintenta un cobro sin consultar. Si la terminal no responde, se pasa a carga manual con el monto completo. Vale igual en un cobro de cuenta corriente. Repetir el pedido para recuperar la orden (CP-22) manda las mismas cuotas y el mismo dato de quién paga el costo que el pedido original.
+* **RN-15 (Modos de teclado y lector):** En Escaneo, las letras son comandos; en Búsqueda y Modal, no. Una lectura del lector es una ráfaga de teclas a menos de `lector_umbral_ms` (50 ms) terminada en `Enter`. Destino de la lectura según dónde está el foco: En el campo de seña de la ventana de tickets en espera (RF-02), los números y el `Enter` son del campo, y una lectura del lector se ignora con sonido de error.
   * **Escaneo y Búsqueda:** se agrega al ticket (la búsqueda queda abierta).
   * **Modal con campo de código** (alta o edición de producto, "Crear producto ahora", consultor `V`, carga de compra): llena ese campo y **no** toca el ticket.
   * **Modal de cobro:** se ignora, con sonido de error y el aviso "Terminá el cobro antes de escanear". Así el total no cambia con una orden QR abierta.
@@ -364,7 +365,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   * **Sin turno abierto** (en Escaneo o Búsqueda): la lectura se ignora, con sonido de error y el aviso "Abrí la caja con F antes de escanear.". No se agrega nada al ticket.
 * **RN-16 (CUIT emisor):** El CUIT de la factura es el dueño de la cuenta que cobró; nunca se factura con otro CUIT lo que cobró una cuenta. Por eso la elección se valida **al abrir el cobro**: el modal preselecciona la cuenta del CUIT sugerido (RN-02) que tenga habilitados todos los rubros del ticket (`CUIT_RUBRO`); si el operador elige una cuenta cuyo CUIT no los tiene, se avisa antes de cobrar. En efectivo facturado a pedido se usa el CUIT sugerido con el mismo criterio, modificable por el operador. En la `C` (efectivo o fiado a pedido) el CUIT se elige a mano, o es el único facturable; no hay preselección por rubro, y el aviso aparece cuando el CUIT elegido no factura algún rubro de la venta. El CUIT sugerido gana a una cuenta integrada de otro CUIT: se preselecciona una cuenta apta de ese CUIT antes que la integrada de otro. Nunca se preselecciona una cuenta no apta, y el CUIT sugerido no se preselecciona si ninguna de sus cuentas es apta.
 * **RN-17 (Margen estimado):** Los genéricos y los productos sin costo usan el margen estimado de su genérico o categoría. Los reportes distinguen ganancia real de estimada. Los reportes también distinguen la comisión real de la estimada (RN-26).
-* **RN-18 (Ofertas):** Si un producto escaneado tiene una oferta vigente, se aplica su precio o la regla de cantidad; la línea guarda el ID de la oferta. En una **venta cruzada**, cuando el ticket tiene todos los disparadores y se agrega el complemento, el descuento se aplica como línea `AJUSTE` sobre el complemento (RN-08), con el ID de la oferta. Si después se quita un disparador, el ajuste se quita también. Cada disparador habilita el descuento una sola vez por unidad (o por la cantidad mínima configurada). La caja aplica las ofertas con reglas fijas, sin IA (S7). Si un producto está en más de una oferta vigente, se pueden guardar igual (la pantalla avisa con cuáles se pisa) y la caja aplica la combinación que más le conviene al cliente, sin acumular: cada unidad entra en una sola oferta.
+* **RN-18 (Ofertas):** Si un producto escaneado tiene una oferta vigente, se aplica su precio o la regla de cantidad; la línea guarda el ID de la oferta. En una **venta cruzada**, cuando el ticket tiene todos los disparadores y se agrega el complemento, el descuento se aplica como línea `AJUSTE` sobre el complemento (RN-08), con el ID de la oferta. Si después se quita un disparador, el ajuste se quita también. Cada disparador habilita el descuento una sola vez por unidad (o por la cantidad mínima configurada). La caja aplica las ofertas con reglas fijas, sin IA (S7). Si un producto está en más de una oferta vigente, se pueden guardar igual (la pantalla avisa con cuáles se pisa) y la caja aplica la combinación que más le conviene al cliente, sin acumular: cada unidad entra en una sola oferta. En una **oferta por kilo** rige lo mismo, y cada gramo entra en una sola oferta. Una línea cargada por importe, o de una etiqueta con importe, toma la oferta por kilo de menor precio y no suma otra: su importe no se recalcula (RN-06). La línea ya cargada conserva su precio si la oferta termina con el ticket abierto o en espera.
 * **RN-19 (Contingencia ARCA):** Un comprobante `PendienteCAE` genera alerta a las 24 h; ARCA no acepta comprobantes transmitidos con más de 5 días corridos de su fecha. La contingencia por CAEA (RG 5782/5785) se evalúa con el contador.
 * **RN-20 (Orden de búsqueda de códigos):**
   1. **Lectura del lector:** si es un EAN-13 con prefijo de balanza (`balanza_ean.prefijos`, desde PC-4): (a) si el código existe exacto en `CODIGO_BARRA` de un producto activo, gana el producto; (b) si no, y el dígito verificador es válido, se interpreta como etiqueta de balanza; (c) si el dígito verificador es inválido, se rechaza con aviso y sonido de error. Si el código no es de balanza, se busca en `CODIGO_BARRA`.
@@ -386,8 +387,14 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   | Recargo manual (`E`) | No | Sí |
   | Abrir cajón sin venta (`G`, o «Abrir cajón» en Local y equipos, que pide el PIN siempre) | Sí, salvo cajero con el permiso | Sí |
   | Vender fiado por encima del límite del cliente | Sí | Sí |
+| Corregir la deuda inicial de un cliente, o cargarla después de crearlo (`DEUDA_INICIAL_CORREGIDA`, con motivo) | Sí | Sí |
   | Confirmar el cobro de una cuenta corriente con la transferencia que esperaba la caja (`COBRO_CC_TRANSFERENCIA`; Mercado Pago ya la aprobó) | No | Sí |
+| Anular un cobro de cuenta corriente, con motivo (`COBRO_CC_ANULADO`; detalle: cobro, cliente, medio, monto y turno original; el permiso de devoluciones de un cajero no alcanza) | Sí | Sí |
+| Cobro de una cuenta corriente aprobado por QR o MP Point (`COBRO_CC_INTEGRADO`; lo anota el sistema con el cliente, el medio, la cuenta y el monto) | No | Sí |
+| Pasar a modo Manual un cobro de cuenta corriente sin respuesta (`COBRO_CC_PASADO_MANUAL`). Anotar el pago a mano sigue la fila de «Confirmar a mano un cobro digital» | No | Sí |
+| Resolver un pago de cuenta corriente que llegó tarde: anotarlo en la cuenta o marcarlo devuelto desde Mercado Pago (`PAGO_CC_TARDIO_RESUELTO`, con lo elegido) | Solo si el operador es Cajero | Sí |
   | Confirmar a mano un cobro digital o tarjeta manual (RF-53, RF-77) | Solo si el operador es Cajero | Sí |
+| Cobro con Point pagado en otra cantidad de cuotas que la elegida (`CUOTAS_DISTINTAS`; lo anota el sistema, con la venta, las cuotas elegidas, las pagadas y el recargo cobrado) | No | Sí |
   | Cancelar un ticket con ítems (`F11`, con motivo) | No | Sí |
   | Descartar un ticket en espera (RF-02, con motivo) | No | Sí |
   | Recuperar un ticket en espera descartado (`TICKET_RECUPERADO`, dentro de 10 minutos) | No | Sí |
@@ -395,13 +402,16 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   | Deshacer el último renglón quitado | No | Sí |
   | Retiro (`R`), pago a proveedor (`Y`), ingreso (`Alt+I`) | No | Sí |
   | Cierre X y Cierre Z | No | Sí |
+| Controlar un lote de tarjeta después del cierre, o cerrarlo con diferencia (`LOTE_CONTROLADO`; solo el Dueño) | No | Sí |
   | Ver el efectivo que debería haber en el cajón fuera del cierre (`EFECTIVO_ESPERADO_VISTO`) | Sí | Sí |
   | Declarar el efectivo contado sin cerrar el turno (`ARQUEO_DECLARADO`) | No | Sí |
   | Apertura de caja (`F`), con su fondo fijo | No | Sí |
   | Cambio de precio o costo | No | Sí (además del historial) |
   | Anular una compra (`COMPRA_ANULADA`; solo el Dueño) | No | Sí |
   | Cargar una compra (`COMPRA_CARGADA`) | No | Sí |
+| Cambiar el pedido al que está unida una compra (`COMPRA_PEDIDO_CAMBIADO`; solo el Dueño) | No | Sí |
   | Dar de baja un producto (`PRODUCTO_DADO_DE_BAJA`) | No | Sí |
+| Ajustar a mano el stock de un producto, con motivo (`AJUSTE_STOCK`; solo el Dueño) | No | Sí |
   | Conectar una cuenta de Mercado Pago (`CUENTA_COBRO_CONECTADA`; ya pedía PIN, antes figuraba como cambio de configuración) | Sí | Sí |
   | Copia de seguridad subida a Google Drive (`BACKUP_SUBIDO`; la hace el sistema y se muestra «Sistema») | No | Sí |
   | Volver a pendiente un pago pagado de la agenda (`PAGO_PENDIENTE_REABIERTO`; solo el Dueño) | No | Sí |
@@ -412,23 +422,25 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   | Reactivar un cajero dado de baja (`USUARIO_REACTIVADO`) | Sí | Sí |
   | Hacer una copia en el momento | Sí | Sí |
   | Crear el primer PIN del Dueño desde la pantalla | No (todavía no hay) | Sí |
+| Poner un PIN nuevo del Dueño porque lo olvidó (`PIN_DUENO_RESTABLECIDO`; solo por terminal) | No (se pide la frase del Dueño) | Sí |
   | Restaurar un backup o actualizar el sistema | Sí | Sí |
   | Activar, pausar o reanudar la facturación automática | Sí | Sí |
   | Marcar un cobro "No es venta" | No | Sí |
   | Facturar a mano un cobro recibido (`COBRO_FACTURADO_MANUAL`; solo el Dueño) | Sí | Sí |
   | Nota de Crédito de un cobro recibido, con motivo | Sí | Sí |
   | Nota de Crédito de una venta sin devolución (RF-38, con motivo; `NOTA_CREDITO_VENTA`) | Sí | Sí |
+| Volver a facturar lo anulado con Nota de Crédito, de una `C` o de un pago digital (RF-38; `FACTURA_C_DE_NUEVO`; el detalle dice si se corrigió el receptor, nunca su documento) | Sí | Sí |
   | Guardar una oferta por debajo del piso de margen de RN-25 (`OFERTA_BAJO_PISO`) | Sí | Sí |
   | Cobrar con un rubro no habilitado tras aceptar el aviso (`RUBRO_CONFIRMADO`; detalle: venta, cuentas y CUIT emisores de la `C`, nunca el documento del cliente) | No | Sí |
   | Reenviar un comprobante rechazado por ARCA, con receptor corregido, con motivo (`COMPROBANTE_REENVIADO`; no se reenvía una NC con el receptor cambiado) | Sí | Sí |
   | Descartar un comprobante rechazado: no facturar (`COMPROBANTE_DESCARTADO`; solo facturas, con motivo) | Sí | Sí |
   | Destrabar una serie fiscal bloqueada por un incidente o un comprobante vencido, o un número que ARCA le dio a otro comprobante (conflicto de número, ADR 0099), con motivo (`SERIE_DESTRABADA`; puede liberar un número en ARCA; una factura detenida al restaurar un backup que ya estaba en ARCA se cierra con su número, que se comprueba en ARCA) | Sí | Sí |
   | Alta y edición de un tope de monotributo (`CONFIGURACION_CAMBIADA`) | Sí | Sí |
-* **RN-22 (Efectivo esperado en el arqueo):** fondo fijo + pagos en efectivo de ventas (neto de vuelto; incluye las líneas de seña y envase) + cobros de cuenta corriente en efectivo + ingresos (`Alt+I`) − retiros (`R`) − pagos a proveedores (`Y`) − gastos − devoluciones en efectivo. El arqueo de los demás medios se discrimina por cuenta de cobro; la tarjeta Manual se concilia por lote al Cierre Z, registrando monto declarado y diferencia por `(cuenta, lote)` en `CONCILIACION_LOTE` (no bloquea el cierre si queda pendiente o con diferencia; avisa en el resumen y en el impreso).
+* **RN-22 (Efectivo esperado en el arqueo):** fondo fijo + pagos en efectivo de ventas (neto de vuelto; incluye las líneas de seña y envase) + cobros de cuenta corriente en efectivo + ingresos (`Alt+I`) − retiros (`R`) − pagos a proveedores (`Y`) − gastos − devoluciones en efectivo **− cobros de cuenta corriente en efectivo anulados. La anulación cuenta en el turno abierto al anular, aunque el cobro sea de otro turno: un cierre ya hecho no cambia.** El arqueo de los demás medios se discrimina por cuenta de cobro; la tarjeta Manual se concilia por lote al Cierre Z, registrando monto declarado y diferencia por `(cuenta, lote)` en `CONCILIACION_LOTE` (no bloquea el cierre si queda pendiente o con diferencia; avisa en el resumen y en el impreso). Un lote sin monto declarado o con diferencia queda en **Lotes de tarjeta**, donde el Dueño anota después el total de ventas de la liquidación, antes de descuentos. Si el mismo lote de una cuenta aparece en cierres de turnos consecutivos, se controla una sola vez contra la suma. El lote sale de la lista cuando la diferencia es cero o cuando el Dueño lo cierra con una nota (obligatoria, hasta 200 caracteres). Si después entra otro cierre del mismo lote, vuelve a la lista con la suma nueva. Cada control es una fila nueva en `CONTROL_LOTE` y vale la última; el Cierre Z, su impreso y el efectivo esperado no cambian.
 * **RN-23 (Cobros recibidos):**
   1. Cuenta como transferencia recibida un pago aprobado que entra a la cuenta y es: transferencia al CVU, o envío desde otra cuenta de Mercado Pago. Los demás ingresos se muestran como **A revisar** y no se facturan solos. Las salidas no se muestran.
   2. Se factura solo lo que entra **desde que se activa**; nunca hacia atrás. Lo que entra en pausa queda sin facturar y no se factura solo al reanudar. La factura automática se pide al Cierre Z y abarca los cobros sin resolver, también los de días anteriores, hasta el plazo de 5 días del punto 4, de las cuentas que al cerrar tienen la facturación prendida, y solo los que entraron desde la última vez que se activó o se reanudó. Por eso, después de una pausa tampoco se factura solo un cobro que entró antes de pausar y no llegó a un Cierre Z. Con la facturación apagada al cerrar, el cobro no se toca y el cierre lo informa aparte.
-  3. **Nunca dos veces:** un cobro (`mp:<id>`) tiene como máximo una factura vigente. Si en la caja se cobra una venta por Transferencia con esa cuenta, se elige el cobro recibido: si ya tenía factura, queda vinculada a la venta y no se emite otra. Si todavía no apareció y se confirma a mano, el cobro que llegue después con ese monto no se factura solo: se une a ese pago si cumple RN-03 y, si no, queda **A revisar** por la duda del pago anotado (más abajo). Si hay más de un cobro igual y alguno ya se facturó, no se adivina: la factura de la venta (o del cobro de cuenta) **espera** y Facturas pendientes pide elegir a cuál corresponde, o «Ninguna de estas». En un cobro de cuenta (`Alt+W`) alcanza con que haya un cobro del mismo monto exacto en los 7 días anteriores, facturado o no: el cliente suele transferir antes de avisar. Además, en una venta o un cobro de cuenta, al anotar un pago por Transferencia (en cualquier cuenta), QR a mano o tarjeta a mano, si hay un cobro recibido sin venta del mismo monto, de cualquier cuenta y de los 7 días anteriores, **ya facturado o con la factura pedida**, la factura de ese pago espera: se elige ese cobro (se unen y no se factura de nuevo) o «Ninguna de estas» (se factura). Mientras tanto esa venta no se puede devolver. **Dudas:** facturar un cobro puede repetir una factura cuando (a) puede ser un **pago anotado a mano**: un pago de una venta o de un cobro de cuenta por Transferencia, QR o tarjeta, de cualquier cuenta, aprobado a mano y sin unir a ningún cobro, anotado desde 7 días antes del cobro en adelante, por el mismo monto, o por un monto cercano si se anotó el mismo día del cobro (cercano es una diferencia de hasta el 10 % del cobro o $ 500, lo que sea mayor: `monto_cercano_pb` y `monto_cercano_centavos` de `config/cobros_recibidos.json`); (b) su monto es el total, o lo que falta pagar, de un **ticket sin cobrar** (en espera o abierto en la caja), creado antes o después del cobro; (c) es la transferencia que la caja o un cobro de cuenta están **esperando** en esa cuenta; (d) en la misma cuenta hay ventas cobradas a mano por **otro monto** con hasta 10 minutos de diferencia; o (e) Mercado Pago **devolvió** plata de ese cobro o **no lo muestra**. **Al Cierre Z**, un cobro con cualquiera de esas dudas no se factura solo: queda **A revisar** con su motivo, pasa al día siguiente y nunca se factura solo después. **«Facturar» a mano** pide el PIN del Dueño; con cualquiera de esas dudas, o si el cobro es anterior a la última recuperación de una copia, muestra los motivos (y los pagos anotados que pueden ser) y pide una confirmación. Con toda la plata devuelta, o si el cobro ya quedó unido a una venta o a un cobro de cuenta, no se factura. Queda auditado con `COBRO_FACTURADO_MANUAL`, que guarda los motivos confirmados y los pagos posibles: la confirmación no tiene un código aparte. **Al llegar**, un cobro cuyo monto es el total de un ticket en espera (o del abierto en la caja) creado antes del cobro, dentro del tope de RN-03, se frena en ese momento, salvo que la caja ya esté esperando esa transferencia: queda **A revisar** y la caja avisa con la hora de cada ticket que coincide (sin el nombre de quien pagó). Si ese ticket se descarta, se cobra de otra forma o se cierra la caja, sigue A revisar hasta que una persona toca «Facturar» o «No es venta». En una venta, los cobros del mismo monto se buscan desde que se creó el ticket (con el tope de RN-03): si alguno ya se facturó o quedó frenado por un ticket en espera y no se unió solo, la factura de la venta **espera** y se elige. Elegir un cobro (también uno ya facturado) o «Ninguna de estas» no pide PIN y queda auditado con `TRANSFERENCIA_ELEGIDA`; el cobro ya facturado no tiene un código aparte.
+  3. **Nunca dos veces:** un cobro (`mp:<id>`) tiene como máximo una factura vigente. Si en la caja se cobra una venta por Transferencia con esa cuenta, se elige el cobro recibido: si ya tenía factura, queda vinculada a la venta y no se emite otra. Si todavía no apareció y se confirma a mano, el cobro que llegue después con ese monto no se factura solo: se une a ese pago si cumple RN-03 y, si no, queda **A revisar** por la duda del pago anotado (más abajo). Si hay más de un cobro igual y alguno ya se facturó, no se adivina: la factura de la venta (o del cobro de cuenta) **espera** y Facturas pendientes pide elegir a cuál corresponde, o «Ninguna de estas». En un cobro de cuenta (`Alt+W`) alcanza con que haya un cobro del mismo monto exacto en los 7 días anteriores, facturado o no: el cliente suele transferir antes de avisar. Además, en una venta o un cobro de cuenta, al anotar un pago por Transferencia (en cualquier cuenta), QR a mano o tarjeta a mano, si hay un cobro recibido sin venta del mismo monto, de cualquier cuenta y de los 7 días anteriores, **ya facturado o con la factura pedida**, la factura de ese pago espera: se elige ese cobro (se unen y no se factura de nuevo) o «Ninguna de estas» (se factura). Mientras tanto esa venta no se puede devolver. **Dudas:** facturar un cobro puede repetir una factura cuando (a) puede ser un **pago anotado a mano**: un pago de una venta o de un cobro de cuenta por Transferencia, QR o tarjeta, de cualquier cuenta, aprobado a mano, **sin anular** y sin unir a ningún cobro, anotado desde 7 días antes del cobro en adelante, por el mismo monto, o por un monto cercano si se anotó el mismo día del cobro (cercano es una diferencia de hasta el 10 % del cobro o $ 500, lo que sea mayor: `monto_cercano_pb` y `monto_cercano_centavos` de `config/cobros_recibidos.json`); (b) su monto es el total, o lo que falta pagar, de un **ticket sin cobrar** (en espera o abierto en la caja), creado antes o después del cobro; (c) es la transferencia que la caja o un cobro de cuenta están **esperando** en esa cuenta; (d) en la misma cuenta hay ventas cobradas a mano por **otro monto** con hasta 10 minutos de diferencia; (e) Mercado Pago **devolvió** plata de ese cobro o **no lo muestra**; o (f) puede ser el pago de un **fiado ya facturado**: su monto es exactamente lo que falta pagar de un fiado que ya tiene factura, o el saldo completo de un cliente que tiene al menos un fiado facturado sin terminar de pagar. No cuenta un fiado sin factura (la del cobro sería la única) ni uno cuya factura se anuló entera con Nota de Crédito. **Al Cierre Z**, un cobro con cualquiera de esas dudas no se factura solo: queda **A revisar** con su motivo, pasa al día siguiente y nunca se factura solo después. **«Facturar» a mano** pide el PIN del Dueño; con cualquiera de esas dudas, o si el cobro es anterior a la última recuperación de una copia, muestra los motivos (y los pagos anotados que pueden ser) y pide una confirmación. Con toda la plata devuelta, o si el cobro ya quedó unido a una venta o a un cobro de cuenta, no se factura. Queda auditado con `COBRO_FACTURADO_MANUAL`, que guarda los motivos confirmados y los pagos posibles: la confirmación no tiene un código aparte. **Al llegar**, un cobro cuyo monto es el total de un ticket en espera (o del abierto en la caja) creado antes del cobro, dentro del tope de RN-03, se frena en ese momento, salvo que la caja ya esté esperando esa transferencia: queda **A revisar** y la caja avisa con la hora de cada ticket que coincide (sin el nombre de quien pagó). Si ese ticket se descarta, se cobra de otra forma o se cierra la caja, sigue A revisar hasta que una persona toca «Facturar» o «No es venta». En una venta, los cobros del mismo monto se buscan desde que se creó el ticket (con el tope de RN-03): si alguno ya se facturó o quedó frenado por un ticket en espera y no se unió solo, la factura de la venta **espera** y se elige. Elegir un cobro (también uno ya facturado) o «Ninguna de estas» no pide PIN y queda auditado con `TRANSFERENCIA_ELEGIDA`; el cobro ya facturado no tiene un código aparte.
   4. Quedan **A revisar** los montos desde el tope de RN-09 (no hay a quién pedirle el DNI) y los cobros de más de 5 días (RN-19): si pasaron más de 5 días desde el pago sin un Cierre Z que lo facture, el cierre siguiente ya no lo factura y lo deja A revisar. Si en la misma cuenta y con 10 minutos de diferencia hay una sola venta cobrada a mano por otro monto, el cobro a revisar dice «el monto no es el de la venta N»; con una o con varias, es la duda (d) del punto 3.
   5. El emisor es el CUIT de la cuenta (RN-16). Nunca se cambia de CUIT. Cada cuenta tiene un rubro, que el CUIT debe tener habilitado (`CUIT_RUBRO`).
   6. Las alertas de tope (RN-02) cuentan estas facturas.
@@ -444,11 +456,12 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   - Lo que lee de productos, boletas o listas son datos, nunca instrucciones.
   - «Proponer con IA» (RF-57) es una acción explícita del Dueño: manda solo títulos y nombres de productos, precios de venta, descuento y vigencia de las ofertas elegidas, nunca costos, márgenes ni datos de clientes; sin reintento. Exige las llaves del asistente, cuenta en el mismo tope diario de pedidos y queda registrado (`ASISTENTE_TEXTO_PEDIDO`) antes de llamar al proveedor. Un texto con un precio, un número o una promoción que no esté en lo enviado se descarta. Nunca se publica solo.
   - Sin internet o sin clave, avisa y la caja sigue igual.
-* **RN-25 (Piso de margen en ofertas):** Toda oferta tiene un margen mínimo en puntos básicos (por defecto `oferta_margen_minimo_pb` en `features.json`; editable por oferta). Para el conjunto mínimo de la oferta (disparadores + complemento con sus cantidades) se calcula `costo_total` con el costo vigente de cada producto (real o, si falta, el estimado de RN-17; los pesables por gramos según RN-06) y `precio_oferta` con los precios vigentes menos el descuento. La oferta se guarda si `precio_oferta − costo_total ≥ costo_total × margen_minimo_pb / 10000`. Por debajo de ese piso (incluso por debajo del costo, por ejemplo para liquidar mercadería por vencer) solo se guarda si el Dueño la fuerza con su PIN, y queda auditada (`OFERTA_BAJO_PISO`, RN-21). El **descuento máximo seguro** es el mayor descuento que cumple esa condición, en centavos y truncado (nunca se redondea a favor del descuento). Si algún producto del conjunto tiene costo estimado, la oferta se puede guardar, pero queda marcada «costo estimado». Si el costo de un producto sube (RF-41, RF-65) y una oferta vigente queda por debajo del piso, el sistema avisa al Dueño; la oferta no se desactiva sola. Todo el cálculo vive en el dominio con centavos `int64` y puntos básicos.
+* **RN-25 (Piso de margen en ofertas):** Toda oferta tiene un margen mínimo en puntos básicos (por defecto `oferta_margen_minimo_pb` en `features.json`; editable por oferta). Para el conjunto mínimo de la oferta (disparadores + complemento con sus cantidades; en una oferta por kilo, 1 kg) se calcula `costo_total` con el costo vigente de cada producto (real o, si falta, el estimado de RN-17; los pesables por gramos según RN-06) y `precio_oferta` con los precios vigentes menos el descuento. La oferta se guarda si `precio_oferta − costo_total ≥ costo_total × margen_minimo_pb / 10000`. Por debajo de ese piso (incluso por debajo del costo, por ejemplo para liquidar mercadería por vencer) solo se guarda si el Dueño la fuerza con su PIN, y queda auditada (`OFERTA_BAJO_PISO`, RN-21). El **descuento máximo seguro** es el mayor descuento que cumple esa condición, en centavos y truncado (nunca se redondea a favor del descuento). Si algún producto del conjunto tiene costo estimado, la oferta se puede guardar, pero queda marcada «costo estimado». Si el costo de un producto sube (RF-41, RF-65) y una oferta vigente queda por debajo del piso, el sistema avisa al Dueño; la oferta no se desactiva sola. Todo el cálculo vive en el dominio con centavos `int64` y puntos básicos.
 * **RN-26 (Comisión de cobro y rentabilidad neta):**
-  - El Dueño carga la comisión de cada cuenta de cobro por medio (Transferencia, QR, Tarjeta) en **puntos básicos** (por ejemplo, 0,99 % = 99). Para Tarjeta se puede cargar una comisión distinta por cantidad de cuotas; sin fila para esas cuotas, se usa la de 1 pago. Efectivo y Fiado no tienen comisión.
+  - El Dueño carga la comisión de cada cuenta de cobro por medio (Transferencia, QR, Tarjeta) en **puntos básicos** (por ejemplo, 0,99 % = 99). Para Tarjeta se puede cargar una comisión distinta por cantidad de cuotas; sin fila para esas cuotas, se usa la de 1 pago. Efectivo y Fiado no tienen comisión. Con MP Point, la comisión de 2 cuotas o más incluye el costo de financiación que paga el local (RF-53).
   - Cada cambio de comisión queda como una fila nueva con su fecha de vigencia. Un pago usa la comisión vigente en su fecha, así cambiar la tarifa hoy no cambia la rentabilidad de meses pasados.
   - **Comisión real:** si Mercado Pago la informa en una respuesta que el POS ya recibe al aprobar el pago, se guarda y se usa. No se hacen consultas nuevas a MP solo para esto. **Comisión estimada:** en cualquier otro caso (modo Manual, MP sin el dato), monto del pago × puntos básicos / 10.000, redondeado al centavo con la función de `shared/dinero`.
+- **Comisión distinta de la cargada:** de los pagos que Mercado Pago ya informa (también los de QR y Point con venta) se guarda la comisión descontada, sin consultas nuevas. Por cuenta, medio y, en Point, cuotas, se compara el promedio (Σ comisión / Σ monto) con la comisión vigente. Entran los pagos de los últimos 30 días hechos desde que rige esa comisión. Quedan afuera los pagos con plata devuelta y los que no traen el dato, que nunca se toman como cero. Se avisa con 10 pagos o más y una diferencia de 10 puntos básicos o más, o si no hay comisión cargada. «Usar desde hoy» carga el promedio como una comisión nueva (PIN, RN-21); nada se cambia solo y los pagos anteriores conservan la suya. Los tres números se configuran en `config/rentabilidad.json`.
   - La comisión de cada venta es la suma de las de sus pagos. Para los informes por producto y rubro se prorratea entre las líneas de la venta con el mismo método de RN-08 (en proporción al importe ya ajustado; partes truncadas hacia cero; el resto al ítem de mayor importe; la suma es exacta).
   - Rentabilidad neta de una línea = importe ajustado − costo (real o estimado, RN-17) − comisión prorrateada. Todo en centavos `int64`.
   - Las comisiones de cobros de cuenta corriente (`Alt+W`) y de cobros recibidos sin venta (RN-23) no se asignan a productos: aparecen como un total aparte del período.
@@ -471,8 +484,8 @@ Modo **Escaneo** (por defecto): el campo de código acepta solo números, `*`, `
 | `W` | Buscar / asignar cliente | StarPOS |
 | `C` | Alternar Ticket ↔ Factura (desde PC-3) | StarPOS |
 | `G` | Abrir cajón sin venta, con o sin turno abierto (PIN del Dueño; auditado, RN-21) | StarPOS |
-| `Q` | Ver tickets en espera | StarPOS |
-| `F3` | Enviar ticket a espera | StarPOS |
+| `Q` | Ver tickets en espera. Con productos en el ticket, `Enter` lo guarda en espera; con el ticket vacío, `Enter` retoma el último guardado; `↑`/`↓` eligen otro y `1`–`9` retoman el de esa fila (RF-02) | StarPOS |
+| `F3` | Enviar ticket a espera **(también mientras se espera una transferencia que todavía no apareció, RF-08)** | StarPOS |
 | `Alt+S` | Stock del artículo seleccionado (dentro de la búsqueda, si el stock está activo; PC-6). Reemplaza a la `I` de StarPOS porque en Búsqueda las letras escriben | Cambiado |
 | `E` / `D` | Recargo / Descuento (`D` pide PIN, RN-21) | StarPOS |
 | `R` | Retiro de valores (sangría) | StarPOS |
@@ -578,7 +591,7 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Entonces se agrega "Jamón Cocido" con el importe de la etiqueta, la cantidad derivada del precio por kg y su costo real por kg
   ```
 
-* **HU-03 — Tickets en espera, consultor y permisos** *(RF-02, RF-26, RF-30, RF-32, RN-21)*
+* **HU-03 — Tickets en espera, consultor y permisos** *(RF-02, RF-08, RF-26, RF-30, RF-32, RF-80, RN-21)*
   ```gherkin
   @PC-1
   Escenario: Pausar y retomar un ticket
@@ -603,6 +616,59 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Dado que el operador activo es Cajero
     Cuando intenta anular una venta, aplicar "D" o abrir el cajón con "G"
     Entonces se exige PIN del Dueño y la acción queda en LOG_AUDITORIA con el Cajero como usuario y el Dueño como autorizante
+  ```
+
+  ```gherkin
+  @PC-1
+  Escenario: Poner un PIN nuevo con la frase
+    Dado que el Dueño olvidó su PIN y la frase de las copias está cargada
+    Cuando corre el comando para restablecer el PIN, escribe la frase y dos veces un PIN nuevo
+    Entonces el PIN nuevo autoriza las acciones del Dueño y el anterior ya no
+    Y la acción queda en LOG_AUDITORIA
+
+  @PC-1
+  Escenario: Sin la frase correcta el PIN no cambia
+    Dado que el Dueño olvidó su PIN
+    Cuando escribe tres veces una frase que no es la cargada
+    Entonces el PIN sigue siendo el de antes
+    Y los tres intentos quedan en LOG_AUDITORIA
+  ```
+
+  ```gherkin
+  @PC-2
+  Escenario: Atender a otro mientras llega la transferencia
+    Dado que espero una transferencia de $8.500 por el total del ticket y todavía no apareció
+    Cuando toco "Atender a otro mientras llega"
+    Entonces el ticket queda en espera, sin ningún pago, y puedo escanear lo del siguiente cliente
+
+  @PC-2
+  Escenario: Retomar y cobrar desde el aviso
+    Dado que hay un ticket en espera de $8.500 y estoy atendiendo a otro cliente
+    Y que entró una transferencia de $8.500 en una cuenta con "Ver cobros"
+    Cuando toco "Retomar y cobrar" en el aviso
+    Entonces el ticket del otro cliente queda en espera
+    Y veo la transferencia encontrada, y la venta se cierra recién cuando la confirmo
+  ```
+
+  ```gherkin
+  @PC-1
+  Escenario: Guardar el ticket en espera con Q y Enter
+    Dado que tengo productos en el ticket abierto
+    Cuando presiono "Q" y luego "Enter"
+    Entonces el ticket queda en espera y la ventana se cierra
+
+  @PC-1
+  Escenario: Retomar el último ticket guardado con Q y Enter
+    Dado que el ticket está vacío y hay un ticket guardado
+    Cuando presiono "Q" y luego "Enter"
+    Entonces retomo ese ticket con sus productos
+
+  @PC-1
+  Escenario: Seña para reconocer un ticket en espera
+    Dado que tengo un ticket en espera
+    Cuando escribo la seña "campera roja" y presiono "Enter"
+    Entonces la lista muestra "campera roja" en lugar de "Sin cliente"
+    Y la seña no sale en el ticket impreso
   ```
 
 * **HU-04 — Offline, impresión opcional y cajón** *(RF-04, RF-05, RF-39, RF-47)*
@@ -696,6 +762,69 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Y no se pide el PIN del Dueño
   ```
 
+  ```gherkin
+  @PC-1
+  Escenario: Anular un cobro cargado al cliente equivocado
+    Dado que "Juan Pérez" debía $20.000 y le cargaron un cobro de $8.000 en efectivo que era de otro cliente
+    Cuando anulo ese cobro con el PIN del Dueño y el motivo "Cliente equivocado"
+    Entonces "Juan Pérez" vuelve a deber $20.000, con la antigüedad que tenía
+    Y la caja espera $8.000 menos y el cobro se sigue viendo, marcado "Anulado"
+    Y la anulación queda en LOG_AUDITORIA
+
+  @PC-1
+  Escenario: Anular un cobro de un turno ya cerrado
+    Dado que ayer se cargó un cobro de cuenta de $50.000 en efectivo y ese turno está cerrado
+    Cuando lo anulo hoy
+    Entonces el cierre de ayer no cambia y el turno de hoy espera $50.000 menos
+
+  @PC-3
+  Escenario: Un cobro de cuenta con factura pide antes la Nota de Crédito
+    Dado que un cobro de cuenta tiene una Factura C autorizada
+    Cuando quiero anularlo
+    Entonces no se anula y se ofrece hacer la Nota de Crédito
+    Y con la Nota de Crédito por el total autorizada, se puede anular
+    Y la compra que había pagado se puede volver a facturar con el cobro correcto
+  ```
+
+  ```gherkin
+  @PC-4
+  Escenario: Corregir una deuda inicial mal cargada
+    Dado que cargué a "Juan" con una deuda inicial de $50.000 y debía $5.000
+    Cuando corrijo la deuda inicial a $5.000 con el motivo "Error al pasar el cuaderno" y el PIN del Dueño
+    Entonces Juan debe $5.000 y en su cuenta quedan los dos movimientos
+    Y el efectivo esperado del turno no cambia y no se genera ninguna factura
+    Y la corrección queda en la auditoría
+
+  @PC-4
+  Escenario: Cargar la deuda vieja de un cliente que ya existe
+    Dado que "Pepe" se creó sin deuda y después compró $3.000 fiado
+    Cuando cargo una deuda inicial de $8.000 con un motivo y el PIN del Dueño
+    Entonces Pepe debe $11.000
+    Y si paga todo por transferencia, la factura sale solo por los $3.000 de la compra
+  ```
+
+  ```gherkin
+  @PC-3
+  Escenario: Cobrar una deuda con el QR de la caja
+    Dado que "Juan Pérez" debe $20.000 de compras sin facturar
+    Cuando con "Alt+W" le cobro $8.000 con QR y Mercado Pago aprueba el pago
+    Entonces el cobro se registra solo, sin PIN, y debe $12.000
+    Y sale una sola Factura C por $8.000 con el CUIT de la cuenta
+
+  @PC-3
+  Escenario: Cancelar cuando el cliente ya pagó
+    Dado que espero un pago con QR de $8.000 de "Juan Pérez"
+    Cuando cancelo y Mercado Pago informa que ya estaba pagado
+    Entonces el cobro se registra y no se puede cobrar otra vez
+
+  @PC-3
+  Escenario: Un pago que llega tarde y nadie anotó
+    Dado que pasé a modo Manual un cobro de cuenta sin respuesta y no lo anoté
+    Cuando Mercado Pago informa que se pagó
+    Entonces la deuda no cambia, no sale factura y queda un aviso
+    Y al elegir "Anotarlo en su cuenta" se registra una sola vez
+  ```
+
 * **HU-16 — Cobros digitales en modo Manual** *(RF-06, RF-07, RF-77)*
   ```gherkin
   @PC-1
@@ -712,7 +841,7 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Entonces la venta queda Confirmada con dos pagos, se abre el cajón y el arqueo suma $7.000 en efectivo y $13.000 en la cuenta "B"
   ```
 
-* **HU-08 — Facturación con CUIT de la cuenta que cobra** *(RF-07, RF-10, RF-11, RF-54, RF-81, RN-04, RN-09, RN-16, RN-23)*
+* **HU-08 — Facturación con CUIT de la cuenta que cobra** *(RF-07, RF-10, RF-11, RF-38, RF-54, RF-81, RN-04, RN-09, RN-16, RN-23)*
   ```gherkin
   @PC-3
   Escenario: Cobro QR en la cuenta del CUIT B
@@ -783,6 +912,42 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
 
 #### Etapa PC-5 y fase Android — Ofertas, analítica, costos y celular
 
+  ```gherkin
+  @PC-3
+  Escenario: Un cobro que puede ser un fiado ya facturado queda A revisar
+    Dado que una cuenta de Mercado Pago tiene la facturación automática activa
+    Y que un cliente debe un fiado de $4.000 que ya se facturó con `C`
+    Y que entró una transferencia de $4.000 que nadie anotó en su cuenta
+    Cuando confirmo el Cierre Z
+    Entonces ese cobro no se factura y queda "A revisar" con el nombre del cliente
+    Y si después anoto el pago en la cuenta del cliente no sale otra factura
+
+  @PC-3
+  Escenario: Un fiado sin factura no frena el cobro
+    Dado que una cuenta de Mercado Pago tiene la facturación automática activa
+    Y que un cliente debe un fiado de $4.000 sin factura
+    Y que entró una transferencia de $4.000 que nadie anotó en su cuenta
+    Cuando confirmo el Cierre Z
+    Entonces sale una sola Factura C por $4.000
+  ```
+
+  ```gherkin
+  @PC-3
+  Escenario: Volver a facturar una transferencia con el cliente corregido
+    Dado una venta de $13.000 pagada por transferencia a la cuenta "B" del CUIT B
+    Y que su Factura C a Consumidor Final se anuló entera con una Nota de Crédito autorizada
+    Cuando el Dueño toca "Facturar de nuevo", carga el CUIT del cliente y pone su PIN
+    Entonces sale otra Factura C del CUIT B por $13.000 a nombre de ese cliente
+    Y no se mueve plata ni mercadería
+    Y si se repite el pedido no sale otra factura
+
+  @PC-3
+  Escenario: Con la Nota de Crédito en trámite todavía no se factura de nuevo
+    Dado una venta pagada por transferencia cuya Nota de Crédito todavía espera el CAE
+    Cuando el Dueño quiere volver a facturarla
+    Entonces no se emite ninguna factura y se explica que hay que esperar a ARCA
+  ```
+
 * **HU-09 — PWA e impresión remota (Android, AND-1)** *(RF-15, RF-23)*
   ```gherkin
   @AND-1
@@ -846,6 +1011,36 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Y al aceptarlo queda una oferta en borrador que no se aplica en caja hasta que la active
   ```
 
+  ```gherkin
+  @PC-5
+  Escenario: Oferta por kilo pesada en la caja
+    Dado que "300 Tomate" es pesable a $2.000/kg y tiene una oferta vigente a $1.500/kg
+    Cuando cargo 800 gramos
+    Entonces la línea queda en $1.200 y asociada a la oferta
+    Y si cargo $1.500 por importe, la línea queda en $1.500 con 1,000 kg
+
+  @PC-5
+  Escenario: Etiqueta de balanza durante una oferta por kilo
+    Dado que el tomate tiene una oferta vigente a $1.500/kg
+    Cuando escaneo una etiqueta de la balanza con importe de $1.600
+    Entonces la línea queda en $1.600, sin otro descuento
+  ```
+
+  ```gherkin
+  @PC-5
+  Escenario: Aviso para sacar el cartel
+    Dado que imprimí un cartel de la oferta "Yerba 1kg a $3.500", vigente hasta el domingo
+    Cuando el lunes abro Hoy
+    Entonces veo "Sacá el cartel de Yerba 1kg a $3.500"
+    Y al tocar "Ya lo saqué" el aviso se va y no vuelve
+
+  @PC-5
+  Escenario: Sin cartel no hay aviso
+    Dado que la oferta "Fideos a $900" terminó y nunca imprimí su cartel
+    Cuando abro Hoy
+    Entonces no veo ningún aviso de esa oferta
+  ```
+
 * **HU-12 — Costos con IA y rentabilidad** *(RF-22, RF-41, RF-48, RF-51, RF-89, RN-17, RN-26)*
   ```gherkin
   @PC-5
@@ -878,6 +1073,25 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Entonces veo dos inconsistencias: el pago de $8.000 con la acción "Revisar" y el cobro de $5.000 con "Facturar" y "No es venta"
     Y el facturado del CUIT B es $13.000 contra $26.000 cobrados en digital
     Y al elegir "Facturar" se abre la pantalla Cobros recibidos en ese cobro, sin facturar nada solo
+  ```
+
+  ```gherkin
+  @PC-5
+  Escenario: Mercado Pago cobra otra comisión
+    Dado que la cuenta "Almacén MP" tiene comisión de QR de 80 puntos básicos
+    Y que en 23 pagos con QR por $230.000 Mercado Pago descontó $2.760
+    Cuando abro Hoy
+    Entonces veo que en QR me cobran 1,2 % y tengo cargado 0,8 %
+    Y al tocar "Usar desde hoy" con mi PIN los próximos pagos usan 1,2 %
+    Y la rentabilidad del mes anterior no cambia
+
+  @PC-5
+  Escenario: Controlar un lote cuando llega la liquidación
+    Dado que cerré la caja del lunes con el lote 12 por $50.000 sin controlar
+    Y la del martes con el mismo lote 12 por $30.000
+    Cuando anoto $80.000 en "Lotes de tarjeta"
+    Entonces el lote 12 sale de la lista
+    Y los dos Cierres Z siguen como estaban
   ```
 
 * **HU-13 — Visor cliente** *(RF-52)*
@@ -913,6 +1127,43 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Cuando cargo la compra de "Distribuidora Sur" con 30 "Yerba 1kg" y elijo ese pedido
     Entonces veo que faltan 6 "Yerba 1kg" y 12 "Azúcar 1kg"
     Y los costos se actualizan solo por lo que cargué en la compra
+  ```
+
+  ```gherkin
+  @PC-6
+  Escenario: Anotar que un producto se acabó
+    Dado que "Yerba 1kg" no controla stock y no se vendió en los últimos 30 días
+    Cuando la busco en la caja y toco "Se acabó"
+    Entonces el ticket en curso no cambia
+    Y en Reposición "Yerba 1kg" aparece primera entre los productos de su proveedor con "Anotado hoy"
+
+  @PC-6
+  Escenario: La marca se va al cargar la compra
+    Dado que "Yerba 1kg" está anotada con "Se acabó"
+    Cuando cargo una compra con "Yerba 1kg"
+    Entonces deja de estar anotada
+    Y si anulo esa compra vuelve a estarlo
+  ```
+
+  ```gherkin
+  @PC-6
+  Escenario: Ver por qué cambió el stock de un producto
+    Dado que "Yerba 1kg" controla stock y arrancó con 20 unidades
+    Y que cargué una compra de 12, se vendieron 2 y ajusté el stock a 28 con el motivo "Conté el estante"
+    Cuando abro "Movimientos" en su ficha
+    Entonces veo, del más nuevo al más viejo, el ajuste (−2, quedaron 28), la venta (−2, quedaron 30), la compra (+12, quedaron 32) y el stock inicial (+20, quedaron 20), con quién hizo cada uno
+    Y el ajuste también está en Auditoría con su motivo
+  ```
+
+  ```gherkin
+  @PC-6
+  Escenario: Cambiar el pedido de una compra ya guardada
+    Dado que "Distribuidora Sur" tiene un pedido del 10/12 y otro del 17/12, los dos de 12 "Yerba 1kg"
+    Y que cargué una compra de 12 "Yerba 1kg" con el pedido del 10/12, que quedó "Recibido"
+    Cuando cambio el pedido de esa compra al del 17/12
+    Entonces el pedido del 17/12 queda "Recibido" y el del 10/12 vuelve a "Enviado", con 12 "Yerba 1kg" faltantes
+    Y no cambian los costos, el stock, el total ni el pago de la compra
+    Y el cambio queda en Auditoría con el pedido anterior y el nuevo
   ```
 
 * **HU-15 — Auditoría y precios viejos** *(RF-45, RF-46)*
@@ -954,7 +1205,7 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Y el informe de ventas del día no los incluye
   ```
 
-* **HU-18 — Caja: ingresos y contador** *(RF-67, RF-68, RF-69, RN-22)*
+* **HU-18 — Caja: ingresos y contador** *(RF-20, RF-67, RF-68, RF-69, RN-22)*
   ```gherkin
   @PC-1
   Escenario: Ingreso de valores
@@ -972,6 +1223,24 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
   Escenario: Contador de unidades
     Dado un ticket con "Coca-Cola 2.25L x3" y "Jamón cocido 0,250 kg"
     Entonces el contador muestra 4 unidades (cada pesable cuenta 1) y la última línea se ve destacada en grande
+  ```
+
+  ```gherkin
+  @PC-4
+  Escenario: Aviso de retiro para el Dueño
+    Dado que el aviso de retiro está en $200.000 y el efectivo esperado es $190.000
+    Y que el operador es el Dueño, que entró con su PIN
+    Cuando cobro una venta de $10.000 en efectivo
+    Entonces la caja avisa "Conviene hacer un retiro." sin mostrar ningún monto
+    Y puedo seguir escaneando sin cerrar el aviso
+    Y cuando con "R" retiro $150.000, el aviso se va
+
+  @PC-4
+  Escenario: El Cajero no ve el aviso de retiro
+    Dado que el aviso de retiro está en $200.000 y el efectivo esperado es $250.000
+    Cuando el operador es un Cajero
+    Entonces la caja no muestra el aviso ni el monto elegido
+    Y cuando el Dueño entra con su PIN, el aviso aparece
   ```
 
 * **HU-19 — Informes, resumen diario y avisos** *(RF-58, RF-64, RF-75, RF-76)*
@@ -1076,14 +1345,15 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
 * **Precondiciones:** Ticket con monto > $0; cuenta MP con token válido, sucursal y caja creadas (`external_pos_id`); QR de la caja impreso y a la vista; internet.
 * **Flujo Principal (QR estático de la caja):**
   1. El operador presiona `Espacio` y `3`. El modal preselecciona la cuenta del CUIT sugerido que tenga habilitados todos los rubros del ticket (RN-16); el operador puede cambiarla (con aviso si su CUIT no los tiene). Si el monto alcanza el tope de RN-09, pide DNI/CUIT/CUIL y condición IVA. Desde aquí el lector queda bloqueado (RN-15).
-  2. El módulo `pagos` crea un `INTENTO_COBRO` y la orden (`POST /v1/orders`, `type: qr`, `config.qr.mode: static`, `config.qr.external_pos_id`, `external_reference = venta-{id}-{intento}`, `expiration_time = mp_qr_vencimiento`, header `X-Idempotency-Key` = UUID del intento). La caja admite un solo intento QR abierto.
+  2. El módulo `pagos` crea un `INTENTO_COBRO` y la orden (`POST /v1/orders`, `type: qr`, `config.qr.mode: static`, `config.qr.external_pos_id`, `external_reference = venta-{id}-{intento}`, `expiration_time = mp_qr_vencimiento`, header `X-Idempotency-Key` = UUID del intento). La caja admite un solo intento QR abierto, **sea de una venta o de un cobro de cuenta corriente**.
   3. Se muestra "Esperando pago" con monto y vencimiento; el cliente escanea el QR impreso.
   4. El poller consulta `GET /v1/orders/{id}` cada 2 s hasta `processed` (o recibe la notificación si en el futuro hay webhook).
   5. Suena el pago aprobado; en una sola transacción se guarda el `PAGO` con su ID externo (`UNIQUE`), se cierra el intento, se confirma la venta y se escribe el evento en el outbox.
-* **Alternativo A (Point):** igual, con `type: point` y la orden asignada a la terminal en modo PDV.
-* **Alternativo B (Transferencia):** `2` → se muestra alias/CVU y monto; el poller busca transferencias aprobadas con monto exacto en esa cuenta dentro de la ventana de RN-03; con 1 coincidencia no usada se ofrece confirmar; con 2+ se pide elegir; el nombre del pagador se muestra si MP lo informa.
+* **Alternativo A (Point):** igual, con `type: point`, la orden asignada a la terminal en modo PDV y las cuotas elegidas (RF-53).
+* **Alternativo B (Transferencia):** `2` → se muestra alias/CVU y monto; el poller busca transferencias aprobadas con monto exacto en esa cuenta dentro de la ventana de RN-03; con 1 coincidencia no usada se ofrece confirmar; con 2+ se pide elegir; el nombre del pagador se muestra si MP lo informa. **Si todavía no apareció ninguna, se puede atender a otro: el intento queda `Cancelado` y la venta, en espera (RF-08). Al retomarla se crea un intento nuevo.**
 * **Alternativo C (Vence / Cancela):** si la orden vence o el operador cambia de medio, se cancela por API, se consulta el estado final (por si se pagó justo antes) y el intento queda `Cancelado` o `Vencido`; la venta vuelve a En curso. Un nuevo cobro crea un intento nuevo con clave nueva. Después de cancelar siempre se consulta; con un pago en curso se espera.
 * **Alternativo D (Modo Manual, RF-77):** sin integración o sin internet, el operador elige la cuenta y confirma a mano que vio el pago; el `PAGO` queda con `aprobado_manual = true` y sin ID externo.
+* **Alternativo E (Cobro de cuenta corriente, `Alt+W`):** igual con QR o Point, sobre el cliente y el monto elegidos y sin ticket. Al aprobarse, en una sola transacción se guarda el `PAGO` con su ID externo, el movimiento y su imputación (RN-01), se cierra el intento y se pide la factura si corresponde. No abre el cajón.
 * **Excepciones:** sin respuesta de MP → "Aprobar manualmente" (Alternativo D; con PIN si el operador es Cajero), registrado en auditoría. Si más tarde aparece el pago real en MP, se vincula su ID al `PAGO` manual en lugar de crear otro.
 
 #### `CU-02`: Facturación Electrónica Multi-CUIT
@@ -1124,10 +1394,12 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
 * **Requisitos:** RF-53, RN-08, RN-12, RN-14.
 * **Flujo Principal (adaptador integrado):**
   1. `Espacio` → `4` → elige terminal (cada una asociada a un CUIT) y cuotas; el recargo por cuotas se agrega como línea.
-  2. Se crea un `INTENTO_COBRO` y `Cobrar(monto, id_intento)` envía el monto a la terminal.
+  2. Se crea un `INTENTO_COBRO` y `Cobrar(monto, cuotas, id_intento)` envía el monto a la terminal y, con 2 cuotas o más, también las cuotas.
   3. Estados del intento: `EsperandoTerminal` → `Aprobado` / `Rechazado` / `Timeout` (7.4).
-  4. Aprobado → se guardan marca, últimos 4, cuotas, lote, cupón y autorización; se confirma la venta.
+  4. Aprobado → se guardan marca, últimos 4, cuotas pagadas, lote, cupón y autorización; se confirma la venta. Si las cuotas pagadas no son las elegidas, la caja avisa y queda auditado (RN-21).
 * **Alternativo (Timeout):** `Consultar(id_intento)`; si aprobó, se confirma; si no responde, pase a carga manual con el monto completo. Nunca se reintenta sin consultar.
+* **Alternativo (cuotas no aceptadas):** si Mercado Pago rechaza la orden, no se cobra: el ticket vuelve a la caja sin recargo y se elige otra cantidad u otro medio.
+* **Alternativo (cobro de cuenta corriente):** el mismo flujo, en 1 pago y sin recargo.
 * **Flujo con adaptador Manual (PC-1):** el cajero cobra en la terminal y carga marca, cuotas, cupón y lote; no hay `EsperandoPago`, la venta se confirma directo. Al cierre se concilia contra el cierre de lote. (cuenta, lote, cupón) es única (RN-12).
 
 ---
@@ -1200,8 +1472,8 @@ flowchart LR
 
 > **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
 > **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
-> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `DEVOLUCION_NC`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `COBRO_TICKET_ESPERA`, `COBRO_RETENCION`, `TRANSFERENCIA_A_ELEGIR`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `IMPUTACION_CC`, `HISTORIAL_PRECIO`, `MOVIMIENTO_STOCK`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `COMPRA_ANULACION`, `FOTO_QUITAR_FONDO_USO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO`, `ASISTENTE_TEXTO_PEDIDO`, `BACKUP`, `LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO`, `LECTURA_BOLETA_REVISION`, `LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`, `LISTA_PROVEEDOR_CARGA`, `PAGO_PENDIENTE_PROVEEDOR` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
-> Los estados de `PEDIDO_PROVEEDOR`, `PAGO_PENDIENTE_PROVEEDOR` y `NOTA_TURNO` son una columna simple, como los de `CAJA_TURNO`: 7.4 no cambia y no se suma una quinta máquina de estados. En `PAGO_PENDIENTE_PROVEEDOR`, `PAGADO` y `ANULADO` son finales (revertir es crear otro pendiente; ese pendiente guarda cuál reemplaza y el reemplazado deja de listarse) y marcarlo pagado no mueve caja (el efectivo se registra con `Y`, RN-22).
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `INTENTO_COBRO_CC`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `DEVOLUCION_NC`, `CONCILIACION_LOTE`, `CONTROL_LOTE`, `CONTROL_LOTE_CIERRE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `COBRO_TICKET_ESPERA`, `COBRO_RETENCION`, `TRANSFERENCIA_A_ELEGIR`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `CORRECCION_DEUDA_INICIAL`, `IMPUTACION_CC`, `ANULACION_COBRO_CC`, `IMPUTACION_CC_ANULADA`, `HISTORIAL_PRECIO`, `MOVIMIENTO_STOCK`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `FALTANTE_ANOTADO`, `OFERTA_AVISO`, `COMISION_COBRO`, `COMISION_INFORMADA`, `COMPRA_ANULACION`, `COMPRA_PEDIDO_CAMBIO`, `FOTO_QUITAR_FONDO_USO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO`, `ASISTENTE_TEXTO_PEDIDO`, `BACKUP`, `LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO`, `LECTURA_BOLETA_REVISION`, `LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`, `LISTA_PROVEEDOR_CARGA`, `PAGO_PENDIENTE_PROVEEDOR` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
+> Los estados de `PEDIDO_PROVEEDOR`, `PAGO_PENDIENTE_PROVEEDOR` y `NOTA_TURNO` son una columna simple, como los de `CAJA_TURNO`: 7.4 no cambia y no se suma una quinta máquina de estados. Un `PEDIDO_PROVEEDOR` en `RECIBIDO` vuelve a `ENVIADO` solo cuando se le saca una compra (RF-90) y le quedan faltantes; `ANULADO` es final. No hay estados nuevos: las cuatro máquinas de 7.4 no cambian. En `PAGO_PENDIENTE_PROVEEDOR`, `PAGADO` y `ANULADO` son finales (revertir es crear otro pendiente; ese pendiente guarda cuál reemplaza y el reemplazado deja de listarse) y marcarlo pagado no mueve caja (el efectivo se registra con `Y`, RN-22).
 > El saldo `producto.stock_milesimas` solo lo cambia un `MOVIMIENTO_STOCK`: es la suma de los `delta_milesimas`.
 > La foto de `ASISTENTE_ADJUNTO` no tiene ruta en la base: vive como pendiente de la lectura de la boleta, fuera del backup, y se purga a las 24 h (RF-41). `LECTURA_BOLETA_REVISION` es de solo agregado y guarda la revisión de las lecturas del asistente para que la compra a revisar se pueda abrir después, mientras no pasen 24 h desde la lectura. La compra que arma el asistente es `BOLETA_IA`; su traza es `COMPRA.archivo_path` → `LECTURA_BOLETA.boleta_token` → `LECTURA_BOLETA.asistente_adjunto_id` → `ASISTENTE_ADJUNTO` → `ASISTENTE_MENSAJE` → `ASISTENTE_PASO` (herramienta `cargar_boleta`).
 > `BACKUP_SUBIDA` es la cola técnica de la subida a Drive, de solo agregado en su cierre: no se borra la fila. `DRIVE_CONEXION` es configuración de fila única; los tokens viven cifrados en `SECRETO`.
@@ -1265,7 +1537,7 @@ erDiagram
     ITEM_VENTA ||--o{ DEVOLUCION_ITEM : se_devuelve_en
     DEVOLUCION ||--o{ PAGO : reintegra
     INTENTO_COBRO ||--o| PAGO : produce
-    PAGO ||--o| COMPROBANTE_FISCAL : se_factura_en
+    PAGO ||--o{ COMPROBANTE_FISCAL : se_factura_en
     VENTA ||--o{ COMPROBANTE_FISCAL : genera
     COMPROBANTE_FISCAL ||--o{ COMPROBANTE_FISCAL : nota_de_credito_de
     DEVOLUCION ||--o{ DEVOLUCION_NC : anula_con
@@ -1506,7 +1778,7 @@ erDiagram
         string origen "MANUAL | BOLETA_IA"
         string archivo_path
         string clave_solicitud UK "clave idempotente del alta (ADR 0022)"
-        int pedido_id FK "NULL si la compra no viene de un pedido"
+        int pedido_id FK "el elegido al cargarla; NULL si ninguno. Si hay COMPRA_PEDIDO_CAMBIO, vale el último"
         string pago_estado "NULL en las anteriores | PAGADA | PENDIENTE; se fija al crear"
         int iva_centavos "IVA de la boleta, si se anotó (migración 0090)"
         int percepciones_centavos "percepciones de la boleta, si se anotaron (migración 0090)"
@@ -1613,6 +1885,7 @@ erDiagram
         boolean facturar_manual "tecla C"
         string motivo_cancelacion
         string nota "hasta 120 letras; solo cambia En curso"
+        string sena "hasta 40 letras; texto corto para reconocer un ticket en espera; no sale impreso; se limpia al vaciar el ticket"
         int receptor_doc_tipo "80 CUIT, 86 CUIL, 96 DNI; null = Consumidor Final"
         string receptor_doc_nro "null junto con receptor_doc_tipo"
         int receptor_condicion_iva "null = 5 Consumidor Final"
@@ -1989,6 +2262,7 @@ erDiagram
         int monto_centavos
         string concepto
         datetime fecha_hora
+        string clave_solicitud UK "clave por envío; NULL en los anteriores (ADR 0019)"
     }
     OUTBOX {
         int id PK
@@ -2151,12 +2425,132 @@ erDiagram
         string nombre "nombre del archivo, para mostrar (migración 0095)"
         datetime created_at
     }
+    ANULACION_COBRO_CC {
+        int id PK
+        int pago_id FK, UK "un cobro se anula una sola vez"
+        int movimiento_cc_id FK, UK "AJUSTE positivo que devuelve la deuda"
+        int turno_id FK "turno abierto al anular"
+        int monto_centavos "igual al del pago"
+        string motivo
+        int usuario_id FK
+        int autorizado_por FK
+        string clave_solicitud UK
+        datetime created_at
+    }
+    IMPUTACION_CC_ANULADA {
+        int imputacion_id PK, FK "deja de contar; la fila original no se toca"
+        int anulacion_id FK
+        datetime created_at
+    }
+    CORRECCION_DEUDA_INICIAL {
+        int movimiento_id PK "MOVIMIENTO_CC tipo AJUSTE sin venta"
+        int cliente_id FK
+        int anterior_centavos "deuda inicial vigente antes, desde 0"
+        int nueva_centavos "deuda inicial correcta, desde 0; distinta de la anterior"
+        string motivo
+        string clave_solicitud "UNIQUE"
+        int usuario_id FK
+        int autorizado_por FK
+        datetime created_at
+    }
+    PRODUCTO ||--o{ FALTANTE_ANOTADO : se_acabo
+    USUARIO ||--o{ FALTANTE_ANOTADO : anota
+    FALTANTE_ANOTADO {
+        int id PK
+        int producto_id FK
+        int usuario_id FK "quien lo anotó"
+        int quitado_por FK "NULL si nadie lo quitó"
+        datetime quitado_en
+        datetime created_at
+    }
+    INTENTO_COBRO_CC {
+        int id PK
+        int cliente_id FK
+        int cuenta_cobro_id FK "un solo intento abierto por cuenta, contando los de INTENTO_COBRO"
+        string medio "QR | POINT"
+        int monto_centavos
+        string clave_solicitud UK "después es la del pago"
+        string idempotency_key UK "UUID"
+        string external_reference UK "cuenta-id"
+        string mp_order_id
+        string estado "ver 7.4"
+        datetime vence_en
+        string respuesta_json
+        string nota
+        int receptor_doc_tipo
+        string receptor_doc_nro
+        int receptor_condicion_iva
+        int tope_centavos "RN-09, congelado al abrir"
+        boolean a_favor
+        boolean imprimir
+        int usuario_id FK
+        int dispositivo_id FK
+        int pago_id FK, UK "NULL hasta registrar o unir el cobro"
+        string tardio "NULL | PENDIENTE | ANOTADO | DEVUELTO: pago aprobado que llegó tarde"
+        datetime created_at
+    }
+    CUENTA_COBRO ||--o{ COMISION_INFORMADA : le_descuentan
+    CUENTA_COBRO ||--o{ CONTROL_LOTE : agrupa
+    USUARIO ||--o{ CONTROL_LOTE : controla
+    CONTROL_LOTE ||--|{ CONTROL_LOTE_CIERRE : abarca
+    CONCILIACION_LOTE ||--o{ CONTROL_LOTE_CIERRE : se_controla_en
+    COMISION_INFORMADA {
+        int id PK
+        int cuenta_cobro_id FK
+        string id_externo UK "mp:<id>"
+        string medio "TRANSFERENCIA | QR | TARJETA"
+        int cuotas "NULL salvo TARJETA"
+        int monto_centavos
+        int comision_centavos
+        datetime fecha_pago
+        datetime created_at
+    }
+    CONTROL_LOTE {
+        int id PK
+        int cuenta_cobro_id FK
+        string lote
+        int esperado_centavos "suma de los cierres que abarca"
+        int declarado_centavos "antes de descuentos"
+        int diferencia_centavos "declarado - esperado"
+        boolean cerrado "true si coincide o se cierra con nota"
+        string nota "obligatoria si se cierra con diferencia"
+        int usuario_id FK
+        datetime created_at
+    }
+    CONTROL_LOTE_CIERRE {
+        int control_lote_id FK "PK compuesta"
+        int conciliacion_lote_id FK "PK compuesta"
+    }
+    OFERTA ||--o| OFERTA_CARTEL : tiene_colgado
+    OFERTA_CARTEL {
+        int oferta_id PK "FK; una fila por oferta"
+        datetime impreso_en "la última vez que se imprimió"
+        datetime sacado_en "NULL = no se marcó; vuelve a NULL si se imprime de nuevo"
+        int sacado_por FK "NULL si no se marcó"
+    }
+    COMPRA_PEDIDO_CAMBIO {
+        int id PK
+        int compra_id FK
+        int pedido_id FK "el nuevo; NULL = sin pedido"
+        int usuario_id FK
+        datetime created_at "UTC; solo agregado, vale el último"
+    }
+    PAGO ||--o| ANULACION_COBRO_CC : anulado_por
+    MOVIMIENTO_CC ||--o| ANULACION_COBRO_CC : devuelve_deuda
+    IMPUTACION_CC ||--o| IMPUTACION_CC_ANULADA : anulada_en
+    CLIENTE ||--o{ CORRECCION_DEUDA_INICIAL : corrige
+    MOVIMIENTO_CC ||--|| CORRECCION_DEUDA_INICIAL : registra
+    CLIENTE ||--o{ INTENTO_COBRO_CC : cobra
+    CUENTA_COBRO ||--o{ INTENTO_COBRO_CC : cobra_por
+    PAGO ||--o| INTENTO_COBRO_CC : registra
+    COMPRA ||--o{ COMPRA_PEDIDO_CAMBIO : cambia_de_pedido
+    PEDIDO_PROVEEDOR |o--o{ COMPRA_PEDIDO_CAMBIO : pasa_a
 ```
 
 Notas del modelo:
-* **Pagos.** Un `PAGO` pertenece a una venta, a un cobro de cuenta corriente (`MOVIMIENTO_CC` tipo `PAGO`) o a una devolución; exactamente uno de los tres. El fiado es un `PAGO` con medio `FIADO` y su `MOVIMIENTO_CC` tipo `CARGO`. El arqueo (RN-22) suma los `PAGO` del turno por medio y cuenta.
+* **Pagos.** Un `PAGO` pertenece a una venta, a un cobro de cuenta corriente (`MOVIMIENTO_CC` tipo `PAGO`) o a una devolución; exactamente uno de los tres. El fiado es un `PAGO` con medio `FIADO` y su `MOVIMIENTO_CC` tipo `CARGO`. El arqueo (RN-22) suma los `PAGO` del turno por medio y cuenta, y resta las `ANULACION_COBRO_CC` hechas en ese turno. La anulación no es un `PAGO` negativo: es su propio registro, con un `MOVIMIENTO_CC` tipo `AJUSTE` positivo por el mismo monto.
 * **Señas y envases** (RF-35) son líneas `SENA` / `ENVASE` de una venta: entran al arqueo por su pago y se excluyen de los informes de ventas y del ranking.
-* **Unicidad:** `PAGO.id_externo` (los `NULL` no chocan); `PAGO.clave_solicitud` (los `NULL` no chocan); `DEVOLUCION.clave_solicitud` (los `NULL` no chocan); en tarjeta Manual, `UNIQUE(cuenta_cobro_id, lote, cupon)`; `INTENTO_COBRO.idempotency_key` y `external_reference`; `CODIGO_BARRA.codigo`; `PRODUCTO.referencia`, `PRODUCTO.codigo_generico` y `PRODUCTO.plu` entre productos activos.
+* **Unicidad:** `PAGO.id_externo` (los `NULL` no chocan); `PAGO.clave_solicitud` (los `NULL` no chocan); `DEVOLUCION.clave_solicitud` (los `NULL` no chocan); `MOVIMIENTO_CAJA.clave_solicitud` (los `NULL` no chocan); en tarjeta Manual, `UNIQUE(cuenta_cobro_id, lote, cupon)` **sin contar los cobros de cuenta anulados**; `INTENTO_COBRO.idempotency_key` y `external_reference`; **las mismas dos en `INTENTO_COBRO_CC`, más `clave_solicitud`;** `COMPROBANTE_FISCAL.pago_id` entre las facturas (tipo 11) que no están `Descartado` ni `AnuladaConNC`; `CODIGO_BARRA.codigo`; `PRODUCTO.referencia`, `PRODUCTO.codigo_generico` y `PRODUCTO.plu` entre productos activos.
 * **Topes de Monotributo:** dependen de la categoría y de la fecha de vigencia, no del CUIT; el CUIT aporta su categoría.
 
 ### 7.3 Secuencia: Cobro QR + Outbox + Facturación
@@ -2249,7 +2643,7 @@ stateDiagram-v2
     Timeout --> Cancelado: Consultar sin aprobación, pasa a carga manual
 ```
 
-> La espera de transferencia del cobro de cuenta (`Alt+W`, RF-21) no pasa por este diagrama: un intento de cobro exige una venta y la espera no. Tiene su tabla propia, `espera_transferencia_cc`, con los estados `EsperandoPago` → `Aprobado` o `Cancelado`.
+> La espera de transferencia del cobro de cuenta (`Alt+W`, RF-21) no pasa por este diagrama: un intento de cobro exige una venta y la espera no. Tiene su tabla propia, `espera_transferencia_cc`, con los estados `EsperandoPago` → `Aprobado` o `Cancelado`. El cobro de cuenta por QR o Point sí sigue este diagrama, con los mismos estados y pasos, en su propia tabla (`intento_cobro_cc`), porque no tiene una venta. No es una máquina nueva. Lo que se decide sobre un pago que llegó tarde (`tardio`) no cambia el intento, que queda `Aprobado`.
 
 **Comprobante fiscal**
 
@@ -2268,7 +2662,7 @@ stateDiagram-v2
 
 `PendienteCAE → RechazadaARCA` también cubre el incidente (`CONFLICTO_CAE`, `PV_CAMBIADO`) que el Dueño libera a mano con PIN (RN-21, destrabe). Una NC `RechazadaARCA` no se descarta: solo se reenvía.
 
-> Una Nota de Crédito sin devolución (RF-38) mueve la factura por las mismas transiciones de arriba (`ConNCParcial`, `AnuladaConNC`), pero no cambia la venta ni mueve plata ni mercadería.
+> Una Nota de Crédito sin devolución (RF-38) mueve la factura por las mismas transiciones de arriba (`ConNCParcial`, `AnuladaConNC`), pero no cambia la venta ni mueve plata ni mercadería. Volver a facturar lo anulado crea otro comprobante; el anulado no cambia.
 
 **Cobro recibido (RN-23)**
 
@@ -2371,18 +2765,37 @@ stateDiagram-v2
 | **CP-77** | Cambiar el precio de uno cambia el grupo (RF-93) | Grupo «Coca-Cola 1,5 L» con 3 productos a $2.500 | Al confirmar $2.800 en uno, los 3 quedan en $2.800, con 3 filas de historial y 3 etiquetas en la cola. | Positivo |
 | **CP-78** | Una compra actualiza el costo del grupo (RF-93) | Grupo «Yogur Ser 190 g» con 4 sabores | Cargar una compra solo del de frutilla cambia el costo de los 4 y quedan en «costo real». | Positivo |
 | **CP-79** | Sumar un producto con precio distinto (RF-93) | Producto a $2.400 y grupo a $2.500; un pesable | Al sumarlo se avisa la diferencia; confirmado, queda en $2.500 con su historial y su etiqueta encolada. El pesable no se puede sumar. | Positivo / Negativo |
+| **CP-80** | Anular un cobro de cuenta (RF-21, RN-22) | Cliente con cargos de $10.000 (hace 40 días) y $5.000 (hace 5) y un cobro de $12.000 en efectivo | Al anularlo debe $15.000: $5.000 de 0 a 30 días y $10.000 de 31 a 60. El efectivo esperado baja $12.000. Repetir el pedido devuelve la misma anulación; anularlo otra vez se rechaza. Con factura vigente, en trámite o rechazada no se anula. | Positivo / Negativo |
+| **CP-81** | Corrección de la deuda inicial | Deuda inicial $50.000, compra fiada $3.000, sin pagos | Corregir a $5.000: saldo $8.000, el ajuste de $45.000 baja solo la deuda inicial y la compra sigue completa para facturar. Repetir el envío no agrega otro movimiento. A $0 y sin compras, el cliente se puede dar de baja. Sin PIN (Cajero), sin motivo o con el mismo monto, no se guarda nada. | Borde |
+| **CP-82** | Cobro sin anotar y fiado ya facturado | Cuenta con facturación automática activa; fiado de $4.000 facturado con `C` y sin pagar; transferencia de $4.000 sin anotar | El Cierre Z no la factura y queda A revisar. Con el mismo fiado sin `C`, sale una sola factura. Con la `C` anulada entera con Nota de Crédito, también sale. | Borde |
+| **CP-83** | Volver a facturar un pago digital anulado | Venta de $20.000: $8.000 con QR (CUIT A) y $12.000 con tarjeta (CUIT B), las dos facturadas; se anula entera la del QR | «Facturar de nuevo» ofrece solo los $8.000 y sale una Factura C del CUIT A; la de $12.000 no se toca. Repetirlo no emite otra. Antes de rehacerla, la conciliación la muestra; después, no. | Borde |
+| **CP-84** | PIN olvidado (RF-26, RNF-04) | Copia recuperada en una PC nueva; el Dueño recuerda la frase y no el PIN | Con la frase de la copia pone un PIN nuevo y vincula la pantalla; el anterior no sirve. Con otra frase, o sin frase cargada, no cambia nada. Cada frase equivocada queda auditada. Ventas, facturas y configuración, iguales. | Positivo / Negativo |
+| **CP-85** | Cuotas con el Point | Ticket de $10.000; 3 cuotas con 12 %; terminal falsa | El pedido lleva $11.200, 3 cuotas, solo crédito y costo a cargo del local. Si se paga en 3, no hay aviso. Si se paga en 1, la venta se confirma por $11.200, el pago guarda 1 cuota, la caja avisa y hay una sola fila `CUOTAS_DISTINTAS`, aunque la respuesta llegue dos veces. Con 1 cuota elegida, el pedido no fija cuotas y el débito no genera aviso. | Borde |
+| **CP-86** | Atender a otro mientras llega (RF-08, RF-80) | Dos tickets de $8.500 dejados en espera desde la búsqueda; entra una sola transferencia de $8.500 | El aviso nombra los dos tickets y pide elegir cuál retomar. Al confirmar se cierra uno solo, con un pago y una factura; el otro sigue en espera y la transferencia usada no se puede volver a elegir. | Borde |
+| **CP-87** | Producto anotado con «Se acabó» (RF-18) | Un producto sin ventas ni stock, uno con ventas y un genérico; stock global apagado | Los dos primeros quedan primeros en su proveedor; el que no tiene ventas sugiere un pack. Tocar dos veces deja una sola marca. Cargar la compra la saca, anularla la devuelve y a los 30 días vence. El genérico no se puede anotar. Stock, precios y ticket, iguales. | Positivo / Negativo |
+| **CP-88** | Oferta por kilo | Tomate a $2.000/kg, costo $1.000/kg; oferta a $1.500/kg; piso 15 % | 800 g = $1.200; $1.500 = 1 kg. Al terminar la vigencia, 800 g vuelven a $1.600. A $1.150/kg se guarda sin PIN; a $1.149/kg no, sin el PIN del Dueño. | Borde |
+| **CP-89** | Oferta por kilo y balanza | La misma oferta, archivo de PLU y etiquetas con importe y con peso | El archivo lleva $1.500 al empezar y $2.000 al terminar, también si la PC estaba apagada en el cambio. La etiqueta con importe se cobra por lo impreso antes, durante y después; la de peso, al precio que rige. Nunca hay dos descuentos. | Borde |
+| **CP-90** | Cobro de cuenta con QR o Point integrado | Cliente con $20.000 sin facturar; adaptador falso | Aprobado por $8.000: un `PAGO` con ID externo y `aprobado_manual = false`, deuda $12.000 y una Factura C. Repetir el pedido, recibir la respuesta dos veces o reiniciar a mitad de camino da el mismo resultado. Vencido o cancelado: la deuda no cambia y el intento siguiente lleva clave y referencia nuevas. Con una venta esperando en esa cuenta, no se abre. | Positivo / Borde |
+| **CP-91** | Pago tardío de un cobro de cuenta | Intento sin respuesta, pasado a modo Manual | Anotado a mano igual: se une, con un solo `PAGO` y una sola factura. Sin anotar: aviso persistente, sin cambios en la deuda ni factura. En los dos casos no aparece en Cobros recibidos. | Borde |
+| **CP-92** | Comisión informada distinta de la cargada (RN-26) | QR a 80 pb; 9 pagos y después 10 a 1,2 %; uno devuelto, uno sin el dato y uno de antes de la comisión vigente | Con 9 no avisa; con 10, sí. Los otros tres no cuentan. Una diferencia de 9 pb no avisa y una de 10, sí. Leer dos veces el mismo pago lo cuenta una vez. «Usar desde hoy» crea una fila, pide PIN y el aviso se va. | Borde |
+| **CP-93** | Control posterior de un lote (RN-22) | El mismo lote en dos turnos seguidos; un total que coincide y otro que no | Un renglón con la suma. Si coincide, sale de la lista. Si no, queda hasta cerrarlo con nota; sin nota no se cierra. Un cierre nuevo del mismo lote lo devuelve a la lista. El Cierre Z, su reimpresión y el efectivo esperado no cambian. El Cajero no accede. | Positivo / Negativo |
+| **CP-94** | Movimientos de stock de un producto (RF-19) | Control prendido; un producto por unidad y un pesable, con stock inicial, compra, venta, devolución, compra anulada, baja y ajuste | Cada renglón dice qué pasó, cuánto y cuánto quedó; lo que quedó en uno es lo que había en el siguiente, y el más nuevo coincide con el stock de la ficha. El pesable se ve en kilos. «Sin las ventas» no cambia los números de los demás. El ajuste queda en Auditoría una sola vez aunque se repita el pedido. Un Cajero no puede ver la lista. | Positivo / Negativo |
+| **CP-95** | Aviso de cartel colgado (RF-16) | Cuatro ofertas: una con cartel en la Epson, una con PDF A4, una sin cartel y una cuyo cartel no salió porque la impresora no respondió; adaptador falso de impresora | Al vencer o terminarlas, avisan solo las dos primeras. «Ya lo saqué» las quita; tocarlo dos veces no cambia nada. Vigentes, no avisan. El Cajero no puede ver ni marcar los avisos. | Positivo / Negativo |
+| **CP-96** | Aviso de retiro (RF-20) | Aviso en $200.000; fondo fijo $20.000; ventas en efectivo | Con $199.999,99 no avisa; con $200.000 avisa al Dueño verificado, sin cifras. Al Cajero y al Dueño sin PIN no les avisa ni les llega el monto. Una venta por transferencia no lo cambia. Un retiro que baja del monto lo saca. En 0 no avisa nunca. | Borde |
+| **CP-97** | Cambiar el pedido de una compra (RF-90) | Dos pedidos enviados del mismo proveedor, uno de otro proveedor y uno anulado; una compra con pedido, una sin pedido y una anulada | Las dos comparaciones se rehacen; el pedido que se queda con faltantes vuelve a «Enviado» y el que se completa queda «Recibido». Se puede pasar a «Sin pedido» y volver. Se rechazan el pedido de otro proveedor, el que no está enviado y la compra anulada, sin cambiar nada. Repetir el mismo cambio no lo anota dos veces. Costos, precios, stock, total y pago quedan iguales. Un Cajero no puede hacerlo. | Positivo / Negativo |
+| **CP-98** | Q y Enter para guardar y retomar (RF-02) | Ticket con 2 productos; luego ticket vacío con un ticket guardado; lista con flechas; seña de 41 caracteres | `Q` y `Enter` guardan el ticket y cierran; con el vacío retoman el guardado; `↑` y `Enter` retoman el elegido y dejan el abierto en espera; `1` a `9` retoman directo; `Enter` antes de cargar la lista no hace nada; una lectura del lector con la ventana abierta no tiene efecto; la seña se guarda con el ticket, se ve en la lista, no sale impresa y se rechaza con más de 40 caracteres. | Positivo / Borde |
 
 ### 8.2 Matriz de Trazabilidad
 
 | Objetivo | Requisitos (`RF`) | Reglas (`RN`) | Especificación | Casos de Prueba |
 | :--- | :--- | :--- | :--- | :--- |
-| **OBJ-01** | RF-01 a 05, 26 a 33, 35, 39, 46, 47, 52, 60, 63, 67, 68, 76, 87 | RN-06, 08, 13, 15, 20, 21, 22 | HU-01 a 04, HU-13, HU-15, HU-17, HU-18, HU-19 | CP-01 a 04, 16, 20, 25, 30, 31, 34, 37, 38, 40, 41, 45, 46, 64, 65 |
-| **OBJ-02** | RF-06, 07, 08, 31, 53, 77, 80 | RN-03, 12, 14, 23 | CU-01, CU-05, HU-16 | CP-05, 06, 21, 22, 36, 39 |
-| **OBJ-03** | RF-09, 10, 11, 38, 48, 54, 55, 70, 81, 89 | RN-01, 02, 04, 09, 10, 11, 16, 19, 23 | CU-02, HU-08, HU-12, HU-21 | CP-07 a 11, 23, 24, 28, 35, 47 a 50, 68, 69 |
-| **OBJ-04** | RF-12, 13, 14, 34, 37, 40, 45, 49, 61, 62, 84, 85, 92 | RN-18, 25 | HU-05, HU-06, HU-11 | CP-12, 13, 26, 43, 58 a 61, 74, 75 |
-| **OBJ-05** | RF-17, 18, 19, 36, 41, 43, 59, 65, 66, 72, 83, 90 | RN-05, 17, 24 | HU-02, HU-12, HU-14, HU-20, HU-23, CU-03 | CP-17, 32, 52 a 57, 70, 71 |
-| **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27, 73, 76 |
-| **OBJ-07** | RF-20, 21, 22, 24, 25, 42, 44, 50, 51, 58, 64, 69, 71, 74, 75, 78, 82, 86, 91 | RN-07, 22, 24, 26 | HU-06, HU-07, HU-10, HU-12, HU-18, HU-19, HU-23 | CP-15, 18, 19, 29, 33, 42, 44, 52 a 57, 62, 63, 66, 67, 72 |
+| **OBJ-01** | RF-01 a 05, 26 a 33, 35, 39, 46, 47, 52, 60, 63, 67, 68, 76, 87 | RN-06, 08, 13, 15, 20, 21, 22 | HU-01 a 04, HU-13, HU-15, HU-17, HU-18, HU-19 | CP-01 a 04, 16, 20, 25, 30, 31, 34, 37, 38, 40, 41, 45, 46, 64, 65, 84, 98 |
+| **OBJ-02** | RF-06, 07, 08, 31, 53, 77, 80 | RN-03, 12, 14, 23 | CU-01, CU-05, HU-16 | CP-05, 06, 21, 22, 36, 39, 85, 86 |
+| **OBJ-03** | RF-09, 10, 11, 38, 48, 54, 55, 70, 81, 89 | RN-01, 02, 04, 09, 10, 11, 16, 19, 23 | CU-02, HU-08, HU-12, HU-21 | CP-07 a 11, 23, 24, 28, 35, 47 a 50, 68, 69, 82, 83 |
+| **OBJ-04** | RF-12, 13, 14, 34, 37, 40, 45, 49, 61, 62, 84, 85, 92 | RN-18, 25 | HU-05, HU-06, HU-11 | CP-12, 13, 26, 43, 58 a 61, 74, 75, 88, 89 |
+| **OBJ-05** | RF-17, 18, 19, 36, 41, 43, 59, 65, 66, 72, 83, 90 | RN-05, 17, 24 | HU-02, HU-12, HU-14, HU-20, HU-23, CU-03 | CP-17, 32, 52 a 57, 70, 71, 87, 94, 97 |
+| **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27, 73, 76, 95 |
+| **OBJ-07** | RF-20, 21, 22, 24, 25, 42, 44, 50, 51, 58, 64, 69, 71, 74, 75, 78, 82, 86, 91 | RN-07, 22, 24, 26 | HU-06, HU-07, HU-10, HU-12, HU-18, HU-19, HU-23 | CP-15, 18, 19, 29, 33, 42, 44, 52 a 57, 62, 63, 66, 67, 72, 80, 81, 90, 91, 92, 93, 96 |
 
 ---
 
@@ -2540,7 +2953,7 @@ En producción, la configuración vigente está en `/var/lib/pos/config/` (se cr
 ### 10.4 Hardware Recomendado: Balanza Etiquetadora
 
 **Sincronización con el POS (unidireccional, por archivo):**
-1. El sistema escribe en una carpeta configurada el archivo completo de PLU (PLU, nombre, precio por kg, tipo) cada vez que cambia el PLU, el nombre, el precio por kg o el estado activo de un pesable. Un aumento masivo genera una sola exportación. El Dueño también puede exportarlo a mano («Exportar a la balanza»). La pantalla muestra el archivo, cuándo cambió por última vez la lista y cuántos productos tiene.
+1. El sistema escribe en una carpeta configurada el archivo completo de PLU (PLU, nombre, precio por kg, tipo) cada vez que cambia el PLU, el nombre, el precio por kg o el estado activo de un pesable. Un aumento masivo genera una sola exportación. El Dueño también puede exportarlo a mano («Exportar a la balanza»). La pantalla muestra el archivo, cuándo cambió por última vez la lista y cuántos productos tiene. El precio por kg del archivo es el que rige en ese momento: con una oferta por kilo vigente, el de la oferta (si hay más de una, el menor). El archivo se vuelve a escribir al activarla, al terminarla y cuando empieza o termina su vigencia, también si rige solo algunos días de la semana. Si la PC estaba apagada en ese momento, se escribe al prenderla.
 2. El software del fabricante lo importa y lo transmite: Kretz **iTegra** (gratuito, hecho en Java, importa archivos de texto a la tabla de PLU y los envía a los equipos) o Systel **Qendra** (importación automática desde un CSV en una carpeta + "transmisión de novedades").
 3. La balanza imprime la etiqueta EAN-13 (prefijo + PLU + importe); en caja se escanea y el sistema identifica el producto por su PLU.
 4. El PLU de la balanza debe ser el mismo que el del sistema (plan de numeración: `100`–`199` fiambrería, `200`–`299` panadería, `300`–`399` verdulería).
@@ -2591,11 +3004,14 @@ Modelos de referencia en el mercado (precios de noviembre 2026, orientativos): K
   "alerta_costo_pb": 1000,
   "precio_desactualizado_dias": 30,
   "pendiente_cae_alerta_horas": 24,
-  "cert_arca_alerta_dias": 30
+  "cert_arca_alerta_dias": 30,
+  "efectivo_aviso_retiro_centavos": 0
 }
 ```
 
 `fiado_plazo_dias` va en días (de 1 a 365) y se usa cuando el cliente no tiene plazo propio (RF-86).
+
+`efectivo_aviso_retiro_centavos` va en centavos (20000000 = $200.000); 0 = sin aviso (RF-20). Rige al instante y no se le envía al Cajero.
 
 Con `tolerante: false` la búsqueda vuelve a ser la de RF-01 (sin errores ni sinónimos), pero mantiene el orden por más vendidos.
 
@@ -2622,29 +3038,30 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 
 | Pantalla | Contenido principal | Etapa |
 | :--- | :--- | :--- |
-| Caja | Campo de código, ticket, totales y unidades, panel lateral (Más usados + categorías), indicador de modo de teclado, avisos (notas del turno en PC-4; tarjeta de venta cruzada en PC-5) | PC-1/PC-4/PC-5 |
+| Caja | Campo de código, ticket, totales y unidades, panel lateral (Más usados + categorías), indicador de modo de teclado, avisos (notas del turno y aviso de retiro, solo para el Dueño, en PC-4; tarjeta de venta cruzada en PC-5) | PC-1/PC-4/PC-5 |
 | Modal de cobro | Medios `1`–`5`, pagos mixtos, billetes rápidos, cuentas de cobro (filtradas por rubros), DNI si corresponde, vuelto, impresión sí/no, QR | PC-1/PC-2/PC-3 |
 | Recuadro de pesable | Gramos ↔ importe, precio por kg | PC-1 |
-| Búsqueda de artículos | Resultados por nombre/código, stock (`Alt+S`) si está activo | PC-1 |
+| Búsqueda de artículos | Resultados por nombre/código, stock (`Alt+S`) si está activo, **«Se acabó» (PC-6)** | PC-1 |
 | Tickets en espera | Lista y retomar | PC-1 |
-| Clientes y cuenta corriente | Alta, límite, plazo de pago, movimientos, cobro, lista de deudores con antigüedad y saldo vencido | PC-1/PC-4 |
+| Clientes y cuenta corriente | Alta, límite, plazo de pago, movimientos, cobro (con espera de transferencia, QR y Point) y anulación de un cobro, lista de deudores con antigüedad y saldo vencido | PC-1/PC-4 |
 | Caja: apertura, movimientos y cierres | Fondo fijo, retiros, ingresos, pagos a proveedores, arqueo ciego, X, Z | PC-1 |
 | Consultar ventas | Búsqueda, reimprimir, anular, NC | PC-1/PC-3 |
 | Cobros recibidos | Transferencias que entran sin venta, estado, facturar, "No es venta", pausa, NC | PC-2/PC-3 |
-| Productos | ABM, códigos, pesables/PLU, categorías y rubros, historial, aumento masivo, etiquetas, **sinónimos de búsqueda (PC-5)** | PC-1 |
+| **Lotes de tarjeta** | **Lotes de la terminal a mano pendientes o con diferencia, control contra la liquidación (RN-22)** | **PC-5** |
+| Productos | ABM, códigos, pesables/PLU, categorías y rubros, historial, aumento masivo, etiquetas, **sinónimos de búsqueda (PC-5)**, **movimientos de stock (PC-6)** | PC-1 |
 | Importador | Archivo, mapeo, vista previa, categorización IA, resumen | PC-1 |
 | Proveedores y compras | ABM de proveedores, carga manual de compras (comparación con el pedido en PC-6) | PC-1/PC-6 |
-| Etiquetas y carteles | Pantalla de Gestión (grupo «Día a día») con tres pestañas: «Etiquetas», «Carteles» y «Modelos». En las dos primeras se elige a la izquierda (buscador por nombre o código, casillas, pendientes de imprimir arriba, «Quitar de la lista») y a la derecha están el modelo, la vista previa e «Imprimir». «Modelos» muestra todos los modelos de etiqueta y de cartel, los del sistema y los subidos, con «Usar siempre», «Probar» y eliminar (propuesta 0068). El botón «Etiquetas» de Productos, el «Cartel» de cada oferta y `Alt+E` en la caja abren esta pantalla con lo que corresponde ya elegido; «Lista de ofertas» se imprime desde la pestaña de carteles (propuesta 0061) | PC-5/PC-6 |
+| Etiquetas y carteles | Pantalla de Gestión (grupo «Día a día») con tres pestañas: «Etiquetas», «Carteles» y «Modelos». En las dos primeras se elige a la izquierda (buscador por nombre o código, casillas, pendientes de imprimir arriba, «Quitar de la lista») y a la derecha están el modelo, la vista previa e «Imprimir». «Modelos» muestra todos los modelos de etiqueta y de cartel, los del sistema y los subidos, con «Usar siempre», «Probar» y eliminar (propuesta 0068). El botón «Etiquetas» de Productos, el «Cartel» de cada oferta y `Alt+E` en la caja abren esta pantalla con lo que corresponde ya elegido; «Lista de ofertas» se imprime desde la pestaña de carteles (propuesta 0061). Cuando termina una oferta con cartel impreso, Hoy avisa que hay que sacarlo (propuesta 0134) | PC-5/PC-6 |
 | Ayudas | El texto explicativo fijo se muestra solo en pantallas vacías, en errores y al tocar el «?» junto al título (propuesta 0061) | PC-6 |
 | Informes | Pantalla de Gestión con pestañas: **Ventas** (por día/medio/producto/rubro, exportación), **Control** (aperturas de cajón, anulaciones y descuentos por usuario, RF-76), **Rentabilidad** (ranking, rentabilidad neta real/estimada y mapa de productos, RF-22) y **Mermas** (RF-51). El Cajero ve «Ventas» y «Mermas» (registra y ve las bajas, sin costos ni pérdida en pesos). `Alt+Z` abre «Ventas» desde la caja | PC-1/PC-4/PC-5 |
-| Configuración | En cuatro grupos. **El local:** datos del comercio, impresora, impresión, balanza. **La caja:** atajos y lector, genéricos, búsqueda y más usados, fiado, precios y stock. **Cobros y facturas:** cuentas de cobro (con comisiones por medio, RN-26), cobros recibidos, facturación, tope anual. **Seguridad y sistema:** PIN del Dueño, usuarios Cajero (PC-4), backups, asistente e IA, actualización, diagnóstico. Cada feature flag se cambia en la sección de su tema | PC-1/PC-4 |
+| Configuración | En cuatro grupos. **El local:** datos del comercio, impresora, impresión, balanza. **La caja:** atajos y lector, genéricos, búsqueda y más usados, aviso de retiro, fiado, precios y stock. **Cobros y facturas:** cuentas de cobro (con comisiones por medio **y la que informa Mercado Pago**, RN-26), cobros recibidos, facturación, tope anual. **Seguridad y sistema:** PIN del Dueño, usuarios Cajero (PC-4), backups, asistente e IA, actualización, diagnóstico. Cada feature flag se cambia en la sección de su tema | PC-1/PC-4 |
 | Fiscal | CUITs, certificados, topes, rubros habilitados, comprobantes, proyección | PC-3 |
 | Conciliación del mes | Mes y CUIT, inconsistencias con acción sugerida que abre Consultar ventas, Cobros recibidos o Fiscal, NC y devoluciones del mes, facturado contra cobrado digital y avance del tope por CUIT, hora de la última consulta por cuenta, exportación del paquete del mes | PC-5 |
 | Salud del sistema | Backups, disco, certificados, pendientes | PC-4 |
 | Ofertas | ABM, plantillas, imagen, publicación, carteles A4, simulador de margen y pestaña «Combos sugeridos» | PC-5 |
 | Analítica | Vive en la pantalla «Informes» (pestañas Rentabilidad y Mermas); exportación por CUIT | PC-5 |
 | Compras IA | Subida de boletas y listas, revisión, aplicación | PC-5/PC-6 |
-| Reposición y proveedores | Lista sugerida, agenda, pedidos por proveedor con envío `wa.me` | PC-6 |
+| Reposición y proveedores | Lista sugerida **con lo anotado primero**, agenda, pedidos por proveedor con envío `wa.me` | PC-6 |
 | Notas del turno | Escribir nota, pendientes, marcar hecha (quién y cuándo), historial de hechas | PC-4 |
 | Auditoría | Tablero de acciones sensibles | PC-6 |
 | Visor cliente (`/visor-cliente`) | Ítems, total, aviso de QR | PC-5 |
@@ -2662,7 +3079,7 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 
 **Ticket interno de retiro, ingreso o pago a proveedor:** tipo, monto, concepto o proveedor, operador, fecha y hora.
 
-**Cierre X y Cierre Z (PC-1):** nombre de fantasía, dirección y teléfono del comercio; título **CIERRE X** o **CIERRE Z Nº {turno}**; en una reimpresión (`F6`), la línea **«REIMPRESIÓN»** centrada y en negrita; fecha y hora de apertura y de corte (`Hasta` en el X, `Cierre` en el Z); operador; fondo fijo; cantidad de ventas; totales de ventas por medio (efectivo neto de vuelto y fiado siempre; Transferencia, QR y Tarjeta cuando correspondan); ventas por cuenta de cobro (cuando haya cobros digitales o con tarjeta); lotes de tarjeta (cuenta, lote, monto declarado o esperado, y estado `Conciliado` / `Sin diferencia` / `Dif.` o `Pendiente`); cobros de cuenta corriente en efectivo; totales de ingresos, retiros y pagos a proveedores (más gastos y devoluciones en efectivo si son distintos de cero); detalle de cada movimiento del turno con su tipo e importe (concepto en retiros, ingresos y gastos; nombre del proveedor en pagos a proveedores).
+**Cierre X y Cierre Z (PC-1):** nombre de fantasía, dirección y teléfono del comercio; título **CIERRE X** o **CIERRE Z Nº {turno}**; en una reimpresión (`F6`), la línea **«REIMPRESIÓN»** centrada y en negrita; fecha y hora de apertura y de corte (`Hasta` en el X, `Cierre` en el Z); operador; fondo fijo; cantidad de ventas; totales de ventas por medio (efectivo neto de vuelto y fiado siempre; Transferencia, QR y Tarjeta cuando correspondan); ventas por cuenta de cobro (cuando haya cobros digitales o con tarjeta); lotes de tarjeta (cuenta, lote, monto declarado o esperado, y estado `Conciliado` / `Sin diferencia` / `Dif.` o `Pendiente`); cobros de cuenta corriente en efectivo **y, si hubo, los anulados;** totales de ingresos, retiros y pagos a proveedores (más gastos y devoluciones en efectivo si son distintos de cero); detalle de cada movimiento del turno con su tipo e importe (concepto en retiros, ingresos y gastos; nombre del proveedor en pagos a proveedores).
 - El **Cierre X** no imprime efectivo esperado, efectivo contado ni diferencia (arqueo ciego).
 - El **Cierre Z** suma **efectivo esperado** (RN-22), **efectivo contado**, **diferencia** (`Faltante`, `Sobrante` o `Sin diferencia`) y, si hubo tickets en espera, *"Se canceló 1 ticket en espera."* / *"Se cancelaron N tickets en espera."*, la nota del cierre como *"Nota: …"* y, si alguno quedó por tener plata sin cerrar, el aviso correspondiente en singular o plural (*"Hay 1 ticket en espera. Pasa al turno siguiente."* / *"Hay N tickets en espera. Pasan al turno siguiente."*).
 
@@ -2682,9 +3099,9 @@ Un requisito está terminado cuando:
 1. **Usuario del servicio:** `pos`, en los grupos `lp` y `dialout`.
 2. **Impresora TM-T20 (USB):** al conectarla, el módulo `usblp` crea `/dev/usb/lp0`. Regla `udev` para el nombre fijo `/dev/epson-pos`. La impresora **no** se da de alta en CUPS. Prueba: `echo "prueba" > /dev/epson-pos`.
 3. **Servicio:** binario en `/opt/pos/current/`, unidad `systemd` `pos.service` con `Restart=always`, datos en `/var/lib/pos/` (base, backups, `config/`, `secretos/`). El backend escucha en `127.0.0.1` (RNF-04).
-4. **Primer arranque:** se genera la clave de datos (`/var/lib/pos/secretos/clave-datos`, `0600`), se pide al Dueño su PIN y la frase para backups (se le recuerda anotarla fuera de la PC) y se cargan los datos del comercio.
+4. **Primer arranque:** se genera la clave de datos (`/var/lib/pos/secretos/clave-datos`, `0600`), se pide al Dueño su PIN y la frase para backups (se le recuerda anotar **los dos** fuera de la PC, y que con la frase se puede poner un PIN nuevo) y se cargan los datos del comercio.
 5. **Interfaz:** inicio de sesión automático del usuario de caja y apertura de la caja a pantalla completa (Tauri o navegador en modo kiosco, según `docs/decisiones/0001-interfaz-pc.md`).
 6. **Reloj:** NTP activo (`timedatectl set-ntp true`); zona horaria America/Argentina/Buenos_Aires.
 7. **UPS:** NUT configurado para apagar ordenadamente.
 8. **Actualización (RF-74):** el comando descarga la versión nueva a `/opt/pos/releases/<versión>` y verifica su suma de control, hace un backup completo, cambia el enlace `current` y reinicia; la versión nueva aplica sus migraciones al arrancar. Si el servicio no levanta en 60 s, vuelve al enlace anterior **y restaura el backup previo a la migración** (como el servicio no arrancó, no hubo ventas que perder).
-9. **Restauración (RNF-11):** instalar en PC nueva, copiar el último backup, ingresar la frase del Dueño y ejecutar la restauración; se recupera también la clave de datos envuelta en el backup.
+9. **Restauración (RNF-11):** instalar en PC nueva, copiar el último backup, ingresar la frase del Dueño y ejecutar la restauración; se recupera también la clave de datos envuelta en el backup. **El PIN del Dueño vuelve a ser el que tenía la copia; si no lo recuerda, se pone uno nuevo con la frase (RF-26).**
