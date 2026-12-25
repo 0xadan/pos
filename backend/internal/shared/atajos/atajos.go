@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // Versión del formato de atajos.json.
@@ -198,6 +199,17 @@ func decodificar(b []byte) (map[string]string, error) {
 	return teclas, nil
 }
 
+// esMedio dice si la acción elige un medio de pago en el cobro.
+func esMedio(a Accion) bool { return strings.HasPrefix(a.ID, "medio_") }
+
+// conviven dice si las dos acciones se escuchan a la vez, y entonces no pueden
+// compartir la tecla: el mismo modo, el global con cualquiera y, en el cobro de
+// un fiado sin cliente, asignar_cliente con los medios.
+func conviven(a, b Accion) bool {
+	return a.Modo == b.Modo || a.Modo == ModoGlobal || b.Modo == ModoGlobal ||
+		(a.ID == "asignar_cliente" && esMedio(b)) || (esMedio(a) && b.ID == "asignar_cliente")
+}
+
 // completar pone la tecla de fábrica a las acciones agregadas que faltan. Si
 // en su modo (o en el global) ya la usa otra acción, va la primera Alt+número
 // o Alt+letra libre: actualizar nunca pisa una tecla elegida ni traba el arranque.
@@ -208,7 +220,7 @@ func completar(teclas map[string]string) {
 		}
 		ocupada := func(tecla string) bool {
 			return slices.ContainsFunc(catalogo, func(b Accion) bool {
-				if b.ID == a.ID || (b.Modo != a.Modo && b.Modo != ModoGlobal) {
+				if b.ID == a.ID || !conviven(a, b) {
 					return false
 				}
 				puesta, ok := teclas[b.ID]
@@ -230,7 +242,7 @@ func completar(teclas map[string]string) {
 }
 
 // validar revisa cada tecla (gramática y listas especiales) y los choques
-// dentro de un modo (global choca con todos).
+// entre acciones que conviven.
 func validar(teclas map[string]string) error {
 	for _, a := range catalogo {
 		tecla := teclas[a.ID]
@@ -249,6 +261,8 @@ func validar(teclas map[string]string) error {
 			return fmt.Errorf("%s: en el modo %s una letra sola escribe; usá Alt o una F", nombre(a), a.Modo)
 		case (a.Modo == ModoBusqueda || a.Modo == ModoGlobal) && slices.Contains(delTexto, tecla):
 			return fmt.Errorf("%s: en el modo %s, %q se usa para escribir o moverse; usá Alt o una F", nombre(a), a.Modo, tecla)
+		case esMedio(a) && (tecla == "↑" || tecla == "↓"):
+			return fmt.Errorf("%s: en el cobro, %q ya recorre los medios; elegí otra", nombre(a), tecla)
 		}
 	}
 	for i, a := range catalogo {
@@ -256,7 +270,7 @@ func validar(teclas map[string]string) error {
 			if teclas[a.ID] != teclas[b.ID] {
 				continue
 			}
-			if a.Modo == b.Modo || a.Modo == ModoGlobal || b.Modo == ModoGlobal {
+			if conviven(a, b) {
 				return fmt.Errorf("%s y %s usan la misma tecla %q", nombre(b), nombre(a), teclas[a.ID])
 			}
 		}

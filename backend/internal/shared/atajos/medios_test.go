@@ -72,3 +72,38 @@ func TestMedios_ArchivoAnteriorConLaTeclaOcupada(t *testing.T) {
 		t.Errorf("justo %q, volver %q, transferencia %q; quiero Alt+2, Alt+6 y la primera libre (Alt+7)", j, v, tr)
 	}
 }
+
+// En el fiado sin cliente, la tecla de «Asignar cliente» también anda dentro del cobro, y las flechas ya recorren los
+// medios: ninguna de las dos sirve para elegir un medio (RN-15, CP-46).
+func TestMedios_NiLaTeclaDelClienteNiLasFlechas_CP46(t *testing.T) {
+	for _, m := range medios {
+		for _, tecla := range []string{"W", "↑", "↓"} {
+			teclas := teclasDefecto()
+			teclas[m] = tecla
+			if err := atajos.Validar(teclas); err == nil {
+				t.Errorf("%s = %q: Validar = nil", m, tecla)
+			}
+		}
+	}
+	// Al revés también choca; con el cliente en otra tecla, la W queda libre.
+	teclas := teclasDefecto()
+	teclas["asignar_cliente"], teclas["panel_pestana_2"] = "Alt+2", "Alt+8"
+	if err := atajos.Validar(teclas); err == nil {
+		t.Error("asignar_cliente en la tecla de Transferencia: Validar = nil")
+	}
+	teclas["asignar_cliente"], teclas["medio_fiado"] = "Alt+9", "W"
+	if err := atajos.Validar(teclas); err != nil {
+		t.Errorf("W para Fiado con el cliente en Alt+9: %v", err)
+	}
+}
+
+// Un archivo anterior con el cliente en Alt+1 sigue arrancando: el medio toma otra tecla.
+func TestMedios_ArchivoAnteriorConElClienteEnAlt1(t *testing.T) {
+	m, err := atajos.Cargar(archivoViejo(t, map[string]string{"asignar_cliente": "Alt+1", "panel_pestana_1": "Alt+9"}))
+	if err != nil {
+		t.Fatalf("Cargar: %v", err)
+	}
+	if c, e := m.Tecla("asignar_cliente"), m.Tecla("medio_efectivo"); c != "Alt+1" || e != "Alt+6" {
+		t.Errorf("cliente %q, efectivo %q; quiero Alt+1 y Alt+6", c, e)
+	}
+}

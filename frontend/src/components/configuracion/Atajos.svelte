@@ -99,7 +99,7 @@
     if (TECLAS_DE_PASO.has(ev.key)) return
     ev.preventDefault()
     if (captura?.accion !== accion) {
-      captura = { accion, c: new CapturaTecla({ tecla: teclas[accion], modo, listas: config, umbralMs: config.lectorUmbralMs }) }
+      captura = { accion, c: new CapturaTecla({ tecla: teclas[accion], accion, modo, listas: config, umbralMs: config.lectorUmbralMs }) }
     }
     const r = captura.c.procesar(ev)
     if (r.tipo === 'asignada') {
