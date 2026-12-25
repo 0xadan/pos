@@ -274,3 +274,19 @@ func TestVisor_CobroPasadoAManoNoVuelveAlVisor(t *testing.T) {
 		t.Fatalf("hubo %d cobro_visor después de pasarlo a mano; quiero ninguno", n-antes)
 	}
 }
+
+// RNF-10 (D24, ADR 0031): con el visor apagado el alias de la cuenta no viaja en cobro_visor.
+func TestVisor_ApagadoNoMandaElAlias(t *testing.T) {
+	e := nuevoEntornoTransf(t)
+	e.conVisor(false)
+	e.vender()
+	av := e.avisos.de("cobro_visor")
+	if len(av) == 0 {
+		t.Fatal("no hubo cobro_visor")
+	}
+	for _, u := range av {
+		if u["destino"] != "" {
+			t.Fatalf("cobro_visor = %v; quiero sin alias", u)
+		}
+	}
+}

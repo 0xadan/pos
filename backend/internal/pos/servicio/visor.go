@@ -97,15 +97,15 @@ func (s *Servicio) VistaVisor(ctx context.Context) (VisorTicket, error) {
 	return out, nil
 }
 
-// cobroParaVisor es lo que ve el cliente del cobro abierto: el alias solo mientras se espera la transferencia, y nunca
-// el nombre de la cuenta. Si el alias no se puede leer, el aviso sale igual, sin él.
+// cobroParaVisor es lo que ve el cliente del cobro abierto: el alias solo con el visor prendido y mientras se espera la
+// transferencia, y nunca el nombre de la cuenta. Si el alias no se puede leer, el aviso sale igual, sin él.
 func (s *Servicio) cobroParaVisor(ctx context.Context, i IntentoQR) VisorQR {
 	q := s.vistaQR(i)
 	out := VisorQR{VentaID: q.VentaID, Medio: q.Medio, MontoCentavos: q.MontoCentavos, Estado: q.Estado, VenceEn: q.VenceEn}
 	if intentoAbierto(i) && (q.CancelacionPendiente || q.RevisarPago) {
 		out.Estado = intentoCancelado // se está cancelando o ya entró un pago a revisar: el cliente no tiene que pagar
 	}
-	if !esTransferencia(i) || !intentoAbierto(i) || out.Estado == intentoCancelado {
+	if !s.VisorActivo() || !esTransferencia(i) || !intentoAbierto(i) || out.Estado == intentoCancelado {
 		return out
 	}
 	_ = s.base.EnLectura(ctx, func(e db.Ejecutor) (err error) {
