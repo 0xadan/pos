@@ -33,6 +33,8 @@ var (
 	ErrHuella             = errors.New("la configuración cambió desde que se leyó")
 	ErrDatosInvalidos     = errors.New("configuración inválida")
 	ErrSeccionDesconocida = errors.New("sección de configuración desconocida")
+	// ErrReservada: el pedido trae una llave que solo maneja el Dueño verificado (RF-20).
+	ErrReservada = errors.New("llave reservada al Dueño verificado")
 )
 
 var errSinDispositivo = errors.New("pedido sin dispositivo de sesión")
@@ -55,6 +57,9 @@ type Seccion struct {
 	// completar agrega a lo leído del disco lo que el arranque completa solo
 	// (un archivo de una versión anterior). nil: se usa tal cual.
 	completar func(leido []byte) []byte
+
+	// reservadas son las llaves que ve y cambia solo el Dueño verificado (RF-20).
+	reservadas []string
 }
 
 func (s Seccion) efectivo(cargado, nuevo []byte) ([]byte, error) {
@@ -120,6 +125,54 @@ type Estado struct {
 	Contenido         []byte
 	Huella            string
 	PendienteReinicio bool
+	Ocultas           []string // llaves que se sacaron de Contenido (LeerPara)
+}
+
+// LeerPara es Leer para quien opera en ctx: sin las llaves reservadas, salvo que sea el Dueño verificado. La huella
+// tampoco depende de ellas: si no, probando valores se podría averiguar el guardado.
+func (s *Servicio) LeerPara(ctx context.Context, nombre string) (Estado, error) {
+	est, err := s.Leer(nombre)
+	if err != nil {
+		return Estado{}, err
+	}
+	if est.Ocultas = s.ocultas(ctx, s.secciones[nombre]); len(est.Ocultas) == 0 {
+		return est, nil
+	}
+	if est.Contenido, err = sinLlaves(est.Contenido, est.Ocultas); err != nil {
+		return Estado{}, err
+	}
+	est.Huella = huella(est.Contenido)
+	return est, nil
+}
+
+// ocultas son las llaves de la sección que no puede ver quien opera. Sin operador en el contexto (subcomandos,
+// pruebas) no hay nada oculto: en los pedidos lo pone siempre shared/permisos.
+func (s *Servicio) ocultas(ctx context.Context, sec *seccion) []string {
+	if _, hay := operador.De(ctx); !hay || s.usu.Exento(ctx) {
+		return nil
+	}
+	return sec.reservadas
+}
+
+// sinLlaves saca esas llaves de primer nivel y deja el resto en un orden fijo.
+func sinLlaves(b []byte, llaves []string) ([]byte, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("JSON de configuración: %w", err)
+	}
+	for _, k := range llaves {
+		delete(m, k)
+	}
+	return json.Marshal(m)
+}
+
+// traeAlguna dice si el JSON trae alguna de esas llaves; uno ilegible lo rechaza después Validar.
+func traeAlguna(b []byte, llaves []string) bool {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return false
+	}
+	return slices.ContainsFunc(llaves, func(k string) bool { _, hay := m[k]; return hay })
 }
 
 // Leer devuelve la sección vigente en disco.
@@ -196,6 +249,36 @@ func (s *Servicio) Guardar(ctx context.Context, p Pedido) (Resultado, error) {
 	if err != nil {
 		return Resultado{}, err
 	}
+	// vista es la huella que conoce quien opera, la misma que le dio LeerPara.
+	ocultas := s.ocultas(ctx, sec)
+	vista := func(b []byte) (string, error) {
+		if len(ocultas) == 0 {
+			return huella(b), nil
+		}
+		b, err := sinLlaves(b, ocultas)
+		return huella(b), err
+	}
+	huellaAnterior, err := vista(anterior)
+	if err != nil {
+		return Resultado{}, err
+	}
+	huellaOk := p.Huella == huellaAnterior
+	if traeAlguna(p.Contenido, sec.reservadas) {
+		// Se rechaza antes de comparar valores: la respuesta es la misma, acierte o no el guardado.
+		if len(ocultas) > 0 {
+			if !huellaOk {
+				return Resultado{}, ErrHuella
+			}
+			return Resultado{}, ErrReservada
+		}
+	} else if !huellaOk && len(ocultas) == 0 && len(sec.reservadas) > 0 {
+		// Leyó sin ser el Dueño verificado y ahora lo es: lo reservado queda como está (Validar).
+		parcial, err := sinLlaves(anterior, sec.reservadas)
+		if err != nil {
+			return Resultado{}, err
+		}
+		huellaOk = p.Huella == huella(parcial)
+	}
 	nuevo, err := sec.Validar(anterior, p.Contenido)
 	if err != nil {
 		return Resultado{}, fmt.Errorf("%w: %w", ErrDatosInvalidos, err)
@@ -206,9 +289,9 @@ func (s *Servicio) Guardar(ctx context.Context, p Pedido) (Resultado, error) {
 	}
 	if len(cambios) == 0 {
 		pend, err := pendiente(sec, anterior)
-		return Resultado{Huella: huella(anterior), SinCambios: true, PendienteReinicio: pend}, err
+		return Resultado{Huella: huellaAnterior, SinCambios: true, PendienteReinicio: pend}, err
 	}
-	if p.Huella != huella(anterior) {
+	if !huellaOk {
 		return Resultado{}, ErrHuella
 	}
 	disp, ok := sesion.DispositivoDe(ctx)
@@ -272,7 +355,11 @@ func (s *Servicio) Guardar(ctx context.Context, p Pedido) (Resultado, error) {
 		}
 	}
 	pend, err := pendiente(sec, nuevo)
-	return Resultado{Huella: huella(nuevo), PendienteReinicio: pend}, err
+	if err != nil {
+		return Resultado{}, err
+	}
+	h, err := vista(nuevo)
+	return Resultado{Huella: h, PendienteReinicio: pend}, err
 }
 
 func (s *Servicio) restaurar(sec *seccion, anterior []byte, existe bool) error {

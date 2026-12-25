@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"pos/backend/internal/shared/flags"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
@@ -64,7 +65,7 @@ func Rutas(s *Servicio, alCambiar func(seccion string), logger *slog.Logger) ser
 func (m *manejador) leer(w http.ResponseWriter, r *http.Request) {
 	out := map[string]seccionSalida{}
 	for nombre := range m.svc.secciones {
-		e, err := m.svc.Leer(nombre)
+		e, err := m.svc.LeerPara(r.Context(), nombre)
 		if err != nil {
 			m.fallo(w, r, nombre, err)
 			return
@@ -72,6 +73,9 @@ func (m *manejador) leer(w http.ResponseWriter, r *http.Request) {
 		sec := seccionSalida{Huella: e.Huella, PendienteReinicio: e.PendienteReinicio, Valores: e.Contenido}
 		if nombre == seccionFlags {
 			for _, f := range flags.Catalogo() {
+				if slices.Contains(e.Ocultas, f.Clave) {
+					continue
+				}
 				sec.Catalogo = append(sec.Catalogo, flagSalida{f.Clave, f.Etapa, f.Editable, string(f.Aplica)})
 			}
 			sec.FormatosBalanzaEAN = flags.FormatosBalanzaEAN()
@@ -176,6 +180,12 @@ func (m *manejador) fallo(w http.ResponseWriter, r *http.Request, seccion string
 		responder(http.StatusConflict, "falta_dueno", "Primero configurá el PIN del Dueño.")
 	case errors.Is(err, ErrSeccionDesconocida):
 		responder(http.StatusNotFound, "no_existe", "Esa sección no existe.")
+	case errors.Is(err, ErrReservada):
+		if op, ok := operador.De(r.Context()); ok && op.Rol == operador.RolCajero {
+			responder(http.StatusForbidden, "sin_permiso", "El aviso de retiro lo cambia solo el Dueño.")
+			return
+		}
+		responder(http.StatusForbidden, "dueno_sin_verificar", "Entrá como Dueño con tu PIN para cambiar el aviso de retiro.")
 	case errors.Is(err, ErrHuella):
 		responder(http.StatusConflict, "configuracion_cambiada", "La configuración cambió. Volvé a abrirla.")
 	default:

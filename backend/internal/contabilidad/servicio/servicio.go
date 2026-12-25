@@ -276,7 +276,8 @@ type Servicio struct {
 	vincular        func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
 	alAbrirTurno    func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
 	avisosExtra     []FuenteAvisos
-	masUsadosActivo func() bool // nil = prendido
+	masUsadosActivo func() bool            // nil = prendido
+	avisoRetiro     func() dinero.Centavos // nil = sin aviso (RF-20)
 
 	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
 	topeReceptor    func() dinero.Centavos

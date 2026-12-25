@@ -50,6 +50,7 @@ const features105 = `{
   "precio_desactualizado_dias": 30,
   "pendiente_cae_alerta_horas": 24,
   "cert_arca_alerta_dias": 30,
+  "efectivo_aviso_retiro_centavos": 0,
   "oferta_margen_minimo_pb": 1500,
   "fuentes_codigos": { "openfoodfacts": true, "preciosclaros": true }
 }`
@@ -88,6 +89,7 @@ var esperado105 = flags.Features{
 	PrecioDesactualizadoDias:        30,
 	PendienteCAEAlertaHoras:         24,
 	CertArcaAlertaDias:              30,
+	EfectivoAvisoRetiroCentavos:     0,
 	OfertaMargenMinimoPB:            1500,
 	FuentesCodigos:                  flags.FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true},
 }
@@ -573,5 +575,28 @@ func TestFlags_FuentesCodigos_RF12(t *testing.T) {
 		m["fuentes_codigos"] = map[string]any{"openfoodfacts": true, "preciosclaros": true, "otra": true}
 	})); err == nil {
 		t.Error("una fuente desconocida tiene que cortar la carga")
+	}
+}
+
+// RF-20, 10.5 (propuesta 0135): efectivo_aviso_retiro_centavos es opcional (la PC ya instalada no la tiene: vale 0 =
+// sin aviso), no acepta negativos ni nulos y el repositorio la trae apagada.
+func TestFlags_EfectivoAvisoRetiro_RF20(t *testing.T) {
+	const clave = "efectivo_aviso_retiro_centavos"
+	f, err := flags.Decodificar(mutar(t, func(m map[string]any) { delete(m, clave) }))
+	if err != nil || f.EfectivoAvisoRetiroCentavos != 0 {
+		t.Errorf("sin la clave = %d, %v; quiero 0", f.EfectivoAvisoRetiroCentavos, err)
+	}
+	f, err = flags.Decodificar(mutar(t, func(m map[string]any) { m[clave] = 20_000_000 }))
+	if err != nil || f.EfectivoAvisoRetiroCentavos != 20_000_000 {
+		t.Errorf("con $200.000 = %d, %v", f.EfectivoAvisoRetiroCentavos, err)
+	}
+	for _, v := range []any{-1, nil, json.Number("1.5")} {
+		if _, err := flags.Decodificar(mutar(t, func(m map[string]any) { m[clave] = v })); err == nil {
+			t.Errorf("%v tendría que fallar", v)
+		}
+	}
+	repo, err := flags.Cargar(filepath.Join("..", "..", "..", "..", "config", "features.json"))
+	if err != nil || repo.EfectivoAvisoRetiroCentavos != 0 {
+		t.Errorf("config/features.json = %d, %v; quiero apagado", repo.EfectivoAvisoRetiroCentavos, err)
 	}
 }
