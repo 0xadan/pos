@@ -1054,6 +1054,68 @@ func TestImportarStarPOS_ReconocePorCodigoDeBarras_RF49(t *testing.T) {
 		}
 	})
 
+	t.Run("dos artículos con los códigos de un mismo producto", func(t *testing.T) {
+		e, importar, cafe := preparar(t)
+		if _, err := e.svc.AgregarCodigo(conCaja(t), cafe.ID, "7790000000031", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
+			t.Fatal(err)
+		}
+		r := importar(actualizar, "3000;Café suave;7790000000024;1500.0\n3001;Café fuerte;7790000000031;1700.0\n")
+		if r.Totales.Duplicados != 2 || r.Totales.Actualizados != 0 {
+			t.Fatalf("totales = %+v; quiero 2 duplicados", r.Totales)
+		}
+		const mensaje = "Duplicado: en el POS, este código de barras y el de otra fila son del mismo producto"
+		if d := r.Detalle[0]; d.Mensaje != mensaje {
+			t.Errorf("mensaje = %q; quiero %q", d.Mensaje, mensaje)
+		}
+		if p, _ := e.svc.Producto(conCaja(t), cafe.ID); *p.PrecioVentaCentavos != 100_000 {
+			t.Errorf("precio = %d; quiero 100000", *p.PrecioVentaCentavos)
+		}
+		// El mismo código dos veces es una sola fila repetida: la primera sí actualiza.
+		r = importar(actualizar, "3000;Café suave;7790000000024;1500.0\n3001;Café otro;7790000000024;1700.0\n")
+		if r.Totales.Duplicados != 1 || r.Totales.Actualizados != 1 {
+			t.Errorf("código repetido = %+v; quiero 1 duplicado y 1 actualizado", r.Totales)
+		}
+	})
+
+	t.Run("el código de un pack no es el producto suelto", func(t *testing.T) {
+		e, importar, cafe := preparar(t)
+		if _, err := e.svc.AgregarCodigo(conCaja(t), cafe.ID, "7790000000031",
+			dominio.DatosCodigoBarra{UnidadesPorPack: 6, PrecioPackCentavos: centavos(550_000)}); err != nil {
+			t.Fatal(err)
+		}
+		r := importar(actualizar, "3000;Café;7790000000024;1100.0\n3001;Café x6;7790000000031;6000.0\n")
+		if r.Totales.Actualizados != 1 || r.Totales.Duplicados != 1 {
+			t.Fatalf("totales = %+v; quiero 1 actualizado y 1 duplicado", r.Totales)
+		}
+		if p, _ := e.svc.Producto(conCaja(t), cafe.ID); *p.PrecioVentaCentavos != 110_000 {
+			t.Errorf("precio = %d; quiero 110000", *p.PrecioVentaCentavos)
+		}
+	})
+
+	t.Run("sin columna de número, un producto que tiene su propia fila", func(t *testing.T) {
+		e, _, _ := preparar(t)
+		importar := func(opts dominio.OpcionesImportacion, filas string) dominio.ResumenImportacion {
+			t.Helper()
+			r, err := e.svc.ImportarStarPOS(conCaja(t), []byte("nombre;barra;precio\n"+filas), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}
+		importar(dominio.OpcionesImportacion{}, "Jugo;;1000.0\n")
+		jugo := e.productoPorNombre("Jugo").ID
+		if _, err := e.svc.AgregarCodigo(conCaja(t), jugo, "7790000000031", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
+			t.Fatal(err)
+		}
+		r := importar(actualizar, "Jugo;;1100.0\nJugo pera;7790000000031;1700.0\n")
+		if r.Totales.Actualizados != 1 || r.Totales.Duplicados != 1 {
+			t.Fatalf("totales = %+v; quiero 1 actualizado y 1 duplicado", r.Totales)
+		}
+		if p := e.productoPorNombre("Jugo"); *p.PrecioVentaCentavos != 110_000 {
+			t.Errorf("jugo = %d; quiero 110000", *p.PrecioVentaCentavos)
+		}
+	})
+
 	t.Run("código nuevo de un producto que ya existe", func(t *testing.T) {
 		e, importar, _ := preparar(t)
 		importar(dominio.OpcionesImportacion{}, "5001;Yerba;7790000000031;1000.0\n")
@@ -1140,6 +1202,19 @@ func TestImportarStarPOS_ParaRevisar_RF49(t *testing.T) {
 	if d := r.Detalle[0]; !d.Advertencia || d.Mensaje != "Actualizado: Está en $0: cargale el precio" ||
 		d.ProductoID != e.productoPorNombre("Fideo").ID {
 		t.Errorf("existente en $0 = %+v", d)
+	}
+
+	// Salteando los cargados, lo que en el POS sigue en $0 avisa igual; si ya tiene precio, no.
+	r, err := e.svc.ImportarStarPOS(conCaja(t), []byte(encabezado+"5001;Yerba;7790000000031;0.0;NORMAL;S\n"+
+		"1463;Queso Suelto;;0.0;NORMAL;S\n"), dominio.OpcionesImportacion{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := r.Detalle[0]; !d.Advertencia || d.Mensaje != "Sin cambios: el producto ya existe (Está en $0: cargale el precio)" {
+		t.Errorf("salteado en $0 = %+v", d)
+	}
+	if d := r.Detalle[1]; d.Advertencia {
+		t.Errorf("salteado con precio = %+v; quiero sin aviso", d)
 	}
 
 	// Ya pasado a pesable en el POS, no se vuelve a pedir que lo revisen.

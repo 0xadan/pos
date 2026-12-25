@@ -306,7 +306,7 @@
           </div>
         </div>
         {#if starpos}
-          <Aviso tipo="listo" titulo="Se trajeron {starpos.importados.toLocaleString('es-AR')} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (códigos repetidos, en $0 o que en StarPOS no tenían precio fijo).${memoria.ultima ? '' : ' Para verlos, elegí de nuevo el archivo: van primero en la lista.'}` : undefined} testid="primer-starpos-resultado"
+          <Aviso tipo="listo" titulo="Se trajeron {starpos.importados.toLocaleString('es-AR')} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (no entraron o tienen un aviso).${memoria.ultima ? '' : ' Para verlos, elegí de nuevo el archivo: van primero en la lista.'}` : undefined} testid="primer-starpos-resultado"
             accion={starpos.paraRevisar > 0 && memoria.ultima ? { texto: `Revisar los ${starpos.paraRevisar}`, onclick: revisarStarPOS } : undefined} />
         {/if}
         {#if lista}

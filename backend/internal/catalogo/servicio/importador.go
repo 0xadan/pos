@@ -41,7 +41,7 @@ func (s *Servicio) cargarEstadoImportacion(ctx context.Context, q db.Ejecutor) (
 	if err != nil {
 		return dominio.EstadoCatalogoImportacion{}, err
 	}
-	cods, err := s.repo.ListarCodigosParaImportar(ctx, q)
+	cods, packs, err := s.repo.ListarCodigosParaImportar(ctx, q)
 	if err != nil {
 		return dominio.EstadoCatalogoImportacion{}, err
 	}
@@ -72,6 +72,7 @@ func (s *Servicio) cargarEstadoImportacion(ctx context.Context, q db.Ejecutor) (
 	return dominio.EstadoCatalogoImportacion{
 		Productos:  prods,
 		Codigos:    cods,
+		Packs:      packs,
 		Mapeos:     mapeos,
 		Categorias: catsExistentes,
 	}, nil

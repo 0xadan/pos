@@ -377,6 +377,7 @@ type CategoriaExistente struct {
 type EstadoCatalogoImportacion struct {
 	Productos  []ProductoImportable
 	Codigos    map[string]int64
+	Packs      map[string]bool // códigos de Codigos que son de un pack: el artículo de ese código no es el producto suelto
 	Mapeos     map[string]int64
 	Categorias []CategoriaExistente
 }
@@ -672,6 +673,11 @@ func buscarCategoriaExistente(cats []CategoriaExistente, nombre string) (Categor
 	return CategoriaExistente{}, false
 }
 
+// claveSinReferencia es la clave de importacion_mapeo de una fila de un archivo sin columna de número.
+func claveSinReferencia(barra, nombre string) string {
+	return "sinref:" + barra + "|" + ClaveNombre(nombre)
+}
+
 // PlanificarImportacion aplica de forma pura todas las reglas del importador
 // StarPOS en 2 pasadas, sin escribir en la base de datos.
 func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado EstadoCatalogoImportacion, cfg ConfigImportador) (PlanImportacion, error) {
@@ -758,6 +764,9 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 	pasada1 := make([]infoPasada1, len(archivo.Filas))
 	// Productos que tienen su propia fila (por número o por importacion_mapeo): otra fila con su código no es ese producto.
 	conFilaPropia := map[int64]bool{}
+	// Código con el que se llegó a cada producto sin fila propia, y los que tienen más de uno: no se elige ninguna fila.
+	codigoDe := map[int64]string{}
+	conVariosCodigos := map[int64]bool{}
 	numColsEsperadas := len(archivo.Columnas)
 
 	for i, fila := range archivo.Filas {
@@ -802,6 +811,13 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 				conFilaPropia[p.ID] = true
 			} else if id, ok := estado.Mapeos[inf.refOrig]; ok {
 				conFilaPropia[id] = true
+			} else if id, ok := estado.Mapeos[claveSinReferencia(inf.barraOrig, inf.nombre)]; ok && !opts.PorNombre && !tieneColRef {
+				conFilaPropia[id] = true
+			} else if id, ok := estado.Codigos[inf.barraOrig]; ok && !estado.Packs[inf.barraOrig] {
+				if otro, visto := codigoDe[id]; visto && otro != inf.barraOrig {
+					conVariosCodigos[id] = true
+				}
+				codigoDe[id] = inf.barraOrig
 			}
 		}
 		pasada1[i] = inf
@@ -1159,6 +1175,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		// Búsqueda de producto existente en la base (idempotencia).
 		var existente *ProductoImportable
 		numeroAjeno := false
+		variosCodigos := false
 		if inf.refEsValida {
 			if p, ok := prodPorRef[inf.refOrig]; ok {
 				// Una planilla propia sí puede traer el número que puso el POS: ahí decide el nombre.
@@ -1179,8 +1196,10 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 				}
 			}
 			if existente == nil && barraFinal != "" {
-				if pid, ok := estado.Codigos[barraFinal]; ok && !conFilaPropia[pid] {
-					if p, ok := prodPorID[pid]; ok {
+				if pid, ok := estado.Codigos[barraFinal]; ok && !conFilaPropia[pid] && !estado.Packs[barraFinal] {
+					if conVariosCodigos[pid] {
+						variosCodigos = true
+					} else if p, ok := prodPorID[pid]; ok {
 						existente = &p
 					}
 				}
@@ -1190,7 +1209,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		// Sin columna de referencia, lo que se renumera se reconoce al reimportar por su código y su nombre.
 		claveSinRef := ""
 		if !opts.PorNombre && !tieneColRef {
-			claveSinRef = "sinref:" + inf.barraOrig + "|" + ClaveNombre(nombreVal)
+			claveSinRef = claveSinReferencia(inf.barraOrig, nombreVal)
 			if existente == nil {
 				if pid, ok := estado.Mapeos[claveSinRef]; ok {
 					if p, ok := prodPorID[pid]; ok {
@@ -1221,6 +1240,10 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		if barraFinal != "" {
 			if pidCod, ok := estado.Codigos[barraFinal]; ok {
 				if existente == nil || pidCod != existente.ID {
+					msg := fmt.Sprintf("Duplicado: el código de barras %q ya pertenece a otro producto", barraFinal)
+					if variosCodigos {
+						msg = "Duplicado: en el POS, este código de barras y el de otra fila son del mismo producto"
+					}
 					tot.Duplicados++
 					detalle = append(detalle, DetalleFilaImportacion{
 						Fila:               fila.Numero,
@@ -1233,7 +1256,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 						Marca:              marcaVal,
 						PrecioCentavos:     precioCentavos,
 						CostoCentavos:      costoCentavos,
-						Mensaje:            fmt.Sprintf("Duplicado: el código de barras %q ya pertenece a otro producto", barraFinal),
+						Mensaje:            msg,
 					})
 					continue
 				}
@@ -1244,8 +1267,12 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		if avisoTipo != "" && (existente == nil || existente.Tipo == TipoNormal) {
 			advMsgs = append([]string{avisoTipo}, advMsgs...)
 		}
-		if precioCentavos == 0 && !inf.inactivo &&
-			(existente == nil || actualizarExistentes && existente.Tipo != TipoPrecioLibre) {
+		quedaEnCero := precioCentavos == 0
+		if existente != nil && !actualizarExistentes { // se saltea: queda el precio del POS
+			quedaEnCero = existente.PrecioVentaCentavos != nil && *existente.PrecioVentaCentavos == 0 ||
+				existente.PrecioKgCentavos != nil && *existente.PrecioKgCentavos == 0
+		}
+		if quedaEnCero && !inf.inactivo && (existente == nil || existente.Tipo != TipoPrecioLibre) {
 			advMsgs = append(advMsgs, "Está en $0: cargale el precio")
 		}
 
