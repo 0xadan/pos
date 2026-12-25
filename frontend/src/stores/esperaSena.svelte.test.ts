@@ -66,7 +66,7 @@ describe('espera: qué hace Enter (CP-98)', () => {
     expect(s.objetivo()).toEqual({ tipo: 'ticket', id: 1 })
   })
 
-  it('las flechas pasan de «Este ticket» a los guardados y vuelven; ↑ va al último', async () => {
+  it('las flechas dan la vuelta: ↑ desde «Este ticket» va al último y ↓ vuelve', async () => {
     const { s } = armar({ abierto: venta(9, '14:00') })
     await s.abrir()
     s.moverSeleccion(1)
@@ -76,7 +76,16 @@ describe('espera: qué hace Enter (CP-98)', () => {
     s.moverSeleccion(-1)
     expect(s.objetivo()).toEqual({ tipo: 'ticket', id: 2 })
     s.moverSeleccion(1)
-    expect(s.objetivo()).toEqual({ tipo: 'ticket', id: 2 })
+    expect(s.objetivo()).toEqual({ tipo: 'actual', id: 9 })
+  })
+
+  it('con un solo guardado, ↑ y ↓ dejan marcado «Este ticket»', async () => {
+    const { s } = armar({ abierto: venta(9, '14:00'), listar: async () => ({ tickets: [VIEJO], cantidad: 1 }) })
+    await s.abrir()
+    s.moverSeleccion(-1)
+    expect(s.objetivo()).toEqual({ tipo: 'ticket', id: 1 })
+    s.moverSeleccion(1)
+    expect(s.objetivo()).toEqual({ tipo: 'actual', id: 9 })
   })
 
   it('1 a 9 son las filas de arriba abajo; uno que no existe no da nada', async () => {

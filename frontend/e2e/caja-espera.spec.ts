@@ -624,3 +624,59 @@ test('espera: CP-98 el lector y un Enter apurado no tocan otro ticket', async ({
   expect(posts).toHaveLength(1)
   await page.keyboard.press('Escape')
 })
+
+// RF-02 (propuesta 0138): si no entran los dos, en la lista se corta el nombre del cliente y no la seña.
+test('espera: con un cliente de nombre largo la seña se lee entera', async ({ page }) => {
+  await prepararCajaEspera(page)
+  const nombre = 'María de los Ángeles Fernández'
+  const sena = 'señora de campera roja y perro' // 30 letras
+  const con = (data: unknown) => ({ headers: { Origin: ORIGEN }, data })
+  const alta = await page.request.post('/api/clientes', con({ nombre, telefono: null, doc_nro: null, limite_centavos: 0, saldo_inicial_centavos: 0 }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  const { id } = ((await alta.json()) as { cliente: { id: number } }).cliente
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  expect((await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: id }))).ok()).toBe(true)
+  await page.keyboard.press('q')
+  await page.keyboard.press('Tab')
+  const modal = page.getByRole('dialog', { name: 'Tickets en espera' })
+  await modal.getByTestId('sena-actual').fill(sena)
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+
+  await page.keyboard.press('q')
+  await esperarUltimoMarcado(page)
+  const fila = modal.getByTestId('espera-fila')
+  await expect(fila).toContainText(`${nombre} · ${sena}`)
+  // scrollWidth redondea y no ve un «…» por menos de un píxel: se compara con el ancho del texto suelto.
+  const cortado = (el: Element): boolean => {
+    const suelto = el.cloneNode(true) as HTMLElement
+    suelto.style.cssText = 'position:absolute;width:max-content;max-width:none'
+    el.parentElement!.append(suelto)
+    const falta = suelto.getBoundingClientRect().width - el.getBoundingClientRect().width
+    suelto.remove()
+    return falta > 0.001
+  }
+  const cliente = fila.getByTestId('espera-cliente')
+  const seLee = async (): Promise<void> => {
+    expect(await cliente.evaluate(cortado)).toBe(true)
+    expect((await cliente.boundingBox())!.width).toBeGreaterThanOrEqual(48)
+    expect(await fila.getByTestId('espera-sena').evaluate(cortado)).toBe(false)
+  }
+  await seLee()
+  await page.keyboard.press('Escape')
+
+  // De otro día (la hora lleva la fecha).
+  await page.route('**/api/caja/espera', async (route) => {
+    const r = await route.fetch()
+    const j = (await r.json()) as { tickets: Array<{ fecha_hora: string }> }
+    for (const t of j.tickets) t.fecha_hora = '2026-01-24T22:10:00Z'
+    await route.fulfill({ response: r, json: j })
+  })
+  await page.keyboard.press('q')
+  await esperarUltimoMarcado(page)
+  await expect(fila).toContainText('24/01 19:10')
+  await seLee()
+  await page.keyboard.press('Escape')
+})

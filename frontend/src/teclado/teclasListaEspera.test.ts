@@ -8,8 +8,8 @@ describe('teclas de la lista de espera', () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
 
-  function armar() {
-    const teclas = crearTeclasListaEspera(() => 50)
+  function armar(umbralMs = 50) {
+    const teclas = crearTeclasListaEspera(() => umbralMs)
     const retomar = vi.fn()
     /** Como la caja: mira la tecla y, si es un número, lo anota. Devuelve true si la tecla se traga. */
     const tecla = (key: string, ms: number): boolean => {
@@ -37,6 +37,24 @@ describe('teclas de la lista de espera', () => {
       expect(tecla('Enter', ms + 5), codigo).toBe(true)
       vi.advanceTimersByTime(1000)
       expect(retomar, codigo).not.toHaveBeenCalled()
+    }
+  })
+
+  it('con un umbral configurado más largo, el número espera más que la próxima tecla del lector', () => {
+    for (const [umbral, paso] of [[200, 190], [500, 490]]) {
+      const { tecla, retomar } = armar(umbral)
+      let ms = 1000
+      for (const c of '101') {
+        tecla(c, (ms += paso))
+        vi.advanceTimersByTime(paso)
+      }
+      expect(tecla('Enter', ms + paso), String(umbral)).toBe(true)
+      vi.advanceTimersByTime(2000)
+      expect(retomar, String(umbral)).not.toHaveBeenCalled()
+      // A mano, el número suelto sigue retomando.
+      tecla('2', 9000)
+      vi.advanceTimersByTime(1000)
+      expect(retomar).toHaveBeenCalledExactlyOnceWith('2')
     }
   })
 

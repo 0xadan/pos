@@ -66,7 +66,6 @@ export interface EstadoEspera {
   moverSeleccion(delta: -1 | 1): void
   seleccionar(indice: number): void
   pausar(): Promise<boolean>
-  retomarSeleccionado(): Promise<boolean>
   retomar(id: number): Promise<boolean>
 }
 
@@ -298,13 +297,6 @@ export function crearEstadoEspera(
     }
   }
 
-  async function retomarSeleccionado(): Promise<boolean> {
-    if (estado.seleccion < 0 || estado.seleccion >= estado.tickets.length) return false
-    const elegido = estado.tickets[estado.seleccion]
-    if (elegido === undefined) return false
-    return retomar(elegido.id)
-  }
-
   return {
     get estado() {
       return estado
@@ -352,7 +344,8 @@ export function crearEstadoEspera(
         estado.seleccion = delta === 1 ? 0 : n - 1
         return
       }
-      if (delta === -1 && estado.seleccion === 0 && deps.actual() !== null) {
+      // Y a la inversa: ↑ en el primero o ↓ en el último vuelven a «Este ticket».
+      if (deps.actual() !== null && estado.seleccion === (delta === 1 ? n - 1 : 0)) {
         estado.elegida = 'actual'
         return
       }
@@ -415,7 +408,6 @@ export function crearEstadoEspera(
     guardarSenaActual,
 
     pausar,
-    retomarSeleccionado,
     retomar,
   }
 }

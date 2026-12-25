@@ -172,7 +172,16 @@
               <span class="w-5.5 shrink-0"></span>
             {/if}
             <div class="min-w-0 flex-1">
-              <p class="m-0 truncate text-texto font-bold">{formatearHoraEspera(t.fechaHora)} · {quienEspera(t)}</p>
+              {#if t.cliente && t.sena}
+                <!-- Si no entran los dos se corta el nombre: la seña es lo que sirve para reconocer el ticket. Un nombre corto no se corta. -->
+                <p class="m-0 grid w-fit max-w-full text-texto font-bold whitespace-pre {t.cliente.nombre.length > 6 ? 'grid-cols-[max-content_minmax(3rem,1fr)_auto]' : 'grid-cols-[max-content_max-content_auto]'}">
+                  <span>{`${formatearHoraEspera(t.fechaHora)} · `}</span>
+                  <span class="overflow-hidden text-ellipsis" data-testid="espera-cliente">{t.cliente.nombre}</span>
+                  <span class="overflow-hidden text-ellipsis" data-testid="espera-sena">{` · ${t.sena}`}</span>
+                </p>
+              {:else}
+                <p class="m-0 truncate text-texto font-bold">{formatearHoraEspera(t.fechaHora)} · {quienEspera(t)}</p>
+              {/if}
               <p class="m-0 truncate text-detalle text-tinta-suave tabular-nums">{detalleEspera(t.items)}</p>
             </div>
             <b class="min-w-24 shrink-0 text-right text-panel tabular-nums" data-testid="espera-importe">{formatearPantalla(t.totalFinalCentavos)}</b>
