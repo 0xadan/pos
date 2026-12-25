@@ -919,8 +919,19 @@ JSON
 	vid_a="$(sembrar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA")"
 
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base_a/dist"
+	# Auditoría 2026-12-25, M180: los comandos instalados son de una versión vieja y se corre el propio actualizar.sh viejo.
+	local f
+	for f in actualizar.sh restaurar.sh volver-atras.sh mint/comun.sh; do
+		echo "# versión vieja" >>"$POS_DIR_OPT/scripts/$f"
+	done
 	POS_ROLLBACK_TIMEOUT_SEG=5 correr_pty 30 "$base_a/act.log" "$pasos_act" -- \
-		bash "$RAIZ/scripts/actualizar.sh" "$base_a/dist/pos-0.2.0.tar.gz"
+		bash "$POS_DIR_OPT/scripts/actualizar.sh" "$base_a/dist/pos-0.2.0.tar.gz"
+	for f in actualizar.sh restaurar.sh volver-atras.sh mint/comun.sh; do
+		cmp "$RAIZ/scripts/$f" "$POS_DIR_OPT/scripts/$f" || { echo "actualizar.sh dejó el $f viejo" >&2; return 1; }
+		[[ "$(stat -c '%a' "$POS_DIR_OPT/scripts/$f")" == "755" ]] || { echo "permisos de $f != 755" >&2; return 1; }
+	done
+	[[ -z "$(find "$POS_DIR_OPT/scripts" -name '.nuevo-*')" ]] || { echo "quedaron temporales en scripts" >&2; return 1; }
+	! grep -q 'instalar.sh' "$base_a/act.log" || { echo "pidió reinstalar sin que cambiara pos.service" >&2; return 1; }
 
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$POS_DIR_RELEASES/0.2.0")" ]]
 	esperar_salud "$POS_DIRECCION" "0.2.0"
@@ -972,6 +983,7 @@ ROTO
 	chmod +x "$bin_roto"
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.3.0-rota --binario "$bin_roto" --salida "$base_b/dist"
 
+	echo "# versión vieja" >>"$POS_DIR_OPT/scripts/restaurar.sh"
 	local rc_roto=0
 	set +e
 	POS_ROLLBACK_TIMEOUT_SEG=2 correr_pty 30 "$base_b/act_roto.log" "$pasos_act" -- \
@@ -983,6 +995,8 @@ ROTO
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$POS_DIR_RELEASES/0.1.0")" ]]
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid_b" 113000
+	# M180: si se vuelve a la versión anterior, los comandos instalados no cambian.
+	grep -q '# versión vieja' "$POS_DIR_OPT/scripts/restaurar.sh" || { echo "el rollback cambió los comandos" >&2; return 1; }
 	# T-PC6-17 (A6): el rollback tampoco toca la unidad ni el modo de ARCA.
 	[[ "$(sha256sum "$svc_b")" == "$suma_svc_b" ]] || { echo "el rollback cambió pos.service" >&2; return 1; }
 	grep -qx 'Environment=POS_ARCA=falso' "$svc_b"
@@ -1048,8 +1062,12 @@ JSON
 	vid="$(sembrar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA")"
 
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
+	# M180: el servicio instalado salió de otra plantilla: se avisa, y se sigue avisando hasta reinstalar.
+	echo "# plantilla vieja" >>"$POS_DIR_OPT/scripts/mint/pos.service"
 	POS_ROLLBACK_TIMEOUT_SEG=5 correr_pty 30 "$base/act.log" "$pasos_pin_frase" -- \
 		bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.2.0.tar.gz"
+	grep -q 'pos.service cambió.*scripts/instalar.sh' "$base/act.log" || { echo "no avisó que cambió pos.service" >&2; return 1; }
+	grep -q '# plantilla vieja' "$POS_DIR_OPT/scripts/mint/pos.service" || { echo "pisó la plantilla que se usó al instalar" >&2; return 1; }
 	esperar_salud "$POS_DIRECCION" "0.2.0"
 
 	# Vuelta atrás manual con PIN + frase
