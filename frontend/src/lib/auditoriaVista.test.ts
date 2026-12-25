@@ -61,6 +61,9 @@ describe('rótulos de acción', () => {
   it('RN-21: anular un cobro de cuenta tiene rótulo propio (0122)', () => {
     expect(ROTULOS_ACCION.COBRO_CC_ANULADO).toBe('Cobro de cuenta anulado')
   })
+  it('RF-90 RN-21: cambiar el pedido de una compra tiene rótulo propio (0136)', () => {
+    expect(ROTULOS_ACCION.COMPRA_PEDIDO_CAMBIADO).toBe('Pedido de la compra cambiado')
+  })
   it('el catálogo completo (~45) tiene rótulo propio y sin guiones bajos', () => {
     expect(ROTULOS_ACCION.CUOTAS_DISTINTAS).toBe('Cuotas distintas a las elegidas') // RN-21, T-NUE-131
     expect(Object.keys(ROTULOS_ACCION).length).toBeGreaterThanOrEqual(45)

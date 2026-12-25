@@ -3,6 +3,7 @@
 // Plan de pantalla T-PC6-03, tanda 1.
 import { formatearPantalla } from './dinero'
 import type { PagoPendiente, RenglonComparacion, SituacionPago, SituacionRenglon } from './agendaApi'
+import type { CambioPedidoCompra, PedidoDeCompra } from './comprasApi'
 import { textoCantidad } from './reposicionVista'
 import type { ResumenPedido, TipoReposicion } from './reposicionApi'
 
@@ -118,6 +119,31 @@ function productos(n: number): string {
 /** «Pedido del 16/12 · 2 productos». */
 export function textoOpcionPedido(r: Pick<ResumenPedido, 'enviadoEn' | 'createdAt' | 'cantidadItems'>): string {
   return `Pedido del ${diaMesDeInstante(r.enviadoEn ?? r.createdAt)} · ${productos(r.cantidadItems)}`
+}
+
+/** Id de «Sin pedido» entre las opciones de «Cambiar pedido». */
+export const SIN_PEDIDO = 'ninguno'
+
+/** Opciones de «Cambiar pedido» (RF-90): los enviados sin el de ahora y, si hoy tiene uno, «Sin pedido». */
+export function opcionesCambioPedido(
+  enviados: ReadonlyArray<Pick<ResumenPedido, 'id' | 'enviadoEn' | 'createdAt' | 'cantidadItems'>>,
+  actual: number | null,
+): { id: string; nombre: string; detalle?: string }[] {
+  const otros = enviados.filter((p) => p.id !== actual).map((p) => {
+    const [nombre, detalle] = textoOpcionPedido(p).split(' · ')
+    return { id: String(p.id), nombre, detalle }
+  })
+  return actual === null ? otros : [...otros, { id: SIN_PEDIDO, nombre: 'Sin pedido' }]
+}
+
+/** «Listo. El pedido del 17/12 quedó recibido y el del 10/12 volvió a enviado.» */
+export function textoCambioPedido(r: Pick<CambioPedidoCompra, 'anterior' | 'nuevo'>): string {
+  const del = (p: PedidoDeCompra): string => `del ${diaMesDeInstante(p.enviadoEn)}`
+  const { anterior, nuevo } = r
+  const quedo =
+    nuevo === null ? 'La compra quedó sin pedido' : nuevo.estado === 'RECIBIDO' ? `El pedido ${del(nuevo)} quedó recibido` : `La compra quedó en el pedido ${del(nuevo)}`
+  const volvio = anterior?.reabierto === true ? ` y el ${nuevo === null ? 'pedido ' : ''}${del(anterior)} volvió a enviado` : ''
+  return `Listo. ${quedo}${volvio}.`
 }
 
 /** «Factura A-0001-123 · vence 15/12». */

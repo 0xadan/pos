@@ -8,6 +8,8 @@
 //   - Agenda: #/compras/reposicion/agenda; una tabla por tramo (Vencidos, Vencen hoy, En los próximos 7 días, Más
 //     adelante), filas "agenda-pago" (data-pago=<id>); «Anotar un pago» arriba; «Marcar pagado» y «⋯ › Anular pago» en el
 //     renglón elegido. El pedido nuevo se arma desde la pestaña Pedidos (pedido-crear).
+//   - Cambiar pedido (0136): en el detalle, «Cambiar pedido» (compra-cambiar-pedido) o «Elegir pedido»
+//     (compra-elegir-pedido) abren [data-testid="modal-cambiar-pedido"], con una opción "cambiar-pedido-<id>" por pedido.
 //   - Pagos cerrados: #/compras/reposicion/agenda/cerrados. La cantidad de avisos va en la pestaña «Pagos» y en el menú.
 // Datos por API con nombres únicos: el backend se comparte entre specs.
 import { expect, test, type Page } from '@playwright/test'
@@ -83,7 +85,7 @@ async function pedidoEnviado(page: Page, proveedorId: number, items: Array<[numb
   return id
 }
 
-async function compraAPI(page: Page, proveedorId: number, pedidoId: number | null, lineas: Array<[number, number]>): Promise<void> {
+async function compraAPI(page: Page, proveedorId: number, pedidoId: number | null, lineas: Array<[number, number]>): Promise<number> {
   const r = await page.request.post(
     '/api/compras',
     con({
@@ -97,6 +99,7 @@ async function compraAPI(page: Page, proveedorId: number, pedidoId: number | nul
     }),
   )
   expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { id: number }).id
 }
 
 async function pagoAPI(page: Page, proveedorId: number, concepto: string, vence: string): Promise<number> {
@@ -148,7 +151,7 @@ async function cargarCompraUI(page: Page, proveedor: string, pedidoId: number, n
   await page.getByLabel('Proveedor').selectOption({ label: proveedor })
   const pedido = page.getByTestId('compra-pedido')
   await expect(pedido).toBeEnabled()
-  await expect(pedido.locator(`option[value="${pedidoId}"]`)).toHaveText(/^Pedido del \d{2}\/\d{2}( · 2 productos)?$/)
+  await expect(pedido.locator(`option[value="${pedidoId}"]`)).toHaveText(/^Pedido del \d{2}\/\d{2}( · (1 producto|2 productos))?$/)
   await pedido.selectOption(String(pedidoId))
   const buscar = page.getByLabel('Código o nombre')
   await buscar.focus()
@@ -375,4 +378,126 @@ test('RF-43/HU-14: anular pedido sin compras, 409 pedido_con_compras y «Pedido 
   await expect(page).toHaveURL(/#\/compras\/reposicion\/pedidos\/\d+$/)
   await expect(page.getByRole('heading', { name: `${sin.proveedor} · borrador`, level: 2 })).toBeVisible()
   await expect(page.getByTestId('pedido-item')).toHaveCount(1)
+})
+
+async function capturar(page: Page, nombre: string): Promise<void> {
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/${nombre}.png`, animations: 'disabled' })
+}
+
+const estadoPedido = async (page: Page, id: number): Promise<string> => ((await (await page.request.get(`/api/pedidos/${id}`)).json()) as { estado: string }).estado
+
+// HU-14 «Cambiar el pedido de una compra ya guardada» y CP-97 (RF-90, RN-21, propuesta 0136).
+test('CP-97: cambiar el pedido de una compra rehace las dos comparaciones y no toca costo, stock ni total', async ({ page }) => {
+  test.setTimeout(180_000)
+  await entrar(page)
+  const d = await nuevoProveedorConProductos(page)
+  const viejo = await pedidoEnviado(page, d.proveedorId, [[d.y.id, 12]])
+  const nuevo = await pedidoEnviado(page, d.proveedorId, [[d.y.id, 12]])
+  await ir(page, '/#/compras')
+  await cargarCompraUI(page, d.proveedor, viejo, d.yerba, '12', '3300')
+  await expect(page.getByTestId('compra-pedido-estado')).toHaveText('Recibido')
+  await expect(page.getByTestId('compra-guardada-aviso')).toContainText('El pedido llegó completo')
+  const compraId = Number(new URL(page.url()).hash.split('/').at(-1))
+  const foto = async () => {
+    const c = (await (await page.request.get(`/api/compras/${compraId}`)).json()) as Record<string, unknown>
+    return { compra: { ...c, pedido_id: null }, producto: await productoAPI(page, d.y.id) }
+  }
+  const antes = await foto()
+  await capturar(page, 'detalle-con-pedido')
+
+  // Con el teclado: el foco entra en la primera opción, espacio la elige, Tab llega a «Guardar» y Enter confirma.
+  const modal = page.getByTestId('modal-cambiar-pedido')
+  const guardar = modal.getByTestId('cambiar-pedido-guardar')
+  await page.getByTestId('compra-cambiar-pedido').focus()
+  await page.keyboard.press('Enter')
+  await expect(modal.getByRole('heading', { name: 'Cambiar pedido' })).toBeVisible()
+  await expect(modal.getByTestId('cambiar-pedido-ahora')).toHaveText(/^Pedido del \d{2}\/\d{2} · 1 producto$/)
+  await expect(modal.getByTestId(`cambiar-pedido-${nuevo}`)).toBeVisible()
+  await expect(modal.getByTestId(`cambiar-pedido-${viejo}`)).toHaveCount(0)
+  await expect(guardar).toBeDisabled()
+  await expect(modal.getByTestId(`cambiar-pedido-${nuevo}`)).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(guardar).toBeEnabled()
+  await capturar(page, 'ventana-cambiar')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(guardar).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+
+  await expect(page.getByTestId('compra-pedido-cambiado')).toContainText(/Listo\. El pedido del \d{2}\/\d{2} quedó recibido y el del \d{2}\/\d{2} volvió a enviado\./)
+  await expect(page.getByTestId('compra-guardada-aviso')).toHaveCount(0)
+  await expect(page.getByTestId('compra-pedido-estado')).toHaveText('Recibido')
+  await expect(page.getByTestId('compra-cambiar-pedido')).toBeFocused()
+  expect([await estadoPedido(page, viejo), await estadoPedido(page, nuevo)]).toEqual(['ENVIADO', 'RECIBIDO'])
+  expect(await foto()).toEqual(antes)
+  await capturar(page, 'detalle-cambiado')
+
+  // «Sin pedido», y de vuelta desde «Elegir pedido».
+  await page.getByTestId('compra-cambiar-pedido').click()
+  await modal.getByTestId('cambiar-pedido-ninguno').check()
+  await guardar.click()
+  await expect(page.getByTestId('compra-pedido-cambiado')).toContainText('Listo. La compra quedó sin pedido y el pedido del')
+  await expect(page.getByTestId('compra-sin-pedido')).toContainText('Sin pedido')
+  await expect(page.getByTestId('compra-detalle-linea')).toHaveCount(1)
+  await capturar(page, 'detalle-sin-pedido')
+  await page.getByTestId('compra-elegir-pedido').click()
+  await expect(modal.getByRole('heading', { name: 'Elegir pedido' })).toBeVisible()
+  await expect(modal.getByTestId('cambiar-pedido-ahora')).toHaveText('Sin pedido')
+  await expect(modal.getByTestId('cambiar-pedido-ninguno')).toHaveCount(0)
+  // Se cerró mientras elegías: lo dice, y la lista se vuelve a pedir sin ese pedido.
+  await modal.getByTestId(`cambiar-pedido-${viejo}`).check()
+  expect((await page.request.post(`/api/pedidos/${viejo}/anular`, con({}))).status()).toBe(200)
+  await guardar.click()
+  await expect(modal.getByTestId('cambiar-pedido-error')).toContainText('Ese pedido ya está cerrado.')
+  await expect(modal.getByTestId(`cambiar-pedido-${viejo}`)).toHaveCount(0)
+  await expect(guardar).toBeDisabled()
+  await modal.getByTestId(`cambiar-pedido-${nuevo}`).check()
+  await guardar.click()
+  await expect(page.getByTestId('compra-pedido-estado')).toHaveText('Recibido')
+  expect(await foto()).toEqual(antes)
+
+  // La comparación del pedido muestra la compra que ahora es suya.
+  await ir(page, `/#/compras/reposicion/pedidos/${nuevo}`)
+  await expect(page.getByTestId('pedido-compra')).toHaveCount(1)
+
+  // Auditoría: un renglón por cambio, con el pedido de antes y el nuevo.
+  await ir(page, '/#/informes/control/auditoria')
+  const fila = page.getByRole('row').filter({ hasText: d.proveedor }).filter({ hasText: 'Pedido de la compra cambiado' })
+  await expect(fila).toHaveCount(3)
+  await expect(fila.first()).toContainText(/Sin pedido → Pedido del \d{2}\/\d{2}/)
+  await capturar(page, 'auditoria')
+})
+
+test('CP-97: sin otros pedidos enviados solo queda «Sin pedido»; una compra anulada no ofrece el cambio', async ({ page }) => {
+  await entrar(page)
+  const d = await nuevoProveedorConProductos(page)
+  const suelta = await compraAPI(page, d.proveedorId, null, [[d.y.id, 6]])
+  await ir(page, `/#/compras/${suelta}`)
+  const modal = page.getByTestId('modal-cambiar-pedido')
+  await page.getByTestId('compra-elegir-pedido').click()
+  await expect(modal.getByTestId('cambiar-pedido-sin-otros')).toHaveText('No hay otros pedidos enviados de este proveedor.')
+  await expect(modal.getByRole('radio')).toHaveCount(0)
+  await expect(modal.getByTestId('cambiar-pedido-guardar')).toBeDisabled()
+  await capturar(page, 'ventana-sin-otros')
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('compra-elegir-pedido')).toBeFocused()
+
+  const pedido = await pedidoEnviado(page, d.proveedorId, [[d.y.id, 36], [d.a.id, 12]])
+  const conPedido = await compraAPI(page, d.proveedorId, pedido, [[d.y.id, 30]])
+  await ir(page, `/#/compras/${conPedido}`)
+  await page.getByTestId('compra-cambiar-pedido').click()
+  await expect(modal.getByTestId('cambiar-pedido-sin-otros')).toBeVisible()
+  await expect(modal.getByRole('radio')).toHaveCount(1)
+  await capturar(page, 'ventana-solo-sin-pedido')
+  await modal.getByTestId('cambiar-pedido-cancelar').click()
+
+  for (const id of [suelta, conPedido]) {
+    expect((await page.request.post(`/api/compras/${id}/anular`, con({}))).status()).toBe(200)
+    await ir(page, `/#/compras/${id}`)
+    await expect(page.getByTestId('compra-anulada')).toBeVisible()
+    await expect(page.getByTestId('compra-cambiar-pedido')).toHaveCount(0)
+    await expect(page.getByTestId('compra-elegir-pedido')).toHaveCount(0)
+  }
 })

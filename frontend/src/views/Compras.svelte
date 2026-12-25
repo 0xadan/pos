@@ -123,7 +123,7 @@
 
 {#if compraId !== null}
   {#key compraId}
-    <DetalleCompra id={compraId} {comprasApi} {proveedores} {productosApi} {agendaApi} />
+    <DetalleCompra id={compraId} {comprasApi} {proveedores} {productosApi} {agendaApi} {reposicionApi} />
   {/key}
 {:else if pestana === 'compras'}
   <ListaCompras {comprasApi} {proveedores} {agendaApi} {reposicionApi} />

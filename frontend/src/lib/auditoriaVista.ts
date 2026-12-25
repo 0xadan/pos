@@ -43,6 +43,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   PRECIO_PACK_CAMBIADO: 'Cambio de precio del pack',
   COMPRA_ANULADA: 'Compra anulada',
   COMPRA_CARGADA: 'Compra cargada',
+  COMPRA_PEDIDO_CAMBIADO: 'Pedido de la compra cambiado',
   PRODUCTO_DADO_DE_BAJA: 'Producto dado de baja',
   AJUSTE_STOCK: 'Stock ajustado',
   CUENTA_COBRO_CONECTADA: 'Cuenta de cobro conectada',
