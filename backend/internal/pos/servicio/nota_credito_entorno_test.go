@@ -70,6 +70,7 @@ type entornoNC struct {
 	pin     *pinGancho
 	cuenta2 int64 // segunda cuenta de transferencia, del mismo CUIT
 	prods   map[string]string
+	frepo   *fiscalsqlite.Repositorio // con la clave que sabe abrir los certificados
 }
 
 // nuevoEntornoNC arma todo; conPolitica = false deja el cobro sin política de facturación (VentaConfirmada sin «politica»).
@@ -94,6 +95,7 @@ func nuevoEntornoNC(t *testing.T, conPolitica bool) *entornoNC {
 		t.Fatal(err)
 	}
 	repo := fiscalsqlite.NuevoRepositorio(e.base, cif)
+	e.frepo = repo
 	par, err := certprueba.Generar(cuitPruebaA, e.reloj.Ahora().AddDate(0, 0, 200))
 	if err != nil {
 		t.Fatal(err)

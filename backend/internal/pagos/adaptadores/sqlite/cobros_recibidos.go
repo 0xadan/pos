@@ -17,7 +17,7 @@ import (
 )
 
 // columnasCobroRecibido: el filtro de Descartado (que nunca tiene CAE) no cambia el resultado; deja usar el índice
-// parcial comprobante_fiscal_pago en vez de recorrer todos los comprobantes por cada cobro.
+// comprobante_fiscal_pago_id en vez de recorrer todos los comprobantes por cada cobro.
 const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_externo, cr.monto_centavos,
 	cr.fecha_pago, cr.tipo, cr.estado, cr.pago_id, cr.e2e_fin, cr.created_at,
 	(SELECT v.numero_ticket FROM pago p JOIN venta v ON v.id = p.venta_id WHERE p.id = cr.pago_id),
@@ -663,6 +663,19 @@ func (r *Repositorio) cobrosYaFacturados(ctx context.Context, q db.Ejecutor, p d
 		out = append(out, c)
 	}
 	return out, filas.Err()
+}
+
+// PagoPorElegir: ver servicio.PagoPorElegir.
+func (r *Repositorio) PagoPorElegir(ctx context.Context, q db.Ejecutor, pagoID int64, v dominio.VentanaVinculo) (bool, error) {
+	pagos, err := pagosDigitalesAMano(ctx, q, "p.id = ?", pagoID)
+	if err != nil || len(pagos) == 0 {
+		return false, err
+	}
+	if pagos[0].Esperando {
+		return true, nil
+	}
+	cobros, err := r.cobrosYaFacturados(ctx, q, pagos[0], v)
+	return len(cobros) > 0, err
 }
 
 const transferenciaSinResolver = "p.id IN (SELECT t.pago_id FROM transferencia_a_elegir t WHERE t.ninguna_en IS NULL)"
