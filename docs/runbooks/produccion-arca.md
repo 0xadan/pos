@@ -13,12 +13,30 @@ Convención: `<CARPETA_PRIVADA>` es una carpeta de tu PC fuera de `/tmp` y de `/
 - **La PC del local no se bloquea sola.** Prendela, dejá que la caja se abra y no la toques por **media hora**. La caja tiene que seguir a la vista, sin pantalla negra ni pedido de contraseña, y al tocar una tecla tiene que responder. El usuario de caja no tiene contraseña: si se bloquea, hay que reiniciar la PC. Si pasa, no abras el local así: en una terminal del usuario de caja corré `/opt/pos/scripts/mint/configurar-escritorio.sh`, `xfconf-query -c xfce4-screensaver -lv` y `xfconf-query -c xfce4-power-manager -lv`, y anotá lo que muestran (`/saver/enabled`, `/lock/enabled` y `dpms-enabled` tienen que estar en `false`).
 - **El escritorio no se queda con las teclas (CP-46).** Con la caja abierta apretá `Alt+F4`, `Alt+Tab`, la tecla Windows y `Ctrl+Alt+Supr`: no tiene que cerrarse nada ni abrirse ningún menú. Reiniciá la PC y probalo otra vez. Si algo se abre, en una terminal del usuario de caja corré `xfconf-query -c xfce4-keyboard-shortcuts -lv` y anotá lo que muestra (en `/commands/custom` y `/xfwm4/custom` solo tiene que quedar `override`).
 
+## 0. Antes de practicar: guardá una copia
+Practicar deja ventas de prueba en la base, y **alcanza con una sola venta por transferencia, QR o tarjeta para que esa base ya no pueda pasar a producción**, aunque no hayas cargado ningún certificado ni punto de venta. No hay forma de llevar los productos y los clientes de una base a otra: lo que se recupera es la copia entera. Por eso, en este orden:
+
+1. Instalá con el modo de prueba (Enter en la pregunta de ARCA).
+2. Traé los productos de StarPOS y acomodalos: precios, categorías, pesables. Cargá los clientes con lo que ya debían («Ya debía (saldo inicial)») y la configuración del local. Todavía no vendas nada, ni conectes Mercado Pago ni prendas «Ver los cobros que entran sin venta»: un cobro que entra también ata la base.
+3. Con la caja cerrada, en Configuración › Copias de seguridad cargá la contraseña de las copias (anotala) y tocá «Hacer una copia ahora». Anotá el día y la hora.
+4. Pasá esa copia a un pendrive con otro nombre. La pantalla muestra solo las últimas 10 copias, y cada cierre de turno suma una:
+   ```bash
+   sudo sh -c 'cp "$(ls -t /var/lib/pos/backups/*.posbkp | head -1)" "<PENDRIVE>/antes-de-practicar.posbkp"'
+   ```
+5. Recién ahora practicá. Conviene hacerlo **solo en efectivo y sin «C»**: eso no ata la base. **Lo que cambies desde acá se pierde al volver a la copia**: anotá en papel los precios, productos y clientes que corrijas.
+
+**Para empezar en serio, volvé a esa copia**, aunque hayas practicado solo en efectivo (si no, quedan las ventas, el stock y los fiados de práctica):
+
+1. Cerrá la caja. En Configuración › Copias de seguridad tocá «Recuperar» en la copia del día y la hora que anotaste. Si ya no está en la lista, desde la carpeta del paquete: `sudo scripts/restaurar.sh "<PENDRIVE>/antes-de-practicar.posbkp"`.
+2. Cargá lo que anotaste en papel.
+3. Seguí con el paso 1. No vendas nada hasta terminar el paso 2.
+
 ## 1. Base limpia (obligatoria)
 La base del local no puede tener **ningún comprobante de homologación**. El tope anual suma por CUIT sin mirar el punto de venta (RF-11, RN-02), así que un CAE de homologación contaría como facturado en producción y podría reimprimirse. **No hay alternativa**: no sirve cambiar el PV ni «limpiar a mano».
 
 **El POS lo frena solo** (T-PC6-16, ADR 0066): la base recuerda con qué `POS_ARCA` se emitió su primer comprobante. Si la base tiene comprobantes o eventos de facturación sin procesar de `homologacion` o `falso` (o de una versión anterior, que no lo recordaba) y arrancás con `POS_ARCA=produccion`, el servicio **no arranca** y el registro dice `no arranca` con el motivo. Al revés también: una base de producción no arranca con `homologacion` ni `falso`. Mientras la base no tenga ningún comprobante ni evento de facturación pendiente, arranca con cualquier modo. Igual hacé los chequeos de abajo antes de cargar el certificado: el freno es la última red, no reemplaza este paso.
 
-Límite del freno: mira comprobantes, eventos de facturación, cobros recibidos pendientes (`Recibido`, `ARevisar`) e intentos de cobro abiertos. Ventas en efectivo o fiados de prueba sin facturar, y cobros recibidos marcados «No es venta», no lo disparan, y en producción se podrían facturar a mano (`C`, `Alt+W`, «Facturar»). Por eso la recomendación sigue siendo una **instalación nueva**.
+Límite del freno: mira comprobantes, eventos de facturación, cobros recibidos pendientes (`Recibido`, `ARevisar`) e intentos de cobro abiertos. Ventas en efectivo o fiados de prueba sin facturar, y cobros recibidos marcados «No es venta», no lo disparan, y en producción se podrían facturar a mano (`C`, `Alt+W`, «Facturar»). Por eso la recomendación es una **instalación nueva** o la copia hecha antes de practicar (paso 0).
 
 Chequeos de solo lectura (con el POS detenido o con una copia de la base). Los tres tienen que dar **`0`**:
 ```bash
@@ -29,8 +47,8 @@ sqlite3 -readonly /var/lib/pos/pos.db "SELECT (SELECT COUNT(*) FROM cobro_recibi
 - El primero cuenta comprobantes fiscales. El segundo cuenta eventos de facturación sin procesar (`PENDIENTE`, `EN_PROCESO` o `ERROR`), incluidos los de cobros recibidos (un cobro pasa a `AFacturar` en la misma transacción que crea su factura, ADR 0047), las ventas confirmadas que todavía no repartieron su facturación (`VentaConfirmada`) y las emisiones pedidas (`ComprobanteEmisionPedida`). El tercero cuenta cobros recibidos sin resolver y cobros abiertos en la caja. Los tres juntos son la misma cuenta que hace el POS al arrancar.
 - Si cualquiera da otro número, **no se pasa a producción**: tratá la base como una con comprobantes de homologación (abajo).
 - Si hay comprobantes de homologación, dejá la base de lado y elegí una de estas opciones:
-  - **Instalación nueva**: una carpeta `/var/lib/pos` vacía, con la configuración del local cargada de nuevo.
-  - **Backup previo a toda prueba fiscal**: restauralo desde Configuración (RF-74) y volvé a correr los chequeos hasta que den `0`.
+  - **Instalación nueva**: una carpeta `/var/lib/pos` vacía, con la configuración del local cargada de nuevo. Se pierde todo lo acomodado: StarPOS se vuelve a importar como la primera vez.
+  - **Copia anterior a toda prueba** (la del paso 0; conserva productos, clientes y configuración): restaurala desde Configuración (RF-74) y volvé a correr los chequeos hasta que den `0`.
 - El subcomando `pos-server homologacion` **no escribe** en la base del local, pero la caja con `POS_ARCA=homologacion` sí. Por eso el chequeo es obligatorio aunque el subcomando haya corrido en una carpeta aparte.
 
 ## 2. Fijar `POS_ARCA=produccion`
@@ -44,7 +62,7 @@ sqlite3 -readonly /var/lib/pos/pos.db "SELECT (SELECT COUNT(*) FROM cobro_recibi
 ## 3. Certificado y punto de venta, por cada CUIT emisor
 El POS factura con el CUIT de cada cuenta de cobro (RN-16). **Repetí los pasos 3.1 a 3.5 por cada CUIT emisor activo**: cada CUIT tiene su certificado, su delegación de `wsfe` y su punto de venta exclusivo.
 
-**Hasta cargar el certificado y el punto de venta, practicá solo en efectivo y sin «C».** Con la base ya en producción, una venta de práctica por transferencia, QR o tarjeta queda esperando y sale como factura real apenas se cargan esos datos. No se arregla devolviéndola: la devolución se frena mientras falte el punto de venta o la factura esté en trámite. Si querés practicar con todos los medios, hacé antes una copia de la base y restaurala al terminar.
+**Hasta cargar el certificado y el punto de venta, practicá solo en efectivo y sin «C».** Con la base ya en producción, una venta de práctica por transferencia, QR o tarjeta queda esperando y sale como factura real apenas se cargan esos datos. No se arregla devolviéndola: la devolución se frena mientras falte el punto de venta o la factura esté en trámite. Si querés practicar con todos los medios, hacé antes una copia de la base y restaurala al terminar (paso 0).
 
 Al guardar el punto de venta o el certificado, el POS avisa «Van a salir N facturas atrasadas por $X» con la lista. Si alguna es de práctica, tocá «Volver» y no sigas. Si son todas ventas reales, confirmá con el PIN.
 

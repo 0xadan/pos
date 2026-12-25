@@ -12,6 +12,7 @@ La única lista, en este orden. No pases al paso siguiente si el anterior no sal
   - El QR impreso se mira en el paso 3.
 - [ ] **2. Base limpia y certificados de producción.** `docs/runbooks/produccion-arca.md`, desde «Antes de empezar» hasta el paso 4 inclusive.
   - Va con una instalación nueva en la PC del local: ni un comprobante de prueba en la base.
+  - **¿Querés practicar antes?** Primero traé y acomodá los productos, cargá los clientes y hacé una copia; recién ahí practicá, mejor solo en efectivo. Para empezar en serio, recuperá esa copia. Una sola venta de práctica por transferencia ya no deja pasar esa base a producción. Son los pasos del punto 0 del runbook.
   - Por cada CUIT que cobra: certificado, punto de venta exclusivo del sistema y tope del Monotributo.
 - [ ] **3. La PC del local: diagnóstico, ticket, cajón y factura con QR.**
   - `sudo -u pos /opt/pos/current/pos-server diagnostico`: ningún renglón con ❌. Los ⚠ se leen y se anotan.
