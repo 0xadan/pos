@@ -129,6 +129,7 @@ type entornoCobros struct {
 	cfg      atomic.Pointer[dominio.ConfigCobrosRecibidos]
 	cuentaMP int64
 	manualID int64
+	usu      *usuarios.Servicio
 }
 
 func nuevoEntornoCobros(t *testing.T) *entornoCobros {
@@ -166,6 +167,7 @@ func nuevoEntornoCobros(t *testing.T) *entornoCobros {
 		mpPagos:  &pagosMPEspia{},
 		avisador: &avisadorCobrosEspia{},
 		limite:   servicio.NuevoControlLimiteMP(),
+		usu:      usu,
 	}
 	porDefecto := dominio.ConfigCobrosRecibidosPorDefecto()
 	e.cfg.Store(&porDefecto)

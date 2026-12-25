@@ -404,12 +404,13 @@ func TestCierreZ_AnotadoDespuesDelCierre(t *testing.T) {
 	e.sinClavesAjenas()
 	e.pagoAnotado(900, "QR", e.manualID, 400_000, 1, nil, e.reloj.Ahora())
 	e.procesar()
-	if e.cbtes(cobro) != 0 || e.estadoCobro(cobro) != "ARevisar" {
-		t.Fatalf("comprobantes %d, estado %s", e.cbtes(cobro), e.estadoCobro(cobro))
+	if e.cbtes(cobro) != 0 || e.estadoCobro(cobro) != "ARevisar" || e.motivo(cobro) != dominio.MotivoPagoAnotado {
+		t.Fatalf("comprobantes %d, estado %s, motivo %s", e.cbtes(cobro), e.estadoCobro(cobro), e.motivo(cobro))
 	}
 }
 
-// RN-23.2 RN-23.3 CP-50: en pausa, anterior a la activación, unido a una venta o con la llave apagada no se factura.
+// RN-23.2 RN-23.3 CP-50: en pausa, anterior a la activación o con la llave apagada no se factura (unido a una venta:
+// TestCierreZ_UnidoAUnCobroIntegradoNoSeToca).
 func TestCierreZ_PausaVinculoYLlaveApagada(t *testing.T) {
 	apagar := func(e *entornoCierre) {
 		if _, _, err := e.svc.ConfigurarFacturacionCobros(e.ctx, e.cuentaMP, false, 1, pin); err != nil {
@@ -422,11 +423,6 @@ func TestCierreZ_PausaVinculoYLlaveApagada(t *testing.T) {
 			apagar(e)
 			e.reloj.Avanzar(time.Minute)
 			e.activarFacturacion()
-		},
-		"unido a una venta": func(e *entornoCierre, c int64) {
-			e.sinClavesAjenas()
-			e.pagoAnotado(900, "TRANSFERENCIA", e.cuentaMP, 400_000, 1, nil, e.reloj.Ahora())
-			e.sql(`UPDATE cobro_recibido SET pago_id = 900, estado = 'ARevisar' WHERE id = ?`, c)
 		},
 	} {
 		t.Run(nombre, func(t *testing.T) {

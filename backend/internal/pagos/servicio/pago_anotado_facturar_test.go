@@ -118,7 +118,8 @@ func TestFacturarAMano_PINyCandidatos_RN21(t *testing.T) {
 		t.Fatalf("confirmado = %v con %d pedidos; quiero uno", err, len(pub.eventos))
 	}
 	if n := e.n(`SELECT count(*) FROM log_auditoria WHERE accion = ? AND autorizado_por IS NOT NULL
-		AND json_extract(detalle_json, '$.pago_anotado') = 1 AND json_extract(detalle_json, '$.pagos_posibles[0]') = 1`,
+		AND json_extract(detalle_json, '$.pago_anotado') = 1 AND json_extract(detalle_json, '$.pagos_posibles[0]') = 1
+		AND json_extract(detalle_json, '$.motivos[0]') = 'pago_anotado'`,
 		servicio.AccionCobroFacturadoManual); n != 1 {
 		t.Errorf("auditorías con autorización y candidatos = %d; quiero 1", n)
 	}
