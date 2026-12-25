@@ -1,6 +1,6 @@
 # Propuesta 0134 — Avisar «Sacá el cartel» cuando termina una oferta, y tira de estante para almacén
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto D38 (viene de `docs/ideas.md`, 2026-12-16)
 - Sección del documento maestro: RF-16, 7.2, HU-11, sección 11 (Etiquetas y carteles) y un CP nuevo
 - Decisión técnica: necesita un ADR corto (tabla nueva y cuándo se da por impreso un cartel)
@@ -150,3 +150,7 @@ Aprobarla con las dos partes: el aviso y la tira de almacén. La tira conviene p
 1. ¿El aviso va solo en Hoy, que ves vos, o también en la caja, para el Cajero? Recomendado: solo en Hoy, para empezar.
 2. ¿La hoja A4 cuenta como cartel impreso, aunque solo hayas guardado el PDF? Recomendado: sí; es mejor un aviso de más.
 3. De los otros dibujos, ¿cuál querés después? Recomendado: «Guardar imagen», que es el más chico.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobó la opción recomendada: aviso solo en Hoy; la hoja A4 cuenta como impresa; «Guardar imagen» como próximo dibujo (2026-12-25).

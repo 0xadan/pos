@@ -1,6 +1,6 @@
 # Propuesta 0129 — Botón «Se acabó» para armar el pedido durante el día
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto D21
 - Sección del documento maestro: RF-18, RF-30, 7.2, HU-14, sección 11 (Búsqueda, Reposición) y un CP nuevo
 - Decisión técnica: necesita un ADR corto (tabla nueva y cuándo se va la marca)
@@ -153,3 +153,7 @@ Aprobarla como está, y programarla cuando los pedidos ya se hagan desde el sist
 1. ¿Está bien que la marca venza a los 30 días? Recomendado: sí.
 2. ¿Los cajeros también pueden anotar y quitar, sin PIN? Recomendado: sí; son los que escuchan al cliente, y queda quién fue.
 3. Si ya hay un pedido en borrador, ¿alcanza con que avise, sin agregar solo? Recomendado: sí; el pedido lo arma el Dueño.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobaron las tres opciones recomendadas: vence a los 30 días, cajeros pueden anotar y quitar sin PIN, y con pedido en borrador solo avisa (2026-12-25).

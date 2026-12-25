@@ -1,6 +1,6 @@
 # Propuesta 0133 — Ver los movimientos de stock de un producto
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto D37 (anotado en `docs/ideas.md` desde T-PC6-04)
 - Sección del documento maestro: RF-19, RN-21, HU-14, sección 11 (Productos) y un CP nuevo
 - Decisión técnica: alcanza con ampliar el ADR 0071 (hoy dice que el ajuste no va a Auditoría)
@@ -123,3 +123,7 @@ Aprobarla, y programarla después de I51 y antes de prender el control de stock.
 1. ¿El ajuste a mano pide el PIN cada vez? Recomendado: no. Ya hay que haber entrado como Dueño con el PIN, y pedirlo de nuevo haría muy lento un recuento.
 2. ¿El ajuste a mano queda en Auditoría? Recomendado: sí. No demora nada y junta en un solo lugar las correcciones de todos los productos.
 3. ¿Los movimientos los ve solo el Dueño? Recomendado: sí, igual que el historial de costos.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobaron las tres opciones recomendadas: el ajuste sin PIN por cada vez y en Auditoría, y los movimientos solo para el Dueño (2026-12-25).

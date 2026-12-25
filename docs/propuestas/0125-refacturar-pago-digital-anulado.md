@@ -1,6 +1,6 @@
 # Propuesta 0125 — Volver a facturar un pago digital cuya factura se anuló
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto I32, segunda parte (el Dueño aprobó trabajarlo; falta aprobar este texto)
 - Requisitos: RF-38, RF-89, RN-04, RN-21, HU-08, secciones 7.2 y 7.4 y un CP nuevo
 - Decisión técnica: ADR a reservar al programarla (amplía el ADR 0109 y cambia el punto 4 del ADR 0056)
@@ -151,3 +151,7 @@ Aprobarla como está: solo ventas, solo facturas anuladas enteras, con PIN y pud
 1. ¿Se puede cambiar a nombre de quién sale la factura nueva? Recomendado: sí.
 2. ¿La conciliación del mes tiene que mostrar las ventas con la factura anulada y sin rehacer? Recomendado: sí. Hoy está decidido que no.
 3. ¿Alcanza con las ventas, dejando los cobros de cuenta para otra propuesta? Recomendado: sí.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobaron las tres opciones recomendadas: el cambio de receptor, la conciliación con la factura anulada y sin rehacer, y solo ventas (2026-12-25).

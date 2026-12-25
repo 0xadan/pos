@@ -1,6 +1,6 @@
 # Propuesta 0126 — Poner un PIN nuevo con la frase cuando el Dueño lo olvidó
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto I39
 - Sección del documento maestro: RF-26, RNF-04, RN-21, HU-03, sección 13 (puntos 4 y 9) y un CP nuevo
 - Decisión técnica: necesita un ADR nuevo, que completa el ADR 0006 («Un PIN olvidado no tiene recuperación hasta T-PC1-24/26») y el ADR 0063
@@ -146,3 +146,7 @@ Aprobarla como está: por terminal y con la frase. Resuelve los dos casos (PC nu
 ## Queda afuera
 - El PIN olvidado de un cajero: ya lo cambia el Dueño desde Configuración › Usuarios.
 - Recuperar la frase olvidada: no se puede, porque nunca se guarda.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobaron las dos opciones recomendadas: por terminal con la frase, y sin frase no se restablece (2026-12-25).

@@ -1,6 +1,6 @@
 # Propuesta 0123 — Corregir la deuda inicial de un cliente
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto I14
 - Sección del documento maestro: RF-21, RF-86 (reglas), RN-01, RN-21, sección 7.2, HU-07 y un CP nuevo
 - Decisión técnica: necesita un ADR nuevo, que reemplaza en parte el punto 5 del ADR 0016 («solo al crear el cliente»)
@@ -140,3 +140,7 @@ Aprobarla con las dos respuestas recomendadas, y hacerla antes de pasar el cuade
 ## Queda afuera
 - La deuda inicial que se carga **al crear** el cliente sigue como hoy: sin PIN y sin renglón en la auditoría.
 - Perdonar o ajustar compras fiadas: para eso está la devolución.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobaron las dos opciones recomendadas: el saldo a favor con aviso, y los días de la deuda vieja desde que se carga (2026-12-25).

@@ -1,6 +1,6 @@
 # Propuesta 0135 — Aviso de mucho efectivo en el cajón
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto D40
 - Sección del documento maestro: RF-20, HU-18, 10.5, sección 11, matriz 8.2 y un CP nuevo
 - Decisión técnica: no hace falta un ADR nuevo
@@ -160,3 +160,7 @@ Aprobarla con la **opción A** y dejarla apagada al principio. Después de dos o
 ## Queda afuera
 - Sugerir cuánto retirar o llevar una caja fuerte aparte.
 - Avisarte al celular (la fase Android todavía no está).
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobaron las tres opciones recomendadas: aviso solo para el Dueño con su PIN, arranca apagado y vuelve en una hora (2026-12-25).

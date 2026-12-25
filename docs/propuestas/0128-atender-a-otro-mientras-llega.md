@@ -1,6 +1,6 @@
 # Propuesta 0128 — Atender a otro mientras llega la transferencia
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto D1
 - Sección del documento maestro: RF-08, RF-80, CU-01 (Alternativo B), sección 5 (`F3`), HU-03 y un CP nuevo
 - Decisión técnica: ninguna nueva; se apoya en el ADR 0113
@@ -139,3 +139,7 @@ Aprobarla como está. Es la mejora que más tiempo ahorra en la caja, no toca la
 - Lo mismo para el QR y el Point: cancelar esos cobros exige consultar a Mercado Pago, y el cliente paga en el momento.
 - Marcar en la lista de `Q` cuáles tickets esperan una transferencia.
 - Que el aviso reconozca un monto distinto del total o un pago en partes.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobaron las dos opciones recomendadas: `F3` también desde la espera, y «Retomar y cobrar» reemplaza a «Retomar ese ticket» (2026-12-25).

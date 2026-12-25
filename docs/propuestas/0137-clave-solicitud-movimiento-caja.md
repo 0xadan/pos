@@ -1,6 +1,6 @@
 # Propuesta 0137 — Clave por envío en los movimientos de caja
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: T-NUE-111 (punto M6 de la auditoría del 2026-12-25)
 - Sección del documento maestro: 7.2 (`MOVIMIENTO_CAJA`) y lista de unicidad
 - Decisión técnica: ADR 0019, «Clave por envío»
@@ -21,3 +21,7 @@ En 7.2, `MOVIMIENTO_CAJA` termina en `string concepto` y `datetime fecha_hora`. 
 ## Impacto
 
 Migración `movimiento_caja_clave` (0111, salvo que se renumere al integrar). La API de movimientos de caja exige `clave_solicitud`; la pantalla la manda sola. No cambia RF-50, RF-69 ni RN-22.
+
+## Respuesta del Dueño (2026-12-25)
+
+Sin preguntas: se aprobó el texto tal como está (2026-12-25).

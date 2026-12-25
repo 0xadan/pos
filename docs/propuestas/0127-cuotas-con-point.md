@@ -1,6 +1,6 @@
 # Propuesta 0127 — Cuotas con el Point: que se cobren las que se eligieron en la caja
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto I58
 - Sección del documento maestro: RF-53, RN-08, RN-14, RN-21, RN-26, CU-01 (Alternativo A), CU-05, un CP nuevo
 - Decisión técnica: un ADR nuevo al programarla (extiende el 0034)
@@ -142,3 +142,7 @@ Aprobar la **opción A**, con el aviso si las cuotas no coinciden. No prender el
 - Consultar en Mercado Pago el costo de las cuotas o proponer el recargo.
 
 Fuente: documentación de Mercado Pago, «Integrar el procesamiento de pagos» (`https://www.mercadopago.com.ar/developers/es/docs/mp-point/payment-processing`), leída el 2026-12-25.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobó la opción A: el costo de las cuotas lo paga el local y el recargo lo recupera; aviso si las cuotas no coinciden. El Point no se prende hasta la habilitación de Mercado Pago y las pruebas [Persona] (2026-12-25).

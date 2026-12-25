@@ -1,6 +1,6 @@
 # Propuesta 0124 — Un cobro que puede ser el pago de un fiado ya facturado queda A revisar
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto I24 (el Dueño aprobó trabajarlo; falta aprobar este texto)
 - Requisitos: RF-81, RN-23, HU-08 y un CP nuevo
 - Decisión técnica: ADR a reservar al programarla (completa los ADR 0083 y 0114)
@@ -91,3 +91,7 @@ Aprobarla como está: monto exacto y solo fiados ya facturados. Hasta que se pro
 ## Preguntas para el Dueño
 1. ¿Alcanza con el monto exacto o querés que también frene montos parecidos? Recomendado: exacto.
 2. ¿Está bien que el motivo muestre el nombre del cliente que debe, también al Cajero? Recomendado: sí, porque el Cajero anota los pagos y ya ve ese nombre en Cuentas.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobó la opción recomendada: monto exacto y fiados ya facturados; el motivo muestra el nombre del cliente que debe (2026-12-25).

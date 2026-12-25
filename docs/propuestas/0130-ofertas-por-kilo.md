@@ -1,6 +1,6 @@
 # Propuesta 0130 — Ofertas por kilo para fruta, verdura y fiambre
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto D26 (viene de `docs/ideas.md`, T-PC5-01)
 - Sección del documento maestro: RF-14, RF-30, RF-63, RN-06, RN-18, RN-25, 10.4, HU-11, matriz 8.2, dos CP nuevos
 - Decisión técnica: un ADR nuevo al programarla (extiende el 0050, balanza, y las reglas de ofertas que se pisan)
@@ -170,3 +170,7 @@ La balanza de etiquetas todavía no se compró (10.3). ¿Empezamos por la caja y
 - «2 kg por $X», combos con productos por peso y las ideas de combos con pesables o genéricos (`docs/ideas.md`, T-PC5-12).
 - Ofertas en los genéricos de precio libre.
 - Avisar en la caja que una etiqueta se imprimió con el precio viejo: con el importe solo no se puede saber.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobó la opción A (vale la etiqueta) y las dos tareas en orden (2026-12-25).

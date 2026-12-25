@@ -1,6 +1,6 @@
 # Propuesta 0132 — Controlar las comisiones y los lotes de tarjeta
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28), con comisiones y lotes de tarjeta (el Dueño va a cobrar con varias terminales)
 - Detectada en: auditoría del 2026-12-25, punto D33
 - Sección del documento maestro: RF-22, RF-75, RN-21, RN-22, RN-26, 7.2, HU-12, sección 11 (Configuración, Cobros recibidos) y dos CP nuevos
 - Decisión técnica: necesita un ADR (qué se guarda de cada pago y cómo se junta un lote); amplía los ADR 0024 y 0055
@@ -220,3 +220,7 @@ El dibujo se hace después de la aprobación. Todo es solo para el Dueño y se p
 
 ## Recomendación
 Aprobar las dos partes y programarlas por separado. Primero las comisiones, que son chicas y sirven con cualquier cuenta de Mercado Pago. Los lotes, solo si vas a usar una terminal a mano. Al instalar, cargar bien las comisiones: el aviso necesita 10 pagos reales por medio para empezar a comparar.
+
+## Respuesta del Dueño (2026-12-25)
+
+Comisiones: se aprobó con lo recomendado (aviso desde 0,10 puntos de diferencia y 10 pagos). Lotes: el Dueño va a cobrar con varias terminales, no solo con la Point de Mercado Pago; se aprobó entera, con aviso en Hoy a los 3 días. La parte de lotes se aplicó al maestro (2026-12-25).

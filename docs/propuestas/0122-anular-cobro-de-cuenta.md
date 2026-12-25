@@ -1,6 +1,6 @@
 # Propuesta 0122 — Anular un cobro de cuenta mal cargado
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto I13
 - Sección del documento maestro: RF-21, RF-89, RN-01, RN-12, RN-21, RN-22, RN-23, 7.2, HU-07, un CP nuevo, pantallas (Clientes y cuenta corriente), impresos (Cierre X y Z)
 - Decisión técnica: un ADR nuevo al programarla
@@ -195,3 +195,7 @@ El PIN no se pregunta: los permisos de los cajeros son solo para descuentos, caj
 - **Corregir la deuda inicial** de un cliente: es la propuesta 0123.
 - Anular una parte de un cobro.
 - Devolver plata por Mercado Pago o por la terminal desde un cobro de cuenta.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobó la opción recomendada: anular de cualquier fecha, con aviso si el turno ya cerró (2026-12-25).

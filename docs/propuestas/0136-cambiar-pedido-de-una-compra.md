@@ -1,6 +1,6 @@
 # Propuesta 0136 — Cambiar el pedido al que quedó unida una compra
 
-- Estado: propuesta
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
 - Detectada en: auditoría del 2026-12-25, punto D41 (anotado en `docs/ideas.md` desde T-PC6-03)
 - Sección del documento maestro: RF-90, RN-21, sección 7.2, HU-14 y un CP nuevo
 - Decisión técnica: necesita ampliar el ADR 0069 (punto 9, «el vínculo no se cambia después», y punto 10, cierre del pedido)
@@ -152,3 +152,7 @@ Aprobarla con prioridad baja: es un arreglo cómodo y seguro, pero no frena la v
 1. Si el pedido equivocado ya figuraba «Recibido» y se queda con faltantes, ¿vuelve solo a «Enviado»? Recomendado: sí. Si no, no se le puede unir la compra que le corresponde.
 2. Si el pedido nuevo queda completo, ¿pasa solo a «Recibido»? Recomendado: sí, igual que al cargar la compra.
 3. ¿Se hace sin PIN, solo el Dueño y con registro en Auditoría? Recomendado: sí, igual que anular una compra.
+
+## Respuesta del Dueño (2026-12-25)
+
+Se aprobaron las tres opciones recomendadas: el pedido viejo vuelve a «Enviado», el nuevo pasa a «Recibido», y sin PIN con Auditoría (2026-12-25).
