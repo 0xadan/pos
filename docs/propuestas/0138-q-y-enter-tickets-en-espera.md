@@ -23,7 +23,7 @@ Hoy, con un ticket abierto con productos, Q y Enter retoma el último guardado. 
 **Cambio de comportamiento.** Hoy, con un ticket abierto, `Q` y `Enter` retoma el último guardado. Pasa a guardar el ticket abierto; para retomar otro hay que usar una flecha.
 
 ### Seña
-- Texto corto y opcional, hasta 40 caracteres, para reconocer un ticket en espera («campera roja»).
+- Texto corto y opcional, hasta 30 caracteres, para reconocer un ticket en espera («campera roja»).
 - Se escribe en la ventana de `Q`, o al lado de un ticket ya guardado.
 - Nunca frena `Q` y `Enter`: es opcional.
 - En la lista se ve en lugar de «Sin cliente» (o junto al cliente).
@@ -36,7 +36,7 @@ Hoy, con un ticket abierto con productos, Q y Enter retoma el último guardado. 
 ## Cambio en RF-02
 **Texto actual:** «El último renglón quitado del ticket se puede recuperar, con sus descuentos, mientras no se haya cargado nada más ni abierto un cobro.»
 
-**Texto propuesto:** el mismo, y a continuación: «`Q` abre la lista de tickets en espera. Con productos en el ticket abierto, la primera fila es «Este ticket: guardarlo en espera», ya marcada, y `Enter` lo guarda y cierra la ventana. Con el ticket vacío, queda marcado el último guardado y `Enter` lo retoma. Las flechas pasan a otro ticket: `Enter` en él lo retoma y deja el abierto en espera. Los números `1` a `9` retoman directo el ticket de esa fila. `F3` sigue igual. Si se aprieta `Enter` antes de que cargue la lista, no se pierde nada ni actúa sobre otro ticket; una lectura del lector con la ventana abierta no tiene efecto (RN-15). Cada ticket puede tener una seña corta y opcional (hasta 40 caracteres) para reconocerlo en la lista; no frena `Q` y `Enter`, no sale en el ticket impreso y se limpia al vaciar el ticket. Mientras se escribe, `Enter` guarda la seña y el ticket (RN-15).»
+**Texto propuesto:** el mismo, y a continuación: «`Q` abre la lista de tickets en espera. Con productos en el ticket abierto, la primera fila es «Este ticket: guardarlo en espera», ya marcada, y `Enter` lo guarda y cierra la ventana. Con el ticket vacío, queda marcado el último guardado y `Enter` lo retoma. Las flechas pasan a otro ticket: `Enter` en él lo retoma y deja el abierto en espera. Los números `1` a `9` retoman directo el ticket de esa fila. `F3` sigue igual. Si se aprieta `Enter` antes de que cargue la lista, no se pierde nada ni actúa sobre otro ticket; una lectura del lector con la ventana abierta no tiene efecto (RN-15). Cada ticket puede tener una seña corta y opcional (hasta 30 caracteres) para reconocerlo en la lista; no frena `Q` y `Enter`, no sale en el ticket impreso y se limpia al vaciar el ticket. Mientras se escribe, `Enter` guarda la seña; en «Este ticket», guarda además el ticket en espera (RN-15).»
 
 ## Cambio en la sección 5
 **Texto actual:**
@@ -58,7 +58,7 @@ Hoy, con un ticket abierto con productos, Q y Enter retoma el último guardado. 
 **Texto propuesto:** se agrega debajo de `nota`:
 
 ```
-        string sena "hasta 40 letras; texto corto para reconocer un ticket en espera; no sale impreso; se limpia al vaciar el ticket"
+        string sena "hasta 30 letras; texto corto para reconocer un ticket en espera; no sale impreso; se limpia al vaciar el ticket"
 ```
 
 ## Cambio en HU-03
@@ -86,7 +86,7 @@ Hoy, con un ticket abierto con productos, Q y Enter retoma el último guardado. 
 ```
 
 ## Prueba nueva en la sección 8.1
-> | **CP-98** | Q y Enter para guardar y retomar (RF-02) | Ticket con 2 productos; luego ticket vacío con un ticket guardado; lista con flechas; seña de 41 caracteres | `Q` y `Enter` guardan el ticket y cierran; con el vacío retoman el guardado; `↑` y `Enter` retoman el elegido y dejan el abierto en espera; `1` a `9` retoman directo; `Enter` antes de cargar la lista no hace nada; una lectura del lector con la ventana abierta no tiene efecto; la seña se guarda con el ticket, se ve en la lista, no sale impresa y se rechaza con más de 40 caracteres. | Positivo / Borde |
+> | **CP-98** | Q y Enter para guardar y retomar (RF-02) | Ticket con 2 productos; luego ticket vacío con un ticket guardado; lista con flechas; seña de 31 caracteres | `Q` y `Enter` guardan el ticket y cierran; con el vacío retoman el guardado; `↑` y `Enter` retoman el elegido y dejan el abierto en espera; `1` a `9` retoman directo; `Enter` antes de cargar la lista no hace nada; una lectura del lector con la ventana abierta no tiene efecto; la seña se guarda con el ticket, se ve en la lista, no sale impresa y se rechaza con más de 30 caracteres. | Positivo / Borde |
 
 Se suma a la fila OBJ-01 de 8.2.
 
@@ -104,8 +104,8 @@ Se suma a la fila OBJ-01 de 8.2.
 - **Solo `F3` para guardar.** Ya existe, pero no retoma con el mismo gesto.
 
 ## Pregunta para el Dueño (respondida)
-Sí: sumar Q y Enter para guardar y retomar, y la seña (Dueño, 2026-12-25). Los valores que el Dueño no fijó (40 caracteres y el comportamiento de `Enter` dentro del campo de seña) quedan como se escribieron acá, para revisar al programar.
+Sí: sumar Q y Enter para guardar y retomar, y la seña (Dueño, 2026-12-25). Los valores que el Dueño no fijó (30 caracteres y el comportamiento de `Enter` dentro del campo de seña) quedan como se escribieron acá, para revisar al programar.
 
 ## Respuesta del Dueño (2026-12-25)
 
-Se aprobó: sumar Q y Enter para guardar y retomar, y la seña (2026-12-25). Los valores que el Dueño no fijó (40 caracteres y el comportamiento de Enter en el campo de seña) quedan como se escribieron, para revisar al programar.
+Se aprobó: sumar Q y Enter para guardar y retomar, y la seña (2026-12-25). Los valores que el Dueño no fijó (30 caracteres y el comportamiento de Enter en el campo de seña) quedan como se escribieron, para revisar al programar.
