@@ -345,9 +345,10 @@
       return
     }
     if (b === 'otro') {
-      // Otro cobro con los datos del formulario: nunca se repite el anterior.
-      await cobrar()
-      if (error !== null || avisoAFavor) integrado.cerrar()
+      // Otro cobro con los datos del formulario: nunca se repite el anterior. Sin el QR integrado (se cortó internet o se
+      // apagó) vuelve al formulario: anotarlo a mano lo decide el cajero (RF-77).
+      if (conQR) await cobrar()
+      if (!conQR || error !== null || avisoAFavor) integrado.cerrar()
       return
     }
     if (b === 'cancelar') await integrado.cancelar()
@@ -1004,7 +1005,7 @@
       {:else}
         <span class="flex-1"></span>
         <Boton tamano="codigo" sinFoco disabled={enviando} data-testid="cc-integrado-otro-medio" onclick={() => void accionIntegrado('volver')}>Elegir otro medio</Boton>
-        {#if cierreSinCobro(integrado.cobro).deNuevo}
+        {#if conQR && cierreSinCobro(integrado.cobro).deNuevo}
           <Boton variante="principal" tamano="codigo" icono="qr" sinFoco disabled={enviando} data-testid="cc-integrado-de-nuevo" onclick={() => void accionIntegrado('otro')}>Cobrar de nuevo con QR</Boton>
         {/if}
       {/if}

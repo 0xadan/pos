@@ -140,29 +140,31 @@ func TestCobroDeCuentaConQR_OcupaLaCuenta(t *testing.T) {
 	}
 }
 
-// entraTarde deja el cobro de cuenta v pasado a mano y aprobado con ese ID externo, sin anotar.
-func (e *entornoCierre) entraTarde(v contabilidad.VistaCobroCC, idExterno string) {
-	e.t.Helper()
-	e.sql(`UPDATE intento_cobro_cc SET estado = 'Aprobado', tardio = 'PENDIENTE', respuesta_json = json_object('id_externo', ?) WHERE id = ?`, idExterno, v.ID)
-}
-
 // RN-04 RN-12 RN-23: la factura del cobro recibido ya estaba pedida cuando ese mismo pago se aprobó en el cobro de cuenta. El
 // worker vuelve a mirar y no emite.
 func TestCobroDeCuentaConQR_ConLaFacturaYaPedida(t *testing.T) {
 	const monto = 200_000 // otro que el del QR: así lo reconoce solo por su ID
 	for _, c := range []struct {
 		nombre, externo string
+		aMano           bool
 		quiero          int
-	}{{"es el del cobro de cuenta", "mp:101", 0}, {"es otro pago", "mp:999", 1}} {
+	}{{"del cierre", "mp:101", false, 0}, {"del cierre, otro pago", "mp:999", false, 1},
+		{"a mano", "mp:101", true, 0}, {"a mano, otro pago", "mp:999", true, 1}} {
 		t.Run(c.nombre, func(t *testing.T) {
 			e := nuevoEntornoCierre(t)
 			e.conCobroQR()
 			cobro := e.cvu(101, monto)
-			e.cerrar()
-			if e.eventos() != 1 {
-				t.Fatal("el cierre tenía que pedir la factura")
+			if c.aMano {
+				if err := e.svc.FacturarCobroAMano(e.ctx, cobro, false, pin); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				e.cerrar()
+				e.abrirTurno()
 			}
-			e.abrirTurno()
+			if e.eventos() != 1 {
+				t.Fatal("la factura tenía que quedar pedida")
+			}
 			e.tardio(c.externo)
 			e.procesar()
 			if n := e.cbtes(cobro); n != c.quiero {

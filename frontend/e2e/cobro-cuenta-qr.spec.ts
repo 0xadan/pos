@@ -190,6 +190,57 @@ test('cobroCuentaQR_CP91: sin respuesta se pasa a mano y se anota una vez', asyn
   }
 })
 
+// RF-77: terminado sin cobrar y ya sin QR integrado, «Cobrar de nuevo» nunca anota un cobro que nadie pagó. Se simulan las
+// respuestas para no esperar el vencimiento.
+test('cobroCuentaQR_CP90: vencido y sin internet, o con el QR apagado, cobrar de nuevo no anota nada', async ({ page }) => {
+  test.setTimeout(90_000)
+  const a = await preparar(page, 'TEST-qr-vence-nada')
+  let anotados = 0
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith(`/api/clientes/${a.cliente}/pagos`)) anotados++
+  })
+  let apagado = false
+  const ruta = `**/api/clientes/${a.cliente}/cobro-integrado`
+  await page.route(ruta, (r) => {
+    if (r.request().method() !== 'POST') return r.fulfill({ json: { cobro: null } })
+    if (apagado) return r.fulfill({ status: 409, json: { error: { codigo: 'no_disponible', mensaje: 'El cobro con QR está apagado.' } } })
+    return r.fulfill({ status: 201, json: { cobro: {
+      id: 1, cliente_id: a.cliente, cliente_nombre: a.nombre, saldo_centavos: 2_000_000, medio: 'QR', estado: 'Vencido', cuenta_cobro_id: a.cuenta,
+      monto_centavos: 800_000, imprimir: false, vence_en: new Date().toISOString(), mensaje: 'El QR venció. No se cobró nada.', sin_conexion: false,
+      limitado: false, reintento_en: null, revisar_pago: false, pasado_manual: false, tardio: '', pago_id: null, resultado: null,
+    } } })
+  })
+  const enLinea = (si: boolean) => page.evaluate((v) => {
+    window.dispatchEvent(new Event(v ? 'online' : 'offline'))
+  }, si)
+  try {
+    await elegirQR(page, a, 'ficha')
+    const d = dialogoCobroCC(page)
+    const deNuevo = d.getByTestId('cc-integrado-de-nuevo')
+    await d.getByTestId(TESTID_COBRAR_CC).click()
+    await expect(deNuevo).toBeVisible()
+    await enLinea(false)
+    // El corte puede llegar justo antes del toque: se toca igual si todavía está.
+    if (await deNuevo.count() > 0) await deNuevo.click()
+    await page.waitForTimeout(500)
+    expect(anotados).toBe(0)
+    await expect(deNuevo).toHaveCount(0)
+    await expect(d.getByTestId('cc-integrado-otro-medio')).toBeVisible()
+    await enLinea(true)
+    apagado = true
+    await deNuevo.click()
+    // Vuelve al formulario con el motivo: anotarlo a mano es otra decisión.
+    await expect(d).toContainText('El cobro con QR está apagado.')
+    await expect(deNuevo).toHaveCount(0)
+    await expect(d.locator('#cc-monto')).toHaveValue('8.000')
+    expect(anotados).toBe(0)
+    expect(await saldo(page, a.cliente)).toBe(2_000_000)
+  } finally {
+    await page.unroute(ruta)
+    await limpiar(page, a)
+  }
+})
+
 // El falso no paga tarde: se simulan la lista y la respuesta (el servidor lo prueba cobro_integrado_test.go).
 test('cobroCuentaQR_CP91: el pago tardío queda fijo y con PIN se anota en la cuenta', async ({ page }) => {
   const tardio = {
