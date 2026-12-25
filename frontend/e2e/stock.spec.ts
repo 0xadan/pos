@@ -57,13 +57,13 @@ async function categoriaId(page: Page, nombre: string): Promise<number> {
 }
 
 /** Producto NORMAL con código propio (por API). `controla` lo marca (Dueño verificado, sin PIN). */
-async function crearNormal(page: Page, nombre: string, controla: boolean): Promise<Prod> {
+async function crearNormal(page: Page, nombre: string, controla: boolean, extra: object = {}): Promise<Prod> {
   const r = await page.request.post(
     '/api/productos',
     con({
       referencia: null, nombre, marca: null, categoria_id: await categoriaId(page, 'General'), proveedor_id: null, tipo: 'NORMAL',
       codigo_generico: null, plu: null, costo_centavos: 50_000, precio_venta_centavos: 100_000, precio_kg_centavos: null,
-      margen_estimado_pb: null, controla_stock: controla,
+      margen_estimado_pb: null, controla_stock: controla, ...extra,
     }),
   )
   expect(r.status(), await r.text()).toBe(201)
@@ -270,6 +270,21 @@ test('stock: marcar un producto y ajustar su stock; la ficha muestra el nuevo', 
   await expect(modal).toHaveCount(0)
   await expect(fila.getByTestId('stock-valor')).toHaveText('10')
   expect((await leerProducto(page, normal.id)).stock_milesimas).toBe(10_000)
+})
+
+// RF-19, RF-92 (T-NUE-106, M237): «Cambiar» el control de stock de un producto con «costo + IVA» se guarda y no toca el
+// costo ni su IVA. Costo $1.000 + 21 % = $1.210.
+test('stock: marcar un producto con costo + IVA lo guarda sin tocar el costo', async ({ page }) => {
+  await cajaLista(page)
+  const { id } = await crearNormal(page, nombreAzar('Stock IVA'), false, { costo_centavos: 121_000, costo_neto_centavos: 100_000, costo_iva_pb: 2100, costo_otros_impuestos_pb: 0 })
+  await ficha(page, id)
+  await page.getByTestId('stock-cambiar').click()
+  await page.getByTestId('stock-controlar-siempre').click()
+  const resp = page.waitForResponse((x) => new URL(x.url()).pathname === `/api/productos/${id}` && x.request().method() === 'PUT')
+  await page.getByTestId('stock-usar').click()
+  const r = await resp
+  expect(r.status(), await r.text()).toBe(200)
+  expect(await leerProducto(page, id)).toMatchObject({ controla_stock: true, costo_centavos: 121_000, costo_neto_centavos: 100_000, costo_iva_pb: 2100, costo_otros_impuestos_pb: 0 })
 })
 
 // RF-19: el modal ignora el lector (RN-15) y un doble clic manda un solo pedido.

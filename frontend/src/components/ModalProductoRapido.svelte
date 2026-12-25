@@ -21,7 +21,8 @@
   import { formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { crearClienteGruposPrecio, type GrupoConMuestra } from '../lib/gruposPrecioApi'
   import { entradaDeCentavos } from '../lib/modalesDinero'
-  import { margenPorcentaje, precioDesdeMargen } from '../lib/productoRapidoCuenta'
+  import { parsearMargenPb, pbAEntrada } from '../lib/formProducto'
+  import { margenDesdeTexto, margenPb, precioDesdeMargen } from '../lib/productoRapidoCuenta'
   import { crearClienteCostoImpuestos } from '../lib/costoImpuestos'
   import { CODIGO_PRECIO_DISTINTO } from '../lib/gruposPrecioApi'
   import { productoRapidoExtras as extras } from '../stores/productoRapidoExtras.svelte'
@@ -134,6 +135,7 @@
   const costoApi = crearClienteCostoImpuestos(api)
   let finalApi = $state<{ clave: string; centavos: number } | null>(null)
   let margenEscrito = $state<string | null>(null)
+  /** Margen pedido en puntos básicos (12,5 % = 1.250). */
   let margenPedido = $state<number | null>(null)
   let grupos = $state<GrupoConMuestra[]>([])
   const gruposApi = crearClienteGruposPrecio(api)
@@ -155,7 +157,9 @@
     return () => clearTimeout(t)
   })
   const gananciaC = $derived(precioC - costoFinal)
-  const margen = $derived(margenPorcentaje(precioC, costoFinal))
+  // Se muestra en % entero; si el margen pedido lleva un decimal, también con un decimal.
+  const margen = $derived(margenPb(precioC, costoFinal, margenPedido !== null && margenPedido % 100 !== 0 ? 10 : 100))
+  const textoMargen = (pb: number): string => (pb < 0 ? '-' : '') + pbAEntrada(Math.abs(pb))
   const hayCuenta = $derived(costoFinal > 0 && precioC > 0)
   const grupo = $derived(grupos.find((g) => g.id === extras.grupoId) ?? null)
   const precioGrupo = $derived(grupo?.precioVentaCentavos ?? null)
@@ -191,10 +195,10 @@
 
   function alEditarMargen(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
-    const digitos = el.value.replace(/\D/g, '').slice(0, 4)
-    margenEscrito = digitos
-    el.value = digitos
-    margenPedido = digitos === '' ? null : Number(digitos)
+    const escrito = margenDesdeTexto(el.value)
+    margenEscrito = escrito
+    el.value = escrito
+    margenPedido = parsearMargenPb(sinComaFinal(escrito))
     calcularPrecio()
   }
 
@@ -315,8 +319,8 @@
         rotulo="Margen"
         class="flex-1"
         unidad="%"
-        inputmode="numeric"
-        value={margenEscrito ?? (margen === null ? '' : String(margen))}
+        inputmode="decimal"
+        value={margenEscrito ?? (margen === null ? '' : textoMargen(margen))}
         oninput={alEditarMargen}
         onblur={() => (margenEscrito = null)}
       />
@@ -347,7 +351,7 @@
           <b class="tabular-nums">Ganás {formatearPantalla(gananciaC)} por unidad</b>
         {/if}
         <p class="m-0 text-detalle text-tinta-suave">
-          {#if hayCuenta && margenPedido !== null && margen !== null && margen !== margenPedido}Pediste {margenPedido} %; queda {margen} %. {/if}Costo, IVA y margen los
+          {#if hayCuenta && margenPedido !== null && margen !== null && margen !== margenPedido}Pediste {textoMargen(margenPedido)} %; queda {textoMargen(margen)} %. {/if}Costo, IVA y margen los
           ve solo el Dueño.
         </p>
       </div>

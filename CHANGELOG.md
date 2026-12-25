@@ -4,6 +4,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Corregido
+- **El precio de un producto con «costo + IVA» ya no cambia solo** al guardar varias veces seguidas, y la ficha sigue mostrando el costo final y el margen correctos. «Control de stock · Cambiar» ahora se guarda en esos productos (antes daba «El costo no coincide con los impuestos elegidos.»). Al crear o elegir un grupo de precio desde la ficha, el producto no pierde el IVA del costo ni aparece la pregunta de cambiar el costo del grupo si no lo tocaste; si escribiste un costo nuevo, se guarda con sus impuestos y su precio.
+- **Cambiar el costo y guardar enseguida espera el precio calculado:** ya no queda el costo nuevo con el precio viejo. Si el precio no se puede calcular, avisa y no guarda; si lo último que escribiste fue el precio, queda el tuyo.
+- En «Producto nuevo» de la caja, el margen acepta un decimal: 12,5 % se calcula como 12,5 % y no como 125 %.
 - **Al abrir la caja no se pierde nada.** Si apretás F mientras la pantalla todavía carga, el fondo se abre apenas termina; lo que leas con el lector espera y ya no avisa «Abrí la caja» cuando está abierta. Si la carga tarda dice «Cargando la caja…» y, si falla, avisa que hay que reintentar y escanear de nuevo.
 ### Cambiado
 - **«Facturar» explica cada duda** (ticket sin cobrar, cobro abierto en la caja, venta por otro monto, devolución, copia recuperada) y, si la plata se devolvió entera, dice que no se puede. Al anotar a mano una plata que puede estar facturada, «Elegí cuál es» muestra medio, quién pagó, monto, cuenta y si ya tiene factura. El Cierre Z pide solo las facturas que te mostró.
