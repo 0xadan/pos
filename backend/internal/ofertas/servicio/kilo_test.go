@@ -1,6 +1,7 @@
 package servicio_test
 
 import (
+	"strings"
 	"testing"
 
 	"pos/backend/internal/ofertas/dominio"
@@ -27,6 +28,30 @@ func TestOfertaPorKilo_CrearPisoYRitmo(t *testing.T) {
 	r, err := e.svc.RitmoDeOferta(e.ctx, o)
 	if err != nil || r == nil || r.VendiaPorDia != 1003 || r.NecesitaPorDia != 3344 { // 1,003 × 4.000 / 1.200 = 3,3433
 		t.Errorf("ritmo = %+v, %v; quiero 1003 y 3344", r, err)
+	}
+}
+
+// RF-57 RF-73 (propuesta 0130, lámina 0130-2): el mensaje y la imagen de una oferta por kilo de fiambrería dicen los 100 g,
+// como el cartel; en los demás rubros, solo el kilo.
+func TestPublicacion_PorKilo(t *testing.T) {
+	e := nuevoEntorno(t)
+	o := e.crear(e.cheddarA(1_000_000))
+	p, err := e.svc.Publicacion(e.ctx, o.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.TextoPropuesto, " a $10.000 el kilo\n") || p.Precio100Centavos != 0 {
+		t.Errorf("almacén: %q, %d", p.TextoPropuesto, p.Precio100Centavos)
+	}
+	if _, err := e.base.Escritor().ExecContext(e.ctx, `UPDATE producto SET categoria_id = (SELECT c.id FROM categoria c JOIN rubro r ON r.id = c.rubro_id
+		WHERE r.nombre = 'Fiambrería' ORDER BY c.id LIMIT 1) WHERE id = ?`, e.cheddar); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = e.svc.Publicacion(e.ctx, o.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.TextoPropuesto, " a $1.000 los 100 g · $10.000 el kilo\n") || p.Precio100Centavos != 100_000 || p.Normal100Centavos != 120_000 {
+		t.Errorf("fiambrería: %q, %d y %d", p.TextoPropuesto, p.Precio100Centavos, p.Normal100Centavos)
 	}
 }
 

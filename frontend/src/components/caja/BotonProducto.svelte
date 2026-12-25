@@ -22,6 +22,8 @@
   const normal = $derived(piePrecio(producto))
   // Con una oferta de precio vigente: la palabra «Oferta», el normal tachado y el de oferta (lámina 0130-3).
   const oferta = $derived(enOferta(producto))
+  // La unidad de los 100 g ya está en el precio de abajo: tachada no entra en el renglón.
+  const tachado = $derived(normal.replace('/100 g', ''))
   const pie = $derived(oferta === null ? normal : piePrecio(oferta))
   // Una foto que no carga deja el hueco (sin romper el botón).
   let fallo = $state<string | null>(null)
@@ -51,7 +53,7 @@
   <span class="flex min-w-0 flex-1 flex-col justify-between {oferta === null ? 'gap-1' : ''} self-stretch">
     <span data-testid={conFotos ? 'boton-nombre' : undefined} class="line-clamp-2 text-control leading-tight font-semibold break-words">{nombreVisible}</span>
     {#if oferta !== null}
-      <span data-testid="boton-oferta" class="flex flex-wrap items-baseline gap-x-1 text-minimo leading-none text-tinta-suave tabular-nums"><b class="text-azul">Oferta</b> <s>{normal}</s></span>
+      <span data-testid="boton-oferta" class="flex items-baseline gap-x-1 text-minimo leading-none whitespace-nowrap text-tinta-suave tabular-nums"><b class="text-azul">Oferta</b> <s>{tachado}</s></span>
     {/if}
     <span class="flex flex-wrap items-baseline gap-x-0.5 [.con-teclas_&]:flex-nowrap">
       <span data-testid={conFotos ? 'boton-pie' : undefined} class="text-detalle font-bold whitespace-nowrap tabular-nums {pie === 'Sin precio/kg' ? 'text-atencion' : 'text-azul'}">{pie}</span>

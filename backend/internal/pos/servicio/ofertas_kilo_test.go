@@ -12,6 +12,7 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 )
 
 const (
@@ -215,6 +216,39 @@ func TestOfertasPorKiloQueSePisan_EnLaCaja(t *testing.T) {
 	}
 	if r := ticketEnCurso(t, e.entornoCobro); r.total != cargado+160_000+160_000 {
 		t.Errorf("total = %d; quiero %d", r.total, cargado+320_000)
+	}
+}
+
+// RN-18 AD-2 (ADR 0125): el descuento por kilo es por gramo, así que cada pesada se devuelve sola, entera o en parte, por
+// lo que se pagó: con una oferta (va en el precio) y con dos que se pisan (va en AJUSTE).
+func TestDevolucion_ConOfertaPorKilo(t *testing.T) {
+	for _, c := range []struct {
+		caso    string
+		ofertas []dinero.Centavos
+	}{{"una oferta", []dinero.Centavos{150_000}}, {"dos que se pisan", []dinero.Centavos{170_000, 150_000}}} {
+		t.Run(c.caso, func(t *testing.T) {
+			e := nuevoEntornoKilo(t)
+			for _, p := range c.ofertas {
+				e.crear(e.kiloA(p))
+			}
+			pesada, _ := e.gramos(800) // $1.200
+			otra, _ := e.gramos(400)   // $600
+			bolsa, _ := e.importe(150_000)
+			const total = 120_000 + 60_000 + 150_000
+			venta := e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: total, EfectivoRecibidoCentavos: cent(total)}).Venta
+			for _, d := range []struct {
+				caso                  string
+				linea, gramos, quiere int64
+			}{{"la cargada por importe", bolsa.ID, 1000, 150_000}, {"una de dos pesadas", otra.ID, 400, 60_000}, {"la mitad de una pesada", pesada.ID, 400, 60_000}} {
+				res, err := e.pos.RegistrarDevolucion(conCaja(t), servicio.DevolverVentaPedido{VentaID: venta.ID, Motivo: "Vencido",
+					Items: []dominio.ItemDevolucionSolicitado{{ItemID: d.linea, CantidadMilesimas: dinero.Milesimas(d.gramos)}}, PIN: registro.Secreto(pinDuenoPrueba)})
+				if err != nil {
+					t.Errorf("%s: %v", d.caso, err)
+				} else if int64(res.Devolucion.MontoCentavos) != d.quiere {
+					t.Errorf("%s: devolvió %d; quiero %d", d.caso, res.Devolucion.MontoCentavos, d.quiere)
+				}
+			}
+		})
 	}
 }
 

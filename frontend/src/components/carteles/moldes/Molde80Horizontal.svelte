@@ -88,7 +88,7 @@
   }
 
   function semana(d: DatosCartel, p: Partes): { h: number; els: El[] } {
-    const h = 48
+    const h = d.porPeso ? 51 : 48 // el renglón de cuánto es necesita aire abajo
     const o: El[] = [R(0, 0, VW, 10), T(VW / 2, 6.9, TEXTOS_CARTEL.ofertaSemana.join(' '), 3.8, { a: 'middle', fill: BLANCO, ls: 0.5 })]
     const on = diasDeSemana(p.vigencia)
     DIAS_CORTOS.forEach((dia, i) => {

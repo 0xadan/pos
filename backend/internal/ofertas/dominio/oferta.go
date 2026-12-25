@@ -56,6 +56,11 @@ type ItemOferta struct {
 	RubroNombre string
 }
 
+// DestacaCien dice si en grande van los 100 g y no el kilo: las ofertas por kilo de Fiambrería (propuesta 0130).
+func (o Oferta) DestacaCien() bool {
+	return o.PorKilo() && (strings.EqualFold(o.Items[0].RubroNombre, "Fiambrería") || strings.EqualFold(o.Items[0].RubroNombre, "Fiambreria"))
+}
+
 // PorKilo dice si es una oferta de precio de un producto por peso: el precio va por kilo (RN-18, propuesta 0130).
 func (o Oferta) PorKilo() bool {
 	return o.Tipo == TipoPrecio && len(o.Items) == 1 && o.Items[0].TipoProducto == TipoProductoPesable

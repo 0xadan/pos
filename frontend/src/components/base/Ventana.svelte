@@ -18,6 +18,8 @@
     titulo: string
     /** Aclaración en letra chica junto al título (queda dentro del nombre accesible). */
     tituloSufijo?: string
+    /** Si no entra todo, se corta el título y no la aclaración (un precio, por ejemplo). */
+    sufijoEntero?: boolean
     onCerrar: () => void
     children: Snippet
     pie?: Snippet
@@ -51,6 +53,7 @@
   let {
     titulo,
     tituloSufijo = '',
+    sufijoEntero = false,
     onCerrar,
     children,
     pie,
@@ -157,8 +160,8 @@
     class="sin-aro {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full flex-col overflow-hidden rounded-ventana border border-azul-oscuro bg-superficie text-texto text-tinta outline-none {tamano} {claseDialogo}"
   >
     <header class="sobre-azul flex shrink-0 items-center gap-2.5 bg-azul pr-1.5 pl-4 text-white {cabeceraGrande ? 'h-12.5' : 'h-11.5'}">
-      <h2 id={idTitulo} class="m-0 min-w-0 truncate font-extrabold {cabeceraGrande ? 'text-pantalla' : 'text-panel'}">
-        {titulo}{#if tituloSufijo}{ESPACIO}<span class="ml-1.5 text-detalle font-normal text-menu-texto">{tituloSufijo}</span>{/if}
+      <h2 id={idTitulo} class="m-0 min-w-0 {sufijoEntero ? 'flex items-baseline' : 'truncate'} font-extrabold {cabeceraGrande ? 'text-pantalla' : 'text-panel'}">
+        {#if sufijoEntero}<span class="min-w-0 truncate" title={titulo}>{titulo}</span>{:else}{titulo}{/if}{#if tituloSufijo}{ESPACIO}<span class="ml-1.5 {sufijoEntero ? 'shrink-0' : ''} text-detalle font-normal text-menu-texto">{tituloSufijo}</span>{/if}
       </h2>
       <span class="flex-1"></span>
       {#if cabeceraExtra}{@render cabeceraExtra()}{/if}

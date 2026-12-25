@@ -1,8 +1,9 @@
 // RF-14 RF-30 RF-63 RN-06 RN-18 @PC-5 HU-11, propuesta 0130 (T-NUE-135): el precio de oferta en la caja, por unidad y por kilo.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { crearClienteBusqueda, productoDeFila } from './busqueda'
 import { llevaOferta } from './lineaTicket'
 import { crearClientePanel } from './panel'
+import { alCambiarElDia } from './ofertasVista'
 import { enOferta } from './precioOferta'
 import { piePrecio } from './precioPanel'
 import { mapearVenta, type ItemTicket, type VentaJSON } from './ticket'
@@ -62,5 +63,28 @@ describe('la palabra «Oferta» en el ticket: todas las ofertas de precio', () =
   it('oferta_tipo llega del backend', () => {
     const v = { id: 1, numero_ticket: 1, turno_id: 1, estado: 'EnCurso', fecha_hora: '', total_bruto_centavos: 0, ajustes_centavos: 0, total_final_centavos: 0, unidades: 0, ultimo_item_id: null, items: [{ id: 1, producto_id: 9, oferta_id: 7, oferta_tipo: 'PRECIO', tipo: 'PESABLE', descripcion: 'x', cantidad_milesimas: 800, unidades_por_pack: 1, precio_unitario_centavos: 150_000, importe_centavos: 120_000 }] } as VentaJSON
     expect(mapearVenta(v).items[0].ofertaTipo).toBe('PRECIO')
+  })
+})
+
+// CP-88: con la caja abierta de un día para el otro, el panel se vuelve a pedir una vez al pasar la medianoche de Buenos Aires.
+describe('alCambiarElDia', () => {
+  it('avisa una vez por día y se corta', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-26T02:57:30Z')) // 23:57:30 del 25
+      const avisar = vi.fn()
+      const cortar = alCambiarElDia(avisar)
+      vi.advanceTimersByTime(2 * 60_000)
+      expect(avisar).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(60_000)
+      expect(avisar).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(10 * 60_000)
+      expect(avisar).toHaveBeenCalledTimes(1)
+      cortar()
+      vi.advanceTimersByTime(24 * 3_600_000)
+      expect(avisar).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -31,12 +31,14 @@ export function textosDeCartel(p: Partes): Record<string, string> {
   const u = p.precio_unidad
   const kg = u?.unidad === 'KG' ? u : null
   const l = u?.unidad === 'L' ? u : null
+  const importe = (c: number | null): string => (c === null ? '' : formatearPantalla(c))
   const uno = p.productos.length === 1 ? p.productos[0] : null
   return {
     nombre: d.nombre,
-    precio: d.precioTexto ?? '',
-    precio_antes: d.antesTexto ?? '',
-    ahorro: d.ahorroTexto ?? '',
+    // Por kilo son siempre los del kilo: el modelo puede no llevar la unidad y los 100 g tienen su marca (propuesta 0130).
+    precio: importe(p.precio_centavos),
+    precio_antes: importe(p.antes_centavos),
+    ahorro: importe(p.ahorro_centavos),
     porcentaje: d.pct ?? '',
     condicion: p.condicion ?? (p.banda !== '' ? p.banda : ''),
     vigencia: p.vigencia.texto,
@@ -44,7 +46,7 @@ export function textosDeCartel(p: Partes): Record<string, string> {
     precio_100g: kg ? formatearPantalla(kg.por_100_centavos) : '',
     precio_litro: l ? formatearPantalla(l.por_unidad_centavos) : '',
     precio_100ml: l ? formatearPantalla(l.por_100_centavos) : '',
-    presentacion: uno?.presentacion ?? d.porPeso ?? '',
+    presentacion: uno?.presentacion ?? (d.porPeso ? 'el kilo' : ''),
     comercio: p.comercio,
   }
 }

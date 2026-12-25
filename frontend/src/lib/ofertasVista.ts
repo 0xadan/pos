@@ -411,6 +411,18 @@ export function hastaDeAtajo(atajo: AtajoCuando, hoy: string): string {
   return `${dia.getUTCFullYear()}-${dos(dia.getUTCMonth() + 1)}-${dos(dia.getUTCDate())}`
 }
 
+/** Avisa una vez por cada cambio de día en Buenos Aires (las ofertas empiezan y terminan a la medianoche); devuelve cómo cortarlo. */
+export function alCambiarElDia(avisar: () => void): () => void {
+  let dia = hoyBA(new Date())
+  const reloj = setInterval(() => {
+    const hoy = hoyBA(new Date())
+    if (hoy === dia) return
+    dia = hoy
+    avisar()
+  }, 60_000)
+  return () => clearInterval(reloj)
+}
+
 /** «2026-12-11» → «11/12» (para el renglón de detalle de la ficha). */
 export function diaMesDeFecha(fecha: string): string {
   const [, m, d] = fecha.split('-')

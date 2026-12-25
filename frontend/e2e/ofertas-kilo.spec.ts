@@ -1,6 +1,6 @@
 // RF-14 RF-16 RF-30 RF-63 RN-06 RN-15 RN-18 RN-25 CP-88 @PC-5 HU-11 (propuesta 0130, T-NUE-135): una oferta por kilo de punta
 // a punta: la ficha, los botones y el recuadro de la caja, el ticket, la búsqueda, el consultor y el cartel. Láminas 0130-1 a -4.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, abrirEmparejada, asegurarTurnoAbierto, esperarConectada, filaUltimo, irAPantallaGestion, limpiarTicketSiExiste, volverALaCaja } from './ayudas'
 
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 } })
@@ -35,7 +35,8 @@ test('oferta por kilo: se arma, la caja la cobra y sale en el cartel', async ({ 
   await limpiarTicketSiExiste(page)
   const nombre = `Tomate ${SUF}`
   const tomate = await alta(page, nombre, 'Verdulería', 200_000, 100_000)
-  const jamon = await alta(page, `Jamón ${SUF}`, 'Fiambrería', 1_490_000, 800_000)
+  const nombreJamon = `Jamón ${SUF} crudo estacionado de primera`
+  const jamon = await alta(page, nombreJamon, 'Fiambrería', 1_490_000, 800_000)
   const ids: number[] = []
   try {
     // La ficha (0130-1).
@@ -88,6 +89,27 @@ test('oferta por kilo: se arma, la caja la cobra y sale en el cartel', async ({ 
     await expect(page.getByTestId('ticket-total')).toHaveText('$2.700')
     await expect(filaUltimo(page)).toContainText('1,000 kg')
 
+    // Un jamón con nombre largo en oferta: el botón no crece y el recuadro corta el nombre, no la palabra «Oferta».
+    const rj = await page.request.post('/api/ofertas', con({ titulo: `${nombreJamon} de oferta`, tipo: 'PRECIO', precio_centavos: 1_200_000, items: [{ producto_id: jamon.id, cantidad_milesimas: 1000, rol: 'ITEM' }], vigencia_desde: `${diaBA(0)}T03:00:00Z`, vigencia_hasta: `${diaBA(5)}T02:59:59Z`, estado: 'ACTIVA' }))
+    expect(rj.status(), await rj.text()).toBe(201)
+    ids.push(((await rj.json()) as { oferta: { id: number } }).oferta.id)
+    await page.reload()
+    await esperarConectada(page)
+    await page.getByRole('tab', { name: /Fiambrería/ }).click()
+    const botonJamon = page.getByTestId('boton-panel').filter({ hasText: `Jamón ${SUF}` })
+    await expect(botonJamon.getByTestId('boton-oferta')).toHaveText('Oferta $1.490')
+    const caja = async (l: Locator) => (await l.boundingBox())!
+    const marca = await caja(botonJamon.getByTestId('boton-oferta'))
+    expect(marca.height).toBeLessThan(16) // un solo renglón
+    expect(marca.y + marca.height).toBeLessThanOrEqual((await caja(botonJamon.getByText('/100 g'))).y + 1)
+    await captura(page, '3b-caja-fiambreria')
+    await botonJamon.click()
+    await expect(recuadro).toContainText('$12.000 el kilo · Oferta, antes $14.900')
+    const sufijo = await caja(recuadro.getByText('Oferta, antes $14.900'))
+    expect(sufijo.x + sufijo.width).toBeLessThanOrEqual((await caja(recuadro.getByRole('button', { name: 'Cerrar' }))).x)
+    await captura(page, '4b-recuadro-nombre-largo')
+    await page.keyboard.press('Escape')
+
     // Búsqueda y consultor.
     await page.getByRole('button', { name: 'Buscar' }).click()
     await page.locator('#campo-busqueda').fill(nombre)
@@ -106,10 +128,7 @@ test('oferta por kilo: se arma, la caja la cobra y sale en el cartel', async ({ 
     await page.keyboard.press('Escape')
 
     // El cartel (0130-2): verdulería, el kilo; fiambrería, los 100 g.
-    const r = await page.request.post('/api/ofertas', con({ titulo: `Jamón ${SUF} de oferta`, tipo: 'PRECIO', precio_centavos: 1_200_000, items: [{ producto_id: jamon.id, cantidad_milesimas: 1000, rol: 'ITEM' }], vigencia_desde: `${diaBA(0)}T03:00:00Z`, vigencia_hasta: `${diaBA(5)}T02:59:59Z`, estado: 'ACTIVA' }))
-    expect(r.status(), await r.text()).toBe(201)
-    ids.push(((await r.json()) as { oferta: { id: number } }).oferta.id)
-    for (const [titulo, precio, unidad, otro] of [[`${nombre} de oferta`, '1.500', 'el kilo', 'Antes $2.000 el kilo'], [`Jamón ${SUF} de oferta`, '1.200', 'los 100 g', '$12.000 el kilo']]) {
+    for (const [titulo, precio, unidad, otro] of [[`${nombre} de oferta`, '1.500', 'el kilo', 'Antes $2.000 el kilo'], [`${nombreJamon} de oferta`, '1.200', 'los 100 g', '$12.000 el kilo']]) {
       await page.goto('/#/ofertas')
       const f = page.getByTestId('oferta-fila').filter({ hasText: titulo })
       await f.getByTestId('oferta-abrir').click()
@@ -120,6 +139,30 @@ test('oferta por kilo: se arma, la caja la cobra y sale en el cartel', async ({ 
       await expect(molde).toContainText(otro)
       await captura(page, `2-cartel-${unidad.replace(/ /g, '-')}`)
     }
+
+    // Termina con la caja abierta: el botón todavía dice «Oferta», pero el recuadro calcula con el precio que rige (CP-88).
+    await volverALaCaja(page)
+    await esperarConectada(page)
+    await page.getByRole('tab', { name: /Verdulería/ }).click()
+    await expect(boton.getByTestId('boton-oferta')).toBeVisible()
+    expect((await page.request.post(`/api/ofertas/${ids[0]}/finalizar`, con({}))).ok()).toBe(true)
+    await expect(boton.getByTestId('boton-oferta')).toBeVisible()
+    let soltar: () => void = () => {}
+    const demora = new Promise<void>((r) => (soltar = r))
+    await page.route('**/api/caja/ticket/codigo/**', async (ruta) => {
+      await demora
+      await ruta.continue()
+    })
+    await boton.click()
+    await page.getByLabel('Gramos').fill('800')
+    await expect(page.getByTestId('vista-previa-pesable')).toHaveText('$1.200')
+    soltar()
+    await expect(page.getByTestId('vista-previa-pesable')).toHaveText('$1.600')
+    await expect(recuadro).toContainText('$2.000 el kilo')
+    await expect(recuadro).not.toContainText('Oferta')
+    await recuadro.getByRole('tab', { name: 'Por importe' }).click()
+    await expect(page.getByLabel('Importe')).toHaveValue('$1.600') // el otro dato también se recalculó
+    await page.keyboard.press('Escape')
   } finally {
     for (const id of ids) await page.request.post(`/api/ofertas/${id}/finalizar`, con({}))
     for (const p of [tomate, jamon]) await page.request.post(`/api/productos/${p.id}/baja`, { headers: { Origin: ORIGEN } })

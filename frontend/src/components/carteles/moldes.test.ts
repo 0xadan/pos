@@ -275,6 +275,23 @@ describe('oferta por kilo', () => {
     if (n !== 'lista') expect(t).toContain('$1.900 el kilo')
     expect(t).not.toMatch(/\$500|\$2\.400/) // el «antes» y el ahorro son de lo mismo que el precio grande
   })
+  it('A4 «Por kilo»: debajo del precio va grande de cuánto es; en fiambrería el kilo va en chico y en verdulería no hay 100 g', () => {
+    const letra = (html: string, t: string): number => Number(/font-size="([\d.]+)"/.exec([...html.matchAll(/<text([^>]*)>([^<]*)<\/text>/g)].find((m) => m[2] === t)?.[1] ?? '')?.[1] ?? 0)
+    const vertical = (p: Partes): string => svg(MoldeA4, { partes: p, modelo: 'pesable', orientacion: 'vertical', porHoja: 1 })
+    expect(letra(vertical(kilo('KG')), 'el kilo')).toBe(20)
+    expect(letra(vertical(kilo('100')), 'los 100 g')).toBe(20)
+    expect(letra(vertical(kilo('100')), '$1.900 el kilo')).toBe(9)
+    const apaisado = (p: Partes): string => textos(svg(MoldeA4, { partes: p, modelo: 'pesable', orientacion: 'horizontal', porHoja: 1 }))
+    expect(apaisado(kilo('KG'))).toContain('|el kilo|antes $2.400|')
+    expect(apaisado(kilo('100'))).toContain('|los 100 g|antes $240 · $1.900 el kilo|')
+    for (const t of [textos(vertical(kilo('KG'))), apaisado(kilo('KG'))]) expect(t).not.toContain('100 g')
+  })
+  it('góndola «De la semana»: el renglón de cuánto es no toca el borde de abajo', () => {
+    const html = svg(Molde80Horizontal, { partes: kilo('100'), modelo: 'semana' })
+    const alto = Number(/viewBox="0 0 72 ([\d.]+)"/.exec(html)?.[1])
+    const y = Number(/ y="([\d.]+)"[^>]*>los 100 g · /.exec(html)?.[1])
+    expect(alto - y).toBeGreaterThanOrEqual(2.6) // como «Cinta» y «Estrella»
+  })
   it('porcentaje: «Queda a» dice de cuánto', () => {
     expect(textos(svg(MoldeA4, { partes: kilo('KG'), modelo: 'porcentaje', orientacion: 'vertical', porHoja: 1 }))).toContain('Queda a $1.900 el kilo')
     expect(textos(svg(MoldeA4, { partes: kilo('100'), modelo: 'porcentaje', orientacion: 'vertical', porHoja: 1 }))).toContain('Queda a $190 los 100 g')

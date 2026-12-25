@@ -25,6 +25,10 @@ describe('caja (lámina 0130-3)', () => {
     expect(h).toMatch(/<s[^>]*>\$2\.400\/kg/)
     expect(texto(render(BotonProducto, { props: { producto: { ...TOMATE, precioOfertaCentavos: null }, onElegir: noop } }).body)).toBe('V Tomate redondo $2.400/kg 305')
   })
+  it('en fiambrería se tacha solo el importe: con los 100 g no entra en un renglón', () => {
+    const h = render(BotonProducto, { props: { producto: { ...TOMATE, nombre: 'Jamón cocido', rubroNombre: 'Fiambrería', precioKgCentavos: 1_490_000, precioOfertaCentavos: 1_190_000 }, onElegir: noop } }).body
+    expect(texto(h)).toBe('F Jamón cocido Oferta $1.490 $1.190/100 g 305')
+  })
   it('la búsqueda, igual, también por unidad', () => {
     const fila = { productoId: 1, nombre: 'Coca-Cola 2,25 L', marca: null, tipo: 'NORMAL', precioVentaCentavos: 395_000, precioKgCentavos: null, precioOfertaCentavos: 350_000, codigoGenerico: null, plu: null, referencia: null, codigo: '1', codigoExacto: false, unidadesPorPack: 1, precioPackCentavos: null, rubroNombre: 'Almacén', categoriaNombre: '', controlaStockEfectivo: false, stockMilesimas: null }
     const h = render(PanelBusqueda, { props: { estado: { tipo: 'articulo', texto: 'coca', resultados: [fila], seleccion: 0, hayMas: false, cargando: false, buscado: true, error: null } as never, onEscribir: noop, onElegir: noop, onCerrar: noop } }).body
@@ -51,6 +55,11 @@ describe('recuadro de peso (lámina 0130-4)', () => {
     const t = abrir({ precioOfertaCentavos: 190_000 })
     expect(t).toContain('$1.900 el kilo · Oferta, antes $2.400')
     expect(t).toContain('Los gramos y el importe se calculan con el precio de oferta.')
+  })
+  it('con un nombre largo se corta el nombre, no el precio ni la palabra «Oferta»', () => {
+    const h = render(ModalPesable, { props: { producto: { productoId: 9, nombre: 'Jamón crudo estacionado Paladini', plu: 305, precioKgCentavos: 2_490_000, precioOfertaCentavos: 1_990_000, rubroNombre: 'Fiambrería' }, onConfirmar: noop, onCancelar: noop, onEditar: noop } }).body
+    expect(h).toMatch(/<span[^>]*truncate[^>]*>Jamón crudo estacionado Paladini</)
+    expect(h).toMatch(/<span[^>]*shrink-0[^>]*>\$19\.900 el kilo · Oferta, antes \$24\.900</)
   })
   it('sin oferta, como siempre', () => {
     const t = abrir({ precioOfertaCentavos: null })

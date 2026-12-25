@@ -140,7 +140,7 @@ func (s *Servicio) aplicarOfertas(ctx context.Context, tx db.Ejecutor, v *domini
 }
 
 // controlarDevolucionConOferta aplica AD-2: una devolución parcial que toca una oferta con
-// AJUSTE (cantidad, combo o cruzada) tiene que devolver todo lo de esa oferta junto.
+// AJUSTE (cantidad, combo o cruzada) tiene que devolver todo lo de esa oferta junto. Una oferta por kilo no lo pide.
 func (s *Servicio) controlarDevolucionConOferta(ctx context.Context, q db.Ejecutor, v *dominio.Venta, res dominio.ResumenDevolucion) error {
 	if s.ofertas == nil || res.Total {
 		return nil
@@ -167,6 +167,9 @@ func (s *Servicio) controlarDevolucionConOferta(ctx context.Context, q db.Ejecut
 		for _, it := range v.Items {
 			if it.Tipo == dominio.ItemAjuste || it.CantidadMilesimas <= 0 || it.ProductoID == nil {
 				continue
+			}
+			if o.Tipo == dominio.OfertaPrecio && it.Tipo == dominio.ItemPesable {
+				continue // por kilo descuenta por gramo: cada pesada se devuelve sola por lo que se pagó (ADR 0125)
 			}
 			if o.Tipo == dominio.OfertaCruzada {
 				if !ofertaIncluyeProducto(o, *it.ProductoID) {

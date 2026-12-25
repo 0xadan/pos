@@ -256,6 +256,7 @@
   tituloSufijo={precioKgValido ? `${formatearPantalla(precioKg)} el kilo${oferta !== null ? ` · Oferta, antes ${formatearPantalla(producto.precioKgCentavos)}` : ''}` : 'Sin precio por kilo'}
   onCerrar={onCancelar}
   idTitulo="titulo-modal-pesable"
+  sufijoEntero={oferta !== null}
   tamano={oferta !== null ? 'max-w-120' : 'max-w-105'}
   cerrarDeshabilitado={enviando}
   testid="modal-pesable"

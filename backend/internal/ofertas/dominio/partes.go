@@ -266,7 +266,7 @@ func precioUnidadPartes(p *PartesCartel, o Oferta) error {
 		return nil
 	}
 	destacar := "KG"
-	if strings.EqualFold(it.RubroNombre, "Fiambrería") || strings.EqualFold(it.RubroNombre, "Fiambreria") {
+	if o.DestacaCien() {
 		destacar = "100"
 	}
 	p.PrecioUnidad.Destacar = &destacar
