@@ -41,6 +41,9 @@ import {
   cerrarTurnoPorAPI,
   escanearConLector,
   EAN_COCA,
+  TITULO_CONSULTOR,
+  contarTonosError,
+  tonosError,
   asegurarCocaCola,
   asegurarTurnoAbierto,
   limpiarTicketSiExiste,
@@ -52,6 +55,7 @@ import {
   TESTID_CERRAR_VENTANA,
   TITULO_ABRIR_TURNO,
 } from './ayudas'
+import { pausaHumana } from './caracterizacion-ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -225,6 +229,73 @@ test('caja: F y una lectura mientras carga', async ({ page }) => {
   await expect(campoFondo(page)).toHaveValue('')
   await expect(page.getByTestId('aviso-lector')).toContainText('Abrí la caja con F antes de escanear.')
   await page.keyboard.press('Escape')
+  await expect(modal(page)).toHaveCount(0)
+})
+
+/** Recarga dejando el turno sin responder; `soltar` lo deja seguir y `fallar` lo corta. */
+async function recargarSinTurno(page: Page): Promise<{ soltar: () => void; fallar: () => void }> {
+  let resolver = (_ok: boolean) => {}
+  const paso = new Promise<boolean>((r) => (resolver = r))
+  await page.route('**/api/caja/turno', async (r) => {
+    if (await paso) await r.continue()
+    else await r.abort()
+  })
+  const teclas = page.waitForResponse('**/api/caja/teclado')
+  await page.reload()
+  await teclas
+  await expect(page.getByText('Cargando…')).toBeVisible()
+  return { soltar: () => resolver(true), fallar: () => resolver(false) }
+}
+
+// RF-20, RN-15: si la carga falla, lo leído mientras tanto no entra y se dice por qué, con un solo tono.
+test('caja: la carga falla con lecturas en cola', async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await esperarConectada(page)
+  const carga = await recargarSinTurno(page)
+  for (let i = 0; i < 3; i++) {
+    await pausaHumana(page)
+    await escanearConLector(page, EAN_COCA)
+  }
+  await expect(page.getByText('Cargando la caja…')).toBeVisible()
+  expect(await tonosError(page)).toBe(0)
+
+  carga.fallar()
+  await expect(page.getByTestId('aviso-lector')).toHaveText('No se cargó la caja. Reintentá y escaneá de nuevo. No entraron 3 productos.')
+  await expect(page.getByText(TXT_ERROR_LECTURA)).toBeVisible()
+  // Un solo tono de error (son dos notas: dos osciladores).
+  expect(await tonosError(page)).toBe(2)
+
+  // Una lectura posterior al error tampoco dice «Abrí la caja».
+  await pausaHumana(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('aviso-lector')).toHaveText('No se cargó la caja. Reintentá y escaneá de nuevo.')
+  await expect.poll(() => tonosError(page)).toBe(4)
+})
+
+// RF-20: la F guardada no abre nada si después hubo un Esc, un clic o una ventana abierta.
+test('caja: F descartada mientras carga', async ({ page }) => {
+  await abrirEmparejada(page)
+  await esperarConectada(page)
+  for (const descartar of [() => page.keyboard.press('Escape'), () => page.mouse.click(5, 400)]) {
+    const carga = await recargarSinTurno(page)
+    await page.keyboard.press('f')
+    await descartar()
+    carga.soltar()
+    await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
+    await expect(modal(page)).toHaveCount(0)
+    await page.unroute('**/api/caja/turno')
+  }
+
+  // Consultor (V) abierto cuando termina la carga: queda él solo.
+  const carga = await recargarSinTurno(page)
+  await page.keyboard.press('v')
+  const consultor = page.getByRole('dialog', { name: TITULO_CONSULTOR })
+  await expect(consultor).toBeVisible()
+  await page.keyboard.press('f')
+  carga.soltar()
+  await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
+  await expect(consultor).toBeVisible()
   await expect(modal(page)).toHaveCount(0)
 })
 
@@ -456,4 +527,40 @@ test('caja: una lectura mientras carga entra al ticket', async ({ page }) => {
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
   await limpiarTicketSiExiste(page)
+})
+
+// RF-20: con la caja abierta, la F apretada mientras carga no hace nada.
+test('caja: F mientras carga con la caja abierta', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await esperarConectada(page)
+  const carga = await recargarSinTurno(page)
+  await page.keyboard.press('f')
+  carga.soltar()
+  await expect(resumen(page)).toBeVisible()
+  await expect(modal(page)).toHaveCount(0)
+})
+
+// Al salir de la caja con lecturas en cola, no se agregan después.
+test('caja: salir con lecturas en cola no las agrega', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketSiExiste(page)
+  await esperarConectada(page)
+  let escaneos = 0
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/caja/ticket/escanear') escaneos++
+  })
+  const carga = await recargarSinTurno(page)
+  await escanearConLector(page, EAN_COCA)
+  await page.goto('/#/prueba-teclas')
+  await expect(page.getByRole('heading', { name: 'Verificación de teclas' })).toBeVisible()
+  const turnoLeido = page.waitForResponse('**/api/caja/turno')
+  carga.soltar()
+  await turnoLeido
+  await page.goto('/#/')
+  await expect(resumen(page)).toBeVisible()
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  expect(escaneos).toBe(0)
 })

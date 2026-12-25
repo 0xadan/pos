@@ -24,4 +24,22 @@ describe('tecla en espera', () => {
     e.anotar(ev, rafaga)
     expect(e.tomar()).toBeNull()
   })
+
+  it.each([
+    [3000, 'f'],
+    [3001, undefined],
+  ])('a los %i ms entrega %s (vence a los 3 s)', (ms, esperada) => {
+    let ahora = 0
+    const e = crearTeclaEnEspera(() => ahora)
+    e.anotar(t('f'), false)
+    ahora = ms
+    expect(e.tomar()?.key).toBe(esperada)
+  })
+
+  it('descartar (clic, modal o campo de texto) la olvida', () => {
+    const e = crearTeclaEnEspera()
+    e.anotar(t('f'), false)
+    e.descartar()
+    expect(e.tomar()).toBeNull()
+  })
 })

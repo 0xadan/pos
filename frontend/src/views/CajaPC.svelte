@@ -109,7 +109,7 @@
   import { instalarFocoCaja } from '../teclado/focoCajaDom'
 import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
-  import { AVISO_SIN_TURNO, type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
+  import { AVISO_SIN_TURNO, avisoLecturasSinCaja, type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
   import { crearTeclaEnEspera } from '../teclado/teclaEnEspera'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
@@ -381,16 +381,39 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     return () => clearTimeout(t)
   })
 
-  // Lecturas del lector en orden, de a una, sin perderse (hueco 11).
+  // Lecturas del lector en orden, de a una, sin perderse (hueco 11). Al salir de la caja no se agregan más.
+  let desmontada = false
+  onDestroy(() => (desmontada = true))
+  let descartadasSinAviso = 0
   const colaLecturas = crearColaSerial<string>(async (codigo) => {
     // Si hay otro envío en vuelo (Enter a mano, Supr) o el turno todavía carga, la lectura espera su turno.
-    while (ticket.estado.enviando || turno.estado.carga === 'cargando') await new Promise((r) => setTimeout(r, 10))
+    while (!desmontada && (ticket.estado.enviando || turno.estado.carga === 'cargando')) await new Promise((r) => setTimeout(r, 10))
+    if (desmontada) return
+    if (descartadasSinAviso > 0) {
+      descartadasSinAviso--
+      return
+    }
     if (turno.estado.carga !== 'abierto') {
       audio.error()
-      modales.mostrarAvisoLector(AVISO_SIN_TURNO)
+      // Si la carga falló, un solo aviso y un solo sonido por todo lo que estaba en cola.
+      if (turno.estado.carga === 'error') {
+        descartadasSinAviso = colaLecturas.pendientes - 1
+        modales.mostrarAvisoLector(avisoLecturasSinCaja(colaLecturas.pendientes))
+      } else modales.mostrarAvisoLector(AVISO_SIN_TURNO)
       return
     }
     await ticket.escanear(codigo, 'lector')
+  })
+
+  // Con el turno demorado más de 3 s se dice qué está pasando.
+  let cargaDemorada = $state(false)
+  $effect(() => {
+    if (turno.estado.carga !== 'cargando') {
+      cargaDemorada = false
+      return
+    }
+    const t = setTimeout(() => (cargaDemorada = true), 3000)
+    return () => clearTimeout(t)
   })
 
   function cargarFeatures(): void {
@@ -1017,13 +1040,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     })
   }
 
+  const tapada = (): boolean => modales.abierto || menusCaja.abiertos > 0 || ventanaPin.abierta
+  const esCampoTexto = (e: EventTarget | null): boolean => e instanceof HTMLElement && (e.matches('input, textarea, select') || e.isContentEditable)
+
   // La F apretada antes de saber el turno (o las teclas) abre el fondo apenas se sabe que no hay turno.
   const teclaEnEspera = crearTeclaEnEspera<KeyboardEvent>()
   $effect(() => {
     if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') return
     untrack(() => {
       const ev = teclaEnEspera.tomar()
-      if (ev === null || modales.abierto || menusCaja.abiertos > 0) return
+      if (ev === null || tapada()) return
       if (accionDe(ev) === 'abrir_modal') despachar('abrir_modal', ev)
     })
   })
@@ -1035,7 +1061,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       modales.cerrarCobrosRecibidos()
       return
     }
-    if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') teclaEnEspera.anotar(ev, esDeRafaga(ev))
+    if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') {
+      if (tapada() || esCampoTexto(ev.target)) teclaEnEspera.descartar()
+      else teclaEnEspera.anotar(ev, esDeRafaga(ev))
+    }
     const accion = accionDe(ev)
     if (accion === 'ninguna') return
     ev.preventDefault()
@@ -1047,6 +1076,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
 <svelte:window
   onkeydown={alTeclear}
+  onpointerdowncapture={() => teclaEnEspera.descartar()}
   onkeydowncapture={(ev) => teclasVisibles.alPresionar(ev)}
   onkeyup={(ev) => teclasVisibles.alSoltar(ev)}
   onblur={() => teclasVisibles.alPerderFoco()}
@@ -1352,7 +1382,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       <Boton sinFoco atajo="Enter" onclick={() => void turno.cargar()}>Reintentar</Boton>
     </div>
   {:else}
-    <p class="mt-10 text-center text-panel text-tinta-suave">Cargando…</p>
+    <p class="mt-10 text-center text-panel text-tinta-suave" role="status">{cargaDemorada ? 'Cargando la caja…' : 'Cargando…'}</p>
   {/if}
 
   {#if teclaAyuda}<p class="sr-only" data-testid="pie-caja">{teclaAyuda} Ayuda</p>{/if}

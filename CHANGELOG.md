@@ -4,7 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Corregido
-- **Al abrir la caja no se pierde nada.** Si apretás F mientras la pantalla todavía carga, el fondo se abre apenas termina; lo que leas con el lector espera y ya no avisa «Abrí la caja» cuando está abierta.
+- **Al abrir la caja no se pierde nada.** Si apretás F mientras la pantalla todavía carga, el fondo se abre apenas termina; lo que leas con el lector espera y ya no avisa «Abrí la caja» cuando está abierta. Si la carga tarda dice «Cargando la caja…» y, si falla, avisa que hay que reintentar y escanear de nuevo.
 ### Cambiado
 - **«Facturar» explica cada duda** (ticket sin cobrar, cobro abierto en la caja, venta por otro monto, devolución, copia recuperada) y, si la plata se devolvió entera, dice que no se puede. Al anotar a mano una plata que puede estar facturada, «Elegí cuál es» muestra medio, quién pagó, monto, cuenta y si ya tiene factura. El Cierre Z pide solo las facturas que te mostró.
 - Retoques de pantalla: la ventana de «Facturar» avisa en una frase cuando puede ser un pago que ya anotaste, los avisos de transferencia de un ticket entran en la fila de avisos de la caja (de a uno) y «Facturado afuera» se ve como tabla.

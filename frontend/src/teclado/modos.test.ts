@@ -33,6 +33,7 @@ import {
   AVISO_COBRO,
   AVISO_MODAL,
   AVISO_SIN_TURNO,
+  avisoLecturasSinCaja,
   destinoLectura,
   entradaParaLectura,
   modoDe,
@@ -72,7 +73,7 @@ describe('modos: destinoLectura (RN-15)', () => {
     // Sin turno (hueco 14).
     ['escaneo sin turno', { modal: null, busqueda: false, turno: 'sin_turno' }, { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }],
     ['cargando el turno (espera en la cola, sin aviso)', { modal: null, busqueda: false, turno: 'cargando' }, { tipo: 'ticket' }],
-    ['error al leer el turno', { modal: null, busqueda: false, turno: 'error' }, { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }],
+    ['error al leer el turno', { modal: null, busqueda: false, turno: 'error' }, { tipo: 'ignorar', aviso: 'No se cargó la caja. Reintentá y escaneá de nuevo.' }],
     // CP-38: modal con campo de código («Crear producto ahora»).
     ['modal con campo de código', { modal: 'campo_codigo', busqueda: false, turno: 'abierto' }, { tipo: 'campo_codigo' }],
     ['modal con campo de código sobre la búsqueda', { modal: 'campo_codigo', busqueda: true, turno: 'abierto' }, { tipo: 'campo_codigo' }],
@@ -196,5 +197,14 @@ describe('destinoLectura con un menú desplegado', () => {
   })
   it('un modal con campo de código sigue ganando', () => {
     expect(destinoLectura({ modal: 'campo_codigo', busqueda: false, turno: 'abierto', menu: true })).toEqual({ tipo: 'campo_codigo' })
+  })
+})
+
+describe('lecturas en cola con la carga del turno fallida', () => {
+  it.each([
+    [1, 'No se cargó la caja. Reintentá y escaneá de nuevo.'],
+    [3, 'No se cargó la caja. Reintentá y escaneá de nuevo. No entraron 3 productos.'],
+  ])('%i lectura(s)', (n, aviso) => {
+    expect(avisoLecturasSinCaja(n)).toBe(aviso)
   })
 })

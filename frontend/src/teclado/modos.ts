@@ -33,6 +33,12 @@ export function tipoModalCobro(e: { cobroAbierto: boolean; esperaQR: boolean; re
 }
 
 export const AVISO_SIN_TURNO = 'Abrí la caja con F antes de escanear.'
+/** La carga del turno falló con lecturas en cola: no se agregaron y hay que volver a escanear. */
+export function avisoLecturasSinCaja(cuantas: number): string {
+  const aviso = 'No se cargó la caja. Reintentá y escaneá de nuevo.'
+  return cuantas > 1 ? `${aviso} No entraron ${cuantas} productos.` : aviso
+}
+
 export const AVISO_COBRO = 'Terminá el cobro antes de escanear'
 export const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
 
@@ -44,6 +50,7 @@ export function destinoLectura(e: EstadoModos & { turno: CargaTurno; menu?: bool
   if (e.modal !== null) return { tipo: 'ignorar', aviso: AVISO_MODAL }
   // Con un menú desplegado el ticket está tapado por el velo: la lectura se ignora como en un modal.
   if (e.menu) return { tipo: 'ignorar', aviso: AVISO_MODAL }
+  if (e.turno === 'error') return { tipo: 'ignorar', aviso: avisoLecturasSinCaja(1) }
   // Mientras el turno carga no se sabe si la caja está cerrada: la lectura va al ticket y la cola espera a saberlo.
   if (e.turno !== 'abierto' && e.turno !== 'cargando') return { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }
   return { tipo: 'ticket' }
