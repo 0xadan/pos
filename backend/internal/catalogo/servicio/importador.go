@@ -227,6 +227,14 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			if _, err := s.cambiarPreciosTx(ctx, tx, act.ProductoID, act.Precios, dominio.OrigenImportacion, ""); err != nil {
 				return err
 			}
+			if act.Barra != nil {
+				if err := s.repo.InsertarCodigo(ctx, tx, dominio.CodigoBarra{
+					Codigo: *act.Barra, ProductoID: act.ProductoID,
+					DatosCodigoBarra: dominio.DatosCodigoBarra{UnidadesPorPack: 1}, CreatedAt: ahora, UpdatedAt: ahora,
+				}); err != nil {
+					return err
+				}
+			}
 		}
 
 		resumen = plan.Resumen

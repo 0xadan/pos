@@ -52,6 +52,10 @@ Se adopta la **Opción A**, aprobada en Parada 1 (migración `0003` y topes) y c
 ### Actualización 2026-12-25 (T-NUE-116, punto I44 de la auditoría, aprobado por el Dueño)
 - Con `actualizar_existentes`, un costo `0` del archivo cuenta como «no informado», igual que la columna ausente o la celda vacía: no toca el costo ni `costo_real` del producto que ya existe (misma regla que en las compras, ADR 0022). En las altas el costo queda en 0.
 
+### Actualización 2026-12-25 (T-NUE-116, punto M176 de la auditoría, aprobado por el Dueño)
+- Si el número de la fila no lleva a ningún producto, se busca por `importacion_mapeo` y por código de barras **también cuando el número es válido** (un producto cargado en la caja, por ejemplo): es el mismo producto y no un «Duplicado». No vale si ese producto tiene su propia fila en el archivo: ahí la otra fila sigue siendo «Duplicado».
+- Un código de barras del archivo, libre y nuevo para un producto normal que ya existe, se agrega con `actualizar_existentes` (conserva los anteriores; la fila cuenta como actualizada aunque no cambie el precio). Sin `actualizar_existentes` no se toca y queda como advertencia en el resumen.
+
 ## Consecuencias
 - El módulo `catalogo` incorpora el flujo completo de previsualización, importación transaccional y exportación del resumen sin tocar `0002_catalogo.sql`, `servidor.MaxCuerpo` ni `go.mod`.
 - Las importaciones de otro origen futuro (por ejemplo `T-PC1-27` desde PostgreSQL) pueden reutilizar `importacion_mapeo` con su propio valor de `origen`.

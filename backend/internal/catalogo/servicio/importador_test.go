@@ -308,7 +308,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 		t.Errorf("reimportar sin actualizar generó %d filas de historial", n)
 	}
 
-	// Conflicto de barra contra otro producto (activo y dado de baja) → DUPLICADO sin pisar.
+	// Conflicto de barra contra otro producto dado de baja → DUPLICADO sin pisar.
 	bajaProd := e.crear(e.yerba("7799998888777"))
 	if _, err := e.svc.AgregarCodigo(conCaja(t), bajaProd.ID, "7799998888777", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
 		t.Fatal(err)
@@ -325,8 +325,9 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 	if err != nil {
 		t.Fatalf("importar con conflictos de barra: %v", err)
 	}
-	if resConf.Totales.Duplicados != 2 || resConf.Totales.Importados != 0 {
-		t.Errorf("conflictos de barra = %+v; quiero Duplicados=2 Importados=0", resConf.Totales)
+	// El código de un producto de baja no se pisa; el de uno activo es ese mismo producto (M176).
+	if resConf.Totales.Duplicados != 1 || resConf.Totales.SinCambios != 1 || resConf.Totales.Importados != 0 {
+		t.Errorf("conflictos de barra = %+v; quiero Duplicados=1 SinCambios=1 Importados=0", resConf.Totales)
 	}
 
 	// Curado en POS antes de actualizar: cambiar nombre, marca y categoría de ref 505,
@@ -995,4 +996,103 @@ func TestImportador_CostoCeroNoPisaElCargado(t *testing.T) {
 	if n := e.contar("SELECT count(*) FROM historial_precio WHERE campo = 'COSTO'"); n != 0 {
 		t.Errorf("generó %d filas de historial COSTO", n)
 	}
+}
+
+// RF-49, RF-34, RF-37 (M176): un producto cargado en la caja se reconoce por su código de barras aunque StarPOS le dé
+// otro número, y el código de barras nuevo de un producto que ya existe se agrega al actualizar o se avisa al saltear.
+func TestImportarStarPOS_ReconocePorCodigoDeBarras_RF49(t *testing.T) {
+	const encabezado = "referencia;nombre;barra;precio\n"
+	si := true
+	actualizar := dominio.OpcionesImportacion{ActualizarExistentes: &si}
+	preparar := func(t *testing.T) (*entorno, func(dominio.OpcionesImportacion, string) dominio.ResumenImportacion, dominio.Producto) {
+		t.Helper()
+		e := nuevoEntorno(t, true)
+		cafe := e.crear(dominio.DatosProducto{
+			Nombre: "Café nuevo", CategoriaID: e.categoria("Almacén", "Almacén"), Tipo: dominio.TipoNormal,
+			PrecioVentaCentavos: centavos(100_000),
+		})
+		if _, err := e.svc.AgregarCodigo(conCaja(t), cafe.ID, "7790000000024", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
+			t.Fatal(err)
+		}
+		return e, func(opts dominio.OpcionesImportacion, filas string) dominio.ResumenImportacion {
+			t.Helper()
+			r, err := e.svc.ImportarStarPOS(conCaja(t), []byte(encabezado+filas), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}, cafe
+	}
+	duenoDe := func(e *entorno, codigo string) int {
+		return e.contar("SELECT coalesce(max(producto_id), 0) FROM codigo_barra WHERE codigo = '" + codigo + "'")
+	}
+
+	t.Run("mismo código, otro número", func(t *testing.T) {
+		e, importar, cafe := preparar(t)
+		r := importar(actualizar, "3970;Cafe Nuevo 250g;7790000000024;1500.0\n")
+		if r.Totales.Actualizados != 1 || r.Totales.Duplicados != 0 {
+			t.Fatalf("totales = %+v; quiero 1 actualizado", r.Totales)
+		}
+		if p, _ := e.svc.Producto(conCaja(t), cafe.ID); *p.PrecioVentaCentavos != 150_000 {
+			t.Errorf("precio = %d; quiero 150000", *p.PrecioVentaCentavos)
+		}
+	})
+
+	t.Run("código de un producto que tiene su propia fila", func(t *testing.T) {
+		e, importar, _ := preparar(t)
+		importar(dominio.OpcionesImportacion{}, "5001;Yerba;7790000000031;1000.0\n105;Fideo;7790000000048;500.0\n")
+		r := importar(actualizar, "5002;Otra Yerba;7790000000031;9000.0\n5003;Otro Fideo;7790000000048;9000.0\n"+
+			"5001;Yerba;7790000000055;1100.0\n105;Fideo;;600.0\n")
+		if r.Totales.Duplicados != 2 || r.Totales.Actualizados != 2 {
+			t.Fatalf("totales = %+v; quiero 2 duplicados y 2 actualizados", r.Totales)
+		}
+		if p := e.productoPorNombre("Yerba"); *p.PrecioVentaCentavos != 110_000 {
+			t.Errorf("yerba = %d; quiero 110000", *p.PrecioVentaCentavos)
+		}
+		if p := e.productoPorNombre("Fideo"); *p.PrecioVentaCentavos != 60_000 {
+			t.Errorf("fideo = %d; quiero 60000", *p.PrecioVentaCentavos)
+		}
+	})
+
+	t.Run("código nuevo de un producto que ya existe", func(t *testing.T) {
+		e, importar, _ := preparar(t)
+		importar(dominio.OpcionesImportacion{}, "5001;Yerba;7790000000031;1000.0\n")
+		yerba := int(e.productoPorNombre("Yerba").ID)
+		const conNuevo = "5001;Yerba;7790000000055;1000.0\n"
+
+		// Salteando los cargados no se toca, pero queda avisado.
+		r := importar(dominio.OpcionesImportacion{}, conNuevo)
+		if d := r.Detalle[0]; r.Totales.SinCambios != 1 || r.Totales.Advertencias != 1 || !d.Advertencia ||
+			d.Mensaje != "Sin cambios: el producto ya existe (Trae un código de barras nuevo que no se agregó: 7790000000055)" {
+			t.Errorf("salteando = %+v %+v", r.Totales, d)
+		}
+		if id := duenoDe(e, "7790000000055"); id != 0 {
+			t.Errorf("salteando agregó el código al producto %d", id)
+		}
+
+		// Actualizando se agrega aunque el precio sea el mismo, y el anterior se conserva.
+		r = importar(actualizar, conNuevo)
+		if d := r.Detalle[0]; r.Totales.Actualizados != 1 || d.Advertencia ||
+			d.Mensaje != "Actualizado: se agregó el código de barras 7790000000055" {
+			t.Errorf("actualizando = %+v %+v", r.Totales, d)
+		}
+		if a, b := duenoDe(e, "7790000000031"), duenoDe(e, "7790000000055"); a != yerba || b != yerba {
+			t.Errorf("códigos de los productos %d y %d; quiero los dos de %d", a, b, yerba)
+		}
+		if r = importar(actualizar, conNuevo); r.Totales.SinCambios != 1 || r.Totales.Advertencias != 0 {
+			t.Errorf("repetir = %+v; quiero 1 sin cambios", r.Totales)
+		}
+	})
+
+	t.Run("un pesable no lleva código de barras", func(t *testing.T) {
+		e, importar, _ := preparar(t)
+		e.crear(dominio.DatosProducto{
+			Referencia: ptr("5001"), Nombre: "Queso", CategoriaID: e.categoria("Fiambrería", "Fiambrería"),
+			Tipo: dominio.TipoPesable, PLU: ptr(int64(150)), PrecioKgCentavos: centavos(100_000),
+		})
+		r := importar(actualizar, "5001;Queso;7790000000055;1000.0\n")
+		if r.Totales.SinCambios != 1 || duenoDe(e, "7790000000055") != 0 {
+			t.Errorf("pesable = %+v; quiero sin cambios y sin código", r.Totales)
+		}
+	})
 }
