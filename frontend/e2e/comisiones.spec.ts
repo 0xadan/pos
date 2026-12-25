@@ -5,6 +5,7 @@
 //
 // Contrato de pantalla: botón `cuenta-comisiones-<id>` («Ver todas», en la ficha de `cuenta-cobro-<id>`); modal `comisiones` («Comisiones · <cuenta>»);
 // `comisiones-vista-{vigentes|historial}`, `comisiones-vigentes`, `comisiones-historial`, `comision-fila`;
+// `comisiones-distintas`, `comision-distinta`, `comisiones-informada-error`, `comision-usar-<MEDIO>-<cuotas>` (propuesta 0132);
 // `comision-medio-{TRANSFERENCIA|QR|TARJETA}`, `comision-cuotas`, `comision-valor`, `comision-desde`;
 // `comision-medio-error`, `#comision-{cuotas|valor|desde}-error` (el del campo), `comisiones-error`, `comisiones-carga-error`, `comisiones-guardar`.
 import { expect, test, type Page, type Request, type Route } from '@playwright/test'
@@ -383,6 +384,118 @@ test('el Cajero no ve «Comisiones»', async ({ page }) => {
     await page.request.post('/api/operador', con({ usuario_id: dueno, pin: PIN_E2E }))
     await page.request.post('/api/operador/salir', con({}))
     await page.request.post(`/api/usuarios/${cajero}/baja`, con({ pin: PIN_E2E }))
+    await darDeBaja(page, c.id)
+  }
+})
+
+// RF-22, RF-75, RN-26, CP-92, HU-12 «Mercado Pago cobra otra comisión» (propuesta 0132, ADR 0127). El token
+// `TEST-transf-fee-…-recibidos` informa 0,99 % y trae 2 transferencias por token: con 5 tokens de la misma cuenta son 10.
+async function captura(page: Page, nombre: string): Promise<void> {
+  const carpeta = process.env.CAPTURAS_DIR
+  if (!carpeta) return
+  mkdirSync(carpeta, { recursive: true })
+  await page.mouse.move(2, 2)
+  await page.screenshot({ path: `${carpeta}/${nombre}.png` })
+}
+
+test('Mercado Pago cobra otra comisión: Hoy avisa, el botón abre las comisiones de la cuenta y «Usar desde hoy» lo resuelve', async ({ page }) => {
+  test.setTimeout(90_000)
+  await abrirEmparejada(page, { saludReal: true })
+  const c = await crearCuenta(page)
+  const marca = `${Date.now()}`
+  const conectar = async (token: string) => {
+    const r = await page.request.post(`/api/cuentas-cobro/${c.id}/mp`, con({ token, pin: PIN_E2E }))
+    expect(r.status(), await r.text()).toBe(200)
+  }
+  const leerCobros = async () => {
+    const r = await page.request.post('/api/cobros-recibidos/actualizar', con({}))
+    expect(r.status(), await r.text()).toBe(200)
+  }
+  try {
+    await cargarApi(page, c.id, { medio: 'TRANSFERENCIA', cuotas: null, comision_pb: 50, vigente_desde: dia(-5) })
+    await conectar(`TEST-transf-fee-${marca}`)
+    const ver = await page.request.put(`/api/cuentas-cobro/${c.id}/cobros`, con({ ver_cobros: true, sonido_cobros: false, pin: PIN_E2E }))
+    expect(ver.status(), await ver.text()).toBe(200)
+    await leerCobros()
+    for (let i = 0; i < 5; i++) {
+      await conectar(`TEST-transf-fee-${marca}-recibidos-${i}`)
+      await leerCobros()
+    }
+    await irAGestion(page, 'Hoy')
+    const aviso = page.getByTestId('hoy-aviso-info').filter({ hasText: c.nombre })
+    await expect(aviso).toContainText('En transferencia te cobran 0,99 % y tenés cargado 0,5 %.')
+    await expect(aviso).toContainText(`Cuenta ${c.nombre}.`)
+    await captura(page, 'hoy-comision')
+    await aviso.getByRole('link', { name: 'Ir a Comisiones' }).click()
+
+    const modal = page.getByRole('dialog', { name: `Comisiones · ${c.nombre}` })
+    const distinta = modal.getByTestId('comision-distinta')
+    await expect(distinta).toHaveCount(1)
+    await expect(distinta).toContainText('En transferencia te cobran 0,99 % y tenés cargado 0,5 %.')
+    await expect(distinta).toContainText(/Son 10 pagos desde el .*: \$23\.500 cobrados y \$232,65 descontados\./)
+    // Lo que se estaba escribiendo a mano no se pierde.
+    await modal.getByTestId('comision-valor').fill('3')
+    const pedido = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/api/cuentas-cobro/${c.id}/comisiones`))
+    await distinta.getByRole('button', { name: 'Usar desde hoy' }).click()
+    await expect(ventanaPin(page).getByTestId('ventana-pin-que')).toHaveText(`Guardar 0,99 % para Transferencia en ${c.nombre} desde hoy.`)
+    await ingresarPin(page)
+    expect((await pedido).postDataJSON()).toEqual({ medio: 'TRANSFERENCIA', cuotas: null, comision_pb: 99, vigente_desde: null, pin: PIN_E2E })
+    await expect(modal.getByText('Comisión guardada.')).toBeVisible()
+    await expect(distinta).toHaveCount(0)
+    await expect(modal.getByTestId('comisiones-vigentes').getByTestId('comision-fila')).toContainText('0,99 %')
+    await expect(modal.getByTestId('comision-valor')).toHaveValue('3')
+
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+    await expect(page).toHaveURL(/#\/configuracion\/cuentas-de-cobro$/)
+    // La ficha de la misma cuenta, con la comisión nueva.
+    await expect(page.getByTestId(`cuenta-comisiones-${c.id}`)).toContainText('0,99 %')
+    await expect(page.getByTestId(`cuenta-comisiones-${c.id}`)).toBeFocused()
+    await irAGestion(page, 'Hoy')
+    await expect(page.getByTestId('hoy-avisos')).toBeVisible()
+    await expect(page.getByTestId('hoy-aviso-info').filter({ hasText: c.nombre })).toHaveCount(0)
+    const avisos = (await (await page.request.get('/api/salud/avisos')).json()) as { avisos: Array<{ codigo: string; datos: { cuenta_id?: number } }> }
+    expect(avisos.avisos.filter((a) => a.codigo === 'COMISION_DISTINTA' && a.datos.cuenta_id === c.id)).toHaveLength(0)
+  } finally {
+    await page.request.post(`/api/cuentas-cobro/${c.id}/mp/quitar`, con({ pin: PIN_E2E }))
+    await darDeBaja(page, c.id)
+  }
+})
+
+test('comisión distinta en tarjeta: recuerda el recargo, manda las cuotas y el rechazo se ve sin marcar los campos', async ({ page }) => {
+  await abrirEmparejada(page)
+  const c = await crearCuenta(page)
+  const inf = (medio: string, cuotas: number | null, promedio: number, cargada: number | null, avisar = true) => ({
+    medio, cuotas, pagos: 23, monto_centavos: 23_000_000, comision_centavos: 2300 * promedio, promedio_pb: promedio, cargada_pb: cargada, desde: '2026-12-07T12:00:00.000Z', avisar,
+  })
+  const cuerpos: unknown[] = []
+  await page.route(`**/api/cuentas-cobro/${c.id}/comisiones`, async (route) => {
+    if (route.request().method() === 'POST') {
+      cuerpos.push(route.request().postDataJSON())
+      return route.fulfill({ status: 409, json: { error: { codigo: 'cuenta_inactiva', mensaje: 'Esa cuenta está dada de baja.' } } })
+    }
+    const real = (await (await route.fetch()).json()) as object
+    return route.fulfill({ json: { ...real, informadas: [inf('TRANSFERENCIA', null, 1, 0, false), inf('QR', null, 120, 80), inf('TARJETA', null, 325, 320, false), inf('TARJETA', 6, 1290, null)] } })
+  })
+  try {
+    await cargarApi(page, c.id, { medio: 'QR', cuotas: null, comision_pb: 80, vigente_desde: null })
+    await cargarApi(page, c.id, { medio: 'TARJETA', cuotas: null, comision_pb: 320, vigente_desde: null })
+    const modal = await abrirModal(page, c)
+    const distintas = modal.getByTestId('comision-distinta')
+    await expect(distintas).toHaveCount(2) // las que no avisan no van
+    await expect(distintas.nth(0)).toContainText('En QR te cobran 1,2 % y tenés cargado 0,8 %.')
+    await expect(distintas.nth(0)).not.toContainText('recargo')
+    await expect(distintas.nth(1)).toContainText('En tarjeta en 6 cuotas te cobran 12,9 % y no tenés cargada la comisión.')
+    await expect(distintas.nth(1)).toContainText('Revisá también el recargo por cuotas.')
+    await captura(page, 'comisiones-distintas')
+    await modal.getByTestId('comision-usar-TARJETA-6').click()
+    await ingresarPin(page)
+    await expect(modal.getByTestId('comisiones-informada-error')).toHaveText('Esa cuenta está dada de baja.')
+    await expect(modal.getByTestId('comisiones-error')).toHaveCount(0)
+    await captura(page, 'comisiones-distintas-error')
+    expect(cuerpos).toEqual([{ medio: 'TARJETA', cuotas: 6, comision_pb: 1290, vigente_desde: null, pin: PIN_E2E }])
+    await expect(distintas).toHaveCount(2)
+  } finally {
     await darDeBaja(page, c.id)
   }
 })

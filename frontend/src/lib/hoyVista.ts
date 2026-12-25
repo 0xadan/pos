@@ -5,7 +5,7 @@ import { formatearCantidadEntera, formatearPantalla } from './dinero'
 import { numeroDeVenta } from './pendientes'
 import { montoAbreviado } from './informeVentasVista'
 import { restarDias } from './periodo'
-import { hrefGestion, hrefSeccionConfiguracion } from './gestion'
+import { hrefComisionesCuenta, hrefGestion, hrefSeccionConfiguracion } from './gestion'
 import type { PagoPendiente } from './agendaApi'
 import type { AvisoCartel } from './cartelesApi'
 import { diaMesDeFecha } from './ofertasVista'
@@ -184,6 +184,7 @@ export interface AccionAviso {
 }
 
 const SIN_AFUERA = 'FACTURADO_AFUERA_SIN_CARGAR'
+const COMISION_DISTINTA = 'COMISION_DISTINTA'
 
 /** El CUIT del aviso que se apaga con «No facturé nada afuera»; null en los demás. */
 export function cuitSinAfuera(a: Aviso): string | null {
@@ -200,6 +201,10 @@ export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {
   }
   if (codigo === 'TURNO_SIN_CERRAR') return { rotulo: 'Ir a la caja', href: '#/' }
   if (codigo === 'DEUDA_VENCIDA') return { rotulo: 'Ir a Deudores', href: hrefGestion('clientes', 'deudores') }
+  if (codigo === COMISION_DISTINTA) {
+    if (Number.isInteger(datos.cuenta_id)) return { rotulo: 'Ir a Comisiones', href: hrefComisionesCuenta(datos.cuenta_id as number) }
+    return { rotulo: 'Ir a Cuentas de cobro', href: hrefSeccionConfiguracion('cuentas-de-cobro') }
+  }
   if (codigo === 'PRIMER_USO_PENDIENTE') {
     if (datos.paso === 'local') return { rotulo: 'Ir a Comercio', href: hrefSeccionConfiguracion('comercio') }
     if (datos.paso === 'cobros') return { rotulo: 'Ir a Cuentas de cobro', href: hrefSeccionConfiguracion('cuentas-de-cobro') }
@@ -210,7 +215,7 @@ export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {
 }
 
 /** En «Hoy» esto es para tener en cuenta; lo demás se resuelve. */
-const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE', 'TOPE_SIN_CARGAR', SIN_AFUERA])
+const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE', 'TOPE_SIN_CARGAR', SIN_AFUERA, COMISION_DISTINTA])
 
 /** El detalle de «Hoy», cuando es distinto del de la lista de avisos. */
 const DETALLE_HOY: Record<string, string> = {
@@ -260,6 +265,11 @@ export function avisosDeCartel(avisos: readonly AvisoCartel[], hoy: string): Ren
 export function partirAvisoHoy(a: Aviso): AvisoPartido {
   const p = partirAviso(a)
   const enCuenta = PARA_TENER_EN_CUENTA.has(a.codigo)
+  // «… Cuenta Almacén MP.» va en el renglón de abajo.
+  const cuenta = ` Cuenta ${String(a.datos.cuenta)}.`
+  if (a.codigo === COMISION_DISTINTA && p.titulo.endsWith(cuenta)) {
+    return { ...p, titulo: p.titulo.slice(0, -cuenta.length), detalle: cuenta.trim(), grupo: 'tener-en-cuenta' }
+  }
   return {
     ...p,
     detalle: a.codigo === 'FACTURA_RECHAZADA' ? detalleRechazadas(a.datos) : (DETALLE_HOY[a.codigo] ?? p.detalle),
