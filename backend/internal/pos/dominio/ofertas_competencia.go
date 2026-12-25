@@ -110,6 +110,7 @@ func (t *tanteo) disponibles(o OfertaTicket, productoID int64) (total dinero.Mil
 }
 
 // alcanza dice si el ticket tiene lo que pide la oferta, con todo libre. Si no, no descuenta en ningún orden.
+// De una cruzada cuenta solo el primer complemento, el único que descuenta (ver cruzada).
 func (t *tanteo) alcanza(o OfertaTicket) bool {
 	hay := func(it ItemOfertaTicket) bool {
 		pide := it.CantidadMilesimas
@@ -125,7 +126,13 @@ func (t *tanteo) alcanza(o OfertaTicket) bool {
 	if o.Tipo == OfertaPrecio {
 		return slices.ContainsFunc(o.Items, hay)
 	}
-	return !slices.ContainsFunc(o.Items, func(it ItemOfertaTicket) bool { return !hay(it) })
+	primero := slices.IndexFunc(o.Items, func(it ItemOfertaTicket) bool { return it.Rol == RolComplemento })
+	for i, it := range o.Items {
+		if (it.Rol != RolComplemento || i == primero) && !hay(it) {
+			return false
+		}
+	}
+	return true
 }
 
 type tomado struct {

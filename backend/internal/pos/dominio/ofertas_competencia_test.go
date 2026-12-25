@@ -96,6 +96,37 @@ func TestAplicarOfertas_CruzadaSePisaConPrecio(t *testing.T) {
 	}
 }
 
+// RF-14, RN-18: la cruzada con varios complementos descuenta el primero; los demás no hacen falta en el ticket.
+func TestAplicarOfertas_CruzadaConDosComplementosSePisa(t *testing.T) {
+	cruz := ofCruzada(9, 30_000, 0)
+	cruz.Items = append(cruz.Items, ofItem(ofSalsa, dominio.RolComplemento, 1000, 150_000))
+	combo := dominio.OfertaTicket{ID: 10, Titulo: "Pan y fideos", Tipo: dominio.OfertaCombo, Vigente: true, PrecioCentavos: 270_000,
+		Items: []dominio.ItemOfertaTicket{ofItem(ofPan, dominio.RolItem, 1000, 100_000), ofItem(ofFideo, dominio.RolItem, 1000, 180_000)}}
+	pan, queso, salsa := ofLinea(1, ofPan, nil, 1, 100_000), ofPesable(2, ofQueso, nil, 100, 1_200_000), ofLinea(3, ofSalsa, nil, 1, 150_000)
+	casos := []struct {
+		nombre    string
+		items     []dominio.ItemVenta
+		descuento int64
+	}{
+		{"solo el primer complemento", []dominio.ItemVenta{pan, queso}, 30_000},
+		{"los dos", []dominio.ItemVenta{pan, queso, salsa}, 30_000},
+		{"solo el segundo", []dominio.ItemVenta{pan, salsa}, 0},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			for _, ofertas := range [][]dominio.OfertaTicket{{cruz}, {cruz, combo}} { // sola y disputada, igual
+				v := ofVenta(t, slices.Clone(c.items)...)
+				if _, err := v.AplicarOfertas(ofertas, ofAhora); err != nil {
+					t.Fatal(err)
+				}
+				if d := descuentoDe(v, 9); d != c.descuento {
+					t.Errorf("con %d ofertas la cruzada descuenta %d; quiero %d", len(ofertas), d, c.descuento)
+				}
+			}
+		})
+	}
+}
+
 // RN-08: combo que se pisa con un 2 x, el prorrateo suma exacto al centavo.
 func TestAplicarOfertas_ComboSePisaProrratea(t *testing.T) {
 	combo := ofCombo() // 1 fideo + 1 salsa a $3.000,01 (normal $3.300)
@@ -132,6 +163,28 @@ func TestAplicarOfertas_MuchasSePisan(t *testing.T) {
 		todos2 = append(todos2, ofLinea(2+i, otro, nil, 2, 100_000))
 	}
 	pan := ofPrecio(1, ofPan, 80_000)
+	// precio arma una oferta de precio sobre varios productos de $1.000.
+	precio := func(id, centavos int64, productos ...int64) dominio.OfertaTicket {
+		o := ofPrecio(id, productos[0], centavos)
+		for _, p := range productos[1:] {
+			o.Items = append(o.Items, ofItem(p, dominio.RolItem, 1000, 100_000))
+		}
+		return o
+	}
+	// Siete más nuevas que no se cumplen; de las tres viejas, la mejor cuenta deja la más nueva para el final.
+	inverso := append(slices.Clone(mismoPan[1:]), precio(3, 90_000, ofPan, 500), precio(2, 80_000, 500), pan)
+	// La 30 no se cumple y solo une a las demás: recorriendo el grupo, la 1 aparece antes que la 2.
+	empate := []dominio.OfertaTicket{combo(30, 501, 502), precio(2, 80_000, ofPan), precio(1, 80_000, ofPan, 501)}
+	// Siete cumplibles unidas por la 30, que no se cumple: conviene la 19 antes que la 20, y que además entre la 1.
+	une := combo(30, ofPan, 999)
+	cola := []dominio.OfertaTicket{precio(20, 90_000, 500), precio(19, 80_000, 500), pan}
+	for i := range int64(5) {
+		une.Items = append(une.Items, ofItem(500+i, dominio.RolItem, 1000, 100_000))
+		if i > 0 {
+			cola = append(cola, precio(19-i, 80_000, 500+i))
+		}
+	}
+	cola = append(cola, une)
 	casos := []struct {
 		nombre    string
 		ofertas   []dominio.OfertaTicket
@@ -143,6 +196,9 @@ func TestAplicarOfertas_MuchasSePisan(t *testing.T) {
 		{"un pan solo, ocho encadenadas", append(cadena, pan), pan1[:1], 20_000, 20_000},
 		{"las ocho se cumplen y conviene la más vieja", append(mismoPan, pan), pan1, 20_000, 20_000},
 		{"las ocho entran juntas", cadena, todos2, 0, 80_000},
+		{"siete que no se cumplen no tapan el mejor orden de las viejas", inverso, pan1[:2], 20_000, 40_000},
+		{"empate: gana la más reciente, no la primera del grupo", empate, pan1[:1], 0, 20_000},
+		{"la que sobra entra también en el mejor orden de las seis", cola, pan1[:6], 20_000, 120_000},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
