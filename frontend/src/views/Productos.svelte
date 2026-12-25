@@ -381,6 +381,10 @@
         alAbrir={abrir}
         alNuevo={abrirNuevo}
         alContar={(n) => (total = n)}
+        alCambiarVarios={(ids) => {
+          // La ficha abierta se vuelve a leer: guardarla con la categoría de antes desharía el cambio.
+          if (fichaId !== null && ids.includes(fichaId)) versionFicha++
+        }}
         bind:chip={chipLista}
       />
     </div>

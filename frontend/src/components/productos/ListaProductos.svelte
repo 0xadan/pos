@@ -26,10 +26,12 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
+  import Casilla from '../base/Casilla.svelte'
   import Buscador from '../base/Buscador.svelte'
   import EtiquetaRubro from '../base/EtiquetaRubro.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
+  import ModalCategoriaVarios from './ModalCategoriaVarios.svelte'
 
   interface Props {
     productosApi: ClienteProductos
@@ -44,8 +46,10 @@
     elegidoId?: number | null
     /** Chip elegido (la cabecera cambia «+ Nuevo producto» por «+ Nuevo genérico» con «Genéricos»). */
     chip?: ChipLista
+    /** Se cambió la categoría de varios (sus ids): la ficha abierta puede haber quedado vieja. */
+    alCambiarVarios?: (ids: number[]) => void
   }
-  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar, elegidoId = null, chip = $bindable('todos') }: Props = $props()
+  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar, elegidoId = null, chip = $bindable('todos'), alCambiarVarios }: Props = $props()
 
   /** Con «Dados de baja» se siguen pidiendo páginas hasta juntar esta cantidad (o terminar). */
   const MINIMO_BAJAS = 50
@@ -68,6 +72,40 @@
   let campoBuscar = $state<HTMLInputElement>()
   let pedido = 0
   const soloLectura = $derived(operador.estado.rol !== 'DUENO')
+
+  /** «Marcar varios» (RF-62): los marcados quedan aunque se busque o filtre otra cosa. */
+  let marcando = $state(false)
+  let marcados = $state.raw<Record<number, Producto>>({})
+  let eligiendoCategoria = $state(false)
+  let aviso = $state<{ tipo: 'listo' | 'atencion'; texto: string } | null>(null)
+  const listaMarcados = $derived(Object.values(marcados))
+  const sePuedeMarcar = (p: Producto): boolean => p.activo && p.tipo !== 'PRECIO_LIBRE'
+
+  function marcar(p: Producto, si: boolean): void {
+    const otros = { ...marcados }
+    if (si) otros[p.id] = p
+    else delete otros[p.id]
+    marcados = otros
+  }
+
+  function dejarDeMarcar(): void {
+    marcando = eligiendoCategoria = false
+    marcados = {}
+  }
+
+  function alCambiarCategoria(r: { ids: number[]; rechazados: number; categoria: string }): void {
+    dejarDeMarcar()
+    const n = r.ids.length
+    const no = r.rechazados
+    aviso = {
+      tipo: no === 0 ? 'listo' : 'atencion',
+      texto: `${num(n)} ${n === 1 ? 'producto pasó' : 'productos pasaron'} a «${r.categoria}».${no === 0 ? '' : ` ${num(no)} no se ${no === 1 ? 'pudo' : 'pudieron'} cambiar.`}`,
+    }
+    void recargar()
+    alCambiarVarios?.(r.ids)
+  }
+
+  const num = (n: number): string => n.toLocaleString('es-AR')
 
   const fichaApi = crearClienteFichaProducto(api)
   const NOMBRES_REVISAR: Record<FiltroRevisar, string> = {
@@ -334,6 +372,7 @@
   {#if error}
     <Aviso tipo="error" titulo={error} rol="alert" class="m-2" />
   {/if}
+  {#if aviso}<Aviso tipo={aviso.tipo} texto={aviso.texto} class="m-2" testid="lista-aviso" onCerrar={() => (aviso = null)} />{/if}
 
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <nav aria-label="Productos" class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-productos" onkeydown={alTeclearLista}>
@@ -351,6 +390,9 @@
         {@const rubro = rubroDeCategoria(p.categoriaId, categorias, rubros)}
         {@const elegido = elegidoId === p.id}
         <li class="flex items-stretch border-b border-linea-renglon {elegido ? 'bg-azul-claro shadow-[inset_4px_0_0_var(--color-azul)]' : 'hover:bg-azul-muy-claro'}">
+          {#if marcando}
+            <Casilla class="pl-2.5" etiqueta="Marcar {p.nombre}" checked={marcados[p.id] !== undefined} disabled={!sePuedeMarcar(p)} onchange={(v) => marcar(p, v)} />
+          {/if}
           <a
             href={hrefGestion('productos', p.id)}
             aria-label={p.nombre}
@@ -384,14 +426,33 @@
   </nav>
 
   <!-- P-Codigo-sin-cargar: sin resultados del lector no hay pie. -->
-  {#if !(codigoLeido !== null && productos.length === 0) || soloLectura}
-    <footer class="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-linea px-2.5">
+  {#if marcando && !soloLectura}
+    <footer class="flex shrink-0 flex-col gap-2 border-t border-linea p-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <b class="text-control" data-testid="marcados">{num(listaMarcados.length)} {listaMarcados.length === 1 ? 'marcado' : 'marcados'}</b>
+        <span class="flex gap-1.5">
+          {#if hayMas}<Boton tamano="renglon" disabled={cargando} onclick={() => void mostrarMas()}>Ver más</Boton>{/if}
+          <Boton tamano="renglon" disabled={cargando} onclick={() => (marcados = { ...marcados, ...Object.fromEntries(productos.filter(sePuedeMarcar).map((p) => [p.id, p])) })}>Marcar los de la lista</Boton>
+        </span>
+      </div>
+      <div class="flex justify-end gap-2">
+        <Boton onclick={dejarDeMarcar}>Cancelar</Boton>
+        <Boton variante="principal" disabled={listaMarcados.length === 0} onclick={() => (eligiendoCategoria = true)}>Cambiar categoría</Boton>
+      </div>
+    </footer>
+  {:else if !(codigoLeido !== null && productos.length === 0) || soloLectura}
+    <footer class="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-linea px-2.5">
       <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${productos.length.toLocaleString('es-AR')} de ${total.toLocaleString('es-AR')}`}</span>
       {#if soloLectura}
         <!-- El Cajero no tiene la pestaña «Balanza» (P-Vista-del-cajero): la exportación queda acá. -->
         <a class="ml-auto shrink-0 text-detalle font-bold text-azul" href={hrefGestion('productos', 'balanza')} data-testid="ir-balanza">Balanza</a>
       {/if}
+      {#if !soloLectura && productos.length > 0}<Boton onclick={() => ((marcando = true), (aviso = null))}>Marcar varios</Boton>{/if}
       {#if hayMas}<Boton disabled={cargando} onclick={() => void mostrarMas()}>Ver más productos</Boton>{/if}
     </footer>
   {/if}
 </section>
+
+{#if eligiendoCategoria}
+  <ModalCategoriaVarios productos={listaMarcados} {rubros} {categorias} onCerrar={() => (eligiendoCategoria = false)} onCambiados={alCambiarCategoria} />
+{/if}

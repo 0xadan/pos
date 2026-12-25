@@ -3,7 +3,7 @@
   // «Botón en la caja», «Borrar» y «Rubro nuevo»); a la derecha las categorías del rubro elegido
   // (#/productos/categorias/<id>) y, abajo, el formulario para editar una o crear otra. El color del rubro queda afuera:
   // se manda el que ya tiene. El Cajero la ve de solo lectura, sin márgenes (RN-21).
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { parsearMargenPb, pbAEntrada } from '../../lib/formProducto'
   import { hrefGestion } from '../../lib/gestion'
@@ -25,6 +25,7 @@
   import Llave from '../base/Llave.svelte'
   import Panel from '../base/Panel.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import SugerenciasCategorias from './SugerenciasCategorias.svelte'
 
   interface Props {
     productosApi: ClienteProductos
@@ -61,6 +62,8 @@
   let nombrando = $state<'nuevo' | 'cambiar' | null>(null)
   let nombreRubro = $state('')
   let borrando = $state<Rubro | null>(null)
+  /** «Sugerir categorías» (RF-62): las sugerencias van en lugar de las categorías del rubro. */
+  let sugiriendo = $state(false)
 
   const verStock = $derived(stockActivo ?? stockGlobal.activo)
   const puedeMarcar = $derived(verStock && (duenoVerificado ?? operador.duenoVerificado))
@@ -88,14 +91,16 @@
   $effect(() => {
     void rubroId
     untrack(() => {
+      sugiriendo = false
       poner(delRubro[0] ?? null)
     })
   })
 
   /** «Categoría nueva» del encabezado. */
   export function nuevaCategoria(): void {
+    sugiriendo = false
     poner(null)
-    void Promise.resolve().then(() => formulario?.querySelector('input')?.focus())
+    void tick().then(() => formulario?.querySelector('input')?.focus())
   }
 
   async function cargarResumen(): Promise<void> {
@@ -117,6 +122,12 @@
       )
     }
   })
+
+  /** Lo aceptado cambia cuántos productos tiene cada categoría, y puede crear categorías. */
+  async function alAplicarSugerencias(): Promise<void> {
+    productosPorCategoria = {}
+    await Promise.all([alCambiar(), cargarResumen()])
+  }
 
   onMount(() => {
     void stockGlobal.cargar()
@@ -299,12 +310,18 @@
       </table>
     </div>
     {#if !soloLectura}
-      <Boton tamano="codigo" icono="mas" class="self-start" data-testid="rubro-nuevo" onclick={() => ((nombreRubro = ''), (error = null), (nombrando = 'nuevo'))}>Rubro nuevo</Boton>
+      <div class="flex shrink-0 flex-wrap gap-2">
+        <Boton tamano="codigo" icono="mas" data-testid="rubro-nuevo" onclick={() => ((nombreRubro = ''), (error = null), (nombrando = 'nuevo'))}>Rubro nuevo</Boton>
+        <Boton tamano="codigo" data-testid="sugerir-categorias" aria-pressed={sugiriendo} onclick={() => (sugiriendo = true)}>Sugerir categorías</Boton>
+      </div>
       <p class="m-0 text-detalle text-tinta-suave">Con el botón apagado, las categorías del rubro no salen en el panel de la caja. Sus productos se siguen vendiendo y aparecen en Más usados.</p>
+      <p class="m-0 text-detalle text-tinta-suave">«Sugerir categorías» manda a la IA los nombres de los productos que siguen en «General». No se guarda nada sin que lo aceptes.</p>
     {/if}
   </Panel>
 
-  {#if rubro === null}
+  {#if sugiriendo && !soloLectura}
+    <SugerenciasCategorias alAplicar={() => void alAplicarSugerencias()} alCerrar={() => (sugiriendo = false)} />
+  {:else if rubro === null}
     <Panel etiqueta="Categorías" class="min-w-0 flex-1" testid="panel-vacio-rubro">
       <EstadoVacio titulo="Todavía no hay rubros." texto="Cada rubro agrupa sus categorías." />
     </Panel>
