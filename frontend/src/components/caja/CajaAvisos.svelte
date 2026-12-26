@@ -13,7 +13,7 @@
   import { principal, textoVerLos } from '../../lib/salud'
   import type { Aviso } from '../../lib/saludApi'
   import type { EsperaCuenta } from '../../lib/clientesApi'
-  import type { CobroIntegradoCC, DecisionTardio } from '../../lib/cobroIntegradoCC'
+  import { textoAnotadosA, type CobroIntegradoCC, type DecisionTardio } from '../../lib/cobroIntegradoCC'
   import { formatearPantalla } from '../../lib/dinero'
   import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
@@ -231,8 +231,11 @@
       {/snippet}
     </Aviso_>
   {:else if tipo === 'cuentaQR' && cuentaQR && cuentaQR.tardio === 'PENDIENTE'}
-    <Aviso_ tipo="atencion" testid="aviso-pago-tardio" titulo={cuentaQR.mensaje} texto={cuentaQR.anotadoA === '' ? '' : `Ya hay un cobro igual anotado a mano a ${cuentaQR.anotadoA}: si es la misma plata, no lo anotes de nuevo.`}>
+    <Aviso_ tipo="atencion" testid="aviso-pago-tardio" titulo={cuentaQR.mensaje} texto={textoAnotadosA(cuentaQR.anotadosA)}>
       <span class="mt-1.5 flex flex-wrap gap-2">
+        {#each cuentaQR.anotadosA as p (p.pagoId)}
+          <Boton tamano="chico" sinFoco data-testid="aviso-tardio-unir" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, p)}>Es el cobro de {p.clienteNombre}</Boton>
+        {/each}
         <Boton tamano="chico" sinFoco data-testid="aviso-tardio-anotar" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'anotar')}>Anotarlo en su cuenta</Boton>
         <Boton tamano="chico" sinFoco data-testid="aviso-tardio-devuelto" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'devuelto')}>Lo devolví en Mercado Pago</Boton>
       </span>

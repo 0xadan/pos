@@ -186,8 +186,11 @@ type cobroQRJSON struct {
 	PagoID        *int64 `json:"pago_id"`
 	Saldo         int64  `json:"saldo_centavos"`
 	ClienteNombre string `json:"cliente_nombre"`
-	AnotadoA      string `json:"anotado_a"`
-	Resultado     *struct {
+	AnotadosA     []struct {
+		PagoID        int64  `json:"pago_id"`
+		ClienteNombre string `json:"cliente_nombre"`
+	} `json:"anotados_a"`
+	Resultado *struct {
 		SaldoActual int64 `json:"saldo_actual_centavos"`
 	} `json:"resultado"`
 }
@@ -649,32 +652,69 @@ func TestCobroQR_TardioNoSeUneAUnoAnulado(t *testing.T) {
 		t.Fatalf("cobro = %+v", r)
 	}
 	a.numeros(map[string]int{nPagos: 1, saldoCC: 800_000, nFacturas: 1, `SELECT count(*) FROM pago WHERE id_externo IS NOT NULL`: 0})
-	if r := a.actual(); r.AnotadoA != "" {
-		t.Errorf("anotado_a = %q; el único cobro parecido está anulado", r.AnotadoA)
+	if r := a.actual(); len(r.AnotadosA) != 0 {
+		t.Errorf("anotados_a = %+v; el único cobro parecido está anulado", r.AnotadosA)
 	}
-	// RN-03 (T-NUE-140): era de otro cliente y ya se le cobró a mano. El aviso lo dice antes de que se anote dos veces.
+}
+
+// otroCliente crea un cliente que debe $5.000 y le anota a mano un cobro QR de monto; devuelve el cliente y el pago.
+func (a *apiQR) otroCliente(t *testing.T, nombre, clave string, monto int64) (cliente, pago int64) {
+	t.Helper()
 	const f = "2026-01-01T00:00:00.000Z"
 	for _, q := range []string{
-		`INSERT INTO cliente (nombre, limite_centavos, created_at, updated_at) VALUES ('Gómez', 1000000, '` + f + `', '` + f + `')`,
+		`INSERT INTO cliente (nombre, limite_centavos, created_at, updated_at) VALUES ('` + nombre + `', 1000000, '` + f + `', '` + f + `')`,
 		`INSERT INTO movimiento_cc (cliente_id, tipo, monto_centavos, usuario_id, fecha_hora, created_at) SELECT max(id), 'SALDO_INICIAL', 500000, 1, '` + f + `', '` + f + `' FROM cliente`,
 	} {
 		if _, err := a.base.Escritor().ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	gomez := a.contar(`SELECT max(id) FROM cliente`)
-	a.post(fmt.Sprintf("/api/clientes/%d/pagos", gomez), fmt.Sprintf(`{"clave_solicitud":"m-2","monto_centavos":500000,"medio":"QR","cuenta_cobro_id":%d}`, a.cuenta)).quiere(t, http.StatusCreated)
-	if r := a.actual(); r.AnotadoA != "Gómez" {
-		t.Errorf("anotado_a = %q; quiero Gómez", r.AnotadoA)
+	cliente = int64(a.contar(`SELECT max(id) FROM cliente`))
+	a.post(fmt.Sprintf("/api/clientes/%d/pagos", cliente), fmt.Sprintf(`{"clave_solicitud":%q,"monto_centavos":%d,"medio":"QR","cuenta_cobro_id":%d}`, clave, monto, a.cuenta)).
+		quiere(t, http.StatusCreated)
+	return cliente, int64(a.contar(`SELECT id FROM pago WHERE clave_solicitud = '` + clave + `'`))
+}
+
+// RN-03 (propuesta 0139): el pago tardío era de otro cliente y ya se le cobró a mano. El aviso lo nombra y se une a ese
+// cobro: ni un pago, ni una deuda, ni una factura de más.
+func TestCobroQR_TardioSeUneAlDeOtroCliente(t *testing.T) {
+	a, c := pasadoAMano(t, 500_000)
+	a.mp.fallar(nil)
+	a.mp.poner(c.ID, "processed", 0)
+	a.vueltas(2)
+	unir := func(cuerpo string) respuesta { return a.accion(c.ID, "unir", cuerpo) }
+	gomez, pago := a.otroCliente(t, "Gómez", "m-g", 500_000)
+	_, lopez := a.otroCliente(t, "López", "m-l", 500_000)
+	_, menos := a.otroCliente(t, "Otro monto", "m-x", 400_000)
+	r := a.actual()
+	if r.Tardio != "PENDIENTE" || len(r.AnotadosA) != 2 || r.AnotadosA[0].PagoID != pago || r.AnotadosA[0].ClienteNombre != "Gómez" || r.AnotadosA[1].PagoID != lopez {
+		t.Fatalf("cobro = %+v", r)
 	}
-	if r := a.get("/api/clientes/cobros-integrados").quiere(t, http.StatusOK); !strings.Contains(string(r.cuerpo), `"anotado_a":"Gómez"`) {
-		t.Errorf("la lista de la caja = %s", r.cuerpo)
+	antes := map[string]int{}
+	for _, q := range []string{nPagos, saldoCC, nFacturas, `SELECT sum(monto_centavos) FROM movimiento_cc`, `SELECT count(*) FROM movimiento_cc`} {
+		antes[q] = int(a.contar(q))
 	}
-	for range 2 {
-		a.accion(c.ID, "anotar", "").quiere(t, http.StatusOK)
+	// Uno que no es igual, uno que no existe y un pedido vacío no unen nada.
+	for _, cuerpo := range []string{fmt.Sprintf(`{"pago_id":%d}`, menos), `{"pago_id":9999}`} {
+		unir(cuerpo).quiereError(t, http.StatusConflict, "pago_no_coincide", "Ese cobro ya no coincide con este pago. Fijate de nuevo.")
 	}
-	a.numeros(map[string]int{nPagos: 3, nFacturas: 2,
-		`SELECT count(*) FROM pago WHERE id_externo = 'mp:PAY-1' AND clave_solicitud = 'q-1'`: 1})
+	unir("").quiereError(t, http.StatusBadRequest, "datos_invalidos", "Elegí a qué cobro corresponde.")
+	for range 2 { // repetir no cambia nada
+		unir(fmt.Sprintf(`{"pago_id":%d}`, pago)).quiere(t, http.StatusOK)
+	}
+	unir(fmt.Sprintf(`{"pago_id":%d}`, lopez)).quiereError(t, http.StatusConflict, "pago_resuelto", "Ese pago ya se resolvió.")
+	// Marta no cobró nada: su último cobro no muestra el resultado de Gómez.
+	if r := a.actual(); r.Tardio != "ANOTADO" || r.PagoID == nil || *r.PagoID != pago || r.Resultado != nil || len(r.AnotadosA) != 0 {
+		t.Fatalf("unido = %+v", r)
+	}
+	if l := a.get("/api/clientes/cobros-integrados").quiere(t, http.StatusOK); strings.Contains(string(l.cuerpo), "PENDIENTE") {
+		t.Errorf("el aviso sigue en la caja: %s", l.cuerpo)
+	}
+	antes[fmt.Sprintf(`SELECT count(*) FROM pago WHERE id_externo = 'mp:PAY-1' AND id = %d`, pago)] = 1
+	antes[`SELECT count(*) FROM pago WHERE id_externo IS NOT NULL`] = 1
+	antes[fmt.Sprintf(`SELECT count(*) FROM log_auditoria WHERE accion = 'PAGO_CC_TARDIO_RESUELTO' AND json_extract(detalle_json, '$.unido') = 1
+		AND json_extract(detalle_json, '$.cliente_del_pago_id') = %d`, gomez)] = 1
+	a.numeros(antes)
 }
 
 // Los anteriores al pase y los de otra forma no son ese pago.
@@ -778,8 +818,8 @@ func TestCobroQR_TardioSinAnotar(t *testing.T) {
 	t.Run("con un Cajero pide PIN", func(t *testing.T) {
 		a, c := preparar(t)
 		a.h = comoCajero(a.h, a.dueno)
-		for _, que := range []string{"anotar", "devuelto"} {
-			a.accion(c.ID, que, "").quiereError(t, http.StatusConflict, "pin_requerido", "Ingresá el PIN del Dueño para resolver este pago.")
+		for que, cuerpo := range map[string]string{"anotar": "", "devuelto": "", "unir": `{"pago_id":1}`} {
+			a.accion(c.ID, que, cuerpo).quiereError(t, http.StatusConflict, "pin_requerido", "Ingresá el PIN del Dueño para resolver este pago.")
 		}
 		a.accion(c.ID, "anotar", `{"pin":"9999"}`).quiere(t, http.StatusForbidden)
 		a.accion(c.ID, "anotar", `{"pin":"1234"}`).quiere(t, http.StatusOK)

@@ -523,7 +523,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const cobrosCuentaApi = crearClienteCobroIntegradoCC(api)
   let resolviendoCuentaQR = $state(false)
 
-  /** «Anotarlo en su cuenta» o «Lo devolví en Mercado Pago»; con un Cajero, con el PIN del Dueño (RN-21). */
+  /** «Anotarlo en su cuenta», «Es el cobro de…» o «Lo devolví en Mercado Pago»; con un Cajero, con el PIN del Dueño (RN-21). */
   async function resolverPagoTardio(c: CobroIntegradoCC, d: DecisionTardio): Promise<void> {
     if (resolviendoCuentaQR || modales.abierto) return
     const enviar = async (pin?: string): Promise<ResultadoPin> => {
@@ -532,6 +532,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         await cobrosCuentaApi.resolverTardio(c.clienteId, c.id, d, pin)
         modales.avisoCaja = null
         if (d === 'anotar') void ops.alCobrarCC({ cliente: { id: c.clienteId }, pago: { medio: 'QR' } })
+        else if (typeof d === 'object') modales.avisarBien({ titulo: `Listo: es el cobro de ${d.clienteNombre}.`, texto: 'No se anotó ni se factura de nuevo.', hecho: true })
       } catch (e) {
         if (e instanceof ErrorApi && esErrorDePin(e.codigo) && pin !== undefined) return resultadoErrorPin(e.codigo, e.message)
         if (e instanceof ErrorApi && e.codigo === 'pin_requerido') {
@@ -551,7 +552,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       ventanaPin.pedir({
         para: '',
         que: '',
-        linea: `${d === 'anotar' ? 'Anotar en su cuenta' : 'Marcar como devuelto'} el pago de ${formatearPantalla(c.montoPagadoCentavos)}`,
+        linea: `${typeof d === 'object' ? `Unir al cobro de ${d.clienteNombre}` : d === 'anotar' ? 'Anotar en su cuenta' : 'Marcar como devuelto'} el pago de ${formatearPantalla(c.montoPagadoCentavos)}`,
         enviar,
       })
     if (operador.estado.rol === 'CAJERO') pedirPin()

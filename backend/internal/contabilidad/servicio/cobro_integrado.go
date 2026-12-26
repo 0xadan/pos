@@ -200,9 +200,9 @@ type VistaCobroCC struct {
 	RevisarPago   bool
 	PasadoManual  bool
 	MontoPagado   dinero.Centavos // de un pago tardío
-	// AnotadoA es otro cliente con un cobro igual anotado a mano después de pasar este: el pago tardío puede ser esa misma plata.
-	AnotadoA string
-	// Resultado es el cobro ya registrado.
+	// AnotadosA son los otros clientes con un cobro igual anotado a mano después de pasar este: el pago tardío puede ser esa misma plata.
+	AnotadosA []dominio.PagoAnotadoA
+	// Resultado es el cobro ya registrado en la cuenta de este cliente; nil si el pago se unió al de otro.
 	Resultado *dominio.ResultadoCobroCC
 }
 
@@ -216,20 +216,29 @@ func (s *Servicio) vistaCobroCC(ctx context.Context, q db.Ejecutor, i dominio.In
 	if i.Tardio == dominio.TardioPendiente {
 		v.MontoPagado = montoEntrado(i)
 		v.Mensaje = "Entró un pago " + medioTardio(i) + " de " + dinero.FormatearPantalla(v.MontoPagado) + " de " + cli.Nombre + " sin anotar."
-		if r := respuestaDeCC(i); r.PasadoManual && r.PasadoEn != nil {
-			if v.AnotadoA, err = s.repo.ClienteDePagoManualCC(ctx, q, i.ClienteID, i.CuentaCobroID, i.MedioPago(), v.MontoPagado, *r.PasadoEn); err != nil {
-				return VistaCobroCC{}, err
-			}
+		if v.AnotadosA, err = s.anotadosAOtros(ctx, q, i); err != nil {
+			return VistaCobroCC{}, err
 		}
 	}
 	if i.PagoID != nil {
-		r, err := s.detallePagoCC(ctx, q, i.ClienteID, *i.PagoID)
+		r, err := s.detallePagoCC(ctx, q, 0, *i.PagoID)
 		if err != nil {
 			return VistaCobroCC{}, err
 		}
-		v.Resultado = &r
+		if r.Movimiento.ClienteID == i.ClienteID {
+			v.Resultado = &r
+		}
 	}
 	return v, nil
+}
+
+// anotadosAOtros son los cobros a mano de otros clientes que pueden ser el pago tardío i (RN-03).
+func (s *Servicio) anotadosAOtros(ctx context.Context, q db.Ejecutor, i dominio.IntentoCobroCC) ([]dominio.PagoAnotadoA, error) {
+	r := respuestaDeCC(i)
+	if !r.PasadoManual || r.PasadoEn == nil {
+		return nil, nil
+	}
+	return s.repo.PagosManualesDeOtrosCC(ctx, q, i.ClienteID, i.CuentaCobroID, i.MedioPago(), montoEntrado(i), *r.PasadoEn)
 }
 
 func medioTardio(i dominio.IntentoCobroCC) string {
@@ -653,6 +662,20 @@ func (s *Servicio) EntenderCobroIntegrado(ctx context.Context, clienteID, id int
 // sola vez; si ya estaba anotado a mano, se une) y TardioDevuelto deja dicho que se devolvió desde Mercado Pago. Un Cajero
 // necesita el PIN del Dueño (RN-21). Repetir la misma decisión no cambia nada.
 func (s *Servicio) ResolverPagoTardio(ctx context.Context, clienteID, id int64, decision string, pin registro.Secreto) (VistaCobroCC, error) {
+	return s.resolverTardio(ctx, clienteID, id, decision, 0, pin)
+}
+
+// UnirPagoTardio une un pago tardío con un cobro que ya se le anotó a mano a otro cliente (RN-03): no agrega un pago, no toca
+// ninguna deuda y no factura. Las mismas reglas de PIN que ResolverPagoTardio.
+func (s *Servicio) UnirPagoTardio(ctx context.Context, clienteID, id, pagoID int64, pin registro.Secreto) (VistaCobroCC, error) {
+	if pagoID <= 0 {
+		return VistaCobroCC{}, dominio.DatosInvalidos("Elegí a qué cobro corresponde.")
+	}
+	return s.resolverTardio(ctx, clienteID, id, dominio.TardioAnotado, pagoID, pin)
+}
+
+// resolverTardio guarda la decisión; deOtro es el pago de otro cliente al que se une, 0 = ninguno.
+func (s *Servicio) resolverTardio(ctx context.Context, clienteID, id int64, decision string, deOtro int64, pin registro.Secreto) (VistaCobroCC, error) {
 	if s.integ == nil {
 		return VistaCobroCC{}, dominio.ErrCobroQRApagado
 	}
@@ -675,7 +698,7 @@ func (s *Servicio) ResolverPagoTardio(ctx context.Context, clienteID, id int64, 
 			return err
 		case i.Tardio == "":
 			return dominio.ErrPagoSinTardio
-		case i.Tardio == decision:
+		case i.Tardio == decision && (deOtro == 0 || (i.PagoID != nil && *i.PagoID == deOtro)):
 			return nil
 		case i.Tardio != dominio.TardioPendiente:
 			return dominio.ErrPagoResuelto
@@ -684,7 +707,13 @@ func (s *Servicio) ResolverPagoTardio(ctx context.Context, clienteID, id int64, 
 		if err != nil {
 			return err
 		}
-		if i.Tardio = decision; decision == dominio.TardioAnotado {
+		var otro int64
+		if deOtro != 0 {
+			if otro, err = s.unirAOtroCC(ctx, tx, i, deOtro); err != nil {
+				return err
+			}
+			i.Tardio, i.PagoID = decision, &deOtro
+		} else if i.Tardio = decision; decision == dominio.TardioAnotado {
 			pagoID, err := s.unirCC(ctx, tx, i)
 			if err != nil {
 				return err
@@ -700,7 +729,7 @@ func (s *Servicio) ResolverPagoTardio(ctx context.Context, clienteID, id int64, 
 			return err
 		}
 		d := detalleDeCC(i)
-		d.Decision = decision
+		d.Decision, d.Unido, d.ClienteDelPagoID = decision, otro != 0, otro
 		return s.auditarCC(ctx, tx, AccionTardioCC, i, operador.ID(ctx, usuarioID), disp.ID, autorizo, d)
 	})
 	if err != nil {
@@ -724,6 +753,8 @@ type detalleCC struct {
 	Decision      string          `json:"decision,omitempty"`
 	// Unido: el pago ya estaba anotado a mano.
 	Unido bool `json:"unido,omitempty"`
+	// ClienteDelPagoID: ese pago estaba anotado a otro cliente.
+	ClienteDelPagoID int64 `json:"cliente_del_pago_id,omitempty"`
 }
 
 func detalleDeCC(i dominio.IntentoCobroCC) detalleCC {
@@ -1072,6 +1103,21 @@ func (s *Servicio) unirCC(ctx context.Context, tx db.Ejecutor, i dominio.Intento
 		return 0, nil
 	}
 	return s.repo.UnirPagoManualCC(ctx, tx, i.ClienteID, i.CuentaCobroID, i.MedioPago(), montoEntrado(i), *r.PasadoEn, r.IDExterno)
+}
+
+// unirAOtroCC une el pago tardío i con el cobro a mano pagoID de otro cliente y devuelve ese cliente. Vuelve a comprobar que
+// coincida: entre el aviso y el botón se pudo anular o unir a otro pago.
+func (s *Servicio) unirAOtroCC(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobroCC, pagoID int64) (int64, error) {
+	otros, err := s.anotadosAOtros(ctx, tx, i)
+	if err != nil {
+		return 0, err
+	}
+	for _, o := range otros {
+		if o.PagoID == pagoID {
+			return o.ClienteID, s.repo.PonerIDExternoCC(ctx, tx, pagoID, respuestaDeCC(i).IDExterno)
+		}
+	}
+	return 0, dominio.ErrPagoNoCoincide
 }
 
 // tardioSinAnotar es el otro orden de unirCC: el pago de Mercado Pago llegó antes de que se anotara el cobro a mano. Devuelve

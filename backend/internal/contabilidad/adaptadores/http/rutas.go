@@ -78,6 +78,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/cancelar", m.accionCobroIntegrado(m.svc.CancelarCobroIntegrado))
 		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/manual", m.accionCobroIntegrado(m.svc.PasarCobroIntegradoAManual))
 		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/anotar", m.resolverPagoTardio(dominio.TardioAnotado))
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/unir", m.unirPagoTardio)
 		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/devuelto", m.resolverPagoTardio(dominio.TardioDevuelto))
 		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/visto", m.entenderCobroIntegrado)
 		mux.HandleFunc("GET /api/clientes/{id}/pagos/{pago_id}", m.detallePagoCC)

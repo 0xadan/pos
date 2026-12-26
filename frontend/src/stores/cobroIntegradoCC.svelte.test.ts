@@ -8,7 +8,7 @@ import { INTERVALO_COBRO_CC_MS, crearCobroIntegradoCC, type ApiCobroIntegradoCC 
 const COBRO: CobroIntegradoCC = {
   id: 7, clienteId: 3, clienteNombre: 'Marta Giménez', saldoCentavos: 1_840_000, medio: 'QR', estado: 'EsperandoPago', cuentaCobroId: 2,
   montoCentavos: 1_000_000, imprimir: true, venceEn: '2026-12-25T15:10:00Z', mensaje: '', sinConexion: false, limitado: false,
-  reintentoEn: null, revisarPago: false, pasadoManual: false, tardio: '', montoPagadoCentavos: 1_000_000, anotadoA: '', resultado: null,
+  reintentoEn: null, revisarPago: false, pasadoManual: false, tardio: '', montoPagadoCentavos: 1_000_000, anotadosA: [], resultado: null,
 }
 const RES = { yaRegistrado: false, cliente: { id: 3 }, pago: { id: 55 } } as unknown as ResultadoCobroCC
 const APROBADO: CobroIntegradoCC = { ...COBRO, estado: 'Aprobado', resultado: RES }

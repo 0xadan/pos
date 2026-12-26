@@ -34,7 +34,7 @@ describe('CajaAvisos: pago QR de una cuenta', () => {
   const COBRO: CobroIntegradoCC = {
     id: 7, clienteId: 3, clienteNombre: 'Marta Giménez', saldoCentavos: 1_840_000, medio: 'QR', estado: 'Aprobado', cuentaCobroId: 2, montoCentavos: 1_000_000,
     imprimir: false, venceEn: '', mensaje: 'Entró un pago QR de $10.000 de Marta Giménez sin anotar.', sinConexion: false, limitado: false, reintentoEn: null,
-    revisarPago: false, pasadoManual: true, tardio: 'PENDIENTE', montoPagadoCentavos: 1_000_000, anotadoA: '', resultado: null,
+    revisarPago: false, pasadoManual: true, tardio: 'PENDIENTE', montoPagadoCentavos: 1_000_000, anotadosA: [], resultado: null,
   }
   const conAviso = (c: CobroIntegradoCC, avisoCaja: string | null = null) =>
     render(CajaAvisos, {
@@ -55,8 +55,16 @@ describe('CajaAvisos: pago QR de una cuenta', () => {
   })
 
   it('si otro cliente ya tiene un cobro igual a mano, lo dice antes de anotarlo (RN-03, T-NUE-140)', () => {
-    expect(conAviso(COBRO)).not.toContain('Ya hay un cobro igual')
-    expect(conAviso({ ...COBRO, anotadoA: 'Gómez' })).toContain('Ya hay un cobro igual anotado a mano a Gómez: si es la misma plata, no lo anotes de nuevo.')
+    const solo = conAviso(COBRO)
+    expect(solo).not.toContain('Ya hay un cobro igual')
+    expect(solo).not.toContain('aviso-tardio-unir')
+    const uno = conAviso({ ...COBRO, anotadosA: [{ pagoId: 5, clienteNombre: 'Gómez' }] })
+    expect(uno).toContain('Ya hay un cobro igual anotado a mano a Gómez. Si es la misma plata, no lo anotes de nuevo.')
+    // Propuesta 0139: se une desde ahí, sin perder las otras dos salidas.
+    for (const b of ['Es el cobro de Gómez', 'Anotarlo en su cuenta', 'Lo devolví en Mercado Pago']) expect(uno).toContain(b)
+    const dos = conAviso({ ...COBRO, anotadosA: [{ pagoId: 5, clienteNombre: 'Gómez' }, { pagoId: 6, clienteNombre: 'López' }] })
+    expect(dos).toContain('Ya hay cobros iguales anotados a mano a Gómez, López.')
+    expect(dos.match(/aviso-tardio-unir/g)).toHaveLength(2)
   })
 
   it('el que no se pudo confirmar dice de quién era y sale con «Entendido»', () => {

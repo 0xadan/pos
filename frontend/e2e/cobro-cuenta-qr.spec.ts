@@ -256,10 +256,11 @@ test('cobroCuentaQR_CP91: el pago tardío queda fijo y con PIN se anota en la cu
   const tardio = {
     id: 41, cliente_id: 9, cliente_nombre: 'Marta Giménez', saldo_centavos: 1_840_000, medio: 'QR', estado: 'Aprobado', cuenta_cobro_id: 1, monto_centavos: 1_000_000,
     imprimir: false, creado_en: '', vence_en: '', mensaje: 'Entró un pago QR de $10.000 de Marta Giménez sin anotar.', sin_conexion: false, limitado: false,
-    reintento_en: null, revisar_pago: false, pasado_manual: true, tardio: 'PENDIENTE', monto_pagado_centavos: 1_000_000, anotado_a: 'Gómez', pago_id: null, resultado: null,
+    reintento_en: null, revisar_pago: false, pasado_manual: true, tardio: 'PENDIENTE', monto_pagado_centavos: 1_000_000, anotados_a: [{ pago_id: 77, cliente_nombre: 'Gómez' }], pago_id: null, resultado: null,
   }
   let cobros = [tardio]
   const pines: unknown[] = []
+  const unidos: unknown[] = []
   await page.route('**/api/clientes/cobros-integrados', (r) => r.fulfill({ json: { cobros } }))
   await page.route('**/api/clientes/9/cobro-integrado/41/anotar', (r) => {
     const { pin } = r.request().postDataJSON() as { pin?: string }
@@ -267,6 +268,11 @@ test('cobroCuentaQR_CP91: el pago tardío queda fijo y con PIN se anota en la cu
     if (!pin) return r.fulfill({ status: 409, json: { error: { codigo: 'pin_requerido', mensaje: 'Ingresá el PIN del Dueño para resolver este pago.' } } })
     cobros = []
     return r.fulfill({ json: { cobro: { ...tardio, tardio: 'ANOTADO' } } })
+  })
+  await page.route('**/api/clientes/9/cobro-integrado/41/unir', (r) => {
+    unidos.push(r.request().postDataJSON())
+    cobros = []
+    return r.fulfill({ json: { cobro: { ...tardio, tardio: 'ANOTADO', anotados_a: [] } } })
   })
   await contarTonosError(page)
   await abrirEmparejada(page)
@@ -288,5 +294,18 @@ test('cobroCuentaQR_CP91: el pago tardío queda fijo y con PIN se anota en la cu
   await expect(page.getByTestId('aviso-caja-info')).toHaveAttribute('data-tono', 'listo')
   await captura(page, 'cobro-anotado')
   expect(pines.filter(Boolean)).toEqual([PIN_E2E])
+
+  // Propuesta 0139: si es la plata que ya se le anotó a Gómez, se une a ese cobro y no se anota de nuevo.
+  cobros = [tardio]
+  await page.reload()
+  for (const b of ['Es el cobro de Gómez', 'Anotarlo en su cuenta', 'Lo devolví en Mercado Pago']) {
+    await expect(aviso.getByRole('button', { name: b })).toBeInViewport({ ratio: 1 })
+  }
+  await aviso.getByRole('button', { name: 'Es el cobro de Gómez' }).click()
+  await expect(aviso).toHaveCount(0)
+  expect(unidos).toEqual([{ pago_id: 77 }])
+  await expect(page.getByTestId('aviso-caja-info')).toContainText('Listo: es el cobro de Gómez.')
+  await captura(page, 'unido-a-otro')
+  await page.waitForTimeout(100)
   await expect(page.getByLabel('Código', { exact: true })).toBeFocused()
 })

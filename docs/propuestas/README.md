@@ -147,6 +147,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0136 | Cambiar el pedido al que quedó unida una compra (RF-90, RN-21) | aprobada (2026-12-25); aplicada al maestro (v3.28) | auditoría 2026-12-25, D41 |
 | 0137 | Clave por envío en los movimientos de caja (7.2) | aprobada (2026-12-25); aplicada al maestro (v3.28) | T-NUE-111 |
 | 0138 | Mandar y retomar tickets en espera con Q y Enter, con seña (RF-02, sección 5, RN-15, 7.2, HU-03) | aprobada (2026-12-25); aplicada al maestro (v3.28) | pedido del Dueño (AUD-Q-ENTER) |
+| 0139 | Un pago QR que llega tarde y ya se le anotó a otro cliente (RN-03, RN-21, HU-07, CP-91) | botón aprobado y programado (2026-12-25); el texto del maestro espera el OK del Dueño | T-NUE-141 |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

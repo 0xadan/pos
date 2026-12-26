@@ -85,4 +85,14 @@ func TestMigracion0123_IntentoCobroCC(t *testing.T) {
 	rechaza("visto dos veces", set("visto_en = vence_en", 2))
 	anda("tercero", alta(3, c1, "k3", "cuenta-3", "EsperandoPago"))
 	rechaza("un pago en dos cobros", set(fmt.Sprintf("estado = 'Aprobado', pago_id = %d", bueno), 3))
+
+	// 0126 (RN-03, propuesta 0139): el de otro cliente vale solo al resolver el tardío, y solo si se anotó a mano.
+	mov := debeAndar(t, b, `INSERT INTO movimiento_cc (cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+		VALUES (?, ?, ?, 'PAGO', -1000, 0, ?, ?)`, otro, turno, usuario, ahora, ahora)
+	aMano := debeAndar(t, b, `INSERT INTO pago (movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, id_externo, aprobado_manual, created_at)
+		VALUES (?, ?, ?, 'QR', 1000, 'mp:9', 1, ?)`, mov, turno, c1, ahora)
+	rechaza("de otro cliente sin ser tardío", set(fmt.Sprintf("estado = 'Aprobado', pago_id = %d", aMano), 3))
+	anda("tardío", set("estado = 'Aprobado', tardio = 'PENDIENTE'", 3))
+	rechaza("de otro cliente y no anotado a mano", set(fmt.Sprintf("tardio = 'ANOTADO', pago_id = %d", pago(otro, c1, "mp:8")), 3))
+	anda("de otro cliente, anotado a mano", set(fmt.Sprintf("tardio = 'ANOTADO', pago_id = %d", aMano), 3))
 }

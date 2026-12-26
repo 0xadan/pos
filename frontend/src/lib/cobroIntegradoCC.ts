@@ -11,6 +11,11 @@ import { estadoVisualEspera, type VisualEspera } from './estadoVisualEspera'
 export type MedioIntegradoCC = 'QR' | 'POINT'
 export type EstadoIntegradoCC = 'Creado' | 'EsperandoPago' | 'Aprobado' | 'Rechazado' | 'Vencido' | 'Cancelado' | 'Timeout'
 
+export interface PagoAnotadoA {
+  pagoId: number
+  clienteNombre: string
+}
+
 export interface CobroIntegradoCC {
   id: number
   clienteId: number
@@ -34,8 +39,8 @@ export interface CobroIntegradoCC {
   tardio: '' | 'PENDIENTE' | 'ANOTADO' | 'DEVUELTO'
   /** Lo que entró de verdad en un pago tardío; si no, el monto del cobro. */
   montoPagadoCentavos: number
-  /** Con un pago tardío: otro cliente con un cobro igual anotado a mano; '' si no hay. */
-  anotadoA: string
+  /** Con un pago tardío: los cobros iguales anotados a mano a otros clientes; puede ser esa misma plata. */
+  anotadosA: PagoAnotadoA[]
   /** El cobro ya registrado en la cuenta. */
   resultado: ResultadoCobroCC | null
 }
@@ -51,7 +56,8 @@ export interface PedidoIntegradoCC {
   imprimir?: boolean
 }
 
-export type DecisionTardio = 'anotar' | 'devuelto'
+/** Con un PagoAnotadoA se une a ese cobro, sin anotar ni facturar otra vez. */
+export type DecisionTardio = 'anotar' | 'devuelto' | PagoAnotadoA
 
 interface CobroIntegradoJSON {
   id: number
@@ -72,7 +78,7 @@ interface CobroIntegradoJSON {
   pasado_manual: boolean
   tardio: CobroIntegradoCC['tardio']
   monto_pagado_centavos?: number
-  anotado_a?: string
+  anotados_a?: Array<{ pago_id: number; cliente_nombre: string }>
   resultado: CobroCCJSON | null
 }
 
@@ -96,9 +102,16 @@ function deJSON(o: CobroIntegradoJSON): CobroIntegradoCC {
     pasadoManual: o.pasado_manual,
     tardio: o.tardio,
     montoPagadoCentavos: o.monto_pagado_centavos ?? o.monto_centavos,
-    anotadoA: o.anotado_a ?? '',
+    anotadosA: (o.anotados_a ?? []).map((p) => ({ pagoId: p.pago_id, clienteNombre: p.cliente_nombre })),
     resultado: o.resultado ? mapearCobro(o.resultado, false) : null,
   }
+}
+
+/** Lo que dice el aviso del pago tardío si puede ser un cobro ya anotado a otro cliente; '' si no hay ninguno. */
+export function textoAnotadosA(l: PagoAnotadoA[]): string {
+  if (l.length === 0) return ''
+  if (l.length === 1) return `Ya hay un cobro igual anotado a mano a ${l[0].clienteNombre}. Si es la misma plata, no lo anotes de nuevo.`
+  return `Ya hay cobros iguales anotados a mano a ${l.map((p) => p.clienteNombre).join(', ')}. Si es la misma plata, no lo anotes de nuevo.`
 }
 
 export function crearClienteCobroIntegradoCC(api: Api) {
@@ -133,7 +146,10 @@ export function crearClienteCobroIntegradoCC(api: Api) {
     pasarAMano: (clienteId: number, id: number) => operar(ruta(clienteId, `/${id}/manual`)),
     /** Con un Cajero lleva el PIN del Dueño (RN-21). */
     resolverTardio: (clienteId: number, id: number, d: DecisionTardio, pin?: string) =>
-      operar(ruta(clienteId, `/${id}/${d}`), pin === undefined ? {} : { pin }),
+      operar(ruta(clienteId, `/${id}/${typeof d === 'object' ? 'unir' : d}`), {
+        ...(typeof d === 'object' ? { pago_id: d.pagoId } : {}),
+        ...(pin === undefined ? {} : { pin }),
+      }),
     async entendido(clienteId: number, id: number): Promise<void> {
       await api.pedir('POST', ruta(clienteId, `/${id}/visto`), {})
     },

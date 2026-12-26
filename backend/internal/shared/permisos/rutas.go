@@ -322,6 +322,7 @@ var Permitidas = map[string]bool{
 	"POST /api/clientes/{id}/cobro-integrado/{iid}/manual":    true,
 	"POST /api/clientes/{id}/cobro-integrado/{iid}/visto":     true,
 	"POST /api/clientes/{id}/cobro-integrado/{iid}/anotar":    true, // con el PIN del Dueño (RN-21)
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/unir":      true, // con el PIN del Dueño (RN-21)
 	"POST /api/clientes/{id}/cobro-integrado/{iid}/devuelto":  true, // con el PIN del Dueño (RN-21)
 
 	"POST /api/clientes/{id}/reactivar":                     true,

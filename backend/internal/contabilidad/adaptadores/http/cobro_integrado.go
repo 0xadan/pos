@@ -37,18 +37,26 @@ type cobroIntegradoSalida struct {
 	// Tardio: "" | PENDIENTE | ANOTADO | DEVUELTO.
 	Tardio              string `json:"tardio"`
 	MontoPagadoCentavos int64  `json:"monto_pagado_centavos,omitempty"`
-	// AnotadoA: con un pago tardío PENDIENTE, otro cliente que tiene un cobro igual anotado a mano.
-	AnotadoA string `json:"anotado_a,omitempty"`
-	PagoID   *int64 `json:"pago_id"`
-	// Resultado es la misma respuesta que da un cobro anotado a mano; null hasta que se registra.
+	// AnotadosA: con un pago tardío PENDIENTE, los cobros iguales anotados a mano a otros clientes; con pago_id se une a uno.
+	AnotadosA []pagoAnotadoASalida `json:"anotados_a,omitempty"`
+	PagoID    *int64               `json:"pago_id"`
+	// Resultado es la misma respuesta que da un cobro anotado a mano; null hasta que se registra, o si el pago es de otro cliente.
 	Resultado *respuestaCobroCC `json:"resultado"`
+}
+
+type pagoAnotadoASalida struct {
+	PagoID        int64  `json:"pago_id"`
+	ClienteNombre string `json:"cliente_nombre"`
 }
 
 func salidaCobroIntegrado(v servicio.VistaCobroCC) cobroIntegradoSalida {
 	o := cobroIntegradoSalida{ID: v.ID, ClienteID: v.ClienteID, ClienteNombre: v.ClienteNombre, SaldoCentavos: int64(v.Saldo),
 		Medio: v.Medio, Estado: v.Estado, CuentaCobroID: v.CuentaCobroID, MontoCentavos: int64(v.MontoCentavos), Imprimir: v.Imprimir,
 		CreadoEn: db.Fecha(v.CreatedAt), VenceEn: db.Fecha(v.VenceEn), Mensaje: v.Mensaje, SinConexion: v.SinConexion, Limitado: v.Limitado,
-		RevisarPago: v.RevisarPago, PasadoManual: v.PasadoManual, Tardio: v.Tardio, MontoPagadoCentavos: int64(v.MontoPagado), AnotadoA: v.AnotadoA, PagoID: v.PagoID}
+		RevisarPago: v.RevisarPago, PasadoManual: v.PasadoManual, Tardio: v.Tardio, MontoPagadoCentavos: int64(v.MontoPagado), PagoID: v.PagoID}
+	for _, p := range v.AnotadosA {
+		o.AnotadosA = append(o.AnotadosA, pagoAnotadoASalida{PagoID: p.PagoID, ClienteNombre: p.ClienteNombre})
+	}
 	if v.ReintentoEn != nil {
 		f := db.Fecha(*v.ReintentoEn)
 		o.ReintentoEn = &f
@@ -143,6 +151,27 @@ func (m *manejador) accionCobroIntegrado(accion func(context.Context, int64, int
 		v, err := accion(r.Context(), cliente, intento)
 		m.responderCobroIntegrado(w, r, http.StatusOK, v, err)
 	}
+}
+
+// unirPagoTardio es POST …/unir con {"pago_id", "pin"}: el pago tardío ya estaba anotado a mano a otro cliente (RN-03).
+func (m *manejador) unirPagoTardio(w http.ResponseWriter, r *http.Request) {
+	cliente, intento, err := parsearCobroIntegrado(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	var e struct {
+		PagoID int64            `json:"pago_id"`
+		PIN    registro.Secreto `json:"pin"`
+	}
+	if r.ContentLength != 0 {
+		if err := servidor.LeerJSON(w, r, &e); err != nil {
+			m.responderFallo(w, r, dominio.DatosInvalidos("Los datos no son válidos."))
+			return
+		}
+	}
+	v, err := m.svc.UnirPagoTardio(r.Context(), cliente, intento, e.PagoID, e.PIN)
+	m.responderCobroIntegrado(w, r, http.StatusOK, v, err)
 }
 
 func (m *manejador) resolverPagoTardio(decision string) http.HandlerFunc {

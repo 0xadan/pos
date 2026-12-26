@@ -45,7 +45,15 @@ var (
 	ErrNoSeCancelo      = &Error{Codigo: "no_disponible", Mensaje: "Todavía no se pudo cancelar. Probá de nuevo."}
 	ErrPagoSinTardio    = &Error{Codigo: "cobro_cerrado", Mensaje: "Ese cobro no tiene un pago para resolver."}
 	ErrPagoResuelto     = &Error{Codigo: "pago_resuelto", Mensaje: "Ese pago ya se resolvió."}
+	ErrPagoNoCoincide   = &Error{Codigo: "pago_no_coincide", Mensaje: "Ese cobro ya no coincide con este pago. Fijate de nuevo."}
 )
+
+// PagoAnotadoA es un cobro anotado a mano a otro cliente que puede ser la plata de un pago tardío (RN-03).
+type PagoAnotadoA struct {
+	PagoID        int64
+	ClienteID     int64
+	ClienteNombre string
+}
 
 // CobroCuentaEnCurso traba el Cierre Z con un cobro de cuenta que espera el pago (RF-20).
 func CobroCuentaEnCurso(cliente string) *Error {

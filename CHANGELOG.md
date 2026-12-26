@@ -6,7 +6,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 ### Corregido
 - **«Facturar de nuevo» ya no factura de más** en una venta cobrada parte en efectivo y parte fiada, si el fiado se había cubierto entero con saldo a favor de un cobro que después anulaste: lleva solo lo que tenía la factura anulada (T-NUE-140).
 - **«Lotes de tarjeta» descuenta los cobros de cuenta que anulaste en otro turno.** Antes seguía esperando esa plata y mostraba una diferencia que no existía. Si el lote ya estaba controlado, vuelve a la lista con la suma nueva (T-NUE-140).
-- **Un pago QR que llega tarde avisa si ya se lo cobraste a otro cliente:** dice a quién se le anotó un cobro igual, para no anotarlo dos veces (T-NUE-140).
+- **Un pago QR que llega tarde avisa si ya se lo cobraste a otro cliente:** dice a quién se le anotó un cobro igual y, si es la misma plata, tocás «Es el cobro de Gómez». Queda unido a ese cobro, sin bajar otra deuda ni hacer otra factura. Con un Cajero pide tu PIN (T-NUE-140, T-NUE-141, propuesta 0139).
 - **La misma clave, con un solo nombre:** «contraseña de las copias» también en «¿Olvidaste el PIN?», al poner el PIN nuevo en la terminal, en Auditoría, en Hoy y en el cierre. Antes algunas decían «frase» (T-NUE-140).
 - Detalles de la caja y de Clientes (T-NUE-140): «Cobro anotado.» sale en verde y no como advertencia; la espera de una transferencia al cobrar una deuda se ve igual que la del QR; lo que el cliente ya debía se llama «Deuda inicial» en sus movimientos y al cobrar.
 - Al recuperar una copia con un cobro sin terminar, el aviso dice que puede ser una venta o un cobro de cuenta (T-NUE-140).

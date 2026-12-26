@@ -165,21 +165,43 @@ const pagoManualSuelto = `p.cuenta_cobro_id = ? AND p.medio = ? AND p.monto_cent
 	AND p.aprobado_manual = 1 AND p.estado = 'APROBADO' AND p.id_externo IS NULL
 	AND NOT EXISTS (SELECT 1 FROM anulacion_cobro_cc a WHERE a.pago_id = p.id)`
 
-// ClienteDePagoManualCC es el nombre del primer cliente, que no sea «menosClienteID», con un cobro así anotado a mano; "" si no hay.
-func (*Repositorio) ClienteDePagoManualCC(ctx context.Context, q db.Ejecutor, menosClienteID, cuentaID int64, medio string, monto dinero.Centavos,
-	desde time.Time) (string, error) {
-	var nombre string
-	err := q.QueryRowContext(ctx, `SELECT c.nombre FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id JOIN cliente c ON c.id = m.cliente_id
-		WHERE m.cliente_id <> ? AND `+pagoManualSuelto+` ORDER BY p.id LIMIT 1`, menosClienteID, cuentaID, medio, int64(monto), db.Fecha(desde)).Scan(&nombre)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("buscar el cobro anotado a otro cliente: %w", err)
+// PagosManualesDeOtrosCC son los cobros así anotados a mano a otros clientes que no son «menosClienteID»: el primero de cada uno.
+func (*Repositorio) PagosManualesDeOtrosCC(ctx context.Context, q db.Ejecutor, menosClienteID, cuentaID int64, medio string, monto dinero.Centavos,
+	desde time.Time) (out []dominio.PagoAnotadoA, err error) {
+	filas, err := q.QueryContext(ctx, `SELECT min(p.id), c.id, c.nombre FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id JOIN cliente c ON c.id = m.cliente_id
+		WHERE m.cliente_id <> ? AND `+pagoManualSuelto+` GROUP BY c.id ORDER BY 1`, menosClienteID, cuentaID, medio, int64(monto), db.Fecha(desde))
+	if err != nil {
+		return nil, fmt.Errorf("buscar el cobro anotado a otro cliente: %w", err)
 	}
-	return nombre, nil
+	defer func() { _ = filas.Close() }()
+	for filas.Next() {
+		var p dominio.PagoAnotadoA
+		if err := filas.Scan(&p.PagoID, &p.ClienteID, &p.ClienteNombre); err != nil {
+			return nil, fmt.Errorf("leer el cobro anotado a otro cliente: %w", err)
+		}
+		out = append(out, p)
+	}
+	if err := filas.Err(); err != nil {
+		return nil, fmt.Errorf("leer el cobro anotado a otro cliente: %w", err)
+	}
+	return out, nil
+}
+
+// PonerIDExternoCC une un cobro anotado a mano, todavía sin unir, con su pago de Mercado Pago (RN-03).
+func (*Repositorio) PonerIDExternoCC(ctx context.Context, tx db.Ejecutor, pagoID int64, idExterno string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE pago SET id_externo = ? WHERE id = ? AND id_externo IS NULL`, idExterno, pagoID)
+	if err != nil {
+		return fmt.Errorf("unir el pago tardío: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("el pago %d cambió antes de unirlo", pagoID)
+	}
+	return nil
 }
 
 // UnirPagoManualCC le pone el ID externo al cobro anotado a mano después de «desde», con el mismo cliente, cuenta, medio y
 // monto, que no esté anulado ni unido a otro pago (RN-03). Devuelve su id; 0 si no hay.
-func (*Repositorio) UnirPagoManualCC(ctx context.Context, tx db.Ejecutor, clienteID, cuentaID int64, medio string, monto dinero.Centavos,
+func (r *Repositorio) UnirPagoManualCC(ctx context.Context, tx db.Ejecutor, clienteID, cuentaID int64, medio string, monto dinero.Centavos,
 	desde time.Time, idExterno string) (int64, error) {
 	var id int64
 	err := tx.QueryRowContext(ctx, `SELECT p.id FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
@@ -190,8 +212,5 @@ func (*Repositorio) UnirPagoManualCC(ctx context.Context, tx db.Ejecutor, client
 	if err != nil {
 		return 0, fmt.Errorf("buscar el cobro anotado a mano: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE pago SET id_externo = ? WHERE id = ?`, idExterno, id); err != nil {
-		return 0, fmt.Errorf("unir el pago tardío: %w", err)
-	}
-	return id, nil
+	return id, r.PonerIDExternoCC(ctx, tx, id, idExterno)
 }

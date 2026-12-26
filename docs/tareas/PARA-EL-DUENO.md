@@ -77,7 +77,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **Otros periféricos si querés registrarlos:** balanza etiquetadora, lector de códigos, cajón, UPS (T-PC6-17), segunda pantalla/webcam y terminal(es) MP Point.
 
 ## T-NUE-139 PIN olvidado (2026-12-25)
-- **Para decidir, un texto:** la ventana «¿Olvidaste el PIN?» dice «la frase de las copias», como quedó aprobado en la propuesta 0126, pero las demás pantallas dicen «contraseña de las copias». ¿Lo cambiamos por «Con la frase del Dueño (la contraseña de las copias) podés poner un PIN nuevo…»? Lo mismo con el renglón de la auditoría, «PIN del Dueño restablecido con la frase».
 - **Para hacer vos:** anotá el PIN y la frase juntos, fuera de la PC. Si perdés los dos, no hay forma de poner un PIN nuevo.
 
 ## T-NUE-128 Tickets en espera con Q y Enter (2026-12-25)
@@ -127,7 +126,6 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **Para saber:** en una pantalla de menos de 1366 de ancho, la lista no muestra la columna «Pagos»; esa cantidad se ve en la ficha del lote.
 
 ## T-NUE-140 Correcciones del control final (2026-12-25)
-- **Para decidir, un texto que habías aprobado:** «¿Olvidaste el PIN?» decía «Con la frase de las copias…» y Configuración la llama «contraseña de las copias». Ahora dice «contraseña de las copias» también en esa ventana, en la terminal, en Auditoría y en Hoy. ¿Lo confirmás?
 - **Para decidir, un rótulo:** en «Editar cliente» sigue «Ya debía (saldo inicial)»; en el resto ya dice «deuda inicial». ¿Lo cambiamos por «Ya debía (deuda inicial)»?
-- **Para decidir, un pago QR que llega tarde y ya se cobró a otro cliente:** el aviso ahora dice a quién se le anotó un cobro igual, pero no hay un botón para decir «es ese mismo». ¿Sumamos «Es el que se anotó a Gómez», que los une sin facturar otra vez? Hoy el sistema solo une cobros del mismo cliente. Mientras tanto, si es la misma plata, no toques «Anotarlo en su cuenta».
+- **Para decidir, un texto del documento maestro:** el botón «Es el cobro de …» ya está; falta tu OK para escribir la regla en el maestro. El texto exacto está en `docs/propuestas/0139-pago-tardio-ya-cobrado-a-otro-cliente.md`.
 - **Para saber:** si anulás un cobro con tarjeta a mano de un turno ya cerrado, «Lotes de tarjeta» lo descuenta y, si el lote ya estaba controlado, vuelve a la lista. El Cierre Z no cambia.
