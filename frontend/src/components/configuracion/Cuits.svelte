@@ -185,7 +185,7 @@
         {/each}
       </ul>
       <div class="p-3">
-        <Boton tamano="encabezado" icono="mas" data-testid="cuit-agregar" onclick={() => (alta = true)}>Agregar un CUIT</Boton>
+        <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="cuit-agregar" onclick={() => (alta = true)}>Agregar un CUIT</Boton>
       </div>
     </Panel>
     <Panel titulo="Topes del monotributo" class="shrink-0 grow">

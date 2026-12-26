@@ -80,7 +80,7 @@
 
 <ComprasTabs activa="proveedores">
   {#snippet acciones()}
-    <Boton tamano="encabezado" icono="mas" href={hrefGestion('compras', 'proveedores', 'nuevo')} data-testid="nuevo-proveedor">Proveedor nuevo</Boton>
+    <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('compras', 'proveedores', 'nuevo')} data-testid="nuevo-proveedor">Proveedor nuevo</Boton>
   {/snippet}
 </ComprasTabs>
 

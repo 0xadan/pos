@@ -172,7 +172,7 @@
     <span class="flex-1"></span>
     <div class="flex flex-wrap items-center gap-2 p-3">
       {#if !esCajero}
-        <Boton tamano="encabezado" icono="mas" onclick={(ev) => abrirCuenta(null, ev.currentTarget as HTMLElement)}>Cuenta nueva</Boton>
+        <Boton variante="principal" tamano="encabezado" icono="mas" onclick={(ev) => abrirCuenta(null, ev.currentTarget as HTMLElement)}>Cuenta nueva</Boton>
       {/if}
       {#if opciones}
         <Boton tamano="encabezado" variante="fantasma" data-testid="ir-cobros-recibidos" aria-pressed={verOpciones} onclick={() => elegir('opciones')}>Opciones y cuotas</Boton>

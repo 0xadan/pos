@@ -142,7 +142,7 @@
     {#if enDeudores}
       <Boton tamano="encabezado" icono="impresora" disabled={imprimiendo} data-testid="imprimir-deudores" onclick={() => void imprimirLista()}>Imprimir la lista</Boton>
     {:else}
-      <Boton tamano="encabezado" icono="mas" data-testid="nuevo-cliente" onclick={() => (modal = true)}>Cliente nuevo</Boton>
+      <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="nuevo-cliente" onclick={() => (modal = true)}>Cliente nuevo</Boton>
     {/if}
   {/snippet}
 </EncabezadoPantalla>

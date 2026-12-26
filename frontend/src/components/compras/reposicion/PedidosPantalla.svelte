@@ -63,6 +63,7 @@
     {#snippet acciones()}
       <Menu
         texto="Pedido nuevo"
+        variante="principal"
         icono="mas"
         tamano="encabezado"
         testid="pedido-crear"

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Botón del sistema (S2). Uno solo principal por pantalla o ventana; lo irreversible confirma con `peligro-lleno`.
+  // Botón del sistema (S2). Uno solo principal por pantalla o ventana, más el de crear de cada lista («Producto nuevo»,
+  // «Cliente nuevo»…), que va siempre en azul aunque haya un «Guardar» al lado (Dueño, 2026-12-26); lo irreversible confirma con `peligro-lleno`.
   // El atajo NO se escribe: va en `atajo` y aparece al mantener Alt (dentro de un contenedor `.con-teclas`).
   // Con `href` es un enlace. Los atributos de `<button>`/`<a>` (onclick, data-testid, aria-*, type…) pasan tal cual.
   import type { Snippet } from 'svelte'

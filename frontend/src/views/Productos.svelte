@@ -333,13 +333,13 @@
     {#if soloLectura || vista === 'historial' || vista === 'movimientos'}
       <!-- El Cajero no crea (RN-21). -->
     {:else if pestana === 'grupos'}
-      <Boton icono="mas" href={hrefGestion('productos', 'grupos', 'nuevo')}>Grupo nuevo</Boton>
+      <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'grupos', 'nuevo')}>Grupo nuevo</Boton>
     {:else if pestana === 'categorias'}
-      <Boton icono="mas" data-testid="categoria-nueva" onclick={() => rubrosCategorias?.nuevaCategoria()}>Categoría nueva</Boton>
+      <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="categoria-nueva" onclick={() => rubrosCategorias?.nuevaCategoria()}>Categoría nueva</Boton>
     {:else if pestana === 'genericos'}
-      <Boton icono="mas" href={hrefGestion('productos', 'genericos', 'nuevo')} data-testid="nuevo-generico">Genérico nuevo</Boton>
+      <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'genericos', 'nuevo')} data-testid="nuevo-generico">Genérico nuevo</Boton>
     {:else if pestana === 'productos'}
-      <Boton icono="mas" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>Producto nuevo</Boton>
+      <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>Producto nuevo</Boton>
     {/if}
   {/snippet}
 </EncabezadoPantalla>
