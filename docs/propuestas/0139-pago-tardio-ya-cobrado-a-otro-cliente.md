@@ -1,6 +1,6 @@
 # Propuesta 0139 — Un pago QR que llega tarde y ya se le anotó a otro cliente
 
-- Estado: el botón lo pidió el Dueño (2026-12-25, «sumá el botón») y está programado; el texto del documento maestro **espera su OK**
+- Estado: aprobada por el Dueño (botón, 2026-12-25; texto, 2026-12-26); aplicada al maestro (v3.29)
 - Detectada en: control final del 2026-12-25 (T-NUE-140); tarea T-NUE-141
 - Sección del documento maestro: RN-03, RN-21, HU-07 y CP-91
 - Decisión técnica: ADR 0128

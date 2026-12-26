@@ -675,7 +675,7 @@ func (a *apiQR) otroCliente(t *testing.T, nombre, clave string, monto int64) (cl
 	return cliente, int64(a.contar(`SELECT id FROM pago WHERE clave_solicitud = '` + clave + `'`))
 }
 
-// RN-03 (propuesta 0139): el pago tardío era de otro cliente y ya se le cobró a mano. El aviso lo nombra y se une a ese
+// RN-03 HU-07 CP-91 (propuesta 0139): el pago tardío era de otro cliente y ya se le cobró a mano. El aviso lo nombra y se une a ese
 // cobro: ni un pago, ni una deuda, ni una factura de más.
 func TestCobroQR_TardioSeUneAlDeOtroCliente(t *testing.T) {
 	a, c := pasadoAMano(t, 500_000)

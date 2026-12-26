@@ -127,5 +127,4 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 
 ## T-NUE-140 Correcciones del control final (2026-12-25)
 - **Para decidir, un rótulo:** en «Editar cliente» sigue «Ya debía (saldo inicial)»; en el resto ya dice «deuda inicial». ¿Lo cambiamos por «Ya debía (deuda inicial)»?
-- **Para decidir, un texto del documento maestro:** el botón «Es el cobro de …» ya está; falta tu OK para escribir la regla en el maestro. El texto exacto está en `docs/propuestas/0139-pago-tardio-ya-cobrado-a-otro-cliente.md`.
 - **Para saber:** si anulás un cobro con tarjeta a mano de un turno ya cerrado, «Lotes de tarjeta» lo descuenta y, si el lote ya estaba controlado, vuelve a la lista. El Cierre Z no cambia.
