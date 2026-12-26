@@ -6,6 +6,7 @@
   import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import BandaEspera from './BandaEspera.svelte'
 
   interface Props {
     /** «QR», «Tarjeta con el Point», «Transferencia». */
@@ -60,16 +61,7 @@
       <Icono nombre="codigo" tamano={15} />El lector espera hasta terminar el cobro
     </span>
   {/snippet}
-  <div class="flex shrink-0 flex-wrap items-center gap-x-3 rounded-bloque bg-amarillo px-4 py-2 text-azul-oscuro">
-    <span class="text-control font-bold">{banda}</span>
-    <span class="flex-1"></span>
-    <span class="text-right text-detalle leading-[1.35] font-semibold">
-      {#each detalleBanda as linea, i (i)}<span class="block">{linea}</span>{/each}
-    </span>
-    <span class="text-n40 leading-[1.1] font-black tracking-[-0.03em] whitespace-nowrap tabular-nums" data-testid="cobro-total">
-      <span data-testid={idMonto}>{monto}</span>
-    </span>
-  </div>
+  <BandaEspera {banda} detalle={detalleBanda} {monto} {idMonto} />
   {@render children()}
   {#if resto || pagado}
     <p class="m-0 text-detalle text-tinta-suave tabular-nums">

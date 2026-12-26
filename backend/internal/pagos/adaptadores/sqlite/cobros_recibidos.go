@@ -244,21 +244,18 @@ func listarCobros(ctx context.Context, q db.Ejecutor, conds []string, args []any
 	return out, filas.Err()
 }
 
-// PagoDeIntentoCaja informa si external_reference o mp_order_id corresponde a una orden de caja.
+// PagoDeIntentoCaja informa si external_reference o mp_order_id corresponde a una orden de la caja: de una venta o de una
+// deuda (ADR 0128). Ese pago lo registra su cobro: nunca entra en Cobros recibidos.
 func (*Repositorio) PagoDeIntentoCaja(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (bool, error) {
-	switch {
-	case externalRef != "" && orderID != "":
-		var hay bool
-		err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM intento_cobro WHERE external_reference = ? OR mp_order_id = ?)`,
-			externalRef, orderID).Scan(&hay)
-		return hay, err
-	case externalRef != "":
-		return existe(ctx, q, `SELECT 1 FROM intento_cobro WHERE external_reference = ?`, externalRef)
-	case orderID != "":
-		return existe(ctx, q, `SELECT 1 FROM intento_cobro WHERE mp_order_id = ?`, orderID)
-	default:
+	if externalRef == "" && orderID == "" {
 		return false, nil
 	}
+	var hay bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM intento_cobro WHERE external_reference = NULLIF(?1, ''))
+		OR EXISTS (SELECT 1 FROM intento_cobro WHERE mp_order_id = NULLIF(?2, ''))
+		OR EXISTS (SELECT 1 FROM intento_cobro_cc WHERE external_reference = NULLIF(?1, ''))
+		OR EXISTS (SELECT 1 FROM intento_cobro_cc WHERE mp_order_id = NULLIF(?2, ''))`, externalRef, orderID).Scan(&hay)
+	return hay, err
 }
 
 // GuardarConsultaCobros persiste el resultado de la consulta de cobros recibidos;
@@ -442,6 +439,8 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		`+joinFacturaCobro+`
 		WHERE cr.cuenta_cobro_id = ? AND cr.fecha_pago BETWEEN ? AND ? AND cr.monto_centavos IN (SELECT value FROM json_each(?)) AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar', 'AFacturar')
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
+			AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
+		AND NOT EXISTS (SELECT 1 FROM intento_cobro_cc i WHERE i.estado = 'Aprobado'
 			AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
 		AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
 		ORDER BY cr.id`, cuentaID, db.Fecha(desde), db.Fecha(hasta.Add(v.Despues)), string(montosJSON))
@@ -645,6 +644,8 @@ func (r *Repositorio) cobrosYaFacturados(ctx context.Context, q db.Ejecutor, p d
 					-- La automática de un cobro a revisar no sale.
 					AND (cr.estado = 'Recibido' OR json_extract(o.payload_json, '$.manual') = 1)))
 			AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
+				AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
+			AND NOT EXISTS (SELECT 1 FROM intento_cobro_cc i WHERE i.estado = 'Aprobado'
 				AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
 			AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
 		ORDER BY cr.id`, int64(p.Monto), db.Fecha(p.CreadoEn.Add(-dominio.AntesParaElegir)), db.Fecha(p.CreadoEn.Add(v.Despues)))

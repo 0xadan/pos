@@ -127,7 +127,7 @@ type Repositorio interface {
 	InsertarComision(ctx context.Context, tx db.Ejecutor, cuentaID int64, d dominio.DatosComision, vigenteDesde time.Time, usuarioID int64, ahora time.Time) (dominio.ComisionCobro, error)
 	ListarComisiones(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.ComisionCobro, error)
 
-	// IntentoDeOrden: la orden de la caja de un pago y su medio; id 0 = no es de ninguna.
+	// IntentoDeOrden: la orden de la caja de un pago y su medio; id 0 = no es de una venta (la de un cobro de cuenta trae solo el medio).
 	IntentoDeOrden(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (int64, string, error)
 	ComisionInformadaExiste(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
 	InsertarComisionInformada(ctx context.Context, tx db.Ejecutor, c dominio.ComisionInformada, ahora time.Time) error

@@ -56,6 +56,8 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 ,
 			EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
 					AND CAST(json_extract(i.respuesta_json, '$.id_externo') AS TEXT) = cr.id_externo)
+				OR EXISTS (SELECT 1 FROM intento_cobro_cc i WHERE i.estado = 'Aprobado'
+					AND CAST(json_extract(i.respuesta_json, '$.id_externo') AS TEXT) = cr.id_externo)
 				OR EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo AND p.movimiento_cc_id IS NOT NULL)
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id WHERE cr.id = ?`, cobroID).
 		Scan(&c.Estado, &tipo, &monto, &fecha, &vinculado, &cuit, &activa, &desde, &tiene, &habilitado, &yaCobrado)

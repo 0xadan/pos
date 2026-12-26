@@ -7,6 +7,7 @@ var Vedadas = map[string]bool{
 	"GET /api/lotes-tarjeta":                                 true, // RN-21, RN-22: «solo el Dueño»
 	"POST /api/lotes-tarjeta/controlar":                      true,
 	"GET /api/caja/cierres/{id}/resumen-diario":              true, // RF-58, T-NUE-23: «Solo el Dueño»
+	"GET /api/caja/turno/aviso-retiro":                       true, // RF-20, T-NUE-130: el Cajero cuenta sin pistas
 	"POST /api/ia/categorizacion/sugerir":                    true, // RF-62: consume el cupo de la IA y lee el catálogo
 	"POST /api/ia/categorizacion/sugerir-filas":              true,
 	"POST /api/etiquetas/modelos/validar":                    true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)
@@ -77,6 +78,7 @@ var Vedadas = map[string]bool{
 	"GET /api/compras/{id}":                                  true,
 	"POST /api/compras/{id}/aplicar-precios":                 true,
 	"POST /api/compras/{id}/anular":                          true,
+	"POST /api/compras/{id}/pedido":                          true, // RF-90, RN-21
 	"POST /api/reposicion/asignar-proveedor":                 true,
 	"GET /api/proveedores/{id}/productos":                    true,
 	"POST /api/compras":                                      true,
@@ -310,6 +312,18 @@ var Permitidas = map[string]bool{
 	"POST /api/clientes/{id}/transferencia/{eid}/confirmar": true,
 	"POST /api/clientes/{id}/transferencia/{eid}/cancelar":  true,
 	"POST /api/clientes/{id}/transferencia/{eid}/revisar":   true,
+
+	// Cobro de cuenta con QR (ADR 0128).
+	"GET /api/clientes/cobros-integrados":                     true,
+	"GET /api/clientes/{id}/cobro-integrado":                  true,
+	"POST /api/clientes/{id}/cobro-integrado":                 true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/verificar": true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/cancelar":  true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/manual":    true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/visto":     true,
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/anotar":    true, // con el PIN del Dueño (RN-21)
+	"POST /api/clientes/{id}/cobro-integrado/{iid}/devuelto":  true, // con el PIN del Dueño (RN-21)
+
 	"POST /api/clientes/{id}/reactivar":                     true,
 	"GET /api/cobros-recibidos":                             true,
 	"GET /api/cobros-recibidos/cierre-z":                    true,

@@ -2,7 +2,7 @@
 
 - Estado: aceptada (2026-12-25, Dueño: propuesta 0132, parte de lotes)
 - Tarea: T-NUE-133
-- Migración: `0122_control_lote.sql`
+- Migración: `0124_control_lote.sql`
 - Requisitos: RF-75, RN-21, RN-22, 7.2, HU-12, CP-93
 - Amplía: el 0024 (`conciliacion_lote` sigue igual: solo se escribe al cerrar)
 

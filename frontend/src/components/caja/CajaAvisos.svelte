@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > cuotas distintas > tope > reimpresión >
-  // informativos > nota del turno, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
+  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > QR de una deuda > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > cuotas distintas > tope > reimpresión >
+  // informativos > nota del turno > conviene un retiro, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
   import Aviso_ from '../base/Aviso.svelte'
@@ -13,6 +13,7 @@
   import { principal, textoVerLos } from '../../lib/salud'
   import type { Aviso } from '../../lib/saludApi'
   import type { EsperaCuenta } from '../../lib/clientesApi'
+  import type { CobroIntegradoCC, DecisionTardio } from '../../lib/cobroIntegradoCC'
   import { formatearPantalla } from '../../lib/dinero'
   import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
@@ -37,6 +38,10 @@
     avisosCuenta = [],
     onAbrirCuenta,
     onCerrarCuenta,
+    avisosCuentaQR = [],
+    resolviendoCuentaQR = false,
+    onResolverCuentaQR,
+    onEntendidoCuentaQR,
     avisosCuotas = [],
     ventaAbiertaId = null,
     onVerVentaCuotas,
@@ -48,6 +53,9 @@
     avisoBueno = null,
     sinPermiso = false,
     nota = null,
+    convieneRetiro = false,
+    onHacerRetiro,
+    onCerrarRetiro,
     avisosSalud = [],
     onVerAvisosSalud,
     onCerrarSalud,
@@ -80,6 +88,11 @@
     avisosCuenta?: readonly EsperaCuenta[]
     onAbrirCuenta?: (clienteId: number) => void
     onCerrarCuenta?: (esperaId: number) => void
+    /** Pagos con QR de una deuda que llegaron tarde (lámina 0131-6) o que no se pudieron confirmar. Fijos: sin ✕. */
+    avisosCuentaQR?: readonly CobroIntegradoCC[]
+    resolviendoCuentaQR?: boolean
+    onResolverCuentaQR?: (c: CobroIntegradoCC, d: DecisionTardio) => void
+    onEntendidoCuentaQR?: (c: CobroIntegradoCC) => void
     /** Cobros con el Point pagados en otras cuotas que las elegidas (RF-53, lámina 0127-2): uno cada uno, hasta cerrarlo. */
     avisosCuotas?: readonly AvisoCuotas[]
     /** El ticket en pantalla: mientras falte cobrar una parte, esa venta todavía no se puede ver. */
@@ -96,7 +109,11 @@
     sinPermiso?: boolean
     /** Nota para el turno (T-PC4-08): solo cuando se presenta como banda; la última en prioridad. */
     nota?: { notas: NotaTurno[]; error: string | null } | null
-    /** Avisos de salud (RF-75; T-PC4-04): la banda solo se dibuja si no hay otro candidato (decisión 4 del Dueño). */
+    /** «Conviene hacer un retiro.» (RF-20, lámina 0135-1): solo con el Dueño verificado y sin cobro abierto. */
+    convieneRetiro?: boolean
+    onHacerRetiro?: () => void
+    onCerrarRetiro?: () => void
+    /** Avisos de salud (RF-75; T-PC4-04): la banda solo se dibuja si no hay otro candidato (decisión 4 del Dueño), salvo el del retiro, que nunca la tapa. */
     avisosSalud?: readonly Aviso[]
     onVerAvisosSalud?: () => void
     onCerrarSalud?: () => void
@@ -145,12 +162,13 @@
   const hayQR = $derived(qrPagados.length > 0 || qrSinVenta.length > 0 || qrNoCobrado !== null)
   const hayImpresora = $derived(Object.values(avisosImpresora).some((a) => a !== null))
   // El QR (plata cobrada sin ticket) es lo más prioritario: nada lo tapa.
-  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta; cuotas?: AvisoCuotas }
+  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta; cuentaQR?: CobroIntegradoCC; cuotas?: AvisoCuotas }
   const candidatos = $derived.by(() => {
     const l: Candidato[] = []
     if (codigoInexistente) l.push({ tipo: 'codigo' })
     for (const c of avisosTicket) l.push({ tipo: 'ticket', cobro: c })
     for (const e of avisosCuenta) l.push({ tipo: 'cuenta', cuenta: e })
+    for (const c of avisosCuentaQR) l.push({ tipo: 'cuentaQR', cuentaQR: c })
     for (const a of avisosCuotas) l.push({ tipo: 'cuotas', cuotas: a })
     if (hayImpresora) l.push({ tipo: 'impresora' })
     if (hayQR) l.push({ tipo: 'qr' })
@@ -158,14 +176,17 @@
     if (mensajeReimpresion) l.push({ tipo: 'reimpresion' })
     if (avisoCaja || sinPermiso) l.push({ tipo: 'informativo' })
     if (nota && nota.notas.length > 0) l.push({ tipo: 'nota' })
+    if (convieneRetiro) l.push({ tipo: 'retiro' })
     return l
   })
   const actual = $derived(avisoPrioritario(candidatos)?.tipo ?? null)
-  const ocultos = $derived(avisosOcultos(candidatos))
+  const saludPrincipal = $derived(actual === null || actual === 'retiro' ? principal(avisosSalud) : null)
+  const ocultos = $derived(saludPrincipal ? candidatos.length : avisosOcultos(candidatos))
   const NOMBRE_AVISO: Record<string, string> = {
     codigo: 'código inexistente',
     ticket: 'transferencia',
     cuenta: 'transferencia de una cuenta',
+    cuentaQR: 'pago QR de una cuenta',
     cuotas: 'cuotas distintas',
     impresora: 'impresora',
     qr: 'cobro QR',
@@ -173,18 +194,18 @@
     reimpresion: 'reimpresión',
     informativo: 'informativo',
     nota: 'nota del turno',
+    retiro: 'conviene un retiro',
   }
   // «Ver N avisos más»: se muestran todos, apilados, en orden de prioridad.
   let verTodos = $state(false)
   $effect(() => {
     if (ocultos === 0) verTodos = false
   })
-  const visibles = $derived(verTodos ? ordenarAvisos(candidatos) : ordenarAvisos(candidatos).slice(0, 1))
+  const visibles = $derived(verTodos ? ordenarAvisos(candidatos) : ordenarAvisos(candidatos).slice(0, saludPrincipal ? 0 : 1))
   const textoOcultos = $derived.by(() => {
-    const tipos = ordenarAvisos(candidatos).slice(1).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
+    const tipos = ordenarAvisos(candidatos).slice(saludPrincipal ? 0 : 1).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
     return `${ocultos} ${ocultos === 1 ? 'aviso oculto' : 'avisos ocultos'}: ${tipos.join(', ')}`
   })
-  const saludPrincipal = $derived(actual === null ? principal(avisosSalud) : null)
   const flotante = $derived(modalAbierto && hayQR && actual === 'qr')
 </script>
 
@@ -192,7 +213,7 @@
   <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {onclick} />
 {/snippet}
 
-{#snippet aviso({ tipo, cobro, cuenta, cuotas }: Candidato)}
+{#snippet aviso({ tipo, cobro, cuenta, cuentaQR, cuotas }: Candidato)}
   {#if tipo === 'ticket' && cobro}
     <AvisoTicketEnEspera
       {cobro}
@@ -207,6 +228,17 @@
         <Boton tamano="chico" sinFoco data-testid="aviso-cuenta-abrir" disabled={modalAbierto} onclick={() => onAbrirCuenta?.(cuenta.clienteId)}>Abrir el cobro</Boton>
         {@render cerrar(() => onCerrarCuenta?.(cuenta.esperaId))}
       {/snippet}
+    </Aviso_>
+  {:else if tipo === 'cuentaQR' && cuentaQR && cuentaQR.tardio === 'PENDIENTE'}
+    <Aviso_ tipo="atencion" testid="aviso-pago-tardio" titulo={cuentaQR.mensaje}>
+      <span class="mt-1.5 flex flex-wrap gap-2">
+        <Boton tamano="chico" sinFoco data-testid="aviso-tardio-anotar" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'anotar')}>Anotarlo en su cuenta</Boton>
+        <Boton tamano="chico" sinFoco data-testid="aviso-tardio-devuelto" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'devuelto')}>Lo devolví en Mercado Pago</Boton>
+      </span>
+    </Aviso_>
+  {:else if tipo === 'cuentaQR' && cuentaQR}
+    <Aviso_ tipo="error" rol="alert" testid="aviso-cuenta-sin-confirmar" titulo={cuentaQR.mensaje} texto="Era de la cuenta de {cuentaQR.clienteNombre}.">
+      {#snippet acciones()}<Boton tamano="chico" sinFoco disabled={resolviendoCuentaQR} onclick={() => onEntendidoCuentaQR?.(cuentaQR)}>Entendido</Boton>{/snippet}
     </Aviso_>
   {:else if tipo === 'cuotas' && cuotas}
     <Aviso_ tipo="atencion" testid="aviso-cuotas-distintas" titulo={cuotas.mensaje} texto={cuotas.detalle}>
@@ -268,26 +300,51 @@
       onCerrar={() => onCerrarNota?.()}
       onCerrarError={() => onCerrarErrorNota?.()}
     />
+  {:else if tipo === 'retiro'}
+    <Aviso_ tipo="info" icono="cajon" testid="aviso-retiro" titulo="Conviene hacer un retiro.">
+      {#snippet acciones()}
+        <Boton tamano="chico" sinFoco data-testid="aviso-retiro-hacer" disabled={modalAbierto} onclick={() => onHacerRetiro?.()}>Hacer un retiro</Boton>
+        {@render cerrar(() => onCerrarRetiro?.())}
+      {/snippet}
+    </Aviso_>
+  {/if}
+{/snippet}
+
+{#snippet lista()}
+  {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? c.cuentaQR?.id ?? c.cuotas?.intentoId ?? 0}`)}
+    {@render aviso(c)}
+  {/each}
+{/snippet}
+
+{#snippet botonOcultos()}
+  {#if ocultos > 0}
+    <Boton sinFoco class="h-auto! min-h-9 self-stretch" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos} aria-expanded={verTodos} onclick={() => (verTodos = !verTodos)}>
+      {verTodos ? 'Ver menos' : `Ver ${ocultos} ${ocultos === 1 ? 'aviso' : 'avisos'} más`}
+    </Boton>
   {/if}
 {/snippet}
 
 {#if saludPrincipal}
-  <!-- Salud del sistema (T-PC4-04): con varios, el más grave y «Ver los N». Solo aparece sin otro aviso. -->
+  <!-- Salud del sistema (T-PC4-04): con varios, el más grave y «Ver los N». Solo aparece sin otro aviso; el del retiro queda detrás. -->
   {@const grave = saludPrincipal.nivel === 'grave'}
   {@const verLos = textoVerLos(avisosSalud.length)}
-  <div class="mx-3 mb-2.5 flex shrink-0 flex-col" data-testid="aviso-salud">
-    <div
-      class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {grave ? 'border-error-borde bg-error-fondo' : 'border-atencion-borde bg-atencion-fondo'}"
-      role="alert"
-      data-testid="linea-aviso"
-      data-nivel={saludPrincipal.nivel}
-      data-codigo={saludPrincipal.codigo}
-    >
-      <Icono nombre="atencion" tamano={18} class={grave ? 'text-error' : 'text-atencion'} />
-      <b class="min-w-0 flex-1" data-testid="linea-aviso-texto">{saludPrincipal.texto}</b>
-      {#if verLos}<Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => onVerAvisosSalud?.()}>{verLos}</Boton>{/if}
-      <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" data-testid="linea-aviso-cerrar" onclick={() => onCerrarSalud?.()} />
+  <div class="mx-3 mb-2.5 flex shrink-0 gap-2" data-testid="aviso-salud">
+    <div class="flex min-w-0 flex-1 flex-col gap-2">
+      <div
+        class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {grave ? 'border-error-borde bg-error-fondo' : 'border-atencion-borde bg-atencion-fondo'}"
+        role="alert"
+        data-testid="linea-aviso"
+        data-nivel={saludPrincipal.nivel}
+        data-codigo={saludPrincipal.codigo}
+      >
+        <Icono nombre="atencion" tamano={18} class={grave ? 'text-error' : 'text-atencion'} />
+        <b class="min-w-0 flex-1" data-testid="linea-aviso-texto">{saludPrincipal.texto}</b>
+        {#if verLos}<Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => onVerAvisosSalud?.()}>{verLos}</Boton>{/if}
+        <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" data-testid="linea-aviso-cerrar" onclick={() => onCerrarSalud?.()} />
+      </div>
+      {@render lista()}
     </div>
+    {@render botonOcultos()}
   </div>
 {:else if actual !== null}
   <div
@@ -295,14 +352,8 @@
     data-testid="banda-avisos"
   >
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? c.cuotas?.intentoId ?? 0}`)}
-        {@render aviso(c)}
-      {/each}
+      {@render lista()}
     </div>
-    {#if ocultos > 0}
-      <Boton sinFoco class="h-auto! min-h-9 self-stretch" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos} aria-expanded={verTodos} onclick={() => (verTodos = !verTodos)}>
-        {verTodos ? 'Ver menos' : `Ver ${ocultos} ${ocultos === 1 ? 'aviso' : 'avisos'} más`}
-      </Boton>
-    {/if}
+    {@render botonOcultos()}
   </div>
 {/if}

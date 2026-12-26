@@ -55,7 +55,7 @@ const (
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
 		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionDeudaInicialCorregida, AccionCobroCCAnulado, AccionVinculoCobroFallido,
-		AccionCobroTransferenciaCC, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado, AccionLoteControlado}
+		AccionCobroTransferenciaCC, AccionCobroIntegradoCC, AccionPasadoManualCC, AccionTardioCC, accionQRNoCoincide, accionQRSinConfirmar, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado, AccionLoteControlado}
 }
 
 // AccionEfectivoEsperadoVisto: el Dueño miró cuánto efectivo debería haber en el cajón, fuera del cierre.
@@ -142,6 +142,19 @@ type Repositorio interface {
 	GuardarCandidatas(ctx context.Context, q db.Ejecutor, id int64, candidatas []dominio.TransferenciaCC) error
 	AprobarEspera(ctx context.Context, q db.Ejecutor, id, pagoID int64) error
 	CancelarEsperas(ctx context.Context, q db.Ejecutor, clienteID int64) error
+
+	// Cobros de cuenta con QR o Point (T-NUE-124, 0123).
+	InsertarIntentoCC(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobroCC) (dominio.IntentoCobroCC, error)
+	IntentoCCPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.IntentoCobroCC, bool, error)
+	IntentoCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.IntentoCobroCC, bool, error)
+	UltimoIntentoCC(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.IntentoCobroCC, bool, error)
+	IntentosCCAbiertos(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobroCC, error)
+	// IntentoCCEsperando es el que espera el pago sin pasarse a mano; clienteID 0 = de cualquier cliente.
+	IntentoCCEsperando(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.IntentoCobroCC, bool, error)
+	IntentosCCConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobroCC, error)
+	CambiarIntentoCC(ctx context.Context, tx db.Ejecutor, desde string, i dominio.IntentoCobroCC) error
+	MarcarIntentoCCVisto(ctx context.Context, tx db.Ejecutor, id int64, en time.Time) error
+	UnirPagoManualCC(ctx context.Context, tx db.Ejecutor, clienteID, cuentaID int64, medio string, monto dinero.Centavos, desde time.Time, idExterno string) (int64, error)
 	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
 	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
 	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)
@@ -281,7 +294,8 @@ type Servicio struct {
 	vincular        func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
 	alAbrirTurno    func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
 	avisosExtra     []FuenteAvisos
-	masUsadosActivo func() bool // nil = prendido
+	masUsadosActivo func() bool            // nil = prendido
+	avisoRetiro     func() dinero.Centavos // nil = sin aviso (RF-20)
 
 	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
 	topeReceptor    func() dinero.Centavos
@@ -290,6 +304,7 @@ type Servicio struct {
 	impDeudores     ImpresoraDeudores
 	cuitsFactura    func(ctx context.Context, q db.Ejecutor) ([]string, error)
 	transf          *transferencias // nil = sin «Esperar transferencia»
+	integ           *integrados     // nil = sin cobro de cuenta con QR
 }
 
 // ConVinculoCobros conecta la búsqueda del cobro recibido de una transferencia de Alt+W (RN-23.3), en la transacción

@@ -409,7 +409,7 @@ interface DeudorJSON {
   dias_deuda: number
 }
 
-interface CobroCCJSON {
+export interface CobroCCJSON {
   sin_factura_motivo?: string
   cliente: ClienteJSON
   movimiento: MovimientoCCJSON
@@ -524,7 +524,7 @@ function mapearFactura(f: FacturaCobroJSON | null): FacturaCobroCC | null {
   return { estado: f.estado, comprobanteId: f.comprobante_id, puntoVenta: f.punto_venta, numero: f.numero, cae: f.cae, montoCentavos: f.monto_centavos }
 }
 
-function mapearCobro(r: CobroCCJSON, yaRegistrado: boolean): ResultadoCobroCC {
+export function mapearCobro(r: CobroCCJSON, yaRegistrado: boolean): ResultadoCobroCC {
   return {
     yaRegistrado,
     cliente: mapearCliente(r.cliente),

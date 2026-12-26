@@ -132,6 +132,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/compras/{id}", m.verCompra)
 		mux.HandleFunc("POST /api/compras/{id}/aplicar-precios", m.aplicarPrecios)
 		mux.HandleFunc("POST /api/compras/{id}/anular", m.anularCompra)
+		mux.HandleFunc("POST /api/compras/{id}/pedido", m.cambiarPedidoCompra)
 		mux.HandleFunc("POST /api/reposicion/asignar-proveedor", m.asignarProveedor)
 		mux.HandleFunc("GET /api/proveedores/{id}/productos", m.productosDelProveedor)
 		// T-PC6-01: comparación de listas de corredores (RF-17).

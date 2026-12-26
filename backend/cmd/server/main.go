@@ -40,6 +40,7 @@ import (
 	contabilidaddisco "pos/backend/internal/contabilidad/adaptadores/disco"
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
 	contimp "pos/backend/internal/contabilidad/adaptadores/impresora"
+	contintegrados "pos/backend/internal/contabilidad/adaptadores/integrados"
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	conttransf "pos/backend/internal/contabilidad/adaptadores/transferencias"
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
@@ -503,7 +504,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		cola, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled,
 		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos)).
 		ConCoordinadorCuentaMP(limiteMP)
-	svcPagos.ConAlReconectarMP(svcPOS.CuentaReconectada)
+	svcPagos.ConAlReconectarMP(func(cuentaID int64) {
+		svcPOS.CuentaReconectada(cuentaID)
+		svcContabilidad.CuentaReconectada(cuentaID)
+	})
 	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas))                                                     // T-PC5-01: ofertas en la línea de venta
 	svcPOS.ConComisiones(pospagos.Nuevo(svcPagos), cfgRentabilidad)                                     // T-PC5-06: rentabilidad neta y mapa (RF-22, RN-26)
 	svcOfertas.ConVentas(ofertasventas.Nuevo(svcPOS), cfgCombos)                                        // T-PC5-12: combos sugeridos y resultado de ofertas (RF-85)
@@ -596,6 +600,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	svcContabilidad.ConMasUsadosActivo(func() bool { return vigentes.Actual().MasUsadosActivo })
+	// Aviso de retiro (T-NUE-130, RF-20): rige al instante.
+	svcContabilidad.ConAvisoRetiro(func() dinero.Centavos { return dinero.Centavos(vigentes.Actual().EfectivoAvisoRetiroCentavos) })
 	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcContabilidad.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
@@ -623,6 +629,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		c := configQR(vigentes.Actual())
 		return contabilidad.ConfigTransferencia{Integrado: c.Integrado, Antes: c.Ventana.Antes, Despues: c.Ventana.Despues}
 	}).ConAvisadorEsperas(difusor)
+	// Cobro de cuenta con el QR de la caja (T-NUE-124, ADR 0128): la misma llave y el mismo vencimiento que en una venta.
+	svcContabilidad.ConCobrosIntegrados(contintegrados.Nuevo(svcPagos), limiteMP, func() contabilidad.ConfigIntegrado {
+		c := configQR(vigentes.Actual())
+		return contabilidad.ConfigIntegrado{QR: c.Integrado, Vencimiento: c.Vencimiento}
+	}, difusor)
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
 	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal).EnEntorno(modoARCA)
@@ -801,6 +812,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	defer pararSeguidor()
 	pararEsperasCC := seguirTransferenciasCC(context.WithoutCancel(ctx), svcContabilidad, logger)
 	defer pararEsperasCC()
+	pararCobrosCC := seguirCobrosCC(context.WithoutCancel(ctx), svcContabilidad, logger)
+	defer pararCobrosCC()
 	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
 	defer pararPollerCobros()
 	pararSubidorDrive := correrSubidorDrive(context.WithoutCancel(ctx), svcBackups)
@@ -978,6 +991,15 @@ func seguirCobrosQR(ctx context.Context, svc *pos.Servicio, logger *slog.Logger)
 
 // seguirTransferenciasCC busca las transferencias que se esperan en cobros de cuenta, al ritmo de la caja.
 func seguirTransferenciasCC(ctx context.Context, svc *contabilidad.Servicio, logger *slog.Logger) func() {
+	return cadaTickMP(ctx, svc.VueltaTransferencias, "transferencia de cuenta: no se pudo seguir", logger)
+}
+
+// seguirCobrosCC sigue los cobros de cuenta con QR abiertos, al ritmo de la caja. Retoma los de antes de un reinicio.
+func seguirCobrosCC(ctx context.Context, svc *contabilidad.Servicio, logger *slog.Logger) func() {
+	return cadaTickMP(ctx, svc.VueltaCobrosIntegrados, "cobro de cuenta con QR: no se pudo seguir", logger)
+}
+
+func cadaTickMP(ctx context.Context, vuelta func(context.Context) error, fallo string, logger *slog.Logger) func() {
 	ctx, cancelar := context.WithCancel(ctx)
 	fin := make(chan struct{})
 	go func() {
@@ -989,8 +1011,8 @@ func seguirTransferenciasCC(ctx context.Context, svc *contabilidad.Servicio, log
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if err := svc.VueltaTransferencias(ctx); err != nil && ctx.Err() == nil {
-					logger.Error("transferencia de cuenta: no se pudo seguir", "error", err)
+				if err := vuelta(ctx); err != nil && ctx.Err() == nil {
+					logger.Error(fallo, "error", err)
 				}
 			}
 		}

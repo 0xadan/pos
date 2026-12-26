@@ -273,6 +273,15 @@ func (s *Servicio) CerrarZViendo(ctx context.Context, contado, esperadoVisto din
 			}
 			return &dominio.TicketEnCurso{Tickets: tickets}
 		}
+		if i, hay, err := s.repo.IntentoCCEsperando(ctx, tx, 0); err != nil {
+			return err
+		} else if hay {
+			cli, err := s.repo.ObtenerClientePorID(ctx, tx, i.ClienteID)
+			if err != nil {
+				return err
+			}
+			return dominio.CobroCuentaEnCurso(cli.Nombre)
+		}
 		usuario, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {
 			return err

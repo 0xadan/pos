@@ -30,7 +30,7 @@ type PedidoCompra struct {
 	// ArchivoPath es la foto de la boleta (relativa); solo con origen BOLETA_IA. Un archivo, una compra.
 	ArchivoPath *string
 	// PedidoID es el pedido ENVIADO del mismo proveedor al que responde la compra (RF-90); nil = ninguno.
-	// Se fija al crear la compra y no cambia.
+	// Después se cambia solo con CambiarPedidoCompra.
 	PedidoID *int64
 	// Pago es «Ya la pagué» o «Queda a pagar» (RF-65, RF-43); nil = sin el dato (todo sigue como antes).
 	Pago *PagoDeCompra
@@ -145,7 +145,8 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		previa, ok, err := s.repo.LeerCompraPorClave(ctx, tx, p.ClaveSolicitud)
 		if err != nil || ok {
 			// La clave se busca antes de validar el pedido: aunque ya esté cerrado, devuelve la primera.
-			if err == nil && !mismoPedido(previa.PedidoID, p.PedidoID) {
+			// Se compara con el elegido al cargarla, no con el vigente (CambiarPedidoCompra).
+			if err == nil && !mismoPedido(previa.PedidoOriginalID, p.PedidoID) {
 				return dominio.ErrSolicitudRepetida
 			}
 			c = previa

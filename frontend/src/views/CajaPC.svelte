@@ -52,6 +52,7 @@
   import ModalOperador from '../components/caja/ModalOperador.svelte'
   import ModalNotas from '../components/caja/ModalNotas.svelte'
   import ModalAvisos from '../components/salud/ModalAvisos.svelte'
+  import { avisoRetiro } from '../stores/avisoRetiro.svelte'
   import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
@@ -75,6 +76,7 @@
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonAActivar } from '../teclado/botonEnfocado'
   import { botonesDe, puedeAtenderAOtro } from '../lib/cobroQR'
+  import { crearClienteCobroIntegradoCC, type CobroIntegradoCC, type DecisionTardio } from '../lib/cobroIntegradoCC'
   import { textoSinCuenta } from '../lib/cobro'
   import { contarCobrosPendientes, idsCobrosNuevos } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
@@ -88,6 +90,7 @@
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { espera, ticketConProductos } from '../stores/espera.svelte'
+  import { cobrosCuenta } from '../stores/cobrosCuenta.svelte'
   import { esperasCuenta } from '../stores/esperasCuenta.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
@@ -107,7 +110,8 @@
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { presentacion } from '../lib/notasTurno'
   import type { ItemTicket } from '../lib/ticket'
-  import { ventanaPin } from '../stores/ventanaPin.svelte'
+  import { esErrorDePin, resultadoErrorPin } from '../lib/ventanaPin'
+  import { ventanaPin, type ResultadoPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
@@ -173,7 +177,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
   let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
-  let modalCobroCCRef: { confirmar(): Promise<void>; volverDelBuscador(): boolean } | undefined = $state()
+  let modalCobroCCRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
 
   // Cobro en efectivo/fiado/manuales (Espacio) y cancelación F11 (T-PC1-16, T-PC1-23).
   const clienteAptitud = crearClienteAptitud(api)
@@ -503,6 +507,68 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (!modales.cobroCCAbierto) untrack(() => void esperasCuenta.cargar())
   })
 
+  // Cobros de deudas con QR (T-NUE-124, ADR 0128). Al entrar a la caja, uno que quedó esperando (se reinició la PC) vuelve a
+  // su ventana, una sola vez; los pagos que llegaron tarde quedan como aviso fijo y suenan al llegar.
+  let cobroCuentaVisto = $state<'leyendo' | 'leido' | 'listo'>('leyendo')
+  onMount(() => void cobrosCuenta.cargar().then(() => (cobroCuentaVisto = 'leido')))
+  $effect(() => {
+    if (cobroCuentaVisto !== 'leido' || turno.estado.carga !== 'abierto' || modales.abierto) return
+    cobroCuentaVisto = 'listo'
+    const c = untrack(() => cobrosCuenta.esperando)
+    if (c !== null) untrack(() => void ops.abrirModalCobroCC(c.clienteId))
+  })
+  $effect(() => {
+    if (cobrosCuenta.avisos.length > 0 && cobrosCuenta.hayNuevos()) audio.error()
+  })
+  const cobrosCuentaApi = crearClienteCobroIntegradoCC(api)
+  let resolviendoCuentaQR = $state(false)
+
+  /** «Anotarlo en su cuenta» o «Lo devolví en Mercado Pago»; con un Cajero, con el PIN del Dueño (RN-21). */
+  async function resolverPagoTardio(c: CobroIntegradoCC, d: DecisionTardio): Promise<void> {
+    if (resolviendoCuentaQR || modales.abierto) return
+    const enviar = async (pin?: string): Promise<ResultadoPin> => {
+      resolviendoCuentaQR = true
+      try {
+        await cobrosCuentaApi.resolverTardio(c.clienteId, c.id, d, pin)
+        modales.avisoCaja = null
+        if (d === 'anotar') void ops.alCobrarCC({ cliente: { id: c.clienteId }, pago: { medio: 'QR' } })
+      } catch (e) {
+        if (e instanceof ErrorApi && esErrorDePin(e.codigo) && pin !== undefined) return resultadoErrorPin(e.codigo, e.message)
+        if (e instanceof ErrorApi && e.codigo === 'pin_requerido') {
+          pedirPin()
+          return { listo: true }
+        }
+        audio.error()
+        modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+      } finally {
+        resolviendoCuentaQR = false
+      }
+      await cobrosCuenta.cargar()
+      enfocarCampo()
+      return { listo: true }
+    }
+    const pedirPin = () =>
+      ventanaPin.pedir({
+        para: '',
+        que: '',
+        linea: `${d === 'anotar' ? 'Anotar en su cuenta' : 'Marcar como devuelto'} el pago de ${formatearPantalla(c.montoPagadoCentavos)}`,
+        enviar,
+      })
+    if (operador.estado.rol === 'CAJERO') pedirPin()
+    else await enviar()
+  }
+
+  async function entenderCobroCuenta(c: CobroIntegradoCC): Promise<void> {
+    try {
+      await cobrosCuentaApi.entendido(c.clienteId, c.id)
+    } catch (e) {
+      audio.error()
+      modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+    await cobrosCuenta.cargar()
+    enfocarCampo()
+  }
+
   // Un modal que se abre cierra los menús desplegados.
   $effect(() => {
     if (modales.abierto) cerrarMenusCaja()
@@ -559,6 +625,15 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     saludCaja.alCambiarTurno(turno.estado.carga === 'abierto' ? (turno.estado.turno?.id ?? null) : null)
   })
 
+  // «Conviene hacer un retiro.» (RF-20, propuesta 0135): se pregunta al abrir la caja, cuando entra el Dueño, al cerrarse
+  // una ventana (cobrar, retirar, pagar: todo lo que mueve efectivo pasa por una) y al cambiar la configuración.
+  $effect(() => {
+    void avisos.configuracion
+    const c = { turnoId: conTurno ? (turno.estado.turno?.id ?? null) : null, dueno: operador.duenoVerificado, ocupada: modales.abierto }
+    untrack(() => avisoRetiro.actualizar(c))
+  })
+  onDestroy(() => avisoRetiro.actualizar({ turnoId: null, dueno: false, ocupada: false }))
+
   // Al volver la conexión en vivo se releen los features y lo que no cargó.
   let conexionPrevia = conexion.estado
   $effect(() => {
@@ -569,6 +644,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       if (!cobro.cuentasCargadas) cobro.cargarCuentasCobro()
       void cobrosRecibidos.cargar()
       void esperasCuenta.cargar()
+      void cobrosCuenta.cargar()
       cobro.leerCobroQR()
       if (!modales.notasAbierto) void notasTurno.cargar('pendientes')
     }
@@ -860,7 +936,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'consultor': return ops.cerrarConsultor()
       case 'espera': return ops.volverEspera()
       case 'cliente': return modalClienteRef?.volver?.() ? undefined : cerrarCliente()
-      case 'cobroCC': return modalCobroCCRef?.volverDelBuscador() ? undefined : ops.cerrarModalCobroCC()
+      case 'cobroCC': return modalCobroCCRef?.volver() ? undefined : ops.cerrarModalCobroCC()
       case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
       case 'cobro': return modalCobroRef?.volver() ? undefined : cobro.cerrarModalCobro()
       case 'cancelar': return ops.cerrarModalCancelar()
@@ -1207,6 +1283,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       avisosCuenta={turno.estado.carga === 'abierto' ? esperasCuenta.avisos : []}
       onAbrirCuenta={(id) => void ops.abrirModalCobroCC(id)}
       onCerrarCuenta={(id) => { esperasCuenta.cerrar(id); enfocarCampo() }}
+      avisosCuentaQR={turno.estado.carga === 'abierto' ? cobrosCuenta.avisos : []}
+      {resolviendoCuentaQR}
+      onResolverCuentaQR={(c, d) => void resolverPagoTardio(c, d)}
+      onEntendidoCuentaQR={(c) => void entenderCobroCuenta(c)}
       avisosCuotas={cobroQR.estado.avisosCuotas}
       ventaAbiertaId={ticket.estado.venta?.id ?? null}
       onVerVentaCuotas={(id) => void verVentaDeAviso(id)}
@@ -1218,6 +1298,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       avisoBueno={modales.avisoBueno}
       sinPermiso={operador.estado.sinPermiso}
       nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
+      convieneRetiro={avisoRetiro.visible && conTurno && operador.duenoVerificado && !cobroOcupado}
+      onHacerRetiro={() => modales.abrirModalCaja('retiro')}
+      onCerrarRetiro={() => { avisoRetiro.cerrar(); enfocarCampo() }}
       avisosSalud={saludCaja.avisos}
       onVerAvisosSalud={() => modales.abrirAvisosSalud()}
       onCerrarSalud={() => { saludCaja.descartar(); enfocarCampo() }}

@@ -37,6 +37,14 @@ func (s *Servicio) sinCobroAbierto(ctx context.Context, q db.Ejecutor, cuentaID 
 	return err
 }
 
+// CuentaConCobroAbierto indica si la cuenta tiene un cobro sin resolver, de una venta o de una cuenta corriente (RN-03).
+func (s *Servicio) CuentaConCobroAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error) {
+	return s.repo.CuentaTieneIntentoAbierto(ctx, q, cuentaID)
+}
+
+// NuevaClaveIdempotencia es la X-Idempotency-Key de un intento nuevo.
+func NuevaClaveIdempotencia() string { return uuidNuevo() }
+
 // CajaQR devuelve la caja de Mercado Pago de la cuenta.
 func (s *Servicio) CajaQR(ctx context.Context, q db.Ejecutor, cuentaID int64) (string, error) {
 	c, err := s.cuentaConectada(ctx, q, cuentaID)

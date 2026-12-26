@@ -567,7 +567,7 @@ describe('esLaMismaConfirmacion (idempotencia, RF-72)', () => {
 })
 
 describe('pedido_id de la boleta (RF-90)', () => {
-  it('va en el cuerpo, cambiar de proveedor lo vuelve a null y esLaMismaConfirmacion lo compara', async () => {
+  it('va en el cuerpo, cambiar de proveedor lo vuelve a null y esLaMismaConfirmacion no lo mira: puede haber cambiado (CP-97)', async () => {
     const e = estadoInicial(await lecturaFija(), '2026-12-17', 'c')
     e.pedidoId = 36
     const r = pedidoConfirmarBoleta(e)
@@ -581,8 +581,8 @@ describe('pedido_id de la boleta (RF-90)', () => {
       ],
     }
     expect(esLaMismaConfirmacion(r.pedido, base)).toBe(true)
-    expect(esLaMismaConfirmacion(r.pedido, { ...base, pedidoId: 37 })).toBe(false)
-    expect(esLaMismaConfirmacion(r.pedido, { ...base, pedidoId: null })).toBe(false)
+    expect(esLaMismaConfirmacion(r.pedido, { ...base, pedidoId: 37 })).toBe(true)
+    expect(esLaMismaConfirmacion(r.pedido, { ...base, pedidoId: null })).toBe(true)
     cambiarProveedor(e, 8)
     expect(e.pedidoId).toBeNull()
     e.pedidoId = 40

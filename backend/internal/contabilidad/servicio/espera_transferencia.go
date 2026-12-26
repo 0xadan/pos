@@ -142,69 +142,33 @@ func (s *Servicio) IniciarEsperaCC(ctx context.Context, clienteID int64, p domin
 		} else if usada {
 			return dominio.ErrClaveCobroRepetida
 		}
+		if _, usada, err := s.repo.IntentoCCPorClave(ctx, tx, *p.ClaveSolicitud); err != nil {
+			return err
+		} else if usada {
+			return dominio.ErrClaveCobroRepetida
+		}
 		cfg := s.transf.config()
 		if !cfg.Integrado {
 			return dominio.ErrTransferenciaApagada
 		}
-		if _, err := s.ExigirTurnoAbierto(ctx, tx); err != nil {
+		if err := s.sinCobroEsperando(ctx, tx, clienteID); err != nil {
 			return err
 		}
-		cli, err := s.repo.ObtenerClientePorID(ctx, tx, clienteID)
+		ap, err := s.validarAperturaCC(ctx, tx, clienteID, p, func() error { return s.transf.puerto.Cuenta(ctx, tx, *p.CuentaCobroID) })
 		if err != nil {
 			return err
 		}
-		if !cli.Activo {
-			return dominio.ErrClienteInactivo
-		}
-		val, err := dominio.ValidarCobroCC(cli.SaldoCentavos, p)
-		if err != nil {
+		ahora := s.ahoraMs()
+		if err := s.cerrarEsperaVencida(ctx, tx, clienteID, ahora); err != nil {
 			return err
-		}
-		cuenta, hay, err := s.repo.CuentaCobroParaCC(ctx, tx, *p.CuentaCobroID)
-		if err != nil {
-			return err
-		}
-		if !hay || !cuenta.Admite(val.Medio) {
-			return dominio.DatosInvalidos("Elegí una cuenta de cobro válida.")
-		}
-		if err := s.transf.puerto.Cuenta(ctx, tx, *p.CuentaCobroID); err != nil {
-			return err
-		}
-		if !s.receptorCableado() {
-			return errSinReceptorCC
-		}
-		facturable, err := s.facturableDe(ctx, tx, clienteID, val.MontoCentavos, true)
-		if err != nil {
-			return err
-		}
-		// El receptor se guarda siempre: al confirmar puede haber algo facturable que hoy no hay.
-		receptor, err := s.receptorDelCobro(ctx, tx, cli, max(facturable, 1), s.topeReceptor(), p.Receptor)
-		if facturable <= 0 && errors.Is(err, dominio.ErrFaltaReceptor) {
-			receptor, err = s.receptorDeFicha(ctx, tx, cli)
-		}
-		if err != nil {
-			return err
-		}
-		ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
-		abierta, hay, err := s.repo.UltimaEspera(ctx, tx, clienteID)
-		if err != nil {
-			return err
-		}
-		if hay && abierta.Estado == dominio.EsperaAbierta {
-			if abierta.Buscando(ahora) {
-				return dominio.ErrEsperaYaAbierta
-			}
-			if err := s.repo.CancelarEsperas(ctx, tx, clienteID); err != nil {
-				return err
-			}
 		}
 		usuarioID, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {
 			return err
 		}
-		out = dominio.EsperaTransferencia{ClienteID: clienteID, CuentaCobroID: *p.CuentaCobroID, MontoCentavos: val.MontoCentavos,
+		out = dominio.EsperaTransferencia{ClienteID: clienteID, CuentaCobroID: *p.CuentaCobroID, MontoCentavos: ap.val.MontoCentavos,
 			Estado: dominio.EsperaAbierta, ClaveSolicitud: *p.ClaveSolicitud, Desde: ahora.Add(-cfg.Antes), VenceEn: ahora.Add(cfg.Despues),
-			CreatedAt: ahora, Nota: val.Nota, Receptor: receptor, AFavor: p.AFavor, Imprimir: p.Imprimir,
+			CreatedAt: ahora, Nota: ap.val.Nota, Receptor: ap.receptor, AFavor: p.AFavor, Imprimir: p.Imprimir,
 			UsuarioID: operador.ID(ctx, usuarioID)}
 		out.ID, err = s.repo.InsertarEspera(ctx, tx, out)
 		return err
@@ -213,6 +177,68 @@ func (s *Servicio) IniciarEsperaCC(ctx context.Context, clienteID int64, p domin
 		return VistaEspera{}, false, err
 	}
 	return s.vistaEspera(out), repetida, nil
+}
+
+// aperturaCC es un cobro de cuenta que espera el pago, ya validado con el cliente presente.
+type aperturaCC struct {
+	val      dominio.ResultadoValidacionCobroCC
+	receptor *dominio.ReceptorCC
+	tope     dinero.Centavos
+}
+
+// validarAperturaCC valida como si el cobro se anotara ahora: turno, cliente, deuda o saldo a favor, cuenta (cuentaMP mira la
+// de Mercado Pago) y receptor. Al llegar el pago no se vuelve a validar.
+func (s *Servicio) validarAperturaCC(ctx context.Context, tx db.Ejecutor, clienteID int64, p dominio.PedidoCobroCC, cuentaMP func() error) (aperturaCC, error) {
+	var ap aperturaCC
+	if _, err := s.ExigirTurnoAbierto(ctx, tx); err != nil {
+		return ap, err
+	}
+	cli, err := s.repo.ObtenerClientePorID(ctx, tx, clienteID)
+	if err != nil {
+		return ap, err
+	}
+	if !cli.Activo {
+		return ap, dominio.ErrClienteInactivo
+	}
+	if ap.val, err = dominio.ValidarCobroCC(cli.SaldoCentavos, p); err != nil {
+		return ap, err
+	}
+	cuenta, hay, err := s.repo.CuentaCobroParaCC(ctx, tx, *p.CuentaCobroID)
+	if err != nil {
+		return ap, err
+	}
+	if !hay || !cuenta.Admite(ap.val.Medio) {
+		return ap, dominio.DatosInvalidos("Elegí una cuenta de cobro válida.")
+	}
+	if err := cuentaMP(); err != nil {
+		return ap, err
+	}
+	if !s.receptorCableado() {
+		return ap, errSinReceptorCC
+	}
+	facturable, err := s.facturableDe(ctx, tx, clienteID, ap.val.MontoCentavos, true)
+	if err != nil {
+		return ap, err
+	}
+	ap.tope = s.topeReceptor()
+	// El receptor se guarda siempre: al llegar el pago puede haber algo facturable que hoy no hay.
+	ap.receptor, err = s.receptorDelCobro(ctx, tx, cli, max(facturable, 1), ap.tope, p.Receptor)
+	if facturable <= 0 && errors.Is(err, dominio.ErrFaltaReceptor) {
+		ap.receptor, err = s.receptorDeFicha(ctx, tx, cli)
+	}
+	return ap, err
+}
+
+// cerrarEsperaVencida cancela la espera de transferencia del cliente si ya no busca; si todavía busca, es ErrEsperaYaAbierta.
+func (s *Servicio) cerrarEsperaVencida(ctx context.Context, tx db.Ejecutor, clienteID int64, ahora time.Time) error {
+	abierta, hay, err := s.repo.UltimaEspera(ctx, tx, clienteID)
+	if err != nil || !hay || abierta.Estado != dominio.EsperaAbierta {
+		return err
+	}
+	if abierta.Buscando(ahora) {
+		return dominio.ErrEsperaYaAbierta
+	}
+	return s.repo.CancelarEsperas(ctx, tx, clienteID)
 }
 
 // EsperaDelCliente devuelve la última espera del cliente; false si nunca hubo.
@@ -363,7 +389,8 @@ func (s *Servicio) ConfirmarEsperaCC(ctx context.Context, clienteID, esperaID, p
 		out, err = s.cobrarEnTx(ctx, tx, clienteID, dominio.PedidoCobroCC{
 			MontoCentavos: e.MontoCentavos, Medio: "TRANSFERENCIA", CuentaCobroID: &cuenta, Nota: e.Nota, Receptor: e.Receptor,
 			AFavor: e.AFavor, Imprimir: e.Imprimir, ClaveSolicitud: &e.ClaveSolicitud,
-		}, nil, &cobroIntegrado{idExterno: idExterno, comision: e.Candidatas[i].ComisionCentavos})
+		}, nil, &cobroIntegrado{idExterno: idExterno, comision: e.Candidatas[i].ComisionCentavos,
+			accion: AccionCobroTransferenciaCC})
 		if err != nil {
 			return err
 		}

@@ -11,7 +11,8 @@ import (
 	"pos/backend/internal/shared/db"
 )
 
-// IntentoDeOrden busca la orden de la caja de un pago por external_reference o mp_order_id; id 0 = no es de ninguna.
+// IntentoDeOrden busca la orden de la caja de un pago por external_reference o mp_order_id; id 0 = no es de ninguna venta.
+// Si es la de un cobro de cuenta (ADR 0128) devuelve solo el medio: intento_cobro_id es de ventas.
 func (*Repositorio) IntentoDeOrden(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (int64, string, error) {
 	var (
 		id    int64
@@ -22,6 +23,10 @@ func (*Repositorio) IntentoDeOrden(ctx context.Context, q db.Ejecutor, externalR
 	}
 	err := q.QueryRowContext(ctx, `SELECT id, medio FROM intento_cobro
 		WHERE external_reference = NULLIF(?, '') OR mp_order_id = NULLIF(?, '') ORDER BY id DESC LIMIT 1`, externalRef, orderID).Scan(&id, &medio)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = q.QueryRowContext(ctx, `SELECT 0, medio FROM intento_cobro_cc
+			WHERE external_reference = NULLIF(?, '') OR mp_order_id = NULLIF(?, '') ORDER BY id DESC LIMIT 1`, externalRef, orderID).Scan(&id, &medio)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", nil
 	}

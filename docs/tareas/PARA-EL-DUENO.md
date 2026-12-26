@@ -109,3 +109,19 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 - **Para hacer vos:** con los primeros pagos reales, compará uno de cada medio (transferencia, QR y tarjeta) con su detalle en Mercado Pago. Lo descontado que muestra Comisiones tiene que ser todo lo que te sacaron, con el IVA.
 - **Para hacer vos:** prendé «Ver los cobros» en las cuentas que cobran con QR o con el Point. Sin eso, el sistema no ve cuánto te descuentan en esos pagos y no puede avisarte.
 - **Para decidir, un texto:** si no cargaste la comisión, la ficha de la cuenta dice «la que informa Mercado Pago», como en la lámina aprobada, pero el aviso nuevo dice que no la tenés cargada. ¿Ponemos «Sin cargar» en la ficha?
+
+## T-NUE-130 Aviso de mucho efectivo (2026-12-25)
+- **Para hacer vos:** viene apagado. Después de dos o tres semanas, mirá el efectivo de los Cierres Z y elegí el monto en Configuración › Caja y teclas, «Aviso de retiro».
+- **Para hacer vos:** tocá «Salir» cuando dejás la caja. Mientras siga puesto tu nombre con el PIN, quien quede ahí ve el aviso.
+- **Para saber:** sin tu PIN puesto, Auditoría muestra que se cambió el monto del aviso y cuándo, pero no el monto.
+
+## T-NUE-124 Cobrar una deuda con el QR (2026-12-25)
+- **Para hacer vos, antes de usarlo:** un cobro real chico de una deuda con el QR de la caja. Tiene que bajar la deuda, salir una sola factura y no aparecer en Cobros recibidos.
+- **Para hacer vos:** contale a quien atiende la caja que, si queda el aviso «Entró un pago QR de… sin anotar», lo tenés que resolver con tu PIN. «Lo devolví en Mercado Pago» no devuelve la plata: primero devolvela desde Mercado Pago.
+- **Falta:** cobrar una deuda con el Point. Por ahora se anota a mano, como siempre.
+
+## T-NUE-133 Lotes de tarjeta (2026-12-25)
+- **Para hacer vos:** si usás más de una terminal a mano, cargá cada una como una cuenta de cobro propia. En la misma cuenta, dos terminales pueden repetir el número de lote y se mezclan.
+- **Para hacer vos:** al controlar un lote, anotá el total de ventas de la liquidación antes de los descuentos, no lo que te depositan.
+- **Para mirar:** la primera vez pueden aparecer lotes viejos sin controlar. Si alguno ya no se puede comparar, cerralo con una nota.
+- **Para saber:** en una pantalla de menos de 1366 de ancho, la lista no muestra la columna «Pagos»; esa cantidad se ve en la ficha del lote.

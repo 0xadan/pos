@@ -338,12 +338,12 @@ export function cambiarIvaLinea(b: Borrador, productoId: number, ivaPb: number):
 
 /**
  * Con la misma clave el backend devuelve la compra anterior: dice si es la que
- * se acaba de mandar (RF-65). No mira el orden ni la descripción.
+ * se acaba de mandar (RF-65). No mira el orden ni la descripción, ni el pedido: el que vuelve es el de ahora, que pudo
+ * cambiar después (propuesta 0136); si no es el original, el backend ya responde 409.
  */
 export function esLaMismaCompra(b: Borrador, c: Compra): boolean {
   if (b.proveedorId !== c.proveedorId || b.fecha !== c.fecha) return false
   if (b.numero.trim() !== (c.numeroComprobante ?? '')) return false
-  if (b.pedidoId !== c.pedidoId) return false
   if (descuentoDe(b) !== (c.descuentoCentavos ?? 0)) return false
   if (b.lineas.length !== c.items.length) return false
   const guardados = new Map(c.items.map((i) => [i.productoId, i]))

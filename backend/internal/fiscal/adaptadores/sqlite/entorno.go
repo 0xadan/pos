@@ -68,7 +68,7 @@ func leerEntorno(ctx context.Context, q db.Ejecutor) (ResultadoEntorno, error) {
 	}
 	// Nombres de los eventos de facturación (literales: importar pos/servicio crearía un ciclo).
 	// Virgen = nada que pueda facturarse con el modo de prueba. EXISTS corta en la primera fila.
-	// Cobro recibido sin venta: se factura a mano (RN-23, ADR 0047). Intento abierto: puede confirmar una venta facturable.
+	// Cobro recibido sin venta: se factura a mano (RN-23, ADR 0047). Intento abierto: puede confirmar una venta o un cobro de cuenta facturable.
 	var hay bool
 	if err := q.QueryRowContext(ctx, `SELECT
 			EXISTS (SELECT 1 FROM comprobante_fiscal) OR
@@ -76,7 +76,8 @@ func leerEntorno(ctx context.Context, q db.Ejecutor) (ResultadoEntorno, error) {
 				('VentaConfirmada', 'VentaFacturacionPedida', 'CobroCCFacturacionPedida',
 				 'CobroRecibidoFacturacionPedida', 'ComprobanteEmisionPedida')) OR
 			EXISTS (SELECT 1 FROM cobro_recibido WHERE estado IN ('Recibido', 'ARevisar')) OR
-			EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout'))`).Scan(&hay); err != nil {
+			EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout')) OR
+			EXISTS (SELECT 1 FROM intento_cobro_cc WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout') OR tardio = 'PENDIENTE')`).Scan(&hay); err != nil {
 		return ResultadoEntorno{}, err
 	}
 	r.Virgen = !hay

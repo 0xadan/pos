@@ -100,8 +100,9 @@ type Features struct {
 	PrecioDesactualizadoDias        int                  `json:"precio_desactualizado_dias"`
 	PendienteCAEAlertaHoras         int                  `json:"pendiente_cae_alerta_horas"`
 	CertArcaAlertaDias              int                  `json:"cert_arca_alerta_dias"`
-	OfertaMargenMinimoPB            int                  `json:"oferta_margen_minimo_pb"` // margen mínimo sobre costo de una oferta, en puntos básicos, 0 a 10000 (RN-25); si falta vale 1500
-	FuentesCodigos                  FuentesCodigos       `json:"fuentes_codigos"`         // fuentes de códigos de barras del alta (RF-12); si falta, las dos prendidas
+	EfectivoAvisoRetiroCentavos     int64                `json:"efectivo_aviso_retiro_centavos"` // RF-20: 0 = sin aviso; si falta vale 0. Solo se le manda al Dueño verificado
+	OfertaMargenMinimoPB            int                  `json:"oferta_margen_minimo_pb"`        // margen mínimo sobre costo de una oferta, en puntos básicos, 0 a 10000 (RN-25); si falta vale 1500
+	FuentesCodigos                  FuentesCodigos       `json:"fuentes_codigos"`                // fuentes de códigos de barras del alta (RF-12); si falta, las dos prendidas
 }
 
 const (
@@ -114,6 +115,9 @@ const (
 	claveFuentesCodigos = "fuentes_codigos"
 
 	claveMasUsadosActivo = "mas_usados_activo"
+
+	// ClaveEfectivoAvisoRetiro es la llave del aviso de retiro (RF-20). No le llega al Cajero ni al Dueño sin su PIN.
+	ClaveEfectivoAvisoRetiro = "efectivo_aviso_retiro_centavos"
 
 	claveOfertaMargenMinimoPB      = "oferta_margen_minimo_pb"
 	ofertaMargenMinimoPBPorDefecto = 1500
@@ -247,8 +251,8 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo) {
-			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false y las dos fuentes prendidas
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo || clave == ClaveEfectivoAvisoRetiro) {
+			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false, 0 y las dos fuentes prendidas
 		}
 		if !ok && ruta == "transferencia_ventana." && clave == "ticket_max_horas" {
 			continue

@@ -63,19 +63,28 @@ func (s *Servicio) Comparacion(ctx context.Context, id int64) (ComparacionPedido
 	if err != nil {
 		return ComparacionPedido{}, err
 	}
-	recibido, err := s.repo.RecibidoDePedido(ctx, q, id)
+	renglones, resumen, err := s.compararConRecibido(ctx, q, p)
 	if err != nil {
 		return ComparacionPedido{}, err
+	}
+	return ComparacionPedido{Pedido: p, Compras: compras, Renglones: renglones, Resumen: resumen}, nil
+}
+
+// compararConRecibido compara el pedido con lo que suman las compras vinculadas.
+func (s *Servicio) compararConRecibido(ctx context.Context, q db.Ejecutor, p dominio.Pedido) ([]dominio.RenglonComparacion, dominio.ResumenComparacion, error) {
+	recibido, err := s.repo.RecibidoDePedido(ctx, q, p.ID)
+	if err != nil {
+		return nil, dominio.ResumenComparacion{}, err
 	}
 	pedido := make([]dominio.CantidadProducto, 0, len(p.Items))
 	for _, it := range p.Items {
 		pedido = append(pedido, dominio.CantidadProducto{ProductoID: it.ProductoID, Descripcion: it.Descripcion, Milesimas: it.Cantidad})
 	}
 	renglones, resumen := dominio.CompararPedido(pedido, recibido)
-	return ComparacionPedido{Pedido: p, Compras: compras, Renglones: renglones, Resumen: resumen}, nil
+	return renglones, resumen, nil
 }
 
-// CerrarPedido pasa un pedido ENVIADO a RECIBIDO o ANULADO (a mano; nunca se cierra solo). Con compras
+// CerrarPedido pasa un pedido ENVIADO a RECIBIDO o ANULADO (a mano; el único que lo cierra solo es CambiarPedidoCompra). Con compras
 // vinculadas solo se puede marcar RECIBIDO.
 func (s *Servicio) CerrarPedido(ctx context.Context, id int64, destino dominio.EstadoPedido) (PedidoVista, error) {
 	if destino != dominio.PedidoRecibido && destino != dominio.PedidoAnulado {

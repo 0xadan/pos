@@ -86,6 +86,8 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"precio_desactualizado_dias": flags.AplicaInstante,
 		// T-DIS-22: fuentes de códigos de barras del alta (RF-12, ADR 0080), con PIN y sin reinicio.
 		"fuentes_codigos": flags.AplicaInstante,
+		// T-NUE-130: aviso de mucho efectivo en el cajón (RF-20), con PIN y sin reinicio.
+		"efectivo_aviso_retiro_centavos": flags.AplicaInstante,
 	}
 	cat := map[string]flags.Flag{}
 	for _, f := range flags.Catalogo() {

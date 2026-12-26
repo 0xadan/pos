@@ -25,10 +25,14 @@ func (*Repositorio) LeerEstadoPedido(ctx context.Context, q db.Ejecutor, id int6
 	return prov, dominio.EstadoPedido(estado), nil
 }
 
+// delPedido filtra las compras que hoy corresponden a un pedido (nunca compra.pedido_id: es el elegido al cargarla);
+// la tabla compra va con el alias c.
+const delPedido = "c.id IN (SELECT v.compra_id FROM compra_pedido_vigente v WHERE v.pedido_id = ?)"
+
 // ContarComprasDePedido cuenta las compras vinculadas al pedido.
 func (*Repositorio) ContarComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) (int64, error) {
 	var n int64
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM compra c WHERE c.pedido_id = ?"+sinAnular, id).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM compra c WHERE "+delPedido+sinAnular, id).Scan(&n); err != nil {
 		return 0, fmt.Errorf("contar compras del pedido: %w", err)
 	}
 	return n, nil
@@ -45,9 +49,27 @@ func (*Repositorio) CerrarPedido(ctx context.Context, q db.Ejecutor, id int64, d
 	return n == 1, nil
 }
 
+// ReabrirPedido vuelve un RECIBIDO a ENVIADO.
+func (*Repositorio) ReabrirPedido(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error {
+	if _, err := q.ExecContext(ctx, `UPDATE pedido_proveedor SET estado = 'ENVIADO', cerrado_en = NULL, updated_at = ?
+		WHERE id = ? AND estado = 'RECIBIDO'`, db.Fecha(ahora), id); err != nil {
+		return fmt.Errorf("reabrir pedido: %w", err)
+	}
+	return nil
+}
+
+// InsertarCambioPedidoCompra anota a qué pedido pasa la compra.
+func (*Repositorio) InsertarCambioPedidoCompra(ctx context.Context, q db.Ejecutor, compraID int64, pedidoID *int64, usuarioID int64, ahora time.Time) error {
+	if _, err := q.ExecContext(ctx, "INSERT INTO compra_pedido_cambio (compra_id, pedido_id, usuario_id, created_at) VALUES (?, ?, ?, ?)",
+		compraID, entero(pedidoID), usuarioID, db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("cambiar el pedido de la compra: %w", err)
+	}
+	return nil
+}
+
 // ComprasDePedido lista las compras vinculadas al pedido, sin ítems.
 func (*Repositorio) ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.Compra, error) {
-	filas, err := q.QueryContext(ctx, "SELECT "+columnasCompra+" FROM compra WHERE pedido_id = ? AND NOT EXISTS (SELECT 1 FROM compra_anulacion x WHERE x.compra_id = compra.id) ORDER BY id", id)
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasCompra+" FROM compra WHERE id IN (SELECT c.id FROM compra c WHERE "+delPedido+sinAnular+") ORDER BY id", id)
 	if err != nil {
 		return nil, fmt.Errorf("listar compras del pedido: %w", err)
 	}
@@ -66,7 +88,7 @@ func (*Repositorio) ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64
 // RecibidoDePedido devuelve los ítems de las compras vinculadas, en el orden en que se cargaron.
 func (*Repositorio) RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.CantidadProducto, error) {
 	filas, err := q.QueryContext(ctx, `SELECT ci.producto_id, ci.descripcion, ci.cantidad_milesimas
-		FROM compra_item ci JOIN compra c ON c.id = ci.compra_id WHERE c.pedido_id = ?`+sinAnular+` ORDER BY ci.id`, id)
+		FROM compra_item ci JOIN compra c ON c.id = ci.compra_id WHERE `+delPedido+sinAnular+` ORDER BY ci.id`, id)
 	if err != nil {
 		return nil, fmt.Errorf("listar lo recibido del pedido: %w", err)
 	}

@@ -1,4 +1,4 @@
--- 0122_control_lote: control de los lotes de tarjeta contra la liquidación, después del Cierre Z (T-NUE-133, RN-22, 7.2, ADR 0130).
+-- 0124_control_lote: control de los lotes de tarjeta contra la liquidación, después del Cierre Z (T-NUE-133, RN-22, 7.2, ADR 0130).
 -- Solo agregado: vale el último control. conciliacion_lote y los cierres no se tocan.
 -- Una vez aplicada, esta migración NO se edita: los cambios van en una nueva.
 

@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
+
+	"pos/backend/internal/shared/operador"
 )
 
 // Consulta del tablero de auditoría (RF-46, RN-21): solo lectura.
@@ -159,9 +162,31 @@ func (s *Servicio) Catalogo() []string {
 	return out
 }
 
-// Consultar lee una página del registro por el pool de lectura. No escribe ni audita.
+// Consultar lee una página del registro por el pool de lectura. No escribe ni audita. A quien no es el Dueño
+// verificado le saca los valores de las llaves reservadas; sin operador en el contexto no hay nada que tapar.
 func (s *Servicio) Consultar(ctx context.Context, f FiltroConsulta) (PaginaConsulta, error) {
-	return s.consultarSQL(ctx, f)
+	p, err := s.consultarSQL(ctx, f)
+	if err != nil {
+		return p, err
+	}
+	if op, hay := operador.De(ctx); hay && !op.DuenoVerificado {
+		for i := range p.Entradas {
+			s.taparReservada(&p.Entradas[i])
+		}
+	}
+	return p, nil
+}
+
+// taparReservada deja que se vea qué llave cambió, sin su valor de antes ni el de después (RF-20).
+func (s *Servicio) taparReservada(e *EntradaConsulta) {
+	if e.Accion != AccionConfiguracionCambiada {
+		return
+	}
+	var d detalleResumen
+	if json.Unmarshal(e.Detalle, &d) != nil || !slices.Contains(s.reservadas[d.texto("seccion")], d.texto("campo")) {
+		return
+	}
+	e.Detalle, _ = json.Marshal(map[string]json.RawMessage{"seccion": d["seccion"], "campo": d["campo"]})
 }
 
 // Filtros devuelve el catálogo de acciones y todos los usuarios, incluidos los de baja.

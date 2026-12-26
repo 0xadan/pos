@@ -324,7 +324,7 @@ func TestVedadas_AgendaProveedores(t *testing.T) {
 		"GET /api/pedidos/{id}/comparacion", "POST /api/pedidos/{id}/recibido", "POST /api/pedidos/{id}/anular",
 		"GET /api/pagos-pendientes", "POST /api/pagos-pendientes", "GET /api/pagos-pendientes/{id}",
 		"POST /api/pagos-pendientes/{id}/pagado", "POST /api/pagos-pendientes/{id}/anular", "GET /api/pagos-pendientes/avisos",
-		"POST /api/pagos-pendientes/{id}/reabrir",
+		"POST /api/pagos-pendientes/{id}/reabrir", "POST /api/compras/{id}/pedido",
 	}
 	for _, p := range rutas {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
