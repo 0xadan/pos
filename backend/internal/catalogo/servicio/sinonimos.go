@@ -159,3 +159,18 @@ func (s *Servicio) FijarSinonimoActivo(ctx context.Context, id int64, activo boo
 	}
 	return x, nil
 }
+
+// QuitarSinonimo saca un sinónimo de la lista (baja lógica); deja de aplicarse
+// en la próxima búsqueda (RF-87, T-NUE-30).
+func (s *Servicio) QuitarSinonimo(ctx context.Context, id int64) error {
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.repo.LeerSinonimo(ctx, tx, id); err != nil {
+			return err
+		}
+		return s.repo.QuitarSinonimo(ctx, tx, id, s.ahora().Truncate(time.Millisecond))
+	})
+	if err != nil {
+		return fmt.Errorf("quitar sinónimo %d: %w", id, err)
+	}
+	return nil
+}

@@ -14,6 +14,7 @@ RF-56 pide fotos de producto desde la PC (archivo o webcam) y quitar el fondo co
 4. **Fuera del backup:** ADR 0026 no cambia. Al restaurar en otra PC, `GET …/foto` da `sin_foto`. Limitación aceptada.
 5. **Quitar fondo:** acción explícita, `compras_ia` orquesta y habla con el catálogo por un puente. Puerto `LLM.QuitarFondo` (Gemini Interactions, `store:false`, clave solo en `x-goog-api-key`, `modelo_imagen` opcional en `ia.json`, validado `^[a-z0-9.-]{1,64}$`). Sin reintentos; plazo 45 s sin heredar la cancelación del cliente; una llamada por producto a la vez (`quitando_fondo`); si la foto ya es PNG con transparencia no llama (`ya_sin_fondo`); la salida se valida (PNG, ≤ 4096, con alfa) y solo reemplaza si la foto vigente no cambió (`foto_cambio`).
 6. **Permisos:** Dueño y Cajero, sin PIN ni auditoría (no es RN-21). Riesgo aceptado: un Cajero puede gastar IA (~USD 0,034 por imagen); el tope diario sería un requisito nuevo.
+7. **Volver a la anterior** (T-NUE-119, 2026-12-25): `POST /api/productos/{id}/foto/volver` con `{"actual","anterior"}` (los `?v=` de cada foto) vuelve a fijar el archivo anterior, que sigue en disco (punto 3), sin recodificarlo y con su atribución. Solo el Dueño, como «Quitar fondo». Si la foto vigente ya no es `actual`, 409 `foto_cambio`; sin el archivo, 404 `sin_foto`.
 
 ## Consecuencias
 - `CLAUDE.md` («Red» y Stack): Gemini recibe la foto solo al pedir «Quitar fondo» (`POS_LLM=falso` en desarrollo y pruebas).

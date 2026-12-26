@@ -5,14 +5,17 @@ import { crearClienteOfertasApi, type ClienteOfertasApi } from '../lib/ofertasAp
 import { api } from './sesion.svelte'
 
 export function crearOfertasAlertas(cliente: ClienteOfertasApi) {
-  const estado = $state<{ ids: number[] }>({ ids: [] })
+  const estado = $state<{ ids: number[]; titulos: string[] }>({ ids: [], titulos: [] })
   let lectura = 0
 
   async function cargar(): Promise<void> {
     const mia = ++lectura
     try {
       const a = await cliente.alertas()
-      if (mia === lectura) estado.ids = a.map((x) => x.ofertaId)
+      if (mia === lectura) {
+        estado.ids = a.map((x) => x.ofertaId)
+        estado.titulos = a.map((x) => x.titulo)
+      }
     } catch {
       // sin aviso
     }
@@ -24,6 +27,9 @@ export function crearOfertasAlertas(cliente: ClienteOfertasApi) {
     },
     get ids(): readonly number[] {
       return estado.ids
+    },
+    get titulos(): readonly string[] {
+      return estado.titulos
     },
     cargar,
   }

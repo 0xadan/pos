@@ -59,6 +59,9 @@ type FacturaNC struct {
 	Estado                EstadoComprobante
 	MontoCentavos         dinero.Centavos
 	SaldoReservable       dinero.Centavos // monto − NC en PendienteCAE o FacturadaCAE
+	// Absorbido es lo de esta factura que ya se descontó sin devolución (ADR 0093): una devolución posterior no vuelve a
+	// pedir Nota de Crédito por esa parte.
+	Absorbido dinero.Centavos
 }
 
 // TramoNC es lo devuelto por un medio.
@@ -179,6 +182,9 @@ func RepartirNC(e EntradaNC) ([]NCPlan, error) {
 		m, ok := acumulado[f.ComprobanteID]
 		if !ok {
 			continue
+		}
+		if m > f.SaldoReservable && m <= f.SaldoReservable+f.Absorbido {
+			m = f.SaldoReservable // lo demás ya salió con una Nota de Crédito sin devolución (ADR 0093)
 		}
 		if m > f.SaldoReservable {
 			return nil, &Error{CodigoNCSuperaSaldo, "Esa factura admite hasta " + dinero.FormatearPantalla(f.SaldoReservable) + " de nota de crédito. Elegí otra o devolvé menos."}

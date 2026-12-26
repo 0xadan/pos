@@ -43,7 +43,7 @@ describe('contador y botón de etiquetas (1.1, 1.3)', () => {
 
 describe('chips: Todos / Pesables / Dados de baja (1.5, 1.6)', () => {
   it('no hay «Sin rubro»: el rubro es de la categoría', () => {
-    expect(CHIPS_LISTA.map((c) => c.texto)).toEqual(['Todos', 'Pesables', 'Dados de baja'])
+    expect(CHIPS_LISTA.map((c) => c.texto)).toEqual(['Todos', 'Pesables', 'Genéricos', 'De baja'])
   })
   it('cada chip arma el filtro de la API', () => {
     expect(filtroDeChip('todos')).toEqual({ tipo: undefined, incluirBajas: false, soloBajas: false })
@@ -64,10 +64,10 @@ describe('columnas Código y Precio (1.7, 1.9, 1.11)', () => {
     expect(codigoDeFila(prod({ tipo: 'PRECIO_LIBRE', codigoGenerico: '03', codigoPrincipal: null }))).toBe('03')
     expect(codigoDeFila(prod({ codigoPrincipal: null }))).toBe('—')
   })
-  it('precio: «$12.000/kg», «Precio libre» y sin precio «—»', () => {
+  it('precio: «$12.000/kg», «Importe libre» y sin precio «—»', () => {
     expect(precioDeFila(prod({}))).toBe('$4.500')
     expect(precioDeFila(prod({ tipo: 'PESABLE', precioKgCentavos: 1_200_000 }))).toBe('$12.000/kg')
-    expect(precioDeFila(prod({ tipo: 'PRECIO_LIBRE' }))).toBe('Precio libre')
+    expect(precioDeFila(prod({ tipo: 'PRECIO_LIBRE' }))).toBe('Importe libre')
     expect(precioDeFila(prod({ precioVentaCentavos: null }))).toBe('—')
   })
   it('precio del pack del chip', () => {
@@ -113,7 +113,7 @@ describe('ficha (2.5, 2.7)', () => {
   })
 })
 
-// RF-93 (T-DIS-23, boceto 10): subtítulo y pestañas de Productos con los grupos de precio.
+// RF-93 (T-DIS-23): subtítulo y pestañas de Productos con los grupos de precio.
 describe('grupos de precio en Productos', () => {
   it('«1 grupo de precio» y «7 grupos de precio»', () => {
     expect(textoCantidadGrupos(1)).toBe('1 grupo de precio')

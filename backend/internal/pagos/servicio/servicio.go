@@ -33,7 +33,7 @@ var ErrSinDispositivo = errors.New("pagos: pedido sin dispositivo de sesión")
 
 // Acciones devuelve el catálogo de acciones de auditoría propias del módulo.
 func Acciones() []string {
-	return []string{auditoria.AccionConfiguracionCambiada, AccionFacturacionCobrosCambiada, AccionCobroFacturadoManual, AccionCobroNoEsVenta, AccionTransferenciaElegida}
+	return []string{auditoria.AccionConfiguracionCambiada, AccionFacturacionCobrosCambiada, AccionCobroFacturadoManual, AccionCobroNoEsVenta, AccionTransferenciaElegida, AccionCuentaConectada}
 }
 
 // VerificadorPIN valida el PIN del Dueño fuera de una transacción (RN-21).
@@ -64,6 +64,8 @@ type Repositorio interface {
 	GuardarCajaMP(ctx context.Context, tx db.Ejecutor, id int64, sucursal, caja *string, ahora time.Time) (dominio.CuentaCobro, error)
 	GuardarTerminalMP(ctx context.Context, tx db.Ejecutor, id int64, terminalID *string, ahora time.Time) (dominio.CuentaCobro, error)
 	QuitarMP(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) (dominio.CuentaCobro, error)
+	// AnotarConexionMP guarda lo último que Mercado Pago dijo del token (estado "ok" o "rechazada").
+	AnotarConexionMP(ctx context.Context, q db.Ejecutor, id int64, estado, cuit string, ahora time.Time) error
 
 	InsertarIntento(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobro) (dominio.IntentoCobro, error)
 	IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error)
@@ -75,6 +77,7 @@ type Repositorio interface {
 	CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia dominio.EstadoIntento, ordenID, respuesta string) error
 	CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error)
 	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
+	VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error)
 	VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)
 	IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.IntentoCobro, error)
 	InicioCobroVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (time.Time, bool, error)
@@ -83,12 +86,31 @@ type Repositorio interface {
 	AnotarCobroRecibidoIntegrado(ctx context.Context, tx db.Ejecutor, pagoID int64) (bool, error)
 	VincularCobroRecibido(ctx context.Context, tx db.Ejecutor, pagoID, cobroID int64, idExterno string) error
 	TransferenciasAElegir(ctx context.Context, q db.Ejecutor, v dominio.VentanaVinculo) ([]dominio.TransferenciaAElegir, error)
+	// CobroAbiertoPara dice si la caja espera una transferencia que puede ser esta (venta o cuenta corriente).
+	CobroAbiertoPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time, antes time.Duration) (bool, error)
 	PagosTransferenciaManualPendientes(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.PagoTransferenciaManual, error)
+	DatosPagoAnotado(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.PagoAnotado, error)
+	PagoPorElegir(ctx context.Context, q db.Ejecutor, pagoID int64, v dominio.VentanaVinculo) (bool, error)
+	PagosAnotadosPosibles(ctx context.Context, q db.Ejecutor, b dominio.BusquedaPagoAnotado) ([]dominio.CandidatoPagoAnotado, error)
+	// FiadosFacturadosSinPagar: los fiados con factura que no se terminaron de pagar, de todos los clientes.
+	FiadosFacturadosSinPagar(ctx context.Context, q db.Ejecutor) ([]dominio.FiadoFacturado, error)
+	VentaConOtroMonto(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) (bool, *int64, error)
+	UltimaRestauracion(ctx context.Context, q db.Ejecutor) (time.Time, bool, error)
 	MarcarCobrosARevisar(ctx context.Context, tx db.Ejecutor, ids []int64) error
+	Retener(ctx context.Context, tx db.Ejecutor, id int64, motivo dominio.MotivoARevisar, ahora time.Time) error
+	AnotarDevolucion(ctx context.Context, tx db.Ejecutor, id int64, devuelto dinero.Centavos, ahora time.Time) error
+	FacturasPedidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error)
+	TicketsSinCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, desde, antesDe time.Time) ([]dominio.TicketEsperando, error)
+	RetenerPorTicket(ctx context.Context, tx db.Ejecutor, cobroID int64, tickets []dominio.TicketEsperando, ahora time.Time) error
+	TicketsPorCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, antesDe time.Time) ([]dominio.TicketEsperando, error)
+	TicketsDelCobro(ctx context.Context, q db.Ejecutor, cobroID int64) ([]dominio.TicketEsperando, error)
+	CobrosParaLaCaja(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]dominio.CobroRecibido, error)
+	CobroPorIDExterno(ctx context.Context, q db.Ejecutor, idExterno string) (dominio.CobroRecibido, bool, error)
 	MarcarSinCobro(ctx context.Context, tx db.Ejecutor, pagoID int64, ahora time.Time) error
 
 	InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor, c dominio.CobroRecibido) (dominio.CobroRecibido, bool, error)
 	ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, error)
+	ListarPendientesAntesDe(ctx context.Context, q db.Ejecutor, cuentaID int64, ultimo dominio.CobroRecibido) ([]dominio.CobroRecibido, error)
 	// ListarCobrosEntre: los pagados en [desde, hasta), del más nuevo al más viejo.
 	ListarCobrosEntre(ctx context.Context, q db.Ejecutor, desde, hasta time.Time, limite int) ([]dominio.CobroRecibido, error)
 	PagoDeIntentoCaja(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (bool, error)
@@ -104,6 +126,12 @@ type Repositorio interface {
 
 	InsertarComision(ctx context.Context, tx db.Ejecutor, cuentaID int64, d dominio.DatosComision, vigenteDesde time.Time, usuarioID int64, ahora time.Time) (dominio.ComisionCobro, error)
 	ListarComisiones(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.ComisionCobro, error)
+
+	// IntentoDeOrden: la orden de la caja de un pago y su medio; id 0 = no es de una venta (la de un cobro de cuenta trae solo el medio).
+	IntentoDeOrden(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (int64, string, error)
+	ComisionInformadaExiste(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
+	InsertarComisionInformada(ctx context.Context, tx db.Ejecutor, c dominio.ComisionInformada, ahora time.Time) error
+	ListarComisionesInformadas(ctx context.Context, q db.Ejecutor, cuentaID int64, desde time.Time) ([]dominio.ComisionInformada, error)
 }
 
 // Servicio orquesta los casos de uso de pagos.
@@ -122,13 +150,18 @@ type Servicio struct {
 	avisadorCobros   AvisadorCobros
 	limiteMP         *ControlLimiteMP
 	configCobros     func() dominio.ConfigCobrosRecibidos
+	cfgInformada     dominio.ConfigComisionInformada // RN-26
 	ventanaVinculo   dominio.VentanaVinculo
 	despertarCobros  chan struct{}
 	muPollCobros     sync.Mutex
 	ultimoPollCobros map[int64]time.Time
 	pubFacturacion   PublicadorEventos
+	proyectarTope    func(ctx context.Context, extra map[string]dinero.Centavos) ([]dominio.AvisoTope, error)
 	topeFacturacion  func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error)
 	exigeTope        dominio.ReglaTope // RN-09 (fiscal/dominio.ExigeIdentificacion); nil con tope > 0 = sobre el tope
+
+	muConexion sync.Mutex
+	conexion   map[int64]conexionAnotada // lo último guardado por cuenta, para no escribir en cada consulta
 }
 
 // Nuevo arma el servicio de pagos.
@@ -140,8 +173,10 @@ func Nuevo(b *db.Base, repo Repositorio, pin VerificadorPIN, r reloj.Reloj, aud 
 		reloj:            r,
 		aud:              aud,
 		limiteMP:         NuevoControlLimiteMP(),
+		cfgInformada:     dominio.ConfigComisionInformadaPorDefecto(),
 		despertarCobros:  make(chan struct{}, 1),
 		ultimoPollCobros: map[int64]time.Time{},
+		conexion:         map[int64]conexionAnotada{},
 	}
 }
 
@@ -162,6 +197,11 @@ func (s *Servicio) ahora() time.Time {
 }
 
 func (s *Servicio) verificarPIN(ctx context.Context, pin registro.Secreto, mensajeRequerido string) (sesion.Dispositivo, int64, int64, error) {
+	return s.verificarPINPara(ctx, auditoria.AccionConfiguracionCambiada, pin, mensajeRequerido)
+}
+
+// verificarPINPara es verificarPIN anotando en un PIN rechazado la acción que se quería hacer.
+func (s *Servicio) verificarPINPara(ctx context.Context, accion string, pin registro.Secreto, mensajeRequerido string) (sesion.Dispositivo, int64, int64, error) {
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
 		return sesion.Dispositivo{}, 0, 0, ErrSinDispositivo
@@ -181,7 +221,7 @@ func (s *Servicio) verificarPIN(ctx context.Context, pin registro.Secreto, mensa
 	if s.pin == nil {
 		return sesion.Dispositivo{}, 0, 0, &dominio.Error{Codigo: dominio.CodigoFaltaDueno, Mensaje: "Falta configurar el PIN del Dueño."}
 	}
-	duenoID, err := s.pin.VerificarDueno(ctx, auditoria.AccionConfiguracionCambiada, operadorID, disp.ID, pin)
+	duenoID, err := s.pin.VerificarDueno(ctx, accion, operadorID, disp.ID, pin)
 	if err != nil {
 		return sesion.Dispositivo{}, 0, 0, err
 	}
@@ -486,12 +526,18 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 	if err != nil {
 		return dominio.CuentaCobro{}, err
 	}
+	tarjetaElegida := limpio.TarjetaElegida
+	limpio.TarjetaElegida = false
 	conservarMP := func(actual dominio.CuentaCobro) error {
 		if pideMP && actual.Tipo != dominio.TipoCuentaMP {
 			return dominio.DatosInvalidos("Conectá la cuenta de Mercado Pago.")
 		}
 		limpio.Tipo, limpio.MPUserID = actual.Tipo, actual.MPUserID
 		limpio.MPStoreID, limpio.MPExternalPosID = actual.MPStoreID, actual.MPExternalPosID
+		// Una pantalla que no separa las dos tarjetas no pisa lo que ya estaba separado.
+		if !tarjetaElegida && limpio.AdmiteTarjeta == actual.AdmiteTarjeta {
+			limpio.SinTarjetaManual, limpio.SinPoint = actual.SinTarjetaManual, actual.SinPoint
+		}
 		if actual.Tipo == dominio.TipoCuentaMP && limpio.TerminalID == nil {
 			limpio.TerminalID = actual.TerminalID
 		}

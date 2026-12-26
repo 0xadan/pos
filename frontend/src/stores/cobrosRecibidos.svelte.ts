@@ -13,14 +13,43 @@ import {
   type CobroRecibido,
   type EstadoCuentaCobros,
 } from '../lib/cobrosRecibidos'
+import { ticketsSinCobrar } from '../lib/ticketEsperando'
 import type { MensajeWS } from '../lib/ws'
 import { api } from './sesion.svelte'
 
 const RESALTE_MS = 15_000
+// Los cobros ya mirados en la caja se recuerdan en este equipo: recargar no los vuelve a marcar «Nuevo».
+const CLAVE_VISTOS = 'pos.cobros_vistos'
+// Los avisos de ticket ya cerrados: al releer la lista no vuelven a salir (ADR 0113).
+const CLAVE_AVISOS_CERRADOS = 'pos.cobros_avisos_cerrados'
+// Holgado: la lista trae todos los pendientes, y lo que no entra vuelve a salir como «Nuevo».
+const TOPE_VISTOS = 10_000
+
+function leerIds(clave: string): number[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(clave) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is number => Number.isSafeInteger(x)) : []
+  } catch {
+    return []
+  }
+}
+
+function guardarIds(clave: string, ids: readonly number[]): void {
+  try {
+    localStorage.setItem(clave, JSON.stringify(ids))
+  } catch {
+    // sin almacenamiento: valen hasta recargar
+  }
+}
 const LIMITE_LISTADO = 200
+// Un mismo cobro puede avisar dos veces (la respuesta y el /ws): se junta en una sola lectura.
+const PAUSA_TRAS_COBRO_MS = 300
 // «Facturar» solo deja el pedido: el worker fiscal cambia el cobro un instante después. Se relee hasta verlo.
 const PEDIDA_CADA_MS = 1_500
 const PEDIDA_TOPE_MS = 30_000
+// Tras el Cierre Z el worker toma de a una las facturas que pidió: se relee un rato para que el número baje.
+const CIERRE_CADA_MS = 3_000
+const CIERRE_TOPE_MS = 30_000
 // Tope del backend (GET /api/cobros-recibidos?limite=): no hay pedido por id.
 const LIMITE_AMPLIADO = 500
 
@@ -28,6 +57,10 @@ export interface EstadoCobrosRecibidosDatos {
   cobros: CobroRecibido[]
   cuentas: EstadoCuentaCobros[]
   resaltados: number[]
+  /** Cobros que coinciden con un ticket sin cobrar, llegados por /ws o al releer la lista: el aviso de la caja (ADR 0113). */
+  avisosTicket: number[]
+  /** Cobros ya mirados en la columna de la caja. */
+  vistos: number[]
   /** Cobros con la factura recién pedida, hasta que el worker los toma (sin botones mientras tanto). */
   pedidas: number[]
   cargando: boolean
@@ -55,6 +88,8 @@ export function crearEstadoCobrosRecibidos(
     cobros: [],
     cuentas: [],
     resaltados: [],
+    avisosTicket: [],
+    vistos: leerIds(CLAVE_VISTOS),
     pedidas: [],
     cargando: false,
     cargado: false,
@@ -99,6 +134,47 @@ export function crearEstadoCobrosRecibidos(
     }, PEDIDA_CADA_MS)
   }
 
+  let timerCierre: ReturnType<typeof setInterval> | null = null
+  function frenarCierre(): void {
+    if (timerCierre !== null) clearInterval(timerCierre)
+    timerCierre = null
+  }
+
+  /** Tras el Cierre Z: relee la lista y, si pidió facturas, sigue hasta que el worker las toma. */
+  function releerTrasCierre(pedidas: number): void {
+    frenarCierre()
+    void cargar()
+    if (pedidas === 0) return
+    const desde = Date.now()
+    timerCierre = setInterval(() => {
+      if (Date.now() - desde >= CIERRE_TOPE_MS) frenarCierre()
+      if (!estado.cargando) void cargar()
+    }, CIERRE_CADA_MS)
+  }
+
+  let timerCobro: ReturnType<typeof setTimeout> | null = null
+  function frenarCobro(): void {
+    if (timerCobro !== null) clearTimeout(timerCobro)
+    timerCobro = null
+  }
+
+  /** Un cobro de la caja o de una cuenta pudo usar uno de la lista: la relee, salvo que no haya nada que pueda cambiar. */
+  function releerTrasCobro(): void {
+    const sinResolver = estado.cobros.some((c) => c.pagoId === null && (c.estado === 'Recibido' || c.estado === 'ARevisar'))
+    if (estado.cargado && estado.cuentas.length === 0 && !sinResolver) return
+    timerCobro ??= setTimeout(() => {
+      timerCobro = null
+      void cargar()
+    }, PAUSA_TRAS_COBRO_MS)
+  }
+
+  function marcarVistos(ids: readonly number[]): void {
+    const nuevos = ids.filter((id) => !estado.vistos.includes(id))
+    if (nuevos.length === 0) return
+    estado.vistos = [...estado.vistos, ...nuevos].slice(-TOPE_VISTOS)
+    guardarIds(CLAVE_VISTOS, estado.vistos)
+  }
+
   function limpiarTimer(): void {
     if (timerResalte !== null) {
       clearTimeout(timerResalte)
@@ -117,6 +193,20 @@ export function crearEstadoCobrosRecibidos(
     }
   }
 
+  /** Suma los avisos de ticket de esos cobros, menos los que ya se cerraron. */
+  function avisarTickets(cobros: readonly CobroRecibido[]): void {
+    const nuevos = cobros.filter(
+      (c) =>
+        c.estado === 'ARevisar' &&
+        c.motivoARevisar === 'ticket_en_espera' &&
+        c.pagoId === null &&
+        ticketsSinCobrar(c.tickets).length > 0 &&
+        !estado.avisosTicket.includes(c.id) &&
+        !avisosCerrados.includes(c.id),
+    )
+    if (nuevos.length > 0) estado.avisosTicket = [...estado.avisosTicket, ...nuevos.map((c) => c.id)]
+  }
+
   async function cargar(): Promise<void> {
     const mia = ++lectura
     const wsAntes = versionWS
@@ -128,6 +218,8 @@ export function crearEstadoCobrosRecibidos(
         wsAntes === versionWS
           ? fusionarCobrosRecibidos([], res.cobros)
           : fusionarCobrosRecibidos(estado.cobros, res.cobros)
+      // El aviso por /ws sale una sola vez: lo que entró con la caja desconectada o antes de recargar se ve acá.
+      avisarTickets(estado.cobros)
       if (wsAntes === versionWS) {
         estado.cuentas = res.cuentas
       } else {
@@ -172,6 +264,12 @@ export function crearEstadoCobrosRecibidos(
   function alMensajeWS(m: MensajeWS): void {
     const datos = (typeof m.datos === 'object' && m.datos !== null ? m.datos : m) as Record<string, unknown>
 
+    // Un cobro de la caja aprobado pudo usar uno de la lista: el backend no avisa ese cambio aparte.
+    if (m.tipo === 'cobro_qr') {
+      if (datos.estado === 'Aprobado') releerTrasCobro()
+      return
+    }
+
     if (m.tipo === 'cobros_recibidos_nuevos') {
       versionWS++
       if (!Array.isArray(datos.cobros)) return
@@ -184,6 +282,7 @@ export function crearEstadoCobrosRecibidos(
         }
       }
       const previosIds = estado.cobros.map((c) => c.id)
+      avisarTickets(entrantes)
       const nuevos = entrantes.filter((c) => !previosIds.includes(c.id))
       estado.cobros = fusionarCobrosRecibidos(estado.cobros, entrantes)
       if (nuevos.length > 0) {
@@ -219,6 +318,16 @@ export function crearEstadoCobrosRecibidos(
     }
   }
 
+  let avisosCerrados = leerIds(CLAVE_AVISOS_CERRADOS)
+  function cerrarAvisoTicket(id: number): void {
+    avisosCerrados = [...avisosCerrados.filter((x) => x !== id), id].slice(-TOPE_VISTOS)
+    guardarIds(CLAVE_AVISOS_CERRADOS, avisosCerrados)
+    estado.avisosTicket = estado.avisosTicket.filter((x) => x !== id)
+  }
+
+  /** La cuenta tiene «Ver cobros» prendido: la caja avisa cuando entra una transferencia. */
+  const avisaCuenta = (id: number | undefined): boolean => estado.cuentas.some((c) => c.cuentaCobroId === id && c.verCobros)
+
   function fijarModalCobroAbierto(abierto: boolean): void {
     estado.modalCobroAbierto = abierto
   }
@@ -228,9 +337,12 @@ export function crearEstadoCobrosRecibidos(
     versionWS++
     limpiarTimer()
     frenarPedidas()
+    frenarCierre()
+    frenarCobro()
     estado.cobros = []
     estado.cuentas = []
     estado.resaltados = []
+    estado.avisosTicket = []
     estado.cargando = false
     estado.cargado = false
     estado.ampliado = false
@@ -247,6 +359,11 @@ export function crearEstadoCobrosRecibidos(
     ampliar,
     actualizar,
     seguirFactura,
+    releerTrasCierre,
+    releerTrasCobro,
+    marcarVistos,
+    cerrarAvisoTicket,
+    avisaCuenta,
     alMensajeWS,
     fijarModalCobroAbierto,
     limpiar,

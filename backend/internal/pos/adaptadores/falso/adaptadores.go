@@ -4,6 +4,8 @@ package falso
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -76,6 +78,13 @@ func (t *Turno) MasUsadosDeTurno(_ context.Context, _ db.Ejecutor, turnoID int64
 	out := make([]servicio.MasUsadoTurno, len(t.masUsados))
 	copy(out, t.masUsados)
 	return out, nil
+}
+
+// MasUsadosPrevistos simula la lista previa a abrir el turno: la que se fijó con FijarMasUsados.
+func (t *Turno) MasUsadosPrevistos(context.Context, db.Ejecutor) ([]servicio.MasUsadoTurno, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]servicio.MasUsadoTurno(nil), t.masUsados...), nil
 }
 
 // Catalogo es un puerto Catalogo falso programable en memoria.
@@ -216,20 +225,21 @@ func (c *Catalogo) BuscarActivoPorID(_ context.Context, _ db.Ejecutor, id int64)
 	return p, ok, nil
 }
 
-// BuscarActivoPackPorID devuelve el producto si está registrado como pack con
-// precio de pack y esas unidades.
-func (c *Catalogo) BuscarActivoPackPorID(_ context.Context, _ db.Ejecutor, id, unidadesPorPack int64) (dominio.ProductoTicket, bool, error) {
+// PacksDeProducto lista los códigos registrados como pack con precio y esas unidades.
+func (c *Catalogo) PacksDeProducto(_ context.Context, _ db.Ejecutor, id, unidadesPorPack int64) ([]dominio.PackTicket, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.falla != nil {
-		return dominio.ProductoTicket{}, false, c.falla
+		return nil, c.falla
 	}
-	for _, p := range c.porCodigo {
+	var packs []dominio.PackTicket
+	for codigo, p := range c.porCodigo {
 		if p.ProductoID == id && p.UnidadesPorPack == unidadesPorPack && p.PrecioPackCentavos != nil {
-			return p, true, nil
+			packs = append(packs, dominio.PackTicket{Codigo: codigo, PrecioCentavos: *p.PrecioPackCentavos})
 		}
 	}
-	return dominio.ProductoTicket{}, false, nil
+	slices.SortFunc(packs, func(a, b dominio.PackTicket) int { return strings.Compare(a.Codigo, b.Codigo) })
+	return packs, nil
 }
 
 // ListarProductosPanel lista los genéricos y pesables activos del catálogo falso.

@@ -165,8 +165,13 @@ func (r *Repositorio) DatosRentabilidad(ctx context.Context, q db.Ejecutor, desd
 		return d, err
 	}
 
-	err = recorrer("pagos de cuenta corriente", `SELECT `+columnasPagoRent+` FROM pago p
+	// De un cobro anulado cuenta solo la comisión que Mercado Pago cobró de verdad, nunca una estimada (ADR 0126).
+	err = recorrer("pagos de cuenta corriente", `SELECT p.medio, p.cuenta_cobro_id, p.cuotas, p.monto_centavos, p.real, p.created_at FROM (
+			SELECT x.*, n.id IS NOT NULL AS anulado, COALESCE(x.comision_real_centavos, CASE WHEN n.id IS NOT NULL THEN
+				(SELECT r.comision_real_centavos FROM cobro_recibido r WHERE r.pago_id = x.id) END) AS real
+			FROM pago x LEFT JOIN anulacion_cobro_cc n ON n.pago_id = x.id) p
 		WHERE p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at >= ? AND p.created_at < ?
+			AND (p.anulado = 0 OR p.real IS NOT NULL)
 		ORDER BY p.id`, rango, func(f *sql.Rows) error {
 		p, err := escanearPagoRent(f)
 		if err != nil {
@@ -230,7 +235,8 @@ func (r *Repositorio) DatosRentabilidad(ctx context.Context, q db.Ejecutor, desd
 func (*Repositorio) ProductosMapa(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoMapa, error) {
 	// ControlaStock sale con la marca propia o la de la categoría (sin genéricos); el servicio le aplica el global.
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.nombre, p.activo, p.tipo = 'PRECIO_LIBRE', p.created_at,
-		(p.tipo <> 'PRECIO_LIBRE' AND (p.controla_stock = 1 OR c.controla_stock = 1)), p.stock_milesimas, p.costo_centavos, p.costo_real
+		(p.tipo <> 'PRECIO_LIBRE' AND (p.controla_stock = 1 OR c.controla_stock = 1)), p.stock_milesimas, p.costo_centavos, p.costo_real,
+		p.tipo = 'PESABLE'
 		FROM producto p JOIN categoria c ON c.id = p.categoria_id ORDER BY p.id`)
 	if err != nil {
 		return nil, fmt.Errorf("mapa de productos: %w", err)
@@ -239,12 +245,12 @@ func (*Repositorio) ProductosMapa(ctx context.Context, q db.Ejecutor) ([]dominio
 	var out []dominio.ProductoMapa
 	for filas.Next() {
 		var p dominio.ProductoMapa
-		var activo, generico, controla, stock, costo, costoReal int64
+		var activo, generico, controla, stock, costo, costoReal, pesable int64
 		var alta string
-		if err := filas.Scan(&p.ID, &p.Nombre, &activo, &generico, &alta, &controla, &stock, &costo, &costoReal); err != nil {
+		if err := filas.Scan(&p.ID, &p.Nombre, &activo, &generico, &alta, &controla, &stock, &costo, &costoReal, &pesable); err != nil {
 			return nil, fmt.Errorf("mapa de productos: %w", err)
 		}
-		p.Activo, p.Generico = activo == 1, generico == 1
+		p.Activo, p.Generico, p.Pesable = activo == 1, generico == 1, pesable == 1
 		p.ControlaStock, p.StockMilesimas = controla == 1, dinero.Milesimas(stock)
 		p.CostoCentavos, p.CostoReal = dinero.Centavos(costo), costoReal == 1
 		if p.CreatedAt, err = db.LeerFecha(alta); err != nil {

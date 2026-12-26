@@ -44,6 +44,11 @@
     "billete_10000": "F7",
     "billete_20000": "F8",
     "justo": "J",
-    "confirmar_imprimir": "P"
+    "confirmar_imprimir": "P",
+    "medio_efectivo": "Alt+1",
+    "medio_transferencia": "Alt+2",
+    "medio_qr": "Alt+3",
+    "medio_tarjeta": "Alt+4",
+    "medio_fiado": "Alt+5"
   }
 }

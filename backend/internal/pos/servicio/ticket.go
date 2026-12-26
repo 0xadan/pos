@@ -2,13 +2,15 @@ package servicio
 
 import (
 	"context"
-	"pos/backend/internal/shared/operador"
+	"errors"
+	"slices"
 	"strconv"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 )
 
 // EscanearPedido es la entrada para agregar un producto, genérico o pesable al ticket.
@@ -60,6 +62,13 @@ type detalleItemBorrado struct {
 	Descripcion               string           `json:"descripcion"`
 	CantidadAnteriorMilesimas dinero.Milesimas `json:"cantidad_anterior_milesimas"`
 	CantidadNuevaMilesimas    dinero.Milesimas `json:"cantidad_nueva_milesimas"`
+}
+
+type detalleItemRestaurado struct {
+	VentaID           int64            `json:"venta_id"`
+	ProductoID        *int64           `json:"producto_id"`
+	Descripcion       string           `json:"descripcion"`
+	CantidadMilesimas dinero.Milesimas `json:"cantidad_milesimas"`
 }
 
 // TicketEnCurso devuelve el ticket EnCurso del dispositivo o nil si no hay uno.
@@ -144,7 +153,11 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 		if err != nil {
 			return err
 		}
-		prod = prod.ConOferta(vigentesDe(ofertas))
+		if prod.Tipo == "PESABLE" {
+			prod = prod.ConOfertaPorKilo(vigentesDe(ofertas), p.ImporteCentavos != nil)
+		} else {
+			prod = prod.ConOferta(vigentesDe(ofertas))
+		}
 		var (
 			item     dominio.ItemVenta
 			agrupado bool
@@ -279,15 +292,20 @@ func (s *Servicio) guardarItemYActualizarVenta(ctx context.Context, tx db.Ejecut
 }
 
 // PanelLateral arma el panel lateral derecho (Más usados + categorías activas con
-// genéricos o pesables) en una única instantánea de lectura exigiendo turno abierto (RF-63).
+// genéricos o pesables) en una única instantánea de lectura (RF-63). Sin turno abierto se puede leer
+// igual (solo lectura): TurnoID es 0 y Más usados es el que tendría el turno si se abriera ahora.
 func (s *Servicio) PanelLateral(ctx context.Context) (dominio.PanelLateral, error) {
 	var out dominio.PanelLateral
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var mu []MasUsadoTurno
 		turnoID, err := s.turno.ExigirTurnoAbierto(ctx, q)
-		if err != nil {
-			return err
+		switch {
+		case errors.Is(err, dominio.ErrSinTurno):
+			turnoID = 0
+			mu, err = s.turno.MasUsadosPrevistos(ctx, q)
+		case err == nil:
+			mu, err = s.turno.MasUsadosDeTurno(ctx, q, turnoID)
 		}
-		mu, err := s.turno.MasUsadosDeTurno(ctx, q, turnoID)
 		if err != nil {
 			return err
 		}
@@ -318,6 +336,16 @@ func (s *Servicio) PanelLateral(ctx context.Context) (dominio.PanelLateral, erro
 		productos, err := s.cat.ListarProductosPanel(ctx, q)
 		if err != nil {
 			return err
+		}
+		ofertas, err := s.ofertasVigentes(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, lista := range [][]dominio.ProductoPanel{masUsados, productos} {
+			for i := range lista {
+				p := &lista[i]
+				p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, false)
+			}
 		}
 		out = dominio.ArmarPanelLateral(turnoID, masUsados, productos)
 		return nil
@@ -367,7 +395,7 @@ func (s *Servicio) ConsultarCodigoCaja(ctx context.Context, codigo string) (domi
 				return dominio.ErrPesableSinPrecio
 			}
 			out = prod
-			return nil
+			return s.conPrecioDeOferta(ctx, q, &out)
 		default:
 			return dominio.DatosInvalidos("Ingresá un código genérico (01–09) o un PLU (100–399).")
 		}
@@ -415,6 +443,7 @@ func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (
 		if err != nil {
 			return err
 		}
+		prod = prod.ConOfertaPorKilo(vigentesDe(ofertas), p.ImporteCentavos != nil)
 		var item dominio.ItemVenta
 		if p.GramosMilesimas != nil {
 			item, err = v.AgregarPesablePorGramos(prod, *p.GramosMilesimas, s.ahora())
@@ -525,7 +554,8 @@ func (s *Servicio) AsignarCliente(ctx context.Context, clienteID *int64) (*domin
 	if err != nil {
 		return nil, err
 	}
-	if !s.fiadoEnabled || s.clientes == nil {
+	// Con el fiado apagado el cliente se puede elegir igual (para su factura); el tramo Fiado lo rechaza el cobro.
+	if s.clientes == nil {
 		return nil, dominio.ErrFiadoDeshabilitado
 	}
 	var salida *dominio.Venta
@@ -672,12 +702,24 @@ func (s *Servicio) persistirItemNuevo(ctx context.Context, tx db.Ejecutor, v *do
 
 // SuprimirItem resta una unidad de un ítem o lo deja en cantidad 0 sin borrarlo
 // físicamente y registra ITEM_BORRADO en LOG_AUDITORIA en la misma transacción (RN-21).
+// Al quitar el último renglón suelta la factura, el cliente, la nota y la seña: el próximo cliente usa el mismo ticket.
 func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Venta, error) {
+	return s.suprimir(ctx, itemID, (*dominio.Venta).SuprimirItem)
+}
+
+// QuitarItem quita la línea entera como un solo paso: se audita una vez y RestaurarItem devuelve todas sus
+// unidades (RF-02).
+func (s *Servicio) QuitarItem(ctx context.Context, itemID int64) (dominio.Venta, error) {
+	return s.suprimir(ctx, itemID, (*dominio.Venta).QuitarItem)
+}
+
+func (s *Servicio) suprimir(ctx context.Context, itemID int64, quitar func(*dominio.Venta, int64) (dominio.ItemVenta, error)) (dominio.Venta, error) {
 	disp, err := dispositivoDe(ctx)
 	if err != nil {
 		return dominio.Venta{}, err
 	}
 	var salida dominio.Venta
+	var quitado renglonQuitado
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
@@ -693,6 +735,7 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 			return dominio.ErrNoExiste
 		}
 
+		previos := slices.Clone(v.Items)
 		type estadoItem struct {
 			cant dinero.Milesimas
 			imp  dinero.Centavos
@@ -706,13 +749,16 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 			}
 		}
 
-		actualizado, err := v.SuprimirItem(itemID)
+		actualizado, err := quitar(v, itemID)
 		if err != nil {
 			return err
 		}
+		var cambiados []dominio.ItemVenta
 		for _, it := range v.Items {
 			prev := antes[it.ID]
 			if it.CantidadMilesimas != prev.cant || it.ImporteCentavos != prev.imp {
+				i := slices.IndexFunc(previos, func(p dominio.ItemVenta) bool { return p.ID == it.ID })
+				cambiados = append(cambiados, previos[i])
 				if err := s.repo.ActualizarCantidadItem(ctx, tx, it); err != nil {
 					return err
 				}
@@ -760,15 +806,28 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 			}
 		}
 		v.Items = activos
+		var sueltos datosTicket
+		if len(activos) == 0 {
+			guardado, err := s.repo.LeerReceptorVenta(ctx, tx, v.ID)
+			if err != nil {
+				return err
+			}
+			sueltos = datosTicket{facturar: v.FacturarManual, clienteID: v.ClienteID, nota: v.Nota, sena: v.Sena, receptor: guardado.Receptor}
+			if err := s.guardarDatosTicket(ctx, tx, v, datosTicket{}); err != nil {
+				return err
+			}
+		}
 		if err := s.hidratarCliente(ctx, tx, v); err != nil {
 			return err
 		}
 		salida = *v
+		quitado = renglonQuitado{ventaID: v.ID, itemID: itemID, huella: v.Huella(), antes: cambiados, sueltos: sueltos}
 		return nil
 	})
 	if err != nil {
 		return dominio.Venta{}, err
 	}
+	s.quitados.guardar(disp.ID, quitado)
 	return salida, nil
 }
 
@@ -805,7 +864,17 @@ func (s *Servicio) SumarItem(ctx context.Context, itemID int64) (dominio.Venta, 
 			ok   bool
 		)
 		if linea.UnidadesPorPack > 1 {
-			prod, ok, err = s.cat.BuscarActivoPackPorID(ctx, tx, *linea.ProductoID, linea.UnidadesPorPack)
+			packs, errPacks := s.cat.PacksDeProducto(ctx, tx, *linea.ProductoID, linea.UnidadesPorPack)
+			if errPacks != nil {
+				return errPacks
+			}
+			codigo, errPack := dominio.ElegirPack(packs, linea.PrecioUnitarioCentavos)
+			if errPack != nil {
+				return errPack
+			}
+			if codigo != "" {
+				prod, ok, err = s.cat.BuscarActivoPorCodigoBarra(ctx, tx, codigo)
+			}
 		} else {
 			prod, ok, err = s.cat.BuscarActivoPorID(ctx, tx, *linea.ProductoID)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -209,6 +210,11 @@ func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, g
 			return err
 		}
 		d.ControlaStock = &marca
+		excluido, err := resolverMarca(ctx, false, d.StockExcluido)
+		if err != nil {
+			return err
+		}
+		d.StockExcluido = &excluido
 		ahora := s.ahora()
 		nuevo := dominio.Producto{
 			DatosProducto:       d,
@@ -398,6 +404,14 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 		return dominio.Producto{}, err
 	}
 	d.ControlaStock = &marca
+	if d.StockExcluido == nil && marca && !actual.ControlaStock {
+		d.StockExcluido = new(bool) // prender la marca propia saca el «No controlar»
+	}
+	excluido, err := resolverMarca(ctx, actual.StockExcluido, d.StockExcluido)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	d.StockExcluido = &excluido
 	if !d.ContenidoEnPedido { // sin los campos se conserva el contenido guardado (RF-16)
 		d.ContenidoMilesimas, d.UnidadContenido = actual.ContenidoMilesimas, actual.UnidadContenido
 		if d.ContenidoMilesimas != nil && d.Tipo != dominio.TipoNormal {
@@ -442,6 +456,7 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			ValorNuevoCentavos:    c.Nuevo,
 			Origen:                origen,
 			FechaHora:             ahora,
+			CompraID:              compraDelLote(lote),
 		}); err != nil {
 			return dominio.Producto{}, err
 		}
@@ -461,7 +476,7 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			return dominio.Producto{}, err
 		}
 	}
-	if motivo, ok := motivoPorOrigen(origen); ok && cambioPrecio && nuevo.Activo && d.Tipo != dominio.TipoPrecioLibre {
+	if motivo, ok := motivoPorOrigen(origen); ok && cambioPrecio && nuevo.Activo && d.Tipo != dominio.TipoPrecioLibre && !sinEtiquetas(ctx) {
 		if _, err := s.encolarTx(ctx, tx, actual.ID, motivo, true, ahora); err != nil {
 			return dominio.Producto{}, err
 		}
@@ -490,6 +505,15 @@ func (s *Servicio) BajaProducto(ctx context.Context, id int64) error {
 		}
 		ahora := s.ahora()
 		if err := s.repo.FijarBajaProducto(ctx, tx, id, &ahora, ahora); err != nil {
+			return err
+		}
+		quien, err := s.actor(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
+			Accion: AccionProductoBaja, Entidad: entidadProducto, EntidadID: &p.ID,
+			Detalle: map[string]any{"producto_id": p.ID, "nombre": p.Nombre}}); err != nil {
 			return err
 		}
 		if p.Tipo == dominio.TipoPesable {
@@ -591,15 +615,6 @@ func (s *Servicio) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int6
 		return ProductoParaVenta{}, false, nil
 	}
 	return s.repo.BuscarActivoPorID(ctx, s.ejecutorLectura(q), id)
-}
-
-// BuscarActivoPackPorID busca un producto activo por id en su forma de pack con
-// precio de pack y esas unidades (RF-34), para sumar un pack desde el ticket.
-func (s *Servicio) BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (ProductoParaVenta, bool, error) {
-	if id <= 0 || unidadesPorPack < 2 {
-		return ProductoParaVenta{}, false, nil
-	}
-	return s.repo.BuscarActivoPackPorID(ctx, s.ejecutorLectura(q), id, unidadesPorPack)
 }
 
 // ListarProductosPanel lista los genéricos y pesables activos con categoría y rubro activos (RF-63).
@@ -736,4 +751,17 @@ func (s *Servicio) CrearProductoConCodigo(ctx context.Context, d DatosProductoRa
 		return ProductoRapido{}, fmt.Errorf("crear producto con código %s: %w", d.Codigo, err)
 	}
 	return res, nil
+}
+
+// compraDelLote es la compra que dio origen a un lote «compra-N» (o «compra-N-anulada»); nil en los demás.
+func compraDelLote(lote string) *int64 {
+	resto, ok := strings.CutPrefix(lote, "compra-")
+	if !ok {
+		return nil
+	}
+	id, err := strconv.ParseInt(strings.TrimSuffix(resto, "-anulada"), 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &id
 }

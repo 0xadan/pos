@@ -3,6 +3,7 @@
 // no tiene reloj ni una venta lista); el vacío, el 403 del Cajero y una acción real del Dueño van contra el backend.
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
@@ -26,7 +27,9 @@ async function abrirAuditoria(page: Page): Promise<void> {
   await abrirEmparejada(page)
   await page.goto('/#/informes/control/auditoria')
   await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
-  await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-current', 'page')
+  // Arranca mostrando todo (lienzo I-Auditoria).
+  await expect(page.getByTestId('auditoria-pin')).toHaveValue('todos')
 }
 
 test('HU-15: la devolución de Ana autorizada por el Dueño sale en el tablero y su detalle se despliega', async ({ page }) => {
@@ -67,6 +70,7 @@ test('si no carga, avisa y «Reintentar» vuelve a pedir', async ({ page }) => {
 test('RN-21: el Cajero recibe 403 en la auditoría', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: { id: number } }
@@ -84,7 +88,7 @@ test('RN-21: el Cajero recibe 403 en la auditoría', async ({ page }) => {
   }
 })
 
-test('contra el backend real: el Dueño abre Auditoría y ve la tabla de hoy (con la baja del Cajero)', async ({ page }) => {
+test('contra el backend real: el Dueño abre Auditoría y ve la tabla de la semana (con la baja del Cajero)', async ({ page }) => {
   await abrirAuditoria(page)
   await expect(page.getByTestId('auditoria-tabla')).toBeVisible()
 })

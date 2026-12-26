@@ -5,6 +5,8 @@
   // cierra con su botón o cuando llega un "ok" del mismo objeto.
   // T-PC1-17; revisión ronda 1.
   import type { AvisoImpresora, ObjetoImpresora } from '../lib/impresora'
+  import Aviso from './base/Aviso.svelte'
+  import Boton from './base/Boton.svelte'
 
   let {
     avisos,
@@ -15,18 +17,11 @@
 </script>
 
 {#if lista.length > 0}
-  <div class="flex flex-col gap-[0.5em] font-caja" data-testid="aviso-impresora">
+  <div class="flex flex-col gap-2" data-testid="aviso-impresora">
     {#each lista as aviso (aviso.objeto)}
-      <div
-        class="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 {aviso.estado === 'descartado'
-          ? 'border-error-borde bg-error-fondo text-error-texto'
-          : 'border-aviso-borde bg-aviso-fondo text-aviso-texto'}"
-        role="alert"
-        data-testid="aviso-impresora-{aviso.objeto}"
-      >
-        <span class="text-lg font-semibold">{aviso.mensaje}</span>
-        <button type="button" class="shrink-0 rounded-lg px-3 py-1.5 text-sm underline" tabindex="-1" onclick={() => onCerrar(aviso.objeto)}>Cerrar</button>
-      </div>
+      <Aviso tipo={aviso.estado === 'descartado' ? 'error' : 'atencion'} rol="alert" testid="aviso-impresora-{aviso.objeto}" titulo={aviso.mensaje}>
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={() => onCerrar(aviso.objeto)}>Cerrar</Boton>{/snippet}
+      </Aviso>
     {/each}
   </div>
 {/if}

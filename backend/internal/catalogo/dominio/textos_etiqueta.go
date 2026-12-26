@@ -13,6 +13,8 @@ import (
 // TextosEtiqueta son los textos de las seis marcas de un modelo.
 type TextosEtiqueta struct {
 	Nombre, Precio, PrecioKilo, Precio100g, Antes, Fecha string
+	// PorMedida es «$1.755,56 por litro» (solo la clásica; no es una marca de los modelos ni entra en la versión).
+	PorMedida string
 }
 
 // TextosDeEtiqueta arma los textos de un producto; antes es el precio anterior (nil = sin).
@@ -26,6 +28,9 @@ func TextosDeEtiqueta(d DatosEtiqueta, antes *dinero.Centavos) TextosEtiqueta {
 		if err == nil {
 			t.Precio100g = dinero.FormatearPantalla(dinero.Centavos(c))
 		}
+	}
+	if d.Medida != "" {
+		t.PorMedida = dinero.FormatearPantalla(d.PorMedidaCentavos) + " por " + d.Medida
 	}
 	if antes != nil && *antes != d.PrecioCentavos {
 		t.Antes = dinero.FormatearPantalla(*antes)

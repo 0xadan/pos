@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"pos/backend/internal/shared/operador"
+	"slices"
 	"strings"
 
 	"pos/backend/internal/pos/dominio"
@@ -31,6 +32,17 @@ func medioDe(i IntentoQR) dominio.MedioPago {
 // esManualPendiente: un Timeout que el cajero pasó a mano y Mercado Pago todavía no cerró.
 func esManualPendiente(i IntentoQR) bool {
 	return i.Estado == intentoTimeout && respuestaDe(i).PasadoManual
+}
+
+// cuentasPointAMano son las cuentas con un Point de la venta pasado a manual y sin cerrar.
+func cuentasPointAMano(intentos []IntentoQR) []int64 {
+	out := []int64{}
+	for _, i := range intentos {
+		if esPoint(i) && esManualPendiente(i) && !slices.Contains(out, i.CuentaCobroID) {
+			out = append(out, i.CuentaCobroID)
+		}
+	}
+	return out
 }
 
 // abiertoActivo: hay una espera en curso (un Timeout pasado a mano ya no es una espera).
@@ -398,7 +410,8 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 		return nil
 	}
 	for k, tr := range tramos {
-		if tr.Medio != dominio.MedioTransferencia || k >= len(pagos) {
+		// También el QR y la tarjeta a mano: pueden ser un cobro recibido ya facturado (ADR 0114).
+		if (tr.Medio != dominio.MedioTransferencia && tr.Medio != dominio.MedioQR && tr.Medio != dominio.MedioTarjeta) || k >= len(pagos) {
 			continue
 		}
 		integrado := false
@@ -407,7 +420,7 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 		}
 		// El vínculo es todo o nada por pareja y nunca revierte una venta ya cobrada.
 		err := db.EnSavepoint(ctx, tx, "vinculo_cobro", func() error {
-			if integrado {
+			if integrado && tr.Medio == dominio.MedioTransferencia {
 				_, err := s.qr.AnotarCobroRecibidoIntegrado(ctx, tx, pagos[k].ID)
 				return err
 			}
@@ -520,6 +533,7 @@ type resolucionPago struct {
 	restante   dinero.Centavos
 	sinVenta   *PagoQRSinVenta
 	sinCobrar  *PagoQRSinCobrar
+	cuotas     *AvisoCuotas // Point pagado en otra cantidad de cuotas (CP-85)
 }
 
 // pagoLlegado es un pago aprobado que informó Mercado Pago para un intento (QR o Point). Todo
@@ -535,6 +549,8 @@ type pagoLlegado struct {
 	ordenID   string
 	recargo   dinero.Centavos // Point: recargo por cuotas que entra como AJUSTE al aprobar
 	cuotas    int
+	// cuotasPagadas son las que informó la terminal (0: no las informó y no se comparan).
+	cuotasPagadas int
 }
 
 func (p pagoLlegado) viaPoint() bool { return esPoint(p.cur) }
@@ -603,6 +619,14 @@ func (s *Servicio) resolverPago(ctx context.Context, tx db.Ejecutor, p pagoLlega
 			}
 		}
 		rec.IDExterno, rec.Revisar, rec.Motivo = p.idExterno, false, ""
+		if p.viaPoint() && p.cuotasPagadas > 0 && rec.Cuotas > 0 && p.cuotasPagadas != rec.Cuotas {
+			rec.CuotasDistintas = true
+			aviso := vistaCuotas(cur, v, rec)
+			res.cuotas = &aviso
+			if err := s.auditarCuotas(ctx, tx, v, cur, aviso, p.idExterno); err != nil {
+				return res, err
+			}
+		}
 		if cubierto == total {
 			if err := s.confirmarIntegrado(ctx, tx, v, cur, rec); err != nil {
 				return res, err

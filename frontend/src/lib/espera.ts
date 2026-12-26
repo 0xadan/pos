@@ -127,6 +127,11 @@ export function formatearHoraEspera(fechaHoraIso: string, ahora: Date = new Date
   return `${f.day}/${f.month} ${f.hour}:${f.minute}`
 }
 
+/** De quién es un ticket en espera: cliente y seña; sin ninguno, «Sin cliente» (RF-02). */
+export function quienEspera(t: Pick<VentaTicket, 'cliente' | 'sena'>): string {
+  return [t.cliente?.nombre, t.sena].filter(Boolean).join(' · ') || 'Sin cliente'
+}
+
 /**
  * Detalle de una fila de Tickets en espera (T-DIS-04, lienzo Espera): «4 artículos · Rexona, Coca-Cola y 2 más»,
  * «1 artículo · Jamón cocido 0,300 kg». Cuenta filas del ticket (como la cabecera de la caja); hasta 3 se nombran
@@ -142,6 +147,7 @@ export function detalleEspera(items: readonly ItemTicket[]): string {
   let lista: string
   if (n === 1) lista = nombres[0]
   else if (n <= 3) lista = `${nombres.slice(0, -1).join(', ')} y ${nombres[n - 1]}`
-  else lista = `${nombres.slice(0, 2).join(', ')} y ${n - 2} más`
+  // Con muchos, C-En-espera nombra los dos primeros por su primera palabra.
+  else lista = `${items.slice(0, 2).map((it) => it.descripcion.split(' ')[0]).join(', ')} y ${n - 2} más`
   return `${cuantos} · ${lista}`
 }

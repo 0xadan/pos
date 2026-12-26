@@ -1,15 +1,23 @@
 <script lang="ts">
-  // Consultor de precios V (RF-30, RN-15, RN-20, RF-34, RF-63) como el lienzo Precio (T-DIS-04 carril D): 760×432
-  // sin pie, campo «Código o nombre» y recuadro centrado con el precio grande. Muestra el precio sin sumarlo al
-  // ticket y anda sin turno. Enter consulta lo tecleado (un código por GET /api/caja/consultor/{codigo}; un texto,
-  // por nombre con ?q=) y una lectura del lector llena el campo y consulta sola (RN-15); ambas las resuelve la caja.
-  // Con varios productos por nombre, la lista para elegir (stores/consultorNombre). Para un pesable el precio es
-  // por kilo y para un pack se ve el del pack y el de la unidad: nunca un precio a secas que engañe.
+  // Consultor de precios V (RF-30, RN-15, RN-20, RF-34, RF-63), lienzo C-Consultor: campo «Código o nombre», precio
+  // en amarillo y stock, oferta vigente y grupo de precio. Muestra el precio sin sumarlo al ticket y anda sin turno.
+  // Enter consulta lo tecleado (un código por GET /api/caja/consultor/{codigo}; un texto, por nombre con ?q=) y una
+  // lectura del lector llena el campo y consulta sola (RN-15); ambas las resuelve la caja. Con varios productos por
+  // nombre, la lista para elegir con ↑/↓ y Enter o tocando (stores/consultorNombre). Para un pesable el precio es por kilo y para un pack se ve
+  // el del pack y el de la unidad: nunca un precio a secas que engañe. «Se acabó» anota el producto para el pedido (RF-18).
+  import { onMount } from 'svelte'
   import { productoDeFila, textoPack, type FilaBusqueda, type ProductoConsultado } from '../lib/busqueda'
   import { formatearPantalla, precioCada100g } from '../lib/dinero'
+  import { enOferta } from '../lib/precioOferta'
   import { consultarFichaExtra, type FichaExtraConsultor } from '../lib/consultorFichaApi'
   import { consultorNombre } from '../stores/consultorNombre.svelte'
-  import MarcoModal from './marco/MarcoModal.svelte'
+  import { faltantes } from '../stores/faltantes.svelte'
+  import { api } from '../stores/sesion.svelte'
+  import Boton from './base/Boton.svelte'
+  import EtiquetaRubro from './base/EtiquetaRubro.svelte'
+  import Icono from './base/Icono.svelte'
+  import Ventana from './base/Ventana.svelte'
+  import SeAcabo from './SeAcabo.svelte'
 
   let {
     codigo = $bindable(''),
@@ -30,48 +38,65 @@
     /** Hay turno abierto: sin turno el ticket no admite productos. */
     puedeAgregar?: boolean
     /** «Agregar al ticket»: suma el producto consultado (por su código) y cierra. */
-    onAgregar?: (codigo: string) => void
+    onAgregar?: (codigo: string, ficha: ProductoConsultado) => void
     onCerrar: () => void
   } = $props()
 
   let campo: HTMLInputElement | undefined = $state()
-  // Fila elegida de la lista por nombre (se olvida con cada respuesta nueva).
-  let elegida = $state<FilaBusqueda | null>(null)
+  let listaEl: HTMLUListElement | undefined = $state()
+  // Fila elegida de la lista por nombre (se olvida con cada consulta nueva).
+  const elegida = $derived(consultorNombre.elegida)
 
   const ficha = $derived(elegida !== null ? productoDeFila(elegida) : producto)
+  const errorSeAcabo = $derived(ficha === null ? null : faltantes.errorDe(ficha.productoId))
   const lista = $derived(elegida === null && producto === null && !error ? consultorNombre.resultados : [])
   const esFiambreria = $derived(ficha !== null && ficha.rubroNombre.toLowerCase() === 'fiambrería')
-  const precioKg = $derived(ficha !== null && ficha.precioKgCentavos !== null && ficha.precioKgCentavos > 0 ? ficha.precioKgCentavos : null)
+  const kiloValido = (c: number | null): number | null => (c !== null && c > 0 ? c : null)
+  // Con una oferta de precio, el que se dice en voz alta es el de oferta; el normal queda como «antes» (propuesta 0130).
+  const oferta = $derived(ficha === null ? null : enOferta(ficha))
+  const precioKg = $derived(ficha === null ? null : kiloValido((oferta ?? ficha).precioKgCentavos))
   const pack = $derived(ficha !== null ? textoPack(ficha) : null)
+  // Elegido de la lista por nombre no trae código: sirve el PLU o el código genérico.
+  const codigoFicha = $derived(ficha === null ? '' : ficha.codigo || String(ficha.plu ?? ficha.codigoGenerico ?? ''))
 
   $effect(() => {
     campo?.focus()
   })
 
-  // Stock, grupo y oferta: el backend todavía no los manda; el aviso va en ámbar (BACKEND-PENDIENTE).
+  onMount(() => void faltantes.cargar())
+
+  // Stock, grupo y oferta llegan aparte; si fallan, la ficha queda sin esos renglones y se avisa.
   let extra = $state<FichaExtraConsultor | null>(null)
   let avisoExtra = $state<string | null>(null)
   $effect(() => {
-    const cod = ficha?.codigo
+    const cod = codigoFicha
     extra = null
     avisoExtra = null
     if (!cod) return
-    consultarFichaExtra(cod).then(
-      (e) => (extra = e),
-      (e: unknown) => (avisoExtra = e instanceof Error ? e.message : 'Todavía no está disponible.'),
+    let vigente = true
+    // Elegido de la lista por nombre no hubo lectura: es como tecleado.
+    consultarFichaExtra(api, cod, elegida === null ? consultorNombre.origen : 'teclado').then(
+      (e) => vigente && (extra = e),
+      () => vigente && (avisoExtra = 'No se pudieron traer el stock, la oferta y el grupo.'),
     )
+    return () => (vigente = false)
   })
-  // Pesables y precio libre piden peso o importe: se agregan desde el panel o con el código.
-  const agregable = $derived(ficha !== null && puedeAgregar && ficha.tipo !== 'PESABLE' && ficha.tipo !== 'PRECIO_LIBRE')
+  // El importe libre pide el importe: se agrega desde el panel. El pesable abre el recuadro de peso.
+  const agregable = $derived(ficha !== null && puedeAgregar && codigoFicha !== '' && ficha.tipo !== 'PRECIO_LIBRE')
 
   // Al llegar la ficha o el error, el campo queda seleccionado: el próximo código tecleado lo reemplaza. Si el
   // cajero ya escribió otra cosa mientras esperaba, no se le pisa.
   $effect(() => {
     const r = respuesta
-    elegida = null
     if (r === null || !campo) return
     campo.focus()
     if (campo.value.trim() === r.codigo.trim()) campo.select()
+  })
+
+  // La fila marcada con ↑/↓ siempre a la vista.
+  $effect(() => {
+    const el = listaEl?.children[consultorNombre.marcada] as HTMLElement | undefined
+    el?.scrollIntoView?.({ block: 'nearest' })
   })
 
   function retenerFoco(ev: Event): void {
@@ -79,118 +104,134 @@
   }
 
   function precioFila(f: FilaBusqueda): string {
-    if (f.tipo === 'PRECIO_LIBRE') return 'Precio libre'
+    if (f.tipo === 'PRECIO_LIBRE') return 'Importe libre'
     if (f.tipo === 'PESABLE') return f.precioKgCentavos !== null ? `${formatearPantalla(f.precioKgCentavos)}/kg` : 'Sin precio'
     return f.precioVentaCentavos !== null ? formatearPantalla(f.precioVentaCentavos) : 'Sin precio'
   }
 
-  const CLASE_PRECIO = 'num text-[3em] leading-[1.1] font-extrabold tracking-[-0.02em]'
+  /** El precio que se dice en voz alta, con su rótulo. */
+  const precio = $derived.by((): { rotulo: string; valor: string } | null => {
+    if (ficha === null) return null
+    if (ficha.tipo === 'PRECIO_LIBRE') return { rotulo: 'Precio', valor: 'Importe libre' }
+    if (ficha.tipo === 'PESABLE') return precioKg === null ? null : { rotulo: oferta === null || ficha.precioKgCentavos === null ? 'Precio' : `Oferta, antes ${formatearPantalla(ficha.precioKgCentavos)}`, valor: `${formatearPantalla(precioKg)} el kilo` }
+    if (ficha.precioVentaCentavos === null) return null
+    if (pack !== null) return { rotulo: 'Precio del pack', valor: pack.replace(/^.*: /, '') }
+    if (oferta?.precioVentaCentavos != null) return { rotulo: `Oferta, antes ${formatearPantalla(ficha.precioVentaCentavos)}`, valor: formatearPantalla(oferta.precioVentaCentavos) }
+    return { rotulo: 'Precio', valor: formatearPantalla(ficha.precioVentaCentavos) }
+  })
+  const segundo = $derived.by((): { rotulo: string; valor: string } | null => {
+    if (ficha === null) return null
+    if (precioKg !== null && esFiambreria && ficha.tipo === 'PESABLE') return { rotulo: 'Cada 100 g', valor: formatearPantalla(precioCada100g(precioKg)) }
+    if (pack !== null && ficha.precioVentaCentavos !== null) return { rotulo: pack.replace(/:.*$/, ''), valor: `Unidad: ${formatearPantalla(ficha.precioVentaCentavos)}` }
+    return null
+  })
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="contents" onmousedown={retenerFoco} onpointerdown={retenerFoco}>
-  <MarcoModal titulo="Consultar precio" idTitulo="titulo-consultor" {onCerrar} tamano="h-[29.5em] max-w-[47.5em]" altoPie="h-[5em]" testid="modal-consultor">
-    <div>
-      <label class="etiqueta-campo" for="campo-consultor">Código o nombre</label>
+  <Ventana titulo="Consultar precio" idTitulo="titulo-consultor" {onCerrar} tamano="max-w-130" testid="modal-consultor">
+    <label class="flex h-10 shrink-0 items-center gap-2 rounded-control border-2 border-azul px-2.5">
+      <Icono nombre="codigo" class="text-tinta-suave" />
       <input
         id="campo-consultor"
+        aria-label="Código o nombre"
         bind:this={campo}
         bind:value={codigo}
-        class="num h-[3.5em] w-full rounded-[0.625em] border-[2.5px] border-foco bg-white px-[1em] text-[1.0625em] text-tinta shadow-[0_0_0_4px_var(--color-foco-halo)]"
+        class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-panel font-semibold tabular-nums outline-none"
         type="text"
         autocomplete="off"
         spellcheck="false"
+        placeholder="Código o nombre"
+        data-foco-inicial
       />
-    </div>
+    </label>
 
-    <div
-      class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.375em] rounded-[0.75em] bg-suave px-[1.25em] text-center {ficha ? 'items-stretch text-left' : ''}"
-      data-testid="ficha-consultor"
-      aria-live="polite"
-    >
+    <div class="flex min-h-0 flex-col gap-3" data-testid="ficha-consultor" aria-live="polite">
       {#if error}
-        <p class="text-[1.25em] font-bold text-error"><span aria-hidden="true">✕ </span><span role="alert">{error}</span></p>
-        <p class="text-[0.9375em] text-tinta-2">Probá con otro código o con el nombre.</p>
+        <p class="m-0 flex items-center gap-1.5 text-control font-semibold text-error"><Icono nombre="atencion" tamano={16} /><span role="alert">{error}</span></p>
+        <p class="m-0 text-detalle text-tinta-suave">Probá con otro código o con el nombre.</p>
       {:else if ficha}
-        <div class="flex items-center gap-[1.25em] py-[1em]">
-          <span aria-hidden="true" class="flex size-[4.5em] flex-none items-center justify-center rounded-[14px] bg-rubro-bebidas-tinte text-rubro-bebidas">
-            <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4v3l2 3v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3zM8 13h8"></path></svg>
-          </span>
-          <div class="min-w-0 flex-1">
-        <p class="text-[1.25em] font-bold">{ficha.nombre}</p>
-        {#if ficha.tipo === 'PRECIO_LIBRE'}
-          <p class={CLASE_PRECIO}>Precio libre</p>
-        {:else if ficha.tipo === 'PESABLE'}
-          {#if precioKg !== null}
-            <p class={CLASE_PRECIO}>{formatearPantalla(precioKg)}<span class="text-[0.4em] font-bold tracking-normal">/kg</span></p>
-            <p class="text-[1.125em] font-semibold text-tinta-suave">
-              el kilo{#if esFiambreria}<span> · {formatearPantalla(precioCada100g(precioKg))} / 100 g</span>{/if}
-            </p>
-          {:else}
-            <p class="text-[1.5em] font-bold text-aviso-texto">Sin precio por kilo</p>
-          {/if}
-        {:else if pack !== null && ficha.precioVentaCentavos !== null}
-          <p class={CLASE_PRECIO}>{pack.replace(/^.*: /, '')}</p>
-          <p class="text-[1.125em] font-semibold text-tinta-suave">{pack} · Unidad: {formatearPantalla(ficha.precioVentaCentavos)}</p>
-        {:else if ficha.precioVentaCentavos !== null}
-          <p class={CLASE_PRECIO}>{formatearPantalla(ficha.precioVentaCentavos)}</p>
-        {:else}
-          <p class="text-[1.5em] font-bold text-aviso-texto">Sin precio</p>
-        {/if}
-        {#if avisoExtra}
-          <p class="text-[0.875em] font-semibold text-aviso-texto" data-testid="consultor-extra-aviso">Stock, grupo y oferta: {avisoExtra}</p>
-        {:else if extra}
-          <p class="flex flex-wrap gap-[0.5em] text-[0.9375em] text-tinta-2 tabular-nums">
-            {#if extra.stock !== null}<span>Stock {extra.stock}</span>{/if}
-            {#if extra.stock !== null && extra.grupo !== null}<span>·</span>{/if}
-            {#if extra.grupo !== null}<span>Grupo {extra.grupo}</span>{/if}
-          </p>
-          {#if extra.oferta !== null}
-            <p class="inline-flex w-fit rounded-full border border-aviso-borde-suave bg-aviso-fondo px-[0.7em] py-[0.25em] text-[0.875em] font-bold text-aviso-texto tabular-nums">Oferta: {extra.oferta}</p>
-          {/if}
-        {/if}
-          </div>
+        <div class="flex items-center gap-2">
+          {#if ficha.rubroNombre !== ''}<EtiquetaRubro rubro={ficha.rubroNombre} />{/if}
+          <b class="min-w-0 text-panel">{ficha.nombre}</b>
         </div>
+        <div class="flex gap-3">
+          {#if precio !== null}
+            <!-- El margen interior va en el hijo: en el propio hijo flexible cambia el reparto. -->
+            <div class="min-w-0 flex-[1.3]">
+              <div class="rounded-control bg-amarillo px-3 py-2 text-azul-oscuro">
+                <div class="text-minimo font-bold">{precio.rotulo}</div>
+                <div class="text-precio leading-[1.1] font-black tracking-[-0.03em] tabular-nums">{precio.valor}</div>
+              </div>
+            </div>
+          {:else}
+            <p class="m-0 flex flex-1 items-center gap-1.5 text-panel font-bold text-atencion">
+              <Icono nombre="atencion" />{ficha.tipo === 'PESABLE' ? 'Sin precio por kilo' : 'Sin precio'}
+            </p>
+          {/if}
+          {#if segundo !== null}
+            <div class="min-w-0 flex-1 rounded-control border border-linea px-3 py-2">
+              <div class="text-minimo font-bold text-tinta-suave">{segundo.rotulo}</div>
+              <div class="text-cifra font-extrabold tabular-nums">{segundo.valor}</div>
+            </div>
+          {/if}
+        </div>
+        {#if extra}
+          <dl class="m-0 rounded-control border border-linea text-control">
+            {#each [['Stock', extra.stock === null ? 'No se controla' : `Quedan ${extra.stock}`], ['Oferta vigente', extra.oferta ?? 'No tiene'], ['Grupo de precio', extra.grupo ?? 'No tiene']] as [rotulo, valor] (rotulo)}
+              <div class="flex min-h-8.5 items-center gap-2 border-b border-linea-renglon px-3 last:border-b-0">
+                <dt class="flex-1">{rotulo}</dt>
+                <dd class="m-0 text-right font-bold tabular-nums">{valor}</dd>
+              </div>
+            {/each}
+          </dl>
+        {:else if avisoExtra}
+          <p class="m-0 flex items-center gap-1.5 text-detalle text-atencion" data-testid="consultor-extra-aviso"><Icono nombre="atencion" tamano={14} />{avisoExtra}</p>
+        {/if}
+        {#if errorSeAcabo}
+          <p class="m-0 flex items-center gap-1.5 text-detalle text-error" role="alert" data-testid="se-acabo-error"><Icono nombre="atencion" tamano={14} />{errorSeAcabo}</p>
+        {/if}
       {:else if lista.length > 0}
-        <ul class="max-h-[calc(9.75em+3px)] w-full shrink-0 self-stretch overflow-y-auto text-[1.0625em]" aria-label="Productos encontrados" data-testid="consultor-lista">
-          {#each lista as f (f.productoId)}
-            <li>
+        <ul bind:this={listaEl} class="m-0 max-h-55 list-none overflow-y-auto rounded-control border border-linea p-0" aria-label="Productos encontrados" data-testid="consultor-lista">
+          {#each lista as f, i (f.productoId)}
+            {@const marcada = i === consultorNombre.marcada}
+            {@const enOf = enOferta(f)}
+            <li class="border-b border-linea-renglon last:border-b-0">
               <button
                 type="button"
                 tabindex="-1"
                 data-testid="consultor-opcion"
-                class="flex h-[3.25em] w-full items-center justify-between gap-[1em] border-b border-superficie-2 px-[0.5em] text-left hover:bg-white"
+                aria-current={marcada ? 'true' : undefined}
+                class="flex h-11.5 w-full cursor-pointer items-center justify-between gap-3 border-0 px-3 text-left text-control {marcada
+                  ? 'bg-azul-claro font-bold shadow-[inset_0.25rem_0_0_var(--color-azul)]'
+                  : 'bg-transparent hover:bg-azul-muy-claro'}"
                 onmousedown={(ev) => ev.preventDefault()}
-                onclick={() => (elegida = f)}
+                onclick={() => consultorNombre.elegir(i)}
               >
-                <span class="truncate">{f.nombre}</span>
-                <span class="num shrink-0 font-bold">{precioFila(f)}</span>
+                <span class="min-w-0 flex-1 truncate">{f.nombre}</span>
+                {#if enOf !== null}<span class="shrink-0 text-detalle font-normal text-tinta-suave tabular-nums"><b class="text-azul">Oferta</b> <s>{precioFila(f)}</s></span>{/if}
+                <span class="shrink-0 font-bold tabular-nums">{precioFila(enOf ?? f)}</span>
               </button>
             </li>
           {/each}
         </ul>
         {#if consultorNombre.hayMas}
-          <p class="text-[0.875em] text-tinta-2" data-testid="consultor-hay-mas">Hay más: escribí un poco más del nombre.</p>
+          <p class="m-0 text-detalle text-tinta-suave" data-testid="consultor-hay-mas">Hay más: escribí un poco más del nombre.</p>
         {:else if lista.length > 3}
-          <p class="text-[0.875em] text-tinta-2" data-testid="consultor-hay-mas">{lista.length} productos: deslizá para ver los {lista.length - 3} que faltan.</p>
+          <p class="m-0 text-detalle text-tinta-suave" data-testid="consultor-hay-mas">{lista.length} productos: elegí con ↑ ↓ y Enter, o tocá uno.</p>
         {/if}
       {:else if cargando}
-        <p class="text-[1.125em] text-tinta-2">Consultando…</p>
+        <p class="m-0 py-3 text-control text-tinta-suave">Consultando…</p>
       {:else}
-        <p class="text-[1.125em] text-tinta-2">Escaneá o escribí un producto.</p>
-        <p class="text-[0.9375em] text-tinta-2">No se suma al ticket.</p>
+        <p class="m-0 py-3 text-control text-tinta-suave">Escaneá o escribí un producto. No se suma al ticket.</p>
       {/if}
     </div>
     {#snippet pie()}
-      <span class="flex-1 text-[0.9375em] text-tinta-2">Consultar no lo suma al ticket.</span>
-      <button
-        type="button"
-        tabindex="-1"
-        data-testid="consultor-agregar"
-        class="boton-secundario"
-        disabled={!agregable}
-        onclick={() => ficha && onAgregar(ficha.codigo)}>Agregar al ticket</button
-      >
+      {#if !error && ficha && ficha.tipo !== 'PRECIO_LIBRE'}
+        <SeAcabo productoId={ficha.productoId} nombre={ficha.nombre} anotado={faltantes.de(ficha.productoId)} tamano="normal" class="mr-auto" />
+      {/if}
+      <Boton sinFoco onclick={onCerrar}>Cerrar</Boton>
+      <Boton variante="principal" sinFoco icono="mas" data-testid="consultor-agregar" disabled={!agregable} onclick={() => ficha && onAgregar(codigoFicha, ficha)}>Agregar al ticket</Boton>
     {/snippet}
-  </MarcoModal>
+  </Ventana>
 </div>

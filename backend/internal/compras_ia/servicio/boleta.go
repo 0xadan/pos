@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"time"
 	_ "time/tzdata" // la zona de Argentina va dentro del binario
 
@@ -126,6 +127,8 @@ type LineaConfirmada struct {
 	Packs             int64
 	UnidadesPorPack   int64
 	CostoPack         dinero.Centavos
+	// Neto: precio sin impuestos (por unidad o del pack), solo para mostrarlo; nil si ya es el final.
+	Neto *dinero.Centavos
 }
 
 // PedidoCompraBoleta es el alta de la compra BOLETA_IA.
@@ -141,6 +144,10 @@ type PedidoCompraBoleta struct {
 	PedidoID *int64
 	// Pago es «Ya la pagué» o «Queda a pagar» (RF-65, RF-43); nil = sin el dato.
 	Pago *PagoCompraBoleta
+	// Opcionales: desglose y bonificación de la boleta (ver catalogo.PedidoCompra).
+	IVACentavos          *dinero.Centavos
+	PercepcionesCentavos *dinero.Centavos
+	DescuentoCentavos    *dinero.Centavos
 }
 
 // PagoCompraBoleta es cómo se paga la compra: Estado PAGADA o PENDIENTE (con Vence, AAAA-MM-DD).
@@ -255,9 +262,14 @@ type RegistroLecturas interface {
 	// RegistrarPedido guarda el pedido si en [desde, hasta) hay menos de tope; si no,
 	// dominio.ErrTopeLecturas. Devuelve el id y cuántos pedidos hay en la ventana contando este.
 	RegistrarPedido(ctx context.Context, p PedidoLectura, desde, hasta time.Time, tope int) (id int64, usadas int, err error)
+	// Usadas cuenta los pedidos de [desde, hasta).
+	Usadas(ctx context.Context, desde, hasta time.Time) (int, error)
 	RegistrarResultado(ctx context.Context, lecturaID int64, codigo string, lineas, descartadas int, ahora time.Time) error
 	// PorToken: ok es false si no hay pedido con ese token.
 	PorToken(ctx context.Context, token string) (LecturaRegistrada, bool, error)
+	// Ultima es el último pedido de lectura; UltimaRevisadaPorSHA, el último de esa imagen con revisión guardada.
+	Ultima(ctx context.Context) (LecturaRegistrada, bool, error)
+	UltimaRevisadaPorSHA(ctx context.Context, sha string) (LecturaRegistrada, bool, error)
 	// TokensPorSHA devuelve los tokens de las lecturas de esa imagen.
 	TokensPorSHA(ctx context.Context, sha string) ([]string, error)
 	// GuardarRevision guarda las líneas leídas (solo agregado) para abrir la compra a revisar (T-PC6-09).
@@ -286,6 +298,8 @@ type ResultadoLectura struct {
 	ProveedorID int64
 	Lineas      []LineaLeida
 	Descartadas int
+	// TotalCentavos es el total leído en la boleta; nil = no se leyó.
+	TotalCentavos *dinero.Centavos
 	// YaCargada es la compra con la misma foto, si la hay.
 	YaCargada            *int64
 	LecturasRestantesHoy int
@@ -380,6 +394,7 @@ func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byt
 	llmCtx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), PlazoLeerBoleta)
 	defer cancelar()
 	crudas, err := s.d.LLM.LeerBoleta(llmCtx, clave, dominio.ImagenEntrada{MimeType: mime, Datos: foto})
+	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			err = dominio.ErrLLMNoDisponible
@@ -399,14 +414,17 @@ func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byt
 		return ResultadoLectura{}, fmt.Errorf("guardar la foto de la boleta: %w", err)
 	}
 	resultado(resultadoOK, len(lineas), lectura.Descartadas)
-	if adjuntoID > 0 {
-		b, err := json.Marshal(revisionGuardada{Lineas: lineas, Descartadas: lectura.Descartadas})
+	// La revisión se guarda para «Abrir esa lectura»; solo la del asistente es imprescindible.
+	{
+		b, err := json.Marshal(revisionGuardada{Lineas: lineas, Descartadas: lectura.Descartadas, TotalCentavos: lectura.TotalCentavos})
 		if err == nil {
 			err = s.d.Lecturas.GuardarRevision(context.WithoutCancel(ctx), lecturaID, string(b), s.d.Reloj.Ahora())
 		}
 		if err != nil {
 			s.d.Logger.Error("ia: no se pudo guardar la revisión de la boleta", "lectura_id", lecturaID)
-			return ResultadoLectura{}, fmt.Errorf("guardar la revisión de la boleta: %w", err)
+			if adjuntoID > 0 {
+				return ResultadoLectura{}, fmt.Errorf("guardar la revisión de la boleta: %w", err)
+			}
 		}
 	}
 	s.d.Logger.Info("ia: boleta leída", "lineas", len(lineas), "descartadas", lectura.Descartadas)
@@ -415,7 +433,7 @@ func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byt
 		restantes = 0
 	}
 	return ResultadoLectura{
-		LecturaID: lecturaID, LeidaEn: ahora.UTC(), Token: token, ProveedorID: proveedorID, Lineas: lineas, Descartadas: lectura.Descartadas,
+		LecturaID: lecturaID, LeidaEn: ahora.UTC(), Token: token, ProveedorID: proveedorID, Lineas: lineas, Descartadas: lectura.Descartadas, TotalCentavos: lectura.TotalCentavos,
 		YaCargada: yaCargada, LecturasRestantesHoy: restantes,
 	}, nil
 }
@@ -458,7 +476,7 @@ func (s *Servicio) revisarLineas(ctx context.Context, lineas []dominio.LineaBole
 	var cuales []int
 	for i, l := range lineas {
 		c := cruces[i]
-		if c.Producto == nil || l.PrecioCostoCentavos == nil {
+		if c.Producto == nil || l.PrecioCostoCentavos == nil || slices.Contains(l.Motivos, dominio.MotivoNoEsProducto) {
 			continue
 		}
 		p, valida := proponer(l, *c.Producto)
@@ -484,6 +502,10 @@ func (s *Servicio) revisarLineas(ctx context.Context, lineas []dominio.LineaBole
 
 	for i, l := range lineas {
 		c := cruces[i]
+		if slices.Contains(l.Motivos, dominio.MotivoNoEsProducto) {
+			out[i] = LineaLeida{LineaBoleta: l, Candidatos: []CandidatoBoleta{}}
+			continue
+		}
 		ctxLinea := dominio.ContextoLinea{Cruce: c.Motivo}
 		if c.Producto != nil {
 			ctxLinea.Pesable = c.Producto.Tipo == tipoPesable
@@ -629,6 +651,10 @@ type PedidoConfirmacion struct {
 	Lineas                []LineaConfirmada
 	PedidoID              *int64
 	Pago                  *PagoCompraBoleta
+	// Opcionales: desglose y bonificación de la boleta (ver catalogo.PedidoCompra).
+	IVACentavos          *dinero.Centavos
+	PercepcionesCentavos *dinero.Centavos
+	DescuentoCentavos    *dinero.Centavos
 }
 
 // ResultadoConfirmacion es la compra registrada. Nueva es false si la clave ya se había usado.
@@ -684,6 +710,7 @@ func (s *Servicio) ConfirmarBoleta(ctx context.Context, p PedidoConfirmacion) (R
 		ClaveSolicitud: p.ClaveSolicitud, ProveedorID: p.ProveedorID, Fecha: p.Fecha,
 		NumeroComprobante: p.NumeroComprobante, AceptarNumeroRepetido: p.AceptarNumeroRepetido,
 		Lineas: p.Lineas, ArchivoPath: final, PedidoID: p.PedidoID, Pago: p.Pago,
+		IVACentavos: p.IVACentavos, PercepcionesCentavos: p.PercepcionesCentavos, DescuentoCentavos: p.DescuentoCentavos,
 	})
 	if err != nil {
 		return ResultadoConfirmacion{}, err
@@ -698,8 +725,9 @@ func (s *Servicio) ConfirmarBoleta(ctx context.Context, p PedidoConfirmacion) (R
 
 // revisionGuardada es lo que se guarda en lectura_boleta_revision.
 type revisionGuardada struct {
-	Lineas      []LineaLeida `json:"lineas"`
-	Descartadas int          `json:"descartadas"`
+	Lineas        []LineaLeida     `json:"lineas"`
+	Descartadas   int              `json:"descartadas"`
+	TotalCentavos *dinero.Centavos `json:"total_centavos,omitempty"`
 }
 
 // ComprobarFotoBoleta controla la foto y el proveedor de un adjunto del asistente, sin leer nada: tamaño
@@ -744,14 +772,15 @@ func (s *Servicio) LeerBoletaAsistente(ctx context.Context, mensajeID int64, fot
 
 // LecturaPendiente es una compra a revisar: la lectura del asistente que se puede abrir y confirmar.
 type LecturaPendiente struct {
-	LecturaID   int64
-	Token       string
-	ProveedorID int64
-	Lineas      []LineaLeida
-	Descartadas int
-	YaCargada   *int64
-	LeidaEn     time.Time
-	VenceEn     time.Time
+	TotalCentavos *dinero.Centavos
+	LecturaID     int64
+	Token         string
+	ProveedorID   int64
+	Lineas        []LineaLeida
+	Descartadas   int
+	YaCargada     *int64
+	LeidaEn       time.Time
+	VenceEn       time.Time
 }
 
 // ErrBoletaYaCargadaCompra avisa que la lectura ya se cargó como compra (409 boleta_ya_cargada).
@@ -797,7 +826,8 @@ func (s *Servicio) LecturaPendiente(ctx context.Context, id int64) (LecturaPendi
 		return LecturaPendiente{}, err
 	}
 	return LecturaPendiente{LecturaID: rev.LecturaID, Token: rev.Token, ProveedorID: rev.ProveedorID, Lineas: g.Lineas,
-		Descartadas: g.Descartadas, YaCargada: yaCargada, LeidaEn: rev.FechaHora, VenceEn: vence}, nil
+		Descartadas: g.Descartadas, YaCargada: yaCargada, LeidaEn: rev.FechaHora, VenceEn: vence,
+		TotalCentavos: g.TotalCentavos}, nil
 }
 
 // MinRestanteBoleta es lo que tiene que quedar del plazo del pedido para leer una boleta: el plazo de la

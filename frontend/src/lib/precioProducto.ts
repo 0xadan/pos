@@ -1,12 +1,12 @@
 // Precio del producto con el cálculo «desde el costo» (T-DIS-21; RF-40, RF-92). El Dueño puede escribir el precio
 // final directo, o calcularlo: Costo → Impuestos (ya incluidos / + IVA 21 % / + IVA 10,5 %) + Otros % → Margen %.
-// El backend calcula todo (POST /api/catalogo/costo-con-impuestos y /precio-sugerido, redondeo hacia arriba al
-// múltiplo): acá solo se encadenan los dos pedidos con espera corta y sin carreras. Sin DOM; todo en enteros.
+// El backend calcula todo (POST /api/catalogo/costo-con-impuestos y /precio-sugerido, redondeo al múltiplo más
+// cercano): acá solo se encadenan los dos pedidos con espera corta y sin carreras. Sin DOM; todo en enteros.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import type { ClienteCostoImpuestos, ModoCosto, ResultadoCosto } from './costoImpuestos'
 import { mensajeSinLinea, otrosPbDeTexto } from './costoImpuestos'
 import { centavosDeCampo, pbAEntrada, pedidoSugerencia, MARGEN_SUGERIDO_MAX_PB } from './formProducto'
-import type { ClienteProductos, TipoProducto } from './productosApi'
+import type { ClienteProductos, PrecioSugerido, TipoProducto } from './productosApi'
 
 /** Espera corta antes de pedir el cálculo al tipear. */
 export const ESPERA_CALCULO_MS = 250
@@ -40,6 +40,16 @@ export function gananciaCentavos(costoFinalCentavos: number | null, precioCentav
   return precioCentavos - costoFinalCentavos
 }
 
+/**
+ * ¿El redondeo al más cercano dejaba el precio bajo el costo y actuó el piso (ADR 0110)? El precio final queda por
+ * encima del múltiplo más cercano al precio sin redondear, y ese múltiplo estaba bajo el costo.
+ */
+export function actuaPisoDeCosto(sinRedondearCentavos: number, precioCentavos: number, multiploCentavos: number, costoCentavos: number): boolean {
+  if (multiploCentavos <= 0 || sinRedondearCentavos <= 0) return false
+  const cercano = Math.max(multiploCentavos, Math.floor((sinRedondearCentavos * 2 + multiploCentavos) / (multiploCentavos * 2)) * multiploCentavos)
+  return cercano < costoCentavos && precioCentavos > cercano
+}
+
 export interface EntradaPrecio {
   tipo: TipoProducto
   /** Costo tal como se tipeó (el precio del proveedor si falta sumar impuestos; el final si ya está incluido). */
@@ -54,12 +64,12 @@ export interface EntradaPrecio {
 export type EstadoPrecio =
   | { fase: 'inactivo' }
   | { fase: 'calculando' }
-  | { fase: 'listo'; costoFinalCentavos: number | null; precioCentavos: number | null; desglose: ResultadoCosto | null }
+  | { fase: 'listo'; costoFinalCentavos: number | null; precioCentavos: number | null; desglose: ResultadoCosto | null; sugerido?: PrecioSugerido }
   | { fase: 'error'; mensaje: string; costoFinalCentavos: number | null }
 
 export interface CalculoPrecio {
   /**
-   * Pide el cálculo con espera corta; reemplaza al pedido anterior. Con `soloCosto` calcula únicamente el costo final y
+   * Pide el cálculo con espera corta; reemplaza al pedido anterior, aunque ya esté en vuelo. Con `soloCosto` calcula únicamente el costo final y
    * nunca pide ni escribe el precio (guardar con el precio escrito a mano, RF-40).
    */
   programar(entrada: EntradaPrecio, opciones?: { soloCosto?: boolean }): void
@@ -138,7 +148,7 @@ export function crearCalculoPrecio(
       const s = await deps.productosApi.precioSugerido(pedido.costoCentavos, pedido.categoriaId, pedido.margenPb)
       if (!vigente()) return
       const conPrecio = manual === manualAlIniciar
-      poner({ fase: 'listo', costoFinalCentavos: finalCentavos, precioCentavos: conPrecio ? s.precioCentavos : null, desglose })
+      poner({ fase: 'listo', costoFinalCentavos: finalCentavos, precioCentavos: conPrecio ? s.precioCentavos : null, desglose, ...(conPrecio ? { sugerido: s } : {}) })
     } catch (err) {
       if (!vigente()) return
       poner({ fase: 'error', mensaje: mensajeDe(err), costoFinalCentavos: null })
@@ -157,6 +167,7 @@ export function crearCalculoPrecio(
   return {
     programar(entrada, opciones) {
       clearTimeout(temporizador)
+      numero++ // lo que está en vuelo ya es de una entrada vieja: su respuesta no se entrega
       pendiente = entrada
       sinPrecio = opciones?.soloCosto === true
       temporizador = setTimeout(disparar, esperaMs)

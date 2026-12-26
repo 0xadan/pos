@@ -1,5 +1,5 @@
-// T-PC6-18, T-DIS-18, propuesta 0068, RF-16, RN-15, RN-21: pestaña «Carteles» de «Etiquetas» (Alt+E lleva a #/etiquetas) con los
-// carteles pendientes arriba, elegidos con casilla como las etiquetas. La cola del backend e2e no puede quedar PENDIENTE (la
+// T-PC6-18, T-DIS-18, propuesta 0068, RF-16, RN-15, RN-21: pestaña «Carteles» de «Etiquetas» (Alt+E lleva a #/etiquetas) con lo
+// que quedó en la cola de la impresora debajo de las ofertas («Reintentar» y «Quitar»). La cola del backend e2e no puede quedar PENDIENTE (la
 // impresora falsa no falla), así que las listas y los reintentos se simulan con page.route; el 403 del Cajero y las
 // etiquetas son del backend real. Que el reintento real saque `GS v 0` lo cubre `TestColaCartel_*` de Go y
 // e2e/carteles.spec.ts (impresión desde la pestaña de carteles).
@@ -92,17 +92,17 @@ async function abrirAltE(page: Page): Promise<void> {
   await expect(page).toHaveURL(/#\/etiquetas$/)
   await expect(modal(page).getByRole('heading', { name: 'Etiquetas', level: 1 })).toBeVisible()
 }
-// Los carteles son la segunda pestaña de «Etiquetas»; los pendientes van arriba de las ofertas, con casilla (propuesta 0068).
+// Los carteles son la segunda pestaña de «Etiquetas»; lo que quedó en cola va debajo de las ofertas.
 const pestana = (page: Page, n: 'etiquetas' | 'carteles') => page.getByTestId(`pestanas-etiquetas-${n}`)
 async function irACarteles(page: Page): Promise<void> {
   await page.goto('/#/etiquetas/carteles')
   await expect(page.getByTestId('pestana-carteles')).toBeVisible()
 }
 const filas = (page: Page) => page.getByTestId('cartel-pendiente')
-const imprimir = (page: Page) => page.getByTestId('carteles-imprimir-pendientes')
-/** Quita de la lista los elegidos, con la pregunta. */
-async function quitar(page: Page): Promise<void> {
-  await page.getByTestId('carteles-quitar').click()
+const reintentar = (page: Page) => page.getByTestId('carteles-imprimir-pendientes')
+/** Quita de la cola el cartel de esa fila, con la pregunta. */
+async function quitar(page: Page, texto: string): Promise<void> {
+  await filas(page).filter({ hasText: texto }).getByTestId('carteles-quitar').click()
   await page.getByTestId('modal-quitar-carteles').getByRole('button', { name: 'Quitar', exact: true }).click()
 }
 
@@ -118,7 +118,7 @@ test('Etiquetas: el Dueño ve el título nuevo, las tres pestañas y la cola de 
   await cap(page, 'EtiquetasCartelesEtiquetas')
 })
 
-test('Carteles: los pendientes entran tildados, con copias, hora y la nota ámbar; se imprimen o se quitan los elegidos', async ({ page }) => {
+test('Carteles: la cola se ve con copias, hora y la nota; se quita uno y «Reintentar» imprime el resto', async ({ page }) => {
   const colas: Colas = {
     PENDIENTE: [
       cartel(1, 'Fideos Matarazzo 500 g a $1.100', 2),
@@ -132,30 +132,22 @@ test('Carteles: los pendientes entran tildados, con copias, hora y la nota ámba
   await abrirCaja(page)
   await irACarteles(page)
   await expect(pestana(page, 'carteles')).toHaveAttribute('aria-selected', 'true')
-  await expect(pestana(page, 'carteles')).toHaveText('Carteles · 3')
+  // El número de la pestaña suma las ofertas vigentes sin cartel que haya en la base.
+  await expect(pestana(page, 'carteles')).toHaveText(/^Carteles · \d+$/)
   await expect(filas(page)).toHaveCount(3)
+  await expect(page.getByTestId('carteles-en-cola')).toContainText('3 carteles quedaron en cola.')
   await expect(filas(page).nth(0)).toContainText(/Fideos Matarazzo 500 g a \$1\.100.*2 copias · hoy \d\d:\d\d/)
-  await expect(filas(page).nth(1).getByTestId('cartel-nota')).toHaveText('! Puede haber salido: revisá la impresora.')
+  await expect(filas(page).nth(1).getByTestId('cartel-nota')).toHaveText('Puede haber salido: revisá la impresora.')
   await expect(filas(page).nth(0).getByTestId('cartel-nota')).toHaveCount(0)
-  await expect(page.getByTestId('carteles-elegidas')).toHaveText('3 elegidas')
-  await expect(imprimir(page)).toHaveText('Imprimir 3 carteles')
   await cap(page, 'EtiquetasCarteles')
 
-  // Destildar todas y elegir una.
-  await page.getByTestId('carteles-todas').click()
-  await expect(page.getByTestId('carteles-elegidas')).toHaveText('0 elegidas')
-  await expect(page.getByTestId('carteles-quitar')).toBeDisabled()
-  await filas(page).nth(0).getByRole('checkbox').click()
-  await imprimir(page).click()
+  await quitar(page, 'Yogures')
   await expect(filas(page)).toHaveCount(2)
-  await expect(page.getByTestId('carteles-aviso')).toHaveText('✓ Se imprimió 1 cartel.')
-  await expect(pestana(page, 'carteles')).toHaveText('Carteles · 2')
-
-  await filas(page).nth(0).getByRole('checkbox').click()
-  await quitar(page)
-  await expect(filas(page)).toHaveCount(1)
-  await expect(page.getByTestId('carteles-aviso')).toHaveText('✓ Se quitó 1 cartel.')
-  expect(llamadas).toEqual(['imprimir:1', 'descartar:2'])
+  await expect(page.getByTestId('carteles-aviso')).toContainText('Se quitó 1 cartel.')
+  await reintentar(page).click()
+  await expect(filas(page)).toHaveCount(0)
+  await expect(page.getByTestId('carteles-aviso')).toContainText('Se imprimieron 2 carteles.')
+  expect(llamadas).toEqual(['descartar:2', 'imprimir:1', 'imprimir:3'])
 })
 
 test('SinImpresora: corta en el primero, muestra el mensaje y los carteles siguen pendientes', async ({ page }) => {
@@ -165,8 +157,8 @@ test('SinImpresora: corta en el primero, muestra el mensaje y los carteles sigue
   })
   await abrirCaja(page)
   await irACarteles(page)
-  await imprimir(page).click()
-  await expect(page.getByTestId('carteles-aviso')).toHaveText('! La impresora no responde. El cartel quedó en la cola.')
+  await reintentar(page).click()
+  await expect(page.getByTestId('carteles-aviso')).toContainText('La impresora no responde. El cartel quedó en la cola.')
   await expect(filas(page)).toHaveCount(2)
   expect(llamadas).toEqual(['imprimir:1'])
   await cap(page, 'EtiquetasCartelesSinImpresora')
@@ -182,12 +174,12 @@ for (const [codigo, mensaje, visto] of [
     })
     await abrirCaja(page)
     await irACarteles(page)
-    await imprimir(page).click()
+    await reintentar(page).click()
     await expect(filas(page)).toHaveCount(1)
-    await expect(filas(page).getByTestId('cartel-nota')).toHaveText(`! ${visto}`)
-    await expect(imprimir(page)).toBeDisabled()
+    await expect(filas(page).getByTestId('cartel-nota')).toHaveText(visto)
+    await expect(reintentar(page)).toHaveCount(0)
     await cap(page, `EtiquetasCarteles-${codigo}`)
-    await quitar(page)
+    await quitar(page, 'Fideos')
     await expect(filas(page)).toHaveCount(0)
     expect(llamadas).toEqual(['imprimir:1', 'imprimir:2', 'descartar:1'])
   })
@@ -204,16 +196,15 @@ test('cartel_no_pendiente: si ya no está en la cola se recarga la lista', async
   })
   await abrirCaja(page)
   await irACarteles(page)
-  await imprimir(page).click()
+  await reintentar(page).click()
   await expect(filas(page)).toHaveCount(0)
-  await expect(pestana(page, 'carteles')).toHaveText('Carteles')
 })
 
 test('Vacia y Error: sin pendientes no hay lista de pendientes; «No se pudieron cargar los carteles.» con Reintentar', async ({ page }) => {
   const { fallaLista } = await simular(page, { PENDIENTE: [], IMPRESA: [], DESCARTADA: [] })
   await abrirCaja(page)
   await irACarteles(page)
-  await expect(pestana(page, 'carteles')).toHaveText('Carteles')
+  await expect(page.getByTestId('pestana-carteles')).toBeVisible()
   await expect(page.getByTestId('carteles-pendientes')).toHaveCount(0)
 
   fallaLista.valor = true

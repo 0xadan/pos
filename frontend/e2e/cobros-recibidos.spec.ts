@@ -7,21 +7,21 @@
 //   - "TEST-usuario-<id>-corte": falla con ErrMPSinConexion y conserva cobros + ultima_consulta_en.
 //
 // Contrato de pantalla esperado:
-//   - Configuración -> Cuentas de cobro: «Editar» en la tarjeta de la cuenta abre «Cuenta: <nombre>» con las casillas
-//     «Ver cobros» y «Sonido» y el botón «Guardar cobros · PIN» (pide «PIN del Dueño», RN-21; T-DIS-06).
-//   - Caja -> botón boton-cobros-recibidos -> ventana con PanelCobrosRecibidos (T-DIS-02): data-testid="panel-cobros-recibidos", select
+//   - Configuración -> Cuentas de cobro: la ficha de la cuenta tiene las llaves data-testid="llave-ver-cobros" y
+//     "llave-sonido" y «Guardar» del encabezado (pide «PIN del Dueño», RN-21).
+//   - Caja -> botón boton-cobros-recibidos -> columna con PanelCobrosRecibidos (no es modal): data-testid="panel-cobros-recibidos", filtro
 //     data-testid="filtro-cuenta-cobros", enlace/botón data-testid="ver-todos-cobros",
 //     aviso data-testid="aviso-cobros-offline", ítems data-testid="cobro-recibido-item"
 //     (con data-testid="cobro-cuenta", data-testid="cobro-monto" y data-resaltado="true" si es nuevo).
-//   - Pantalla #/cobros-recibidos: heading «Cobros recibidos», enlace «Volver a la caja»,
-//     filtros data-testid="filtro-cuenta-cobros" y data-testid="filtro-estado-cobros",
+//   - Pantalla #/cobros-recibidos: heading «Cobros» (pestaña «Cobros recibidos»),
+//     filtros data-testid="filtro-cuenta-cobros" (lista desplegable) y data-testid="filtro-estado-cobros",
 //     botón «Actualizar», data-testid="aviso-cobros-offline", filas data-testid="fila-cobro-recibido",
 //     aviso lector data-testid="aviso-lector".
 // T-PC2-07 tanda 3 (RF-77 RF-80 RN-23 CU-01 CP-06 Acepta 1): un cobro vinculado a una venta NO se oculta ni suena.
 //   - Cada cobro vinculado (pago_id) lleva data-testid="cobro-vinculo" dentro de su ítem del panel
 //     (cobro-recibido-item) y de su fila (fila-cobro-recibido), con el texto de etiquetaVinculoCobro:
-//     «A revisar · vinculado a la venta N» (vínculo manual, estado ARevisar) o «vinculado a la venta N»
-//     (transferencia integrada, estado Recibido). N sale de `venta_numero_ticket`. No se resalta
+//     «vinculado a la venta N» (caja) o «De la venta N» (pantalla), sea vínculo manual (ARevisar) o transferencia
+//     integrada (Recibido): unido a una venta ya no pide revisión (ADR 0113). N sale de `venta_numero_ticket`. No se resalta
 //     (data-resaltado distinto de "true") y no cuenta para el sonido.
 //   - Caja: boton-confirmar-cobro (principal del modal de cobro) y medio-transferencia.
 import { expect, test, type Page } from '@playwright/test'
@@ -44,7 +44,7 @@ import {
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
 
-/** T-DIS-02: el panel vive en una ventana que se abre con el botón de la caja. */
+/** El panel es la columna de la derecha que abre el botón de la caja. */
 async function abrirPanelCobros(page: Page) {
   await page.getByTestId('boton-cobros-recibidos').click()
   const panel = page.getByTestId('panel-cobros-recibidos')
@@ -136,28 +136,20 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
 
-    // T-DIS-06: «Ver cobros» y «Sonido» están en «Editar» → diálogo «Cuenta: <nombre>».
-    await region.getByRole('listitem').filter({ hasText: nombreA }).getByRole('button', { name: 'Editar' }).click()
-    const cuentaA = page.getByRole('dialog', { name: `Cuenta: ${nombreA}` })
-    await cuentaA.getByLabel('Ver cobros').check()
-    await cuentaA.getByLabel('Sonido').check()
-    await cuentaA.getByRole('button', { name: 'Guardar cobros' }).click()
-    await confirmarPin(page)
-    await expect(cuentaA.getByLabel('Ver cobros')).toBeChecked()
-    await cuentaA.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await expect(cuentaA).toHaveCount(0)
+    // Las llaves «Ver los cobros que entran sin venta» y «Sonar cuando entra un cobro» están en la ficha de la cuenta.
+    for (const [nombre, suena] of [[nombreA, true], [nombreB, false]] as const) {
+      await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+      const ver = region.getByTestId('llave-ver-cobros').getByRole('switch')
+      const sonido = region.getByTestId('llave-sonido').getByRole('switch')
+      if ((await ver.getAttribute('aria-checked')) !== 'true') await ver.click()
+      if (((await sonido.getAttribute('aria-checked')) === 'true') !== suena) await sonido.click()
+      await region.getByTestId('cuenta-guardar').click()
+      await confirmarPin(page)
+      await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+      await expect(ver).toHaveAttribute('aria-checked', 'true')
+    }
 
-    await region.getByRole('listitem').filter({ hasText: nombreB }).getByRole('button', { name: 'Editar' }).click()
-    const cuentaB = page.getByRole('dialog', { name: `Cuenta: ${nombreB}` })
-    await cuentaB.getByLabel('Ver cobros').check()
-    await cuentaB.getByLabel('Sonido').uncheck()
-    await cuentaB.getByRole('button', { name: 'Guardar cobros' }).click()
-    await confirmarPin(page)
-    await expect(cuentaB.getByLabel('Ver cobros')).toBeChecked()
-    await cuentaB.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await expect(cuentaB).toHaveCount(0)
-
-    await page.getByRole('link', { name: 'Ir a la caja' }).click()
+    await page.getByTestId('volver-a-la-caja').click()
     const panel = await abrirPanelCobros(page)
 
     // 2. Entra cobro nuevo en cuenta con sonido (sin modal abierto) -> aparece 1 vez, resalta y suena.
@@ -179,7 +171,8 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
 
     await expect(items).toHaveCount(6)
     await expect(panel.getByTestId('cobro-cuenta').filter({ hasText: nombreB })).toHaveCount(3)
-    await expect(panel.locator('[data-testid="cobro-recibido-item"][data-resaltado="true"]')).toHaveCount(3)
+    // «Nuevo» son los que todavía no se miraron: los seis, mientras la columna no se cerró.
+    await expect(panel.locator('[data-testid="cobro-recibido-item"][data-resaltado="true"]')).toHaveCount(6)
     await page.waitForTimeout(300)
     expect(await tonosOk(page)).toBe(okAntesB)
 
@@ -210,7 +203,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await conectarTokenMP(page, idA, `TEST-usuario-${uidA}-recibidos-2`)
     await actualizarCobros(page)
 
-    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('9 nuevos')
+    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3 nuevos')
     await expect(modalCobro).toBeVisible()
     await page.waitForTimeout(300)
     expect(await tonosOk(page)).toBe(okConModal)
@@ -253,7 +246,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     await expect(page).toHaveURL(/#\/cobros-recibidos$/)
     // La URL cambia antes de que se desmonte la caja: por un instante conviven los dos h2 «Cobros recibidos»
     // (ventana y panel) y el modo estricto falla sin reintentar. Se espera el h1 de la pantalla de gestión.
-    await expect(page.getByRole('heading', { name: 'Cobros recibidos', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
 
     const filas = page.getByTestId('fila-cobro-recibido')
     await expect(filas).toHaveCount(3)
@@ -262,11 +255,10 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     expect(textoTabla).toContain('$1.200')
     expect(textoTabla).toContain('$800')
     expect(textoTabla).toContain(nombre)
-    expect(textoTabla).toContain('Para facturar')
-    expect(textoTabla).toContain('Para revisar')
+    expect(textoTabla).toContain('Para revisar: no coincide con ninguna venta')
     expect(textoTabla).not.toContain('$500')
     expect(textoTabla).not.toMatch(/payer|pagador/i)
-    await expect(filas.first()).toContainText(/\d{2}\/\d{2}/) // T-DIS-06: «14/12 13:52» (boceto)
+    await expect(filas.first()).toContainText(/Hoy|Ayer|\d{2}\/\d{2}/) // I-Cobros-recibidos: «Hoy 18:10»
     await expect(filas.first()).toContainText(/\d{2}:\d{2}/)
     await expect(filas.first()).toContainText(/\d{5,}/)
 
@@ -289,7 +281,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     await expect(filas).toHaveCount(3)
 
     // Volver a Caja: el panel también conserva cobros y muestra aviso offline.
-    await page.getByRole('link', { name: 'Ir a la caja' }).click()
+    await page.getByTestId('volver-a-la-caja').click()
     await abrirPanelCobros(page)
     await expect(panel.getByTestId('aviso-cobros-offline')).toBeVisible()
     await expect(panel.getByTestId('cobro-recibido-item')).toHaveCount(3)
@@ -304,7 +296,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
 // (servidor.sh) y el falso fecha el cobro un minuto antes de la consulta, así que haría falta esperar ~1 min
 // entre la venta y la consulta. El listado se simula con page.route; el vínculo en la base lo prueban
 // TestConsultarCobrosCuenta_VinculoARevisar y TestTransfManual_OrdenInvertido (Go).
-test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel y en la pantalla completa', async ({ page }) => {
+test('cobrosRecibidos_vinculoManual: el unido a una venta no pide revisión, a la venta, en el panel y en la pantalla completa', async ({ page }) => {
   test.setTimeout(60_000)
   await contarTonosOk(page)
   const ahora = new Date().toISOString()
@@ -340,7 +332,7 @@ test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel
         }),
   )
   await abrirEmparejada(page)
-  const texto = 'Para revisar · vinculado a la venta 22'
+  const texto = 'vinculado a la venta 22'
   const panel = await abrirPanelCobros(page)
   const items = panel.getByTestId('cobro-recibido-item')
   await expect(items).toHaveCount(3)
@@ -353,9 +345,75 @@ test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel
   await panel.getByTestId('ver-todos-cobros').click()
   await expect(page).toHaveURL(/#\/cobros-recibidos$/)
   const fila = page.getByTestId('fila-cobro-recibido').filter({ hasText: '$3.500' })
-  await expect(fila.getByTestId('cobro-vinculo')).toHaveText(texto)
-  await expect(fila).toContainText('Para revisar')
+  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('De la venta 22 · —')
+  await expect(fila).not.toContainText('Para revisar')
   await expect(page.getByTestId('fila-cobro-recibido').filter({ hasText: '$1.200' }).getByTestId('cobro-vinculo')).toHaveCount(0)
+})
+
+// RF-80 RN-23 @PC-2 (I17): el cobro se usó en una venta sin que la caja se enterara; al abrir la columna se ve unido.
+test('cobrosRecibidos_columnaAlDia: al abrirla no ofrece «Facturar» un cobro ya usado', async ({ page }) => {
+  let usado = false
+  const ahora = new Date().toISOString()
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) =>
+    r.fulfill({
+      json: {
+        cobros: [
+          {
+            id: 9011, cuenta_cobro_id: 7003, cuenta_nombre: 'MP Al día', operacion_id: '898877000011',
+            monto_centavos: 400_000, fecha_pago: ahora, tipo: 'TRANSFERENCIA_CVU', estado: 'ARevisar',
+            pago_id: usado ? 57 : null, venta_numero_ticket: usado ? 23 : null, e2e_fin: null,
+          },
+        ],
+        cuentas: [
+          {
+            cuenta_cobro_id: 7003, cuenta_nombre: 'MP Al día', ver_cobros: true, sonido_cobros: false,
+            ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+          },
+        ],
+      },
+    }),
+  )
+  await abrirEmparejada(page)
+  await expect(page.getByTestId('contador-cobros-recibidos')).toBeVisible()
+  usado = true
+  const panel = await abrirPanelCobros(page)
+  const item = panel.getByTestId('cobro-recibido-item').filter({ hasText: '$4.000' })
+  await expect(item.getByTestId('cobro-vinculo')).toHaveText('vinculado a la venta 23')
+  await expect(item.getByTestId('boton-facturar-cobro')).toHaveCount(0)
+})
+
+// RF-80 RN-23 @PC-2 (I21): cada cambio de la lista pregunta qué sale con el cierre; nunca más de un pedido a la vez.
+test('cobrosRecibidos_marcaSinApilar: con la vista previa lenta hay un solo pedido en vuelo, en la columna y en la pantalla', async ({ page }) => {
+  let enVuelo = 0
+  let maximo = 0
+  let pedidos = 0
+  const ahora = new Date().toISOString()
+  const cuenta = {
+    cuenta_cobro_id: 7004, cuenta_nombre: 'MP Lenta', ver_cobros: true, sonido_cobros: false,
+    ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+  }
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) => r.fulfill({ json: { cobros: [], cuentas: [cuenta] } }))
+  await page.route('**/api/cobros-recibidos/cierre-z', async (r) => {
+    pedidos++
+    maximo = Math.max(maximo, ++enVuelo)
+    await new Promise((listo) => setTimeout(listo, 2_000))
+    enVuelo--
+    const vacio = { ids: [], cantidad: 0, monto_centavos: 0, cuentas: [] }
+    await r.fulfill({ json: { se_facturan: vacio, a_revisar: vacio, sin_facturar: vacio, tope: [] } }).catch(() => {})
+  })
+  await abrirEmparejada(page)
+  await abrirPanelCobros(page)
+  await expect.poll(() => pedidos, { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
+  await page.goto('/#/cobros-recibidos')
+  const actualizar = page.getByRole('button', { name: 'Actualizar', exact: true })
+  for (let i = 0; i < 4; i++) {
+    const lista = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/cobros-recibidos(\?.*)?$/.test(r.url()))
+    await actualizar.click()
+    await lista
+  }
+  // El último cambio también se pregunta, cuando termina el anterior.
+  await expect.poll(() => pedidos, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+  expect(maximo).toBe(1)
 })
 
 // RF-80 RN-23 RN-12 @PC-2: transferencia integrada cuyo cobro ya estaba recibido → «vinculado a la venta N»,
@@ -398,8 +456,7 @@ test('cobrosRecibidos_vinculoIntegrado: vinculado a la venta N, en Recibido y si
   await panel.getByTestId('ver-todos-cobros').click()
   const fila = page.getByTestId('fila-cobro-recibido')
   await expect(fila).toHaveCount(1)
-  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('Con la venta 21 de la caja')
+  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('De la venta 21 · —')
   await expect(fila).not.toContainText('Para revisar')
-  await expect(fila).toContainText('✓ Facturado')
   expect(await tonosOk(page)).toBe(0)
 })

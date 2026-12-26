@@ -3,6 +3,9 @@
 import type { Api } from './api'
 import { cuentaDeJSON, type CuentaCobro, type CuentaCobroJSON } from './cuentasApi'
 
+/** Los lotes se identifican por cuenta y número: cada terminal a mano va como cuenta propia (RN-22, propuesta 0132). */
+export const AYUDA_TERMINALES = 'Si tenés más de una terminal, cargá cada una como una cuenta propia. En la misma cuenta se mezclan los lotes.'
+
 export interface ResultadoMP {
   cuenta: CuentaCobro
   avisos: string[]

@@ -3,13 +3,16 @@ import { describe, expect, it } from 'vitest'
 import type { PagoPendiente } from './agendaApi'
 import {
   accionErrorPago,
+  textoSiguiente,
   accionErrorPedido,
   esErrorDePedidoElegido,
   fechaDiaMes,
   insigniaComparacion,
   insigniaPago,
   mezclarCerrados,
+  opcionesCambioPedido,
   textoAviso,
+  textoCambioPedido,
   textoCompraPedido,
   textoDetallePago,
   textoFaltantes,
@@ -18,7 +21,7 @@ import {
 
 const pago = (id: number, proveedorId: number, o: Partial<PagoPendiente> = {}): PagoPendiente => ({
   id, proveedorId, proveedorNombre: `P${proveedorId}`, concepto: 'Factura', montoCentavos: 15000000, vence: '2026-12-20', estado: 'PENDIENTE',
-  situacion: 'AL_DIA', diasParaVencer: 2, usuarioId: 1, usuarioNombre: 'D', cerradoPorUsuarioId: null, cerradoEn: null, createdAt: '2026-12-10T10:00:00Z', ...o,
+  situacion: 'AL_DIA', diasParaVencer: 2, usuarioId: 1, usuarioNombre: 'D', cerradoPorUsuarioId: null, cerradoEn: null, createdAt: '2026-12-10T10:00:00Z', repite: null, compraId: null, reabrePagoId: null, reabiertoComoId: null, ...o,
 })
 
 describe('insigniaPago (RF-43): la situación la da el backend', () => {
@@ -107,5 +110,38 @@ describe('acciones ante un error', () => {
     for (const c of ['pedido_cerrado', 'pedido_no_enviado', 'pedido_otro_proveedor']) expect(esErrorDePedidoElegido(c, 409)).toBe(true)
     expect(esErrorDePedidoElegido('datos_invalidos', 400)).toBe(true)
     expect(esErrorDePedidoElegido('solicitud_repetida', 409)).toBe(false)
+  })
+})
+
+describe('textoSiguiente', () => {
+  it('RF-43: dice el mes y el vencimiento del pago que se anotó solo', () => {
+    expect(textoSiguiente('2027-01-31')).toBe('Se anotó el de enero, vence el 31/01.')
+  })
+})
+
+// RF-90, CP-97 (propuesta 0136): cambiar el pedido de una compra ya guardada.
+describe('cambiar el pedido de una compra', () => {
+  const pedido = (id: number, dia: number, cantidadItems: number) => ({ id, enviadoEn: `2026-12-${dia}T15:00:00Z`, createdAt: '2026-12-01T10:00:00Z', cantidadItems })
+  const del = (dia: number, estado: 'ENVIADO' | 'RECIBIDO', reabierto = false) => ({ id: dia, enviadoEn: `2026-12-${dia}T15:00:00Z`, estado, reabierto })
+
+  it('ofrece los enviados con fecha y productos, sin el de ahora, y «Sin pedido» al final', () => {
+    expect(opcionesCambioPedido([pedido(3, 10, 1), pedido(4, 17, 2)], 3)).toEqual([
+      { id: '4', nombre: 'Pedido del 17/12', detalle: '2 productos' },
+      { id: 'ninguno', nombre: 'Sin pedido' },
+    ])
+  })
+  it('sin pedido hoy no ofrece «Sin pedido»; sin otros enviados, solo «Sin pedido» si tiene uno', () => {
+    expect(opcionesCambioPedido([pedido(3, 10, 1)], null)).toEqual([{ id: '3', nombre: 'Pedido del 10/12', detalle: '1 producto' }])
+    expect(opcionesCambioPedido([], null)).toEqual([])
+    expect(opcionesCambioPedido([pedido(3, 10, 1)], 3)).toEqual([{ id: 'ninguno', nombre: 'Sin pedido' }])
+  })
+  it('el aviso dice cómo quedó cada pedido', () => {
+    const texto = (anterior: ReturnType<typeof del> | null, nuevo: ReturnType<typeof del> | null) => textoCambioPedido({ anterior, nuevo })
+    expect(texto(del(10, 'ENVIADO', true), del(17, 'RECIBIDO'))).toBe('Listo. El pedido del 17/12 quedó recibido y el del 10/12 volvió a enviado.')
+    expect(texto(del(10, 'ENVIADO'), del(17, 'RECIBIDO'))).toBe('Listo. El pedido del 17/12 quedó recibido.')
+    expect(texto(del(10, 'ENVIADO', true), del(17, 'ENVIADO'))).toBe('Listo. La compra quedó en el pedido del 17/12 y el del 10/12 volvió a enviado.')
+    expect(texto(null, del(17, 'ENVIADO'))).toBe('Listo. La compra quedó en el pedido del 17/12.')
+    expect(texto(del(10, 'ENVIADO', true), null)).toBe('Listo. La compra quedó sin pedido y el pedido del 10/12 volvió a enviado.')
+    expect(texto(del(10, 'RECIBIDO'), null)).toBe('Listo. La compra quedó sin pedido.')
   })
 })

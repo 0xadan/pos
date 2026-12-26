@@ -3,7 +3,9 @@
 // «Esc» que vuelve primero a la lista. ADR 0028: todo se llega tocando; las teclas son aceleradores.
 import { describe, expect, it } from 'vitest'
 import {
+  cuentaDeComisiones,
   hashControlRedirigido,
+  hrefComisionesCuenta,
   esPantallaGestion,
   gruposNavGestionPara,
   hashAlVolver,
@@ -23,31 +25,17 @@ import {
 
 describe('NAV_GESTION', () => {
   // T-PC5-01 tanda 1, HU-11 @PC-5, decisión 1 del Dueño: «Ofertas» después de Productos, con contador ámbar (CP-60).
-  it('orden del lienzo, con los contadores de Ofertas (aviso), Cobros recibidos (info) y Facturas pendientes (aviso)', () => {
-    expect(NAV_GESTION.map((i) => i.texto)).toEqual([
-      'Hoy',
-      'Productos',
-      'Clientes',
-      'Ofertas',
-      'Etiquetas',
-      'Compras',
-      'Cobros recibidos',
-      'Facturas pendientes',
-      'Conciliación',
-      'Informes',
-      'Asistente',
-      'Configuración',
-    ])
+  it('orden del lienzo «desde cero», con los avisos de Ofertas, Compras, Cobros y Facturas', () => {
+    expect(NAV_GESTION.map((i) => i.texto)).toEqual(['Hoy', 'Productos', 'Ofertas', 'Etiquetas', 'Clientes', 'Compras', 'Cobros', 'Facturas', 'Informes', 'Asistente', 'Configuración'])
     expect(NAV_GESTION.map((i) => i.href)).toEqual([
       '#/hoy',
       '#/productos',
-      '#/clientes',
       '#/ofertas',
       '#/etiquetas',
+      '#/clientes',
       '#/compras',
       '#/cobros-recibidos',
       '#/facturacion-pendiente',
-      '#/conciliacion',
       '#/informes',
       '#/asistente',
       '#/configuracion',
@@ -57,11 +45,13 @@ describe('NAV_GESTION', () => {
     expect(NAV_GESTION.find((i) => i.id === 'ofertas')?.contador).toBe('ofertas')
     expect(NAV_GESTION.find((i) => i.id === 'compras')?.contador).toBe('pagos')
     expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(4)
-    expect(TEXTO_VOLVER_CAJA).toBe('Ir a la caja')
+    expect(TEXTO_VOLVER_CAJA).toBe('Caja')
   })
 
   it('reconoce las pantallas de gestión y nada más', () => {
     for (const i of NAV_GESTION) expect(esPantallaGestion(i.id)).toBe(true)
+    // Sin lugar propio en el menú, pero sigue siendo pantalla de gestión (pestaña de Cobros).
+    expect(esPantallaGestion('conciliacion')).toBe(true)
     for (const r of ['inicio', 'prueba-ram', 'prueba-teclas', '']) expect(esPantallaGestion(r)).toBe(false)
   })
 })
@@ -119,15 +109,15 @@ describe('hashAlVolver (Esc)', () => {
 })
 
 describe('SECCIONES_CONFIGURACION (T-DIS-10, propuesta 0057)', () => {
-  it('11 secciones en cuatro grupos, la primera es «Local y equipos» y «Opciones» ya no está (lienzo 64be)', () => {
+  it('9 secciones en cuatro grupos, la primera es «Local y equipos» y «Opciones» ya no está', () => {
     const porGrupo = (g: string) => SECCIONES_CONFIGURACION.filter((s) => s.grupo === g).map((s) => s.texto)
     expect(porGrupo('El local')).toEqual(['Local y equipos'])
-    expect(porGrupo('La caja')).toEqual(['Caja y teclas', 'Genéricos', 'Fiado', 'Precios y stock'])
+    expect(porGrupo('La caja')).toEqual(['Caja y teclas', 'Fiado, precios y stock'])
     expect(porGrupo('Cobros y facturas')).toEqual(['Cuentas de cobro', 'Facturación y tope'])
     expect(porGrupo('Seguridad y sistema')).toEqual(['Usuarios y PIN', 'Copias de seguridad', 'Asistente e IA', 'Diagnóstico'])
     expect(SECCIONES_CONFIGURACION.map((s) => s.grupo)).toEqual([...SECCIONES_CONFIGURACION.map((s) => s.grupo)].sort((x, y) => GRUPOS.indexOf(x) - GRUPOS.indexOf(y)))
     expect(SECCIONES_CONFIGURACION.some((s) => s.texto === 'Opciones')).toBe(false)
-    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(11)
+    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(9)
     expect(SECCION_CONFIGURACION_INICIAL).toBe('comercio')
   })
 
@@ -142,6 +132,15 @@ describe('SECCIONES_CONFIGURACION (T-DIS-10, propuesta 0057)', () => {
     }
   })
 
+  // RN-26 (propuesta 0132): el aviso de «Hoy» abre las comisiones de una cuenta.
+  it('la ruta de las comisiones de una cuenta', () => {
+    const { partes } = partesDeHash(hrefComisionesCuenta(7))
+    expect(seccionConfiguracionDe(partes)).toBe('cuentas-de-cobro')
+    expect(cuentaDeComisiones(partes)).toBe(7)
+    for (const p of [[], ['cuentas-de-cobro'], ['cuentas-de-cobro', '7'], ['cuentas-de-cobro', '0', 'comisiones'], ['cuentas-de-cobro', 'x', 'comisiones'], ['fiado', '7', 'comisiones']]) {
+      expect(cuentaDeComisiones(p)).toBeNull()
+    }
+  })
   it('el enlace viejo #/configuracion/opciones lleva a «Caja y teclas»', () => {
     expect(seccionConfiguracionDe(['opciones'])).toBe('caja-y-teclas')
     expect(seccionConfiguracionDe(partesDeHash(hrefSeccionConfiguracion('opciones')).partes)).toBe('caja-y-teclas')
@@ -168,19 +167,21 @@ describe('pestanaDe', () => {
   })
 })
 
-describe('barra en tres grupos (propuesta 0055)', () => {
-  it('Dueño: Día a día, Plata y facturas y Dueño, con sus pantallas en orden', () => {
-    expect(gruposNavGestionPara('DUENO').map((g) => [g.rotulo, g.items.map((i) => i.id)])).toEqual([
-      ['Día a día', ['hoy', 'productos', 'clientes', 'ofertas', 'etiquetas', 'compras']],
-      ['Plata y facturas', ['cobros-recibidos', 'facturacion-pendiente', 'conciliacion']],
-      ['Dueño', ['informes', 'asistente', 'configuracion']],
+describe('menú en grupos (SISTEMA «Navegación»)', () => {
+  it('Dueño: los cinco grupos con sus secciones en orden', () => {
+    expect(gruposNavGestionPara('DUENO').map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
+      ['vender', ['hoy']],
+      ['productos', ['productos', 'ofertas', 'etiquetas']],
+      ['gente', ['clientes', 'compras']],
+      ['plata', ['cobros-recibidos', 'facturacion-pendiente', 'informes']],
+      ['sistema', ['asistente', 'configuracion']],
     ])
   })
-  it('Cajero: ve Productos y Clientes, las dos primeras de plata, Informes y Configuración', () => {
+  it('Cajero: Productos, Etiquetas, Clientes, Cobros, Facturas e Informes (la caja va aparte)', () => {
     expect(gruposNavGestionPara('CAJERO').map((g) => g.items.map((i) => i.id))).toEqual([
-      ['productos', 'clientes', 'etiquetas'],
-      ['cobros-recibidos', 'facturacion-pendiente'],
-      ['informes', 'configuracion'],
+      ['productos', 'etiquetas'],
+      ['clientes'],
+      ['cobros-recibidos', 'facturacion-pendiente', 'informes'],
     ])
   })
 })
@@ -189,12 +190,13 @@ describe('pestañas de Informes (propuesta 0053)', () => {
   it('el Dueño ve las cuatro; el Cajero solo Ventas (RN-21)', () => {
     expect(pestanasInformesPara('DUENO').map((p) => p.id)).toEqual(['ventas', 'rentabilidad', 'mapa', 'mermas', 'control'])
     expect(pestanasInformesPara(null)).toHaveLength(5)
-    expect(pestanasInformesPara('CAJERO').map((p) => p.id)).toEqual(['ventas'])
+    expect(pestanasInformesPara('CAJERO').map((p) => p.id)).toEqual(['ventas', 'mermas'])
   })
   it('sin subruta o desconocida entra por Ventas; una vedada al Cajero también', () => {
     expect(pestanaInformesPermitida([], 'DUENO')).toBe('ventas')
     expect(pestanaInformesPermitida(['xx'], 'DUENO')).toBe('ventas')
     expect(pestanaInformesPermitida(['mermas'], 'DUENO')).toBe('mermas')
-    expect(pestanaInformesPermitida(['mermas'], 'CAJERO')).toBe('ventas')
+    expect(pestanaInformesPermitida(['mermas'], 'CAJERO')).toBe('mermas')
+    expect(pestanaInformesPermitida(['mapa'], 'CAJERO')).toBe('ventas')
   })
 })

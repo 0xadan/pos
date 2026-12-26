@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Buscador de «Cambiar» en el cobro de cuenta (T-DIS-05, tanda 6): ocupa el lugar del formulario debajo de la
-  // tarjeta; una fila por deudor (nombre y deuda), ≥ 48 px. Enter elige la primera (lo resuelve el modal). El lienzo
-  // no lo dibuja: va con el estilo de la búsqueda de la caja (nombre + precio, primera resaltada).
+  // Buscador de «Cambiar cliente» en el cobro de cuenta (Alt+W): una fila por deudor. Con algo escrito, Enter elige la
+  // primera (lo resuelve el modal). El lienzo no lo dibuja: va con las piezas de la base.
   import type { Deudor } from '../../lib/clientesApi'
   import { formatearPantalla } from '../../lib/dinero'
+  import Buscador from '../base/Buscador.svelte'
+  import ItemLista from '../base/ItemLista.svelte'
+  import Lista from '../base/Lista.svelte'
 
   let {
     texto = $bindable(''),
@@ -20,35 +22,21 @@
   } = $props()
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-[0.5em]" data-testid="cc-buscador">
-  <input
-    bind:this={campo}
-    bind:value={texto}
-    aria-label="Buscar cliente"
-    placeholder="Buscar cliente por nombre"
-    class="sin-aro h-[2.8235em] w-full shrink-0 rounded-[0.7059em] border-[0.1471em] border-foco bg-white px-[0.875em] text-[1.0625em] text-tinta shadow-[0_0_0_0.2353em_var(--color-foco-halo)] outline-none"
-    type="text"
-    autocomplete="off"
-    spellcheck="false"
-    data-texto-libre="true"
-  />
-  <ul class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde bg-white">
-    {#each lista as d, i (d.cliente.id)}
-      <li>
-        <button
-          type="button"
-          tabindex="-1"
-          data-testid="cc-deudor-{d.cliente.id}"
-          class="flex min-h-[3em] w-full items-center gap-[0.75em] border-b border-superficie-2 px-[1em] text-left hover:bg-seleccion {i === 0 ? 'bg-seleccion' : ''}"
-          onmousedown={(ev) => ev.preventDefault()}
+<div class="flex min-h-0 flex-col gap-2" data-testid="cc-buscador">
+  <Buscador bind:value={texto} bind:elemento={campo} etiqueta="Buscar cliente" placeholder="Buscar cliente por nombre" data-texto-libre="true" />
+  <div class="max-h-80 min-h-0 overflow-y-auto rounded-control border border-linea">
+    <Lista etiqueta="Clientes con deuda">
+      {#each lista as d, i (d.cliente.id)}
+        <ItemLista
+          titulo={d.cliente.nombre}
+          importe={formatearPantalla(d.cliente.saldoCentavos)}
+          elegido={d.cliente.id === elegidoId || (elegidoId === null && i === 0 && texto.trim() !== '')}
+          testid="cc-deudor-{d.cliente.id}"
           onclick={() => onElegir(d.cliente.id)}
-        >
-          <span class="min-w-0 flex-1 truncate font-semibold text-tinta">{d.cliente.nombre}{d.cliente.id === elegidoId ? ' ✓' : ''}</span>
-          <span class="shrink-0 font-bold tabular-nums text-aviso-texto">{formatearPantalla(d.cliente.saldoCentavos)}</span>
-        </button>
-      </li>
-    {:else}
-      <li class="px-[1em] py-[0.75em] text-tinta-2">No hay clientes con deuda con ese nombre.</li>
-    {/each}
-  </ul>
+        />
+      {:else}
+        <li class="px-3 py-2.5 text-control text-tinta-suave">No hay clientes con deuda con ese nombre.</li>
+      {/each}
+    </Lista>
+  </div>
 </div>

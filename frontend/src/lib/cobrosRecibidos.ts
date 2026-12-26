@@ -1,12 +1,24 @@
 // Lógica pura y cliente HTTP de cobros recibidos sin venta (RF-80, RN-23,
 // RNF-03, RNF-04, CP-51). Nunca lee ni expone datos personales del pagador.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
-import { comprobanteCobroDeJSON, motivoARevisarDeJSON, type CobroConFactura, type ComprobanteCobro, type MotivoARevisar } from './cobrosFacturacion'
+import { comprobanteCobroDeJSON, fiadosDeJSON, motivoARevisarDeJSON, type CobroConFactura, type ComprobanteCobro, type FiadoPosible, type MotivoARevisar } from './cobrosFacturacion'
 import { cuentaDeJSON, type CuentaCobro, type CuentaCobroJSON } from './cuentasApi'
 
 export type EstadoCobroRecibido = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
 export type TipoCobroRecibido = 'TRANSFERENCIA_CVU' | 'ENVIO_MP' | 'OTRO_INGRESO'
 export type EstadoConsultaCobros = 'OK' | 'SIN_CONEXION' | 'TOKEN_RECHAZADO'
+
+/** Ticket sin cobrar que coincide con el monto de un cobro (RN-23, ADR 0113). */
+export interface TicketEsperando {
+  ventaId: number
+  numeroTicket: number
+  /** Creación del ticket, RFC 3339 en UTC. */
+  hora: string
+  totalCentavos: number
+  /** false: es el ticket abierto en la caja. */
+  enEspera: boolean
+  estado?: string
+}
 
 export interface CobroRecibido {
   id: number
@@ -22,7 +34,19 @@ export interface CobroRecibido {
   ventaNumeroTicket: number | null
   e2eFin: string | null
   comprobante?: ComprobanteCobro | null
+  // Lo que dibuja I-Cobros-recibidos y el backend todavía no manda (BACKEND-PENDIENTE «Fidelidad al lienzo»).
+  nombrePagador?: string
+  medio?: 'qr' | 'point'
+  ventaFacturada?: boolean
+  marcadoPor?: string
+  ventaSugeridaNumero?: number
+  pagoAnotado?: { fechaHora: string; cliente: string; montoCentavos: number }
   motivoARevisar?: MotivoARevisar | null
+  tickets?: TicketEsperando[]
+  /** Clientes que deben justo ese monto, con un fiado ya facturado (motivo `fiado_facturado`). */
+  fiados?: FiadoPosible[]
+  /** Plata que Mercado Pago devolvió de este cobro (ADR 0114); se omite en 0. */
+  montoDevueltoCentavos?: number
 }
 
 export interface EstadoCuentaCobros {
@@ -98,9 +122,41 @@ function parsearEstadoConsulta(v: unknown): EstadoConsultaCobros {
   return invalido()
 }
 
+/** Campos opcionales del contrato pendiente: solo se copian si vienen. */
+function extrasDeJSON(o: Record<string, unknown>): Partial<CobroRecibido> {
+  const x: Partial<CobroRecibido> = {}
+  if (typeof o.nombre_pagador === 'string' && o.nombre_pagador !== '') x.nombrePagador = o.nombre_pagador
+  if (o.medio === 'qr' || o.medio === 'point') x.medio = o.medio
+  if (typeof o.venta_facturada === 'boolean') x.ventaFacturada = o.venta_facturada
+  if (typeof o.marcado_por === 'string' && o.marcado_por !== '') x.marcadoPor = o.marcado_por
+  if (o.venta_sugerida !== undefined && o.venta_sugerida !== null) x.ventaSugeridaNumero = entero(o.venta_sugerida)
+  if (o.pago_anotado !== undefined && o.pago_anotado !== null) {
+    const p = objeto(o.pago_anotado)
+    x.pagoAnotado = { fechaHora: texto(p.fecha_hora), cliente: texto(p.cliente), montoCentavos: entero(p.monto_centavos) }
+  }
+  if (o.monto_devuelto_centavos !== undefined && o.monto_devuelto_centavos !== null) x.montoDevueltoCentavos = entero(o.monto_devuelto_centavos)
+  if (Array.isArray(o.tickets) && o.tickets.length > 0) x.tickets = o.tickets.map(ticketDeJSON)
+  const fiados = fiadosDeJSON(o.fiados)
+  if (fiados.length > 0) x.fiados = fiados
+  return x
+}
+
+function ticketDeJSON(v: unknown): TicketEsperando {
+  const o = objeto(v)
+  return {
+    ventaId: entero(o.venta_id),
+    numeroTicket: entero(o.numero_ticket),
+    hora: texto(o.hora),
+    totalCentavos: entero(o.total_centavos),
+    enEspera: booleano(o.en_espera),
+    ...(typeof o.estado === 'string' && o.estado !== '' ? { estado: o.estado } : {}),
+  }
+}
+
 export function cobroRecibidoDeJSON(v: unknown): CobroRecibido {
   const o = objeto(v)
   return {
+    ...extrasDeJSON(o),
     id: entero(o.id),
     cuentaCobroId: entero(o.cuenta_cobro_id),
     cuentaNombre: texto(o.cuenta_nombre),
@@ -190,14 +246,15 @@ export function fusionarCobrosRecibidos(
   entrantes: ReadonlyArray<CobroRecibido>,
 ): CobroRecibido[] {
   const lista: CobroRecibido[] = []
+  // Por índice y no recorriendo la lista: los pendientes vienen todos y se acumulan.
+  const porId = new Map<number, number>()
+  const porOperacion = new Map<string, number>()
   const agregar = (c: CobroRecibido) => {
     const claveOp = `${c.cuentaCobroId}:${c.operacionId}`
-    const idx = lista.findIndex((x) => x.id === c.id || `${x.cuentaCobroId}:${x.operacionId}` === claveOp)
-    if (idx >= 0) {
-      lista[idx] = c
-    } else {
-      lista.push(c)
-    }
+    const idx = porId.get(c.id) ?? porOperacion.get(claveOp) ?? lista.length
+    lista[idx] = c
+    porId.set(c.id, idx)
+    porOperacion.set(claveOp, idx)
   }
   for (const c of actuales) agregar(c)
   for (const c of entrantes) agregar(c)
@@ -221,7 +278,8 @@ export function filtrarCobrosPanel(
 export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null {
   if (c.pagoId === null) return null
   const venta = numeroVenta === null ? 'una venta' : `la venta ${numeroVenta}`
-  return `${c.estado === 'ARevisar' ? 'Para revisar · ' : ''}vinculado a ${venta}`
+  // Un cobro unido a una venta ya está resuelto aunque siga «ARevisar» (ADR 0113).
+  return `vinculado a ${venta}`
 }
 
 export function evaluarAvisoCobrosNuevos(op: {
@@ -308,14 +366,30 @@ export function etiquetaTipoCobro(tipo: TipoCobroRecibido): string {
 
 /**
  * Cobros que piden una decisión de las cuentas con `ver_cobros`: el contador del botón de la caja y del menú. Son los «A revisar» y los
- * «Recibido» sin venta; un «Recibido» atado a una venta de la caja ya está resuelto (la pantalla lo muestra «Facturado»).
+ * «Recibido» sin venta; uno atado a una venta de la caja ya está resuelto, sea cual sea su estado (ADR 0113).
  */
 export function contarCobrosPendientes(
   cobros: ReadonlyArray<CobroRecibido>,
   cuentas: ReadonlyArray<EstadoCuentaCobros>,
 ): number {
   const monitoreadas = new Set(cuentas.filter((c) => c.verCobros).map((c) => c.cuentaCobroId))
-  return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && (c.estado === 'ARevisar' || (c.estado === 'Recibido' && c.pagoId === null))).length
+  return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && c.pagoId === null && (c.estado === 'ARevisar' || c.estado === 'Recibido')).length
+}
+
+/**
+ * «Nuevos» de la caja (lienzo C-Cobros-recibidos): los que piden una decisión, sin venta, y que todavía no se vieron
+ * en la columna de cobros. Son los que llevan la marca «Nuevo» y el número del botón.
+ */
+export function idsCobrosNuevos(
+  cobros: ReadonlyArray<CobroRecibido>,
+  cuentas: ReadonlyArray<EstadoCuentaCobros>,
+  vistos: ReadonlyArray<number>,
+): number[] {
+  const monitoreadas = new Set(cuentas.filter((c) => c.verCobros).map((c) => c.cuentaCobroId))
+  const ya = new Set(vistos)
+  return cobros
+    .filter((c) => monitoreadas.has(c.cuentaCobroId) && c.pagoId === null && (c.estado === 'Recibido' || c.estado === 'ARevisar') && !ya.has(c.id))
+    .map((c) => c.id)
 }
 
 /** Píldora del botón de la caja (lienzo Main: «2 nuevos»). */

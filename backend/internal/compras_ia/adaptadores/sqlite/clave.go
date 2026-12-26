@@ -86,3 +86,39 @@ func (a *AlmacenClave) Borrar(ctx context.Context, tx db.Ejecutor) (bool, error)
 	}
 	return n > 0, nil
 }
+
+// DatosClave dice cuándo se cargó la clave guardada y si Google la rechazó en la última llamada. Sin clave:
+// fecha cero.
+func (*AlmacenClave) DatosClave(ctx context.Context, q db.Ejecutor) (time.Time, bool, error) {
+	var cargada string
+	var rechazada bool
+	err := q.QueryRowContext(ctx, `SELECT s.updated_at, r.id IS NOT NULL FROM secreto s
+		LEFT JOIN llm_clave_rechazo r ON r.clave_cargada_en = s.updated_at WHERE s.proposito = ?`, PropositoClave).
+		Scan(&cargada, &rechazada)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("leer el estado de la clave de la IA: %w", err)
+	}
+	t, err := db.LeerFecha(cargada)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("leer el estado de la clave de la IA: %w", err)
+	}
+	return t, rechazada, nil
+}
+
+// AnotarRespuesta guarda si la IA rechazó la clave guardada (o que volvió a aceptarla).
+func (*AlmacenClave) AnotarRespuesta(ctx context.Context, q db.Ejecutor, rechazada bool, ahora time.Time) error {
+	var err error
+	if rechazada {
+		_, err = q.ExecContext(ctx, `INSERT OR REPLACE INTO llm_clave_rechazo (id, clave_cargada_en, rechazada_en)
+			SELECT 1, updated_at, ? FROM secreto WHERE proposito = ?`, db.Fecha(ahora), PropositoClave)
+	} else {
+		_, err = q.ExecContext(ctx, "DELETE FROM llm_clave_rechazo")
+	}
+	if err != nil {
+		return fmt.Errorf("anotar la respuesta a la clave de la IA: %w", err)
+	}
+	return nil
+}

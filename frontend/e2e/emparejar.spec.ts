@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test'
 import { PIN_E2E, emparejar, tituloCaja, esperarConectada } from './ayudas'
 
-const TXT_SIN_CONEXION_EMPAREJAR = 'Sin conexión con el sistema.'
+const TXT_SIN_CONEXION_EMPAREJAR = 'No se puede conectar con el sistema. Fijate que el programa esté abierto.'
 
 test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
   await page.goto('/')
@@ -18,10 +18,10 @@ test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
   await expect(pin).toHaveAttribute('inputmode', 'numeric')
   await expect(tituloCaja(page)).toHaveCount(0)
 
-  // PIN equivocado: mensaje del backend y sigue en Emparejar, sin cookie.
+  // PIN equivocado: mensaje y sigue en Emparejar, sin cookie.
   const malo = PIN_E2E === '0000' ? '1111' : '0000'
   await emparejar(page, malo)
-  await expect(page.getByText('PIN incorrecto.')).toBeVisible()
+  await expect(page.getByText('Ese PIN no es el del Dueño.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
   expect((await context.cookies()).some((c) => c.name === 'pos_sesion')).toBe(false)
 
@@ -75,7 +75,7 @@ test('emparejar: otra pantalla que se empareja deja a la anterior sin sesión', 
 })
 
 // Revisión ronda 1, ítem 4: si el pedido de emparejar no llega al backend,
-// Emparejar avisa "Sin conexión con el sistema." y sigue en la pantalla.
+// Emparejar avisa que no se puede conectar y sigue en la pantalla.
 test('emparejar: sin conexión con el sistema', async ({ page, context }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
@@ -90,4 +90,27 @@ test('emparejar: sin conexión con el sistema', async ({ page, context }) => {
   await page.unroute('**/api/sesion/emparejar')
   await emparejar(page)
   await expect(tituloCaja(page)).toBeVisible()
+})
+
+// M172 (ADR 0087): la guía de primeros pasos sale al entrar mientras no se terminó. Si la pantalla se recarga en
+// medio, terminarla lleva a la caja y no vuelve a empezar, aunque el sistema tarde en anotarlo.
+test('emparejar: la guía de primeros pasos sale y al terminarla no vuelve', async ({ page }) => {
+  let terminado = false
+  await page.route('**/api/primer-uso', (r) => r.fulfill({ json: { terminado, starpos: null, saltados: [] } }))
+  await page.route('**/api/primer-uso/terminado', async (r) => {
+    await new Promise((listo) => setTimeout(listo, 500))
+    terminado = true
+    await r.fulfill({ status: 204 })
+  })
+  await page.goto('/')
+  await emparejar(page)
+  await expect(page.getByTestId('primer-uso')).toHaveAttribute('data-paso', '1')
+
+  await page.goto('/#/primer-uso/4')
+  await page.reload()
+  await page.getByTestId('primer-escanear').click()
+  await expect(tituloCaja(page)).toBeVisible()
+  await page.waitForTimeout(1000)
+  await expect(tituloCaja(page)).toBeVisible()
+  await expect(page.getByTestId('primer-uso')).toHaveCount(0)
 })

@@ -119,9 +119,8 @@ func TestOferta_ValidarPorTipo(t *testing.T) {
 		{"COMBO con un solo producto", dominio.TipoCombo, func(o *dominio.Oferta) { o.Items = o.Items[:1] }, "Un combo lleva al menos dos productos distintos."},
 		{"COMBO con el mismo producto dos veces", dominio.TipoCombo, func(o *dominio.Oferta) { o.Items[1].ProductoID = o.Items[0].ProductoID }, "Un combo lleva al menos dos productos distintos."},
 		{"COMBO en $0", dominio.TipoCombo, func(o *dominio.Oferta) { o.PrecioCentavos = 0 }, "El precio de la oferta tiene que ser mayor a $0."},
-		{"COMBO con un pesable", dominio.TipoCombo, func(o *dominio.Oferta) { o.Items[1].TipoProducto = dominio.TipoProductoPesable }, "Los productos por peso solo van en una venta cruzada."},
-		{"PRECIO con un pesable", dominio.TipoPrecio, func(o *dominio.Oferta) { o.Items[0].TipoProducto = dominio.TipoProductoPesable }, "Los productos por peso solo van en una venta cruzada."},
-		{"CANTIDAD con un pesable", dominio.TipoCantidad, func(o *dominio.Oferta) { o.Items[0].TipoProducto = dominio.TipoProductoPesable }, "Los productos por peso solo van en una venta cruzada."},
+		{"COMBO con un pesable", dominio.TipoCombo, func(o *dominio.Oferta) { o.Items[1].TipoProducto = dominio.TipoProductoPesable }, "Los productos por peso solo van en una oferta de precio o en una venta cruzada."},
+		{"CANTIDAD con un pesable", dominio.TipoCantidad, func(o *dominio.Oferta) { o.Items[0].TipoProducto = dominio.TipoProductoPesable }, "Los productos por peso solo van en una oferta de precio o en una venta cruzada."},
 
 		{"CRUZADA sin disparador", dominio.TipoCruzada, func(o *dominio.Oferta) { o.Items = o.Items[1:] }, "Una venta cruzada lleva al menos un disparador y un complemento."},
 		{"CRUZADA sin complemento", dominio.TipoCruzada, func(o *dominio.Oferta) { o.Items = o.Items[:1] }, "Una venta cruzada lleva al menos un disparador y un complemento."},

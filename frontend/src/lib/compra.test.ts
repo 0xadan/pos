@@ -276,6 +276,7 @@ describe('esLaMismaCompra (RF-65)', () => {
     numero: ' A-1 ',
     pedidoId: null,
     lineas: [linea(1, 1000, 2000), linea(2, 2000, 500)],
+    descuento: '',
     impuestos: impuestosPorDefecto(),
     pago: { estado: 'PAGADA' as const, vence: '' },
   }
@@ -302,13 +303,14 @@ describe('esLaMismaCompra (RF-65)', () => {
     expect(esLaMismaCompra({ ...borrador, numero: '  ' }, { ...compra, numeroComprobante: null })).toBe(true)
   })
 
-  it('RF-90: pedido_id va en el cuerpo (null sin pedido) y esLaMismaCompra compara el pedido', () => {
+  it('RF-90: pedido_id va en el cuerpo (null sin pedido) y esLaMismaCompra no lo mira: puede haber cambiado (CP-97)', () => {
     const conPedido = { ...borrador, pedidoId: 36 }
     expect(pedidoCompra({ ...conPedido, lineas: [{ ...borrador.lineas[0], modo: 'UNIDAD' }] })).toMatchObject({ ok: true, pedido: { pedido_id: 36 } })
     expect(esLaMismaCompra(conPedido, { ...compra, pedidoId: 36 })).toBe(true)
-    expect(esLaMismaCompra(conPedido, { ...compra, pedidoId: 37 })).toBe(false)
-    expect(esLaMismaCompra(conPedido, compra)).toBe(false)
-    expect(esLaMismaCompra(borrador, { ...compra, pedidoId: 36 })).toBe(false)
+    // Se guardó con el 36, se perdió la respuesta y después se la pasó a otro pedido: el servidor devuelve el de ahora.
+    expect(esLaMismaCompra(conPedido, { ...compra, pedidoId: 37 })).toBe(true)
+    expect(esLaMismaCompra(conPedido, compra)).toBe(true)
+    expect(esLaMismaCompra(borrador, { ...compra, pedidoId: 36 })).toBe(true)
   })
 
   it.each([

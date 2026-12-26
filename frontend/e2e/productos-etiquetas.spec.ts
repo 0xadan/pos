@@ -18,7 +18,7 @@
 // Contrato de pantalla que asume la spec (lo que falta, tanda D):
 //   - ModalProductoRapido («Crear producto ahora», role="dialog"): al abrir y al
 //     recibir una lectura consulta GET /api/catalogo/ean/{codigo}; si hay datos
-//     rellena solo Nombre y Marca vacíos y pasa el foco a «Costo (opcional)».
+//     rellena solo Nombre y Marca vacíos y pasa el foco a «Costo».
 //     Junto al dato completado va la fuente (T-DIS-22, ADR 0080): con el falso,
 //     «Nombre · Datos de prueba». No encontrado: nada cambia y el foco sigue en
 //     Nombre.
@@ -125,9 +125,9 @@ async function irAProductos(page: Page): Promise<void> {
 
 /** Lista → «+ Nuevo producto» (T-DIS-06: página #/productos/nuevo): el campo de código queda con foco. */
 async function nuevoProducto(page: Page): Promise<void> {
-  await page.getByRole('link', { name: '+ Nuevo producto' }).click()
-  await expect(page.getByRole('heading', { name: 'Nuevo producto', level: 2 })).toBeVisible()
-  await expect(page.getByLabel('Código de barras')).toBeFocused()
+  await page.getByRole('link', { name: 'Producto nuevo' }).click()
+  await expect(page.getByRole('heading', { name: 'Producto nuevo', level: 2 })).toBeVisible()
+  await expect(page.getByLabel('Código principal', { exact: true })).toBeFocused()
 }
 
 // CP-13 CP-38 RF-12 RN-15 @PC-1 HU-06: «Crear producto ahora» consulta el EAN
@@ -145,9 +145,9 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   await expect(modal.getByLabel('Nombre')).toHaveValue(NOMBRE_OFF)
   // T-DIS-04 carril A: sin campo Marca (la de Open Food Facts se guarda igual al crear).
   await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
-  await expect(modal.getByLabel('Costo (opcional)')).toBeFocused()
+  await expect(modal.getByLabel('Costo', { exact: true })).toBeFocused()
   // T-DIS-22: de dónde vino el dato; se va cuando el cajero lo cambia.
-  await expect(modal.getByTestId('ean-fuente-nombre')).toHaveText('Nombre · Datos de prueba')
+  await expect(modal.getByTestId('ean-fuente-nombre')).toHaveText('Datos de prueba')
   await expect(modal.getByTestId('ean-fuente-marca')).toHaveCount(0)
   // Precio a mano: el EAN no trae precio.
   await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('')
@@ -222,9 +222,9 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await nuevoProducto(page)
 
   await escanearConLector(page, EAN_ENCONTRADO)
-  await expect(page.getByLabel('Código de barras')).toHaveValue(EAN_ENCONTRADO)
+  await expect(page.getByLabel('Código principal', { exact: true })).toHaveValue(EAN_ENCONTRADO)
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(NOMBRE_OFF)
-  await expect(page.getByLabel('Marca', { exact: true })).toHaveValue(MARCA_OFF)
+  await expect(page.getByTestId('ficha-panel').getByLabel('Marca', { exact: true })).toHaveValue(MARCA_OFF)
   const costo = page.getByLabel('Costo', { exact: true })
   const precio = page.getByLabel('Precio de venta', { exact: true })
   await expect(precio).toBeFocused()
@@ -232,22 +232,19 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await expect(costo).toBeVisible()
 
   // T-DIS-22 (RF-12, ADR 0080): cada dato completado dice su fuente y la foto sugerida no se usa sola.
-  await expect(page.getByTestId('ean-fuente-nombre')).toHaveText('Nombre · Datos de prueba')
+  await expect(page.getByTestId('ean-fuente-nombre')).toContainText('Datos de prueba')
   await expect(page.getByTestId('ean-fuente-marca')).toHaveText('Marca · Datos de prueba')
-  // Lienzo 00f4: la foto sugerida se ve en la ventana de la foto, que abre la miniatura «Sugerida» de la cabecera.
-  await page.getByTestId('foto-abrir').click()
   const sugerida = page.getByTestId('foto-sugerida')
   await expect(sugerida).toBeVisible()
-  await expect(page.getByTestId('foto-vacia')).toBeVisible()
+  await expect(page.getByTestId('foto-miniatura')).toHaveCount(0) // no se usa sola
   await expect(page.getByTestId('foto-sugerida-miniatura')).toHaveAttribute('src', `/api/catalogo/ean/${EAN_ENCONTRADO}/foto-sugerida`)
   await expect.poll(() => page.getByTestId('foto-sugerida-miniatura').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
   await page.getByTestId('foto-usar-sugerida').click()
   await expect(sugerida).toHaveCount(0)
   await expect(page.getByTestId('foto-miniatura')).toHaveAttribute('src', `/api/catalogo/ean/${EAN_ENCONTRADO}/foto-sugerida`)
   await expect(page.getByTestId('foto-atribucion')).toContainText('Datos de prueba')
-  await page.getByTestId('modal-foto-producto').getByRole('button', { name: 'Cerrar', exact: true }).click()
   // Editar la marca saca su indicador; el del nombre sigue.
-  await page.getByLabel('Marca', { exact: true }).fill('Otra marca')
+  await page.getByTestId('ficha-panel').getByLabel('Marca', { exact: true }).fill('Otra marca')
   await expect(page.getByTestId('ean-fuente-marca')).toHaveCount(0)
   await expect(page.getByTestId('ean-fuente-nombre')).toBeVisible()
 
@@ -278,13 +275,13 @@ test('productos: EAN sin conexión → aviso, campos vacíos y se guarda igual',
   await nuevoProducto(page)
 
   await escanearConLector(page, EAN_SIN_CONEXION)
-  await expect(page.getByLabel('Código de barras')).toHaveValue(EAN_SIN_CONEXION)
+  await expect(page.getByLabel('Código principal', { exact: true })).toHaveValue(EAN_SIN_CONEXION)
   await expect(page.getByText(AVISO_SIN_CONEXION)).toBeVisible()
   await expect(page.getByTestId('ean-fuentes')).toHaveCount(0)
   await expect(page.getByTestId('foto-sugerida')).toHaveCount(0)
   const nombre = page.getByLabel('Nombre', { exact: true })
   await expect(nombre).toHaveValue('')
-  await expect(page.getByLabel('Marca', { exact: true })).toHaveValue('')
+  await expect(page.getByTestId('ficha-panel').getByLabel('Marca', { exact: true })).toHaveValue('')
   await expect(nombre).toBeFocused()
 
   await nombre.fill('Producto sin datos E2E')
@@ -312,16 +309,15 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   expect(await precioAPI(page, idGaseosa)).toBe(125_000)
 
   await irAProductos(page)
-  await page.getByTestId('productos-mas').click()
-  await page.getByRole('menuitem', { name: /Aumento masivo/ }).click()
-  await expect(page.getByRole('heading', { name: 'Aumento masivo', level: 1 })).toBeVisible()
+  await page.getByTestId('pestana-aumento').click()
+  await expect(page.getByTestId('pestana-aumento')).toHaveAttribute('aria-current', 'page')
   await page.locator('#aum-categoria').selectOption({ label: 'Bebidas' })
-  await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Porcentaje (%)' }).click()
-  await page.getByLabel('Aumento (%)').fill('10')
-  await page.getByRole('button', { name: 'Ver vista previa' }).click()
+  await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Porcentaje' }).click()
+  await page.getByLabel('Aumento', { exact: true }).fill('10')
+  await page.getByRole('button', { name: 'Ver cómo quedan' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Así quedan' })).toBeVisible()
-  await expect(page.getByTestId('barra-aumento')).toContainText('2 productos cambian de precio')
+  await expect(page.getByTestId('tabla-aumento')).toBeVisible()
+  await expect(page.getByTestId('barra-aumento')).toContainText('Todavía no se cambió nada')
   const filaAgua = page.getByRole('row').filter({ hasText: AGUA.nombre })
   await expect(filaAgua).toContainText('$1.000')
   await expect(filaAgua).toContainText('$1.100')
@@ -332,7 +328,7 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
 
   // T-DIS-06: la confirmación es un modal (antes, confirm() del navegador).
   await page.getByTestId('aumento-aplicar').click()
-  await page.getByRole('dialog', { name: 'Aplicar aumento' }).getByRole('button', { name: 'Aplicar aumento' }).click()
+  await page.getByRole('dialog', { name: '¿Aplicar el aumento?' }).getByRole('button', { name: /^Aplicar a los / }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Listo: 2 precios actualizados.' })).toBeVisible()
   expect(await precioAPI(page, idAgua)).toBe(110_000)
   expect(await precioAPI(page, idGaseosa)).toBe(137_500)
@@ -343,22 +339,22 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   const filaLista = page.getByTestId('producto-fila').filter({ hasText: AGUA.nombre })
   await expect(filaLista).toContainText('$1.100')
   await filaLista.click()
-  await page.getByTestId('abrir-historial').click()
-  const filaHist = page.getByTestId('historial-fila').filter({ hasText: 'Aumento' })
+  await page.getByTestId('historial-todo').click()
+  const filaHist = page.getByTestId('modal-historial').getByTestId('historial-fila').filter({ hasText: 'Aumento' })
   await expect(filaHist).toHaveCount(1)
-  await expect(filaHist).toContainText('$1.000 → $1.100')
+  await expect(filaHist).toContainText('$1.100')
+  await expect(filaHist).toContainText('+10,0 %')
   await page.keyboard.press('Escape')
 
   // Cola («Etiquetas · N», T-DIS-06): las dos de Bebidas con el precio anterior tachado y el nuevo; la Soda no.
-  await page.getByTestId('productos-mas').click()
-  await page.getByTestId('boton-etiquetas').click()
+  await page.getByRole('link', { name: 'Etiquetas', exact: true }).click()
   await expect(page).toHaveURL(/#\/etiquetas$/)
   const lista = page.getByTestId('etiquetas-lista')
-  await expect(lista.getByTestId('etiqueta-pendiente').filter({ hasText: AGUA.nombre })).toContainText(/antes \$1\.000.*\$1\.100/)
-  await expect(lista.getByTestId('etiqueta-pendiente').filter({ hasText: GASEOSA.nombre })).toContainText(/antes \$1\.250.*\$1\.375/)
-  // La Soda no entró en el aumento: si tiene etiqueta es la de su alta («Producto nuevo»), sin precio anterior ni motivo «Aumento».
+  await expect(lista.getByTestId('etiqueta-pendiente').filter({ hasText: AGUA.nombre })).toContainText(/\$1\.000 → \$1\.100/)
+  await expect(lista.getByTestId('etiqueta-pendiente').filter({ hasText: GASEOSA.nombre })).toContainText(/\$1\.250 → \$1\.375/)
+  // La Soda no entró en el aumento: si tiene etiqueta es la de su alta («Producto nuevo»), sin precio anterior ni motivo «Cambió el precio».
   const soda = lista.getByTestId('etiqueta-pendiente').filter({ hasText: SODA.nombre })
-  await expect(soda.filter({ hasText: 'Aumento' })).toHaveCount(0)
+  await expect(soda.filter({ hasText: 'Cambió el precio' })).toHaveCount(0)
   await expect(soda.filter({ hasText: /\$1\.375|\$1\.100/ })).toHaveCount(0)
   expect((await etiquetasPendientesAPI(page)).filter((e) => e.nombre === SODA.nombre).length).toBeLessThanOrEqual(1)
 })
@@ -386,13 +382,12 @@ test('caja: con el cobro abierto Alt+E no navega a las etiquetas', async ({ page
   await limpiarTicketSiExiste(page)
 })
 
-// RF-13 (plan T-PC1-20, Frontend; T-DIS-15): el botón «Gestión» de la caja entra directo. Lienzo 64be: el Dueño, sin última
-// pantalla guardada, entra por «Hoy» (#/hoy); el Cajero sigue entrando por Productos.
-test('caja: el botón Gestión lleva a #/hoy y se vuelve a la caja', async ({ page }) => {
+// RF-13 (plan T-PC1-20, Frontend; T-CERO-01): desde la caja se navega por el menú lateral.
+test('caja: «Hoy» del menú lateral lleva a #/hoy y se vuelve a la caja', async ({ page }) => {
   await abrirEmparejada(page)
-  await page.getByRole('button', { name: 'Gestión' }).click()
+  await page.getByRole('link', { name: 'Hoy', exact: true }).click()
   await expect(page).toHaveURL(/#\/hoy$/)
   await expect(page.getByRole('heading', { name: 'Hoy', level: 1 })).toBeVisible()
-  await page.getByRole('link', { name: 'Ir a la caja' }).click()
+  await page.getByTestId('volver-a-la-caja').click()
   await expect(tituloCaja(page)).toBeVisible()
 })

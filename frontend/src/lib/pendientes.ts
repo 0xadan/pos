@@ -5,9 +5,7 @@ import { formatearPantalla } from './dinero'
 import type {
   AccionPendiente,
   ComprobantePendiente,
-  EventoPendiente,
   LadoComprobante,
-  MotivoComprobante,
   MotivoEvento,
   Pendientes,
   ReceptorCompleto,
@@ -18,40 +16,12 @@ import type {
 export const MOTIVO_MAX = 200
 export const TIPO_NOTA_CREDITO_C = 13
 export const AVISO_MOTIVO = 'No pongas el DNI ni el CUIT en el motivo.'
-export const DESCRIPCION_PENDIENTES =
-  'Facturas de pagos digitales que ARCA todavía no aprobó. La venta ya está cobrada: falta el comprobante. Si está vacía, está todo bien.'
-/** Bajada de «Facturas pendientes» (lienzo 00f4, CobroPendientes). */
-export const SUBTITULO_PENDIENTES = 'Facturas que ARCA todavía no aprobó. Cada una dice qué pasó y qué hacer.'
 export const AVISO_PUNTO_VENTA = 'Antes de cambiar el punto de venta, resolvé la facturación pendiente.'
-
-const MOTIVOS: Record<MotivoComprobante, string> = {
-  MAS_DE_24H: 'Sin CAE hace más de 24 horas',
-  RECHAZADO: 'Rechazado por ARCA',
-  SERIE_TRABADA: 'Serie trabada',
-  DETENIDA: 'Detenida al restaurar un backup',
-  VENCIDO: 'Vencido: pasaron más de 5 días',
-  EN_TRAMITE: 'En trámite',
-}
-
-const EVENTOS: Record<MotivoEvento, string> = {
-  SIN_PUNTO_VENTA: 'Falta el punto de venta del CUIT',
-  ELEGIR_TRANSFERENCIA: 'Falta elegir la transferencia',
-  ERROR: 'Falló y no se reintenta solo',
-  EN_ESPERA: 'En espera',
-}
 
 const RESULTADOS: Record<ResultadoDestrabeTipo, string> = {
   FACTURADO: 'ARCA ya lo tenía: quedó facturado.',
   REENCOLADO: 'Se vuelve a enviar a ARCA.',
   LIBERADO: 'Se liberó el número. Ahora lo podés reenviar o descartar.',
-}
-
-export function textoMotivo(m: MotivoComprobante): string {
-  return MOTIVOS[m] ?? 'Pendiente'
-}
-
-export function textoEvento(m: MotivoEvento): string {
-  return EVENTOS[m] ?? 'Pendiente'
 }
 
 export function textoResultadoDestrabe(r: ResultadoDestrabeTipo): string {
@@ -129,19 +99,20 @@ function nombreDoc(tipo: number): string {
 }
 
 /** Comparación ARCA / propio, una fila por dato, con marca de lo que difiere (ya enmascarados los documentos). */
-export function filasConflicto(arca: LadoComprobante, propio: LadoComprobante): FilaConflicto[] {
+export function filasConflicto(arca: LadoComprobante, propio: LadoComprobante, puntoVenta?: number): FilaConflicto[] {
   const fila = (etiqueta: string, a: string, p: string): FilaConflicto => ({ etiqueta, arca: a, propio: p, difiere: a !== p })
+  const numero = (n: number): string => (puntoVenta === undefined ? String(n) : numeroComprobante(puntoVenta, n))
   return [
-    fila('Número', String(arca.numero), String(propio.numero)),
+    fila('Número', numero(arca.numero), numero(propio.numero)),
+    fila('Importe', formatearPantalla(arca.montoCentavos), formatearPantalla(propio.montoCentavos)),
     fila('Fecha', fechaAR(arca.fechaCbte), fechaAR(propio.fechaCbte)),
-    fila('Monto', formatearPantalla(arca.montoCentavos), formatearPantalla(propio.montoCentavos)),
-    fila('Documento', `${nombreDoc(arca.docTipo)} ${arca.docNroEnmascarado}`, `${nombreDoc(propio.docTipo)} ${propio.docNroEnmascarado}`),
+    fila('Cliente', `${nombreDoc(arca.docTipo)} ${arca.docNroEnmascarado}`, `${nombreDoc(propio.docTipo)} ${propio.docNroEnmascarado}`),
   ]
 }
 
 /** Condiciones frente al IVA del receptor que ofrece el reenvío (ARCA); el backend valida igual. */
 export const CONDICIONES_IVA: ReadonlyArray<{ id: number; descripcion: string }> = [
-  { id: 5, descripcion: 'Consumidor Final' },
+  { id: 5, descripcion: 'Consumidor final' },
   { id: 1, descripcion: 'IVA Responsable Inscripto' },
   { id: 4, descripcion: 'IVA Sujeto Exento' },
   { id: 6, descripcion: 'Responsable Monotributo' },
@@ -161,89 +132,19 @@ export function numeroComprobante(puntoVenta: number, numero: number | null): st
   return `${String(puntoVenta).padStart(4, '0')}-${String(numero).padStart(8, '0')}`
 }
 
-// ── T-DIS-06 carril D: tarjetas como el lienzo FacturacionPendiente y el boceto PendienteEventos ──
-
-export type EstadoTarjetaPendiente = 'aviso' | 'error' | 'info'
-
-export interface PresentacionPendiente {
-  estado: EstadoTarjetaPendiente
-  /** Símbolo del círculo de 40 px: «!», «✕», «…» (nunca solo el color). */
-  simbolo: string
-  titulo: string
-  /** Frase en lenguaje llano, del color del estado (lienzo 9.5). */
-  frase: string
-}
-
-const SIMBOLO: Record<EstadoTarjetaPendiente, string> = { aviso: '!', error: '✕', info: '…' }
-
-function presentacion(estado: EstadoTarjetaPendiente, titulo: string, frase: string): PresentacionPendiente {
-  return { estado, simbolo: SIMBOLO[estado], titulo, frase }
+/** «1.281»: el número de venta como lo escribe la lámina. */
+export function numeroDeVenta(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+$)/g, '.')
 }
 
 /** «Factura C · $8.300 · venta 79» (cabecera del reenvío). */
 export function resumenComprobante(c: Pick<ComprobantePendiente, 'tipoCbte' | 'montoCentavos' | 'ventaId'>): string {
   const partes = [nombreTipoCbte(c.tipoCbte), formatearPantalla(c.montoCentavos)]
-  if (c.ventaId !== null) partes.push(`venta ${c.ventaId}`)
+  if (c.ventaId !== null) partes.push(`venta ${numeroDeVenta(c.ventaId)}`)
   return partes.join(' · ')
 }
 
-/** «Factura C · $6.100 · venta 84 · hace 3 h». */
-export function tituloComprobante(c: Pick<ComprobantePendiente, 'tipoCbte' | 'montoCentavos' | 'ventaId' | 'creado'>, ahora: Date): string {
-  const hace = antiguedad(c.creado, ahora)
-  return hace === '' ? resumenComprobante(c) : `${resumenComprobante(c)} · ${hace}`
-}
-
-/** Círculo, título y frase de un comprobante pendiente según su motivo (7.4, ADR 0045). */
-export function presentarComprobante(c: ComprobantePendiente, ahora: Date): PresentacionPendiente {
-  const titulo = tituloComprobante(c, ahora)
-  const solo = c.reintentable === true
-  switch (c.motivo) {
-    case 'RECHAZADO': {
-      const m = c.rechazo[0]?.mensaje?.trim()
-      const corregir = puedeEditarReceptor(c) ? ' Corregilo y volvé a mandarla.' : ''
-      const hasta = c.limiteFecha ? ` Tenés hasta el ${c.limiteFecha.split('-').reverse().slice(0, 2).join('/')}.` : ''
-      return presentacion('error', titulo, `${m ? `ARCA la rechazó: ${m.replace(/\.$/, '')}.` : 'ARCA la rechazó.'}${corregir}${hasta}`)
-    }
-    case 'SERIE_TRABADA':
-      return presentacion('error', titulo, 'Quedó trabada y no se vuelve a intentar sola. Tocá «Destrabar» para que se mande de nuevo.')
-    case 'DETENIDA': // ADR 0083: se restauró un backup y pudo haber salido después
-      return presentacion('aviso', titulo, 'Quedó detenida al restaurar un backup: puede que ya haya salido. Buscala en ARCA y, si no está, tocá «Destrabar».')
-    case 'VENCIDO':
-      return presentacion('error', titulo, 'Vencido: pasaron más de 5 días.')
-    case 'MAS_DE_24H':
-      return presentacion('aviso', titulo, solo ? 'ARCA tarda más de un día en aprobarla. Se vuelve a intentar sola; no tenés que hacer nada.' : 'Sin CAE hace más de 24 horas.')
-    default:
-      if (solo && c.intentos > 0) return presentacion('aviso', titulo, 'Reintentando: ARCA no respondió. Se vuelve a probar sola.')
-      return presentacion('info', titulo, 'Mandada. Esperando que ARCA la apruebe.')
-  }
-}
-
-const ESTADO_EVENTO: Record<MotivoEvento, EstadoTarjetaPendiente> = { ERROR: 'error', SIN_PUNTO_VENTA: 'aviso', ELEGIR_TRANSFERENCIA: 'aviso', EN_ESPERA: 'info' }
-
-export function presentarEvento(e: Pick<EventoPendiente, 'motivo'>): Omit<PresentacionPendiente, 'frase'> {
-  const estado = ESTADO_EVENTO[e.motivo] ?? 'info'
-  return { estado, simbolo: SIMBOLO[estado], titulo: textoEvento(e.motivo) }
-}
-
-function nombreDocReceptor(tipo: number): string {
-  return tipo === 80 ? 'CUIT' : tipo === 86 ? 'CUIL' : 'DNI'
-}
-
-/** Tercera línea (boceto PendienteEventos): número, CUIT, punto de venta, intentos y cliente enmascarado. */
-export function datosComprobante(c: ComprobantePendiente): string {
-  const partes: string[] = []
-  if (c.numero !== null) partes.push(`N° ${numeroComprobante(c.puntoVenta, c.numero)}`)
-  partes.push(`CUIT ${c.cuit}`, `Punto de venta ${c.puntoVenta}`, `Intentos: ${c.intentos}`)
-  partes.push(`Cliente: ${nombreDocReceptor(c.receptor.docTipo)} ${c.receptor.docNroEnmascarado}`)
-  return partes.join(' · ')
-}
-
-/** «Ver detalle» (lienzo 00f4): siempre, porque ahí van el número, el CUIT, el punto de venta, los intentos y el cliente. */
-export function tieneDetalle(_c: ComprobantePendiente): boolean {
-  return true
-}
-
-/** Primario de la tarjeta (el candado ya dice que pide PIN): «Corregir y reenviar» (en la nota de crédito el cliente no se corrige). */
+/** Primario de la fila: en la nota de crédito el cliente no se corrige. */
 export function textoReenviar(c: ComprobantePendiente): string {
   return puedeEditarReceptor(c) ? 'Corregir y reenviar' : 'Reenviar'
 }
@@ -261,4 +162,113 @@ export function textoResultadoReintento(r: ResultadoReintento): string {
   return r === 'ADELANTADO'
     ? 'Listo: se vuelve a mandar a ARCA apenas se pueda.'
     : 'Se está probando o se probó hace un momento. Sigue probando sola.'
+}
+
+// ── T-CERO-08: tablas de «Facturas» (láminas I-Facturas-*) ──
+
+const DIA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
+const HORA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** «12/12» (hora de Argentina). */
+export function diaCorto(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : DIA.format(d)
+}
+
+/** «hoy 16:40» o «21/12 11:03». */
+export function cuandoFue(iso: string, ahora: Date): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const dia = DIA.format(d)
+  return `${dia === DIA.format(ahora) ? 'hoy' : dia} ${HORA.format(d)}`
+}
+
+/** «Venta 84 · hoy 16:40», «Devolución · venta 70 · 12/12 10:00», «Cobro recibido · …». */
+export function porQueSeHizo(c: Pick<ComprobantePendiente, 'tipoCbte' | 'ventaId' | 'pagoId' | 'creado'>, ahora: Date): string {
+  const partes: string[] = []
+  if (c.tipoCbte === TIPO_NOTA_CREDITO_C) partes.push('Devolución', ...(c.ventaId !== null ? [`venta ${numeroDeVenta(c.ventaId)}`] : []))
+  else if (c.ventaId !== null) partes.push(`Venta ${numeroDeVenta(c.ventaId)}`)
+  else partes.push(c.pagoId !== null ? 'Cobro de cuenta' : 'Cobro recibido')
+  // De otro día, solo la fecha (como la lámina).
+  const cuando = cuandoFue(c.creado, ahora)
+  if (cuando !== '') partes.push(cuando.startsWith('hoy') ? cuando : diaCorto(c.creado))
+  return partes.join(' · ')
+}
+
+export interface QuePasa {
+  tono: 'error' | 'atencion' | 'apagado'
+  icono: 'atencion' | 'reloj' | 'prohibido'
+  texto: string
+}
+
+/** Estado de un comprobante sin terminar, con ícono y palabra (7.4, ADR 0045). El reloj es solo para lo que espera. */
+export function quePasa(c: ComprobantePendiente): QuePasa {
+  switch (c.motivo) {
+    case 'RECHAZADO': {
+      const m = c.rechazo[0]?.mensaje?.trim().replace(/\.$/, '')
+      return { tono: 'error', icono: 'atencion', texto: m ? `Rechazada: ${m}` : 'Rechazada por ARCA' }
+    }
+    case 'ESPERA_ANTERIOR':
+      return { tono: 'atencion', icono: 'atencion', texto: 'Trabada: espera a la anterior' }
+    case 'SERIE_TRABADA':
+      return { tono: 'atencion', icono: 'atencion', texto: 'Trabada: no se vuelve a intentar sola' }
+    case 'DETENIDA': // ADR 0083: se restauró un backup y pudo haber salido después
+      return { tono: 'atencion', icono: 'atencion', texto: 'Detenida al restaurar un backup' }
+    case 'VENCIDO': {
+      const hasta = c.limiteFecha ? ` ${c.limiteFecha.split('-').reverse().slice(0, 2).join('/')}` : ''
+      return { tono: 'error', icono: 'atencion', texto: `Vencido${hasta}` }
+    }
+    case 'MAS_DE_24H':
+      return { tono: 'atencion', icono: 'atencion', texto: 'Lleva más de 24 horas sin salir' }
+    default:
+      return c.reintentable === true && c.intentos > 0
+        ? { tono: 'apagado', icono: 'reloj', texto: 'Reintentando: ARCA no respondió' }
+        : { tono: 'apagado', icono: 'reloj', texto: 'En trámite: esperando a ARCA' }
+  }
+}
+
+export type AccionFila = 'reenviar' | 'reintentar' | 'destrabar' | 'ver'
+
+/** El botón del renglón: corregir, reintentar o destrabar, en ese orden; si no hay ninguno, «Ver por qué». */
+export function accionDeFila(c: ComprobantePendiente): AccionFila {
+  const visibles = accionesVisibles(c)
+  if (visibles.includes('reenviar')) return 'reenviar'
+  if (puedeReintentar(c)) return 'reintentar'
+  return visibles.includes('destrabar') ? 'destrabar' : 'ver'
+}
+
+/** Por qué una venta todavía no tiene factura (sin comprobante: evento del outbox u omitida). */
+export function porQueSinFactura(motivo: MotivoEvento | 'OMITIDA'): QuePasa {
+  switch (motivo) {
+    case 'SIN_PUNTO_VENTA':
+      return { tono: 'atencion', icono: 'atencion', texto: 'El negocio no tiene punto de venta cargado' }
+    case 'ELEGIR_TRANSFERENCIA':
+      return { tono: 'atencion', icono: 'atencion', texto: 'Falta elegir el cobro' }
+    case 'ERROR':
+      return { tono: 'error', icono: 'atencion', texto: 'Falló y no se reintenta solo' }
+    case 'EN_ESPERA':
+      return { tono: 'apagado', icono: 'reloj', texto: 'En espera' }
+    default:
+      return { tono: 'atencion', icono: 'atencion', texto: 'Faltan los datos del cliente' }
+  }
+}
+
+export function nombreDocReceptor(tipo: number): string {
+  return tipo === 80 ? 'CUIT' : tipo === 86 ? 'CUIL' : 'DNI'
+}
+
+export function textoCondicion(id: number): string {
+  return opcionesCondicion(id).find((o) => o.id === id)?.descripcion ?? `Condición ${id}`
+}
+
+/** «Copiar los datos» (para el contador): solo lo que ya se ve, con el código de ARCA y el documento enmascarado. */
+export function datosParaCopiar(c: ComprobantePendiente, negocio: string): string {
+  const lineas = [
+    `${nombreTipoCbte(c.tipoCbte)} · ${formatearPantalla(c.montoCentavos)}${c.ventaId !== null ? ` · venta ${c.ventaId}` : ''}`,
+    `${negocio} · CUIT ${c.cuit} · Punto de venta ${c.puntoVenta} · número ${numeroComprobante(c.puntoVenta, c.numero)}`,
+    `Cliente: ${nombreDocReceptor(c.receptor.docTipo)} ${c.receptor.docNroEnmascarado} · ${textoCondicion(c.receptor.condicionIva)}`,
+    `Qué pasa: ${quePasa(c).texto} · Intentos: ${c.intentos}`,
+    ...c.rechazo.map((r) => `ARCA (${r.codigo}): ${r.mensaje}`),
+  ]
+  return lineas.join('\n')
 }

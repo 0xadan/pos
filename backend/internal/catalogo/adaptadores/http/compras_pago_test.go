@@ -345,7 +345,8 @@ func TestHTTP_Reposicion_Stock_RF18(t *testing.T) {
 		switch num(t, it, "producto_id") {
 		case aceite:
 			vistos++
-			if num(t, it, "stock_milesimas") != 10000 || num(t, it, "stock_aviso_milesimas") != 4000 {
+			// Sin «Avisar con» no hay límite de aviso (T-NUE-39).
+			if num(t, it, "stock_milesimas") != 10000 || it["stock_aviso_milesimas"] != nil {
 				t.Errorf("aceite = %v", it)
 			}
 		case arroz:
@@ -366,4 +367,32 @@ func TestHTTP_Reposicion_Stock_RF18(t *testing.T) {
 			t.Errorf("con el global apagado = %v", x)
 		}
 	}
+}
+
+// RF-18, RF-66 (T-NUE-39): lo sugerido va en packs enteros y el rubro del proveedor se guarda y se conserva.
+func TestHTTP_Reposicion_PacksYRubro(t *testing.T) {
+	a := nuevaAPI(t, true)
+	prov := id(t, a.pedir("POST", "/api/proveedores", conRubro(proveedor(map[string]any{"nombre": "Sur"}), "Fiambres")).quiere(t, 201).objeto(t))
+	ruta := fmt.Sprintf("/api/proveedores/%d", prov)
+	if m := a.pedir("PUT", ruta, proveedor(map[string]any{"nombre": "Sur"})).quiere(t, 200).objeto(t); m["rubro"] != "Fiambres" {
+		t.Errorf("sin el campo se conserva: %v", m)
+	}
+	if m := a.pedir("PUT", ruta, conRubro(proveedor(map[string]any{"nombre": "Sur"}), nil)).quiere(t, 200).objeto(t); m["rubro"] != nil {
+		t.Errorf("null lo borra: %v", m)
+	}
+	coca := a.altaProducto("Coca", prov, 50000)
+	a.pedir("POST", "/api/compras", compra("p-1", prov, nil, lineaPack(coca, 2, 6, 300000))).quiere(t, 201)
+	a.vender(coca, 7000, 1, inicio)
+	rep := a.pedir("GET", "/api/reposicion", nil).quiere(t, 200).objeto(t)
+	it := rep["grupos"].([]any)[0].(map[string]any)["items"].([]any)[0].(map[string]any)
+	pack := num(t, it, "unidades_por_pack")
+	// 7 vendidas con pack de 6: 2 packs.
+	if pack != 6 || num(t, it, "cantidad_sugerida_milesimas") != 12000 {
+		t.Errorf("renglón = %v", it)
+	}
+}
+
+func conRubro(m map[string]any, rubro any) map[string]any {
+	m["rubro"] = rubro
+	return m
 }

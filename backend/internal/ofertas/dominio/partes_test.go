@@ -10,6 +10,7 @@
 package dominio_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -396,9 +397,9 @@ func TestModelosPorTipo(t *testing.T) {
 		solo80, tira, a4 []string
 		soloHoy          bool
 	}{
-		{"PRECIO con ahorro", precio(80000, 100000), ochenta(todos...), []string{"verduleria"}, []string{"precio", "porcentaje"}, false},
-		{"PRECIO sin ahorro: se apagan los que lo necesitan", precio(100000, 100000), ochenta(), []string{"verduleria"}, []string{"precio"}, false},
-		{"PRECIO con ahorro menor a 1 %", precio(995000, 1000000), ochenta(), []string{"verduleria"}, []string{"precio"}, false},
+		{"PRECIO con ahorro", precio(80000, 100000), ochenta(todos...), []string{"estante", "verduleria"}, []string{"precio", "porcentaje"}, false},
+		{"PRECIO sin ahorro: se apagan los que lo necesitan", precio(100000, 100000), ochenta(), []string{"estante", "verduleria"}, []string{"precio"}, false},
+		{"PRECIO con ahorro menor a 1 %", precio(995000, 1000000), ochenta(), []string{"estante", "verduleria"}, []string{"precio"}, false},
 		{"CANTIDAD 3 x $2.500 sobre $1.000: sin dos_por_uno", cant(3, 250000, 100000), ochenta(todos...), []string{}, []string{"precio", "porcentaje"}, false},
 		{"CANTIDAD 2 x precio normal: dos por uno", cant(2, 100000, 100000), ochenta(todos...), []string{"dos_por_uno"}, []string{"precio", "porcentaje", "dos_por_uno"}, false},
 		{"CANTIDAD 2 x un centavo menos que el normal: no es dos por uno", cant(2, 99999, 100000), ochenta(todos...), []string{}, []string{"precio", "porcentaje"}, false},
@@ -427,6 +428,12 @@ func TestModelosPorTipo(t *testing.T) {
 			}
 		})
 	}
+	// RF-16 (propuesta 0134): la tira de almacén va primera; «Verdulería» queda para elegirla.
+	t.Run("PRECIO: estante es la primera tira", func(t *testing.T) {
+		if m := armar(t, entrada(t, precio(80000, 100000))).Modelos; !slices.Equal(m.Tira, []string{"estante", "verduleria"}) {
+			t.Errorf("tira = %v; quiero estante y verduleria, en ese orden", m.Tira)
+		}
+	})
 	t.Run("solo_hoy y pesable en A4", func(t *testing.T) {
 		o := precio(80000, 100000)
 		e := entrada(t, o)
@@ -465,5 +472,30 @@ func TestPartesCartel_TopesSinDesborde(t *testing.T) {
 	conContenido.Items = []dominio.ItemOferta{it}
 	if _, err := dominio.ArmarPartes(entrada(t, conContenido)); err != nil {
 		t.Errorf("en el tope (100.000 × 1.000.000 ml) arma sin error: %v", err)
+	}
+}
+
+// RF-14 RF-16 (I55): la vigencia lleva los días elegidos para que el cartel «De la semana» marque solo esos,
+// y limitar los días cambia la versión.
+func TestPartesCartel_DiasElegidos(t *testing.T) {
+	o := dominio.Oferta{Tipo: dominio.TipoPrecio, PrecioCentavos: 100000, Items: []dominio.ItemOferta{itemP(1, "Yerba", 150000, 1000)}}
+	todos := armar(t, entrada(t, o))
+	o.DiasSemana = 1 << 4 // viernes
+	viernes := armar(t, entrada(t, o))
+	for _, c := range []struct {
+		nombre string
+		p      dominio.PartesCartel
+		quiero string
+	}{{"todos", todos, `[]`}, {"viernes", viernes, `[5]`}} {
+		b, err := json.Marshal(c.p.Vigencia)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), `"dias_semana":`+c.quiero) {
+			t.Errorf("%s: vigencia %s; quiero dias_semana %s", c.nombre, b, c.quiero)
+		}
+	}
+	if todos.Version == viernes.Version {
+		t.Error("limitar los días tiene que cambiar la versión")
 	}
 }

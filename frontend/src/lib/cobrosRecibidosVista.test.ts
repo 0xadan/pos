@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { CobroRecibido } from './cobrosRecibidos'
 import {
   accionFacturacionGlobal,
+  avisoNcCobro,
   cobroPedido,
+  categoriaCobro,
   contarARevisar,
-  fechaCortaBA,
+  cuandoCobro,
   filtrarCobrosVista,
-  insigniaCobro,
-  lineaOperacion,
   opcionesFiltroEstado,
+  sumarMontos,
   textoCambioParcial,
 } from './cobrosRecibidosVista'
 
@@ -31,73 +32,62 @@ function cobro(p: Partial<CobroRecibido> = {}): CobroRecibido {
 }
 
 describe('opcionesFiltroEstado', () => {
-  it('Para revisar, Para facturar, Facturado, No es venta; Todos va al final', () => {
-    expect(opcionesFiltroEstado().map((o) => o.texto)).toEqual(['Para revisar', 'Para facturar', 'Facturado', 'No es venta', 'Todos'])
-    expect(opcionesFiltroEstado().map((o) => o.id)).toEqual(['ARevisar', 'AFacturar', 'Recibido', 'NoEsVenta', 'todos'])
+  it('Todos, Para revisar, Facturados, No es venta', () => {
+    expect(opcionesFiltroEstado().map((o) => o.nombre)).toEqual(['Todos', 'Para revisar', 'Facturados', 'No es venta'])
+  })
+})
+
+describe('categoriaCobro', () => {
+  const cbte = { id: 5, numero: 46, montoCentavos: 1_500_000, cobroRecibidoId: 1 }
+  it('para revisar lo que espera una decisión; facturado lo que tiene venta o CAE', () => {
+    expect(categoriaCobro(cobro({ estado: 'ARevisar' }))).toBe('revisar')
+    expect(categoriaCobro(cobro({ estado: 'Recibido' }))).toBe('revisar')
+    expect(categoriaCobro(cobro({ estado: 'Recibido', pagoId: 3 }))).toBe('facturados')
+    expect(categoriaCobro(cobro({ estado: 'NoEsVenta' }))).toBe('no_venta')
+    expect(categoriaCobro(cobro({ estado: 'AFacturar', comprobante: { ...cbte, estado: 'FacturadaCAE' } }))).toBe('facturados')
+    expect(categoriaCobro(cobro({ estado: 'AFacturar', comprobante: { ...cbte, estado: 'PendienteCAE' } }))).toBe('en_tramite')
   })
 })
 
 describe('filtrarCobrosVista y contarARevisar', () => {
   const lista = [
     cobro({ id: 1, estado: 'ARevisar' }),
-    cobro({ id: 2, estado: 'AFacturar' }),
+    cobro({ id: 2, estado: 'NoEsVenta' }),
     cobro({ id: 3, estado: 'ARevisar', cuentaCobroId: 8 }),
     cobro({ id: 4, estado: 'Recibido', cuentaCobroId: 9 }),
   ]
   it('solo las cuentas que se consultan, por cuenta y por estado', () => {
     expect(filtrarCobrosVista(lista, { cuentas: [7, 8], cuenta: null, estado: 'todos' }).map((c) => c.id)).toEqual([1, 2, 3])
     expect(filtrarCobrosVista(lista, { cuentas: [7, 8], cuenta: 7, estado: 'todos' }).map((c) => c.id)).toEqual([1, 2])
-    expect(filtrarCobrosVista(lista, { cuentas: [7, 8], cuenta: null, estado: 'ARevisar' }).map((c) => c.id)).toEqual([1, 3])
+    expect(filtrarCobrosVista(lista, { cuentas: [7, 8], cuenta: null, estado: 'revisar' }).map((c) => c.id)).toEqual([1, 3])
+  })
+  it('por importe u operación', () => {
+    const f = { cuentas: [7], cuenta: null, estado: 'todos' as const }
+    expect(filtrarCobrosVista(lista, { ...f, busqueda: '$8.300' })).toHaveLength(2)
+    expect(filtrarCobrosVista(lista, { ...f, busqueda: '9004' })).toHaveLength(2)
+    expect(filtrarCobrosVista(lista, { ...f, busqueda: '999999' })).toHaveLength(0)
+  })
+  it('«Hoy y ayer» no esconde lo que hay que revisar', () => {
+    const viejos = [cobro({ id: 1, estado: 'ARevisar', fechaPago: '2026-12-01T15:00:00Z' }), cobro({ id: 2, estado: 'NoEsVenta', fechaPago: '2026-12-01T15:00:00Z' })]
+    const r = filtrarCobrosVista(viejos, { cuentas: [7], cuenta: null, estado: 'todos', periodo: 'recientes', ahora: new Date('2026-12-14T20:00:00Z') })
+    expect(r.map((c) => c.id)).toEqual([1])
   })
   it('el contador de A revisar respeta la cuenta elegida', () => {
     expect(contarARevisar(lista, { cuentas: [7, 8], cuenta: null })).toBe(2)
     expect(contarARevisar(lista, { cuentas: [7, 8], cuenta: 8 })).toBe(1)
+    expect(sumarMontos(lista.slice(0, 2))).toBe(1_660_000)
   })
 })
 
-describe('fechaCortaBA', () => {
+describe('cuandoCobro', () => {
   const ahora = new Date('2026-12-14T20:00:00Z')
-  it('día/mes y hora de Buenos Aires', () => {
-    expect(fechaCortaBA('2026-12-14T16:52:00Z', ahora)).toEqual({ dia: '14/12', hora: '13:52' })
-    // 01:30 UTC del 15 es 22:30 del 14 en Buenos Aires.
-    expect(fechaCortaBA('2026-12-15T01:30:00Z', ahora)).toEqual({ dia: '14/12', hora: '22:30' })
-  })
-  it('de otro año suma el año corto', () => {
-    expect(fechaCortaBA('2025-12-31T15:00:00Z', ahora)).toEqual({ dia: '31/12/25', hora: '12:00' })
-  })
-  it('una fecha rota se muestra tal cual', () => {
-    expect(fechaCortaBA('cualquiera', ahora)).toEqual({ dia: 'cualquiera', hora: '' })
-  })
-})
-
-describe('lineaOperacion (RNF-03, CP-51: nunca el nombre de quien paga)', () => {
-  it('número de operación y final de COELSA si viene', () => {
-    expect(lineaOperacion(cobro())).toBe('Op. 89887700009004')
-    expect(lineaOperacion(cobro({ e2eFin: '4821' }))).toBe('Op. 89887700009004 · COELSA ···4821')
-  })
-})
-
-describe('insigniaCobro', () => {
-  const cbte = { id: 5, numero: 46, montoCentavos: 1_500_000, cobroRecibidoId: 1 }
-  it('colores del lienzo, siempre con palabra', () => {
-    expect(insigniaCobro(cobro({ estado: 'ARevisar' }))).toEqual({ tono: 'info', texto: 'Para revisar' })
-    expect(insigniaCobro(cobro({ estado: 'Recibido' }))).toEqual({ tono: 'info', texto: 'Para facturar' })
-    expect(insigniaCobro(cobro({ estado: 'NoEsVenta' }))).toEqual({ tono: 'neutra', texto: 'No es venta' })
-  })
-  it('A facturar: con CAE ✓ verde, en trámite azul, rechazada ✕ rojo', () => {
-    expect(insigniaCobro(cobro({ estado: 'AFacturar', comprobante: { ...cbte, estado: 'FacturadaCAE' } }))).toEqual({
-      tono: 'exito',
-      texto: '✓ Facturado',
-    })
-    expect(insigniaCobro(cobro({ estado: 'AFacturar', comprobante: { ...cbte, estado: 'PendienteCAE' } }))).toEqual({
-      tono: 'info',
-      texto: '… En trámite',
-    })
-    expect(insigniaCobro(cobro({ estado: 'AFacturar', comprobante: { ...cbte, estado: 'RechazadaARCA' } }))).toEqual({
-      tono: 'error',
-      texto: '✕ Rechazada',
-    })
-    expect(insigniaCobro(cobro({ estado: 'AFacturar' }))).toEqual({ tono: 'info', texto: 'Para facturar' })
+  it('hoy, ayer, día/mes y otro año, en hora de Buenos Aires', () => {
+    expect(cuandoCobro('2026-12-14T16:52:00Z', ahora)).toBe('Hoy 13:52')
+    // 01:30 UTC del 14 es 22:30 del 13 en Buenos Aires.
+    expect(cuandoCobro('2026-12-14T01:30:00Z', ahora)).toBe('Ayer 22:30')
+    expect(cuandoCobro('2026-12-10T15:00:00Z', ahora)).toBe('10/12 12:00')
+    expect(cuandoCobro('2025-12-31T15:00:00Z', ahora)).toBe('31/12/25 12:00')
+    expect(cuandoCobro('cualquiera', ahora)).toBe('cualquiera')
   })
 })
 
@@ -150,5 +140,18 @@ describe('cobroPedido', () => {
     expect(cobroPedido(['abc'])).toBeNull()
     expect(cobroPedido(['07'])).toBeNull()
     expect(cobroPedido([''])).toBeNull()
+  })
+})
+
+// I32 (RF-81, RN-04, ADR 0124): anulada la factura de un cobro que ya es de una venta, se rehace desde esa venta; la de
+// un cobro de cuenta, no.
+describe('avisoNcCobro', () => {
+  it('avisa solo si el cobro ya está unido a un pago', () => {
+    expect(avisoNcCobro(cobro({ pagoId: 3, ventaNumeroTicket: 1284 }))).toMatchObject({
+      tipo: 'info',
+      texto: 'Cuando ARCA la autorice, vas a poder hacer la factura de nuevo desde la venta 1.284, si no tiene devoluciones.',
+    })
+    expect(avisoNcCobro(cobro({ pagoId: 3, ventaNumeroTicket: null }))?.texto).toBe('Lo que anules no se va a poder volver a facturar desde el sistema.')
+    expect(avisoNcCobro(cobro({ pagoId: null }))).toBeNull()
   })
 })

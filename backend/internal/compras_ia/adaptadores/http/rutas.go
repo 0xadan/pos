@@ -10,6 +10,7 @@ import (
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/usuarios"
@@ -39,10 +40,12 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeMux) {
 		mux.HandleFunc("PUT /api/ia/clave", m.guardarClave)
 		mux.HandleFunc("POST /api/ia/clave/borrar", m.borrarClave)
 		mux.HandleFunc("POST /api/ia/categorizacion/sugerir", m.sugerir)
+		mux.HandleFunc("POST /api/ia/categorizacion/sugerir-filas", m.sugerirFilas)
 		mux.HandleFunc("POST /api/productos/{id}/foto/quitar-fondo", m.quitarFondo)
 		mux.HandleFunc("POST /api/compras/boleta/leer", m.leerBoleta)
 		mux.HandleFunc("POST /api/compras/boleta/confirmar", m.confirmarBoleta)
 		mux.HandleFunc("GET /api/compras/boleta/lecturas/{id}", m.lecturaBoleta)
+		mux.HandleFunc("GET /api/compras/boleta/estado", m.estadoBoletas)
 		mux.HandleFunc("POST /api/compras/listas/leer", m.leerLista)
 		mux.HandleFunc("POST /api/compras/listas/confirmar", m.confirmarLista)
 	}
@@ -51,8 +54,20 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeMux) {
 type estadoJSON struct {
 	Habilitada bool   `json:"habilitada"`
 	Clave      string `json:"clave"`
-	Modelo     string `json:"modelo"`
-	Lote       int    `json:"lote"`
+	// ClaveCargadaEn: cuándo se guardó la clave; nunca la clave ni una parte.
+	ClaveCargadaEn *string `json:"clave_cargada_en"`
+	Modelo         string  `json:"modelo"`
+	Lote           int     `json:"lote"`
+	Uso            struct {
+		Boletas usoJSON `json:"boletas"`
+		Listas  usoJSON `json:"listas"`
+		Fondos  usoJSON `json:"fondos"`
+	} `json:"uso"`
+}
+
+type usoJSON struct {
+	Usadas int `json:"usadas"`
+	Tope   int `json:"tope"`
 }
 
 func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
@@ -61,9 +76,13 @@ func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
 		m.responderError(w, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, estadoJSON{
-		Habilitada: est.Habilitada, Clave: est.Clave, Modelo: est.Modelo, Lote: est.Lote,
-	})
+	out := estadoJSON{Habilitada: est.Habilitada, Clave: est.Clave, Modelo: est.Modelo, Lote: est.Lote}
+	if est.CargadaEn != nil {
+		f := db.Fecha(*est.CargadaEn)
+		out.ClaveCargadaEn = &f
+	}
+	out.Uso.Boletas, out.Uso.Listas, out.Uso.Fondos = usoJSON(est.Uso.Boletas), usoJSON(est.Uso.Listas), usoJSON(est.Uso.Fondos)
+	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
 type pedidoClave struct {

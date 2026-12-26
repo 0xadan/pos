@@ -5,7 +5,7 @@
 // de cobro pero no actúa con Esc/Enter, el consultor no cuenta «sin consultor» y
 // `esperaQR` solo actúa al cancelar. Pura, sin runas.
 // T-DIS-04 tanda 0: la bandera `cajon` (modal de G con campo de PIN) pasa a ser `pin`, la ventanita del
-// PIN del Dueño (components/marco/VentanaPin): se abre con G o encima del modal que pide el PIN (Ajuste,
+// PIN del Dueño (components/base/VentanaPin): se abre con G o encima del modal que pide el PIN (Ajuste,
 // Devolución, Seña/Envase), así que va primera en Esc y Enter y en el tipo (la lectura se ignora con error).
 import { tipoModalCobro, type TipoModal } from '../teclado/modos'
 
@@ -34,11 +34,13 @@ export const BANDERAS_MODAL = [
   'operador',
   'notas',
   'avisosSalud',
+  'notaTicket',
+  'devolucionesPartes',
 ] as const
 
 export type BanderaModal = (typeof BANDERAS_MODAL)[number]
 // `operador` (T-PC4-02), `notas` (T-PC4-08) y `avisosSalud` (T-PC4-04) son opcionales: las pruebas de referencia de T-DIS-01 arman el estado con las 21 históricas. Informe de control, Rentabilidad, Mermas y Asistente salieron de la caja en T-DIS-09 (son pantallas de Gestión).
-export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas' | 'avisosSalud'>, boolean> & { operador?: boolean; notas?: boolean; avisosSalud?: boolean }
+export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas' | 'avisosSalud' | 'notaTicket' | 'devolucionesPartes'>, boolean> & { operador?: boolean; notas?: boolean; avisosSalud?: boolean; notaTicket?: boolean; devolucionesPartes?: boolean }
 
 interface FilaModal {
   bandera: BanderaModal
@@ -63,6 +65,10 @@ const TABLA: readonly FilaModal[] = [
   { bandera: 'notas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   // T-PC4-04: lista «Ver los N» de la banda de salud (RF-75). La lectura se ignora con error (RN-15).
   { bandera: 'avisosSalud', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
+  // Nota en el ticket (N3): campo de texto propio; la lectura se ignora con error (RN-15).
+  { bandera: 'notaTicket', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
+  // Devoluciones sin resolver de un cobro mixto (ADR 0094): solo botones; la lectura se ignora con error (RN-15).
+  { bandera: 'devolucionesPartes', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'etiquetas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: null, tipo: null },
   { bandera: 'informe', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'ajuste', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },

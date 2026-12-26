@@ -23,6 +23,8 @@ type RegistroUsosFondo interface {
 	// RegistrarUso cuenta y guarda en una sola transacción corta: si en [desde, hasta) ya hay
 	// tope usos devuelve dominio.ErrTopeQuitarFondo sin guardar.
 	RegistrarUso(ctx context.Context, u UsoFondo, desde, hasta time.Time, tope int) error
+	// Usados cuenta los usos de [desde, hasta).
+	Usados(ctx context.Context, desde, hasta time.Time) (int, error)
 }
 
 // PlazoQuitarFondo es el plazo propio de la llamada a la IA (RF-56): no
@@ -91,6 +93,7 @@ func (s *Servicio) QuitarFondo(ctx context.Context, productoID int64) (FotoGuard
 		mime = "image/png"
 	}
 	crudo, err := s.d.LLM.QuitarFondo(llmCtx, clave, dominio.ImagenEntrada{MimeType: mime, Datos: foto.Bytes})
+	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			err = dominio.ErrLLMNoDisponible

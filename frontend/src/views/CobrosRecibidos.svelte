@@ -1,30 +1,34 @@
 <script lang="ts">
-  import FiltroCuentaCobros from '../components/FiltroCuentaCobros.svelte'
-  // Pantalla completa de cobros recibidos sin venta (#/cobros-recibidos; RF-80,
-  // RN-23, RN-15, RNF-03, RNF-04). El lector se ignora con sonido de error.
-  // T-DIS-06 carril D: lienzo CobrosRecibidos y bocetos CobrosRecibidos{Filtro,Vacia,SinRed}. Filtro de estado con
-  // chips; el detalle es el tipo de cobro y la operación, nunca el nombre de quien paga (RNF-03, RNF-04, CP-51).
-  // «Pausar la facturación · PIN» (relevamiento 8.3, ADR 0047): el mismo PUT por cuenta que Configuración.
+  // Pantalla completa de cobros recibidos sin venta (#/cobros-recibidos; I-Cobros-recibidos, I-Sin-conexion-MP,
+  // I-Facturar-o-no-es-venta, I-Nota-de-credito-y-pausa; RF-80, RF-81, RN-23, RN-15, RNF-03, RNF-04). El lector se
+  // ignora con sonido de error. El detalle es el tipo de cobro y la operación, nunca el nombre de quien paga
+  // (RNF-03, CP-51). «Pausar» es el mismo PUT por cuenta que Configuración (ADR 0047: pausar no factura nada).
   import { onMount, tick } from 'svelte'
   import { ruta } from '../stores/ruta.svelte'
-  import ModalConfirmarSimple from '../components/ModalConfirmarSimple.svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
-  import Candado from '../components/configuracion/Candado.svelte'
-  import ModalPIN from '../components/configuracion/ModalPIN.svelte'
-  import FilaCobroRecibido from '../components/cobros/FilaCobroRecibido.svelte'
-  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
-  import Chips from '../components/gestion/Chips.svelte'
-  import EstadoVacio from '../components/gestion/EstadoVacio.svelte'
-  import TablaGestion from '../components/gestion/TablaGestion.svelte'
+  import Aviso from '../components/base/Aviso.svelte'
+  import Boton from '../components/base/Boton.svelte'
+  import Buscador from '../components/base/Buscador.svelte'
+  import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
+  import Estado from '../components/base/Estado.svelte'
+  import EstadoVacio from '../components/base/EstadoVacio.svelte'
+  import FilaBotones from '../components/base/FilaBotones.svelte'
+  import ListaElegir from '../components/base/ListaElegir.svelte'
+  import Panel from '../components/base/Panel.svelte'
+  import Ventana from '../components/base/Ventana.svelte'
+  import FacturarCobro from '../components/cobros/FacturarCobro.svelte'
+  import ResumenCobro from '../components/cobros/ResumenCobro.svelte'
+  import TablaCobros from '../components/cobros/TablaCobros.svelte'
+  import VentanaConPin from '../components/cobros/VentanaConPin.svelte'
+  import PestanasCobros from '../components/marco/PestanasCobros.svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import {
     accionesCobro,
-    confirmacionFacturar,
     crearClienteCobrosFacturacion,
     leerTopeConsumidorFinal,
   } from '../lib/cobrosFacturacion'
   import { crearAudioWeb } from '../lib/audio'
+  import { cuitConGuiones } from '../lib/conciliacionVista'
   import { esErrorDePin } from '../lib/ventanaPin'
   import {
     cobroComoFactura,
@@ -34,35 +38,37 @@
   } from '../lib/cobrosRecibidos'
   import {
     accionFacturacionGlobal,
+    avisoNcCobro,
+    categoriaCobro,
     cobroPedido,
-    contarPorCategoria,
+    cuandoCobro,
+    cuandoEnFrase,
+    deLaCuenta,
+    diaBA,
     filtrarCobrosVista,
+    detalleCobro,
+    numeroFactura,
+    sumarMontos,
     opcionesFiltroEstado,
     textoCambioParcial,
     type AccionFacturacionGlobal,
     type FiltroEstadoVista,
+    type PeriodoVista,
   } from '../lib/cobrosRecibidosVista'
   import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
+  import { devolverFoco } from '../lib/foco'
+  import { cobrosAlCierre } from '../stores/cobrosAlCierre'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
 
   const AVISO_LECTOR = 'En esta pantalla no se puede escanear.'
-  // Lienzo: 108 / 160 / 1fr / 100 / 120 / 290 px (en em de 16).
-  const COLUMNAS = 'grid-cols-[6.75em_10em_minmax(0,1fr)_6.25em_7.5em_18.125em]'
-  const ENCABEZADOS = [
-    { texto: 'Fecha' },
-    { texto: 'Cuenta' },
-    { texto: 'Qué es' },
-    { texto: 'Monto', alinear: 'derecha' as const },
-    { texto: 'Estado' },
-    { texto: 'Qué hacer' },
-  ]
 
   const audio = crearAudioWeb()
 
@@ -82,7 +88,9 @@
 
   const facturacion = crearClienteCobrosFacturacion(api)
   let ncPara = $state<number | null>(null)
+  let motivoNc = $state('')
   let facturarPara = $state<CobroRecibido | null>(null)
+  let noEsVentaPara = $state<CobroRecibido | null>(null)
   let pausa = $state<AccionFacturacionGlobal | null>(null)
   let topeCentavos = $state<number | null>(null)
   onMount(() => {
@@ -92,7 +100,7 @@
   let aviso = $state<{ tono: 'exito' | 'error'; texto: string } | null>(null)
   // `corriendo`: una acción directa en vuelo. `ocupado` suma las ventanitas de PIN abiertas (modo directo: no se ve nada).
   let corriendo = $state(false)
-  const ocupado = $derived(corriendo || ncPara !== null || pausa !== null)
+  const ocupado = $derived(corriendo || facturarPara !== null || ncPara !== null || pausa !== null)
   // Facturar deja la factura «en trámite» hasta que llega el CAE: no hay evento, se vuelve a preguntar un rato.
   let tandaTramite = $state(0)
   const TRAMITE_CADA_MS = 3_000
@@ -131,8 +139,25 @@
     }
   }
 
+  // «Facturar» pide el PIN del Dueño: el Cajero no lo ve (ADR 0111).
+  const sinFacturar = $derived(operador.estado.rol === 'CAJERO')
+
+  let origenFacturar: HTMLElement | null = null
+  function pedirFacturar(c: CobroRecibido, origen: HTMLElement): void {
+    aviso = null
+    origenFacturar = origen
+    facturarPara = c
+  }
+
+  async function facturar(id: number, pin: string, confirmar: boolean): Promise<void> {
+    await facturacion.facturar(id, pin, confirmar)
+    cobrosRecibidos.seguirFactura(id)
+  }
+
   let filtroCuentaTexto = $state('')
   let filtroEstado = $state<FiltroEstadoVista>('todos')
+  let periodo = $state<PeriodoVista>('recientes')
+  let busqueda = $state('')
   // `#/cobros-recibidos/<id>` (HU-12): todos los estados y todas las cuentas, y la fila del cobro resaltada.
   // Solo marca y desplaza; no ejecuta ninguna acción. Si no está entre los cargados se pide la lista más larga
   // que admite el backend (no hay pedido por id) y, si tampoco aparece, se avisa.
@@ -141,6 +166,8 @@
     if (pedido === null) return
     filtroEstado = 'todos'
     filtroCuentaTexto = ''
+    periodo = 'todo'
+    busqueda = ''
   })
   $effect(() => {
     if (pedido === null || !cobrosRecibidos.estado.cobros.some((c) => c.id === pedido)) return
@@ -183,10 +210,13 @@
     return () => clearInterval(t)
   })
 
+  // «Actualizado hace…» se refresca solo cada 5 s.
   let ahora = $state(new Date())
   $effect(() => {
     void cobrosRecibidos.estado.cobros
     ahora = new Date()
+    const t = setInterval(() => (ahora = new Date()), 5_000)
+    return () => clearInterval(t)
   })
   let avisoLector = $state<{ texto: string; marca: number } | null>(null)
   let marcaAviso = 0
@@ -199,10 +229,16 @@
     return cuentasMonitoreadas.some((c) => c.cuentaCobroId === id) ? id : null
   })
 
-  const filas = $derived(
-    filtrarCobrosVista(cobrosRecibidos.estado.cobros, { cuentas: cuentasMonitoreadasIds, cuenta: filtroCuentaId, estado: filtroEstado }),
-  )
-  const contadores = $derived(contarPorCategoria(cobrosRecibidos.estado.cobros, { cuentas: cuentasMonitoreadasIds, cuenta: filtroCuentaId }))
+  const vista = $derived({ cuentas: cuentasMonitoreadasIds, cuenta: filtroCuentaId })
+  const filas = $derived(filtrarCobrosVista(cobrosRecibidos.estado.cobros, { ...vista, estado: filtroEstado, busqueda, periodo, ahora }))
+  const propios = $derived(cobrosRecibidos.estado.cobros.filter((c) => deLaCuenta(c, vista)))
+  const deHoy = $derived(propios.filter((c) => diaBA(c.fechaPago) === diaBA(ahora.toISOString())))
+  const paraRevisar = $derived(propios.filter((c) => categoriaCobro(c) === 'revisar'))
+  const elegida = $derived(pedido ?? filas.find((c) => categoriaCobro(c) === 'revisar')?.id ?? null)
+  const accionesDe = (c: CobroRecibido) => {
+    const a = accionesCobro(cobroComoFactura(c), { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)
+    return sinFacturar ? { ...a, facturar: false, aviso: null } : a
+  }
 
   // «Pausar / Reanudar la facturación · PIN» (8.3): un PIN, el mismo PUT por cuenta que Configuración.
   const cuentasApi = crearClienteCuentas(api)
@@ -248,6 +284,15 @@
     }
   }
 
+  // Los que saldrían facturados si se cierra ahora (ADR 0114): se vuelve a preguntar cuando cambian la lista o las cuentas.
+  let alCierre = $state<number[]>([])
+  $effect(() => cobrosAlCierre.seguir((ids) => (alCierre = ids)))
+  $effect(() => {
+    void cobrosRecibidos.estado.cobros
+    void cuentasCobro
+    cobrosAlCierre.pedir()
+  })
+
   const sinConexion = $derived(hayCuentaSinConexion(cuentasMonitoreadas, filtroCuentaId))
   const tokenRechazado = $derived(
     cuentasMonitoreadas.some(
@@ -255,7 +300,23 @@
     ),
   )
   const ultima = $derived(ultimaConsultaVisible(cuentasMonitoreadas, filtroCuentaId))
+  const haceCuanto = $derived.by(() => {
+    if (ultima === null) return ''
+    const s = Math.max(0, Math.floor((ahora.getTime() - Date.parse(ultima)) / 1000))
+    if (Number.isNaN(s)) return ''
+    if (s < 60) return `Actualizado hace ${s} ${s === 1 ? 'segundo' : 'segundos'}`
+    const m = Math.floor(s / 60)
+    if (m < 60) return `Actualizado hace ${m} ${m === 1 ? 'minuto' : 'minutos'}`
+    return `Actualizado ${cuandoCobro(ultima, ahora).toLowerCase()}`
+  })
 
+  // Tarjeta «Facturación automática»: las cuentas que se consultan y tienen rubro.
+  const estadoAutomatico = $derived(accionGlobal === null ? 'Apagada' : accionGlobal.accion === 'pausar' ? 'Activa' : 'Pausada')
+  const cuentasAutomaticas = $derived(
+    accionGlobal === null ? '' : accionGlobal.cuentas.length === 1 ? ` · ${accionGlobal.cuentas[0]?.nombre ?? ''}` : ` · ${accionGlobal.cuentas.length} cuentas`,
+  )
+  const nombreCuenta = (id: number): string => cuentasCobro.find((c) => c.id === id)?.nombre ?? ''
+  const cuitDeCuenta = (id: number): string => cuentasCobro.find((c) => c.id === id)?.cuit ?? ''
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
     void cobrosRecibidos.cargar()
@@ -288,124 +349,146 @@
   })
 </script>
 
-<CabeceraGestion titulo="Cobros recibidos" ayuda="Plata que entró a las cuentas sin pasar por la caja. Decidí si es una venta para facturarla.">
+<EncabezadoPantalla titulo="Cobros" class="-mx-3 -mt-3">
+  {#snippet pestanas()}<PestanasCobros elegida="cobros-recibidos" />{/snippet}
   {#snippet acciones()}
-    <button
-      type="button"
-      class="boton-gestion"
-      disabled={cobrosRecibidos.estado.actualizando || ocupado}
-      onclick={() => void cobrosRecibidos.actualizar()}
-    >
+    {#if haceCuanto && !sinConexion}<span class="text-control text-tinta-suave max-[1100px]:hidden">{haceCuanto}</span>{/if}
+    <Boton tamano="encabezado" disabled={cobrosRecibidos.estado.actualizando || ocupado} onclick={() => void cobrosRecibidos.actualizar()}>
       {cobrosRecibidos.estado.actualizando ? 'Actualizando…' : 'Actualizar'}
-    </button>
+    </Boton>
+  {/snippet}
+</EncabezadoPantalla>
+
+<div class="flex shrink-0 gap-3 leading-[1.35]">
+  <div class="min-w-0 flex-1 rounded-bloque border border-linea bg-superficie px-3.5 py-2.25" data-testid="tarjeta-entro-hoy">
+    <div class="truncate text-detalle font-bold text-tinta-suave">Entró hoy a Mercado Pago · {deHoy.length} {deHoy.length === 1 ? 'cobro' : 'cobros'}</div>
+    <div class="text-cifra font-black tracking-[-0.02em] whitespace-nowrap">{formatearPantalla(sumarMontos(deHoy))}</div>
+  </div>
+  <div class="min-w-0 flex-1 rounded-bloque border border-linea bg-superficie px-3.5 py-2.25" data-testid="tarjeta-para-revisar">
+    <div class="truncate text-detalle font-bold text-tinta-suave">Para revisar</div>
+    <div class="flex flex-wrap items-baseline gap-x-2">
+      <span class="text-cifra font-black tracking-[-0.02em]">{paraRevisar.length}</span>
+      {#if paraRevisar.length > 0}<Estado tono="error" texto={formatearPantalla(sumarMontos(paraRevisar))} />{/if}
+    </div>
+  </div>
+  <div class="flex min-w-0 flex-1 items-center gap-2.5 rounded-bloque border border-linea bg-superficie px-3.5 py-2.25" data-testid="tarjeta-facturacion">
+    <div class="min-w-0 flex-1">
+      <div class="text-detalle font-bold text-tinta-suave">Facturación automática{cuentasAutomaticas}</div>
+      <div class="text-pantalla font-black tracking-[-0.02em]">{estadoAutomatico}</div>
+    </div>
     {#if accionGlobal}
       {@const a = accionGlobal}
-      <button type="button" class="boton-gestion inline-flex items-center gap-[0.5em]" aria-label="{a.accion === 'pausar' ? 'Pausar la facturación' : 'Reanudar la facturación'} · PIN" data-testid="boton-pausar-facturacion" disabled={ocupado} onclick={() => (pausa = a)}>
-        <Candado />{a.accion === 'pausar' ? 'Pausar la facturación' : 'Reanudar la facturación'}
-      </button>
+      <Boton
+        tamano="chico"
+        icono="candado"
+        aria-label="{a.accion === 'pausar' ? 'Pausar la facturación' : 'Reanudar la facturación'} · PIN"
+        data-testid="boton-pausar-facturacion"
+        disabled={ocupado}
+        onclick={() => (pausa = a)}>{a.accion === 'pausar' ? 'Pausar' : 'Reanudar'}</Boton
+      >
     {/if}
-  {/snippet}
-</CabeceraGestion>
-
-{#if sinConexion}
-  <AvisoGestion
-    tono="aviso"
-    texto="Sin conexión con Mercado Pago · {ultima ? `Última consulta: ${horaBA(ultima)}.` : 'Sin consultas previas.'}"
-    resto="Lo que ya llegó se puede revisar igual."
-    testid="aviso-cobros-offline"
-  />
-{/if}
-
-{#if tokenRechazado}
-  <AvisoGestion tono="error" texto="Mercado Pago rechazó la conexión de una cuenta. Revisala en Configuración." />
-{/if}
-
-{#if aviso}
-  <AvisoGestion
-    tono={aviso.tono}
-    texto={aviso.texto}
-    testid={aviso.tono === 'error' ? 'error-accion-cobro' : 'aviso-cobros'}
-    onCerrar={() => (aviso = null)}
-  />
-{/if}
-
-{#if pedidoAusente}
-  <AvisoGestion tono="aviso" texto="Ese cobro es anterior a los que se muestran acá." testid="aviso-cobro-anterior" />
-{/if}
-
-{#if cobrosRecibidos.estado.error}
-  <AvisoGestion tono="error" texto={cobrosRecibidos.estado.error} />
-{/if}
-
-<div class="flex shrink-0 items-center gap-[0.5em]">
-  <div class="min-w-0 flex-1">
-    <Chips
-      opciones={opcionesFiltroEstado()}
-      cuentas={{ ARevisar: contadores.ARevisar, AFacturar: contadores.AFacturar }}
-      elegido={filtroEstado}
-      onElegir={(id) => {
-          filtroEstado = id
-          aviso = null
-        }}
-      etiqueta="Estado"
-      testid="filtro-estado-cobros"
-    />
-  </div>
-  <div class="ml-auto max-w-full shrink-0">
-    <FiltroCuentaCobros cuentas={cuentasMonitoreadas} valor={filtroCuentaTexto} onElegir={(v) => {
-        filtroCuentaTexto = v
-        aviso = null
-      }} />
   </div>
 </div>
 
-<TablaGestion
-  columnas={COLUMNAS}
-  encabezados={ENCABEZADOS}
-  etiqueta="Cobros recibidos"
-  vacia={filas.length === 0}
-  testid="tabla-cobros-recibidos"
->
-  {#snippet vacio()}
+<Panel etiqueta="Cobros recibidos" class="min-h-80 flex-1" claseCuerpo="flex flex-col gap-2.5 p-3">
+  {#if aviso}
+    <Aviso
+      tipo={aviso.tono === 'error' ? 'error' : 'listo'}
+      titulo={aviso.texto}
+      rol={aviso.tono === 'error' ? 'alert' : 'status'}
+      testid={aviso.tono === 'error' ? 'error-accion-cobro' : 'aviso-cobros'}
+      onCerrar={() => (aviso = null)}
+    />
+  {/if}
+  {#if pedidoAusente}
+    <Aviso tipo="atencion" titulo="Ese cobro es anterior a los que se muestran acá." testid="aviso-cobro-anterior" />
+  {/if}
+  {#if cobrosRecibidos.estado.error}
+    <Aviso tipo="error" titulo={cobrosRecibidos.estado.error} rol="alert" />
+  {/if}
+  {#if tokenRechazado}
+    <Aviso tipo="error" titulo="Mercado Pago rechazó la conexión de una cuenta." accion={{ texto: 'Ir a Configuración', href: '#/configuracion/cuentas-de-cobro' }} rol="alert" />
+  {/if}
+  {#if sinConexion}
+    <Aviso
+      tipo="sin-internet"
+      titulo="Sin conexión con Mercado Pago."
+      texto="{ultima ? `Se muestra lo último que se supo, de las ${horaBA(ultima)}.` : 'Todavía no hubo consultas.'} Se actualiza solo cuando vuelva."
+      testid="aviso-cobros-offline"
+    />
+  {:else if paraRevisar.length > 0}
+    <Aviso
+      tipo="atencion"
+      titulo="{paraRevisar.length} {paraRevisar.length === 1 ? 'cobro' : 'cobros'} para revisar."
+      texto="{paraRevisar.length === 1 ? 'Entró' : 'Entraron'} a Mercado Pago y no {paraRevisar.length === 1 ? 'coincide' : 'coinciden'} con ninguna venta."
+    />
+  {/if}
+
+  <div class="flex shrink-0 flex-wrap items-center gap-2">
+    <Buscador etiqueta="Buscar por nombre o importe" bind:value={busqueda} class="min-w-48 flex-1" />
+    <FilaBotones
+      variante="pildoras"
+      etiqueta="Estado"
+      testid="filtro-estado-cobros"
+      opciones={opcionesFiltroEstado()}
+      elegido={filtroEstado}
+      onElegir={(id) => {
+        filtroEstado = id
+        aviso = null
+      }}
+    />
+    <ListaElegir
+      etiqueta="Cuenta"
+      data-testid="filtro-cuenta-cobros"
+      class="w-45"
+      bind:value={filtroCuentaTexto}
+      opciones={[{ id: '', nombre: 'Todas las cuentas' }, ...cuentasMonitoreadas.map((c) => ({ id: String(c.cuentaCobroId), nombre: c.cuentaNombre }))]}
+      onchange={() => (aviso = null)}
+    />
+    <ListaElegir
+      etiqueta="Período"
+      data-testid="filtro-periodo-cobros"
+      class="w-35"
+      bind:value={periodo}
+      opciones={[
+        { id: 'recientes', nombre: 'Hoy y ayer' },
+        { id: 'semana', nombre: 'Últimos 7 días' },
+        { id: 'todo', nombre: 'Todo' },
+      ]}
+    />
+  </div>
+
+  {#if filas.length === 0}
     {#if cobrosRecibidos.estado.cargando}
-      <EstadoVacio texto="Cargando cobros recibidos…" />
+      <EstadoVacio titulo="Cargando cobros recibidos…" icono="reloj" />
+    {:else if cobrosRecibidos.estado.cobros.length === 0}
+      <EstadoVacio titulo="Todavía no entró ningún cobro." texto="Cuando entre plata a una cuenta sin pasar por la caja, aparece acá." icono="transferencia" testid="cobros-vacio" />
     {:else}
-      {#if cobrosRecibidos.estado.cobros.length === 0}
-        <EstadoVacio
-          icono="tarjeta"
-          texto="Todavía no entró ningún cobro."
-          ayuda="Cuando entre plata a una cuenta sin pasar por la caja, aparece acá."
-          testid="cobros-vacio"
-        />
-      {:else}
-        <EstadoVacio
-          icono="lupa"
-          texto="Ningún cobro coincide con el filtro."
-          ayuda="Probá con otro estado u otra cuenta."
-          testid="cobros-vacio"
-        />
-      {/if}
+      <EstadoVacio titulo="Ningún cobro coincide con el filtro." texto="Probá con otro estado, otra cuenta u otro período." icono="buscar" testid="cobros-vacio" />
     {/if}
-  {/snippet}
-  {#each filas as c (c.id)}
-    {@const a = accionesCobro(cobroComoFactura(c), { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)}
-    <FilaCobroRecibido
-      variante="pantalla"
-      cobro={c}
-      acciones={a}
-      columnas={COLUMNAS}
+  {:else}
+    <TablaCobros
+      cobros={filas}
       {ahora}
+      {accionesDe}
+      {elegida}
+      pedida={pedido}
+      pedidas={cobrosRecibidos.estado.pedidas}
+      resaltados={cobrosRecibidos.estado.resaltados}
+      {alCierre}
       {ocupado}
-      resaltado={cobrosRecibidos.estado.resaltados.includes(c.id)}
-      elegida={c.id === pedido}
-      pedida={cobrosRecibidos.estado.pedidas.includes(c.id)}
-      onFacturar={() => (facturarPara = c)}
-      onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id), 'Marcado como «No es venta».')}
+      onFacturar={pedirFacturar}
+      onNoEsVenta={(c) => (noEsVentaPara = c)}
       onVolverARevisar={(id) => void ejecutar(() => facturacion.volverARevisar(id), 'Vuelve a revisar.')}
       onNotaCredito={(id) => (ncPara = id)}
     />
-  {/each}
-</TablaGestion>
+  {/if}
+
+  <p class="m-0 shrink-0 text-detalle text-tinta-suave">
+    El nombre aparece cuando Mercado Pago lo informa; si no, queda solo el medio. Un cobro que coincide con una venta se resuelve solo. «Facturar», «Nota de crédito» y «Pausar» piden el PIN del Dueño. Con la facturación en
+    pausa no se factura nada hasta reanudar.
+  </p>
+</Panel>
 
 {#if avisoLector}
   {#key avisoLector.marca}
@@ -415,64 +498,113 @@
 
 {#if facturarPara !== null}
   {@const c = facturarPara}
-  {@const t = confirmacionFacturar(c)}
-  <ModalConfirmarSimple
-    titulo={t.titulo}
-    texto={t.texto}
-    detalle={t.detalle}
-    verbo={t.verbo}
-    testid="modal-facturar-cobro"
-    alCerrar={() => (facturarPara = null)}
-    alConfirmar={() => {
-      // {@const} es derivado: el id se lee antes de cerrar la pregunta.
-      const id = c.id
+  {@const monto = formatearPantalla(c.montoCentavos)}
+  {@const cuit = cuitDeCuenta(c.cuentaCobroId)}
+  <FacturarCobro
+    cobro={c}
+    titulo="¿Facturar este cobro?"
+    filas={[['Cobro', `${detalleCobro(c)} · ${cuandoEnFrase(c.fechaPago, ahora)}`], ['Cuenta', c.cuentaNombre], ['Importe', monto]]}
+    aviso="Sale una Factura C a Consumidor Final por {monto},"
+    avisoResto="con el CUIT de {c.cuentaNombre}{cuit ? ` (${cuitConGuiones(cuit)})` : ''}."
+    detalle="Una vez pedida no se puede deshacer; si fue un error, se hace una nota de crédito."
+    verbo="Facturar {monto}"
+    facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}
+    alTerminar={(r) => {
       facturarPara = null
-      void ejecutar(async () => {
-        await facturacion.facturar(id)
-        cobrosRecibidos.seguirFactura(id)
-      }, 'Factura pedida.')
+      if (!r.hecho) void devolverFoco(origenFacturar)
+      if (r.hecho) {
+        avisarHecho('Factura pedida.')
+        tandaTramite++
+        void Promise.all([cobrosRecibidos.cargar(), facturacionPendiente.cargar()])
+      } else if (r.error) avisarError(r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO)
     }}
   />
 {/if}
 
+{#if noEsVentaPara !== null}
+  {@const c = noEsVentaPara}
+  <Ventana titulo="No es una venta" onCerrar={() => (noEsVentaPara = null)} tamano="max-w-87.5" testid="modal-no-es-venta">
+    <span class="text-control">{detalleCobro(c)} · <b>{formatearPantalla(c.montoCentavos)}</b></span>
+    <p class="m-0 text-detalle text-tinta-suave">No se factura y deja de aparecer en «Para revisar». Se puede volver a revisar.</p>
+    {#snippet pie()}
+      <Boton data-foco-inicial data-testid="modal-no-es-venta-volver" onclick={() => (noEsVentaPara = null)}>Volver</Boton>
+      <Boton
+        icono="listo"
+        data-testid="modal-no-es-venta-confirmar"
+        onclick={() => {
+          const id = c.id
+          noEsVentaPara = null
+          void ejecutar(() => facturacion.noEsVenta(id), 'Marcado como «No es venta».')
+        }}>Marcar que no es venta</Boton
+      >
+    {/snippet}
+  </Ventana>
+{/if}
+
 {#if ncPara !== null}
   {@const id = ncPara}
-  {@const cbte = cobrosRecibidos.estado.cobros.find((x) => x.id === id)?.comprobante ?? null}
-  <ModalPIN
-    accion={(pin) => facturacion.notaCredito(id, { pin })}
-    motivo={{ para: 'Para hacer', que: 'la nota de crédito' }}
+  {@const c = cobrosRecibidos.estado.cobros.find((x) => x.id === id) ?? null}
+  {@const cbte = c?.comprobante ?? null}
+  {@const avisoNc = c ? avisoNcCobro(c) : null}
+  <VentanaConPin
+    titulo="Hacer la nota de crédito"
+    verbo="Hacer la nota de crédito"
+    variante="peligro"
+    motivo="La nota de crédito de un cobro pide el PIN del Dueño."
+    testid="modal-nc-cobro"
+    accion={(pin) => facturacion.notaCredito(id, { pin, motivo: motivoNc })}
     alTerminar={(r) => {
       ncPara = null
+      motivoNc = ''
       if (r.hecho) {
         avisarHecho('Nota de crédito pedida.')
         refrescarTodo()
       } else if (r.error) avisarError(r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO)
     }}
-    confirmar={{
-      titulo: '¿Hacer la nota de crédito?',
-      texto: cbte
-        ? `Se anula la factura${cbte.numero === null ? '' : ` N° ${cbte.numero}`} por ${formatearPantalla(cbte.montoCentavos)}. No se puede deshacer.`
-        : 'Se anula la factura por el total. No se puede deshacer.',
-      boton: 'Hacer nota de crédito',
-      peligro: true,
-    }}
-    aviso={cbte
-      ? `Nota de crédito por ${formatearPantalla(cbte.montoCentavos)} de la factura${cbte.numero === null ? '' : ` N° ${cbte.numero}`}.`
-      : 'Se emite la nota de crédito por el total de la factura.'}
-  />
+  >
+    {#if c}
+      <ResumenCobro
+        filas={[
+          ['Factura', `${numeroFactura(cbte)} · ${cuandoEnFrase(c.fechaPago, ahora)}`],
+          ['Cobro', detalleCobro(c)],
+          ['Importe', formatearPantalla(cbte?.montoCentavos ?? c.montoCentavos)],
+        ]}
+      />
+    {/if}
+    {#if avisoNc}<Aviso tipo={avisoNc.tipo} titulo={avisoNc.titulo} texto={avisoNc.texto} testid="nc-cobro-aviso-refacturar" />{/if}
+    {#snippet antes()}
+      <label class="flex shrink-0 flex-col gap-0.75 text-minimo font-semibold text-tinta-suave">
+        Motivo
+        <input
+          bind:value={motivoNc}
+          maxlength="200"
+          autocomplete="off"
+          class="h-8.5 rounded-control border border-borde-control bg-superficie px-2.5 text-texto font-medium text-tinta"
+          data-testid="nc-motivo"
+        />
+      </label>
+    {/snippet}
+    {#snippet despues()}
+      <p class="m-0 text-detalle text-tinta-suave">Anula la factura por el total. No devuelve la plata: eso se hace en Mercado Pago.</p>
+    {/snippet}
+  </VentanaConPin>
 {/if}
 
 {#if pausa !== null}
   {@const p = pausa}
   {@const n = p.cuentas.length}
-  <ModalPIN
+  {@const nombres = p.cuentas.map((x) => x.nombre ?? nombreCuenta(x.id)).join(', ')}
+  {@const pausar = p.accion === 'pausar'}
+  <VentanaConPin
+    titulo={pausar ? 'Pausar la facturación automática' : 'Reanudar la facturación automática'}
+    verbo={pausar ? 'Pausar' : 'Reanudar'}
+    icono="candado"
+    motivo="Pausar y reanudar piden el PIN del Dueño."
+    tamano="max-w-110"
+    testid="modal-pausa"
     accion={(pin) => cambiarFacturacion(p, pin)}
-    motivo={{ para: p.accion === 'pausar' ? 'Para pausar' : 'Para reanudar', que: 'la facturación' }}
-    aviso={p.accion === 'pausar'
-      ? `Se pausa la facturación de ${n === 1 ? 'una cuenta' : `${n} cuentas`}. Mientras tanto no se factura nada solo.`
-      : `Se reanuda la facturación de ${n === 1 ? 'una cuenta' : `${n} cuentas`}.`}
     alTerminar={(r) => {
-      // {@const} es derivado: se lee antes de cerrar la ventanita.
+      // {@const} es derivado: se lee antes de cerrar la ventana.
       const hecha = p.accion
       pausa = null
       if (r.hecho) avisarHecho(hecha === 'pausar' ? 'Facturación pausada.' : 'Facturación reanudada.')
@@ -482,14 +614,12 @@
         refrescarTodo()
       }
     }}
-    confirmar={{
-      titulo: p.accion === 'pausar' ? '¿Pausar la facturación?' : '¿Reanudar la facturación?',
-      texto:
-        p.accion === 'pausar'
-          ? `No se factura nada solo en ${n === 1 ? (p.cuentas[0]?.nombre ?? 'la cuenta') : `${n} cuentas`} hasta que la reanudes.`
-          : `Vuelve a facturar solo en ${n === 1 ? (p.cuentas[0]?.nombre ?? 'la cuenta') : `${n} cuentas`}.`,
-      boton: p.accion === 'pausar' ? 'Pausar la facturación' : 'Reanudar la facturación',
-      peligro: p.accion === 'pausar',
-    }}
-  />
+  >
+    {#if pausar}
+      <span class="text-control">Mientras esté en pausa, los cobros sin venta <b>no se facturan</b> y quedan esperando.</span>
+    {:else}
+      <span class="text-control">Los cobros sin venta <b>vuelven a facturarse con el cierre de caja</b>. Lo que entró en la pausa queda para facturar a mano.</span>
+    {/if}
+    <p class="m-0 text-detalle text-tinta-suave">{n === 1 ? 'La pausa es por cuenta: esta es la de ' : `Son ${n} cuentas: `}<b>{nombres}</b>.</p>
+  </VentanaConPin>
 {/if}

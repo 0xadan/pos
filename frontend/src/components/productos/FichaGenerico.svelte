@@ -1,25 +1,22 @@
 <script lang="ts">
-  // Ficha de un genérico en el panel de Productos (RF-59, RN-20, RN-21): reemplaza a Configuración › Genéricos. Un genérico
-  // es un producto de precio libre con código 01 a 09: en la caja se cobra el importe que se escribe y se cuenta en su
-  // categoría con el margen estimado. Cuatro campos: Código (solo al crearlo; después no cambia), Nombre en la caja,
-  // Categoría (con su rubro) y Margen estimado. Guardar, crear y dar de baja piden el PIN (usa /api/configuracion/genericos).
-  // El Cajero lo ve de solo lectura, sin margen.
+  // Ficha de un genérico (P-Genericos; RF-59, RN-20, RN-21): un producto de precio libre con código 01 a 09. Código (solo
+  // al crearlo), Nombre en la caja, Categoría (con su rubro) y Margen estimado. Guardar, crear y dar de baja piden el PIN
+  // del Dueño (campo en la misma ficha; con el Dueño ya verificado no hace falta). El Cajero la ve sin margen ni botones.
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteConfiguracion, type Generico } from '../../lib/configuracionApi'
   import { parsearMargenPb, pbAEntrada } from '../../lib/formProducto'
-  import { crearClienteGestionPaneles } from '../../lib/gestionPanelesApi'
-  import type { MotivoPin } from '../../lib/pinGestion'
   import type { Categoria, Rubro } from '../../lib/productosApi'
-  import { rubroDeCategoria } from '../../lib/productosVista'
-  import { clasesRubro } from '../../lib/rubros'
+  import { pinDirecto } from '../../lib/ventanaPin'
+  import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import ModalPIN from '../configuracion/ModalPIN.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import Desplegable from '../gestion/Desplegable.svelte'
-  import MenuMas from '../gestion/MenuMas.svelte'
-  import PanelFicha from '../gestion/PanelFicha.svelte'
-  import CampoConUnidad from './CampoConUnidad.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import CampoPin from '../base/CampoPin.svelte'
+  import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     /** Id del producto del genérico; null = genérico nuevo. */
@@ -45,20 +42,17 @@
   let nombre = $state('')
   let categoriaId = $state('')
   let margen = $state('')
+  let pin = $state('')
+  let pedirPin = $state(false)
   let error = $state<string | null>(null)
   let ok = $state<string | null>(null)
-  let textoVentas = $state('')
-  let pedido = $state<{ accion: (pin: string) => Promise<unknown>; motivo: MotivoPin; confirmar?: { titulo: string; texto: string; boton: string; peligro?: boolean }; alTerminar: (r: { hecho: boolean; error?: unknown }) => void } | null>(null)
+  let trabajando = $state(false)
+  let confirmarBaja = $state(false)
 
-  const actual = $derived(productoId === null ? null : (todos.find((g) => g.id === productoId) ?? null))
+  const conPin = $derived(pedirPin || !pinDirecto(operador.operador))
   const libres = $derived(CODIGOS.filter((c) => !todos.some((g) => g.codigo === c)))
-  const rubro = $derived(rubroDeCategoria(categoriaId === '' ? null : Number(categoriaId), categorias, rubros))
-  const cr = $derived(clasesRubro(rubro))
   const margenPb = $derived(parsearMargenPb(margen))
-  const titulo = $derived(alta ? 'Nuevo genérico' : nombre.trim() || (actual?.nombre ?? 'Genérico'))
-  /** «La venta se cuenta en Fiambrería con margen 35 %.» (sin margen para el Cajero). */
-  const textoCuenta = $derived(rubro === '' ? '' : `La venta se cuenta en ${rubro}${!soloLectura && margenPb !== null ? ` con margen ${pbAEntrada(margenPb)} %` : ''}.`)
-  const sub = $derived(alta ? 'Botón de importe libre en la caja' : `Genérico${rubro ? ` · ${rubro}` : ''}`)
+  const titulo = $derived(alta ? 'Genérico nuevo' : `Genérico ${codigo}`)
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -67,7 +61,7 @@
 
   function nombreCategoria(c: Categoria): string {
     const r = rubros.find((x) => x.id === c.rubroId)?.nombre
-    return r && r !== c.nombre ? `${c.nombre} (${r})` : c.nombre
+    return r && r !== c.nombre ? `${c.nombre} · ${r}` : c.nombre
   }
 
   $effect(() => {
@@ -102,36 +96,29 @@
     }
   })
 
-  // «Vendiste…» (solo el Dueño, en un genérico guardado; sin dato no se muestra).
-  $effect(() => {
-    const pid = productoId
-    textoVentas = ''
-    if (pid === null || soloLectura) return
-    let vigente = true
-    crearClienteGestionPaneles()
-      .ventasYUltimaCompra(pid)
-      .then((t) => {
-        if (vigente) textoVentas = t
-      })
-      .catch(() => {})
-    return () => {
-      vigente = false
+  /** Manda con el PIN escrito (o sin él, si el Dueño ya está verificado). Devuelve si salió bien. */
+  async function enviar(accion: (pin: string) => Promise<unknown>): Promise<boolean> {
+    if (trabajando) return false
+    if (conPin && pin === '') {
+      error = 'Escribí el PIN del Dueño.'
+      return false
     }
-  })
-
-  function conPin(accion: (pin: string) => Promise<unknown>, motivo: MotivoPin, confirmar?: { titulo: string; texto: string; boton: string; peligro?: boolean }): Promise<boolean> {
-    return new Promise((resolver) => {
-      pedido = {
-        accion,
-        motivo,
-        confirmar,
-        alTerminar: (r) => {
-          pedido = null
-          if (r.error !== undefined) error = mensajeError(r.error)
-          resolver(r.hecho)
-        },
+    trabajando = true
+    error = ok = null
+    try {
+      await accion(conPin ? pin : '')
+      return true
+    } catch (e) {
+      if (e instanceof ErrorApi && e.codigo === 'pin_requerido') {
+        pedirPin = true
+        void operador.cargar?.()
       }
-    })
+      error = mensajeError(e)
+      return false
+    } finally {
+      pin = ''
+      trabajando = false
+    }
   }
 
   function validar(): string | null {
@@ -145,8 +132,6 @@
   async function guardar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
     if (soloLectura) return
-    error = null
-    ok = null
     const problema = validar()
     if (problema !== null) {
       error = problema
@@ -154,13 +139,10 @@
     }
     const datos = { nombre: nombre.trim(), categoriaId: Number(categoriaId), margenEstimadoPb: margenPb! }
     let creado: Generico | null = null
-    const hecho = await conPin(
-      async (pin) => {
-        if (alta) creado = await cliente.crearGenerico({ codigo, ...datos }, pin)
-        else await cliente.modificarGenerico(codigo, datos, pin)
-      },
-      { para: alta ? 'Para crear' : 'Para guardar', que: 'el genérico' },
-    )
+    const hecho = await enviar(async (p) => {
+      if (alta) creado = await cliente.crearGenerico({ codigo, ...datos }, p)
+      else await cliente.modificarGenerico(codigo, datos, p)
+    })
     if (!hecho) return
     if (alta && creado !== null) {
       alCreado((creado as Generico).id)
@@ -172,83 +154,60 @@
   }
 
   async function darDeBaja(): Promise<void> {
-    error = null
-    ok = null
-    const hecho = await conPin(
-      (pin) => cliente.bajaGenerico(codigo, pin),
-      { para: 'Para dar de baja', que: 'el genérico' },
-      { titulo: '¿Dar de baja este genérico?', texto: 'Su botón deja de aparecer en la caja. Las ventas ya hechas no cambian.', boton: 'Dar de baja', peligro: true },
-    )
-    if (hecho) alBaja()
+    confirmarBaja = false
+    if (await enviar((p) => cliente.bajaGenerico(codigo, p))) alBaja()
   }
 </script>
 
-<PanelFicha etiqueta="Ficha del genérico" {titulo} idTitulo="titulo-generico" {sub} testid="ficha-generico">
-  {#snippet icono()}
-    <span class="num flex size-[3.5em] flex-none items-center justify-center rounded-[0.75em] text-[1.25em] font-extrabold {rubro ? cr.tinte : 'border-2 border-dashed border-borde-fuerte bg-suave text-tinta-3'}" aria-hidden="true">{codigo || '—'}</span>
-  {/snippet}
-  {#snippet acciones()}
-    {#if !soloLectura}
-      {#if !alta}
-        <MenuMas soloIcono texto="Opciones del genérico" testid="generico-mas" items={[{ id: 'baja', texto: 'Dar de baja', peligro: true, onElegir: () => void darDeBaja() }]} />
+<Panel titulo={titulo} class="min-h-0 w-full" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="ficha-generico">
+  {#if error}<Aviso tipo="error" texto={error} rol="alert" onCerrar={() => (error = null)} />{/if}
+  {#if ok}<Aviso tipo="listo" texto={ok} onCerrar={() => (ok = null)} />{/if}
+  <form id="form-generico" class="flex flex-col gap-2.5" aria-label="Datos del genérico" onsubmit={(ev) => void guardar(ev)}>
+    <fieldset disabled={soloLectura || !cargado} class="contents">
+      {#if alta}
+        <ListaElegir rotulo="Código" id="gen-codigo" bind:value={codigo} disabled={!cargado} opciones={libres.map((c) => ({ id: c, nombre: c }))} />
+      {:else}
+        <Campo rotulo="Código" id="gen-codigo" value={codigo} readonly title="El código de un genérico no cambia" />
       {/if}
-      <button type="submit" form="form-generico" class="boton-gestion-primario !h-[2.75em] !px-[1.25em] !text-[1em]" disabled={!cargado || pedido !== null || (alta && libres.length === 0)}>{alta ? 'Crear' : 'Guardar'}</button>
-    {/if}
-  {/snippet}
-  <div class="min-h-0 flex-1 overflow-y-auto px-[1.125em] pt-[0.75em] pb-[0.75em]">
-    {#if error}<AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />{/if}
-    {#if ok}<AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />{/if}
-    <form id="form-generico" aria-labelledby="titulo-generico" class="flex flex-col gap-[0.75em]" onsubmit={(ev) => void guardar(ev)}>
-      <fieldset disabled={soloLectura || !cargado} class="contents">
-        <div class="grid grid-cols-[8em_minmax(0,1fr)] gap-[0.625em]">
-          <CampoGestion etiqueta="Código" para="gen-codigo">
-            {#if alta}
-              <Desplegable id="gen-codigo" alto={44} bind:valor={codigo} deshabilitado={!cargado}>
-                {#each libres as c (c)}<option value={c}>{c}</option>{/each}
-                {#if libres.length === 0}<option value="">—</option>{/if}
-              </Desplegable>
-            {:else}
-              <input id="gen-codigo" class="campo-gestion num !h-[2.75em]" value={codigo} readonly title="El código de un genérico no cambia" />
-            {/if}
-          </CampoGestion>
-          <CampoGestion etiqueta="Nombre en la caja" para="gen-nombre">
-            <input id="gen-nombre" class="campo-gestion !h-[2.75em]" bind:value={nombre} type="text" autocomplete="off" maxlength="100" placeholder="Ej.: Pollo" />
-          </CampoGestion>
+      <Campo rotulo="Nombre en la caja" id="gen-nombre" bind:value={nombre} maxlength={100} placeholder="Ej.: Pollo" />
+      <ListaElegir rotulo="Categoría" id="gen-categoria" bind:value={categoriaId} disabled={soloLectura || !cargado}>
+        <option value="">Elegí una</option>
+        {#each categorias as c (c.id)}<option value={String(c.id)}>{nombreCategoria(c)}</option>{/each}
+      </ListaElegir>
+      {#if !soloLectura}
+        <Campo rotulo="Margen estimado" id="gen-margen" bind:value={margen} unidad="%" inputmode="decimal" />
+      {/if}
+    </fieldset>
+    <p class="m-0 text-detalle text-tinta-suave" data-testid="generico-ayuda">
+      El margen estimado sirve para calcular cuánto ganás con lo que se vende a importe libre.
+    </p>
+    {#if soloLectura}
+      <p class="m-0 text-control text-tinta-suave">Solo el Dueño cambia los genéricos.</p>
+    {:else}
+      {#if conPin}
+        <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo p-3">
+          <Icono nombre="candado" class="text-tinta-suave" />
+          <span class="min-w-0 flex-1 text-detalle text-tinta-suave">Crear, cambiar o dar de baja un genérico pide el PIN del Dueño.</span>
+          <CampoPin bind:value={pin} data-testid="generico-pin" />
         </div>
-        <div class="grid {soloLectura ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_10em]'} gap-[0.625em]">
-          <CampoGestion etiqueta="Categoría" para="gen-categoria">
-            <Desplegable id="gen-categoria" alto={44} bind:valor={categoriaId} deshabilitado={soloLectura || !cargado}>
-              <option value="">Elegí una</option>
-              {#each categorias as c (c.id)}<option value={String(c.id)}>{nombreCategoria(c)}</option>{/each}
-            </Desplegable>
-          </CampoGestion>
-          {#if !soloLectura}
-            <CampoGestion etiqueta="Margen estimado" para="gen-margen">
-              <CampoConUnidad id="gen-margen" bind:valor={margen} sufijo="%" chico derecha />
-            </CampoGestion>
-          {/if}
-        </div>
-      </fieldset>
-      <div class="flex gap-[0.625em] rounded-[0.75em] border border-superficie-2 bg-suave px-[0.875em] py-[0.625em] text-[0.9375em] leading-[1.45] text-tinta-2" data-testid="generico-ayuda">
-        <svg class="mt-[0.125em] size-[1.125em] flex-none" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-        <p class="m-0">
-          En la caja: escribí <b class="num text-tinta">{codigo || 'el código'}</b> + Enter o tocá {nombre.trim() ? `el botón «${nombre.trim()}»` : 'su botón'}, y cobrás el importe que digas.
-          {textoCuenta}
-        </p>
+      {/if}
+      <div class="flex items-center justify-between gap-2">
+        {#if !alta}
+          <Boton variante="peligro" tamano="codigo" data-testid="generico-baja" disabled={trabajando || !cargado} onclick={() => (confirmarBaja = true)}>Dar de baja</Boton>
+        {/if}
+        <span class="flex-1"></span>
+        <Boton variante="principal" tamano="codigo" icono="listo" type="submit" disabled={!cargado || trabajando || (alta && libres.length === 0)}>{alta ? 'Crear' : 'Guardar'}</Boton>
       </div>
-      {#if !alta && textoVentas !== ''}
-        <div class="flex flex-col border-t border-superficie-2 pt-[0.75em]">
-          <span class="etiqueta-campo">Vendiste</span>
-          <span class="num text-[0.9375em] text-tinta" data-testid="ventas-generico">{textoVentas}</span>
-        </div>
-      {/if}
-      {#if soloLectura}
-        <p class="m-0 text-[0.9375em] text-tinta-2">Solo el Dueño cambia los genéricos.</p>
-      {/if}
-    </form>
-  </div>
-</PanelFicha>
+    {/if}
+  </form>
+</Panel>
 
-{#if pedido}
-  <ModalPIN accion={pedido.accion} alTerminar={pedido.alTerminar} motivo={pedido.motivo} confirmar={pedido.confirmar} />
+{#if confirmarBaja}
+  <Ventana titulo="¿Dar de baja este genérico?" onCerrar={() => (confirmarBaja = false)} testid="confirmar-accion">
+    <p class="m-0">Su botón deja de aparecer en la caja. Las ventas ya hechas no cambian.</p>
+    {#snippet pie()}
+      <Boton tamano="codigo" data-foco-inicial onclick={() => (confirmarBaja = false)}>Cancelar</Boton>
+      <Boton variante="peligro-lleno" tamano="codigo" onclick={() => void darDeBaja()}>Dar de baja</Boton>
+    {/snippet}
+  </Ventana>
 {/if}

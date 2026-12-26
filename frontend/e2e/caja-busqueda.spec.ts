@@ -34,7 +34,7 @@
 //     "Código" (con foco al abrir); ficha data-testid="ficha-consultor" con
 //     nombre y precio ("$1.500"; pesable "$12.000/kg" y "$1.200 / 100 g" en
 //     Fiambrería; "Sin precio por kilo"; genérico "Precio libre"; pack
-//     "Pack x 6: $5.000" y el precio unitario "$1.000"). Error en la ficha
+//     "Precio del pack $5.000", "Pack x 6" y "Unidad: $1.000"). Error en la ficha
 //     (role="alert"): "No encontramos ese código." (sin "Crear producto
 //     ahora"). Enter consulta lo tecleado (origen teclado); una lectura llena
 //     el campo y consulta sola (origen lector); queda abierto hasta Esc; sin
@@ -157,7 +157,7 @@ async function buscar(page: Page, tecla: 'a' | 'm' | 'b', texto: string): Promis
 
 async function cerroBusqueda(page: Page): Promise<void> {
   await expect(panelBusqueda(page)).toHaveCount(0)
-  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(indicador(page)).toHaveText('Modo Escaneo')
   await expect(page.getByLabel('Código')).toBeFocused()
 }
 
@@ -189,7 +189,7 @@ test('búsqueda: Acepta A "yerba" + Enter agrega la primera y vuelve a Escaneo',
   const ps = capturarPedidos(page)
 
   await page.keyboard.press('a')
-  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(indicador(page)).toHaveText('Modo Búsqueda')
   await expect(panelBusqueda(page).getByText(TXT_RESULTADOS_VIEJO)).toHaveCount(0)
   const campo = panelBusqueda(page).getByLabel('Buscar')
   await teclearHumano(campo, 'yerba')
@@ -331,7 +331,7 @@ test('búsqueda: M "jamon" abre el recuadro de pesable; Esc vuelve a Escaneo; 25
   const recuadro = page.getByRole('dialog', { name: /Jamón cocido/ })
   await expect(recuadro).toBeVisible()
   await expect(panelBusqueda(page)).toHaveCount(0)
-  await expect(indicador(page)).toHaveText('MODAL')
+  await expect(indicador(page)).toHaveText(/Lector en pausa|Ventana abierta/)
   await expect(recuadro.getByLabel('Gramos')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(recuadro).toHaveCount(0)
@@ -355,16 +355,16 @@ test('búsqueda: M "jamon" abre el recuadro de pesable; Esc vuelve a Escaneo; 25
 })
 
 // RF-28 RF-29 (hueco 10): un genérico de precio libre elegido abre el importe.
-test('búsqueda: M "facturas" (genérico 03) muestra "Precio libre" y abre el importe', async ({ page }) => {
+test('búsqueda: M "facturas" (genérico 03) muestra "Importe libre" y abre el importe', async ({ page }) => {
   await cajaLista(page)
 
   await buscar(page, 'm', 'facturas')
   await expect(filas(page)).toHaveCount(1)
   await expect(filas(page).first()).toContainText('Facturas')
-  await expect(filas(page).first()).toContainText('Precio libre')
+  await expect(filas(page).first()).toContainText('Importe libre')
   await page.keyboard.press('Enter')
   const modal = page.getByRole('dialog')
-  await expect(modal.getByRole('heading')).toHaveText('Facturas · importe libre') // T-DIS-04
+  await expect(modal.getByRole('heading')).toHaveText('Facturas Importe libre') // T-DIS-04
   await expect(panelBusqueda(page)).toHaveCount(0)
   const importe = modal.getByLabel('Importe')
   await expect(importe).toBeFocused()
@@ -421,7 +421,7 @@ test('búsqueda: sin resultados Enter suena error y no ofrece alta', async ({ pa
   await page.keyboard.press('Enter')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
   await expect(panelBusqueda(page)).toBeVisible()
-  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(indicador(page)).toHaveText('Modo Búsqueda')
   await expect(panelBusqueda(page).getByLabel('Buscar')).toHaveValue('zzzz')
   await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
@@ -447,7 +447,7 @@ test('búsqueda: CP-25 M "Rexona" muestra resultados; el lector suma y la búsqu
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
-  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(indicador(page)).toHaveText('Modo Búsqueda')
   await expect(panelBusqueda(page).getByLabel('Buscar')).toHaveValue('Rexona')
   await expect(panelBusqueda(page).getByLabel('Buscar')).toBeFocused()
   await expect(filas(page).filter({ hasText: 'Rexona Desodorante Aerosol' })).toHaveCount(1)
@@ -471,7 +471,7 @@ test('consultor: Acepta V + código tecleado muestra el precio sin sumarlo', asy
   await page.keyboard.press('v')
   const modal = consultor(page)
   await expect(modal).toBeVisible()
-  await expect(indicador(page)).toHaveText('MODAL')
+  await expect(indicador(page)).toHaveText(/Lector en pausa|Ventana abierta/)
   const campo = modal.getByLabel('Código')
   await expect(campo).toBeFocused()
   await teclearHumano(campo, '7793704000928')
@@ -482,7 +482,6 @@ test('consultor: Acepta V + código tecleado muestra el precio sin sumarlo', asy
   await expect(modal).toBeVisible()
   // El lienzo nuevo ofrece «Agregar al ticket» como acción aparte; consultar solo no suma (se verifica abajo).
   await expect(modal.getByTestId('consultor-agregar')).toHaveCount(1)
-  await expect(modal).toContainText('Consultar no lo suma al ticket.')
 
   const consultas = ps.filter((p) => p.ruta === '/api/caja/consultor/7793704000928')
   expect(consultas).toHaveLength(1)
@@ -491,12 +490,33 @@ test('consultor: Acepta V + código tecleado muestra el precio sin sumarlo', asy
 
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
-  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(indicador(page)).toHaveText('Modo Escaneo')
   await expect(page.getByLabel('Código')).toBeFocused()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   expect(posts(ps)).toEqual([])
   await limpiarTicketSiExiste(page)
+})
+
+// RF-30, D41: con varios productos por nombre, ↑/↓ marcan y Enter muestra el precio del marcado.
+test('consultor: por nombre se elige con las flechas y Enter', async ({ page }) => {
+  await cajaLista(page)
+  await page.keyboard.press('v')
+  const modal = consultor(page)
+  const campo = modal.getByLabel('Código')
+  await teclearHumano(campo, 'yerba')
+  await page.keyboard.press('Enter')
+  const opciones = modal.getByTestId('consultor-opcion')
+  await expect(opciones.nth(1)).toBeVisible()
+  await expect(opciones.nth(0)).toHaveAttribute('aria-current', 'true')
+  const segundo = (await opciones.nth(1).locator('span').first().innerText()).trim()
+  await page.keyboard.press('ArrowDown')
+  await expect(opciones.nth(1)).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('Enter')
+  await expect(modal.getByTestId('consultor-lista')).toHaveCount(0)
+  await expect(modal.getByTestId('ficha-consultor')).toContainText(segundo)
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
 })
 
 // RF-30 RN-15 RN-20: con V abierto, una lectura llena su campo y consulta
@@ -523,7 +543,8 @@ test('consultor: la lectura del lector llena el campo y consulta sin tocar el ti
   await expect(modal.getByTestId('ficha-consultor')).toContainText('$1.500')
   await expect(modal).toBeVisible()
 
-  const consultas = ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/'))
+  // La ficha pide además sus datos extra (`…/extra`): no son consultas nuevas.
+  const consultas = ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra'))
   expect(consultas.map((p) => [p.ruta, p.params.get('origen')])).toEqual([
     ['/api/caja/consultor/7791293000011', 'lector'],
     [`/api/caja/consultor/${EAN_COCA}`, 'lector'],
@@ -558,8 +579,9 @@ test('consultor: fichas de inexistente, PLU 101, sin precio, 02 y pack', async (
 
   await consultar('101')
   await expect(ficha).toContainText('Jamón cocido')
-  await expect(ficha).toContainText('$12.000/kg')
-  await expect(ficha).toContainText('$1.200 / 100 g')
+  await expect(ficha).toContainText('$12.000 el kilo')
+  await expect(ficha).toContainText('Cada 100 g')
+  await expect(ficha).toContainText('$1.200')
   await expect(modal.getByRole('alert')).toHaveCount(0)
 
   await consultar('107')
@@ -569,11 +591,12 @@ test('consultor: fichas de inexistente, PLU 101, sin precio, 02 y pack', async (
 
   await consultar('02')
   await expect(ficha).toContainText('Pan')
-  await expect(ficha).toContainText('Precio libre')
+  await expect(ficha).toContainText('Importe libre')
 
   await consultar(EAN_CERVEZA_PACK)
   await expect(ficha).toContainText('Cerveza Quilmes lata 473')
-  await expect(ficha).toContainText('Pack x 6: $5.000')
+  await expect(ficha).toContainText('Pack x 6')
+  await expect(ficha).toContainText('$5.000')
   await expect(ficha).toContainText('$1.000')
 
   await page.keyboard.press('Escape')
@@ -592,7 +615,7 @@ test('consultor: V sin turno consulta por teclado y por lector', async ({ page }
   )
   await page.reload()
   await expect(tituloCaja(page)).toBeVisible()
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   const ps = capturarPedidos(page)
 
   await page.keyboard.press('v')
@@ -600,7 +623,7 @@ test('consultor: V sin turno consulta por teclado y por lector', async ({ page }
   await expect(modal).toBeVisible()
   await teclearHumano(modal.getByLabel('Código'), '02')
   await page.keyboard.press('Enter')
-  await expect(modal.getByTestId('ficha-consultor')).toContainText('Precio libre')
+  await expect(modal.getByTestId('ficha-consultor')).toContainText('Importe libre')
 
   await escanearConLector(page, EAN_COCA)
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_COCA)
@@ -610,7 +633,7 @@ test('consultor: V sin turno consulta por teclado y por lector', async ({ page }
 
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
-  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(indicador(page)).toHaveText('Modo Escaneo')
   await page.unroute('**/api/caja/turno')
 })
 
@@ -640,7 +663,8 @@ test('F4: pack sin precio propio muestra N × unitario en V y en la búsqueda, y
   await page.keyboard.press('Enter')
   const ficha = modal.getByTestId('ficha-consultor')
   await expect(ficha).toContainText('Agua Mineral Serrana 500 ml')
-  await expect(ficha).toContainText('Pack x 4: $3.200')
+  await expect(ficha).toContainText('Pack x 4')
+  await expect(ficha).toContainText('$3.200')
   await expect(ficha).toContainText('Unidad: $800')
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
@@ -708,7 +732,7 @@ test('F4: V con dos consultas seguidas sin borrar el campo; no pisa lo tecleado 
   expect(ini).toBe(fin)
   await page.unroute('**/api/caja/consultor/**')
 
-  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/')).map((p) => p.ruta)).toEqual([
+  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra')).map((p) => p.ruta)).toEqual([
     '/api/caja/consultor/7793704000928',
     `/api/caja/consultor/${EAN_COCA}`,
     `/api/caja/consultor/${EAN_INEXISTENTE}`,
@@ -730,14 +754,13 @@ test('F4: v + EAN en una sola ráfaga con turno va al consultor sin la v', async
   await expect(codigo).toHaveValue('12')
   await page.waitForTimeout(200)
 
-  await page.keyboard.type('v7791293000011', { delay: 5 })
-  await page.keyboard.press('Enter')
+  await escanearConLector(page, 'v7791293000011')
   const modal = consultor(page)
   await expect(modal).toBeVisible()
   await expect(modal.getByLabel('Código')).toHaveValue('7791293000011')
   await expect(modal.getByTestId('ficha-consultor')).toContainText('Rexona Desodorante Aerosol')
   await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
-  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
+  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
     ['/api/caja/consultor/7791293000011', 'lector'],
   ])
   await page.keyboard.press('Escape')
@@ -757,17 +780,16 @@ test('F4: v + EAN en una sola ráfaga sin turno va al consultor sin la v', async
     r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }),
   )
   await page.reload()
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   const ps = capturarPedidos(page)
 
-  await page.keyboard.type(`v${EAN_COCA}`, { delay: 5 })
-  await page.keyboard.press('Enter')
+  await escanearConLector(page, `v${EAN_COCA}`)
   const modal = consultor(page)
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_COCA)
   await expect(modal.getByTestId('ficha-consultor')).toContainText('Coca-Cola 2.25L')
   await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
   await expect(page.getByText('Abrí la caja con F antes de escanear.')).toHaveCount(0)
-  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
+  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
     [`/api/caja/consultor/${EAN_COCA}`, 'lector'],
   ])
   expect(posts(ps)).toEqual([])
@@ -781,7 +803,14 @@ test('F4: v + EAN en una sola ráfaga sin turno va al consultor sin la v', async
 test('F4: la lectura en Búsqueda conserva la fila seleccionada', async ({ page }) => {
   await cajaLista(page)
   const ps = capturarPedidos(page)
+  // La tecla a tecla (120 ms) es más lenta que la espera de la búsqueda (80 ms): cada prefijo pide, y «yer» ya da las
+  // mismas 3 filas. Se espera la respuesta del texto completo para contar los pedidos.
+  const completa = page.waitForResponse((r) => {
+    const u = new URL(r.url())
+    return u.pathname === '/api/caja/busqueda' && u.searchParams.get('texto') === 'yerba'
+  })
   await buscar(page, 'm', 'yerba')
+  await completa
   await expect(filas(page)).toHaveCount(3)
   await page.keyboard.press('ArrowDown')
   await expect(filas(page).nth(1)).toHaveAttribute('aria-selected', 'true')
@@ -852,14 +881,14 @@ test('F4: Enter con la búsqueda en error la relanza sin agregar', async ({ page
 // visible, sin teclado, y se elige el resultado con el toque. RF-01, RF-27.
 test.describe('búsqueda sin teclado', () => {
   test.use({ hasTouch: true })
-  test('búsqueda: botón «Buscar por nombre» (≥ 44 px) abre la búsqueda y se agrega con un toque', async ({ page }) => {
+  test('búsqueda: botón «Buscar por nombre» (40 px, el alto del campo en C-Venta) abre la búsqueda y se agrega con un toque', async ({ page }) => {
     await cajaLista(page)
     await limpiarTicketSiExiste(page)
     const boton = page.getByTestId('boton-buscar-nombre')
     await expect(boton).toBeVisible()
-    expect((await boton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect((await boton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40)
     await boton.tap()
-    await expect(indicador(page)).toHaveText('BÚSQUEDA')
+    await expect(indicador(page)).toHaveText('Modo Búsqueda')
     await panelBusqueda(page).getByLabel('Buscar').fill('yerba')
     await expect(filas(page).first()).toBeVisible()
     await filas(page).first().tap()

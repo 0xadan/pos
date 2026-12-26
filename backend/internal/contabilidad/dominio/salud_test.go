@@ -89,9 +89,9 @@ func TestAvisoBackup(t *testing.T) {
 	}
 	t.Run("textos del plan", func(t *testing.T) {
 		quiero := map[string]*dominio.EstadoBackup{
-			"El último backup no se subió a Drive.": {TurnoID: 1, Estado: "CREADO", EstadoSubida: "ERROR"},
-			"El último backup no se pudo crear.":    {TurnoID: 1, Estado: "FALLIDO"},
-			"Falta cargar la frase del backup.":     {TurnoID: 1, Estado: "SIN_FRASE"},
+			"El último backup no se subió a Drive.":     {TurnoID: 1, Estado: "CREADO", EstadoSubida: "ERROR"},
+			"El último backup no se pudo crear.":        {TurnoID: 1, Estado: "FALLIDO"},
+			"Falta cargar la contraseña de las copias.": {TurnoID: 1, Estado: "SIN_FRASE"},
 		}
 		for texto, b := range quiero {
 			if a := dominio.AvisoBackup(b); a == nil || a.Texto != texto {
@@ -198,7 +198,7 @@ func TestAvisosTextosNuevos(t *testing.T) {
 		t.Errorf("con 1 = %+v", a)
 	}
 	if a := dominio.AvisoBackup(&dominio.EstadoBackup{TurnoID: 1, Estado: "SIN_FRASE"}); a == nil ||
-		a.Texto != "Falta cargar la frase del backup." || a.Codigo != dominio.CodigoBackupNoCreado {
+		a.Texto != "Falta cargar la contraseña de las copias." || a.Codigo != dominio.CodigoBackupNoCreado {
 		t.Errorf("SIN_FRASE = %+v", a)
 	}
 	ahora := time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC)
@@ -219,7 +219,7 @@ func TestTextoResumen_CUITConGuiones(t *testing.T) {
 	d := dominio.DatosResumen{Cierre: time.Date(2026, 12, 15, 0, 5, 0, 0, time.UTC),
 		Topes: []dominio.TopeCUIT{{CUIT: "123", RazonSocial: "Corto"}, {CUIT: "2730000002X", RazonSocial: "Letra"}}}
 	txt := dominio.TextoResumen(d)
-	for _, p := range []string{"Corto (123)", "Letra (2730000002X)"} {
+	for _, p := range []string{"Corto sin tope cargado", "Letra sin tope cargado"} {
 		if !strings.Contains(txt, p) {
 			t.Errorf("falta %q:\n%s", p, txt)
 		}
@@ -247,6 +247,12 @@ func TestConfigSalud(t *testing.T) {
 		{"decimal", `{"disco_libre_min_pb": 10.5}`, 0, true},
 		{"signo más", `{"disco_libre_min_pb": +5}`, 0, true},
 		{"con saltos de línea", "{\n  \"disco_libre_min_pb\": 700\n}\n", 700, false},
+		{"con los días de los lotes", `{"disco_libre_min_pb": 700, "lotes_dias": 5}`, 700, false},
+		{"días de los lotes en 0", `{"disco_libre_min_pb": 700, "lotes_dias": 0}`, 0, true},
+		{"días de los lotes sobre 60", `{"disco_libre_min_pb": 700, "lotes_dias": 61}`, 0, true},
+		{"solo los días de los lotes", `{"lotes_dias": 5}`, 0, true},
+		{"clave repetida", `{"disco_libre_min_pb": 700, "disco_libre_min_pb": 700}`, 0, true},
+		{"coma de más", `{"disco_libre_min_pb": 700,}`, 0, true},
 		{"dos objetos", `{"disco_libre_min_pb": 700} {}`, 0, true},
 	}
 	for _, c := range casos {
@@ -265,6 +271,16 @@ func TestConfigSalud(t *testing.T) {
 	}
 }
 
+// RF-75 (T-NUE-133): los días sin controlar un lote; una copia vieja sin la clave usa 3.
+func TestConfigSalud_LotesDias(t *testing.T) {
+	for datos, quiero := range map[string]int{"": 3, `{"disco_libre_min_pb": 1000}`: 3, `{"disco_libre_min_pb": 1000, "lotes_dias": 10}`: 10,
+		`{"lotes_dias": 1, "disco_libre_min_pb": 1000}`: 1} {
+		if cfg, err := dominio.ParsearConfigSalud([]byte(datos)); err != nil || cfg.LotesDias != quiero {
+			t.Errorf("ParsearConfigSalud(%q) = %+v, %v; quiero %d días", datos, cfg, err, quiero)
+		}
+	}
+}
+
 // RF-58 CP-09: el 80,5 % sale con 1 decimal truncado.
 func TestPorcentajeTexto(t *testing.T) {
 	for pb, quiero := range map[int]string{8050: "80,5 %", 8000: "80 %", 8099: "80,9 %", 0: "0 %", 9500: "95 %", 12: "0,1 %"} {
@@ -280,7 +296,7 @@ func TestTextoResumen(t *testing.T) {
 	cierre := time.Date(2026, 12, 15, 0, 5, 0, 0, time.UTC)
 	pb := func(v int) *int { return &v }
 	base := dominio.DatosResumen{
-		Cierre: cierre,
+		Cierre: cierre, CantidadVentas: 2,
 		VentasPorMedio: []dominio.VentasMedio{
 			{Medio: "EFECTIVO", MontoCentavos: 12_000_000},
 			{Medio: "QR", MontoCentavos: 4_500_050},
@@ -289,16 +305,16 @@ func TestTextoResumen(t *testing.T) {
 			{CUIT: "20111111112", RazonSocial: "Don Pepe", PorcentajePB: pb(8050)},
 			{CUIT: "27222222223", RazonSocial: "Doña Rosa"},
 		},
-		TextoBackup: "Subido a Drive",
+		EstadoBackup: "SUBIDO",
 	}
 	casos := []struct {
 		nombre string
 		dif    int64
 		quiero string
 	}{
-		{"sobrante", 50_000, "Diferencia de caja: Sobran $500"},
-		{"faltante", -50_000, "Diferencia de caja: Faltan $500"},
-		{"sin diferencia", 0, "Diferencia de caja: Sin diferencia"},
+		{"sobrante", 50_000, "Efectivo: sobraron $500"},
+		{"faltante", -50_000, "Efectivo: faltaron $500"},
+		{"sin diferencia", 0, "Efectivo: sin diferencia"},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -306,12 +322,11 @@ func TestTextoResumen(t *testing.T) {
 			d.DiferenciaCentavos = dinero.Centavos(c.dif)
 			txt := dominio.TextoResumen(d)
 			for _, parte := range []string{
-				"Resumen del cierre Z del 14/12/2026 21:05", // hora de Buenos Aires
-				"$120.000", "$45.000,50", // importes con FormatearPantalla
+				"Resumen del día · lunes 14/12", // fecha de Buenos Aires
+				"$120.000", "$45.000,50",        // importes con FormatearPantalla
 				c.quiero,
-				"Don Pepe (20-11111111-2)", "80,5 %", // CP-09; RF-58 CUIT con guiones
-				"Doña Rosa (27-22222222-3)", "sin tope cargado",
-				"Subido a Drive",
+				"Tope anual: Don Pepe 80,5 % · Doña Rosa sin tope cargado", // CP-09
+				"Copia de seguridad: hecha",
 			} {
 				if !strings.Contains(txt, parte) {
 					t.Errorf("el texto no contiene %q:\n%s", parte, txt)
@@ -340,5 +355,25 @@ func TestEnlaceWhatsApp(t *testing.T) {
 	}
 	if vuelta, err := url.QueryUnescape(codificado); err != nil || vuelta != texto {
 		t.Errorf("al decodificar = %q, %v; quiero el texto original", vuelta, err)
+	}
+}
+
+// RF-58 (T-NUE-90): el mensaje de la lámina, renglón por renglón.
+func TestTextoResumen_MensajeCorto(t *testing.T) {
+	pb := func(v int) *int { return &v }
+	got := dominio.TextoResumen(dominio.DatosResumen{
+		Comercio: "El Molino", Cierre: time.Date(2026, 12, 22, 23, 0, 0, 0, time.UTC), CantidadVentas: 75,
+		VentasPorMedio: []dominio.VentasMedio{
+			{Medio: "EFECTIVO", MontoCentavos: 31_240_000}, {Medio: "TRANSFERENCIA", MontoCentavos: 17_640_000},
+			{Medio: "QR", MontoCentavos: 9_630_000}, {Medio: "TARJETA", MontoCentavos: 11_875_000}, {Medio: "FIADO", MontoCentavos: 3_120_000},
+		},
+		DiferenciaCentavos: -200_000, EstadoBackup: "SUBIDO",
+		Topes: []dominio.TopeCUIT{{RazonSocial: "El Molino", PorcentajePB: pb(6200)}, {RazonSocial: "Verdulería", PorcentajePB: pb(3100)}},
+	})
+	want := "El Molino · martes 22/12\nVendido: $735.050 en 75 ventas\nEfectivo $312.400 · Transferencia $176.400\n" +
+		"QR $96.300 · Tarjeta $118.750 · Fiado $31.200\nEfectivo: faltaron $2.000\n" +
+		"Tope anual: El Molino 62 % · Verdulería 31 %\nCopia de seguridad: hecha"
+	if got != want {
+		t.Errorf("resumen =\n%s\nquiero\n%s", got, want)
 	}
 }

@@ -93,6 +93,24 @@ func TestHTTP_Desactualizados(t *testing.T) {
 	}
 }
 
+// RF-45: el plazo se puede elegir en la consulta, sin cambiar la configuración.
+func TestHTTP_Desactualizados_Plazo(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.svc.FijarDiasPrecioDesactualizado(func() int { return 30 })
+	a.pedir("POST", "/api/productos", a.yerba("4001")).quiere(t, http.StatusCreated)
+	a.reloj.Avanzar(45 * unDia)
+	for q, total := range map[string]int64{"?dias=15": 1, "?dias=90": 0, "": 1} {
+		r := a.pedir("GET", rutaDesact(q), nil).quiere(t, 200).objeto(t)
+		quiero := map[string]int64{"?dias=15": 15, "?dias=90": 90, "": 30}[q]
+		if num(t, r, "dias") != quiero || num(t, r, "total") != total {
+			t.Errorf("%q: %v", q, r)
+		}
+	}
+	for _, q := range []string{"?dias=0", "?dias=3651", "?dias=x"} {
+		a.pedir("GET", rutaDesact(q), nil).quiereError(t, http.StatusBadRequest, "datos_invalidos")
+	}
+}
+
 // RF-36: guardar, borrar, errores y la nota en GET /api/productos/{id} y en el listado.
 func TestHTTP_NotaVencimiento(t *testing.T) {
 	a := nuevaAPI(t, true)

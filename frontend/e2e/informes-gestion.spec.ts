@@ -38,13 +38,12 @@ test('Alt+Z sigue abriendo el informe de ventas como modal en la caja', async ({
 
 test('menú «Caja y cierres» en tres grupos y «Gestión» con Informes y Control', async ({ page }) => {
   await abrirEmparejada(page)
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
+  await page.getByRole('button', { name: 'Caja y turno' }).click()
   const menu = page.getByTestId('menu-caja-y-cierres')
   await expect(menu).not.toContainText('Otros')
-  await expect(page.getByTestId('menu-item-reimprimir-cierres')).toHaveText(/Cierres anteriores/)
+  await expect(page.getByTestId('menu-item-reimprimir-cierres')).toHaveText(/Reimprimir cierres/)
   await expect(page.getByTestId('menu-item-ayuda')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Gestión' }).click()
   const gestion = page.getByTestId('barra-gestion')
   for (const n of ['Informes', 'Asistente']) await expect(gestion.getByRole('link', { name: n })).toBeVisible()
 })

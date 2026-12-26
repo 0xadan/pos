@@ -41,7 +41,7 @@ func (s *Servicio) cargarEstadoImportacion(ctx context.Context, q db.Ejecutor) (
 	if err != nil {
 		return dominio.EstadoCatalogoImportacion{}, err
 	}
-	cods, err := s.repo.ListarCodigosParaImportar(ctx, q)
+	cods, packs, err := s.repo.ListarCodigosParaImportar(ctx, q)
 	if err != nil {
 		return dominio.EstadoCatalogoImportacion{}, err
 	}
@@ -72,6 +72,7 @@ func (s *Servicio) cargarEstadoImportacion(ctx context.Context, q db.Ejecutor) (
 	return dominio.EstadoCatalogoImportacion{
 		Productos:  prods,
 		Codigos:    cods,
+		Packs:      packs,
 		Mapeos:     mapeos,
 		Categorias: catsExistentes,
 	}, nil
@@ -83,7 +84,7 @@ func (s *Servicio) PrevisualizarImportacionStarPOS(ctx context.Context, csvBytes
 	if err := s.validarTamanoCSV(csvBytes); err != nil {
 		return dominio.ResumenImportacion{}, err
 	}
-	archivo, err := dominio.ParsearCSVStarPOS(csvBytes)
+	archivo, err := dominio.ParsearCSVStarPOSCon(csvBytes, opts)
 	if err != nil {
 		return dominio.ResumenImportacion{}, err
 	}
@@ -98,13 +99,36 @@ func (s *Servicio) PrevisualizarImportacionStarPOS(ctx context.Context, csvBytes
 	return plan.Resumen, nil
 }
 
+// filasDeMuestra son las filas que se devuelven al analizar un archivo.
+const filasDeMuestra = 10
+
+// AnalizarCSVStarPOS lee un archivo sin escribir nada: formato detectado, columnas, mapeo sugerido y primeras
+// filas (RF-49).
+func (s *Servicio) AnalizarCSVStarPOS(csvBytes []byte, opts dominio.OpcionesImportacion) (dominio.AnalisisCSV, error) {
+	if err := s.validarTamanoCSV(csvBytes); err != nil {
+		return dominio.AnalisisCSV{}, err
+	}
+	archivo, err := dominio.ParsearCSVStarPOSCon(csvBytes, opts)
+	if err != nil {
+		return dominio.AnalisisCSV{}, err
+	}
+	a := dominio.AnalisisCSV{
+		Codificacion: archivo.Codificacion, Separador: archivo.Separador, Columnas: archivo.Columnas,
+		MapeoSugerido: dominio.SugerirMapeo(archivo.Columnas), FilasTotal: len(archivo.Filas), Primeras: [][]string{},
+	}
+	for _, f := range archivo.Filas[:min(filasDeMuestra, len(archivo.Filas))] {
+		a.Primeras = append(a.Primeras, f.Campos)
+	}
+	return a, nil
+}
+
 // ImportarStarPOS importa artículos desde un CSV de StarPOS en una única
 // transacción atómica (RF-49, CP-12, RF-37, RN-21).
 func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts dominio.OpcionesImportacion) (dominio.ResumenImportacion, error) {
 	if err := s.validarTamanoCSV(csvBytes); err != nil {
 		return dominio.ResumenImportacion{}, err
 	}
-	archivo, err := dominio.ParsearCSVStarPOS(csvBytes)
+	archivo, err := dominio.ParsearCSVStarPOSCon(csvBytes, opts)
 	if err != nil {
 		return dominio.ResumenImportacion{}, err
 	}
@@ -153,6 +177,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			}
 		}
 
+		altasPorFila := make(map[int]int64, len(plan.Altas))
 		for _, alta := range plan.Altas {
 			datos := alta.Datos
 			if datos.CategoriaID == 0 {
@@ -180,6 +205,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			if err != nil {
 				return err
 			}
+			altasPorFila[alta.Fila] = prodID
 			if alta.Barra != nil && alta.Activo {
 				if err := s.repo.InsertarCodigo(ctx, tx, dominio.CodigoBarra{
 					Codigo:     *alta.Barra,
@@ -204,11 +230,28 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 			if _, err := s.cambiarPreciosTx(ctx, tx, act.ProductoID, act.Precios, dominio.OrigenImportacion, ""); err != nil {
 				return err
 			}
+			if act.Barra != nil {
+				if err := s.repo.InsertarCodigo(ctx, tx, dominio.CodigoBarra{
+					Codigo: *act.Barra, ProductoID: act.ProductoID,
+					DatosCodigoBarra: dominio.DatosCodigoBarra{UnidadesPorPack: 1}, CreatedAt: ahora, UpdatedAt: ahora,
+				}); err != nil {
+					return err
+				}
+			}
 		}
 
 		resumen = plan.Resumen
+		for i := range resumen.Detalle {
+			if id, ok := altasPorFila[resumen.Detalle[i].Fila]; ok {
+				resumen.Detalle[i].ProductoID = id
+			}
+		}
 		resumen.Totales.CategoriasCreadas = catsCreadas
 		resumen.Totales.CategoriasACrear = []string{}
+		// Lo que trajo StarPOS queda anotado para la guía del primer uso (T-NUE-67); la planilla suelta no.
+		if s.trasStarPOS != nil && !opts.PorNombre && resumen.Totales.Importados > 0 {
+			return s.trasStarPOS(ctx, tx, resumen.Totales)
+		}
 		return nil
 	})
 	if err != nil {

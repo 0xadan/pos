@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Un pedido por id (#/compras/reposicion/pedidos/<id>): lo carga y muestra el borrador (se edita) o el enviado (solo
+  // El detalle de un pedido de la pantalla «Pedidos»: lo carga y muestra el borrador (se edita) o el enviado (solo
   // lectura). Ante un 409 por pedido ya enviado, recarga y muestra el enviado con un aviso (PedidoYaEnviado,
   // PedidoNoEditable). T-PC6-02.
   import { onMount } from 'svelte'
@@ -9,10 +9,9 @@
   import { clienteAgenda } from '../../../stores/pagosAvisos.svelte'
   import type { ClienteAgenda } from '../../../lib/agendaApi'
   import { accionError } from '../../../lib/reposicionVista'
-  import ComprasTabs from '../ComprasTabs.svelte'
-  import AvisoGestion from '../../gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
-  import EstadoVacio from '../../gestion/EstadoVacio.svelte'
+  import Aviso from '../../base/Aviso.svelte'
+  import EstadoVacio from '../../base/EstadoVacio.svelte'
+  import Panel from '../../base/Panel.svelte'
   import { mensajeError } from '../errores'
   import PedidoBorrador from './PedidoBorrador.svelte'
   import PedidoEnviado from './PedidoEnviado.svelte'
@@ -22,8 +21,11 @@
     reposicionApi: ClienteReposicion
     productosApi: ClienteProductos
     agendaApi?: ClienteAgenda
+    /** Algo cambió que la lista muestra (estado, productos). */
+    alCambiar: () => void
+    alDescartado: () => void
   }
-  let { id, reposicionApi, productosApi, agendaApi = clienteAgenda }: Props = $props()
+  let { id, reposicionApi, productosApi, agendaApi = clienteAgenda, alCambiar, alDescartado }: Props = $props()
 
   let pedido = $state<Pedido | null>(null)
   let aviso = $state<string | null>(null)
@@ -55,6 +57,7 @@
     try {
       pedido = await reposicionApi.pedido(id)
       aviso = mensaje
+      alCambiar()
     } catch (e) {
       falla = mensajeError(e)
     }
@@ -65,6 +68,7 @@
     if (p !== null) {
       pedido = p
       aviso = mensaje
+      alCambiar()
       return
     }
     await recargarEnviado(mensaje ?? '')
@@ -79,24 +83,23 @@
     {pedido}
     {reposicionApi}
     {productosApi}
+    {alCambiar}
+    {alDescartado}
     alEnviado={(p) => {
       aviso = null
       pedido = p
+      alCambiar()
     }}
     alYaEnviado={(m) => void recargarEnviado(m)}
   />
 {:else if pedido}
   <PedidoEnviado {pedido} {aviso} {agendaApi} {productosApi} alRecargar={(p, m) => void recargarCerrado(p, m)} />
 {:else if noExiste || falla}
-  <CabeceraGestion titulo="Pedido" />
-  <ComprasTabs activa="reposicion" />
-  {#if falla}
-    <AvisoGestion tono="error" texto={falla} testid="pedido-no-carga">
-      {#snippet accion()}
-        <button type="button" class="boton-fila" onclick={() => void cargar()}>Reintentar</button>
-      {/snippet}
-    </AvisoGestion>
-  {:else}
-    <EstadoVacio texto="Eso no existe." tarjeta testid="pedido-no-existe" />
-  {/if}
+  <Panel etiqueta="Pedido" class="min-w-0 flex-1">
+    {#if falla}
+      <Aviso tipo="error" titulo={falla} rol="alert" testid="pedido-no-carga" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
+    {:else}
+      <EstadoVacio titulo="Eso no existe." testid="pedido-no-existe" />
+    {/if}
+  </Panel>
 {/if}

@@ -1,131 +1,135 @@
 <script lang="ts">
-  // Cuerpo del informe de control (RF-76, HU-19, T-PC4-05): tres tarjetas neutras y el recuadro con la tabla
-  // (Eventos o Por usuario), el vacío o el panel de error con «Reintentar». Solo presentación: la carga vive en
-  // ModalInformeControl.svelte y lib/informeControl.ts. Medidas de los dibujos Control* (px ÷ 16), sin style (CSP).
-  import {
-    filasEventos,
-    filasUsuarios,
-    MENSAJE_ERROR_CONTROL,
-    MENSAJE_VACIO_CONTROL,
-    sinEventos,
-    tarjetasControl,
-    type EstadoControl,
-    type VistaControl,
-  } from '../../lib/informeControl'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
+  // Cuerpo de «Movimientos de caja» (RF-76, HU-19): tres tarjetas, «Qué pasó en la caja» con filtros por tipo y por
+  // usuario (sobre lo ya traído) y, al costado, «Por usuario». Solo presentación: la carga vive en
+  // ModalInformeControl.svelte y lib/informeControl.ts.
+  import { filasEventos, filasUsuarios, MENSAJE_ERROR_CONTROL, MENSAJE_VACIO_CONTROL, tarjetasControl, type EstadoControl } from '../../lib/informeControl'
+  import type { TipoEventoControl } from '../../lib/informesApi'
+  import Aviso from '../base/Aviso.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Tarjeta from './Tarjeta.svelte'
+  import { MARCO_TABLA, TABLA, TD, TH, TR } from './tabla'
 
   interface Props {
     estado: EstadoControl
-    vista: VistaControl
     onReintentar: () => void
   }
-  let { estado, vista, onReintentar }: Props = $props()
+  let { estado, onReintentar }: Props = $props()
+
+  type Filtro = 'todo' | TipoEventoControl
+  const FILTROS: readonly { id: Filtro; nombre: string }[] = [
+    { id: 'todo', nombre: 'Todo' },
+    { id: 'CAJON_SIN_VENTA', nombre: 'Cajón sin venta' },
+    { id: 'TICKET_CANCELADO', nombre: 'Cancelaciones' },
+    { id: 'DESCUENTO', nombre: 'Descuentos' },
+    { id: 'ANULACION', nombre: 'Devoluciones' },
+  ]
+
+  let filtro = $state<Filtro>('todo')
+  let usuario = $state('')
 
   const informe = $derived(estado.tipo === 'listo' ? estado.informe : null)
   const tarjetas = $derived(tarjetasControl(informe))
-  const eventos = $derived(informe ? filasEventos(informe) : [])
+  const todos = $derived(informe ? filasEventos(informe) : [])
   const usuarios = $derived(informe ? filasUsuarios(informe) : [])
-  const vacio = $derived(informe !== null && sinEventos(informe))
-
-  // Columnas de los dibujos: 104·150·100·100·1fr·110 (eventos) y 1fr·150·120·130·120·130 (por usuario), gap 12.
-  const GRILLA_EVENTOS = 'grid-cols-[6.5em_9.375em_6.25em_6.25em_minmax(0,1fr)_6.875em]'
-  const GRILLA_USUARIOS = 'grid-cols-[minmax(0,1fr)_9.375em_7.5em_8.125em_7.5em_8.125em]'
-  const grilla = $derived(vista === 'eventos' ? GRILLA_EVENTOS : GRILLA_USUARIOS)
-  const CABECERA_EVENTOS = ['Fecha', 'Tipo', 'Usuario', 'Autorizó', 'Motivo', 'Importe']
-  const CABECERA_USUARIOS = ['Usuario', 'Cajón sin venta', 'Anulaciones', 'Anulado', 'Descuentos', 'Descontado']
-  const cabecera = $derived(vista === 'eventos' ? CABECERA_EVENTOS : CABECERA_USUARIOS)
-
-  // 52 px de fila más 1 de borde, como el dibujo.
-  const FILA = 'grid min-h-[3.3125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em]'
-  const CELDA = 'truncate tabular-nums'
+  const eventos = $derived(todos.filter((e) => (filtro === 'todo' || e.tipoId === filtro) && (usuario === '' || e.usuario === usuario)))
+  const opcionesUsuario = $derived([{ id: '', nombre: 'Todos los usuarios' }, ...usuarios.map((u) => ({ id: u.usuario, nombre: u.usuario }))])
+  const vacio = $derived(informe !== null && eventos.length === 0)
 </script>
 
-<div class="grid shrink-0 grid-cols-3 gap-[0.75em]">
-  {#each tarjetas as t (t.id)}
-    <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]" data-testid="control-tarjeta-{t.id}">
-      <p class="text-[0.875em] text-tinta-2">{t.rotulo}</p>
-      <p class="flex items-baseline justify-between gap-[0.5em]">
-        <span class="text-[1.75em] font-extrabold tabular-nums" data-testid="control-tarjeta-{t.id}-cantidad">{t.cantidad}</span>
-        {#if t.importe !== null}
-          <span class="text-[1.125em] font-bold tabular-nums" data-testid="control-tarjeta-{t.id}-importe">{t.importe}</span>
-        {/if}
-      </p>
-    </div>
-  {/each}
-</div>
-
-{#if estado.tipo === 'error'}
-  <div
-    class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em] rounded-[0.875em] bg-fondo text-center"
-    role="alert"
-    data-testid="control-error"
-  >
-    <span
-      aria-hidden="true"
-      class="flex h-[2.1333em] w-[2.1333em] items-center justify-center rounded-full bg-error text-[1.875em] font-black text-white"
-      >✕</span
-    >
-    <p class="mt-[0.1667em] text-[1.5em] font-bold">{MENSAJE_ERROR_CONTROL}</p>
-    <button
-      type="button"
-      class="mt-[0.8em] h-[3.2em] rounded-[0.6667em] border border-borde bg-white px-[1.2em] text-[0.9375em] font-semibold text-tinta hover:bg-fondo"
-      data-testid="control-reintentar"
-      onclick={onReintentar}>Reintentar</button
-    >
-  </div>
-{:else}
-  <div
-    class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[0.75em] border border-borde"
-    role="tabpanel"
-    aria-label={vista === 'eventos' ? 'Eventos' : 'Por usuario'}
-    data-testid="control-tabla"
-  >
-    <div class="grid shrink-0 {grilla} gap-[0.75em] border-b border-borde bg-suave px-[0.875em] py-[0.625em]" data-testid="control-cabecera">
-      {#each cabecera as c, i (c)}
-        <span
-          class="truncate text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {(vista === 'eventos' ? i === 5 : i > 0)
-            ? 'text-right'
-            : 'text-left'}">{c}</span
-        >
+<div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_25rem] xl:overflow-visible">
+  <div class="flex min-h-0 min-w-0 flex-col gap-3">
+    <div class="grid shrink-0 grid-cols-3 gap-3">
+      {#each tarjetas as t (t.id)}
+        <Tarjeta rotulo={t.rotulo} valor={t.cantidad} testid="control-tarjeta-{t.id}" testidValor="control-tarjeta-{t.id}-cantidad">
+          {#if t.importe !== null}
+            <span class="inline-flex items-center gap-1 text-detalle font-semibold text-azul" data-testid="control-tarjeta-{t.id}-importe"><Icono nombre="info" tamano={13} />{t.importe}</span>
+          {/if}
+        </Tarjeta>
       {/each}
     </div>
-    {#if vacio}
-      <EstadoVacio icono="rayas" texto={MENSAJE_VACIO_CONTROL} ayuda="Probá con otro período." testid="control-vacio" />
-    {:else if informe === null}
-      {#if estado.tipo === 'invertido'}
-        <!-- El aviso va junto a las fechas (como Ganancia): acá no hay nada que mostrar. -->
-        <div class="min-h-0 flex-1"></div>
-      {:else}
-        <p class="px-[1em] py-[1.5em] text-center text-tinta-2" data-testid="control-cargando">
-          {estado.tipo === 'incompleto' ? 'Completá las dos fechas.' : 'Cargando informe…'}
-        </p>
-      {/if}
-    {:else if vista === 'eventos'}
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        {#each eventos as f (f.clave)}
-          <div class="{FILA} {GRILLA_EVENTOS}" data-testid="control-evento">
-            <span class={CELDA} data-celda>{f.fecha}</span>
-            <span class="{CELDA} font-semibold" data-celda title={f.tipo}>{f.tipo}</span>
-            <span class={CELDA} data-celda title={f.usuario}>{f.usuario}</span>
-            <span class={CELDA} data-celda title={f.autorizo}>{f.autorizo}</span>
-            <span class={CELDA} data-celda title={f.motivo}>{f.motivo}</span>
-            <span class="{CELDA} text-right font-bold" data-celda>{f.importe}</span>
-          </div>
-        {/each}
-      </div>
+
+    {#if estado.tipo === 'error'}
+      <Aviso tipo="error" rol="alert" titulo={MENSAJE_ERROR_CONTROL} testid="control-error" accion={{ texto: 'Reintentar', onclick: onReintentar, testid: 'control-reintentar' }} />
     {:else}
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        {#each usuarios as u, i (i)}
-          <div class="{FILA} {GRILLA_USUARIOS}" data-testid="control-usuario">
-            <span class="{CELDA} font-semibold" data-celda title={u.usuario}>{u.usuario}</span>
-            <span class="{CELDA} text-right" data-celda>{u.cajones}</span>
-            <span class="{CELDA} text-right" data-celda>{u.anulaciones}</span>
-            <span class="{CELDA} text-right font-bold" data-celda>{u.anulado}</span>
-            <span class="{CELDA} text-right" data-celda>{u.descuentos}</span>
-            <span class="{CELDA} text-right font-bold" data-celda>{u.descontado}</span>
+      <Panel titulo="Qué pasó en la caja" class="min-h-80 flex-1" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <FilaBotones variante="pildoras" opciones={FILTROS} elegido={filtro} onElegir={(f) => (filtro = f)} etiqueta="Tipo de movimiento" testid="control-filtro" />
+          <span class="flex-1"></span>
+          <ListaElegir etiqueta="Usuario" bind:value={usuario} opciones={opcionesUsuario} data-testid="control-filtro-usuario" class="w-56" />
+        </div>
+        {#if vacio}
+          <EstadoVacio titulo={MENSAJE_VACIO_CONTROL} texto="Probá con otro período u otro filtro." testid="control-vacio" />
+        {:else if informe === null}
+          {#if estado.tipo !== 'invertido'}
+            <p class="m-0 py-6 text-center text-tinta-suave" data-testid="control-cargando">
+              {estado.tipo === 'incompleto' ? 'Completá las dos fechas.' : 'Cargando informe…'}
+            </p>
+          {/if}
+        {:else}
+          <div class={MARCO_TABLA} data-testid="control-tabla">
+            <table class={TABLA} aria-label="Movimientos">
+              <thead class="sobre-azul">
+                <tr>
+                  <th scope="col" class="{TH} w-28 2xl:w-30">Cuándo</th>
+                  <th scope="col" class="{TH} w-44 2xl:w-58">Qué pasó</th>
+                  <th scope="col" class={TH}>Detalle</th>
+                  <th scope="col" class="{TH} w-27 text-right">Importe</th>
+                  <th scope="col" class="{TH} w-24">Quién</th>
+                  <th scope="col" class="{TH} w-24">Autorizó</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each eventos as f (f.clave)}
+                  <tr class={TR} data-testid="control-evento">
+                    <td class={TD} data-celda>{f.fecha}</td>
+                    <td class={TD} data-celda title={f.tipo}>
+                      {#if f.tipoId === 'CAJON_SIN_VENTA'}
+                        <span class="inline-flex items-center gap-1 text-control font-semibold text-atencion"><Icono nombre="atencion" tamano={14} />{f.tipo}</span>
+                      {:else}{f.tipo}{/if}
+                    </td>
+                    <td class={TD} data-celda title={f.texto}>{f.texto}</td>
+                    <td class="{TD} text-right" data-celda>{f.importe}</td>
+                    <td class={TD} data-celda title={f.usuario}>{f.usuario}</td>
+                    <td class={TD} data-celda title={f.autorizo}>{f.autorizo}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
           </div>
-        {/each}
-      </div>
+        {/if}
+      </Panel>
     {/if}
   </div>
-{/if}
+
+  <Panel titulo="Por usuario" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
+    <div class={MARCO_TABLA}>
+      <table class={TABLA} aria-label="Por usuario">
+        <thead class="sobre-azul">
+          <tr>
+            <th scope="col" class={TH}>Usuario</th>
+            <th scope="col" class="{TH} w-12 text-right 2xl:w-14">Cajón</th>
+            <th scope="col" class="{TH} w-21 text-right 2xl:w-24">Cancelados</th>
+            <th scope="col" class="{TH} w-21 text-right 2xl:w-24">Descuentos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each usuarios as u (u.usuario)}
+            <tr class={TR} data-testid="control-usuario">
+              <td class={TD} title={u.usuario}>{u.usuario}</td>
+              <td class="{TD} text-right">
+                {#if u.destacado}<span class="inline-flex items-center gap-1 text-control font-semibold text-atencion"><Icono nombre="atencion" tamano={13} />{u.cajones}</span>{:else}{u.cajones}{/if}
+              </td>
+              <td class="{TD} text-right" title="Cancelado {u.cancelado}">{u.cancelados}</td>
+              <td class="{TD} text-right" title="Descontado {u.descontado}">{u.descuentos}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    <p class="m-0 text-detalle text-tinta-suave">«Cajón» son las veces que se abrió sin venta. Sirve para comparar turnos: mirá el detalle antes de sacar conclusiones.</p>
+  </Panel>
+</div>

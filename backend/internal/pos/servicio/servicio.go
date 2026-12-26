@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -22,7 +23,9 @@ import (
 // Acciones de auditoría del módulo pos (RN-21).
 const (
 	AccionItemBorrado          = "ITEM_BORRADO"
+	AccionItemRestaurado       = "ITEM_RESTAURADO"
 	AccionTicketCancelado      = "TICKET_CANCELADO"
+	AccionTicketRecuperado     = "TICKET_RECUPERADO"
 	AccionFiadoSobreLimite     = "FIADO_SOBRE_LIMITE"
 	AccionTicketReimpreso      = "TICKET_REIMPRESO"
 	AccionDescuentoManual      = dominio.AuditoriaDescuentoManual
@@ -31,6 +34,7 @@ const (
 	AccionCajonAbierto         = dominio.AuditoriaCajonAbierto
 	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
 	AccionCobroPointManual     = "COBRO_POINT_MANUAL"
+	AccionCuotasDistintas      = "CUOTAS_DISTINTAS"
 	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"
 	AccionPagoQRNoCoincide     = "PAGO_QR_NO_COINCIDE"
 	AccionCobroQRSinConfirmar  = "COBRO_QR_SIN_CONFIRMAR"
@@ -42,7 +46,12 @@ const (
 func Acciones() []string {
 	return []string{
 		AccionItemBorrado,
+		AccionItemRestaurado,
+		AccionPartesDevueltas,
+		AccionParteDevueltaAMano,
+		AccionParteNoSalio,
 		AccionTicketCancelado,
+		AccionTicketRecuperado,
 		AccionFiadoSobreLimite,
 		AccionTicketReimpreso,
 		AccionDescuentoManual,
@@ -51,6 +60,7 @@ func Acciones() []string {
 		AccionCajonAbierto,
 		AccionCobroDigitalManual,
 		AccionCobroPointManual,
+		AccionCuotasDistintas,
 		AccionPagoQRSinVenta,
 		AccionPagoQRNoCoincide,
 		AccionCobroQRSinConfirmar,
@@ -76,6 +86,8 @@ type MasUsadoTurno struct {
 type VerificadorTurno interface {
 	ExigirTurnoAbierto(ctx context.Context, q db.Ejecutor) (int64, error)
 	MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID int64) ([]MasUsadoTurno, error)
+	// MasUsadosPrevistos es la lista que se fijaría si se abriera el turno ahora (caja sin turno).
+	MasUsadosPrevistos(ctx context.Context, q db.Ejecutor) ([]MasUsadoTurno, error)
 }
 
 // AltaProductoRapido son los datos mínimos para dar de alta un producto desde caja (CP-02).
@@ -113,9 +125,9 @@ type Catalogo interface {
 	BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (dominio.ProductoTicket, bool, error)
 	BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (dominio.ProductoTicket, bool, error)
 	BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.ProductoTicket, bool, error)
-	// BuscarActivoPackPorID trae el producto en su forma de pack con precio de
-	// pack y esas unidades (para el «+» de una línea de pack).
-	BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (dominio.ProductoTicket, bool, error)
+	// PacksDeProducto lista los códigos con precio de pack y esas unidades, en
+	// orden de código (para el «+» de una línea de pack, RF-34).
+	PacksDeProducto(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) ([]dominio.PackTicket, error)
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoPanel, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]dominio.ProductoPanel, error)
 	// NombreGrupo es el grupo de precio del producto ("" = sin grupo, RF-93).
@@ -263,6 +275,8 @@ type FiltroVentas struct {
 	Desde, Hasta  *time.Time
 	NumeroTicket  *int64
 	TotalCentavos *dinero.Centavos
+	Medio         dominio.MedioPago // vacío = todos (RF-47)
+	ClienteID     *int64
 	Limite        int
 }
 
@@ -308,10 +322,20 @@ type Repositorio interface {
 	LeerEsperandoPago(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
 	ListarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) ([]dominio.Venta, error)
 	ContarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) (int, error)
+	// ListarClavesPausadas devuelve las ventas en espera de todos los dispositivos (Cierre Z).
+	ListarClavesPausadas(ctx context.Context, q db.Ejecutor) ([]ClaveVenta, error)
 	SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (int64, error)
 	InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error)
 	ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	ActualizarTotalesEnCobro(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
+	// Devoluciones de las partes ya cobradas de un cobro mixto (solo agregado; cambian de estado).
+	// IntentoConFacturaVigente: la plata del intento ya tiene una factura (como cobro recibido) sin anular.
+	IntentoConFacturaVigente(ctx context.Context, q db.Ejecutor, intentoID int64) (bool, error)
+	InsertarDevolucionTramo(ctx context.Context, tx db.Ejecutor, d DevolucionTramo) error
+	CambiarDevolucionTramo(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia string, en time.Time) (bool, error)
+	DevolucionesTramoDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]DevolucionTramo, error)
+	DevolucionesTramoSinResolver(ctx context.Context, q db.Ejecutor) ([]DevolucionTramo, error)
+	LeerDevolucionTramo(ctx context.Context, q db.Ejecutor, id int64) (DevolucionTramo, bool, error)
 	ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error
 	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	// ActualizarFacturaVenta enciende o apaga la marca de factura de una venta EnCurso (tecla C).
@@ -326,6 +350,14 @@ type Repositorio interface {
 	LeerDocumentoCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (string, error)
 	// ActualizarClienteVentaEsperando cambia el cliente de una venta EsperandoPago con una parte ya cobrada.
 	ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
+	// ActualizarNotaVenta guarda o borra (nil) la nota de una venta EnCurso.
+	ActualizarNotaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, nota *string) error
+	// ActualizarSenaVenta guarda o borra (nil) la seña de una venta EnCurso o Pausada (RF-02).
+	ActualizarSenaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, sena *string) error
+	// UltimoDescarte dice cuándo se descartó desde la espera (false si no se descartó así); VentaRecuperada,
+	// la venta nueva que ya salió de ella.
+	UltimoDescarte(ctx context.Context, q db.Ejecutor, ventaID int64) (time.Time, bool, error)
+	VentaRecuperada(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, bool, error)
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
 	ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) error
 	// UltimaConfirmada devuelve la última venta Confirmada del dispositivo (de
@@ -348,6 +380,10 @@ type Repositorio interface {
 	ProductosPorTicket(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.TicketProductos, error)
 	VentasDeOferta(ctx context.Context, q db.Ejecutor, ofertaID int64) ([]int64, error)
 	DatosRentabilidadVentas(ctx context.Context, q db.Ejecutor, ids []int64) (dominio.DatosRentabilidad, error)
+	// VendidoPorOferta, VentasConOfertas y VendidoDeProducto alimentan la lista y el simulador de ofertas (T-NUE-32).
+	VendidoPorOferta(ctx context.Context, q db.Ejecutor) (map[int64]dinero.Milesimas, error)
+	VentasConOfertas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (map[int64][]int64, error)
+	VendidoDeProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error)
 	// EventosControl lee de LOG_AUDITORIA los cajones sin venta, las devoluciones
 	// y los descuentos de [desde, hasta), con nombres de usuario y autorizante (RF-76).
 	EventosControl(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.FilaAuditoriaControl, error)
@@ -372,6 +408,7 @@ type VentaTicket struct {
 
 // Servicio orquesta los casos de uso de venta en caja.
 type Servicio struct {
+	recargos        atomic.Pointer[dominio.TablaRecargos] // RF-53: tabla cuotas → recargo del Dueño
 	base            *db.Base
 	repo            Repositorio
 	turno           VerificadorTurno
@@ -387,6 +424,7 @@ type Servicio struct {
 	aud             *auditoria.Servicio
 	agruparEscaneos bool
 	fiadoEnabled    bool
+	quitados        quitados // «Deshacer» del último renglón quitado
 	// T-PC4-01: formato de la etiqueta de la balanza (nil = no se interpreta).
 	muBalanza      sync.RWMutex
 	formatoBalanza *dominio.FormatoBalanza
@@ -421,11 +459,14 @@ type Servicio struct {
 	// visor del cliente (RF-52)
 	avisadorVisor AvisadorQR
 	visorActivo   func() bool
+	muVisor       sync.Mutex // leer y avisar, de a uno: un aviso viejo no pisa al de «ya se cobró»
 	coordMP       CoordinadorCuentaMP
 	// poller: estado por cuenta y lock por intento del cobro con QR (ADR 0031).
 	poller   pollerQR
 	muMarcas sync.Mutex
-	marcas   map[int64]marcaQR
+	// devolucionesEnCurso: un candado por intento cuya parte se está devolviendo (ADR 0094).
+	devolucionesEnCurso sync.Map
+	marcas              map[int64]marcaQR
 }
 
 // Nuevo arma el servicio pos con sus puertos e interruptor de agrupación (10.5).
@@ -564,3 +605,6 @@ func dispositivoDe(ctx context.Context) (sesion.Dispositivo, error) {
 	}
 	return disp, nil
 }
+
+// ClaveVenta identifica una venta y el dispositivo que la tiene.
+type ClaveVenta struct{ VentaID, DispositivoID int64 }

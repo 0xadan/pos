@@ -4,17 +4,26 @@
 // store, ni en localStorage, y el backend nunca devuelve la clave (solo si está cargada).
 import type { Api } from './api'
 
-export type EstadoClaveIA = 'configurada' | 'falta' | 'danada'
+/** `rechazada`: está guardada pero Google no la aceptó en la última llamada. */
+export type EstadoClaveIA = 'configurada' | 'falta' | 'danada' | 'rechazada'
 
 export interface EstadoIAJSON {
   habilitada: boolean
   clave: EstadoClaveIA
+  clave_cargada_en?: string | null
   modelo: string
   lote: number
 }
 
+export interface FichaClaveIA {
+  clave: EstadoClaveIA
+  cargadaEn: string | null
+}
+
 export interface ClienteIA {
   estado(): Promise<EstadoClaveIA>
+  /** El estado y cuándo se cargó la clave (null sin clave o sin fecha). */
+  ficha(): Promise<FichaClaveIA>
   guardarClave(clave: string, pin: string): Promise<void>
   borrarClave(pin: string): Promise<void>
 }
@@ -24,6 +33,10 @@ export function crearClienteIA(api: Api): ClienteIA {
     async estado() {
       const r = await api.pedir<EstadoIAJSON>('GET', '/api/ia/estado')
       return r.clave
+    },
+    async ficha() {
+      const r = await api.pedir<EstadoIAJSON>('GET', '/api/ia/estado')
+      return { clave: r.clave, cargadaEn: r.clave_cargada_en ?? null }
     },
     async guardarClave(clave, pin) {
       await api.pedir<void>('PUT', '/api/ia/clave', { clave, pin })

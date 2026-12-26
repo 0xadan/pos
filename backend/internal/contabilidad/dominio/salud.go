@@ -17,17 +17,32 @@ const (
 	NivelAdvertencia = "advertencia"
 	NivelGrave       = "grave"
 
-	CodigoBackupNoSubido       = "BACKUP_NO_SUBIDO"
-	CodigoBackupNoCreado       = "BACKUP_NO_CREADO"
-	CodigoDiscoCasiLleno       = "DISCO_CASI_LLENO"
-	CodigoCertificadoPorVencer = "CERTIFICADO_POR_VENCER"
-	CodigoCertificadoVencido   = "CERTIFICADO_VENCIDO"
-	CodigoPendienteCAE         = "PENDIENTE_CAE"
-	CodigoRestauracionPrueba   = "RESTAURACION_SIN_PROBAR"
+	CodigoBackupNoSubido        = "BACKUP_NO_SUBIDO"
+	CodigoBackupNoCreado        = "BACKUP_NO_CREADO"
+	CodigoDiscoCasiLleno        = "DISCO_CASI_LLENO"
+	CodigoCertificadoPorVencer  = "CERTIFICADO_POR_VENCER"
+	CodigoCertificadoVencido    = "CERTIFICADO_VENCIDO"
+	CodigoPendienteCAE          = "PENDIENTE_CAE"
+	CodigoRestauracionPrueba    = "RESTAURACION_SIN_PROBAR"
+	CodigoImpresoraSinRespuesta = "IMPRESORA_SIN_RESPUESTA"
+	CodigoTopeAnualAlto         = "TOPE_ANUAL_ALTO"
+	CodigoFacturaRechazada      = "FACTURA_RECHAZADA"
+	CodigoDeudaVencida          = "DEUDA_VENCIDA"
+	CodigoCuentaMPRevisar       = "CUENTA_MP_REVISAR"    // Mercado Pago no acepta el token de una cuenta
+	CodigoPrimerUsoPendiente    = "PRIMER_USO_PENDIENTE" // un paso de la primera vez que se saltó
+	CodigoTurnoSinCerrar        = "TURNO_SIN_CERRAR"     // el turno lleva más de HorasTurnoSinCerrar abierto
+	CodigoRelojSinConfirmar     = "RELOJ_SIN_CONFIRMAR"  // la hora no se confirmó por red o es anterior a lo último registrado
+	CodigoTopeSinCargar         = "TOPE_SIN_CARGAR"
+	CodigoAfueraSinCargar       = "FACTURADO_AFUERA_SIN_CARGAR"
+	CodigoComisionDistinta      = "COMISION_DISTINTA"   // Mercado Pago cobra otra comisión que la cargada, o no hay cargada
+	CodigoLotesSinControlar     = "LOTES_SIN_CONTROLAR" // lotes de la terminal a mano con más de ConfigSalud.LotesDias días (RN-22)
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.
 const diasAlertaCertificado = 30
+
+// HorasTurnoSinCerrar: pasadas estas horas, un turno abierto es un Cierre Z olvidado.
+const HorasTurnoSinCerrar = 18
 
 const formatoFecha = "2006-01-02T15:04:05.000Z"
 
@@ -86,7 +101,7 @@ func AvisoBackup(b *EstadoBackup) *Aviso {
 		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se pudo crear.",
 			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
 	case BackupSinFrase:
-		return &Aviso{CodigoBackupNoCreado, NivelGrave, "Falta cargar la frase del backup.",
+		return &Aviso{CodigoBackupNoCreado, NivelGrave, "Falta cargar la contraseña de las copias.",
 			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
 	}
 	if b.noSubido() {
@@ -139,7 +154,7 @@ func TextoBackupResumen(estado string) string {
 	case "NO_CREADO":
 		return "No se pudo crear"
 	case BackupSinFrase:
-		return "No se hizo: faltó la frase del Dueño"
+		return "No se hizo: faltó la contraseña de las copias"
 	}
 	return "Sin dato del backup"
 }
@@ -225,45 +240,136 @@ func AvisoPendienteCAE(cantidad int) *Aviso {
 	return &Aviso{CodigoPendienteCAE, NivelAdvertencia, texto, map[string]any{"cantidad": cantidad}}
 }
 
+// AvisoTurnoSinCerrar avisa que falta el Cierre Z: sin él no hay copia de seguridad (RN-07) ni facturas automáticas de
+// los cobros recibidos (RN-23). nil = sin turno abierto.
+func AvisoTurnoSinCerrar(t *Turno, ahora time.Time) *Aviso {
+	if t == nil || ahora.Sub(t.Apertura) <= HorasTurnoSinCerrar*time.Hour {
+		return nil
+	}
+	return &Aviso{CodigoTurnoSinCerrar, NivelAdvertencia,
+		fmt.Sprintf("El turno lleva más de %d horas abierto: falta el Cierre Z.", HorasTurnoSinCerrar),
+		map[string]any{"turno_id": t.ID, "apertura": t.Apertura.UTC().Format(formatoFecha)}}
+}
+
+// AvisoReloj avisa que la fecha de la PC puede estar mal (RNF-15): no se confirmó por red, o es anterior a lo último
+// registrado (grave). Confirmada por red no avisa: si algo quedó con fecha posterior, la que estuvo mal fue aquella.
+// sabe = false: no se pudo averiguar si está confirmada, y solo cuenta lo registrado.
+func AvisoReloj(confirmada, sabe bool, ahora, ultimo time.Time) *Aviso {
+	atrasada := ahora.Before(ultimo)
+	if confirmada || (!sabe && !atrasada) {
+		return nil
+	}
+	nivel, formato := NivelAdvertencia, "02/01, 15:04"
+	if atrasada {
+		nivel = NivelGrave
+	}
+	local := ahora.In(zonaBuenosAires)
+	if !ultimo.IsZero() && ultimo.In(zonaBuenosAires).Year() != local.Year() {
+		formato = "02/01/2006, 15:04"
+	}
+	return &Aviso{CodigoRelojSinConfirmar, nivel,
+		fmt.Sprintf("La PC no pudo confirmar la hora. Dice %s %s. ¿Está bien?", diasSemana[local.Weekday()], local.Format(formato)),
+		map[string]any{"hora": ahora.UTC().Format(formatoFecha)}}
+}
+
+// AvisoImpresora avisa que la PC no puede usar la impresora.
+func AvisoImpresora(falla bool) *Aviso {
+	if !falla {
+		return nil
+	}
+	return &Aviso{CodigoImpresoraSinRespuesta, NivelGrave, "La impresora no responde.", map[string]any{}}
+}
+
+// AvisoTope avisa cuando un CUIT está cerca de su tope anual (RN-02); nivel es el semáforo de fiscal.
+func AvisoTope(t TopeCUIT) *Aviso {
+	if t.PorcentajePB == nil {
+		return nil
+	}
+	datos := map[string]any{"cuit": t.CUIT, "porcentaje_pb": *t.PorcentajePB, "nivel": t.Nivel}
+	switch t.Nivel {
+	case "amarilla", "roja":
+		return &Aviso{CodigoTopeAnualAlto, NivelAdvertencia,
+			fmt.Sprintf("%s va por el %s del tope anual.", t.RazonSocial, PorcentajeTexto(*t.PorcentajePB)), datos}
+	case "superado":
+		return &Aviso{CodigoTopeAnualAlto, NivelGrave, fmt.Sprintf("%s pasó el tope anual.", t.RazonSocial), datos}
+	}
+	return nil
+}
+
+// FacturaRechazada es un comprobante que ARCA rechazó y sigue sin resolver.
+type FacturaRechazada struct {
+	VentaID       int64 // 0 si no es de una venta
+	NumeroTicket  int64 // 0 si no es de una venta
+	MontoCentavos int64
+}
+
+// AvisoFacturasRechazadas resume las facturas rechazadas por ARCA.
+func AvisoFacturasRechazadas(l []FacturaRechazada) *Aviso {
+	if len(l) == 0 {
+		return nil
+	}
+	texto := fmt.Sprintf("%d facturas rechazadas por ARCA.", len(l))
+	if len(l) == 1 {
+		texto = "1 factura rechazada por ARCA."
+	}
+	detalle := make([]map[string]any, 0, len(l))
+	for _, f := range l {
+		detalle = append(detalle, map[string]any{"venta_id": f.VentaID, "numero_ticket": f.NumeroTicket, "monto_centavos": f.MontoCentavos})
+	}
+	return &Aviso{CodigoFacturaRechazada, NivelGrave, texto, map[string]any{"cantidad": len(l), "facturas": detalle}}
+}
+
 // ConfigSalud es config/salud.json.
 type ConfigSalud struct {
 	DiscoLibreMinPB int
+	LotesDias       int // con más de estos días sin controlar, un lote de tarjeta avisa en Hoy
 }
 
 // ConfigSaludPorDefecto es lo que rige sin archivo.
-func ConfigSaludPorDefecto() ConfigSalud { return ConfigSalud{DiscoLibreMinPB: 1000} }
+func ConfigSaludPorDefecto() ConfigSalud { return ConfigSalud{DiscoLibreMinPB: 1000, LotesDias: 3} }
 
-// ParsearConfigSalud decodifica salud.json; vacío = defecto. Campo faltante, desconocido o fuera de 1 a 5000: error.
-// El dominio no importa encoding/json: el archivo es un objeto plano con un único entero.
+// ParsearConfigSalud decodifica salud.json; vacío = defecto. disco_libre_min_pb es obligatorio (1 a 5000); lotes_dias (1 a 60)
+// puede faltar en una copia vieja y vale 3. Campo desconocido, repetido o fuera de rango: error.
+// El dominio no importa encoding/json: el archivo es un objeto plano de enteros.
 func ParsearConfigSalud(datos []byte) (ConfigSalud, error) {
+	cfg := ConfigSaludPorDefecto()
 	t := strings.TrimSpace(string(datos))
 	if t == "" {
-		return ConfigSaludPorDefecto(), nil
+		return cfg, nil
 	}
-	errForma := errors.New("salud.json inválido: tiene que ser {\"disco_libre_min_pb\": número}")
 	if len(t) < 2 || t[0] != '{' || t[len(t)-1] != '}' {
-		return ConfigSalud{}, errForma
+		return ConfigSalud{}, errors.New("salud.json inválido: tiene que ser {\"disco_libre_min_pb\": número, \"lotes_dias\": número}")
 	}
-	cuerpo := strings.TrimSpace(t[1 : len(t)-1])
-	if cuerpo == "" {
+	vistos := map[string]bool{}
+	if cuerpo := strings.TrimSpace(t[1 : len(t)-1]); cuerpo != "" {
+		for _, par := range strings.Split(cuerpo, ",") {
+			clave, valor, _ := strings.Cut(par, ":")
+			clave = strings.TrimSpace(clave)
+			destino, maximo := &cfg.DiscoLibreMinPB, 5000
+			switch {
+			case vistos[clave]:
+				return ConfigSalud{}, fmt.Errorf("salud.json: %s está repetido", clave)
+			case clave == `"lotes_dias"`:
+				destino, maximo = &cfg.LotesDias, 60
+			case clave != `"disco_libre_min_pb"`:
+				return ConfigSalud{}, errors.New("salud.json: solo se admiten disco_libre_min_pb y lotes_dias")
+			}
+			vistos[clave] = true
+			v := strings.TrimSpace(valor)
+			n, err := strconv.Atoi(v)
+			if err != nil || strings.TrimLeft(v, "0123456789") != "" { // JSON no admite el signo +
+				return ConfigSalud{}, fmt.Errorf("salud.json: %s tiene que ser un número entero", clave)
+			}
+			if n < 1 || n > maximo {
+				return ConfigSalud{}, fmt.Errorf("salud.json: %s tiene que estar entre 1 y %d", clave, maximo)
+			}
+			*destino = n
+		}
+	}
+	if !vistos[`"disco_libre_min_pb"`] {
 		return ConfigSalud{}, errors.New("salud.json: falta disco_libre_min_pb")
 	}
-	if strings.Contains(cuerpo, ",") {
-		return ConfigSalud{}, errors.New("salud.json: solo se admite disco_libre_min_pb")
-	}
-	clave, valor, ok := strings.Cut(cuerpo, ":")
-	if !ok || strings.TrimSpace(clave) != `"disco_libre_min_pb"` {
-		return ConfigSalud{}, errors.New("salud.json: solo se admite disco_libre_min_pb")
-	}
-	v := strings.TrimSpace(valor)
-	n, err := strconv.Atoi(v)
-	if err != nil || strings.TrimLeft(v, "0123456789") != "" { // JSON no admite el signo +
-		return ConfigSalud{}, errors.New("salud.json: disco_libre_min_pb tiene que ser un número entero")
-	}
-	if n < 1 || n > 5000 {
-		return ConfigSalud{}, errors.New("salud.json: disco_libre_min_pb tiene que estar entre 1 y 5000")
-	}
-	return ConfigSalud{DiscoLibreMinPB: n}, nil
+	return cfg, nil
 }
 
 // TopeCUIT es el porcentaje del tope anual de un CUIT; PorcentajePB nil = sin tope cargado.
@@ -271,6 +377,7 @@ type TopeCUIT struct {
 	CUIT         string
 	RazonSocial  string
 	PorcentajePB *int
+	Nivel        string // semáforo de fiscal (RN-02): normal, amarilla, roja, superado o sin_tope
 }
 
 // BackupResumen es el estado del backup del turno en el resumen.
@@ -293,11 +400,13 @@ type ResumenDiario struct {
 
 // DatosResumen es lo que necesita TextoResumen.
 type DatosResumen struct {
+	Comercio           string // nombre de fantasía; vacío = «Resumen del día»
 	Cierre             time.Time
+	CantidadVentas     int
 	VentasPorMedio     []VentasMedio
 	DiferenciaCentavos dinero.Centavos
 	Topes              []TopeCUIT
-	TextoBackup        string
+	EstadoBackup       string
 }
 
 func etiquetaMedio(m string) string {
@@ -316,37 +425,83 @@ func etiquetaMedio(m string) string {
 	return m
 }
 
-// TextoResumen arma el mensaje del resumen del Cierre Z. Sin datos de clientes ni secretos.
-func TextoResumen(d DatosResumen) string {
-	var b strings.Builder
-	b.WriteString("Resumen del cierre Z del " + d.Cierre.In(zonaBuenosAires).Format("02/01/2006 15:04") + "\n")
-	b.WriteString("Ventas por medio:\n")
-	if len(d.VentasPorMedio) == 0 {
-		b.WriteString("- sin ventas\n")
+var diasSemana = [...]string{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"}
+
+func copiaResumen(estado string) string {
+	switch estado {
+	case "SUBIDO", "LOCAL":
+		return "hecha"
+	case SubidaPendiente:
+		return "hecha, falta subirla a Drive"
+	case "NO_SUBIDO":
+		return "hecha, no se subió a Drive"
+	case "NO_CREADO":
+		return "no se pudo hacer"
+	case BackupSinFrase:
+		return "no se hizo, falta la contraseña de las copias"
 	}
+	return "sin datos"
+}
+
+// TextoResumen arma el mensaje corto del resumen del día (RF-58). Sin datos de clientes ni secretos.
+func TextoResumen(d DatosResumen) string {
+	cierre := d.Cierre.In(zonaBuenosAires)
+	comercio := d.Comercio
+	if comercio == "" {
+		comercio = "Resumen del día"
+	}
+	lineas := []string{comercio + " · " + diasSemana[cierre.Weekday()] + " " + cierre.Format("02/01")}
+
+	montos := map[string]dinero.Centavos{}
+	var total dinero.Centavos
 	for _, v := range d.VentasPorMedio {
-		b.WriteString("- " + etiquetaMedio(v.Medio) + ": " + dinero.FormatearPantalla(v.MontoCentavos) + "\n")
+		montos[v.Medio] += v.MontoCentavos
+		total += v.MontoCentavos
+	}
+	switch d.CantidadVentas {
+	case 0:
+		lineas = append(lineas, "Vendido: sin ventas")
+	case 1:
+		lineas = append(lineas, "Vendido: "+dinero.FormatearPantalla(total)+" en 1 venta")
+	default:
+		lineas = append(lineas, "Vendido: "+dinero.FormatearPantalla(total)+" en "+strconv.Itoa(d.CantidadVentas)+" ventas")
+	}
+	for _, grupo := range [][]string{{"EFECTIVO", "TRANSFERENCIA"}, {"QR", "TARJETA", "FIADO"}} {
+		var partes []string
+		for _, m := range grupo {
+			if montos[m] != 0 {
+				partes = append(partes, etiquetaMedio(m)+" "+dinero.FormatearPantalla(montos[m]))
+			}
+		}
+		if len(partes) > 0 {
+			lineas = append(lineas, strings.Join(partes, " · "))
+		}
 	}
 	switch {
 	case d.DiferenciaCentavos > 0:
-		b.WriteString("Diferencia de caja: Sobran " + dinero.FormatearPantalla(d.DiferenciaCentavos) + "\n")
+		lineas = append(lineas, "Efectivo: sobraron "+dinero.FormatearPantalla(d.DiferenciaCentavos))
 	case d.DiferenciaCentavos < 0:
-		b.WriteString("Diferencia de caja: Faltan " + dinero.FormatearPantalla(-d.DiferenciaCentavos) + "\n")
+		lineas = append(lineas, "Efectivo: faltaron "+dinero.FormatearPantalla(-d.DiferenciaCentavos))
 	default:
-		b.WriteString("Diferencia de caja: Sin diferencia\n")
+		lineas = append(lineas, "Efectivo: sin diferencia")
 	}
 	if len(d.Topes) > 0 {
-		b.WriteString("Tope anual por CUIT:\n")
-	}
-	for _, t := range d.Topes {
-		pct := "sin tope cargado"
-		if t.PorcentajePB != nil {
-			pct = PorcentajeTexto(*t.PorcentajePB)
+		partes := make([]string, 0, len(d.Topes))
+		for _, t := range d.Topes {
+			pct := "sin tope cargado"
+			if t.PorcentajePB != nil {
+				pct = PorcentajeTexto(*t.PorcentajePB)
+			}
+			nombre := t.RazonSocial
+			if nombre == "" {
+				nombre = cuitConGuiones(t.CUIT)
+			}
+			partes = append(partes, nombre+" "+pct)
 		}
-		b.WriteString("- " + t.RazonSocial + " (" + cuitConGuiones(t.CUIT) + "): " + pct + "\n")
+		lineas = append(lineas, "Tope anual: "+strings.Join(partes, " · "))
 	}
-	b.WriteString("Backup: " + d.TextoBackup)
-	return b.String()
+	lineas = append(lineas, "Copia de seguridad: "+copiaResumen(d.EstadoBackup))
+	return strings.Join(lineas, "\n")
 }
 
 // cuitConGuiones muestra 11 dígitos como 27-30000002-4; cualquier otro valor queda tal cual.

@@ -88,7 +88,7 @@ export async function simularSinTurno(page: Page): Promise<void> {
   )
   await page.reload()
   await expect(tituloCaja(page)).toBeVisible()
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
 }
 
 /** Agrega una Coca-Cola con el lector y espera $1.500. */

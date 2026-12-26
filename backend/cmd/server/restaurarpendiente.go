@@ -216,7 +216,8 @@ func impedimentoRestaurar(ctx context.Context, q lectorSQL) (string, error) {
 	}{
 		{"SELECT EXISTS (SELECT 1 FROM caja_turno WHERE estado = 'ABIERTO')",
 			"Primero cerrá la caja (Cierre Z)."},
-		{"SELECT EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout'))",
+		{`SELECT EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout'))
+			OR EXISTS (SELECT 1 FROM intento_cobro_cc WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout'))`,
 			"Hay un cobro sin terminar. Resolvelo y probá de nuevo."},
 		{`SELECT EXISTS (SELECT 1 FROM comprobante_fiscal WHERE estado = 'PendienteCAE' AND numero IS NOT NULL)
 			OR EXISTS (SELECT 1 FROM outbox WHERE estado = 'EN_PROCESO' AND evento = '` + fiscalservicio.EventoComprobanteEmisionPedida + `')`,

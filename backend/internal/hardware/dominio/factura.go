@@ -43,6 +43,7 @@ type DatosFactura struct {
 	URLQR                              string
 	TipoCbte                           int              // 0 u 11 = Factura C; 13 = Nota de Crédito C
 	Asociado                           *AsociadoFactura // obligatorio con TipoCbte 13
+	Prueba                             bool             // ARCA no está en producción: el CAE no vale (M174)
 }
 
 // ImpresoFactura compone y codifica la factura: un solo impreso con su corte y nunca el pulso del cajón.
@@ -99,6 +100,11 @@ func ComponerFactura(d DatosFactura, columnas int) ([]Linea, error) {
 	l = append(l,
 		izquierda("Responsable Monotributo"),
 		separadorLinea(n),
+	)
+	if d.Prueba {
+		l = append(l, Linea{Texto: "PRUEBA - SIN VALIDEZ FISCAL", Alineacion: AlinearCentro, Negrita: true, DobleAlto: true})
+	}
+	l = append(l,
 		Linea{Texto: titulo, Alineacion: AlinearCentro, Negrita: true, DobleAlto: true},
 		Linea{Texto: codigo, Alineacion: AlinearCentro},
 		izquierda(dosColumnas(fmt.Sprintf("Nº %05d-%08d", d.PuntoVenta, d.Numero),
@@ -120,7 +126,11 @@ func ComponerFactura(d DatosFactura, columnas int) ([]Linea, error) {
 	}
 	l = append(l,
 		separadorLinea(n),
-		izquierda("Según ticket Nº "+strconv.FormatInt(d.NumeroTicket, 10)),
+	)
+	if d.NumeroTicket > 0 { // la factura de un cobro de cuenta no tiene ticket
+		l = append(l, izquierda("Según ticket Nº "+strconv.FormatInt(d.NumeroTicket, 10)))
+	}
+	l = append(l,
 		Linea{Texto: dosColumnas("TOTAL", dinero.FormatearImpreso(d.MontoCentavos), n), Negrita: true, DobleAlto: true},
 		separadorLinea(n),
 		izquierda("CAE: "+d.CAE),

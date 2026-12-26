@@ -2,9 +2,10 @@
 // (RF-08, RN-03, RF-77, CP-05, CP-36; decisiones 6, D1 y D6). El backend es la
 // fuente de verdad: acá solo se decide qué mostrar. T-PC2-03.
 import type { Api } from './api'
-import { receptorAJSON, type ReceptorCobro } from './cobro'
+import { receptorAJSON, type PagoParcialCobro, type ReceptorCobro } from './cobro'
 import type { CuentaCobro } from './cuentasApi'
 import { formatearPantalla } from './dinero'
+import type { VentaTicket } from './ticket'
 import type { MensajeWS } from './ws'
 
 /** Pago de MP que podría ser la transferencia del cobro. Sin datos del pagador (RN-03). */
@@ -13,6 +14,15 @@ export interface CandidataTransferencia {
   montoCentavos: number
   creado: string
   e2eFin: string
+  /** Nombre corto de quien pagó (ADR 0100): solo en las respuestas HTTP, nunca en /ws. */
+  nombrePagador?: string
+  /** Ese cobro ya tiene factura: al confirmarlo no sale otra (ADR 0113). */
+  facturada?: boolean
+}
+
+/** Transferencia del mismo monto que ya cerró otra venta (o un cobro de cuenta, sin número): se ve, no se elige. */
+export interface TransferenciaUsada extends CandidataTransferencia {
+  ventaNumeroTicket: number | null
 }
 
 export type MedioCobro = 'QR' | 'TRANSFERENCIA' | 'POINT'
@@ -35,6 +45,7 @@ export interface CobroQR {
   medio: MedioCobro
   /** Solo transferencia: los pagos que coinciden. El cajero elige; nunca se elige solo. */
   candidatas: CandidataTransferencia[]
+  usadas?: TransferenciaUsada[]
   /** Solo transferencia: fin de la ventana de búsqueda. */
   ventanaHasta: string | null
   // MP Point (T-PC2-06).
@@ -43,6 +54,8 @@ export interface CobroQR {
   recargoCentavos: number
   requiereAccion: boolean
   cancelacionPendiente: boolean
+  /** Rechazado porque Mercado Pago no tomó la orden en esas cuotas: nadie pasó la tarjeta (CU-05). */
+  cuotasRechazadas?: boolean
   /** Tramo de un cobro mixto: aprobado, pero la venta sigue abierta por `restanteCentavos`. */
   parcial?: boolean
   restanteCentavos?: number
@@ -59,6 +72,14 @@ export interface PagoSinCobrar {
 /** Queda guardado en el backend hasta el «Entendido». */
 export interface PagoSinVenta extends PagoSinCobrar {
   intentoId: number
+}
+
+/** Cobro con Point pagado en otras cuotas que las elegidas (RF-53, CP-85). Guardado en el backend hasta cerrarlo. */
+export interface AvisoCuotas {
+  intentoId: number
+  ventaId: number
+  mensaje: string
+  detalle: string
 }
 
 export interface PedidoQR {
@@ -84,6 +105,7 @@ export interface LecturaQR {
   pagosSinCobrar: PagoSinCobrar[]
   pagosSinVenta: PagoSinVenta[]
   ultimoFallido: CobroQR | null
+  avisosCuotas?: AvisoCuotas[]
 }
 
 export type BotonQR = 'cancelar' | 'verificar' | 'manual' | 'otro' | 'volver'
@@ -92,6 +114,7 @@ export interface EstadoQR {
   cobro: CobroQR | null
   pagados: PagoSinCobrar[]
   sinVenta: PagoSinVenta[]
+  avisosCuotas: AvisoCuotas[]
 }
 
 function camposFiscales(p: { receptor?: ReceptorCobro; rubrosConfirmados?: number[] }): Objeto {
@@ -113,7 +136,13 @@ function candidataDeJSON(o: Objeto): CandidataTransferencia {
     montoCentavos: Number(o.monto_centavos),
     creado: String(o.creado),
     e2eFin: String(o.e2e_fin ?? ''),
+    ...(typeof o.nombre_pagador === 'string' && o.nombre_pagador !== '' ? { nombrePagador: o.nombre_pagador } : {}),
+    ...(typeof o.facturada === 'boolean' ? { facturada: o.facturada } : {}),
   }
+}
+
+function usadaDeJSON(o: Objeto): TransferenciaUsada {
+  return { ...candidataDeJSON(o), ventaNumeroTicket: typeof o.venta_numero_ticket === 'number' ? o.venta_numero_ticket : null }
 }
 
 function cobroDeJSON(o: Objeto): CobroQR {
@@ -122,7 +151,9 @@ function cobroDeJSON(o: Objeto): CobroQR {
   return {
     ventaId: Number(o.venta_id),
     numero: Number(o.numero),
-    estado: String(o.estado),
+    // Pasado el plazo, el servidor cancela la orden del Point y la informa «Cancelado»: en pantalla es un vencido, con
+    // «Cobrar de nuevo con el Point» (lámina K-Espera-fallas), que arma un intento nuevo.
+    estado: medio === 'POINT' && o.estado === 'Cancelado' && o.mensaje === 'El cobro venció.' ? 'Vencido' : String(o.estado),
     cuentaCobroId: Number(o.cuenta_cobro_id),
     montoCentavos: Number(o.monto_centavos),
     venceEn: String(o.vence_en),
@@ -134,6 +165,7 @@ function cobroDeJSON(o: Objeto): CobroQR {
     reintentoEn: typeof o.reintento_en === 'string' ? o.reintento_en : null,
     medio,
     candidatas: Array.isArray(o.candidatas) ? (o.candidatas as Objeto[]).map(candidataDeJSON) : [],
+    ...(Array.isArray(o.usadas) && o.usadas.length > 0 ? { usadas: (o.usadas as Objeto[]).map(usadaDeJSON) } : {}),
     ventanaHasta: typeof o.ventana_hasta === 'string' ? o.ventana_hasta : null,
     cuotas: typeof o.cuotas === 'number' && Number.isFinite(o.cuotas) ? o.cuotas : 0,
     recargoPb: typeof o.recargo_pb === 'number' && Number.isFinite(o.recargo_pb) ? o.recargo_pb : 0,
@@ -141,6 +173,7 @@ function cobroDeJSON(o: Objeto): CobroQR {
       typeof o.recargo_centavos === 'number' && Number.isFinite(o.recargo_centavos) ? o.recargo_centavos : 0,
     requiereAccion: o.requiere_accion === true,
     cancelacionPendiente: o.cancelacion_pendiente === true,
+    ...(o.cuotas_rechazadas === true ? { cuotasRechazadas: true } : {}),
     parcial: o.parcial === true,
     restanteCentavos:
       typeof o.restante_centavos === 'number' && Number.isSafeInteger(o.restante_centavos) ? o.restante_centavos : 0,
@@ -159,6 +192,15 @@ function pagadoDeJSON(o: Objeto): PagoSinCobrar {
 
 function sinVentaDeJSON(o: Objeto): PagoSinVenta {
   return { ...pagadoDeJSON(o), intentoId: Number(o.intento_id) }
+}
+
+function cuotasDeJSON(o: Objeto): AvisoCuotas {
+  return {
+    intentoId: Number(o.intento_id),
+    ventaId: Number(o.venta_id),
+    mensaje: String(o.mensaje),
+    detalle: String(o.detalle ?? ''),
+  }
 }
 
 export function crearClienteCobroQR(api: Api) {
@@ -185,12 +227,14 @@ export function crearClienteCobroQR(api: Api) {
         pagos_sin_cobrar?: Objeto[]
         pagos_sin_venta?: Objeto[]
         ultimo_fallido?: Objeto | null
+        avisos_cuotas?: Objeto[]
       }>('GET', RUTA)
       return {
         pagosSinVenta: (r.pagos_sin_venta ?? []).map(sinVentaDeJSON),
         ultimoFallido: r.ultimo_fallido ? cobroDeJSON(r.ultimo_fallido) : null,
         cobro: r.cobro ? cobroDeJSON(r.cobro) : null,
         pagosSinCobrar: (r.pagos_sin_cobrar ?? []).map(pagadoDeJSON),
+        avisosCuotas: r.avisos_cuotas?.map(cuotasDeJSON),
       }
     },
     iniciar(p: PedidoQR): Promise<CobroQR> {
@@ -248,9 +292,33 @@ export function usaPointIntegrado(flagMP: boolean, flagPoint: boolean, c: Cuenta
     c.tipo === 'MP' &&
     c.tieneToken === true &&
     c.admiteTarjeta === true &&
+    c.admitePoint !== false &&
     typeof c.terminalId === 'string' &&
     c.terminalId.trim() !== ''
   )
+}
+
+/**
+ * Lo que falta prender para que la caja cobre sola con una cuenta ya conectada (ADR 0029: conectar no lo prende);
+ * null si no falta nada. `cambios` va a la sección `flags` de la configuración.
+ */
+export function llavesPorPrender(
+  valores: Record<string, unknown>,
+  c: CuentaCobro,
+): { falta: 'todo' | 'point'; cambios: Record<string, unknown> } | null {
+  const integracion = valores.mp_integracion_enabled === true
+  const terminales = Array.isArray(valores.terminales) ? (valores.terminales as string[]) : ['manual']
+  const conPoint = usaPointIntegrado(true, true, c)
+  const faltaPoint = conPoint && !terminales.includes('mp_point')
+  const faltaTodo = !integracion && (conPoint || usaQRIntegrado(true, c) || usaTransferenciaIntegrada(true, c))
+  if (!faltaTodo && !faltaPoint) return null
+  return {
+    falta: faltaTodo ? 'todo' : 'point',
+    cambios: {
+      ...(faltaTodo ? { mp_integracion_enabled: true } : {}),
+      ...(faltaPoint ? { terminales: [...terminales, 'mp_point'] } : {}),
+    },
+  }
 }
 
 export interface TarjetaCandidata {
@@ -270,6 +338,14 @@ const HORA_BA = new Intl.DateTimeFormat('es-AR', {
 })
 
 /** Lo que se muestra de cada candidata: nunca el pagador (RN-03). */
+/** «11:20» si es de hoy; «23/12 22:10» si es de antes (la ventana llega hasta 12 h atrás, ADR 0113). */
+export function diaHoraCandidata(creado: string, ahora: Date = new Date()): string {
+  const d = new Date(creado)
+  const hora = HORA_BA.format(d).slice(0, 5)
+  const dia = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
+  return dia.format(d) === dia.format(ahora) ? hora : `${dia.format(d)} ${hora}`
+}
+
 export function tarjetaDeCandidata(c: CandidataTransferencia): TarjetaCandidata {
   return {
     id: c.id,
@@ -344,13 +420,33 @@ export function botonesDe(c: CobroQR): BotonQR[] {
     if (c.medio === 'POINT') {
       return c.sinConexion || c.requiereAccion ? ['cancelar', 'verificar', 'manual'] : ['cancelar', 'verificar']
     }
-    return c.sinConexion ? ['cancelar', 'verificar', 'manual'] : ['cancelar', 'verificar']
+    if (c.sinConexion) return ['cancelar', 'verificar', 'manual']
+    // Con Mercado Pago pidiendo esperar (429) no hay qué revisar: se vuelve a consultar solo (lámina K-Espera-fallas).
+    return c.limitado ? ['cancelar'] : ['cancelar', 'verificar']
   }
   return c.estado === 'Vencido' || c.estado === 'Rechazado' ? ['otro', 'volver'] : []
 }
 
+/**
+ * «Atender a otro mientras llega» (RF-08, propuesta 0128): solo la transferencia por el total del ticket que todavía no
+ * apareció. Con una parte cobrada el ticket no va a espera, y con una parte pendiente el aviso no lo reconocería.
+ */
+export function puedeAtenderAOtro(c: CobroQR | null, restoCentavos: number, pagados: readonly PagoParcialCobro[]): boolean {
+  if (c === null || c.medio !== 'TRANSFERENCIA' || !PENDIENTES.has(c.estado)) return false
+  return c.candidatas.length === 0 && restoCentavos === 0 && !pagados.some((p) => p.pasadoManual !== true)
+}
+
+/**
+ * «Retomar y cobrar» (RF-80) va derecho a buscar la transferencia si el ticket sigue valiendo lo que llegó y la cuenta
+ * busca sola; si no, se abre el cobro de siempre.
+ */
+export function buscaDirecto(v: VentaTicket | null, montoCentavos: number, integrado: boolean, cuenta: CuentaCobro | undefined): boolean {
+  if (v === null || cuenta === undefined || !usaTransferenciaIntegrada(integrado, cuenta)) return false
+  return v.totalFinalCentavos === montoCentavos && !(v.pagosParciales ?? []).some((p) => p.pasadoManual !== true)
+}
+
 export function estadoInicialQR(): EstadoQR {
-  return { cobro: null, pagados: [], sinVenta: [] }
+  return { cobro: null, pagados: [], sinVenta: [], avisosCuotas: [] }
 }
 
 /** Una respuesta atrasada no pisa un intento más nuevo ni un resultado final. */
@@ -365,7 +461,7 @@ export function alRespuesta(e: EstadoQR, cobro: CobroQR): EstadoQR {
 }
 
 export function alLeer(e: EstadoQR, r: LecturaQR): EstadoQR {
-  const base = { ...e, pagados: r.pagosSinCobrar, sinVenta: r.pagosSinVenta }
+  const base = { ...e, pagados: r.pagosSinCobrar, sinVenta: r.pagosSinVenta, avisosCuotas: r.avisosCuotas ?? [] }
   if (r.cobro !== null) return alRespuesta(base, r.cobro)
   const c = e.cobro
   if (c === null) return base
@@ -377,11 +473,26 @@ export function alLeer(e: EstadoQR, r: LecturaQR): EstadoQR {
   return { ...base, cobro: botonesDe(c).includes('volver') ? c : null }
 }
 
+/** El aviso de /ws no trae el nombre ni «facturada»: se conservan los de la última respuesta del servidor. */
+function conDatosPrevios(nuevo: CobroQR, previo: CobroQR | null): CobroQR {
+  if (previo === null || previo.ventaId !== nuevo.ventaId || previo.numero !== nuevo.numero) return nuevo
+  return {
+    ...nuevo,
+    candidatas: nuevo.candidatas.map((c) => {
+      const p = previo.candidatas.find((x) => x.id === c.id)
+      if (p === undefined) return c
+      const nombre = c.nombrePagador ?? p.nombrePagador
+      const facturada = c.facturada ?? p.facturada
+      return { ...c, ...(nombre === undefined ? {} : { nombrePagador: nombre }), ...(facturada === undefined ? {} : { facturada }) }
+    }),
+  }
+}
+
 export function alMensajeQR(e: EstadoQR, m: MensajeWS): { estado: EstadoQR; aprobado: boolean } {
   const datos = (m.datos ?? {}) as Objeto
   const sin = { estado: e, aprobado: false }
   if (m.tipo === 'cobro_qr') {
-    const c = cobroDeJSON(datos)
+    const c = conDatosPrevios(cobroDeJSON(datos), e.cobro)
     const resuelto = c.estado === 'Aprobado' || c.estado === 'Cancelado'
     const pagados = resuelto ? e.pagados.filter((p) => p.ventaId !== c.ventaId) : e.pagados
     const propio = e.cobro !== null && e.cobro.ventaId === c.ventaId && !atrasado(e.cobro, c)
@@ -405,11 +516,16 @@ export function alMensajeQR(e: EstadoQR, m: MensajeWS): { estado: EstadoQR; apro
       aprobado: false,
     }
   }
+  if (m.tipo === 'cobro_point_cuotas') {
+    const a = cuotasDeJSON(datos)
+    return { estado: { ...e, avisosCuotas: [...e.avisosCuotas.filter((x) => x.intentoId !== a.intentoId), a] }, aprobado: false }
+  }
   return sin
 }
 
-export function alEntendido(e: EstadoQR, sinVenta: PagoSinVenta[]): EstadoQR {
-  return { ...e, sinVenta }
+/** Se cerró el aviso de `intentoId`: `sinVenta` es lo que queda en el servidor. */
+export function alEntendido(e: EstadoQR, sinVenta: PagoSinVenta[], intentoId?: number): EstadoQR {
+  return { ...e, sinVenta, avisosCuotas: e.avisosCuotas.filter((a) => a.intentoId !== intentoId) }
 }
 
 /** Anota en `vistos` los avisos y dice si había alguno sin anotar (para el sonido). */
@@ -425,14 +541,22 @@ export function avisosNuevos(e: EstadoQR, vistos: Set<string>): boolean {
 
 export function mensajeEspera(c: CobroQR, ahoraMs: number = Date.now()): string {
   if (c.limitado && !c.sinConexion) {
-    if (c.reintentoEn === null) return 'Mercado Pago pide esperar. Volvemos a consultar enseguida.'
-    return `Mercado Pago pide esperar. Volvemos a consultar en ${segundosRestantes(c.reintentoEn, ahoraMs)} s.`
+    // El título de la espera ya dice «Mercado Pago pide esperar un momento» (lienzo K-Espera-fallas).
+    if (c.reintentoEn === null) return 'Volvemos a revisar enseguida.'
+    const s = segundosRestantes(c.reintentoEn, ahoraMs)
+    return `Volvemos a revisar en ${s} ${s === 1 ? 'segundo' : 'segundos'}.`
   }
   return c.mensaje || (c.sinConexion && !c.revisarPago ? 'Mercado Pago no responde.' : '')
 }
 
+/** En la espera del Point, qué tiene que marcar la terminal (CU-05). */
+export function textoCuotasPoint(cuotas: number): string {
+  return `Tiene que ser en ${cuotas} ${cuotas === 1 ? 'cuota' : 'cuotas'}`
+}
+
 export function textoVentaCobrada(numeroTicket: number | null): string {
-  return numeroTicket === null ? 'Venta cobrada' : `Venta #${numeroTicket} cobrada`
+  // Como en las láminas: «Venta 1.284 cobrada», sin «#».
+  return numeroTicket === null ? 'Venta cobrada' : `Venta ${String(numeroTicket).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} cobrada`
 }
 
 /** Un tramo aprobado que deja resto: se vuelve al modal de cobro por el restante (RF-06). */

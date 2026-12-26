@@ -1,15 +1,16 @@
 <script lang="ts">
-  // Códigos de barras de la ficha como campos comunes (RF-12): el código principal (unidades = 1) en un campo y, debajo,
-  // «Otro código o pack» (código, unidades y precio del pack, opcionales) con un renglón vacío siempre al final. Todo se
-  // guarda con el «Guardar» de la ficha: `guardar()` compara contra lo cargado (lib/codigosFicha) y llama a la API; para
-  // sacar un código se borra su texto. En el alta el principal está ligado a `codigo` de la ficha y los renglones extra se
-  // guardan justo después de crear el producto (`guardarAlta`). La lectura del lector llena el principal si está vacío o,
-  // si no, el renglón vacío (RN-15).
+  // Códigos de barras de la ficha como campos comunes (RF-12; P-Productos): el código principal (1 unidad) con su precio de
+  // pack y, debajo, «Otro código o pack». «Agregar código o pack» muestra un renglón vacío. Todo se guarda con el «Guardar»
+  // de la ficha: `guardar()` compara contra lo cargado (lib/codigosFicha) y llama a la API; para sacar un código se borra su
+  // texto. En el alta el principal está ligado a `codigo` de la ficha y los renglones extra se guardan justo después de
+  // crear el producto (`guardarAlta`). La lectura del lector llena el principal si está vacío o, si no, un renglón (RN-15).
   import { onMount, tick, type Snippet } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import Boton from '../base/Boton.svelte'
   import { cambiarCodigo } from '../../lib/cambiarCodigo'
   import { planificarCodigos, type EntradaCodigo, type OperacionCodigo } from '../../lib/codigosFicha'
   import { centavosAEntrada } from '../../lib/dinero'
+  import { importeVisible } from '../../lib/formProducto'
   import type { ClienteProductos } from '../../lib/productosApi'
 
   interface Props {
@@ -23,12 +24,10 @@
     campoPrincipal?: HTMLInputElement
     /** Enter en el principal (alta: consulta el EAN). Sin esto, Enter manda el formulario. */
     alEnter?: () => void
-    /** El selector de tipo, a la derecha del principal. */
-    tipo: Snippet
     /** Lo que va pegado debajo del principal (estado de la consulta del EAN). */
     debajoPrincipal?: Snippet
   }
-  let { productoId, productosApi, soloLectura = false, principal = $bindable(''), campoPrincipal = $bindable(), alEnter, tipo, debajoPrincipal }: Props = $props()
+  let { productoId, productosApi, soloLectura = false, principal = $bindable(''), campoPrincipal = $bindable(), alEnter, debajoPrincipal }: Props = $props()
 
   const alta = $derived(productoId === null)
   let raiz = $state<HTMLDivElement>()
@@ -38,6 +37,8 @@
   let packPrincipal = $state('')
   let errores = $state<Record<number, string>>({})
   let errorCarga = $state<string | null>(null)
+  /** El renglón vacío aparece con «Agregar código o pack». */
+  let mostrarVacio = $state(false)
   let siguiente = 1
   let cargadoDe: number | null = null
 
@@ -67,7 +68,7 @@
       const p = lista.find((c) => c.unidadesPorPack === 1)
       principal = p?.codigo ?? ''
       origenPrincipal = p ? { codigo: p.codigo, unidades: 1, pack: p.precioPackCentavos } : null
-      packPrincipal = p?.precioPackCentavos == null ? '' : centavosAEntrada(p.precioPackCentavos)
+      packPrincipal = p?.precioPackCentavos == null ? '' : importeVisible(centavosAEntrada(p.precioPackCentavos))
       filas = lista
         .filter((c) => c !== p)
         .map((c) => ({
@@ -75,10 +76,11 @@
           original: { codigo: c.codigo, unidades: c.unidadesPorPack, pack: c.precioPackCentavos },
           codigo: c.codigo,
           unidades: String(c.unidadesPorPack),
-          pack: c.precioPackCentavos === null ? '' : centavosAEntrada(c.precioPackCentavos),
+          pack: c.precioPackCentavos === null ? '' : importeVisible(centavosAEntrada(c.precioPackCentavos)),
         }))
       errores = {}
       errorCarga = null
+      mostrarVacio = false
     } catch (e) {
       errorCarga = mensajeError(e)
     }
@@ -190,60 +192,70 @@
     alEnter()
   }
 
-  const hayExtras = $derived(!soloLectura || filas.length > 0)
+  const visibles = $derived(filas.filter((f) => mostrarVacio || f.original !== null || f.codigo.trim() !== ''))
+
+  async function agregarRenglon(): Promise<void> {
+    asegurarVacio()
+    mostrarVacio = true
+    await tick()
+    const f = filas.find((x) => x.original === null && x.codigo.trim() === '')
+    if (f) raiz?.querySelector<HTMLInputElement>(`[data-fila-codigo="${f.clave}"]`)?.focus()
+  }
+
+  const CAMPO = 'h-8.5 w-full min-w-0 rounded-control border border-borde-control bg-superficie px-2.5 text-texto font-medium max-[1279px]:px-1 disabled:bg-fondo disabled:text-tinta-suave aria-invalid:border-error'
+  const ROTULO = 'truncate text-minimo font-semibold text-tinta-suave'
 </script>
 
-<div bind:this={raiz} class="grid grid-cols-[minmax(0,1fr)_6em_11.5em] items-start gap-x-[0.625em] gap-y-[0.5em] leading-[normal]" data-testid="codigos-producto">
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="prod-codigo">Código de barras</label>
-    <span class="relative block">
-      <svg class="pointer-events-none absolute top-1/2 left-[0.75em] size-[1.25em] -translate-y-1/2 text-tinta-2" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M11 8v8M14 8v8M17 8v8" /></svg>
+<div bind:this={raiz} class="flex flex-col gap-2.5 text-texto" data-testid="codigos-producto">
+  <div class="grid grid-cols-[minmax(0,1fr)_5rem_5rem] items-start gap-x-2.5 max-[1439px]:grid-cols-[minmax(0,1fr)_3.5rem_4.625rem] max-[1439px]:gap-x-1 max-[1279px]:grid-cols-[minmax(0,1fr)_3.5rem_4.25rem] gap-y-0.75">
+    <label class={ROTULO} for="prod-codigo">Código principal</label>
+    <span class={ROTULO}>Unidades</span>
+    <span class={ROTULO}>Precio pack</span>
+    <input
+      id="prod-codigo"
+      bind:this={campoPrincipal}
+      bind:value={principal}
+      onkeydown={alTeclearPrincipal}
+      disabled={soloLectura}
+      aria-invalid={errores[0] ? 'true' : undefined}
+      class={CAMPO}
+      type="text"
+      inputmode="numeric"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder={soloLectura ? '' : alta ? 'Escaneá y Enter' : 'Escaneá o escribí'}
+    />
+    <input class="{CAMPO} disabled:bg-superficie! disabled:text-tinta!" value="1" disabled aria-label="Unidades del código principal" />
+    <input bind:value={packPrincipal} disabled={soloLectura || alta} aria-label="Precio pack del código principal" class={CAMPO} type="text" inputmode="decimal" autocomplete="off" />
+    {#if errores[0]}<p class="col-span-3 m-0 text-minimo font-semibold text-error" role="alert">✕ {errores[0]}</p>{/if}
+  </div>
+  {#if errorCarga}<p class="m-0 text-minimo font-semibold text-error" role="alert">✕ {errorCarga}</p>{/if}
+  {#if debajoPrincipal}<div class="flex flex-col gap-2 empty:hidden">{@render debajoPrincipal()}</div>{/if}
+  {#each visibles as f (f.clave)}
+    <div class="grid grid-cols-[minmax(0,1fr)_5rem_5rem] items-start gap-x-2.5 max-[1439px]:grid-cols-[minmax(0,1fr)_3.5rem_4.625rem] max-[1439px]:gap-x-1 max-[1279px]:grid-cols-[minmax(0,1fr)_3.5rem_4.25rem] gap-y-0.75">
+      <span class={ROTULO}>Otro código o pack</span>
+      <span class={ROTULO}>Unidades</span>
+      <span class={ROTULO}>Precio pack</span>
       <input
-        id="prod-codigo"
-        bind:this={campoPrincipal}
-        bind:value={principal}
-        onkeydown={alTeclearPrincipal}
+        bind:value={f.codigo}
+        oninput={() => {
+          mostrarVacio = true
+          asegurarVacio()
+        }}
+        data-fila-codigo={f.clave}
         disabled={soloLectura}
-        aria-invalid={errores[0] ? 'true' : undefined}
-        class="campo-gestion num !pl-[2.75em]"
+        aria-label={f.original === null ? 'Otro código' : `Código ${f.original.codigo}`}
+        aria-invalid={errores[f.clave] ? 'true' : undefined}
+        class={CAMPO}
         type="text"
         inputmode="numeric"
         autocomplete="off"
         spellcheck="false"
-        placeholder={soloLectura ? '' : alta ? 'Escaneá y Enter' : 'Escaneá o escribí'}
       />
-    </span>
-    {#if errores[0]}<p class="m-0 mt-[0.4286em] text-[0.875em] font-semibold text-error" role="alert">✕ {errores[0]}</p>{/if}
-  </div>
-  <div class="col-span-2 min-w-0">{@render tipo()}</div>
-  {#if errorCarga}
-    <p class="col-span-3 m-0 text-[0.875em] font-semibold text-error" role="alert">✕ {errorCarga}</p>
-  {/if}
-  {#if debajoPrincipal}<div class="col-span-3 flex flex-wrap items-center gap-[0.625em] empty:hidden">{@render debajoPrincipal()}</div>{/if}
-  {#if hayExtras}
-    <span class="etiqueta-campo !mb-0">Otro código o pack</span>
-    <span class="etiqueta-campo !mb-0">Unidades</span>
-    <span class="etiqueta-campo !mb-0">Precio pack</span>
-    {#each filas as f, i (f.clave)}
-      <div class="min-w-0">
-        <input
-          bind:value={f.codigo}
-          oninput={asegurarVacio}
-          data-fila-codigo={f.clave}
-          disabled={soloLectura}
-          aria-label={f.original === null ? 'Otro código' : `Código ${f.original.codigo}`}
-          aria-invalid={errores[f.clave] ? 'true' : undefined}
-          class="campo-gestion num"
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder={soloLectura ? '' : i === filas.length - 1 || f.original === null ? 'Escaneá o escribí (opcional)' : ''}
-        />
-      </div>
-      <input bind:value={f.unidades} disabled={soloLectura} aria-label="Unidades del pack" class="campo-gestion num min-w-0 text-right" type="text" inputmode="numeric" autocomplete="off" />
-      <input bind:value={f.pack} disabled={soloLectura} aria-label="Precio del pack ($, opcional)" class="campo-gestion num min-w-0 text-right" type="text" inputmode="decimal" autocomplete="off" placeholder={soloLectura ? '' : '$'} />
-      {#if errores[f.clave]}<p class="col-span-3 m-0 text-[0.875em] font-semibold text-error" role="alert">✕ {errores[f.clave]}</p>{/if}
-    {/each}
-  {/if}
+      <input bind:value={f.unidades} disabled={soloLectura} aria-label="Unidades del pack" class={CAMPO} type="text" inputmode="numeric" autocomplete="off" />
+      <input bind:value={f.pack} disabled={soloLectura} aria-label="Precio del pack ($, opcional)" class={CAMPO} type="text" inputmode="decimal" autocomplete="off" />
+      {#if errores[f.clave]}<p class="col-span-3 m-0 text-minimo font-semibold text-error" role="alert">✕ {errores[f.clave]}</p>{/if}
+    </div>
+  {/each}
+  <Boton class="self-start" icono="mas" data-testid="agregar-codigo" disabled={soloLectura} onclick={() => void agregarRenglon()}>Agregar código o pack</Boton>
 </div>

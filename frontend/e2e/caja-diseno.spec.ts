@@ -52,18 +52,18 @@ test('cabecera: la píldora de modo sigue visible con un modal abierto y dice MO
   expect(visible?.width ?? 0).toBeGreaterThan(20)
   await page.keyboard.press('Alt+t') // Consultar ventas (modal)
   await expect(page.getByRole('dialog')).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   const conModal = await cajaDelIndicador(page)
   expect(conModal?.width ?? 0).toBeGreaterThan(20)
   expect(conModal?.height ?? 0).toBeGreaterThan(20)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
 })
 
 // Los menús no roban el foco del lector (RN-15): el lector sigue escribiendo en Código.
 for (const [nombre, id] of [
-  ['Caja y cierres', 'menu-caja-y-cierres'],
+  ['Caja y turno', 'menu-caja-y-cierres'],
 ] as const) {
   test(`cabecera: menú «${nombre}» abre sin sacar el foco de Código y Esc lo cierra devolviéndolo`, async ({ page }) => {
     await prepararCaja(page)
@@ -96,15 +96,15 @@ test('teclas: Alt mantenido muestra las teclas y soltarlo las oculta', async ({ 
   expect(await enCodigo(page)).toBe('campo-codigo')
 })
 
-test('teclas: el botón «Teclas» alterna', async ({ page }) => {
+test('teclas: el botón «Teclas» abre la ayuda', async ({ page }) => {
   await prepararCaja(page)
   const boton = page.getByTestId('boton-teclas')
   await expect(boton).toBeVisible()
   await boton.click()
-  await expect(page.getByTestId('teclas-visibles')).toBeVisible()
+  await expect(page.getByTestId('modal-ayuda')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('modal-ayuda')).toHaveCount(0)
   expect(await enCodigo(page)).toBe('campo-codigo')
-  await boton.click()
-  await expect(page.getByTestId('teclas-visibles')).toHaveCount(0)
 })
 
 // RN-15: Alt+T sigue abriendo Consultar ventas y las teclas no quedan pegadas al abrir el modal.
@@ -188,18 +188,17 @@ async function prepararCajaSinConectado(page: Page): Promise<void> {
 }
 
 // T-DIS-02 F4 ronda 1 (caja M-7): el panel de teclas no tapa el botón Cobrar en 1366x768.
-// T-DIS-05 (lienzo CajaTeclas): el panel va centrado abajo y cubre parte del ticket (como el diseño), pero no
-// atrapa toques: Cobrar sigue clickeable.
-test('teclas: el panel no atrapa toques sobre el botón Cobrar en 1366x768', async ({ page }) => {
+// C-Venta-con-Alt: el aviso de teclas va en el lugar de los avisos, sin tapar nada: Cobrar sigue clickeable.
+test('teclas: el aviso de Alt no tapa el botón Cobrar en 1366x768', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await prepararCaja(page)
-  await page.getByTestId('boton-teclas').click()
+  await page.keyboard.down('Alt')
   const panel = page.getByTestId('teclas-visibles')
   await expect(panel).toBeVisible()
-  expect(await panel.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
   const cobrar = (await page.getByTestId('boton-cobrar').boundingBox())!
   const punto = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid]')?.getAttribute('data-testid') ?? '', { x: cobrar.x + cobrar.width / 2, y: cobrar.y + cobrar.height / 2 })
   expect(punto).toBe('boton-cobrar')
+  await page.keyboard.up('Alt')
 })
 
 // T-DIS-02 F4 ronda 1 (caja I-3): con un menú desplegado la lectura se ignora con tono de error, y una
@@ -209,14 +208,14 @@ test('menús: con un menú abierto el lector se ignora con error y un atajo lo c
   await prepararCaja(page)
   await asegurarCocaCola(page)
   const antes = await tonosError(page)
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
+  await page.getByRole('button', { name: 'Caja y turno' }).click()
   await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
   await escanearConLector(page, EAN_COCA)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
   await expect(page.getByTestId('menu-caja-y-cierres')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
+  await page.getByRole('button', { name: 'Caja y turno' }).click()
   await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
   await page.keyboard.press('Alt+t')
   await expect(page.getByRole('dialog')).toBeVisible()

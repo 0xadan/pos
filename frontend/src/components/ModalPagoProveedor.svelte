@@ -1,32 +1,35 @@
 <script lang="ts">
-  // Pago a proveedor (Y) en un paso, como el lienzo Proveedor (T-DIS-04 carril B; RF-50, @PC-1 HU-20). Modo MODAL
-  // (el lector se ignora). Bajo «Proveedor»: sin proveedor elegido, el buscador con la lista (↑/↓ y Enter eligen) o
-  // el alta rápida («+ Nuevo», solo el nombre); elegido, el botón azul con «Cambiar», que vuelve a la lista sin
-  // perder el importe. Importe grande con teclado en pantalla y «Factura del proveedor (opcional)», que viaja en el
-  // concepto del movimiento (sin columna propia). Esc / Alt+V / ✕ cierran.
+  // Pago a proveedor (Y) (lámina Z-Pago-a-proveedor; RF-50, @PC-1 HU-20). Modo MODAL (el lector se ignora). Sin
+  // proveedor elegido, el buscador con la lista (↑/↓ y Enter eligen) o el alta rápida («Proveedor nuevo», solo el
+  // nombre); elegido, el campo con el nombre: tocarlo vuelve a la lista sin perder el importe. El número de factura viaja en
+  // el concepto del movimiento (sin columna propia). Esc / Alt+V / ✕ cierran.
   // Al Dueño le ofrece los pagos pendientes de la agenda de ese proveedor (propuesta 0067): elegir uno trae el importe y,
-  // registrado el egreso por ese mismo importe, lo marca pagado.
+  // registrado el egreso por ese mismo importe, lo marca pagado. Cuánto hay en el cajón lo ve solo el Dueño
+  // verificado (EfectivoCajon).
   // El backend valida, abre el cajón e imprime el ticket interno.
-  import EstadoVacio from './gestion/EstadoVacio.svelte'
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
+  import { ErrorNoGuardado } from '../lib/cobroCuentaPendiente'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
-  import { conceptoProveedor, MAX_FACTURA_PROVEEDOR, rotuloConImporte } from '../lib/modalesDinero'
+  import { conceptoProveedor, MAX_FACTURA_PROVEEDOR } from '../lib/modalesDinero'
+  import { enviarMovimiento, ErrorMovimientoIncierto, movimientoPendiente, textoIncierto, textoInciertoDeOtro, textoYaRegistrado } from '../lib/movimientoPendiente'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import type { PagoPendiente } from '../lib/agendaApi'
   import { fechaDiaMes } from '../lib/agendaVista'
+  import { hoyLocal } from '../lib/fecha'
   import { operador } from '../stores/operador.svelte'
   import { clienteAgenda, pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import CampoGrande from './marco/CampoGrande.svelte'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import TecladoNumerico from './marco/TecladoNumerico.svelte'
+  import Aviso from './base/Aviso.svelte'
+  import Boton from './base/Boton.svelte'
+  import Campo from './base/Campo.svelte'
+  import EfectivoCajon from './cierre/EfectivoCajon.svelte'
+  import Ventana from './base/Ventana.svelte'
 
   let {
     onHecho,
@@ -47,7 +50,7 @@
   let campoBuscar: HTMLInputElement | undefined = $state()
   let campoNombre: HTMLInputElement | undefined = $state()
   let campoMonto: HTMLInputElement | undefined = $state()
-  let lista: HTMLUListElement | undefined = $state()
+  let lista: HTMLDivElement | undefined = $state()
 
   let proveedores = $state<Proveedor[]>([])
   let cargando = $state(true)
@@ -64,41 +67,65 @@
 
   // Pagos pendientes del proveedor elegido (solo Dueño; si no cargan, no se ofrecen y el pago sigue igual).
   let pendientes = $state<PagoPendiente[]>([])
-  let pagoElegido = $state<number | null>(null)
-  /** El egreso ya se registró pero la agenda no se pudo actualizar: solo queda cerrar, nunca volver a pagar. */
+  type PagoDeAgenda = Pick<PagoPendiente, 'id' | 'montoCentavos'>
+  /** Con su importe: tras un envío sin respuesta se marca en la agenda aunque la lista no haya cargado. */
+  let pagoAgenda = $state<PagoDeAgenda | null>(null)
+  interface Cargado { proveedor: Proveedor; monto: string; factura: string; pagoAgenda: PagoDeAgenda | null }
+  /** Un envío anterior quedó sin respuesta (también si se cerró la ventana): se reintenta con su misma clave. */
+  let sinRespuesta = $state<{ proveedor: Proveedor; montoCentavos: number } | null>(null)
+  const reintenta = $derived(sinRespuesta !== null && sinRespuesta.proveedor.id === elegido?.id)
+  const incierto = $derived.by(() => {
+    if (sinRespuesta === null) return null
+    const { proveedor, montoCentavos } = sinRespuesta
+    return reintenta ? textoIncierto('PAGO_PROVEEDOR', montoCentavos) : textoInciertoDeOtro(proveedor.nombre, montoCentavos)
+  })
+  /** El egreso ya se registró, pero la agenda no se pudo actualizar o era de un envío anterior: solo queda cerrar, nunca volver a pagar. */
   let registrado = $state<MovimientoCaja | null>(null)
-  const pagoAgenda = $derived(pendientes.find((p) => p.id === pagoElegido) ?? null)
 
-  async function cargarPendientes(proveedorId: number): Promise<void> {
+  function leerSinRespuesta(): Cargado | null {
+    const p = movimientoPendiente<Cargado>('PAGO_PROVEEDOR')
+    sinRespuesta = p === null ? null : { proveedor: p.formulario.proveedor, montoCentavos: p.montoCentavos }
+    return p?.formulario ?? null
+  }
+
+  /** `guardado`: el pago de un envío sin respuesta; se suelta solo si la lista carga y ya no está pendiente. */
+  async function cargarPendientes(proveedorId: number, guardado: PagoDeAgenda | null = null): Promise<void> {
     pendientes = []
-    pagoElegido = null
+    pagoAgenda = guardado
     if (operador.estado.rol !== 'DUENO') return
     try {
       const r = await clienteAgenda.pagos({ estado: 'PENDIENTE', proveedorId, limite: 50 })
-      if (elegido?.id === proveedorId) pendientes = r
+      if (elegido?.id !== proveedorId) return
+      pendientes = r
+      pagoAgenda = r.find((p) => p.id === guardado?.id) ?? null
     } catch {
       // Sin la agenda se paga igual.
     }
   }
 
-  function elegirPago(p: PagoPendiente): void {
+  function elegirPago(p: PagoPendiente | null): void {
     if (enviando || registrado !== null) return
     error = null
-    if (pagoElegido === p.id) {
-      pagoElegido = null
-      return
-    }
-    pagoElegido = p.id
-    monto = centavosAEntrada(p.montoCentavos)
+    pagoAgenda = p === null ? null : { id: p.id, montoCentavos: p.montoCentavos }
+    if (p !== null) monto = centavosAEntrada(p.montoCentavos)
   }
 
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
+  /** «vence hoy», «vence mañana», «vence el 30/12» o «venció el 01/12». */
+  function vence(fecha: string): string {
+    const hoy = hoyLocal()
+    if (fecha === hoy) return 'vence hoy'
+    if (fecha === hoyLocal(new Date(Date.now() + 86_400_000))) return 'vence mañana'
+    return `${fecha < hoy ? 'venció' : 'vence'} el ${fechaDiaMes(fecha)}`
+  }
+
   const rotulo = $derived.by(() => {
     if (enviando) return 'Enviando…'
     if (registrado !== null) return 'Cerrar'
+    if (paso === 'datos' && reintenta) return 'Reintentar'
     if (paso === 'buscar') return errorCarga && proveedores.length === 0 && !cargando ? 'Reintentar' : 'Elegir'
     if (paso === 'alta') return 'Crear'
-    return rotuloConImporte('Pagar', centavos !== null && centavos > 0 ? centavos : null)
+    return 'Registrar el pago'
   })
 
   const guarda = crearGuardaRafaga<{ monto: string; factura: string; filtro: string; textoNombre: string }>({
@@ -127,7 +154,7 @@
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
+    return e instanceof ErrorNoGuardado ? e.message : MENSAJE_GENERICO
   }
 
   function marcarEnviando(v: boolean): void {
@@ -155,6 +182,8 @@
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     campoBuscar?.focus()
     carga = cargar()
+    const c = leerSinRespuesta()
+    if (c !== null) recuperar(c)
     return () => {
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
@@ -176,9 +205,23 @@
   }
 
   function elegir(p: Proveedor): void {
-    elegido = p
     error = null
+    const c = leerSinRespuesta()
+    if (c?.proveedor.id === p.id) {
+      recuperar(c)
+      return
+    }
+    elegido = p
     void cargarPendientes(p.id)
+    void irA('datos')
+  }
+
+  /** Vuelve a mostrar el pago que quedó sin respuesta, con su pago de la agenda. */
+  function recuperar(c: Cargado): void {
+    elegido = c.proveedor
+    monto = c.monto
+    factura = c.factura
+    void cargarPendientes(c.proveedor.id, c.pagoAgenda)
     void irA('datos')
   }
 
@@ -204,19 +247,13 @@
       monto = e
       error = null
     }
-    c.value = formatearEntrada(monto)
+    c.value = formatearEntrada(monto).replace('$', '')
   }
 
   function alEscribirFactura(ev: Event): void {
     const v = (ev.currentTarget as HTMLInputElement).value
     if (guarda.restaurarSi(ev, (p) => v === p.factura)) return
     factura = v
-    error = null
-  }
-
-  function alTecla(t: TeclaNumerica): void {
-    if (enviando || paso !== 'datos') return
-    monto = aplicarTeclaNumerica(monto, t)
     error = null
   }
 
@@ -284,16 +321,18 @@
     }
     marcarEnviando(true)
     error = null
+    sinRespuesta = null
+    // Se fija antes de mandar: la lista puede terminar de cargar mientras tanto.
+    const deAgenda = $state.snapshot(pagoAgenda)
     try {
-      const m = await caja.registrarMovimiento({
-        tipo: 'PAGO_PROVEEDOR',
-        montoCentavos: centavos,
-        concepto: conceptoProveedor(factura),
-        proveedorId: elegido.id,
-      })
-      if (pagoAgenda !== null && pagoAgenda.montoCentavos === centavos) {
+      const m = await enviarMovimiento<Cargado>(
+        caja,
+        { tipo: 'PAGO_PROVEEDOR', montoCentavos: centavos, concepto: conceptoProveedor(factura), proveedorId: elegido.id },
+        { proveedor: $state.snapshot(elegido), monto, factura, pagoAgenda: deAgenda },
+      )
+      if (deAgenda !== null && deAgenda.montoCentavos === centavos) {
         try {
-          await clienteAgenda.pagado(pagoAgenda.id)
+          await clienteAgenda.pagado(deAgenda.id)
           void pagosAvisos.cargar()
         } catch {
           audio.error()
@@ -302,9 +341,12 @@
           return
         }
       }
-      onHecho(m)
+      if (m.yaRegistrado) registrado = m
+      else onHecho(m)
     } catch (e) {
       audio.error()
+      leerSinRespuesta()
+      if (e instanceof ErrorMovimientoIncierto) return
       error = mensajeError(e)
     } finally {
       marcarEnviando(false)
@@ -333,7 +375,7 @@
       const p = filtrados[seleccion]
       if (p === undefined) {
         audio.error()
-        error = proveedores.length === 0 ? 'No hay proveedores. Creá uno con «+ Nuevo».' : 'No hay proveedores que coincidan.'
+        error = proveedores.length === 0 ? 'No hay proveedores. Creá uno con «Proveedor nuevo».' : 'No hay proveedores que coincidan.'
         return
       }
       elegir(p)
@@ -343,164 +385,118 @@
   }
 </script>
 
-<MarcoModal
+<Ventana
   titulo="Pago a proveedor"
-  onCerrar={onCerrar}
-  tamano="h-[41.5em] max-w-[53.75em]"
+  {onCerrar}
+  tamano="max-w-140"
   idTitulo="titulo-pago-proveedor"
   testid="modal-pago-proveedor"
   cerrarDeshabilitado={enviando}
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-      {#if paso === 'datos'}
-        <span class="etiqueta-campo mb-0">Proveedor</span>
-        <div class="flex gap-[0.5em]">
-          <button
-            type="button"
-            tabindex="-1"
-            class="flex h-[3.2941em] min-w-0 flex-1 items-center justify-between gap-[0.5em] rounded-[0.7059em] border-2 border-foco bg-seleccion px-[0.9412em] text-[1.0625em] font-bold text-info-texto disabled:opacity-60"
-            disabled={enviando}
-            onmousedown={(ev) => ev.preventDefault()}
-            onclick={cambiar}
-          >
-            <span class="truncate" data-testid="proveedor-elegido">{elegido?.nombre ?? ''}</span>
-            <span class="shrink-0 text-[0.8235em] font-semibold">Cambiar</span>
-          </button>
-          <button type="button" tabindex="-1" class="boton-secundario" disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={abrirAlta}>+ Nuevo</button>
+  {#if error}
+    <Aviso tipo="error" texto={error} rol="alert" class="shrink-0" />
+  {/if}
+  {#if registrado?.yaRegistrado}
+    <Aviso tipo="listo" texto={textoYaRegistrado(registrado)} class="shrink-0" testid="proveedor-ya-registrado" />
+  {:else if incierto && paso === 'datos'}
+    <Aviso tipo="atencion" texto={incierto} rol="alert" class="shrink-0" testid="proveedor-incierto" />
+  {/if}
+  {#if paso === 'datos'}
+    <div class="flex shrink-0 items-end gap-2.5">
+      <div class="flex min-w-0 flex-1 flex-col gap-0.75">
+        <span class="text-minimo font-semibold text-tinta-suave">Proveedor</span>
+        <button
+          type="button"
+          tabindex="-1"
+          aria-label="Cambiar proveedor: {elegido?.nombre ?? ''}"
+          class="flex h-8.5 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-control border border-borde-control bg-superficie px-2.5 font-medium enabled:hover:bg-azul-muy-claro disabled:cursor-default disabled:opacity-45"
+          disabled={enviando}
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={cambiar}
+        >
+          <span class="truncate" data-testid="proveedor-elegido">{elegido?.nombre ?? ''}</span>
+        </button>
+      </div>
+      <Boton tamano="encabezado" icono="mas" sinFoco disabled={enviando} onclick={abrirAlta}>Proveedor nuevo</Boton>
+    </div>
+    <div class="flex shrink-0 gap-2.5">
+      <Campo rotulo="Importe" unidad="$" inputmode="decimal" class="flex-1" importe value={formatearEntrada(monto).replace('$', '')} oninput={alEscribirMonto} bind:elemento={campoMonto} />
+      <Campo rotulo="N.º de factura o remito (opcional)" class="flex-[1.4]" maxlength={MAX_FACTURA_PROVEEDOR} value={factura} oninput={alEscribirFactura} />
+    </div>
+    {#if pendientes.length > 0}
+      <fieldset class="m-0 min-w-0 shrink-0 border-0 p-0" aria-label="Pagos pendientes de la agenda">
+        <legend class="mb-1 p-0 text-minimo font-semibold text-tinta-suave">¿Es por uno de estos pagos pendientes? <span class="font-normal">· lo ve solo el Dueño</span></legend>
+        <div class="max-h-30 overflow-y-auto rounded-control border border-linea text-control">
+          {#each [...pendientes, null] as p (p?.id ?? 0)}
+            {@const marcado = (pagoAgenda?.id ?? null) === (p?.id ?? null)}
+            <label class="flex min-h-10 cursor-pointer items-center gap-2.5 border-b border-linea-renglon px-2.5 last:border-b-0 {marcado ? 'bg-azul-claro' : 'hover:bg-azul-muy-claro'}" data-testid={p ? 'pago-de-agenda' : 'pago-otro'}>
+              <input
+                type="radio"
+                name="pago-de-agenda"
+                checked={marcado}
+                disabled={enviando || registrado !== null}
+                onchange={() => elegirPago(p)}
+                class="m-0 size-4 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-borde-control bg-superficie checked:border-[5px] checked:border-azul"
+              />
+              {#if p}
+                <span class="min-w-0 flex-1 truncate"><b>{formatearPantalla(p.montoCentavos)} · {vence(p.vence)}</b> <span class="text-detalle text-tinta-suave">{p.concepto}</span></span>
+              {:else}
+                <b>No, es otro pago</b>
+              {/if}
+            </label>
+          {/each}
         </div>
-        {#if pendientes.length > 0}
-          <div class="flex shrink-0 flex-col gap-[0.375em]" role="group" aria-label="Pagos pendientes de la agenda">
-            <span class="etiqueta-campo mb-0">¿Es por uno de estos pagos?</span>
-            <div class="flex max-h-[5.875em] flex-col gap-[0.375em] overflow-y-auto">
-              {#each pendientes as p (p.id)}
-                <button
-                  type="button"
-                  tabindex="-1"
-                  aria-pressed={pagoElegido === p.id}
-                  data-testid="pago-de-agenda"
-                  class="flex min-h-[2.75em] shrink-0 items-center gap-[0.75em] rounded-[0.7059em] px-[0.9412em] text-left {pagoElegido === p.id ? 'border-2 border-foco bg-seleccion font-bold text-info-texto' : 'border border-borde bg-superficie hover:bg-fondo'}"
-                  disabled={enviando || registrado !== null}
-                  onmousedown={(ev) => ev.preventDefault()}
-                  onclick={() => elegirPago(p)}
-                >
-                  <span class="min-w-0 flex-1 truncate">{pagoElegido === p.id ? '✓ ' : ''}{p.concepto}</span>
-                  <span class="flex-none text-[0.875em] tabular-nums">vence {fechaDiaMes(p.vence)}</span>
-                  <b class="flex-none tabular-nums">{formatearPantalla(p.montoCentavos)}</b>
-                </button>
-              {/each}
-            </div>
-          </div>
-        {/if}
-        <CampoGrande id="pago-monto" etiqueta="Importe" valor={formatearEntrada(monto)} onInput={alEscribirMonto} bind:campo={campoMonto} />
-        <div class="flex flex-col">
-          <label class="etiqueta-campo" for="pago-factura">Factura del proveedor (opcional)</label>
-          <input
-            id="pago-factura"
-            value={factura}
-            oninput={alEscribirFactura}
-            class="campo-chico px-[0.9em] tabular-nums"
-            type="text"
-            maxlength={MAX_FACTURA_PROVEEDOR}
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
-      {:else if paso === 'buscar'}
-        <label class="etiqueta-campo mb-0" for="campo-buscar-proveedor">Buscar proveedor</label>
-        <div class="flex gap-[0.5em]">
-          <input
-            id="campo-buscar-proveedor"
-            bind:this={campoBuscar}
-            value={filtro}
-            oninput={alFiltrar}
-            class="campo-chico min-w-0 flex-1"
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="Nombre del proveedor"
-          />
-          <button type="button" tabindex="-1" class="boton-secundario" disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={abrirAlta}>+ Nuevo</button>
-        </div>
-        <div class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde">
-          {#if cargando}
-            <p class="px-[1em] py-[1.5em] text-center text-tinta-2">Cargando proveedores…</p>
-          {:else if errorCarga && proveedores.length === 0}
-            <p class="px-[1em] py-[1.5em] text-center text-tinta-2">No se pudieron cargar los proveedores.</p>
-          {:else if proveedores.length === 0}
-            <EstadoVacio icono="persona" texto="Todavía no hay proveedores." ayuda="Creá el primero con «+ Nuevo»." />
-          {:else if filtrados.length === 0}
-            <EstadoVacio icono="lupa" texto="No hay proveedores que coincidan." ayuda="Probá con otro nombre." />
-          {:else}
-            <ul bind:this={lista} role="listbox" aria-label="Proveedores">
-              {#each filtrados as p, i (p.id)}
-                {@const resaltada = i === seleccion}
-                <li
-                  data-testid="proveedor-fila"
-                  role="option"
-                  aria-selected={resaltada}
-                  tabindex="-1"
-                  class="flex h-[3.2941em] cursor-pointer items-center border-b border-superficie-2 px-[0.9412em] text-[1.0625em] last:border-b-0 {resaltada
-                    ? 'bg-seleccion font-bold text-info-texto'
-                    : 'hover:bg-fondo'}"
-                  onmousedown={(ev) => ev.preventDefault()}
-                  onclick={() => elegir(p)}
-                  onkeydown={() => {}}
-                >
-                  {p.nombre}
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </div>
+      </fieldset>
+    {/if}
+    <EfectivoCajon importeCentavos={centavos} signo={-1} />
+    {#if pagoAgenda !== null && centavos !== pagoAgenda.montoCentavos}
+      <p class="m-0 text-detalle text-tinta-suave">El importe no es el del pago elegido: en la agenda sigue pendiente.</p>
+    {/if}
+  {:else if paso === 'buscar'}
+    <div class="flex shrink-0 items-end gap-2.5">
+      <Campo rotulo="Proveedor" aria-label="Buscar proveedor" class="flex-1" placeholder="Nombre del proveedor" data-foco-inicial value={filtro} oninput={alFiltrar} bind:elemento={campoBuscar} />
+      <Boton tamano="encabezado" icono="mas" sinFoco disabled={enviando} onclick={abrirAlta}>Proveedor nuevo</Boton>
+    </div>
+    <div class="h-55 shrink-0 overflow-y-auto rounded-control border border-linea text-control">
+      {#if cargando}
+        <p class="m-0 px-3 py-4 text-center text-tinta-suave" role="status">Cargando proveedores…</p>
+      {:else if errorCarga && proveedores.length === 0}
+        <p class="m-0 px-3 py-4 text-center text-tinta-suave">No se pudieron cargar los proveedores.</p>
+      {:else if proveedores.length === 0}
+        <p class="m-0 px-3 py-4 text-center text-tinta-suave">Todavía no hay proveedores. Creá el primero con «Proveedor nuevo».</p>
+      {:else if filtrados.length === 0}
+        <p class="m-0 px-3 py-4 text-center text-tinta-suave">No hay proveedores que coincidan. Probá con otro nombre.</p>
       {:else}
-        <label class="etiqueta-campo mb-0" for="campo-nombre-proveedor">Nombre del proveedor</label>
-        <input
-          id="campo-nombre-proveedor"
-          bind:this={campoNombre}
-          value={textoNombre}
-          oninput={alEscribirNombre}
-          class="campo-chico"
-          type="text"
-          maxlength="100"
-          autocomplete="off"
-          spellcheck="false"
-        />
-      {/if}
-      {#if paso !== 'buscar'}<div class="flex-1"></div>{/if}
-      {#if error}
-        <p class="text-[0.9375em] font-semibold text-error" role="alert">{error}</p>
-      {/if}
-      {#if paso === 'datos'}
-        <p class="nota-modal">
-          Se abre el cajón al registrarlo.{#if pagoAgenda !== null}{centavos === pagoAgenda.montoCentavos ? ' El pago queda «Pagado» en la agenda.' : ' El importe no es el del pago elegido: en la agenda sigue pendiente.'}{/if}
-        </p>
+        <div bind:this={lista} role="listbox" aria-label="Proveedores">
+          {#each filtrados as p, i (p.id)}
+            {@const elegida = i === seleccion}
+            <div
+              data-testid="proveedor-fila"
+              role="option"
+              aria-selected={elegida}
+              tabindex="-1"
+              class="flex h-10 cursor-pointer items-center border-b border-linea-renglon px-3 last:border-b-0 {elegida ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : 'hover:bg-azul-muy-claro'}"
+              onmousedown={(ev) => ev.preventDefault()}
+              onclick={() => elegir(p)}
+              onkeydown={() => {}}
+            >
+              {p.nombre}
+            </div>
+          {/each}
+        </div>
       {/if}
     </div>
-    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando || paso !== 'datos'} />
-  </div>
+  {:else}
+    <Campo rotulo="Nombre del proveedor" maxlength={100} value={textoNombre} oninput={alEscribirNombre} bind:elemento={campoNombre} />
+  {/if}
 
   {#snippet pie()}
     {#if paso === 'alta'}
-      <button
-        type="button"
-        tabindex="-1"
-        class="boton-secundario"
-        data-testid="proveedor-volver"
-        disabled={enviando}
-        onmousedown={(ev) => ev.preventDefault()}
-        onclick={() => void volver()}>Volver a la lista</button
-      >
+      <Boton sinFoco data-testid="proveedor-volver" disabled={enviando} onclick={() => void volver()}>Volver a la lista</Boton>
+    {:else}
+      <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>
     {/if}
-    <button
-      type="button"
-      tabindex="-1"
-      class="boton-primario"
-      data-testid="proveedor-confirmar"
-      disabled={enviando}
-      onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => void confirmar()}>{rotulo}</button
-    >
+    <Boton variante="principal" icono={paso === 'datos' ? 'listo' : undefined} sinFoco data-testid="proveedor-confirmar" disabled={enviando} onclick={() => void confirmar()}>{rotulo}</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

@@ -1,41 +1,44 @@
 <script lang="ts">
-  // Pestaña «Devoluciones» (dibujos Almacén ConciliacionDevoluciones y ConciliacionNCEnTramite): cada devolución con el
-  // estado de su Nota de Crédito, que calcula el backend (con CAE, en trámite o trabada).
+  // Pestaña «Devoluciones»: cada devolución con el estado de su Nota de Crédito, que calcula el backend (RF-89).
   import type { DevolucionMes } from '../../lib/conciliacionApi'
-  import { cuitConGuiones, estadoDevolucion, fechaHoraBA } from '../../lib/conciliacionVista'
+  import { estadoDevolucion, fechaHoraBA, type TonoInsignia } from '../../lib/conciliacionVista'
   import { formatearPantalla } from '../../lib/dinero'
   import { numeroVenta } from '../../lib/ventasLista'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import Insignia from '../gestion/Insignia.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import Rejilla from './Rejilla.svelte'
 
-  let { filas }: { filas: readonly DevolucionMes[] } = $props()
+  let { filas, negocio }: { filas: readonly DevolucionMes[]; negocio: (cuit: string) => string } = $props()
 
-  const COLUMNAS = 'grid-cols-[6.5em_4.375em_7.75em_6.25em_8.125em_minmax(0,1fr)]'
-  const ENCABEZADOS = [
-    { texto: 'Fecha' },
-    { texto: 'Venta' },
-    { texto: 'CUIT' },
-    { texto: 'Monto', alinear: 'derecha' as const },
-    { texto: 'A medio digital', alinear: 'derecha' as const },
-    { texto: '' },
-  ]
+  const COLUMNAS = 'grid-cols-[6rem_4rem_minmax(0,1fr)_6.5rem_8rem_minmax(0,15rem)]'
+  const TONOS: Record<TonoInsignia, TonoEstado> = { exito: 'listo', aviso: 'atencion', error: 'error', info: 'espera', neutra: 'apagado' }
 </script>
 
-<TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Devoluciones" vacia={filas.length === 0} testid="tabla-devoluciones">
+<Rejilla
+  etiqueta="Devoluciones"
+  columnas={COLUMNAS}
+  encabezados={[
+    { texto: 'Fecha' },
+    { texto: 'Venta' },
+    { texto: 'Negocio' },
+    { texto: 'Importe', derecha: true },
+    { texto: 'A medio digital', derecha: true },
+    { texto: 'Nota de crédito' },
+  ]}
+  vacia={filas.length === 0}
+  testid="tabla-devoluciones"
+>
   {#snippet vacio()}
-    <EstadoVacio icono="check" texto="No hubo devoluciones en el mes." testid="devoluciones-vacio" />
+    <div class="flex justify-center py-3" data-testid="devoluciones-vacio"><Estado tono="listo" texto="No hubo devoluciones en el mes." /></div>
   {/snippet}
   {#each filas as d (d.id)}
     {@const e = estadoDevolucion(d)}
-    <FilaGestion columnas={COLUMNAS} testid="fila-devolucion">
-      <span role="cell" class="celda-gestion tabular-nums">{fechaHoraBA(d.fechaHora)}</span>
-      <span role="cell" class="celda-gestion tabular-nums">{d.ventaNumero === null ? '—' : numeroVenta(d.ventaNumero)}</span>
-      <span role="cell" class="celda-gestion text-[0.90625em] tabular-nums">{cuitConGuiones(d.cuit)}</span>
-      <span role="cell" class="celda-gestion text-right tabular-nums">{formatearPantalla(d.montoCentavos)}</span>
-      <span role="cell" class="celda-gestion text-right tabular-nums">{formatearPantalla(d.digitalDevueltoCentavos)}</span>
-      <span role="cell" class="flex min-w-0"><Insignia tono={e.tono} texto={e.texto} testid="dev-estado" /></span>
-    </FilaGestion>
+    <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-devolucion">
+      <span role="cell">{fechaHoraBA(d.fechaHora)}</span>
+      <span role="cell">{d.ventaNumero === null ? '—' : numeroVenta(d.ventaNumero)}</span>
+      <span role="cell" class="truncate">{negocio(d.cuit)}</span>
+      <span role="cell" class="text-right">{formatearPantalla(d.montoCentavos)}</span>
+      <span role="cell" class="text-right">{formatearPantalla(d.digitalDevueltoCentavos)}</span>
+      <span role="cell" class="min-w-0"><Estado tono={TONOS[e.tono]} texto={e.texto.replace(/^[✓!✕…] /, '')} testid="dev-estado" /></span>
+    </div>
   {/each}
-</TablaGestion>
+</Rejilla>

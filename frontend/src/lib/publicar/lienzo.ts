@@ -1,8 +1,7 @@
-// Ejecutor fino de la pieza: pinta las operaciones de `pieza.ts` en un canvas 2D (T-PC5-02). Sin lógica de negocio:
+// Ejecutor fino de la pieza: pinta las operaciones de `piezaVarias.ts` en un canvas 2D (T-PC5-02). Sin lógica de negocio:
 // se prueba en Playwright. Espera la letra Inter (incluida, ADR 0076), carga las fotos del mismo origen y, si una
 // no carga, redibuja esa sin foto (el nombre va en el disco).
-import { armarPieza, type DatosPieza, type Formato, type Operacion, type Pieza } from './pieza'
-import type { Plantilla } from './plantillas'
+import type { Operacion, Pieza } from './piezaVarias'
 import type { Medir } from './ajuste'
 
 const FAMILIA = "Inter, system-ui, sans-serif"
@@ -38,54 +37,22 @@ function cargarFoto(url: string): Promise<HTMLImageElement | null> {
   })
 }
 
-function conRotacion(ctx: CanvasRenderingContext2D, rotar: { grados: number; cx: number; cy: number } | undefined, dibujar: () => void): void {
-  ctx.save()
-  if (rotar) {
-    ctx.translate(rotar.cx, rotar.cy)
-    ctx.rotate((rotar.grados * Math.PI) / 180)
-    ctx.translate(-rotar.cx, -rotar.cy)
-  }
-  dibujar()
-  ctx.restore()
-}
-
 function pintar(ctx: CanvasRenderingContext2D, ops: Operacion[], fotos: Map<string, HTMLImageElement>): void {
   for (const o of ops) {
     switch (o.tipo) {
       case 'rect':
-        conRotacion(ctx, o.rotar, () => {
-          ctx.fillStyle = o.color
-          ctx.beginPath()
-          if (o.radio) ctx.roundRect(o.x, o.y, o.ancho, o.alto, o.radio)
-          else ctx.rect(o.x, o.y, o.ancho, o.alto)
-          ctx.fill()
-        })
-        break
-      case 'circulo':
         ctx.fillStyle = o.color
         ctx.beginPath()
-        ctx.arc(o.cx, o.cy, o.r, 0, Math.PI * 2)
-        ctx.fill()
-        break
-      case 'curva':
-        ctx.fillStyle = o.color
-        ctx.beginPath()
-        ctx.moveTo(0, o.y)
-        ctx.quadraticCurveTo(o.ancho / 2, o.control, o.ancho, o.y1)
-        ctx.lineTo(o.ancho, o.abajo)
-        ctx.lineTo(0, o.abajo)
-        ctx.closePath()
+        if (o.radio) ctx.roundRect(o.x, o.y, o.ancho, o.alto, o.radio)
+        else ctx.rect(o.x, o.y, o.ancho, o.alto)
         ctx.fill()
         break
       case 'texto':
-        conRotacion(ctx, o.rotar, () => {
-          ctx.font = fuente(o.peso, o.tam)
-          ctx.fillStyle = o.color
-          ctx.textAlign = o.alinear === 'middle' ? 'center' : o.alinear
-          ctx.textBaseline = 'alphabetic'
-          if ('letterSpacing' in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = `${o.espaciado ?? 0}px`
-          ctx.fillText(o.texto, o.x, o.y)
-        })
+        ctx.font = fuente(o.peso, o.tam)
+        ctx.fillStyle = o.color
+        ctx.textAlign = o.alinear === 'middle' ? 'center' : o.alinear
+        ctx.textBaseline = 'alphabetic'
+        ctx.fillText(o.texto, o.x, o.y)
         break
       case 'tachado':
         ctx.strokeStyle = o.color
@@ -110,18 +77,19 @@ function pintar(ctx: CanvasRenderingContext2D, ops: Operacion[], fotos: Map<stri
 }
 
 /**
- * Dibuja la pieza en `canvas` (le pone 1080×N; `sigue` dice si este dibujo todavía importa). Una foto que no carga se redibuja sin foto (una vuelta más).
+ * Pinta en `canvas` la pieza que arme `armar` (le pone 1080×N; `sigue` dice si este dibujo todavía importa). Una foto
+ * que no carga se vuelve a armar sin ella (`omitidas`; una vuelta más).
  */
-export async function dibujarPieza(canvas: HTMLCanvasElement, datos: DatosPieza, formato: Formato, plantilla: Plantilla, sigue: () => boolean = () => true): Promise<Pieza> {
+export async function pintarArmada(
+  canvas: HTMLCanvasElement,
+  armar: (omitidas: ReadonlySet<string>, medir: Medir) => Pieza,
+  sigue: () => boolean = () => true,
+): Promise<Pieza> {
   await esperarLetra()
   const medir = crearMedidor()
   let omitidas = new Set<string>()
   for (let vuelta = 0; vuelta < 2; vuelta++) {
-    const publicacion = {
-      ...datos.publicacion,
-      items: datos.publicacion.items.map((it) => (it.fotoUrl !== null && omitidas.has(it.fotoUrl) ? { ...it, fotoUrl: null } : it)),
-    }
-    const pieza = armarPieza({ ...datos, publicacion }, formato, plantilla, medir)
+    const pieza = armar(omitidas, medir)
     const urls = [...new Set(pieza.operaciones.flatMap((o) => (o.tipo === 'foto' ? [o.url] : [])))]
     const cargadas = await Promise.all(urls.map(async (u) => [u, await cargarFoto(u)] as const))
     const fotos = new Map<string, HTMLImageElement>()

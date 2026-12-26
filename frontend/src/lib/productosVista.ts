@@ -24,7 +24,7 @@ export function subtituloProductos(productos: number, grupos: number | null): st
   return grupos !== null && grupos > 0 ? `${textoCantidadProductos(productos)} · ${textoCantidadGrupos(grupos)}` : textoCantidadProductos(productos)
 }
 
-/** Pestañas de Productos (boceto 10): «Productos · 4.012» y «Grupos de precio · 7»; sin la cantidad, solo el nombre. */
+/** Pestañas de Productos : «Productos · 4.012» y «Grupos de precio · 7»; sin la cantidad, solo el nombre. */
 export function textoPestana(nombre: string, n: number | null): string {
   return n === null ? nombre : `${nombre} · ${miles(n)}`
 }
@@ -117,7 +117,7 @@ export function rubroDeCategoria(categoriaId: number | null, categorias: readonl
 
 const formatoFechaCorta = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: '2-digit' })
 
-/** Fecha corta del historial de la ficha (T-DIS-23, boceto 01): «12/12/26», en Buenos Aires. */
+/** Fecha corta del historial de la ficha (T-DIS-23): «12/12/26», en Buenos Aires. */
 export function fechaCortaHistorial(iso: string): string {
   const f = new Date(iso)
   if (Number.isNaN(f.getTime())) return iso

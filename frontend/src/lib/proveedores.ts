@@ -33,6 +33,8 @@ export interface DatosProveedor {
   contacto: string | null
   diasVisita: string | null
   notas: string | null
+  /** A qué se dedica («Lácteos»). Sin él, el PUT conserva lo guardado; null o vacío lo borra. */
+  rubro?: string | null
   /** Opcional: sin él, el alta usa los valores por defecto y el PUT conserva lo guardado (RF-92). */
   impuestos?: PreferenciaImpuestosProveedor
 }
@@ -109,6 +111,7 @@ function mapearFicha(v: unknown): FichaProveedor {
     contacto: textoONulo(o.contacto),
     diasVisita: textoONulo(o.dias_visita),
     notas: textoONulo(o.notas),
+    ...(typeof o.rubro === 'string' && o.rubro !== '' ? { rubro: o.rubro } : {}),
     costoSinImpuestos: o.costo_sin_impuestos === true,
     ivaPb: enteroODefecto(o.iva_pb, PREFERENCIA_IMPUESTOS_DEFECTO.ivaPb),
     otrosImpuestosPb: enteroODefecto(o.otros_impuestos_pb, PREFERENCIA_IMPUESTOS_DEFECTO.otrosImpuestosPb),
@@ -155,6 +158,7 @@ export function crearClienteProveedores(api: Api): ClienteProveedoresABM {
         dias_visita: opcional(d.diasVisita),
         notas: opcional(d.notas),
       }
+      if (d.rubro !== undefined) cuerpo.rubro = opcional(d.rubro)
       if (d.impuestos) {
         cuerpo.costo_sin_impuestos = d.impuestos.costoSinImpuestos
         cuerpo.iva_pb = d.impuestos.ivaPb

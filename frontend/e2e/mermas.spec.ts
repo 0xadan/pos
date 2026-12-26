@@ -1,10 +1,9 @@
 // Mermas y consumo interno (RF-51, CP-15 «Merma que resta rentabilidad», T-PC5-07; RN-15, ADR 0028).
-// Fija: menú «Caja y cierres» › «Mermas y consumo» (data-testid "menu-item-mermas"), role=dialog "Mermas y consumo"
-// (testid "mermas-modal"; tarjetas "mermas-total" / "mermas-merma" / "mermas-consumo"; filas "merma-fila" con
-// data-destacado; "mermas-dar-de-baja"; "mermas-baja-hecha") y role=dialog "Dar de baja" (testid "baja-modal":
-// "baja-buscar", "baja-resultado", "baja-elegido", "baja-cambiar", "baja-tipo", "baja-cantidad", "baja-teclado",
-// "baja-motivo" (píldoras), "baja-motivo-texto", "baja-aviso", "baja-cantidad-error", "baja-motivo-error",
-// "baja-confirmar"). Las specs comparten backend: las sumas se comparan contra la API, nunca contra absolutos.
+// Fija, en Informes › Mermas: región "Mermas y consumo" (testid "mermas-modal"; tarjetas "mermas-total" /
+// "mermas-consumo"; filas "merma-fila" con data-destacado; "mermas-baja-hecha") y el panel fijo "baja-modal":
+// "baja-buscar", "baja-resultado", "baja-elegido", "baja-cantidad" (kg o u.), "baja-motivo" (radios; «Uso del local»
+// es consumo interno), "baja-motivo-texto", "baja-aviso", "baja-cantidad-error", "baja-confirmar". Las specs comparten
+// backend: las sumas se comparan contra la API, nunca contra absolutos.
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, abrirEmparejada, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste, tonosError } from './ayudas'
 import { OSC_POR_SONIDO } from './caracterizacion-ayudas'
@@ -98,21 +97,20 @@ test('CP-15 RF-51: dar de baja 3 unidades con clics suma el costo del momento al
 
   const m = await abrirListado(page)
   await expect(m.getByTestId('mermas-total')).toHaveText(formatearPantalla(antes.costo_total_centavos))
-  await m.getByTestId('mermas-dar-de-baja').click()
 
-  const b = page.getByRole('dialog', { name: 'Dar de baja' })
+  const b = page.getByTestId('baja-modal')
   await expect(b).toBeVisible()
   await expect(b.getByTestId('baja-confirmar')).toBeDisabled()
   await b.getByTestId('baja-buscar').fill(prod.nombre)
   await b.getByTestId('baja-resultado').first().click()
-  await expect(b.getByTestId('baja-elegido')).toContainText(prod.nombre)
-  await b.getByTestId('baja-teclado').getByRole('button', { name: '3', exact: true }).click()
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(prod.nombre)
+  await b.getByTestId('baja-cantidad').fill('3')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Vencido' }).click()
-  await expect(b.getByTestId('baja-confirmar')).toHaveText('Dar de baja 3 unidades')
+  await expect(b.getByTestId('baja-confirmar')).toHaveText('Dar de baja')
   await b.getByTestId('baja-confirmar').click()
 
-  // Vuelve al listado: fila nueva arriba y destacada, totales al día, marca de éxito.
-  await expect(b).toBeHidden()
+  // El panel queda limpio y la fila nueva arriba y destacada, totales al día, marca de éxito.
+  await expect(b.getByTestId('baja-confirmar')).toBeDisabled()
   const fila = m.getByTestId('merma-fila').first()
   await expect(fila).toHaveAttribute('data-destacado', 'true')
   await expect(fila).toContainText(prod.nombre)
@@ -122,55 +120,45 @@ test('CP-15 RF-51: dar de baja 3 unidades con clics suma el costo del momento al
   expect(despues.costo_merma_centavos - antes.costo_merma_centavos).toBe(255_000)
   expect(despues.costo_total_centavos - antes.costo_total_centavos).toBe(255_000)
   expect(despues.costo_consumo_centavos).toBe(antes.costo_consumo_centavos)
-  await expect(m.getByTestId('mermas-merma')).toHaveText(formatearPantalla(despues.costo_merma_centavos))
   await expect(m.getByTestId('mermas-total')).toHaveText(formatearPantalla(despues.costo_total_centavos))
   await expect(fila.getByTestId('merma-costo')).toContainText(formatearPantalla(255_000))
-  await expect(m.getByTestId('mermas-dar-de-baja')).toBeFocused()
+  await expect(b.getByTestId('baja-buscar')).toBeFocused()
   expect(await tonosError(page)).toBe(0)
 
-  // Esc cierra el listado y vuelve a la caja.
+  // Esc: el primero suelta el campo, el segundo vuelve a la caja.
+  await page.keyboard.press('Escape')
+  await expect(b.getByTestId('baja-buscar')).not.toBeFocused() // el campo se suelta recién después del Esc
   await page.keyboard.press('Escape')
   await expect(m).toBeHidden()
 })
 
-test('RN-15: el lector elige el producto en «Dar de baja»; en el listado suena error', async ({ page }) => {
+test('RN-15: el lector elige el producto en «Dar de baja»', async ({ page }) => {
   await preparar(page)
   const a = await crearProducto(page, `Galletitas mermas ${unico()}`, 90_000, 40_000)
   const b2 = await crearProducto(page, `Alfajor mermas ${unico()}`, 70_000, 30_000)
   const m = await abrirListado(page)
 
-  // En el listado la lectura se ignora con error (no va al ticket).
-  const tonos0 = await tonosError(page)
+  const b = page.getByTestId('baja-modal')
   await escanearConLector(page, a.codigo)
-  await expect.poll(() => tonosError(page)).toBe(tonos0 + OSC_POR_SONIDO)
-
-  await m.getByTestId('mermas-dar-de-baja').click()
-  const b = page.getByRole('dialog', { name: 'Dar de baja' })
-  await expect(b).toBeVisible()
-  await escanearConLector(page, a.codigo)
-  await expect(b.getByTestId('baja-elegido')).toContainText(a.nombre)
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(a.nombre)
   // Con uno elegido, otra lectura lo cambia.
   await escanearConLector(page, b2.codigo)
-  await expect(b.getByTestId('baja-elegido')).toContainText(b2.nombre)
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(b2.nombre)
   // Un código que no existe: aviso arriba y un tono de error más.
   const tonos1 = await tonosError(page)
-  await b.getByTestId('baja-cambiar').click()
   await escanearConLector(page, '7790000000000')
   await expect(b.getByTestId('baja-aviso')).toBeVisible()
   await expect.poll(() => tonosError(page)).toBe(tonos1 + OSC_POR_SONIDO)
 
   // Consumo interno con «Otro» escrito.
   await escanearConLector(page, a.codigo)
-  await b.getByTestId('baja-tipo').getByRole('tab', { name: 'Consumo interno' }).click()
-  await b.getByTestId('baja-teclado').getByRole('button', { name: '2', exact: true }).click()
-  await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Otro' }).click()
-  await b.getByTestId('baja-motivo-texto').fill('Degustación')
+  await b.getByTestId('baja-cantidad').fill('2')
+  await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Uso del local' }).click()
   const antes = await resumenApi(page)
   await b.getByTestId('baja-confirmar').click()
-  await expect(b).toBeHidden()
+  await expect(b.getByTestId('baja-confirmar')).toBeDisabled()
   const fila = m.getByTestId('merma-fila').first()
-  await expect(fila).toContainText('Consumo interno')
-  await expect(fila).toContainText('Degustación')
+  await expect(fila).toContainText('Uso del local')
   const despues = await resumenApi(page)
   expect(despues.costo_consumo_centavos - antes.costo_consumo_centavos).toBe(80_000)
   await expect(m.getByTestId('mermas-consumo')).toHaveText(formatearPantalla(despues.costo_consumo_centavos))
@@ -203,23 +191,19 @@ test('RF-51 RN-15: un pesable con la etiqueta de la balanza carga los gramos, ed
   const antes = await resumenApi(page)
 
   const m = await abrirListado(page)
-  await m.getByTestId('mermas-dar-de-baja').click()
-  const b = page.getByRole('dialog', { name: 'Dar de baja' })
+  const b = page.getByTestId('baja-modal')
   await escanearConLector(page, etiqueta)
-  await expect(b.getByTestId('baja-elegido')).toContainText(nombre)
-  // La etiqueta trae el peso: el campo dice «Gramos» y no está vacío; se edita a 350.
-  await expect(b.getByText('Gramos', { exact: true })).toBeVisible()
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(nombre)
+  // La etiqueta trae el peso: el campo va en kilos y no está vacío; se edita a 0,350.
   await expect(b.getByTestId('baja-cantidad')).not.toHaveValue('')
-  await b.getByTestId('baja-cantidad').fill('350')
-  await b.getByTestId('baja-tipo').getByRole('tab', { name: 'Consumo interno' }).click()
+  await b.getByTestId('baja-cantidad').fill('0,350')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Uso del local' }).click()
-  await expect(b.getByTestId('baja-confirmar')).toContainText('0,350 kg')
   await b.getByTestId('baja-confirmar').click()
-  await expect(b).toBeHidden()
+  await expect(b.getByTestId('baja-confirmar')).toBeDisabled()
   const fila = m.getByTestId('merma-fila').first()
   await expect(fila).toContainText(nombre)
-  await expect(fila.getByTestId('merma-cantidad')).toHaveText('0,350 kg')
-  await expect(fila).toContainText('Consumo interno')
+  await expect(fila.getByTestId('merma-cantidad')).toHaveText('0,35 kg')
+  await expect(fila).toContainText('Uso del local')
   const despues = await resumenApi(page)
   expect(despues.costo_consumo_centavos - antes.costo_consumo_centavos).toBe(280_000)
   await expect(m.getByTestId('mermas-consumo')).toHaveText(formatearPantalla(despues.costo_consumo_centavos))
@@ -251,11 +235,10 @@ test('errores del contrato: 409 arriba, 400 bajo el campo, «Otro» vacío sin p
     })
   })
   const m = await abrirListado(page)
-  await m.getByTestId('mermas-dar-de-baja').click()
-  const b = page.getByRole('dialog', { name: 'Dar de baja' })
+  const b = page.getByTestId('baja-modal')
   await b.getByTestId('baja-buscar').fill(prod.nombre)
   await b.getByTestId('baja-resultado').first().click()
-  await b.getByTestId('baja-teclado').getByRole('button', { name: '1', exact: true }).click()
+  await b.getByTestId('baja-cantidad').fill('1')
 
   // «Otro» vacío: error del campo y ningún pedido.
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Otro' }).click()
@@ -272,9 +255,9 @@ test('errores del contrato: 409 arriba, 400 bajo el campo, «Otro» vacío sin p
   expect(posts).toBe(3)
   await page.unroute('**/api/mermas')
 
-  // Esc vuelve al listado sin registrar nada.
+  // Esc limpia el formulario sin registrar nada.
   await page.keyboard.press('Escape')
-  await expect(b).toBeHidden()
+  await expect(b.getByTestId('baja-confirmar')).toBeDisabled()
   await expect(m).toBeVisible()
 })
 
@@ -286,7 +269,7 @@ test('período y buscador: «Mes pasado» pide el mes completo; el buscador deja
     return r.fallback()
   })
   const m = await abrirListado(page)
-  await m.getByRole('radio', { name: 'Mes pasado' }).click()
+  await m.getByTestId('mermas-periodo').selectOption('mes_pasado')
   await expect.poll(() => pedidos.length).toBeGreaterThanOrEqual(2)
   const u = new URL(pedidos[pedidos.length - 1])
   expect(u.searchParams.get('desde')).toMatch(/^\d{4}-\d{2}-01$/)
@@ -336,8 +319,7 @@ test('período y buscador: «Mes pasado» pide el mes completo; el buscador deja
       }),
     }),
   )
-  await m.getByTestId('mermas-dar-de-baja').click()
-  const b = page.getByRole('dialog', { name: 'Dar de baja' })
+  const b = page.getByTestId('baja-modal')
   await b.getByTestId('baja-buscar').fill('libre')
   await expect(b.getByTestId('baja-resultado')).toHaveCount(1)
   await expect(b.getByTestId('baja-resultado').first()).toHaveText('Azúcar libre test')

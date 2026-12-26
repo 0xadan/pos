@@ -57,6 +57,7 @@ type FilaEvento struct {
 
 // RepoContingencia lee y escribe lo de la contingencia. Las escrituras exigen exactamente una fila en el estado esperado.
 type RepoContingencia interface {
+	RepoSinFactura
 	ListarPendientes(ctx context.Context, q db.Ejecutor) ([]FilaPendiente, error)
 	LeerPendiente(ctx context.Context, q db.Ejecutor, id int64) (FilaPendiente, bool, error)
 	// EmisionesAbiertas devuelve los comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO y el último
@@ -71,6 +72,11 @@ type RepoContingencia interface {
 	EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (ev EventoEmision, ok bool, err error)
 	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos, en espera o en ERROR.
 	EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
+	// PedidosFacturaAbiertos devuelve los pedidos de factura (venta, cobro de cuenta y cobro recibido) que el worker va a
+	// procesar, hayan corrido o no.
+	PedidosFacturaAbiertos(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
+	// FacturasPorSalir devuelve las facturas PendienteCAE del CUIT con su emisión abierta y sin detener.
+	FacturasPorSalir(ctx context.Context, q db.Ejecutor, cuit string) ([]FacturaAtrasada, error)
 	// Omitidos devuelve los VentaFacturacionPedida cerrados con omitido_receptor desde la fecha.
 	Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]FilaEvento, error)
 	// TopeDeComprobante es el tope de RN-09 congelado para el comprobante (nil = no se encontró).
@@ -119,12 +125,14 @@ type PendienteComprobante struct {
 	Estado        string
 	Intentos      int
 	Creado        time.Time
-	Motivo        string // RECHAZADO, VENCIDO, SERIE_TRABADA, DETENIDA, MAS_DE_24H o EN_TRAMITE
-	Codigo        *string
-	Receptor      ReceptorEnmascarado
-	Rechazo       []dominio.MotivoARCA
-	Acciones      []string
-	Alerta        bool
+	Motivo        string // RECHAZADO, VENCIDO, SERIE_TRABADA, DETENIDA, ESPERA_ANTERIOR, MAS_DE_24H o EN_TRAMITE
+	// EsperaAID es el comprobante de la serie que traba a este (solo con ESPERA_ANTERIOR).
+	EsperaAID *int64
+	Codigo    *string
+	Receptor  ReceptorEnmascarado
+	Rechazo   []dominio.MotivoARCA
+	Acciones  []string
+	Alerta    bool
 	// Reintentable: PendienteCAE no vencido con su evento de emisión abierto («Reintentar ahora», T-DIS-06).
 	Reintentable bool
 }
@@ -141,14 +149,17 @@ type PendienteEvento struct {
 	Intentos int
 	Creado   time.Time
 	Alerta   bool
+	DatosSinFactura
 }
 
 // PendienteOmitido es una venta con pagos sin factura por falta de receptor.
 type PendienteOmitido struct {
 	EventoID int64
 	VentaID  *int64
+	PagoID   *int64 // cobro de cuenta corriente
 	Creado   time.Time
 	Alerta   bool
+	DatosSinFactura
 }
 
 // Pendientes es la pantalla «Facturación pendiente». Alertas cuenta lo que merece el aviso en la caja.
@@ -157,6 +168,15 @@ type Pendientes struct {
 	Comprobantes []PendienteComprobante
 	Eventos      []PendienteEvento
 	Omitidos     []PendienteOmitido
+	// Descartados son las facturas descartadas en los últimos 30 días.
+	Descartados []Descartado
+}
+
+func idO0(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
 }
 
 func opcionalID(n int64) *int64 {
@@ -168,7 +188,7 @@ func opcionalID(n int64) *int64 {
 
 // Pendientes arma el listado. Solo lectura; sin PIN.
 func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
-	out := Pendientes{Comprobantes: []PendienteComprobante{}, Eventos: []PendienteEvento{}, Omitidos: []PendienteOmitido{}}
+	out := Pendientes{Comprobantes: []PendienteComprobante{}, Eventos: []PendienteEvento{}, Omitidos: []PendienteOmitido{}, Descartados: []Descartado{}}
 	ahora := s.reloj.Ahora()
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		filas, err := s.repo.ListarPendientes(ctx, q)
@@ -190,12 +210,22 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 			}
 			out.Comprobantes = append(out.Comprobantes, armarPendiente(f, abiertas[f.ID], detenidas[f.ID], cierre, ahora))
 		}
+		marcarEsperas(filas, out.Comprobantes)
 		evs, err := s.repo.EventosFacturacion(ctx, q)
 		if err != nil {
 			return err
 		}
 		for _, ev := range evs {
-			out.Eventos = append(out.Eventos, s.armarEvento(ctx, q, ev, ahora))
+			p := s.armarEvento(ctx, q, ev, ahora)
+			var pl struct {
+				FacturarManual bool `json:"facturar_manual"`
+			}
+			_ = json.Unmarshal([]byte(ev.Payload), &pl)
+			// Un cobro de cuenta en efectivo solo tiene pedido si se eligió facturarlo.
+			if p.DatosSinFactura, err = s.repo.SinFactura(ctx, q, idO0(p.VentaID), idO0(p.PagoID), pl.FacturarManual || p.PagoID != nil); err != nil {
+				return err
+			}
+			out.Eventos = append(out.Eventos, p)
 		}
 		oms, err := s.repo.Omitidos(ctx, q, ahora.Add(-VentanaOmitidos))
 		if err != nil {
@@ -203,12 +233,24 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 		}
 		for _, ev := range oms {
 			var p struct {
-				VentaID int64 `json:"venta_id"`
+				VentaID        int64 `json:"venta_id"`
+				PagoID         int64 `json:"pago_id"`
+				FacturarManual bool  `json:"facturar_manual"`
 			}
 			_ = json.Unmarshal([]byte(ev.Payload), &p)
-			out.Omitidos = append(out.Omitidos, PendienteOmitido{EventoID: ev.ID, VentaID: opcionalID(p.VentaID), Creado: ev.Creado,
-				Alerta: !dominio.MasDe24h(ev.Creado, ahora)})
+			// Un cobro de cuenta en efectivo que se omitió también se había pedido facturar.
+			datos, err := s.repo.SinFactura(ctx, q, p.VentaID, p.PagoID, p.FacturarManual || p.PagoID > 0)
+			if err != nil {
+				return err
+			}
+			out.Omitidos = append(out.Omitidos, PendienteOmitido{EventoID: ev.ID, VentaID: opcionalID(p.VentaID), PagoID: opcionalID(p.PagoID), Creado: ev.Creado,
+				Alerta: !dominio.MasDe24h(ev.Creado, ahora), DatosSinFactura: datos})
 		}
+		desc, err := s.repo.Descartados(ctx, q, ahora.Add(-VentanaOmitidos))
+		if err != nil {
+			return err
+		}
+		out.Descartados = append(out.Descartados, desc...)
 		return nil
 	})
 	if err != nil {
@@ -285,6 +327,26 @@ func armarPendiente(f FilaPendiente, abierta, detenida bool, cierre string, ahor
 	return p
 }
 
+// marcarEsperas cambia a ESPERA_ANTERIOR el motivo de los que todavía no tienen número y esperan porque otro de su serie
+// (CUIT, punto de venta y tipo) tiene un número trabado o vencido. Es derivado: no es un estado y no tienen acciones.
+func marcarEsperas(filas []FilaPendiente, out []PendienteComprobante) {
+	trabadas := map[dominio.Serie]int64{}
+	for i, p := range out {
+		if p.Estado == string(dominio.PendienteCAE) && p.Numero != nil && (p.Motivo == "SERIE_TRABADA" || p.Motivo == "VENCIDO") {
+			trabadas[filas[i].Comprobante.Serie()] = p.ID
+		}
+	}
+	for i := range out {
+		p := &out[i]
+		id, hay := trabadas[filas[i].Comprobante.Serie()]
+		if !hay || p.Estado != string(dominio.PendienteCAE) || p.Numero != nil || (p.Motivo != "EN_TRAMITE" && p.Motivo != "MAS_DE_24H") {
+			continue
+		}
+		p.Motivo, p.EsperaAID = "ESPERA_ANTERIOR", &id
+		p.Acciones, p.Reintentable = []string{}, false
+	}
+}
+
 func (s *Servicio) armarEvento(ctx context.Context, q db.Ejecutor, ev FilaEvento, ahora time.Time) PendienteEvento {
 	p := PendienteEvento{ID: ev.ID, Evento: ev.Evento, Estado: ev.Estado, Intentos: ev.Intentos, Creado: ev.Creado}
 	if ev.UltimoError != "" {
@@ -340,10 +402,11 @@ func (s *Servicio) planDelEvento(ctx context.Context, q db.Ejecutor, evento stri
 // ---------------------------------------------------------------------------------------------------------------
 // Pedidos con PIN
 
-// PedidoReenvio es Reenviar: el receptor corregido es opcional.
+// PedidoReenvio es Reenviar: el receptor corregido y el motivo de la corrección son opcionales.
 type PedidoReenvio struct {
 	PIN      registro.Secreto
 	Receptor *dominio.Receptor
+	Motivo   string
 }
 
 // PedidoDescarte es Descartar.
@@ -357,7 +420,8 @@ type PedidoDestrabe struct {
 	PIN                registro.Secreto
 	Motivo             string
 	ConfirmarConflicto bool
-	// NumeroARCA es el número con que el Dueño encontró en ARCA una factura detenida al restaurar (0 = no estaba).
+	// NumeroARCA es el número con que el Dueño encontró en ARCA la factura (0 = no estaba): una detenida al restaurar
+	// (ADR 0085) o una en conflicto, cuyo número propio es de otra cosa en ARCA.
 	NumeroARCA int64
 }
 
@@ -455,6 +519,13 @@ func errPVCambiado(pv int) *dominio.Error {
 // Reenviar lleva un comprobante RechazadaARCA a PendienteCAE (7.4), con el receptor corregido si viene, y pide su emisión
 // por el outbox en la misma transacción. Monto, CUIT, punto de venta y tipo no cambian (RN-21, ADR 0045).
 func (s *Servicio) Reenviar(ctx context.Context, id int64, p PedidoReenvio) (ComprobanteVenta, error) {
+	var motivo string
+	if strings.TrimSpace(p.Motivo) != "" {
+		var err error
+		if motivo, err = motivoValido(p.Motivo); err != nil {
+			return ComprobanteVenta{}, err
+		}
+	}
 	disp, op, dueno, err := s.verificarPINPara(ctx, p.PIN, AccionComprobanteReenviado)
 	if err != nil {
 		return ComprobanteVenta{}, err
@@ -489,8 +560,11 @@ func (s *Servicio) Reenviar(ctx context.Context, id int64, p PedidoReenvio) (Com
 		if err := s.publicarEmision(ctx, tx, id); err != nil {
 			return err
 		}
-		return s.auditarComprobante(ctx, tx, AccionComprobanteReenviado, op, dueno, disp.ID, id,
-			detalleAuditoria(c, map[string]any{"resultado": "REENVIADO", "corrigio_receptor": p.Receptor != nil}))
+		extra := map[string]any{"resultado": "REENVIADO", "corrigio_receptor": p.Receptor != nil}
+		if motivo != "" {
+			extra["motivo"] = motivo
+		}
+		return s.auditarComprobante(ctx, tx, AccionComprobanteReenviado, op, dueno, disp.ID, id, detalleAuditoria(c, extra))
 	})
 	if err != nil {
 		return ComprobanteVenta{}, err
@@ -627,7 +701,7 @@ func (s *Servicio) Destrabar(ctx context.Context, id int64, p PedidoDestrabe) (R
 		var err error
 		if p.NumeroARCA > 0 {
 			res = "FACTURADO"
-			return s.recuperarDetenida(ctx, id, p.NumeroARCA, motivo, disp.ID, op, dueno)
+			return s.recuperarConNumero(ctx, id, p.NumeroARCA, motivo, disp.ID, op, dueno)
 		}
 		res, err = s.destrabarBajoCandado(ctx, id, p.ConfirmarConflicto, motivo, disp.ID, op, dueno)
 		return err
@@ -645,12 +719,14 @@ func (s *Servicio) Destrabar(ctx context.Context, id int64, p PedidoDestrabe) (R
 // maxNumeroCbte: ARCA numera con hasta 8 dígitos.
 const maxNumeroCbte = 99_999_999
 
-// recuperarDetenida cierra una factura detenida (ADR 0083) que ya estaba en ARCA: la base restaurada no sabe su número y
-// lo da el Dueño. Se adopta solo si ARCA la tiene con el mismo contenido y ningún otro comprobante usa ese número (ADR 0085).
-func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, motivo string, dispID, op, dueno int64) error {
+// recuperarConNumero cierra con el número que encontró el Dueño en ARCA una factura detenida al restaurar (ADR 0083 y
+// 0085), que no sabe su número, o una trabada en conflicto, cuyo número propio ARCA tiene con otros datos (ADR 0099).
+// Se adopta solo si ARCA la tiene con el mismo contenido y ningún otro comprobante usa ese número.
+func (s *Servicio) recuperarConNumero(ctx context.Context, id, numero int64, motivo string, dispID, op, dueno int64) error {
 	var (
-		c      dominio.Comprobante
-		creado time.Time
+		c        dominio.Comprobante
+		creado   time.Time
+		detenida bool
 	)
 	leer := func(ctx context.Context, q db.Ejecutor) error {
 		f, err := s.leerPendiente(ctx, q, id)
@@ -661,9 +737,26 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 		if err != nil {
 			return err
 		}
-		creado = f.Creado
-		if c = f.Comprobante; c.Estado != dominio.PendienteCAE || c.Numero != 0 || !detenidas[id] {
+		c, creado = f.Comprobante, f.Creado
+		detenida = detenidas[id] && c.Numero == 0
+		if c.Estado != dominio.PendienteCAE {
 			return dominio.ErrNoDetenida
+		}
+		if !detenida {
+			if c.Numero == 0 {
+				return dominio.ErrNoDetenida
+			}
+			abiertas, _, err := s.repo.EmisionesAbiertas(ctx, q)
+			if err != nil {
+				return err
+			}
+			ahora := s.reloj.Ahora()
+			if abiertas[id] && !dominio.MasDe24h(creado, ahora) && !dominio.CbteVencido(c.FechaCbte, ahora) {
+				return dominio.ErrNoTrabado
+			}
+			if numero == c.Numero { // ese número es justamente el que está en conflicto
+				return dominio.ErrOtraFactura
+			}
 		}
 		if usado, err := s.repo.NumeroUsado(ctx, q, c.Serie(), numero); err != nil || usado {
 			return cmp.Or(err, error(dominio.ErrNumeroUsado))
@@ -676,6 +769,18 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error { return leer(ctx, q) }); err != nil {
 		return err
 	}
+	if !detenida { // solo vale si ARCA tiene el número propio con otra cosa
+		propio := s.emi.ConsultarEnPV(ctx, c)
+		switch {
+		case propio.Fallo:
+			return dominio.ErrConsultaFallida
+		case propio.Existe && propio.ARCA.CAE == "":
+			return dominio.ErrConsultaAmbigua
+		case !propio.Existe || dominio.MismoContenido(c, propio.ARCA):
+			return dominio.ErrNoDetenida
+		}
+	}
+	anterior := c.Numero
 	buscada := c
 	buscada.Numero = numero
 	q := s.emi.ConsultarEnPV(ctx, buscada)
@@ -688,7 +793,7 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 		return dominio.ErrConsultaAmbigua
 	}
 	fecha, ok := dominio.FechaDeARCA(q.ARCA.CbteFch)
-	buscada.FechaCbte = fecha // la base no la sabe: se toma la de ARCA, que no puede ser anterior a la venta
+	buscada.FechaCbte = fecha // se toma la de ARCA, que no puede ser anterior a la venta
 	if !ok || !dominio.MismoContenido(buscada, q.ARCA) || q.ARCA.CbteFch < dominio.FechaCbte(creado) {
 		return dominio.ErrOtraFactura
 	}
@@ -696,9 +801,25 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 		if err := leer(ctx, tx); err != nil { // pudo cambiar mientras se consultaba
 			return err
 		}
+		if c.Numero != anterior {
+			return dominio.ErrNoTrabado
+		}
 		ahora := s.reloj.Ahora()
-		if err := s.repo.SoltarEmision(ctx, tx, id, ahora); err != nil { // el evento se cierra solo: ya tiene CAE
-			return err
+		extra := map[string]any{"motivo": motivo, "resultado": "FACTURADO", "recuperada": true}
+		if detenida {
+			if err := s.repo.SoltarEmision(ctx, tx, id, ahora); err != nil { // el evento se cierra solo: ya tiene CAE
+				return err
+			}
+		} else {
+			// Un número guardado no se reemplaza: se libera (PendienteCAE -> RechazadaARCA) y vuelve a PendienteCAE, las
+			// dos transiciones de 7.4, en la misma transacción.
+			if err := s.repo.LiberarNumero(ctx, tx, id, ahora); err != nil {
+				return err
+			}
+			if err := s.repo.VolverAPendiente(ctx, tx, id, nil, ahora); err != nil {
+				return err
+			}
+			extra["numero_anterior"] = anterior
 		}
 		if err := s.emi.repo.ReservarNumero(ctx, tx, id, numero, fecha.Format("2006-01-02"), ahora); err != nil {
 			return err
@@ -706,8 +827,7 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 		if err := s.emi.AdoptarEnTx(ctx, tx, buscada, q.ARCA, ahora); err != nil {
 			return err
 		}
-		return s.auditarComprobante(ctx, tx, AccionSerieDestrabada, op, dueno, dispID, id,
-			detalleAuditoria(buscada, map[string]any{"motivo": motivo, "resultado": "FACTURADO", "recuperada": true}))
+		return s.auditarComprobante(ctx, tx, AccionSerieDestrabada, op, dueno, dispID, id, detalleAuditoria(buscada, extra))
 	}); err != nil {
 		return err
 	}

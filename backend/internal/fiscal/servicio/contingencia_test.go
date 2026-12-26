@@ -376,6 +376,9 @@ func TestFacturacionOmitidoCierre(t *testing.T) {
 	if len(p.Omitidos) < 1 || p.Omitidos[0].VentaID == nil || *p.Omitidos[0].VentaID != v.ID || !p.Omitidos[0].Alerta {
 		t.Fatalf("omitidos = %+v; quiero la venta %d con alerta", p.Omitidos, v.ID)
 	}
+	if o := p.Omitidos[0]; o.Medio != "Transferencia" || o.MontoCentavos != 1_300_000 || o.CuentaNombre == nil || o.NumeroTicket == nil {
+		t.Errorf("lo cobrado sin factura = %+v; quiero la transferencia, con su cuenta y ticket", o.DatosSinFactura)
+	}
 	c.Reloj.Avanzar(24 * time.Hour)
 	if o := c.pendientes().Omitidos; len(o) == 0 || o[0].Alerta {
 		t.Errorf("a las 24 h el omitido sigue en la lista pero ya sin alerta: %+v", o)
@@ -1152,5 +1155,149 @@ func TestReenviar_CobroRecibidoUsaElTopeDeSuEvento(t *testing.T) {
 				t.Fatalf("Reenviar = %v; quiero %v", err, caso.quiero)
 			}
 		})
+	}
+}
+
+// RN-21: el motivo de la corrección es opcional, se enmascara y queda en la auditoría; más de 200 letras no pasa.
+func TestReenviar_Motivo(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.rechazado(dniMalo)
+	p := servicio.PedidoReenvio{PIN: fiscaltest.PIN, Motivo: strings.Repeat("x", 201)}
+	if _, err := c.svc.Reenviar(c.Ctx, id, p); codigoDe(t, err) != dominio.CodigoDatosInvalidos {
+		t.Fatalf("motivo largo = %v; quiero datos_invalidos", err)
+	}
+	c.sinAuditoria(servicio.AccionComprobanteReenviado)
+	p.Motivo = "DNI mal cargado: 30123456"
+	if _, err := c.svc.Reenviar(c.Ctx, id, p); err != nil {
+		t.Fatal(err)
+	}
+	as := c.auditorias(servicio.AccionComprobanteReenviado)
+	if len(as) != 1 {
+		t.Fatalf("auditorías = %d; quiero 1", len(as))
+	}
+	if m, _ := as[0].Detalle["motivo"].(string); !strings.HasPrefix(m, "DNI mal cargado") || strings.Contains(m, "30123456") {
+		t.Errorf("motivo auditado = %q; quiero el texto sin el documento entero", m)
+	}
+}
+
+// RN-10 RN-19 RN-21 ADR-0099: con el número en conflicto, el Dueño puede poner el que le dio ARCA; se adopta solo si es la
+// misma factura.
+func TestDestrabar_ConflictoConOtroNumero(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.perdido() // n.º 1
+	c.w.AlterarEmitido(cuitA, pvFz, 11, 1, 99999)
+	c.Reloj.Avanzar(48 * time.Hour)
+	for _, tc := range []struct {
+		numero int64
+		quiero error
+	}{
+		{1, dominio.ErrOtraFactura},
+		{2, dominio.ErrNumeroNoEsta},
+	} {
+		if _, err := c.recuperar(id, tc.numero); !errors.Is(err, tc.quiero) {
+			t.Errorf("número %d = %v; quiero %v", tc.numero, err, tc.quiero)
+		}
+	}
+	c.enARCA(2, 99999, fiscaltest.Ahora)
+	if _, err := c.recuperar(id, 2); !errors.Is(err, dominio.ErrOtraFactura) {
+		t.Errorf("otro monto = %v; quiero otra_factura", err)
+	}
+	c.sinAuditoria(servicio.AccionSerieDestrabada)
+	c.enARCA(3, 150000, fiscaltest.Ahora)
+	r, err := c.recuperar(id, 3)
+	if err != nil || r.Resultado != "FACTURADO" || r.Comprobante.CAE == "" {
+		t.Fatalf("con otro número = (%+v, %v); quiero FACTURADO", r, err)
+	}
+	if f := c.fila(id); f.Estado != "FacturadaCAE" || f.Numero == nil || *f.Numero != 3 {
+		t.Errorf("fila = %+v; quiero FacturadaCAE n.º 3", f)
+	}
+	if as := c.auditorias(servicio.AccionSerieDestrabada); len(as) != 1 || as[0].Detalle["numero"] != float64(3) ||
+		as[0].Detalle["numero_anterior"] != float64(1) {
+		t.Errorf("auditoría = %+v", as)
+	}
+	if n := c.emisionesDe(id); n != 0 {
+		t.Errorf("emisiones pedidas = %d; quiero 0", n)
+	}
+}
+
+// Sin conflicto (ARCA tiene el número propio igual, o no lo tiene) el número no se cambia.
+func TestDestrabar_OtroNumeroSinConflicto(t *testing.T) {
+	for nombre, armar := range map[string]func(c *ct) int64{"igual": (*ct).perdido, "no está": (*ct).incierto} {
+		t.Run(nombre, func(t *testing.T) {
+			c := nuevoCt(t)
+			id := armar(c)
+			c.Reloj.Avanzar(48 * time.Hour)
+			c.enARCA(3, 150000, fiscaltest.Ahora)
+			if _, err := c.recuperar(id, 3); !errors.Is(err, dominio.ErrNoDetenida) {
+				t.Fatalf("= %v; quiero no_detenida", err)
+			}
+			c.exigirEstado(id, "PendienteCAE")
+			c.sinAuditoria(servicio.AccionSerieDestrabada)
+		})
+	}
+}
+
+// RN-19: el que no tiene número espera a la factura trabada de su serie; no es un estado y no tiene acciones.
+func TestPendientes_EsperaALaAnterior(t *testing.T) {
+	c := nuevoCt(t)
+	trabada := c.perdido() // con número y sin evento abierto
+	sigue := c.nuevo(0, dniBueno)
+	c.pedirEmision(sigue)
+	p := c.pendientes()
+	a, b := buscar(p, trabada), buscar(p, sigue)
+	if a == nil || a.Motivo != "SERIE_TRABADA" || a.EsperaAID != nil {
+		t.Fatalf("la trabada = %+v", a)
+	}
+	if b == nil || b.Motivo != "ESPERA_ANTERIOR" || b.EsperaAID == nil || *b.EsperaAID != trabada || len(b.Acciones) != 0 || b.Reintentable {
+		t.Fatalf("la que sigue = %+v; quiero ESPERA_ANTERIOR sin acciones", b)
+	}
+}
+
+// RN-09 7.4: las ventas sin factura dicen cuánto y de qué, y las descartadas siguen a la vista 30 días con su motivo.
+func TestPendientes_DescartadosYSinFactura(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.rechazado(dniBueno)
+	if _, err := c.svc.Descartar(c.Ctx, id, servicio.PedidoDescarte{PIN: fiscaltest.PIN, Motivo: "cobro duplicado"}); err != nil {
+		t.Fatal(err)
+	}
+	d := c.pendientes().Descartados
+	if len(d) != 1 || d[0].ComprobanteID != id || d[0].Motivo != "cobro duplicado" || d[0].MontoCentavos != 150000 {
+		t.Fatalf("descartados = %+v", d)
+	}
+	c.Reloj.Avanzar(31 * 24 * time.Hour)
+	if d := c.pendientes().Descartados; len(d) != 0 {
+		t.Errorf("a los 31 días = %+v; quiero ninguno", d)
+	}
+}
+
+// RN-04 ADR 0096: un cobro de cuenta en efectivo con factura pedida que espera se lista con su importe, sin tapar lo demás.
+func TestPendientes_CobroDeCuentaEnEfectivoEnEspera(t *testing.T) {
+	c := nuevoCt(t)
+	pago := c.NuevoPagoCCEfectivo(cuitB, 500_000)
+	c.imputarCC(pago, 500_000, 1)
+	c.SinPuntoVenta(cuitB)
+	v := c.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 100_000, Cuit: cuitB})
+	c.pedirVenta(v.ID, nil)
+	c.procesar()
+	c.publicar(servicio.EventoCobroCCFacturacionPedida, map[string]any{"pago_id": pago})
+	c.procesar()
+	evs := c.pendientes().Eventos
+	if len(evs) != 2 {
+		t.Fatalf("eventos = %+v; quiero la venta y el cobro de cuenta", evs)
+	}
+	if e := evs[1]; e.PagoID == nil || *e.PagoID != pago || e.Medio != "Efectivo" || e.MontoCentavos != 500_000 || e.CuentaNombre != nil {
+		t.Errorf("cobro de cuenta = %+v; quiero Efectivo por 500000 sin cuenta", e)
+	}
+}
+
+// RN-04: el pedido de una venta solo en efectivo, sin nada para facturar, no tira abajo la lista.
+func TestPendientes_VentaSoloEnEfectivoEnReintento(t *testing.T) {
+	c := nuevoCt(t)
+	v := c.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "EFECTIVO", Monto: 100_000})
+	ev := c.pedirVenta(v.ID, nil)
+	c.SQL(`UPDATE outbox SET intentos = 1, ultimo_error = 'x' WHERE id = ?`, ev)
+	evs := c.pendientes().Eventos
+	if len(evs) != 1 || evs[0].Medio != "" || evs[0].MontoCentavos != 0 || evs[0].CuentaNombre != nil {
+		t.Fatalf("eventos = %+v; quiero el pedido sin importe", evs)
 	}
 }

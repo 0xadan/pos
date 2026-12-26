@@ -1,8 +1,7 @@
 // Categorías y rubros (RF-40, RN-21): el Cajero la ve de solo lectura (sin márgenes ni botones que cambian algo) y lo que el
-// backend todavía no tiene (color, «Botón en la caja», «Borrar rubro») no se dibuja. HTML del servidor (svelte/server).
+// color del rubro (afuera a propósito) no se dibuja. HTML del servidor (svelte/server).
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
-import { PENDIENTE } from '../../lib/pendientesProductos'
 import type { Categoria, ClienteProductos, Rubro } from '../../lib/productosApi'
 import RubrosCategorias from './RubrosCategorias.svelte'
 
@@ -13,7 +12,7 @@ const vista = (p: { soloLectura?: boolean; elegido?: number | 'nuevo' | null }):
   render(RubrosCategorias, { props: { productosApi: {} as ClienteProductos, rubros, categorias, elegido: 1, alCambiar: async () => {}, stockActivo: false, duenoVerificado: false, ...p } }).body
 
 describe('RubrosCategorias para el Cajero (RN-21)', () => {
-  it('ve el rubro y sus categorías pero sin margen, Guardar, Agregar, «Nuevo rubro» ni campos', () => {
+  it('ve el rubro y sus categorías pero sin margen, Guardar, Borrar, «Rubro nuevo» ni campos', () => {
     const h = vista({ soloLectura: true })
     expect(txt(h)).toContain('General')
     expect(h).not.toContain('Margen')
@@ -23,29 +22,31 @@ describe('RubrosCategorias para el Cajero (RN-21)', () => {
     expect(h).not.toContain('id="rubro-nombre"')
     expect(h).not.toContain('Nombre de la categoría')
     expect(h).not.toContain('Margen sugerido')
+    expect(h).not.toContain('rubro-borrar')
+    expect(h).not.toContain('Botón en la caja')
+    expect(h).not.toContain('Sugerir categorías')
   })
   it('el alta de rubro no se abre: queda el panel vacío', () => {
     const h = vista({ soloLectura: true, elegido: 'nuevo' })
     expect(h).toContain('panel-vacio-rubro')
     expect(h).not.toContain('form-rubro-nuevo')
   })
-  it('el Dueño sí ve margen, Guardar, Agregar y «Nuevo rubro»', () => {
+  it('el Dueño sí ve margen, «Botón en la caja», Borrar, el formulario y «Rubro nuevo»', () => {
     const h = vista({})
     expect(h).toContain('Margen')
-    expect(h).toContain('rubro-guardar')
-    expect(h).toContain('categoria-agregar')
+    expect(h).toContain('Botón en la caja')
+    expect(h).toContain('rubro-borrar-1')
+    expect(h).toContain('categoria-form')
     expect(h).toContain('rubro-nuevo')
+    // RF-62: pedir categorías a la IA no depende de volver a importar.
+    expect(h).toContain('Sugerir categorías')
   })
 })
 
-describe('RubrosCategorias: lo que no tiene backend no se dibuja', () => {
-  it('sin color, «Botón en la caja» ni «Borrar rubro» mientras estén pendientes', () => {
-    expect(PENDIENTE.colorRubro).toBe(false)
-    expect(PENDIENTE.borrarRubro).toBe(false)
+describe('RubrosCategorias: el color del rubro queda afuera', () => {
+  it('no dibuja selector de color', () => {
     const h = vista({})
     expect(h).not.toContain('rubro-color-rotulo')
-    expect(h).not.toContain('rubro-boton-caja')
-    expect(h).not.toContain('Botón en la caja')
-    expect(h).not.toContain('rubro-mas')
+    expect(h).not.toContain('type="color"')
   })
 })

@@ -3,6 +3,8 @@
 // El Cierre X no expone esperado, contado ni diferencia (arqueo ciego). Sin
 // reintentos en los POST. Plan T-PC1-18, tanda 3.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { mapearEsperaCuenta, type EsperaCuenta, type EsperaCuentaJSON } from './clientesApi'
+import type { RenglonConteo } from './conteoBilletes'
 
 export type TipoMovimientoCaja = 'RETIRO' | 'INGRESO' | 'PAGO_PROVEEDOR' | 'GASTO'
 
@@ -11,6 +13,8 @@ export interface PedidoMovimiento {
   montoCentavos: number
   concepto: string | null
   proveedorId: number | null
+  /** Clave por envío: repetirla devuelve el primer movimiento (ADR 0019). La pone lib/movimientoPendiente. */
+  claveSolicitud: string
 }
 
 export interface MovimientoCaja {
@@ -21,6 +25,8 @@ export interface MovimientoCaja {
   proveedorId: number | null
   proveedorNombre: string | null
   fechaHora: string
+  /** La clave ya estaba (200): es el primer movimiento y no se registró otro. */
+  yaRegistrado?: true
 }
 
 export interface VentaPorMedio {
@@ -32,6 +38,15 @@ export interface VentaPorCuenta {
   cuentaCobroId: number
   cuentaNombre: string
   montoCentavos: number
+}
+
+/** Ventas por medio y cuenta, con cuántas fueron (T-NUE-19). */
+export interface VentaDetalle {
+  medio: string
+  cuentaNombre: string | null
+  cantidadVentas: number
+  montoCentavos: number
+  lotes: string[]
 }
 
 export interface LoteTarjetaEsperado {
@@ -60,6 +75,15 @@ export interface ConciliacionLote {
   conciliado: boolean
 }
 
+/** Cobros de cuenta de un medio y una cuenta anulados en el turno; el monto, en positivo. */
+export interface CobrosAnulados {
+  medio: string
+  /** null: efectivo. */
+  cuentaNombre: string | null
+  cantidad: number
+  montoCentavos: number
+}
+
 export interface ResumenTurnoCaja {
   turnoId: number
   apertura: string
@@ -70,7 +94,11 @@ export interface ResumenTurnoCaja {
   ventasPorMedio: VentaPorMedio[]
   ventasPorCuenta?: VentaPorCuenta[]
   lotesTarjeta?: LoteTarjetaEsperado[]
+  ventasDetalle?: VentaDetalle[]
   cobrosCcEfectivoCentavos: number
+  /** Cobros de cuenta en efectivo anulados en el turno, en positivo: restan (RN-22, ADR 0126). */
+  cobrosCcAnuladosEfectivoCentavos?: number
+  cobrosCcAnulados?: CobrosAnulados[]
   ingresosCentavos: number
   retirosCentavos: number
   pagosProveedorCentavos: number
@@ -90,6 +118,10 @@ export interface PreviaZ {
   esperadoEfectivoCentavos: number
   contadoEfectivoCentavos: number
   diferenciaCentavos: number
+  /** En la previa del Z: los que se van a cancelar al cerrar (T-NUE-20). */
+  ticketsEnEspera?: number
+  /** Cobros de cuenta que esperan una transferencia, sin confirmar (ADR 0102). */
+  esperasCuenta?: EsperaCuenta[]
 }
 
 /** Backup de ese Z (T-PC6-14): `estado` LOCAL, PENDIENTE, SUBIDO, NO_SUBIDO, NO_CREADO, SIN_FRASE o SIN_DATO. `frase_ignorada` no se mapea. */
@@ -106,6 +138,8 @@ export interface ResultadoCierreZ extends PreviaZ {
   lotesPendientes?: number
   lotesConDiferencia?: number
   conciliacionesLote?: ConciliacionLote[]
+  /** Facturas de cobros recibidos que pidió este cierre (ADR 0114); `aRevisar`: los que apartó. */
+  facturasDeCobros?: { pedidas: number; montoCentavos: number; aRevisar: number }
 }
 
 export interface CierreListado {
@@ -113,17 +147,33 @@ export interface CierreListado {
   apertura: string
   cierre: string
   diferenciaCentavos: number
+  /** T-NUE-18. */
+  abiertoPor?: string
+  cerradoPor?: string
+  contadoEfectivoCentavos?: number
+  vendidoCentavos?: number
+  cantidadVentas?: number
 }
 
 export interface ClienteCaja {
   registrarMovimiento(p: PedidoMovimiento): Promise<MovimientoCaja>
   cierreX(op: { imprimir: boolean; hasta?: string | null }): Promise<CierreX>
-  previaZ(contadoCentavos: number): Promise<PreviaZ>
+  /** `detalle` (N6): billete por billete; tiene que sumar lo contado. */
+  /** `anotar` (T-NUE-24): «Declarar», deja auditado lo contado sin cerrar. */
+  previaZ(contadoCentavos: number, detalle?: RenglonConteo[], anotar?: boolean): Promise<PreviaZ>
   cerrarZ(
     contadoCentavos: number,
     esperadoVistoCentavos: number,
     conciliacionesLote?: DeclaracionLote[],
+    detalle?: RenglonConteo[],
+    nota?: string,
+    /** Los cobros que la vista previa dijo que se facturaban: solo se piden esas facturas (ADR 0114). */
+    cobrosVistos?: number[],
   ): Promise<ResultadoCierreZ>
+  /** Efectivo que tendría que haber ahora (T-NUE-21): solo Dueño; cada consulta queda auditada. */
+  efectivoEnCajon(pin: string): Promise<number>
+  /** Solo sí o no, sin cifras, y solo con el Dueño verificado (RF-20, propuesta 0135). */
+  convieneRetiro(): Promise<boolean>
   listarCierres(limite?: number): Promise<CierreListado[]>
   reimprimirCierre(turnoId: number): Promise<void>
 }
@@ -202,6 +252,18 @@ function mapearResumen(v: unknown): ResumenTurnoCaja {
     devolucionesEfectivoCentavos: entero(r.devoluciones_efectivo_centavos),
     movimientos: lista(r.movimientos).map(mapearMovimiento),
   }
+  if (r.cobros_cc_anulados_efectivo_centavos !== undefined) out.cobrosCcAnuladosEfectivoCentavos = entero(r.cobros_cc_anulados_efectivo_centavos, 0)
+  if (r.cobros_cc_anulados !== undefined) {
+    out.cobrosCcAnulados = lista(r.cobros_cc_anulados).map((x) => {
+      const o = objeto(x)
+      return {
+        medio: texto(o.medio),
+        cuentaNombre: textoONulo(o.cuenta_nombre ?? null),
+        cantidad: entero(o.cantidad, 1),
+        montoCentavos: entero(o.monto_centavos, 0),
+      }
+    })
+  }
   if (r.ventas_por_cuenta !== undefined) {
     out.ventasPorCuenta = lista(r.ventas_por_cuenta).map((x) => {
       const o = objeto(x)
@@ -224,30 +286,49 @@ function mapearResumen(v: unknown): ResumenTurnoCaja {
       }
     })
   }
+  if (r.ventas_detalle !== undefined) {
+    out.ventasDetalle = lista(r.ventas_detalle).map((x) => {
+      const o = objeto(x)
+      return {
+        medio: texto(o.medio),
+        cuentaNombre: textoONulo(o.cuenta_nombre ?? null),
+        cantidadVentas: entero(o.cantidad_ventas, 0),
+        montoCentavos: entero(o.monto_centavos),
+        lotes: lista(o.lotes ?? []).map(texto),
+      }
+    })
+  }
   return out
 }
 
 function mapearPrevia(v: unknown): PreviaZ {
   const p = objeto(v)
-  return {
+  const out: PreviaZ = {
     resumen: mapearResumen(p.resumen),
     esperadoEfectivoCentavos: entero(p.esperado_efectivo_centavos),
     contadoEfectivoCentavos: entero(p.contado_efectivo_centavos, 0),
     diferenciaCentavos: entero(p.diferencia_centavos),
   }
+  if (p.tickets_en_espera !== undefined) out.ticketsEnEspera = entero(p.tickets_en_espera, 0)
+  if (p.esperas_cuenta !== undefined) out.esperasCuenta = (lista(p.esperas_cuenta) as EsperaCuentaJSON[]).map(mapearEsperaCuenta)
+  return out
 }
 
 export function crearClienteCaja(api: Api): ClienteCaja {
   return {
     async registrarMovimiento(p) {
       const concepto = p.concepto === null ? null : p.concepto.trim()
-      const r = await api.pedir<unknown>('POST', '/api/caja/movimientos', {
+      let estado = 0
+      const cuerpo = {
         tipo: p.tipo,
         monto_centavos: p.montoCentavos,
         concepto: concepto === '' ? null : concepto,
         proveedor_id: p.proveedorId,
-      })
-      return mapearMovimiento(r)
+        clave_solicitud: p.claveSolicitud,
+      }
+      const r = await api.pedir<unknown>('POST', '/api/caja/movimientos', cuerpo, { alEstado: (e) => (estado = e) })
+      const m = mapearMovimiento(r)
+      return estado === 200 ? { ...m, yaRegistrado: true } : m
     },
 
     async cierreX(op) {
@@ -256,12 +337,16 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       return { turnoId: entero(r.turno_id, 1), hasta: texto(r.hasta), resumen: mapearResumen(r.resumen) }
     },
 
-    async previaZ(contadoCentavos) {
-      const r = await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z/previa', { contado_efectivo_centavos: contadoCentavos })
+    async previaZ(contadoCentavos, detalle, anotar) {
+      const r = await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z/previa', {
+        contado_efectivo_centavos: contadoCentavos,
+        ...(detalle && detalle.length > 0 ? { detalle } : {}),
+        ...(anotar ? { anotar: true } : {}),
+      })
       return mapearPrevia(r)
     },
 
-    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote) {
+    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote, detalle, nota, cobrosVistos) {
       const cuerpo: {
         contado_efectivo_centavos: number
         esperado_visto_centavos: number
@@ -271,10 +356,16 @@ export function crearClienteCaja(api: Api): ClienteCaja {
           declarado_centavos: number | null
           conciliado: boolean
         }>
+        detalle?: RenglonConteo[]
+        nota?: string
+        cobros_vistos?: number[]
       } = {
         contado_efectivo_centavos: contadoCentavos,
         esperado_visto_centavos: esperadoVistoCentavos,
       }
+      if (detalle && detalle.length > 0) cuerpo.detalle = detalle
+      if (nota !== undefined && nota.trim() !== '') cuerpo.nota = nota.trim()
+      if (cobrosVistos !== undefined) cuerpo.cobros_vistos = cobrosVistos
       if (conciliacionesLote !== undefined) {
         cuerpo.conciliaciones_lote = conciliacionesLote.map((c) => ({
           cuenta_cobro_id: c.cuentaCobroId,
@@ -293,6 +384,10 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       if (r.backup !== undefined && r.backup !== null) {
         const b = objeto(r.backup)
         out.backup = { estado: texto(b.estado), texto: texto(b.texto) }
+      }
+      if (r.facturas_de_cobros !== undefined && r.facturas_de_cobros !== null) {
+        const f = objeto(r.facturas_de_cobros)
+        out.facturasDeCobros = { pedidas: entero(f.pedidas, 0), montoCentavos: entero(f.monto_centavos, 0), aRevisar: entero(f.a_revisar, 0) }
       }
       if (r.lotes_pendientes !== undefined) out.lotesPendientes = entero(r.lotes_pendientes, 0)
       if (r.lotes_con_diferencia !== undefined) out.lotesConDiferencia = entero(r.lotes_con_diferencia, 0)
@@ -319,13 +414,28 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       const r = await api.pedir<unknown>('GET', `/api/caja/cierres?limite=${limite}`)
       return lista(r).map((x) => {
         const c = objeto(x)
-        return {
+        const out: CierreListado = {
           turnoId: entero(c.turno_id, 1),
           apertura: texto(c.apertura),
           cierre: texto(c.cierre),
           diferenciaCentavos: entero(c.diferencia_centavos),
         }
+        if (typeof c.abierto_por === 'string' && c.abierto_por !== '') out.abiertoPor = c.abierto_por
+        if (typeof c.cerrado_por === 'string' && c.cerrado_por !== '') out.cerradoPor = c.cerrado_por
+        if (c.contado_efectivo_centavos !== undefined && c.contado_efectivo_centavos !== null) out.contadoEfectivoCentavos = entero(c.contado_efectivo_centavos)
+        if (c.vendido_centavos !== undefined && c.vendido_centavos !== null) out.vendidoCentavos = entero(c.vendido_centavos)
+        if (c.cantidad_ventas !== undefined && c.cantidad_ventas !== null) out.cantidadVentas = entero(c.cantidad_ventas, 0)
+        return out
       })
+    },
+
+    async efectivoEnCajon(pin) {
+      const r = objeto(await api.pedir<unknown>('POST', '/api/caja/turno/efectivo-en-cajon', { pin }))
+      return entero(r.esperado_efectivo_centavos)
+    },
+
+    async convieneRetiro() {
+      return objeto(await api.pedir<unknown>('GET', '/api/caja/turno/aviso-retiro')).avisar === true
     },
 
     async reimprimirCierre(turnoId) {

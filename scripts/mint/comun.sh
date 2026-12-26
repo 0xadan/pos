@@ -25,6 +25,8 @@ POS_LOG_FORMATO="${POS_LOG_FORMATO:-json}"
 POS_INTERFAZ="${POS_INTERFAZ:-tauri}"
 
 POS_SERVICIO="${POS_SERVICIO:-pos.service}"
+# Motivo por el que no arrancó el servidor (lo escribe pos-server en RuntimeDirectory).
+POS_NO_ARRANCA="${POS_NO_ARRANCA:-/run/pos/no-arranca}"
 POS_ROLLBACK_TIMEOUT_SEG="${POS_ROLLBACK_TIMEOUT_SEG:-60}"
 
 pos_info() {

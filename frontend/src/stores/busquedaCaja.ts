@@ -23,6 +23,8 @@ export interface DepsBusquedaCaja {
   enfocarCampo(): void
   /** Hay un modal abierto o una operación de espera en curso: «Buscar por nombre» no abre. */
   bloqueado(): boolean
+  /** Sin turno abierto: se busca y se mira, sin agregar (RF-20). */
+  soloLectura(): boolean
 }
 
 export function crearBusquedaCaja(deps: DepsBusquedaCaja) {
@@ -80,6 +82,10 @@ export function crearBusquedaCaja(deps: DepsBusquedaCaja) {
    */
   async function agregarFila(f: FilaBusqueda): Promise<void> {
     if (ticket.estado.enviando) return
+    if (deps.soloLectura()) {
+      audio.error()
+      return
+    }
     if (f.tipo === 'PESABLE') {
       if (ticket.estado.multiplicador > 1) {
         ticket.rechazarMultiplicadorPesable()

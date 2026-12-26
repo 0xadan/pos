@@ -1,7 +1,7 @@
 // Lógica pura de la pantalla de Reposición y del pedido a proveedor (RF-18, RF-90, HU-14, RN-05, RNF-12).
 // Todo con enteros (milésimas y centavos), sin float: lo tecleado pasa a milésimas con dígitos, nunca con
 // parseFloat. El backend valida y calcula igual. Plan T-PC6-02, tanda 1.
-import type { CuerpoPedido, EstadoPedido, GrupoReposicion, Pedido, ResumenPedido, TipoReposicion } from './reposicionApi'
+import type { CuerpoPedido, EstadoPedido, GrupoReposicion, ItemReposicion, Pedido, Reposicion, ResumenPedido, TipoReposicion } from './reposicionApi'
 
 /** Tope de una cantidad, en milésimas (cambio 6). */
 export const TOPE_CANTIDAD_MILESIMAS = 999_999_999
@@ -117,6 +117,7 @@ export function cuerpoDesdePedido(p: Pick<Pedido, 'proveedorId' | 'incluyeCostos
       cantidadMilesimas: i.cantidadMilesimas,
       unidadesPorPack: i.unidadesPorPack,
       cantidadSugeridaMilesimas: i.cantidadSugeridaMilesimas,
+      ...(i.piezas === undefined ? {} : { piezas: i.piezas }),
     })),
   }
 }
@@ -168,6 +169,32 @@ const FORMATO_FILA = new Intl.DateTimeFormat('es-AR', {
 export function fechaFila(r: { enviadoEn: string | null; createdAt: string }): string {
   const partes = Object.fromEntries(FORMATO_FILA.formatToParts(new Date(r.enviadoEn ?? r.createdAt)).map((p) => [p.type, p.value]))
   return `${partes.day!.padStart(2, '0')}/${partes.month!.padStart(2, '0')} ${partes.hour}:${partes.minute}`
+}
+
+export const SIN_PROVEEDOR = 0
+
+export interface ProveedorReposicion {
+  /** `SIN_PROVEEDOR` para los que no tienen. */
+  id: number
+  nombre: string
+  items: ItemReposicion[]
+  grupo: GrupoReposicion | null
+  /** Cuántos están anotados con «Se acabó». */
+  anotados: number
+}
+
+/** Proveedores de la izquierda, en el orden del backend; «Sin proveedor» va último, salvo que tenga algo anotado (RF-18). */
+export function proveedoresReposicion(r: Reposicion): ProveedorReposicion[] {
+  const fila = (id: number, nombre: string, items: ItemReposicion[], grupo: GrupoReposicion | null): ProveedorReposicion => ({
+    id,
+    nombre,
+    items,
+    grupo,
+    anotados: items.filter((i) => i.anotado != null).length,
+  })
+  const lista = r.grupos.map((g) => fila(g.proveedorId, g.proveedorNombre, g.items, g))
+  if (r.sinProveedor.length > 0) lista.push(fila(SIN_PROVEEDOR, 'Sin proveedor', r.sinProveedor, null))
+  return lista.sort((a, b) => Number(b.anotados > 0) - Number(a.anotados > 0))
 }
 
 /** El borrador abierto de un proveedor (el de id mayor si hubiera más de uno); null si no hay. */

@@ -76,13 +76,15 @@ func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, erro
 
 const columnasVenta = `id, numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id,
 	fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos,
-	estado, facturar_manual, motivo_cancelacion, created_at`
+	estado, facturar_manual, motivo_cancelacion, created_at, nota, sena`
 
 const columnasItem = `iv.id, iv.venta_id, iv.producto_id, iv.rubro_id, iv.oferta_id, iv.item_ajustado_id,
 	iv.tipo, iv.descripcion, iv.cantidad_milesimas, iv.unidades_por_pack,
 	iv.precio_unitario_centavos, iv.importe_centavos, iv.costo_unitario_centavos,
 	iv.costo_estimado, iv.devuelto_milesimas, iv.created_at,
-	EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0 AND aj.oferta_id IS NULL)`
+	EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0 AND aj.oferta_id IS NULL),
+	COALESCE((SELECT r.nombre FROM rubro r WHERE r.id = iv.rubro_id), ''), iv.por_importe,
+	COALESCE((SELECT o.tipo FROM oferta o WHERE o.id = iv.oferta_id), '')`
 
 type escaner interface {
 	Scan(dest ...any) error
@@ -96,11 +98,11 @@ func escanearVenta(s escaner) (dominio.Venta, error) {
 		bruto, ajustes, final int64
 		estado                string
 		facturarManual        int64
-		motivo                sql.NullString
+		motivo, nota, sena    sql.NullString
 	)
 	if err := s.Scan(&v.ID, &v.NumeroTicket, &v.TurnoID, &v.UsuarioID, &v.DispositivoID, &cliente,
 		&fechaHora, &bruto, &ajustes, &final,
-		&estado, &facturarManual, &motivo, &creado); err != nil {
+		&estado, &facturarManual, &motivo, &creado, &nota, &sena); err != nil {
 		return dominio.Venta{}, err
 	}
 	var err error
@@ -117,6 +119,8 @@ func escanearVenta(s escaner) (dominio.Venta, error) {
 	v.Estado = dominio.EstadoVenta(estado)
 	v.FacturarManual = facturarManual == 1
 	v.MotivoCancelacion = textoNulo(motivo)
+	v.Nota = textoNulo(nota)
+	v.Sena = textoNulo(sena)
 	v.Items = []dominio.ItemVenta{}
 	return v, nil
 }
@@ -128,11 +132,12 @@ func escanearItem(s escaner) (dominio.ItemVenta, error) {
 		tipo                      string
 		cant, precio, imp, costo  int64
 		costoEst, devuelto        int64
+		porImporte                int64
 		creado                    string
 	)
 	if err := s.Scan(&it.ID, &it.VentaID, &prod, &rubro, &oferta, &ajID,
 		&tipo, &it.Descripcion, &cant, &it.UnidadesPorPack,
-		&precio, &imp, &costo, &costoEst, &devuelto, &creado, &it.TieneAjuste); err != nil {
+		&precio, &imp, &costo, &costoEst, &devuelto, &creado, &it.TieneAjuste, &it.RubroNombre, &porImporte, &it.OfertaTipo); err != nil {
 		return dominio.ItemVenta{}, err
 	}
 	it.ProductoID = enteroNulo(prod)
@@ -144,7 +149,7 @@ func escanearItem(s escaner) (dominio.ItemVenta, error) {
 	it.PrecioUnitarioCentavos = dinero.Centavos(precio)
 	it.ImporteCentavos = dinero.Centavos(imp)
 	it.CostoUnitarioCentavos = dinero.Centavos(costo)
-	it.CostoEstimado = costoEst == 1
+	it.CostoEstimado, it.PorImporte = costoEst == 1, porImporte == 1
 	it.DevueltoMilesimas = dinero.Milesimas(devuelto)
 	var err error
 	if it.CreatedAt, err = db.LeerFecha(creado); err != nil {
@@ -276,6 +281,24 @@ func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor, dispositi
 	return n, nil
 }
 
+// ListarClavesPausadas devuelve las ventas en espera de todos los dispositivos, por id.
+func (*Repositorio) ListarClavesPausadas(ctx context.Context, q db.Ejecutor) ([]servicio.ClaveVenta, error) {
+	filas, err := q.QueryContext(ctx, `SELECT id, dispositivo_id FROM venta WHERE estado = 'Pausada' ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("listar ventas en espera: %w", err)
+	}
+	defer filas.Close()
+	var out []servicio.ClaveVenta
+	for filas.Next() {
+		var c servicio.ClaveVenta
+		if err := filas.Scan(&c.VentaID, &c.DispositivoID); err != nil {
+			return nil, fmt.Errorf("leer venta en espera: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, filas.Err()
+}
+
 func (*Repositorio) leerItemsActivos(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ItemVenta, error) {
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasItem+`
 		FROM item_venta iv
@@ -313,11 +336,11 @@ func (*Repositorio) SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (i
 func (*Repositorio) InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO venta
 		(numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id, fecha_hora,
-		 total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, motivo_cancelacion, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, motivo_cancelacion, created_at, nota, sena)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.NumeroTicket, v.TurnoID, v.UsuarioID, v.DispositivoID, entero(v.ClienteID), db.Fecha(v.FechaHora),
 		int64(v.TotalBrutoCentavos), int64(v.AjustesCentavos), int64(v.TotalFinalCentavos),
-		string(v.Estado), bit(v.FacturarManual), texto(v.MotivoCancelacion), db.Fecha(v.CreatedAt))
+		string(v.Estado), bit(v.FacturarManual), texto(v.MotivoCancelacion), db.Fecha(v.CreatedAt), texto(v.Nota), texto(v.Sena))
 	if err != nil {
 		return 0, fmt.Errorf("guardar venta: %w", err)
 	}
@@ -368,6 +391,18 @@ func (*Repositorio) ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v
 	return exigirUnaFila(res, err, fmt.Sprintf("actualizar estado de venta %d", v.ID), dominio.ErrTransicionInvalida)
 }
 
+// ActualizarNotaVenta guarda o borra la nota solo si la venta está EnCurso (11.1).
+func (*Repositorio) ActualizarNotaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, nota *string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta SET nota = ? WHERE id = ? AND estado = 'EnCurso'`, texto(nota), ventaID)
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar nota de venta %d", ventaID), dominio.ErrTransicionInvalida)
+}
+
+// ActualizarSenaVenta guarda o borra la seña de un ticket abierto o en espera (RF-02).
+func (*Repositorio) ActualizarSenaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, sena *string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta SET sena = ? WHERE id = ? AND estado IN ('EnCurso', 'Pausada')`, texto(sena), ventaID)
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar seña de venta %d", ventaID), dominio.ErrTransicionInvalida)
+}
+
 // ActualizarClienteVenta asigna o quita cliente_id solo si la venta está EnCurso (7.4, RNF-14).
 func (*Repositorio) ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error {
 	res, err := tx.ExecContext(ctx, `UPDATE venta
@@ -399,12 +434,12 @@ func (*Repositorio) InsertarItem(ctx context.Context, tx db.Ejecutor, item domin
 	res, err := tx.ExecContext(ctx, `INSERT INTO item_venta
 		(venta_id, producto_id, rubro_id, oferta_id, item_ajustado_id, tipo, descripcion,
 		 cantidad_milesimas, unidades_por_pack, precio_unitario_centavos, importe_centavos,
-		 costo_unitario_centavos, costo_estimado, devuelto_milesimas, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 costo_unitario_centavos, costo_estimado, devuelto_milesimas, created_at, por_importe)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		item.VentaID, entero(item.ProductoID), entero(item.RubroID), entero(item.OfertaID), entero(item.ItemAjustadoID),
 		string(item.Tipo), item.Descripcion, int64(item.CantidadMilesimas), item.UnidadesPorPack,
 		int64(item.PrecioUnitarioCentavos), int64(item.ImporteCentavos), int64(item.CostoUnitarioCentavos),
-		bit(item.CostoEstimado), int64(item.DevueltoMilesimas), db.Fecha(item.CreatedAt))
+		bit(item.CostoEstimado), int64(item.DevueltoMilesimas), db.Fecha(item.CreatedAt), bit(item.PorImporte))
 	if err != nil {
 		return 0, fmt.Errorf("guardar ítem de venta %d: %w", item.VentaID, err)
 	}

@@ -1,17 +1,21 @@
 <script lang="ts">
-  // Topes por categoría (RF-11, RF-70, RN-21; lienzo 00f4: bloque de la ficha en ConfTopeAnual): la lista con «Editar» y la
-  // fila de alta «Categoría / Tope anual / Desde / Agregar». Cada alta o cambio pide el PIN del Dueño. T-PC3-09.
+  // «Topes del monotributo» (RF-11, RF-70, RN-21; lámina H-Facturacion-y-tope): la tabla de topes vigentes, con la categoría
+  // del negocio elegido resaltada, y «Cambiar los topes», que abre la ventana con todos (editar y agregar). Cada alta o
+  // cambio pide el PIN del Dueño. T-PC3-09.
   import { onMount } from 'svelte'
-  import { formatearPantalla, parsearCentavos, centavosAEntrada } from '../../lib/dinero'
+  import { formatearPantalla, centavosAEntrada } from '../../lib/dinero'
   import { crearClienteTope, type TopeCategoria } from '../../lib/topeApi'
-  import { fechaDesdeTexto, textoDesdeFecha } from '../../lib/topeVista'
+  import { centavosDeTope, fechaDesdeTexto, textoDesdeFecha } from '../../lib/topeVista'
   import { api } from '../../stores/sesion.svelte'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import Candado from './Candado.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
+  import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
 
-  let { pedirPin, alGuardar = () => {} }: { pedirPin: PedirPin; alGuardar?: () => void } = $props()
+  let { pedirPin, alGuardar = () => {}, categoria: elegida = '' }: { pedirPin: PedirPin; alGuardar?: () => void; categoria?: string } = $props()
 
   const cliente = crearClienteTope(api)
   let topes = $state<TopeCategoria[]>([])
@@ -21,6 +25,29 @@
   let vigencia = $state('')
   let estado = $state('')
   let error = $state('')
+  let abierta = $state(false)
+
+  const COLUMNAS: ColumnaTabla[] = [
+    { id: 'cat', titulo: 'Cat.', ancho: 40 },
+    { id: 'tope', titulo: 'Tope anual', derecha: true },
+    { id: 'desde', titulo: 'Vale desde', ancho: 84, derecha: true },
+  ]
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+  // De cada categoría, el que rige hoy; si todos son a futuro, el primero que va a regir.
+  const vigentes = $derived(
+    [...new Set(topes.map((t) => t.categoria))].sort().map((c) => {
+      const suyos = topes.filter((t) => t.categoria === c).sort((x, y) => x.vigenciaDesde.localeCompare(y.vigenciaDesde))
+      return suyos.filter((t) => t.vigenciaDesde <= hoy).at(-1) ?? suyos[0]
+    }),
+  )
+  const mesAnio = (f: string): string => `${f.slice(5, 7)}/${f.slice(0, 4)}`
+
+  function cerrar(): void {
+    abierta = false
+    limpiar()
+    estado = ''
+    error = ''
+  }
 
   async function cargar(): Promise<void> {
     try {
@@ -51,17 +78,17 @@
     ev.preventDefault()
     estado = ''
     error = ''
-    const centavos = parsearCentavos(monto)
+    const centavos = centavosDeTope(monto)
     const cat = categoria.trim().toUpperCase()
-    if (centavos === null || centavos <= 0) {
-      error = 'Ingresá el tope en pesos.'
+    if (centavos === null) {
+      error = monto.trim() === '' ? 'Ingresá el tope en pesos.' : 'No se entiende el tope. Escribilo así: 95.000.000,50.'
       return
     }
     if (editando === null && !/^[A-K]$/.test(cat)) {
       error = 'La categoría va de la A a la K.'
       return
     }
-    // Boceto ConfigTopeAnual: «dd/mm/aaaa» escrito, no el date nativo; a la API va AAAA-MM-DD.
+    // «dd/mm/aaaa» escrito, no el date nativo; a la API va AAAA-MM-DD.
     const desde = fechaDesdeTexto(vigencia)
     if (desde === null) {
       error = 'Ingresá la fecha desde la que vale (dd/mm/aaaa).'
@@ -85,36 +112,41 @@
   }
 </script>
 
-<section class="flex flex-col gap-[0.5em]" aria-labelledby="titulo-topes-categoria" data-testid="topes-categoria">
-  <h3 id="titulo-topes-categoria" class="etiqueta-campo m-0">Topes por categoría</h3>
-  <Resultado {estado} {error} />
-  <div class="overflow-hidden rounded-[0.75em] border border-borde-fuerte">
-    {#if topes.length === 0}
-      <p class="m-0 px-[0.875em] py-[0.75em] text-[0.9375em] text-tinta-suave">Todavía no hay topes cargados.</p>
-    {/if}
-    {#each topes as t (t.id)}
-      <div class="flex min-h-[3.25em] items-center gap-[0.75em] border-b border-superficie-2 py-[0.25em] pr-[0.5em] pl-[0.875em]">
-        <b class="w-[6.875em]">Categoría {t.categoria}</b>
-        <span class="flex-1 tabular-nums">{formatearPantalla(t.topeAnualCentavos)} desde {t.vigenciaDesde}</span>
-        <button type="button" class="boton-gestion" onclick={() => editar(t)}>Editar</button>
-      </div>
-    {/each}
-    <form class="grid grid-cols-[6.875em_minmax(0,1fr)_8.125em_auto] items-end gap-[0.625em] bg-fondo py-[0.625em] pr-[0.5em] pl-[0.875em]" onsubmit={guardar}>
-      <CampoGestion etiqueta="Categoría" para="tope-categoria">
-        <input id="tope-categoria" class="campo-gestion h-[2.8235em]" maxlength="1" placeholder="E" bind:value={categoria} disabled={editando !== null} />
-      </CampoGestion>
-      <CampoGestion etiqueta="Tope anual (pesos)" para="tope-monto">
-        <input id="tope-monto" class="campo-gestion h-[2.8235em]" inputmode="decimal" placeholder="$" bind:value={monto} />
-      </CampoGestion>
-      <CampoGestion etiqueta="Vigente desde" para="tope-vigencia">
-        <input id="tope-vigencia" class="campo-gestion num h-[2.8235em]" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="dd/mm/aaaa" bind:value={vigencia} />
-      </CampoGestion>
-      <div class="flex gap-[0.5em]">
-        {#if editando !== null}
-          <button type="button" class="boton-gestion" onclick={limpiar}>Cancelar</button>
-        {/if}
-        <button type="submit" class="boton-gestion-primario" aria-label="Guardar tope · PIN"><Candado />{editando === null ? 'Agregar' : 'Guardar'}</button>
-      </div>
+{#snippet celda(t: TopeCategoria, c: ColumnaTabla)}
+  {#if c.id === 'cat'}{t.categoria}
+  {:else if c.id === 'tope'}{formatearPantalla(t.topeAnualCentavos)}
+  {:else}{mesAnio(t.vigenciaDesde)}{/if}
+{/snippet}
+
+{#snippet sinTopes()}<p class="m-0 text-control text-tinta-suave">Todavía no hay topes cargados.</p>{/snippet}
+
+<div class="flex flex-col gap-2.5" data-testid="topes-categoria">
+  {#if !abierta}<Resultado {estado} {error} />{/if}
+  <Tabla class="[&_.fila-tabla]:h-7.5" columnas={COLUMNAS} filas={vigentes} clave={(t) => t.categoria} {celda} etiqueta="Topes" elegida={elegida || null} vacio={sinTopes} />
+  <div><Boton tamano="chico" onclick={() => ((estado = ''), (abierta = true))}>Cambiar los topes</Boton></div>
+</div>
+
+{#if abierta}
+  <Ventana titulo="Cambiar los topes" tamano="max-w-160" onCerrar={cerrar}>
+    <Resultado {estado} {error} />
+    <ul class="m-0 max-h-72 list-none overflow-y-auto rounded-control border border-linea p-0">
+      {#each topes as t (t.id)}
+        <li class="flex min-h-9 items-center gap-3 border-b border-linea-renglon px-2.5">
+          <b class="w-24">Categoría {t.categoria}</b>
+          <span class="flex-1 text-control">{formatearPantalla(t.topeAnualCentavos)} desde {textoDesdeFecha(t.vigenciaDesde)}</span>
+          <Boton tamano="renglon" onclick={() => editar(t)}>Editar</Boton>
+        </li>
+      {/each}
+    </ul>
+    <form id="form-tope" class="grid grid-cols-[6rem_1fr_8rem] items-end gap-2" onsubmit={guardar}>
+      <Campo rotulo="Categoría" id="tope-categoria" maxlength={1} placeholder="E" bind:value={categoria} disabled={editando !== null} />
+      <Campo rotulo="Tope anual (pesos)" id="tope-monto" inputmode="decimal" placeholder="$" bind:value={monto} />
+      <Campo rotulo="Vigente desde" id="tope-vigencia" inputmode="numeric" maxlength={10} placeholder="dd/mm/aaaa" bind:value={vigencia} />
     </form>
-  </div>
-</section>
+    {#snippet pie()}
+      {#if editando !== null}<Boton onclick={limpiar}>Cancelar</Boton>{/if}
+      <Boton onclick={cerrar}>Volver</Boton>
+      <Boton type="submit" form="form-tope" variante="principal" icono="listo" aria-label="Guardar tope · PIN">{editando === null ? 'Agregar' : 'Guardar'}</Boton>
+    {/snippet}
+  </Ventana>
+{/if}

@@ -21,6 +21,7 @@ import (
 	hwdominio "pos/backend/internal/hardware/dominio"
 	hwservicio "pos/backend/internal/hardware/servicio"
 	posservicio "pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
 
@@ -113,5 +114,31 @@ func TestFlujo_CierreZ_YReimpresion(t *testing.T) {
 	env = f.imp.Envios()
 	if len(env) != 2 || !bytes.Contains(env[1], []byte("REIMPRESI\xe0N")) {
 		t.Fatalf("envíos = %d; quiero la reimpresión con REIMPRESIÓN (PC858)", len(env))
+	}
+}
+
+// RF-39, RF-21: un cobro de cuenta en efectivo manda el pulso a la impresora aunque no se imprima el comprobante.
+func TestFlujo_CobroDeCuentaEnEfectivo_AbreElCajon(t *testing.T) {
+	f := nuevoFlujo(t)
+	cli, err := f.cont.CrearCliente(f.ctx(), contdominio.DatosCliente{Nombre: "Juan Pérez", LimiteCentavos: 1_000_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fecha := db.Fecha(f.reloj.Ahora())
+	if _, err := f.base.Escritor().ExecContext(t.Context(), `INSERT INTO movimiento_cc (cliente_id, turno_id, usuario_id, tipo,
+		monto_centavos, facturado, fecha_hora, created_at) VALUES (?, (SELECT id FROM caja_turno WHERE estado = 'ABIERTO'),
+		(SELECT id FROM usuario WHERE rol = 'DUENO'), 'CARGO', 500000, 0, ?, ?)`, cli.ID, fecha, fecha); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.cont.CobrarCuentaCorriente(f.ctx(), cli.ID, contdominio.PedidoCobroCC{MontoCentavos: 500_000}); err != nil {
+		t.Fatalf("CobrarCuentaCorriente: %v", err)
+	}
+	f.procesarTodo()
+	pulso, err := hwdominio.PulsoCajon(hwdominio.ConfigImpresoraPorDefecto().CajonPin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env := f.imp.Envios(); len(env) != 1 || !bytes.Equal(env[0], pulso) {
+		t.Fatalf("envíos = %q; quiero solo el pulso", env)
 	}
 }

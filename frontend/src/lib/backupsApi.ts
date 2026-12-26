@@ -13,10 +13,13 @@ export interface ConexionDriveJSON {
   url_verificacion: string
   vence_en: string
 }
+export type OrigenBackup = 'CIERRE_Z' | 'MANUAL' | 'ACTUALIZACION'
 export interface EstadoDriveJSON {
   estado: EstadoDrive
   tiene_cliente: boolean
   conexion: ConexionDriveJSON | null
+  /** Todavía no lo manda el backend (BACKEND-PENDIENTE, «Fidelidad al lienzo»). */
+  espacio_usado_bytes?: number | null
 }
 export interface SubidaJSON {
   estado: EstadoSubida
@@ -24,10 +27,16 @@ export interface SubidaJSON {
   intentos: number
   proximo_intento: string | null
   subido_en: string | null
+  /** Todavía no lo manda el backend. */
+  progreso_pb?: number | null
 }
 export interface BackupJSON {
   id: number
-  turno_id: number
+  /** null en una copia a mano (ADR 0087). */
+  turno_id: number | null
+  origen?: OrigenBackup
+  /** Todavía no lo manda el backend (BACKEND-PENDIENTE, «Fidelidad al lienzo»). */
+  cajero_nombre?: string | null
   estado: EstadoBackup
   archivo: string
   tamano_bytes: number
@@ -55,6 +64,7 @@ export interface EstadoBackupDrive {
   estado: EstadoDrive
   tieneCliente: boolean
   conexion: ConexionDrive | null
+  espacioUsadoBytes?: number | null
 }
 export interface SubidaBackup {
   estado: EstadoSubida
@@ -63,10 +73,13 @@ export interface SubidaBackup {
   intentos: number
   proximoIntento: string | null
   subidoEn: string | null
+  progresoPb?: number | null
 }
 export interface Backup {
   id: number
   turnoId: number
+  origen?: OrigenBackup
+  cajeroNombre?: string | null
   estado: EstadoBackup
   archivo: string
   tamanoBytes: number
@@ -90,7 +103,35 @@ export interface PedidoFrase {
   confirmacion: string
 }
 
+export interface PerdidasRestauracion {
+  ventas: number
+  facturas: number
+  movimientosCuenta: number
+}
+export interface PreparacionRestauracion {
+  restauracionId: string
+  /** UTC, RFC 3339. */
+  copiaDe: string
+  perdidas: PerdidasRestauracion
+  avisos: string[]
+}
+export interface PreparacionJSON {
+  restauracion_id: string
+  copia_de: string
+  perdidas: { ventas: number; facturas: number; movimientos_cuenta: number }
+  avisos?: string[] | null
+  vence_en: string
+}
+
 export interface ClienteBackups {
+  /** «Hacer una copia ahora» (ADR 0087). */
+  copiarAhora(pin: string): Promise<void>
+  /** «Recuperar una copia», paso 1: PIN y contraseña; dice qué se pierde. */
+  prepararRestauracion(id: number, pin: string, frase: string): Promise<PreparacionRestauracion>
+  /** Paso 2: el servidor se reinicia. */
+  confirmarRestauracion(pin: string, restauracionId: string): Promise<void>
+  /** «Ya lo probé»: apaga el aviso por 30 días. */
+  registrarPrueba(pin: string): Promise<void>
   estadoDrive(): Promise<EstadoBackupDrive>
   /** Sin `cliente`, usa el ID y el secreto guardados. */
   conectar(pin: string, cliente?: ClienteOAuth): Promise<ConexionDrive>
@@ -113,7 +154,9 @@ function conexion(c: ConexionDriveJSON): ConexionDrive {
 function backup(b: BackupJSON): Backup {
   return {
     id: b.id,
-    turnoId: b.turno_id,
+    turnoId: b.turno_id as number,
+    origen: b.origen,
+    cajeroNombre: b.cajero_nombre,
     estado: b.estado,
     archivo: b.archivo,
     tamanoBytes: b.tamano_bytes,
@@ -128,15 +171,34 @@ function backup(b: BackupJSON): Backup {
             intentos: b.subida.intentos,
             proximoIntento: b.subida.proximo_intento,
             subidoEn: b.subida.subido_en,
+            progresoPb: b.subida.progreso_pb,
           },
   }
 }
 
 export function crearClienteBackups(api: Api): ClienteBackups {
   return {
+    async copiarAhora(pin) {
+      await api.pedir('POST', '/api/backups', { pin })
+    },
+    async prepararRestauracion(id, pin, frase) {
+      const r = await api.pedir<PreparacionJSON>('POST', `/api/backups/${id}/restaurar/preparar`, { pin, frase })
+      return {
+        restauracionId: r.restauracion_id,
+        copiaDe: r.copia_de,
+        perdidas: { ventas: r.perdidas.ventas, facturas: r.perdidas.facturas, movimientosCuenta: r.perdidas.movimientos_cuenta },
+        avisos: r.avisos ?? [],
+      }
+    },
+    async confirmarRestauracion(pin, restauracionId) {
+      await api.pedir('POST', '/api/backups/restaurar/confirmar', { pin, restauracion_id: restauracionId, confirmacion: 'VOLVER' })
+    },
+    async registrarPrueba(pin) {
+      await api.pedir('POST', '/api/backups/prueba-restauracion', { pin })
+    },
     async estadoDrive() {
       const r = await api.pedir<EstadoDriveJSON>('GET', '/api/backups/drive')
-      return { estado: r.estado, tieneCliente: r.tiene_cliente, conexion: r.conexion === null ? null : conexion(r.conexion) }
+      return { estado: r.estado, tieneCliente: r.tiene_cliente, conexion: r.conexion === null ? null : conexion(r.conexion), espacioUsadoBytes: r.espacio_usado_bytes }
     },
     async conectar(pin, cliente) {
       const cuerpo = cliente === undefined ? { pin } : { pin, client_id: cliente.clientId, client_secret: cliente.clientSecret }

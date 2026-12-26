@@ -47,6 +47,8 @@ export interface LineaLeida {
   candidatos: CandidatoLeido[]
   propuesta: PropuestaLinea | null
   revision: RevisionCosto | null
+  /** Bonificación de la boleta (no es un producto): se toma como descuento. */
+  descuentoCentavos?: number
 }
 
 export interface Lectura {
@@ -56,6 +58,22 @@ export interface Lectura {
   descartadas: number
   yaCargada: { compraId: number } | null
   lecturasRestantesHoy: number
+  /** Total impreso en la boleta, si se vio. */
+  totalLeidoCentavos?: number
+}
+
+export interface LecturaAnotada {
+  lecturaId: number
+  proveedorId: number
+  leidaEn: string
+}
+
+export interface EstadoBoletas {
+  lecturasHoy: number
+  tope: number
+  ultima: LecturaAnotada | null
+  /** La misma foto leída hace menos de 24 h y sin compra. */
+  lecturaPrevia: LecturaAnotada | null
 }
 
 /** Una compra a revisar que dejó el asistente (GET /lecturas/{id}, RF-83): la lectura más sus fechas. */
@@ -73,6 +91,8 @@ export interface ClienteBoleta {
   confirmar(pedido: Record<string, unknown>): Promise<BoletaConfirmada>
   /** Reabre la lectura de un borrador del asistente. 404, 410 `boleta_vencida` o 409 `boleta_ya_cargada` (con `compraId`). */
   lectura(id: number): Promise<LecturaPendiente>
+  /** Cuántas lecturas van hoy, la última y, con el `sha256` de la foto, si ya se había leído. */
+  estado?(sha256?: string): Promise<EstadoBoletas>
 }
 
 function invalido(): ErrorApi {
@@ -158,6 +178,7 @@ function mapearLinea(v: unknown): LineaLeida {
     candidatos: lista(o.candidatos).map(mapearCandidato),
     propuesta: o.propuesta === null ? null : mapearPropuesta(o.propuesta),
     revision: o.revision === null ? null : mapearRevision(o.revision),
+    ...(typeof o.descuento_centavos === 'number' && o.descuento_centavos > 0 ? { descuentoCentavos: entero(o.descuento_centavos) } : {}),
   }
 }
 
@@ -171,7 +192,14 @@ export function mapearLectura(v: unknown): Lectura {
     descartadas: entero(o.descartadas),
     yaCargada: ya,
     lecturasRestantesHoy: entero(o.lecturas_restantes_hoy),
+    ...(typeof o.total_leido_centavos === 'number' ? { totalLeidoCentavos: entero(o.total_leido_centavos) } : {}),
   }
+}
+
+function mapearAnotada(v: unknown): LecturaAnotada | null {
+  if (v === null || v === undefined) return null
+  const o = obj(v)
+  return { lecturaId: entero(o.lectura_id), proveedorId: entero(o.proveedor_id), leidaEn: texto(o.leida_en) }
 }
 
 function mapearPendiente(v: unknown): LecturaPendiente {
@@ -183,6 +211,10 @@ export function crearClienteBoleta(api: Api): ClienteBoleta {
   return {
     async leer(proveedorId, foto) {
       return mapearLectura(await api.pedir<unknown>('POST', `/api/compras/boleta/leer?proveedor_id=${proveedorId}`, foto))
+    },
+    async estado(sha256) {
+      const o = obj(await api.pedir<unknown>('GET', sha256 ? `/api/compras/boleta/estado?sha256=${sha256}` : '/api/compras/boleta/estado'))
+      return { lecturasHoy: entero(o.lecturas_hoy), tope: entero(o.tope), ultima: mapearAnotada(o.ultima), lecturaPrevia: mapearAnotada(o.lectura_previa) }
     },
     async lectura(id) {
       if (!Number.isSafeInteger(id) || id < 1) throw invalido()

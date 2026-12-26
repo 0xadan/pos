@@ -25,6 +25,7 @@ import { describe, expect, it } from 'vitest'
 import type { CobroQR } from '../lib/cobroQR'
 import {
   accionCobro,
+  avisoCobroDigital,
   crearCandidatasVistas,
   crearDedupeMarca,
   marcaCobro,
@@ -89,6 +90,29 @@ describe('accionCobro', () => {
     expect(accionCobro(cobro({ estado: 'Vencido' }), '')).toBe('volver-error')
     expect(accionCobro(cobro({ estado: 'Rechazado' }), '')).toBe('volver-error')
     for (const e of ['Creado', 'EsperandoPago', 'Timeout']) expect(accionCobro(cobro({ estado: e }), '')).toBe('ninguna')
+  })
+})
+
+// RF-55 (AUD-I29): el aviso lleva si se imprime de verdad, para no prometer un papel que no sale.
+describe('avisoCobroDigital', () => {
+  const v = { numeroTicket: 12, totalCentavos: 2_000_000, conParciales: false }
+
+  it('pasa si el cobro imprime o no', () => {
+    expect(avisoCobroDigital(cobro({ estado: 'Aprobado', imprimir: false }), v, 'MP').imprimir).toBe(false)
+    expect(avisoCobroDigital(cobro({ estado: 'Aprobado', imprimir: true }), v, 'MP').imprimir).toBe(true)
+  })
+
+  it('un solo medio: el monto del cobro y el detalle digital', () => {
+    expect(avisoCobroDigital(cobro({ medio: 'POINT' }), v, 'MP')).toMatchObject({
+      numeroTicket: 12, totalCentavos: 1_300_000, tuvoEfectivo: false,
+      digital: { ventaId: 7, medio: 'TARJETA', cuenta: 'MP', automatico: true },
+    })
+  })
+
+  it('mixto: el total de la venta más el recargo, sin detalle digital', () => {
+    const a = avisoCobroDigital(cobro({ recargoCentavos: 500 }), { ...v, conParciales: true }, 'MP')
+    expect(a.totalCentavos).toBe(2_000_500)
+    expect(a.digital).toBeUndefined()
   })
 })
 

@@ -67,6 +67,7 @@ type Autorizador interface {
 // Repositorio es el puerto de persistencia de backup, backup_subida y
 // drive_conexion (adaptadores/sqlite). Cada metodo recibe el ejecutor de quien llama.
 type Repositorio interface {
+	BytesSubidos(ctx context.Context, q db.Ejecutor) (int64, error)
 	InsertarBackup(ctx context.Context, q db.Ejecutor, b dominio.Backup, ahora time.Time) (int64, error)
 	EncolarSubida(ctx context.Context, q db.Ejecutor, backupID int64, ahora time.Time) error
 	Conexion(ctx context.Context, q db.Ejecutor) (dominio.Conexion, error)
@@ -127,7 +128,9 @@ type Deps struct {
 	Archivos     dominio.ArchivosDrive
 	DirBackups   string // carpeta de los .posbkp (backup.archivo es el nombre base)
 	DuenoID      int64
-	Logger       *slog.Logger
+	// DispositivoID es la caja a la que se anota la subida a Drive (0 = no se audita).
+	DispositivoID int64
+	Logger        *slog.Logger
 	// AzarPermil da el azar del jitter de EsperaSubida en milesimas (0..1000;
 	// 500 = sin jitter). nil = math/rand/v2. Entero para respetar la regla sin float.
 	AzarPermil func() int
@@ -152,6 +155,7 @@ type Servicio struct {
 	sesiones  map[int64]string // URL de sesion de subida por backup (credencial: solo memoria)
 	carpetaOK string           // carpeta creada o confirmada en esta vida del proceso
 	despertar chan struct{}
+	avance    sync.Map // id de backup -> puntos básicos subidos (solo mientras sube)
 
 	copiando atomic.Bool // una copia a mano a la vez
 
@@ -185,6 +189,18 @@ type EstadoDrive struct {
 	Estado       string // ConexionDesconectada | ConexionConectada | ConexionReautorizar
 	TieneCliente bool
 	Conexion     *ConexionEnCurso // nil si no hay conexion en curso
+	// EspacioUsado: lo que este POS subió; nil si Drive está desconectada.
+	EspacioUsado *int64
+}
+
+// Progreso dice cuánto va de una subida en curso, en puntos básicos.
+func (s *Servicio) Progreso(backupID int64) (int, bool) {
+	v, ok := s.avance.Load(backupID)
+	if !ok {
+		return 0, false
+	}
+	pb, ok := v.(int)
+	return pb, ok
 }
 
 // RegistrarBackup anota el resultado del backup local del Z (despues del
@@ -268,6 +284,13 @@ func (s *Servicio) Estado(ctx context.Context) (EstadoDrive, error) {
 		return EstadoDrive{}, err
 	}
 	out := EstadoDrive{Estado: c.Estado, TieneCliente: tiene}
+	if c.Estado != ConexionDesconectada {
+		total, err := s.d.Repo.BytesSubidos(ctx, s.d.Base.Lector())
+		if err != nil {
+			return EstadoDrive{}, err
+		}
+		out.EspacioUsado = &total
+	}
 	s.mu.Lock()
 	if s.curso != nil && s.curso.VenceEn.After(s.d.Reloj.Ahora()) {
 		cp := s.curso.ConexionEnCurso

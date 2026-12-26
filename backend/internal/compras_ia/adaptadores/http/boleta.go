@@ -1,10 +1,12 @@
 package http
 
 import (
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
@@ -85,6 +87,8 @@ type lineaLeidaJSON struct {
 	Candidatos        []candidatoJSON    `json:"candidatos"`
 	Propuesta         *propuestaJSON     `json:"propuesta"`
 	Revision          *revisionJSON      `json:"revision"`
+	// Solo en un renglón de bonificación: lo que resta.
+	DescuentoCentavos *int64 `json:"descuento_centavos,omitempty"`
 }
 
 type yaCargadaJSON struct {
@@ -98,6 +102,7 @@ type lecturaJSON struct {
 	Descartadas          int              `json:"descartadas"`
 	YaCargada            *yaCargadaJSON   `json:"ya_cargada"`
 	LecturasRestantesHoy int              `json:"lecturas_restantes_hoy"`
+	TotalLeidoCentavos   *int64           `json:"total_leido_centavos"`
 }
 
 func entero[T ~int64](v *T) *int64 {
@@ -123,7 +128,7 @@ func aLineaLeidaJSON(l servicio.LineaLeida) lineaLeidaJSON {
 		CantidadTexto: l.CantidadTexto, PackTexto: l.PackTexto, UnidadPack: l.UnidadPack,
 		PrecioCosto: entero(l.PrecioCostoCentavos), CantidadMilesimas: entero(l.CantidadMilesimas),
 		Confianza: l.Confianza, Dudosa: l.Dudosa, Tildable: l.Tildable, Motivos: l.Motivos,
-		Candidatos: make([]candidatoJSON, 0, len(l.Candidatos)),
+		Candidatos: make([]candidatoJSON, 0, len(l.Candidatos)), DescuentoCentavos: entero(l.DescuentoCentavos),
 	}
 	if out.Motivos == nil {
 		out.Motivos = []string{}
@@ -143,6 +148,38 @@ func aLineaLeidaJSON(l servicio.LineaLeida) lineaLeidaJSON {
 		out.Revision = &r
 	}
 	return out
+}
+
+type lecturaResumenJSON struct {
+	LecturaID   int64  `json:"lectura_id"`
+	ProveedorID int64  `json:"proveedor_id"`
+	LeidaEn     string `json:"leida_en"`
+}
+
+func aResumenJSON(l *servicio.LecturaRegistrada) *lecturaResumenJSON {
+	if l == nil {
+		return nil
+	}
+	return &lecturaResumenJSON{LecturaID: l.ID, ProveedorID: l.ProveedorID, LeidaEn: db.Fecha(l.FechaHora)}
+}
+
+// estadoBoletas: GET /api/compras/boleta/estado?sha256= (T-NUE-36).
+func (m *manejador) estadoBoletas(w http.ResponseWriter, r *http.Request) {
+	sha := strings.ToLower(r.URL.Query().Get("sha256"))
+	if sha != "" {
+		if b, err := hex.DecodeString(sha); err != nil || len(b) != 32 {
+			servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
+			return
+		}
+	}
+	e, err := m.svc.EstadoBoletas(r.Context(), sha)
+	if err != nil {
+		m.responderErrorBoleta(w, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
+		"lecturas_hoy": e.Hoy, "tope": e.Tope, "ultima": aResumenJSON(e.Ultima), "lectura_previa": aResumenJSON(e.Previa),
+	})
 }
 
 // leerBoleta: POST /api/compras/boleta/leer?proveedor_id=N con la foto cruda (RF-41).
@@ -169,6 +206,7 @@ func (m *manejador) leerBoleta(w http.ResponseWriter, r *http.Request) {
 	out := lecturaJSON{
 		BoletaToken: res.Token, ProveedorID: res.ProveedorID, Descartadas: res.Descartadas,
 		LecturasRestantesHoy: res.LecturasRestantesHoy, Lineas: make([]lineaLeidaJSON, 0, len(res.Lineas)),
+		TotalLeidoCentavos: entero(res.TotalCentavos),
 	}
 	if res.YaCargada != nil {
 		out.YaCargada = &yaCargadaJSON{CompraID: *res.YaCargada}
@@ -205,7 +243,7 @@ func (m *manejador) lecturaBoleta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := lecturaPendienteJSON{
-		lecturaJSON: lecturaJSON{BoletaToken: res.Token, ProveedorID: res.ProveedorID, Descartadas: res.Descartadas,
+		lecturaJSON: lecturaJSON{TotalLeidoCentavos: entero(res.TotalCentavos), BoletaToken: res.Token, ProveedorID: res.ProveedorID, Descartadas: res.Descartadas,
 			Lineas: make([]lineaLeidaJSON, 0, len(res.Lineas))},
 		LecturaID: res.LecturaID, LeidaEn: db.Fecha(res.LeidaEn), VenceEn: db.Fecha(res.VenceEn),
 	}
@@ -226,6 +264,7 @@ type lineaConfirmarEntrada struct {
 	Packs           int64            `json:"packs"`
 	UnidadesPorPack int64            `json:"unidades_por_pack"`
 	CostoPack       dinero.Centavos  `json:"costo_pack_centavos"`
+	Neto            *dinero.Centavos `json:"neto_centavos"`
 }
 
 type confirmarEntrada struct {
@@ -240,6 +279,10 @@ type confirmarEntrada struct {
 	PedidoID              *int64                  `json:"pedido_id"`
 	// Pago es opcional (RF-65, RF-43): {"estado":"PAGADA"} o {"estado":"PENDIENTE","vence":"AAAA-MM-DD"}.
 	Pago *pagoCompraEntrada `json:"pago"`
+	// Opcionales: desglose y bonificación, como en POST /api/compras.
+	IVACentavos          *dinero.Centavos `json:"iva_centavos"`
+	PercepcionesCentavos *dinero.Centavos `json:"percepciones_centavos"`
+	DescuentoCentavos    *dinero.Centavos `json:"descuento_centavos"`
 }
 
 type pagoCompraEntrada struct {
@@ -288,7 +331,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 	for i, l := range e.Lineas {
 		lineas[i] = servicio.LineaConfirmada{
 			ProductoID: l.ProductoID, Modo: l.Modo, CantidadMilesimas: l.Cantidad, CostoUnitario: l.CostoUnitario,
-			Packs: l.Packs, UnidadesPorPack: l.UnidadesPorPack, CostoPack: l.CostoPack,
+			Packs: l.Packs, UnidadesPorPack: l.UnidadesPorPack, CostoPack: l.CostoPack, Neto: l.Neto,
 		}
 	}
 	var pago *servicio.PagoCompraBoleta
@@ -299,6 +342,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 		ClaveSolicitud: e.ClaveSolicitud, BoletaToken: e.BoletaToken, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
 		AceptarBoletaRepetida: e.AceptarBoletaRepetida, Lineas: lineas, PedidoID: e.PedidoID, Pago: pago,
+		IVACentavos: e.IVACentavos, PercepcionesCentavos: e.PercepcionesCentavos, DescuentoCentavos: e.DescuentoCentavos,
 	})
 	if err != nil {
 		m.responderErrorBoleta(w, err)

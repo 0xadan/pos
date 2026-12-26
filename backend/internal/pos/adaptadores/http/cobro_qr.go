@@ -26,7 +26,7 @@ type cobroPointEntrada struct {
 	CuentaCobroID     int64            `json:"cuenta_cobro_id"`
 	MontoCentavos     int64            `json:"monto_centavos"`
 	Cuotas            int              `json:"cuotas"`
-	RecargoPB         int64            `json:"recargo_pb"`
+	RecargoPB         *int64           `json:"recargo_pb"` // nil: el de la tabla del Dueño
 	Imprimir          *bool            `json:"imprimir"`
 	Receptor          *receptorEntrada `json:"receptor"`
 	ConfirmoRubro     bool             `json:"confirmo_rubro"`
@@ -50,6 +50,7 @@ type respuestaVerCobroQR struct {
 	PagosSinCobrar []servicio.PagoQRSinCobrar `json:"pagos_sin_cobrar"`
 	PagosSinVenta  []servicio.PagoQRSinVenta  `json:"pagos_sin_venta"`
 	UltimoFallido  *servicio.CobroQR          `json:"ultimo_fallido"`
+	AvisosCuotas   []servicio.AvisoCuotas     `json:"avisos_cuotas"`
 }
 
 func (m *manejador) responderCobroQR(w http.ResponseWriter, r *http.Request, c *servicio.CobroQR, err error) {
@@ -86,7 +87,12 @@ func (m *manejador) verCobroQR(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, respuestaVerCobroQR{respuestaCobroQR{Cobro: c}, salidaParciales(estado), pagados, sinVenta, fallido})
+	cuotas, err := m.svc.AvisosCuotas(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVerCobroQR{respuestaCobroQR{Cobro: c}, salidaParciales(estado), pagados, sinVenta, fallido, cuotas})
 }
 
 func (m *manejador) entenderPagoQR(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +112,12 @@ func (m *manejador) entenderPagoQR(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"pagos_sin_venta": sinVenta})
+	cuotas, err := m.svc.AvisosCuotas(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"pagos_sin_venta": sinVenta, "avisos_cuotas": cuotas})
 }
 
 // Si la pantalla se cierra, la operación con Mercado Pago se termina igual.
@@ -162,11 +173,18 @@ func (m *manejador) iniciarCobroPoint(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro con Point no son válidos."))
 		return
 	}
+	var recargoPB dinero.PuntosBasicos
+	var errRecargo error
+	if e.Cuotas >= 1 {
+		recargoPB, errRecargo = m.svc.RecargoCuotas(e.Cuotas, e.RecargoPB)
+	}
 	c, err := m.svc.IniciarCobroPoint(context.WithoutCancel(r.Context()), servicio.PedidoCobroPoint{
 		CuentaCobroID: e.CuentaCobroID,
 		MontoCentavos: dinero.Centavos(e.MontoCentavos),
 		Cuotas:        e.Cuotas,
-		RecargoPB:     dinero.PuntosBasicos(e.RecargoPB),
+		RecargoPB:     recargoPB,
+		RecargoPedido: e.RecargoPB,
+		ErrorRecargo:  errRecargo,
 		Imprimir:      e.Imprimir,
 		Receptor:      e.Receptor.aPedido(),
 		ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID),

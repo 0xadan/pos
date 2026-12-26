@@ -7,7 +7,13 @@
   // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
   // T-DIS-01: el estado y las operaciones viven en stores/ (cobroCaja, entradaCaja, modalesCaja,
   // operacionesCaja); acá quedan las instancias, los $effect, el foco, los oyentes y las refs.
-  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
+  import Boton from '../components/base/Boton.svelte'
+  import Icono from '../components/base/Icono.svelte'
+  import { formatearPantalla } from '../lib/dinero'
+  import VentanaNotaTicket from '../components/caja/VentanaNotaTicket.svelte'
+  import { recordarQuitado, sigueEnPie, type RenglonQuitado } from '../lib/deshacerQuitar'
+  import { alCambiarElDia } from '../lib/ofertasVista'
+  import { crearClienteVentaExtra } from '../lib/ventaExtraApi'
   import { onDestroy, onMount, tick } from 'svelte'
   import { ponerCambiarClienteFiado } from '../components/cobro/contextoFiado'
   import CajaAvisos from '../components/caja/CajaAvisos.svelte'
@@ -30,6 +36,7 @@
   import EsperaTransferencia from '../components/EsperaTransferencia.svelte'
   import ModalCobro from '../components/ModalCobro.svelte'
   import ModalCobroCC from '../components/ModalCobroCC.svelte'
+  import ModalCierreBloqueado from '../components/cierre/ModalCierreBloqueado.svelte'
   import ModalCierreX from '../components/ModalCierreX.svelte'
   import * as consultaPedida from '../stores/consultaPedida.svelte'
   import ModalConsultarVentas from '../components/ModalConsultarVentas.svelte'
@@ -45,11 +52,12 @@
   import ModalOperador from '../components/caja/ModalOperador.svelte'
   import ModalNotas from '../components/caja/ModalNotas.svelte'
   import ModalAvisos from '../components/salud/ModalAvisos.svelte'
+  import { avisoRetiro } from '../stores/avisoRetiro.svelte'
   import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
-  import VentanaPin from '../components/marco/VentanaPin.svelte'
+  import VentanaPin from '../components/base/VentanaPin.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import CajaColumnaProductos from '../components/caja/CajaColumnaProductos.svelte'
   import { hrefGestion } from '../lib/gestion'
@@ -61,11 +69,16 @@
   import { quitarFilaCompleta, TXT_NO_SE_PUDO_QUITAR } from '../lib/quitarFila'
   import { crearClienteAptitud } from '../lib/aptitudApi'
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
+  import { crearClienteDevolucionPartes, sinResolver, type DevolucionParte } from '../lib/devolucionPartes'
+  import Aviso from '../components/base/Aviso.svelte'
+  import ModalDevolucionesPartes from '../components/caja/ModalDevolucionesPartes.svelte'
+  import { ticketsSinCobrar } from '../lib/ticketEsperando'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonAActivar } from '../teclado/botonEnfocado'
-  import { botonesDe } from '../lib/cobroQR'
+  import { botonesDe, puedeAtenderAOtro } from '../lib/cobroQR'
+  import { crearClienteCobroIntegradoCC, type CobroIntegradoCC, type DecisionTardio } from '../lib/cobroIntegradoCC'
   import { textoSinCuenta } from '../lib/cobro'
-  import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
+  import { contarCobrosPendientes, idsCobrosNuevos } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
   import { crearBusquedaCaja, type BusquedaCaja } from '../stores/busquedaCaja'
@@ -76,30 +89,38 @@
   import { busqueda as buscador } from '../stores/busqueda.svelte'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
-  import { espera } from '../stores/espera.svelte'
+  import { espera, ticketConProductos } from '../stores/espera.svelte'
+  import { cobrosCuenta } from '../stores/cobrosCuenta.svelte'
+  import { esperasCuenta } from '../stores/esperasCuenta.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
+  import { descarteEspera } from '../stores/descarteEspera.svelte'
+  import { hoyLocal } from '../lib/fecha'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
+  import { consultorNombre } from '../stores/consultorNombre.svelte'
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
   import { operador } from '../stores/operador.svelte'
   import { pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { irA } from '../stores/ruta.svelte'
-  import { hashEntradaGestion } from '../lib/ultimaGestion'
   import { notasTurno } from '../stores/notasTurno.svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
-  import { pendientesMenu, presentacion } from '../lib/notasTurno'
-  import { ventanaPin } from '../stores/ventanaPin.svelte'
+  import { presentacion } from '../lib/notasTurno'
+  import type { ItemTicket } from '../lib/ticket'
+  import { esErrorDePin, resultadoErrorPin } from '../lib/ventanaPin'
+  import { ventanaPin, type ResultadoPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarFocoCaja } from '../teclado/focoCajaDom'
 import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
-  import { FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
-  import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
+  import { FILAS_ESPERA, FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
+  import { AVISO_SIN_TURNO, avisoLecturasSinCaja, type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
+  import { crearTeclaEnEspera } from '../teclado/teclaEnEspera'
+  import { crearTeclasListaEspera } from '../teclado/teclasListaEspera'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
   import { modalActivo } from '../lib/modalesCaja'
@@ -137,7 +158,12 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const clientesApi = crearClienteClientesApi(api)
   // T-PC4-07: saldo vencido del cliente de la venta (el ticket no trae la antigüedad); solo avisa.
   let vencidoCliente = $state<number | null>(null)
-  const vencidoCaja = crearVencidoCaja({ obtener: (id) => clientesApi.obtener(id), alCambiar: (v) => (vencidoCliente = v) })
+  let debeDesdeCliente = $state<string | null>(null)
+  const vencidoCaja = crearVencidoCaja({
+    obtener: (id) => clientesApi.obtener(id),
+    alCambiar: (v) => (vencidoCliente = v),
+    alDeuda: (desde) => (debeDesdeCliente = desde),
+  })
   $effect(() => {
     const v = ticket.estado.venta
     vencidoCaja.actualizar({
@@ -151,7 +177,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
   let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
-  let modalCobroCCRef: { confirmar(): Promise<void>; volverDelBuscador(): boolean } | undefined = $state()
+  let modalCobroCCRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
 
   // Cobro en efectivo/fiado/manuales (Espacio) y cancelación F11 (T-PC1-16, T-PC1-23).
   const clienteAptitud = crearClienteAptitud(api)
@@ -175,8 +201,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         elegirFiado(): void
         moverMedio(delta: -1 | 1): void
         medioCambiable(): boolean
+        faltaCliente(): boolean
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
         confirmar(forzarImprimir?: boolean): Promise<void>
+        volver(): boolean
         mostrarAviso(mensaje: string): void
       }
     | undefined = $state()
@@ -228,6 +256,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     presentacion({ hayBanda: notasBanda.length > 0, cerradaConX: notasTurno.cerradaConX, conCliente: !!ticket.estado.venta?.cliente }),
   )
   const devolucionesApi = crearClienteDevoluciones(api)
+  // Lo que quedó sin devolver de un cobro mixto (ADR 0094): se vuelve a leer cada vez que el cobro queda cerrado.
+  const clienteDevolucionPartes = crearClienteDevolucionPartes(api)
+  let devolucionesSinResolver = $state<DevolucionParte[]>([])
+  const textoDevoluciones = $derived(
+    `Falta devolver ${formatearPantalla(devolucionesSinResolver.reduce((s, d) => s + d.montoCentavos, 0))} de un cobro.`,
+  )
+  $effect(() => {
+    if (cobro.abierto) return
+    void clienteDevolucionPartes.pendientes().then((l) => (devolucionesSinResolver = sinResolver(l)), () => {})
+  })
   let modalRapidoRef: { consultarEAN(codigo: string): Promise<void>; confirmar(): Promise<void> } | undefined = $state()
 
   const audio = crearAudioWeb()
@@ -277,6 +315,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     },
     enfocarCodigo: () => campoCodigo?.focus(),
     enfocarCampo: () => enfocarCampo(),
+    teclaVerEspera: () => teclaEspera,
   })
 
   const busq: BusquedaCaja = crearBusquedaCaja({
@@ -284,6 +323,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     entrada,
     enfocarCampo: () => enfocarCampo(),
     bloqueado: () => modales.abierto || ops.operandoEspera,
+    soloLectura: () => turno.estado.carga !== 'abierto',
   })
 
   const modo = $derived(modoDe({ modal: modales.tipo, busqueda: busquedaAbierta }))
@@ -294,8 +334,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const teclaEsperaF3 = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'enviar_espera') ?? 'F3') : 'F3')
   const teclaCobrar = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cobrar') ?? 'Espacio') : 'Espacio')
   const teclaBorrar = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'borrar_item') ?? 'Supr') : 'Supr')
-  const teclaCobroCC = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cobro_cuenta_corriente') ?? 'Alt+W') : 'Alt+W')
-  const teclaConsultarVentas = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'consultar_ventas') ?? 'Alt+T') : 'Alt+T')
   const teclaMapa = (accion: string, defecto: string): string =>
     teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, accion) ?? defecto) : defecto
   const teclasCobro = $derived({
@@ -306,6 +344,14 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     justo: teclaMapa('justo', 'J'),
     confirmarImprimir: teclaMapa('confirmar_imprimir', 'P'),
     asignarCliente: teclaMapa('asignar_cliente', 'W'),
+    facturarC: teclaMapa('alternar_factura', 'C'),
+    medios: {
+      EFECTIVO: teclaMapa('medio_efectivo', 'Alt+1'),
+      TRANSFERENCIA: teclaMapa('medio_transferencia', 'Alt+2'),
+      QR: teclaMapa('medio_qr', 'Alt+3'),
+      TARJETA: teclaMapa('medio_tarjeta', 'Alt+4'),
+      FIADO: teclaMapa('medio_fiado', 'Alt+5'),
+    },
   })
   const accionesHabilitadas = $derived(
     fiadoHabilitado
@@ -313,7 +359,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       : new Set([...ACCIONES_IMPLEMENTADAS].filter((a) => a !== 'asignar_cliente' && a !== 'cobro_cuenta_corriente')),
   )
   const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, accionesHabilitadas) : [])
-  const fijas = $derived(teclado.estado.config ? [...filasFijas(teclado.estado.config.fijas), ...FILAS_MEDIO_COBRO] : [])
+  const fijas = $derived(teclado.estado.config ? [...filasFijas(teclado.estado.config.fijas), ...FILAS_MEDIO_COBRO, ...FILAS_ESPERA] : [])
   const enviandoModal = $derived(
     turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || ops.operandoEspera ||
       modales.operandoCobroCC || cobro.operandoQR || modales.operandoCaja || modales.operandoDevoluciones ||
@@ -322,12 +368,39 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const avisoActivo = $derived(modales.avisoCaja ?? ticket.estado.aviso)
   const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
   const cobrosPendientes = $derived(contarCobrosPendientes(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas))
+  const cobrosNuevos = $derived(idsCobrosNuevos(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas, cobrosRecibidos.estado.vistos))
+  // Transferencias que coinciden con un ticket sin cobrar (ADR 0113): mientras sigan sin venta.
+  const avisosTicket = $derived(
+    cobrosRecibidos.estado.cobros
+      .filter(
+        (c) => cobrosRecibidos.estado.avisosTicket.includes(c.id) && c.pagoId === null && c.estado === 'ARevisar' && c.motivoARevisar === 'ticket_en_espera',
+      )
+      .map((c) => ({ ...c, tickets: ticketsSinCobrar(c.tickets) }))
+      .filter((c) => c.tickets.length > 0),
+  )
+  const ocupaOtroTicket = (ventaId: number): boolean => {
+    const v = ticket.estado.venta
+    return v !== null && v.id !== ventaId && v.items.length > 0
+  }
+  async function retomarYCobrar(cobroId: number, ventaId: number): Promise<void> {
+    const recibido = avisosTicket.find((c) => c.id === cobroId)
+    if (modales.abierto || recibido === undefined) return
+    const falta = await ops.retomarYCobrar(recibido, ventaId, ocupaOtroTicket(ventaId))
+    if (falta === null) return
+    await tick()
+    modalCobroRef?.mostrarAviso(falta)
+  }
+  // «Ticket en espera. Te avisamos…» se va con el primer producto del siguiente cliente.
+  $effect(() => {
+    if (modales.avisoBueno !== null && !modales.avisoBueno.hecho && (ticket.estado.venta?.items.length ?? 0) > 0) modales.avisoCaja = null
+  })
+
   const itemAjustableSeleccionado = $derived.by(() => {
     const v = ticket.estado.venta
     if (!v || ticket.estado.itemSeleccionadoId === null) return null
     const it = v.items.find((i) => i.id === ticket.estado.itemSeleccionadoId)
     if (!it || it.tipo === 'AJUSTE') return null
-    return { id: it.id, descripcion: it.descripcion }
+    return { id: it.id, descripcion: it.descripcion, importeCentavos: it.importeCentavos }
   })
 
   // T-PC1-17: el resultado de P (RF-47) se va solo; cada P nuevo reinicia la cuenta.
@@ -338,11 +411,39 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     return () => clearTimeout(t)
   })
 
-  // Lecturas del lector en orden, de a una, sin perderse (hueco 11).
+  // Lecturas del lector en orden, de a una, sin perderse (hueco 11). Al salir de la caja no se agregan más.
+  let desmontada = false
+  onDestroy(() => (desmontada = true))
+  let descartadasSinAviso = 0
   const colaLecturas = crearColaSerial<string>(async (codigo) => {
-    // Si hay otro envío en vuelo (Enter a mano, Supr), la lectura espera su turno.
-    while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+    // Si hay otro envío en vuelo (Enter a mano, Supr) o el turno todavía carga, la lectura espera su turno.
+    while (!desmontada && (ticket.estado.enviando || turno.estado.carga === 'cargando')) await new Promise((r) => setTimeout(r, 10))
+    if (desmontada) return
+    if (descartadasSinAviso > 0) {
+      descartadasSinAviso--
+      return
+    }
+    if (turno.estado.carga !== 'abierto') {
+      audio.error()
+      // Si la carga falló, un solo aviso y un solo sonido por todo lo que estaba en cola.
+      if (turno.estado.carga === 'error') {
+        descartadasSinAviso = colaLecturas.pendientes - 1
+        modales.mostrarAvisoLector(avisoLecturasSinCaja(colaLecturas.pendientes))
+      } else modales.mostrarAvisoLector(AVISO_SIN_TURNO)
+      return
+    }
     await ticket.escanear(codigo, 'lector')
+  })
+
+  // Con el turno demorado más de 3 s se dice qué está pasando.
+  let cargaDemorada = $state(false)
+  $effect(() => {
+    if (turno.estado.carga !== 'cargando') {
+      cargaDemorada = false
+      return
+    }
+    const t = setTimeout(() => (cargaDemorada = true), 3000)
+    return () => clearTimeout(t)
   })
 
   function cargarFeatures(): void {
@@ -370,6 +471,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       void panel.cargar()
       void espera.cargar()
     }
+    // Las ofertas empiezan y terminan a la medianoche: con la caja abierta, el panel se vuelve a pedir al cambiar el día.
+    const cortarDia = alCambiarElDia(() => void panel.cargar())
     // T-DIS-15: antes que el lector (su oyente de captura tiene que correr primero). Sin turno, modal, menú ni cobro no actúa.
     const desinstalarFoco = instalarFocoCaja({
       activo: () => turno.estado.carga === 'abierto' && !modales.abierto && menusCaja.abiertos === 0 && !ventanaPin.abierta && !cobro.abierto && esperaQR === null && !esperaAbierta,
@@ -386,6 +489,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     return () => {
       desinstalarLector()
       desinstalarFoco()
+      cortarDia()
       cobrosRecibidos.fijarModalCobroAbierto(false)
     }
   })
@@ -395,6 +499,76 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   $effect(() => {
     if (operador.estado.rol === 'DUENO') untrack(() => pagosAvisos.cargarUnaVez())
   })
+
+  // Transferencias de cobros de cuenta sin confirmar (ADR 0102): al entrar, al cerrar la ventana del cobro y al cobrar un
+  // ticket, que pudo usar una de ellas.
+  $effect(() => {
+    void modales.ultimaVentaAviso
+    if (!modales.cobroCCAbierto) untrack(() => void esperasCuenta.cargar())
+  })
+
+  // Cobros de deudas con QR (T-NUE-124, ADR 0128). Al entrar a la caja, uno que quedó esperando (se reinició la PC) vuelve a
+  // su ventana, una sola vez; los pagos que llegaron tarde quedan como aviso fijo y suenan al llegar.
+  let cobroCuentaVisto = $state<'leyendo' | 'leido' | 'listo'>('leyendo')
+  onMount(() => void cobrosCuenta.cargar().then(() => (cobroCuentaVisto = 'leido')))
+  $effect(() => {
+    if (cobroCuentaVisto !== 'leido' || turno.estado.carga !== 'abierto' || modales.abierto) return
+    cobroCuentaVisto = 'listo'
+    const c = untrack(() => cobrosCuenta.esperando)
+    if (c !== null) untrack(() => void ops.abrirModalCobroCC(c.clienteId))
+  })
+  $effect(() => {
+    if (cobrosCuenta.avisos.length > 0 && cobrosCuenta.hayNuevos()) audio.error()
+  })
+  const cobrosCuentaApi = crearClienteCobroIntegradoCC(api)
+  let resolviendoCuentaQR = $state(false)
+
+  /** «Anotarlo en su cuenta», «Es el cobro de…» o «Lo devolví en Mercado Pago»; con un Cajero, con el PIN del Dueño (RN-21). */
+  async function resolverPagoTardio(c: CobroIntegradoCC, d: DecisionTardio): Promise<void> {
+    if (resolviendoCuentaQR || modales.abierto) return
+    const enviar = async (pin?: string): Promise<ResultadoPin> => {
+      resolviendoCuentaQR = true
+      try {
+        await cobrosCuentaApi.resolverTardio(c.clienteId, c.id, d, pin)
+        modales.avisoCaja = null
+        if (d === 'anotar') void ops.alCobrarCC({ cliente: { id: c.clienteId }, pago: { medio: 'QR' } })
+        else if (typeof d === 'object') modales.avisarBien({ titulo: `Listo: es el cobro de ${d.clienteNombre}.`, texto: 'No se anotó ni se factura de nuevo.', hecho: true })
+      } catch (e) {
+        if (e instanceof ErrorApi && esErrorDePin(e.codigo) && pin !== undefined) return resultadoErrorPin(e.codigo, e.message)
+        if (e instanceof ErrorApi && e.codigo === 'pin_requerido') {
+          pedirPin()
+          return { listo: true }
+        }
+        audio.error()
+        modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+      } finally {
+        resolviendoCuentaQR = false
+      }
+      await cobrosCuenta.cargar()
+      enfocarCampo()
+      return { listo: true }
+    }
+    const pedirPin = () =>
+      ventanaPin.pedir({
+        para: '',
+        que: '',
+        linea: `${typeof d === 'object' ? `Unir al cobro de ${d.clienteNombre}` : d === 'anotar' ? 'Anotar en su cuenta' : 'Marcar como devuelto'} el pago de ${formatearPantalla(c.montoPagadoCentavos)}`,
+        enviar,
+      })
+    if (operador.estado.rol === 'CAJERO') pedirPin()
+    else await enviar()
+  }
+
+  async function entenderCobroCuenta(c: CobroIntegradoCC): Promise<void> {
+    try {
+      await cobrosCuentaApi.entendido(c.clienteId, c.id)
+    } catch (e) {
+      audio.error()
+      modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+    await cobrosCuenta.cargar()
+    enfocarCampo()
+  }
 
   // Un modal que se abre cierra los menús desplegados.
   $effect(() => {
@@ -420,6 +594,24 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (!modales.consultarVentasAbierto) ventaPedida = null
   })
 
+  // «Ver la venta» del aviso de cuotas (T-NUE-131): el aviso puede ser de otro día; el día sale de la venta.
+  async function verVentaDeAviso(ventaId: number): Promise<void> {
+    if (modales.abierto) return
+    try {
+      const { venta } = await devolucionesApi.detalleVenta(ventaId)
+      if (modales.abierto) return
+      if (!['Confirmada', 'DevueltaParcial', 'Anulada'].includes(venta.estado)) {
+        modales.avisoCaja = 'Esa venta todavía no se terminó de cobrar.'
+        return
+      }
+      ventaPedida = { ventaId, dia: hoyLocal(new Date(venta.fechaHora)) }
+      modales.abrirModalConsultarVentas()
+    } catch (e) {
+      audio.error()
+      modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+  }
+
   // Otra pantalla guardó la Configuración: se releen los features (T-PC1-24).
   let avisoPrevio = avisos.configuracion
   $effect(() => {
@@ -434,6 +626,15 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     saludCaja.alCambiarTurno(turno.estado.carga === 'abierto' ? (turno.estado.turno?.id ?? null) : null)
   })
 
+  // «Conviene hacer un retiro.» (RF-20, propuesta 0135): se pregunta al abrir la caja, cuando entra el Dueño, al cerrarse
+  // una ventana (cobrar, retirar, pagar: todo lo que mueve efectivo pasa por una) y al cambiar la configuración.
+  $effect(() => {
+    void avisos.configuracion
+    const c = { turnoId: conTurno ? (turno.estado.turno?.id ?? null) : null, dueno: operador.duenoVerificado, ocupada: modales.abierto }
+    untrack(() => avisoRetiro.actualizar(c))
+  })
+  onDestroy(() => avisoRetiro.actualizar({ turnoId: null, dueno: false, ocupada: false }))
+
   // Al volver la conexión en vivo se releen los features y lo que no cargó.
   let conexionPrevia = conexion.estado
   $effect(() => {
@@ -443,6 +644,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       cargarFeatures()
       if (!cobro.cuentasCargadas) cobro.cargarCuentasCobro()
       void cobrosRecibidos.cargar()
+      void esperasCuenta.cargar()
+      void cobrosCuenta.cargar()
       cobro.leerCobroQR()
       if (!modales.notasAbierto) void notasTurno.cargar('pendientes')
     }
@@ -457,9 +660,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     }
   })
 
-  // Sin turno no hay búsqueda (exige turno en el backend).
+  // Sin turno la búsqueda es de solo lectura (RF-20); mientras el turno no se conoce, se cierra.
   $effect(() => {
-    if (turno.estado.carga !== 'abierto' && buscador.estado.tipo !== null) buscador.cerrar()
+    const carga = turno.estado.carga
+    if (carga !== 'abierto' && carga !== 'sin_turno' && buscador.estado.tipo !== null) buscador.cerrar()
   })
 
   // Sincroniza tickets en espera con el turno y al reconectar WebSocket (T-PC1-14).
@@ -500,7 +704,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
   // Venta cruzada (RF-84, T-PC5-01): el backend dice si hay aviso; la tarjeta no suena y no toma el foco.
   const cruzadaApi = crearClienteCruzada(api)
-  const consultaAviso = crearConsultaAviso(() => cruzadaApi.aviso())
+  const consultaAviso = crearConsultaAviso((signal) => cruzadaApi.aviso(signal))
   let avisoCruzada = $state<AvisoCruzada | null>(null)
   let mostradasCruzada = $state<ReadonlySet<string>>(new Set())
   let cerradasCruzada = $state<ReadonlySet<string>>(new Set())
@@ -595,10 +799,64 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     else void ops.pausarTicket()
   }
 
-  // T-DIS-02: la X de cada fila quita la fila entera: repite Supr (una unidad por vez) hasta que desaparece.
+  // N5: el último renglón quitado se puede deshacer hasta el próximo producto.
+  const ventaExtra = crearClienteVentaExtra(api)
+  let quitado = $state<RenglonQuitado | null>(null)
+  let notaTicketRef: { confirmar(): Promise<void> } | undefined = $state()
+
+  function renglonActual(): { ventaId: number; item: ItemTicket } | null {
+    const v = ticket.estado.venta
+    const item = v?.items.find((i) => i.id === ticket.estado.itemSeleccionadoId)
+    return v && item ? { ventaId: v.id, item } : null
+  }
+  function recordarSiSeFue(antes: { ventaId: number; item: ItemTicket } | null): void {
+    if (antes === null || ticket.estado.error || ticket.estado.venta?.items.some((i) => i.id === antes.item.id)) return
+    quitado = recordarQuitado(antes.ventaId, antes.item, ticket.estado.venta)
+  }
+  async function suprimirUno(): Promise<void> {
+    const antes = renglonActual()
+    await ticket.suprimirSeleccionado()
+    recordarSiSeFue(antes)
+  }
+  async function deshacerQuitado(): Promise<void> {
+    const q = quitado
+    if (q === null || modales.abierto || ops.operandoEspera) return
+    quitado = null
+    try {
+      ticket.establecerVenta(await ventaExtra.restaurarItem(q.ventaId, q.itemId))
+    } catch (e) {
+      modales.avisoCaja = e instanceof Error ? e.message : 'No se pudo deshacer.'
+    }
+    enfocarCampo()
+  }
+  // El aviso de «Descartaste el ticket…» se va con el próximo producto.
+  let ultimoAlDescartar: number | null | undefined
+  $effect(() => {
+    const ultimo = ticket.estado.venta?.ultimoItemId ?? null
+    if (descarteEspera.descartado === null) ultimoAlDescartar = undefined
+    else if (ultimoAlDescartar === undefined) ultimoAlDescartar = ultimo
+    else if (ultimo !== null && ultimo !== ultimoAlDescartar) descarteEspera.olvidar()
+  })
+  async function guardarNotaTicket(nota: string): Promise<void> {
+    const v = ticket.estado.venta
+    if (v !== null) ticket.establecerVenta(await ventaExtra.guardarNota(v.id, nota))
+  }
+  $effect(() => {
+    if (quitado !== null && (cobro.abierto || modales.cancelarAbierto || !sigueEnPie(quitado, ticket.estado.venta))) quitado = null
+  })
+
+  /** Rubro de la insignia del ticket: el del renglón o, si no llega, el del panel de rápidos. */
+  const rubrosDelPanel = $derived.by(() => {
+    const p = panel.estado.panel
+    return new Map([...(p?.masUsados ?? []), ...(p?.categorias.flatMap((c) => c.productos) ?? [])].map((x) => [x.productoId, x.rubroNombre]))
+  })
+  const rubroDe = (it: ItemTicket): string | null => it.rubroNombre ?? (it.productoId === null ? null : (rubrosDelPanel.get(it.productoId) ?? null))
+
+  // T-DIS-02: la X de cada fila quita la fila entera en un solo pedido, así «Deshacer» devuelve todas las unidades (RF-02).
   async function quitarFila(id: number): Promise<void> {
     if (modales.abierto || ops.operandoEspera || ticket.estado.enviando) return
     ticket.seleccionarItem(id)
+    const antes = renglonActual()
     const quitada = await quitarFilaCompleta({
       sigueFila: () => !!ticket.estado.venta?.items.some((i) => i.id === id),
       seleccionada: () => ticket.estado.itemSeleccionadoId === id,
@@ -606,10 +864,11 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       cambio: () => String(ticket.estado.venta?.items.find((i) => i.id === id)?.cantidadMilesimas ?? ''),
       enviando: () => ticket.estado.enviando,
       hayError: () => !!ticket.estado.error,
-      suprimir: () => ticket.suprimirSeleccionado(),
+      suprimir: () => ticket.quitarSeleccionado(),
       pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
     })
     if (!quitada && !ticket.estado.error) modales.avisoCaja = TXT_NO_SE_PUDO_QUITAR
+    else if (quitada) recordarSiSeFue(antes)
     enfocarCampo()
   }
 
@@ -666,7 +925,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'pin': return ventanaPin.cancelar()
       case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
       case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
+      case 'devolucionesPartes': return modales.cerrarDevolucionesPartes()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
+      case 'notaTicket': return modales.cerrarNotaTicket()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -674,24 +935,25 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'caja': return modalCajaRef?.volver?.() ? undefined : modales.cerrarModalCaja()
       case 'ayuda': modales.ayudaAbierta = false; return
       case 'consultor': return ops.cerrarConsultor()
-      case 'espera': return ops.cerrarEspera()
+      case 'espera': return ops.volverEspera()
       case 'cliente': return modalClienteRef?.volver?.() ? undefined : cerrarCliente()
-      case 'cobroCC': return modalCobroCCRef?.volverDelBuscador() ? undefined : ops.cerrarModalCobroCC()
+      case 'cobroCC': return modalCobroCCRef?.volver() ? undefined : ops.cerrarModalCobroCC()
       case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
-      case 'cobro': return cobro.cerrarModalCobro()
+      case 'cobro': return modalCobroRef?.volver() ? undefined : cobro.cerrarModalCobro()
       case 'cancelar': return ops.cerrarModalCancelar()
       case 'fondo': return ops.cerrarModalFondo()
       case 'generico': return entrada.cerrarModalGenerico()
       case 'pesable': return entrada.cerrarModalPesable()
       case 'rapido': return entrada.cerrarModalRapido()
-      case 'cobrosRecibidos': return ventanaCobrosRef?.volver() ? undefined : modales.cerrarCobrosRecibidos()
+      case 'cobrosRecibidos': return void ventanaCobrosRef?.volver()
     }
   }
 
   async function confirmarModalActivo(): Promise<void> {
     const cual = modalActivo(modales.estado, 'confirmar')
     // Enter con un botón enfocado (se llega con Tab): lo acciona, no confirma el modal.
-    if (cual !== null && cual !== 'pin') {
+    // En «Cobros recibidos» Enter no confirma nada, pero sí acciona el botón enfocado («¿Facturar $X?», «Facturar igual»).
+    if ((cual !== null && cual !== 'pin') || (cual === null && modales.estado.cobrosRecibidos)) {
       const b = botonAActivar(document.activeElement as HTMLButtonElement | null)
       if (b !== null) {
         b.click()
@@ -702,15 +964,17 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'pin': return await ventanaPinRef?.confirmar()
       case 'operador': return await modalOperadorRef?.confirmar()
       case 'notas': return await modalNotasRef?.confirmar()
+      case 'devolucionesPartes': return
       case 'avisosSalud': return modales.cerrarAvisosSalud()
+      case 'notaTicket': return await notaTicketRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
       case 'senaEnvase': return await modalSenaEnvaseRef?.confirmar()
       case 'caja': return await modalCajaRef?.confirmar()
       case 'ayuda': modales.ayudaAbierta = false; return
-      case 'consultor': return await ops.consultarPrecio(ops.consultorCodigo, 'teclado')
-      case 'espera': return await ops.retomarTicket()
+      case 'consultor': return consultorNombre.elegirMarcada(ops.consultorCodigo) ? undefined : await ops.consultarPrecio(ops.consultorCodigo, 'teclado')
+      case 'espera': return await ops.confirmarEspera()
       case 'cliente': return await modalClienteRef?.confirmar()
       case 'cobroCC': return await modalCobroCCRef?.confirmar()
       case 'cobro': return await modalCobroRef?.confirmar(false)
@@ -740,6 +1004,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     enfocarCampo()
   }
 
+  // «Tickets en espera» (RF-02, CP-98): 1 a 9 retoman el de esa fila; una lectura del lector no retoma nada (RN-15).
+  const teclasListaEspera = crearTeclasListaEspera(() => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS)
+  function retomarPorNumero(n: number): void {
+    const id = espera.ticketNumero(n)
+    if (id === null) return
+    teclasListaEspera.numero(() => {
+      if (esperaAbierta && espera.estado.editando === null && descarteEspera.pendiente === null) void ops.retomarTicket(id)
+    })
+  }
+
   // Tabla acción -> manejador (teclado/despachoCaja); cada acción tiene el suyo.
   // RF-19: alterna la insignia del elegido; sin control en el elegido no hace nada.
   function alternarStock(): void {
@@ -757,7 +1031,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cerrar_aviso: () => cerrarAvisoActivo(),
     subir: () => ticket.moverSeleccion(-1),
     bajar: () => ticket.moverSeleccion(1),
-    suprimir: () => void ticket.suprimirSeleccionado(),
+    suprimir: () => void suprimirUno(),
     enviar_codigo: () => void entrada.enviarCodigoActual(),
     limpiar_entrada: () => entrada.limpiarTodoEntrada(),
     abrir_busqueda: (ev) => busq.abrirBusqueda(ev),
@@ -768,11 +1042,15 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     elegir_resultado: () => void busq.elegirResultado(),
     resultado_anterior: () => buscador.anterior(),
     resultado_siguiente: () => buscador.siguiente(),
-    enviar_espera: () => void ops.pausarTicket(),
+    enviar_espera: () => void (esperaQR !== null ? ops.atenderAOtro() : ops.pausarTicket()),
     ver_espera: () => ops.abrirEspera(),
     espera_anterior: () => espera.moverSeleccion(-1),
     espera_siguiente: () => espera.moverSeleccion(1),
-    abrir_asignar_cliente: () => ops.abrirModalCliente(),
+    espera_numero: (ev) => retomarPorNumero(Number(ev.key)),
+    espera_sena: () => espera.editarSena(),
+    consultor_anterior: () => consultorNombre.mover(-1),
+    consultor_siguiente: () => consultorNombre.mover(1),
+    abrir_asignar_cliente: () => (cobro.abierto ? cambiarClienteDesdeFiado() : ops.abrirModalCliente()),
     abrir_cobro_cc: () => void ops.abrirModalCobroCC(),
     cliente_anterior: () => modalClienteRef?.moverSeleccion(-1),
     cliente_siguiente: () => modalClienteRef?.moverSeleccion(1),
@@ -817,7 +1095,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       if (cobro.abierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
       else modales.avisoCaja = TXT_NO_DISPONIBLE
     },
-    // Alt+2…5 en el cobro sin cuenta (o con el fiado apagado): el aviso dice qué falta; sin enlace (propuesta 0059).
+    // La tecla de un medio sin cuenta en el cobro (o con el fiado apagado): el aviso dice qué falta; sin enlace (propuesta 0059).
     sin_cuenta_transferencia: () => modalCobroRef?.mostrarAviso(textoSinCuenta('TRANSFERENCIA')),
     sin_cuenta_qr: () => modalCobroRef?.mostrarAviso(textoSinCuenta('QR')),
     sin_cuenta_tarjeta: () => modalCobroRef?.mostrarAviso(textoSinCuenta('TARJETA')),
@@ -827,79 +1105,56 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   // Menús de la cabecera (T-DIS-02). Hacen lo mismo que el atajo: las funciones validan igual.
   const conTurno = $derived(turno.estado.carga === 'abierto')
   const conOSinTurno = $derived(turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno')
-  // Grupos, orden y textos cortos del lienzo (CajaCierres, T-DIS-05). el candado avisa lo que sí lo pide (RN-21).
+  // «Caja y turno» (C-Menus). El candado marca lo que pide PIN (RN-21).
   const gruposCaja = $derived<GrupoMenuCaja[]>([
     {
-      titulo: 'Plata del cajón',
+      titulo: 'Movimientos',
       items: [
-        { id: 'retiro', texto: 'Retiro', tecla: teclaMapa('retiro', 'R'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('retiro') },
-        { id: 'ingreso', texto: 'Ingreso', tecla: teclaMapa('ingreso_valores', 'Alt+I'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('ingreso') },
-        { id: 'pago-proveedor', texto: 'Pago a proveedor', tecla: teclaMapa('pago_proveedores', 'Y'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('pago_proveedor') },
-        { id: 'abrir-cajon', texto: 'Abrir cajón', candado: true, tecla: teclaMapa('abrir_cajon', 'G'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCajon() },
+        { id: 'retiro', texto: 'Retiro de efectivo', icono: 'menos', tecla: teclaMapa('retiro', 'R'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('retiro') },
+        { id: 'ingreso', texto: 'Ingreso de efectivo', icono: 'mas', tecla: teclaMapa('ingreso_valores', 'Alt+I'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('ingreso') },
+        { id: 'pago-proveedor', texto: 'Pago a proveedor', icono: 'transferencia', tecla: teclaMapa('pago_proveedores', 'Y'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('pago_proveedor') },
+        { id: 'abrir-cajon', texto: 'Abrir el cajón', icono: 'cajon', candado: true, tecla: teclaMapa('abrir_cajon', 'G'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCajon() },
       ],
     },
     {
-      titulo: 'Ventas',
+      titulo: 'Cierres',
       items: [
-        { id: 'consultar-ventas', texto: 'Consultar ventas', tecla: teclaConsultarVentas, deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalConsultarVentas() },
-        { id: 'reimprimir-ultimo', texto: 'Reimprimir el último ticket', tecla: teclaMapa('reimprimir_ultimo', 'Alt+P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
-        ...(fiadoHabilitado
-          ? [{ id: 'cobro-cuenta', texto: 'Cobrar una deuda', tecla: teclaCobroCC, deshabilitado: !conTurno, onElegir: () => void ops.abrirModalCobroCC() }]
-          : []),
-        { id: 'consultor', texto: 'Consultar precio', tecla: teclaMapa('consultar_precio', 'V'), onElegir: () => ops.abrirConsultor() },
-        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => irA(hrefGestion('etiquetas')) },
-        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
-      ],
-    },
-    {
-      titulo: 'Turno',
-      items: [
-        {
-          id: 'fondo-fijo',
-          texto: 'Fondo fijo',
-          tecla: teclaMapa('fondo_fijo', 'F'),
-          deshabilitado: !conOSinTurno,
-          // Con el turno abierto el backend no deja abrir otro: se avisa igual que su respuesta.
-          onElegir: () => (conTurno ? (modales.avisoCaja = 'Ya hay un turno abierto.') : ops.abrirModalFondo()),
-        },
-        { id: 'declaracion', texto: 'Contar el efectivo', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
-        { id: 'cierre-x', texto: 'Cómo va el turno', subtexto: 'sin cerrar', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
+        { id: 'declaracion', texto: 'Contar la caja', icono: 'efectivo', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
+        { id: 'cierre-x', texto: 'Cómo va el turno (Cierre X)', icono: 'fiado', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
         {
           id: 'cierre-z',
-          texto: 'Cerrar el turno',
-          subtexto: 'contás y cerrás',
+          texto: 'Cerrar el turno (Cierre Z)',
+          icono: 'candado',
           tecla: teclaMapa('cierre_z', 'Z'),
           deshabilitado: !conTurno,
           onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
         },
-        { id: 'reimprimir-cierres', texto: 'Cierres anteriores', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
-        // T-PC4-08: sin tecla; con y sin turno (la nota se deja al cerrar). La cuenta es el total de pendientes.
-        { id: 'notas', texto: 'Notas', nota: pendientesMenu(notasTurno.estado.pendientes.length) || undefined, onElegir: () => modales.abrirNotas() },
+        { id: 'reimprimir-cierres', texto: 'Reimprimir cierres', icono: 'impresora', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
+      ],
+    },
+    {
+      titulo: '',
+      items: [
+        { id: 'avisos-salud', texto: 'Cómo está el sistema', icono: 'info', onElegir: () => modales.abrirAvisosSalud() },
+        { id: 'cambiar-usuario', texto: 'Cambiar de usuario', icono: 'usuario', tecla: teclaOperadorTexto, onElegir: () => modales.abrirOperador() },
+        ...(operador.operador?.rol === 'DUENO' && operador.operador.duenoVerificado
+          ? [{ id: 'salir-dueno', texto: 'Salir del modo Dueño', icono: 'candado' as const, onElegir: () => void salirOperador() }]
+          : []),
       ],
     },
   ])
-  // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
-  // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
-  const filasTeclas = $derived([
-    { tecla: teclaMapa('retiro', 'R'), accion: 'Retiro' },
-    { tecla: teclaMapa('ingreso_valores', 'Alt+I'), accion: 'Ingreso' },
-    { tecla: teclaMapa('pago_proveedores', 'Y'), accion: 'Pago a proveedor' },
-    { tecla: teclaMapa('cierre_x', 'X'), accion: 'Cómo va el turno' },
-    { tecla: teclaMapa('cierre_z', 'Z'), accion: 'Cerrar el turno' },
-    { tecla: teclaMapa('declaracion_caja', 'F2'), accion: 'Contar el efectivo' },
-    { tecla: teclaMapa('abrir_cajon', 'G'), accion: 'Abrir cajón' },
-    { tecla: teclaMapa('reimprimir_ultimo', 'Alt+P'), accion: 'Imprimir el último ticket' },
-    { tecla: teclaMapa('consultar_precio', 'V'), accion: 'Consultar precio' },
-    { tecla: teclaCobroCC, accion: 'Cobrar una deuda' },
-    { tecla: teclaConsultarVentas, accion: 'Consultar ventas' },
-    { tecla: teclaMapa('cancelar_ticket', 'F11'), accion: 'Cancelar ticket' },
-    { tecla: teclaMapa('recargo', 'E'), accion: 'Recargo' },
-    { tecla: teclaMapa('descuento', 'D'), accion: 'Descuento' },
-    { tecla: teclaEspera, accion: 'Ver en espera' },
+  // Aviso de teclas con Alt (C-Venta-con-Alt): las que no tienen un botón a la vista.
+  const teclasAlt = $derived([
+    { teclas: [teclaMapa('buscar_articulo', 'A')], accion: 'buscar por código' },
+    { teclas: [teclaBorrar], accion: 'quitar uno' },
+    { teclas: ['↑', '↓'], accion: 'renglón' },
+    { teclas: [teclaEsperaF3], accion: 'mandar a espera' },
+    { teclas: [teclaMapa('cancelar_ticket', 'F11')], accion: 'cancelar' },
+    { teclas: [teclaMapa('abrir_cajon', 'G')], accion: 'cajón' },
   ])
 
-  function alTeclear(ev: KeyboardEvent): void {
-    const accion = accionCaja(ev, {
+  function accionDe(ev: KeyboardEvent): ReturnType<typeof accionCaja> {
+    return accionCaja(ev, {
       turno: turno.estado.carga,
       modalAbierto: modales.abierto,
       enviando: enviandoModal,
@@ -911,11 +1166,15 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       busqueda: busquedaAbierta,
       ayudaAbierta: modales.ayudaAbierta,
       esperaAbierta,
+      esperaSena: espera.estado.editando !== null,
+      esperaPregunta: descarteEspera.pendiente !== null,
+      consultorAbierto: modales.consultorAbierto,
       clienteAbierto: modales.clienteAbierto,
       cobroCCAbierto: modales.cobroCCAbierto,
       cobroAbierto: cobro.abierto,
       cobroPaso: cobro.paso,
       esperandoQR: esperaQR !== null,
+      puedeAtenderAOtro: esperaQR !== null && puedeAtenderAOtro(esperaQR, cobro.restoTrasTramo(esperaQR), ticket.estado.venta?.pagosParciales ?? []),
       cancelarAbierto: modales.cancelarAbierto,
       ticketConItems: (ticket.estado.venta?.items.length ?? 0) > 0,
       pagoProveedorAbierto: modales.modalCaja === 'pago_proveedor',
@@ -925,10 +1184,43 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       qrHabilitado: cobro.qrHabilitado,
       tarjetaHabilitada: cobro.tarjetaHabilitada,
       cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
+      cobroFaltaCliente: modalCobroRef?.faltaCliente() ?? false,
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
       pinAbierto: ventanaPin.abierta,
     })
+  }
+
+  const tapada = (): boolean => modales.abierto || menusCaja.abiertos > 0 || ventanaPin.abierta
+  const esCampoTexto = (e: EventTarget | null): boolean => e instanceof HTMLElement && (e.matches('input, textarea, select') || e.isContentEditable)
+
+  // La F apretada antes de saber el turno (o las teclas) abre el fondo apenas se sabe que no hay turno.
+  const teclaEnEspera = crearTeclaEnEspera<KeyboardEvent>()
+  $effect(() => {
+    if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') return
+    untrack(() => {
+      const ev = teclaEnEspera.tomar()
+      if (ev === null || tapada()) return
+      if (accionDe(ev) === 'abrir_modal') despachar('abrir_modal', ev)
+    })
+  })
+
+  function alTeclear(ev: KeyboardEvent): void {
+    // La columna de cobros no es un modal: Esc la cierra si no hay otra cosa que Esc tenga que cerrar antes.
+    if (ev.key === 'Escape' && modales.cobrosRecibidosAbierto && !modales.abierto && !busquedaAbierta && !ventanaPin.abierta && menusCaja.abiertos === 0 && entrada.entradaCodigo === '') {
+      ev.preventDefault()
+      modales.cerrarCobrosRecibidos()
+      return
+    }
+    if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') {
+      if (tapada() || esCampoTexto(ev.target)) teclaEnEspera.descartar()
+      else teclaEnEspera.anotar(ev, esDeRafaga(ev))
+    }
+    if (esperaAbierta && teclasListaEspera.tragar(ev)) {
+      ev.preventDefault()
+      return
+    }
+    const accion = accionDe(ev)
     if (accion === 'ninguna') return
     ev.preventDefault()
     if (ops.operandoEspera && !modales.abierto) return
@@ -939,64 +1231,77 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
 <svelte:window
   onkeydown={alTeclear}
+  onpointerdowncapture={() => teclaEnEspera.descartar()}
   onkeydowncapture={(ev) => teclasVisibles.alPresionar(ev)}
   onkeyup={(ev) => teclasVisibles.alSoltar(ev)}
   onblur={() => teclasVisibles.alPerderFoco()}
 />
 
-<div class="caja aro-foco flex h-screen flex-col bg-fondo font-caja text-tinta {teclasVisibles.estado.visible ? 'con-teclas' : 'sin-teclas'}">
+<div class="flex h-full min-h-0 flex-col bg-fondo font-sans text-texto text-tinta {teclasVisibles.estado.visible ? 'con-teclas' : 'sin-teclas'}">
 
 <CajaCabecera
   nombre={sesion.dispositivo?.nombre ?? ''}
   {modo}
+  ventanaConCampo={modales.tipo === 'campo_codigo' || modales.tipo === 'consultor'}
+  enPausa={menusCaja.abiertos > 0}
+  cobrando={cobro.abierto || esperaQR !== null}
   conexion={conexion.estado}
   turno={turno.estado.carga === 'abierto' ? turno.estado.turno : null}
-  teclasFijas={teclasVisibles.estado.fijo}
-  teclasVisibles={teclasVisibles.estado.visible}
+  sinTurno={turno.estado.carga === 'sin_turno'}
+  teclaAyuda={teclaAyuda || 'H'}
   {gruposCaja}
-  onIrAGestion={() => irA(hashEntradaGestion(operador.estado.rol))}
   operador={operador.operador}
-  teclaOperador={teclaOperadorTexto}
-  notas={vistaNotas === 'boton' ? notasBanda.length : 0}
+  notas={notasTurno.estado.pendientes.length}
   onAbrirNotas={() => modales.abrirNotas()}
-  onCambiarOperador={() => modales.abrirOperador()}
-  onSalirOperador={salirOperador}
-  onAlternarTeclas={() => teclasVisibles.alternar()}
+  onAbrirAyuda={() => (modales.ayudaAbierta = true)}
   onMenuCerrado={enfocarCampo}
 />
 
-{#if teclasVisibles.estado.visible}
-  <PanelTeclas filas={filasTeclas} />
-{/if}
-
-<section
-  class="mx-auto flex min-h-0 w-full flex-1 flex-col px-[1em] {turno.estado.carga === 'abierto'
-    ? 'overflow-hidden py-[1em]'
-    : 'max-w-4xl overflow-y-auto pt-4 pb-10'}"
->
   {#if teclado.estado.carga === 'error'}
-    <div class="mt-4 flex items-center justify-between gap-3 rounded-lg bg-error-fondo px-4 py-3 text-error-texto" role="alert">
-      <span class="text-lg font-medium">{teclado.estado.error}</span>
-      <button type="button" class="rounded-lg px-3 py-2 underline" tabindex="-1" onclick={() => void teclado.cargar()}>Reintentar</button>
+    <div class="mx-3 mt-3 flex shrink-0 flex-col">
+      <Aviso tipo="error" rol="alert" titulo={teclado.estado.error ?? ''}>
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={() => void teclado.cargar()}>Reintentar</Boton>{/snippet}
+      </Aviso>
     </div>
   {/if}
 
-  <!-- Con el turno abierto el aviso va dentro de la columna del ticket, bajo el campo (lienzo, T-DIS-05). -->
-  {#snippet avisos(sinMargen: boolean)}
+  {#snippet avisos()}
     <CajaAvisos
-      {sinMargen}
       modalAbierto={modales.abierto}
       codigoInexistente={ticket.estado.codigoInexistente}
       avisosImpresora={impresora.estado.avisos}
       qrPagados={cobroQR.estado.pagados}
       qrSinVenta={cobroQR.estado.sinVenta}
       qrNoCobrado={cobro.noCobradoQR}
+      avisosTicket={turno.estado.carga === 'abierto' ? avisosTicket : []}
+      ocupaOtroTicket={(t) => ocupaOtroTicket(t.ventaId)}
+      ticketDeshabilitado={modales.abierto || ops.operandoEspera}
+      onRetomarTicket={(cobroId, t) => void retomarYCobrar(cobroId, t.ventaId)}
+      onCerrarTicket={(cobroId) => {
+        cobrosRecibidos.cerrarAvisoTicket(cobroId)
+        enfocarCampo()
+      }}
+      avisosCuenta={turno.estado.carga === 'abierto' ? esperasCuenta.avisos : []}
+      onAbrirCuenta={(id) => void ops.abrirModalCobroCC(id)}
+      onCerrarCuenta={(id) => { esperasCuenta.cerrar(id); enfocarCampo() }}
+      avisosCuentaQR={turno.estado.carga === 'abierto' ? cobrosCuenta.avisos : []}
+      {resolviendoCuentaQR}
+      onResolverCuentaQR={(c, d) => void resolverPagoTardio(c, d)}
+      onEntendidoCuentaQR={(c) => void entenderCobroCuenta(c)}
+      avisosCuotas={cobroQR.estado.avisosCuotas}
+      ventaAbiertaId={ticket.estado.venta?.id ?? null}
+      onVerVentaCuotas={(id) => void verVentaDeAviso(id)}
+      onCerrarCuotas={(id) => { void cobro.entenderPagoQR(id); enfocarCampo() }}
       {resumenTope}
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
       avisoCaja={avisoActivo}
+      avisoBueno={modales.avisoBueno}
       sinPermiso={operador.estado.sinPermiso}
       nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
+      convieneRetiro={avisoRetiro.visible && conTurno && operador.duenoVerificado && !cobroOcupado}
+      onHacerRetiro={() => modales.abrirModalCaja('retiro')}
+      onCerrarRetiro={() => { avisoRetiro.cerrar(); enfocarCampo() }}
       avisosSalud={saludCaja.avisos}
       onVerAvisosSalud={() => modales.abrirAvisosSalud()}
       onCerrarSalud={() => { saludCaja.descartar(); enfocarCampo() }}
@@ -1004,8 +1309,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onVerNotas={() => modales.abrirNotas()}
       onCerrarNota={() => notasTurno.cerrarBanda()}
       onCerrarErrorNota={() => notasTurno.limpiarErrorMarcar()}
-      onCambiarOperador={() => modales.abrirOperador()}
       onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
+      onCambiarOperador={() => modales.abrirOperador()}
       onCrearProducto={entrada.abrirModalRapido}
       onDescartarCodigo={entrada.limpiarTodoEntrada}
       onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
@@ -1013,84 +1318,106 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onCerrarNoCobrado={() => (cobro.noCobradoQR = null)}
       onCerrarAvisoCaja={cerrarAvisoActivo}
     />
+    {#if devolucionesSinResolver.length > 0 && !cobro.abierto}
+      <Aviso tipo="atencion" rol="alert" testid="aviso-devoluciones-pendientes" class="mx-3 mb-2 shrink-0" titulo={textoDevoluciones}>
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={modales.abrirDevolucionesPartes}>Ver</Boton>{/snippet}
+      </Aviso>
+    {/if}
   {/snippet}
-  {#if turno.estado.carga !== 'abierto'}{@render avisos(false)}{/if}
 
-  {#if turno.estado.carga === 'abierto' && turno.estado.turno}
-    {@const venta = ticket.estado.venta}
+  {#if turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno'}
+    {@const abierta = turno.estado.carga === 'abierto'}
+    {@const venta = abierta ? ticket.estado.venta : null}
     {@const items = venta?.items ?? []}
 
-    <div class="grid min-h-0 flex-1 grid-cols-1 gap-[1em] md:grid-cols-[minmax(0,1fr)_34.25em]">
-      <CajaColumnaProductos
-        datos={panel.estado.panel}
-        mapa={teclado.estado.mapa}
-        cargando={panel.estado.cargando}
-        error={panel.estado.error}
-        pestanaActiva={panel.estado.pestanaActiva}
-        enviando={ticket.estado.enviando}
-        onSeleccionarPestana={(idx) => {
-          panel.seleccionarPestana(idx)
-          enfocarCampo()
-        }}
-        onElegirProducto={entrada.alElegirProductoPanel}
-        onReintentar={() => void panel.cargar()}
-        mostrarCobros={tieneCobrosMonitoreados}
-        {cobrosPendientes}
-        cobrosResaltados={cobrosRecibidos.estado.resaltados.length}
-        cobrosDeshabilitado={modales.abierto}
-        onAbrirCobros={modales.abrirCobrosRecibidos}
-      >
-        {#snippet cabecera()}
-        <!-- Fila del campo y «Buscar»: la búsqueda se superpone a la celda del campo (PanelBusqueda). -->
-        <div class="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[0.5em]">
-          <label class="sr-only" for="campo-codigo">Código</label>
-          <div
-            class="relative col-start-1 row-start-1 flex min-h-[4em] min-w-0 items-center gap-[0.75em] rounded-[12px] border-[2.5px] bg-superficie px-[1em] {busquedaAbierta
-              ? 'invisible'
-              : ''} {ticket.estado.codigoInexistente !== null
-              ? 'border-aviso-borde shadow-[0_0_0_4px_var(--color-aviso-halo)]'
-              : 'border-foco shadow-[0_0_0_4px_var(--color-foco-halo)]'}"
-            data-testid="campo-codigo-caja"
-            data-error={ticket.estado.codigoInexistente !== null ? 'true' : 'false'}
-          >
-            <span class="text-[0.8em] font-bold uppercase tracking-[0.05em] text-tinta-2" aria-hidden="true">Código</span>
-            <div class="relative min-w-0 flex-1">
-              {#if ticket.estado.multiplicador > 1}
-                <span
-                  class="absolute top-1/2 left-[0.5em] z-10 -translate-y-1/2 rounded-[8px] bg-tinta px-[0.6em] py-[0.15em] text-[1.25em] font-bold text-white"
-                  data-testid="multiplicador-activo"
-                >
-                  {ticket.estado.multiplicador}×
-                </span>
-              {/if}
-              <input
-                id="campo-codigo"
-                bind:this={campoCodigo}
-                value={entrada.entradaCodigo}
-                onkeydown={entrada.alTeclearCodigo}
-                oninput={entrada.alEditarCodigo}
-                class="sin-aro h-[2.4em] w-full min-w-0 border-0 bg-transparent text-[1.5em] outline-none placeholder:text-tinta-3 focus:outline-none {ticket.estado.multiplicador > 1 ? 'pl-[2.6em]' : ''}"
-                type="text"
-                inputmode="decimal"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder={ticket.estado.codigoInexistente !== null ? `No existe el código ${ticket.estado.codigoInexistente}` : 'Escaneá o escribí un código'}
-              />
-            </div>
+    <div class="flex min-h-0 flex-1 gap-3 p-3">
+      <section aria-label="Ticket" class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie">
+        <!-- Grilla de código y ticket: la búsqueda se superpone a las dos (PanelBusqueda). -->
+        <div class="relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)]">
+          <div class="col-start-1 row-start-1 min-w-0 border-b border-linea py-2.5 pr-2 pl-3">
+            {#if abierta}
+              <label class="sr-only" for="campo-codigo">Código</label>
+              <div
+                class="flex h-10 min-w-0 items-center gap-2 rounded-control border-2 bg-superficie px-2.5 {busquedaAbierta ? 'invisible' : ''} {ticket.estado.codigoInexistente !== null
+                  ? 'border-error-contorno'
+                  : 'border-azul'}"
+                data-testid="campo-codigo-caja"
+                data-error={ticket.estado.codigoInexistente !== null ? 'true' : 'false'}
+              >
+                <Icono nombre="codigo" tamano={18} class="text-azul" />
+                {#if ticket.estado.multiplicador > 1}
+                  <span class="sobre-azul shrink-0 rounded-etiqueta bg-azul px-1.5 text-panel font-extrabold text-white" data-testid="multiplicador-activo">
+                    {ticket.estado.multiplicador}×
+                  </span>
+                {/if}
+                <input
+                  id="campo-codigo"
+                  bind:this={campoCodigo}
+                  value={entrada.entradaCodigo}
+                  onkeydown={entrada.alTeclearCodigo}
+                  oninput={entrada.alEditarCodigo}
+                  class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-panel font-semibold outline-none placeholder:font-medium placeholder:text-tinta-suave focus:outline-none"
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Escaneá o escribí un código"
+                />
+              </div>
+            {:else}
+              <div class="flex h-10 items-center gap-2 rounded-control border border-borde-control bg-fondo px-3 text-panel text-tinta-suave" data-testid="campo-codigo-cerrado">
+                <Icono nombre="codigo" tamano={18} />Abrí la caja para escanear
+              </div>
+            {/if}
           </div>
-          <button
-            type="button"
-            class="col-start-2 row-start-1 flex min-h-[4em] shrink-0 items-center gap-[0.5em] rounded-[12px] border border-borde bg-superficie px-[1.1em] font-semibold text-tinta {busquedaAbierta ? '' : 'hover:bg-superficie-2'} disabled:cursor-not-allowed disabled:opacity-40"
-            data-testid="boton-buscar-nombre"
-            tabindex="-1"
-            disabled={modales.abierto || ops.operandoEspera}
-            onmousedown={(ev) => ev.preventDefault()}
-            onclick={busq.abrirBusquedaPorNombre}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
-            <span>Buscar</span>
-            <kbd>{teclaMapa('buscar_articulo', 'A')}</kbd>
-          </button>
+          <div class="col-start-2 row-start-1 flex items-center gap-2 border-b border-linea py-2.5 pr-3">
+            <Boton tamano="codigo" sinFoco icono="buscar" atajo={teclaMapa('buscar_nombre', 'M')} data-testid="boton-buscar-nombre" disabled={!(abierta || turno.estado.carga === 'sin_turno') || modales.abierto || ops.operandoEspera} onclick={busq.abrirBusquedaPorNombre}>Buscar</Boton>
+            <Boton tamano="codigo" sinFoco icono="precio" atajo={teclaMapa('consultar_precio', 'V')} data-testid="boton-consultar-precio" disabled={modales.abierto} onclick={() => ops.abrirConsultor()}>Consultar precio</Boton>
+          </div>
+
+          <div class="col-span-2 col-start-1 row-start-2 flex min-h-0 flex-col">
+            {#snippet cajaCerrada()}
+              <CajaSinTurno
+                onAbrirTurno={ops.abrirModalFondo}
+                notasPendientes={notasTurno.estado.pendientes.length}
+                textoNota={notasTurno.estado.pendientes[0]?.texto ?? null}
+                facturasPendientes={facturacionPendiente.alertas}
+                cobrosSinVenta={tieneCobrosMonitoreados ? cobrosPendientes : 0}
+                pagos={operador.estado.rol === 'DUENO' ? pagosAvisos.avisos : []}
+                teclaAbrir={teclaMapa('fondo_fijo', 'F')}
+                onAbrirNotas={() => modales.abrirNotas()}
+                onAbrirCobros={modales.abrirCobrosRecibidos}
+              />
+            {/snippet}
+            <CajaTicket
+              {items}
+              {venta}
+              cuerpo={abierta ? undefined : cajaCerrada}
+              seleccionadoId={ticket.estado.seleccionManual ? ticket.estado.itemSeleccionadoId : null}
+              enviando={ticket.estado.enviando}
+              {teclaBorrar}
+              teclaReimprimir={teclaMapa('reimprimir_ultimo', 'Alt+P')}
+              {rubroDe}
+              onSeleccionarItem={(id) => {
+                ticket.seleccionarItem(id)
+                enfocarCampo()
+              }}
+              onQuitarItem={(id) => void quitarFila(id)}
+              onSumarItem={(id) => {
+                if (modales.abierto || ops.operandoEspera) return
+                void ticket.sumarItem(id).then(() => enfocarCampo())
+              }}
+              onRestarItem={(id) => {
+                // Igual que Supr: una unidad menos y, con una sola, quita la fila (D6).
+                if (modales.abierto || ops.operandoEspera) return
+                ticket.seleccionarItem(id)
+                void suprimirUno().then(() => enfocarCampo())
+              }}
+              onReimprimir={() => void impresora.reimprimirUltimo()}
+              onVerVenta={() => modales.abrirModalConsultarVentas()}
+              ultimaVenta={abierta ? modales.ultimaVentaAviso : null}
+            />
+          </div>
 
           {#if busquedaAbierta}
             <PanelBusqueda
@@ -1100,124 +1427,141 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
               onElegir={(i) => void busq.elegirResultadoPorIndice(i)}
               {verStock}
               onAlternarStock={alternarStock}
+              teclaStock={teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'stock_articulo') : null}
+              onCerrar={() => busq.cerrarBusqueda()}
+              productosEnTicket={items.filter((i) => i.tipo !== 'AJUSTE').length}
+              soloLectura={!abierta}
             />
           {/if}
         </div>
 
         {#if ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso}
-          <AvisoGestion tono="error" texto={ticket.estado.error} testid="aviso-ticket-error" />
+          <div class="mx-3 mb-2.5 flex shrink-0 flex-col">
+            <Aviso tipo="error" rol="alert" testid="aviso-ticket-error" titulo={ticket.estado.error} />
+          </div>
         {/if}
-
-        {@render avisos(true)}
-        {/snippet}
-      </CajaColumnaProductos>
-
-      <div class="flex min-h-0 min-w-0 flex-col">
-        <div class="flex min-h-0 flex-1 flex-col">
-          <CajaTicket
-            {items}
-            {venta}
-            seleccionadoId={ticket.estado.seleccionManual ? ticket.estado.itemSeleccionadoId : null}
-            enviando={ticket.estado.enviando}
-            {teclaCliente}
-            {teclaBorrar}
-            {vencidoCliente}
-            onCambiarCliente={ops.abrirModalCliente}
-            onSeleccionarItem={(id) => {
-              ticket.seleccionarItem(id)
-              enfocarCampo()
-            }}
-            onQuitarItem={(id) => void quitarFila(id)}
-            onSumarItem={(id) => {
-              if (modales.abierto || ops.operandoEspera) return
-              void ticket.sumarItem(id).then(() => enfocarCampo())
-            }}
-            onRestarItem={(id) => {
-              // Igual que Supr: una unidad menos y, con una sola, quita la fila (D6).
-              if (modales.abierto || ops.operandoEspera) return
-              ticket.seleccionarItem(id)
-              void ticket.suprimirSeleccionado().then(() => enfocarCampo())
-            }}
-            ultimaVenta={modales.ultimaVentaAviso}
-          >
-            {#snippet cruzada()}
-              {#if tarjetaCruzada !== null}
-                <TarjetaCruzada texto={tarjetaCruzada.texto} motivo={tarjetaCruzada.motivo} bloqueada={cruzadaBloqueada} onAgregar={() => void agregarCruzada()} onCerrar={cerrarCruzada} />
-              {/if}
-            {/snippet}
-          </CajaTicket>
-        </div>
+        {#if ticket.estado.venta?.nota}
+          <!-- N3: la nota de la venta se ve acá y sale impresa al pie. -->
+          <p class="mx-3 mb-2 flex shrink-0 items-center gap-2 text-control text-tinta-suave" data-testid="ticket-nota">
+            <Icono nombre="nota" tamano={16} /><span class="min-w-0 truncate"><b class="text-tinta">Nota:</b> {ticket.estado.venta.nota}</span>
+          </p>
+        {/if}
+        {@render avisos()}
+        {#if quitado !== null}
+          <div class="mx-3 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-control border border-borde-control bg-fondo px-2.5 py-2 text-control" role="status" data-testid="aviso-quitado">
+            <Icono nombre="cerrar" tamano={16} />
+            <span class="min-w-0 flex-1"><b>{quitado.texto}</b> <span class="text-tinta-suave">Se puede deshacer hasta el próximo producto.</span></span>
+            <Boton tamano="chico" sinFoco data-testid="deshacer-quitado" onclick={() => void deshacerQuitado()}>Deshacer</Boton>
+          </div>
+        {/if}
+        {#if descarteEspera.descartado !== null}
+          <!-- C-En-espera: lo descartado se puede deshacer hasta el próximo producto. -->
+          <div class="mx-3 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-control border border-borde-control bg-fondo px-2.5 py-2 text-control" role="status" data-testid="aviso-descartado">
+            <Icono nombre="cerrar" tamano={16} />
+            <span class="min-w-0 flex-1"><b>Descartaste el ticket de las {descarteEspera.descartado.hora} ({formatearPantalla(descarteEspera.descartado.totalCentavos)}).</b>
+              {#if descarteEspera.descartado.error}<span class="text-error">{descarteEspera.descartado.error}</span>{/if}</span>
+            <Boton tamano="chico" sinFoco data-testid="deshacer-descartado" onclick={() => void descarteEspera.deshacer().then(() => enfocarCampo())}>Deshacer</Boton>
+          </div>
+        {/if}
+        {#if teclasVisibles.estado.visible}
+          <PanelTeclas teclas={teclasAlt} />
+        {/if}
+        {#if abierta && tarjetaCruzada !== null}
+          <TarjetaCruzada texto={tarjetaCruzada.texto} motivo={tarjetaCruzada.motivo} bloqueada={cruzadaBloqueada} onAgregar={() => void agregarCruzada()} onCerrar={cerrarCruzada} />
+        {/if}
 
         <CajaAccionesTicket
           {venta}
           enviando={ticket.estado.enviando}
+          apagadas={!abierta}
           {fiadoHabilitado}
           cantidadEspera={espera.estado.cantidad}
+          {vencidoCliente}
           {teclaCliente}
-          {teclaFactura}
           teclaEspera={teclaEsperaF3}
           teclaVerEspera={teclaEspera}
-          onAlternarFactura={() => void ops.alternarFacturaTicket()}
+          teclaDescuento={teclaMapa('descuento', 'D')}
+          teclaRecargo={teclaMapa('recargo', 'E')}
           onAsignarCliente={ops.abrirModalCliente}
           onEspera={alPulsarEspera}
           onVerEspera={ops.abrirEspera}
           onAjuste={ops.abrirModalAjuste}
           onCancelarTicket={() => void ops.iniciarCancelacionTicket()}
           onSenaEnvase={ops.abrirModalSenaEnvase}
+          onNota={() => modales.abrirNotaTicket()}
+          onVerVentas={() => modales.abrirModalConsultarVentas()}
+          onReimprimirUltimo={() => void impresora.reimprimirUltimo()}
+          onCobrarCuenta={() => void ops.abrirModalCobroCC()}
           onMenuCerrado={enfocarCampo}
         />
 
-        <CajaCobrar {venta} enviando={ticket.estado.enviando} {teclaCobrar} onCobrar={() => void cobro.abrirModalCobro()} />
-      </div>
+        <CajaCobrar
+          {venta}
+          enviando={ticket.estado.enviando}
+          {teclaCobrar}
+          {teclaFactura}
+          onCobrar={() => void cobro.abrirModalCobro()}
+          onAlternarFactura={() => void ops.alternarFacturaTicket()}
+        />
+      </section>
+
+      {#if modales.cobrosRecibidosAbierto}
+        <VentanaCobrosRecibidos
+          bind:this={ventanaCobrosRef}
+          cobros={cobrosRecibidos.estado.cobros}
+          cuentas={cobrosRecibidos.estado.cuentas}
+          resaltados={cobrosNuevos}
+          pedidas={cobrosRecibidos.estado.pedidas}
+          onFacturaPedida={cobrosRecibidos.seguirFactura}
+          cargando={cobrosRecibidos.estado.cargando}
+          actualizando={cobrosRecibidos.estado.actualizando}
+          error={cobrosRecibidos.estado.error}
+          onActualizar={() => void cobrosRecibidos.actualizar()}
+          onRecargar={() => cobrosRecibidos.cargar()}
+          onPregunta={(abierta) => (modales.cobrosPreguntaAbierta = abierta)}
+          onVistos={cobrosRecibidos.marcarVistos}
+          onCerrar={modales.cerrarCobrosRecibidos}
+        />
+      {:else}
+        <CajaColumnaProductos
+          datos={panel.estado.panel}
+          mapa={teclado.estado.mapa}
+          cargando={panel.estado.cargando}
+          error={panel.estado.error}
+          pestanaActiva={panel.estado.pestanaActiva}
+          enviando={ticket.estado.enviando}
+          apagada={!abierta}
+          onSeleccionarPestana={(idx) => {
+            panel.seleccionarPestana(idx)
+            enfocarCampo()
+          }}
+          onElegirProducto={entrada.alElegirProductoPanel}
+          onReintentar={() => void panel.cargar()}
+          mostrarCobros={tieneCobrosMonitoreados}
+          cobrosNuevos={cobrosNuevos.length}
+          cobrosResaltados={cobrosRecibidos.estado.resaltados.length}
+          cobrosDeshabilitado={modales.abierto}
+          onAbrirCobros={modales.abrirCobrosRecibidos}
+        />
+      {/if}
     </div>
-  {:else if turno.estado.carga === 'sin_turno'}
-    <CajaSinTurno
-      mostrarCobros={tieneCobrosMonitoreados}
-      cobros={cobrosRecibidos.estado.cobros}
-      cuentas={cobrosRecibidos.estado.cuentas}
-      resaltados={cobrosRecibidos.estado.resaltados}
-      cargando={cobrosRecibidos.estado.cargando}
-      actualizando={cobrosRecibidos.estado.actualizando}
-      error={cobrosRecibidos.estado.error}
-      onAbrirTurno={ops.abrirModalFondo}
-      onActualizar={() => void cobrosRecibidos.actualizar()}
-      notasPendientes={notasTurno.estado.pendientes.length}
-      facturasPendientes={facturacionPendiente.alertas}
-      pagosPorVencer={operador.estado.rol === 'DUENO' ? pagosAvisos.cantidad : 0}
-      onAbrirNotas={() => modales.abrirNotas()}
-    />
   {:else if turno.estado.carga === 'error'}
-    <div class="mt-10 text-center">
-      <p class="text-xl text-error">No se pudo saber si la caja está abierta.</p>
-      <button type="button" class="mt-4 rounded-lg px-4 py-3 text-lg underline" tabindex="-1" onclick={() => void turno.cargar()}>
-        Reintentar (Enter)
-      </button>
+    <div class="flex flex-col items-center gap-3 p-6">
+      {@render avisos()}
+      <p class="m-0 text-pantalla font-extrabold">No se pudo saber si la caja está abierta.</p>
+      <Boton sinFoco atajo="Enter" onclick={() => void turno.cargar()}>Reintentar</Boton>
     </div>
   {:else}
-    <p class="mt-10 text-center text-lg text-tinta-2">Cargando…</p>
+    <p class="mt-10 text-center text-panel text-tinta-suave" role="status">{cargaDemorada ? 'Cargando la caja…' : 'Cargando…'}</p>
   {/if}
 
-  <!-- El lienzo no dibuja la fila «H Ayuda · Pruebas»: la ayuda está en «Caja y cierres» y las pruebas en Gestión. -->
   {#if teclaAyuda}<p class="sr-only" data-testid="pie-caja">{teclaAyuda} Ayuda</p>{/if}
-</section>
 </div>
 
-{#if modales.cobrosRecibidosAbierto}
-  <VentanaCobrosRecibidos
-    bind:this={ventanaCobrosRef}
-    cobros={cobrosRecibidos.estado.cobros}
-    cuentas={cobrosRecibidos.estado.cuentas}
-    resaltados={cobrosRecibidos.estado.resaltados}
-    pedidas={cobrosRecibidos.estado.pedidas}
-    onFacturaPedida={cobrosRecibidos.seguirFactura}
-    cargando={cobrosRecibidos.estado.cargando}
-    actualizando={cobrosRecibidos.estado.actualizando}
-    error={cobrosRecibidos.estado.error}
-    onActualizar={() => void cobrosRecibidos.actualizar()}
-    onRecargar={() => cobrosRecibidos.cargar()}
-    onCerrar={modales.cerrarCobrosRecibidos}
-  />
+{#if modales.notaTicketAbierta}
+  <VentanaNotaTicket bind:this={notaTicketRef} notaActual={ticket.estado.venta?.nota ?? ''} onGuardar={guardarNotaTicket} onCerrar={() => modales.cerrarNotaTicket()} />
 {/if}
+
 
 {#if modales.fondoAbierto}
   <ModalFondoFijo
@@ -1227,6 +1571,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onConfirmar={() => void ops.confirmarFondo()}
     onCancelar={ops.cerrarModalFondo}
     onEditar={() => (ops.errorFondo = null)}
+    onVerNotas={() => {
+      ops.cerrarModalFondo()
+      modales.abrirNotas()
+    }}
   />
 {/if}
 
@@ -1285,9 +1633,11 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cargando={ops.consultorCargando}
     respuesta={ops.consultorRespuesta}
     puedeAgregar={conTurno}
-    onAgregar={(cod) => {
+    onAgregar={(cod, ficha) => {
       ops.cerrarConsultor()
-      void ticket.escanear(cod, 'teclado')
+      // Un pesable abre el recuadro de peso, como desde los rápidos.
+      if (ficha.tipo === 'PESABLE') entrada.alElegirProductoPanel({ ...ficha, activo: true, posicion: 0, categoriaId: 0, fotoUrl: null })
+      else void ticket.escanear(cod, 'teclado')
     }}
     onCerrar={ops.cerrarConsultor}
   />
@@ -1296,18 +1646,23 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 {#if esperaAbierta}
   <ModalEspera
     tickets={espera.estado.tickets}
+    actual={ticketConProductos()}
+    enActual={espera.enActual}
     seleccion={espera.estado.seleccion}
+    editando={espera.estado.editando}
+    senaActual={espera.senaActual}
+    textoFila={espera.estado.textoFila}
+    listaCargada={espera.estado.listaCargada}
     cargando={espera.estado.cargando}
     enviando={espera.estado.enviando || ops.operandoEspera}
     error={espera.estado.error}
-    hayTicketActual={(ticket.estado.venta?.items.length ?? 0) > 0}
-    onGuardarActual={() =>
-      // Guarda el ticket en curso (como F3) y deja el modal abierto con la lista al día (T-DIS-04, integración).
-      void ops.pausarTicket().then(() => (espera.estado.abierto ? espera.cargar() : undefined))}
     onReintentar={() => void espera.cargar()}
     onSeleccionar={(i) => espera.seleccionar(i)}
+    onSeleccionarActual={espera.seleccionarActual}
+    onEditarSena={espera.editarSena}
+    onEscribirSena={espera.escribirSena}
     onRetomar={(id) => void ops.retomarTicket(id)}
-    onConfirmar={() => void ops.retomarTicket()}
+    onConfirmar={() => void ops.confirmarEspera()}
     onCerrar={ops.cerrarEspera}
   />
 {/if}
@@ -1327,7 +1682,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <ModalCobroCC
     bind:this={modalCobroCCRef}
     cuentas={cobro.cuentas}
-    clientePreseleccionadoId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    clientePreseleccionadoId={modales.cobroCCEspera ?? ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    conEspera={modales.cobroCCEspera !== null}
+    clientePreseleccionadoNombre={ticket.estado.venta?.cliente?.nombre ?? null}
     onCobrado={ops.alCobrarCC}
     onEnviandoChange={(v) => (modales.operandoCobroCC = v)}
     onCerrar={ops.cerrarModalCobroCC}
@@ -1354,6 +1711,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onCampoTextoChange={(v) => (cobro.enCampoTexto = v)}
     onConfirmarCobro={cobro.alConfirmarCobro}
     onCancelar={cobro.cerrarModalCobro}
+    onPartesDevueltas={() => cobro.leerCobroQR()}
     onLimpiarError={() => ticket.limpiarError()}
     qrIntegrado={cobro.qrIntegrado}
     pointIntegrado={cobro.pointIntegrado}
@@ -1361,6 +1719,11 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     manualTransferencia={cobro.manualTransferencia}
     manualPoint={cobro.manualPoint}
     cargarAptitud={cargarAptitud}
+    articulos={ticket.estado.venta.unidades ?? null}
+    onFacturar={() => void ops.alternarFacturaTicket()}
+    medioInicial={cobro.medioInicial}
+    cuentaMedioInicial={cobro.cuentaInicial}
+    debeDesde={debeDesdeCliente}
     onPedirQR={cobro.pedirQR}
     onPedirTransferencia={cobro.pedirTransferencia}
     onPedirPoint={cobro.pedirPoint}
@@ -1378,7 +1741,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
     onConfirmar={(id) => void cobro.confirmarTransferencia(id)}
-    onOtroMedio={() => void cobro.abrirModalCobro()}
+    onOtroMedio={(m) => void cobro.abrirModalCobro(m)}
+    onAtenderAOtro={() => void ops.atenderAOtro()}
+    teclaAtender={teclaEsperaF3}
+    avisa={cobrosRecibidos.avisaCuenta(esperaQR.cuentaCobroId)}
   />
 {:else if esperaQR && esperaQR.medio === 'POINT' && botonesDe(esperaQR).length > 0}
   <EsperaPoint
@@ -1391,7 +1757,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     enviando={cobro.operandoQR}
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
-    onOtroMedio={() => void cobro.abrirModalCobro()}
+    onOtroMedio={(m) => void cobro.abrirModalCobro(m)}
   />
 {:else if esperaQR && botonesDe(esperaQR).length > 0}
   <EsperaQR
@@ -1403,14 +1769,14 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     enviando={cobro.operandoQR}
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
-    onOtroMedio={() => void cobro.abrirModalCobro()}
+    onOtroMedio={(m) => void cobro.abrirModalCobro(m)}
   />
 {/if}
 
 {#if modales.cancelarAbierto}
   <ModalCancelarTicket
     bind:this={modalCancelarRef}
-    articulos={resumenArticulos(ticket.estado.venta?.items ?? []).articulos}
+    articulos={ticket.estado.venta?.unidades ?? resumenArticulos(ticket.estado.venta?.items ?? []).articulos}
     totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
@@ -1454,10 +1820,20 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       bind:this={modalCajaRef}
       modo={modales.modalCaja}
       onCerrado={ops.alCerrarZ}
+      onVerTickets={() => {
+        modales.cerrarModalCaja()
+        ops.abrirEspera()
+      }}
+      onVerCuenta={(id) => {
+        modales.cerrarModalCaja()
+        void ops.abrirModalCobroCC(id)
+      }}
       onEnviandoChange={(v) => (modales.operandoCaja = v)}
       onCerrar={modales.cerrarModalCaja}
     />
   {/key}
+{:else if modales.modalCaja === 'cierre_bloqueado'}
+  <ModalCierreBloqueado bind:this={modalCajaRef} onCerrar={modales.cerrarModalCaja} />
 {:else if modales.modalCaja === 'cierre_x'}
   <ModalCierreX bind:this={modalCajaRef} onImpreso={() => (modales.modalCaja = null)} onEnviandoChange={(v) => (modales.operandoCaja = v)} onCerrar={modales.cerrarModalCaja} />
 {:else if modales.modalCaja === 'reimprimir_cierre'}
@@ -1522,6 +1898,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
 {#if modales.notasAbierto}
   <ModalNotas bind:this={modalNotasRef} onCerrar={modales.cerrarNotas} />
+{/if}
+
+{#if modales.devolucionesPartesAbierto}
+  <ModalDevolucionesPartes cliente={clienteDevolucionPartes} lista={devolucionesSinResolver} onCambio={(l) => (devolucionesSinResolver = l)} onCerrar={modales.cerrarDevolucionesPartes} />
 {/if}
 
 {#if modales.avisosSaludAbierto}

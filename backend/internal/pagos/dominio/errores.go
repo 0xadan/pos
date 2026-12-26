@@ -65,9 +65,11 @@ var (
 	ErrTerminalRechazada      = &Error{CodigoDatosInvalidos, "La terminal rechazó el cobro con tarjeta."}
 	ErrCobroVinculado         = &Error{CodigoDatosInvalidos, "Ese cobro ya está ligado a una venta o a un cobro de deuda."}
 	ErrCobroSinRubro          = &Error{CodigoDatosInvalidos, "Elegí el rubro de la cuenta antes de facturar."}
+	ErrFacturarSinVerCobros   = &Error{CodigoDatosInvalidos, "Para facturarlos solos, prendé también «Ver los cobros que entran sin venta»."}
 	ErrRubroNoHabilitado      = &Error{CodigoDatosInvalidos, "Ese rubro no está habilitado para el CUIT de la cuenta."}
 	ErrCobroSobreTope         = &Error{CodigoDatosInvalidos, "Este monto pide los datos del cliente: no se puede facturar a Consumidor Final desde acá."}
 	ErrCobroEstado            = &Error{CodigoDatosInvalidos, "Ese cobro no se puede facturar en su estado actual."}
+	ErrCobroDevuelto          = &Error{"cobro_devuelto", "Mercado Pago devolvió toda la plata de este cobro. No se factura."}
 	ErrCobroYaAnotado         = &Error{"pago_anotado", "Puede ser un pago que ya anotaste a mano. Si lo facturás, la misma plata puede quedar con dos facturas."}
 	ErrTerminalOcupada        = &Error{"terminal_ocupada", "La terminal Point ya tiene otro cobro en curso."}
 )
@@ -96,3 +98,11 @@ func (l *LimiteMP) Error() string { return ErrMPLimite.Error() }
 
 // Unwrap hace que errors.Is(l, ErrMPLimite) sea verdadero.
 func (l *LimiteMP) Unwrap() error { return ErrMPLimite }
+
+// ClaveDeOtroCuit rechaza una clave de Mercado Pago cuyo CUIT no es el de la cuenta (RF-07, RN-16).
+func ClaveDeOtroCuit(cuit string) error {
+	if len(cuit) == 11 {
+		cuit = cuit[:2] + "-" + cuit[2:10] + "-" + cuit[10:]
+	}
+	return &Error{"cuit_distinto", "Esa clave es de otro CUIT (" + cuit + ")."}
+}

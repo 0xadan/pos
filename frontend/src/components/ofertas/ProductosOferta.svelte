@@ -1,108 +1,121 @@
-<script lang="ts">
-  // Productos de la ficha de oferta (T-PC5-01 tanda 2; lienzos OfertaCantidad, OfertaCruzada, OfertaTerminada).
-  // PRECIO y CANTIDAD: un producto con «Cambiar». COMBO: lista con cantidad y ✕. CRUZADA: «Si lleva» (lista) y «Se le
-  // ofrece» (uno, con «Cambiar»). El precio sale del producto elegido (no se calcula acá). La cantidad es de unidades
-  // enteras, o gramos enteros si el producto es pesable. El buscador se abre en línea bajo la sección que lo pidió.
-  import type { Snippet } from 'svelte'
-  import type { TipoOferta } from '../../lib/ofertasApi'
-  import { formatearPantalla } from '../../lib/dinero'
-  import type { FormOferta, ItemForm } from '../../lib/ofertasVista'
-  import CampoOferta from './CampoOferta.svelte'
-
+<script lang="ts" module>
   export interface InfoProducto {
     nombre: string
-    /** «$850 c/u» o «$13.000/kg»; vacío si no se pudo leer. */
+    /** «$850 c/u» o «$13.000 el kilo»; vacío si no se pudo leer. */
     precio: string
     /** Costo final por unidad (o kg) y precio normal por unidad (o kg), en centavos; solo para el margen del Dueño. */
     costoCentavos?: number
     normalCentavos?: number | null
+    /** Cuántos productos tiene su grupo de precio (RF-93); 0 o sin dato = no está agrupado. */
+    grupo?: number
   }
+</script>
+
+<script lang="ts">
+  // Productos de la ficha de oferta (lámina P-Oferta; T-PC5-01, T-CERO-05): buscador a la vista y tabla con «Sacar».
+  // PRECIO y CANTIDAD llevan un producto (buscar otro lo reemplaza); COMBO, varios con cantidad; CRUZADA, «Si lleva» y
+  // «Se le ofrece». El precio y el costo salen del producto (no se calculan acá). La cantidad es de unidades enteras, o
+  // gramos enteros si el producto es pesable.
+  import type { TipoOferta } from '../../lib/ofertasApi'
+  import { formatearPantalla } from '../../lib/dinero'
+  import type { ClienteProductos, Producto } from '../../lib/productosApi'
+  import type { FormOferta, ItemForm } from '../../lib/ofertasVista'
+  import Boton from '../base/Boton.svelte'
+  import BuscarProductoOferta from './BuscarProductoOferta.svelte'
 
   interface Props {
     form: FormOferta
     tipo: TipoOferta
     info: Record<number, InfoProducto>
     deshabilitado: boolean
-    /** Rol del buscador abierto (en línea bajo su sección) y el contenido del buscador. */
-    buscandoRol: string | null
-    buscador: Snippet
-    onAgregar: (rol: string) => void
+    productosApi: Pick<ClienteProductos, 'listar'>
+    onElegir: (rol: string, p: Producto) => void
     onQuitar: (indice: number) => void
     /** Solo el Dueño ve el costo de cada producto. */
     verCostos?: boolean
   }
-  let { form = $bindable(), tipo, info, deshabilitado, buscandoRol, buscador, onAgregar, onQuitar, verCostos = false }: Props = $props()
+  let { form = $bindable(), tipo, info, deshabilitado, productosApi, onElegir, onQuitar, verCostos = false }: Props = $props()
+
+  let principal = $state<ReturnType<typeof BuscarProductoOferta>>()
+  let complemento = $state<ReturnType<typeof BuscarProductoOferta>>()
+  let cajaComplemento = $state<HTMLElement>()
+
+  /** Lectura del lector (RN-15): llena el buscador (en una venta cruzada, el que tiene el foco; si no, «Si lleva»). */
+  export function recibirLectura(codigo: string): void {
+    const destino = cajaComplemento?.contains(document.activeElement) ? complemento : principal
+    destino?.recibirLectura(codigo)
+  }
 
   const indices = (rol: string) => form.items.map((it, i) => ({ it, i })).filter((x) => x.it.rol === rol)
   const nombreDe = (it: ItemForm) => info[it.productoId]?.nombre ?? it.nombre ?? `Producto ${it.productoId}`
+  const normalDe = (it: ItemForm): string => info[it.productoId]?.precio ?? ''
+  const pesa = (it: ItemForm): boolean => it.tipoProducto === 'PESABLE'
+  const conCantidad = (rol: string) => tipo === 'COMBO' || rol !== 'ITEM'
 </script>
 
-{#snippet fila(it: ItemForm, i: number, conCantidad: boolean, cambiable: boolean)}
-  <div class="flex items-center gap-[0.75em]" data-testid="oferta-producto" data-rol={it.rol} data-producto-id={it.productoId}>
-    <div class="flex min-h-[3.5em] min-w-0 flex-1 items-center justify-between gap-[0.75em] rounded-[0.75em] bg-superficie-2 px-[1em] {deshabilitado ? 'text-tinta-3' : ''}">
-      <span class="truncate text-[1.0625em]">{nombreDe(it)}</span>
-      <span class="shrink-0 text-[0.875em] text-tinta-2">
-        {#if verCostos && (info[it.productoId]?.costoCentavos ?? 0) > 0}<span data-testid="oferta-producto-costo">costo {formatearPantalla(info[it.productoId].costoCentavos ?? 0)}</span> · {/if}{info[it.productoId]?.precio ?? ''}
-      </span>
+{#snippet tabla(rol: string)}
+  {@const filas = indices(rol)}
+  {#if filas.length > 0}
+    <div class="shrink-0 overflow-x-auto rounded-control border border-linea">
+      <table class="w-full table-fixed border-collapse text-control" aria-label="Productos de la oferta">
+        <thead class="sobre-azul">
+          <tr class="h-6.5 bg-azul text-minimo font-bold text-white">
+            <th scope="col" class="pl-3 text-left">Producto</th>
+            {#if conCantidad(rol)}<th scope="col" class="w-24 px-1.5 text-left">Cantidad</th>{/if}
+            <th scope="col" class="w-30 px-1.5 text-right">Precio normal</th>
+            {#if verCostos}<th scope="col" class="w-28 px-1.5 text-right">Costo</th>{/if}
+            <th scope="col" class="w-19 pr-3"><span class="sr-only">Sacar</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each filas as x (x.i)}
+            {@const it = x.it}
+            {@const grupo = info[it.productoId]?.grupo ?? 0}
+            <tr class="h-10 border-b border-linea-renglon last:border-b-0 {deshabilitado ? 'text-tinta-suave' : ''}" data-testid="oferta-producto" data-rol={it.rol} data-producto-id={it.productoId}>
+              <td class="truncate pl-3" title={nombreDe(it)}>{nombreDe(it)}{grupo > 0 ? ` · grupo de ${grupo}` : ''}{pesa(it) ? ' · se vende por peso' : ''}</td>
+              {#if conCantidad(rol)}
+                <td class="px-1.5">
+                  <span class="flex items-center gap-1">
+                    <input
+                      class="num h-7.5 w-14 min-w-0 rounded-control border border-borde-control bg-superficie px-1.5 text-right disabled:bg-fondo disabled:text-tinta-suave"
+                      type="text"
+                      inputmode="numeric"
+                      autocomplete="off"
+                      aria-label="Cantidad de {nombreDe(it)}"
+                      data-testid="oferta-producto-cantidad"
+                      bind:value={form.items[x.i].cantidad}
+                      disabled={deshabilitado}
+                    />
+                    {#if it.tipoProducto === 'PESABLE'}<span class="text-detalle text-tinta-suave">g</span>{/if}
+                  </span>
+                </td>
+              {/if}
+              <td class="num truncate px-1.5 text-right">{normalDe(it)}</td>
+              {#if verCostos}
+                <td class="num truncate px-1.5 text-right">
+                  {#if (info[it.productoId]?.costoCentavos ?? 0) > 0}<span data-testid="oferta-producto-costo">{formatearPantalla(info[it.productoId].costoCentavos ?? 0)}{pesa(it) ? ' el kilo' : ''}</span>{:else}—{/if}
+                </td>
+              {/if}
+              <td class="pr-3 text-right">
+                <Boton tamano="renglon" disabled={deshabilitado} data-testid="oferta-producto-quitar" aria-label="Sacar {nombreDe(it)}" onclick={() => onQuitar(x.i)}>Sacar</Boton>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
     </div>
-    {#if conCantidad}
-      <div class="w-[6.5em] shrink-0">
-        <CampoOferta
-          id="oferta-cant-{i}"
-          bind:valor={form.items[i].cantidad}
-          testid="oferta-producto-cantidad"
-          sufijo={it.tipoProducto === 'PESABLE' ? 'g' : undefined}
-          inputmode="numeric"
-          derecha
-          disabled={deshabilitado}
-        />
-      </div>
-    {/if}
-    {#if cambiable}
-      {#if !deshabilitado}
-        <button type="button" class="boton-fila h-[3.5em]" data-testid="oferta-cambiar-producto" data-rol={it.rol} onclick={() => onAgregar(it.rol)}>Cambiar</button>
-      {/if}
-    {:else if !deshabilitado}
-      <button type="button" class="boton-fila h-[3.5em] w-[3.5em] shrink-0 !px-0" aria-label="Quitar {nombreDe(it)}" data-testid="oferta-producto-quitar" onclick={() => onQuitar(i)}>✕</button>
-    {/if}
-  </div>
-{/snippet}
-
-{#snippet agregar(rol: string)}
-  {#if !deshabilitado}
-    <button type="button" class="boton-agregar" data-testid="oferta-agregar-producto" data-rol={rol} onclick={() => onAgregar(rol)}>+ Agregar producto</button>
   {/if}
 {/snippet}
 
-{#snippet unico(rol: string, titulo: string, conTestid: boolean)}
-  {@const hay = indices(rol)}
-  <section class="flex flex-col gap-[0.5em]" data-testid={conTestid ? 'productos-oferta' : undefined}>
-    <div class="etiqueta-campo !mb-0">{titulo}</div>
-    {#each hay as x (x.i)}
-      {@render fila(x.it, x.i, rol === 'COMPLEMENTO', true)}
-    {:else}
-      <div>{@render agregar(rol)}</div>
-    {/each}
-    {#if buscandoRol === rol}{@render buscador()}{/if}
-  </section>
-{/snippet}
-
-{#snippet lista(rol: string, titulo: string, conTestid: boolean)}
-  <section class="flex flex-col gap-[0.5em]" data-testid={conTestid ? 'productos-oferta' : undefined}>
-    <div class="etiqueta-campo !mb-0">{titulo}</div>
-    {#each indices(rol) as x (x.i)}
-      {@render fila(x.it, x.i, true, false)}
-    {/each}
-    <div>{@render agregar(rol)}</div>
-    {#if buscandoRol === rol}{@render buscador()}{/if}
-  </section>
-{/snippet}
-
-{#if tipo === 'PRECIO' || tipo === 'CANTIDAD'}
-  {@render unico('ITEM', 'Producto', true)}
-{:else if tipo === 'COMBO'}
-  {@render lista('ITEM', 'Productos del combo', true)}
-{:else}
-  {@render lista('DISPARADOR', 'Si lleva', true)}
-  {@render unico('COMPLEMENTO', 'Se le ofrece', false)}
-{/if}
+<div class="flex shrink-0 flex-col gap-2.5" data-testid="productos-oferta">
+  {#if tipo === 'CRUZADA'}<span class="text-detalle font-bold text-tinta-suave">Si lleva</span>{/if}
+  <BuscarProductoOferta bind:this={principal} {productosApi} {deshabilitado} onElegir={(p) => onElegir(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM', p)} />
+  {@render tabla(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM')}
+  {#if tipo === 'CRUZADA'}
+    <div class="flex flex-col gap-2.5" bind:this={cajaComplemento}>
+      <span class="text-detalle font-bold text-tinta-suave">Se le ofrece</span>
+      <BuscarProductoOferta bind:this={complemento} {productosApi} {deshabilitado} onElegir={(p) => onElegir('COMPLEMENTO', p)} etiqueta="Escaneá o buscá el producto que se ofrece" testid="buscar-producto-complemento" />
+      {@render tabla('COMPLEMENTO')}
+    </div>
+  {/if}
+</div>

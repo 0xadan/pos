@@ -9,24 +9,32 @@ const K = (f: string) => leer(`../compras/${f}`)
 
 describe('bajas con confirmación (Volver con el foco inicial)', () => {
   it('«Dar de baja» un cliente abre la confirmación; el pedido sale solo al confirmar', () => {
-    const m = C('ModalCliente.svelte')
-    expect(m).toContain('onclick={() => (confirmandoBaja = true)}')
-    expect(m).not.toMatch(/onclick=\{[^}]*darDeBaja/)
+    const m = C('CuentaClientePanel.svelte')
+    expect(m).toContain('onclick={pedirBaja}')
+    expect(m).not.toMatch(/onclick=\{[^}]*darDeBaja\(/)
     expect(m).toContain('<ModalConfirmarSimple')
-    expect(m).toContain('!confirmandoBaja')
+    expect(m).toContain('alConfirmar={() => void darDeBaja()}')
+    expect(C('ModalCliente.svelte')).not.toContain('darDeBaja')
   })
   it('la confirmación común marca «Volver» con data-foco-inicial', () => {
     expect(leer('../ModalConfirmarSimple.svelte')).toMatch(/data-foco-inicial[^>]*>Volver</)
   })
-  it('los modales de confirmación de Compras tienen «Volver» con foco inicial a la izquierda', () => {
-    for (const f of ['reposicion/ModalDescartarPedido.svelte', 'reposicion/ModalCerrarPedido.svelte', 'reposicion/ModalEnviarPedido.svelte', 'agenda/ModalConfirmarPago.svelte']) {
+  it('los modales de confirmación de Compras tienen «Volver» con foco inicial, antes del botón que confirma', () => {
+    for (const [f, confirmar] of [
+      ['reposicion/ModalDescartarPedido.svelte', 'descartar-confirmar'],
+      ['reposicion/ModalCerrarPedido.svelte', 'cerrar-pedido-confirmar'],
+      ['agenda/ModalConfirmarPago.svelte', 'data-testid="pago-confirmar" '],
+    ] as const) {
       const s = K(f)
       expect(s, f).toMatch(/data-foco-inicial[^>]*>Volver</)
-      expect(s, f).toContain('alinearPie="libre"')
+      expect(s.indexOf('>Volver<'), f).toBeLessThan(s.indexOf(confirmar))
     }
   })
-  it('el modal de enviar pedido ya no enfoca el botón irreversible', () => {
-    expect(K('reposicion/ModalEnviarPedido.svelte')).not.toContain('primario?.focus()')
+  it('enviar el pedido no toma el foco solo: el botón irreversible se toca a propósito', () => {
+    const s = K('reposicion/PedidoBorrador.svelte')
+    expect(s).toContain('data-testid="enviar-confirmar"')
+    expect(s).not.toContain('data-foco-inicial')
+    expect(s).not.toContain('.focus()')
   })
   it('«Subir otra» confirma si hay trabajo en la revisión', () => {
     const s = K('SubirLista.svelte')
@@ -77,16 +85,16 @@ describe('Compras', () => {
   })
   it('anotar un pago pide «Vence» y Pagado/Anular avisan', () => {
     expect(K('agenda/ModalPagoNuevo.svelte')).toContain('Elegí cuándo vence.')
-    expect(K('agenda/ModalPagoNuevo.svelte')).toContain('<AvisoGestion tono="aviso"')
+    expect(K('agenda/ModalPagoNuevo.svelte')).toContain('<Aviso tipo="atencion" titulo={repetido}')
     expect(K('agenda/Agenda.svelte')).toContain("'Pago marcado como pagado.'")
     expect(K('agenda/Agenda.svelte')).toContain("'Pago anulado.'")
   })
-  it('el borrador dice «Volver» y avisa de una cantidad no válida', () => {
+  it('al salir del borrador se guarda lo que falte y se avisa de una cantidad no válida', () => {
     const s = K('reposicion/PedidoBorrador.svelte')
-    expect(s).toContain('data-testid="pedido-volver" onclick={(ev) => void volver(ev)}>Volver</a>')
+    expect(s).toMatch(/onDestroy\([\s\S]*void guardado\.vaciar\(\)/)
     expect(s).toContain('Cantidad no válida.')
   })
-  it('las casillas de las revisiones tienen área de 2.75em', () => {
-    for (const f of ['RevisionBoleta.svelte', 'RevisionLista.svelte']) expect(K(f), f).toContain('<label class="flex size-[2.75em] cursor-pointer items-center justify-center">')
+  it('las casillas de las revisiones tienen área de 2,5rem', () => {
+    expect(K('RevisionLista.svelte')).toContain('<label class="-m-2.75 flex size-10 cursor-pointer items-center justify-center">')
   })
 })

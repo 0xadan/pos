@@ -10,7 +10,9 @@ import (
 	_ "time/tzdata" // la zona de Argentina va dentro del binario
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // Compras manuales a proveedores (T-PC1-21, RF-65, RF-37, RN-17, RN-21).
@@ -28,10 +30,15 @@ type PedidoCompra struct {
 	// ArchivoPath es la foto de la boleta (relativa); solo con origen BOLETA_IA. Un archivo, una compra.
 	ArchivoPath *string
 	// PedidoID es el pedido ENVIADO del mismo proveedor al que responde la compra (RF-90); nil = ninguno.
-	// Se fija al crear la compra y no cambia.
+	// Después se cambia solo con CambiarPedidoCompra.
 	PedidoID *int64
 	// Pago es «Ya la pagué» o «Queda a pagar» (RF-65, RF-43); nil = sin el dato (todo sigue como antes).
 	Pago *PagoDeCompra
+	// IVA y percepciones incluidos en el total, como figuran en la boleta; nil = sin desglose.
+	IVACentavos          *dinero.Centavos
+	PercepcionesCentavos *dinero.Centavos
+	// Descuento de la boleta que se resta del total de las líneas; no cambia los costos.
+	DescuentoCentavos *dinero.Centavos
 }
 
 // PagoDeCompra es cómo se paga la compra al cargarla. Con PENDIENTE hace falta Vence (YYYY-MM-DD) y se anota
@@ -138,7 +145,8 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		previa, ok, err := s.repo.LeerCompraPorClave(ctx, tx, p.ClaveSolicitud)
 		if err != nil || ok {
 			// La clave se busca antes de validar el pedido: aunque ya esté cerrado, devuelve la primera.
-			if err == nil && !mismoPedido(previa.PedidoID, p.PedidoID) {
+			// Se compara con el elegido al cargarla, no con el vigente (CambiarPedidoCompra).
+			if err == nil && !mismoPedido(previa.PedidoOriginalID, p.PedidoID) {
 				return dominio.ErrSolicitudRepetida
 			}
 			c = previa
@@ -182,10 +190,22 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		if err != nil {
 			return err
 		}
+		bruto := total
+		if d := p.DescuentoCentavos; d != nil {
+			if *d < 0 || *d >= total {
+				return dominio.DatosInvalidos("El descuento tiene que ser menor que el total.")
+			}
+			total -= *d
+		}
+		iva, percepciones, err := dominio.DesgloseConBonificacion(bruto, total, p.IVACentavos, p.PercepcionesCentavos)
+		if err != nil {
+			return err
+		}
 		id, err := s.repo.InsertarCompra(ctx, tx, dominio.Compra{
 			ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, Fecha: p.Fecha,
 			NumeroComprobante: numero, TotalCentavos: total, Origen: origen, ArchivoPath: archivo, PedidoID: p.PedidoID,
 			CreatedAt: ahora, Items: items, Pago: pagoCompra,
+			IVACentavos: iva, PercepcionesCentavos: percepciones, DescuentoCentavos: p.DescuentoCentavos,
 		}, p.ClaveSolicitud)
 		if err != nil {
 			return err
@@ -228,6 +248,11 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 			}
 		}
 		if err := s.sumarCompraStockTx(ctx, tx, quien, id, items); err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
+			Accion: AccionCompraCargada, Entidad: "compra", EntidadID: &id,
+			Detalle: map[string]any{"proveedor_id": p.ProveedorID, "total_centavos": int64(total)}}); err != nil {
 			return err
 		}
 		nueva = true

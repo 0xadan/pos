@@ -15,6 +15,9 @@ import (
 // lineasDescripcion es el máximo de renglones de la descripción de un ítem.
 const lineasDescripcion = 2
 
+// lineasNota alcanza para las 120 letras de la nota a 42 columnas.
+const lineasNota = 6
+
 var locBuenosAires = reloj.ZonaAR()
 
 // DatosTicket es lo que lleva el ticket no fiscal de una venta confirmada.
@@ -34,6 +37,7 @@ type DatosTicket struct {
 	// ComprobanteEnTramite agrega la leyenda "Comprobante en trámite" cuando la venta tiene una factura sin CAE
 	// todavía (RN-13, T-PC3-06).
 	ComprobanteEnTramite bool
+	Nota                 string // nota del ticket, al pie
 }
 
 // ItemTicket es un ítem activo. El importe se imprime tal cual (RN-06).
@@ -130,6 +134,15 @@ func ComponerTicket(d DatosTicket, columnas int) ([]Linea, error) {
 	)
 	if d.ComprobanteEnTramite {
 		l = append(l, Linea{Texto: "Comprobante en trámite", Alineacion: AlinearCentro})
+	}
+	if nota := normalizar(d.Nota); nota != "" {
+		l = append(l, separadorLinea(n))
+		for _, r := range partirPorPalabra("Nota: "+nota, n, lineasNota) {
+			l = append(l, izquierda(r))
+		}
+	}
+	if pie := strings.TrimSpace(d.Comercio.MensajePie); pie != "" {
+		l = append(l, Linea{Texto: recortar(pie, n), Alineacion: AlinearCentro})
 	}
 	return l, nil
 }

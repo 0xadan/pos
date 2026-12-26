@@ -33,12 +33,11 @@ export function nombreCorto(herramienta: string): string | null {
   return Object.hasOwn(NOMBRES_FUNCION, herramienta) ? (NOMBRES_FUNCION[herramienta] ?? null) : null
 }
 
-/** Los 4 ejemplos del estado vacío. */
+/** «Para probar»: preguntas de ejemplo. */
 export const EJEMPLOS: readonly string[] = [
-  '¿Qué fue lo más vendido esta semana?',
-  '¿Cuánto vendí ayer?',
-  'Poné las etiquetas de las gaseosas',
-  'Armá el pedido de Distribuidora Sur',
+  '¿Cómo vengo este mes contra el anterior?',
+  '¿Qué me conviene reponer mañana?',
+  'Armá una oferta con lo que no se mueve',
 ]
 
 export type TonoPaso = 'exito' | 'error' | 'aviso'
@@ -174,14 +173,15 @@ export function tablaDeResultado(resultado: unknown): TablaDatos | null {
   }
 }
 
-/** «Quedan N consultas hoy» (N nunca baja de 0; con 1, «Queda 1 consulta hoy»). */
-export function textoCupo(usados: number, total: number): string {
-  const n = Math.max(0, total - usados)
-  return n === 1 ? 'Queda 1 consulta hoy' : `Quedan ${n} consultas hoy`
-}
-
 export function etiquetaUso(n: number): string {
   return n === 1 ? 'Usó 1 consulta' : `Usó ${n} consultas`
+}
+
+/** «Usó 3 consultas: compras, más vendidos y buscar producto.» */
+export function detalleUso(pasos: readonly Pick<PasoAsistente, 'herramienta'>[]): string {
+  const nombres = [...new Set(pasos.map((p) => (nombreCorto(p.herramienta) ?? p.herramienta).toLowerCase()))]
+  const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : (nombres[0] ?? '')
+  return `${etiquetaUso(pasos.length)}: ${lista}.`
 }
 
 /** «Vence en 23 h 58 min» (enteros; ya vencida, «Venció»). `ahora` se inyecta en pruebas. */
@@ -228,6 +228,16 @@ export type TonoAviso = 'ambar' | 'azul' | 'rojo' | 'neutro'
 export interface Aviso {
   tono: TonoAviso
   texto: string
+  /** La consulta llegó y no se pudo contestar: se titula «No pude responder eso.». */
+  sinRespuesta?: true
+}
+
+/** La respuesta en trozos para dibujar las `**negritas**`; el resto queda como texto (nunca HTML del modelo). */
+export function trozosConNegrita(texto: string): Array<{ texto: string; negrita: boolean }> {
+  return texto
+    .split(/\*\*([^*\n]+)\*\*/)
+    .map((t, i) => ({ texto: t, negrita: i % 2 === 1 }))
+    .filter((t) => t.texto !== '')
 }
 
 /** Forma del aviso por `respuesta.estado` (el texto lo manda el backend). RESPONDIDO no lleva aviso. */
@@ -242,7 +252,8 @@ export const TONO_POR_ESTADO: Readonly<Record<string, TonoAviso>> = {
 
 export function avisoDeEstado(estado: string, texto: string): Aviso | null {
   if (estado === 'RESPONDIDO') return null
-  return { tono: TONO_POR_ESTADO[estado] ?? 'ambar', texto }
+  const tono = TONO_POR_ESTADO[estado] ?? 'ambar'
+  return tono === 'neutro' ? { tono, texto } : { tono, texto, sinRespuesta: true }
 }
 
 export type MotivoNoDisponible = 'desactivado' | 'ia_desactivada' | 'sin_clave' | 'clave_danada' | 'sin_verificar'

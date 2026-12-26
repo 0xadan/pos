@@ -10,6 +10,7 @@ import (
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/whatsapp"
 )
 
 // Lista de reposición y pedidos al proveedor (T-PC6-02, RF-18, RF-90, CP-70, ADR 0064).
@@ -23,6 +24,8 @@ type FiltroReposicion struct {
 	ProveedorID int64
 	// ConMinimo suma los productos con control de stock que están en su «Avisar con» o abajo.
 	ConMinimo bool
+	// Anotados suma los productos con «Se acabó» que no se vendieron (T-NUE-136).
+	Anotados []int64
 }
 
 // FilaReposicion es un producto de la lista con su proveedor (nil = «Sin proveedor»).
@@ -55,6 +58,14 @@ type ItemPedidoNuevo struct {
 	Cantidad        dinero.Milesimas
 	UnidadesPorPack int64
 	Sugerida        *dinero.Milesimas
+	Piezas          *int64
+}
+
+// EnvioPedido son los datos opcionales del envío. Medio "" = WhatsApp si hay teléfono válido lo decide la
+// API; Llega "" = el próximo día de visita del proveedor.
+type EnvioPedido struct {
+	Medio string
+	Llega string
 }
 
 // PedidoVista es un pedido con el texto de WhatsApp. En BORRADOR el texto se arma al momento
@@ -86,7 +97,7 @@ func ventanaReposicion(ahora time.Time, dias int) (desde, hasta time.Time, desde
 }
 
 // Reposicion arma la lista sugerida de los últimos dias días (0 = 7; 1 a 90), agrupada por
-// proveedor y con «Sin proveedor» aparte. Con proveedorID, solo ese proveedor y sin_proveedor vacío.
+// proveedor (los que tienen algo anotado con «Se acabó», primero) y con «Sin proveedor» aparte. Con proveedorID, solo ese proveedor y sin_proveedor vacío.
 func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) (dominio.Reposicion, error) {
 	if dias == 0 {
 		dias = dominio.DiasReposicionPorDefecto
@@ -101,11 +112,25 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 		}
 	}
 	desde, hasta, df, hf := ventanaReposicion(s.ahora(), dias)
-	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID,
-		ConMinimo: s.StockGlobal()})
+	faltantes, err := s.repo.ListarFaltantes(ctx, q, 0, s.ahora())
 	if err != nil {
 		return dominio.Reposicion{}, err
 	}
+	anotados := make(map[int64]*dominio.Faltante, len(faltantes))
+	idsAnotados := make([]int64, 0, len(faltantes))
+	for i, f := range faltantes {
+		anotados[f.ProductoID] = &faltantes[i]
+		idsAnotados = append(idsAnotados, f.ProductoID)
+	}
+	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID,
+		ConMinimo: s.StockGlobal(), Anotados: idsAnotados})
+	if err != nil {
+		return dominio.Reposicion{}, err
+	}
+	// Lo anotado va primero; el resto queda en el orden de siempre.
+	sort.SliceStable(filas, func(a, b int) bool {
+		return anotados[filas[a].ProductoID] != nil && anotados[filas[b].ProductoID] == nil
+	})
 	rep := dominio.Reposicion{Dias: dias, DesdeFecha: df, HastaFecha: hf,
 		Grupos: []dominio.GrupoReposicion{}, SinProveedor: []dominio.ItemReposicion{}}
 	indice := map[int64]int{}
@@ -116,15 +141,21 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 			it.UnidadesPorPack = 1
 		}
 		if dominio.ControlaStockEfectivo(s.StockGlobal(), f.ProductoControlaStock, f.CategoriaControlaStock, it.Tipo) {
-			saldo, aviso := f.Saldo, it.Vendido
+			saldo := f.Saldo
+			it.StockMilesimas = &saldo
+			// Sin «Avisar con» no hay límite de aviso: la lista no lo marca.
 			if f.Minimo != nil {
-				aviso = *f.Minimo
-				it.StockMinimoMilesimas = f.Minimo
+				it.StockAvisoMilesimas, it.StockMinimoMilesimas = f.Minimo, f.Minimo
 				if saldo <= *f.Minimo {
 					it.CantidadSugerida = max(it.CantidadSugerida, dominio.SugeridaPorMinimo(*f.Minimo, saldo, it.Tipo))
 				}
 			}
-			it.StockMilesimas, it.StockAvisoMilesimas = &saldo, &aviso
+		}
+		if it.Anotado = anotados[it.ProductoID]; it.Anotado != nil {
+			it.CantidadSugerida = dominio.SugeridaAnotado(it.CantidadSugerida)
+		}
+		if it.Tipo == dominio.TipoNormal {
+			it.CantidadSugerida = dominio.SugeridaEnPacks(it.CantidadSugerida, it.UnidadesPorPack)
 		}
 		if f.ProveedorID == nil {
 			rep.SinProveedor = append(rep.SinProveedor, it)
@@ -138,8 +169,23 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 				ProveedorNombre: f.ProveedorNombre, Activo: f.ProveedorActivo, Telefono: f.ProveedorTelefono})
 		}
 		rep.Grupos[i].Items = append(rep.Grupos[i].Items, it)
+		if it.Anotado != nil {
+			rep.Grupos[i].Anotados++
+		}
+	}
+	for i := range rep.Grupos {
+		g := &rep.Grupos[i]
+		if g.Anotados == 0 {
+			continue
+		}
+		if g.FueraDelBorrador, err = s.faltaEnBorrador(ctx, q, g.ProveedorID, g.Items); err != nil {
+			return dominio.Reposicion{}, err
+		}
 	}
 	sort.SliceStable(rep.Grupos, func(a, b int) bool {
+		if x, y := rep.Grupos[a].Anotados > 0, rep.Grupos[b].Anotados > 0; x != y {
+			return x
+		}
 		x, y := strings.ToLower(rep.Grupos[a].ProveedorNombre), strings.ToLower(rep.Grupos[b].ProveedorNombre)
 		if x != y {
 			return x < y
@@ -160,7 +206,25 @@ func (s *Servicio) Pedidos(ctx context.Context, f FiltroPedidos) ([]dominio.Resu
 	if f.Limite < 1 || f.Limite > 500 || f.DesdeID < 0 || f.ProveedorID < 0 {
 		return nil, dominio.DatosInvalidos("Ese número no es válido.")
 	}
-	return s.repo.ListarPedidos(ctx, s.base.Lector(), f)
+	q := s.base.Lector()
+	out, err := s.repo.ListarPedidos(ctx, q, f)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].Estado != dominio.PedidoBorrador {
+			continue
+		}
+		p, err := s.repo.LeerPedido(ctx, q, out[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		// Un total que no entra no rompe la lista: queda sin importe.
+		if total, err := dominio.TotalPedido(lineasTexto(p)); err == nil {
+			out[i].TotalEstimado = total
+		}
+	}
+	return out, nil
 }
 
 // Pedido devuelve un pedido con su texto.
@@ -174,42 +238,54 @@ func (s *Servicio) Pedido(ctx context.Context, id int64) (PedidoVista, error) {
 
 // vistaPedido arma el texto y los totales. En BORRADOR usa los costos de hoy; con estricto, un total
 // que no entra es un error (al guardar o enviar), y sin estricto (al leer) se omiten los costos.
-// Desde ENVIADO el texto es el guardado y no se informa ningún costo (inmutable).
+// Desde ENVIADO el texto, los costos y el total son los guardados al enviar.
 func (s *Servicio) vistaPedido(p dominio.Pedido, estricto bool) (PedidoVista, error) {
 	v := PedidoVista{Pedido: p}
 	if p.Estado != dominio.PedidoBorrador {
-		for i := range v.Items {
-			v.Items[i].UltimoCosto = nil
-		}
+		v.TotalCostoEstimado = p.TotalEnviado
 		if p.TextoEnviado != nil {
 			v.TextoVistaPrevia = *p.TextoEnviado
 		}
 		return v, nil
 	}
-	texto, total, err := s.textoBorrador(p, p.IncluyeCostos, s.ahora())
+	texto, _, err := s.textoBorrador(p, p.IncluyeCostos)
+	var total *dinero.Centavos
+	if err == nil {
+		total, err = dominio.TotalPedido(lineasTexto(p))
+	}
 	if err != nil {
 		if estricto {
 			return PedidoVista{}, err
 		}
-		texto, total, err = s.textoBorrador(p, false, s.ahora())
+		texto, _, err = s.textoBorrador(p, false)
 		if err != nil {
 			return PedidoVista{}, err
 		}
+		total = nil
 	}
 	v.TextoVistaPrevia, v.TotalCostoEstimado = texto, total
 	return v, nil
 }
 
-func (s *Servicio) textoBorrador(p dominio.Pedido, incluyeCostos bool, ahora time.Time) (string, *dinero.Centavos, error) {
+func lineasTexto(p dominio.Pedido) []dominio.LineaTexto {
 	lineas := make([]dominio.LineaTexto, 0, len(p.Items))
 	for _, it := range p.Items {
-		l := dominio.LineaTexto{Nombre: it.Descripcion, Tipo: it.Tipo, Cantidad: it.Cantidad, UnidadesPorPack: it.UnidadesPorPack}
+		l := dominio.LineaTexto{Nombre: it.Descripcion, Tipo: it.Tipo, Cantidad: it.Cantidad,
+			UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas}
 		if it.UltimoCosto != nil {
 			l.UltimoCosto = *it.UltimoCosto
 		}
 		lineas = append(lineas, l)
 	}
-	return dominio.TextoPedido(s.nombreComercio(), ahora.In(zonaCompras), incluyeCostos, lineas)
+	return lineas
+}
+
+func (s *Servicio) textoBorrador(p dominio.Pedido, incluyeCostos bool) (string, *dinero.Centavos, error) {
+	contacto := ""
+	if p.ProveedorContacto != nil {
+		contacto = *p.ProveedorContacto
+	}
+	return dominio.TextoPedido(s.nombreComercio(), contacto, incluyeCostos, lineasTexto(p))
 }
 
 // armarItemsPedido valida el pedido contra el catálogo: proveedor y productos activos, tipos y rangos.
@@ -240,7 +316,7 @@ func (s *Servicio) armarItemsPedido(ctx context.Context, q db.Ejecutor, d domini
 			return nil, err
 		}
 		items = append(items, ItemPedidoNuevo{ProductoID: it.ProductoID, Descripcion: prod.Nombre,
-			Cantidad: it.Cantidad, UnidadesPorPack: it.UnidadesPorPack, Sugerida: it.Sugerida})
+			Cantidad: it.Cantidad, UnidadesPorPack: it.UnidadesPorPack, Sugerida: it.Sugerida, Piezas: it.Piezas})
 	}
 	return items, nil
 }
@@ -333,10 +409,25 @@ func (s *Servicio) DescartarPedido(ctx context.Context, id int64) error {
 	})
 }
 
+// DatosEnvio es lo que se congela al enviar, además del texto.
+type DatosEnvio struct {
+	Total    *dinero.Centavos
+	Contacto *string
+	Medio    string
+	Llega    *string
+}
+
 // EnviarPedido congela el texto, la fecha y el usuario y pasa el pedido a ENVIADO. Sin teléfono válido
 // pasa igual (el texto queda para copiar: CP-70). Con incluyeCostos distinto de nil cambia la marca del borrador.
-func (s *Servicio) EnviarPedido(ctx context.Context, id int64, incluyeCostos *bool) (PedidoVista, error) {
+func (s *Servicio) EnviarPedido(ctx context.Context, id int64, incluyeCostos *bool, envio ...EnvioPedido) (PedidoVista, error) {
 	var v PedidoVista
+	var e EnvioPedido
+	if len(envio) > 0 {
+		e = envio[0]
+	}
+	if e.Medio != "" && e.Medio != dominio.MedioWhatsApp && e.Medio != dominio.MedioCopiado {
+		return v, dominio.DatosInvalidos("Los datos enviados no son válidos.")
+	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		act, err := s.actor(ctx, tx)
 		if err != nil {
@@ -360,11 +451,32 @@ func (s *Servicio) EnviarPedido(ctx context.Context, id int64, incluyeCostos *bo
 			p.IncluyeCostos = *incluyeCostos
 		}
 		ahora := s.ahora()
-		texto, _, err := s.textoBorrador(p, p.IncluyeCostos, ahora)
+		texto, _, err := s.textoBorrador(p, p.IncluyeCostos)
 		if err != nil {
 			return err
 		}
-		ok, err := s.repo.MarcarEnviado(ctx, tx, id, act.UsuarioID, p.IncluyeCostos, texto, ahora)
+		total, err := dominio.TotalPedido(lineasTexto(p))
+		if err != nil {
+			return err
+		}
+		datos := DatosEnvio{Total: total, Contacto: p.ProveedorContacto, Medio: e.Medio, Llega: nil}
+		if datos.Medio == "" {
+			datos.Medio = dominio.MedioCopiado
+			if p.ProveedorTelefono != nil && whatsapp.NormalizarTelefonoAR(*p.ProveedorTelefono) != "" {
+				datos.Medio = dominio.MedioWhatsApp
+			}
+		}
+		local := ahora.In(zonaCompras)
+		switch {
+		case e.Llega != "":
+			if !fechaValida(e.Llega) || e.Llega < local.Format(time.DateOnly) {
+				return dominio.DatosInvalidos("La fecha en que llega no es válida.")
+			}
+			datos.Llega = &e.Llega
+		case p.ProveedorDiasVisita != nil:
+			datos.Llega = dominio.ProximaVisita(*p.ProveedorDiasVisita, local)
+		}
+		ok, err := s.repo.MarcarEnviado(ctx, tx, id, act.UsuarioID, p.IncluyeCostos, texto, datos, ahora)
 		if err != nil {
 			return err
 		}

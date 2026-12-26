@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/db"
@@ -16,6 +17,20 @@ import (
 
 // Facturación de un cobro recibido sin venta (RF-81, RN-23, ADR 0047): una Factura C a Consumidor Final por su monto y con
 // el CUIT de la cuenta. Todo se decide dentro de la transacción que cierra el evento; nunca se llama a ARCA acá.
+
+// RevisorCobros es lo que pagos comprueba antes de emitir la factura automática de un cobro recibido (ADR 0114).
+type RevisorCobros interface {
+	// ComprobarDevolucion corre fuera de toda transacción (pregunta a Mercado Pago); con una espera, se reintenta después.
+	ComprobarDevolucion(ctx context.Context, cobroID int64) (time.Duration, error)
+	// FrenarSiDuplica corre en la transacción que crearía el comprobante; true si dejó el cobro a revisar.
+	FrenarSiDuplica(ctx context.Context, tx db.Ejecutor, cobroID int64) (bool, error)
+}
+
+// ConRevisorCobros conecta el último control de la factura automática.
+func (m *ManejadorFacturacion) ConRevisorCobros(r RevisorCobros) *ManejadorFacturacion {
+	m.revisorCobros = r
+	return m
+}
 
 type decisionCobro struct {
 	accion dominio.AccionCobro
@@ -30,7 +45,7 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 		cuit, tipo, fecha        string
 		monto                    int64
 		vinculado, activa, tiene int
-		habilitado               int
+		habilitado, yaCobrado    int
 		desde                    sql.NullString
 	)
 	err := q.QueryRowContext(ctx, `SELECT cr.estado, cr.tipo, cr.monto_centavos, cr.fecha_pago, cr.pago_id IS NOT NULL,
@@ -38,8 +53,14 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 			EXISTS (SELECT 1 FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11),
 			cc.rubro_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cuit_rubro r WHERE r.cuit = cc.cuit)
 				OR EXISTS (SELECT 1 FROM cuit_rubro r WHERE r.cuit = cc.cuit AND r.rubro_id = cc.rubro_id))
+,
+			EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
+					AND CAST(json_extract(i.respuesta_json, '$.id_externo') AS TEXT) = cr.id_externo)
+				OR EXISTS (SELECT 1 FROM intento_cobro_cc i WHERE i.estado = 'Aprobado'
+					AND CAST(json_extract(i.respuesta_json, '$.id_externo') AS TEXT) = cr.id_externo)
+				OR EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo AND p.movimiento_cc_id IS NOT NULL)
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id WHERE cr.id = ?`, cobroID).
-		Scan(&c.Estado, &tipo, &monto, &fecha, &vinculado, &cuit, &activa, &desde, &tiene, &habilitado)
+		Scan(&c.Estado, &tipo, &monto, &fecha, &vinculado, &cuit, &activa, &desde, &tiene, &habilitado, &yaCobrado)
 	if errors.Is(err, sql.ErrNoRows) {
 		return decisionCobro{accion: dominio.CobroOmitir, cierre: dominio.CierreOmitidoCobro}, nil
 	}
@@ -47,6 +68,7 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 		return decisionCobro{}, fmt.Errorf("fiscal: leer el cobro recibido: %w", err)
 	}
 	c.Existe, c.Tipo, c.MontoCentavos = true, tipo, dinero.Centavos(monto)
+	c.YaCobrado = yaCobrado == 1
 	c.Vinculado, c.CuentaActiva, c.TieneComprobante, c.RubroHabilitado = vinculado == 1, activa == 1, tiene == 1, habilitado == 1
 	c.Manual, c.TopeCentavos = manual, tope
 	if c.FechaPago, err = db.LeerFecha(fecha); err != nil {
@@ -76,6 +98,27 @@ func (m *ManejadorFacturacion) manejarCobroRecibido(ctx context.Context, ev outb
 	}
 	var previo decisionCobro
 	var plan plan
+	revisar := !p.Manual && m.revisorCobros != nil
+	if revisar {
+		var sinPV bool
+		if err := m.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+			if previo, err = m.evaluarCobro(ctx, q, p.CobroID, false, p.TopeCentavos); err != nil || previo.accion != dominio.CobroFacturar {
+				return err
+			}
+			// Sin punto de venta no hay qué emitir: no se le pregunta nada a Mercado Pago.
+			pl, err := m.armar(ctx, q, []dominio.ComprobanteAPedir{dominio.DecidirCobroRecibido(previo.cobro)}, true)
+			sinPV = pl.faltaPV
+			return err
+		}); err != nil {
+			return outbox.Resultado{}, err
+		}
+		if previo.accion == dominio.CobroFacturar && !sinPV {
+			espera, err := m.revisorCobros.ComprobarDevolucion(ctx, p.CobroID)
+			if err != nil || espera > 0 {
+				return outbox.Resultado{SeguirEn: espera}, err
+			}
+		}
+	}
 	if err := m.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
 		if previo, err = m.evaluarCobro(ctx, q, p.CobroID, p.Manual, p.TopeCentavos); err != nil {
 			return err
@@ -95,7 +138,15 @@ func (m *ManejadorFacturacion) manejarCobroRecibido(ctx context.Context, ev outb
 		switch {
 		case ahora.accion == dominio.CobroARevisar && ahora.estado == "Recibido":
 			return pasarCobro(ctx, tx, p.CobroID, "ARevisar")
-		case ahora.accion != dominio.CobroFacturar || previo.accion != dominio.CobroFacturar || plan.faltaPV:
+		case ahora.accion != dominio.CobroFacturar || previo.accion != dominio.CobroFacturar:
+			return nil
+		}
+		if revisar {
+			if frenado, err := m.revisorCobros.FrenarSiDuplica(ctx, tx, p.CobroID); err != nil || frenado {
+				return err
+			}
+		}
+		if plan.faltaPV {
 			return nil
 		}
 		pl, err := m.armar(ctx, tx, []dominio.ComprobanteAPedir{dominio.DecidirCobroRecibido(ahora.cobro)}, true)

@@ -6,13 +6,13 @@
 // el archivo vive en <POS_E2E_TMP>/pos-e2e-datos/balanza/plu.csv (ruta por defecto).
 //
 // Contrato de pantalla que asume la spec:
-//   - Productos (#/productos): T-DIS-06 carril A (relevamiento c.3): «Exportar a la balanza» es un ítem
+//   - Productos (#/productos): pestaña «Balanza e importar»: «Exportar ahora» es un botón
 //     (role="menuitem") del menú «Más» de la cabecera. Resultado bajo la cabecera, en
-//     data-testid="exportar-plu-resultado" (avisos role="status"): «Listo: se exportaron N pesables a
-//     <ruta>/plu.csv.» o «El archivo ya estaba al día.». Mientras el pedido está en vuelo el ítem queda
+//     data-testid="exportar-plu-resultado" (avisos role="status"): «Se exportaron N productos. Archivo:
+//     <ruta>/plu.csv.» o «La balanza ya estaba al día.». Mientras el pedido está en vuelo el ítem queda
 //     deshabilitado: una sola llamada a POST /api/balanza/plu/exportar.
 //     Una falla se muestra con role="alert" (cubierta en cmd/server/balanza_test.go y los Vitest).
-//   - Configuración (#/configuracion): región «Balanza» (aria-label) con el campo «Archivo de productos de la balanza»
+//   - Configuración (#/configuracion): «Local y equipos», panel «Balanza», campo «Archivo donde se guarda»
 //     y «Guardar»; con cambios pide el PIN (diálogo «PIN del Dueño», campo «PIN», «Confirmar»); resultado «Guardado.».
 //   - Limpieza: baja del PLU 101 y ruta de la balanza vuelta a la de por defecto (vacía).
 import { existsSync, readFileSync, rmSync } from 'node:fs'
@@ -62,20 +62,11 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
   await expect.poll(leerPLU, { timeout: 15_000 }).toContain('101;Jamón Cocido;12000,00;PESABLE')
   rmSync(rutaPLU())
 
-  await page.goto('/#/productos')
-  await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
-  const mas = page.getByRole('button', { name: 'Más' })
-  const item = page.getByRole('menu', { name: 'Más' }).getByRole('menuitem', { name: 'Exportar a la balanza' })
+  await page.goto('/#/productos/balanza')
+  const boton = page.getByTestId('exportar-plu')
   const resultado = page.getByTestId('exportar-plu-resultado')
-  const boton = {
-    async click(): Promise<void> {
-      await mas.click()
-      await expect(item).toBeEnabled()
-      await item.click()
-    },
-  }
 
-  // En vuelo, el ítem queda deshabilitado: una sola llamada.
+  // En vuelo, el botón queda deshabilitado: una sola llamada.
   let llamadas = 0
   let soltar: () => void = () => {}
   const enVuelo = new Promise<void>((r) => (soltar = r))
@@ -85,11 +76,9 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
     await ruta.continue()
   })
   await boton.click()
-  await mas.click()
-  await expect(item).toBeDisabled()
-  await page.keyboard.press('Escape')
+  await expect(boton).toBeDisabled()
   soltar()
-  await expect(resultado).toContainText(/Listo: se exportó 1 pesable a .*plu\.csv\.|Listo: se exportaron \d+ pesables a .*plu\.csv\./)
+  await expect(resultado).toContainText(/(Se exportó 1 producto\.|Se exportaron \d+ productos\.).*plu\.csv/)
   expect(llamadas).toBe(1)
   expect(leerPLU()).toContain('PLU;NOMBRE;PRECIO_KG;TIPO\r\n')
   expect(leerPLU()).toContain('101;Jamón Cocido;12000,00;PESABLE\r\n')
@@ -97,14 +86,14 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
 
   // Segundo clic: nada cambió.
   await boton.click()
-  await expect(resultado).toContainText('El archivo ya estaba al día.')
+  await expect(resultado).toContainText('La balanza ya estaba al día.')
 
   // Cambia el precio por kilo: el archivo se regenera solo, sin tocar el botón (RF-40, 10.4).
   const mod = await page.request.put(`/api/productos/${id}`, { headers: { Origin: ORIGEN }, data: cuerpoJamon(cat.id, 1_500_000) })
   expect(mod.status()).toBe(200)
   await expect.poll(leerPLU, { timeout: 15_000 }).toContain('101;Jamón Cocido;15000,00;PESABLE')
   await boton.click()
-  await expect(resultado).toContainText('El archivo ya estaba al día.')
+  await expect(resultado).toContainText('La balanza ya estaba al día.')
 
   await page.unroute('**/api/balanza/plu/exportar')
   await darDeBajaPLU(page, 101)
@@ -113,16 +102,13 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
 test('configuración: la sección Balanza cambia el archivo con PIN y rige al instante (ADR 0025, RN-21)', async ({ page }) => {
   const otraCarpeta = join(carpetaBalanza(), '..', 'balanza-otra')
   const otroArchivo = join(otraCarpeta, 'plu.csv')
-  // Lienzo 64be: la balanza es una tarjeta de «Local y equipos» (un solo «Guardar» con PIN); «Elegir archivo» muestra el campo.
+  // Lienzo 64be: la balanza es una tarjeta de «Local y equipos» (un solo «Guardar» con PIN).
   const region = page.getByRole('region', { name: 'Local y equipos', exact: true })
-  const campo = region.getByTestId('balanza-archivo-plu')
+  const campo = region.getByTestId('balanza-carpeta')
   async function abrirCampo(): Promise<void> {
     await page.goto('/#/configuracion/balanza')
     await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
-    await expect(region).toContainText('Genérica')
-    // «Elegir archivo» abre y cierra el campo; con el mismo hash la página no se recarga y puede seguir abierto.
-    const boton = region.getByTestId('elegir-archivo')
-    if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click()
+    await expect(region).toContainText('Genérico 1')
     await expect(campo).toBeVisible()
   }
   async function guardarConPin(ruta: string): Promise<void> {
@@ -132,13 +118,13 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
     await expect(d).toBeVisible()
     await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
     await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
-    await expect(region.getByRole('status')).toContainText('Guardado.')
+    await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   }
 
   await abrirEmparejada(page)
   await abrirCampo()
   try {
-    await guardarConPin(otroArchivo)
+    await guardarConPin(otraCarpeta)
     const r = await page.request.post('/api/balanza/plu/exportar', { headers: { Origin: ORIGEN } })
     expect(r.status()).toBe(200)
     expect(((await r.json()) as { archivo: string }).archivo).toBe(otroArchivo)

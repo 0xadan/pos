@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ const (
 	avisoCobroVisor = "cobro_visor"
 	avisoSinVenta   = "cobro_qr_sin_venta"
 	avisoPagado     = "cobro_qr_pagado"
+	avisoCuotas     = "cobro_point_cuotas"
 )
 
 const (
@@ -81,6 +83,8 @@ type PagosQR interface {
 	CajaQR(ctx context.Context, q db.Ejecutor, cuentaID int64) error
 	// CuentaTransferencia exige una cuenta MP con token que admita transferencia (T-PC2-05).
 	CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) error
+	// DestinoTransferencia es a dónde transfiere el cliente: el alias o, si no tiene, el CVU. Vacío si no hay ninguno.
+	DestinoTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) (string, error)
 	CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, vencimiento time.Duration, imprimir bool) (IntentoQR, error)
 	IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (IntentoQR, bool, error)
 	CrearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, vencimiento time.Duration, imprimir bool) (IntentoQR, error)
@@ -91,6 +95,7 @@ type PagosQR interface {
 	MarcarAvisoVisto(ctx context.Context, tx db.Ejecutor, id int64) error
 	CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia, ordenID, respuesta string) error
 	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
+	VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error)
 	// VincularPagoManual le pone el ID externo al PAGO cobrado a mano de esa venta, cuenta, medio y monto.
 	VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)
 	// IntentosDeVenta devuelve los intentos de la venta, por número (T-PC2-07).
@@ -102,6 +107,15 @@ type PagosQR interface {
 	CrearOrden(ctx context.Context, intentoID int64) (OrdenQR, error)
 	ConsultarOrden(ctx context.Context, intentoID int64) (OrdenQR, error)
 	CancelarOrden(ctx context.Context, intentoID int64) error
+	// ReembolsarIntento llama a Mercado Pago (nunca dentro de una transacción); ClaveDevolucion es su clave.
+	ReembolsarIntento(ctx context.Context, intentoID int64) (devuelto, aMano bool, err error)
+	// ReembolsoHecho solo consulta si la devolución ya salió (nunca dentro de una transacción).
+	ReembolsoHecho(ctx context.Context, intentoID int64) (bool, error)
+	ClaveDevolucion(ctx context.Context, intentoID int64) (string, error)
+	// CobrosRecibidosPara son los cobros ya guardados que sirven de transferencia; DatosCobroRecibido, quién pagó y si ya
+	// está facturado (ADR 0113).
+	CobrosRecibidosPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]CandidataTransferencia, error)
+	DatosCobroRecibido(ctx context.Context, idExterno string) (nombre string, facturada bool, err error)
 	// BuscarTransferencias llama a Mercado Pago: nunca dentro de una transacción.
 	BuscarTransferencias(ctx context.Context, intentoID int64, desde, hasta time.Time) ([]CandidataTransferencia, error)
 
@@ -154,15 +168,21 @@ type CobroQR struct {
 	Limitado    bool       `json:"limitado"`
 	ReintentoEn *time.Time `json:"reintento_en"`
 	// Transferencia automática (T-PC2-05): Candidatas es siempre un arreglo.
-	Medio        string                   `json:"medio"`
-	Candidatas   []CandidataTransferencia `json:"candidatas"`
-	VentanaHasta *time.Time               `json:"ventana_hasta"`
+	Medio      string                   `json:"medio"`
+	Candidatas []CandidataTransferencia `json:"candidatas"`
+	// Usadas son las transferencias de ese monto que ya cerraron otra venta: se muestran, no se eligen.
+	Usadas       []TransferenciaUsada `json:"usadas,omitempty"`
+	VentanaHasta *time.Time           `json:"ventana_hasta"`
 	// MP Point (T-PC2-06).
-	Cuotas               int                  `json:"cuotas,omitempty"`
+	Cuotas int `json:"cuotas,omitempty"`
+	// CuotasPagadas viene con el cobro Aprobado: las que informó la terminal o, si no las informó, las elegidas.
+	CuotasPagadas        int                  `json:"cuotas_pagadas,omitempty"`
 	RecargoPB            dinero.PuntosBasicos `json:"recargo_pb,omitempty"`
 	RecargoCentavos      dinero.Centavos      `json:"recargo_centavos,omitempty"`
 	RequiereAccion       bool                 `json:"requiere_accion,omitempty"`
 	CancelacionPendiente bool                 `json:"cancelacion_pendiente,omitempty"`
+	// CuotasRechazadas: el Rechazado es de la orden en esas cuotas (CU-05), no de la tarjeta.
+	CuotasRechazadas bool `json:"cuotas_rechazadas,omitempty"`
 	// Tramo aprobado de una venta que todavía no está cubierta (T-PC2-07): la pantalla
 	// reabre el cobro por lo que falta.
 	Parcial          bool            `json:"parcial,omitempty"`
@@ -202,6 +222,9 @@ type respuestaIntento struct {
 	// Transferencia automática: ventana fija y candidatas (sin datos del pagador).
 	VentanaDesde *time.Time               `json:"ventana_desde,omitempty"`
 	Candidatas   []CandidataTransferencia `json:"candidatas,omitempty"`
+	Usadas       []TransferenciaUsada     `json:"usadas,omitempty"`
+	// AnteriorLeida: ya se trajo de Mercado Pago lo anterior a la ventana de RN-03 (ADR 0113).
+	AnteriorLeida bool `json:"anterior_leida,omitempty"`
 	// MP Point (T-PC2-06): cuotas, recargo y estado en terminal.
 	Cuotas          int                  `json:"cuotas,omitempty"`
 	RecargoPB       dinero.PuntosBasicos `json:"recargo_pb,omitempty"`
@@ -215,6 +238,8 @@ type respuestaIntento struct {
 	ComisionCentavos *dinero.Centavos `json:"comision_centavos,omitempty"`
 	PasadoManual     bool             `json:"pasado_manual,omitempty"`
 	Tarjeta          *tarjetaIntento  `json:"tarjeta,omitempty"`
+	// CuotasDistintas: se pagó en otra cantidad que la elegida; aviso pendiente hasta cerrarlo (visto_en).
+	CuotasDistintas bool `json:"cuotas_distintas,omitempty"`
 }
 
 // tarjetaIntento son los datos de la tarjeta que informó la terminal Point.
@@ -303,16 +328,15 @@ func (s *Servicio) PagosQRSinCobrar(ctx context.Context) ([]PagoQRSinCobrar, err
 	return out, err
 }
 
-// PagosQRSinVenta lista los avisos sin "Entendido", de cualquier venta.
-func (s *Servicio) PagosQRSinVenta(ctx context.Context) ([]PagoQRSinVenta, error) {
+// intentosConAviso recorre los intentos con un aviso sin cerrar, de cualquier venta.
+func (s *Servicio) intentosConAviso(ctx context.Context, f func(IntentoQR, *dominio.Venta, respuestaIntento)) error {
 	if _, err := dispositivoDe(ctx); err != nil {
-		return nil, err
+		return err
 	}
-	out := []PagoQRSinVenta{}
 	if s.qr == nil {
-		return out, nil
+		return nil
 	}
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+	return s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		lista, err := s.qr.IntentosConAviso(ctx, q)
 		if err != nil {
 			return err
@@ -325,14 +349,24 @@ func (s *Servicio) PagosQRSinVenta(ctx context.Context) ([]PagoQRSinVenta, error
 			if v == nil {
 				return dominio.ErrNoExiste
 			}
-			r := respuestaDe(i)
-			monto := r.MontoCentavos
-			if monto == 0 {
-				monto = i.MontoCentavos
-			}
-			out = append(out, vistaSinVenta(i, v, monto, r.Aviso))
+			f(i, v, respuestaDe(i))
 		}
 		return nil
+	})
+}
+
+// PagosQRSinVenta lista los avisos sin "Entendido", de cualquier venta.
+func (s *Servicio) PagosQRSinVenta(ctx context.Context) ([]PagoQRSinVenta, error) {
+	out := []PagoQRSinVenta{}
+	err := s.intentosConAviso(ctx, func(i IntentoQR, v *dominio.Venta, r respuestaIntento) {
+		if r.Aviso == "" {
+			return
+		}
+		monto := r.MontoCentavos
+		if monto == 0 {
+			monto = i.MontoCentavos
+		}
+		out = append(out, vistaSinVenta(i, v, monto, r.Aviso))
 	})
 	return out, err
 }
@@ -342,7 +376,7 @@ func vistaSinVenta(i IntentoQR, v *dominio.Venta, monto dinero.Centavos, aviso s
 		MontoCentavos: monto, Mensaje: aviso}
 }
 
-// EntenderPagoQRSinVenta saca el aviso de la pantalla. Se puede repetir.
+// EntenderPagoQRSinVenta saca de la pantalla el aviso del intento (pago sin venta o cuotas distintas). Se puede repetir.
 func (s *Servicio) EntenderPagoQRSinVenta(ctx context.Context, intentoID int64) error {
 	if _, err := dispositivoDe(ctx); err != nil {
 		return err
@@ -435,16 +469,22 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		if i.Estado == intentoCreado || i.Estado == intentoEsperando {
 			for _, cand := range r.Candidatas {
 				cand.ComisionCentavos = nil // dato interno: no sale por la API
+				cand.NombrePagador, cand.Facturada = s.datosCandidata(cand.ID)
 				c.Candidatas = append(c.Candidatas, cand)
 			}
+			c.Usadas = r.Usadas
 		}
 	} else if esPoint(i) {
 		c.Medio = MedioPointCobro
 		c.Cuotas = r.Cuotas
+		if i.Estado == intentoAprobado && r.Tarjeta != nil {
+			c.CuotasPagadas = r.Tarjeta.Cuotas
+		}
 		c.RecargoPB = r.RecargoPB
 		c.RecargoCentavos = r.RecargoCentavos
 		c.RequiereAccion = r.RequiereAccion
 		c.CancelacionPendiente = r.CancelPendiente
+		c.CuotasRechazadas = i.Estado == intentoRechazado && r.Motivo == mensajeCuotasRechazadas(r.Cuotas)
 		if r.RequiereAccion && c.Mensaje == "" && (i.Estado == intentoEsperando || i.Estado == intentoTimeout) {
 			c.Mensaje = "La terminal espera una acción. Revisala o pasá a cobro manual."
 		}
@@ -471,6 +511,16 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		}
 	}
 	return c
+}
+
+// datosCandidata lee de «Cobros recibidos» quién pagó (nombre corto) y si ese cobro ya tiene factura.
+func (s *Servicio) datosCandidata(pagoID int64) (string, *bool) {
+	nombre, facturada, err := s.qr.DatosCobroRecibido(context.Background(), idExternoMP(pagoID))
+	if err != nil {
+		slog.Warn("cobro por transferencia: no se pudo leer el cobro recibido", "pago_id", pagoID, "error", err)
+		return "", nil
+	}
+	return nombre, &facturada
 }
 
 // intentoActual es el último intento de la venta EsperandoPago del

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -20,24 +21,38 @@ import (
 // NORMAL o PESABLE con suma positiva. El pack sugerido es el de la última compra (si es > 1) o el único
 // pack > 1 de CODIGO_BARRA, y si no 1.
 func (*Repositorio) ListarReposicion(ctx context.Context, q db.Ejecutor, f servicio.FiltroReposicion) ([]servicio.FilaReposicion, error) {
-	ventana := []any{db.Fecha(f.Desde), db.Fecha(f.Hasta)}
-	out, err := listarReposicion(ctx, q, f.ProveedorID, `JOIN producto p ON p.id = v.producto_id`, "", ventana)
-	if err != nil || !f.ConMinimo {
-		return out, err
+	args := []any{db.Fecha(f.Desde), db.Fecha(f.Hasta)}
+	out, err := listarReposicion(ctx, q, f.ProveedorID, `JOIN producto p ON p.id = v.producto_id`, "", args)
+	if err != nil {
+		return nil, err
 	}
-	// «Avisar con» (ADR 0086): los que están en el mínimo o abajo y no se vendieron en la ventana.
-	bajos, err := listarReposicion(ctx, q, f.ProveedorID, `RIGHT JOIN producto p ON p.id = v.producto_id`,
-		` AND v.producto_id IS NULL AND p.stock_minimo_milesimas IS NOT NULL AND p.stock_milesimas <= p.stock_minimo_milesimas
-			AND (p.controla_stock = 1 OR c.controla_stock = 1)`, ventana)
-	return append(out, bajos...), err
+	// Lo que entra aunque no se haya vendido en la ventana.
+	var entran []string
+	if f.ConMinimo { // «Avisar con» (ADR 0086): los que están en el mínimo o abajo.
+		entran = append(entran, `(p.stock_minimo_milesimas IS NOT NULL AND p.stock_milesimas <= p.stock_minimo_milesimas
+			AND (p.controla_stock = 1 OR (c.controla_stock = 1 AND p.stock_excluido = 0)))`)
+	}
+	if len(f.Anotados) > 0 { // «Se acabó» (ADR 0118).
+		entran = append(entran, "p.id IN ("+strings.Repeat("?,", len(f.Anotados)-1)+"?)")
+		for _, id := range f.Anotados {
+			args = append(args, id)
+		}
+	}
+	if len(entran) == 0 {
+		return out, nil
+	}
+	sinVentas, err := listarReposicion(ctx, q, f.ProveedorID, `RIGHT JOIN producto p ON p.id = v.producto_id`,
+		" AND v.producto_id IS NULL AND ("+strings.Join(entran, " OR ")+")", args)
+	return append(out, sinVentas...), err
 }
 
-// listarReposicion arma las filas; unionProducto y extra eligen entre lo vendido y lo que está en el mínimo.
-func listarReposicion(ctx context.Context, q db.Ejecutor, proveedorID int64, unionProducto, extra string, ventana []any) ([]servicio.FilaReposicion, error) {
+// listarReposicion arma las filas; unionProducto y extra eligen entre lo vendido y lo que entra sin ventas;
+// args son la ventana y los parámetros de extra.
+func listarReposicion(ctx context.Context, q db.Ejecutor, proveedorID int64, unionProducto, extra string, base []any) ([]servicio.FilaReposicion, error) {
 	consulta := `
 SELECT p.id, p.nombre, p.marca, p.tipo, r.id, r.nombre, c.id, c.nombre, p.costo_centavos, p.costo_real,
        p.proveedor_id, pr.nombre, pr.activo, pr.telefono, COALESCE(v.vendido, 0), COALESCE(v.tickets, 0),
-       p.controla_stock, c.controla_stock, p.stock_milesimas, p.stock_minimo_milesimas,
+       p.controla_stock, c.controla_stock AND p.stock_excluido = 0, p.stock_milesimas, p.stock_minimo_milesimas,
        COALESCE(
          (SELECT NULLIF(ci.unidades_por_pack, 1) FROM compra_item ci WHERE ci.producto_id = p.id
             AND NOT EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = ci.compra_id) ORDER BY ci.id DESC LIMIT 1),
@@ -61,7 +76,7 @@ JOIN categoria c ON c.id = p.categoria_id
 JOIN rubro r ON r.id = c.rubro_id
 LEFT JOIN proveedor pr ON pr.id = p.proveedor_id
 WHERE p.activo = 1 AND p.tipo IN ('NORMAL', 'PESABLE')` + extra
-	args := slices.Clone(ventana)
+	args := slices.Clone(base)
 	if proveedorID > 0 {
 		consulta += " AND p.proveedor_id = ?"
 		args = append(args, proveedorID)
@@ -113,7 +128,8 @@ WHERE p.activo = 1 AND p.tipo IN ('NORMAL', 'PESABLE')` + extra
 }
 
 const columnasPedido = `pe.id, pe.proveedor_id, pr.nombre, pr.telefono, pe.usuario_id, u.nombre, pe.estado, pe.incluye_costos,
-	pe.texto_enviado, pe.enviado_en, pe.cerrado_en, pe.created_at, pe.updated_at`
+	pe.texto_enviado, pe.enviado_en, pe.cerrado_en, pe.created_at, pe.updated_at,
+	pr.contacto, pr.dias_visita, pe.total_estimado_centavos, pe.contacto_envio, pe.medio_envio, pe.llega`
 
 const joinsPedido = ` FROM pedido_proveedor pe JOIN proveedor pr ON pr.id = pe.proveedor_id JOIN usuario u ON u.id = pe.usuario_id`
 
@@ -126,10 +142,14 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 		costos             int64
 		enviado, cerrado   sql.NullString
 		creado, modificado string
+		contacto, visita   sql.NullString
+		total              sql.NullInt64
+		envio, medio       sql.NullString
+		llega              sql.NullString
 	)
 	err := q.QueryRowContext(ctx, "SELECT "+columnasPedido+joinsPedido+" WHERE pe.id = ?", id).Scan(
 		&p.ID, &p.ProveedorID, &p.ProveedorNombre, &tel, &p.UsuarioID, &p.UsuarioNombre, &estado, &costos,
-		&texto, &enviado, &cerrado, &creado, &modificado)
+		&texto, &enviado, &cerrado, &creado, &modificado, &contacto, &visita, &total, &envio, &medio, &llega)
 	if err != nil {
 		return p, noExiste(err)
 	}
@@ -137,6 +157,9 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 	p.Estado = dominio.EstadoPedido(estado)
 	p.IncluyeCostos = costos == 1
 	p.TextoEnviado = textoNulo(texto)
+	p.ProveedorContacto, p.ProveedorDiasVisita = textoNulo(contacto), textoNulo(visita)
+	p.TotalEnviado = enteroNulo[dinero.Centavos](total)
+	p.ContactoEnvio, p.MedioEnvio, p.Llega = textoNulo(envio), textoNulo(medio), textoNulo(llega)
 	if p.EnviadoEn, err = leerFechaNula(enviado); err != nil {
 		return p, err
 	}
@@ -150,7 +173,8 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 		return p, err
 	}
 	filas, err := q.QueryContext(ctx, `SELECT i.id, i.producto_id, pd.tipo, i.descripcion, i.cantidad_milesimas,
-		i.unidades_por_pack, i.cantidad_sugerida_milesimas, pd.costo_centavos
+		i.unidades_por_pack, i.cantidad_sugerida_milesimas, pd.costo_centavos,
+		i.ultimo_costo_centavos, i.piezas
 		FROM pedido_proveedor_item i JOIN producto pd ON pd.id = i.producto_id WHERE i.pedido_id = ? ORDER BY i.id`, id)
 	if err != nil {
 		return p, fmt.Errorf("listar renglones del pedido: %w", err)
@@ -162,14 +186,22 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 			tipo     string
 			sugerida sql.NullInt64
 			costo    int64
+			fijado   sql.NullInt64
+			piezas   sql.NullInt64
 		)
-		if err := filas.Scan(&it.ID, &it.ProductoID, &tipo, &it.Descripcion, &it.Cantidad, &it.UnidadesPorPack, &sugerida, &costo); err != nil {
+		if err := filas.Scan(&it.ID, &it.ProductoID, &tipo, &it.Descripcion, &it.Cantidad, &it.UnidadesPorPack, &sugerida, &costo, &fijado, &piezas); err != nil {
 			return p, fmt.Errorf("leer renglón del pedido: %w", err)
 		}
 		it.Tipo = dominio.Tipo(tipo)
 		it.Sugerida = enteroNulo[dinero.Milesimas](sugerida)
-		c := dinero.Centavos(costo)
-		it.UltimoCosto = &c
+		it.Piezas = enteroNulo[int64](piezas)
+		// Desde ENVIADO vale el costo que quedó al enviar.
+		if p.Estado == dominio.PedidoBorrador {
+			c := dinero.Centavos(costo)
+			it.UltimoCosto = &c
+		} else {
+			it.UltimoCosto = enteroNulo[dinero.Centavos](fijado)
+		}
 		p.Items = append(p.Items, it)
 	}
 	return p, filas.Err()
@@ -178,7 +210,8 @@ func (*Repositorio) LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (do
 // ListarPedidos devuelve el historial de pedidos de id mayor a menor, sin renglones.
 func (*Repositorio) ListarPedidos(ctx context.Context, q db.Ejecutor, f servicio.FiltroPedidos) ([]dominio.ResumenPedido, error) {
 	consulta := `SELECT pe.id, pe.proveedor_id, pr.nombre, pr.telefono, pe.usuario_id, u.nombre, pe.estado, pe.incluye_costos,
-		(SELECT count(*) FROM pedido_proveedor_item i WHERE i.pedido_id = pe.id), pe.enviado_en, pe.cerrado_en, pe.created_at, pe.updated_at` +
+		(SELECT count(*) FROM pedido_proveedor_item i WHERE i.pedido_id = pe.id), pe.enviado_en, pe.cerrado_en, pe.created_at, pe.updated_at,
+		pe.total_estimado_centavos, pe.llega` +
 		joinsPedido + " WHERE 1 = 1"
 	var args []any
 	if f.Estado != "" {
@@ -209,12 +242,15 @@ func (*Repositorio) ListarPedidos(ctx context.Context, q db.Ejecutor, f servicio
 			costos             int64
 			enviado, cerrado   sql.NullString
 			creado, modificado string
+			total              sql.NullInt64
+			llega              sql.NullString
 		)
 		if err := filas.Scan(&r.ID, &r.ProveedorID, &r.ProveedorNombre, &tel, &r.UsuarioID, &r.UsuarioNombre, &estado,
-			&costos, &r.CantidadItems, &enviado, &cerrado, &creado, &modificado); err != nil {
+			&costos, &r.CantidadItems, &enviado, &cerrado, &creado, &modificado, &total, &llega); err != nil {
 			return nil, fmt.Errorf("leer pedido: %w", err)
 		}
 		r.Telefono = textoNulo(tel)
+		r.TotalEstimado, r.Llega = enteroNulo[dinero.Centavos](total), textoNulo(llega)
 		r.Estado = dominio.EstadoPedido(estado)
 		r.IncluyeCostos = costos == 1
 		if r.EnviadoEn, err = leerFechaNula(enviado); err != nil {
@@ -248,8 +284,8 @@ func insertarRenglones(ctx context.Context, q db.Ejecutor, pedidoID int64, items
 			sug = int64(*it.Sugerida)
 		}
 		if _, err := q.ExecContext(ctx, `INSERT INTO pedido_proveedor_item
-			(pedido_id, producto_id, descripcion, cantidad_milesimas, unidades_por_pack, cantidad_sugerida_milesimas, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, pedidoID, it.ProductoID, it.Descripcion, int64(it.Cantidad), it.UnidadesPorPack, sug, db.Fecha(ahora)); err != nil {
+			(pedido_id, producto_id, descripcion, cantidad_milesimas, unidades_por_pack, cantidad_sugerida_milesimas, created_at, piezas)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, pedidoID, it.ProductoID, it.Descripcion, int64(it.Cantidad), it.UnidadesPorPack, sug, db.Fecha(ahora), it.Piezas); err != nil {
 			return fmt.Errorf("insertar renglón del pedido: %w", err)
 		}
 	}
@@ -305,10 +341,17 @@ func (*Repositorio) DescartarBorrador(ctx context.Context, q db.Ejecutor, id int
 }
 
 // MarcarEnviado pasa un BORRADOR a ENVIADO de una vez (comparar y cambiar).
-func (*Repositorio) MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, ahora time.Time) (bool, error) {
+func (*Repositorio) MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, envio servicio.DatosEnvio, ahora time.Time) (bool, error) {
+	// Con el pedido todavía en borrador, el último costo queda fijado en cada renglón.
+	if _, err := q.ExecContext(ctx, `UPDATE pedido_proveedor_item SET ultimo_costo_centavos =
+		(SELECT costo_centavos FROM producto WHERE producto.id = pedido_proveedor_item.producto_id)
+		WHERE pedido_id = ? AND (SELECT estado FROM pedido_proveedor WHERE id = ?) = 'BORRADOR'`, id, id); err != nil {
+		return false, fmt.Errorf("fijar los costos del pedido: %w", err)
+	}
 	r, err := q.ExecContext(ctx, `UPDATE pedido_proveedor SET estado = 'ENVIADO', usuario_id = ?, incluye_costos = ?,
-		texto_enviado = ?, enviado_en = ?, updated_at = ? WHERE id = ? AND estado = 'BORRADOR'`,
-		usuarioID, bool01(incluyeCostos), texto, db.Fecha(ahora), db.Fecha(ahora), id)
+		texto_enviado = ?, enviado_en = ?, updated_at = ?,
+		total_estimado_centavos = ?, contacto_envio = ?, medio_envio = ?, llega = ? WHERE id = ? AND estado = 'BORRADOR'`,
+		usuarioID, bool01(incluyeCostos), texto, db.Fecha(ahora), db.Fecha(ahora), entero(envio.Total), envio.Contacto, envio.Medio, envio.Llega, id)
 	if err != nil {
 		return false, fmt.Errorf("enviar pedido: %w", err)
 	}

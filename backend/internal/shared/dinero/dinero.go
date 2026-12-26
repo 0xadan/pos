@@ -142,6 +142,12 @@ func ProporcionPB(parte, total Centavos) (PuntosBasicos, error) {
 	return PuntosBasicos(q), nil
 }
 
+// TasaPromedioPB devuelve parte/total en puntos básicos, redondeado mitad lejos de cero (RN-26: Σ comisión / Σ monto).
+func TasaPromedioPB(parte, total Centavos) (PuntosBasicos, error) {
+	q, err := MultiplicarDividir(int64(parte), 10_000, int64(total))
+	return PuntosBasicos(q), err
+}
+
 // CostoEstimado devuelve el costo estimado de un importe vendido con un
 // margen de recargo sobre el costo (RF-40, RN-17): ⌈importe × 10000 /
 // (10000 + margen)⌉. Margen 0 devuelve el importe; ErrDivisorInvalido si

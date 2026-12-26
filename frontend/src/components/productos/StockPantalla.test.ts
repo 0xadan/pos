@@ -1,12 +1,19 @@
 // Pantalla de stock (RF-19, RN-05, RN-15, RN-21, T-PC6-04). Vitest corre en node: HTML del servidor (render) y
 // la lógica pura; los clics y el lector con el modal abierto van en e2e/stock.spec.ts.
 import { render } from 'svelte/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Categoria, ClienteProductos, Rubro } from '../../lib/productosApi'
 import { controlaStockAEnviar, vistaFilaStock } from '../../lib/stockFicha'
-import FilaStock from './FilaStock.svelte'
+import { CAMPOS_VACIOS } from '../../lib/formProducto'
+import CamposPanelProducto from './CamposPanelProducto.svelte'
 import ModalAjustarStock from './ModalAjustarStock.svelte'
+import ModalControlStock from './ModalControlStock.svelte'
 import RubrosCategorias from './RubrosCategorias.svelte'
+
+// `stores/ruta.svelte` lee `location` al importarse; en el entorno de Node no existe.
+vi.hoisted(() => {
+  Object.assign(globalThis, { location: { hash: '#/productos/1' } })
+})
 
 const noop = () => {}
 const txt = (h: string) => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -20,13 +27,15 @@ function cats(p: { stockActivo: boolean; duenoVerificado: boolean }): string {
   return render(RubrosCategorias, { props: { productosApi: {} as ClienteProductos, rubros, categorias, elegido: 1, alCambiar: async () => {}, ...p } }).body
 }
 
+const columna = (h: string): string[] => [...h.matchAll(/<td[^>]*data-testid="cat-stock"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => txt(m[1]))
+
 describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
-  it('Dueño verificado con control global: columna Sí/No y casilla', () => {
+  it('Dueño verificado con control global: columna Sí/No y la casilla en el formulario', () => {
     const h = cats({ stockActivo: true, duenoVerificado: true })
     expect(h).toContain('data-testid="cat-col-stock"')
-    expect([...h.matchAll(/data-testid="cat-controlar"/g)]).toHaveLength(2)
-    expect(h).not.toContain('data-testid="cat-stock"')
-    expect(h).toContain('aria-label="Controlar stock"')
+    expect([...h.matchAll(/data-testid="cat-controlar"/g)]).toHaveLength(1)
+    expect(columna(h)).toEqual(['No', 'Sí'])
+    expect(h).toContain('Controla stock')
   })
   it('control global apagado con Dueño verificado: sin columna ni casilla', () => {
     const h = cats({ stockActivo: false, duenoVerificado: true })
@@ -37,7 +46,7 @@ describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
   it('Cajero o Dueño sin verificar: columna sí, casilla no', () => {
     const h = cats({ stockActivo: true, duenoVerificado: false })
     expect(h).toContain('data-testid="cat-col-stock"')
-    expect([...h.matchAll(/data-testid="cat-stock"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['No', 'Sí'])
+    expect(columna(h)).toEqual(['No', 'Sí'])
     expect(h).not.toContain('cat-controlar')
   })
   it('el cuerpo del POST/PUT de categoría solo lleva controla_stock si puede y cambió', () => {
@@ -49,24 +58,45 @@ describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
   })
 })
 
+type Vista = ReturnType<typeof vistaFilaStock>
+const huevos = { id: 7, nombre: 'Huevos maple x 30', tipo: 'NORMAL', precioVentaCentavos: 100_000, stockMilesimas: 12_000, controlaStock: true }
+function fila(vistaStock: Vista, o: { controla?: boolean; esDueno?: boolean } = {}): string {
+  const props = {
+    campos: { ...CAMPOS_VACIOS, tipo: 'NORMAL' as const, nombre: huevos.nombre, categoriaId: 2 },
+    codigo: '', id: 7, producto: { ...huevos, controlaStockEfectivo: o.controla ?? false } as never, categorias, proveedores: [], productosApi: {} as never, gruposApi: {} as never,
+    verCosto: false, soloLectura: !vistaStock.casilla, esDueno: o.esDueno ?? false, guardando: false, errorContenido: null, hayEstadoEAN: false,
+    estadoEAN: (() => {}) as never, consultarEAN: noop, grupoAlta: null, alElegirGrupoAlta: noop,
+    hermanos: null, alGuardarNota: noop, alBorrarErrorContenido: noop, vistaStock, onControlStock: noop,
+    onAjustar: noop, altaConStock: false, stockInicial: '', notaInicial: '', stockMinimo: '', imprimirEtiqueta: false, notaPrecio: '',
+    foto: (() => {}) as never, onBaja: noop,
+  }
+  return render(CamposPanelProducto, { props }).body
+}
+
 describe('Ficha: fila de stock', () => {
   const vista = { visible: true, casilla: true, ajustar: true, stock: '12 unidades', porCategoria: false }
-  it('casilla, stock y botón', () => {
-    const h = render(FilaStock, { props: { vista, controla: true, onControla: noop, onAjustar: noop } }).body
-    expect(txt(h)).toContain('Controlar stock')
-    expect(txt(h)).toContain('Stock 12 unidades')
+  it('control, stock y botón', () => {
+    const h = fila(vista, { controla: true })
+    expect(txt(h)).toContain('Se controla el stock · Cambiar')
+    expect(h).toMatch(/data-testid="stock-valor"[^>]*>12</)
     expect(h).toContain('data-testid="stock-ajustar"')
-    expect(h).toMatch(/data-testid="stock-controlar"[^>]*checked|checked[^>]*data-testid="stock-controlar"/)
+    const m = render(ModalControlStock, { props: { nombre: huevos.nombre, control: 'siempre' as const, categoria: categorias[1], onGuardar: noop, onCerrar: noop } }).body
+    expect(m).toContain('stock-controlar-no_controlar')
+    expect(m).toContain('stock-controlar-siempre')
+    expect(m).toContain('stock-controlar-categoria')
+    expect(m).toMatch(/data-testid="stock-controlar-siempre"[^>]*(checked|aria-checked="true")|(checked|aria-checked="true")[^>]*data-testid="stock-controlar-siempre"/)
   })
-  it('Cajero: solo el stock; categoría: leyenda; sin vista: nada', () => {
-    const c = render(FilaStock, { props: { vista: { ...vista, casilla: false, ajustar: false }, controla: false, onControla: noop, onAjustar: noop } }).body
-    expect(c).not.toContain('stock-controlar')
-    expect(c).not.toContain('stock-ajustar')
-    expect(txt(c)).toContain('12 unidades')
-    const k = render(FilaStock, { props: { vista: { ...vista, porCategoria: true }, controla: false, onControla: noop, onAjustar: noop } }).body
-    expect(txt(k)).toContain('Lo controla la categoría.')
-    const n = render(FilaStock, { props: { vista: { visible: false, casilla: false, ajustar: false, stock: null, porCategoria: false }, controla: false, onControla: noop, onAjustar: noop } }).body
-    expect(n).not.toContain('fila-stock')
+  it('RF-19 (T-NUE-137): «Movimientos» solo para el Dueño y si el producto controla stock', () => {
+    const h = fila(vista, { controla: true, esDueno: true })
+    expect(h).toMatch(/href="#\/productos\/7\/movimientos"[^>]*data-testid="stock-movimientos"|data-testid="stock-movimientos"[^>]*href="#\/productos\/7\/movimientos"/)
+    expect(fila(vista, { controla: true })).not.toContain('stock-movimientos')
+    expect(fila({ ...vista, ajustar: false, stock: null }, { esDueno: true })).not.toContain('stock-movimientos')
+  })
+  it('Cajero: el stock con «Cambiar» y «Ajustar» apagados (lámina); sin vista: nada', () => {
+    const c = fila({ ...vista, casilla: false, ajustar: false })
+    expect(c).toMatch(/\sdisabled=""[^>]*data-testid="stock-ajustar"|data-testid="stock-ajustar"[^>]*\sdisabled=""/)
+    expect(c).toMatch(/data-testid="stock-valor"[^>]*>12</)
+    expect(fila({ visible: false, casilla: false, ajustar: false, stock: null, porCategoria: false })).not.toContain('fila-stock')
   })
   it('el cuerpo del POST/PUT de producto: sin casilla (Cajero, sin verificar, alta) no lleva controla_stock; el Dueño verificado que cambió la casilla, sí', () => {
     // FormProducto: controlaStockAEnviar(vistaStock.casilla && id !== null && producto !== null, marca, inicial)
@@ -76,33 +106,34 @@ describe('Ficha: fila de stock', () => {
     expect(controlaStockAEnviar(puede(true, 5, true), false, false)).toBeUndefined() // sin cambio
     expect(controlaStockAEnviar(puede(true, 5, true), true, false)).toBe(true)
   })
-  it('alta de producto (sin id): sin fila de stock ni «Ajustar stock»', () => {
+  it('alta de producto (sin id): sin fila de stock ni «Ajustar»', () => {
     const sinVista = vistaFilaStock({ global: true, producto: null, categorias: [], duenoVerificado: true })
     expect(sinVista.visible).toBe(false)
-    const h = render(FilaStock, { props: { vista: sinVista, controla: false, onControla: noop, onAjustar: noop } }).body
+    const h = fila(sinVista)
     expect(h).not.toContain('fila-stock')
     expect(h).not.toContain('stock-ajustar')
-    expect(h).not.toContain('stock-controlar')
+    expect(h).not.toContain('stock-cambiar')
   })
 })
 
 describe('Modal «Ajustar stock» (RF-19, RN-15)', () => {
   const props = { productoId: 7, nombre: 'Huevos maple x 30', pesable: false, stockActualMilesimas: 10000, releerStock: async () => 0, onCerrar: noop, onHecho: noop }
-  it('unidades: título, stock actual, teclado y botón apagado hasta escribir', () => {
+  it('unidades: título, stock actual, lo contado, motivo y botón apagado hasta escribir', () => {
     const h = render(ModalAjustarStock, { props }).body
     const t = txt(h)
-    expect(t).toContain('Ajustar stock · Huevos maple x 30')
-    expect(t).toContain('Stock actual 10 unidades')
-    expect(t).toContain('Stock nuevo')
+    expect(t).toContain('Ajustar el stock')
+    expect(t).toContain('Hay ahora')
+    expect(h).toMatch(/data-testid="ajustar-stock-actual"[^>]*><span>10</)
+    expect(t).toContain('Contaste')
     expect(t).toContain('Motivo')
-    for (const k of ['7', '8', '9', '4', '5', '6', '1', '2', '3', '00', '0', '⌫']) expect(h).toContain(`data-tecla="${k}"`)
-    expect(h).toMatch(/<button[^>]*data-testid="ajustar-stock-confirmar"[^>]*disabled|<button[^>]*disabled[^>]*data-testid="ajustar-stock-confirmar"/)
+    expect(h).toMatch(/<button[^>]*data-testid="ajustar-stock-confirmar"[^>]*\sdisabled=""|<button[^>]*\sdisabled=""[^>]*data-testid="ajustar-stock-confirmar"/)
     expect(h).not.toContain('ajustar-stock-aviso')
   })
   it('pesable: gramos y stock actual negativo en kg', () => {
-    const h = render(ModalAjustarStock, { props: { ...props, pesable: true, stockActualMilesimas: -450 } }).body
-    expect(txt(h)).toContain('Stock nuevo en gramos')
-    expect(txt(h)).toContain('−0,450 kg')
+    const t = txt(render(ModalAjustarStock, { props: { ...props, pesable: true, stockActualMilesimas: -450 } }).body)
+    expect(t).toContain('Contaste (en gramos)')
+    expect(t).toContain('−0,450')
+    expect(t).toContain('kg')
   })
   it('RN-15: es un diálogo (role="dialog"), que la vista de Productos detecta para ignorar la lectura con error', () => {
     expect(render(ModalAjustarStock, { props }).body).toContain('role="dialog"')

@@ -2,7 +2,7 @@
 // HU-07 @PC-4 «Aviso al asignar con W», CP-63, RF-86. Solo se parcha GET /api/clientes/{id} (vencido); el saldo y el
 // límite son los reales del backend de e2e.
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, abrirEmparejada, asegurarCocaCola, asegurarTurnoAbierto, contarTonosError, escanearConLector, EAN_COCA, limpiarTicketSiExiste, tonosError, teclearHumano } from './ayudas'
+import { ORIGEN, abrirEmparejada, asegurarCocaCola, asegurarTurnoAbierto, contarTonosError, escanearConLector, esperarUltimoMarcado, EAN_COCA, limpiarTicketSiExiste, tonosError, teclearHumano } from './ayudas'
 import { abrirCobroFiado } from './ayudas-fiado'
 
 const SUF = Date.now().toString(36).slice(-5)
@@ -66,7 +66,7 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
     await parchar(page, id, 300_000)
     await asignarConW(page, nombre)
     const banda = page.getByTestId('cliente-ticket')
-    await expect(banda.getByTestId('aviso-deuda-cliente')).toHaveText('Debe $6.000 · $3.000 vencido')
+    await expect(banda.getByTestId('aviso-deuda-cliente')).toHaveText('debe $6.000 · $3.000 vencido')
     await expect(banda.getByTestId('aviso-deuda-cliente')).toHaveAttribute('data-estado-deuda', 'dentro_limite')
     await expect(banda.getByTestId('aviso-vencido-cliente')).toHaveText('· $3.000 vencido')
     expect(await tonosError(page)).toBe(0)
@@ -99,7 +99,6 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
     await parchar(page, id, 300_000)
     await escanearConLector(page, EAN_COCA)
     const dlg = await abrirCobroFiado(page, nombre)
-    await dlg.getByTestId('boton-confirmar-cobro').click()
     await expect(dlg.getByTestId('cobro-pin')).toBeVisible()
     await expect(page.getByTestId('aviso-vencido-cliente')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -118,7 +117,7 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
     await expect(page.getByTestId('cliente-ticket')).toHaveCount(0)
     await page.keyboard.press('q')
     const modalQ = page.getByRole('dialog', { name: 'Tickets en espera' })
-    await expect(modalQ).toBeVisible()
+    await esperarUltimoMarcado(page)
     await page.keyboard.press('Enter')
     await expect(modalQ).toHaveCount(0)
     await expect(page.getByTestId('aviso-vencido-cliente')).toHaveText('· $3.000 vencido')
@@ -132,7 +131,7 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
     const id = await crearCliente(page, nombre, 2_000_000, 600_000)
     await parchar(page, id, 0)
     await asignarConW(page, nombre)
-    await expect(page.getByTestId('aviso-deuda-cliente')).toHaveText('Debe $6.000')
+    await expect(page.getByTestId('aviso-deuda-cliente')).toHaveText('debe $6.000')
     await expect(page.getByTestId('aviso-vencido-cliente')).toHaveCount(0)
     await limpiar(page)
   })

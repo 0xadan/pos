@@ -4,33 +4,36 @@
 import type { EntradaAuditoria, FiltrosAuditoria } from './auditoriaApi'
 import { formatearPantalla } from './dinero'
 import { hoyLocal } from './fecha'
-import { rangoDe } from './periodo'
+import { restarDias } from './periodo'
 
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_AUDITORIA = 'No se pudo cargar la auditoría.'
 export const MENSAJE_VACIO_AUDITORIA = 'No hay acciones en ese período.'
 /** Con una acción o un usuario elegidos: «todavía no hay» (período) se distingue de «no coincide» (filtro). */
-export const MENSAJE_SIN_COINCIDENCIAS_AUDITORIA = 'Ninguna acción coincide con el filtro.'
+export const MENSAJE_SIN_COINCIDENCIAS_AUDITORIA = 'No hay registros con esos filtros.'
 export const LIMITE_PAGINA = 100
 
 /** Rótulos de acción: los 21 aprobados por el Dueño (diseno.md) y el resto del catálogo, en rioplatense. */
 export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   // Aprobados (2026-12-16).
   DEVOLUCION_REGISTRADA: 'Devolución',
-  DESCUENTO_MANUAL: 'Descuento',
+  DESCUENTO_MANUAL: 'Descuento con autorización',
   RECARGO_MANUAL: 'Recargo',
-  CAJON_ABIERTO: 'Cajón sin venta',
+  CAJON_ABIERTO: 'Cajón abierto sin venta',
   FIADO_SOBRE_LIMITE: 'Fiado sobre el límite',
   COBRO_DIGITAL_MANUAL: 'Cobro a mano',
   TICKET_CANCELADO: 'Ticket cancelado',
   ITEM_BORRADO: 'Ítem borrado',
+  ITEM_RESTAURADO: 'Ítem restaurado',
+  PAGO_PENDIENTE_REABIERTO: 'Pago a proveedor deshecho',
   RETIRO_CAJA: 'Retiro',
   INGRESO_CAJA: 'Ingreso',
   PAGO_PROVEEDOR: 'Pago a proveedor',
-  TURNO_ABIERTO: 'Apertura de caja',
+  TURNO_ABIERTO: 'Apertura de turno',
   CIERRE_X: 'Cierre X',
-  CIERRE_Z: 'Cierre Z',
-  PRECIO_CAMBIADO: 'Cambio de precio',
+  CIERRE_Z: 'Cierre de turno',
+  LOTE_CONTROLADO: 'Lote de tarjeta controlado',
+  PRECIO_CAMBIADO: 'Cambio de precios',
   COSTO_CAMBIADO: 'Cambio de costo',
   TICKET_REIMPRESO: 'Reimpresión de ticket',
   CIERRE_REIMPRESO: 'Reimpresión de cierre',
@@ -40,14 +43,23 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   // Completados con el catálogo real (accionesAuditoria()).
   PRECIO_PACK_CAMBIADO: 'Cambio de precio del pack',
   COMPRA_ANULADA: 'Compra anulada',
-  LIMITE_FIADO_CAMBIADO: 'Cambio de límite de fiado',
+  COMPRA_CARGADA: 'Compra cargada',
+  COMPRA_PEDIDO_CAMBIADO: 'Pedido de la compra cambiado',
+  PRODUCTO_DADO_DE_BAJA: 'Producto dado de baja',
+  AJUSTE_STOCK: 'Stock ajustado',
+  CUENTA_COBRO_CONECTADA: 'Cuenta de cobro conectada',
+  BACKUP_SUBIDO: 'Copia de seguridad',
+  LIMITE_FIADO_CAMBIADO: 'Límite de fiado cambiado',
+  DEUDA_INICIAL_CORREGIDA: 'Deuda inicial corregida',
   OFERTA_BAJO_PISO: 'Oferta bajo el piso',
   PIN_DUENO_CONFIGURADO: 'PIN del Dueño creado',
   PIN_DUENO_CAMBIADO: 'Cambio de PIN del Dueño',
+  PIN_DUENO_RESTABLECIDO: 'PIN del Dueño restablecido con la contraseña de las copias',
   USUARIO_PIN_CAMBIADO: 'Cambio de PIN de usuario',
   USUARIO_BLOQUEADO: 'Usuario bloqueado',
   USUARIO_DESACTIVADO: 'Usuario dado de baja',
   COBRO_POINT_MANUAL: 'Cobro con tarjeta a mano',
+  CUOTAS_DISTINTAS: 'Cuotas distintas a las elegidas',
   COBRO_QR_SIN_CONFIRMAR: 'Cobro QR sin confirmar',
   COBRO_FACTURADO_MANUAL: 'Cobro facturado a mano',
   COBRO_NO_ES_VENTA: 'Cobro que no es una venta',
@@ -55,11 +67,21 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   PAGO_QR_SIN_VENTA: 'Pago QR sin venta',
   VINCULO_COBRO_FALLIDO: 'Vínculo de cobro fallido',
   NOTA_CREDITO_COBRO: 'Nota de crédito de un cobro',
+  NOTA_CREDITO_VENTA: 'Nota de crédito de una venta',
+  COBRO_CC_TRANSFERENCIA: 'Cobro de cuenta por transferencia',
+  COBRO_CC_INTEGRADO: 'Cobro de cuenta con QR o Point',
+  COBRO_CC_PASADO_MANUAL: 'Cobro de cuenta pasado a mano',
+  PAGO_CC_TARDIO_RESUELTO: 'Pago de cuenta que llegó tarde',
+  COBRO_CC_ANULADO: 'Cobro de cuenta anulado',
+  PARTE_COBRO_DEVOLUCION_NO_SALIO: 'Devolución que no salió',
+  NOTA_CREDITO_COBRO_CUENTA: 'Nota de crédito de un cobro de cuenta',
+  FACTURA_C_DE_NUEVO: 'Factura hecha de nuevo',
   FACTURACION_COBROS_CAMBIADA: 'Cambio en la facturación de cobros',
   COMPROBANTE_DESCARTADO: 'Comprobante descartado',
-  COMPROBANTE_REENVIADO: 'Comprobante reenviado',
+  COMPROBANTE_REENVIADO: 'Factura corregida y reenviada',
   SERIE_DESTRABADA: 'Serie destrabada',
   RUBRO_CONFIRMADO: 'Rubro confirmado',
+  RUBRO_BORRADO: 'Rubro borrado',
   RESTAURAR_BACKUP: 'Copia de seguridad restaurada',
   BACKUP_CREADO: 'Copia de seguridad creada',
   ACTUALIZACION_SISTEMA: 'Actualización del sistema',
@@ -123,7 +145,8 @@ export function fechaCorta(iso: string): string {
 
 /** Período por defecto: «Hoy» en hora argentina. */
 export function periodoInicial(ahora: Date = new Date()): { desde: string; hasta: string } {
-  return rangoDe('hoy', hoyLocal(ahora))
+  const hoy = hoyLocal(ahora)
+  return { desde: restarDias(hoy, 6), hasta: hoy }
 }
 
 /** Autorizante o dispositivo vacío → «—». */
@@ -144,6 +167,8 @@ const ACENTOS: Readonly<Record<string, string>> = {
   codigo: 'Código',
   autorizacion: 'Autorización',
   clave: 'Clave',
+  decision: 'Decisión',
+  despues: 'Después',
 }
 
 /** Rótulo de una clave: sin `_id` ni `_centavos`; guiones a espacios y mayúscula inicial (tabla chica de acentos). */
@@ -248,18 +273,32 @@ export interface FilaAuditoria {
   autorizo: string
   dispositivo: string
   detalle: ItemDetalle[]
+  resumen?: string
 }
 
 export function filaDe(e: EntradaAuditoria): FilaAuditoria {
   return {
     id: e.id,
     fecha: fechaCorta(e.fechaHora),
-    accion: rotuloAccion(e.accion),
+    // Un ticket en espera que se descartó sin retomarlo se llama distinto del que se cancela en la caja.
+    accion: e.accion === 'TICKET_CANCELADO' && esObjeto(e.detalle) && e.detalle.en_espera === true ? 'Ticket en espera cancelado' : rotuloAccion(e.accion),
     usuario: nombreOGuion(e.usuario.nombre),
     autorizo: nombreOGuion(e.autorizante?.nombre),
     dispositivo: nombreOGuion(e.dispositivo.nombre),
     detalle: itemsDetalle(e.detalle),
+    ...(e.resumen === undefined ? {} : { resumen: e.resumen }),
   }
+}
+
+/** El detalle en un renglón, para la columna «Detalle»; sin detalle, «—». */
+export function resumenDetalle(items: readonly ItemDetalle[]): string {
+  return items.length === 0 ? SIN_DATO : items.map((i) => `${i.rotulo}: ${i.lineas.join(', ')}`).join(' · ')
+}
+
+/** Lo que filtra la pantalla sobre lo ya cargado: texto buscado en la fila y «solo con PIN» (alguien autorizó). */
+export function filtrarFilas(filas: readonly FilaAuditoria[], texto: string, soloPin: boolean): FilaAuditoria[] {
+  const t = texto.trim().toLocaleLowerCase('es')
+  return filas.filter((f) => (!soloPin || f.autorizo !== SIN_DATO) && (t === '' || `${f.accion} ${f.resumen ?? ''} ${resumenDetalle(f.detalle)}`.toLocaleLowerCase('es').includes(t)))
 }
 
 /** Agrega una página al final sin repetir ids ya cargados. */

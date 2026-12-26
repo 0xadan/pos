@@ -19,7 +19,9 @@ import {
   limpiarTicketSiExiste,
   prepararCuitFacturable,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirCuenta, alternarFacturaConMenu,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirCuenta, alternarFacturaConMenu,
+  pagarRestoCon,
+} from './ayudas'
 import {
   OSC_POR_SONIDO,
   bajaCuenta,
@@ -44,7 +46,7 @@ const EAN_LINGOTE = '7798002099028'
 const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 const tramo = (page: Page, n: number) => dialogo(page).getByTestId('tramo-cobro').nth(n)
 const confirmar = (page: Page) => dialogo(page).getByTestId('boton-confirmar-cobro')
-const alerta = (page: Page) => dialogo(page).locator('p[role="alert"]')
+const alerta = (page: Page) => dialogo(page).getByTestId('cobro-error')
 
 async function guardarFlags(page: Page, valores: Record<string, unknown>): Promise<void> {
   const r = await page.request.get('/api/configuracion')
@@ -126,7 +128,7 @@ async function abrirCobro(page: Page, medio: 'efectivo' | 'transferencia' | 'qr'
  */
 async function restoCon(page: Page, medio: 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
   await dialogo(page).locator('[data-campo="recibido"]').fill('500')
-  await dialogo(page).getByTestId(`resto-con-${medio}`).click()
+  await pagarRestoCon(dialogo(page), medio)
   await campo(tramo(page, 1), 'monto').fill('')
 }
 
@@ -152,7 +154,8 @@ async function afirmarFalla(page: Page, mensaje: string, foco: Locator | null, v
   await expect(dialogo(page)).toBeVisible()
   expect(postsA(posts, '/api/caja/ticket/cobrar')).toEqual([])
   if (foco !== null) await expect(foco).toBeFocused()
-  else if (via === 'boton') await expect(confirmar(page)).toBeFocused() // `falla` sin selector no mueve el foco del clic
+  // El botón no toma el foco (RN-15): sin campo que señalar, el foco sigue adentro de la ventana.
+  else await expect.poll(() => dialogo(page).evaluate((el) => el.contains(document.activeElement))).toBe(true)
 }
 
 const campo = (t: Locator, nombre: string) => t.locator(`[data-campo="${nombre}"]`)
@@ -351,7 +354,11 @@ test('cobro errores: confirmar con el aviso de rubro pendiente', async ({ page }
   await elegirCuenta(tramo(page, 0), cuentaAlmacen)
   const aviso = dialogo(page).getByTestId('aviso-rubro')
   await expect(aviso).toBeVisible()
-  await afirmarFalla(page, 'Elegí otra cuenta o tocá «Cobrar igual».', aviso.getByRole('button').first(), 'enter')
+  // T-CERO-03: el aviso es un paso de la ventana; Enter hace lo que dice su botón (nunca cobra) y vuelve al cobro.
+  await expect(dialogo(page).getByTestId('rubro-seguir')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(aviso).toHaveCount(0)
+  await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toBeVisible()
 })
 
 // F5 enviarCobro: con C y 2 CUIT aptos, el efectivo no sale sin elegir con cuál se factura.
@@ -374,7 +381,7 @@ test('cobro errores: factura C con 2 CUIT sin elegir con cuál', async ({ page }
   await dialogo(page).getByTestId('medio-efectivo').click()
   const selector = dialogo(page).getByTestId('selector-cuit-factura')
   await expect(selector).toBeVisible()
-  await expect(selector.getByRole('radio', { checked: true })).toHaveCount(0)
+  await expect(selector.getByTestId('cuit-factura-elegido')).toHaveAttribute('data-cuit', '') // sin sugerido no hay ninguno elegido
   await campo(tramo(page, 0), 'recibido').fill('1500')
   await afirmarFalla(page, 'Elegí con qué CUIT se factura.', selector)
   await page.unroute('**/api/caja/ticket/factura')

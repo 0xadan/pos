@@ -7,7 +7,7 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 
 | Nº | Título | Estado | Tarea |
 | :--- | :--- | :--- | :--- |
-| 0001 | Interfaz de la PC (Tauri 2 o navegador en kiosco) | aceptada (2026-12-01): Tauri 2 (kiosco queda como plan B opcional) | T-PC1-08 |
+| 0001 | Interfaz de la PC (Tauri 2 o navegador en kiosco) | aceptada (2026-12-01): Tauri 2 (kiosco queda como plan B opcional); los enlaces externos se abren en el navegador de la PC (2026-12-25) | T-PC1-08, T-NUE-115 |
 | 0002 | Detección de transferencias al CVU por API de Mercado Pago (`GET /v1/payments/search`) | aceptada (2026-12-08): funciona; `T-PC2-05` sigue adelante | T-PC2-01 |
 | 0003 | Estructura del backend, variables `POS_*` y módulo `pos/backend` | aceptada (2026-11-29) | T-PC1-01 |
 | 0004 | Dinero, cantidades y redondeos (`shared/dinero`) | aceptada (2026-11-29); punto de redondeo de efectivo reemplazado por la propuesta 0002 | T-PC1-02 |
@@ -25,7 +25,7 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0016 | Clientes, cuenta corriente, tabla `pago`, `movimiento_cc` y efectivo esperado (`0007_clientes_cc_pagos.sql`, `#/clientes`, `W`, `Alt+W`) | aceptada (2026-12-05) | T-PC1-15 |
 | 0017 | Cobro en efectivo y fiado, PIN fuera de transacción, outbox `VentaConfirmada` y flujo de `ModalCobro` | aceptada (2026-12-06) | T-PC1-16 |
 | 0018 | Impresora ESC/POS, repartidor de `VentaConfirmada` con ventana corta (60 s / 120 s), reimpresión `P` y PC858 propia | aceptada (2026-12-06); prueba de cajón sin PIN a confirmar por el Dueño (RN-21) | T-PC1-17 |
-| 0019 | Movimientos de caja, arqueo ciego, flujo F2/Z, cierres X/Z e impresos de caja | aceptada (2026-12-06); propuestas 0009 y 0010 aprobadas | T-PC1-18 |
+| 0019 | Movimientos de caja, arqueo ciego, flujo F2/Z, cierres X/Z e impresos de caja; clave por envío en los movimientos (`movimiento_caja.clave_solicitud`, migración 0111) | aceptada (2026-12-06); propuestas 0009 y 0010 aprobadas; clave por envío 2026-12-25 | T-PC1-18 |
 | 0020 | Ajustes `E`/`D`, devoluciones parciales/totales, señas/envases sin ticket y cajón `G` | aceptada (2026-12-06) | T-PC1-19 |
 | 0021 | Alta por EAN con Open Food Facts (`POS_EAN`, caché `CACHE_EAN`), aumento masivo con huella, cola de etiquetas y etiqueta de 80 mm (`0010_etiquetas_ean.sql`, `#/productos`, `Alt+E`) | aceptada (2026-12-06); propuesta 0012 (encolado por precio manual, columnas de la cola, margen) pendiente de aprobación | T-PC1-20 |
 | 0022 | Compras manuales: packs por línea, clave idempotente del alta y cambio de costo (`0011_compras.sql`, `#/compras`, `COMPRA`, `COMPRA_ITEM`) | aceptada (2026-12-07); `clave_solicitud` agregada a 7.2 (propuesta 0013) | T-PC1-21 |
@@ -64,9 +64,9 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0067 | Listas de corredores con IA: PDF directo a Gemini (`type:"document"`, ≤ 10 MiB, sin dependencias nuevas), cotizaciones separadas de costos reales (RN-17), historial por `vigencia_desde`, comparación por costo unitario, idempotencia por `clave_solicitud` + hash (409 `clave_repetida`), tope `lista_lecturas_por_dia` y `listas/` fuera del backup; tablas extra de la migración 0049 | aceptada (2026-12-16), backend | T-PC6-01 |
 | 0068 | Carteles de ofertas como imagen: molde en la pantalla, datos y salida en Go; Epson por `GS v 0` por la cola propia `cola_cartel` (propuesta 0045), con versión de las partes y límites; A4 por PDF con imagen de 1 bit (`FlateDecode`) | aceptada (Dueño delegado, 2026-12-16), backend y pantalla | T-PC6-18, T-PC5-03 |
 | 0070 | Diagnóstico de la PC (`pos-server diagnostico [imprimir]`): 13 chequeos ✅/❌/⚠, umbrales de escritura, espacio, RAM y búsqueda, y carga sintética temporal en el mismo proceso; «solo lee» = no toca nada existente ni deja restos; códigos 0/1/2 | aceptada (2026-12-16, Dueño delegado), backend | T-PC6-12 |
-| 0071 | Stock opcional: tabla `movimiento_stock` de solo agregado (propuesta 0046), saldo por trigger, saldos encadenados, nunca bloquea; ajuste y `controla_stock` solo Dueño verificado sin PIN; `stock_control_global` editable al instante (amplía §4 del ADR 0025); migración `0054_stock_opcional` | aceptada (2026-12-16, Dueño delegado), backend | T-PC6-04 |
+| 0071 | Stock opcional: tabla `movimiento_stock` de solo agregado (propuesta 0046), saldo por trigger, saldos encadenados, nunca bloquea; ajuste y `controla_stock` solo Dueño verificado sin PIN; `stock_control_global` editable al instante (amplía §4 del ADR 0025); migración `0054_stock_opcional`. Ampliado por la propuesta 0133: movimientos a la vista y ajuste en Auditoría | aceptada (2026-12-16, Dueño delegado), backend | T-PC6-04, T-NUE-137 |
 | 0073 | Asistente con borradores (RF-83, RN-24): cinco funciones nuevas (cuatro escriben borradores), paso en la misma transacción del borrador, adjunto de boleta con «cargala», revisión guardada 24 h, topes por pedido y por día, errores tipados al modelo y desvío de `compra` respecto de 7.2; migración `0053` | aceptada (2026-12-16, Dueño delegado), backend | T-PC6-09 |
-| 0074 | Dos carriles en el outbox (caja y fiscal), un worker por carril: ARCA lento no frena el cajón ni el ticket; el ticket que espera el CAE sigue apenas termina la emisión. Cambia 0005, 0018 y 0043 en lo del worker único | aceptada (2026-12-16, Dueño) | FIX-20261216-outbox-carriles |
+| 0074 | Dos carriles en el outbox (caja y fiscal), un worker por carril: ARCA lento no frena el cajón ni el ticket; el ticket que espera el CAE sigue apenas termina la emisión; en la caja, lo nuevo va antes que los reintentos (2026-12-25). Cambia 0005, 0018 y 0043 en lo del worker único | aceptada (2026-12-16, Dueño) | FIX-20261216-outbox-carriles |
 | 0075 | `rentabilidad.json`, `combos.json` y `salud.json` inválidos no cortan el arranque: rigen los valores por defecto y queda un error en el registro. Los demás archivos siguen estrictos. Cambia 0055 y 0060 | aceptada (2026-12-16, Dueño) | FIX-20261216-config-informes |
 | 0076 | Estilo «Almacén» (`GUIA-ALMACEN.md`) y letra Inter incluida en la app, sin internet; reemplaza los colores y la caja de «Mostrador» |
 | 0082 | Los modelos de etiqueta y de cartel del sistema se eliminan y se vuelven a poner; un cartel se puede usar siempre; un pesable sale con la clásica en vez de cambiar el modelo de todos; migración `0066` | aceptada (2026-12-22, Dueño) | T-PC6-21 |
@@ -77,3 +77,42 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0087 | Límite de fiado por defecto, permisos del cajero, «Hacer copia ahora», recuperar una copia desde la pantalla, primer uso y primer PIN; migraciones `0072` a `0074` | aceptada (2026-12-23) |
 | 0088 | Impresora y cajón de prueba desde la pantalla (en el momento, nunca por el outbox; el cajón pide PIN siempre), estado del archivo de la balanza, subir una lista CSV sin tocar lo existente, hora pico, cobros por medio y margen sobre el costo en el Mapa | aceptada (2026-12-23, Dueño delegado), backend | T-PC6-22 |
 | 0089 | Difundir ofertas: pieza con varias, texto propuesto por la IA (lista blanca, cupo del asistente), diseños guardados y «Armar oferta con estos»; migraciones `0070` y `0071` | aceptada (2026-12-23) | T-PC6-22 |
+| 0091 | Volver a pendiente un pago de la agenda: fila nueva que reemplaza al pagado, sin tocar el candado (`0078_pago_reapertura.sql`) | aceptada (2026-12-23) | T-NUE-08 |
+| 0092 | Diagnóstico en pantalla: chequeos de solo lectura y estado ya conocido, sin salidas de red nuevas ni pulso de cajón; se imprime en el momento (amplía el 0070) | aceptada (2026-12-23), backend | T-NUE-12 |
+| 0093 | Nota de Crédito de una venta sin devolución: con motivo y PIN, sin mover plata ni stock (amplía los ADR 0044 y 0048) | aceptada (2026-12-23) | T-NUE-40 |
+| 0094 | Salir de un cobro mixto devolviendo lo ya cobrado (cambia el 0035) | aceptada (2026-12-23, Dueño delegado) | T-NUE-17 |
+| 0095 | Buscar la foto sugerida de un producto ya guardado (cambia los ADR 0021 y 0080 en cuándo se consultan las fuentes) | aceptada (2026-12-23) | T-NUE-28 |
+| 0096 | Factura de un cobro de cuenta en efectivo (amplía los ADR 0040 y 0042) | aceptada (2026-12-23) | T-NUE-42 |
+| 0097 | Saldo a favor en la cuenta corriente (amplía los ADR 0040 y 0042) | aceptada (2026-12-23) | T-NUE-44 |
+| 0098 | Ofertas que se pisan: se guardan y la caja elige la más conveniente | aceptada (2026-12-23, delegación del Dueño) | T-NUE-33 |
+| 0099 | Destrabar un conflicto de número con el número que le dio ARCA (amplía el 0085) | aceptada (2026-12-23), backend | T-NUE-51 |
+| 0100 | Nombre corto de quien pagó y medio (QR o Point) en los cobros recibidos; se lee lo mínimo del pagador | aceptada (2026-12-23), backend | T-NUE-54 |
+| 0101 | Datos del envío del pedido y texto de WhatsApp (reemplaza el punto 5 del 0064) | aceptada (2026-12-23) | |
+| 0102 | «Esperar transferencia» en el cobro de cuenta (`espera_transferencia_cc`, migración 0085) | aceptada (2026-12-23) | T-NUE-45 |
+| 0103 | El formato de la etiqueta de balanza (`balanza_ean`) es un flag editable con dos formatos en pantalla (cambia el punto 4 del 0025) | aceptada (2026-12-23), backend | T-NUE-71 |
+| 0104 | Cobro de cuenta: la factura sale a nombre del cliente con documento (cambia el 0042 y el 0041 bajo el tope) | aceptada (2026-12-23), backend | T-NUE-84 |
+| 0105 | La clave de Mercado Pago de otro CUIT se rechaza sin guardar (cambia el 0029) | aceptada (2026-12-23), backend | T-NUE-85 |
+| 0106 | Deshacer el descarte de un ticket en espera crea un ticket nuevo | aceptada (2026-12-23), backend | T-NUE-87 |
+| 0107 | El PIN no se repite entre usuarios activos, con tope de intentos | aceptada (2026-12-23), backend | T-NUE-95 |
+| 0108 | Título de la IA para una idea de combo: Gemini recibe solo los nombres de los productos, al aceptar la sugerencia; si falla, «A + B → C» | aceptada (2026-12-23), backend | T-NUE-34 |
+| 0109 | Nota de Crédito de fiados y cobros de cuenta, y qué vuelve a ser facturable (cambia el 0093 y el 0097) | aceptada (2026-12-23), backend | T-NUE-97 |
+| 0110 | Los precios calculados se redondean al múltiplo más cercano (cambia el 0004, el 0086, el 0089 y el 0091) | aceptada (2026-12-24) | T-NUE-100 |
+| 0111 | «Facturar» un cobro recibido pide PIN (solo el Dueño) y avisa de los pagos anotados a mano de monto igual o cercano (cambia el 0047 y el 0085) | aceptada (2026-12-24, Dueño), backend | T-NUE-101 |
+| 0112 | Lo facturado fuera del sistema (por CUIT y mes) suma al tope del monotributo; cuenta todo mes con algún día en la ventana | aceptada (2026-12-24, Dueño), backend | T-NUE-102 |
+| 0113 | Transferencia que llega mientras el ticket está en espera (ventana desde que se creó el ticket, cobro frenado, `cobro_ticket_espera`, migración 0106) | aceptada (2026-12-24) | T-NUE-103 |
+| 0115 | El envío entre cuentas de Mercado Pago se reconoce por `operation_type = money_transfer` y se ofrece al esperar una transferencia (cambia el 0032 y el 0033) | aceptada (2026-12-25, Dueño), falta validar con un envío real | T-NUE-111 |
+| 0116 | Un `atajos.json` de una versión anterior no frena el arranque: la acción que falta recibe su tecla por defecto o una libre (cambia el 0013) | aceptada (2026-12-25, Dueño) | T-NUE-115 |
+| 0117 | Go 1.27.5, por los arreglos de seguridad en `net/http` y `mime/multipart` (cambia la versión del 0003) | aceptada (2026-12-25, Dueño) | T-NUE-121 |
+| 0118 | «Se acabó»: tabla `faltante_anotado` con la vigencia calculada (compra posterior, 30 días o quitada), migración 0117 | aceptada (2026-12-25, Dueño), backend | T-NUE-136 |
+| 0119 | Aviso «Sacá el cartel» al terminar una oferta (tabla `oferta_cartel`: Epson con la primera copia, A4 al armar el PDF) y tira «Estante» para cualquier oferta de precio (cambia el 0082) | aceptada (2026-12-25, Dueño) | T-NUE-134 |
+| 0120 | Corregir la deuda inicial de un cliente con un `AJUSTE` por la diferencia (`correccion_deuda_inicial`, migración 0115, con PIN; cambia el punto 5 del 0016) | aceptada (2026-12-25, Dueño) | T-NUE-122 |
+| 0121 | PIN nuevo del Dueño con la frase de las copias, solo por terminal y sin ruta en la API (completa el 0006 y el 0063) | aceptada (2026-12-25, Dueño) | T-NUE-139 |
+| 0122 | Un cobro que puede ser el pago de un fiado ya facturado queda A revisar (completa los 0083 y 0114) | aceptada (2026-12-25, Dueño) | T-NUE-126 |
+| 0123 | Cuotas con el Point: las elegidas viajan en la orden a cargo del local y se comparan con las pagadas (extiende el 0034) | aceptada (2026-12-25, Dueño), falta validar con una terminal real | T-NUE-131 |
+| 0124 | Volver a facturar un pago digital cuya factura se anuló entera (cambia el punto 4 del 0056) | aceptada (2026-12-25, Dueño) | T-NUE-127 |
+| 0125 | Ofertas por kilo: la oferta de precio acepta productos por peso, las líneas por importe valen lo que dicen (`item_venta.por_importe`, migración 0120) y las consultas de la caja dan también el precio de oferta | aceptada (2026-12-25, Dueño) | T-NUE-135 |
+| 0126 | Anular un cobro de cuenta corriente con PIN, motivo y Nota de Crédito previa si tiene factura (`anulacion_cobro_cc`, migración 0119; lo que cuenta se lee de vistas; completa los 0062 y 0109) | aceptada (2026-12-25, Dueño) | T-NUE-123 |
+| 0127 | Comisión que informa Mercado Pago: tabla `comision_informada` (con la orden de la caja, fuera de 7.2) y comparación con la cargada al leer; tres números en `rentabilidad.json` (amplía el 0055) | aceptada (2026-12-25, Dueño) | T-NUE-132 |
+| 0128 | Cobro de cuenta con el QR de la caja: tabla `intento_cobro_cc` (migración 0123), un cobro abierto por cuenta entre ventas y deudas, y pago tardío a decidir (completa los 0030, 0031, 0062, 0102 y 0114) | aceptada (2026-12-25, Dueño), QR listo; el Point, en pausa hasta que el Dueño tenga la terminal | T-NUE-124 |
+| 0129 | Cambiar el pedido al que quedó unida una compra: `compra_pedido_cambio` de solo agregado (migración 0122), el pedido vigente se lee de `compra_pedido_vigente` y un pedido recibido puede volver a enviado (cambia los puntos 9 y 10 del 0069) | aceptada (2026-12-25, Dueño) | T-NUE-138 |
+| 0130 | Control de los lotes de tarjeta contra la liquidación después del Cierre Z (`control_lote` y `control_lote_cierre`, migración 0124); aviso en Hoy con `lotes_dias` en `salud.json` (amplía el 0024) | aceptada (2026-12-25, Dueño) | T-NUE-133 |

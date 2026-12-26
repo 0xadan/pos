@@ -43,12 +43,14 @@ const features105 = `{
   "agrupar_escaneos": true,
   "lector_umbral_ms": 50,
   "mas_usados": { "cantidad": 16, "dias": 7 },
+  "mas_usados_activo": true,
   "busqueda": { "tolerante": true, "dias_mas_vendidos": 30 },
   "pin_intentos_max": 5,
   "alerta_costo_pb": 1000,
   "precio_desactualizado_dias": 30,
   "pendiente_cae_alerta_horas": 24,
   "cert_arca_alerta_dias": 30,
+  "efectivo_aviso_retiro_centavos": 0,
   "oferta_margen_minimo_pb": 1500,
   "fuentes_codigos": { "openfoodfacts": true, "preciosclaros": true }
 }`
@@ -80,12 +82,14 @@ var esperado105 = flags.Features{
 	AgruparEscaneos:                 true,
 	LectorUmbralMs:                  50,
 	MasUsados:                       flags.MasUsados{Cantidad: 16, Dias: 7},
+	MasUsadosActivo:                 true,
 	Busqueda:                        flags.Busqueda{Tolerante: true, DiasMasVendidos: 30},
 	PinIntentosMax:                  5,
 	AlertaCostoPB:                   1000,
 	PrecioDesactualizadoDias:        30,
 	PendienteCAEAlertaHoras:         24,
 	CertArcaAlertaDias:              30,
+	EfectivoAvisoRetiroCentavos:     0,
 	OfertaMargenMinimoPB:            1500,
 	FuentesCodigos:                  flags.FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true},
 }
@@ -166,6 +170,7 @@ func TestFeaturesRepo(t *testing.T) {
 		}
 		quiero := esperado105
 		quiero.RedondeoPrecioMultiploCentavos = 5000
+		quiero.TransferenciaVentana.TicketMaxHoras = 12 // opcional (ADR 0113)
 		compararCampos(t, f, quiero)
 	})
 }
@@ -570,5 +575,28 @@ func TestFlags_FuentesCodigos_RF12(t *testing.T) {
 		m["fuentes_codigos"] = map[string]any{"openfoodfacts": true, "preciosclaros": true, "otra": true}
 	})); err == nil {
 		t.Error("una fuente desconocida tiene que cortar la carga")
+	}
+}
+
+// RF-20, 10.5 (propuesta 0135): efectivo_aviso_retiro_centavos es opcional (la PC ya instalada no la tiene: vale 0 =
+// sin aviso), no acepta negativos ni nulos y el repositorio la trae apagada.
+func TestFlags_EfectivoAvisoRetiro_RF20(t *testing.T) {
+	const clave = "efectivo_aviso_retiro_centavos"
+	f, err := flags.Decodificar(mutar(t, func(m map[string]any) { delete(m, clave) }))
+	if err != nil || f.EfectivoAvisoRetiroCentavos != 0 {
+		t.Errorf("sin la clave = %d, %v; quiero 0", f.EfectivoAvisoRetiroCentavos, err)
+	}
+	f, err = flags.Decodificar(mutar(t, func(m map[string]any) { m[clave] = 20_000_000 }))
+	if err != nil || f.EfectivoAvisoRetiroCentavos != 20_000_000 {
+		t.Errorf("con $200.000 = %d, %v", f.EfectivoAvisoRetiroCentavos, err)
+	}
+	for _, v := range []any{-1, nil, json.Number("1.5")} {
+		if _, err := flags.Decodificar(mutar(t, func(m map[string]any) { m[clave] = v })); err == nil {
+			t.Errorf("%v tendría que fallar", v)
+		}
+	}
+	repo, err := flags.Cargar(filepath.Join("..", "..", "..", "..", "config", "features.json"))
+	if err != nil || repo.EfectivoAvisoRetiroCentavos != 0 {
+		t.Errorf("config/features.json = %d, %v; quiero apagado", repo.EfectivoAvisoRetiroCentavos, err)
 	}
 }

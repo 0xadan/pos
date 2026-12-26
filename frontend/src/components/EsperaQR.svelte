@@ -1,21 +1,20 @@
 <script lang="ts">
-  import type { PagoParcialCobro } from '../lib/cobro'
-  // Espera del pago con QR (RF-08, CP-36, RF-77), dibujada como el cobro del lienzo (T-DIS-05, tanda 5).
-  // Solo vista: los botones salen del estado del intento; «Elegir otro medio» cierra la espera y vuelve al cobro.
+  import type { PagoParcialCobro, MedioPago } from '../lib/cobro'
+  // Espera del pago con QR (RF-08, CP-36, RF-77), lámina K-Espera-QR. Solo vista: los botones salen del estado del
+  // intento. Terminada sin pago, elegir otro medio cierra la espera y vuelve al cobro.
   import { onMount } from 'svelte'
   import { botonesDe, formatoCuenta, mensajeEspera, segundosRestantes, type BotonQR, type CobroQR } from '../lib/cobroQR'
-  import { cuentasParaMedio } from '../lib/cobro'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
-  import { botonesEspera, estadoVisualEspera, pieEspera, textoBotonEspera } from '../lib/estadoVisualEspera'
-  import CampoCuentaCobro from './cobro/CampoCuentaCobro.svelte'
+  import { botonesEspera, estadoVisualEspera, textoBotonEspera, tituloBanda } from '../lib/estadoVisualEspera'
+  import { etiquetaMedio } from '../lib/resumenMixto'
   import EstadoEspera from './cobro/EstadoEspera.svelte'
   import MarcoEspera from './cobro/MarcoEspera.svelte'
+  import MediosEspera from './cobro/MediosEspera.svelte'
 
   let {
     cobro,
     restoCentavos = 0,
-    totalCentavos = 0,
     pagados = [],
     cuentas = [],
     enviando,
@@ -25,85 +24,79 @@
   }: {
     cobro: CobroQR
     restoCentavos?: number
-    /** Total del ticket y pagos ya aprobados: la tarjeta del total de la franja verde. */
+    /** Total del ticket (la franja muestra lo que se cobra en este pago). */
     totalCentavos?: number
+    /** Pagos ya aprobados de este ticket. */
     pagados?: readonly PagoParcialCobro[]
-    /** Las cuentas de cobro: la del intento se ve marcada (chips bloqueados, como el lienzo). */
+    /** Las cuentas de cobro, para nombrar la del intento. */
     cuentas?: CuentaCobro[]
     enviando: boolean
     error?: string | null
     onAccion: (b: BotonQR) => void
     /** Después de «Elegir otro medio» (volver): abre el cobro de nuevo. */
-    onOtroMedio?: () => void
+    onOtroMedio?: (medio: MedioPago) => void
   } = $props()
 
-  let dialogo: HTMLDivElement | undefined = $state()
   let ahora = $state(Date.now())
 
   const botones = $derived(botonesDe(cobro))
   const final = $derived(botones.includes('volver'))
   const visual = $derived(estadoVisualEspera(cobro, ahora))
-  const reparto = $derived(botonesEspera(cobro, botones))
+  const reparto = $derived(botonesEspera(botones))
+  const pagado = $derived(
+    pagados.filter((p) => p.pasadoManual !== true).map((p) => `${etiquetaMedio(p.medio)} ${formatearPantalla(p.montoCentavos)}`).join(' · '),
+  )
+  const comoBoton = (b: BotonQR) => ({ id: b, texto: textoBotonEspera(cobro, b) })
   const mensaje = $derived(mensajeEspera(cobro, ahora))
-  const cuentasQR = $derived(cuentasParaMedio(cuentas, 'QR'))
-  const conCuentas = $derived(!final && !cobro.sinConexion && cuentasQR.some((c) => c.id === cobro.cuentaCobroId))
+  const cuenta = $derived(cuentas.find((c) => c.id === cobro.cuentaCobroId)?.nombre ?? '')
 
-  function accion(b: BotonQR): void {
-    onAccion(b)
-    if (b === 'volver') onOtroMedio?.()
+  function otroMedio(medio: MedioPago): void {
+    onAccion('volver')
+    onOtroMedio?.(medio)
   }
 
   onMount(() => {
-    dialogo?.focus()
     const reloj = setInterval(() => (ahora = Date.now()), 500)
     return () => clearInterval(reloj)
   })
 </script>
 
 <MarcoEspera
-  medio="qr"
+  subtitulo="QR"
   idTitulo="titulo-espera-qr"
   testid="esperando-qr"
-  bind:dialogo
   {enviando}
-  subtitulo="QR de Mercado Pago"
+  {final}
+  onCerrar={() => onAccion(final ? 'volver' : 'cancelar')}
+  banda={tituloBanda(cobro)}
+  detalleBanda={cuenta ? [cuenta] : []}
   monto={formatearPantalla(cobro.montoCentavos)}
-  montoCentavos={cobro.montoCentavos}
-  {totalCentavos}
-  {pagados}
-  {restoCentavos}
   idMonto="qr-monto"
   resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
-  estadoPie={pieEspera(botones)}
-  onCerrar={() => onAccion(final ? 'volver' : 'cancelar')}
+  {pagado}
+  falta={formatearPantalla(cobro.montoCentavos + restoCentavos)}
+  botonesPie={reparto.pie.map(comoBoton)}
+  onBoton={(id) => onAccion(id as BotonQR)}
 >
-  {#snippet cabecera()}
-    {#if conCuentas}
-      <CampoCuentaCobro
-        id="espera-cuenta-qr"
-        titulo="Cuenta que cobra"
-        cuentas={cuentasQR}
-        cuentaId={cobro.cuentaCobroId}
-        elegida={null}
-        sinDetalle
-        enviando
-        bloqueado
-        onElegir={() => {}}
-      />
-    {/if}
-  {/snippet}
+  {#if final}<MediosEspera medio="qr" {enviando} onElegir={otroMedio} />{/if}
   <EstadoEspera
     {visual}
+    iconoMedio="qr"
+    deTiempo={cobro.limitado && !cobro.sinConexion}
     {mensaje}
     idMensaje="qr-mensaje"
     {error}
     mensajeRedundante={cobro.estado === 'Vencido'}
-    botones={reparto.principales.map((b) => ({ id: b, texto: textoBotonEspera(cobro, b) }))}
-    secundario={reparto.secundario ? { id: reparto.secundario, texto: textoBotonEspera(cobro, reparto.secundario) } : null}
+    botones={reparto.cuerpo.map(comoBoton)}
     {enviando}
-    onBoton={(id) => accion(id as BotonQR)}
+    onBoton={(id) => onAccion(id as BotonQR)}
     linea={final ? undefined : vence}
   />
+  {#if !final}
+    <p class="m-0 text-detalle text-tinta-suave">
+      Mientras espera no se puede cambiar de medio ni sumar productos. Si el cliente se arrepiente, «Cancelar el cobro» deja el ticket como estaba.
+    </p>
+  {/if}
 </MarcoEspera>
 
 {#snippet vence()}

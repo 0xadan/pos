@@ -562,19 +562,19 @@ func TestAplicarOfertas_RepartoEntreLineas(t *testing.T) {
 func TestAplicarOfertas_UnaOfertaPorLinea(t *testing.T) {
 	desde := func(dia int) time.Time { return time.Date(2026, 12, dia, 0, 0, 0, 0, time.UTC) }
 
-	t.Run("sin oferta puesta, la línea nueva toma la vigente más reciente", func(t *testing.T) {
+	// T-NUE-33: con dos ofertas para el producto la línea no toma ninguna; decide AplicarOfertas.
+	t.Run("con dos ofertas vigentes la línea entra sin oferta puesta", func(t *testing.T) {
 		a := ofYogures(1, 350_000)
 		a.VigenciaDesde = desde(1)
 		b := ofYogures(2, 300_000)
 		b.VigenciaDesde = desde(10)
 		p := dominio.ProductoTicket{ProductoID: ofYogur, Nombre: "Yogur", Tipo: "NORMAL", PrecioVentaCentavos: ptrCentavos(200_000), UnidadesPorPack: 1}
-		if po := p.ConOferta([]dominio.OfertaTicket{a, b}); po.OfertaID == nil || *po.OfertaID != 2 {
-			t.Errorf("OfertaID = %v; quiero 2 (desde más reciente)", po.OfertaID)
+		if po := p.ConOferta([]dominio.OfertaTicket{a, b}); po.OfertaID != nil {
+			t.Errorf("OfertaID = %v; quiero ninguna", *po.OfertaID)
 		}
-		c, d := ofYogures(3, 350_000), ofYogures(4, 300_000)
-		c.VigenciaDesde, d.VigenciaDesde = desde(10), desde(10)
-		if po := p.ConOferta([]dominio.OfertaTicket{d, c}); po.OfertaID == nil || *po.OfertaID != 4 {
-			t.Errorf("OfertaID = %v; quiero 4 (mismo desde, mayor ID)", po.OfertaID)
+		v := ofVenta(t, ofLinea(1, ofYogur, nil, 2, 200_000))
+		if _, err := v.AplicarOfertas([]dominio.OfertaTicket{a, b}, ofAhora); err != nil || v.TotalFinalCentavos != 300_000 {
+			t.Errorf("total = %d, %v; quiero la que más descuenta (300000)", v.TotalFinalCentavos, err)
 		}
 	})
 

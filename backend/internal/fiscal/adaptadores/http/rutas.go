@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"pos/backend/internal/shared/usuarios"
 	"strings"
+	"time"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/servicio"
@@ -43,6 +44,11 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/fiscal/topes", m.listarTopes)
 		mux.HandleFunc("POST /api/fiscal/topes", m.altaTope)
 		mux.HandleFunc("PUT /api/fiscal/topes/{id}", m.editarTope)
+		// T-NUE-102: lo facturado fuera del sistema, para el tope.
+		mux.HandleFunc("GET /api/fiscal/cuits/{cuit}/facturado-externo", m.listarFacturadoExterno)
+		mux.HandleFunc("PUT /api/fiscal/cuits/{cuit}/facturado-externo/{mes}", m.guardarFacturadoExterno)
+		mux.HandleFunc("POST /api/fiscal/cuits/{cuit}/facturado-externo/{mes}/borrar", m.borrarFacturadoExterno)
+		mux.HandleFunc("POST /api/fiscal/cuits/{cuit}/facturado-externo/nada", m.sinFacturadoExterno)
 		// T-PC3-08: contingencia fiscal.
 		mux.HandleFunc("GET /api/fiscal/pendientes", m.pendientes)
 		mux.HandleFunc("POST /api/fiscal/pendientes/{id}/reintentar", m.reintentar) // T-DIS-06
@@ -52,6 +58,11 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/destrabar", m.destrabar)
 		// T-PC3-11: Nota de Crédito de un cobro recibido.
 		mux.HandleFunc("POST /api/fiscal/cobros-recibidos/{id}/nota-credito", m.notaCreditoCobro)
+		// T-NUE-40: Nota de Crédito de una venta sin devolución.
+		mux.HandleFunc("POST /api/ventas/{id}/comprobantes/{cid}/nota-credito", m.notaCreditoVenta)
+		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/nota-credito", m.notaCreditoCuenta)
+		mux.HandleFunc("GET /api/ventas/{id}/factura-de-nuevo", m.opcionesFacturaDeNuevo)
+		mux.HandleFunc("POST /api/ventas/{id}/factura-de-nuevo", m.facturaDeNuevo)
 	}
 }
 
@@ -76,6 +87,10 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 		responderConflicto(w, c)
 		return
 	}
+	if a, ok := errors.AsType[*servicio.AtrasadasSinConfirmar](err); ok {
+		responderAtrasadas(w, a)
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		// Los códigos de la API van en minúscula (T-PC3-08): NO_TRABADO se informa como no_trabado.
 		codigo := strings.ToLower(e.Codigo)
@@ -87,6 +102,29 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 	servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
 }
 
+// responderAtrasadas es el 409 facturas_atrasadas: las que saldrían solas van dentro del objeto de error.
+func responderAtrasadas(w http.ResponseWriter, a *servicio.AtrasadasSinConfirmar) {
+	type factura struct {
+		VentaID       *int64 `json:"venta_id"`
+		PagoID        *int64 `json:"pago_id"`
+		Cobrado       string `json:"cobrado"`
+		MontoCentavos int64  `json:"monto_centavos"`
+	}
+	idONada := func(id int64) *int64 {
+		if id == 0 {
+			return nil
+		}
+		return &id
+	}
+	fs := make([]factura, 0, len(a.Facturas))
+	for _, f := range a.Facturas {
+		fs = append(fs, factura{VentaID: idONada(f.VentaID), PagoID: idONada(f.PagoID), Cobrado: db.Fecha(f.Cobrado), MontoCentavos: int64(f.MontoCentavos)})
+	}
+	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+		"codigo": dominio.ErrFacturasAtrasadas.Codigo, "mensaje": dominio.ErrFacturasAtrasadas.Mensaje,
+		"facturas": fs, "total_centavos": int64(a.Total())}})
+}
+
 func (m *manejador) cuerpoInvalido(w http.ResponseWriter) {
 	servidor.ResponderError(w, http.StatusBadRequest, dominio.CodigoDatosInvalidos, "Los datos no son válidos.")
 }
@@ -96,6 +134,7 @@ type certificadoSalida struct {
 	Vence         *string `json:"vence"`
 	DiasRestantes int     `json:"dias_restantes"`
 	Huella        string  `json:"huella"`
+	CargadoEn     *string `json:"cargado_en"`
 }
 
 type cuitSalida struct {
@@ -108,6 +147,7 @@ type cuitSalida struct {
 	PuntoVenta        *int              `json:"punto_venta"`
 	Categoria         string            `json:"categoria"`
 	Certificado       certificadoSalida `json:"certificado"`
+	ProbadoEn         *string           `json:"probado_en"`
 }
 
 func (m *manejador) salida(c dominio.CuitFiscal) cuitSalida {
@@ -117,11 +157,21 @@ func (m *manejador) salida(c dominio.CuitFiscal) cuitSalida {
 		v := db.Fecha(c.CertVence)
 		cert.Vence = &v
 	}
+	cert.CargadoEn = fechaONada(c.CertCargadoEn)
 	return cuitSalida{
 		CUIT: c.CUIT, RazonSocial: c.RazonSocial, Activo: c.Activo,
 		Domicilio: c.Domicilio, InicioActividades: c.InicioActividades, IIBB: c.IIBB,
 		PuntoVenta: c.PuntoVenta, Categoria: c.Categoria, Certificado: cert,
+		ProbadoEn: fechaONada(c.ProbadoEn),
 	}
+}
+
+func fechaONada(t time.Time) *string {
+	if t.IsZero() {
+		return nil
+	}
+	f := db.Fecha(t)
+	return &f
 }
 
 func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
@@ -144,6 +194,8 @@ type datosEntrada struct {
 	PuntoVenta        *int             `json:"punto_venta"`
 	Categoria         string           `json:"categoria"`
 	PIN               registro.Secreto `json:"pin"`
+	// ConfirmarAtrasadas: el Dueño vio las facturas en espera que van a salir (409 facturas_atrasadas).
+	ConfirmarAtrasadas bool `json:"confirmar_atrasadas"`
 }
 
 func (m *manejador) guardarDatos(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +207,7 @@ func (m *manejador) guardarDatos(w http.ResponseWriter, r *http.Request) {
 	c, err := m.svc.GuardarDatos(r.Context(), r.PathValue("cuit"), dominio.DatosFiscalesCuit{
 		Domicilio: e.Domicilio, InicioActividades: e.InicioActividades, IIBB: e.IIBB,
 		PuntoVenta: e.PuntoVenta, Categoria: e.Categoria,
-	}, e.PIN)
+	}, e.PIN, e.ConfirmarAtrasadas)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -167,6 +219,8 @@ type certificadoEntrada struct {
 	CertPEM  string           `json:"cert_pem"`
 	ClavePEM registro.Secreto `json:"clave_pem"`
 	PIN      registro.Secreto `json:"pin"`
+	// ConfirmarAtrasadas: igual que en los datos fiscales.
+	ConfirmarAtrasadas bool `json:"confirmar_atrasadas"`
 }
 
 func (m *manejador) cargarCertificado(w http.ResponseWriter, r *http.Request) {
@@ -175,7 +229,7 @@ func (m *manejador) cargarCertificado(w http.ResponseWriter, r *http.Request) {
 		m.cuerpoInvalido(w)
 		return
 	}
-	c, err := m.svc.CargarCertificado(r.Context(), r.PathValue("cuit"), []byte(e.CertPEM), e.ClavePEM, e.PIN)
+	c, err := m.svc.CargarCertificado(r.Context(), r.PathValue("cuit"), []byte(e.CertPEM), e.ClavePEM, e.PIN, e.ConfirmarAtrasadas)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

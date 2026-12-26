@@ -298,3 +298,44 @@ func TestServidor_VerduleriaSinStockAlimentaReposicion_HU14(t *testing.T) {
 		t.Errorf("reposición = %s; quiero tomate 5000 y lechuga 2000 (por lo vendido, sin stock)", b)
 	}
 }
+
+// RF-51 RF-19 RN-05 (I51): la merma y el consumo interno descuentan el stock en la misma operación, solo con el
+// control prendido, y dejan el movimiento con su motivo; lo que muestra la vista previa es lo que queda.
+func TestServidor_LaBajaDescuentaElStock_RF51(t *testing.T) {
+	c := arrancarStock(t)
+	leche := c.producto("Leche 1 L", "NORMAL", 150_000, 100_000, "7790387000068", 0)
+	c.verificarDueno()
+	c.controlar(leche)
+	baja := func(tipo string, cantidad int64) {
+		t.Helper()
+		if s, b := c.post("/api/mermas", map[string]any{"producto_id": leche, "tipo": tipo, "cantidad_milesimas": cantidad, "motivo": "Vencida"}); s != http.StatusCreated {
+			t.Fatalf("baja = %d %s", s, b)
+		}
+	}
+	baja("MERMA", 1000) // con el control apagado no mueve nada
+	c.global(true)
+	c.ajustar(leche, "k-1", 0, 10_000)
+
+	_, b := c.get(fmt.Sprintf("/api/mermas/vista-previa?producto_id=%d&cantidad_milesimas=2000", leche))
+	var previa struct {
+		Queda *int64 `json:"queda_milesimas"`
+	}
+	if err := json.Unmarshal(b, &previa); err != nil || previa.Queda == nil || *previa.Queda != 8000 {
+		t.Fatalf("vista previa = %s; quiero que queden 8000", b)
+	}
+	baja("MERMA", 2000)
+	if n, _ := c.stockDe(leche); n != 8000 {
+		t.Errorf("stock tras dar de baja 2 de 10 = %d; quiero 8000", n)
+	}
+	// Dar de baja más de lo que hay no se frena: queda negativo, como una venta.
+	baja("CONSUMO_INTERNO", 9000)
+	if n, _ := c.stockDe(leche); n != -1000 {
+		t.Errorf("stock tras consumir 9 de 8 = %d; quiero -1000", n)
+	}
+	c.global(false)
+	baja("MERMA", 1000)
+	c.global(true)
+	if n, _ := c.stockDe(leche); n != -1000 {
+		t.Errorf("con el control apagado la baja movió el stock: %d; quiero -1000", n)
+	}
+}

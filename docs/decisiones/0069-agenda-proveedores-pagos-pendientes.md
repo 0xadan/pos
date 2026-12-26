@@ -1,6 +1,7 @@
 # 0069 — Agenda de proveedores: pagos pendientes, vínculo compra-pedido y aviso
 
 - Estado: aceptada (2026-12-16; decisión del Dueño delegado con ajustes del abogado del diablo, Parada 1). Backend en T-PC6-03; pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`).
+- Cambiada por: ADR 0129 (puntos 9 y 10: el pedido de una compra se puede cambiar y un recibido puede volver a enviado)
 - Tarea: T-PC6-03
 - Requisitos: RF-43 (pagos pendientes a proveedores y aviso de vencimiento), RF-90 (pedido al proveedor y recepción contra pedido), RN-22 (el efectivo sale con `Y`), RN-21 (sin PIN ni `LOG_AUDITORIA` para estos cambios), RNF-14 (solo agregado), CP-71, HU-14 «Faltantes al recibir la compra», ADR 0022 (clave idempotente), ADR 0062 (misma clave con otros datos → 409), propuesta 0044 (tabla en 7.2).
 

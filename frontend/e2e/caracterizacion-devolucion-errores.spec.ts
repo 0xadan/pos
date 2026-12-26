@@ -16,9 +16,9 @@ import {
   esperarFacturasConCae,
   limpiarTicketSiExiste,
   prepararCuitFacturable,
-  ingresarPin,
   tonosError,
   ventanaPin,
+  LABEL_PIN,
 } from './ayudas'
 import { abrirDevolucion, elegirMotivo, sumarDevolucion } from './consultas-d'
 import {
@@ -96,7 +96,7 @@ test.afterAll(async ({ browser }) => {
 async function abrirDetalle(page: Page): Promise<Locator> {
   await cajaLista(page)
   await tecla(page, 'Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await expect(modal).toBeVisible()
   await modal.locator(`[data-testid="venta-fila"][data-venta-id="${ventaId}"]`).click()
   const dev = await abrirDevolucion(page)
@@ -167,19 +167,17 @@ test('devolución errores: «Otro» sin escribir enfoca el motivo', async ({ pag
   await afirmarFalla(page, dev, 'Ingresá un motivo de hasta 500 caracteres para registrar la devolución.', dev.getByLabel('Otro motivo'))
 })
 
-// El campo «Otro motivo» corta a 500 caracteres (maxlength). Con el PIN mal, la ventanita queda abierta con el
+// El campo «Otro motivo» corta a 500 caracteres (maxlength). Con el PIN mal, la ventana queda abierta con el
 // error y la devolución no se registra (RN-21).
-test('devolución errores: el motivo se corta en 500 caracteres; PIN incorrecto deja la ventanita abierta', async ({ page }) => {
+test('devolución errores: el motivo se corta en 500 caracteres; PIN incorrecto deja la ventana abierta', async ({ page }) => {
   const dev = await abrirDetalle(page)
   await conFacturaElegida(dev)
   await elegirMotivo(dev, 'Otro', 'x'.repeat(501))
   await expect(dev.getByLabel('Otro motivo')).toHaveValue('x'.repeat(500))
+  await dev.getByLabel(LABEL_PIN).fill('0000')
   await dev.getByTestId('btn-confirmar-devolucion').click()
-  const v = await ingresarPin(page, '0000')
-  await expect(v.getByRole('alert')).toBeVisible()
-  await expect(v).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(v).toHaveCount(0)
+  await expect(dev.getByRole('alert').first()).toBeVisible()
+  await expect(dev.getByLabel(LABEL_PIN)).toHaveValue('')
   await expect(dev).toBeVisible()
   const r = await page.request.get(`/api/ventas/${ventaId}`)
   expect(((await r.json()) as { devoluciones: unknown[] }).devoluciones).toEqual([])

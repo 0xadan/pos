@@ -101,11 +101,11 @@ export function insigniaEstadoVenta(estado: string): string | null {
 
 /** Clases de tokens por tono (las lee Tailwind de acá). */
 export const CLASE_TONO: Record<TonoInsignia, string> = {
-  gris: 'bg-superficie-2 text-tinta-suave',
-  exito: 'bg-exito-fondo text-exito-texto',
-  info: 'bg-info-fondo text-info-texto',
-  aviso: 'bg-aviso-fondo text-aviso-texto',
-  error: 'bg-error-fondo text-error-texto',
+  gris: 'bg-fondo text-tinta-suave',
+  exito: 'bg-listo-fondo text-listo',
+  info: 'bg-azul-muy-claro text-azul',
+  aviso: 'bg-atencion-fondo text-atencion',
+  error: 'bg-error-fondo text-error-encima',
 }
 
 /** «3 artículos» / «1 artículo» (líneas de la venta). */
@@ -116,4 +116,28 @@ export function textoArticulos(n: number): string {
 /** Número de comprobante «00001-00000412». */
 export function numeroComprobante(puntoVenta: number, numero: number): string {
   return `${String(puntoVenta).padStart(5, '0')}-${String(numero).padStart(8, '0')}`
+}
+
+/** «1.283»: número de venta para pantalla (lienzo «POS desde cero»). */
+export function numeroVentaCorto(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+
+/** «Efectivo + Transferencia»; sin medios, «—». */
+export function mediosConMas(medios: readonly string[] | undefined): string {
+  return (medios ?? []).map(nombreMedio).join(' + ') || '—'
+}
+
+const ZONA_VENTAS = 'America/Argentina/Buenos_Aires'
+const horaCorta = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA_VENTAS, hour: '2-digit', minute: '2-digit', hour12: false })
+const diaISO = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_VENTAS })
+
+export function horaVenta(fechaHora: string): string {
+  return horaCorta.format(new Date(fechaHora))
+}
+
+/** «Hoy 10:35» o «21/12 10:35»; `hoy` en AAAA-MM-DD (Buenos Aires). */
+export function cuandoVenta(fechaHora: string, hoy: string): string {
+  const [, mes, dia] = diaISO.format(new Date(fechaHora)).split('-')
+  return `${diaISO.format(new Date(fechaHora)) === hoy ? 'Hoy' : `${dia}/${mes}`} ${horaVenta(fechaHora)}`
 }

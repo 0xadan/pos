@@ -25,6 +25,9 @@ export interface CamposProducto {
   unidadContenido: UnidadContenido
   /** Impuestos de compra tildados (ids): lo que le falta sumar a `costo`. Vacío = `costo` ya es el final. */
   impuestosIds?: number[]
+  /** Ficha (T-NUE-26): IVA y otros impuestos como porcentaje sobre el costo, en puntos básicos; null = sin desglose. */
+  costoIvaPb?: number | null
+  costoOtrosPb?: number | null
 }
 
 export const CAMPOS_VACIOS: CamposProducto = {
@@ -64,7 +67,7 @@ export function pbAEntrada(pb: number): string {
 }
 
 // «Margen %» al lado de «Calcular» (RF-40, T-DIS-13): arranca con el margen de la categoría y se puede cambiar; el
-// precio lo calcula el backend (POST /api/catalogo/precio-sugerido con margen_pb), redondeado hacia arriba.
+// precio lo calcula el backend (POST /api/catalogo/precio-sugerido con margen_pb), redondeado al más cercano.
 
 /** Tope del margen propio que acepta el backend: 1.000 % (100.000 pb). */
 export const MARGEN_SUGERIDO_MAX_PB = 100_000
@@ -156,7 +159,7 @@ function opcional(s: string): string | null {
 }
 
 function conNeto(p: Producto): boolean {
-  return p.costoNetoCentavos != null && (p.costoImpuestosIds ?? []).length > 0
+  return p.costoNetoCentavos != null && ((p.costoImpuestosIds ?? []).length > 0 || p.costoIvaPb != null || p.costoOtrosImpuestosPb != null)
 }
 
 export function camposDesdeProducto(p: Producto): CamposProducto {
@@ -170,6 +173,8 @@ export function camposDesdeProducto(p: Producto): CamposProducto {
     // Si el producto recuerda su costo sin impuestos, la ficha muestra ese y los impuestos tildados (RF-92).
     costo: centavosAEntrada(conNeto(p) ? (p.costoNetoCentavos as number) : p.costoCentavos),
     impuestosIds: conNeto(p) ? [...(p.costoImpuestosIds ?? [])] : [],
+    costoIvaPb: conNeto(p) ? (p.costoIvaPb ?? null) : null,
+    costoOtrosPb: conNeto(p) ? (p.costoOtrosImpuestosPb ?? null) : null,
     precio: p.precioVentaCentavos === null ? '' : centavosAEntrada(p.precioVentaCentavos),
     precioKg: p.precioKgCentavos === null ? '' : centavosAEntrada(p.precioKgCentavos),
     plu: p.plu === null ? '' : String(p.plu),

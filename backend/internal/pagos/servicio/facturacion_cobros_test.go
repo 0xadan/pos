@@ -72,8 +72,20 @@ const topeFx = 500_000
 func (e *entornoCobros) conFacturacion() *pubEspia {
 	e.t.Helper()
 	pub := &pubEspia{}
+	e.sql(`UPDATE cuenta_cobro SET ver_cobros = 1 WHERE id = ?`, e.cuentaMP) // «Facturarlos solos» lo exige
 	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil }, fiscaldominio.ExigeIdentificacion)
 	return pub
+}
+
+// cerrarCaja pide las facturas que pediría el Cierre Z (ADR 0114).
+func (e *entornoCobros) cerrarCaja() {
+	e.t.Helper()
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+		_, err := e.svc.PedirFacturasDelCierre(e.ctx, tx, nil)
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 func (e *entornoCobros) auditorias(accion string) int {
@@ -193,6 +205,10 @@ func TestPollerPublicaEventoSoloSiElegible(t *testing.T) {
 		Operacion: "regular_payment", Monto: 100_000, Creado: desde.Add(2 * time.Minute), CollectorID: 100001}
 	e.mpPagos.pagos = []dominio.PagoMP{pago, viejo, otro}
 	cobros := e.consultar()
+	if n := len(pub.lista()); n != 0 {
+		t.Fatalf("al llegar: eventos = %d; quiero 0 (sale al Cierre Z)", n)
+	}
+	e.cerrarCaja()
 	ev := pub.lista()
 	if len(ev) != 1 || ev[0].tipo != servicio.EventoCobroRecibidoFacturacionPedida || ev[0].p.CobroID != cobros["3002"].ID || ev[0].p.Manual ||
 		ev[0].p.TopeCentavos == nil || *ev[0].p.TopeCentavos != topeFx {
@@ -242,7 +258,7 @@ func TestFacturarAManoVinculadoRechazado(t *testing.T) {
 	e.pagoManual(1, 1, 41, 100_000, time.Time{})
 	c := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "4001", 100_000, e.reloj.Ahora())
 	e.sql(`UPDATE cobro_recibido SET pago_id = 1 WHERE id = ?`, c)
-	if err := e.svc.FacturarCobroAMano(e.ctx, c, false); !esError(err, dominio.ErrCobroVinculado) {
+	if err := e.svc.FacturarCobroAMano(e.ctx, c, false, pin); !esError(err, dominio.ErrCobroVinculado) {
 		t.Fatalf("FacturarCobroAMano vinculado = %v; quiero ErrCobroVinculado", err)
 	}
 	if n := len(pub.lista()); n != 0 || e.auditorias(servicio.AccionCobroFacturadoManual) != 0 {
@@ -259,7 +275,7 @@ func TestFacturarAManoExigeRubro(t *testing.T) {
 	e := nuevoEntornoCobros(t)
 	pub := e.conFacturacion()
 	c := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroOtroIngreso, "4101", 80_000, e.reloj.Ahora())
-	if err := e.svc.FacturarCobroAMano(e.ctx, c, false); !esError(err, dominio.ErrCobroSinRubro) {
+	if err := e.svc.FacturarCobroAMano(e.ctx, c, false, pin); !esError(err, dominio.ErrCobroSinRubro) {
 		t.Fatalf("sin rubro = %v; quiero ErrCobroSinRubro", err)
 	}
 	e.activarFacturacion() // fija el rubro 1
@@ -267,11 +283,11 @@ func TestFacturarAManoExigeRubro(t *testing.T) {
 		t.Fatal(err) // pausada: a mano igual se puede
 	}
 	e.sql(`INSERT INTO cuit_rubro (cuit, rubro_id, created_at) VALUES (?, 2, ?)`, cuit1, db.Fecha(e.reloj.Ahora()))
-	if err := e.svc.FacturarCobroAMano(e.ctx, c, false); !esError(err, dominio.ErrRubroNoHabilitado) {
+	if err := e.svc.FacturarCobroAMano(e.ctx, c, false, pin); !esError(err, dominio.ErrRubroNoHabilitado) {
 		t.Fatalf("rubro deshabilitado = %v; quiero ErrRubroNoHabilitado", err)
 	}
 	e.sql(`INSERT INTO cuit_rubro (cuit, rubro_id, created_at) VALUES (?, 1, ?)`, cuit1, db.Fecha(e.reloj.Ahora()))
-	if err := e.svc.FacturarCobroAMano(e.ctx, c, false); err != nil {
+	if err := e.svc.FacturarCobroAMano(e.ctx, c, false, pin); err != nil {
 		t.Fatalf("a mano con rubro: %v", err)
 	}
 	ev := pub.lista()
@@ -283,7 +299,7 @@ func TestFacturarAManoExigeRubro(t *testing.T) {
 	}
 	for _, estado := range []dominio.EstadoCobroRecibido{dominio.CobroRecibidoNoEsVenta, dominio.CobroRecibidoAFacturar} {
 		x := e.cobroEn(estado, dominio.TipoCobroTransferenciaCVU, "4102"+string(estado), 80_000, e.reloj.Ahora())
-		if err := e.svc.FacturarCobroAMano(e.ctx, x, false); !esError(err, dominio.ErrCobroEstado) {
+		if err := e.svc.FacturarCobroAMano(e.ctx, x, false, pin); !esError(err, dominio.ErrCobroEstado) {
 			t.Errorf("a mano sobre %s = %v; quiero ErrCobroEstado", estado, err)
 		}
 	}

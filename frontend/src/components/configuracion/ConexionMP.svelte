@@ -1,27 +1,21 @@
 <script lang="ts">
-  // Diálogo de Mercado Pago de una cuenta de cobro (RF-07), con PIN (RN-21).
-  // El campo del token no se enlaza al estado: se lee al enviar y se vacía al
-  // conectar bien o al cerrar; si se cancela el PIN o falla, queda para reintentar (RNF-04; revisión F4). El lector lo ignora la vista y devuelve el
-  // campo a como estaba (RN-15). T-PC2-02.
-  // T-DIS-06: bocetos ModalConexionMP (640×460, «Conectar · PIN» en el pie) y ModalConexionMPConectada (860×580,
-  // tarjetas con su botón arriba, sin pie). La ✕ reemplaza «Cerrar» (mismo nombre accesible).
-  import Candado from './Candado.svelte'
-  import { onMount, tick } from 'svelte'
+  import PinEnVentana from '../base/PinEnVentana.svelte'
+  // Conectar una cuenta con Mercado Pago y elegir la caja del QR (RF-07, RN-21; lámina H-Conectar-Mercado-Pago).
+  // Dos pasos: la clave (con el PIN en la misma ventana) y la caja (radios; el PIN lo pide al guardar). El campo de la
+  // clave no se enlaza al estado: se lee al enviar y se vacía al conectar bien o al cerrar (RNF-04); el PIN tampoco queda.
+  import { onMount, tick, untrack } from 'svelte'
+  import { ErrorApi } from '../../lib/api'
+  import { cuitConGuiones } from '../../lib/conciliacionVista'
   import type { CuentaCobro } from '../../lib/cuentasApi'
-  import {
-    cajasDeSucursal,
-    textosAvisos,
-    type CajaMP,
-    type crearClienteMP,
-    type SucursalMP,
-    type TerminalMP,
-  } from '../../lib/cuentasMP'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import Desplegable from '../gestion/Desplegable.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, confirmarQuitarMP, mensajeDe, type PedirPin } from './comun'
-  import { BOTON_PIE, teclaModal } from './foco'
-  import Resultado from './Resultado.svelte'
+  import { textosAvisos, type CajaMP, type crearClienteMP, type SucursalMP } from '../../lib/cuentasMP'
+  import { pinDirecto } from '../../lib/ventanaPin'
+  import { operador } from '../../stores/operador.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Circulos from '../base/Circulos.svelte'
+  import Ventana from '../base/Ventana.svelte'
+  import { mensajeDe, type PedirPin } from './comun'
 
   let {
     mp,
@@ -30,6 +24,8 @@
     pedirPin,
     onCerrar,
     aviso = '',
+    paso: pasoInicial,
+    alConectar,
   }: {
     mp: ReturnType<typeof crearClienteMP>
     cuenta: CuentaCobro
@@ -37,52 +33,35 @@
     pedirPin: PedirPin
     onCerrar: () => void
     aviso?: string
+    /** Por defecto: la clave si no está conectada, la caja si ya lo está. */
+    paso?: 'clave' | 'caja'
+    /** Se conectó: los avisos del backend («el CUIT no coincide»…). */
+    alConectar?: (avisos: string[]) => void
   } = $props()
 
-  // Tarjeta de un formulario dentro del modal (LEEME-2, decisión 10): bg-suave, título y su botón arriba a la derecha.
-  const TARJETA = 'flex shrink-0 flex-col gap-[0.75em] rounded-[0.75em] border border-borde bg-suave px-[1.125em] py-[1em]'
-
-  let dialogo: HTMLDivElement | undefined = $state()
-  let campo: HTMLInputElement | undefined = $state()
-  let botonReemplazar: HTMLButtonElement | undefined = $state()
-  let cargando = $state(false)
-  let listas = $state(false)
-  let reemplazando = $state(false)
+  let paso = $state(untrack(() => pasoInicial ?? (cuenta.tieneToken ? 'caja' : 'clave')))
+  let campo = $state<HTMLInputElement>()
+  let pin = $state('')
+  let campoPin = $state<HTMLInputElement>()
   let ocupado = $state(false)
-  let estado = $state('')
+  let cargando = $state(false)
   let error = $state('')
+  // Si el sistema rechaza la clave por ser de otro CUIT, se dice de cuál es la de esta cuenta.
+  let otroCuit = $state(false)
   let avisos = $state<string[]>([])
   let sucursales = $state<SucursalMP[]>([])
   let cajas = $state<CajaMP[]>([])
-  let terminales = $state<TerminalMP[]>([])
-  let terminalesFallo = $state(false)
-  let sucursal = $state('')
-  let caja = $state('')
-  let terminal = $state('')
+  let caja = $state(untrack(() => cuenta.mpExternalPosId ?? ''))
 
-  const conectada = $derived(cuenta.tieneToken === true)
+  const opciones = $derived(
+    cajas.map((c) => ({ id: c.externalId, nombre: c.nombre, detalle: sucursales.find((s) => s.id === c.sucursalId)?.nombre ?? '' })),
+  )
 
-  async function cargarListas(): Promise<void> {
-    sucursales = []
-    cajas = []
-    terminales = []
-    terminalesFallo = false
-    sucursal = cuenta.mpStoreId ?? ''
-    caja = cuenta.mpExternalPosId ?? ''
-    terminal = cuenta.terminalId ?? ''
-    listas = false
-    if (!conectada) return
+  async function cargarCajas(): Promise<void> {
     cargando = true
+    error = ''
     try {
-      ;[sucursales, cajas, terminales] = await Promise.all([
-        mp.sucursales(cuenta.id),
-        mp.cajas(cuenta.id),
-        mp.listarTerminalesMP(cuenta.id).catch(() => {
-          terminalesFallo = true
-          return [] as TerminalMP[]
-        }),
-      ])
-      listas = true
+      ;[sucursales, cajas] = await Promise.all([mp.sucursales(cuenta.id), mp.cajas(cuenta.id)])
     } catch (e) {
       error = mensajeDe(e)
     } finally {
@@ -91,219 +70,112 @@
   }
 
   onMount(() => {
-    ;(campo ?? dialogo)?.focus()
-    void cargarListas()
-    return vaciarToken
+    if (paso === 'caja') void cargarCajas()
+    return () => {
+      if (campo) campo.value = ''
+      pin = ''
+    }
   })
 
-  function vaciarToken(): void {
-    if (campo) campo.value = ''
-  }
-
-  async function reemplazar(): Promise<void> {
-    reemplazando = true
-    await tick()
-    campo?.focus()
-  }
-
-  async function cancelarReemplazo(): Promise<void> {
-    reemplazando = false
+  async function conectar(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault()
+    if (ocupado || !campo) return
     error = ''
-    await tick()
-    botonReemplazar?.focus()
-  }
-
-  function empezar(): void {
-    estado = ''
-    error = ''
-    avisos = []
+    otroCuit = false
+    const token = campo.value.trim()
+    if (token === '') {
+      campo.value = ''
+      error = 'Pegá la clave de Mercado Pago.'
+      return
+    }
+    if (pin === '' && !pinDirecto(operador.operador)) {
+      error = 'Ingresá el PIN del Dueño.'
+      return
+    }
     ocupado = true
+    try {
+      const r = await mp.conectar(cuenta.id, token, pin)
+      campo.value = ''
+      pin = ''
+      await recargar()
+      avisos = r.avisos
+      alConectar?.(r.avisos)
+      if (cuenta.admiteQr) {
+        paso = 'caja'
+        await cargarCajas()
+      } else if (r.avisos.length === 0) onCerrar()
+      else paso = 'caja'
+    } catch (e) {
+      pin = ''
+      // El PIN mal no borra la clave: queda para reintentar.
+      if (e instanceof ErrorApi && e.codigo === 'pin_requerido') await operador.alPinRequerido()
+      otroCuit = e instanceof ErrorApi && e.codigo === 'cuit_distinto'
+      error = mensajeDe(e)
+    } finally {
+      ocupado = false
+      await tick()
+      // El campo deshabilitado pierde el foco: sin devolverlo, Esc no cierra la ventana.
+      if (error) campoPin?.focus()
+    }
   }
 
-  /** Ejecuta una acción y refresca; la acción devuelve false si se canceló. */
-  async function ejecutar(mensaje: string, accion: () => Promise<boolean>): Promise<void> {
-    if (ocupado) return
-    empezar()
+  async function usarCaja(): Promise<void> {
+    const elegida = cajas.find((c) => c.externalId === caja)
+    if (ocupado || !elegida) return
+    error = ''
+    ocupado = true
     try {
-      if (!(await accion())) return
+      if (
+        !(await pedirPin(async (p) => {
+          await mp.elegirCaja(cuenta.id, elegida.sucursalId, elegida.externalId, p)
+        }))
+      )
+        return
       await recargar()
-      reemplazando = false
-      estado = mensaje
-      await cargarListas()
+      onCerrar()
     } catch (e) {
       error = mensajeDe(e)
     } finally {
       ocupado = false
-      // El PIN y los botones deshabilitados dejan el foco afuera.
-      await tick()
-      if (dialogo && !dialogo.contains(document.activeElement)) dialogo.focus()
     }
   }
-
-  function enviarToken(ev: SubmitEvent): void {
-    ev.preventDefault()
-    if (ocupado || !campo) return
-    const token = campo.value.trim()
-    if (token === '') {
-      campo.value = ''
-      estado = ''
-      error = 'Pegá el token de Mercado Pago.'
-      return
-    }
-    const mensaje = conectada ? 'Token reemplazado.' : 'Cuenta conectada.'
-    void ejecutar(mensaje, () =>
-      pedirPin(async (pin) => {
-        avisos = (await mp.conectar(cuenta.id, token, pin)).avisos
-        vaciarToken()
-      }),
-    )
-  }
-
-  function verificar(): void {
-    void ejecutar('Token verificado.', async () => {
-      avisos = (await mp.verificar(cuenta.id)).avisos
-      return true
-    })
-  }
-
-  function guardarCaja(): void {
-    void ejecutar('Caja guardada.', () =>
-      pedirPin(async (pin) => {
-        avisos = (await mp.elegirCaja(cuenta.id, sucursal, caja, pin)).avisos
-      }),
-    )
-  }
-
-  function guardarTerminal(): void {
-    void ejecutar('Terminal guardada.', () =>
-      pedirPin(async (pin) => {
-        await mp.guardarTerminalMP(cuenta.id, terminal, pin)
-      }),
-    )
-  }
-
-  function quitar(): void {
-    void ejecutar('Mercado Pago quitado.', () => pedirPin((pin) => mp.quitar(cuenta.id, pin), undefined, confirmarQuitarMP(cuenta.nombre)))
-  }
-
 </script>
 
-{#snippet formToken(id: string)}
-  <CampoGestion etiqueta="Token de Mercado Pago" para={id} ayuda="No se muestra después de guardarlo.">
-    <input {id} bind:this={campo} class="campo-gestion h-[3.2941em]" type="password" autocomplete="off" placeholder="Pegalo acá" />
-  </CampoGestion>
-{/snippet}
-
-{#snippet pieConectar()}
-  <button type="submit" form="form-token-mp" class={BOTON_PIE} disabled={ocupado} aria-label="Conectar · PIN"><Candado />Conectar</button>
-{/snippet}
-
-<!-- Sin conectar, una sola acción en el pie; conectada, sin pie (cada tarjeta tiene su botón). -->
-<MarcoModal
-  titulo="Mercado Pago: {cuenta.nombre}"
-  pie={conectada ? undefined : pieConectar}
-  onCerrar={() => (ocupado ? undefined : onCerrar())}
-  bind:dialogo
-  tamano={conectada ? 'h-[36.25em] max-w-[53.75em]' : 'h-[28.75em] max-w-[40em]'}
-  ariaCerrar="Cerrar"
-  cerrarDeshabilitado={ocupado}
-  onkeydown={(ev) => teclaModal(ev, dialogo, onCerrar, ocupado)}
->
-  <Resultado {estado} error={error || aviso} />
-  {#if avisos.length > 0}
-    <ul class="m-0 flex shrink-0 list-none flex-col gap-[0.25em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.75em] font-semibold text-aviso-texto" data-testid="avisos-mp">
-      {#each textosAvisos(avisos) as texto (texto)}
-        <li>! {texto}</li>
-      {/each}
-    </ul>
-  {/if}
-
-  {#if !conectada}
-    <form id="form-token-mp" class="flex flex-1 flex-col" onsubmit={enviarToken}>
-      {@render formToken('mp-token')}
-      <p class="m-0 mt-auto rounded-[0.75em] bg-fondo px-[1.0667em] py-[0.6667em] text-[0.9375em] text-tinta-suave">Conectar pide el PIN del Dueño.</p>
+{#if paso === 'clave'}
+  <Ventana titulo="Conectar con Mercado Pago" tamano="max-w-168.5" cerrarDeshabilitado={ocupado} onCerrar={onCerrar}>
+    <form id="form-token-mp" class="flex flex-col gap-3" onsubmit={conectar}>
+      <p class="m-0">Pegá la clave de la cuenta <b>{cuenta.nombre}</b>.</p>
+      <Campo rotulo="Clave de Mercado Pago (Access Token)" ayuda="La encontrás en Mercado Pago › Tu negocio › Configuración › Credenciales. Se guarda cifrada.">
+        {#snippet children({ id, describe })}
+          <input {id} bind:this={campo} data-foco-inicial class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-texto font-medium outline-none" type="password" autocomplete="off" aria-describedby={describe} />
+        {/snippet}
+      </Campo>
+      {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} texto={otroCuit ? `Esta cuenta factura con ${cuitConGuiones(cuenta.cuit)}. Usá la clave de esa cuenta de Mercado Pago.` : ''} rol="alert" />{/if}
+      <PinEnVentana bind:value={pin} bind:elemento={campoPin} disabled={ocupado} />
     </form>
-  {:else}
-    <div class="flex shrink-0 items-center gap-[1em] rounded-[0.75em] border border-borde bg-suave px-[1.125em] py-[1em]">
-      <span aria-hidden="true" class="flex size-[2.5em] shrink-0 items-center justify-center rounded-full bg-exito font-black text-white">✓</span>
-      <div class="min-w-0 flex-1">
-        <div class="text-[1.125em] font-bold">Conectada</div>
-        <div class="text-[0.875em] text-tinta-2 tabular-nums">Usuario {cuenta.mpUserId}</div>
+    {#snippet pie()}
+      <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
+      <Boton type="submit" form="form-token-mp" variante="principal" icono="listo" disabled={ocupado} aria-label="Conectar · PIN">Conectar</Boton>
+    {/snippet}
+  </Ventana>
+{:else}
+  <Ventana titulo="Elegir la caja del QR" tamano="max-w-137" cerrarDeshabilitado={ocupado} onCerrar={onCerrar}>
+    {#if avisos.length > 0}
+      <div data-testid="avisos-mp" class="flex flex-col gap-2">
+        {#each textosAvisos(avisos) as texto (texto)}<Aviso tipo="atencion" titulo={texto} />{/each}
       </div>
-      <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={verificar}>Verificar de nuevo</button>
-      <button bind:this={botonReemplazar} type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado || reemplazando} onclick={() => void reemplazar()}>Volver a vincular la cuenta</button>
-      <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={quitar}>Quitar Mercado Pago</button>
-    </div>
-
-    {#if reemplazando}
-      <form class={TARJETA} aria-labelledby="titulo-token-mp" onsubmit={enviarToken}>
-        <div class="flex items-center justify-between gap-[0.75em]">
-          <h3 id="titulo-token-mp" class="m-0 text-[1.125em] font-bold">Token nuevo</h3>
-          <div class="flex gap-[0.75em]">
-            <button type="button" class="boton-gestion" disabled={ocupado} onclick={() => void cancelarReemplazo()}>Cancelar</button>
-            <button type="submit" class={CLASE_BOTON} disabled={ocupado} aria-label="Guardar token · PIN"><Candado />Guardar token</button>
-          </div>
-        </div>
-        {@render formToken('mp-token-nuevo')}
-      </form>
     {/if}
-
-    <div class={TARJETA}>
-      <div class="flex items-center justify-between gap-[0.75em]">
-        <h3 id="titulo-caja-qr" class="m-0 text-[1.125em] font-bold">Caja del QR</h3>
-        <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !sucursal || !caja} onclick={guardarCaja} aria-label="Guardar caja · PIN"><Candado />Guardar caja</button>
-      </div>
-      <div class="grid grid-cols-2 gap-[0.75em]">
-        <CampoGestion etiqueta="Sucursal" para="mp-sucursal">
-          <Desplegable alto={44} id="mp-sucursal" bind:valor={sucursal} deshabilitado={!listas || sucursales.length === 0} onchange={() => (caja = '')}>
-            <option value="">Elegí…</option>
-            {#each sucursales as s (s.id)}
-              <option value={s.id}>{s.nombre}</option>
-            {/each}
-          </Desplegable>
-        </CampoGestion>
-        <CampoGestion etiqueta="Caja" para="mp-caja">
-          <Desplegable alto={44} id="mp-caja" bind:valor={caja} deshabilitado={!listas || cajas.length === 0}>
-            <option value="">Elegí…</option>
-            {#each cajasDeSucursal(cajas, sucursal) as c (c.externalId)}
-              <option value={c.externalId}>{c.nombre}</option>
-            {/each}
-          </Desplegable>
-        </CampoGestion>
-      </div>
-      {#if cargando}
-        <p class="m-0 text-[0.875em] text-tinta-2">Cargando…</p>
-      {:else if listas}
-        {#if sucursales.length === 0}
-          <p class="m-0 text-[0.875em] text-tinta-2">No hay sucursales. Creala en Mercado Pago.</p>
-        {/if}
-        {#if cajas.length === 0 || (sucursal && cajasDeSucursal(cajas, sucursal).length === 0)}
-          <p class="m-0 text-[0.875em] text-tinta-2">No hay cajas. Creala en Mercado Pago.</p>
-        {/if}
-      {/if}
-    </div>
-
-    <div class={TARJETA}>
-      <div class="flex items-center justify-between gap-[0.75em]">
-        <h3 id="titulo-terminal-point" class="m-0 text-[1.125em] font-bold">Terminal Point</h3>
-        <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !terminal} onclick={guardarTerminal} aria-label="Guardar terminal · PIN"><Candado />Guardar terminal</button>
-      </div>
-      <div>
-      <CampoGestion etiqueta="Terminal" para="mp-terminal">
-        <Desplegable alto={44} id="mp-terminal" etiqueta="Terminal Point" bind:valor={terminal} deshabilitado={!listas || terminales.length === 0}>
-          <option value="">Elegí…</option>
-          {#each terminales as t (t.id)}
-            <option value={t.id}>{t.id} ({t.modo})</option>
-          {/each}
-        </Desplegable>
-      </CampoGestion>
-      </div>
-      {#if listas && terminalesFallo}
-        <p class="m-0 text-[0.875em] font-semibold text-error" data-testid="mp-terminales-error">No pudimos traer las terminales. Probá de nuevo en un rato.</p>
-      {:else if listas && terminales.length === 0}
-        <p class="m-0 text-[0.875em] text-tinta-2">No hay terminales Point asociadas.</p>
-      {/if}
-    </div>
-  {/if}
-
-</MarcoModal>
+    <p class="m-0 text-control text-tinta-suave">Es el QR impreso que tenés en el mostrador.</p>
+    {#if cargando}
+      <p class="m-0 text-control text-tinta-suave" role="status">Cargando…</p>
+    {:else}
+      <Circulos {opciones} elegido={caja || null} onElegir={(id) => (caja = id)} rotulo="Caja del QR" rotuloOculto />
+    {/if}
+    {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} rol="alert" />{/if}
+    <Aviso tipo="info" titulo="¿No aparece?" texto="Creala en Mercado Pago › Tu negocio › Cajas y volvé a tocar «Actualizar»." accion={{ texto: 'Actualizar', onclick: () => void cargarCajas() }} />
+    {#snippet pie()}
+      <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
+      <Boton variante="principal" icono="listo" disabled={ocupado || cargando || !cajas.some((c) => c.externalId === caja)} onclick={() => void usarCaja()}>Usar esta caja</Boton>
+    {/snippet}
+  </Ventana>
+{/if}

@@ -1,6 +1,6 @@
 // Cableado de clientes, cuenta corriente, features y efectivo esperado RN-22
 // en el servidor real (plan T-PC1-15): GET /api/caja/features, /api/clientes*,
-// /api/caja/turno/efectivo-esperado, POST /api/caja/ticket/cliente bajo
+// /api/caja/turno/cierre-z/previa, POST /api/caja/ticket/cliente bajo
 // ProtegerOrigen y sesion.Exigir; flujo HU-07 parcial + CP-29 + RN-22 +
 // persistencia tras reinicio y fiado_enabled=false. Pruebas de proceso con run.
 package main
@@ -139,28 +139,23 @@ func TestRun_ClientesCC_HU07_RN22_Y_Reinicio(t *testing.T) {
 		t.Fatalf("respuesta pago CC = %s (%v)", b, err)
 	}
 
-	s, b = c.pedir("GET", "/api/caja/turno/efectivo-esperado", nil, nil)
-	if s != http.StatusOK {
-		t.Fatalf("GET efectivo-esperado = %d %s", s, b)
+	previa := func() (int, []byte) {
+		return c.pedir("POST", "/api/caja/turno/cierre-z/previa", map[string]any{"contado_efectivo_centavos": 0}, origin)
 	}
-	var esp struct {
-		FondoFijoCentavos        int64 `json:"fondo_fijo_centavos"`
-		CobrosCCEfectivoCentavos int64 `json:"cobros_cc_efectivo_centavos"`
-		EsperadoEfectivoCentavos int64 `json:"esperado_efectivo_centavos"`
-	}
-	if err := json.Unmarshal(b, &esp); err != nil || esp.FondoFijoCentavos != 2_000_000 ||
-		esp.CobrosCCEfectivoCentavos != 1_000_000 || esp.EsperadoEfectivoCentavos != 3_000_000 {
-		t.Fatalf("efectivo esperado = %s (%v); quiero esperado=3000000", b, err)
+	s, b = previa()
+	if s != http.StatusOK || !strings.Contains(string(b), `"esperado_efectivo_centavos":3000000`) {
+		t.Fatalf("previa = %d %s; quiero esperado=3000000", s, b)
 	}
 
 	// Reinicio real del servidor sobre la misma carpeta temporal.
 	apagar(t, e)
 	e = arrancar(t, env)
 	c.addr = e.addr
+	origin["Origin"] = "http://" + e.addr
 
-	s, b = c.pedir("GET", "/api/caja/turno/efectivo-esperado", nil, nil)
+	s, b = previa()
 	if s != http.StatusOK || !strings.Contains(string(b), `"esperado_efectivo_centavos":3000000`) {
-		t.Errorf("efectivo-esperado tras reinicio = %d %s", s, b)
+		t.Errorf("previa tras reinicio = %d %s", s, b)
 	}
 	s, b = c.pedir("GET", fmt.Sprintf("/api/clientes/%d/movimientos", juanID), nil, nil)
 	if s != http.StatusOK || !strings.Contains(string(b), `"saldo_centavos":500000`) ||
@@ -173,11 +168,11 @@ func TestRun_ClientesCC_HU07_RN22_Y_Reinicio(t *testing.T) {
 	}
 	apagar(t, e)
 
-	// Sin auditorías inesperadas (RN-21: solo PIN_DUENO_CONFIGURADO + TURNO_ABIERTO).
+	// Sin auditorías inesperadas (RN-21: PIN_DUENO_CONFIGURADO, TURNO_ABIERTO y las dos vistas del esperado).
 	base := abrirBase(t, dir)
 	var nAud int
 	if err := base.Lector().QueryRowContext(t.Context(),
-		"SELECT count(*) FROM log_auditoria WHERE accion NOT IN ('PIN_DUENO_CONFIGURADO', 'TURNO_ABIERTO')").Scan(&nAud); err != nil {
+		"SELECT count(*) FROM log_auditoria WHERE accion NOT IN ('PIN_DUENO_CONFIGURADO', 'TURNO_ABIERTO', 'EFECTIVO_ESPERADO_VISTO')").Scan(&nAud); err != nil {
 		t.Fatal(err)
 	}
 	if nAud != 0 {
@@ -186,7 +181,7 @@ func TestRun_ClientesCC_HU07_RN22_Y_Reinicio(t *testing.T) {
 }
 
 // 10.5, RNF-10, RF-21: con fiado_enabled = false en features.json,
-// GET /api/caja/features responde false y las operaciones de fiado/CC dan 409 no_disponible.
+// GET /api/caja/features responde false; los clientes se cargan y se eligen igual, y solo se bloquea fiar.
 func TestRun_FiadoDeshabilitadoPorConfig(t *testing.T) {
 	env, dir := envBase(t)
 	escribirFlagFiado(t, env["POS_DIR_CONFIG"], false)
@@ -204,11 +199,11 @@ func TestRun_FiadoDeshabilitadoPorConfig(t *testing.T) {
 	if s, b := c.pedir("POST", "/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), origin); s != http.StatusCreated {
 		t.Fatalf("apertura = %d %s", s, b)
 	}
-	if s, b := c.pedir("POST", "/api/clientes", map[string]any{"nombre": "Juan"}, origin); s != http.StatusConflict || !strings.Contains(string(b), `"no_disponible"`) {
-		t.Errorf("POST /api/clientes con fiado_enabled=false = %d %s; quiero 409 no_disponible", s, b)
+	if s, b := c.pedir("POST", "/api/clientes", map[string]any{"nombre": "Juan"}, origin); s != http.StatusCreated {
+		t.Errorf("POST /api/clientes con fiado_enabled=false = %d %s; quiero 201", s, b)
 	}
-	if s, b := c.pedir("POST", "/api/caja/ticket/cliente", map[string]any{"cliente_id": 1}, origin); s != http.StatusConflict || !strings.Contains(string(b), `"no_disponible"`) {
-		t.Errorf("POST /api/caja/ticket/cliente con fiado_enabled=false = %d %s; quiero 409 no_disponible", s, b)
+	if s, b := c.pedir("POST", "/api/caja/ticket/cliente", map[string]any{"cliente_id": 1}, origin); s != http.StatusOK {
+		t.Errorf("POST /api/caja/ticket/cliente con fiado_enabled=false = %d %s; quiero 200", s, b)
 	}
 }
 

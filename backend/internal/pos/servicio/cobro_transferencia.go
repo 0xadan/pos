@@ -35,6 +35,8 @@ var (
 // VentanaTransferencia es la ventana de búsqueda de una transferencia (RN-03).
 type VentanaTransferencia struct {
 	Antes, Despues time.Duration
+	// TicketMax: hasta cuánto antes de abrir el cobro llega la búsqueda de un ticket viejo (cero: 12 h).
+	TicketMax time.Duration
 }
 
 // VentanaDe arma la ventana desde transferencia_ventana: fuera de 0–60 min vale 3/5.
@@ -54,6 +56,20 @@ type CandidataTransferencia struct {
 	// ComisionCentavos es la comisión real que informó MP (RN-26, ADR 0055); nil si no llegó.
 	// Es interno: nunca sale por la API de la caja (cobro_qr.go lo quita).
 	ComisionCentavos *dinero.Centavos `json:"comision_centavos,omitempty"`
+	// NombrePagador (corto, ADR 0100) y Facturada solo se completan al mostrar: no se guardan en el intento, y el nombre
+	// va únicamente en la respuesta HTTP, nunca en el aviso de /ws ni en logs.
+	NombrePagador string `json:"nombre_pagador,omitempty"`
+	Facturada     *bool  `json:"facturada,omitempty"`
+}
+
+// TransferenciaUsada es una transferencia del mismo monto que ya está en otra venta (CP-06).
+type TransferenciaUsada struct {
+	ID            int64           `json:"id"`
+	MontoCentavos dinero.Centavos `json:"monto_centavos"`
+	Creado        time.Time       `json:"creado"`
+	E2EFin        string          `json:"e2e_fin"`
+	// VentaNumeroTicket es la venta que la usó; nil si la usó un cobro de cuenta.
+	VentaNumeroTicket *int64 `json:"venta_numero_ticket"`
 }
 
 // PedidoCobroTransferencia inicia el cobro por transferencia automática, por el total.
@@ -70,6 +86,20 @@ func esTransferencia(i IntentoQR) bool { return i.Medio == MedioTransferenciaCob
 
 // idExternoMP es el ID externo del pago en el registro (RN-12): mp:<id>.
 func idExternoMP(id int64) string { return "mp:" + strconv.FormatInt(id, 10) }
+
+// ticketMaxPorDefecto: hasta cuánto antes de abrir el cobro se busca la transferencia de un ticket viejo.
+const ticketMaxPorDefecto = 12 * time.Hour
+
+// desdeTicket es desde cuándo pudo transferir el cliente de un ticket: su creación, con max antes de ref como tope.
+func desdeTicket(creado, ref time.Time, max time.Duration) time.Time {
+	if max <= 0 {
+		max = ticketMaxPorDefecto
+	}
+	if tope := ref.Add(-max); creado.Before(tope) {
+		return tope
+	}
+	return creado
+}
 
 // IniciarCobroTransferencia (RF-08) guarda el intento ya EsperandoPago y deja la
 // venta EsperandoPago en una sola transacción. No llama a Mercado Pago: la
@@ -125,9 +155,30 @@ func (s *Servicio) IniciarCobroTransferencia(ctx context.Context, p PedidoCobroT
 		if err != nil {
 			return err
 		}
-		// La ventana queda fija: vence_en = hasta y desde se guarda con el intento.
-		desde := intento.VenceEn.Add(-cfg.Ventana.Despues - cfg.Ventana.Antes).UTC()
-		respuesta, err := respuestaIntento{VentanaDesde: &desde}.texto()
+		// La ventana queda fija: vence_en = hasta y desde se guarda con el intento. Arranca cuando se creó el ticket (pudo
+		// estar en espera), sin achicar nunca la de RN-03 (ADR 0113).
+		abierto := intento.VenceEn.Add(-cfg.Ventana.Despues)
+		desde := abierto.Add(-cfg.Ventana.Antes)
+		if t := desdeTicket(v.CreatedAt, abierto, cfg.Ventana.TicketMax); t.Before(desde) {
+			desde = t
+		}
+		desde = desde.UTC()
+		// Lo que ya llegó y está guardado se ofrece de entrada, también sin internet.
+		locales, err := s.qr.CobrosRecibidosPara(ctx, tx, p.CuentaCobroID, p.MontoCentavos, desde, intento.VenceEn)
+		if err != nil {
+			return err
+		}
+		var candidatas []CandidataTransferencia
+		for _, c := range locales {
+			usado, err := s.qr.PagoExternoUsado(ctx, tx, idExternoMP(c.ID))
+			if err != nil {
+				return err
+			}
+			if !usado {
+				candidatas = append(candidatas, c)
+			}
+		}
+		respuesta, err := respuestaIntento{VentanaDesde: &desde, Candidatas: candidatas}.texto()
 		if err != nil {
 			return err
 		}
@@ -160,7 +211,15 @@ func (s *Servicio) ventanaDe(i IntentoQR) (desde, hasta time.Time) {
 // cajero (CP-06). Un corte o un 429 no cambian nada.
 func (s *Servicio) avanzarTransferencia(ctx context.Context, i *IntentoQR) error {
 	desde, hasta := s.ventanaDe(*i)
-	encontradas, err := s.qr.BuscarTransferencias(ctx, i.ID, desde, hasta)
+	// Lo anterior a la ventana de RN-03 (un ticket que estuvo en espera) se le pide a Mercado Pago una sola vez: no cambia.
+	v := s.configQR().Ventana
+	corto := hasta.Add(-v.Despues - v.Antes)
+	r := respuestaDe(*i)
+	buscarDesde := desde
+	if r.AnteriorLeida {
+		buscarDesde = corto
+	}
+	encontradas, err := s.qr.BuscarTransferencias(ctx, i.ID, buscarDesde, hasta)
 	s.anotarMP(*i, err)
 	if err != nil {
 		switch codigoDe(err) {
@@ -176,8 +235,32 @@ func (s *Servicio) avanzarTransferencia(ctx context.Context, i *IntentoQR) error
 	s.marcar(i.ID, func(m *marcaQR) { m.fallos = 0 })
 
 	var nuevas []CandidataTransferencia
+	var usadas []TransferenciaUsada
 	ctx = context.WithoutCancel(ctx)
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if r.AnteriorLeida {
+			for _, c := range r.Candidatas {
+				if c.Creado.Before(corto) {
+					encontradas = append(encontradas, c)
+				}
+			}
+			for _, u := range r.Usadas {
+				if u.Creado.Before(corto) {
+					encontradas = append(encontradas, CandidataTransferencia{ID: u.ID, MontoCentavos: u.MontoCentavos, Creado: u.Creado, E2EFin: u.E2EFin})
+				}
+			}
+		}
+		// Y lo que ya está en «Cobros recibidos», aunque la búsqueda no lo traiga (muchos pagos desde que se creó el ticket).
+		locales, err := s.qr.CobrosRecibidosPara(ctx, q, i.CuentaCobroID, i.MontoCentavos, desde, hasta)
+		if err != nil {
+			return err
+		}
+		for _, c := range locales {
+			if !slices.ContainsFunc(encontradas, func(e CandidataTransferencia) bool { return e.ID == c.ID }) {
+				encontradas = append(encontradas, c)
+			}
+		}
+		slices.SortStableFunc(encontradas, func(a, b CandidataTransferencia) int { return b.Creado.Compare(a.Creado) })
 		for _, c := range encontradas {
 			usado, err := s.qr.PagoExternoUsado(ctx, q, idExternoMP(c.ID))
 			if err != nil {
@@ -185,24 +268,45 @@ func (s *Servicio) avanzarTransferencia(ctx context.Context, i *IntentoQR) error
 			}
 			if !usado {
 				nuevas = append(nuevas, c)
+				continue
 			}
+			u, err := s.transferenciaUsada(ctx, q, c)
+			if err != nil {
+				return err
+			}
+			usadas = append(usadas, u)
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	r := respuestaDe(*i)
-	if slices.EqualFunc(r.Candidatas, nuevas, func(a, b CandidataTransferencia) bool {
-		return a.ID == b.ID && a.MontoCentavos == b.MontoCentavos && a.Creado.Equal(b.Creado) && a.E2EFin == b.E2EFin
-	}) {
+	for k := range nuevas {
+		nuevas[k].NombrePagador, nuevas[k].Facturada = "", nil
+	}
+	primera := !r.AnteriorLeida && buscarDesde.Before(corto)
+	r.AnteriorLeida = r.AnteriorLeida || buscarDesde.Before(corto)
+	if !primera && slices.EqualFunc(r.Candidatas, nuevas, func(a, b CandidataTransferencia) bool {
+		return a.ID == b.ID && a.MontoCentavos == b.MontoCentavos && a.Creado.Equal(b.Creado) && a.E2EFin == b.E2EFin &&
+			(a.ComisionCentavos == nil) == (b.ComisionCentavos == nil)
+	}) && slices.EqualFunc(r.Usadas, usadas, func(a, b TransferenciaUsada) bool { return a.ID == b.ID }) {
 		if recuperada {
 			s.publicarQR(*i)
 		}
 		return nil
 	}
-	r.Candidatas = nuevas
+	r.Candidatas, r.Usadas = nuevas, usadas
 	return s.guardarCandidatas(ctx, i, r)
+}
+
+// transferenciaUsada arma la candidata ya usada con la venta que la tiene.
+func (s *Servicio) transferenciaUsada(ctx context.Context, q db.Ejecutor, c CandidataTransferencia) (TransferenciaUsada, error) {
+	u := TransferenciaUsada{ID: c.ID, MontoCentavos: c.MontoCentavos, Creado: c.Creado, E2EFin: c.E2EFin}
+	numero, ok, err := s.qr.VentaDePagoExterno(ctx, q, idExternoMP(c.ID))
+	if ok {
+		u.VentaNumeroTicket = &numero
+	}
+	return u, err
 }
 
 // guardarCandidatas escribe respuesta_json sin cambiar el estado y avisa a la pantalla.
@@ -226,7 +330,7 @@ func (s *Servicio) guardarCandidatas(ctx context.Context, i *IntentoQR, r respue
 // ni llamada a la API; el ticket vuelve a EnCurso (7.4).
 func (s *Servicio) cerrarTransferencia(ctx context.Context, i *IntentoQR) error {
 	r := respuestaDe(*i)
-	r.Candidatas = nil // no quedan candidatas viejas en respuesta_json
+	r.Candidatas, r.Usadas = nil, nil // no quedan candidatas viejas en respuesta_json
 	if texto, err := r.texto(); err == nil {
 		i.Respuesta = texto
 	}
@@ -319,11 +423,17 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 			// Otra caja se la llevó: se quita de las candidatas, el cobro sigue abierto.
 			yaUsado = true
 			nueva.Candidatas = slices.DeleteFunc(slices.Clone(r.Candidatas), func(c CandidataTransferencia) bool { return c.ID == pagoID })
+			u, err := s.transferenciaUsada(ctx, tx, r.Candidatas[elegida])
+			if err != nil {
+				return err
+			}
+			nueva.Usadas = append(slices.Clone(r.Usadas), u)
 			if guardado, err = nueva.texto(); err != nil {
 				return err
 			}
 			return s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, i.Estado, "", guardado)
 		}
+		nueva.Usadas = nil
 		nueva.Candidatas, nueva.Status, nueva.PagoID = nil, "processed", strconv.FormatInt(pagoID, 10)
 		nueva.MontoCentavos = r.Candidatas[elegida].MontoCentavos
 		nueva.IDExterno = idExterno

@@ -2,22 +2,62 @@
 
 Lo que solo vos podés hacer o decidir. Ninguno frena el trabajo de los agentes. Los agentes **no leen** este archivo en cada iteración: lo que una corrida necesita preguntarte aparece en `make autonomo-estado`, y al cerrarse se copia acá.
 
+## Puesta en marcha: lo que falta probar de verdad
+La única lista, en este orden. No pases al paso siguiente si el anterior no salió bien: anotá qué viste y avisá. Todavía no abras el local con el sistema: eso viene después del paso 4.
+
+**Ya está, no lo repitas:** la corrida en homologación de ARCA salió OK el 2026-12-12: 110 comprobantes con CAE, sin duplicados, y ARCA aceptó la firma (`docs/tareas/T-PC3-10/persona.md`, «Resultado»).
+
+- [ ] **1. La caja contra homologación.** Es lo único que quedó de esa prueba: paso 6 de `docs/tareas/T-PC3-10/persona.md`, con una base de prueba y nunca la del local.
+  - Vender con pago digital a un cliente identificado y devolver esa venta. La factura y la Nota de Crédito tienen que quedar con CAE.
+  - Con pago digital, una venta a un cliente con cada condición IVA que pide CUIT (1 Responsable Inscripto, 4 Exento y 6 Monotributo) y una con CUIL. Anotá si ARCA la acepta o qué código da.
+  - Destrabar un número con conflicto: si no se da solo, anotalo como «no probado». No lo fuerces.
+  - El QR impreso se mira en el paso 3.
+- [ ] **2. Base limpia y certificados de producción.** `docs/runbooks/produccion-arca.md`, desde «Antes de empezar» hasta el paso 4 inclusive.
+  - Va con una instalación nueva en la PC del local: ni un comprobante de prueba en la base.
+  - **¿Querés practicar antes?** Primero traé y acomodá los productos, cargá los clientes y hacé una copia; recién ahí practicá, mejor solo en efectivo. Para empezar en serio, recuperá esa copia. Una sola venta de práctica por transferencia ya no deja pasar esa base a producción. Son los pasos del punto 0 del runbook.
+  - Por cada CUIT que cobra: certificado, punto de venta exclusivo del sistema y tope del Monotributo.
+- [ ] **3. La PC del local: diagnóstico, ticket, cajón y factura con QR.**
+  - `sudo -u pos /opt/pos/current/pos-server diagnostico`: ningún renglón con ❌. Los ⚠ se leen y se anotan.
+  - Configuración › Local y equipos: «Imprimir una prueba» (que se lean los acentos y no se corte el ancho) y «Abrir el cajón».
+  - Una venta chica en efectivo: sale el ticket y se abre el cajón.
+  - Una venta chica por transferencia o QR, por cada CUIT (paso 5 del runbook). **Es una factura real.** Tiene que salir impresa y el QR, escaneado con el celular, llevar a la página de ARCA. Si el QR no sale en el papel, la impresora no avisa: miralo.
+- [ ] **4. Copia en Google Drive y prueba de recuperarla.**
+  - Pasos 1 a 7 de `docs/tareas/T-PC4-03/persona.md`. Los nombres de la consola de Google están escritos de memoria: pueden variar.
+  - Bajá de Drive la última copia y abrila en una carpeta aparte (en lugar del paso 8 de esa guía). No toca los datos del local y se puede hacer con el sistema prendido:
+    ```bash
+    mkdir -m 700 ~/prueba-copia ~/prueba-copia/secretos
+    POS_DIR_DATOS="$HOME/prueba-copia" POS_DIRECCION=127.0.0.1:7199 /opt/pos/current/pos-server restaurar-backup "$HOME/Descargas/<archivo>.posbkp"
+    ```
+    Pide la contraseña de las copias y tiene que decir «Backup restaurado». Lo de «Reiniciá el servidor» acá no hace falta. Después borrá la carpeta `prueba-copia`: tiene los datos y las claves del local.
+  - Imprimí y completá `docs/runbooks/recuperar-en-otra-pc.md`, y guardala fuera del local.
+
+Con los cuatro tildados se puede abrir. Empieza la semana de control del paso 6 del runbook.
+
+**Puede esperar, no frena la instalación:** carteles y modelos de etiqueta en la impresora real, balanza y Gemini.
+
+## T-NUE-131 Cuotas con el Point: antes de prenderlo
+No frena la instalación: el Point viene apagado. **No lo prendas** hasta tener los cinco pasos.
+- [ ] **1. Pedirle a Mercado Pago que habilite la preconfiguración de cuotas** en el Point, para la cuenta que cobra. Lo hace su equipo comercial. Si dicen que no, avisá: hay un plan de respaldo (opción C de la propuesta 0127).
+- [ ] **2. Activar en esa cuenta el plan de cuotas a cargo del local** (sin interés para el cliente) y anotar qué cobra por cada cantidad y desde qué monto.
+- [ ] **3. Cargar los recargos** en la tabla de cuotas de Configuración. El costo se descuenta de todo lo cobrado, recargo incluido: para recuperar un 12 % hace falta un recargo de 13,64 % (12 ÷ 88).
+- [ ] **4. Cargar la comisión de Tarjeta por cantidad de cuotas**, con el costo de las cuotas sumado. Sin eso, la ganancia de esas ventas aparece más alta de lo que es.
+- [ ] **5. Dos cobros reales y chicos** (el monto tiene que llegar al mínimo del plan). Cada uno hace una factura real.
+  - En 3 cuotas con crédito: la terminal tiene que ir directo a 3 cuotas, sin interés para el cliente. En la caja no tiene que aparecer el aviso de cuotas distintas.
+  - Con débito, eligiendo 1 cuota: la terminal tiene que aceptarlo, sin aviso.
+  - Si algo sale distinto, apagá el Point, anotá qué dijo la terminal y avisá.
+
+Consultá también con el contador si podés cobrar distinto con tarjeta que en efectivo.
+
+**Para confirmar:** la propuesta 0127 dice que el aviso de cuotas distintas queda hasta que lo cerrás. Si devolvés ese pago, el aviso se cierra solo, porque el recargo ya no está cobrado (en la auditoría queda). Si lo querés siempre a mano, avisá.
+
 ## Hasta PC-3 (pasado desde `historial/AUTONOMO-2026-12.md`)
-- **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (corrida real de T-PC3-10, propuestas 0032–0034, ADR 0041).
+- **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (solo queda el ADR 0041).
 - **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.
 - **T-PC2-08 (opcional):** corrida real de 50 cobros QR con tu token de Mercado Pago; guía y consulta SQL en `docs/tareas/T-PC2-08/persona.md`. PC-2 no se marca terminada sin tu OK.
 - **Cierre de PC-2:** lo aprobó el Dueño delegado; falta tu OK. Pendiente tuyo para la validación final: ver `docs/tareas/CIERRE-PC-2.md`.
-- **T-PC3-06 — [Persona] recomendado antes de producción:** con `POS_IMPRESORA` real, vender con transferencia y cliente identificado, imprimir la factura en la TM-T20II y escanearla con el celular. Tiene que llevar a la página de ARCA. Si el símbolo no entra, la impresora lo omite sin error.
-- **T-PC3-06 — propuesta tuya para la factura del cobro de cuenta (`Alt+W`, CP-47):** hoy no sale factura y no tiene tarea. Hace falta decidir si debe salir, con qué concepto y a nombre de quién. Después se arma la propuesta en `docs/propuestas/`.
-- **T-PC3-07 — aprobar o no la propuesta 0032** (`docs/propuestas/0032-nota-credito-en-11-1-y-7-2.md`): NC impresa en 11.1, `devolucion_nc` en 7.2 y la aclaración de RN-01 y RF-86 del ajuste de fiado. No bloquea nada; el maestro no se editó.
-- **T-PC3-08 — aprobar o no la propuesta 0033** (`docs/propuestas/0033-rn21-contingencia-fiscal.md`): suma a RN-21 Reenviar, Descartar y Destrabar con PIN y auditoría y aclara 7.4. El código ya lo hace; el maestro no se editó.
-- **T-PC3-10 — corrida real en homologación [Persona]:** con tu certificado de homologación exclusivo del subcomando y un PV de prueba que la caja no use, corré `pos-server homologacion` en una sola invocación (incluido `--condicion-invalida`). Guion, chequeos y lo que tenés que devolver en `docs/tareas/T-PC3-10/persona.md`. No bloquea nada más: la tarea queda `cerrada salvo [Persona]`.
-- **T-PC3-10 — certificados de producción y paso a producción [Persona]:** certificado de producción, PV exclusivo del POS, topes y `POS_ARCA=produccion`, con la primera factura de prueba chica y una semana con 0 incidentes. Todo en `docs/runbooks/produccion-arca.md`.
-- **T-PC3-10 — base limpia obligatoria antes de producción:** la base del local no puede tener ni un comprobante de homologación. El tope suma por CUIT sin mirar el PV, así que un CAE de prueba contaría como facturado de verdad y podría reimprimirse. Chequeos (paso 1 del runbook): `comprobante_fiscal` y eventos de facturación sin procesar en el outbox, los dos en 0. No hay alternativa con un PV nuevo.
 
 ## T-PC4-03 Backup a Google Drive
-- Revisar el ADR 0051 (decisión 13 y la del PIN de ~30 min) y aprobar o no la propuesta 0036 (tablas de backup en 7.2).
-- [Persona] `docs/tareas/T-PC4-03/persona.md`: app de Google Cloud. Los nombres de la consola están escritos de memoria: confirmarlos.
+- Revisar el ADR 0051 (decisión 13 y la del PIN de ~30 min).
 - Hueco: un Cierre Z con Drive desconectada no se sube nunca desde la pantalla.
 
 ## PC-5 con pantallas (cierre 2026-12-18)
@@ -36,3 +76,55 @@ Lo que solo vos podés hacer o decidir. Ninguno frena el trabajo de los agentes.
 - **Datos por confirmar del equipo:** resolución real de la pantalla (`1366×768` vs `1024×768`), si el táctil es capacitivo o resistivo, y la versión exacta de Linux Mint Xfce. Medir `RNF-02` al instalar.
 - **Otros periféricos si querés registrarlos:** balanza etiquetadora, lector de códigos, cajón, UPS (T-PC6-17), segunda pantalla/webcam y terminal(es) MP Point.
 
+## T-NUE-139 PIN olvidado (2026-12-25)
+- **Para hacer vos:** anotá el PIN y la frase juntos, fuera de la PC. Si perdés los dos, no hay forma de poner un PIN nuevo.
+
+## T-NUE-128 Tickets en espera con Q y Enter (2026-12-25)
+- **Para hacer vos:** avisale a quien atiende la caja que cambió la costumbre. Con productos en el ticket, `Q` y `Enter` ahora lo guarda; para retomar otro va su número (`1` a `9`) o las flechas.
+- **Para decidir, un texto del documento maestro:** CP-98 dice que `Enter` antes de que cargue la lista no hace nada. La caja lo cumple con el ticket vacío; si tiene productos, lo guarda en espera igual, porque para eso no hace falta la lista. ¿Aclaramos CP-98 con «con el ticket vacío»?
+
+## T-NUE-136 «Se acabó» (2026-12-25)
+- **Para hacer vos:** contale a quien atiende la caja que ahora puede anotar «Se acabó» en la búsqueda y en la consulta de precio, sin PIN, y que eso no cambia el stock ni impide vender.
+- **Para mirar, un detalle que la lámina no dibuja:** en Reposición, cuando está el aviso de que al borrador le faltan anotados, «N marcados · $X estimado» baja debajo del título para que entre todo. Sin el aviso queda como en la lámina.
+
+## T-NUE-127 Volver a facturar un pago anulado (2026-12-25)
+- **Para mirar:** en Conciliación pueden aparecer facturas viejas como «Factura anulada y sin rehacer». Si alguna la anulaste a propósito, no hagas nada; si le faltaba la factura nueva, se hace desde la venta.
+- **Para decidir, un caso raro:** si hay un cobro del mismo monto ya facturado, la ventana dice «Puede que esta plata ya esté facturada. Elegí primero a qué transferencia corresponde.», pero a veces ese pago no figura en Facturas pendientes y no hay dónde elegirlo. El sistema no factura, que es lo seguro. ¿Sumamos un lugar para elegirla o cambiamos el texto?
+
+## T-NUE-123 Anular un cobro de cuenta (2026-12-25)
+- **Para decidir, una regla que la propuesta no nombra:** si el cliente tiene plata a favor que ya salió en la factura de otro cobro, y al anular este esa plata pasaría a una compra que ya tiene su factura, el sistema no lo anula. Dice «Primero anulá ese otro cobro.». Sin esa regla, la misma plata quedaría facturada dos veces. El aviso aparece recién al confirmar con el PIN. ¿La confirmás? (ADR 0126, punto 4)
+- **Para saber:** anular no devuelve plata por Mercado Pago ni por la terminal. Si la plata entró de verdad y hay que devolverla, se hace aparte.
+
+## T-NUE-135 Ofertas por kilo (2026-12-25)
+- **Para hacer vos:** si usás la balanza que imprime etiquetas con el importe, mandale los precios al empezar y al terminar cada oferta por kilo. La caja cobra siempre lo que dice la etiqueta.
+- **Para saber:** en los modelos de cartel que subís vos, la marca `{precio}` es siempre el precio del kilo, también en fiambrería. Si querés los 100 g en grande, el modelo tiene que usar `{precio_100g}`.
+- **Para decidir, un texto del documento maestro:** el modelo de datos (7.2) no nombra el dato nuevo de la línea del ticket, `por_importe` (si se cargó por importe o con una etiqueta que ya lo trae). ¿Lo agregamos?
+- **Falta:** la lista de precios para la balanza y el resto de CP-89 esperan a que se compre la balanza (tarea 2).
+
+## T-NUE-129 Atender a otro mientras llega la transferencia (2026-12-25)
+- **Para hacer vos:** contale a quien atiende la caja que, mientras espera una transferencia, puede tocar «Atender a otro mientras llega» o `F3`. El aviso «Retomar y cobrar» sale solo en las cuentas con «Ver cobros» prendido; en las demás, el ticket se retoma con `Q` cuando el cliente muestra la transferencia.
+
+## T-NUE-132 Comisiones de Mercado Pago (2026-12-25)
+- **Para hacer vos:** con los primeros pagos reales, compará uno de cada medio (transferencia, QR y tarjeta) con su detalle en Mercado Pago. Lo descontado que muestra Comisiones tiene que ser todo lo que te sacaron, con el IVA.
+- **Para hacer vos:** prendé «Ver los cobros» en las cuentas que cobran con QR o con el Point. Sin eso, el sistema no ve cuánto te descuentan en esos pagos y no puede avisarte.
+- **Para decidir, un texto:** si no cargaste la comisión, la ficha de la cuenta dice «la que informa Mercado Pago», como en la lámina aprobada, pero el aviso nuevo dice que no la tenés cargada. ¿Ponemos «Sin cargar» en la ficha?
+
+## T-NUE-130 Aviso de mucho efectivo (2026-12-25)
+- **Para hacer vos:** viene apagado. Después de dos o tres semanas, mirá el efectivo de los Cierres Z y elegí el monto en Configuración › Caja y teclas, «Aviso de retiro».
+- **Para hacer vos:** tocá «Salir» cuando dejás la caja. Mientras siga puesto tu nombre con el PIN, quien quede ahí ve el aviso.
+- **Para saber:** sin tu PIN puesto, Auditoría muestra que se cambió el monto del aviso y cuándo, pero no el monto.
+
+## T-NUE-124 Cobrar una deuda con el QR (2026-12-25)
+- **Para hacer vos, antes de usarlo:** un cobro real chico de una deuda con el QR de la caja. Tiene que bajar la deuda, salir una sola factura y no aparecer en Cobros recibidos.
+- **Para hacer vos:** contale a quien atiende la caja que, si queda el aviso «Entró un pago QR de… sin anotar», lo tenés que resolver con tu PIN. «Lo devolví en Mercado Pago» no devuelve la plata: primero devolvela desde Mercado Pago.
+- **En pausa:** cobrar una deuda con el Point, hasta que tengas la terminal (lo decidiste el 2026-12-25). Avisá cuando la tengas. Mientras tanto se anota a mano, como siempre.
+
+## T-NUE-133 Lotes de tarjeta (2026-12-25)
+- **Para hacer vos:** si usás más de una terminal a mano, cargá cada una como una cuenta de cobro propia. En la misma cuenta, dos terminales pueden repetir el número de lote y se mezclan.
+- **Para hacer vos:** al controlar un lote, anotá el total de ventas de la liquidación antes de los descuentos, no lo que te depositan.
+- **Para mirar:** la primera vez pueden aparecer lotes viejos sin controlar. Si alguno ya no se puede comparar, cerralo con una nota.
+- **Para saber:** en una pantalla de menos de 1366 de ancho, la lista no muestra la columna «Pagos»; esa cantidad se ve en la ficha del lote.
+
+## T-NUE-140 Correcciones del control final (2026-12-25)
+- **Para decidir, un rótulo:** en «Editar cliente» sigue «Ya debía (saldo inicial)»; en el resto ya dice «deuda inicial». ¿Lo cambiamos por «Ya debía (deuda inicial)»?
+- **Para saber:** si anulás un cobro con tarjeta a mano de un turno ya cerrado, «Lotes de tarjeta» lo descuenta y, si el lote ya estaba controlado, vuelve a la lista. El Cierre Z no cambia.

@@ -50,6 +50,12 @@ type Repositorio interface {
 	InsertarTope(ctx context.Context, tx db.Ejecutor, t dominio.TopeMonotributo, ahora time.Time) (dominio.TopeMonotributo, error)
 	ActualizarTope(ctx context.Context, tx db.Ejecutor, id int64, tope dinero.Centavos, vigenciaDesde string, ahora time.Time) (dominio.TopeMonotributo, error)
 	FacturadoPorCuit(ctx context.Context, q db.Ejecutor, desdeExclusivo, hasta string) (map[string]dominio.AcumuladoCuit, error)
+	// T-NUE-102: lo facturado fuera del sistema.
+	ListarFacturadoExterno(ctx context.Context, q db.Ejecutor, cuit string) ([]dominio.FacturadoExterno, error)
+	GuardarFacturadoExterno(ctx context.Context, tx db.Ejecutor, f dominio.FacturadoExterno, ahora time.Time) (int64, error)
+	BorrarFacturadoExterno(ctx context.Context, tx db.Ejecutor, id int64) error
+	CuitsSinFacturadoExterno(ctx context.Context, q db.Ejecutor) ([]string, error)
+	MarcarSinFacturadoExterno(ctx context.Context, tx db.Ejecutor, cuit string) (bool, error)
 }
 
 // Servicio orquesta datos fiscales, certificado y prueba de conexión.
@@ -64,12 +70,14 @@ type Servicio struct {
 	fact  *ManejadorFacturacion // T-PC3-07: bloqueos de facturación en curso (nil = no se miran)
 	pub   PublicadorOutbox      // T-PC3-07: publica la emisión de la NC en la transacción de la devolución
 	adel  AdelantadorOutbox     // T-DIS-06: «Reintentar ahora» (nil = no conectado)
+	rev   RevisorPagos          // ADR 0124: ¿la plata del pago es de un cobro ya facturado? (al rehacer su factura)
 	emi   *Emisor               // T-PC3-08: candado de la serie y cliente de ARCA para destrabar (nil = sin contingencia)
 }
 
 // Acciones es el catálogo de auditoría del módulo (CONFIGURACION_CAMBIADA).
 func Acciones() []string {
-	return []string{auditoria.AccionConfiguracionCambiada, AccionComprobanteReenviado, AccionComprobanteDescartado, AccionSerieDestrabada, AccionNotaCreditoCobro}
+	return []string{auditoria.AccionConfiguracionCambiada, AccionComprobanteReenviado, AccionComprobanteDescartado, AccionSerieDestrabada, AccionNotaCreditoCobro, AccionNotaCreditoVenta,
+		AccionNotaCreditoCuenta, AccionFacturaDeNuevo, AccionRubroConfirmado}
 }
 
 // Nuevo arma el servicio.

@@ -2,6 +2,8 @@ package pagos
 
 import (
 	"context"
+	"errors"
+	"strconv"
 	"time"
 
 	pagosdominio "pos/backend/internal/pagos/dominio"
@@ -78,6 +80,11 @@ func (a *Adaptador) CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64
 	return a.svc.CambiarIntento(ctx, tx, id, pagosdominio.EstadoIntento(desde), pagosdominio.EstadoIntento(hacia), ordenID, respuesta)
 }
 
+// VentaDePagoExterno es el número de la venta que usó el pago externo, si fue una venta.
+func (a *Adaptador) VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error) {
+	return a.svc.VentaDePagoExterno(ctx, q, idExterno)
+}
+
 // PagoExternoUsado indica si el pago externo ya está registrado.
 func (a *Adaptador) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
 	return a.svc.PagoExternoUsado(ctx, q, idExterno)
@@ -148,6 +155,12 @@ func (a *Adaptador) CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuen
 	return traducirError(a.svc.CuentaTransferencia(ctx, q, cuentaID))
 }
 
+// DestinoTransferencia devuelve el alias o el CVU de la cuenta.
+func (a *Adaptador) DestinoTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) (string, error) {
+	d, err := a.svc.DestinoTransferencia(ctx, q, cuentaID)
+	return d, traducirError(err)
+}
+
 // CrearIntentoTransferencia guarda un intento nuevo de transferencia.
 func (a *Adaptador) CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
 	vencimiento time.Duration, imprimir bool) (servicio.IntentoQR, error) {
@@ -159,6 +172,33 @@ func (a *Adaptador) CrearIntentoTransferencia(ctx context.Context, tx db.Ejecuto
 func (a *Adaptador) IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (servicio.IntentoQR, bool, error) {
 	i, ok, err := a.svc.IntentoPorPagoExterno(ctx, q, idExterno)
 	return intento(i), ok, traducirError(err)
+}
+
+// CobrosRecibidosPara son los cobros recibidos sin pago que la caja puede ofrecer.
+func (a *Adaptador) CobrosRecibidosPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]servicio.CandidataTransferencia, error) {
+	cobros, err := a.svc.CobrosParaLaCaja(ctx, q, cuentaID, monto, desde, hasta)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	var out []servicio.CandidataTransferencia
+	for _, c := range cobros {
+		id, err := strconv.ParseInt(c.OperacionID, 10, 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, servicio.CandidataTransferencia{ID: id, MontoCentavos: c.Monto, Creado: c.FechaPago.UTC(), E2EFin: c.E2EFin})
+	}
+	return out, nil
+}
+
+// DatosCobroRecibido: nombre corto de quien pagó y si el cobro ya tiene factura; vacío si no está guardado.
+func (a *Adaptador) DatosCobroRecibido(ctx context.Context, idExterno string) (string, bool, error) {
+	c, ok, err := a.svc.CobroPorIDExterno(ctx, idExterno)
+	if err != nil || !ok {
+		return "", false, traducirError(err)
+	}
+	facturada := c.Estado == pagosdominio.CobroRecibidoAFacturar || c.FacturaPedida || c.FacturaEnCola || (c.Comprobante != nil && c.Comprobante.Estado != "Descartado")
+	return c.NombrePagador, facturada, nil
 }
 
 // BuscarTransferencias busca las transferencias del intento en Mercado Pago.
@@ -266,4 +306,40 @@ func (a *Adaptador) CancelarPoint(ctx context.Context, intentoID int64) (servici
 		return servicio.OrdenPoint{}, err
 	}
 	return ordenPoint(a.svc.CancelarPoint(ctx, i))
+}
+
+// ReembolsarIntento devuelve por API la orden del intento. devuelto: la plata volvió; aMano: Mercado Pago no
+// la devuelve por API; ninguno de los dos y err != nil: queda la duda y se consulta de nuevo más tarde.
+func (a *Adaptador) ReembolsarIntento(ctx context.Context, intentoID int64) (devuelto, aMano bool, err error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return false, false, err
+	}
+	err = a.svc.ReembolsarIntento(ctx, i)
+	switch {
+	case err == nil:
+		return true, false, nil
+	case errors.Is(err, pagosdominio.ErrOrdenMPRechazada):
+		return false, true, nil
+	}
+	return false, false, traducirError(err)
+}
+
+// ReembolsoHecho solo consulta si Mercado Pago ya devolvió la orden del intento.
+func (a *Adaptador) ReembolsoHecho(ctx context.Context, intentoID int64) (bool, error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return false, err
+	}
+	devuelta, err := a.svc.ReembolsoHecho(ctx, i)
+	return devuelta, traducirError(err)
+}
+
+// ClaveDevolucion es la clave idempotente con la que se devuelve la orden del intento.
+func (a *Adaptador) ClaveDevolucion(ctx context.Context, intentoID int64) (string, error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return "", err
+	}
+	return pagosdominio.ClaveDevolucionOrden(i.ClaveIdempotencia), nil
 }

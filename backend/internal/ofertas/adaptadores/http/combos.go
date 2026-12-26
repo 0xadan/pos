@@ -2,10 +2,12 @@ package http
 
 import (
 	"net/http"
+	"strconv"
 
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/ofertas/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -19,6 +21,7 @@ type productoComboSalida struct {
 
 type sugerenciaSalida struct {
 	Titulo                        string                `json:"titulo"`
+	Frase                         string                `json:"frase"`
 	Disparadores                  []productoComboSalida `json:"disparadores"`
 	Complemento                   productoComboSalida   `json:"complemento"`
 	TicketsGrupo                  int                   `json:"tickets_grupo"`
@@ -40,7 +43,16 @@ func aProductoCombo(p servicio.ProductoCombo) productoComboSalida {
 }
 
 func (m *manejador) sugerencias(w http.ResponseWriter, r *http.Request) {
-	s, err := m.svc.Sugerencias(r.Context())
+	dias := 0
+	if t := r.URL.Query().Get("dias"); t != "" {
+		n, err := strconv.Atoi(t)
+		if err != nil || n <= 0 {
+			m.fallo(w, r, dominio.DatosInvalidos("El período va de 7 a 365 días."))
+			return
+		}
+		dias = n
+	}
+	s, err := m.svc.SugerenciasDe(r.Context(), dias)
 	if err != nil {
 		m.fallo(w, r, err)
 		return
@@ -55,7 +67,7 @@ func (m *manejador) sugerencias(w http.ResponseWriter, r *http.Request) {
 		if g.Aviso != "" {
 			aviso = &g.Aviso
 		}
-		lista = append(lista, sugerenciaSalida{Titulo: g.Titulo, Disparadores: disp, Complemento: aProductoCombo(g.Complemento),
+		lista = append(lista, sugerenciaSalida{Titulo: g.Titulo, Frase: g.Frase, Disparadores: disp, Complemento: aProductoCombo(g.Complemento),
 			TicketsGrupo: g.TicketsGrupo, TicketsDisparadores: g.TicketsDisparadores, FrecuenciaPB: g.FrecuenciaPB,
 			PrecioNormalCentavos: int64(g.PrecioNormalCentavos), CostoTotalCentavos: int64(g.CostoTotalCentavos), CostoEstimado: g.CostoEstimado,
 			DescuentoMaximoSeguroCentavos: int64(g.DescuentoMaximoSeguroCentavos), DescuentoPropuestoCentavos: int64(g.DescuentoPropuestoCentavos),
@@ -71,12 +83,15 @@ func (m *manejador) aceptarSugerencia(w http.ResponseWriter, r *http.Request) {
 	var e struct {
 		Disparadores  []int64 `json:"disparadores"`
 		ComplementoID int64   `json:"complemento_id"`
+		Tipo          string  `json:"tipo"`
+		Dias          int     `json:"dias"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		m.fallo(w, r, dominio.DatosInvalidos("Elegí una sugerencia de la lista."))
 		return
 	}
-	o, err := m.svc.AceptarSugerencia(r.Context(), servicio.PedidoSugerencia{Disparadores: e.Disparadores, ComplementoID: e.ComplementoID})
+	o, err := m.svc.AceptarSugerencia(r.Context(), servicio.PedidoSugerencia{Disparadores: e.Disparadores, ComplementoID: e.ComplementoID,
+		Tipo: dominio.TipoOferta(e.Tipo), Dias: e.Dias})
 	if err != nil {
 		m.fallo(w, r, err)
 		return
@@ -129,12 +144,27 @@ func (m *manejador) resultado(w http.ResponseWriter, r *http.Request) {
 	for _, a := range res.Avisos {
 		avisos = append(avisos, map[string]any{"cuenta_cobro_id": a.CuentaCobroID, "mensaje": a.Mensaje})
 	}
+	var sinOferta *int64
+	if res.SinOferta != nil {
+		v := int64(*res.SinOferta)
+		sinOferta = &v
+	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
-		"oferta_id": res.OfertaID, "titulo": res.Titulo, "tipo": string(res.Tipo), "estado": string(res.Estado),
+		"sin_oferta_centavos": sinOferta,
+		"oferta_id":           res.OfertaID, "titulo": res.Titulo, "tipo": string(res.Tipo), "estado": string(res.Estado),
 		"vigencia_desde": db.Fecha(res.VigenciaDesde), "vigencia_hasta": db.Fecha(res.VigenciaHasta), "final": res.Final,
 		"avisos_mostrados": res.AvisosMostrados, "avisos_aceptados": res.AvisosAceptados, "ventas_asociadas": res.VentasAsociadas,
 		"margen_minimo_pb": int64(res.MargenMinimoPB), "oferta": aImportes(res.Oferta),
-		"conjunto":        conjuntoVentasSalida{aImportes(res.Conjunto.ImportesVentas), int64(res.Conjunto.MargenRequeridoCentavos), res.Conjunto.CumplePiso},
-		"avisos_comision": avisos,
+		"conjunto":           conjuntoVentasSalida{aImportes(res.Conjunto.ImportesVentas), int64(res.Conjunto.MargenRequeridoCentavos), res.Conjunto.CumplePiso},
+		"avisos_comision":    avisos,
+		"vendidas_milesimas": int64(res.Vendidas), "dias": res.Dias,
+		"vendidas_por_dia_milesimas": porDia(res.Vendidas, res.Dias), "antes_por_dia_milesimas": int64(res.AntesPorDia),
 	})
+}
+
+func porDia(vendidas dinero.Milesimas, dias int) int64 {
+	if dias <= 0 {
+		return 0
+	}
+	return int64(vendidas) / int64(dias)
 }

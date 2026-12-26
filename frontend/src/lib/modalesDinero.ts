@@ -75,14 +75,15 @@ export type ResultadoConcepto = { ok: true; concepto: string | null } | { ok: fa
  * Concepto que se manda: el texto de la píldora o lo escrito en «Otro». El retiro puede ir sin concepto; el ingreso
  * no (RN-22: hoy el backend lo exige). Ninguna píldora manda un concepto vacío.
  */
-export function conceptoMovimiento(tipo: TipoMovimiento, motivo: MotivoMovimiento | null, otro: string): ResultadoConcepto {
+export function conceptoMovimiento(tipo: TipoMovimiento, motivo: MotivoMovimiento | null, otro: string, detalle = ''): ResultadoConcepto {
   const opcion = motivo === null ? undefined : motivosDe(tipo).find((m) => m.id === motivo)
   const obligatorio = tipo === 'INGRESO'
+  const extra = detalle.trim()
   if (opcion === undefined) {
-    return obligatorio ? { ok: false, mensaje: 'Elegí el motivo del ingreso.', foco: 'motivo' } : { ok: true, concepto: null }
+    return obligatorio ? { ok: false, mensaje: 'Elegí el motivo del ingreso.', foco: 'motivo' } : { ok: true, concepto: extra || null }
   }
-  if (opcion.id !== 'otro') return { ok: true, concepto: opcion.nombre }
-  const texto = otro.trim()
+  if (opcion.id !== 'otro') return { ok: true, concepto: extra === '' ? opcion.nombre : `${opcion.nombre}: ${extra}` }
+  const texto = otro.trim() || extra
   if (texto !== '') return { ok: true, concepto: texto }
   return obligatorio ? { ok: false, mensaje: 'Escribí el motivo del ingreso.', foco: 'otro' } : { ok: true, concepto: null }
 }
@@ -115,6 +116,15 @@ function diaAnterior(fecha: string): string {
   const [a, m, d] = fecha.split('-').map(Number)
   const f = new Date(Date.UTC(a, m - 1, d - 1))
   return f.toISOString().slice(0, 10)
+}
+
+/** «desde las 08:00» si el turno se abrió hoy; si no, con el día: «desde ayer 08:00», «desde el 23/12 08:00». */
+export function textoDesdeApertura(aperturaISO: string, ahora: Date): string {
+  const pa = partesAR(new Date(aperturaISO))
+  const ph = partesAR(ahora)
+  if (pa.fecha === ph.fecha) return `desde las ${pa.hora}`
+  if (pa.fecha === diaAnterior(ph.fecha)) return `desde ayer ${pa.hora}`
+  return `desde el ${pa.dia}/${pa.mes}${pa.anio === ph.anio ? '' : `/${pa.anio}`} ${pa.hora}`
 }
 
 /** «El último turno cerró ayer a las 21:10.» en hora de Buenos Aires; null si la fecha no se entiende. */

@@ -1,112 +1,73 @@
 <script lang="ts">
-  // Revisión de la boleta leída (RF-72, RF-41, CU-03, HU-12, CP-17; dibujos Almacén BoletaRevision, BoletaDescartadas
-  // y BoletaYaCargada). Tabla con una fila por renglón: las dudosas en ámbar con su motivo, las bloqueadas con la
-  // casilla punteada y deshabilitada. «Subió 15%» sale de `variacion_pb` (la pantalla no calcula porcentajes). Todo
-  // lo leído por la IA va como texto (RN-24, CP-54): sin interpretar HTML. Plan T-PC5-09, tanda 2.
+  // Revisión de la boleta leída (RF-72, RF-41, CU-03, HU-12, CP-17; lámina Q-Boleta-revisar). Un renglón por línea
+  // leída: lo que dice la boleta, el producto, cantidad, costo por unidad y cómo se leyó (ícono + palabra). El renglón
+  // elegido se edita con Enter o con «Editar». «Pasar a la compra» la lleva a `CompraDeBoleta`, donde se tilda, se paga
+  // y se guarda. Las dudosas y las bloqueadas no entran solas. Todo lo leído por la IA va como texto (RN-24, CP-54).
+  import type { Snippet } from 'svelte'
   import {
     bloqueada,
     cambiarFecha,
     cambiarNumero,
     cambiarProveedor,
-    contarTildadas,
     estadoFila,
     motivosVigentes,
-    puedeTildar,
-    tildar,
-    totalTildadas,
+    sumaLeida,
     type EstadoBoleta,
   } from '../../lib/boleta'
-  import { textoVenceEn } from '../../lib/asistente'
-  import { motivoPrincipal, textoDescartadas, textoLeido, textoMotivo, textoRestantes, textoTildadas, textoVariacion } from '../../lib/boletaVista'
-  import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
+  import { motivoPrincipal, textoDescartadas, textoMotivo } from '../../lib/boletaVista'
+  import { costoUnitarioDePack, formatearCantidadEntera, formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
-  import { etiquetaIva } from '../../lib/costoImpuestos'
   import type { FichaProveedor } from '../../lib/proveedores'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import type { ClienteReposicion } from '../../lib/reposicionApi'
-  import SelectorPedido from './SelectorPedido.svelte'
-  import Desplegable from '../gestion/Desplegable.svelte'
-  import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
-  import PagoDeCompra from './PagoDeCompra.svelte'
-  import { hoyAR } from './fecha'
-  import type { ImpuestosBoleta } from '../../lib/impuestosBoleta'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
 
   interface Props {
     estado: EstadoBoleta
-    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
-    fallaPedido?: number
     proveedores: FichaProveedor[]
     descartadas: number
     yaCargada: { compraId: number } | null
-    lecturasRestantes: number
-    /** RF-83: si la lectura la dejó el asistente, cuándo vence; reemplaza a «Quedan N lecturas hoy». */
-    venceEn?: string | null
+    /** Total impreso en la boleta, si se vio. */
+    totalLeidoCentavos?: number
+    /** «Descartar» y «Pasar a la compra», en la cabecera del panel. */
+    acciones?: Snippet
+    /** Lo que salió mal al guardar. */
+    avisos?: Snippet
     alElegir: (i: number) => void
     alEditar: (i: number) => void
     alReintentar: (i: number) => void
-    /** Solo el Dueño ve y cambia los impuestos de la boleta (RN-21, RF-92). */
-    puedeSumar?: boolean
-    calculo?: { fase: 'inactivo' | 'calculando' | 'error'; mensaje: string | null }
-    alAplicarImpuestos?: (i: ImpuestosBoleta) => void
-    /** Lo que la franja de impuestos todavía no aplicó o no entiende: el que guarda lo mira antes. */
-    bloqueoImpuestos?: string | null
-    alReintentarCalculo?: () => void
     /** Cambió el proveedor: la pantalla precarga cómo pasa los precios (RF-92). */
     alCambiarProveedor?: (id: number | null) => void
   }
-  let {
-    estado,
-    reposicionApi,
-    fallaPedido = 0,
-    proveedores,
-    descartadas,
-    yaCargada,
-    lecturasRestantes,
-    venceEn = null,
-    alElegir,
-    alEditar,
-    alReintentar,
-    puedeSumar = false,
-    calculo = { fase: 'inactivo', mensaje: null },
-    alAplicarImpuestos = () => {},
-    bloqueoImpuestos = $bindable(null),
-    alReintentarCalculo = () => {},
-    alCambiarProveedor = () => {},
-  }: Props = $props()
+  let { estado, proveedores, descartadas, yaCargada, totalLeidoCentavos, acciones, avisos, alElegir, alEditar, alReintentar, alCambiarProveedor = () => {} }: Props = $props()
 
   let verDescartadas = $state(true)
   let verYaCargada = $state(true)
 
-  // Dibujo BoletaRevision: 24 · 1fr · 1,3fr · 96 · 120 · 96 · 76, separación 12, relleno 5 × 18.
-  const COLUMNAS = 'grid-cols-[1.5em_minmax(0,1fr)_minmax(0,1.3fr)_6em_7.5em_6em_4.75em]'
-  const BOTON_FILA = 'boton-fila shrink-0 whitespace-nowrap'
+  // Lámina (px/16 en rem): «Dice la boleta» · Producto · Cantidad · Costo unidad · estado.
+  const COLUMNAS = 'grid-cols-[12.5rem_13rem_minmax(0,7.5rem)_minmax(0,5.5rem)_minmax(0,1fr)] max-[1535px]:gap-1.5 max-[1535px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.8fr)] max-[1279px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_4.25rem_8rem]'
 
-  const total = $derived(totalTildadas(estado))
-  const sumando = $derived(puedeSumar && estado.impuestos.modo === 'SUMAR')
-  const ficha = $derived(proveedores.find((p) => p.id === estado.proveedorId) ?? null)
+  const esDescuento = (i: number): boolean => estado.lineas[i].leida.descuentoCentavos !== undefined
+  const paraRevisar = $derived(estado.lineas.filter((l, i) => !l.agregada && !esDescuento(i) && estadoFila(estado, i) !== 'buena').length)
+  const suma = $derived(sumaLeida(estado))
+  const diferencia = $derived(totalLeidoCentavos === undefined ? 0 : totalLeidoCentavos - suma)
+
+  // El elegido arranca en el primer renglón que pide revisión.
+  let tocada = $state<number | null>(null)
+  const elegida = $derived(tocada ?? Math.max(0, estado.lineas.findIndex((_, i) => !esDescuento(i) && estadoFila(estado, i) !== 'buena')))
 
   function cantidadDe(i: number): string {
     const l = estado.lineas[i]
     const milesimas = l.propuesta?.cantidadMilesimas ?? l.leida.cantidadMilesimas
     if (milesimas === null) return '—'
     const t = formatearCantidadEntera(milesimas)
-    return l.producto?.tipo === 'PESABLE' && !t.endsWith('kg') ? `${t} kg` : t
-  }
-
-  function subtotalDe(i: number): string {
-    const l = estado.lineas[i]
-    if (l.propuesta === null || bloqueada(estado, i)) return '—'
-    return formatearPantalla(importeLinea(l.propuesta.costoUnitarioCentavos, l.propuesta.cantidadMilesimas))
-  }
-
-  /** «IVA 21 %» o «Sin IVA» para el IVA con que se calcula la línea. */
-  function textoIvaLinea(i: number): string {
-    const pb = estado.lineas[i].ivaPropioPb ?? estado.impuestos.ivaPb
-    return pb === 0 ? 'Sin IVA' : `IVA ${etiquetaIva(pb)}`
-  }
-
-  function entre(t: string | null): string | null {
-    return t === null || t === '' ? null : `«${t}»`
+    if (l.producto?.tipo === 'PESABLE') return t.endsWith('kg') ? t : `${t} kg`
+    const packs = l.propuesta?.modo === 'PACK' ? l.propuesta.packs : 0
+    return packs > 0 ? `${packs} ${packs === 1 ? 'pack' : 'packs'} · ${t} u.` : `${t} u.`
   }
 
   /** El motivo que se ve en la fila: el error de `armarLinea` si lo hay, si no el principal de los vigentes. */
@@ -114,179 +75,163 @@
     const l = estado.lineas[i]
     if (l.errorPropuesta !== null) return l.errorPropuesta
     const m = motivoPrincipal(motivosVigentes(estado, i))
+    if (m === 'ambiguo' && l.leida.candidatos.length > 1) return `${l.leida.candidatos.length} productos parecidos`
     return m === null ? null : textoMotivo(m)
   }
 
-  function chipDe(i: number): { variacion: string | null; antes: string } | null {
+  /** Cómo se leyó la línea: ícono, palabra y el motivo si ayuda. */
+  /** Sin producto no hay propuesta: se muestra el costo por unidad de lo que dice el papel. */
+  function costoLeido(l: { precioCostoCentavos: number | null; unidadPack: number | null }): string {
+    if (l.precioCostoCentavos === null || l.precioCostoCentavos < 0) return '—'
+    return formatearPantalla(costoUnitarioDePack(l.precioCostoCentavos, Math.max(1, l.unidadPack ?? 1)))
+  }
+
+  function lecturaDe(i: number): { tono: TonoEstado; texto: string; motivo: string | null } {
+    const fila = estadoFila(estado, i)
+    if (fila === 'buena') return { tono: 'listo', texto: 'Seguro', motivo: null }
     const l = estado.lineas[i]
-    const v = motivosVigentes(estado, i)
-    if (l.revision === null || !(v.includes('variacion_grande') || v.includes('factor_sospechoso'))) return null
-    return { variacion: textoVariacion(l.revision.variacionPb), antes: `Antes ${formatearPantalla(l.revision.costoAnteriorCentavos)}` }
+    if (l.producto === null && motivosVigentes(estado, i).includes('sin_cruce')) return { tono: 'error', texto: 'No lo encontramos', motivo: null }
+    const texto = l.producto !== null && bloqueada(estado, i) ? 'No se puede incluir' : 'Dudoso'
+    const motivo = motivoDe(i)
+    return { tono: texto === 'Dudoso' ? 'atencion' : 'error', texto: motivo === null ? texto : `${texto}:`, motivo }
+  }
+
+  function alTecladoFila(ev: KeyboardEvent & { currentTarget: HTMLDivElement }, i: number): void {
+    if (ev.target !== ev.currentTarget) return
+    if (ev.key === 'Enter') {
+      ev.preventDefault()
+      if (!esDescuento(i)) alEditar(i)
+    } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      const otra = ev.key === 'ArrowDown' ? ev.currentTarget.nextElementSibling : ev.currentTarget.previousElementSibling
+      if (!(otra instanceof HTMLElement)) return
+      ev.preventDefault()
+      otra.focus()
+    }
   }
 </script>
 
-{#if verYaCargada && yaCargada !== null}
-  {@const compraId = yaCargada.compraId}
-  <AvisoGestion tono="aviso" texto="Esta foto ya se cargó como compra." testid="boleta-ya-cargada" onCerrar={() => (verYaCargada = false)}>
-    {#snippet accion()}
-      <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-ver-compra" href={hrefGestion('compras', compraId)}>Ver compra</a>
-    {/snippet}
-  </AvisoGestion>
-{/if}
-{#if verDescartadas && descartadas > 0}
-  <AvisoGestion tono="aviso" texto={textoDescartadas(descartadas)} testid="boleta-descartadas" onCerrar={() => (verDescartadas = false)} />
-{/if}
+<Panel titulo="Revisá lo que se leyó" {acciones} class="flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+  {@render avisos?.()}
+  {#if verYaCargada && yaCargada !== null}
+    <div data-testid="boleta-ya-cargada" data-tono="aviso" class="shrink-0">
+      <Aviso
+        tipo="atencion"
+        titulo="Esta foto ya se cargó como compra."
+        onCerrar={() => (verYaCargada = false)}
+        accion={{ texto: 'Ver compra', href: hrefGestion('compras', yaCargada.compraId), testid: 'boleta-ver-compra' }}
+      />
+    </div>
+  {/if}
+  {#if verDescartadas && descartadas > 0}
+    <div data-testid="boleta-descartadas" data-tono="aviso" class="shrink-0">
+      <Aviso tipo="atencion" titulo={textoDescartadas(descartadas)} onCerrar={() => (verDescartadas = false)} />
+    </div>
+  {/if}
+  <div class="shrink-0">
+    {#if paraRevisar > 0}
+      <Aviso tipo="atencion" titulo="Revisá {paraRevisar} {paraRevisar === 1 ? 'renglón' : 'renglones'} antes de guardar." texto="Los demás se leyeron bien." testid="boleta-revisar-n" />
+    {:else}
+      <Aviso tipo="listo" titulo="Todo se leyó bien." testid="boleta-revisar-n" />
+    {/if}
+  </div>
 
-<div class="grid shrink-0 grid-cols-[1.25fr_1fr_0.75fr_1.4fr] gap-[0.875em]">
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="boleta-revision-proveedor">Proveedor</label>
-    <Desplegable
+  <div class="grid shrink-0 grid-cols-[2.5fr_1.66fr_1.66fr] items-start gap-2 max-[1279px]:grid-cols-2">
+    <ListaElegir
       id="boleta-revision-proveedor"
-      valor={estado.proveedorId === null ? '' : String(estado.proveedorId)}
+      rotulo="Proveedor"
+      value={estado.proveedorId === null ? '' : String(estado.proveedorId)}
+      opciones={[{ id: '', nombre: 'Elegí uno' }, ...proveedores.map((p) => ({ id: String(p.id), nombre: p.nombre }))]}
       onchange={(v) => {
         cambiarProveedor(estado, v === '' ? null : Number(v))
         alCambiarProveedor(estado.proveedorId)
       }}
-    >
-      <option value="">Elegí uno</option>
-      {#each proveedores as p (p.id)}
-        <option value={String(p.id)}>{p.nombre}</option>
-      {/each}
-    </Desplegable>
-  </div>
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="boleta-revision-numero">Factura (opcional)</label>
-    <input
-      id="boleta-revision-numero"
-      class="campo-gestion"
-      type="text"
-      autocomplete="off"
-      maxlength="40"
-      value={estado.numero}
-      oninput={(ev) => cambiarNumero(estado, ev.currentTarget.value)}
     />
+    <Campo id="boleta-revision-numero" rotulo="N.º de factura" maxlength={40} value={estado.numero} oninput={(ev) => cambiarNumero(estado, ev.currentTarget.value)} />
+    <Campo id="boleta-revision-fecha" rotulo="Fecha" type="date" class="[&_input::-webkit-calendar-picker-indicator]:hidden" value={estado.fecha} oninput={(ev) => cambiarFecha(estado, ev.currentTarget.value)} />
   </div>
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="boleta-revision-fecha">Fecha</label>
-    <input
-      id="boleta-revision-fecha"
-      class="campo-gestion [&::-webkit-calendar-picker-indicator]:hidden"
-      type="date"
-      value={estado.fecha}
-      oninput={(ev) => cambiarFecha(estado, ev.currentTarget.value)}
-      onclick={(ev) => {
-        try {
-          ev.currentTarget.showPicker()
-        } catch {
-          // Sin calendario (navegador viejo o sin gesto): se escribe la fecha igual.
-        }
-      }}
-    />
-  </div>
-  <SelectorPedido id="boleta-revision-pedido" proveedorId={estado.proveedorId} bind:valor={estado.pedidoId} {reposicionApi} recargar={fallaPedido} />
-</div>
 
-{#if puedeSumar}
-  <FranjaImpuestos impuestos={estado.impuestos} proveedor={ficha?.nombre ?? null} {calculo} alAplicar={alAplicarImpuestos} alReintentar={alReintentarCalculo} bind:bloqueo={bloqueoImpuestos} />
-{/if}
-
-<div role="table" aria-label="Renglones de la boleta" data-testid="revision-boleta" class="flex min-h-0 flex-1 flex-col overflow-auto rounded-[0.75em] border border-borde bg-superficie">
-  <div role="rowgroup" class="sticky top-0 z-[1]">
-    <div role="row" class="grid {COLUMNAS} gap-[0.75em] border-b border-borde bg-suave px-[1.125em] py-[0.75em] leading-[normal]">
-      {#each [{ t: '' }, { t: 'En la boleta' }, { t: 'Producto' }, { t: 'Cantidad', d: true }, { t: 'Costo unitario', d: true }, { t: 'Subtotal', d: true }, { t: '' }] as c, k (k)}
-        <span role="columnheader" class="celda-gestion overflow-visible whitespace-nowrap text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {c.d ? 'text-right' : ''}">{c.t}</span>
-      {/each}
+  <div role="grid" aria-label="Renglones de la boleta" data-testid="revision-boleta" class="max-h-[65vh] shrink-0 overflow-auto rounded-control border border-linea text-control">
+    <div role="row" class="sticky top-0 z-1 grid h-6.5 min-w-[34rem] max-[1279px]:min-w-0 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white {COLUMNAS}">
+      <span role="columnheader" class="truncate">Dice la boleta</span>
+      <span role="columnheader" class="truncate">Producto</span>
+      <span role="columnheader" class="truncate">Cantidad</span>
+      <span role="columnheader" class="truncate text-right">Costo unidad</span>
+      <span role="columnheader"><span class="sr-only">Lectura</span></span>
     </div>
-  </div>
-  <div role="rowgroup" class="flex flex-1 flex-col">
     {#each estado.lineas as l, i (l.leida.indice)}
-      {@const fila = estadoFila(estado, i)}
-      {@const motivo = motivoDe(i)}
-      {@const chip = chipDe(i)}
-      {@const sinProducto = l.producto === null}
+      {#if !l.agregada}
+      {@const si = i === elegida}
+      {@const descuento = l.leida.descuentoCentavos}
+      {@const lectura = descuento === undefined ? lecturaDe(i) : null}
       <div
         role="row"
+        tabindex={si ? 0 : -1}
+        aria-selected={si}
         data-testid="boleta-linea"
-        data-estado={fila}
+        data-estado={descuento === undefined ? estadoFila(estado, i) : 'descuento'}
         data-tildada={l.tildada ? 'si' : 'no'}
-        class="grid {COLUMNAS} min-h-[3.5em] items-center gap-[0.75em] border-b px-[1.125em] py-[0.3125em] leading-[normal] {fila === 'buena' ? 'border-superficie-2' : 'border-aviso-halo bg-aviso-fondo'}"
+        onfocusin={() => (tocada = i)}
+        onclick={() => (tocada = i)}
+        onkeydown={(ev) => alTecladoFila(ev, i)}
+        class="group grid min-h-10.5 min-w-[34rem] max-[1279px]:min-w-0 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS} {si ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''}"
       >
-        <span role="cell">
-          <label class="flex size-[2.75em] cursor-pointer items-center justify-center">
-            <input
-              type="checkbox"
-              class="m-0 size-[1.5em] accent-tinta {fila === 'bloqueada' ? 'appearance-none rounded-[0.25em] border border-dashed border-punto-vacio bg-superficie-2' : 'disabled:appearance-none disabled:rounded-[0.25em] disabled:border disabled:border-tinta disabled:bg-white'}"
-              aria-label={fila === 'bloqueada' ? 'No se puede incluir' : 'Incluir'}
-              aria-describedby={fila === 'bloqueada' && motivo !== null ? `boleta-motivo-${i}` : undefined}
-              data-testid="boleta-tildar"
-              checked={l.tildada}
-              disabled={!puedeTildar(estado, i)}
-              onchange={(ev) => tildar(estado, i, ev.currentTarget.checked)}
-            />
-          </label>
+        <span role="gridcell" class="flex min-w-0 flex-col" data-testid="boleta-leido">
+          <span class="break-words" data-testid="boleta-leido-descripcion" title={l.leida.descripcion}>{l.leida.descripcion}</span>
         </span>
-        <span role="cell" class="flex min-w-0 flex-col text-left tabular-nums" data-testid="boleta-leido">
-          <span class="line-clamp-2 break-words" data-testid="boleta-leido-descripcion">{l.leida.descripcion}</span>
-          {#if l.leida.codigo !== null && l.leida.codigo !== ''}
-            <span class="truncate text-[0.875em] text-tinta-2">{l.leida.codigo}</span>
-          {/if}
-        </span>
-        <span role="cell" class="flex min-w-0 {sinProducto ? 'items-center gap-[0.625em]' : 'flex-col gap-[0.1875em]'}">
-          {#if l.producto !== null}
-            <span class="truncate font-semibold" data-testid="boleta-producto">{l.producto.nombre}</span>
+        <span role="gridcell" class="flex min-w-0 flex-col items-start gap-0.5">
+          {#if descuento !== undefined}
+            <span class="text-tinta-suave">No es un producto</span>
+          {:else if l.producto === null}
+            <Boton tamano="renglon" data-testid="boleta-elegir-producto" onclick={() => alElegir(i)}>Elegir el producto</Boton>
+          {:else if si && estadoFila(estado, i) !== 'buena'}
+            <Boton tamano="renglon" class="w-full justify-between!" data-testid="boleta-cambiar-producto" title="Cambiar el producto" onclick={() => alElegir(i)}>
+              <span class="truncate" data-testid="boleta-producto">{l.producto.nombre}</span><Icono nombre="abajo" tamano={14} />
+            </Boton>
           {:else}
-            <button type="button" class={BOTON_FILA} data-testid="boleta-elegir-producto" onclick={() => alElegir(i)}>Elegir producto</button>
+            <span class="max-w-full break-words" data-testid="boleta-producto">{l.producto.nombre}</span>
           {/if}
           {#if l.estadoRev === 'fallo'}
-            <span class="flex items-center gap-[0.5em] text-[0.875em] font-bold text-aviso-texto">
+            <span class="flex flex-wrap items-center gap-1.5 text-minimo text-atencion">
               <span data-testid="boleta-revision-fallo">No se pudo comparar el costo. Reintentá.</span>
-              <button type="button" class={BOTON_FILA} data-testid="boleta-revision-reintentar" onclick={() => alReintentar(i)}>Reintentar</button>
+              <Boton tamano="renglon" data-testid="boleta-revision-reintentar" onclick={() => alReintentar(i)}>Reintentar</Boton>
             </span>
+          {/if}
+        </span>
+        <span role="gridcell" data-testid="boleta-cantidad">{descuento === undefined ? cantidadDe(i) : '—'}</span>
+        <span role="gridcell" class="whitespace-nowrap text-right" data-testid="boleta-costo">
+          {descuento !== undefined ? `−${formatearPantalla(descuento)}` : l.propuesta === null ? costoLeido(l.leida) : formatearPantalla(l.propuesta.costoUnitarioCentavos)}
+        </span>
+        <span role="gridcell" class="flex min-w-0 items-center justify-between gap-1.5 max-[1279px]:flex-col max-[1279px]:items-start max-[1279px]:justify-center max-[1279px]:gap-0">
+          {#if lectura === null}
+            <Estado tono="info" texto="Se toma como descuento" class="max-[1279px]:[&>span]:whitespace-normal" />
           {:else}
-            {#if chip !== null}
-              <span class="flex min-w-0 items-center gap-[0.5em] text-[0.875em] font-bold text-aviso-texto">
-                {#if chip.variacion !== null}
-                  <span class="inline-flex flex-none rounded-[0.5em] border border-aviso-borde bg-superficie px-[0.5625em] py-[0.1875em] whitespace-nowrap tabular-nums" data-testid="boleta-variacion">{chip.variacion}</span>
-                {/if}
-                <span class="truncate font-normal" data-testid="boleta-antes">{chip.antes}</span>
-              </span>
-            {/if}
-            {#if motivo !== null}
-              <span id="boleta-motivo-{i}" class="text-[0.875em] font-bold whitespace-nowrap text-aviso-texto" data-testid="boleta-motivo">! {motivo}</span>
-            {/if}
+            <span class="flex min-w-0 flex-wrap items-center gap-x-1">
+              <Estado tono={lectura.tono} texto={lectura.texto} class="max-[1279px]:[&>span]:whitespace-normal" />
+              {#if lectura.motivo !== null}<span class="text-detalle font-semibold {lectura.tono === 'error' ? 'text-error' : 'text-atencion'}" data-testid="boleta-motivo">{lectura.motivo}</span>{/if}
+            </span>
+            <!-- La lámina no dibuja el botón: se ve en el renglón elegido y al pasar el mouse. -->
+            <span class="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 {si ? 'opacity-100' : ''}">
+              <Boton variante="fantasma" tamano="renglon" data-testid="boleta-editar" onclick={() => alEditar(i)}>Editar</Boton>
+            </span>
           {/if}
-        </span>
-        <span role="cell" class="flex min-w-0 flex-col text-right tabular-nums">
-          <span class="truncate" data-testid="boleta-cantidad">{cantidadDe(i)}</span>
-          {#if entre(textoLeido(l.leida.cantidadTexto, l.leida.packTexto)) !== null}
-            <span class="truncate text-[0.875em] text-tinta-2" data-testid="boleta-cantidad-texto">{entre(textoLeido(l.leida.cantidadTexto, l.leida.packTexto))}</span>
-          {/if}
-        </span>
-        <span role="cell" class="flex min-w-0 flex-col text-right tabular-nums">
-          <span class="truncate" data-testid="boleta-costo">{l.propuesta === null ? '—' : formatearPantalla(l.propuesta.costoUnitarioCentavos)}</span>
-          {#if sumando && l.precioProveedorCentavos !== null}
-            <span class="truncate text-[0.875em] text-tinta-2" data-testid="boleta-costo-iva">{formatearPantalla(l.precioProveedorCentavos)}{l.propuesta?.modo === 'PACK' ? ' el pack' : ''} · {textoIvaLinea(i)}</span>
-          {:else if entre(l.leida.precioTexto) !== null}
-            <span class="truncate text-[0.875em] text-tinta-2" data-testid="boleta-costo-texto">{entre(l.leida.precioTexto)}</span>
-          {/if}
-        </span>
-        <span role="cell" class="text-right font-bold tabular-nums" data-testid="boleta-subtotal">{subtotalDe(i)}</span>
-        <span role="cell" class="flex justify-end">
-          <button type="button" class={BOTON_FILA} data-testid="boleta-editar" onclick={() => alEditar(i)}>Editar</button>
         </span>
       </div>
+      {/if}
     {/each}
   </div>
-</div>
 
-<div class="flex shrink-0 flex-wrap items-center justify-between gap-x-[1em] gap-y-[0.5em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.625em] leading-[normal]">
-  <PagoDeCompra bind:pago={estado.pago} hoy={hoyAR()} idBase="boleta" />
-  <span class="flex items-baseline gap-[1em] tabular-nums">
-    <span data-testid="boleta-tildadas">{textoTildadas(contarTildadas(estado), estado.lineas.length)}</span>
-    <span class="text-[0.875em] text-tinta-2" data-testid="boleta-restantes">{venceEn !== null && textoVenceEn(venceEn) !== '' ? `${textoVenceEn(venceEn)}.` : textoRestantes(lecturasRestantes)}</span>
-  </span>
-  <span class="flex items-baseline gap-[0.75em]">
-    <span class="text-[1.0625em] text-tinta-2">Total</span>
-    <span class="text-[1.875em] font-extrabold tabular-nums" data-testid="boleta-total">{formatearPantalla(total)}</span>
-  </span>
-</div>
+  <div class="w-137.5 max-w-full shrink-0 rounded-control border border-linea text-control">
+    <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-3">
+      <span>Total leído en la boleta</span>
+      <b data-testid="boleta-total-leido">{totalLeidoCentavos === undefined ? '—' : formatearPantalla(totalLeidoCentavos)}</b>
+    </div>
+    <div class="flex min-h-7.5 flex-wrap items-center justify-between gap-x-3 px-3">
+      <span>Suma de los renglones</span>
+      {#if diferencia === 0}
+        <b data-testid="boleta-suma">{formatearPantalla(suma)}</b>
+      {:else}
+        <span data-testid="boleta-suma"><Estado tono="atencion" texto="{formatearPantalla(suma)} · no coincide: {diferencia > 0 ? 'faltan' : 'sobran'} {formatearPantalla(Math.abs(diferencia))}" /></span>
+      {/if}
+    </div>
+  </div>
+</Panel>

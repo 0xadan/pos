@@ -4,7 +4,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
-  NOMBRE_VOLVER_A_LA_CAJA,
   ORIGEN,
   PIN_E2E,
   abrirEmparejada,
@@ -21,6 +20,7 @@ import {
   tituloCaja,
   tonosError,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 20_000, viewport: { width: 1366, height: 768 } })
@@ -62,7 +62,7 @@ test('Alt+E abre la pantalla, «Volver a la caja» y Esc devuelven a la caja', a
   await altE(page)
   await expect(pestana(page, 'etiquetas')).toHaveAttribute('aria-selected', 'true')
   await expect(pestana(page, 'modelos')).toBeVisible()
-  await page.getByRole('link', { name: NOMBRE_VOLVER_A_LA_CAJA }).click()
+  await page.getByTestId('volver-a-la-caja').click()
   await expect(tituloCaja(page)).toBeVisible()
   await altE(page)
   // Con el foco en el buscador, el primer Esc solo lo suelta (marco de Gestión); el segundo vuelve a la caja.
@@ -72,7 +72,7 @@ test('Alt+E abre la pantalla, «Volver a la caja» y Esc devuelven a la caja', a
   await expect(tituloCaja(page)).toBeVisible()
 })
 
-test('Etiquetas: el lector suma, se elige de «Todos los productos», se quita y se imprime', async ({ page }) => {
+test('Etiquetas: el lector suma, se busca por nombre, se quita y se imprime', async ({ page }) => {
   await abrirCaja(page)
   await asegurarCocaCola(page)
   const idFideos = await asegurarProducto(page, FIDEOS)
@@ -86,21 +86,19 @@ test('Etiquetas: el lector suma, se elige de «Todos los productos», se quita y
   await expect(etiquetas(page).getByTestId('etiqueta-pendiente').filter({ hasText: 'Coca-Cola' })).toBeVisible()
   expect((await pendientes(page)).length).toBe(1)
 
-  // «Todos los productos»: tildar un producto lo suma a «N elegidas».
+  // Buscar por nombre: tocar el resultado lo suma a la cola, ya marcado.
   await etiquetas(page).getByTestId('etiquetas-buscar').fill(FIDEOS.nombre)
   const fila = etiquetas(page).getByTestId('etiqueta-producto').filter({ hasText: FIDEOS.nombre })
   await expect(fila).toHaveCount(1)
-  await fila.getByRole('checkbox').check()
-  await expect(etiquetas(page).getByTestId('etiquetas-elegidos')).toContainText('2 elegidas')
+  await fila.click()
+  await expect(etiquetas(page).getByTestId('etiquetas-elegidos')).toHaveText('2')
   await expect(etiquetas(page).getByTestId('etiquetas-imprimir')).toHaveText('Imprimir 2 etiquetas')
-  await expect(etiquetas(page).getByTestId('etiquetas-n-de')).toContainText(/ de 2$/)
 
-  // «Quitar de la lista» saca de la cola las tildadas.
-  await etiquetas(page).getByTestId('etiquetas-buscar').fill('')
+  // «Vaciar la cola» saca todo lo pendiente.
   await etiquetas(page).getByTestId('etiquetas-quitar').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Quitar', exact: true }).click()
   await expect.poll(async () => (await pendientes(page)).length).toBe(0)
-  await expect(etiquetas(page).getByText(/^✓? ?Se quit(ó|aron) /)).toBeVisible()
+  await expect(etiquetas(page).getByText(/^Se quit(ó|aron) /)).toBeVisible()
   await page.waitForTimeout(500) // que termine de redibujar: si no, corta la ráfaga simulada
 
   // Imprimir: sale por la impresora falsa y la cola queda vacía.
@@ -110,6 +108,8 @@ test('Etiquetas: el lector suma, se elige de «Todos los productos», se quita y
   await etiquetas(page).getByTestId('etiquetas-imprimir').click()
   await expect.poll(() => leerImpresoraFalsa().length).toBeGreaterThan(antes)
   await expect(etiquetas(page).getByTestId('etiqueta-pendiente')).toHaveCount(0)
+  // Después de imprimir el cursor vuelve al buscador, listo para seguir escaneando.
+  await expect(etiquetas(page).getByTestId('etiquetas-buscar')).toBeFocused()
   expect(idFideos).toBeGreaterThan(0)
 })
 
@@ -118,8 +118,7 @@ test('Productos: «Etiquetas · N» lleva a la pantalla y la ficha deja el produ
   const id = await asegurarProducto(page, YERBA)
   await vaciarCola(page)
   await page.goto('/#/productos')
-  await page.getByTestId('productos-mas').click()
-  await page.getByTestId('boton-etiquetas').click()
+  await page.getByRole('link', { name: 'Etiquetas', exact: true }).click()
   await expect(page).toHaveURL(/#\/etiquetas$/)
   // Una dirección vieja sigue funcionando.
   await page.goto('/#/productos/etiquetas')
@@ -146,7 +145,7 @@ test('Modelos: los dos grupos con su alta; uno del sistema se elimina y se vuelv
   await expect(page.getByTestId('pestana-modelos')).toBeVisible()
   await expect(page.getByTestId('modelos-etiqueta-grupo')).toBeVisible()
   await expect(page.getByTestId('modelos-cartel-grupo')).toBeVisible()
-  await expect(page.getByTestId('modelos-cartel-subir')).toBeVisible()
+  await expect(page.getByTestId('modelos-subir')).toBeVisible()
 
   // Propuesta 0068: los del sistema se eliminan (menos la clásica y los que hacen falta) y se vuelven a poner.
   for (const [grupo, tarjeta, nombre, fijo] of [
@@ -177,6 +176,7 @@ test('Modelos: los dos grupos con su alta; uno del sistema se elimina y se vuelv
 test('Cajero: solo «Etiquetas», sin pestañas', async ({ page }) => {
   await abrirCaja(page)
   const nombre = `CajeroEyC${Math.floor(Math.random() * 1e6)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario

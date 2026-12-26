@@ -219,3 +219,31 @@ func TestRentabilidadOferta_NoUsaRangoDeFechas(t *testing.T) {
 		t.Fatalf("resultado = %+v, %v; llamadas al rango = %d; quiero 350.000 y 0 llamadas", r.Oferta, err, repo.llamadasRango)
 	}
 }
+
+// RF-85 b (T-NUE-32): lo vendido y lo ganado con ofertas, sin contar las devoluciones.
+func TestVendidoYGananciaDeOfertas(t *testing.T) {
+	e := nuevoEntornoCobro(t)
+	oferta, venta, prod := vendeYogures(t, e)
+	e.pos.ConComisiones(&comisionesFalsas{}, dominio.ConfigRentabilidadPorDefecto())
+	ayer, manana := e.reloj.Ahora().Add(-24*time.Hour), e.reloj.Ahora().Add(24*time.Hour)
+	v, err := e.pos.VendidoPorOferta(conCaja(t))
+	if err != nil || v[oferta] != 2000 {
+		t.Fatalf("vendido por oferta = %v, %v; quiero 2000", v, err)
+	}
+	if n, err := e.pos.VendidoDeProducto(conCaja(t), prod, ayer, manana); err != nil || n != 2000 {
+		t.Fatalf("vendido del producto = %d, %v", n, err)
+	}
+	g, _, err := e.pos.GananciaDeOfertas(conCaja(t), ayer, manana)
+	if err != nil || g != 160_000 {
+		t.Fatalf("ganancia = %d, %v; quiero 160.000", g, err)
+	}
+	if _, err := e.pos.RegistrarDevolucion(conCaja(t), servicio.DevolverVentaPedido{VentaID: venta.ID, Motivo: "Vencido", Total: true,
+		PIN: registro.Secreto(pinDuenoPrueba)}); err != nil {
+		t.Fatal(err)
+	}
+	v, _ = e.pos.VendidoPorOferta(conCaja(t))
+	g, _, _ = e.pos.GananciaDeOfertas(conCaja(t), ayer, manana)
+	if v[oferta] != 0 || g != 0 {
+		t.Fatalf("tras devolver todo: vendido %d, ganancia %d", v[oferta], g)
+	}
+}

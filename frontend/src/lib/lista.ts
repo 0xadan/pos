@@ -49,6 +49,8 @@ export interface EstadoLista {
   vigenciaDesde: string
   aceptarListaRepetida: boolean
   lineas: LineaListaEstado[]
+  /** Los precios de la lista traen IVA; ausente = no lo aclara (el costo por unidad queda estimado). */
+  preciosConIva?: boolean
 }
 
 type Falla = { ok: false; error: string }
@@ -143,7 +145,7 @@ export function motivosVigentes(e: EstadoLista, i: number): string[] {
   const vigentes = new Set<string>()
   for (const m of ['sin_cruce', 'ambiguo', 'codigo_sin_nombre']) if (lei.includes(m) && !l.productoElegido) vigentes.add(m)
   if (lei.includes('sin_costo') && (l.precioCostoCentavos === null || !l.editadaDeVerdad)) vigentes.add('sin_costo')
-  if (pesablePorPack(l) || packFuera(l) || (lei.includes('pack_invalido') && !l.corregida)) vigentes.add('pack_invalido')
+  if (pesablePorPack(l) || packFuera(l) || (lei.includes('pack_invalido') && !l.corregida) || packSinResolver(l)) vigentes.add('pack_invalido')
   if (repetidoVigente(e, i)) vigentes.add('repetido')
   if (rev?.variacionGrande === true && !l.editadaDeVerdad) vigentes.add('variacion_grande')
   if (rev?.factorSospechoso === true && !l.editadaDeVerdad) vigentes.add('factor_sospechoso')
@@ -173,7 +175,26 @@ export function abrirEdicion(e: EstadoLista, i: number): CamposLineaLista {
     : { modo: 'PACK', costo: centavosAEntrada(l.precioCostoCentavos), unidadesPorPack: String(l.unidadesPorPack) }
 }
 
-/** Elige el producto de la línea: destilda y, si ese producto no admite el pack, la línea queda bloqueada hasta corregirla. */
+/** Se leyó el precio, pero no se puede saber de cuántas unidades es (pack que no se entendió, o menos de un centavo). */
+function packSinResolver(l: LineaListaEstado): boolean {
+  return l.productoElegido && l.producto?.tipo !== 'PRECIO_LIBRE' && l.precioCostoCentavos === null && l.leida.precioCostoCentavos !== null
+}
+
+/**
+ * Sin producto el backend no manda propuesta: al elegirlo, la presentación es la que se leyó (sin pack escrito, por
+ * unidad). Un pack que no se entendió no se toma como «por unidad»: la línea queda incompleta.
+ */
+function tomarLoLeido(l: LineaListaEstado): void {
+  const { precioCostoCentavos: precio, unidadPack } = l.leida
+  if (l.unidadesPorPack !== null || l.precioCostoCentavos !== null || precio === null || l.producto?.tipo === 'PRECIO_LIBRE') return
+  if (unidadPack === null && l.leida.motivos.includes('pack_invalido')) return
+  const unidades = unidadPack ?? 1
+  if (precio <= 0 || unidades < 1 || costoUnitarioDePack(precio, unidades) === 0) return
+  l.unidadesPorPack = unidades
+  l.precioCostoCentavos = precio
+}
+
+/** Elige el producto de la línea: toma el precio y el pack leídos si faltaban, destilda y, si ese producto no admite el pack, la línea queda bloqueada hasta corregirla. */
 export function elegirProducto(e: EstadoLista, i: number, p: ProductoLinea): void {
   const l = e.lineas[i]!
   const cambia = l.producto?.id !== p.id
@@ -181,7 +202,9 @@ export function elegirProducto(e: EstadoLista, i: number, p: ProductoLinea): voi
   l.corregida = true
   l.productoElegido = true
   l.tildada = false
-  if (cambia) l.editadaDeVerdad = true
+  // Sin propuesta, los importes son los leídos y nadie los miró todavía: una lectura dudosa lo sigue siendo.
+  if (cambia && l.leida.propuesta !== null) l.editadaDeVerdad = true
+  tomarLoLeido(l)
 }
 
 /**
@@ -277,6 +300,7 @@ export function pedidoConfirmarLista(e: EstadoLista, hoy: string): { ok: true; p
       proveedor_id: e.proveedorId,
       vigencia_desde: e.vigenciaDesde,
       aceptar_lista_repetida: e.aceptarListaRepetida,
+      ...(e.preciosConIva === undefined ? {} : { precios_con_iva: e.preciosConIva }),
       lineas,
     },
   }

@@ -1,13 +1,10 @@
 <script lang="ts">
-  // Campo de gestión con «$» adelante o «%» atrás, fijos dentro del recuadro (T-DIS-06 carril A; relevamiento
-  // 2.12, lienzo ProductoFicha). El recuadro es el de `.campo-gestion` (52 alto, 17 px) y toma el foco con el
-  // borde azul y el halo del buscador. `grande`: texto de 22 px (Precio de venta del lienzo). `importe`: fuera del
-  // foco se ve con miles («3.300»); con el foco se edita la entrada sin miles («3300») y lo tecleado no se reescribe,
-  // así el cursor no salta. Al salir, si se entiende (lib/formProducto, centavosDeCampo: «3.300», «12.50»,
-  // «3.300,50»), queda la entrada canónica; si no, se marca en rojo con el aviso debajo y no se corrige en silencio.
-  // El «.» del teclado numérico es la coma decimal (comaEnCursor: con todo elegido, como al entrar con Tab, queda «0,»). Relevamiento
-  // completo 76/77. `modal`: recuadro de 56 y texto 20 de los modales (boceto CompraNuevoProducto); `derecha`: el
-  // número a la derecha.
+  // Campo con «$» o «%» fijos dentro del recuadro (bloque de precio de la ficha). `diseno`: 'base' = campo del sistema;
+  // 'precio' = el importe grande del recuadro amarillo. `importe`: fuera del foco se ve con miles («3.300»); con el foco
+  // se edita la entrada sin miles («3300») y lo tecleado no se reescribe, así el cursor no salta. Al salir, si se
+  // entiende (lib/formProducto, centavosDeCampo: «3.300», «12.50», «3.300,50»), queda la entrada canónica; si no, se
+  // marca en rojo con el aviso debajo y no se corrige en silencio. El «.» del teclado numérico es la coma decimal
+  // (comaEnCursor: con todo elegido, como al entrar con Tab, queda «0,»).
   import { digitosAntes, entradaCanonica, importeCampoValido, importeVisible, posicionTrasDigitos } from '../../lib/formProducto'
   import { comaEnCursor } from '../../lib/montoEntrada'
 
@@ -16,37 +13,27 @@
     valor: string
     prefijo?: string
     sufijo?: string
-    grande?: boolean
-    /** Precio de venta de la ficha (T-DIS-23): 64 de alto, borde verde de 2, 36 px extrabold. */
-    precio?: boolean
-    /** Ficha en el panel de la derecha (lienzo 00f4): el precio de 56 de alto y letra de 28; los demás campos, de 44. */
-    chico?: boolean
     importe?: boolean
-    modal?: boolean
-    derecha?: boolean
     campo?: HTMLInputElement
     inputmode?: 'decimal' | 'numeric'
     placeholder?: string
     maxlength?: number
     /** Lo tipeó la persona (no una escritura desde el código): para recalcular a partir de lo que ella cambia. */
     alEditar?: () => void
+    diseno: 'base' | 'precio'
   }
   let {
     id,
     valor = $bindable(),
     prefijo,
     sufijo,
-    grande = false,
-    precio = false,
-    chico = false,
     importe = false,
-    modal = false,
-    derecha = false,
     campo = $bindable(),
     inputmode = 'decimal',
     placeholder,
     maxlength,
     alEditar,
+    diseno,
   }: Props = $props()
 
   let editando = $state(false)
@@ -100,15 +87,9 @@
 </script>
 
 <div
-  class="{modal ? 'campo-chico h-[2.8em]' : precio ? 'campo-gestion campo-precio' : 'campo-gestion px-[0.9412em]'} buscador-gestion {invalido
-    ? 'buscador-invalido'
-    : ''} flex items-center {grande ? '[&>*]:text-[1.2941em]' : ''} {precio
-    ? chico
-      ? 'h-[2em] gap-[0.25em] rounded-[0.4286em] border-2 border-marca px-[0.5em] text-[1.75em] font-extrabold'
-      : 'h-[1.7778em] gap-[0.2222em] rounded-[0.3333em] border-2 border-marca px-[0.4444em] text-[2.25em] font-extrabold'
-    : chico
-      ? `!h-[2.5882em] ${prefijo ? 'gap-[0.25em]' : ''}`
-      : ''}"
+  class={diseno === 'base'
+    ? `flex h-8.5 items-center gap-1 rounded-control border bg-superficie px-2 text-texto font-medium focus-within:border-azul focus-within:shadow-[inset_0_0_0_1px_var(--color-azul)] ${invalido ? 'border-error' : 'border-borde-control'}`
+    : `flex min-w-0 items-baseline rounded-control text-precio leading-none font-black tracking-[-0.02em] focus-within:shadow-[inset_0_-2px_0_var(--color-azul-oscuro)] ${invalido ? 'shadow-[inset_0_-2px_0_var(--color-error)]' : ''}`}
 >
   {#if prefijo}<span aria-hidden="true" class="num">{prefijo}</span>{/if}
   {#if importe}
@@ -126,7 +107,7 @@
       onkeydown={alTeclear}
       aria-invalid={invalido ? 'true' : undefined}
       aria-describedby={invalido ? `${id}-invalido` : undefined}
-      class="sin-aro num min-w-0 flex-1 border-0 bg-transparent outline-none {modal ? 'px-[0.1em] py-0' : 'p-0'} {derecha ? 'text-right' : ''}"
+      class="sin-aro num min-w-0 flex-1 border-0 bg-transparent p-0 outline-none"
       type="text"
       {inputmode}
       {placeholder}
@@ -139,7 +120,7 @@
       bind:this={campo}
       bind:value={valor}
       oninput={() => alEditar?.()}
-      class="sin-aro num min-w-0 flex-1 border-0 bg-transparent outline-none {modal ? 'px-[0.1em] py-0' : 'p-0'} {derecha ? 'text-right' : ''}"
+      class="sin-aro num min-w-0 flex-1 border-0 bg-transparent p-0 outline-none"
       type="text"
       {inputmode}
       {placeholder}
@@ -150,5 +131,5 @@
   {#if sufijo}<span aria-hidden="true" class="num pl-[0.25em]">{sufijo}</span>{/if}
 </div>
 {#if invalido}
-  <p id="{id}-invalido" class="m-0 mt-[0.4286em] text-[0.875em] font-semibold text-error" role="alert">✕ No se entiende el importe. Ej.: 3.300 o 3300,50</p>
+  <p id="{id}-invalido" class="m-0 mt-1 text-minimo font-semibold text-error" role="alert">✕ No se entiende el importe. Ej.: 3.300 o 3300,50</p>
 {/if}

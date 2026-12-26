@@ -1,16 +1,19 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   // Importe (> $0) de un código genérico 01–09 (RF-28, CP-01; plan T-PC1-10). Desde T-DIS-04 (carril A) es el
-  // lienzo Genérico: marco común de 820×500, «Fiambres · importe libre» (con «· ×N» si hay multiplicador N*,
-  // maestro §5), campo grande con el formato adentro («$2.500»), atajos $500 / $1.000 / $2.000 y teclado
-  // numérico en pantalla. Enter, Esc y Alt+V los resuelve la caja (teclado/caja.ts); en modo Modal las letras
+  // lienzo C-Importe-libre: «Importe libre», importe y cantidad (el multiplicador N*, maestro §5) y atajos
+  // $500 / $1.000 / $2.000. Enter, Esc y Alt+V los resuelve la caja (teclado/caja.ts); en modo Modal las letras
   // no son comandos y el foco queda en el campo (RN-15). Al padre le llega el importe sin la coma final.
   import { ATAJOS_IMPORTE, entradaDeAtajoImporte } from '../lib/atajosValores'
-  import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
-  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
+  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
+  import { parsearMultiplicador } from '../lib/dinero'
+  import { ticket } from '../stores/ticket.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import CampoGrande from './marco/CampoGrande.svelte'
-  import TecladoNumerico from './marco/TecladoNumerico.svelte'
+  import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
+  import Boton from './base/Boton.svelte'
+  import Campo from './base/Campo.svelte'
+  import Icono from './base/Icono.svelte'
+  import Ventana from './base/Ventana.svelte'
 
   let {
     codigo,
@@ -38,18 +41,28 @@
   /** Entrada canónica en pesos ("2500", "1250,5" y, mientras se escribe, "1250,"). */
   let entrada = $state(entradaDesdeTexto(texto))
 
-  const titulo = $derived(
-    `${nombre ?? `Genérico ${codigo}`} · importe libre${multiplicador > 1 ? ` · ×${multiplicador}` : ''}`,
-  )
+  let marcaPunto = $state<string | null>(null)
+
+  let campoCantidad: HTMLInputElement | undefined = $state()
+  /** La cantidad es el multiplicador «N*» de la caja: editarla la cambia ahí (lo que se manda no cambia). */
+  let cantidad = $state(untrack(() => String(multiplicador)))
+
+  function alEditarCantidad(ev: Event): void {
+    const el = ev.currentTarget as HTMLInputElement
+    cantidad = el.value.replace(/\D/g, '').slice(0, 4)
+    el.value = cantidad
+    ticket.fijarMultiplicador(parsearMultiplicador(cantidad === '' ? '1' : cantidad) ?? multiplicador)
+    onEditar()
+  }
 
   $effect(() => {
     void error
     void enviando
-    campo?.focus()
+    if (document.activeElement !== campoCantidad) campo?.focus()
   })
 
   function retenerFoco(ev: Event): void {
-    if (ev.target !== campo) ev.preventDefault()
+    if (!(ev.target instanceof HTMLInputElement)) ev.preventDefault()
   }
 
   function poner(e: string): void {
@@ -60,64 +73,71 @@
 
   function alEditar(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
+    marcaPunto = marcaPuntoDecimal(el.value)
     poner(entradaDesdeTexto(el.value))
-    el.value = formatearEntrada(entrada)
+    el.value = mostrar(entrada)
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
-    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+    // El punto del teclado numérico es la coma decimal; los demás puntos son miles (lib/montoEntrada).
+    if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
       poner(conComaDecimal(entrada))
     }
   }
 
-  function teclaNumerica(t: TeclaNumerica): void {
-    if (!enviando) poner(aplicarTeclaNumerica(entrada, t))
-  }
+  // Como el lienzo, el signo va en la unidad del campo y no dentro del número.
+  const mostrar = (e: string): string => formatearEntrada(e).replace('$', '')
 </script>
 
-<MarcoModal
-  {titulo}
+<Ventana
+  titulo={nombre ?? `Genérico ${codigo}`}
+  tituloSufijo="Importe libre"
   onCerrar={onCancelar}
   idTitulo="titulo-generico-importe"
-  tamano="h-[31.25em] max-w-[51.25em]"
+  tamano="max-w-100"
   cerrarDeshabilitado={enviando}
   testid="modal-generico"
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="flex min-h-0 flex-1 gap-[1em]" onmousedown={retenerFoco}>
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-      <CampoGrande
+  <div class="flex flex-col gap-3" onmousedown={retenerFoco}>
+    <div class="flex gap-3">
+      <Campo
         id="campo-generico-importe"
-        etiqueta="Importe"
-        valor={formatearEntrada(entrada)}
-        onInput={alEditar}
-        onKeydown={alTeclear}
-        bind:campo
+        rotulo="Importe"
+        class="flex-2"
+        inputmode="decimal"
+        value={mostrar(entrada)}
+        unidad="$"
+        oninput={alEditar}
+        onkeydown={alTeclear}
+        invalido={!!error}
+        aria-describedby={error ? 'generico-error' : undefined}
+        bind:elemento={campo}
       />
-      <div class="flex flex-wrap gap-[0.5em]">
-        {#each ATAJOS_IMPORTE as a (a.rotulo)}
-          <button
-            type="button"
-            tabindex="-1"
-            disabled={enviando}
-            data-testid="atajo-valor"
-            class="h-[3em] min-h-[44px] rounded-full border border-borde bg-white px-[1em] text-[0.9375em] font-semibold tabular-nums text-tinta hover:bg-fondo disabled:opacity-60"
-            onmousedown={(ev) => ev.preventDefault()}
-            onclick={() => poner(entradaDeAtajoImporte(a))}>{a.rotulo}</button
-          >
-        {/each}
-      </div>
-      {#if error}
-        <p class="font-semibold text-error" role="alert">{error}</p>
-      {/if}
+      <Campo
+        id="campo-generico-cantidad"
+        rotulo="Cantidad"
+        class="flex-1"
+        inputmode="numeric"
+        value={cantidad}
+        oninput={alEditarCantidad}
+        disabled={enviando}
+        bind:elemento={campoCantidad}
+      />
     </div>
-    <TecladoNumerico onTecla={teclaNumerica} deshabilitado={enviando} />
+    <AvisoPuntoDecimal marca={marcaPunto} {entrada} />
+    <div class="flex gap-1.5">
+      {#each ATAJOS_IMPORTE as a (a.rotulo)}
+        <Boton sinFoco class="h-8! flex-1" disabled={enviando} data-testid="atajo-valor" onclick={() => poner(entradaDeAtajoImporte(a))}>{a.rotulo}</Boton>
+      {/each}
+    </div>
+    {#if error}
+      <p id="generico-error" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{error}</p>
+    {/if}
   </div>
   {#snippet pie()}
-    <button type="button" class="boton-primario" tabindex="-1" disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={onConfirmar}
-      >Agregar</button
-    >
+    <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>
+    <Boton variante="principal" sinFoco icono="listo" disabled={enviando} onclick={onConfirmar}>Agregar al ticket</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

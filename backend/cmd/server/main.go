@@ -25,6 +25,7 @@ import (
 	catalogofotos "pos/backend/internal/catalogo/adaptadores/fotos"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
+	catalogoofertas "pos/backend/internal/catalogo/adaptadores/ofertas"
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
 	"pos/backend/internal/catalogo/adaptadores/preciosclaros"
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
@@ -38,7 +39,10 @@ import (
 	ia "pos/backend/internal/compras_ia/servicio"
 	contabilidaddisco "pos/backend/internal/contabilidad/adaptadores/disco"
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
+	contimp "pos/backend/internal/contabilidad/adaptadores/impresora"
+	contintegrados "pos/backend/internal/contabilidad/adaptadores/integrados"
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
+	conttransf "pos/backend/internal/contabilidad/adaptadores/transferencias"
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	contabilidad "pos/backend/internal/contabilidad/servicio"
 	fiscalhttp "pos/backend/internal/fiscal/adaptadores/http"
@@ -47,6 +51,7 @@ import (
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/hardware"
+	hwcobrocc "pos/backend/internal/hardware/adaptadores/cobrocc"
 	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
 	hwfiscal "pos/backend/internal/hardware/adaptadores/fiscal"
 	hardwarehttp "pos/backend/internal/hardware/adaptadores/http"
@@ -86,6 +91,7 @@ import (
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/diagnostico"
 	"pos/backend/internal/shared/diagnostico/adaptadores/linux"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
@@ -126,6 +132,7 @@ const (
 	subcomandoVersion           = "version"
 	subcomandoCrearBackup       = "crear-backup"
 	subcomandoActualizarGuardia = "actualizar-guardia"
+	subcomandoRevisarModoARCA   = "revisar-modo-arca"
 
 	AccionRestaurarBackup      = "RESTAURAR_BACKUP"
 	AccionBackupCreado         = "BACKUP_CREADO"
@@ -134,7 +141,7 @@ const (
 )
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
+const txtUso = "Uso: pos-server [version | dueno-pin [restablecer] | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | revisar-modo-arca | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -146,12 +153,16 @@ func main() {
 		_, err = fmt.Fprintln(os.Stdout, version)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoDuenoPIN:
 		err = runDuenoPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
+	case len(os.Args) == 3 && os.Args[1] == subcomandoDuenoPIN && os.Args[2] == argRestablecer:
+		err = runRestablecerPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoCrearBackup:
 		err = runCrearBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoRestaurarBackup:
 		err = runRestaurarBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoActualizarGuardia:
 		err = runActualizarGuardia(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) == 2 && os.Args[1] == subcomandoRevisarModoARCA:
+		err = runRevisarModoARCA(ctx, os.Getenv, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoLLMClave:
 		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoPruebaImpresora:
@@ -207,6 +218,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		fmt.Fprintf(stderr, "no se pudo armar el registro: %v\n", err)
 		return err
 	}
+
+	motivo := archivoNoArranca(getenv)
+	logger = slog.New(anotadorNoArranca{Handler: logger.Handler(), archivo: motivo})
 
 	// El puerto primero: si ya hay otro pos-server, este no toca la base ni retoma su trabajo (ADR 0039 y 0083). Hasta
 	// Serve, los pedidos esperan en la cola del sistema.
@@ -378,7 +392,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
 	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
 		reloj.Sistema{}, ini.auditoria, ofertasusuarios.Nuevo(ini.usuarios), dinero.PuntosBasicos(features.OfertaMargenMinimoPB))
-	svcOfertas.ConComercio(comercio.NombreFantasia) // T-PC5-03: encabezado del cartel A4 (RF-16)
+	svcCatalogo.ConOfertasVigentes(catalogoofertas.Nuevo(svcOfertas)) // T-NUE-80: la oferta en la ficha del producto
+	svcOfertas.ConComercio(comercio.NombreFantasia)                   // T-PC5-03: encabezado del cartel A4 (RF-16)
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
@@ -424,6 +439,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	secretosDrive := backupssqlite.NuevoSecretos(cifradorDrive)
 	drive := driveDe(cfg.Drive, cfg.DirDatos, base, secretosDrive)
+	cajaPC, err := idCajaPC(ctx, base)
+	if err != nil {
+		logger.Error("no arranca: no se pudo leer la caja", "error", err)
+		return err
+	}
 	svcBackups := backupsservicio.Nuevo(backupsservicio.Deps{
 		Base: base, Reloj: reloj.Sistema{}, Auditoria: ini.auditoria, Autorizador: ini.usuarios,
 		Repo: backupssqlite.NuevoRepositorio(), Secretos: secretosDrive, Auth: drive.auth, Archivos: drive.archivos,
@@ -432,7 +452,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 			return backups.CrearConClave(ctx, configBackup(cfg), ini.clave, cf, turnoID)
 		},
 		AnotarPrueba: func(ahora time.Time) error { return backups.RegistrarRestauracionPrueba(cfg.DirDatos, ahora) },
-		DirBackups:   cfg.DirBackups, DuenoID: ini.dueno.ID, Logger: logger,
+		DirBackups:   cfg.DirBackups, DuenoID: ini.dueno.ID, DispositivoID: cajaPC, Logger: logger,
 		SondeoAutomatico: true, InvalidarToken: drive.invalidar,
 	})
 	logger.Info("Drive", "modo", cfg.Drive)
@@ -451,7 +471,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
 		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP)).
 		ConPoint(pointDe(cfg.MP)).
-		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: ventanaQR.Antes, Despues: ventanaQR.Despues}).
+		ConComisionInformada(pagosdominio.ConfigComisionInformada{Dias: cfgRentabilidad.ComisionAvisoDias,
+			Pagos: cfgRentabilidad.ComisionAvisoPagos, DiferenciaPB: cfgRentabilidad.ComisionAvisoPB}).
+		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: ventanaQR.Antes, Despues: ventanaQR.Despues, TicketMax: ventanaQR.TicketMax}).
 		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
 		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() }).
 		// Facturación de cobros recibidos (T-PC3-11, ADR 0047): el evento va por el outbox; el tope de RN-09 se congela al publicar.
@@ -482,7 +504,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		cola, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled,
 		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos)).
 		ConCoordinadorCuentaMP(limiteMP)
-	svcPagos.ConAlReconectarMP(svcPOS.CuentaReconectada)
+	svcPagos.ConAlReconectarMP(func(cuentaID int64) {
+		svcPOS.CuentaReconectada(cuentaID)
+		svcContabilidad.CuentaReconectada(cuentaID)
+	})
 	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas))                                                     // T-PC5-01: ofertas en la línea de venta
 	svcPOS.ConComisiones(pospagos.Nuevo(svcPagos), cfgRentabilidad)                                     // T-PC5-06: rentabilidad neta y mapa (RF-22, RN-26)
 	svcOfertas.ConVentas(ofertasventas.Nuevo(svcPOS), cfgCombos)                                        // T-PC5-12: combos sugeridos y resultado de ofertas (RF-85)
@@ -504,8 +529,22 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcPOS.ConComprobantes(posfiscal.Nuevo(svcFiscal))
 	// Creación de los comprobantes PendienteCAE por pago (T-PC3-04): lee eventos del repartidor y de Alt+W; nunca llama a
 	// ARCA. La misma instancia calcula los bloqueos de la Nota de Crédito (T-PC3-07, RF-38).
-	manejadorFacturacion := fiscalservicio.NuevoManejadorFacturacion(base, politicaFacturacion, cola, reloj.Sistema{})
-	svcFiscal.ConFacturacionNC(manejadorFacturacion, cola)
+	// RN-23, ADR 0114: la factura automática de un cobro recibido la pide el Cierre Z; el worker la vuelve a controlar.
+	manejadorFacturacion := fiscalservicio.NuevoManejadorFacturacion(base, politicaFacturacion, cola, reloj.Sistema{}).
+		ConRevisorCobros(svcPagos)
+	svcPagos.ConProyeccionTope(func(ctx context.Context, extra map[string]dinero.Centavos) ([]pagosdominio.AvisoTope, error) {
+		ps, err := svcFiscal.ProyectarTope(ctx, extra)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]pagosdominio.AvisoTope, 0, len(ps))
+		for _, p := range ps {
+			out = append(out, pagosdominio.AvisoTope{CUIT: p.CUIT, RazonSocial: p.RazonSocial,
+				NivelAhora: string(p.NivelAhora), NivelDespues: string(p.NivelDespues)})
+		}
+		return out, nil
+	})
+	svcFiscal.ConFacturacionNC(manejadorFacturacion, cola).ConRevisorPagos(svcPagos)
 	svcPOS.ConNotasCredito(posfiscal.Nuevo(svcFiscal))
 	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica).
 		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) },
@@ -515,6 +554,19 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcContabilidad.ConVinculoCobros(func(ctx context.Context, tx db.Ejecutor, pagoID int64) error {
 		_, err := svcPagos.VincularTransferenciaManual(ctx, tx, pagoID)
 		return err
+	})
+
+	// «Hacer factura por este pago» en efectivo (ADR 0096): los mismos CUIT que ofrece la tecla C.
+	svcContabilidad.ConCuitsFactura(func(ctx context.Context, q db.Ejecutor) ([]string, error) {
+		cs, err := svcFiscal.CuitsParaFacturar(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(cs))
+		for _, c := range cs {
+			out = append(out, c.CUIT)
+		}
+		return out, nil
 	})
 
 	// Receptor del cobro de cuenta (Alt+W, T-PC3-12, RN-09, RN-11): tope de features, regla y validación de fiscal. La
@@ -547,23 +599,51 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	vigentes := flags.NuevoVigente(features)
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
+	svcContabilidad.ConMasUsadosActivo(func() bool { return vigentes.Actual().MasUsadosActivo })
+	// Aviso de retiro (T-NUE-130, RF-20): rige al instante.
+	svcContabilidad.ConAvisoRetiro(func() dinero.Centavos { return dinero.Centavos(vigentes.Actual().EfectivoAvisoRetiroCentavos) })
 	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
+	svcContabilidad.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
+	svcContabilidad.ConDescuentoMerma(func(ctx context.Context, tx db.Ejecutor, mermaID, productoID int64,
+		tipo contabilidaddominio.TipoMerma, cantidad dinero.Milesimas) error {
+		motivo := fmt.Sprintf("Merma %d", mermaID)
+		if tipo == contabilidaddominio.TipoConsumoInterno {
+			motivo = fmt.Sprintf("Consumo interno %d", mermaID)
+		}
+		return svcCatalogo.DescontarMermaTx(ctx, tx, mermaID, productoID, motivo, cantidad)
+	})
+	svcContabilidad.ConCancelarEspera(svcPOS.CancelarEsperaPorCierre) // T-NUE-20: el Cierre Z cancela los tickets en espera
+	svcContabilidad.ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor, vistos []int64) (contabilidaddominio.FacturasCobros, error) {
+		f, err := svcPagos.PedirFacturasDelCierre(ctx, tx, vistos)
+		return contabilidaddominio.FacturasCobros{Pedidas: f.Pedidas, Retenidas: f.Retenidas, MontoCentavos: f.Monto}, err
+	})
 	svcPOS.ConStock(poscat.Nuevo(svcCatalogo))
 	// T-DIS-22 (RF-12, ADR 0080): cada fuente de códigos se prende o apaga en Configuración, sin reinicio.
 	svcCatalogo.FijarFuenteEANPrendida(func(fuente string) bool { return fuenteEANPrendida(vigentes.Actual(), fuente) })
 	svcCatalogo.FijarDiasPrecioDesactualizado(func() int { return vigentes.Actual().PrecioDesactualizadoDias }) // T-PC6-05 (RF-45)
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
 	svcPOS.ConVisor(difusor, func() bool { return vigentes.Actual().VisorClienteEnabled })
+	// «Esperar transferencia» del cobro de cuenta (T-NUE-45, ADR 0102): la misma llave y ventana que la caja.
+	svcContabilidad.ConTransferencias(conttransf.Nuevo(svcPagos), limiteMP, func() contabilidad.ConfigTransferencia {
+		c := configQR(vigentes.Actual())
+		return contabilidad.ConfigTransferencia{Integrado: c.Integrado, Antes: c.Ventana.Antes, Despues: c.Ventana.Despues}
+	}).ConAvisadorEsperas(difusor)
+	// Cobro de cuenta con el QR de la caja (T-NUE-124, ADR 0128): la misma llave y el mismo vencimiento que en una venta.
+	svcContabilidad.ConCobrosIntegrados(contintegrados.Nuevo(svcPagos), limiteMP, func() contabilidad.ConfigIntegrado {
+		c := configQR(vigentes.Actual())
+		return contabilidad.ConfigIntegrado{QR: c.Integrado, Vencimiento: c.Vencimiento}
+	}, difusor)
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
-	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)
+	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal).EnEntorno(modoARCA)
 	modHardware, err := hardware.Nuevo(hwservicio.Dependencias{
 		Impresora:  impresora,
 		Fuente:     hwpos.NuevaFuente(svcPOS),
 		FuenteCaja: hwcont.NuevaFuente(svcContabilidad),
 		Facturas:   fuenteFacturas,
 		Entrega:    fuenteFacturas,
+		Cobros:     hwcobrocc.Nueva(svcContabilidad, fuenteFacturas),
 		Avisador:   hwtiemporeal.NuevoAvisador(difusor),
 		Comercio:   comercio,
 		Config:     cfgImpresora,
@@ -584,6 +664,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarImpresoraEtiquetas(catalogoimp.NuevasEtiquetas(impEtiquetas))
 	// Informe de ventas impreso a pedido (T-DIS-04, RF-64): misma impresora y ancho que las etiquetas.
 	svcPOS.FijarImpresoraInforme(posimp.NuevoInforme(impEtiquetas))
+	svcContabilidad.FijarImpresoraDeudores(contimp.NuevaDeudores(impEtiquetas))
+	svcContabilidad.ConImpresoraMermas(contimp.NuevasMermas(impEtiquetas))
 	// Carteles de ofertas como imagen (T-PC6-18, RF-16, ADR 0068): cola propia, una copia por Enviar, misma impresora.
 	svcOfertas.ConCarteles(ofertassqlite.NuevoRepositorio(base), ofertasimp.NuevoCarteles(impEtiquetas))
 	svcOfertas.ConModelosCartel(ofertascatalogo.Nuevo(svcCatalogo)) // T-DIS-14: modelos de cartel del Dueño (ADR 0078)
@@ -606,7 +688,23 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario es el operador del
 	// dispositivo (Dueño o Cajero, T-PC4-02); el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
-	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
+	// Se relee: Configuración lo cambia sin reiniciar. Sin archivo o ilegible, sin nombre.
+	nombreLocal := func() string {
+		c, err := hwservicio.CargarComercio(filepath.Join(cfg.DirConfig, "comercio.json"))
+		if err != nil {
+			return ""
+		}
+		return c.NombreFantasia
+	}
+	svcContabilidad.ConNombreComercio(nombreLocal)     // RF-58: encabezado del resumen del día
+	svcOfertas.ConDatosLocal(func() (string, string) { // RF-57: saludo y dirección del mensaje de WhatsApp
+		c, err := hwservicio.CargarComercio(filepath.Join(cfg.DirConfig, "comercio.json"))
+		if err != nil {
+			return "", ""
+		}
+		return c.NombreFantasia, c.Direccion
+	})
+	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria).ConNombreLocal(nombreLocal)
 	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros
 	// recibidos rigen al instante; el resto, al reiniciar.
 	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, &cobrosVigentes, svcPOS, modHardware, impEtiquetas,
@@ -618,6 +716,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Avisos de salud y resumen diario (RF-75, RF-58, T-PC4-04): solo lectura, sin salir a la red.
 	svcContabilidad.ConSalud(contabilidaddisco.Statfs{}, cfg.DirDatos, fuenteBackupsSalud{svc: svcBackups},
 		fuenteFiscalSalud{svc: svcFiscal}, cfgSalud).ConPruebaRestauracion(pruebaRestauracionSalud{dirDatos: cfg.DirDatos})
+	conectarPrimerUso(svcConfig, svcCatalogo, svcContabilidad)
+	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos), avisosTopeSinCargar(svcFiscal), avisosComision(svcPagos))
 	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
 	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
@@ -628,11 +728,20 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)
 		return err
 	}
+	svcOfertas.ConRedactor(svcAsistente) // T-NUE-34: título de los combos sugeridos
 	// Confirmar una recuperación apaga el servidor de forma ordenada; systemd lo vuelve a levantar y ahí se instala.
 	ctx, detener := context.WithCancel(ctx)
 	defer detener()
 	recuperador := nuevoRecuperador(cfg, ini, svcBackups, modoARCA, logger, detener)
 	defer recuperador.descartar()
+	sisDiag, rutasDiag := rutasDiagnostico(cfg)
+	svcContabilidad.ConImpresora(impresoraSalud{sis: sisDiag, ruta: cfg.Impresora}) // T-NUE-22
+	// En desarrollo y pruebas (impresora simulada) la hora no se controla.
+	if cfg.Impresora != "falso" {
+		svcContabilidad.ConReloj(func(ctx context.Context) (bool, bool) { return diagnostico.HoraConfirmada(ctx, sisDiag) })
+	}
+	diagPantalla := &diagnosticoPantalla{sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
+		fiscal: svcFiscal, pagos: svcPagos, limiteMP: limiteMP, impresor: impEtiquetas, reloj: reloj.Sistema{}, log: logger}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
@@ -647,6 +756,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		pagoshttp.Rutas(svcPagos, logger),
 		backupshttp.Rutas(svcBackups, logger),
 		recuperador.Rutas(),
+		diagPantalla.Rutas(),
 		fiscalhttp.Rutas(svcFiscal, logger),
 		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
 		poshttp.Rutas(svcPOS, logger),
@@ -700,6 +810,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// El seguidor retoma los cobros abiertos (RNF-08).
 	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
 	defer pararSeguidor()
+	pararEsperasCC := seguirTransferenciasCC(context.WithoutCancel(ctx), svcContabilidad, logger)
+	defer pararEsperasCC()
+	pararCobrosCC := seguirCobrosCC(context.WithoutCancel(ctx), svcContabilidad, logger)
+	defer pararCobrosCC()
 	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
 	defer pararPollerCobros()
 	pararSubidorDrive := correrSubidorDrive(context.WithoutCancel(ctx), svcBackups)
@@ -708,6 +822,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()
 
+	if motivo != "" {
+		if err := os.Remove(motivo); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			logger.Warn("no se pudo borrar el motivo de un arranque anterior", "error", err)
+		}
+	}
 	logger.Info("servidor escuchando", "direccion", addr, "version", version)
 	if listo != nil {
 		listo(addr)
@@ -745,12 +864,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 }
 
 // cargarAtajos lee el mapa de teclas vigente: sin archivo usa el mapa por
-// defecto y lo registra; inválido, registra el error (con la acción) y el
+// defecto y lo registra; una acción que falta (archivo de una versión
+// anterior) se completa y se registra (ADR 0116); inválido, registra el error (con la acción) y el
 // servidor no arranca (RF-27, hueco 5 de T-PC1-11).
 func cargarAtajos(ruta string, logger *slog.Logger) (atajos.Mapa, error) {
 	m, err := atajos.Cargar(ruta)
 	switch {
 	case err == nil:
+		for _, a := range m.Completadas() {
+			logger.Warn("atajos.json no tiene una acción; se completa", "accion", a.Accion, "tecla", a.Tecla)
+		}
 		return m, nil
 	case errors.Is(err, fs.ErrNotExist):
 		logger.Info("no hay atajos.json; se usa el mapa de atajos por defecto", "ruta", ruta)
@@ -838,6 +961,9 @@ func configQR(f flags.Features) pos.ConfigQR {
 	if t := f.TransferenciaVentana; t.AntesMin != 0 || t.DespuesMin != 0 {
 		v = pos.VentanaDe(t.AntesMin, t.DespuesMin)
 	}
+	if h := f.TransferenciaVentana.TicketMaxHoras; h >= 1 && h <= 24 {
+		v.TicketMax = time.Duration(h) * time.Hour
+	}
 	return pos.ConfigQR{
 		Integrado:   f.MPIntegracionEnabled,
 		Point:       slices.Contains(f.Terminales, "mp_point"),
@@ -859,6 +985,37 @@ func seguirCobrosQR(ctx context.Context, svc *pos.Servicio, logger *slog.Logger)
 		svc.CorrerPollerQR(ctx, t.C, func(err error) {
 			logger.Error("cobro con QR: no se pudo seguir", "error", err)
 		})
+	}()
+	return func() { cancelar(); <-fin }
+}
+
+// seguirTransferenciasCC busca las transferencias que se esperan en cobros de cuenta, al ritmo de la caja.
+func seguirTransferenciasCC(ctx context.Context, svc *contabilidad.Servicio, logger *slog.Logger) func() {
+	return cadaTickMP(ctx, svc.VueltaTransferencias, "transferencia de cuenta: no se pudo seguir", logger)
+}
+
+// seguirCobrosCC sigue los cobros de cuenta con QR abiertos, al ritmo de la caja. Retoma los de antes de un reinicio.
+func seguirCobrosCC(ctx context.Context, svc *contabilidad.Servicio, logger *slog.Logger) func() {
+	return cadaTickMP(ctx, svc.VueltaCobrosIntegrados, "cobro de cuenta con QR: no se pudo seguir", logger)
+}
+
+func cadaTickMP(ctx context.Context, vuelta func(context.Context) error, fallo string, logger *slog.Logger) func() {
+	ctx, cancelar := context.WithCancel(ctx)
+	fin := make(chan struct{})
+	go func() {
+		defer close(fin)
+		t := time.NewTicker(tickCobrosQR)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := vuelta(ctx); err != nil && ctx.Err() == nil {
+					logger.Error(fallo, "error", err)
+				}
+			}
+		}
 	}()
 	return func() { cancelar(); <-fin }
 }

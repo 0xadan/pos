@@ -1,15 +1,15 @@
 // T-PC6-02 (RF-18, RF-90, HU-14, CP-70, RN-15, RN-21, @PC-6): Reposición y pedidos al proveedor.
 //
 // Contrato de pantalla que asume la spec:
-//   - #/compras: secundario «Reposición» (data-testid="ir-reposicion") → #/compras/reposicion.
-//   - Lista: h1 «Reposición», chips «7 días · 15 días · 30 días · Otro» (campo [data-testid="reposicion-otro"]), desplegable
-//     «Proveedor» (reposicion-proveedor), grupos [data-testid="reposicion-grupo"] con «Armar pedido» / «Editar pedido»
-//     y filas [data-testid="reposicion-fila"] (Producto, Vendido, Pack, Sugerido).
-//   - Pedido: «Pedido a <proveedor>», buscador «Escaneá o buscá el producto para sumarlo», filas [data-testid="pedido-item"]
-//     con «Menos», «Más», «Cantidad», «Unidades por pack», «Quitar»; «Incluir último costo», «✓ Guardado», «Total
-//     estimado»; «Enviar pedido» abre el modal «Enviar pedido» (Copiar texto / Enviar por WhatsApp o Marcar como enviado).
-//   - Enviado: [data-testid="pedido-enviado-estado"] = «✓ Enviado dd/mm hh:mm · <usuario>», solo lectura.
-//   - Historial: #/compras/reposicion/pedidos con chips «Todos · Borradores · Enviados».
+//   - #/compras/reposicion: h1 «Compras», desplegable de días (reposicion-dias; «otro» abre reposicion-otro), renglones de
+//     proveedor (reposicion-proveedor, se eligen con clic), el grupo elegido (reposicion-grupo) con «Armar el pedido» /
+//     «Editar el pedido» y filas reposicion-fila.
+//   - Borrador: h2 «<proveedor> · borrador», buscador pedido-buscar, filas pedido-item con «Menos», «Más», «Cantidad» (en
+//     packs si entra justo), «Unidades por pack» en el renglón elegido y «Quitar»; a la derecha «Así le llega» con la vista
+//     previa, «Incluir el último costo», «Copiar el texto» y «Enviar por WhatsApp» o «Marcar como enviado».
+//   - Enviado: [data-testid="pedido-enviado-estado"] = «Enviado el dd/mm por WhatsApp a <contacto>. Ya no se puede
+//     cambiar.», solo lectura, con «Copiar el texto» y «Abrir WhatsApp».
+//   - Historial: #/compras/reposicion/pedidos: lista con «Todos · Borradores · Enviados · Recibidos».
 // Datos por API con nombres únicos: el backend se comparte entre specs y la lista de reposición trae todas las ventas.
 import { expect, test, type Page } from '@playwright/test'
 import {
@@ -140,15 +140,19 @@ async function irAReposicion(page: Page, d: Datos): Promise<void> {
   await page.goto('/#/compras/reposicion')
   await page.reload()
   await expect(page.getByTestId('pestanas-compras-reposicion')).toHaveAttribute('aria-selected', 'true')
-  await page.getByTestId('reposicion-proveedor').selectOption({ label: d.proveedor })
-  await expect(page.getByTestId('reposicion-grupo')).toHaveCount(1)
+  await elegirProveedor(page, d.proveedor)
+}
+
+async function elegirProveedor(page: Page, proveedor: string): Promise<void> {
+  await page.getByTestId('reposicion-proveedor').filter({ hasText: proveedor }).click()
+  await expect(page.getByTestId('reposicion-grupo')).toHaveAttribute('data-proveedor', proveedor)
 }
 
 async function armar(page: Page, d: Datos): Promise<void> {
   await irAReposicion(page, d)
-  await page.getByRole('button', { name: 'Armar pedido', exact: false }).click()
+  await page.getByRole('button', { name: 'Armar el pedido' }).click()
   await expect(page).toHaveURL(/#\/compras\/reposicion\/pedidos\/\d+$/)
-  await expect(page.getByRole('heading', { name: `Pedido a ${d.proveedor}`, level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: `${d.proveedor} · borrador`, level: 2 })).toBeVisible()
 }
 
 function fila(page: Page, nombre: string) {
@@ -156,18 +160,11 @@ function fila(page: Page, nombre: string) {
 }
 
 async function esperarGuardado(page: Page): Promise<void> {
-  await expect(page.getByTestId('pedido-guardado')).toHaveText('✓ Guardado')
+  await expect(page.getByTestId('pedido-guardado')).toHaveText('Guardado')
 }
 
 async function idPedidoDeUrl(page: Page): Promise<number> {
   return Number(/pedidos\/(\d+)$/.exec(page.url())![1])
-}
-
-async function enviarPorWhatsApp(page: Page) {
-  await page.getByRole('button', { name: 'Enviar pedido' }).click()
-  const modal = page.getByRole('dialog', { name: 'Enviar pedido' })
-  await expect(modal).toBeVisible()
-  return modal
 }
 
 test.beforeEach(async ({ page }) => {
@@ -176,7 +173,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 // HU-14 «Reposición por rotación» + «Pedido al proveedor desde la reposición», CP-70 (con teléfono), cambios 1 y 3.
-test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 36 y «3 bultos»; enviar por WhatsApp sin costos y queda solo lectura', async ({ page }) => {
+test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 3 packs (36); enviar por WhatsApp sin costos y queda solo lectura', async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
   const d = await prepararDatos(page)
@@ -188,54 +185,46 @@ test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 36 y «3 bultos
   await expect(filas.nth(0)).toContainText('24')
   await expect(filas.nth(0)).toContainText('12')
   await expect(filas.nth(1)).toContainText(d.azucar)
-  await expect(page.getByTestId('reposicion-rango')).toContainText(/^Del \d{2}\/\d{2} al \d{2}\/\d{2}$/)
   await expect(page.getByTestId('reposicion-grupo')).toContainText('2 productos')
 
-  await page.getByRole('button', { name: 'Armar pedido', exact: false }).click()
+  await page.getByRole('button', { name: 'Armar el pedido' }).click()
   await expect(page).toHaveURL(/#\/compras\/reposicion\/pedidos\/\d+$/)
-  await expect(page.getByRole('heading', { name: `Pedido a ${d.proveedor}`, level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: `${d.proveedor} · borrador`, level: 2 })).toBeVisible()
   const items = page.getByTestId('pedido-item')
   await expect(items).toHaveCount(2)
-  await expect(fila(page, d.yerba).getByLabel('Cantidad')).toHaveValue('24')
-  await expect(fila(page, d.azucar).getByLabel('Cantidad')).toHaveValue('12')
+  await expect(fila(page, d.yerba).getByLabel('Cantidad')).toHaveValue('2')
+  await expect(fila(page, d.azucar).getByLabel('Cantidad')).toHaveValue('2') // RF-18: se sugiere en packs enteros (12 vendidas, pack de 10 = 2 packs)
+  await expect(fila(page, d.azucar).getByTestId('pedido-son')).toHaveText('20 u.')
 
   const guardar = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/pedidos\/\d+$/.test(new URL(r.url()).pathname))
   await fila(page, d.yerba).getByLabel('Más').click()
-  await expect(fila(page, d.yerba).getByLabel('Cantidad')).toHaveValue('36')
-  await expect(fila(page, d.yerba).getByTestId('pedido-bultos')).toHaveText('3 bultos')
+  await expect(fila(page, d.yerba).getByLabel('Cantidad')).toHaveValue('3')
+  await expect(fila(page, d.yerba).getByTestId('pedido-son')).toHaveText('36 u.')
   expect((await guardar).status()).toBe(200)
   await esperarGuardado(page)
 
-  // Sin costos: la columna y el total no están.
-  await expect(page.getByText('Total estimado')).toHaveCount(0)
-
-  const modal = await enviarPorWhatsApp(page)
-  await expect(modal.getByTestId('enviar-para')).toHaveText(d.proveedor)
-  await expect(modal.getByTestId('enviar-telefono')).toHaveText('011 15-1234-5678')
-  const vista = modal.getByTestId('enviar-vista-previa')
-  await expect(vista).toContainText(`${d.yerba} x 36`)
-  await expect(vista).toContainText(`${d.azucar} x 12`)
+  const vista = page.getByTestId('enviar-vista-previa')
+  await expect(vista).toContainText(`• 3 packs ${d.yerba}`)
+  await expect(vista).toContainText(`• 2 packs ${d.azucar}`)
   expect(await vista.innerText()).not.toContain('$')
-  await expect(modal.getByText('Después de enviarlo no se puede editar.')).toBeVisible()
 
-  await modal.getByRole('button', { name: 'Copiar texto' }).click()
-  await expect(modal.getByRole('button', { name: '✓ Copiado' })).toBeVisible()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`${d.yerba} x 36`)
+  await page.getByRole('button', { name: 'Copiar el texto' }).click()
+  await expect(page.getByRole('button', { name: 'Copiado' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 3 packs ${d.yerba}`)
 
   const emergente = page.waitForEvent('popup')
-  await modal.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
   const wa = await emergente
   await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
   const textoWa = decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')
-  expect(textoWa).toContain(`${d.yerba} x 36`)
+  expect(textoWa).toContain(`• 3 packs ${d.yerba}`)
   expect(textoWa).not.toContain('$')
   await wa.close()
 
-  // Cambio 1: la insignia completa, con fecha y usuario de quien envió.
-  const id = await idPedidoDeUrl(page)
-  const enviado = (await (await page.request.get(`/api/pedidos/${id}`)).json()) as { usuario_nombre: string }
-  await expect(page.getByTestId('pedido-enviado-estado')).toHaveText(new RegExp(`^✓ Enviado\\s+\\d{2}/\\d{2} \\d{2}:\\d{2} · ${enviado.usuario_nombre}`))
-  await expect(page.getByTestId('pedido-texto-enviado')).toContainText(`${d.yerba} x 36`)
+  // Cambio 1: la insignia dice cuándo y cómo se mandó; el texto mandado se puede volver a copiar.
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText(/Enviado el \d{2}\/\d{2} por WhatsApp/)
+  await page.getByTestId('pedido-copiar').click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 3 packs ${d.yerba}`)
   await expect(page.getByTestId('pedido-abrir-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\/5491112345678\?text=/)
 
   // Cambio 3 (CP-70, «no se puede editar»): ni botones ni campos editables.
@@ -244,87 +233,102 @@ test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 36 y «3 bultos
   await expect(page.getByRole('button', { name: 'Quitar' })).toHaveCount(0)
   await expect(page.getByLabel('Cantidad')).toHaveCount(0)
   await expect(page.getByLabel('Unidades por pack')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Enviar pedido' })).toHaveCount(0)
+  await expect(page.getByTestId('enviar-confirmar')).toHaveCount(0)
 })
 
 // Cambio 2: con costos la vista previa y el enlace llevan «$»; sin costos, ninguno.
-test('HU-14: «Incluir último costo» muestra el total estimado y el texto y el enlace de WhatsApp llevan «$»', async ({ page }) => {
+test('HU-14: «Incluir el último costo» muestra el total estimado y el texto y el enlace de WhatsApp llevan «$»', async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
   const d = await prepararDatos(page)
   await armar(page, d)
 
-  await page.getByLabel('Incluir último costo').check()
-  await expect(page.getByTestId('pedido-total')).toHaveText('$90.600', { timeout: 10_000 })
+  await page.getByLabel('Incluir el último costo').check()
+  await expect(page.getByTestId('pedido-total')).toHaveText('$98.200', { timeout: 10_000 })
   await expect(fila(page, d.yerba).getByTestId('pedido-costo')).toHaveText('$3.300')
   await expect(fila(page, d.azucar).getByTestId('pedido-costo')).toHaveText('$950')
   await esperarGuardado(page)
 
-  const modal = await enviarPorWhatsApp(page)
-  const vista = modal.getByTestId('enviar-vista-previa')
+  const vista = page.getByTestId('enviar-vista-previa')
   await expect(vista).toContainText('$3.300')
-  await expect(vista).toContainText('Total estimado: $90.600')
+  await expect(vista).toContainText('Total estimado: $98.200')
   const emergente = page.waitForEvent('popup')
-  await modal.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
   const wa = await emergente
   await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
   expect(decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')).toContain('$')
   await wa.close()
-  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('✓ Enviado')
-  await expect(page.getByTestId('pedido-costo')).toHaveCount(0)
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Enviado el')
+  await expect(fila(page, d.yerba).getByTestId('pedido-costo')).toHaveText('$3.300')
+  await expect(page.getByTestId('pedido-total')).toHaveText('$98.200')
 })
 
-// H19 (AUDITORIA-PC-6): tildar «Incluir último costo» y tocar «Enviar pedido» enseguida no puede perder los costos.
+// H19 (AUDITORIA-PC-6): tildar «Incluir último costo» y tocar enviar enseguida no puede perder los costos.
 for (const esperaMs of [0, 700]) {
-test(`HU-14: «Enviar pedido» a los ${esperaMs} ms de tildar «Incluir último costo» espera al guardado y envía con costos`, async ({ page }) => {
+test(`HU-14: enviar a los ${esperaMs} ms de tildar «Incluir el último costo» espera al guardado y envía con costos`, async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
   const d = await prepararDatos(page)
   await armar(page, d)
 
-  // El guardado tarda: «Enviar pedido» tiene que esperarlo.
+  // El guardado tarda: el envío tiene que esperarlo.
   await page.route(/\/api\/pedidos\/\d+$/, async (ruta) => {
     if (ruta.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 1200))
     await ruta.continue()
   })
-  await page.getByLabel('Incluir último costo').check()
+  await page.getByLabel('Incluir el último costo').check()
   await page.waitForTimeout(esperaMs) // 0: el guardado aún no salió; 700: salió y todavía no volvió
-  await page.getByRole('button', { name: 'Enviar pedido' }).click()
-  const modal = page.getByTestId('modal-enviar-pedido')
-  await expect(modal.getByTestId('enviar-vista-previa')).toContainText('Total estimado: $90.600', { timeout: 10_000 })
   const emergente = page.waitForEvent('popup')
-  await modal.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
   const wa = await emergente
   await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
   expect(decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')).toContain('$3.300')
   await wa.close()
-  await expect(page.getByTestId('pedido-texto-enviado')).toContainText('$3.300')
+  const enviado = (await (await page.request.get(`/api/pedidos/${await idPedidoDeUrl(page)}`)).json()) as { texto_enviado: string }
+  expect(enviado.texto_enviado).toContain('$3.300')
 })
 }
 
+// I34: la ventana de la caja (Tauri) no abre ventanas en blanco; el enlace se pide cuando ya se conoce.
+test('RF-90: en la ventana de la caja, enviar pide el enlace de WhatsApp ya armado', async ({ page }) => {
+  test.setTimeout(180_000)
+  await entrar(page)
+  const d = await prepararDatos(page)
+  await armar(page, d)
+  await page.evaluate(() => {
+    const pedidas: string[] = []
+    Object.assign(window, { POS_VENTANA: true, pedidas, open: (u: string) => (pedidas.push(u), null) })
+  })
+  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('por WhatsApp')
+  const pedidas = await page.evaluate(() => (window as unknown as { pedidas: string[] }).pedidas)
+  expect(pedidas.at(-1)).toMatch(/^https:\/\/wa\.me\/5491112345678\?text=/)
+  // Sin respuesta de la ventana, se avisa; el enlace queda a mano.
+  await expect(page.getByTestId('aviso-enlace')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('pedido-abrir-whatsapp')).toBeVisible()
+})
+
 // CP-70: proveedor sin teléfono válido.
-test('CP-70: sin teléfono «Sin teléfono» queda apagado, «Copiar texto» sirve y «Marcar como enviado» no abre ningún enlace', async ({ page }) => {
+test('CP-70: sin teléfono avisa que no hay WhatsApp, «Copiar el texto» sirve y «Marcar como enviado» no abre ningún enlace', async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
   const d = await prepararDatos(page, null)
   await irAReposicion(page, d)
-  await expect(page.getByTestId('reposicion-grupo')).toContainText('Sin teléfono')
-  await page.getByRole('button', { name: 'Armar pedido', exact: false }).click()
-  await expect(page.getByRole('heading', { name: `Pedido a ${d.proveedor}`, level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: 'Armar el pedido' }).click()
+  await expect(page.getByRole('heading', { name: `${d.proveedor} · borrador`, level: 2 })).toBeVisible()
 
-  const modal = await enviarPorWhatsApp(page)
-  await expect(modal.getByRole('button', { name: 'Sin teléfono' })).toBeDisabled()
-  await expect(modal.getByRole('button', { name: 'Enviar por WhatsApp' })).toHaveCount(0)
-  await modal.getByRole('button', { name: 'Copiar texto' }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`${d.yerba} x 24`)
+  await expect(page.getByTestId('enviar-sin-telefono')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar por WhatsApp' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Copiar el texto' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 2 packs ${d.yerba}`)
 
   let ventanas = 0
   page.context().on('page', () => ventanas++)
-  await modal.getByRole('button', { name: 'Marcar como enviado' }).click()
-  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('✓ Enviado')
-  await expect(page.getByRole('button', { name: 'Sin teléfono' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Marcar como enviado' }).click()
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Enviado el')
   await expect(page.getByTestId('pedido-abrir-whatsapp')).toHaveCount(0)
-  await expect(page.getByTestId('pedido-texto-enviado')).toContainText(`${d.azucar} x 12`)
+  await page.getByTestId('pedido-copiar').click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 2 packs ${d.azucar}`)
   expect(ventanas).toBe(0)
 })
 
@@ -341,7 +345,7 @@ test('409: el pedido ya enviado en otra pestaña se muestra enviado con aviso; p
   expect(r.status(), await r.text()).toBe(200)
   await fila(page, d.yerba).getByLabel('Más').click()
   await expect(page.getByTestId('pedido-aviso-enviado')).toContainText('Ese pedido ya se envió y no se puede editar.')
-  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('✓ Enviado')
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Enviado el')
   await expect(page.getByRole('button', { name: 'Más' })).toHaveCount(0)
 
   // Proveedor de baja (cambio 5): el mensaje es el del backend.
@@ -349,27 +353,23 @@ test('409: el pedido ya enviado en otra pestaña se muestra enviado con aviso; p
   await armar(page, e)
   const baja = await page.request.post(`/api/proveedores/${e.proveedorId}/baja`, { headers: { Origin: ORIGEN } })
   expect(baja.status(), await baja.text()).toBe(204)
-  const modal = await enviarPorWhatsApp(page)
-  await modal.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
   await expect(page.getByTestId('pedido-error')).toContainText('El proveedor está dado de baja.')
-  await expect(page.getByRole('dialog', { name: 'Enviar pedido' })).toHaveCount(0)
 })
 
-test('descartar: el modal pide confirmar y el borrador desaparece (el grupo vuelve a «Armar pedido»)', async ({ page }) => {
+test('descartar: el modal pide confirmar y el borrador desaparece (el grupo vuelve a «Armar el pedido»)', async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
   const d = await prepararDatos(page)
   await armar(page, d)
   const id = await idPedidoDeUrl(page)
-  await page.getByTestId('pedido-mas').click()
   await page.getByTestId('pedido-descartar').click()
-  const modal = page.getByRole('dialog', { name: '¿Descartar el pedido?' })
+  const modal = page.getByRole('dialog', { name: 'Descartar el pedido' })
   await expect(modal.getByText('No se puede deshacer.')).toBeVisible()
   await modal.getByRole('button', { name: 'Descartar pedido' }).click()
   await expect(page).toHaveURL(/#\/compras\/reposicion$/)
   expect((await page.request.get(`/api/pedidos/${id}`)).status()).toBe(404)
-  await page.getByTestId('reposicion-proveedor').selectOption({ label: d.proveedor })
-  await expect(page.getByTestId('reposicion-grupo')).toHaveCount(1)
+  await elegirProveedor(page, d.proveedor)
   await expect(page.getByTestId('reposicion-armar')).toBeVisible()
 })
 
@@ -382,9 +382,9 @@ test('«Otro» con 91 días muestra el error sin pedir al backend y la tabla no 
   await page.goto('/#/compras/reposicion')
   await expect(page.getByTestId('pestanas-compras-reposicion')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('tabla-reposicion')).toBeVisible()
-  await page.getByRole('radio', { name: 'Otro' }).click()
+  await page.getByTestId('reposicion-dias').selectOption('otro')
   await page.getByTestId('reposicion-otro').fill('91')
-  await expect(page.getByTestId('reposicion-error-dias')).toHaveText('✕ Elegí entre 1 y 90 días.')
+  await expect(page.getByTestId('reposicion-error-dias')).toHaveText('Elegí entre 1 y 90 días.')
   await expect(page.getByTestId('tabla-reposicion')).toBeVisible()
   expect(pedidos.some((q) => q.includes('dias=91'))).toBe(false)
   await page.getByTestId('reposicion-otro').fill('15')
@@ -392,7 +392,7 @@ test('«Otro» con 91 días muestra el error sin pedir al backend y la tabla no 
   await expect.poll(() => pedidos.some((q) => q.includes('dias=15'))).toBe(true)
 })
 
-test('historial: chips Todos, Borradores y Enviados con «Ver» y «Editar»', async ({ page }) => {
+test('historial: lista con Todos, Borradores y Enviados; el renglón abre el pedido', async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
   const a = await prepararDatos(page)
@@ -403,12 +403,11 @@ test('historial: chips Todos, Borradores y Enviados con «Ver» y «Editar»', a
   const b = await prepararDatos(page)
   await armar(page, b)
   await page.goto('/#/compras/reposicion')
-  // «Para reponer | Pedidos» es un segmentado en la cabecera (misma pieza que «A mano | Con foto»); el título sigue siendo «Compras».
-  await page.getByTestId('vistas-reposicion-pedidos').click()
-  await expect(page.getByTestId('vistas-reposicion-pedidos')).toHaveAttribute('aria-checked', 'true')
+  await page.getByTestId('pestanas-compras-pedidos').click()
+  await expect(page.getByTestId('pestanas-compras-pedidos')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
   const filas = page.getByTestId('pedido-fila')
-  await expect(filas.filter({ hasText: a.proveedor })).toContainText('✓ Enviado')
+  await expect(filas.filter({ hasText: a.proveedor })).toContainText('Enviado el')
   await expect(filas.filter({ hasText: b.proveedor })).toContainText('Borrador')
   await page.getByRole('radio', { name: 'Borradores' }).click()
   await expect(filas.filter({ hasText: b.proveedor })).toHaveCount(1)
@@ -416,12 +415,12 @@ test('historial: chips Todos, Borradores y Enviados con «Ver» y «Editar»', a
   await page.getByRole('radio', { name: 'Enviados' }).click()
   await expect(filas.filter({ hasText: a.proveedor })).toHaveCount(1)
   await expect(filas.filter({ hasText: b.proveedor })).toHaveCount(0)
-  await filas.filter({ hasText: a.proveedor }).getByRole('button', { name: 'Ver' }).click()
-  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('✓ Enviado')
+  await filas.filter({ hasText: a.proveedor }).click()
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Enviado el')
 })
 
 // Cambio 4: doble toque y borradores frescos.
-test('«Armar pedido»: un doble toque crea un solo borrador y, si ya hay uno, abre ese', async ({ page }) => {
+test('«Armar el pedido»: un doble toque crea un solo borrador y, si ya hay uno, abre ese', async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
   const d = await prepararDatos(page)
@@ -473,17 +472,17 @@ test('lector: en el borrador suma el producto y en la lista se ignora con sonido
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
   await expect(page.getByTestId('reposicion-fila')).toHaveCount(2)
 
-  await page.getByRole('button', { name: 'Armar pedido', exact: false }).click()
+  await page.getByRole('button', { name: 'Armar el pedido' }).click()
   await expect(page.getByTestId('pedido-item')).toHaveCount(2)
-  await page.getByRole('heading', { name: `Pedido a ${d.proveedor}`, level: 1 }).click()
+  await page.getByRole('heading', { name: `${d.proveedor} · borrador`, level: 2 }).click()
   await escanearConLector(page, eanFideos)
   await expect(page.getByTestId('pedido-item')).toHaveCount(3)
   await expect(fila(page, fideos).getByLabel('Cantidad')).toHaveValue('1')
   await expect(page.getByTestId('pedido-buscar')).toHaveValue('')
 
   // Con un modal abierto la lectura se ignora (RN-15).
-  await page.getByRole('button', { name: 'Enviar pedido' }).click()
-  await expect(page.getByRole('dialog', { name: 'Enviar pedido' })).toBeVisible()
+  await page.getByTestId('pedido-descartar').click()
+  await expect(page.getByRole('dialog', { name: 'Descartar el pedido' })).toBeVisible()
   const antes2 = await tonosError(page)
   await escanearConLector(page, eanFideos)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes2)
@@ -505,6 +504,8 @@ test('cantidades: «0» y letras marcan el campo y no guardan; un pack inválido
   await expect(cant).toHaveAttribute('aria-invalid', 'true')
   await cant.fill('abc')
   await expect(cant).toHaveAttribute('aria-invalid', 'true')
+  // «Pack de» aparece al tocar el renglón.
+  await cant.click()
   const pack = fila(page, d.yerba).getByLabel('Unidades por pack')
   await pack.fill('10000')
   await expect(pack).toHaveAttribute('aria-invalid', 'true')
@@ -513,5 +514,5 @@ test('cantidades: «0» y letras marcan el campo y no guardan; un pack inválido
   await cant.fill('30')
   await expect(cant).not.toHaveAttribute('aria-invalid', 'true')
   await expect.poll(() => puts.length).toBe(1)
-  expect(JSON.parse(puts[0]!).items.find((i: { cantidad_milesimas: number }) => i.cantidad_milesimas === 30000)).toBeTruthy()
+  expect(JSON.parse(puts[0]!).items.find((i: { cantidad_milesimas: number }) => i.cantidad_milesimas === 360000)).toBeTruthy()
 })

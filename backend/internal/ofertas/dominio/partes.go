@@ -11,8 +11,11 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// Estado ACTIVA de una oferta, que es el único que se imprime (el servicio guarda el estado como texto).
-const EstadoOfertaActiva = "ACTIVA"
+// Estados de una oferta que miran los carteles (el servicio guarda el estado como texto). Solo se imprime una ACTIVA.
+const (
+	EstadoOfertaActiva     = "ACTIVA"
+	EstadoOfertaFinalizada = "FINALIZADA"
+)
 
 // ProductoCartel es un producto del cartel.
 type ProductoCartel struct {
@@ -35,15 +38,23 @@ type PrecioUnidad struct {
 	PorUnidadCentavos int64  `json:"por_unidad_centavos"`
 	Por100Centavos    int64  `json:"por_100_centavos"`
 	Llevando          *int64 `json:"llevando"`
+	// Solo en una oferta por kilo (propuesta 0130): qué va en grande ("KG" o, en fiambrería, "100") y el precio
+	// normal y el ahorro de los 100 g (los del kilo son antes_centavos y ahorro_centavos); null en las demás y si
+	// no hay ahorro.
+	Destacar             *string `json:"destacar"`
+	AntesPor100Centavos  *int64  `json:"antes_por_100_centavos"`
+	AhorroPor100Centavos *int64  `json:"ahorro_por_100_centavos"`
 }
 
 // VigenciaCartel es la vigencia de la oferta tal como la dice el cartel.
 type VigenciaCartel struct {
-	Desde   string `json:"desde"` // UTC, RFC 3339
-	Hasta   string `json:"hasta"`
-	Dias    int64  `json:"dias"` // días locales de Buenos Aires, de desde a hasta inclusive
-	SoloHoy bool   `json:"solo_hoy"`
-	Texto   string `json:"texto"`
+	Desde string `json:"desde"` // UTC, RFC 3339
+	Hasta string `json:"hasta"`
+	Dias  int64  `json:"dias"` // días locales de Buenos Aires, de desde a hasta inclusive
+	// DiasSemana son los días elegidos (1 = lunes … 7 = domingo); vacía = todos los días.
+	DiasSemana []int  `json:"dias_semana"`
+	SoloHoy    bool   `json:"solo_hoy"`
+	Texto      string `json:"texto"`
 }
 
 // Modelos son los modelos del lienzo del Dueño que le sirven a la oferta (vacíos, nunca null).
@@ -251,6 +262,25 @@ func precioUnidadPartes(p *PartesCartel, o Oferta) error {
 		return err
 	}
 	p.PrecioUnidad = &PrecioUnidad{Unidad: unidad, PorUnidadCentavos: int64(m.PorMil), Por100Centavos: int64(m.PorCien), Llevando: llevando}
+	if !o.PorKilo() {
+		return nil
+	}
+	destacar := "KG"
+	if o.DestacaCien() {
+		destacar = "100"
+	}
+	p.PrecioUnidad.Destacar = &destacar
+	if p.AntesCentavos != nil {
+		antes, err := dinero.PrecioPorMedida(dinero.Centavos(*p.AntesCentavos), 1000)
+		if err != nil {
+			return err
+		}
+		// Redondeados, los 100 g pueden quedar iguales con y sin oferta: ahí no hay «antes» ni ahorro que mostrar.
+		if ahorro := antes.PorCien - m.PorCien; ahorro > 0 {
+			p.PrecioUnidad.AntesPor100Centavos = entero(antes.PorCien)
+			p.PrecioUnidad.AhorroPor100Centavos = entero(ahorro)
+		}
+	}
 	return nil
 }
 
@@ -265,7 +295,7 @@ func vigenciaPartes(o Oferta, zona *time.Location, vigente bool) VigenciaCartel 
 	}
 	return VigenciaCartel{
 		Desde: o.VigenciaDesde.UTC().Format(time.RFC3339), Hasta: o.VigenciaHasta.UTC().Format(time.RFC3339),
-		Dias: dias, SoloHoy: dias == 1 && vigente, Texto: vigenciaCartel(o, zona),
+		Dias: dias, DiasSemana: ListaDias(o.DiasSemana), SoloHoy: dias == 1 && vigente, Texto: vigenciaCartel(o, zona),
 	}
 }
 
@@ -291,7 +321,7 @@ func modelosPartes(p PartesCartel, o Oferta) Modelos {
 		}
 		switch o.Tipo {
 		case TipoPrecio:
-			m.Tira = append(m.Tira, "verduleria")
+			m.Tira = append(m.Tira, "estante", "verduleria") // la primera sirve para cualquier rubro (propuesta 0134)
 			if len(o.Items) == 1 && o.Items[0].TipoProducto == TipoProductoPesable {
 				m.A4 = append(m.A4, "pesable")
 			}
@@ -336,10 +366,16 @@ func Version(p PartesCartel) string {
 	}
 	fmt.Fprintf(&b, "oferta:%d|tipo:%s|estado:%s|titulo:%q|banda:%s|comercio:%q|desde:%s|hasta:%s|upd:%s\n",
 		p.OfertaID, p.Tipo, p.Estado, p.Titulo, p.Banda, p.Comercio, p.Vigencia.Desde, p.Vigencia.Hasta, p.ActualizadaEn)
+	if len(p.Vigencia.DiasSemana) > 0 { // sin días elegidos la versión no cambia
+		fmt.Fprintf(&b, "dias:%v\n", p.Vigencia.DiasSemana)
+	}
 	fmt.Fprintf(&b, "imp:%s|%s|%s|%s|%s|%s|%s|%s\n", num(p.PrecioCentavos), num(p.AntesCentavos), num(p.AhorroCentavos),
 		num(p.Porcentaje), num(p.CadaUnaCentavos), num(p.DescuentoCentavos), num(p.DescuentoPB), txt(p.Condicion))
 	if u := p.PrecioUnidad; u != nil {
 		fmt.Fprintf(&b, "unidad:%s|%d|%d|%s\n", u.Unidad, u.PorUnidadCentavos, u.Por100Centavos, num(u.Llevando))
+		if u.Destacar != nil { // solo por kilo: la versión de los demás no cambia
+			fmt.Fprintf(&b, "kilo:%s|%s\n", *u.Destacar, num(u.AntesPor100Centavos))
+		}
 	}
 	for _, pr := range p.Productos {
 		fmt.Fprintf(&b, "prod:%d|%q|%d|%t|%s|%s|%d|%d\n", pr.ProductoID, pr.Nombre, pr.CantidadMilesimas, pr.Pesable, txt(pr.Presentacion), txt(pr.CodigoBarras), pr.PrecioNormalCentavos, pr.ImporteCentavos)

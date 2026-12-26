@@ -26,6 +26,7 @@ import {
   textoDiferenciaLienzo,
   textoTicketsEnEspera,
   tipoDiferencia,
+  lotesConLoAnotado,
 } from './cierre'
 
 // Turno «completo» del plan: esperado $19.700.
@@ -104,8 +105,29 @@ describe('cierre: textoDiferenciaLienzo (T-DIS-04, relevamiento §12.6)', () => 
 })
 
 describe('cierre: importeEgreso (T-DIS-04, relevamiento §12.10)', () => {
-  it('con importe: menos tipográfico y espacio', () => expect(importeEgreso(500_000)).toBe('− $5.000'))
+  it('con importe: menos tipográfico pegado', () => expect(importeEgreso(500_000)).toBe('−$5.000'))
   it('cero: sin signo', () => expect(importeEgreso(0)).toBe('$0'))
-  it('con centavos', () => expect(importeEgreso(4_500_050)).toBe('− $45.000,50'))
+  it('con centavos', () => expect(importeEgreso(4_500_050)).toBe('−$45.000,50'))
   it('negativo (no debería venir): se muestra tal cual', () => expect(importeEgreso(-100)).toBe('-$1'))
+})
+
+// RF-20, RN-22 (auditoría M4): si después de conciliar un lote se cobró otra tarjeta en él, hay que mirarlo de nuevo.
+describe('cierre: lotesConLoAnotado', () => {
+  const anotado = {
+    '3:12': { textoDeclarado: '10000', conciliado: true, esperadoCentavos: 1_000_000 },
+    '3:13': { textoDeclarado: '500', conciliado: true, esperadoCentavos: 50_000 },
+  }
+
+  it('el lote que cambió de total pierde «Conciliado» y conserva lo declarado; los demás quedan igual', () => {
+    expect(lotesConLoAnotado(anotado, [{ clave: '3:12', esperadoCentavos: 1_500_000 }, { clave: '3:13', esperadoCentavos: 50_000 }])).toEqual({
+      '3:12': { textoDeclarado: '10000', conciliado: false, esperadoCentavos: 1_500_000 },
+      '3:13': { textoDeclarado: '500', conciliado: true, esperadoCentavos: 50_000 },
+    })
+  })
+
+  it('un lote nuevo arranca vacío y uno que ya no está se descarta', () => {
+    expect(lotesConLoAnotado(anotado, [{ clave: '4:1', esperadoCentavos: 700 }])).toEqual({
+      '4:1': { textoDeclarado: '', conciliado: false, esperadoCentavos: 700 },
+    })
+  })
 })

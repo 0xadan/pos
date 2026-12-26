@@ -14,16 +14,18 @@
 //   avisosNuevos(e, vistos), mensajeEspera(cobro, ahoraMs?), textoVentaCobrada(numeroTicket)
 // T-PC2-04 tanda 4 (429, RF-77): CobroQR suma limitado: boolean y reintentoEn: string | null
 //   (JSON limitado, reintento_en; ausentes = false / null). mensajeEspera(c, ahoraMs) con
-//   limitado y sin sinConexion devuelve «Mercado Pago pide esperar. Volvemos a consultar en N s.»
+//   limitado y sin sinConexion devuelve «Volvemos a revisar en N segundos.»
 //   (N = segundosRestantes(reintentoEn, ahoraMs), nunca negativo). Con sinConexion manda c.mensaje.
 //   Manual solo con sinConexion. El store ignora cobro_visor (es del visor de PC-5).
 import { describe, expect, it, vi } from 'vitest'
 import { crearApi } from './api'
 import {
+  diaHoraCandidata,
   alEntendido,
   alLeer,
   avisosNuevos,
   mensajeEspera,
+  textoCuotasPoint,
   textoVentaCobrada,
   alMensajeQR,
   alRespuesta,
@@ -76,6 +78,11 @@ const JSON_SIN_VENTA = {
 const SIN_VENTA = {
   intentoId: 5, ventaId: 7, numeroTicket: 12, cuentaCobroId: 3, montoCentavos: 1_300_000, mensaje: JSON_SIN_VENTA.mensaje,
 }
+const JSON_CUOTAS = {
+  intento_id: 8, venta_id: 12, numero_ticket: 1286, cuotas_elegidas: 3, cuotas_pagadas: 1, recargo_centavos: 367_590,
+  mensaje: 'Ticket 1.286: se eligieron 3 cuotas y se pagó en 1.', detalle: 'Se cobró un recargo de $3.675,90.',
+}
+const CUOTAS = { intentoId: 8, ventaId: 12, mensaje: JSON_CUOTAS.mensaje, detalle: JSON_CUOTAS.detalle }
 const lectura = (r: object = {}) => ({ cobro: null, pagosSinCobrar: [], pagosSinVenta: [], ultimoFallido: null, ...r })
 const ws = (tipo: string, datos: object) => ({ tipo, datos })
 const conCobro = (c: Partial<CobroQR> = {}): EstadoQR => alRespuesta(estadoInicialQR(), { ...COBRO, ...c })
@@ -124,6 +131,12 @@ describe('cliente del cobro QR (RF-08)', () => {
     const { cliente, llamadas } = armar({ pagos_sin_venta: [JSON_SIN_VENTA] })
     expect(await cliente.entendido(9)).toEqual([SIN_VENTA])
     expect(llamadas()).toEqual([['POST', '/api/caja/ticket/cobro-qr/entendido', { intento_id: 9 }]])
+  })
+
+  // CP-85: el aviso de cuotas distintas queda guardado en el servidor; la misma ruta lo cierra.
+  it('ver trae los avisos de cuotas distintas', async () => {
+    const { cliente } = armar({ cobro: null, avisos_cuotas: [JSON_CUOTAS] })
+    expect((await cliente.ver()).avisosCuotas).toEqual([CUOTAS])
   })
 
   it('integrado según el flag', async () => {
@@ -225,6 +238,32 @@ describe('eventos WS (RN-03)', () => {
   })
 })
 
+// T-NUE-131 RF-53 CP-85: cuotas pagadas distintas de las elegidas en el Point.
+describe('aviso de cuotas distintas', () => {
+  it('llega por /ws una sola vez aunque se repita, sin tocar el cobro en curso', () => {
+    const antes = conCobro()
+    const uno = alMensajeQR(antes, ws('cobro_point_cuotas', JSON_CUOTAS))
+    expect(uno.aprobado).toBe(false)
+    expect(uno.estado.cobro).toEqual(antes.cobro)
+    expect(alMensajeQR(uno.estado, ws('cobro_point_cuotas', JSON_CUOTAS)).estado.avisosCuotas).toEqual([CUOTAS])
+  })
+  it('sobrevive a recargar y vale lo guardado en el servidor', () => {
+    const e = alLeer(estadoInicialQR(), lectura({ avisosCuotas: [CUOTAS] }))
+    expect(e.avisosCuotas).toEqual([CUOTAS])
+    expect(alLeer(e, lectura({ avisosCuotas: [] })).avisosCuotas).toEqual([])
+  })
+  it('cerrarlo saca solo ese', () => {
+    const e = alLeer(estadoInicialQR(), lectura({ avisosCuotas: [CUOTAS, { ...CUOTAS, intentoId: 9 }], pagosSinVenta: [SIN_VENTA] }))
+    const r = alEntendido(e, [SIN_VENTA], 8)
+    expect(r.avisosCuotas.map((a) => a.intentoId)).toEqual([9])
+    expect(r.sinVenta).toEqual([SIN_VENTA])
+  })
+  it('la espera dice cuántas cuotas tienen que ser', () => {
+    expect(textoCuotasPoint(1)).toBe('Tiene que ser en 1 cuota')
+    expect(textoCuotasPoint(3)).toBe('Tiene que ser en 3 cuotas')
+  })
+})
+
 describe('lectura del estado (recarga o reconexión)', () => {
   it('reabre la espera', () => {
     expect(alLeer(estadoInicialQR(), lectura({ cobro: COBRO })).cobro).toEqual(COBRO)
@@ -279,7 +318,8 @@ describe('mensaje de la espera', () => {
 
 // M4
 it('texto de venta cobrada, con y sin número', () => {
-  expect(textoVentaCobrada(12)).toBe('Venta #12 cobrada')
+  expect(textoVentaCobrada(12)).toBe('Venta 12 cobrada')
+  expect(textoVentaCobrada(1284)).toBe('Venta 1.284 cobrada')
   expect(textoVentaCobrada(null)).toBe('Venta cobrada')
 })
 
@@ -307,23 +347,23 @@ describe('espera por límite de Mercado Pago (429, RF-77)', () => {
     [3_999, 1],
     [4_000, 0],
   ])('con %i ms transcurridos faltan %i s', (ms, faltan) => {
-    expect(mensajeEspera(limitado(), t0 + ms)).toBe(`Mercado Pago pide esperar. Volvemos a consultar en ${faltan} s.`)
+    expect(mensajeEspera(limitado(), t0 + ms)).toBe(`Volvemos a revisar en ${faltan} ${faltan === 1 ? 'segundo' : 'segundos'}.`)
   })
 
   it('cuenta regresiva: con reintento_en pasado es 0, sin números negativos', () => {
-    expect(mensajeEspera(limitado(), t0 + 4_000)).toBe('Mercado Pago pide esperar. Volvemos a consultar en 0 s.')
-    expect(mensajeEspera(limitado(), t0 + 60_000)).toBe('Mercado Pago pide esperar. Volvemos a consultar en 0 s.')
+    expect(mensajeEspera(limitado(), t0 + 4_000)).toBe('Volvemos a revisar en 0 segundos.')
+    expect(mensajeEspera(limitado(), t0 + 60_000)).toBe('Volvemos a revisar en 0 segundos.')
     expect(segundosRestantes('2026-12-08T15:00:04Z', t0 + 9_000)).toBe(0)
   })
 
   it('limitado sin reintento_en: texto fijo, sin número', () => {
-    expect(mensajeEspera(limitado({ reintentoEn: null }), t0)).toBe('Mercado Pago pide esperar. Volvemos a consultar enseguida.')
+    expect(mensajeEspera(limitado({ reintentoEn: null }), t0)).toBe('Volvemos a revisar enseguida.')
   })
 
-  it('el aviso de espera no es un corte de red: sin Manual', () => {
+  it('el aviso de espera no es un corte de red: sin Manual ni «Verificar» (se consulta solo)', () => {
     const c = limitado()
     expect(c.sinConexion).toBe(false)
-    expect(botonesDe(c)).toEqual(['cancelar', 'verificar'])
+    expect(botonesDe(c)).toEqual(['cancelar'])
     expect(mensajeEspera(c, t0)).not.toBe('Mercado Pago no responde.')
   })
 
@@ -610,6 +650,11 @@ describe('usaPointIntegrado (RF-53, RF-07)', () => {
 })
 
 describe('estado y botones de Point (RN-14, CP-22)', () => {
+  // T-NUE-131 CU-05
+  it('rechazado: lee cuotas_rechazadas', () => {
+    const r = alMensajeQR(conCobro(), ws('cobro_qr', { ...JSON_POINT, estado: 'Rechazado', cuotas_rechazadas: true }))
+    expect(r.estado.cobro?.cuotasRechazadas).toBe(true)
+  })
   it('mapea campos POINT en WS cobro_qr y deja defaults en 0/false si faltan', () => {
     const r1 = alMensajeQR(conCobro(), ws('cobro_qr', { ...JSON_POINT, requiere_accion: true, cancelacion_pendiente: true }))
     expect(r1.estado.cobro).toMatchObject({
@@ -724,5 +769,20 @@ describe('tramos del mixto digital (RF-06, RF-53, RN-04)', () => {
     expect(puedeSumarMedio('QR', [qrB, point, efectivo, qrA], [parcial])).toBe(false) // 1 + 4 = 5
     // Un parcial pasado a mano no cuenta para el máximo.
     expect(puedeSumarMedio('QR', [qrB, point, efectivo, qrA], [{ ...parcial, pasadoManual: true }])).toBe(true)
+  })
+})
+
+// ADR 0113: nombre corto y «Ya facturada»; el aviso de /ws no trae el nombre y no tiene que borrarlo.
+describe('candidatas con nombre y ya facturada (RF-08)', () => {
+  it('se conservan cuando llega el aviso sin ellos', () => {
+    const antes: CobroQR = { ...COBRO, medio: 'TRANSFERENCIA', candidatas: [{ ...CANDIDATA, nombrePagador: 'Juan P.', facturada: true }] }
+    const e = alRespuesta(estadoInicialQR(), antes)
+    const { estado } = alMensajeQR(e, ws('cobro_qr', { ...JSON_COBRO, medio: 'TRANSFERENCIA', candidatas: [JSON_CANDIDATA] }))
+    expect(estado.cobro?.candidatas[0]).toMatchObject({ nombrePagador: 'Juan P.', facturada: true })
+  })
+  it('la hora lleva el día solo si no es de hoy', () => {
+    const ahora = new Date('2026-12-24T15:00:00Z')
+    expect(diaHoraCandidata('2026-12-24T14:20:00Z', ahora)).toBe('11:20')
+    expect(diaHoraCandidata('2026-12-24T01:10:00Z', ahora)).toBe('23/12 22:10')
   })
 })

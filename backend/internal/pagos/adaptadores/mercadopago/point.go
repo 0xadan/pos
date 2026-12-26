@@ -28,10 +28,18 @@ type pointPedido struct {
 		Point struct {
 			TerminalID string `json:"terminal_id"`
 		} `json:"point"`
+		PaymentMethod *pointCuotas `json:"payment_method,omitempty"`
 	} `json:"config"`
 	Transactions struct {
 		Payments []pagoOrden `json:"payments"`
 	} `json:"transactions"`
+}
+
+// pointCuotas fija las cuotas en la terminal. Mercado Pago lo admite solo aceptando crédito nada más.
+type pointCuotas struct {
+	DefaultType         string `json:"default_type"`
+	DefaultInstallments int    `json:"default_installments"`
+	InstallmentsCost    string `json:"installments_cost"`
 }
 
 type pointRespuesta struct {
@@ -139,6 +147,9 @@ func mapearRespuestaPoint(ctx context.Context, r pointRespuesta, statusCode int)
 			}
 			resp.MarcaTarjeta = pago.PaymentMethod.ID
 			resp.Cuotas = pago.PaymentMethod.Installments
+			if pago.PaymentMethod.Type == "debit_card" {
+				resp.Cuotas = 1 // el débito es siempre un pago, lo informe o no (RF-53)
+			}
 		}
 	case "failed":
 		resp.Estado = dominio.TerminalRechazado
@@ -177,6 +188,11 @@ func (c *Cliente) Cobrar(ctx context.Context, p dominio.PedidoTerminalCobro) (do
 		o.ExpirationTime = "PT" + strconv.FormatInt(segs, 10) + "S"
 	}
 	o.Config.Point.TerminalID = strings.TrimSpace(*p.TerminalID)
+	if p.Cuotas >= 2 {
+		// El costo de financiación lo paga el local, que lo recupera con su recargo (RF-53). Con 1 cuota no se fija
+		// nada: dejaría afuera al débito.
+		o.Config.PaymentMethod = &pointCuotas{DefaultType: "credit_card", DefaultInstallments: p.Cuotas, InstallmentsCost: "seller"}
+	}
 	o.Transactions.Payments = []pagoOrden{{Amount: dinero.FormatearPunto(p.MontoCentavos)}}
 
 	cuerpo, err := json.Marshal(o)
@@ -261,6 +277,9 @@ func (c *Cliente) Devolver(ctx context.Context, p dominio.PedidoTerminalDevoluci
 	if err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}
-	resp.Estado = dominio.TerminalDevuelto
+	// Un 202 es un pedido aceptado, no una devolución hecha: queda como vino hasta que la orden diga «refunded».
+	if code != http.StatusAccepted || r.Status == "refunded" {
+		resp.Estado = dominio.TerminalDevuelto
+	}
 	return resp, nil
 }

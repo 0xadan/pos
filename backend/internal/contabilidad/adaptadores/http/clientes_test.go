@@ -1,5 +1,5 @@
 // API HTTP de clientes, cuenta corriente y efectivo esperado RN-22 (plan
-// T-PC1-15): /api/clientes*, /api/caja/turno/efectivo-esperado bajo
+// T-PC1-15): /api/clientes*, /api/caja/turno/cierre-z/previa bajo
 // servidor.ProtegerOrigen y sesion.Exigir (RNF-04, ADR 0003, ADR 0010).
 // RF-20, RF-21, RF-44, RF-71, RN-22, CP-29, @PC-1 HU-07, 10.5, RNF-09,
 // RNF-10, RNF-12 (enteros *_centavos), RNF-15 (fechas UTC 2006-01-02T15:04:05.000Z).
@@ -8,6 +8,8 @@ package http_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -22,6 +24,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/flags"
+	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
@@ -45,6 +48,7 @@ func nuevaAPIConFiado(t *testing.T, conPIN, fiadoEnabled bool) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
+	svc.ConOutbox(outbox.Nuevo(b, r, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	u, _, err := usuarios.NuevoServicio(b, r, nil, aud).AsegurarDueno(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +104,6 @@ func TestHTTP_Clientes_SeguridadYSinTurno(t *testing.T) {
 		{metodo: "GET", ruta: "/api/clientes/1/movimientos"},
 		{metodo: "POST", ruta: "/api/clientes/1/pagos", cuerpo: &pago},
 		{metodo: "GET", ruta: "/api/clientes/deudores"},
-		{metodo: "GET", ruta: "/api/caja/turno/efectivo-esperado"},
 	} {
 		t.Run("sin sesión "+p.metodo+" "+p.ruta, func(t *testing.T) {
 			p.sinCookie = true
@@ -121,14 +124,13 @@ func TestHTTP_Clientes_SeguridadYSinTurno(t *testing.T) {
 		{metodo: "POST", ruta: "/api/clientes/deudores", cuerpo: &vacio},
 		{metodo: "GET", ruta: "/api/clientes/1/baja"},
 		{metodo: "GET", ruta: "/api/clientes/1/pagos"},
-		{metodo: "POST", ruta: "/api/caja/turno/efectivo-esperado", cuerpo: &vacio},
 	} {
 		if r := a.hacer(p); r.codigo != http.StatusMethodNotAllowed {
 			t.Errorf("%s %s = %d; quiero 405", p.metodo, p.ruta, r.codigo)
 		}
 	}
 
-	// Sin turno abierto: alta, listado y deudores funcionan; pago y efectivo esperado -> 409 sin_turno.
+	// Sin turno abierto: alta, listado y deudores funcionan; pago -> 409 sin_turno.
 	rAlta := a.post("/api/clientes", alta).quiere(t, http.StatusCreated)
 	var creado struct {
 		Cliente struct {
@@ -141,9 +143,6 @@ func TestHTTP_Clientes_SeguridadYSinTurno(t *testing.T) {
 
 	if cod := a.post(fmt.Sprintf("/api/clientes/%d/pagos", creado.Cliente.ID), pago).quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
 		t.Errorf("POST pago sin turno = %s; quiero sin_turno", cod)
-	}
-	if cod := a.get("/api/caja/turno/efectivo-esperado").quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
-		t.Errorf("GET efectivo-esperado sin turno = %s; quiero sin_turno", cod)
 	}
 }
 
@@ -307,7 +306,7 @@ func TestHTTP_Clientes_ContratoABMDeudoresYMovimientos(t *testing.T) {
 }
 
 // RF-21, RN-22, CP-29, @PC-1 HU-07, 10.5, RNF-10, RNF-12: POST /api/clientes/{id}/pagos,
-// GET /api/caja/turno/efectivo-esperado (sin exponer esperado en GET /api/caja/turno)
+// GET /api/caja/turno/cierre-z/previa (sin exponer esperado en GET /api/caja/turno)
 // y bloqueo fiado_enabled = false -> 409 no_disponible.
 func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 	a := nuevaAPIConFiado(t, true, true)
@@ -364,23 +363,13 @@ func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 		t.Errorf("respuesta cobro CC = %+v (%s)", pagoResp, rPago.cuerpo)
 	}
 
-	// GET /api/caja/turno/efectivo-esperado -> $20.000 + $10.000 = $30.000.
-	rEsp := a.get("/api/caja/turno/efectivo-esperado").quiere(t, http.StatusOK)
+	// El esperado del turno: $20.000 + $10.000 = $30.000.
+	rEsp := a.post("/api/caja/turno/cierre-z/previa", `{"contado_efectivo_centavos":0}`).quiere(t, http.StatusOK)
 	var esp struct {
-		TurnoID                      int64 `json:"turno_id"`
-		FondoFijoCentavos            int64 `json:"fondo_fijo_centavos"`
-		PagosEfectivoVentasCentavos  int64 `json:"pagos_efectivo_ventas_centavos"`
-		CobrosCCEfectivoCentavos     int64 `json:"cobros_cc_efectivo_centavos"`
-		DevolucionesEfectivoCentavos int64 `json:"devoluciones_efectivo_centavos"`
-		EsperadoEfectivoCentavos     int64 `json:"esperado_efectivo_centavos"`
+		EsperadoEfectivoCentavos int64 `json:"esperado_efectivo_centavos"`
 	}
-	if err := json.Unmarshal(rEsp.cuerpo, &esp); err != nil {
-		t.Fatal(err)
-	}
-	if esp.TurnoID <= 0 || esp.FondoFijoCentavos != 2_000_000 || esp.CobrosCCEfectivoCentavos != 1_000_000 ||
-		esp.PagosEfectivoVentasCentavos != 0 || esp.DevolucionesEfectivoCentavos != 0 ||
-		esp.EsperadoEfectivoCentavos != 3_000_000 {
-		t.Errorf("efectivo esperado = %+v", esp)
+	if err := json.Unmarshal(rEsp.cuerpo, &esp); err != nil || esp.EsperadoEfectivoCentavos != 3_000_000 {
+		t.Errorf("efectivo esperado = %+v, %v", esp, err)
 	}
 
 	// Rechazos en pago CC.
@@ -397,25 +386,13 @@ func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 		t.Errorf("pago a inexistente = %s; quiero no_existe", cod)
 	}
 
-	// fiado_enabled = false -> 409 no_disponible en mutaciones y pagos CC.
+	// fiado_enabled = false: los clientes se cargan igual; una deuda inicial es fiar (RF-21).
 	aOff := nuevaAPIConFiado(t, true, false)
 	aOff.post("/api/caja/turno/apertura", `{"fondo_fijo_centavos":2000000}`).quiere(t, http.StatusCreated)
-	for _, c := range []struct{ metodo, ruta, body string }{
-		{"POST", "/api/clientes", `{"nombre":"Juan"}`},
-		{"PUT", "/api/clientes/1", `{"nombre":"Juan","limite_centavos":0}`},
-		{"POST", "/api/clientes/1/baja", ""},
-		{"POST", "/api/clientes/1/reactivar", ""},
-		{"POST", "/api/clientes/1/pagos", `{"clave_solicitud":"k-test","monto_centavos":100000}`},
-	} {
-		var r respuesta
-		if c.metodo == "PUT" {
-			r = aOff.put(c.ruta, c.body)
-		} else {
-			r = aOff.post(c.ruta, c.body)
-		}
-		if cod := r.quiere(t, http.StatusConflict).codigoError(t); cod != "no_disponible" {
-			t.Errorf("%s %s con fiado_enabled=false = %s; quiero no_disponible", c.metodo, c.ruta, cod)
-		}
+	aOff.post("/api/clientes", `{"nombre":"Juan"}`).quiere(t, http.StatusCreated)
+	aOff.put("/api/clientes/1", `{"nombre":"Juan P","limite_centavos":0}`).quiere(t, http.StatusOK)
+	if cod := aOff.post("/api/clientes", `{"nombre":"Ana","saldo_inicial_centavos":100}`).quiere(t, http.StatusConflict).codigoError(t); cod != "no_disponible" {
+		t.Errorf("saldo inicial con fiado apagado = %s; quiero no_disponible", cod)
 	}
 }
 
@@ -558,4 +535,16 @@ func TestHTTP_ClienteAntiguedadYPlazo(t *testing.T) {
 	a.get("/api/clientes/deudores?orden=alfabetico").quiereError(t, http.StatusBadRequest, "datos_invalidos", "El orden de la lista no es válido.")
 	a.get("/api/clientes/deudores?min_dias=-1").quiereError(t, http.StatusBadRequest, "datos_invalidos", "Los días mínimos no son válidos.")
 	a.get("/api/clientes/deudores?min_dias=abc").quiereError(t, http.StatusBadRequest, "datos_invalidos", "Los días mínimos no son válidos.")
+}
+
+// RF-86 RF-75: «Hoy» avisa cuántos clientes tienen la deuda vencida.
+func TestHTTP_AvisoDeudaVencida(t *testing.T) {
+	a := nuevaAPIConFiado(t, true, true)
+	a.post("/api/caja/turno/apertura", `{"fondo_fijo_centavos":2000000}`).quiere(t, http.StatusCreated)
+	juan := a.cliente(t, a.post("/api/clientes", `{"nombre":"Juan Pérez","limite_centavos":2000000}`).quiere(t, http.StatusCreated))
+	a.movAntes(juan.ID, "CARGO", 300_000, 5)
+	a.get("/api/salud/avisos").quiere(t, http.StatusOK).quiereJSON(t, `{"avisos":[]}`)
+	a.movAntes(juan.ID, "CARGO", 500_000, 40)
+	a.get("/api/salud/avisos").quiere(t, http.StatusOK).quiereJSON(t,
+		`{"avisos":[{"codigo":"DEUDA_VENCIDA","nivel":"advertencia","texto":"1 cliente con la deuda vencida.","datos":{"cantidad":1}}]}`)
 }

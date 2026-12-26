@@ -14,7 +14,7 @@ export interface AvisoCruzada {
   ofertaId: number
   titulo: string
   texto: string
-  /** «Oferta porque lleva 2 Coca-Cola 2,25 L». El backend todavía no lo manda (lienzo 00f4). */
+  /** «Oferta porque lleva 2 Coca-Cola 2,25 L». Va al lado del texto (C-Venta). */
   motivo: string | null
   descuentoCentavos: number
   yaMostrado: boolean
@@ -36,7 +36,6 @@ function mapear(a: AvisoJSON): AvisoCruzada {
     ofertaId: a.oferta_id,
     titulo: a.titulo,
     texto: a.texto,
-    // PENDIENTE-BACKEND (ver docs/tareas/BACKEND-PENDIENTE.md): `motivo` todavía no viene en el aviso.
     motivo: a.motivo ?? null,
     descuentoCentavos: a.descuento_centavos,
     yaMostrado: a.ya_mostrado,
@@ -51,13 +50,13 @@ function mapear(a: AvisoJSON): AvisoCruzada {
 }
 
 export function crearClienteCruzada(api: Api): {
-  aviso(): Promise<AvisoCruzada | null>
+  aviso(signal?: AbortSignal): Promise<AvisoCruzada | null>
   mostrado(ofertaId: number): Promise<void>
   aceptado(ofertaId: number): Promise<void>
 } {
   return {
-    async aviso() {
-      const r = await api.pedir<{ aviso: AvisoJSON | null }>('GET', '/api/caja/ofertas/aviso')
+    async aviso(signal) {
+      const r = await api.pedir<{ aviso: AvisoJSON | null }>('GET', '/api/caja/ofertas/aviso', undefined, signal ? { signal } : undefined)
       return r.aviso ? mapear(r.aviso) : null
     },
     async mostrado(ofertaId) {
@@ -91,15 +90,18 @@ export function debeMarcarMostrado(aviso: AvisoCruzada | null, ventaId: number, 
   return aviso !== null && !aviso.yaMostrado && !mostradas.has(claveAviso(ventaId, aviso.ofertaId))
 }
 
-/** Solo la última consulta es vigente; si el pedido falla, no hay aviso (y no suena). */
-export function crearConsultaAviso(pedir: () => Promise<AvisoCruzada | null>): {
+/** Solo la última consulta es vigente y corta el pedido anterior; si el pedido falla, no hay aviso (y no suena). */
+export function crearConsultaAviso(pedir: (signal: AbortSignal) => Promise<AvisoCruzada | null>): {
   consultar(): Promise<{ vigente: boolean; aviso: AvisoCruzada | null }>
 } {
   let ultima = 0
+  let corte: AbortController | null = null
   return {
     async consultar() {
       const mia = ++ultima
-      const aviso = await pedir().catch(() => null)
+      corte?.abort()
+      corte = new AbortController()
+      const aviso = await pedir(corte.signal).catch(() => null)
       return { vigente: mia === ultima, aviso }
     },
   }

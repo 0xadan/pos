@@ -11,7 +11,6 @@ import {
   BOTON_CREAR_PRODUCTO,
   BOTON_CREAR_Y_AGREGAR,
   BOTON_GUARDAR_EN_ESPERA,
-  BOTON_NUEVO_CLIENTE,
   BOTON_RETOMAR,
   BOTON_VENDER_SIN_CLIENTE,
   EAN_COCA,
@@ -21,7 +20,7 @@ import {
   LABEL_PRECIO,
   MOTIVOS_CANCELAR,
   NOMBRE_ASIGNAR_A,
-  NOMBRE_CERRAR_MODAL,
+  TESTID_CERRAR_VENTANA,
   ORIGEN,
   PESTANAS_PESABLE,
   PLACEHOLDER_BUSCAR_CLIENTE,
@@ -70,35 +69,35 @@ async function teclearCodigo(page: Page, codigo: string): Promise<void> {
   await page.keyboard.press('Enter')
 }
 
-test('Pesable: pestañas, atajos, teclado en pantalla y recuadro (RN-06, RN-15)', async ({ page }) => {
+test('Pesable: pestañas, atajos, campo y recuadro (RN-06, RN-15)', async ({ page }) => {
   await cajaLista(page)
   await asegurarProducto(page, SALAME)
   await page.reload()
   await esperarConectada(page)
 
   await teclearCodigo(page, '377')
-  const modal = page.getByRole('dialog', { name: TITULO_PESABLE(SALAME.nombre), exact: true })
+  const modal = page.getByRole('dialog', { name: TITULO_PESABLE(SALAME.nombre) })
   await expect(modal).toBeVisible()
-  await expect(modal.getByTestId('pesable-precio-kg')).toHaveText('$10.000 el kilo')
+  await expect(modal.getByRole('heading')).toContainText('$10.000 el kilo')
   await expect(modal.getByRole('tab')).toHaveText([...PESTANAS_PESABLE])
   await expect(modal.getByRole('tab', { name: PESTANAS_PESABLE[0] })).toHaveAttribute('aria-selected', 'true')
   const gramos = modal.getByLabel(LABEL_GRAMOS)
   await expect(gramos).toBeFocused()
   await expect(modal.getByTestId('atajo-valor')).toHaveText([...ATAJOS_PESO])
   await expect(modal.getByRole('button', { name: 'Cancelar (Esc)' })).toHaveCount(0)
-  await expect(modal.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
+  await expect(modal.getByTestId(TESTID_CERRAR_VENTANA)).toBeVisible()
 
-  // Atajo 250 g → $2.500; el teclado en pantalla no saca el foco del campo.
+  // Atajo 250 g → $2.500; el atajo no saca el foco del campo.
   await modal.getByTestId('atajo-valor').filter({ hasText: '250 g' }).click()
   await expect(gramos).toHaveValue('250')
   await expect(modal.getByTestId('vista-previa-pesable')).toHaveText('$2.500')
-  await modal.getByTestId('teclado-numerico').locator('[data-tecla="0"]').click()
+  await expect(gramos).toBeFocused()
+  await teclearHumano(gramos, '0')
   await expect(gramos).toHaveValue('2.500')
   await expect(modal.getByTestId('vista-previa-pesable')).toHaveText('$25.000')
-  await modal.getByTestId('teclado-numerico').locator('[data-tecla="⌫"]').click()
-  await modal.getByTestId('teclado-numerico').locator('[data-tecla="⌫"]').click()
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
   await expect(gramos).toHaveValue('25')
-  await expect(gramos).toBeFocused()
 
   // RN-15: una lectura del lector en el recuadro se ignora con sonido de error y el campo queda igual.
   const antes = await tonosError(page)
@@ -131,7 +130,7 @@ test('Pesable: pestañas, atajos, teclado en pantalla y recuadro (RN-06, RN-15)'
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.000')
 })
 
-test('Genérico: título del lienzo con ×N, atajos y teclado (RF-28, CP-01)', async ({ page }) => {
+test('Genérico: título del lienzo, cantidad ×N y atajos (RF-28, CP-01)', async ({ page }) => {
   await cajaLista(page)
 
   await teclearCodigo(page, '02')
@@ -141,20 +140,21 @@ test('Genérico: título del lienzo con ×N, atajos y teclado (RF-28, CP-01)', a
   await expect(campo).toBeFocused()
   await expect(modal.getByTestId('atajo-valor')).toHaveText([...ATAJOS_IMPORTE])
   await modal.getByTestId('atajo-valor').filter({ hasText: '$2.000' }).click()
-  await expect(campo).toHaveValue('$2.000')
-  await modal.getByTestId('teclado-numerico').locator('[data-tecla="⌫"]').click()
-  await expect(campo).toHaveValue('$200')
+  await expect(campo).toHaveValue('2.000')
+  await page.keyboard.press('Backspace')
+  await expect(campo).toHaveValue('200')
   await campo.fill('')
   await teclearHumano(campo, '1500')
-  await expect(campo).toHaveValue('$1.500')
+  await expect(campo).toHaveValue('1.500')
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
-  // Con multiplicador el título lo dice y el importe se multiplica.
+  // Con multiplicador la cantidad lo dice y el importe se multiplica.
   await teclearCodigo(page, '3*02')
-  modal = page.getByRole('dialog', { name: TITULO_GENERICO('Pan', 3), exact: true })
+  modal = page.getByRole('dialog', { name: TITULO_GENERICO('Pan'), exact: true })
   await expect(modal).toBeVisible()
+  await expect(modal.getByLabel('Cantidad')).toHaveValue('3')
   await modal.getByTestId('atajo-valor').filter({ hasText: '$500' }).click()
   await modal.getByRole('button', { name: BOTON_AGREGAR, exact: true }).click()
   await expect(modal).toHaveCount(0)
@@ -175,7 +175,7 @@ test('Producto nuevo: código leído editable por el lector, nombre y precio en 
   const nombre = modal.getByLabel(LABEL_NOMBRE, { exact: true })
   await expect(nombre).toBeFocused()
   await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
-  await expect(modal.getByLabel('Costo (opcional)')).toBeVisible()
+  await expect(modal.getByLabel('Costo', { exact: true })).toBeVisible()
   await expect(modal.getByText('La foto, el proveedor y el stock se completan después en Productos.')).toHaveCount(0) // lienzo 64be: sin la nota del pie
 
   // RN-15: con el modal de código, una lectura reemplaza el código y el foco sigue en Nombre.
@@ -203,15 +203,23 @@ test('Producto nuevo: CP-13 con EAN encontrado el foco pasa a Costo', async ({ p
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
   await expect(modal.getByLabel(LABEL_NOMBRE, { exact: true })).toHaveValue('Galletitas de agua 300 g')
-  const costo = modal.getByLabel('Costo (opcional)')
+  const costo = modal.getByLabel('Costo', { exact: true })
   await expect(costo).toBeFocused()
   await teclearHumano(costo, '900')
-  await expect(costo).toHaveValue('$900')
+  await expect(costo).toHaveValue('900')
+  // RF-40 (M236): 12,5 % es 12,5 %, no 125 %.
+  const margen = modal.getByLabel('Margen', { exact: true })
+  await margen.click()
+  await margen.press('ControlOrMeta+a')
+  await teclearHumano(margen, '12,5')
+  await expect(margen).toHaveValue('12,5')
+  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('$1.013')
+  await expect(modal.getByTestId('rapido-cuenta')).toContainText('Pediste 12,5 %; queda 12,6 %.')
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
 })
 
-test('Cliente: deudores primero, iniciales, búsqueda por teléfono y «+ Nuevo cliente» (RF-21, decisión 9)', async ({ page }) => {
+test('Cliente: deudores primero, búsqueda por teléfono y «Crear y asignar» (RF-21, decisión 9)', async ({ page }) => {
   await cajaLista(page)
   const crear = async (nombre: string, telefono: string, limite: number, saldo: number): Promise<void> => {
     const r = await page.request.post('/api/clientes', {
@@ -233,11 +241,10 @@ test('Cliente: deudores primero, iniciales, búsqueda por teléfono y «+ Nuevo 
   await expect(filas).toHaveCount(2)
   // Zoe debe: va primero aunque el orden alfabético diga Alba.
   await expect(filas.nth(0)).toContainText(`Zoe Carril${SUFIJO}`)
-  await expect(filas.nth(0)).toContainText('ZC')
-  await expect(filas.nth(0)).toContainText('Límite de fiado $50.000')
+  await expect(filas.nth(0)).toContainText('Límite $50.000')
   await expect(filas.nth(0)).toContainText('Debe $12.500')
   await expect(filas.nth(1)).toContainText('Fiado sin tope')
-  await expect(filas.nth(1)).toContainText('✓ Al día')
+  await expect(filas.nth(1)).toContainText('Al día')
   await expect(modal.getByRole('button', { name: NOMBRE_ASIGNAR_A })).toHaveText(`Asignar a Zoe Carril${SUFIJO}`)
   await page.keyboard.press('ArrowDown')
   await expect(modal.getByRole('button', { name: NOMBRE_ASIGNAR_A })).toHaveText(`Asignar a Alba Carril${SUFIJO}`)
@@ -248,23 +255,17 @@ test('Cliente: deudores primero, iniciales, búsqueda por teléfono y «+ Nuevo 
   await expect(filas).toHaveCount(1)
   await expect(filas.first()).toContainText(`Zoe Carril${SUFIJO}`)
 
-  // «+ Nuevo cliente»: mini formulario; al guardar queda elegido. Esc vuelve a la lista sin cerrar.
-  await modal.getByRole('button', { name: BOTON_NUEVO_CLIENTE }).click()
+  // Alta en la misma ventana: «Cliente nuevo» y «Crear y asignar».
   const alta = modal.getByTestId('cliente-alta')
-  await expect(alta).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(alta).toHaveCount(0)
-  await expect(modal).toBeVisible()
-  await modal.getByRole('button', { name: BOTON_NUEVO_CLIENTE }).click()
-  const nuevoNombre = alta.getByLabel('Nombre')
-  await expect(nuevoNombre).toBeFocused()
+  const nuevoNombre = alta.getByLabel('Cliente nuevo: nombre')
+  await nuevoNombre.click()
   await teclearHumano(nuevoNombre, `Nuevo Carril${SUFIJO}`)
   // T-DIS-04 F4 (RN-15): una lectura en el nombre o el teléfono no los ensucia ni guarda el cliente.
   const altas: string[] = []
   page.on('request', (r) => {
     if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/clientes') altas.push(r.url())
   })
-  for (const campo of [nuevoNombre, alta.getByLabel('Teléfono (opcional)')]) {
+  for (const campo of [nuevoNombre, alta.getByLabel('Teléfono')]) {
     const valor = await campo.inputValue()
     await campo.focus()
     await page.waitForTimeout(150)
@@ -278,9 +279,6 @@ test('Cliente: deudores primero, iniciales, búsqueda por teléfono y «+ Nuevo 
   await nuevoNombre.focus()
   await page.waitForTimeout(150)
   await page.keyboard.press('Enter')
-  await expect(alta).toHaveCount(0)
-  await expect(modal.getByRole('button', { name: NOMBRE_ASIGNAR_A })).toHaveText(`Asignar a Nuevo Carril${SUFIJO}`)
-  await modal.getByRole('button', { name: NOMBRE_ASIGNAR_A }).click()
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('cliente-ticket')).toContainText(`Nuevo Carril${SUFIJO}`)
 
@@ -298,23 +296,25 @@ test('Espera: guardar el actual, filas del lienzo y «Retomar» por fila (RF-02)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
   await page.keyboard.press('q')
-  const modal = page.getByRole('dialog', { name: TITULO_ESPERA, exact: true })
+  const modal = page.getByRole('dialog', { name: TITULO_ESPERA })
   await expect(modal).toBeVisible()
-  await expect(modal.getByText('Al retomar uno, el ticket que tenés abierto pasa a espera.')).toBeVisible()
-  // Guarda el actual (como F3): la caja queda vacía y el modal sigue abierto con la lista al día.
+  await expect(modal.getByText('Al retomar uno, el que tenés abierto pasa a espera solo.')).toBeVisible()
+  // Guarda el actual (como F3) y cierra la ventana (propuesta 0138); al volver a abrirla está en la lista.
   await modal.getByRole('button', { name: BOTON_GUARDAR_EN_ESPERA }).click()
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await expect(modal).toHaveCount(0)
+  await page.keyboard.press('q')
   await expect(modal).toBeVisible()
   const fila = modal.getByTestId('espera-fila').filter({ hasText: '1 artículo · Coca-Cola 2.25L' }).first()
   await expect(fila).toBeVisible()
   await expect(fila).toContainText('$1.500')
-  await expect(modal.getByRole('button', { name: BOTON_GUARDAR_EN_ESPERA })).toBeDisabled()
+  await expect(modal.getByRole('button', { name: BOTON_GUARDAR_EN_ESPERA })).toHaveCount(0)
   await fila.getByRole('button', { name: BOTON_RETOMAR, exact: true }).click()
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 })
 
-test('Cancelar: frase con artículos y total, píldoras sin preelegida y «Otro» obligatorio (HU-17, RN-21)', async ({ page }) => {
+test('Cancelar: frase con artículos y total, motivos sin preelegir y «Otro» obligatorio (HU-17, RN-21)', async ({ page }) => {
   await cajaLista(page)
   await escanearConLector(page, EAN_COCA)
   await escanearConLector(page, EAN_COCA)
@@ -323,12 +323,12 @@ test('Cancelar: frase con artículos y total, píldoras sin preelegida y «Otro�
   await page.keyboard.press('F11')
   const modal = page.getByRole('dialog', { name: TITULO_CANCELAR_TICKET, exact: true })
   await expect(modal).toBeVisible()
-  const filas = await page.getByTestId('ticket-item').count()
-  await expect(modal).toContainText(filas === 1 ? 'Se borra el artículo ($3.000).' : `Se borran los ${filas} artículos ($3.000).`)
+  // Cuenta unidades (dos escaneos), no renglones.
+  await expect(modal).toContainText('Se borran los 2 artículos ($3.000).')
   await expect(modal.getByText(ETIQUETA_POR_QUE, { exact: true })).toBeVisible()
   const pildoras = modal.getByRole('radio')
-  await expect(pildoras).toHaveText([...MOTIVOS_CANCELAR])
-  for (const p of await pildoras.all()) await expect(p).toHaveAttribute('aria-checked', 'false')
+  await expect(pildoras).toHaveCount(MOTIVOS_CANCELAR.length)
+  for (const m of MOTIVOS_CANCELAR) await expect(modal.getByRole('radio', { name: m })).not.toBeChecked()
   const boton = modal.getByRole('button', { name: BOTON_CANCELAR_TICKET, exact: true })
   await expect(boton).toBeDisabled()
 
@@ -338,7 +338,7 @@ test('Cancelar: frase con artículos y total, píldoras sin preelegida y «Otro�
   await expect(modal.getByRole('alert')).toHaveText('Elegí por qué se cancela.')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
   await page.keyboard.press('2')
-  await expect(modal.getByRole('radio', { name: MOTIVOS_CANCELAR[1] })).toHaveAttribute('aria-checked', 'true')
+  await expect(modal.getByRole('radio', { name: MOTIVOS_CANCELAR[1] })).toBeChecked()
   await expect(boton).toBeEnabled()
 
   // «Otro» pide escribirlo.

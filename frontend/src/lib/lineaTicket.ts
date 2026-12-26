@@ -38,6 +38,15 @@ export function esAjusteOferta(it: Pick<ItemTicket, 'tipo' | 'ofertaId'>): boole
   return it.tipo === 'AJUSTE' && it.ofertaId != null
 }
 
+/**
+ * La línea lleva la palabra «Oferta» (propuesta 0130): está a un precio de oferta, por unidad o por kilo. Si dos ofertas
+ * se pisan, el precio de la línea es el normal y el descuento va en el ajuste que tiene encima.
+ */
+export function llevaOferta(it: ItemTicket, items: readonly ItemTicket[]): boolean {
+  if (it.tipo === 'AJUSTE') return false
+  return it.ofertaTipo === 'PRECIO' || items.some((a) => a.tipo === 'AJUSTE' && a.itemAjustadoId === it.id && a.ofertaTipo === 'PRECIO' && a.cantidadMilesimas !== 0)
+}
+
 /** Orden de dibujo: cada ajuste de oferta pegado debajo de su línea; el resto conserva su orden. Descarta el AJUSTE anulado, de cantidad 0 (AD-8). */
 export function ordenarTicket(items: readonly ItemTicket[]): ItemTicket[] {
   const vivos = items.filter((i) => !(i.tipo === 'AJUSTE' && i.cantidadMilesimas === 0))

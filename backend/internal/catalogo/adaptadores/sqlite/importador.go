@@ -45,26 +45,30 @@ func (*Repositorio) ListarProductosParaImportar(ctx context.Context, q db.Ejecut
 }
 
 // ListarCodigosParaImportar devuelve mapa codigo → producto_id de toda la
-// tabla codigo_barra (activos y dados de baja, porque codigo es PK global).
-func (*Repositorio) ListarCodigosParaImportar(ctx context.Context, q db.Ejecutor) (map[string]int64, error) {
-	filas, err := q.QueryContext(ctx, "SELECT codigo, producto_id FROM codigo_barra")
+// tabla codigo_barra (activos y dados de baja, porque codigo es PK global) y cuáles son de un pack.
+func (*Repositorio) ListarCodigosParaImportar(ctx context.Context, q db.Ejecutor) (map[string]int64, map[string]bool, error) {
+	filas, err := q.QueryContext(ctx, "SELECT codigo, producto_id, unidades_por_pack > 1 FROM codigo_barra")
 	if err != nil {
-		return nil, fmt.Errorf("listar códigos para importar: %w", err)
+		return nil, nil, fmt.Errorf("listar códigos para importar: %w", err)
 	}
 	defer filas.Close()
 
-	cods := map[string]int64{}
+	cods, packs := map[string]int64{}, map[string]bool{}
 	for filas.Next() {
 		var (
 			codigo string
 			prodID int64
+			pack   bool
 		)
-		if err := filas.Scan(&codigo, &prodID); err != nil {
-			return nil, fmt.Errorf("leer código para importar: %w", err)
+		if err := filas.Scan(&codigo, &prodID, &pack); err != nil {
+			return nil, nil, fmt.Errorf("leer código para importar: %w", err)
 		}
 		cods[codigo] = prodID
+		if pack {
+			packs[codigo] = true
+		}
 	}
-	return cods, filas.Err()
+	return cods, packs, filas.Err()
 }
 
 // ListarMapeosImportacion devuelve mapa clave_origen → producto_id solo para

@@ -66,7 +66,7 @@ func ConfigImportadorPorDefecto() ConfigImportador {
 		SumarIVAAlCosto:      true,
 		IncluirInactivos:     false,
 		ActualizarExistentes: false,
-		ReferenciaInicial:    4000,
+		ReferenciaInicial:    50000,    // lejos de los números que StarPOS sigue dando (ADR 0008)
 		MaxArchivoBytes:      10 << 20, // 10 MiB
 	}
 }
@@ -267,24 +267,40 @@ const MaxFilasLista = 20_000
 
 // ParsearCSVLista es ParsearCSVStarPOS con el tope de MaxFilasLista: corta apenas lo pasa.
 func ParsearCSVLista(contenido []byte) (ArchivoCSV, error) {
-	return parsearCSV(contenido, MaxFilasLista)
+	return parsearCSV(contenido, MaxFilasLista, "", "")
 }
 
 // ParsearCSVStarPOS detecta codificación (UTF-8 / Windows-1252) y separador
 // (, / ;), y devuelve las columnas y filas con sus números de línea reales.
 func ParsearCSVStarPOS(contenido []byte) (ArchivoCSV, error) {
-	return parsearCSV(contenido, 0)
+	return parsearCSV(contenido, 0, "", "")
 }
 
 // parsearCSV es la lectura común; maxFilas 0 = sin tope.
-func parsearCSV(contenido []byte, maxFilas int) (ArchivoCSV, error) {
+func parsearCSV(contenido []byte, maxFilas int, codifElegida, sepElegido string) (ArchivoCSV, error) {
 	texto, codif, err := decodificarTextoCSV(contenido)
 	if err != nil {
 		return ArchivoCSV{}, err
 	}
-	sep, err := detectarSeparador(texto)
-	if err != nil {
-		return ArchivoCSV{}, err
+	switch codifElegida {
+	case "", codif:
+	case CodificacionWindows1252:
+		texto, codif = decodificarWindows1252(bytes.TrimPrefix(contenido, bomUTF8)), CodificacionWindows1252
+	case CodificacionUTF8:
+		return ArchivoCSV{}, DatosInvalidos("El archivo no está en UTF-8. Elegí el formato de Windows.")
+	default:
+		return ArchivoCSV{}, DatosInvalidos("Elegí UTF-8 o el formato de Windows.")
+	}
+	var sep string
+	switch sepElegido {
+	case ",", ";":
+		sep = sepElegido
+	case "":
+		if sep, err = detectarSeparador(texto); err != nil {
+			return ArchivoCSV{}, err
+		}
+	default:
+		return ArchivoCSV{}, DatosInvalidos("Los datos se separan con coma o con punto y coma.")
 	}
 
 	r := csv.NewReader(strings.NewReader(texto))
@@ -361,6 +377,7 @@ type CategoriaExistente struct {
 type EstadoCatalogoImportacion struct {
 	Productos  []ProductoImportable
 	Codigos    map[string]int64
+	Packs      map[string]bool // códigos de Codigos que son de un pack: el artículo de ese código no es el producto suelto
 	Mapeos     map[string]int64
 	Categorias []CategoriaExistente
 }
@@ -375,6 +392,9 @@ type OpcionesImportacion struct {
 	// argentina; una fila sin referencia ni código de barras es el producto activo con ese nombre, y una con un código
 	// nuevo, el de ese nombre que no tiene código; dos filas sin código con el mismo nombre y distinto precio son error.
 	PorNombre bool
+	// Separador ("," o ";") y Codificacion (UTF-8 o Windows-1252) pisan lo detectado; vacíos = detectar.
+	Separador    string
+	Codificacion string
 }
 
 // FormatoImportacion informa el formato detectado y el mapeo aplicado.
@@ -406,6 +426,7 @@ type TotalesImportacion struct {
 // DetalleFilaImportacion describe el resultado de una fila del CSV.
 type DetalleFilaImportacion struct {
 	Fila               int
+	ProductoID         int64 // 0 en la vista previa de un alta y en lo que no entra
 	Resultado          ResultadoFila
 	Renumerado         bool
 	Advertencia        bool
@@ -421,6 +442,16 @@ type DetalleFilaImportacion struct {
 	PrecioCentavos     dinero.Centavos
 	CostoCentavos      dinero.Centavos
 	Mensaje            string
+}
+
+// AnalisisCSV es lo que se sabe de un archivo antes de elegir las columnas.
+type AnalisisCSV struct {
+	Codificacion  string
+	Separador     string
+	Columnas      []string
+	MapeoSugerido map[string]string
+	FilasTotal    int
+	Primeras      [][]string
 }
 
 // ResumenImportacion es la salida completa de previsualizar o importar.
@@ -445,6 +476,8 @@ type ActualizacionImportacion struct {
 	Fila       int
 	ProductoID int64
 	Precios    PreciosACambiar
+	// Barra es un código de barras nuevo para agregarle (nil = ninguno).
+	Barra *string
 }
 
 // PlanImportacion es el plan puro generado por PlanificarImportacion.
@@ -604,9 +637,22 @@ func detectarEquivalenciaGenerico(ref, barra, tipoCSV string, tieneColTipo bool,
 
 func mensajeGenericoDescartado(codOrig, genDest string) string {
 	if nom, ok := nombresGenericos[genDest]; ok {
-		return fmt.Sprintf("Descartado: %s → genérico %s (%s)", codOrig, genDest, nom)
+		return fmt.Sprintf("No se trae: lo cubre el genérico %s (%s)", nom, genDest)
 	}
-	return fmt.Sprintf("Descartado: %s → genérico %s", codOrig, genDest)
+	return fmt.Sprintf("No se trae: lo cubre el genérico %s", genDest)
+}
+
+// mensajeCodigoNuevo dice qué se hizo con un código que no se pudo conservar y, si chocaba, con qué (RF-49).
+func mensajeCodigoNuevo(refOrig, refFinal string) string {
+	switch {
+	case ValidarReferencia(refOrig) == nil:
+		return "Ese número ya era de otro producto. Código nuevo: " + refFinal
+	case soloDigitos(refOrig) && esGenerico(refOrig):
+		return "Chocaba con un genérico. Código nuevo: " + refFinal
+	case soloDigitos(refOrig) && esPLU(refOrig):
+		return "Chocaba con la balanza. Código nuevo: " + refFinal
+	}
+	return "Código nuevo: " + refFinal
 }
 
 func buscarCategoriaExistente(cats []CategoriaExistente, nombre string) (CategoriaExistente, bool) {
@@ -625,6 +671,11 @@ func buscarCategoriaExistente(cats []CategoriaExistente, nombre string) (Categor
 		return *primera, true
 	}
 	return CategoriaExistente{}, false
+}
+
+// claveSinReferencia es la clave de importacion_mapeo de una fila de un archivo sin columna de número.
+func claveSinReferencia(barra, nombre string) string {
+	return "sinref:" + barra + "|" + ClaveNombre(nombre)
 }
 
 // PlanificarImportacion aplica de forma pura todas las reglas del importador
@@ -673,6 +724,14 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		}
 	}
 
+	// Productos cuyo número lo puso el importador: en StarPOS ese número es de otro artículo.
+	renumeradoAntes := map[int64]bool{}
+	for clave, id := range estado.Mapeos {
+		if p, ok := prodPorID[id]; ok && p.Referencia != nil && *p.Referencia != clave {
+			renumeradoAntes[id] = true
+		}
+	}
+
 	prodPorNombre := map[string]ProductoImportable{}
 	vistosNombre := map[string]bool{}
 	if opts.PorNombre {
@@ -682,6 +741,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 	}
 
 	_, tieneColTipo := indices["tipo"]
+	_, tieneColRef := indices["referencia"]
 
 	// Pasada 1: detectar filas mal formadas y reservar referencias válidas del CSV.
 	type infoPasada1 struct {
@@ -702,6 +762,11 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		refEsValida bool
 	}
 	pasada1 := make([]infoPasada1, len(archivo.Filas))
+	// Productos que tienen su propia fila (por número o por importacion_mapeo): otra fila con su código no es ese producto.
+	conFilaPropia := map[int64]bool{}
+	// Código con el que se llegó a cada producto sin fila propia, y los que tienen más de uno: no se elige ninguna fila.
+	codigoDe := map[int64]string{}
+	conVariosCodigos := map[int64]bool{}
 	numColsEsperadas := len(archivo.Columnas)
 
 	for i, fila := range archivo.Filas {
@@ -740,6 +805,20 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		inf.refEsValida = ValidarReferencia(inf.refOrig) == nil
 		if inf.refEsValida {
 			refsUsadas[inf.refOrig] = true
+		}
+		if !inf.inactivo {
+			if p, ok := prodPorRef[inf.refOrig]; ok && !renumeradoAntes[p.ID] {
+				conFilaPropia[p.ID] = true
+			} else if id, ok := estado.Mapeos[inf.refOrig]; ok {
+				conFilaPropia[id] = true
+			} else if id, ok := estado.Mapeos[claveSinReferencia(inf.barraOrig, inf.nombre)]; ok && !opts.PorNombre && !tieneColRef {
+				conFilaPropia[id] = true
+			} else if id, ok := estado.Codigos[inf.barraOrig]; ok && !estado.Packs[inf.barraOrig] {
+				if otro, visto := codigoDe[id]; visto && otro != inf.barraOrig {
+					conVariosCodigos[id] = true
+				}
+				codigoDe[id] = inf.barraOrig
+			}
 		}
 		pasada1[i] = inf
 	}
@@ -854,11 +933,14 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		}
 
 		var advMsgs []string
+		avisoTipo := ""
 		tipoUpper := strings.ToUpper(inf.tipoCSV)
 		switch tipoUpper {
 		case "", "NORMAL":
-		case "PRECIO-LIBRE", "PRECIO_LIBRE", "BALANZA-PRECIO", "BALANZA_PRECIO":
-			advMsgs = append(advMsgs, fmt.Sprintf("Importado como NORMAL (era %s): revisar si es pesable o precio libre", inf.tipoCSV))
+		case "PRECIO-LIBRE", "PRECIO_LIBRE":
+			avisoTipo = "En StarPOS pedía el precio al vender: acá queda con precio fijo"
+		case "BALANZA-PRECIO", "BALANZA_PRECIO":
+			avisoTipo = "En StarPOS salía de la balanza: acá queda con precio fijo"
 		default:
 			tot.Errores++
 			detalle = append(detalle, DetalleFilaImportacion{
@@ -1092,11 +1174,20 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 
 		// Búsqueda de producto existente en la base (idempotencia).
 		var existente *ProductoImportable
+		numeroAjeno := false
+		variosCodigos := false
 		if inf.refEsValida {
 			if p, ok := prodPorRef[inf.refOrig]; ok {
-				existente = &p
+				// Una planilla propia sí puede traer el número que puso el POS: ahí decide el nombre.
+				mismo := opts.PorNombre && ClaveNombre(p.Nombre) == ClaveNombre(nombreVal)
+				if renumeradoAntes[p.ID] && !mismo {
+					numeroAjeno = true
+				} else {
+					existente = &p
+				}
 			}
-		} else {
+		}
+		if existente == nil {
 			if inf.refOrig != "" {
 				if pid, ok := estado.Mapeos[inf.refOrig]; ok {
 					if p, ok := prodPorID[pid]; ok {
@@ -1105,7 +1196,22 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 				}
 			}
 			if existente == nil && barraFinal != "" {
-				if pid, ok := estado.Codigos[barraFinal]; ok {
+				if pid, ok := estado.Codigos[barraFinal]; ok && !conFilaPropia[pid] && !estado.Packs[barraFinal] {
+					if conVariosCodigos[pid] {
+						variosCodigos = true
+					} else if p, ok := prodPorID[pid]; ok {
+						existente = &p
+					}
+				}
+			}
+		}
+
+		// Sin columna de referencia, lo que se renumera se reconoce al reimportar por su código y su nombre.
+		claveSinRef := ""
+		if !opts.PorNombre && !tieneColRef {
+			claveSinRef = claveSinReferencia(inf.barraOrig, nombreVal)
+			if existente == nil {
+				if pid, ok := estado.Mapeos[claveSinRef]; ok {
 					if p, ok := prodPorID[pid]; ok {
 						existente = &p
 					}
@@ -1134,6 +1240,10 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		if barraFinal != "" {
 			if pidCod, ok := estado.Codigos[barraFinal]; ok {
 				if existente == nil || pidCod != existente.ID {
+					msg := fmt.Sprintf("Duplicado: el código de barras %q ya pertenece a otro producto", barraFinal)
+					if variosCodigos {
+						msg = "Duplicado: en el POS, este código de barras y el de otra fila son del mismo producto"
+					}
 					tot.Duplicados++
 					detalle = append(detalle, DetalleFilaImportacion{
 						Fila:               fila.Numero,
@@ -1146,11 +1256,24 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 						Marca:              marcaVal,
 						PrecioCentavos:     precioCentavos,
 						CostoCentavos:      costoCentavos,
-						Mensaje:            fmt.Sprintf("Duplicado: el código de barras %q ya pertenece a otro producto", barraFinal),
+						Mensaje:            msg,
 					})
 					continue
 				}
 			}
+		}
+
+		// Un producto que en el POS ya no es común ya se revisó: no se avisa otra vez.
+		if avisoTipo != "" && (existente == nil || existente.Tipo == TipoNormal) {
+			advMsgs = append([]string{avisoTipo}, advMsgs...)
+		}
+		quedaEnCero := precioCentavos == 0
+		if existente != nil && !actualizarExistentes { // se saltea: queda el precio del POS
+			quedaEnCero = existente.PrecioVentaCentavos != nil && *existente.PrecioVentaCentavos == 0 ||
+				existente.PrecioKgCentavos != nil && *existente.PrecioKgCentavos == 0
+		}
+		if quedaEnCero && !inf.inactivo && (existente == nil || existente.Tipo != TipoPrecioLibre) {
+			advMsgs = append(advMsgs, "Está en $0: cargale el precio")
 		}
 
 		if inf.refOrig != "" {
@@ -1162,6 +1285,9 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 
 		// Producto existente en la base.
 		if existente != nil {
+			// StarPOS exporta «0.0» cuando no tiene el costo: un 0 es «no informado»
+			// y no pisa el costo cargado, como en las compras (ADR 0022).
+			tieneCosto = tieneCosto && costoCentavos > 0
 			refFinal := ""
 			if existente.Referencia != nil {
 				refFinal = *existente.Referencia
@@ -1184,6 +1310,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 					Resultado:          ResultadoOmitido,
 					Advertencia:        len(advMsgs) > 0,
 					ReferenciaOriginal: inf.refOrig,
+					ProductoID:         existente.ID,
 					ReferenciaFinal:    refFinal,
 					BarraOriginal:      inf.barraOrig,
 					BarraFinal:         barraFinal,
@@ -1198,7 +1325,15 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 				})
 				continue
 			}
+			// Código de barras nuevo (los de otro producto ya se descartaron arriba); solo los normales lo llevan.
+			var barraNueva *string
+			if _, cargado := estado.Codigos[barraFinal]; barraFinal != "" && !cargado && existente.Tipo == TipoNormal {
+				barraNueva = barraFinalPtr
+			}
 			if !actualizarExistentes {
+				if barraNueva != nil {
+					advMsgs = append(advMsgs, "Trae un código de barras nuevo que no se agregó: "+barraFinal)
+				}
 				tot.SinCambios++
 				if len(advMsgs) > 0 {
 					tot.Advertencias++
@@ -1212,6 +1347,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 					Resultado:          ResultadoOmitido,
 					Advertencia:        len(advMsgs) > 0,
 					ReferenciaOriginal: inf.refOrig,
+					ProductoID:         existente.ID,
 					ReferenciaFinal:    refFinal,
 					BarraOriginal:      inf.barraOrig,
 					BarraFinal:         barraFinal,
@@ -1263,7 +1399,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 				}
 			}
 
-			if cambio.CostoCentavos == nil && cambio.PrecioVentaCentavos == nil && cambio.PrecioKgCentavos == nil {
+			if cambio.CostoCentavos == nil && cambio.PrecioVentaCentavos == nil && cambio.PrecioKgCentavos == nil && barraNueva == nil {
 				tot.SinCambios++
 				if len(advMsgs) > 0 {
 					tot.Advertencias++
@@ -1277,6 +1413,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 					Resultado:          ResultadoOmitido,
 					Advertencia:        len(advMsgs) > 0,
 					ReferenciaOriginal: inf.refOrig,
+					ProductoID:         existente.ID,
 					ReferenciaFinal:    refFinal,
 					BarraOriginal:      inf.barraOrig,
 					BarraFinal:         barraFinal,
@@ -1300,16 +1437,22 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 				Fila:       fila.Numero,
 				ProductoID: existente.ID,
 				Precios:    cambio,
+				Barra:      barraNueva,
 			})
+			partesMsg := advMsgs
+			if barraNueva != nil {
+				partesMsg = append([]string{"se agregó el código de barras " + barraFinal}, advMsgs...)
+			}
 			msg := "Actualizado"
-			if len(advMsgs) > 0 {
-				msg += ": " + strings.Join(advMsgs, "; ")
+			if len(partesMsg) > 0 {
+				msg += ": " + strings.Join(partesMsg, "; ")
 			}
 			detalle = append(detalle, DetalleFilaImportacion{
 				Fila:               fila.Numero,
 				Resultado:          ResultadoActualizado,
 				Advertencia:        len(advMsgs) > 0,
 				ReferenciaOriginal: inf.refOrig,
+				ProductoID:         existente.ID,
 				ReferenciaFinal:    refFinal,
 				BarraOriginal:      inf.barraOrig,
 				BarraFinal:         barraFinal,
@@ -1328,11 +1471,16 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		// Alta nueva.
 		var refFinal string
 		var renumerado bool
-		if inf.refEsValida {
+		if inf.refEsValida && !numeroAjeno {
 			refFinal = inf.refOrig
 		} else {
 			refFinal = asignarNuevaRef()
 			renumerado = true
+		}
+		// Se informa «renumerado» solo si el archivo traía un código y cambió: el que venía sin código interno recibe
+		// uno, pero ningún código suyo cambió (RF-49).
+		cambioCodigo := renumerado && inf.refOrig != ""
+		if cambioCodigo {
 			tot.Renumerados++
 		}
 
@@ -1386,6 +1534,9 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			co := inf.refOrig
 			claveOrigen = &co
 		}
+		if renumerado && claveSinRef != "" && barraFinal == "" && !inf.inactivo {
+			claveOrigen = &claveSinRef
+		}
 
 		altas = append(altas, AltaImportacion{
 			Fila:            fila.Numero,
@@ -1401,12 +1552,8 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			tot.Advertencias++
 		}
 		var partesMsg []string
-		if renumerado {
-			orig := inf.refOrig
-			if orig == "" {
-				orig = "(sin referencia)"
-			}
-			partesMsg = append(partesMsg, fmt.Sprintf("Renumerado: %s → %s", orig, refFinal))
+		if cambioCodigo {
+			partesMsg = append(partesMsg, mensajeCodigoNuevo(inf.refOrig, refFinal))
 		}
 		partesMsg = append(partesMsg, advMsgs...)
 		msg := "Importado"
@@ -1417,7 +1564,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		detalle = append(detalle, DetalleFilaImportacion{
 			Fila:               fila.Numero,
 			Resultado:          ResultadoImportado,
-			Renumerado:         renumerado,
+			Renumerado:         cambioCodigo,
 			Advertencia:        len(advMsgs) > 0,
 			ReferenciaOriginal: inf.refOrig,
 			ReferenciaFinal:    refFinal,
@@ -1453,4 +1600,50 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		Altas:            altas,
 		Actualizaciones:  actualizaciones,
 	}, nil
+}
+
+// ParsearCSVStarPOSCon es ParsearCSVStarPOS con la codificación y el separador que eligió el Dueño (vacíos = detectar).
+func ParsearCSVStarPOSCon(contenido []byte, opts OpcionesImportacion) (ArchivoCSV, error) {
+	return parsearCSV(contenido, 0, opts.Codificacion, opts.Separador)
+}
+
+// nombresDeColumna son los encabezados que se reconocen para cada dato, del preferido al último.
+var nombresDeColumna = []struct {
+	campo   string
+	nombres []string
+}{
+	{"referencia", []string{"referencia", "ref", "codigo_interno"}},
+	{"barra", []string{"barra", "codigo_de_barras", "codigo_barra", "codigo_barras", "codigobarras", "cod_barra", "ean", "codigo"}},
+	{"nombre", []string{"nombre", "descripcion", "producto", "articulo", "detalle"}},
+	{"precio", []string{"precio", "precio_venta", "precio_de_venta", "pvp"}},
+	{"costo", []string{"costo", "precio_costo", "precio_de_costo"}},
+	{"iva", []string{"iva"}},
+	{"categoria_nombre", []string{"categoria_nombre", "categoria", "rubro"}},
+	{"marca_nombre", []string{"marca_nombre", "marca"}},
+	{"tipo", []string{"tipo"}},
+	{"activo", []string{"activo"}},
+}
+
+var sinAcentos = strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", " ", "_")
+
+// SugerirMapeo propone qué columna del archivo es cada dato (RF-49). El Dueño lo confirma: la importación nunca
+// lo usa sola.
+func SugerirMapeo(columnas []string) map[string]string {
+	porNombre := make(map[string]string, len(columnas))
+	for _, c := range columnas {
+		clave := sinAcentos.Replace(strings.ToLower(strings.TrimSpace(c)))
+		if _, ya := porNombre[clave]; !ya {
+			porNombre[clave] = c
+		}
+	}
+	mapeo := map[string]string{}
+	for _, d := range nombresDeColumna {
+		for _, n := range d.nombres {
+			if c, ok := porNombre[n]; ok {
+				mapeo[d.campo] = c
+				break
+			}
+		}
+	}
+	return mapeo
 }

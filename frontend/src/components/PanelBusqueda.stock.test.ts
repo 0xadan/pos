@@ -20,7 +20,7 @@ function estado(resultados: FilaBusqueda[], seleccion: number): EstadoBusquedaDa
 }
 
 const html = (e: EstadoBusquedaDatos, verStock: boolean) =>
-  render(PanelBusqueda, { props: { estado: e, onEscribir: () => {}, onElegir: () => {}, verStock, onAlternarStock: () => {} } }).body
+  render(PanelBusqueda, { props: { estado: e, onEscribir: () => {}, onElegir: () => {}, verStock, onAlternarStock: () => {}, onCerrar: () => {}, teclaStock: 'Alt+S' } }).body
 
 const CON = fila(1, 'Yerba Playadito 1 kg', { controlaStockEfectivo: true, stockMilesimas: 12000 })
 const SIN = fila(2, 'Yerba Taragüí 1 kg')
@@ -38,6 +38,10 @@ describe('PanelBusqueda: stock (RF-19)', () => {
     expect(h).toContain('aria-pressed="false"')
     expect(h).toContain('Alt+S')
     expect(h).not.toContain('insignia-stock')
+  })
+
+  it('ADR 0028: se puede cerrar con un botón', () => {
+    expect(html(estado([CON], 0), false)).toContain('data-testid="cerrar-busqueda"')
   })
 
   it('apretado: botón hundido e insignia «Stock 12 unidades» en el elegido', () => {

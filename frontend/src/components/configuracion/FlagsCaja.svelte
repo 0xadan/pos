@@ -1,19 +1,28 @@
 <script lang="ts">
-  // Llaves de la caja (features.json), en «Caja y teclas» bajo los atajos: agrupar escaneos, velocidad del lector,
-  // más usados y búsqueda. Mismo guardado con PIN de siempre (RN-21). T-DIS-10 (propuesta 0057); antes en «Opciones».
-  import { untrack } from 'svelte'
+  // «Más usados», «Búsqueda y lector» (lámina H-Caja-y-teclas) y «Aviso de retiro» (RF-20), a la derecha de las teclas. Mismo guardado con PIN de
+  // siempre (RN-21): el «Guardar» de la sección junta las teclas con esto.
+  import { tick, untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, parsearDiasMasVendidos } from '../../lib/configuracionVista'
+  import { MAX_IMPORTE_CENTAVOS, centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
+  import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
+  import Campo from '../base/Campo.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
   import type { GuardarSeccion, ParteGuardado } from './comun'
+  import AjusteLlave from './AjusteLlave.svelte'
   import AvisoReinicio from './AvisoReinicio.svelte'
-  import FilaAjuste from './FilaAjuste.svelte'
-  import Interruptor from './Interruptor.svelte'
   import Resultado from './Resultado.svelte'
 
-  // `guardar` ya no se usa: el botón de la sección («Guardar · PIN» arriba, en Atajos) guarda todo con un solo PIN (T-DIS-19).
-  let { flags }: { flags: Configuracion['flags']; guardar?: GuardarSeccion } = $props()
+  // `guardar` ya no se usa: el botón de la sección guarda todo con un solo PIN (T-DIS-19).
+  let { flags, duenoVerificado = false }: { flags: Configuracion['flags']; guardar?: GuardarSeccion; duenoVerificado?: boolean } = $props()
 
   const editables = $derived(new Set(flags.catalogo.filter((f) => f.editable).map((f) => f.clave)))
+
+  // RF-20: el servidor manda el monto solo al Dueño verificado; si deja de serlo se tapa ya, sin esperar la relectura.
+  const RETIRO = 'efectivo_aviso_retiro_centavos'
+  const veRetiro = $derived(duenoVerificado && editables.has(RETIRO))
+  const retiroGuardado = $derived(typeof flags.valores[RETIRO] === 'number' ? centavosAEntrada(flags.valores[RETIRO]) : '')
 
   function inicial() {
     const v = flags.valores
@@ -21,21 +30,56 @@
     const busq = (v.busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }) as { tolerante: boolean; dias_mas_vendidos: number }
     return {
       agrupar_escaneos: v.agrupar_escaneos as boolean,
+      mas_activo: v.mas_usados_activo !== false,
       cantidad: String(mas.cantidad),
       dias: String(mas.dias),
       busqueda_tolerante: busq.tolerante,
       busqueda_dias: String(busq.dias_mas_vendidos),
+      retiro: retiroGuardado,
     }
   }
 
   let b = $state(untrack(inicial))
+  let base = $state(untrack(inicial))
   let estado = $state('')
   let error = $state('')
-  // T-PC5-11 (RF-87, ConfigOpcionesBusquedaError): el error de rango va bajo su campo.
+  // T-PC5-11 (RF-87): el error de rango va bajo su campo.
   let errorBusqueda = $state('')
+  let errorRetiro = $state('')
 
-  function enteroDe(t: string): number | null {
-    return /^\d{1,6}$/.test(t.trim()) ? Number(t.trim()) : null
+  // El monto aparece, cambia o se va al releer con otro operador; lo que el Dueño estaba escribiendo se conserva.
+  $effect(() => {
+    const guardado = retiroGuardado
+    untrack(() => {
+      if (guardado === '' || b.retiro === base.retiro) b.retiro = guardado
+      base.retiro = guardado
+    })
+  })
+
+  // Lo guardado se suma a las opciones para no perder un valor raro.
+  const opciones = (base_: number[], actual: string, texto: (n: number) => string): { id: string; nombre: string }[] =>
+    [...new Set([...base_, Number(actual)])]
+      .filter(Number.isFinite)
+      .sort((x, y) => x - y)
+      .map((n) => ({ id: String(n), nombre: texto(n) }))
+  const cuantos = $derived(opciones([8, 12, 16, 24], b.cantidad, (n) => `${n} productos`))
+  const periodos = $derived(opciones([7, 15, 30, 90], b.dias, (n) => `Los últimos ${n} días`))
+
+  export function hayCambios(): boolean {
+    return JSON.stringify(b) !== JSON.stringify(base)
+  }
+
+  /** Lleva el foco al campo con error y deja su tarjeta entera a la vista, ya con el aviso de la sección puesto arriba. */
+  async function irAlCampo(id: string): Promise<void> {
+    await tick()
+    const campo = document.getElementById(id)
+    campo?.focus({ preventScroll: true })
+    campo?.closest('section')?.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  /** Lo que dice el aviso de la sección cuando `preparar` dio 'invalido': nombra el dato por el título de su tarjeta. */
+  export function revisar(): string {
+    return errorRetiro !== '' ? 'Revisá el monto de «Aviso de retiro».' : 'Revisá los días de «Búsqueda y lector».'
   }
 
   /** Valida y devuelve las claves a guardar (el botón de la sección las guarda junto con los atajos). */
@@ -43,78 +87,121 @@
     estado = ''
     error = ''
     errorBusqueda = ''
-    // La velocidad del lector pasó a Diagnóstico (lienzo 00f4).
-    const cantidad = enteroDe(b.cantidad)
-    const dias = enteroDe(b.dias)
-    if (cantidad === null || dias === null) {
-      error = 'Revisá los números.'
-      return 'invalido'
-    }
+    errorRetiro = ''
     const diasBusqueda = editables.has('busqueda') ? parsearDiasMasVendidos(b.busqueda_dias) : null
     if (editables.has('busqueda') && diasBusqueda === null) {
       errorBusqueda = MENSAJE_DIAS_MAS_VENDIDOS
+      void irAlCampo('flag-busqueda-dias')
+      return 'invalido'
+    }
+    // Vacío es lo mismo que 0: sin aviso.
+    const retiro = veRetiro ? parsearCentavos(sinComaFinal(b.retiro) || '0') : null
+    if (veRetiro && retiro === null) {
+      errorRetiro = `El máximo es ${formatearPantalla(MAX_IMPORTE_CENTAVOS)}.`
+      void irAlCampo('flag-aviso-retiro')
       return 'invalido'
     }
     return {
       nombre: 'flags',
       cambios: {
         agrupar_escaneos: b.agrupar_escaneos,
-        mas_usados: { cantidad, dias },
+        ...(editables.has('mas_usados_activo') ? { mas_usados_activo: b.mas_activo } : {}),
+        mas_usados: { cantidad: Number(b.cantidad), dias: Number(b.dias) },
         ...(diasBusqueda !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: diasBusqueda } } : {}),
+        ...(retiro !== null ? { [RETIRO]: retiro } : {}),
       },
     }
   }
 
-  /** Resultado del guardado compartido: con éxito, el formulario vuelve a los valores guardados. El «Guardado.» y los errores
-   * los muestra una sola vez el aviso de la sección (Atajos); acá solo queda el error de cada campo. */
+  /** Resultado del guardado compartido: con éxito, el formulario vuelve a los valores guardados. */
   export function terminar(e: string, _err: string): void {
     estado = ''
     error = ''
-    if (e !== '') b = inicial()
+    if (e !== '') {
+      b = inicial()
+      base = inicial()
+    }
   }
 </script>
 
-<section aria-label="Lector y búsqueda" class="flex shrink-0 flex-col overflow-hidden rounded-[0.75em] border border-borde bg-superficie leading-[normal]" data-testid="flags-caja">
-  <h3 class="m-0 border-b border-superficie-2 bg-suave px-[1.3846em] pt-[0.7692em] pb-[0.6154em] text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Lector y búsqueda</h3>
-  {#if flags.pendienteReinicio}<div class="p-[0.75em]"><AvisoReinicio /></div>{/if}
-  {#if error || estado}<div class="p-[0.75em]"><Resultado {estado} {error} /></div>{/if}
+<section aria-label="Lector y búsqueda" class="flex shrink-0 flex-col gap-3" data-testid="flags-caja">
+  {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
+  <Resultado {estado} {error} />
   {#if editables.has('mas_usados')}
-    <FilaAjuste titulo="Botones de lo más vendido" detalle="Los que aparecen en la caja para tocar rápido." testid="flag-mas_usados">
-      Mostrar los
-      <input id="flag-mas-cantidad" class="campo-gestion num h-[2.8235em] w-[4.2353em] text-right" inputmode="numeric" aria-label="Cuántos productos" value={b.cantidad} oninput={(ev) => (b.cantidad = ev.currentTarget.value)} data-clave="mas_usados" />
-      de los últimos
-      <input id="flag-mas-dias" class="campo-gestion num h-[2.8235em] w-[4.2353em] text-right" inputmode="numeric" aria-label="Días" value={b.dias} oninput={(ev) => (b.dias = ev.currentTarget.value)} data-clave="mas_usados" />
-      días
-    </FilaAjuste>
-  {/if}
-  {#if editables.has('busqueda')}
-    <FilaAjuste titulo="Al buscar, primero lo más vendido" detalle="Ordena los resultados por lo vendido en estos días." error={errorBusqueda || undefined} idError="flag-busqueda-dias-error" testid="flag-busqueda_dias">
-      <input
-        id="flag-busqueda-dias"
-        class="campo-gestion num h-[2.8235em] w-[4.2353em] text-right"
-        inputmode="numeric"
-        autocomplete="off"
-        aria-label="Días para ordenar la búsqueda"
-        value={b.busqueda_dias}
-        oninput={(ev) => {
-          b.busqueda_dias = ev.currentTarget.value
-          errorBusqueda = ''
-        }}
-        aria-invalid={errorBusqueda ? 'true' : undefined}
-        aria-describedby={errorBusqueda ? 'flag-busqueda-dias-error' : undefined}
-        data-clave="busqueda"
+    <Panel titulo="Más usados" class="shrink-0" testid="flag-mas_usados">
+      <AjusteLlave
+        titulo="Mostrar los más usados en la caja"
+        detalle="Botones con los productos que más se venden sin código."
+        prendida={b.mas_activo}
+        onCambiar={(v) => (b.mas_activo = v)}
+        deshabilitado={!editables.has('mas_usados_activo')}
+        testid="flag-mas_usados_activo"
       />
-      días
-    </FilaAjuste>
+      <div class="flex items-end gap-2">
+        <ListaElegir class="flex-1" rotulo="Cuántos" data-testid="flag-mas-cantidad" data-clave="mas_usados" bind:value={b.cantidad} opciones={cuantos} />
+        <ListaElegir class="flex-1" rotulo="Mirando las ventas de" data-testid="flag-mas-dias" data-clave="mas_usados" bind:value={b.dias} opciones={periodos} />
+      </div>
+      <p class="m-0 text-detalle text-tinta-suave">Se eligen solos al abrir el turno, entre lo que se vende sin código. Se aplica al reiniciar el programa.</p>
+    </Panel>
   {/if}
-  {#if editables.has('agrupar_escaneos')}
-    <FilaAjuste titulo="Juntar escaneos repetidos" detalle="Si pasás dos veces el mismo producto, suma 2 en la misma línea." ultima={!editables.has('busqueda')} testid="flag-agrupar_escaneos">
-      <Interruptor bind:checked={b.agrupar_escaneos} etiqueta="Juntar escaneos repetidos" />
-    </FilaAjuste>
+  {#if editables.has('agrupar_escaneos') || editables.has('busqueda')}
+    <Panel titulo="Búsqueda y lector" class="shrink-0">
+      {#if editables.has('agrupar_escaneos')}
+        <AjusteLlave
+          titulo="Juntar escaneos repetidos"
+          detalle="Dos veces el mismo código suma cantidad en un solo renglón."
+          prendida={b.agrupar_escaneos}
+          onCambiar={(v) => (b.agrupar_escaneos = v)}
+          testid="flag-agrupar_escaneos"
+        />
+      {/if}
+      {#if editables.has('busqueda')}
+        <AjusteLlave
+          titulo="Búsqueda tolerante"
+          detalle="Encuentra aunque haya un error de tipeo y usa los sinónimos."
+          prendida={b.busqueda_tolerante}
+          onCambiar={(v) => (b.busqueda_tolerante = v)}
+          testid="flag-busqueda"
+        />
+        <div data-testid="flag-busqueda_dias">
+          <Campo
+            class="w-47.5"
+            rotulo="Ordenar por lo más vendido en"
+            unidad="días"
+            id="flag-busqueda-dias"
+            inputmode="numeric"
+            data-clave="busqueda"
+            value={b.busqueda_dias}
+            error={errorBusqueda || null}
+            oninput={(ev) => {
+              b.busqueda_dias = ev.currentTarget.value
+              errorBusqueda = ''
+            }}
+          />
+        </div>
+      {/if}
+      <p class="m-0 text-detalle text-tinta-suave">El lector se prueba y se ajusta en Diagnóstico.</p>
+    </Panel>
   {/if}
-  {#if editables.has('busqueda')}
-    <FilaAjuste titulo="Encontrar aunque esté mal escrito" detalle="Por ejemplo, «yerva» encuentra «Yerba»." ultima testid="flag-busqueda">
-      <Interruptor bind:checked={b.busqueda_tolerante} etiqueta="Encontrar aunque esté mal escrito" />
-    </FilaAjuste>
+  {#if veRetiro}
+    <Panel titulo="Aviso de retiro" class="shrink-0" testid="flag-efectivo_aviso_retiro_centavos">
+      <Campo
+        class="w-62.5"
+        rotulo="Avisarme cuando en el cajón haya"
+        unidad="$"
+        id="flag-aviso-retiro"
+        inputmode="decimal"
+        importe
+        data-clave={RETIRO}
+        value={formatearEntrada(b.retiro).replace('$', '')}
+        error={errorRetiro || null}
+        oninput={(ev) => {
+          b.retiro = entradaDesdeTexto(ev.currentTarget.value)
+          ev.currentTarget.value = formatearEntrada(b.retiro).replace('$', '')
+          errorRetiro = ''
+        }}
+      />
+      <p class="m-0 text-detalle text-tinta-suave">0 = no avisar. Cuenta también el fondo fijo. Solo lo ves vos, cuando entraste con tu PIN.</p>
+    </Panel>
   {/if}
 </section>

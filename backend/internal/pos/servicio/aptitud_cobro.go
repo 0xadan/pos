@@ -39,6 +39,8 @@ type AptitudCobro struct {
 	// T-PC3-09 (RF-11, CP-09): CUIT con más margen frente al tope anual ("" = ninguno) y nivel de cada CUIT apto.
 	CuitSugerido     string
 	TopesMonotributo []NivelTopeCuit
+	// PointAMano son las cuentas con un Point de este ticket pasado a manual: cobran la tarjeta a mano aunque sean «solo Point».
+	PointAMano []int64
 }
 
 var descripcionesCondicion = map[int]string{
@@ -115,6 +117,11 @@ func (s *Servicio) AptitudCobro(ctx context.Context) (AptitudCobro, error) {
 			}
 			res.Condiciones = append(res.Condiciones, CondicionIVAInfo{ID: id, Descripcion: d})
 		}
+		intentos, err := s.intentosDe(ctx, q, v.ID)
+		if err != nil {
+			return err
+		}
+		res.PointAMano = cuentasPointAMano(intentos)
 		res.ReceptorPrecargado, err = s.precargarReceptor(ctx, q, v)
 		return err
 	})

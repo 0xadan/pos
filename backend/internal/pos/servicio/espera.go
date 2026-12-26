@@ -4,7 +4,9 @@ import (
 	"context"
 
 	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 )
 
 // ResultadoPausa devuelve el ticket enviado a espera y la cantidad actual de
@@ -168,4 +170,64 @@ func (s *Servicio) RetomarTicketEnEspera(ctx context.Context, ventaID int64) (Re
 		return ResultadoRetoma{}, err
 	}
 	return out, nil
+}
+
+// DescartarTicketEnEspera cancela un ticket Pausada del dispositivo sin retomarlo (RF-02, 7.4). Queda
+// auditado como una cancelación, sin PIN (RN-21). Con un cobro abierto o un pago no se descarta.
+func (s *Servicio) DescartarTicketEnEspera(ctx context.Context, ventaID int64, motivo string) error {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return err
+	}
+	texto, err := dominio.MotivoDescarte(motivo)
+	if err != nil {
+		return err
+	}
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
+			return err
+		}
+		v, err := s.repo.LeerPorID(ctx, tx, disp.ID, ventaID)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return dominio.ErrNoExiste
+		}
+		intentos, err := s.intentosDe(ctx, tx, v.ID)
+		if err != nil {
+			return err
+		}
+		if hayAbierto(intentos) {
+			return dominio.ErrCobroEnCurso
+		}
+		if hayAprobado(intentos) {
+			return dominio.ErrCobroParcial
+		}
+		if i, r, ok := pagoSinCerrar(intentos); ok {
+			return errPagoSinCerrarDe(r, i)
+		}
+		if err := v.Descartar(texto, s.ahora()); err != nil {
+			return err
+		}
+		if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaPausada); err != nil {
+			return err
+		}
+		entID := v.ID
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     operador.ID(ctx, v.UsuarioID),
+			DispositivoID: disp.ID,
+			Accion:        AccionTicketCancelado,
+			Entidad:       entidadVenta,
+			EntidadID:     &entID,
+			Detalle: detalleTicketCancelado{
+				VentaID:            v.ID,
+				NumeroTicket:       v.NumeroTicket,
+				Motivo:             texto,
+				TotalFinalCentavos: v.TotalFinalCentavos,
+				EnEspera:           true,
+			},
+		})
+		return err
+	})
 }

@@ -1,31 +1,41 @@
 <script lang="ts">
-  // Consultar ventas (Alt+T; RF-33, RF-47, RF-55, RN-08, RN-15, RN-21, RN-22, HU-17, CP-41) como el lienzo Ventas
-  // (T-DIS-04 carril D): 1240×592 sin pie; buscador único «Número o importe» (un entero busca por número Y por
-  // importe: dos consultas a GET /api/ventas que se unen), píldoras Hoy / Ayer / Esta semana con «Otro rango»,
-  // tabla Nº / Hora / Medio / Total / Factura y panel de la venta con Reimprimir, Devolver productos y Anular venta.
-  // La devolución es una ventana propia (ModalDevolucion) que vuelve acá con volver(); Enter llega por confirmar().
-  // Se conservan la entrega de la factura, el reintento y el acceso a Facturación pendiente. P reimprime la venta de
-  // la fila con foco o la elegida. Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
+  // «Ventas» (Alt+T; RF-33, RF-44, RF-47, RF-55, RN-08, RN-15, RN-21, RN-22, HU-17, CP-41) como el lienzo C-Ventas:
+  // buscador «Número o importe» (un entero busca por número Y por importe: dos consultas que se unen), período,
+  // medio y cliente; la tabla, la venta elegida con sus facturas y al pie reimprimir, mandar el ticket por WhatsApp y
+  // «Deshacer esta venta…», que pregunta qué pasó y abre la devolución o la anulación (ModalDevolucion, que vuelve
+  // acá con volver(); Enter llega por confirmar()). Alt+P reimprime la venta de la fila con foco o la elegida. Modo
+  // MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
   import { onDestroy, onMount, tick } from 'svelte'
+  import { crearClienteClientesApi } from '../lib/clientesApi'
+  import { crearClienteConfiguracion } from '../lib/configuracionApi'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteComprobantes, type ComprobanteVenta } from '../lib/comprobantesApi'
   import { AVISO_DEVOLUCION_REPETIDA, crearClienteDevoluciones, type DetalleVenta, type ResultadoDevolucion, type VentaResumen } from '../lib/devolucionesApi'
   import { formatearPantalla } from '../lib/dinero'
-  import { mediosConSaldo } from '../lib/devolucionForm'
+  import { puedeRefacturar } from '../lib/facturaDeNuevo'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
   import { resultadoCargaFacturas, resumenNotasCredito, type EstadoFacturas } from '../lib/notaCredito'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { interpretarBusqueda, unirVentas } from '../lib/ventasLista'
+  import { periodoElegido, rangoDe, type Periodo, type PeriodoRapido } from '../lib/periodo'
+  import { interpretarBusqueda, numeroComprobante, unirVentas } from '../lib/ventasLista'
+  import { mostrarEnVisor } from '../lib/visorFactura'
+  import { urlWhatsAppTicket } from '../lib/whatsapp'
   import { crearVigencia } from '../lib/vigencia'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { idDeEvento } from '../teclado/mapa'
+  import Boton from './base/Boton.svelte'
+  import Buscador from './base/Buscador.svelte'
+  import Campo from './base/Campo.svelte'
+  import ListaElegir from './base/ListaElegir.svelte'
+  import Ventana from './base/Ventana.svelte'
   import ComprobantesVenta from './ComprobantesVenta.svelte'
   import PanelVenta from './consultar/PanelVenta.svelte'
   import TablaVentas from './consultar/TablaVentas.svelte'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import PildorasPeriodo from './marco/PildorasPeriodo.svelte'
+  import VentanaFacturaDeNuevo from './consultar/VentanaFacturaDeNuevo.svelte'
+  import VentanaNotaCreditoVenta from './consultar/VentanaNotaCreditoVenta.svelte'
+  import VentanaDeshacer, { type OpcionDeshacer } from './consultar/VentanaDeshacer.svelte'
   import ModalDevolucion from './ModalDevolucion.svelte'
 
   let {
@@ -51,6 +61,19 @@
 
   let dialogo: HTMLDivElement | undefined = $state()
   let campoBuscar: HTMLInputElement | undefined = $state()
+
+  type Medio = '' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'
+  let medio = $state<Medio>('')
+  let clienteFiltro = $state('')
+  let clientes = $state<{ id: number; nombre: string }[]>([])
+  let comercio = ''
+  let pideTelefono = $state(false)
+  let campoTelefono: HTMLInputElement | undefined = $state()
+  let deshaciendo = $state(false)
+  let opcionDeshacer = $state<OpcionDeshacer>('devolver')
+  let pidiendoQR = $state(false)
+  // svelte-ignore state_referenced_locally
+  let periodo = $state<Periodo>(ventaInicial ? periodoElegido(ventaInicial.dia, ventaInicial.dia, hoy) : 'hoy')
 
   // svelte-ignore state_referenced_locally
   let desde = $state(ventaInicial?.dia ?? hoy)
@@ -79,12 +102,32 @@
   let avisoDevolucion = $state<string | null>(null)
 
   // Ventana de devolución (null = cerrada).
-  let devolucion = $state<{ anular: boolean; nc: { medio: string; comprobanteId: number; montoCentavos: number } | null } | null>(null)
+  let devolucion = $state<{ anular: boolean } | null>(null)
   let devolucionRef: { confirmar(): void; volver(): boolean } | undefined = $state()
 
+  let corrigiendo = $state(false)
+  let refacturando = $state(false)
+  let refacturaRef: ReturnType<typeof VentanaFacturaDeNuevo> | undefined = $state()
+  let correccionRef: { confirmar(): void } | undefined = $state()
+  const facturasConSaldo = $derived(
+    comprobantes.filter((c) => c.tipoCbte === 11 && (c.estado === 'FacturadaCAE' || c.estado === 'ConNCParcial') && (c.saldoCentavos ?? 0) > 0),
+  )
+  // Si un cobro de la cuenta ya usó el saldo de la «C», el backend responde que no queda nada.
+  const conDevoluciones = $derived(detalle !== null && detalle.devoluciones.length > 0)
+  const refacturable = $derived(detalle !== null && puedeRefacturar({ estado: detalle.venta.estado, conDevoluciones }, comprobantes))
   const puedeDevolver = $derived(detalle !== null && detalle.venta.estado !== 'Anulada' && detalle.remanenteCentavos > 0)
   const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
-  const ocupado = $derived(enviando || pidiendoFactura || registrandoEntrega)
+  const ocupado = $derived(enviando || pidiendoFactura || registrandoEntrega || pidiendoQR)
+  const urlTicket = $derived(
+    detalle === null
+      ? null
+      : urlWhatsAppTicket(telefono, {
+          comercio,
+          numeroTicket: detalle.venta.numeroTicket,
+          items: detalle.itemsDevolvibles.map((it) => ({ descripcion: it.descripcion, importeCentavos: it.valorTotalCentavos })),
+          totalCentavos: detalle.venta.totalFinalCentavos,
+        }),
+  )
 
   interface SnapshotEstado {
     filtro: string
@@ -158,17 +201,22 @@
       return null
     }
     const periodoOk = periodoCompleto(desde, hasta)
+    const filtros = {
+      ...(medio !== '' ? { medio } : {}),
+      ...(clienteFiltro !== '' ? { clienteId: Number(clienteFiltro) } : {}),
+      limite: TOPE,
+    }
     if (b.tipo === 'vacia') {
       if (!periodoOk) {
         error = 'Completá las dos fechas.'
         return []
       }
-      return devolucionesApi.listarVentas({ desde, hasta, limite: TOPE })
+      return devolucionesApi.listarVentas({ desde, hasta, ...filtros })
     }
     const [porNumero, porImporte] = await Promise.all([
-      b.numero !== null ? devolucionesApi.listarVentas({ numeroTicket: b.numero, limite: TOPE }) : Promise.resolve([]),
+      b.numero !== null ? devolucionesApi.listarVentas({ numeroTicket: b.numero, ...filtros }) : Promise.resolve([]),
       b.totalCentavos !== null && periodoOk
-        ? devolucionesApi.listarVentas({ desde, hasta, totalCentavos: b.totalCentavos, limite: TOPE })
+        ? devolucionesApi.listarVentas({ desde, hasta, totalCentavos: b.totalCentavos, ...filtros })
         : Promise.resolve([]),
     ])
     return unirVentas(porNumero, porImporte)
@@ -280,6 +328,7 @@
     telefono = ''
     errorFacturas = false
     detalle = null
+    pideTelefono = false
     cargandoDetalle = true
     limpiarMensajes()
     try {
@@ -297,19 +346,79 @@
     }
   }
 
-  function abrirDevolucion(anular: boolean, nc: { medio: string; comprobanteId: number; montoCentavos: number } | null = null): void {
-    if (!detalle || !puedeDevolver || ocupado) return
-    limpiarMensajes()
-    devolucion = { anular, nc }
+  function cambiarPeriodo(p: Periodo): void {
+    if (p === 'otro') return
+    const r = rangoDe(p as PeriodoRapido, hoy)
+    desde = r.desde
+    hasta = r.hasta
+    void cargarLista()
   }
 
-  // «Hacer nota de crédito» en una factura: abre la devolución con esa factura elegida para su medio.
-  function hacerNotaCredito(cid: number): void {
+  function abrirDeshacer(): void {
+    if (!detalle || !puedeDevolver || ocupado) return
+    limpiarMensajes()
+    opcionDeshacer = 'devolver'
+    deshaciendo = true
+  }
+
+  async function cerrarDeshacer(): Promise<void> {
+    deshaciendo = false
+    await tick()
+    dialogo?.querySelector<HTMLElement>(`[data-venta-id="${ventaSeleccionadaId}"]`)?.focus()
+  }
+
+  async function alCorregir(montoCentavos: number): Promise<void> {
+    if (!detalle) return
+    const ventaId = detalle.venta.id
+    corrigiendo = false
+    await tick()
+    dialogo?.querySelector<HTMLElement>(`[data-venta-id="${ventaId}"]`)?.focus()
+    mensajeExito = `Nota de crédito pedida por ${formatearPantalla(montoCentavos)}.`
+    await cargarComprobantes(ventaId)
+    recargarFacturasEnUnRato(ventaId, true)
+  }
+
+  async function alRefacturar(montoCentavos: number): Promise<void> {
+    if (!detalle) return
+    const ventaId = detalle.venta.id
+    refacturando = false
+    await tick()
+    dialogo?.querySelector<HTMLElement>(`[data-venta-id="${ventaId}"]`)?.focus()
+    mensajeExito = montoCentavos > 0 ? `Factura pedida por ${formatearPantalla(montoCentavos)}.` : 'La factura ya estaba pedida.'
+    await cargarComprobantes(ventaId)
+    recargarFacturasEnUnRato(ventaId, true)
+  }
+
+  function seguirDeshacer(): void {
+    deshaciendo = false
+    if (opcionDeshacer === 'corregir') {
+      corrigiendo = facturasConSaldo.length > 0
+      return
+    }
+    devolucion = { anular: opcionDeshacer === 'anular' }
+  }
+
+  async function pedirTelefono(): Promise<void> {
+    pideTelefono = true
+    await tick()
+    campoTelefono?.focus()
+  }
+
+  // RF-55: la entrega digital se anota solo si el visor del cliente confirmó que la mostró.
+  async function mostrarQR(cid: number): Promise<void> {
     const c = comprobantes.find((x) => x.id === cid)
-    if (!c || !detalle) return
-    if (c.medio === null) return abrirDevolucion(false)
-    const disp = mediosConSaldo(detalle.mediosRemanentes).find((m) => m.medio === c.medio)?.disponible ?? 0
-    abrirDevolucion(false, { medio: c.medio, comprobanteId: c.id, montoCentavos: Math.min(c.saldoCentavos ?? 0, disp) })
+    if (!c || c.urlQr === null || c.numero === null || ocupado) return
+    pidiendoQR = true
+    limpiarMensajes()
+    const visto = await mostrarEnVisor({ urlQr: c.urlQr, titulo: `Factura C ${numeroComprobante(c.puntoVenta, c.numero)}`, montoCentavos: c.montoCentavos })
+    pidiendoQR = false
+    if (!visto) {
+      audio.error()
+      error = 'No hay un visor del cliente abierto. Abrilo o imprimí la factura.'
+      return
+    }
+    mensajeExito = 'El QR de la factura está en la pantalla del cliente.'
+    await registrarEntrega(cid, 'DIGITAL')
   }
 
   async function cerrarDevolucion(): Promise<void> {
@@ -347,14 +456,33 @@
 
   /** Esc o Alt+V: con la devolución abierta, vuelve a Ventas (la caja no cierra el modal). */
   export function volver(): boolean {
+    if (refacturando) {
+      refacturando = false
+      return true
+    }
+    if (corrigiendo) {
+      corrigiendo = false
+      return true
+    }
+    if (deshaciendo) {
+      void cerrarDeshacer()
+      return true
+    }
     if (devolucion === null) return false
     return devolucionRef?.volver() ?? true
   }
 
   export async function confirmar(): Promise<void> {
     if (devolucion !== null) return devolucionRef?.confirmar()
+    if (corrigiendo) return correccionRef?.confirmar()
+    if (refacturando) return refacturaRef?.confirmar()
     if (enviando) return
     const activo = document.activeElement
+    if (deshaciendo) {
+      if (activo instanceof HTMLButtonElement) activo.click()
+      else seguirDeshacer()
+      return
+    }
     if (activo === campoBuscar || (activo instanceof HTMLElement && activo.dataset.periodo !== undefined)) {
       await buscar()
       return
@@ -372,6 +500,14 @@
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     campoBuscar?.focus()
+    void crearClienteClientesApi(api)
+      .listar({ incluirBajas: true })
+      .then((l) => (clientes = l.map((c) => ({ id: c.id, nombre: c.nombre }))))
+      .catch(() => {})
+    void crearClienteConfiguracion(api)
+      .obtener()
+      .then((c) => (comercio = String(c.comercio.valores.nombre_fantasia ?? '')))
+      .catch(() => {})
     void cargarLista().then(() => {
       // La venta pedida que no aparece (otro día o inexistente) deja Alt+T sin elegir, sin error.
       if (ventaInicial && ventas.some((v) => v.id === ventaInicial.ventaId)) void seleccionarVenta(ventaInicial.ventaId)
@@ -384,36 +520,35 @@
 </script>
 
 {#snippet facturas()}
+  {#if pideTelefono}
+    <Campo
+      bind:elemento={campoTelefono}
+      rotulo="Teléfono"
+      type="tel"
+      maxlength={30}
+      autocomplete="off"
+      ayuda="Con el número, tocá otra vez «Mandar por WhatsApp»."
+      value={telefono}
+      oninput={(ev) => {
+        const v = (ev.currentTarget as HTMLInputElement).value
+        if (guardaRafaga.restaurarSi(ev, (s) => v === s.telefono)) return
+        telefono = v
+      }}
+    />
+  {/if}
   {#if comprobantes.length > 0 || errorFacturas}
-    <div class="mt-[0.75em] flex flex-col gap-[0.5em]">
-      <div>
-        <label class="etiqueta-campo" for="factura-telefono">Teléfono</label>
-        <input
-          id="factura-telefono"
-          value={telefono}
-          oninput={(ev) => {
-            const v = (ev.currentTarget as HTMLInputElement).value
-            if (guardaRafaga.restaurarSi(ev, (s) => v === s.telefono)) return
-            telefono = v
-          }}
-          class="h-[3em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[0.75em]"
-          type="tel"
-          maxlength="30"
-          autocomplete="off"
-        />
-      </div>
-      <ComprobantesVenta
-        {comprobantes}
-        errorCarga={errorFacturas}
-        alReintentar={() => detalle && void cargarComprobantes(detalle.venta.id)}
-        {telefono}
-        ocupado={ocupado}
-        alImprimir={(cid) => void imprimirFactura(cid)}
-        alWhatsApp={(cid) => void registrarEntrega(cid, 'DIGITAL')}
-        alRechazar={(cid) => void registrarEntrega(cid, 'RECHAZADO')}
-        alHacerNotaCredito={puedeDevolver ? hacerNotaCredito : undefined}
-      />
-    </div>
+    <ComprobantesVenta
+      {comprobantes}
+      errorCarga={errorFacturas}
+      alReintentar={() => detalle && void cargarComprobantes(detalle.venta.id)}
+      {telefono}
+      {ocupado}
+      alImprimir={(cid) => void imprimirFactura(cid)}
+      alWhatsApp={(cid) => void registrarEntrega(cid, 'DIGITAL')}
+      alRechazar={(cid) => void registrarEntrega(cid, 'RECHAZADO')}
+      alMostrarQR={(cid) => void mostrarQR(cid)}
+      alPedirTelefono={() => void pedirTelefono()}
+    />
   {/if}
 {/snippet}
 
@@ -425,7 +560,6 @@
     {estadoFacturas}
     {devolucionesApi}
     anular={devolucion.anular}
-    ncInicial={devolucion.nc}
     onReintentarFacturas={() => detalle && void cargarComprobantes(detalle.venta.id)}
     onRecargarFacturas={() => detalle && void cargarComprobantes(detalle.venta.id)}
     onEnviandoChange={(v) => {
@@ -435,85 +569,149 @@
     onListo={(res) => void alDevolver(res)}
     onVolver={() => void cerrarDevolucion()}
   />
+{:else if corrigiendo && detalle !== null}
+  <VentanaNotaCreditoVenta
+    bind:this={correccionRef}
+    ventaId={detalle.venta.id}
+    numeroTicket={detalle.venta.numeroTicket}
+    {conDevoluciones}
+    facturas={facturasConSaldo}
+    onListo={(m) => void alCorregir(m)}
+    onVolver={() => (corrigiendo = false)}
+  />
+{:else if refacturando && detalle !== null}
+  <VentanaFacturaDeNuevo
+    bind:this={refacturaRef}
+    ventaId={detalle.venta.id}
+    numeroTicket={detalle.venta.numeroTicket}
+    onListo={(m) => void alRefacturar(m)}
+    onVolver={() => (refacturando = false)}
+  />
+{:else if deshaciendo && detalle !== null}
+  <VentanaDeshacer conFactura={facturasConSaldo.length > 0} {detalle} {hoy} bind:elegida={opcionDeshacer} onSeguir={seguirDeshacer} onVolver={() => void cerrarDeshacer()} />
 {:else}
-  <MarcoModal
+  <Ventana
     bind:dialogo
-    titulo="Consultar ventas"
+    titulo="Ventas"
     idTitulo="titulo-consultar-ventas"
     {onCerrar}
     cerrarDeshabilitado={enviando}
-    tamano="h-[37em] max-w-[77.5em]"
+    tamano="max-h-180 min-h-136 max-w-372"
     testid="modal-consultar-ventas"
-    claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
+    claseCuerpo="flex flex-col gap-3 px-4 py-3.5"
+    alinearPie="libre"
     onkeydown={alTeclearModal}
   >
-    <div class="flex shrink-0 flex-wrap items-center gap-[0.5em]">
-      <input
-        id="ventas-buscar"
-        bind:this={campoBuscar}
-        aria-label="Buscar venta"
-        placeholder="Número o importe"
-        value={filtro}
-        oninput={(ev) => {
-          const v = (ev.currentTarget as HTMLInputElement).value
-          if (guardaRafaga.restaurarSi(ev, (s) => v === s.filtro)) return
-          filtro = v
-          error = null
-          if (v.trim() === '') void cargarLista()
-        }}
-        class="num h-[3em] w-[13em] min-w-0 shrink-0 rounded-[0.625em] border border-borde-fuerte bg-white px-[1em] text-[1.0625em] text-tinta"
-        type="text"
-        inputmode="decimal"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <PildorasPeriodo id="ventas" bind:desde bind:hasta onCambio={() => void cargarLista()} />
-      <a
-        class="ml-auto flex h-[3em] min-h-[44px] shrink-0 items-center px-[0.25em] font-bold text-marca underline hover:text-marca-oscuro"
-        href="#/facturacion-pendiente"
-        tabindex="-1"
-        aria-disabled={enviando}
-        onclick={(ev) => {
-          if (enviando) ev.preventDefault()
-        }}
-        data-testid="ir-facturacion-pendiente">Facturación pendiente</a
-      >
-    </div>
-
     {#if error}
-      <p class="shrink-0 rounded-[0.75em] bg-error-fondo px-[1em] py-[0.5em] font-semibold text-error-texto" role="alert">{error}</p>
+      <p class="m-0 shrink-0 rounded-control border border-error-borde bg-error-fondo px-2.5 py-2 text-control font-semibold" role="alert">{error}</p>
     {/if}
     {#if resumenNC}
-      <p data-testid="resumen-nc" class="shrink-0 rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.5em] font-semibold text-exito-texto" role="status">{resumenNC}</p>
+      <p data-testid="resumen-nc" class="m-0 shrink-0 rounded-control border border-listo-borde bg-listo-fondo px-2.5 py-2 text-control font-semibold" role="status">{resumenNC}</p>
     {/if}
     {#if avisoDevolucion}
-      <p data-testid="aviso-devolucion" class="shrink-0 rounded-[0.75em] bg-aviso-fondo px-[1em] py-[0.5em] font-semibold text-aviso-texto" role="status">{avisoDevolucion}</p>
+      <p data-testid="aviso-devolucion" class="m-0 shrink-0 rounded-control border border-atencion-borde bg-atencion-fondo px-2.5 py-2 text-control font-semibold" role="status">{avisoDevolucion}</p>
     {/if}
     {#if mensajeExito}
-      <p class="shrink-0 rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.5em] font-semibold text-exito-texto" role="status">{mensajeExito}</p>
+      <p class="m-0 shrink-0 rounded-control border border-listo-borde bg-listo-fondo px-2.5 py-2 text-control font-semibold" role="status">{mensajeExito}</p>
     {/if}
 
-    <div class="flex min-h-0 flex-1 gap-[1em]">
-      <TablaVentas
-        {ventas}
-        cargando={cargandoLista}
-        seleccionadaId={ventaSeleccionadaId}
-        tope={TOPE}
-        {hoy}
-        onElegir={(id) => void seleccionarVenta(id)}
-      />
-      <PanelVenta
-        {detalle}
-        cargando={cargandoDetalle}
-        {comprobantes}
-        {puedeDevolver}
-        {ocupado}
-        onReimprimir={() => detalle && reimprimirDesdeBoton(detalle.venta.id)}
-        onDevolver={() => abrirDevolucion(false)}
-        onAnular={() => abrirDevolucion(true)}
-        {facturas}
-        resumen={ventas.find((v) => v.id === ventaSeleccionadaId) ?? null}
-      />
+    <div class="flex min-h-0 flex-1 gap-4">
+      <div class="flex min-w-0 flex-1 flex-col gap-2.5">
+        <div class="flex items-start gap-2">
+          <Buscador
+            etiqueta="Buscar venta"
+            placeholder="Número o importe"
+            class="min-w-0 flex-1"
+            bind:elemento={campoBuscar}
+            value={filtro}
+            inputmode="decimal"
+            oninput={(ev) => {
+              const v = (ev.currentTarget as HTMLInputElement).value
+              if (guardaRafaga.restaurarSi(ev, (s) => v === s.filtro)) return
+              filtro = v
+              error = null
+              if (v.trim() === '') void cargarLista()
+            }}
+          />
+          <ListaElegir
+            etiqueta="Período"
+            data-periodo=""
+            data-testid="ventas-periodo"
+            class="w-32 shrink-0"
+            bind:value={periodo}
+            onchange={cambiarPeriodo}
+            opciones={[
+              { id: 'hoy', nombre: 'Hoy' },
+              { id: 'ayer', nombre: 'Ayer' },
+              { id: 'semana', nombre: 'Esta semana' },
+              { id: 'otro', nombre: 'Otro rango' },
+            ]}
+          />
+        </div>
+        {#if periodo === 'otro'}
+          <div class="flex gap-2">
+            <Campo rotulo="Desde" id="ventas-desde" type="date" data-periodo="" bind:value={desde} onchange={() => void cargarLista()} />
+            <Campo rotulo="Hasta" id="ventas-hasta" type="date" data-periodo="" bind:value={hasta} onchange={() => void cargarLista()} />
+          </div>
+        {/if}
+        <div class="flex gap-1.5">
+          <ListaElegir
+            etiqueta="Medio de pago"
+            class="w-38.5 [&_select]:h-7.5 [&_select]:text-control [&_select]:font-semibold"
+            bind:value={medio}
+            onchange={() => void cargarLista()}
+            opciones={[
+              { id: '', nombre: 'Cualquier medio' },
+              { id: 'efectivo', nombre: 'Efectivo' },
+              { id: 'transferencia', nombre: 'Transferencia' },
+              { id: 'qr', nombre: 'QR' },
+              { id: 'tarjeta', nombre: 'Tarjeta' },
+              { id: 'fiado', nombre: 'Fiado' },
+            ]}
+          />
+          <ListaElegir
+            etiqueta="Cliente"
+            class="w-40 [&_select]:h-7.5 [&_select]:text-control [&_select]:font-semibold"
+            bind:value={clienteFiltro}
+            onchange={() => void cargarLista()}
+            opciones={[{ id: '', nombre: 'Cualquier cliente' }, ...clientes.map((c) => ({ id: String(c.id), nombre: c.nombre }))]}
+          />
+        </div>
+        <TablaVentas
+          {ventas}
+          cargando={cargandoLista}
+          seleccionadaId={ventaSeleccionadaId}
+          tope={TOPE}
+          {hoy}
+          onElegir={(id) => void seleccionarVenta(id)}
+        />
+      </div>
+      <PanelVenta {detalle} cargando={cargandoDetalle} {hoy} {facturas} resumen={ventas.find((v) => v.id === ventaSeleccionadaId) ?? null} />
     </div>
-  </MarcoModal>
+
+    {#snippet pie()}
+      <Boton sinFoco icono="impresora" data-testid="btn-reimprimir" disabled={!detalle || ocupado} onclick={() => detalle && reimprimirDesdeBoton(detalle.venta.id)}>
+        Reimprimir el ticket
+      </Boton>
+      {#if urlTicket !== null && !ocupado}
+        <Boton sinFoco data-testid="btn-whatsapp-ticket" href={urlTicket} target="_blank">Mandar el ticket por WhatsApp</Boton>
+      {:else}
+        <Boton sinFoco data-testid="btn-whatsapp-ticket" disabled={!detalle || ocupado} onclick={() => void pedirTelefono()}>Mandar el ticket por WhatsApp</Boton>
+      {/if}
+      <span class="flex-1"></span>
+      {#if refacturable}
+        <Boton
+          sinFoco
+          data-testid="btn-facturar-de-nuevo"
+          disabled={ocupado}
+          onclick={() => {
+            limpiarMensajes()
+            refacturando = true
+          }}>Facturar de nuevo…</Boton
+        >
+      {/if}
+      <Boton variante="peligro" sinFoco data-testid="btn-deshacer-venta" disabled={ocupado || !puedeDevolver} onclick={abrirDeshacer}>Deshacer esta venta…</Boton>
+      <Boton variante="principal" sinFoco data-testid="btn-cerrar-ventas" disabled={enviando} onclick={onCerrar}>Cerrar</Boton>
+    {/snippet}
+  </Ventana>
 {/if}

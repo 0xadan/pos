@@ -65,6 +65,8 @@ type Conflicto struct {
 	ProductoID int64
 	OfertaID   int64
 	Titulo     string
+	Desde      time.Time
+	Hasta      time.Time
 }
 
 // Aviso es una fila de OFERTA_AVISO (RF-84): uno por oferta y venta.
@@ -117,12 +119,15 @@ type Servicio struct {
 	margenPB dinero.PuntosBasicos
 	ventas   Ventas
 	combos   dominio.ConfigCombos
+	redactor Redactor
 	comercio string
-	pubRepo  RepositorioPublicacion
-	fotos    FotosProductos
-	cola     colaCartel
-	disenos  RepositorioDisenos
-	multiplo dinero.Centavos
+	// datosLocal da nombre y dirección para el mensaje de WhatsApp.
+	datosLocal func() (string, string)
+	pubRepo    RepositorioPublicacion
+	fotos      FotosProductos
+	cola       colaCartel
+	disenos    RepositorioDisenos
+	multiplo   dinero.Centavos
 }
 
 // Nuevo arma el servicio. margenMinimoPB es el margen por defecto de las ofertas

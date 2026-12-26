@@ -34,6 +34,11 @@ export interface Inconsistencia {
   tipo: string
   cuit: string
   fecha: string
+  /** Momento exacto, cuenta y medio del cobro (T-NUE-49); vacíos si la fila no los trae. */
+  fechaHora?: string
+  cuentaNombre?: string
+  medio?: string
+  nombrePagador?: string
   detalle: string
   montoCentavos: number
   montoComprobanteCentavos: number | null
@@ -86,6 +91,27 @@ export interface ConsultaCuenta {
   estadoConsulta: string
 }
 
+/** Fila de N10 «por medio de pago»: TRANSFERENCIA, QR, TARJETA_POINT, TARJETA_MANUAL y a veces OTRO. */
+export interface MedioMes {
+  medio: string
+  cobros: number
+  cobradoCentavos: number
+  facturadoCentavos: number
+}
+
+/** Un cobro de cuenta anulado en el mes cuya plata Mercado Pago había confirmado (ADR 0126). */
+export interface CobroAnulado {
+  pagoId: number
+  clienteId: number
+  clienteNombre: string
+  cuit: string
+  cuentaNombre: string
+  medio: string
+  montoCentavos: number
+  cobroFechaHora: string
+  anuladoFechaHora: string
+}
+
 export interface Conciliacion {
   mes: string
   cuit: string
@@ -96,6 +122,8 @@ export interface Conciliacion {
   notasCredito: NotaCreditoMes[]
   devoluciones: DevolucionMes[]
   ultimaConsultaCuentas: ConsultaCuenta[]
+  medios: MedioMes[]
+  cobrosAnulados: CobroAnulado[]
 }
 
 type J = Record<string, unknown>
@@ -141,6 +169,10 @@ export function parsearConciliacion(json: unknown): Conciliacion {
       tipo: txt(i.tipo),
       cuit: txt(i.cuit),
       fecha: txt(i.fecha),
+      ...(typeof i.fecha_hora === 'string' ? { fechaHora: i.fecha_hora } : {}),
+      ...(typeof i.cuenta_nombre === 'string' ? { cuentaNombre: i.cuenta_nombre } : {}),
+      ...(typeof i.medio === 'string' ? { medio: i.medio } : {}),
+      ...(typeof i.nombre_pagador === 'string' && i.nombre_pagador !== '' ? { nombrePagador: i.nombre_pagador } : {}),
       detalle: txt(i.detalle),
       montoCentavos: num(i.monto_centavos),
       montoComprobanteCentavos: numONull(i.monto_comprobante_centavos),
@@ -184,6 +216,23 @@ export function parsearConciliacion(json: unknown): Conciliacion {
         notaCreditoEstado: e === 'con_cae' || e === 'en_tramite' || e === 'trabada' ? e : null,
       }
     }),
+    medios: lista(j.medios).map((m) => ({
+      medio: txt(m.medio),
+      cobros: num(m.cobros),
+      cobradoCentavos: num(m.cobrado_centavos),
+      facturadoCentavos: num(m.facturado_centavos),
+    })),
+    cobrosAnulados: lista(j.cobros_anulados).map((a) => ({
+      pagoId: num(a.pago_id),
+      clienteId: num(a.cliente_id),
+      clienteNombre: txt(a.cliente_nombre),
+      cuit: txt(a.cuit),
+      cuentaNombre: txt(a.cuenta_nombre),
+      medio: txt(a.medio),
+      montoCentavos: num(a.monto_centavos),
+      cobroFechaHora: txt(a.cobro_fecha_hora),
+      anuladoFechaHora: txt(a.anulado_fecha_hora),
+    })),
     ultimaConsultaCuentas: lista(j.ultima_consulta_cuentas).map((c) => ({
       cuentaId: num(c.cuenta_id),
       cuit: txt(c.cuit),

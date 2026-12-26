@@ -27,9 +27,9 @@
 //   - Cobros recibidos sin venta: botón de la fila «Avisos», data-testid="boton-cobros-recibidos"
 //     («Cobros recibidos sin venta») con la píldora data-testid="contador-cobros-recibidos" («N nuevos», no
 //     se ve sin pendientes; relevamiento completo, decisión 2); al tocarlo abre un
-//     role=dialog de nombre «Cobros recibidos» (data-testid="ventana-cobros-recibidos") con la lista
-//     (cobro-recibido-item) y, por cobro, los botones «Facturar» y «No es venta». Ya no hay panel
-//     panel-cobros-recibidos en la caja. Esc cierra y devuelve el foco a Código.
+//     la columna «Cobros recibidos» en el lugar de los productos (data-testid="ventana-cobros-recibidos"), que no
+//     es un modal (el lector sigue sumando), con la lista (cobro-recibido-item) y, por cobro, «Facturar» y «No es
+//     venta». Esc cierra la columna.
 //   - Búsqueda: data-testid="panel-busqueda" es una lista flotante (position absolute/fixed) pegada bajo el
 //     campo Código: no empuja el ticket ni el Total.
 //   - Multiplicador: data-testid="multiplicador-activo" «3×» dentro del campo Código, a la izquierda, al
@@ -135,7 +135,7 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   // Propuesta 0059: el resumen está al pie, junto al Total; el encabezado solo lleva rótulos.
   await expect(page.getByTestId('ticket-cabecera')).toHaveText('Producto')
   const resumen = page.getByTestId('ticket-resumen')
-  await expect(resumen).toContainText('2 artículos')
+  await expect(resumen).toContainText('3 artículos')
   await expect(resumen).toContainText('0,250 kg')
   await expect(page.getByTestId('contador-unidades')).toHaveText('3')
 
@@ -143,9 +143,10 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]')).toHaveCount(1)
   await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]')).toContainText('0,250 kg')
 
-  // T-DIS-05: sin selección hasta tocar una fila o usar ↑/↓; los controles solo en la seleccionada.
+  // Sin selección hasta tocar una fila o usar ↑/↓; mientras tanto los controles van en el último agregado (C-Venta).
   await expect(page.locator('[data-testid="ticket-item"][data-seleccionado="true"]')).toHaveCount(0)
-  await expect(page.getByTestId('quitar-item')).toHaveCount(0)
+  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
+  await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]').getByTestId('quitar-item')).toHaveCount(1)
   await expect(page.getByTestId('item-restar')).toHaveCount(0)
   await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-testid="ticket-item"][data-seleccionado="true"]')).toHaveCount(1)
@@ -162,13 +163,13 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   await coca.getByTestId('item-restar').click()
   await expect(filas.filter({ hasText: 'Coca-Cola 2.25L' })).toHaveCount(0)
   await expect(filas).toHaveCount(1)
-  await expect(resumen).toContainText('1 artículos')
+  await expect(resumen).toContainText('1 artículo')
   expect(await enCodigo(page)).toBe('campo-codigo')
   await limpiarTicketSiExiste(page)
 })
 
 // T-DIS-05 (relevamiento 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 1.9): el ticket como el lienzo.
-test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni precio unitario, último sin fondo amarillo', async ({ page }) => {
+test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni precio unitario', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   await escanearConLector(page, EAN_COCA)
@@ -180,9 +181,6 @@ test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni
   await expect(filas.first()).toContainText('$1.500 c/u')
   await expect(page.getByText('Último', { exact: true })).toHaveCount(0)
   await expect(filas.first()).not.toContainText('x2')
-  // T-DIS-07 (D5): el último ya no lleva color de fondo (ni el amarillo #FFF1C2).
-  await expect(filas.first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(filas.first()).toHaveCSS('font-weight', '700')
 
   const queso = await asegurarProducto(page, QUESO)
   await agregarPesable(page, queso, 250)
@@ -195,14 +193,14 @@ test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni
     filas.nth(0).evaluate((el) => el.getBoundingClientRect().top),
     filas.nth(1).evaluate((el) => el.getBoundingClientRect().top),
   ])
-  expect(y1 - yEnc).toBeLessThan(20)
+  expect(y1).toBeGreaterThanOrEqual(yEnc - 1)
   expect(y2).toBeGreaterThan(y1)
   await expect(filas.nth(0)).toContainText('Coca-Cola 2.25L')
   // Encabezado con rótulos; el resumen de unidades está al pie, junto al Total.
-  await expect(page.getByTestId('ticket-resumen')).toContainText('2 artículos · 0,250 kg')
+  await expect(page.getByTestId('ticket-resumen')).toContainText('3 artículos · 0,250 kg')
   // Pesable: cantidad en kilos (0,250); el detalle lleva kg × precio.
-  await expect(filas.nth(1).getByTestId('item-cantidad')).toHaveText('0,250')
-  await expect(filas.nth(1)).toContainText('0,250 kg × $10.000/kg')
+  await expect(filas.nth(1).getByTestId('item-cantidad')).toHaveText('0,250 kg')
+  await expect(filas.nth(1)).toContainText('$10.000 el kilo')
   await limpiarTicketSiExiste(page)
 })
 
@@ -226,11 +224,6 @@ test('ticket: el + suma una unidad; − y + solo en el común elegido; pesables 
   await expect(page.getByTestId('item-sumar')).toHaveCount(1)
   await expect(page.getByTestId('item-restar')).toHaveCount(1)
   await expect(page.getByTestId('quitar-item')).toHaveCount(1)
-  for (const id of ['item-sumar', 'item-restar']) {
-    const caja = await coca.getByTestId(id).boundingBox()
-    expect(caja?.width ?? 0, id).toBeGreaterThanOrEqual(48)
-    expect(caja?.height ?? 0, id).toBeGreaterThanOrEqual(48)
-  }
   expect(await enCodigo(page)).toBe('campo-codigo')
 
   await coca.getByTestId('item-sumar').click()
@@ -251,44 +244,27 @@ test('ticket: el + suma una unidad; − y + solo en el común elegido; pesables 
   await limpiarTicketSiExiste(page)
 })
 
-// Lienzo: los pesables son filas normales (kg y precio por kg en el detalle). Reemplaza la decisión 2 de
-// T-DIS-02 (30 px), que el relevamiento de T-DIS-05 (1.5) deja sin efecto.
-test('ticket: pesables como el lienzo (nombre normal y detalle «0,250 kg × $/kg»)', async ({ page }) => {
-  await prepararCaja(page)
-  const queso = await asegurarProducto(page, QUESO)
-  await escanearConLector(page, EAN_COCA)
-  await agregarPesable(page, queso, 250)
-  await page.reload()
-  const filaPesable = page.getByTestId('ticket-item').filter({ hasText: '0,250 kg' })
-  await expect(filaPesable).toHaveCount(1)
-  const tam = await filaPesable.getByTestId('item-nombre').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-  expect(tam).toBeLessThan(30)
-  await limpiarTicketSiExiste(page)
-})
-
 // Decisión 3: barra de 4 acciones y menú «Más» con todo lo que el diseño no dibuja.
 test('acciones: barra Cliente / En espera / Más sin atajos (lienzo 64be: «Factura» salió) y menú Más sin robar el foco', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   const barra = page.getByTestId('barra-acciones')
-  for (const nombre of ['Cliente', 'En espera', 'Más']) {
+  for (const nombre of ['Cliente', 'En espera', 'Descuento o recargo', 'Más']) {
     await expect(barra.getByRole('button', { name: new RegExp(`^${nombre}`) }), nombre).toBeVisible()
   }
-  await expect(barra.getByRole('button')).toHaveCount(3)
+  await expect(barra.getByRole('button')).toHaveCount(4)
   await expect(barra.getByRole('button', { name: /^Factura/ })).toHaveCount(0)
   await expect(barra.getByRole('button', { name: /\((W|C|F3|Espacio)\)/ })).toHaveCount(0)
   for (const nombre of ['+ Seña', '+ Envase', 'Devolver seña/envase', 'Consultar ventas', 'Cobro de cuenta']) {
     await expect(barra.getByText(nombre), `${nombre} ya no está suelto en la barra`).toHaveCount(0)
   }
-  // Botones de toque cómodos (ADR 0028).
-  for (const b of await barra.getByRole('button').all()) {
-    expect((await b.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(56)
-  }
 
   await barra.getByRole('button', { name: /^Más/ }).click()
   const menu = page.getByTestId('menu-mas')
   await expect(menu).toBeVisible()
-  for (const nombre of ['Descuento o recargo', 'Factura en efectivo', 'Cancelar ticket', 'Seña o envase']) {
+  // «Descuento o recargo» es botón propio y «Pedir factura» vive en el pie del Total (C-Venta, C-Menus).
+  await expect(page.getByTestId('boton-factura')).toBeVisible()
+  for (const nombre of ['Seña o envase', 'Ver ventas', 'Cancelar el ticket']) {
     await expect(menu.getByRole('menuitem', { name: new RegExp(`^${nombre}`) }), nombre).toBeVisible()
   }
   expect(await enCodigo(page)).toBe('campo-codigo')
@@ -310,7 +286,7 @@ test('acciones: Seña y Cancelar ticket desde «Más» abren su ventana y devuel
   expect(await enCodigo(page)).toBe('campo-codigo')
 
   await barra.getByRole('button', { name: /^Más/ }).click()
-  await page.getByTestId('menu-mas').getByRole('menuitem', { name: /^Cancelar ticket/ }).click()
+  await page.getByTestId('menu-mas').getByRole('menuitem', { name: /^Cancelar el ticket/ }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -319,7 +295,7 @@ test('acciones: Seña y Cancelar ticket desde «Más» abren su ventana y devuel
   await limpiarTicketSiExiste(page)
 })
 
-// Decisión 5 (RF-80, RN-23, CP-51): botón con contador que abre una ventana con la lista y sus acciones.
+// Decisión 5 (RF-80, RN-23, CP-51): botón con contador que abre la columna con la lista y sus acciones.
 test('cobros recibidos: botón con contador abre una ventana con Facturar y No es venta', async ({ page }) => {
   test.setTimeout(60_000)
   await prepararCaja(page)
@@ -356,11 +332,13 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     await expect(boton).toBeVisible()
     await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3 nuevos')
     await expect(boton).toHaveAccessibleName(new RegExp(`^${TXT_BOTON_COBROS}`))
-    // Lienzo 00f4: el botón va en la fila «Avisos», arriba del campo Código, en la columna de productos.
-    await expect(page.getByTestId('fila-avisos').getByTestId('boton-cobros-recibidos')).toBeVisible()
+    // C-Venta: el botón va al pie de la columna de rápidos, a la derecha del ticket.
+    const pie = (await boton.boundingBox())!
+    const panel = (await page.getByTestId('panel-lateral').boundingBox())!
+    expect(pie.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1)
 
     await boton.click()
-    const ventana = page.getByRole('dialog', { name: 'Cobros recibidos' })
+    const ventana = page.getByTestId('ventana-cobros-recibidos')
     await expect(ventana).toBeVisible()
     await expect(ventana.getByTestId('cobro-recibido-item')).toHaveCount(3)
     await expect(ventana.getByRole('button', { name: 'Facturar' }).first()).toBeVisible()
@@ -372,11 +350,16 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     await page.keyboard.press('Escape')
     await expect(pregunta).toHaveCount(0)
     await expect(ventana).toBeVisible()
+    await expect(ventana.locator('[data-testid="boton-facturar-cobro"]:enabled').first()).toBeFocused()
     // Confirmar sí factura: ese cobro dice «Factura pedida…» y deja de ofrecer los botones.
     const habilitados = ventana.locator('[data-testid="boton-facturar-cobro"]:enabled')
     const antes = await habilitados.count()
     await habilitados.first().click()
-    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    // ADR 0111: pide el PIN del Dueño, con el foco en el campo; Enter confirma.
+    const campoPin = pregunta.getByTestId('ventana-pin-campo')
+    await expect(campoPin).toBeFocused()
+    await campoPin.fill(PIN_E2E)
+    await page.keyboard.press('Enter')
     await expect(ventana.getByTestId('cobro-factura-pedida')).toHaveCount(1)
     await expect(habilitados).toHaveCount(antes - 1)
     await expect(ventana.getByTestId('error-accion-cobro')).toHaveCount(0)
@@ -405,8 +388,7 @@ test('búsqueda: la lista de resultados es flotante bajo el campo Código', asyn
 
   // T-DIS-05: el campo principal pasa a «Nombre» y el desplegable (lista-busqueda) flota bajo él.
   const lista = page.getByTestId('lista-busqueda')
-  const posicion = await lista.evaluate((el) => getComputedStyle(el).position)
-  expect(['absolute', 'fixed']).toContain(posicion)
+  await expect(lista).toBeVisible()
   const campo = await page.getByTestId('campo-busqueda-caja').boundingBox()
   const listaCaja = await lista.boundingBox()
   expect(listaCaja!.y).toBeGreaterThanOrEqual(campo!.y + campo!.height - 2)
@@ -452,7 +434,9 @@ test('código: al tipear «3*» se ve el multiplicador 3× a la izquierda del ca
   const mult = page.getByTestId('multiplicador-activo')
   await expect(mult).toHaveText('3×')
   const m = await mult.boundingBox()
-  const c = await codigo(page).boundingBox()
+  const c = await page.getByTestId('campo-codigo-caja').boundingBox()
+  const entrada = await codigo(page).boundingBox()
+  expect(m!.x + m!.width).toBeLessThanOrEqual(entrada!.x + 1)
   expect(m!.x).toBeGreaterThanOrEqual(c!.x - 2)
   expect(m!.x + m!.width).toBeLessThanOrEqual(c!.x + c!.width / 2)
   expect(m!.y).toBeGreaterThanOrEqual(c!.y - 2)

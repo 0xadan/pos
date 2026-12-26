@@ -1,57 +1,58 @@
 <script lang="ts">
-  // Aumento masivo de precios (RF-13, RF-40, HU-06): filtros combinables (Y),
-  // % o $, vista previa obligatoria (antes/después, aviso de packs) y aplicar
-  // con la huella de esa vista. Si los precios cambiaron en el medio, el
-  // backend responde 409 y hay que volver a mirar la vista previa. El cálculo
-  // y el redondeo los hace el backend. Plan T-PC1-20, tanda C. T-DIS-06 carril A (bocetos ProductosAumento y
-  // ProductosAumentoConfirmar; LEEME-1 §8): página «Aumento masivo» con miga, «Aplicar aumento» primaria en la
-  // cabecera, tipo en un segmentado, vista previa en tabla y confirmación en un modal (no confirm()).
+  // Aumentar precios (P-Aumento, P-Aumento-confirmar; RF-13, RF-40, HU-06): a la izquierda qué productos y cuánto
+  // (porcentaje o importe), a la derecha cómo quedan. La vista previa es obligatoria y se aplica con su huella: si los
+  // precios cambiaron en el medio, el backend responde 409 y hay que volver a mirarla. El cálculo y el redondeo (al más
+  // cercano) los hace el backend.
+  import { onMount } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
+  import { crearClienteConfiguracion } from '../../lib/configuracionApi'
+  import { api } from '../../stores/sesion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { formatearFilaAumento, validarAumento, type PedidoAumento, type TipoAumento } from '../../lib/aumento'
-  import type { Categoria, ClienteProductos, Rubro, VistaAumento } from '../../lib/productosApi'
+  import { formatearPantalla } from '../../lib/dinero'
+  import { type Categoria, type ClienteProductos, type Rubro, type VistaAumento } from '../../lib/productosApi'
+  import { crearClienteFichaProducto } from '../../lib/fichaProductoApi'
   import type { Proveedor } from '../../lib/proveedores'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import Desplegable from '../gestion/Desplegable.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
-  import { teclaModal } from '../configuracion/foco'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import Segmentado from '../marco/Segmentado.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Casilla from '../base/Casilla.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     productosApi: ClienteProductos
     rubros: Rubro[]
     categorias: Categoria[]
     proveedores: Proveedor[]
-    alVolver: () => void
-    /** La cola de etiquetas cambió (contador «Etiquetas · N»). */
+    /** La cola de etiquetas cambió (contador de etiquetas). */
     alCambiarEtiquetas?: () => void
   }
-  let { productosApi, rubros, categorias, proveedores, alVolver, alCambiarEtiquetas }: Props = $props()
+  let { productosApi, rubros, categorias, proveedores, alCambiarEtiquetas }: Props = $props()
 
   const TIPOS: readonly { id: TipoAumento; nombre: string }[] = [
-    { id: 'PORCENTAJE', nombre: 'Porcentaje (%)' },
-    { id: 'IMPORTE', nombre: 'Importe fijo ($)' },
-  ]
-  // Producto / Antes / Después (lienzo 00f4, ProdAumento): un grupo de precio es una sola fila.
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_8.125em_8.125em]'
-  const ENCABEZADOS = [
-    { texto: 'Producto' },
-    { texto: 'Antes', alinear: 'derecha' as const },
-    { texto: 'Después', alinear: 'derecha' as const },
+    { id: 'PORCENTAJE', nombre: 'Porcentaje' },
+    { id: 'IMPORTE', nombre: 'Importe fijo' },
   ]
 
   let categoriaTxt = $state('')
   let rubroTxt = $state('')
   let marca = $state('')
+  let redondeoTxt = $state('')
+  let aumentarCosto = $state(false)
+  let marcas = $state<string[]>([])
+  let redondeos = $state<number[]>([0, 1000, 5000, 10_000])
+  let configurado = $state<number | null>(null)
   let proveedorTxt = $state('')
   const categoriaId = $derived(numeroDe(categoriaTxt))
   const rubroId = $derived(numeroDe(rubroTxt))
   const proveedorId = $derived(numeroDe(proveedorTxt))
+  const categoriasDelRubro = $derived(rubroId === null ? categorias : categorias.filter((c) => c.rubroId === rubroId))
   let confirmando = $state(false)
+  let cambiaronEnElMedio = $state(false)
   let tipo = $state<TipoAumento>('PORCENTAJE')
   let valor = $state('')
 
@@ -63,42 +64,65 @@
   let trabajando = $state(false)
 
   // Cualquier cambio en filtros, tipo o valor invalida la vista previa.
-  const claveActual = $derived(JSON.stringify([categoriaId, rubroId, marca.trim(), proveedorId, tipo, valor.trim()]))
+  const claveActual = $derived(JSON.stringify([categoriaId, rubroId, marca.trim(), proveedorId, tipo, valor.trim(), redondeoTxt, aumentarCosto]))
   const vistaVigente = $derived(vista !== null && pedidoVista !== null && claveVista === claveActual)
-  const filasCrudas = $derived(vista === null ? [] : vista.filas.map((f) => ({ id: f.productoId, clave: `${f.productoId}-${f.campo}`, grupo: f.grupoPrecioNombre ?? null, ...formatearFilaAumento(f) })))
-  /** Las filas de un mismo grupo se juntan en una: «Grupo X» con «3 productos: A, B y C» y el antes/después del grupo. */
+
+  /** Cambio en porcentaje con un decimal, con enteros: «+7,6 %». */
+  function cambio(antes: number, despues: number): string {
+    if (antes <= 0) return '—'
+    const d = despues - antes
+    const x = Math.floor((Math.abs(d) * 1000 * 2 + antes) / (antes * 2))
+    if (x === 0) return '0 %'
+    return `${d < 0 ? '−' : '+'}${String(x / 10).replace('.', ',')} %`
+  }
+
+  /** «el pack ×6 mantiene su precio» y, si se aumenta el costo, «costo $X → $Y». */
+  function detalleDeAumento(f: VistaAumento['filas'][number]): string {
+    const partes: string[] = []
+    if (f.packUnidades != null) partes.push(`el pack ×${f.packUnidades} mantiene su precio`)
+    if (f.costoAntesCentavos !== undefined && f.costoDespuesCentavos !== undefined && f.costoAntesCentavos !== f.costoDespuesCentavos)
+      partes.push(`costo ${formatearPantalla(f.costoAntesCentavos)} → ${formatearPantalla(f.costoDespuesCentavos)}`)
+    return partes.join(' · ')
+  }
+
+  /** Las filas de un mismo grupo se juntan en una: el nombre del grupo y «grupo · 3 productos». */
   const filas = $derived.by(() => {
-    const salida: { clave: string; titulo: string; detalle: string | null; antes: string; despues: string; esGrupo: boolean }[] = []
+    const salida: { clave: string; titulo: string; detalle: string; nombres: string[]; antes: string; despues: string; cambio: string }[] = []
     const vistos = new SvelteMap<string, number>()
-    for (const f of filasCrudas) {
-      if (f.grupo === null) {
-        salida.push({ clave: f.clave, titulo: f.nombre, detalle: f.campo === 'Precio' ? null : f.campo, antes: f.antes, despues: f.despues, esGrupo: false })
+    for (const f of vista?.filas ?? []) {
+      const t = formatearFilaAumento(f)
+      const grupo = f.grupoPrecioNombre ?? null
+      if (grupo === null) {
+        salida.push({ clave: `${f.productoId}-${f.campo}`, titulo: t.nombre, detalle: [f.campo === 'PRECIO' ? '' : t.campo, detalleDeAumento(f)].filter(Boolean).join(' · '), nombres: [], antes: t.antes, despues: t.despues, cambio: cambio(f.antesCentavos, f.despuesCentavos) })
         continue
       }
-      const i = vistos.get(f.grupo)
+      const i = vistos.get(grupo)
       if (i === undefined) {
-        vistos.set(f.grupo, salida.length)
-        salida.push({ clave: `g-${f.grupo}`, titulo: `Grupo ${f.grupo}`, detalle: f.nombre, antes: f.antes, despues: f.despues, esGrupo: true })
-      } else {
-        salida[i].detalle = `${salida[i].detalle ?? ''}\u0000${f.nombre}`
-      }
+        vistos.set(grupo, salida.length)
+        salida.push({ clave: `g-${grupo}`, titulo: grupo, detalle: detalleDeAumento(f), nombres: [t.nombre], antes: t.antes, despues: t.despues, cambio: cambio(f.antesCentavos, f.despuesCentavos) })
+      } else salida[i].nombres.push(t.nombre)
     }
-    return salida.map((g) => {
-      if (!g.esGrupo || g.detalle === null) return g
-      const nombres = g.detalle.split('\u0000')
-      const lista = nombres.length <= 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
-      return { ...g, detalle: `${nombres.length === 1 ? '1 producto' : `${nombres.length} productos`}: ${lista}` }
-    })
+    return salida.map((g) => (g.nombres.length === 0 ? g : { ...g, detalle: [`grupo · ${g.nombres.length === 1 ? '1 producto' : `${g.nombres.length} productos`}`, g.detalle].filter(Boolean).join(' · ') }))
   })
-  const gruposCambian = $derived(filas.filter((f) => f.esGrupo).length)
-  const sueltosCambian = $derived(filas.length - gruposCambian)
   const productosCambian = $derived(vista?.filas.length ?? 0)
-
-  // El modal toma el foco al abrirse: así Esc lo cierra (MarcoModal no enfoca solo).
-  let dialogo = $state<HTMLDivElement>()
-  $effect(() => {
-    dialogo?.focus()
-  })
+  const textoProductos = $derived(productosCambian === 1 ? '1 producto' : `${productosCambian} productos`)
+  /** «de Gaseosas y aguas de Distribuidora Sur», según los filtros. */
+  const textoFiltros = $derived(
+    [
+      categorias.find((c) => c.id === categoriaId)?.nombre ?? rubros.find((r) => r.id === rubroId)?.nombre,
+      marca.trim() === '' ? undefined : marca.trim(),
+      proveedores.find((p) => p.id === proveedorId)?.nombre,
+    ]
+      .filter((x) => x !== undefined)
+      .map((x) => `de ${x}`)
+      .join(' '),
+  )
+  const baja = $derived(pedidoVista !== null && (pedidoVista.tipo === 'PORCENTAJE' ? pedidoVista.valorPb : pedidoVista.valorCentavos) < 0)
+  const cuanto = $derived(
+    pedidoVista === null ? '' : pedidoVista.tipo === 'PORCENTAJE' ? `${String(Math.abs(pedidoVista.valorPb) / 100).replace('.', ',')} %` : formatearPantalla(Math.abs(pedidoVista.valorCentavos)),
+  )
+  /** Etiquetas que van a la cola: los que cambian de precio (una fila puede cambiar solo el costo). */
+  const etiquetas = $derived(new Set((vista?.filas ?? []).filter((f) => f.antesCentavos !== f.despuesCentavos).map((f) => f.productoId)).size)
 
   function mensajeError(e: unknown): string {
     if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
@@ -115,12 +139,42 @@
     }
   }
 
+  async function cargarMarcas(): Promise<void> {
+    try {
+      marcas = await crearClienteFichaProducto(api).marcas()
+    } catch {
+      // Sin la lista queda «Todas».
+    }
+  }
+
+  async function cargarRedondeo(): Promise<void> {
+    try {
+      const c = (await crearClienteConfiguracion(api).obtener()).flags.valores.redondeo_precio_multiplo_centavos
+      if (typeof c !== 'number' || !Number.isSafeInteger(c) || c < 0) return
+      if (!redondeos.includes(c)) redondeos = [...redondeos, c].sort((a, b) => a - b)
+      configurado = c
+      if (redondeoTxt === '') redondeoTxt = String(c)
+    } catch {
+      // Sin dato se manda sin `multiplo_centavos`: el backend usa el configurado.
+    }
+  }
+
+  onMount(() => {
+    void cargarMarcas()
+    void cargarRedondeo()
+  })
+
+  const opcionesRedondeo = $derived([
+    ...(configurado === null ? [{ id: '', nombre: 'Lo configurado' }] : []),
+    ...redondeos.map((c) => ({ id: String(c), nombre: c === 0 ? 'Sin redondeo' : formatearPantalla(c) })),
+  ])
+
   function numeroDe(v: string): number | null {
     return v === '' ? null : Number(v)
   }
 
-  async function previsualizar(ev: SubmitEvent): Promise<void> {
-    ev.preventDefault()
+  async function previsualizar(ev?: SubmitEvent): Promise<void> {
+    ev?.preventDefault()
     if (trabajando) return
     ok = null
     const r = validarAumento({ categoriaId, rubroId, marca, proveedorId }, tipo, valor)
@@ -132,148 +186,141 @@
     trabajando = true
     error = null
     const clave = claveActual
+    const pedido: PedidoAumento = { ...r.pedido, ...(redondeoTxt === '' ? {} : { multiploCentavos: Number(redondeoTxt) }), ...(aumentarCosto ? { aumentarCosto: true } : {}) }
     try {
-      vista = await productosApi.previsualizarAumento(r.pedido)
-      pedidoVista = r.pedido
+      vista = await productosApi.previsualizarAumento(pedido)
+      pedidoVista = pedido
       claveVista = clave
+      cambiaronEnElMedio = false
     } catch (e) {
       vista = null
+      confirmando = false
       error = mensajeError(e)
     } finally {
       trabajando = false
     }
   }
 
-  function pedirConfirmacion(): void {
-    if (trabajando || !vistaVigente || vista === null) return
-    confirmando = true
-  }
-
   async function aplicar(): Promise<void> {
     if (trabajando || !vistaVigente || vista === null || pedidoVista === null) return
-    confirmando = false
     trabajando = true
     error = null
     try {
       const r = await productosApi.aplicarAumento(pedidoVista, vista.huella)
       ok = `Listo: ${r.cambiados} precios actualizados. Las etiquetas quedaron en la cola.`
+      confirmando = false
       vista = null
       pedidoVista = null
       alCambiarEtiquetas?.()
     } catch (e) {
-      error = mensajeError(e)
-      if (e instanceof ErrorApi && (e.codigo === 'vista_previa_vencida' || e.codigo === 'nada_para_aumentar')) vista = null
+      if (e instanceof ErrorApi && e.codigo === 'vista_previa_vencida') cambiaronEnElMedio = true
+      else {
+        confirmando = false
+        error = mensajeError(e)
+        if (e instanceof ErrorApi && e.codigo === 'nada_para_aumentar') vista = null
+      }
     } finally {
       trabajando = false
     }
   }
+
+  function verDeNuevo(): void {
+    confirmando = false
+    void previsualizar()
+  }
 </script>
 
-
-<CabeceraGestion titulo="Aumento masivo" idTitulo="titulo-aumento" miga={[{ texto: 'Productos', href: '#/productos' }, { texto: 'Aumento masivo' }]} ayuda="Se aplica a los productos que cumplen todos los filtros elegidos.">
-  {#snippet acciones()}
-    <button type="button" class="boton-gestion" onclick={alVolver}>Volver a la lista</button>
-  {/snippet}
-</CabeceraGestion>
-
-{#if error}
-  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
-{/if}
-{#if ok}
-  <AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />
-{/if}
-
-<form class="tarjeta-gestion shrink-0" aria-labelledby="titulo-aumento" onsubmit={(ev) => void previsualizar(ev)}>
-  <div class="grid grid-cols-4 gap-[0.875em]">
-    <CampoGestion etiqueta="Categoría" para="aum-categoria">
-      <Desplegable id="aum-categoria" bind:valor={categoriaTxt}>
-        <option value="">Cualquiera</option>
-        {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
-      </Desplegable>
-    </CampoGestion>
-    <CampoGestion etiqueta="Rubro" para="aum-rubro">
-      <Desplegable id="aum-rubro" bind:valor={rubroTxt}>
-        <option value="">Cualquiera</option>
+<div class="flex min-h-0 flex-1 gap-3">
+  <Panel titulo="Aumentar precios" class="w-85 max-w-[35%] shrink-0" claseCuerpo="overflow-y-auto p-3">
+    <form class="flex flex-col gap-2.5" aria-label="Aumentar precios" onsubmit={(ev) => void previsualizar(ev)}>
+      <h3 class="m-0 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">1 · Qué productos</h3>
+      <ListaElegir rotulo="Rubro" id="aum-rubro" bind:value={rubroTxt} onchange={() => (categoriaTxt = '')}>
+        <option value="">Todos</option>
         {#each rubros as r (r.id)}<option value={String(r.id)}>{r.nombre}</option>{/each}
-      </Desplegable>
-    </CampoGestion>
-    <CampoGestion etiqueta="Marca" para="aum-marca">
-      <input id="aum-marca" bind:value={marca} class="campo-gestion" type="text" autocomplete="off" placeholder="Cualquiera" />
-    </CampoGestion>
-    <CampoGestion etiqueta="Proveedor" para="aum-proveedor">
-      <Desplegable id="aum-proveedor" bind:valor={proveedorTxt}>
-        <option value="">Cualquiera</option>
+      </ListaElegir>
+      <ListaElegir rotulo="Categoría" id="aum-categoria" bind:value={categoriaTxt}>
+        <option value="">Todas</option>
+        {#each categoriasDelRubro as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
+      </ListaElegir>
+      <ListaElegir rotulo="Marca" id="aum-marca" bind:value={marca}>
+        <option value="">Todas</option>
+        {#each marcas as m (m)}<option value={m}>{m}</option>{/each}
+      </ListaElegir>
+      <ListaElegir rotulo="Proveedor" id="aum-proveedor" bind:value={proveedorTxt}>
+        <option value="">Todos</option>
         {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
-      </Desplegable>
-    </CampoGestion>
-  </div>
-  <div class="flex items-end gap-[0.875em]">
-    <div class="flex w-[22.5em] flex-col">
-      <span class="etiqueta-campo">Tipo de aumento</span>
-      <Segmentado opciones={TIPOS} elegido={tipo} etiqueta="Tipo de aumento" testid="tipo-aumento" onElegir={(t) => (tipo = t)} />
-    </div>
-    <div class="w-[11.25em]">
-      <CampoGestion etiqueta={tipo === 'PORCENTAJE' ? 'Aumento (%)' : 'Aumento ($)'} para="aum-valor">
-        <input id="aum-valor" bind:value={valor} class="campo-gestion num text-right" type="text" inputmode="decimal" autocomplete="off" />
-      </CampoGestion>
-    </div>
-    <button type="submit" class="boton-gestion h-[3.4667em]" disabled={trabajando}>Ver vista previa</button>
-  </div>
-</form>
-
-{#if vista !== null}
-  <section class="flex min-h-[16em] flex-1 flex-col overflow-hidden rounded-[0.75em] border border-borde bg-superficie" aria-labelledby="titulo-vista-previa">
-    <div class="flex shrink-0 flex-col gap-[0.75em] px-[1.125em] pt-[1em] pb-[0.75em]">
-      <div class="flex items-baseline justify-between gap-[1em]">
-        <h2 id="titulo-vista-previa" class="m-0 text-[1.125em] font-bold">Así quedan</h2>
+      </ListaElegir>
+      <h3 class="m-0 mt-1 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">2 · Cuánto</h3>
+      <FilaBotones opciones={TIPOS} elegido={tipo} onElegir={(t) => (tipo = t)} etiqueta="Tipo de aumento" semantica="pestanas" estirar testid="tipo-aumento" />
+      <div class="flex gap-2.5">
+        <Campo rotulo="Aumento" id="aum-valor" bind:value={valor} unidad={tipo === 'PORCENTAJE' ? '%' : '$'} inputmode="decimal" class="flex-1" />
+        <ListaElegir rotulo="Redondear al más cercano, de a" id="aum-redondeo" bind:value={redondeoTxt} opciones={opcionesRedondeo} class="flex-1" />
       </div>
-      {#if !vistaVigente}
-        <AvisoGestion tono="aviso" texto="Cambiaste los datos: mirá la vista previa de nuevo." />
-      {/if}
-      {#if vista.packsConPrecio > 0}
-        <AvisoGestion
-          tono="aviso"
-          texto={`${vista.packsConPrecio === 1 ? 'Hay 1 pack' : `Hay ${vista.packsConPrecio} packs`} con precio propio: no se aumentan. Revisalos a mano.`}
-        />
-      {/if}
-    </div>
-    <div class="flex min-h-0 flex-1 flex-col [&>[role=table]]:rounded-none [&>[role=table]]:border-x-0 [&>[role=table]]:border-b-0">
-      <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Vista previa" testid="tabla-aumento">
-        {#each filas as f (f.clave)}
-          <FilaGestion columnas={COLUMNAS}>
-            <span role="cell" class="celda-gestion min-w-0 leading-[normal]"><b class="block truncate">{f.titulo}</b>{#if f.detalle}<span class="nota-gestion block truncate">{f.detalle}</span>{/if}</span>
-            <span role="cell" class="celda-gestion num text-right">{f.antes}</span>
-            <span role="cell" class="celda-gestion num text-right font-bold">{f.despues}</span>
-          </FilaGestion>
-        {/each}
-      </TablaGestion>
-    </div>
-    <div class="flex shrink-0 items-center gap-[1em] border-t border-borde bg-suave px-[1.125em] py-[0.75em]" data-testid="barra-aumento">
-      <span class="min-w-0 flex-1 text-tinta-2"><b class="text-tinta">{productosCambian === 1 ? '1 producto cambia de precio' : `${productosCambian} productos cambian de precio`}</b> ({gruposCambian === 1 ? '1 grupo' : `${gruposCambian} grupos`} y {sueltosCambian === 1 ? '1 suelto' : `${sueltosCambian} sueltos`}). Las etiquetas van solas a imprimir.</span>
-      <button type="button" class="boton-gestion-primario !h-[3.25em] !px-[1.375em] !text-[1.0625em]" disabled={trabajando || !vistaVigente} data-testid="aumento-aplicar" onclick={pedirConfirmacion}>Aplicar aumento</button>
-    </div>
-  </section>
-{/if}
+      <Casilla bind:checked={aumentarCosto} data-testid="aumento-costo" texto="Aumentar también el costo" />
+      <Boton tamano="codigo" type="submit" disabled={trabajando}>Ver cómo quedan</Boton>
+      <p class="m-0 text-detalle text-tinta-suave">Para bajar precios, poné el número en negativo. El redondeo va al más cercano; si subís, el precio nunca queda igual.</p>
+    </form>
+  </Panel>
 
-<svelte:window
-  onkeydown={(ev) => {
-    if (!confirmando || ev.repeat) return
-    teclaModal(ev, dialogo, () => (confirmando = false), trabajando)
-  }}
-/>
-
-{#if confirmando && vista !== null}
-  <MarcoModal
-    titulo="Aplicar aumento"
-    onCerrar={() => (confirmando = false)}
-    ariaCerrar="Cerrar"
-    tamano="h-[28.75em] max-w-[40em]"
-    testid="modal-aplicar-aumento"
-    bind:dialogo
-  >
-    <p class="m-0 text-[1.25em] font-bold">¿Aplicar el aumento a {vista.filas.length === 1 ? '1 producto' : `${vista.filas.length} productos`}?</p>
-    {#snippet pie()}
-      <button type="button" class="boton-primario" disabled={trabajando} onclick={() => void aplicar()}>Aplicar aumento</button>
+  <Panel titulo={vista === null ? 'Cómo quedan' : `Cómo quedan · ${textoProductos}`} class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+    {#snippet acciones()}
+      {#if vista !== null}
+        <span class="text-detalle text-tinta-suave max-xl:hidden" data-testid="barra-aumento">Todavía no se cambió nada</span>
+        <Boton variante="principal" tamano="chico" icono="listo" disabled={trabajando || !vistaVigente} data-testid="aumento-aplicar" onclick={() => ((cambiaronEnElMedio = false), (confirmando = true))}>Aplicar el aumento</Boton>
+      {/if}
     {/snippet}
-  </MarcoModal>
+    {#if error}<Aviso tipo="error" texto={error} rol="alert" onCerrar={() => (error = null)} />{/if}
+    {#if ok}<Aviso tipo="listo" texto={ok} onCerrar={() => (ok = null)} />{/if}
+    {#if vista === null}
+      <EstadoVacio titulo="Todavía no hay vista previa." texto="Elegí los productos y cuánto, y tocá «Ver cómo quedan»." />
+    {:else}
+      {#if !vistaVigente}
+        <Aviso tipo="atencion" titulo="Cambiaste los datos de la izquierda." texto="Tocá «Ver cómo quedan» para actualizar la lista." accion={{ texto: 'Actualizar', onclick: () => void previsualizar() }} />
+      {/if}
+      <div class="shrink-0 overflow-hidden rounded-control border border-linea">
+        <table class="w-full table-fixed border-collapse text-control" aria-label="Vista previa" data-testid="tabla-aumento">
+          <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
+            <tr class="h-6.5">
+              <th class="pl-3 text-left">Producto</th>
+              <th class="w-[38%] text-left max-xl:w-24"><span class="sr-only">Detalle</span></th>
+              <th class="w-19 text-right">Antes</th>
+              <th class="w-22 text-right">Después</th>
+              <th class="w-20 pr-3 text-right">Cambio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each filas as f (f.clave)}
+              <tr class="h-9 border-b border-linea-renglon last:border-b-0" title={f.nombres.join(', ') || undefined}>
+                <td class="truncate pl-3">{f.titulo}</td>
+                <td class="truncate text-detalle text-tinta-suave">{f.detalle}</td>
+                <td class="text-right">{f.antes}</td>
+                <td class="text-right font-bold">{f.despues}</td>
+                <td class="pr-3 text-right">{f.cambio}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <p class="m-0 text-detalle text-tinta-suave">Un grupo de precio cuenta como una sola fila.</p>
+    {/if}
+  </Panel>
+</div>
+
+{#if confirmando && vista !== null && pedidoVista !== null}
+  <Ventana titulo="¿Aplicar el aumento?" onCerrar={() => (confirmando = false)} tamano="max-w-130" testid="modal-aplicar-aumento" cerrarDeshabilitado={trabajando}>
+    <p class="m-0">{baja ? 'Baja' : 'Sube'} <b>{cuanto}</b> el precio de <b>{textoProductos}</b> {textoFiltros}.</p>
+    <dl class="m-0 shrink-0 overflow-hidden rounded-control border border-linea text-control">
+      <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Productos que cambian</dt><dd class="m-0 font-bold">{productosCambian}</dd></div>
+      <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Packs con precio propio que no cambian</dt><dd class="m-0 font-bold">{vista.packsConPrecio}</dd></div>
+      <div class="flex h-7.5 items-center justify-between px-3"><dt>Etiquetas que van a la cola</dt><dd class="m-0 font-bold">{etiquetas}</dd></div>
+    </dl>
+    {#if cambiaronEnElMedio}
+      <Aviso tipo="error" rol="alert" titulo="Algunos precios cambiaron mientras mirabas la lista." texto="Revisá de nuevo antes de aplicar." accion={{ texto: 'Ver de nuevo', onclick: verDeNuevo }} />
+    {/if}
+    <p class="m-0 text-detalle text-tinta-suave">Queda registrado quién aplicó el aumento.</p>
+    {#snippet pie()}
+      <Boton tamano="codigo" data-foco-inicial onclick={() => (confirmando = false)}>Volver</Boton>
+      <Boton variante="principal" tamano="codigo" icono="listo" disabled={trabajando || cambiaronEnElMedio} data-testid="aumento-confirmar" onclick={() => void aplicar()}>Aplicar a los {productosCambian}</Boton>
+    {/snippet}
+  </Ventana>
 {/if}

@@ -19,6 +19,7 @@ type frenoFiscal struct {
 	Cuentas   []cuentaFrenada // las que tenían la facturación automática prendida
 	Facturas  int             // comprobantes en trámite sin número, detenidos
 	Cobros    int             // cobros con QR o terminal abiertos en el backup: no se frenan, solo se avisa
+	Tardios   int             // pagos de una deuda que llegaron tarde y nadie anotó (ADR 0128): solo se avisa
 	PorElegir int             // pagos que esperaban que se elija su transferencia (ADR 0084): solo se avisa
 }
 
@@ -38,11 +39,12 @@ func frenarFacturacion(ctx context.Context, rutaBase string) (frenoFiscal, error
 		return out, fmt.Errorf("abrir la base del backup: %w", err)
 	}
 	err = base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		var conCuentas, conComprobantes, conIntentos, conElegir bool
+		var conCuentas, conComprobantes, conIntentos, conIntentosCC, conElegir bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('cuenta_cobro') WHERE name = 'facturar_automatico'),
 			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'comprobante_fiscal'),
 			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'intento_cobro'),
-			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'transferencia_a_elegir')`).Scan(&conCuentas, &conComprobantes, &conIntentos, &conElegir); err != nil {
+			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'intento_cobro_cc'),
+			EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'transferencia_a_elegir')`).Scan(&conCuentas, &conComprobantes, &conIntentos, &conIntentosCC, &conElegir); err != nil {
 			return err
 		}
 		if conIntentos {
@@ -50,6 +52,14 @@ func frenarFacturacion(ctx context.Context, rutaBase string) (frenoFiscal, error
 				WHERE medio IN ('QR', 'POINT') AND estado IN ('Creado', 'EsperandoPago', 'Timeout')`).Scan(&out.Cobros); err != nil {
 				return err
 			}
+		}
+		if conIntentosCC {
+			var n int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout')),
+				count(*) FILTER (WHERE tardio = 'PENDIENTE') FROM intento_cobro_cc`).Scan(&n, &out.Tardios); err != nil {
+				return err
+			}
+			out.Cobros += n
 		}
 		if conElegir {
 			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM transferencia_a_elegir t JOIN pago p ON p.id = t.pago_id
@@ -139,8 +149,12 @@ func (f frenoFiscal) avisar(w io.Writer) {
 		fmt.Fprintln(w, "Hay cobros por transferencia que esperan que elijas a cuál corresponden (Facturas pendientes).")
 		fmt.Fprintln(w, "Antes de elegir, fijate en ARCA si ya los habías facturado después de este backup.")
 	}
+	if f.Tardios > 0 {
+		fmt.Fprintln(w, "Hay pagos de cuentas corrientes que llegaron tarde y están sin anotar (el aviso está en la caja).")
+		fmt.Fprintln(w, "Antes de anotarlos, fijate en ARCA si ya los habías facturado después de este backup.")
+	}
 	if f.Cobros > 0 {
 		fmt.Fprintln(w, "El backup tiene un cobro con QR o terminal sin terminar. Si ya estaba pagado, al abrir el POS se confirma y se factura.")
-		fmt.Fprintln(w, "Fijate en ARCA si esa venta ya tenía factura: si quedan dos, una se anula con nota de crédito.")
+		fmt.Fprintln(w, "Fijate en ARCA si esa venta o ese cobro de cuenta ya tenía factura: si quedan dos, una se anula con nota de crédito.")
 	}
 }

@@ -1,58 +1,46 @@
 <script lang="ts">
-  // Historial de pedidos a proveedor (RF-90; T-PC6-02, dibujos Pedidos y PedidosVacia). Chips por estado, proveedor y
-  // hasta 500 pedidos sin paginar. «Ver» abre el enviado; «Editar», el borrador.
+  // La lista de pedidos a proveedor (lámina Q-Pedido-borrador; RF-90): filtro por estado y hasta 500 pedidos sin
+  // paginar. A la derecha, el total estimado («—» si el pedido no tiene costos).
   import { onMount } from 'svelte'
-  import ComprasTabs from '../ComprasTabs.svelte'
-  import { hrefGestion } from '../../../lib/gestion'
-  import type { ClienteProductos } from '../../../lib/productosApi'
-  import { llegoPedido } from '../llegoPedido'
-  import type { FichaProveedor } from '../../../lib/proveedores'
   import type { ClienteReposicion, ResumenPedido } from '../../../lib/reposicionApi'
+  import { formatearPantalla } from '../../../lib/dinero'
   import { estadoDeChip, fechaFila, type ChipPedidos } from '../../../lib/reposicionVista'
-  import { irA } from '../../../stores/ruta.svelte'
-  import AvisoGestion from '../../gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
-  import SubVistas from '../../gestion/SubVistas.svelte'
-  import Chips from '../../gestion/Chips.svelte'
-  import Desplegable from '../../gestion/Desplegable.svelte'
-  import EstadoVacio from '../../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../../gestion/FilaGestion.svelte'
-  import Insignia from '../../gestion/Insignia.svelte'
-  import TablaGestion from '../../gestion/TablaGestion.svelte'
+  import Aviso from '../../base/Aviso.svelte'
+  import Estado, { type TonoEstado } from '../../base/Estado.svelte'
+  import EstadoVacio from '../../base/EstadoVacio.svelte'
+  import FilaBotones from '../../base/FilaBotones.svelte'
   import { mensajeError } from '../errores'
 
   interface Props {
     reposicionApi: ClienteReposicion
-    productosApi: Pick<ClienteProductos, 'ver'>
-    proveedores: FichaProveedor[]
+    elegidoId: number | null
+    onElegir: (id: number) => void
+    /** Lo que quedó a la vista después de cargar (para abrir el primero). */
+    onCargado: (pedidos: ResumenPedido[]) => void
   }
-  let { reposicionApi, productosApi, proveedores }: Props = $props()
+  let { reposicionApi, elegidoId, onElegir, onCargado }: Props = $props()
 
-  const OPCIONES: readonly { id: ChipPedidos; texto: string }[] = [
-    { id: 'Todos', texto: 'Todos' },
-    { id: 'Borradores', texto: 'Borradores' },
-    { id: 'Enviados', texto: 'Enviados' },
-    { id: 'Recibidos', texto: 'Recibidos' },
-    { id: 'Anulados', texto: 'Anulados' },
+  const OPCIONES: readonly { id: ChipPedidos; nombre: string }[] = [
+    { id: 'Todos', nombre: 'Todos' },
+    { id: 'Borradores', nombre: 'Borradores' },
+    { id: 'Enviados', nombre: 'Enviados' },
+    { id: 'Recibidos', nombre: 'Recibidos' },
   ]
-  const COLUMNAS = 'grid-cols-[7.5em_minmax(0,1fr)_6.25em_8em_9em_11em]'
 
   let chip = $state<ChipPedidos>('Todos')
-  let proveedorId = $state('')
   let pedidos = $state<ResumenPedido[]>([])
   let cargando = $state(true)
   let error = $state<string | null>(null)
   let consulta = 0
 
-  const filtrado = $derived(chip !== 'Todos' || proveedorId !== '')
-
-  async function cargar(): Promise<void> {
+  export async function recargar(): Promise<void> {
     const mia = ++consulta
     try {
-      const r = await reposicionApi.pedidos({ estado: estadoDeChip(chip), proveedorId: proveedorId === '' ? null : Number(proveedorId), limite: 500 })
+      const r = await reposicionApi.pedidos({ estado: estadoDeChip(chip), proveedorId: null, limite: 500 })
       if (mia !== consulta) return
       pedidos = r
       error = null
+      onCargado(r)
     } catch (e) {
       if (mia === consulta) error = mensajeError(e)
     } finally {
@@ -60,107 +48,60 @@
     }
   }
 
-  function abrir(id: number): void {
-    irA(hrefGestion('compras', 'reposicion', 'pedidos', id))
+  function estado(p: ResumenPedido): { tono: TonoEstado; texto: string } {
+    const dia = (iso: string | null): string => fechaFila({ enviadoEn: iso, createdAt: p.createdAt }).slice(0, 5)
+    const hoy = fechaFila({ enviadoEn: new Date().toISOString(), createdAt: p.createdAt }).slice(0, 5)
+    const llega = p.llega ? ` · llega el ${p.llega.slice(8, 10)}/${p.llega.slice(5, 7)}` : ''
+    if (p.estado === 'BORRADOR') return { tono: 'info', texto: `Borrador · ${dia(null) === hoy ? 'hoy' : dia(null)}` }
+    if (p.estado === 'ENVIADO') return { tono: 'info', texto: `Enviado el ${dia(p.enviadoEn)}${llega}` }
+    if (p.estado === 'RECIBIDO') return { tono: 'listo', texto: `Recibido el ${dia(p.cerradoEn)}` }
+    return { tono: 'apagado', texto: `Anulado el ${dia(p.cerradoEn)}` }
   }
 
-  let abriendo = $state(false)
-  async function llego(id: number): Promise<void> {
-    if (abriendo) return
-    abriendo = true
-    try {
-      await llegoPedido(await reposicionApi.pedido(id), productosApi)
-    } catch (e) {
-      error = mensajeError(e)
-    } finally {
-      abriendo = false
-    }
-  }
-
-  onMount(() => void cargar())
+  onMount(() => void recargar())
 </script>
 
-<CabeceraGestion titulo="Compras">
-  {#snippet acciones()}
-    <SubVistas items={[
-      { id: 'sugerido' as const, texto: 'Para reponer', href: hrefGestion('compras', 'reposicion') },
-      { id: 'pedidos' as const, texto: 'Pedidos', href: hrefGestion('compras', 'reposicion', 'pedidos') },
-    ]} activa="pedidos" etiqueta="Vistas de reposición" testid="vistas-reposicion" />
-  {/snippet}
-</CabeceraGestion>
-
-<ComprasTabs activa="reposicion" />
-
-<div class="flex shrink-0 items-end gap-[1em]">
-  <div class="flex min-h-[3.25em] items-center">
-    <Chips
+<section class="flex shrink-0 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie max-lg:max-h-48 lg:w-68 2xl:w-82.5" aria-label="Pedidos" data-testid="tabla-pedidos">
+  <div class="flex shrink-0 border-b border-linea px-2 py-2.5">
+    <FilaBotones
       opciones={OPCIONES}
       elegido={chip}
       onElegir={(id) => {
         chip = id
-        void cargar()
+        void recargar()
       }}
       etiqueta="Estado"
+      variante="pildoras"
+      class="gap-0.5!"
       testid="pedidos-estado"
     />
   </div>
-  <span class="flex-1"></span>
-  <div class="flex w-[18.75em] shrink-0 flex-col gap-[0.375em]">
-    <label class="etiqueta-campo m-0" for="pedidos-proveedor">Proveedor</label>
-    <Desplegable id="pedidos-proveedor" bind:valor={proveedorId} testid="pedidos-proveedor" onchange={() => void cargar()}>
-      <option value="">Todos</option>
-      {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
-    </Desplegable>
-  </div>
-</div>
-
-{#if error}
-  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
-{/if}
-
-<TablaGestion
-  columnas={COLUMNAS}
-  encabezados={[{ texto: 'Fecha' }, { texto: 'Proveedor' }, { texto: 'Productos', alinear: 'derecha' }, { texto: 'Usuario' }, { texto: 'Estado' }, { texto: '' }]}
-  etiqueta="Pedidos"
-  testid="tabla-pedidos"
-  vacia={!cargando && !error && pedidos.length === 0}
->
-  {#each pedidos as p (p.id)}
-    <FilaGestion columnas={COLUMNAS} testid="pedido-fila" etiqueta="Pedido a {p.proveedorNombre}" onElegir={() => abrir(p.id)}>
-      <span role="cell" class="celda-gestion tabular-nums">{fechaFila(p)}</span>
-      <span role="cell" class="celda-gestion truncate font-bold">{p.proveedorNombre}</span>
-      <span role="cell" class="celda-gestion text-right tabular-nums">{p.cantidadItems}</span>
-      <span role="cell" class="celda-gestion truncate">{p.usuarioNombre}</span>
-      <span role="cell" class="celda-gestion">
-        {#if p.estado === 'ENVIADO'}<Insignia tono="exito" texto="✓ Enviado" />{:else if p.estado === 'BORRADOR'}<Insignia tono="neutra" texto="Borrador" />{:else}{#if p.estado === 'RECIBIDO'}<Insignia tono="exito" texto="✓ Recibido" />{:else}<Insignia tono="neutra" texto="Anulado" />{/if}{/if}
-      </span>
-      <span role="cell" class="flex items-center justify-end gap-[0.5em]">
-        {#if p.estado === 'ENVIADO'}
+  <div class="min-h-0 flex-1 overflow-y-auto">
+    {#if error}<div class="p-3"><Aviso tipo="error" titulo={error} rol="alert" accion={{ texto: 'Reintentar', onclick: () => void recargar() }} /></div>{/if}
+    {#if !cargando && !error && pedidos.length === 0}
+      <div class="p-3"><EstadoVacio titulo={chip === 'Todos' ? 'Todavía no hay pedidos.' : 'No hay pedidos con ese filtro.'} testid="pedidos-vacio" /></div>
+    {/if}
+    <ul class="m-0 flex list-none flex-col p-0">
+      {#each pedidos as p (p.id)}
+        {@const si = p.id === elegidoId}
+        {@const e = estado(p)}
+        <li class="flex">
           <button
             type="button"
-            class="boton-fila"
-            data-testid="pedido-llego"
-            disabled={abriendo}
-            aria-label="Llegó el pedido de {p.proveedorNombre}: cargar la compra"
-            onclick={(ev) => {
-              ev.stopPropagation()
-              void llego(p.id)
-            }}>Llegó</button
+            class="flex min-h-13 w-full cursor-pointer items-center gap-2 border-0 border-b border-solid border-linea-renglon px-3 py-1 text-left {si ? 'bg-azul-claro shadow-[inset_4px_0_0_var(--color-azul)]' : 'bg-transparent hover:bg-azul-muy-claro'}"
+            aria-current={si ? 'true' : undefined}
+            aria-label="Pedido a {p.proveedorNombre}"
+            data-testid="pedido-fila"
+            onclick={() => onElegir(p.id)}
           >
-        {/if}
-        <button
-          type="button"
-          class="boton-fila"
-          aria-label="{p.estado === 'BORRADOR' ? 'Editar' : 'Ver'} pedido a {p.proveedorNombre}"
-          onclick={(ev) => {
-            ev.stopPropagation()
-            abrir(p.id)
-          }}>{p.estado === 'BORRADOR' ? 'Editar' : 'Ver'}</button
-        >
-      </span>
-    </FilaGestion>
-  {/each}
-  {#snippet vacio()}
-    <EstadoVacio texto={filtrado ? 'No hay pedidos con ese filtro.' : 'Todavía no hay pedidos.'} testid="pedidos-vacio" />
-  {/snippet}
-</TablaGestion>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate {si ? 'font-bold' : 'font-semibold'}">{p.proveedorNombre}</span>
+              <Estado tono={e.tono} texto={e.texto} class="max-w-full" />
+            </span>
+            <b class="shrink-0 font-bold" data-testid="pedido-fila-total">{p.totalCostoEstimadoCentavos === undefined ? '—' : formatearPantalla(p.totalCostoEstimadoCentavos)}</b>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </div>
+</section>

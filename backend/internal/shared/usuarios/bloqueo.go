@@ -250,3 +250,20 @@ func (s *Servicio) rechazarSolo(ctx context.Context, p pedido, motivo string, mo
 	}
 	return motivoErr
 }
+
+// IntentosRestantesDueno dice cuántos PIN errados puede poner todavía el Dueño antes de la espera (0 = ya está
+// bloqueado).
+func (s *Servicio) IntentosRestantesDueno(ctx context.Context) (int, error) {
+	d, err := s.Dueno(ctx)
+	if err != nil {
+		return 0, err
+	}
+	e, err := leerEstado(ctx, s.base.Lector(), d.ID)
+	if err != nil {
+		return 0, err
+	}
+	if e.bloqueado(s.reloj.Ahora()) {
+		return 0, nil
+	}
+	return max(0, MaxIntentos-int(e.intentos)), nil
+}

@@ -29,6 +29,7 @@ const (
 	impresoMovimiento = "MOVIMIENTO"
 	impresoCierreX    = "CIERRE_X"
 	impresoCierreZ    = "CIERRE_Z"
+	impresoCobroCC    = "COBRO_CC"
 )
 
 // MaxIntentosImpresora es el tope de respaldo del outbox; la ventana corta
@@ -44,6 +45,8 @@ type Dependencias struct {
 	// Facturas y Entrega son opcionales (T-PC3-06): con nil el ticket sale como en PC-1, sin espera ni facturas.
 	Facturas FuenteFacturas
 	Entrega  RegistroEntrega
+	// Cobros da los datos del comprobante de un cobro de cuenta (T-NUE-43); nil = ese impreso se descarta.
+	Cobros   FuenteCobroCC
 	Avisador Avisador
 	Comercio dominio.Comercio
 	Config   dominio.ConfigImpresora
@@ -176,6 +179,7 @@ type pedido struct {
 	FacturacionEventoID int64      `json:"facturacion_evento_id"`
 	EsperaCAEHasta      *time.Time `json:"espera_cae_hasta"`
 	ComprobanteID       int64      `json:"comprobante_id"`
+	PagoID              int64      `json:"pago_id"`
 }
 
 // esperaCAEPaso es cada cuánto se vuelve a mirar si llegó el CAE mientras el ticket espera (RN-13, ADR 0043). Con
@@ -252,12 +256,17 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 		log = log.With("impreso", p.Tipo, "movimiento_id", p.MovimientoID, "turno_id", p.TurnoID)
 		switch p.Tipo {
 		case impresoMovimiento, impresoCierreX, impresoCierreZ:
+		case impresoCobroCC:
+			if h.m.d.Cobros == nil {
+				log.Warn("no hay fuente de cobros de cuenta: se descarta")
+				return outbox.Resultado{}, nil
+			}
 		default:
 			log.Warn("impreso de caja desconocido: se descarta")
 			return outbox.Resultado{}, nil
 		}
 	} else {
-		log = log.With("venta_id", p.VentaID, "devolucion_id", p.DevolucionID, "numero_ticket", p.NumeroTicket, "movimiento_id", p.MovimientoID)
+		log = log.With("venta_id", p.VentaID, "devolucion_id", p.DevolucionID, "numero_ticket", p.NumeroTicket, "movimiento_id", p.MovimientoID, "pago_id", p.PagoID)
 	}
 	if p.VenceEn == nil || p.VenceEn.IsZero() {
 		log.Warn("pedido de impresora sin vence_en: se descarta")
@@ -343,6 +352,9 @@ func (h *manejador) bytes(ctx context.Context, p pedido, id int64, ahora, vence 
 	if h.objeto == ObjetoCajon {
 		return pulso, marcaEntrega{}, nil
 	}
+	if h.objeto == ObjetoCaja && p.Tipo == impresoCobroCC {
+		return h.bytesCobroCC(ctx, p, comercio, columnas, id, ahora, vence)
+	}
 	if h.objeto == ObjetoCaja {
 		b, err := h.bytesCaja(ctx, p, comercio, columnas)
 		return b, marcaEntrega{}, err
@@ -379,6 +391,44 @@ func (h *manejador) bytes(ctx context.Context, p pedido, id int64, ahora, vence 
 	for _, f := range fv.Facturas {
 		f.Datos.Comercio = comercio
 		fb, err := dominio.ImpresoFactura(f.Datos, columnas)
+		if err != nil {
+			return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar la factura %d: %w", f.ComprobanteID, err)}
+		}
+		b = append(b, fb...)
+		marca.ids = append(marca.ids, f.ComprobanteID)
+	}
+	return b, marca, nil
+}
+
+// bytesCobroCC arma el comprobante del cobro de cuenta y, si ya tiene CAE, su factura detrás. Espera el CAE igual que
+// el ticket de venta (RN-13, ADR 0043).
+func (h *manejador) bytesCobroCC(ctx context.Context, p pedido, comercio dominio.Comercio, cols int, id int64, ahora, vence time.Time) ([]byte, marcaEntrega, error) {
+	evID := p.FacturacionEventoID
+	if p.Reimpresion {
+		evID = 0
+	}
+	fv, err := h.m.d.Cobros.FacturasDeCobro(ctx, p.PagoID, evID)
+	if err != nil {
+		return nil, marcaEntrega{}, fmt.Errorf("leer la factura del cobro %d: %w", p.PagoID, err)
+	}
+	if evID != 0 && sinResolver(fv) && !fv.ConError && ahora.Before(h.limiteEspera(p, id, ahora, vence)) {
+		return nil, marcaEntrega{}, errEsperarCAE
+	}
+	d, err := h.m.d.Cobros.DatosCobroCC(ctx, p.PagoID)
+	if err != nil {
+		return nil, marcaEntrega{}, fmt.Errorf("leer el cobro %d: %w", p.PagoID, err)
+	}
+	d.Comercio, d.Reimpresion = comercio, p.Reimpresion
+	// Sin evento de facturación que mirar, solo lo que ya es un comprobante pendiente.
+	d.ComprobanteEnTramite = fv.Pendientes > 0 || evID != 0 && !fv.Resuelta
+	b, err := dominio.ImpresoCobroCC(d, cols)
+	if err != nil {
+		return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar el cobro %d: %w", p.PagoID, err)}
+	}
+	var marca marcaEntrega
+	for _, f := range fv.Facturas {
+		f.Datos.Comercio = comercio
+		fb, err := dominio.ImpresoFactura(f.Datos, cols)
 		if err != nil {
 			return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar la factura %d: %w", f.ComprobanteID, err)}
 		}
@@ -525,6 +575,8 @@ func mensaje(objeto, estado string, p pedido) string {
 func mensajeCaja(estado string, p pedido) string {
 	var que string
 	switch p.Tipo {
+	case impresoCobroCC:
+		que = "el comprobante del cobro"
 	case impresoCierreX:
 		que = "el Cierre X"
 	case impresoCierreZ:

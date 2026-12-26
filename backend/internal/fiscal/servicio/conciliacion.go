@@ -108,6 +108,7 @@ func (c *Conciliador) cargar(ctx context.Context, mesTexto, cuit string) (cargad
 	if cuit != "" {
 		out.Resultado = filtrarPorCuit(out.Resultado, cuit)
 	}
+	out.Medios = dominio.SumarMedios(out.Medios)
 	return cargado{entrada: e, res: out}, nil
 }
 
@@ -122,11 +123,13 @@ func compararTexto(a, b string) int {
 }
 
 func filtrarPorCuit(r dominio.Resultado, cuit string) dominio.Resultado {
+	r.Medios = slices.DeleteFunc(slices.Clone(r.Medios), func(t dominio.TotalMedio) bool { return t.CUIT != cuit })
 	r.Totales = slices.DeleteFunc(slices.Clone(r.Totales), func(t dominio.TotalesCuit) bool { return t.CUIT != cuit })
 	r.Inconsistencias = slices.DeleteFunc(slices.Clone(r.Inconsistencias), func(i dominio.Inconsistencia) bool { return i.CUIT != cuit })
 	r.OtroMes = slices.DeleteFunc(slices.Clone(r.OtroMes), func(o dominio.FacturadoOtroMes) bool { return o.CUIT != cuit })
 	r.NotasCredito = slices.DeleteFunc(slices.Clone(r.NotasCredito), func(c dominio.ComprobanteConc) bool { return c.CUIT != cuit })
 	r.Devoluciones = slices.DeleteFunc(slices.Clone(r.Devoluciones), func(d dominio.DevolucionConc) bool { return !slices.Contains(d.CUITs(), cuit) })
+	r.CobrosAnulados = slices.DeleteFunc(slices.Clone(r.CobrosAnulados), func(c dominio.CobroAnuladoConc) bool { return c.CUIT != cuit })
 	r.Consultas = slices.DeleteFunc(slices.Clone(r.Consultas), func(c dominio.ConsultaCuenta) bool { return c.CUIT != cuit })
 	return r
 }
@@ -216,15 +219,16 @@ func (c *Conciliador) ComprobantesCSV(ctx context.Context, mes, cuit string) ([]
 }
 
 var etiquetaInconsistencia = map[string]string{
-	dominio.IncSinComprobante:   "Cobrado sin comprobante",
-	dominio.IncPendienteVencido: "Comprobante en trámite hace más de 24 horas",
-	dominio.IncRechazado:        "Comprobante rechazado por ARCA",
-	dominio.IncDescartado:       "Comprobante descartado por el Dueño",
-	dominio.IncCobroSinFactura:  "Cobro recibido sin factura",
-	dominio.IncMontoDistinto:    "El monto del comprobante no coincide",
-	dominio.IncDobleComprobante: "El pago tiene más de un comprobante vigente",
-	dominio.IncCuitDistinto:     "El comprobante es de otro CUIT que la cuenta del pago",
-	dominio.IncDevolucionSinNC:  "Devolución de un pago facturado sin Nota de Crédito",
+	dominio.IncSinComprobante:    "Cobrado sin comprobante",
+	dominio.IncPendienteVencido:  "Comprobante en trámite hace más de 24 horas",
+	dominio.IncRechazado:         "Comprobante rechazado por ARCA",
+	dominio.IncDescartado:        "Comprobante descartado por el Dueño",
+	dominio.IncAnuladaSinRehacer: "Factura anulada y sin rehacer",
+	dominio.IncCobroSinFactura:   "Cobro recibido sin factura",
+	dominio.IncMontoDistinto:     "El monto del comprobante no coincide",
+	dominio.IncDobleComprobante:  "El pago tiene más de un comprobante vigente",
+	dominio.IncCuitDistinto:      "El comprobante es de otro CUIT que la cuenta del pago",
+	dominio.IncDevolucionSinNC:   "Devolución de un pago facturado sin Nota de Crédito",
 }
 
 var etiquetaAccion = map[string]string{

@@ -7,11 +7,13 @@ import (
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/sesion"
 )
 
 // RegistrarMerma da de baja mercadería por pérdida o por consumo del local (RF-51, CP-15). Guarda el costo
-// unitario del momento, el operador y la hora. No toca la caja ni el arqueo, no pide PIN ni internet.
+// unitario del momento, el operador y la hora, y descuenta el stock si el producto lo controla (RF-19). No toca la caja
+// ni el arqueo, no pide PIN ni internet.
 func (s *Servicio) RegistrarMerma(ctx context.Context, p dominio.PedidoMerma) (dominio.MermaConsumo, error) {
 	tipo, err := dominio.ParsearTipoMerma(string(p.Tipo))
 	if err != nil {
@@ -55,10 +57,60 @@ func (s *Servicio) RegistrarMerma(ctx context.Context, p dominio.PedidoMerma) (d
 		if err != nil {
 			return err
 		}
+		if s.descontarMerma != nil {
+			if err := s.descontarMerma(ctx, tx, id, prod.ID, tipo, p.Cantidad); err != nil {
+				return err
+			}
+		}
 		out, err = s.repo.ObtenerMerma(ctx, tx, id)
 		return err
 	})
 	return out, err
+}
+
+// ConStockGlobal conecta el interruptor general de stock; sin él la vista previa no informa stock.
+func (s *Servicio) ConStockGlobal(f func() bool) { s.stockGlobal = f }
+
+// ConDescuentoMerma conecta el descuento de stock de una baja, en su misma transacción (RF-19, ADR 0071). Quien lo
+// implementa decide si el producto controla stock; sin él, la baja no mueve stock.
+func (s *Servicio) ConDescuentoMerma(f func(ctx context.Context, tx db.Ejecutor, mermaID, productoID int64, tipo dominio.TipoMerma, cantidad dinero.Milesimas) error) {
+	s.descontarMerma = f
+}
+
+// VistaPreviaMerma dice el stock de hoy, cuánto quedaría y cuánto se perdería al costo, sin guardar nada. La cantidad
+// es opcional (nil). El costo usa la misma cuenta que la baja.
+func (s *Servicio) VistaPreviaMerma(ctx context.Context, productoID int64, cantidad *dinero.Milesimas) (dominio.VistaPreviaMerma, error) {
+	var out dominio.VistaPreviaMerma
+	if productoID <= 0 {
+		return out, dominio.ErrProductoMerma
+	}
+	prod, err := s.repo.ProductoParaMerma(ctx, s.base.Lector(), productoID)
+	if err != nil {
+		return out, err
+	}
+	if prod.Tipo == "PRECIO_LIBRE" {
+		return out, dominio.ErrProductoSinStock
+	}
+	if prod.ControlaStock && s.stockGlobal != nil && s.stockGlobal() {
+		stock := prod.Stock
+		out.Stock = &stock
+	}
+	if cantidad == nil {
+		return out, nil
+	}
+	if err := dominio.ValidarCantidadMerma(*cantidad, prod.Tipo == "NORMAL"); err != nil {
+		return out, err
+	}
+	if out.Stock != nil {
+		queda := *out.Stock - *cantidad
+		out.Queda = &queda
+	}
+	perdida, err := dominio.MermaConsumo{Cantidad: *cantidad, CostoUnitario: prod.Costo}.Costo()
+	if err != nil {
+		return out, err
+	}
+	out.Perdida = &perdida
+	return out, nil
 }
 
 // ListarMermas devuelve las bajas del período (AAAA-MM-DD, hora de Buenos Aires, inclusivo; vacío = mes en curso)

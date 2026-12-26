@@ -308,7 +308,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 		t.Errorf("reimportar sin actualizar generó %d filas de historial", n)
 	}
 
-	// Conflicto de barra contra otro producto (activo y dado de baja) → DUPLICADO sin pisar.
+	// Conflicto de barra contra otro producto dado de baja → DUPLICADO sin pisar.
 	bajaProd := e.crear(e.yerba("7799998888777"))
 	if _, err := e.svc.AgregarCodigo(conCaja(t), bajaProd.ID, "7799998888777", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
 		t.Fatal(err)
@@ -325,8 +325,9 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 	if err != nil {
 		t.Fatalf("importar con conflictos de barra: %v", err)
 	}
-	if resConf.Totales.Duplicados != 2 || resConf.Totales.Importados != 0 {
-		t.Errorf("conflictos de barra = %+v; quiero Duplicados=2 Importados=0", resConf.Totales)
+	// El código de un producto de baja no se pisa; el de uno activo es ese mismo producto (M176).
+	if resConf.Totales.Duplicados != 1 || resConf.Totales.SinCambios != 1 || resConf.Totales.Importados != 0 {
+		t.Errorf("conflictos de barra = %+v; quiero Duplicados=1 SinCambios=1 Importados=0", resConf.Totales)
 	}
 
 	// Curado en POS antes de actualizar: cambiar nombre, marca y categoría de ref 505,
@@ -515,13 +516,13 @@ func TestExportarResumenStarPOSCSV_CP12(t *testing.T) {
 				ReferenciaOriginal: "105", ReferenciaFinal: "4000",
 				Nombre: `Cepita Naranja 1,5L "Clásica"`, TipoCSV: "NORMAL", TipoFinal: "NORMAL",
 				Categoria: "Lácteos", PrecioCentavos: 23_000, CostoCentavos: 15_000,
-				Mensaje: "Renumerado: 105 → 4000",
+				Mensaje: "Chocaba con la balanza. Código nuevo: 4000",
 			},
 			{
 				Fila: 4, Resultado: dominio.ResultadoDescartado,
 				ReferenciaOriginal: "1523", BarraOriginal: "Ver1356",
 				Nombre: "Verduleria", TipoCSV: "PRECIO-LIBRE",
-				Mensaje: "Descartado: Ver1356 → genérico 04 (Verdulería)",
+				Mensaje: "No se trae: lo cubre el genérico Verdulería (04)",
 			},
 		},
 	}
@@ -557,7 +558,7 @@ func TestExportarResumenStarPOSCSV_CP12(t *testing.T) {
 				vioAzucar = true
 			case `Cepita Naranja 1,5L "Clásica"`:
 				vioCepita = true
-			case "Descartado: Ver1356 → genérico 04 (Verdulería)":
+			case "No se trae: lo cubre el genérico Verdulería (04)":
 				vioVer = true
 			}
 		}
@@ -852,6 +853,73 @@ func TestImportarStarPOS_MensajeLimiteConfigurado(t *testing.T) {
 	}
 }
 
+// RF-49, CP-12, RF-37 (I42): un artículo nuevo de StarPOS cuyo número ya lo usó el importador para renumerar otro
+// producto es un alta con otro número; no pisa el precio ajeno, y al reimportar se reconoce por su clave.
+func TestImportarStarPOS_NumeroPuestoPorElImportador_RF49(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	si := true
+	importar := func(opts dominio.OpcionesImportacion, filas ...string) dominio.ResumenImportacion {
+		t.Helper()
+		csv := "referencia;nombre;barra;precio\n" + strings.Join(filas, "\n") + "\n"
+		r, err := e.svc.ImportarStarPOS(conCaja(t), []byte(csv), opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	actualizar := dominio.OpcionesImportacion{ActualizarExistentes: &si}
+	quierePrecio := func(nombre string, precio int64) dominio.Producto {
+		t.Helper()
+		p := e.productoPorNombre(nombre)
+		if int64(*p.PrecioVentaCentavos) != precio {
+			t.Errorf("%s = %d; quiero %d", nombre, *p.PrecioVentaCentavos, precio)
+		}
+		return p
+	}
+
+	importar(dominio.OpcionesImportacion{}, "105;Turrón Fibra;105;25.0", "106;Alfajor;106;30.0")
+	refTurron := *e.productoPorNombre("Turrón Fibra").Referencia
+	refAlfajor := *e.productoPorNombre("Alfajor").Referencia
+
+	// Salteando los existentes entra igual, con otro número y avisado en el resumen.
+	r := importar(dominio.OpcionesImportacion{}, refTurron+";Aceite Nuevo 900ml;7790000000017;2500.0")
+	d := r.Detalle[0]
+	if d.Resultado != dominio.ResultadoImportado || !d.Renumerado || d.ReferenciaFinal == refTurron ||
+		d.Mensaje != "Ese número ya era de otro producto. Código nuevo: "+d.ReferenciaFinal {
+		t.Fatalf("aceite = %+v; quiero IMPORTADO con otro número", d)
+	}
+	// Actualizando, sin código de barras.
+	r = importar(actualizar, refAlfajor+";Vinagre;;900.0")
+	if r.Detalle[0].Resultado != dominio.ResultadoImportado {
+		t.Fatalf("vinagre = %+v; quiero IMPORTADO", r.Detalle[0])
+	}
+	quierePrecio("Turrón Fibra", 2_500)
+	quierePrecio("Alfajor", 3_000)
+	quierePrecio("Aceite Nuevo 900ml", 250_000)
+	quierePrecio("Vinagre", 90_000)
+
+	// Reimportar no duplica: cada fila encuentra a su producto.
+	antes := e.contar("SELECT count(*) FROM producto")
+	r = importar(actualizar, "105;Turrón Fibra;105;26.0", "106;Alfajor;106;31.0",
+		refTurron+";Aceite Nuevo 900ml;7790000000017;2600.0", refAlfajor+";Vinagre;;950.0")
+	if r.Totales.Actualizados != 4 || e.contar("SELECT count(*) FROM producto") != antes {
+		t.Errorf("reimportar = %+v; quiero 4 actualizados y ninguno nuevo", r.Totales)
+	}
+	quierePrecio("Turrón Fibra", 2_600)
+	quierePrecio("Alfajor", 3_100)
+	quierePrecio("Aceite Nuevo 900ml", 260_000)
+	quierePrecio("Vinagre", 95_000)
+
+	// En una planilla propia, el mismo número con el mismo nombre sí es ese producto.
+	lista, err := e.svc.SubirListaProductos(conCaja(t), []byte("referencia;nombre;precio\n"+refTurron+";Turrón Fibra;27\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lista.Totales.SinCambios != 1 || lista.Totales.Importados != 0 {
+		t.Errorf("planilla = %+v; quiero 1 sin cambios", lista.Totales)
+	}
+}
+
 // RF-93 RF-37 RF-49 (T-DIS-23, ADR 0081): importar con «actualizar existentes» un precio nuevo de un producto
 // agrupado cambia todo el grupo: historial IMPORTACION por producto y sin etiquetas (la importación no encola).
 func TestImportador_PropagaGrupo(t *testing.T) {
@@ -887,5 +955,274 @@ func TestImportador_PropagaGrupo(t *testing.T) {
 	}
 	if n := len(e.historial(suelto.ID)); n != 0 {
 		t.Errorf("el producto sin grupo tiene %d historiales", n)
+	}
+}
+
+// RF-49, RN-17, RF-93: StarPOS exporta «0.0» cuando no tiene el costo.
+// Reimportar con actualizar_existentes no borra el costo cargado ni la marca
+// costo_real, tampoco en los demás productos del grupo de precio.
+func TestImportador_CostoCeroNoPisaElCargado(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	cat := e.categoria("Almacén", "Almacén")
+	nuevo := func(ref, nombre string) dominio.Producto {
+		return e.crearSinEtiqueta(dominio.DatosProducto{
+			Referencia: ptr(ref), Nombre: nombre, CategoriaID: cat, Tipo: dominio.TipoNormal,
+			CostoCentavos: 320_000, PrecioVentaCentavos: centavos(500_000),
+		})
+	}
+	yerba, a, b := nuevo("5001", "Yerba 1kg"), nuevo("5002", "Gaseosa Cola"), nuevo("5003", "Gaseosa Zero")
+	e.grupoCon("Gaseosas", a, b)
+
+	actualizar := true
+	res, err := e.svc.ImportarStarPOS(conCaja(t), []byte(
+		"referencia;nombre;precio;costo\n5001;Yerba 1kg;5200.0;0.0\n5002;Gaseosa Cola;5200.0;0.0\n"),
+		dominio.OpcionesImportacion{ActualizarExistentes: &actualizar})
+	if err != nil {
+		t.Fatalf("ImportarStarPOS: %v", err)
+	}
+	if res.Totales.Actualizados != 2 || res.Totales.Errores != 0 {
+		t.Fatalf("totales = %+v; quiero 2 actualizados", res.Totales)
+	}
+	e.quierePrecioCosto(520_000, 320_000, yerba.ID, a.ID, b.ID)
+	for _, id := range []int64{yerba.ID, a.ID, b.ID} {
+		p, err := e.svc.Producto(conCaja(t), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !p.CostoReal {
+			t.Errorf("%s perdió la marca de costo real", p.Nombre)
+		}
+	}
+	if n := e.contar("SELECT count(*) FROM historial_precio WHERE campo = 'COSTO'"); n != 0 {
+		t.Errorf("generó %d filas de historial COSTO", n)
+	}
+}
+
+// RF-49, RF-34, RF-37 (M176): un producto cargado en la caja se reconoce por su código de barras aunque StarPOS le dé
+// otro número, y el código de barras nuevo de un producto que ya existe se agrega al actualizar o se avisa al saltear.
+func TestImportarStarPOS_ReconocePorCodigoDeBarras_RF49(t *testing.T) {
+	const encabezado = "referencia;nombre;barra;precio\n"
+	si := true
+	actualizar := dominio.OpcionesImportacion{ActualizarExistentes: &si}
+	preparar := func(t *testing.T) (*entorno, func(dominio.OpcionesImportacion, string) dominio.ResumenImportacion, dominio.Producto) {
+		t.Helper()
+		e := nuevoEntorno(t, true)
+		cafe := e.crear(dominio.DatosProducto{
+			Nombre: "Café nuevo", CategoriaID: e.categoria("Almacén", "Almacén"), Tipo: dominio.TipoNormal,
+			PrecioVentaCentavos: centavos(100_000),
+		})
+		if _, err := e.svc.AgregarCodigo(conCaja(t), cafe.ID, "7790000000024", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
+			t.Fatal(err)
+		}
+		return e, func(opts dominio.OpcionesImportacion, filas string) dominio.ResumenImportacion {
+			t.Helper()
+			r, err := e.svc.ImportarStarPOS(conCaja(t), []byte(encabezado+filas), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}, cafe
+	}
+	duenoDe := func(e *entorno, codigo string) int {
+		return e.contar("SELECT coalesce(max(producto_id), 0) FROM codigo_barra WHERE codigo = '" + codigo + "'")
+	}
+
+	t.Run("mismo código, otro número", func(t *testing.T) {
+		e, importar, cafe := preparar(t)
+		r := importar(actualizar, "3970;Cafe Nuevo 250g;7790000000024;1500.0\n")
+		if r.Totales.Actualizados != 1 || r.Totales.Duplicados != 0 {
+			t.Fatalf("totales = %+v; quiero 1 actualizado", r.Totales)
+		}
+		if p, _ := e.svc.Producto(conCaja(t), cafe.ID); *p.PrecioVentaCentavos != 150_000 {
+			t.Errorf("precio = %d; quiero 150000", *p.PrecioVentaCentavos)
+		}
+	})
+
+	t.Run("código de un producto que tiene su propia fila", func(t *testing.T) {
+		e, importar, _ := preparar(t)
+		importar(dominio.OpcionesImportacion{}, "5001;Yerba;7790000000031;1000.0\n105;Fideo;7790000000048;500.0\n")
+		r := importar(actualizar, "5002;Otra Yerba;7790000000031;9000.0\n5003;Otro Fideo;7790000000048;9000.0\n"+
+			"5001;Yerba;7790000000055;1100.0\n105;Fideo;;600.0\n")
+		if r.Totales.Duplicados != 2 || r.Totales.Actualizados != 2 {
+			t.Fatalf("totales = %+v; quiero 2 duplicados y 2 actualizados", r.Totales)
+		}
+		if p := e.productoPorNombre("Yerba"); *p.PrecioVentaCentavos != 110_000 {
+			t.Errorf("yerba = %d; quiero 110000", *p.PrecioVentaCentavos)
+		}
+		if p := e.productoPorNombre("Fideo"); *p.PrecioVentaCentavos != 60_000 {
+			t.Errorf("fideo = %d; quiero 60000", *p.PrecioVentaCentavos)
+		}
+	})
+
+	t.Run("dos artículos con los códigos de un mismo producto", func(t *testing.T) {
+		e, importar, cafe := preparar(t)
+		if _, err := e.svc.AgregarCodigo(conCaja(t), cafe.ID, "7790000000031", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
+			t.Fatal(err)
+		}
+		r := importar(actualizar, "3000;Café suave;7790000000024;1500.0\n3001;Café fuerte;7790000000031;1700.0\n")
+		if r.Totales.Duplicados != 2 || r.Totales.Actualizados != 0 {
+			t.Fatalf("totales = %+v; quiero 2 duplicados", r.Totales)
+		}
+		const mensaje = "Duplicado: en el POS, este código de barras y el de otra fila son del mismo producto"
+		if d := r.Detalle[0]; d.Mensaje != mensaje {
+			t.Errorf("mensaje = %q; quiero %q", d.Mensaje, mensaje)
+		}
+		if p, _ := e.svc.Producto(conCaja(t), cafe.ID); *p.PrecioVentaCentavos != 100_000 {
+			t.Errorf("precio = %d; quiero 100000", *p.PrecioVentaCentavos)
+		}
+		// El mismo código dos veces es una sola fila repetida: la primera sí actualiza.
+		r = importar(actualizar, "3000;Café suave;7790000000024;1500.0\n3001;Café otro;7790000000024;1700.0\n")
+		if r.Totales.Duplicados != 1 || r.Totales.Actualizados != 1 {
+			t.Errorf("código repetido = %+v; quiero 1 duplicado y 1 actualizado", r.Totales)
+		}
+	})
+
+	t.Run("el código de un pack no es el producto suelto", func(t *testing.T) {
+		e, importar, cafe := preparar(t)
+		if _, err := e.svc.AgregarCodigo(conCaja(t), cafe.ID, "7790000000031",
+			dominio.DatosCodigoBarra{UnidadesPorPack: 6, PrecioPackCentavos: centavos(550_000)}); err != nil {
+			t.Fatal(err)
+		}
+		r := importar(actualizar, "3000;Café;7790000000024;1100.0\n3001;Café x6;7790000000031;6000.0\n")
+		if r.Totales.Actualizados != 1 || r.Totales.Duplicados != 1 {
+			t.Fatalf("totales = %+v; quiero 1 actualizado y 1 duplicado", r.Totales)
+		}
+		if p, _ := e.svc.Producto(conCaja(t), cafe.ID); *p.PrecioVentaCentavos != 110_000 {
+			t.Errorf("precio = %d; quiero 110000", *p.PrecioVentaCentavos)
+		}
+	})
+
+	t.Run("sin columna de número, un producto que tiene su propia fila", func(t *testing.T) {
+		e, _, _ := preparar(t)
+		importar := func(opts dominio.OpcionesImportacion, filas string) dominio.ResumenImportacion {
+			t.Helper()
+			r, err := e.svc.ImportarStarPOS(conCaja(t), []byte("nombre;barra;precio\n"+filas), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}
+		importar(dominio.OpcionesImportacion{}, "Jugo;;1000.0\n")
+		jugo := e.productoPorNombre("Jugo").ID
+		if _, err := e.svc.AgregarCodigo(conCaja(t), jugo, "7790000000031", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
+			t.Fatal(err)
+		}
+		r := importar(actualizar, "Jugo;;1100.0\nJugo pera;7790000000031;1700.0\n")
+		if r.Totales.Actualizados != 1 || r.Totales.Duplicados != 1 {
+			t.Fatalf("totales = %+v; quiero 1 actualizado y 1 duplicado", r.Totales)
+		}
+		if p := e.productoPorNombre("Jugo"); *p.PrecioVentaCentavos != 110_000 {
+			t.Errorf("jugo = %d; quiero 110000", *p.PrecioVentaCentavos)
+		}
+	})
+
+	t.Run("código nuevo de un producto que ya existe", func(t *testing.T) {
+		e, importar, _ := preparar(t)
+		importar(dominio.OpcionesImportacion{}, "5001;Yerba;7790000000031;1000.0\n")
+		yerba := int(e.productoPorNombre("Yerba").ID)
+		const conNuevo = "5001;Yerba;7790000000055;1000.0\n"
+
+		// Salteando los cargados no se toca, pero queda avisado.
+		r := importar(dominio.OpcionesImportacion{}, conNuevo)
+		if d := r.Detalle[0]; r.Totales.SinCambios != 1 || r.Totales.Advertencias != 1 || !d.Advertencia ||
+			d.Mensaje != "Sin cambios: el producto ya existe (Trae un código de barras nuevo que no se agregó: 7790000000055)" {
+			t.Errorf("salteando = %+v %+v", r.Totales, d)
+		}
+		if id := duenoDe(e, "7790000000055"); id != 0 {
+			t.Errorf("salteando agregó el código al producto %d", id)
+		}
+
+		// Actualizando se agrega aunque el precio sea el mismo, y el anterior se conserva.
+		r = importar(actualizar, conNuevo)
+		if d := r.Detalle[0]; r.Totales.Actualizados != 1 || d.Advertencia ||
+			d.Mensaje != "Actualizado: se agregó el código de barras 7790000000055" {
+			t.Errorf("actualizando = %+v %+v", r.Totales, d)
+		}
+		if a, b := duenoDe(e, "7790000000031"), duenoDe(e, "7790000000055"); a != yerba || b != yerba {
+			t.Errorf("códigos de los productos %d y %d; quiero los dos de %d", a, b, yerba)
+		}
+		if r = importar(actualizar, conNuevo); r.Totales.SinCambios != 1 || r.Totales.Advertencias != 0 {
+			t.Errorf("repetir = %+v; quiero 1 sin cambios", r.Totales)
+		}
+	})
+
+	t.Run("un pesable no lleva código de barras", func(t *testing.T) {
+		e, importar, _ := preparar(t)
+		e.crear(dominio.DatosProducto{
+			Referencia: ptr("5001"), Nombre: "Queso", CategoriaID: e.categoria("Fiambrería", "Fiambrería"),
+			Tipo: dominio.TipoPesable, PLU: ptr(int64(150)), PrecioKgCentavos: centavos(100_000),
+		})
+		r := importar(actualizar, "5001;Queso;7790000000055;1000.0\n")
+		if r.Totales.SinCambios != 1 || duenoDe(e, "7790000000055") != 0 {
+			t.Errorf("pesable = %+v; quiero sin cambios y sin código", r.Totales)
+		}
+	})
+}
+
+// RF-49 (M175): lo que StarPOS vendía pidiendo el precio o por balanza, y lo que queda en $0, sale con su aviso y con el
+// producto para ir a la ficha. El de un producto que ya no es común no se repite.
+func TestImportarStarPOS_ParaRevisar_RF49(t *testing.T) {
+	const encabezado = "referencia;nombre;barra;precio;tipo;activo\n"
+	const archivo = encabezado + "75;Alimento Gato;000000012;250.0;PRECIO-LIBRE;S\n" +
+		"1463;Queso Suelto;;100.0;BALANZA-PRECIO;S\n" +
+		"5001;Yerba;7790000000031;0.0;NORMAL;S\n" +
+		"5002;Fideo;7790000000048;500.0;NORMAL;S\n" +
+		"5003;Viejo;7790000000055;0.0;NORMAL;N\n"
+	si := true
+	e := nuevoEntorno(t, true)
+	importar := func(csv string) dominio.ResumenImportacion {
+		t.Helper()
+		r, err := e.svc.ImportarStarPOS(conCaja(t), []byte(csv), dominio.OpcionesImportacion{ActualizarExistentes: &si, IncluirInactivos: &si})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := importar(archivo)
+	if r.Totales.Importados != 5 || r.Totales.Advertencias != 3 {
+		t.Fatalf("totales = %+v; quiero 5 importados y 3 advertencias", r.Totales)
+	}
+	for i, mensaje := range []string{
+		"En StarPOS pedía el precio al vender: acá queda con precio fijo",
+		"En StarPOS salía de la balanza: acá queda con precio fijo",
+		"Está en $0: cargale el precio",
+		"Importado",
+	} {
+		d := r.Detalle[i]
+		if d.Mensaje != mensaje || d.Advertencia != (i < 3) {
+			t.Errorf("%s = %q advertencia=%v; quiero %q", d.Nombre, d.Mensaje, d.Advertencia, mensaje)
+		}
+		if id := e.productoPorNombre(d.Nombre).ID; d.ProductoID != id {
+			t.Errorf("%s: ProductoID = %d; quiero %d", d.Nombre, d.ProductoID, id)
+		}
+	}
+
+	// Un producto ya cargado que queda en $0 también avisa.
+	r = importar(encabezado + "5002;Fideo;7790000000048;0.0;NORMAL;S\n")
+	if d := r.Detalle[0]; !d.Advertencia || d.Mensaje != "Actualizado: Está en $0: cargale el precio" ||
+		d.ProductoID != e.productoPorNombre("Fideo").ID {
+		t.Errorf("existente en $0 = %+v", d)
+	}
+
+	// Salteando los cargados, lo que en el POS sigue en $0 avisa igual; si ya tiene precio, no.
+	r, err := e.svc.ImportarStarPOS(conCaja(t), []byte(encabezado+"5001;Yerba;7790000000031;0.0;NORMAL;S\n"+
+		"1463;Queso Suelto;;0.0;NORMAL;S\n"), dominio.OpcionesImportacion{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := r.Detalle[0]; !d.Advertencia || d.Mensaje != "Sin cambios: el producto ya existe (Está en $0: cargale el precio)" {
+		t.Errorf("salteado en $0 = %+v", d)
+	}
+	if d := r.Detalle[1]; d.Advertencia {
+		t.Errorf("salteado con precio = %+v; quiero sin aviso", d)
+	}
+
+	// Ya pasado a pesable en el POS, no se vuelve a pedir que lo revisen.
+	e.crear(dominio.DatosProducto{
+		Referencia: ptr("1500"), Nombre: "Jamón", CategoriaID: e.categoria("Fiambrería", "Fiambrería"),
+		Tipo: dominio.TipoPesable, PLU: ptr(int64(150)), PrecioKgCentavos: centavos(10_000),
+	})
+	if r = importar(encabezado + "1500;Jamón;;100.0;BALANZA-PRECIO;S\n"); r.Totales.Advertencias != 0 {
+		t.Errorf("pesable ya revisado = %+v", r.Detalle[0])
 	}
 }

@@ -108,11 +108,12 @@ func TestRun_RutasExigenSesion(t *testing.T) {
 		{"POST", "/api/productos/1/codigos"}, {"PUT", "/api/codigos/7790001234567"}, {"DELETE", "/api/codigos/7790001234567"},
 		{"GET", "/api/proveedores"}, {"POST", "/api/proveedores"}, {"GET", "/api/proveedores/1"}, {"PUT", "/api/proveedores/1"},
 		{"POST", "/api/proveedores/1/baja"}, {"POST", "/api/proveedores/1/reactivar"},
-		{"GET", "/api/catalogo/importar/starpos/config"}, {"POST", "/api/catalogo/importar/starpos/previsualizar"},
+		{"GET", "/api/catalogo/importar/starpos/config"}, {"POST", "/api/catalogo/importar/starpos/previsualizar"}, {"POST", "/api/catalogo/importar/starpos/analizar"},
 		{"POST", "/api/catalogo/importar/starpos"}, {"POST", "/api/catalogo/importar/starpos/exportar"},
 		{"POST", "/api/catalogo/categorizacion/aplicar"},
 		{"GET", "/api/ia/estado"}, {"PUT", "/api/ia/clave"}, {"POST", "/api/ia/clave/borrar"},
-		{"POST", "/api/ia/categorizacion/sugerir"},
+		{"POST", "/api/ia/categorizacion/sugerir"}, {"POST", "/api/ia/categorizacion/sugerir-filas"},
+		{"GET", "/api/diagnostico"}, {"POST", "/api/diagnostico/imprimir"},
 		{"GET", "/ws"}, {"GET", "/api/no-existe"},
 	}
 	for _, cookie := range []registro.Secreto{"", "token-que-no-existe"} {
@@ -139,7 +140,7 @@ func TestRun_RutasExigenSesion(t *testing.T) {
 	} else if s == http.StatusServiceUnavailable && !strings.Contains(string(b), "Falta compilar la interfaz") {
 		t.Errorf("GET / 503 sin el aviso: %s", b)
 	}
-	if s, b := c.pedir("GET", "/api/sesion", nil, nil); s != 200 || !mismoJSONProceso(b, `{"emparejado":false}`) {
+	if s, b := c.pedir("GET", "/api/sesion", nil, nil); s != 200 || !mismoJSONProceso(b, `{"emparejado":false,"falta_pin_dueno":true}`) {
 		t.Errorf("GET /api/sesion = %d %s; quiero 200 emparejado:false", s, b)
 	}
 	// Host ajeno: 403 antes que 401 (ProtegerOrigen envuelve a Exigir).

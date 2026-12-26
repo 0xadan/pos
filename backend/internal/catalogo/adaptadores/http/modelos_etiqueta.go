@@ -210,6 +210,7 @@ type textosSalida struct {
 	Precio100g string `json:"precio_100g"`
 	Antes      string `json:"antes"`
 	Fecha      string `json:"fecha"`
+	PorMedida  string `json:"por_medida"`
 }
 
 type datosEtiquetaSalida struct {
@@ -224,7 +225,7 @@ type datosEtiquetaSalida struct {
 
 func salidaDatos(d servicio.DatosEtiquetaModelo) datosEtiquetaSalida {
 	out := datosEtiquetaSalida{ProductoID: d.ProductoID, Pesable: d.Pesable, CodigoBarras: d.CodigoBarras,
-		Textos:         textosSalida{d.Textos.Nombre, d.Textos.Precio, d.Textos.PrecioKilo, d.Textos.Precio100g, d.Textos.Antes, d.Textos.Fecha},
+		Textos:         textosSalida{d.Textos.Nombre, d.Textos.Precio, d.Textos.PrecioKilo, d.Textos.Precio100g, d.Textos.Antes, d.Textos.Fecha, d.Textos.PorMedida},
 		PrecioCentavos: int64(d.PrecioCentavos), Version: d.Version}
 	if d.EtiquetaID != 0 {
 		id := d.EtiquetaID

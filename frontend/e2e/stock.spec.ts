@@ -1,7 +1,7 @@
 // T-PC6-04 tanda 5: stock opcional (RF-19, RN-05, RF-22, RN-15, RN-21, RN-17, HU-14 @PC-6). Backend real con
 // adaptadores falsos; el control global se prende desde Configuración (con PIN, sin reiniciar) y se vuelve a apagar al
 // final: las specs comparten el backend.
-// Pantalla que asume: `flag-stock_control_global` en Configuración › Precios y stock; ficha `fila-stock`, `stock-controlar`,
+// Pantalla que asume: `flag-stock_control_global` en Configuración › Fiado, precios y stock; ficha `fila-stock`, `stock-cambiar` (radios `stock-controlar-categoria|siempre` y `stock-usar`),
 // `stock-valor`, `stock-ajustar`, `stock-por-categoria`; modal `ajustar-stock-modal` (`ajustar-stock-nuevo`,
 // `ajustar-stock-motivo`, `ajustar-stock-confirmar`, `ajustar-stock-aviso`); categorías `cat-stock`, `cat-controlar`;
 // búsqueda `resultado-busqueda`, `boton-stock`, `insignia-stock`; mapa `mapa-celda-capital`.
@@ -25,7 +25,9 @@ import {
   LABEL_PIN,
   NOMBRE_ACEPTAR_PIN,
   teclearHumano,
+  tonosError,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 import { guardarFlagsMedios } from './ayudas-medios'
 
 test.describe.configure({ mode: 'serial' })
@@ -56,13 +58,13 @@ async function categoriaId(page: Page, nombre: string): Promise<number> {
 }
 
 /** Producto NORMAL con código propio (por API). `controla` lo marca (Dueño verificado, sin PIN). */
-async function crearNormal(page: Page, nombre: string, controla: boolean): Promise<Prod> {
+async function crearNormal(page: Page, nombre: string, controla: boolean, extra: object = {}): Promise<Prod> {
   const r = await page.request.post(
     '/api/productos',
     con({
       referencia: null, nombre, marca: null, categoria_id: await categoriaId(page, 'General'), proveedor_id: null, tipo: 'NORMAL',
       codigo_generico: null, plu: null, costo_centavos: 50_000, precio_venta_centavos: 100_000, precio_kg_centavos: null,
-      margen_estimado_pb: null, controla_stock: controla,
+      margen_estimado_pb: null, controla_stock: controla, ...extra,
     }),
   )
   expect(r.status(), await r.text()).toBe(201)
@@ -224,16 +226,16 @@ test('stock: activar el control global en Configuración con PIN, sin reiniciar'
   await page.goto('/#/')
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
   await irAConfiguracion(page, 'precios-y-stock')
-  const casilla = page.getByTestId('flag-stock_control_global').getByRole('checkbox')
-  await expect(casilla).not.toBeChecked()
-  await casilla.check()
-  const region = page.getByRole('region', { name: 'Precios y stock', exact: true })
+  const casilla = page.getByTestId('flag-stock_control_global').getByRole('switch')
+  await expect(casilla).toHaveAttribute('aria-checked', 'false')
+  await casilla.click()
+  const region = page.getByRole('region', { name: 'Fiado, precios y stock', exact: true })
   await region.getByRole('button', { name: 'Guardar · PIN' }).click()
   const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await expect(d).toBeVisible()
   await d.getByLabel(LABEL_PIN, { exact: true }).fill(PIN_E2E)
   await d.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true }).click()
-  await expect(region.getByRole('status')).toContainText('Guardado.')
+  await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   expect(await estadoGlobal(page)).toBe(true)
 
   // Sin recargar ni reiniciar: la ficha ya muestra la fila.
@@ -247,13 +249,14 @@ test('stock: marcar un producto y ajustar su stock; la ficha muestra el nuevo', 
   const otro = await crearNormal(page, nombreAzar('Stock Marcar'), false)
   await ficha(page, otro.id)
   await expect(page.getByTestId('fila-stock').getByTestId('stock-ajustar')).toHaveCount(0)
-  await page.getByTestId('stock-controlar').check()
-  await page.getByRole('button', { name: 'Guardar' }).first().click()
-  await expect(page.getByText('Cambios guardados.')).toBeVisible()
-  expect((await leerProducto(page, otro.id)).controla_stock).toBe(true)
+  await page.getByTestId('stock-cambiar').click()
+  await page.getByTestId('stock-controlar-siempre').click()
+  // «Guardar» de la ventana lo guarda en el momento.
+  await page.getByTestId('stock-usar').click()
+  await expect.poll(async () => (await leerProducto(page, otro.id)).controla_stock).toBe(true)
   await ficha(page, normal.id)
   const fila = page.getByTestId('fila-stock')
-  await expect(fila.getByTestId('stock-valor')).toHaveText('0 unidades')
+  await expect(fila.getByTestId('stock-valor')).toHaveText('0')
 
   await fila.getByTestId('stock-ajustar').click()
   const modal = page.getByTestId('ajustar-stock-modal')
@@ -261,13 +264,28 @@ test('stock: marcar un producto y ajustar su stock; la ficha muestra el nuevo', 
   await expect(modal.getByTestId('ajustar-stock-confirmar')).toBeDisabled()
   await modal.getByTestId('ajustar-stock-nuevo').fill('10')
   await modal.getByTestId('ajustar-stock-motivo').fill('Conteo de góndola')
-  await expect(modal.getByTestId('ajustar-stock-confirmar')).toHaveText('Ajustar a 10 unidades')
+  await expect(modal.getByTestId('ajustar-stock-confirmar')).toHaveText('Guardar el ajuste')
   const resp = page.waitForResponse((x) => x.url().includes('/stock/ajuste'))
   await modal.getByTestId('ajustar-stock-confirmar').click()
   expect((await resp).status()).toBe(201)
   await expect(modal).toHaveCount(0)
-  await expect(fila.getByTestId('stock-valor')).toHaveText('10 unidades')
+  await expect(fila.getByTestId('stock-valor')).toHaveText('10')
   expect((await leerProducto(page, normal.id)).stock_milesimas).toBe(10_000)
+})
+
+// RF-19, RF-92 (T-NUE-106, M237): «Cambiar» el control de stock de un producto con «costo + IVA» se guarda y no toca el
+// costo ni su IVA. Costo $1.000 + 21 % = $1.210.
+test('stock: marcar un producto con costo + IVA lo guarda sin tocar el costo', async ({ page }) => {
+  await cajaLista(page)
+  const { id } = await crearNormal(page, nombreAzar('Stock IVA'), false, { costo_centavos: 121_000, costo_neto_centavos: 100_000, costo_iva_pb: 2100, costo_otros_impuestos_pb: 0 })
+  await ficha(page, id)
+  await page.getByTestId('stock-cambiar').click()
+  await page.getByTestId('stock-controlar-siempre').click()
+  const resp = page.waitForResponse((x) => new URL(x.url()).pathname === `/api/productos/${id}` && x.request().method() === 'PUT')
+  await page.getByTestId('stock-usar').click()
+  const r = await resp
+  expect(r.status(), await r.text()).toBe(200)
+  expect(await leerProducto(page, id)).toMatchObject({ controla_stock: true, costo_centavos: 121_000, costo_neto_centavos: 100_000, costo_iva_pb: 2100, costo_otros_impuestos_pb: 0 })
 })
 
 // RF-19: el modal ignora el lector (RN-15) y un doble clic manda un solo pedido.
@@ -303,7 +321,7 @@ test('stock: una venta descuenta el stock', async ({ page }) => {
   await vender(page, normal.codigo!)
   await expect.poll(async () => (await leerProducto(page, normal.id)).stock_milesimas).toBe(9_000)
   await ficha(page, normal.id)
-  await expect(page.getByTestId('stock-valor')).toHaveText('9 unidades')
+  await expect(page.getByTestId('stock-valor')).toHaveText('9')
 })
 
 // RF-19: Alt+S en la búsqueda: unidades, negativo y pesable en kg; sin control no hay botón.
@@ -351,17 +369,17 @@ test('stock: categorías con columna y casilla; la ficha avisa que lo controla l
   expect(cat.status(), await cat.text()).toBe(201)
   const { id: catId, nombre: catNombre } = (await cat.json()) as { id: number; nombre: string }
 
-  // Lienzo 00f4: el rubro abre en el panel de la derecha, con sus categorías en una tabla de campos y un switch por fila.
+  // El rubro abre en el panel de la derecha: la tabla dice «Controla stock» y se cambia en el formulario de abajo.
   await page.goto(`/#/productos/categorias/${await rubroDe(page, 'General')}`)
   await expect(page.getByTestId('rubro-panel')).toBeVisible()
-  const filaDeCat = () =>
-    page.getByLabel('Nombre de la categoría', { exact: true }).evaluateAll((els, n) => els.findIndex((e) => (e as HTMLInputElement).value === n), catNombre).then((i) => page.getByTestId('categoria-fila').nth(i))
-  const fila = await filaDeCat()
-  await expect(fila.getByTestId('cat-controlar')).not.toBeChecked()
-  await fila.getByTestId('cat-controlar').check({ force: true })
+  const fila = page.getByTestId('categoria-fila').filter({ hasText: catNombre })
+  await expect(fila.getByTestId('cat-stock')).toHaveText('No')
+  await fila.getByRole('button', { name: `Editar ${catNombre}` }).click()
+  await expect(page.getByTestId('cat-controlar')).not.toBeChecked()
+  await page.getByTestId('cat-controlar').check({ force: true })
   await page.getByTestId('rubro-guardar').click()
-  await expect(page.getByText('Rubro guardado.')).toBeVisible()
-  await expect((await filaDeCat()).getByTestId('cat-controlar')).toBeChecked()
+  await expect(page.getByText('Categoría guardada.')).toBeVisible()
+  await expect(fila.getByTestId('cat-stock')).toContainText('Sí')
 
   const p = await page.request.post(
     '/api/productos',
@@ -373,9 +391,10 @@ test('stock: categorías con columna y casilla; la ficha avisa que lo controla l
   expect(p.status(), await p.text()).toBe(201)
   const pid = ((await p.json()) as { id: number }).id
   await ficha(page, pid)
-  await expect(page.getByTestId('stock-por-categoria')).toHaveText('Lo controla la categoría.')
-  await expect(page.getByTestId('stock-controlar')).not.toBeChecked()
-  await expect(page.getByTestId('stock-valor')).toHaveText('0 unidades')
+  await page.getByTestId('stock-cambiar').click()
+  await expect(page.getByTestId('stock-controlar-categoria')).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('stock-valor')).toHaveText('0')
 })
 
 async function rubroDe(page: Page, categoria: string): Promise<number> {
@@ -407,7 +426,7 @@ test('stock: 409 stock_cambio relee el stock y no reintenta solo', async ({ page
   await modal.getByTestId('ajustar-stock-confirmar').click()
   await expect(modal.getByTestId('ajustar-stock-aviso')).toContainText('El stock cambió')
   // La relectura del stock llega después del aviso: con ella ya pasó el momento de un reintento automático.
-  await expect(modal.getByTestId('ajustar-stock-actual')).toHaveText('9 unidades')
+  await expect(modal.getByTestId('ajustar-stock-actual')).toContainText('9')
   expect(claves).toHaveLength(1)
   await modal.getByTestId('ajustar-stock-confirmar').click()
   await expect(modal).toHaveCount(0)
@@ -447,10 +466,103 @@ test('stock: el mapa muestra «—» y «≈» en Capital parado', async ({ page
   await page.unroute('**/api/informes/mapa-productos*')
 })
 
+// RF-19, RN-21, HU-14, CP-94 (T-NUE-137, propuesta 0133): «Ver por qué cambió el stock de un producto».
+test('stock: Movimientos muestra cómo se llegó al número, y el ajuste queda en Auditoría', async ({ page }) => {
+  await cajaLista(page)
+  const yerba = await crearNormal(page, nombreAzar('Yerba Movimientos'), true)
+  const ini = await page.request.post(`/api/productos/${yerba.id}/stock/inicial`, con({ cantidad_milesimas: 20_000 }))
+  expect(ini.ok(), await ini.text()).toBe(true)
+  const prov = await page.request.post('/api/proveedores', con({ nombre: nombreAzar('Distribuidora Sur'), cuit: null, telefono: null, contacto: null, dias_visita: null, notas: null }))
+  expect(prov.status(), await prov.text()).toBe(201)
+  const { id: provId, nombre: provNombre } = (await prov.json()) as { id: number; nombre: string }
+  const compra = await page.request.post(
+    '/api/compras',
+    con({
+      clave_solicitud: randomUUID(), proveedor_id: provId, fecha: '2026-01-05', numero_comprobante: '0001-48', aceptar_numero_repetido: false,
+      lineas: [{ producto_id: yerba.id, modo: 'UNIDAD', cantidad_milesimas: 12_000, costo_unitario_centavos: 50_000 }],
+    }),
+  )
+  expect(compra.status(), await compra.text()).toBe(201)
+  await vender(page, yerba.codigo!)
+
+  // El ajuste se hace en la ficha y «Movimientos» está al lado.
+  await ficha(page, yerba.id)
+  await page.getByTestId('stock-ajustar').click()
+  const modal = page.getByTestId('ajustar-stock-modal')
+  await modal.getByTestId('ajustar-stock-nuevo').fill('28')
+  await modal.getByTestId('ajustar-stock-motivo').fill('Conté el estante')
+  await modal.getByTestId('ajustar-stock-confirmar').click()
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('stock-valor')).toHaveText('28')
+  await page.getByTestId('stock-movimientos').click()
+
+  const pantalla = page.getByTestId('movimientos-stock')
+  await expect(pantalla.getByRole('heading')).toHaveText(`${yerba.nombre} · movimientos de stock`)
+  await expect(pantalla.getByTestId('movimientos-stock-ahora')).toHaveText('Hay ahora 28 u.')
+  await expect(pantalla).toContainText('Se anota solo lo que pasa con el control de stock prendido.')
+  const filas = pantalla.getByTestId('movimiento-fila')
+  const celdas = async (i: number): Promise<string[]> => (await filas.nth(i).getByRole('cell').allInnerTexts()).slice(1, 4).map((t) => t.trim())
+  await expect(filas).toHaveCount(4)
+  expect(await celdas(0)).toEqual(['Ajuste: «Conté el estante»', `${MENOS}3 u.`, '28 u.'])
+  expect((await celdas(1))[0]).toMatch(/^Venta, ticket \d+$/)
+  expect((await celdas(1)).slice(1)).toEqual([`${MENOS}1 u.`, '31 u.'])
+  expect(await celdas(2)).toEqual([`Compra 0001-48, ${provNombre}`, '+12 u.', '32 u.'])
+  expect(await celdas(3)).toEqual(['Stock inicial', '+20 u.', '20 u.'])
+
+  // «Sin las ventas» saca solo la venta.
+  await pantalla.getByTestId('movimientos-filtro-sin-ventas').click()
+  await expect(filas).toHaveCount(3)
+  await expect(pantalla).not.toContainText('Venta, ticket')
+  expect((await celdas(1)).slice(1)).toEqual(['+12 u.', '32 u.'])
+
+  // RN-15: una lectura acá se ignora con sonido de error y no saca de la pantalla.
+  const tonos = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos)
+  await expect(pantalla).toBeVisible()
+
+  await pantalla.getByTestId('movimientos-volver').click()
+  await expect(page.getByTestId('stock-valor')).toHaveText('28')
+
+  await page.goto('/#/informes/control/auditoria')
+  const enAuditoria = page.getByTestId('auditoria-tabla').getByRole('row').filter({ hasText: yerba.nombre }).filter({ hasText: 'Stock ajustado' })
+  await expect(enAuditoria).toHaveCount(1)
+  await expect(enAuditoria).toContainText('31 u. → 28 u. · «Conté el estante»')
+})
+
+// RF-19 (T-NUE-137): de a 50 con «Ver más», un pesable en kilos y el producto sin movimientos.
+test('stock: Movimientos de a 50, en kilos y vacío', async ({ page }) => {
+  await cajaLista(page)
+  const queso = await crearPesable(page, nombreAzar('Queso Movimientos'))
+  await page.goto(`/#/productos/${queso.id}/movimientos`)
+  const pantalla = page.getByTestId('movimientos-stock')
+  await expect(pantalla.getByTestId('movimientos-vacio')).toHaveText('Todavía no hay movimientos.')
+  for (let i = 1; i <= 52; i++) await ajustarPorApi(page, queso.id, i * 350)
+  await page.reload()
+  const filas = pantalla.getByTestId('movimiento-fila')
+  await expect(filas).toHaveCount(50)
+  await expect(filas.first()).toContainText('+0,350 kg')
+  await expect(filas.first()).toContainText('18,200 kg')
+  await pantalla.getByTestId('movimientos-ver-mas').click()
+  await expect(filas).toHaveCount(52)
+  await expect(pantalla.getByTestId('movimientos-ver-mas')).toHaveCount(0)
+
+  // En la ficha, «Movimientos» no le quita lugar al número: «18,200» se lee entero también en una pantalla angosta.
+  await pantalla.getByTestId('movimientos-volver').click()
+  const valor = page.getByTestId('stock-valor')
+  await expect(valor).toHaveText('18,200')
+  for (const width of [1024, 1280, 1366, 1920]) {
+    await page.setViewportSize({ width, height: 768 })
+    await expect(page.getByTestId('stock-movimientos')).toBeVisible()
+    await expect.poll(() => valor.evaluate((e) => e.scrollWidth - e.clientWidth), { message: `a ${width} px` }).toBe(0)
+  }
+})
+
 // RN-21: el Cajero ve el stock pero no la casilla ni «Ajustar stock» (ni en Categorías).
 test('stock: el Cajero no ve casilla ni «Ajustar stock»', async ({ page }) => {
   await cajaLista(page)
   const nombre = `CajeroStock${unico()}`.replace(/\d/g, (d) => 'abcdefghij'[Number(d)])
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario
@@ -463,8 +575,14 @@ test('stock: el Cajero no ve casilla ni «Ajustar stock»', async ({ page }) => 
     await expect(page.getByRole('heading', { name: normal.nombre })).toBeVisible()
     await expect(page.getByTestId('fila-stock')).toBeVisible()
     await expect(page.getByTestId('stock-valor')).toBeVisible()
-    await expect(page.getByTestId('stock-controlar')).toHaveCount(0)
-    await expect(page.getByTestId('stock-ajustar')).toHaveCount(0)
+    await expect(page.getByTestId('stock-cambiar')).toBeDisabled()
+    await expect(page.getByTestId('stock-ajustar')).toBeDisabled()
+    // Los movimientos son solo del Dueño: sin botón, y por la dirección cae en la ficha.
+    await expect(page.getByTestId('stock-movimientos')).toHaveCount(0)
+    await page.goto(`/#/productos/${normal.id}/movimientos`)
+    await expect(page.getByTestId('fila-stock')).toBeVisible()
+    await expect(page.getByTestId('movimientos-stock')).toHaveCount(0)
+    expect((await page.request.get(`/api/productos/${normal.id}/stock/movimientos`)).status()).toBe(403)
     await page.goto('/#/productos/categorias')
     await expect(page.getByTestId('cat-controlar')).toHaveCount(0)
   } finally {
@@ -497,7 +615,7 @@ test('stock: con el control global apagado no hay nada de stock visible', async 
   await expect(page.getByTestId('categoria-fila').first()).toBeVisible()
   await expect(page.getByTestId('cat-stock')).toHaveCount(0)
   await expect(page.getByTestId('cat-controlar')).toHaveCount(0)
-  await expect(page.getByRole('columnheader', { name: 'Stock', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: 'Controla stock', exact: true })).toHaveCount(0)
 
   const base = JSON.parse(readFileSync('src/lib/fixtures/mapaProductos.json', 'utf8')) as { productos: Array<Record<string, unknown>> }
   const mapa = { ...base, productos: base.productos.map((p) => (p.categoria === 'INMOVILIZADO' ? { ...p, capital_parado_centavos: 100_000 } : p)) }

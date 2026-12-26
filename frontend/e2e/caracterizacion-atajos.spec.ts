@@ -20,6 +20,7 @@ import {
   asegurarProducto,
   contarTonosError,
   escanearConLector,
+  esperarUltimoMarcado,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   prepararCuitFacturable, TITULO_COBRO,} from './ayudas'
@@ -35,8 +36,11 @@ interface Entrada {
   modo: 'ESCANEO' | 'BÚSQUEDA' | 'MODAL'
 }
 
+const TEXTO_MODO = { ESCANEO: 'Modo Escaneo', 'BÚSQUEDA': 'Modo Búsqueda', MODAL: /Lector en pausa|Ventana abierta/ } as const
+
+// Los medios del cobro (medio_*) los cubren las specs del cobro con elegirMedio().
 // T-DIS-18: Alt+E ya no abre un modal sino la pantalla #/etiquetas; esa fila la cubre e2e/etiquetas-y-carteles.spec.ts.
-const TABLA = Object.values(leerTabla<Record<string, Entrada>>('despachoCaja.json')).filter((e) => e.accion !== 'etiquetas')
+const TABLA = Object.values(leerTabla<Record<string, Entrada>>('despachoCaja.json')).filter((e) => e.accion !== 'etiquetas' && !e.accion.startsWith('medio_'))
 
 const EAN_ALFAJOR = '7799999000777'
 const ALFAJOR = { nombre: 'Alfajor carac T-DIS-01', precioCentavos: 80_000, codigos: [{ codigo: EAN_ALFAJOR }] }
@@ -133,7 +137,8 @@ async function afirmar(page: Page, e: Entrada, impresoraAntes: number): Promise<
       await expect(page.getByTestId('ticket-factura-marca')).toBeVisible()
       break
     case 'recibido':
-      await expect(page.locator('[data-campo="recibido"]')).toHaveValue(`$${valor.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`) // T-DIS-05: el recibido se ve con formato («$1.000»)
+      // T-CERO-03: con separador de miles; el «$» es la unidad del campo.
+      await expect(page.locator('[data-campo="recibido"]')).toHaveValue(valor.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))
       break
     case 'venta':
       await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -148,7 +153,7 @@ async function afirmar(page: Page, e: Entrada, impresoraAntes: number): Promise<
     default:
       throw new Error(`observable desconocido: ${e.observable}`)
   }
-  await expect(indicador(page)).toHaveText(e.modo)
+  await expect(indicador(page)).toHaveText(TEXTO_MODO[e.modo])
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -196,14 +201,14 @@ async function correr(page: Page, e: Entrada): Promise<void> {
   if (e.modo !== 'ESCANEO') {
     await tecla(page, 'Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(indicador(page)).toHaveText('ESCANEO')
+    await expect(indicador(page)).toHaveText('Modo Escaneo')
   }
   await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
 
   // Lo que dejó un efecto en el ticket o en la espera se limpia.
   if (e.accion === 'enviar_espera') {
     await tecla(page, 'q')
-    await expect(page.locator('[role="dialog"][aria-labelledby="titulo-espera"]')).toBeVisible()
+    await esperarUltimoMarcado(page)
     await tecla(page, 'Enter')
     await expect(filas(page)).toHaveCount(1)
   }

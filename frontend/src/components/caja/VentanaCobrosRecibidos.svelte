@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Ventana de cobros recibidos sin venta (T-DIS-02, decisión 5; RF-80, RF-81, RN-23, CP-51). Se abre con
-  // el botón de la caja; muestra la lista y, por cobro, «Facturar» y «No es venta». Es un modal más de la
-  // caja (lib/modalesCaja, bandera `cobrosRecibidos`): Esc la cierra, el lector se ignora (RN-15).
-  import { onMount } from 'svelte'
+  // Cobros recibidos sin venta (T-DIS-02, decisión 5; RF-80, RF-81, RN-23, CP-51), lienzo C-Cobros-recibidos: la
+  // columna de la derecha, en el lugar de los productos, con «Facturar» y «No es venta» por cobro. No es un modal: se
+  // sigue vendiendo y el lector suma al ticket (RN-15); Esc o «Productos» la cierran. Solo la ventana de «Facturar»
+  // (PIN del Dueño, ADR 0111) es un modal: ahí la lectura se ignora con sonido de error.
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import {
     accionesCobro,
@@ -10,10 +11,13 @@
     crearClienteCobrosFacturacion,
     leerTopeConsumidorFinal,
   } from '../../lib/cobrosFacturacion'
+  import { formatearPantalla } from '../../lib/dinero'
+  import { devolverFoco } from '../../lib/foco'
   import { cobroComoFactura, type CobroRecibido, type EstadoCuentaCobros } from '../../lib/cobrosRecibidos'
   import { api } from '../../stores/sesion.svelte'
-  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import { operador } from '../../stores/operador.svelte'
+  import FacturarCobro from '../cobros/FacturarCobro.svelte'
+  import Boton from '../base/Boton.svelte'
   import PanelCobrosRecibidos from '../PanelCobrosRecibidos.svelte'
 
   let {
@@ -27,6 +31,8 @@
     onActualizar,
     onRecargar,
     onFacturaPedida,
+    onPregunta,
+    onVistos,
     onCerrar,
   }: {
     cobros: CobroRecibido[]
@@ -38,10 +44,14 @@
     actualizando: boolean
     error: string | null
     onActualizar: () => void
-    /** Releer la lista tras facturar o marcar «No es venta». */
+    /** Releer la lista: al abrir la columna y tras facturar o marcar «No es venta». */
     onRecargar: () => Promise<void>
     /** Se pidió la factura de un cobro: seguirla hasta que cambie. */
     onFacturaPedida?: (id: number) => void
+    /** Hay una pregunta abierta encima de la columna (cuenta como modal). */
+    onPregunta: (abierta: boolean) => void
+    /** Al cerrarse la columna: los cobros que se mostraron. */
+    onVistos: (ids: number[]) => void
     onCerrar: () => void
   } = $props()
 
@@ -49,31 +59,45 @@
   let topeCentavos = $state<number | null>(null)
   let ocupado = $state(false)
   let errorAccion = $state('')
-  let cuerpo: HTMLDivElement | undefined = $state()
-  // «¿Facturar $X?» encima de la ventana: Esc cierra solo la pregunta.
+  // La ventana de «Facturar» encima de la columna: Esc cierra solo la ventana.
   let facturarPara = $state<CobroRecibido | null>(null)
+  let origenFacturar: HTMLElement | null = null
+  let enviandoFactura = false
+  const sinFacturar = $derived(operador.estado.rol === 'CAJERO')
 
-  function cerrarPregunta(): void {
-    facturarPara = null
-    cuerpo?.focus()
+  async function facturar(id: number, pin: string, confirmar: boolean): Promise<void> {
+    await facturacion.facturar(id, pin, confirmar)
+    onFacturaPedida?.(id)
   }
+
+  $effect(() => {
+    const abierta = facturarPara !== null
+    untrack(() => onPregunta(abierta))
+  })
+  onDestroy(() => {
+    onPregunta(false)
+    onVistos(cobros.map((c) => c.id))
+  })
 
   /** Esc en la caja: si está la pregunta, la cierra y avisa que ya se usó la tecla. */
   export function volver(): boolean {
     if (facturarPara === null) return false
-    cerrarPregunta()
+    if (!enviandoFactura) {
+      facturarPara = null
+      void devolverFoco(origenFacturar)
+    }
     return true
   }
 
   onMount(() => {
+    void onRecargar() // al abrirse, la lista del momento
     void leerTopeConsumidorFinal(api).then((t) => (topeCentavos = t))
-    // El foco queda en la ventana: lo que se teclea no llega al campo Código.
-    cuerpo?.focus()
   })
 
   function accionesDe(c: CobroRecibido) {
     const rubroId = cuentas.find((x) => x.cuentaCobroId === c.cuentaCobroId)?.rubroId ?? null
-    return accionesCobro(cobroComoFactura(c), { rubroId }, topeCentavos)
+    const a = accionesCobro(cobroComoFactura(c), { rubroId }, topeCentavos)
+    return sinFacturar ? { ...a, facturar: false, aviso: null } : a
   }
 
   async function ejecutar(accion: () => Promise<void>): Promise<void> {
@@ -91,48 +115,63 @@
   }
 </script>
 
-<!-- Lienzo 00f4 (CajaCobrosRecibidos): MarcoModal de 600 px; «Actualizar» y «Ver todos» a la derecha, filtro por cuenta y tarjetas. -->
-<MarcoModal titulo="Cobros recibidos" {onCerrar} tamano="h-[42.5em] max-w-[37.5em]" ariaCerrar="Cerrar" idTitulo="titulo-ventana-cobros" testid="ventana-cobros-recibidos" claseCuerpo="flex flex-col overflow-y-auto px-[1.25em] py-[1em]">
-  <div class="min-h-0 flex-1 outline-none" tabindex="-1" bind:this={cuerpo}>
-    <PanelCobrosRecibidos
-      {cobros}
-      {cuentas}
-      {resaltados}
-      {pedidas}
-      {cargando}
-      {actualizando}
-      {error}
-      limite={50}
-      {accionesDe}
-      {ocupado}
-      {errorAccion}
-      enVentana
-      onFacturar={(id) => (facturarPara = cobros.find((c) => c.id === id) ?? null)}
-      onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id))}
-      {onActualizar}
-    />
-  </div>
-</MarcoModal>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div
+  class="flex min-h-0 w-73 shrink-0 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie text-texto text-tinta xl:w-120"
+  role="region"
+  aria-labelledby="titulo-ventana-cobros"
+  data-testid="ventana-cobros-recibidos"
+  onmousedown={(ev) => ev.preventDefault()}
+>
+  <header class="flex shrink-0 items-center gap-2 border-b border-linea py-2 pr-2 pl-3">
+    <h2 id="titulo-ventana-cobros" class="m-0 min-w-0 flex-1 truncate text-panel font-bold">Cobros recibidos</h2>
+    <Boton tamano="chico" sinFoco icono="derecha" data-testid="ventana-cerrar" onclick={onCerrar}>Productos</Boton>
+  </header>
+  <PanelCobrosRecibidos
+    {cobros}
+    {cuentas}
+    {resaltados}
+    {pedidas}
+    {cargando}
+    {actualizando}
+    {error}
+    limite={50}
+    {accionesDe}
+    {ocupado}
+    {errorAccion}
+    enVentana
+    {sinFacturar}
+    onFacturar={(id, origen) => {
+      origenFacturar = origen
+      const c = cobros.find((x) => x.id === id)
+      if (c) facturarPara = c
+    }}
+    onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id))}
+    {onActualizar}
+  />
+</div>
 
 {#if facturarPara !== null}
   {@const c = facturarPara}
   {@const t = confirmacionFacturar(c)}
-  <ModalConfirmarSimple
+  <FacturarCobro
+    cobro={c}
     titulo={t.titulo}
-    texto={t.texto}
+    filas={[['Cuenta', c.cuentaNombre], ['Importe', formatearPantalla(c.montoCentavos)]]}
+    aviso={t.texto}
+    avisoResto={t.resto}
     detalle={t.detalle}
     verbo={t.verbo}
-    testid="modal-facturar-cobro"
-    capa="encima"
-    alCerrar={cerrarPregunta}
-    alConfirmar={() => {
-      // {@const} es derivado: el id se lee antes de cerrar la pregunta.
-      const id = c.id
-      cerrarPregunta()
-      void ejecutar(async () => {
-        await facturacion.facturar(id)
-        onFacturaPedida?.(id)
-      })
+    facturar={(pin, confirmar) => facturar(c.id, pin, confirmar)}
+    onEnviando={(v) => (enviandoFactura = v)}
+    alTerminar={(r) => {
+      facturarPara = null
+      if (!r.hecho) void devolverFoco(origenFacturar)
+      if (r.error) errorAccion = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
+      else if (r.hecho) {
+        errorAccion = ''
+        void onRecargar()
+      }
     }}
   />
 {/if}

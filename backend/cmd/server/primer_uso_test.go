@@ -19,7 +19,7 @@ func TestPrimerUso(t *testing.T) {
 		}
 		return string(b)
 	}
-	if got := estado(); got != `{"terminado":false}`+"\n" {
+	if got := estado(); got != `{"terminado":false,"starpos":null,"saltados":[]}`+"\n" {
 		t.Fatalf("base nueva = %q", got)
 	}
 	if s, b := c.post("/api/primer-uso/terminado", map[string]any{}); s != http.StatusNoContent {
@@ -28,28 +28,31 @@ func TestPrimerUso(t *testing.T) {
 	if s, b := c.post("/api/primer-uso/terminado", nil); s != http.StatusNoContent {
 		t.Fatalf("terminar de nuevo = %d %s", s, b)
 	}
-	if got := estado(); got != `{"terminado":true}`+"\n" {
+	if got := estado(); got != `{"terminado":true,"starpos":null,"saltados":[]}`+"\n" {
 		t.Fatalf("terminado = %q", got)
 	}
 }
 
-// Una base que ya viene usada no muestra la guía: con datos del local, y queda guardado aunque después se borren.
+// M172: el instalador copia config/comercio.json, que ya trae los datos del local: la guía se muestra igual.
 func TestPrimerUso_ConDatosDelLocal(t *testing.T) {
 	env, dir := envBase(t)
 	fijarPINPrevio(t, env)
-	ruta := filepath.Join(env["POS_DIR_CONFIG"], "comercio.json")
-	if err := os.WriteFile(ruta, []byte(`{"nombre_fantasia":"El Molino","direccion":"","telefono":""}`), 0o600); err != nil {
+	datos, err := os.ReadFile(filepath.Join("..", "..", "..", "config", "comercio.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(env["POS_DIR_CONFIG"], "comercio.json"), datos, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c := operadorEn(t, env, dir)
-	if _, b := c.pedir("GET", "/api/primer-uso", nil, nil); !contiene(b, `"terminado":true`) {
-		t.Fatalf("con datos del local = %s", b)
+	if _, b := c.pedir("GET", "/api/primer-uso", nil, nil); !contiene(b, `"terminado":false`) {
+		t.Fatalf("recién instalado, con datos del local = %s", b)
 	}
-	if err := os.Remove(ruta); err != nil {
-		t.Fatal(err)
+	if s, b := c.post("/api/primer-uso/terminado", nil); s != http.StatusNoContent {
+		t.Fatalf("terminar = %d %s", s, b)
 	}
 	if _, b := c.pedir("GET", "/api/primer-uso", nil, nil); !contiene(b, `"terminado":true`) {
-		t.Fatalf("no quedó guardado = %s", b)
+		t.Fatalf("terminada = %s", b)
 	}
 }
 
@@ -101,5 +104,34 @@ func TestCrearPINDuenoDesdeLaPantalla(t *testing.T) {
 	}
 	if n := filasAuditoria(t, abrirBase(t, dir), "PIN_DUENO_CONFIGURADO"); n != 1 {
 		t.Errorf("auditorías = %d; quiero 1", n)
+	}
+}
+
+// T-NUE-67: un paso saltado se avisa en «Hoy» (/api/salud/avisos) mientras siga sin hacer.
+func TestPrimerUso_PasoSaltadoSeAvisa(t *testing.T) {
+	c := arrancarOperador(t)
+	if s, b := c.post("/api/primer-uso/terminado", map[string]any{"saltados": []string{"productos"}}); s != http.StatusNoContent {
+		t.Fatalf("terminar = %d %s", s, b)
+	}
+	_, b := c.pedir("GET", "/api/salud/avisos", nil, nil)
+	if !contiene(b, `"PRIMER_USO_PENDIENTE"`) || !contiene(b, `"paso":"productos"`) {
+		t.Fatalf("avisos = %s", b)
+	}
+	sembrarNormalPorAPI(t, c.clienteAPI, "Yerba", 100_000, "7799001000011", 1, nil)
+	if _, b = c.pedir("GET", "/api/salud/avisos", nil, nil); contiene(b, `"PRIMER_USO_PENDIENTE"`) {
+		t.Fatalf("con un producto cargado sigue el aviso: %s", b)
+	}
+}
+
+// RF-49 (M175): el aviso del primer uso cuenta también lo que entró con aviso (precio libre en StarPOS, precio en $0).
+func TestPrimerUso_StarPOSParaRevisar(t *testing.T) {
+	c := arrancarOperador(t)
+	csv := []byte("referencia;nombre;precio;tipo\n75;Alimento Gato;250.0;PRECIO-LIBRE\n5001;Yerba;0.0;NORMAL\n5001;Repetida;10.0;NORMAL\n5002;Fideo;500.0;NORMAL\n")
+	s, b := c.pedirMultipart("/api/catalogo/importar/starpos", "ini.csv", csv, "", nil)
+	if s != http.StatusOK || !contiene(b, `"producto_id":`) {
+		t.Fatalf("importar = %d %s", s, b)
+	}
+	if _, b := c.pedir("GET", "/api/primer-uso", nil, nil); !contiene(b, `"starpos":{"importados":3,"para_revisar":3}`) {
+		t.Fatalf("primer uso = %s", b)
 	}
 }

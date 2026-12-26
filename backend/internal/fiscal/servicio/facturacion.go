@@ -39,6 +39,15 @@ const EsperaTransferencia = time.Minute
 // pagoRetenido: el pago p puede ser un cobro recibido que ya se facturó y falta elegir cuál (RN-23.3, ADR 0084).
 const pagoRetenido = `(p.id_externo IS NULL AND EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL))`
 
+// facturadoPorSuCobro: la plata del pago p ya salió con la factura de su cobro recibido. Anulada entera con Nota de
+// Crédito deja de contar (con NC parcial sigue contando, ADR 0109).
+const facturadoPorSuCobro = `EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
+	WHERE cr.pago_id = p.id AND cf.tipo_cbte = 11 AND cf.estado <> 'AnuladaConNC')`
+
+// cuitDelCobro: el CUIT de la cuenta donde entró de verdad la plata del pago p, si se unió a un cobro recibido; puede ser
+// otra que la anotada, y factura siempre la que cobró (RN-16, RN-23.5). Vacío si no está unido.
+const cuitDelCobro = `(SELECT cq.cuit FROM cobro_recibido cr JOIN cuenta_cobro cq ON cq.id = cr.cuenta_cobro_id WHERE cr.pago_id = p.id)`
+
 // errPuntoVentaCambio: entre la lectura y el cierre del evento un CUIT perdió el punto de venta; se reintenta.
 var errPuntoVentaCambio = errors.New("fiscal: un CUIT perdió el punto de venta antes de crear el comprobante")
 
@@ -53,6 +62,8 @@ type ManejadorFacturacion struct {
 	pol   dominio.PoliticaFacturacion
 	pub   PublicadorOutbox
 	reloj reloj.Reloj
+	// revisorCobros es el último control de la factura automática de un cobro (nil en pruebas de otra cosa).
+	revisorCobros RevisorCobros
 	// sinCUIT recuerda los pagos de cuentas sin CUIT ya avisados: un único Warn por pago, aunque el evento se reintente.
 	sinCUIT sync.Map
 }
@@ -64,12 +75,13 @@ func NuevoManejadorFacturacion(b *db.Base, pol dominio.PoliticaFacturacion, pub 
 	return &ManejadorFacturacion{base: b, pol: pol, pub: pub, reloj: r}
 }
 
-// Registrar suma los tres eventos al outbox, sin tope de intentos. Van en el carril de la caja: no llaman a ARCA y tienen
-// que quedar resueltos antes del ticket de la misma venta, que sale detrás por id (ADR 0043 y 0074).
+// Registrar suma los tres eventos al outbox, sin tope de intentos. Los de una venta o un cobro de cuenta van en el carril
+// de la caja: no llaman a la red y tienen que quedar resueltos antes del ticket, que sale detrás por id (ADR 0043 y 0074).
+// El de un cobro recibido no tiene ticket y puede preguntarle a Mercado Pago: va en el fiscal (ADR 0114).
 func (m *ManejadorFacturacion) Registrar(o *outbox.Outbox) {
 	o.Registrar(EventoVentaFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
 	o.Registrar(EventoCobroCCFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
-	o.Registrar(EventoCobroRecibidoFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
+	o.Registrar(EventoCobroRecibidoFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope, Carril: outbox.CarrilFiscal})
 }
 
 // plan es lo que falta crear y si algún CUIT espera su punto de venta.
@@ -79,6 +91,8 @@ type plan struct {
 	// retenido: hay un pago que espera que se elija su transferencia; los demás se facturan igual.
 	retenido bool
 	sinPV    []string // CUIT del comercio a los que les falta el punto de venta (para el mensaje de la devolución)
+	// esperanPV: lo que se crearía si esos CUIT tuvieran punto de venta.
+	esperanPV []dominio.ComprobanteAPedir
 	// omitidos: pagos sin comprobante por falta de receptor sobre el tope de RN-09 (T-PC3-08, pendiente 2).
 	omitidos int
 }
@@ -178,9 +192,8 @@ func (m *ManejadorFacturacion) politicaCallada() dominio.PoliticaFacturacion {
 
 // planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado; el cobro recibido ya facturado y descartado tampoco se refactura).
 func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, ventaID int64, manual bool, cuitFactura string, tope *int64) (plan, error) {
-	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.cuit, ''),
-			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
-				WHERE cr.pago_id = p.id), `+pagoRetenido+`
+	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(`+cuitDelCobro+`, cc.cuit, ''),
+			`+facturadoPorSuCobro+`, `+pagoRetenido+`
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		WHERE p.venta_id = ? AND p.devolucion_id IS NULL AND p.estado = 'APROBADO' ORDER BY p.id`, ventaID)
 	if err != nil {
@@ -209,6 +222,12 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol
 		return plan{}, err
 	}
 	filas.Close()
+	// Lo del fiado que ya se facturó por adelantado al cobrar de más no sale de nuevo en la «C» (ADR 0097).
+	var anticipo int64
+	if err := q.QueryRowContext(ctx, anticipoFacturado, ventaID).Scan(&anticipo); err != nil {
+		return plan{}, fmt.Errorf("fiscal: leer lo facturado por adelantado: %w", err)
+	}
+	venta.AnticipoFacturado = dinero.Centavos(anticipo)
 	// El receptor de la venta (migración 0021) se copia a cada comprobante al crearlo; el documento nunca va al log.
 	var tipo, cond sql.NullInt64
 	var nro sql.NullString
@@ -224,6 +243,14 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol
 	return p, err
 }
 
+// anticipoFacturado: lo que el fiado de la venta ya tenía facturado cuando nació, cubierto con saldo a favor. Si ese cobro
+// se anula después, sigue sin entrar en la «C»: lo vuelve a facturar el cobro correcto (cargo_cc_facturacion, ADR 0126).
+const anticipoFacturado = `SELECT COALESCE(SUM(i.monto_centavos), 0) FROM imputacion_cc i
+	JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id
+	WHERE m.venta_id = ? AND m.tipo = 'CARGO' AND i.facturable = 1 AND i.abono_movimiento_id < i.cargo_movimiento_id
+	AND (EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1)
+		OR EXISTS (SELECT 1 FROM ajuste_cc_facturado x WHERE x.movimiento_id = i.abono_movimiento_id))`
+
 // planCC lee el abono y lo facturable imputado, y aplica la política.
 // El receptor guardado en el movimiento del abono (migración 0022) se copia al comprobante; el documento nunca va al log.
 func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, pagoID int64, tope *int64) (plan, error) {
@@ -232,9 +259,9 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol do
 	var yaFacturado, retenido bool
 	var tipo, cond sql.NullInt64
 	var nro sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT COALESCE(cc.cuit, ''),
-			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0),
-			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id WHERE cr.pago_id = p.id), `+pagoRetenido+`,
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(`+cuitDelCobro+`, NULLIF(cc.cuit, ''), (SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), ''),
+			(SELECT g.monto_centavos FROM cobro_cc_facturable g WHERE g.pago_id = p.id), -- 0 si el cobro se anuló
+			`+facturadoPorSuCobro+`, `+pagoRetenido+`,
 			mc.receptor_doc_tipo, mc.receptor_doc_nro, mc.receptor_condicion_iva
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		JOIN movimiento_cc mc ON mc.id = p.movimiento_cc_id
@@ -259,6 +286,9 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol do
 	}
 	c := pol.DecidirCC(pago, dinero.Centavos(facturable))
 	if c == nil {
+		if facturable > 0 { // sobre el tope y sin receptor: queda en «Omitidos», no se pierde en silencio
+			return plan{omitidos: 1}, nil
+		}
 		return plan{}, nil
 	}
 	return m.armar(ctx, q, []dominio.ComprobanteAPedir{*c}, true)
@@ -299,6 +329,7 @@ func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos
 		if !pv.Valid {
 			p.faltaPV = true
 			p.sinPV = append(p.sinPV, c.CUIT)
+			p.esperanPV = append(p.esperanPV, c)
 			continue
 		}
 		p.crear = append(p.crear, pedidoConPV{ComprobanteAPedir: c, PuntoVenta: int(pv.Int64)})

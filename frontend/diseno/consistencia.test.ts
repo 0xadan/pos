@@ -1,8 +1,8 @@
-// Auditoría estática de consistencia del sistema de diseño «Almacén» (ADR 0028, ADR 0076,
-// docs/diseno/GUIA-ALMACEN.md y docs/diseno/CONTEXTO-CLAUDE-DESIGN.md).
+// Auditoría estática de consistencia del sistema de diseño «POS desde cero» (ADR 0028; SISTEMA.md del lienzo y
+// src/components/base/LEEME.md).
 //
 // Corre en `make test` y `make test-frontend` en menos de 1 s. Usa un trinquete (DEUDA_CONOCIDA)
-// para los hallazgos preexistentes de la auditoría del 2026-12-20:
+// para los hallazgos preexistentes:
 //   - Si aparece cualquier violación nueva → FALLA con archivo y línea.
 //   - Si se corrige una deuda conocida → FALLA avisando que hay que sacarla de DEUDA_CONOCIDA.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -72,12 +72,12 @@ function esLineaComentario(linea: string): boolean {
   return s.startsWith('//') || s.startsWith('/*') || s.startsWith('*') || s.startsWith('<!--')
 }
 
-describe('consistencia del sistema de diseño «Almacén» (auditoría estática)', () => {
+describe('consistencia del sistema de diseño (auditoría estática)', () => {
   it('app.css define los tokens @theme y carga Inter en forma local (sin CDNs)', () => {
     const css = readFileSync(join(SRC, 'app.css'), 'utf8')
     expect(css).toContain('@theme')
-    expect(css).toContain('--color-marca: #123f33')
-    expect(css).toContain('--color-fondo: #f3eee3')
+    expect(css).toContain('--color-azul: #13315c')
+    expect(css).toContain('--color-fondo: #eef1f5')
     expect(css).toContain('@fontsource-variable/inter')
     // Sin fuentes/hojas remotas (ignora el namespace XML estándar de data:image/svg+xml).
     expect(css).not.toMatch(/(?:@import|url\()\s*['"]?https?:\/\//i)
@@ -95,12 +95,7 @@ describe('consistencia del sistema de diseño «Almacén» (auditoría estática
         }
       }
     }
-    // Deuda conocida de la auditoría del 2026-12-20 (el fallback de App sigue en Tailwind crudo).
-    const DEUDA_CONOCIDA = [
-      'src/App.svelte [bg-slate-100]',
-      'src/App.svelte [text-slate-900]',
-      'src/App.svelte [text-slate-600]',
-    ]
+    const DEUDA_CONOCIDA: string[] = []
     expect(hallados).toEqual(DEUDA_CONOCIDA)
   })
 
@@ -116,15 +111,11 @@ describe('consistencia del sistema de diseño «Almacén» (auditoría estática
         }
       }
     }
-    // Deuda conocida de la auditoría del 2026-12-20 (reemplazar por tokens de @theme en app.css).
+    // El azul claro de las barras de los gráficos no tiene token en app.css.
     const DEUDA_CONOCIDA = [
-      'src/components/caja/MenuCaja.svelte [bg-[rgba(27,29,31,0.35)]]',
-      'src/components/clientes/CuentaClientePanel.svelte [bg-[#f2f7f4]]',
-      'src/components/gestion/BarraGestion.svelte [bg-[#e8a33c]]',
-      'src/components/gestion/BarraGestion.svelte [bg-[#e8a33c]]',
-      'src/components/gestion/BarraGestion.svelte [bg-[#e8a33c]]',
-      'src/components/gestion/BotonAyuda.svelte [border-[#cfc4ae]]',
-      'src/components/gestion/FilaPanel.svelte [bg-[#f2f7f4]]',
+      'src/components/ModalInformeVentas.svelte [bg-[#A9BBD6]]',
+      'src/components/productos/HistorialPrecio.svelte [fill-[#A9BBD6]]',
+      'src/views/Hoy.svelte [bg-[#A9BBD6]]',
     ]
     expect(hallados).toEqual(DEUDA_CONOCIDA)
   })
@@ -140,7 +131,7 @@ describe('consistencia del sistema de diseño «Almacén» (auditoría estática
         }
       }
     }
-    const DEUDA_CONOCIDA = ['src/components/caja/ModalNotas.svelte [text-[14px]]']
+    const DEUDA_CONOCIDA: string[] = []
     expect(hallados).toEqual(DEUDA_CONOCIDA)
   })
 
@@ -208,15 +199,13 @@ describe('consistencia del sistema de diseño «Almacén» (auditoría estática
         }
       }
     }
-    // Deuda conocida: MarcoPagina y VentanaCobrosRecibidos muestran aro de foco en todo el contenedor al recibir foco.
     const DEUDA_CONOCIDA = [
-      'src/components/caja/VentanaCobrosRecibidos.svelte [div tabindex=-1 outline-none sin sin-aro]',
-      'src/components/marco/MarcoPagina.svelte [div tabindex=-1 outline-none sin sin-aro]',
+      'src/components/ModalCobro.svelte [div tabindex=-1 outline-none sin sin-aro]',
     ]
     expect(hallados).toEqual(DEUDA_CONOCIDA)
   })
 
-  it('campos de cuotas, lote, cupón, PIN y teléfono llevan inputmode adecuado (guía Almacén §7)', () => {
+  it('campos de cuotas, lote, cupón, PIN y teléfono llevan inputmode adecuado (SISTEMA.md, «Para programar»)', () => {
     const reglas: Array<{ esperado: string; re: RegExp }> = [
       { esperado: 'numeric', re: /\b(?:cuotas|lote|cupon|cupón)\b/i },
       { esperado: 'tel', re: /\bfactura-telefono\b|\bcliente-nuevo-telefono\b/i },
@@ -234,9 +223,7 @@ describe('consistencia del sistema de diseño «Almacén» (auditoría estática
         }
       }
     }
-    const DEUDA_CONOCIDA = [
-      'src/components/ModalConsultarVentas.svelte [esperado inputmode="tel"]',
-    ]
+    const DEUDA_CONOCIDA: string[] = []
     expect(hallados).toEqual(DEUDA_CONOCIDA)
   })
 
@@ -249,7 +236,7 @@ describe('consistencia del sistema de diseño «Almacén» (auditoría estática
         }
       }
     }
-    const DEUDA_CONOCIDA = ['src/components/gestion/FilaPanel.svelte [div role="link"]']
+    const DEUDA_CONOCIDA: string[] = []
     expect(hallados).toEqual(DEUDA_CONOCIDA)
   })
 })

@@ -296,7 +296,7 @@ func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
 		// T-PC5-09 (RN-24, RF-72): leer boletas con IA, confirmarlas y revisar costos son del Dueño.
 		"POST /api/compras/boleta/leer", "POST /api/compras/boleta/confirmar", "POST /api/compras/revisar-costos",
 		// T-PC6-13 (RF-56): quitar el fondo con IA es del Dueño; subir la foto sigue permitida.
-		"POST /api/productos/{id}/foto/quitar-fondo",
+		"POST /api/productos/{id}/foto/quitar-fondo", "POST /api/productos/{id}/foto/volver",
 	} {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
 			t.Errorf("%s tiene que estar vedada al Cajero", p)
@@ -324,6 +324,7 @@ func TestVedadas_AgendaProveedores(t *testing.T) {
 		"GET /api/pedidos/{id}/comparacion", "POST /api/pedidos/{id}/recibido", "POST /api/pedidos/{id}/anular",
 		"GET /api/pagos-pendientes", "POST /api/pagos-pendientes", "GET /api/pagos-pendientes/{id}",
 		"POST /api/pagos-pendientes/{id}/pagado", "POST /api/pagos-pendientes/{id}/anular", "GET /api/pagos-pendientes/avisos",
+		"POST /api/pagos-pendientes/{id}/reabrir", "POST /api/compras/{id}/pedido",
 	}
 	for _, p := range rutas {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
@@ -336,13 +337,31 @@ func TestVedadas_AgendaProveedores(t *testing.T) {
 // producto y categoría siguen permitidas (el 403 de controla_stock lo da el servicio, no este filtro).
 func TestVedadas_AjusteStock(t *testing.T) {
 	const ajuste = "POST /api/productos/{id}/stock/ajuste"
-	if !permisos.Vedadas[ajuste] || permisos.Permitidas[ajuste] {
-		t.Errorf("%s tiene que estar vedada al Cajero", ajuste)
+	for _, p := range []string{ajuste, "GET /api/productos/{id}/stock/movimientos"} { // propuesta 0133
+		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
+			t.Errorf("%s tiene que estar vedada al Cajero", p)
+		}
 	}
 	for _, p := range []string{"POST /api/productos", "PUT /api/productos/{id}", "POST /api/categorias", "PUT /api/categorias/{id}",
 		"GET /api/productos/{id}", "GET /api/categorias"} {
 		if permisos.Vedadas[p] {
 			t.Errorf("%s no se veda: el Cajero sigue usándola", p)
 		}
+	}
+}
+
+// Lienzo L-Sin-turno: al cliente lo da de baja solo el Dueño (el Cajero recibe 403 y la pantalla no lo ofrece).
+func TestVedadas_BajaDeCliente(t *testing.T) {
+	const baja = "POST /api/clientes/{id}/baja"
+	if !permisos.Vedadas[baja] || permisos.Permitidas[baja] {
+		t.Errorf("%s tiene que estar vedada al Cajero", baja)
+	}
+	m := nuevoMux()
+	m.mux.HandleFunc(baja, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	if w := m.pedir(t, cajero, "POST", "/api/clientes/1/baja", "", true); w.Code != 403 || codigoError(w) != "sin_permiso" {
+		t.Errorf("Cajero: %d %s; quiero 403 sin_permiso", w.Code, w.Body.String())
+	}
+	if w := m.pedir(t, dueno, "POST", "/api/clientes/1/baja", "", true); w.Code != 204 {
+		t.Errorf("Dueño: %d; quiero 204", w.Code)
 	}
 }

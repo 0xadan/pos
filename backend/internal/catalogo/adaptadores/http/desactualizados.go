@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"pos/backend/internal/catalogo/servicio"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -20,6 +22,7 @@ type desactualizadoSalida struct {
 	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
 	PrecioActualizadoEn string  `json:"precio_actualizado_en"`
 	DiasSinCambio       int     `json:"dias_sin_cambio"`
+	CostoVariacionPB    *int64  `json:"costo_variacion_pb"`
 }
 
 type desactualizadosSalida struct {
@@ -43,6 +46,14 @@ func enteroQuery(w http.ResponseWriter, r *http.Request, nombre string, def, min
 	return n, true
 }
 
+func variacion(pb *dinero.PuntosBasicos) *int64 {
+	if pb == nil {
+		return nil
+	}
+	v := int64(*pb)
+	return &v
+}
+
 // preciosDesactualizados: GET /api/productos/desactualizados (RF-45, solo Dueño).
 func (m *manejador) preciosDesactualizados(w http.ResponseWriter, r *http.Request) {
 	desde, ok := enteroQuery(w, r, "desde", 0, 0, 1<<31-1)
@@ -53,7 +64,18 @@ func (m *manejador) preciosDesactualizados(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	l, err := m.svc.PreciosDesactualizados(r.Context(), desde, limite)
+	// Sin «dias» (0) vale el plazo configurado.
+	dias, ok := enteroQuery(w, r, "dias", 0, 1, servicio.MaxDiasDesactualizado)
+	if !ok {
+		return
+	}
+	var l servicio.ListaDesactualizados
+	var err error
+	if dias == 0 {
+		l, err = m.svc.PreciosDesactualizados(r.Context(), desde, limite)
+	} else {
+		l, err = m.svc.PreciosDesactualizadosEn(r.Context(), dias, desde, limite)
+	}
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -66,6 +88,7 @@ func (m *manejador) preciosDesactualizados(w http.ResponseWriter, r *http.Reques
 			CategoriaID: p.CategoriaID, CategoriaNombre: p.CategoriaNombre, RubroNombre: p.RubroNombre,
 			PrecioVentaCentavos: plano(p.PrecioVentaCentavos), PrecioKgCentavos: plano(p.PrecioKgCentavos),
 			PrecioActualizadoEn: fecha(p.PrecioActualizadoEn), DiasSinCambio: p.DiasSinCambio,
+			CostoVariacionPB: variacion(p.CostoVariacionPB),
 		})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)

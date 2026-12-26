@@ -68,7 +68,6 @@ import {
   ingresarPin,
   LABEL_PIN,
   LINEA_PIN_CAJON,
-  LINEA_PIN_DESCUENTO,
   LINEA_PIN_ENVASE,
   BOTON_APLICAR_DESCUENTO,
   BOTON_APLICAR_RECARGO,
@@ -82,7 +81,8 @@ import {
   TITULO_VENTANA_PIN,
   ventanaPin,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio,  esperadoDelTurno,
+} from './ayudas'
 import { abrirDevolucion, confirmarDevolucion, elegirMotivo, sumarDevolucion } from './consultas-d'
 
 test.describe.configure({ mode: 'serial' })
@@ -131,9 +131,7 @@ async function prepararCaja(page: Page): Promise<void> {
 }
 
 async function efectivoEsperadoAPI(page: Page): Promise<number> {
-  const r = await page.request.get('/api/caja/turno/efectivo-esperado')
-  expect(r.status()).toBe(200)
-  return ((await r.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+  return (await esperadoDelTurno(page)).esperado_efectivo_centavos
 }
 
 async function crearClienteAPI(
@@ -208,20 +206,20 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   const modalRecargo = page.getByRole('dialog', { name: TITULO_AJUSTE })
   await expect(modalRecargo).toBeVisible()
   await expect(modalRecargo.getByRole('tab', { name: 'Recargo' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
-  await expect(modalRecargo.getByLabel('PIN del Dueño')).toHaveCount(0)
-  await modalRecargo.getByRole('radio', { name: ALCANCES_AJUSTE[1], exact: true }).click()
-  await modalRecargo.getByRole('radio', { name: 'Importe' }).click()
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
+  await expect(modalRecargo.getByTestId('ajuste-pin')).toHaveCount(0)
+  await modalRecargo.getByRole('radio', { name: ALCANCES_AJUSTE[1] }).check()
+  await modalRecargo.getByRole('radio', { name: '$', exact: true }).click()
   await modalRecargo.getByLabel(LABEL_CUANTO).fill('500')
   await expect(modalRecargo.getByLabel(LABEL_CUANTO)).toHaveValue('$500')
   // «Nuevo total» del backend (POST /ajustes/previa): $5.000 + $500.
-  await expect(modalRecargo.getByTestId('ajuste-previa-cuenta')).toHaveText('$5.000 + $500')
+  await expect(modalRecargo.getByTestId('ajuste-previa-cuenta')).toHaveText('Recargo de $500')
   await expect(modalRecargo.getByTestId('ajuste-nuevo-total')).toHaveText('Nuevo total $5.500')
   await modalRecargo.getByRole('button', { name: BOTON_APLICAR_RECARGO, exact: true }).click()
   await expect(ventanaPin(page)).toHaveCount(0)
 
   await expect(modalRecargo).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$5.500')
 
@@ -233,34 +231,33 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await expect(modalDesc).toBeVisible()
   await expect(modalDesc.getByRole('tab', { name: 'Descuento' })).toHaveAttribute('aria-selected', 'true')
   await expect(modalDesc.getByText('El descuento pide el PIN del Dueño.')).toBeVisible()
-  await modalDesc.getByRole('radio', { name: ALCANCES_AJUSTE[1], exact: true }).click()
-  await modalDesc.getByRole('radio', { name: 'Porcentaje' }).click()
+  await modalDesc.getByRole('radio', { name: ALCANCES_AJUSTE[1] }).check()
+  await modalDesc.getByRole('radio', { name: '%', exact: true }).click()
   await modalDesc.getByLabel(LABEL_CUANTO).fill('10')
-  await expect(modalDesc.getByLabel(LABEL_CUANTO)).toHaveValue('10 %')
+  await expect(modalDesc.getByLabel(LABEL_CUANTO)).toHaveValue('10')
   await expect(modalDesc.getByTestId('ajuste-nuevo-total')).toHaveText('Nuevo total $5.250')
-  await modalDesc.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
-  const v = ventanaPin(page)
-  await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_DESCUENTO)
-  // T-DIS-04 F4: un error que no es del PIN (acá, el total cambió) cierra la ventanita y se ve en el modal, con lo
-  // tecleado intacto, como Devolución y Seña.
+  const campoPin = modalDesc.getByTestId('ajuste-pin')
+  const aplicar = modalDesc.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true })
+  // Un error que no es del PIN (acá, el total cambió) se ve en la ventana, con lo tecleado intacto.
   await page.route('**/api/caja/ticket/ajustes', (r) =>
     r.request().method() === 'POST'
       ? r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'ajuste_supera_total', mensaje: 'El descuento supera el total del ticket.' } }) })
       : r.fallback(),
   { times: 1 })
-  await ingresarPin(page, PIN_E2E)
-  await expect(v).toHaveCount(0)
+  await campoPin.fill(PIN_E2E)
+  await aplicar.click()
   await expect(modalDesc.getByRole('alert')).toHaveText('El descuento supera el total del ticket.')
-  await expect(modalDesc.getByLabel(LABEL_CUANTO)).toHaveValue('10 %')
+  await expect(modalDesc.getByLabel(LABEL_CUANTO)).toHaveValue('10')
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(1)
-  await modalDesc.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
-  await ingresarPin(page, '0000')
-  await expect(v.getByRole('alert')).toBeVisible()
-  await expect(v.getByLabel(LABEL_PIN)).toHaveValue('')
+  // PIN incorrecto: queda en la ventana y el campo se vacía.
+  await campoPin.fill('0000')
+  await aplicar.click()
+  await expect(modalDesc.getByRole('alert')).toBeVisible()
+  await expect(campoPin).toHaveValue('')
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(1)
 
-  await ingresarPin(page, PIN_E2E, 'pantalla')
-  await expect(v).toHaveCount(0)
+  await campoPin.fill(PIN_E2E)
+  await page.keyboard.press('Enter')
   await expect(modalDesc).toHaveCount(0)
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(2)
   await expect(page.getByTestId('ticket-total')).toHaveText('$5.250')
@@ -317,7 +314,7 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
   await page.keyboard.press('Alt+t')
   const modalVentas = page.getByRole('dialog', { name: TITULO_VENTAS })
   await expect(modalVentas).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   await modalVentas.getByTestId('venta-fila').first().click()
 
   const detalle = modalVentas.getByTestId('venta-detalle')
@@ -326,7 +323,7 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
 
   const dev = await abrirDevolucion(page)
   await sumarDevolucion(dev, 'Azúcar T19 3000')
-  await expect(dev.getByTestId('devolucion-resumen')).toHaveText('Devolvele $3.000 en efectivo.')
+  await expect(dev.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$3\.000\s*$/)
   await elegirMotivo(dev, 'Otro', 'Paquete roto')
   await confirmarDevolucion(page, dev)
   await expect(dev).toHaveCount(0)
@@ -427,7 +424,7 @@ test('cajón: G con PIN del Dueño confirma apertura y envía pulso', async ({ p
   const modalG = ventanaPin(page)
   await expect(modalG).toBeVisible()
   await expect(modalG.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
   await ingresarPin(page, '0000')
   await expect(modalG.getByRole('alert')).toBeVisible()
@@ -435,7 +432,7 @@ test('cajón: G con PIN del Dueño confirma apertura y envía pulso', async ({ p
 
   await ingresarPin(page, PIN_E2E)
   await expect(modalG).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByTestId('aviso-caja')).toContainText(/caj[oó]n/i)
   await expect.poll(() => leerImpresoraFalsa().subarray(impresoraDesde).indexOf(PULSO_PIN2), { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
 })
@@ -445,27 +442,25 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   await prepararCaja(page)
   const esperadoInicial = await efectivoEsperadoAPI(page)
 
-  // + Seña $1.500 (abre en Agregar · Seña).
+  // + Seña $1.500 (abre en «Recibís la plata» · Seña).
   await abrirMas(page, 'sena')
   const modalSena = page.getByRole('dialog', { name: TITULO_SENA_ENVASE })
   await expect(modalSena).toBeVisible()
-  await expect(modalSena.getByRole('tab', { name: 'Agregar' })).toHaveAttribute('aria-selected', 'true')
-  await expect(modalSena.getByRole('radio', { name: 'Seña' })).toHaveAttribute('aria-checked', 'true')
+  await expect(modalSena.getByRole('tab', { name: 'Recibís la plata' })).toHaveAttribute('aria-selected', 'true')
   await expect(modalSena.getByLabel(LABEL_IMPORTE)).toBeFocused()
   await modalSena.getByLabel(LABEL_IMPORTE).fill('1500')
   await modalSena.getByLabel(LABEL_DESCRIPCION_OPCIONAL).fill('Seña cajón')
-  await expect(modalSena.getByRole('button', { name: NOMBRE_AGREGAR_SENA_ENVASE })).toHaveText('Agregar seña de $1.500')
+  await expect(modalSena.getByRole('button', { name: NOMBRE_AGREGAR_SENA_ENVASE })).toHaveText('Agregar al ticket')
   await page.keyboard.press('Enter')
   await expect(modalSena).toHaveCount(0)
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="SENA"]')).toHaveCount(1)
 
-  // + Envase x2 a $500 = $1.000 (la cantidad con el «+»).
+  // + Envase x2 a $500 = $1.000.
   await abrirMas(page, 'envase')
   const modalEnvase = page.getByRole('dialog', { name: TITULO_SENA_ENVASE })
   await expect(modalEnvase).toBeVisible()
-  await expect(modalEnvase.getByRole('radio', { name: 'Envase' })).toHaveAttribute('aria-checked', 'true')
   await modalEnvase.getByLabel(LABEL_IMPORTE).fill('500')
-  await modalEnvase.getByRole('button', { name: 'Uno más' }).click()
+  await modalEnvase.getByLabel('Cantidad').fill('2')
   await expect(modalEnvase.getByLabel('Cantidad')).toHaveValue('2')
   await page.keyboard.press('Enter')
   await expect(modalEnvase).toHaveCount(0)
@@ -491,8 +486,8 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   await abrirMas(page, 'devolver-sena-envase')
   const modalDevSena = page.getByRole('dialog', { name: TITULO_SENA_ENVASE })
   await expect(modalDevSena).toBeVisible()
-  await expect(modalDevSena.getByRole('tab', { name: 'Devolver' })).toHaveAttribute('aria-selected', 'true')
-  await modalDevSena.getByRole('radio', { name: 'Envase' }).click()
+  await expect(modalDevSena.getByRole('tab', { name: 'La devolvés' })).toHaveAttribute('aria-selected', 'true')
+  await modalDevSena.getByLabel(LABEL_DESCRIPCION_OPCIONAL).fill('Envase')
   await modalDevSena.getByLabel(LABEL_IMPORTE).fill('1000')
   await modalDevSena.getByLabel('Motivo').fill('Devolvió envases')
   await expect(modalDevSena.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.000')
@@ -537,7 +532,7 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
     await pausaHumana(page)
     await m.abrir()
     await expect(page.getByRole('dialog', { name: m.nombre })).toBeVisible()
-    await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+    await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
     const errAntes = await tonosError(page)
     await escanearConLector(page, EAN_3000)

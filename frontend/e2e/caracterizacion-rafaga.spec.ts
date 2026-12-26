@@ -17,7 +17,8 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError, TITULO_COBRO,
-  LABEL_PIN, TITULO_VENTAS, ventanaPin,
+  LABEL_PIN, TITULO_VENTAS,
+  pagarRestoCon,
 } from './ayudas'
 import { abrirDevolucion } from './consultas-d'
 import {
@@ -103,7 +104,7 @@ test('ráfaga: ModalCobro conserva el efectivo recibido', async ({ page }) => {
   await ticketConCoca(page)
   await page.getByTestId('boton-cobrar').click()
   await dialogoCobro(page).getByTestId('medio-efectivo').click()
-  await afirmarRafaga(page, dialogoCobro(page).locator('[data-campo="recibido"]'), AVISO_COBRO, '$50') // T-DIS-05: «Recibido» se ve con formato
+  await afirmarRafaga(page, dialogoCobro(page).locator('[data-campo="recibido"]'), AVISO_COBRO, '50') // El «$» va como unidad del campo, fuera del valor.
   await expect(dialogoCobro(page)).toBeVisible()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
 })
@@ -115,7 +116,7 @@ test('ráfaga: ModalCobro conserva el monto de un segundo medio', async ({ page 
   await dialogoCobro(page).getByTestId('medio-efectivo').click()
   // Lienzo 00f4: el mixto desde Efectivo se arma con «resto con…» (no hay «Pagar solo una parte» en Efectivo).
   await dialogoCobro(page).locator('[data-campo="recibido"]').fill('500')
-  await dialogoCobro(page).getByTestId('resto-con-transferencia').click()
+  await pagarRestoCon(dialogoCobro(page), 'transferencia')
   await afirmarRafaga(page, dialogoCobro(page).getByTestId('tramo-cobro').nth(1).locator('[data-campo="monto"]'), AVISO_COBRO)
   await expect(dialogoCobro(page)).toBeVisible()
 })
@@ -132,7 +133,6 @@ test('ráfaga: ModalCobro conserva el PIN del Dueño del fiado sobre el límite'
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await page.getByTestId('boton-cobrar').click()
   await dialogoCobro(page).getByTestId('medio-fiado').click()
-  await dialogoCobro(page).getByTestId('boton-confirmar-cobro').click()
   await expect(dialogoCobro(page).getByTestId('cobro-pin')).toBeVisible()
   await afirmarRafaga(page, dialogoCobro(page).locator('#cobro-pin-input'), AVISO_COBRO)
   await expect(dialogoCobro(page)).toBeVisible()
@@ -190,10 +190,8 @@ test('ráfaga: Consultar ventas conserva el PIN del Dueño', async ({ page }) =>
   const dev = await abrirDevolucionDeVenta(page)
   await dev.getByTestId('devolucion-item').first().getByRole('button', { name: 'Más', exact: true }).click()
   await dev.getByRole('radio', { name: 'Se equivocó', exact: true }).click()
-  await dev.getByTestId('btn-confirmar-devolucion').click()
-  await expect(ventanaPin(page)).toBeVisible()
-  await afirmarRafaga(page, ventanaPin(page).getByLabel(LABEL_PIN), AVISO_MODAL)
-  await expect(ventanaPin(page)).toBeVisible()
+  await afirmarRafaga(page, dev.getByLabel(LABEL_PIN), AVISO_MODAL)
+  await expect(dev).toBeVisible()
 })
 
 // Alt+P reimprime la venta elegida fuera de un campo de texto y no dentro de uno (RF-47).

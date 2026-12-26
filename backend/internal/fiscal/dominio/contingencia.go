@@ -39,14 +39,14 @@ func FechaDeARCA(f string) (time.Time, bool) {
 // Errores del destrabe: código fijo, sin texto de ARCA.
 var (
 	ErrNoTrabado       = &Error{"NO_TRABADO", "Ese comprobante no está trabado."}
-	ErrConsultaFallida = &Error{"CONSULTA_FALLIDA", "No se pudo consultar a ARCA. Probá de nuevo en un rato."}
+	ErrConsultaFallida = &Error{"CONSULTA_FALLIDA", "No se pudo consultar a ARCA. Probá de nuevo."}
 	ErrConsultaAmbigua = &Error{"CONSULTA_AMBIGUA", "ARCA no permite saber qué pasó con ese número. Esperá unos minutos y probá de nuevo."}
 	ErrConflictoARCA   = &Error{"CONFLICTO_ARCA", "ARCA tiene ese número con otros datos. Hay que confirmar para liberarlo."}
 
-	ErrNoDetenida   = &Error{"NO_DETENIDA", "El número solo hace falta en una factura detenida al restaurar un backup."}
-	ErrNumeroUsado  = &Error{"NUMERO_USADO", "Ese número ya es de otra factura del sistema. Fijate de nuevo en ARCA."}
-	ErrNumeroNoEsta = &Error{"NUMERO_NO_ESTA", "ARCA no tiene una factura con ese número en ese punto de venta."}
-	ErrOtraFactura  = &Error{"OTRA_FACTURA", "La factura con ese número es otra: no coincide el monto, el cliente o la fecha."}
+	ErrNoDetenida   = &Error{"NO_DETENIDA", "El número hace falta solo si ARCA tiene otra cosa con ese número o la factura quedó detenida."}
+	ErrNumeroUsado  = &Error{"NUMERO_USADO", "Ese número ya lo usa otra factura."}
+	ErrNumeroNoEsta = &Error{"NUMERO_NO_ESTA", "ARCA no tiene ese número."}
+	ErrOtraFactura  = &Error{"OTRA_FACTURA", "Ese número en ARCA es de otra factura."}
 
 	ErrNoRechazado       = &Error{"NO_RECHAZADO", "Ese comprobante ya no está rechazado."}
 	ErrNCNoSeDescarta    = &Error{"NC_NO_SE_DESCARTA", "Una nota de crédito rechazada no se descarta: hay que reenviarla."}

@@ -81,8 +81,10 @@ export function crearEstadoPanel(cliente: ClientePanel): EstadoPanel {
       turnoPrevio = carga
       if (carga === 'abierto') {
         if (previo !== 'abierto') void cargar()
-      } else if (carga === 'sin_turno') {
+      } else if (carga === 'sin_turno' && previo !== 'sin_turno') {
+        // C-Sin-turno: el panel se ve igual, con los productos apagados (turno_id null).
         limpiar()
+        void cargar()
       }
     },
 

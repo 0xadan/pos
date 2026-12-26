@@ -45,12 +45,14 @@ func (s *Servicio) ConMercadoPago(p dominio.CuentasMP) *Servicio {
 	return s
 }
 
+func soloCifras(cuit string) string { return strings.NewReplacer("-", "", " ", "").Replace(cuit) }
+
 func avisos(c dominio.CuentaCobro, cuitMP string) []string {
 	var a []string
 	if c.MPExternalPosID == nil {
 		a = append(a, AvisoSinCaja)
 	}
-	if n := strings.NewReplacer("-", "", " ", "").Replace(cuitMP); n != "" && n != c.CUIT {
+	if n := soloCifras(cuitMP); n != "" && n != c.CUIT {
 		a = append(a, AvisoCuitDistinto)
 	}
 	return a
@@ -93,13 +95,20 @@ func (s *Servicio) leerConectada(ctx context.Context, id int64) (c dominio.Cuent
 	return c, token, err
 }
 
+// AccionCuentaConectada es la conexión de una cuenta de Mercado Pago que no la tenía (T-NUE-91).
+const AccionCuentaConectada = "CUENTA_COBRO_CONECTADA"
+
 func (s *Servicio) auditarMP(ctx context.Context, tx db.Ejecutor, disp sesion.Dispositivo, operadorID, duenoID int64, c dominio.CuentaCobro, accion string) error {
 	id := c.ID
+	codigo := auditoria.AccionConfiguracionCambiada
+	if accion == "mp_conectada" {
+		codigo = AccionCuentaConectada
+	}
 	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 		UsuarioID:     operadorID,
 		AutorizadoPor: &duenoID,
 		DispositivoID: disp.ID,
-		Accion:        auditoria.AccionConfiguracionCambiada,
+		Accion:        codigo,
 		Entidad:       entidadCuenta,
 		EntidadID:     &id,
 		Detalle: map[string]any{
@@ -134,7 +143,19 @@ func (s *Servicio) ConectarMP(ctx context.Context, id int64, token registro.Secr
 	}
 	usuario, err := s.mp.VerificarToken(ctx, token)
 	if err != nil {
+		return ResultadoMP{}, err // el token nuevo no se guarda: no dice nada del guardado
+	}
+	// La clave de otro CUIT se rechaza sin guardar nada: la factura saldría a nombre de otro (RN-16).
+	var cuitCuenta string
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		c, err := s.cuentaActiva(ctx, q, id)
+		cuitCuenta = c.CUIT
+		return err
+	}); err != nil {
 		return ResultadoMP{}, err
+	}
+	if otro := soloCifras(usuario.CUIT); otro != "" && otro != cuitCuenta {
+		return ResultadoMP{}, dominio.ClaveDeOtroCuit(otro)
 	}
 
 	// controlar corre antes de pedir el PIN y de nuevo en la transacción.
@@ -196,6 +217,7 @@ func (s *Servicio) ConectarMP(ctx context.Context, id int64, token registro.Secr
 		return ResultadoMP{}, err
 	}
 	s.reconectada(id)
+	cuenta.Conexion = s.probadaMP(ctx, id, usuario.CUIT, nil, cuenta.Conexion)
 	return ResultadoMP{Cuenta: cuenta, Avisos: avisos(cuenta, usuario.CUIT)}, nil
 }
 
@@ -206,6 +228,7 @@ func (s *Servicio) VerificarMP(ctx context.Context, id int64) (ResultadoMP, erro
 		return ResultadoMP{}, err
 	}
 	u, err := s.mp.VerificarToken(ctx, token)
+	c.Conexion = s.probadaMP(ctx, id, u.CUIT, err, c.Conexion)
 	if err != nil {
 		return ResultadoMP{}, err
 	}
@@ -219,7 +242,9 @@ func (s *Servicio) SucursalesMP(ctx context.Context, id int64) ([]dominio.Sucurs
 	if err != nil {
 		return nil, err
 	}
-	return s.mp.ListarSucursales(ctx, token, *c.MPUserID)
+	l, err := s.mp.ListarSucursales(ctx, token, *c.MPUserID)
+	s.anotarMP(ctx, id, err)
+	return l, err
 }
 
 // CajasMP lista las cajas del usuario conectado.
@@ -229,6 +254,7 @@ func (s *Servicio) CajasMP(ctx context.Context, id int64) ([]dominio.CajaMP, err
 		return nil, err
 	}
 	todas, err := s.mp.ListarCajas(ctx, token)
+	s.anotarMP(ctx, id, err)
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +387,9 @@ func (s *Servicio) ListarTerminalesMP(ctx context.Context, id int64) ([]dominio.
 	if err != nil {
 		return nil, err
 	}
-	return s.mp.ListarTerminales(ctx, token)
+	l, err := s.mp.ListarTerminales(ctx, token)
+	s.anotarMP(ctx, id, err)
+	return l, err
 }
 
 // GuardarTerminalMP fija o limpia la terminal Point de la cuenta conectada

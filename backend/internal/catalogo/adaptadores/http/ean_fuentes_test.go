@@ -194,3 +194,21 @@ func TestHTTP_FotoSugerida_DescargaFalla(t *testing.T) {
 		t.Errorf("el producto quedó con foto: %d", w.Code)
 	}
 }
+
+// RF-12 (T-NUE-28): un producto ya cargado con su código puede pedir la foto sugerida aunque nunca se haya
+// consultado; buscar no baja la foto y usarla la guarda con su atribución.
+func TestHTTP_FotoSugerida_ProductoGuardado_RF12(t *testing.T) {
+	a := nuevaAPISugerida(t)
+	y := id(t, a.pedir("POST", "/api/productos", a.yerba("5001")).quiere(t, http.StatusCreated).objeto(t))
+	ruta := fmt.Sprintf("/api/productos/%d/foto/sugerida", y)
+	a.pedir("POST", ruta+"/buscar", nil).quiereError(t, http.StatusNotFound, "sin_foto_sugerida")
+	a.pedir("POST", fmt.Sprintf("/api/productos/%d/codigos", y), codigo(falso.EANEncontrado, 1, nil)).quiere(t, http.StatusCreated)
+	m := a.pedir("POST", ruta+"/buscar", nil).quiere(t, http.StatusOK).objeto(t)
+	if m["codigo"] != falso.EANEncontrado || m["url"] != rutaMiniatura || m["fuente"] != "falso" {
+		t.Fatalf("sugerida = %v", m)
+	}
+	if a.descargas.Llamadas() != 0 {
+		t.Error("buscar no tiene que bajar la foto")
+	}
+	a.pedir("POST", ruta, map[string]any{"codigo": falso.EANEncontrado}).quiere(t, http.StatusOK)
+}

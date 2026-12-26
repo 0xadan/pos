@@ -18,14 +18,15 @@
 
   function gigante(d: DatosCartel): { h: number; els: El[] } {
     const h = 52
+    const su = d.porPeso ? 3.4 : 2.6
     const o: El[] = []
     if (d.comercio) o.push(T(3, 5.6, d.comercio.toUpperCase(), 2.2, { ls: 0.3, maxw: 44 }))
     o.push(T(69, 5.6, d.fecha, 2.2, { a: 'end' }), L(3, 7.4, 69, 7.4, 0.5))
     o.push(T(3, 13.4, d.nombre, 4.4, { maxw: 66 }))
-    if (d.antesTexto) o.push(...tach(3, 18.6, `Antes ${d.antesTexto}`, 2.7))
+    if (d.antesTexto) o.push(...tach(3, 18.6, `Antes ${d.antesTexto}${d.porPeso ? ` ${d.unidad}` : ''}`, 2.7))
     if (d.precio) {
-      o.push(T(3, 27, '$', 6), T(9, 39, d.precio.entero, 25, { fit: Math.min(51, anchoDigitos(d.precio.entero, 12.2, 2.2)) }))
-      o.push(T(69, 26, d.precio.centavos, 5, { a: 'end' }), L(63, 27.4, 69, 27.4, 0.5), T(69, 39, d.unidad, 2.6, { a: 'end' }))
+      o.push(T(3, 27, '$', 6), T(9, 39, d.precio.entero, 25, { fit: Math.min(51, anchoDigitos(d.precio.entero, 12.2, 2.2), 58 - W(d.unidad, su)) }))
+      o.push(T(69, 26, d.precio.centavos, 5, { a: 'end' }), L(63, 27.4, 69, 27.4, 0.5), T(69, 39, d.unidad, su, { a: 'end' }))
     }
     // Franja negra de abajo: el precio por kilo (si hay) y la vigencia, en dos renglones.
     o.push(R(0, h - 10.6, VW, 10.6))
@@ -52,7 +53,8 @@
     if (d.detalle) o.push(T(29, 19.4, d.detalle, 2.4, { b: false, maxw: 40 }))
     if (d.antesTexto) o.push(...tach(29, 24.4, `Antes ${d.antesTexto}`, 2.6))
     if (d.precio) o.push(...precio(69, 37.5, d.precio.entero, d.precio.centavos, 12, 40).els)
-    if (d.ppu) o.push(T(69, 42.2, d.ppu, 2.2, { b: false, a: 'end' }))
+    if (d.porPeso) o.push(T(69, 42.4, d.porPeso, 3.2, { a: 'end', maxw: 66 }))
+    else if (d.ppu) o.push(T(69, 42.2, d.ppu, 2.2, { b: false, a: 'end' }))
     return { h, els: o }
   }
 
@@ -63,7 +65,8 @@
     if (d.antesTexto) o.push(R(3, 18, 26, 20, 1.6, BLANCO, '#000', 0.5), T(16, 23, 'ANTES', 2.3, { a: 'middle', ls: 0.4 }), ...tach(16, 32, d.antesTexto, 4.4, true, 'middle'))
     o.push(P([[30, 25], [33, 28], [30, 31]]), R(34, 18, 35, 20, 1.6), T(37, 23, 'AHORA', 2.3, { fill: BLANCO, ls: 0.4 }))
     if (d.precio) o.push(...precio(67, 35, d.precio.entero, d.precio.centavos, 11, 30, BLANCO).els)
-    if (d.ppu) o.push(T(69, 43, d.ppu, 2.2, { b: false, a: 'end' }))
+    if (d.porPeso) o.push(T(69, 43.2, d.porPeso, 3.2, { a: 'end', maxw: 66 }))
+    else if (d.ppu) o.push(T(69, 43, d.ppu, 2.2, { b: false, a: 'end' }))
     return { h, els: o }
   }
 
@@ -79,12 +82,13 @@
     }
     o.push(...ean(3, 24, d.codigo, 0.25, 9, 1.9))
     if (d.precio) o.push(...precio(69, 37.5, d.precio.entero, d.precio.centavos, 12, 40).els)
-    if (d.ppu) o.push(T(69, 42.2, d.ppu, 2.2, { b: false, a: 'end' }))
+    if (d.porPeso) o.push(T(69, 42.4, d.porPeso, 3.2, { a: 'end', maxw: 66 }))
+    else if (d.ppu) o.push(T(69, 42.2, d.ppu, 2.2, { b: false, a: 'end' }))
     return { h, els: o }
   }
 
   function semana(d: DatosCartel, p: Partes): { h: number; els: El[] } {
-    const h = 48
+    const h = d.porPeso ? 51 : 48 // el renglón de cuánto es necesita aire abajo
     const o: El[] = [R(0, 0, VW, 10), T(VW / 2, 6.9, TEXTOS_CARTEL.ofertaSemana.join(' '), 3.8, { a: 'middle', fill: BLANCO, ls: 0.5 })]
     const on = diasDeSemana(p.vigencia)
     DIAS_CORTOS.forEach((dia, i) => {
@@ -94,8 +98,9 @@
     o.push(T(3, 24.2, d.nombre, 4, { maxw: 66 }))
     if (d.antesTexto) o.push(...tach(3, 29.2, `Antes ${d.antesTexto}`, 2.6))
     if (d.ahorroTexto) o.push(...badge(3, 36.4, `${TEXTOS_CARTEL.ahorras.toUpperCase()} ${d.ahorroTexto}`, 2.8, 1.1).els)
-    if (d.ppu) o.push(T(3, 43.6, d.ppu, 2.2, { b: false }))
-    if (d.precio) o.push(...precio(69, 43, d.precio.entero, d.precio.centavos, 12, 36).els)
+    if (d.porPeso) o.push(T(69, 46.4, d.porPeso, 3, { a: 'end', maxw: 66 }))
+    else if (d.ppu) o.push(T(3, 43.6, d.ppu, 2.2, { b: false }))
+    if (d.precio) o.push(...precio(69, d.porPeso ? 42 : 43, d.precio.entero, d.precio.centavos, 12, 36).els)
     return { h, els: o }
   }
 

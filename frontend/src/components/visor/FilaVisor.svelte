@@ -1,24 +1,23 @@
 <script lang="ts">
-  // Una fila del ticket del visor (RF-52): cantidad, descripción con su detalle chico e importe. Letra a 1,5em
-  // (la caja usa 17 px) para leer a 1 o 2 metros. Copia la fila de los dibujos Visor*.dc.html. T-PC5-05.
-  import { formatearPantalla } from '../../lib/dinero'
+  // Una fila del visor (RF-52, lienzo C-Visor): cantidad, producto e importe.
+  import { formatearCantidadEntera, formatearPantalla } from '../../lib/dinero'
   import { detalleFila, type VisorItem } from '../../lib/visor'
 
-  let { item, ultimo, estirada }: { item: VisorItem; ultimo: boolean; estirada: boolean } = $props()
+  let { item, ultimo }: { item: VisorItem; ultimo: boolean } = $props()
+  const pesable = $derived(item.cantidadMilesimas % 1000 !== 0)
   const fila = $derived(detalleFila(item))
+  // Un pesable muestra su peso en la columna de cantidad; el precio por kilo va al lado del nombre.
+  const cantidad = $derived(pesable ? `${formatearCantidadEntera(item.cantidadMilesimas)}` : fila.cantidad)
 </script>
 
-<div
-  class="grid min-h-[3em] grid-cols-[2.25em_minmax(0,1fr)_8em] items-center gap-[0.75em] border-b border-superficie-2 py-[0.25em] pr-[1em] pl-[0.5em] text-[1.5em] {estirada ? 'flex-1' : ''} {ultimo ? 'bg-destacado font-bold' : ''}"
-  data-testid="visor-fila"
-  data-ultimo={ultimo}
->
-  <span class="text-right font-bold tabular-nums">{fila.cantidad}</span>
-  <div class="min-w-0">
-    <div class="truncate">{item.descripcion}</div>
+<div class="flex h-12.5 shrink-0 items-center gap-3.5 border-b border-menu-linea text-titular" data-testid="visor-fila" data-ultimo={ultimo}>
+  <span class="w-27.5 shrink-0 text-right whitespace-nowrap text-menu-texto">{cantidad}</span>
+  <span class="min-w-0 flex-1 truncate">
+    {item.descripcion}
     {#if fila.detalle !== null}
-      <div class="text-[0.75em] font-normal text-tinta-2 tabular-nums" data-testid="visor-detalle">{fila.detalle}</div>
+      <!-- C-Visor no dibuja el precio unitario: queda para lectores de pantalla. -->
+      <span class="sr-only" data-testid="visor-detalle">{pesable ? fila.detalle.slice(fila.detalle.indexOf('×') + 2) : fila.detalle}</span>
     {/if}
-  </div>
-  <span class="text-right font-bold tabular-nums">{formatearPantalla(item.importeCentavos)}</span>
+  </span>
+  <b>{formatearPantalla(item.importeCentavos)}</b>
 </div>

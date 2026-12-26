@@ -106,13 +106,18 @@ export interface FilaFija {
 }
 
 /**
- * Filas de la ayuda H para el teclado del cobro (T-DIS-05, decisión 13): el medio se cambia con Alt+1…Alt+5
- * o ↑/↓ y los dígitos siempre escriben el monto. No vienen del mapa: son teclas fijas del modal de cobro.
+ * Filas de la ayuda H para el teclado del cobro (T-DIS-05, decisión 13): ↑/↓ cambian el medio y los dígitos siempre
+ * escriben el monto. Son teclas fijas del modal; la de cada medio (Alt+1…Alt+5 de fábrica) viene del mapa.
  */
 export const FILAS_MEDIO_COBRO: readonly FilaFija[] = [
-  { tecla: 'Alt+1…Alt+5', descripcion: 'En el cobro: elegir Efectivo, Transferencia, QR, Tarjeta o Fiado' },
   { tecla: '↑ ↓', descripcion: 'En el cobro: medio anterior o siguiente' },
   { tecla: '0…9', descripcion: 'En el cobro: escribir el monto' },
+]
+
+/** Teclas de la ventana «Tickets en espera» (`Q`; RF-02, sección 5). Son fijas: no se reasignan. */
+export const FILAS_ESPERA: readonly FilaFija[] = [
+  { tecla: '1…9', descripcion: 'En tickets en espera: retomar el de esa fila' },
+  { tecla: 'Tab', descripcion: 'En tickets en espera: escribir la seña' },
 ]
 
 const DIGITOS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']

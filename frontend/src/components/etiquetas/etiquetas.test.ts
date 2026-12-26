@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { render } from 'svelte/server'
-import FilaElegible from './FilaElegible.svelte'
+import { NAV_GESTION } from '../../lib/gestion'
 import PestanaEtiquetas from './PestanaEtiquetas.svelte'
 import PestanaCarteles from './PestanaCarteles.svelte'
 import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
@@ -12,33 +12,25 @@ import type { ClienteCarteles } from '../../lib/cartelesApi'
 
 const leer = (ruta: string): string => readFileSync(new URL(ruta, import.meta.url), 'utf8')
 
-describe('FilaElegible', () => {
-  it('casilla, nombre, detalle, chip «Pendiente» y precio', () => {
-    const h = render(FilaElegible, { props: { tildada: true, onAlternar: () => undefined, titulo: 'Yerba Mate 1 kg', detalle: 'Cambio de precio · antes $4.200', chip: 'Pendiente', precio: '$4.500' } }).body
-    expect(h).toContain('Yerba Mate 1 kg')
-    expect(h).toContain('antes $4.200')
-    expect(h).toContain('Pendiente')
-    expect(h).toContain('$4.500')
-    expect(h).toMatch(/type="checkbox"[^>]*checked/)
-  })
-})
-
 describe('pestañas', () => {
-  it('Etiquetas: buscador, la indicación sin pendientes y el botón de imprimir apagado, sin frases fijas', () => {
+  it('Etiquetas: el buscador, la cola, «Cómo salen» y el botón de imprimir apagado', () => {
     const h = render(PestanaEtiquetas, { props: { etiquetasApi: {} as ClienteEtiquetas, modelosApi: {} as ClienteModelosEtiqueta, productosApi: { listar: async () => [] } } }).body
-    expect(h).toContain('Nombre o código')
-    expect(h).toContain('No hay etiquetas pendientes.')
+    expect(h).toContain('Escaneá o buscá un producto para sumar su etiqueta')
+    expect(h).toContain('Sumar por categoría…')
+    expect(h).toContain('Para imprimir · 0')
+    expect(h).toContain('Cómo salen')
     expect(h).toContain('Elegí qué imprimir')
     expect(h).toMatch(/data-testid="etiquetas-imprimir"[^>]*disabled=""|disabled=""[^>]*data-testid="etiquetas-imprimir"/)
-    expect(h).not.toContain('Elegí cuáles imprimir')
+    expect(h).not.toContain('Vaciar la cola')
   })
 
-  it('Carteles: buscador, «0 elegidas» y «Elegí una oferta…»; sin pendientes no ofrece «Quitar de la lista»', () => {
+  it('Carteles: las dos cabeceras y «Elegí una oferta…»; sin cola no hay «Quitar»', () => {
     const h = render(PestanaCarteles, { props: { cartelesApi: {} as ClienteCarteles, modelosApi: {} as never, ofertasApi: { listar: async () => [] } } }).body
-    expect(h).toContain('Nombre de la oferta o código')
-    expect(h).toContain('0 elegidas')
+    expect(h).toContain('Carteles de oferta')
+    expect(h).toContain('Lista de todas las ofertas')
+    expect(h).toContain('Cómo sale')
     expect(h).toContain('Elegí una oferta')
-    expect(h).not.toContain('Quitar de la lista')
+    expect(h).not.toContain('data-testid="carteles-quitar"')
   })
 })
 
@@ -57,8 +49,8 @@ describe('lo que reemplaza a las ventanas de antes', () => {
     expect(leer('../ofertas/FichaOferta.svelte')).toContain('pedirCartelesDeOfertas([oferta.id])')
   })
 
-  it('Productos: «Etiquetas · N» navega a #/etiquetas', () => {
-    expect(leer('../../views/Productos.svelte')).toContain("href: hrefGestion('etiquetas')")
+  it('a Etiquetas se llega desde el menú lateral (Productos ya no repite el botón)', () => {
+    expect(NAV_GESTION.find((i) => i.id === 'etiquetas')?.href).toBe('#/etiquetas')
   })
 
   it('el lector se ignora con diálogo abierto o fuera de «Etiquetas» (RN-15)', () => {

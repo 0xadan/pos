@@ -472,3 +472,47 @@ func TestRutasCarteles_ModeloID(t *testing.T) {
 		t.Errorf("sin modelo = %d %v; quiero modelo_cartel_id null", w.Code, c)
 	}
 }
+
+// RF-16, CP-95 (T-NUE-134, propuesta 0134): contrato de «Sacá el cartel» y cartel_colgado en la oferta.
+func TestRutasCarteles_Colgados(t *testing.T) {
+	e := nuevoEntorno(t)
+	id := e.oferta3x2500()
+	const colgados, sacados = "/api/ofertas/carteles/colgados", "/api/ofertas/carteles/sacados"
+	oferta := func() any {
+		var o map[string]any
+		_ = json.Unmarshal(e.pedir("GET", "/api/ofertas/"+itoa(id), nil).Body.Bytes(), &o)
+		return o["cartel_colgado"]
+	}
+	if oferta() != false {
+		t.Errorf("sin cartel: cartel_colgado = %v; quiero false", oferta())
+	}
+	w := e.pdf(2, imagenPDF(pngDe(t, 2480, 1754, 0), &id, e.partes(id)["version"].(string)))
+	if w.Code != 200 || oferta() != true {
+		t.Errorf("PDF = %d, cartel_colgado = %v; quiero 200 y true", w.Code, oferta())
+	}
+	if w := e.pedir("GET", colgados, nil); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"avisos":[]}` {
+		t.Errorf("vigente = %d %s; quiero avisos vacío", w.Code, w.Body)
+	}
+	e.reloj.Avanzar(49 * time.Hour) // vence el 17/12 a las 9 de Buenos Aires
+	quiero := `{"avisos":[{"oferta_id":` + itoa(id) + `,"titulo":"3 fideos","impreso_en":"2026-12-15T12:00:00.000Z",` +
+		`"termino_en":"2026-12-17T12:00:00.000Z","termino_dia":"2026-12-17"}]}`
+	if w := e.pedir("GET", colgados, nil); w.Code != 200 || strings.TrimSpace(w.Body.String()) != quiero {
+		t.Errorf("colgados = %d %s; quiero %s", w.Code, w.Body, quiero)
+	}
+	sacar := func(cuerpo string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder() // con el Dueño: queda anotado quién lo marcó
+		e.mux.ServeHTTP(w, httptest.NewRequestWithContext(e.ctx, "POST", sacados, strings.NewReader(cuerpo)))
+		return w
+	}
+	e.quiereError(sacar("{"), 400, "datos_invalidos", "Los datos enviados no son válidos.")
+	e.quiereError(sacar(`{"oferta_ids":[]}`), 400, "datos_invalidos", "Elegí al menos una oferta.")
+	e.quiereError(sacar(`{"oferta_ids":[999]}`), 404, "no_existe", "La oferta 999 no existe.")
+	for range 2 {
+		if w := sacar(`{"oferta_ids":[` + itoa(id) + `]}`); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"avisos":[]}` {
+			t.Errorf("sacados = %d %s; quiero 200 con avisos vacío", w.Code, w.Body)
+		}
+	}
+	if oferta() != false {
+		t.Errorf("sacado: cartel_colgado = %v; quiero false", oferta())
+	}
+}

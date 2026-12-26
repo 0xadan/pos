@@ -43,53 +43,30 @@ async function abrirG(page: Page): Promise<void> {
   await expect(ventanaPin(page)).toBeVisible()
 }
 
-test('ventanita de PIN 1366: como el lienzo (440 × 640, textos, puntos, teclado, Aceptar, ✕)', async ({ page }) => {
+test('ventanita de PIN 1366: un solo campo enmascarado, textos, Aceptar y ✕', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await abrirG(page)
   const v = ventanaPin(page)
   const caja = (await v.boundingBox())!
-  expect(Math.abs(caja.width - 440)).toBeLessThanOrEqual(2)
-  expect(Math.abs(caja.height - 640)).toBeLessThanOrEqual(2)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  expect(Math.abs(caja.width - 460)).toBeLessThanOrEqual(2)
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
   await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
   await expect(v.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
+  await expect(v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true })).toBeVisible()
 
-  // Teclado: 11 teclas (la vacía no es botón), en el orden del lienzo; cada una ≥ 44 px.
-  const teclas = v.getByTestId('ventana-pin-teclado').getByRole('button')
-  await expect(teclas).toHaveCount(11)
-  expect(await teclas.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-tecla')))).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '⌫'])
-  for (const b of await teclas.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-
-  // «Aceptar» a todo el ancho del pie (440 − 2 × 24).
-  const aceptar = v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true })
-  const ba = (await aceptar.boundingBox())!
-  expect(Math.abs(ba.width - 392)).toBeLessThanOrEqual(2)
-  expect(Math.abs(ba.height - 60)).toBeLessThanOrEqual(2)
-
-  // Sin eco: el campo real es password, invisible y con el foco; el PIN no aparece como texto.
+  // Sin eco: el campo es password, con el foco; el PIN no aparece como texto.
   const campo = v.getByLabel('PIN del Dueño')
   await expect(campo).toBeFocused()
   await expect(campo).toHaveAttribute('type', 'password')
   await expect(campo).toHaveAttribute('autocomplete', 'off')
-
-  // Puntos: 4 de guía; uno lleno por dígito; con 6 dígitos hay 6.
-  const puntos = v.locator('[data-lleno]')
-  await expect(puntos).toHaveCount(4)
-  await v.locator('[data-tecla="1"]').click()
-  await v.locator('[data-tecla="2"]').click()
-  await expect(v.locator('[data-lleno="true"]')).toHaveCount(2)
-  await expect(campo).toBeFocused()
-  for (const d of '3456') await v.locator(`[data-tecla="${d}"]`).click()
-  await expect(puntos).toHaveCount(6)
-  await v.getByLabel('Retroceso').click()
-  await expect(puntos).toHaveCount(5)
+  await page.keyboard.type('12345')
   expect(await v.innerText()).not.toContain('12345')
 
   // Esc cierra solo la ventanita y el foco vuelve a Código.
   await page.keyboard.press('Escape')
   await expect(v).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('campo-codigo')
 })
 
@@ -111,7 +88,6 @@ test('ventanita de PIN: 4 dígitos no se envían solos; incorrecto avisa y sigue
   await ingresarPin(page, '0000', 'pantalla')
   await expect(v.getByRole('alert')).toBeVisible()
   await expect(v.getByLabel('PIN del Dueño')).toHaveValue('')
-  await expect(v.locator('[data-lleno="true"]')).toHaveCount(0)
   await expect(v.getByLabel('PIN del Dueño')).toBeFocused()
   expect(pedidos).toEqual(['POST'])
 
@@ -126,7 +102,7 @@ test('ventanita de PIN: 4 dígitos no se envían solos; incorrecto avisa y sigue
 test('ventanita de PIN: la lectura del lector se ignora con error y no escribe; ✕ y Alt+V cierran', async ({ page }) => {
   await abrirG(page)
   const v = ventanaPin(page)
-  await v.locator('[data-tecla="7"]').click()
+  await v.getByLabel('PIN del Dueño').pressSequentially('7', { delay: 120 })
   await page.waitForTimeout(150)
   const antes = await tonosError(page)
   await escanearConLector(page, EAN_COCA)

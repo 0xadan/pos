@@ -1,7 +1,7 @@
 // T-PC5-06 tanda 3: «Rentabilidad» en «Caja y cierres» › «Otros» (RF-22, RN-26, HU-12 @PC-5, CP-66, CP-67, RN-15, ADR 0028).
 // Fija, en ModalRentabilidad: role="dialog" "Rentabilidad"; item de menú `menu-item-rentabilidad` (solo Dueño);
-// `rent-vista-{producto|rubro|mapa}`; `rent-periodo-pildora-{hoy|ayer|semana|mes}`, `rent-otro-rango`, #rent-desde / #rent-hasta,
-// `rent-error` (renglón de fecha); `rent-tarjeta-{neta|vendido|ganancia|comisiones}-cifra`; `rent-fila` con `rent-celda-*`
+// `rent-vista-{producto|rubro}`; `rent-periodo` (lista; «Otro rango» abre #rent-desde / #rent-hasta),
+// `rent-error` (renglón de fecha); `rent-tarjeta-{neta|vendido|margen|comisiones}-cifra`; `rent-fila` con `rent-celda-*`
 // (CeldaImporte: `<span aria-label="estimada">≈ </span>`); `rent-avisos`, `rent-aviso`, `rent-cargar-comisiones`;
 // `rent-otras-comisiones`; `rent-vacio`; `rent-error-reintentar` (error de carga); `mapa-dias-{30|60}`, `mapa-grupo-<G>`,
 // `mapa-fila` (data-producto-id), `mapa-vacio`. Backend real con POS_MP=falso; los estados del dibujo, con page.route.
@@ -180,13 +180,13 @@ test('HU-12 @PC-5 «descuenta la comisión» RF-22 RN-26 CP-66: Yerba a $10.000 
   // «Hoy» con un clic (ADR 0028).
   if (!hoy().endsWith('-01')) {
     const hoyReq = page.waitForRequest((r) => esRent(r.url()) && new URL(r.url()).searchParams.get('desde') === hoy())
-    await modal.getByTestId('rent-periodo-pildora-hoy').click()
+    await modal.getByTestId('rent-periodo').selectOption('hoy')
     await hoyReq
-  } else await modal.getByTestId('rent-periodo-pildora-hoy').click()
+  } else await modal.getByTestId('rent-periodo').selectOption('hoy')
   const fila = modal.getByTestId('rent-fila').filter({ hasText: yerba.nombre })
   await expect(fila).toHaveCount(1)
-  await expect(fila.getByTestId('rent-celda-ganancia')).toHaveText('$3.000')
-  await expect(fila.getByTestId('rent-celda-ganancia').locator('[aria-label="estimada"]')).toHaveCount(0)
+  await expect(fila.getByTestId('rent-celda-costo')).toHaveText('$7.000')
+  await expect(fila.getByTestId('rent-celda-costo').locator('[aria-label="estimada"]')).toHaveCount(0)
   await expect(fila.getByTestId('rent-celda-comision')).toHaveText('≈ $99')
   await expect(fila.getByTestId('rent-celda-comision').locator('[aria-label="estimada"]')).toHaveCount(1)
   await expect(fila.getByTestId('rent-celda-neta')).toHaveText('$2.901')
@@ -198,7 +198,7 @@ test('CP-67 RN-26: una comisión nueva de 500 pb (vigente_desde null) no cambia 
   await prepararCaja(page)
   await cargarComision(page, cuentaId, 500)
   const modal = await abrirRentabilidad(page)
-  await modal.getByTestId('rent-periodo-pildora-hoy').click()
+  await modal.getByTestId('rent-periodo').selectOption('hoy')
   const fila = modal.getByTestId('rent-fila').filter({ hasText: yerba.nombre })
   await expect(fila.getByTestId('rent-celda-neta')).toHaveText('$2.901')
   await expect(fila.getByTestId('rent-celda-comision')).toHaveText('≈ $99')
@@ -253,11 +253,11 @@ test('RentabilidadFecha RF-22 RN-26: «Otro rango» de más de un año muestra e
   await prepararCaja(page)
   const modal = await abrirRentabilidad(page)
   await elegirOtroRango(modal, 'rent', '2025-10-01', '2026-12-12')
-  await expect(modal.getByTestId('rent-error')).toHaveText('✕ Elegí un período de hasta un año.')
+  await expect(modal.getByTestId('rent-error')).toContainText('Elegí un período de hasta un año.')
   await expect(modal.locator('#rent-desde')).toHaveAttribute('aria-invalid', 'true')
   await expect(modal.locator('#rent-hasta')).toHaveAttribute('aria-invalid', 'true')
   await expect(modal.locator('#rent-desde')).toHaveClass(/border-error/)
-  for (const t of ['neta', 'vendido', 'ganancia', 'comisiones']) await expect(modal.getByTestId(`rent-tarjeta-${t}-cifra`)).toHaveText('—')
+  for (const t of ['neta', 'vendido', 'margen', 'comisiones']) await expect(modal.getByTestId(`rent-tarjeta-${t}-cifra`)).toHaveText('—')
   await expect(modal.getByTestId('rent-fila')).toHaveCount(0)
 })
 
@@ -317,7 +317,6 @@ test('ADR 0028 RN-26 Avisos: dos avisos, franja «Otras comisiones» y «Cargar 
   await expect(modal.getByTestId('rent-fila')).toHaveCount(informe.productos.length)
   await expect(modal.getByTestId('rent-aviso')).toHaveCount(informe.avisos.length)
   await expect(modal.getByTestId('rent-otras-comisiones')).toBeVisible()
-  await expect(modal.getByTestId('rent-tarjeta-neta')).toHaveAttribute('data-tono', 'oscuro')
   await modal.getByTestId('rent-cargar-comisiones').click()
   await expect(modal).toHaveCount(0)
   await expect(page).toHaveURL(/#\/configuracion\/cuentas-de-cobro/)
@@ -339,7 +338,6 @@ test('ADR 0028 RentabilidadVacia: sin ventas, mensaje vacío y neta en tono suav
   await page.route('**/api/informes/rentabilidad*', (route) => route.fulfill({ json: informe }))
   const modal = await abrirRentabilidad(page)
   await expect(modal.getByTestId('rent-vacio')).toBeVisible()
-  await expect(modal.getByTestId('rent-tarjeta-neta')).toHaveAttribute('data-tono', 'suave')
   await expect(modal.getByTestId('rent-leyenda-estimada')).toHaveCount(0)
 })
 
@@ -354,7 +352,6 @@ test('ADR 0028 RentabilidadError: panel con «Reintentar» y un solo pedido nuev
   })
   const modal = await abrirRentabilidad(page)
   await expect(modal.getByTestId('rent-error')).toBeVisible()
-  await expect(modal.getByTestId('rent-error')).toContainText('✕')
   const antes = pedidos
   rotos = false
   await modal.getByTestId('rent-error-reintentar').click()
@@ -367,6 +364,7 @@ test('ADR 0028 MapaProductos: A revisar y grupo vacío con los datos del dibujo'
   const mapa = fixture<MapaFix>('mapaProductos')
   await page.route('**/api/informes/mapa-productos*', (route) => route.fulfill({ json: mapa }))
   const modal = await abrirMapa(page)
+  await modal.getByTestId('mapa-grupo-ESTRELLA').click()
   await expect(modal.getByTestId('mapa-grupo-ESTRELLA')).toHaveAttribute('aria-pressed', 'true')
   await expect(modal.getByTestId('mapa-fila')).toHaveCount(mapa.productos.filter((p) => p.categoria === 'ESTRELLA').length)
   await modal.getByTestId('mapa-grupo-A_REVISAR').click()
@@ -390,8 +388,8 @@ test('RN-21 RF-22: el Cajero no ve «Rentabilidad» en «Caja y cierres»', asyn
     expect((await page.request.post('/api/operador', con({ usuario_id: cajero, pin: '4321' }))).status()).toBe(200)
     await page.reload()
     await esperarConectada(page)
-    await page.getByRole('button', { name: 'Caja y cierres' }).click()
-    await expect(page.getByTestId('menu-item-informe-ventas')).toBeVisible()
+    await page.getByRole('button', { name: 'Caja y turno' }).click()
+    await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
     await expect(page.getByTestId('menu-item-rentabilidad')).toHaveCount(0)
   } finally {
     await page.request.post('/api/operador', con({ usuario_id: dueno, pin: PIN_E2E }))
@@ -440,9 +438,9 @@ test('capturas de Rentabilidad y Mapa de productos', async ({ page }) => {
   const ceros = { monto_centavos: 0, costo_centavos: 0, ganancia_centavos: 0, comision_centavos: 0, neta_centavos: 0 }
   informe = { ...base, productos: [], rubros: [], avisos: [], totales: ceros, comisiones_aparte: { cuenta_corriente_centavos: 0, cobros_recibidos_centavos: 0, ventas_sin_productos_centavos: 0 } }
   modal = await recargar()
-  await modal.getByTestId('rent-periodo-pildora-hoy').click()
+  await modal.getByTestId('rent-periodo').selectOption('hoy')
   await expect(modal.getByTestId('rent-vacio')).toBeVisible()
-  for (const t of ['neta', 'vendido', 'ganancia', 'comisiones']) await expect(modal.getByTestId(`rent-tarjeta-${t}-cifra`)).toHaveText('$0')
+  for (const t of ['neta', 'vendido', 'margen', 'comisiones']) await expect(modal.getByTestId(`rent-tarjeta-${t}-cifra`)).toHaveText('$0')
   await page.mouse.move(2, 2)
   await foto('RentabilidadVacia')
   rotoRent = true
@@ -459,12 +457,14 @@ test('capturas de Rentabilidad y Mapa de productos', async ({ page }) => {
   await foto('RentabilidadFecha')
 
   modal = await recargar(true)
+  await modal.getByTestId('mapa-grupo-ESTRELLA').click()
   await expect(modal.getByTestId('mapa-fila').first()).toBeVisible()
   await foto('MapaProductos')
   await modal.getByTestId('mapa-grupo-A_REVISAR').click()
   await foto('MapaProductosARevisar')
   mapaActual = { ...mapa, productos: mapa.productos.filter((p) => p.categoria !== 'ESTRELLA') }
   modal = await recargar(true)
+  await modal.getByTestId('mapa-grupo-ESTRELLA').click()
   await expect(modal.getByTestId('mapa-vacio')).toBeVisible()
   await foto('MapaProductosGrupoVacio')
 })

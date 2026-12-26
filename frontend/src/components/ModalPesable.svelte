@@ -1,12 +1,10 @@
 <script lang="ts">
-  // Recuadro de pesable (RF-29, RF-63, RN-06, CP-40, HU-02; plan T-PC1-12). Desde T-DIS-04 (carril A) es el
-  // lienzo Pesable: marco común de 860×600, pestañas «Por peso» / «Por importe» (un solo campo grande a la vez),
-  // atajos 100 g / 250 g / 500 g / 1 kg (solo por peso, como el lienzo), recuadro con lo que sale y el
-  // teclado numérico en pantalla. RN-06 no cambia: los dos textos se calculan entre sí y se manda el último
+  // Recuadro de pesable (RF-29, RF-63, RN-06, CP-40, HU-02; plan T-PC1-12), lienzo C-Pesable: pestañas «Por peso» /
+  // «Por importe» (un solo campo a la vez), lo que sale al lado y atajos 100 g / 250 g / 500 g / 1 kg. RN-06 no cambia: los dos textos se calculan entre sí y se manda el último
   // editado (gramos_milesimas o importe_centavos), sea cual sea la pestaña a la vista. Tab cambia de pestaña.
   // Enter, Esc y Alt+V los resuelve la caja (teclado/caja.ts); la lectura del lector se ignora con sonido de
   // error (RN-15) y el campo vuelve a como estaba (guarda de ráfaga).
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import {
     centavosAEntrada,
     formatearPantalla,
@@ -16,20 +14,22 @@
     parsearGramosEnteros,
   } from '../lib/dinero'
   import {
-    aplicarTeclaGramos,
     ATAJOS_PESO,
-    entradaGramosDesdeTexto,
+    AVISO_GRAMOS_ENTEROS,
+    avisoGramos,
+    editarGramos,
     formatearGramos,
     formatearGramosEntrada,
   } from '../lib/atajosValores'
-  import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
-  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
+  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
   import type { PedidoAgregarPesable } from '../lib/ticket'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import Segmentado from './marco/Segmentado.svelte'
-  import CampoGrande from './marco/CampoGrande.svelte'
-  import TecladoNumerico from './marco/TecladoNumerico.svelte'
+  import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
+  import Boton from './base/Boton.svelte'
+  import Campo from './base/Campo.svelte'
+  import FilaBotones from './base/FilaBotones.svelte'
+  import Icono from './base/Icono.svelte'
+  import Ventana from './base/Ventana.svelte'
 
   let {
     producto,
@@ -44,6 +44,8 @@
       nombre: string
       plu: number | null
       precioKgCentavos: number
+      /** Precio por kilo de la oferta vigente; null o ausente sin oferta. */
+      precioOfertaCentavos?: number | null
       rubroNombre: string
       gramosIniciales?: number
     }
@@ -63,13 +65,17 @@
   let campoGramos: HTMLInputElement | undefined = $state()
   let campoImporte: HTMLInputElement | undefined = $state()
   let pestana = $state<Pestana>('peso')
-  /** Entradas canónicas: gramos en dígitos ("1250") e importe en pesos ("3000", "1250,5"). */
+  /** Entradas canónicas: gramos en dígitos ("1250"; «1,5» queda así y no vale) e importe en pesos ("3000", "1250,5"). */
   let textoGramos = $state('')
   let textoImporte = $state('')
+  let marcaPunto = $state<string | null>(null)
   let ultimoEditado = $state<'gramos' | 'importe'>('gramos')
   let errorLocal = $state<string | null>(null)
 
-  const precioKgValido = $derived(Number.isSafeInteger(producto.precioKgCentavos) && producto.precioKgCentavos > 0)
+  const oferta = $derived(producto.precioOfertaCentavos ?? null)
+  /** El precio que rige: el de la oferta por kilo o el normal (RN-06, propuesta 0130). */
+  const precioKg = $derived(oferta ?? producto.precioKgCentavos)
+  const precioKgValido = $derived(Number.isSafeInteger(precioKg) && precioKg > 0)
   const errorVisible = $derived(errorLocal ?? error)
 
   /** Lo que sale con lo que se escribió (RN-06), para el recuadro. */
@@ -77,11 +83,22 @@
     if (!precioKgValido) return null
     if (ultimoEditado === 'gramos') {
       const g = parsearGramosEnteros(textoGramos)
-      return g === null ? null : { gramos: g, importe: importeLinea(producto.precioKgCentavos, g) }
+      return g === null ? null : { gramos: g, importe: importeLinea(precioKg, g) }
     }
     const imp = parsearCentavos(sinComaFinal(textoImporte))
     if (imp === null || imp <= 0) return null
-    return { gramos: gramosPorImporte(imp, producto.precioKgCentavos), importe: imp }
+    return { gramos: gramosPorImporte(imp, precioKg), importe: imp }
+  })
+
+  // El precio puede cambiar con el recuadro abierto (llegó el que rige ahora): el dato que no se escribió se vuelve a calcular.
+  $effect(() => {
+    void precioKg
+    untrack(() => {
+      const v = vistaPrevia
+      if (v === null) return
+      if (ultimoEditado === 'gramos') textoImporte = centavosAEntrada(v.importe)
+      else textoGramos = String(v.gramos)
+    })
   })
 
   const campoActivo = (): HTMLInputElement | undefined => (pestana === 'peso' ? campoGramos : campoImporte)
@@ -109,16 +126,18 @@
   async function elegirPestana(p: Pestana): Promise<void> {
     pestana = p
     await tick()
-    campoActivo()?.focus()
+    const c = campoActivo()
+    c?.focus()
+    c?.select() // Lo que se teclea reemplaza el valor calculado.
   }
 
   function ponerGramos(entrada: string): void {
     textoGramos = entrada
     ultimoEditado = 'gramos'
-    errorLocal = null
+    errorLocal = avisoGramos(entrada)
     onEditar()
     const g = parsearGramosEnteros(entrada)
-    textoImporte = g === null || !precioKgValido ? '' : centavosAEntrada(importeLinea(producto.precioKgCentavos, g))
+    textoImporte = g === null || !precioKgValido ? '' : centavosAEntrada(importeLinea(precioKg, g))
   }
 
   function ponerImporte(entrada: string): void {
@@ -127,7 +146,7 @@
     errorLocal = null
     onEditar()
     const imp = parsearCentavos(sinComaFinal(entrada))
-    textoGramos = imp === null || imp <= 0 || !precioKgValido ? '' : String(gramosPorImporte(imp, producto.precioKgCentavos))
+    textoGramos = imp === null || imp <= 0 || !precioKgValido ? '' : String(gramosPorImporte(imp, precioKg))
   }
 
   interface EstadoEdicion {
@@ -162,7 +181,7 @@
 
   function alEditarGramos(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
-    const entrada = entradaGramosDesdeTexto(el.value)
+    const entrada = editarGramos(el.value, ev as InputEvent, textoGramos)
     if (!intentarRestaurarTrasRafaga('gramos', entrada, ev)) ponerGramos(entrada)
     el.value = formatearGramosEntrada(textoGramos)
   }
@@ -170,13 +189,14 @@
   function alEditarImporte(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
     const entrada = entradaDesdeTexto(el.value)
+    marcaPunto = marcaPuntoDecimal(el.value)
     if (!intentarRestaurarTrasRafaga('importe', entrada, ev)) ponerImporte(entrada)
     el.value = formatearEntrada(textoImporte)
   }
 
   function alTeclearImporte(ev: KeyboardEvent): void {
-    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
-    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+    // El punto del teclado numérico es la coma decimal; los demás puntos son miles (lib/montoEntrada).
+    if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
       ponerImporte(conComaDecimal(textoImporte))
     }
@@ -200,12 +220,6 @@
     }
   }
 
-  function teclaNumerica(t: TeclaNumerica): void {
-    if (enviando) return
-    if (pestana === 'peso') ponerGramos(aplicarTeclaGramos(textoGramos, t))
-    else ponerImporte(aplicarTeclaNumerica(textoImporte, t))
-  }
-
   export function confirmar(): void {
     if (enviando) return
     if (!precioKgValido) {
@@ -215,7 +229,7 @@
     if (ultimoEditado === 'gramos') {
       const g = parsearGramosEnteros(textoGramos)
       if (g === null) {
-        errorLocal = 'Ingresá un peso entero entre 1 g y 1.000.000 g.'
+        errorLocal = /[.,]/.test(textoGramos) ? AVISO_GRAMOS_ENTEROS : 'Ingresá un peso entero entre 1 g y 1.000.000 g.'
         return
       }
       errorLocal = null
@@ -227,7 +241,7 @@
       errorLocal = 'Ingresá un importe mayor a $0.'
       return
     }
-    const g = gramosPorImporte(imp, producto.precioKgCentavos)
+    const g = gramosPorImporte(imp, precioKg)
     if (g < 1) {
       errorLocal = 'Ese importe da menos de 1 gramo.'
       return
@@ -237,76 +251,93 @@
   }
 </script>
 
-<MarcoModal
+<Ventana
   titulo={producto.nombre}
+  tituloSufijo={precioKgValido ? `${formatearPantalla(precioKg)} el kilo${oferta !== null ? ` · Oferta, antes ${formatearPantalla(producto.precioKgCentavos)}` : ''}` : 'Sin precio por kilo'}
   onCerrar={onCancelar}
   idTitulo="titulo-modal-pesable"
-  tamano="h-[37.5em] max-w-[53.75em]"
+  sufijoEntero={oferta !== null}
+  tamano={oferta !== null ? 'max-w-120' : 'max-w-105'}
   cerrarDeshabilitado={enviando}
   testid="modal-pesable"
   onkeydown={alTeclearModal}
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="flex min-h-0 flex-1 flex-col gap-[0.875em]" onmousedown={retenerFoco}>
-    <p class="text-[1.125em] leading-[normal] font-semibold tabular-nums text-tinta-2" data-testid="pesable-precio-kg">
-      {precioKgValido ? `${formatearPantalla(producto.precioKgCentavos)} el kilo` : 'Sin precio por kilo'}
-    </p>
-    <Segmentado opciones={PESTANAS} elegido={pestana} onElegir={(p) => void elegirPestana(p)} etiqueta="Cómo se carga" testid="pesable-pestana" />
-    <div class="flex min-h-0 flex-1 gap-[1em]">
-      <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-        {#if pestana === 'peso'}
-          <CampoGrande
-            id="campo-pesable-gramos"
-            etiqueta="Gramos"
-            valor={formatearGramosEntrada(textoGramos)}
-            onInput={alEditarGramos}
-            unidad="g"
-            inputmode="numeric"
-            bind:campo={campoGramos}
-          />
-          <div class="flex flex-wrap gap-[0.5em]" role="radiogroup" aria-label="Pesos rápidos">
-            {#each ATAJOS_PESO as a (a.rotulo)}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={textoGramos === String(a.gramos)}
-                tabindex="-1"
-                disabled={enviando}
-                data-testid="atajo-valor"
-                class="h-[3em] min-h-[44px] rounded-full px-[1em] text-[0.9375em] font-semibold tabular-nums disabled:opacity-60 {textoGramos === String(a.gramos)
-                  ? 'border-2 border-marca bg-marca-tinte text-marca'
-                  : 'border border-borde bg-white text-tinta hover:bg-fondo'}"
-                onmousedown={(ev) => ev.preventDefault()}
-                onclick={() => ponerGramos(String(a.gramos))}>{a.rotulo}</button
-              >
-            {/each}
-          </div>
-        {:else}
-          <CampoGrande
-            id="campo-pesable-importe"
-            etiqueta="Importe"
-            valor={formatearEntrada(textoImporte)}
-            onInput={alEditarImporte}
-            onKeydown={alTeclearImporte}
-            bind:campo={campoImporte}
-          />
-        {/if}
-        {#if errorVisible}
-          <p class="font-semibold text-error" role="alert">{errorVisible}</p>
-        {/if}
-        <div class="recuadro-resultado mt-auto h-[4em] shrink-0 flex-row items-center justify-between gap-0">
-          <span class="font-semibold leading-[normal] text-tinta-2">{pestana === 'peso' ? 'Importe' : 'Peso'}</span>
-          <span class="text-[1.75em] font-extrabold leading-[normal] tabular-nums" data-testid="vista-previa-pesable"
-            >{vistaPrevia === null ? '—' : pestana === 'peso' ? formatearPantalla(vistaPrevia.importe) : formatearGramos(vistaPrevia.gramos)}</span
-          >
+  <div class="flex flex-col gap-3" onmousedown={retenerFoco}>
+    <FilaBotones
+      opciones={PESTANAS}
+      elegido={pestana}
+      onElegir={(p) => void elegirPestana(p)}
+      etiqueta="Cómo se carga"
+      semantica="pestanas"
+      testid="pesable-pestana"
+      estirar
+      sinFoco
+      class="[&>button]:flex-auto!"
+    />
+    <div class="flex items-end gap-3">
+      {#if pestana === 'peso'}
+        <Campo
+          id="campo-pesable-gramos"
+          rotulo="Gramos"
+          unidad="g"
+          class="flex-1"
+          inputmode="numeric"
+          value={formatearGramosEntrada(textoGramos)}
+          oninput={alEditarGramos}
+          invalido={!!errorVisible}
+          aria-describedby={errorVisible ? 'pesable-error' : undefined}
+          bind:elemento={campoGramos}
+        />
+      {:else}
+        <Campo
+          id="campo-pesable-importe"
+          rotulo="Importe"
+          class="flex-1"
+          inputmode="decimal"
+          value={formatearEntrada(textoImporte)}
+          oninput={alEditarImporte}
+          onkeydown={alTeclearImporte}
+          invalido={!!errorVisible}
+          aria-describedby={errorVisible ? 'pesable-error' : undefined}
+          bind:elemento={campoImporte}
+        />
+      {/if}
+      <!-- El margen interior va en el hijo: en el propio hijo flexible ensancha la caja contra el campo. -->
+      <div class="min-w-0 flex-1">
+      <div class="rounded-control px-3 py-2 {pestana === 'peso' ? 'bg-amarillo text-azul-oscuro' : 'border border-linea'}">
+        <div class="text-minimo font-bold">{pestana === 'peso' ? 'Importe' : 'Peso'}</div>
+        <div class="truncate text-precio leading-[1.1] font-black tracking-[-0.03em] tabular-nums" data-testid="vista-previa-pesable">
+          {vistaPrevia === null ? '—' : pestana === 'peso' ? formatearPantalla(vistaPrevia.importe) : formatearGramos(vistaPrevia.gramos)}
         </div>
       </div>
-      <TecladoNumerico onTecla={teclaNumerica} deshabilitado={enviando} />
+      </div>
     </div>
+    {#if pestana === 'importe'}<AvisoPuntoDecimal marca={marcaPunto} entrada={textoImporte} />{/if}
+    {#if pestana === 'peso'}
+      <div class="flex gap-1.5" role="radiogroup" aria-label="Pesos rápidos">
+        {#each ATAJOS_PESO as a (a.rotulo)}
+          <Boton
+            sinFoco
+            role="radio"
+            aria-checked={textoGramos === String(a.gramos)}
+            class="h-8! flex-1 {textoGramos === String(a.gramos) ? 'border-azul! bg-azul-claro!' : ''}"
+            disabled={enviando}
+            data-testid="atajo-valor"
+            onclick={() => ponerGramos(String(a.gramos))}>{a.rotulo}</Boton
+          >
+        {/each}
+      </div>
+      <p class="m-0 text-detalle text-tinta-suave">{oferta !== null ? 'Los gramos y el importe se calculan con el precio de oferta.' : 'Si elegís por importe, escribís la plata y te mostramos los gramos.'}</p>
+    {/if}
+    {#if errorVisible}
+      <p id="pesable-error" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert">
+        <Icono nombre="atencion" tamano={13} />{errorVisible}
+      </p>
+    {/if}
   </div>
   {#snippet pie()}
-    <button type="button" class="boton-primario" tabindex="-1" disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={confirmar}
-      >Agregar</button
-    >
+    <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>
+    <Boton variante="principal" sinFoco icono="listo" disabled={enviando} onclick={confirmar}>Agregar al ticket</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

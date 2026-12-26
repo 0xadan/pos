@@ -50,6 +50,7 @@ const EN: Record<string, Medio[]> = {
   estrella: ['gondola', 'mostrador'],
   antes_ahora: ['gondola', 'mostrador'],
   cinta: ['gondola', 'mostrador'],
+  estante: ['estante'],
   verduleria: ['estante'],
   dos_por_uno: ['estante', 'vidriera'],
   combo: ['estante'],
@@ -81,13 +82,13 @@ export function partesDeMuestra(clave: string): Partes {
     productos: [prod(1, 'Fideos Matarazzo 500 g', 130000, '7790580000332')],
     precio_centavos: 109000, antes_centavos: 130000, ahorro_centavos: 21000, porcentaje: 16, cada_una_centavos: null, condicion: null,
     descuento_centavos: null, descuento_pb: null, precio_unidad: null,
-    vigencia: { desde: '2026-12-21T03:00:00Z', hasta: '2026-12-28T03:00:00Z', dias: 7, solo_hoy: clave === 'solo_hoy', texto: 'Del 21/12 al 27/12' },
+    vigencia: { desde: '2026-12-21T03:00:00Z', hasta: '2026-12-28T03:00:00Z', dias: 7, dias_semana: [], solo_hoy: clave === 'solo_hoy', texto: 'Del 21/12 al 27/12' },
     modelos,
   }
   switch (clave) {
     case 'verduleria':
     case 'pesable':
-      return { ...base, productos: [prod(1, clave === 'pesable' ? 'Jamón cocido' : 'Tomate redondo', 180000, null, true)], precio_centavos: 150000, antes_centavos: 180000, ahorro_centavos: 30000, precio_unidad: { unidad: 'KG', por_unidad_centavos: 150000, por_100_centavos: 15000, llevando: null } }
+      return { ...base, productos: [prod(1, clave === 'pesable' ? 'Jamón cocido' : 'Tomate redondo', 180000, null, true)], precio_centavos: 150000, antes_centavos: 180000, ahorro_centavos: 30000, precio_unidad: { unidad: 'KG', por_unidad_centavos: 150000, por_100_centavos: 15000, llevando: null, destacar: clave === 'pesable' ? '100' : 'KG', antes_por_100_centavos: 18000, ahorro_por_100_centavos: 3000 } }
     case 'dos_por_uno':
       return { ...base, banda: 'LLEVANDO 2', precio_centavos: 130000, antes_centavos: 260000, ahorro_centavos: 130000, porcentaje: 50, cada_una_centavos: 65000 }
     case 'segunda_al_50':

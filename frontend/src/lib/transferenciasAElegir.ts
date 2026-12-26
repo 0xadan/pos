@@ -1,11 +1,17 @@
-// Pagos por transferencia cuya factura espera que se elija a cuál de varias transferencias iguales corresponde
-// (RN-23.3, ADR 0084).
+// Pagos anotados a mano (transferencia, QR o tarjeta; venta o cobro de cuenta) cuya factura espera que se elija con
+// qué cobro recibido corresponde, o «ninguno» (RN-23.3, ADR 0084 y 0114). El candidato puede ser de otra cuenta.
 import type { Api } from './api'
+import { detalleCobro } from './cobrosRecibidosVista'
 
 export interface TransferenciaCandidata {
   id: number
   operacionId: string
   fechaPago: string
+  /** «Transferencia de Juan P.», «Pago con QR». */
+  detalle: string
+  montoCentavos: number
+  /** Nombre de la cuenta si no es la del pago; vacío si es la misma. */
+  otraCuenta: string
   /** Qué pasa con su factura, para el texto de la opción. */
   factura: string
 }
@@ -26,18 +32,24 @@ interface CandidataJSON {
   fecha_pago: string
   estado: string
   comprobante: { estado: string } | null
+  tipo?: string
+  medio?: string
+  nombre_pagador?: string
+  monto_centavos?: number
+  cuenta_nombre?: string
+  factura_pedida?: boolean
 }
 
 function textoFactura(c: CandidataJSON): string {
   switch (c.comprobante?.estado) {
     case 'Descartado':
-      return 'su factura se descartó: no se hace otra'
+      return 'Su factura se descartó: no se hace otra'
     case 'AnuladaConNC':
-      return 'su factura se anuló con nota de crédito: no se hace otra'
+      return 'Factura anulada con nota de crédito'
     case undefined:
-      return c.estado === 'AFacturar' ? 'su factura está por salir' : 'todavía sin factura'
+      return c.estado === 'AFacturar' || c.factura_pedida === true ? 'Factura pedida' : 'Todavía sin factura'
     default:
-      return 'ya tiene factura'
+      return 'Ya facturada'
   }
 }
 
@@ -64,7 +76,19 @@ export async function listarTransferenciasAElegir(api: Api): Promise<Transferenc
     cuentaNombre: t.cuenta_nombre,
     montoCentavos: t.monto_centavos,
     creado: t.creado,
-    candidatos: (t.candidatos ?? []).map((c) => ({ id: c.id, operacionId: c.operacion_id, fechaPago: c.fecha_pago, factura: textoFactura(c) })),
+    candidatos: (t.candidatos ?? []).map((c) => ({
+      id: c.id,
+      operacionId: c.operacion_id,
+      fechaPago: c.fecha_pago,
+      detalle: detalleCobro({
+        tipo: c.tipo === 'ENVIO_MP' || c.tipo === 'OTRO_INGRESO' ? c.tipo : 'TRANSFERENCIA_CVU',
+        ...(c.medio === 'qr' || c.medio === 'point' ? { medio: c.medio } : {}),
+        ...(c.nombre_pagador ? { nombrePagador: c.nombre_pagador } : {}),
+      }),
+      montoCentavos: c.monto_centavos ?? t.monto_centavos,
+      otraCuenta: c.cuenta_nombre !== undefined && c.cuenta_nombre !== t.cuenta_nombre ? c.cuenta_nombre : '',
+      factura: textoFactura(c),
+    })),
   }))
 }
 

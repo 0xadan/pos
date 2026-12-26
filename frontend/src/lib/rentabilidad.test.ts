@@ -24,7 +24,8 @@ import {
   pasoBarraNeta,
   tarjetasRentabilidad,
   textoCantidad,
-  textoMargen,
+  parteSobreVendidoPb,
+  textoUnDecimalPb,
   textoPorcentajePb,
 } from './rentabilidad'
 
@@ -129,8 +130,9 @@ describe('hayEstimadas, barras y tarjetas', () => {
   })
   it('tarjetas: neta primero, y «—» sin informe', async () => {
     const t = tarjetasRentabilidad(await informe())
-    expect(t.map((x) => x.id)).toEqual(['neta', 'vendido', 'ganancia', 'comisiones'])
-    expect(t.map((x) => x.rotulo)).toEqual(['Ganancia', 'Vendido', 'Margen', 'Comisiones'])
+    expect(t.map((x) => x.id)).toEqual(['neta', 'vendido', 'margen', 'comisiones'])
+    expect(t.map((x) => x.rotulo)).toEqual(['Ganancia', 'Vendido', 'Margen', 'Comisiones de Mercado Pago y tarjeta'])
+    expect(t[2].cifra).toMatch(/^\d+,\d %$/)
     expect(t[0].cifra).toBe('$412.350')
     expect(tarjetasRentabilidad(null).map((x) => x.cifra)).toEqual(['—', '—', '—', '—'])
   })
@@ -172,17 +174,17 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
   it('grupos en el orden de RF-22, con las frases aprobadas', async () => {
     expect(GRUPOS_MAPA.map((g) => g.nombre)).toEqual(['Estrella', 'Gancho', 'Inmovilizado', 'A revisar'])
     expect(GRUPOS_MAPA.map((g) => g.id)).toEqual(['ESTRELLA', 'GANCHO', 'INMOVILIZADO', 'A_REVISAR'])
-    expect(GRUPOS_MAPA[0].frases).toEqual(['Se vende mucho y deja.', 'Que no falte.'])
-    expect(GRUPOS_MAPA[1].frases).toEqual(['Trae gente y deja poco.', 'Cuidá el precio.'])
-    expect(GRUPOS_MAPA[2].frases).toEqual(['Casi no se vende.', 'No repongas.'])
-    expect(GRUPOS_MAPA[3].frases).toEqual(['Da pérdida.', 'Revisá precio y costo.'])
+    expect(GRUPOS_MAPA[0].frases).toEqual(['Se venden mucho y dejan buen margen.', 'Que no falten.'])
+    expect(GRUPOS_MAPA[1].frases).toEqual(['Se venden mucho y dejan poco.', 'Traen gente: no subir de golpe.'])
+    expect(GRUPOS_MAPA[2].frases).toEqual(['Casi no se venden', 'y tienen stock.'])
+    expect(GRUPOS_MAPA[3].frases).toEqual(['Pierden plata:', 'lo que dejan no cubre el costo y la comisión.'])
     expect(gruposMapa((await mapa()).productos).map((g) => g.cantidad)).toEqual([2, 1, 2, 1])
   })
-  it('A revisar: neta «− $44,25» y margen «− 1,5 %»', async () => {
+  it('A revisar: neta «− $44,25» y margen «− 2 %»', async () => {
     const f = filasGrupo((await mapa()).productos, 'A_REVISAR')
     expect(f).toHaveLength(1)
     expect(f[0].neta).toEqual({ texto: '− $44,25', estimada: false })
-    expect(f[0].margen).toBe('− 1,5 %')
+    expect(f[0].margen).toBe('− 2 %')
   })
   it('ordena por tickets y después por id; dos llamadas dan lo mismo', async () => {
     const m = await mapa()
@@ -214,8 +216,9 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
     expect(sal?.tickets).toBe('0')
     expect(sal?.margen).toBe('—')
     expect(sal?.vendido).toBe('$0')
-    expect(textoMargen(2900, 68400000)).toBe('29 %')
-    expect(textoMargen(0, 0)).toBe('—')
+    expect(parteSobreVendidoPb(19836000, 68400000)).toBe(2900)
+    expect(parteSobreVendidoPb(0, 0)).toBeNull()
+    expect(textoUnDecimalPb(2720)).toBe('27,2 %')
   })
   it('filaMapa: barra relativa a la mayor neta del grupo', async () => {
     const f = filasGrupo((await mapa()).productos, 'ESTRELLA')

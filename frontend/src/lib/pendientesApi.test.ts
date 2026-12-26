@@ -83,6 +83,12 @@ describe('acciones con PIN', () => {
     expect(llamada().cuerpo).toEqual({ pin: '7391', receptor: null })
   })
 
+  it('reenviar con motivo lo manda sin espacios; un 400 llega tal cual, sin reenviar solo', async () => {
+    const { cliente, llamada } = armar(200, COMPROBANTE)
+    await cliente.reenviar(7, '7391', null, ' Faltaba un dígito ')
+    expect(llamada().cuerpo).toEqual({ pin: '7391', receptor: null, motivo: 'Faltaba un dígito' })
+  })
+
   it('descartar manda el motivo sin espacios sobrantes', async () => {
     const { cliente, llamada } = armar(200, COMPROBANTE)
     await cliente.descartar(7, '7391', '  El cliente se fue  ')

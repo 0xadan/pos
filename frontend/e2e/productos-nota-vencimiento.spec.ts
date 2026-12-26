@@ -30,35 +30,56 @@ async function notaApi(page: Page): Promise<string | null> {
   return ((await (await page.request.get(`/api/productos/${productoId}`)).json()) as { nota_vencimiento: string | null }).nota_vencimiento
 }
 
+const filaLista = (page: Page) => page.getByTestId('producto-fila').filter({ hasText: NOMBRE })
+
 test('crear el producto de la spec', async ({ page }) => {
   await abrirEmparejada(page)
   productoId = await asegurarProducto(page, { nombre: NOMBRE, precioCentavos: 260_000 })
   expect(productoId).toBeGreaterThan(0)
 })
 
-// RF-36: sin nota el botón está apagado; al escribir cuenta y se activa; al guardar queda «✓ Guardada» y la insignia.
-test('nota: se guarda, queda «✓ Guardada» y aparece la insignia', async ({ page }) => {
+// RF-36: sin nota el botón está apagado; al escribir cuenta y se activa; al guardar queda en la ficha.
+test('nota: se guarda, y queda en la ficha', async ({ page }) => {
   await entrar(page)
   await expect(page.getByTestId('nota-contador')).toHaveText('0 / 120')
   await expect(boton(page)).toHaveCount(0)
-  await expect(page.getByTestId('insignia-nota-vencimiento')).toHaveCount(0)
   await campo(page).fill(NOTA)
   await expect(page.getByTestId('nota-contador')).toHaveText('26 / 120')
   await guardarFicha(page).click()
-  await expect(page.getByTestId('insignia-nota-vencimiento')).toHaveText('! ' + NOTA)
+  await expect(page.getByTestId('cambios-sin-guardar')).toHaveCount(0)
+  await expect.poll(() => notaApi(page)).toBe(NOTA)
   expect(await notaApi(page)).toBe(NOTA)
   await page.reload()
   await expect(campo(page)).toHaveValue(NOTA)
 })
 
-// RF-36: el listado muestra la nota en una segunda línea.
-test('nota: el listado la muestra bajo el nombre', async ({ page }) => {
+// Un margen con decimales entra en su campo.
+test('ficha: el margen con decimales no se corta', async ({ page }) => {
+  await entrar(page)
+  const margen = page.locator('#prod-margen-calculo')
+  await margen.evaluate((i: HTMLInputElement) => (i.value = '39,96'))
+  expect(await margen.evaluate((i) => i.scrollWidth <= i.clientWidth)).toBe(true)
+})
+
+// RF-36: la ventana «Hay cambios sin guardar» muestra la nota nueva, no la palabra «cambiada».
+test('nota: al salir sin guardar se ve la nota nueva', async ({ page }) => {
+  await entrar(page)
+  await campo(page).fill('Vence 05/2027')
+  await page.evaluate(() => (location.hash = '#/ofertas'))
+  const ventana = page.getByRole('dialog', { name: 'Hay cambios sin guardar' })
+  await expect(ventana).toContainText('Vence 05/2027')
+  await expect(ventana).not.toContainText('cambiada')
+  await ventana.getByRole('button', { name: 'Descartar los cambios' }).click()
+  expect(await notaApi(page)).toBe(NOTA)
+})
+
+// RF-36: «Para revisar» › «Con nota de vencimiento» deja el producto en la lista.
+test('nota: el filtro «Con nota de vencimiento» lo muestra', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/productos')
+  await page.getByTestId('para-revisar-por_vencer').click()
   await page.getByTestId('buscar-productos').fill(NOMBRE)
-  const fila = page.getByTestId('producto-fila').filter({ hasText: NOMBRE })
-  await expect(fila).toHaveCount(1)
-  await expect(fila.getByTestId('nota-vencimiento-fila')).toHaveText(`! ${NOTA}`)
+  await expect(filaLista(page)).toHaveCount(1)
 })
 
 // RF-36: 121 letras da el error del contrato y no guarda.
@@ -89,7 +110,7 @@ test('nota: se borra vaciando el campo y guardando la ficha', async ({ page }) =
   await entrar(page)
   await campo(page).fill('')
   await guardarFicha(page).click()
-  await expect(page.getByTestId('insignia-nota-vencimiento')).toHaveCount(0)
+  await expect.poll(() => notaApi(page)).toBeNull()
   expect(await notaApi(page)).toBeNull()
 })
 
@@ -108,7 +129,8 @@ test('nota: el Cajero puede guardarla', async ({ page }) => {
   await expect(page.getByLabel('Nombre', { exact: true })).toBeDisabled()
   await campo(page).fill('Vence 30/12')
   await boton(page).click()
-  await expect(boton(page)).toHaveText('✓ Guardada')
+  // Guardada: el botón queda apagado y la nota está en el backend.
+  await expect(boton(page)).toBeDisabled()
   expect(await notaApi(page)).toBe('Vence 30/12')
 })
 

@@ -46,7 +46,9 @@ interface Fila {
 }
 
 const TABLA = leerTabla<{ filas: Fila[] }>('modalesCaja.json').filas
-const ALCANZABLES = TABLA.filter((f) => f.abre !== null && f.bandera !== 'esperaQR' && f.bandera !== 'reabriendo' && f.bandera !== 'etiquetas')
+const ALCANZABLES = TABLA.filter((f) => f.abre !== null && f.bandera !== 'esperaQR' && f.bandera !== 'reabriendo' && f.bandera !== 'etiquetas' && f.bandera !== 'cobrosRecibidos')
+// La columna de cobros recibidos ya no es un modal (lienzo C-Cobros-recibidos): su prueba va al final. La bandera
+// `cobrosRecibidos` es la pregunta de antes de facturar (e2e/caja-diseno-ticket.spec.ts).
 // T-DIS-18: Alt+E ya no abre un modal sino la pantalla #/etiquetas; esa fila la cubre e2e/etiquetas-y-carteles.spec.ts.
 
 const EAN_INEXISTENTE = '7799999000999'
@@ -71,29 +73,6 @@ const ABRIR: Record<string, (page: Page) => Promise<void>> = {
     await escanearConLector(page, EAN_INEXISTENTE)
     await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
     await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
-  },
-  // T-DIS-02: el botón de cobros recibidos solo aparece con una cuenta con «Ver cobros»; se simula el listado.
-  cobrosRecibidos: async (page) => {
-    const ahora = new Date().toISOString()
-    await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) =>
-      r.request().method() !== 'GET'
-        ? r.continue()
-        : r.fulfill({
-            json: {
-              cobros: [],
-              cuentas: [
-                {
-                  cuenta_cobro_id: 7003, cuenta_nombre: 'MP Modales', ver_cobros: true, sonido_cobros: false,
-                  ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
-                },
-              ],
-            },
-          }),
-    )
-    await page.reload()
-    await expect(page.getByTestId('ticket-item')).toHaveCount(1)
-    await pausaHumana(page)
-    await page.getByTestId('boton-cobros-recibidos').click()
   },
   ayuda: async (page) => tecla(page, 'h'),
   consultor: async (page) => tecla(page, 'v'),
@@ -173,7 +152,7 @@ for (const fila of ALCANZABLES) {
     await ABRIR[fila.bandera](page)
     const dialogo = page.locator(`[role="dialog"][aria-labelledby="${fila.dialogo}"]`)
     await expect(dialogo).toBeVisible()
-    await expect(indicador(page)).toHaveText('MODAL')
+    await expect(indicador(page)).toHaveText(/Lector en pausa|Ventana abierta/)
 
     // (b) una lectura del lector
     // La pausa de persona separa la tecla que abrió el modal de la ráfaga (ADR 0013: el contexto
@@ -212,11 +191,51 @@ for (const fila of ALCANZABLES) {
     // (c) Esc cierra y devuelve el foco a Código (sin turno no hay campo Código: solo se afirma el cierre)
     await tecla(page, 'Escape')
     await expect(dialogo).toHaveCount(0)
-    await expect(indicador(page)).toHaveText('ESCANEO')
+    await expect(indicador(page)).toHaveText('Modo Escaneo')
     if (!sinTurno) await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
     if (sinTurno) await page.unroute('**/api/caja/turno')
   })
 }
+
+// RN-15 (lienzo C-Cobros-recibidos): con los cobros al costado no hay pausa: el lector suma al ticket y Esc cierra.
+test('cobros recibidos al costado: el lector sigue en Escaneo y Esc devuelve los productos', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+  const ahora = new Date().toISOString()
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) =>
+    r.request().method() !== 'GET'
+      ? r.continue()
+      : r.fulfill({
+          json: {
+            cobros: [],
+            cuentas: [
+              {
+                cuenta_cobro_id: 7003, cuenta_nombre: 'MP Modales', ver_cobros: true, sonido_cobros: false,
+                ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+              },
+            ],
+          },
+        }),
+  )
+  await page.reload()
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await pausaHumana(page)
+  await page.getByTestId('boton-cobros-recibidos').click()
+  const columna = page.getByTestId('ventana-cobros-recibidos')
+  await expect(columna).toBeVisible()
+  await expect(indicador(page)).toHaveText('Modo Escaneo')
+  await expect(page.getByTestId('boton-consultar-precio')).toBeEnabled()
+  await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
+
+  await pausaHumana(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
+  await expect(columna).toBeVisible()
+
+  await tecla(page, 'Escape')
+  await expect(columna).toHaveCount(0)
+  await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
+})
 
 // F1: Enter en la ayuda la cierra; en fondo y genérico con el campo vacío el diálogo sigue visible.
 test('modales: Enter cierra la ayuda y no cierra fondo ni genérico con el campo vacío', async ({ page }) => {
@@ -226,7 +245,7 @@ test('modales: Enter cierra la ayuda y no cierra fondo ni genérico con el campo
   await expect(ayuda).toBeVisible()
   await tecla(page, 'Enter')
   await expect(ayuda).toHaveCount(0)
-  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(indicador(page)).toHaveText('Modo Escaneo')
 
   await ABRIR.generico(page)
   const generico = page.locator('[role="dialog"][aria-labelledby="titulo-generico-importe"]')
@@ -239,7 +258,7 @@ test('modales: Enter cierra la ayuda y no cierra fondo ni genérico con el campo
 
   await page.route('**/api/caja/turno', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }))
   await page.reload()
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   await tecla(page, 'f')
   const fondo = page.locator('[role="dialog"][aria-labelledby="titulo-fondo-fijo"]')
   await expect(fondo).toBeVisible()
@@ -265,8 +284,8 @@ test('modales: el foco vuelve a Código tras cobrar en efectivo y tras Esc en B�
   await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
 
   await tecla(page, 'a')
-  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(indicador(page)).toHaveText('Modo Búsqueda')
   await tecla(page, 'Escape')
-  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(indicador(page)).toHaveText('Modo Escaneo')
   await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
 })

@@ -4,14 +4,13 @@
 //
 // Contrato de pantalla:
 //   - Panel del medio: la cuenta se elige con chips role="radio" (aria-checked, ≥ 44 px, «✓» en la elegida)
-//     dentro de un role="radiogroup" con data-campo="cuenta" y nombre «Cuenta que recibe» (transferencia),
+//     (T-CERO-03: recuadro role="group") con data-campo="cuenta" y nombre «Cuenta que recibe» (transferencia),
 //     «Cuenta que cobra» (QR, y tarjeta sin Point) o «Terminal» (tarjeta con Point); con más de 4 cuentas, un <select> con ese mismo nombre.
-//   - Espera (esperando-qr / -transferencia / -point): diálogo «Cobrar» de 65 em con la lista de medios
-//     (el del cobro marcado con aria-current, todos deshabilitados) y el panel de estado: ícono de 64 px,
-//     título y texto del lienzo, botones en una fila; «Revisar ahora» y la cuenta regresiva como línea chica
-//     aparte (decisión 9). Pie: «Cobrar e imprimir» y el gris «Esperando $X…» / «No cobrado».
-//   - Sin «La factura se hace sola» ni «Sin internet» (decisión 1; sin red el título dice «Mercado Pago no responde»).
-//   - «Elegir otro medio» cierra la espera y vuelve a abrir el cobro.
+//   - Espera (esperando-qr / -transferencia / -point), láminas K-Espera-* (T-CERO-03): ventana «Cobrar el ticket» de
+//     780 px de lámina con la franja amarilla (cobro-total), la tarjeta o el aviso del estado y el pie («Cancelar el
+//     cobro» y «Esperando $X»; terminada sin pago, «Falta $X», «Volver al ticket» y «Cobrar de nuevo…»).
+//   - Sin «La factura se hace sola» ni «Sin internet» (sin red el título dice «Mercado Pago no responde»).
+//   - Terminada sin pago, elegir un medio cierra la espera y vuelve a abrir el cobro.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   EAN_COCA,
@@ -72,24 +71,14 @@ async function abrirCobroCon(page: Page, medio: 'transferencia' | 'qr' | 'tarjet
   return panel
 }
 
-/** Lo común a toda espera: marco «Cobrar», lista de medios bloqueada con el medio marcado, ícono de 64 px y pie gris. */
-async function verificarMarcoEspera(espera: Locator, medio: 'transferencia' | 'qr' | 'tarjeta', pie: RegExp): Promise<void> {
+/** Lo común a toda espera: ventana «Cobrar el ticket», franja con el importe, ícono decorativo y pie (null: sin «Esperando»). */
+async function verificarMarcoEspera(espera: Locator, pie: RegExp | null): Promise<void> {
   await expect(espera).toHaveAttribute('role', 'dialog')
-  await expect(espera.getByRole('heading', { name: TITULO_COBRO })).toBeVisible()
-  const marco = await caja(espera)
-  expect(Math.round(marco.width)).toBe(1040)
-  expect(Math.round(marco.height)).toBe(688)
-  const lista = espera.getByTestId('espera-medios')
-  await expect(lista.locator('[data-testid^="espera-medio-"]')).toHaveCount(5)
-  await expect(lista.getByTestId(`espera-medio-${medio}`)).toHaveAttribute('aria-current', 'true')
-  for (const b of await lista.getByRole('button').all()) await expect(b).toBeDisabled()
+  await expect(espera.getByRole('heading', { name: /^Cobrar el ticket/ })).toBeVisible()
   // El ícono es decorativo: el estado lo dicen el título y el texto (no solo el color).
   await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('aria-hidden', 'true')
-  const icono = await caja(espera.getByTestId('estado-espera-icono'))
-  expect(Math.round(icono.width)).toBe(64)
-  expect(Math.round(icono.height)).toBe(64)
-  await expect(espera.getByTestId('espera-pie')).toHaveText(pie)
-  // Lienzo 00f4: el pie de la espera solo tiene la píldora gris; el total va en la franja verde.
+  if (pie === null) await expect(espera.getByTestId('espera-pie')).toHaveCount(0)
+  else await expect(espera.getByTestId('espera-pie')).toHaveText(pie)
   await expect(espera.getByTestId('cobro-total')).toHaveText(/^\$[\d.]+$/)
   await expect(espera).not.toContainText(SIN_PROMESAS)
 }
@@ -98,68 +87,43 @@ async function botonesEnFila(espera: Locator, nombres: (string | RegExp)[]): Pro
   const ys: number[] = []
   for (const n of nombres) {
     const b = await caja(espera.getByRole('button', { name: n, exact: typeof n === 'string' }))
-    expect(b.height, String(n)).toBeGreaterThanOrEqual(44)
+    expect(b.height, String(n)).toBeGreaterThanOrEqual(30)
     ys.push(Math.round(b.y))
   }
   expect(new Set(ys).size, 'botones en una fila').toBe(1)
 }
 
-// RF-07, ADR 0028: chips por cuenta con ≤ 4; con más, el <select>. El nombre del grupo es el del lienzo.
-test('cuenta en chips (≤ 4) con su rótulo por medio, y <select> con más de 4', async ({ page }) => {
+// RF-07, ADR 0028 (K-Transferencia y K-Negocio): la cuenta en un recuadro con su rótulo y «Cambiar la cuenta», que
+// abre la lista en la misma ventana; ← → cambian sin abrirla.
+test('cuenta del cobro: recuadro con rótulo, lista para cambiarla y flechas', async ({ page }) => {
   test.setTimeout(120_000)
   const ids: number[] = []
   await prepararCaja(page, { mp_integracion_enabled: false }, ids)
   try {
-    ids.push(await crearCuentaMedios(page, { nombre: 'QR chips A', medio: 'QR' }))
-    ids.push(await crearCuentaMedios(page, { nombre: 'QR chips B', medio: 'QR' }))
-    let panel = await abrirCobroCon(page, 'qr')
-    const grupo = panel.getByRole('radiogroup', { name: 'Cuenta que cobra' })
-    await expect(grupo).toBeVisible()
-    await expect(grupo).toHaveAttribute('data-campo', 'cuenta')
-    const chips = grupo.getByRole('radio')
-    await expect(chips).toHaveCount(2)
-    for (const c of await chips.all()) expect((await caja(c)).height).toBeGreaterThanOrEqual(44)
-    const b = grupo.getByRole('radio', { name: /QR chips B/ })
-    await b.click()
-    await expect(b).toHaveAttribute('aria-checked', 'true')
-    await expect(b).toContainText('✓')
-    await expect(grupo.getByRole('radio', { name: /QR chips A/ })).toHaveAttribute('aria-checked', 'false')
-    // El foco sigue en el cobro (RN-15): no queda en el chip tocado.
-    await expect(b).not.toBeFocused()
-    // ← → cambian de chip; el foco del grupo se ve en el chip elegido (halo), no como un recuadro alrededor de la fila.
-    await grupo.focus()
-    await page.keyboard.press('ArrowLeft')
-    const a = grupo.getByRole('radio', { name: /QR chips A/ })
-    await expect(a).toHaveAttribute('aria-checked', 'true')
-    await expect(grupo).toBeFocused()
-    await expect(grupo).toHaveCSS('outline-style', 'none')
-    await expect(a).toHaveCSS('box-shadow', /rgb\(201, 216, 242\)/)
-    await expect(b).toHaveCSS('box-shadow', 'none')
-
-    // Transferencia y tarjeta: su rótulo.
+    ids.push(await crearCuentaMedios(page, { nombre: 'QR lista A', medio: 'QR' }))
+    ids.push(await crearCuentaMedios(page, { nombre: 'QR lista B', medio: 'QR' }))
+    const panel = await abrirCobroCon(page, 'qr')
     const d = dialogo(page)
+    const cuenta = panel.getByRole('group', { name: 'Cuenta que cobra' })
+    await expect(cuenta).toBeVisible()
+    const cambiar = cuenta.getByRole('button', { name: 'Cambiar la cuenta' })
+    expect((await caja(cambiar)).height).toBeGreaterThanOrEqual(30)
+    await cambiar.click()
+    const opciones = d.getByRole('radiogroup', { name: 'Cuenta que cobra' })
+    await expect(opciones.getByRole('radio')).toHaveCount(2)
+    await opciones.getByRole('radio', { name: /QR lista B/ }).check()
+    await d.getByTestId('cuenta-usar').click()
+    await expect(cuenta).toContainText('QR lista B')
+    // Esc en la lista vuelve al cobro sin cambiar nada (no lo cierra).
+    await cambiar.click()
+    await page.keyboard.press('Escape')
+    await expect(cuenta).toContainText('QR lista B')
+    // ← → sobre el botón cambian de cuenta.
+    await cambiar.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(cuenta).toContainText('QR lista A')
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)
-    await limpiarTicketSiExiste(page)
-    ids.push(await crearCuentaMedios(page, { nombre: 'Transf chips', medio: 'TRANSFERENCIA', alias: 'chips.transf.mp' }))
-    ids.push(await crearCuentaMedios(page, { nombre: 'Tarjeta chips', medio: 'TARJETA' }))
-    panel = await abrirCobroCon(page, 'transferencia')
-    await expect(panel.getByRole('radiogroup', { name: 'Cuenta que recibe' })).toBeVisible()
-    await dialogo(page).getByTestId('medio-tarjeta').click()
-    // Relevamiento completo: sin Point (cuenta Manual) el rótulo no dice «Terminal».
-    await expect(dialogo(page).getByTestId('cobro-tarjeta').getByRole('radiogroup', { name: 'Cuenta que cobra' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await limpiarTicketSiExiste(page)
-
-    // Más de 4 cuentas QR: <select> con el mismo nombre.
-    for (const n of ['C', 'D', 'E']) ids.push(await crearCuentaMedios(page, { nombre: `QR chips ${n}`, medio: 'QR' }))
-    panel = await abrirCobroCon(page, 'qr')
-    const select = panel.getByRole('combobox', { name: 'Cuenta que cobra' })
-    await expect(select).toBeVisible()
-    expect((await caja(select)).height).toBeGreaterThanOrEqual(44)
-    await elegirCuenta(panel, ids[1])
-    await expect(select).toHaveValue(String(ids[1]))
-    await page.keyboard.press('Escape')
   } finally {
     await limpiarMedios(page, ids)
     await limpiarTicketSiExiste(page)
@@ -167,7 +131,7 @@ test('cuenta en chips (≤ 4) con su rótulo por medio, y <select> con más de 4
 })
 
 // RF-08, RN-03, RF-77: espera de la transferencia dentro del cobro, como el lienzo.
-test('espera de transferencia: marco del cobro, «Esperando la transferencia», alias y botones del lienzo', async ({ page }) => {
+test('espera de transferencia: «Todavía no llegó», alias y botones del lienzo', async ({ page }) => {
   test.setTimeout(90_000)
   const ids: number[] = []
   await prepararCaja(page, { mp_integracion_enabled: true }, ids)
@@ -178,14 +142,16 @@ test('espera de transferencia: marco del cobro, «Esperando la transferencia», 
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     const espera = page.getByTestId('esperando-transferencia')
     await expect(espera).toBeVisible()
-    await verificarMarcoEspera(espera, 'transferencia', /^Esperando \$[\d.]+…$/)
-    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Esperando la transferencia')
-    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('Por el monto exacto, al alias local.lienzo.mp')
+    // Lámina 0128-1: a la derecha del pie va «Atender a otro mientras llega» y no «Esperando $X».
+    await verificarMarcoEspera(espera, null)
+    await expect(espera.getByTestId('transf-atender-otro')).toBeVisible()
+    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Todavía no llegó')
+    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('Que transfiera el monto exacto a local.lienzo.mp.')
     await expect(espera.getByTestId('transf-cuenta')).toHaveText('local.lienzo.mp')
-    await botonesEnFila(espera, ['Cancelar', 'Ya llegó: cargar a mano'])
-    expect((await caja(espera.getByRole('button', { name: 'Revisar ahora' }))).height).toBeGreaterThanOrEqual(44)
-    await expect(espera.getByTestId('transf-ventana')).toContainText(/hasta \d{2}:\d{2}/)
-    await espera.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await botonesEnFila(espera, ['Revisar ahora', 'Ya pagó: cargar a mano'])
+    expect((await caja(espera.getByRole('button', { name: 'Revisar ahora' }))).height).toBeGreaterThanOrEqual(30)
+    await expect(espera.getByTestId('transf-ventana')).toContainText(/hasta las \d{2}:\d{2}/)
+    await espera.getByRole('button', { name: 'Cancelar el cobro', exact: true }).click()
     await expect(espera).toHaveCount(0)
   } finally {
     await limpiarMedios(page, ids)
@@ -194,9 +160,9 @@ test('espera de transferencia: marco del cobro, «Esperando la transferencia», 
   }
 })
 
-// RF-08, RF-77: espera del QR con la cuenta en chips bloqueados, cuenta regresiva chica y, al vencer,
-// «El QR venció sin pago» con «Elegir otro medio» (vuelve al cobro) y «Generar otro QR».
-test('espera de QR y QR vencido como el lienzo; «Elegir otro medio» vuelve al cobro', async ({ page }) => {
+// RF-08, RF-77: espera del QR con la cuenta en la franja, cuenta regresiva y, al vencer,
+// «El QR venció sin pago» con los medios (vuelve al cobro) y «Cobrar de nuevo con QR».
+test('espera de QR y QR vencido como el lienzo; elegir un medio vuelve al cobro', async ({ page }) => {
   test.setTimeout(150_000)
   const ids: number[] = []
   await prepararCaja(page, { mp_integracion_enabled: true, mp_qr_vencimiento: 'PT30S' }, ids)
@@ -207,26 +173,25 @@ test('espera de QR y QR vencido como el lienzo; «Elegir otro medio» vuelve al 
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     const espera = page.getByTestId('esperando-qr')
     await expect(espera).toBeVisible()
-    await verificarMarcoEspera(espera, 'qr', /^Esperando \$[\d.]+…$/)
-    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Esperando el pago')
-    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('Que escanee el QR de la caja')
-    const chip = espera.getByRole('radio', { name: /QR lienzo/ })
-    await expect(chip).toHaveAttribute('aria-checked', 'true')
-    await expect(chip).toBeDisabled()
+    await verificarMarcoEspera(espera, /^Esperando \$[\d.]+$/)
+    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Que escanee el QR de la caja')
+    await expect(espera.getByTestId('estado-espera-texto')).toContainText('Cuando paga, la venta se cierra sola')
+    // Lámina K-Espera-QR: la cuenta va escrita en la franja amarilla (no se cambia mientras espera).
+    await expect(espera.getByText('QR lienzo', { exact: true })).toBeVisible()
+    await expect(espera.getByTestId('espera-medios')).toHaveCount(0)
     await expect(espera.getByTestId('espera-vence')).toHaveText(/^Vence en \d+:\d\d$/)
     await expect(espera.getByTestId('qr-cuenta-regresiva')).toHaveText(/^\d+:\d\d$/)
-    expect((await caja(espera.getByRole('button', { name: 'Cancelar el QR' }))).height).toBeGreaterThanOrEqual(44)
-    expect((await caja(espera.getByRole('button', { name: 'Revisar ahora' }))).height).toBeGreaterThanOrEqual(44)
+    expect((await caja(espera.getByRole('button', { name: 'Revisar ahora' }))).height).toBeGreaterThanOrEqual(30)
 
     // Al vencer.
     await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('El QR venció sin pago', { timeout: 60_000 })
-    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('No se cobró nada. Podés generar otro o elegir otro medio.')
-    await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('data-tono', 'aviso')
-    await botonesEnFila(espera, ['Elegir otro medio', 'Generar otro QR'])
-    await expect(espera.getByTestId('espera-pie')).toHaveText('No cobrado')
+    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('No se cobró nada. Podés cobrar de nuevo o elegir otro medio acá arriba.')
+    await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('data-tono', 'error')
+    await botonesEnFila(espera, ['Volver al ticket', 'Cobrar de nuevo con QR'])
+    await expect(espera.getByTestId('espera-pie')).toHaveText(/^Falta \$[\d.]+$/)
     await expect(espera.getByTestId('espera-vence')).toHaveCount(0)
 
-    await espera.getByRole('button', { name: 'Elegir otro medio' }).click()
+    await espera.getByTestId('espera-medio-qr').click()
     await expect(espera).toHaveCount(0)
     await expect(dialogo(page).getByTestId('cobro-selector')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -237,7 +202,7 @@ test('espera de QR y QR vencido como el lienzo; «Elegir otro medio» vuelve al 
   }
 })
 
-// RF-53, RN-14: Point esperando y rechazado como el lienzo; el texto del rechazo en gris neutro (17.4).
+// RF-53, RN-14: Point esperando y rechazado como el lienzo; con los medios arriba.
 test('espera de Point y rechazo: «Pasá la tarjeta por el Point» y «El Point rechazó la tarjeta»', async ({ page }) => {
   test.setTimeout(120_000)
   const ids: number[] = []
@@ -246,21 +211,19 @@ test('espera de Point y rechazo: «Pasá la tarjeta por el Point» y «El Point 
     ids.push(await crearCuentaMedios(page, { nombre: 'Point lienzo', medio: 'TARJETA', token: `TEST-point-rechaza-lienzo${Date.now()}` }))
     const panel = await abrirCobroCon(page, 'tarjeta')
     await elegirCuenta(panel, ids[0])
-    await expect(panel.getByRole('radiogroup', { name: 'Terminal' })).toBeVisible()
+    await expect(panel.getByRole('group', { name: 'Terminal' })).toBeVisible()
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     const espera = page.getByTestId('esperando-point')
     await expect(espera).toBeVisible()
-    await verificarMarcoEspera(espera, 'tarjeta', /^Esperando \$[\d.]+…$|^No cobrado$/)
+    await verificarMarcoEspera(espera, /^Esperando \$[\d.]+$|^Falta \$[\d.]+$/)
     const titulo = espera.getByTestId('estado-espera-titulo')
     await expect(titulo).toHaveText('El Point rechazó la tarjeta', { timeout: 40_000 })
     const texto = espera.getByTestId('estado-espera-texto')
     await expect(texto).toHaveText('No se cobró nada. Probá con otra tarjeta u otro medio.')
-    await expect(texto).toHaveCSS('color', 'rgb(59, 65, 57)')
     const icono = espera.getByTestId('estado-espera-icono')
-    await expect(icono).toHaveText('✕')
     await expect(icono).toHaveAttribute('data-tono', 'error')
-    await botonesEnFila(espera, ['Elegir otro medio', 'Probar otra tarjeta'])
-    await expect(espera.getByTestId('espera-pie')).toHaveText('No cobrado')
+    await botonesEnFila(espera, ['Volver al ticket', 'Cobrar de nuevo con el Point'])
+    await expect(espera.getByTestId('espera-pie')).toHaveText(/^Falta \$[\d.]+$/)
   } finally {
     await limpiarMedios(page, ids)
     await limpiarTicketSiExiste(page)
@@ -268,8 +231,8 @@ test('espera de Point y rechazo: «Pasá la tarjeta por el Point» y «El Point 
   }
 })
 
-// RF-08, RN-14: sin respuesta de Mercado Pago el título dice el problema, con «Reintentar» y cargar a mano.
-test('espera sin respuesta de Mercado Pago: «Mercado Pago no responde», «Reintentar» y «Ya pagó: cargar a mano»', async ({ page }) => {
+// RF-08, RN-14: sin respuesta de Mercado Pago el título dice el problema, con «Revisar ahora» y cargar a mano.
+test('espera sin respuesta de Mercado Pago: «Mercado Pago no responde», «Revisar ahora» y «Ya pagó: cargar a mano»', async ({ page }) => {
   test.setTimeout(120_000)
   const ids: number[] = []
   await prepararCaja(page, { mp_integracion_enabled: true }, ids)
@@ -281,11 +244,11 @@ test('espera sin respuesta de Mercado Pago: «Mercado Pago no responde», «Rein
     const espera = page.getByTestId('esperando-qr')
     await expect(espera).toBeVisible()
     await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Mercado Pago no responde', { timeout: 40_000 })
-    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('No se puede ver si pagó. Si lo ves en el celular, cargalo a mano.')
+    await expect(espera.getByTestId('estado-espera-texto')).toHaveText('No sabemos si pagó. Miralo en el celular del cliente antes de seguir.')
     await expect(espera.getByTestId('qr-mensaje')).toContainText('Mercado Pago no responde')
     await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('data-tono', 'aviso')
-    await botonesEnFila(espera, ['Reintentar', 'Ya pagó: cargar a mano', 'Cancelar el QR'])
-    await verificarMarcoEspera(espera, 'qr', /^Esperando \$[\d.]+…$/)
+    await botonesEnFila(espera, ['Revisar ahora', 'Ya pagó: cargar a mano'])
+    await verificarMarcoEspera(espera, /^Esperando \$[\d.]+$/)
   } finally {
     await limpiarMedios(page, ids)
     await limpiarTicketSiExiste(page)

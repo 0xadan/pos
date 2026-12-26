@@ -1,24 +1,23 @@
 <script lang="ts">
-  // Apertura del turno con el fondo fijo, como el lienzo FondoFijo (T-DIS-04 carril B; RF-20; C4: campo vacío, de
-  // $0 a $100.000.000). Las teclas (Enter, Esc, Alt+V) las maneja la caja con teclado/caja.ts; acá las letras van
-  // al campo (RN-15, modo Modal). Atajos $10.000 / $20.000 / $30.000 y teclado en pantalla (decisión 2).
-  //
-  // F4 ronda 1 de T-PC1-09 (PC táctil): el campo no pierde el foco. La ✕, las píldoras y el teclado no lo toman; si
-  // se toca otra parte del modal o el velo, el foco vuelve al campo. También vuelve cuando cambian `error` o
-  // `enviando`. «El último turno cerró…» sale de GET /api/caja/cierres?limite=1 (no exige turno).
+  // Apertura del turno con el efectivo inicial (lámina Z-Abrir-turno; RF-20; de $0 a $100.000.000). Las teclas (Enter,
+  // Esc, Alt+V) las maneja la caja con teclado/caja.ts; acá las letras van al campo (RN-15, modo Modal). Atajos
+  // $10.000 / $20.000 / $30.000. El campo no pierde el foco: la ✕ y los botones no lo toman y, si se toca otra parte,
+  // vuelve. El último cierre sale de GET /api/caja/cierres?limite=1 (no exige turno).
   import { onMount } from 'svelte'
   import { crearClienteCaja } from '../lib/cajaApi'
-  import { parsearCentavos } from '../lib/dinero'
+  import { formatearPantalla, parsearCentavos } from '../lib/dinero'
+  import { textoDiferenciaLienzo } from '../lib/cierre'
   import { ATAJOS_FONDO, entradaDeCentavos, textoUltimoCierre } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { api } from '../stores/sesion.svelte'
-  import CampoGrande from './marco/CampoGrande.svelte'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import Pildoras from './marco/Pildoras.svelte'
-  import TecladoNumerico from './marco/TecladoNumerico.svelte'
+  import { notasTurno } from '../stores/notasTurno.svelte'
+  import { operador } from '../stores/operador.svelte'
+  import Aviso from './base/Aviso.svelte'
+  import Boton from './base/Boton.svelte'
+  import Campo from './base/Campo.svelte'
+  import Ventana from './base/Ventana.svelte'
 
   let {
     texto = $bindable(''),
@@ -27,6 +26,7 @@
     onConfirmar,
     onCancelar,
     onEditar,
+    onVerNotas,
   }: {
     /** Entrada canónica de montoEntrada («20000», «1250,5»): la que entiende validarFondo. */
     texto: string
@@ -35,24 +35,36 @@
     onConfirmar: () => void
     onCancelar: () => void
     onEditar: () => void
+    /** «Ver la nota» del turno anterior: cierra esta ventana y abre las notas. */
+    onVerNotas?: () => void
   } = $props()
 
   const caja = crearClienteCaja(api)
   let campo: HTMLInputElement | undefined = $state()
   let dialogo: HTMLDivElement | undefined = $state()
-  let ultimoCierre = $state<string | null>(null)
+  let ultimoCierre = $state<{ cuando: string; quedo: string; diferencia: string } | null>(null)
 
   // Igual que validarFondo: «20000,» todavía no se entiende.
   const centavos = $derived(parsearCentavos(texto))
   const atajo = $derived(ATAJOS_FONDO.find((a) => a.centavos === centavos)?.id ?? null)
-  // Lienzo 00f4 (CajaFondoFijo): el botón dice solo «Abrir turno»; el importe ya está en el campo.
-  const rotulo = 'Abrir turno'
+  const notas = $derived(notasTurno.estado.pendientes)
 
   onMount(() => {
     void caja
       .listarCierres(1)
       .then((l) => {
-        if (l.length > 0) ultimoCierre = textoUltimoCierre(l[0].cierre, new Date())
+        if (l.length === 0) return
+        const frase = textoUltimoCierre(l[0].cierre, new Date())
+        // «El último turno cerró ayer a las 21:10.» → «ayer 21:10».
+        if (frase === null) return
+        const cuando = frase.replace('El último turno cerró ', '').replace(' a las ', ' ').replace(/\.$/, '')
+        const c = l[0]
+        ultimoCierre = {
+          cuando: c.cerradoPor === undefined ? cuando : `${cuando} · ${c.cerradoPor}`,
+          // Lo contado al cerrar.
+          quedo: c.contadoEfectivoCentavos === undefined ? '—' : formatearPantalla(c.contadoEfectivoCentavos),
+          diferencia: textoDiferenciaLienzo(c.diferenciaCentavos),
+        }
       })
       .catch(() => {
         // Sin el dato no se muestra la línea: abrir el turno no depende de esto.
@@ -97,13 +109,7 @@
       texto = e
       onEditar()
     }
-    c.value = formatearEntrada(texto)
-  }
-
-  function alTecla(t: TeclaNumerica): void {
-    if (enviando) return
-    texto = aplicarTeclaNumerica(texto, t)
-    onEditar()
+    c.value = formatearEntrada(texto).replace('$', '')
   }
 
   function elegirAtajo(id: string): void {
@@ -112,13 +118,20 @@
     texto = entradaDeCentavos(a.centavos)
     onEditar()
   }
+  /** «Ana · Cajero»; sin repetir cuando el nombre es el rol («Dueño»). */
+  const quien = $derived.by(() => {
+    const o = operador.operador
+    if (!o) return ''
+    const rol = o.rol === 'DUENO' ? 'Dueño' : 'Cajero'
+    return o.nombre === rol ? rol : `${o.nombre} · ${rol}`
+  })
 </script>
 
-<MarcoModal
-  titulo="Abrí el turno para vender"
+<Ventana
+  titulo="Abrir turno"
+  tituloSufijo={quien}
   onCerrar={onCancelar}
   bind:dialogo
-  tamano="h-[37.5em] max-w-[51.25em]"
   idTitulo="titulo-fondo-fijo"
   testid="modal-fondo-fijo"
   cerrarDeshabilitado={enviando}
@@ -126,29 +139,47 @@
   onfocusout={alDesenfocar}
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-      {#if ultimoCierre}
-        <p class="nota-modal tabular-nums leading-[normal]" data-testid="fondo-ultimo-cierre">{ultimoCierre}</p>
-      {/if}
-      <CampoGrande id="campo-fondo-fijo" etiqueta="¿Con cuánto efectivo arranca el cajón?" valor={formatearEntrada(texto)} onInput={alEscribir} bind:campo />
-      <Pildoras opciones={ATAJOS_FONDO} elegido={atajo} onElegir={elegirAtajo} etiqueta="Importes rápidos" testid="fondo-atajo" deshabilitado={enviando} />
-      {#if error}
-        <p class="text-[0.9375em] font-semibold text-error" role="alert">{error}</p>
-      {/if}
-    </div>
-    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
+  <span class="text-panel font-semibold">¿Con cuánto efectivo arranca el cajón?</span>
+  <Campo
+    rotulo="Efectivo inicial"
+    unidad="$"
+    inputmode="decimal"
+    data-foco-inicial
+    importe
+    value={formatearEntrada(texto).replace('$', '')}
+    oninput={alEscribir}
+    bind:elemento={campo}
+    error={error}
+  />
+  <div class="flex shrink-0 gap-1.5">
+    {#each ATAJOS_FONDO as a (a.id)}
+      <Boton class="flex-1" sinFoco disabled={enviando} aria-pressed={atajo === a.id} data-testid="fondo-atajo-{a.id}" onclick={() => elegirAtajo(a.id)}>{a.nombre}</Boton>
+    {/each}
   </div>
+  {#if ultimoCierre}
+    <div class="shrink-0 rounded-control border border-linea text-control" data-testid="fondo-ultimo-cierre">
+      <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
+        <span class="flex-1">Último cierre</span><b>{ultimoCierre.cuando}</b>
+      </div>
+      <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
+        <span class="flex-1">Quedó en el cajón</span><b>{ultimoCierre.quedo}</b>
+      </div>
+      <div class="flex min-h-7.5 items-center gap-2 px-2.5">
+        <span class="flex-1">Diferencia de ese cierre</span><b>{ultimoCierre.diferencia}</b>
+      </div>
+    </div>
+  {/if}
+  {#if notas.length > 0}
+    <Aviso
+      tipo="info"
+      titulo="Hay {notas.length} {notas.length === 1 ? 'nota' : 'notas'} del turno anterior."
+      texto="«{notas[0].texto}»"
+      accion={onVerNotas ? { texto: notas.length === 1 ? 'Ver la nota' : 'Ver las notas', onclick: onVerNotas } : undefined}
+    />
+  {/if}
 
   {#snippet pie()}
-    <button
-      type="button"
-      tabindex="-1"
-      class="boton-primario"
-      data-testid="fondo-confirmar"
-      disabled={enviando}
-      onmousedown={(ev) => ev.preventDefault()}
-      onclick={onConfirmar}>{rotulo}</button
-    >
+    <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>
+    <Boton variante="principal" icono="listo" sinFoco data-testid="fondo-confirmar" disabled={enviando} onclick={onConfirmar}>Abrir turno</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

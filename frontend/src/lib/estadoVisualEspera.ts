@@ -1,15 +1,14 @@
-// Aspecto de la espera de un cobro (QR, transferencia, Point), sin DOM (T-DIS-03, tanda 3; T-DIS-05, tanda 5).
-// Solo presentación: el estado sale del cobro que manda el backend. Nunca solo color: cada tono lleva
-// su ícono y su título (ADR 0028). Títulos, textos y botones del lienzo (decisión 1), sin «La factura se
-// hace sola» ni «Sin internet»: sin respuesta, el título dice el problema («Mercado Pago no responde»).
+// Aspecto de la espera de un cobro (QR, transferencia, Point), sin DOM. Láminas K-Espera-* del lienzo «POS desde
+// cero» (T-CERO-03). Solo presentación: el estado sale del cobro que manda el backend. Nunca solo color: cada tono
+// lleva su ícono y su título (ADR 0028). Sin respuesta, el título dice el problema («Mercado Pago no responde»).
 import { ventanaTerminada, type BotonQR, type CobroQR } from './cobroQR'
+import { formatearPantalla } from './dinero'
 
 export type TonoEspera = 'espera' | 'aviso' | 'error'
 export interface VisualEspera {
   tono: TonoEspera
-  icono: '…' | '!' | '✕'
   titulo: string
-  /** Texto bajo el título; si hay `destacado` (alias o CVU), va pegado al final. */
+  /** Texto bajo el título; si hay `destacado` (alias o CVU), va pegado al final y lleva el punto. */
   texto: string
   destacado: string
 }
@@ -20,10 +19,6 @@ export interface DestinoTransferencia {
   cvu?: string | null
 }
 
-const ICONOS = { espera: '…', aviso: '!', error: '✕' } as const
-const NO_COBRO_REINTENTO = 'No se cobró nada. Podés generar otro o elegir otro medio.'
-const SIN_RESPUESTA = 'Mercado Pago no responde'
-
 /** Mercado Pago no contesta. Con `revisarPago` sí contestó (el pago no sirve): no es falta de respuesta. */
 const sinRespuesta = (c: CobroQR): boolean => c.sinConexion && !c.revisarPago
 
@@ -33,82 +28,77 @@ function terminoSinPago(c: CobroQR): 'Vencido' | 'Rechazado' | null {
   return c.estado === 'Vencido' || c.estado === 'Rechazado' ? c.estado : null
 }
 
-function titulo(c: CobroQR): string {
-  const fin = terminoSinPago(c)
-  if (c.medio === 'POINT') {
-    if (fin === 'Vencido') return 'El cobro en el Point venció'
-    if (fin === 'Rechazado') return 'El Point rechazó la tarjeta'
-    if (sinRespuesta(c)) return SIN_RESPUESTA
-    return c.cancelacionPendiente ? 'Cancelando en el Point' : 'Pasá la tarjeta por el Point'
-  }
-  if (fin === 'Vencido') return 'El QR venció sin pago'
-  if (fin === 'Rechazado') return 'Mercado Pago rechazó el pago'
-  if (sinRespuesta(c)) return SIN_RESPUESTA
-  return c.medio === 'TRANSFERENCIA' ? 'Esperando la transferencia' : 'Esperando el pago'
-}
-
-function texto(c: CobroQR, destino: DestinoTransferencia): { texto: string; destacado: string } {
-  const fin = terminoSinPago(c)
-  const solo = (t: string) => ({ texto: t, destacado: '' })
-  if (c.medio === 'POINT') {
-    if (fin === 'Rechazado') return solo('No se cobró nada. Probá con otra tarjeta u otro medio.')
-    if (fin === 'Vencido') return solo('No se cobró nada. Podés reintentar o elegir otro medio.')
-    if (sinRespuesta(c)) return solo('No se puede ver si pagó. Si el Point lo aprobó, cargalo a mano.')
-    return solo(c.cancelacionPendiente ? 'Confirmando la cancelación con Mercado Pago…' : 'El Point ya muestra el monto')
-  }
-  if (c.medio === 'QR') {
-    if (fin !== null) return solo(NO_COBRO_REINTENTO)
-    if (sinRespuesta(c)) return solo('No se puede ver si pagó. Si lo ves en el celular, cargalo a mano.')
-    return solo('Que escanee el QR de la caja')
-  }
-  if (sinRespuesta(c)) return solo('No se puede ver si llegó. Si la ves en el celular, cargala a mano.')
-  if (destino.alias) return { texto: 'Por el monto exacto, al alias ', destacado: destino.alias }
-  if (destino.cvu) return { texto: 'Por el monto exacto, al CVU ', destacado: destino.cvu }
-  return solo('Por el monto exacto')
-}
-
-function tono(c: CobroQR, ahoraMs: number): TonoEspera {
-  const fin = terminoSinPago(c)
-  if (fin === 'Rechazado') return 'error'
-  if (fin === 'Vencido') return 'aviso'
-  if (c.sinConexion || c.limitado || c.revisarPago || ventanaTerminada(c, ahoraMs)) return 'aviso'
-  return 'espera'
+/** Franja amarilla: qué se está cobrando. */
+export function tituloBanda(c: CobroQR): string {
+  const fin = terminoSinPago(c) !== null
+  if (c.medio === 'TRANSFERENCIA') return 'A cobrar por transferencia'
+  if (c.medio === 'POINT') return fin ? 'A cobrar con tarjeta' : 'Esperando el pago con tarjeta'
+  return fin ? 'A cobrar con QR' : 'Esperando el pago con QR'
 }
 
 export function estadoVisualEspera(c: CobroQR, ahoraMs: number, destino: DestinoTransferencia = {}): VisualEspera {
-  const t = tono(c, ahoraMs)
-  return { tono: t, icono: ICONOS[t], titulo: titulo(c), ...texto(c, destino) }
+  const ver = (tono: TonoEspera, titulo: string, texto: string, destacado = ''): VisualEspera => ({ tono, titulo, texto, destacado })
+  const fin = terminoSinPago(c)
+  if (fin === 'Rechazado') {
+    if (c.cuotasRechazadas === true) {
+      return ver('error', `Mercado Pago rechazó el cobro en ${c.cuotas} cuotas`, 'No se cobró nada. Probá con otra cantidad u otro medio.')
+    }
+    return c.medio === 'POINT'
+      ? ver('error', 'El Point rechazó la tarjeta', 'No se cobró nada. Probá con otra tarjeta u otro medio.')
+      : ver('error', 'Mercado Pago rechazó el pago', 'El cliente puede probar con otra tarjeta o cuenta.')
+  }
+  if (fin === 'Vencido') {
+    return c.medio === 'POINT'
+      ? ver('error', 'El cobro en el Point venció', 'No se cobró nada. Fijate si la terminal está prendida.')
+      : ver('error', 'El QR venció sin pago', 'No se cobró nada. Podés cobrar de nuevo o elegir otro medio acá arriba.')
+  }
+  if (sinRespuesta(c)) {
+    const texto =
+      c.medio === 'TRANSFERENCIA'
+        ? 'No sabemos si llegó. Miralo en el celular del cliente antes de seguir.'
+        : c.medio === 'POINT'
+          ? 'No sabemos si pagó. Fijate en la terminal antes de seguir.'
+          : 'No sabemos si pagó. Miralo en el celular del cliente antes de seguir.'
+    return ver('aviso', 'Mercado Pago no responde', texto)
+  }
+  if (c.limitado) return ver('aviso', 'Mercado Pago pide esperar un momento', 'No hace falta tocar nada.')
+  if (c.revisarPago) return ver('aviso', 'Revisá el pago', 'El cobro sigue esperando.')
+  if (c.medio === 'POINT') {
+    return c.cancelacionPendiente
+      ? ver('espera', 'Cancelando en el Point…', 'Confirmando la cancelación con Mercado Pago.')
+      : ver('espera', 'Pasá la tarjeta por el Point', 'Seguí las instrucciones de la terminal.')
+  }
+  if (c.medio === 'QR') {
+    return ver(
+      'espera',
+      'Que escanee el QR de la caja',
+      `Le aparece ${formatearPantalla(c.montoCentavos)} en el celular. Cuando paga, la venta se cierra sola: no hace falta tocar nada.`,
+    )
+  }
+  if (ventanaTerminada(c, ahoraMs)) return ver('aviso', 'No apareció', 'Si ya la mandó, miralo en su celular y cargala a mano.')
+  const cuenta = destino.alias || destino.cvu
+  return cuenta ? ver('espera', 'Todavía no llegó', 'Que transfiera el monto exacto a ', cuenta) : ver('espera', 'Todavía no llegó', 'Que transfiera el monto exacto.')
 }
 
 /** Texto de cada botón de la espera, como el lienzo. */
 export function textoBotonEspera(c: CobroQR, b: BotonQR): string {
   switch (b) {
     case 'cancelar':
-      return c.medio === 'QR' ? 'Cancelar el QR' : c.medio === 'POINT' ? 'Cancelar en el Point' : 'Cancelar'
+      return 'Cancelar el cobro'
     case 'manual':
-      return c.medio === 'QR' ? 'Ya pagó: cargar a mano' : c.medio === 'POINT' ? 'Cargar a mano' : 'Ya llegó: cargar a mano'
+      return 'Ya pagó: cargar a mano'
     case 'verificar':
-      return sinRespuesta(c) ? 'Reintentar' : 'Revisar ahora'
+      return 'Revisar ahora'
     case 'otro':
-      if (c.medio === 'POINT') return c.estado === 'Rechazado' ? 'Probar otra tarjeta' : 'Reintentar en el Point'
-      return c.medio === 'QR' ? 'Generar otro QR' : 'Buscar de nuevo'
+      if (c.medio === 'POINT') return 'Cobrar de nuevo con el Point'
+      return c.medio === 'QR' ? 'Cobrar de nuevo con QR' : 'Buscar de nuevo'
     case 'volver':
-      return 'Elegir otro medio'
+      return 'Volver al ticket'
   }
 }
 
-/**
- * Reparte los botones de la espera: la fila del lienzo y «Revisar ahora» aparte, como botón secundario
- * junto a la cuenta regresiva (decisión 9). Sin respuesta de Mercado Pago, «Reintentar» encabeza la fila.
- */
-export function botonesEspera(c: CobroQR, botones: readonly BotonQR[]): { principales: BotonQR[]; secundario: BotonQR | null } {
+/** Reparte los botones de la espera: «Revisar ahora» y cargar a mano en el cuerpo; el resto, en el pie. */
+export function botonesEspera(botones: readonly BotonQR[]): { cuerpo: BotonQR[]; pie: BotonQR[] } {
   const hay = (b: BotonQR) => botones.includes(b)
-  if (hay('volver') || hay('otro')) return { principales: (['volver', 'otro'] as const).filter(hay), secundario: null }
-  if (sinRespuesta(c)) return { principales: (['verificar', 'manual', 'cancelar'] as const).filter(hay), secundario: null }
-  return { principales: (['cancelar', 'manual'] as const).filter(hay), secundario: hay('verificar') ? 'verificar' : null }
-}
-
-/** Botón gris del pie: «Esperando $X…» mientras sigue la espera; «No cobrado» cuando terminó sin pago. */
-export function pieEspera(botones: readonly BotonQR[]): 'esperando' | 'no-cobrado' {
-  return botones.includes('volver') ? 'no-cobrado' : 'esperando'
+  return { cuerpo: (['verificar', 'manual'] as const).filter(hay), pie: (['cancelar', 'volver', 'otro'] as const).filter(hay) }
 }

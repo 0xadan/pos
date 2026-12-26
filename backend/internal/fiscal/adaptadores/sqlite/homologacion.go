@@ -217,7 +217,7 @@ func BorrarCredenciales(ctx context.Context, b *db.Base) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE cuit_monotributo SET ta_cifrado = NULL, cert_cifrado = NULL,
-			clave_privada_cifrada = NULL, cert_vence = NULL`); err != nil {
+			clave_privada_cifrada = NULL, cert_vence = NULL, cert_cargado_en = NULL, probado_en = NULL`); err != nil {
 			return fmt.Errorf("homologación: borrar las credenciales: %w", err)
 		}
 		return nil

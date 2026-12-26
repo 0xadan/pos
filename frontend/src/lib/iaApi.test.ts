@@ -29,6 +29,11 @@ describe('cliente de la clave de la IA (RF-82, RN-21, RNF-04)', () => {
     expect(llamada().url).toMatch(/\/api\/ia\/estado$/)
   })
 
+  it('ficha: el estado y cuándo se cargó la clave', async () => {
+    const { ia } = armar(200, { habilitada: true, clave: 'rechazada', clave_cargada_en: '2026-12-23T11:02:00.000Z', modelo: 'm', lote: 20 })
+    await expect(ia.ficha()).resolves.toEqual({ clave: 'rechazada', cargadaEn: '2026-12-23T11:02:00.000Z' })
+  })
+
   it('guardar: PUT /api/ia/clave con clave y PIN en el cuerpo, nunca en la URL', async () => {
     const { ia, llamada } = armar(204)
     await expect(ia.guardarClave(CLAVE, PIN)).resolves.toBeUndefined()

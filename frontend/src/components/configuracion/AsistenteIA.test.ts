@@ -17,69 +17,75 @@ function flags(editables: string[], valores: Record<string, unknown> = VALORES, 
   return { huella: 'h1', pendienteReinicio, valores, catalogo }
 }
 
-const iaFalsa = (): ClienteIA => ({ estado: vi.fn(), guardarClave: vi.fn(), borrarClave: vi.fn() })
+const iaFalsa = (): ClienteIA => ({ estado: vi.fn(), ficha: vi.fn(), guardarClave: vi.fn(), borrarClave: vi.fn() })
 const html = (f: Configuracion['flags'], conClave = false) =>
   render(AsistenteIA, { props: { flags: f, guardar: vi.fn(), clave: conClave ? { ia: iaFalsa(), pedirPin: vi.fn() } : undefined } }).body
 const htmlClave = (inicial: EstadoClaveIA) => render(ClaveIA, { props: { ia: iaFalsa(), pedirPin: vi.fn(), inicial } }).body
 
-describe('Asistente e IA: interruptor del asistente (RF-82)', () => {
-  it('un solo interruptor «Usar el asistente con IA»: apagado si falta alguna de las dos llaves', () => {
+describe('Asistente e IA: las dos llaves (RF-82)', () => {
+  const llave = (h: string, id: string) => h.slice(h.indexOf(`data-testid="flag-${id}"`)).match(/aria-checked="(\w+)"/)?.[1]
+
+  it('el asistente se ve apagado si falta alguna de las dos', () => {
     const h = html(flags(['ia_module_enabled', 'asistente_enabled']))
-    expect(h).toContain('data-testid="flag-asistente_enabled"')
-    expect(h).toContain('Usar el asistente con IA')
-    expect(h).not.toMatch(/<input[^>]*checked/)
+    expect(h).toContain('Asistente de consultas')
+    expect(llave(h, 'ia_module_enabled')).toBe('true')
+    expect(llave(h, 'asistente_enabled')).toBe('false')
   })
 
-  it('marcado si las dos llaves están prendidas', () => {
-    const h = html(flags(['asistente_enabled'], { ia_module_enabled: true, asistente_enabled: true }))
-    expect(h).toMatch(/<input[^>]*type="checkbox"[^>]*checked/)
+  it('prendido si las dos llaves están prendidas', () => {
+    const h = html(flags(['ia_module_enabled', 'asistente_enabled'], { ia_module_enabled: true, asistente_enabled: true }))
+    expect(llave(h, 'asistente_enabled')).toBe('true')
   })
 
-  it('no lo dibuja si ninguna llave es editable', () => {
+  it('no dibuja una llave que no es editable', () => {
     expect(html(flags([]))).not.toContain('flag-asistente_enabled')
   })
 
   it('«Guardar» arranca inactivo hasta que se cambia algo', () => {
-    expect(html(flags(['ia_module_enabled', 'asistente_enabled']))).toMatch(/<button[^>]*aria-label="Guardar · PIN"[^>]*disabled/)
+    const boton = html(flags(['ia_module_enabled', 'asistente_enabled'])).match(/<button[^>]*aria-label="Guardar · PIN"[^>]*>/)?.[0]
+    expect(boton).toContain(' disabled=""')
   })
 
   it('con un cambio pendiente de reinicio muestra el aviso', () => {
     expect(html(flags(['asistente_enabled'], VALORES, true))).toContain('Se aplica al reiniciar el programa.')
   })
+
+  it('la tabla del uso del día, con «—» hasta que llega', () => {
+    const h = html(flags([]))
+    expect(h).toContain('Consultas al asistente')
+    expect(h).toContain('Fotos sin fondo')
+  })
 })
 
 describe('Asistente e IA: clave de la IA (RN-21, RNF-04)', () => {
-  it('sin el Dueño (sin `clave`) no hay tarjeta de la clave', () => {
+  it('sin el Dueño (sin `clave`) no hay panel de la clave', () => {
     expect(html(flags(['ia_module_enabled']))).not.toContain('data-testid="ia-clave"')
   })
 
-  it('con el Dueño dibuja la tarjeta «Clave de la IA»', () => {
-    const h = html(flags(['ia_module_enabled']), true)
-    expect(h).toContain('data-testid="ia-clave"')
-    expect(h).toContain('Clave de la IA')
+  it('con el Dueño dibuja el panel «Clave»', () => {
+    expect(html(flags(['ia_module_enabled']), true)).toContain('data-testid="ia-clave"')
   })
 
-  it('cargada: «✓ Clave cargada», Cambiar y Borrar, y ningún campo con la clave', () => {
+  it('cargada: la dice, Cambiar y Borrar, y ningún campo con la clave', () => {
     const h = htmlClave('configurada')
-    expect(h).toContain('✓ Clave cargada')
-    expect(h).toContain('Cambiar clave')
-    expect(h).toContain('Borrar clave')
-    expect(h).not.toContain('Cargar clave')
-    expect(h).not.toContain('id="ia-clave-campo"')
+    expect(h).toContain('La clave de la IA está cargada.')
+    expect(h).toContain('Cambiar la clave')
+    expect(h).toContain('Borrar la clave')
+    expect(h).not.toContain('type="password"')
+    expect(h).not.toContain('Termina en')
   })
 
-  it('sin clave: «✕ Sin clave» y solo Cargar', () => {
+  it('sin clave: solo Cargar', () => {
     const h = htmlClave('falta')
-    expect(h).toContain('✕ Sin clave')
-    expect(h).toContain('Cargar clave')
-    expect(h).not.toContain('Borrar clave')
+    expect(h).toContain('Falta cargar la clave.')
+    expect(h).toContain('Cargar la clave')
+    expect(h).not.toContain('Borrar la clave')
   })
 
-  it('dañada: avisa y deja cambiarla o borrarla', () => {
-    const h = htmlClave('danada')
-    expect(h).toContain('! No se puede leer')
-    expect(h).toContain('Cambiar clave')
-    expect(h).toContain('Borrar clave')
+  it('dañada o rechazada: avisa y deja cambiarla o borrarla', () => {
+    expect(htmlClave('danada')).toContain('No se puede leer la clave guardada.')
+    expect(htmlClave('rechazada')).toContain('Google rechazó la clave.')
+    expect(htmlClave('danada')).toContain('Borrar la clave')
   })
 
   it('el campo de la clave es tipo password, sin autocompletar ni store (fuente)', () => {

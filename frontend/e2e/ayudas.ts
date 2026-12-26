@@ -25,7 +25,7 @@
 // tirón 4 o más caracteres + Enter sería una lectura.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, type CDPSession, type Locator, type Page } from '@playwright/test'
 
 export const PIN_E2E = process.env.POS_E2E_PIN ?? '7391'
 // Puerto del backend e2e: 7171, o el que fija e2e/paralelo.sh para cada parte
@@ -36,38 +36,39 @@ export const ORIGEN_WS = `ws://127.0.0.1:${PUERTO_E2E}`
 
 export const TXT_SIN_CONEXION = 'Sin conexión con el sistema'
 // T-DIS-05 tanda 3: textos del lienzo de la caja (aviso de código inexistente, estado vacío, búsqueda).
-/** «No existe el código N.» (el aviso agrega «No se agregó nada al ticket.»). */
-export const TXT_CODIGO_INEXISTENTE = (codigo: string): string => `No existe el código ${codigo}.`
-/** Cualquier «No existe el código N.» (para las specs que no conocen el código). */
-export const RE_CODIGO_INEXISTENTE = /No existe el código \d+\./
-export const TXT_NADA_AGREGADO = 'No se agregó nada al ticket.'
+/** «No encontramos el código N.» (C-Errores). */
+export const TXT_CODIGO_INEXISTENTE = (codigo: string): string => `No encontramos el código ${codigo}.`
+/** Cualquier «No encontramos el código N.» (para las specs que no conocen el código). */
+export const RE_CODIGO_INEXISTENTE = /No encontramos el código \d+\./
 export const BOTON_CREAR_PRODUCTO = 'Crear producto'
 export const BOTON_CERRAR_AVISO = 'Cerrar aviso'
 export const BOTON_BUSCAR = 'Buscar'
 export const BOTON_REIMPRIMIR = 'Reimprimir'
-export const TXT_ESCANEA_EMPEZAR = 'Escaneá un producto para empezar otra venta'
+export const TXT_ESCANEA_EMPEZAR = 'Escaneá un producto para empezar la próxima venta'
 export const TXT_PLACEHOLDER_CODIGO = 'Escaneá o escribí un código'
 
 /**
  * Espera la conexión en vivo: el indicador no dice nada cuando anda bien (T-DIS-02, decisión 4), así
- * que se espera el atributo `data-estado="conectado"` del indicador (condición positiva).
+ * que se espera el atributo `data-estado="conectado"` del indicador (condición positiva). `sin-internet`
+ * también vale: solo se muestra con el sistema conectado y depende de la red de la PC que corre las pruebas.
  */
 export async function esperarConectada(page: Page): Promise<void> {
-  await expect(page.locator('[data-testid="indicador-conexion"]').first()).toHaveAttribute('data-estado', 'conectado')
+  await expect(page.locator('[data-testid="indicador-conexion"]').first()).toHaveAttribute('data-estado', /^(conectado|sin-internet)$/)
 }
 
 /**
- * Entra a Gestión con el botón de la cabecera de la caja (T-DIS-15: va directo a la última pantalla visitada, por
- * defecto Productos, sin panel) y toca `nombre` en la barra lateral. El enlace puede traer el contador pegado.
+ * Toca `nombre` en el menú lateral, que está siempre a la vista (también en la caja). Acepta los textos de antes
+ * («Cobros recibidos», «Facturas pendientes»); «Conciliación» es una pestaña de «Cobros». El enlace puede traer el
+ * contador pegado.
  */
 export async function irAGestion(page: Page, nombre: string): Promise<void> {
-  const barra = page.getByRole('navigation', { name: 'Gestión', exact: true })
-  // Si ya se está dentro de Gestión (p. ej. después de un `goto` a una pantalla), no hay botón de la caja que tocar.
-  if (!(await barra.isVisible())) await page.getByRole('button', { name: 'Gestión' }).click()
+  const barra = barraGestion(page)
   await expect(barra).toBeVisible()
-  const enlace = barra.getByRole('link', { name: new RegExp(`^${nombre}`) })
+  const alias: Record<string, string> = { 'Cobros recibidos': 'Cobros', 'Facturas pendientes': 'Facturas', Conciliación: 'Cobros' }
+  const enlace = barra.getByRole('link', { name: new RegExp(`^${alias[nombre] ?? nombre}`) })
   await enlace.click()
   await expect(enlace).toHaveAttribute('aria-current', 'page')
+  if (nombre === 'Conciliación') await page.getByTestId('pestana-conciliacion').click()
 }
 
 /** Título de la vista de caja (con o sin turno abierto). T-PC1-09. */
@@ -122,10 +123,35 @@ export const MS_HUMANO = 120
  * del Enter (para medir RNF-01 desde el Enter). RN-15. T-PC1-11.
  */
 export async function escanearConLector(page: Page, codigo: string): Promise<number> {
-  await page.keyboard.type(codigo, { delay: MS_LECTOR })
+  const cdp = await sesionCdp(page)
+  // Cada tecla lleva su hora (`timestamp`, la que la página ve en `event.timeStamp`): entre teclas pasan siempre
+  // MS_LECTOR, como en el lector real. Con `keyboard.type` la hora era la de llegada de cada pedido de Playwright y
+  // con la máquina cargada un hueco de 50 ms partía la lectura (RN-15): se leía solo el final del código.
+  let hora = Date.now()
+  const tecla = async (key: string, text: string, extra: { code?: string; windowsVirtualKeyCode?: number } = {}) => {
+    hora += MS_LECTOR
+    const comun = { key, ...extra, timestamp: hora / 1000 }
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', text, unmodifiedText: text, ...comun })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...comun })
+  }
+  for (const c of codigo) {
+    const code = /\d/.test(c) ? `Digit${c}` : /[a-z]/i.test(c) ? `Key${c.toUpperCase()}` : undefined
+    await tecla(c, c, code ? { code, windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) } : {})
+    await page.waitForTimeout(MS_LECTOR)
+  }
   const t = performance.now()
-  await page.keyboard.press('Enter')
+  await tecla('Enter', '\r', { code: 'Enter', windowsVirtualKeyCode: 13 })
+  // La próxima tecla de la spec no puede quedar «antes» que este Enter.
+  await page.waitForTimeout(Math.max(0, hora - Date.now()) + 1)
   return t
+}
+
+const sesionesCdp = new WeakMap<Page, Promise<CDPSession>>()
+
+function sesionCdp(page: Page): Promise<CDPSession> {
+  let s = sesionesCdp.get(page)
+  if (s === undefined) sesionesCdp.set(page, (s = page.context().newCDPSession(page)))
+  return s
 }
 
 /** Escribe `texto` en `loc` como una persona (120 ms entre teclas). T-PC1-11. */
@@ -198,19 +224,22 @@ export async function asegurarTurnoAbierto(page: Page): Promise<void> {
 
 /** Abre el menú «Más» de la barra del ticket y elige una opción por su id (T-DIS-02): 'sena', 'envase', 'devolver-sena-envase', 'recargo', 'descuento', 'cancelar-ticket'. */
 export async function abrirMas(page: Page, id: 'sena' | 'envase' | 'devolver-sena-envase' | 'recargo' | 'descuento' | 'cancelar-ticket'): Promise<void> {
+  // «Descuento o recargo» es un botón de la barra; «Seña o envase» y «Cancelar» van en «Más».
+  if (id === 'recargo' || id === 'descuento') {
+    await page.getByTestId('boton-ajuste').click()
+    await page.getByRole('dialog').getByRole('tab', { name: id === 'recargo' ? 'Recargo' : 'Descuento' }).click()
+    return
+  }
   await page.getByTestId('boton-mas').click()
-  // Lienzo 00f4: «Descuento o recargo» y «Seña o envase» son una entrada cada una; la solapa o el radio se elige adentro.
-  const entrada = id === 'recargo' || id === 'descuento' ? 'ajuste' : id === 'cancelar-ticket' ? id : 'sena-envase'
-  await page.getByTestId('menu-mas').getByTestId(`menu-item-${entrada}`).click()
-  if (id === 'descuento') await page.getByRole('dialog').getByRole('tab', { name: 'Descuento' }).click()
-  if (id === 'envase') await page.getByRole('dialog').getByRole('radio', { name: 'Envase' }).click()
-  if (id === 'devolver-sena-envase') await page.getByRole('dialog').getByRole('tab', { name: 'Devolver' }).click()
+  await page.getByTestId('menu-mas').getByTestId(`menu-item-${id === 'cancelar-ticket' ? id : 'sena-envase'}`).click()
+  // Sin selector de tipo (C-Sena-o-envase): lo decide lo escrito en «Qué es».
+  if (id === 'envase') await page.getByRole('dialog').getByLabel(LABEL_DESCRIPCION_OPCIONAL).fill('Envase')
+  if (id === 'devolver-sena-envase') await page.getByRole('dialog').getByRole('tab', { name: 'La devolvés' }).click()
 }
 
-/** Alterna la marca de factura con «Más › Factura en efectivo» (lienzo 64be: el botón «Factura» salió de la barra; la tecla C sigue). */
+/** Alterna la marca de factura con el botón «Pedir factura» / «Con factura» del total (la tecla C sigue). */
 export async function alternarFacturaConMenu(page: Page): Promise<void> {
-  await page.getByTestId('boton-mas').click()
-  await page.getByTestId('menu-mas').getByTestId('menu-item-factura-efectivo').click()
+  await page.getByTestId('boton-factura').click()
 }
 
 /** La fila del último ítem agregado (fondo amarillo, `data-ultimo`). T-DIS-02. */
@@ -489,17 +518,24 @@ export async function esperarFacturasConCae(page: Page, ventaId: number, cantida
 /** Botones del pie del cobro por testid (el nombre accesible ya no lleva «(Enter)», «(Esc)» ni «(P)»). */
 export const TESTID_CONFIRMAR_COBRO = 'boton-confirmar-cobro'
 /** Botón punteado que despliega los medios para sumar al cobro (T-DIS-03, tanda 5). */
-export const NOMBRE_SUMAR_MEDIO = 'Pagar solo una parte'
+export const NOMBRE_SUMAR_MEDIO = /^(Pagar solo una parte|Agregar otro pago)$/
 export const TESTID_CERRAR_COBRO = 'marco-cobro-cerrar'
 /** Nombre de «Cancelar» y de «Confirmar e imprimir» sin atajo (RegExp: el <kbd> oculto no cuenta). */
 export const NOMBRE_CANCELAR_COBRO = /^Cancelar\b/
-export const NOMBRE_CONFIRMAR_IMPRIMIR = /^Confirmar e imprimir\b|^Cobrar e imprimir\b/
+/** Casilla «Imprimir el ticket» del pie del cobro (RF-47). */
+export const NOMBRE_IMPRIMIR = 'Imprimir el ticket'
+/** «Pagar el resto con otro medio» (efectivo que no alcanza) y cambio al medio pedido. */
+export async function pagarRestoCon(modal: Locator, medio: 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
+  await modal.getByTestId('pagar-resto').click()
+  await modal.getByTestId(`medio-${medio}`).click()
+  await expect(modal.getByTestId(`medio-${medio}`)).toHaveAttribute('aria-pressed', 'true')
+}
 
 // T-DIS-05, tanda 1: textos y pasos del cobro que las tandas siguientes van a cambiar, en un solo lugar.
-/** Nombre accesible del diálogo de cobro («Cobrar», como el lienzo; exacto para no confundirlo con otros «Cobrar…»). */
-export const TITULO_COBRO = /^Cobrar$/
-/** Campo «Recibido en efectivo» del cobro (el del cobro de cuenta sigue siendo «Efectivo recibido»: tanda 6). */
-export const LABEL_RECIBIDO = 'Recibido en efectivo'
+/** Nombre accesible del diálogo de cobro («Cobrar el ticket» y su sufijo; anclado para no confundirlo con otros «Cobrar…»). */
+export const TITULO_COBRO = /^Cobrar( el ticket\b.*)?$/
+/** Campo «Recibió» del cobro (el del cobro de cuenta sigue siendo «Efectivo recibido»: tanda 6). */
+export const LABEL_RECIBIDO = 'Recibió'
 export type MedioCobro = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO'
 const TECLA_MEDIO: Record<MedioCobro, string> = { EFECTIVO: 'Alt+1', TRANSFERENCIA: 'Alt+2', QR: 'Alt+3', TARJETA: 'Alt+4', FIADO: 'Alt+5' }
 /**
@@ -509,53 +545,55 @@ const TECLA_MEDIO: Record<MedioCobro, string> = { EFECTIVO: 'Alt+1', TRANSFERENC
 export async function elegirMedio(page: Page, medio: MedioCobro): Promise<void> {
   await page.keyboard.press(TECLA_MEDIO[medio])
 }
-/** Elige la cuenta de cobro dentro de un panel del cobro (hoy un `<select>` «Cuenta de cobro»). */
+/** Elige la cuenta de cobro de un panel del cobro: «Cambiar la cuenta», la opción y «Usar …» (T-CERO-03). */
 export async function elegirCuenta(panel: Locator, id: number | string): Promise<void> {
-  // T-DIS-05, tanda 5: chips role="radio" (hasta 4 cuentas) o <select> (más de 4) en data-campo="cuenta".
-  const campo = panel.locator('[data-campo="cuenta"]')
-  await expect(campo).toBeVisible()
-  if ((await campo.evaluate((el) => el.tagName)) === 'SELECT') {
-    await campo.selectOption(String(id))
-    return
+  const cuenta = panel.locator('[data-testid="cobro-cuenta"]')
+  await expect(cuenta).toBeVisible()
+  const abrir = cuenta.locator('[data-campo="cuenta"]')
+  if ((await abrir.count()) > 0) {
+    const page = panel.page()
+    await abrir.click()
+    await page.locator(`input[data-opcion="${id}"]`).check()
+    await page.getByTestId('cuenta-usar').click()
   }
-  const chip = campo.locator(`[role="radio"][data-cuenta-id="${id}"]`)
-  await chip.click()
-  await expect(chip).toHaveAttribute('aria-checked', 'true')
+  // Una cuenta que no factura algún rubro cambia el panel por el paso del aviso (K-Rubro).
+  const marcada = cuenta.and(panel.page().locator(`[data-cuenta="${id}"]`))
+  await expect(marcada.or(panel.page().getByTestId('aviso-rubro')).first()).toBeVisible()
 }
 
-/** Id de la cuenta elegida en un panel del cobro (chip marcado o valor del <select>); '' si no hay. */
+/** Id de la cuenta elegida en un panel del cobro; '' si no hay. */
 export async function cuentaElegida(panel: Locator): Promise<string> {
-  const campo = panel.locator('[data-campo="cuenta"]')
-  if ((await campo.evaluate((el) => el.tagName)) === 'SELECT') return campo.inputValue()
-  const marcado = campo.locator('[role="radio"][aria-checked="true"]')
-  return (await marcado.count()) === 1 ? ((await marcado.getAttribute('data-cuenta-id')) ?? '') : ''
+  return (await panel.locator('[data-testid="cobro-cuenta"]:visible').first().getAttribute('data-cuenta')) ?? ''
 }
 // T-DIS-05, tanda 6 (cobro de cuenta Alt+W como el lienzo): textos y pasos del cobro de cuenta.
-/** Nombre accesible del diálogo. */
-export const TITULO_COBRO_CC = 'Cobrar deuda'
-/** Campo grande del monto («Paga ahora», como el lienzo; antes «Monto a cobrar»). */
-export const LABEL_PAGA_AHORA = 'Paga ahora'
-/** Campo del efectivo que entrega el cliente (no está en el lienzo; se conserva para el vuelto). */
-export const LABEL_RECIBIDO_CC = 'Efectivo recibido'
-/** Botón verde del pie: el nombre accesible es «Cobrar $X» (antes «Cobrar deuda»). */
+/** La ventana del cobro de cuenta (el título lleva el nombre del cliente, así que se busca por testid). */
+export const dialogoCobroCC = (page: Page): Locator => page.getByTestId('ventana-cobro-cc')
+/** Campo del monto. */
+export const LABEL_PAGA_AHORA = 'Cuánto paga'
+/** Campo del efectivo que entrega el cliente. */
+export const LABEL_RECIBIDO_CC = 'Recibió'
+/** Botón principal del pie: el nombre accesible es «Cobrar $X» (antes «Cobrar deuda»). */
 export const TESTID_COBRAR_CC = 'cobro-cc-confirmar'
 export const NOMBRE_COBRAR_CC = /^Cobrar \$/
 export type MedioCC = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA'
 
-/** Elige el cliente con «Cambiar» → buscador → el deudor. */
+/** Elige el cliente en el buscador; con uno ya elegido, lo abre con «Cambiar cliente». */
 export async function elegirClienteCC(modal: Locator, id: number | string): Promise<void> {
-  await modal.getByRole('button', { name: 'Cambiar', exact: true }).click()
+  const buscador = modal.getByTestId('cc-buscador')
+  const cambiar = modal.getByTestId('cc-cambiar')
+  await expect(buscador.or(cambiar).first()).toBeVisible()
+  if (!(await buscador.isVisible())) await cambiar.click()
   await modal.getByTestId(`cc-deudor-${id}`).click()
 }
 
-/** Elige el medio con los chips «Con». */
+/** Elige el medio («Con qué paga»). */
 export async function elegirMedioCC(modal: Locator, medio: MedioCC): Promise<void> {
   await modal.getByTestId(`cc-medio-${medio}`).click()
 }
 
-/** Elige la cuenta de cobro con sus chips. */
+/** Elige la cuenta que recibe. */
 export async function elegirCuentaCC(modal: Locator, id: number | string): Promise<void> {
-  await modal.getByTestId(`cc-cuenta-${id}`).click()
+  await modal.getByTestId('cc-cuenta').selectOption(String(id))
 }
 
 // --- T-DIS-04 (modales de la caja como el lienzo). Definidas TODAS en la tanda 0: los carriles A–D solo las leen. ---
@@ -565,6 +603,8 @@ export async function elegirCuentaCC(modal: Locator, id: number | string): Promi
 /** ✕ del marco común (el cobro conserva «Cerrar» y su testid `marco-cobro-cerrar`). */
 export const NOMBRE_CERRAR_MODAL = 'Volver a la caja'
 export const TESTID_CERRAR_MODAL = 'marco-modal-cerrar'
+/** Ventanas de la caja del diseño desde cero (base/Ventana): la ✕ se llama «Cerrar». */
+export const TESTID_CERRAR_VENTANA = 'ventana-cerrar'
 
 // Ventanita del PIN del Dueño (decisión 3; lienzo PIN): G, descuento, devolución y devolución de seña/envase.
 export const TITULO_VENTANA_PIN = 'PIN del Dueño'
@@ -592,21 +632,17 @@ export function ventanaPin(page: Page): Locator {
 
 /**
  * Escribe el PIN en la ventanita y lo acepta. `como`: 'teclado' (fill + Enter, que llega por la caja como en
- * el uso real) o 'pantalla' (teclas del teclado en pantalla + «Aceptar»). No espera que se cierre: con un
- * PIN incorrecto la ventanita queda abierta con el error (role="alert"). Devuelve la ventanita.
+ * el uso real) o 'pantalla' (fill + clic en «Aceptar»; el lienzo «desde cero» no tiene teclado en pantalla). No
+ * espera que se cierre: con un PIN incorrecto la ventanita queda abierta con el error (role="alert").
  */
 export async function ingresarPin(page: Page, pin: string = PIN_E2E, como: 'teclado' | 'pantalla' = 'teclado'): Promise<Locator> {
   const v = ventanaPin(page)
   await expect(v).toBeVisible()
   const campo = v.getByLabel(LABEL_PIN)
   await expect(campo).toBeFocused()
-  if (como === 'teclado') {
-    await campo.fill(pin)
-    await page.keyboard.press('Enter')
-  } else {
-    for (const d of pin) await v.getByTestId('ventana-pin-teclado').locator(`[data-tecla="${d}"]`).click()
-    await v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true }).click()
-  }
+  await campo.fill(pin)
+  if (como === 'teclado') await page.keyboard.press('Enter')
+  else await v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true }).click()
   return v
 }
 
@@ -616,11 +652,10 @@ export const TITULO_PESABLE = (nombre: string): string => nombre
 export const PESTANAS_PESABLE = ['Por peso', 'Por importe'] as const
 export const LABEL_GRAMOS = 'Gramos'
 export const ATAJOS_PESO = ['100 g', '250 g', '500 g', '1 kg'] as const
-/** Genérico: «Fiambres · importe libre», con «· ×N» si hay multiplicador. */
-export const TITULO_GENERICO = (nombre: string, multiplicador = 1): string =>
-  multiplicador > 1 ? `${nombre} · importe libre · ×${multiplicador}` : `${nombre} · importe libre`
+/** Genérico: «Fiambres Importe libre»; el multiplicador va en el campo «Cantidad». */
+export const TITULO_GENERICO = (nombre: string): string => `${nombre} Importe libre`
 export const ATAJOS_IMPORTE = ['$500', '$1.000', '$2.000'] as const
-export const BOTON_AGREGAR = 'Agregar'
+export const BOTON_AGREGAR = 'Agregar al ticket'
 export const TITULO_PRODUCTO_NUEVO = 'Producto nuevo'
 export const BOTON_CREAR_Y_AGREGAR = 'Crear y agregar al ticket'
 export const LABEL_NOMBRE = 'Nombre'
@@ -628,61 +663,62 @@ export const LABEL_PRECIO = 'Precio'
 export const ETIQUETA_RUBRO = 'Rubro'
 export const TITULO_CLIENTE = 'Cliente de la venta'
 export const PLACEHOLDER_BUSCAR_CLIENTE = 'Buscá por nombre o teléfono'
-export const BOTON_NUEVO_CLIENTE = '+ Nuevo cliente'
+export const BOTON_NUEVO_CLIENTE = 'Crear y asignar'
 export const BOTON_VENDER_SIN_CLIENTE = 'Vender sin cliente'
 /** «Asignar a María Gómez». */
 export const NOMBRE_ASIGNAR_A = /^Asignar a /
 export const TITULO_ESPERA = 'Tickets en espera'
 export const BOTON_RETOMAR = 'Retomar'
-export const BOTON_GUARDAR_EN_ESPERA = 'Guardar el actual en espera'
-export const TITULO_CANCELAR_TICKET = '¿Cancelar el ticket?'
-export const BOTON_CANCELAR_TICKET = 'Cancelar ticket'
+/** Con el ticket vacío, la lista cargó y el último guardado quedó marcado: antes, Enter no hace nada (CP-98). */
+export async function esperarUltimoMarcado(page: Page): Promise<void> {
+  await expect(page.getByTestId('modal-espera').getByTestId('espera-fila').last()).toHaveAttribute('aria-selected', 'true')
+}
+export const BOTON_GUARDAR_EN_ESPERA = 'Guardar este ticket en espera'
+export const TITULO_CANCELAR_TICKET = 'Cancelar el ticket'
+export const BOTON_CANCELAR_TICKET = 'Cancelar el ticket'
 export const ETIQUETA_POR_QUE = '¿Por qué?'
 export const MOTIVOS_CANCELAR = ['El cliente no lo lleva', 'Error de carga', 'Otro'] as const
 
 // Carril B — dinero y PIN.
-export const TITULO_AJUSTE = 'Ajuste del ticket'
-export const PESTANAS_AJUSTE = ['Recargo', 'Descuento'] as const
-export const MODOS_AJUSTE = ['Porcentaje', 'Importe'] as const
+export const TITULO_AJUSTE = 'Descuento o recargo'
+export const PESTANAS_AJUSTE = ['Descuento', 'Recargo'] as const
+export const MODOS_AJUSTE = ['%', '$'] as const
 /** Ajuste por ítem (desvío declarado: solo con una línea elegida). */
-export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo la línea'] as const
+export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo'] as const
 export const LABEL_CUANTO = 'Cuánto'
-export const BOTON_APLICAR_DESCUENTO = /^Aplicar descuento( · PIN)?$/
-export const BOTON_APLICAR_RECARGO = 'Aplicar recargo'
-export const TITULO_MOVIMIENTO = 'Movimiento de caja'
-export const PESTANAS_MOVIMIENTO = ['Retiro', 'Ingreso'] as const
+export const BOTON_APLICAR_DESCUENTO = 'Aplicar el descuento'
+export const BOTON_APLICAR_RECARGO = 'Aplicar el recargo'
+/** Retiro (R) e ingreso (Alt+I) son dos ventanas (T-CERO-04). */
+export const TITULO_MOVIMIENTO = /Retiro de efectivo|Ingreso de efectivo/
 export const LABEL_IMPORTE = 'Importe'
 export const ETIQUETA_MOTIVO = 'Motivo'
 export const MOTIVOS_RETIRO = ['Pago de un servicio', 'Cambio', 'Otro'] as const
 export const MOTIVOS_INGRESO = ['Cambio', 'Aporte del Dueño', 'Otro'] as const
-/** «Retirar $5.000» / «Ingresar $5.000». */
-export const NOMBRE_RETIRAR = /^Retirar$/ // lienzo 64be: sin importe en el botón
-export const NOMBRE_INGRESAR = /^Ingresar \$/
+export const NOMBRE_RETIRAR = /^Registrar el retiro$/
+export const NOMBRE_INGRESAR = /^Registrar el ingreso$/
 export const TITULO_PAGO_PROVEEDOR = 'Pago a proveedor'
-export const BOTON_NUEVO_PROVEEDOR = '+ Nuevo'
+export const BOTON_NUEVO_PROVEEDOR = 'Proveedor nuevo'
 export const BOTON_CAMBIAR = 'Cambiar'
-export const LABEL_FACTURA_PROVEEDOR = 'Factura del proveedor (opcional)'
-/** «Pagar $45.000». */
-export const NOMBRE_PAGAR = /^Pagar \$/
-export const TITULO_ABRIR_TURNO = 'Abrí el turno para vender'
-export const LABEL_FONDO_FIJO = '¿Con cuánto efectivo arranca el cajón?'
+export const LABEL_FACTURA_PROVEEDOR = 'N.º de factura o remito (opcional)'
+export const NOMBRE_PAGAR = /^Registrar el pago$/
+export const TITULO_ABRIR_TURNO = /^Abrir turno/ // el nombre suma quién abre
+export const LABEL_FONDO_FIJO = 'Efectivo inicial'
 export const ATAJOS_FONDO = ['$10.000', '$20.000', '$30.000'] as const
 /** «Abrir turno» (botón del modal de fondo fijo; lienzo 00f4). */
 export const NOMBRE_ABRIR_TURNO_CON = /^Abrir turno$/
 export const TITULO_SENA_ENVASE = 'Seña o envase'
-export const PESTANAS_SENA_ENVASE = ['Agregar', 'Devolver'] as const
-export const TIPOS_SENA_ENVASE = ['Seña', 'Envase'] as const
+export const PESTANAS_SENA_ENVASE = ['Recibís la plata', 'La devolvés'] as const
 export const LABEL_CANTIDAD = 'Cantidad'
-export const LABEL_DESCRIPCION_OPCIONAL = 'Descripción (opcional)'
-/** «Agregar seña de $2.000» / «Agregar envase de $500». */
-export const NOMBRE_AGREGAR_SENA_ENVASE = /^Agregar (seña|envase) de \$/
+export const LABEL_DESCRIPCION_OPCIONAL = 'Qué es'
+/** El botón principal de «Recibís la plata». */
+export const NOMBRE_AGREGAR_SENA_ENVASE = 'Agregar al ticket'
 /** «Devolver $2.000 · PIN» (Seña/Envase y Devolución). */
 export const NOMBRE_DEVOLVER_CON_PIN = /^Devolver \$.* · PIN$/
 /** Nota de los modales que abren el cajón. */
-export const TXT_SE_ABRE_EL_CAJON = 'Se abre el cajón al registrarlo.'
+export const TXT_SE_ABRE_EL_CAJON = 'Abre el cajón e imprime un comprobante interno.'
 
 // Carril C — cierres e informe.
-export const TITULO_DECLARACION = /contá el efectivo/i // F2: «Contá el efectivo del cajón»; Z, paso 1: «Cerrar el turno · 1 de 2: contá el efectivo»
+export const TITULO_DECLARACION = /contar el efectivo/i // F2 y Z, paso 1 («Cierre Z · paso 1 de 2»)
 export const BOTON_DECLARAR = 'Declarar'
 export const BOTON_SEGUIR = 'Seguir'
 /** F2, paso 2: resultado después de declarar. */
@@ -690,13 +726,13 @@ export const TITULO_ARQUEO = 'Resultado del arqueo'
 /** Frase del backup que usan las specs que la cargan por API (el Cierre Z ya no la pide, T-PC6-14). */
 export const FRASE_BACKUP_E2E = 'frase-backup-e2e'
 /** Filas del conteo por billete (lienzo + $5.000, $200 y $100, decisión 7). */
-export const DENOMINACIONES = ['$20.000', '$10.000', '$5.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
-export const TITULO_CIERRE_Z = /2 de 2: revisá y cerrá|Turno cerrado/ // el mismo diálogo, antes y después de cerrar
+export const DENOMINACIONES = ['$20.000', '$10.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
+export const TITULO_CIERRE_Z = /^Cerrar el turno|^Turno cerrado/ // el mismo diálogo, antes y después de cerrar
 export const BOTON_CERRAR_TURNO = 'Cerrar el turno'
 export const BOTON_SOLO_IMPRIMIR_X = 'Imprimir sin cerrar'
 export const TITULO_CIERRE_X = 'Cómo va el turno'
 export const BOTON_IMPRIMIR = 'Imprimir'
-export const TITULO_REIMPRIMIR_CIERRE = 'Cierres'
+export const TITULO_REIMPRIMIR_CIERRE = 'Cierres anteriores'
 export const TITULO_INFORME = 'Informe de ventas'
 export const PESTANAS_INFORME = ['Por día', 'Por medio', 'Por producto', 'Por rubro'] as const
 export const BOTON_DESCARGAR_CSV = 'Descargar planilla'
@@ -706,19 +742,23 @@ export const BOTON_OTRO_RANGO = 'Otro rango'
 /** Elige «Otro rango» y escribe Desde / Hasta (AAAA-MM-DD). `id` = el de PildorasPeriodo ('informe' o 'ventas'). */
 export async function elegirOtroRango(modal: Locator, id: string, desde: string, hasta: string): Promise<void> {
   const desdeCampo = modal.locator(`#${id}-desde`)
-  if (!(await desdeCampo.isVisible())) await modal.getByTestId(`${id}-otro-rango`).click()
+  if (!(await desdeCampo.isVisible())) {
+    // En las pantallas de Informes el período es una lista; en las ventanas, el botón «Otro rango».
+    const lista = modal.getByTestId(`${id}-periodo`)
+    if (await lista.count()) await lista.selectOption('otro')
+    else await modal.getByTestId(`${id}-otro-rango`).click()
+  }
   await desdeCampo.fill(desde)
   await modal.locator(`#${id}-hasta`).fill(hasta)
 }
 
 // Carril D — consultas y ayuda.
-export const TITULO_VENTAS = 'Consultar ventas'
+export const TITULO_VENTAS = 'Ventas'
 export const PLACEHOLDER_BUSCAR_VENTA = 'Número o importe'
-export const BOTON_REIMPRIMIR_TICKET_FACTURA = 'Reimprimir ticket y factura'
-export const BOTON_DEVOLVER_PRODUCTOS = 'Devolver productos'
-export const BOTON_ANULAR_VENTA = 'Anular venta'
-/** «Devolver de la venta 0086» (número con 4 dígitos). */
-export const TITULO_DEVOLUCION = (numero: number): string => `Devolver de la venta ${String(numero).padStart(4, '0')}`
+export const BOTON_REIMPRIMIR_TICKET_FACTURA = 'Reimprimir el ticket'
+export const BOTON_DESHACER_VENTA = 'Deshacer esta venta…'
+/** «Devolver productos de la venta 86». */
+export const TITULO_DEVOLUCION = (numero: number): string => `Devolver productos de la venta ${numero}`
 export const MOTIVOS_DEVOLUCION = ['Vencido o en mal estado', 'Se equivocó', 'Otro'] as const
 export const TITULO_CONSULTOR = 'Consultar precio'
 export const LABEL_CODIGO_O_NOMBRE = 'Código o nombre'
@@ -726,33 +766,33 @@ export const TITULO_ETIQUETAS = 'Etiquetas'
 export const BOTON_QUITAR_DE_LA_LISTA = 'Quitar de la lista'
 /** «Imprimir 3 etiquetas» / «Imprimir 1 etiqueta». */
 export const NOMBRE_IMPRIMIR_ETIQUETAS = /^Imprimir \d+ etiquetas?$/
-export const TITULO_AYUDA = 'Teclas de la caja'
-export const TEMAS_AYUDA = ['Venta', 'Cobro y panel', 'Turno y dinero', 'Otros'] as const
+export const TITULO_AYUDA = 'Teclas'
+export const TEMAS_AYUDA = ['Vender', 'Ticket', 'Caja y turno', 'Al cobrar', 'Ir a'] as const
 
 // --- T-DIS-06 (pantallas de gestión como el lienzo). Definidas TODAS en la tanda 0: los carriles A–D solo las leen. ---
-// Marco común (components/gestion/MarcoGestion): barra lateral «Gestión» con «Volver a la caja» y las seis pantallas
-// (enlaces con data-testid `nav-gestion-<id>` y contador `contador-nav-<id>`), cabecera con h1 y, en Configuración,
+// Marco común (T-CERO-01): menú lateral «Principal» (components/base/MenuLateral) con «Caja» y las secciones
+// (enlaces con data-testid `nav-gestion-<id>` y aviso `contador-nav-<id>`), encabezado con h1 y, en Configuración,
 // la sub-navegación «Secciones» (una sección por vez, en la ruta #/configuracion/<id>). El PIN de gestión es la
 // ventanita de la caja (ver `ventanaPin` e `ingresarPin` más arriba; Enter acepta, Esc cancela).
 
-/** Enlace verde de la barra lateral (también el que usaban las pantallas como «Volver a caja»). */
-export const NOMBRE_VOLVER_A_LA_CAJA = 'Ir a la caja'
+/** Primer enlace del menú lateral. Para tocarlo usar `TESTID_VOLVER_A_LA_CAJA` o `volverALaCaja`. */
+export const NOMBRE_VOLVER_A_LA_CAJA = 'Caja'
 export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
-export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
+/** Pie del menú con el Dueño sin nombre propio. */
+export const TEXTO_SESION_GESTION = 'Dueño'
 
 export type PantallaGestionE2E = 'hoy' | 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
-/** Las once pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral (tres grupos con rótulo, T-DIS-09): texto del menú, h1 de hoy y ruta. */
-export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
-  { id: 'hoy', texto: 'Hoy', ruta: '#/hoy' }, // lienzo 64be: primera del menú del Dueño (el Cajero no la ve)
+/** Las secciones del menú (sin «Caja»), en orden: texto del menú y ruta. «Conciliación» es una pestaña de Cobros. */
+export const PANTALLAS_GESTION: ReadonlyArray<{ id: Exclude<PantallaGestionE2E, 'conciliacion'>; texto: string; ruta: string }> = [
+  { id: 'hoy', texto: 'Hoy', ruta: '#/hoy' }, // solo el Dueño
   { id: 'productos', texto: 'Productos', ruta: '#/productos' },
-  { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
   { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
   { id: 'etiquetas', texto: 'Etiquetas', ruta: '#/etiquetas' },
+  { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
   { id: 'compras', texto: 'Compras', ruta: '#/compras' },
-  { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
-  { id: 'facturacion-pendiente', texto: 'Facturas pendientes', ruta: '#/facturacion-pendiente' },
-  { id: 'conciliacion', texto: 'Conciliación', ruta: '#/conciliacion' },
+  { id: 'cobros-recibidos', texto: 'Cobros', ruta: '#/cobros-recibidos' },
+  { id: 'facturacion-pendiente', texto: 'Facturas', ruta: '#/facturacion-pendiente' },
   { id: 'informes', texto: 'Informes', ruta: '#/informes' },
   { id: 'asistente', texto: 'Asistente', ruta: '#/asistente' },
   { id: 'configuracion', texto: 'Configuración', ruta: '#/configuracion' },
@@ -804,8 +844,8 @@ export type SeccionConfiguracionE2E =
  * `region`: nombre accesible de la región que muestra HOY esa sección. Las llaves de «Caja y teclas» y «Cuentas de cobro» van en tarjetas
  * (`flags-caja`, `flags-cobros`) dentro de esas secciones.
  */
-export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string; madre?: SeccionConfiguracionE2E; enlace?: string; en?: SeccionConfiguracionE2E }> = [
-  // Lienzo 64be: 11 secciones. Comercio, Impresora, Impresión y Balanza son una sola, «Local y equipos» (id `comercio`);
+export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string; madre?: SeccionConfiguracionE2E; enlace?: string; en?: SeccionConfiguracionE2E; boton?: string }> = [
+  // Nueve secciones. Comercio, Impresora, Impresión y Balanza son una sola, «Local y equipos» (id `comercio`);
   // las tres últimas siguen como alias (`en`) para las pruebas que las nombran: abren esa misma sección.
   { id: 'comercio', texto: 'Local y equipos', region: 'Local y equipos' },
   { id: 'impresora', texto: 'Impresora', region: 'Local y equipos', en: 'comercio' },
@@ -813,13 +853,14 @@ export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2
   { id: 'balanza', texto: 'Balanza', region: 'Local y equipos', en: 'comercio' },
   { id: 'caja-y-teclas', texto: 'Caja y teclas', region: 'Atajos' },
   { id: 'genericos', texto: 'Genéricos', region: 'Genéricos' },
-  { id: 'fiado', texto: 'Fiado', region: 'Fiado' },
-  { id: 'precios-y-stock', texto: 'Precios y stock', region: 'Precios y stock' },
+  { id: 'fiado', texto: 'Fiado, precios y stock', region: 'Fiado, precios y stock' },
+  { id: 'precios-y-stock', texto: 'Precios y stock', region: 'Fiado, precios y stock', en: 'fiado' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', region: 'Cuentas de cobro' },
   // Lienzo 00f4: 14 secciones en el menú; estas tres son pantallas secundarias que se abren desde su sección (`madre`, por el `enlace`).
-  { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos', madre: 'cuentas-de-cobro', enlace: 'ir-cobros-recibidos' },
-  { id: 'facturacion', texto: 'Facturación y tope', region: 'CUITs' },
-  { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual', madre: 'facturacion', enlace: 'ir-tope-anual' },
+  // Las opciones de Mercado Pago (cobro con QR, Point y cobros recibidos) se muestran dentro de «Cuentas de cobro».
+  { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cuentas de cobro', en: 'cuentas-de-cobro', boton: 'ir-cobros-recibidos' },
+  { id: 'facturacion', texto: 'Facturación y tope', region: 'Facturación y tope' },
+  { id: 'tope-anual', texto: 'Tope anual', region: 'Facturación y tope', en: 'facturacion' },
   { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño', madre: 'usuarios', enlace: 'usuario-cambiar-pin-dueno' },
   { id: 'usuarios', texto: 'Usuarios y PIN', region: 'Usuarios' },
   { id: 'backup', texto: 'Copias de seguridad', region: 'Copias de seguridad' },
@@ -827,9 +868,9 @@ export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2
   { id: 'diagnostico', texto: 'Diagnóstico', region: 'Diagnóstico' },
 ]
 
-/** Barra lateral de gestión. */
+/** Menú lateral (está en la caja y en gestión). */
 export function barraGestion(page: Page): Locator {
-  return page.getByRole('navigation', { name: 'Gestión', exact: true })
+  return page.getByRole('navigation', { name: 'Principal', exact: true })
 }
 
 /** Va a una pantalla de gestión tocando la barra lateral (hay que estar ya en gestión). */
@@ -860,6 +901,7 @@ export async function irASeccionConfiguracion(page: Page, seccion: SeccionConfig
   await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', menu)
   if (s.enlace) await page.getByTestId(s.enlace).click()
   await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', destino)
+  if (s.boton) await page.getByTestId(s.boton).click()
 }
 
 /** Sección de Configuración que muestra la región de hoy (`region` de SECCIONES_CONFIGURACION). */
@@ -869,11 +911,9 @@ export function seccionDeRegion(region: string): SeccionConfiguracionE2E {
   return s.id
 }
 
-/** Desde la caja (menú Gestión) o desde Gestión (barra lateral): Configuración y, si se pide, una sección. */
+/** Desde el menú lateral: Configuración y, si se pide, una sección. */
 export async function irAConfiguracion(page: Page, seccion?: SeccionConfiguracionE2E | string): Promise<void> {
-  // Ya en Gestión (segunda sección de una misma prueba) se entra por la barra lateral.
-  if (await page.getByTestId('barra-gestion').isVisible()) await page.getByTestId('nav-gestion-configuracion').click()
-  else await irAGestion(page, 'Configuración')
+  await irAGestion(page, 'Configuración')
   await expect(page.getByRole('heading', { name: 'Configuración', exact: true, level: 1 })).toBeVisible()
   if (seccion !== undefined) await irASeccionConfiguracion(page, seccion)
 }
@@ -960,4 +1000,25 @@ export async function descartarAvisoQRAjeno(page: Page): Promise<void> {
   await page.addLocatorHandler(page.getByRole('alert').filter({ hasText: 'No pudimos confirmar el cobro QR' }), async (aviso) => {
     await aviso.getByRole('button', { name: 'Entendido' }).click()
   })
+}
+
+/**
+ * T-NUE-95: dos usuarios activos no pueden tener el mismo PIN. Las specs comparten el backend y usan siempre el mismo
+ * PIN de cajero: antes de crear uno, se dan de baja los que hayan quedado.
+ */
+export async function bajarCajeros(page: Page): Promise<void> {
+  const r = await page.request.get('/api/usuarios')
+  const { usuarios } = (await r.json()) as { usuarios: Array<{ id: number; rol: string }> }
+  for (const u of usuarios.filter((x) => x.rol === 'CAJERO')) {
+    await page.request.post(`/api/usuarios/${u.id}/baja`, { headers: { Origin: ORIGEN }, data: { pin: PIN_E2E } })
+  }
+}
+
+/** Lo que debería haber en efectivo, por la previa del Z (solo el Dueño; ya no hay GET del efectivo esperado). */
+export async function esperadoDelTurno(page: Page): Promise<{ esperado_efectivo_centavos: number; turno_id: number }> {
+  const t = (await (await page.request.get('/api/caja/turno')).json()) as { turno: { id: number } }
+  const r = await page.request.post('/api/caja/turno/cierre-z/previa', { headers: { Origin: ORIGEN }, data: { contado_efectivo_centavos: 0 } })
+  expect(r.status(), await r.text()).toBe(200)
+  const { esperado_efectivo_centavos } = (await r.json()) as { esperado_efectivo_centavos: number }
+  return { esperado_efectivo_centavos, turno_id: t.turno.id }
 }

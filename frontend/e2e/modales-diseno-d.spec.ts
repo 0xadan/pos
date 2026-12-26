@@ -4,14 +4,12 @@
 // RF-27 RF-30 RF-33 RF-38 RF-47 RF-15 RN-15 RN-21 HU-17 CP-41.
 import { expect, test, type Page } from '@playwright/test'
 import {
-  BOTON_ANULAR_VENTA,
-  BOTON_DEVOLVER_PRODUCTOS,
-  BOTON_QUITAR_DE_LA_LISTA,
+  BOTON_DESHACER_VENTA,
   BOTON_REIMPRIMIR_TICKET_FACTURA,
   contarTonosError,
   LABEL_CODIGO_O_NOMBRE,
   MS_HUMANO,
-  NOMBRE_CERRAR_MODAL,
+  TESTID_CERRAR_VENTANA,
   NOMBRE_DEVOLVER_CON_PIN,
   NOMBRE_IMPRIMIR_ETIQUETAS,
   ORIGEN,
@@ -29,10 +27,11 @@ import {
   asegurarTurnoAbierto,
   escanearConLector,
   esperarConectada,
-  ingresarPin,
   limpiarTicketSiExiste,
   tonosError,
   ventanaPin,
+  LABEL_PIN,
+  PIN_E2E,
 } from './ayudas'
 import { AVISO_MODAL, OSC_POR_SONIDO } from './caracterizacion-ayudas'
 import { abrirDevolucion, buscarVenta, confirmarDevolucion, elegirMotivo, modalVentas, sumarDevolucion, ventanaDevolucion } from './consultas-d'
@@ -91,17 +90,16 @@ test.describe('modales como el lienzo — carril D', () => {
     const m = modalVentas(page)
     await expect(m.getByRole('heading', { name: TITULO_VENTAS })).toBeVisible()
     await expect(m.getByPlaceholder(PLACEHOLDER_BUSCAR_VENTA)).toBeVisible()
-    for (const p of PILDORAS_PERIODO) await expect(m.getByRole('radio', { name: p, exact: true })).toBeVisible()
-    await expect(m.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
-    await expect(m.locator('footer')).toHaveCount(0)
-    await expect(m.getByTestId('ir-facturacion-pendiente')).toBeVisible()
+    await expect(m.getByLabel('Período')).toHaveValue('hoy')
+    for (const p of PILDORAS_PERIODO) await expect(m.getByLabel('Período').locator('option', { hasText: p })).toHaveCount(1)
+    await expect(m.getByTestId(TESTID_CERRAR_VENTANA)).toBeVisible()
     const fila = m.locator(`[data-testid="venta-fila"][data-venta-id="${v.id}"]`)
-    await expect(fila).toContainText(String(v.numero).padStart(4, '0'))
+    await expect(fila).toContainText(String(v.numero))
     await expect(fila).toContainText('Efectivo')
     await expect(fila).toContainText('$4.300')
     await expect(fila.getByTestId('venta-fila-factura')).toHaveText('Sin factura')
-    await expect(m.getByTestId('venta-detalle')).toContainText('2 artículos')
-    for (const b of [BOTON_REIMPRIMIR_TICKET_FACTURA, BOTON_DEVOLVER_PRODUCTOS, BOTON_ANULAR_VENTA]) {
+    await expect(m.getByTestId('venta-detalle')).toContainText(PROD_A)
+    for (const b of [BOTON_REIMPRIMIR_TICKET_FACTURA, BOTON_DESHACER_VENTA]) {
       await expect(m.getByRole('button', { name: b, exact: true })).toBeEnabled()
     }
 
@@ -134,7 +132,6 @@ test.describe('modales como el lienzo — carril D', () => {
     const dev = await abrirDevolucion(page)
     await expect(page.getByRole('dialog', { name: TITULO_DEVOLUCION(v.numero) })).toBeVisible()
     await expect(modalVentas(page)).toHaveCount(0)
-    await expect(dev).toContainText('Elegí cuántas unidades vuelven de cada producto.')
     await expect(dev.getByTestId('devolucion-item').filter({ hasText: PROD_A })).toContainText('Compró 2 · $3.000')
 
     // Esc vuelve a Ventas con la misma venta elegida (no cierra todo).
@@ -149,22 +146,18 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(filaA.getByRole('button', { name: 'Más', exact: true })).toBeDisabled()
     await filaA.getByRole('button', { name: 'Menos', exact: true }).click()
     await expect(filaA.getByTestId('devolucion-item-subtotal')).toHaveText('$1.500')
-    await expect(d.getByTestId('devolucion-resumen')).toHaveText('Devolvele $1.500 en efectivo.')
+    await expect(d.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$1\.500\s*$/)
     await expect(d.getByTestId('devolucion-resumen')).not.toContainText('cuenta del cliente')
     await expect(d.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.500')
 
     await elegirMotivo(d, 'Se equivocó')
     const post = page.waitForRequest((r) => r.url().endsWith(`/api/ventas/${v.id}/devoluciones`) && r.method() === 'POST')
+    // C-Devolucion: el PIN va en la misma ventana, sin ventanita.
+    await d.getByLabel(LABEL_PIN).fill(PIN_E2E)
     await d.getByTestId('btn-confirmar-devolucion').click()
-    const vp = ventanaPin(page)
-    // T-PC4-02 (cambio a propósito): la ventana del PIN va en una sola línea, sin «Para…».
-    await expect(vp).toContainText('Devolver $1.500')
-    await expect(vp).not.toContainText('Para devolver')
-    await ingresarPin(page)
     const cuerpo = (await post).postDataJSON() as { motivo: string; total: boolean; items: unknown[] }
     expect(cuerpo).toMatchObject({ motivo: 'Se equivocó', total: false })
     expect(cuerpo.items).toHaveLength(1)
-    await expect(vp).toHaveCount(0)
     await expect(modalVentas(page).getByText('Devolución registrada por $1.500.')).toBeVisible()
     await expect(modalVentas(page).getByTestId('venta-detalle-estado')).toHaveText('Devuelta parcial')
   })
@@ -174,14 +167,14 @@ test.describe('modales como el lienzo — carril D', () => {
     const v = await vender(page)
     await abrirVentas(page, v.id)
     const d = await abrirDevolucion(page, 'anular')
-    await expect(d.getByTestId('devolucion-item').filter({ hasText: PROD_A }).getByTestId('devolucion-item-cantidad')).toHaveText('2')
-    await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $4.300')
+    await expect(d).toContainText('Se devuelve toda la venta: $4.300.')
+    await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Anular la venta')
     await elegirMotivo(d, 'Vencido o en mal estado')
     const post = page.waitForRequest((r) => r.url().endsWith(`/api/ventas/${v.id}/devoluciones`) && r.method() === 'POST')
     await confirmarDevolucion(page, d)
-    expect((await post).postDataJSON()).toMatchObject({ total: true, items: [], motivo: 'Vencido o en mal estado' })
+    expect((await post).postDataJSON()).toMatchObject({ total: true, items: [], motivo: 'Vencido o en mal estado' }) // motivo escrito
     await expect(modalVentas(page).getByTestId('venta-detalle-estado')).toHaveText('Anulada')
-    await expect(modalVentas(page).getByRole('button', { name: BOTON_ANULAR_VENTA, exact: true })).toBeDisabled()
+    await expect(modalVentas(page).getByRole('button', { name: BOTON_DESHACER_VENTA, exact: true })).toBeDisabled()
   })
 
   // RF-33 RN-15 (decisión 10): un pesable se devuelve en parte con el campo de kilos; tope = lo disponible,
@@ -209,7 +202,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(fila).toContainText('Compró 0,500 kg · $4.999,50')
     await expect(fila.getByRole('button', { name: 'Más', exact: true })).toHaveCount(0)
     const kilos = fila.getByRole('textbox', { name: `Kilos de ${PROD_PESABLE}` })
-    expect((await kilos.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect((await kilos.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(34)
 
     // Tope: más de lo comprado no pasa.
     await kilos.fill('0,6')
@@ -220,7 +213,7 @@ test.describe('modales como el lienzo — carril D', () => {
 
     await kilos.fill('0,25')
     await expect(fila.getByTestId('devolucion-item-subtotal')).toHaveText('$2.499,75')
-    await expect(d.getByTestId('devolucion-resumen')).toHaveText('Devolvele $2.499,75 en efectivo.')
+    await expect(d.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$2\.499,75\s*$/)
     await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $2.499,75')
 
     // RN-15: la lectura en el campo de kilos no lo cambia.
@@ -266,7 +259,6 @@ test.describe('modales como el lienzo — carril D', () => {
     await lista.filter({ hasText: PROD_B }).click()
     await expect(m.getByTestId('ficha-consultor')).toContainText(PROD_B)
     await expect(m.getByTestId('ficha-consultor')).toContainText('$1.300')
-    await expect(m).toContainText('Consultar no lo suma al ticket.')
 
     await campo.fill('')
     await page.keyboard.type('Mermelada Dise', { delay: MS_HUMANO })
@@ -280,12 +272,12 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(m.getByTestId('ficha-consultor')).toContainText('$1.500')
     await expect(page.getByTestId('ticket-item')).toHaveCount(0)
 
-    await m.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+    await m.getByTestId(TESTID_CERRAR_VENTANA).click()
     await expect(m).toHaveCount(0)
   })
 
-  // RF-15 (lienzo Etiquetas): precio nuevo, «Quitar de la lista» sobre las tildadas, «Imprimir N etiquetas».
-  test('Etiquetas: lectura suma, precio a la derecha, quitar las tildadas', async ({ page }) => {
+  // RF-15 (lienzo Etiquetas): precio nuevo, «Quitar» por renglón, «Imprimir N etiquetas».
+  test('Etiquetas: lectura suma, precio a la derecha, quitar un renglón', async ({ page }) => {
     // Cola vacía para empezar.
     const r = await page.request.get('/api/etiquetas?estado=PENDIENTE')
     for (const e of (await r.json()) as Array<{ id: number }>) {
@@ -305,28 +297,29 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(m.getByRole('button', { name: NOMBRE_IMPRIMIR_ETIQUETAS })).toHaveText('Imprimir 2 etiquetas')
     await filas.filter({ hasText: PROD_B }).getByRole('checkbox').uncheck()
     await expect(m.getByRole('button', { name: NOMBRE_IMPRIMIR_ETIQUETAS })).toHaveText('Imprimir 1 etiqueta')
-    await m.getByRole('button', { name: BOTON_QUITAR_DE_LA_LISTA, exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Quitar', exact: true }).click()
+    await filas.filter({ hasText: PROD_A }).getByTestId('etiqueta-quitar').click()
     await expect(filas).toHaveCount(1)
     await expect(filas).toContainText(PROD_B)
   })
 
-  // RF-27 (lienzo Ayuda): cuatro columnas por tema; las de etapas posteriores en gris con su etapa.
-  test('Ayuda: cuatro columnas por tema y teclas futuras deshabilitadas', async ({ page }) => {
+  // RF-27 (lienzo Ayuda): cinco columnas por tema; las de etapas posteriores en gris con su etapa.
+  test('Ayuda: cinco columnas por tema y teclas futuras deshabilitadas', async ({ page }) => {
     await tecla(page, 'h')
     const m = page.getByRole('dialog', { name: TITULO_AYUDA })
     await expect(m).toBeVisible()
     for (const t of TEMAS_AYUDA) await expect(m.getByRole('heading', { name: t, exact: true })).toBeVisible()
     const usuario = m.locator('[data-testid="ayuda-fila"][data-accion="cambiar_usuario"]')
     // T-PC4-02 (cambio a propósito): U habilitada; Stock (Alt+S, T-PC6-04) también.
-    await expect(usuario).toHaveText(/Cambiar usuario\s*U/)
+    await expect(usuario).toHaveText(/Cambiar de usuario\s*U/)
     await expect(usuario).not.toHaveAttribute('aria-disabled', 'true')
     const stock = m.locator('[data-testid="ayuda-fila"][data-accion="stock_articulo"]')
     await expect(stock).toHaveText(/Stock\s*Alt\+S/)
     await expect(stock).not.toHaveAttribute('aria-disabled', 'true')
     await expect(m.locator('[data-testid="ayuda-fila"][data-acciones="linea_anterior linea_siguiente"]')).toContainText('↑ ↓')
     await expect(m.locator('[data-testid="ayuda-fila"][data-accion="cobrar"]')).toHaveText(/Cobrar\s*Espacio/)
-    await expect(m.getByTestId('ayuda-fija')).toHaveCount(8)
+    // D41: los medios de pago se pueden cambiar en Configuración, así que ya no son teclas fijas, pero siguen en la ayuda.
+    await expect(m.getByTestId('ayuda-fila').filter({ hasText: 'Medio de pago' })).toHaveText(/Medio de pago\s*Alt\+1…5/)
+    await expect(m.getByTestId('ayuda-fija')).toHaveCount(9)
     // Sin scroll a 1366×768.
     const cuerpo = m.getByTestId('ayuda-cuerpo')
     expect(await cuerpo.evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true)

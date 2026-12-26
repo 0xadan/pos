@@ -50,7 +50,7 @@ import (
 	"pos/backend/internal/hardware/dominio"
 )
 
-const urlQRFactura = "https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjEsImZlY2hhIjoiMjAyNi0xMi0wNSJ9"
+const urlQRFactura = "https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjEsImZlY2hhIjoiMjAyNi0xMi0wNSJ9"
 
 var fechaFactura = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 
@@ -231,6 +231,35 @@ func TestComponerFactura_SinDatosEmisor(t *testing.T) {
 	for _, s := range []string{"Pérez Juan Carlos", "CUIT: 20123456786", "Responsable Monotributo", "CAE: 70123456789012"} {
 		if indice(tx, s) < 0 {
 			t.Errorf("falta %q", s)
+		}
+	}
+}
+
+// RF-55 11.1 (auditoría M174): fuera de producción, la factura y la nota de crédito dicen que no valen.
+func TestComponerFactura_ModoPrueba(t *testing.T) {
+	const leyenda = "PRUEBA - SIN VALIDEZ FISCAL"
+	for _, c := range []struct {
+		titulo string
+		datos  dominio.DatosFactura
+	}{{"FACTURA C", datosFacturaCF()}, {"NOTA DE CRÉDITO C", datosNotaCredito()}} {
+		for _, n := range []int{42, 48} {
+			ls, err := dominio.ComponerFactura(c.datos, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if indice(textosFactura(ls), leyenda) >= 0 {
+				t.Errorf("%s: en producción no lleva la leyenda de prueba", c.titulo)
+			}
+			c.datos.Prueba = true
+			if ls, err = dominio.ComponerFactura(c.datos, n); err != nil {
+				t.Fatal(err)
+			}
+			c.datos.Prueba = false
+			tx := textosFactura(ls)
+			i := indice(tx, leyenda)
+			if i < 0 || i+1 != indice(tx, c.titulo) {
+				t.Errorf("%s a %d: falta %q justo antes del título en %q", c.titulo, n, leyenda, tx)
+			}
 		}
 	}
 }

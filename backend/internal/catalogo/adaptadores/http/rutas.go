@@ -57,6 +57,9 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 
 		mux.HandleFunc("GET /api/productos", m.listarProductos)
 		mux.HandleFunc("GET /api/productos/total", m.totalProductos)
+		mux.HandleFunc("GET /api/productos/marcas", m.marcas)
+		mux.HandleFunc("GET /api/productos/{id}/historial-precios", m.historialPrecios)
+		mux.HandleFunc("GET /api/productos/{id}/ventas-resumen", m.resumenFicha)
 		mux.HandleFunc("POST /api/productos", m.crearProducto)
 		mux.HandleFunc("GET /api/productos/desactualizados", m.preciosDesactualizados)
 		mux.HandleFunc("GET /api/productos/{id}", m.verProducto)
@@ -67,6 +70,8 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
 		// T-PC6-04: ajuste manual del stock (RF-19), solo Dueño verificado.
 		mux.HandleFunc("POST /api/productos/{id}/stock/ajuste", m.ajustarStock)
+		// T-NUE-137: cómo se llegó a ese stock (RF-19, propuesta 0133), solo Dueño.
+		mux.HandleFunc("GET /api/productos/{id}/stock/movimientos", m.movimientosStock)
 
 		// T-PC6-22: pendientes del rediseño de Productos (ADR 0086).
 		mux.HandleFunc("GET /api/productos/para-revisar", m.paraRevisar)
@@ -92,6 +97,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		// T-PC5-11: sinónimos de búsqueda (RF-87).
 		mux.HandleFunc("GET /api/sinonimos", m.listarSinonimos)
 		mux.HandleFunc("POST /api/sinonimos", m.crearSinonimo)
+		mux.HandleFunc("DELETE /api/sinonimos/{id}", m.quitarSinonimo)
 		mux.HandleFunc("POST /api/sinonimos/{id}/activar", m.fijarSinonimo(true))
 		mux.HandleFunc("POST /api/sinonimos/{id}/desactivar", m.fijarSinonimo(false))
 
@@ -99,8 +105,10 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/productos/{id}/foto", m.subirFoto)
 		mux.HandleFunc("GET /api/productos/{id}/foto", m.verFoto)
 		mux.HandleFunc("DELETE /api/productos/{id}/foto", m.quitarFoto)
+		mux.HandleFunc("POST /api/productos/{id}/foto/volver", m.volverFoto)
 		// T-DIS-22: foto sugerida por una fuente de códigos (RF-12, ADR 0080). Solo el Dueño.
 		mux.HandleFunc("POST /api/productos/{id}/foto/sugerida", m.usarFotoSugerida)
+		mux.HandleFunc("POST /api/productos/{id}/foto/sugerida/buscar", m.buscarFotoSugerida)
 
 		// Parte b: códigos de barras (sin GET por ahora: T-PC1-10/20) y proveedores.
 		mux.HandleFunc("GET /api/productos/{id}/codigos", m.codigosProducto)
@@ -124,13 +132,16 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/compras/{id}", m.verCompra)
 		mux.HandleFunc("POST /api/compras/{id}/aplicar-precios", m.aplicarPrecios)
 		mux.HandleFunc("POST /api/compras/{id}/anular", m.anularCompra)
+		mux.HandleFunc("POST /api/compras/{id}/pedido", m.cambiarPedidoCompra)
 		mux.HandleFunc("POST /api/reposicion/asignar-proveedor", m.asignarProveedor)
 		mux.HandleFunc("GET /api/proveedores/{id}/productos", m.productosDelProveedor)
 		// T-PC6-01: comparación de listas de corredores (RF-17).
+		mux.HandleFunc("GET /api/compras/listas", m.listasCargadas)
 		mux.HandleFunc("GET /api/compras/listas/comparar", m.compararListas)
 
 		// T-PC1-06: importador StarPOS (CSV).
 		mux.HandleFunc("GET /api/catalogo/importar/starpos/config", m.configImportadorStarPOS)
+		mux.HandleFunc("POST /api/catalogo/importar/starpos/analizar", m.analizarImportacionStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/previsualizar", m.previsualizarImportacionStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos", m.importarStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/exportar", m.exportarResumenStarPOS)
@@ -177,6 +188,10 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 
 		// T-PC6-02: reposición y pedidos al proveedor (RF-18, RF-90), solo Dueño.
 		mux.HandleFunc("GET /api/reposicion", m.verReposicion)
+		// T-NUE-136: «Se acabó» (RF-18, RF-30), Cajero y Dueño.
+		mux.HandleFunc("GET /api/faltantes", m.listarFaltantes)
+		mux.HandleFunc("POST /api/productos/{id}/faltante", m.anotarFaltante)
+		mux.HandleFunc("DELETE /api/productos/{id}/faltante", m.quitarFaltante)
 		mux.HandleFunc("GET /api/pedidos", m.listarPedidos)
 		mux.HandleFunc("POST /api/pedidos", m.crearPedido)
 		mux.HandleFunc("GET /api/pedidos/{id}", m.verPedido)
@@ -194,6 +209,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/pagos-pendientes/{id}", m.verPagoPendiente)
 		mux.HandleFunc("POST /api/pagos-pendientes/{id}/pagado", m.pagoPagado)
 		mux.HandleFunc("POST /api/pagos-pendientes/{id}/anular", m.anularPagoPendiente)
+		mux.HandleFunc("POST /api/pagos-pendientes/{id}/reabrir", m.reabrirPagoPendiente)
 
 		// T-PC1-07: aplicar lo confirmado de la categorización con IA.
 		mux.HandleFunc("POST /api/catalogo/categorizacion/aplicar", m.aplicarCategorizacion)

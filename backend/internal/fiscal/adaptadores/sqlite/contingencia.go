@@ -240,11 +240,58 @@ func (*Repositorio) EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]se
 	return leerEventos(filas)
 }
 
-// Omitidos: eventos de venta cerrados con omitido_receptor desde la fecha (índice outbox_cierres).
+// PedidosFacturaAbiertos: los tres pedidos de factura que el worker todavía va a procesar (un ERROR no se reintenta).
+func (*Repositorio) PedidosFacturaAbiertos(ctx context.Context, q db.Ejecutor) ([]servicio.FilaEvento, error) {
+	filas, err := q.QueryContext(ctx, `SELECT id, evento, estado, payload_json, ultimo_error, intentos, created_at FROM outbox
+		WHERE evento IN (?, ?, ?) AND estado <> 'PROCESADO' AND estado <> 'ERROR' ORDER BY id`,
+		servicio.EventoVentaFacturacionPedida, servicio.EventoCobroCCFacturacionPedida, servicio.EventoCobroRecibidoFacturacionPedida)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: leer los pedidos de factura: %w", err)
+	}
+	return leerEventos(filas)
+}
+
+// FacturasPorSalir: las Facturas C PendienteCAE del CUIT que el worker va a emitir, con la fecha en que se cobró.
+func (*Repositorio) FacturasPorSalir(ctx context.Context, q db.Ejecutor, cuit string) ([]servicio.FacturaAtrasada, error) {
+	filas, err := q.QueryContext(ctx, `SELECT COALESCE(c.venta_id, 0), COALESCE(c.pago_id, 0),
+			COALESCE(p.created_at, v.fecha_hora, r.fecha_pago, c.created_at), c.monto_centavos
+		FROM comprobante_fiscal c
+		LEFT JOIN pago p ON p.id = c.pago_id
+		LEFT JOIN venta v ON v.id = c.venta_id
+		LEFT JOIN cobro_recibido r ON r.id = c.cobro_recibido_id
+		WHERE c.cuit = ? AND c.tipo_cbte = 11 AND c.estado = 'PendienteCAE'
+			AND c.id IN (SELECT json_extract(payload_json, '$.comprobante_id') FROM outbox
+				WHERE evento = ? AND estado <> 'PROCESADO' AND estado <> 'ERROR' AND proximo_intento <> ?)
+		ORDER BY c.id`, cuit, servicio.EventoComprobanteEmisionPedida, db.Fecha(servicio.EmisionDetenida))
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: leer las facturas por salir: %w", err)
+	}
+	defer filas.Close()
+	var out []servicio.FacturaAtrasada
+	for filas.Next() {
+		var (
+			f       servicio.FacturaAtrasada
+			cobrado string
+		)
+		if err := filas.Scan(&f.VentaID, &f.PagoID, &cobrado, &f.MontoCentavos); err != nil {
+			return nil, err
+		}
+		if f.Cobrado, err = db.LeerFecha(cobrado); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, filas.Err()
+}
+
+// Omitidos: eventos de venta o de cobro de cuenta cerrados con omitido_receptor desde la fecha (índice outbox_cierres). Un
+// cobro anulado ya no lleva factura (ADR 0126).
 func (*Repositorio) Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]servicio.FilaEvento, error) {
 	filas, err := q.QueryContext(ctx, `SELECT id, evento, estado, payload_json, ultimo_error, intentos, created_at FROM outbox
-		WHERE estado = 'PROCESADO' AND ultimo_error IS NOT NULL AND evento = ? AND ultimo_error = ? AND created_at >= ?
-		ORDER BY created_at DESC, id DESC`, servicio.EventoVentaFacturacionPedida, dominio.CierreOmitidoReceptor, db.Fecha(desde))
+		WHERE estado = 'PROCESADO' AND ultimo_error IS NOT NULL AND evento IN (?, ?) AND ultimo_error = ? AND created_at >= ?
+			AND NOT EXISTS (SELECT 1 FROM anulacion_cobro_cc n WHERE n.pago_id = json_extract(outbox.payload_json, '$.pago_id'))
+		ORDER BY created_at DESC, id DESC`, servicio.EventoVentaFacturacionPedida, servicio.EventoCobroCCFacturacionPedida,
+		dominio.CierreOmitidoReceptor, db.Fecha(desde))
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: leer los pagos omitidos: %w", err)
 	}

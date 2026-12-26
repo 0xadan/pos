@@ -1,15 +1,16 @@
 <script lang="ts">
-  // «Sumar a un grupo de precio» (RF-93, bocetos 07 y 07b): buscador de grupos, lista (nombre, «N productos», precio) y
+  // «Sumar a un grupo de precio» (RF-93): buscador de grupos, lista (nombre, «N productos», precio) y
   // «+ Crear grupo nuevo», que muestra el nombre del grupo nuevo (arranca con lo que se buscó) y el pie «Crear grupo y
   // sumar». Elegir o crear lo resuelve quien lo abre (ficha: llama a la API; alta: lo guarda para crear el producto).
   import { onDestroy, onMount, tick } from 'svelte'
   import { formatearPantalla } from '../../lib/dinero'
   import { textoCantidad } from '../../lib/grupoPrecio'
   import { mensajeGrupo, type ClienteGruposPrecio, type GrupoConMuestra } from '../../lib/gruposPrecioApi'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import Buscador from '../gestion/Buscador.svelte'
-  import { teclaModal } from '../configuracion/foco'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Buscador from '../base/Buscador.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     gruposApi: ClienteGruposPrecio
@@ -31,7 +32,6 @@
   let errorLista = $state<string | null>(null)
   let campoBuscar = $state<HTMLInputElement>()
   let campoNombre = $state<HTMLInputElement>()
-  let dialogo = $state<HTMLDivElement>()
   let pedido = 0
   let espera: ReturnType<typeof setTimeout> | undefined
 
@@ -48,7 +48,8 @@
     }
   }
 
-  function alEscribir(): void {
+  function alEscribir(valor: string): void {
+    buscar = valor
     clearTimeout(espera)
     espera = setTimeout(() => void cargar(), 200)
   }
@@ -67,58 +68,46 @@
 
   onMount(() => {
     void cargar()
-    campoBuscar?.focus()
   })
   onDestroy(() => clearTimeout(espera))
 </script>
 
-<MarcoModal
-  titulo="Sumar a un grupo de precio"
-  onCerrar={onCerrar}
-  ariaCerrar="Cerrar"
-  tamano="max-w-[40em]"
-  testid="modal-elegir-grupo"
-  bind:dialogo
-  onkeydown={(ev) => teclaModal(ev, dialogo, onCerrar, ocupado)}
->
-  <Buscador modal tipo="text" bind:valor={buscar} bind:campo={campoBuscar} etiqueta="Buscar grupos" indicacion="Nombre del grupo" testid="buscar-grupo" oninput={alEscribir} />
-  {#if errorLista}<AvisoGestion tono="error" texto={errorLista} />{/if}
-  {#if error}<AvisoGestion tono="error" texto={error} testid="grupo-error" />{/if}
-  <ul class="m-0 max-h-[11.75em] shrink-0 list-none overflow-y-auto rounded-[0.75em] border border-borde p-0" data-testid="lista-grupos-modal">
+<Ventana titulo="Sumar a un grupo de precio" {onCerrar} tamano="max-w-130" testid="modal-elegir-grupo" cerrarDeshabilitado={ocupado}>
+  <Buscador
+    etiqueta="Buscar grupos"
+    placeholder="Nombre del grupo"
+    value={buscar}
+    bind:elemento={campoBuscar}
+    oninput={(ev) => alEscribir(ev.currentTarget.value)}
+    data-testid="buscar-grupo"
+    data-foco-inicial
+  />
+  {#if errorLista}<Aviso tipo="error" texto={errorLista} rol="alert" />{/if}
+  {#if error}<Aviso tipo="error" texto={error} rol="alert" testid="grupo-error" />{/if}
+  <ul class="m-0 max-h-52 shrink-0 list-none overflow-y-auto rounded-control border border-linea p-0" data-testid="lista-grupos-modal">
     {#each grupos as g (g.id)}
-      <li class="border-b border-superficie-2 last:border-b-0">
-        <button
-          type="button"
-          class="flex min-h-[3.75em] w-full items-center gap-[0.75em] bg-transparent px-[1em] py-[0.375em] text-left leading-[normal] hover:bg-suave disabled:opacity-60"
-          data-testid="grupo-opcion"
-          disabled={ocupado}
-          onclick={() => onElegir(g)}
-        >
+      <li class="border-b border-linea-renglon last:border-b-0">
+        <button type="button" class="flex min-h-12 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-1 text-left hover:bg-azul-muy-claro disabled:cursor-default disabled:opacity-45" data-testid="grupo-opcion" disabled={ocupado} onclick={() => onElegir(g)}>
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-[1.0625em] leading-[1.2941] font-bold">{g.nombre}</span>
-            <span class="block text-[0.875em] text-tinta-2">{textoCantidad(g.cantidadProductos)}</span>
+            <span class="block truncate font-bold">{g.nombre}</span>
+            <span class="block text-minimo text-tinta-suave">{textoCantidad(g.cantidadProductos)}</span>
           </span>
-          <span class="num text-[1.1875em] font-extrabold">{g.precioVentaCentavos === null ? '—' : formatearPantalla(g.precioVentaCentavos)}</span>
-          <svg class="size-[1.125em] shrink-0 text-tinta-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          <b>{g.precioVentaCentavos === null ? '—' : formatearPantalla(g.precioVentaCentavos)}</b>
         </button>
       </li>
     {:else}
-      <li class="px-[1em] py-[1em] text-tinta-2">No hay grupos con ese nombre.</li>
+      <li class="px-3 py-3 text-tinta-suave">No hay grupos con ese nombre.</li>
     {/each}
   </ul>
   {#if !creando}
-    <button type="button" class="boton-agregar h-[3.5em] shrink-0 rounded-[0.75em] text-[1.0625em] !font-bold" data-testid="grupo-crear-nuevo" onclick={() => void abrirCrear()}>+ Crear grupo nuevo</button>
+    <Boton variante="punteado" tamano="codigo" icono="mas" data-testid="grupo-crear-nuevo" onclick={() => void abrirCrear()}>Crear grupo nuevo</Boton>
   {:else}
-    <div class="flex shrink-0 flex-col rounded-[0.75em] border border-borde bg-suave px-[1em] py-[0.875em]" data-testid="grupo-nuevo">
-      <label class="etiqueta-campo" for="grupo-nombre-nuevo">Nombre del grupo nuevo</label>
-      <input
-        id="grupo-nombre-nuevo"
-        bind:this={campoNombre}
+    <div class="flex shrink-0 flex-col gap-2" data-testid="grupo-nuevo">
+      <Campo
+        rotulo="Nombre del grupo nuevo"
+        bind:elemento={campoNombre}
         bind:value={nombreNuevo}
-        class="campo-gestion"
-        type="text"
-        autocomplete="off"
-        maxlength="60"
+        maxlength={60}
         onkeydown={(ev) => {
           if (ev.key === 'Enter') {
             ev.preventDefault()
@@ -126,13 +115,13 @@
           }
         }}
       />
-      {#if textoCrear}<p class="m-0 mt-[0.5em] text-[0.9375em] leading-[1.3333] text-tinta-2">{#each textoCrear.split(/(\$[\d.,]+\d)/) as trozo, i (i)}{#if /^\$\d/.test(trozo)}<b class="text-tinta">{trozo}</b>{:else}{trozo}{/if}{/each}</p>{/if}
+      {#if textoCrear}<p class="m-0 text-control text-tinta-suave">{textoCrear}</p>{/if}
     </div>
   {/if}
   {#snippet pie()}
-    <button type="button" class="boton-secundario boton-18" onclick={onCerrar}>Cancelar</button>
+    <Boton tamano="codigo" onclick={onCerrar}>Cancelar</Boton>
     {#if creando}
-      <button type="button" class="boton-primario boton-18" data-testid="grupo-crear-y-sumar" disabled={ocupado || nombreNuevo.trim() === ''} onclick={crear}>Crear grupo y sumar</button>
+      <Boton variante="principal" tamano="codigo" data-testid="grupo-crear-y-sumar" disabled={ocupado || nombreNuevo.trim() === ''} onclick={crear}>Crear grupo y sumar</Boton>
     {/if}
   {/snippet}
-</MarcoModal>
+</Ventana>

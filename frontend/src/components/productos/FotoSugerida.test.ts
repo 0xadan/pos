@@ -26,8 +26,8 @@ describe('FotoProducto: foto sugerida (RF-12)', () => {
     expect(bloque![0]).toContain('Usar esta foto')
     expect(h).not.toMatch(/src="https?:/)
     // Sigue pudiendo subir la suya.
-    expect(h).toContain('Subir foto')
-    expect(h).toContain('Sin foto')
+    expect(h).toContain('foto-subir')
+    expect(h).toContain('foto-webcam')
   })
 
   it('el Cajero no ve la sugerencia', () => {
@@ -48,7 +48,7 @@ describe('FotoProducto: foto sugerida (RF-12)', () => {
     expect(linea?.[0]).toContain('Open Food Facts')
     expect(linea?.[0]).toContain('CC BY-SA 3.0')
     expect(linea?.[0]).toContain('href="https://ficha.example/product/7790000000010"')
-    expect(h).toContain('Quitar foto')
+    expect(h).toContain('Quitar la foto')
   })
 
   it('en la ficha de un producto guardado: la atribución sin enlace va como texto', () => {

@@ -412,3 +412,41 @@ func TestReemplazarFotoSi(t *testing.T) {
 		t.Error("ReemplazarFotoSi con basura = nil; quiero error")
 	}
 }
+
+// RF-56, RF-12, D41: después de quitar el fondo se vuelve a la foto anterior: el mismo archivo, con su atribución.
+func TestVolverAFotoAnterior_RF56(t *testing.T) {
+	e := armarFotos(t)
+	p := e.crear(e.jamon())
+	ctx := conCaja(t)
+	a := e.guardar(p.ID, imgJPEG(t, 12, 10, rojoFoto))
+	atrib := []byte(`{"fuente":"openfoodfacts","licencia":"CC BY-SA 3.0","enlace":""}`)
+	if err := fotos.Nuevo(e.dir).EscribirAtribucion(ctx, a.Nombre, atrib); err != nil {
+		t.Fatal(err)
+	}
+	g, err := e.svc.ReemplazarFotoSi(ctx, p.ID, a.Nombre, imgPNG(t, 12, 10, color.NRGBA{0, 0, 0, 0}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := dominio.HashFoto
+
+	v, err := e.svc.VolverAFoto(ctx, p.ID, hash(g.Nombre), hash(a.Nombre))
+	if err != nil || v != a {
+		t.Fatalf("VolverAFoto = %+v, %v; quiero %+v", v, err, a)
+	}
+	if fp := e.fotoPath(p.ID); fp == nil || *fp != a.Nombre {
+		t.Errorf("foto_path = %v; quiero %q", fp, a.Nombre)
+	}
+	if at, err := e.svc.AtribucionFoto(ctx, p.ID); err != nil || at == nil || at.Licencia != "CC BY-SA 3.0" {
+		t.Errorf("atribución = %+v, %v; quiero la de la foto anterior", at, err)
+	}
+
+	// La vigente ya no es la que se vio: no se pisa.
+	if _, err := e.svc.VolverAFoto(ctx, p.ID, hash(g.Nombre), hash(a.Nombre)); !errors.Is(err, servicio.ErrFotoCambio) {
+		t.Errorf("con otra vigente = %v; quiero ErrFotoCambio", err)
+	}
+	for _, h := range []string{"", "0123456789abcdef", "../../../etc/pas"} { // no hay archivo con ese nombre
+		if _, err := e.svc.VolverAFoto(ctx, p.ID, hash(a.Nombre), h); !errors.Is(err, servicio.ErrSinFoto) {
+			t.Errorf("anterior %q = %v; quiero ErrSinFoto", h, err)
+		}
+	}
+}

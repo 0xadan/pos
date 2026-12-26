@@ -405,7 +405,7 @@ func TestCuitDeBajaRechazado_RF09(t *testing.T) {
 	if e.WSAA.Llamadas() != 0 {
 		t.Errorf("llamadas = %d; quiero 0", e.WSAA.Llamadas())
 	}
-	_, err = e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, registro.Secreto(par.ClavePEM), fiscaltest.PIN)
+	_, err = e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, registro.Secreto(par.ClavePEM), fiscaltest.PIN, false)
 	esperarError(t, err, dominio.ErrCuitDeBaja)
 	_, err = e.Svc.ProbarConexion(e.Ctx, fiscaltest.CuitA)
 	esperarError(t, err, dominio.ErrCuitDeBaja)

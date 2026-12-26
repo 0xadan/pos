@@ -20,10 +20,10 @@ func (*Repositorio) InsertarMovimiento(ctx context.Context, q db.Ejecutor, m dom
 		concepto = *m.Concepto
 	}
 	r, err := q.ExecContext(ctx, `INSERT INTO movimiento_caja
-		(turno_id, usuario_id, tipo, proveedor_id, monto_centavos, concepto, fecha_hora, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		(turno_id, usuario_id, tipo, proveedor_id, monto_centavos, concepto, fecha_hora, created_at, clave_solicitud)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.TurnoID, m.UsuarioID, string(m.Tipo), int64Ptr(m.ProveedorID), int64(m.MontoCentavos), concepto,
-		db.Fecha(m.FechaHora), db.Fecha(m.CreatedAt))
+		db.Fecha(m.FechaHora), db.Fecha(m.CreatedAt), textoPtr(m.ClaveSolicitud))
 	if err != nil {
 		return 0, fmt.Errorf("guardar el movimiento de caja: %w", err)
 	}
@@ -94,6 +94,18 @@ func (*Repositorio) ObtenerMovimiento(ctx context.Context, q db.Ejecutor, id int
 	return d, nil
 }
 
+// MovimientoPorClave devuelve el movimiento guardado con esa clave de envío (ADR 0019); false si no hay.
+func (*Repositorio) MovimientoPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.DetalleMovimiento, bool, error) {
+	d, err := escanearMovimiento(q.QueryRowContext(ctx, selectMovimiento+` WHERE m.clave_solicitud = ?`, clave))
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.DetalleMovimiento{}, false, nil
+	}
+	if err != nil {
+		return dominio.DetalleMovimiento{}, false, fmt.Errorf("leer el movimiento por clave: %w", err)
+	}
+	return d, true, nil
+}
+
 // ListarMovimientosTurno lista los movimientos del turno con fecha_hora <=
 // hasta, en orden fecha_hora, id.
 func (*Repositorio) ListarMovimientosTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) ([]dominio.DetalleMovimiento, error) {
@@ -119,7 +131,7 @@ func (*Repositorio) ListarMovimientosTurno(ctx context.Context, q db.Ejecutor, t
 }
 
 // componentes suma RN-22 del turno: pagos APROBADO por PAGO.turno_id y
-// movimientos por movimiento_caja.turno_id. Con hasta, solo lo registrado
+// movimientos por movimiento_caja.turno_id, menos los cobros de cuenta anulados en él. Con hasta, solo lo registrado
 // hasta ese momento (inclusive). Turno inexistente: dominio.ErrSinTurno.
 func componentes(ctx context.Context, q db.Ejecutor, turnoID int64, hasta *time.Time) (dominio.ComponentesEsperado, error) {
 	var c dominio.ComponentesEsperado
@@ -148,6 +160,12 @@ func componentes(ctx context.Context, q db.Ejecutor, turnoID int64, hasta *time.
 		return c, fmt.Errorf("sumar efectivo del turno %d: %w", turnoID, err)
 	}
 
+	var anulados int64
+	if err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(a.monto_centavos), 0) FROM anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id
+		WHERE a.turno_id = ? AND p.medio = 'EFECTIVO' AND a.created_at <= ?`, turnoID, corte).Scan(&anulados); err != nil {
+		return c, fmt.Errorf("sumar los cobros anulados del turno %d: %w", turnoID, err)
+	}
+
 	var ing, ret, prov, gas int64
 	if err := q.QueryRowContext(ctx, `SELECT
 		COALESCE(SUM(CASE WHEN tipo = 'INGRESO' THEN monto_centavos ELSE 0 END), 0),
@@ -164,6 +182,7 @@ func componentes(ctx context.Context, q db.Ejecutor, turnoID int64, hasta *time.
 		FondoFijoCentavos:            dinero.Centavos(fondo),
 		PagosEfectivoVentasCentavos:  dinero.Centavos(ventas),
 		CobrosCCEfectivoCentavos:     dinero.Centavos(cc),
+		CobrosCCAnuladosCentavos:     dinero.Centavos(anulados),
 		IngresosCentavos:             dinero.Centavos(ing),
 		RetirosCentavos:              dinero.Centavos(ret),
 		PagosProveedorCentavos:       dinero.Centavos(prov),

@@ -5,6 +5,7 @@ package mercadopago_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -100,7 +101,7 @@ const respuestaPagos = `{"paging":{"total":6,"limit":30,"offset":0},"results":[
 ]}`
 
 // ADR 0002, RNF-12: número exacto (UseNumber), RFC3339 a UTC; un pago ilegible
-// se descarta y no tira la respuesta; payer nunca se expone.
+// se descarta y no tira la respuesta; en account_fund payer es la propia cuenta y no se toma.
 func TestBuscarPagos_Parseo(t *testing.T) {
 	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(respuestaPagos)) }, 0)
 	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
@@ -322,7 +323,7 @@ func TestBuscarPagos_Errores_429_400(t *testing.T) {
 
 // RF-80, RN-23, RNF-04, RNF-12 @PC-2: parseo de external_reference y order.id
 // (string o número) para excluir pagos de órdenes de caja, monto exacto en
-// centavos y sin leer ni exponer payer.
+// centavos; del pagador solo sale el nombre corto, y nada a los logs.
 func TestBuscarPagos_ExternalReferenceYOrderID_RF80(t *testing.T) {
 	logs := capturarLog(t)
 	const cuerpo = `{"paging":{"total":3,"limit":30,"offset":0},"results":[
@@ -331,8 +332,8 @@ func TestBuscarPagos_ExternalReferenceYOrderID_RF80(t *testing.T) {
 		 "date_created":"2026-12-09T12:05:10.000-03:00","collector_id":100001,
 		 "external_reference":"venta-42-1","order":{"id":"9876543210","type":"mercadopago"},
 		 "payer":{"id":"555","email":"secreto-pagador@ejemplo.test","first_name":"Juan"}},
-		{"id":7002,"status":"approved","status_detail":"accredited","payment_type_id":"money_transfer",
-		 "operation_type":"account_fund","transaction_amount":1200.5,
+		{"id":7002,"status":"approved","status_detail":"accredited","payment_type_id":"account_money",
+		 "operation_type":"money_transfer","transaction_amount":1200.5,
 		 "date_created":"2026-12-09T12:06:00.000-03:00","collector_id":100001,
 		 "order":{"id":9876543211,"type":"mercadopago"},
 		 "payer":{"id":"556","email":"otro-pagador@ejemplo.test"}},
@@ -356,6 +357,10 @@ func TestBuscarPagos_ExternalReferenceYOrderID_RF80(t *testing.T) {
 	}
 	if pagos[2].ExternalReference != "" || pagos[2].OrderID != "" || pagos[2].Monto != 10_000 {
 		t.Errorf("pago[2] = %+v; quiero ref='', order='', monto=10000", pagos[2])
+	}
+	// ADR 0115: el envío entre cuentas se reconoce con la forma real de la respuesta.
+	if !dominio.EsEnvioMP(pagos[1], 100001) || dominio.EsEnvioMP(pagos[0], 100001) || dominio.EsEnvioMP(pagos[2], 100001) {
+		t.Error("solo el pago 7002 es un envío entre cuentas de Mercado Pago")
 	}
 	for i := range reflect.TypeFor[dominio.PagoMP]().NumField() {
 		if n := reflect.TypeFor[dominio.PagoMP]().Field(i).Name; strings.Contains(strings.ToLower(n), "payer") {
@@ -396,6 +401,72 @@ func TestBuscarPagos_FeeDetails(t *testing.T) {
 	for i := 1; i < 7; i++ {
 		if pagos[i].ComisionCentavos != nil {
 			t.Errorf("pago %d = %d; quiero nil", i+1, *pagos[i].ComisionCentavos)
+		}
+	}
+}
+
+// RF-80, ADR 0100: nombre corto y medio; en account_fund el payer es la propia cuenta y no sirve.
+func TestBuscarPagos_NombreYMedio(t *testing.T) {
+	logs := capturarLog(t)
+	const base = `"status":"approved","transaction_amount":10,"date_created":"2026-12-09T12:05:10.000-03:00","collector_id":100001`
+	cuerpo := `{"paging":{"total":5,"limit":30,"offset":0},"results":[
+		{"id":1,` + base + `,"operation_type":"regular_payment","payer":{"id":"555","first_name":"Laura","last_name":"Marítima"},"point_of_interaction":{"type":"INSTORE"}},
+		{"id":2,` + base + `,"operation_type":"pos_payment","payer":{"id":555,"first_name":null}},
+		{"id":3,` + base + `,"operation_type":"account_fund","payer":{"id":"100001","first_name":"Dueño","last_name":"Propio"},"point_of_interaction":{"transaction_data":{"bank_info":{"payer":{}}}}},
+		{"id":4,` + base + `,"operation_type":"account_fund","point_of_interaction":{"transaction_data":{"bank_info":{"payer":{"long_name":"Juan Paredes"}}}}},
+		{"id":5,` + base + `,"operation_type":"regular_payment","payer":"ilegible"}
+	]}`
+	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cuerpo)) }, 0)
+	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
+	if err != nil || len(pagos) != 5 {
+		t.Fatalf("pagos = (%d, %v); quiero 5", len(pagos), err)
+	}
+	for i, q := range [][2]string{{"Laura M.", "qr"}, {"", "point"}, {"", ""}, {"J. P.", ""}, {"", ""}} {
+		if p := pagos[i]; p.NombrePagador != q[0] || p.Medio != q[1] {
+			t.Errorf("pago %d = (%q, %q); quiero (%q, %q)", i+1, p.NombrePagador, p.Medio, q[0], q[1])
+		}
+	}
+	if strings.Contains(logs.String(), "Laura") || strings.Contains(logs.String(), "Paredes") {
+		t.Errorf("los logs expusieron el nombre: %s", logs.String())
+	}
+}
+
+// RN-23 (T-NUE-104): se lee lo devuelto del pago; uno ilegible cuenta como todo devuelto.
+func TestBuscarPagos_Devuelto(t *testing.T) {
+	const fila = `{"id":%d,"status":"approved","status_detail":"accredited","transaction_amount":13000,%s"date_created":"2026-12-09T12:04:00.000-03:00"}`
+	filas := []string{}
+	for i, campo := range []string{"", `"transaction_amount_refunded":0,`, `"transaction_amount_refunded":150.5,`, `"transaction_amount_refunded":1e3,`} {
+		filas = append(filas, fmt.Sprintf(fila, i+1, campo))
+	}
+	cuerpo := `{"paging":{"total":4},"results":[` + strings.Join(filas, ",") + `]}`
+	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cuerpo)) }, time.Second)
+	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
+	if err != nil || len(pagos) != 4 {
+		t.Fatalf("pagos = %+v, %v", pagos, err)
+	}
+	for i, quiero := range []int64{0, 0, 15_050, 1_300_000} {
+		if int64(pagos[i].Devuelto) != quiero {
+			t.Errorf("pago %d: devuelto = %d; quiero %d", pagos[i].ID, pagos[i].Devuelto, quiero)
+		}
+	}
+}
+
+// RN-26 (T-NUE-132): las cuotas salen de la misma respuesta; ausentes o ilegibles = 0 y el pago se conserva.
+func TestBuscarPagos_Cuotas(t *testing.T) {
+	const fila = `{"id":%d,"status":"approved","status_detail":"accredited","transaction_amount":13000,%s"date_created":"2026-12-09T12:04:00.000-03:00"}`
+	filas := []string{}
+	for i, campo := range []string{"", `"installments":1,`, `"installments":6,`, `"installments":"3",`, `"installments":"x",`, `"installments":-2,`, `"installments":{},`} {
+		filas = append(filas, fmt.Sprintf(fila, i+1, campo))
+	}
+	cuerpo := `{"paging":{"total":7},"results":[` + strings.Join(filas, ",") + `]}`
+	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cuerpo)) }, time.Second)
+	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
+	if err != nil || len(pagos) != 7 {
+		t.Fatalf("pagos = %+v, %v", pagos, err)
+	}
+	for i, quiero := range []int{0, 1, 6, 3, 0, 0, 0} {
+		if pagos[i].Cuotas != quiero {
+			t.Errorf("pago %d: cuotas = %d; quiero %d", pagos[i].ID, pagos[i].Cuotas, quiero)
 		}
 	}
 }

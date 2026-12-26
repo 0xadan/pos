@@ -145,24 +145,7 @@ func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, ac
 		if mod, err = s.repo.ConfigurarFacturacionCuenta(ctx, tx, id, activo, desde, rub, s.ahora()); err != nil {
 			return err
 		}
-		entID := mod.ID
-		aut := duenoID
-		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
-			UsuarioID:     operadorID,
-			AutorizadoPor: &aut,
-			DispositivoID: disp.ID,
-			Accion:        AccionFacturacionCobrosCambiada,
-			Entidad:       entidadCuenta,
-			EntidadID:     &entID,
-			Detalle: map[string]any{
-				"cuenta_cobro_id": mod.ID,
-				"nombre":          mod.Nombre,
-				"activo":          mod.FacturarAutomatico,
-				"rubro_id":        mod.RubroID,
-				"facturar_desde":  mod.FacturarDesde,
-			},
-		})
-		return err
+		return s.auditarFacturacionCuenta(ctx, tx, disp, operadorID, duenoID, mod)
 	})
 	if err != nil {
 		return dominio.CuentaCobro{}, false, err
@@ -170,11 +153,34 @@ func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, ac
 	return mod, false, nil
 }
 
-// validarConfigFacturacion lee la cuenta y comprueba el rubro: el pedido, o el que ya tiene la cuenta si no se manda uno nuevo.
+func (s *Servicio) auditarFacturacionCuenta(ctx context.Context, tx db.Ejecutor, disp sesion.Dispositivo, operadorID, duenoID int64, c dominio.CuentaCobro) error {
+	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+		UsuarioID:     operadorID,
+		AutorizadoPor: &duenoID,
+		DispositivoID: disp.ID,
+		Accion:        AccionFacturacionCobrosCambiada,
+		Entidad:       entidadCuenta,
+		EntidadID:     &c.ID,
+		Detalle: map[string]any{
+			"cuenta_cobro_id": c.ID,
+			"nombre":          c.Nombre,
+			"activo":          c.FacturarAutomatico,
+			"rubro_id":        c.RubroID,
+			"facturar_desde":  c.FacturarDesde,
+		},
+	})
+	return err
+}
+
+// validarConfigFacturacion lee la cuenta y comprueba que se vean sus cobros (sin eso no se leen ni se facturan) y el rubro: el
+// pedido, o el que ya tiene la cuenta si no se manda uno nuevo.
 func (s *Servicio) validarConfigFacturacion(ctx context.Context, q db.Ejecutor, id int64, activo bool, rubroID int64) (dominio.CuentaCobro, error) {
 	actual, err := s.cuentaConectada(ctx, q, id)
 	if err != nil {
 		return actual, err
+	}
+	if activo && !actual.VerCobros {
+		return actual, dominio.ErrFacturarSinVerCobros
 	}
 	if rubroID <= 0 && actual.RubroID != nil {
 		rubroID = *actual.RubroID
@@ -214,14 +220,15 @@ func (s *Servicio) auditarCobro(ctx context.Context, tx db.Ejecutor, disp sesion
 
 var errCobroNoExiste = dominio.NoExiste("Ese cobro no existe.")
 
-// FacturarCobroAMano pide la Factura C de un cobro recibido (RF-81): sin PIN, audita; ignora pausa y
+// FacturarCobroAMano pide la Factura C de un cobro recibido (RF-81): pide PIN del Dueño (RN-21) y audita; ignora pausa y
 // facturar_desde, no el vínculo con una venta ni el rubro. La emite el worker fiscal.
-// Si puede ser un pago ya anotado a mano, da ErrCobroYaAnotado salvo con confirmado (ADR 0085).
-func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confirmado bool) error {
+// Con cualquiera de las dudas del cierre da PagoAnotadoError (motivos y candidatos) salvo con confirmado; con todo
+// devuelto o ya usado por una venta, no se puede.
+func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confirmado bool, pin registro.Secreto) error {
 	if s.pubFacturacion == nil {
 		return errors.New("pagos: facturación de cobros sin configurar")
 	}
-	disp, operadorID, err := s.contextoAuditoria(ctx)
+	disp, operadorID, duenoID, err := s.verificarPINPara(ctx, AccionCobroFacturadoManual, pin, "Ingresá el PIN del Dueño para facturar este cobro.")
 	if err != nil {
 		return err
 	}
@@ -239,12 +246,23 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
 			return dominio.ErrCobroEstado
 		}
-		ya, err := s.pagoYaAnotado(ctx, tx, c)
+		fiados, err := s.repo.FiadosFacturadosSinPagar(ctx, tx)
 		if err != nil {
 			return err
 		}
-		if ya && !confirmado {
-			return dominio.ErrCobroYaAnotado
+		dudas, err := s.dudasDe(ctx, tx, c, fiados)
+		if err != nil {
+			return err
+		}
+		if len(dudas) > 0 && dudas[0].motivo == dominio.MotivoVinculado {
+			return dominio.ErrCobroVinculado
+		}
+		if c.MontoDevuelto >= c.Monto {
+			return dominio.ErrCobroDevuelto
+		}
+		aviso := avisoDe(c, dudas)
+		if len(dudas) > 0 && !confirmado {
+			return aviso
 		}
 		cuenta, ok, err := s.repo.ObtenerCuenta(ctx, tx, c.CuentaCobroID)
 		if err != nil {
@@ -263,10 +281,21 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		if err := s.publicarFacturacionCobro(ctx, tx, cobroID, true); err != nil {
 			return err
 		}
-		return s.auditarCobro(ctx, tx, disp, operadorID, AccionCobroFacturadoManual, cobroID, map[string]any{
-			"cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
-			"pago_anotado": ya, "pedido": true, // se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
+		pagos := make([]int64, 0, len(aviso.Candidatos))
+		for _, p := range aviso.Candidatos {
+			pagos = append(pagos, p.PagoID)
+		}
+		entID := cobroID
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: operadorID, AutorizadoPor: &duenoID, DispositivoID: disp.ID,
+			Accion: AccionCobroFacturadoManual, Entidad: entidadCobroRecibido, EntidadID: &entID,
+			Detalle: map[string]any{
+				"cobro_recibido_id": cobroID, "cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
+				// se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
+				"pago_anotado": len(aviso.Candidatos) > 0, "pagos_posibles": pagos, "motivos": motivosDe(aviso.Dudas), "pedido": true,
+			},
 		})
+		return err
 	})
 }
 
@@ -314,4 +343,25 @@ func (s *Servicio) cambiarEstadoCobro(ctx context.Context, cobroID int64, ev dom
 		return s.resolverSinOpciones(ctx, tx)
 	})
 	return out, err
+}
+
+func avisoDe(c dominio.CobroRecibido, dudas []duda) *dominio.PagoAnotadoError {
+	e := &dominio.PagoAnotadoError{}
+	for _, d := range dudas {
+		x := dominio.DudaCobro{Motivo: d.motivo, VentaSugerida: d.venta, Tickets: d.tickets, Fiados: d.fiados}
+		if d.motivo == dominio.MotivoDevuelto {
+			x.MontoDevuelto = c.MontoDevuelto
+		}
+		e.Dudas = append(e.Dudas, x)
+		e.Candidatos = append(e.Candidatos, d.anotados...)
+	}
+	return e
+}
+
+func motivosDe(dudas []dominio.DudaCobro) []dominio.MotivoARevisar {
+	out := make([]dominio.MotivoARevisar, 0, len(dudas))
+	for _, d := range dudas {
+		out = append(out, d.Motivo)
+	}
+	return out
 }

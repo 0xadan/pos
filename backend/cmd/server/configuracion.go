@@ -1,7 +1,13 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 
 	catalogo "pos/backend/internal/catalogo/servicio"
@@ -32,6 +38,7 @@ func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flag
 		if err := svcPOS.FijarImpresion(f.ImpresionModo, f.ImpresionDefault); err != nil {
 			return err
 		}
+		svcPOS.FijarFormatoBalanza(formatoBalanzaDe(f.BalanzaEAN))
 		vigentes.Fijar(f)
 		return nil
 	})
@@ -51,8 +58,12 @@ func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flag
 	if err != nil {
 		return nil, err
 	}
+	recargos, err := seccionRecargosCuotas(svcPOS, dir)
+	if err != nil {
+		return nil, err
+	}
 	return configuracion.Nuevo(base, dir, ini.usuarios, ini.auditoria,
-		secFlags, comercio, impresora, cobrosRecibidos, balanza, configuracion.SeccionAtajos())
+		secFlags, comercio, impresora, cobrosRecibidos, balanza, recargos, configuracion.SeccionAtajos())
 }
 
 func seccionCobrosRecibidos(vigente *atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]) (configuracion.Seccion, error) {
@@ -61,8 +72,8 @@ func seccionCobrosRecibidos(vigente *atomic.Pointer[pagosdominio.ConfigCobrosRec
 		Nombre:     "cobros_recibidos",
 		Archivo:    "cobros_recibidos.json",
 		PorDefecto: porDefecto,
-		Validar: func(_, nuevo []byte) ([]byte, error) {
-			c, err := pagos.DecodificarConfigCobrosRecibidos(nuevo)
+		Validar: func(anterior, nuevo []byte) ([]byte, error) {
+			c, err := pagos.DecodificarConfigCobrosRecibidos(conLoAnterior(anterior, nuevo))
 			if err != nil {
 				return nil, err
 			}
@@ -85,12 +96,12 @@ func seccionComercio(modHardware *hardware.Modulo, svcCatalogo *catalogo.Servici
 		Nombre:     "comercio",
 		Archivo:    "comercio.json",
 		PorDefecto: porDefecto,
-		Validar: func(_, nuevo []byte) ([]byte, error) {
+		Validar: func(anterior, nuevo []byte) ([]byte, error) {
 			c, err := hwservicio.DecodificarComercio(nuevo)
 			if err != nil {
 				return nil, err
 			}
-			return hwservicio.SerializarComercio(c)
+			return hwservicio.SerializarComercio(hwservicio.CompletarMensajePie(anterior, nuevo, c))
 		},
 		Aplicar: func(b []byte) error {
 			c, err := hwservicio.DecodificarComercio(b)
@@ -139,4 +150,58 @@ func avisarConfiguracion(difusor *tiemporeal.Difusor, logger *slog.Logger) func(
 			logger.Error("no se pudo avisar el cambio de configuración", "seccion", seccion, "error", err)
 		}
 	}
+}
+
+// seccionRecargosCuotas es recargos_cuotas.json: el recargo por cantidad de cuotas (RF-53).
+func seccionRecargosCuotas(svcPOS *pos.Servicio, dir string) (configuracion.Seccion, error) {
+	porDefecto, err := serializarRecargosCuotas(nil)
+	// Lo guardado rige desde el arranque. Uno ilegible deja la tabla vacía y queda en el registro.
+	if b, errLeer := os.ReadFile(filepath.Join(dir, "recargos_cuotas.json")); errLeer == nil {
+		if t, errDec := decodificarRecargosCuotas(b); errDec != nil {
+			slog.Warn("recargos por cuotas: recargos_cuotas.json inválido; no se usa", "error", errDec)
+		} else {
+			svcPOS.FijarRecargosCuotas(t)
+		}
+	} else if !errors.Is(errLeer, fs.ErrNotExist) {
+		return configuracion.Seccion{}, fmt.Errorf("leer recargos_cuotas.json: %w", errLeer)
+	}
+	return configuracion.Seccion{
+		Nombre:     "recargos_cuotas",
+		Archivo:    "recargos_cuotas.json",
+		PorDefecto: porDefecto,
+		Validar: func(_, nuevo []byte) ([]byte, error) {
+			t, err := decodificarRecargosCuotas(nuevo)
+			if err != nil {
+				return nil, err
+			}
+			return serializarRecargosCuotas(t)
+		},
+		Aplicar: func(b []byte) error {
+			t, err := decodificarRecargosCuotas(b)
+			if err != nil {
+				return err
+			}
+			svcPOS.FijarRecargosCuotas(t)
+			return nil
+		},
+	}, err
+}
+
+// conLoAnterior completa las claves que el pedido no manda con las que ya estaban (la pantalla edita solo el
+// intervalo y no tiene que volver el margen de aviso a sus valores por defecto). Ante un JSON raro devuelve nuevo.
+func conLoAnterior(anterior, nuevo []byte) []byte {
+	var a, n map[string]json.RawMessage
+	if json.Unmarshal(anterior, &a) != nil || json.Unmarshal(nuevo, &n) != nil || n == nil {
+		return nuevo
+	}
+	for k, v := range a {
+		if _, ok := n[k]; !ok && (k == "monto_cercano_pb" || k == "monto_cercano_centavos") {
+			n[k] = v
+		}
+	}
+	b, err := json.Marshal(n)
+	if err != nil {
+		return nuevo
+	}
+	return b
 }

@@ -12,9 +12,12 @@ import (
 	"strings"
 
 	"pos/backend/internal/backups"
+	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
+	"pos/backend/internal/backups/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -80,7 +83,7 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 		return err
 	}
 
-	fraseSec, err := lector.LeerPIN(ctx, "Frase del Dueño para respaldar antes de actualizar:")
+	fraseSec, err := lector.LeerPIN(ctx, "Frase del Dueño (contraseña de las copias) para respaldar antes de actualizar:")
 	if err != nil {
 		return err
 	}
@@ -171,6 +174,12 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 	}, ini.clave, registro.Secreto(fraseBytes), 0)
 	if err != nil {
 		return err
+	}
+	// Antes de cerrar la base se anota la copia; si no se puede, la actualización sigue: el archivo ya está.
+	anotador := servicio.Anotador{Base: ini.base, Repo: backupssqlite.NuevoRepositorio(), Reloj: reloj.Sistema{}, Auditoria: ini.auditoria}
+	if err := anotador.AnotarActualizacion(ctx, rutaBackup, servicio.Autoria{
+		UsuarioID: ini.dueno.ID, AutorizadoPor: aut.AutorizadoPor, DispositivoID: dispID}); err != nil {
+		logger.Warn("actualización: no se pudo anotar la copia previa", "err", err)
 	}
 
 	baseAbierta = false

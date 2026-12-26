@@ -75,13 +75,13 @@ describe('textos', () => {
 })
 
 // T-DIS-04 F4: «Hoy» de las píldoras es el día de Buenos Aires, no el de la máquina.
-describe('hoyLocal y PildorasPeriodo', () => {
+describe('hoyLocal y SelectorPeriodo', () => {
   it('hoyLocal es fechaEnAR del instante (inyectable)', () => {
     expect(hoyLocal(new Date('2026-12-15T02:30:00Z'))).toBe('2026-12-14')
     expect(hoyLocal(new Date('2026-12-15T03:00:00Z'))).toBe('2026-12-15')
   })
-  it('PildorasPeriodo toma hoy de hoyLocal y no arma fechas con new Date() local', () => {
-    const fuente = readFileSync(new URL('../components/marco/PildorasPeriodo.svelte', import.meta.url), 'utf8')
+  it('SelectorPeriodo toma hoy de hoyLocal y no arma fechas con new Date() local', () => {
+    const fuente = readFileSync(new URL('../components/control/SelectorPeriodo.svelte', import.meta.url), 'utf8')
     expect(fuente).toMatch(/hoy = hoyLocal\(\)/)
     expect(fuente).not.toMatch(/new Date\(|getDate\(|toISOString\(/)
   })

@@ -44,12 +44,42 @@ type Publicacion struct {
 	DescuentoPB          dinero.PuntosBasicos
 	PrecioNormalCentavos dinero.Centavos
 	PrecioOfertaCentavos dinero.Centavos
-	VigenciaDesde        time.Time
-	VigenciaHasta        time.Time
-	VigenciaTexto        string
-	PublicadaEn          *time.Time
-	Items                []ItemPublicacion
-	TextoPropuesto       string
+	// Los 100 g de una oferta por kilo de fiambrería (propuesta 0130); 0 en las demás.
+	Precio100Centavos, Normal100Centavos dinero.Centavos
+	VigenciaDesde                        time.Time
+	VigenciaHasta                        time.Time
+	DiasSemana                           uint8 // 0 = todos los días
+	VigenciaTexto                        string
+	PublicadaEn                          *time.Time
+	Items                                []ItemPublicacion
+	TextoPropuesto                       string
+}
+
+// ConDatosLocal da el nombre y la dirección del comercio del mensaje (comercio.json; se lee en cada pedido).
+func (s *Servicio) ConDatosLocal(f func() (nombre, direccion string)) *Servicio {
+	s.datosLocal = f
+	return s
+}
+
+func (s *Servicio) mensaje(ps ...Publicacion) string {
+	var nombre, direccion string
+	if s.datosLocal != nil {
+		nombre, direccion = s.datosLocal()
+	}
+	rs := make([]dominio.RenglonMensaje, len(ps))
+	for i, p := range ps {
+		r := dominio.RenglonMensaje{Nombre: p.Titulo, Varios: len(p.Items) != 1,
+			PrecioCentavos: p.PrecioOfertaCentavos, Precio100Centavos: p.Precio100Centavos, Hasta: p.VigenciaHasta, Dias: p.DiasSemana}
+		if len(p.Items) == 1 {
+			r.Nombre = p.Items[0].Nombre
+			r.PorKilo = p.Tipo == dominio.TipoPrecio && p.Items[0].TipoProducto == dominio.TipoProductoPesable
+		}
+		if p.Tipo == dominio.TipoCantidad {
+			r.Lote = p.CantidadMinima
+		}
+		rs[i] = r
+	}
+	return dominio.TextoMensaje(rs, nombre, direccion, reloj.ZonaAR())
 }
 
 // Publicada es el resultado de marcar una oferta como publicada.
@@ -103,10 +133,22 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 		}
 		out = Publicacion{OfertaID: id, Titulo: o.Titulo, Tipo: o.Tipo, Estado: o.Estado, Vigente: o.Vigente,
 			PrecioCentavos: o.PrecioCentavos, CantidadMinima: o.CantidadMinima, DescuentoCentavos: o.DescuentoCentavos,
-			DescuentoPB: o.DescuentoPB, VigenciaDesde: o.VigenciaDesde, VigenciaHasta: o.VigenciaHasta,
+			DescuentoPB: o.DescuentoPB, VigenciaDesde: o.VigenciaDesde, VigenciaHasta: o.VigenciaHasta, DiasSemana: o.DiasSemana,
 			PrecioNormalCentavos: o.Evaluacion.PrecioNormalCentavos, PrecioOfertaCentavos: o.Evaluacion.PrecioOfertaCentavos,
-			VigenciaTexto: dominio.TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, loc), PublicadaEn: publicada,
-			Items: items, TextoPropuesto: dominio.TextoPropuesto(o.Oferta, loc)}
+			VigenciaTexto: dominio.TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, o.DiasSemana, loc), PublicadaEn: publicada,
+			Items: items}
+		if o.DestacaCien() {
+			oferta, err := dinero.PrecioPorMedida(out.PrecioOfertaCentavos, 1000)
+			if err != nil {
+				return err
+			}
+			normal, err := dinero.PrecioPorMedida(out.PrecioNormalCentavos, 1000)
+			if err != nil {
+				return err
+			}
+			out.Precio100Centavos, out.Normal100Centavos = oferta.PorCien, normal.PorCien
+		}
+		out.TextoPropuesto = s.mensaje(out)
 		return nil
 	})
 	return out, err

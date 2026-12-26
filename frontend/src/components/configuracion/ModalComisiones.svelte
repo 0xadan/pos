@@ -1,10 +1,9 @@
 <script lang="ts">
-  // Comisiones de una cuenta de cobro (RN-26, RN-21; dibujos Comisiones, ComisionesHistorial, ComisionesVacia,
-  // ComisionesTarjeta, ComisionesError, ComisionesErrorFecha, ComisionesPin; T-PC5-06 tanda 2). Modal de 960×660:
-  // a la izquierda «Vigentes | Historial», a la derecha la tarjeta «Nueva comisión». El porcentaje se convierte
+  // Comisiones de una cuenta de cobro (RN-26, RN-21; T-PC5-06 tanda 2). Se abre desde la ficha de la cuenta («Ver
+  // todas»). A la izquierda «Vigentes | Historial», a la derecha la tarjeta «Nueva comisión». El porcentaje se convierte
   // a puntos básicos sobre el texto (lib/comisiones, sin float). Guardar pide el PIN del Dueño en el mismo POST
-  // (el backend valida y audita). Una ráfaga del lector nunca llega al POST: la deshace lectorDom y suena el error.
-  import Candado from './Candado.svelte'
+  // (el backend valida y audita). Arriba, lo que cobra Mercado Pago si es distinto de lo cargado: «Usar desde hoy» carga
+  // el promedio por el mismo camino (propuesta 0132, ADR 0127). Una ráfaga del lector nunca llega al POST: la deshace lectorDom y suena el error.
   import { onMount, tick, untrack } from 'svelte'
   import { ErrorApi } from '../../lib/api'
   import {
@@ -20,22 +19,23 @@
     ordenarHistorial,
     ordenarVigentes,
     parsearComision,
+    textoInformada,
     textoMedio,
     textoPb,
     type CampoError,
   } from '../../lib/comisiones'
-  import type { ClienteComisiones, Comision, ComisionesCuenta, MedioComision } from '../../lib/comisionesApi'
+  import type { ClienteComisiones, Comision, ComisionesCuenta, ComisionInformada, DatosComisionNueva, MedioComision } from '../../lib/comisionesApi'
   import type { CuentaCobro } from '../../lib/cuentasApi'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import Chips from '../gestion/Chips.svelte'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import Segmentado from '../marco/Segmentado.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
+  import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
-  import { BOTON_PIE, recuperarFoco, teclaModal } from './foco'
-  import Resultado from './Resultado.svelte'
+  import { recuperarFoco } from './foco'
 
   let {
     cuenta,
@@ -56,27 +56,40 @@
     { id: 'vigentes', nombre: 'Vigentes' },
     { id: 'historial', nombre: 'Historial' },
   ] as const
+  const OPCIONES_MEDIO = MEDIOS.map((m) => ({ id: m.id, nombre: m.texto }))
 
   let dialogo: HTMLDivElement | undefined = $state()
   let vista = $state<Vista>('vigentes')
   let carga = $state<'cargando' | 'ok' | 'error'>('cargando')
-  let datos = $state.raw<ComisionesCuenta>({ vigentes: [], historial: [] })
+  let datos = $state.raw<ComisionesCuenta>({ vigentes: [], historial: [], informadas: [] })
   let medio = $state<MedioComision>(untrack(() => medioInicial(cuenta)))
   let cuotasTxt = $state('')
   let valorTxt = $state('')
   let desde = $state('')
-  let desdeConFoco = $state(false)
   let enviando = $state(false)
   let errores = $state<Partial<Record<CampoError, string>>>({})
   let hecho = $state('')
+  // El rechazo de «Usar desde hoy» va arriba, al lado del botón: los campos son de «Nueva comisión».
+  let errorInformada = $state('')
 
   const vigentes = $derived(ordenarVigentes(datos.vigentes))
   const historial = $derived(ordenarHistorial(datos.historial))
+  // Con más de dos avisos la ventana crece, así entran enteros sin achicar el formulario.
+  const distintas = $derived(datos.informadas.filter((i) => i.avisar))
   // Sin la lista cargada no se guarda: tras un error incierto, recién con el GET ok se sabe si la fila ya está (RN-26).
   const puedeGuardar = $derived(valorTxt.trim() !== '' && !enviando && carga === 'ok')
 
-  const COL_VIGENTES = 'grid-cols-[1fr_6.875em_8.125em]'
-  const COL_HISTORIAL = 'grid-cols-[1fr_5.625em_6.875em_6.5em]'
+  const COL_VIGENTES: ColumnaTabla[] = [
+    { id: 'medio', titulo: 'Medio' },
+    { id: 'comision', titulo: 'Comisión', ancho: 90, derecha: true },
+    { id: 'desde', titulo: 'Desde', ancho: 100, derecha: true },
+  ]
+  const COL_HISTORIAL: ColumnaTabla[] = [
+    { id: 'medio', titulo: 'Medio' },
+    { id: 'comision', titulo: 'Comisión', ancho: 76, derecha: true },
+    { id: 'desde', titulo: 'Rige desde', ancho: 90, derecha: true },
+    { id: 'cargada', titulo: 'Cargada', ancho: 90, derecha: true },
+  ]
 
   async function pedir(): Promise<boolean> {
     try {
@@ -89,7 +102,7 @@
   }
 
   // Alta con resultado incierto (red o 5xx sin poder mirar la lista): al cargar la lista se resuelve.
-  let incierta: { idsAntes: Set<number>; nuevo: { medio: MedioComision; cuotas: number | null; comisionPb: number } } | null = null
+  let incierta: { idsAntes: Set<number>; nuevo: DatosComisionNueva; deInformada: boolean } | null = null
 
   async function cargar(): Promise<void> {
     carga = 'cargando'
@@ -98,26 +111,25 @@
       return
     }
     if (incierta) {
-      const ya = filaGuardadaDe(incierta.idsAntes, datos, incierta.nuevo)
+      const { idsAntes, nuevo, deInformada } = incierta
+      const ya = filaGuardadaDe(idsAntes, datos, nuevo)
       incierta = null
       if (ya) {
+        errorInformada = ''
         errores = {}
-        await quedoGuardada(ya.id, true)
+        await quedoGuardada(ya.id, deInformada, true)
       }
     }
   }
 
-  onMount(() => {
-    void cargar()
-    dialogo?.querySelector<HTMLElement>('#comision-valor')?.focus()
-  })
+  onMount(() => void cargar())
 
   function elegirMedio(m: MedioComision): void {
     medio = m
     errores = { ...errores, medio: undefined, cuotas: undefined }
   }
 
-  function alCuotas(ev: Event & { currentTarget: HTMLInputElement }): void {
+  function alCuotas(ev: Event & { currentTarget: EventTarget & HTMLInputElement }): void {
     const v = ev.currentTarget.value.trim()
     if (/^\d{0,2}$/.test(v)) {
       cuotasTxt = v
@@ -143,10 +155,13 @@
   // 400, 403, 404 y 409: el backend rechazó el alta sin guardar nada; reintentar no duplica.
   const RECHAZO_SEGURO = new Set([400, 403, 404, 409])
 
-  async function quedoGuardada(idNuevo: number, yaListada = false): Promise<void> {
-    cuotasTxt = ''
-    valorTxt = ''
-    desde = ''
+  // `deInformada`: vino de «Usar desde hoy»; lo que haya escrito en «Nueva comisión» queda.
+  async function quedoGuardada(idNuevo: number, deInformada: boolean, yaListada = false): Promise<void> {
+    if (!deInformada) {
+      cuotasTxt = ''
+      valorTxt = ''
+      desde = ''
+    }
     hecho = 'Comisión guardada.'
     if (!yaListada && !(await pedir())) {
       carga = 'error'
@@ -160,13 +175,26 @@
     ev.preventDefault()
     if (!puedeGuardar) return
     hecho = ''
+    errorInformada = ''
     errores = {}
     const c = parsearComision(valorTxt)
     if (c.tipo === 'vacio') return
     if (c.tipo === 'error') return ponerError('comision', c.mensaje)
     const q = cuotasParaEnviar(medio, cuotasTxt)
     if (q.tipo === 'error') return ponerError('cuotas', q.mensaje)
-    const nuevo = { medio, cuotas: q.cuotas, comisionPb: c.pb, vigenteDesde: desde === '' ? null : desde }
+    await cargarNueva({ medio, cuotas: q.cuotas, comisionPb: c.pb, vigenteDesde: desde === '' ? null : desde }, false)
+  }
+
+  async function usarInformada(i: ComisionInformada): Promise<void> {
+    if (enviando || carga !== 'ok') return
+    hecho = ''
+    errorInformada = ''
+    errores = {}
+    await cargarNueva({ medio: i.medio, cuotas: i.cuotas, comisionPb: i.promedioPb, vigenteDesde: null }, true)
+  }
+
+  async function cargarNueva(nuevo: DatosComisionNueva, deInformada: boolean): Promise<void> {
+    const mostrarError = (mensaje: string): void => (deInformada ? void (errorInformada = mensaje) : ponerError(campoDeError(mensaje), mensaje))
     const idsAntes = new Set([...datos.vigentes, ...datos.historial].map((f) => f.id))
     let idNuevo = 0
     enviando = true
@@ -178,21 +206,21 @@
         motivoPin(cuenta.nombre, nuevo.medio, nuevo.cuotas, nuevo.comisionPb, nuevo.vigenteDesde),
       )
       if (!guardada) return
-      await quedoGuardada(idNuevo)
+      await quedoGuardada(idNuevo, deInformada)
     } catch (e) {
       const mensaje = mensajeDe(e)
-      if (e instanceof ErrorApi && RECHAZO_SEGURO.has(e.estado)) ponerError(campoDeError(mensaje), mensaje)
+      if (e instanceof ErrorApi && RECHAZO_SEGURO.has(e.estado)) mostrarError(mensaje)
       else {
         // Red o 5xx: la fila puede haberse guardado. Se mira la lista antes de dejar reintentar; si no se puede
         // mirar, el guardado queda apagado hasta que «Reintentar» la cargue (nunca un POST a ciegas).
         if (!(await pedir())) {
           carga = 'error'
-          incierta = { idsAntes, nuevo }
-          ponerError('general', mensaje)
+          incierta = { idsAntes, nuevo, deInformada }
+          mostrarError(mensaje)
         } else {
           const ya = filaGuardadaDe(idsAntes, datos, nuevo)
-          if (ya) await quedoGuardada(ya.id, true)
-          else ponerError(campoDeError(mensaje), mensaje)
+          if (ya) await quedoGuardada(ya.id, deInformada, true)
+          else mostrarError(mensaje)
         }
       }
     } finally {
@@ -202,154 +230,85 @@
     }
   }
 
-  const describe = (campo: CampoError, id: string): string | undefined => (errores[campo] ? id : undefined)
 </script>
 
-{#snippet error(campo: CampoError, id: string)}
-  {#if errores[campo]}
-    <p {id} class="m-0 mt-[0.4286em] text-[0.875em] font-semibold text-error" role="alert" data-testid="comision-{campo}-error">✕ {errores[campo]}</p>
-  {/if}
+{#snippet celda(f: Comision, c: ColumnaTabla)}
+  {#if c.id === 'medio'}{textoMedio(f.medio, f.cuotas)}
+  {:else if c.id === 'comision'}<b>{textoPb(f.comisionPb)}</b>
+  {:else if c.id === 'desde'}{fechaCorta(f.vigenteDesde)}
+  {:else}<span class="text-tinta-suave">{fechaHoraCorta(f.createdAt)}</span>{/if}
 {/snippet}
 
-<MarcoModal
-  titulo="Comisiones · {cuenta.nombre}"
-  onCerrar={() => (enviando ? undefined : onCerrar())}
-  bind:dialogo
-  tamano="h-[41.25em] max-w-[60em]"
-  ariaCerrar="Cerrar"
-  cerrarDeshabilitado={enviando}
-  testid="comisiones"
-  claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
-  onkeydown={(ev) => teclaModal(ev, dialogo, onCerrar, enviando)}
->
-  <Resultado estado={hecho} error={aviso} />
-  <form id="form-comisiones" class="flex min-h-0 flex-1 items-stretch gap-[1em]" onsubmit={guardar}>
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.875em]">
-      <Segmentado opciones={VISTAS} elegido={vista} onElegir={(v) => (vista = v)} etiqueta="Qué comisiones ver" testid="comisiones-vista" />
-      {#if carga === 'error'}
-        <AvisoGestion tono="error" texto="No se pudieron cargar las comisiones." testid="comisiones-carga-error">
-          {#snippet accion()}
-            <button type="button" class="boton-fila" onclick={() => void cargar()}>Reintentar</button>
+{#snippet vacio()}<EstadoVacio titulo="Todavía no hay comisiones." />{/snippet}
+
+<Ventana titulo="Comisiones · {cuenta.nombre}" tamano="max-w-200 {distintas.length > 2 ? 'h-172' : 'h-140'}" cerrarDeshabilitado={enviando} testid="comisiones" onCerrar={onCerrar} bind:dialogo>
+  {#if hecho}<Aviso tipo="listo" titulo={hecho} />{/if}
+  {#if errorInformada}<Aviso tipo="error" titulo={errorInformada} rol="alert" testid="comisiones-informada-error" />{/if}
+  {#if aviso}<Aviso tipo="error" titulo={aviso} rol="alert" />{/if}
+  {#if distintas.length > 0}
+    <div class="flex max-h-72 shrink-0 flex-col gap-2 overflow-y-auto" data-testid="comisiones-distintas">
+      {#each distintas as i (`${i.medio}-${i.cuotas ?? 1}`)}
+        {@const t = textoInformada(i)}
+        <Aviso tipo="atencion" testid="comision-distinta">
+          <b class="block">{t.titulo}</b>
+          <span class="block text-tinta-suave">{t.detalle}</span>
+          {#snippet acciones()}
+            <Boton
+              tamano="chico"
+              class="shrink-0"
+              disabled={enviando || carga !== 'ok'}
+              data-testid="comision-usar-{i.medio}-{i.cuotas ?? 1}"
+              aria-label="Usar desde hoy {textoPb(i.promedioPb)} para {textoMedio(i.medio, i.cuotas)} · PIN"
+              onclick={() => void usarInformada(i)}>Usar desde hoy</Boton
+            >
           {/snippet}
-        </AvisoGestion>
+        </Aviso>
+      {/each}
+    </div>
+  {/if}
+  <form id="form-comisiones" class="flex min-h-0 flex-1 items-stretch gap-3" onsubmit={guardar}>
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
+      <FilaBotones opciones={VISTAS} elegido={vista} onElegir={(v) => (vista = v)} etiqueta="Qué comisiones ver" testid="comisiones-vista" />
+      {#if carga === 'error'}
+        <Aviso tipo="error" titulo="No se pudieron cargar las comisiones." rol="alert" testid="comisiones-carga-error" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
       {:else if vista === 'vigentes'}
-        <TablaGestion
-          columnas={COL_VIGENTES}
-          compacta
-          separacion="gap-[0.75em]"
-          encabezados={[{ texto: 'Medio' }, { texto: 'Comisión', alinear: 'derecha' }, { texto: 'Desde', alinear: 'derecha' }]}
-          etiqueta="Comisiones vigentes"
-          testid="comisiones-vigentes"
-          vacia={carga === 'ok' && vigentes.length === 0}
-        >
-          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." icono="rayas" vertical />{/snippet}
-          {#each vigentes as f, i (`${i}-${f.id}`)}
-            <FilaGestion columnas={COL_VIGENTES} compacta testid="comision-fila">
-              <span role="cell" class="celda-gestion font-semibold">{textoMedio(f.medio, f.cuotas)}</span>
-              <span role="cell" class="celda-gestion text-right font-bold tabular-nums">{textoPb(f.comisionPb)}</span>
-              <span role="cell" class="celda-gestion text-right tabular-nums">{fechaCorta(f.vigenteDesde)}</span>
-            </FilaGestion>
-          {/each}
-        </TablaGestion>
+        <Tabla columnas={COL_VIGENTES} filas={vigentes} clave={(f) => f.id} {celda} etiqueta="Comisiones vigentes" testid="comisiones-vigentes" testidFila={() => 'comision-fila'} vacio={carga === 'ok' ? vacio : undefined} />
       {:else}
-        <TablaGestion
-          columnas={COL_HISTORIAL}
-          compacta
-          separacion="gap-[0.75em]"
-          encabezados={[{ texto: 'Medio' }, { texto: 'Comisión', alinear: 'derecha' }, { texto: 'Rige desde', alinear: 'derecha' }, { texto: 'Cargada', alinear: 'derecha' }]}
-          etiqueta="Historial de comisiones"
-          testid="comisiones-historial"
-          vacia={carga === 'ok' && historial.length === 0}
-        >
-          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." icono="rayas" vertical />{/snippet}
-          {#each historial as f, i (`${i}-${f.id}`)}
-            <FilaGestion columnas={COL_HISTORIAL} compacta testid="comision-fila">
-              <span role="cell" class="celda-gestion font-semibold">{textoMedio(f.medio, f.cuotas)}</span>
-              <span role="cell" class="celda-gestion text-right font-bold tabular-nums">{textoPb(f.comisionPb)}</span>
-              <span role="cell" class="celda-gestion text-right tabular-nums">{fechaCorta(f.vigenteDesde)}</span>
-              <span role="cell" class="celda-gestion text-right tabular-nums text-tinta-2">{fechaHoraCorta(f.createdAt)}</span>
-            </FilaGestion>
-          {/each}
-        </TablaGestion>
+        <Tabla columnas={COL_HISTORIAL} filas={historial} clave={(f) => f.id} {celda} etiqueta="Historial de comisiones" testid="comisiones-historial" testidFila={() => 'comision-fila'} vacio={carga === 'ok' ? vacio : undefined} />
       {/if}
     </div>
 
-    <div class="flex flex-col">
-      <div class="flex w-[21.25em] flex-none flex-col gap-[0.875em] rounded-[0.75em] border border-borde bg-suave p-[1em]">
-        <div class="text-[1.125em] font-bold">Nueva comisión</div>
-        <div>
-          <span class="etiqueta-campo" id="comision-medio-etiqueta">Medio</span>
-          <Chips opciones={MEDIOS} elegido={medio} onElegir={elegirMedio} etiqueta="Medio" testid="comision-medio" />
-          {@render error('medio', 'comision-medio-error')}
-        </div>
-        <div class="grid gap-[0.875em] {medio === 'TARJETA' ? 'grid-cols-2' : ''}">
-        {#if medio === 'TARJETA'}
-          <div class="min-w-0">
-            <label class="etiqueta-campo" for="comision-cuotas">Cuotas</label>
-            <input
-              id="comision-cuotas"
-              class="campo-gestion h-[3.2941em] tabular-nums"
-              inputmode="numeric"
-              autocomplete="off"
-              placeholder="1 pago"
-              value={cuotasTxt}
-              aria-invalid={errores.cuotas ? 'true' : undefined}
-              aria-describedby={describe('cuotas', 'comision-cuotas-error')}
-              oninput={alCuotas}
-              data-testid="comision-cuotas"
-            />
-            {@render error('cuotas', 'comision-cuotas-error')}
-          </div>
-        {/if}
-        <div class="min-w-0">
-          <label class="etiqueta-campo" for="comision-valor">Comisión</label>
-          <div class="relative">
-            <input
-              id="comision-valor"
-              class="campo-gestion h-[3.2941em] pr-[2.5em] tabular-nums"
-              inputmode="decimal"
-              autocomplete="off"
-              value={valorTxt}
-              aria-invalid={errores.comision ? 'true' : undefined}
-              aria-describedby={describe('comision', 'comision-comision-error')}
-              oninput={alValor}
-              data-testid="comision-valor"
-            />
-            <span class="pointer-events-none absolute top-1/2 right-[0.9412em] -translate-y-1/2 text-tinta-2" aria-hidden="true">%</span>
-          </div>
-          {@render error('comision', 'comision-comision-error')}
-        </div>
-        </div>
-        <div>
-          <label class="etiqueta-campo" for="comision-desde">Rige desde</label>
-          <div class="relative">
-            <input
-              id="comision-desde"
-              type="date"
-              class="campo-gestion h-[3.2941em] tabular-nums"
-              min="2000-01-01"
-              max="2099-12-31"
-              bind:value={desde}
-              onfocus={() => (desdeConFoco = true)}
-              onblur={() => (desdeConFoco = false)}
-              oninput={() => (errores = { ...errores, fecha: undefined, general: undefined })}
-              aria-invalid={errores.fecha ? 'true' : undefined}
-              aria-describedby={describe('fecha', 'comision-fecha-error')}
-              data-testid="comision-desde"
-            />
-            {#if desde === '' && !desdeConFoco}
-              <span class="pointer-events-none absolute inset-y-[0.125em] left-[0.125em] flex w-[calc(100%-3.5em)] items-center rounded-[0.5em] bg-superficie px-[0.8235em] text-tinta-3" data-testid="comision-desde-hoy">Hoy</span>
-            {/if}
-          </div>
-          {@render error('fecha', 'comision-fecha-error')}
-        </div>
+    <div class="flex w-80 shrink-0 flex-col gap-2.5 overflow-y-auto rounded-bloque border border-linea bg-fondo p-3">
+      <h3 class="m-0 text-texto font-extrabold">Nueva comisión</h3>
+      <div class="flex flex-col gap-1">
+        <span class="text-minimo font-semibold text-tinta-suave">Medio</span>
+        <FilaBotones opciones={OPCIONES_MEDIO} elegido={medio} onElegir={elegirMedio} etiqueta="Medio" variante="pildoras" testid="comision-medio" />
+        {#if errores.medio}<p class="m-0 text-minimo font-semibold text-error" role="alert" data-testid="comision-medio-error">{errores.medio}</p>{/if}
       </div>
-      {#if errores.general}
-        <p class="m-0 mt-[0.75em] text-[0.875em] font-semibold text-error" role="alert" data-testid="comisiones-error">✕ {errores.general}</p>
+      {#if medio === 'TARJETA'}
+        <Campo rotulo="Cuotas" id="comision-cuotas" inputmode="numeric" placeholder="1 pago" value={cuotasTxt} oninput={alCuotas} error={errores.cuotas} data-testid="comision-cuotas" />
       {/if}
+      <Campo rotulo="Comisión" id="comision-valor" unidad="%" inputmode="decimal" data-foco-inicial value={valorTxt} oninput={alValor} error={errores.comision} data-testid="comision-valor" />
+      <Campo
+        rotulo="Rige desde"
+        id="comision-desde"
+        type="date"
+        min="2000-01-01"
+        max="2099-12-31"
+        bind:value={desde}
+        ayuda={desde === '' ? 'Sin fecha: rige desde hoy.' : undefined}
+        oninput={(ev) => {
+          desde = ev.currentTarget.value
+          errores = { ...errores, fecha: undefined, general: undefined }
+        }}
+        error={errores.fecha}
+        data-testid="comision-desde"
+      />
+      {#if errores.general}<p class="m-0 text-minimo font-semibold text-error" role="alert" data-testid="comisiones-error">{errores.general}</p>{/if}
     </div>
   </form>
   {#snippet pie()}
-    <button type="submit" form="form-comisiones" class={BOTON_PIE} disabled={!puedeGuardar} data-testid="comisiones-guardar" aria-label="Guardar comisión · PIN"><Candado />Guardar comisión</button>
+    <Boton onclick={onCerrar} disabled={enviando}>Volver</Boton>
+    <Boton type="submit" form="form-comisiones" variante="principal" icono="listo" disabled={!puedeGuardar} data-testid="comisiones-guardar" aria-label="Guardar comisión · PIN">Guardar comisión</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

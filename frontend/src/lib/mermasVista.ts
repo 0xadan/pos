@@ -2,31 +2,25 @@
 // Los importes vienen del backend en centavos enteros y solo se les da formato con lib/dinero; las cantidades, en
 // milésimas (por unidad: unidades × 1000; pesables: gramos). Sin sonido propio: el error de lectura lo suena la caja.
 import { ErrorApi } from './api'
-import { entradaGramosDesdeTexto, formatearGramosEntrada } from './atajosValores'
 import type { FilaBusqueda } from './busqueda'
-import { formatearKg, formatearPantalla, parsearGramosEnteros } from './dinero'
+import { formatearKg, formatearPantalla } from './dinero'
 import { fechaHoraCorta } from './clientesVista'
 import { periodoCompleto } from './fecha'
 import { rangoInvertido } from './rangoFechas'
 import type { BajaMerma, MermaProducto, ResumenMermas, TipoMerma } from './mermasApi'
 import { pasoBarra } from './barras'
-import type { TeclaNumerica } from './tecladoNumerico'
+import { milesimasDeTexto } from './reposicionVista'
 
 export type VistaMermas = 'bajas' | 'producto'
 
 export const VISTAS_MERMAS: ReadonlyArray<{ id: VistaMermas; nombre: string }> = [
-  { id: 'bajas', nombre: 'Bajas' },
+  { id: 'bajas', nombre: 'Cada baja' },
   { id: 'producto', nombre: 'Por producto' },
-]
-
-export const TIPOS_BAJA: ReadonlyArray<{ id: TipoMerma; nombre: string }> = [
-  { id: 'MERMA', nombre: 'Merma' },
-  { id: 'CONSUMO_INTERNO', nombre: 'Consumo interno' },
 ]
 
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_MERMAS = 'No se pudo cargar el listado.'
-export const MENSAJE_VACIO_MERMAS = 'Sin bajas en el período.'
+export const MENSAJE_VACIO_MERMAS = 'No se dio de baja mercadería en este período.'
 export const MENSAJE_BAJA_REGISTRADA = '✓ Baja registrada'
 export const MENSAJE_BAJA_FALLIDA = 'No se pudo dar de baja.'
 export const MENSAJE_MOTIVO_VACIO = 'Escribí el motivo.'
@@ -43,27 +37,28 @@ export function textoTipo(t: TipoMerma): string {
 
 /** «3» por unidad (la API manda unidades × 1000); «0,350 kg» en pesables. */
 export function textoCantidad(cantidadMilesimas: number, pesable: boolean): string {
-  if (pesable || cantidadMilesimas % 1000 !== 0) return formatearKg(cantidadMilesimas)
-  return String(cantidadMilesimas / 1000)
+  // Como en la lámina, sin ceros de más: «3,2 kg», «2 kg».
+  if (pesable || cantidadMilesimas % 1000 !== 0) return formatearKg(cantidadMilesimas).replace(/,?0+ kg$/, ' kg')
+  return `${cantidadMilesimas / 1000} u.`
 }
 
 export interface TarjetaMermas {
-  id: 'total' | 'merma' | 'consumo'
+  id: 'total' | 'consumo'
   rotulo: string
   importe: string
-  /** Solo el total: la insignia neutra «Costo estimado» (RN-17). */
+  /** Solo el total: «Costo estimado» (RN-17). */
   estimado: boolean
 }
 
-/** Las tres tarjetas; «—» mientras carga, con error o sin período válido (`r` nulo). */
-export function tarjetasMermas(r: ResumenMermas | null): TarjetaMermas[] {
-  // Lienzo 00f4 (ProdMermas): las tres tarjetas van en pesos enteros, redondeados al peso (mitad lejos de cero); el detalle sigue con centavos.
-  const aPesos = (c: number): number => Math.sign(c) * Math.floor((Math.abs(c) + 50) / 100) * 100
-  const imp = (c: number | undefined) => (r ? formatearPantalla(aPesos(c ?? 0)) : SIN_DATO)
+/** Las dos tarjetas; «—» mientras carga, con error o sin período válido (`r` nulo). `mes`: nombre si el período es un mes. */
+export function tarjetasMermas(r: ResumenMermas | null, mes: string | null = null): TarjetaMermas[] {
+  // Sin importes (Cajero) no hay tarjetas.
+  if (r && r.costoTotalCentavos === null) return []
+  const imp = (c: number | null | undefined) => (r ? formatearPantalla(c ?? 0) : SIN_DATO)
+  const rotulo = mes === null ? 'Perdido en el período, al costo' : `Perdido en ${mes}, al costo`
   return [
-    { id: 'total', rotulo: 'Costo total', importe: imp(r?.costoTotalCentavos), estimado: r?.costoEstimado === true },
-    { id: 'merma', rotulo: 'Mermas', importe: imp(r?.costoMermaCentavos), estimado: false },
-    { id: 'consumo', rotulo: 'Consumo interno', importe: imp(r?.costoConsumoCentavos), estimado: false },
+    { id: 'total', rotulo, importe: imp(r?.costoTotalCentavos), estimado: r?.costoEstimado === true },
+    { id: 'consumo', rotulo: 'De eso, uso del local', importe: imp(r?.costoConsumoCentavos), estimado: false },
   ]
 }
 
@@ -87,8 +82,8 @@ function textoNoVacio(s: string): string {
   return s.trim() === '' ? SIN_DATO : s
 }
 
-function mayorCosto(costos: readonly number[]): number {
-  return costos.reduce((m, c) => (c > m ? c : m), 0)
+function mayorCosto(costos: readonly (number | null)[]): number {
+  return costos.reduce<number>((m, c) => (c !== null && c > m ? c : m), 0)
 }
 
 /** Filas de «Bajas» en el orden de la API (la más nueva primero); la de `destacadoId` va marcada. */
@@ -100,12 +95,12 @@ export function filasBajas(r: ResumenMermas, destacadoId: number | null = null):
     producto: b.producto,
     tipo: textoTipo(b.tipo),
     cantidad: textoCantidad(b.cantidadMilesimas, b.pesable),
-    costo: formatearPantalla(b.costoCentavos),
+    costo: b.costoCentavos === null ? SIN_DATO : formatearPantalla(b.costoCentavos),
     estimado: !b.costoReal,
     motivo: textoNoVacio(b.motivo),
     usuario: textoNoVacio(b.usuario),
     destacado: destacadoId !== null && b.id === destacadoId,
-    paso: pasoBarra(b.costoCentavos, tope),
+    paso: pasoBarra(b.costoCentavos ?? 0, tope),
   }))
 }
 
@@ -126,8 +121,8 @@ export function filasPorProducto(r: ResumenMermas): FilaPorProducto[] {
     producto: p.producto,
     tipo: textoTipo(p.tipo),
     cantidad: textoCantidad(p.cantidadMilesimas, p.pesable),
-    costo: formatearPantalla(p.costoCentavos),
-    paso: pasoBarra(p.costoCentavos, tope),
+    costo: p.costoCentavos === null ? SIN_DATO : formatearPantalla(p.costoCentavos),
+    paso: pasoBarra(p.costoCentavos ?? 0, tope),
   }))
 }
 
@@ -197,6 +192,14 @@ export const MOTIVOS_RAPIDOS: ReadonlyArray<{ id: IdMotivo; nombre: string }> = 
   { id: 'otro', nombre: 'Otro' },
 ]
 
+/** Lo que aclara el círculo «Otro». */
+export const DETALLE_OTRO = 'se escribe el motivo'
+
+/** «Uso del local» es consumo interno (RF-51); los demás motivos, merma. */
+export function tipoDeMotivo(id: IdMotivo | null): TipoMerma {
+  return id === 'uso_local' ? 'CONSUMO_INTERNO' : 'MERMA'
+}
+
 /** Texto del motivo que viaja: el del chip, o lo escrito en «Otro». Vacío si no hay ninguno. */
 export function motivoElegido(id: IdMotivo | null, otro: string): string {
   if (id === null) return ''
@@ -206,41 +209,32 @@ export function motivoElegido(id: IdMotivo | null, otro: string): string {
 
 /** Dígitos de unidades que entran (999.999 unidades). */
 const MAX_DIGITOS_UNIDADES = 6
+const TOPE_MILESIMAS_PESABLE = 1_000_000
 
-/** Texto tecleado o pegado → entrada: solo dígitos, sin ceros a la izquierda; gramos hasta 1.000.000, unidades hasta 999.999. */
+/** Texto tecleado o pegado → entrada: unidades enteras (hasta 999.999) o kilos con coma y hasta tres decimales. */
 export function entradaCantidad(texto: string, pesable: boolean): string {
-  if (pesable) return entradaGramosDesdeTexto(texto)
-  let digitos = ''
-  for (const c of texto) if (c >= '0' && c <= '9') digitos += c
-  return digitos.replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITOS_UNIDADES)
+  // En los pesables el punto vale como coma (teclado numérico).
+  const limpio = (pesable ? texto.replace(/\./g, ',') : texto).replace(pesable ? /[^0-9,]/g : /[^0-9]/g, '')
+  const [entero, ...resto] = limpio.split(',')
+  const base = entero.replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITOS_UNIDADES)
+  if (!pesable || resto.length === 0) return base
+  return `${base === '' ? '0' : base},${resto.join('').slice(0, 3)}`
 }
 
-/** Lo que se ve en el campo: gramos con puntos de miles («1.250»), unidades tal cual. */
-export function formatearCantidadEntrada(entrada: string, pesable: boolean): string {
-  return pesable ? formatearGramosEntrada(entrada) : entradaCantidad(entrada, false)
+/** Las milésimas de una etiqueta de balanza como kilos del campo («0,350»). */
+export function kilosDeEtiqueta(milesimas: number): string {
+  return `${Math.floor(milesimas / 1000)},${String(milesimas % 1000).padStart(3, '0')}`
 }
 
-/** Tecla del teclado en pantalla (sin coma; «⌫» borra el último dígito). */
-export function aplicarTeclaCantidad(entrada: string, tecla: TeclaNumerica, pesable: boolean): string {
-  if (tecla === '⌫') return entradaCantidad(entrada.slice(0, -1), pesable)
-  return entradaCantidad(entrada + tecla, pesable)
-}
-
-/** Cantidad para la API (milésimas) o null si no sirve: gramos enteros ≥ 1 en pesables; unidades enteras ≥ 1 × 1000. */
+/** Cantidad para la API (milésimas) o null si no sirve: hasta 1.000 kg en pesables; unidades enteras ≥ 1 × 1000. */
 export function cantidadMilesimas(texto: string, pesable: boolean): number | null {
   const e = entradaCantidad(texto, pesable)
-  if (pesable) return parsearGramosEnteros(e)
-  if (!/^[1-9]\d*$/.test(e)) return null
-  return Number(e) * 1000
+  if (!pesable) return /^[1-9]\d*$/.test(e) ? Number(e) * 1000 : null
+  const mil = milesimasDeTexto(e.replace(/,$/, ''), 'PESABLE')
+  return mil === null || mil > TOPE_MILESIMAS_PESABLE ? null : mil
 }
 
-/** «Dar de baja», «Dar de baja 1 unidad», «Dar de baja 3 unidades», «Dar de baja 1,250 kg». */
-export function textoBotonBaja(milesimas: number | null, pesable: boolean): string {
-  if (milesimas === null) return 'Dar de baja'
-  if (pesable) return `Dar de baja ${formatearKg(milesimas)}`
-  const u = milesimas / 1000
-  return u === 1 ? 'Dar de baja 1 unidad' : `Dar de baja ${u} unidades`
-}
+export const TEXTO_BOTON_BAJA = 'Dar de baja'
 
 /**
  * El botón se enciende con producto, cantidad válida y un motivo elegido. «Otro» sin texto cuenta como elegido: al

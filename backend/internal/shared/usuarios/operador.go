@@ -116,6 +116,10 @@ func (s *Servicio) CambiarOperador(ctx context.Context, dispositivoID, usuarioID
 		if n, _ := r.RowsAffected(); n != 1 {
 			return errors.New("dispositivo inexistente")
 		}
+		if _, err := tx.ExecContext(ctx, "UPDATE usuario SET ultimo_ingreso = ? WHERE id = ?",
+			db.Fecha(s.reloj.Ahora()), usuarioID); err != nil {
+			return fmt.Errorf("anotar el ingreso: %w", err)
+		}
 		return nil
 	})
 	if err != nil {

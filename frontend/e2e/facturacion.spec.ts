@@ -104,12 +104,12 @@ test('facturación: C y el botón alternan la marca y el cobro mixto con C factu
   // Tecla C (modo Escaneo).
   await page.waitForTimeout(MS_HUMANO * 3) // pausa de persona: pegada a la lectura, la C sería parte de la ráfaga
   await page.keyboard.press('c')
-  await expect(marca).toHaveText(/Factura/)
+  await expect(marca).toHaveText(/factura/i)
   // Menú «Más» (lienzo 64be, ADR 0028): apaga y vuelve a encender.
   await alternarFacturaConMenu(page) // lienzo 64be: «Más › Factura en efectivo»
   await expect(marca).toHaveCount(0)
   await alternarFacturaConMenu(page) // lienzo 64be: «Más › Factura en efectivo»
-  await expect(marca).toHaveText(/Factura/)
+  await expect(marca).toHaveText(/factura/i)
 
   // Cobro mixto por la API (un solo CUIT apto: el CUIT de la factura va automático).
   const antes = comprobantes().length
@@ -174,7 +174,7 @@ test('facturación: Alt+W con QR Manual de $5.000 sobre cargos de $3.000 y $5.00
   const antes = comprobantes().length
 
   await page.keyboard.press('Alt+w')
-  const dialogo = page.getByRole('dialog', { name: 'Cobrar deuda' })
+  const dialogo = page.getByTestId('ventana-cobro-cc')
   await expect(dialogo).toBeVisible()
   await elegirClienteCC(dialogo, cliente.id)
   await elegirMedioCC(dialogo, 'QR')
@@ -210,14 +210,16 @@ test('facturación: con 2 CUIT aptos el selector aparece enfocado y pide elegir 
   await ticketDe(page, 150_000)
   await page.waitForTimeout(MS_HUMANO * 3) // pausa de persona: pegada a la lectura, la C sería parte de la ráfaga
   await page.keyboard.press('c')
-  await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/Factura/)
+  await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/factura/i)
   await page.getByRole('button', { name: /^Cobrar/ }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await elegirMedio(page, 'EFECTIVO')
   const selector = page.getByTestId('selector-cuit-factura')
   await expect(selector).toBeVisible()
   await expect(selector).toBeFocused()
-  await expect(selector.getByRole('radio')).toHaveCount(2)
+  // El negocio se elige en un paso de la misma ventana (lámina K-Negocio).
+  await selector.getByTestId('cuit-factura-cambiar').click()
+  await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(2)
 })
 
 // RN-04 CP-07 @PC-3 corrección C1 de PC-3: con un cliente asignado, marcar la factura (botón gráfico) no le saca el cliente
@@ -242,7 +244,7 @@ test('facturación: C1 de PC-3 — marcar la factura con cliente asignado conser
   await expect(panel).toBeVisible()
 
   await alternarFacturaConMenu(page) // lienzo 64be: «Más › Factura en efectivo»
-  await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/Factura/)
+  await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/factura/i)
   await expect(page.getByText(nombre).first()).toBeVisible()
   await expect(page.getByTestId('cliente-ticket')).toContainText(nombre) // lienzo 00f4: iniciales + nombre, sin «Cliente:»
 

@@ -2,10 +2,12 @@ package http
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -28,13 +30,19 @@ func salidaAvisos(l []dominio.Aviso) []avisoSalida {
 	return out
 }
 
-// avisosSalud: GET /api/salud/avisos (RF-75). Solo lectura; sin PIN.
+// avisosSalud: GET /api/salud/avisos (RF-75). Solo lectura; sin PIN. Al Cajero no le llegan la comisión distinta de la
+// cargada ni los lotes sin controlar, que son solo para el Dueño (ADR 0127, ADR 0130).
 func (m *manejador) avisosSalud(w http.ResponseWriter, r *http.Request) {
-	av, err := m.svc.Avisos(r.Context())
+	av, err := m.svc.AvisosPantalla(r.Context())
 	if err != nil {
 		m.logger.Error("contabilidad: avisos de salud", "error", err)
 		servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", "No se pudieron revisar los avisos. Probá de nuevo.")
 		return
+	}
+	if op, ok := operador.De(r.Context()); ok && op.Rol == operador.RolCajero {
+		av = slices.DeleteFunc(av, func(a dominio.Aviso) bool {
+			return a.Codigo == dominio.CodigoComisionDistinta || a.Codigo == dominio.CodigoLotesSinControlar
+		})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, struct {
 		Avisos []avisoSalida `json:"avisos"`

@@ -27,7 +27,7 @@ func Nuevo(svc *catservicio.Servicio) *Adaptador {
 }
 
 func aProductoTicket(pv catservicio.ProductoParaVenta, stockGlobal bool) dominio.ProductoTicket {
-	efectivo := catdominio.ControlaStockEfectivo(stockGlobal, pv.Producto.ControlaStock, pv.Producto.CategoriaControlaStock, pv.Producto.Tipo)
+	efectivo := catdominio.ControlaStockEfectivo(stockGlobal, pv.Producto.ControlaStock, pv.Producto.CategoriaControlaStock && !pv.Producto.StockExcluido, pv.Producto.Tipo)
 	var saldo dinero.Milesimas
 	if efectivo {
 		saldo = pv.Producto.StockMilesimas
@@ -149,16 +149,19 @@ func (a *Adaptador) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int
 	return aProductoTicket(pv, a.svc.StockGlobal()), true, nil
 }
 
-// BuscarActivoPackPorID busca un producto activo por ID en su forma de pack.
-func (a *Adaptador) BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (dominio.ProductoTicket, bool, error) {
-	pv, ok, err := a.svc.BuscarActivoPackPorID(ctx, q, id, unidadesPorPack)
+// PacksDeProducto lista los códigos del producto con precio de pack y esas unidades.
+func (a *Adaptador) PacksDeProducto(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) ([]dominio.PackTicket, error) {
+	codigos, err := a.svc.CodigosProductoEn(ctx, q, id)
 	if err != nil {
-		return dominio.ProductoTicket{}, false, traducirError(err)
+		return nil, traducirError(err)
 	}
-	if !ok {
-		return dominio.ProductoTicket{}, false, nil
+	var packs []dominio.PackTicket
+	for _, c := range codigos {
+		if c.UnidadesPorPack == unidadesPorPack && c.PrecioPackCentavos != nil {
+			packs = append(packs, dominio.PackTicket{Codigo: c.Codigo, PrecioCentavos: *c.PrecioPackCentavos})
+		}
 	}
-	return aProductoTicket(pv, a.svc.StockGlobal()), true, nil
+	return packs, nil
 }
 
 // ListarProductosPanel lista los genéricos y pesables activos del catálogo para armar el panel lateral.

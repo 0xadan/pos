@@ -1,24 +1,17 @@
 <script lang="ts">
-  // Panel de teclas (T-DIS-02, tanda 1): lista los atajos (lienzo CajaTeclas, T-DIS-05). Aparece con Alt
-  // mantenido o con el botón «Teclas». No intercepta toques. Solo presentación.
-  let { filas }: { filas: { tecla: string; accion: string }[] } = $props()
+  // Aviso de teclas (C-Venta-con-Alt): aparece mientras Alt está mantenido, en el lugar de los avisos. Las teclas
+  // salen del mapa (config/atajos.json). Solo presentación.
+  import Icono from '../base/Icono.svelte'
+
+  let { teclas }: { teclas: { teclas: readonly string[]; accion: string }[] } = $props()
 </script>
 
-<aside
-  data-testid="teclas-visibles"
-  aria-label="Teclas"
-  class="pointer-events-none fixed box-content bottom-[7em] left-1/2 z-30 w-[44em] max-w-[calc(100vw-1.5em)] -translate-x-1/2 rounded-[14px] bg-marca px-[1.25em] py-[1em] text-white shadow-[0_8px_24px_rgba(32,37,31,0.35)]"
->
-  <div class="mb-[0.75em] flex items-baseline justify-between gap-4 leading-[normal]">
-    <span class="font-extrabold">Teclas de la caja</span>
-    <span class="text-[0.8125em] text-marca-suave">Las amarillas son las de cada botón · soltá Alt para cerrar · <span class="underline">H: ayuda completa</span></span>
-  </div>
-  <ul class="grid grid-cols-3 gap-x-[1.25em] gap-y-[0.45em] text-[0.875em] leading-[normal]">
-    {#each filas as fila (fila.tecla + fila.accion)}
-      <li class="flex justify-between gap-[0.5em]">
-        <span>{fila.accion}</span>
-        <span class="whitespace-nowrap rounded-[5px] border border-b-2 border-tecla-borde bg-tecla-fondo px-[0.45em] py-[0.1em] font-caja-mono text-[0.8em] font-semibold text-tinta shadow-[0_1px_3px_rgba(27,29,31,0.25)]">{fila.tecla}</span>
-      </li>
+<div data-testid="teclas-visibles" role="note" aria-label="Teclas" class="con-teclas mx-3 mb-2.5 flex flex-none items-center gap-2.5 rounded-control border border-tinta bg-superficie px-2.5 py-2 text-control">
+  <Icono nombre="teclado" tamano={18} />
+  <p class="m-0 min-w-0 flex-1 leading-[1.35] text-tinta-suave">
+    <b class="text-tinta">Estás manteniendo Alt: se ven las teclas.</b> Soltá Alt para volver. Con Alt apretado, las pestañas van del 1 al 5 y el código de cada rápido se escribe y Enter. Otras:
+    {#each teclas as t, i (t.accion)}
+      {#each t.teclas as k (k)}<kbd class="tecla-alt">{k}</kbd>{/each}{` ${t.accion}${i < teclas.length - 1 ? ' · ' : ''}`}
     {/each}
-  </ul>
-</aside>
+  </p>
+</div>

@@ -26,6 +26,9 @@ export interface Publicacion {
   descuentoPb: number | null
   precioNormalCentavos: number
   precioOfertaCentavos: number
+  /** Los 100 g de una oferta por kilo de fiambrería, con y sin oferta (propuesta 0130); ausentes en las demás. */
+  precio100gCentavos?: number
+  normal100gCentavos?: number
   vigenciaDesde: string
   vigenciaHasta: string
   vigenciaTexto: string
@@ -84,7 +87,7 @@ function item(v: unknown): ItemPublicacion {
   }
 }
 
-function publicacion(v: unknown): Publicacion {
+export function mapearPublicacion(v: unknown): Publicacion {
   const o = objeto(v)
   if (!Array.isArray(o.items)) invalida()
   return {
@@ -99,6 +102,7 @@ function publicacion(v: unknown): Publicacion {
     descuentoPb: enteroONulo(o.descuento_pb),
     precioNormalCentavos: entero(o.precio_normal_centavos),
     precioOfertaCentavos: entero(o.precio_oferta_centavos),
+    ...(o.precio_100g_centavos === undefined ? {} : { precio100gCentavos: entero(o.precio_100g_centavos), normal100gCentavos: entero(o.normal_100g_centavos) }),
     vigenciaDesde: texto(o.vigencia_desde),
     vigenciaHasta: texto(o.vigencia_hasta),
     vigenciaTexto: texto(o.vigencia_texto),
@@ -111,7 +115,7 @@ function publicacion(v: unknown): Publicacion {
 export function crearClientePublicacion(api: Api) {
   return {
     async obtener(id: number): Promise<Publicacion> {
-      return publicacion(await api.pedir<unknown>('GET', `/api/ofertas/${id}/publicacion`))
+      return mapearPublicacion(await api.pedir<unknown>('GET', `/api/ofertas/${id}/publicacion`))
     },
     async marcarPublicada(id: number): Promise<{ ofertaId: number; publicadaEn: string }> {
       const o = objeto(await api.pedir<unknown>('POST', `/api/ofertas/${id}/publicada`))

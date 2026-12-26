@@ -157,7 +157,7 @@ test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimi
   await page.keyboard.press('Alt+p')
   await expect(page.getByTestId('mensaje-reimpresion')).toHaveText(`Reimprimiendo ticket Nº ${numero}`)
   expect(posts.n).toBe(1)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByLabel('Código')).toBeFocused()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
@@ -204,7 +204,7 @@ test('impresora: RF-47 P sin ticket avisa con error y en Búsqueda la p escribe'
   await expect(page.getByTestId('mensaje-reimpresion')).toHaveText(MSG_SIN_TICKET)
   expect(posts.n).toBe(1)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(errores0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByLabel('Código')).toBeFocused()
 
   // RN-15: en Búsqueda la p escribe y no reimprime.
@@ -216,7 +216,7 @@ test('impresora: RF-47 P sin ticket avisa con error y en Búsqueda la p escribe'
   await expect(campo).toHaveValue('pp')
   expect(posts.n).toBe(1)
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
 
   await page.unroute(`**${RUTA_REIMPRIMIR}`)
   expect(await impresoraQuieta(page)).toBe(antes)
@@ -258,7 +258,7 @@ test('impresora: RF-47 RF-39 el aviso de la impresora no bloquea la caja', async
   const avisoVisible = page.getByTestId('aviso-impresora')
   await expect(avisoVisible).toContainText(msgTicket)
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByLabel('Código')).toBeFocused()
 
   // Se sigue escaneando y cobrando con el aviso a la vista.
@@ -275,7 +275,7 @@ test('impresora: RF-47 RF-39 el aviso de la impresora no bloquea la caja', async
   const msgCajon = 'No se pudo abrir el cajón. Revisá la impresora.'
   aviso({ objeto: 'cajon', numero_ticket: 124, mensaje: msgCajon })
   await expect(avisoVisible).toContainText(msgCajon)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
 
   await limpiarTicketSiExiste(page)
 })

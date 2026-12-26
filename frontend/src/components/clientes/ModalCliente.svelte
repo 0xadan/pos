@@ -1,17 +1,23 @@
 <script lang="ts">
-  // Alta y edición de cliente en un modal (T-DIS-06 carril B; bocetos ClienteNuevo y ClienteEditar, 760×520; base
-  // lienzo Cliente). RF-21, RF-44, RN-22. La ✕ y Esc hacen lo que hacía «Cancelar»; «Dar de baja» y «Reactivar» pasan
-  // de la fila a este modal (3.9). El backend valida igual (baja con saldo, DNI, límite).
+  // Alta y edición de cliente (L-Alta-edicion-y-baja; RF-21, RF-44, RF-71, RF-86, RN-22). La baja y «Reactivar» van en la
+  // ficha. En el alta se propone el límite de fiado por defecto (ADR 0087) y, si no se toca, no se manda. El backend
+  // valida igual (DNI, límite, PIN del Cajero).
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import type { Cliente, ClienteClientesApi } from '../../lib/clientesApi'
-  import { indicacionPlazo, MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
+  import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
-  import { esErrorDePin } from '../../lib/ventanaPin'
-  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
-  import ModalPIN from '../configuracion/ModalPIN.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import { esErrorDePin, pinDesdeTexto } from '../../lib/ventanaPin'
+  import { operador } from '../../stores/operador.svelte'
+  import { api } from '../../stores/sesion.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import CampoPin from '../base/CampoPin.svelte'
+  import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     /** null: alta. */
@@ -19,11 +25,13 @@
     clientesApi: ClienteClientesApi
     /** Plazo general en días, para la indicación del campo vacío (null: no se sabe). */
     plazoGeneralDias?: number | null
-    /** Se guardó, se dio de baja o se reactivó. */
+    /** Con el fiado apagado no se carga saldo inicial (409). */
+    fiadoHabilitado?: boolean
+    /** Se guardó. */
     alGuardar: () => void
     alCerrar: () => void
   }
-  let { cliente, clientesApi, plazoGeneralDias = null, alGuardar, alCerrar }: Props = $props()
+  let { cliente, clientesApi, plazoGeneralDias = null, fiadoHabilitado = true, alGuardar, alCerrar }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   const editando = cliente
@@ -31,22 +39,28 @@
   let telefono = $state(editando?.telefono ?? '')
   let docNro = $state(editando?.docNro ?? '')
   let limite = $state(editando ? centavosAEntrada(editando.limiteCentavos) : '')
+  /** En el alta, sin tocarlo no se manda y el backend pone el de por defecto. */
+  let limiteTocado = $state(false)
+  let tipoDoc = $state<'DNI' | 'CUIT'>(editando?.docNro?.length === 11 ? 'CUIT' : 'DNI')
   let plazo = $state(editando?.plazoDias != null ? String(editando.plazoDias) : '')
   let errorPlazo = $state<string | null>(null)
-  let saldoInicial = $state('')
+  /** Edición: la deuda inicial vigente; se muestra y se corrige desde la ficha (ADR 0120). */
+  let saldoInicial = $state(editando ? centavosAEntrada(editando.deudaInicialCentavos ?? 0) : '')
   let error = $state<string | null>(null)
   let ocupado = $state(false)
-  let confirmandoBaja = $state(false)
   let campoNombre = $state<HTMLInputElement>()
-  // Un Cajero que cambia el límite de fiado necesita el PIN del Dueño (RN-21): el pedido queda guardado y se reenvía con él.
-  let pedidoConPin = $state.raw<((pin: string) => Promise<unknown>) | null>(null)
+  // Un Cajero que cambia el límite de fiado necesita el PIN del Dueño (RN-21): el campo está a la vista en la ventana.
+  let pin = $state('')
+  let campoPin = $state<HTMLInputElement>()
+  let pidioPin = $state(false)
+  const conPin = $derived(operador.estado.rol === 'CAJERO' || pidioPin)
 
   function mensaje(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
     return MENSAJE_GENERICO
   }
 
-  async function ejecutar(accion: () => Promise<unknown>, conPin?: (pin: string) => Promise<unknown>): Promise<void> {
+  async function ejecutar(accion: () => Promise<unknown>): Promise<void> {
     if (ocupado) return
     ocupado = true
     error = null
@@ -54,8 +68,11 @@
       await accion()
       alGuardar()
     } catch (e) {
-      if (conPin !== undefined && e instanceof ErrorApi && esErrorDePin(e.codigo)) {
-        pedidoConPin = conPin
+      if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
+        pidioPin = true
+        error = e.codigo === 'pin_requerido' ? 'Escribí el PIN del Dueño.' : e.message
+        pin = ''
+        queueMicrotask(() => campoPin?.focus())
         return
       }
       const m = mensaje(e)
@@ -66,11 +83,16 @@
     }
   }
 
-  /** Importe con formato mientras se escribe («$30.000»), como el boceto. */
+  /** DNI con puntos («14.552.871»); lo escrito se guarda sin ellos. */
+  const conPuntos = (d: string): string => (tipoDoc === 'DNI' && /^\d{5,8}$/.test(d) ? d.replace(/\B(?=(\d{3})+$)/g, '.') : d)
+
+  /** Importe con separadores mientras se escribe; el «$» va como unidad del campo. */
+  const sinSigno = (e: string): string => formatearEntrada(e).replace('$', '')
+
   function monto(ev: Event): string {
     const c = ev.currentTarget as HTMLInputElement
     const e = entradaDesdeTexto(c.value)
-    c.value = formatearEntrada(e)
+    c.value = sinSigno(e)
     return e
   }
 
@@ -101,7 +123,7 @@
     if (editando === null && saldoInicial.trim() !== '') {
       const s = parsearCentavos(sinComaFinal(saldoInicial))
       if (s === null) {
-        error = 'Ingresá un saldo inicial válido.'
+        error = 'Ingresá una deuda inicial válida.'
         return
       }
       saldoInicialCentavos = s
@@ -110,117 +132,121 @@
     const doc = docNro.trim() === '' ? null : docNro.trim()
     const pedido = (pin?: string) =>
       editando === null
-        ? clientesApi.crear({ nombre: n, telefono: tel, docNro: doc, limiteCentavos, saldoInicialCentavos, plazoDias: pz.valor, ...(pin !== undefined ? { pin } : {}) })
+        ? clientesApi.crear({ nombre: n, telefono: tel, docNro: doc, ...(limiteTocado ? { limiteCentavos } : {}), saldoInicialCentavos, plazoDias: pz.valor, ...(pin !== undefined ? { pin } : {}) })
         : clientesApi.actualizar(editando.id, { nombre: n, telefono: tel, docNro: doc, limiteCentavos, plazoDias: pz.valor, ...(pin !== undefined ? { pin } : {}) })
-    void ejecutar(() => pedido(), (pin) => pedido(pin))
-  }
-
-  function alTerminarPin(r: { hecho: boolean; error?: unknown }): void {
-    pedidoConPin = null
-    if (r.hecho) alGuardar()
-    else if (r.error !== undefined) error = mensaje(r.error)
+    void ejecutar(() => pedido(pin === '' ? undefined : pin))
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape' && !ev.defaultPrevented && pedidoConPin === null && !confirmandoBaja) {
+    if (ev.key === 'Escape' && !ev.defaultPrevented) {
       ev.preventDefault()
       if (!ocupado) alCerrar()
     }
   }
 
-  onMount(() => campoNombre?.focus())
-
-  const CAMPO = 'campo-chico h-[2.8em]'
+  onMount(() => {
+    campoNombre?.focus()
+    if (editando !== null) return
+    // Sin red o sin valor por defecto el campo queda vacío y no se manda.
+    api
+      .pedir<{ limite_centavos: number | null }>('GET', '/api/configuracion/fiado/limite')
+      .then((r) => {
+        if (!limiteTocado && typeof r.limite_centavos === 'number') limite = centavosAEntrada(r.limite_centavos)
+      })
+      .catch(() => {})
+  })
 </script>
 
 <!-- Esc en la ventana: el foco puede quedar fuera del diálogo (un botón que se deshabilita). -->
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal
-  titulo={editando === null ? 'Nuevo cliente' : 'Editar cliente'}
+<Ventana
+  titulo={editando === null ? 'Cliente nuevo' : 'Editar cliente'}
+  tituloSufijo={operador.estado.nombre ? `${operador.estado.nombre} · ${operador.estado.rol === 'CAJERO' ? 'Cajero' : 'Dueño'}` : ''}
   onCerrar={alCerrar}
-  tamano="h-[32.5em] max-w-[47.5em]"
+  tamano="max-w-150"
   ariaCerrar="Volver a Clientes"
   testid="modal-cliente"
   cerrarDeshabilitado={ocupado}
-  alinearPie="libre"
+  escCierra={false}
 >
-  <form id="form-cliente" class="grid grid-cols-2 gap-[0.875em]" onsubmit={guardar}>
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="cli-nombre">Nombre</label>
-      <input id="cli-nombre" bind:this={campoNombre} bind:value={nombre} class={CAMPO} type="text" autocomplete="off" maxlength="100" />
-    </div>
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="cli-telefono">Teléfono</label>
-      <input id="cli-telefono" bind:value={telefono} class={CAMPO} type="text" inputmode="tel" autocomplete="off" placeholder="Ej: 11 5555-1234" />
-    </div>
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="cli-doc">DNI / CUIT</label>
-      <input id="cli-doc" bind:value={docNro} class={CAMPO} type="text" inputmode="numeric" autocomplete="off" placeholder="7, 8 u 11 dígitos" />
-    </div>
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="cli-limite">Límite de fiado</label>
-      <input id="cli-limite" value={formatearEntrada(limite)} oninput={(ev) => (limite = monto(ev))} class="{CAMPO} text-right" type="text" inputmode="decimal" autocomplete="off" placeholder="0 (sin tope)" />
-    </div>
-    {#if editando === null}
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="cli-saldo-inicial">Saldo inicial</label>
-        <input id="cli-saldo-inicial" value={formatearEntrada(saldoInicial)} oninput={(ev) => (saldoInicial = monto(ev))} class="{CAMPO} text-right" type="text" inputmode="decimal" autocomplete="off" placeholder="0" />
-      </div>
-    {/if}
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="cli-plazo">Plazo de pago (días)</label>
-      <input
-        id="cli-plazo"
-        bind:value={plazo}
-        class="{CAMPO} text-right {errorPlazo ? 'border-2! border-error!' : ''}"
-        type="text"
-        inputmode="numeric"
-        autocomplete="off"
-        placeholder={indicacionPlazo(plazoGeneralDias)}
-        aria-invalid={errorPlazo ? 'true' : undefined}
-        aria-describedby={errorPlazo ? 'cli-plazo-error' : undefined}
+  <form id="form-cliente" class="flex flex-col gap-3" onsubmit={guardar}>
+    <Campo id="cli-nombre" rotulo="Nombre" bind:value={nombre} bind:elemento={campoNombre} maxlength={100} />
+    <div class="flex gap-2">
+      <Campo id="cli-telefono" rotulo="Teléfono (WhatsApp)" bind:value={telefono} inputmode="tel" placeholder="Ej: 11 5555-1234" class="flex-1" />
+      <ListaElegir
+        rotulo="Documento"
+        class="w-27.5 shrink-0"
+        bind:value={tipoDoc}
+        opciones={[
+          { id: 'DNI', nombre: 'DNI' },
+          { id: 'CUIT', nombre: 'CUIT' },
+        ]}
       />
+      <Campo id="cli-doc" rotulo="Número" value={conPuntos(docNro)} oninput={(ev) => {
+        const c = ev.currentTarget as HTMLInputElement
+        docNro = c.value.replace(/[.\s]/g, '')
+        c.value = conPuntos(docNro)
+      }} inputmode="numeric" placeholder={tipoDoc === 'DNI' ? '7 u 8 dígitos' : '11 dígitos'} class="flex-1" />
+    </div>
+    <div class="flex gap-2">
+      <Campo
+        id="cli-limite"
+        rotulo="Límite de fiado"
+        unidad="$"
+        importe
+        value={sinSigno(limite)}
+        oninput={(ev) => {
+          limiteTocado = true
+          limite = monto(ev)
+        }}
+        inputmode="decimal"
+        placeholder="sin tope"
+        class="flex-1"
+      />
+      <Campo
+        id="cli-plazo"
+        rotulo="Plazo para pagar"
+        unidad="días"
+        bind:value={plazo}
+        inputmode="numeric"
+        invalido={errorPlazo !== null}
+        aria-describedby={errorPlazo ? 'cli-plazo-error' : undefined}
+        class="flex-1"
+      />
+        <Campo
+          id="cli-saldo-inicial"
+          rotulo="Ya debía (saldo inicial)"
+          unidad="$"
+          importe
+          value={sinSigno(saldoInicial)}
+          oninput={(ev) => (saldoInicial = monto(ev))}
+          disabled={editando !== null || !fiadoHabilitado}
+          inputmode="decimal"
+          placeholder="0"
+          class="flex-1"
+        />
     </div>
     {#if errorPlazo}
-      <p id="cli-plazo-error" data-testid="cli-plazo-error" role="alert" class="col-span-2 -mt-[0.375em] text-[0.875em] font-semibold text-error">✕ {errorPlazo}</p>
+      <p id="cli-plazo-error" data-testid="cli-plazo-error" role="alert" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{errorPlazo}</p>
+    {/if}
+    <p class="m-0 text-detalle text-tinta-suave">
+      Plazo vacío: usa el general{plazoGeneralDias === null ? '' : ` (${plazoGeneralDias} días)`}. La deuda inicial se corrige desde la ficha del cliente.
+    </p>
+    {#if conPin}
+      <div class="flex min-h-13 items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-detalle text-tinta-suave">
+        <Icono nombre="candado" tamano={15} /><span class="min-w-0 flex-1">Cambiar el límite de fiado pide el PIN del Dueño.</span>
+        <CampoPin bind:value={pin} bind:elemento={campoPin} data-testid="cli-pin" oninput={(ev) => (pin = (ev.currentTarget.value = pinDesdeTexto(ev.currentTarget.value)))} />
+      </div>
     {/if}
   </form>
   {#if error}
-    <p class="text-[0.9375em] font-semibold text-error" role="alert">✕ {error}</p>
+    <Aviso tipo="error" titulo={error} rol="alert" />
   {/if}
 
   {#snippet pie()}
-    {#if editando !== null}
-      {#if editando.activo}
-        <button type="button" class="boton-peligro-claro" disabled={ocupado} data-testid="cliente-dar-de-baja" onclick={() => (confirmandoBaja = true)}>Dar de baja</button>
-      {:else}
-        <button type="button" class="boton-secundario" disabled={ocupado} onclick={() => void ejecutar(() => clientesApi.reactivar(editando.id))}>Reactivar</button>
-      {/if}
-    {/if}
-    <span class="flex-1"></span>
-    <button type="submit" form="form-cliente" class="boton-primario" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar cliente'}</button>
+    <Boton disabled={ocupado} onclick={alCerrar}>Volver</Boton>
+    <Boton variante="principal" icono="listo" type="submit" form="form-cliente" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar'}</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>
 
-{#if confirmandoBaja && editando !== null}
-  <ModalConfirmarSimple
-    capa="encima"
-    titulo="¿Dar de baja a este cliente?"
-    texto={editando.nombre}
-    detalle="Deja de aparecer en la caja. Después lo podés reactivar."
-    verbo="Dar de baja"
-    peligro
-    {ocupado}
-    testid="modal-baja-cliente"
-    alCerrar={() => (confirmandoBaja = false)}
-    alConfirmar={() => {
-      confirmandoBaja = false
-      void ejecutar(() => clientesApi.darDeBaja(editando.id))
-    }}
-  />
-{/if}
-
-{#if pedidoConPin !== null}
-  <ModalPIN accion={pedidoConPin} alTerminar={alTerminarPin} motivo={{ para: 'Para cambiar', que: 'el límite de fiado' }} />
-{/if}

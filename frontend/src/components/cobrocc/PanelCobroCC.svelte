@@ -1,11 +1,13 @@
 <script lang="ts">
-  // Panel de los estados del cobro de cuenta que reemplazan el formulario (T-PC6-15, diseño CobroCuenta*):
-  // «Revisando», «No sabemos si se registró», «Cobro registrado», «El cobro ya estaba registrado» y «Ese cobro ya
-  // se registró con otros datos». Círculo de 64 px («…» azul, «!» ámbar, «✓» verde), título, subtítulo y tarjeta
-  // blanca «Cliente · monto · medio»; en el hecho, recuadros de saldo. Solo presentación. El pie va en PiePanelCobroCC.
+  // Los estados del cobro de cuenta que reemplazan el formulario (T-PC6-15; L-Cobro-registrado): «Revisando», «No
+  // sabemos si se registró», «Cobro registrado», «El cobro ya estaba registrado» y «Ese cobro ya se registró con otros
+  // datos». Solo presentación; el pie va en PiePanelCobroCC.
   import type { ResultadoCobroCC } from '../../lib/clientesApi'
   import type { EstadoPanelCC } from '../../lib/cobroCuentaPendiente'
   import { formatearPantalla } from '../../lib/dinero'
+  import Aviso from '../base/Aviso.svelte'
+  import Icono from '../base/Icono.svelte'
+  import type { NombreIcono } from '../base/iconos'
 
   interface Props {
     estado: EstadoPanelCC
@@ -16,77 +18,75 @@
     resultado?: ResultadoCobroCC | null
     /** El cobro salió hecho pero la pantalla no se pudo actualizar. */
     aviso?: string | null
+    /** Lo que se iba a facturar (cobro digital); null si no se sabe. */
+    facturableCentavos?: number | null
+    /** Pidió la factura de un efectivo que no tiene nada para facturar (p. ej. un saldo inicial). */
+    sinNadaParaFacturar?: boolean
+    /** Se pidió imprimir el comprobante. */
+    imprimio?: boolean
   }
-  const { estado, nombre, montoCentavos, nombreMedio, resultado = null, aviso = null }: Props = $props()
+  const { estado, nombre, montoCentavos, nombreMedio, resultado = null, aviso = null, facturableCentavos = null, imprimio = false, sinNadaParaFacturar = false }: Props = $props()
 
-  const VISUAL = {
-    revisando: { icono: '…', tono: 'info', titulo: 'Revisando el cobro anterior', detalle: null, rol: 'status' },
-    incierto: { icono: '!', tono: 'aviso', titulo: 'No sabemos si se registró', detalle: 'Reintentá. No se cobra dos veces.', rol: 'alert' },
-    registrado: { icono: '✓', tono: 'exito', titulo: 'Cobro registrado', detalle: null, rol: 'status' },
-    yaRegistrado: { icono: '✓', tono: 'exito', titulo: 'El cobro ya estaba registrado', detalle: 'No se cobró dos veces.', rol: 'status' },
-    otrosDatos: { icono: '!', tono: 'aviso', titulo: 'Ese cobro ya se registró con otros datos.', detalle: 'Revisá la cuenta del cliente.', rol: 'alert' },
-  } as const
-  const CLASE_ICONO = { info: 'bg-info-fondo text-foco', aviso: 'bg-aviso text-white', exito: 'bg-exito text-white' } as const
+  const VISUAL: Record<EstadoPanelCC, { icono: NombreIcono; color: string; tono: string; titulo: string; detalle: string | null; rol: 'status' | 'alert' }> = {
+    revisando: { icono: 'reloj', color: 'text-azul', tono: 'info', titulo: 'Revisando el cobro anterior', detalle: null, rol: 'status' },
+    incierto: { icono: 'atencion', color: 'text-atencion', tono: 'aviso', titulo: 'No sabemos si se registró', detalle: 'Reintentá. No se cobra dos veces.', rol: 'alert' },
+    registrado: { icono: 'listo', color: 'text-listo', tono: 'exito', titulo: '', detalle: null, rol: 'status' },
+    yaRegistrado: { icono: 'listo', color: 'text-listo', tono: 'exito', titulo: 'El cobro ya estaba registrado', detalle: 'No se cobró dos veces.', rol: 'status' },
+    otrosDatos: { icono: 'atencion', color: 'text-atencion', tono: 'aviso', titulo: 'Ese cobro ya se registró con otros datos.', detalle: 'Revisá la cuenta del cliente.', rol: 'alert' },
+  }
 
   const v = $derived(VISUAL[estado])
+  const hecho = $derived(resultado !== null && (estado === 'registrado' || estado === 'yaRegistrado') ? resultado : null)
+  const saldo = $derived(hecho === null ? 0 : estado === 'registrado' ? hecho.saldoActualCentavos : hecho.cliente.saldoCentavos)
+  const titulo = $derived(estado === 'registrado' && hecho !== null ? `${nombre} pagó ${formatearPantalla(hecho.pago.montoCentavos)}` : v.titulo)
+  const factura = $derived(hecho?.factura ?? null)
+  const numeroFactura = $derived(
+    factura === null || factura.numero === null || factura.puntoVenta === null
+      ? ''
+      : ` ${String(factura.puntoVenta).padStart(4, '0')}-${String(factura.numero).padStart(8, '0')}`,
+  )
   const tarjeta = $derived(estado === 'otrosDatos' ? nombre : `${nombre} · ${formatearPantalla(montoCentavos)} · ${nombreMedio}`)
-
-  /** Recuadros del hecho: 201 «Debía / Pagó / Debe ahora»; 200 «Pagó / Debe ahora» (saldo vigente de la ficha); «Vuelto» solo si hay. */
-  const recuadros = $derived.by((): Array<{ id: string; rotulo: string; texto: string; tono: 'neutro' | 'exito' | 'aviso' }> => {
-    if (resultado === null || (estado !== 'registrado' && estado !== 'yaRegistrado')) return []
-    const filas: Array<{ id: string; rotulo: string; texto: string; tono: 'neutro' | 'exito' | 'aviso' }> = []
-    const saldo = estado === 'registrado' ? resultado.saldoActualCentavos : resultado.cliente.saldoCentavos
-    if (estado === 'registrado') filas.push({ id: 'debia', rotulo: 'Debía', texto: formatearPantalla(resultado.saldoAnteriorCentavos), tono: 'neutro' })
-    filas.push({
-      id: 'pago',
-      rotulo: 'Pagó',
-      texto: estado === 'registrado' ? `− ${formatearPantalla(resultado.pago.montoCentavos)}` : formatearPantalla(resultado.pago.montoCentavos),
-      tono: 'neutro',
-    })
-    if (resultado.pago.vueltoCentavos > 0) filas.push({ id: 'vuelto', rotulo: 'Vuelto', texto: formatearPantalla(resultado.pago.vueltoCentavos), tono: 'neutro' })
-    filas.push({ id: 'debe-ahora', rotulo: 'Debe ahora', texto: formatearPantalla(saldo), tono: saldo === 0 ? 'exito' : 'aviso' })
-    return filas
-  })
-  const CAJA = { neutro: 'bg-fondo', exito: 'bg-exito-fondo', aviso: 'bg-aviso-fondo' } as const
-  const ROTULO = { neutro: 'text-tinta-2', exito: 'text-exito-texto', aviso: 'text-aviso-texto' } as const
-  const CIFRA = { neutro: 'text-tinta', exito: 'text-exito-texto', aviso: 'text-aviso-texto' } as const
-  const COLUMNAS = ['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4']
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-[0.875em]" data-testid="cobro-cc-panel" data-estado={estado}>
-  <div
-    role={v.rol}
-    class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.625em] rounded-[0.875em] bg-fondo px-[1.5em] text-center"
-  >
-    <div
-      aria-hidden="true"
-      data-testid="cobro-cc-panel-icono"
-      data-tono={v.tono}
-      class="flex h-[2.2857em] w-[2.2857em] shrink-0 items-center justify-center rounded-full text-[1.75em] font-black {CLASE_ICONO[v.tono]}"
-    >
-      {#if v.icono === '✓'}
-        <svg class="h-[1.1em] w-[1.1em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
-      {:else}
-        {v.icono}
-      {/if}
-    </div>
-    <h3 class="text-[1.5em] leading-[1.2] font-bold text-tinta" data-testid="cobro-cc-panel-titulo">{v.titulo}</h3>
+<div class="flex min-w-0 flex-col gap-3" data-testid="cobro-cc-panel" data-estado={estado}>
+  <div role={v.rol} class="flex flex-col items-center gap-1.5 py-1.5 text-center">
+    <span aria-hidden="true" class="flex {v.color}" data-testid="cobro-cc-panel-icono" data-tono={v.tono}><Icono nombre={v.icono} tamano={36} grosor={2.2} /></span>
+    <h3 class="m-0 text-pantalla font-extrabold" data-testid="cobro-cc-panel-titulo">
+      {#if estado === 'registrado' && hecho !== null}<span data-testid="cobro-cc-recuadro-pago">{titulo}</span>{:else}{titulo}{/if}
+    </h3>
     {#if v.detalle}
-      <p class="text-[1em] leading-[1.2] text-tinta-suave" data-testid="cobro-cc-panel-detalle">{v.detalle}</p>
+      <p class="m-0 text-control text-tinta-suave" data-testid="cobro-cc-panel-detalle">{v.detalle}</p>
     {/if}
-    <p class="mt-[0.5em] rounded-[0.75em] border border-borde bg-white px-[1em] py-[0.5em] text-[1.125em] font-bold tabular-nums text-tinta" data-testid="cobro-cc-panel-tarjeta">{tarjeta}</p>
-    {#if aviso}
-      <p class="text-[0.9375em] font-semibold text-aviso-texto" role="status" data-testid="cobro-cc-panel-aviso">{aviso}</p>
+    {#if hecho !== null}
+      {#if estado === 'yaRegistrado'}
+        <p class="m-0 text-control text-tinta-suave" data-testid="cobro-cc-recuadro-pago">Pagó {formatearPantalla(hecho.pago.montoCentavos)}</p>
+      {/if}
+      <p class="m-0 text-control text-tinta-suave" data-testid="cobro-cc-recuadro-debe-ahora">Ahora debe {formatearPantalla(saldo)}</p>
+      {#if hecho.pago.vueltoCentavos > 0}
+        <p class="m-0 text-cifra font-black" data-testid="cobro-cc-recuadro-vuelto">Vuelto {formatearPantalla(hecho.pago.vueltoCentavos)}</p>
+      {/if}
+    {:else}
+      <p class="m-0 mt-1 rounded-control border border-linea px-3 py-2 text-texto font-bold" data-testid="cobro-cc-panel-tarjeta">{tarjeta}</p>
     {/if}
   </div>
-  {#if recuadros.length > 0}
-    <div class="grid shrink-0 gap-[0.5em] {COLUMNAS[recuadros.length]}" data-testid="cobro-cc-recuadros">
-      {#each recuadros as r (r.id)}
-        <div class="rounded-[0.75em] px-[1em] py-[0.875em] {CAJA[r.tono]}" data-testid="cobro-cc-recuadro-{r.id}">
-          <div class="text-[0.875em] {ROTULO[r.tono]}">{r.rotulo}</div>
-          <div class="text-[1.625em] leading-[1.2] font-extrabold tabular-nums {CIFRA[r.tono]}">{r.texto}</div>
-        </div>
-      {/each}
-    </div>
+  {#if hecho !== null}
+    {#if factura?.estado === 'emitida'}
+      <Aviso tipo="listo" titulo="Factura C{numeroFactura} por {formatearPantalla(factura.montoCentavos)}." texto={imprimio ? 'Con CAE. Se imprimió con el comprobante.' : 'Con CAE.'} testid="cobro-cc-panel-factura" />
+    {:else if factura?.estado === 'en_tramite'}
+      <Aviso tipo="info" titulo="Comprobante en trámite." texto="Sale solo cuando ARCA responda." testid="cobro-cc-panel-factura" />
+    {:else if factura?.estado === 'rechazada'}
+      <Aviso tipo="atencion" titulo="ARCA rechazó la factura." texto="Miralo en Facturas." testid="cobro-cc-panel-factura" />
+    {:else if hecho.pago.medio === 'EFECTIVO'}
+      <Aviso tipo="info" titulo="Sin factura." texto={sinNadaParaFacturar || hecho.sinFacturaMotivo ? 'Ese pago no tiene nada para facturar.' : 'El efectivo no se factura.'} testid="cobro-cc-panel-factura" />
+    {:else if hecho.sinFacturaMotivo}
+      <Aviso tipo="info" titulo="Sin factura." texto="Ese pago no tiene nada para facturar." testid="cobro-cc-panel-factura" />
+    {:else if facturableCentavos === 0 || hecho.factura === null}
+      <Aviso tipo="info" titulo="Sin factura." texto="Lo que pagó ya estaba facturado." testid="cobro-cc-panel-factura" />
+    {:else}
+      <Aviso tipo="info" titulo={facturableCentavos === null ? 'La factura, si corresponde, sale sola.' : 'Comprobante en trámite.'} texto={facturableCentavos === null ? 'Mirala en Facturas.' : 'Sale solo cuando ARCA responda.'} testid="cobro-cc-panel-factura" />
+    {/if}
+  {/if}
+  {#if aviso}
+    <Aviso tipo="atencion" titulo={aviso} testid="cobro-cc-panel-aviso" />
   {/if}
 </div>

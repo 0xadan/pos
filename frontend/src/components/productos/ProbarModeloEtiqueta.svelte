@@ -1,6 +1,6 @@
 <script lang="ts">
-  // «Probar» un modelo de etiqueta guardado (RF-15, T-PC6-21 tanda 4; bocetos EtiquetaModeloProbar, …ElegirProducto,
-  // …NoApto, …Pesable, …Predeterminado, EtiquetaModeloPrueba…): elegir el producto, ver «Qué trae» y cómo sale,
+  // «Probar» un modelo de etiqueta guardado (RF-15, T-PC6-21 tanda 4):
+  // elegir el producto, ver «Qué trae» y cómo sale,
   // «Usar siempre este modelo» e imprimir una de prueba. La clásica no se prueba con imagen: se imprime desde la cola.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
@@ -8,7 +8,12 @@
   import { lineaProducto, partirMensaje, productoInicial, queTrae } from '../../lib/etiquetaModeloMuestra'
   import { pngABase64, soloPesables, type ClienteModelosEtiqueta, type DatosEtiqueta, type ModeloConSvg, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Casilla from '../base/Casilla.svelte'
+  import Estado from '../base/Estado.svelte'
+  import Ventana from '../base/Ventana.svelte'
   import ElegirProductoModelo from './ElegirProductoModelo.svelte'
   import VistaEtiquetaModelo from './VistaEtiquetaModelo.svelte'
 
@@ -31,7 +36,7 @@
   let aviso = $state<{ tono: 'error' | 'ok'; titulo: string; resto: string; reintentar?: boolean } | null>(null)
   let trabajando = $state(false)
   let predeterminado = $derived(modelo.predeterminado)
-  let botonVolver = $state<HTMLButtonElement>()
+  let botonVolver = $state<HTMLElement>()
 
   const noApto = $derived(datos !== null && datos.pesable && !modelo.clasica && !modelo.para_pesables)
   const soloKilo = $derived(datos !== null && !datos.pesable && soloPesables(modelo))
@@ -107,102 +112,82 @@
     }
   }
 
+  /** Esc: con la elección de producto abierta solo la cancela. */
+  function alTeclear(ev: KeyboardEvent): void {
+    if (teclaUsada(ev) || ev.repeat || !esTeclaVolver(ev)) return
+    usarTecla(ev)
+    if (eligiendo) eligiendo = false
+    else onVolver()
+  }
+
   onMount(() => {
     botonVolver?.focus()
     void arrancar()
   })
 </script>
 
-<MarcoModal
-  titulo={modelo.clasica ? modelo.nombre : `Probar «${modelo.nombre}»`}
-  idTitulo="titulo-probar-modelo"
-  capa="encima"
-  onCerrar={onVolver}
-  ariaCerrar="Cerrar"
-  testidCerrar="probar-modelo-cerrar"
-  tamano="h-[37.5em] max-w-[68.75em]"
-  testid="modal-probar-modelo"
-  claseCuerpo="flex flex-col gap-[0.875em] overflow-y-auto px-[1.5em] py-[1.25em]"
->
+<svelte:window onkeydown={alTeclear} />
+
+<Ventana titulo={modelo.clasica ? modelo.nombre : `Probar «${modelo.nombre}»`} tamano="max-w-185" capa="encima" testid="modal-probar-modelo" testidCerrar="probar-modelo-cerrar" escCierra={false} onCerrar={onVolver}>
   {#if aviso}
-    <div
-      class="flex min-h-[3.25em] flex-none items-center gap-[0.75em] rounded-[0.75em] border py-[0.25em] pr-[0.5em] pl-[0.75em] {aviso.tono === 'ok'
-        ? 'border-exito-borde bg-exito-fondo text-exito-texto'
-        : 'border-aviso-borde bg-aviso-fondo text-aviso-texto'}"
-      role={aviso.tono === 'ok' ? 'status' : 'alert'}
-      data-testid="aviso-probar-modelo"
-    >
-      <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full font-black text-white {aviso.tono === 'ok' ? 'bg-exito' : 'bg-aviso'}" aria-hidden="true"
-        >{aviso.tono === 'ok' ? '✓' : '!'}</span
-      >
-      <span class="min-w-0 flex-1 py-[0.25em] text-[0.9375em]"><b>{aviso.titulo}</b> {aviso.resto}</span>
-      {#if aviso.reintentar}
-        <button type="button" class="boton-secundario" onclick={() => void imprimirPrueba()}>Reintentar</button>
-      {:else}
-        <button type="button" class="h-[2.75em] w-[2.75em] flex-none rounded-[0.5em] text-[1.125em]" aria-label="Cerrar aviso" onclick={() => (aviso = null)}>✕</button>
-      {/if}
-    </div>
+    <Aviso tipo={aviso.tono === 'ok' ? 'listo' : 'atencion'} rol={aviso.tono === 'ok' ? 'status' : 'alert'} testid="aviso-probar-modelo" titulo={aviso.titulo} texto={aviso.resto} accion={aviso.reintentar ? { texto: 'Reintentar', onclick: () => void imprimirPrueba() } : undefined} onCerrar={aviso.reintentar ? undefined : () => (aviso = null)} />
   {/if}
   {#if noApto}
-    <div class="flex flex-none items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.5em] text-aviso-texto" role="status" data-testid="probar-modelo-no-apto">
-      <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full bg-aviso font-black text-white" aria-hidden="true">!</span>
-      <span class="text-[0.9375em]"><b>Este modelo no sirve para fiambres.</b> Le falta el precio por kilo y cada 100 g.</span>
-    </div>
+    <Aviso tipo="atencion" testid="probar-modelo-no-apto" titulo="Este modelo no sirve para fiambres." texto="Le falta el precio por kilo y cada 100 g." />
   {/if}
   {#if soloKilo}
-    <div class="flex-none rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.5em] text-[0.9375em] text-aviso-texto" role="status"><b>Este modelo es solo para productos por kilo.</b> Elegí un pesable.</div>
+    <Aviso tipo="atencion" titulo="Este modelo es solo para productos por kilo." texto="Elegí un pesable." />
   {/if}
   {#if eligiendo}
     <ElegirProductoModelo {productosApi} onElegir={(p) => void elegir(p)} onCancelar={() => (eligiendo = false)} />
   {:else if cargando}
-    <p class="text-tinta-2">Cargando…</p>
+    <p class="m-0 text-tinta-suave">Cargando…</p>
   {:else if sinProductos}
-    <p class="text-tinta-2">No hay productos con precio para probar.</p>
+    <p class="m-0 text-tinta-suave">No hay productos con precio para probar.</p>
   {:else}
-    <div class="grid min-h-0 flex-1 grid-cols-[1fr_1.2fr] gap-[1.5em]">
-      <div class="flex flex-col gap-[1em]">
-        <div>
-          <div class="mb-[0.375em] font-bold">Producto</div>
-          <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-borde px-[1em] py-[0.625em]">
+    <div class="flex gap-4">
+      <div class="flex min-w-0 flex-1 flex-col gap-3">
+        <div class="flex flex-col gap-0.75">
+          <span class="text-minimo font-semibold text-tinta-suave">Producto</span>
+          <div class="flex items-center gap-2 rounded-control border border-linea px-2.5 py-1.5">
             <div class="min-w-0 flex-1">
               <div class="truncate font-bold" data-testid="probar-modelo-producto">{producto?.nombre ?? ''}</div>
-              <div class="num text-[0.875em] text-tinta-2">{producto ? lineaProducto(producto) : ''}</div>
+              <div class="num text-detalle text-tinta-suave">{producto ? lineaProducto(producto) : ''}</div>
             </div>
-            <button type="button" class="boton-secundario shrink-0" onclick={() => (eligiendo = true)}>Cambiar</button>
+            <Boton tamano="chico" onclick={() => (eligiendo = true)}>Cambiar</Boton>
           </div>
         </div>
-        <div>
-          <div class="mb-[0.375em] font-bold">Qué trae</div>
-          <ul class="flex flex-col gap-[0.25em]" data-testid="que-trae">
+        <div class="flex flex-col gap-0.75">
+          <span class="text-minimo font-semibold text-tinta-suave">Qué trae</span>
+          <ul class="m-0 flex list-none flex-col gap-0.5 p-0 text-control" data-testid="que-trae">
             {#each queTrae(modelo.marcas, modelo.tiene_codigo_barras) as f (f.texto)}
-              <li class="flex gap-[0.5em] {f.tiene ? '' : 'text-tinta-2'}"><span aria-hidden="true" class="w-[1em] font-black {f.tiene ? 'text-exito' : ''}">{f.tiene ? '✓' : '–'}</span>{f.texto}</li>
+              <li class={f.tiene ? '' : 'text-tinta-suave'}><span aria-hidden="true">{f.tiene ? '✓ ' : '– '}</span>{f.texto}</li>
             {/each}
           </ul>
         </div>
         {#if modelo.predeterminado || predeterminado}
-          <div class="flex items-center gap-[0.5em] font-semibold text-exito-texto" data-testid="es-predeterminado"><span aria-hidden="true" class="font-black">✓</span>Es la que se usa siempre</div>
+          <Estado tono="listo" texto="Es la que se usa siempre" testid="es-predeterminado" />
         {:else}
-          <label class="flex h-[3em] items-center gap-[0.75em] font-semibold">
-            <input type="checkbox" class="casilla-marca m-0 size-[1.5em]" checked={trabajando} disabled={trabajando} onchange={() => void usarSiempre()} />
-            Usar siempre este modelo
-          </label>
+          <Casilla texto="Usar siempre este modelo" checked={trabajando} disabled={trabajando} onchange={() => void usarSiempre()} />
         {/if}
       </div>
-      <div class="flex min-h-0 flex-col items-center gap-[0.5em] rounded-[0.75em] bg-superficie-2 p-[1em]">
-        <div class="flex min-h-0 w-full flex-1 items-center justify-center">
+      <div class="flex w-72.5 shrink-0 flex-col gap-2">
+        <div class="text-minimo font-semibold text-tinta-suave">Así sale en la impresora</div>
+        <div class="flex justify-center rounded-control border border-linea bg-fondo p-4">
           {#if datos !== null && conSvg !== null}
-            <VistaEtiquetaModelo svg={conSvg.svg} alto={conSvg.alto_px} {datos} testid="probar-modelo-vista" />
+            <div class="flex w-57.5 max-w-full justify-center border border-black bg-white text-[0.85rem]">
+              <VistaEtiquetaModelo svg={conSvg.svg} alto={conSvg.alto_px} {datos} testid="probar-modelo-vista" />
+            </div>
           {/if}
         </div>
-        <div class="text-[0.875em] text-tinta-2">Así sale en la impresora</div>
       </div>
     </div>
   {/if}
   {#snippet pie()}
     {#if modelo.clasica}
-      <span class="mr-auto text-[0.9375em] text-tinta-2">La clásica se prueba imprimiendo una etiqueta desde la lista.</span>
+      <span class="mr-auto text-control text-tinta-suave">La clásica se prueba imprimiendo una etiqueta desde la lista.</span>
     {/if}
-    <button bind:this={botonVolver} type="button" class="boton-secundario" data-testid="probar-modelo-volver" onclick={onVolver}>Volver a los modelos</button>
-    {#if !modelo.clasica}<button type="button" class="boton-primario" data-primario disabled={!puedeProbar} data-testid="probar-modelo-imprimir" onclick={() => void imprimirPrueba()}>Imprimir una de prueba</button>{/if}
+    <Boton bind:elemento={botonVolver} data-testid="probar-modelo-volver" onclick={onVolver}>Volver</Boton>
+    {#if !modelo.clasica}<Boton variante="principal" icono="impresora" data-primario disabled={!puedeProbar} data-testid="probar-modelo-imprimir" onclick={() => void imprimirPrueba()}>Imprimir una de prueba</Boton>{/if}
   {/snippet}
-</MarcoModal>
+</Ventana>

@@ -28,6 +28,9 @@ type LineaCompra struct {
 	Packs           int64
 	UnidadesPorPack int64
 	CostoPack       dinero.Centavos
+	// Neto es el precio sin impuestos de la boleta (por unidad o del pack); nil si el costo ya es el precio final.
+	// Solo se muestra: el costo del producto sigue siendo CostoUnitario / CostoPack (RN-17).
+	Neto *dinero.Centavos
 }
 
 // ItemCompra es lo que se guarda (COMPRA_ITEM, 7.2).
@@ -38,6 +41,8 @@ type ItemCompra struct {
 	Cantidad        dinero.Milesimas
 	UnidadesPorPack int64
 	CostoUnitario   dinero.Centavos
+	// CostoNetoUnitario es el costo de una unidad sin impuestos; nil si no se sumaron aparte.
+	CostoNetoUnitario *dinero.Centavos
 }
 
 // OrigenCompraManual es COMPRA.origen de la carga a mano (7.2).
@@ -59,10 +64,21 @@ type Compra struct {
 	Origen            string
 	// ArchivoPath es la foto de la boleta (relativa a la carpeta de datos); nil en la compra manual.
 	ArchivoPath *string
-	// PedidoID es el pedido ENVIADO del proveedor al que responde la compra (RF-90); nil si no hay.
-	PedidoID  *int64
-	CreatedAt time.Time
-	Items     []ItemCompra
+	// PedidoID es el pedido del proveedor al que responde hoy la compra (RF-90); nil si no hay.
+	PedidoID *int64
+	// PedidoOriginalID es el elegido al cargarla; solo al leer. Sirve para reconocer la repetición del alta.
+	PedidoOriginalID *int64
+	CreatedAt        time.Time
+	Items            []ItemCompra
+	// IVACentavos y PercepcionesCentavos van incluidos en el total; nil = sin desglose (T-NUE-35).
+	IVACentavos          *dinero.Centavos
+	PercepcionesCentavos *dinero.Centavos
+	// DescuentoCentavos es la bonificación de la boleta, ya restada del total; nil = sin descuento.
+	DescuentoCentavos *dinero.Centavos
+	// Solo al leer: quién la cargó y, anulada, quién y cuándo.
+	UsuarioNombre string
+	AnuladaPor    string
+	AnuladaEn     *time.Time
 	// Pago dice cómo se paga la compra (RF-65, RF-43); nil = compra sin el dato. Al leer sale del pago de
 	// la agenda ligado; al insertar solo se mira Estado (PAGADA o PENDIENTE).
 	Pago *PagoCompra
@@ -134,8 +150,11 @@ func NormalizarLinea(l LineaCompra, tipo Tipo) (ItemCompra, error) {
 		if l.CostoUnitario > dinero.MaxImporteCentavos {
 			return ItemCompra{}, DatosInvalidos("El costo es demasiado grande.")
 		}
+		if err := validarNeto(l.Neto, l.CostoUnitario); err != nil {
+			return ItemCompra{}, err
+		}
 		return ItemCompra{ProductoID: l.ProductoID, Cantidad: l.Cantidad,
-			UnidadesPorPack: 1, CostoUnitario: l.CostoUnitario}, nil
+			UnidadesPorPack: 1, CostoUnitario: l.CostoUnitario, CostoNetoUnitario: l.Neto}, nil
 	case ModoPack:
 		return normalizarPack(l, tipo)
 	}
@@ -165,12 +184,33 @@ func normalizarPack(l LineaCompra, tipo Tipo) (ItemCompra, error) {
 	if err != nil {
 		return ItemCompra{}, DatosInvalidos("El costo del pack no es válido.")
 	}
+	if err := validarNeto(l.Neto, l.CostoPack); err != nil {
+		return ItemCompra{}, err
+	}
+	var neto *dinero.Centavos
+	if l.Neto != nil {
+		n, err := dinero.MultiplicarDividir(int64(*l.Neto), 1, l.UnidadesPorPack)
+		if err != nil {
+			return ItemCompra{}, DatosInvalidos("El costo del pack no es válido.")
+		}
+		c := dinero.Centavos(n)
+		neto = &c
+	}
 	return ItemCompra{
-		ProductoID:      l.ProductoID,
-		Cantidad:        dinero.Milesimas(l.Packs * l.UnidadesPorPack * milesimasPorUnidad),
-		UnidadesPorPack: l.UnidadesPorPack,
-		CostoUnitario:   dinero.Centavos(unitario),
+		ProductoID:        l.ProductoID,
+		Cantidad:          dinero.Milesimas(l.Packs * l.UnidadesPorPack * milesimasPorUnidad),
+		UnidadesPorPack:   l.UnidadesPorPack,
+		CostoUnitario:     dinero.Centavos(unitario),
+		CostoNetoUnitario: neto,
 	}, nil
+}
+
+// validarNeto: los impuestos solo suman, así que el neto va de cero al costo final.
+func validarNeto(neto *dinero.Centavos, final dinero.Centavos) error {
+	if neto != nil && (*neto < 0 || *neto > final) {
+		return DatosInvalidos("El costo sin impuestos no puede superar el costo final.")
+	}
+	return nil
 }
 
 // TotalCompra suma los importes de línea, redondeados una por una. Rechaza
@@ -193,4 +233,47 @@ func TotalCompra(items []ItemCompra) (dinero.Centavos, error) {
 		total += importe
 	}
 	return total, nil
+}
+
+// ValidarDesglose exige que IVA y percepciones no sean negativos ni pasen el total que los incluye.
+func ValidarDesglose(total dinero.Centavos, iva, percepciones *dinero.Centavos) error {
+	resto := total
+	for _, v := range []*dinero.Centavos{iva, percepciones} {
+		if v == nil {
+			continue
+		}
+		if *v < 0 || *v > resto {
+			return DatosInvalidos("El IVA y las percepciones no pueden superar el total.")
+		}
+		resto -= *v
+	}
+	return nil
+}
+
+// DesgloseConBonificacion recibe IVA y percepciones calculados sobre la suma de las líneas (bruto) y los devuelve en
+// proporción al total que queda después de la bonificación (RF-41, RN-08).
+func DesgloseConBonificacion(bruto, total dinero.Centavos, iva, percepciones *dinero.Centavos) (*dinero.Centavos, *dinero.Centavos, error) {
+	if err := ValidarDesglose(bruto, iva, percepciones); err != nil {
+		return nil, nil, err
+	}
+	if total == bruto || (iva == nil && percepciones == nil) {
+		return iva, percepciones, nil
+	}
+	pesos := []dinero.Centavos{0, 0, bruto}
+	for i, v := range []*dinero.Centavos{iva, percepciones} {
+		if v != nil {
+			pesos[i], pesos[2] = *v, pesos[2]-*v
+		}
+	}
+	partes, err := dinero.Prorratear(total, pesos)
+	if err != nil {
+		return nil, nil, err
+	}
+	if iva != nil {
+		iva = &partes[0]
+	}
+	if percepciones != nil {
+		percepciones = &partes[1]
+	}
+	return iva, percepciones, nil
 }

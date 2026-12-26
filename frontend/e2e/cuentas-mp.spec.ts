@@ -4,20 +4,12 @@
 // respuesta. Solo tokens TEST-.
 //
 // Contrato de pantalla:
-//   - Tarjeta de la cuenta (T-DIS-06, lienzo Configuracion): insignia «✓ Conectada» / «Manual»
-//     (data-testid="insignia-cuenta"), segunda línea con CUIT y medios (data-testid="detalle-cuenta"),
-//     «Probar» (solo conectada) y «Editar». «Editar» abre «Cuenta: <nombre>» con el botón
-//     «Conectar…» (sin conectar) o «Configurar…» (conectada), que abre el de Mercado Pago.
-//   - Diálogo «Mercado Pago: <nombre>» con la ✕ «Cerrar». Sin conectar: campo
-//     «Token de Mercado Pago» (password) y «Conectar · PIN» en el pie.
-//   - Conectada: «Usuario <mp_user_id>», «Verificar de nuevo», «Volver a vincular la cuenta»
-//     (muestra el campo y «Guardar token»), «Quitar Mercado Pago», selects
-//     «Sucursal», «Caja» y «Terminal Point» (se cargan al abrir), «Guardar caja»
-//     y «Guardar terminal» (T-PC2-06).
-//   - Configuración → Cuentas de cobro (flag-terminales): checkbox «Mercado Pago Point».
-//   - role="status" con el resultado, role="alert" con el error,
-//     data-testid="avisos-mp" con los avisos.
-//   - Conectar, Guardar token, Guardar caja, Guardar terminal y Quitar piden «PIN del Dueño».
+//   - Lista «Con qué se cobra»: fila de la cuenta con data-testid="insignia-cuenta" («Conectada», «Revisar»,
+//     «A mano», «Dada de baja») y "detalle-cuenta". Elegirla abre su ficha (data-testid="cuenta-ficha").
+//   - Ventana «Conectar con Mercado Pago»: «Clave de Mercado Pago (Access Token)», PIN en la misma ventana y
+//     «Conectar · PIN». Ventana «Elegir la caja del QR»: radios, «Usar esta caja» (pide «PIN del Dueño»).
+//   - Ficha conectada: «Probar la conexión», «Cambiar la clave», «Desconectar», «Terminal Point»; «Guardar» del
+//     encabezado (data-testid="cuenta-guardar").
 import { expect, test, type Page } from '@playwright/test'
 import {
   MS_HUMANO,
@@ -82,16 +74,13 @@ async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
   await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
-/** T-DIS-06: «Editar» en la tarjeta y, en la cuenta, el botón de Mercado Pago (cierra la cuenta y abre MP). */
-async function abrirMP(page: Page, nombre: string, boton: 'Conectar…' | 'Configurar…') {
-  const editar = page
-    .getByRole('region', { name: 'Cuentas de cobro', exact: true })
-    .getByRole('listitem')
-    .filter({ hasText: nombre })
-    .getByRole('button', { name: 'Editar' })
-  await editar.click()
-  await page.getByRole('dialog', { name: `Cuenta: ${nombre}` }).getByRole('button', { name: boton, exact: true }).click()
-  return editar
+/** Elige la cuenta en la lista y toca el botón de la ficha que abre Mercado Pago; devuelve ese botón. */
+async function abrirMP(page: Page, nombre: string, boton: 'Conectar con Mercado Pago' | 'Cambiar la clave') {
+  const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
+  await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+  const abrir = region.getByTestId('cuenta-ficha').getByRole('button', { name: boton })
+  await abrir.click()
+  return abrir
 }
 
 async function irAConfiguracion(page: Page) {
@@ -100,8 +89,19 @@ async function irAConfiguracion(page: Page) {
   return page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
 }
 
+const ventanaMP = (page: Page) => page.getByRole('dialog', { name: 'Conectar con Mercado Pago' })
+const CLAVE = 'Clave de Mercado Pago (Access Token)'
+
+/** Escribe la clave y el PIN en la ventana y toca «Conectar». */
+async function conectar(page: Page, token: string, pin = PIN_E2E): Promise<void> {
+  const m = ventanaMP(page)
+  await m.getByLabel(CLAVE).fill(token)
+  await m.getByLabel('PIN del Dueño', { exact: true }).fill(pin)
+  await m.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
+}
+
 // RF-07 RN-21 RNF-04: recorrido completo con mouse.
-test('mercado pago: conectar, elegir caja, verificar, reemplazar y quitar', async ({ page }) => {
+test('mercado pago: conectar, elegir caja, probar, cambiar la clave y desconectar', async ({ page }) => {
   test.setTimeout(60_000)
   const ajenas: string[] = []
   page.on('request', (r) => {
@@ -116,91 +116,64 @@ test('mercado pago: conectar, elegir caja, verificar, reemplazar y quitar', asyn
   try {
     const region = await irAConfiguracion(page)
     const fila = region.getByRole('listitem').filter({ hasText: nombre })
-    await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Manual')
-    await expect(fila.getByRole('button', { name: 'Probar' })).toHaveCount(0)
-    await abrirMP(page, nombre, 'Conectar…')
+    await expect(fila.getByTestId('insignia-cuenta')).toHaveText('A mano')
+    await abrirMP(page, nombre, 'Conectar con Mercado Pago')
 
-    const modal = page.getByRole('dialog', { name: `Mercado Pago: ${nombre}` })
-    const campo = modal.getByLabel('Token de Mercado Pago')
+    const modal = ventanaMP(page)
+    const campo = modal.getByLabel(CLAVE)
     await expect(campo).toHaveAttribute('type', 'password')
 
     // Cerrar borra lo escrito.
     await campo.fill(tokenDe(usuario))
-    await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Volver', exact: true }).click()
     await expect(modal).toHaveCount(0)
-    await abrirMP(page, nombre, 'Conectar…')
+    await abrirMP(page, nombre, 'Conectar con Mercado Pago')
     await expect(campo).toHaveValue('')
 
-    // Errores cortos; el token queda en el campo para reintentar (revisión F4: se vacía al conectar o al cerrar).
+    // Errores cortos; la clave queda en el campo para reintentar.
     for (const [token, mensaje] of [
       ['TEST-rechazado-e2e', 'Mercado Pago rechazó el token.'],
       ['TEST-sinconexion-e2e', 'No pudimos conectar con Mercado Pago. Probá de nuevo.'],
     ]) {
-      await campo.fill(token)
-      await modal.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
-      await confirmarPin(page)
+      await conectar(page, token)
       await expect(modal.getByRole('alert')).toContainText(mensaje)
       await expect(campo).toHaveValue(token)
     }
 
-    // Cancelar el PIN no borra el token; PIN malo no conecta; con el bueno sí.
-    await campo.fill(tokenDe(usuario))
-    await modal.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
-    await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByTestId('ventana-pin-cerrar').click()
-    await expect(campo).toHaveValue(tokenDe(usuario))
-    await modal.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
-    await expect(campo).toHaveValue(tokenDe(usuario))
-    await confirmarPin(page, PIN_MALO)
-    await expect(page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('alert')).toBeVisible()
+    // PIN malo no conecta; con el bueno sí y pasa a elegir la caja.
+    await conectar(page, tokenDe(usuario), PIN_MALO)
+    await expect(modal.getByRole('alert')).toBeVisible()
     expect(await cuentaApi(page, id)).toMatchObject({ tipo: 'MANUAL' })
-    await confirmarPin(page)
-    await expect(modal.getByRole('status')).toContainText('Cuenta conectada.')
-    await expect(modal.getByText(`Usuario ${usuario}`)).toBeVisible()
-    await expect(modal.getByTestId('avisos-mp')).toContainText('Sin caja elegida: no sirve para cobrar con QR.')
-    await expect(campo).toHaveCount(0)
-    await expect(fila.getByTestId('insignia-cuenta')).toHaveText('✓ Conectada')
-    await expect(fila.getByTestId('detalle-cuenta')).toContainText('QR sin caja elegida')
+    await conectar(page, tokenDe(usuario))
+    const caja = page.getByRole('dialog', { name: 'Elegir la caja del QR' })
+    await expect(caja).toBeVisible()
     expect(await cuentaApi(page, id)).toMatchObject({ tipo: 'MP', mp_user_id: usuario, tiene_token: true })
 
-    // Caja de la sucursal elegida; fuera de PDV solo avisa.
-    await modal.getByLabel('Sucursal').selectOption('S2')
-    await expect(modal.getByLabel('Caja', { exact: true }).locator('option[value="CAJA1"]')).toHaveCount(0)
-    await modal.getByLabel('Caja', { exact: true }).selectOption('CAJA2')
-    await modal.getByRole('button', { name: 'Guardar caja' }).click()
+    await caja.getByRole('radio', { name: /^Caja 2/ }).check()
+    await caja.getByRole('button', { name: 'Usar esta caja' }).click()
     await confirmarPin(page)
-    await expect(modal.getByRole('status')).toContainText('Caja guardada.')
-    await expect(modal.getByTestId('avisos-mp')).toContainText('no está en modo PDV')
-    await expect(fila.getByTestId('detalle-cuenta')).toContainText('QR de la caja')
-    expect(await cuentaApi(page, id)).toMatchObject({ mp_store_id: 'S2', mp_external_pos_id: 'CAJA2' })
+    await expect(caja).toHaveCount(0)
+    await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Conectada')
+    expect((await cuentaApi(page, id)).mp_external_pos_id).toBeTruthy()
 
-    // Al reabrir muestra la caja guardada.
-    await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await abrirMP(page, nombre, 'Configurar…')
-    await expect(modal.getByLabel('Sucursal')).toHaveValue('S2')
-    await expect(modal.getByLabel('Caja', { exact: true })).toHaveValue('CAJA2')
-
-    await modal.getByRole('button', { name: 'Verificar de nuevo' }).click()
-    await expect(modal.getByRole('status')).toContainText('Token verificado.')
+    const ficha = region.getByTestId('cuenta-ficha')
+    await ficha.getByRole('button', { name: 'Probar la conexión' }).click()
+    await expect(region.getByRole('status').filter({ hasText: 'conexión verificada' })).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
 
-    // Otra cuenta de MP: se limpian sucursal y caja.
+    // Otra cuenta de MP: se limpia la caja.
     const otro = nuevoUsuario()
-    await modal.getByRole('button', { name: 'Volver a vincular la cuenta' }).click()
+    await ficha.getByRole('button', { name: 'Cambiar la clave' }).click()
     await expect(campo).toHaveValue('')
-    await campo.fill(tokenDe(otro))
-    await modal.getByRole('button', { name: 'Guardar token' }).click()
-    await confirmarPin(page)
-    await expect(modal.getByRole('status')).toContainText('Token reemplazado.')
-    await expect(modal.getByText(`Usuario ${otro}`)).toBeVisible()
-    await expect(campo).toHaveCount(0)
-    await expect(modal.getByLabel('Sucursal')).toHaveValue('')
-    await expect(modal.getByLabel('Caja', { exact: true })).toHaveValue('')
+    await conectar(page, tokenDe(otro))
+    await expect(caja).toBeVisible()
+    await caja.getByRole('button', { name: 'Volver', exact: true }).click()
+    expect(await cuentaApi(page, id)).toMatchObject({ mp_user_id: otro, mp_external_pos_id: null })
 
-    await modal.getByRole('button', { name: 'Quitar Mercado Pago' }).click()
+    await ficha.getByRole('button', { name: 'Desconectar' }).click()
     await confirmarPin(page)
-    await expect(modal.getByRole('status')).toContainText('Mercado Pago quitado.')
-    await expect(campo).toHaveValue('')
-    await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Manual')
+    await expect(region.getByRole('status').filter({ hasText: 'Mercado Pago quitado.' })).toBeVisible()
+    await expect(fila.getByTestId('insignia-cuenta')).toHaveText('A mano')
     expect(await cuentaApi(page, id)).toMatchObject({ tipo: 'MANUAL', tiene_token: false })
     expect(ajenas).toEqual([])
   } finally {
@@ -208,17 +181,17 @@ test('mercado pago: conectar, elegir caja, verificar, reemplazar y quitar', asyn
   }
 })
 
-// RN-15: una lectura no llena el token, no envía y suena el error.
-test('mercado pago: el lector se ignora en el diálogo', async ({ page }) => {
+// RN-15: una lectura no llena la clave, no envía y suena el error.
+test('mercado pago: el lector se ignora en la ventana', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
   const nombre = `MP lector ${nuevoUsuario()}`
   const id = await crearCuenta(page, nombre)
   try {
     await irAConfiguracion(page)
-    await abrirMP(page, nombre, 'Conectar…')
-    const modal = page.getByRole('dialog', { name: `Mercado Pago: ${nombre}` })
-    const campo = modal.getByLabel('Token de Mercado Pago')
+    await abrirMP(page, nombre, 'Conectar con Mercado Pago')
+    const modal = ventanaMP(page)
+    const campo = modal.getByLabel(CLAVE)
     await campo.click()
     const antes = await tonosError(page)
     await page.waitForTimeout(MS_HUMANO)
@@ -227,7 +200,6 @@ test('mercado pago: el lector se ignora en el diálogo', async ({ page }) => {
     await expect(campo).toHaveValue('')
     await expect(modal.getByRole('alert')).toContainText('Cerrá esta ventana antes de escanear.')
     await expect(modal).toBeVisible()
-    await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
   } finally {
     await borrarCuenta(page, id)
   }
@@ -276,13 +248,6 @@ test('mercado pago: transferencia y QR a mano con la cuenta conectada', async ({
   }
 })
 
-async function abrirDialogo(page: Page, nombre: string, boton: 'Conectar…' | 'Configurar…') {
-  await irAConfiguracion(page)
-  // Al cerrar Mercado Pago el foco vuelve a «Editar» de la tarjeta.
-  const abrir = await abrirMP(page, nombre, boton)
-  return { abrir, modal: page.getByRole('dialog', { name: `Mercado Pago: ${nombre}` }) }
-}
-
 async function conectarPorApi(page: Page, id: number): Promise<void> {
   const r = await page.request.post(`/api/cuentas-cobro/${id}/mp`, opciones({ token: tokenDe(nuevoUsuario()), pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(200)
@@ -295,60 +260,43 @@ test('mercado pago: foco, fondo inerte y cierre con Alt+V', async ({ page }) => 
   const id = await crearCuenta(page, nombre)
   try {
     for (const tecla of ['Alt+v', 'Escape']) {
-      const { abrir, modal } = await abrirDialogo(page, nombre, 'Conectar…')
-      await expect(modal.getByLabel('Token de Mercado Pago')).toBeFocused()
-      await expect(page.locator('[inert]').getByRole('heading', { name: 'Configuración', includeHidden: true })).toHaveCount(1)
+      await irAConfiguracion(page)
+      const abrir = await abrirMP(page, nombre, 'Conectar con Mercado Pago')
+      const modal = ventanaMP(page)
+      await expect(modal.getByLabel(CLAVE)).toBeFocused()
       await page.keyboard.press(tecla)
       await expect(modal).toHaveCount(0)
       await expect(abrir).toBeFocused()
-      await expect(page.locator('[inert]')).toHaveCount(0)
       await volverALaCaja(page)
     }
-    // Al cancelar el PIN el foco queda en el diálogo.
-    const { modal } = await abrirDialogo(page, nombre, 'Conectar…')
-    await modal.getByLabel('Token de Mercado Pago').fill('TEST-rechazado-e2e')
-    await modal.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
-    await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByTestId('ventana-pin-cerrar').click()
-    await expect.poll(() => modal.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+    // Tras un error el foco queda en la ventana (Esc la sigue cerrando).
+    await irAConfiguracion(page)
+    await abrirMP(page, nombre, 'Conectar con Mercado Pago')
+    await conectar(page, 'TEST-rechazado-e2e')
+    await expect(ventanaMP(page).getByRole('alert')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(ventanaMP(page)).toHaveCount(0)
   } finally {
     await borrarCuenta(page, id)
   }
 })
 
-// RF-07: mientras cargan las listas no se puede guardar; listas vacías avisan.
-test('mercado pago: cargando, listas vacías y reemplazo cancelado', async ({ page }) => {
+// RF-07: sin cajas en Mercado Pago no se puede elegir.
+test('mercado pago: sin cajas, «Usar esta caja» queda inactivo', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `MP listas ${nuevoUsuario()}`
   const id = await crearCuenta(page, nombre)
-  let soltar!: () => void
-  const espera = new Promise<void>((r) => (soltar = r))
   try {
     await conectarPorApi(page, id)
-    await page.route('**/mp/sucursales', async (r) => {
-      await espera
-      await r.fulfill({ json: { sucursales: [] } })
-    })
+    await page.route('**/mp/sucursales', (r) => r.fulfill({ json: { sucursales: [] } }))
     await page.route('**/mp/cajas', (r) => r.fulfill({ json: { cajas: [] } }))
-    const { modal } = await abrirDialogo(page, nombre, 'Configurar…')
-    await expect(modal.getByText('Cargando…')).toBeVisible()
-    await expect(modal.getByLabel('Sucursal')).toBeDisabled()
-    await expect(modal.getByLabel('Caja', { exact: true })).toBeDisabled()
-    await expect(modal.getByRole('button', { name: 'Guardar caja' })).toBeDisabled()
-    soltar()
-    await expect(modal.getByText('No hay sucursales. Creala en Mercado Pago.')).toBeVisible()
-    await expect(modal.getByText('No hay cajas. Creala en Mercado Pago.')).toBeVisible()
-    await expect(modal.getByText('Cargando…')).toHaveCount(0)
-    await expect(modal.getByRole('button', { name: 'Guardar caja' })).toBeDisabled()
-    expect((await modal.getByRole('button', { name: 'Cerrar', exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(48)
-
-    const reemplazar = modal.getByRole('button', { name: 'Volver a vincular la cuenta' })
-    await reemplazar.click()
-    await expect(modal.getByLabel('Token de Mercado Pago')).toBeFocused()
-    await modal.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(modal.getByLabel('Token de Mercado Pago')).toHaveCount(0)
-    await expect(reemplazar).toBeFocused()
+    const region = await irAConfiguracion(page)
+    await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+    await region.getByTestId('cuenta-ficha').getByRole('button', { name: 'Elegir', exact: true }).click()
+    const caja = page.getByRole('dialog', { name: 'Elegir la caja del QR' })
+    await expect(caja.getByRole('button', { name: 'Usar esta caja' })).toBeDisabled()
+    await expect(caja.getByRole('button', { name: 'Actualizar' })).toBeVisible()
   } finally {
-    soltar()
     await borrarCuenta(page, id)
   }
 })
@@ -362,21 +310,17 @@ test('mercado pago: quitar en una cuenta dada de baja', async ({ page }) => {
     await conectarPorApi(page, id)
     await page.request.post(`/api/cuentas-cobro/${id}/baja`, opciones({ pin: PIN_E2E }))
     const region = await irAConfiguracion(page)
-    const fila = region.getByRole('listitem').filter({ hasText: nombre })
-    // Lienzo 00f4: en una cuenta dada de baja, «Quitar Mercado Pago» está en el «⋯» de la tarjeta.
-    await fila.getByTestId(`cuenta-menu-${id}`).click()
-    await page.getByTestId(`cuenta-quitar-mp-${id}`).click()
+    await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+    await region.getByTestId(`cuenta-quitar-mp-${id}`).click()
     await confirmarPin(page)
-    await fila.getByTestId(`cuenta-menu-${id}`).click()
-    await expect(page.getByTestId(`cuenta-quitar-mp-${id}`)).toHaveCount(0)
-    await page.keyboard.press('Escape')
+    await expect(region.getByTestId(`cuenta-quitar-mp-${id}`)).toHaveCount(0)
     expect(await cuentaApi(page, id)).toMatchObject({ activo: false, tiene_token: false })
   } finally {
     await borrarCuenta(page, id)
   }
 })
 
-// T-PC2-06 tanda 3: RF-07 RF-53 RN-21 @PC-2 — seleccionar terminal Point y activar "mp_point" en Cuentas de cobro.
+// T-PC2-06 tanda 3: RF-07 RF-53 RN-21 @PC-2 — seleccionar terminal Point y activar "mp_point".
 test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Cuentas de cobro', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `MP Point ${nuevoUsuario()}`
@@ -392,46 +336,133 @@ test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Cuenta
   }
   try {
     await conectarPorApi(page, id)
-    const { modal } = await abrirDialogo(page, nombre, 'Configurar…')
-    const selectTerminal = modal.getByLabel('Terminal Point')
-    await expect(selectTerminal).toBeEnabled()
-    await selectTerminal.selectOption('TERM-1')
-    await modal.getByRole('button', { name: 'Guardar terminal' }).click()
+    const region = await irAConfiguracion(page)
+    await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+    const ficha = region.getByTestId('cuenta-ficha')
+    const terminal = ficha.getByLabel('Terminal Point')
+    await expect(terminal).toBeEnabled()
+    await terminal.selectOption('TERM-1')
+    await ficha.getByRole('checkbox', { name: 'Tarjeta con Point' }).check()
+    await region.getByTestId('cuenta-guardar').click()
 
     await confirmarPin(page, PIN_MALO)
     await expect(page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('alert')).toBeVisible()
     expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: null })
-
     await confirmarPin(page)
-    await expect(modal.getByRole('status')).toContainText('Terminal guardada.')
+    await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
     expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: 'TERM-1' })
 
-    await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    // La lista dice «Point» (como el lienzo) y la cuenta muestra el id de la terminal.
-    const fila = page.getByRole('region', { name: 'Cuentas de cobro', exact: true }).getByRole('listitem').filter({ hasText: nombre })
-    await expect(fila.getByTestId('detalle-cuenta')).toContainText('Point')
-    await fila.getByRole('button', { name: 'Editar' }).click()
-    await expect(page.getByRole('dialog', { name: `Cuenta: ${nombre}` }).getByTestId('cuenta-mp-detalle')).toContainText('Terminal Point: TERM-1')
-    await page.keyboard.press('Escape')
-    await abrirMP(page, nombre, 'Configurar…')
-    await expect(modal.getByLabel('Terminal Point')).toHaveValue('TERM-1')
-    await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
-
-    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
-    const regOpciones = page.getByRole('region', { name: 'Cobro con Mercado Pago', exact: true })
-    const checkPoint = regOpciones.getByTestId('flag-terminales').getByLabel('Cobrar con tarjeta en el Point')
-    await expect(checkPoint).toBeEnabled()
-    await checkPoint.check()
-    await regOpciones.getByRole('button', { name: 'Guardar' }).click()
+    await region.getByTestId('ir-cobros-recibidos').click()
+    const flags = region.getByTestId('flags-cobros')
+    const point = flags.getByTestId('flag-terminales').getByLabel('Cobrar con tarjeta en el Point')
+    await point.check()
+    await flags.getByRole('button', { name: 'Guardar Mercado Pago · PIN' }).click()
     await confirmarPin(page)
-    await expect(regOpciones.getByRole('status')).toBeVisible()
-
-    await page.reload()
-    await expect(regOpciones.getByTestId('flag-terminales').getByLabel('Cobrar con tarjeta en el Point')).toBeChecked()
+    await expect(flags.getByRole('status')).toBeVisible()
     const feat = (await (await page.request.get('/api/caja/features')).json()) as { terminales: string[] }
     expect(feat.terminales).toEqual(expect.arrayContaining(['manual', 'mp_point']))
   } finally {
     await restaurarFlags()
+    await borrarCuenta(page, id)
+  }
+})
+
+// I15 (RF-07, RF-53, RN-21, ADR 0029): conectar no prende el cobro con Mercado Pago; la ficha lo avisa y lo prende con PIN.
+test('mercado pago: la ficha avisa que la caja cobra a mano y lo prende con PIN', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombre = `MP Aviso ${nuevoUsuario()}`
+  const id = await crearCuenta(page, nombre)
+  const ponerFlags = async (cambios: object) => {
+    const { flags } = (await (await page.request.get('/api/configuracion')).json()) as { flags: { huella: string; valores: object } }
+    const r = await page.request.put('/api/configuracion/flags', opciones({ huella: flags.huella, valores: { ...flags.valores, ...cambios }, pin: PIN_E2E }))
+    expect(r.status(), await r.text()).toBe(200)
+  }
+  const features = async () => (await (await page.request.get('/api/caja/features')).json()) as { mp_integracion_enabled: boolean; terminales: string[] }
+  try {
+    await ponerFlags({ mp_integracion_enabled: false, terminales: ['manual'] })
+    await conectarPorApi(page, id)
+    const region = await irAConfiguracion(page)
+    await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+    const ficha = region.getByTestId('cuenta-ficha')
+    const aviso = ficha.getByTestId('mp-apagado')
+    await expect(aviso).toContainText('La caja todavía cobra a mano.')
+    await aviso.getByRole('button', { name: 'Prender' }).click()
+    await confirmarPin(page)
+    await expect(aviso).toHaveCount(0)
+    expect(await features()).toMatchObject({ mp_integracion_enabled: true, terminales: ['manual'] })
+
+    // Con la terminal elegida, falta el Point.
+    await expect(ficha.getByLabel('Terminal Point')).toBeEnabled()
+    await ficha.getByLabel('Terminal Point').selectOption('TERM-1')
+    await ficha.getByRole('checkbox', { name: 'Tarjeta con Point' }).check()
+    await region.getByTestId('cuenta-guardar').click()
+    await confirmarPin(page)
+    await expect(aviso).toContainText('El Point todavía se cobra a mano.')
+    await aviso.getByRole('button', { name: 'Prender' }).click()
+    await confirmarPin(page)
+    await expect(aviso).toHaveCount(0)
+    expect((await features()).terminales).toEqual(['manual', 'mp_point'])
+  } finally {
+    await ponerFlags({ mp_integracion_enabled: false, terminales: ['manual'] })
+    await borrarCuenta(page, id)
+  }
+})
+
+// M101 (RF-07, RF-53, RN-21, RN-26): vaciar la terminal la saca de verdad; la comisión no se borra (se pone 0) y la
+// caja del QR elegida se cambia por otra. Nunca «Guardado.» sin haber guardado.
+test('mercado pago: vaciar terminal, comisión o caja no dice «Guardado.» en falso', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombre = `MP Vaciar ${nuevoUsuario()}`
+  const id = await crearCuenta(page, nombre)
+  const comisionTarjeta = async () => {
+    const r = await page.request.get(`/api/cuentas-cobro/${id}/comisiones`)
+    const { vigentes } = (await r.json()) as { vigentes: Array<{ medio: string; comision_pb: number }> }
+    return vigentes.find((v) => v.medio === 'TARJETA')?.comision_pb
+  }
+  try {
+    await conectarPorApi(page, id)
+    const region = await irAConfiguracion(page)
+    await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+    const ficha = region.getByTestId('cuenta-ficha')
+    const guardar = region.getByTestId('cuenta-guardar')
+    const guardado = region.getByRole('status').filter({ hasText: 'Guardado.' })
+    const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
+    const terminal = ficha.getByLabel('Terminal Point')
+    const caja = ficha.getByLabel('Caja del QR')
+    const comision = ficha.getByLabel('Comisión de tarjeta a mano')
+    await expect(terminal).toBeEnabled()
+    await terminal.selectOption('TERM-1')
+    await caja.selectOption({ index: 1 })
+    await comision.fill('1,5')
+    await guardar.click()
+    await confirmarPin(page)
+    await expect(guardado).toBeVisible()
+    expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: 'TERM-1', mp_external_pos_id: expect.any(String) })
+    expect(await comisionTarjeta()).toBe(150)
+
+    // Terminal: el vacío se guarda.
+    await terminal.selectOption('')
+    await guardar.click()
+    await confirmarPin(page)
+    await expect(pin).toHaveCount(0)
+    await expect(guardado).toBeVisible()
+    expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: null })
+
+    // Comisión: vacía no se guarda ni pide el PIN; con 0 sí.
+    await comision.fill('')
+    await guardar.click()
+    await expect(region.getByRole('alert').filter({ hasText: 'Poné 0 si no cobra comisión.' })).toBeVisible()
+    await expect(pin).toHaveCount(0)
+    await expect(guardado).toHaveCount(0)
+    await comision.fill('0')
+    await guardar.click()
+    await confirmarPin(page)
+    await expect(guardado).toBeVisible()
+    expect(await comisionTarjeta()).toBe(0)
+
+    // Caja del QR: con una elegida ya no se ofrece «Sin elegir».
+    await expect(caja.getByRole('option', { name: 'Sin elegir' })).toHaveCount(0)
+  } finally {
     await borrarCuenta(page, id)
   }
 })

@@ -347,6 +347,29 @@ func TestRestaurarBackup_VolverAtrasYPCNueva(t *testing.T) {
 		verificarSinSecretosEnSalida(t, "stderr PC nueva", errOut.String(), frasePruebaAct)
 	})
 
+	// RNF-11: el servicio arranca solo al prender la PC y deja un Dueño sin PIN; no hay PIN que pedir.
+	t.Run("PC nueva ya arrancada, sin PIN cargado (RNF-11)", func(t *testing.T) {
+		envNueva, dirNueva := envBase(t)
+		apagar(t, arrancar(t, envNueva))
+
+		lector := nuevoLectorFalso(frasePruebaAct)
+		var out, errOut bufferSeguro
+		if err := runRestaurarBackup(t.Context(), entorno(envNueva), lector, []string{rutaBackup}, &out, &errOut); err != nil {
+			t.Fatalf("runRestaurarBackup PC nueva ya arrancada = %v; pidió %q\nstdout:\n%s", err, lector.lecturas(), out.String())
+		}
+		apagar(t, arrancar(t, envNueva))
+
+		b := abrirBase(t, dirNueva)
+		var total int64
+		if err := b.Lector().QueryRowContext(t.Context(),
+			"SELECT total_final_centavos FROM venta WHERE id = ?", ventaID).Scan(&total); err != nil || total != 113_000 {
+			t.Errorf("venta restaurada = %d (%v); quiero 113000", total, err)
+		}
+		if n := filasAuditoria(t, b, AccionRestaurarBackup); n != 1 {
+			t.Errorf("RESTAURAR_BACKUP = %d; quiero 1", n)
+		}
+	})
+
 	t.Run("volver-atras sobre ErrBaseMasNueva limpia -wal/-shm y audita VOLVER_ATRAS", func(t *testing.T) {
 		rutaDB := filepath.Join(dir, "pos.db")
 		simularMigracionFutura(t, rutaDB)
@@ -553,6 +576,12 @@ func TestActualizarGuardia_ExitoYRechazos(t *testing.T) {
 		}
 
 		b := abrirBase(t, dir)
+		// T-NUE-86: la copia previa queda en la lista con su origen.
+		var origen, archivo string
+		if err := b.Lector().QueryRowContext(t.Context(), "SELECT origen, archivo FROM backup").Scan(&origen, &archivo); err != nil ||
+			origen != "ACTUALIZACION" || archivo != filepath.Base(rutaBkp) {
+			t.Errorf("copia anotada = %q %q (%v)", origen, archivo, err)
+		}
 		if n := filasAuditoria(t, b, AccionActualizacionSistema); n != 1 {
 			t.Errorf("ACTUALIZACION_SISTEMA = %d; quiero 1", n)
 		}

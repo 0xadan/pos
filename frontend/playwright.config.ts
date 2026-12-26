@@ -33,7 +33,7 @@ export default defineConfig({
   use: {
     baseURL: ORIGEN,
     trace: 'retain-on-failure',
-    // Tamaño «Normal» (lib/densidad.ts): son las medidas del lienzo, las que comparan las specs de diseño. El
+    // Tamaño «Normal» (lib/densidad.ts): son las medidas de base de las specs. El
     // «Compacto» que viene por defecto en un equipo nuevo lo prueba e2e/densidad.spec.ts.
     storageState: { cookies: [], origins: [{ origin: ORIGEN, localStorage: [{ name: 'pos.densidad', value: 'normal' }] }] },
   },

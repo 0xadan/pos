@@ -31,6 +31,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	posdominio "pos/backend/internal/pos/dominio"
 	"regexp"
 	"strings"
 	"testing"
@@ -54,7 +55,6 @@ import (
 	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
-	"pos/backend/internal/pos/dominio"
 	posservicio "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
@@ -363,7 +363,7 @@ func TestHTTPCobrar_Efectivo_Fiado_Mixto_Y_FormatoJSON(t *testing.T) {
 		if err := json.Unmarshal(b, &resp); err != nil {
 			t.Fatalf("unmarshal %s: %v", b, err)
 		}
-		if resp.Venta.Estado != string(dominio.VentaConfirmada) || resp.Venta.TotalFinalCentavos != 495_000 ||
+		if resp.Venta.Estado != string(posdominio.VentaConfirmada) || resp.Venta.TotalFinalCentavos != 495_000 ||
 			!reUTCISO.MatchString(resp.Venta.FechaHora) {
 			t.Fatalf("venta = %+v", resp.Venta)
 		}
@@ -604,7 +604,7 @@ func TestHTTPCancelar_F11_HU17(t *testing.T) {
 	if err := json.Unmarshal(b, &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Venta != nil || resp.Cancelada == nil || resp.Cancelada.Estado != string(dominio.VentaCancelada) ||
+	if resp.Venta != nil || resp.Cancelada == nil || resp.Cancelada.Estado != string(posdominio.VentaCancelada) ||
 		resp.Cancelada.MotivoCancelacion == nil || *resp.Cancelada.MotivoCancelacion != "Cliente desistió" {
 		t.Fatalf("respuesta cancelar = %+v", resp)
 	}
@@ -639,6 +639,7 @@ func strconvI(n int64) string {
 }
 
 type cobroManualAPI struct {
+	svcPOS *posservicio.Servicio
 	*cobroAPI
 	pagos *pagosservicio.Servicio
 }
@@ -699,7 +700,7 @@ func nuevaAPICobroManual(t *testing.T, term pagosdominio.TerminalTarjeta) *cobro
 
 	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger))
 	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, logger), logger)
-	return &cobroManualAPI{cobroAPI: a, pagos: pagosSvc}
+	return &cobroManualAPI{cobroAPI: a, pagos: pagosSvc, svcPOS: posSvc}
 }
 
 func (m *cobroManualAPI) crearCuenta(nombre string, trans, qr, tarjeta bool) int64 {
@@ -797,7 +798,18 @@ func TestTarjetaManual_CuponUnicoYRollback(t *testing.T) {
 	a.escanear("7795200000011")
 	if sDup, bDup := a.post("/api/caja/ticket/cobrar", cuerpo); sDup != http.StatusConflict || a.codigoErr(bDup) != "cupon_repetido" {
 		t.Fatalf("cupón duplicado = %d %s; quiero 409 cupon_repetido", sDup, bDup)
+	} else {
+		var dup struct {
+			Error struct {
+				Mensaje string `json:"mensaje"`
+				Venta   int64  `json:"venta_numero_ticket"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(bDup, &dup); err != nil || dup.Error.Venta != 1 || dup.Error.Mensaje != "Ese cupón ya se usó en la venta 1." {
+			t.Errorf("cupón duplicado = %s", bDup)
+		}
 	}
+
 	_, bTicket := a.get("/api/caja/ticket")
 	var tkt struct {
 		Venta struct {
@@ -810,5 +822,19 @@ func TestTarjetaManual_CuponUnicoYRollback(t *testing.T) {
 	}
 	if tkt.Venta.TotalFinalCentavos != 1_000_000 || tkt.Venta.AjustesCentavos != 0 {
 		t.Fatalf("ticket tras rollback de cupón duplicado = %+v; quiero total=1000000 ajustes=0", tkt.Venta)
+	}
+
+	// 4. Con la tabla del Dueño cargada manda la tabla: un recargo viejo se rechaza y sin mandarlo se aplica.
+	a.svcPOS.FijarRecargosCuotas(posdominio.TablaRecargos{{Cuotas: 1}, {Cuotas: 3, RecargoPB: 1200}})
+	if s, b := a.post("/api/caja/ticket/cobrar", cuerpo); s != http.StatusConflict || a.codigoErr(b) != "recargo_distinto" {
+		t.Fatalf("recargo viejo = %d %s; quiero 409 recargo_distinto", s, b)
+	}
+	if s, b := a.get("/api/caja/recargos-cuotas"); s != http.StatusOK || !strings.Contains(string(b), `{"configurado":true,"cuotas":[{"cuotas":1,"recargo_pb":0},{"cuotas":3,"recargo_pb":1200}]}`) {
+		t.Fatalf("recargos = %d %s", s, b)
+	}
+	sinRecargo := strings.NewReplacer(`"recargo_pb":1000,`, "", `"0042"`, `"0043"`).Replace(cuerpo)
+	s, b = a.post("/api/caja/ticket/cobrar", sinRecargo)
+	if s != http.StatusOK || !strings.Contains(string(b), `"recargo_tarjeta_centavos":120000`) {
+		t.Fatalf("cobro con la tabla = %d %s", s, b)
 	}
 }

@@ -147,6 +147,11 @@ func TestExportarPLU_SinPrecio_Informa(t *testing.T) {
 	if string(d.Contenido()) != "PLU;NOMBRE;PRECIO_KG;TIPO\r\n" {
 		t.Errorf("contenido = %q; quiero solo el encabezado", d.Contenido())
 	}
+	// T-NUE-30: el estado dice cuántos hay y cuáles quedan sin precio.
+	est, err := e.svc.EstadoPLU(conCaja(t))
+	if err != nil || est.Pesables != 3 || est.ConPLU != 3 || est.SinPrecio != 3 || len(est.ProductosSinPrecio) != 3 {
+		t.Errorf("estado = %+v (%v)", est, err)
+	}
 }
 
 // Idempotencia: una segunda corrida sin cambios no escribe (mtime y bytes

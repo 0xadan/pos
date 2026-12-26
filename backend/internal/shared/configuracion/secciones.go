@@ -21,6 +21,19 @@ func SeccionFlags(aplicar func(flags.Features) error) Seccion {
 		Nombre:  seccionFlags,
 		Archivo: "features.json",
 		Validar: validarFlags,
+		// Una PC instalada antes de una llave nueva: vale su valor por defecto, igual que al arrancar.
+		completar: func(leido []byte) []byte {
+			f, err := flags.Decodificar(leido)
+			if err != nil {
+				return leido
+			}
+			b, err := flags.Serializar(f)
+			if err != nil {
+				return leido
+			}
+			return b
+		},
+		reservadas: []string{flags.ClaveEfectivoAvisoRetiro},
 		Aplicar: func(b []byte) error {
 			f, err := flags.Decodificar(b)
 			if err != nil {
@@ -80,6 +93,13 @@ func validarFlags(anterior, nuevo []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Quien no es el Dueño verificado no recibe el monto del aviso de retiro (RF-20): si no viene, queda el guardado.
+	if !traeAlguna(nuevo, []string{flags.ClaveEfectivoAvisoRetiro}) {
+		n.EfectivoAvisoRetiroCentavos = a.EfectivoAvisoRetiroCentavos
+	}
+	if m := n.EfectivoAvisoRetiroCentavos; m != a.EfectivoAvisoRetiroCentavos && m > maxImporteCentavos {
+		return nil, fmt.Errorf("%s supera el tope %d", flags.ClaveEfectivoAvisoRetiro, maxImporteCentavos)
+	}
 	if n.LectorUmbralMs != a.LectorUmbralMs {
 		if ms := n.LectorUmbralMs; ms < umbralMinMs || ms > umbralMaxMs {
 			return nil, fmt.Errorf("lector_umbral_ms = %d fuera de rango (%d…%d)", ms, umbralMinMs, umbralMaxMs)
@@ -116,6 +136,7 @@ func SeccionAtajos() Seccion {
 		Nombre:     seccionAtajos,
 		Archivo:    "atajos.json",
 		PorDefecto: porDefecto,
+		completar:  atajos.Completar,
 		Validar: func(_, nuevo []byte) ([]byte, error) {
 			t, err := atajos.Decodificar(nuevo)
 			if err != nil {

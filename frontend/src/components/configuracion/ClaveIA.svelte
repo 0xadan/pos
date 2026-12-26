@@ -1,8 +1,7 @@
 <script lang="ts">
-  // Tarjeta «Clave de la IA» en Asistente e IA (T-DIS-16, ADR 0079; RF-82, RN-21, RNF-04), solo con el Dueño: estado
-  // «Clave cargada / Sin clave» (nunca el valor, ni parcial) y Cargar, Cambiar o Borrar, cada una con el PIN del Dueño
-  // (la valida y la audita el backend, igual que `pos-server llm-clave`). La clave vive solo en el campo tipo password
-  // de esta tarjeta: se vacía al enviar, no va a ningún store ni a localStorage. La forma es la de «Frase del backup».
+  // Panel «Clave» de Asistente e IA (H-Asistente-e-IA; T-DIS-16, ADR 0079; RF-82, RN-21, RNF-04), solo con el Dueño:
+  // cargada, falta, no se puede leer o rechazada, nunca el valor ni parte de él. Cargar, cambiar y borrar piden el PIN
+  // del Dueño. La clave vive solo en el campo password de este panel: se vacía al enviar y no va a ningún store.
   import { onMount, untrack } from 'svelte'
   import {
     CLAVE_BORRADA,
@@ -10,18 +9,20 @@
     FALTA_CLAVE,
     MOTIVO_BORRAR_CLAVE,
     MOTIVO_CARGAR_CLAVE,
-    tarjetaClaveIA,
     type ClienteIA,
     type EstadoClaveIA,
   } from '../../lib/iaApi'
-  import Insignia from '../gestion/Insignia.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Panel from '../base/Panel.svelte'
   import { mensajeDe, type PedirPin } from './comun'
-  import BotonGuardar from './BotonGuardar.svelte'
   import Resultado from './Resultado.svelte'
 
   let { ia, pedirPin, inicial = null }: { ia: ClienteIA; pedirPin: PedirPin; inicial?: EstadoClaveIA | null } = $props()
 
   let estado = $state<EstadoClaveIA | null>(untrack(() => inicial))
+  let cargadaEn = $state<string | null>(null)
   let noCarga = $state(false)
   let cargando = $state(false)
   let texto = $state('')
@@ -29,16 +30,18 @@
   let error = $state('')
   let campo = $state<HTMLInputElement>()
 
-  const tarjeta = $derived(estado === null ? null : tarjetaClaveIA(estado))
-
   async function leerEstado(): Promise<void> {
     try {
-      estado = await ia.estado()
+      const f = await ia.ficha()
+      ;[estado, cargadaEn] = [f.clave, f.cargadaEn]
       noCarga = false
     } catch {
       noCarga = true
     }
   }
+
+  const DIA_MES = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
+  const cargadaEl = $derived(cargadaEn && !Number.isNaN(Date.parse(cargadaEn)) ? DIA_MES.format(new Date(cargadaEn)) : '—')
 
   function abrirCarga(): void {
     resultado = ''
@@ -99,48 +102,39 @@
   })
 </script>
 
-<div class="shrink-0 rounded-[0.75em] border border-borde bg-superficie leading-[normal]" data-testid="ia-clave" data-estado={estado ?? ''}>
-  <div class="flex min-h-[4.5em] items-center gap-[1em] px-[1.125em] py-[0.75em]">
-    <div class="min-w-0 flex-1">
-      <div class="font-semibold">Clave de la IA</div>
-      {#if tarjeta}
-        <div class="mt-[0.125em] text-[0.875em] text-tinta-2" data-testid="ia-clave-detalle">{tarjeta.detalle}</div>
-      {:else if noCarga}
-        <div class="mt-[0.125em] text-[0.875em] text-tinta-2">No se pudo ver si hay clave.</div>
-      {/if}
+<Panel titulo="Clave" class="shrink-0" testid="ia-clave" data-estado={estado ?? ''}>
+  {#if estado === 'configurada'}
+    <Aviso tipo="listo" titulo="La clave de la IA está cargada." texto="Se cargó el {cargadaEl}." testid="ia-clave-estado" />
+  {:else if estado === 'falta'}
+    <Aviso tipo="atencion" titulo="Falta cargar la clave." texto="Sin clave, las funciones con IA no andan." testid="ia-clave-estado" />
+  {:else if estado === 'danada'}
+    <Aviso tipo="error" titulo="No se puede leer la clave guardada." texto="Pasa si se restauró una copia en otra PC. Cargala de nuevo." testid="ia-clave-estado" />
+  {:else if estado === 'rechazada'}
+    <Aviso tipo="error" titulo="Google rechazó la clave." texto="Revisá que esté bien copiada y que la cuenta tenga saldo." testid="ia-clave-estado" />
+  {:else if noCarga}
+    <Aviso tipo="atencion" titulo="No se pudo ver si hay clave." accion={{ texto: 'Reintentar', onclick: () => void leerEstado() }} />
+  {/if}
+  {#if estado !== null && !cargando}
+    <div class="flex gap-2">
+      <Boton icono="candado" variante={estado === 'configurada' ? 'secundario' : 'principal'} onclick={abrirCarga}>{estado === 'falta' ? 'Cargar la clave' : 'Cambiar la clave'}</Boton>
+      {#if estado !== 'falta'}<Boton variante="peligro" onclick={() => void borrar()}>Borrar la clave</Boton>{/if}
     </div>
-    {#if tarjeta}
-      <Insignia tono={tarjeta.insignia.tono} texto={tarjeta.insignia.texto} testid="ia-clave-estado" />
-      {#if !cargando}
-        <button type="button" class="boton-gestion" onclick={abrirCarga}>{tarjeta.boton}</button>
-      {/if}
-      {#if tarjeta.puedeBorrar}
-        <button type="button" class="boton-gestion" onclick={() => void borrar()}>Borrar clave</button>
-      {/if}
-    {:else if noCarga}
-      <button type="button" class="boton-gestion" onclick={() => void leerEstado()}>Reintentar</button>
-    {/if}
-  </div>
-  {#if resultado || error}
-    <div class="px-[1.125em] pb-[0.75em]"><Resultado estado={resultado} {error} /></div>
   {/if}
   {#if cargando}
-    <form class="flex items-end gap-[0.75em] border-t border-superficie-2 px-[1.125em] py-[0.875em]" onsubmit={(ev) => void guardar(ev)} data-testid="ia-clave-form" autocomplete="off">
-      <label class="flex min-w-0 flex-1 flex-col etiqueta-campo" for="ia-clave-campo">
-        Clave de la IA (no se muestra)
-        <input
-          bind:this={campo}
-          id="ia-clave-campo"
-          class="campo-gestion mt-[0.3529em] h-[2.8235em]"
-          type="password"
-          autocomplete="new-password"
-          autocapitalize="off"
-          spellcheck="false"
-          bind:value={texto}
-        />
-      </label>
-      <BotonGuardar type="submit" />
-      <button type="button" class="boton-gestion" onclick={cancelar}>Cancelar</button>
+    <form class="flex items-end gap-2" onsubmit={(ev) => void guardar(ev)} data-testid="ia-clave-form" autocomplete="off">
+      <Campo
+        class="flex-1"
+        rotulo="Clave de la IA (no se muestra)"
+        type="password"
+        autocomplete="new-password"
+        autocapitalize="off"
+        bind:value={texto}
+        bind:elemento={campo}
+      />
+      <Boton type="submit" variante="principal" tamano="encabezado" icono="candado" aria-label="Guardar · PIN">Guardar</Boton>
+      <Boton tamano="encabezado" onclick={cancelar}>Cancelar</Boton>
     </form>
   {/if}
-</div>
+  <Resultado estado={resultado} {error} />
+  <p class="m-0 text-detalle text-tinta-suave">La clave es de Google (Gemini). Se guarda cifrada y nunca se muestra entera.</p>
+</Panel>

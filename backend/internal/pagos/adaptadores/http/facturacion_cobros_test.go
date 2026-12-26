@@ -4,7 +4,7 @@
 //	     -> 200 {"cuenta":{"id","facturar_automatico":bool,"facturar_desde":ISO|null,"rubro_id":int|null},"sin_cambios":bool}
 //	     403 pin_incorrecto · 400 datos_invalidos (activar sin rubro, rubro no habilitado en CUIT_RUBRO, cuenta sin MP) · 404 no_existe
 //	     GET /api/cuentas-cobro suma facturar_automatico, facturar_desde y rubro_id (sin secretos).
-//	POST /api/cobros-recibidos/{id}/facturar        (sin PIN) -> 200 {"ok":true}; 400 datos_invalidos (vinculado, sin rubro, estado)
+//	POST /api/cobros-recibidos/{id}/facturar        {"pin":"…","confirmar":bool} -> 200 {"ok":true}; 409 pin_requerido / pago_anotado; 400 datos_invalidos (vinculado, sin rubro, estado)
 //	POST /api/cobros-recibidos/{id}/no-es-venta     (sin PIN) -> 200 {"cobro":{...,"estado":"NoEsVenta"}}
 //	POST /api/cobros-recibidos/{id}/volver-a-revisar (sin PIN) -> 200 {"cobro":{...,"estado":"ARevisar"}}; transición no permitida -> 409
 //	GET  /api/cobros-recibidos suma por cobro "comprobante" ({"estado","numero"}|null) y "motivo_a_revisar" (string|null);
@@ -64,6 +64,12 @@ type cuentaFacturacionSalida struct {
 
 func TestHTTPCobrosFacturacion_ActivarPausar(t *testing.T) {
 	a, cuentaID, ruta := nuevaAPIFacturacionCobros(t)
+	// «Facturarlos solos» exige «Ver los cobros» (I19).
+	sinVer := a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":true,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusBadRequest)
+	if !strings.Contains(string(sinVer.cuerpo), "Ver los cobros") {
+		t.Errorf("facturar sin ver los cobros = %s", sinVer.cuerpo)
+	}
+	a.put(ruta+"/cobros", fmt.Sprintf(`{"ver_cobros":true,"sonido_cobros":true,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
 	malPIN := a.put(ruta+"/facturacion", `{"activo":true,"rubro_id":1,"pin":"0000"}`).quiere(t, http.StatusForbidden)
 	if cod := malPIN.codigoError(t); cod != "pin_incorrecto" {
 		t.Errorf("código = %q; quiero pin_incorrecto", cod)
@@ -116,14 +122,20 @@ func TestHTTPCobrosFacturacion_AccionesDelCobro(t *testing.T) {
 	rc := func(id int64, accion string) string { return fmt.Sprintf("/api/cobros-recibidos/%d/%s", id, accion) }
 
 	// Sin rubro configurado en la cuenta, facturar a mano se bloquea; con rubro (activar y pausar) pasa, sin PIN.
-	a.post(rc(revisar, "facturar"), `{}`).quiere(t, http.StatusBadRequest)
+	conPIN := fmt.Sprintf(`{"pin":%q}`, pinPrueba)
+	// RN-21 (T-NUE-101): sin PIN no se factura a mano.
+	if cod := a.post(rc(revisar, "facturar"), `{}`).quiere(t, http.StatusConflict).codigoError(t); cod != "pin_requerido" {
+		t.Errorf("sin PIN: código = %q; quiero pin_requerido", cod)
+	}
+	a.post(rc(revisar, "facturar"), `{"pin":"0000"}`).quiere(t, http.StatusForbidden)
+	a.post(rc(revisar, "facturar"), conPIN).quiere(t, http.StatusBadRequest)
 	a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":true,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
 	a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":false,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
-	a.post(rc(revisar, "facturar"), `{}`).quiere(t, http.StatusOK)
+	a.post(rc(revisar, "facturar"), conPIN).quiere(t, http.StatusOK)
 	if n := a.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'COBRO_FACTURADO_MANUAL'`); n != 1 {
 		t.Errorf("auditorías COBRO_FACTURADO_MANUAL = %d; quiero 1", n)
 	}
-	a.post(rc(99999, "facturar"), `{}`).quiere(t, http.StatusNotFound)
+	a.post(rc(99999, "facturar"), conPIN).quiere(t, http.StatusNotFound)
 
 	r := a.post(rc(recibido, "no-es-venta"), `{}`).quiere(t, http.StatusOK)
 	var s struct {
@@ -149,4 +161,49 @@ func TestHTTPCobrosFacturacion_AccionesDelCobro(t *testing.T) {
 		}
 	}
 	sinSecretos(t, a, r, v, l)
+}
+
+// RF-81 RN-23 CP-82 (T-NUE-126): el fiado ya facturado viaja en la lista y en el aviso de «Facturar», y el nombre del
+// cliente no va al registro.
+func TestHTTPCobrosFacturacion_FiadoYaFacturado(t *testing.T) {
+	a, _, ruta := nuevaAPIFacturacionCobros(t)
+	a.put(ruta+"/cobros", fmt.Sprintf(`{"ver_cobros":true,"sonido_cobros":false,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	a.post("/api/cobros-recibidos/actualizar", `{}`).quiere(t, http.StatusOK)
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "PRAGMA foreign_keys = OFF"); err != nil {
+		t.Fatal(err)
+	}
+	const f = "2026-12-01T12:00:00.000Z"
+	var cobro int64
+	var monto int64
+	if err := a.base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+		if err := tx.QueryRowContext(t.Context(), `SELECT id, monto_centavos FROM cobro_recibido WHERE estado = 'Recibido' ORDER BY id LIMIT 1`).Scan(&cobro, &monto); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(t.Context(), `UPDATE cobro_recibido SET estado = 'ARevisar' WHERE id = ?`, cobro); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(t.Context(), `INSERT INTO cliente (id, nombre, limite_centavos, activo, created_at, updated_at) VALUES (7, 'Marta G.', 0, 1, ?, ?)`, f, f); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO movimiento_cc (cliente_id, venta_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+			VALUES (7, 1, 1, 1, 'CARGO', ?, 1, ?, ?)`, monto, f, f)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fiados := fmt.Sprintf(`"fiados":[{"cliente_id":7,"cliente":"Marta G.","monto_centavos":%d,"saldo_completo":false}]`, monto)
+	lista := a.get("/api/cobros-recibidos").quiere(t, http.StatusOK)
+	previa := a.get("/api/cobros-recibidos/cierre-z").quiere(t, http.StatusOK)
+	aviso := a.post(fmt.Sprintf("/api/cobros-recibidos/%d/facturar", cobro), fmt.Sprintf(`{"pin":%q}`, pinPrueba)).quiere(t, http.StatusConflict)
+	for nombre, r := range map[string]string{"lista": string(lista.cuerpo), "vista previa": string(previa.cuerpo), "aviso": string(aviso.cuerpo)} {
+		if !strings.Contains(r, fiados) || !strings.Contains(r, `"fiado_facturado"`) {
+			t.Errorf("%s sin %s: %s", nombre, fiados, r)
+		}
+	}
+	if cod := aviso.codigoError(t); cod != "pago_anotado" || !strings.Contains(string(aviso.cuerpo), `"candidatos":[]`) {
+		t.Errorf("aviso = %s", aviso.cuerpo)
+	}
+	if strings.Contains(a.logBuf.String(), "Marta") {
+		t.Error("el nombre del cliente quedó en el registro")
+	}
 }

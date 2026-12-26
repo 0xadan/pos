@@ -28,6 +28,8 @@ type evaluacionSalida struct {
 	DescuentoMaximoSeguroCentavos int64  `json:"descuento_maximo_seguro_centavos"`
 	VentasExtraCada100            *int64 `json:"ventas_extra_cada_100"`
 	NoAlcanza                     bool   `json:"no_alcanza"`
+	// CostoCompraFecha es el día de la compra de la que sale el costo (T-NUE-83); null sin compra o estimado.
+	CostoCompraFecha *string `json:"costo_compra_fecha"`
 }
 
 type ofertaSalida struct {
@@ -44,11 +46,47 @@ type ofertaSalida struct {
 	MargenMinimoPB    int64            `json:"margen_minimo_pb"`
 	VigenciaDesde     string           `json:"vigencia_desde"`
 	VigenciaHasta     string           `json:"vigencia_hasta"`
+	DiasSemana        []int            `json:"dias_semana"`
 	Vigente           bool             `json:"vigente"`
 	Items             []itemSalida     `json:"items"`
 	Evaluacion        evaluacionSalida `json:"evaluacion"`
 	CreatedAt         string           `json:"created_at"`
 	UpdatedAt         string           `json:"updated_at"`
+	// CartelColgado: se imprimió un cartel y no se marcó como sacado (propuesta 0134).
+	CartelColgado bool `json:"cartel_colgado"`
+	// SePisaCon son las otras ofertas activas que comparten un producto en esas fechas.
+	SePisaCon []pisadaSalida `json:"se_pisa_con,omitempty"`
+	// Solo en el detalle: «venías vendiendo» y «necesitás N por día».
+	Ritmo *ritmoSalida `json:"ritmo,omitempty"`
+	// Solo en la lista: lo vendido en las líneas de la oferta.
+	VendidoMilesimas *int64 `json:"vendido_milesimas,omitempty"`
+}
+
+type pisadaSalida struct {
+	OfertaID      int64  `json:"oferta_id"`
+	Titulo        string `json:"titulo"`
+	VigenciaDesde string `json:"vigencia_desde"`
+	VigenciaHasta string `json:"vigencia_hasta"`
+}
+
+func aPisadas(cs []servicio.Conflicto) []pisadaSalida {
+	out := make([]pisadaSalida, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, pisadaSalida{c.OfertaID, c.Titulo, db.Fecha(c.Desde), db.Fecha(c.Hasta)})
+	}
+	return out
+}
+
+type ritmoSalida struct {
+	VendiaPorDiaMilesimas   int64  `json:"vendia_por_dia_milesimas"`
+	NecesitaPorDiaMilesimas *int64 `json:"necesita_por_dia_milesimas"`
+}
+
+func aRitmo(r *servicio.Ritmo) *ritmoSalida {
+	if r == nil {
+		return nil
+	}
+	return &ritmoSalida{VendiaPorDiaMilesimas: int64(r.VendiaPorDia), NecesitaPorDiaMilesimas: nulable(int64(r.NecesitaPorDia))}
 }
 
 // nulable devuelve nil para el cero (ausente en la oferta).
@@ -86,7 +124,7 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 		PrecioCentavos: nulable(int64(o.PrecioCentavos)), CantidadMinima: nulable(o.CantidadMinima),
 		DescuentoCentavos: nulable(int64(o.DescuentoCentavos)), DescuentoPB: nulable(int64(o.DescuentoPB)),
 		MargenMinimoPB: int64(o.MargenMinimoPB), VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
-		Vigente: o.Vigente, Items: items, Evaluacion: aEvaluacion(o.Evaluacion),
+		Vigente: o.Vigente, DiasSemana: dominio.ListaDias(o.DiasSemana), Items: items, Evaluacion: aEvaluacion(o.Evaluacion),
 		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt),
 	}
 }

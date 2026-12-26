@@ -38,6 +38,7 @@ func (f *Fuente) DatosTicket(ctx context.Context, ventaID int64) (dominio.DatosT
 		Operador:       t.Operador,
 		TotalCentavos:  t.TotalCentavos,
 		VueltoCentavos: t.VueltoCentavos,
+		Nota:           t.Nota,
 	}
 	for _, it := range t.Items {
 		d.Items = append(d.Items, dominio.ItemTicket{

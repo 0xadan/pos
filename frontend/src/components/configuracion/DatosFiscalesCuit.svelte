@@ -1,16 +1,16 @@
 <script lang="ts">
-  // Certificado nuevo de un CUIT (RF-09), con PIN del Dueño (RN-21): lienzo 00f4 (ConfDatosFiscales). Los datos para la
-  // factura y la prueba de la conexión viven ahora en la ficha del CUIT. La clave se lee del archivo a memoria, nunca se
+  // Certificado nuevo de un CUIT (RF-09), con PIN del Dueño (RN-21): lámina H-Certificado-estados. Los datos para la
+  // factura y la prueba de la conexión viven en la ficha del CUIT. La clave se lee del archivo a memoria, nunca se
   // muestra y se descarta al enviar o cerrar (RNF-04). T-PC3-01.
-  import Candado from './Candado.svelte'
   import { onMount } from 'svelte'
-  import type { CuitFiscal, crearClienteFiscal } from '../../lib/fiscalApi'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import { facturasAtrasadasDe, type CuitFiscal, type crearClienteFiscal } from '../../lib/fiscalApi'
   import { leerPEM } from '../../lib/fiscalVista'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
-  import { recuperarFoco, teclaModal } from './foco'
-  import Resultado from './Resultado.svelte'
+  import FacturasAtrasadas from './FacturasAtrasadas.svelte'
+  import { recuperarFoco } from './foco'
 
   let {
     fiscal,
@@ -41,10 +41,10 @@
   let error = $state('')
   let ocupado = $state(false)
   let pegar = $state(false)
+  let atrasadas: { preguntar: FacturasAtrasadas['preguntar'] } | undefined = $state()
   const hayAlgo = $derived(nombreCert !== '' || nombreClave !== '' || certPegado.trim() !== '')
 
   onMount(() => {
-    dialogo?.focus()
     return olvidarSecretos
   })
 
@@ -99,7 +99,12 @@
     }
     ocupado = true
     try {
-      const hecho = await pedirPin((pin) => fiscal.cargarCertificado(cuit.cuit, cert.pem, clave.pem, pin))
+      const enviar = (confirmadas: boolean): Promise<boolean> => pedirPin((pin) => fiscal.cargarCertificado(cuit.cuit, cert.pem, clave.pem, pin, confirmadas))
+      const hecho = await enviar(false).catch(async (e: unknown) => {
+        const van = facturasAtrasadasDe(e)
+        if (!van) throw e
+        return ((await atrasadas?.preguntar(van)) ?? false) && (await enviar(true))
+      })
       olvidarSecretos()
       if (!hecho) return
       await recargar()
@@ -115,48 +120,36 @@
 
 </script>
 
-{#snippet archivo(id: string, rotulo: string, aria: string, texto: string, nombre: string, accept: string, tipo: 'certificado' | 'clave')}
-  <div class="flex min-w-0 flex-col">
-    <span class="etiqueta-campo">{rotulo}</span>
-    <label
-      for={id}
-      class="flex h-[3.2em] cursor-pointer items-center gap-[0.5333em] rounded-[0.6667em] border border-dashed border-borde-fuerte bg-superficie px-[0.9333em] text-[0.9375em] font-semibold whitespace-nowrap text-tinta-suave focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)] hover:bg-fondo"
-    >
-      <svg class="size-[1.2em] flex-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
-        ><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><path d="M14 3v6h6"></path></svg
-      >
-      <span class="min-w-0 truncate">{nombre || texto}</span>
+{#snippet archivo(id: string, rotulo: string, aria: string, nombre: string, accept: string, tipo: 'certificado' | 'clave')}
+  <div class="flex min-w-0 flex-col gap-0.75">
+    <span class="text-minimo font-semibold text-tinta-suave">{rotulo}</span>
+    <label for={id} class="flex h-8.5 cursor-pointer items-center gap-2 rounded-control border border-dashed border-borde-control bg-superficie px-2.5 text-control font-semibold focus-within:border-azul hover:bg-azul-muy-claro">
+      <span class="min-w-0 truncate">{nombre || 'Elegir archivo'}</span>
       <input {id} class="sr-only" type="file" {accept} aria-label={aria} onchange={(ev) => void elegir(ev, tipo)} />
     </label>
   </div>
 {/snippet}
 
-<MarcoModal
-  titulo="Certificado nuevo de {cuit.razonSocial}"
-  onCerrar={() => (ocupado ? undefined : onCerrar())}
-  bind:dialogo
-  tamano="h-[33.75em] max-w-[43.75em]"
-  ariaCerrar="Cerrar"
-  cerrarDeshabilitado={ocupado}
-  onkeydown={(ev) => teclaModal(ev, dialogo, onCerrar, ocupado)}
->
-  <p class="m-0 text-[1em] text-tinta-2">Elegí los dos archivos que te dio ARCA: el certificado y la clave. La clave solo se carga desde su archivo y no se muestra.</p>
-  <Resultado {estado} error={error || aviso} />
-  <div class="grid grid-cols-2 items-start gap-[0.75em]">
-    {@render archivo('fiscal-crt', 'Archivo del certificado', 'Archivo del certificado (.crt)', 'Elegir archivo', nombreCert, '.crt,.pem,.cer', 'certificado')}
-    {@render archivo('fiscal-key', 'Archivo de la clave', 'Archivo de la clave (.key)', 'Elegir archivo', nombreClave, '.key,.pem', 'clave')}
+<Ventana titulo="Certificado nuevo de {cuit.razonSocial}" tamano="max-w-175" cerrarDeshabilitado={ocupado} onCerrar={onCerrar} bind:dialogo>
+  <p class="m-0 text-control text-tinta-suave">Elegí los dos archivos que te dio ARCA: el certificado y la clave. La clave solo se carga desde su archivo y no se muestra.</p>
+  {#if estado}<Aviso tipo="listo" titulo={estado} />{/if}
+  {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} rol="alert" />{/if}
+  <div class="grid grid-cols-2 items-start gap-2">
+    {@render archivo('fiscal-crt', 'Archivo del certificado', 'Archivo del certificado (.crt)', nombreCert, '.crt,.pem,.cer', 'certificado')}
+    {@render archivo('fiscal-key', 'Archivo de la clave', 'Archivo de la clave (.key)', nombreClave, '.key,.pem', 'clave')}
   </div>
-  <div>
-    <button type="button" class="boton-gestion" aria-expanded={pegar} onclick={() => (pegar = !pegar)}>Otra forma: pegar el certificado</button>
-  </div>
+  <div><Boton tamano="chico" variante="fantasma" aria-expanded={pegar} onclick={() => (pegar = !pegar)}>Otra forma: pegar el certificado</Boton></div>
   {#if pegar}
-    <CampoGestion etiqueta="Certificado (PEM)" para="fiscal-cert-pem">
-      <textarea id="fiscal-cert-pem" class="campo-gestion h-[5.9286em] resize-none px-[1em] py-[0.8571em] font-mono text-[0.875em] placeholder:font-caja" placeholder="o pegalo acá" bind:value={certPegado} spellcheck="false"></textarea>
-    </CampoGestion>
+    <div class="flex flex-col gap-0.75">
+      <label for="fiscal-cert-pem" class="text-minimo font-semibold text-tinta-suave">Certificado (PEM)</label>
+      <textarea id="fiscal-cert-pem" class="h-28 resize-none rounded-control border border-borde-control bg-superficie px-2.5 py-2 font-mono text-detalle" placeholder="o pegalo acá" bind:value={certPegado} spellcheck="false"></textarea>
+    </div>
   {/if}
-  <p class="m-0 text-[0.9375em] text-tinta-2">Después de cargarlo, probá la conexión desde la ficha.</p>
+  <p class="m-0 text-control text-tinta-suave">Después de cargarlo, probá la conexión desde la ficha.</p>
   {#snippet pie()}
-    <button type="button" class="boton-gestion" disabled={ocupado} onclick={onCerrar}>Cancelar</button>
-    <button type="button" class="boton-gestion-primario" disabled={ocupado || !hayAlgo} onclick={() => void cargarCertificado()} aria-label="Cargar certificado · PIN"><Candado />Cargar certificado</button>
+    <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
+    <Boton variante="principal" icono="candado" disabled={ocupado || !hayAlgo} onclick={() => void cargarCertificado()} aria-label="Cargar certificado · PIN">Cargar certificado</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>
+
+<FacturasAtrasadas bind:this={atrasadas} />

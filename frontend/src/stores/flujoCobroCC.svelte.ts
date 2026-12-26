@@ -244,6 +244,20 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
 
     revisar,
 
+    /** El cobro ya lo registró el backend (transferencia confirmada, T-NUE-45; QR de la caja, T-NUE-124): pasa directo a «Cobro registrado». */
+    async registradoPorEspera(id: number, pedido: PedidoGuardado, nombre: string, nombreMedio: string, res: ResultadoCobroCC): Promise<void> {
+      if (!ir('cobrar')) return
+      clienteId = id
+      pendiente = { clave: claveNueva(), pedido, nombre, nombreMedio, creadoEn: ahora() }
+      resultado = res
+      ir(res.yaRegistrado ? 'yaEstaba' : 'creado')
+      try {
+        await deps.alCobrar(res)
+      } catch {
+        avisoCaja = AVISO_CAJA_NO_ACTUALIZADA
+      }
+    },
+
     /** «Cobrar»: un segundo toque (estado ya no es formulario) no hace nada. */
     async cobrar(id: number, pedido: PedidoGuardado, nombre: string, nombreMedio: string): Promise<void> {
       if (estado !== 'formulario') return

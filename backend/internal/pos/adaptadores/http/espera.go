@@ -71,3 +71,40 @@ func (m *manejador) retomarEspera(w http.ResponseWriter, r *http.Request) {
 		EnEspera:    res.EnEspera,
 	})
 }
+
+type descartarEntrada struct {
+	Motivo string `json:"motivo"`
+}
+
+func (m *manejador) descartarEspera(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Ese ticket no es válido."))
+		return
+	}
+	var e descartarEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Elegí por qué se descarta el ticket."))
+		return
+	}
+	if err := m.svc.DescartarTicketEnEspera(r.Context(), id, e.Motivo); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// recuperarDescartado es POST /api/ventas/{id}/recuperar: deshace el descarte de un ticket en espera.
+func (m *manejador) recuperarDescartado(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Ese ticket no es válido."))
+		return
+	}
+	res, err := m.svc.RecuperarTicketDescartado(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"venta": salidaVenta(&res.Venta), "en_espera": res.EnEspera})
+}

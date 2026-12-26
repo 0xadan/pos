@@ -60,10 +60,11 @@ func (*Repositorio) IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]domi
 	return listarIntentos(ctx, q, intentoAbierto)
 }
 
-// IntentosConAviso devuelve los que dejaron un aviso que nadie marcó como visto.
+// IntentosConAviso devuelve los que dejaron un aviso (texto o cuotas distintas) que nadie marcó como visto.
 func (*Repositorio) IntentosConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error) {
 	return listarIntentos(ctx, q, `visto_en IS NULL AND estado IN ('Aprobado', 'Cancelado')
-		AND json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaAviso+`') IS NOT NULL`)
+		AND (json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaAviso+`') IS NOT NULL
+			OR json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaCuotasDistintas+`') IS NOT NULL)`)
 }
 
 // MarcarAvisoVisto anota el "Entendido". Repetirlo no cambia nada.
@@ -136,19 +137,38 @@ func existe(ctx context.Context, q db.Ejecutor, consulta string, arg any) (bool,
 	return hay, err
 }
 
-// CuentaTieneIntentoAbierto indica si la cuenta tiene un cobro sin resolver.
+// CuentaTieneIntentoAbierto indica si la cuenta tiene un cobro sin resolver, de una venta o de una deuda (ADR 0128).
 func (*Repositorio) CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error) {
-	return existe(ctx, q, "SELECT 1 FROM intento_cobro WHERE cuenta_cobro_id = ? AND "+intentoAbierto, cuentaID)
+	return existe(ctx, q, "SELECT 1 FROM intento_cobro WHERE cuenta_cobro_id = ?1 AND "+intentoAbierto+
+		" UNION ALL SELECT 1 FROM intento_cobro_cc WHERE cuenta_cobro_id = ?1 AND "+intentoAbierto, cuentaID)
 }
 
 // PagoExternoUsado indica si el ID externo ya está en un pago o en un intento
-// Aprobado (RN-12). El intento en Timeout todavía no lo "usó".
+// Aprobado de una venta o de una deuda (RN-12). El intento en Timeout todavía no lo "usó".
 func (*Repositorio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
 	var hay bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pago WHERE id_externo = ?)
-		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado = 'Aprobado' AND CAST(json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = ?)`,
-		idExterno, idExterno).Scan(&hay)
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pago WHERE id_externo = ?1)
+		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado = 'Aprobado' AND CAST(json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = ?1)
+		OR EXISTS (SELECT 1 FROM intento_cobro_cc WHERE estado = 'Aprobado' AND CAST(json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = ?1)`,
+		idExterno).Scan(&hay)
 	return hay, err
+}
+
+// VentaDePagoExterno devuelve el número de la venta que usó ese pago externo; false si no hay ninguna
+// (no se usó, o lo usó un cobro de cuenta).
+func (*Repositorio) VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error) {
+	var numero sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT numero_ticket FROM venta WHERE id = COALESCE(
+		(SELECT venta_id FROM pago WHERE id_externo = ?),
+		(SELECT venta_id FROM intento_cobro WHERE estado = 'Aprobado' AND CAST(json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = ? LIMIT 1))`,
+		idExterno, idExterno).Scan(&numero)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("venta del pago externo: %w", err)
+	}
+	return numero.Int64, numero.Valid, nil
 }
 
 // VincularPagoManual anota el ID externo en el pago cobrado a mano (QR,
@@ -165,9 +185,11 @@ func (*Repositorio) VincularPagoManual(ctx context.Context, tx db.Ejecutor, vent
 	return n == 1, err
 }
 
-// IntentosDeVenta devuelve los intentos de la venta por número.
+// IntentosDeVenta devuelve los intentos de la venta por número. No entran los que ya se devolvieron al
+// salir de un cobro mixto (devolucion_tramo): esa plata ya no cubre la venta.
 func (*Repositorio) IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.IntentoCobro, error) {
-	filas, err := q.QueryContext(ctx, "SELECT "+columnasIntento+" FROM intento_cobro WHERE venta_id = ? ORDER BY numero", ventaID)
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasIntento+` FROM intento_cobro WHERE venta_id = ?
+		AND NOT EXISTS (SELECT 1 FROM devolucion_tramo d WHERE d.intento_id = intento_cobro.id) ORDER BY numero`, ventaID)
 	if err != nil {
 		return nil, fmt.Errorf("listar intentos de la venta: %w", err)
 	}

@@ -477,6 +477,11 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'cobrar',
         'cobro_cuenta_corriente',
         'confirmar_imprimir',
+        'medio_efectivo', // D41
+        'medio_transferencia',
+        'medio_qr',
+        'medio_tarjeta',
+        'medio_fiado',
         'consultar_precio',
         'enviar_espera',
         'fondo_fijo',
@@ -564,8 +569,13 @@ describe('teclado caja: A, M y B abren la Búsqueda', () => {
     }
     expect(accionCaja(t('M', { shift: true }), ESCANEO)).toBe('abrir_busqueda')
   })
-  it('sin turno, cargando o con error no abren', () => {
-    for (const turno of ['sin_turno', 'cargando', 'error'] as const) {
+  it('sin turno abren igual, solo para consultar (RF-20)', () => {
+    for (const k of ['a', 'm', 'b']) {
+      expect(accionCaja(t(k), { ...ESCANEO, turno: 'sin_turno' }), k).toBe('abrir_busqueda')
+    }
+  })
+  it('cargando o con error no abren', () => {
+    for (const turno of ['cargando', 'error'] as const) {
       for (const k of ['a', 'm', 'b']) {
         expect(accionCaja(t(k), { ...ESCANEO, turno }), `${k} ${turno}`).toBe('ninguna')
       }
@@ -923,6 +933,29 @@ describe('teclado caja: tickets en espera F3 y Q (T-PC1-14)', () => {
     }
   })
 
+  // CP-98 (propuesta 0138): 1 a 9 retoman el de esa fila y Tab escribe la seña.
+  it('en la lista: 1 a 9 y Tab; en ráfaga, repetidas, con modificadores o con la pregunta de descartar, nada', () => {
+    for (const k of ['1', '5', '9']) {
+      expect(accionCaja(t(k), ESPERA), k).toBe('espera_numero')
+      expect(accionCaja(t(k), { ...ESPERA, enRafaga: true }), k).toBe('ninguna')
+      expect(accionCaja(t(k, { repeat: true }), ESPERA), k).toBe('ninguna')
+      expect(accionCaja(t(k, { alt: true }), ESPERA), k).toBe('ninguna')
+      expect(accionCaja(t(k), { ...ESPERA, esperaPregunta: true }), k).toBe('ninguna')
+      expect(accionCaja(t(k), { ...ESPERA, enviando: true }), k).toBe('ninguna')
+      expect(accionCaja(t(k), AYUDA), k).toBe('ninguna')
+    }
+    expect(accionCaja(t('0'), ESPERA)).toBe('ninguna')
+    expect(accionCaja(t('Tab'), ESPERA)).toBe('espera_sena')
+    expect(accionCaja(t('Tab'), { ...ESPERA, esperaPregunta: true })).toBe('ninguna')
+  })
+
+  it('escribiendo la seña, los números y las flechas son del campo; Enter y Esc siguen', () => {
+    const SENA: ContextoCaja = { ...ESPERA, esperaSena: true }
+    for (const k of ['1', '9', 'a', 'Tab', 'ArrowUp', 'ArrowDown']) expect(accionCaja(t(k), SENA), k).toBe('ninguna')
+    expect(accionCaja(t('Enter'), SENA)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), SENA)).toBe('cancelar')
+  })
+
   it('en otros modales (sin esperaAbierta) ↑/↓ siguen siendo ninguna', () => {
     expect(accionCaja(t('ArrowUp'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
     expect(accionCaja(t('ArrowDown'), AYUDA)).toBe('ninguna')
@@ -1138,6 +1171,23 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
       expect(accionCaja(t('Enter'), { ...ctx, enviando: true })).toBe('ninguna')
       expect(accionCaja(t('Escape'), { ...ctx, enviando: true })).toBe('ninguna')
     }
+  })
+
+  // RF-21, RN-15 (T-NUE-108, M3): con el aviso «Elegí un cliente para fiar (W)» a la vista, W elige el cliente.
+  it('en ModalCobro, con el aviso de fiado sin cliente, W abre Asignar cliente; en un campo de texto o en ráfaga no', () => {
+    for (const cobroPaso of ['efectivo', 'transferencia', 'qr', 'tarjeta'] as const) {
+      const ctx: ContextoCaja = { ...COBRO_EFECTIVO, cobroPaso, cobroFaltaCliente: true }
+      expect(accionCaja(t('w'), ctx), cobroPaso).toBe('abrir_asignar_cliente')
+      expect(accionCaja(t('W'), ctx), cobroPaso).toBe('abrir_asignar_cliente')
+      expect(accionCaja(t('w'), { ...ctx, enCampoTexto: true }), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('w'), { ...ctx, enRafaga: true }), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('w', { repeat: true }), ctx), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('w'), { ...ctx, enviando: true }), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('w'), { ...ctx, cobroFaltaCliente: false }), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('m'), ctx), cobroPaso).toBe('ninguna')
+      expect(accionCaja(t('j'), ctx), cobroPaso).toBe('justo')
+    }
+    expect(accionCaja(t('w'), { ...COBRO_PIN, cobroFaltaCliente: true })).toBe('ninguna')
   })
 
   it('en ModalCobro subpaso pin: F5-F8/J/P y dígitos quedan aislados; solo Enter confirma y Esc/Alt+V cancelan', () => {

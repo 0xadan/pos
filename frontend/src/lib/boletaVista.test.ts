@@ -96,10 +96,12 @@ describe('motivoPrincipal', () => {
 
 describe('textoVariacion (HU-20)', () => {
   it('sube, baja y decimales: salen de variacion_pb, sin calcular', () => {
-    expect(textoVariacion(1500)).toBe('Subió 15%')
-    expect(textoVariacion(-2200)).toBe('Bajó 22%')
-    expect(textoVariacion(1505)).toBe('Subió 15,05%')
-    expect(textoVariacion(-3333)).toBe('Bajó 33,33%')
+    expect(textoVariacion(1500)).toBe('Subió 15 %')
+    expect(textoVariacion(-2200)).toBe('Bajó 22 %')
+    expect(textoVariacion(1505)).toBe('Subió 15 %')
+    expect(textoVariacion(1707)).toBe('Subió 17 %')
+    expect(textoVariacion(50)).toBe('Subió 0,5 %')
+    expect(textoVariacion(-3333)).toBe('Bajó 33 %')
   })
   it('0 y null no dicen nada', () => {
     expect(textoVariacion(0)).toBeNull()
@@ -120,8 +122,9 @@ describe('textos de la lectura', () => {
     expect(textoDescartadas(2)).toBe('2 renglones no se pudieron leer.')
   })
   it('plurales de ofertas bajo el piso (CP-60): «está», no «quedó»', () => {
-    expect(textoOfertasBajoPiso(1)).toBe('1 oferta está bajo el piso.')
-    expect(textoOfertasBajoPiso(3)).toBe('3 ofertas están bajo el piso.')
+    expect(textoOfertasBajoPiso(1, 'Fanta a $2.700')).toBe('Con el costo nuevo, la oferta «Fanta a $2.700» queda bajo tu margen mínimo.')
+    expect(textoOfertasBajoPiso(1)).toBe('Con el costo nuevo, una oferta queda bajo tu margen mínimo.')
+    expect(textoOfertasBajoPiso(3)).toBe('Con el costo nuevo, 3 ofertas quedan bajo tu margen mínimo.')
   })
   it('plurales de lecturas restantes', () => {
     expect(textoRestantes(27)).toBe('Quedan 27 lecturas hoy.')

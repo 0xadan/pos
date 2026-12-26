@@ -48,6 +48,8 @@ type ProductoDeGrupo struct {
 type GrupoConProductos struct {
 	dominio.GrupoPrecio
 	Productos []ProductoDeGrupo
+	// Desglose es el costo sin impuestos que comparten los productos; nil = el costo se muestra como final.
+	Desglose *DesgloseGrupo
 }
 
 // DatosGrupo es el pedido de ModificarGrupo. Un importe nil no se toca; con ellos el grupo cambia todos sus
@@ -57,6 +59,9 @@ type DatosGrupo struct {
 	PrecioVentaCentavos *dinero.Centavos
 	CostoCentavos       *dinero.Centavos
 	ConfirmarGrupo      bool
+	// Desglose pide cambiar el costo sin impuestos (RF-92): con Neto, el costo final se calcula y CostoCentavos,
+	// si viene, tiene que coincidir; con Neto nil se borra el desglose. Nil = no se toca.
+	Desglose *DesgloseGrupo
 }
 
 // detalleGrupo es el detalle_json de las acciones GRUPO_PRECIO_*.
@@ -144,6 +149,7 @@ func (s *Servicio) GrupoPrecioConProductos(ctx context.Context, id int64) (Grupo
 				out.Productos[i].CodigoPrincipal = &c
 			}
 		}
+		out.Desglose = desgloseComun(ps)
 		return nil
 	})
 	return out, err
@@ -193,8 +199,12 @@ func (s *Servicio) ModificarGrupo(ctx context.Context, id int64, d DatosGrupo) (
 		if err != nil {
 			return err
 		}
-		pedido := dominio.PreciosACambiar{PrecioVentaCentavos: d.PrecioVentaCentavos, CostoCentavos: d.CostoCentavos}
-		pidePrecios := d.PrecioVentaCentavos != nil || d.CostoCentavos != nil
+		costo, err := s.costoDelDesgloseTx(ctx, tx, d.Desglose, d.CostoCentavos)
+		if err != nil {
+			return err
+		}
+		pedido := dominio.PreciosACambiar{PrecioVentaCentavos: d.PrecioVentaCentavos, CostoCentavos: costo}
+		pidePrecios := d.PrecioVentaCentavos != nil || costo != nil
 		if pidePrecios && g.Vacio() {
 			return dominio.ErrGrupoVacio
 		}
@@ -214,6 +224,11 @@ func (s *Servicio) ModificarGrupo(ctx context.Context, id int64, d DatosGrupo) (
 		}
 		if cambiaPrecios {
 			if _, err := s.cambiarPreciosGrupoTx(ctx, tx, id, pedido, dominio.OrigenManual, ""); err != nil {
+				return err
+			}
+		}
+		if d.Desglose != nil {
+			if err := s.fijarDesgloseGrupoTx(ctx, tx, id, *d.Desglose); err != nil {
 				return err
 			}
 		}
@@ -480,7 +495,7 @@ func (s *Servicio) modificarAgrupadoTx(ctx context.Context, tx db.Ejecutor, actu
 		return dominio.Producto{}, err
 	}
 	// El producto que se está editando conserva su costo sin impuestos; los demás del grupo quedan sin él.
-	if err := s.repo.FijarCostoNeto(ctx, tx, actual.ID, d.CostoNetoCentavos, d.CostoImpuestosIDs); err != nil {
+	if err := s.repo.FijarCostoNeto(ctx, tx, actual.ID, d.CostoNetoCentavos, d.CostoImpuestosIDs, d.CostoPorcentajes); err != nil {
 		return dominio.Producto{}, err
 	}
 	return s.repo.LeerProducto(ctx, tx, actual.ID)

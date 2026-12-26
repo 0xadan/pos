@@ -14,11 +14,12 @@ import {
   rotuloClave,
 } from './auditoriaVista'
 
+// Los cinco que la lámina I-Auditoria (2026-12-23) nombra distinto van como en la lámina.
 const APROBADOS: Record<string, string> = {
   DEVOLUCION_REGISTRADA: 'Devolución',
-  DESCUENTO_MANUAL: 'Descuento',
+  DESCUENTO_MANUAL: 'Descuento con autorización',
   RECARGO_MANUAL: 'Recargo',
-  CAJON_ABIERTO: 'Cajón sin venta',
+  CAJON_ABIERTO: 'Cajón abierto sin venta',
   FIADO_SOBRE_LIMITE: 'Fiado sobre el límite',
   COBRO_DIGITAL_MANUAL: 'Cobro a mano',
   TICKET_CANCELADO: 'Ticket cancelado',
@@ -26,10 +27,10 @@ const APROBADOS: Record<string, string> = {
   RETIRO_CAJA: 'Retiro',
   INGRESO_CAJA: 'Ingreso',
   PAGO_PROVEEDOR: 'Pago a proveedor',
-  TURNO_ABIERTO: 'Apertura de caja',
+  TURNO_ABIERTO: 'Apertura de turno',
   CIERRE_X: 'Cierre X',
-  CIERRE_Z: 'Cierre Z',
-  PRECIO_CAMBIADO: 'Cambio de precio',
+  CIERRE_Z: 'Cierre de turno',
+  PRECIO_CAMBIADO: 'Cambio de precios',
   COSTO_CAMBIADO: 'Cambio de costo',
   TICKET_REIMPRESO: 'Reimpresión de ticket',
   CIERRE_REIMPRESO: 'Reimpresión de cierre',
@@ -46,12 +47,25 @@ describe('rótulos de acción', () => {
   it('un código sin rótulo sale con guiones a espacios y mayúscula inicial', () => {
     expect(rotuloAccion('ALGO_NUEVO_RARO')).toBe('Algo nuevo raro')
   })
+  it('RF-26 RN-21: el PIN puesto con la frase tiene su nombre (0126)', () => {
+    expect(rotuloAccion('PIN_DUENO_RESTABLECIDO')).toBe('PIN del Dueño restablecido con la contraseña de las copias')
+  })
   it('RF-93 RN-21: las cinco acciones de grupos de precio tienen rótulo propio', () => {
     const grupos = Object.keys(ROTULOS_ACCION).filter((c) => c.startsWith('GRUPO_PRECIO_'))
     expect(grupos.sort()).toEqual(['GRUPO_PRECIO_BORRADO', 'GRUPO_PRECIO_CREADO', 'GRUPO_PRECIO_PRODUCTO_SACADO', 'GRUPO_PRECIO_PRODUCTO_SUMADO', 'GRUPO_PRECIO_RENOMBRADO'])
     expect(rotuloAccion('GRUPO_PRECIO_PRODUCTO_SUMADO')).toBe('Producto sumado a un grupo')
   })
+  it('RN-21: corregir la deuda inicial tiene rótulo propio', () => {
+    expect(ROTULOS_ACCION.DEUDA_INICIAL_CORREGIDA).toBe('Deuda inicial corregida')
+  })
+  it('RN-21: anular un cobro de cuenta tiene rótulo propio (0122)', () => {
+    expect(ROTULOS_ACCION.COBRO_CC_ANULADO).toBe('Cobro de cuenta anulado')
+  })
+  it('RF-90 RN-21: cambiar el pedido de una compra tiene rótulo propio (0136)', () => {
+    expect(ROTULOS_ACCION.COMPRA_PEDIDO_CAMBIADO).toBe('Pedido de la compra cambiado')
+  })
   it('el catálogo completo (~45) tiene rótulo propio y sin guiones bajos', () => {
+    expect(ROTULOS_ACCION.CUOTAS_DISTINTAS).toBe('Cuotas distintas a las elegidas') // RN-21, T-NUE-131
     expect(Object.keys(ROTULOS_ACCION).length).toBeGreaterThanOrEqual(45)
     for (const r of Object.values(ROTULOS_ACCION)) expect(r).not.toMatch(/_/)
   })
@@ -60,7 +74,7 @@ describe('rótulos de acción', () => {
 describe('opciones de los desplegables', () => {
   it('Acción: Todas primero y el catálogo ordenado por rótulo', () => {
     const o = opcionesAccion({ acciones: ['USUARIO_CREADO', 'CAJON_ABIERTO', 'ITEM_BORRADO', 'INGRESO_CAJA', 'PAGO_PROVEEDOR', 'PIN_RECHAZADO'], usuarios: [] })
-    expect(o.map((x) => x.nombre)).toEqual(['Todas', 'Cajón sin venta', 'Ingreso', 'Ítem borrado', 'Pago a proveedor', 'PIN incorrecto', 'Usuario nuevo'])
+    expect(o.map((x) => x.nombre)).toEqual(['Todas', 'Cajón abierto sin venta', 'Ingreso', 'Ítem borrado', 'Pago a proveedor', 'PIN incorrecto', 'Usuario nuevo'])
     expect(o[0].valor).toBe('')
     expect(o[1].valor).toBe('CAJON_ABIERTO')
   })
@@ -91,9 +105,9 @@ describe('fechaCorta (hora argentina)', () => {
   it('ilegible: tal cual', () => {
     expect(fechaCorta('ayer')).toBe('ayer')
   })
-  it('período inicial: Hoy en hora argentina', () => {
-    expect(periodoInicial(new Date('2026-12-17T02:59:00Z'))).toEqual({ desde: '2026-12-16', hasta: '2026-12-16' })
-    expect(periodoInicial(new Date('2026-12-17T03:00:00Z'))).toEqual({ desde: '2026-12-17', hasta: '2026-12-17' })
+  it('período inicial: últimos 7 días en hora argentina', () => {
+    expect(periodoInicial(new Date('2026-12-17T02:59:00Z'))).toEqual({ desde: '2026-12-10', hasta: '2026-12-16' })
+    expect(periodoInicial(new Date('2026-12-17T03:00:00Z'))).toEqual({ desde: '2026-12-11', hasta: '2026-12-17' })
   })
 })
 
@@ -105,6 +119,7 @@ describe('rotuloClave', () => {
     expect(rotuloClave('sin_nota_credito')).toBe('Factura sin anular')
     expect(rotuloClave('motivo')).toBe('Motivo')
     expect(rotuloClave('precio_anterior')).toBe('Precio anterior')
+    expect(rotuloClave('despues')).toBe('Después')
   })
 })
 

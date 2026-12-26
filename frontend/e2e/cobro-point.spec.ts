@@ -4,6 +4,7 @@
 //   - TEST-point-ok-...         -> aprueba a los 10 s.
 //   - TEST-point-timeout-ok-... -> primer Cobrar falla por timeout pero crea la orden; Consultar la recupera (CP-22).
 //   - TEST-point-caido-...      -> sin conexión; habilita Pasar a Manual (RN-14).
+//   - TEST-point-cuotas-N-...  -> aprueba e informa N cuotas, sin importar las elegidas (T-NUE-131).
 //   - TEST-point-action-...     -> action_required; habilita Pasar a Manual (RN-14) sin aprobar solo.
 //
 // Contrato de pantalla:
@@ -11,10 +12,10 @@
 //     mp_integracion_enabled=true + terminales=['manual','mp_point'].
 //   - ModalCobro (Espacio -> 4): panel cobro-tarjeta con título «Tarjeta con Mercado Pago Point»,
 //     «Cuenta de cobro», «Cuotas», «Recargo (%)», botones «Cobrar con Point (Enter)» (o
-//     «Cobrar con Point e imprimir (Enter)») y «Confirmar a mano».
-//   - Espera (T-DIS-05, como el lienzo): data-testid="esperando-point" con point-monto (en el pie), point-mensaje
-//     y botones «Cancelar en el Point», «Revisar ahora» («Reintentar» sin conexión), «Cargar a mano» (cuando
-//     sinConexion o requiereAccion), «Probar otra tarjeta» / «Reintentar en el Point» / «Elegir otro medio».
+//     «Cobrar con Point e imprimir (Enter)») y «Ya pagó: cargar a mano».
+//   - Espera (T-DIS-05, como el lienzo): data-testid="esperando-point" con point-monto (en la franja), point-mensaje
+//     y botones «Cancelar el cobro», «Revisar ahora», «Ya pagó: cargar a mano» (cuando
+//     sinConexion o requiereAccion), «Cobrar de nuevo con el Point» / «Volver al ticket» y los medios.
 //   - Tras Pasar a Manual: panel cobro-tarjeta en modo Manual con aviso-point-manual,
 //     monto completo sin recargo Point, campos Marca/Lote/Cupón y «Confirmar (Enter)».
 import { expect, test, type Page } from '@playwright/test'
@@ -30,7 +31,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio, irAConfiguracion, ingresarPin, LABEL_RECIBIDO, NOMBRE_SUMAR_MEDIO,} from './ayudas'
 import { elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -80,6 +81,21 @@ async function crearCuentaPoint(page: Page, token: string): Promise<number> {
   )
   expect(term.status(), await term.text()).toBe(200)
   return id
+}
+
+/** Los campos de la cuenta que acepta el PUT, tal como vinieron. */
+function cuentaEditable(c: object | undefined): Record<string, unknown> {
+  const campos = ['cuit', 'tipo', 'nombre', 'alias', 'cvu', 'terminal_id', 'admite_transferencia', 'admite_qr']
+  return Object.fromEntries(Object.entries(c ?? {}).filter(([k]) => campos.includes(k)))
+}
+
+async function dejarSoloPoint(page: Page, id: number): Promise<void> {
+  const { cuentas } = (await (await page.request.get('/api/cuentas-cobro')).json()) as { cuentas: Array<{ id: number }> }
+  const r = await page.request.put(
+    `/api/cuentas-cobro/${id}`,
+    con({ ...cuentaEditable(cuentas.find((c) => c.id === id)), admite_tarjeta: true, admite_tarjeta_manual: false, admite_point: true, pin: PIN_E2E }),
+  )
+  expect(r.status(), await r.text()).toBe(200)
 }
 
 async function preparar(page: Page, token: string): Promise<number> {
@@ -144,16 +160,17 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
     await abrirPointPorTeclado(page, id)
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
     await expect(dialogo(page).getByTestId('cobro-subtitulo')).toHaveText('Tarjeta con Mercado Pago Point')
-    await panel.getByLabel('Cuotas').fill('3')
+    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
     await panel.getByLabel('Recargo (%)').fill('15')
     await expect(panel.getByTestId('cobro-tarjeta-recargo')).toHaveText('$1.500')
     await expect(panel.getByTestId('cobro-tarjeta-total')).toHaveText('$11.500')
-    await expect(dialogo(page).getByRole('button', { name: 'Confirmar a mano' })).toBeVisible()
+    // Lámina K-Tarjeta-Point: en el cobro no va «cargar a mano», está «A mano» arriba.
+    await expect(dialogo(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
 
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-monto')).toHaveText('$11.500')
-    await expect(espera(page).getByRole('button', { name: 'Cargar a mano' })).toHaveCount(0)
+    await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
 
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$11.500', { timeout: 25_000 })
     await expect(espera(page)).toHaveCount(0)
@@ -169,6 +186,99 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
   }
 })
 
+// T-NUE-131 RF-53 RN-08 RN-15 RN-21 CP-85: se eligen 3 cuotas y se paga en 1. La venta se cierra igual, el aviso queda
+// hasta cerrarlo (también al recargar), no frena la venta siguiente y lleva a la venta. Láminas 0127-1 y 0127-2.
+test('cobroPoint_cuotasDistintas: avisa, no frena la caja y «Ver la venta» la abre', async ({ page }) => {
+  test.setTimeout(90_000)
+  const id = await preparar(page, 'TEST-point-cuotas-1-e2e')
+  try {
+    await abrirPointPorTeclado(page, id)
+    const panel = dialogo(page).getByTestId('cobro-tarjeta')
+    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
+    await panel.getByLabel('Recargo (%)').fill('12')
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await expect(espera(page).getByTestId('point-cuotas')).toHaveText(/En la terminal\s*Tiene que ser en 3 cuotas/)
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/0127-1.png` })
+
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$11.200', { timeout: 25_000 })
+    const aviso = page.getByTestId('aviso-cuotas-distintas')
+    await expect(aviso).toContainText(/^\s*Ticket [\d.]+: se eligieron 3 cuotas y se pagó en 1\. Se cobró un recargo de \$1\.200\./)
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/0127-2.png` })
+    const det = await ultimaVentaDetalle(page)
+    expect(det.venta).toMatchObject({ estado: 'Confirmada', total_final_centavos: 1_120_000 })
+
+    await page.reload()
+    await esperarConectada(page)
+    await expect(aviso).toHaveCount(1)
+    await aviso.getByRole('button', { name: 'Ver la venta' }).click()
+    const ventas = page.getByRole('dialog')
+    await expect(ventas).toContainText('$11.200')
+    await expect(ventas.locator(`[data-venta-id="${det.venta.id}"]`)).toHaveAttribute('aria-current', 'true')
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/0127-ver.png` })
+    await page.keyboard.press('Escape')
+    await expect(ventas).toHaveCount(0)
+
+    // La venta siguiente se carga con el aviso a la vista; cerrarlo no toca el ticket ni le saca el foco al lector.
+    await page.waitForTimeout(MS_HUMANO)
+    await escanearConLector(page, EAN)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
+    await expect(aviso).toBeVisible()
+    await aviso.getByRole('button', { name: 'Cerrar aviso' }).click()
+    await expect(aviso).toHaveCount(0)
+    await page.waitForTimeout(MS_HUMANO)
+    await escanearConLector(page, EAN)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$20.000')
+    await page.reload()
+    await expect(page.getByTestId('ticket-total')).toHaveText('$20.000')
+    await expect(aviso).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// T-NUE-131 RF-06 RF-53 CP-85 ADR 0094: en un cobro en partes el aviso sale sin «Ver la venta» (falta cobrar) y, al
+// devolver la parte, se va: ese recargo ya no está cobrado.
+test('cobroPoint_cuotasEnPartes: sin «Ver la venta» mientras falta cobrar y sin aviso al devolver', async ({ page }) => {
+  test.setTimeout(90_000)
+  const id = await preparar(page, 'TEST-point-cuotas-1-partes')
+  try {
+    await abrirPointPorTeclado(page, id)
+    const tarjeta = dialogo(page).getByTestId('cobro-tarjeta')
+    await tarjeta.getByLabel('Cuotas', { exact: true }).fill('3')
+    await tarjeta.getByLabel('Recargo (%)').fill('15')
+    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
+    await dialogo(page).getByTestId('sumar-medio-efectivo').click()
+    const tramo = (i: number) => dialogo(page).getByTestId('tramo-cobro').nth(i)
+    await tramo(1).getByLabel('Monto de esta parte · Efectivo').fill('6000')
+    await tramo(1).getByLabel(LABEL_RECIBIDO).fill('6000')
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await expect(espera(page).getByTestId('point-monto')).toHaveText('$4.600')
+
+    await expect(dialogo(page).getByTestId('devolver-partes')).toBeVisible({ timeout: 25_000 })
+    const aviso = page.getByTestId('aviso-cuotas-distintas')
+    await expect(aviso).toContainText('Se cobró un recargo de $600.')
+    await expect(aviso.getByRole('button', { name: 'Ver la venta' })).toHaveCount(0)
+
+    await dialogo(page).getByTestId('devolver-partes').click()
+    await ingresarPin(page)
+    await expect(dialogo(page)).toHaveCount(0)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
+    await expect(aviso).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// T-NUE-131 RF-53: donde se cargan los recargos dice quién paga las cuotas con el Point.
+test('cobroPoint_configuracion: el recargo tiene que cubrir el costo de las cuotas', async ({ page }) => {
+  await abrirEmparejada(page)
+  await irAConfiguracion(page, 'cobros-recibidos')
+  const panel = page.getByTestId('recargos-cuotas')
+  await panel.scrollIntoViewIfNeeded()
+  await expect(panel).toContainText('Con el Point, el costo de las cuotas lo paga el local. El recargo tiene que cubrirlo.')
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/0127-config.png` })
+})
+
 // CP-22 RF-53 RN-12 @PC-2: timeout en Cobrar recuperado por Consultar sin segundo cobro.
 test('cobroPoint_CP22: timeout recuperado por Consultar sin segundo cobro', async ({ page }) => {
   test.setTimeout(60_000)
@@ -182,7 +292,7 @@ test('cobroPoint_CP22: timeout recuperado por Consultar sin segundo cobro', asyn
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-monto')).toHaveText('$10.000')
-    await espera(page).getByRole('button', { name: /^(Revisar ahora|Reintentar)$/ }).click()
+    await espera(page).getByRole('button', { name: 'Revisar ahora' }).click()
 
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000', { timeout: 25_000 })
     await expect(espera(page)).toHaveCount(0)
@@ -204,12 +314,12 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
   try {
     await abrirPointPorTeclado(page, id)
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
-    await panel.getByLabel('Cuotas').fill('3')
+    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
     await panel.getByLabel('Recargo (%)').fill('15')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 
     await expect(espera(page)).toBeVisible()
-    await espera(page).getByRole('button', { name: 'Cargar a mano' }).click({ timeout: 20_000 })
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click({ timeout: 20_000 })
     await expect(espera(page)).toHaveCount(0)
 
     await expect(dialogo(page)).toBeVisible()
@@ -232,6 +342,79 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
   }
 })
 
+// RF-77 RN-14 @PC-2 (T-NUE-108, I59): una cuenta «solo Point» se termina a mano, también al volver a abrir el cobro.
+test('cobroPoint_soloPoint: pasado a manual se cobra a mano con la misma cuenta', async ({ page }) => {
+  test.setTimeout(60_000)
+  const id = await preparar(page, 'TEST-point-caido-solo')
+  try {
+    await dejarSoloPoint(page, id)
+
+    await abrirPointPorTeclado(page, id)
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click({ timeout: 20_000 })
+    const panel = dialogo(page).getByTestId('cobro-tarjeta')
+    await expect(panel.getByTestId('aviso-point-manual')).toBeVisible()
+    await expect(panel.locator(`[data-testid="cobro-cuenta"][data-cuenta="${id}"]`)).toBeVisible()
+
+    // Se cierra el cobro y se vuelve a abrir: «A mano» sigue disponible con esa cuenta.
+    await dialogo(page).getByTestId('marco-cobro-cerrar').click()
+    await expect(dialogo(page)).toHaveCount(0)
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press(' ')
+    await expect(dialogo(page)).toBeVisible()
+    await page.waitForTimeout(MS_HUMANO)
+    await elegirMedio(page, 'TARJETA')
+    await elegirCuenta(panel, id)
+    await panel.getByRole('radio', { name: 'A mano' }).click()
+    await panel.getByLabel('Marca').fill('Visa')
+    await panel.getByLabel('Lote').fill('12')
+    await panel.getByLabel('Cupón').fill('207')
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000')
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// RN-14 @PC-2 (auditoría I59): al pasar a mano, Mercado Pago contesta que la orden ya se cerró: con una cuenta «solo
+// Point» no se abre el cobro a mano (el backend lo rechazaría); se avisa y se puede mandar otra vez al Point.
+test('cobroPoint_soloPoint: con la orden ya cerrada no ofrece cobrar a mano', async ({ page }) => {
+  test.setTimeout(60_000)
+  const id = await preparar(page, 'TEST-point-caido-cerrada')
+  try {
+    await dejarSoloPoint(page, id)
+    // Vuelve la red justo antes del pedido: la terminal falsa no conoce la orden y la da por vencida.
+    await page.route('**/api/caja/ticket/cobro-qr/manual', async (ruta) => {
+      const mp = await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-point-ok-volvio', pin: PIN_E2E }))
+      expect(mp.status(), await mp.text()).toBe(200)
+      await ruta.continue()
+    })
+    await abrirPointPorTeclado(page, id)
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click({ timeout: 20_000 })
+
+    await expect(espera(page)).toContainText('El cobro venció.')
+    await expect(espera(page).getByRole('button', { name: 'Cobrar de nuevo con el Point' })).toBeVisible()
+    await expect(page.getByTestId('aviso-point-manual')).toHaveCount(0)
+    await espera(page).getByRole('button', { name: 'Volver al ticket' }).click()
+    await expect(espera(page)).toHaveCount(0)
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press(' ')
+    await expect(dialogo(page)).toBeVisible()
+    await page.waitForTimeout(MS_HUMANO)
+    await elegirMedio(page, 'TARJETA')
+    const panel = dialogo(page).getByTestId('cobro-tarjeta')
+    await elegirCuenta(panel, id)
+    await expect(panel.getByRole('radio', { name: 'Con el Point' })).toBeChecked()
+    await expect(panel.getByRole('radio', { name: 'A mano' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialogo(page)).toHaveCount(0)
+  } finally {
+    await page.unroute('**/api/caja/ticket/cobro-qr/manual')
+    await limpiar(page, id)
+  }
+})
+
 // RN-14 @PC-2: action_required en la terminal habilita Pasar a Manual aun con conexión.
 test('cobroPoint_RN14_actionRequired: habilita Pasar a Manual y muestra el aviso de terminal', async ({ page }) => {
   test.setTimeout(60_000)
@@ -241,8 +424,8 @@ test('cobroPoint_RN14_actionRequired: habilita Pasar a Manual y muestra el aviso
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-mensaje')).toContainText('La terminal espera una acción')
-    await expect(espera(page).getByRole('button', { name: 'Cargar a mano' })).toBeEnabled()
-    await espera(page).getByRole('button', { name: 'Cargar a mano' }).click()
+    await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toBeEnabled()
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click()
     await expect(dialogo(page).getByTestId('aviso-point-manual')).toBeVisible()
     // Como en la vida real, el cajero termina la venta con la tarjeta a mano: un Timeout pasado a mano
     // deja el ticket abierto y bloquearía a los casos siguientes («tiene un cobro pasado a mano…»).
@@ -273,7 +456,7 @@ test('cobroPoint_CP37: el lector se ignora durante la espera Point sin modificar
     await expect(page.getByTestId('aviso-lector')).toHaveText('Terminá el cobro antes de escanear')
     await expect(espera(page)).toBeVisible()
 
-    await espera(page).getByRole('button', { name: 'Cancelar en el Point' }).click()
+    await espera(page).getByRole('button', { name: 'Cancelar el cobro' }).click()
     await expect(espera(page)).toHaveCount(0)
     await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
     const tRes = await page.request.get('/api/caja/ticket')

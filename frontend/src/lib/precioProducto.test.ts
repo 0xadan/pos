@@ -7,6 +7,7 @@ import {
   crearCalculoPrecio,
   gananciaCentavos,
   margenImplicitoPb,
+  actuaPisoDeCosto,
   textoMargenImplicito,
   type EntradaPrecio,
   type EstadoPrecio,
@@ -85,7 +86,7 @@ describe('crearCalculoPrecio', () => {
     await vi.advanceTimersByTimeAsync(250)
     expect(precioSugerido).toHaveBeenCalledTimes(1)
     expect(precioSugerido).toHaveBeenCalledWith(225000, 1, 3000)
-    expect(estados.at(-1)).toEqual({ fase: 'listo', costoFinalCentavos: 225000, precioCentavos: 292500, desglose: null })
+    expect(estados.at(-1)).toEqual({ fase: 'listo', costoFinalCentavos: 225000, precioCentavos: 292500, desglose: null, sugerido: { precioCentavos: 292500, margenPb: 3000, multiploCentavos: 0 } })
   })
 
   it('«Ya incluidos»: el costo es el final y no se pide costo-con-impuestos', async () => {
@@ -179,6 +180,24 @@ describe('crearCalculoPrecio', () => {
     expect(listos[0]).toMatchObject({ costoFinalCentavos: 200000, precioCentavos: 260000 })
   })
 
+  // T-NUE-106 (I4): la respuesta del costo a medio escribir llega entre dos teclas, antes de que salga el pedido nuevo.
+  it.each(['FINAL', 'SUMAR'] as const)('carrera: programar otro cálculo descarta la respuesta del que está en vuelo (RF-40, %s)', async (modo) => {
+    const { calculo, precioSugerido, estados } = armar()
+    let soltarVieja: (v: { precioCentavos: number; margenPb: number; multiploCentavos: number }) => void = () => {}
+    precioSugerido.mockImplementationOnce(
+      () => new Promise((res) => {
+        soltarVieja = res
+      }),
+    )
+    calculo.programar({ ...BASE, modo, ivaPb: 0, costo: '20' })
+    await vi.advanceTimersByTimeAsync(250) // sale el pedido de $20 y queda colgado
+    calculo.programar({ ...BASE, modo, ivaPb: 0, costo: '2000' })
+    soltarVieja({ precioCentavos: 2600, margenPb: 3000, multiploCentavos: 0 })
+    await vi.advanceTimersByTimeAsync(0) // todavía no salió el de $2.000
+    expect(estados.filter((e) => e.fase === 'listo')).toHaveLength(0)
+    expect(await calculo.terminar()).toMatchObject({ fase: 'listo', costoFinalCentavos: 200000, precioCentavos: 260000 })
+  })
+
   it('precio a mano con un cálculo en vuelo: no lo pisa (deja el costo final)', async () => {
     const { calculo, precioSugerido, estados } = armar()
     let soltar: (v: { precioCentavos: number; margenPb: number; multiploCentavos: number }) => void = () => {}
@@ -236,5 +255,17 @@ describe('crearCalculoPrecio', () => {
     calculo.cancelar()
     await vi.advanceTimersByTimeAsync(500)
     expect(precioSugerido).not.toHaveBeenCalled()
+  })
+})
+
+// T-NUE-100 (ADR 0110): el texto del redondeo cambia cuando actúa el piso del costo.
+describe('actuaPisoDeCosto (RF-40)', () => {
+  it('costo $110 sin margen con múltiplo $50: el más cercano ($100) quedaba bajo el costo', () => {
+    expect(actuaPisoDeCosto(11_000, 15_000, 5_000, 11_000)).toBe(true)
+  })
+  it('costo $100 da $100, y un redondeo hacia arriba normal no es el piso', () => {
+    expect(actuaPisoDeCosto(10_000, 10_000, 5_000, 10_000)).toBe(false)
+    expect(actuaPisoDeCosto(13_000, 15_000, 5_000, 10_000)).toBe(false)
+    expect(actuaPisoDeCosto(11_000, 11_000, 0, 11_000)).toBe(false)
   })
 })

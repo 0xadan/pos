@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
@@ -20,6 +21,7 @@ import (
 type Fuente struct {
 	base   *db.Base
 	svc    *fiscalservicio.Servicio
+	prueba bool
 	gancho func(etapa string) // solo pruebas: corre entre las lecturas del snapshot
 }
 
@@ -47,13 +49,20 @@ var (
 // Nuevo arma la fuente.
 func Nuevo(b *db.Base, svc *fiscalservicio.Servicio) *Fuente { return &Fuente{base: b, svc: svc} }
 
+// EnEntorno fija el modo de ARCA: fuera de producción, cada factura sale marcada como de prueba.
+func (f *Fuente) EnEntorno(modoARCA string) *Fuente {
+	f.prueba = modoARCA != fiscaldominio.EntornoProduccion
+	return f
+}
+
 // MarcarImpresos delega en fiscal: marca IMPRESO en la transacción que cierra el evento.
 func (f *Fuente) MarcarImpresos(ctx context.Context, tx db.Ejecutor, ids []int64, sobrescribir bool) error {
 	return f.svc.MarcarImpresos(ctx, tx, ids, sobrescribir)
 }
 
 // FacturasDeVenta devuelve el estado de la facturación de la venta y sus Facturas C con CAE, en orden de id.
-// facturacionEventoID 0 (reimpresión) cuenta como resuelta: no hay evento que esperar.
+// facturacionEventoID 0 (reimpresión) cuenta como resuelta: no hay evento que esperar. La factura de un cobro recibido
+// unido a la venta entra solo en la reimpresión: no la pidió esta venta, así que el ticket ni la espera ni la imprime solo.
 func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEventoID int64) (servicio.FacturasVenta, error) {
 	var out servicio.FacturasVenta
 	var lista []fiscalservicio.ComprobanteVenta
@@ -82,6 +91,14 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 		if lista, err = f.svc.ComprobantesDeVentaEn(ctx, q, ventaID); err != nil {
 			return err
 		}
+		if facturacionEventoID != 0 {
+			lista = slices.DeleteFunc(lista, func(c fiscalservicio.ComprobanteVenta) bool { return c.CobroRecibidoID != 0 })
+		}
+		viejas, err := reemplazadas(ctx, q, ventaID)
+		if err != nil {
+			return err
+		}
+		lista = slices.DeleteFunc(lista, func(c fiscalservicio.ComprobanteVenta) bool { return viejas[c.ID] })
 		f.enGancho(EtapaTrasLista)
 		for _, c := range lista {
 			if c.TipoCbte != 11 || c.Estado != fiscaldominio.PendienteCAE { // las NC no cuentan para el ticket (T-PC3-07)
@@ -144,6 +161,86 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 	return out, nil
 }
 
+// reemplazadas son las facturas anuladas enteras de los pagos de la venta que se volvieron a hacer (ADR 0124). No salen con
+// las demás: queda la nueva, y la vieja se imprime de a una con Factura.
+func reemplazadas(ctx context.Context, q db.Ejecutor, ventaID int64) (map[int64]bool, error) {
+	filas, err := q.QueryContext(ctx, `SELECT c.id FROM pago p
+		JOIN comprobante_fiscal c ON c.tipo_cbte = 11 AND c.estado = 'AnuladaConNC'
+			AND (c.pago_id = p.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = p.id))
+		WHERE p.venta_id = ? AND EXISTS (SELECT 1 FROM comprobante_fiscal h WHERE h.pago_id = p.id AND h.tipo_cbte = 11
+			AND h.id > c.id AND h.estado <> 'Descartado')`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("hardware: leer las facturas rehechas: %w", err)
+	}
+	defer filas.Close()
+	out := map[int64]bool{}
+	for filas.Next() {
+		var id int64
+		if err := filas.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, filas.Err()
+}
+
+// FacturasDePago devuelve el estado de la facturación de un pago de cuenta corriente y su Factura C con CAE (la suya o
+// la del cobro recibido ligado, RN-23.3). facturacionEventoID 0 cuenta como resuelta.
+func (f *Fuente) FacturasDePago(ctx context.Context, pagoID, facturacionEventoID int64) (servicio.FacturasVenta, error) {
+	out := servicio.FacturasVenta{Resuelta: facturacionEventoID == 0}
+	var ids []int64
+	err := f.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if facturacionEventoID != 0 {
+			ok, err := outbox.EstaProcesado(ctx, q, facturacionEventoID)
+			if err != nil {
+				return err
+			}
+			out.Resuelta = ok
+			var e sql.NullString
+			err = q.QueryRowContext(ctx, `SELECT ultimo_error FROM outbox WHERE id = ?`, facturacionEventoID).Scan(&e)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("hardware: leer el evento de facturación: %w", err)
+			}
+			out.ConError = e.Valid && e.String != "" && e.String != fiscaldominio.CierreOmitidoReceptor
+		}
+		filas, err := q.QueryContext(ctx, `SELECT id FROM comprobante_fiscal WHERE tipo_cbte = 11 AND (pago_id = ?1
+			OR cobro_recibido_id IN (SELECT id FROM cobro_recibido WHERE pago_id = ?1)) ORDER BY id`, pagoID)
+		if err != nil {
+			return fmt.Errorf("hardware: leer las facturas del pago: %w", err)
+		}
+		defer filas.Close()
+		for filas.Next() {
+			var id int64
+			if err := filas.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return filas.Err()
+	})
+	if err != nil {
+		return out, err
+	}
+	for _, id := range ids {
+		c, err := f.svc.ComprobanteDe(ctx, id)
+		if err != nil {
+			return out, err
+		}
+		switch {
+		case c.Estado == fiscaldominio.PendienteCAE:
+			out.Pendientes++
+			out.ConError = out.ConError || c.Intentos > 0
+		case c.CAE != "":
+			fi, err := f.armar(ctx, c, 0)
+			if err != nil {
+				return out, err
+			}
+			out.Facturas = append(out.Facturas, fi)
+		}
+	}
+	return out, nil
+}
+
 // Factura devuelve una Factura C o una Nota de Crédito C con CAE; error si no existe, no tiene CAE o no es de una venta.
 func (f *Fuente) Factura(ctx context.Context, comprobanteID int64) (servicio.FacturaImprimible, error) {
 	c, err := f.svc.ComprobanteDe(ctx, comprobanteID)
@@ -192,6 +289,6 @@ func (f *Fuente) armar(ctx context.Context, c fiscalservicio.ComprobanteVenta, t
 		RazonSocial: c.RazonSocial, CUIT: c.CUIT, IIBB: c.IIBB, Domicilio: c.Domicilio, InicioActividades: c.InicioActividades,
 		PuntoVenta: c.PuntoVenta, Numero: c.Numero, FechaCbte: c.FechaCbte, DocTipo: c.DocTipo, DocNro: c.DocNro,
 		CondicionIVAID: cond, CondicionIVA: nombre, NumeroTicket: ticket, MontoCentavos: c.MontoCentavos,
-		CAE: c.CAE, CAEVto: c.CAEVto, URLQR: c.URLQR,
+		CAE: c.CAE, CAEVto: c.CAEVto, URLQR: c.URLQR, Prueba: f.prueba,
 	}}, nil
 }

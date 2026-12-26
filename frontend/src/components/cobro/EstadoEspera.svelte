@@ -1,85 +1,123 @@
 <script lang="ts">
-  // Panel de estado de una espera de cobro (QR, transferencia, Point), como el lienzo (T-DIS-05, tanda 5):
-  // recuadro gris que llena la columna, ícono de 64 px, título, texto y botones en una fila. La cuenta
-  // regresiva y «Revisar ahora» van aparte, en una línea chica (decisión 9). Solo presentación: tono, ícono,
-  // títulos y textos vienen de lib/estadoVisualEspera. Los botones no roban el foco (tabindex -1, RN-15).
+  // Cuerpo de una espera de cobro (láminas K-Espera-*). Esperando: tarjeta con el ícono del medio, título, texto, la
+  // cuenta regresiva y «Revisar ahora». Con un problema: aviso (rojo si terminó sin pago, ámbar si sigue) y los
+  // botones abajo. Con `lista` (transferencias encontradas): encabezado, lista y botones. Nunca solo color: ícono y
+  // título. Los botones no toman el foco (RN-15).
   import type { Snippet } from 'svelte'
   import type { VisualEspera } from '../../lib/estadoVisualEspera'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
+  import type { NombreIcono } from '../base/iconos'
 
   interface Props {
     visual: VisualEspera
+    iconoMedio: NombreIcono
+    /** El problema es de tiempo (esperar, ventana terminada): reloj en lugar de triángulo. */
+    deTiempo?: boolean
     /** testid del alias o CVU destacado dentro del texto (transferencia). */
     idDestacado?: string
     /** Mensaje de Mercado Pago (role=status) y su testid; si repite el título, queda solo para el lector de pantalla. */
     mensaje: string
     idMensaje: string
-    error?: string | null
-    /** El mensaje no suma a lo que ya dicen el título y el texto (QR vencido): queda solo para el lector de pantalla. */
+    /** El mensaje no suma a lo que ya dicen el título y el texto: queda solo para el lector de pantalla. */
     mensajeRedundante?: boolean
-    /** Bajo el texto: terminal y cuotas. */
+    error?: string | null
+    /** Antes del texto de la tarjeta: terminal y cuotas. */
     detalle?: Snippet
-    /** Entre el mensaje y los botones: lista de transferencias. */
+    /** Transferencias encontradas, con su encabezado. */
     lista?: Snippet
-    /** Línea chica bajo los botones (cuenta regresiva o ventana), junto al botón secundario. */
+    encabezado?: { titulo: string; texto: string }
+    /** Píldora con la cuenta regresiva o la ventana. */
     linea?: Snippet
     botones: { id: string; texto: string }[]
-    secundario?: { id: string; texto: string } | null
+    /** Los botones van debajo de la tarjeta, con «cargar a mano» a la derecha (lámina 0128-1), y no adentro. */
+    accionesAbajo?: boolean
     enviando: boolean
     onBoton: (id: string) => void
   }
-  const { visual, idDestacado, mensaje, idMensaje, error = null, mensajeRedundante = false, detalle, lista, linea, botones, secundario = null, enviando, onBoton }: Props = $props()
+  const {
+    visual, iconoMedio, deTiempo = false, idDestacado, mensaje, idMensaje, mensajeRedundante = false, error = null, detalle, lista,
+    encabezado, linea, botones, accionesAbajo = false, enviando, onBoton,
+  }: Props = $props()
 
-  const CLASE_ICONO = {
-    espera: 'bg-superficie-2 text-marca',
-    aviso: 'bg-aviso text-white',
-    error: 'bg-error text-white',
-  } as const
-
+  const conProblema = $derived(visual.tono !== 'espera')
   const repiteTitulo = $derived(mensajeRedundante || mensaje.trim().replace(/\.$/, '') === visual.titulo)
-  const BOTON = 'h-[3em] rounded-[0.625em] border border-borde bg-white px-[1em] text-[1em] font-semibold text-tinta enabled:hover:bg-suave disabled:opacity-60'
+  const CAJA = { espera: '', aviso: 'border-atencion-borde bg-atencion-fondo', error: 'border-error-borde bg-error-fondo' } as const
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.625em] overflow-y-auto rounded-[0.875em] bg-fondo px-[1.5em] py-[1em] text-center">
-  <div
-    aria-hidden="true"
-    data-testid="estado-espera-icono"
-    data-tono={visual.tono}
-    class="flex h-[2.2857em] w-[2.2857em] shrink-0 items-center justify-center rounded-full text-[1.75em] font-black {CLASE_ICONO[visual.tono]}"
-  >
-    {visual.icono}
-  </div>
-  <h3 class="text-[1.5em] leading-[1.2] font-bold text-tinta" data-testid="estado-espera-titulo">{visual.titulo}</h3>
-  <p class="text-[1em] leading-[1.2] tabular-nums text-tinta-suave" data-testid="estado-espera-texto">
-    {visual.texto}{#if visual.destacado}<span data-testid={idDestacado}>{visual.destacado}</span>{/if}
-  </p>
-  {@render detalle?.()}
-  <p class="text-[0.875em] font-medium text-aviso-texto empty:hidden {repiteTitulo ? 'sr-only' : ''}" role="status" data-testid={idMensaje}>{mensaje}</p>
-  {@render lista?.()}
-  {#if error && error !== mensaje}
-    <p class="rounded-[0.625em] bg-error-fondo px-[1em] py-[0.5em] font-medium text-error-texto" role="alert">{error}</p>
-  {/if}
-  <div class="mt-[0.5em] flex flex-wrap justify-center gap-[0.5em]">
-    {#each botones as b (b.id)}
-      <button type="button" tabindex="-1" class={BOTON} disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={() => onBoton(b.id)}>
-        {b.texto}
-      </button>
-    {/each}
-  </div>
-  {#if linea || secundario}
-    <div class="flex items-center gap-[0.75em] text-[0.875em] text-tinta-2">
-      {@render linea?.()}
-      {#if secundario}
-        <button
-          type="button"
-          tabindex="-1"
-          class="h-[3.1429em] rounded-[0.7143em] border border-borde bg-white px-[1em] font-semibold text-tinta-2 enabled:hover:bg-suave disabled:opacity-60"
-          disabled={enviando}
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={() => onBoton(secundario.id)}
-        >
-          {secundario.texto}
-        </button>
+{#snippet acciones()}
+  {#if linea || botones.length > 0}
+    <div class="flex flex-wrap items-center gap-2.5">
+      {#if linea}
+        <span class="inline-flex h-7.5 items-center gap-1.5 rounded-full bg-azul-claro px-3 text-control font-bold whitespace-nowrap text-azul">
+          <Icono nombre="reloj" tamano={15} />{@render linea()}
+        </span>
       {/if}
+      {#each botones as b (b.id)}
+        <Boton
+          class="h-8! {(lista || accionesAbajo) && b.id === 'manual' ? 'ml-auto' : ''}"
+          icono={b.id === 'manual' ? 'candado' : undefined}
+          sinFoco
+          disabled={enviando}
+          onclick={() => onBoton(b.id)}>{b.texto}</Boton
+        >
+      {/each}
     </div>
   {/if}
-</div>
+{/snippet}
+
+{#snippet estadoMensaje()}
+  <p class="m-0 text-control font-semibold text-atencion empty:hidden {repiteTitulo ? 'sr-only' : ''}" role="status" data-testid={idMensaje}>{mensaje}</p>
+{/snippet}
+
+{#snippet mensajeEnAviso()}
+  <span class={repiteTitulo ? 'sr-only' : 'text-tinta'} role="status" data-testid={idMensaje}>{mensaje}</span>
+{/snippet}
+
+{#snippet texto()}
+  <span data-testid="estado-espera-texto">{visual.texto}{#if visual.destacado}<b class="text-tinta" data-testid={idDestacado}>{visual.destacado}</b>.{/if}</span>
+{/snippet}
+
+{#if conProblema}
+  <div class="flex shrink-0 items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {CAJA[visual.tono]}">
+    <span aria-hidden="true" data-testid="estado-espera-icono" data-tono={visual.tono} class={visual.tono === 'error' ? 'text-error' : 'text-atencion'}>
+      <Icono nombre={deTiempo ? 'reloj' : 'atencion'} tamano={18} />
+    </span>
+    <span class="min-w-0 flex-1">
+      <h3 class="m-0 inline text-control font-bold after:content-['.']" data-testid="estado-espera-titulo">{visual.titulo}</h3>
+      {@render mensajeEnAviso()}
+      <span class="text-tinta-suave">{@render texto()}</span>
+    </span>
+  </div>
+{/if}
+
+{#if lista && encabezado}
+  <div>
+    <h3 class="m-0 text-panel font-bold" data-testid={conProblema ? undefined : 'estado-espera-titulo'}>{encabezado.titulo}</h3>
+    <p class="m-0 text-control text-tinta-suave">{encabezado.texto}</p>
+  </div>
+  {@render lista()}
+  {#if !conProblema}{@render estadoMensaje()}{/if}
+  {@render acciones()}
+{:else if conProblema}
+  {@render acciones()}
+{:else}
+  <div class="flex shrink-0 items-center gap-4.5 rounded-bloque border border-linea px-4.5 py-4">
+    <span aria-hidden="true" data-testid="estado-espera-icono" data-tono={visual.tono} class="text-azul max-sm:hidden">
+      <Icono nombre={iconoMedio} tamano={54} grosor={1.5} />
+    </span>
+    <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+      <h3 class="m-0 text-titular font-bold tracking-[-0.01em]" data-testid="estado-espera-titulo">{visual.titulo}</h3>
+      <p class="m-0 text-control text-tinta-suave tabular-nums">{@render detalle?.()}{@render texto()}</p>
+      {@render estadoMensaje()}
+      {#if !accionesAbajo}<div class="mt-0.5 empty:hidden">{@render acciones()}</div>{/if}
+    </div>
+  </div>
+  {#if accionesAbajo}{@render acciones()}{/if}
+{/if}
+
+{#if error && error !== mensaje}
+  <p class="m-0 flex items-center gap-2.5 rounded-control border border-error-borde bg-error-fondo px-2.5 py-2 text-control" role="alert">
+    <span aria-hidden="true" class="text-error"><Icono nombre="atencion" tamano={18} /></span>{error}
+  </p>
+{/if}

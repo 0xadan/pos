@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Combos sugeridos (T-PC5-12 tanda 1; lienzos CombosSugeridos, CombosCargando, CombosVacio, CombosError,
-  // CombosBorradorCreado, CombosSolapada, CombosVencida; HU-11, RF-85, RN-25, RN-17). Solo Dueño; sin atajos ni lector
-  // (RN-15: acá el lector no hace nada). Al aceptar solo viajan ids (el servidor recalcula). Se queda en la lista.
-  import { onMount } from 'svelte'
+  // «Ideas: se llevan juntos» (lámina P-Ideas; HU-11, RF-85, RN-25, RN-17; T-PC5-12, T-CERO-05). Solo Dueño; sin atajos
+  // ni lector (RN-15). Al aceptar solo viajan ids (el servidor recalcula) y se abre el borrador. El período es el que dice
+  // el backend (hoy, 90 días).
+  import { untrack } from 'svelte'
   import {
     MENSAJE_ERROR_COMBOS,
     accionSugerencia,
@@ -12,21 +12,22 @@
     insignias,
     pideRefrescar,
     textoBorradorCreado,
-    textoFrecuenciaSugerencia,
     textoMaximo,
-    textoPropuesto,
     textoTickets,
   } from '../../lib/combos'
   import { type ClienteCombosApi, type Sugerencia, type Sugerencias } from '../../lib/combosApi'
   import { ErrorApi } from '../../lib/api'
   import { hrefGestion } from '../../lib/gestion'
   import { irA } from '../../stores/ruta.svelte'
-  import BotonAyuda from '../gestion/BotonAyuda.svelte'
-  import AvisoGestion, { type TonoAviso } from '../gestion/AvisoGestion.svelte'
-  import Insignia from '../gestion/Insignia.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
 
   export interface AvisoCombos {
-    tono: TonoAviso
+    tono: 'exito' | 'error'
     texto: string
     resto?: string
     /** «Actualizar» (sugerencia vencida). */
@@ -45,8 +46,10 @@
     cliente: ClienteCombosApi
     /** Estado de partida (pruebas y capturas); con él no se pide la lista al montar. */
     inicial?: InicialCombos
+    /** Período a mirar; lo elige la cabecera. Sin él, el de la configuración. */
+    dias?: number
   }
-  let { cliente, inicial }: Props = $props()
+  let { cliente, inicial, dias }: Props = $props()
 
   /** Tope del POST: pasado el plazo se corta y se muestra «Sin conexión» (condición 6). */
   const PLAZO_POST_MS = 15000
@@ -73,7 +76,7 @@
       lista = null
     }
     try {
-      const l = await cliente.sugerencias()
+      const l = await cliente.sugerencias(dias)
       if (mia !== seq) return
       lista = l
       estado = 'listo'
@@ -83,8 +86,12 @@
     }
   }
 
-  onMount(() => {
-    if (inicial === undefined) void cargar(false)
+  // Se pide al montar y cada vez que cambia el período.
+  $effect(() => {
+    void dias
+    untrack(() => {
+      if (inicial === undefined) void cargar(false)
+    })
   })
 
   function actualizar(): void {
@@ -101,7 +108,7 @@
     const t = setTimeout(() => ctl.abort(), PLAZO_POST_MS)
     try {
       const c = cuerpoAceptar(s)
-      const oferta = await cliente.aceptar({ disparadores: c.disparadores, complementoId: c.complemento_id }, { signal: ctl.signal })
+      const oferta = await cliente.aceptar({ disparadores: c.disparadores, complementoId: c.complemento_id, tipo: 'COMBO', dias: lista?.dias }, { signal: ctl.signal })
       creadas = { ...creadas, [claveSugerencia(s)]: oferta.id }
       const msg = textoBorradorCreado(s, oferta)
       aviso = { tono: 'exito', texto: msg.texto, resto: msg.resto, verId: oferta.id }
@@ -117,78 +124,71 @@
     }
   }
 
-  /** Lo que explican las columnas (lienzo 64be): va en el «?» junto al título. */
-  const AYUDA_COMBOS =
-    '«35 de 120»: de 120 tickets con el primer producto, en 35 también se llevaron el segundo. «Aguanta hasta» es el descuento más grande sin bajar de tu margen.'
+  const nombres = (s: Sugerencia): string => [...s.disparadores, s.complemento].map((p) => p.nombre).join(' + ')
+
+  let ancho = $state(1920)
+  // En pantallas angostas las columnas fijas se achican para que los nombres entren.
+  const COLUMNAS = $derived<readonly ColumnaTabla[]>([
+    { id: 'juntos', titulo: 'Se llevan juntos' },
+    { id: 'veces', titulo: 'Cuántas veces', ancho: ancho < 1280 ? 110 : 210 },
+    { id: 'rebaja', titulo: 'Cuánto podés rebajar', ancho: ancho < 1280 ? 190 : 340 },
+    { id: 'accion', titulo: 'Armar la oferta', ancho: ancho < 1280 ? 130 : 190, derecha: true, tituloOculto: true },
+  ])
 </script>
 
-<!-- Bloque «Ideas: se llevan juntos» dentro del panel vacío de Ofertas (misma lógica que la tabla de antes). -->
-<section class="flex min-h-0 flex-1 flex-col gap-[0.625em] overflow-y-auto leading-[normal]" aria-label="Ideas: se llevan juntos" data-testid="combos">
-  <div class="flex items-center gap-[0.5em]">
-    <h3 class="m-0 text-[0.8125em] font-bold tracking-[0.06em] text-tinta-2 uppercase">Ideas: se llevan juntos</h3>
-    <BotonAyuda texto={AYUDA_COMBOS} />
-  </div>
+<svelte:window bind:innerWidth={ancho} />
+
+<Panel titulo="Ideas: se llevan juntos" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="combos">
+  <Aviso tipo="info" titulo="Productos que tus clientes ya compran juntos." texto="«Armar la oferta» deja un borrador de combo, con el título y el texto ya redactados: no activa nada." />
 
   {#if aviso}
-    <AvisoGestion
-      tono={aviso.tono}
-      texto={aviso.texto}
-      resto={aviso.resto}
-      testid="combos-aviso"
-      testidTexto="combos-aviso-texto"
-      onCerrar={aviso.verId !== undefined ? () => (aviso = null) : undefined}
-    >
-      {#snippet accion()}
+    <Aviso tipo={aviso.tono === 'exito' ? 'listo' : 'error'} rol={aviso.tono === 'error' ? 'alert' : 'status'} testid="combos-aviso" onCerrar={aviso.verId !== undefined ? () => (aviso = null) : undefined}>
+      <span data-testid="combos-aviso-texto"><b>{aviso.texto}</b>{#if aviso.resto} {aviso.resto}{/if}</span>
+      {#snippet acciones()}
         {#if aviso?.verId !== undefined}
-          <a class="boton-fila border-current bg-superficie font-bold text-current" href={hrefGestion('ofertas', aviso.verId)} data-testid="combos-ver-creada">Ver oferta</a>
+          <Boton tamano="chico" href={hrefGestion('ofertas', aviso.verId)} data-testid="combos-ver-creada">Ver oferta</Boton>
         {:else if aviso?.actualizar}
-          <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="combos-actualizar" onclick={actualizar}>Actualizar</button>
+          <Boton tamano="chico" data-testid="combos-actualizar" onclick={actualizar}>Actualizar</Boton>
         {/if}
       {/snippet}
-    </AvisoGestion>
+    </Aviso>
   {/if}
 
   {#if estado === 'error'}
-    <AvisoGestion tono="error" texto={MENSAJE_ERROR_COMBOS} testid="combos-error">
-      {#snippet accion()}
-        <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="combos-reintentar" onclick={() => void cargar(false)}>Reintentar</button>
-      {/snippet}
-    </AvisoGestion>
+    <Aviso tipo="error" titulo={MENSAJE_ERROR_COMBOS} rol="alert" testid="combos-error" accion={{ texto: 'Reintentar', onclick: () => void cargar(false), testid: 'combos-reintentar' }} />
   {:else if estado === 'cargando'}
-    <p class="m-0 text-[0.9375em] text-tinta-2" data-testid="combos-cargando">Cargando…</p>
+    <p class="m-0 text-control text-tinta-suave" data-testid="combos-cargando">Cargando…</p>
   {:else if (lista?.sugerencias.length ?? 0) === 0}
-    <p class="m-0 text-[0.9375em] text-tinta-2" data-testid="combos-vacio">Cuando haya más ventas, acá vas a ver qué productos se llevan juntos.</p>
+    <EstadoVacio titulo="Todavía no hay ventas suficientes para sugerir ideas." texto="Volvé en unos días." testid="combos-vacio" />
   {:else if lista}
-    <ul class="m-0 flex list-none flex-col p-0" data-testid="tabla-combos">
-      {#each lista.sugerencias as s (claveSugerencia(s))}
-        {@const clave = claveSugerencia(s)}
-        {@const accion = accionSugerencia(s, mapaCreadas)}
-        {@const chapas = insignias(s, mapaCreadas)}
-        <li class="flex items-center gap-[0.75em] border-b border-superficie-2 py-[0.625em]" data-testid="combo-fila" data-clave={clave}>
-          <div class="flex min-w-0 flex-1 flex-col gap-[0.125em]">
-            <span class="font-semibold" data-testid="combo-titulo">{s.titulo}</span>
-            <span class="num text-[0.8125em] text-tinta-2">
-              <span data-testid="combo-tickets">{textoTickets(s.ticketsGrupo, s.ticketsDisparadores)} · {textoFrecuenciaSugerencia(s)}</span>
-              · Aguanta hasta <span data-testid="combo-maximo">{textoMaximo(s)}</span>
-            </span>
+    <Tabla altoFila={50} columnas={COLUMNAS} filas={lista.sugerencias} clave={claveSugerencia} etiqueta="Ideas: se llevan juntos" testid="tabla-combos" testidFila={() => 'combo-fila'} class="shrink-0">
+      {#snippet celda(s, col)}
+        {#if col.id === 'juntos'}
+          {@const chapas = insignias(s, mapaCreadas)}
+          <span class="flex min-w-0 flex-col py-1" data-clave={claveSugerencia(s)}>
+            <span class="truncate font-bold" title={nombres(s)} data-testid="combo-titulo">{nombres(s)}</span>
+            {#if s.frase}<span class="truncate text-detalle text-tinta-suave" data-testid="combo-frase">«{s.frase}»</span>{/if}
             {#if chapas.length > 0}
-              <span class="flex flex-wrap gap-[0.375em]">
-                {#each chapas as c (c.texto)}<Insignia tono={c.tono} texto={c.texto} testid="combo-insignia" />{/each}
+              <span class="flex min-w-0 gap-2 text-detalle">
+                {#each chapas as c (c.texto)}<span class={c.tono === 'aviso' ? 'text-atencion' : 'text-tinta-suave'} data-testid="combo-insignia">{c.texto}</span>{/each}
               </span>
             {/if}
-          </div>
-          <div class="flex flex-none flex-col items-end gap-[0.25em]">
-            <span class="num text-[0.875em] text-tinta-2">Sugerido <b class="text-tinta" data-testid="combo-propuesto">{textoPropuesto(s)}</b></span>
-            {#if accion.tipo === 'ver'}
-              <a class="boton-fila" href={hrefGestion('ofertas', accion.id)} data-testid="combo-ver">Ver oferta</a>
-            {:else if accion.tipo === 'sin-margen'}
-              <button type="button" class="boton-fila disabled:border-0 disabled:bg-superficie-2 disabled:text-tinta-3" disabled data-testid="combo-sin-margen">No da para descuento</button>
-            {:else}
-              <button type="button" class="boton-fila" disabled={enVuelo} data-testid="combo-crear" onclick={() => void crear(s)}>Armar oferta</button>
-            {/if}
-          </div>
-        </li>
-      {/each}
-    </ul>
+          </span>
+        {:else if col.id === 'veces'}
+          <span class="num" data-testid="combo-tickets">{textoTickets(s.ticketsGrupo, s.ticketsDisparadores)} ventas</span>
+        {:else if col.id === 'rebaja'}
+          <span class="num">Aguanta hasta <b data-testid="combo-maximo">{textoMaximo(s)}</b> de descuento</span>
+        {:else}
+          {@const accion = accionSugerencia(s, mapaCreadas)}
+          {#if accion.tipo === 'ver'}
+            <Boton tamano="renglon" href={hrefGestion('ofertas', accion.id)} data-testid="combo-ver">Ver oferta</Boton>
+          {:else if accion.tipo === 'sin-margen'}
+            <Boton tamano="renglon" disabled data-testid="combo-sin-margen">No da para rebajar</Boton>
+          {:else}
+            <Boton tamano="renglon" disabled={enVuelo} data-testid="combo-crear" onclick={() => void crear(s)}>Armar la oferta</Boton>
+          {/if}
+        {/if}
+      {/snippet}
+    </Tabla>
   {/if}
-</section>
+</Panel>

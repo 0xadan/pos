@@ -15,6 +15,8 @@ var (
 	ErrPinCajonInvalido = errors.New("pin del cajón inválido: tiene que ser 2 o 5")
 	// ErrComercioInvalido: los datos del comercio no admiten caracteres de control.
 	ErrComercioInvalido = errors.New("datos del comercio con caracteres no permitidos")
+	// ErrMensajePieLargo: el mensaje al pie entra en un renglón de 42 letras.
+	ErrMensajePieLargo = errors.New("el mensaje al pie del ticket puede tener hasta 42 letras")
 )
 
 // ConfigImpresora es config/impresora.json. Es comparable.
@@ -46,18 +48,25 @@ func validarColumnas(n int) error {
 	return nil
 }
 
-// Comercio son los datos del encabezado del ticket (config/comercio.json).
+// maxMensajePie es el ancho de la impresora más angosta.
+const maxMensajePie = 42
+
+// Comercio son los datos del encabezado y el pie del ticket (config/comercio.json).
 // Un dato vacío no se imprime. Es comparable.
 type Comercio struct {
 	NombreFantasia string
 	Direccion      string
 	Telefono       string
+	MensajePie     string // último renglón del ticket (11.1); vacío no se imprime
 }
 
 // Validar rechaza UTF-8 inválido y caracteres de control (C0, DEL, C1), que
 // irían crudos a la impresora.
 func (c Comercio) Validar() error {
-	for _, s := range []string{c.NombreFantasia, c.Direccion, c.Telefono} {
+	if utf8.RuneCountInString(c.MensajePie) > maxMensajePie {
+		return ErrMensajePieLargo
+	}
+	for _, s := range []string{c.NombreFantasia, c.Direccion, c.Telefono, c.MensajePie} {
 		if !utf8.ValidString(s) {
 			return ErrComercioInvalido
 		}

@@ -68,6 +68,8 @@ export interface EstadoTicket {
   seleccionarItem(itemId: number): void
   escanear(entrada: string, origen: OrigenCodigo, importeCentavos?: number | null): Promise<ResultadoEscanear>
   suprimirSeleccionado(): Promise<void>
+  /** Quita el renglón entero en un solo pedido, tenga las unidades que tenga. */
+  quitarSeleccionado(): Promise<void>
   /** «+» de una línea: suma una unidad (T-DIS-05); la línea que quedó con el cambio queda elegida. */
   sumarItem(itemId: number): Promise<void>
   crearProductoRapido(p: Omit<PedidoProductoRapido, 'multiplicador'>): Promise<boolean>
@@ -165,6 +167,35 @@ export function crearEstadoTicket(
       estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
     } finally {
       if (mia === lectura) estado.cargando = false
+    }
+  }
+
+  async function sacarSeleccionado(pedir: (itemId: number) => Promise<VentaTicket>): Promise<void> {
+    if (estado.enviando || estado.venta === null || estado.itemSeleccionadoId === null) return
+    const itemId = estado.itemSeleccionadoId
+    const idxPrevio = ordenarTicket(estado.venta.items).findIndex((i) => i.id === itemId)
+    if (idxPrevio === -1) return
+
+    estado.enviando = true
+    estado.error = null
+    try {
+      const v = await pedir(itemId)
+      lectura++
+      estado.venta = v
+      const orden = ordenarTicket(v.items)
+      if (orden.length === 0) {
+        estado.itemSeleccionadoId = null
+      } else if (orden.some((i) => i.id === itemId)) {
+        estado.itemSeleccionadoId = itemId
+      } else {
+        const vecino = Math.min(idxPrevio, orden.length - 1)
+        estado.itemSeleccionadoId = orden[vecino].id
+      }
+    } catch (e) {
+      audio.error()
+      estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+    } finally {
+      estado.enviando = false
     }
   }
 
@@ -337,39 +368,14 @@ export function crearEstadoTicket(
       }
     },
 
-    async suprimirSeleccionado() {
-      if (estado.enviando || estado.venta === null || estado.itemSeleccionadoId === null) return
-      const itemId = estado.itemSeleccionadoId
-      const idxPrevio = ordenarTicket(estado.venta.items).findIndex((i) => i.id === itemId)
-      if (idxPrevio === -1) return
-
-      estado.enviando = true
-      estado.error = null
-      try {
-        const v = await cliente.suprimirItem(itemId)
-        lectura++
-        estado.venta = v
-        const orden = ordenarTicket(v.items)
-        if (orden.length === 0) {
-          estado.itemSeleccionadoId = null
-        } else if (orden.some((i) => i.id === itemId)) {
-          estado.itemSeleccionadoId = itemId
-        } else {
-          const vecino = Math.min(idxPrevio, orden.length - 1)
-          estado.itemSeleccionadoId = orden[vecino].id
-        }
-      } catch (e) {
-        audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
-      } finally {
-        estado.enviando = false
-      }
-    },
+    suprimirSeleccionado: () => sacarSeleccionado((id) => cliente.suprimirItem(id)),
+    quitarSeleccionado: () => sacarSeleccionado((id) => cliente.quitarItem(id)),
 
     async crearProductoRapido(p) {
       if (estado.enviando) return false
       estado.enviando = true
       estado.error = null
+      estado.codigoError = null
       try {
         const res = await cliente.crearProductoRapido({
           ...p,
@@ -385,6 +391,7 @@ export function crearEstadoTicket(
       } catch (e) {
         audio.error()
         estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return false
       } finally {
         estado.enviando = false

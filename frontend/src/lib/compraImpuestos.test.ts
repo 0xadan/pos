@@ -73,6 +73,10 @@ describe('impuestos de la boleta en la compra (RF-92, CP-75)', () => {
     expect(totalBorrador(b)).toBe(148_800 + 136_200)
     const cuerpo = pedidoCompra(b)
     expect(cuerpo.ok && (cuerpo.pedido.lineas as Array<Record<string, number>>).map((l) => l.costo_unitario_centavos)).toEqual([148_800, 136_200])
+    // Lienzo Q-Detalle: además del final va el precio sin impuestos de cada renglón, solo para mostrarlo.
+    expect(cuerpo.ok && (cuerpo.pedido.lineas as Array<Record<string, number>>).map((l) => l.neto_centavos)).toEqual([120_000, 120_000])
+    const final = pedidoCompra({ ...aplicarPrecioFinal(b), impuestos: impuestosPorDefecto() })
+    expect(final.ok && (final.pedido.lineas as Array<Record<string, number>>).map((l) => l.neto_centavos)).toEqual([undefined, undefined])
   })
 
   it('alternar «precio final» y «falta sumar» dos veces no compone impuestos', () => {

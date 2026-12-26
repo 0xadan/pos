@@ -1,5 +1,5 @@
 <script lang="ts">
-  // «Elegir producto» de la revisión de la boleta (RF-72, CU-03; dibujo Almacén BoletaElegirProducto, 760×560). Muestra
+  // «Elegir producto» de la revisión de una boleta o de una lista (RF-72, RF-17, CU-03). Muestra
   // lo leído, los parecidos que trae la lectura (`candidatos`), un buscador y «+ Nuevo producto» (alta con el código
   // leído, como en la compra a mano). La lectura del lector llena el buscador (RN-15). Lo leído es texto (RN-24).
   // Plan T-PC5-09, tanda 2.
@@ -9,8 +9,9 @@
   import type { ClienteEAN } from '../../lib/ean'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
-  import Buscador from '../gestion/Buscador.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Buscador from '../base/Buscador.svelte'
+  import Ventana from '../base/Ventana.svelte'
   import FormProducto from '../productos/FormProducto.svelte'
   import { mensajeError } from './errores'
 
@@ -28,8 +29,10 @@
     alAbrirAlta: () => void
     /** A dónde vuelve «✕» y el alta: «Volver a la boleta» (por defecto) o «Volver a la lista» (T-PC6-01). */
     textoVolver?: string
+    /** Con qué arranca el buscador (lo tipeado o escaneado para sumar un producto, sin renglón leído). */
+    busquedaInicial?: string
   }
-  let { leido, codigo, candidatos, proveedores, categorias, productosApi, eanApi, alElegir, alCerrar, alAbrirAlta, textoVolver = 'Volver a la boleta' }: Props = $props()
+  let { leido, codigo, candidatos, proveedores, categorias, productosApi, eanApi, alElegir, alCerrar, alAbrirAlta, textoVolver = 'Volver a la boleta', busquedaInicial = '' }: Props = $props()
 
   const ESPERA_MS = 250
 
@@ -101,7 +104,8 @@
 
   function abrirAlta(): void {
     alAbrirAlta()
-    codigoAlta = codigo ?? ''
+    // Sumando a mano, lo que se escaneó y no existe es el código del alta.
+    codigoAlta = codigo ?? (/^[0-9]{4,}$/.test(busqueda.trim()) ? busqueda.trim() : '')
   }
 
   async function cerrarAlta(): Promise<void> {
@@ -120,29 +124,32 @@
     else creado = p
   }
 
-  function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key !== 'Escape' || ev.defaultPrevented) return
-    ev.preventDefault()
-    // Esc cierra lo de arriba: el alta, si está abierta; si no, este modal.
-    if (codigoAlta !== null) void cerrarAlta()
-    else alCerrar()
-  }
-
   onMount(() => {
     campo?.focus()
+    if (busquedaInicial !== '') recibirLectura(busquedaInicial)
     return () => clearTimeout(temporizador)
   })
 
-  const CLASE_OPCION = 'flex h-[3.2941em] w-full shrink-0 items-center rounded-[0.75em] border border-borde bg-suave px-[1em] text-left text-[1em] font-semibold text-tinta'
+  /** Con el alta abierta encima, Esc la cierra a ella sola (RN-15): su ventana lo deja en manos de quien la abre. */
+  function alTeclearAlta(ev: KeyboardEvent): void {
+    if (ev.key !== 'Escape' || ev.defaultPrevented || codigoAlta === null) return
+    ev.preventDefault()
+    void cerrarAlta()
+  }
+
+  const CLASE_OPCION = 'flex min-h-9 w-full shrink-0 cursor-pointer items-center rounded-control border border-linea bg-superficie px-2.5 text-left text-control font-semibold hover:bg-azul-muy-claro'
+  const rotulo = $derived(textoVolver === 'Volver a la lista' ? 'En la lista' : 'En la boleta')
 </script>
 
-<svelte:window onkeydown={alTeclear} />
+<svelte:window onkeydown={alTeclearAlta} />
 
-<MarcoModal titulo="Elegir producto" onCerrar={alCerrar} tamano="h-[35em] max-w-[47.5em]" ariaCerrar={textoVolver} testid="modal-elegir-producto">
-  <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-    <span class="text-[0.9375em] text-tinta-2">En la boleta</span>
-    <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold tabular-nums" data-testid="elegir-leido">{leido}</span>
-  </div>
+<Ventana titulo="Elegir producto" onCerrar={alCerrar} escCierra={codigoAlta === null} tamano="max-w-150" ariaCerrar={textoVolver} testid="modal-elegir-producto">
+  {#if leido !== ''}
+    <div class="flex shrink-0 items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-control">
+      <span class="text-tinta-suave">{rotulo}</span>
+      <b class="min-w-0 flex-1 truncate text-panel" data-testid="elegir-leido">{leido}</b>
+    </div>
+  {/if}
 
   <form
     class="flex shrink-0"
@@ -151,53 +158,34 @@
       void buscar()
     }}
   >
-    <Buscador bind:valor={busqueda} bind:campo grande etiqueta="Buscar producto" indicacion="Nombre o código" testid="buscar-producto-boleta" oninput={alEscribir} />
+    <Buscador bind:value={busqueda} bind:elemento={campo} class="w-full" etiqueta="Buscar producto" placeholder="Nombre o código" data-testid="buscar-producto-boleta" data-foco-inicial oninput={(ev) => {
+      busqueda = ev.currentTarget.value
+      alEscribir()
+    }} />
   </form>
 
   {#if error !== null}
-    <p class="m-0 shrink-0 text-[0.9375em] font-semibold text-error" role="alert" data-testid="elegir-error">{error}</p>
+    <p class="m-0 shrink-0 text-control font-semibold text-error" role="alert" data-testid="elegir-error">{error}</p>
   {/if}
 
-  {#if resultados !== null}
-    <div class="-mb-[0.3529em] shrink-0 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Resultados</div>
-    <div class="flex min-h-0 flex-col gap-[0.3529em] overflow-y-auto" role="listbox" aria-label="Productos encontrados">
-      {#each resultados as p (p.id)}
-        <button type="button" role="option" aria-selected="false" class={CLASE_OPCION} data-testid="resultado-opcion" onclick={() => asignar(p)}>{p.nombre}</button>
+  {#if resultados !== null || candidatos.length > 0}
+    <div class="shrink-0 border-b border-linea text-detalle font-bold text-azul">{resultados !== null ? 'Resultados' : 'Parecidos'}</div>
+    <div class="flex max-h-75 min-h-0 flex-col gap-1 overflow-y-auto" role="listbox" aria-label={resultados !== null ? 'Productos encontrados' : 'Productos parecidos'}>
+      {#if resultados !== null}
+        {#each resultados as p (p.id)}
+          <button type="button" role="option" aria-selected="false" class={CLASE_OPCION} data-testid="resultado-opcion" onclick={() => asignar(p)}>{p.nombre}</button>
+        {:else}
+          <p class="m-0 text-control text-tinta-suave" data-testid="elegir-sin-resultados">No encontramos ese producto.</p>
+        {/each}
       {:else}
-        <p class="m-0 text-tinta-2" data-testid="elegir-sin-resultados">No encontramos ese producto.</p>
-      {/each}
-      <button
-        type="button"
-        class="flex h-[3.2941em] w-full shrink-0 items-center justify-center rounded-[0.75em] border border-dashed border-borde-fuerte bg-superficie text-[0.9412em] font-semibold text-tinta-suave hover:bg-suave"
-        data-testid="boleta-nuevo-producto"
-        onclick={abrirAlta}>+ Nuevo producto</button
-      >
-    </div>
-  {:else if candidatos.length > 0}
-    <div class="-mb-[0.3529em] shrink-0 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Parecidos</div>
-    <div class="flex min-h-0 flex-col gap-[0.3529em] overflow-y-auto" role="listbox" aria-label="Productos parecidos">
-      {#each candidatos as c (c.id)}
-        <button type="button" role="option" aria-selected="false" class={CLASE_OPCION} data-testid="candidato-opcion" onclick={() => void elegirCandidato(c)}>{c.nombre}</button>
-      {/each}
-      <button
-        type="button"
-        class="flex h-[3.2941em] w-full shrink-0 items-center justify-center rounded-[0.75em] border border-dashed border-borde-fuerte bg-superficie text-[0.9412em] font-semibold text-tinta-suave hover:bg-suave"
-        data-testid="boleta-nuevo-producto"
-        onclick={abrirAlta}>+ Nuevo producto</button
-      >
-    </div>
-  {:else}
-    <div class="flex min-h-0 flex-col gap-[0.375em]">
-      <button
-        type="button"
-        class="flex h-[3.2941em] w-full shrink-0 items-center justify-center rounded-[0.75em] border border-dashed border-borde-fuerte bg-superficie text-[0.9412em] font-semibold text-tinta-suave hover:bg-suave"
-        data-testid="boleta-nuevo-producto"
-        onclick={abrirAlta}>+ Nuevo producto</button
-      >
+        {#each candidatos as c (c.id)}
+          <button type="button" role="option" aria-selected="false" class={CLASE_OPCION} data-testid="candidato-opcion" onclick={() => void elegirCandidato(c)}>{c.nombre}</button>
+        {/each}
+      {/if}
     </div>
   {/if}
-
-</MarcoModal>
+  <Boton variante="punteado" icono="mas" class="w-full" data-testid="boleta-nuevo-producto" onclick={abrirAlta}>Nuevo producto</Boton>
+</Ventana>
 
 {#if codigoAlta !== null}
   <FormProducto

@@ -90,6 +90,7 @@ const TITULOS: Record<string, string> = {
   devolucion_sin_nc: 'Devolución sin Nota de Crédito',
   doble_comprobante: 'Pago con dos facturas',
   cuit_distinto: 'Factura de otro CUIT',
+  anulada_sin_rehacer: 'Factura anulada y sin rehacer',
 }
 const TITULOS_NC: Record<string, string> = {
   pendiente_vencido: 'Nota de Crédito en trámite hace más de 24 h',
@@ -109,10 +110,43 @@ export function textoInconsistencia(i: Inconsistencia): { titulo: string; detall
   return { titulo, detalle }
 }
 
-const ETIQUETAS_ACCION: Record<string, string> = { facturar: 'Facturar', marcar_no_es_venta: 'No es venta', revisar: 'Revisar' }
+const NOMBRES_MEDIO: Record<string, string> = {
+  TRANSFERENCIA: 'Transferencia',
+  QR: 'QR',
+  TARJETA_POINT: 'Tarjeta con Point',
+  TARJETA_MANUAL: 'Tarjeta a mano',
+  OTRO: 'Otros ingresos',
+}
 
-export function etiquetaAccion(accion: string): string {
-  return ETIQUETAS_ACCION[accion] ?? 'Revisar'
+export function nombreMedio(medio: string): string {
+  return NOMBRES_MEDIO[medio] ?? medio
+}
+
+/** «Qué falta» de una fila que no cierra, en pocas palabras. */
+export function queFalta(i: Pick<Inconsistencia, 'tipo' | 'notaCredito' | 'montoComprobanteCentavos'>): string {
+  switch (i.tipo) {
+    case 'sin_comprobante':
+    case 'cobro_sin_factura':
+      return 'Cobrado y sin facturar'
+    case 'pendiente_vencido':
+      return i.notaCredito ? 'Nota de crédito sin respuesta' : 'Sin respuesta de ARCA'
+    case 'rechazado':
+      return i.notaCredito ? 'Nota de crédito rechazada' : 'Rechazada por ARCA'
+    case 'descartado':
+      return 'Factura descartada'
+    case 'monto_distinto':
+      return i.montoComprobanteCentavos === null ? 'Facturada por otro monto' : `Facturada por ${formatearPantalla(i.montoComprobanteCentavos)}`
+    case 'devolucion_sin_nc':
+      return 'Falta la nota de crédito'
+    case 'doble_comprobante':
+      return 'Tiene dos facturas'
+    case 'cuit_distinto':
+      return 'Facturada con otro CUIT'
+    case 'anulada_sin_rehacer':
+      return 'Falta hacerla de nuevo'
+    default:
+      return 'Para revisar'
+  }
 }
 
 /** Adónde lleva un botón de fila: un hash, o la caja con Alt+T (con la venta, o sin ella). Nunca llama a la API. */
@@ -128,8 +162,10 @@ export function destinoAccion(i: Inconsistencia): DestinoAccion {
   return { caja: null }
 }
 
-export function insigniaCuit(nParaRevisar: number): { tono: TonoInsignia; texto: string } {
-  return nParaRevisar === 0 ? { tono: 'exito', texto: '✓ Todo bien' } : { tono: 'aviso', texto: `! ${nParaRevisar} para revisar` }
+/** El botón único de la fila: dice a dónde lleva. */
+export function textoDestino(destino: DestinoAccion): string {
+  if (typeof destino !== 'string') return 'Ir a la venta'
+  return destino.startsWith('#/facturacion-pendiente') ? 'Ir a Facturas' : 'Ir a Cobros'
 }
 
 /** Ancho de la barra del tope en % entero, de 0 a 100; sin porcentaje no hay barra. */
@@ -174,13 +210,4 @@ export function estadoConsulta(c: Pick<ConsultaCuenta, 'ultimaConsultaEn' | 'est
       return { texto: '✕ Hay que reconectarla', tono: 'error', fecha }
   }
   return { texto: '—', tono: 'neutra', fecha }
-}
-
-export function rotuloPestana(nombre: string, n: number): string {
-  return n > 0 ? `${nombre} · ${n}` : nombre
-}
-
-/** Con cuatro CUIT o más y «Todos», las tarjetas se pliegan (decisión 8). */
-export function plegarTarjetas(nCuits: number, cuitElegido: string | null): boolean {
-  return cuitElegido === null && nCuits >= 4
 }

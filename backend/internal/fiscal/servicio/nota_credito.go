@@ -46,6 +46,20 @@ type RepoNC interface {
 	// InsertarNC crea la NC PendienteCAE copiando CUIT, PV, venta y receptor de la factura.
 	InsertarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, monto dinero.Centavos, ahora time.Time) (int64, error)
 	VincularNC(ctx context.Context, tx db.Ejecutor, devolucionID, comprobanteID, ncID int64, monto dinero.Centavos, ahora time.Time) error
+	// NCVentaPorClave y RegistrarNCVenta son la Nota de Crédito sin devolución (ADR 0093).
+	NCVentaPorClave(ctx context.Context, q db.Ejecutor, clave string) (NCVentaGuardada, bool, error)
+	RegistrarNCVenta(ctx context.Context, tx db.Ejecutor, g NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error
+	// NC de la factura de un cobro de cuenta y «C» de nuevo (ADR 0109).
+	LeerNCCuenta(ctx context.Context, q db.Ejecutor, comprobanteID int64) (DatosNCCobro, error)
+	NCCuentaPorClave(ctx context.Context, q db.Ejecutor, clave string) (NCVentaGuardada, bool, error)
+	RegistrarNCCuenta(ctx context.Context, tx db.Ejecutor, g NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error
+	LeerRefacturable(ctx context.Context, q db.Ejecutor, ventaID int64) (Refacturable, error)
+	// PagosConFactura son los pagos digitales aprobados de la venta con sus Facturas C, las de su cobro recibido incluidas.
+	PagosConFactura(ctx context.Context, q db.Ejecutor, ventaID int64) ([]PagoConFactura, error)
+	// InsertarCDeNuevo usa de c la venta, el pago, el CUIT, el receptor y el monto; el punto de venta es el vigente del CUIT.
+	InsertarCDeNuevo(ctx context.Context, tx db.Ejecutor, c dominio.Comprobante, ahora time.Time) (int64, error)
+	// RubrosQueFaltan son los nombres de los rubros de la venta que el CUIT no factura (sin rubros cargados factura todos).
+	RubrosQueFaltan(ctx context.Context, q db.Ejecutor, ventaID int64, cuit string) ([]string, error)
 	// LeerNCCobro lee la factura de un cobro recibido y sus NC (RF-81, ADR 0048).
 	LeerNCCobro(ctx context.Context, q db.Ejecutor, cobroID int64) (DatosNCCobro, error)
 }

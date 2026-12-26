@@ -36,20 +36,63 @@ type pagoRespuesta struct {
 	PaymentMethodID   string      `json:"payment_method_id"`
 	OperationType     string      `json:"operation_type"`
 	TransactionAmount json.Number `json:"transaction_amount"`
+	Refunded          json.Number `json:"transaction_amount_refunded"`
 	DateCreated       string      `json:"date_created"`
 	CollectorID       json.Number `json:"collector_id"`
 	ExternalReference string      `json:"external_reference"`
 	// FeeDetails se lee aparte: uno ilegible no descarta el pago (RN-26).
-	FeeDetails json.RawMessage `json:"fee_details"`
-	Order      struct {
+	FeeDetails   json.RawMessage `json:"fee_details"`
+	Installments json.RawMessage `json:"installments"`
+	Order        struct {
 		ID json.RawMessage `json:"id"`
 	} `json:"order"`
-	// payer no se declara: el pagador nunca se lee.
+	// Payer se lee aparte y solo por el nombre (ADR 0100): ni documento, ni correo.
+	Payer              json.RawMessage `json:"payer"`
 	PointOfInteraction struct {
+		Type            json.RawMessage `json:"type"`
 		TransactionData struct {
-			E2EID string `json:"e2e_id"`
+			E2EID    string          `json:"e2e_id"`
+			BankInfo json.RawMessage `json:"bank_info"`
 		} `json:"transaction_data"`
 	} `json:"point_of_interaction"`
+}
+
+// leerNombrePagador saca el nombre corto de quien pagó. En account_fund payer es la propia cuenta que recibe (ADR 0002):
+// ahí solo vale bank_info.payer. Un dato ilegible no descarta el pago.
+func leerNombrePagador(r pagoRespuesta) string {
+	var p struct {
+		ID        json.RawMessage `json:"id"`
+		FirstName string          `json:"first_name"`
+		LastName  string          `json:"last_name"`
+	}
+	if r.OperationType != "account_fund" && json.Unmarshal(r.Payer, &p) == nil {
+		if id := leerIDFlexible(p.ID); id != "" && id != string(r.CollectorID) {
+			if n := dominio.NombreCorto(p.FirstName, p.LastName); n != "" {
+				return n
+			}
+		}
+	}
+	var b struct {
+		Payer struct {
+			LongName string `json:"long_name"`
+		} `json:"payer"`
+	}
+	if json.Unmarshal(r.PointOfInteraction.TransactionData.BankInfo, &b) != nil {
+		return ""
+	}
+	return dominio.NombreCorto(b.Payer.LongName, "")
+}
+
+// leerMedio distingue un pago con Point de uno con QR; "" si no es ninguno de los dos o no se sabe.
+func leerMedio(r pagoRespuesta) string {
+	tipo := leerIDFlexible(r.PointOfInteraction.Type)
+	switch {
+	case r.OperationType == "pos_payment" || tipo == "POINT":
+		return dominio.MedioCobroPoint
+	case tipo == "INSTORE":
+		return dominio.MedioCobroQR
+	}
+	return ""
 }
 
 func leerIDFlexible(raw json.RawMessage) string {
@@ -198,6 +241,15 @@ func leerComision(crudo json.RawMessage) *dinero.Centavos {
 	return &total
 }
 
+// leerCuotas lee installments; ausente, ilegible o menor a 1 es 0 y no descarta el pago.
+func leerCuotas(crudo json.RawMessage) int {
+	n, err := strconv.Atoi(leerIDFlexible(crudo))
+	if err != nil {
+		return 0
+	}
+	return max(n, 0)
+}
+
 func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 	var r pagoRespuesta
 	d := json.NewDecoder(bytes.NewReader(crudo))
@@ -213,6 +265,15 @@ func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 	if err != nil {
 		return dominio.PagoMP{}, false
 	}
+	// Un devuelto ilegible cuenta como todo devuelto: no facturar de más (ADR 0114).
+	var devuelto dinero.Centavos
+	if r.Refunded != "" {
+		if d, err := dinero.ParsearPuntoExacto(string(r.Refunded)); err != nil {
+			devuelto = monto
+		} else {
+			devuelto = max(d, 0)
+		}
+	}
 	creado, err := time.Parse(time.RFC3339, r.DateCreated)
 	if err != nil {
 		return dominio.PagoMP{}, false
@@ -226,6 +287,7 @@ func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 		MedioPago: r.PaymentMethodID, Operacion: r.OperationType, Monto: monto,
 		Creado: creado.UTC(), E2EID: r.PointOfInteraction.TransactionData.E2EID, CollectorID: collector,
 		ExternalReference: r.ExternalReference, OrderID: leerIDFlexible(r.Order.ID),
-		ComisionCentavos: leerComision(r.FeeDetails),
+		ComisionCentavos: leerComision(r.FeeDetails), Cuotas: leerCuotas(r.Installments),
+		NombrePagador: leerNombrePagador(r), Medio: leerMedio(r), Devuelto: devuelto,
 	}, true
 }

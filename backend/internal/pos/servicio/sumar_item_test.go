@@ -176,3 +176,52 @@ func TestSumarItem_ProductoYaNoSumable(t *testing.T) {
 		})
 	}
 }
+
+// packsIguales siembra un producto con dos códigos de pack de 6: $5.000 y $5.500.
+func (e *entorno) packsIguales() {
+	e.t.Helper()
+	p := e.sembrarNormal("Cerveza lata", nil, 100_000, 60_000)
+	for codigo, precio := range map[string]int64{"7790002000002": 500_000, "7790002000019": 550_000} {
+		if _, err := e.cat.AgregarCodigo(conCaja(e.t), p.ID, codigo, catdominio.DatosCodigoBarra{
+			UnidadesPorPack: 6, PrecioPackCentavos: cent(precio),
+		}); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+// RF-34, D41: con dos códigos de pack de iguales unidades, «+» suma el que se escaneó.
+func TestSumarItem_PackConDosCodigos_SumaElEscaneado_RF34(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	e.abrirTurno()
+	e.packsIguales()
+	v := e.escanear("7790002000019", 1)
+	v, err := e.pos.SumarItem(conCaja(t), v.Items[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Items) != 1 || v.Items[0].CantidadMilesimas != 2000 || v.TotalFinalCentavos != 1_100_000 {
+		t.Errorf("venta = %+v; quiero una línea de 2 packs de $5.500", v)
+	}
+}
+
+// RF-34, D41: si ninguno tiene el precio de la línea, dice qué código escanear y no toca el ticket.
+func TestSumarItem_PackConDosCodigos_DiceCualUsar_RF34(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	e.abrirTurno()
+	e.packsIguales()
+	v := e.escanear("7790002000019", 1)
+	if _, err := e.base.Escritor().ExecContext(t.Context(),
+		"UPDATE codigo_barra SET precio_pack_centavos = 600000 WHERE codigo = '7790002000019'"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.pos.SumarItem(conCaja(t), v.Items[0].ID)
+	var de *dominio.Error
+	if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos ||
+		de.Mensaje != "Ese pack tiene más de un código. Escaneá el que corresponde: 7790002000002 ($5.000) o 7790002000019 ($6.000)." {
+		t.Fatalf("err = %v; quiero el aviso con los dos códigos", err)
+	}
+	if n := e.contar("SELECT count(*) FROM item_venta WHERE cantidad_milesimas = 1000"); n != 1 || e.contar("SELECT count(*) FROM item_venta") != 1 {
+		t.Error("el ticket cambió")
+	}
+}

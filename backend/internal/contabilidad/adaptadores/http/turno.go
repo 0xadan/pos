@@ -6,6 +6,7 @@ import (
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -113,27 +114,34 @@ func (m *manejador) masUsados(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
-type efectivoEsperadoSalida struct {
-	TurnoID                      int64 `json:"turno_id"`
-	FondoFijoCentavos            int64 `json:"fondo_fijo_centavos"`
-	PagosEfectivoVentasCentavos  int64 `json:"pagos_efectivo_ventas_centavos"`
-	CobrosCCEfectivoCentavos     int64 `json:"cobros_cc_efectivo_centavos"`
-	DevolucionesEfectivoCentavos int64 `json:"devoluciones_efectivo_centavos"`
-	EsperadoEfectivoCentavos     int64 `json:"esperado_efectivo_centavos"`
-}
-
-func (m *manejador) efectivoEsperado(w http.ResponseWriter, r *http.Request) {
-	esp, err := m.svc.EfectivoEsperadoTurnoAbierto(r.Context())
+// efectivoEnCajon es «Efectivo en el cajón ahora»: solo con el PIN del Dueño o el Dueño verificado.
+func (m *manejador) efectivoEnCajon(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		PIN string `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.responderFallo(w, r, errCuerpoMovimiento)
+		return
+	}
+	esp, err := m.svc.VerEfectivoEnCajon(r.Context(), registro.Secreto(e.PIN))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, efectivoEsperadoSalida{
-		TurnoID:                      esp.TurnoID,
-		FondoFijoCentavos:            int64(esp.FondoFijoCentavos),
-		PagosEfectivoVentasCentavos:  int64(esp.PagosEfectivoVentasCentavos),
-		CobrosCCEfectivoCentavos:     int64(esp.CobrosCCEfectivoCentavos),
-		DevolucionesEfectivoCentavos: int64(esp.DevolucionesEfectivoCentavos),
-		EsperadoEfectivoCentavos:     int64(esp.EsperadoEfectivoCentavos),
-	})
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		TurnoID                  int64 `json:"turno_id"`
+		EsperadoEfectivoCentavos int64 `json:"esperado_efectivo_centavos"`
+	}{esp.TurnoID, int64(esp.EsperadoEfectivoCentavos)})
+}
+
+// avisoRetiro es «Conviene hacer un retiro.» (RF-20): sí o no, sin ninguna cifra. Vedada al Cajero (shared/permisos).
+func (m *manejador) avisoRetiro(w http.ResponseWriter, r *http.Request) {
+	avisar, err := m.svc.AvisoRetiro(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		Avisar bool `json:"avisar"`
+	}{avisar})
 }

@@ -1,9 +1,10 @@
 <script lang="ts">
-  // Varias transferencias iguales ya facturadas (RN-23.3, ADR 0084): la factura del pago espera hasta que se elige a
-  // cuál corresponde. Sin boceto propio: usa la tarjeta de Facturación pendiente. Dos pasos (marcar y confirmar).
+  // Un pago anotado a mano que puede ser un cobro ya facturado o con factura pedida (RN-23.3, ADR 0084 y 0114): su
+  // factura espera hasta que se elige cuál es, o ninguno. Usa la tarjeta de Facturación pendiente. Dos pasos (marcar y confirmar).
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
   import { elegirTransferencia, listarTransferenciasAElegir, tituloTransferencia, type TransferenciaAElegir } from '../../lib/transferenciasAElegir'
+  import Boton from '../base/Boton.svelte'
   import { api } from '../../stores/sesion.svelte'
   import TarjetaPendiente from './TarjetaPendiente.svelte'
 
@@ -43,7 +44,7 @@
     error = null
     try {
       await elegirTransferencia(api, t.pagoId, elegida === 'ninguna' ? null : elegida)
-      alElegir(elegida === 'ninguna' ? 'Listo. Este cobro se factura aparte.' : 'Listo. Quedó anotado a qué transferencia corresponde.')
+      alElegir(elegida === 'ninguna' ? 'Listo. Este cobro se factura aparte.' : 'Listo. Quedó anotado qué cobro es.')
     } catch (e) {
       error = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
     } finally {
@@ -53,33 +54,36 @@
   }
 </script>
 
-{#if error}<p class="m-0 text-[0.9375em] text-error-texto" role="alert">{error}</p>{/if}
-<ul class="m-0 flex list-none flex-col gap-[0.625em] p-0" data-testid="lista-a-elegir">
+{#if error}<p class="m-0 text-control text-error" role="alert">{error}</p>{/if}
+<ul class="m-0 flex list-none flex-col gap-2.5 p-0" data-testid="lista-a-elegir">
   {#each lista as t (t.pagoId)}
     <TarjetaPendiente
       estado="aviso"
       simbolo="!"
-      titulo="{tituloTransferencia(t)}: ¿cuál es su transferencia?"
-      frase="Hay más de una de {formatearPantalla(t.montoCentavos)} en {t.cuentaNombre} y no sabemos cuál es. Comparala con el comprobante del cliente."
-      datos="Cobrado {fechaHora(t.creado)}"
+      titulo="{tituloTransferencia(t)}: ¿cuál es su cobro?"
+      frase="Esta plata puede ser un cobro que ya se facturó. Elegí cuál es, o “Ninguna de estas” si es otra plata."
+      datos="Cobrado {fechaHora(t.creado)} · {formatearPantalla(t.montoCentavos)} en {t.cuentaNombre}"
       detalleAbierto
       testid="a-elegir-{t.pagoId}"
     >
       {#snippet acciones()}
-        <button type="button" class="boton-gestion" disabled={enviando || elegidas[t.pagoId] === undefined} onclick={() => void confirmar(t)}>Confirmar</button>
+        <Boton tamano="chico" disabled={enviando || elegidas[t.pagoId] === undefined} onclick={() => void confirmar(t)}>Confirmar</Boton>
       {/snippet}
       {#snippet detalle()}
-        <fieldset class="m-0 flex flex-col gap-[0.25em] border-0 p-0" disabled={enviando}>
-          <legend class="sr-only">Transferencias de {formatearPantalla(t.montoCentavos)}</legend>
+        <fieldset class="m-0 flex flex-col gap-1 border-0 p-0" disabled={enviando}>
+          <legend class="sr-only">Cobros que pueden ser los {formatearPantalla(t.montoCentavos)}</legend>
           {#each t.candidatos as c (c.id)}
-            <label class="flex min-h-[2.75em] cursor-pointer items-center gap-[0.75em] tabular-nums">
-              <input type="radio" class="size-[1.25em]" name="transferencia-{t.pagoId}" value={c.id} bind:group={elegidas[t.pagoId]} />
-              {fechaHora(c.fechaPago)} · Operación {c.operacionId} · {c.factura}
+            <label class="flex min-h-9 cursor-pointer items-center gap-3 tabular-nums">
+              <input type="radio" class="size-4" name="transferencia-{t.pagoId}" value={c.id} bind:group={elegidas[t.pagoId]} />
+              <span class="min-w-0 py-1">
+                <b class="font-bold">{fechaHora(c.fechaPago)}</b> · {c.detalle} · <b class="font-bold">{formatearPantalla(c.montoCentavos)}</b>{c.otraCuenta ? ` · de la cuenta ${c.otraCuenta}` : ''}
+                <span class="block text-detalle text-tinta-suave">{c.factura} · Operación {c.operacionId}</span>
+              </span>
             </label>
           {/each}
-          <label class="flex min-h-[2.75em] cursor-pointer items-center gap-[0.75em]">
-            <input type="radio" class="size-[1.25em]" name="transferencia-{t.pagoId}" value="ninguna" bind:group={elegidas[t.pagoId]} />
-            Ninguna de estas (se factura aparte)
+          <label class="flex min-h-9 cursor-pointer items-center gap-3">
+            <input type="radio" class="size-4" name="transferencia-{t.pagoId}" value="ninguna" bind:group={elegidas[t.pagoId]} />
+            Ninguna de estas (es otra plata: se factura aparte)
           </label>
         </fieldset>
       {/snippet}

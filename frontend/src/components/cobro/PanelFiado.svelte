@@ -1,110 +1,97 @@
 <script lang="ts">
-  // Panel del fiado (T-DIS-03, tanda 4): tarjeta del cliente y tres cifras (Debe hoy / Esta compra / Va a deber).
-  // Solo presentación: las cifras salen de lib/cifrasFiado (centavos enteros, mismo «supera» que la validación)
-  // y el backend valida igual. T-DIS-05 (tanda 6): como el lienzo CobroFiado (rótulo «Cliente», «Límite $X» y
-  // botón «Cambiar», que abre «Asignar cliente» por la acción que pone la caja en el contexto; en mixto no va).
+  // Fiado (lienzo K-Fiado): el cliente con «Cambiar cliente», debe hoy / esta compra / queda en la cuenta, el aviso si
+  // pasa su límite y, en el paso del PIN (RN-21), el campo en la misma ventana. Las cifras salen de lib/cifrasFiado
+  // (mismo «supera» que la validación); el backend valida igual.
   import { cifrasFiado } from '../../lib/cifrasFiado'
   import { formatearPantalla } from '../../lib/dinero'
-  import CampoMontoMedio from './CampoMontoMedio.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import CampoPin from '../base/CampoPin.svelte'
+  import Icono from '../base/Icono.svelte'
   import { tomarCambiarClienteFiado } from './contextoFiado'
 
   interface Props {
-    tramoId: number | string
     cliente: { nombre: string; saldoCentavos: number; limiteCentavos: number } | null
     /** Monto fiado del tramo en centavos (null si el campo todavía no es válido). */
     montoCentavos: number | null
-    /** Monto del tramo como texto (solo en mixto). */
-    monto: string
     enMixto: boolean
     enviando: boolean
-    onMontoInput: (ev: Event) => void
-    onQuitar: () => void
+    /** Paso del PIN: se muestra el campo. */
+    pin?: { texto: string; elemento?: HTMLInputElement; onInput: (ev: Event) => void } | null
+    campoPin?: HTMLInputElement
+    /** RF-86: fecha de la deuda más vieja del cliente (ISO); null si no debe o no se pudo leer. */
+    debeDesde?: string | null
+    /** En el paso del PIN, sale de él antes de cambiar de cliente. */
+    onCambiarCliente?: () => void
   }
-  const { tramoId, cliente, montoCentavos, monto, enMixto, enviando, onMontoInput, onQuitar }: Props = $props()
+  let { cliente, montoCentavos, enMixto, enviando, pin = null, campoPin = $bindable(), debeDesde = null, onCambiarCliente }: Props = $props()
 
   const cifras = $derived(cliente === null ? null : cifrasFiado(cliente, montoCentavos ?? 0))
-  const iniciales = $derived(
-    (cliente?.nombre ?? '')
-      .split(/\s+/)
-      .filter((p) => p !== '')
-      .slice(0, 2)
-      .map((p) => Array.from(p)[0].toUpperCase())
-      .join(''),
-  )
   const cambiarCliente = tomarCambiarClienteFiado()
-  const caja = 'rounded-[0.75em] bg-fondo px-[1em] py-[0.875em]'
-  // Bandas de 15 px (lienzo): padding 12/16 px y separación 10 px, en em del propio texto.
-  const banda = 'flex items-center gap-[0.6667em] rounded-[0.8em] px-[1.0667em] py-[0.8em] text-[0.9375em]'
+  const fecha = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
+  const desde = $derived(debeDesde === null || Number.isNaN(Date.parse(debeDesde)) ? null : fecha.format(new Date(debeDesde)))
 </script>
 
-<div class="flex flex-col gap-[0.875em] leading-[normal]" data-testid="cobro-fiado">
-  <div class="flex items-center justify-between">
-    <span class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Cliente</span>
-    {#if enMixto}
-      <button
-        type="button"
-        tabindex="-1"
-        disabled={enviando}
-        onmousedown={(ev) => ev.preventDefault()}
-        onclick={onQuitar}
-        class="inline-flex h-[3em] items-center px-[1em] text-[1em] font-medium text-tinta-2 underline hover:text-tinta"
-      >
-        Quitar
-      </button>
-    {/if}
-  </div>
-
+<div class="flex flex-col gap-3" data-testid="cobro-fiado">
   {#if cliente && cifras}
-    <div class="flex items-center gap-[1em] rounded-[0.75em] border-[0.15625em] border-marca bg-marca-tinte py-[1em] pl-[1.25em] pr-[1em]" data-testid="cobro-fiado-cliente">
-      <div class="flex h-[3em] w-[3em] flex-none items-center justify-center rounded-full bg-marca font-extrabold text-white" aria-hidden="true">{iniciales}</div>
-      <div class="min-w-0 flex-1">
-        <div class="truncate text-[1.25em] font-bold text-tinta">{cliente.nombre}</div>
-        <div class="text-[0.875em] tabular-nums text-tinta-2">{cifras.sinTope ? 'Sin tope' : `Límite ${formatearPantalla(cliente.limiteCentavos)}`}</div>
-      </div>
+    <div class="flex items-center gap-2.5 rounded-control border border-linea px-3 py-2" data-testid="cobro-fiado-cliente">
+      <Icono nombre="usuario" tamano={20} />
+      <span class="min-w-0 flex-1">
+        <b class="block truncate text-panel">{cliente.nombre}</b>
+        <span class="text-detalle text-tinta-suave">{cifras.sinTope ? 'Sin tope' : `Límite ${formatearPantalla(cliente.limiteCentavos)}`}{desde && cliente.saldoCentavos > 0 ? ` · debe desde el ${desde}` : ''}</span>
+      </span>
       {#if cambiarCliente && !enMixto}
-        <button
-          type="button"
-          tabindex="-1"
+        <Boton
+          tamano="chico"
+          sinFoco
           disabled={enviando}
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={cambiarCliente}
-          class="h-[3em] flex-none rounded-[0.625em] border border-borde bg-white px-[1em] text-[1em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
+          onclick={() => {
+            onCambiarCliente?.()
+            cambiarCliente()
+          }}>Cambiar cliente</Boton
         >
-          Cambiar
-        </button>
       {/if}
     </div>
 
-    <dl class="grid grid-cols-3 gap-[0.5em]">
-      <div class={caja}>
-        <dt class="text-[0.875em] text-tinta-2">Debe hoy</dt>
-        <dd class="text-[1.625em] font-extrabold tabular-nums text-tinta" data-testid="cobro-fiado-debe-hoy">{formatearPantalla(cifras.debeHoyCentavos)}</dd>
+    <dl class="m-0 rounded-control border border-linea">
+      <div class="flex h-9 items-center px-3 border-b border-linea-renglon">
+        <dt class="flex-1">Debe hoy</dt>
+        <dd class="m-0 font-bold" data-testid="cobro-fiado-debe-hoy">{formatearPantalla(cifras.debeHoyCentavos)}</dd>
       </div>
-      <div class={caja}>
-        <dt class="text-[0.875em] text-tinta-2">Esta compra</dt>
-        <dd class="text-[1.625em] font-extrabold tabular-nums text-tinta" data-testid="cobro-fiado-esta-compra">+ {formatearPantalla(cifras.estaCompraCentavos)}</dd>
+      <div class="flex h-9 items-center px-3 border-b border-linea-renglon">
+        <dt class="flex-1">Esta compra</dt>
+        <dd class="m-0 font-bold" data-testid="cobro-fiado-esta-compra">{formatearPantalla(cifras.estaCompraCentavos)}</dd>
       </div>
-      <div class="rounded-[0.75em] bg-aviso-fondo px-[1em] py-[0.875em]">
-        <dt class="text-[0.875em] text-aviso-texto">Va a deber</dt>
-        <dd class="text-[1.625em] font-extrabold tabular-nums text-aviso-texto" data-testid="cobro-fiado-va-a-deber">{formatearPantalla(cifras.vaADeberCentavos)}</dd>
+      <div class="flex h-11 items-center px-3">
+        <dt class="flex-1 font-bold">Queda en la cuenta</dt>
+        <dd class="m-0 flex items-center gap-1.5 {cifras.supera ? 'text-error' : ''}">
+          {#if cifras.supera}<Icono nombre="atencion" tamano={15} />{/if}
+          <b class="text-pantalla" data-testid="cobro-fiado-va-a-deber">{formatearPantalla(cifras.vaADeberCentavos)}</b>
+        </dd>
       </div>
     </dl>
   {/if}
 
-  {#if enMixto}
-    <CampoMontoMedio id="cobro-monto-fiado-{tramoId}" etiqueta="Monto fiado" valor={monto} onInput={onMontoInput} />
+  {#if cifras?.supera}
+    <Aviso tipo="atencion" testid="cobro-alerta-limite">
+      <b>Pasa su límite por {formatearPantalla(cifras.vaADeberCentavos - (cliente?.limiteCentavos ?? 0))}.</b>
+      <span class="text-tinta-suave">Se puede anotar igual con el PIN del Dueño.</span>
+    </Aviso>
+  {:else if cifras && cifras.leQuedanCentavos !== null}
+    <p class="m-0 flex items-center gap-2 text-control text-listo" data-testid="cobro-fiado-dentro">
+      <Icono nombre="listo" tamano={16} /><span><b>Dentro del límite.</b> Le quedan {formatearPantalla(cifras.leQuedanCentavos)}.</span>
+    </p>
+  {:else if cifras?.sinTope}
+    <p class="m-0 text-control text-tinta-suave" data-testid="cobro-fiado-sin-tope"><b>Sin tope</b> de fiado para este cliente.</p>
   {/if}
 
-  {#if cifras?.supera}
-    <!-- Lienzo 00f4 (CobroFiadoSupera): ámbar, no rojo: se puede fiar igual con el PIN. -->
-    <div class="{banda} border border-aviso-borde bg-aviso-fondo font-semibold text-aviso-texto" data-testid="cobro-alerta-limite">
-      Ya pasó su límite de fiado. Al confirmar se pedirá el PIN del Dueño.
+  {#if pin !== null}
+    <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-3 py-2" data-testid="cobro-pin">
+      <Icono nombre="candado" tamano={16} />
+      <label class="min-w-0 flex-1 text-detalle text-tinta-suave" for="cobro-pin-input">
+        El fiado supera el límite de {cliente?.nombre ?? 'este cliente'}. <span class="sr-only">PIN del Dueño</span>
+      </label>
+      <CampoPin id="cobro-pin-input" bind:elemento={campoPin} value={pin.texto} oninput={pin.onInput} />
     </div>
-  {:else if cifras && cifras.leQuedanCentavos !== null}
-    <div class="{banda} bg-exito-fondo text-exito-texto" data-testid="cobro-fiado-dentro">
-      <b>✓ Dentro del límite.</b> <span class="tabular-nums">Le quedan {formatearPantalla(cifras.leQuedanCentavos)}.</span>
-    </div>
-  {:else if cifras?.sinTope}
-    <div class="{banda} bg-fondo text-tinta-2" data-testid="cobro-fiado-sin-tope"><span><b>Sin tope</b> de fiado para este cliente.</span></div>
   {/if}
 </div>

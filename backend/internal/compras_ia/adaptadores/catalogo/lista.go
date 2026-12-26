@@ -115,7 +115,7 @@ func (l *Lista) Guardar(ctx context.Context, p servicio.PedidoGuardarLista) (ser
 	}
 	c, nueva, err := l.svc.GuardarListaProveedor(ctx, catservicio.PedidoLista{
 		ClaveSolicitud: p.ClaveSolicitud, ListaToken: p.ListaToken, ProveedorID: p.ProveedorID,
-		VigenciaDesde: p.VigenciaDesde, Items: items,
+		VigenciaDesde: p.VigenciaDesde, Items: items, PreciosConIVA: p.PreciosConIVA,
 	})
 	if err != nil {
 		return servicio.CargaGuardada{}, false, traducirCompra(err)

@@ -35,6 +35,10 @@ export type AccionCaja =
   | 'ver_espera'
   | 'espera_anterior'
   | 'espera_siguiente'
+  | 'espera_numero'
+  | 'espera_sena'
+  | 'consultor_anterior'
+  | 'consultor_siguiente'
   | 'abrir_asignar_cliente'
   | 'abrir_cobro_cc'
   | 'cliente_anterior'
@@ -77,7 +81,7 @@ export type AccionCaja =
   | 'ver_stock'
   | 'abrir_informe_ventas'
   | 'no_disponible'
-  /** Alt+2/3/4 sin cuenta del medio, o Alt+5 con el fiado apagado: el aviso dice qué falta (propuesta 0059). */
+  /** La tecla de un medio sin cuenta, o la de Fiado con el fiado apagado: el aviso dice qué falta (propuesta 0059). */
   | 'sin_cuenta_transferencia'
   | 'sin_cuenta_qr'
   | 'sin_cuenta_tarjeta'
@@ -109,6 +113,12 @@ export interface ContextoCaja {
   ayudaAbierta?: boolean
   /** El modal abierto es Tickets en espera Q (va con modalAbierto: true) (T-PC1-14). */
   esperaAbierta?: boolean
+  /** En Q se está escribiendo una seña: los números, las flechas y Tab son del campo (RF-02, RN-15). */
+  esperaSena?: boolean
+  /** En Q está abierta la pregunta de «Descartar». */
+  esperaPregunta?: boolean
+  /** El modal abierto es el consultor V (va con modalAbierto: true): ↑/↓ marcan un producto de la lista (RF-30). */
+  consultorAbierto?: boolean
   /** El modal abierto es Asignar cliente W (va con modalAbierto: true) (T-PC1-15). */
   clienteAbierto?: boolean
   /** El modal abierto es Cobro CC Alt+W (va con modalAbierto: true) (T-PC1-15). */
@@ -117,14 +127,18 @@ export interface ContextoCaja {
   cobroAbierto?: boolean
   /** Espera del pago con QR (va con modalAbierto y cobroAbierto) (T-PC2-03). */
   esperandoQR?: boolean
+  /** En esa espera se ofrece «Atender a otro mientras llega» (RF-08): la tecla de enviar a espera hace lo mismo. */
+  puedeAtenderAOtro?: boolean
   /** Subestado de ModalCobro (T-PC1-16, T-PC1-23). */
   cobroPaso?: 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
   /** Cuentas MANUAL habilitadas por medio digital (default true si se omite; T-PC1-23). */
   transferenciaHabilitada?: boolean
   qrHabilitado?: boolean
   tarjetaHabilitada?: boolean
-  /** Cobro con un solo medio y sin cobro en curso: ↑/↓ y Alt+1…Alt+5 cambian de medio (T-DIS-05, decisión 13). */
+  /** Cobro con un solo medio y sin cobro en curso: ↑/↓ y las teclas de los medios lo cambian (T-DIS-05, decisión 13). */
   cobroMedioCambiable?: boolean
+  /** Se ve «Elegí un cliente para fiar» con su botón: la tecla de asignar cliente hace lo mismo (T-NUE-108, M3). */
+  cobroFaltaCliente?: boolean
   /** Foco en campo de texto libre (marca/lote/cupón) en cobro: inhibe P/J (T-PC1-23). */
   enCampoTexto?: boolean
   /** El modal abierto es ModalCancelarTicket F11 (va con modalAbierto: true) (T-PC1-16). */
@@ -236,22 +250,33 @@ function esVolver(id: string | null, mapa: MapaTeclas | null): boolean {
   return accionPara(mapa, id, 'escaneo') === 'volver'
 }
 
+/** Teclas de fábrica de los medios: solo si el mapa no cargó. */
+const MEDIO_SIN_MAPA: Readonly<Record<string, string>> = {
+  'Alt+1': 'medio_efectivo',
+  'Alt+2': 'medio_transferencia',
+  'Alt+3': 'medio_qr',
+  'Alt+4': 'medio_tarjeta',
+  'Alt+5': 'medio_fiado',
+}
+
 /**
- * Alt+1…Alt+5 eligen el medio del cobro (T-DIS-05, decisión 13): sin Alt los dígitos escriben el monto. Con el
- * cobro abierto la rama del modal resuelve antes, así que nunca llegan a cambiar la pestaña del panel.
+ * La tecla de cada medio (Alt+1…Alt+5 de fábrica; se cambian en Configuración) lo elige en el cobro (T-DIS-05,
+ * decisión 13). Con el cobro abierto la rama del modal resuelve antes, así que nunca llegan a cambiar la pestaña del
+ * panel. En la marca, el lote o el cupón una letra sola escribe.
  */
-function medioPorAlt(t: TeclaCaja, ctx: ContextoCaja): AccionCaja | null {
-  if (!t.altKey || t.ctrlKey || t.metaKey || t.repeat || ctx.enRafaga) return null
-  switch (t.key) {
-    case '1':
+function medioPorTecla(t: TeclaCaja, id: string | null, ctx: ContextoCaja): AccionCaja | null {
+  if (t.repeat || ctx.enRafaga || id === null) return null
+  if (ctx.enCampoTexto && t.key.length === 1 && !t.altKey) return null
+  switch (ctx.mapa === null ? MEDIO_SIN_MAPA[id] : accionPara(ctx.mapa, id, 'cobro')) {
+    case 'medio_efectivo':
       return 'elegir_efectivo'
-    case '2':
+    case 'medio_transferencia':
       return ctx.transferenciaHabilitada !== false ? 'elegir_transferencia' : 'sin_cuenta_transferencia'
-    case '3':
+    case 'medio_qr':
       return ctx.qrHabilitado !== false ? 'elegir_qr' : 'sin_cuenta_qr'
-    case '4':
+    case 'medio_tarjeta':
       return ctx.tarjetaHabilitada !== false ? 'elegir_tarjeta' : 'sin_cuenta_tarjeta'
-    case '5':
+    case 'medio_fiado':
       return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'fiado_apagado'
     default:
       return null
@@ -269,12 +294,23 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (esVolver(id, mapa)) return 'cancelar'
     // RN-15: el Enter de una ráfaga del lector nunca envía el PIN (la lectura se ignora con error).
     if (ctx.pinAbierto) return t.key === 'Enter' && !t.repeat && !ctx.enRafaga && sinMods ? 'confirmar' : 'ninguna'
-    // RN-15: con la orden abierta solo se puede cancelar o volver.
-    if (ctx.esperandoQR) return 'ninguna'
+    // RN-15: con la orden abierta solo se puede cancelar o volver; esperando una transferencia, también atender a otro.
+    if (ctx.esperandoQR) {
+      const atender = ctx.puedeAtenderAOtro === true && !t.repeat && !ctx.enRafaga && mapa !== null
+      return atender && accionPara(mapa, id, 'escaneo') === 'enviar_espera' ? 'enviar_espera' : 'ninguna'
+    }
     if (ctx.ayudaAbierta && !t.repeat && !ctx.enRafaga && mapa !== null && accionPara(mapa, id, 'escaneo') === 'ayuda') return 'cancelar'
-    if (ctx.esperaAbierta && sinMods) {
+    if (ctx.esperaAbierta && !ctx.esperaSena && sinMods) {
       if (t.key === 'ArrowUp') return 'espera_anterior'
       if (t.key === 'ArrowDown') return 'espera_siguiente'
+      if (!ctx.esperaPregunta && !t.repeat && !ctx.enRafaga) {
+        if (/^[1-9]$/.test(t.key)) return 'espera_numero'
+        if (t.key === 'Tab') return 'espera_sena'
+      }
+    }
+    if (ctx.consultorAbierto && sinMods) {
+      if (t.key === 'ArrowUp') return 'consultor_anterior'
+      if (t.key === 'ArrowDown') return 'consultor_siguiente'
     }
     if (ctx.clienteAbierto && sinMods) {
       if (t.key === 'ArrowUp') return 'cliente_anterior'
@@ -290,7 +326,7 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     }
     if (ctx.cobroAbierto) {
       if (ctx.cobroPaso === 'selector') {
-        const medio = medioPorAlt(t, ctx)
+        const medio = medioPorTecla(t, id, ctx)
         if (medio !== null) return medio
         if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
         return 'ninguna'
@@ -307,7 +343,7 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
             if (t.key === 'ArrowUp') return 'medio_anterior'
             if (t.key === 'ArrowDown') return 'medio_siguiente'
           }
-          const medio = medioPorAlt(t, ctx)
+          const medio = medioPorTecla(t, id, ctx)
           if (medio !== null) return medio
         }
         if (!t.repeat && !ctx.enRafaga && mapa !== null) {
@@ -315,6 +351,9 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
           if (acc !== null && acc !== 'volver' && ACCIONES_IMPLEMENTADAS.has(acc) && ACCIONES_COBRO.has(acc)) {
             if (ctx.enCampoTexto && t.key.length === 1 && sinMods) return 'ninguna'
             return acc as AccionCaja
+          }
+          if (ctx.cobroFaltaCliente === true && ctx.enCampoTexto !== true && accionPara(mapa, id, 'escaneo') === 'asignar_cliente') {
+            return 'abrir_asignar_cliente'
           }
         }
         if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
@@ -404,6 +443,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'reportes') {
     return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_informe_ventas' : 'ninguna'
   }
+  // RF-20: sin turno se puede buscar (solo lectura); agregar al ticket sigue exigiendo turno.
+  if (ctx.turno === 'sin_turno' && BUSCAR.has(acc)) return 'abrir_busqueda'
   if (ctx.turno !== 'abierto') return 'ninguna'
   // Supuestos 2 y 12: los movimientos, F2 y X no tocan el ticket en curso; Z
   // con ítems en el ticket avisa (el backend también lo rechaza).

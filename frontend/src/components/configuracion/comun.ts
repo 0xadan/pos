@@ -1,5 +1,5 @@
 // Tipos y textos compartidos por las secciones de Configuración. T-PC1-24.
-// T-DIS-06 tanda 0: las clases pasan a los tokens y piezas de gestión (app.css, guía §3); el PIN pide su motivo.
+// Rediseño «desde cero» (T-CERO-09): las clases usan los tokens de la base; el PIN pide su motivo.
 import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
 import type { NombreSeccion } from '../../lib/configuracionApi'
 import type { MotivoPin } from '../../lib/pinGestion'
@@ -18,7 +18,8 @@ export interface ConfirmarAccion {
   peligro?: boolean
 }
 
-export type PedirPin = (accion: (pin: string) => Promise<unknown>, motivo?: MotivoPin, confirmar?: ConfirmarAccion) => Promise<boolean>
+/** `siempre`: el backend exige el PIN aunque el Dueño esté verificado (p. ej. abrir el cajón). */
+export type PedirPin = (accion: (pin: string) => Promise<unknown>, motivo?: MotivoPin, confirmar?: ConfirmarAccion, siempre?: boolean) => Promise<boolean>
 
 /** Guarda las claves cambiadas de una sección; devuelve el mensaje ('' si se canceló). */
 export type GuardarSeccion = (nombre: NombreSeccion, cambios: Record<string, unknown>) => Promise<string>
@@ -34,8 +35,12 @@ export type GuardarVarias = (partes: ParteGuardado[]) => Promise<string>
 
 /** Lo que Atajos le pide a la tarjeta de llaves que lo acompaña en «Caja y teclas» para guardar todo junto. */
 export interface Acompanante {
+  /** Hay algo sin guardar (para prender «Guardar»). */
+  hayCambios?(): boolean
   /** Valida y devuelve lo que cambia; `'invalido'` si algo no está bien (el aviso queda en su tarjeta). */
   preparar(): ParteGuardado | 'invalido'
+  /** Qué hay que revisar después de un `'invalido'`, nombrando el dato («Revisá el monto de «Aviso de retiro».»). */
+  revisar(): string
   /** Muestra el resultado del guardado compartido. */
   terminar(estado: string, error: string): void
 }
@@ -44,16 +49,16 @@ export function mensajeDe(e: unknown): string {
   return e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
 }
 
-/** Tarjeta blanca de la sección (relleno 20, separación 14, radio 12, borde; sin sombra). */
-export const CLASE_SECCION = 'tarjeta-gestion'
-/** h2 de sección: 20/700. */
-export const CLASE_TITULO = 'm-0 text-[1.25em] leading-[normal] font-bold text-tinta'
-/** Campo de 52 (17 px, borde fuerte, foco azul con halo), 6 px bajo su etiqueta. */
-export const CLASE_CAMPO = 'campo-gestion mt-[0.3529em]'
-/** Primario de gestión: 48, negro, 15/700. */
-export const CLASE_BOTON = 'boton-gestion-primario'
-/** Botón chico de fila o tarjeta: 44, blanco con borde, 14/600. */
-export const CLASE_BOTON_SUAVE = 'boton-fila'
+/** Tarjeta blanca de la sección. */
+export const CLASE_SECCION = 'flex flex-col gap-2.5 rounded-bloque border border-linea bg-superficie p-3'
+/** h2 de sección. */
+export const CLASE_TITULO = 'm-0 text-panel font-extrabold text-tinta'
+/** Campo suelto (lo que no usa la pieza `Campo` de la base). */
+export const CLASE_CAMPO = 'mt-0.75 h-8.5 w-full rounded-control border border-borde-control bg-superficie px-2.5 text-control font-medium'
+/** Primario. */
+export const CLASE_BOTON = 'h-9 cursor-pointer rounded-control border border-azul bg-azul px-3 text-control font-semibold text-white disabled:cursor-default disabled:opacity-45'
+/** Botón chico de fila o tarjeta. */
+export const CLASE_BOTON_SUAVE = 'h-7.5 cursor-pointer rounded-control border border-borde-control bg-superficie px-3 text-control font-semibold disabled:cursor-default disabled:opacity-45'
 export const AVISO_REINICIO = 'Se aplica al reiniciar el programa.'
 
 /** Confirmación de «Quitar Mercado Pago» (lista de cuentas y ventana de conexión). */

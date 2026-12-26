@@ -1,6 +1,7 @@
-// Datos extra de la ficha del consultor de precios (lienzo CajaConsultor 00f4): stock, grupo de precio y
-// oferta vigente. El backend todavía no los devuelve con la consulta.
-import { ErrorPendienteBackend } from './pendienteBackend'
+// Datos extra de la ficha del consultor de precios (lienzo C-Consultor): stock, grupo de precio y oferta vigente
+// (GET /api/caja/consultor/{codigo}/extra, ADR 0086). `origen` es el mismo de la consulta (RN-20).
+import type { Api } from './api'
+import type { OrigenConsulta } from './busqueda'
 
 export interface FichaExtraConsultor {
   /** «18» o «3,400 kg»; null si el producto no controla stock. */
@@ -11,7 +12,11 @@ export interface FichaExtraConsultor {
   oferta: string | null
 }
 
-// PENDIENTE-BACKEND (ver docs/tareas/BACKEND-PENDIENTE.md): GET /api/caja/consultor/{codigo}/extra
-export async function consultarFichaExtra(_codigo: string): Promise<FichaExtraConsultor> {
-  throw new ErrorPendienteBackend()
+export async function consultarFichaExtra(api: Api, codigo: string, origen: OrigenConsulta): Promise<FichaExtraConsultor> {
+  const q = new URLSearchParams({ origen })
+  const r = await api.pedir<{ stock?: string | null; grupo?: string | null; oferta?: string | null }>(
+    'GET',
+    `/api/caja/consultor/${encodeURIComponent(codigo)}/extra?${q}`,
+  )
+  return { stock: r.stock ?? null, grupo: r.grupo ?? null, oferta: r.oferta ?? null }
 }

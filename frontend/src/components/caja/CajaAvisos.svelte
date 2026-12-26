@@ -1,37 +1,62 @@
 <script lang="ts">
-  // Banda única de avisos de la caja (T-DIS-02, tanda 3). Muestra solo el aviso de mayor prioridad
-  // (QR > error de código > impresora > tope > reimpresión > informativos > nota del turno, lib/avisosCaja); los demás
-  // quedan pendientes y aparecen apenas se resuelve o se cierra el prioritario. Los data-testid y los
-  // textos son los de siempre. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
+  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > QR de una deuda > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > cuotas distintas > tope > reimpresión >
+  // informativos > nota del turno > conviene un retiro, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
+  import Aviso_ from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
   import AvisoTope from '../AvisoTope.svelte'
   import AvisoNota from './AvisoNota.svelte'
-  import LineaAviso from '../salud/LineaAviso.svelte'
+  import AvisoTicketEnEspera from './AvisoTicketEnEspera.svelte'
+  import type { CobroRecibido, TicketEsperando } from '../../lib/cobrosRecibidos'
+  import Icono from '../base/Icono.svelte'
   import { principal, textoVerLos } from '../../lib/salud'
   import type { Aviso } from '../../lib/saludApi'
+  import type { EsperaCuenta } from '../../lib/clientesApi'
+  import { textoAnotadosA, type CobroIntegradoCC, type DecisionTardio } from '../../lib/cobroIntegradoCC'
+  import { formatearPantalla } from '../../lib/dinero'
   import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
-  import { avisoPrioritario, avisosOcultos, type TipoAviso } from '../../lib/avisosCaja'
+  import { avisoPrioritario, avisosOcultos, ordenarAvisos, type TipoAviso } from '../../lib/avisosCaja'
   import { claveDescarteRecordatorio } from '../../lib/topeVista'
-  import type { PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
+  import type { AvisoCuotas, PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
   import type { AvisoImpresora as AvisoImp, ObjetoImpresora } from '../../lib/impresora'
   import type { ResumenTope } from '../../lib/topeApi'
+  import type { AvisoBueno } from '../../stores/modalesCaja.svelte'
 
   let {
     modalAbierto,
-    sinMargen = false,
     codigoInexistente,
     avisosImpresora,
     qrPagados,
     qrSinVenta,
     qrNoCobrado,
+    avisosTicket = [],
+    ocupaOtroTicket = () => false,
+    ticketDeshabilitado = false,
+    onRetomarTicket,
+    onCerrarTicket,
+    avisosCuenta = [],
+    onAbrirCuenta,
+    onCerrarCuenta,
+    avisosCuentaQR = [],
+    resolviendoCuentaQR = false,
+    onResolverCuentaQR,
+    onEntendidoCuentaQR,
+    avisosCuotas = [],
+    ventaAbiertaId = null,
+    onVerVentaCuotas,
+    onCerrarCuotas,
     resumenTope,
     turnoId,
     mensajeReimpresion,
     avisoCaja,
+    avisoBueno = null,
     sinPermiso = false,
     nota = null,
+    convieneRetiro = false,
+    onHacerRetiro,
+    onCerrarRetiro,
     avisosSalud = [],
     onVerAvisosSalud,
     onCerrarSalud,
@@ -49,22 +74,47 @@
     onCerrarErrorNota,
   }: {
     modalAbierto: boolean
-    /** Dentro de la columna de productos el hueco lo da el `gap` (lienzo CajaError: 14 px). */
-    sinMargen?: boolean
     codigoInexistente: string | null
     avisosImpresora: Record<ObjetoImpresora, AvisoImp | null>
     qrPagados: PagoSinCobrar[]
     qrSinVenta: PagoSinVenta[]
     qrNoCobrado: string | null
+    /** Transferencias que coinciden con un ticket sin cobrar (ADR 0113): un aviso cada una. */
+    avisosTicket?: readonly CobroRecibido[]
+    ocupaOtroTicket?: (t: TicketEsperando) => boolean
+    ticketDeshabilitado?: boolean
+    onRetomarTicket?: (cobroId: number, t: TicketEsperando) => void
+    onCerrarTicket?: (cobroId: number) => void
+    /** Transferencias que llegaron para un cobro de cuenta sin confirmar (ADR 0102): un aviso cada una. */
+    avisosCuenta?: readonly EsperaCuenta[]
+    onAbrirCuenta?: (clienteId: number) => void
+    onCerrarCuenta?: (esperaId: number) => void
+    /** Pagos con QR de una deuda que llegaron tarde (lámina 0131-6) o que no se pudieron confirmar. Fijos: sin ✕. */
+    avisosCuentaQR?: readonly CobroIntegradoCC[]
+    resolviendoCuentaQR?: boolean
+    onResolverCuentaQR?: (c: CobroIntegradoCC, d: DecisionTardio) => void
+    onEntendidoCuentaQR?: (c: CobroIntegradoCC) => void
+    /** Cobros con el Point pagados en otras cuotas que las elegidas (RF-53, lámina 0127-2): uno cada uno, hasta cerrarlo. */
+    avisosCuotas?: readonly AvisoCuotas[]
+    /** El ticket en pantalla: mientras falte cobrar una parte, esa venta todavía no se puede ver. */
+    ventaAbiertaId?: number | null
+    onVerVentaCuotas?: (ventaId: number) => void
+    onCerrarCuotas?: (intentoId: number) => void
     resumenTope: ResumenTope | null
     turnoId: number | null
     mensajeReimpresion: { texto: string; error: boolean } | null
     avisoCaja: string | null
+    /** El aviso de la caja es una buena noticia: va en azul (lámina 0128-2) o, si es algo que ya se hizo, en verde. */
+    avisoBueno?: AvisoBueno | null
     /** 403 `sin_permiso` (RN-21): aviso rojo del dibujo CajaSinPermiso. */
     sinPermiso?: boolean
     /** Nota para el turno (T-PC4-08): solo cuando se presenta como banda; la última en prioridad. */
     nota?: { notas: NotaTurno[]; error: string | null } | null
-    /** Avisos de salud (RF-75; T-PC4-04): la banda solo se dibuja si no hay otro candidato (decisión 4 del Dueño). */
+    /** «Conviene hacer un retiro.» (RF-20, lámina 0135-1): solo con el Dueño verificado y sin cobro abierto. */
+    convieneRetiro?: boolean
+    onHacerRetiro?: () => void
+    onCerrarRetiro?: () => void
+    /** Avisos de salud (RF-75; T-PC4-04): la banda solo se dibuja si no hay otro candidato (decisión 4 del Dueño), salvo el del retiro, que nunca la tapa. */
     avisosSalud?: readonly Aviso[]
     onVerAvisosSalud?: () => void
     onCerrarSalud?: () => void
@@ -113,157 +163,201 @@
   const hayQR = $derived(qrPagados.length > 0 || qrSinVenta.length > 0 || qrNoCobrado !== null)
   const hayImpresora = $derived(Object.values(avisosImpresora).some((a) => a !== null))
   // El QR (plata cobrada sin ticket) es lo más prioritario: nada lo tapa.
+  type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta; cuentaQR?: CobroIntegradoCC; cuotas?: AvisoCuotas }
   const candidatos = $derived.by(() => {
-    const l: { tipo: TipoAviso }[] = []
+    const l: Candidato[] = []
     if (codigoInexistente) l.push({ tipo: 'codigo' })
+    for (const c of avisosTicket) l.push({ tipo: 'ticket', cobro: c })
+    for (const e of avisosCuenta) l.push({ tipo: 'cuenta', cuenta: e })
+    for (const c of avisosCuentaQR) l.push({ tipo: 'cuentaQR', cuentaQR: c })
+    for (const a of avisosCuotas) l.push({ tipo: 'cuotas', cuotas: a })
     if (hayImpresora) l.push({ tipo: 'impresora' })
     if (hayQR) l.push({ tipo: 'qr' })
     if (topeActivo) l.push({ tipo: 'tope' })
     if (mensajeReimpresion) l.push({ tipo: 'reimpresion' })
     if (avisoCaja || sinPermiso) l.push({ tipo: 'informativo' })
     if (nota && nota.notas.length > 0) l.push({ tipo: 'nota' })
+    if (convieneRetiro) l.push({ tipo: 'retiro' })
     return l
   })
   const actual = $derived(avisoPrioritario(candidatos)?.tipo ?? null)
-  const ocultos = $derived(avisosOcultos(candidatos))
+  const saludPrincipal = $derived(actual === null || actual === 'retiro' ? principal(avisosSalud) : null)
+  const ocultos = $derived(saludPrincipal ? candidatos.length : avisosOcultos(candidatos))
   const NOMBRE_AVISO: Record<string, string> = {
     codigo: 'código inexistente',
+    ticket: 'transferencia',
+    cuenta: 'transferencia de una cuenta',
+    cuentaQR: 'pago QR de una cuenta',
+    cuotas: 'cuotas distintas',
     impresora: 'impresora',
     qr: 'cobro QR',
     tope: 'tope',
     reimpresion: 'reimpresión',
     informativo: 'informativo',
     nota: 'nota del turno',
+    retiro: 'conviene un retiro',
   }
+  // «Ver N avisos más»: se muestran todos, apilados, en orden de prioridad.
+  let verTodos = $state(false)
+  $effect(() => {
+    if (ocultos === 0) verTodos = false
+  })
+  const visibles = $derived(verTodos ? ordenarAvisos(candidatos) : ordenarAvisos(candidatos).slice(0, saludPrincipal ? 0 : 1))
   const textoOcultos = $derived.by(() => {
-    const tipos = candidatos.filter((c) => c.tipo !== actual).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
+    const tipos = ordenarAvisos(candidatos).slice(saludPrincipal ? 0 : 1).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
     return `${ocultos} ${ocultos === 1 ? 'aviso oculto' : 'avisos ocultos'}: ${tipos.join(', ')}`
   })
-  const saludPrincipal = $derived(actual === null ? principal(avisosSalud) : null)
   const flotante = $derived(modalAbierto && hayQR && actual === 'qr')
 </script>
 
+{#snippet cerrar(onclick: () => void)}
+  <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {onclick} />
+{/snippet}
+
+{#snippet aviso({ tipo, cobro, cuenta, cuentaQR, cuotas }: Candidato)}
+  {#if tipo === 'ticket' && cobro}
+    <AvisoTicketEnEspera
+      {cobro}
+      ocupaOtro={ocupaOtroTicket}
+      deshabilitado={ticketDeshabilitado}
+      onRetomar={(t) => onRetomarTicket?.(cobro.id, t)}
+      onCerrar={() => onCerrarTicket?.(cobro.id)}
+    />
+  {:else if tipo === 'cuenta' && cuenta}
+    <Aviso_ tipo="atencion" testid="aviso-cuenta-transferencia" titulo="Llegó una transferencia para la cuenta de {cuenta.clienteNombre}: confirmala." texto="{formatearPantalla(cuenta.montoCentavos)}.">
+      {#snippet acciones()}
+        <Boton tamano="chico" sinFoco data-testid="aviso-cuenta-abrir" disabled={modalAbierto} onclick={() => onAbrirCuenta?.(cuenta.clienteId)}>Abrir el cobro</Boton>
+        {@render cerrar(() => onCerrarCuenta?.(cuenta.esperaId))}
+      {/snippet}
+    </Aviso_>
+  {:else if tipo === 'cuentaQR' && cuentaQR && cuentaQR.tardio === 'PENDIENTE'}
+    <Aviso_ tipo="atencion" testid="aviso-pago-tardio" titulo={cuentaQR.mensaje} texto={textoAnotadosA(cuentaQR.anotadosA)}>
+      <span class="mt-1.5 flex flex-wrap gap-2">
+        {#each cuentaQR.anotadosA as p (p.pagoId)}
+          <Boton tamano="chico" sinFoco data-testid="aviso-tardio-unir" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, p)}>Es el cobro de {p.clienteNombre}</Boton>
+        {/each}
+        <Boton tamano="chico" sinFoco data-testid="aviso-tardio-anotar" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'anotar')}>Anotarlo en su cuenta</Boton>
+        <Boton tamano="chico" sinFoco data-testid="aviso-tardio-devuelto" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'devuelto')}>Lo devolví en Mercado Pago</Boton>
+      </span>
+    </Aviso_>
+  {:else if tipo === 'cuentaQR' && cuentaQR}
+    <Aviso_ tipo="error" rol="alert" testid="aviso-cuenta-sin-confirmar" titulo={cuentaQR.mensaje} texto="Era de la cuenta de {cuentaQR.clienteNombre}.">
+      {#snippet acciones()}<Boton tamano="chico" sinFoco disabled={resolviendoCuentaQR} onclick={() => onEntendidoCuentaQR?.(cuentaQR)}>Entendido</Boton>{/snippet}
+    </Aviso_>
+  {:else if tipo === 'cuotas' && cuotas}
+    <Aviso_ tipo="atencion" testid="aviso-cuotas-distintas" titulo={cuotas.mensaje} texto={cuotas.detalle}>
+      {#snippet acciones()}
+        {#if cuotas.ventaId !== ventaAbiertaId}
+          <Boton tamano="chico" sinFoco data-testid="aviso-cuotas-ver" disabled={modalAbierto} onclick={() => onVerVentaCuotas?.(cuotas.ventaId)}>Ver la venta</Boton>
+        {/if}
+        {@render cerrar(() => onCerrarCuotas?.(cuotas.intentoId))}
+      {/snippet}
+    </Aviso_>
+  {:else if tipo === 'codigo'}
+    <Aviso_ tipo="error" rol="alert" testid="aviso-codigo-inexistente" titulo="No encontramos el código {codigoInexistente}.">
+      {#snippet acciones()}
+        <Boton tamano="chico" sinFoco onclick={onCrearProducto}>Crear producto</Boton>
+        {@render cerrar(onDescartarCodigo)}
+      {/snippet}
+    </Aviso_>
+  {:else if tipo === 'impresora'}
+    <AvisoImpresora avisos={avisosImpresora} onCerrar={onCerrarImpresora} />
+  {:else if tipo === 'qr'}
+    {#each qrPagados as p (p.ventaId)}
+      <Aviso_ tipo="atencion" rol="alert" testid="aviso-qr-pagado" titulo="{p.mensaje} (ticket #{p.numeroTicket})" />
+    {/each}
+    {#each qrSinVenta as p (p.intentoId)}
+      <Aviso_ tipo="error" rol="alert" testid="aviso-qr-sin-venta" titulo="{p.mensaje} (ticket #{p.numeroTicket})">
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={() => onEntendidoQR(p.intentoId)}>Entendido</Boton>{/snippet}
+      </Aviso_>
+    {/each}
+    {#if qrNoCobrado}
+      <Aviso_ tipo="error" rol="alert" testid="aviso-qr-no-cobrado" titulo={qrNoCobrado}>
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={onCerrarNoCobrado}>Cerrar</Boton>{/snippet}
+      </Aviso_>
+    {/if}
+  {:else if tipo === 'tope' && resumenTope}
+    <AvisoTope resumen={resumenTope} onEntendido={topeEntendido} />
+  {:else if tipo === 'reimpresion' && mensajeReimpresion}
+    <Aviso_ tipo={mensajeReimpresion.error ? 'error' : 'info'} testid="mensaje-reimpresion" titulo={mensajeReimpresion.texto} />
+  {:else if tipo === 'informativo' && sinPermiso}
+    <Aviso_ tipo="error" rol="alert" testid="aviso-sin-permiso" titulo={TEXTO_SIN_PERMISO}>
+      {#snippet acciones()}
+        <Boton tamano="chico" sinFoco onclick={() => onCambiarOperador?.()}>Cambiar operador</Boton>
+        {@render cerrar(() => onCerrarSinPermiso?.())}
+      {/snippet}
+    </Aviso_>
+  {:else if tipo === 'informativo' && avisoBueno}
+    <Aviso_ tipo={avisoBueno.hecho ? 'listo' : 'info'} icono={avisoBueno.hecho ? 'listo' : 'reloj'} testid="aviso-caja-info" titulo={avisoBueno.titulo} texto={avisoBueno.texto}>
+      {#snippet acciones()}{@render cerrar(onCerrarAvisoCaja)}{/snippet}
+    </Aviso_>
+  {:else if tipo === 'informativo' && avisoCaja}
+    <Aviso_ tipo="atencion" rol="alert" testid="aviso-caja" titulo={avisoCaja}>
+      {#snippet acciones()}<Boton tamano="chico" sinFoco atajo="Esc" onclick={onCerrarAvisoCaja}>Cerrar</Boton>{/snippet}
+    </Aviso_>
+  {:else if tipo === 'nota' && nota}
+    <AvisoNota
+      notas={nota.notas}
+      error={nota.error}
+      onHecha={(id) => onHechaNota?.(id)}
+      onVerTodas={() => onVerNotas?.()}
+      onCerrar={() => onCerrarNota?.()}
+      onCerrarError={() => onCerrarErrorNota?.()}
+    />
+  {:else if tipo === 'retiro'}
+    <Aviso_ tipo="info" icono="cajon" testid="aviso-retiro" titulo="Conviene hacer un retiro.">
+      {#snippet acciones()}
+        <Boton tamano="chico" sinFoco data-testid="aviso-retiro-hacer" disabled={modalAbierto} onclick={() => onHacerRetiro?.()}>Hacer un retiro</Boton>
+        {@render cerrar(() => onCerrarRetiro?.())}
+      {/snippet}
+    </Aviso_>
+  {/if}
+{/snippet}
+
+{#snippet lista()}
+  {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? c.cuentaQR?.id ?? c.cuotas?.intentoId ?? 0}`)}
+    {@render aviso(c)}
+  {/each}
+{/snippet}
+
+{#snippet botonOcultos()}
+  {#if ocultos > 0}
+    <Boton sinFoco class="h-auto! min-h-9 self-stretch" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos} aria-expanded={verTodos} onclick={() => (verTodos = !verTodos)}>
+      {verTodos ? 'Ver menos' : `Ver ${ocultos} ${ocultos === 1 ? 'aviso' : 'avisos'} más`}
+    </Boton>
+  {/if}
+{/snippet}
+
 {#if saludPrincipal}
-  <!-- Banda de salud (T-PC4-04, CajaAvisoAdvertencia/Grave/Varios): el mismo lugar del aviso de una línea; con varios, el
-       primero (el más grave) y «Ver los N». Solo aparece sin otro candidato; al resolverse el otro, vuelve. -->
-  <div class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col" data-testid="aviso-salud">
-    <LineaAviso alto="caja" aviso={saludPrincipal} verLos={textoVerLos(avisosSalud.length)} onVerLos={() => onVerAvisosSalud?.()} onCerrar={() => onCerrarSalud?.()} />
+  <!-- Salud del sistema (T-PC4-04): con varios, el más grave y «Ver los N». Solo aparece sin otro aviso; el del retiro queda detrás. -->
+  {@const grave = saludPrincipal.nivel === 'grave'}
+  {@const verLos = textoVerLos(avisosSalud.length)}
+  <div class="mx-3 mb-2.5 flex shrink-0 gap-2" data-testid="aviso-salud">
+    <div class="flex min-w-0 flex-1 flex-col gap-2">
+      <div
+        class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {grave ? 'border-error-borde bg-error-fondo' : 'border-atencion-borde bg-atencion-fondo'}"
+        role="alert"
+        data-testid="linea-aviso"
+        data-nivel={saludPrincipal.nivel}
+        data-codigo={saludPrincipal.codigo}
+      >
+        <Icono nombre="atencion" tamano={18} class={grave ? 'text-error' : 'text-atencion'} />
+        <b class="min-w-0 flex-1" data-testid="linea-aviso-texto">{saludPrincipal.texto}</b>
+        {#if verLos}<Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => onVerAvisosSalud?.()}>{verLos}</Boton>{/if}
+        <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" data-testid="linea-aviso-cerrar" onclick={() => onCerrarSalud?.()} />
+      </div>
+      {@render lista()}
+    </div>
+    {@render botonOcultos()}
   </div>
 {:else if actual !== null}
   <div
-    class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col gap-[0.5em] {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}"
+    class="flex gap-2 {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4 pt-2' : 'mx-3 mb-2.5 max-h-44 shrink-0 overflow-y-auto'}"
     data-testid="banda-avisos"
   >
-    {#if actual === 'codigo'}
-      <!-- Lienzo CajaCodigoInexistente (00f4): aviso ámbar bajo el campo, dentro de la columna del ticket. Alto fijo de 3,25 em más el borde
-           como el render del lienzo; el ✕ de 2,75 em cabe justo (relevamiento completo). -->
-      <div
-        class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-aviso-borde bg-aviso-fondo pr-[0.5em] pl-[0.75em] text-aviso-texto"
-        role="alert"
-        data-testid="aviso-codigo-inexistente"
-      >
-        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-aviso-texto font-black text-white" aria-hidden="true">✕</span>
-        <span class="min-w-0 flex-1 text-[0.9375em]"><b>No existe el código {codigoInexistente}.</b> No se agregó nada al ticket.</span>
-        <button
-          type="button"
-          class="min-h-[44px] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit"
-          tabindex="-1"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={onCrearProducto}
-        >
-          Crear producto
-        </button>
-        <button
-          type="button"
-          class="flex size-[2.75em] min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit"
-          tabindex="-1"
-          aria-label="Cerrar aviso"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={onDescartarCodigo}
-        >✕</button>
-      </div>
-    {:else if actual === 'impresora'}
-      <AvisoImpresora avisos={avisosImpresora} onCerrar={onCerrarImpresora} />
-    {:else if actual === 'qr'}
-      {#each qrPagados as p (p.ventaId)}
-        <p class="rounded-xl border-2 border-aviso-borde bg-aviso-fondo px-5 py-3 text-lg font-bold text-aviso-texto" role="alert" data-testid="aviso-qr-pagado">
-          {p.mensaje} (ticket #{p.numeroTicket})
-        </p>
-      {/each}
-      {#each qrSinVenta as p (p.intentoId)}
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-error bg-error-fondo px-5 py-3 text-lg font-bold text-error-texto" role="alert" data-testid="aviso-qr-sin-venta">
-          <span>{p.mensaje} (ticket #{p.numeroTicket})</span>
-          <button type="button" tabindex="-1" class="min-h-[44px] rounded-lg border border-error-borde bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={() => onEntendidoQR(p.intentoId)}>
-            Entendido
-          </button>
-        </div>
-      {/each}
-      {#if qrNoCobrado}
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-error bg-error-fondo px-5 py-3 text-lg font-bold text-error-texto" role="alert" data-testid="aviso-qr-no-cobrado">
-          <span>{qrNoCobrado}</span>
-          <button type="button" tabindex="-1" class="min-h-[44px] rounded-lg border border-error-borde bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={onCerrarNoCobrado}>
-            Cerrar
-          </button>
-        </div>
-      {/if}
-    {:else if actual === 'tope' && resumenTope}
-      <AvisoTope resumen={resumenTope} onEntendido={topeEntendido} />
-    {:else if actual === 'reimpresion' && mensajeReimpresion}
-      <div
-        class="rounded-[10px] px-4 py-3 text-lg font-medium {mensajeReimpresion.error ? 'bg-error-fondo text-error-texto' : 'bg-info-fondo text-info-texto'}"
-        role="status"
-        data-testid="mensaje-reimpresion"
-      >{mensajeReimpresion.texto}</div>
-    {:else if actual === 'informativo' && sinPermiso}
-      <!-- Dibujo CajaSinPermiso: la misma banda roja del código inexistente, con «Cambiar operador» y ✕. -->
-      <div
-        class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto before:flex before:size-[1.75em] before:flex-none before:items-center before:justify-center before:rounded-full before:bg-error before:font-black before:text-white before:content-['✕']"
-        role="alert"
-        data-testid="aviso-sin-permiso"
-      ><span class="min-w-0 flex-1 text-[0.9375em]"><b>{TEXTO_SIN_PERMISO}</b></span>
-        <button
-          type="button"
-          class="min-h-[44px] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit"
-          tabindex="-1"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={onCambiarOperador}
-        >
-          Cambiar operador
-        </button>
-        <button
-          type="button"
-          class="flex size-[2.75em] min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit"
-          tabindex="-1"
-          aria-label="Cerrar aviso"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={onCerrarSinPermiso}
-        >✕</button>
-      </div>
-    {:else if actual === 'informativo' && avisoCaja}
-      <div role="alert" data-testid="aviso-caja">
-        <button
-          type="button"
-          class="min-h-[44px] w-full rounded-[10px] bg-aviso-fondo px-4 py-3 text-lg font-medium text-aviso-texto"
-          tabindex="-1"
-          onclick={onCerrarAvisoCaja}
-        >
-          {avisoCaja} <span class="text-base font-normal">Cerrar (Esc)</span>
-        </button>
-      </div>
-    {:else if actual === 'nota' && nota}
-      <AvisoNota
-        notas={nota.notas}
-        error={nota.error}
-        onHecha={(id) => onHechaNota?.(id)}
-        onVerTodas={() => onVerNotas?.()}
-        onCerrar={() => onCerrarNota?.()}
-        onCerrarError={() => onCerrarErrorNota?.()}
-      />
-    {/if}
-    {#if ocultos > 0}
-      <p class="self-end rounded-full bg-marca px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos}>
-        +{ocultos} {ocultos === 1 ? 'aviso' : 'avisos'}
-      </p>
-    {/if}
+    <div class="flex min-w-0 flex-1 flex-col gap-2">
+      {@render lista()}
+    </div>
+    {@render botonOcultos()}
   </div>
 {/if}

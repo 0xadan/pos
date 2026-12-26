@@ -219,8 +219,8 @@ func TestStock_ComparacionPedidoNoMueve_CP71(t *testing.T) {
 	}
 }
 
-// RF-19 @PC-6: ajuste manual con rastro (usuario, dispositivo, motivo, anterior, nuevo), sin PIN ni LOG_AUDITORIA,
-// idempotente por clave y con los 409 del contrato.
+// RF-19 @PC-6: ajuste manual con rastro (usuario, dispositivo, motivo, anterior, nuevo), sin PIN y con su fila en
+// LOG_AUDITORIA (RN-21, propuesta 0133), idempotente por clave y con los 409 del contrato.
 func TestStock_AjusteManual_RF19(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	g := e.global(true)
@@ -263,8 +263,11 @@ func TestStock_AjusteManual_RF19(t *testing.T) {
 		a.clave == nil || *a.clave != "k-1" {
 		t.Errorf("rastro del ajuste = %+v", a)
 	}
-	if e.contar("SELECT count(*) FROM log_auditoria") != auditoriaAntes {
-		t.Error("el ajuste de stock no escribe LOG_AUDITORIA (RN-21 no lo lista)")
+	if e.contar("SELECT count(*) FROM log_auditoria") != auditoriaAntes+1 ||
+		e.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'AJUSTE_STOCK' AND entidad = 'producto' AND entidad_id = ? AND usuario_id = ?
+			AND autorizado_por IS NULL AND json_extract(detalle_json, '$.antes') = '3 u.' AND json_extract(detalle_json, '$.despues') = '12 u.'
+			AND json_extract(detalle_json, '$.motivo') = 'Conteo de góndola' AND json_extract(detalle_json, '$.movimiento_id') = ?`, y.ID, e.dueno, mov.ID) != 1 {
+		t.Error("el ajuste tiene que dejar una fila AJUSTE_STOCK en LOG_AUDITORIA (RN-21, propuesta 0133)")
 	}
 
 	// Misma clave y mismos datos: el primero, sin movimiento nuevo. Otros datos: solicitud_repetida.
@@ -274,6 +277,10 @@ func TestStock_AjusteManual_RF19(t *testing.T) {
 	}
 	if _, _, err := e.svc.AjustarStock(dv, y.ID, ped("k-1", 3000, 9000, "Otro")); !errors.Is(err, dominio.ErrSolicitudRepetida) {
 		t.Errorf("otros datos con la misma clave: err = %v; quiero ErrSolicitudRepetida", err)
+	}
+
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'AJUSTE_STOCK'"); n != 1 {
+		t.Errorf("%d filas AJUSTE_STOCK tras repetir y rechazar; quiero 1", n)
 	}
 
 	// Anterior esperado distinto del actual: stock_cambio (alguien lo movió mientras se editaba).
@@ -289,6 +296,10 @@ func TestStock_AjusteManual_RF19(t *testing.T) {
 		"fuera de rango neg": ped("k-6", 12000, -1_000_000_001, "Conteo"),
 		"igual al actual":    ped("k-7", 12000, 12000, "Conteo"),
 		"sin clave":          ped("", 12000, 5000, "Conteo"),
+		// Claves del sistema: la lista de movimientos lee el tipo del AJUSTE en ellas (ADR 0071, punto 17).
+		"clave de merma":          ped("merma:12", 12000, 5000, "Conteo"),
+		"clave de stock inicial":  ped("stock-inicial:999", 12000, 5000, "Conteo"),
+		"clave de compra anulada": ped("compra-anulada:3:1", 12000, 5000, "Conteo"),
 	} {
 		if _, _, err := e.svc.AjustarStock(dv, y.ID, p); codErr(err) != dominio.CodigoDatosInvalidos {
 			t.Errorf("%s: err = %v; quiero datos_invalidos", nombre, err)

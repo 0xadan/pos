@@ -81,20 +81,20 @@ describe('textoMuestra', () => {
   })
 })
 
-// RF-93 P5: la ganancia de la lista es el margen sobre el costo redondeado al entero, mitad lejos de cero.
+// RF-93 P5: la ganancia de la lista es el margen sobre el costo con un decimal como mucho (P-Grupos), mitad lejos de cero.
 describe('textoGanancia', () => {
   it.each([
-    [3889, '39 %'], // Coca-Cola: 38,89
-    [3850, '39 %'], // mitad exacta sube
-    [3849, '38 %'],
-    [150, '2 %'], // 1,5 → 2
-    [-150, '-2 %'], // -1,5 → -2 (lejos de cero)
-    [-3850, '-39 %'],
+    [3889, '38,9 %'],
+    [3155, '31,6 %'], // mitad exacta sube
+    [3154, '31,5 %'],
+    [2800, '28 %'],
+    [-155, '-1,6 %'], // lejos de cero
+    [-3850, '-38,5 %'],
     [0, '0 %'],
-    [49, '0 %'],
-    [50, '1 %'],
-    [-50, '-1 %'],
-    [-49, '0 %'], // redondea a 0: sin signo menos
+    [4, '0 %'],
+    [5, '0,1 %'],
+    [-5, '-0,1 %'],
+    [-4, '0 %'], // redondea a 0: sin signo menos
     [-10_000, '-100 %'],
     [null, '—'],
   ])('%s pb → %s', (pb, texto) => {

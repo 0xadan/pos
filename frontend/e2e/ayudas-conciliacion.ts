@@ -1,5 +1,7 @@
 // Ayudas de la conciliación del mes (T-PC5-08): el mismo arnés que cobros-recibidos-facturacion.spec.ts (cuenta MP con
 // CUIT facturable, token falso «-recibidos-<n>», cobros por API) sin tocar esa spec, y el lector de ZIP del paquete.
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { inflateRawSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
 import { CUIT_FACTURABLE, ORIGEN, PIN_E2E, prepararCuitFacturable } from './ayudas'
@@ -39,6 +41,25 @@ export async function crearCuentaMPConCobros(page: Page, nombre: string, token: 
   return id
 }
 
+/**
+ * Las specs comparten el backend y el falso trae siempre los mismos montos: una venta anotada a mano por otra spec (igual
+ * o parecida, RN-23) apartaría estos cobros. Se les pone un id externo en la base de la e2e, como a un pago ya cruzado.
+ */
+export function apartarPagosAnotadosAjenos(): void {
+  const tmp = process.env.POS_E2E_TMP
+  if (!tmp) throw new Error('POS_E2E_TMP no está definida (la fija playwright.config.ts)')
+  const base = new DatabaseSync(join(tmp, 'pos-e2e-datos', 'pos.db'))
+  try {
+    base.exec('PRAGMA busy_timeout = 5000')
+    base.exec(
+      `UPDATE pago SET id_externo = 'e2e-ajeno-' || id
+       WHERE aprobado_manual = 1 AND id_externo IS NULL AND medio IN ('TRANSFERENCIA', 'QR', 'TARJETA')`,
+    )
+  } finally {
+    base.close()
+  }
+}
+
 export async function actualizarCobros(page: Page): Promise<void> {
   const r = await page.request.post('/api/cobros-recibidos/actualizar', con({}))
   expect(r.status(), await r.text()).toBe(200)
@@ -59,7 +80,7 @@ export async function elegirRubroAlmacen(page: Page, cuentaId: number): Promise<
 }
 
 export async function facturarCobroPorApi(page: Page, cobroId: number): Promise<void> {
-  const r = await page.request.post(`/api/cobros-recibidos/${cobroId}/facturar`, con({}))
+  const r = await page.request.post(`/api/cobros-recibidos/${cobroId}/facturar`, con({ pin: PIN_E2E, confirmar: true }))
   expect(r.status(), await r.text()).toBeLessThan(300)
 }
 

@@ -17,8 +17,10 @@ const (
 )
 
 var (
-	ErrPagoRepetido = &Error{"pago_repetido", "Ya anotaste un pago igual a ese proveedor. ¿Lo cargo igual?"}
-	ErrPagoCerrado  = &Error{"pago_cerrado", "Ese pago ya está cerrado."}
+	ErrPagoCerrado = &Error{"pago_cerrado", "Ese pago ya está cerrado."}
+	// Reabrir (T-NUE-08).
+	ErrPagoNoPagado    = &Error{"pago_no_pagado", "Ese pago no está marcado como pagado."}
+	ErrPagoYaReabierto = &Error{"pago_ya_reabierto", "Ese pago ya se volvió a pendiente."}
 )
 
 // PagoPendiente es un pago a un proveedor anotado para una fecha. Vence es un
@@ -31,9 +33,40 @@ type PagoPendiente struct {
 	Monto           dinero.Centavos
 	Vence           string
 	Estado          string
+	// RepiteDia es el día del mes en que vence un pago mensual; 0 = no se repite.
+	RepiteDia int
+	// CompraID es la compra de la que nació; nil si se anotó a mano.
+	CompraID *int64
+	// ReabrePagoID es el pago marcado pagado por error que este reemplaza; ReabiertoComoID, el inverso.
+	ReabrePagoID    *int64
+	ReabiertoComoID *int64
 }
 
 const tope = 365
+
+// RepiteMensual es el único valor de «se repite» (RF-43).
+const RepiteMensual = "mensual"
+
+// SiguienteMensual es el vencimiento del mes que sigue a vence, en el día pedido; si ese mes es más corto,
+// el último. El día se guarda aparte para que un 31 no quede en 28 después de febrero.
+func SiguienteMensual(vence string, dia int) (string, bool) {
+	v, ok := parseDia(vence)
+	if !ok || dia < 1 || dia > 31 {
+		return "", false
+	}
+	mes := time.Date(v.Year(), v.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+	ultimo := mes.AddDate(0, 1, -1).Day()
+	return mes.AddDate(0, 0, min(dia, ultimo)-1).Format("2006-01-02"), true
+}
+
+// DiaDelMes devuelve el día del mes de un "AAAA-MM-DD"; 0 si no es un día.
+func DiaDelMes(s string) int {
+	t, ok := parseDia(s)
+	if !ok {
+		return 0
+	}
+	return t.Day()
+}
 
 func parseDia(s string) (time.Time, bool) {
 	t, err := time.Parse("2006-01-02", s)
@@ -60,6 +93,15 @@ func ValidarPagoPendiente(concepto string, monto dinero.Centavos, vence, hoy str
 		return DatosInvalidos("La fecha de vencimiento no es válida.")
 	}
 	return nil
+}
+
+// ErrorPagoRepetido pregunta antes de anotar dos veces el mismo pago, con el día para el que ya está (AAAA-MM-DD).
+func ErrorPagoRepetido(vence string) *Error {
+	dia := vence
+	if len(vence) == len("2006-01-02") {
+		dia = vence[8:] + "/" + vence[5:7]
+	}
+	return &Error{"pago_repetido", "Ya hay un pago igual anotado para el " + dia + ". ¿Anotarlo de nuevo?"}
 }
 
 // EsPagoRepetido dice si ya hay un PENDIENTE con igual proveedor, monto y vence.

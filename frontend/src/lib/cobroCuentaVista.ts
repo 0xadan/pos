@@ -12,9 +12,9 @@ export function centavosDeEntradaCC(entrada: string): number | null {
   return parsearCentavos(sinComaFinal(e))
 }
 
-/** Centavos → entrada canónica (para precargar la deuda). */
+/** Centavos → entrada canónica (para precargar la deuda). Con saldo a favor no hay deuda: 0. */
 export function entradaDeCentavosCC(centavos: number): string {
-  return centavosAEntrada(centavos)
+  return centavosAEntrada(Math.max(0, centavos))
 }
 
 export interface LineaSaldoCC {
@@ -66,3 +66,4 @@ export function filtrarDeudoresCC<T extends { cliente: { nombre: string } }>(lis
 
 /** Cobrar la cuenta desde la ficha del cliente sin turno abierto (T-DIS-12, propuesta 0058). */
 export const MENSAJE_SIN_TURNO_COBRO = 'Abrí el turno para cobrar.'
+export const MENSAJE_SIN_TURNO_ANULAR = 'Abrí el turno para anular el cobro.'

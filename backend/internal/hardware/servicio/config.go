@@ -23,6 +23,7 @@ type comercioJSON struct {
 	NombreFantasia *string `json:"nombre_fantasia"`
 	Direccion      *string `json:"direccion"`
 	Telefono       *string `json:"telefono"`
+	MensajePie     *string `json:"mensaje_pie"` // opcional: los archivos viejos no lo tienen
 }
 
 // CargarConfigImpresora lee config/impresora.json. Sin archivo, devuelve
@@ -87,6 +88,17 @@ func CargarComercio(ruta string) (dominio.Comercio, error) {
 	return c, nil
 }
 
+// CompletarMensajePie conserva el mensaje al pie vigente cuando el pedido no trae el campo (una pantalla
+// vieja no lo borra); con "" se borra.
+func CompletarMensajePie(anterior, nuevo []byte, c dominio.Comercio) dominio.Comercio {
+	var pedido, previo comercioJSON
+	if json.Unmarshal(nuevo, &pedido) == nil && pedido.MensajePie == nil &&
+		json.Unmarshal(anterior, &previo) == nil && previo.MensajePie != nil {
+		c.MensajePie = *previo.MensajePie
+	}
+	return c
+}
+
 // DecodificarComercio valida el contenido de comercio.json.
 func DecodificarComercio(b []byte) (dominio.Comercio, error) {
 	var cj comercioJSON
@@ -97,6 +109,9 @@ func DecodificarComercio(b []byte) (dominio.Comercio, error) {
 		return dominio.Comercio{}, errors.New("faltan campos o hay campos nulos")
 	}
 	c := dominio.Comercio{NombreFantasia: *cj.NombreFantasia, Direccion: *cj.Direccion, Telefono: *cj.Telefono}
+	if cj.MensajePie != nil {
+		c.MensajePie = *cj.MensajePie
+	}
 	if err := c.Validar(); err != nil {
 		return dominio.Comercio{}, err
 	}
@@ -108,7 +123,7 @@ func SerializarComercio(c dominio.Comercio) ([]byte, error) {
 	if err := c.Validar(); err != nil {
 		return nil, err
 	}
-	return serializar(comercioJSON{NombreFantasia: &c.NombreFantasia, Direccion: &c.Direccion, Telefono: &c.Telefono})
+	return serializar(comercioJSON{NombreFantasia: &c.NombreFantasia, Direccion: &c.Direccion, Telefono: &c.Telefono, MensajePie: &c.MensajePie})
 }
 
 func serializar(v any) ([]byte, error) {

@@ -25,6 +25,27 @@ type BalanzaEAN struct {
 type TransferenciaVentana struct {
 	AntesMin   int `json:"antes_min"`
 	DespuesMin int `json:"despues_min"`
+	// TicketMaxHoras: hasta cuántas horas atrás busca el cobro de un ticket que estuvo en espera (ADR 0113). Opcional:
+	// sin la clave, o fuera de 1 a 24, vale 12.
+	TicketMaxHoras int `json:"ticket_max_horas"`
+}
+
+// FormatoBalanzaEAN es un formato de etiqueta que se puede elegir en la pantalla.
+type FormatoBalanzaEAN struct {
+	Clave  string     `json:"clave"`
+	Nombre string     `json:"nombre"`
+	Valor  BalanzaEAN `json:"valor"`
+}
+
+// FormatosBalanzaEAN son los dos formatos de todos los días (RF-03): prefijo 20, PLU de 5 cifras y el importe en
+// pesos enteros o el peso en gramos. Otro formato se escribe a mano en features.json.
+func FormatosBalanzaEAN() []FormatoBalanzaEAN {
+	return []FormatoBalanzaEAN{
+		{"importe", "Empiezan con 20 · llevan el importe",
+			BalanzaEAN{Prefijos: []string{"20"}, PLUDigitos: 5, Valor: "importe", ValorDigitos: 5}},
+		{"peso", "Empiezan con 20 · llevan el peso",
+			BalanzaEAN{Prefijos: []string{"20"}, PLUDigitos: 5, Valor: "peso", ValorDigitos: 5, Decimales: 3}},
+	}
 }
 
 // MasUsados configura el panel de Más usados.
@@ -72,14 +93,16 @@ type Features struct {
 	AgruparEscaneos                 bool                 `json:"agrupar_escaneos"`
 	LectorUmbralMs                  int                  `json:"lector_umbral_ms"`
 	MasUsados                       MasUsados            `json:"mas_usados"`
-	Busqueda                        Busqueda             `json:"busqueda"` // si falta vale {tolerante: true, dias_mas_vendidos: 30}
+	MasUsadosActivo                 bool                 `json:"mas_usados_activo"` // panel «Más usados» de la caja (RF-63); si falta, prendido
+	Busqueda                        Busqueda             `json:"busqueda"`          // si falta vale {tolerante: true, dias_mas_vendidos: 30}
 	PinIntentosMax                  int                  `json:"pin_intentos_max"`
 	AlertaCostoPB                   int                  `json:"alerta_costo_pb"`
 	PrecioDesactualizadoDias        int                  `json:"precio_desactualizado_dias"`
 	PendienteCAEAlertaHoras         int                  `json:"pendiente_cae_alerta_horas"`
 	CertArcaAlertaDias              int                  `json:"cert_arca_alerta_dias"`
-	OfertaMargenMinimoPB            int                  `json:"oferta_margen_minimo_pb"` // margen mínimo sobre costo de una oferta, en puntos básicos, 0 a 10000 (RN-25); si falta vale 1500
-	FuentesCodigos                  FuentesCodigos       `json:"fuentes_codigos"`         // fuentes de códigos de barras del alta (RF-12); si falta, las dos prendidas
+	EfectivoAvisoRetiroCentavos     int64                `json:"efectivo_aviso_retiro_centavos"` // RF-20: 0 = sin aviso; si falta vale 0. Solo se le manda al Dueño verificado
+	OfertaMargenMinimoPB            int                  `json:"oferta_margen_minimo_pb"`        // margen mínimo sobre costo de una oferta, en puntos básicos, 0 a 10000 (RN-25); si falta vale 1500
+	FuentesCodigos                  FuentesCodigos       `json:"fuentes_codigos"`                // fuentes de códigos de barras del alta (RF-12); si falta, las dos prendidas
 }
 
 const (
@@ -90,6 +113,11 @@ const (
 	claveAsistenteEnabled = "asistente_enabled"
 
 	claveFuentesCodigos = "fuentes_codigos"
+
+	claveMasUsadosActivo = "mas_usados_activo"
+
+	// ClaveEfectivoAvisoRetiro es la llave del aviso de retiro (RF-20). No le llega al Cajero ni al Dueño sin su PIN.
+	ClaveEfectivoAvisoRetiro = "efectivo_aviso_retiro_centavos"
 
 	claveOfertaMargenMinimoPB      = "oferta_margen_minimo_pb"
 	ofertaMargenMinimoPBPorDefecto = 1500
@@ -137,6 +165,9 @@ func Decodificar(b []byte) (Features, error) {
 	}
 	if f.Busqueda.DiasMasVendidos < 1 || f.Busqueda.DiasMasVendidos > 365 {
 		return Features{}, fmt.Errorf("busqueda.dias_mas_vendidos tiene que estar entre 1 y 365 (es %d)", f.Busqueda.DiasMasVendidos)
+	}
+	if _, hay := crudo[claveMasUsadosActivo]; !hay {
+		f.MasUsadosActivo = true
 	}
 	if _, hay := crudo[claveFuentesCodigos]; !hay {
 		f.FuentesCodigos = FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true}
@@ -220,8 +251,11 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos) {
-			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false y las dos fuentes prendidas
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo || clave == ClaveEfectivoAvisoRetiro) {
+			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false, 0 y las dos fuentes prendidas
+		}
+		if !ok && ruta == "transferencia_ventana." && clave == "ticket_max_horas" {
+			continue
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {
 			return fmt.Errorf("falta el campo %s", ruta+clave)

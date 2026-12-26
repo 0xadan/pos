@@ -1,13 +1,15 @@
 <script lang="ts">
-  // «Editar línea» de la revisión de una lista de corredor (RF-17, CU-03; dibujo Almacén ListaEditarLinea, 760×580).
+  // «Editar línea» de la revisión de una lista de corredor (RF-17, CU-03).
   // Lo leído va entre «», el producto se cambia con «Cambiar» y los campos son producto, pack y costo del pack (sin
   // cantidad: una lista es una cotización). «Listo» valida con `listoLinea` (mismos textos que el backend). Lo leído
   // es texto (RN-24). Plan T-PC6-01, tanda 4. El de la boleta (`ModalEditarLineaBoleta`) no se toca.
-  import { onMount } from 'svelte'
   import type { CamposLineaLista, ProductoLinea } from '../../lib/lista'
   import { costoUnitarioDePack, formatearPantalla, parsearCentavos } from '../../lib/dinero'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import Segmentado from '../marco/Segmentado.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     /** Descripción leída y sus textos (pack, precio) ya con «». */
@@ -29,7 +31,6 @@
   // svelte-ignore state_referenced_locally
   let campos = $state<CamposLineaLista>({ ...camposIniciales })
   let error = $state<string | null>(null)
-  let campoCosto = $state<HTMLInputElement>()
 
   const MODOS = [
     { id: 'UNIDAD', nombre: 'Por unidad' },
@@ -56,67 +57,47 @@
     ev?.preventDefault()
     error = alListo({ ...campos, modo: producto?.tipo === 'NORMAL' ? campos.modo : 'UNIDAD' })
   }
-
-  function alTeclear(ev: KeyboardEvent): void {
-    if (cubierto || ev.defaultPrevented) return
-    if (ev.key === 'Escape') {
-      ev.preventDefault()
-      alCerrar()
-    }
-  }
-
-  onMount(() => campoCosto?.focus())
-
-  const CAMPO = 'campo-gestion h-[3.2941em] text-right'
 </script>
 
-<svelte:window onkeydown={alTeclear} />
-
-<MarcoModal titulo="Editar línea" onCerrar={alCerrar} tamano="h-[36.25em] max-w-[47.5em]" ariaCerrar="Volver a la lista" testid="modal-editar-linea-lista" alinearPie="libre">
+<Ventana titulo="Editar línea" onCerrar={alCerrar} escCierra={!cubierto} tamano="max-w-150" ariaCerrar="Volver a la lista" testid="modal-editar-linea-lista" alinearPie="libre">
   <form class="contents" onsubmit={listo} id="form-editar-linea-lista">
-    <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-      <span class="text-[0.9375em] text-tinta-2">En la lista</span>
-      <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold tabular-nums" data-testid="editar-leido">{descripcion}</span>
+    <div class="flex shrink-0 flex-wrap items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-control">
+      <span class="text-tinta-suave">En la lista</span>
+      <b class="min-w-0 flex-1 truncate text-panel" data-testid="editar-leido">{descripcion}</b>
       {#if textosLeidos.length > 0}
-        <span class="text-[0.9375em] whitespace-nowrap text-tinta-2 tabular-nums" data-testid="editar-textos">{textosLeidos.join(' · ')}</span>
+        <span class="whitespace-nowrap text-tinta-suave" data-testid="editar-textos">{textosLeidos.join(' · ')}</span>
       {/if}
     </div>
 
-    <div class="flex shrink-0 flex-col gap-[0.3529em]">
-      <span class="etiqueta-campo">Producto</span>
-      <div class="flex items-center gap-[0.5em]">
-        <span class="flex h-[3.0588em] min-w-0 flex-1 items-center truncate rounded-[0.5882em] bg-fondo px-[0.8235em] text-[1.0625em]" data-testid="editar-producto">{producto?.nombre ?? 'Sin producto'}</span>
-        <button type="button" class="boton-gestion h-[3.0588em] shrink-0 rounded-[0.5882em] px-[0.9412em] text-[0.8824em] font-semibold" data-testid="editar-cambiar-producto" onclick={alCambiarProducto}>{producto === null ? 'Elegir' : 'Cambiar'}</button>
+    <div class="flex shrink-0 flex-col gap-0.75">
+      <span class="text-minimo font-semibold text-tinta-suave">Producto</span>
+      <div class="flex items-center gap-2">
+        <span class="flex h-8.5 min-w-0 flex-1 items-center truncate rounded-control border border-linea bg-fondo px-2.5 font-medium" data-testid="editar-producto">{producto?.nombre ?? 'Sin producto'}</span>
+        <Boton tamano="encabezado" data-testid="editar-cambiar-producto" onclick={alCambiarProducto}>{producto === null ? 'Elegir' : 'Cambiar'}</Boton>
       </div>
     </div>
 
     {#if producto?.tipo === 'NORMAL'}
-      <Segmentado opciones={MODOS} elegido={campos.modo} onElegir={(m) => (campos.modo = m)} etiqueta="Cómo viene" testid="modo-linea-lista" />
+      <FilaBotones opciones={MODOS} elegido={campos.modo} onElegir={(m) => (campos.modo = m)} etiqueta="Cómo viene" testid="modo-linea-lista" semantica="pestanas" />
     {/if}
 
-    <div class="grid shrink-0 gap-[0.875em] {porPack ? 'grid-cols-2' : 'grid-cols-1'}">
+    <div class="grid shrink-0 gap-3 {porPack ? 'grid-cols-2' : 'grid-cols-1'}">
       {#if porPack}
-        <div class="flex min-w-0 flex-col">
-          <label class="etiqueta-campo" for="editar-unidades">Unidades por pack</label>
-          <input id="editar-unidades" bind:value={campos.unidadesPorPack} class={CAMPO} type="text" inputmode="numeric" autocomplete="off" data-testid="editar-unidades" />
-        </div>
+        <Campo id="editar-unidades" rotulo="Unidades por pack" bind:value={campos.unidadesPorPack} derecha inputmode="numeric" data-testid="editar-unidades" />
       {/if}
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="editar-costo">{porPack ? 'Costo del pack ($)' : pesable ? 'Costo por kg ($)' : 'Costo unitario ($)'}</label>
-        <input id="editar-costo" bind:this={campoCosto} bind:value={campos.costo} class={CAMPO} type="text" inputmode="decimal" autocomplete="off" data-testid="editar-costo" />
-      </div>
+      <Campo id="editar-costo" rotulo={porPack ? 'Costo del pack ($)' : pesable ? 'Costo por kg ($)' : 'Costo unitario ($)'} bind:value={campos.costo} derecha inputmode="decimal" data-testid="editar-costo" data-foco-inicial />
     </div>
     {#if pieTexto !== ''}
-      <p class="m-0 shrink-0 text-[0.9375em] text-tinta-2 tabular-nums" data-testid="editar-cada-unidad">{pieTexto}</p>
+      <p class="m-0 shrink-0 text-control text-tinta-suave" data-testid="editar-cada-unidad">{pieTexto}</p>
     {/if}
     {#if error !== null}
-      <p class="m-0 shrink-0 text-[0.9375em] font-bold text-error" role="alert" data-testid="editar-error">{error}</p>
+      <p class="m-0 flex shrink-0 items-center gap-1.5 text-control font-bold text-error" role="alert" data-testid="editar-error"><Icono nombre="atencion" tamano={14} />{error}</p>
     {/if}
   </form>
 
   {#snippet pie()}
-    <button type="button" class="boton-secundario" data-testid="editar-cancelar" onclick={alCerrar}>Cancelar</button>
+    <Boton data-testid="editar-cancelar" onclick={alCerrar}>Cancelar</Boton>
     <span class="flex-1"></span>
-    <button type="submit" form="form-editar-linea-lista" class="boton-primario" data-testid="editar-listo">Listo</button>
+    <Boton variante="principal" type="submit" form="form-editar-linea-lista" data-testid="editar-listo">Listo</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

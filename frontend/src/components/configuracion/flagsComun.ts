@@ -33,6 +33,7 @@ export const NOMBRES: Record<string, string> = {
   fiado_plazo_dias: 'Plazo de pago del fiado (días)',
   busqueda: 'Búsqueda tolerante',
   fuentes_codigos: 'Códigos de barras',
+  efectivo_aviso_retiro_centavos: 'Aviso de retiro',
 }
 
 /** Fuentes del alta por código (RF-12, ADR 0080), en el orden en que se consultan. */
@@ -52,5 +53,5 @@ export function fuentesCodigosDe(v: unknown): FuentesCodigos {
   return { openfoodfacts: o.openfoodfacts !== false, preciosclaros: o.preciosclaros !== false }
 }
 
-/** Casilla de 24 px (boceto ConfigOpciones). */
+/** Casilla de 24 px. */
 export const CASILLA = 'm-0 size-[1.5em] flex-none accent-tinta'

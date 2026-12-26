@@ -30,7 +30,7 @@
 //   - Con turno: data-testid="resumen-turno" con el fondo ("$20.000"), el
 //     operador ("Dueño") y el dispositivo ("Caja PC").
 //   - 409 turno_abierto: muestra "La caja ya está abierta." y pasa al resumen
-//     sin reemparejar; el aviso se cierra con Esc o tocándolo.
+//     sin reemparejar; el aviso se cierra con Esc o con «Cerrar».
 //
 // T-PC1-11 (regresión, RN-15): los importes se escriben con teclearHumano
 // (120 ms entre teclas): 4 o más caracteres de un tirón + Enter serían una
@@ -39,14 +39,23 @@ import { expect, test, type Page, type Request } from '@playwright/test'
 import {
   abrirEmparejada,
   cerrarTurnoPorAPI,
+  escanearConLector,
+  EAN_COCA,
+  TITULO_CONSULTOR,
+  contarTonosError,
+  tonosError,
+  asegurarCocaCola,
+  asegurarTurnoAbierto,
+  limpiarTicketSiExiste,
   teclearHumano,
   tituloCaja,
   esperarConectada,
   ATAJOS_FONDO,
   LABEL_FONDO_FIJO,
-  NOMBRE_CERRAR_MODAL,
+  TESTID_CERRAR_VENTANA,
   TITULO_ABRIR_TURNO,
 } from './ayudas'
+import { pausaHumana } from './caracterizacion-ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -61,7 +70,7 @@ test.beforeAll(async ({ browser }) => {
   }
 })
 
-const TXT_SIN_TURNO = 'Sin turno abierto'
+const TXT_SIN_TURNO = 'La caja está cerrada'
 const TXT_ILEGIBLE = 'Ingresá un importe válido'
 const TXT_YA_ABIERTA = 'La caja ya está abierta.'
 const TXT_ERROR_LECTURA = 'No se pudo saber si la caja está abierta.'
@@ -81,7 +90,7 @@ function botonConfirmar(page: Page) {
 }
 
 function botonCerrar(page: Page) {
-  return modal(page).getByRole('button', { name: NOMBRE_CERRAR_MODAL })
+  return modal(page).getByTestId(TESTID_CERRAR_VENTANA)
 }
 
 function resumen(page: Page) {
@@ -176,7 +185,7 @@ test('caja: importe ilegible', async ({ page }) => {
   await page.keyboard.press('f')
   await expect(modal(page)).toBeVisible()
   await campoFondo(page).fill('20.000')
-  await expect(campoFondo(page)).toHaveValue('$20.000')
+  await expect(campoFondo(page)).toHaveValue('20.000')
   await expect(botonConfirmar(page)).toHaveText('Abrir turno')
   await campoFondo(page).fill('')
   await expect(botonConfirmar(page)).toHaveText('Abrir turno')
@@ -192,6 +201,102 @@ test('caja: importe ilegible', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(modal(page)).toHaveCount(0)
   expect((await turnoDelBackend(page)).turno).toBeNull()
+})
+
+// RF-20, RN-15: con el turno y las teclas todavía cargando, F no se pierde y una
+// lectura no avisa «Abrí la caja» hasta saber que está cerrada.
+test('caja: F y una lectura mientras carga', async ({ page }) => {
+  await abrirEmparejada(page)
+  await esperarConectada(page)
+  let soltar = () => {}
+  const paso = new Promise<void>((r) => (soltar = r))
+  for (const ruta of ['**/api/caja/turno', '**/api/caja/teclado']) {
+    await page.route(ruta, async (r) => {
+      await paso
+      await r.continue()
+    })
+  }
+  await page.reload()
+  await expect(page.getByText('Cargando…')).toBeVisible()
+  await page.keyboard.press('f')
+  await escanearConLector(page, EAN_COCA)
+  await page.keyboard.press('f')
+  await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
+  await expect(modal(page)).toHaveCount(0)
+
+  soltar()
+  await expect(modal(page)).toBeVisible()
+  await expect(campoFondo(page)).toHaveValue('')
+  await expect(page.getByTestId('aviso-lector')).toContainText('Abrí la caja con F antes de escanear.')
+  await page.keyboard.press('Escape')
+  await expect(modal(page)).toHaveCount(0)
+})
+
+/** Recarga dejando el turno sin responder; `soltar` lo deja seguir y `fallar` lo corta. */
+async function recargarSinTurno(page: Page): Promise<{ soltar: () => void; fallar: () => void }> {
+  let resolver = (_ok: boolean) => {}
+  const paso = new Promise<boolean>((r) => (resolver = r))
+  await page.route('**/api/caja/turno', async (r) => {
+    if (await paso) await r.continue()
+    else await r.abort()
+  })
+  const teclas = page.waitForResponse('**/api/caja/teclado')
+  await page.reload()
+  await teclas
+  await expect(page.getByText('Cargando…')).toBeVisible()
+  return { soltar: () => resolver(true), fallar: () => resolver(false) }
+}
+
+// RF-20, RN-15: si la carga falla, lo leído mientras tanto no entra y se dice por qué, con un solo tono.
+test('caja: la carga falla con lecturas en cola', async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await esperarConectada(page)
+  const carga = await recargarSinTurno(page)
+  for (let i = 0; i < 3; i++) {
+    await pausaHumana(page)
+    await escanearConLector(page, EAN_COCA)
+  }
+  await expect(page.getByText('Cargando la caja…')).toBeVisible()
+  expect(await tonosError(page)).toBe(0)
+
+  carga.fallar()
+  await expect(page.getByTestId('aviso-lector')).toHaveText('No se cargó la caja. Reintentá y escaneá de nuevo. No entraron 3 productos.')
+  await expect(page.getByText(TXT_ERROR_LECTURA)).toBeVisible()
+  // Un solo tono de error (son dos notas: dos osciladores).
+  expect(await tonosError(page)).toBe(2)
+
+  // Una lectura posterior al error tampoco dice «Abrí la caja».
+  await pausaHumana(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('aviso-lector')).toHaveText('No se cargó la caja. Reintentá y escaneá de nuevo.')
+  await expect.poll(() => tonosError(page)).toBe(4)
+})
+
+// RF-20: la F guardada no abre nada si después hubo un Esc, un clic o una ventana abierta.
+test('caja: F descartada mientras carga', async ({ page }) => {
+  await abrirEmparejada(page)
+  await esperarConectada(page)
+  for (const descartar of [() => page.keyboard.press('Escape'), () => page.mouse.click(5, 400)]) {
+    const carga = await recargarSinTurno(page)
+    await page.keyboard.press('f')
+    await descartar()
+    carga.soltar()
+    await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
+    await expect(modal(page)).toHaveCount(0)
+    await page.unroute('**/api/caja/turno')
+  }
+
+  // Consultor (V) abierto cuando termina la carga: queda él solo.
+  const carga = await recargarSinTurno(page)
+  await page.keyboard.press('v')
+  const consultor = page.getByRole('dialog', { name: TITULO_CONSULTOR })
+  await expect(consultor).toBeVisible()
+  await page.keyboard.press('f')
+  carga.soltar()
+  await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
+  await expect(consultor).toBeVisible()
+  await expect(modal(page)).toHaveCount(0)
 })
 
 // F4 ronda 1 (PC táctil): tocar el botón de abrir con el campo vacío muestra
@@ -210,7 +315,7 @@ test.describe('caja: táctil', () => {
     await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
     await expect(campoFondo(page)).toBeFocused()
     await page.keyboard.type('5')
-    await expect(campoFondo(page)).toHaveValue('$5')
+    await expect(campoFondo(page)).toHaveValue('5')
 
     // Con el mouse (también en la PC del local) pasa lo mismo.
     await modal(page).getByRole('heading', { name: TITULO_ABRIR_TURNO }).tap()
@@ -218,16 +323,16 @@ test.describe('caja: táctil', () => {
     await page.mouse.click(5, 5) // velo, fuera del cuadro
     await expect(campoFondo(page)).toBeFocused()
     await expect(modal(page)).toBeVisible()
-    await modal(page).getByTestId('teclado-numerico').locator('[data-tecla="0"]').tap()
-    await expect(campoFondo(page)).toHaveValue('$50')
+    await page.keyboard.type('0')
+    await expect(campoFondo(page)).toHaveValue('50')
     await expect(campoFondo(page)).toBeFocused()
-    await modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] }).tap()
-    await expect(campoFondo(page)).toHaveValue('$30.000')
-    await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-checked', 'true')
+    await modal(page).getByRole('button', { name: ATAJOS_FONDO[2] }).tap()
+    await expect(campoFondo(page)).toHaveValue('30.000')
+    await expect(modal(page).getByRole('button', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-pressed', 'true')
     await expect(campoFondo(page)).toBeFocused()
     await page.keyboard.press('Backspace')
-    await expect(campoFondo(page)).toHaveValue('$3.000')
-    await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-checked', 'false')
+    await expect(campoFondo(page)).toHaveValue('3.000')
+    await expect(modal(page).getByRole('button', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-pressed', 'false')
 
     // Tocar el campo no lo bloquea (sigue editable).
     await campoFondo(page).tap()
@@ -268,7 +373,7 @@ test('caja: mientras espera no se cierra', async ({ page }) => {
   await expect(modal(page).getByText(TXT_GENERICO)).toBeVisible()
   await expect(modal(page)).toBeVisible()
   await expect(campoFondo(page)).toBeFocused()
-  await expect(campoFondo(page)).toHaveValue('$1.000')
+  await expect(campoFondo(page)).toHaveValue('1.000')
   await expect(botonCerrar(page)).toBeEnabled()
   await page.unroute('**' + RUTA_APERTURA)
 
@@ -304,9 +409,9 @@ test('caja: abre con $20.000', async ({ page }) => {
   await page.keyboard.press('f')
   await expect(campoFondo(page)).toBeFocused()
   await teclearHumano(campoFondo(page), '20000')
-  await expect(campoFondo(page)).toHaveValue('$20.000')
+  await expect(campoFondo(page)).toHaveValue('20.000')
   await expect(botonConfirmar(page)).toHaveText('Abrir turno')
-  await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[1] })).toHaveAttribute('aria-checked', 'true')
+  await expect(modal(page).getByRole('button', { name: ATAJOS_FONDO[1] })).toHaveAttribute('aria-pressed', 'true')
 
   const respuesta = page.waitForResponse((r) => new URL(r.url()).pathname === RUTA_APERTURA)
   await page.keyboard.press('Enter')
@@ -336,7 +441,7 @@ test('caja: abre con $20.000', async ({ page }) => {
 // RF-20, decisión 9: una pestaña que todavía cree que no hay turno confirma,
 // recibe 409, avisa «La caja ya está abierta.» y pasa al resumen sin
 // reemparejar. Su primera lectura del turno se simula vieja ({"turno":null}).
-// F4 ronda 1: el aviso se cierra con Esc o tocándolo.
+// F4 ronda 1: el aviso se cierra con Esc o con «Cerrar».
 async function confirmarConTurnoViejo(b: Page): Promise<void> {
   await b.route('**/api/caja/turno', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }),
@@ -369,7 +474,7 @@ test('caja: otra pestaña recibe 409', async ({ page, context }) => {
   await expect(resumen(b)).toBeVisible()
 
   await confirmarConTurnoViejo(b)
-  await b.getByText(TXT_YA_ABIERTA).click()
+  await b.getByTestId('aviso-caja').getByRole('button', { name: /^Cerrar/ }).click()
   await expect(b.getByText(TXT_YA_ABIERTA)).toHaveCount(0)
   await expect(resumen(b)).toBeVisible()
   await b.close()
@@ -391,11 +496,71 @@ test('caja: Más usados al abrir', async ({ page }) => {
     productos: Array<{ posicion: number; tipo: string; codigo_generico: string | null; plu: number | null; activo: boolean }>
   }
   expect(m.turno_id).toBe(t?.id)
-  expect(m.productos.map((p) => p.codigo_generico)).toEqual(['01', '02', '03', '04', '05', '06'])
-  expect(m.productos.map((p) => p.posicion)).toEqual([1, 2, 3, 4, 5, 6])
-  for (const p of m.productos) {
+  // Lo vendido por otras specs del mismo backend se suma después de los genéricos (RF-63): se miran los seis primeros.
+  const fijos = m.productos.slice(0, 6)
+  expect(fijos.map((p) => p.codigo_generico)).toEqual(['01', '02', '03', '04', '05', '06'])
+  expect(fijos.map((p) => p.posicion)).toEqual([1, 2, 3, 4, 5, 6])
+  for (const p of fijos) {
     expect(p.tipo).toBe('PRECIO_LIBRE')
     expect(p.plu).toBeNull()
     expect(p.activo).toBe(true)
   }
+})
+
+// RF-20: con la caja abierta, lo leído mientras carga entra al ticket sin ningún aviso.
+test('caja: una lectura mientras carga entra al ticket', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketSiExiste(page)
+  await esperarConectada(page)
+  let soltar = () => {}
+  const paso = new Promise<void>((r) => (soltar = r))
+  await page.route('**/api/caja/turno', async (r) => {
+    await paso
+    await r.continue()
+  })
+  await page.reload()
+  await expect(page.getByText('Cargando…')).toBeVisible()
+  await escanearConLector(page, EAN_COCA)
+  soltar()
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
+  await limpiarTicketSiExiste(page)
+})
+
+// RF-20: con la caja abierta, la F apretada mientras carga no hace nada.
+test('caja: F mientras carga con la caja abierta', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await esperarConectada(page)
+  const carga = await recargarSinTurno(page)
+  await page.keyboard.press('f')
+  carga.soltar()
+  await expect(resumen(page)).toBeVisible()
+  await expect(modal(page)).toHaveCount(0)
+})
+
+// Al salir de la caja con lecturas en cola, no se agregan después.
+test('caja: salir con lecturas en cola no las agrega', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketSiExiste(page)
+  await esperarConectada(page)
+  let escaneos = 0
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/caja/ticket/escanear') escaneos++
+  })
+  const carga = await recargarSinTurno(page)
+  await escanearConLector(page, EAN_COCA)
+  await page.goto('/#/prueba-teclas')
+  await expect(page.getByRole('heading', { name: 'Verificación de teclas' })).toBeVisible()
+  const turnoLeido = page.waitForResponse('**/api/caja/turno')
+  carga.soltar()
+  await turnoLeido
+  await page.goto('/#/')
+  await expect(resumen(page)).toBeVisible()
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  expect(escaneos).toBe(0)
 })

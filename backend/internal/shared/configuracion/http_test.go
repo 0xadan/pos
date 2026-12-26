@@ -393,6 +393,39 @@ func TestAPIConfig_RestaurarAtajos_CP46(t *testing.T) {
 	a.sinPINEnSalidas()
 }
 
+// RF-27 M179: con un atajos.json de una versión anterior, la pantalla recibe la
+// acción nueva ya completada, sin cambios pendientes, y se puede guardar otra
+// tecla; guardar sin una acción se sigue rechazando.
+func TestAPIConfig_AtajosDeVersionAnterior_M179(t *testing.T) {
+	a := nuevaAPIConfig(t)
+	teclas := a.secciones()["atajos"].Valores["teclas"].(map[string]any)
+	delete(teclas, "abrir_cajon")
+	b, err := json.Marshal(map[string]any{"version": 1, "teclas": teclas})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(a.dir, "atajos.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sec := a.secciones()["atajos"]
+	teclas = sec.Valores["teclas"].(map[string]any)
+	if teclas["abrir_cajon"] != "G" || sec.PendienteReinicio {
+		t.Fatalf("abrir_cajon = %v, pendiente = %v; quiero G y sin pendiente", teclas["abrir_cajon"], sec.PendienteReinicio)
+	}
+	delete(teclas, "abrir_cajon")
+	s, cuerpo := a.pedir("PUT", "/api/configuracion/atajos", a.cuerpo("atajos", pin, map[string]any{"teclas": teclas}), pedidoAPI{})
+	a.quiereError(s, cuerpo, http.StatusBadRequest, "datos_invalidos")
+	teclas["abrir_cajon"], teclas["retiro"] = "G", "Alt+R"
+	a.resultado(a.pedir("PUT", "/api/configuracion/atajos", a.cuerpo("atajos", pin, map[string]any{"teclas": teclas}), pedidoAPI{}))
+	guardado, err := os.ReadFile(filepath.Join(a.dir, "atajos.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := atajos.Decodificar(guardado); err != nil {
+		t.Errorf("el archivo guardado no está completo: %v", err)
+	}
+}
+
 // RF-26 RN-21 RNF-04: cambio del PIN del Dueño por API.
 func TestAPIConfig_PINDueno_RF26(t *testing.T) {
 	a := nuevaAPIConfig(t)

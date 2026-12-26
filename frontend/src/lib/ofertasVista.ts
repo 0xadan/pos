@@ -45,13 +45,25 @@ export const TEXTO_TIPO: Record<TipoOferta, string> = {
   CRUZADA: 'Venta cruzada',
 }
 
+/** Oferta de precio de un producto por peso: el precio es por kilo (propuesta 0130). */
+export function esPorKilo(o: { tipo: TipoOferta; items: readonly { tipoProducto: 'NORMAL' | 'PESABLE' }[] }): boolean {
+  return o.tipo === 'PRECIO' && o.items[0]?.tipoProducto === 'PESABLE'
+}
+
+/** «$1.900 el kilo» en la lista de ofertas; null si no es por kilo o el título ya lo dice. */
+export function textoPrecioKilo(o: Pick<Oferta, 'tipo' | 'items' | 'precioCentavos' | 'titulo'>): string | null {
+  if (!esPorKilo(o) || o.precioCentavos === null) return null
+  const t = `${formatearPantalla(o.precioCentavos)} el kilo`
+  return o.titulo.includes(t) ? null : t
+}
+
 /** «hasta 20/12» (la lista de ofertas elegidas). */
 export function textoHasta(o: Oferta): string {
   return `hasta ${diaMes(o.vigenciaHasta)}`
 }
 
 /** «18/12 al 22/12» (el segundo renglón de la lista de ofertas; el tipo va aparte). */
-export function textoFechas(o: Oferta): string {
+export function textoFechas(o: Pick<Oferta, 'vigenciaDesde' | 'vigenciaHasta'>): string {
   return `${diaMes(o.vigenciaDesde)} al ${diaMes(o.vigenciaHasta)}`
 }
 
@@ -157,6 +169,8 @@ export interface FormOferta {
   descuentoPesos: string
   descuentoPct: string
   margenMinimo: string
+  /** Días que rige (1 = lunes); sin el campo, todos. */
+  diasSemana?: number[]
   /** 'YYYY-MM-DD' en Buenos Aires. */
   desde: string
   hasta: string
@@ -196,6 +210,7 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     descuentoPesos: o.descuentoCentavos === null ? '' : centavosAEntrada(o.descuentoCentavos),
     descuentoPct: o.descuentoPb === null ? '' : pbAEntrada(o.descuentoPb),
     margenMinimo: pbAEntrada(o.margenMinimoPb),
+    ...(o.diasSemana?.length ? { diasSemana: [...o.diasSemana] } : {}),
     desde,
     hasta,
     items: o.items.map((i) => ({
@@ -207,6 +222,27 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     })),
     original: { desde, hasta, vigenciaDesde: o.vigenciaDesde, vigenciaHasta: o.vigenciaHasta },
   }
+}
+
+const NOMBRE_DIA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábados', 'Domingos']
+/** Opciones del selector «Días» de la ficha; `id` son los días separados por coma ('' = todos). */
+export const OPCIONES_DIAS: readonly { id: string; nombre: string }[] = [
+  { id: '', nombre: 'Todos los días' },
+  { id: '1,2,3,4,5', nombre: 'Lunes a viernes' },
+  { id: '6,7', nombre: 'Sábados y domingos' },
+  { id: '5,6,7', nombre: 'Viernes a domingo' },
+  ...NOMBRE_DIA.map((nombre, i) => ({ id: String(i + 1), nombre })),
+]
+
+/** Nombre de un juego de días guardado que no está entre las opciones. */
+export function nombreDias(dias: readonly number[]): string {
+  return dias.map((d) => NOMBRE_DIA[d - 1] ?? String(d)).join(', ')
+}
+
+/** Cantidad en milésimas con un decimal como mucho: «4,7», «9»; en pesables, «1,2 kg». */
+export function textoCantidadCorta(milesimas: number, pesable = false): string {
+  const d = Math.round(milesimas / 100)
+  return `${Math.floor(d / 10)}${d % 10 === 0 ? '' : `,${d % 10}`}${pesable ? ' kg' : ''}`
 }
 
 /** Unidades enteras (≥ 1) o gramos enteros del campo → milésimas; null si no sirve. */
@@ -274,6 +310,8 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
   }
   const margen = parsearPb(f.margenMinimo)
   if (margen !== null) cuerpo.margen_minimo_pb = margen
+  // Sin el campo, el backend entiende «todos los días» (también al modificar).
+  if (f.diasSemana?.length) cuerpo.dias_semana = [...f.diasSemana]
   return cuerpo
 }
 
@@ -373,6 +411,18 @@ export function hastaDeAtajo(atajo: AtajoCuando, hoy: string): string {
   return `${dia.getUTCFullYear()}-${dos(dia.getUTCMonth() + 1)}-${dos(dia.getUTCDate())}`
 }
 
+/** Avisa una vez por cada cambio de día en Buenos Aires (las ofertas empiezan y terminan a la medianoche); devuelve cómo cortarlo. */
+export function alCambiarElDia(avisar: () => void): () => void {
+  let dia = hoyBA(new Date())
+  const reloj = setInterval(() => {
+    const hoy = hoyBA(new Date())
+    if (hoy === dia) return
+    dia = hoy
+    avisar()
+  }, 60_000)
+  return () => clearInterval(reloj)
+}
+
 /** «2026-12-11» → «11/12» (para el renglón de detalle de la ficha). */
 export function diaMesDeFecha(fecha: string): string {
   const [, m, d] = fecha.split('-')
@@ -387,6 +437,16 @@ export interface PendienteOferta {
 }
 
 /** Vigentes ahora (filtro «Activas»). */
+/** P-Ofertas: vigentes, programadas, borradores y al final las terminadas; en cada grupo, el orden del backend. */
+export function ordenarLista(ofertas: readonly Oferta[], ahora: Date): Oferta[] {
+  const lugar = (o: Oferta): number => {
+    if (o.estado === 'FINALIZADA' || (o.estado === 'ACTIVA' && vencida(o, ahora))) return 3
+    if (o.estado === 'BORRADOR') return 2
+    return Date.parse(o.vigenciaDesde) > ahora.getTime() ? 1 : 0
+  }
+  return [...ofertas].sort((a, b) => lugar(a) - lugar(b))
+}
+
 export function vigentes(ofertas: readonly Oferta[], ahora: Date): Oferta[] {
   return filtrar(ofertas, 'activas', [], ahora)
 }
@@ -431,4 +491,22 @@ export function resumenOfertas(ofertas: readonly Oferta[], idsBajoMargen: readon
     pendientes: todos.slice(0, tope),
     masPendientes: Math.max(0, todos.length - tope),
   }
+}
+
+// --- Lista del rediseño (T-CERO-05, lámina P-Ofertas) ---
+
+/** Días de Buenos Aires que faltan para que termine una vigente: 0 = hoy. */
+export function diasParaVencer(o: Oferta, ahora: Date): number {
+  return Math.round((Date.parse(diaBA(o.vigenciaHasta)) - Date.parse(hoyBA(ahora))) / (24 * HORA_MS))
+}
+
+/** «Vencen pronto»: vigente a la que le quedan 3 días o menos. */
+export function vencePronto(o: Oferta, ahora: Date): boolean {
+  return vigentes([o], ahora).length === 1 && Date.parse(o.vigenciaDesde) <= ahora.getTime() && diasParaVencer(o, ahora) <= 3
+}
+
+/** «vence hoy», «vence mañana», «vence en 3 días». */
+export function textoVence(dias: number): string {
+  if (dias <= 0) return 'vence hoy'
+  return dias === 1 ? 'vence mañana' : `vence en ${dias} días`
 }

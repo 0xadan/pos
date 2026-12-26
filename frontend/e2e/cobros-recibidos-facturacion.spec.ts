@@ -2,15 +2,16 @@
 // RF-81 RN-23 RN-21 CP-48 CP-50 (sin escenario Gherkin @PC-3: hueco 1 del plan). POS_MP=falso y POS_ARCA=falso.
 //
 // Contrato de pantalla (ver docs/tareas/T-PC3-11/03-pruebas-frontend.md):
-//   Configuración -> Cuentas de cobro: «Editar» en la tarjeta de la cuenta abre «Cuenta: <nombre>» (T-DIS-06) con el
+//   Configuración -> Cuentas de cobro: la ficha de la cuenta tiene la llave «Facturarlos solos», con el
 //     checkbox «Facturar automáticamente», select «Rubro de facturación», botón «Guardar facturación» (PIN del Dueño), y con la opción activa
 //     botones «Pausar facturación» / «Reanudar facturación» (PIN). data-testid="facturacion-estado" = Apagada | Activa | Pausada.
 //   #/cobros-recibidos, fila data-testid="fila-cobro-recibido": cobro-factura-estado (texto fiscal),
-//     boton-facturar-cobro, boton-no-es-venta, boton-volver-a-revisar, boton-nc-cobro (pide PIN),
+//     boton-facturar-cobro, boton-no-es-venta (pregunta antes), boton-volver-a-revisar, boton-nc-cobro (ventana con PIN),
 //     cobro-motivo-revisar. Un botón no permitido no se renderiza.
 // Supuesto del arnés falso: los cobros del token «-recibidos-<n>» llevan fecha_pago de «ahora» (>= facturar_desde).
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion, irASeccionConfiguracion } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, cerrarTurnoPorAPI, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion, irASeccionConfiguracion } from './ayudas'
+import { apartarPagosAnotadosAjenos } from './ayudas-conciliacion'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -80,6 +81,22 @@ async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
   await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
+/** RF-81 RN-21 (ADR 0111): «Facturar» pide el PIN del Dueño en la misma ventana. */
+async function confirmarFacturar(page: Page): Promise<void> {
+  const d = page.getByTestId('modal-facturar-cobro')
+  await d.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+  await page.getByTestId('modal-facturar-cobro-confirmar').click()
+}
+
+/** «Hacer la nota de crédito» lleva el PIN dentro de su ventana (I-Nota-de-credito-y-pausa). */
+async function confirmarPinNC(page: Page, pin = PIN_E2E): Promise<Locator> {
+  const d = page.getByRole('dialog', { name: 'Hacer la nota de crédito' })
+  await expect(d).toBeVisible()
+  await d.getByTestId('ventana-pin-campo').fill(pin)
+  await d.getByTestId('ventana-pin-aceptar').click()
+  return d
+}
+
 // El worker fiscal emite después de la acción y la lista no se refresca sola: se recarga hasta que se cumpla.
 async function recargarHasta(page: Page, cuentaId: number, comprobar: () => Promise<void>): Promise<void> {
   await expect(async () => {
@@ -91,32 +108,30 @@ async function recargarHasta(page: Page, cuentaId: number, comprobar: () => Prom
 
 async function irACobros(page: Page, cuentaId: number): Promise<void> {
   await page.goto('/#/cobros-recibidos')
-  await expect(page.getByRole('heading', { name: 'Cobros recibidos' })).toBeVisible()
-  await page.getByTestId(`filtro-cuenta-cobros-${cuentaId}`).click()
+  await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
+  await page.getByTestId('filtro-cuenta-cobros').selectOption(String(cuentaId))
 }
 
 const fila = (page: Page, monto: string) => page.getByTestId('fila-cobro-recibido').filter({ hasText: monto })
 
-/** T-DIS-06: la facturación de la cuenta está en «Editar» → diálogo «Cuenta: <nombre>». */
-async function abrirCuenta(page: Page, nombre: string): Promise<Locator> {
-  await page
-    .getByRole('region', { name: 'Cuentas de cobro', exact: true })
-    .getByRole('listitem')
-    .filter({ hasText: nombre })
-    .getByRole('button', { name: 'Editar' })
-    .click()
-  const d = page.getByRole('dialog', { name: `Cuenta: ${nombre}` })
-  await expect(d).toBeVisible()
-  return d
+/** La facturación está en la ficha de la cuenta: llave «Facturarlos solos», rubro y «Guardar» del encabezado. */
+async function abrirCuenta(page: Page, nombre: string): Promise<{ ficha: Locator; llave: Locator; guardar: Locator }> {
+  const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
+  await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+  const ficha = region.getByTestId('cuenta-ficha')
+  await expect(ficha).toBeVisible()
+  return { ficha, llave: ficha.getByTestId('llave-facturar').getByRole('switch'), guardar: region.getByTestId('cuenta-guardar') }
 }
 
-// RF-81 RN-23.1 RN-21 CP-48: activar con PIN desde Configuración; el cobro nuevo sale como Factura C;
-// un «Otro ingreso» no se factura.
-test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura C', async ({ page }) => {
+// RF-81 RF-20 RN-23.1 RN-21 CP-48 (ADR 0114): activar con PIN desde Configuración; el cobro nuevo no sale al llegar:
+// «Se factura con el cierre de caja» y la Factura C sale al cerrar. Un «Otro ingreso» no se factura.
+test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y la Factura C sale con el cierre de caja', async ({ page }) => {
   test.setTimeout(90_000)
   await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
   const uid = nuevoUsuario()
   const nombre = `MP Auto ${uid}`
+  apartarPagosAnotadosAjenos()
   const id = await crearCuentaMP(page, nombre, `TEST-usuario-${uid}-inicial`)
   try {
     // Primera consulta sin cobros: las siguientes miran solo lo reciente (ventana corta), o sea después de activar (RN-23.2).
@@ -124,23 +139,31 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
     await irAGestion(page, 'Configuración')
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const f = await abrirCuenta(page, nombre)
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Apagada')
+    await expect(f.llave).toHaveAttribute('aria-checked', 'false')
+    await expect(f.ficha.getByTestId('llave-facturar')).toContainText(
+      'Las facturas salen con el cierre de caja, solo de los cobros sin dudas. Los demás quedan para revisar.',
+    )
 
-    await f.getByLabel('Facturar automáticamente').check()
-    await f.getByLabel('Rubro de facturación').selectOption({ label: 'Almacén' })
-    await f.getByRole('button', { name: 'Guardar facturación' }).click()
+    await f.llave.click()
+    await f.ficha.getByLabel('Rubro de la factura').selectOption({ label: 'Almacén' })
+    await f.guardar.click()
     await confirmarPin(page, '0000') // PIN equivocado: no activa (RN-21)
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Apagada')
-    await confirmarPin(page) // el modal sigue abierto: se reintenta con el PIN bueno
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Activa')
+    await confirmarPin(page) // la ventana sigue abierta: se reintenta con el PIN bueno
+    await expect(page.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+    await expect(f.llave).toHaveAttribute('aria-checked', 'true')
 
     await conectarTokenMP(page, id, `TEST-usuario-${uid}-recibidos-1`)
     await actualizarCobros(page)
-    // El worker fiscal emite después del poller y la lista no se refresca sola: se recarga hasta que aparezca.
+    await irACobros(page, id)
+    await expect(fila(page, '$3.500').getByTestId('cobro-al-cierre')).toHaveText('Se factura con el cierre de caja')
+    await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveCount(0)
+
+    await cerrarTurnoPorAPI(page)
+    // El worker fiscal emite después del cierre y la lista no se refresca sola: se recarga hasta que aparezca.
     await expect(async () => {
       await page.reload()
       await irACobros(page, id)
-      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+/, { timeout: 1_500 })
+      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}/, { timeout: 1_500 })
     }).toPass({ timeout: 25_000 })
     await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toHaveCount(0)
     await expect(fila(page, '$3.500').getByTestId('boton-nc-cobro')).toBeVisible()
@@ -166,10 +189,21 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await irAGestion(page, 'Configuración')
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const f = await abrirCuenta(page, nombre)
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Activa')
-    await f.getByRole('button', { name: 'Pausar facturación' }).click()
+    await expect(f.llave).toHaveAttribute('aria-checked', 'true')
+    // «Ver los cobros» y «Facturarlos solos» van atadas, y se avisa antes de guardar (ADR 0047).
+    const ver = f.ficha.getByTestId('llave-ver-cobros').getByRole('switch')
+    const aviso = f.ficha.getByTestId('aviso-facturar-solos')
+    await expect(aviso).toHaveCount(0)
+    await ver.click()
+    await expect(f.llave).toHaveAttribute('aria-checked', 'false')
+    await expect(aviso).toContainText('Esta cuenta deja de facturar sola.')
+    await f.llave.click()
+    await expect(ver).toHaveAttribute('aria-checked', 'true')
+    await expect(aviso).toHaveCount(0)
+    await f.llave.click()
+    await f.guardar.click()
     await confirmarPin(page)
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Pausada')
+    await expect(f.ficha.getByTestId('llave-facturar')).toContainText('Pausada')
 
     await conectarTokenMP(page, id, `TEST-usuario-${uid}-recibidos-2`)
     await actualizarCobros(page)
@@ -178,30 +212,33 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await expect(cobro).toBeVisible()
     await expect(cobro.getByTestId('cobro-factura-estado')).toHaveCount(0)
 
-    // Facturar a mano ignora la pausa (hueco 11) y no pide PIN.
+    // Facturar a mano ignora la pausa (hueco 11) y pide el PIN del Dueño (ADR 0111).
     // Pregunta antes: «Volver» no factura nada.
     await cobro.getByTestId('boton-facturar-cobro').click()
-    await expect(page.getByRole('dialog', { name: '¿Facturar $3.500?' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '¿Facturar este cobro?' })).toBeVisible()
     await page.getByTestId('modal-facturar-cobro-volver').click()
     await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
+    await expect(cobro.getByTestId('boton-facturar-cobro')).toBeFocused()
     await expect(cobro.getByTestId('cobro-factura-estado')).toHaveCount(0)
     await cobro.getByTestId('boton-facturar-cobro').click()
-    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    await confirmarFacturar(page)
     await expect(page.getByTestId('aviso-cobros')).toBeVisible()
     // El worker emite después del clic y la lista no se refresca sola: se recarga hasta que aparezca.
     await expect(async () => {
       await page.reload()
       await irACobros(page, id)
-      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+|Factura en trámite/, { timeout: 1_500 })
+      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}|Factura pedida: esperando a ARCA/, { timeout: 1_500 })
     }).toPass({ timeout: 25_000 })
     await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toHaveCount(0)
 
     // Reanudar (PIN) no factura retroactivo: el $1.200 sigue sin factura.
     await page.goto('/#/configuracion/cuentas-de-cobro')
     const f2 = await abrirCuenta(page, nombre)
-    await f2.getByRole('button', { name: 'Reanudar facturación' }).click()
+    await f2.llave.click()
+    await f2.guardar.click()
     await confirmarPin(page)
-    await expect(f2.getByTestId('facturacion-estado')).toHaveText('Activa')
+    await expect(page.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+    await expect(f2.llave).toHaveAttribute('aria-checked', 'true')
     await irACobros(page, id)
     await expect(fila(page, '$1.200').getByTestId('cobro-factura-estado')).toHaveCount(0)
   } finally {
@@ -224,6 +261,7 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
 
     const mp = fila(page, '$1.200')
     await mp.getByTestId('boton-no-es-venta').click()
+    await page.getByTestId('modal-no-es-venta-confirmar').click()
     await expect(mp.getByTestId('boton-facturar-cobro')).toHaveCount(0)
     await expect(mp.getByTestId('boton-volver-a-revisar')).toBeVisible()
     await expect(mp).toContainText('No es venta')
@@ -235,32 +273,132 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
     await expect(mp.getByTestId('cobro-aviso-rubro')).toBeVisible()
     await activarPorApi(page, id, false, rubro)
     await page.reload()
-    await page.getByTestId(`filtro-cuenta-cobros-${id}`).click()
+    await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     const cvu = fila(page, '$3.500')
     await cvu.getByTestId('boton-facturar-cobro').click()
-    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    await confirmarFacturar(page)
     await expect(page.getByTestId('aviso-cobros')).toBeVisible()
     await recargarHasta(page, id, async () => {
-      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+/, { timeout: 1_500 })
+      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}/, { timeout: 1_500 })
     })
 
     // NC total con PIN (RN-21): PIN equivocado no la hace.
     await cvu.getByTestId('boton-nc-cobro').click()
-    await confirmarPin(page, PIN_MALO)
+    const dialogoPin = await confirmarPinNC(page, PIN_MALO)
     // Esc se ignora mientras se envía: esperar a que vuelva el error (el campo se vacía).
-    const dialogoPin = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await expect(dialogoPin.getByRole('alert')).not.toContainText(/nota de crédito/i)
     await page.keyboard.press('Escape')
     await expect(dialogoPin).toHaveCount(0)
-    await expect(cvu.getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+$/)
+    await expect(cvu.getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}$/)
     await cvu.getByTestId('boton-nc-cobro').click()
-    await confirmarPin(page)
+    await confirmarPinNC(page)
     // Recargar antes de que termine el pedido lo cancelaría: esperar a que se cierre el diálogo.
-    await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
+    await expect(dialogoPin).toHaveCount(0)
     await recargarHasta(page, id, async () => {
       await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toContainText('anulada con nota de crédito', { timeout: 1_500 })
     })
     await expect(fila(page, '$3.500').getByTestId('boton-nc-cobro')).toHaveCount(0)
+  } finally {
+    await borrarCuenta(page, id)
+  }
+})
+
+// RF-81 RN-21 RN-23 (ADR 0111): si puede ser plata ya anotada, se muestran los candidatos; «Facturar igual» repite
+// con `confirmar` y el PIN, y «No facturar» no pide nada más. El 409 se simula (el cálculo lo prueba Go).
+test('cobrosFacturacion_pagoAnotado: PIN, lista de candidatos, «No facturar» y «Facturar igual»', async ({ page }) => {
+  test.setTimeout(90_000)
+  await abrirEmparejada(page)
+  const uid = nuevoUsuario()
+  const id = await crearCuentaMP(page, `MP Anotado ${uid}`, `TEST-usuario-${uid}-recibidos-4`)
+  const rubro = await rubroAlmacen(page)
+  const cuerpos: unknown[] = []
+  await page.route(/\/api\/cobros-recibidos\/\d+\/facturar$/, async (r) => {
+    const cuerpo = r.request().postDataJSON() as { confirmar?: boolean }
+    cuerpos.push(cuerpo)
+    if (cuerpo.confirmar === true) return r.fulfill({ json: { ok: true } })
+    return r.fulfill({
+      status: 409,
+      json: {
+        error: {
+          codigo: 'pago_anotado',
+          mensaje: 'Puede ser un pago que ya anotaste.',
+          motivos: [
+            { motivo: 'pago_anotado', mensaje: 'Puede ser un pago que ya anotaste.' },
+            { motivo: 'restaurado', mensaje: 'Puede haberse facturado antes de recuperar la copia.' },
+            { motivo: 'cobro_abierto', mensaje: 'La caja está esperando una transferencia por este monto.' },
+          ],
+          candidatos: [
+            {
+              pago_id: 1, fecha_hora: new Date().toISOString(), medio: 'TRANSFERENCIA', monto_centavos: 350_000, cuenta_cobro_id: id, cuenta: 'Local',
+              venta_numero_ticket: 1284, cobro_de_cuenta: false, cliente: '', factura: { estado: 'FacturadaCAE', numero: 1902, punto_venta: 3 },
+            },
+            {
+              pago_id: 2, fecha_hora: new Date().toISOString(), medio: 'QR', monto_centavos: 340_000, cuenta_cobro_id: id, cuenta: 'Local',
+              venta_numero_ticket: null, cobro_de_cuenta: true, cliente: 'Marta Gómez', factura: null,
+            },
+          ],
+        },
+      },
+    })
+  })
+  try {
+    await activarPorApi(page, id, false, rubro)
+    await actualizarCobros(page)
+    await irACobros(page, id)
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    await confirmarFacturar(page)
+    const lista = page.getByTestId('modal-pago-anotado')
+    await expect(lista).toContainText('Revisá antes de facturar')
+    await expect(lista.getByTestId('aviso-antes-de-facturar')).toHaveCount(3)
+    await expect(lista).toContainText('Puede haberse facturado antes de recuperar la copia.')
+    await expect(lista).toContainText('Hay un cobro abierto en la caja por ese monto.')
+    if (process.env.CAPTURAS) {
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      await page.screenshot({ path: `${process.env.CAPTURAS}/f-facturar-varios.png` })
+    }
+    await expect(lista.getByTestId('pago-posible')).toHaveCount(2)
+    await expect(lista.getByTestId('pago-posible').first()).toContainText('Venta 1.284')
+    await expect(lista.getByTestId('pago-posible').first()).toContainText('Factura C 0003-00001902')
+    await expect(lista.getByTestId('pago-posible').nth(1)).toContainText('Cobro de cuenta de Marta Gómez')
+    await page.getByTestId('modal-pago-anotado-volver').click()
+    await expect(lista).toHaveCount(0)
+    await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toBeFocused()
+    expect(cuerpos).toEqual([{ pin: PIN_E2E }])
+
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    await confirmarFacturar(page)
+    await lista.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+    await page.getByTestId('modal-pago-anotado-confirmar').click()
+    await expect(page.getByTestId('aviso-cobros')).toContainText('Factura pedida.')
+    expect(cuerpos.at(-1)).toEqual({ pin: PIN_E2E, confirmar: true })
+  } finally {
+    await borrarCuenta(page, id)
+  }
+})
+
+// RF-81 RN-23 (ADR 0114): con toda la plata devuelta no hay nada que confirmar. El 409 se simula (el falso no devuelve).
+test('cobrosFacturacion_devuelto: toda la plata devuelta, sin «Facturar igual»', async ({ page }) => {
+  test.setTimeout(90_000)
+  await abrirEmparejada(page)
+  const uid = nuevoUsuario()
+  const id = await crearCuentaMP(page, `MP Devuelto ${uid}`, `TEST-usuario-${uid}-recibidos-5`)
+  const rubro = await rubroAlmacen(page)
+  await page.route(/\/api\/cobros-recibidos\/\d+\/facturar$/, (r) =>
+    r.fulfill({ status: 409, json: { error: { codigo: 'cobro_devuelto', mensaje: 'Mercado Pago devolvió toda la plata de este cobro. No se factura.' } } }),
+  )
+  try {
+    await activarPorApi(page, id, false, rubro)
+    await actualizarCobros(page)
+    await irACobros(page, id)
+    await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
+    if (process.env.CAPTURAS) {
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      await page.screenshot({ path: `${process.env.CAPTURAS}/f-facturar-primera.png` })
+    }
+    await confirmarFacturar(page)
+    await expect(page.getByText('No se puede facturar: la plata se devolvió entera.')).toBeVisible()
+    await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
+    await expect(page.getByTestId('modal-pago-anotado')).toHaveCount(0)
   } finally {
     await borrarCuenta(page, id)
   }

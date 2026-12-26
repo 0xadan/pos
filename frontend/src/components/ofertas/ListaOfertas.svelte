@@ -1,168 +1,251 @@
 <script lang="ts">
-  // Lista de ofertas del Dueño en «lista + panel» (lienzo 00f4, OfeListaPanel; la ficha vive en el panel de la derecha). T-PC5-01 tanda 1; lienzos Ofertas, OfertasBajoPiso, OfertasVacia, OfertasError;
-  // HU-11, RF-14, RN-25, CP-60). Aviso ámbar fijo con las ofertas bajo el margen mínimo, chips, tabla en el orden del
-  // backend y «Editar» (o «Ver» si terminó). La fila entera abre la oferta (sin casillas: el cartel y WhatsApp salen de la ficha o del resumen del panel). Sin lector (RN-15).
+  // Lista de ofertas del Dueño (lámina P-Ofertas; HU-11, RF-14, RN-25, CP-60; T-CERO-05): tres tarjetas que filtran,
+  // buscador, filtros y tabla (vigentes, borradores y terminadas). «Cartel» y «WhatsApp» van en la fila elegida si está vigente. El
+  // título abre la ficha; la fila se elige con un clic y se abre con otro (o con Enter). El lector no tiene destino acá
+  // (RN-15).
   import { onMount } from 'svelte'
-  import { crearAudioWeb } from '../../lib/audio'
+  import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
   import type { Oferta } from '../../lib/ofertasApi'
-  import { estadoVisible, filtrar, marca, TEXTO_TIPO, textoFechas, textoMargenPb, type ChipOfertas } from '../../lib/ofertasVista'
+  import {
+    diasParaVencer,
+    estadoVisible,
+    filtrar,
+    marca,
+    ordenarLista,
+    textoCantidadCorta,
+    TEXTO_TIPO,
+    textoFechas,
+    textoMargenPb,
+    textoPrecioKilo,
+    textoVence,
+    vencePronto,
+    vigentes,
+  } from '../../lib/ofertasVista'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import Buscador from '../gestion/Buscador.svelte'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaPanel from '../gestion/FilaPanel.svelte'
-
-  let ofertas = $state<Oferta[]>([])
-  let cargado = $state(false)
-  let error = $state(false)
-  let ahora = $state(new Date())
-  let lectura = 0
-  let busqueda = $state('')
-  const audio = crearAudioWeb()
+  import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Buscador from '../base/Buscador.svelte'
+  import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
 
   interface Props {
-    /** La oferta abierta en el panel (null = ninguna). */
-    elegidoId?: number | null
-    /** Alta en curso: fila «Oferta nueva» arriba. */
-    hayNuevo?: boolean
-    /** El filtro elegido (lo cambian también las tarjetas del resumen). */
-    chip?: ChipOfertas
-    /** Se vuelve a leer la lista (la ficha guardó algo). */
+    /** Cada vez que se lee la lista (la cabecera imprime los carteles de las vigentes). */
     alCargar?: (ofertas: Oferta[]) => void
+    alWhatsApp: (id: number) => void
   }
-  let { elegidoId = null, hayNuevo = false, chip = $bindable('todas'), alCargar }: Props = $props()
+  let { alCargar, alWhatsApp }: Props = $props()
 
-  /** Lectura del lector (RN-15): en la lista no hay campo de código; se ignora con sonido de error solo si hay un modal arriba. */
-  export function leer(_codigo: string): void {
-    void audio
-  }
+  type Filtro = 'todas' | 'activas' | 'borradores' | 'terminadas' | 'vencen' | 'bajo-piso'
 
-  /** Vuelve a pedir la lista (la ficha creó, guardó o terminó una oferta). */
-  export async function recargar(): Promise<void> {
-    await cargar()
-  }
+  let ofertas = $state.raw<Oferta[]>([])
+  let cargado = $state(false)
+  let error = $state(false)
+  let ahora = $state.raw(new Date())
+  let busqueda = $state('')
+  let filtro = $state<Filtro>('todas')
+  let elegida = $state<number | null>(null)
+  let gananciaMes = $state<{ centavos: number | null; estimada: boolean }>({ centavos: null, estimada: false })
+  let lectura = 0
 
   const ids = $derived(ofertasAlertas.ids)
-  const nPiso = $derived(ofertasAlertas.cantidad)
-  // El chip «Bajo el piso» solo existe con alertas: si se van, vuelve a «Todas».
-  const chipVisible = $derived<ChipOfertas>(chip === 'bajo-piso' && nPiso === 0 ? 'todas' : chip)
+  const activas = $derived(vigentes(ofertas, ahora))
+  const porVencer = $derived(ofertas.filter((o) => vencePronto(o, ahora)))
+  const bajas = $derived(ofertas.filter((o) => ids.includes(o.id)))
+
   const visibles = $derived.by(() => {
-    const l = filtrar(ofertas, chipVisible, ids, ahora)
+    const l = ordenarLista(filtro === 'vencen' ? porVencer : filtrar(ofertas, filtro, ids, ahora), ahora)
     const q = busqueda.trim().toLowerCase()
     if (q === '') return l
     return l.filter((o) => o.titulo.toLowerCase().includes(q) || o.items.some((i) => i.nombre.toLowerCase().includes(q)))
   })
-  const opciones: readonly { id: ChipOfertas; texto: string }[] = [
-    { id: 'todas', texto: 'Todas' },
-    { id: 'activas', texto: 'Activas' },
-    { id: 'borradores', texto: 'Borradores' },
-    { id: 'terminadas', texto: 'Terminadas' },
+  const actual = $derived(visibles.some((o) => o.id === elegida) ? elegida : (visibles[0]?.id ?? null))
+
+  const FILTROS = [
+    { id: 'todas', nombre: 'Todas' },
+    { id: 'activas', nombre: 'Vigentes' },
+    { id: 'borradores', nombre: 'Borradores' },
+    { id: 'terminadas', nombre: 'Terminadas' },
+  ] as const
+
+  const TODAS: readonly ColumnaTabla[] = [
+    { id: 'oferta', titulo: 'Oferta' },
+    { id: 'tipo', titulo: 'Tipo', ancho: 110 },
+    { id: 'estado', titulo: 'Estado', ancho: 150 },
+    { id: 'fechas', titulo: 'Fechas', ancho: 110 },
+    { id: 'gana', titulo: 'Ganás', ancho: 70, derecha: true },
+    { id: 'ventas', titulo: 'Vendido', ancho: 90, derecha: true },
+    { id: 'acciones', titulo: 'Acciones', ancho: 170, derecha: true, tituloOculto: true },
   ]
+  let ancho = $state(1920)
+  // En pantallas angostas se sacan Tipo y Fechas para que el título entre.
+  const COLUMNAS = $derived(TODAS.filter((c) => ancho >= 1200 || (c.id !== 'tipo' && c.id !== 'fechas')))
+
+  function estadoDe(o: Oferta): { tono: TonoEstado; texto: string } {
+    const t = estadoVisible(o, ahora)
+    if (t === 'Borrador') return { tono: 'info', texto: t }
+    if (t === 'Terminada' || t === 'Vencida') return { tono: 'apagado', texto: t }
+    if (t.startsWith('Empieza')) return { tono: 'espera', texto: t }
+    if (ids.includes(o.id)) return { tono: 'error', texto: 'Bajo tu margen' }
+    if (vencePronto(o, ahora)) {
+      const v = textoVence(diasParaVencer(o, ahora))
+      return { tono: 'atencion', texto: v[0].toUpperCase() + v.slice(1) }
+    }
+    return { tono: 'listo', texto: 'Vigente' }
+  }
+
+  function vendido(o: Oferta): string {
+    if (o.estado === 'BORRADOR' || o.vendidoMilesimas === undefined) return '—'
+    const pesable = o.items[0]?.tipoProducto === 'PESABLE'
+    return `${textoCantidadCorta(o.vendidoMilesimas, pesable)}${pesable ? '' : ' u.'}`
+  }
+
+
+  export async function recargar(): Promise<void> {
+    await cargar()
+  }
 
   async function cargar(): Promise<void> {
     const mia = ++lectura
     error = false
+    void ofertasAlertas.cargar()
     try {
-      const l = await clienteOfertas.listar()
+      const r = await clienteOfertas.listarConGanancia()
       if (mia !== lectura) return
+      const l = r.ofertas
+      gananciaMes = { centavos: r.gananciaMesCentavos, estimada: r.gananciaMesEstimada }
       ofertas = l
-      alCargar?.(l)
       ahora = new Date()
       cargado = true
+      alCargar?.(l)
     } catch {
       if (mia !== lectura) return
       error = true
     }
-    void ofertasAlertas.cargar()
   }
 
-  onMount(() => void cargar())
+  onMount(() => {
+    void cargar()
+    return () => {
+      lectura++
+    }
+  })
 
-  /** Color de la píldora de estado (OfeListaPanel): verde vigente, azul «Empieza…», gris el resto. */
-  function clasePildora(o: Oferta): string {
-    const t = estadoVisible(o, ahora)
-    if (t === '✓ Vigente') return 'bg-exito-fondo text-exito-texto'
-    if (t.startsWith('Empieza')) return 'bg-info-fondo text-info-texto'
-    return 'bg-superficie-2 text-tinta-2'
+  function abrir(id: number): void {
+    location.hash = hrefGestion('ofertas', id)
+  }
+
+  function elegir(o: Oferta): void {
+    if (actual === o.id) abrir(o.id)
+    else elegida = o.id
+  }
+
+  /** Enter sobre una fila la abre de una (las flechas solo mueven el foco). */
+  function alTeclear(ev: KeyboardEvent): void {
+    if (ev.key !== 'Enter' || !(ev.target instanceof HTMLTableRowElement)) return
+    const id = Number(ev.target.querySelector<HTMLElement>('[data-id]')?.dataset.id)
+    if (!Number.isInteger(id)) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    abrir(id)
   }
 </script>
 
-<div class="flex shrink-0"><Buscador bind:valor={busqueda} etiqueta="Buscar oferta o producto" indicacion="Buscar oferta o producto" testid="buscar-ofertas" /></div>
+<svelte:window bind:innerWidth={ancho} />
+
+{#snippet tarjeta(id: Filtro, rotulo: string, cantidad: number, detalle: string, tono: 'normal' | 'atencion' | 'error')}
+  <button
+    type="button"
+    class="flex min-w-0 cursor-pointer flex-col items-start rounded-bloque border bg-superficie px-3.5 py-2.5 text-left {filtro === id ? 'border-azul shadow-[inset_0_0_0_1px_var(--color-azul)]' : 'border-linea'}"
+    aria-pressed={filtro === id}
+    data-testid="resumen-{id}"
+    onclick={() => (filtro = filtro === id ? 'todas' : id)}
+  >
+    <span class="text-detalle font-bold text-tinta-suave">{rotulo}</span>
+    <span class="flex min-w-0 max-w-full items-baseline gap-2">
+      <span class="num text-cifra font-black">{cantidad}</span>
+      {#if detalle}<span class="flex min-w-0 items-center gap-1 text-detalle font-semibold {tono === 'atencion' ? 'text-atencion' : tono === 'error' ? 'text-error' : 'text-tinta-suave'}">
+          {#if tono !== 'normal'}<Icono nombre="atencion" tamano={13} />{/if}<span class="truncate">{detalle}</span>
+        </span>{/if}
+    </span>
+  </button>
+{/snippet}
 
 {#if error}
-  <AvisoGestion tono="error" texto="No se pudieron cargar las ofertas." testid="ofertas-error">
-    {#snippet accion()}
-      <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" onclick={() => void cargar()}>Reintentar</button>
-    {/snippet}
-  </AvisoGestion>
+  <Aviso tipo="error" titulo="No se pudieron cargar las ofertas." texto="Probá de nuevo." rol="alert" testid="ofertas-error" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
 {:else if cargado}
-  <!-- Cinco filtros en un renglón; «⚠ N» solo si hay ofertas bajo el margen (o si es el filtro elegido). -->
-  <div class="flex flex-nowrap gap-[0.25em]" role="radiogroup" aria-label="Filtrar ofertas" data-testid="filtro-ofertas">
-    {#each opciones as o (o.id)}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={o.id === chipVisible}
-        data-testid="filtro-ofertas-{o.id}"
-        class="g-chip h-[3.2em] flex-none rounded-full px-[0.6em] text-[0.875em] leading-[normal] font-semibold whitespace-nowrap transition-colors duration-[120ms] {o.id === chipVisible ? 'border-2 border-marca bg-marca-tinte text-marca' : 'border border-borde bg-superficie text-tinta hover:bg-fondo'}"
-        onclick={() => (chip = o.id)}>{o.texto}</button
-      >
-    {/each}
-    {#if nPiso > 0 || chipVisible === 'bajo-piso'}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={chipVisible === 'bajo-piso'}
-        aria-label="Bajo tu margen: {nPiso === 1 ? '1 oferta' : `${nPiso} ofertas`}"
-        title="Bajo tu margen"
-        data-testid="filtro-ofertas-bajo-piso"
-        class="g-chip h-[3.2em] flex-none rounded-full px-[0.6em] text-[0.875em] leading-[normal] font-semibold whitespace-nowrap transition-colors duration-[120ms] {chipVisible === 'bajo-piso' ? 'border-2 border-marca bg-marca-tinte text-marca' : 'border border-aviso-borde bg-aviso-fondo text-aviso-texto'}"
-        onclick={() => (chip = 'bajo-piso')}><span aria-hidden="true">⚠ {nPiso}</span></button
-      >
-    {/if}
+  <div class="grid shrink-0 grid-cols-2 gap-3 min-[64rem]:grid-cols-4">
+    {@render tarjeta('activas', 'Vigentes', activas.length, '', 'normal')}
+    {@render tarjeta('vencen', 'Vencen pronto', porVencer.length, porVencer.length > 0 ? textoVence(diasParaVencer(porVencer[0], ahora)).replace('vence ', '') : '', 'atencion')}
+    {@render tarjeta('bajo-piso', 'Bajo tu margen', bajas.length, bajas.length > 0 ? 'revisala' : '', 'error')}
+    <div class="flex min-w-0 flex-col items-start rounded-bloque border border-linea bg-superficie px-3.5 py-2.5" data-testid="resumen-ganancia-mes">
+      <span class="text-detalle font-bold text-tinta-suave">Ganaste con ofertas este mes</span>
+      <span class="num max-w-full truncate text-cifra font-black">{gananciaMes.centavos === null ? '—' : `${gananciaMes.estimada ? '≈ ' : ''}${formatearPantalla(gananciaMes.centavos)}`}</span>
+    </div>
   </div>
 
-  <nav aria-label="Ofertas" class="min-h-0 flex-1 overflow-y-auto rounded-[1em] border border-borde bg-superficie" data-testid="tabla-ofertas">
-    {#if hayNuevo}
-      <FilaPanel actual alta={false} etiqueta="Oferta nueva" testid="oferta-fila-nueva" href={hrefGestion('ofertas')}>
-        <b class="truncate leading-tight font-bold">Oferta nueva</b>
-        <span class="truncate text-[0.8125em] leading-[1.3846] text-tinta-2">Sin guardar todavía</span>
-      </FilaPanel>
-    {/if}
-    {#each visibles as o (o.id)}
-      {@const m = marca(o, ids)}
-      <FilaPanel
-        alta={false}
-        href={elegidoId === o.id ? hrefGestion('ofertas') : hrefGestion('ofertas', o.id)}
-        actual={elegidoId === o.id}
-        etiqueta={o.titulo}
-        testid="oferta-fila"
-        datos={{ 'data-id': String(o.id), 'data-estado': o.estado }}
-      >
-        <!-- Lienzo 64be: el título entero arriba con su estado; abajo, las fechas y cuánto ganás (el tipo va como texto oculto y `title`). -->
-        <span class="flex items-center gap-[0.5em]">
-          <b class="min-w-0 flex-1 truncate leading-tight font-bold">{o.titulo}</b>
-          <span class="h-[1.5em] flex-none rounded-full px-[0.625em] text-[0.71875em] leading-[1.9] font-bold whitespace-nowrap {clasePildora(o)}" data-testid="oferta-estado">{estadoVisible(o, ahora)}</span>
-        </span>
-        <span class="num flex items-center gap-[0.375em] text-[0.8125em] leading-[1.3846]">
-          <span class="flex-none whitespace-nowrap text-tinta-2" title={TEXTO_TIPO[o.tipo]}>{textoFechas(o)}<span class="sr-only"> ({TEXTO_TIPO[o.tipo]})</span></span>
-          <span aria-hidden="true" class="flex-none text-tinta-2">·</span>
-          {#if m === 'bajo-piso'}
-            <span class="min-w-0 flex-none font-bold whitespace-nowrap text-aviso-texto" data-testid="oferta-marca" data-marca={m}><span aria-hidden="true">⚠ </span><span class="sr-only">Menos que tu margen mínimo: </span>gana <span data-testid="oferta-margen">{textoMargenPb(o.evaluacion.margenPb)}</span></span>
-          {:else}
-            <span class="min-w-0 truncate whitespace-nowrap text-tinta-2" data-testid={m !== null ? 'oferta-marca' : undefined} data-marca={m ?? undefined}>gana <span data-testid="oferta-margen">{textoMargenPb(o.evaluacion.margenPb)}</span>{#if m !== null}<span> · costo estimado</span>{/if}</span>
-          {/if}
-          {#if o.origen === 'ASISTENTE'}<span class="min-w-0 truncate text-tinta-2" data-testid="oferta-armada-asistente">· La armó el asistente</span>{/if}
-        </span>
-      </FilaPanel>
-    {/each}
-    {#if visibles.length === 0 && !hayNuevo}
-      {#if ofertas.length === 0}
-        <EstadoVacio texto="Todavía no hay ofertas." icono="etiqueta" testid="ofertas-vacia" />
-      {:else}
-        <EstadoVacio texto="Ninguna oferta en este filtro." icono="etiqueta" testid="ofertas-filtro-vacio" />
-      {/if}
-    {/if}
-  </nav>
+  {#if ofertas.length === 0}
+    <EstadoVacio titulo="Todavía no armaste ninguna oferta." icono="precio" testid="ofertas-vacia">
+      {#snippet accion()}
+        <Boton variante="principal" icono="mas" href={hrefGestion('ofertas', 'nueva')}>Oferta nueva</Boton>
+      {/snippet}
+    </EstadoVacio>
+  {:else}
+    <section class="flex min-h-64 flex-1 flex-col gap-2.5 rounded-bloque border border-linea bg-superficie p-3" aria-label="Ofertas">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <Buscador bind:value={busqueda} etiqueta="Buscar una oferta" class="min-w-60 flex-1" data-testid="buscar-ofertas" />
+        <FilaBotones
+          variante="pildoras"
+          opciones={FILTROS}
+          elegido={filtro === 'vencen' || filtro === 'bajo-piso' ? null : filtro}
+          onElegir={(id) => (filtro = id)}
+          etiqueta="Filtrar ofertas"
+          testid="filtro-ofertas"
+        />
+      </div>
+      <div class="flex min-h-0 flex-1 flex-col" onkeydowncapture={alTeclear}>
+        <Tabla altoFila={42} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
+          {#snippet celda(o, col)}
+            {@const m = marca(o, ids)}
+            {@const kilo = textoPrecioKilo(o)}
+            {#if col.id === 'oferta'}
+              <span class="flex min-w-0 items-baseline gap-2" data-id={o.id} data-estado={o.estado}>
+                <a class="min-w-0 truncate text-tinta no-underline hover:underline" href={hrefGestion('ofertas', o.id)} tabindex="-1" data-testid="oferta-abrir" title={o.titulo} onclick={(ev) => ev.stopPropagation()}>{o.titulo}</a>
+                {#if kilo !== null}<span class="num shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-precio-kilo">{kilo}</span>{/if}
+                {#if m === 'costo-estimado'}<span class="shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-marca" data-marca={m}>costo estimado</span>{/if}
+                {#if o.origen === 'ASISTENTE'}<span class="shrink-0 text-minimo font-normal text-tinta-suave" data-testid="oferta-armada-asistente">La armó el asistente</span>{/if}
+              </span>
+            {:else if col.id === 'tipo'}
+              <span class="font-normal">{TEXTO_TIPO[o.tipo]}</span>
+            {:else if col.id === 'estado'}
+              {@const e = estadoDe(o)}
+              <Estado tono={e.tono} texto={e.texto} testid="oferta-estado" />
+            {:else if col.id === 'fechas'}
+              <span class="num font-normal">{textoFechas(o)}</span>
+            {:else if col.id === 'gana'}
+              <span class="num {m === 'bajo-piso' ? 'font-bold text-error' : ''}" data-testid={m === 'bajo-piso' ? 'oferta-marca' : undefined} data-marca={m === 'bajo-piso' ? m : undefined}
+                ><span data-testid="oferta-margen">{textoMargenPb(o.evaluacion.margenPb)}</span></span
+              >
+            {:else if col.id === 'ventas'}
+              <span class="num font-normal" data-testid="oferta-vendido">{vendido(o)}</span>
+            {:else if actual === o.id && activas.some((a) => a.id === o.id)}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <span class="flex justify-end gap-1.5" onclick={(ev) => ev.stopPropagation()}>
+                <Boton tamano="renglon" data-testid="oferta-fila-cartel" onclick={() => pedirCartelesDeOfertas([o.id])}>Cartel</Boton>
+                <Boton tamano="renglon" data-testid="oferta-fila-whatsapp" onclick={() => alWhatsApp(o.id)}>WhatsApp</Boton>
+              </span>
+            {/if}
+          {/snippet}
+          {#snippet vacio()}
+            <p class="m-0 text-center text-control text-tinta-suave" data-testid="ofertas-filtro-vacio">Ninguna oferta en este filtro.</p>
+          {/snippet}
+        </Tabla>
+      </div>
+    </section>
+  {/if}
 {/if}

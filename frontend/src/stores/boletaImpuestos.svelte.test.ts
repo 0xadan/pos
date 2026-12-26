@@ -10,7 +10,7 @@ import type { ClienteCostoImpuestos, LineaCosto, ResultadoCosto } from '../lib/c
 import { costoUnitarioDePack } from '../lib/dinero'
 import fixture from '../lib/fixtures/boletaLectura.json'
 import { MENSAJE_NO_RECORDO, type ImpuestosBoleta } from '../lib/impuestosBoleta'
-import { boletaEnCurso, cambiarImpuestosDeBoleta, confirmarBoleta, descartarBoleta, leerBoleta, listoBoleta } from './boleta.svelte'
+import { abrirLectura, aplicarImpuestosDelProveedor, boletaEnCurso, cambiarImpuestosDeBoleta, confirmarBoleta, descartarBoleta, leerBoleta, listoBoleta } from './boleta.svelte'
 import { compraGuardada, olvidarCompraGuardada } from './compra.svelte'
 
 const SUMAR: ImpuestosBoleta = { modo: 'SUMAR', ivaPb: 2100, otros: '3', recordar: false }
@@ -35,7 +35,7 @@ function comprasFalsas(): ClienteCompras & { revisarCostos: ReturnType<typeof vi
   return {
     listar: vi.fn(),
     ver: vi.fn(),
-    aplicarPrecios: vi.fn(), anular: vi.fn(),
+    aplicarPrecios: vi.fn(), anular: vi.fn(), cambiarPedido: vi.fn(),
     registrar: vi.fn(),
     revisarCostos: vi.fn(async (ls: Array<{ productoId: number; costoUnitarioCentavos: number }>): Promise<RespuestaRevision> => ({
       umbralPb: 1000,
@@ -186,6 +186,50 @@ describe('boleta con impuestos en el store (RF-92, CP-75)', () => {
     await confirmarBoleta(cliente, undefined, recordar)
     expect(recordar).not.toHaveBeenCalled()
     expect(compraGuardada.actual?.avisoRecordar).toBeNull()
+  })
+})
+
+// I50 (RF-92, RF-83): la lectura que se reabre (asistente o «Abrir esa lectura») arranca como la recién leída.
+describe('impuestos del proveedor en una lectura reabierta (RF-92, RF-83)', () => {
+  const SIN_IVA = { id: 7, costoSinImpuestos: true, ivaPb: 2100, otrosImpuestosPb: 300 }
+  const abrir = (): Promise<void> => {
+    const cuerpo = { ...fixture.lectura, lectura_id: 5, leida_en: '2026-12-18T10:00:00Z', vence_en: '2026-12-19T10:00:00Z' }
+    const api = crearApi({ fetch: (async () => new Response(JSON.stringify(cuerpo), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch })
+    return abrirLectura(crearClienteBoleta(api), 5)
+  }
+
+  it('el proveedor pasa los precios sin IVA: se suma, aunque la lista de proveedores llegue después', async () => {
+    await abrir()
+    const costo = costoFalso()
+    await aplicarImpuestosDelProveedor([], costo, comprasFalsas())
+    expect(costo.calcular).not.toHaveBeenCalled()
+    await aplicarImpuestosDelProveedor([SIN_IVA], costo, comprasFalsas())
+    expect(boletaEnCurso.estado!.impuestos).toEqual(SUMAR)
+    expect(boletaEnCurso.estado!.lineas[0].propuesta?.costoUnitarioCentavos).toBe(660_000)
+  })
+
+  it('una sola vez por lectura: no pisa lo que la persona eligió antes ni después', async () => {
+    await abrir()
+    const costo = costoFalso()
+    await cambiarImpuestosDeBoleta(FINAL, costo, comprasFalsas()) // eligió antes de que llegara la lista
+    await aplicarImpuestosDelProveedor([SIN_IVA], costo, comprasFalsas())
+    expect(boletaEnCurso.estado!.impuestos.modo).toBe('FINAL')
+
+    descartarBoleta()
+    await abrir()
+    await aplicarImpuestosDelProveedor([SIN_IVA], costo, comprasFalsas())
+    await cambiarImpuestosDeBoleta(FINAL, costo, comprasFalsas())
+    await abrir() // volver a la misma ruta no la vuelve a pedir
+    await aplicarImpuestosDelProveedor([SIN_IVA], costo, comprasFalsas())
+    expect(boletaEnCurso.estado!.impuestos.modo).toBe('FINAL')
+  })
+
+  it('un proveedor que pasa el precio final no cambia nada', async () => {
+    await abrir()
+    const costo = costoFalso()
+    await aplicarImpuestosDelProveedor([{ ...SIN_IVA, costoSinImpuestos: false }], costo, comprasFalsas())
+    expect(boletaEnCurso.estado!.impuestos.modo).toBe('FINAL')
+    expect(costo.calcular).not.toHaveBeenCalled()
   })
 })
 

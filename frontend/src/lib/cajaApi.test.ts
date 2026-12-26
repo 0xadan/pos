@@ -190,13 +190,13 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
       tipo: 'INGRESO',
       montoCentavos: 1_000_000,
       concepto: '  Cambio del banco  ',
-      proveedorId: null,
+      proveedorId: null, claveSolicitud: 'k-1',
     })
     expect(llamadas).toEqual([
       {
         ruta: '/api/caja/movimientos',
         metodo: 'POST',
-        cuerpo: { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null },
+        cuerpo: { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null, clave_solicitud: 'k-1' },
       },
     ])
     expect(m).toEqual(RESUMEN_CAMEL.movimientos[0])
@@ -204,8 +204,8 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
 
   it('@PC-1 HU-20: Y $40.000 a Distribuidora Sur → proveedor_id y concepto null', async () => {
     const { cliente, llamadas } = fetchFalso({ estado: 201, cuerpo: MOV_PAGO })
-    const m = await cliente.registrarMovimiento({ tipo: 'PAGO_PROVEEDOR', montoCentavos: 4_000_000, concepto: '', proveedorId: 9 })
-    expect(llamadas[0].cuerpo).toEqual({ tipo: 'PAGO_PROVEEDOR', monto_centavos: 4_000_000, concepto: null, proveedor_id: 9 })
+    const m = await cliente.registrarMovimiento({ tipo: 'PAGO_PROVEEDOR', montoCentavos: 4_000_000, concepto: '', proveedorId: 9, claveSolicitud: 'k-1' })
+    expect(llamadas[0].cuerpo).toEqual({ tipo: 'PAGO_PROVEEDOR', monto_centavos: 4_000_000, concepto: null, proveedor_id: 9, clave_solicitud: 'k-1' })
     expect(m).toMatchObject({ id: 2, proveedorId: 9, proveedorNombre: 'Distribuidora Sur', montoCentavos: 4_000_000 })
   })
 
@@ -214,8 +214,8 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
       estado: 201,
       cuerpo: { ...MOV_INGRESO, id: 3, tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: null },
     })
-    const m = await cliente.registrarMovimiento({ tipo: 'RETIRO', montoCentavos: 5_000_000, concepto: '   ', proveedorId: null })
-    expect(llamadas[0].cuerpo).toEqual({ tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: null, proveedor_id: null })
+    const m = await cliente.registrarMovimiento({ tipo: 'RETIRO', montoCentavos: 5_000_000, concepto: '   ', proveedorId: null, claveSolicitud: 'k-1' })
+    expect(llamadas[0].cuerpo).toEqual({ tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: null, proveedor_id: null, clave_solicitud: 'k-1' })
     expect(m).toMatchObject({ id: 3, tipo: 'RETIRO', montoCentavos: 5_000_000, concepto: null })
   })
 
@@ -226,16 +226,22 @@ describe('cajaApi: registrarMovimiento (R, Alt+I, Y)', () => {
       [400, 'datos_invalidos', 'Escribí un concepto de hasta 80 caracteres.'],
     ] as const) {
       const { cliente } = fetchFalso(errorBackend(estado, codigo, mensaje))
-      const e = await capturar(cliente.registrarMovimiento({ tipo: 'RETIRO', montoCentavos: 100, concepto: null, proveedorId: null }))
+      const e = await capturar(cliente.registrarMovimiento({ tipo: 'RETIRO', montoCentavos: 100, concepto: null, proveedorId: null, claveSolicitud: 'k-1' }))
       expect(e.estado).toBe(estado)
       expect(e.codigo).toBe(codigo)
       expect(e.message).toBe(mensaje)
     }
   })
 
+  it('ADR 0019: 200 = la clave ya estaba, no se registró otro', async () => {
+    const { cliente } = fetchFalso({ estado: 200, cuerpo: MOV_INGRESO })
+    const m = await cliente.registrarMovimiento({ tipo: 'INGRESO', montoCentavos: 1_000_000, concepto: 'x', proveedorId: null, claveSolicitud: 'k-1' })
+    expect(m).toEqual({ ...RESUMEN_CAMEL.movimientos[0], yaRegistrado: true })
+  })
+
   it('RNF-12: 201 con monto no entero → error genérico', async () => {
     const { cliente } = fetchFalso({ estado: 201, cuerpo: { ...MOV_INGRESO, monto_centavos: 1000.5 } })
-    const e = await capturar(cliente.registrarMovimiento({ tipo: 'INGRESO', montoCentavos: 1000, concepto: 'x', proveedorId: null }))
+    const e = await capturar(cliente.registrarMovimiento({ tipo: 'INGRESO', montoCentavos: 1000, concepto: 'x', proveedorId: null, claveSolicitud: 'k-1' }))
     expect(e.codigo).toBe('error_interno')
     expect(e.message).toBe(MENSAJE_GENERICO)
   })
@@ -255,6 +261,24 @@ describe('cajaApi: cierreX (X)', () => {
     expect(llamadas.map((l) => [l.metodo, l.ruta, l.cuerpo])).toEqual([
       ['POST', '/api/caja/turno/cierre-x', { imprimir: false, hasta: null }],
       ['POST', '/api/caja/turno/cierre-x', { imprimir: true, hasta: RESUMEN.hasta }],
+    ])
+  })
+
+  it('RN-22 (0122): trae los cobros de cuenta anulados en el turno, por medio y cuenta', async () => {
+    const resumen = {
+      ...RESUMEN,
+      cobros_cc_anulados_efectivo_centavos: 800_000,
+      cobros_cc_anulados: [
+        { medio: 'EFECTIVO', cuenta_cobro_id: null, cuenta_nombre: null, cantidad: 1, monto_centavos: 800_000 },
+        { medio: 'TRANSFERENCIA', cuenta_cobro_id: 3, cuenta_nombre: 'Mercado Pago', cantidad: 2, monto_centavos: 500_000 },
+      ],
+    }
+    const { cliente } = fetchFalso({ estado: 200, cuerpo: { turno_id: 12, hasta: RESUMEN.hasta, resumen } })
+    const visto = await cliente.cierreX({ imprimir: false })
+    expect(visto.resumen.cobrosCcAnuladosEfectivoCentavos).toBe(800_000)
+    expect(visto.resumen.cobrosCcAnulados).toEqual([
+      { medio: 'EFECTIVO', cuentaNombre: null, cantidad: 1, montoCentavos: 800_000 },
+      { medio: 'TRANSFERENCIA', cuentaNombre: 'Mercado Pago', cantidad: 2, montoCentavos: 500_000 },
     ])
   })
 
@@ -297,6 +321,17 @@ describe('cajaApi: previaZ (F2 y paso 1 del Z) y cerrarZ', () => {
       contadoEfectivoCentavos: 3_000_000,
       diferenciaCentavos: 0,
     })
+  })
+
+  it('RF-20, RF-21 (I10): la previa trae los cobros de cuenta que esperan una transferencia', async () => {
+    const { cliente } = fetchFalso({
+      estado: 200,
+      cuerpo: {
+        resumen: RESUMEN, esperado_efectivo_centavos: 1, contado_efectivo_centavos: 1, diferencia_centavos: 0,
+        esperas_cuenta: [{ espera_id: 4, cliente_id: 9, cliente_nombre: 'Rosa', monto_centavos: 500_000, llego: true }],
+      },
+    })
+    expect((await cliente.previaZ(1)).esperasCuenta).toEqual([{ esperaId: 4, clienteId: 9, clienteNombre: 'Rosa', montoCentavos: 500_000, llego: true }])
   })
 
   it('Z con diferencia calculada: contado $19.500, esperado visto $19.700 → faltante −$200 y tickets en espera', async () => {
@@ -342,12 +377,12 @@ describe('cajaApi: previaZ (F2 y paso 1 del Z) y cerrarZ', () => {
         diferencia_centavos: -20_000,
         cierre: '2026-12-05T18:01:00.000Z',
         tickets_en_espera: 0,
-        backup: { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño', frase_ignorada: true },
+        backup: { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la contraseña de las copias', frase_ignorada: true },
       },
     })
     const z = await cliente.cerrarZ(1_950_000, 1_970_000)
     expect(llamadas[0].cuerpo).toEqual({ contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000 })
-    expect(z.backup).toEqual({ estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño' })
+    expect(z.backup).toEqual({ estado: 'SIN_FRASE', texto: 'No se hizo: faltó la contraseña de las copias' })
   })
 
   it('409 esperado_cambio y 409 ticket_en_curso → ErrorApi con código y mensaje del backend (la pantalla decide)', async () => {
@@ -434,5 +469,14 @@ describe('cajaApi: listarCierres y reimprimirCierre (F6)', () => {
       await expect(cliente.reimprimirCierre(id), String(id)).rejects.toThrow()
     }
     expect(llamadas).toHaveLength(0)
+  })
+})
+
+// RF-20 (propuesta 0135, T-NUE-130): el aviso de retiro es sí o no; cualquier otra cosa no avisa.
+describe('cajaApi: conviene un retiro', () => {
+  it.each([[{ avisar: true }, true], [{ avisar: false }, false], [{}, false], [{ avisar: 1 }, false]])('%j → %s', async (cuerpo, quiero) => {
+    const f = vi.fn(async () => new Response(JSON.stringify(cuerpo), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    expect(await crearClienteCaja(crearApi({ fetch: f as unknown as typeof fetch })).convieneRetiro()).toBe(quiero)
+    expect(f).toHaveBeenCalledWith('/api/caja/turno/aviso-retiro', expect.objectContaining({ method: 'GET' }))
   })
 })

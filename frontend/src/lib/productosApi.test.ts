@@ -105,6 +105,8 @@ const PRODUCTO = {
   plu: null,
   costoCentavos: 80_000,
   costoReal: true,
+  costoNetoCentavos: null,
+  costoImpuestosIds: [],
   precioVentaCentavos: 120_000,
   precioKgCentavos: null,
   margenEstimadoPb: null,

@@ -9,37 +9,59 @@ import (
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // columnasCompra incluye el pago de la compra (RF-65, RF-43), que se deduce del dato guardado y del pago
 // de la agenda ligado: PAGADA si se dijo «ya la pagué» o el pago ligado se marcó PAGADO; PENDIENTE (con su
 // vence) mientras el pago ligado sigue pendiente; sin dato si no hay o si el pago ligado se anuló.
 const columnasCompra = `id, proveedor_id, usuario_id, fecha, numero_comprobante,
-	total_centavos, origen, archivo_path, pedido_id, created_at,
+	total_centavos, origen, archivo_path, pedido_id,
+	(SELECT v.pedido_id FROM compra_pedido_vigente v WHERE v.compra_id = compra.id), created_at,
 	CASE compra.pago_estado WHEN 'PAGADA' THEN 'PAGADA' WHEN 'PENDIENTE' THEN
 		(SELECT CASE p.estado WHEN 'PENDIENTE' THEN 'PENDIENTE' WHEN 'PAGADO' THEN 'PAGADA' END
-		 FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id) END,
+		 FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id
+		 AND NOT EXISTS (SELECT 1 FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id)) END,
 	CASE WHEN compra.pago_estado = 'PENDIENTE' THEN
 		(SELECT p.vence FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id AND p.estado = 'PENDIENTE') END,
-	EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = compra.id)`
+	EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = compra.id),
+	compra.iva_centavos, compra.percepciones_centavos, compra.descuento_centavos,
+	(SELECT u.nombre FROM usuario u WHERE u.id = compra.usuario_id),
+	(SELECT u.nombre FROM compra_anulacion ca JOIN usuario u ON u.id = ca.usuario_id WHERE ca.compra_id = compra.id),
+	(SELECT ca.created_at FROM compra_anulacion ca WHERE ca.compra_id = compra.id)`
 
 func leerCompra(f escaneable) (dominio.Compra, error) {
 	var (
 		c       dominio.Compra
 		numero  sql.NullString
 		archivo sql.NullString
+		elegido sql.NullInt64
 		pedido  sql.NullInt64
 		creado  string
 		pago    sql.NullString
 		vence   sql.NullString
+		iva     sql.NullInt64
+		desc    sql.NullInt64
+		percep  sql.NullInt64
+		por, en sql.NullString
 	)
 	if err := f.Scan(&c.ID, &c.ProveedorID, &c.UsuarioID, &c.Fecha, &numero,
-		&c.TotalCentavos, &c.Origen, &archivo, &pedido, &creado, &pago, &vence, &c.Anulada); err != nil {
+		&c.TotalCentavos, &c.Origen, &archivo, &elegido, &pedido, &creado, &pago, &vence, &c.Anulada, &iva, &percep, &desc, &c.UsuarioNombre, &por, &en); err != nil {
 		return c, err
+	}
+	c.DescuentoCentavos = enteroNulo[dinero.Centavos](desc)
+	c.IVACentavos, c.PercepcionesCentavos = enteroNulo[dinero.Centavos](iva), enteroNulo[dinero.Centavos](percep)
+	c.AnuladaPor = por.String
+	if en.Valid {
+		t, err := db.LeerFecha(en.String)
+		if err != nil {
+			return c, err
+		}
+		c.AnuladaEn = &t
 	}
 	c.NumeroComprobante = textoNulo(numero)
 	c.ArchivoPath = textoNulo(archivo)
-	c.PedidoID = enteroNulo[int64](pedido)
+	c.PedidoOriginalID, c.PedidoID = enteroNulo[int64](elegido), enteroNulo[int64](pedido)
 	if pago.Valid {
 		c.Pago = &dominio.PagoCompra{Estado: pago.String, Vence: textoNulo(vence)}
 	}
@@ -51,7 +73,7 @@ func leerCompra(f escaneable) (dominio.Compra, error) {
 // itemsDeCompra devuelve los ítems en el orden en que se cargaron.
 func itemsDeCompra(ctx context.Context, q db.Ejecutor, compraID int64) ([]dominio.ItemCompra, error) {
 	filas, err := q.QueryContext(ctx, `SELECT producto_id, descripcion, cantidad_milesimas,
-		unidades_por_pack, costo_unitario_centavos FROM compra_item WHERE compra_id = ? ORDER BY id`, compraID)
+		unidades_por_pack, costo_unitario_centavos, costo_neto_unitario_centavos FROM compra_item WHERE compra_id = ? ORDER BY id`, compraID)
 	if err != nil {
 		return nil, fmt.Errorf("listar ítems de compra: %w", err)
 	}
@@ -59,10 +81,12 @@ func itemsDeCompra(ctx context.Context, q db.Ejecutor, compraID int64) ([]domini
 	var items []dominio.ItemCompra
 	for filas.Next() {
 		var it dominio.ItemCompra
+		var neto sql.NullInt64
 		if err := filas.Scan(&it.ProductoID, &it.Descripcion, &it.Cantidad,
-			&it.UnidadesPorPack, &it.CostoUnitario); err != nil {
+			&it.UnidadesPorPack, &it.CostoUnitario, &neto); err != nil {
 			return nil, fmt.Errorf("leer ítem de compra: %w", err)
 		}
+		it.CostoNetoUnitario = enteroNulo[dinero.Centavos](neto)
 		items = append(items, it)
 	}
 	return items, filas.Err()
@@ -153,9 +177,11 @@ func (*Repositorio) ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, prove
 func (*Repositorio) InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error) {
 	f := db.Fecha(c.CreatedAt)
 	r, err := q.ExecContext(ctx, `INSERT INTO compra (proveedor_id, usuario_id, fecha, numero_comprobante,
-		total_centavos, origen, archivo_path, pedido_id, clave_solicitud, created_at, pago_estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		total_centavos, origen, archivo_path, pedido_id, clave_solicitud, created_at, pago_estado,
+		iva_centavos, percepciones_centavos, descuento_centavos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.ProveedorID, c.UsuarioID, c.Fecha, texto(c.NumeroComprobante), c.TotalCentavos, c.Origen,
-		texto(c.ArchivoPath), entero(c.PedidoID), clave, f, estadoPagoCompra(c.Pago))
+		texto(c.ArchivoPath), entero(c.PedidoID), clave, f, estadoPagoCompra(c.Pago),
+		entero(c.IVACentavos), entero(c.PercepcionesCentavos), entero(c.DescuentoCentavos))
 	if err != nil {
 		if e := traducirUnico(err); errors.Is(e, dominio.ErrBoletaYaCargada) {
 			return 0, e
@@ -168,9 +194,9 @@ func (*Repositorio) InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio
 	}
 	for _, it := range c.Items {
 		if _, err := q.ExecContext(ctx, `INSERT INTO compra_item (compra_id, producto_id, descripcion,
-			cantidad_milesimas, unidades_por_pack, costo_unitario_centavos, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			id, it.ProductoID, it.Descripcion, it.Cantidad, it.UnidadesPorPack, it.CostoUnitario, f); err != nil {
+			cantidad_milesimas, unidades_por_pack, costo_unitario_centavos, costo_neto_unitario_centavos, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, it.ProductoID, it.Descripcion, it.Cantidad, it.UnidadesPorPack, it.CostoUnitario, entero(it.CostoNetoUnitario), f); err != nil {
 			return 0, fmt.Errorf("insertar ítem de compra: %w", err)
 		}
 	}

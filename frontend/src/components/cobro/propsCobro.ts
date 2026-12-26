@@ -1,5 +1,5 @@
 // Props del modal de cobro (T-DIS-01 Tanda 3): el tipo vive acá para que el script del componente quede corto.
-import type { AptitudCobro, CuentaCobro, PagoParcialCobro } from '../../lib/cobro'
+import type { AptitudCobro, CuentaCobro, MedioPago, PagoParcialCobro } from '../../lib/cobro'
 import type { ImpresionDefault, ImpresionModo } from '../../lib/clientesApi'
 import type { PedidoPoint, PedidoQR } from '../../lib/cobroQR'
 import type { ClienteVentaEnTicket, CuitFacturable, PedidoCobrar } from '../../lib/ticket'
@@ -33,6 +33,8 @@ export interface PropsModalCobro {
     asignarCliente?: string
     /** Tecla de «Con factura» (C): la nombra la línea «Sin factura · C» bajo el total. */
     facturarC?: string
+    /** Tecla de cada medio de pago. */
+    medios?: Record<MedioPago, string>
   }
   /** Flag mp_integracion_enabled (T-PC2-03). */
   qrIntegrado?: boolean
@@ -54,7 +56,19 @@ export interface PropsModalCobro {
   onCampoTextoChange?: (enTexto: boolean) => void
   onConfirmarCobro: (pedido: PedidoCobrar) => Promise<boolean>
   onCancelar: () => void
+  /** Se devolvieron las partes ya cobradas: la caja relee los avisos de esos cobros. */
+  onPartesDevueltas?: () => void
   onLimpiarError?: () => void
   /** Pide la aptitud de las cuentas y el tope al abrir (T-PC3-05); null si no se pudo (offline). */
   cargarAptitud?: () => Promise<AptitudCobro | null>
+  /** Artículos del ticket, para la franja «A cobrar». */
+  articulos?: number | null
+  /** «Hacer factura por esta venta» (lo mismo que la tecla C de la caja). */
+  onFacturar?: () => void
+  /** Medio con el que abrir (desde una espera terminada sin pago); null = Efectivo. */
+  medioInicial?: MedioPago | null
+  /** Cuenta de `medioInicial` (la de la transferencia que llegó, RF-80); null = la que se propone siempre. */
+  cuentaMedioInicial?: number | null
+  /** RF-86: desde cuándo debe el cliente del fiado (ISO). */
+  debeDesde?: string | null
 }

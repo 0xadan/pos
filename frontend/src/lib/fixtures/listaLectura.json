@@ -164,11 +164,7 @@
             "nombre": "Oreo doble 118 g"
           }
         ],
-        "propuesta": {
-          "unidades_por_pack": 12,
-          "precio_costo_centavos": 936000,
-          "costo_unitario_centavos": 78000
-        },
+        "propuesta": null,
         "revision": null,
         "mejor_otra_cotizacion": null
       },
@@ -264,11 +260,7 @@
         ],
         "producto": null,
         "candidatos": [],
-        "propuesta": {
-          "unidades_por_pack": 12,
-          "precio_costo_centavos": 2280000,
-          "costo_unitario_centavos": 190000
-        },
+        "propuesta": null,
         "revision": null,
         "mejor_otra_cotizacion": null
       }

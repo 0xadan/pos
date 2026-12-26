@@ -6,11 +6,6 @@
 // Contrato que asumen estas pruebas (frontend/src/lib/whatsapp.ts):
 //
 //   export function normalizarTelefonoAR(telefono: string | null | undefined): string | null
-//   export function urlWhatsAppSaldo(
-//     telefono: string | null | undefined,
-//     nombre: string,
-//     saldoCentavos: number,
-//   ): string | null
 //   export function urlWhatsAppPago(
 //     telefono: string | null | undefined,
 //     nombre: string,
@@ -18,7 +13,7 @@
 //     saldoActualCentavos: number,
 //   ): string | null
 import { describe, expect, it } from 'vitest'
-import { normalizarTelefonoAR, urlWhatsAppFactura, urlWhatsAppPago, urlWhatsAppRecordatorio, urlWhatsAppSaldo } from './whatsapp'
+import { normalizarTelefonoAR, urlWhatsAppFactura, urlWhatsAppPago, urlWhatsAppRecordatorio } from './whatsapp'
 
 // RF-44, RF-71, 1.5 [S9]: normalización de números locales/AR a prefijo 549.
 describe('whatsapp: normalizarTelefonoAR', () => {
@@ -44,17 +39,7 @@ describe('whatsapp: normalizarTelefonoAR', () => {
 })
 
 // RF-44, RF-71, 1.5 [S9], RNF-12: armado de enlaces https://wa.me/... sin float.
-describe('whatsapp: urlWhatsAppSaldo y urlWhatsAppPago', () => {
-  it('construye URL wa.me de recordatorio de saldo con texto URL-encoded', () => {
-    const url = urlWhatsAppSaldo('(011) 15-5555-1234', 'Juan Pérez', 1_500_000)
-    expect(url).not.toBeNull()
-    const parsed = new URL(url!)
-    expect(parsed.origin).toBe('https://wa.me')
-    expect(parsed.pathname).toBe('/5491155551234')
-    const texto = parsed.searchParams.get('text')
-    expect(texto).toBe('Hola Juan Pérez, te recordamos tu saldo actual en cuenta corriente: $15.000.')
-  })
-
+describe('whatsapp: urlWhatsAppPago', () => {
   it('construye URL wa.me tras cobro Alt+W con monto pagado y nuevo saldo en centavos formateados', () => {
     const url = urlWhatsAppPago('11 5555-1234', 'Juan Pérez', 1_000_000, 500_050)
     expect(url).not.toBeNull()
@@ -66,9 +51,7 @@ describe('whatsapp: urlWhatsAppSaldo y urlWhatsAppPago', () => {
   })
 
   it('devuelve null sin teléfono válido o si el importe no es entero seguro', () => {
-    expect(urlWhatsAppSaldo(null, 'Juan Pérez', 1_500_000)).toBeNull()
     expect(urlWhatsAppPago('', 'Juan Pérez', 1_000_000, 500_000)).toBeNull()
-    expect(() => urlWhatsAppSaldo('11 5555-1234', 'Juan', 100.5)).toThrow()
     expect(() => urlWhatsAppPago('11 5555-1234', 'Juan', 100.5, 0)).toThrow()
   })
 })
@@ -88,7 +71,7 @@ describe('whatsapp: urlWhatsAppFactura', () => {
   const DATOS = {
     tipo: 'Factura C', puntoVenta: 2, numero: 123, fechaCbte: '2026-12-05', montoCentavos: 495_000,
     cae: '70123456789012', caeVto: '2026-12-15', razonSocial: 'Pérez Juan Carlos',
-    urlQr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+    urlQr: 'https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
   }
 
   it('importe cero o negativo no arma enlace (revisión ronda 1)', () => {
@@ -104,7 +87,7 @@ describe('whatsapp: urlWhatsAppFactura', () => {
     expect(parsed.pathname).toBe('/5491155551234')
     expect(parsed.searchParams.get('text')).toBe(
       'Hola, te enviamos tu Factura C 00002-00000123 del 05/12/2026 por $4.950 de Pérez Juan Carlos. ' +
-        'CAE 70123456789012 (vence 15/12/2026). Verificala acá: https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+        'CAE 70123456789012 (vence 15/12/2026). Verificala acá: https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
     )
   })
 
@@ -127,21 +110,17 @@ describe('whatsapp: urlWhatsAppFactura', () => {
 // CP-63, RF-86, HU-07 @PC-4 (T-PC4-07): recordatorio de saldo con vencido.
 describe('whatsapp: urlWhatsAppRecordatorio (CP-63)', () => {
   const TEL = '11 4444-2020'
-  it('con vencido > 0 agrega «Tu cuenta tiene $3.000 vencidos.»', () => {
-    const texto =
-      'Hola Juan Pérez, te recordamos tu saldo actual en cuenta corriente: $6.000. Tu cuenta tiene $3.000 vencidos.'
-    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, 300_000)).toBe(
-      `https://wa.me/5491144442020?text=${encodeURIComponent(texto)}`,
+  const url = (texto: string) => `https://wa.me/5491144442020?text=${encodeURIComponent(texto)}`
+  it('con vencido > 0 dice el saldo, lo vencido y desde cuándo', () => {
+    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, 300_000, { comercio: 'El Molino', desde: '10/10' })).toBe(
+      url(
+        'Hola Juan, te escribimos de El Molino.\nTu cuenta tiene un saldo de $6.000, y $3.000 están vencidos.\nLo más viejo es del 10/10.\nCuando puedas, pasá a ponerte al día. ¡Gracias!',
+      ),
     )
   })
-  it('con vencido 0 o null da lo mismo que urlWhatsAppSaldo', () => {
-    const base = urlWhatsAppSaldo(TEL, 'Juan Pérez', 600_000)
-    expect(base).not.toBeNull()
-    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, 0)).toBe(base)
-    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, null)).toBe(base)
-  })
-  it('con vencido negativo da el texto de saldo', () => {
-    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, -1)).toBe(urlWhatsAppSaldo(TEL, 'Juan Pérez', 600_000))
+  it('con vencido 0, null o negativo da solo el saldo', () => {
+    const base = url('Hola Juan, te escribimos por tu cuenta.\nTu cuenta tiene un saldo de $6.000.\nCuando puedas, pasá a ponerte al día. ¡Gracias!')
+    for (const v of [0, null, -1]) expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, v, { desde: '10/10' })).toBe(base)
   })
   it('sin teléfono da null', () => {
     expect(urlWhatsAppRecordatorio(null, 'Juan Pérez', 600_000, 300_000)).toBeNull()

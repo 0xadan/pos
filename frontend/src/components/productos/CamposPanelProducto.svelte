@@ -1,27 +1,29 @@
 <script lang="ts">
-  // Campos de la ficha de producto en el panel de la derecha (lienzo 00f4, ProdFichaPanel; RF-12, RF-16, RF-36, RF-40,
-  // RF-93). Lienzo 64be: en el alta van primero «Qué producto es», luego el precio y al final lo opcional; en la ficha, «Avisar con» (stock mínimo) junto al stock y «Vendiste… última compra» junto a «Datos del producto». Mismos datos y mismas reglas que CamposFichaProducto, pero en 570 px: precio de venta y grupo de precio,
-  // «Calcular desde el costo» en un renglón (solo el Dueño, RN-21), y «Datos del producto» en renglones de grilla:
-  // Nombre | Marca | Contenido, Códigos | Tipo, Categoría | Proveedor, Stock | Nota de vencimiento | Referencia. Todo a la vista,
-  // sin plegables. El Cajero (RN-21) ve todo de solo lectura, sin costo ni margen; la nota la edita igual (RF-36).
-  // Alta: «Código de barras» (con la consulta del EAN) en lugar de los códigos y sin stock ni nota.
+  // Cuerpo de la ficha de producto (lienzo «desde cero», P-Productos, P-Producto-nuevo y P-Vista-del-cajero; RF-12,
+  // RF-16, RF-36, RF-40, RF-93): tres columnas con todo a la vista, sin plegables. Datos, códigos, stock y vencimiento;
+  // precio, historial y grupo; foto, ventas y compras (o, en el alta, cómo sale la etiqueta) y la baja. El Cajero (RN-21)
+  // ve todo de solo lectura, sin costo, margen, historial ni ventas; la nota la edita igual (RF-36).
   import type { Snippet } from 'svelte'
-  import { PENDIENTE } from '../../lib/pendientesProductos'
   import type { EleccionGrupoAlta } from '../../lib/grupoPrecio'
   import type { ClienteGruposPrecio, ProductoDeGrupo } from '../../lib/gruposPrecioApi'
-  import { centavosDeCampo, type CamposProducto } from '../../lib/formProducto'
-  import type { Categoria, ClienteProductos, Producto, TipoProducto } from '../../lib/productosApi'
+  import { formatearPantalla } from '../../lib/dinero'
+  import { centavosDeCampo, contenidoDeCampo, type CamposProducto } from '../../lib/formProducto'
+  import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
   import type { VistaFilaStock } from '../../lib/stockFicha'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import Desplegable from '../gestion/Desplegable.svelte'
-  import Segmentado from '../marco/Segmentado.svelte'
+  import { partirStock } from '../../lib/fichaProductoVista'
+  import { hrefGestion } from '../../lib/gestion'
+  import BloqueFicha from '../base/BloqueFicha.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Casilla from '../base/Casilla.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
   import BloquePrecioProducto from './BloquePrecioProducto.svelte'
   import CampoConUnidad from './CampoConUnidad.svelte'
   import CodigosProducto from './CodigosProducto.svelte'
-  import GraficoPrecio from './GraficoPrecio.svelte'
+  import FichaVentas from './FichaVentas.svelte'
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
-  import IconoAviso from './IconoAviso.svelte'
+  import HistorialPrecio from './HistorialPrecio.svelte'
   import NotaVencimiento from './NotaVencimiento.svelte'
 
   interface Props {
@@ -32,13 +34,11 @@
     producto: Producto | null
     categorias: Categoria[]
     proveedores: Proveedor[]
-    /** Nombre del rubro de la categoría elegida («» si no hay). */
-    rubro: string
     productosApi: ClienteProductos
     gruposApi: ClienteGruposPrecio
-    tipos: readonly { id: TipoProducto; nombre: string }[]
     verCosto: boolean
     soloLectura: boolean
+    esDueno: boolean
     guardando: boolean
     errorContenido: string | null
     hayEstadoEAN: boolean
@@ -46,26 +46,29 @@
     consultarEAN: () => void
     grupoAlta: EleccionGrupoAlta | null
     alElegirGrupoAlta: (e: EleccionGrupoAlta | null) => void
-    alCambiarGrupo: () => void
-    alErrorGrupo: (m: string) => void
     hermanos: ProductoDeGrupo[] | null
     alGuardarNota: (p: Producto) => void
     alBorrarErrorContenido: () => void
     /** Stock de la ficha (RF-19): lo que se ve y el «Ajustar» (lo decide lib/stockFicha). */
     vistaStock: VistaFilaStock
-    controla: boolean
-    onControla: (v: boolean) => void
+    onControlStock: () => void
     onAjustar: () => void
-    /** Alta: stock con el que arranca (lienzo ProdAltaVacia); el backend todavía no lo guarda (docs/tareas/BACKEND-PENDIENTE.md). */
-    stockInicial?: string
-    /** Alta: nota de vencimiento que se guarda al crear el producto. */
-    notaInicial?: string
-    /** Sube después de guardar: el gráfico de «Precio en el tiempo» se vuelve a leer. */
+    /** Alta: el control de stock está prendido y la categoría elegida lo controla. */
+    altaConStock: boolean
+    /** Alta: stock con el que arranca. */
+    stockInicial: string
+    notaInicial: string
+    /** «Avisar cuando queden» (stock mínimo en unidades o kg enteros). */
+    stockMinimo: string
+    /** Alta: imprimir la etiqueta al guardar. */
+    imprimirEtiqueta: boolean
+    /** Sube después de guardar: historial y ventas se vuelven a leer. */
     versionHistorial?: number
-    /** «Vendiste 42 este mes · última compra 12/12» junto a «Datos del producto» (64be); vacío = no se muestra. */
-    textoVentas?: string
-    /** «Avisar con» (64be): stock mínimo en unidades; el backend todavía no lo guarda (BACKEND-PENDIENTE.md). */
-    stockMinimo?: string
+    /** «Cambió hace 7 días». */
+    notaPrecio: string
+    /** La tarjeta «Foto». */
+    foto: Snippet
+    onBaja: () => void
     campoCodigo?: HTMLInputElement
     campoNombre?: HTMLInputElement
     bloque?: ReturnType<typeof BloquePrecioProducto>
@@ -82,9 +85,9 @@
     proveedores,
     productosApi,
     gruposApi,
-    tipos,
     verCosto,
     soloLectura,
+    esDueno,
     guardando,
     errorContenido,
     hayEstadoEAN,
@@ -92,19 +95,20 @@
     consultarEAN,
     grupoAlta,
     alElegirGrupoAlta,
-    alCambiarGrupo,
-    alErrorGrupo,
     alGuardarNota,
     alBorrarErrorContenido,
     vistaStock,
-    controla,
-    onControla,
+    onControlStock,
     onAjustar,
-    versionHistorial = 0,
-    textoVentas = '',
-    stockMinimo = $bindable(''),
+    altaConStock,
     stockInicial = $bindable(''),
     notaInicial = $bindable(''),
+    stockMinimo = $bindable(''),
+    imprimirEtiqueta = $bindable(false),
+    versionHistorial = 0,
+    notaPrecio,
+    foto,
+    onBaja,
     campoCodigo = $bindable(),
     campoNombre = $bindable(),
     bloque = $bindable(),
@@ -114,245 +118,243 @@
   }: Props = $props()
 
   const alta = $derived(id === null)
-  /** «Avisar con» (stock mínimo): lo ve y lo cambia el Dueño en la ficha de un producto guardado. */
-  const avisarCon = $derived(PENDIENTE.avisarCon && !alta && vistaStock.ajustar)
   const normal = $derived(campos.tipo === 'NORMAL')
+  const pesable = $derived(campos.tipo === 'PESABLE')
   const grupoGuardado = $derived(producto?.grupoPrecio ?? null)
   const fijo = $derived(alta && grupoAlta !== null && grupoAlta.id !== null && grupoAlta.precioCentavos !== null)
   const precioActual = $derived({
     precioCentavos: alta ? centavosDeCampo(campos.precio) : (producto?.precioVentaCentavos ?? null),
     costoCentavos: alta ? centavosDeCampo(campos.costo) : (producto?.costoCentavos ?? null),
   })
+  const stock = $derived(producto?.stockMilesimas == null ? null : partirStock(producto.stockMilesimas, producto.tipo === 'PESABLE'))
+  /** «Movimientos» (RF-19, propuesta 0133): solo el Dueño y si el producto controla stock. */
+  const verMovimientos = $derived(esDueno && vistaStock.visible && vistaStock.stock !== null)
+  const precioEtiqueta = $derived(centavosDeCampo(pesable ? campos.precioKg : campos.precio))
+  const unidadStock = $derived(pesable ? 'kg' : 'u.')
+  /** «$5.837 por kilo» de la muestra de la etiqueta (RF-16): solo se dibuja; mitad lejos de cero, en enteros. */
+  const porUnidad = $derived.by(() => {
+    const n = contenidoDeCampo(campos.contenido)
+    if (pesable || precioEtiqueta === null || n === null || !Number.isSafeInteger(n) || n <= 0) return null
+    const c = (BigInt(precioEtiqueta) * 2000n + BigInt(n)) / (BigInt(n) * 2n)
+    return `${formatearPantalla(Number(c))} por ${campos.unidadContenido === 'ML' ? 'litro' : 'kilo'}`
+  })
+  const barras = $derived.by(() => {
+    let x = 0
+    const lista: { x: number; w: number }[] = []
+    for (const d of codigo.trim()) {
+      const n = d.charCodeAt(0)
+      for (const [barra, hueco] of [[1 + (n % 3), 1], [1 + ((n >> 2) % 2), 1 + (n % 2)]]) {
+        lista.push({ x, w: barra })
+        x += barra + hueco
+      }
+    }
+    return { lista, ancho: Math.max(1, x) }
+  })
+  const HOY = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())
 </script>
 
-{#snippet filaGrupo()}
-  <GrupoFichaProducto
-    bind:this={grupoFicha}
-    {gruposApi}
-    productoId={id}
-    grupo={grupoGuardado}
-    puedeCambiar={!soloLectura}
-    producto={precioActual}
-    eleccion={grupoAlta}
-    alElegirAlta={alElegirGrupoAlta}
-    alCambiar={alCambiarGrupo}
-    alError={alErrorGrupo}
-    ocupado={guardando}
-    panel
-  />
+{#snippet grupoDePrecio()}
+      {#if normal}
+        <GrupoFichaProducto
+          bind:this={grupoFicha}
+          {gruposApi}
+          productoId={id}
+          grupo={grupoGuardado}
+          puedeCambiar={!soloLectura}
+          producto={precioActual}
+          eleccion={grupoAlta}
+          alElegirAlta={alElegirGrupoAlta}
+          ocupado={guardando}
+        />
+      {/if}
 {/snippet}
 
-{#snippet avisoGrupo()}
-  {#if grupoGuardado !== null && verCosto}
-    <div class="flex items-center gap-[0.5em] rounded-[0.625em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.25em] text-aviso-texto" role="status" data-testid="aviso-grupo">
-      <IconoAviso clase="size-[1.125em] flex-none" />
-      <div class="min-w-0 flex-1">
-        <p class="m-0 truncate text-[0.875em] leading-[1.4286]"><b>Este precio es del grupo {grupoGuardado.nombre}:</b> cambiarlo cambia los {grupoGuardado.cantidadProductos} productos.</p>
-      </div>
-    </div>
-  {/if}
-{/snippet}
+<!-- Cajero (P-Vista-del-cajero): los campos se ven como los de siempre, sin el gris de apagado. -->
+<div class="@container min-h-0 flex-1 overflow-y-auto text-texto {soloLectura && !alta ? '[&_input:disabled]:text-tinta [&_select:disabled]:bg-superficie! [&_select:disabled]:text-tinta [&_span:has(>input:disabled)]:bg-superficie [&_input:disabled]:bg-superficie!' : ''}">
+  <div class="grid min-h-full grid-cols-1 items-stretch gap-3.5 px-3.5 py-3 @[34rem]:grid-cols-2 @[46rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,.9fr)]">
+    <!-- Datos, códigos, stock y vencimiento -->
+    <div class="flex min-w-0 flex-col gap-3.5" data-testid={alta ? 'alta-producto' : undefined}>
+      <fieldset disabled={soloLectura && !alta} class="contents">
+        <BloqueFicha titulo="Datos">
+          {#if alta && hayEstadoEAN}<div class="flex flex-col gap-2">{@render estadoEAN()}</div>{/if}
+          <Campo rotulo="Nombre" id="prod-nombre" bind:elemento={campoNombre} bind:value={campos.nombre} maxlength={100} disabled={soloLectura && !alta} />
+          <div class="grid grid-cols-2 gap-2.5">
+            <Campo rotulo="Marca" id="prod-marca" bind:value={campos.marca} maxlength={60} disabled={soloLectura && !alta} />
+            {#if normal}
+              <!-- RF-16: contenido neto para el precio por kg o litro del cartel. -->
+              <Campo rotulo="Contenido neto" id="prod-contenido" error={errorContenido}>
+                {#snippet children({ id: idCampo, describe })}
+                  <input
+                    id={idCampo}
+                    bind:value={campos.contenido}
+                    oninput={alBorrarErrorContenido}
+                    class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-texto font-medium outline-none"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    maxlength="9"
+                    disabled={soloLectura && !alta}
+                    aria-invalid={errorContenido ? 'true' : undefined}
+                    aria-describedby={describe}
+                  />
+                  <select id="prod-contenido-unidad" aria-label="Unidad del contenido neto" bind:value={campos.unidadContenido} class="shrink-0 cursor-pointer appearance-none border-0 bg-transparent p-0 text-detalle text-tinta-suave" disabled={soloLectura && !alta}>
+                    <option value="G">g</option>
+                    <option value="ML">ml</option>
+                  </select>
+                {/snippet}
+              </Campo>
+            {:else if pesable}
+              <Campo rotulo="PLU (100 a 399)" id="prod-plu" bind:value={campos.plu} inputmode="numeric" maxlength={3} disabled={soloLectura && !alta} />
+            {/if}
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <ListaElegir rotulo="Categoría" id="prod-categoria" value={campos.categoriaId ?? 0} onchange={(v) => (campos.categoriaId = v === 0 ? null : v)} disabled={soloLectura && !alta}>
+              <option value={0}>Elegí una</option>
+              {#each categorias as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}
+            </ListaElegir>
+            <ListaElegir rotulo="Proveedor" id="prod-proveedor" value={campos.proveedorId ?? 0} onchange={(v) => (campos.proveedorId = v === 0 ? null : v)} disabled={soloLectura && !alta}>
+              <option value={0}>Sin proveedor</option>
+              {#each proveedores as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
+            </ListaElegir>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <ListaElegir
+              rotulo="Se vende"
+              value={campos.tipo}
+              onchange={(t) => (campos.tipo = t)}
+              data-testid="tipo-producto"
+              disabled={soloLectura && !alta}
+              opciones={[{ id: 'NORMAL', nombre: 'Por unidad' }, { id: 'PESABLE', nombre: 'Por peso (kg)' }, { id: 'PRECIO_LIBRE', nombre: 'Precio libre' }]}
+            />
+            <Campo rotulo="Referencia" id="prod-referencia" bind:value={campos.referencia} inputmode="numeric" maxlength={20} disabled={soloLectura && !alta} />
+          </div>
+        </BloqueFicha>
+      </fieldset>
 
-{#snippet graficoPrecio()}
-  <!-- «Precio en el tiempo» en chico, a la derecha de «Costo final … Ganás …» (solo el Dueño, en un producto guardado). -->
-  {#if id !== null}<GraficoPrecio productoId={id} {productosApi} version={versionHistorial} />{/if}
-{/snippet}
+      <BloqueFicha titulo="Códigos de barras">
+        <CodigosProducto
+          bind:this={codigos}
+          bind:principal={codigo}
+          bind:campoPrincipal={campoCodigo}
+          productoId={id}
+          {productosApi}
+          {soloLectura}
+          alEnter={alta ? consultarEAN : undefined}
+        />
+      </BloqueFicha>
 
-{#snippet campoTipo()}
-  <div class="flex min-w-0 flex-col {soloLectura ? '[&_button:disabled]:!opacity-100' : ''}">
-    <span class="etiqueta-campo">Tipo</span>
-    <Segmentado ficha chico opciones={tipos} elegido={campos.tipo} etiqueta="Tipo de producto" testid="tipo-producto" onElegir={(t) => (campos.tipo = t)} />
-  </div>
-{/snippet}
-
-{#snippet precioYGrupo()}
-  {#if campos.tipo === 'PRECIO_LIBRE'}
-    <!-- Sin lienzo: imita el bloque de precio (código genérico y margen estimado; el margen es del Dueño). -->
-    <section class="flex flex-col gap-[0.625em]" data-testid="bloque-precio-libre" aria-label="Precio libre">
-      <div class="grid grid-cols-[12.5em_12.5em] gap-[0.75em]">
-        <CampoGestion etiqueta="Código genérico (01 a 09)" para="prod-generico">
-          <input id="prod-generico" bind:value={campos.codigoGenerico} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="2" />
-        </CampoGestion>
-        {#if !soloLectura}
-          <CampoGestion etiqueta="Margen estimado (%)" para="prod-margen">
-            <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" chico />
-          </CampoGestion>
-        {/if}
-      </div>
-    </section>
-  {:else}
-    <BloquePrecioProducto
-      bind:this={bloque}
-      bind:campos
-      panel
-      {categorias}
-      {productosApi}
-      {verCosto}
-      existente={!alta}
-      {fijo}
-      {soloLectura}
-      aviso={normal ? avisoGrupo : undefined}
-      pie={!alta && verCosto && id !== null ? graficoPrecio : undefined}
-    />
-  {/if}
-  {#if soloLectura}
-    <p class="m-0 flex items-center gap-[0.5em] text-[0.9375em] text-tinta-2">
-      <svg class="size-[1.125em] flex-none" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-      Solo el Dueño cambia precios y costos.
-    </p>
-  {/if}
-{/snippet}
-
-{#snippet filaNombre()}
-  <div class="grid grid-cols-[minmax(0,1fr)_12em_9em] gap-[0.625em]">
-    <CampoGestion etiqueta="Nombre" para="prod-nombre">
-      <input id="prod-nombre" bind:this={campoNombre} bind:value={campos.nombre} class="campo-gestion" type="text" autocomplete="off" maxlength="100" />
-    </CampoGestion>
-    <CampoGestion etiqueta="Marca" para="prod-marca">
-      <input id="prod-marca" bind:value={campos.marca} class="campo-gestion" type="text" autocomplete="off" maxlength="60" />
-    </CampoGestion>
-    {#if normal}
-      <!-- RF-16: contenido neto para el precio por kg/l del cartel; unidad en desplegable (g por defecto). -->
-      <CampoGestion etiqueta="Contenido" para="prod-contenido" error={errorContenido ?? undefined}>
-        <!-- Un solo campo (lienzo 00f4): el número y, pegada, la unidad (g o ml). -->
-        <div class="campo-gestion buscador-gestion flex items-center !px-[0.5em] {errorContenido ? 'buscador-invalido' : ''}">
-          <input
-            id="prod-contenido"
-            aria-label="Contenido neto"
-            bind:value={campos.contenido}
-            oninput={alBorrarErrorContenido}
-            class="sin-aro num min-w-0 flex-1 border-0 bg-transparent p-0 text-right outline-none"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            maxlength="9"
-            placeholder="0"
-            aria-invalid={errorContenido ? 'true' : undefined}
-            aria-describedby={errorContenido ? 'prod-contenido-error' : undefined}
-          />
-          <select id="prod-contenido-unidad" aria-label="Unidad del contenido neto" bind:value={campos.unidadContenido} class="sin-aro ml-[0.375em] h-full w-[3.25em] flex-none cursor-pointer border-0 border-l border-superficie-2 bg-transparent p-0 pl-[0.375em] font-bold text-tinta-2 outline-none">
-            <option value="G">g</option>
-            <option value="ML">ml</option>
-          </select>
-        </div>
-      </CampoGestion>
-    {:else if campos.tipo === 'PESABLE'}
-      <CampoGestion etiqueta="PLU (100 a 399)" para="prod-plu">
-        <input id="prod-plu" bind:value={campos.plu} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
-      </CampoGestion>
-    {:else}
-      <div></div>
-    {/if}
-  </div>
-{/snippet}
-
-{#snippet filaCodigoTipo()}
-  <CodigosProducto
-    bind:this={codigos}
-    bind:principal={codigo}
-    bind:campoPrincipal={campoCodigo}
-    productoId={id}
-    {productosApi}
-    {soloLectura}
-    alEnter={alta ? consultarEAN : undefined}
-    tipo={campoTipo}
-    debajoPrincipal={alta && hayEstadoEAN ? estadoEAN : undefined}
-  />
-{/snippet}
-
-{#snippet filaCategoria()}
-  <!-- Categoría | Grupo de precio | Proveedor (el grupo solo en los productos por unidad, RF-93). -->
-  <div class="grid {normal ? 'grid-cols-3' : 'grid-cols-2'} items-start gap-[0.625em]">
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="prod-categoria">Categoría</label>
-      <Desplegable id="prod-categoria" alto={44} valor={campos.categoriaId === null ? '' : String(campos.categoriaId)} onchange={(v) => (campos.categoriaId = v === '' ? null : Number(v))}>
-        <option value="">Elegí una</option>
-        {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
-      </Desplegable>
-    </div>
-    {#if normal}{@render filaGrupo()}{/if}
-    <CampoGestion etiqueta="Proveedor" para="prod-proveedor">
-      <Desplegable id="prod-proveedor" alto={44} valor={campos.proveedorId === null ? '' : String(campos.proveedorId)} onchange={(v) => (campos.proveedorId = v === '' ? null : Number(v))}>
-        <option value="">Sin proveedor</option>
-        {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
-      </Desplegable>
-    </CampoGestion>
-  </div>
-{/snippet}
-
-{#snippet filaStockNota()}
-  <!-- RF-36: la nota la edita también el Cajero (sin PIN), por eso va fuera del fieldset de solo lectura. -->
-  <div class="grid items-start gap-[0.625em] {alta ? (PENDIENTE.stockInicial ? 'grid-cols-[9.375em_minmax(0,1fr)_8em]' : 'grid-cols-[minmax(0,1fr)_8em]') : avisarCon ? 'grid-cols-[11.875em_5em_minmax(0,1fr)_8em]' : vistaStock.visible ? 'grid-cols-[11.875em_minmax(0,1fr)_8em]' : 'grid-cols-[minmax(0,1fr)_8em]'}">
-    {#if alta && PENDIENTE.stockInicial}
-      <CampoGestion etiqueta="Stock inicial" para="prod-stock-inicial">
-        <input id="prod-stock-inicial" bind:value={stockInicial} class="campo-gestion num" type="text" inputmode="decimal" autocomplete="off" placeholder="0" />
-      </CampoGestion>
-    {:else if !alta && vistaStock.visible}
-      <div class="flex min-w-0 flex-col" data-testid="fila-stock">
-        <span class="etiqueta-campo">Stock</span>
-        <div class="flex h-[2.75em] items-center gap-[0.5em] rounded-[0.625em] border border-superficie-2 bg-suave pr-[0.375em] pl-[0.75em]">
-          {#if vistaStock.stock !== null}
-            <b class="num flex-1 text-[1.0625em] whitespace-nowrap" data-testid="stock-valor">{vistaStock.stock}</b>
-          {:else}
-            <span class="flex-1"></span>
+      <BloqueFicha titulo="Stock y vencimiento">
+        {#snippet acciones()}
+          {#if !alta && (vistaStock.casilla || (soloLectura && vistaStock.visible))}
+            <Boton tamano="renglon" class="text-detalle" data-testid="stock-cambiar" disabled={soloLectura} onclick={onControlStock}>{producto?.controlaStockEfectivo ? 'Se controla el stock' : 'No se controla el stock'} · Cambiar</Boton>
           {/if}
+        {/snippet}
+        {#if alta}
+          <div class="grid gap-2.5 {altaConStock ? 'grid-cols-[minmax(0,.9fr)_minmax(0,.9fr)_minmax(0,1.4fr)]' : 'grid-cols-1'}">
+            {#if altaConStock}
+              <Campo rotulo="Stock inicial" id="prod-stock-inicial" unidad={unidadStock} bind:value={stockInicial} inputmode="decimal" />
+              <Campo rotulo="Avisar cuando queden" id="prod-stock-minimo" unidad={unidadStock} bind:value={stockMinimo} inputmode="numeric" maxlength={6} data-testid="stock-minimo" />
+            {/if}
+            <Campo rotulo="Nota de vencimiento" id="prod-nota-alta" bind:value={notaInicial} maxlength={120} />
+          </div>
+          {#if altaConStock}<p class="m-0 text-detalle text-tinta-suave">La categoría controla el stock. Para guardar el stock inicial hay que estar como Dueño.</p>{/if}
+        {:else}
+          <div class="grid items-end gap-2.5 {!vistaStock.visible ? 'grid-cols-1' : verMovimientos ? 'grid-cols-[minmax(0,1fr)_auto_auto] max-[1439px]:gap-x-1.5 max-[1439px]:[&_.boton-stock]:px-2 [&>:last-child]:col-span-3 max-[1279px]:grid-cols-2 max-[1279px]:[&>:last-child]:col-span-2' : 'grid-cols-[6.875rem_auto_minmax(0,1fr)] max-[1439px]:grid-cols-[minmax(0,1fr)_auto] max-[1439px]:[&>:last-child]:col-span-2'}">
+            {#if vistaStock.visible}
+              <div class="contents" data-testid="fila-stock">
+                <!-- Angosta y con «Movimientos»: el número en su renglón, para que «18,200» se lea entero. -->
+                <div class="flex min-w-0 flex-col gap-0.75 {verMovimientos ? 'max-[1279px]:col-span-2' : ''}">
+                  <span class="text-minimo font-semibold text-tinta-suave">Stock</span>
+                  <span class="flex h-8.5 items-center justify-between gap-1 rounded-control border border-borde-control bg-superficie px-2.5 font-medium">
+                    <span class="truncate" data-testid="stock-valor">{vistaStock.stock !== null && stock !== null ? stock.valor : '—'}</span>
+                    <span class="text-detalle text-tinta-suave">{stock?.unidad ?? ''}</span>
+                  </span>
+                </div>
+                {#if vistaStock.ajustar || soloLectura}<Boton class="boton-stock" data-testid="stock-ajustar" disabled={soloLectura} onclick={onAjustar}>Ajustar</Boton>{:else}<span></span>{/if}
+                {#if verMovimientos && id !== null}<Boton href={hrefGestion('productos', id, 'movimientos')} class="boton-stock" data-testid="stock-movimientos">Movimientos</Boton>{/if}
+              </div>
+            {/if}
+            {#if id !== null && producto !== null}
+              <NotaVencimiento bind:this={nota} panel conBoton={false} guardaConEnter={soloLectura} productoId={id} nota={producto.notaVencimiento} {productosApi} alGuardar={alGuardarNota} />
+            {/if}
+          </div>
           {#if vistaStock.ajustar}
-            <button type="button" class="boton-fila !h-[2.75em] !px-[0.625em]" data-testid="stock-ajustar" onclick={onAjustar}>Ajustar</button>
+            <div class="grid grid-cols-[10rem_minmax(0,1fr)] items-end gap-2.5">
+              <Campo rotulo="Avisar cuando queden" id="prod-stock-minimo" unidad={unidadStock} bind:value={stockMinimo} inputmode="numeric" maxlength={6} data-testid="stock-minimo" />
+              <p class="m-0 text-detalle text-tinta-suave">{stockMinimo.trim() === '' ? 'Vacío: no avisa.' : `Con ${stockMinimo.trim()} o menos entra en Reposición, aunque no se haya vendido. Vacío: no avisa.`}</p>
+            </div>
           {/if}
-        </div>
-        {#if vistaStock.casilla}
-          <label class="mt-[0.25em] flex min-h-[1.5em] items-center gap-[0.5em] text-[0.8125em] leading-tight">
-            <input
-              type="checkbox"
-              class="casilla-marca m-0 size-[1.25em] flex-none cursor-pointer"
-              data-testid="stock-controlar"
-              checked={controla}
-              onchange={(ev) => onControla(ev.currentTarget.checked)}
-            />Controlar stock
-          </label>
-          {#if vistaStock.porCategoria}<span class="text-[0.75em] text-tinta-2" data-testid="stock-por-categoria">Lo controla la categoría.</span>{/if}
         {/if}
-      </div>
-    {/if}
-    {#if avisarCon}
-      <!-- Lienzo 64be: «Avisar con» = stock mínimo; te avisa en Reposición y en Hoy. El backend todavía no lo guarda. -->
-      <CampoGestion etiqueta="Avisar con" para="prod-stock-minimo">
-        <input id="prod-stock-minimo" bind:value={stockMinimo} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="6" title="Te avisa en Reposición cuando queden estas unidades o menos" data-testid="stock-minimo" />
-      </CampoGestion>
-    {/if}
-    {#if id !== null && producto !== null}
-      <NotaVencimiento bind:this={nota} panel conBoton={soloLectura} productoId={id} nota={producto.notaVencimiento} {productosApi} alGuardar={alGuardarNota} />
-    {:else}
-      <!-- Alta: la nota se guarda recién cuando el producto existe (la guarda la ficha después de crearlo). -->
-      <CampoGestion etiqueta="Nota de vencimiento" para="prod-nota-alta">
-        <input id="prod-nota-alta" bind:value={notaInicial} class="campo-gestion" type="text" autocomplete="off" maxlength="120" placeholder="Ej.: vence el 20/01" />
-      </CampoGestion>
-    {/if}
-    <fieldset disabled={soloLectura} class="contents">
-      <CampoGestion etiqueta="Referencia" para="prod-referencia">
-        <input id="prod-referencia" bind:value={campos.referencia} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="20" />
-      </CampoGestion>
-    </fieldset>
-  </div>
-{/snippet}
+      </BloqueFicha>
+    </div>
 
-<!-- Campos de 44 de alto (lienzo 00f4): `.campo-gestion` baja de 52 a 44 dentro del panel. -->
-<div class="flex min-h-0 flex-col gap-[0.5em] [&_.campo-gestion:not(.campo-precio)]:!h-[2.5882em] [&_.campo-gestion:disabled]:bg-suave [&_.campo-gestion:disabled]:text-tinta [&_.etiqueta-campo:not(.sin-margen)]:!mb-[0.25em] {soloLectura ? '[&_select+svg]:hidden' : ''}">
-  <!-- Mismo orden al crear y al editar (decisión del Dueño, 2026-12-20): qué producto es, el precio y lo opcional. -->
-  <fieldset disabled={soloLectura && !alta} class="contents">
-    <section aria-label="Qué producto es" class="flex flex-col gap-[0.5em]" data-testid={alta ? 'alta-producto' : undefined}>
-      {@render filaCodigoTipo()}
-      {@render filaNombre()}
-      {@render filaCategoria()}
-    </section>
-    <section aria-label="Precio" class="flex flex-col gap-[0.5em] border-t border-superficie-2 pt-[0.75em]">
-      {@render precioYGrupo()}
-    </section>
-  </fieldset>
-  <section aria-label="Opcional" class="flex flex-col gap-[0.5em] border-t border-superficie-2 pt-[0.75em]">
-    {@render filaStockNota()}
-    {#if !alta && textoVentas !== ''}
-      <span class="num truncate text-[0.8125em] leading-[1.3846] whitespace-nowrap text-tinta-2" data-testid="ventas-producto">{textoVentas}</span>
-    {/if}
-  </section>
+    <!-- Precio -->
+    <div class="flex min-w-0 flex-col gap-3.5">
+      <fieldset disabled={soloLectura && !alta} class="contents">
+        <BloqueFicha titulo="Precio">
+          {#if campos.tipo === 'PRECIO_LIBRE'}
+            <section class="grid grid-cols-2 gap-2.5" data-testid="bloque-precio-libre" aria-label="Precio libre">
+              <Campo rotulo="Código genérico (01 a 09)" id="prod-generico" bind:value={campos.codigoGenerico} inputmode="numeric" maxlength={2} />
+              {#if !soloLectura}
+                <div class="flex min-w-0 flex-col gap-0.75">
+                  <label class="text-minimo font-semibold text-tinta-suave" for="prod-margen">Margen estimado</label>
+                  <CampoConUnidad diseno="base" id="prod-margen" bind:valor={campos.margen} sufijo="%" />
+                </div>
+              {/if}
+            </section>
+          {:else}
+            <BloquePrecioProducto
+              bind:this={bloque}
+              bind:campos
+              nombre={campos.nombre}
+              {notaPrecio}
+              {categorias}
+              {productosApi}
+              {verCosto}
+              existente={!alta}
+              {fijo}
+              {soloLectura}
+              bajoPrecio={alta ? undefined : grupoDePrecio}
+            />
+          {/if}
+        </BloqueFicha>
+      </fieldset>
+      {#if alta}{@render grupoDePrecio()}{/if}
+      {#if !alta && id !== null && campos.tipo !== 'PRECIO_LIBRE'}
+        <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} nombre={campos.nombre} soloPrecio={!esDueno} />
+      {/if}
+    </div>
+
+    <!-- Foto, ventas y compras o la etiqueta, y la baja -->
+    <div class="flex min-w-0 flex-col gap-3.5">
+      <BloqueFicha titulo="Foto">{@render foto()}</BloqueFicha>
+      {#if alta}
+        <BloqueFicha titulo="Así sale la etiqueta">
+          <div class="flex justify-center rounded-control border border-linea bg-fondo p-3">
+            <div class="flex w-full max-w-60 flex-col border border-tinta bg-superficie px-3 py-2" data-testid="vista-etiqueta">
+              <b class="text-panel leading-tight">{campos.nombre.trim() === '' ? 'Nombre del producto' : campos.nombre}</b>
+              <b class="text-precio leading-tight font-black">{precioEtiqueta === null ? '$ —' : formatearPantalla(precioEtiqueta)}{pesable ? '/kg' : ''}</b>
+              {#if porUnidad !== null}<span class="text-minimo">{porUnidad}</span>{/if}
+              {#if codigo.trim() !== ''}
+                <!-- Solo dibuja la muestra: el código de barras real lo arma la impresora. -->
+                <svg class="mt-1 h-7 w-37" viewBox="0 0 {barras.ancho} 20" preserveAspectRatio="none" aria-hidden="true">
+                  {#each barras.lista as b, i (i)}<rect x={b.x} y="0" width={b.w} height="20" class="fill-tinta" />{/each}
+                </svg>
+              {/if}
+              <span class="text-minimo">{[codigo.trim(), HOY].filter((x) => x !== '').join(' · ')}</span>
+            </div>
+          </div>
+          <Casilla bind:checked={imprimirEtiqueta} texto="Imprimir la etiqueta al guardar" data-testid="imprimir-al-guardar" />
+        </BloqueFicha>
+      {:else if id !== null}
+        <FichaVentas productoId={id} {pesable} version={versionHistorial} cajero={!esDueno} />
+      {/if}
+      {#if !alta && !soloLectura && producto !== null}
+        <!-- Pegado al borde de abajo: con historial largo y pantalla baja la baja queda a la vista. -->
+        <div class="sticky bottom-0 mt-auto flex justify-end border-t border-linea bg-superficie pt-2.5">
+          <Boton variante="peligro" data-testid="ficha-baja" onclick={onBaja}>{producto.activo ? 'Dar de baja el producto' : 'Reactivar el producto'}</Boton>
+        </div>
+      {/if}
+    </div>
+  </div>
 </div>

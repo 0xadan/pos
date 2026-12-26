@@ -1,4 +1,5 @@
-// Cliente del ajuste manual de stock (RF-19, RN-05, T-PC6-04): POST /api/productos/{id}/stock/ajuste.
+// Cliente del stock de un producto (RF-19, RN-05). Movimientos (T-NUE-137): GET /api/productos/{id}/stock/movimientos, solo
+// Dueño. Ajuste manual (T-PC6-04): POST /api/productos/{id}/stock/ajuste.
 // Solo Dueño verificado, sin PIN. `clave_solicitud` (UUID) hace idempotente el pedido: repetirla devuelve el
 // primer resultado (200) y con otros datos da 409. Nunca reintenta solo. Respuesta con enteros estrictos.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, type Api } from './api'
@@ -23,8 +24,42 @@ export interface AjusteStock {
   repetido: boolean
 }
 
+export interface MovimientoStock {
+  id: number
+  fechaHora: string
+  /** VENTA, DEVOLUCION, COMPRA, COMPRA_ANULADA, MERMA, CONSUMO_INTERNO, AJUSTE o STOCK_INICIAL. */
+  tipo: string
+  /** Con signo: lo que entró o salió. */
+  deltaMilesimas: number
+  stockNuevoMilesimas: number
+  usuario: string
+  numeroTicket: number | null
+  /** Número de factura del proveedor; null si la compra se cargó sin él. */
+  compraNumero: string | null
+  proveedor: string | null
+  motivo: string | null
+}
+
+export interface FiltroMovimientos {
+  sinVentas: boolean
+  /** Los anteriores a este id («Ver más»). */
+  antesDeId?: number
+}
+
+export interface PaginaMovimientos {
+  nombre: string
+  pesable: boolean
+  /** El de la ficha; null si hoy no controla stock. */
+  stockMilesimas: number | null
+  /** Del más nuevo al más viejo. */
+  movimientos: MovimientoStock[]
+  /** null = no hay más. */
+  siguienteAntesDeId: number | null
+}
+
 export interface ClienteStock {
   ajustar(productoId: number, p: PedidoAjusteStock): Promise<AjusteStock>
+  movimientos(productoId: number, f: FiltroMovimientos): Promise<PaginaMovimientos>
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -48,9 +83,31 @@ function texto(v: unknown): string {
   return v
 }
 
-function mapear(v: unknown, repetido: boolean): AjusteStock {
+function objeto(v: unknown): Record<string, unknown> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  const o = v as Record<string, unknown>
+  return v as Record<string, unknown>
+}
+
+function mapearMovimiento(v: unknown): MovimientoStock {
+  const o = objeto(v)
+  const r: MovimientoStock = {
+    id: entero(o.id),
+    fechaHora: texto(o.fecha_hora),
+    tipo: texto(o.tipo),
+    deltaMilesimas: entero(o.delta_milesimas),
+    stockNuevoMilesimas: entero(o.stock_nuevo_milesimas),
+    usuario: texto(o.usuario),
+    numeroTicket: o.numero_ticket == null ? null : entero(o.numero_ticket),
+    compraNumero: textoONada(o.compra_numero),
+    proveedor: textoONada(o.proveedor),
+    motivo: textoONada(o.motivo),
+  }
+  if (r.stockNuevoMilesimas - entero(o.stock_anterior_milesimas) !== r.deltaMilesimas) throw invalido()
+  return r
+}
+
+function mapear(v: unknown, repetido: boolean): AjusteStock {
+  const o = objeto(v)
   const r: AjusteStock = {
     movimientoId: entero(o.movimiento_id),
     productoId: entero(o.producto_id),
@@ -63,6 +120,10 @@ function mapear(v: unknown, repetido: boolean): AjusteStock {
   }
   if (r.stockNuevoMilesimas - r.stockAnteriorMilesimas !== r.deltaMilesimas) throw invalido()
   return r
+}
+
+function textoONada(v: unknown): string | null {
+  return v == null || v === '' ? null : texto(v)
 }
 
 function exigirPedido(id: number, p: PedidoAjusteStock): void {
@@ -94,6 +155,20 @@ export function crearClienteStock(api: Api): ClienteStock {
         { alEstado: (e) => (estado = e) },
       )
       return mapear(r, estado === 200)
+    },
+    async movimientos(productoId, f) {
+      const q = new URLSearchParams()
+      if (f.sinVentas) q.set('sin_ventas', 'true')
+      if (f.antesDeId !== undefined) q.set('antes_de_id', String(f.antesDeId))
+      const o = objeto(await api.pedir<unknown>('GET', `/api/productos/${productoId}/stock/movimientos${q.size > 0 ? `?${q}` : ''}`))
+      if (!Array.isArray(o.movimientos)) throw invalido()
+      return {
+        nombre: texto(o.nombre),
+        pesable: o.tipo === 'PESABLE',
+        stockMilesimas: o.stock_milesimas == null ? null : entero(o.stock_milesimas),
+        movimientos: o.movimientos.map(mapearMovimiento),
+        siguienteAntesDeId: o.siguiente_antes_de_id == null ? null : entero(o.siguiente_antes_de_id),
+      }
     },
   }
 }

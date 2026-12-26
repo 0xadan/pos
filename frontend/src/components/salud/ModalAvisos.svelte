@@ -1,46 +1,142 @@
 <script lang="ts">
-  // Lista de avisos de salud (RF-75; T-PC4-04, diseño AvisosLista / AvisosListaZ, GUIA-ALMACEN 2.3 y 3.9): 640×460, sin
-  // pie, una fila por aviso, sin «Ver los» ni ✕. Se abre encima del modal que la llama (caja o previa del Z). La ✕ y Esc
-  // la cierran; Esc lo resuelve quien la monta (teclado/caja.ts). Modo MODAL: el lector se ignora.
+  // «Cómo está el sistema» (RF-75; lámina Z-Salud): los avisos de salud en dos grupos, cada uno con el botón que dice a
+  // dónde lleva. Se abre encima del modal que la llama (caja o previa del Z). La ✕, «Cerrar» y Esc la cierran; Esc lo
+  // resuelve quien la monta (teclado/caja.ts). Modo MODAL: el lector se ignora.
   import { onMount } from 'svelte'
   import { textoAviso } from '../../lib/agendaVista'
+  import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
+  import { crearClienteBackups } from '../../lib/backupsApi'
+  import { formatearPantalla } from '../../lib/dinero'
+  import { hrefSeccionConfiguracion } from '../../lib/gestion'
   import type { Aviso } from '../../lib/saludApi'
+  import { agruparAvisos, type AvisoPartido } from '../../lib/saludVista'
   import { operador } from '../../stores/operador.svelte'
   import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import { agruparAvisos } from '../../lib/saludVista'
+  import { api } from '../../stores/sesion.svelte'
+  import { ventanaPin } from '../../stores/ventanaPin.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     avisos: readonly Aviso[]
     onCerrar: () => void
     /** Nombre accesible de la ✕: «Cerrar» en la caja, «Volver al cierre» en la previa del Z. */
     ariaCerrar?: string
+    /** Encima del cierre: sin botones que saquen de la pantalla y lo dejen a medias. */
+    enCierre?: boolean
   }
-  const { avisos, onCerrar, ariaCerrar = 'Cerrar' }: Props = $props()
+  const { avisos, onCerrar, ariaCerrar = 'Cerrar', enCierre = false }: Props = $props()
 
   let dialogo: HTMLDivElement | undefined = $state()
-  // Los pagos a proveedores por vencer (RF-43) también van acá, solo para el Dueño (lienzo 00f4).
+  /** La prueba de restauración ya quedó registrada: ese aviso se saca. */
+  let probado = $state(false)
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
+  // Los pagos a proveedores por vencer (RF-43) también van acá, solo para el Dueño.
   const todos = $derived<Aviso[]>([
-    ...avisos,
-    ...(operador.estado.rol === 'DUENO'
+    ...avisos.filter((a) => !(probado && a.codigo === 'RESTAURACION_SIN_PROBAR')),
+    ...(esDueno
       ? pagosAvisos.avisos.map((a) => ({ codigo: `PAGO_${a.datos.pagoPendienteId}`, nivel: a.nivel, texto: textoAviso(a), datos: {} as Record<string, unknown> }))
       : []),
   ])
   const grupos = $derived(agruparAvisos(todos))
 
+  /** Días desde la última subida a Drive que salió bien; null si no se sabe. */
+  let diasSinSubir = $state<number | null>(null)
+  /** Cómo salió «Probar» la impresora. */
+  let prueba = $state<string | null>(null)
+
+  function ticketRechazado(v: unknown): string {
+    const f = (typeof v === 'object' && v !== null ? v : {}) as { numero_ticket?: unknown; monto_centavos?: unknown }
+    const venta = typeof f.numero_ticket === 'number' && f.numero_ticket > 0 ? `Venta ${f.numero_ticket.toLocaleString('es-AR')} · ` : ''
+    return Number.isSafeInteger(f.monto_centavos) ? `${venta}${formatearPantalla(f.monto_centavos as number)}` : ''
+  }
+
+  /** Título y renglón de cada aviso como la lámina Z-Salud; los que no dibuja quedan como vienen. */
+  function renglon(p: AvisoPartido): { titulo: string; detalle: string } {
+    const { codigo, datos, texto } = p.aviso
+    if (codigo === 'FACTURA_RECHAZADA') {
+      const n = typeof datos.cantidad === 'number' ? datos.cantidad : 1
+      const primera = Array.isArray(datos.facturas) ? ticketRechazado(datos.facturas[0]) : ''
+      return { titulo: n === 1 ? '1 factura rechazada por ARCA.' : `${n} facturas rechazadas por ARCA.`, detalle: primera ? `${primera}.` : '' }
+    }
+    if (codigo === 'IMPRESORA_SIN_RESPUESTA') return { titulo: texto, detalle: prueba ?? 'Revisá el cable y que esté prendida.' }
+    if (codigo === 'TOPE_ANUAL_ALTO') return { titulo: texto, detalle: 'Conviene cobrar con otra cuenta.' }
+    if (codigo === 'BACKUP_NO_SUBIDO') {
+      const n = diasSinSubir
+      return { titulo: n !== null && n >= 2 ? `Hace ${n} días que no se sube la copia a Google Drive.` : texto, detalle: '' }
+    }
+    if (codigo === 'CERTIFICADO_POR_VENCER') return { titulo: texto, detalle: '' }
+    if (codigo === 'DISCO_CASI_LLENO') {
+      const libre = /\(([^)]*?)\s+libre\)/.exec(texto)?.[1]
+      return { titulo: libre ? `El disco está casi lleno: queda el ${libre}.` : 'El disco está casi lleno.', detalle: 'Avisá a quien te instaló el sistema.' }
+    }
+    return p
+  }
+
+  async function probarImpresora(): Promise<void> {
+    prueba = null
+    try {
+      await api.pedir<unknown>('POST', '/api/diagnostico/imprimir')
+      prueba = 'Se mandó la página de prueba.'
+    } catch (e) {
+      prueba = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+  }
+
+  function accion(codigo: string): { texto: string; href: string } | null {
+    if (codigo === 'FACTURA_RECHAZADA') return { texto: 'Ir a Facturas', href: '#/facturacion-pendiente' }
+    if (codigo === 'PENDIENTE_CAE') return { texto: 'Ir a Facturas', href: '#/facturacion-pendiente' }
+    if (codigo.startsWith('PAGO_')) return { texto: 'Ver la agenda', href: '#/compras' }
+    if (!esDueno) return null
+    if (codigo.startsWith('BACKUP_')) return { texto: 'Ir a Copias', href: hrefSeccionConfiguracion('backup') }
+    if (codigo === 'TOPE_ANUAL_ALTO') return { texto: 'Ver el tope', href: hrefSeccionConfiguracion('facturacion') }
+    if (codigo.startsWith('CERTIFICADO_')) return { texto: 'Ver el certificado', href: hrefSeccionConfiguracion('facturacion') }
+    return null
+  }
+
+  function ir(href: string): void {
+    onCerrar()
+    window.location.hash = href
+  }
+
+  function yaLoProbe(): void {
+    ventanaPin.pedir({
+      para: 'Para',
+      que: 'registrar la prueba de la copia',
+      linea: 'Ya probé restaurar la copia',
+      enviar: async (pin) => {
+        await api.pedir<unknown>('POST', '/api/backups/prueba-restauracion', { pin })
+        probado = true
+        return { listo: true }
+      },
+    })
+  }
+
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialogo?.focus()
+    if (esDueno && avisos.some((a) => a.codigo === 'BACKUP_NO_SUBIDO')) {
+      void crearClienteBackups(api)
+        .listar()
+        .then((l) => {
+          const subidas = l.map((b) => (b.subida?.subidoEn ? Date.parse(b.subida.subidoEn) : NaN)).filter(Number.isFinite)
+          if (subidas.length > 0) diasSinSubir = Math.floor((Date.now() - Math.max(...subidas)) / 86_400_000)
+        })
+        .catch(() => {
+          // Sin el dato queda la frase del aviso.
+        })
+    }
     return () => {
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
 </script>
 
-<MarcoModal
-  titulo="Avisos"
+<Ventana
+  titulo="Cómo está el sistema"
   idTitulo="titulo-avisos"
-  tamano="h-[28.75em] max-w-[40em]"
+  tamano="max-w-160"
   capa="encima"
   testid="modal-avisos"
   testidCerrar="modal-avisos-cerrar"
@@ -48,28 +144,41 @@
   bind:dialogo
   {onCerrar}
 >
-  <div class="flex flex-col gap-[0.5em]" data-testid="avisos-lista">
+  <div class="flex flex-col gap-3" data-testid="avisos-lista">
+    {#if grupos.length === 0}
+      <p class="m-0 py-4 text-center text-panel text-tinta-suave">Todo en orden.</p>
+    {/if}
     {#each grupos as g (g.grupo)}
-      <h3 class="m-0 mt-[0.25em] text-[0.8125em] leading-[1.3846] font-bold tracking-[0.06em] text-tinta-2 uppercase" data-testid="avisos-grupo-{g.grupo}">{g.titulo}</h3>
+      <h3 class="m-0 flex h-7.5 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul" data-testid="avisos-grupo-{g.grupo}">{g.titulo}</h3>
       {#each g.avisos as p (p.aviso.codigo + p.titulo)}
+        {@const a = enCierre ? null : accion(p.aviso.codigo)}
+        {@const r = renglon(p)}
         <div
           role={g.grupo === 'resolver' ? 'alert' : 'status'}
           data-testid="linea-aviso"
           data-nivel={p.aviso.nivel}
           data-codigo={p.aviso.codigo}
-          class="flex items-center gap-[0.75em] rounded-[0.75em] border px-[0.75em] py-[0.5em] leading-[normal] {g.grupo === 'resolver'
-            ? 'border-aviso-borde bg-aviso-fondo text-aviso-texto'
-            : 'border-borde bg-suave text-tinta-suave'}"
+          class="flex shrink-0 items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {g.grupo === 'resolver' ? 'border-error-borde bg-error-fondo' : 'border-atencion-borde bg-atencion-fondo'}"
         >
-          <span aria-hidden="true" class="flex size-[1.75em] flex-none items-center justify-center rounded-full font-black text-white {g.grupo === 'resolver' ? 'bg-aviso' : 'bg-tinta-3'}"
-            >{g.grupo === 'resolver' ? '!' : 'i'}</span
-          >
-          <span class="flex min-w-0 flex-1 flex-col gap-[0.0625em]">
-            <b class="text-[0.9375em]" data-testid="linea-aviso-texto">{p.titulo}</b>
-            {#if p.detalle}<span class="text-[0.875em]">{p.detalle}</span>{/if}
+          <Icono nombre="atencion" tamano={18} class={g.grupo === 'resolver' ? 'text-error' : 'text-atencion'} />
+          <span class="min-w-0 flex-1">
+            <b data-testid="linea-aviso-texto">{r.titulo}</b>
+            {#if r.detalle}<span class="text-tinta-suave">{r.detalle}</span>{/if}
           </span>
+          {#if a}
+            <Boton tamano="chico" sinFoco onclick={() => ir(a.href)}>{a.texto}</Boton>
+          {/if}
+          {#if p.aviso.codigo === 'IMPRESORA_SIN_RESPUESTA' && esDueno && !enCierre}
+            <Boton tamano="chico" sinFoco data-testid="aviso-probar-impresora" onclick={() => void probarImpresora()}>Probar</Boton>
+          {/if}
+          {#if p.aviso.codigo === 'RESTAURACION_SIN_PROBAR' && esDueno && !enCierre}
+            <Boton tamano="chico" sinFoco data-testid="aviso-ya-lo-probe" onclick={yaLoProbe}>Ya lo probé</Boton>
+          {/if}
         </div>
       {/each}
     {/each}
   </div>
-</MarcoModal>
+  {#snippet pie()}
+    <Boton variante="principal" sinFoco onclick={onCerrar}>Cerrar</Boton>
+  {/snippet}
+</Ventana>

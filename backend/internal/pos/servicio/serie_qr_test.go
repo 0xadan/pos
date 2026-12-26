@@ -424,19 +424,29 @@ func TestSerieQR_ConcurrenteSinBusy(t *testing.T) {
 					anotar(err)
 					return
 				}
-				for range 40 {
+				// Una vuelta que encuentra la cuenta tomada por la vuelta de otra caja
+				// vuelve enseguida (ADR 0031): hay que esperar en tiempo real a que esa
+				// confirme. Los 50 ms acotan cuánto avanza el reloj falso mientras tanto,
+				// para no vencer los cobros; el tope son 30 s reales.
+				confirmada := false
+				for range 600 {
 					var estado string
 					if err := e.base.Lector().QueryRowContext(t.Context(), "SELECT estado FROM venta WHERE id = ?", v.ID).Scan(&estado); err != nil {
 						anotar(err)
 						return
 					}
-					if estado == "Confirmada" {
+					if confirmada = estado == "Confirmada"; confirmada {
 						break
 					}
 					e.reloj.Avanzar(pasoPoller)
 					if err := e.pos.SeguirCobrosQR(t.Context()); err != nil {
 						anotar(err)
 					}
+					time.Sleep(50 * time.Millisecond)
+				}
+				if !confirmada {
+					anotar(fmt.Errorf("la venta %d no se confirmó", v.ID))
+					return
 				}
 			}
 		}()

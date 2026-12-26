@@ -1,22 +1,26 @@
 <script lang="ts">
-  // Clientes y cuenta corriente (RF-21, RF-44, RF-71, RN-22; lienzo 00f4: CobroClientes, CobroClientesDeuda, CobroClienteFicha y
-  // CobroClienteCobrado): a la izquierda la lista (buscador, chips «Todos · Con deuda · Dados de baja» y una fila por cliente con su
-  // avatar, su detalle y lo que debe) y a la derecha la cuenta del cliente abierto (#/clientes/<id>) o, sin ninguno, el resumen. «Con
-  // deuda» trae GET /api/clientes/deudores (con los tramos de antigüedad, RF-86, CP-62); el resto, GET /api/clientes. El alta y la
-  // edición van en un modal.
+  // Clientes y cuenta corriente (RF-21, RF-44, RF-71, RF-86, RN-22; L-Clientes, L-Deudores, L-Cliente-de-baja y
+  // L-Vacio-y-fiado-apagado): pestañas Clientes · Deudores; en Clientes, las tarjetas del Dueño, la lista (buscador y
+  // «Todos · Con deuda · De baja») y la ficha del cliente abierto (#/clientes/<id>).
   import { onMount } from 'svelte'
-  import type { Cliente, ClienteClientesApi, Deudor } from '../../lib/clientesApi'
-  import { chipCliente, filtrarDeudores, resumenClientes, subCliente, textoVacioDeudores } from '../../lib/clientesVista'
+  import type { Cliente, ClienteClientesApi, FiltroDeudores } from '../../lib/clientesApi'
+  import { estadoFilaCliente, resumenClientes } from '../../lib/clientesVista'
   import { hrefGestion } from '../../lib/gestion'
-  import { iniciales, ordenarDeudoresPrimero } from '../../lib/iniciales'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import Buscador from '../gestion/Buscador.svelte'
-  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import Chips from '../gestion/Chips.svelte'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaPanel from '../gestion/FilaPanel.svelte'
-  import ListaConPanel from '../gestion/ListaConPanel.svelte'
+  import { ordenarDeudoresPrimero } from '../../lib/iniciales'
+  import { operador } from '../../stores/operador.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Buscador from '../base/Buscador.svelte'
+  import EncabezadoPantalla from '../base/EncabezadoPantalla.svelte'
+  import Estado from '../base/Estado.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import ItemLista from '../base/ItemLista.svelte'
+  import Lista from '../base/Lista.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Pestanas from '../base/Pestanas.svelte'
   import CuentaClientePanel from './CuentaClientePanel.svelte'
+  import DeudoresPanel from './DeudoresPanel.svelte'
   import ModalCliente from './ModalCliente.svelte'
   import ResumenClientesPanel from './ResumenClientesPanel.svelte'
   import { mensajeError } from './errores'
@@ -24,38 +28,44 @@
   interface Props {
     clientesApi: ClienteClientesApi
     fiadoHabilitado: boolean
-    /** El cliente abierto en el panel (#/clientes/<id>) o null. */
+    /** El cliente abierto en la ficha (#/clientes/<id>) o null. */
     clienteId: number | null
+    /** #/clientes/deudores. */
+    enDeudores: boolean
+    /** Nombre del comercio para el mensaje de WhatsApp. */
+    comercio: string
   }
-  let { clientesApi, fiadoHabilitado, clienteId }: Props = $props()
+  let { clientesApi, fiadoHabilitado, clienteId, enDeudores, comercio }: Props = $props()
 
   type Filtro = 'todos' | 'deuda' | 'bajas'
-  const FILTROS: readonly { id: Filtro; texto: string }[] = [
-    { id: 'todos', texto: 'Todos' },
-    { id: 'deuda', texto: 'Con deuda' },
-    { id: 'bajas', texto: 'Dados de baja' },
-  ]
 
   let filtro = $state<Filtro>('todos')
-  let errorDeudores = $state(false)
   let texto = $state('')
   let activos = $state<Cliente[]>([])
   let clientes = $state<Cliente[]>([])
-  let deudores = $state<Deudor[]>([])
   let cargando = $state(true)
   let error = $state<string | null>(null)
   let modal = $state(false)
+  let filtroDeudores = $state<FiltroDeudores>('todos')
+  let imprimiendo = $state(false)
+  let impreso = $state(false)
   let consulta = 0
   let consultaResumen = 0
 
   const resumen = $derived(resumenClientes(activos))
-  const deudoresVisibles = $derived(filtrarDeudores(deudores, texto))
-  const filas = $derived<Cliente[]>(filtro === 'deuda' ? deudoresVisibles.map((d) => d.cliente) : clientes)
-  const textoVacio = $derived.by(() => {
-    if (filtro === 'deuda') return textoVacioDeudores(0, texto)
-    if (filtro === 'bajas') return 'No hay clientes dados de baja.'
-    return texto.trim() ? 'Ningún cliente coincide con la búsqueda.' : 'Todavía no hay clientes.'
-  })
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
+  const sinClientes = $derived(!cargando && !error && filtro === 'todos' && texto.trim() === '' && clientes.length === 0)
+  const textoVacio = $derived(
+    cargando
+      ? 'Cargando…'
+      : texto.trim()
+        ? 'Ningún cliente coincide con la búsqueda.'
+        : filtro === 'deuda'
+          ? 'Nadie te debe nada.'
+          : filtro === 'bajas'
+            ? 'No hay clientes dados de baja.'
+            : 'Todavía no cargaste clientes.',
+  )
 
   async function cargarResumen(): Promise<void> {
     const mia = ++consultaResumen
@@ -71,22 +81,12 @@
     const mia = ++consulta
     cargando = true
     try {
-      if (filtro === 'deuda') {
-        try {
-          const r = await clientesApi.listarDeudores(0, 'antiguedad')
-          if (mia === consulta) {
-            deudores = r
-            errorDeudores = false
-          }
-        } catch {
-          if (mia === consulta) errorDeudores = true
-        }
-      } else {
-        const r = await clientesApi.listar({ q: texto.trim() || undefined, incluirBajas: filtro === 'bajas' })
-        // Deudores primero, como el lienzo (decisión 9 de T-DIS-04).
-        if (mia === consulta) clientes = ordenarDeudoresPrimero(filtro === 'bajas' ? r.filter((c) => !c.activo) : r)
+      const r = await clientesApi.listar({ q: texto.trim() || undefined, incluirBajas: filtro === 'bajas' })
+      if (mia === consulta) {
+        const propios = filtro === 'bajas' ? r.filter((c) => !c.activo) : filtro === 'deuda' ? r.filter((c) => c.saldoCentavos > 0) : r
+        clientes = ordenarDeudoresPrimero(propios)
+        error = null
       }
-      if (mia === consulta) error = null
     } catch (e) {
       if (mia === consulta) error = mensajeError(e)
     } finally {
@@ -96,15 +96,24 @@
 
   function elegirFiltro(f: Filtro): void {
     filtro = f
-    errorDeudores = false
-    // Sin la lista del chip anterior: mientras llega la respuesta se ve «Cargando…», no un vacío o filas ajenas.
+    // Sin la lista del filtro anterior: mientras llega la respuesta se ve «Cargando…», no filas ajenas.
     clientes = []
-    deudores = []
     void cargar()
   }
 
-  function alBuscar(): void {
-    if (filtro !== 'deuda') void cargar()
+  async function imprimirLista(): Promise<void> {
+    if (imprimiendo) return
+    imprimiendo = true
+    impreso = false
+    try {
+      await clientesApi.imprimirDeudores(filtroDeudores)
+      impreso = true
+      error = null
+    } catch (e) {
+      error = mensajeError(e)
+    } finally {
+      imprimiendo = false
+    }
   }
 
   function recargar(): void {
@@ -118,77 +127,118 @@
   })
 </script>
 
-<CabeceraGestion grande titulo="Clientes">
-  {#snippet insignia()}
-    <span class="num text-[1em] text-tinta-2" data-testid="cantidad-clientes">{resumen.clientes}</span>
+<EncabezadoPantalla titulo="Clientes" testid="cabecera-gestion" class="-mx-3 -mt-3">
+  {#snippet pestanas()}
+    <Pestanas
+      etiqueta="Vista de clientes"
+      elegida={enDeudores ? 'deudores' : 'clientes'}
+      pestanas={[
+        { id: 'clientes', nombre: `Clientes · ${resumen.clientes}`, href: hrefGestion('clientes'), testid: 'pestana-clientes' },
+        { id: 'deudores', nombre: `Deudores · ${resumen.conDeuda}`, href: hrefGestion('clientes', 'deudores'), testid: 'pestana-deudores' },
+      ]}
+    />
   {/snippet}
   {#snippet acciones()}
-    <button type="button" class="boton-gestion-primario" data-testid="nuevo-cliente" onclick={() => (modal = true)}>+ Nuevo cliente</button>
-  {/snippet}
-</CabeceraGestion>
-
-{#if !fiadoHabilitado}
-  <AvisoGestion tono="aviso" texto="La cuenta corriente está deshabilitada en la configuración." />
-{/if}
-{#if error}
-  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
-{/if}
-
-<ListaConPanel testid="clientes-panel">
-  {#snippet lista()}
-    <Buscador fijo bind:valor={texto} indicacion="Nombre, teléfono o DNI" etiqueta="Buscar clientes" testid="buscar-clientes" oninput={alBuscar} />
-    <div class="shrink-0">
-      <Chips opciones={FILTROS} elegido={filtro} onElegir={elegirFiltro} etiqueta="Mostrar" testid="filtro-clientes" cuentas={{ deuda: resumen.conDeuda }} />
-    </div>
-    <nav aria-label="Clientes" class="min-h-0 flex-1 overflow-y-auto rounded-[1em] border border-borde bg-superficie" data-testid="tabla-clientes">
-      {#each filas as c (c.id)}
-        {@const chip = chipCliente(c)}
-        {@const sub = subCliente(c, filtro === 'deuda')}
-        <FilaPanel href={clienteId === c.id ? hrefGestion('clientes') : hrefGestion('clientes', c.id)} actual={clienteId === c.id} etiqueta={c.nombre} testid={filtro === 'deuda' ? 'deudor-fila-lista' : 'cliente-fila'} datos={{ 'data-id': String(c.id) }}>
-          {#snippet icono()}
-            <span
-              aria-hidden="true"
-              class="flex size-[2.75em] flex-none items-center justify-center rounded-full text-[0.9375em] font-bold {chip.debe ? 'bg-aviso-fondo text-aviso-texto' : 'bg-superficie-2 text-tinta-suave'}"
-              >{iniciales(c.nombre)}</span
-            >
-          {/snippet}
-          <b class="truncate text-[1em] leading-tight font-bold {c.activo ? '' : 'text-tinta-2'}">{c.nombre}</b>
-          <span class="num truncate text-[0.8125em] leading-[1.3846] {sub.aviso ? 'font-bold text-aviso-texto' : 'text-tinta-2'}">{sub.texto}</span>
-          {#snippet derecha()}
-            {#if !c.activo}
-              <span class="insignia insignia-neutra flex-none">De baja</span>
-            {:else}
-              <span
-                class="num inline-flex h-[1.8571em] flex-none items-center gap-[0.3125em] rounded-full border px-[0.625em] text-[0.875em] font-bold whitespace-nowrap {chip.debe
-                  ? 'border-aviso-borde-suave bg-aviso-fondo text-aviso-texto'
-                  : 'border-exito-borde bg-marca-tinte text-exito-texto'}"
-                data-testid="cliente-chip">{chip.texto}</span
-              >
-            {/if}
-          {/snippet}
-        </FilaPanel>
-      {:else}
-        {#if !(filtro === 'deuda' && errorDeudores)}
-          <EstadoVacio texto={cargando ? 'Cargando…' : textoVacio} icono={filtro === 'deuda' ? 'check' : 'lista'} testid="clientes-vacio-lista" />
-        {/if}
-      {/each}
-    </nav>
-  {/snippet}
-  {#snippet panel()}
-    {#if clienteId !== null}
-      {#key clienteId}
-        <CuentaClientePanel id={clienteId} {clientesApi} alCambiar={recargar} inicial={clientes.find((c) => c.id === clienteId) ?? activos.find((c) => c.id === clienteId) ?? null} />
-      {/key}
+    {#if enDeudores}
+      <Boton tamano="encabezado" icono="impresora" disabled={imprimiendo} data-testid="imprimir-deudores" onclick={() => void imprimirLista()}>Imprimir la lista</Boton>
     {:else}
-      <ResumenClientesPanel modo={filtro === 'deuda' ? 'deuda' : 'resumen'} {activos} {deudores} {errorDeudores} {cargando} />
+      <Boton tamano="encabezado" icono="mas" data-testid="nuevo-cliente" onclick={() => (modal = true)}>Cliente nuevo</Boton>
     {/if}
   {/snippet}
-</ListaConPanel>
+</EncabezadoPantalla>
+
+{#if !fiadoHabilitado}
+  <Aviso
+    tipo="apagado"
+    titulo="El fiado está apagado."
+    texto="Los clientes se pueden cargar igual, para facturarles. Para fiar, prendelo en Configuración."
+    accion={esDueno ? { texto: 'Ir a Configuración', href: hrefGestion('configuracion', 'fiado'), testid: 'ir-configuracion-fiado' } : undefined}
+    testid="aviso-fiado-apagado"
+    class="shrink-0"
+  />
+{/if}
+{#if error}
+  <Aviso tipo="error" titulo={error} rol="alert" onCerrar={() => (error = null)} class="shrink-0" />
+{/if}
+
+{#if impreso && enDeudores}
+  <Aviso tipo="listo" titulo="Lista impresa." rol="status" onCerrar={() => (impreso = false)} class="shrink-0" testid="deudores-impresos" />
+{/if}
+
+{#if enDeudores}
+  <DeudoresPanel {clientesApi} {comercio} bind:filtro={filtroDeudores} />
+{:else}
+  {#if esDueno && activos.length > 0}
+    <ResumenClientesPanel {activos} />
+  {/if}
+  <div class="flex min-h-0 flex-1 gap-3" data-testid="clientes-panel">
+    <Panel etiqueta="Lista de clientes" class="w-107.5 shrink-0 max-[1279px]:w-72" claseCuerpo="flex flex-col">
+      <div class="flex shrink-0 flex-col gap-2 border-b border-linea p-2.5">
+        <Buscador bind:value={texto} etiqueta="Buscar clientes" placeholder="Buscar por nombre, teléfono o documento" data-testid="buscar-clientes" oninput={(ev) => {
+          texto = (ev.currentTarget as HTMLInputElement).value
+          void cargar()
+        }} />
+        <FilaBotones
+          variante="pildoras"
+          etiqueta="Filtro"
+          testid="filtro-clientes"
+          elegido={filtro}
+          onElegir={elegirFiltro}
+          opciones={[
+            { id: 'todos', nombre: 'Todos' },
+            { id: 'deuda', nombre: 'Con deuda' },
+            { id: 'bajas', nombre: 'De baja' },
+          ]}
+        />
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-clientes">
+        {#if clientes.length > 0}
+          <Lista etiqueta="Clientes">
+            {#each clientes as c (c.id)}
+              {@const e = estadoFilaCliente(c)}
+              <ItemLista
+                titulo={c.nombre}
+                detalle={c.telefono?.trim() || 'sin teléfono'}
+                href={clienteId === c.id ? hrefGestion('clientes') : hrefGestion('clientes', c.id)}
+                elegido={clienteId === c.id}
+                testid={filtro === 'deuda' ? 'deudor-fila-lista' : 'cliente-fila'}
+                class="min-h-12.5! px-3! max-[1279px]:flex-col! max-[1279px]:items-stretch! max-[1279px]:gap-0!"
+              >
+                {#snippet fin()}
+                  <Estado tono={e.tono} texto={e.texto} testid="cliente-chip" class="max-w-[60%] shrink-0 max-[1279px]:max-w-full" />
+                {/snippet}
+              </ItemLista>
+            {/each}
+          </Lista>
+        {:else}
+          <EstadoVacio titulo={textoVacio} texto={sinClientes ? 'Los clientes sirven para anotar el fiado y para facturar con sus datos.' : undefined} icono={sinClientes ? 'usuario' : undefined} testid="clientes-vacio-lista" class="h-full justify-center border-0! [&>span]:max-w-95">
+            {#snippet accion()}
+              {#if sinClientes}
+                <Boton variante="principal" icono="mas" onclick={() => (modal = true)}>Cliente nuevo</Boton>
+              {/if}
+            {/snippet}
+          </EstadoVacio>
+        {/if}
+      </div>
+    </Panel>
+
+    {#if clienteId !== null}
+      {#key clienteId}
+        <CuentaClientePanel id={clienteId} {clientesApi} {comercio} {fiadoHabilitado} alCambiar={recargar} inicial={clientes.find((c) => c.id === clienteId) ?? activos.find((c) => c.id === clienteId) ?? null} />
+      {/key}
+    {:else}
+      <Panel etiqueta="Ficha del cliente" class="flex-1" claseCuerpo="flex flex-col" testid="resumen-clientes-panel">
+        <EstadoVacio titulo="Elegí un cliente de la lista" texto="Acá vas a ver cuánto debe, sus movimientos y el botón para cobrarle." icono="usuario" class="h-full justify-center border-0! [&>span]:max-w-95" />
+      </Panel>
+    {/if}
+  </div>
+{/if}
 
 {#if modal}
   <ModalCliente
     cliente={null}
     {clientesApi}
+    {fiadoHabilitado}
     alGuardar={() => {
       modal = false
       recargar()

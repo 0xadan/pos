@@ -20,7 +20,7 @@ describe('ExportarPLU (ADR 0028)', () => {
     const h = render(ExportarPLU, { props: { productosApi } }).body
     expect(productosApi.exportarPLU).not.toHaveBeenCalled()
     expect(h).not.toContain('role="alert"')
-    expect(h).not.toContain('Listo:')
+    expect(h).not.toContain('Se exportaron')
     expect(h).toMatch(/data-testid="exportar-plu-resultado"[^>]*aria-live="polite"|aria-live="polite"[^>]*data-testid="exportar-plu-resultado"/)
   })
 })

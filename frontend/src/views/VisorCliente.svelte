@@ -1,9 +1,12 @@
 <script lang="ts">
-  // Visor del cliente, `#/visor-cliente` (RF-52, HU-13, CP-16): segunda pantalla de solo lectura con los
-  // ítems y el total en vivo, el aviso «Escaneá el QR de la caja» y el «¡Gracias!». Sin teclas, sin
-  // botones y sin sonidos; no captura el teclado. Estilo Almacén, copia de los dibujos Visor*.dc.html. T-PC5-05.
+  // Visor del cliente, `#/visor-cliente` (RF-52, HU-13, CP-16, RF-55), como los lienzos C-Visor y C-Visor-factura:
+  // segunda pantalla de solo lectura con los ítems y el total en vivo, el aviso de cómo pagar (QR, transferencia o tarjeta), el «¡Gracias!» y,
+  // cuando la caja lo pide, el QR de la factura. Sin menú, sin teclas, sin botones y sin sonidos.
   import { onMount } from 'svelte'
+  import Icono from '../components/base/Icono.svelte'
   import FilaVisor from '../components/visor/FilaVisor.svelte'
+  import QrCodigo from '../components/visor/QrCodigo.svelte'
+  import { crearClienteConfiguracion } from '../lib/configuracionApi'
   import { formatearPantalla } from '../lib/dinero'
   import {
     avisoQR,
@@ -16,90 +19,128 @@
     textoPagaste,
     textoRecargo,
   } from '../lib/visor'
+  import { escucharFacturas } from '../lib/visorFactura'
   import { conexion } from '../stores/conexion.svelte'
-  import { basePx, leerDensidad, topeBasePx } from '../lib/densidad'
+  import { api } from '../stores/sesion.svelte'
   import { visor } from '../stores/visor.svelte'
 
   const est = visor.estado
+  // Alto de una fila y del renglón «y N productos más», en rem (50 y 34 px de lámina).
+  const FILA_REM = 3.125
+  const MAS_REM = 2.125
+
+  let comercio = $state('')
   let anchoVentana = $state(0)
   let altoVentana = $state(0)
   let altoLista = $state(0)
 
   onMount(() => {
     visor.iniciar(conexion.estado)
-    return () => visor.detener()
+    void crearClienteConfiguracion(api)
+      .obtener()
+      .then((c) => (comercio = String(c.comercio.valores.nombre_fantasia ?? '').trim()))
+      .catch(() => {})
+    const dejar = escucharFacturas(
+      () => !est.apagado && !est.sinConexion,
+      (f) => visor.mostrarFactura(f),
+    )
+    return () => {
+      dejar()
+      visor.detener()
+    }
   })
 
-  // La misma letra base que calcula app.css para `.caja` (lib/densidad): el visor es zona caja.
-  const base = $derived(anchoVentana > 0 && altoVentana > 0 ? basePx(anchoVentana, altoVentana, topeBasePx(leerDensidad(), 'caja')) : 16)
-  const capacidad = $derived(altoLista > 0 ? capacidadFilas(altoLista, base) : Number.POSITIVE_INFINITY)
-  const filas = $derived(filasVisibles(est.ticket.items, capacidad))
-  const estirar = $derived(est.ticket.items.length >= capacidad)
+  // La raíz de la app escala la letra con la ventana: las filas que entran se cuentan con ese tamaño.
+  const raiz = $derived(anchoVentana > 0 && altoVentana > 0 ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 16)
+  const items = $derived(est.ticket.items)
+  const capacidad = $derived.by(() => {
+    if (altoLista <= 0) return Number.POSITIVE_INFINITY
+    const todas = capacidadFilas(altoLista, raiz, FILA_REM)
+    return items.length <= todas ? todas : capacidadFilas(altoLista - MAS_REM * raiz, raiz, FILA_REM)
+  })
+  const filas = $derived(filasVisibles(items, capacidad))
+  const ocultas = $derived(items.length - filas.length)
   const aviso = $derived(avisoQR(est.ticket))
   // Una venta abierta sin ítems (por ejemplo, después de quitarlos todos) se ve como el visor vacío.
   const hayTicket = $derived(hayTicketVisible(est.ticket))
+  const enCompra = $derived(!est.sinConexion && !est.apagado && est.factura === null && est.pagadoCentavos === null && hayTicket)
 </script>
 
 <svelte:window bind:innerWidth={anchoVentana} bind:innerHeight={altoVentana} />
 
-<div
-  class="caja relative box-border flex h-screen w-screen cursor-default gap-[0.75em] overflow-hidden bg-fondo p-[0.75em] leading-[normal] text-tinta"
-  data-testid="visor-cliente"
->
+<main class="sobre-azul flex h-screen w-screen cursor-default flex-col overflow-hidden bg-azul px-10 py-7 text-white tabular-nums" data-testid="visor-cliente">
+  <div class="flex shrink-0 items-baseline gap-4">
+    <h1 class="m-0 min-w-0 truncate text-cifra font-bold">{comercio}</h1>
+    <span class="flex-1"></span>
+    {#if est.factura !== null}
+      <span class="text-panel text-menu-texto">¡Gracias por tu compra!</span>
+    {:else if enCompra}
+      <span class="text-panel text-menu-texto">Tu compra · <span data-testid="visor-articulos">{textoArticulos(contarArticulos(items))}</span></span>
+    {/if}
+  </div>
+
   {#if est.sinConexion}
-    <section class="flex flex-1 flex-col items-center justify-center gap-[1.5em] rounded-[12px] border border-borde bg-superficie text-center" data-testid="visor-sin-conexion">
-      <div aria-hidden="true" class="flex h-[2.3em] w-[2.3em] items-center justify-center rounded-full bg-aviso text-[2.5em] font-black text-white">!</div>
-      <div class="text-[4em] leading-none font-extrabold tracking-[-0.02em]">Sin conexión</div>
-      <div class="text-[2em] text-tinta-2">Reconectando…</div>
+    <section class="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="visor-sin-conexion">
+      <Icono nombre="sin-internet" tamano={54} />
+      <div class="text-n54 leading-tight font-black">Reconectando…</div>
+      <div class="text-pantalla text-menu-texto">Sin conexión</div>
     </section>
   {:else if est.apagado}
-    <section class="flex flex-1 flex-col items-center justify-center gap-[1.5em] rounded-[12px] border border-borde bg-superficie px-[2em] text-center" data-testid="visor-apagado">
-      <div aria-hidden="true" class="flex h-[2.3em] w-[2.3em] items-center justify-center rounded-full bg-aviso text-[2.5em] font-black text-white">!</div>
-      <div class="text-[3em] leading-[1.1] font-extrabold tracking-[-0.02em] text-balance">El visor del cliente está apagado.</div>
+    <section class="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="visor-apagado">
+      <Icono nombre="prohibido" tamano={54} />
+      <div class="text-n40 leading-tight font-black text-balance">El visor del cliente está apagado.</div>
+    </section>
+  {:else if est.factura !== null}
+    <section class="flex flex-1 items-center justify-center gap-14" data-testid="visor-factura">
+      <QrCodigo texto={est.factura.urlQr} etiqueta="Código QR de la factura" class="size-82.5 shrink-0" />
+      <div class="max-w-130">
+        <div class="text-n40 leading-tight font-black">Escaneá para llevarte tu factura</div>
+        <div class="mt-3.5 text-pantalla text-menu-texto">{est.factura.titulo} · {formatearPantalla(est.factura.montoCentavos)}</div>
+        <div class="mt-1.5 text-panel text-menu-texto">Abrí la cámara del celular y apuntá al código.</div>
+      </div>
     </section>
   {:else if est.pagadoCentavos !== null}
-    <section class="flex flex-1 flex-col items-center justify-center gap-[1.5em] rounded-[12px] border border-borde bg-superficie text-center" data-testid="visor-gracias">
-      <div class="flex flex-col items-center gap-[1.5em] rounded-[16px] bg-exito-fondo px-[5em] py-[3em] text-exito-texto">
-        <div aria-hidden="true" class="flex h-[2.3em] w-[2.3em] items-center justify-center rounded-full bg-exito text-[2.5em] font-black text-white">✓</div>
-        <div class="text-[6em] leading-none font-extrabold tracking-[-0.02em]">¡Gracias!</div>
-        <div class="text-[2.5em] font-bold tabular-nums" data-testid="visor-pagaste">{textoPagaste(est.pagadoCentavos)}</div>
-      </div>
+    <section class="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="visor-gracias">
+      <Icono nombre="listo" tamano={54} />
+      <div class="text-n54 leading-tight font-black text-balance">Pago recibido. ¡Gracias por tu compra!</div>
+      <div class="text-precio font-bold" data-testid="visor-pagaste">{textoPagaste(est.pagadoCentavos)}</div>
     </section>
   {:else if !hayTicket}
-    <section class="flex flex-1 flex-col items-center justify-center gap-[1.5em] rounded-[12px] border border-borde bg-superficie text-center" data-testid="visor-vacio">
-      <div class="text-[6em] leading-none font-extrabold tracking-[-0.02em]">¡Bienvenido!</div>
+    <section class="flex flex-1 items-center justify-center text-center" data-testid="visor-vacio">
+      <div class="text-n76 leading-none font-black tracking-[-0.03em]">¡Bienvenido!</div>
     </section>
   {:else}
-    <section aria-label="Ticket" class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] border border-borde bg-superficie">
-      <div class="flex flex-none justify-between border-b border-borde bg-suave px-[1.5em] py-[0.7em] text-[1em] font-bold tracking-[0.04em] text-tinta-2 uppercase">
-        <span data-testid="visor-articulos">{textoArticulos(contarArticulos(est.ticket.items))}</span><span>Importe</span>
-      </div>
-      <div class="flex min-h-0 flex-1 flex-col overflow-hidden" bind:clientHeight={altoLista} data-testid="visor-lista">
-        {#each filas as it, i (est.ticket.items.length - filas.length + i)}
-          <FilaVisor item={it} ultimo={i === filas.length - 1} estirada={estirar} />
-        {/each}
-      </div>
-    </section>
-    <aside aria-label="Total" class="box-border flex w-[34em] flex-none flex-col gap-[1.5em] rounded-[12px] border border-borde bg-superficie p-[1.5em]">
-      <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em]">
-        {#if est.ticket.descuentoCentavos !== 0}
-          <span class="text-[1.5em] font-semibold text-tinta-2 tabular-nums" data-testid="visor-descuento">{textoDescuento(est.ticket.descuentoCentavos)}</span>
-        {/if}
-        {#if est.ticket.recargoCentavos !== 0}
-          <span class="text-[1.5em] font-semibold text-tinta-2 tabular-nums" data-testid="visor-recargo">{textoRecargo(est.ticket.recargoCentavos)}</span>
-        {/if}
-        <span class="text-[2em] font-semibold text-tinta-2">Total</span>
-        <span class="text-[6em] leading-none font-extrabold tracking-[-0.02em] tabular-nums" data-testid="visor-total">{formatearPantalla(est.ticket.totalCentavos)}</span>
-      </div>
-      {#if aviso !== null}
-        <div role="status" class="flex flex-none flex-col items-center justify-center gap-[1em] rounded-[14px] border border-info-borde bg-info-fondo px-[1.5em] py-[2em] text-center text-info-texto" data-testid="visor-aviso-qr">
-          <div aria-hidden="true" class="flex h-[2.3em] w-[2.3em] items-center justify-center rounded-full bg-foco text-[1.75em] font-black text-white">…</div>
-          <div class="text-[3em] leading-[1.15] font-bold text-balance">Escaneá el QR de la caja</div>
-          {#if aviso.monto !== null}
-            <div class="text-[3.5em] leading-none font-extrabold tracking-[-0.02em] tabular-nums" data-testid="visor-aviso-monto">{aviso.monto}</div>
-          {/if}
-        </div>
+    <section aria-label="Ticket" class="mt-4.5 flex min-h-0 flex-1 flex-col overflow-hidden" bind:clientHeight={altoLista} data-testid="visor-lista">
+      {#if ocultas > 0}
+        <div class="h-8.5 shrink-0 border-b border-menu-linea text-panel text-menu-texto">… y {ocultas} {ocultas === 1 ? 'producto' : 'productos'} más arriba</div>
       {/if}
+      {#each filas as it, i (ocultas + i)}
+        <FilaVisor item={it} ultimo={i === filas.length - 1} />
+      {/each}
+    </section>
+    {#if aviso !== null}
+      <div role="status" class="mt-3 flex shrink-0 items-center gap-4 rounded-ventana border-2 border-white px-6 py-3" data-testid="visor-aviso-qr">
+        <Icono nombre={aviso.icono} tamano={34} />
+        <span class="shrink-0 text-cifra font-extrabold">{aviso.texto}</span>
+        {#if aviso.destino !== null}
+          <span class="min-w-0 text-n40 font-black break-all" data-testid="visor-aviso-destino">{aviso.destino}</span>
+        {/if}
+        {#if aviso.monto !== null}
+          <span class="flex-1"></span>
+          <span class="text-precio font-black" data-testid="visor-aviso-monto">{aviso.monto}</span>
+        {/if}
+      </div>
+    {/if}
+    {#if est.ticket.descuentoCentavos !== 0 || est.ticket.recargoCentavos !== 0}
+      <div class="mt-3 flex shrink-0 justify-end gap-6 text-pantalla text-menu-texto">
+        {#if est.ticket.descuentoCentavos !== 0}<span data-testid="visor-descuento">{textoDescuento(est.ticket.descuentoCentavos)}</span>{/if}
+        {#if est.ticket.recargoCentavos !== 0}<span data-testid="visor-recargo">{textoRecargo(est.ticket.recargoCentavos)}</span>{/if}
+      </div>
+    {/if}
+    <aside aria-label="Total" class="mt-3 flex shrink-0 items-center rounded-ventana bg-amarillo px-6 py-4 text-azul-oscuro">
+      <span class="text-cifra font-extrabold">Total</span>
+      <span class="flex-1"></span>
+      <span class="text-n76 leading-none font-black tracking-[-0.03em]" data-testid="visor-total">{formatearPantalla(est.ticket.totalCentavos)}</span>
     </aside>
   {/if}
-</div>
+</main>

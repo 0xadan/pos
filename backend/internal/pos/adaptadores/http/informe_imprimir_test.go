@@ -117,3 +117,29 @@ func TestHTTPInforme_ImprimirErrores(t *testing.T) {
 		t.Error("no tendría que haber impreso nada")
 	}
 }
+
+// RF-22 RF-76: planilla e impresión de Ganancia y de Movimientos de caja (la impresora falsa recibe una vez cada una).
+func TestHTTPInforme_GananciaYMovimientos(t *testing.T) {
+	a := nuevaAPICobro(t)
+	imp := a.conImpresoraInforme()
+	a.sembrarProducto("Galletitas", 150_000, "7790000000101")
+	a.escanear("7790000000101")
+	a.cobrarEfectivo(150_000)
+
+	q := "?desde=" + periodoRef + "&hasta=" + periodoRef
+	s, b := a.get("/api/informes/rentabilidad.csv" + q)
+	if s != http.StatusOK || !bytes.Contains(b, []byte("Galletitas;1;")) || !bytes.HasPrefix(b, []byte("\ufeffProducto;")) {
+		t.Errorf("csv = %d %q", s, b)
+	}
+	for _, ruta := range []string{"/api/informes/rentabilidad/imprimir", "/api/informes/control/imprimir"} {
+		if s, b := a.post(ruta+q, ""); s != http.StatusNoContent {
+			t.Errorf("%s = %d %s", ruta, s, b)
+		}
+		if s, _ := a.post(ruta+"?desde=ayer&hasta="+periodoRef, ""); s != http.StatusBadRequest {
+			t.Errorf("%s con fecha mala = %d; quiero 400", ruta, s)
+		}
+	}
+	if n := len(imp.Envios()); n != 2 {
+		t.Errorf("envíos = %d; quiero 2", n)
+	}
+}

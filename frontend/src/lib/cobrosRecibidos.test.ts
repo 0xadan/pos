@@ -380,8 +380,8 @@ describe('estado offline, última consulta y etiquetas (RF-80, RN-23, RNF-03)', 
 //   export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null
 //     - pagoId === null -> null (no está vinculado)
 //     - Recibido/NoEsVenta con pagoId (transferencia integrada) -> 'vinculado a la venta N'
-//     - ARevisar con pagoId (vínculo manual RN-23.3)            -> 'Para revisar · vinculado a la venta N'
-//     - numeroVenta null (venta aún no resuelta)                 -> 'vinculado a una venta' / 'Para revisar · vinculado a una venta'
+//     - ARevisar con pagoId (vínculo manual RN-23.3)            -> 'vinculado a la venta N' (ADR 0113)
+//     - numeroVenta null (venta aún no resuelta)                 -> 'vinculado a una venta' (ADR 0113)
 //   filtrarCobrosPanel NO excluye los vinculados (se muestran en el panel de caja y en Cobros recibidos).
 //   evaluarAvisoCobrosNuevos no suena por cobros con pagoId (ni integrados ni manuales); si entra
 //   alguno sin pagoId junto con ellos, suena como siempre.
@@ -391,7 +391,7 @@ describe('cobro vinculado a una venta (T-PC2-07, RN-23.3, RN-12)', () => {
   it('las dos etiquetas de vínculo y null si no está vinculado', () => {
     expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: 77 }), 41)).toBe('vinculado a la venta 41')
     expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: 77 }), 41)).toBe(
-      'Para revisar · vinculado a la venta 41',
+      'vinculado a la venta 41', // ADR 0113: unido a una venta ya no pide revisión
     )
     expect(etiquetaVinculoCobro(cobro({ estado: 'NoEsVenta', pagoId: 77 }), 41)).toBe('vinculado a la venta 41')
     expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: null }), null)).toBeNull()
@@ -401,7 +401,7 @@ describe('cobro vinculado a una venta (T-PC2-07, RN-23.3, RN-12)', () => {
   it('sin número de venta resuelto no inventa un número', () => {
     expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: 77 }), null)).toBe('vinculado a una venta')
     expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: 77 }), null)).toBe(
-      'Para revisar · vinculado a una venta',
+      'vinculado a una venta', // ADR 0113: unido a una venta ya no pide revisión
     )
   })
 

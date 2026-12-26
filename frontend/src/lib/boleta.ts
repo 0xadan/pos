@@ -4,7 +4,7 @@
 // salen de `importeLinea` y `costoUnitarioDePack` (lib/dinero). Lo que trae la IA es texto (RN-24).
 //
 // El estado se muta en el lugar (vive en un `$state` del store); cada función documenta qué cambia.
-import { armarLinea, MENSAJE_VENCE, pagoDeCuerpo, pagoPorDefecto, type CamposLinea, type LineaBorrador, type PagoBorrador } from './compra'
+import { armarLinea, MENSAJE_VENCE, pagoDeCuerpo, pagoPorDefecto, type CamposLinea, type LineaBorrador, type PagoBorrador, desglose, type Desglose, type RenglonDesglose } from './compra'
 import type { Lectura, LineaLeida, ProductoLeido, PropuestaLinea } from './boletaApi'
 import { MOTIVOS } from './boletaVista'
 import type { Compra, RevisionCosto } from './comprasApi'
@@ -50,6 +50,10 @@ export interface LineaEstado {
   precioProveedorCentavos: number | null
   /** IVA de este producto si no es el de la boleta. */
   ivaPropioPb: number | null
+  /** IVA que calculó el backend sobre el precio del proveedor (para el desglose). */
+  ivaProveedorCentavos?: number
+  /** Producto sumado a mano en la compra: no está en el papel. */
+  agregada?: boolean
 }
 
 export interface EstadoBoleta {
@@ -112,6 +116,25 @@ export function estadoInicial(lectura: Lectura, hoy: string, clave: string): Est
     })),
     impuestos: impuestosPorDefecto(),
   }
+}
+
+/** Suma a la compra un producto que no vino en la lectura; devuelve su renglón (si el producto ya está, el que tiene). */
+export function agregarLineaBoleta(e: EstadoBoleta, p: ProductoBoleta): number {
+  const ya = e.lineas.findIndex((l) => l.producto?.id === p.id)
+  if (ya >= 0) return ya
+  e.lineas.push({
+    leida: {
+      indice: e.lineas.reduce((m, l) => Math.max(m, l.leida.indice), 0) + 1,
+      descripcion: p.nombre, codigo: null, precioTexto: null, cantidadTexto: null, packTexto: null, unidadPack: null,
+      precioCostoCentavos: null, cantidadMilesimas: null, confianza: null, dudosa: false, tildable: true, motivos: [],
+      producto: null, candidatos: [], propuesta: null, revision: null,
+    },
+    producto: { id: p.id, nombre: p.nombre, tipo: p.tipo },
+    propuesta: null, errorPropuesta: null, tildada: false, revision: null, estadoRev: 'al_dia', pedidoRev: 0,
+    corregida: true, productoElegido: true, editadaDeVerdad: false, unidadResuelta: true,
+    precioProveedorCentavos: null, ivaPropioPb: null, agregada: true,
+  })
+  return e.lineas.length - 1
 }
 
 export function estadoRevision(l: LineaEstado): EstadoRevision {
@@ -357,6 +380,7 @@ export function aplicarFinalesBoleta(e: EstadoBoleta, indices: number[], resulta
     const r = resultados[k]
     if (l === undefined || r === undefined || l.propuesta === null) return
     l.propuesta = propuestaConPrecio(l.propuesta, r.finalCentavos)
+    l.ivaProveedorCentavos = r.ivaCentavos
     tocadas.push(i)
   })
   return tocadas
@@ -399,6 +423,27 @@ export function contarTildadas(e: EstadoBoleta): number {
 /** Suma de `importeLinea` de las tildadas (la vista previa; el backend calcula el total al guardar). */
 export function totalTildadas(e: EstadoBoleta): number {
   return e.lineas.reduce((t, l, i) => (enviable(e, i) ? t + importeDe(l) : t), 0)
+}
+
+/** Las bonificaciones de la boleta: bajan el total y la deuda, no los costos. */
+export function descuentoBoleta(e: EstadoBoleta): number {
+  return e.lineas.reduce((t, l) => t + (l.leida.descuentoCentavos ?? 0), 0)
+}
+
+/** Lo que suman los renglones que se pudieron leer, menos las bonificaciones (para comparar con el total leído). */
+export function sumaLeida(e: EstadoBoleta): number {
+  return e.lineas.reduce((t, l, i) => (l.producto !== null && !l.agregada && !bloqueada(e, i) ? t + importeDe(l) : t), 0) - descuentoBoleta(e)
+}
+
+/** Desglose de lo tildado cuando se suman impuestos; null si son finales o falta el cálculo de algún renglón. */
+export function desgloseBoleta(e: EstadoBoleta): Desglose | null {
+  if (e.impuestos.modo !== 'SUMAR') return null
+  const renglones: RenglonDesglose[] = []
+  for (const l of lineasEnviables(e)) {
+    if (l.propuesta === null || l.precioProveedorCentavos === null || l.ivaProveedorCentavos === undefined) return null
+    renglones.push({ ...l.propuesta, precioCentavos: l.precioProveedorCentavos, ivaCentavos: l.ivaProveedorCentavos })
+  }
+  return renglones.length === 0 ? null : desglose(renglones, totalTildadas(e), e.impuestos.otros)
 }
 
 /** Cambiar proveedor, número o fecha reinicia la aceptación del número repetido (AdD 7). */
@@ -446,17 +491,21 @@ export function pedidoConfirmarBoleta(
     if (!enviable(e, i) || l.producto === null || l.propuesta === null) return
     const p = l.propuesta
     total += importeDe(l)
-    lineas.push(
-      p.modo === 'PACK'
+    lineas.push({
+      // Sin impuestos (por unidad o del pack), solo para mostrarlo después en el detalle.
+      ...(e.impuestos.modo === 'SUMAR' && l.precioProveedorCentavos !== null && desgloseBoleta(e) !== null ? { neto_centavos: l.precioProveedorCentavos } : {}),
+      ...(p.modo === 'PACK'
         ? { producto_id: l.producto.id, modo: 'PACK', packs: p.packs, unidades_por_pack: p.unidadesPorPack, costo_pack_centavos: p.costoPackCentavos }
-        : { producto_id: l.producto.id, modo: 'UNIDAD', cantidad_milesimas: p.cantidadMilesimas, costo_unitario_centavos: p.costoUnitarioCentavos },
-    )
+        : { producto_id: l.producto.id, modo: 'UNIDAD', cantidad_milesimas: p.cantidadMilesimas, costo_unitario_centavos: p.costoUnitarioCentavos }),
+    })
   })
   if (lineas.length === 0) return { ok: false, error: 'Tildá al menos un producto.' }
   if (total > MAX_IMPORTE_CENTAVOS) return { ok: false, error: 'El total es demasiado grande.' }
   const pago = pagoDeCuerpo(e.pago)
   if (pago === null) return { ok: false, error: MENSAJE_VENCE }
   const numero = e.numero.trim()
+  const descuento = descuentoBoleta(e)
+  const partes = desgloseBoleta(e)
   return {
     ok: true,
     pedido: {
@@ -470,18 +519,20 @@ export function pedidoConfirmarBoleta(
       aceptar_numero_repetido: aceptaciones.aceptarNumeroRepetido ?? e.aceptarNumeroRepetido,
       aceptar_boleta_repetida: aceptaciones.aceptarBoletaRepetida ?? e.aceptarBoletaRepetida,
       lineas,
+      ...(descuento > 0 && descuento < total ? { descuento_centavos: descuento } : {}),
+      ...(partes === null ? {} : { iva_centavos: partes.ivaCentavos, percepciones_centavos: partes.percepcionesCentavos }),
     },
   }
 }
 
 /**
  * Con la misma clave el backend devuelve la compra anterior (200): dice si es la que se acaba de mandar. Compara
- * proveedor, fecha, número y, por producto, cantidad, costo unitario y unidades por pack; no mira el orden.
+ * proveedor, fecha, número y, por producto, cantidad, costo unitario y unidades por pack; no mira el orden ni
+ * el pedido: el que vuelve es el de ahora, que pudo cambiar después (propuesta 0136); si no es el original, da 409.
  */
 export function esLaMismaConfirmacion(pedido: Record<string, unknown>, c: Compra): boolean {
   if (pedido.proveedor_id !== c.proveedorId || pedido.fecha !== c.fecha) return false
   if (((pedido.numero_comprobante as string | null) ?? '') !== (c.numeroComprobante ?? '')) return false
-  if (((pedido.pedido_id as number | null | undefined) ?? null) !== c.pedidoId) return false
   const enviadas = pedido.lineas as Record<string, number | string>[]
   if (enviadas.length !== c.items.length) return false
   const guardados = new Map(c.items.map((i) => [i.productoId, i]))

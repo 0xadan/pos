@@ -1,15 +1,14 @@
 <script lang="ts">
-  // Campos del alta en el modal de Cargar compra (RF-12, RF-40; boceto CompraNuevoProducto): filas de tres columnas, campos
-  // de 56 y texto 20, gap 14. Es la variante `modal` de FormProducto, sin grupo de precio, foto ni historial (T-DIS-23:
-  // se separó de la ficha para que el orquestador entre en 350 líneas; no cambió cómo se ve ni cómo anda).
+  // Campos del alta desde Cargar compra (RF-12, RF-40): las mismas piezas y el mismo bloque de precio que la ficha nueva
+  // (lámina P-Producto-nuevo), sin grupo de precio, foto ni historial.
   import type { Snippet } from 'svelte'
   import type { CamposProducto } from '../../lib/formProducto'
   import type { Categoria, ClienteProductos, TipoProducto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
-  import Desplegable from '../gestion/Desplegable.svelte'
-  import Segmentado from '../marco/Segmentado.svelte'
+  import Campo from '../base/Campo.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
   import BloquePrecioProducto from './BloquePrecioProducto.svelte'
-  import CampoConUnidad from './CampoConUnidad.svelte'
 
   interface Props {
     campos: CamposProducto
@@ -42,103 +41,69 @@
     campoNombre = $bindable(),
     bloque = $bindable(),
   }: Props = $props()
-
-  /** Campo de los modales de la caja: 56 alto, padding 0 18 + 2 nativos del input, radio 12, texto 20 (boceto CompraNuevoProducto). */
-  const CAMPO_MODAL = 'campo-chico h-[2.8em] px-[1em]'
 </script>
 
-<!-- Boceto CompraNuevoProducto: filas de tres columnas, campos de 56 y texto 20, gap 14. -->
-<div class="grid grid-cols-3 gap-[0.875em]">
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="prod-codigo">Código de barras</label>
-    <input
-      id="prod-codigo"
-      bind:this={campoCodigo}
-      bind:value={codigo}
-      onkeydown={(ev) => {
-        if (ev.key === 'Enter') {
-          ev.preventDefault()
-          consultarEAN()
-        }
-      }}
-      class="{CAMPO_MODAL} num"
-      type="text"
-      inputmode="numeric"
-      autocomplete="off"
-      spellcheck="false"
-      placeholder="Escaneá o escribí y Enter"
-    />
-  </div>
-  <div class="col-span-2 flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="prod-nombre">Nombre</label>
-    <input id="prod-nombre" bind:this={campoNombre} bind:value={campos.nombre} class={CAMPO_MODAL} type="text" autocomplete="off" maxlength="100" />
-  </div>
+<div class="grid grid-cols-3 gap-2.5">
+  <Campo
+    rotulo="Código de barras"
+    id="prod-codigo"
+    bind:elemento={campoCodigo}
+    bind:value={codigo}
+    onkeydown={(ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault()
+        consultarEAN()
+      }
+    }}
+    inputmode="numeric"
+    placeholder="Escaneá o escribí y Enter"
+  />
+  <Campo rotulo="Nombre" id="prod-nombre" class="col-span-2" bind:elemento={campoNombre} bind:value={campos.nombre} maxlength={100} />
 </div>
 {#if hayEstadoEAN}
-  <div class="flex flex-wrap items-center gap-[0.75em] text-[0.875em]">{@render estadoEAN()}</div>
+  <div class="flex flex-wrap items-center gap-2 text-control">{@render estadoEAN()}</div>
 {/if}
 
-<div class="grid grid-cols-3 gap-[0.875em]">
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="prod-marca">Marca</label>
-    <input id="prod-marca" bind:value={campos.marca} class={CAMPO_MODAL} type="text" autocomplete="off" maxlength="60" />
-  </div>
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="prod-categoria">Categoría</label>
-    <Desplegable
-      id="prod-categoria"
-      modal
-      valor={campos.categoriaId === null ? '' : String(campos.categoriaId)}
-      onchange={(v) => (campos.categoriaId = v === '' ? null : Number(v))}
-    >
-      <option value="">Elegí una</option>
-      {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
-    </Desplegable>
-  </div>
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="prod-proveedor">Proveedor</label>
-    <Desplegable
-      id="prod-proveedor"
-      modal
-      valor={campos.proveedorId === null ? '' : String(campos.proveedorId)}
-      onchange={(v) => (campos.proveedorId = v === '' ? null : Number(v))}
-    >
-      <option value="">Sin proveedor</option>
-      {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
-    </Desplegable>
-  </div>
+<div class="grid grid-cols-3 gap-2.5">
+  <Campo rotulo="Marca" id="prod-marca" bind:value={campos.marca} maxlength={60} />
+  <ListaElegir
+    rotulo="Categoría"
+    id="prod-categoria"
+    value={campos.categoriaId === null ? '' : String(campos.categoriaId)}
+    onchange={(v) => (campos.categoriaId = v === '' ? null : Number(v))}
+  >
+    <option value="">Elegí una</option>
+    {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
+  </ListaElegir>
+  <ListaElegir
+    rotulo="Proveedor"
+    id="prod-proveedor"
+    value={campos.proveedorId === null ? '' : String(campos.proveedorId)}
+    onchange={(v) => (campos.proveedorId = v === '' ? null : Number(v))}
+  >
+    <option value="">Sin proveedor</option>
+    {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
+  </ListaElegir>
 </div>
 
-<div class="grid grid-cols-3 gap-[0.875em]">
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for="prod-referencia">Referencia</label>
-    <input id="prod-referencia" bind:value={campos.referencia} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="20" />
-  </div>
-  <div class="col-span-2 flex min-w-0 flex-col">
-    <span class="etiqueta-campo">Tipo</span>
-    <Segmentado opciones={TIPOS} elegido={campos.tipo} etiqueta="Tipo de producto" testid="tipo-producto" onElegir={(t) => (campos.tipo = t)} />
+<div class="grid grid-cols-3 items-end gap-2.5">
+  <Campo rotulo="Referencia" id="prod-referencia" bind:value={campos.referencia} inputmode="numeric" maxlength={20} />
+  <div class="col-span-2 flex min-w-0 flex-col gap-0.75">
+    <span class="text-minimo font-semibold text-tinta-suave">Tipo</span>
+    <FilaBotones opciones={TIPOS} elegido={campos.tipo} etiqueta="Tipo de producto" testid="tipo-producto" semantica="pestanas" estirar onElegir={(t) => (campos.tipo = t)} />
   </div>
 </div>
 
 {#if campos.tipo === 'PRECIO_LIBRE'}
-  <div class="grid grid-cols-3 gap-[0.875em]">
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="prod-generico">Código genérico (01 a 09)</label>
-      <input id="prod-generico" bind:value={campos.codigoGenerico} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="2" />
-    </div>
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="prod-margen">Margen estimado (%)</label>
-      <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" modal derecha />
-    </div>
+  <div class="grid grid-cols-3 gap-2.5">
+    <Campo rotulo="Código genérico (01 a 09)" id="prod-generico" bind:value={campos.codigoGenerico} inputmode="numeric" maxlength={2} />
+    <Campo rotulo="Margen estimado" id="prod-margen" unidad="%" inputmode="decimal" bind:value={campos.margen} />
   </div>
 {:else}
   {#if campos.tipo === 'PESABLE'}
-    <div class="grid grid-cols-3 gap-[0.875em]">
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="prod-plu">PLU (100 a 399)</label>
-        <input id="prod-plu" bind:value={campos.plu} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
-      </div>
+    <div class="grid grid-cols-3 gap-2.5">
+      <Campo rotulo="PLU (100 a 399)" id="prod-plu" bind:value={campos.plu} inputmode="numeric" maxlength={3} />
     </div>
   {/if}
-  <BloquePrecioProducto bind:this={bloque} bind:campos {categorias} {productosApi} {verCosto} existente={false} modal />
+  <BloquePrecioProducto bind:this={bloque} bind:campos nombre={campos.nombre} {categorias} {productosApi} {verCosto} existente={false} />
 {/if}

@@ -121,9 +121,9 @@ func TestHTTP_ReposicionYPedidos_HU14_CP70(t *testing.T) {
 	p := a.pedir("POST", "/api/pedidos", cuerpo).quiere(t, http.StatusCreated).objeto(t)
 	ruta := fmt.Sprintf("/api/pedidos/%d", id(t, p))
 	texto := p["texto_vista_previa"].(string)
-	if p["estado"] != "BORRADOR" || !strings.HasPrefix(fmt.Sprint(p["url_whatsapp"]), "https://wa.me/5491112345678?text=") || p["texto_enviado"] != nil || p["total_costo_estimado_centavos"] != nil ||
-		!strings.HasPrefix(texto, "Almacén Don Pepe — Pedido 30/11/2026") || !strings.Contains(texto, "- Yerba 1kg x 36\n") ||
-		!strings.HasSuffix(texto, "- Azúcar 1kg x 12") || strings.Contains(texto, "$") || num(t, p, "usuario_id") != a.dueno {
+	if p["estado"] != "BORRADOR" || !strings.HasPrefix(fmt.Sprint(p["url_whatsapp"]), "https://wa.me/5491112345678?text=") || p["texto_enviado"] != nil || num(t, p, "total_costo_estimado_centavos") != 13560000 ||
+		!strings.HasPrefix(texto, "Hola, te paso el pedido de Almacén Don Pepe:") || !strings.Contains(texto, "• 36 u. Yerba 1kg\n") ||
+		!strings.HasSuffix(texto, "• 12 u. Azúcar 1kg\nGracias.") || strings.Contains(texto, "$") || num(t, p, "usuario_id") != a.dueno {
 		t.Errorf("borrador = %v", p)
 	}
 	pi := p["items"].([]any)[0].(map[string]any)
@@ -156,7 +156,7 @@ func TestHTTP_ReposicionYPedidos_HU14_CP70(t *testing.T) {
 	e := a.pedir("POST", ruta+"/enviar", nil).quiere(t, 200).objeto(t)
 	enviado, _ := e["texto_enviado"].(string)
 	if e["estado"] != "ENVIADO" || enviado == "" || enviado != e["texto_vista_previa"] || e["enviado_en"] == nil ||
-		e["total_costo_estimado_centavos"] != nil || e["incluye_costos"] != false || num(t, e, "usuario_id") != a.dueno {
+		num(t, e, "total_costo_estimado_centavos") != 13560000 || e["medio_envio"] != "WHATSAPP" || e["incluye_costos"] != false || num(t, e, "usuario_id") != a.dueno {
 		t.Fatalf("enviado = %v", e)
 	}
 	wa, _ := e["url_whatsapp"].(string)
@@ -166,14 +166,15 @@ func TestHTTP_ReposicionYPedidos_HU14_CP70(t *testing.T) {
 	if dec, err := url.QueryUnescape(strings.TrimPrefix(wa, "https://wa.me/5491112345678?text=")); err != nil || dec != enviado {
 		t.Errorf("el enlace no lleva el texto enviado: %q %v", dec, err)
 	}
-	if e["items"].([]any)[0].(map[string]any)["ultimo_costo_centavos"] != nil {
-		t.Errorf("un enviado no informa costos: %v", e["items"])
+	if num(t, e["items"].([]any)[0].(map[string]any), "ultimo_costo_centavos") != 350000 {
+		t.Errorf("el enviado guarda el último costo: %v", e["items"])
 	}
 	// Inmutable: cambiar el producto después no cambia el pedido.
 	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE producto SET nombre = 'Yerba nueva', costo_centavos = 1 WHERE id = ?", yerba); err != nil {
 		t.Fatal(err)
 	}
-	if g := a.pedir("GET", ruta, nil).quiere(t, 200).objeto(t); g["texto_vista_previa"] != enviado || g["url_whatsapp"] != wa {
+	if g := a.pedir("GET", ruta, nil).quiere(t, 200).objeto(t); g["texto_vista_previa"] != enviado || g["url_whatsapp"] != wa ||
+		num(t, g, "total_costo_estimado_centavos") != 13560000 || num(t, g["items"].([]any)[0].(map[string]any), "ultimo_costo_centavos") != 350000 {
 		t.Errorf("el enviado cambió: %v", g)
 	}
 	a.pedir("POST", ruta+"/enviar", nil).quiereError(t, 409, "pedido_ya_enviado")
@@ -248,5 +249,33 @@ func TestHTTP_Cajero403_ReposicionYPedidos(t *testing.T) {
 				t.Errorf("Dueño %s %s: 403 %s", c.metodo, c.ruta, r.cuerpo)
 			}
 		}
+	}
+}
+
+// RF-90 (T-NUE-38): por pieza, con contacto y día de visita; la lista lleva el importe y la fecha de llegada.
+func TestHTTP_Pedido_EnvioGuardado(t *testing.T) {
+	a := nuevaAPI(t, true)
+	prov := a.altaProveedor("Paladini", "011 15-1234-5678")
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE proveedor SET contacto = 'Laura Gómez' WHERE id = ?", prov); err != nil {
+		t.Fatal(err)
+	}
+	yerba := a.altaProducto("Yerba", prov, 350000)
+	p := a.pedir("POST", "/api/pedidos", pedidoCuerpo(prov, false, renglon(yerba, 12000, 12, nil))).quiere(t, http.StatusCreated).objeto(t)
+	ruta := fmt.Sprintf("/api/pedidos/%d", id(t, p))
+	if !strings.HasPrefix(p["texto_vista_previa"].(string), "Hola Laura, ") || !strings.Contains(p["texto_vista_previa"].(string), "• 1 pack Yerba\n") {
+		t.Errorf("texto = %v", p["texto_vista_previa"])
+	}
+	a.pedir("POST", ruta+"/enviar", map[string]any{"llega": "2020-01-01"}).quiereError(t, 400, "datos_invalidos")
+	a.pedir("POST", ruta+"/enviar", map[string]any{"medio": "PALOMA"}).quiereError(t, 400, "datos_invalidos")
+	e := a.pedir("POST", ruta+"/enviar", map[string]any{"medio": "COPIADO", "llega": "2026-12-03"}).quiere(t, 200).objeto(t)
+	if e["medio_envio"] != "COPIADO" || e["contacto_envio"] != "Laura Gómez" || e["llega"] != "2026-12-03" || num(t, e, "total_costo_estimado_centavos") != 4200000 {
+		t.Errorf("enviado = %v", e)
+	}
+	lista := a.pedir("GET", "/api/pedidos?estado=ENVIADO", nil).quiere(t, 200).lista(t)
+	if f := lista[0]; num(t, f, "total_costo_estimado_centavos") != 4200000 || f["llega"] != "2026-12-03" {
+		t.Errorf("lista = %v", lista)
+	}
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE pedido_proveedor SET llega = '2026-12-04' WHERE id = ?", id(t, p)); err == nil {
+		t.Error("los datos del envío no tienen que cambiar")
 	}
 }

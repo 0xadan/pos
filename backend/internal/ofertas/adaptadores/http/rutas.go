@@ -5,6 +5,7 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -41,6 +42,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/ofertas/{id}/resultado", m.resultado)
 		mux.HandleFunc("GET /api/ofertas/{id}/cartel", m.partesCartel)
 		mux.HandleFunc("GET /api/ofertas/carteles", m.cartelesLote)
+		mux.HandleFunc("GET /api/ofertas/carteles/colgados", m.cartelesColgados)
+		mux.HandleFunc("POST /api/ofertas/carteles/sacados", m.cartelesSacados)
 		mux.HandleFunc("POST /api/carteles/imprimir", m.imprimirCartel)
 		mux.HandleFunc("GET /api/carteles", m.listarCarteles)
 		mux.HandleFunc("GET /api/carteles/modelos-fijos", m.modelosFijos)
@@ -100,19 +103,23 @@ type itemEntrada struct {
 }
 
 type ofertaEntrada struct {
-	Titulo            string           `json:"titulo"`
-	Tipo              string           `json:"tipo"`
-	PrecioCentavos    int64            `json:"precio_centavos"`
-	CantidadMinima    int64            `json:"cantidad_minima"`
-	DescuentoCentavos int64            `json:"descuento_centavos"`
-	DescuentoPB       int64            `json:"descuento_pb"`
-	MargenMinimoPB    *int64           `json:"margen_minimo_pb"`
-	VigenciaDesde     string           `json:"vigencia_desde"`
-	VigenciaHasta     string           `json:"vigencia_hasta"`
-	Items             []itemEntrada    `json:"items"`
-	Estado            string           `json:"estado"`
-	ForzarBajoPiso    bool             `json:"forzar_bajo_piso"`
-	PIN               registro.Secreto `json:"pin"`
+	Titulo            string `json:"titulo"`
+	Tipo              string `json:"tipo"`
+	PrecioCentavos    int64  `json:"precio_centavos"`
+	CantidadMinima    int64  `json:"cantidad_minima"`
+	DescuentoCentavos int64  `json:"descuento_centavos"`
+	DescuentoPB       int64  `json:"descuento_pb"`
+	MargenMinimoPB    *int64 `json:"margen_minimo_pb"`
+	VigenciaDesde     string `json:"vigencia_desde"`
+	VigenciaHasta     string `json:"vigencia_hasta"`
+	// DiasSemana son los días en que rige, 1 = lunes … 7 = domingo; vacío = todos.
+	DiasSemana []int `json:"dias_semana"`
+	// OfertaID: solo al simular una oferta ya guardada, para que no avise que se pisa consigo misma.
+	OfertaID       int64            `json:"oferta_id"`
+	Items          []itemEntrada    `json:"items"`
+	Estado         string           `json:"estado"`
+	ForzarBajoPiso bool             `json:"forzar_bajo_piso"`
+	PIN            registro.Secreto `json:"pin"`
 }
 
 func fecha(texto string) (time.Time, bool) {
@@ -136,11 +143,16 @@ func (m *manejador) pedido(w http.ResponseWriter, r *http.Request) (servicio.Ped
 		m.fallo(w, r, dominio.DatosInvalidos("La vigencia tiene que tener fecha de inicio y de fin."))
 		return servicio.PedidoOferta{}, false
 	}
-	p := servicio.PedidoOferta{
+	dias, err := dominio.MascaraDias(e.DiasSemana)
+	if err != nil {
+		m.fallo(w, r, err)
+		return servicio.PedidoOferta{}, false
+	}
+	p := servicio.PedidoOferta{DiasSemana: dias,
 		Titulo: e.Titulo, Tipo: dominio.TipoOferta(e.Tipo), PrecioCentavos: dinero.Centavos(e.PrecioCentavos),
 		CantidadMinima: e.CantidadMinima, DescuentoCentavos: dinero.Centavos(e.DescuentoCentavos),
 		DescuentoPB: dinero.PuntosBasicos(e.DescuentoPB), VigenciaDesde: desde, VigenciaHasta: hasta,
-		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN,
+		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN, OfertaID: e.OfertaID,
 	}
 	if e.MargenMinimoPB != nil {
 		v := dinero.PuntosBasicos(*e.MargenMinimoPB)
@@ -162,6 +174,30 @@ func (m *manejador) id(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
+// salida suma a la oferta si tiene un cartel colgado y las que se le pisan; una terminada ya no se pisa con nada.
+func (m *manejador) salida(ctx context.Context, o servicio.Oferta) (ofertaSalida, error) {
+	x := aSalida(o)
+	var err error
+	if x.CartelColgado, err = m.svc.TieneCartelColgado(ctx, o.ID); err != nil {
+		return x, err
+	}
+	if o.Estado == servicio.EstadoFinalizada {
+		return x, nil
+	}
+	cs, err := m.svc.SePisaCon(ctx, o.Oferta, o.ID)
+	x.SePisaCon = aPisadas(cs)
+	return x, err
+}
+
+func (m *manejador) responderOferta(w http.ResponseWriter, r *http.Request, estado int, o servicio.Oferta) {
+	x, err := m.salida(r.Context(), o)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, estado, map[string]any{"oferta": x})
+}
+
 func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 	estado := servicio.Estado(r.URL.Query().Get("estado"))
 	switch estado {
@@ -175,11 +211,33 @@ func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
+	resumen, err := m.svc.ResumenDeLista(r.Context())
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
 	salida := make([]ofertaSalida, 0, len(lista))
 	for _, o := range lista {
-		salida = append(salida, aSalida(o))
+		x, err := m.salida(r.Context(), o)
+		if err != nil {
+			m.fallo(w, r, err)
+			return
+		}
+		if resumen != nil {
+			v := int64(resumen.Vendido[o.ID])
+			x.VendidoMilesimas = &v
+		}
+		salida = append(salida, x)
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ofertas": salida})
+	cuerpo := map[string]any{"ofertas": salida}
+	if resumen != nil {
+		tipo := "real"
+		if resumen.GananciaEstimada {
+			tipo = "estimada"
+		}
+		cuerpo["ganancia_mes_centavos"], cuerpo["ganancia_mes_tipo"] = int64(resumen.GananciaMes), tipo
+	}
+	servidor.ResponderJSON(w, http.StatusOK, cuerpo)
 }
 
 func (m *manejador) ver(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +250,24 @@ func (m *manejador) ver(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, aSalida(o))
+	ritmo, err := m.svc.RitmoDeOferta(r.Context(), o)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	x, err := m.salida(r.Context(), o)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	x.Ritmo = aRitmo(ritmo)
+	compra, err := m.svc.CostoCompraFecha(r.Context(), o.Oferta, o.Evaluacion)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	x.Evaluacion = conCompra(x.Evaluacion, compra)
+	servidor.ResponderJSON(w, http.StatusOK, x)
 }
 
 func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +280,7 @@ func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, map[string]any{"oferta": aSalida(o)})
+	m.responderOferta(w, r, http.StatusCreated, o)
 }
 
 func (m *manejador) modificar(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +298,7 @@ func (m *manejador) modificar(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"oferta": aSalida(o)})
+	m.responderOferta(w, r, http.StatusOK, o)
 }
 
 func (m *manejador) activar(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +321,7 @@ func (m *manejador) activar(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"oferta": aSalida(o)})
+	m.responderOferta(w, r, http.StatusOK, o)
 }
 
 func (m *manejador) finalizar(w http.ResponseWriter, r *http.Request) {
@@ -259,7 +334,7 @@ func (m *manejador) finalizar(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"oferta": aSalida(o)})
+	m.responderOferta(w, r, http.StatusOK, o)
 }
 
 func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
@@ -267,12 +342,12 @@ func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ev, err := m.svc.Simular(r.Context(), p)
+	ev, ritmo, pisa, compra, err := m.svc.SimularConRitmo(r.Context(), p)
 	if err != nil {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": aEvaluacion(ev)})
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": conCompra(aEvaluacion(ev), compra), "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa)})
 }
 
 func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {
@@ -286,4 +361,9 @@ func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {
 		salida = append(salida, map[string]any{"oferta_id": a.OfertaID, "titulo": a.Titulo, "evaluacion": aEvaluacion(a.Evaluacion)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"alertas": salida})
+}
+
+func conCompra(e evaluacionSalida, fecha *string) evaluacionSalida {
+	e.CostoCompraFecha = fecha
+	return e
 }

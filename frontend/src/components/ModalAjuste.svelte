@@ -1,31 +1,28 @@
 <script lang="ts">
-  // Ajuste del ticket como el lienzo Ajuste (T-DIS-04 carril B; RF-27, RN-08, RN-15, RN-21): pestañas Recargo /
-  // Descuento (E y D eligen la inicial), Porcentaje / Importe en píldoras, campo «Cuánto» con la unidad adentro y
-  // teclado en pantalla. «Nuevo total» sale de POST /api/caja/ticket/ajustes/previa: el frontend no calcula el
-  // ajuste. El descuento pide el PIN del Dueño en la ventanita (stores/ventanaPin) al confirmar, con el mismo pedido
-  // y la misma auditoría; el recargo no. Desvío declarado: con una línea elegida en el ticket aparecen las píldoras
-  // «Todo el ticket / Solo la línea» (el ajuste por ítem es del maestro; el lienzo no lo dibuja).
-  // Modo MODAL 'ignorar': una ráfaga del lector que llegó al campo se deshace.
+  // «Descuento o recargo» (RF-27, RN-08, RN-15, RN-21), lienzo C-Descuento: Descuento / Recargo (E y D eligen la
+  // inicial), «Cuánto» con % o $, «Se aplica a» con una línea elegida en el ticket, y «Nuevo total» de
+  // POST /api/caja/ticket/ajustes/previa: el frontend no calcula el ajuste. El descuento pide el PIN del Dueño en la
+  // misma ventana (salvo con el Dueño verificado) y va en el mismo pedido, con la misma auditoría; el recargo no.
+  // Modo MODAL 'ignorar': una ráfaga del lector que llegó a un campo se deshace.
   import { onMount, untrack } from 'svelte'
   import { api } from '../stores/sesion.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClientePreviaAjuste } from '../lib/ajustePrevia'
   import { formatearPantalla, parsearCentavos, parsearPuntosBasicos } from '../lib/dinero'
-  import { formatearPorcentajeEntrada, textoPreviaAjuste, type PreviaAjuste } from '../lib/modalesDinero'
+  import { formatearPorcentajeEntrada, type PreviaAjuste } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import type { AlcanceAjuste, ModoAjuste, PedidoAgregarAjuste, TipoAjuste } from '../lib/ticket'
-  import Candado from './configuracion/Candado.svelte'
   import { operador } from '../stores/operador.svelte'
-  import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import CampoGrande from './marco/CampoGrande.svelte'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import Pildoras from './marco/Pildoras.svelte'
-  import Segmentado from './marco/Segmentado.svelte'
-  import TecladoNumerico from './marco/TecladoNumerico.svelte'
-  import { LINEA_PIN, esErrorDePin, pinDirecto, resultadoErrorPin } from '../lib/ventanaPin'
+  import { esErrorDePin, pinDesdeTexto, pinDirecto, pinListo } from '../lib/ventanaPin'
+  import Boton from './base/Boton.svelte'
+  import Campo from './base/Campo.svelte'
+  import CampoPin from './base/CampoPin.svelte'
+  import Circulos from './base/Circulos.svelte'
+  import FilaBotones from './base/FilaBotones.svelte'
+  import Icono from './base/Icono.svelte'
+  import Ventana from './base/Ventana.svelte'
 
   let {
     tipoInicial,
@@ -42,7 +39,7 @@
     tipoInicial: TipoAjuste
     /** Total del ticket en centavos (del backend; se muestra mientras no hay previa). */
     totalCentavos?: number
-    itemSeleccionado?: { id: number; descripcion: string } | null
+    itemSeleccionado?: { id: number; descripcion: string; importeCentavos?: number } | null
     enviando?: boolean
     errorExterno?: string | null
     /** Código del error del backend: solo los de PIN quedan en la ventanita (lib/ventanaPin.esErrorDePin). */
@@ -55,18 +52,13 @@
   const audio = crearAudioWeb()
   const clientePrevia = crearClientePreviaAjuste(api)
   const PESTANAS = [
-    { id: 'RECARGO', nombre: 'Recargo' },
     { id: 'DESCUENTO', nombre: 'Descuento' },
+    { id: 'RECARGO', nombre: 'Recargo' },
   ] as const
   const MODOS = [
-    { id: 'PORCENTAJE', nombre: 'Porcentaje' },
-    { id: 'IMPORTE', nombre: 'Importe' },
+    { id: 'PORCENTAJE', nombre: '%' },
+    { id: 'IMPORTE', nombre: '$' },
   ] as const
-  const ALCANCES = [
-    { id: 'TOTAL', nombre: 'Todo el ticket' },
-    { id: 'ITEM', nombre: 'Solo la línea' },
-  ] as const
-
   let tipo = $state<TipoAjuste>(untrack(() => tipoInicial))
   let campoValor: HTMLInputElement | undefined = $state()
   let alcance = $state<AlcanceAjuste>('TOTAL')
@@ -77,14 +69,30 @@
   let montado = true
 
   const esDescuento = $derived(tipo === 'DESCUENTO')
-  // El descuento pide el PIN salvo con el Dueño verificado (la ventanita no se pinta): solo ahí va el candado.
-  const conCandado = $derived(esDescuento && !pinDirecto(operador.operador))
+  // El descuento pide el PIN salvo con el Dueño verificado (RN-21).
+  const pidePin = $derived(esDescuento && !pinDirecto(operador.operador))
+  let pin = $state('')
+  let campoPin: HTMLInputElement | undefined = $state()
+  let errorPin = $state<string | null>(null)
+  let bloqueado = $state(false)
   const errorVisible = $derived(errorLocal ?? errorExterno)
   const valorEntero = $derived(
     modo === 'IMPORTE' ? parsearCentavos(sinComaFinal(valor)) : parsearPuntosBasicos(sinComaFinal(valor)),
   )
-  const textoValor = $derived(modo === 'IMPORTE' ? formatearEntrada(valor) : formatearPorcentajeEntrada(valor))
-  const recuadro = $derived(previa === null ? null : textoPreviaAjuste(previa))
+  // En porcentaje el campo lleva solo el número: la unidad la dice el botón de al lado (lienzo).
+  const textoValor = $derived(modo === 'IMPORTE' ? formatearEntrada(valor) : formatearPorcentajeEntrada(valor).replace(' %', ''))
+  const alcances = $derived([
+    { id: 'TOTAL' as const, nombre: 'Todo el ticket', detalle: `· ${formatearPantalla(totalCentavos)}` },
+    ...(itemSeleccionado === null
+      ? []
+      : [
+          {
+            id: 'ITEM' as const,
+            nombre: `Solo ${itemSeleccionado.descripcion}`,
+            detalle: itemSeleccionado.importeCentavos === undefined ? undefined : `· ${formatearPantalla(itemSeleccionado.importeCentavos)}`,
+          },
+        ]),
+  ])
 
   function pedidoActual(): PedidoAgregarAjuste | null {
     if (valorEntero === null || valorEntero <= 0) return null
@@ -116,11 +124,12 @@
     return () => clearTimeout(t)
   })
 
-  const guarda = crearGuardaRafaga<{ valor: string; errorLocal: string | null }>({
-    capturar: () => ({ valor, errorLocal }),
+  const guarda = crearGuardaRafaga<{ valor: string; errorLocal: string | null; pin: string }>({
+    capturar: () => ({ valor, errorLocal, pin }),
     aplicar: (p) => {
       valor = p.valor
       errorLocal = p.errorLocal
+      pin = p.pin
     },
     esDeRafaga,
   })
@@ -149,10 +158,13 @@
     c.value = textoValor
   }
 
-  function alTecla(t: TeclaNumerica): void {
-    if (enviando) return
-    valor = aplicarTeclaNumerica(valor, t)
-    limpiarErrores()
+  function alEscribirPin(ev: Event): void {
+    const c = ev.currentTarget as HTMLInputElement
+    if (!guarda.restaurarSi(ev, (p) => c.value === p.pin)) {
+      pin = pinDesdeTexto(c.value)
+      if (!bloqueado) errorPin = null
+    }
+    c.value = pin
   }
 
   function elegirTipo(t: TipoAjuste): void {
@@ -176,8 +188,15 @@
     limpiarErrores()
   }
 
+  function fallarPin(texto: string): void {
+    audio.error()
+    errorPin = texto
+    pin = ''
+    campoPin?.focus()
+  }
+
   export async function confirmar(): Promise<void> {
-    if (enviando || ventanaPin.abierta) return
+    if (enviando) return
     if (alcance === 'ITEM' && itemSeleccionado === null) {
       audio.error()
       errorLocal = 'Elegí un ítem válido para ajustar.'
@@ -196,78 +215,83 @@
       await onConfirmar(pedido)
       return
     }
-    // RN-21: el descuento lleva el PIN del Dueño en el mismo pedido. Un error de PIN queda en la ventanita, que borra
-    // lo escrito; otro (p. ej. mayor al total, sin conexión) cierra la ventanita y se ve en el modal, como Devolución
-    // y Seña.
-    ventanaPin.pedir({
-      para: 'Para hacer un',
-      que: 'descuento al ticket',
-      linea: LINEA_PIN.ajuste,
-      enviar: async (pin) => {
-        await onConfirmar({ ...pedido, pin })
-        if (!montado) return { listo: true }
-        const err = errorExterno
-        if (err === null) return { listo: true }
-        const codigo = codigoErrorExterno
-        const dePin = codigo !== null && esErrorDePin(codigo)
-        onLimpiarError?.()
-        if (dePin) return resultadoErrorPin(codigo, err)
-        errorLocal = err
-        return { listo: true }
-      },
-    })
+    // RN-21: el descuento lleva el PIN del Dueño en el mismo pedido (vacío con el Dueño verificado).
+    const directo = !pidePin
+    if (bloqueado && !directo) {
+      audio.error()
+      return
+    }
+    if (!directo && !pinListo(pin)) {
+      fallarPin(pin === '' ? 'Ingresá el PIN del Dueño.' : 'El PIN tiene de 4 a 8 números.')
+      return
+    }
+    errorPin = null
+    await onConfirmar({ ...pedido, pin: directo ? '' : pin })
+    if (!montado) return
+    // Un error de PIN va junto al campo, que se borra; otro (mayor al total, sin conexión) queda en la ventana.
+    const err = errorExterno
+    const codigo = codigoErrorExterno
+    if (err === null || codigo === null || !esErrorDePin(codigo)) return
+    onLimpiarError?.()
+    if (codigo === 'pin_requerido' && directo) await operador.alPinRequerido()
+    bloqueado = codigo === 'pin_bloqueado'
+    fallarPin(err)
   }
 </script>
 
-<MarcoModal
-  titulo="Ajuste del ticket"
+<Ventana
+  titulo="Descuento o recargo"
   onCerrar={onCancelar}
-  tamano="h-[37.5em] max-w-[53.75em]"
   idTitulo={esDescuento ? 'titulo-modal-descuento' : 'titulo-modal-recargo'}
   testid="modal-ajuste"
   cerrarDeshabilitado={enviando}
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  <Segmentado opciones={PESTANAS} elegido={tipo} onElegir={elegirTipo} etiqueta="Tipo de ajuste" testid="ajuste-tipo" deshabilitado={enviando} />
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-      <!-- Modo y, con una línea elegida, alcance en la misma fila: el cuerpo conserva las alturas del lienzo. -->
-      <div class="flex flex-wrap items-center gap-[0.5em]">
-        <Pildoras opciones={MODOS} elegido={modo} onElegir={elegirModo} etiqueta="Modo" testid="ajuste-modo" deshabilitado={enviando} />
-        {#if itemSeleccionado !== null}
-          <Pildoras opciones={ALCANCES} elegido={alcance} onElegir={elegirAlcance} etiqueta="Alcance" testid="ajuste-alcance" deshabilitado={enviando} />
-        {/if}
-      </div>
-      <CampoGrande id="ajuste-valor" etiqueta="Cuánto" valor={textoValor} onInput={alEscribir} bind:campo={campoValor} />
-      <div class="recuadro-resultado min-h-[4.5em] shrink-0" data-testid="ajuste-previa">
-        {#if alcance === 'ITEM' && itemSeleccionado !== null}
-          <div class="truncate text-[0.9375em] text-tinta-2">Línea: <span class="font-semibold text-tinta">{itemSeleccionado.descripcion}</span></div>
-        {/if}
-        <div class="text-[1em] leading-[normal] tabular-nums text-tinta-2" data-testid="ajuste-previa-cuenta">{recuadro?.cuenta ?? ''}</div>
-        <div class="text-[1.375em] font-extrabold tabular-nums leading-[normal]" data-testid="ajuste-nuevo-total">
-          {recuadro?.nuevo ?? `Nuevo total ${formatearPantalla(totalCentavos)}`}
-        </div>
-      </div>
-      {#if errorVisible}
-        <p class="text-[0.9375em] font-semibold text-error" role="alert">{errorVisible}</p>
-      {/if}
-      {#if esDescuento}
-        <p class="nota-modal mt-auto">El descuento pide el PIN del Dueño.</p>
-      {/if}
-    </div>
-    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
+  <FilaBotones opciones={PESTANAS} elegido={tipo} onElegir={elegirTipo} etiqueta="Tipo de ajuste" semantica="pestanas" testid="ajuste-tipo" deshabilitado={enviando} estirar sinFoco class="[&>button]:flex-auto!" />
+  <div class="flex items-start gap-3">
+    <Campo id="ajuste-valor" rotulo="Cuánto" class="flex-1" inputmode="decimal" importe={modo === 'IMPORTE' ? true : 'porcentaje'} value={textoValor} oninput={alEscribir} bind:elemento={campoValor} />
+    <FilaBotones opciones={MODOS} elegido={modo} onElegir={elegirModo} etiqueta="Porcentaje o importe" testid="ajuste-modo" deshabilitado={enviando} estirar sinFoco class="mt-4.75 w-32.5 [&>button]:flex-auto!" />
   </div>
+  {#if itemSeleccionado !== null}
+    <Circulos opciones={alcances} elegido={alcance} onElegir={elegirAlcance} rotulo="Se aplica a" testid="ajuste-alcance" deshabilitado={enviando} />
+  {/if}
+  <div class="flex items-center gap-3" data-testid="ajuste-previa">
+    <!-- El margen interior va en el hijo: en el propio hijo flexible ensancha la caja. -->
+    <div class="min-w-0 flex-1">
+    <div class="rounded-control bg-amarillo px-3 py-2 text-azul-oscuro" data-testid="ajuste-nuevo-total">
+      <div class="text-minimo font-bold">Nuevo total</div>
+      <div class="truncate text-precio leading-[1.1] font-black tracking-[-0.03em] tabular-nums">{formatearPantalla(previa?.totalNuevoCentavos ?? totalCentavos)}</div>
+    </div>
+    </div>
+    <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums" data-testid="ajuste-previa-cuenta">
+      {previa === null ? '' : `${previa.ajusteCentavos < 0 ? 'Descuento' : 'Recargo'} de ${formatearPantalla(Math.abs(previa.ajusteCentavos))}`}
+    </span>
+  </div>
+  {#if pidePin}
+    <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
+      <Icono nombre="candado" tamano={17} class="text-tinta-suave" />
+      <span class="min-w-0 flex-1 text-detalle text-tinta-suave">El descuento pide el PIN del Dueño. El recargo no.</span>
+      <CampoPin
+        bind:elemento={campoPin}
+        value={pin}
+        oninput={alEscribirPin}
+        readonly={enviando || bloqueado}
+        aria-describedby={errorPin ? 'ajuste-pin-error' : undefined}
+        data-testid="ajuste-pin"
+      />
+    </div>
+    {#if errorPin}
+      <p id="ajuste-pin-error" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorPin}</p>
+    {/if}
+  {/if}
+  {#if errorVisible}
+    <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorVisible}</p>
+  {/if}
 
   {#snippet pie()}
-    <button
-      type="button"
-      tabindex="-1"
-      class="boton-primario"
-      data-testid="ajuste-confirmar"
-      disabled={enviando}
-      onmousedown={(ev) => ev.preventDefault()}
-      aria-label={conCandado && !enviando ? 'Aplicar descuento · PIN' : undefined}
-      onclick={() => void confirmar()}>{#if conCandado && !enviando}<Candado />{/if}{enviando ? 'Aplicando…' : esDescuento ? 'Aplicar descuento' : 'Aplicar recargo'}</button
+    <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>
+    <Boton variante="principal" sinFoco icono="listo" data-testid="ajuste-confirmar" disabled={enviando} onclick={() => void confirmar()}
+      >{enviando ? 'Aplicando…' : esDescuento ? 'Aplicar el descuento' : 'Aplicar el recargo'}</Boton
     >
   {/snippet}
-</MarcoModal>
+</Ventana>

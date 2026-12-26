@@ -10,11 +10,12 @@
   import type { Cliente, ResultadoCobroCC } from '../../lib/clientesApi'
   import { crearClienteCuentas, type CuentaCobro } from '../../lib/cuentasApi'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { ventanaPin } from '../../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
   import ModalCobroCC from '../ModalCobroCC.svelte'
-  import VentanaPin from '../marco/VentanaPin.svelte'
+  import VentanaPin from '../base/VentanaPin.svelte'
 
   interface Props {
     cliente: Cliente
@@ -22,12 +23,14 @@
     alCerrar: () => void
     /** «Ver cuenta» tras el 409: la ficha se relee (ya está abierta). Sin definir, solo se cierra el modal. */
     alVerCuenta?: () => void
+    /** El cobro anulado que se carga de nuevo (ADR 0126): con ese monto y, si era de otro, eligiendo a quién. */
+    deNuevo?: { montoCentavos: number; aOtro: boolean } | null
   }
-  let { cliente, alCobrar, alCerrar, alVerCuenta }: Props = $props()
+  let { cliente, alCobrar, alCerrar, alVerCuenta, deNuevo = null }: Props = $props()
 
   let cuentas = $state<CuentaCobro[]>([])
   let operando = $state(false)
-  let modalRef = $state<{ confirmar(): Promise<void>; volverDelBuscador(): boolean }>()
+  let modalRef = $state<{ confirmar(): Promise<void>; volver(): boolean }>()
   let ventanaPinRef = $state<{ confirmar(): Promise<void> }>()
 
   onMount(() => {
@@ -50,7 +53,7 @@
     if (esTeclaVolver(ev)) {
       usarTecla(ev)
       if (pinAbierto) ventanaPin.cancelar()
-      else if (!(modalRef?.volverDelBuscador() ?? false)) cerrar()
+      else if (!(modalRef?.volver() ?? false)) cerrar()
       return
     }
     if (ev.key !== 'Enter' || ev.target instanceof HTMLButtonElement) return
@@ -68,10 +71,15 @@
   {cuentas}
   clientePreseleccionadoId={cliente.id}
   clienteFijo
-  onCobrado={(r) => alCobrar(r)}
+  onCobrado={(r) => {
+    cobrosRecibidos.releerTrasCobro() // el pago pudo usar un cobro recibido: el número del menú baja
+    alCobrar(r)
+  }}
   onEnviandoChange={(v) => (operando = v)}
   onCerrar={cerrar}
   onVerCuenta={() => (alVerCuenta ? alVerCuenta() : alCerrar())}
+  montoInicialCentavos={deNuevo?.montoCentavos}
+  {...deNuevo?.aOtro ? { clientePreseleccionadoId: null, clienteFijo: false, onVerCuenta: undefined } : {}}
 />
 
 {#if ventanaPin.pedido && !ventanaPin.oculta}

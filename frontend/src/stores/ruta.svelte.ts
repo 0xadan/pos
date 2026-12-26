@@ -5,9 +5,9 @@ import { hashControlRedirigido, partesDeHash } from '../lib/gestion'
 import { guardarUltimaGestion } from '../lib/ultimaGestion'
 import { alIntentarSalir } from './sinGuardar.svelte'
 
-export type Ruta = 'inicio' | 'hoy' | 'clientes' | 'productos' | 'ofertas' | 'etiquetas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'primer-uso' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
+export type Ruta = 'inicio' | 'hoy' | 'clientes' | 'productos' | 'ofertas' | 'etiquetas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'lotes-tarjeta' | 'informes' | 'asistente' | 'primer-uso' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
 
-const RUTAS = new Set<string>(['hoy', 'clientes', 'productos', 'ofertas', 'etiquetas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'informes', 'asistente', 'primer-uso', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
+const RUTAS = new Set<string>(['hoy', 'clientes', 'productos', 'ofertas', 'etiquetas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'lotes-tarjeta', 'informes', 'asistente', 'primer-uso', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
 
 export function rutaDe(hash: string): Ruta {
   const { pantalla } = partesDeHash(hash)
@@ -17,6 +17,7 @@ export function rutaDe(hash: string): Ruta {
 /** `partes`: lo que sigue a la pantalla en el hash ('#/productos/12' → ['12']). */
 /** El hash vigente; `#/control` pasa a `#/informes/control` (T-DIS-19). */
 function hashVigente(): string {
+  if (typeof location === 'undefined') return '' // render en el servidor (pruebas de componentes)
   const nuevo = hashControlRedirigido(location.hash)
   if (nuevo === null) return location.hash
   location.replace(nuevo)

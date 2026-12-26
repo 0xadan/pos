@@ -15,31 +15,54 @@ export interface ImpuestoCompra {
 export interface ImpuestoAGuardar {
   id?: number
   nombre: string
-  pb: number
+  pb: number | null
+}
+
+/** Un renglón de la lista de Configuración: `pb` null es un impuesto «a mano», que no suma nada al costo. */
+export interface ImpuestoConfig {
+  id: number
+  nombre: string
+  pb: number | null
+  esIva: boolean
+}
+
+export interface ListaImpuestos {
+  impuestos: ImpuestoConfig[]
+  /** Alícuotas de IVA quitadas (2100, 1050). */
+  ivaQuitados: number[]
 }
 
 export interface ClienteImpuestosCompra {
+  /** Los que se pueden sumar al costo (sin los «a mano»). */
   listar(): Promise<ImpuestoCompra[]>
-  guardar(pin: string, impuestos: ImpuestoAGuardar[]): Promise<ImpuestoCompra[]>
+  listarTodo(): Promise<ListaImpuestos>
+  guardar(pin: string, impuestos: ImpuestoAGuardar[], iva?: { quitar: number[]; reponer: number[] }): Promise<ListaImpuestos>
 }
 
-function mapear(r: unknown): ImpuestoCompra[] {
-  const filas = typeof r === 'object' && r !== null ? (r as Record<string, unknown>).impuestos : undefined
-  if (!Array.isArray(filas)) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-  return filas.map((v) => {
-    const o = v as Record<string, unknown>
-    if (typeof o.id !== 'number' || typeof o.nombre !== 'string' || typeof o.pb !== 'number') throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-    return { id: o.id, nombre: o.nombre, pb: o.pb, esIva: o.es_iva === true }
+function mapear(r: unknown): ListaImpuestos {
+  const o = typeof r === 'object' && r !== null ? (r as Record<string, unknown>) : {}
+  if (!Array.isArray(o.impuestos)) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+  const impuestos = o.impuestos.map((v) => {
+    const i = v as Record<string, unknown>
+    if (typeof i.id !== 'number' || typeof i.nombre !== 'string' || (typeof i.pb !== 'number' && i.pb !== null)) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+    return { id: i.id, nombre: i.nombre, pb: i.pb, esIva: i.es_iva === true }
   })
+  return { impuestos, ivaQuitados: Array.isArray(o.iva_quitados) ? o.iva_quitados.filter((x): x is number => typeof x === 'number') : [] }
 }
+
+/** Los que suman al costo. */
+export const conAlicuota = (l: readonly ImpuestoConfig[]): ImpuestoCompra[] => l.filter((i): i is ImpuestoCompra => i.pb !== null)
 
 export function crearClienteImpuestosCompra(api: Api): ClienteImpuestosCompra {
+  const listarTodo = async (): Promise<ListaImpuestos> => mapear(await api.pedir<unknown>('GET', '/api/catalogo/impuestos-compra'))
   return {
+    listarTodo,
     async listar() {
-      return mapear(await api.pedir<unknown>('GET', '/api/catalogo/impuestos-compra'))
+      return conAlicuota((await listarTodo()).impuestos)
     },
-    async guardar(pin, impuestos) {
-      return mapear(await api.pedir<unknown>('PUT', '/api/catalogo/impuestos-compra', { pin, impuestos }))
+    async guardar(pin, impuestos, iva) {
+      const extra = { ...(iva?.quitar.length ? { quitar_iva: iva.quitar } : {}), ...(iva?.reponer.length ? { reponer_iva: iva.reponer } : {}) }
+      return mapear(await api.pedir<unknown>('PUT', '/api/catalogo/impuestos-compra', { pin, impuestos, ...extra }))
     },
   }
 }

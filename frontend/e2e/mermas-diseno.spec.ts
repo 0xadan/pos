@@ -1,18 +1,8 @@
-// T-PC5-07: capturas 1366×768 de los once estados dibujados en ../pos-rediseno/almacen/project/ (Mermas, MermasPorProducto,
-// MermasEstimado, MermasVacia, MermasError, MermasBajaHecha, MermaBajaBuscar, MermaBaja, MermaBajaPesable,
-// MermaBajaErrorProducto, MermaBajaErrorMotivo; RF-51, CP-15). Todo se mockea con page.route para tener los datos del dibujo.
-// Quedan en POS_CAPTURAS_DIR (por defecto <tmp>/mermas-capturas) para mirarlas junto al PNG del dibujo
-// (`make lienzo LIENZO=../pos-rediseno/almacen PANTALLAS="Mermas MermasPorProducto …"`).
-import { mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+// T-PC5-07: estados de Mermas y consumo (RF-51, CP-15), con todo mockeado con page.route.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { abrirEmparejada, asegurarTurnoAbierto, limpiarTicketSiExiste } from './ayudas'
 
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
-
-const DIR = process.env.POS_CAPTURAS_DIR ?? join(tmpdir(), 'mermas-capturas')
-mkdirSync(DIR, { recursive: true })
 
 interface Baja {
   id: number
@@ -53,13 +43,6 @@ function resumen(bajas: Baja[], estimado = false) {
   }
 }
 
-async function foto(page: Page, nombre: string): Promise<void> {
-  await page.mouse.move(0, 0)
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: join(DIR, `${nombre}.png`) })
-}
-
 function fila(id: number, nombre: string, tipo: 'NORMAL' | 'PESABLE', codigo: string | null) {
   return {
     producto_id: id, nombre, marca: null, tipo, precio_venta_centavos: tipo === 'NORMAL' ? 150_000 : null, precio_kg_centavos: tipo === 'PESABLE' ? 1_200_000 : null,
@@ -84,35 +67,28 @@ async function listado(page: Page, cuerpo: object | 500): Promise<Locator> {
   return m
 }
 
-test('capturas: Mermas y MermasPorProducto', async ({ page }) => {
+test('estados: Mermas', async ({ page }) => {
   const m = await listado(page, resumen(BAJAS))
   await expect(m.getByTestId('merma-fila')).toHaveCount(7)
-  await foto(page, 'Mermas')
-  await m.getByRole('tab', { name: 'Por producto' }).click()
-  await expect(m.getByTestId('merma-producto-fila')).toHaveCount(7)
-  await foto(page, 'MermasPorProducto')
 })
 
-test('capturas: MermasEstimado', async ({ page }) => {
+test('estados: MermasEstimado', async ({ page }) => {
   const b = BAJAS.map((x) => (x.id === 7 || x.id === 3 ? { ...x, costo_real: false } : x))
   const m = await listado(page, resumen(b, true))
   await expect(m.getByTestId('merma-estimado').first()).toBeVisible()
-  await foto(page, 'MermasEstimado')
 })
 
-test('capturas: MermasVacia', async ({ page }) => {
+test('estados: MermasVacia', async ({ page }) => {
   const m = await listado(page, resumen([]))
   await expect(m.getByTestId('mermas-vacio')).toBeVisible()
-  await foto(page, 'MermasVacia')
 })
 
-test('capturas: MermasError', async ({ page }) => {
+test('estados: MermasError', async ({ page }) => {
   const m = await listado(page, 500)
   await expect(m.getByTestId('mermas-error')).toBeVisible()
-  await foto(page, 'MermasError')
 })
 
-test('capturas: MermasBajaHecha', async ({ page }) => {
+test('estados: MermasBajaHecha', async ({ page }) => {
   const nueva = baja(8, '17T10:15', 'Yogur La Serenísima frutilla 190 g', 'MERMA', 3000, 85_000, false, 'Vencido')
   let hecha = false
   await page.route('**/api/mermas', async (r) => {
@@ -129,28 +105,25 @@ test('capturas: MermasBajaHecha', async ({ page }) => {
   await limpiarTicketSiExiste(page)
   await page.goto('#/informes/mermas')
   const m = page.getByRole('region', { name: 'Mermas y consumo' })
-  await m.getByTestId('mermas-dar-de-baja').click()
-  const b = page.getByRole('dialog', { name: 'Dar de baja' })
+  const b = page.getByTestId('baja-modal')
   await b.getByTestId('baja-buscar').fill('yogur')
   await b.getByTestId('baja-resultado').first().click()
-  await b.getByTestId('baja-teclado').getByRole('button', { name: '3', exact: true }).click()
+  await b.getByTestId('baja-cantidad').fill('3')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Vencido' }).click()
   await b.getByTestId('baja-confirmar').click()
   await expect(m.getByTestId('mermas-baja-hecha')).toBeVisible()
   await expect(m.getByTestId('merma-fila').first()).toHaveAttribute('data-destacado', 'true')
-  await foto(page, 'MermasBajaHecha')
 })
 
 async function formulario(page: Page, resultados: object[]): Promise<Locator> {
   await page.route('**/api/caja/consultor?*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ hay_mas: false, resultados }) }))
-  const m = await listado(page, resumen(BAJAS))
-  await m.getByTestId('mermas-dar-de-baja').click()
-  const b = page.getByRole('dialog', { name: 'Dar de baja' })
+  await listado(page, resumen(BAJAS))
+  const b = page.getByTestId('baja-modal')
   await expect(b).toBeVisible()
   return b
 }
 
-test('capturas: MermaBajaBuscar y MermaBaja', async ({ page }) => {
+test('estados: MermaBajaBuscar y MermaBaja', async ({ page }) => {
   const b = await formulario(page, [
     fila(108, 'Yogur La Serenísima frutilla 190 g', 'NORMAL', '7790742000010'),
     fila(109, 'Yogur bebible vainilla 1 L', 'NORMAL', '7790742000027'),
@@ -158,26 +131,23 @@ test('capturas: MermaBajaBuscar y MermaBaja', async ({ page }) => {
   ])
   await b.getByTestId('baja-buscar').fill('yogur')
   await expect(b.getByTestId('baja-resultado')).toHaveCount(3)
-  await foto(page, 'MermaBajaBuscar')
   await b.getByTestId('baja-resultado').first().click()
-  await b.getByTestId('baja-teclado').getByRole('button', { name: '3', exact: true }).click()
+  await b.getByTestId('baja-cantidad').fill('3')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Vencido' }).click()
-  await expect(b.getByTestId('baja-confirmar')).toHaveText('Dar de baja 3 unidades')
-  await foto(page, 'MermaBaja')
+  await expect(b.getByTestId('baja-confirmar')).toHaveText('Dar de baja')
 })
 
-test('capturas: MermaBajaPesable', async ({ page }) => {
+test('estados: MermaBajaPesable', async ({ page }) => {
   const b = await formulario(page, [fila(111, 'Jamón cocido', 'PESABLE', null)])
   await b.getByTestId('baja-buscar').fill('jamon')
   await b.getByTestId('baja-resultado').first().click()
-  for (const t of ['1', '2', '5', '0']) await b.getByTestId('baja-teclado').getByRole('button', { name: t, exact: true }).click()
+  await b.getByTestId('baja-cantidad').fill('1,250')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Otro' }).click()
   await b.getByTestId('baja-motivo-texto').fill('Se cayó de la heladera')
-  await expect(b.getByTestId('baja-confirmar')).toContainText('1,250 kg')
-  await foto(page, 'MermaBajaPesable')
+  await expect(b.getByTestId('baja-cantidad')).toHaveValue('1,250')
 })
 
-test('capturas: MermaBajaErrorProducto', async ({ page }) => {
+test('estados: MermaBajaErrorProducto', async ({ page }) => {
   await page.route('**/api/mermas', (r) =>
     r.request().method() !== 'POST'
       ? r.fallback()
@@ -186,21 +156,18 @@ test('capturas: MermaBajaErrorProducto', async ({ page }) => {
   const b = await formulario(page, [fila(108, 'Yogur La Serenísima frutilla 190 g', 'NORMAL', '7790742000010')])
   await b.getByTestId('baja-buscar').fill('yogur')
   await b.getByTestId('baja-resultado').first().click()
-  await b.getByTestId('baja-teclado').getByRole('button', { name: '3', exact: true }).click()
+  await b.getByTestId('baja-cantidad').fill('3')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Vencido' }).click()
   await b.getByTestId('baja-confirmar').click()
   await expect(b.getByTestId('baja-aviso')).toBeVisible()
-  await foto(page, 'MermaBajaErrorProducto')
 })
 
-test('capturas: MermaBajaErrorMotivo', async ({ page }) => {
+test('estados: MermaBajaErrorMotivo', async ({ page }) => {
   const b = await formulario(page, [fila(108, 'Yogur La Serenísima frutilla 190 g', 'NORMAL', '7790742000010')])
   await b.getByTestId('baja-buscar').fill('yogur')
   await b.getByTestId('baja-resultado').first().click()
-  await b.getByTestId('baja-tipo').getByRole('tab', { name: 'Consumo interno' }).click()
-  await b.getByTestId('baja-teclado').getByRole('button', { name: '1', exact: true }).click()
+  await b.getByTestId('baja-cantidad').fill('1')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Otro' }).click()
   await b.getByTestId('baja-confirmar').click({ force: true })
   await expect(b.getByTestId('baja-motivo-error')).toContainText('Escribí el motivo.')
-  await foto(page, 'MermaBajaErrorMotivo')
 })

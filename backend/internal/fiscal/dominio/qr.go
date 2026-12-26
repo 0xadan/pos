@@ -11,7 +11,7 @@ import (
 )
 
 // URLBaseQR es la URL de verificación de ARCA; el parámetro p lleva el JSON en base64 (11.1, ADR 0043).
-const URLBaseQR = "https://www.afip.gob.ar/fe/qr/?p="
+const URLBaseQR = "https://www.arca.gob.ar/fe/qr/?p="
 
 // ErrQRIncompleto: sin CAE, vencimiento, número o fecha no hay QR (nunca uno a medias).
 var ErrQRIncompleto = errors.New("fiscal: el comprobante no tiene los datos para el QR")
