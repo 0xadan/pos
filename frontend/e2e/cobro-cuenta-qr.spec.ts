@@ -246,7 +246,7 @@ test('cobroCuentaQR_CP91: el pago tardío queda fijo y con PIN se anota en la cu
   const tardio = {
     id: 41, cliente_id: 9, cliente_nombre: 'Marta Giménez', saldo_centavos: 1_840_000, medio: 'QR', estado: 'Aprobado', cuenta_cobro_id: 1, monto_centavos: 1_000_000,
     imprimir: false, creado_en: '', vence_en: '', mensaje: 'Entró un pago QR de $10.000 de Marta Giménez sin anotar.', sin_conexion: false, limitado: false,
-    reintento_en: null, revisar_pago: false, pasado_manual: true, tardio: 'PENDIENTE', monto_pagado_centavos: 1_000_000, pago_id: null, resultado: null,
+    reintento_en: null, revisar_pago: false, pasado_manual: true, tardio: 'PENDIENTE', monto_pagado_centavos: 1_000_000, anotado_a: 'Gómez', pago_id: null, resultado: null,
   }
   let cobros = [tardio]
   const pines: unknown[] = []
@@ -265,6 +265,7 @@ test('cobroCuentaQR_CP91: el pago tardío queda fijo y con PIN se anota en la cu
   await page.reload()
   const aviso = page.getByTestId('aviso-pago-tardio')
   await expect(aviso).toContainText('Entró un pago QR de $10.000 de Marta Giménez sin anotar.')
+  await expect(aviso).toContainText('Ya hay un cobro igual anotado a mano a Gómez')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(0)
   await expect(aviso.getByRole('button', { name: 'Cerrar aviso' })).toHaveCount(0)
   await captura(page, '0131-6')
@@ -274,6 +275,8 @@ test('cobroCuentaQR_CP91: el pago tardío queda fijo y con PIN se anota en la cu
   await ingresarPin(page)
   await expect(ventanaPin(page)).toHaveCount(0)
   await expect(aviso).toHaveCount(0)
+  await expect(page.getByTestId('aviso-caja-info')).toHaveAttribute('data-tono', 'listo')
+  await captura(page, 'cobro-anotado')
   expect(pines.filter(Boolean)).toEqual([PIN_E2E])
   await expect(page.getByLabel('Código', { exact: true })).toBeFocused()
 })

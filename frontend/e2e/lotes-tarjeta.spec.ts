@@ -157,7 +157,8 @@ test('los importes de más de un millón con centavos se leen enteros; mientras 
   }
   const por_controlar = [
     lote('0012', [cierre(1, '2026-12-21T23:30:00Z', 123_456_750, 123_456_750), cierre(2, '2026-12-22T23:30:00Z', 223_456_750, 200_000_025)], 323_456_775),
-    lote('0013', [cierre(3, '2026-12-22T23:30:00Z', 246_911_875, null)], 123_455_125),
+    // Con un cobro anulado en otro turno (ADR 0130, punto 8).
+    { ...lote('0013', [cierre(3, '2026-12-22T23:30:00Z', 246_911_875, null)], 123_455_125), esperado_centavos: 146_911_875, anulado_otro_turno_centavos: -100_000_000 },
   ]
   let soltar = (): void => {}
   const demora = new Promise<void>((r) => (soltar = r))
@@ -174,6 +175,7 @@ test('los importes de más de un millón con centavos se leen enteros; mientras 
     await page.setViewportSize({ width, height })
     for (const n of [0, 1]) {
       await page.getByTestId('lote-fila').nth(n).click()
+      await expect(page.getByTestId('lote-anulado-otro-turno')).toHaveText(n === 0 ? [] : [/Turno con cobros anulados\s*−\$1\.000\.000/])
       // El nombre de la cuenta (segunda columna) se puede cortar: está entero en la ficha.
       const cortadas = await page.locator('[data-testid="lote-fila"] td:not(:nth-child(2)), [data-testid="lote-cierre"] td, [data-testid="ficha-lote"] th, [data-testid="tabla-lotes"] th').evaluateAll((celdas) =>
         celdas.filter((c) => [c, ...c.querySelectorAll('*')].some((x) => x.scrollWidth > x.clientWidth && getComputedStyle(x).overflow !== 'visible')).map((c) => c.textContent),
