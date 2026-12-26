@@ -84,7 +84,7 @@ test.afterAll(async ({ browser }) => {
 
 test('HU-18: el Dueño elige el monto, la caja le avisa al llegar y el aviso se va con el retiro', async ({ page }) => {
   await abrirEmparejada(page)
-  await asegurarProducto(page, { nombre: 'Yerba del aviso 1 kg', codigos: [{ codigo: EAN }], precioCentavos: 1_000_000 })
+  await asegurarProducto(page, { nombre: 'Repasador del retiro', codigos: [{ codigo: EAN }], precioCentavos: 1_000_000 })
   await turnoNuevo(page, 19_000_000)
 
   // Sin su PIN el campo no está; al entrar aparece.

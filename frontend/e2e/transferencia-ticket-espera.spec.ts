@@ -186,10 +186,11 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
     await expect(page.getByTestId('ticket-total')).toHaveText('$3.500')
     await expect(page.getByTestId('indicador-espera')).toBeVisible()
     await expect(page.getByTestId('aviso-ticket-transferencia')).toHaveCount(0)
-    // Sin el aviso, el cobro propone la otra cuenta: la de recién salió de la transferencia.
+    // Sin el aviso, el cobro propone la primera de la lista (la otra, o una que dejó otra spec) y no la de la transferencia.
     await page.getByTestId('boton-cobrar').click()
     await cobro.getByTestId('medio-transferencia').click()
-    await expect.poll(() => cuentaElegida(cobro.getByTestId('cobro-transferencia'))).toBe(String(otra))
+    await expect.poll(() => cuentaElegida(cobro.getByTestId('cobro-transferencia'))).toMatch(/^\d+$/)
+    expect(await cuentaElegida(cobro.getByTestId('cobro-transferencia'))).not.toBe(String(id))
     await page.keyboard.press('Escape')
     await expect(cobro).toHaveCount(0)
 

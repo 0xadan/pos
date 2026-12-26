@@ -161,8 +161,8 @@ test('cobroCuentaQR_CP90: en la ficha, cancelar con Esc vuelve al cobro; vencido
 })
 
 test('cobroCuentaQR_CP91: sin respuesta se pasa a mano y se anota una vez', async ({ page }) => {
-  test.setTimeout(90_000)
-  const a = await preparar(page, 'TEST-qr-caido-cuenta')
+  test.setTimeout(150_000)
+  const a = await preparar(page, 'TEST-qr-caido-cuenta', 'PT30S')
   try {
     await elegirQR(page, a, 'caja')
     const d = dialogoCobroCC(page)
@@ -185,6 +185,16 @@ test('cobroCuentaQR_CP91: sin respuesta se pasa a mano y se anota una vez', asyn
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
     await page.waitForTimeout(1_000)
     await expect(d).toHaveCount(0)
+    // Vencido y sin respuesta, queda el aviso para revisarlo; «Entendido» lo saca y no vuelve al recargar.
+    const sinConfirmar = page.getByRole('alert').filter({ hasText: 'No pudimos confirmar el cobro QR de $8.000' })
+    await expect(sinConfirmar).toContainText(a.nombre, { timeout: 90_000 })
+    await sinConfirmar.getByRole('button', { name: 'Entendido' }).click()
+    await expect(sinConfirmar).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await page.waitForTimeout(1_000)
+    await expect(sinConfirmar).toHaveCount(0)
+    expect(await saldo(page, a.cliente)).toBe(1_200_000)
   } finally {
     await limpiar(page, a)
   }
