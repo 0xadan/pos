@@ -13,7 +13,7 @@ describe('PinOlvidado', () => {
   const html = render(PinOlvidado, { props: { onCerrar() {} } }).body
 
   it('explica cómo se hace, con el comando y «Cerrar»', () => {
-    expect(html).toContain('Con la frase de las copias podés poner un PIN nuevo. Se hace en esta PC, desde la terminal, con la contraseña de administrador:')
+    expect(html).toContain('Con la contraseña de las copias podés poner un PIN nuevo. Se hace en esta PC, desde la terminal, con la contraseña de administrador:')
     expect(html).toContain('value="sudo /opt/pos/scripts/restablecer-pin.sh"')
     expect(html).toContain('Copiar el comando')
     expect(html).toMatch(/>(<!--.*?-->)*Cerrar</)

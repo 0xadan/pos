@@ -22,11 +22,11 @@ import (
 
 // Textos aprobados en la propuesta 0126.
 const (
-	pedirFrase       = "Frase del Dueño (no se muestra):"
-	msjOtraFrase     = "Esa no es la frase cargada."
+	pedirFrase       = "Contraseña de las copias (no se muestra):"
+	msjOtraFrase     = "Esa no es la contraseña de las copias."
 	msjTresFrases    = "Demasiados intentos: el PIN no cambió."
-	msjSinFrase      = "No hay una frase cargada: el PIN no se puede restablecer."
-	msjFraseIlegible = "La frase guardada no se puede leer: el PIN no se puede restablecer."
+	msjSinFrase      = "No hay una contraseña de las copias cargada: el PIN no se puede restablecer."
+	msjFraseIlegible = "La contraseña de las copias guardada no se puede leer: el PIN no se puede restablecer."
 	msjSinPIN        = "Todavía no hay un PIN: usá dueno-pin para crearlo."
 	msjRestablecido  = "Listo: el PIN nuevo ya funciona. Anotalo fuera de la PC."
 	pinRestablecido  = "86420"

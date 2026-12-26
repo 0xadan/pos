@@ -48,7 +48,7 @@ describe('rótulos de acción', () => {
     expect(rotuloAccion('ALGO_NUEVO_RARO')).toBe('Algo nuevo raro')
   })
   it('RF-26 RN-21: el PIN puesto con la frase tiene su nombre (0126)', () => {
-    expect(rotuloAccion('PIN_DUENO_RESTABLECIDO')).toBe('PIN del Dueño restablecido con la frase')
+    expect(rotuloAccion('PIN_DUENO_RESTABLECIDO')).toBe('PIN del Dueño restablecido con la contraseña de las copias')
   })
   it('RF-93 RN-21: las cinco acciones de grupos de precio tienen rótulo propio', () => {
     const grupos = Object.keys(ROTULOS_ACCION).filter((c) => c.startsWith('GRUPO_PRECIO_'))

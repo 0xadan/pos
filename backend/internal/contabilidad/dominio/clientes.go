@@ -413,7 +413,7 @@ func ValidarCliente(d DatosCliente) (DatosCliente, error) {
 		return DatosCliente{}, DatosInvalidos("El límite tiene que estar entre $0 y $100.000.000.")
 	}
 	if d.SaldoInicialCentavos < 0 || d.SaldoInicialCentavos > dinero.MaxImporteCentavos {
-		return DatosCliente{}, DatosInvalidos("El saldo inicial tiene que estar entre $0 y $100.000.000.")
+		return DatosCliente{}, DatosInvalidos("La deuda inicial tiene que estar entre $0 y $100.000.000.")
 	}
 	if d.PlazoDias != nil && (*d.PlazoDias < 1 || *d.PlazoDias > 365) {
 		return DatosCliente{}, DatosInvalidos("El plazo de pago tiene que estar entre 1 y 365 días.")

@@ -28,7 +28,7 @@
 <svelte:window onkeydown={alTeclear} />
 
 <Ventana titulo="¿Olvidaste el PIN?" {onCerrar} testid="ventana-pin-olvidado">
-  <p class="m-0 text-control">Con la frase de las copias podés poner un PIN nuevo. Se hace en esta PC, desde la terminal, con la contraseña de administrador:</p>
+  <p class="m-0 text-control">Con la contraseña de las copias podés poner un PIN nuevo. Se hace en esta PC, desde la terminal, con la contraseña de administrador:</p>
   <Campo rotulo="Comando para la terminal" rotuloOculto readonly value={COMANDO_PIN_OLVIDADO} onfocus={(ev) => ev.currentTarget.select()} />
   {#if copiado === 'no'}
     <Aviso tipo="error" titulo="No se pudo copiar." texto="Seleccioná el comando y copialo a mano." rol="alert" />

@@ -42,7 +42,7 @@ test('RF-26: al emparejar, explica cómo poner un PIN nuevo, copia el comando y 
     if (r.method() !== 'GET') pedidos.push(r.url())
   })
   await boton(page).click()
-  await expect(ventana(page)).toContainText('Con la frase de las copias podés poner un PIN nuevo.')
+  await expect(ventana(page)).toContainText('Con la contraseña de las copias podés poner un PIN nuevo.')
   await expect(ventana(page).getByRole('textbox')).toHaveValue(COMANDO)
   await captura(page, 'emparejar-ventana')
   // Enter en el comando no empareja ni cierra nada.

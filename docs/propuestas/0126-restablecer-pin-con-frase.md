@@ -150,3 +150,5 @@ Aprobarla como está: por terminal y con la frase. Resuelve los dos casos (PC nu
 ## Respuesta del Dueño (2026-12-25)
 
 Se aprobaron las dos opciones recomendadas: por terminal con la frase, y sin frase no se restablece (2026-12-25).
+
+**Texto cambiado después (T-NUE-140, 2026-12-25; falta que el Dueño lo confirme):** en la ventana, la terminal, Auditoría y Hoy dice «la contraseña de las copias» en lugar de «la frase», porque así la llama Configuración › Copias de seguridad.

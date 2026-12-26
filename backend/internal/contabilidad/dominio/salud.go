@@ -101,7 +101,7 @@ func AvisoBackup(b *EstadoBackup) *Aviso {
 		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se pudo crear.",
 			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
 	case BackupSinFrase:
-		return &Aviso{CodigoBackupNoCreado, NivelGrave, "Falta cargar la frase del backup.",
+		return &Aviso{CodigoBackupNoCreado, NivelGrave, "Falta cargar la contraseña de las copias.",
 			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
 	}
 	if b.noSubido() {
@@ -154,7 +154,7 @@ func TextoBackupResumen(estado string) string {
 	case "NO_CREADO":
 		return "No se pudo crear"
 	case BackupSinFrase:
-		return "No se hizo: faltó la frase del Dueño"
+		return "No se hizo: faltó la contraseña de las copias"
 	}
 	return "Sin dato del backup"
 }
@@ -438,7 +438,7 @@ func copiaResumen(estado string) string {
 	case "NO_CREADO":
 		return "no se pudo hacer"
 	case BackupSinFrase:
-		return "no se hizo, falta la frase del Dueño"
+		return "no se hizo, falta la contraseña de las copias"
 	}
 	return "sin datos"
 }

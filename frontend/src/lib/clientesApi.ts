@@ -665,7 +665,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       const { limite_centavos, ...resto } = validarDatosBase({ ...p, limiteCentavos: p.limiteCentavos ?? 0 })
       const base = p.limiteCentavos === undefined ? resto : { ...resto, limite_centavos }
       const saldoInicial = p.saldoInicialCentavos ?? 0
-      exigirEnteroEnRango(saldoInicial, 0, MAX_IMPORTE_CENTAVOS, 'Ingresá un saldo inicial válido.')
+      exigirEnteroEnRango(saldoInicial, 0, MAX_IMPORTE_CENTAVOS, 'Ingresá una deuda inicial válida.')
       validarPlazo(p.plazoDias)
       const r = await api.pedir<{ cliente: ClienteJSON }>('POST', '/api/clientes', {
         ...base,

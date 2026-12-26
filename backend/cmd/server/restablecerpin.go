@@ -22,15 +22,15 @@ const argRestablecer = "restablecer"
 
 // Textos de dueno-pin restablecer (propuesta 0126).
 const (
-	txtPedirFrasePIN    = "Frase del Dueño (no se muestra):"
-	txtOtraFrase        = "Esa no es la frase cargada."
-	txtSinFrasePIN      = "No hay una frase cargada: el PIN no se puede restablecer."
-	txtFraseIlegiblePIN = "La frase guardada no se puede leer: el PIN no se puede restablecer."
+	txtPedirFrasePIN    = "Contraseña de las copias (no se muestra):"
+	txtOtraFrase        = "Esa no es la contraseña de las copias."
+	txtSinFrasePIN      = "No hay una contraseña de las copias cargada: el PIN no se puede restablecer."
+	txtFraseIlegiblePIN = "La contraseña de las copias guardada no se puede leer: el PIN no se puede restablecer."
 	txtTodaviaSinPIN    = "Todavía no hay un PIN: usá dueno-pin para crearlo."
 	txtPINRestablecido  = "Listo: el PIN nuevo ya funciona. Anotalo fuera de la PC."
 	txtPINNoCambio      = "Demasiados intentos: el PIN no cambió."
 	txtPINCancelado     = "Se canceló: el PIN no cambió."
-	txtPINSinTerminal   = "Corré restablecer-pin.sh desde una terminal: la frase y el PIN no se pueden pasar por un pipe."
+	txtPINSinTerminal   = "Corré restablecer-pin.sh desde una terminal: la contraseña de las copias y el PIN no se pueden pasar por un pipe."
 )
 
 // errSinFrase: sin una frase cargada no hay contra qué comprobar quién pide el PIN nuevo.

@@ -21,7 +21,7 @@
       f.ventaNumeroTicket !== null
         ? `${f.tipo === 'AJUSTE' ? 'ajuste · ' : ''}venta ${numeroVentaCorto(f.ventaNumeroTicket)}`
         : f.tipo === 'SALDO_INICIAL'
-          ? 'saldo inicial'
+          ? 'deuda inicial'
           : f.tipo === 'AJUSTE'
             ? 'ajuste'
             : 'compra'

@@ -70,7 +70,7 @@ PY
 fi
 
 pos_info "Importante: anotá el PIN y la frase del Dueño (contraseña de las copias) en papel fuera de la PC."
-pos_info "Si olvidás el PIN, con la frase podés poner uno nuevo: sudo $POS_DIR_OPT/scripts/restablecer-pin.sh"
+pos_info "Si olvidás el PIN, con esa contraseña podés poner uno nuevo: sudo $POS_DIR_OPT/scripts/restablecer-pin.sh"
 
 # 3. Backup inicial cifrado.
 pos_correr_como_servicio "$BINARIO" crear-backup

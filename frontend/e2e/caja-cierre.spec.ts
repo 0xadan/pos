@@ -783,7 +783,7 @@ test('cierre: (a) con la frase cargada el Z no la pide y dice que la copia qued�
 test('cierre: (b) SIN_FRASE: el Dueño ve que falta la contraseña de las copias y el turno cierra igual', async ({ page }) => {
   await prepararCaja(page)
   await turnoNuevo(page, 2_000_000)
-  const { z } = await zHastaCerrado(page, { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño' })
+  const { z } = await zHastaCerrado(page, { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la contraseña de las copias' })
   const copia = z.getByTestId('cierre-cerrado-backup')
   await expect(copia).toHaveAttribute('data-estado', 'SIN_FRASE')
   await expect(copia).toContainText('Falta la contraseña de las copias:')
@@ -805,7 +805,7 @@ test('cierre: (b) SIN_FRASE: el Cajero ve el mismo aviso y no ve el resumen por 
     expect((await page.request.post('/api/operador', con({ usuario_id: cajero.id, pin: '4321' }))).status()).toBe(200)
     await page.reload()
     await expect(page.getByLabel('Código')).toBeFocused()
-    const { z } = await zHastaCerrado(page, { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño' })
+    const { z } = await zHastaCerrado(page, { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la contraseña de las copias' })
     await expect(z.getByTestId('cierre-cerrado-backup')).toContainText('Falta la contraseña de las copias:')
     await expect(z.getByTestId('cierre-enviar-resumen')).toHaveCount(0)
     await terminarZ(z)

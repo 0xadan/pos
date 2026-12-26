@@ -73,7 +73,7 @@ test('corregir una deuda inicial mal cargada: resultado, PIN, movimiento, edici�
   const movs = page.getByTestId('movimiento-fila')
   await expect(movs).toHaveCount(2)
   await expect(movs.first().getByRole('cell')).toHaveText([/\d{2}\/\d{2}/, `Corrección de la deuda inicial · ${MOTIVO}`, '−$45.000', '$5.000'])
-  await expect(movs.nth(1)).toContainText('Saldo inicial')
+  await expect(movs.nth(1)).toContainText('Deuda inicial')
   await captura(page, 'ficha-corregida')
   // No pasa por la caja.
   expect(await esperadoDelTurno(page)).toEqual(antes)

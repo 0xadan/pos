@@ -118,10 +118,16 @@ Consultá también con el contador si podés cobrar distinto con tarjeta que en 
 ## T-NUE-124 Cobrar una deuda con el QR (2026-12-25)
 - **Para hacer vos, antes de usarlo:** un cobro real chico de una deuda con el QR de la caja. Tiene que bajar la deuda, salir una sola factura y no aparecer en Cobros recibidos.
 - **Para hacer vos:** contale a quien atiende la caja que, si queda el aviso «Entró un pago QR de… sin anotar», lo tenés que resolver con tu PIN. «Lo devolví en Mercado Pago» no devuelve la plata: primero devolvela desde Mercado Pago.
-- **Falta:** cobrar una deuda con el Point. Por ahora se anota a mano, como siempre.
+- **En pausa:** cobrar una deuda con el Point, hasta que tengas la terminal (lo decidiste el 2026-12-25). Avisá cuando la tengas. Mientras tanto se anota a mano, como siempre.
 
 ## T-NUE-133 Lotes de tarjeta (2026-12-25)
 - **Para hacer vos:** si usás más de una terminal a mano, cargá cada una como una cuenta de cobro propia. En la misma cuenta, dos terminales pueden repetir el número de lote y se mezclan.
 - **Para hacer vos:** al controlar un lote, anotá el total de ventas de la liquidación antes de los descuentos, no lo que te depositan.
 - **Para mirar:** la primera vez pueden aparecer lotes viejos sin controlar. Si alguno ya no se puede comparar, cerralo con una nota.
 - **Para saber:** en una pantalla de menos de 1366 de ancho, la lista no muestra la columna «Pagos»; esa cantidad se ve en la ficha del lote.
+
+## T-NUE-140 Correcciones del control final (2026-12-25)
+- **Para decidir, un texto que habías aprobado:** «¿Olvidaste el PIN?» decía «Con la frase de las copias…» y Configuración la llama «contraseña de las copias». Ahora dice «contraseña de las copias» también en esa ventana, en la terminal, en Auditoría y en Hoy. ¿Lo confirmás?
+- **Para decidir, un rótulo:** en «Editar cliente» sigue «Ya debía (saldo inicial)»; en el resto ya dice «deuda inicial». ¿Lo cambiamos por «Ya debía (deuda inicial)»?
+- **Para decidir, un pago QR que llega tarde y ya se cobró a otro cliente:** el aviso ahora dice a quién se le anotó un cobro igual, pero no hay un botón para decir «es ese mismo». ¿Sumamos «Es el que se anotó a Gómez», que los une sin facturar otra vez? Hoy el sistema solo une cobros del mismo cliente. Mientras tanto, si es la misma plata, no toques «Anotarlo en su cuenta».
+- **Para saber:** si anulás un cobro con tarjeta a mano de un turno ya cerrado, «Lotes de tarjeta» lo descuenta y, si el lote ya estaba controlado, vuelve a la lista. El Cierre Z no cambia.

@@ -27,5 +27,5 @@ describe('saludVista', () => {
 it('RF-25: la restauración sin probar va en «Para tener en cuenta» y explica cómo se hace', () => {
   const [grupo] = agruparAvisos([{ codigo: 'RESTAURACION_SIN_PROBAR', nivel: 'advertencia', texto: 'Toca probar que el backup se puede restaurar.', datos: {} }])
   expect(grupo.grupo).toBe('tener-en-cuenta')
-  expect(grupo.avisos[0].detalle).toBe('Es una vez por mes, en otra computadora y con la frase del Dueño.')
+  expect(grupo.avisos[0].detalle).toBe('Es una vez por mes, en otra computadora y con la contraseña de las copias.')
 })

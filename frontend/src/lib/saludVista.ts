@@ -16,7 +16,7 @@ const EN_CUENTA = new Set(['DISCO_CASI_LLENO', 'CERTIFICADO_POR_VENCER', 'RESTAU
 const DETALLE_POR_CODIGO: Record<string, string> = {
   BACKUP_NO_SUBIDO: 'No llegó a Google Drive. Lo arregla el Dueño en Configuración.',
   BACKUP_NO_CREADO: 'No se pudo armar la copia. Lo arregla el Dueño en Configuración.',
-  RESTAURACION_SIN_PROBAR: 'Es una vez por mes, en otra computadora y con la frase del Dueño.',
+  RESTAURACION_SIN_PROBAR: 'Es una vez por mes, en otra computadora y con la contraseña de las copias.',
   TURNO_SIN_CERRAR: 'Hasta el cierre no hay copia de seguridad ni facturas automáticas.',
   RELOJ_SIN_CONFIRMAR: 'Si está mal, corregila antes de vender: sale en los tickets y en los informes.',
   PENDIENTE_CAE: 'Las destraba el Dueño en Facturas pendientes.',

@@ -785,7 +785,7 @@ JSON
 	grep -q 'sudo .*/scripts/restablecer-pin.sh' "$base/primer-arranque.log" || { echo "el primer arranque no dice cómo poner un PIN nuevo" >&2; return 1; }
 	local pin_nuevo="864209"
 	correr_pty 30 "$base/restablecer.log" "[
-  [\"Frase del Dueño \\\\(no se muestra\\\\):\", \"$FRASE_PRUEBA\"],
+  [\"Contraseña de las copias \\\\(no se muestra\\\\):\", \"$FRASE_PRUEBA\"],
   [\"PIN del Dueño \\\\(4 a 8 números\\\\):\", \"$pin_nuevo\"],
   [\"Repetilo:\", \"$pin_nuevo\"]
 ]" -- bash "$POS_DIR_OPT/scripts/restablecer-pin.sh"

@@ -377,12 +377,12 @@ describe('cajaApi: previaZ (F2 y paso 1 del Z) y cerrarZ', () => {
         diferencia_centavos: -20_000,
         cierre: '2026-12-05T18:01:00.000Z',
         tickets_en_espera: 0,
-        backup: { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño', frase_ignorada: true },
+        backup: { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la contraseña de las copias', frase_ignorada: true },
       },
     })
     const z = await cliente.cerrarZ(1_950_000, 1_970_000)
     expect(llamadas[0].cuerpo).toEqual({ contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000 })
-    expect(z.backup).toEqual({ estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño' })
+    expect(z.backup).toEqual({ estado: 'SIN_FRASE', texto: 'No se hizo: faltó la contraseña de las copias' })
   })
 
   it('409 esperado_cambio y 409 ticket_en_curso → ErrorApi con código y mensaje del backend (la pantalla decide)', async () => {

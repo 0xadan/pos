@@ -155,6 +155,6 @@ func (f frenoFiscal) avisar(w io.Writer) {
 	}
 	if f.Cobros > 0 {
 		fmt.Fprintln(w, "El backup tiene un cobro con QR o terminal sin terminar. Si ya estaba pagado, al abrir el POS se confirma y se factura.")
-		fmt.Fprintln(w, "Fijate en ARCA si esa venta ya tenía factura: si quedan dos, una se anula con nota de crédito.")
+		fmt.Fprintln(w, "Fijate en ARCA si esa venta o ese cobro de cuenta ya tenía factura: si quedan dos, una se anula con nota de crédito.")
 	}
 }

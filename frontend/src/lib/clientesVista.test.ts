@@ -148,7 +148,7 @@ describe('movimientos (4.6 y 4.7)', () => {
   it('pago, saldo inicial y ajuste conservan la nota', () => {
     expect(textoMovimiento(mov({ tipo: 'PAGO' }))).toBe('Pagó')
     expect(textoMovimiento(mov({ tipo: 'PAGO', nota: 'a cuenta' }))).toBe('Pagó · a cuenta')
-    expect(textoMovimiento(mov({ tipo: 'SALDO_INICIAL' }))).toBe('Saldo inicial')
+    expect(textoMovimiento(mov({ tipo: 'SALDO_INICIAL' }))).toBe('Deuda inicial')
     expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'devolución' }))).toBe('Ajuste · devolución')
   })
   // RF-21, propuesta 0123: el AJUSTE que corrige la deuda inicial se distingue de cualquier otro.

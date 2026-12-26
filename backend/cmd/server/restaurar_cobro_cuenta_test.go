@@ -88,4 +88,13 @@ func TestFrenarFacturacion_PagoTardioDeCuenta(t *testing.T) {
 	if a := avisa(); a != "" {
 		t.Errorf("resuelto, avisa %q", a)
 	}
+	// T-NUE-140: lo que quedó esperando el pago puede ser una deuda, no una venta.
+	if _, err := b.Escritor().ExecContext(t.Context(), `INSERT INTO intento_cobro_cc (id, cliente_id, cuenta_cobro_id, medio, monto_centavos, clave_solicitud,
+		idempotency_key, external_reference, estado, vence_en, tope_centavos, a_favor, imprimir, usuario_id, dispositivo_id, created_at)
+		VALUES (2, 1, 1, 'QR', 800000, 'k2', 'u2', 'cuenta-2', 'EsperandoPago', '`+f+`', 0, 0, 0, 1, 1, '`+f+`')`); err != nil {
+		t.Fatal(err)
+	}
+	if a := avisa(); !strings.Contains(a, "Fijate en ARCA si esa venta o ese cobro de cuenta ya tenía factura") {
+		t.Errorf("esperando el pago, aviso = %q", a)
+	}
 }

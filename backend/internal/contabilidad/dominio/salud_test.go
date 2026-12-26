@@ -89,9 +89,9 @@ func TestAvisoBackup(t *testing.T) {
 	}
 	t.Run("textos del plan", func(t *testing.T) {
 		quiero := map[string]*dominio.EstadoBackup{
-			"El último backup no se subió a Drive.": {TurnoID: 1, Estado: "CREADO", EstadoSubida: "ERROR"},
-			"El último backup no se pudo crear.":    {TurnoID: 1, Estado: "FALLIDO"},
-			"Falta cargar la frase del backup.":     {TurnoID: 1, Estado: "SIN_FRASE"},
+			"El último backup no se subió a Drive.":     {TurnoID: 1, Estado: "CREADO", EstadoSubida: "ERROR"},
+			"El último backup no se pudo crear.":        {TurnoID: 1, Estado: "FALLIDO"},
+			"Falta cargar la contraseña de las copias.": {TurnoID: 1, Estado: "SIN_FRASE"},
 		}
 		for texto, b := range quiero {
 			if a := dominio.AvisoBackup(b); a == nil || a.Texto != texto {
@@ -198,7 +198,7 @@ func TestAvisosTextosNuevos(t *testing.T) {
 		t.Errorf("con 1 = %+v", a)
 	}
 	if a := dominio.AvisoBackup(&dominio.EstadoBackup{TurnoID: 1, Estado: "SIN_FRASE"}); a == nil ||
-		a.Texto != "Falta cargar la frase del backup." || a.Codigo != dominio.CodigoBackupNoCreado {
+		a.Texto != "Falta cargar la contraseña de las copias." || a.Codigo != dominio.CodigoBackupNoCreado {
 		t.Errorf("SIN_FRASE = %+v", a)
 	}
 	ahora := time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC)

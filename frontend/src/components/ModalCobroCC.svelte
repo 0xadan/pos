@@ -737,7 +737,7 @@
   onCerrar={() => (integrado.esperando ? void accionIntegrado('cancelar') : onCerrar())}
   cerrarDeshabilitado={enviando}
   escCierra={false}
-  tamano={enIntegrado ? 'max-w-195' : formulario && !buscando ? 'max-w-240' : 'max-w-130'}
+  tamano={enIntegrado || esperando ? 'max-w-195' : formulario && !buscando ? 'max-w-240' : 'max-w-130'}
   testid="ventana-cobro-cc"
   testidCerrar="marco-cobro-cerrar"
   onkeydown={(ev) => guarda.alTeclear(ev)}
@@ -1010,9 +1010,9 @@
         {/if}
       {/if}
     {:else if esperando}
-      <Boton variante="peligro" sinFoco disabled={enviando} data-testid="cc-espera-cancelar" onclick={() => void transferencia.cancelar()}>Cancelar el cobro</Boton>
+      <Boton variante="peligro" tamano="codigo" sinFoco disabled={enviando} data-testid="cc-espera-cancelar" onclick={() => void transferencia.cancelar()}>Cancelar el cobro</Boton>
       <span class="flex-1"></span>
-      <Boton variante="principal" tamano="grande" sinFoco atajo="Enter" data-testid="cc-espera-confirmar" disabled={enviando || transferencia.elegida === null} onclick={() => void transferencia.confirmar()}>Confirmar esta transferencia</Boton>
+      <Boton variante="principal" tamano="codigo" sinFoco atajo="Enter" data-testid="cc-espera-confirmar" disabled={enviando || transferencia.elegida === null} onclick={() => void transferencia.confirmar()}>Confirmar esta transferencia</Boton>
     {:else}
       {#if formulario && !buscando}
         <Casilla bind:checked={imprimir} texto="Imprimir el comprobante" disabled={enviando} data-testid="cc-imprimir" />

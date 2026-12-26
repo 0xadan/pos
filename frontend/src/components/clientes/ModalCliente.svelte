@@ -123,7 +123,7 @@
     if (editando === null && saldoInicial.trim() !== '') {
       const s = parsearCentavos(sinComaFinal(saldoInicial))
       if (s === null) {
-        error = 'Ingresá un saldo inicial válido.'
+        error = 'Ingresá una deuda inicial válida.'
         return
       }
       saldoInicialCentavos = s

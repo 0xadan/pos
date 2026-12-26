@@ -84,7 +84,7 @@ export function textoMovimiento(m: MovimientoCC): string {
       break
     }
     case 'SALDO_INICIAL':
-      base = 'Saldo inicial'
+      base = 'Deuda inicial'
       break
     case 'AJUSTE':
       if (m.anulacion) {

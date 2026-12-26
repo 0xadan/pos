@@ -113,7 +113,7 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(tarjetas).toContainText('le quedan $12.000')
     const movs = page.getByTestId('movimiento-fila')
     await expect(movs).toHaveCount(1)
-    await expect(movs.first()).toContainText('Saldo inicial')
+    await expect(movs.first()).toContainText('Deuda inicial')
     await expect(movs.first()).toContainText(/Hoy|\d{2}\/\d{2}/) // lienzo 00f4: la fecha va sin hora
     await page.getByTestId('enviar-saldo').click()
     await expect(page.getByTestId('abrir-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\//)
