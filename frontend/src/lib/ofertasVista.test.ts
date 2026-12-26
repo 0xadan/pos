@@ -27,6 +27,7 @@ import {
   cuerpoForzado,
   camposInvalidos,
   cuerpoOferta,
+  textoTodoElGrupo,
   estadoVisible,
   filasSimulador,
   filtrar,
@@ -243,6 +244,22 @@ describe('formNuevo', () => {
     expect(formNuevo(1500, '2026-12-17').margenMinimo).toBe('15')
     expect(formNuevo(null, '2026-12-17').margenMinimo).toBe('')
     expect(formNuevo(null, '2026-12-17').desde).toBe('2026-12-17')
+  })
+})
+
+describe('oferta de todo un grupo (RF-14, RF-93, CP-100)', () => {
+  const grupo = { id: 4, nombre: 'Pepsi 1,5 L', cantidadProductos: 3 }
+  const base = { titulo: '2 Pepsi', desde: '2026-12-26', hasta: '2027-01-10', precio: '3500', cantidadMinima: '2' }
+  it('manda el grupo en precio y por cantidad, nunca en un combo', () => {
+    const f = formCon({ ...base, tipo: 'CANTIDAD', items: [item(9, '1', 'ITEM')], grupo })
+    expect(cuerpoOferta(f).grupo_precio_id).toBe(4)
+    expect(cuerpoOferta({ ...f, tipo: 'PRECIO' }).grupo_precio_id).toBe(4)
+    expect(cuerpoOferta({ ...f, tipo: 'COMBO' })).not.toHaveProperty('grupo_precio_id')
+    expect(cuerpoOferta({ ...f, grupo: undefined })).not.toHaveProperty('grupo_precio_id')
+  })
+  it('el texto de la casilla', () => {
+    expect(textoTodoElGrupo(grupo, 'CANTIDAD')).toBe('Todo el grupo Pepsi 1,5 L (3 productos), se pueden mezclar')
+    expect(textoTodoElGrupo({ ...grupo, nombre: '', cantidadProductos: 1 }, 'PRECIO')).toBe('Todo el grupo (1 producto)')
   })
 })
 

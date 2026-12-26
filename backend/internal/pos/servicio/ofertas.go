@@ -228,7 +228,7 @@ type ComplementoAviso struct {
 	CantidadMilesimas dinero.Milesimas
 }
 
-// AvisoCaja es la propuesta de venta cruzada para el ticket en curso (RF-84).
+// AvisoCaja es la oferta que la caja propone para el ticket en curso (RF-84).
 type AvisoCaja struct {
 	OfertaID int64
 	Titulo   string
@@ -237,12 +237,15 @@ type AvisoCaja struct {
 	Motivo            string
 	DescuentoCentavos dinero.Centavos
 	YaMostrado        bool
-	Complemento       ComplementoAviso
+	// FaltaUna: es una oferta por cantidad y el complemento es una más de lo que ya lleva (propuesta 0145).
+	FaltaUna    bool
+	Complemento ComplementoAviso
 }
 
-// candidatoAviso calcula la venta cruzada que corresponde al ticket EnCurso del dispositivo
-// (nil si no hay ticket, el cobro está abierto o no hay candidata). Solo lectura.
-func (s *Servicio) candidatoAviso(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, *dominio.AvisoCruzada, error) {
+// candidatoAviso calcula la oferta que corresponde avisar en el ticket EnCurso del dispositivo: una venta cruzada o una
+// por cantidad a la que le falta una; entre las dos, la que más ahorra. Mira solo las que pasan el filtro. nil si no hay
+// ticket, el cobro está abierto o no hay candidata. Solo lectura.
+func (s *Servicio) candidatoAviso(ctx context.Context, q db.Ejecutor, dispositivoID int64, pasa func(ofertaID int64) bool) (*dominio.Venta, *dominio.AvisoCruzada, error) {
 	if s.ofertas == nil {
 		return nil, nil, nil
 	}
@@ -254,11 +257,18 @@ func (s *Servicio) candidatoAviso(ctx context.Context, q db.Ejecutor, dispositiv
 	if err != nil {
 		return nil, nil, err
 	}
-	return v, v.AvisoCruzada(vigentesDe(ofertas)), nil
+	vigentes := vigentesDe(ofertas)
+	cruzada := v.AvisoCruzada(slices.DeleteFunc(slices.Clone(vigentes), func(o dominio.OfertaTicket) bool { return !pasa(o.ID) }))
+	// Se calcula con todas, para que el ahorro cuente las que se pisan, y se filtra después.
+	falta := v.AvisoFaltaUna(vigentes, pasa)
+	if falta != nil && (cruzada == nil || falta.DescuentoCentavos > cruzada.DescuentoCentavos) {
+		return v, falta, nil
+	}
+	return v, cruzada, nil
 }
 
-// AvisoCruzada devuelve la propuesta de venta cruzada del ticket en curso o nil (RF-84).
-func (s *Servicio) AvisoCruzada(ctx context.Context) (*AvisoCaja, error) {
+// AvisoCruzada devuelve la oferta a proponer en el ticket en curso o nil (RF-84). omitir son las que el cajero ya cerró.
+func (s *Servicio) AvisoCruzada(ctx context.Context, omitir ...int64) (*AvisoCaja, error) {
 	disp, err := dispositivoDe(ctx)
 	if err != nil {
 		return nil, err
@@ -268,7 +278,7 @@ func (s *Servicio) AvisoCruzada(ctx context.Context) (*AvisoCaja, error) {
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
 			return err
 		}
-		v, cand, err := s.candidatoAviso(ctx, q, disp.ID)
+		v, cand, err := s.candidatoAviso(ctx, q, disp.ID, func(id int64) bool { return !slices.Contains(omitir, id) })
 		if err != nil || cand == nil {
 			return err
 		}
@@ -287,7 +297,7 @@ func (s *Servicio) AvisoCruzada(ctx context.Context) (*AvisoCaja, error) {
 		out = &AvisoCaja{
 			Motivo:   motivo,
 			OfertaID: cand.OfertaID, Titulo: cand.Titulo, DescuentoCentavos: cand.DescuentoCentavos, YaMostrado: mostrado,
-			Texto: textoAviso(prod, cand),
+			Texto: textoAviso(prod, cand), FaltaUna: cand.FaltaUna != nil,
 			Complemento: ComplementoAviso{ProductoID: prod.ProductoID, Nombre: prod.Nombre, Tipo: prod.Tipo, PLU: prod.PLU,
 				CantidadMilesimas: cand.ComplementoCantidadMilesimas},
 		}
@@ -297,6 +307,13 @@ func (s *Servicio) AvisoCruzada(ctx context.Context) (*AvisoCaja, error) {
 }
 
 func textoAviso(prod dominio.ProductoTicket, cand *dominio.AvisoCruzada) string {
+	if o := cand.FaltaUna; o != nil {
+		nombre := prod.Nombre
+		if o.Mezcla && len(o.Items) > 1 && o.GrupoNombre != "" {
+			nombre = o.GrupoNombre
+		}
+		return "Llevando 1 más: " + strconv.FormatInt(o.CantidadMinima, 10) + " x " + nombre + " por " + dinero.FormatearPantalla(o.PrecioCentavos) + "."
+	}
 	cantidad := ""
 	if prod.Tipo == "PESABLE" {
 		cantidad = strconv.FormatInt(int64(cand.ComplementoCantidadMilesimas), 10) + " g de "
@@ -308,6 +325,13 @@ func textoAviso(prod dominio.ProductoTicket, cand *dominio.AvisoCruzada) string 
 
 // motivoAviso arma «Oferta porque lleva 2 X y 200 g de Y» con los disparadores de la oferta.
 func (s *Servicio) motivoAviso(ctx context.Context, q db.Ejecutor, cand *dominio.AvisoCruzada) (string, error) {
+	if o := cand.FaltaUna; o != nil {
+		motivo := "Ahorra " + dinero.FormatearPantalla(cand.DescuentoCentavos) + "."
+		if o.Mezcla && len(o.Items) > 1 {
+			motivo += " Puede ser cualquiera del grupo."
+		}
+		return motivo, nil
+	}
 	items := make([]dominio.ItemOfertaTicket, 0, len(cand.Disparadores))
 	for _, d := range cand.Disparadores {
 		items = append(items, dominio.ItemOfertaTicket{ProductoID: d.ProductoID, CantidadMilesimas: d.CantidadMilesimas})
@@ -358,7 +382,7 @@ func (s *Servicio) MarcarAvisoCruzada(ctx context.Context, ofertaID int64, acept
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
 			return err
 		}
-		v, cand, err := s.candidatoAviso(ctx, q, disp.ID)
+		v, cand, err := s.candidatoAviso(ctx, q, disp.ID, func(id int64) bool { return id == ofertaID })
 		if err != nil {
 			return err
 		}

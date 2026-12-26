@@ -14,6 +14,20 @@ type itemSalida struct {
 	Rol               string `json:"rol"`
 }
 
+// grupoSalida es el grupo de precio de la oferta (propuesta 0144); el nombre va vacío si el grupo ya no existe.
+type grupoSalida struct {
+	ID                int64  `json:"id"`
+	Nombre            string `json:"nombre"`
+	CantidadProductos int    `json:"cantidad_productos"`
+}
+
+func aGrupo(o dominio.Oferta) *grupoSalida {
+	if !o.DeGrupo() {
+		return nil
+	}
+	return &grupoSalida{ID: o.Grupo.ID, Nombre: o.Grupo.Nombre, CantidadProductos: len(o.Items)}
+}
+
 type evaluacionSalida struct {
 	PrecioNormalCentavos          int64  `json:"precio_normal_centavos"`
 	PrecioOfertaCentavos          int64  `json:"precio_oferta_centavos"`
@@ -49,6 +63,7 @@ type ofertaSalida struct {
 	DiasSemana        []int            `json:"dias_semana"`
 	Vigente           bool             `json:"vigente"`
 	Items             []itemSalida     `json:"items"`
+	Grupo             *grupoSalida     `json:"grupo"` // null = no es de un grupo
 	Evaluacion        evaluacionSalida `json:"evaluacion"`
 	CreatedAt         string           `json:"created_at"`
 	UpdatedAt         string           `json:"updated_at"`
@@ -124,7 +139,7 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 		PrecioCentavos: nulable(int64(o.PrecioCentavos)), CantidadMinima: nulable(o.CantidadMinima),
 		DescuentoCentavos: nulable(int64(o.DescuentoCentavos)), DescuentoPB: nulable(int64(o.DescuentoPB)),
 		MargenMinimoPB: int64(o.MargenMinimoPB), VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
-		Vigente: o.Vigente, DiasSemana: dominio.ListaDias(o.DiasSemana), Items: items, Evaluacion: aEvaluacion(o.Evaluacion),
+		Vigente: o.Vigente, DiasSemana: dominio.ListaDias(o.DiasSemana), Items: items, Grupo: aGrupo(o.Oferta), Evaluacion: aEvaluacion(o.Evaluacion),
 		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt),
 	}
 }

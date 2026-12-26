@@ -22,6 +22,7 @@ type itemVentaSalida struct {
 	OfertaID    *int64 `json:"oferta_id"`
 	// PRECIO, CANTIDAD, COMBO o CRUZADA; null sin oferta. La caja pone «Oferta» en las de PRECIO (propuesta 0130).
 	OfertaTipo             *string `json:"oferta_tipo"`
+	OfertaVeces            int64   `json:"oferta_veces,omitempty"` // en el AJUSTE: cuántas veces entró la oferta en el ticket
 	ItemAjustadoID         *int64  `json:"item_ajustado_id"`
 	Tipo                   string  `json:"tipo"`
 	Descripcion            string  `json:"descripcion"`
@@ -97,6 +98,10 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 	}
 	items := make([]itemVentaSalida, 0, len(v.Items))
 	for _, it := range v.Items {
+		var veces int64
+		if it.Tipo == dominio.ItemAjuste && it.OfertaID != nil && it.CantidadMilesimas > 0 {
+			veces = dominio.VecesDeOferta(v.Items, *it.OfertaID)
+		}
 		items = append(items, itemVentaSalida{
 			ID:                     it.ID,
 			VentaID:                it.VentaID,
@@ -105,6 +110,7 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 			RubroNombre:            it.RubroNombre,
 			OfertaID:               it.OfertaID,
 			OfertaTipo:             textoONulo(string(it.OfertaTipo)),
+			OfertaVeces:            veces,
 			ItemAjustadoID:         it.ItemAjustadoID,
 			Tipo:                   string(it.Tipo),
 			Descripcion:            it.Descripcion,

@@ -122,6 +122,20 @@ func (s *Servicio) GrupoPrecio(ctx context.Context, id int64) (dominio.GrupoPrec
 	return s.repo.LeerGrupoPrecio(ctx, s.base.Lector(), id)
 }
 
+// GrupoConIDs devuelve un grupo y los ids de sus productos activos, leyendo con q; dominio.ErrGrupoNoExiste si no está.
+func (s *Servicio) GrupoConIDs(ctx context.Context, q db.Ejecutor, id int64) (dominio.GrupoPrecio, []int64, error) {
+	g, err := s.repo.LeerGrupoPrecio(ctx, q, id)
+	if err != nil {
+		return g, nil, err
+	}
+	ps, err := s.repo.ListarProductosDeGrupo(ctx, q, id, true)
+	ids := make([]int64, len(ps))
+	for i, p := range ps {
+		ids[i] = p.ID
+	}
+	return g, ids, err
+}
+
 // GrupoPrecioConProductos devuelve la ficha del grupo con sus productos en orden de id.
 func (s *Servicio) GrupoPrecioConProductos(ctx context.Context, id int64) (GrupoConProductos, error) {
 	var out GrupoConProductos

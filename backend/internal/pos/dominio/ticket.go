@@ -135,15 +135,19 @@ type ProductoTicket struct {
 
 // ItemVenta es una línea de ITEM_VENTA (7.2) con datos congelados al vender (RN-17).
 type ItemVenta struct {
-	ID                     int64
-	VentaID                int64
-	ProductoID             *int64
-	RubroID                *int64
-	RubroNombre            string // solo lectura: nombre del rubro para la insignia del ticket
-	OfertaID               *int64
-	OfertaTipo             TipoOferta // solo lectura: el tipo de la oferta de OfertaID ("" = sin oferta)
-	VenceEl                string     // solo lectura: la fecha de vencimiento de la ficha, AAAA-MM-DD ("" = sin fecha; RF-36)
-	PorImporte             bool       // pesable cargado por importe o con una etiqueta que lo trae (RN-06)
+	ID          int64
+	VentaID     int64
+	ProductoID  *int64
+	RubroID     *int64
+	RubroNombre string // solo lectura: nombre del rubro para la insignia del ticket
+	OfertaID    *int64
+	OfertaTipo  TipoOferta // solo lectura: el tipo de la oferta de OfertaID ("" = sin oferta)
+	// Solo lectura, en el AJUSTE de una oferta CANTIDAD o COMBO: lo que cuesta un juego y cuánto pide del producto de la
+	// línea ajustada. Con eso se sabe cuántas veces entró (VecesDeOferta).
+	OfertaPrecioCentavos   dinero.Centavos
+	OfertaPideMilesimas    dinero.Milesimas
+	VenceEl                string // solo lectura: la fecha de vencimiento de la ficha, AAAA-MM-DD ("" = sin fecha; RF-36)
+	PorImporte             bool   // pesable cargado por importe o con una etiqueta que lo trae (RN-06)
 	ItemAjustadoID         *int64
 	Tipo                   TipoItem
 	Descripcion            string

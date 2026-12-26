@@ -51,7 +51,7 @@ func (s *Servicio) MarcarAviso(ctx context.Context, ventaID, ofertaID int64, ace
 			return err
 		}
 		ahora := s.ahora()
-		if !ok || g.Estado != EstadoActiva || g.Tipo != dominio.TipoCruzada ||
+		if !ok || g.Estado != EstadoActiva || (g.Tipo != dominio.TipoCruzada && g.Tipo != dominio.TipoCantidad) ||
 			ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) || !g.RigeEn(ahora, zonaLocal) {
 			return dominio.NuevoError(dominio.CodigoAvisoNoCorresponde, "Ese aviso ya no corresponde.")
 		}

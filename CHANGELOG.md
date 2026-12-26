@@ -4,10 +4,13 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **La caja avisa cuando falta una para la oferta:** «Llevando 1 más: 2 x Pepsi 1,5 L por $3.500. Ahorra $500.», para que se lo ofrezcas al cliente. «Agregar 1 más» suma otra igual; si es de un grupo, puede ser cualquiera. No suena, no frena la venta y no insiste cuando la oferta ya entró (T-NUE-148, propuesta 0145).
+- **Ofertas para todo un grupo de precio.** Al elegir un producto agrupado en una oferta de precio o por cantidad aparece «Todo el grupo»: una sola oferta y un solo cartel para todos. Por cantidad se mezclan: una común y una light hacen el «2 ×». Si sumás o sacás un producto del grupo, la oferta lo sigue (T-NUE-147, propuesta 0144).
 - **El vencimiento se pone al cargar la compra**, a mano o desde la boleta leída, y al guardar pasa a la ficha del producto. Es opcional. Si todavía rige una fecha anterior, «Dejar 27/12» la conserva (T-NUE-146, propuesta 0143).
 - **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
 - **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **Una oferta por cantidad o un combo se ve una sola vez en el ticket**, en la caja y en el papel: los productos que entraron van juntos y el descuento total abajo, por ejemplo «Oferta: 2 Pepsi por $3.500 (2 veces)». Un título largo ya no se corta en el papel (T-NUE-147).
 - **En Cobros, «falta elegir el rubro» se dice una sola vez**, arriba y con un botón para ir a elegirlo, y el nombre de la cuenta y el número de operación tienen más lugar (T-NUE-146).
 - En la ficha de una oferta se sacaron las dos aclaraciones de abajo del precio.
 - **El vencimiento de un producto es una fecha**, no una nota. La lista marca «Venció el…» y «Vence el…» desde 7 días antes, y «Vence pronto» los junta, primero el más vencido (RF-36, propuesta 0143).

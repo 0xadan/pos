@@ -18,6 +18,9 @@ const lineasDescripcion = 2
 // lineasNota alcanza para las 120 letras de la nota a 42 columnas.
 const lineasNota = 6
 
+// lineasOferta alcanza para el título de una oferta con «(N veces)».
+const lineasOferta = 3
+
 var locBuenosAires = reloj.ZonaAR()
 
 // DatosTicket es lo que lleva el ticket no fiscal de una venta confirmada.
@@ -47,6 +50,7 @@ type ItemTicket struct {
 	CantidadMilesimas      dinero.Milesimas
 	PrecioUnitarioCentavos dinero.Centavos
 	ImporteCentavos        dinero.Centavos
+	Ofertas                []AjusteTicket // descuentos de oferta, debajo del ítem
 }
 
 // AjusteTicket es un descuento o recargo sobre el total.
@@ -104,6 +108,9 @@ func ComponerTicket(d DatosTicket, columnas int) ([]Linea, error) {
 			l = append(l, izquierda(r))
 		}
 		l = append(l, izquierda(dosColumnas(detalleItem(it), dinero.FormatearImpreso(it.ImporteCentavos), n)))
+		for _, o := range it.Ofertas {
+			l = append(l, renglonesOferta(o, n)...)
+		}
 	}
 	for _, a := range d.Ajustes {
 		l = append(l, izquierda(dosColumnas(normalizar(a.Descripcion), dinero.FormatearImpreso(a.ImporteCentavos), n)))
@@ -161,6 +168,20 @@ func encabezadoComercio(c Comercio, n int) []Linea {
 		l = append(l, Linea{Texto: recortar("Tel. "+s, n), Alineacion: AlinearCentro})
 	}
 	return l
+}
+
+// renglonesOferta parte el título largo para que no se corte, con el importe en el último renglón.
+func renglonesOferta(o AjusteTicket, n int) []Linea {
+	importe := dinero.FormatearImpreso(o.ImporteCentavos)
+	rs := partirPorPalabra(o.Descripcion, n-utf8.RuneCountInString(importe)-1, lineasOferta)
+	if len(rs) == 0 {
+		rs = []string{""}
+	}
+	var l []Linea
+	for _, r := range rs[:len(rs)-1] {
+		l = append(l, izquierda(r))
+	}
+	return append(l, izquierda(dosColumnas(rs[len(rs)-1], importe, n)))
 }
 
 func detalleItem(it ItemTicket) string {

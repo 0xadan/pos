@@ -158,7 +158,7 @@
   }
 
   function infoDe(p: Producto): InfoProducto {
-    return { nombre: p.nombre, precio: precioTexto(p), costoCentavos: p.costoCentavos, normalCentavos: p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos, grupo: p.grupoPrecio?.cantidadProductos ?? 0 }
+    return { nombre: p.nombre, precio: precioTexto(p), costoCentavos: p.costoCentavos, normalCentavos: p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos, grupo: p.grupoPrecio ?? null }
   }
 
   async function cargarInfo(o: Oferta): Promise<void> {
@@ -423,11 +423,13 @@
     if ((form.tipo === 'CRUZADA') !== (t === 'CRUZADA')) items = []
     else if (t === 'PRECIO' || t === 'CANTIDAD') items = items.slice(0, 1)
     form.items = items
+    if (t !== 'PRECIO' && t !== 'CANTIDAD') form.grupo = undefined
     form.tipo = t
   }
 
   function elegirProducto(rol: string, p: Producto): void {
     info[p.id] = infoDe(p)
+    form.grupo = undefined // el grupo era del producto anterior
     const pesable = p.tipo === 'PESABLE'
     const nuevo: ItemForm = { productoId: p.id, tipoProducto: pesable ? 'PESABLE' : 'NORMAL', cantidad: pesable ? '100' : '1', rol, nombre: p.nombre }
     const suma = rol === 'DISPARADOR' || (rol === 'ITEM' && form.tipo === 'COMBO')
@@ -438,6 +440,7 @@
 
   function quitarProducto(i: number): void {
     form.items = form.items.filter((_, k) => k !== i)
+    form.grupo = undefined
   }
 
   const diasElegidos = $derived((form.diasSemana ?? []).join(','))

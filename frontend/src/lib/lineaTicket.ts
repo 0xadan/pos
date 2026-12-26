@@ -47,24 +47,53 @@ export function llevaOferta(it: ItemTicket, items: readonly ItemTicket[]): boole
   return it.ofertaTipo === 'PRECIO' || items.some((a) => a.tipo === 'AJUSTE' && a.itemAjustadoId === it.id && a.ofertaTipo === 'PRECIO' && a.cantidadMilesimas !== 0)
 }
 
-/** Orden de dibujo: cada ajuste de oferta pegado debajo de su línea; el resto conserva su orden. Descarta el AJUSTE anulado, de cantidad 0 (AD-8). */
+/** El descuento sale de varias líneas a la vez: se muestra una sola vez, sumado. */
+const seJunta = (it: ItemTicket): boolean => esAjusteOferta(it) && (it.ofertaTipo === 'CANTIDAD' || it.ofertaTipo === 'COMBO')
+
+/**
+ * Orden de dibujo, igual que el ticket impreso (backend: `RenglonesConOfertas`). Las líneas que entraron en la misma oferta
+ * por cantidad o combo van juntas, desde el lugar de la primera, y el descuento una sola vez debajo de la última, con el
+ * id del primer ajuste. Los demás ajustes de oferta van debajo de su línea; el resto conserva su orden. Descarta el
+ * AJUSTE anulado, de cantidad 0 (AD-8).
+ */
 export function ordenarTicket(items: readonly ItemTicket[]): ItemTicket[] {
   const vivos = items.filter((i) => !(i.tipo === 'AJUSTE' && i.cantidadMilesimas === 0))
-  const ids = new Set(vivos.map((i) => i.id))
-  const porLinea = new Map<number, ItemTicket[]>()
-  const movidos = new Set<number>()
-  for (const it of vivos) {
-    if (esAjusteOferta(it) && it.itemAjustadoId != null && ids.has(it.itemAjustadoId)) {
-      const l = porLinea.get(it.itemAjustadoId) ?? []
-      l.push(it)
-      porLinea.set(it.itemAjustadoId, l)
-      movidos.add(it.id)
-    }
-  }
+  const lineas = new Set(vivos.filter((i) => i.tipo !== 'AJUSTE').map((i) => i.id))
+  const ajustes = vivos.filter((i) => esAjusteOferta(i) && i.itemAjustadoId != null && lineas.has(i.itemAjustadoId))
+  const deOferta = new Set(ajustes)
+  const puestas = new Set<number>()
   const salida: ItemTicket[] = []
   for (const it of vivos) {
-    if (movidos.has(it.id)) continue
-    salida.push(it, ...(porLinea.get(it.id) ?? []))
+    if (deOferta.has(it) || puestas.has(it.id)) continue
+    if (!lineas.has(it.id)) {
+      salida.push(it)
+      continue
+    }
+    // Todas las líneas unidas a esta por una oferta, directa o indirectamente.
+    const juntas = new Set([it.id])
+    const ofertas = new Set<number>()
+    for (let antes = -1; antes !== juntas.size + ofertas.size; ) {
+      antes = juntas.size + ofertas.size
+      for (const a of ajustes) {
+        if (!seJunta(a) || !(juntas.has(a.itemAjustadoId!) || ofertas.has(a.ofertaId!))) continue
+        juntas.add(a.itemAjustadoId!)
+        ofertas.add(a.ofertaId!)
+      }
+    }
+    for (const l of vivos) {
+      if (!juntas.has(l.id)) continue
+      puestas.add(l.id)
+      salida.push(l, ...ajustes.filter((a) => !seJunta(a) && a.itemAjustadoId === l.id))
+    }
+    for (const id of ofertas) {
+      const suyos = ajustes.filter((a) => seJunta(a) && a.ofertaId === id)
+      const veces = suyos[0].ofertaVeces ?? 0
+      salida.push({
+        ...suyos[0],
+        descripcion: suyos[0].descripcion + (veces > 1 ? ` (${veces} veces)` : ''),
+        importeCentavos: suyos.reduce((t, a) => t + a.importeCentavos, 0),
+      })
+    }
   }
   return salida
 }

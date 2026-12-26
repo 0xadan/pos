@@ -66,7 +66,7 @@ export function vistaResultado(r: ResultadoOferta): VistaResultado | { sinVentas
   const marca = (t: TotalesResultado) => (t.comisionTipo === 'estimada' ? '≈ ' : '')
   const cel = celdaComision(c, r.avisosComision.length > 0)
   const filas: FilaResultado[] = []
-  if (r.tipo === 'CRUZADA') filas.push({ id: 'avisos', rotulo: 'Avisos aceptados', valor: `${textoMiles(r.avisosAceptados)} de ${textoMiles(r.avisosMostrados)}` })
+  if (r.tipo === 'CRUZADA' || (r.tipo === 'CANTIDAD' && r.avisosMostrados > 0)) filas.push({ id: 'avisos', rotulo: 'Avisos aceptados', valor: `${textoMiles(r.avisosAceptados)} de ${textoMiles(r.avisosMostrados)}` })
   filas.push(
     { id: 'ventas', rotulo: 'Ventas', valor: textoMiles(r.ventasAsociadas) },
     { id: 'vendido', rotulo: 'Vendido', valor: importeConSigno(c.montoCentavos) },

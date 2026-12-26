@@ -3,7 +3,7 @@
 // (sin float, RNF-12); el formato de dinero sale de `dinero.formatearPantalla`. Las fechas se muestran y se
 // arman en hora de Buenos Aires (UTC−3 fijo).
 import { centavosAEntrada, formatearPantalla, parsearCentavos, parsearGramosEnteros } from './dinero'
-import type { EvaluacionOferta, Oferta, TipoOferta } from './ofertasApi'
+import type { EvaluacionOferta, GrupoOferta, Oferta, TipoOferta } from './ofertasApi'
 
 const HORA_MS = 3_600_000
 const BA_MS = 3 * HORA_MS
@@ -175,6 +175,8 @@ export interface FormOferta {
   desde: string
   hasta: string
   items: ItemForm[]
+  /** La oferta es para todo el grupo de precio del producto (propuesta 0144); solo en PRECIO y CANTIDAD. */
+  grupo?: GrupoOferta
   /** Instantes del backend: si la persona no toca la fecha, se mandan tal cual. */
   original: { desde: string; hasta: string; vigenciaDesde: string; vigenciaHasta: string } | null
 }
@@ -200,6 +202,8 @@ function cantidadAForm(milesimas: number, pesable: boolean): string {
 }
 
 export function formDesdeOferta(o: Oferta): FormOferta {
+  // La de un grupo se muestra con un solo producto y la casilla marcada.
+  const items = o.grupo ? o.items.slice(0, 1) : o.items
   const desde = diaBA(o.vigenciaDesde)
   const hasta = diaBA(o.vigenciaHasta)
   return {
@@ -213,7 +217,8 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     ...(o.diasSemana?.length ? { diasSemana: [...o.diasSemana] } : {}),
     desde,
     hasta,
-    items: o.items.map((i) => ({
+    ...(o.grupo ? { grupo: o.grupo } : {}),
+    items: items.map((i) => ({
       productoId: i.productoId,
       tipoProducto: i.tipoProducto,
       cantidad: cantidadAForm(i.cantidadMilesimas, i.tipoProducto === 'PESABLE'),
@@ -243,6 +248,12 @@ export function nombreDias(dias: readonly number[]): string {
 export function textoCantidadCorta(milesimas: number, pesable = false): string {
   const d = Math.round(milesimas / 100)
   return `${Math.floor(d / 10)}${d % 10 === 0 ? '' : `,${d % 10}`}${pesable ? ' kg' : ''}`
+}
+
+/** La casilla de la ficha: «Todo el grupo Coca-Cola 1,5 L (4 productos)»; por cantidad dice que se mezclan. */
+export function textoTodoElGrupo(g: GrupoOferta, tipo: TipoOferta): string {
+  const cuantos = g.cantidadProductos === 1 ? '1 producto' : `${g.cantidadProductos} productos`
+  return `Todo el grupo${g.nombre === '' ? '' : ` ${g.nombre}`} (${cuantos})${tipo === 'CANTIDAD' ? ', se pueden mezclar' : ''}`
 }
 
 /** Unidades enteras (≥ 1) o gramos enteros del campo → milésimas; null si no sirve. */
@@ -295,6 +306,7 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
     vigencia_hasta: o !== null && o.hasta === f.hasta ? o.vigenciaHasta : finDiaBA(f.hasta),
     items,
   }
+  if (unAlaVez && f.grupo) cuerpo.grupo_precio_id = f.grupo.id
   if (f.tipo === 'CANTIDAD') {
     const n = /^\s*\d{1,6}\s*$/.test(f.cantidadMinima) ? Number(f.cantidadMinima) : null
     if (n !== null) cuerpo.cantidad_minima = n

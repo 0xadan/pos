@@ -2,6 +2,8 @@ package http
 
 import (
 	"net/http"
+	"strconv"
+	"strings"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/servidor"
@@ -22,12 +24,25 @@ type avisoSalida struct {
 	Motivo            string                 `json:"motivo,omitempty"`
 	DescuentoCentavos int64                  `json:"descuento_centavos"`
 	YaMostrado        bool                   `json:"ya_mostrado"`
+	FaltaUna          bool                   `json:"falta_una"` // por cantidad: sumar una más del complemento la completa
 	Complemento       complementoAvisoSalida `json:"complemento"`
 }
 
-// avisoOferta responde la venta cruzada que corresponde al ticket en curso, o null (RF-84).
+// avisoOferta responde la oferta que corresponde proponer en el ticket en curso, o null (RF-84). ?omitir=1,2 saltea las
+// que el cajero ya cerró.
 func (m *manejador) avisoOferta(w http.ResponseWriter, r *http.Request) {
-	a, err := m.svc.AvisoCruzada(r.Context())
+	var omitir []int64
+	if t := r.URL.Query().Get("omitir"); t != "" {
+		for _, x := range strings.Split(t, ",") {
+			id, err := strconv.ParseInt(x, 10, 64)
+			if err != nil || id <= 0 {
+				m.responderFallo(w, r, dominio.DatosInvalidos("Esa oferta no es válida."))
+				return
+			}
+			omitir = append(omitir, id)
+		}
+	}
+	a, err := m.svc.AvisoCruzada(r.Context(), omitir...)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return // la caja cortó el pedido porque cambió el ticket: no hay a quién contestar
@@ -38,7 +53,7 @@ func (m *manejador) avisoOferta(w http.ResponseWriter, r *http.Request) {
 	var salida *avisoSalida
 	if a != nil {
 		salida = &avisoSalida{OfertaID: a.OfertaID, Titulo: a.Titulo, Texto: a.Texto, Motivo: a.Motivo, DescuentoCentavos: int64(a.DescuentoCentavos),
-			YaMostrado: a.YaMostrado, Complemento: complementoAvisoSalida{ProductoID: a.Complemento.ProductoID, Nombre: a.Complemento.Nombre,
+			YaMostrado: a.YaMostrado, FaltaUna: a.FaltaUna, Complemento: complementoAvisoSalida{ProductoID: a.Complemento.ProductoID, Nombre: a.Complemento.Nombre,
 				Tipo: a.Complemento.Tipo, PLU: a.Complemento.PLU, CantidadMilesimas: int64(a.Complemento.CantidadMilesimas)}}
 	}
 	servidor.ResponderJSON(w, http.StatusOK, struct {

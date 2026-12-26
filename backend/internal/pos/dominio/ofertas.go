@@ -57,7 +57,23 @@ type OfertaTicket struct {
 	// Vigente: ACTIVA y dentro de su vigencia ahora. Una oferta que solo está porque
 	// ya hay líneas suyas en el ticket (finalizada o vencida) va en falso: no etiqueta líneas nuevas.
 	Vigente bool
-	Items   []ItemOfertaTicket
+	// Mezcla: es de un grupo de precio (propuesta 0144). Por cantidad, sus productos se suman entre sí.
+	Mezcla      bool
+	GrupoNombre string
+	Items       []ItemOfertaTicket
+}
+
+// delJuego son los renglones que hacen un juego: todos o, en una por cantidad de un grupo, uno que vale por cualquiera.
+func (o OfertaTicket) delJuego() []ItemOfertaTicket {
+	if o.Mezcla && o.Tipo == OfertaCantidad && len(o.Items) > 1 {
+		return o.Items[:1]
+	}
+	return o.Items
+}
+
+// sirve dice si el producto cuenta para el renglón pedido de la oferta.
+func (o OfertaTicket) sirve(pedido, productoID int64) bool {
+	return pedido == productoID || (o.Mezcla && o.Tipo == OfertaCantidad && nombra(o, productoID))
 }
 
 // DisparadorCruzada es un producto disparador de la venta cruzada propuesta.
@@ -75,6 +91,9 @@ type AvisoCruzada struct {
 	ComplementoCantidadMilesimas dinero.Milesimas
 	// Disparadores son los que pide la oferta, con la cantidad de un juego.
 	Disparadores []DisparadorCruzada
+	// FaltaUna: no es una venta cruzada, sino una por cantidad a la que le falta una unidad (propuesta 0145). El
+	// complemento es una más de lo que ya lleva y el descuento, lo que se ahorra de verdad.
+	FaltaUna *OfertaTicket
 }
 
 // masReciente dice si a le gana a b como «la más reciente» (desde, después ID).
@@ -253,12 +272,12 @@ func (v *Venta) unidadesDe(productoID int64) dinero.Milesimas {
 	return total
 }
 
-// precioMinimoLineas devuelve el menor precio unitario de las líneas del producto.
-func precioMinimoLineas(lineas []ItemVenta, productoID int64) (dinero.Centavos, bool) {
+// precioMinimoLineas devuelve el menor precio unitario de las líneas que cuentan.
+func precioMinimoLineas(lineas []ItemVenta, cuenta func(ItemVenta) bool) (dinero.Centavos, bool) {
 	var min dinero.Centavos
 	var hay bool
 	for _, l := range lineas {
-		if *l.ProductoID != productoID {
+		if !cuenta(l) {
 			continue
 		}
 		if !hay || l.PrecioUnitarioCentavos < min {
@@ -276,14 +295,18 @@ func (v *Venta) deseadoCantidadCombo(o OfertaTicket) ([]ajusteDeLinea, error) {
 	}
 	var juegos int64 = -1
 	var normalConjunto dinero.Centavos
-	for _, it := range o.Items {
-		precio, hay := precioMinimoLineas(lineas, it.ProductoID)
+	for _, it := range o.delJuego() {
+		// Las líneas ya son de esta oferta: si se mezclan cuentan todas, aunque el producto haya salido del grupo.
+		cuenta := func(l ItemVenta) bool {
+			return *l.ProductoID == it.ProductoID || (o.Mezcla && o.Tipo == OfertaCantidad)
+		}
+		precio, hay := precioMinimoLineas(lineas, cuenta)
 		if !hay {
 			return nil, nil
 		}
 		var unidades dinero.Milesimas
 		for _, l := range lineas {
-			if *l.ProductoID == it.ProductoID {
+			if cuenta(l) {
 				unidades += l.CantidadMilesimas
 			}
 		}
@@ -531,6 +554,7 @@ func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemV
 			nuevos = append(nuevos, ItemVenta{
 				ID: proximoID, VentaID: v.ID, OfertaID: &ofertaID, OfertaTipo: o.Tipo, ItemAjustadoID: &lineaID,
 				Tipo: ItemAjuste, Descripcion: "Oferta: " + o.Titulo,
+				OfertaPrecioCentavos: o.PrecioCentavos, OfertaPideMilesimas: v.pideDeLinea(o, lineaID),
 				CantidadMilesimas: 1000, UnidadesPorPack: 1,
 				PrecioUnitarioCentavos: d[j].monto, ImporteCentavos: d[j].monto,
 				CreatedAt: ahora.UTC().Truncate(time.Millisecond),

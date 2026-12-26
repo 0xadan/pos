@@ -112,7 +112,7 @@ func entero(v dinero.Centavos) *int64 { x := int64(v); return &x }
 // ArmarPartes calcula las partes del cartel. Pura: sin base ni reloj. Toda división de importes vive
 // en shared/dinero.
 func ArmarPartes(e EntradaPartes) (PartesCartel, error) {
-	o := e.Oferta
+	o := e.Oferta.ComoUno()
 	p := PartesCartel{
 		OfertaID: e.OfertaID, Tipo: string(o.Tipo), Estado: e.Estado, Titulo: o.Titulo, Comercio: e.Comercio,
 		ActualizadaEn: e.ActualizadaEn.UTC().Format(time.RFC3339Nano),

@@ -33,6 +33,8 @@ func aOfertaTicket(o ofservicio.Oferta) dominio.OfertaTicket {
 		VigenciaDesde:     o.VigenciaDesde,
 		VigenciaHasta:     o.VigenciaHasta,
 		Vigente:           o.Vigente,
+		Mezcla:            o.DeGrupo(),
+		GrupoNombre:       o.Grupo.Nombre,
 		Items:             make([]dominio.ItemOfertaTicket, 0, len(o.Items)),
 	}
 	for _, it := range o.Items {

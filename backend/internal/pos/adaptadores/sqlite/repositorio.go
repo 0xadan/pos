@@ -85,6 +85,10 @@ const columnasItem = `iv.id, iv.venta_id, iv.producto_id, iv.rubro_id, iv.oferta
 	EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0 AND aj.oferta_id IS NULL),
 	COALESCE((SELECT r.nombre FROM rubro r WHERE r.id = iv.rubro_id), ''), iv.por_importe,
 	COALESCE((SELECT o.tipo FROM oferta o WHERE o.id = iv.oferta_id), ''),
+	CASE WHEN iv.tipo = 'AJUSTE' THEN COALESCE((SELECT o.precio_centavos FROM oferta o WHERE o.id = iv.oferta_id), 0) ELSE 0 END,
+	CASE WHEN iv.tipo = 'AJUSTE' THEN COALESCE((SELECT CASE o.tipo WHEN 'CANTIDAD' THEN o.cantidad_minima * 1000 WHEN 'COMBO' THEN
+		(SELECT oi.cantidad_milesimas FROM oferta_item oi JOIN item_venta l ON l.id = iv.item_ajustado_id
+		 WHERE oi.oferta_id = o.id AND oi.producto_id = l.producto_id) END FROM oferta o WHERE o.id = iv.oferta_id), 0) ELSE 0 END,
 	COALESCE((SELECT p.vence_el FROM producto p WHERE p.id = iv.producto_id), '')`
 
 type escaner interface {
@@ -138,7 +142,8 @@ func escanearItem(s escaner) (dominio.ItemVenta, error) {
 	)
 	if err := s.Scan(&it.ID, &it.VentaID, &prod, &rubro, &oferta, &ajID,
 		&tipo, &it.Descripcion, &cant, &it.UnidadesPorPack,
-		&precio, &imp, &costo, &costoEst, &devuelto, &creado, &it.TieneAjuste, &it.RubroNombre, &porImporte, &it.OfertaTipo, &it.VenceEl); err != nil {
+		&precio, &imp, &costo, &costoEst, &devuelto, &creado, &it.TieneAjuste, &it.RubroNombre, &porImporte, &it.OfertaTipo,
+		&it.OfertaPrecioCentavos, &it.OfertaPideMilesimas, &it.VenceEl); err != nil {
 		return dominio.ItemVenta{}, err
 	}
 	it.ProductoID = enteroNulo(prod)

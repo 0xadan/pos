@@ -123,11 +123,18 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 		}
 		loc := reloj.ZonaAR()
 		items := make([]ItemPublicacion, 0, len(o.Items))
-		for _, it := range o.Items {
+		for _, it := range o.ComoUno().Items {
 			ip := ItemPublicacion{ProductoID: it.ProductoID, Nombre: it.Nombre, TipoProducto: it.TipoProducto,
 				CantidadMilesimas: it.CantidadMilesimas, Rol: it.Rol}
 			if u, ok := fotos[it.ProductoID]; ok {
 				ip.FotoURL = &u
+			} else if o.DeGrupo() {
+				for _, p := range o.Items {
+					if u, ok := fotos[p.ProductoID]; ok {
+						ip.FotoURL = &u
+						break
+					}
+				}
 			}
 			items = append(items, ip)
 		}

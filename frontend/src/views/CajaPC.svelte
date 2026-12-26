@@ -127,6 +127,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import TarjetaCruzada from '../components/caja/TarjetaCruzada.svelte'
   import {
     claveAviso,
+    cerradasDe,
+    guardarCerradas,
+    leerCerradas,
     crearClienteCruzada,
     crearConsultaAviso,
     debeMarcarMostrado,
@@ -709,16 +712,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
   // Venta cruzada (RF-84, T-PC5-01): el backend dice si hay aviso; la tarjeta no suena y no toma el foco.
   const cruzadaApi = crearClienteCruzada(api)
-  const consultaAviso = crearConsultaAviso((signal) => cruzadaApi.aviso(signal))
+  const consultaAviso = crearConsultaAviso((signal) => cruzadaApi.aviso(signal, cerradasDe(ticket.estado.venta?.id ?? 0, cerradasCruzada)))
   let avisoCruzada = $state<AvisoCruzada | null>(null)
   let mostradasCruzada = $state<ReadonlySet<string>>(new Set())
-  let cerradasCruzada = $state<ReadonlySet<string>>(new Set())
+  let cerradasCruzada = $state<ReadonlySet<string>>(leerCerradas())
   let cruzadaBloqueada = $state(false)
   let generacionCruzada = 0
   const cobroOcupado = $derived(cobro.abierto || esperaQR !== null)
   const tarjetaCruzada = $derived.by(() => {
     const v = ticket.estado.venta
-    return v !== null && tarjetaVisible(avisoCruzada, v.id, mostradasCruzada, cerradasCruzada, cobroOcupado) ? avisoCruzada : null
+    return v !== null && tarjetaVisible(avisoCruzada, v.id, cerradasCruzada, cobroOcupado) ? avisoCruzada : null
   })
   $effect(() => {
     const v = ticket.estado.venta
@@ -731,7 +734,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       return
     }
     const ventaId = v.id
-    void consultaAviso.consultar().then(({ vigente, aviso }) => {
+    // Sin seguir a las cerradas: al cerrar una no aparece otra encima, recién con el próximo cambio del ticket.
+    void untrack(() => consultaAviso.consultar()).then(({ vigente, aviso }) => {
       if (!vigente || mia !== generacionCruzada) return
       avisoCruzada = aviso
       untrack(() => {
@@ -745,6 +749,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     const v = ticket.estado.venta
     if (v === null || avisoCruzada === null) return
     cerradasCruzada = new Set([...cerradasCruzada, claveAviso(v.id, avisoCruzada.ofertaId)])
+    guardarCerradas(cerradasCruzada)
   }
   function errorCruzada(e: unknown): void {
     ticket.estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
@@ -1472,7 +1477,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
           <PanelTeclas teclas={teclasAlt} />
         {/if}
         {#if abierta && tarjetaCruzada !== null}
-          <TarjetaCruzada texto={tarjetaCruzada.texto} motivo={tarjetaCruzada.motivo} bloqueada={cruzadaBloqueada} onAgregar={() => void agregarCruzada()} onCerrar={cerrarCruzada} />
+          <TarjetaCruzada texto={tarjetaCruzada.texto} motivo={tarjetaCruzada.motivo} faltaUna={tarjetaCruzada.faltaUna} bloqueada={cruzadaBloqueada} onAgregar={() => void agregarCruzada()} onCerrar={cerrarCruzada} />
         {/if}
 
         <CajaAccionesTicket

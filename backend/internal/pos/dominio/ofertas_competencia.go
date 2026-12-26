@@ -107,7 +107,7 @@ func usable(o OfertaTicket, l ItemVenta) bool {
 
 func (t *tanteo) disponibles(o OfertaTicket, productoID int64) (total dinero.Milesimas, minimo dinero.Centavos) {
 	for i, l := range t.lineas {
-		if *l.ProductoID != productoID || t.libre[i] <= 0 || !usable(o, l) {
+		if !o.sirve(productoID, *l.ProductoID) || t.libre[i] <= 0 || !usable(o, l) {
 			continue
 		}
 		if total == 0 || l.PrecioUnitarioCentavos < minimo {
@@ -136,7 +136,7 @@ func (t *tanteo) alcanza(o OfertaTicket) bool {
 		return slices.ContainsFunc(o.Items, hay)
 	}
 	primero := slices.IndexFunc(o.Items, func(it ItemOfertaTicket) bool { return it.Rol == RolComplemento })
-	for i, it := range o.Items {
+	for i, it := range o.delJuego() {
 		if (it.Rol != RolComplemento || i == primero) && !hay(it) {
 			return false
 		}
@@ -157,7 +157,7 @@ func (t *tanteo) tomar(o OfertaTicket, productoID int64, cantidad dinero.Milesim
 		if cantidad <= 0 {
 			break
 		}
-		if *l.ProductoID != productoID || t.libre[i] <= 0 || !usable(o, l) {
+		if !o.sirve(productoID, *l.ProductoID) || t.libre[i] <= 0 || !usable(o, l) {
 			continue
 		}
 		q := min(t.libre[i], cantidad)
@@ -229,7 +229,7 @@ func (t *tanteo) juegos(o OfertaTicket) error {
 	}
 	juegos := int64(-1)
 	var normalConjunto dinero.Centavos
-	for _, it := range o.Items {
+	for _, it := range o.delJuego() {
 		cantidad := cantidadDe(it)
 		disponible, precio := t.disponibles(o, it.ProductoID)
 		if cantidad <= 0 || disponible < cantidad {
@@ -252,7 +252,7 @@ func (t *tanteo) juegos(o OfertaTicket) error {
 		return err
 	}
 	var usados []tomado
-	for _, it := range o.Items {
+	for _, it := range o.delJuego() {
 		x, err := t.tomar(o, it.ProductoID, cantidadDe(it)*dinero.Milesimas(juegos))
 		if err != nil {
 			return err

@@ -90,6 +90,21 @@ describe('ordenarTicket (RF-84, AD-7)', () => {
   })
 })
 
+describe('ordenarTicket: una oferta por cantidad en varias líneas (CP-100)', () => {
+  const junto = (id: number, de: number, extra: Partial<ItemTicket> = {}): ItemTicket => ({ ...ajusteOferta(id, de), ofertaTipo: 'CANTIDAD', descripcion: 'Oferta: 2 Pepsi', ...extra })
+  it('junta las líneas y muestra el descuento una vez, sumado', () => {
+    const orden = ordenarTicket([it_(1), it_(2), it_(3), junto(4, 1, { ofertaVeces: 2 }), junto(5, 3, { ofertaVeces: 2 })])
+    expect(ids(orden)).toEqual([1, 3, 4, 2])
+    expect(orden[2]).toMatchObject({ descripcion: 'Oferta: 2 Pepsi (2 veces)', importeCentavos: -60_000 })
+  })
+  it('una sola vez no lo dice', () => {
+    expect(ordenarTicket([it_(1), junto(2, 1, { ofertaVeces: 1 })])[1].descripcion).toBe('Oferta: 2 Pepsi')
+  })
+  it('una oferta de precio sigue debajo de cada línea', () => {
+    expect(ids(ordenarTicket([it_(1), it_(2), junto(3, 1, { ofertaTipo: 'PRECIO' }), junto(4, 2, { ofertaTipo: 'PRECIO' })]))).toEqual([1, 3, 2, 4])
+  })
+})
+
 describe('ordenarTicket: AD-8 solo para el AJUSTE anulado', () => {
   it('un ítem que no es AJUSTE con cantidad 0 se sigue dibujando', () => {
     expect(ids(ordenarTicket([it_(1, { cantidadMilesimas: 0 }), it_(2, { tipo: 'AJUSTE', cantidadMilesimas: 0, productoId: null })]))).toEqual([1])

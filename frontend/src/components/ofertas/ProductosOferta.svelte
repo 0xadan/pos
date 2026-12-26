@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import type { GrupoOferta } from '../../lib/ofertasApi'
+
   export interface InfoProducto {
     nombre: string
     /** «$850 c/u» o «$13.000 el kilo»; vacío si no se pudo leer. */
@@ -6,8 +8,8 @@
     /** Costo final por unidad (o kg) y precio normal por unidad (o kg), en centavos; solo para el margen del Dueño. */
     costoCentavos?: number
     normalCentavos?: number | null
-    /** Cuántos productos tiene su grupo de precio (RF-93); 0 o sin dato = no está agrupado. */
-    grupo?: number
+    /** Su grupo de precio (RF-93), si tiene. */
+    grupo?: GrupoOferta | null
   }
 </script>
 
@@ -15,12 +17,13 @@
   // Productos de la ficha de oferta (lámina P-Oferta; T-PC5-01, T-CERO-05): buscador a la vista y tabla con «Sacar».
   // PRECIO y CANTIDAD llevan un producto (buscar otro lo reemplaza); COMBO, varios con cantidad; CRUZADA, «Si lleva» y
   // «Se le ofrece». El precio y el costo salen del producto (no se calculan acá). La cantidad es de unidades enteras, o
-  // gramos enteros si el producto es pesable.
+  // gramos enteros si el producto es pesable. Con un producto agrupado, PRECIO y CANTIDAD ofrecen «Todo el grupo» (0144).
   import type { TipoOferta } from '../../lib/ofertasApi'
   import { formatearPantalla } from '../../lib/dinero'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
-  import type { FormOferta, ItemForm } from '../../lib/ofertasVista'
+  import { textoTodoElGrupo, type FormOferta, type ItemForm } from '../../lib/ofertasVista'
   import Boton from '../base/Boton.svelte'
+  import Casilla from '../base/Casilla.svelte'
   import BuscarProductoOferta from './BuscarProductoOferta.svelte'
 
   interface Props {
@@ -50,6 +53,13 @@
   const nombreDe = (it: ItemForm) => info[it.productoId]?.nombre ?? it.nombre ?? `Producto ${it.productoId}`
   const normalDe = (it: ItemForm): string => info[it.productoId]?.precio ?? ''
   const pesa = (it: ItemForm): boolean => it.tipoProducto === 'PESABLE'
+  /** El grupo del producto elegido, si la oferta puede ser de todo el grupo. */
+  const grupo = $derived.by(() => {
+    if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD') return null
+    if (form.grupo) return form.grupo
+    const g = form.items[0] ? info[form.items[0].productoId]?.grupo : null
+    return g && g.cantidadProductos > 1 ? g : null
+  })
   const conCantidad = (rol: string) => tipo === 'COMBO' || rol !== 'ITEM'
 </script>
 
@@ -70,9 +80,8 @@
         <tbody>
           {#each filas as x (x.i)}
             {@const it = x.it}
-            {@const grupo = info[it.productoId]?.grupo ?? 0}
             <tr class="h-10 border-b border-linea-renglon last:border-b-0 {deshabilitado ? 'text-tinta-suave' : ''}" data-testid="oferta-producto" data-rol={it.rol} data-producto-id={it.productoId}>
-              <td class="truncate pl-3" title={nombreDe(it)}>{nombreDe(it)}{grupo > 0 ? ` · grupo de ${grupo}` : ''}{pesa(it) ? ' · se vende por peso' : ''}</td>
+              <td class="truncate pl-3" title={nombreDe(it)}>{nombreDe(it)}{pesa(it) ? ' · se vende por peso' : ''}</td>
               {#if conCantidad(rol)}
                 <td class="px-1.5">
                   <span class="flex items-center gap-1">
@@ -111,6 +120,15 @@
   {#if tipo === 'CRUZADA'}<span class="text-detalle font-bold text-tinta-suave">Si lleva</span>{/if}
   <BuscarProductoOferta bind:this={principal} {productosApi} {deshabilitado} onElegir={(p) => onElegir(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM', p)} />
   {@render tabla(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM')}
+  {#if grupo !== null}
+    <Casilla
+      texto={textoTodoElGrupo(grupo, tipo)}
+      data-testid="oferta-todo-el-grupo"
+      checked={form.grupo !== undefined}
+      disabled={deshabilitado}
+      onchange={(si) => (form.grupo = si ? grupo : undefined)}
+    />
+  {/if}
   {#if tipo === 'CRUZADA'}
     <div class="flex flex-col gap-2.5" bind:this={cajaComplemento}>
       <span class="text-detalle font-bold text-tinta-suave">Se le ofrece</span>

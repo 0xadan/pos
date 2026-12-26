@@ -7,13 +7,13 @@
 //   export interface AvisoCruzada { ofertaId: number; titulo: string; texto: string; descuentoCentavos: number; yaMostrado: boolean; complemento: ComplementoAviso }
 //   export function crearClienteCruzada(api: Api): { aviso(signal?: AbortSignal): Promise<AvisoCruzada | null>; mostrado(ofertaId: number): Promise<void>; aceptado(ofertaId: number): Promise<void> }
 //   export function claveAviso(ventaId: number, ofertaId: number): string                 // `${ventaId}:${ofertaId}`
-//   export function tarjetaVisible(aviso: AvisoCruzada | null, ventaId: number, mostradas: ReadonlySet<string>, cerradas: ReadonlySet<string>, cobroAbierto: boolean): boolean
+//   export function tarjetaVisible(aviso: AvisoCruzada | null, ventaId: number, cerradas: ReadonlySet<string>, cobroAbierto: boolean): boolean
 //   export function debeMarcarMostrado(aviso: AvisoCruzada | null, ventaId: number, mostradas: ReadonlySet<string>): boolean
 //   export function crearConsultaAviso(pedir: (signal: AbortSignal) => Promise<AvisoCruzada | null>): { consultar(): Promise<{ vigente: boolean; aviso: AvisoCruzada | null }> }
 //   export function multiplicadorComplemento(cantidadMilesimas: number): number            // entero >= 1 o lanza Error
 import { describe, expect, it, vi } from 'vitest'
 import { crearApi } from './api'
-import { claveAviso, crearClienteCruzada, crearConsultaAviso, debeMarcarMostrado, multiplicadorComplemento, tarjetaVisible, type AvisoCruzada } from './cruzadaCaja'
+import { cerradasDe, claveAviso, crearClienteCruzada, crearConsultaAviso, debeMarcarMostrado, guardarCerradas, leerCerradas, multiplicadorComplemento, tarjetaVisible, type AvisoCruzada } from './cruzadaCaja'
 import fixture from './fixtures/avisoCruzada.json'
 
 function respuesta(estado: number, cuerpo: unknown): Response {
@@ -36,6 +36,7 @@ const AVISO: AvisoCruzada = {
   motivo: null,
   descuentoCentavos: 30_000,
   yaMostrado: false,
+  faltaUna: false,
   complemento: { productoId: 33, nombre: 'Cheddar', tipo: 'PESABLE', plu: 101, cantidadMilesimas: 100 },
 }
 const VENTA = 40
@@ -48,6 +49,15 @@ describe('cliente de la venta cruzada (RF-84)', () => {
     expect(await cliente(f).aviso()).toEqual(AVISO)
     expect(f.mock.calls[0][0]).toBe('/api/caja/ofertas/aviso')
     expect(f.mock.calls[0][1]?.method).toBe('GET')
+  })
+  // RF-84 CP-101: a una oferta por cantidad le falta una
+  it('mapea falta_una y manda las cerradas en omitir', async () => {
+    const f = fetchFalso(respuesta(200, { aviso: { ...fixture.aviso, falta_una: true } }))
+    expect((await cliente(f).aviso(undefined, [21, 30]))?.faltaUna).toBe(true)
+    expect(f.mock.calls[0][0]).toBe('/api/caja/ofertas/aviso?omitir=21,30')
+  })
+  it('cerradasDe: solo las de esa venta', () => {
+    expect(cerradasDe(4, new Set(['4:21', '40:22', '4:30']))).toEqual([21, 30])
   })
   it('{aviso: null} es null', async () => {
     expect(await cliente(fetchFalso(respuesta(200, { aviso: null }))).aviso()).toBeNull()
@@ -76,30 +86,26 @@ describe('cliente de la venta cruzada (RF-84)', () => {
   })
 })
 
-// RF-84 HU-11: los 6 casos de visibilidad de la tarjeta (una cerrada nunca vuelve, ni tras recargar).
+// RF-84 CP-101: solo la saca cerrarla; haberse mostrado antes (recargar, retomar el ticket) no la esconde.
 describe('tarjetaVisible', () => {
-  const k = claveAviso(VENTA, AVISO.ofertaId)
-  it('1. aviso nuevo en una venta sin cobro abierto: se ve', () => {
-    expect(tarjetaVisible(AVISO, VENTA, vacio, vacio, false)).toBe(true)
+  const cerrada = new Set([claveAviso(VENTA, AVISO.ofertaId)])
+  it('se ve con aviso y sin cobro abierto, también si ya se había mostrado', () => {
+    expect(tarjetaVisible(AVISO, VENTA, vacio, false)).toBe(true)
+    expect(tarjetaVisible({ ...AVISO, yaMostrado: true }, VENTA, vacio, false)).toBe(true)
   })
-  it('2. sin aviso no hay tarjeta', () => {
-    expect(tarjetaVisible(null, VENTA, vacio, vacio, false)).toBe(false)
+  it('no se ve sin aviso, cerrada o con el cobro abierto', () => {
+    expect(tarjetaVisible(null, VENTA, vacio, false)).toBe(false)
+    expect(tarjetaVisible(AVISO, VENTA, cerrada, false)).toBe(false)
+    expect(tarjetaVisible(AVISO, VENTA, vacio, true)).toBe(false)
   })
-  it('3. cerrada con ✕ no vuelve (aunque el backend siga diciendo ya_mostrado=false)', () => {
-    expect(tarjetaVisible(AVISO, VENTA, new Set([k]), new Set([k]), false)).toBe(false)
+  it('cerrarla en la venta 40 no la cierra en la 41', () => {
+    expect(tarjetaVisible(AVISO, 41, cerrada, false)).toBe(true)
   })
-  it('4. ya_mostrado de otra sesión y no mostrada por esta pantalla: no se ve (tras recargar no vuelve)', () => {
-    expect(tarjetaVisible({ ...AVISO, yaMostrado: true }, VENTA, vacio, vacio, false)).toBe(false)
-  })
-  it('5. ya_mostrado pero mostrada por esta pantalla (sin cerrar): sigue viéndose', () => {
-    expect(tarjetaVisible({ ...AVISO, yaMostrado: true }, VENTA, new Set([k]), vacio, false)).toBe(true)
-  })
-  it('6. con el cobro abierto no se ve (ni cerrada ni mostrada)', () => {
-    expect(tarjetaVisible(AVISO, VENTA, vacio, vacio, true)).toBe(false)
-    expect(tarjetaVisible(AVISO, VENTA, new Set([k]), vacio, true)).toBe(false)
-  })
-  it('la memoria es por venta: cerrar en la venta 40 no cierra la oferta en la 41', () => {
-    expect(tarjetaVisible(AVISO, 41, new Set([k]), new Set([k]), false)).toBe(true)
+  it('las cerradas se guardan; lo guardado roto no rompe la caja', () => {
+    let guardado: string | null = null
+    guardarCerradas(cerrada, { setItem: (_k, v) => (guardado = v) })
+    expect([...leerCerradas({ getItem: () => guardado })]).toEqual([...cerrada])
+    for (const roto of [null, '{', '5', '[1]']) expect(leerCerradas({ getItem: () => roto }).size).toBe(0)
   })
 })
 

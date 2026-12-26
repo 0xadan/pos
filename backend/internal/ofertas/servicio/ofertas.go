@@ -37,9 +37,11 @@ type PedidoOferta struct {
 	DiasSemana        uint8 // 0 = todos los días
 	OfertaID          int64 // solo al simular: la oferta que se está editando
 	Items             []ItemPedido
-	Estado            Estado // "" = ACTIVA; solo en el alta
-	ForzarBajoPiso    bool
-	PIN               registro.Secreto
+	// GrupoPrecioID: la oferta es para todo ese grupo (propuesta 0144) y Items no se mira; 0 = sin grupo.
+	GrupoPrecioID  int64
+	Estado         Estado // "" = ACTIVA; solo en el alta
+	ForzarBajoPiso bool
+	PIN            registro.Secreto
 }
 
 // Oferta es una oferta guardada con los datos vigentes de sus productos y su evaluación.
@@ -117,6 +119,13 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (do
 		}
 		items = append(items, dominio.ItemOferta{ProductoID: it.ProductoID, CantidadMilesimas: it.CantidadMilesimas, Rol: rol})
 	}
+	var grupo dominio.GrupoOferta
+	if p.GrupoPrecioID != 0 {
+		var err error
+		if grupo, items, err = s.itemsDeGrupo(ctx, q, p.GrupoPrecioID); err != nil {
+			return dominio.Oferta{}, err
+		}
+	}
 	items, err := s.resolverItems(ctx, q, items, true)
 	if err != nil {
 		return dominio.Oferta{}, err
@@ -125,7 +134,7 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (do
 		Titulo: strings.TrimSpace(p.Titulo), Tipo: p.Tipo, PrecioCentavos: p.PrecioCentavos,
 		CantidadMinima: p.CantidadMinima, DescuentoCentavos: p.DescuentoCentavos, DescuentoPB: p.DescuentoPB,
 		MargenMinimoPB: margen, VigenciaDesde: p.VigenciaDesde.UTC().Truncate(time.Millisecond),
-		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), DiasSemana: p.DiasSemana, Items: items,
+		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), DiasSemana: p.DiasSemana, Items: items, Grupo: grupo,
 	}
 	if o.PorKilo() {
 		o.Items[0].CantidadMilesimas = 1000 // el precio es por 1 kg, venga la cantidad que venga
@@ -382,7 +391,7 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 	errVentas := dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
 	if o.Tipo != g.Tipo || o.PrecioCentavos != g.PrecioCentavos || o.CantidadMinima != g.CantidadMinima ||
 		o.DescuentoCentavos != g.DescuentoCentavos || o.DescuentoPB != g.DescuentoPB ||
-		o.MargenMinimoPB != g.MargenMinimoPB || o.DiasSemana != g.DiasSemana || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) {
+		o.MargenMinimoPB != g.MargenMinimoPB || o.DiasSemana != g.DiasSemana || o.Grupo.ID != g.Grupo.ID || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) {
 		return Oferta{}, errVentas
 	}
 	ahora := s.ahora()

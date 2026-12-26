@@ -33,6 +33,13 @@ export interface ItemOferta {
   rol: RolItemOferta
 }
 
+/** El grupo de precio de una oferta que vale para todo el grupo (propuesta 0144); sin nombre si el grupo ya no existe. */
+export interface GrupoOferta {
+  id: number
+  nombre: string
+  cantidadProductos: number
+}
+
 export interface Oferta {
   id: number
   titulo: string
@@ -50,6 +57,8 @@ export interface Oferta {
   vigenciaHasta: string
   vigente: boolean
   items: ItemOferta[]
+  /** Vale para todo el grupo: `items` son sus productos. */
+  grupo?: GrupoOferta
   evaluacion: EvaluacionOferta
   createdAt: string
   updatedAt: string
@@ -179,6 +188,11 @@ function mapearItem(v: unknown): ItemOferta {
   return { productoId: entero(o.producto_id), nombre: texto(o.nombre), tipoProducto: tipo, cantidadMilesimas: entero(o.cantidad_milesimas), rol }
 }
 
+function mapearGrupo(v: unknown): GrupoOferta {
+  const o = obj(v)
+  return { id: entero(o.id), nombre: texto(o.nombre), cantidadProductos: entero(o.cantidad_productos) }
+}
+
 function mapearSePisa(v: unknown): SePisa {
   const o = obj(v)
   return { ofertaId: entero(o.oferta_id), titulo: texto(o.titulo), vigenciaDesde: texto(o.vigencia_desde), vigenciaHasta: texto(o.vigencia_hasta) }
@@ -212,6 +226,7 @@ export function mapearOferta(v: unknown): Oferta {
     vigenciaHasta: texto(o.vigencia_hasta),
     vigente: booleano(o.vigente),
     items: lista(o.items ?? []).map(mapearItem),
+    ...(o.grupo === undefined || o.grupo === null ? {} : { grupo: mapearGrupo(o.grupo) }),
     evaluacion: mapearEvaluacion(o.evaluacion),
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),

@@ -57,9 +57,17 @@ func (s *Servicio) ritmoDe(ctx context.Context, o dominio.Oferta, ev dominio.Eva
 	if o.VigenciaDesde.Before(hasta) {
 		hasta = o.VigenciaDesde
 	}
-	vendido, err := v.VendidoDeProducto(ctx, id, hasta.AddDate(0, 0, -DiasRitmo), hasta)
-	if err != nil {
-		return nil, err
+	ids := []int64{id}
+	if o.DeGrupo() {
+		ids = idsDe(o) // lo que vendía el grupo entero
+	}
+	var vendido dinero.Milesimas
+	for _, p := range ids {
+		n, err := v.VendidoDeProducto(ctx, p, hasta.AddDate(0, 0, -DiasRitmo), hasta)
+		if err != nil {
+			return nil, err
+		}
+		vendido += n
 	}
 	r := &Ritmo{VendiaPorDia: vendido / DiasRitmo}
 	paso := dinero.Milesimas(1000)

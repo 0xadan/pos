@@ -21,6 +21,8 @@ export interface ItemTicket {
   ofertaId?: number | null
   /** Tipo de esa oferta: las de precio llevan la palabra «Oferta» (propuesta 0130). */
   ofertaTipo?: TipoOfertaItem | null
+  /** En el ajuste: cuántas veces entró la oferta en el ticket; ausente si no se sabe. */
+  ofertaVeces?: number
   tipo: TipoItem
   descripcion: string
   cantidadMilesimas: number
@@ -272,6 +274,7 @@ interface ItemVentaJSON {
   item_ajustado_id?: number | null
   oferta_id?: number | null
   oferta_tipo?: TipoOfertaItem | null
+  oferta_veces?: number
   tipo: TipoItem
   descripcion: string
   cantidad_milesimas: number
@@ -387,6 +390,7 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
   if (it.item_ajustado_id !== undefined) item.itemAjustadoId = it.item_ajustado_id
   if (it.oferta_id !== undefined) item.ofertaId = it.oferta_id
   if (it.oferta_tipo) item.ofertaTipo = it.oferta_tipo
+  if (it.oferta_veces) item.ofertaVeces = it.oferta_veces
   if (it.rubro_nombre) item.rubroNombre = it.rubro_nombre
   if (it.vence_el) item.venceEl = it.vence_el
   return item

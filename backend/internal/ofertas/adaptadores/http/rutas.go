@@ -117,6 +117,7 @@ type ofertaEntrada struct {
 	// OfertaID: solo al simular una oferta ya guardada, para que no avise que se pisa consigo misma.
 	OfertaID       int64            `json:"oferta_id"`
 	Items          []itemEntrada    `json:"items"`
+	GrupoPrecioID  int64            `json:"grupo_precio_id"` // la oferta es para todo el grupo; items no se mira
 	Estado         string           `json:"estado"`
 	ForzarBajoPiso bool             `json:"forzar_bajo_piso"`
 	PIN            registro.Secreto `json:"pin"`
@@ -152,7 +153,7 @@ func (m *manejador) pedido(w http.ResponseWriter, r *http.Request) (servicio.Ped
 		Titulo: e.Titulo, Tipo: dominio.TipoOferta(e.Tipo), PrecioCentavos: dinero.Centavos(e.PrecioCentavos),
 		CantidadMinima: e.CantidadMinima, DescuentoCentavos: dinero.Centavos(e.DescuentoCentavos),
 		DescuentoPB: dinero.PuntosBasicos(e.DescuentoPB), VigenciaDesde: desde, VigenciaHasta: hasta,
-		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN, OfertaID: e.OfertaID,
+		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN, OfertaID: e.OfertaID, GrupoPrecioID: e.GrupoPrecioID,
 	}
 	if e.MargenMinimoPB != nil {
 		v := dinero.PuntosBasicos(*e.MargenMinimoPB)

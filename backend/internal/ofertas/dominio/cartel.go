@@ -20,6 +20,7 @@ type Cartel struct {
 
 // ArmarCartel arma los textos del cartel según el tipo de oferta. Pura: sin base ni reloj.
 func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error) {
+	o = o.ComoUno()
 	c := Cartel{Comercio: comercio, Titulo: o.Titulo, Vigencia: vigenciaCartel(o, zona)}
 	for _, it := range o.Items {
 		c.Productos = append(c.Productos, textoProducto(it))
