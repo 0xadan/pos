@@ -77,8 +77,12 @@ test('informe de control: HU-19 RF-76 cajón sin venta y anulaciones de la seman
   await page.reload()
   await esperarConectada(page)
 
+  // Primero termina la carga del mes: si no, su respuesta se confunde con la de la semana.
+  const pedidoInforme = () => page.waitForResponse((r) => r.url().includes('/api/informes/control?') && r.request().method() === 'GET' && r.status() === 200)
+  const delMes = pedidoInforme()
   const m = await abrirInforme(page)
-  const respuesta = page.waitForResponse((r) => r.url().includes('/api/informes/control?') && r.request().method() === 'GET' && r.status() === 200)
+  await delMes
+  const respuesta = pedidoInforme()
   await m.getByTestId('control-periodo').selectOption('semana')
   const url = new URL((await respuesta).url())
   const api = await controlAPI(page, url.searchParams.get('desde')!, url.searchParams.get('hasta')!)
