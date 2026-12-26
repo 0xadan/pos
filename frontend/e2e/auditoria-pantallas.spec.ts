@@ -19,7 +19,6 @@ import {
   ORIGEN,
   PIN_E2E,
   PRODUCTO_JAMON,
-  PRODUCTO_YERBA_PLAYADITO,
   asegurarCocaCola,
   asegurarProducto,
   emparejar,
@@ -299,7 +298,8 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
   }
 
   await asegurarCocaCola(page)
-  await asegurarProducto(page, PRODUCTO_YERBA_PLAYADITO)
+  // Producto propio: este ticket se cobra, y una yerba vendida pasaría primera en la búsqueda (RF-87) que mira caja-busqueda.
+  await asegurarProducto(page, { nombre: 'Polenta de la auditoría 500 g', codigos: [{ codigo: '7798001029901' }], precioCentavos: 450_000 })
   await asegurarProducto(page, PRODUCTO_JAMON)
   await limpiarTicketSiExiste(page)
   await page.request.post('/api/caja/ticket/escanear', {
@@ -308,7 +308,7 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
   })
   await page.request.post('/api/caja/ticket/escanear', {
     headers: { Origin: ORIGEN },
-    data: { codigo: '7793704000928', origen: 'teclado', multiplicador: 1, importe_centavos: null },
+    data: { codigo: '7798001029901', origen: 'teclado', multiplicador: 1, importe_centavos: null },
   })
 
   // 2) Caja PC en 1366×768 (compacto y normal) y 1280×720 (compacto)
