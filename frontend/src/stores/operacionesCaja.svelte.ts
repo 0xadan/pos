@@ -341,7 +341,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     cobrosRecibidos.releerTrasCobro()
     await ticket.refrescarSiCliente(res.cliente.id)
     const aviso = avisoCobroCCAnotado(res.pago.medio)
-    if (aviso !== null) modales.avisoCaja = aviso
+    if (aviso !== null) modales.avisarBien({ titulo: aviso, texto: '', hecho: true })
   }
 
   // RF-10: tecla C y botón «Ticket / Factura». El backend es quien decide (CUIT listo, ticket abierto).

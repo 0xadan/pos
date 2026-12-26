@@ -22,6 +22,7 @@
   import type { AvisoCuotas, PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
   import type { AvisoImpresora as AvisoImp, ObjetoImpresora } from '../../lib/impresora'
   import type { ResumenTope } from '../../lib/topeApi'
+  import type { AvisoBueno } from '../../stores/modalesCaja.svelte'
 
   let {
     modalAbierto,
@@ -103,8 +104,8 @@
     turnoId: number | null
     mensajeReimpresion: { texto: string; error: boolean } | null
     avisoCaja: string | null
-    /** El aviso de la caja es una buena noticia: va en azul (lámina 0128-2). */
-    avisoBueno?: { titulo: string; texto: string } | null
+    /** El aviso de la caja es una buena noticia: va en azul (lámina 0128-2) o, si es algo que ya se hizo, en verde. */
+    avisoBueno?: AvisoBueno | null
     /** 403 `sin_permiso` (RN-21): aviso rojo del dibujo CajaSinPermiso. */
     sinPermiso?: boolean
     /** Nota para el turno (T-PC4-08): solo cuando se presenta como banda; la última en prioridad. */
@@ -230,7 +231,7 @@
       {/snippet}
     </Aviso_>
   {:else if tipo === 'cuentaQR' && cuentaQR && cuentaQR.tardio === 'PENDIENTE'}
-    <Aviso_ tipo="atencion" testid="aviso-pago-tardio" titulo={cuentaQR.mensaje}>
+    <Aviso_ tipo="atencion" testid="aviso-pago-tardio" titulo={cuentaQR.mensaje} texto={cuentaQR.anotadoA === '' ? '' : `Ya hay un cobro igual anotado a mano a ${cuentaQR.anotadoA}: si es la misma plata, no lo anotes de nuevo.`}>
       <span class="mt-1.5 flex flex-wrap gap-2">
         <Boton tamano="chico" sinFoco data-testid="aviso-tardio-anotar" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'anotar')}>Anotarlo en su cuenta</Boton>
         <Boton tamano="chico" sinFoco data-testid="aviso-tardio-devuelto" disabled={modalAbierto || resolviendoCuentaQR} onclick={() => onResolverCuentaQR?.(cuentaQR, 'devuelto')}>Lo devolví en Mercado Pago</Boton>
@@ -284,7 +285,7 @@
       {/snippet}
     </Aviso_>
   {:else if tipo === 'informativo' && avisoBueno}
-    <Aviso_ tipo="info" icono="reloj" testid="aviso-caja-info" titulo={avisoBueno.titulo} texto={avisoBueno.texto}>
+    <Aviso_ tipo={avisoBueno.hecho ? 'listo' : 'info'} icono={avisoBueno.hecho ? 'listo' : 'reloj'} testid="aviso-caja-info" titulo={avisoBueno.titulo} texto={avisoBueno.texto}>
       {#snippet acciones()}{@render cerrar(onCerrarAvisoCaja)}{/snippet}
     </Aviso_>
   {:else if tipo === 'informativo' && avisoCaja}

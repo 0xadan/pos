@@ -34,7 +34,7 @@ describe('CajaAvisos: pago QR de una cuenta', () => {
   const COBRO: CobroIntegradoCC = {
     id: 7, clienteId: 3, clienteNombre: 'Marta Giménez', saldoCentavos: 1_840_000, medio: 'QR', estado: 'Aprobado', cuentaCobroId: 2, montoCentavos: 1_000_000,
     imprimir: false, venceEn: '', mensaje: 'Entró un pago QR de $10.000 de Marta Giménez sin anotar.', sinConexion: false, limitado: false, reintentoEn: null,
-    revisarPago: false, pasadoManual: true, tardio: 'PENDIENTE', montoPagadoCentavos: 1_000_000, resultado: null,
+    revisarPago: false, pasadoManual: true, tardio: 'PENDIENTE', montoPagadoCentavos: 1_000_000, anotadoA: '', resultado: null,
   }
   const conAviso = (c: CobroIntegradoCC, avisoCaja: string | null = null) =>
     render(CajaAvisos, {
@@ -52,6 +52,11 @@ describe('CajaAvisos: pago QR de una cuenta', () => {
     expect(h).toContain('Lo devolví en Mercado Pago')
     expect(h).not.toContain('Cerrar aviso')
     expect(h).toContain('Ver 1 aviso más')
+  })
+
+  it('si otro cliente ya tiene un cobro igual a mano, lo dice antes de anotarlo (RN-03, T-NUE-140)', () => {
+    expect(conAviso(COBRO)).not.toContain('Ya hay un cobro igual')
+    expect(conAviso({ ...COBRO, anotadoA: 'Gómez' })).toContain('Ya hay un cobro igual anotado a mano a Gómez: si es la misma plata, no lo anotes de nuevo.')
   })
 
   it('el que no se pudo confirmar dice de quién era y sale con «Entendido»', () => {
@@ -80,6 +85,12 @@ describe('CajaAvisos: transferencia de un ticket en espera', () => {
     const h = con({ avisoCaja: 'Ticket en espera. Te avisamos.', avisoBueno: { titulo: 'Ticket en espera.', texto: 'Te avisamos.' } })
     expect(h).toContain('data-testid="aviso-caja-info" data-tono="info"')
     expect(h).toContain('Cerrar aviso')
+    expect(h).not.toContain('role="alert"')
+  })
+
+  it('«Cobro anotado.» es algo que salió bien: verde, sin triángulo ni alerta (T-NUE-140)', () => {
+    const h = con({ avisoCaja: 'Cobro anotado.', avisoBueno: { titulo: 'Cobro anotado.', texto: '', hecho: true } })
+    expect(h).toContain('data-testid="aviso-caja-info" data-tono="listo"')
     expect(h).not.toContain('role="alert"')
   })
 

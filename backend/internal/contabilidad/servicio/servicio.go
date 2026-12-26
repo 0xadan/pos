@@ -155,6 +155,8 @@ type Repositorio interface {
 	CambiarIntentoCC(ctx context.Context, tx db.Ejecutor, desde string, i dominio.IntentoCobroCC) error
 	MarcarIntentoCCVisto(ctx context.Context, tx db.Ejecutor, id int64, en time.Time) error
 	UnirPagoManualCC(ctx context.Context, tx db.Ejecutor, clienteID, cuentaID int64, medio string, monto dinero.Centavos, desde time.Time, idExterno string) (int64, error)
+	// ClienteDePagoManualCC es el nombre de otro cliente con un cobro así anotado a mano después de «desde»; "" si no hay.
+	ClienteDePagoManualCC(ctx context.Context, q db.Ejecutor, menosClienteID, cuentaID int64, medio string, monto dinero.Centavos, desde time.Time) (string, error)
 	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
 	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
 	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)

@@ -159,16 +159,31 @@ func (*Repositorio) MarcarIntentoCCVisto(ctx context.Context, tx db.Ejecutor, id
 	return nil
 }
 
+// pagoManualSuelto: un cobro anotado a mano («p», con su movimiento «m») que puede ser un pago de Mercado Pago ya informado:
+// de esa cuenta, medio y monto, después de una hora, sin anular ni unir a otro pago (RN-03).
+const pagoManualSuelto = `p.cuenta_cobro_id = ? AND p.medio = ? AND p.monto_centavos = ? AND p.created_at >= ?
+	AND p.aprobado_manual = 1 AND p.estado = 'APROBADO' AND p.id_externo IS NULL
+	AND NOT EXISTS (SELECT 1 FROM anulacion_cobro_cc a WHERE a.pago_id = p.id)`
+
+// ClienteDePagoManualCC es el nombre del primer cliente, que no sea «menosClienteID», con un cobro así anotado a mano; "" si no hay.
+func (*Repositorio) ClienteDePagoManualCC(ctx context.Context, q db.Ejecutor, menosClienteID, cuentaID int64, medio string, monto dinero.Centavos,
+	desde time.Time) (string, error) {
+	var nombre string
+	err := q.QueryRowContext(ctx, `SELECT c.nombre FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id JOIN cliente c ON c.id = m.cliente_id
+		WHERE m.cliente_id <> ? AND `+pagoManualSuelto+` ORDER BY p.id LIMIT 1`, menosClienteID, cuentaID, medio, int64(monto), db.Fecha(desde)).Scan(&nombre)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("buscar el cobro anotado a otro cliente: %w", err)
+	}
+	return nombre, nil
+}
+
 // UnirPagoManualCC le pone el ID externo al cobro anotado a mano después de «desde», con el mismo cliente, cuenta, medio y
 // monto, que no esté anulado ni unido a otro pago (RN-03). Devuelve su id; 0 si no hay.
 func (*Repositorio) UnirPagoManualCC(ctx context.Context, tx db.Ejecutor, clienteID, cuentaID int64, medio string, monto dinero.Centavos,
 	desde time.Time, idExterno string) (int64, error) {
 	var id int64
 	err := tx.QueryRowContext(ctx, `SELECT p.id FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
-		WHERE m.cliente_id = ? AND p.cuenta_cobro_id = ? AND p.medio = ? AND p.monto_centavos = ? AND p.created_at >= ?
-			AND p.aprobado_manual = 1 AND p.estado = 'APROBADO' AND p.id_externo IS NULL
-			AND NOT EXISTS (SELECT 1 FROM anulacion_cobro_cc a WHERE a.pago_id = p.id)
-		ORDER BY p.id LIMIT 1`, clienteID, cuentaID, medio, int64(monto), db.Fecha(desde)).Scan(&id)
+		WHERE m.cliente_id = ? AND `+pagoManualSuelto+` ORDER BY p.id LIMIT 1`, clienteID, cuentaID, medio, int64(monto), db.Fecha(desde)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

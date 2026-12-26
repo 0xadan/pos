@@ -21,6 +21,8 @@ Una deuda se cobraba con QR solo a mano: el cajero miraba el teléfono y anotaba
 10. **`visto_en`** es una columna más que las de 7.2: guarda el «Entendido» de un cobro que no se pudo confirmar, igual que en `intento_cobro`.
 
 ## Consecuencias
+- **El Point queda en pausa** hasta que el Dueño tenga la terminal (decisión del 2026-12-25). La tabla y los pasos ya lo admiten; mientras tanto se anota a mano.
+- Con un pago tardío, si otro cliente tiene un cobro a mano igual (cuenta, medio y monto, después del pase, sin anular ni unir), la respuesta trae su nombre en `anotado_a` y el aviso lo dice antes de anotar (T-NUE-140). No frena ni une: RN-03 solo une con el mismo cliente. Una salida para unirlo necesita la aprobación del Dueño.
 - Toda consulta nueva que pregunte «¿este pago es de la caja?» o «¿la cuenta está ocupada?» mira `intento_cobro` e `intento_cobro_cc`.
 - Para saber si un pago de cuenta fue con Point se mira `intento_cobro_cc.pago_id`: `pago.intento_cobro_id` es solo de ventas.
 - La comisión real queda vacía, como en el QR de una venta: la orden no la trae. La que informa Mercado Pago se anota en `comision_informada` como QR, sin `intento_cobro_id`, que es solo de ventas (ADR 0127).

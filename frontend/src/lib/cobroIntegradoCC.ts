@@ -34,6 +34,8 @@ export interface CobroIntegradoCC {
   tardio: '' | 'PENDIENTE' | 'ANOTADO' | 'DEVUELTO'
   /** Lo que entró de verdad en un pago tardío; si no, el monto del cobro. */
   montoPagadoCentavos: number
+  /** Con un pago tardío: otro cliente con un cobro igual anotado a mano; '' si no hay. */
+  anotadoA: string
   /** El cobro ya registrado en la cuenta. */
   resultado: ResultadoCobroCC | null
 }
@@ -70,6 +72,7 @@ interface CobroIntegradoJSON {
   pasado_manual: boolean
   tardio: CobroIntegradoCC['tardio']
   monto_pagado_centavos?: number
+  anotado_a?: string
   resultado: CobroCCJSON | null
 }
 
@@ -93,6 +96,7 @@ function deJSON(o: CobroIntegradoJSON): CobroIntegradoCC {
     pasadoManual: o.pasado_manual,
     tardio: o.tardio,
     montoPagadoCentavos: o.monto_pagado_centavos ?? o.monto_centavos,
+    anotadoA: o.anotado_a ?? '',
     resultado: o.resultado ? mapearCobro(o.resultado, false) : null,
   }
 }

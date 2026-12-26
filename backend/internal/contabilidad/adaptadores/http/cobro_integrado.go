@@ -37,7 +37,9 @@ type cobroIntegradoSalida struct {
 	// Tardio: "" | PENDIENTE | ANOTADO | DEVUELTO.
 	Tardio              string `json:"tardio"`
 	MontoPagadoCentavos int64  `json:"monto_pagado_centavos,omitempty"`
-	PagoID              *int64 `json:"pago_id"`
+	// AnotadoA: con un pago tardío PENDIENTE, otro cliente que tiene un cobro igual anotado a mano.
+	AnotadoA string `json:"anotado_a,omitempty"`
+	PagoID   *int64 `json:"pago_id"`
 	// Resultado es la misma respuesta que da un cobro anotado a mano; null hasta que se registra.
 	Resultado *respuestaCobroCC `json:"resultado"`
 }
@@ -46,7 +48,7 @@ func salidaCobroIntegrado(v servicio.VistaCobroCC) cobroIntegradoSalida {
 	o := cobroIntegradoSalida{ID: v.ID, ClienteID: v.ClienteID, ClienteNombre: v.ClienteNombre, SaldoCentavos: int64(v.Saldo),
 		Medio: v.Medio, Estado: v.Estado, CuentaCobroID: v.CuentaCobroID, MontoCentavos: int64(v.MontoCentavos), Imprimir: v.Imprimir,
 		CreadoEn: db.Fecha(v.CreatedAt), VenceEn: db.Fecha(v.VenceEn), Mensaje: v.Mensaje, SinConexion: v.SinConexion, Limitado: v.Limitado,
-		RevisarPago: v.RevisarPago, PasadoManual: v.PasadoManual, Tardio: v.Tardio, MontoPagadoCentavos: int64(v.MontoPagado), PagoID: v.PagoID}
+		RevisarPago: v.RevisarPago, PasadoManual: v.PasadoManual, Tardio: v.Tardio, MontoPagadoCentavos: int64(v.MontoPagado), AnotadoA: v.AnotadoA, PagoID: v.PagoID}
 	if v.ReintentoEn != nil {
 		f := db.Fecha(*v.ReintentoEn)
 		o.ReintentoEn = &f

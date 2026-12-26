@@ -392,7 +392,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   }
   // «Ticket en espera. Te avisamos…» se va con el primer producto del siguiente cliente.
   $effect(() => {
-    if (modales.avisoBueno !== null && (ticket.estado.venta?.items.length ?? 0) > 0) modales.avisoCaja = null
+    if (modales.avisoBueno !== null && !modales.avisoBueno.hecho && (ticket.estado.venta?.items.length ?? 0) > 0) modales.avisoCaja = null
   })
 
   const itemAjustableSeleccionado = $derived.by(() => {

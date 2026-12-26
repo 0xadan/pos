@@ -186,6 +186,7 @@ type cobroQRJSON struct {
 	PagoID        *int64 `json:"pago_id"`
 	Saldo         int64  `json:"saldo_centavos"`
 	ClienteNombre string `json:"cliente_nombre"`
+	AnotadoA      string `json:"anotado_a"`
 	Resultado     *struct {
 		SaldoActual int64 `json:"saldo_actual_centavos"`
 	} `json:"resultado"`
@@ -648,10 +649,31 @@ func TestCobroQR_TardioNoSeUneAUnoAnulado(t *testing.T) {
 		t.Fatalf("cobro = %+v", r)
 	}
 	a.numeros(map[string]int{nPagos: 1, saldoCC: 800_000, nFacturas: 1, `SELECT count(*) FROM pago WHERE id_externo IS NOT NULL`: 0})
+	if r := a.actual(); r.AnotadoA != "" {
+		t.Errorf("anotado_a = %q; el único cobro parecido está anulado", r.AnotadoA)
+	}
+	// RN-03 (T-NUE-140): era de otro cliente y ya se le cobró a mano. El aviso lo dice antes de que se anote dos veces.
+	const f = "2026-01-01T00:00:00.000Z"
+	for _, q := range []string{
+		`INSERT INTO cliente (nombre, limite_centavos, created_at, updated_at) VALUES ('Gómez', 1000000, '` + f + `', '` + f + `')`,
+		`INSERT INTO movimiento_cc (cliente_id, tipo, monto_centavos, usuario_id, fecha_hora, created_at) SELECT max(id), 'SALDO_INICIAL', 500000, 1, '` + f + `', '` + f + `' FROM cliente`,
+	} {
+		if _, err := a.base.Escritor().ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gomez := a.contar(`SELECT max(id) FROM cliente`)
+	a.post(fmt.Sprintf("/api/clientes/%d/pagos", gomez), fmt.Sprintf(`{"clave_solicitud":"m-2","monto_centavos":500000,"medio":"QR","cuenta_cobro_id":%d}`, a.cuenta)).quiere(t, http.StatusCreated)
+	if r := a.actual(); r.AnotadoA != "Gómez" {
+		t.Errorf("anotado_a = %q; quiero Gómez", r.AnotadoA)
+	}
+	if r := a.get("/api/clientes/cobros-integrados").quiere(t, http.StatusOK); !strings.Contains(string(r.cuerpo), `"anotado_a":"Gómez"`) {
+		t.Errorf("la lista de la caja = %s", r.cuerpo)
+	}
 	for range 2 {
 		a.accion(c.ID, "anotar", "").quiere(t, http.StatusOK)
 	}
-	a.numeros(map[string]int{nPagos: 2, saldoCC: 300_000, nFacturas: 2,
+	a.numeros(map[string]int{nPagos: 3, nFacturas: 2,
 		`SELECT count(*) FROM pago WHERE id_externo = 'mp:PAY-1' AND clave_solicitud = 'q-1'`: 1})
 }
 

@@ -200,6 +200,8 @@ type VistaCobroCC struct {
 	RevisarPago   bool
 	PasadoManual  bool
 	MontoPagado   dinero.Centavos // de un pago tardío
+	// AnotadoA es otro cliente con un cobro igual anotado a mano después de pasar este: el pago tardío puede ser esa misma plata.
+	AnotadoA string
 	// Resultado es el cobro ya registrado.
 	Resultado *dominio.ResultadoCobroCC
 }
@@ -214,6 +216,11 @@ func (s *Servicio) vistaCobroCC(ctx context.Context, q db.Ejecutor, i dominio.In
 	if i.Tardio == dominio.TardioPendiente {
 		v.MontoPagado = montoEntrado(i)
 		v.Mensaje = "Entró un pago " + medioTardio(i) + " de " + dinero.FormatearPantalla(v.MontoPagado) + " de " + cli.Nombre + " sin anotar."
+		if r := respuestaDeCC(i); r.PasadoManual && r.PasadoEn != nil {
+			if v.AnotadoA, err = s.repo.ClienteDePagoManualCC(ctx, q, i.ClienteID, i.CuentaCobroID, i.MedioPago(), v.MontoPagado, *r.PasadoEn); err != nil {
+				return VistaCobroCC{}, err
+			}
+		}
 	}
 	if i.PagoID != nil {
 		r, err := s.detallePagoCC(ctx, q, i.ClienteID, *i.PagoID)

@@ -1,6 +1,6 @@
 # Propuesta 0131 — Cobrar una deuda con QR o con el Point sin anotarlo a mano
 
-- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28)
+- Estado: aprobada (2026-12-25); aplicada al maestro (v3.28). QR hecho (T-NUE-124); **Point en pausa** hasta que el Dueño tenga la terminal
 - Detectada en: auditoría del 2026-12-25, punto D29 (ya anotado en `docs/ideas.md`, T-PC3-04, y en `docs/tareas/BACKEND-PENDIENTE.md`)
 - Sección del documento maestro: RF-08, RF-20, RF-21, RF-53, RNF-13, RN-03, RN-12, RN-14, RN-21, 7.2, 7.4, CU-01, CU-05, HU-07, pantallas y dos CP nuevos
 - Decisión técnica: un ADR nuevo al programarla (extiende los ADR 0030, 0034, 0062 y 0102)
@@ -261,3 +261,5 @@ Aprobarla, en dos pasos: **primero QR** y, con eso probado en el local, **despu�
 ## Respuesta del Dueño (2026-12-25)
 
 Se aprobaron las tres opciones recomendadas: QR y después Point; Point en 1 pago y sin recargo; un pago tardío avisa y alguien decide (2026-12-25).
+
+**Point en pausa (decisión del Dueño, 2026-12-25).** El QR ya está hecho (T-NUE-124). La parte del Point no se programa hasta que el Dueño tenga la terminal: sin ella no se puede probar. Mientras tanto, una deuda pagada con tarjeta se anota a mano, como siempre.
