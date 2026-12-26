@@ -629,10 +629,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		c := configQR(vigentes.Actual())
 		return contabilidad.ConfigTransferencia{Integrado: c.Integrado, Antes: c.Ventana.Antes, Despues: c.Ventana.Despues}
 	}).ConAvisadorEsperas(difusor)
-	// Cobro de cuenta con el QR de la caja (T-NUE-124, ADR 0128): la misma llave y el mismo vencimiento que en una venta.
+	// Cobro de cuenta con el QR de la caja o el Point (T-NUE-124, T-NUE-125): las llaves y el vencimiento de una venta.
 	svcContabilidad.ConCobrosIntegrados(contintegrados.Nuevo(svcPagos), limiteMP, func() contabilidad.ConfigIntegrado {
 		c := configQR(vigentes.Actual())
-		return contabilidad.ConfigIntegrado{QR: c.Integrado, Vencimiento: c.Vencimiento}
+		return contabilidad.ConfigIntegrado{QR: c.Integrado, Point: c.Integrado && c.Point, Vencimiento: c.Vencimiento}
 	}, difusor)
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
@@ -994,9 +994,9 @@ func seguirTransferenciasCC(ctx context.Context, svc *contabilidad.Servicio, log
 	return cadaTickMP(ctx, svc.VueltaTransferencias, "transferencia de cuenta: no se pudo seguir", logger)
 }
 
-// seguirCobrosCC sigue los cobros de cuenta con QR abiertos, al ritmo de la caja. Retoma los de antes de un reinicio.
+// seguirCobrosCC sigue los cobros de cuenta con QR o Point abiertos, al ritmo de la caja. Retoma los de antes de un reinicio.
 func seguirCobrosCC(ctx context.Context, svc *contabilidad.Servicio, logger *slog.Logger) func() {
-	return cadaTickMP(ctx, svc.VueltaCobrosIntegrados, "cobro de cuenta con QR: no se pudo seguir", logger)
+	return cadaTickMP(ctx, svc.VueltaCobrosIntegrados, "cobro de cuenta con QR o Point: no se pudo seguir", logger)
 }
 
 func cadaTickMP(ctx context.Context, vuelta func(context.Context) error, fallo string, logger *slog.Logger) func() {

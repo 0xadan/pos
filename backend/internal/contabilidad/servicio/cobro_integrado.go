@@ -19,22 +19,23 @@ import (
 	"pos/backend/internal/shared/sesion"
 )
 
-// Cobrar una deuda con el QR de la caja (RF-08, RF-21, RN-03, propuesta 0131, ADR 0128). Copia las defensas del QR de una
-// venta: el intento se guarda antes de salir a la red, el mismo pedido se repite con la misma clave, siempre se consulta
-// después de cancelar, y ninguna llamada va dentro de una transacción. El medio es un dato: Point usa la misma tabla y
-// los mismos pasos cuando se conecte.
+// Cobrar una deuda con el QR de la caja o con MP Point (RF-08, RF-21, RF-53, RN-03, RN-14, propuesta 0131, ADR 0128 y 0131).
+// Copia las defensas de una venta: el intento se guarda antes de salir a la red, el mismo pedido se repite con la misma
+// clave, siempre se consulta después de cancelar, y ninguna llamada va dentro de una transacción. El medio es un dato: lo
+// propio del Point es lo que pasa en la terminal (trabada, cancelación en camino, cuotas).
 
 // Acciones de RN-21.
 const (
 	AccionCobroIntegradoCC = "COBRO_CC_INTEGRADO"
 	AccionPasadoManualCC   = "COBRO_CC_PASADO_MANUAL"
 	AccionTardioCC         = "PAGO_CC_TARDIO_RESUELTO"
-	// Las dos de la caja (pos/servicio), con el mismo nombre: un cobro sin confirmar o un pago que no coincide son lo mismo.
-	accionQRNoCoincide   = "PAGO_QR_NO_COINCIDE"
-	accionQRSinConfirmar = "COBRO_QR_SIN_CONFIRMAR"
+	// Las de la caja (pos/servicio), con el mismo nombre: son lo mismo en una deuda.
+	accionQRNoCoincide    = "PAGO_QR_NO_COINCIDE"
+	accionQRSinConfirmar  = "COBRO_QR_SIN_CONFIRMAR"
+	accionCuotasDistintas = "CUOTAS_DISTINTAS"
 )
 
-// AvisoCobroIntegrado es el evento de WebSocket: cambió un cobro de cuenta con QR. Va sin datos; la pantalla relee.
+// AvisoCobroIntegrado es el evento de WebSocket: cambió un cobro de cuenta con QR o Point. Va sin datos; la pantalla relee.
 const AvisoCobroIntegrado = "cobro_cc_cambio"
 
 const (
@@ -43,9 +44,14 @@ const (
 	fallosSinConexion = 3                // consultas seguidas sin respuesta que habilitan Manual
 	enviosMaximos     = 4                // de la orden, antes de pasar a Timeout
 	margenVencida     = 30 * time.Second // pasado vence_en, una orden que sigue pendiente se cancela
+	topeCancelaciones = 10               // pedidos automáticos seguidos de cancelar un Point que no contesta (ADR 0035)
 
 	avisoManualCC         = "Mercado Pago no responde. Si el cliente ya pagó con el QR, anotalo a mano en esta cuenta; si no, que no escanee el QR de la caja."
 	avisoLimiteManualCC   = "Mercado Pago sigue pidiendo esperar. Si el cliente ya pagó con el QR, anotalo a mano en esta cuenta; si no, que no escanee el QR de la caja."
+	avisoManualPointCC    = "El Point no responde. " + aManoPointCC
+	avisoLimitePointCC    = "Mercado Pago sigue pidiendo esperar. " + aManoPointCC
+	aManoPointCC          = "Si el cliente ya pagó con la tarjeta, anotalo a mano en esta cuenta; si no, cancelá el cobro en la terminal."
+	avisoTerminalCC       = "La terminal espera una acción. Revisala o pasá a cobro manual."
 	avisoTokenRechazadoCC = "Mercado Pago rechazó el acceso de esta cuenta; revisá la conexión en Cuentas de cobro."
 )
 
@@ -62,7 +68,8 @@ type CobrosIntegrados interface {
 
 	Enviar(ctx context.Context, i dominio.IntentoCobroCC) (dominio.OrdenCobroCC, error)
 	Consultar(ctx context.Context, i dominio.IntentoCobroCC) (dominio.OrdenCobroCC, error)
-	Cancelar(ctx context.Context, i dominio.IntentoCobroCC) error
+	// Cancelar dice si la cancelación quedó en camino (el Point la termina después).
+	Cancelar(ctx context.Context, i dominio.IntentoCobroCC) (pendiente bool, err error)
 }
 
 // CoordinadorCuentaMP suma al candado y a la espera ante 429 saber si la espera ya habilita Manual (ADR 0031).
@@ -71,9 +78,9 @@ type CoordinadorCuentaMP interface {
 	Estado(cuentaID int64, ahora time.Time) (limitado bool, hasta time.Time, manual bool)
 }
 
-// ConfigIntegrado es la llave del QR integrado y su vencimiento, leídos al momento.
+// ConfigIntegrado son las llaves del QR y del Point integrados y el vencimiento, leídos al momento.
 type ConfigIntegrado struct {
-	QR          bool
+	QR, Point   bool
 	Vencimiento time.Duration
 }
 
@@ -93,11 +100,12 @@ type integrados struct {
 // marcaCC es lo que se recuerda de un intento solo en memoria.
 type marcaCC struct {
 	fallos, envios int
+	cancelaciones  int // pedidos automáticos de cancelar sin respuesta
 	mensaje        string
 	visto          string // lo último que se avisó a las pantallas
 }
 
-// ConCobrosIntegrados conecta el cobro de cuenta con QR.
+// ConCobrosIntegrados conecta el cobro de cuenta con QR y Point.
 func (s *Servicio) ConCobrosIntegrados(p CobrosIntegrados, c CoordinadorCuentaMP, config func() ConfigIntegrado, a AvisadorEsperas) *Servicio {
 	s.integ = &integrados{puerto: p, coord: c, config: config, avisador: a, candados: map[int64]*sync.Mutex{},
 		marcas: map[int64]marcaCC{}, rechazadas: map[int64]bool{}}
@@ -156,7 +164,19 @@ type respuestaCC struct {
 	IDExterno     string          `json:"id_externo,omitempty"`
 	PasadoManual  bool            `json:"pasado_manual,omitempty"`
 	PasadoEn      *time.Time      `json:"pasado_en,omitempty"`
+	// Solo del Point, con los nombres de una venta (pos/servicio): la terminal está trabada, la cancelación está en camino y
+	// con qué se pagó. CuotasDistintas es el aviso de RF-53, hasta «Entendido».
+	RequiereAccion  bool   `json:"requiere_accion,omitempty"`
+	CancelPendiente bool   `json:"cancel_pendiente,omitempty"`
+	Marca           string `json:"marca,omitempty"`
+	Cuotas          int    `json:"cuotas,omitempty"`
+	CuotasDistintas bool   `json:"cuotas_distintas,omitempty"`
 }
+
+// terminalLibre olvida lo que pasaba en la terminal: el cobro ya no la usa.
+func (r *respuestaCC) terminalLibre() { r.RequiereAccion, r.CancelPendiente = false, false }
+
+func esPointCC(i dominio.IntentoCobroCC) bool { return i.Medio == dominio.CobroCCPoint }
 
 func respuestaDeCC(i dominio.IntentoCobroCC) (r respuestaCC) {
 	if i.Respuesta != "" {
@@ -199,9 +219,19 @@ type VistaCobroCC struct {
 	ReintentoEn   *time.Time
 	RevisarPago   bool
 	PasadoManual  bool
-	MontoPagado   dinero.Centavos // de un pago tardío
+	// Del Point: hay que tocar algo en la terminal (también habilita «Cargar a mano») o está terminando de cancelar.
+	RequiereAccion       bool
+	CancelacionPendiente bool
+	AvisoCuotas          *AvisoCuotasCC  // hasta «Entendido»
+	MontoPagado          dinero.Centavos // de un pago tardío
 	// Resultado es el cobro ya registrado.
 	Resultado *dominio.ResultadoCobroCC
+}
+
+// AvisoCuotasCC: se pagó con el Point en otra cantidad de cuotas que la pedida (RF-53).
+type AvisoCuotasCC struct {
+	Elegidas, Pagadas int
+	Mensaje, Detalle  string
 }
 
 func (s *Servicio) vistaCobroCC(ctx context.Context, q db.Ejecutor, i dominio.IntentoCobroCC) (VistaCobroCC, error) {
@@ -214,6 +244,10 @@ func (s *Servicio) vistaCobroCC(ctx context.Context, q db.Ejecutor, i dominio.In
 	if i.Tardio == dominio.TardioPendiente {
 		v.MontoPagado = montoEntrado(i)
 		v.Mensaje = "Entró un pago " + medioTardio(i) + " de " + dinero.FormatearPantalla(v.MontoPagado) + " de " + cli.Nombre + " sin anotar."
+	}
+	if r := respuestaDeCC(i); r.CuotasDistintas && !i.Visto && i.Tardio != dominio.TardioDevuelto {
+		v.AvisoCuotas = &AvisoCuotasCC{Elegidas: dominio.CuotasPointCC, Pagadas: r.Cuotas}
+		v.AvisoCuotas.Mensaje, v.AvisoCuotas.Detalle = dominio.TextoCuotasCC(cli.Nombre, r.Cuotas)
 	}
 	if i.PagoID != nil {
 		r, err := s.detallePagoCC(ctx, q, i.ClienteID, *i.PagoID)
@@ -242,6 +276,14 @@ func (s *Servicio) estadoCobroCC(i dominio.IntentoCobroCC) VistaCobroCC {
 	if !i.Abierto() {
 		return v
 	}
+	aMano, limite := avisoManualCC, avisoLimiteManualCC
+	if esPointCC(i) {
+		aMano, limite = avisoManualPointCC, avisoLimitePointCC
+	}
+	v.RequiereAccion, v.CancelacionPendiente = r.RequiereAccion, r.CancelPendiente
+	if v.RequiereAccion && v.Mensaje == "" {
+		v.Mensaje = avisoTerminalCC
+	}
 	v.SinConexion = i.Estado == dominio.CobroCCTimeout || m.fallos >= fallosSinConexion
 	if limitado, hasta, manual := s.integ.coord.Estado(i.CuentaCobroID, s.reloj.Ahora()); limitado {
 		v.Limitado = true
@@ -251,13 +293,13 @@ func (s *Servicio) estadoCobroCC(i dominio.IntentoCobroCC) VistaCobroCC {
 		}
 		if manual {
 			v.SinConexion = true
-			if !strings.Contains(v.Mensaje, avisoLimiteManualCC) {
-				v.Mensaje = strings.TrimSpace(v.Mensaje + " " + avisoLimiteManualCC)
+			if !strings.Contains(v.Mensaje, limite) {
+				v.Mensaje = strings.TrimSpace(v.Mensaje + " " + limite)
 			}
 		}
 	}
 	if v.PasadoManual && v.Mensaje == "" {
-		v.Mensaje = avisoManualCC
+		v.Mensaje = aMano
 	}
 	return v
 }
@@ -269,7 +311,7 @@ func (s *Servicio) avisarCobroCC(i dominio.IntentoCobroCC) {
 	if v.ReintentoEn != nil {
 		reintento = v.ReintentoEn.String()
 	}
-	ahora := fmt.Sprint(i.Estado, i.OrdenID != "", i.Tardio, v.SinConexion, v.Limitado, reintento, v.PasadoManual, v.Mensaje)
+	ahora := fmt.Sprint(i.Estado, i.OrdenID != "", i.Tardio, v.SinConexion, v.Limitado, reintento, v.PasadoManual, v.RequiereAccion, v.CancelacionPendiente, v.Mensaje)
 	cambio := false
 	s.integ.marcar(i.ID, func(m *marcaCC) { cambio, m.visto = m.visto != ahora, ahora })
 	if !i.Abierto() {
@@ -301,15 +343,11 @@ func (s *Servicio) IniciarCobroIntegrado(ctx context.Context, clienteID int64, p
 	if p.ClaveSolicitud == nil {
 		return VistaCobroCC{}, false, dominio.DatosInvalidos("Falta la clave de la solicitud.")
 	}
-	switch p.Medio {
-	case dominio.CobroCCQR:
-	case dominio.CobroCCPoint:
-		return VistaCobroCC{}, false, dominio.ErrCobroPointEnCC
-	default:
+	if p.Medio != dominio.CobroCCQR && p.Medio != dominio.CobroCCPoint {
 		return VistaCobroCC{}, false, dominio.ErrMedioIntegrado
 	}
 	if s.integ == nil {
-		return VistaCobroCC{}, false, dominio.ErrCobroQRApagado
+		return VistaCobroCC{}, false, errApagadoCC(p.Medio)
 	}
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
@@ -358,6 +396,13 @@ func (s *Servicio) IniciarCobroIntegrado(ctx context.Context, clienteID int64, p
 	}
 	v, err := s.verCobroCC(ctx, out.ID)
 	return v, repetida, err
+}
+
+func errApagadoCC(medio string) error {
+	if medio == dominio.CobroCCPoint {
+		return dominio.ErrCobroPointCC
+	}
+	return dominio.ErrCobroQRApagado
 }
 
 // cobroCCRepetido busca el intento de esa clave. Con otros datos, o usada por otro cobro o espera, es clave_repetida.
@@ -412,8 +457,8 @@ func (s *Servicio) sinCobroEsperando(ctx context.Context, q db.Ejecutor, cliente
 func (s *Servicio) abrirCobroCC(ctx context.Context, tx db.Ejecutor, clienteID, dispositivoID int64, p dominio.PedidoCobroCC) (dominio.IntentoCobroCC, error) {
 	var nada dominio.IntentoCobroCC
 	cfg := s.integ.config()
-	if !cfg.QR {
-		return nada, dominio.ErrCobroQRApagado
+	if prendido := map[string]bool{dominio.CobroCCQR: cfg.QR, dominio.CobroCCPoint: cfg.Point}; !prendido[p.Medio] {
+		return nada, errApagadoCC(p.Medio)
 	}
 	if err := s.cuentaLibre(ctx, tx, clienteID, *p.CuentaCobroID); err != nil {
 		return nada, err
@@ -465,7 +510,7 @@ func (s *Servicio) verCobroCC(ctx context.Context, id int64) (v VistaCobroCC, er
 	return v, err
 }
 
-// CobroIntegradoDelCliente es el último cobro con QR del cliente; false si nunca hubo. No llama a Mercado Pago.
+// CobroIntegradoDelCliente es el último cobro con QR o Point del cliente; false si nunca hubo. No llama a Mercado Pago.
 func (s *Servicio) CobroIntegradoDelCliente(ctx context.Context, clienteID int64) (v VistaCobroCC, hay bool, err error) {
 	if s.integ == nil {
 		return v, false, nil
@@ -593,7 +638,7 @@ func (s *Servicio) CancelarCobroIntegrado(ctx context.Context, clienteID, id int
 				return dominio.ErrMPNoResponde
 			}
 		}
-		err := s.cancelarYConsultarCC(ctx, i)
+		err := s.cancelarYConsultarCC(ctx, i, true)
 		if propio := noCoincideCC(*i); propio != nil {
 			return propio
 		}
@@ -613,11 +658,20 @@ func (s *Servicio) PasarCobroIntegradoAManual(ctx context.Context, clienteID, id
 		if v.PasadoManual {
 			return nil
 		}
-		if !v.SinConexion {
+		if !v.SinConexion && !v.RequiereAccion {
 			return dominio.ErrMPSiResponde
+		}
+		if esPointCC(*i) && !v.RevisarPago {
+			if err := s.consultarAntesDeMano(ctx, i); err != nil || !i.Abierto() {
+				return err
+			}
+			if err := noCoincideCC(*i); err != nil { // pagó otro monto: que se vea antes de decidir
+				return err
+			}
 		}
 		r, ahora := respuestaDeCC(*i), s.ahoraMs()
 		r.PasadoManual, r.PasadoEn = true, &ahora
+		r.terminalLibre()
 		return s.cambiarCobroCC(ctx, i, func(n *dominio.IntentoCobroCC) { n.Estado, n.Respuesta = dominio.CobroCCTimeout, r.texto() },
 			func(ctx context.Context, tx db.Ejecutor) error {
 				usuarioID, err := s.repo.DuenoConPIN(ctx, tx)
@@ -629,7 +683,27 @@ func (s *Servicio) PasarCobroIntegradoAManual(ctx context.Context, clienteID, id
 	})
 }
 
-// EntenderCobroIntegrado saca de la caja el aviso de un cobro que no se pudo confirmar.
+// consultarAntesDeMano pregunta una última vez por el cobro de la terminal (RN-14): si ya se resolvió, se aplica. Que
+// Mercado Pago no conteste no frena el pase a mano.
+func (s *Servicio) consultarAntesDeMano(ctx context.Context, i *dominio.IntentoCobroCC) error {
+	if s.sinEsperaMP(i.CuentaCobroID) != nil {
+		return nil
+	}
+	if i.OrdenID == "" {
+		_, err := s.enviarCobroCC(ctx, i, false)
+		return err
+	}
+	o, err := s.consultarCC(ctx, *i)
+	if err != nil {
+		if codigoCC(err) == "" {
+			return err
+		}
+		return nil
+	}
+	return s.aplicarCC(ctx, i, o)
+}
+
+// EntenderCobroIntegrado saca de la caja el aviso de un cobro que no se pudo confirmar o que se pagó en otras cuotas.
 func (s *Servicio) EntenderCobroIntegrado(ctx context.Context, clienteID, id int64) error {
 	if s.integ == nil {
 		return dominio.ErrCobroQRApagado
@@ -717,6 +791,9 @@ type detalleCC struct {
 	Decision      string          `json:"decision,omitempty"`
 	// Unido: el pago ya estaba anotado a mano.
 	Unido bool `json:"unido,omitempty"`
+	// De CUOTAS_DISTINTAS, con los nombres de una venta.
+	CuotasElegidas int `json:"cuotas_elegidas,omitempty"`
+	CuotasPagadas  int `json:"cuotas_pagadas,omitempty"`
 }
 
 func detalleDeCC(i dominio.IntentoCobroCC) detalleCC {
@@ -807,7 +884,7 @@ func (s *Servicio) avanzarCobroCC(ctx context.Context, i *dominio.IntentoCobroCC
 			return err
 		}
 		// Un envío tardío no puede dejar una orden vieja cargada en la caja.
-		if i.Estado == dominio.CobroCCTimeout || (o.Resultado == "" && ahora.After(i.VenceEn)) {
+		if porCerrarCC(*i) || (o.Resultado == "" && ahora.After(i.VenceEn)) {
 			return s.cerrarPendienteCC(ctx, i, *o)
 		}
 		return nil
@@ -824,10 +901,33 @@ func (s *Servicio) avanzarCobroCC(ctx context.Context, i *dominio.IntentoCobroCC
 		return nil
 	}
 	s.integ.marcar(i.ID, func(m *marcaCC) { m.fallos = 0 })
-	if i.Estado == dominio.CobroCCTimeout || (o.Resultado == "" && ahora.After(i.VenceEn.Add(margenVencida))) {
+	enCamino := respuestaDeCC(*i).CancelPendiente // ya se pidió cancelar: falta que la terminal termine
+	if o.Resultado == "" {
+		if err := s.anotarTerminalCC(ctx, i, o, o.CancelacionPendiente); err != nil {
+			return err
+		}
+	}
+	if !enCamino && (porCerrarCC(*i) || (o.Resultado == "" && ahora.After(i.VenceEn.Add(margenVencida)))) {
 		return s.cerrarPendienteCC(ctx, i, o)
 	}
 	return s.aplicarCC(ctx, i, o)
+}
+
+// porCerrarCC: una orden de un cobro en Timeout se cancela si sigue pendiente. La del Point que se recuperó no: está en la
+// terminal, a la vista del cliente, y se sigue esperando salvo que se haya pasado a mano (como en una venta).
+func porCerrarCC(i dominio.IntentoCobroCC) bool {
+	return i.Estado == dominio.CobroCCTimeout && (!esPointCC(i) || respuestaDeCC(i).PasadoManual)
+}
+
+// anotarTerminalCC guarda qué pasa en la terminal, si cambió. En un cobro pasado a mano ya no se pide tocarla.
+func (s *Servicio) anotarTerminalCC(ctx context.Context, i *dominio.IntentoCobroCC, o dominio.OrdenCobroCC, cancelando bool) error {
+	r := respuestaDeCC(*i)
+	accion := o.RequiereAccion && !r.PasadoManual
+	if r.RequiereAccion == accion && r.CancelPendiente == cancelando {
+		return nil
+	}
+	r.RequiereAccion, r.CancelPendiente = accion, cancelando
+	return s.cambiarCobroCC(ctx, i, func(n *dominio.IntentoCobroCC) { n.Respuesta = r.texto() }, nil)
 }
 
 // cerrarPendienteCC resuelve un Timeout o una orden vencida: si sigue pendiente se cancela y se vuelve a consultar.
@@ -835,19 +935,25 @@ func (s *Servicio) cerrarPendienteCC(ctx context.Context, i *dominio.IntentoCobr
 	if o.Resultado != "" {
 		return s.aplicarCC(ctx, i, o)
 	}
-	err := s.cancelarYConsultarCC(ctx, i)
+	err := s.cancelarYConsultarCC(ctx, i, false)
 	if codigoCC(err) != "" {
 		return nil // se reintenta en la próxima vuelta
 	}
 	return err
 }
 
-// cancelarYConsultarCC pide cancelar con la clave del intento y siempre consulta.
-func (s *Servicio) cancelarYConsultarCC(ctx context.Context, i *dominio.IntentoCobroCC) error {
-	errCancelar := s.integ.puerto.Cancelar(ctx, *i)
-	s.anotarMPCC(*i, errCancelar)
-	if codigoCC(errCancelar) == "mp_limite" {
-		return s.sinEsperaMP(i.CuentaCobroID)
+// cancelarYConsultarCC pide cancelar con la clave del intento y siempre consulta. aMano: lo pidió una persona; los pedidos
+// automáticos a un Point que no contesta tienen tope (ADR 0035) y después solo se consulta.
+func (s *Servicio) cancelarYConsultarCC(ctx context.Context, i *dominio.IntentoCobroCC, aMano bool) error {
+	var pendiente bool
+	var errCancelar error
+	if aMano || !esPointCC(*i) || s.integ.marca(i.ID).cancelaciones < topeCancelaciones {
+		pendiente, errCancelar = s.integ.puerto.Cancelar(ctx, *i)
+		s.anotarMPCC(*i, errCancelar)
+		if codigoCC(errCancelar) == "mp_limite" {
+			return s.sinEsperaMP(i.CuentaCobroID)
+		}
+		s.contarCancelacionCC(*i, aMano, errCancelar)
 	}
 	o, err := s.consultarCC(ctx, *i)
 	if err != nil {
@@ -863,10 +969,30 @@ func (s *Servicio) cancelarYConsultarCC(ctx context.Context, i *dominio.IntentoC
 	if o.Resultado != "" {
 		return s.aplicarCC(ctx, i, o)
 	}
+	if pendiente || o.CancelacionPendiente { // la terminal termina de cancelar sola: se sigue consultando
+		return s.anotarTerminalCC(ctx, i, o, true)
+	}
 	if codigoCC(errCancelar) == "mp_orden_bloqueada" {
 		return errCancelar
 	}
 	return dominio.ErrNoSeCancelo
+}
+
+func (s *Servicio) contarCancelacionCC(i dominio.IntentoCobroCC, aMano bool, err error) {
+	agotada := false
+	s.integ.marcar(i.ID, func(m *marcaCC) {
+		switch {
+		case err == nil:
+			m.cancelaciones = 0
+		case !aMano:
+			m.cancelaciones++
+			agotada = esPointCC(i) && m.cancelaciones == topeCancelaciones
+		}
+	})
+	if agotada {
+		slog.Warn("se agotaron los pedidos de cancelación de la orden Point; la cuenta sigue sin cobro integrado hasta que Mercado Pago conteste",
+			"intento_cc_id", i.ID, "cuenta_cobro_id", i.CuentaCobroID, "pedidos", topeCancelaciones)
+	}
 }
 
 // enviarCobroCC carga la orden (siempre la misma clave y el mismo cuerpo) y la devuelve si Mercado Pago contestó. Solo para
@@ -888,10 +1014,14 @@ func (s *Servicio) enviarCobroCC(ctx context.Context, i *dominio.IntentoCobroCC,
 		if i.Estado == dominio.CobroCCEsperando && o.Resultado != "" {
 			return &o, s.aplicarCC(ctx, i, o)
 		}
+		if o.Resultado == "" {
+			return &o, s.anotarTerminalCC(ctx, i, o, o.CancelacionPendiente)
+		}
 		return &o, nil
 	}
-	codigo := codigoCC(err)
-	rechazo := codigo == "mp_orden_rechazada" || codigo == "mp_token_rechazado"
+	codigo, point := codigoCC(err), esPointCC(*i)
+	rechazo := codigo == "mp_orden_rechazada" || codigo == "mp_token_rechazado" ||
+		(point && (codigo == "terminal_ocupada" || codigo == dominio.CodigoDatosInvalidos))
 	ahora := s.reloj.Ahora()
 	switch {
 	case codigo == "":
@@ -899,11 +1029,12 @@ func (s *Servicio) enviarCobroCC(ctx context.Context, i *dominio.IntentoCobroCC,
 	case i.Estado == dominio.CobroCCCreado && primero && rechazo:
 		e, _ := errors.AsType[*dominio.Error](err)
 		return nil, s.cerrarCC(ctx, i, dominio.CobroCCRechazado, e.Mensaje)
-	case i.Estado == dominio.CobroCCTimeout && (codigo == "mp_orden_rechazada" || (codigo == "mp_clave_usada" && ahora.After(i.VenceEn))):
+	// Con el Point se espera a que venza: un envío anterior pudo quedar en la terminal.
+	case i.Estado == dominio.CobroCCTimeout && ((codigo == "mp_orden_rechazada" && !point) || (codigo == "mp_clave_usada" && ahora.After(i.VenceEn))):
 		return nil, s.sinConfirmarCC(ctx, i)
 	// La orden ya venció en Mercado Pago y no puede entrar un pago nuevo: se cierra aunque no haya respuesta.
 	case i.Estado == dominio.CobroCCTimeout && ahora.After(i.VenceEn.Add(margenVencida)) &&
-		(codigo == "mp_token_rechazado" || codigo == dominio.ErrMPNoResponde.Codigo || codigo == "mp_limite"):
+		(point || codigo == "mp_token_rechazado" || codigo == dominio.ErrMPNoResponde.Codigo || codigo == "mp_limite"):
 		return nil, s.sinConfirmarCC(ctx, i)
 	case codigo == "mp_limite":
 		return nil, nil // se repite el mismo pedido cuando toque
@@ -919,6 +1050,7 @@ func (s *Servicio) enviarCobroCC(ctx context.Context, i *dominio.IntentoCobroCC,
 func (s *Servicio) cerrarCC(ctx context.Context, i *dominio.IntentoCobroCC, hacia, motivo string) error {
 	r := respuestaDeCC(*i)
 	r.Motivo, r.Revisar = motivo, false
+	r.terminalLibre()
 	return s.cambiarCobroCC(ctx, i, func(n *dominio.IntentoCobroCC) { n.Estado, n.Respuesta = hacia, r.texto() }, nil)
 }
 
@@ -931,6 +1063,7 @@ func (s *Servicio) sinConfirmarCC(ctx context.Context, i *dominio.IntentoCobroCC
 	r := respuestaDeCC(*i)
 	r.Aviso = "No pudimos confirmar el " + que + " de " + dinero.FormatearPantalla(i.MontoCentavos) + ": revisá en Mercado Pago."
 	r.Motivo, r.Revisar = r.Aviso, false
+	r.terminalLibre()
 	return s.cambiarCobroCC(ctx, i, func(n *dominio.IntentoCobroCC) { n.Estado, n.Respuesta = dominio.CobroCCCancelado, r.texto() },
 		func(ctx context.Context, tx db.Ejecutor) error {
 			return s.auditarCC(ctx, tx, accionQRSinConfirmar, *i, i.UsuarioID, i.DispositivoID, nil, detalleDeCC(*i))
@@ -989,6 +1122,8 @@ func (s *Servicio) cobradoCC(ctx context.Context, i *dominio.IntentoCobroCC, o d
 		yaRevisado := r.Revisar
 		r.Status, r.PagoID, r.MontoCentavos, r.IDExterno = "processed", o.PagoID, o.MontoCentavos, "mp:"+o.PagoID
 		r.Motivo, r.Revisar = "", false
+		r.terminalLibre()
+		r.Marca, r.Cuotas = o.Marca, o.Cuotas
 		usado, err := s.integ.puerto.Usado(ctx, tx, r.IDExterno)
 		if err != nil {
 			return err
@@ -1012,6 +1147,8 @@ func (s *Servicio) cobradoCC(ctx context.Context, i *dominio.IntentoCobroCC, o d
 			nuevo.Estado, nuevo.Respuesta = dominio.CobroCCCancelado, r.texto()
 			return s.guardarCC(ctx, tx, cur, nuevo)
 		}
+		// Pasado a mano no se compara: manda lo que anotó la persona (ADR 0123).
+		r.CuotasDistintas = esPointCC(cur) && !r.PasadoManual && r.Cuotas > 0 && r.Cuotas != dominio.CuotasPointCC
 		nuevo.Estado, nuevo.Respuesta = dominio.CobroCCAprobado, r.texto()
 		pagoID, unido := int64(0), false
 		if r.PasadoManual {
@@ -1031,8 +1168,18 @@ func (s *Servicio) cobradoCC(ctx context.Context, i *dominio.IntentoCobroCC, o d
 		} else {
 			nuevo.PagoID = &pagoID
 		}
-		if err := s.guardarCC(ctx, tx, cur, nuevo); err != nil || !unido {
+		if err := s.guardarCC(ctx, tx, cur, nuevo); err != nil {
 			return err
+		}
+		if r.CuotasDistintas {
+			d := detalleDeCC(nuevo)
+			d.CuotasElegidas, d.CuotasPagadas = dominio.CuotasPointCC, r.Cuotas
+			if err := s.auditarCC(ctx, tx, accionCuotasDistintas, nuevo, cur.UsuarioID, cur.DispositivoID, nil, d); err != nil {
+				return err
+			}
+		}
+		if !unido {
+			return nil
 		}
 		d := detalleDeCC(nuevo)
 		d.Unido = true
@@ -1101,9 +1248,17 @@ func (s *Servicio) registrarCC(ctx context.Context, tx db.Ejecutor, i dominio.In
 		ctx = sesion.ConDispositivo(ctx, sesion.Dispositivo{ID: i.DispositivoID})
 	}
 	cuenta, clave, tope := i.CuentaCobroID, i.ClaveSolicitud, i.TopeCentavos
-	out, err := s.cobrarEnTx(ctx, tx, i.ClienteID, dominio.PedidoCobroCC{MontoCentavos: montoEntrado(i), Medio: i.MedioPago(),
-		CuentaCobroID: &cuenta, Nota: i.Nota, Receptor: i.Receptor, AFavor: i.AFavor, Imprimir: i.Imprimir, ClaveSolicitud: &clave},
-		nil, &cobroIntegrado{idExterno: respuestaDeCC(i).IDExterno, accion: AccionCobroIntegradoCC, tope: &tope})
+	r := respuestaDeCC(i)
+	p := dominio.PedidoCobroCC{MontoCentavos: montoEntrado(i), Medio: i.MedioPago(), CuentaCobroID: &cuenta, Nota: i.Nota,
+		Receptor: i.Receptor, AFavor: i.AFavor, Imprimir: i.Imprimir, ClaveSolicitud: &clave}
+	if esPointCC(i) { // la terminal no da lote ni cupón; sin cuotas informadas, las pedidas
+		cuotas := max(r.Cuotas, dominio.CuotasPointCC)
+		p.Cuotas = &cuotas
+		if r.Marca != "" {
+			p.MarcaTarjeta = &r.Marca
+		}
+	}
+	out, err := s.cobrarEnTx(ctx, tx, i.ClienteID, p, nil, &cobroIntegrado{idExterno: r.IDExterno, accion: AccionCobroIntegradoCC, tope: &tope})
 	if err != nil {
 		return 0, err
 	}

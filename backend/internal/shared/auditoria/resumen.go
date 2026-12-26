@@ -240,7 +240,11 @@ func frase(accion string, d detalleResumen, nombre string, numero int64) string 
 		if r, _ := d.entero("recargo_centavos"); r > 0 {
 			recargo = "recargo de " + pesos(r)
 		}
-		return unir(venta("Venta ", numero), fmt.Sprintf("%d → %d cuotas", elegidas, pagadas), recargo)
+		quien := venta("Venta ", numero)
+		if quien == "" { // un cobro de cuenta: el cliente
+			quien = nombre
+		}
+		return unir(quien, fmt.Sprintf("%d → %d cuotas", elegidas, pagadas), recargo)
 	case "AJUSTE_STOCK":
 		return unir(nombre, d.texto("antes")+" → "+d.texto("despues"), motivo)
 	case "COMPRA_PEDIDO_CAMBIADO":

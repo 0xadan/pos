@@ -114,6 +114,39 @@ func TestCobroDeCuentaConQR_ComisionInformada(t *testing.T) {
 	}
 }
 
+// CP-90 RN-12 RN-23 (T-NUE-125): el pago del Point de una deuda tampoco entra en Cobros recibidos, y su comisión es de tarjeta.
+func TestCobroDeCuentaConPoint_NoEntraEnCobrosRecibidos(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	e.conCobroQR()
+	e.sql(`UPDATE cuenta_cobro SET terminal_id = 'PAX_1', admite_tarjeta = 1 WHERE id = ?`, e.cuentaMP)
+	e.svc.ConPoint(falso.NuevaTerminalPoint(e.reloj))
+	e.cont.ConCobrosIntegrados(integrados.Nuevo(e.svc), e.limite, func() contabilidad.ConfigIntegrado {
+		return contabilidad.ConfigIntegrado{Point: true, Vencimiento: 10 * time.Minute}
+	}, nil)
+	m := e.cliente("Marta G.")
+	e.fiar(m, 900, montoFiado, false)
+	clave := "point-1"
+	v, _, err := e.cont.IniciarCobroIntegrado(e.ctx, m, contabilidaddominio.PedidoCobroCC{Medio: "POINT", MontoCentavos: montoFiado,
+		CuentaCobroID: &e.cuentaMP, ClaveSolicitud: &clave})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.vueltaQR(11 * time.Second)
+	porRef, porOrden := pagoQR(101, montoFiado, e.reloj.Ahora(), v.ReferenciaExterna, ""), pagoQR(102, montoFiado, e.reloj.Ahora(), "", v.OrdenID)
+	fee := dinero.Centavos(100)
+	porRef.ComisionCentavos, porRef.Cuotas = &fee, 1
+	e.llega(porRef, porOrden)
+	e.cerrar()
+	e.procesar()
+	for q, quiero := range map[string]int{`SELECT count(*) FROM cobro_recibido`: 0, `SELECT count(*) FROM comprobante_fiscal`: 1,
+		`SELECT count(*) FROM pago WHERE medio = 'TARJETA' AND movimiento_cc_id IS NOT NULL`:           1,
+		`SELECT count(*) FROM comision_informada WHERE medio = 'TARJETA' AND intento_cobro_id IS NULL`: 1} {
+		if n := e.n(q); n != quiero {
+			t.Errorf("%s = %d; quiero %d", q, n, quiero)
+		}
+	}
+}
+
 // Un cobro que ya estaba en Cobros recibidos con el mismo ID externo no se factura solo, ni a mano, ni se ofrece para unir.
 func TestCobroDeCuentaConQR_YaRecibido(t *testing.T) {
 	e := nuevoEntornoCierre(t)

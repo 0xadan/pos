@@ -55,7 +55,7 @@ const (
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
 		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionDeudaInicialCorregida, AccionCobroCCAnulado, AccionVinculoCobroFallido,
-		AccionCobroTransferenciaCC, AccionCobroIntegradoCC, AccionPasadoManualCC, AccionTardioCC, accionQRNoCoincide, accionQRSinConfirmar, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado}
+		AccionCobroTransferenciaCC, AccionCobroIntegradoCC, AccionPasadoManualCC, AccionTardioCC, accionQRNoCoincide, accionQRSinConfirmar, accionCuotasDistintas, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado}
 }
 
 // AccionEfectivoEsperadoVisto: el Dueño miró cuánto efectivo debería haber en el cajón, fuera del cierre.
@@ -152,6 +152,7 @@ type Repositorio interface {
 	// IntentoCCEsperando es el que espera el pago sin pasarse a mano; clienteID 0 = de cualquier cliente.
 	IntentoCCEsperando(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.IntentoCobroCC, bool, error)
 	IntentosCCConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobroCC, error)
+	PointCCAMano(ctx context.Context, q db.Ejecutor, clienteID, cuentaID int64) (bool, error)
 	CambiarIntentoCC(ctx context.Context, tx db.Ejecutor, desde string, i dominio.IntentoCobroCC) error
 	MarcarIntentoCCVisto(ctx context.Context, tx db.Ejecutor, id int64, en time.Time) error
 	UnirPagoManualCC(ctx context.Context, tx db.Ejecutor, clienteID, cuentaID int64, medio string, monto dinero.Centavos, desde time.Time, idExterno string) (int64, error)

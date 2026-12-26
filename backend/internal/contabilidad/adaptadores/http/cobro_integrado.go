@@ -13,7 +13,7 @@ import (
 	"pos/backend/internal/shared/servidor"
 )
 
-// Cobrar una deuda con el QR de la caja (T-NUE-124, propuesta 0131).
+// Cobrar una deuda con el QR de la caja o con MP Point (T-NUE-124, T-NUE-125, propuesta 0131).
 
 type cobroIntegradoSalida struct {
 	ID            int64  `json:"id"`
@@ -34,6 +34,11 @@ type cobroIntegradoSalida struct {
 	ReintentoEn   *string `json:"reintento_en"`
 	RevisarPago   bool    `json:"revisar_pago"`
 	PasadoManual  bool    `json:"pasado_manual"`
+	// Del Point: hay que tocar algo en la terminal, o está terminando de cancelar.
+	RequiereAccion       bool `json:"requiere_accion"`
+	CancelacionPendiente bool `json:"cancelacion_pendiente"`
+	// AvisoCuotas: se pagó en otra cantidad de cuotas; null después de «visto».
+	AvisoCuotas *avisoCuotasCC `json:"aviso_cuotas"`
 	// Tardio: "" | PENDIENTE | ANOTADO | DEVUELTO.
 	Tardio              string `json:"tardio"`
 	MontoPagadoCentavos int64  `json:"monto_pagado_centavos,omitempty"`
@@ -42,11 +47,22 @@ type cobroIntegradoSalida struct {
 	Resultado *respuestaCobroCC `json:"resultado"`
 }
 
+type avisoCuotasCC struct {
+	CuotasElegidas int    `json:"cuotas_elegidas"`
+	CuotasPagadas  int    `json:"cuotas_pagadas"`
+	Mensaje        string `json:"mensaje"`
+	Detalle        string `json:"detalle"`
+}
+
 func salidaCobroIntegrado(v servicio.VistaCobroCC) cobroIntegradoSalida {
 	o := cobroIntegradoSalida{ID: v.ID, ClienteID: v.ClienteID, ClienteNombre: v.ClienteNombre, SaldoCentavos: int64(v.Saldo),
 		Medio: v.Medio, Estado: v.Estado, CuentaCobroID: v.CuentaCobroID, MontoCentavos: int64(v.MontoCentavos), Imprimir: v.Imprimir,
 		CreadoEn: db.Fecha(v.CreatedAt), VenceEn: db.Fecha(v.VenceEn), Mensaje: v.Mensaje, SinConexion: v.SinConexion, Limitado: v.Limitado,
-		RevisarPago: v.RevisarPago, PasadoManual: v.PasadoManual, Tardio: v.Tardio, MontoPagadoCentavos: int64(v.MontoPagado), PagoID: v.PagoID}
+		RevisarPago: v.RevisarPago, PasadoManual: v.PasadoManual, Tardio: v.Tardio, MontoPagadoCentavos: int64(v.MontoPagado), PagoID: v.PagoID,
+		RequiereAccion: v.RequiereAccion, CancelacionPendiente: v.CancelacionPendiente}
+	if a := v.AvisoCuotas; a != nil {
+		o.AvisoCuotas = &avisoCuotasCC{CuotasElegidas: a.Elegidas, CuotasPagadas: a.Pagadas, Mensaje: a.Mensaje, Detalle: a.Detalle}
+	}
 	if v.ReintentoEn != nil {
 		f := db.Fecha(*v.ReintentoEn)
 		o.ReintentoEn = &f

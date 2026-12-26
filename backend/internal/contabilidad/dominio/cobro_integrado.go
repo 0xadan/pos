@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"fmt"
 	"time"
 
 	"pos/backend/internal/shared/dinero"
@@ -35,7 +36,7 @@ const (
 
 var (
 	ErrCobroQRApagado   = &Error{Codigo: "no_disponible", Mensaje: "El cobro con QR integrado está apagado."}
-	ErrCobroPointEnCC   = &Error{Codigo: "no_disponible", Mensaje: "Con la terminal, el cobro de una deuda se carga a mano."}
+	ErrCobroPointCC     = &Error{Codigo: "no_disponible", Mensaje: "El cobro con Mercado Pago Point está apagado."}
 	ErrMedioIntegrado   = DatosInvalidos("Ese medio no se cobra desde acá.")
 	ErrCobroCCNoExiste  = &Error{Codigo: CodigoNoExiste, Mensaje: "Ese cobro no existe."}
 	ErrCuentaOcupada    = &Error{Codigo: "cobro_en_curso", Mensaje: "Esa cuenta está esperando otro cobro. Terminá ese primero."}
@@ -93,4 +94,17 @@ func (i IntentoCobroCC) MedioPago() string {
 type OrdenCobroCC struct {
 	ID, Resultado, PagoID string
 	MontoCentavos         dinero.Centavos
+	// Solo del Point: qué pasa en la terminal y con qué se pagó (Cuotas 0 = no lo informó).
+	RequiereAccion, CancelacionPendiente bool
+	Marca                                string
+	Cuotas                               int
+}
+
+// CuotasPointCC: una deuda se cobra con el Point en 1 pago y sin recargo (RF-21, RF-53).
+const CuotasPointCC = 1
+
+// TextoCuotasCC es el aviso de una deuda pagada con el Point en otra cantidad de cuotas (RF-53): el mismo que en una venta.
+func TextoCuotasCC(cliente string, pagadas int) (mensaje, detalle string) {
+	return fmt.Sprintf("Cobro de cuenta de %s: se eligió %d cuota y se pagó en %d.", cliente, CuotasPointCC, pagadas),
+		"Revisá el costo en Mercado Pago."
 }

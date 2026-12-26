@@ -471,7 +471,16 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 				return err
 			}
 			if integ == nil && (!ok || !cuenta.Admite(val.Medio)) {
-				return dominio.DatosInvalidos("Elegí una cuenta de cobro válida.")
+				// Una cuenta que cobra solo con el Point admite la tarjeta a mano si este cliente la pasó a mano (como la venta).
+				aMano := false
+				if ok && val.Medio == "TARJETA" && cuenta.Admite(dominio.CobroCCPoint) {
+					if aMano, err = s.repo.PointCCAMano(ctx, tx, clienteID, *p.CuentaCobroID); err != nil {
+						return err
+					}
+				}
+				if !aMano {
+					return dominio.DatosInvalidos("Elegí una cuenta de cobro válida.")
+				}
 			}
 			cuitCuenta = cuenta.CUIT
 			if disp, ok = sesion.DispositivoDe(ctx); !ok {

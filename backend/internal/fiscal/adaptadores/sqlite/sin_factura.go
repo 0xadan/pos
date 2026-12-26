@@ -14,8 +14,8 @@ import (
 var _ servicio.RepoSinFactura = (*Repositorio)(nil)
 
 // nombreMedio traduce el pago (p) y su intento (i) a como se muestra.
-const nombreMedio = `CASE p.medio WHEN 'EFECTIVO' THEN 'Efectivo' WHEN 'TRANSFERENCIA' THEN 'Transferencia' WHEN 'QR' THEN 'QR'
-	WHEN 'FIADO' THEN 'Fiado' ELSE CASE WHEN i.medio = 'POINT' THEN 'Tarjeta con Point' WHEN i.medio IS NULL THEN 'Tarjeta a mano'
+var nombreMedio = `CASE p.medio WHEN 'EFECTIVO' THEN 'Efectivo' WHEN 'TRANSFERENCIA' THEN 'Transferencia' WHEN 'QR' THEN 'QR'
+	WHEN 'FIADO' THEN 'Fiado' ELSE CASE WHEN ` + esPoint("p") + ` THEN 'Tarjeta con Point' WHEN i.medio IS NULL THEN 'Tarjeta a mano'
 	ELSE 'Tarjeta' END END`
 
 // SinFactura junta los pagos aprobados sin Factura C vigente. Sin ninguno, devuelve el valor vacío.

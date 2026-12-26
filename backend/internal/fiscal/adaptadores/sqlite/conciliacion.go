@@ -50,9 +50,10 @@ func leerComprobantes(ctx context.Context, q db.Ejecutor, consulta string, args 
 	return out, filas.Err()
 }
 
-// esPoint dice si el pago o es una tarjeta cobrada con la terminal Point.
+// esPoint dice si el pago o es una tarjeta cobrada con la terminal Point, en una venta o en una deuda (ADR 0128).
 func esPoint(o string) string {
-	return `EXISTS (SELECT 1 FROM intento_cobro i WHERE i.id = ` + o + `.intento_cobro_id AND i.medio = 'POINT')`
+	return `(EXISTS (SELECT 1 FROM intento_cobro i WHERE i.id = ` + o + `.intento_cobro_id AND i.medio = 'POINT')
+		OR EXISTS (SELECT 1 FROM intento_cobro_cc icc WHERE icc.pago_id = ` + o + `.id AND icc.medio = 'POINT'))`
 }
 
 // cuentaQueCobro: la cuenta donde entró la plata del pago p: la de su cobro recibido, si se unió a uno, o la anotada

@@ -128,10 +128,22 @@ func (*Repositorio) IntentoCCEsperando(ctx context.Context, q db.Ejecutor, clien
 		AND COALESCE(json_extract(respuesta_json, '$.pasado_manual'), 0) = 0 ORDER BY id LIMIT 1`, clienteID)
 }
 
-// IntentosCCConAviso son los pagos tardíos sin resolver y los cancelados sin poder confirmar que nadie marcó como vistos.
+// PointCCAMano dice si ese cliente tiene un cobro con el Point pasado a mano en esa cuenta y sin resolver.
+func (*Repositorio) PointCCAMano(ctx context.Context, q db.Ejecutor, clienteID, cuentaID int64) (bool, error) {
+	_, hay, err := unIntentoCC(ctx, q, `cliente_id = ? AND cuenta_cobro_id = ? AND medio = 'POINT' AND (`+cobroCCAbierto+` OR tardio = 'PENDIENTE')
+		AND json_extract(respuesta_json, '$.pasado_manual') = 1 LIMIT 1`, clienteID, cuentaID)
+	return hay, err
+}
+
+// cuotasCCSinVer: pagado con el Point en otra cantidad de cuotas y sin «Entendido». Devuelto o anulado, el aviso ya no vale.
+const cuotasCCSinVer = `(estado = 'Aprobado' AND visto_en IS NULL AND json_extract(respuesta_json, '$.cuotas_distintas') = 1
+	AND tardio IS NOT 'DEVUELTO' AND NOT EXISTS (SELECT 1 FROM anulacion_cobro_cc a WHERE a.pago_id = intento_cobro_cc.pago_id))`
+
+// IntentosCCConAviso son los pagos tardíos sin resolver, los cancelados sin poder confirmar y los pagados en otras cuotas que
+// nadie marcó como vistos.
 func (*Repositorio) IntentosCCConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobroCC, error) {
 	return listarIntentosCC(ctx, q, `tardio = 'PENDIENTE' OR (estado = 'Cancelado' AND visto_en IS NULL
-		AND json_extract(respuesta_json, '$.aviso') IS NOT NULL)`)
+		AND json_extract(respuesta_json, '$.aviso') IS NOT NULL) OR `+cuotasCCSinVer)
 }
 
 // CambiarIntentoCC guarda el estado, la orden, la respuesta, el pago y lo tardío de i, solo si seguía en desde. La orden se
@@ -151,7 +163,8 @@ func (*Repositorio) CambiarIntentoCC(ctx context.Context, tx db.Ejecutor, desde 
 
 // MarcarIntentoCCVisto anota el «Entendido». Repetirlo no cambia nada.
 func (*Repositorio) MarcarIntentoCCVisto(ctx context.Context, tx db.Ejecutor, id int64, en time.Time) error {
-	_, err := tx.ExecContext(ctx, `UPDATE intento_cobro_cc SET visto_en = ? WHERE id = ? AND visto_en IS NULL AND estado = 'Cancelado'`,
+	_, err := tx.ExecContext(ctx, `UPDATE intento_cobro_cc SET visto_en = ? WHERE id = ? AND visto_en IS NULL
+		AND (estado = 'Cancelado' OR `+cuotasCCSinVer+`)`,
 		db.Fecha(en), id)
 	if err != nil {
 		return fmt.Errorf("marcar visto el cobro integrado de cuenta %d: %w", id, err)

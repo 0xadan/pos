@@ -15,17 +15,17 @@ import (
 // CuentaCobroParaCC lee la cuenta de cobro de Alt+W (solo lectura; el alta vive en pagos).
 func (*Repositorio) CuentaCobroParaCC(ctx context.Context, q db.Ejecutor, id int64) (dominio.CuentaCobroCC, bool, error) {
 	var c dominio.CuentaCobroCC
-	var activa, tr, qr, ta int
+	var activa, tr, qr, ta, point int
 	err := q.QueryRowContext(ctx, `SELECT cuit, activo, admite_transferencia, admite_qr,
-		admite_tarjeta AND COALESCE(admite_tarjeta_manual, 1) -- el cobro de cuenta con tarjeta es a mano
-		FROM cuenta_cobro WHERE id = ?`, id).Scan(&c.CUIT, &activa, &tr, &qr, &ta)
+		admite_tarjeta AND COALESCE(admite_tarjeta_manual, 1), admite_tarjeta AND COALESCE(admite_point, 1)
+		FROM cuenta_cobro WHERE id = ?`, id).Scan(&c.CUIT, &activa, &tr, &qr, &ta, &point)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.CuentaCobroCC{}, false, nil
 	}
 	if err != nil {
 		return dominio.CuentaCobroCC{}, false, fmt.Errorf("leer la cuenta de cobro %d: %w", id, err)
 	}
-	c.Activa, c.AdmiteTransferencia, c.AdmiteQR, c.AdmiteTarjeta = activa == 1, tr == 1, qr == 1, ta == 1
+	c.Activa, c.AdmiteTransferencia, c.AdmiteQR, c.AdmiteTarjeta, c.AdmitePoint = activa == 1, tr == 1, qr == 1, ta == 1, point == 1
 	return c, true, nil
 }
 

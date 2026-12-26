@@ -565,6 +565,17 @@ func EsMismoCobroCC(primero ResultadoCobroCC, clienteID int64, p PedidoCobroCC, 
 // ValidarCobroCC valida el abono, efectivo recibido opcional y nota, y calcula
 // el vuelto (RF-21, CP-29, RNF-12).
 func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoValidacionCobroCC, error) {
+	if p.Medio == CobroCCPoint {
+		return ResultadoValidacionCobroCC{}, errMedioNoHabilitado
+	}
+	return ValidarAperturaCC(saldoActual, p)
+}
+
+var errMedioNoHabilitado = DatosInvalidos("Ese medio de pago no está habilitado.")
+
+// ValidarAperturaCC es ValidarCobroCC para un pago que se va a esperar: admite además el Point, que no pide marca, cuotas,
+// lote ni cupón porque los da la terminal (RF-53).
+func ValidarAperturaCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoValidacionCobroCC, error) {
 	if p.MontoCentavos <= 0 || p.MontoCentavos > dinero.MaxImporteCentavos {
 		return ResultadoValidacionCobroCC{}, DatosInvalidos("El monto a cobrar tiene que ser mayor a $0 y hasta $100.000.000.")
 	}
@@ -581,7 +592,7 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 		if p.CuentaCobroID != nil {
 			return ResultadoValidacionCobroCC{}, DatosInvalidos("El efectivo no lleva cuenta de cobro.")
 		}
-	case "TRANSFERENCIA", "QR", "TARJETA":
+	case "TRANSFERENCIA", "QR", "TARJETA", CobroCCPoint:
 		if p.EfectivoRecibidoCentavos != nil {
 			return ResultadoValidacionCobroCC{}, DatosInvalidos("Ese medio de pago no lleva efectivo recibido.")
 		}
@@ -593,7 +604,7 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 			return ResultadoValidacionCobroCC{}, DatosInvalidos("Completá marca, cuotas, lote y cupón para cobrar con tarjeta.")
 		}
 	default:
-		return ResultadoValidacionCobroCC{}, DatosInvalidos("Ese medio de pago no está habilitado.")
+		return ResultadoValidacionCobroCC{}, errMedioNoHabilitado
 	}
 	recibido := p.MontoCentavos
 	if p.EfectivoRecibidoCentavos != nil {
@@ -769,7 +780,8 @@ type CuentaCobroCC struct {
 	Activa              bool
 	AdmiteTransferencia bool
 	AdmiteQR            bool
-	AdmiteTarjeta       bool
+	AdmiteTarjeta       bool // a mano
+	AdmitePoint         bool
 }
 
 // Admite dice si la cuenta está activa y admite el medio.
@@ -784,6 +796,8 @@ func (c CuentaCobroCC) Admite(medio string) bool {
 		return c.AdmiteQR
 	case "TARJETA":
 		return c.AdmiteTarjeta
+	case CobroCCPoint:
+		return c.AdmitePoint
 	}
 	return false
 }

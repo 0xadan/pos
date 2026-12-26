@@ -200,7 +200,7 @@ func (s *Servicio) validarAperturaCC(ctx context.Context, tx db.Ejecutor, client
 	if !cli.Activo {
 		return ap, dominio.ErrClienteInactivo
 	}
-	if ap.val, err = dominio.ValidarCobroCC(cli.SaldoCentavos, p); err != nil {
+	if ap.val, err = dominio.ValidarAperturaCC(cli.SaldoCentavos, p); err != nil {
 		return ap, err
 	}
 	cuenta, hay, err := s.repo.CuentaCobroParaCC(ctx, tx, *p.CuentaCobroID)
