@@ -4,8 +4,11 @@ import { describe, expect, it } from 'vitest'
 import type { VentaTicket } from '../lib/ticket'
 import ModalEspera from './ModalEspera.svelte'
 
+// El día de Buenos Aires: con el de UTC, después de las 21 los tickets serían «de mañana».
+const HOY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
+
 const venta = (id: number, hora: string, extra: Partial<VentaTicket> = {}): VentaTicket => ({
-  id, numeroTicket: id, turnoId: 1, estado: 'Pausada', fechaHora: new Date(`${new Date().toISOString().slice(0, 10)}T${hora}:00.000Z`).toISOString(),
+  id, numeroTicket: id, turnoId: 1, estado: 'Pausada', fechaHora: new Date(`${HOY}T${hora}:00.000Z`).toISOString(),
   totalBrutoCentavos: 100, ajustesCentavos: 0, totalFinalCentavos: 584_000, unidades: 1, ultimoItemId: 1,
   items: [{ id: 1, productoId: 1, tipo: 'PRODUCTO', descripcion: 'Yerba', cantidadMilesimas: 1000, unidadesPorPack: 1, precioUnitarioCentavos: 100, importeCentavos: 100 }],
   ...extra,
