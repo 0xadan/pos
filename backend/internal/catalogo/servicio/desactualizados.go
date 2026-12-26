@@ -85,10 +85,10 @@ func (s *Servicio) PreciosDesactualizadosEn(ctx context.Context, dias, desde, li
 	return l, nil
 }
 
-// CambiarNotaVencimiento guarda o borra la nota de vencimiento (RF-36). No toca
+// CambiarVencimiento guarda o borra la fecha de vencimiento (RF-36). No toca
 // el precio ni su fecha.
-func (s *Servicio) CambiarNotaVencimiento(ctx context.Context, id int64, nota *string) (dominio.Producto, error) {
-	n, err := dominio.ValidarNotaVencimiento(nota)
+func (s *Servicio) CambiarVencimiento(ctx context.Context, id int64, fecha *string) (dominio.Producto, error) {
+	v, err := dominio.ValidarVenceEl(fecha)
 	if err != nil {
 		return dominio.Producto{}, err
 	}
@@ -97,7 +97,7 @@ func (s *Servicio) CambiarNotaVencimiento(ctx context.Context, id int64, nota *s
 		if _, err := s.repo.LeerProducto(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := s.repo.FijarNotaVencimiento(ctx, tx, id, n, s.ahora()); err != nil {
+		if err := s.repo.FijarVenceEl(ctx, tx, id, v, s.ahora()); err != nil {
 			return err
 		}
 		p, err = s.repo.LeerProducto(ctx, tx, id)

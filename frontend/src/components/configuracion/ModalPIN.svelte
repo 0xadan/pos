@@ -30,7 +30,7 @@
     aviso?: string
     /** Para qué es («Para guardar» / «los datos del comercio»). */
     motivo?: MotivoPin
-    /** Pide el PIN aunque el Dueño esté verificado (el backend lo exige siempre; T-PC6-14, frase del backup). */
+    /** Pide el PIN aunque el Dueño esté verificado (para dejarlo verificado: sugerencias de la IA). */
     siempre?: boolean
     /**
      * Acción que no se deshace (nota de crédito, baja, desconectar…): con el Dueño ya verificado no aparece la ventana

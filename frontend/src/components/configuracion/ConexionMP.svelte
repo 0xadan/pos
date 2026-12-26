@@ -151,7 +151,7 @@
         {/snippet}
       </Campo>
       {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} texto={otroCuit ? `Esta cuenta factura con ${cuitConGuiones(cuenta.cuit)}. Usá la clave de esa cuenta de Mercado Pago.` : ''} rol="alert" />{/if}
-      <PinEnVentana bind:value={pin} bind:elemento={campoPin} disabled={ocupado} />
+      {#if !pinDirecto(operador.operador)}<PinEnVentana bind:value={pin} bind:elemento={campoPin} disabled={ocupado} />{/if}
     </form>
     {#snippet pie()}
       <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>

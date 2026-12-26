@@ -212,6 +212,8 @@
 
   // RN-15: una ráfaga del lector en cualquier campo (monto, recibido, tarjeta, documento, nota) se deshace con el
   // error que había, como en el cobro.
+  // Con los lotes apagados, la tarjeta a mano no pide lote ni cupón (propuesta 0140).
+  let controlarLotes = $state(true)
   type CamposCC = { monto: string; recibido: string; nota: string; marca: string; cuotas: string; lote: string; cupon: string; doc: string; error: string | null }
   const guarda = crearGuardaRafaga<CamposCC>({
     capturar: () => ({
@@ -484,6 +486,7 @@
       .obtenerFeatures()
       .then((f) => {
         if (f.impresionModo === 'nunca') imprimir = false
+        controlarLotes = f.controlarLotes !== false
       })
       .catch(() => {})
     void crearClienteCobroQR(api)
@@ -643,9 +646,9 @@
     }
     const cuotas = parsearCuotas(textoCuotas)
     if (medio === 'TARJETA') {
-      if (textoMarca.trim() === '' || textoLote.trim() === '' || textoCupon.trim() === '') {
+      if (textoMarca.trim() === '' || (controlarLotes && (textoLote.trim() === '' || textoCupon.trim() === ''))) {
         audio.error()
-        error = 'Completá marca, lote y cupón de la tarjeta.'
+        error = controlarLotes ? 'Completá marca, lote y cupón de la tarjeta.' : 'Completá la marca de la tarjeta.'
         return
       }
       if (cuotas === null) {
@@ -710,8 +713,8 @@
       cuentaCobroId: medio === 'EFECTIVO' ? null : Number(cuentaIdStr),
       marcaTarjeta: medio === 'TARJETA' ? textoMarca.trim() : null,
       cuotas: medio === 'TARJETA' ? cuotas : null,
-      lote: medio === 'TARJETA' ? textoLote.trim() : null,
-      cupon: medio === 'TARJETA' ? textoCupon.trim() : null,
+      lote: medio === 'TARJETA' && controlarLotes ? textoLote.trim() : null,
+      cupon: medio === 'TARJETA' && controlarLotes ? textoCupon.trim() : null,
       receptor: receptorEnvio.receptor ?? null,
       ...(conFactura ? { facturar: true, ...(cuitFactura !== '' ? { cuitFactura } : {}) } : {}),
       ...(imprimir ? { imprimir: true } : {}),
@@ -867,7 +870,7 @@
           {:else if facturar && facturableCentavos === 0}
             <Aviso tipo="info" titulo="Sin factura." texto="Ese pago no tiene nada para facturar." testid="cc-factura" />
           {:else}
-            <Aviso tipo="info" titulo="Sin factura." texto="El efectivo no se factura salvo que lo pida." testid="cc-factura" />
+            <Aviso tipo="info" titulo="Sin factura." testid="cc-factura" />
           {/if}
           <Casilla bind:checked={facturar} texto="Hacer factura por este pago" disabled={enviando} data-testid="cc-facturar" onchange={() => { error = null; faltaReceptor = false }} />
           {#if facturar && pedirCuit}
@@ -899,8 +902,10 @@
             <div class="grid grid-cols-4 gap-2">
               <Campo id="cc-marca" rotulo="Marca" disabled={enviando} value={textoMarca} oninput={(ev) => { textoMarca = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
               <Campo id="cc-cuotas" rotulo="Cuotas" inputmode="numeric" disabled={enviando} value={textoCuotas} oninput={(ev) => { textoCuotas = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
+              {#if controlarLotes}
               <Campo id="cc-lote" rotulo="Lote" inputmode="numeric" disabled={enviando} value={textoLote} oninput={(ev) => { textoLote = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
               <Campo id="cc-cupon" rotulo="Cupón" inputmode="numeric" disabled={enviando} value={textoCupon} oninput={(ev) => { textoCupon = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
+              {/if}
             </div>
           {/if}
           {#if medio === 'QR' && integrado.manual !== null}

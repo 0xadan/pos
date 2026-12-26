@@ -20,7 +20,7 @@ func (s *Servicio) AnotarRestauracionProbada(ctx context.Context, pin registro.S
 	}
 	usuario := operador.ID(ctx, s.d.DuenoID)
 	a, err := s.d.Autorizador.RequierePIN(ctx, usuarios.Solicitud{
-		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: usuario, DispositivoID: disp.ID, PIN: pin, SiemprePIN: true,
+		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: usuario, DispositivoID: disp.ID, PIN: pin,
 	})
 	if err != nil {
 		return err

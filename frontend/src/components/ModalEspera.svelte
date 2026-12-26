@@ -222,7 +222,7 @@
     {:else if tickets.length === 0}
       <p class="m-0 text-center text-control text-tinta-suave {actual === null ? 'py-4' : ''}">{listaCargada ? 'No hay tickets en espera.' : 'Cargando…'}</p>
     {/if}
-    <p class="con-teclas m-0 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-detalle text-tinta-suave" data-testid="espera-teclas">
+    <p class="m-0 hidden flex-wrap items-center [.con-teclas_&]:flex gap-x-3.5 gap-y-1 text-detalle text-tinta-suave" data-testid="espera-teclas">
       {#if editando !== null}
         {@render ayudaTecla(['Enter'], editandoFila ? 'guardar la seña' : 'guardar este ticket')}
         {@render ayudaTecla(['Esc'], 'dejarla como estaba')}
@@ -233,9 +233,6 @@
         {#if enActual || marcado !== null}{@render ayudaTecla(['Tab'], 'escribir la seña')}{/if}
         {@render ayudaTecla(['Esc'], 'cerrar')}
       {/if}
-    </p>
-    <p class="m-0 text-detalle text-tinta-suave">
-      La seña es para reconocer el ticket. No sale en el ticket impreso.{actual !== null ? ' Al retomar uno, el que tenés abierto pasa a espera solo.' : ''}
     </p>
   </div>
   {#snippet pie()}

@@ -230,10 +230,6 @@
       </section>
     {/if}
 
-    {#if pedido.estado === 'ENVIADO'}
-      <p class="m-0 text-detalle text-tinta-suave">«Llegó: cargar la compra» abre la compra con estos renglones ya puestos, para corregir lo que vino distinto. «Marcar recibido» lo cierra sin cargar compra.</p>
-    {/if}
-
     <!-- La lámina no muestra el texto mandado; quedan estos dos accesos chicos para volver a mandarlo. -->
     <div class="flex shrink-0 flex-wrap items-center gap-2">
       <Boton variante="fantasma" tamano="chico" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>

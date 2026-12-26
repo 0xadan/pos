@@ -12,6 +12,8 @@ export interface PropsModalCobro {
   pagosParciales?: PagoParcialCobro[]
   cliente?: ClienteVentaEnTicket | null
   fiadoEnabled?: boolean
+  /** Con los lotes apagados, la tarjeta a mano no pide lote ni cupón (propuesta 0140). */
+  controlarLotes?: boolean
   cuentas?: CuentaCobro[]
   /** Ticket marcado como Factura (tecla C, T-PC3-04) y CUIT listos para facturar. */
   facturar?: boolean

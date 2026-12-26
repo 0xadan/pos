@@ -13,13 +13,14 @@
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { crearGuardaRafaga } from '../../lib/rafaga'
   import { numeroComprobante, numeroVentaCorto } from '../../lib/ventasLista'
-  import { pinDesdeTexto } from '../../lib/ventanaPin'
+  import { pinDesdeTexto, pinDirecto } from '../../lib/ventanaPin'
   import { api } from '../../stores/sesion.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import CampoPin from '../base/CampoPin.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import Circulos from '../base/Circulos.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import Icono from '../base/Icono.svelte'
@@ -58,6 +59,8 @@
   let cuanto = $state<'TODO' | 'PARTE'>('TODO')
   let parte = $state('')
   let motivo = $state('')
+  // Con el Dueño ya verificado no se pide (RN-21, propuesta 0142).
+  const sinPin = $derived(pinDirecto(operador.operador))
   let pin = $state('')
   let enviando = $state(false)
   let error = $state<string | null>(null)
@@ -114,7 +117,7 @@
     if (!todoSinImporte && centavos > queda) return fallar(`No puede superar lo que queda de la factura: ${formatearPantalla(queda)}.`, campoImporte)
     const motivoLimpio = motivo.trim()
     if (motivoLimpio === '') return fallar('Escribí el motivo.', campoMotivo)
-    if (pin.length < 4) return fallar('Ingresá el PIN del Dueño.', campoPin)
+    if (!sinPin && pin.length < 4) return fallar('Ingresá el PIN del Dueño.', campoPin)
     enviando = true
     error = null
     try {
@@ -232,6 +235,7 @@
       cambio()
     }}
   />
+  {#if !sinPin}
   <div class="flex items-center gap-3 rounded-control border border-linea bg-fondo px-3 py-2.5">
     <Icono nombre="candado" tamano={16} />
     <span class="min-w-0 flex-1 text-control text-tinta-suave">La nota de crédito pide el PIN del Dueño.</span>
@@ -250,6 +254,7 @@
       }}
     />
   </div>
+  {/if}
   {#if error}
     <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{error}</p>
   {/if}

@@ -20,16 +20,20 @@ var _ servicio.AutorizadorPIN = (*Adaptador)(nil)
 // Nuevo arma el adaptador.
 func Nuevo(svc *sharedusuarios.Servicio) *Adaptador { return &Adaptador{svc: svc} }
 
-// VerificarDueno valida el PIN del Dueño fuera de toda transacción. Guardar una oferta
-// bajo el piso pide siempre el PIN: no vale la exención del Dueño verificado. Un bloqueo
-// por intentos se devuelve sin traducir para que llegue al manejador.
+// DuenoVerificado dice si el Dueño ya puso su PIN en esta pantalla.
+func (a *Adaptador) DuenoVerificado(ctx context.Context) bool { return a.svc.Exento(ctx) }
+
+// VerificarDueno valida el PIN del Dueño fuera de toda transacción. Con el Dueño
+// ya verificado va vacío (propuesta 0142). Un bloqueo por intentos se devuelve sin traducir para que llegue al manejador.
 func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error) {
 	// Un PIN mal formado se rechaza antes de tocar al Dueño: sin auditoría ni intento.
-	if err := sharedusuarios.ValidarFormatoPIN(pin); err != nil {
-		return 0, dominio.NuevoError(dominio.CodigoPINFormato, err.Error())
+	if !a.svc.Exento(ctx) {
+		if err := sharedusuarios.ValidarFormatoPIN(pin); err != nil {
+			return 0, dominio.NuevoError(dominio.CodigoPINFormato, err.Error())
+		}
 	}
 	aut, err := a.svc.RequierePIN(ctx, sharedusuarios.Solicitud{
-		Accion: accion, OperadorID: operadorID, DispositivoID: dispositivoID, PIN: pin, SiemprePIN: true,
+		Accion: accion, OperadorID: operadorID, DispositivoID: dispositivoID, PIN: pin,
 	})
 	if err != nil {
 		switch {

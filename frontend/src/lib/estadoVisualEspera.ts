@@ -63,6 +63,8 @@ export function estadoVisualEspera(c: CobroQR, ahoraMs: number, destino: Destino
   }
   if (c.limitado) return ver('aviso', 'Mercado Pago pide esperar un momento', 'No hace falta tocar nada.')
   if (c.revisarPago) return ver('aviso', 'Revisá el pago', 'El cobro sigue esperando.')
+  // «Creado»: Mercado Pago todavía no tomó el cobro, el cliente no ve nada.
+  if (c.estado === 'Creado' && c.medio !== 'TRANSFERENCIA' && !c.cancelacionPendiente) return ver('espera', 'Preparando el cobro…', '')
   if (c.medio === 'POINT') {
     return c.cancelacionPendiente
       ? ver('espera', 'Cancelando en el Point…', 'Confirmando la cancelación con Mercado Pago.')
@@ -72,7 +74,7 @@ export function estadoVisualEspera(c: CobroQR, ahoraMs: number, destino: Destino
     return ver(
       'espera',
       'Que escanee el QR de la caja',
-      `Le aparece ${formatearPantalla(c.montoCentavos)} en el celular. Cuando paga, la venta se cierra sola: no hace falta tocar nada.`,
+      `Le aparece ${formatearPantalla(c.montoCentavos)} en el celular. Cuando paga, la venta se cierra sola.`,
     )
   }
   if (ventanaTerminada(c, ahoraMs)) return ver('aviso', 'No apareció', 'Si ya la mandó, miralo en su celular y cargala a mano.')

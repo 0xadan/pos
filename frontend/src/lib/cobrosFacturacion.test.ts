@@ -52,7 +52,7 @@ describe('accionesCobro: botones por estado, vínculo y comprobante (RF-81, RN-2
   it('sin rubro en la cuenta no se puede facturar y avisa', () => {
     const a = accionesCobro(cobro(), { rubroId: null })
     expect(a.facturar).toBe(false)
-    expect(a.aviso).toMatch(/rubro/i)
+    expect(a.freno).toBe('sin_rubro')
     expect(a.noEsVenta).toBe(true)
   })
   // RF-81 RN-23.3 (T7): AFacturar sin comprobante cargado (aún no llegó) no se ofrece facturar ni marcar No es venta.
@@ -111,7 +111,7 @@ describe('accionesCobro: botones por estado, vínculo y comprobante (RF-81, RN-2
     expect(accionesCobro(c(TOPE + 1), cuentaConRubro, TOPE).facturar).toBe(false)
     const sinSaber = accionesCobro(c(100), cuentaConRubro, null)
     expect(sinSaber.facturar).toBe(false)
-    expect(sinSaber.aviso).toMatch(/tope/i)
+    expect(sinSaber.freno).toBe('sin_tope')
     expect(accionesCobro(c(TOPE * 2), cuentaConRubro, 0).facturar).toBe(true)
   })
   // Descartado no se refactura (ADR 0045) y no hay estado nuevo.

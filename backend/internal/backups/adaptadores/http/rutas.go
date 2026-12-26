@@ -10,7 +10,7 @@
 //	GET  /api/backups?limite=10           200 {"backups":[{"id","origen","turno_id","estado","archivo","tamano_bytes","creado_en","cajero_nombre":null|"…","subida":null|{"estado","ultimo_error","intentos","proximo_intento","subido_en","progreso_pb"}}]}
 //	POST /api/backups/{id}/reintentar     204
 //	GET  /api/backups/frase               200 {"cargada","cargada_en":null|"…Z"}
-//	POST /api/backups/frase               {pin, frase, confirmacion} 204 (carga o cambia; PIN siempre)
+//	POST /api/backups/frase               {pin, frase, confirmacion} 204 (carga o cambia)
 //	POST /api/backups/prueba-restauracion {pin} 204 (el Duenio dice que ya probo restaurar; apaga el aviso 30 dias)
 //
 //	Errores {"error":{"codigo","mensaje"}}: 400 datos_invalidos | pin_formato,

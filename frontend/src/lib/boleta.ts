@@ -54,6 +54,9 @@ export interface LineaEstado {
   ivaProveedorCentavos?: number
   /** Producto sumado a mano en la compra: no está en el papel. */
   agregada?: boolean
+  /** Vencimiento de lo que llegó, «AAAA-MM-DD» o vacío: va a la ficha después de guardar (RF-36). */
+  venceEl?: string
+  venceAMedias?: boolean
 }
 
 export interface EstadoBoleta {

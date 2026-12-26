@@ -19,7 +19,9 @@ import {
   type ResultadoCobroTicket,
   type VentaTicket,
 } from '../lib/ticket'
+import { hoyLocal } from '../lib/fecha'
 import { esAjusteOferta, ordenarTicket } from '../lib/lineaTicket'
+import { textoVencido } from '../lib/vencimiento'
 import type { EstadoConexion } from '../lib/ws'
 import { parsearEntradaCodigo } from '../teclado/caja'
 import { clientePanel } from './panel.svelte'
@@ -139,6 +141,14 @@ export function crearEstadoTicket(
   function fijarPorDefecto(v: VentaTicket | null): void {
     estado.itemSeleccionadoId = seleccionPorDefecto(v)
     estado.seleccionManual = false
+  }
+
+  /** Lo recién agregado ya venció (RF-36, propuesta 0143): se avisa y la venta sigue. */
+  function avisarSiVencio(v: VentaTicket): void {
+    const it = v.items.find((i) => i.id === v.ultimoItemId)
+    const texto = textoVencido(it?.venceEl, hoyLocal())
+    if (it === undefined || texto === null) return
+    estado.aviso = `${it.descripcion}: ${texto.charAt(0).toLowerCase()}${texto.slice(1)}. Quedó en el ticket.`
   }
 
   function limpiar(): void {
@@ -317,6 +327,7 @@ export function crearEstadoTicket(
         lectura++
         estado.venta = v
         fijarPorDefecto(v)
+        avisarSiVencio(v)
         estado.multiplicador = 1
         estado.codigoInexistente = null
         estado.error = null
@@ -472,6 +483,7 @@ export function crearEstadoTicket(
         lectura++
         estado.venta = v
         fijarPorDefecto(v)
+        avisarSiVencio(v)
         estado.multiplicador = 1
         estado.error = null
         return true
@@ -496,6 +508,7 @@ export function crearEstadoTicket(
         lectura++
         estado.venta = v
         fijarPorDefecto(v)
+        avisarSiVencio(v)
         if (multiplicador === undefined) estado.multiplicador = 1
         estado.error = null
         return true

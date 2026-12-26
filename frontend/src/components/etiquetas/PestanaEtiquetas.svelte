@@ -588,7 +588,6 @@
         <span class="py-6 text-tinta-suave" data-testid="etiquetas-vista-vacia">Elegí una etiqueta para verla.</span>
       {/if}
     </div>
-    <p class="m-0 text-detalle text-tinta-suave">Así sale la que está elegida en la lista. Los pesables muestran el precio por kilo y cada 100 g.</p>
     <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
       <div class="flex h-7.5 items-center justify-between px-2.5">
         <dt>Etiquetas marcadas</dt>

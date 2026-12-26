@@ -361,6 +361,5 @@
 
     <span class="flex-1"></span>
     <Boton variante="principal" tamano="grande" icono="listo" class="w-full" data-testid="baja-confirmar" disabled={!puede || enviando} onclick={() => void confirmar()}>{TEXTO_BOTON_BAJA}</Boton>
-    <p class="m-0 text-detalle text-tinta-suave">Resta el stock y queda registrado con tu usuario.</p>
   </div>
 </Panel>

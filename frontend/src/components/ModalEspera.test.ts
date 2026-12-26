@@ -28,7 +28,6 @@ describe('ModalEspera', () => {
     const h = texto({ tickets: GUARDADOS, seleccion: 1, actual: venta(9, '16:00'), enActual: true })
     expect(h.indexOf('Este ticket')).toBeLessThan(h.indexOf('fue a buscar pan'))
     expect(h).toContain('Guardar este ticket en espera')
-    expect(h).toContain('el que tenés abierto pasa a espera solo.')
   })
   it('con el ticket vacío: sin «Este ticket» y el botón retoma el marcado', () => {
     const h = texto({ tickets: GUARDADOS, seleccion: 1 })

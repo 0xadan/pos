@@ -8,7 +8,9 @@ import { operador } from '../../stores/operador.svelte'
 export type ResultadoEnvio = { hecho: true } | { hecho: false; error: unknown }
 
 export function crearPinInline() {
-  let oculto = $state(pinDirecto(operador.operador))
+  // El backend lo pidió igual: se muestra aunque la pantalla crea al Dueño verificado.
+  let exigido = $state(false)
+  const oculto = $derived(!exigido && pinDirecto(operador.operador))
   let pin = $state('')
   let error = $state<string | null>(null)
   let bloqueado = $state(false)
@@ -49,8 +51,8 @@ export function crearPinInline() {
       } catch (e) {
         if (!(e instanceof ErrorApi && esErrorDePin(e.codigo))) return { hecho: false, error: e }
         if (oculto) {
+          exigido = true
           await operador.alPinRequerido()
-          oculto = false
         }
         pin = ''
         if (e.codigo !== 'pin_requerido') error = e.message

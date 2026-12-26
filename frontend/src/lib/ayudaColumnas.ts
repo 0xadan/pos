@@ -22,7 +22,7 @@ const LUGARES: ReadonlyArray<readonly [accion: string, columna: ClaveColumna, te
   ['declaracion_caja', 'caja', 'Contar la caja'], ['cierre_x', 'caja'], ['cierre_z', 'caja'], ['reimprimir_cierres', 'caja'],
   ['cambiar_usuario', 'caja', 'Cambiar de usuario'],
   ['billete_1000', 'cobro', 'Billete de $1.000'], ['billete_2000', 'cobro', 'Billete de $2.000'], ['billete_10000', 'cobro', 'Billete de $10.000'],
-  ['billete_20000', 'cobro', 'Billete de $20.000'], ['justo', 'cobro', 'Pago justo'], ['confirmar_imprimir', 'cobro', 'Confirmar e imprimir'],
+  ['billete_20000', 'cobro', 'Billete de $20.000'], ['justo', 'cobro', 'Agregar otro pago'], ['confirmar_imprimir', 'cobro', 'Confirmar e imprimir'],
   ['medio_efectivo', 'cobro', 'Medio de pago'], ['medio_transferencia', 'cobro', 'Medio de pago'], ['medio_qr', 'cobro', 'Medio de pago'],
   ['medio_tarjeta', 'cobro', 'Medio de pago'], ['medio_fiado', 'cobro', 'Medio de pago'],
   ['↑ ↓', 'cobro', 'Otro medio'], ['0…9', 'cobro', 'Escribir el monto'], [', .', 'cobro', 'Decimales (o el punto del numérico)'],

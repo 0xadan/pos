@@ -141,7 +141,7 @@
         <ListaElegir class="flex-1" rotulo="Cuántos" data-testid="flag-mas-cantidad" data-clave="mas_usados" bind:value={b.cantidad} opciones={cuantos} />
         <ListaElegir class="flex-1" rotulo="Mirando las ventas de" data-testid="flag-mas-dias" data-clave="mas_usados" bind:value={b.dias} opciones={periodos} />
       </div>
-      <p class="m-0 text-detalle text-tinta-suave">Se eligen solos al abrir el turno, entre lo que se vende sin código. Se aplica al reiniciar el programa.</p>
+      <p class="m-0 text-detalle text-tinta-suave">Se aplica al reiniciar el programa.</p>
     </Panel>
   {/if}
   {#if editables.has('agrupar_escaneos') || editables.has('busqueda')}
@@ -180,7 +180,6 @@
           />
         </div>
       {/if}
-      <p class="m-0 text-detalle text-tinta-suave">El lector se prueba y se ajusta en Diagnóstico.</p>
     </Panel>
   {/if}
   {#if veRetiro}
@@ -201,7 +200,7 @@
           errorRetiro = ''
         }}
       />
-      <p class="m-0 text-detalle text-tinta-suave">0 = no avisar. Cuenta también el fondo fijo. Solo lo ves vos, cuando entraste con tu PIN.</p>
+      <p class="m-0 text-detalle text-tinta-suave">0 = no avisar. Cuenta también el fondo fijo.</p>
     </Panel>
   {/if}
 </section>

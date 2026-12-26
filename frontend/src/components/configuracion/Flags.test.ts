@@ -128,7 +128,7 @@ describe('Flags: aviso de retiro (RF-20, HU-18, propuesta 0135)', () => {
     const h = con(20_000_000)
     expect(h).toContain('Avisarme cuando en el cajón haya')
     expect(h.match(/<input[^>]*id="flag-aviso-retiro"[^>]*>/)![0]).toContain('value="200.000"')
-    expect(h).toContain('0 = no avisar. Cuenta también el fondo fijo. Solo lo ves vos, cuando entraste con tu PIN.')
+    expect(h).toContain('0 = no avisar. Cuenta también el fondo fijo.')
   })
 
   it('apagado muestra 0', () => {

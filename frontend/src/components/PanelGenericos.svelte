@@ -104,6 +104,5 @@
         </div>
       {/if}
     </div>
-    <p class="m-0 shrink-0 px-3 pb-2 text-minimo text-tinta-suave">El número gris es el código del producto: escribilo y apretá Enter.</p>
   {/if}
 </aside>

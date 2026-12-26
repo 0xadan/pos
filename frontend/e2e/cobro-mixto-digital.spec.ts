@@ -3,16 +3,10 @@
 // Backend con POS_MP=falso (servidor.sh): TEST-qr-paga-* y TEST-point-ok-* aprueban a los 10 s.
 //
 // Contrato de pantalla nuevo (ModalCobro / CajaPC):
-//   - Cada tramo del cobro va en data-testid="tramo-cobro" (también con un solo tramo; dentro siguen
-//     cobro-efectivo, cobro-qr, cobro-tarjeta, con sus etiquetas de siempre). Lista: data-testid="tramos-cobro".
-//   - «Sumar otro medio»: sumar-medio-{efectivo,qr,transferencia,tarjeta,fiado}. Los digitales siguen
-//     disponibles aunque ya haya un tramo del mismo medio (otra cuenta); efectivo y fiado una sola vez.
-//   - Botones del modal: boton-confirmar-cobro (el principal) y boton-confirmar-a-mano.
-//   - Con pagos parciales la franja verde muestra «✓ QR $X» (ya aprobado) y la parte que sigue por el restante.
-//     T-DIS-05 tanda 6 (16.2, como el lienzo): cobro-total es lo que falta cobrar, no el total de la venta.
-//   - T-DIS-05 tanda 6 (16.1): en mixto se ve un tramo por vez (el último sumado); con dos tramos, el monto
-//     de uno completa el otro, así que se carga el que se ve.
-//   - Se cobra de a un tramo integrado, en el orden de la lista. Al aprobarse uno que no cierra la venta
+//   - Una sola pantalla (Dueño, 2026-12-26): data-testid="tramo-cobro" es el pago que se ve; los demás, anotados o ya
+//     cobrados, van en el renglón de arriba (data-testid="cobro-parte"). «Monto» bajado + tocar otro medio = pagar una
+//     parte y el resto con el otro. cobro-total es lo que falta cobrar.
+//   - Se cobra de a un tramo integrado, primero el que se ve. Al aprobarse uno que no cierra la venta
 //     (WS cobro_qr con parcial) se cierra la espera y se reabre ModalCobro en el selector, por el restante,
 //     sin borradores. Sin aviso de «Venta cobrada» ni sonido de venta.
 //   - Caja: con pagos parciales, ticket-restante muestra lo que falta; boton-cobrar y Espacio quedan
@@ -20,7 +14,8 @@
 //   - F11 con un tramo aprobado no abre el modal de cancelar: aviso-caja con el texto de MENSAJE_PARCIAL.
 import { expect, test, type Page } from '@playwright/test'
 import {
-  NOMBRE_SUMAR_MEDIO,
+  pagarRestoCon,
+  pagoAnotado,
   MS_HUMANO,
   ORIGEN,
   PIN_E2E,
@@ -125,7 +120,7 @@ test.afterEach(async ({ page }) => {
 })
 
 const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
-const tramo = (page: Page, i: number) => dialogo(page).getByTestId('tramo-cobro').nth(i)
+const tramo = (page: Page) => dialogo(page).getByTestId('tramo-cobro')
 const esperaQR = (page: Page) => page.getByTestId('esperando-qr')
 const esperaPoint = (page: Page) => page.getByTestId('esperando-point')
 
@@ -138,10 +133,11 @@ async function escanearYAbrirCobro(page: Page): Promise<void> {
 
 // Espera que el tramo aprobado deje la venta con resto: modal reabierto en el selector, por el restante.
 async function esperarReapertura(page: Page, cobrado: string, restante: string): Promise<void> {
-  // K-Mixto: «QR · ya cobrado $6.000» y la parte que sigue por el restante; el botón cobra el restante.
-  const partes = dialogo(page).getByTestId('cobro-parte')
-  await expect(partes.first()).toHaveText(new RegExp(`^QR · ya cobrado\\s*${cobrado.replace(/[.$]/g, '\\$&')}$`), { timeout: 25_000 })
-  await expect(partes.nth(1)).toHaveText(new RegExp(`^[^$]+${restante.replace(/[.$]/g, '\\$&')}$`))
+  // El renglón de pagos muestra «QR $6.000 Cobrado» y la franja, lo que falta; el botón cobra el restante.
+  const cobradoQR = pagoAnotado(dialogo(page), 'QR')
+  await expect(cobradoQR).toContainText('Cobrado', { timeout: 25_000 })
+  await expect(cobradoQR).toContainText(cobrado)
+  await expect(dialogo(page).getByTestId('cobro-total')).toHaveText(restante)
   await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toHaveAccessibleName(`Cobrar ${restante}`)
   await expect(dialogo(page).getByTestId('cobro-selector')).toBeVisible()
   await expect(esperaQR(page)).toHaveCount(0)
@@ -176,15 +172,11 @@ test('mixtoDigital_QREfectivo: espera del QR, reapertura por el restante y cierr
     const cajonAntes = leerImpresoraFalsa().length
     await escanearYAbrirCobro(page)
     await dialogo(page).getByTestId('medio-qr').click()
-    await elegirCuenta(tramo(page, 0), cuentaQR)
-    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-    await dialogo(page).getByTestId('sumar-medio-efectivo').click()
-    await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
-    // Lámina K-Mixto: en partes «cargar a mano» no se ofrece hasta que hace falta (sin internet o tras un error).
-    await expect(dialogo(page).getByTestId('boton-confirmar-a-mano')).toHaveCount(0)
-    await tramo(page, 1).getByLabel('Monto de esta parte · Efectivo').fill('7000')
-    await expect(tramo(page, 0).getByLabel('Monto de esta parte · QR')).toHaveValue('6.000')
-    await tramo(page, 1).getByLabel(LABEL_RECIBIDO).fill('7000')
+    await elegirCuenta(tramo(page), cuentaQR)
+    await dialogo(page).getByLabel('Monto · QR').fill('6000')
+    await pagarRestoCon(dialogo(page), 'efectivo')
+    await expect(dialogo(page).getByTestId('cobro-total')).toHaveText('$7.000')
+    await tramo(page).getByLabel(LABEL_RECIBIDO).fill('7000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 
     await expect(esperaQR(page)).toBeVisible()
@@ -222,12 +214,10 @@ test('mixtoDigital_F5: recargar con un parcial aprobado deja cobrar el restante 
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
     await escanearYAbrirCobro(page)
     await dialogo(page).getByTestId('medio-qr').click()
-    await elegirCuenta(tramo(page, 0), cuentaQR)
-    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-    await dialogo(page).getByTestId('sumar-medio-efectivo').click()
-    await tramo(page, 1).getByLabel('Monto de esta parte · Efectivo').fill('7000')
-    await expect(tramo(page, 0).getByLabel('Monto de esta parte · QR')).toHaveValue('6.000')
-    await tramo(page, 1).getByLabel(LABEL_RECIBIDO).fill('7000')
+    await elegirCuenta(tramo(page), cuentaQR)
+    await dialogo(page).getByLabel('Monto · QR').fill('6000')
+    await pagarRestoCon(dialogo(page), 'efectivo')
+    await tramo(page).getByLabel(LABEL_RECIBIDO).fill('7000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await esperarReapertura(page, '$6.000', '$7.000')
 
@@ -242,7 +232,7 @@ test('mixtoDigital_F5: recargar con un parcial aprobado deja cobrar el restante 
     await page.waitForTimeout(MS_HUMANO)
     await page.keyboard.press(' ')
     await expect(dialogo(page)).toBeVisible()
-    await expect(dialogo(page).getByTestId('cobro-parte')).toHaveText([/^QR · ya cobrado\s*\$6\.000$/, /^Efectivo\s*\$7\.000$/])
+    await expect(dialogo(page).getByTestId('cobro-parte')).toHaveText([/^QR\s*\$6\.000\s*Cobrado$/])
     await page.waitForTimeout(MS_HUMANO)
     await elegirMedio(page, 'EFECTIVO')
     const recibido = dialogo(page).getByLabel(LABEL_RECIBIDO)
@@ -271,14 +261,14 @@ test('mixtoDigital_DosQR: dos cuentas, lector ignorado y F11 explica cómo segui
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
     await escanearYAbrirCobro(page)
     await dialogo(page).getByTestId('medio-qr').click()
-    await elegirCuenta(tramo(page, 0), cuentaA)
-    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-    await dialogo(page).getByTestId('sumar-medio-qr').click()
-    await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
-    await elegirCuenta(tramo(page, 1), cuentaB)
+    await elegirCuenta(tramo(page), cuentaA)
+    await dialogo(page).getByLabel('Monto · QR').fill('6000')
+    await dialogo(page).getByTestId('medio-qr').click()
+    await elegirCuenta(tramo(page), cuentaB)
+    await expect(dialogo(page).getByLabel('Monto · QR')).toHaveValue('7.000')
+    // Se pide primero el que se ve: se vuelve al de $6.000 tocándolo en el renglón.
+    await pagoAnotado(dialogo(page), '$6.000').getByRole('button').first().click()
     await expect(dialogo(page).getByTestId('boton-confirmar-a-mano')).toHaveCount(0)
-    await tramo(page, 1).getByLabel('Monto de esta parte · QR').fill('7000')
-    await expect(tramo(page, 0).getByLabel('Monto de esta parte · QR')).toHaveValue('6.000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 
     await expect(esperaQR(page).getByTestId('qr-monto')).toHaveText('$6.000')
@@ -308,7 +298,7 @@ test('mixtoDigital_DosQR: dos cuentas, lector ignorado y F11 explica cómo segui
     await page.keyboard.press('Escape')
     await page.getByTestId('boton-cobrar').click()
     await dialogo(page).getByTestId('medio-qr').click()
-    await elegirCuenta(tramo(page, 0), cuentaB)
+    await elegirCuenta(tramo(page), cuentaB)
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(esperaQR(page).getByTestId('qr-monto')).toHaveText('$7.000')
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000', { timeout: 25_000 })
@@ -332,15 +322,11 @@ test('mixtoDigital_QRPoint: QR y después Point cierran la venta con dos pagos',
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
     await escanearYAbrirCobro(page)
     await dialogo(page).getByTestId('medio-qr').click()
-    await elegirCuenta(tramo(page, 0), cuentaQR)
-    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-    await dialogo(page).getByTestId('sumar-medio-tarjeta').click()
-    await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
-    // Con una sola cuenta de tarjeta, el cobro en partes no muestra el selector: queda elegida sola.
-    await expect(tramo(page, 1).getByTestId('cobro-tarjeta')).toBeVisible()
-    await expect(tramo(page, 1).getByTestId('cobro-cuenta')).toHaveCount(0)
-    await tramo(page, 1).getByLabel('Monto de esta parte · Tarjeta').fill('7000')
-    await expect(tramo(page, 0).getByLabel('Monto de esta parte · QR')).toHaveValue('6.000')
+    await elegirCuenta(tramo(page), cuentaQR)
+    await dialogo(page).getByLabel('Monto · QR').fill('6000')
+    await pagarRestoCon(dialogo(page), 'tarjeta')
+    await expect(dialogo(page).getByLabel('Monto · Tarjeta')).toHaveValue('7.000')
+    await pagoAnotado(dialogo(page), 'QR').getByRole('button').first().click()
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(esperaQR(page).getByTestId('qr-monto')).toHaveText('$6.000')
     await esperarReapertura(page, '$6.000', '$7.000')

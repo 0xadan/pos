@@ -45,6 +45,6 @@
   </ul>
   <p class="m-0 flex shrink-0 items-start gap-2 text-control">
     <Icono nombre="atencion" tamano={16} class="shrink-0 text-atencion" />
-    <span><b>Las facturas esperan.</b> Se hacen solas cuando vuelve internet; el ticket sale con «Comprobante en trámite».</span>
+    <span><b>Las facturas esperan.</b> Se hacen solas cuando vuelve internet.</span>
   </p>
 {/if}

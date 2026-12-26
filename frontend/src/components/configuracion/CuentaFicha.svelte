@@ -468,7 +468,6 @@
           <Boton variante="peligro" disabled={ocupado} onclick={() => void conPin((pin) => mp.quitar(cuenta.id, pin), 'Mercado Pago quitado.', confirmarQuitarMP(cuenta.nombre))}>Desconectar</Boton>
         </div>
       {/if}
-      {#if !revisar}<p class="m-0 text-detalle text-tinta-suave">La clave de Mercado Pago se guarda cifrada y nunca se muestra.</p>{/if}
     {/if}
   </Panel>
 
@@ -530,7 +529,6 @@
     <div class="flex shrink-0 items-center gap-2">
       {#if cuenta.activo}
         <Boton variante="peligro" disabled={ocupado} onclick={darDeBaja} aria-label="Dar de baja la cuenta · PIN">Dar de baja la cuenta</Boton>
-        <p class="m-0 text-detalle text-tinta-suave">Una cuenta con cobros no se borra: deja de usarse y su historial queda.</p>
       {:else}
         <Boton disabled={ocupado} onclick={() => void conPin((pin) => admin.activarCuenta(cuenta.id, true, pin), 'Cuenta reactivada.')} aria-label="Reactivar · PIN">Reactivar</Boton>
         {#if conectada}

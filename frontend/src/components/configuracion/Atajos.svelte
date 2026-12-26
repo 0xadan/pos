@@ -221,7 +221,6 @@
         </tbody>
       </table>
     </div>
-    <p class="m-0 text-detalle text-tinta-suave">En la caja las letras son comandos solo mientras no estás escribiendo en un campo.</p>
   </Panel>
   {#if pie}<div class="flex min-w-0 flex-col gap-3 overflow-y-auto">{@render pie()}</div>{/if}
 </SeccionConfig>

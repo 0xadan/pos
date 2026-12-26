@@ -270,7 +270,7 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
 
     // Sin rubro de la cuenta no se puede facturar a mano (hueco 13); con rubro, sí.
     await expect(mp.getByTestId('boton-facturar-cobro')).toHaveCount(0)
-    await expect(mp.getByTestId('cobro-aviso-rubro')).toBeVisible()
+    await expect(page.getByTestId('cobro-aviso-rubro')).toBeVisible()
     await activarPorApi(page, id, false, rubro)
     await page.reload()
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))

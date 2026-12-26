@@ -398,7 +398,7 @@
                 {/if}
               {/if}
               <p class="m-0 text-detalle text-tinta-suave">
-                Entran los anotados con «Se acabó», los que se vendieron y los que están en su mínimo o por debajo, aunque no se hayan vendido. El sugerido es lo mayor entre lo vendido y lo que falta para el mínimo. El mínimo se pone en la ficha del producto.
+                El sugerido sale de lo vendido y del mínimo de cada producto.
               </p>
             </div>
           </section>

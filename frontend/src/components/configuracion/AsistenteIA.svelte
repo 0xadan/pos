@@ -141,7 +141,6 @@
           {c.id === 'uso' ? f.nombre : ((c.id === 'usado' ? f.uso?.usadas : f.uso?.tope) ?? '—')}
         {/snippet}
       </Tabla>
-      <p class="m-0 text-detalle text-tinta-suave">Los topes cuidan el gasto. Vuelven a cero a la medianoche.</p>
     </Panel>
   </div>
 </SeccionConfig>

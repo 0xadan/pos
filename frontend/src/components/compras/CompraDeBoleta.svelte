@@ -40,6 +40,7 @@
   import { hoyAR } from './fecha'
   import PagoDeCompra from './PagoDeCompra.svelte'
   import SelectorPedido from './SelectorPedido.svelte'
+  import VenceDeCompra from './VenceDeCompra.svelte'
 
   interface Props {
     estado: EstadoBoleta
@@ -69,6 +70,8 @@
     alSumarProducto?: (texto: string) => void
     alCambiarIva?: (i: number, ivaPb: number) => void
     alGuardar: () => void
+    /** La fecha que tiene hoy la ficha: se pide al poner una (RF-36). */
+    venceDeFicha?: (productoId: number) => Promise<string | null>
   }
   let {
     estado,
@@ -93,6 +96,7 @@
     alSumarProducto = () => {},
     alCambiarIva = () => {},
     alGuardar,
+    venceDeFicha,
   }: Props = $props()
 
   let verYaCargada = $state(true)
@@ -118,6 +122,7 @@
     ...(angosto ? [] : [{ id: 'son', titulo: 'Son', ancho: 50, derecha: true }]),
     { id: 'costo', titulo: 'Costo por unidad', ancho: angosto ? 100 : 112, derecha: true },
     ...(sumando ? [{ id: 'iva', titulo: 'IVA', ancho: 86 }] : []),
+    { id: 'vence', titulo: 'Vence el', ancho: 128 },
     { id: 'alerta', titulo: 'Aviso de costo', ancho: angosto ? 134 : 140, tituloOculto: true },
     { id: 'importe', titulo: 'Importe', ancho: 92, derecha: true },
     { id: 'quitar', titulo: 'Quitar', ancho: 36, derecha: true, tituloOculto: true },
@@ -131,6 +136,17 @@
     return sumando && l.precioProveedorCentavos !== null ? costoNetoUnitario(p.modo, l.precioProveedorCentavos, p.unidadesPorPack) : p.costoUnitarioCentavos
   }
   let busqueda = $state('')
+
+  /** Vencimiento de la ficha de cada producto; solo se pide el de los que llevan fecha nueva. */
+  let deFicha = $state<Record<number, string | null>>({})
+  function ponerVence(i: number, v: string): void {
+    const l = estado.lineas[i]
+    l.venceEl = v
+    const pid = l.producto?.id
+    if (v === '' || pid === undefined || pid in deFicha || venceDeFicha === undefined) return
+    deFicha[pid] = null
+    venceDeFicha(pid).then((f) => (deFicha[pid] = f), () => {})
+  }
 
   const unidades = (i: number): string => {
     const l = estado.lineas[i]
@@ -221,6 +237,10 @@
               onchange={(v) => alCambiarIva(i, Number(v))}
             />
           {/if}
+        {:else if col.id === 'vence'}
+          {#if l.producto !== null}
+            <VenceDeCompra enTabla nombre={l.producto.nombre} actual={deFicha[l.producto.id] ?? null} bind:valor={() => l.venceEl ?? '', (v) => ponerVence(i, v)} bind:aMedias={() => l.venceAMedias ?? false, (v) => (l.venceAMedias = v)} />
+          {/if}
         {:else if col.id === 'alerta'}
           {@const vigentes = motivosVigentes(estado, i)}
           {@const variacion = l.revision !== null && (vigentes.includes('variacion_grande') || vigentes.includes('factor_sospechoso')) ? textoVariacion(l.revision.variacionPb) : null}
@@ -243,7 +263,6 @@
     {#if contarTildadas(estado) < filas.length}
       <p class="m-0 text-detalle text-tinta-suave" data-testid="boleta-tildadas">{textoTildadas(contarTildadas(estado), filas.length)}</p>
     {/if}
-    <p class="m-0 text-detalle text-tinta-suave">Cada renglón se carga por unidad o por pack; el costo por unidad se calcula solo.</p>
     <p class="m-0 text-detalle text-tinta-suave" data-testid="boleta-restantes">{venceEn !== null && textoVenceEn(venceEn) !== '' ? `${textoVenceEn(venceEn)}.` : textoRestantes(lecturasRestantes)}</p>
   </Panel>
 

@@ -1,11 +1,11 @@
-// RF-45 RF-36 RF-40 RN-21 @PC-6 HU-15 "Panel del Dueño" (parte de precio) y RF-36 (nota de
+// RF-45 RF-36 RF-40 RN-21 @PC-6 HU-15 "Panel del Dueño" (parte de precio) y RF-36 (fecha de
 // vencimiento), T-PC6-05 Tanda 2: SQLite en t.TempDir() y reloj falso, sin internet.
 //
 // Contrato que asumen estas pruebas (catalogo/servicio; lo implementa la tanda 2 de producción):
 //
 //	func (*Servicio) FijarDiasPrecioDesactualizado(f func() int) // X de features.json, leído en cada consulta
 //	func (*Servicio) PreciosDesactualizados(ctx, desde, limite int) (ListaDesactualizados, error)
-//	func (*Servicio) CambiarNotaVencimiento(ctx, id int64, nota *string) (dominio.Producto, error)
+//	func (*Servicio) CambiarVencimiento(ctx, id int64, fecha *string) (dominio.Producto, error)
 //	type ListaDesactualizados struct {
 //		Dias int; ActualizadoAntesDe time.Time; Total int; Productos []ProductoDesactualizado
 //	}
@@ -276,72 +276,72 @@ func TestDesactualizados_XAlInstante(t *testing.T) {
 	}
 }
 
-func (e *entorno) notaDe(id int64) *string {
+func (e *entorno) venceDe(id int64) *string {
 	e.t.Helper()
-	return e.leer(id).NotaVencimiento
+	return e.leer(id).VenceEl
 }
 
-func (e *entorno) cambiarNota(id int64, n *string) dominio.Producto {
+func (e *entorno) cambiarVence(id int64, n *string) dominio.Producto {
 	e.t.Helper()
-	p, err := e.svc.CambiarNotaVencimiento(conCaja(e.t), id, n)
+	p, err := e.svc.CambiarVencimiento(conCaja(e.t), id, n)
 	if err != nil {
-		e.t.Fatalf("CambiarNotaVencimiento(%v): %v", n, err)
+		e.t.Fatalf("CambiarVencimiento(%v): %v", n, err)
 	}
 	return p
 }
 
-func quiereNotaVenc(t *testing.T, got *string, quiero string) {
+func quiereVence(t *testing.T, got *string, quiero string) {
 	t.Helper()
 	if got == nil || *got != quiero {
-		t.Errorf("nota = %v; quiero %q", got, quiero)
+		t.Errorf("fecha = %v; quiero %q", got, quiero)
 	}
 }
 
 // RF-36: guardar, leer y borrar; sobrevive al PUT completo, cambio de precio, categorización,
 // importador y aumento por %; no mueve precio_actualizado_en ni toca historial.
-func TestNotaVencimiento_GuardarYBorrar(t *testing.T) {
+func TestVencimiento_GuardarYBorrar(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	e.conX(30)
 	p := e.arroz()
-	if p.NotaVencimiento != nil {
-		t.Fatalf("el alta no trae nota: %v", *p.NotaVencimiento)
+	if p.VenceEl != nil {
+		t.Fatalf("el alta no trae fecha: %v", *p.VenceEl)
 	}
 	e.reloj.Avanzar(2 * unDia)
-	g := e.cambiarNota(p.ID, ptr("  vence 20/1, 6 unidades  "))
-	quiereNotaVenc(t, g.NotaVencimiento, "vence 20/1, 6 unidades")
-	quiereNotaVenc(t, e.notaDe(p.ID), "vence 20/1, 6 unidades")
+	g := e.cambiarVence(p.ID, ptr(" 2027-01-20 "))
+	quiereVence(t, g.VenceEl, "2027-01-20")
+	quiereVence(t, e.venceDe(p.ID), "2027-01-20")
 	if got := e.leer(p.ID); !got.PrecioActualizadoEn.Equal(inicio) {
-		t.Errorf("precio_actualizado_en = %v; quiero %v (la nota no lo mueve)", got.PrecioActualizadoEn, inicio)
+		t.Errorf("precio_actualizado_en = %v; quiero %v (la fecha no lo mueve)", got.PrecioActualizadoEn, inicio)
 	}
 	if n := len(e.historial(p.ID)); n != 0 {
-		t.Errorf("historial = %d filas; la nota no es un precio", n)
+		t.Errorf("historial = %d filas; la fecha no es un precio", n)
 	}
-	// RF-24: la nota marca updated_at para la sincronización por diferencias.
+	// RF-24: la fecha marca updated_at para la sincronización por diferencias.
 	if got := e.leer(p.ID); !got.UpdatedAt.Equal(inicio.Add(2 * unDia)) {
-		t.Errorf("updated_at = %v; quiero %v (la nota marca el cambio)", got.UpdatedAt, inicio.Add(2*unDia))
+		t.Errorf("updated_at = %v; quiero %v (la fecha marca el cambio)", got.UpdatedAt, inicio.Add(2*unDia))
 	}
 
-	// PUT completo (datosDe no trae la nota), con y sin cambio de precio.
+	// PUT completo (datosDe no trae la fecha), con y sin cambio de precio.
 	e.reloj.Avanzar(unDia)
 	d := datosDe(e.leer(p.ID))
 	d.Nombre = "Arroz largo fino 1kg"
 	if _, err := e.svc.ModificarProducto(conCaja(t), p.ID, d); err != nil {
 		t.Fatal(err)
 	}
-	quiereNotaVenc(t, e.notaDe(p.ID), "vence 20/1, 6 unidades")
+	quiereVence(t, e.venceDe(p.ID), "2027-01-20")
 	d.PrecioVentaCentavos = centavos(260000)
 	if _, err := e.svc.ModificarProducto(conCaja(t), p.ID, d); err != nil {
 		t.Fatal(err)
 	}
-	quiereNotaVenc(t, e.notaDe(p.ID), "vence 20/1, 6 unidades")
+	quiereVence(t, e.venceDe(p.ID), "2027-01-20")
 	if _, err := e.svc.CambiarPrecios(conCaja(t), p.ID, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(270000)}, dominio.OrigenManual); err != nil {
 		t.Fatal(err)
 	}
-	quiereNotaVenc(t, e.notaDe(p.ID), "vence 20/1, 6 unidades")
+	quiereVence(t, e.venceDe(p.ID), "2027-01-20")
 
 	// Categorización.
 	e.aplicar(conMarca(cambio(e.leer(p.ID)), "Gallo"))
-	quiereNotaVenc(t, e.notaDe(p.ID), "vence 20/1, 6 unidades")
+	quiereVence(t, e.venceDe(p.ID), "2027-01-20")
 
 	// Aumento por %.
 	e.svc.FijarRedondeoPrecio(5000)
@@ -353,29 +353,28 @@ func TestNotaVencimiento_GuardarYBorrar(t *testing.T) {
 	if _, err := e.svc.AplicarAumento(conCaja(t), ped, v.Huella); err != nil {
 		t.Fatal(err)
 	}
-	quiereNotaVenc(t, e.notaDe(p.ID), "vence 20/1, 6 unidades")
+	quiereVence(t, e.venceDe(p.ID), "2027-01-20")
 
 	// Importador (actualiza el precio de un producto con referencia).
 	if _, err := e.svc.ImportarStarPOS(conCaja(t), []byte("referencia;nombre;barra;precio;costo;iva;categoria_nombre;marca_nombre\n"+
 		"4001;Arroz 1kg;;99.0;50.0;21.0;General;\n"), dominio.OpcionesImportacion{ActualizarExistentes: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}
-	quiereNotaVenc(t, e.notaDe(p.ID), "vence 20/1, 6 unidades")
+	quiereVence(t, e.venceDe(p.ID), "2027-01-20")
 
 	// Borrar con "" y con nil.
-	if g := e.cambiarNota(p.ID, ptr("   ")); g.NotaVencimiento != nil || e.notaDe(p.ID) != nil {
-		t.Errorf("con espacios debe borrar la nota")
+	if g := e.cambiarVence(p.ID, ptr("   ")); g.VenceEl != nil || e.venceDe(p.ID) != nil {
+		t.Errorf("con espacios debe borrar la fecha")
 	}
-	e.cambiarNota(p.ID, ptr("Vence 5/2"))
-	if g := e.cambiarNota(p.ID, nil); g.NotaVencimiento != nil || e.notaDe(p.ID) != nil {
-		t.Errorf("con nil debe borrar la nota")
+	e.cambiarVence(p.ID, ptr("2027-02-05"))
+	if g := e.cambiarVence(p.ID, nil); g.VenceEl != nil || e.venceDe(p.ID) != nil {
+		t.Errorf("con nil debe borrar la fecha")
 	}
 
-	// Errores: 121 letras y producto inexistente.
-	_, err = e.svc.CambiarNotaVencimiento(conCaja(t), p.ID, ptr(strings.Repeat("ñ", 121)))
+	// Errores: fecha mal escrita y producto inexistente.
+	_, err = e.svc.CambiarVencimiento(conCaja(t), p.ID, ptr("20/1"))
 	quiereCodigo(t, err, "datos_invalidos")
-	e.cambiarNota(p.ID, ptr(strings.Repeat("ñ", 120)))
-	_, err = e.svc.CambiarNotaVencimiento(conCaja(t), 9999, ptr("Vence 1/1"))
+	_, err = e.svc.CambiarVencimiento(conCaja(t), 9999, ptr("2027-01-01"))
 	quiereCodigo(t, err, "no_existe")
 }
 

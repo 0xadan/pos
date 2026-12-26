@@ -3,9 +3,29 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Agregado
+- **El vencimiento se pone al cargar la compra**, a mano o desde la boleta leída, y al guardar pasa a la ficha del producto. Es opcional. Si todavía rige una fecha anterior, «Dejar 27/12» la conserva (T-NUE-146, propuesta 0143).
+- **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
+- **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **En Cobros, «falta elegir el rubro» se dice una sola vez**, arriba y con un botón para ir a elegirlo, y el nombre de la cuenta y el número de operación tienen más lugar (T-NUE-146).
+- En la ficha de una oferta se sacaron las dos aclaraciones de abajo del precio.
+- **El vencimiento de un producto es una fecha**, no una nota. La lista marca «Venció el…» y «Vence el…» desde 7 días antes, y «Vence pronto» los junta, primero el más vencido (RF-36, propuesta 0143).
+- **Los filtros de Productos van en una barra a lo ancho**, arriba de la lista y la ficha: entran más productos a la vista. «Quitar filtros» los saca todos juntos.
+- **Los botones para crear son todos azules**, como «Oferta nueva»: producto, grupo, categoría, genérico, cliente, proveedor, pedido, cuenta de cobro, CUIT y usuario (T-NUE-144).
+- **Operando como Dueño, el PIN se escribe una sola vez**: al conectar la caja o la primera vez que haga falta después de prenderla. Se sigue escribiendo para conectar la caja y para cambiar el PIN. Con un cajero operando no cambia nada. Si dejás la caja a otro, pasala al cajero (T-NUE-145, propuesta 0142).
+- **El cobro con varios medios se carga una sola vez**: cuando entra el QR, la transferencia o el Point, la venta se cierra sola con lo que ya anotaste. Si el pago falla o lo cancelás, volvés al cobro con todo como estaba (RF-06).
+- **«Agregar» reemplaza a «Justo»** (`J`): anota lo que se ve y seguís con lo que falta. «Falta» se muestra igual que «Vuelto» (RF-67).
+- **El cobro es una sola pantalla**, pague con un medio o con varios. Si lo que recibís no alcanza, tocás otro medio y el resto va solo ahí; lo anterior queda anotado arriba, con su ✕ para sacarlo. En QR, transferencia, tarjeta y fiado podés bajar el «Monto» para cobrar solo una parte. El botón dice siempre lo que va a hacer: «Cobrar $1.000 con QR», «Falta $500» (RF-06).
+- **Enter cobra justo en efectivo** si no escribís lo recibido, con vuelto $0. Si lo escrito no alcanza, sigue avisando y no cobra (T-NUE-143, propuesta 0141).
+- **Fiado sin cliente** queda elegido y pide el cliente ahí mismo; al volver no se pierde lo que ya habías anotado.
+- El QR y el Point dicen «Preparando el cobro…» hasta que Mercado Pago toma el pedido: antes decían que el cliente ya lo veía.
+- Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- Configuración, Facturas y Deshacer la venta ya no dicen que piden el PIN cuando estás como Dueño.
+- El precio de venta ya no se corta en la ficha del producto cuando dice «Calculado: costo + margen».
+- **El precio se lee entero en la ficha del producto.** Al calcularlo desde el costo, la nota «Calculado: costo + margen» tapaba los últimos números; ahora va arriba, en el renglón del título.
 - **«Facturar de nuevo» ya no factura de más** en una venta cobrada parte en efectivo y parte fiada, si el fiado se había cubierto entero con saldo a favor de un cobro que después anulaste: lleva solo lo que tenía la factura anulada (T-NUE-140).
 - **«Lotes de tarjeta» descuenta los cobros de cuenta que anulaste en otro turno.** Antes seguía esperando esa plata y mostraba una diferencia que no existía. Si el lote ya estaba controlado, vuelve a la lista con la suma nueva (T-NUE-140).
 - **Un pago QR que llega tarde avisa si ya se lo cobraste a otro cliente:** dice a quién se le anotó un cobro igual y, si es la misma plata, tocás «Es el cobro de Gómez». Queda unido a ese cobro, sin bajar otra deuda ni hacer otra factura. Con un Cajero pide tu PIN (T-NUE-140, T-NUE-141, propuesta 0139).

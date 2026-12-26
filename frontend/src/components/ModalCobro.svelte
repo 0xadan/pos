@@ -11,17 +11,19 @@
   import { onMount, tick } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
 import { aplicarBilleteRapido, preseleccionarCuenta, TIPOS_DOCUMENTO, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, textoSinCuenta, textoFiadoSinCliente, superaLimiteFiado, habilitarPointAMano, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
-  import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
+  import { centavosAEntrada, formatearPantalla } from '../lib/dinero'
   import type { PedidoCobrar } from '../lib/ticket'
-  import { mostrarConfirmarAMano, primerTramoIntegrado, puedeSumarMedio, usaQRIntegrado, type PedidoQR } from '../lib/cobroQR'
+  import { primerTramoIntegrado, puedeSumarMedio, usaQRIntegrado, type PedidoQR } from '../lib/cobroQR'
 import { avisoPendiente as calcularAvisoPendiente, avisosTope as calcularAvisosTope, cuitDeC, derivarReceptor, errorCuitFactura, errorFiscalAlConfirmar, faltaAlgoFiscal as hayFaltaFiscal, montoComprobante as calcularMontoComprobante, rubrosConfirmados as calcularRubrosConfirmados, rubrosConfirmadosC as calcularRubrosConfirmadosC, } from '../lib/fiscalCobro'
-import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POINT, esIntegradoTramo, mediosParaSumar, montoDe as montoPuro, rotuloCuentaTarjeta, nuevoTramo as nuevoTramoEd, recargoDe as recargoPuro, recargoTotal, recibidoDe, validarIntegrado, vueltoTextoDe as vueltoPuro, pasoDeMedio, valorPrevio, type CampoTramo, type ClaveCampo, type ErrorCobro, type EstadoEdicion, type TramoEd, } from '../lib/tramosCobro'
-  import { pinListo } from '../lib/ventanaPin'
-  import { accionAlTocarMedio, listaMedios } from '../lib/listaMedios'
+import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POINT, esIntegradoTramo, montoDe as montoPuro, rotuloCuentaTarjeta, nuevoTramo as nuevoTramoEd, recargoDe as recargoPuro, recargoTotal, recibidoDe, validarIntegrado, vueltoTextoDe as vueltoPuro, pasoDeMedio, valorPrevio, type CampoTramo, type ClaveCampo, type ErrorCobro, type EstadoEdicion, type TramoEd, } from '../lib/tramosCobro'
+  import { pinDirecto, pinListo } from '../lib/ventanaPin'
+  import { listaMedios } from '../lib/listaMedios'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal, sinComaFinal } from '../lib/montoEntrada'
-  import { etiquetaMedio, totalCobro, tramoAlTocarMedio, tramoVecino, tramoDeSelector } from '../lib/resumenMixto'
+  import { conComaDecimal, entradaDesdeTexto, esPuntoNumerico, formatearEntrada, marcaPuntoDecimal } from '../lib/montoEntrada'
+  import { diferenciaReparto, faltaSinPago } from '../lib/repartoCobro'
+  import { etiquetaMedio, tramoDeSelector } from '../lib/resumenMixto'
+  import { guardarPlan, retomarPlan, tomarPlan, type PagoPlan, type PlanCobro } from '../lib/planCobro'
   import { usaPointIntegrado } from '../lib/cobroQR'
   import { internet, observarInternet } from '../lib/enLinea.svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
@@ -29,6 +31,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { cargarRecargosCuotas, porcentajeDePb, type RecargoCuotas } from '../lib/recargosCuotas'
   import { esErrorDePin, resultadoErrorPin } from '../lib/ventanaPin'
   import { api } from '../stores/sesion.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import DevolucionesPartes from './cobro/DevolucionesPartes.svelte'
@@ -41,7 +44,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import BandaCobro from './cobro/BandaCobro.svelte'
   import CobroAvisosTope from './cobro/CobroAvisosTope.svelte'
   import CobroReceptor from './cobro/CobroReceptor.svelte'
-  import CobroSumar from './cobro/CobroSumar.svelte'
   import CuentaCobroVista from './cobro/CuentaCobro.svelte'
   import ElegirOpcion from './cobro/ElegirOpcion.svelte'
   import FacturaCobro from './cobro/FacturaCobro.svelte'
@@ -50,18 +52,18 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import PanelFiado from './cobro/PanelFiado.svelte'
   import { tomarCambiarClienteFiado } from './cobro/contextoFiado'
   import PanelQR from './cobro/PanelQR.svelte'
+  import RecuadroImporte from './cobro/RecuadroImporte.svelte'
   import PanelTarjeta from './cobro/PanelTarjeta.svelte'
   import PanelTransferencia from './cobro/PanelTransferencia.svelte'
-  import PartesPago from './cobro/PartesPago.svelte'
+  import PagosAnotados, { type PagoAnotado } from './cobro/PagosAnotados.svelte'
   import PieCobro from './cobro/PieCobro.svelte'
   import RegistrandoCobro from './cobro/RegistrandoCobro.svelte'
   import SinInternet from './cobro/SinInternet.svelte'
-  import ResumenPartes from './cobro/ResumenPartes.svelte'
-  import { bandaCobro, detalleCuenta, filasPartes, textoFactura } from './cobro/vistaCobro'
+  import { bandaCobro, detalleCuenta, textoFactura } from './cobro/vistaCobro'
   import type { PasoCobro, PropsModalCobro } from './cobro/propsCobro'
 
   let {
-    totalFinalCentavos, pagosParciales = [], cliente = null, fiadoEnabled = true, cuentas: cuentasCaja = [], facturar = false,
+    totalFinalCentavos, pagosParciales = [], cliente = null, fiadoEnabled = true, controlarLotes = true, cuentas: cuentasCaja = [], facturar = false,
     cuitsFacturables = [], impresionModo = 'preguntar', impresionDefault = 'no_imprimir', enviando = false,
     errorExterno = null, codigoErrorExterno = null,
     teclas = { billete1000: 'F5', billete2000: 'F6', billete10000: 'F7', billete20000: 'F8', justo: 'J', confirmarImprimir: 'P' },
@@ -112,13 +114,16 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   const aCobrarCentavos = $derived(restanteCobro(totalFinalCentavos, pagosParciales))
 
   const enMixto = $derived(tramos.length > 1)
-  // T-DIS-05 tanda 6 (16.1): un medio por vez en el panel; los demás tramos siguen vivos (ocultos).
+  // Una sola pantalla (decisión del Dueño, 2026-12-26): un pago en el panel y los demás anotados en su renglón. El
+  // que se ve vale «lo que falta» mientras no se le escriba otro monto; los anotados tienen el suyo fijo.
   let idVisible = $state<number | null>(null)
-  const tramoVisible = $derived(tramos.find((t) => t.id === idVisible) ?? tramos[tramos.length - 1] ?? null)
+  // Tras «Agregar» no hay ninguno en el panel: falta elegir con qué se paga el resto.
+  const SIN_PANEL = -1
+  const tramoVisible = $derived(idVisible === SIN_PANEL ? null : (tramos.find((t) => t.id === idVisible) ?? tramos[tramos.length - 1] ?? null))
   const tramoEfectivo = $derived(tramos.find((t) => t.medio === 'EFECTIVO') ?? null)
   const tramoFiado = $derived(tramos.find((t) => t.medio === 'FIADO') ?? null)
 
-  const montoDe = (t: TramoEd): number | null => montoPuro(t, enMixto, aCobrarCentavos)
+  const montoDe = (t: TramoEd): number | null => montoPuro(t, tramos, aCobrarCentavos)
   const recargoDe = (t: TramoEd): number | null => recargoPuro(t, montoDe(t))
   const vueltoTextoDe = (t: TramoEd): string => vueltoPuro(t, montoDe(t))
   const montoOCero = (t: TramoEd | null): number => (t === null ? 0 : (montoDe(t) ?? 0))
@@ -246,11 +251,9 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   const vistaTramos = $derived(tramos.map((t) => ({ medio: t.medio, cuentaCobroId: t.cuentaId, integrado: esIntegrado(t) })))
   const indiceIntegrado = $derived(primerTramoIntegrado(vistaTramos, (v) => v.integrado))
-  const medioIntegrado = $derived(indiceIntegrado === -1 ? null : tramos[indiceIntegrado].medio)
-  const hayAMano = $derived(mostrarConfirmarAMano(vistaTramos, (v) => v.integrado))
-
-  const mediosDisponiblesParaSumar = $derived(
-    mediosParaSumar(tramos, pagosParciales, { TRANSFERENCIA: cuentasTransferencia.length, QR: cuentasQr.length, TARJETA: cuentasTarjeta.length }),
+  // Lo digital se pide primero y de a uno: el que se ve o, si ese no va por Mercado Pago, el primero anotado.
+  const tramoIntegrado = $derived(
+    tramoVisible !== null && esIntegrado(tramoVisible) ? tramoVisible : indiceIntegrado === -1 ? null : tramos[indiceIntegrado],
   )
 
   const errorVisible = $derived(errorLocal ?? errorExterno)
@@ -278,7 +281,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       if (!dialogoEl) return
       const t = tramoVisible
       const base = t === null ? '' : `[data-tramo="${t.id}"] `
-      const campos = t === null ? [] : enPartes ? [t.medio === 'EFECTIVO' ? 'recibido' : 'monto', 'monto'] : ['recibido', 'marca', 'cuotas', 'cuenta', 'monto']
+      const campos = t === null ? [] : ['recibido', 'marca', 'cuotas', 'cuenta', 'monto']
       for (const s of ['[aria-invalid="true"]', ...campos.map((c) => `${base}[data-campo="${c}"]`)]) {
         const el = dialogoEl.querySelector<HTMLElement>(`${s}:not(:disabled)`)
         if (el !== null && el.offsetParent !== null) return el.focus()
@@ -408,28 +411,43 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     const bajaRed = observarInternet()
     leerRecargos()
     void clienteDevolucion.pendientes().then((l) => (devoluciones = sinResolver(l)), () => {})
-    void cargarAptitud?.().then((a) => {
+    const aptitudLeida = (cargarAptitud?.() ?? Promise.resolve(null)).then((a) => {
       if (a !== null) aplicarAptitud(a)
-    })
+    }, () => {})
     onPasoChange?.('selector')
     onCampoTextoChange?.(false)
     dialogoEl?.focus()
+    const venta = ticket.estado.venta
+    const plan = venta === null ? null : tomarPlan(venta.id)
+    const retomado = plan === null ? null : retomarPlan(plan, aCobrarCentavos)
+    if (plan !== null && retomado !== null) retomar(plan, retomado.pagos)
     // «Pasar a Manual»: el medio a mano en la misma cuenta, con su aviso (RF-77, RN-03, RN-14).
     const manual = manualQR ?? manualTransferencia ?? manualPoint
-    if (manualQR !== null) elegirQr()
-    else if (manualTransferencia !== null) elegirTransferencia()
-    else if (manualPoint !== null) elegirTarjeta()
-    // Desde una espera terminada se abre ya en el medio tocado; si no se puede, o si no hay pedido, Efectivo.
-    else if (medioInicial !== null) ELEGIR[medioInicial]()
-    if (medioInicial !== null && tramos[0] && cuentasDe(tramos[0].medio).some((c) => c.id === cuentaMedioInicial)) {
-      tramos[0].cuentaId = cuentaMedioInicial
-      tramos[0].cuentaManual = true
+    if (manual !== null) {
+      const medio: MedioPago = manualQR !== null ? 'QR' : manualTransferencia !== null ? 'TRANSFERENCIA' : 'TARJETA'
+      const anotado = tramos.find((t) => t.medio === medio && t.cuentaId === manual.cuentaCobroId) ?? null
+      if (anotado === null) {
+        tramos = []
+        ELEGIR[medio]()
+        if (tramos[0]) {
+          tramos[0].cuentaId = manual.cuentaCobroId
+          tramos[0].cuentaManual = true
+        }
+      } else mostrarTramo(anotado.id)
+    } else if (medioInicial !== null) {
+      // Desde una espera terminada se abre en el medio tocado, para el pago que no entró; lo demás sigue anotado.
+      if (plan !== null) tramos = tramos.filter((t) => t.id !== idPedido)
+      idVisible = SIN_PANEL
+      ELEGIR[medioInicial]()
+      const t = tramoVisible
+      if (t !== null && cuentasDe(t.medio).some((c) => c.id === cuentaMedioInicial)) {
+        t.cuentaId = cuentaMedioInicial
+        t.cuentaManual = true
+      }
     }
     if (tramos.length === 0) elegirEfectivo() // T-DIS-05 (decisión 1): el cobro abre con Efectivo elegido
-    if (manual !== null && tramos[0]) {
-      tramos[0].cuentaId = manual.cuentaCobroId
-      tramos[0].cuentaManual = true
-    }
+    porSeguir = retomado?.seguir === true && manual === null && medioInicial === null
+    void aptitudLeida.then(tick).then(() => seguirSolo())
     return () => {
       bajaRed()
       onCampoTextoChange?.(false)
@@ -495,40 +513,46 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   const alEditarPin = (ev: Event): void => editar('textoPin', ev, (v) => (textoPin = v))
   const alEditarCampoTexto = (t: TramoEd, campo: CampoTramo, ev: Event): void => editar({ id: t.id, campo }, ev, (v) => (t[campo] = v))
 
-  // «Monto de esta parte» se ve con miles ($ es la unidad del campo) y se guarda como entrada canónica, igual que
-  // «Recibió»: mismos centavos.
+  // «Monto» se ve con miles ($ es la unidad del campo) y se guarda como entrada canónica, igual que «Recibió». Vacío
+  // vale lo que falta: mientras se borra para escribir otro se ve vacío, y al salir del campo vuelve a mostrarlo.
+  let montoBorrado = $state<number | null>(null)
+  const montoALaVista = (t: TramoEd): string => {
+    if (t.monto === '' && montoBorrado === t.id) return ''
+    return formatearEntrada(t.monto === '' ? centavosAEntrada(montoDe(t) ?? 0) : t.monto).replace('$', '')
+  }
+
   function alEditarMontoMedio(t: TramoEd, ev: Event): void {
     const campo = ev.currentTarget as HTMLInputElement
     const valor = entradaDesdeTexto(campo.value)
     marcaPunto = { id: t.id, campo: 'monto', entrada: marcaPuntoDecimal(campo.value) }
     if (!intentarRestaurarTrasRafaga({ id: t.id, campo: 'monto' }, valor, ev)) {
       t.monto = valor
-      const otro = tramos.length === 2 ? tramos.find((x) => x.id !== t.id) : undefined
-      if (otro) {
-        const m = parsearCentavos(sinComaFinal(valor))
-        otro.monto = m !== null && m > 0 && m < aCobrarCentavos ? centavosAEntrada(aCobrarCentavos - m) : ''
-      }
+      montoBorrado = valor === '' ? t.id : null
       limpiarError()
     }
     // Tras una ráfaga los tramos se restauran: se lee el de ahora.
-    campo.value = formatearEntrada((tramos.find((x) => x.id === t.id) ?? t).monto).replace('$', '')
+    campo.value = montoALaVista(tramos.find((x) => x.id === t.id) ?? t)
   }
 
   // El punto del teclado numérico es la coma decimal (como en «Recibió»).
   function alTeclearMonto(t: TramoEd, ev: KeyboardEvent): void {
     if (!esPuntoNumerico(ev) || esDeRafaga(ev)) return
     ev.preventDefault()
-    t.monto = conComaDecimal(t.monto)
+    t.monto = conComaDecimal(t.monto === '' && montoBorrado !== t.id ? centavosAEntrada(montoDe(t) ?? 0) : t.monto)
     limpiarError()
   }
 
-  function arrancarCon(medio: MedioPago, cuentaId: number | null = null): void {
-    tramos = [nuevoTramo(medio, cuentaId)]
-    idVisible = tramos[0].id
-    textoPin = ''
-    subvista = null
-    limpiarError()
-    cambiarPaso(pasoDeMedio(medio))
+  /** Lo que falta cobrar sin contar el pago que se ve: el importe grande de la franja. */
+  const faltaCobrarCentavos = $derived(faltaSinPago(tramoVisible?.id ?? null, tramos, aCobrarCentavos))
+  /** Lo que ya cubre un pago: en efectivo, lo recibido. */
+  const cubre = (t: TramoEd): number =>
+    t.medio === 'EFECTIVO' ? Math.min(recibidoDe(t) ?? 0, faltaSinPago(t.id, tramos, aCobrarCentavos)) : montoOCero(t)
+
+  /** Deja fijo el monto de un pago al pasar a otro; el que no cubre nada no queda anotado. */
+  function anotar(t: TramoEd): void {
+    const monto = cubre(t)
+    if (monto <= 0) tramos = tramos.filter((x) => x.id !== t.id)
+    else t.monto = centavosAEntrada(monto)
   }
 
   export function mostrarAviso(mensaje: string): void {
@@ -549,153 +573,194 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     return falla(e.mensaje, e.selector)
   }
 
-  /** Muestra un tramo en el panel (mixto) y, si se pide, enfoca su campo principal. */
+  /** Trae un pago al panel: el que estaba queda anotado y este pasa a valer lo que falta. */
   function mostrarTramo(id: number, enfocarCampo = false): void {
     const t = tramos.find((x) => x.id === id)
     if (!t) return
-    // Si el foco está en otra parte, al ocultarla se perdería (RN-15): va al monto de la que se muestra.
-    const conFoco = document.activeElement?.closest('[data-tramo]')?.getAttribute('data-tramo') ?? null
+    const anterior = tramoVisible
+    if (anterior !== null && anterior.id !== id) {
+      anotar(anterior)
+      // Si el que estaba no tenía nada, este conserva su monto: lo eligió el cajero.
+      if (tramos.some((x) => x.id === anterior.id)) t.monto = ''
+    }
+    // En efectivo manda lo recibido: el monto se vuelve a calcular con lo que se escriba.
+    if (t.medio === 'EFECTIVO' && t.id !== anterior?.id) t.monto = ''
     idVisible = id
     subvista = null
-    if (pasoDeMedio(t.medio) !== paso && paso !== 'pin') cambiarPaso(pasoDeMedio(t.medio))
-    if (!enfocarCampo && conFoco !== null && conFoco !== String(id)) enfocar(`[data-tramo="${id}"] [data-campo="monto"]`)
-    if (!enfocarCampo) return
-    enfocar(`[data-tramo="${id}"] [data-campo="${t.medio === 'EFECTIVO' ? 'recibido' : 'monto'}"]`)
+    montoBorrado = null
+    if (paso !== 'pin') cambiarPaso(pasoDeMedio(t.medio))
+    if (enfocarCampo) enfocarMedio(t)
+    else if (anterior !== null && anterior.id !== id) enfocarPrincipal()
   }
 
-  /** En mixto, elegir un medio (toque, Alt+N) muestra su tramo; un medio sin tramo suena a error. */
-  function verEnMixto(m: MedioPago): boolean {
-    if (!enMixto || paso === 'selector' || paso === 'pin' || enviando) return false
-    const id = tramoAlTocarMedio(tramos, tramoVisible?.id ?? null, m)
-    if (id === null) audio.error()
-    else mostrarTramo(id, true)
-    return true
+  /** El foco al elegir un medio: el dato que se carga con más frecuencia (RN-15). */
+  function enfocarMedio(t: TramoEd): void {
+    const base = `[data-tramo="${t.id}"] `
+    if (t.medio === 'EFECTIVO') enfocar(`${base}[data-campo="recibido"]`)
+    else if (t.medio === 'FIADO') void tick().then(() => dialogoEl?.focus())
+    else enfocar(`${base}[data-campo="${t.medio !== 'TARJETA' ? 'cuenta' : esIntegrado(t) ? 'cuotas' : 'marca'}"]`)
   }
 
   /**
-   * Elegir un medio desde otro medio (T-DIS-05): vuelve al estado de lista y deja elegir. No se puede con
-   * dos o más medios (la lista está bloqueada) ni en el PIN. false si no corresponde.
+   * Tocar un medio (lista, Alt+N, ↑/↓). Si el pago que se ve ya cubre lo que falta, es cambiar de medio; si cubre
+   * solo una parte, queda anotado y el resto va con el medio tocado. Un medio ya anotado vuelve al panel.
    */
-  const yaElegido = (m: MedioPago): boolean => paso !== 'selector' && paso !== 'pin' && tramos.length === 1 && tramos[0].medio === m
-
-  function liberarParaElegir(): boolean {
-    if (enviando) return false
-    if (paso === 'selector') return true
-    if (paso === 'pin' || tramos.length >= 2) return false
-    tramos = []
-    textoPin = ''
-    cambiarPaso('selector')
-    return true
-  }
-
-  export function elegirEfectivo(): void {
-    if (verEnMixto('EFECTIVO')) return
-    if (yaElegido('EFECTIVO') || !liberarParaElegir()) return
-    arrancarCon('EFECTIVO')
-    enfocar('[data-campo="recibido"]')
-  }
-
-  /** Arranca el cobro con un medio digital; false si no hay cuentas habilitadas. */
-  function elegirDigital(medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'): boolean {
-    if (verEnMixto(medio)) return false
-    if (enviando || yaElegido(medio) || (paso !== 'selector' && (paso === 'pin' || tramos.length >= 2))) return false
-    if (cuentasDe(medio).length === 0) {
-      mostrarAviso(textoSinCuenta(medio))
-      return false
+  function elegir(m: MedioPago): void {
+    if (enviando || paso === 'pin') return
+    porSeguir = false
+    const actual = tramoVisible
+    const cubierto = actual === null ? 0 : cubre(actual)
+    const enParte = actual !== null && cubierto > 0 && cubierto < faltaCobrarCentavos
+    const digital = m === 'TRANSFERENCIA' || m === 'QR' || m === 'TARJETA'
+    const mismo = actual?.medio === m
+    if (mismo && !(enParte && digital)) {
+      const otro = tramos.find((t) => t.medio === m && t.id !== actual.id)
+      if (otro) mostrarTramo(otro.id, true)
+      return
     }
-    if (!liberarParaElegir()) return false
-    tramos = []
-    arrancarCon(medio, cuentaInicial(medio))
-    return true
+    const anotado = mismo ? undefined : tramos.find((t) => t.medio === m)
+    if (anotado) return mostrarTramo(anotado.id, true)
+    if (m === 'FIADO' && !fiadoEnabled) return mostrarAviso('El pago fiado no está habilitado.')
+    if (digital && cuentasDe(m).length === 0) return mostrarAviso(textoSinCuenta(m))
+    if ((enParte || (actual === null && tramos.length > 0)) && !puedeSumarMedio(m, tramos, pagosParciales)) return mostrarAviso('Podés cobrar con hasta 5 pagos por venta.')
+    // El mismo medio y la misma cuenta no se repiten en una venta.
+    if (mismo && !cuentasDe(m).some((c) => !tramos.some((t) => t.medio === m && t.cuentaId === c.id))) {
+      return mostrarAviso('Para otro pago con el mismo medio hace falta otra cuenta. Elegí otro medio para el resto.')
+    }
+    if (actual !== null) {
+      if (enParte) anotar(actual)
+      else tramos = tramos.filter((t) => t.id !== actual.id)
+    }
+    const nuevo = nuevoTramo(m, digital ? cuentaInicial(m) : null)
+    tramos = [...tramos, nuevo]
+    idVisible = nuevo.id
+    textoPin = ''
+    subvista = null
+    montoBorrado = null
+    limpiarError()
+    cambiarPaso(pasoDeMedio(m))
+    enfocarMedio(nuevo)
   }
 
-  export function elegirTransferencia(): void {
-    if (elegirDigital('TRANSFERENCIA')) enfocar('[data-campo="cuenta"]')
-  }
+  export const elegirEfectivo = (): void => elegir('EFECTIVO')
+  export const elegirTransferencia = (): void => elegir('TRANSFERENCIA')
+  export const elegirQr = (): void => elegir('QR')
+  export const elegirTarjeta = (): void => elegir('TARJETA')
+  export const elegirFiado = (): void => elegir('FIADO')
 
-  export function elegirQr(): void {
-    if (elegirDigital('QR')) enfocar('[data-campo="cuenta"]')
-  }
-
-  export function elegirTarjeta(): void {
-    if (elegirDigital('TARJETA')) enfocar(esIntegrado(tramos[0]) ? '[data-campo="cuotas"]' : '[data-campo="marca"]')
-  }
-
-  const textoSinCliente = $derived(textoFiadoSinCliente(teclas.asignarCliente ?? 'W'))
-  function errorFiado(): string | null {
-    if (!fiadoEnabled) return 'El pago fiado no está habilitado.'
-    return cliente === null ? textoSinCliente : null
-  }
-
-  // Nota de K-Fiado: sin cliente elegido, el botón dice «Elegir cliente» (el mismo camino que «Cambiar cliente»). Con
-  // varias partes no se ofrece, como ahí: elegir cierra el cobro y se perderían los montos cargados.
+  // Fiado sin cliente: se pide ahí mismo (el mismo camino que «Cambiar cliente»).
   const elegirCliente = tomarCambiarClienteFiado()
-  const ofreceElegirCliente = $derived(elegirCliente !== null && cliente === null && !enMixto && errorLocal === textoSinCliente)
+  const sinCliente = $derived(cliente === null && tramos.some((t) => t.medio === 'FIADO'))
 
-  /** Se ve el aviso de fiado sin cliente con su botón: la tecla de asignar cliente hace lo mismo. */
+  /** Se ve el fiado sin cliente con su botón: la tecla de asignar cliente hace lo mismo. */
   export function faltaCliente(): boolean {
-    return ofreceElegirCliente && vista === null && !enviando
+    return elegirCliente !== null && cliente === null && tramoVisible?.medio === 'FIADO' && vista === null && !enviando
   }
 
-  export function elegirFiado(): void {
-    if (verEnMixto('FIADO')) return
-    if (enviando || yaElegido('FIADO') || (paso !== 'selector' && (paso === 'pin' || tramos.length >= 2))) return
-    const sinFiado = errorFiado()
-    if (sinFiado !== null) return void mostrarAviso(sinFiado)
-    if (!liberarParaElegir()) return
-    arrancarCon('FIADO')
+  /** La caja va a cerrar el cobro para elegir el cliente: lo anotado se retoma al volver. */
+  export function alElegirCliente(): void {
+    guardar(null)
+  }
+
+  /** Guarda lo anotado mientras la ventana está cerrada (lib/planCobro). */
+  function guardar(pedidoId: number | null, imprimir = imprimirElegido): void {
+    const venta = ticket.estado.venta
+    if (venta === null || tramos.length === 0) return
+    guardarPlan({
+      ventaId: venta.id,
+      aCobrarCentavos,
+      pagos: tramos.map((t) => ({ tramo: { ...t }, montoCentavos: montoOCero(t) })),
+      pedidoId,
+      visibleId: tramoVisible?.id ?? null,
+      datos: { docTipo, docNro, condicionIva, cuitFactura: cuitFacturaElegido, cuentasConfirmadas: [...cuentasConfirmadas], cuitsCConfirmados: [...cuitsCConfirmados], imprimir },
+    })
+  }
+
+  // El pago que se pidió por Mercado Pago, ya con su número en esta ventana.
+  let idPedido = -1
+
+  function retomar(plan: PlanCobro, pagos: readonly PagoPlan[]): void {
+    let visible: number | null = null
+    tramos = pagos.map((p) => {
+      const t = { ...p.tramo, id: proximoId++ }
+      if (p.tramo.id === plan.pedidoId) idPedido = t.id
+      if (p.tramo.id === plan.visibleId) visible = t.id
+      return t
+    })
+    const d = plan.datos
+    docTipo = d.docTipo
+    docNro = d.docNro
+    condicionIva = d.condicionIva
+    cuitFacturaElegido = d.cuitFactura
+    cuentasConfirmadas = d.cuentasConfirmadas
+    cuitsCConfirmados = d.cuitsCConfirmados
+    imprimirElegido = d.imprimir
+    idVisible = visible ?? tramos[tramos.length - 1].id
+    const t = tramoVisible
+    if (t !== null) cambiarPaso(pasoDeMedio(t.medio))
+    enfocarPrincipal()
+  }
+
+  /**
+   * Entró el pago por Mercado Pago y lo demás ya estaba anotado: el cobro sigue solo, una única vez. Si hace falta
+   * algo de la persona (PIN, documento, rubro, cliente), queda en pantalla y espera.
+   */
+  let porSeguir = $state(false)
+  function seguirSolo(): void {
+    if (!porSeguir) return
+    porSeguir = false
+    if (dialogoEl === undefined || enviando || vista !== null || paso === 'selector' || paso === 'pin') return
+    if (avisoPendiente !== null || receptor.bloquea || pidePin || noSuma || sinCliente) return
+    void confirmar()
+  }
+
+  /** «Agregar»: el pago que se ve queda anotado y se elige con qué se paga el resto. */
+  export function agregarPago(): void {
+    const t = tramoVisible
+    if (t === null || enviando || paso === 'pin' || vista !== null) return
+    const cubierto = cubre(t)
+    // Vacío o ya cubierto no hay nada que agregar: Enter cobra (también para quien venía tocando J y Enter).
+    if (cubierto <= 0 || cubierto >= faltaCobrarCentavos) return
+    if (tramos.length + aprobados.length >= 5) return mostrarAviso('Podés cobrar con hasta 5 pagos por venta.')
+    anotar(t)
+    idVisible = SIN_PANEL
+    montoBorrado = null
+    limpiarError()
+    cambiarPaso('selector')
     void tick().then(() => dialogoEl?.focus())
   }
 
-  function sumarMedio(m: MedioPago): void {
-    if (enviando || !puedeSumarMedio(m, tramos, pagosParciales)) return
-    const sinFiado = m === 'FIADO' ? errorFiado() : null
-    if (sinFiado !== null) return void mostrarAviso(sinFiado)
-    if ((m === 'TRANSFERENCIA' || m === 'QR' || m === 'TARJETA') && cuentasDe(m).length === 0) {
-      return void mostrarAviso(textoSinCuenta(m))
-    }
-    const nuevo = nuevoTramo(m, m === 'EFECTIVO' || m === 'FIADO' ? null : cuentaInicial(m))
-    tramos = [...tramos, nuevo]
-    idVisible = nuevo.id
-    limpiarError()
-    cambiarPaso(pasoDeMedio(m))
-    const base = `[data-tramo="${nuevo.id}"] `
-    if (m === 'EFECTIVO' || m === 'FIADO') enfocar(`${base}[data-campo="monto"]`)
-    else if (m === 'TARJETA' && !esIntegrado(nuevo)) enfocar(`${base}[data-campo="marca"]`)
-    else enfocar(`${base}[data-campo="cuenta"]`)
-  }
-
   function quitarTramo(id: number): void {
-    if (enviando || tramos.length <= 1) return
+    if (enviando || paso === 'pin' || id === tramoVisible?.id) return
     tramos = tramos.filter((t) => t.id !== id)
-    if (tramos.length === 1) tramos[0].monto = ''
-    if (idVisible === id) idVisible = tramos[tramos.length - 1].id
     limpiarError()
-    cambiarPaso(pasoDeMedio((tramos.find((t) => t.id === idVisible) ?? tramos[tramos.length - 1]).medio))
     enfocarPrincipal()
   }
 
   export function aplicarBillete(accion: AccionBillete): void {
-    if (enviando || paso === 'selector' || paso === 'pin' || tramoEfectivo === null) return
+    if (enviando || paso === 'selector' || paso === 'pin' || tramoEfectivo === null || tramoEfectivo.id !== tramoVisible?.id) return
     const objetivo = montoDe(tramoEfectivo)
     const totalEf = objetivo !== null && objetivo > 0 ? objetivo : 0
-    if (accion === 'justo' && totalEf <= 0) return void mostrarAviso('Ingresá primero el monto en efectivo.')
     const nuevo = aplicarBilleteRapido(recibidoDe(tramoEfectivo) ?? 0, accion, totalEf)
     tramoEfectivo.recibido = nuevo === 0 ? '' : centavosAEntrada(nuevo)
     limpiarError()
   }
 
   // Lienzo K-Fiado: un fiado que pasa el límite muestra el campo del PIN apenas se elige (RN-21), sin apretar antes
-  // «Anotar». El paso sigue siendo «fiado»: ↑/↓ y Alt+N siguen cambiando de medio. En partes, el PIN se pide al cobrar.
+  // «Anotar». El paso sigue siendo «fiado»: ↑/↓ y Alt+N siguen cambiando de medio. Con un pago por Mercado Pago pendiente, el PIN se pide al cobrar el resto.
+  const sinPin = $derived(pinDirecto(operador.operador))
   const pidePinDirecto = $derived(
-    paso === 'fiado' && !enMixto && tramoFiado !== null && fiadoEnabled && cliente !== null &&
+    !sinPin && paso === 'fiado' && tramoIntegrado === null && tramoFiado !== null && fiadoEnabled && cliente !== null &&
       superaLimiteFiado({ saldoCentavos: cliente.saldoCentavos, limiteCentavos: cliente.limiteCentavos }, montoOCero(tramoFiado)),
   )
   const pidePin = $derived(paso === 'pin' || pidePinDirecto)
   $effect(() => {
     if (!pidePinDirecto) return
     // Después de los focos que acompañan al cambio de medio.
-    const t = setTimeout(() => campoPin?.focus(), 0)
+    const t = setTimeout(() => {
+      // Mientras se escribe el monto del fiado, el foco no salta.
+      if ((document.activeElement as HTMLElement | null)?.dataset.campo !== 'monto') campoPin?.focus()
+    }, 0)
     return () => clearTimeout(t)
   })
 
@@ -734,6 +799,24 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     }
   }
 
+  /** Arma los pagos a mano; con el primer error lo muestra y da null. */
+  function armarTramos(pagos: readonly TramoEd[]): TramoCobroInput[] | null {
+    const lista: TramoCobroInput[] = []
+    for (const t of pagos) {
+      const monto = montoDe(t)
+      // Lo recibido vacío es que pagó justo (propuesta 0141); lo escrito que no alcanza o no se entiende sigue avisando.
+      const justo = t.medio === 'EFECTIVO' && t.recibido.trim() === '' && monto !== null && monto > 0
+      const armado = armarTramo(justo ? { ...t, recibido: centavosAEntrada(monto) } : t, monto, controlarLotes)
+      if (!armado.ok) {
+        mostrarTramo(t.id) // el tramo con el error se ve (sin mover el foco si el error no lo pide)
+        fallar(armado.error)
+        return null
+      }
+      lista.push(armado.tramo)
+    }
+    return lista
+  }
+
   /** Pide por Mercado Pago el tramo integrado; los demás se cobran después (uno por vez). */
   async function pedirIntegrado(t: TramoEd, forzarImprimir: boolean): Promise<void> {
     const v = validarIntegrado(t, tramos, aCobrarCentavos)
@@ -743,7 +826,10 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       fallar(v.error)
       return
     }
+    // Lo demás se revisa antes de pedir el pago: cuando entre, el cobro sigue solo.
+    if (armarTramos(tramos.filter((x) => x.id !== t.id && !esIntegrado(x))) === null) return
     limpiarError()
+    guardar(t.id, forzarImprimir ? true : imprimirElegido)
     const pedido: PedidoQR = { cuentaCobroId: v.cuentaCobroId, montoCentavos: v.montoCentavos, imprimir: forzarImprimir ? true : imprimirElegido, ...camposFiscales() }
     let mensaje: string | null | undefined
     if (t.medio === 'QR') mensaje = await onPedirQR?.(pedido)
@@ -754,6 +840,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   export async function confirmar(forzarImprimir = false, aMano = false): Promise<void> {
     if (enviando) return
+    porSeguir = false
     if (paso === 'selector') {
       mostrarAviso('Elegí un medio de pago (1 Efectivo, 2 Transf., 3 QR, 4 Tarjeta o 5 Fiado).')
       return
@@ -803,27 +890,23 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       }
     }
 
-    if (!aMano && indiceIntegrado !== -1) {
-      await pedirIntegrado(tramos[indiceIntegrado], forzarImprimir)
+    if (difCentavos !== 0 || faltaEfectivoCentavos !== null) return mostrarAviso(textoDiferencia)
+    if (sinCliente) return mostrarAviso(textoFiadoSinCliente(teclas.asignarCliente ?? 'W'))
+
+    if (!aMano && tramoIntegrado !== null) {
+      await pedirIntegrado(tramoIntegrado, forzarImprimir)
       return
     }
 
-    const lista: TramoCobroInput[] = []
-    for (const t of tramos) {
-      const armado = armarTramo(t, montoDe(t))
-      if (!armado.ok) {
-        mostrarTramo(t.id) // el tramo con el error se ve (sin mover el foco si el error no lo pide)
-        fallar(armado.error)
-        return
-      }
-      lista.push(armado.tramo)
-    }
+    const lista = armarTramos(tramos)
+    if (lista === null) return
 
     const validacion = validarCobro({
       totalFinalCentavos,
       pagosParciales,
       cliente: cliente ? { saldoCentavos: cliente.saldoCentavos, limiteCentavos: cliente.limiteCentavos } : null,
       fiadoEnabled,
+      controlarLotes,
       cuentas,
       tramos: lista,
     })
@@ -841,10 +924,11 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       return
     }
 
-    if (validacion.superaLimiteFiado) {
+    if (validacion.superaLimiteFiado && !sinPin) {
       tramosPendientes = lista
       imprimirPendiente = imprimirFinal
       textoPin = ''
+      if (tramoFiado !== null) mostrarTramo(tramoFiado.id)
       cambiarPaso('pin')
       void tick().then(() => campoPin?.focus())
       return
@@ -853,139 +937,69 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     await enviarCobro(lista, imprimirFinal)
   }
 
-  // En el PIN de un solo medio los demás se pueden tocar (lámina K-Fiado): es salir del PIN y elegir.
-  const itemsMedios = $derived(listaMedios({ paso: paso === 'pin' && tramos.length === 1 ? 'fiado' : paso, medios: tramos.map((t) => t.medio), visible: tramoVisible?.medio ?? null, enviando, fiadoEnabled, cliente, teclas: teclas.medios,
+  // En el PIN los demás medios se pueden tocar (lámina K-Fiado): es salir del PIN y elegir.
+  const itemsMedios = $derived(listaMedios({ paso: paso === 'pin' ? 'fiado' : paso, medio: tramoVisible?.medio ?? null, enviando, fiadoEnabled, cliente, teclas: teclas.medios,
     cuentas: { TRANSFERENCIA: cuentasTransferencia.length, QR: cuentasQr.length, TARJETA: cuentasTarjeta.length } }))
   const ELEGIR = { EFECTIVO: elegirEfectivo, TRANSFERENCIA: elegirTransferencia, QR: elegirQr, TARJETA: elegirTarjeta, FIADO: elegirFiado }
 
-  // Tocar un medio de la lista: en el selector se elige; en el detalle es «Cambiar medio» + elegir (RF-06).
   function tocarMedio(m: MedioPago): void {
     if (m === 'EFECTIVO') verEfectivo = true
-    if (paso === 'pin' && tramos.length === 1) {
+    if (paso === 'pin') {
       if (m === 'FIADO' || enviando) return
       volverDePin()
     }
-    if (enMixto && tramoVisible !== null && !tramos.some((t) => t.medio === m)) return cambiarMedioParte(m)
-    if (verEnMixto(m)) return
-    if (accionAlTocarMedio(paso) === 'cambiar' && itemsMedios.find((i) => i.medio === m)?.elegido) return
-    ELEGIR[m]()
+    elegir(m)
   }
 
   /** ↑/↓ cambian de medio (T-DIS-05, decisión 13): el vecino habilitado, sin dar la vuelta. */
   export function moverMedio(delta: -1 | 1): void {
     if (!medioCambiable()) return
-    if (enMixto) {
-      const id = tramoVecino(tramos, tramoVisible?.id ?? null, delta)
-      if (id !== null) mostrarTramo(id, true)
-      return
-    }
     const i = itemsMedios.findIndex((x) => x.elegido)
     for (let j = i + delta; j >= 0 && j < itemsMedios.length; j += delta) {
-      if (itemsMedios[j].deshabilitado && !itemsMedios[j].elegido) continue
-      ELEGIR[itemsMedios[j].medio]()
+      if (itemsMedios[j].deshabilitado) continue
+      elegir(itemsMedios[j].medio)
       return
     }
   }
 
-  /** Hay un medio elegido y no se está cobrando: ↑/↓ y Alt+N cambian de medio (en mixto, de tramo a la vista). */
+  /** Hay un medio elegido y no se está cobrando: ↑/↓ y Alt+N cambian de medio. */
   export function medioCambiable(): boolean {
     return !enviando && vista === null && paso !== 'selector' && paso !== 'pin' && tramos.length >= 1
   }
 
-  // Tarjeta del total y las partes (cobro en partes o con pagos ya aprobados).
-  const enPartes = $derived(enMixto || pagosParciales.some((p) => p.pasadoManual !== true))
-  const reparto = $derived(
-    totalCobro({
-      parciales: pagosParciales,
-      tramos: tramos.map((t) => ({ id: t.id, medio: t.medio, montoCentavos: montoDe(t), integrado: esIntegrado(t) })),
-      visibleId: tramoVisible?.id ?? null,
-      aCobrarCentavos,
-      recibidoEfectivoCentavos: null,
-    }),
-  )
   const aprobados = $derived(pagosParciales.filter((p) => p.pasadoManual !== true))
-  const resumenPartes = $derived(
-    reparto.partes.map((p, i) => ({ etiqueta: p.etiqueta, monto: formatearPantalla(p.montoCentavos), estado: p.estado, cobrada: i < aprobados.length })),
-  )
-  const faltaPartesCentavos = $derived(reparto.estado?.tipo === 'falta' ? reparto.estado.montoCentavos : 0)
   const cobradoCentavos = $derived(aprobados.reduce((s, p) => s + p.montoCentavos, 0))
-  const filas = $derived(
-    filasPartes(
-      aprobados,
-      tramos.map((t) => ({ id: t.id, medio: t.medio, montoCentavos: montoDe(t), integrado: esIntegrado(t) })),
-      tramoVisible?.id ?? null,
-    ),
-  )
-  const numeroParte = $derived(aprobados.length + tramos.findIndex((t) => t.id === tramoVisible?.id) + 1)
-  const completaLoQueFalta = $derived(
-    tramoVisible !== null && enMixto && faltaPartesCentavos === 0 && tramos.indexOf(tramoVisible) > 0,
-  )
+  // El renglón de pagos: lo ya cobrado y lo anotado, sin el que está en el panel.
+  const anotados = $derived<PagoAnotado[]>([
+    ...aprobados.map((p, i) => ({ clave: `p${i}`, medio: p.medio, etiqueta: etiquetaMedio(p.medio), monto: formatearPantalla(p.montoCentavos), tramoId: null })),
+    ...tramos
+      .filter((t) => t.id !== tramoVisible?.id)
+      .map((t) => ({ clave: `t${t.id}`, medio: t.medio, etiqueta: etiquetaMedio(t.medio), monto: formatearPantalla(montoOCero(t)), tramoId: t.id })),
+  ])
 
-  const DESPUES: Record<MedioPago, string> = { EFECTIVO: 'del efectivo', TRANSFERENCIA: 'de la transferencia', QR: 'del QR', TARJETA: 'de la tarjeta', FIADO: 'del fiado' }
-  const despuesDe = $derived(tramos.length + aprobados.length === 2 ? DESPUES[aprobados[0]?.medio ?? tramos[0].medio] : 'de las otras partes')
-
-  function ponerLoQueFalta(): void {
-    if (tramoVisible === null) return
-    tramoVisible.monto = centavosAEntrada((montoDe(tramoVisible) ?? 0) + faltaPartesCentavos)
-    limpiarError()
-  }
-
-  // Un solo medio en efectivo y el recibido no alcanza: «Falta $X» y el resto con otro medio.
+  // Lo recibido en efectivo no alcanza: «Faltan $X» y el resto con otro medio.
   const faltaEfectivoCentavos = $derived.by(() => {
-    if (paso === 'pin' || tramos.length !== 1 || tramos[0].medio !== 'EFECTIVO') return null
-    const rec = recibidoDe(tramos[0])
-    return rec !== null && rec > 0 && rec < aCobrarCentavos ? aCobrarCentavos - rec : null
+    if (paso === 'pin' || tramoVisible?.medio !== 'EFECTIVO') return null
+    const rec = recibidoDe(tramoVisible)
+    return rec !== null && rec > 0 && rec < faltaCobrarCentavos ? faltaCobrarCentavos - rec : null
   })
-  const mediosResto = $derived(mediosDisponiblesParaSumar.filter((m) => m !== 'EFECTIVO' && (m !== 'FIADO' || errorFiado() === null)))
-
-  /** «Pagar el resto con otro medio»: el recibido queda como la parte en efectivo y la parte 2 cubre lo que falta. */
-  function pagarResto(): void {
-    const t = tramos.length === 1 && tramos[0].medio === 'EFECTIVO' ? tramos[0] : null
-    const rec = t === null ? null : recibidoDe(t)
-    const m = mediosResto[0]
-    if (t === null || rec === null || rec <= 0 || rec >= aCobrarCentavos || m === undefined) return
-    sumarMedio(m)
-    if (tramos.length !== 2) return
-    t.monto = centavosAEntrada(rec)
-    tramos[1].monto = centavosAEntrada(aCobrarCentavos - rec)
-  }
-
-  const puedeSerMedio = (m: MedioPago): boolean => {
-    const otros = tramos.filter((t) => t.id !== tramoVisible?.id)
-    if (!puedeSumarMedio(m, otros, pagosParciales)) return false
-    if (m === 'TRANSFERENCIA' || m === 'QR' || m === 'TARJETA') return cuentasDe(m).length > 0
-    return m !== 'FIADO' || errorFiado() === null
-  }
-
-  /** En partes, tocar un medio sin parte cambia el de la parte que se ve (conserva su monto). */
-  function cambiarMedioParte(m: MedioPago): void {
-    const anterior = tramoVisible
-    if (enviando || paso === 'pin' || anterior === null) return
-    const sinFiado = m === 'FIADO' ? errorFiado() : null
-    if (sinFiado !== null) return void mostrarAviso(sinFiado)
-    if (!puedeSerMedio(m)) return void audio.error()
-    const nuevo = nuevoTramo(m, m === 'EFECTIVO' || m === 'FIADO' ? null : cuentaInicial(m))
-    nuevo.monto = anterior.monto
-    tramos = tramos.map((t) => (t.id === anterior.id ? nuevo : t))
-    limpiarError()
-    mostrarTramo(nuevo.id, true)
-  }
-
-  const itemsBanda = $derived(
-    enMixto ? itemsMedios.map((i) => ({ ...i, deshabilitado: enviando || paso === 'pin' || (!i.conTramo && !puedeSerMedio(i.medio) && !(i.medio === 'FIADO' && fiadoEnabled && cliente === null)) })) : itemsMedios,
+  const difCentavos = $derived(diferenciaReparto(tramos, aCobrarCentavos))
+  const faltaCentavos = $derived(faltaEfectivoCentavos ?? Math.max(0, difCentavos))
+  const textoDiferencia = $derived(
+    faltaCentavos > 0
+      ? `Faltan ${formatearPantalla(faltaCentavos)}: tocá otro medio para el resto.`
+      : `Sobran ${formatearPantalla(-difCentavos)}: bajá el monto.`,
   )
+  const noSuma = $derived(paso !== 'selector' && (difCentavos !== 0 || faltaEfectivoCentavos !== null))
 
   const qrSinInternet = $derived(!internet.enLinea && qrIntegrado && manualQR === null && cuentasQr.length > 0 && cuentasQr.every((c) => usaQRIntegrado(qrIntegrado, c)))
 
   const banda = $derived(
     bandaCobro({
-      medio: tramoVisible?.medio ?? null,
-      enPartes,
-      numeroParte,
-      montoParteCentavos: tramoVisible === null ? null : montoDe(tramoVisible),
-      recargoParteCentavos: tramoVisible === null ? 0 : (recargoDe(tramoVisible) ?? 0),
-      aCobrarCentavos,
-      recargoTotalCentavos: recargoTotalPreview ?? 0,
+      conPagos: anotados.length > 0,
+      faltaCentavos: faltaCobrarCentavos,
+      // El recargo se suma al importe grande solo si la tarjeta que se ve cubre todo lo que falta.
+      recargoCentavos: tramoVisible?.medio === 'TARJETA' && difCentavos === 0 ? (recargoDe(tramoVisible) ?? 0) : 0,
       totalFinalCentavos,
       articulos,
     }),
@@ -1005,7 +1019,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       montoCentavos: montoDe(t),
       recargoCentavos: recargoDe(t) ?? 0,
       razonSocial: cuitsFacturables.find((c) => c.cuit === cuit)?.razonSocial,
-      hayEfectivo: tramos.some((x) => x.medio === 'EFECTIVO') || aprobados.some((p) => p.medio === 'EFECTIVO'),
     })
   })
   const pedirFactura = $derived(
@@ -1019,12 +1032,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     t.medio === 'TARJETA' && esIntegrado(t) ? rotuloCuentaTarjeta(cuentasTarjeta, { qrIntegrado, pointIntegrado, manualPoint: manualPoint !== null }) : 'Cuenta que cobra'
   const detalleDe = (c: CuentaCobro, t: TramoEd): string =>
     detalleCuenta(c, t.medio === 'TARJETA' && esIntegrado(t), cuitsFacturables.find((f) => f.cuit === c.cuit)?.razonSocial)
-  // En partes va solo el negocio que factura, y en la tarjeta a mano solo el nombre (láminas K-Mixto, K-Tarjeta-a-mano).
-  const detalleVisible = (c: CuentaCobro, t: TramoEd): string => {
-    if (t.medio === 'TARJETA' && !esIntegrado(t)) return ''
-    if (!enPartes && !(t.medio === 'TARJETA' && esIntegrado(t))) return detalleDe(c, t)
-    return detalleCuenta({ ...c, alias: null, cvu: null }, false, cuitsFacturables.find((f) => f.cuit === c.cuit)?.razonSocial)
-  }
+  // En la tarjeta a mano va solo el nombre (lámina K-Tarjeta-a-mano).
+  const detalleVisible = (c: CuentaCobro, t: TramoEd): string => (t.medio === 'TARJETA' && !esIntegrado(t) ? '' : detalleDe(c, t))
   const esSugerida = (id: number): boolean => aptitud !== null && aptitud.cuitSugerido !== null && aptitud.cuentas.find((a) => a.id === id)?.cuit === aptitud.cuitSugerido
   const nombresRubros = (faltantes: readonly number[]): string => faltantes.map((id) => aptitud?.rubros.find((r) => r.id === id)?.nombre ?? `rubro ${id}`).join(' ni ')
 
@@ -1152,17 +1161,15 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     return () => clearInterval(t)
   })
 
-  const faltanPartes = $derived(enPartes && faltaPartesCentavos > 0)
   const identificable = $derived(
-    !faltanPartes && ((aptitud !== null && aptitud.receptorFijado === null && hayComprobante) || receptorForzado),
+    !noSuma && ((aptitud !== null && aptitud.receptorFijado === null && hayComprobante) || receptorForzado),
   )
-  // Ni en partes ni con el Point (ahí está «A mano» arriba) la lámina dibuja «cargar a mano»: aparece cuando hace
-  // falta, sin internet o tras un error.
+  // Con el Point (ahí está «A mano» arriba) la lámina no dibuja «cargar a mano»: aparece cuando hace falta, sin internet
+  // o tras un error. Con otro pago de Mercado Pago anotado tampoco: cargaría a mano los dos.
   const conPoint = $derived(tramoVisible?.medio === 'TARJETA' && esIntegrado(tramoVisible))
-  const mostrarAMano = $derived(hayAMano && ((!enPartes && !conPoint) || !internet.enLinea || errorVisible !== null))
-  const puedeUnaParte = $derived(
-    !enPartes && paso !== 'selector' && paso !== 'pin' && tramoVisible !== null && tramoVisible.medio !== 'EFECTIVO' &&
-      tramoVisible.medio !== 'FIADO' && !(tramoVisible.medio === 'QR' && !esIntegrado(tramoVisible)),
+  const integrados = $derived(vistaTramos.filter((v) => v.integrado).length)
+  const mostrarAMano = $derived(
+    integrados > 0 && !noSuma && ((integrados === 1 && tramoVisible === tramoIntegrado && !conPoint) || !internet.enLinea || errorVisible !== null),
   )
 
   // Negocio que factura el efectivo o el fiado (RN-16): mismo paso que la cuenta (nota de la lámina K-Negocio).
@@ -1189,7 +1196,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   type Vista = 'registrando' | 'rubro' | 'cuenta' | 'receptor' | 'negocio' | 'devolucion' | null
   const vista = $derived<Vista>(lento ? 'registrando' : subvista === 'devolucion' ? 'devolucion' : tramoRubro !== null ? 'rubro' : subvista)
   const resumenSinInternet = $derived(
-    !internet.enLinea && !verEfectivo && !enPartes && paso === 'efectivo' && tramoVisible !== null && tramoVisible.recibido === '',
+    !internet.enLinea && !verEfectivo && anotados.length === 0 && paso === 'efectivo' && tramoVisible !== null && tramoVisible.recibido === '',
   )
   // C3: el paso del rubro toma el foco en su botón apenas aparece, así Enter lo acciona.
   $effect(() => {
@@ -1208,16 +1215,21 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   })
 
   const etiquetaPie = $derived.by(() => {
-    if (medioIntegrado === 'TARJETA') return 'Cobrar con el Point'
-    if (medioIntegrado === 'TRANSFERENCIA') return 'Esperar transferencia'
-    if (medioIntegrado === 'QR') return 'Cobrar con QR'
+    if (paso === 'selector' && anotados.length > 0) return `Falta ${formatearPantalla(faltaCobrarCentavos)}`
+    if (noSuma) return faltaCentavos > 0 ? `Falta ${formatearPantalla(faltaCentavos)}` : `Sobran ${formatearPantalla(-difCentavos)}`
+    if (sinCliente) return 'Falta el cliente'
+    if (tramoIntegrado !== null) {
+      // Con otros pagos en la venta, el botón dice cuánto se pide por Mercado Pago.
+      const cuanto = anotados.length === 0 ? '' : ` ${formatearPantalla(montoOCero(tramoIntegrado) + (tramoIntegrado.medio === 'TARJETA' ? (recargoDe(tramoIntegrado) ?? 0) : 0))}`
+      if (tramoIntegrado.medio === 'TARJETA') return `Cobrar${cuanto} con el Point`
+      return tramoIntegrado.medio === 'QR' ? `Cobrar${cuanto} con QR` : 'Esperar transferencia'
+    }
     if (tramos.length === 1 && tramos[0].medio === 'FIADO') return 'Anotar en su cuenta'
     return 'Cobrar'
   })
 
   const sufijo = $derived.by(() => {
-    if (vista !== null && tramoVisible !== null) return `${etiquetaMedio(tramoVisible.medio)} · ${banda.importe}`
-    if (enPartes) return `Pago en ${aprobados.length + tramos.length} partes`
+    if (vista !== null && tramoVisible !== null) return `${etiquetaMedio(tramoVisible.medio)} · ${formatearPantalla(montoOCero(tramoVisible) + (tramoVisible.medio === 'TARJETA' ? (recargoDe(tramoVisible) ?? 0) : 0))}`
     return internet.enLinea ? '' : 'Sin internet'
   })
 
@@ -1226,12 +1238,10 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   const avisoPie = $derived.by(() => {
     if (cuponRepetido) return 'Corregí el cupón'
     if (pidePin) return textoPin.trim() === '' ? 'Falta el PIN del Dueño' : null
-    return faltaEfectivoCentavos === null ? null : `Falta ${formatearPantalla(faltaEfectivoCentavos)}`
+    return null
   })
-  // Todas las partes con monto y no alcanzan (lámina K-Mixto-falta). Con una vacía, el botón sigue para decir cuál.
-  const partesCortas = $derived(enPartes && faltaPartesCentavos > 0 && tramos.every((t) => (montoDe(t) ?? 0) > 0))
   const bloqueado = $derived(
-    faltaAlgoFiscal || cuponRepetido || paso === 'selector' || faltaEfectivoCentavos !== null || partesCortas ||
+    faltaAlgoFiscal || cuponRepetido || paso === 'selector' || noSuma || sinCliente ||
       (pidePin && textoPin.trim() === ''),
   )
 
@@ -1248,7 +1258,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     if (enviando) return
     textoPin = ''
     limpiarError()
-    cambiarPaso(pasoDeMedio(tramos[0]?.medio ?? 'EFECTIVO'))
+    cambiarPaso(pasoDeMedio(tramoVisible?.medio ?? 'EFECTIVO'))
     enfocarPrincipal()
   }
 
@@ -1281,9 +1291,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     totalConRecargo={hayTarjeta && recargoTotalPreview !== null && recargoTotalPreview > 0 ? formatearPantalla(totalACobrarPreview) : null}
     {bloqueado}
     aviso={avisoPie}
-    avisoTestid={faltaEfectivoCentavos === null ? 'cobro-falta-pin' : 'cobro-pie-falta'}
+    avisoTestid="cobro-falta-pin"
     volver={paso === 'pin' && enMixto ? 'Volver' : 'Volver al ticket'}
-    apilado={enPartes}
     avisoError={cuponRepetido}
     devolver={cobradoCentavos > 0 ? `Devolver los ${formatearPantalla(cobradoCentavos)} y salir` : null}
     onDevolver={devolverPartes}
@@ -1337,7 +1346,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 {/snippet}
 
 {#snippet medios()}
-  <MediosCobro items={itemsBanda} {qrSinInternet} onTocar={tocarMedio} />
+  <MediosCobro items={itemsMedios} {qrSinInternet} onTocar={tocarMedio} />
 {/snippet}
 
 {#snippet franja()}
@@ -1348,110 +1357,112 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     ticket={banda.ticket}
     recargo={banda.recargo}
     totalTicket={banda.totalTicket}
-    importeDigital={banda.digital}
+    conPagos={anotados.length > 0}
   />
 {/snippet}
 
-{#snippet montoParte(t: TramoEd)}
-  {#if enMixto}
-    <div class="flex items-start gap-3">
-      <Campo
-        id="cobro-monto-{t.medio.toLowerCase()}-{t.id}"
-        rotulo="Monto de esta parte"
-        aria-label="Monto de esta parte · {etiquetaMedio(t.medio)}"
-        unidad="$"
-        class="w-47.5 shrink-0"
-        data-campo="monto"
-        inputmode="decimal"
-        value={formatearEntrada(t.monto).replace('$', '')}
-        onkeydown={(ev) => alTeclearMonto(t, ev)}
-        oninput={(ev) => alEditarMontoMedio(t, ev)}
-      />
-      {#if t.id === tramoVisible?.id && faltaPartesCentavos > 0}
-        <Boton class="mt-4.75" tamano="encabezado" sinFoco disabled={enviando} data-testid="poner-lo-que-falta" onclick={ponerLoQueFalta}>
-          Poner lo que falta: {formatearPantalla((montoDe(t) ?? 0) + faltaPartesCentavos)}
-        </Boton>
-      {:else if t.id === tramoVisible?.id && completaLoQueFalta}
-        <span class="mt-4.75 self-center text-control text-tinta-suave">Es lo que falta después {despuesDe}.</span>
-      {/if}
-    </div>
-    <AvisoPuntoDecimal marca={marcaDe(t, 'monto')} entrada={t.monto} />
-  {/if}
+{#snippet montoYCuenta(t: TramoEd)}
+  <div class="flex items-start gap-3">
+    <Campo
+      id="cobro-monto-{t.medio.toLowerCase()}-{t.id}"
+      rotulo="Monto"
+      aria-label="Monto · {etiquetaMedio(t.medio)}"
+      unidad="$"
+      class="w-42.5 shrink-0 [&>span:last-of-type]:h-11.5"
+      data-campo="monto"
+      inputmode="decimal"
+      disabled={enviando || paso === 'pin'}
+      value={montoALaVista(t)}
+      onkeydown={(ev) => alTeclearMonto(t, ev)}
+      oninput={(ev) => alEditarMontoMedio(t, ev)}
+      onfocus={(ev) => ev.currentTarget.select()}
+      onblur={() => (montoBorrado = null)}
+    />
+    {#if difCentavos > 0 && montoOCero(t) > 0}
+      <Boton tamano="encabezado" class="mt-5 h-11.5!" sinFoco disabled={enviando || paso === 'pin'} data-testid="cobro-agregar" onclick={agregarPago}>Agregar</Boton>
+    {/if}
+    {#if t.medio !== 'FIADO'}<div class="min-w-0 flex-1">{@render cuentaTramo(t)}</div>{/if}
+  </div>
+  <AvisoPuntoDecimal marca={marcaDe(t, 'monto')} entrada={t.monto} />
 {/snippet}
 
 {#snippet paneles()}
-  {#if paso !== 'selector'}
-    <div class="flex flex-col gap-3" data-testid="tramos-cobro">
-      {#each tramos as t (t.id)}
-        {@const medio = t.medio}
-        <div class="flex flex-col gap-3" hidden={t.id !== tramoVisible?.id} data-testid="tramo-cobro" data-tramo={t.id}>
-          {#if medio !== 'TARJETA'}{@render montoParte(t)}{/if}
-
-          {#if medio === 'EFECTIVO'}
-            <PanelEfectivo
-              tramoId={t.id}
-              recibido={t.recibido}
-              marcaPunto={marcaDe(t, 'recibido')}
-              {enviando}
-              vuelto={vueltoTextoDe(t)}
-              {teclas}
-              onRecibidoInput={(ev) => alEditarRecibido(t, ev)}
-              onRecibidoKeydown={(ev) => alTeclearRecibido(t, ev)}
-              onBillete={aplicarBillete}
-              falta={faltaEfectivoCentavos === null ? null : formatearPantalla(faltaEfectivoCentavos)}
-              puedeResto={mediosResto.length > 0}
-              onResto={pagarResto}
-            />
-          {:else if medio === 'TRANSFERENCIA'}
-            <PanelTransferencia cuentaElegida={enPartes ? null : cuentaDe(t)} manual={manualTransferencia}>
-              {#snippet cuenta()}{@render cuentaTramo(t)}{/snippet}
-            </PanelTransferencia>
-          {:else if medio === 'QR'}
-            <PanelQR integrada={esIntegrado(t)} manual={manualQR}>
-              {#snippet cuenta()}{@render cuentaTramo(t)}{/snippet}
-            </PanelQR>
-          {:else if medio === 'TARJETA'}
-            {@const recargoT = recargoDe(t)}
-            {@const elegida = cuentaDe(t)}
-            <PanelTarjeta
-              tramoId={t.id}
-              integrada={esIntegrado(t)}
-              {enviando}
-              manual={manualPoint}
-              valores={t}
-              {recargos}
-              enPartes={enPartes}
-              unaSola={cuentasTarjeta.length === 1}
-              recargoTexto={recargoT === null ? '—' : formatearPantalla(recargoT)}
-              totalTexto={recargoT === null || montoDe(t) === null ? '—' : formatearPantalla((montoDe(t) ?? 0) + recargoT)}
-              hayPoint={manualPoint === null && elegida !== null && usaPointIntegrado(qrIntegrado, pointIntegrado, elegida)}
-              admiteAMano={elegida?.admiteTarjetaManual !== false}
-              errorCupon={cuponRepetido ? errorExterno : null}
-              onModo={(aMano) => {
-                t.forzarManual = aMano
-                limpiarError()
-                enfocar(`[data-tramo="${t.id}"] [data-campo="${aMano ? 'marca' : 'cuotas'}"]`)
-              }}
-              onCampo={(campo, ev) => alEditarCampoTexto(t, campo, ev)}
-            >
-              {#snippet cuenta()}{@render cuentaTramo(t)}{/snippet}
-              {#snippet monto()}{@render montoParte(t)}{/snippet}
-            </PanelTarjeta>
-          {:else}
-            <PanelFiado
-              {cliente}
-              montoCentavos={montoDe(t)}
-              {enMixto}
-              {enviando}
-              {debeDesde}
-              pin={pidePin ? { texto: textoPin, onInput: alEditarPin } : null}
-              onCambiarCliente={paso === 'pin' ? volverDePin : undefined}
-              bind:campoPin
-            />
-          {/if}
-        </div>
-      {/each}
-    </div>
+  {#if paso !== 'selector' && tramoVisible !== null}
+    {#key tramoVisible.id}
+      {@const t = tramoVisible}
+      {@const medio = t.medio}
+      <div class="flex flex-col gap-3" data-testid="tramo-cobro" data-tramo={t.id}>
+        {#if medio === 'EFECTIVO'}
+          <PanelEfectivo
+            tramoId={t.id}
+            recibido={t.recibido}
+            marcaPunto={marcaDe(t, 'recibido')}
+            {enviando}
+            vuelto={vueltoTextoDe(t)}
+            {teclas}
+            onRecibidoInput={(ev) => alEditarRecibido(t, ev)}
+            onRecibidoKeydown={(ev) => alTeclearRecibido(t, ev)}
+            onBillete={aplicarBillete}
+            falta={faltaEfectivoCentavos === null ? null : formatearPantalla(faltaEfectivoCentavos)}
+            onAgregar={agregarPago}
+          />
+        {:else if medio === 'TRANSFERENCIA'}
+          <PanelTransferencia cuentaElegida={cuentaDe(t)} manual={manualTransferencia}>
+            {#snippet cuenta()}{@render montoYCuenta(t)}{/snippet}
+          </PanelTransferencia>
+        {:else if medio === 'QR'}
+          <PanelQR integrada={esIntegrado(t)} manual={manualQR}>
+            {#snippet cuenta()}{@render montoYCuenta(t)}{/snippet}
+          </PanelQR>
+        {:else if medio === 'TARJETA'}
+          {@const recargoT = recargoDe(t)}
+          {@const elegida = cuentaDe(t)}
+          <PanelTarjeta
+            tramoId={t.id}
+            integrada={esIntegrado(t)}
+            {enviando}
+            manual={manualPoint}
+            valores={t}
+            {recargos}
+            recargoTexto={recargoT === null ? '—' : formatearPantalla(recargoT)}
+            totalTexto={recargoT === null || montoDe(t) === null ? '—' : formatearPantalla((montoDe(t) ?? 0) + recargoT)}
+            hayPoint={manualPoint === null && elegida !== null && usaPointIntegrado(qrIntegrado, pointIntegrado, elegida)}
+            admiteAMano={elegida?.admiteTarjetaManual !== false}
+            {controlarLotes}
+            errorCupon={cuponRepetido ? errorExterno : null}
+            onModo={(aMano) => {
+              t.forzarManual = aMano
+              limpiarError()
+              enfocar(`[data-tramo="${t.id}"] [data-campo="${aMano ? 'marca' : 'cuotas'}"]`)
+            }}
+            onCampo={(campo, ev) => alEditarCampoTexto(t, campo, ev)}
+          >
+            {#snippet cuenta()}{@render montoYCuenta(t)}{/snippet}
+          </PanelTarjeta>
+        {:else}
+          <PanelFiado
+            {cliente}
+            montoCentavos={montoDe(t)}
+            {enviando}
+            {debeDesde}
+            tecla={teclas.asignarCliente ?? 'W'}
+            {sinPin}
+            pin={pidePin ? { texto: textoPin, onInput: alEditarPin } : null}
+            onCambiarCliente={paso === 'pin' ? volverDePin : undefined}
+            bind:campoPin
+          >
+            {#snippet monto()}{@render montoYCuenta(t)}{/snippet}
+          </PanelFiado>
+        {/if}
+        {#if difCentavos !== 0 && medio !== 'EFECTIVO'}
+          <RecuadroImporte
+            etiqueta={difCentavos > 0 ? 'Falta' : 'Sobra: bajá el monto'}
+            importe={formatearPantalla(Math.abs(difCentavos))}
+            testid="cobro-falta"
+          />
+        {/if}
+      </div>
+    {/key}
   {/if}
 {/snippet}
 
@@ -1474,13 +1485,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     </div>
   {/if}
 
-  {#if paso !== 'selector' && factura !== null && (faltaEfectivoCentavos === null || facturar) && !faltanPartes}
+  {#if paso !== 'selector' && factura !== null && (!noSuma || (facturar && tramoVisible?.medio === 'EFECTIVO'))}
     <FacturaCobro estado={estadoFactura} titulo={factura.titulo} texto={factura.texto} pedir={pedirFactura} />
-  {/if}
-  {#if tarjetaAMano && !faltanPartes && paso !== 'selector'}
-    <p class="m-0 text-detalle text-tinta-suave [@media(max-height:900px)]:hidden">
-      Para cuando se cobra con un posnet que el sistema no maneja. Funciona sin internet. Lote y cupón no se pueden repetir.
-    </p>
   {/if}
 
   <CobroAvisosTope {avisosTope} />
@@ -1510,7 +1516,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     </p>
   {/if}
 
-  {#if identificable || mostrarAMano || puedeUnaParte}
+  {#if identificable || mostrarAMano}
     <div class="flex flex-wrap items-center gap-2">
       {#if identificable}
         <!-- En la tarjeta a mano la lámina no lo dibuja: queda como enlace chico. -->
@@ -1524,11 +1530,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         >
       {/if}
       <span class="flex-1"></span>
-      <!-- Ni el efectivo (su «resto con…»), ni el fiado, ni el QR a mano llevan «Pagar solo una parte». Las láminas
-           no lo dibujan: queda como enlace chico, el único camino para partir sin efectivo. -->
-      {#if puedeUnaParte}
-        <CobroSumar discreto chico={tarjetaAMano} medios={mediosDisponiblesParaSumar} {enviando} {fiadoEnabled} onSumar={sumarMedio} />
-      {/if}
       {#if mostrarAMano}
         <!-- Toma foco con Tab (Enter lo acciona, ver `confirmar`); con el mouse no lo roba (RN-15). -->
         <Boton
@@ -1548,21 +1549,9 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   {#if errorVisible && !(cuponRepetido && errorLocal === null && tramoVisible?.medio === 'TARJETA')}
     <!-- En los datos del cliente el error ya se ve bajo el número (lámina K-Receptor): el aviso queda solo para lectores de pantalla. -->
     <div class={vista === 'receptor' && errorVisible === 'Revisá el documento del cliente.' ? 'sr-only' : 'contents'}>
-      <Aviso tipo="atencion" rol="alert" testid="cobro-error" texto={errorVisible}>
-        {#snippet acciones()}
-          {#if ofreceElegirCliente}
-            <Boton tamano="chico" sinFoco disabled={enviando} onclick={() => elegirCliente?.()}>Elegir cliente</Boton>
-          {/if}
-        {/snippet}
-      </Aviso>
+      <Aviso tipo="atencion" rol="alert" testid="cobro-error" texto={errorVisible} />
     </div>
   {/if}
-{/snippet}
-
-{#snippet lector()}
-  <span class="flex min-w-0 items-center gap-1.5 truncate text-detalle text-menu-texto max-md:hidden">
-    <Icono nombre="codigo" tamano={15} />El lector espera hasta terminar el cobro
-  </span>
 {/snippet}
 
 <Ventana
@@ -1570,14 +1559,13 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   titulo="Cobrar el ticket"
   tituloSufijo={sufijo}
   cabeceraGrande
-  cabeceraExtra={vista === 'registrando' ? undefined : lector}
   onCerrar={onCancelar}
   cerrarDeshabilitado={enviando}
   testidCerrar="marco-cobro-cerrar"
-  tamano={vista === 'registrando' ? 'max-w-160' : vista !== null ? 'max-w-170' : enPartes ? 'h-152.5 max-w-280' : 'max-w-195 [&.con-teclas]:max-w-215'}
+  tamano={vista === 'registrando' ? 'max-w-160' : vista !== null ? 'max-w-170' : 'max-w-195 [&.con-teclas]:max-w-215'}
   claseDialogo="[&_header>kbd]:hidden! {vista === 'registrando' || (vista === null && cobradoCentavos > 0) ? '[&_[data-testid=marco-cobro-cerrar]]:invisible' : ''}"
-  claseCuerpo={enPartes && vista === null ? 'flex gap-3 overflow-hidden bg-fondo p-3' : 'flex flex-col gap-3 overflow-y-auto px-4 py-3.5'}
-  pie={vista !== null ? piePasos : enPartes ? undefined : pie}
+  claseCuerpo="flex flex-col gap-3 overflow-y-auto px-4 py-3.5 {vista === null ? 'min-h-101' : ''}"
+  pie={vista !== null ? piePasos : pie}
   alinearPie={vista !== null && vista !== 'registrando' ? 'fin' : 'libre'}
   clasePie="gap-3!"
   bind:dialogo={dialogoEl}
@@ -1601,13 +1589,9 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     />
   {:else if vista === 'cuenta' && tramoElegir !== null}
     <h3 class="m-0 text-pantalla font-extrabold">{rotuloDeCuenta(tramoElegir)}</h3>
-    <p class="m-0 text-control">Ya viene elegida la que conviene. Cambiala solo si el cliente pide pagar a otra cuenta.</p>
     <ElegirOpcion opciones={opcionesCuenta} elegido={cuentaPropuesta} onElegir={(id) => (cuentaPropuesta = id)} etiqueta={rotuloDeCuenta(tramoElegir)} />
   {:else if vista === 'negocio'}
     <h3 class="m-0 text-pantalla font-extrabold">Negocio que hace la factura</h3>
-    <p class="m-0 text-control">
-      {negocio ? 'Cambialo solo si la factura tiene que salir a nombre de otro negocio.' : 'Elegí a nombre de qué negocio sale la factura.'}
-    </p>
     <ElegirOpcion
       opciones={cuitsFacturables.map((c) => ({ id: c.cuit, testid: `cuit-factura-${c.cuit}`, nombre: c.razonSocial, detalle: `CUIT ${c.cuit}`, sugerida: aptitud?.cuitSugerido === c.cuit }))}
       elegido={negocioPropuesto}
@@ -1645,63 +1629,12 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         <b>{cuentaRubro?.nombre}</b> no puede facturar <b>{nombresRubros(faltantesRubro)}</b>, y el ticket lleva productos de esos rubros.
       </p>
       <ElegirOpcion opciones={opcionesRubro} elegido={rubroElegido} onElegir={(id) => (opcionRubro = id)} etiqueta="Qué hacer con el rubro" />
-      <p class="m-0 text-detalle text-tinta-suave">Aparece al elegir una cuenta que no factura algún rubro del ticket. No pide PIN.</p>
-    </div>
-  {:else if enPartes}
-    <PartesPago
-      filas={filas}
-      falta={faltaPartesCentavos > 0 ? formatearPantalla(faltaPartesCentavos) : null}
-      {enviando}
-      onVer={(id) => mostrarTramo(id, true)}
-    >
-      {#snippet sumar()}
-        {#if paso !== 'pin'}
-          <CobroSumar medios={mediosDisponiblesParaSumar} {enviando} {fiadoEnabled} onSumar={sumarMedio} texto="Agregar otro pago" ancho />
-        {/if}
-      {/snippet}
-    </PartesPago>
-    <div class="flex min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto rounded-bloque border border-linea bg-superficie px-4 py-3">
-      <div class="flex min-h-8 shrink-0 items-center gap-2.5">
-        <h3 class="m-0 text-panel font-extrabold whitespace-nowrap">Parte {numeroParte} · {tramoVisible ? etiquetaMedio(tramoVisible.medio) : ''}</h3>
-        <span class="flex-1"></span>
-        {#if enMixto && tramoVisible}
-          <Boton variante="peligro" tamano="chico" icono="cerrar" sinFoco class="h-8!" disabled={enviando} onclick={() => quitarTramo(tramoVisible.id)}>Quitar esta parte</Boton>
-        {/if}
-      </div>
-      {@render errores()}
-      {@render franja()}
-      {@render medios()}
-      {@render paneles()}
-      {#if faltaPartesCentavos > 0}
-        <Aviso tipo="atencion">
-          <b>Las partes suman {formatearPantalla(totalFinalCentavos - faltaPartesCentavos)}. Faltan {formatearPantalla(faltaPartesCentavos)}.</b>
-          <span class="text-tinta-suave">Subí esta parte o agregá otro pago.</span>
-        </Aviso>
-      {/if}
-      {#if cobradoCentavos > 0}
-        <Aviso tipo="info">
-          <b>Ya cobraste {formatearPantalla(cobradoCentavos)} con {aprobados.map((p) => etiquetaMedio(p.medio)).join(' y ')}.</b>
-          <span class="text-tinta-suave">Para salir del cobro primero hay que devolverlos.</span>
-        </Aviso>
-      {/if}
-      {@render bajoPaneles()}
-      {#if faltaPartesCentavos === 0 && cobradoCentavos === 0 && paso !== 'pin'}
-        <p class="m-0 mt-auto text-detalle text-tinta-suave">
-          Una parte en efectivo o fiado queda «Cargada» y se cobra al final, con el botón. Una parte por Mercado Pago o tarjeta pasa a «Cobrada» apenas
-          entra la plata.
-        </p>
-      {/if}
-    </div>
-    <div class="flex w-72.5 shrink-0 flex-col gap-2.5 overflow-y-auto max-xl:w-62.5">
-      <ResumenPartes
-        total={formatearPantalla(totalFinalCentavos)}
-        partes={resumenPartes}
-        estado={reparto.estado === null ? null : { tipo: reparto.estado.tipo, monto: formatearPantalla(reparto.estado.montoCentavos) }}
-      />
-      {@render pie()}
     </div>
   {:else}
     {@render franja()}
+    {#if anotados.length > 0}
+      <PagosAnotados pagos={anotados} enviando={enviando || paso === 'pin'} onVer={(id) => mostrarTramo(id, true)} onQuitar={quitarTramo} />
+    {/if}
     {@render medios()}
     {@render errores()}
     {#if devoluciones.length > 0}
@@ -1714,7 +1647,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       />
     {/if}
     {#if paso === 'selector'}
-      <p class="m-0 text-control">Elegí el medio de pago.</p>
+      <p class="m-0 text-control">{anotados.length > 0 ? `Elegí con qué paga los ${formatearPantalla(faltaCobrarCentavos)} que faltan.` : 'Elegí el medio de pago.'}</p>
     {:else}
       {#if !internet.enLinea}
         <SinInternet
@@ -1729,14 +1662,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         {@render paneles()}
         {@render bajoPaneles()}
       </div>
-      {#if tramoVisible?.medio === 'EFECTIVO' && faltaEfectivoCentavos === null && internet.enLinea}
-        <p class="m-0 text-detalle text-tinta-suave">Cada billete suma a lo recibido. Al cobrar se abre el cajón.</p>
-      {:else if faltaEfectivoCentavos !== null && mediosResto.length > 0}
-        <p class="m-0 text-detalle text-tinta-suave">
-          Al tocarlo se abre el pago en partes: el efectivo queda en {formatearPantalla(aCobrarCentavos - faltaEfectivoCentavos)} y aparece la parte 2 por lo
-          que falta, donde se elige el medio.
-        </p>
-      {/if}
     {/if}
   {/if}
 </Ventana>

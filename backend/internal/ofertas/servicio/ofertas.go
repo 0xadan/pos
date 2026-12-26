@@ -208,7 +208,8 @@ func (s *Servicio) autorizarPiso(ctx context.Context, o dominio.Oferta, ev domin
 		return nil, dominio.NuevoError(dominio.CodigoBajoPiso,
 			"La oferta queda por debajo del margen mínimo ("+porcentaje(o.MargenMinimoPB)+"). "+cola)
 	}
-	if strings.TrimSpace(string(f.PIN)) == "" {
+	v, sabe := s.pin.(interface{ DuenoVerificado(context.Context) bool })
+	if strings.TrimSpace(string(f.PIN)) == "" && !(sabe && v.DuenoVerificado(ctx)) {
 		return nil, dominio.NuevoError(dominio.CodigoPINRequerido, "Ingresá el PIN del Dueño para guardar la oferta bajo el margen mínimo.")
 	}
 	disp, ok := sesion.DispositivoDe(ctx)

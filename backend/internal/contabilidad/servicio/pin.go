@@ -30,7 +30,7 @@ func (s *Servicio) autorizarConPIN(ctx context.Context, accion, faltaPIN string,
 	if !ok {
 		return 0, ErrSinDispositivo
 	}
-	if strings.TrimSpace(string(pin)) == "" {
+	if strings.TrimSpace(string(pin)) == "" && !s.duenoVerificado(ctx) {
 		return 0, dominio.PINRequerido(faltaPIN)
 	}
 	if s.pin == nil {

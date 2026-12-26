@@ -387,7 +387,6 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   await expect(resumenX).toContainText('Ingresos')
   await expect(resumenX).toContainText('$10.000')
   // La lámina Z-Cierre-X dice que acá no se muestra: ni el importe esperado ni el bloque del arqueo.
-  await expect(x).toContainText('Acá no se muestra cuánto efectivo debería haber ni la diferencia')
   await expect(x).not.toContainText('$30.000')
   await expect(x.getByTestId('declaracion-esperado')).toHaveCount(0)
   await expect(x.getByTestId('declaracion-diferencia')).toHaveCount(0)

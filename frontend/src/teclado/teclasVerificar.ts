@@ -100,7 +100,7 @@ const MODAL: Def[] = [
   ['F5', 'F5', 'Billete rápido en el cobro (en el navegador: recargar)'],
   ['F7', 'F7', 'Billete rápido en el cobro (en el navegador: cursor de texto)'],
   ['F8', 'F8', 'Billete rápido en el cobro'],
-  ['J', 'j', 'Justo (efectivo exacto)'],
+  ['J', 'j', 'Agregar este pago y seguir con otro medio'],
 ]
 
 const PANEL: Def[] = [1, 2, 3, 4, 5].map((n): Def => [`Alt+${n}`, String(n), `Panel lateral, pestaña ${n}; en el cobro, medio de pago`])

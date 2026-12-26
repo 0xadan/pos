@@ -155,6 +155,7 @@ describe('clientesApi: endpoints, mapeo y centavos enteros', () => {
     expect(f.mock.calls[0][0]).toBe('/api/caja/features')
     expect(feat).toEqual({
       fiadoEnabled: true,
+      controlarLotes: true,
       impresionModo: 'preguntar',
       impresionDefault: 'no_imprimir',
     })
@@ -314,11 +315,13 @@ describe('clientesApi: obtenerFeatures con modos de impresión (RF-47)', () => {
 
     expect(await api.obtenerFeatures()).toEqual({
       fiadoEnabled: false,
+      controlarLotes: true,
       impresionModo: 'siempre',
       impresionDefault: 'imprimir',
     })
     expect(await api.obtenerFeatures()).toEqual({
       fiadoEnabled: true,
+      controlarLotes: true,
       impresionModo: 'nunca',
       impresionDefault: 'no_imprimir',
     })

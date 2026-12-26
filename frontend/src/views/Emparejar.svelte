@@ -104,7 +104,7 @@
     {#if crear}
       <p class="m-0 text-control text-tinta-suave">Es el PIN del Dueño: autoriza descuentos, devoluciones y cambios de configuración. No lo compartas con los cajeros.</p>
     {:else if !error}
-      <p class="m-0 text-control text-tinta-suave">Es la primera vez que esta pantalla se conecta con el sistema. Poné el PIN del Dueño para habilitarla.</p>
+      <p class="m-0 text-control text-tinta-suave">Poné el PIN del Dueño para habilitarla.</p>
     {/if}
     {#if error}<Aviso tipo="error" titulo={error.titulo} texto={error.texto} rol="alert" />{/if}
     <form class="flex flex-col gap-3.5" onsubmit={enviar} novalidate>

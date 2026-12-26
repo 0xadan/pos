@@ -1,13 +1,13 @@
 <script lang="ts">
-  // Efectivo (lienzo K-Efectivo, -falta): «Recibió» con la unidad en el campo, «Justo», «Borrar», los billetes y el
-  // vuelto; si no alcanza, cuánto falta y «Pagar el resto con otro medio». Botones sin foco (RN-15). Solo
+  // Efectivo (lienzo K-Efectivo, -falta): «Recibió» con la unidad en el campo, «Agregar», «Borrar», los billetes y el
+  // vuelto. Botones sin foco (RN-15). Solo
   // presentación: el vuelto y los handlers llegan de ModalCobro.
   import type { AccionBillete } from '../../lib/cobro'
   import { formatearEntrada } from '../../lib/montoEntrada'
   import AvisoPuntoDecimal from '../AvisoPuntoDecimal.svelte'
-  import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
+  import RecuadroImporte from './RecuadroImporte.svelte'
 
   interface Props {
     tramoId: number
@@ -20,12 +20,12 @@
     onRecibidoInput: (ev: Event) => void
     onRecibidoKeydown: (ev: KeyboardEvent) => void
     onBillete: (accion: AccionBillete) => void
-    /** Un solo medio y el recibido no alcanza: lo que falta; null si alcanza. */
+    /** Lo recibido no alcanza: lo que falta, en lugar del vuelto. */
     falta?: string | null
-    puedeResto?: boolean
-    onResto?: () => void
+    /** «Agregar»: deja anotado este pago para seguir con otro medio. */
+    onAgregar: () => void
   }
-  const { tramoId, recibido, marcaPunto = null, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onBillete, falta = null, puedeResto = false, onResto }: Props = $props()
+  const { tramoId, recibido, marcaPunto = null, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onBillete, falta = null, onAgregar }: Props = $props()
 
   const billetes = $derived([
     { accion: 'billete_1000', texto: '$1.000', tecla: teclas.billete1000 },
@@ -48,7 +48,7 @@
       onkeydown={onRecibidoKeydown}
       oninput={onRecibidoInput}
     />
-    <Boton tamano="encabezado" sinFoco disabled={enviando} atajo={teclas.justo} onclick={() => onBillete('justo')}>Justo</Boton>
+    <Boton tamano="encabezado" sinFoco disabled={enviando || falta === null} atajo={teclas.justo} data-testid="cobro-agregar" onclick={onAgregar}>Agregar</Boton>
     <Boton variante="fantasma" tamano="encabezado" sinFoco disabled={enviando} atajo="Retroceso" onclick={() => onBillete('retroceso')}>Borrar</Boton>
     <div class="billetes min-w-70 flex-1">
       <div class="mb-1 text-minimo font-semibold text-tinta-suave">Sumar billetes</div>
@@ -63,24 +63,9 @@
   <AvisoPuntoDecimal marca={marcaPunto} entrada={recibido} />
 
   {#if falta !== null}
-    <div data-testid="cobro-falta-efectivo">
-      <Aviso tipo="atencion">
-        <b>Falta <span data-testid="cobro-vuelto">{falta}</span>.</b>
-        <span class="text-tinta-suave">Corregí lo recibido o pagá el resto con otro medio.</span>
-      </Aviso>
-    </div>
-  {/if}
-
-  {#if falta === null}
-    <div class="flex items-center gap-3 rounded-bloque border-2 border-azul bg-superficie px-4 py-2">
-      <span class="text-control font-bold">Vuelto</span>
-      <span class="flex-1"></span>
-      <span class="leading-[1.1] font-black tracking-[-0.03em] whitespace-nowrap {vuelto === '—' ? 'flex min-h-12 items-center text-cifra text-tinta-suave' : 'text-total'}" data-testid="cobro-vuelto">{vuelto}</span>
-    </div>
+    <RecuadroImporte etiqueta="Falta" importe={falta} testid="cobro-falta" />
   {:else}
-    <Boton tamano="codigo" icono="mas" sinFoco class="h-11! self-start" disabled={enviando || !puedeResto} data-testid="pagar-resto" onclick={() => onResto?.()}>
-      Pagar el resto ({falta}) con otro medio
-    </Boton>
+    <RecuadroImporte etiqueta="Vuelto" importe={recibido.trim() === '' ? 'Enter: pagó justo' : vuelto} testid="cobro-vuelto" suave={recibido.trim() === '' || vuelto === '—'} />
   {/if}
 </div>
 

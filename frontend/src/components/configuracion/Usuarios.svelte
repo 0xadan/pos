@@ -203,8 +203,8 @@
         <p class="m-0 text-control text-tinta-suave" data-testid="usuarios-vacio">Todavía no hay cajeros.</p>
       {/if}
     {/if}
-    <Boton class="self-start" icono="mas" data-testid="usuario-nuevo" disabled={error} onclick={(ev: MouseEvent) => abrirAlta(ev.currentTarget as HTMLElement)}>Usuario nuevo</Boton>
-    <p class="m-0 text-detalle text-tinta-suave">El PIN tiene de 4 a 8 números. Nadie puede ver el PIN de otro: solo cambiarlo. Los usuarios no se borran, se dan de baja.</p>
+    <Boton variante="principal" class="self-start" icono="mas" data-testid="usuario-nuevo" disabled={error} onclick={(ev: MouseEvent) => abrirAlta(ev.currentTarget as HTMLElement)}>Usuario nuevo</Boton>
+    <p class="m-0 text-detalle text-tinta-suave">El PIN tiene de 4 a 8 números.</p>
   </Panel>
 
   <div class="flex min-w-0 flex-col gap-3 overflow-y-auto">
@@ -224,7 +224,6 @@
         {#if errorPermisos}<Aviso tipo="error" titulo={errorPermisos} rol="alert" />{/if}
         {#if guardado}<Aviso tipo="listo" titulo="Guardado." />{/if}
         <Boton class="self-end" variante="principal" icono="listo" data-testid="usuario-permisos-guardar" disabled={permisos === null} onclick={() => void guardarPermisos()}>Guardar los permisos de {elegido.nombre}</Boton>
-        <p class="m-0 text-detalle text-tinta-suave">Guardar pide el PIN del Dueño y queda registrado.</p>
       </Panel>
     {/if}
     <Panel titulo="Igual para todos los cajeros" class="shrink-0">

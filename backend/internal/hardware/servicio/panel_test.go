@@ -61,8 +61,8 @@ func TestPanelCajonSinRespuesta_RF39(t *testing.T) {
 	if err := panel.AbrirCajon(ctx, "1234", nil); !errors.Is(err, servicio.ErrIncierto) || len(aud.entradas) != 1 {
 		t.Fatalf("incierto: err = %v, auditoría = %d", err, len(aud.entradas))
 	}
-	if !dueno.sinPIN[0].SiemprePIN {
-		t.Error("el cajón pide el PIN siempre")
+	if dueno.sinPIN[0].SiemprePIN { // propuesta 0142: con el Dueño verificado no se pide
+		t.Error("el cajón no tiene que exigir el PIN al Dueño verificado")
 	}
 
 	aud.err = errors.New("disco")

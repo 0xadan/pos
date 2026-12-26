@@ -136,6 +136,6 @@
     </div>
   </div>
   <p class="m-0 text-detalle text-tinta-suave">
-    Vacío, los clientes nuevos arrancan sin límite. Cambiarlo pide el PIN del Dueño y no toca a los clientes que ya están. El límite y el plazo se pueden cambiar cliente por cliente. Fiar por encima del límite siempre pide el PIN.
+    Vacío, sin límite. Vale para los clientes nuevos: los que ya están no cambian.
   </p>
 </Panel>

@@ -7,7 +7,6 @@
 // (los montos de un cobro de 2 medios se completan solos y suman siempre el total).
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
-  NOMBRE_SUMAR_MEDIO,
   CUIT_FACTURABLE,
   EAN_COCA,
   PIN_E2E,
@@ -44,7 +43,7 @@ const EAN_QUESO = '7798002099011'
 const EAN_LINGOTE = '7798002099028'
 
 const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
-const tramo = (page: Page, n: number) => dialogo(page).getByTestId('tramo-cobro').nth(n)
+const tramo = (page: Page, _n = 0) => dialogo(page).getByTestId('tramo-cobro')
 const confirmar = (page: Page) => dialogo(page).getByTestId('boton-confirmar-cobro')
 const alerta = (page: Page) => dialogo(page).getByTestId('cobro-error')
 
@@ -119,22 +118,13 @@ async function abrirCobro(page: Page, medio: 'efectivo' | 'transferencia' | 'qr'
   await page.getByTestId('boton-cobrar').click()
   await expect(dialogo(page)).toBeVisible()
   await dialogo(page).getByTestId(`medio-${medio}`).click()
-  await expect(dialogo(page).getByTestId('tramos-cobro')).toBeVisible()
+  await expect(dialogo(page).getByTestId('tramo-cobro')).toBeVisible()
 }
 
-/**
- * Mixto desde Efectivo (lienzo 00f4: sin «Pagar solo una parte» en Efectivo ni en QR manual): un recibido que no alcanza y
- * «resto con…». Deja a la vista el tramo sumado, con el monto vacío.
- */
+/** Mixto desde Efectivo: un recibido que no alcanza queda anotado y el resto va con el medio tocado. */
 async function restoCon(page: Page, medio: 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
   await dialogo(page).locator('[data-campo="recibido"]').fill('500')
   await pagarRestoCon(dialogo(page), medio)
-  await campo(tramo(page, 1), 'monto').fill('')
-}
-
-async function sumar(page: Page, medio: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
-  await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-  await dialogo(page).getByTestId(`sumar-medio-${medio}`).click()
 }
 
 /** Confirma y verifica mensaje exacto, sonido, modal abierto, ningún POST de cobro y el foco. */
@@ -162,31 +152,30 @@ const campo = (t: Locator, nombre: string) => t.locator(`[data-campo="${nombre}"
 
 // --- ModalCobro: armarTramo (cuentas Manuales) ---
 
-// F5 armarTramo efectivo: en un cobro de 2 medios el monto del primero arranca vacío.
-test('cobro errores: efectivo con monto vacío en un cobro de 2 medios', async ({ page }) => {
-  await abrirCobro(page, 'efectivo')
-  await restoCon(page, 'transferencia')
-  await dialogo(page).getByTestId('medio-efectivo').click()
-  await campo(tramo(page, 0), 'monto').fill('')
-  await afirmarFalla(page, 'Ingresá un monto en efectivo válido.', null)
-})
-
 test('cobro errores: efectivo recibido menor al monto', async ({ page }) => {
   await abrirCobro(page, 'efectivo')
   await campo(tramo(page, 0), 'recibido').fill('1000')
-  // Lienzo 00f4 (CobroEfectivoFalta): en lugar del botón, «Falta $X»; Enter igual avisa y no cobra.
-  await expect(dialogo(page).getByTestId('cobro-pie-falta')).toHaveText(/^Falta \$[\d.]+$/)
-  await afirmarFalla(page, 'El efectivo recibido tiene que cubrir el monto en efectivo.', campo(tramo(page, 0), 'recibido'), 'enter')
+  // El botón dice «Falta $X» y no se puede tocar; Enter igual avisa y no cobra.
+  await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toHaveText(/^Falta \$500/)
+  await afirmarFalla(page, 'Faltan $500: tocá otro medio para el resto.', null, 'enter')
 })
 
-test('cobro errores: efectivo recibido vacío', async ({ page }) => {
+// CP-31, propuesta 0141: con lo recibido vacío, Enter cobra justo.
+test('cobro: efectivo con lo recibido vacío cobra justo con Enter', async ({ page }) => {
   await abrirCobro(page, 'efectivo')
-  await afirmarFalla(page, 'Ingresá el efectivo recibido.', campo(tramo(page, 0), 'recibido'))
+  const posts = capturarPosts(page)
+  await expect(dialogo(page).getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(dialogo(page)).toHaveCount(0)
+  expect(postsA(posts, '/api/caja/ticket/cobrar')).toHaveLength(1)
+  expect(postsA(posts, '/api/caja/ticket/cobrar')[0].cuerpo).toMatchObject({
+    pagos: [{ medio: 'EFECTIVO', monto_centavos: 150_000, efectivo_recibido_centavos: 150_000 }],
+  })
 })
 
-// Lienzo 00f4: el fiado ya no se puede poner primero (Fiado no lleva «Pagar solo una parte»); sumado como resto, al vaciar
-// su monto el que avisa es el efectivo, que va primero. El mensaje «monto fiado válido» queda en tramosCobro.test.ts.
-test('cobro errores: fiado como resto con el monto vacío (cliente asignado) avisa por el primer tramo', async ({ page }) => {
+// RF-06: un monto en $0 no deja cobrar; el botón dice lo que falta.
+test('cobro errores: fiado como resto con el monto en 0 no cobra', async ({ page }) => {
   await cajaLista(page)
   await ticketConCoca(page)
   const c = await page.request.post('/api/clientes', con({ nombre: `Carac cliente ${Date.now()}`, telefono: null, doc_nro: null, limite_centavos: 10_000_000, saldo_inicial_centavos: 0 }))
@@ -199,7 +188,9 @@ test('cobro errores: fiado como resto con el monto vacío (cliente asignado) avi
   await page.getByTestId('boton-cobrar').click()
   await dialogo(page).getByTestId('medio-efectivo').click()
   await restoCon(page, 'fiado')
-  await afirmarFalla(page, 'Ingresá un monto en efectivo válido.', null)
+  await campo(tramo(page), 'monto').fill('0')
+  await expect(confirmar(page)).toBeDisabled()
+  await afirmarFalla(page, 'Faltan $1.000: tocá otro medio para el resto.', null, 'enter')
   await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: null }))
 })
 
@@ -213,30 +204,13 @@ for (const [medio, nombre] of [
     await afirmarFalla(page, `Elegí una cuenta de cobro para ${nombre}.`, campo(tramo(page, 0), 'cuenta'))
   })
 
-  test(`cobro errores: ${nombre} con monto vacío y sin cuenta avisa primero el monto`, async ({ page }) => {
-    // T-DIS-05 tanda 6: se ve un tramo por vez; la cuenta queda vacía antes de sumar el efectivo.
+  test(`cobro errores: ${nombre} como resto, sin cuenta, avisa la cuenta`, async ({ page }) => {
     await soloAptas(page, [])
-    if (medio === 'qr') {
-      // Lienzo 00f4: el QR manual no lleva «Pagar solo una parte»; el mixto sale del efectivo.
-      await abrirCobro(page, 'efectivo')
-      await restoCon(page, 'qr')
-      await dialogo(page).getByTestId('medio-efectivo').click()
-      await campo(tramo(page, 0), 'monto').fill('500')
-      await dialogo(page).getByTestId('medio-qr').click()
-    } else {
-      await abrirCobro(page, medio)
-      await sumar(page, 'efectivo')
-    }
-    // Con el efectivo ya completo, el QR sin cuenta avisa primero la cuenta (el monto vacío se cubre en tramosCobro.test.ts).
-    await afirmarFalla(page, medio === 'qr' ? 'Elegí una cuenta de cobro para QR.' : `Ingresá un monto de ${nombre} válido.`, medio === 'qr' ? campo(tramo(page, 1), 'cuenta') : null)
+    await abrirCobro(page, 'efectivo')
+    await restoCon(page, medio)
+    await afirmarFalla(page, `Elegí una cuenta de cobro para ${nombre}.`, campo(tramo(page), 'cuenta'))
   })
 }
-
-test('cobro errores: tarjeta con monto vacío', async ({ page }) => {
-  await abrirCobro(page, 'tarjeta')
-  await sumar(page, 'efectivo')
-  await afirmarFalla(page, 'Ingresá un monto de tarjeta válido.', null)
-})
 
 test('cobro errores: tarjeta sin cuenta de cobro', async ({ page }) => {
   await soloAptas(page, [])
@@ -318,25 +292,14 @@ test('cobro errores: Point con un recargo que pasa el tope', async ({ page }) =>
   }
 })
 
-test('cobro errores: Point con otro medio sin monto avisa «en cada pago» y enfoca el monto del primero', async ({ page }) => {
-  await abrirPoint(page, 'TEST-point-ok-carac4')
-  try {
-    await sumar(page, 'efectivo')
-    await afirmarFalla(page, 'Ingresá un monto válido en cada pago.', campo(tramo(page, 0), 'monto'))
-  } finally {
-    await cerrarPoint(page)
-  }
-})
-
 test('cobro errores: Point con una transferencia sin cuenta avisa «en cada pago» y enfoca su cuenta', async ({ page }) => {
   // La transferencia sumada queda sin cuenta (ninguna apta, CP-28).
   await abrirPoint(page, 'TEST-point-ok-carac5', EAN_COCA, '$1.500', true)
   try {
-    await sumar(page, 'transferencia')
-    // T-DIS-05 tanda 6: se ve el tramo sumado; su monto completa el del primero.
-    await campo(tramo(page, 1), 'monto').fill('1000')
-    await expect(campo(tramo(page, 0), 'monto')).toHaveValue('500')
-    await afirmarFalla(page, 'Elegí una cuenta de cobro en cada pago.', campo(tramo(page, 1), 'cuenta'))
+    await campo(tramo(page), 'monto').fill('500')
+    await pagarRestoCon(dialogo(page), 'transferencia')
+    await expect(campo(tramo(page), 'monto')).toHaveValue('1.000')
+    await afirmarFalla(page, 'Elegí una cuenta de cobro en cada pago.', campo(tramo(page), 'cuenta'))
   } finally {
     await cerrarPoint(page)
   }

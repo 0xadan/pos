@@ -305,6 +305,8 @@
     if (puedeSumar) void cambiarImpuestosDeBoleta(impuestosDe(id), costoApi, comprasApi)
   }
 
+  const vencer = (pid: number, fecha: string): Promise<unknown> => productosApi.cambiarVencimiento(pid, fecha)
+
   function recordar(proveedorId: number, pref: Parameters<typeof proveedoresApi.guardarImpuestos>[1]): Promise<unknown> {
     return proveedoresApi.guardarImpuestos(proveedorId, pref)
   }
@@ -398,6 +400,7 @@
     <div inert={editando !== null || eligiendo !== null || modalAbierto} class="contents">
       {#if b.pasada}
         <CompraDeBoleta
+          venceDeFicha={(pid) => productosApi.ver(pid).then((p) => p.venceEl)}
           estado={b.estado}
           {proveedores}
           {reposicionApi}
@@ -419,7 +422,7 @@
           alDescartar={() => (confirmandoOtra = true)}
           alSumarProducto={(t) => (sumando = t)}
           alCambiarIva={(i, pb) => void cambiarIva(i, pb)}
-          alGuardar={() => void confirmarBoleta(boletaApi, undefined, recordar)}
+          alGuardar={() => void confirmarBoleta(boletaApi, undefined, recordar, vencer)}
         />
       {:else}
         <PanelArchivo titulo="La foto" imagen={b.foto?.vista ?? null} nombre={b.foto?.nombre ?? 'Boleta'} detalle={b.foto === null ? 'La foto no está en esta pantalla.' : undefined} />
@@ -574,12 +577,12 @@
     proveedor={nombreProveedor}
     numero={b.estado.numero}
     alVolver={cerrarAvisoGuardar}
-    alGuardarIgual={() => void confirmarBoleta(boletaApi, 'numero', recordar)}
+    alGuardarIgual={() => void confirmarBoleta(boletaApi, 'numero', recordar, vencer)}
   />
 {/if}
 
 {#if b.estado !== null && aviso?.tipo === 'boleta_repetida'}
-  <ModalBoletaRepetida mensaje={aviso.mensaje} alVolver={cerrarAvisoGuardar} alGuardarIgual={() => void confirmarBoleta(boletaApi, 'foto', recordar)} />
+  <ModalBoletaRepetida mensaje={aviso.mensaje} alVolver={cerrarAvisoGuardar} alGuardarIgual={() => void confirmarBoleta(boletaApi, 'foto', recordar, vencer)} />
 {/if}
 
 {#if webcamAbierta}

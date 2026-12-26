@@ -21,6 +21,8 @@
   import Circulos from '../base/Circulos.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import PinEnVentana from '../base/PinEnVentana.svelte'
+  import { pinDirecto } from '../../lib/ventanaPin'
+  import { operador } from '../../stores/operador.svelte'
   import Ventana from '../base/Ventana.svelte'
 
   let {
@@ -36,6 +38,8 @@
   } = $props()
 
   const audio = crearAudioWeb()
+  // Con el Dueño ya verificado no se pide (RN-21, propuesta 0142).
+  const sinPin = $derived(pinDirecto(operador.operador))
   let pin = $state('')
   let enviando = $state(false)
   let error = $state<string | null>(null)
@@ -107,7 +111,7 @@
       if (armado.campo === 'documento') campoNro?.focus()
       return
     }
-    if (pin.length < 4) {
+    if (!sinPin && pin.length < 4) {
       audio.error()
       error = 'Ingresá el PIN del Dueño.'
       campo?.focus()
@@ -260,7 +264,7 @@
       <Casilla bind:checked={rubroConfirmado} texto="Facturar igual con ese CUIT" disabled={enviando} data-testid="de-nuevo-rubro-confirmar" onchange={() => (errorDatos = null)} />
     {/if}
   {/if}
-  {#if !noSePuede}<PinEnVentana bind:value={pin} bind:elemento={campo} {error} disabled={enviando} />{/if}
+  {#if !noSePuede && !sinPin}<PinEnVentana bind:value={pin} bind:elemento={campo} {error} disabled={enviando} />{/if}
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onVolver}>Volver</Boton>
     {#if !notaRechazada}<Boton variante="principal" sinFoco data-testid="factura-de-nuevo-confirmar" disabled={enviando || (opciones === null && errorCarga === null)} onclick={() => void confirmar()}>{enviando ? 'Enviando…' : errorCarga !== null ? 'Reintentar' : 'Facturar de nuevo'}</Boton>{/if}

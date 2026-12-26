@@ -298,7 +298,6 @@ test('Espera: guardar el actual, filas del lienzo y «Retomar» por fila (RF-02)
   await page.keyboard.press('q')
   const modal = page.getByRole('dialog', { name: TITULO_ESPERA })
   await expect(modal).toBeVisible()
-  await expect(modal.getByText('Al retomar uno, el que tenés abierto pasa a espera solo.')).toBeVisible()
   // Guarda el actual (como F3) y cierra la ventana (propuesta 0138); al volver a abrirla está en la lista.
   await modal.getByRole('button', { name: BOTON_GUARDAR_EN_ESPERA }).click()
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)

@@ -64,7 +64,9 @@ export interface AccionesCobro {
   noEsVenta: boolean
   volverARevisar: boolean
   notaCredito: boolean
+  /** Lo que frena a este cobro. Lo que frena a toda la cuenta (sin rubro, sin tope leído) va una vez arriba: `freno`. */
   aviso: string | null
+  freno: 'sin_rubro' | 'sin_tope' | null
 }
 
 const ESTADOS: readonly EstadoComprobante[] = [
@@ -248,10 +250,9 @@ export function accionesCobro(
   const autorizada = c !== null && (c.estado === 'FacturadaCAE' || c.estado === 'ConNCParcial')
   const delCobro = c !== null && c.cobroRecibidoId === cobro.id
   let aviso: string | null = null
-  if (libre && cuenta.rubroId === null) aviso = 'Elegí el rubro de facturación de la cuenta en Configuración.'
   const montoCobro = cobro.montoCentavos ?? 0
   const sobreTope = topeCentavos !== null && exigeReceptor(montoCobro, topeCentavos)
-  if (libre && cuenta.rubroId !== null && topeCentavos === null) aviso = 'No pude leer el tope de facturación: no se factura a mano por ahora.'
+  const freno = !libre ? null : cuenta.rubroId === null ? 'sin_rubro' : topeCentavos === null ? 'sin_tope' : null
   if (libre && cuenta.rubroId !== null && sobreTope) aviso = 'El monto llega al tope de consumidor final: no se factura desde acá.'
   if (autorizada && !delCobro) aviso = 'La factura es de la venta: la nota de crédito sale por la devolución.'
   return {
@@ -260,6 +261,7 @@ export function accionesCobro(
     volverARevisar: cobro.estado === 'NoEsVenta',
     notaCredito: autorizada && delCobro,
     aviso,
+    freno,
   }
 }
 

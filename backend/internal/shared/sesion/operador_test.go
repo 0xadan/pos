@@ -1,5 +1,5 @@
 // T-PC4-02 tanda 2: emparejar siempre pide PIN (aun con el Dueño verificado),
-// olvida la verificación y responde 429 con el bloqueo (RN-21, supuestos 4 y 10).
+// deja verificado al Dueño que lo puso (propuesta 0142) y responde 429 con el bloqueo (RN-21, supuestos 4 y 10).
 package sesion_test
 
 import (
@@ -39,12 +39,11 @@ func TestEmparejar_DuenoVerificadoIgualPidePIN(t *testing.T) {
 	}
 }
 
-func TestEmparejar_OlvidaLaVerificacion(t *testing.T) {
+func TestEmparejar_DejaVerificadoAlDueno(t *testing.T) {
 	e := nuevoEntorno(t)
-	e.verificar()
 	e.emparejar()
-	if e.usu.Exento(operadorDueno(e)) {
-		t.Error("tras emparejar el Dueño sigue verificado")
+	if !e.usu.Exento(operadorDueno(e)) {
+		t.Error("tras emparejar con su PIN el Dueño no quedó verificado")
 	}
 }
 

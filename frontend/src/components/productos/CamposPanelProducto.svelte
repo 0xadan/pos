@@ -2,7 +2,7 @@
   // Cuerpo de la ficha de producto (lienzo «desde cero», P-Productos, P-Producto-nuevo y P-Vista-del-cajero; RF-12,
   // RF-16, RF-36, RF-40, RF-93): tres columnas con todo a la vista, sin plegables. Datos, códigos, stock y vencimiento;
   // precio, historial y grupo; foto, ventas y compras (o, en el alta, cómo sale la etiqueta) y la baja. El Cajero (RN-21)
-  // ve todo de solo lectura, sin costo, margen, historial ni ventas; la nota la edita igual (RF-36).
+  // ve todo de solo lectura, sin costo, margen, historial ni ventas; el vencimiento lo cambia igual (RF-36).
   import type { Snippet } from 'svelte'
   import type { EleccionGrupoAlta } from '../../lib/grupoPrecio'
   import type { ClienteGruposPrecio, ProductoDeGrupo } from '../../lib/gruposPrecioApi'
@@ -24,7 +24,7 @@
   import FichaVentas from './FichaVentas.svelte'
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
-  import NotaVencimiento from './NotaVencimiento.svelte'
+  import Vencimiento from './Vencimiento.svelte'
 
   interface Props {
     campos: CamposProducto
@@ -47,7 +47,7 @@
     grupoAlta: EleccionGrupoAlta | null
     alElegirGrupoAlta: (e: EleccionGrupoAlta | null) => void
     hermanos: ProductoDeGrupo[] | null
-    alGuardarNota: (p: Producto) => void
+    alGuardarVence: (p: Producto) => void
     alBorrarErrorContenido: () => void
     /** Stock de la ficha (RF-19): lo que se ve y el «Ajustar» (lo decide lib/stockFicha). */
     vistaStock: VistaFilaStock
@@ -57,7 +57,6 @@
     altaConStock: boolean
     /** Alta: stock con el que arranca. */
     stockInicial: string
-    notaInicial: string
     /** «Avisar cuando queden» (stock mínimo en unidades o kg enteros). */
     stockMinimo: string
     /** Alta: imprimir la etiqueta al guardar. */
@@ -74,7 +73,7 @@
     bloque?: ReturnType<typeof BloquePrecioProducto>
     codigos?: ReturnType<typeof CodigosProducto>
     grupoFicha?: ReturnType<typeof GrupoFichaProducto>
-    nota?: ReturnType<typeof NotaVencimiento>
+    vence?: ReturnType<typeof Vencimiento>
   }
   let {
     campos = $bindable(),
@@ -95,14 +94,13 @@
     consultarEAN,
     grupoAlta,
     alElegirGrupoAlta,
-    alGuardarNota,
+    alGuardarVence,
     alBorrarErrorContenido,
     vistaStock,
     onControlStock,
     onAjustar,
     altaConStock,
     stockInicial = $bindable(''),
-    notaInicial = $bindable(''),
     stockMinimo = $bindable(''),
     imprimirEtiqueta = $bindable(false),
     versionHistorial = 0,
@@ -114,7 +112,7 @@
     bloque = $bindable(),
     codigos = $bindable(),
     grupoFicha = $bindable(),
-    nota = $bindable(),
+    vence = $bindable(),
   }: Props = $props()
 
   const alta = $derived(id === null)
@@ -255,7 +253,7 @@
               <Campo rotulo="Stock inicial" id="prod-stock-inicial" unidad={unidadStock} bind:value={stockInicial} inputmode="decimal" />
               <Campo rotulo="Avisar cuando queden" id="prod-stock-minimo" unidad={unidadStock} bind:value={stockMinimo} inputmode="numeric" maxlength={6} data-testid="stock-minimo" />
             {/if}
-            <Campo rotulo="Nota de vencimiento" id="prod-nota-alta" bind:value={notaInicial} maxlength={120} />
+            <Vencimiento bind:this={vence} productoId={null} venceEl={null} {productosApi} />
           </div>
           {#if altaConStock}<p class="m-0 text-detalle text-tinta-suave">La categoría controla el stock. Para guardar el stock inicial hay que estar como Dueño.</p>{/if}
         {:else}
@@ -275,7 +273,7 @@
               </div>
             {/if}
             {#if id !== null && producto !== null}
-              <NotaVencimiento bind:this={nota} panel conBoton={false} guardaConEnter={soloLectura} productoId={id} nota={producto.notaVencimiento} {productosApi} alGuardar={alGuardarNota} />
+              <Vencimiento bind:this={vence} guardaConEnter={soloLectura} productoId={id} venceEl={producto.venceEl} {productosApi} alGuardar={alGuardarVence} />
             {/if}
           </div>
           {#if vistaStock.ajustar}

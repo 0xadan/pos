@@ -60,7 +60,7 @@ function camposProps(o: { tipo: 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'; soloLectu
     grupoAlta: null,
     alElegirGrupoAlta: () => {},
     hermanos: null,
-    alGuardarNota: () => {},
+    alGuardarVence: () => {},
     alBorrarErrorContenido: () => {},
     vistaStock: { visible: false, casilla: false, ajustar: false, stock: null, porCategoria: false },
     onControlStock: () => {},

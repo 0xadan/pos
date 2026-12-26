@@ -170,7 +170,7 @@ type productoSalida struct {
 	ControlStock           string  `json:"control_stock"`
 	CategoriaControlaStock bool    `json:"categoria_controla_stock"`
 	StockMilesimas         *int64  `json:"stock_milesimas"`
-	NotaVencimiento        *string `json:"nota_vencimiento"`
+	VenceEl                *string `json:"vence_el"`
 	// StockMinimo es «Avisar con», en unidades (null = sin aviso).
 	StockMinimo        *int64  `json:"stock_minimo"`
 	ContenidoMilesimas *int64  `json:"contenido_milesimas"`
@@ -248,7 +248,7 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		UpdatedAt:              fecha(p.UpdatedAt),
 		DeletedAt:              fechaNula(p.DeletedAt),
 		FotoURL:                dominio.URLFoto(p.ID, p.FotoPath),
-		NotaVencimiento:        p.NotaVencimiento,
+		VenceEl:                p.VenceEl,
 		ContenidoMilesimas:     p.ContenidoMilesimas,
 		UnidadContenido:        p.UnidadContenido,
 	}

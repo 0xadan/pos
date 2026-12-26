@@ -362,7 +362,6 @@
         <b>{bultos} · total estimado</b>
         <b class="font-extrabold" data-testid="pedido-total">{formatearPantalla(total)}</b>
       </div>
-      <p class="m-0 text-detalle text-tinta-suave">Se guarda solo mientras lo armás. El total es estimado con el último costo.</p>
     </div>
   </section>
 

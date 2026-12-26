@@ -215,6 +215,25 @@ func TestExento_CasosNegativos(t *testing.T) {
 	}
 }
 
+// RN-21, propuesta 0142: operando el Dueño, un PIN bueno lo deja verificado; uno malo no, y con un Cajero tampoco.
+func TestRequierePIN_ElDuenoLoPoneUnaVez(t *testing.T) {
+	e := nuevoEntorno(t)
+	dueno := e.duenoConPIN()
+	ctx := operador.Con(t.Context(), operador.Operador{UsuarioID: dueno, Rol: "DUENO", DispositivoID: e.caja})
+	sol := usuarios.Solicitud{Accion: accionDePrueba, OperadorID: dueno, DispositivoID: e.caja, PIN: registro.Secreto(pinOtro)}
+	if _, err := e.svc.RequierePIN(ctx, sol); err == nil || e.svc.Exento(ctx) {
+		t.Fatalf("PIN malo: err = %v, exento = %v", err, e.svc.Exento(ctx))
+	}
+	sol.PIN = registro.Secreto(pinCentinela)
+	cajero := operador.Con(t.Context(), operador.Operador{UsuarioID: dueno + 1000, Rol: "CAJERO", DispositivoID: e.caja})
+	if _, err := e.svc.RequierePIN(cajero, sol); err != nil || e.svc.Exento(ctx) || e.svc.Exento(cajero) {
+		t.Fatalf("con un Cajero: err = %v; el PIN autoriza solo esa acción", err)
+	}
+	if _, err := e.svc.RequierePIN(ctx, sol); err != nil || !e.svc.Exento(ctx) {
+		t.Fatalf("PIN bueno: err = %v, exento = %v", err, e.svc.Exento(ctx))
+	}
+}
+
 // RN-21: la marca es por dispositivo; OlvidarVerificacion la quita y reiniciar el servicio también.
 func TestVerificados_PorDispositivoYSeOlvidan(t *testing.T) {
 	e := nuevoEntorno(t)

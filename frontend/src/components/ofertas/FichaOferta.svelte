@@ -5,6 +5,7 @@
   // Candado «en vuelo» (AD-1): mientras hay un pedido, ningún botón de guardar o terminar responde. Bajo el margen mínimo
   // se pide el PIN del Dueño en la misma ficha; cualquier edición borra el mensaje del 409 (AD-4). «Guardar y activar» de
   // un borrador son dos pedidos (PUT y /activar): si el segundo falla, se dice y el reintento hace solo /activar (AD-5).
+  import { tomarOfertaPrecargada } from '../../stores/ofertaPrecargada'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import { onMount, untrack } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
@@ -45,7 +46,7 @@
   import { irA } from '../../stores/ruta.svelte'
   import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import { pinDesdeTexto } from '../../lib/ventanaPin'
+  import { pinDesdeTexto, pinDirecto } from '../../lib/ventanaPin'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -99,6 +100,8 @@
   let ok = $state(false)
   const esDueno = $derived(operador.estado.rol === 'DUENO')
   let forzado = $state(forzadoInicial())
+  // Con el Dueño ya verificado no se pide (RN-21, propuesta 0142).
+  const sinPin = $derived(pinDirecto(operador.operador))
   let pin = $state('')
   let errorPin = $state<string | null>(null)
   let campoPin = $state<HTMLInputElement>()
@@ -174,6 +177,21 @@
     )
   }
 
+  /** «Armar oferta» desde Hoy (propuesta 0143): el producto ya puesto, hasta el día que vence. Falta solo el precio. */
+  async function tomarPrecarga(mia: number): Promise<void> {
+    const pedida = tomarOfertaPrecargada()
+    if (pedida === null) return
+    try {
+      const p = await productosApi.ver(pedida.productoId)
+      if (mia !== cargaSeq || form.items.length > 0) return
+      elegirProducto('ITEM', p)
+      if (form.titulo.trim() === '') form.titulo = p.nombre
+      if (form.hasta === '') form.hasta = pedida.hasta
+    } catch (e) {
+      if (mia === cargaSeq) errorGuardar = mensajeDe(e)
+    }
+  }
+
   function limpiar(): void {
     errorCarga = null
     errorGuardar = null
@@ -227,6 +245,7 @@
       form = formNuevo(margenPorDefecto, hoyBA(new Date()))
       fijarBase()
       cargando = false
+      await tomarPrecarga(mia)
       return
     }
     cargando = true
@@ -317,10 +336,10 @@
   })
   const estadoM = $derived(esDueno ? estadoMargen(form, datosCosto) : ({ ok: false, motivo: 'incompleto' } as const))
   const margenActivo = $derived(estadoM.ok && !congelado)
-  /** Por qué el Margen está apagado (siempre se dice, en gris, debajo del renglón). */
+  /** Por qué el Margen está apagado, si no se ve solo (sin productos cargados, se ve). */
   const notaMargen = $derived.by(() => {
     if (!esDueno || congelado || estadoM.ok) return null
-    if (estadoM.motivo === 'sin-productos') return 'Agregá un producto para calcular por margen.'
+    if (estadoM.motivo === 'sin-productos') return null
     if (estadoM.motivo === 'falta-costo') return `A «${estadoM.nombre}» le falta el costo.`
     if (estadoM.motivo === 'falta-precio') return `A «${estadoM.nombre}» le falta el precio.`
     if (form.items.some((i) => datosCosto[i.productoId] === undefined)) return 'Buscando el costo…'
@@ -540,7 +559,7 @@
       return
     }
     // Un borrador se guarda sin PIN; activar o guardar una activa bajo el margen lo manda si está escrito (AD-4).
-    const conPin = pin !== '' && bajoMargen && (destino !== 'borrador' || forzado.mensaje !== null)
+    const conPin = (sinPin || pin !== '') && bajoMargen && (destino !== 'borrador' || forzado.mensaje !== null)
     if (!conPin && forzado.mensaje !== null) {
       errorPin = MSG_PIN_REQUERIDO
       campoPin?.focus()
@@ -669,13 +688,11 @@
     <CampoOferta class="w-32" rotulo="Margen mínimo" unidad="%" inputmode="decimal" testid="oferta-margen-minimo" bind:valor={form.margenMinimo} error={errorDe('margenMinimo')} disabled={congelado} />
   </div>
   {#if esDueno}
-    <p class="m-0 shrink-0 text-detalle text-tinta-suave">
-      {#if porKilo}
-        El precio y el margen se calculan entre sí{evaluacion === null ? '' : evaluacion.costoEstimado ? ', con el costo estimado del kilo' : `, con el costo real del kilo${evaluacion.costoCompraFecha ? ` (compra del ${diaMesDeFecha(evaluacion.costoCompraFecha)})` : ''}`}.
-      {:else}
-      El precio y el margen se calculan entre sí. {evaluacion === null ? '' : evaluacion.costoEstimado ? 'Se usa el costo estimado.' : evaluacion.costoCompraFecha ? `Se usa el costo real, de la compra del ${evaluacion.costoCompraFecha.slice(8, 10)}/${evaluacion.costoCompraFecha.slice(5, 7)}; sin compras cargadas diría costo estimado.` : 'Se usa el costo real.'}
-      {/if}
-    </p>
+    {#if evaluacion !== null}
+      <p class="m-0 shrink-0 text-detalle text-tinta-suave" data-testid="oferta-costo-usado">
+        {evaluacion.costoEstimado ? 'Con el costo estimado' : 'Con el costo real'}{porKilo ? ' del kilo' : ''}{!evaluacion.costoEstimado && evaluacion.costoCompraFecha ? ` (compra del ${diaMesDeFecha(evaluacion.costoCompraFecha)})` : ''}.
+      </p>
+    {/if}
     {#if notaMargen !== null}<p class="m-0 text-detalle text-tinta-suave" data-testid="oferta-margen-nota">{notaMargen}</p>{/if}
     {#if avisoMargen !== null}<p class="m-0 text-detalle font-semibold text-atencion" data-testid="oferta-margen-aviso" role="status">{avisoMargen}</p>{/if}
   {/if}
@@ -750,16 +767,18 @@
         <Aviso
           tipo="error"
           titulo={forzado.mensaje ?? `Queda por debajo de tu margen mínimo (${form.margenMinimo.trim() === '' ? 'el de la configuración' : `${form.margenMinimo.trim()} %`}).`}
-          texto="Se puede activar igual con el PIN del Dueño."
+          texto={sinPin ? 'Se puede activar igual y queda registrado.' : 'Se puede activar igual con el PIN del Dueño.'}
           rol="alert"
           testid="sim-bajo-piso"
         />
+        {#if !sinPin}
         <div class="flex shrink-0 flex-wrap items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
           <Icono nombre="candado" class="text-tinta-suave" />
           <span class="min-w-0 flex-1 text-detalle text-tinta-suave">Activar una oferta bajo el margen mínimo queda registrado.</span>
           <CampoPin bind:elemento={campoPin} value={pin} data-testid="oferta-pin" oninput={(ev) => ((pin = pinDesdeTexto(ev.currentTarget.value)), (ev.currentTarget.value = pin), (errorPin = null))} onkeydown={alTeclearPin} />
           {#if errorPin}<span class="w-full text-right text-minimo font-semibold text-error" role="alert" data-testid="oferta-pin-error">{errorPin}</span>{/if}
         </div>
+        {/if}
       {/if}
 
       <h3 class={SECCION}>Cuándo</h3>
@@ -784,7 +803,7 @@
     </Panel>
 
     <div class="flex flex-col gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:overflow-y-auto">
-      <Simulador {evaluacion} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
+      <Simulador {evaluacion} sinProductos={form.items.length === 0} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
       {#if oferta !== null && oferta.estado !== 'BORRADOR'}
         <PanelResultado estado={resultado} necesitaPorDia={ritmo?.necesitaPorDia ?? null} pesable={form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno ? cartelYWhatsApp : undefined} />
       {/if}

@@ -100,9 +100,9 @@ func (r *recuperador) soltar() {
 	r.lista = nil
 }
 
-// autorizar pide el PIN del Dueño aunque esté verificado, como el comando.
+// autorizar pide el PIN del Dueño, salvo que ya esté verificado en esta pantalla (la contraseña de las copias se pide igual).
 func (r *recuperador) autorizar(w http.ResponseWriter, req *http.Request, pin registro.Secreto) (int64, bool) {
-	if strings.TrimSpace(string(pin)) == "" {
+	if strings.TrimSpace(string(pin)) == "" && !r.ini.usuarios.Exento(req.Context()) {
 		servidor.ResponderError(w, http.StatusConflict, "pin_requerido", "Ingresá el PIN del Dueño.")
 		return 0, false
 	}
@@ -113,7 +113,7 @@ func (r *recuperador) autorizar(w http.ResponseWriter, req *http.Request, pin re
 	}
 	aut, err := r.ini.usuarios.RequierePIN(req.Context(), usuarios.Solicitud{
 		Accion: AccionRestaurarBackup, OperadorID: operador.ID(req.Context(), r.ini.dueno.ID),
-		DispositivoID: disp.ID, PIN: pin, SiemprePIN: true,
+		DispositivoID: disp.ID, PIN: pin,
 	})
 	if err != nil {
 		if !r.ini.usuarios.ResponderErrorPIN(w, err) {

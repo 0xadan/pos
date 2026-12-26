@@ -52,7 +52,7 @@
   const tope = $derived(Math.max(tandas * TANDA, pedida === null ? 0 : cobros.findIndex((c) => c.id === pedida) + 1))
 
   const COLUMNAS =
-    'grid grid-cols-[5.625rem_7.5rem_6.875rem_12.5rem_6.25rem_minmax(0,1fr)_12.5rem] items-center gap-2.5 px-3 max-[1279px]:grid-cols-[4.5rem_minmax(0,5.5rem)_minmax(0,6rem)_minmax(0,1fr)_5.5rem_minmax(0,1.4fr)_8.25rem] max-[1279px]:gap-2'
+    'grid grid-cols-[5.625rem_minmax(11.5rem,1fr)_minmax(8.5rem,0.8fr)_minmax(11rem,1fr)_6.25rem_minmax(0,1.6fr)_12.5rem] items-center gap-2.5 px-3 max-[1279px]:grid-cols-[4.5rem_minmax(0,5.5rem)_minmax(0,6rem)_minmax(0,1fr)_5.5rem_minmax(0,1.4fr)_8.25rem] max-[1279px]:gap-2'
 </script>
 
 <div role="table" aria-label="Cobros recibidos" data-testid="tabla-cobros-recibidos" class="min-h-0 overflow-auto rounded-control border border-linea text-control">
@@ -121,7 +121,7 @@
           <TicketsDelCobro tickets={c.tickets ?? []} />
         {/if}
         {#if a.aviso && !enviada}
-          <span class="text-minimo font-normal text-tinta-suave" data-testid={a.aviso.includes('rubro') ? 'cobro-aviso-rubro' : 'cobro-aviso'}>{a.aviso}</span>
+          <span class="text-minimo font-normal text-tinta-suave" data-testid="cobro-aviso">{a.aviso}</span>
         {/if}
       </span>
       <span role="cell" class="flex flex-wrap items-center justify-end gap-1.5">

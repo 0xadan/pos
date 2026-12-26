@@ -1,6 +1,6 @@
 <script lang="ts">
   // Pie del cobro (lienzo K-Efectivo): «Imprimir el ticket» (RF-47), lo que falta para poder cobrar, «Volver al
-  // ticket» y el único botón principal con el verbo del medio. En partes va apilado en la columna derecha.
+  // ticket» y el único botón principal con el verbo del medio.
   import Boton from '../base/Boton.svelte'
   import Casilla from '../base/Casilla.svelte'
   import Icono from '../base/Icono.svelte'
@@ -20,10 +20,8 @@
     aviso?: string | null
     avisoTestid?: string
     volver?: string
-    /** En la columna derecha del cobro en partes. */
-    apilado?: boolean
     avisoError?: boolean
-    /** En partes con algo ya cobrado: «Devolver los $X y salir» en lugar de «Volver al ticket» (ADR 0094). */
+    /** Con algo ya cobrado: «Devolver los $X y salir» en lugar de «Volver al ticket» (ADR 0094). */
     devolver?: string | null
     onDevolver?: () => void
     onImprimir: (marcada: boolean) => void
@@ -32,7 +30,7 @@
   }
   const {
     enviando, imprimir, imprimirFijo, teclaImprimir, etiqueta, total, totalConRecargo, bloqueado, aviso = null, avisoTestid,
-    volver = 'Volver al ticket', apilado = false, avisoError = false, devolver = null, onDevolver, onImprimir, onVolver, onConfirmar,
+    volver = 'Volver al ticket', avisoError = false, devolver = null, onDevolver, onImprimir, onVolver, onConfirmar,
   }: Props = $props()
 </script>
 
@@ -48,7 +46,7 @@
     variante="principal"
     tamano="grande"
     sinFoco
-    class="[&_kbd]:bg-tinta! [&_kbd]:text-white! {apilado ? 'w-full px-2!' : 'w-62.5 max-sm:w-auto px-3!'}"
+    class="[&_kbd]:bg-tinta! [&_kbd]:text-white! w-62.5 px-3! max-sm:w-auto"
     data-testid="boton-confirmar-cobro"
     data-total={total}
     aria-label={enviando ? 'Cobrando…' : etiqueta.includes('$') ? etiqueta : `${etiqueta} ${total}`}
@@ -63,9 +61,9 @@
 
 {#snippet secundario()}
   {#if devolver !== null}
-    <Boton variante="peligro" sinFoco class={apilado ? 'h-9.5! w-full' : 'h-12!'} disabled={enviando} data-testid="devolver-partes" onclick={() => onDevolver?.()}>{devolver}</Boton>
+    <Boton variante="peligro" sinFoco class="h-12!" disabled={enviando} data-testid="devolver-partes" onclick={() => onDevolver?.()}>{devolver}</Boton>
   {:else}
-    <Boton sinFoco class={apilado ? 'h-9.5! w-full' : 'h-12!'} disabled={enviando} atajo="Esc" onclick={onVolver}>{volver}</Boton>
+    <Boton sinFoco class="h-12!" disabled={enviando} atajo="Esc" onclick={onVolver}>{volver}</Boton>
   {/if}
 {/snippet}
 
@@ -77,16 +75,8 @@
   {/if}
 {/snippet}
 
-{#if apilado}
-  <div class="px-0.5">{@render casilla()}</div>
-  {@render falta()}
-  <span class="flex-1"></span>
-  {@render principal()}
-  {@render secundario()}
-{:else}
-  {@render casilla()}
-  {@render falta()}
-  <span class="flex-1"></span>
-  {@render secundario()}
-  {@render principal()}
-{/if}
+{@render casilla()}
+{@render falta()}
+<span class="flex-1"></span>
+{@render secundario()}
+{@render principal()}

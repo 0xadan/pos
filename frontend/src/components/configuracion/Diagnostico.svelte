@@ -306,6 +306,6 @@
       <Boton icono="impresora" disabled={todo === null} onclick={() => void imprimir()}>Imprimir el diagnóstico</Boton>
     </div>
     {#if impreso}<Aviso tipo={impreso.tipo} titulo={impreso.texto} onCerrar={() => (impreso = null)} />{/if}
-    <p class="m-0 text-detalle text-tinta-suave">Si llamás a quien te instaló el sistema, leele esta tabla. El sistema se actualiza por terminal y siempre se puede volver a la versión anterior.</p>
+    <p class="m-0 text-detalle text-tinta-suave">Si llamás a quien te instaló el sistema, leele esta tabla.</p>
   </Panel>
 </SeccionConfig>

@@ -17,8 +17,8 @@
 //           [data-testid="medio-fiado"] (5 Fiado)
 //       - Subpaneles digitales manuales (T-PC1-23):
 //           [data-testid="cobro-transferencia"], [data-testid="cobro-qr"], [data-testid="cobro-tarjeta"]:
-//           selector getByLabel('Cuenta de cobro'); en mixto getByLabel('Monto de esta parte · Transferencia|QR|Tarjeta').
-//           En los subpaneles digitales con Mercado Pago o tarjeta (y en el mixto): «Pagar solo una parte» → [data-testid="sumar-medio-*"]; en Efectivo (y QR manual) no hay: el efectivo que no alcanza ofrece [data-testid="pagar-resto"] y se elige el medio de esa parte.
+//           selector getByLabel('Cuenta de cobro'); getByLabel('Monto · Transferencia|QR|Tarjeta').
+//           Con un pago que cubre solo una parte, tocar otro medio lo deja anotado (cobro-parte) y el resto va al medio tocado.
 //           En cobro-tarjeta: getByLabel('Marca'), getByLabel('Cuotas', { exact: true }), getByLabel('Recargo (%)'),
 //           getByLabel('Lote'), getByLabel('Cupón'), getByLabel('Últimos 4'),
 //           [data-testid="cobro-tarjeta-recargo"] y [data-testid="cobro-tarjeta-total"].
@@ -26,7 +26,7 @@
 //       - Paso efectivo (data-testid="cobro-efectivo"):
 //           campo con etiqueta "Recibido en efectivo" (foco al entrar)
 //           data-testid="cobro-vuelto" con el vuelto formateado ("$50", "$2.700", etc.)
-//           atajos F5 $1.000, F6 $2.000, F7 $10.000, F8 $20.000, J Justo, Retroceso
+//           atajos F5 $1.000, F6 $2.000, F7 $10.000, F8 $20.000, J Agregar, Retroceso
 //           botón "Combinar con Fiado (5)" cuando quiere sumar tramo fiado
 //       - Paso fiado (data-testid="cobro-fiado"):
 //           muestra cliente asignado, saldo actual y límite de fiado
@@ -62,6 +62,7 @@ import {
   esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,
   TITULO_AYUDA, TITULO_CLIENTE, TITULO_CANCELAR_TICKET, MOTIVOS_CANCELAR,
   pagarRestoCon,
+  pagoAnotado,
   esperadoDelTurno,
 } from './ayudas'
 
@@ -336,14 +337,10 @@ test('cobro: CP-31 @PC-1 HU-18 billetes rápidos F5-F8, J, Retroceso, RNF-01 y R
   await page.keyboard.press('Backspace')
   await expect(modal.getByLabel(LABEL_RECIBIDO)).toHaveValue('')
 
-  const antesErr = await tonosError(page)
-  await page.keyboard.press('Enter')
-  await expect.poll(() => tonosError(page)).toBeGreaterThan(antesErr)
-  await expect(modal).toBeVisible()
-
+  // Vacío: J no agrega nada y Enter cobra justo (propuestas 0141 y 0142).
   await pausaHumana(page)
   await page.keyboard.press('j')
-  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$0')
+  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
   await pausaHumana(page)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
@@ -434,13 +431,11 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await expect(modal).toBeVisible()
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
-  // Lienzo 00f4: el efectivo no lleva «Pagar solo una parte»; el efectivo que no alcanza ofrece «resto con…».
   await modal.getByLabel(LABEL_RECIBIDO).fill('2000')
   await pagarRestoCon(modal, 'fiado')
-  // T-DIS-05 tanda 6: se ve el tramo sumado (fiado); con dos tramos, su monto completa el del efectivo.
   await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
-  await modal.getByLabel('Monto de esta parte · Fiado').fill('3000')
-  await expect(modal.getByLabel('Monto de esta parte · Efectivo')).toHaveValue('2.000')
+  await expect(modal.getByLabel('Monto · Fiado')).toHaveValue('3.000')
+  await expect(pagoAnotado(modal, 'Efectivo')).toContainText('$2.000')
   await modal.getByTestId('medio-efectivo').click()
   await modal.getByLabel(LABEL_RECIBIDO).fill('5000')
   await pausaHumana(page)
@@ -471,9 +466,9 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await elegirMedio(page, 'EFECTIVO')
   await modal.getByLabel(LABEL_RECIBIDO).fill('4000')
   await pagarRestoCon(modal, 'fiado')
-  await expect(modal.getByLabel('Monto de esta parte · Fiado')).toHaveValue('1.000')
+  await expect(modal.getByLabel('Monto · Fiado')).toHaveValue('1.000')
   await modal.getByTestId('medio-efectivo').click()
-  await expect(modal.getByLabel('Monto de esta parte · Efectivo')).toHaveValue('4.000')
+  await expect(modal.getByTestId('cobro-total')).toHaveText('$4.000')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -581,9 +576,9 @@ test('cobro: CP-34 @PC-1 HU-07 RN-21 fiado sobre límite pide PIN, rechaza malo 
   await elegirMedio(page, 'EFECTIVO')
   await modal.getByLabel(LABEL_RECIBIDO).fill('3500')
   await pagarRestoCon(modal, 'fiado')
-  await expect(modal.getByLabel('Monto de esta parte · Fiado')).toHaveValue('1.500')
+  await expect(modal.getByLabel('Monto · Fiado')).toHaveValue('1.500')
   await modal.getByTestId('medio-efectivo').click()
-  await expect(modal.getByLabel('Monto de esta parte · Efectivo')).toHaveValue('3.500')
+  await expect(modal.getByTestId('cobro-total')).toHaveText('$3.500')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -894,17 +889,16 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     await elegirMedio(page, 'EFECTIVO')
     await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
 
-    // Lienzo 00f4: el efectivo que no alcanza ofrece «resto con…» (sin «Pagar solo una parte» en Efectivo).
     await modal.getByLabel(LABEL_RECIBIDO).fill('7000')
     await pagarRestoCon(modal, 'qr')
     const subQR = modal.getByTestId('cobro-qr')
     await expect(subQR).toBeVisible()
     // T-DIS-05 tanda 6: se ve un tramo por vez; el monto del QR completa el del efectivo.
-    await expect(modal.getByLabel('Monto de esta parte · QR')).toHaveValue('13.000')
+    await expect(modal.getByLabel('Monto · QR')).toHaveValue('13.000')
     await elegirCuenta(subQR, cuentaBId)
     await modal.getByTestId('medio-efectivo').click()
     await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
-    await expect(modal.getByLabel('Monto de esta parte · Efectivo')).toHaveValue('7.000')
+    await expect(modal.getByTestId('cobro-total')).toHaveText('$7.000')
     await modal.getByLabel(LABEL_RECIBIDO).fill('7000')
 
     // RN-15: ráfaga del lector ignorada en subpaso 3 con sonido y aviso.

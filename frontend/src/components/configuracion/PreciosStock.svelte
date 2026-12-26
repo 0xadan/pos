@@ -217,7 +217,7 @@
           {/if}
         </div>
         <p class="m-0 text-detalle text-tinta-suave">
-          El redondeo vale para costo + margen y para los aumentos por porcentaje. Los cobros nunca se redondean. El margen se define por categoría, en Productos › Categorías. Una oferta que deja menos del {pbAEntrada(margenMinimo)} % avisa y pide el PIN.
+          Los cobros nunca se redondean. Una oferta que deja menos del {pbAEntrada(margenMinimo)} % avisa y pide el PIN.
         </p>
       </Panel>
     {/if}
@@ -232,7 +232,7 @@
           onCambiar={(v) => (b.stock_control_global = v)}
           testid="flag-stock_control_global"
         />
-        <p class="m-0 text-detalle text-tinta-suave">El stock nunca frena una venta: se puede vender aunque figure en cero.</p>
+        <p class="m-0 text-detalle text-tinta-suave">Se puede vender aunque figure en cero.</p>
       </Panel>
     {/if}
   </div>
@@ -290,7 +290,6 @@
             <Boton variante="fantasma" tamano="chico" onclick={r.deshacer}>Reponer {r.nombre}</Boton>
           {/each}
         </div>
-        <p class="m-0 text-detalle text-tinta-suave">Son los renglones que aparecen al cargar una compra, para llegar al costo real.</p>
       </Panel>
     {/if}
   </div>

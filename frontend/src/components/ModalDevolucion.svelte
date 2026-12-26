@@ -326,10 +326,10 @@
 {/snippet}
 
 {#snippet candado(texto: string)}
+  {#if !sinPin}
   <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
     <Icono nombre="candado" tamano={17} class="text-tinta-suave" />
     <span class="min-w-0 flex-1 text-detalle text-tinta-suave">{texto}</span>
-    {#if !sinPin}
       <CampoPin
         value={pin}
         disabled={enviando}
@@ -344,8 +344,8 @@
           c.value = pin
         }}
       />
-    {/if}
   </div>
+  {/if}
 {/snippet}
 
 {#snippet campoMotivo()}

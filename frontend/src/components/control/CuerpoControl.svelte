@@ -130,6 +130,5 @@
         </tbody>
       </table>
     </div>
-    <p class="m-0 text-detalle text-tinta-suave">«Cajón» son las veces que se abrió sin venta. Sirve para comparar turnos: mirá el detalle antes de sacar conclusiones.</p>
   </Panel>
 </div>

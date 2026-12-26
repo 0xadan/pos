@@ -101,3 +101,19 @@ test('alta con «Imprimir la etiqueta» marcada y motivo al no poder borrar un r
   await expect(page.getByRole('alert').filter({ hasText: 'Tiene productos.' })).toBeVisible()
   await expect(page.getByTestId('modal-borrar-rubro')).toHaveCount(0)
 })
+
+// RF-40: con «Calculado: costo + margen» a la vista, el precio se tiene que leer entero.
+test('el precio calculado desde el costo se ve entero en el recuadro amarillo', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await abrirEmparejada(page)
+  const id = await asegurarProducto(page, { nombre: `Precio Entero ${S}`, precioCentavos: 100_000 })
+  await page.goto(`/#/productos/${id}`)
+  const panel = page.getByTestId('ficha-panel')
+  await panel.getByLabel('Costo', { exact: true }).fill('950950')
+  await panel.getByLabel('Margen', { exact: true }).fill('35')
+  await expect(panel.getByText('Calculado: costo + margen')).toBeVisible()
+  const precio = panel.getByLabel('Precio de venta', { exact: true })
+  await expect(precio).toHaveValue('1.283.782,50')
+  expect(await precio.evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0)
+  await panel.getByTestId('bloque-precio').screenshot({ path: test.info().outputPath('precio.png') })
+})

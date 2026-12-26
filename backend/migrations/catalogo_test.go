@@ -119,7 +119,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"precio_actualizado_en", "TEXT", 1, 0},
 			{"activo", "INTEGER", 1, 0},
 			{"foto_path", "TEXT", 0, 0},              // migración 0038 (RF-56)
-			{"nota_vencimiento", "TEXT", 0, 0},       // migración provisoria 0050 (RF-36)
+			{"nota_vencimiento", "TEXT", 0, 0},       // migración provisoria 0050 (RF-36), sin uso desde 0127
 			{"controla_stock", "INTEGER", 1, 0},      // migración 0054_stock_opcional (RF-19)
 			{"stock_milesimas", "INTEGER", 1, 0},     // migración 0054_stock_opcional (RF-19)
 			{"contenido_milesimas", "INTEGER", 0, 0}, // migración 0055_carteles_contenido_neto (RF-16)

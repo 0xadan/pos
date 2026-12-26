@@ -17,7 +17,7 @@ import (
 
 var columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_id, tipo, codigo_generico, plu,
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
-	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, nota_vencimiento,
+	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, vence_el,
 	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido, stock_minimo_milesimas, stock_excluido,
 	COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = producto.categoria_id), 0),
 	` + costoNetoSQL("producto") + `,
@@ -74,7 +74,7 @@ func columnasProductoPrefijo(prefijo string) string {
 		"id", "referencia", "nombre", "marca", "categoria_id", "proveedor_id", "tipo",
 		"codigo_generico", "plu", "costo_centavos", "costo_real", "precio_venta_centavos",
 		"precio_kg_centavos", "margen_estimado_pb", "precio_actualizado_en", "activo",
-		"created_at", "updated_at", "deleted_at", "foto_path", "nota_vencimiento", "controla_stock", "stock_milesimas",
+		"created_at", "updated_at", "deleted_at", "foto_path", "vence_el", "controla_stock", "stock_milesimas",
 		"contenido_milesimas", "unidad_contenido", "stock_minimo_milesimas", "stock_excluido",
 	}
 	for i, c := range cols {
@@ -111,7 +111,7 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 		tipo                        string
 		costo, costoReal, activo    int64
 		actualizado, creado, modi   string
-		baja, foto, nota            sql.NullString
+		baja, foto, vence           sql.NullString
 		contenido                   sql.NullInt64
 		unidadContenido             sql.NullString
 		marcaStock, stock, catMarca int64
@@ -124,7 +124,7 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 	dest := []any{
 		&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
-		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &contenido, &unidadContenido, &minimo, &excluido, &catMarca, &neto, &idsImpuestos, &ivaPB, &otrosPB,
+		&actualizado, &activo, &creado, &modi, &baja, &foto, &vence, &marcaStock, &stock, &contenido, &unidadContenido, &minimo, &excluido, &catMarca, &neto, &idsImpuestos, &ivaPB, &otrosPB,
 	}
 	dest = append(dest, extras...)
 	if err := f.Scan(dest...); err != nil {
@@ -148,7 +148,7 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 	p.StockMilesimas = dinero.Milesimas(stock)
 	p.CategoriaControlaStock = catMarca == 1
 	p.StockExcluido = excluido == 1
-	p.NotaVencimiento = textoNulo(nota)
+	p.VenceEl = textoNulo(vence)
 	p.ContenidoMilesimas = enteroNulo[int64](contenido)
 	p.UnidadContenido = textoNulo(unidadContenido)
 	if neto.Valid && idsImpuestos.Valid {
@@ -197,7 +197,8 @@ func condicionesProductos(f servicio.FiltroProductos) ([]string, []any) {
 		cond = append(cond, "activo = 1", "tipo IN ('NORMAL', 'PESABLE')")
 		switch f.Revisar {
 		case servicio.RevisarPorVencer:
-			cond = append(cond, "nota_vencimiento IS NOT NULL")
+			cond = append(cond, "vence_el <= ?")
+			args = append(args, f.VenceHasta)
 		case servicio.RevisarSinCosto:
 			cond = append(cond, "costo_centavos = 0")
 		case servicio.RevisarSinFoto:
@@ -637,11 +638,11 @@ func (*Repositorio) FijarFoto(ctx context.Context, q db.Ejecutor, id int64, ante
 	return n == 1, err
 }
 
-// FijarNotaVencimiento guarda la nota de vencimiento (nil = sin nota) y marca
+// FijarVenceEl guarda el vencimiento (nil = sin fecha) y marca
 // updated_at (sincronización por diferencias, RF-24); no toca precios ni la
 // fecha del precio (RF-36).
-func (*Repositorio) FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error {
-	return unaFila(q.ExecContext(ctx, "UPDATE producto SET nota_vencimiento = ?, updated_at = ? WHERE id = ?", texto(nota), db.Fecha(ahora), id))
+func (*Repositorio) FijarVenceEl(ctx context.Context, q db.Ejecutor, id int64, fecha *string, ahora time.Time) error {
+	return unaFila(q.ExecContext(ctx, "UPDATE producto SET vence_el = ?, updated_at = ? WHERE id = ?", texto(fecha), db.Fecha(ahora), id))
 }
 
 const condicionDesactualizados = `FROM producto p

@@ -52,7 +52,7 @@
       onBoton={(id) => onAccion(id as BotonQR)}
       linea={vence}
     />
-    <p class="m-0 text-detalle text-tinta-suave tabular-nums">{notaEsperaCC(cobro)}</p>
+    {#if notaEsperaCC(cobro)}<p class="m-0 text-detalle text-tinta-suave tabular-nums">{notaEsperaCC(cobro)}</p>{/if}
   {:else}
     <Aviso tipo="error" rol="alert" titulo={cierre.titulo} texto={cierre.texto} testid="cc-integrado-cierre" />
     {#if error}<Aviso tipo="error" rol="alert" titulo={error} />{/if}

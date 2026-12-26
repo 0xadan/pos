@@ -14,8 +14,9 @@
     pesable?: boolean
     /** Lo que se viene vendiendo por día con la oferta (milésimas); null si todavía no se vendió. */
     vendePorDia?: number | null
+    sinProductos?: boolean
   }
-  let { evaluacion, tipo, ritmo = null, pesable = false, vendePorDia = null }: Props = $props()
+  let { evaluacion, tipo, ritmo = null, pesable = false, vendePorDia = null, sinProductos = true }: Props = $props()
 
   const corta = (m: number): string => textoCantidadCorta(m, pesable)
   const necesita = $derived(ritmo?.necesitaPorDia ?? null)
@@ -39,7 +40,7 @@
 
 <Panel titulo="¿Conviene?" class="shrink-0" testid="simulador">
   {#if evaluacion === null}
-    <p class="m-0 text-control text-tinta-suave" data-testid="sim-vacio">Agregá un producto y un precio para ver cuánto ganás.</p>
+    <p class="m-0 text-control text-tinta-suave" data-testid="sim-vacio">{sinProductos ? 'Agregá un producto y un precio para ver cuánto ganás.' : 'Poné el precio para ver cuánto ganás.'}</p>
   {:else}
     <div class="rounded-control border border-linea px-3 py-2" data-testid="sim-margen" data-bajo-piso={bajoPiso ? 'true' : 'false'}>
       <div class="text-detalle font-bold text-tinta-suave">Ganás con la oferta</div>

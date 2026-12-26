@@ -178,9 +178,6 @@
         <Campo rotulo="Margen estimado" id="gen-margen" bind:value={margen} unidad="%" inputmode="decimal" />
       {/if}
     </fieldset>
-    <p class="m-0 text-detalle text-tinta-suave" data-testid="generico-ayuda">
-      El margen estimado sirve para calcular cuánto ganás con lo que se vende a importe libre.
-    </p>
     {#if soloLectura}
       <p class="m-0 text-control text-tinta-suave">Solo el Dueño cambia los genéricos.</p>
     {:else}

@@ -20,7 +20,6 @@
   <Aviso tipo="info">
     {#if integrada}
       <b>El cliente escanea el QR impreso de la caja.</b>
-      <span class="text-tinta-suave">El monto le aparece solo en el celular.</span>
     {:else}
       <b>Cobro a mano.</b>
       <span class="text-tinta-suave">Confirmá cuando veas el pago en Mercado Pago.</span>

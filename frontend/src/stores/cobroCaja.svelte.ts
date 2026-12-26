@@ -2,6 +2,7 @@
 // y aviso de pago (RF-06, RF-08, RF-53, RF-77, RN-03, RN-15, CP-05, CP-36). T-DIS-01 Tanda 4b.
 // Es una fábrica: se instancia UNA vez en CajaPC.svelte, en el <script> (los $effect necesitan el
 // dueño del componente). Se usa el objeto devuelto con sus getters; nunca se desestructura.
+import { textoAnotado, tomarPlan, verPlan } from '../lib/planCobro'
 import { untrack } from 'svelte'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import { cuentasParaMedio, mensajeErrorFiscal, type MedioPago } from '../lib/cobro'
@@ -155,6 +156,9 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
 
   function cerrarModalCobro(): void {
     if (ticket.estado.enviando || operandoQR) return
+    // Al salir del cobro no queda nada anotado (salvo que se haya ido a elegir el cliente).
+    const id = ticket.estado.venta?.id
+    if (id !== undefined && verPlan(id)?.pedidoId != null) tomarPlan(id)
     cobroAbierto = false
     cobroPaso = 'selector'
     cobroEnCampoTexto = false
@@ -342,6 +346,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     errorQR = null
     if (b === 'volver') {
       cobroQR.cerrar()
+      if (textoAnotado(verPlan(c.ventaId)) !== '') void reabrirCobroParcial()
       return
     }
     if (b === 'otro') {
@@ -369,6 +374,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       return
     }
     operandoQR = true
+    pasandoAMano = b === 'manual'
     if (b === 'cancelar' || b === 'manual') cerradoPorCajero = `${c.ventaId}-${c.numero}`
     try {
       const r = await clienteQR[b]()
@@ -380,6 +386,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
         if (!abreCobroAMano({ medio: c.medio, estado: r.estado }, cuentasCobro.find((x) => x.id === r.cuentaCobroId))) {
           // Mercado Pago ya cerró la orden: se dice que no se cobró y la tarjeta se manda de nuevo al Point.
           cerradoPorCajero = ''
+          pasandoAMano = false
           if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
           else {
             audio.error()
@@ -407,6 +414,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       leerCobroQR()
     } finally {
       operandoQR = false
+      pasandoAMano = false
     }
   }
 
@@ -478,14 +486,13 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
           case 'cancelado-aviso':
             cobroPrevio = null
             cobroQR.cerrar()
-            void ticket.cargar()
+            void volverDeEspera(c.ventaId).then(() => (noCobradoQR = `No se cobró: ${c.mensaje || 'El cobro se canceló.'}`))
             audio.error()
-            noCobradoQR = `No se cobró: ${c.mensaje || 'El cobro se canceló.'}`
             break
           case 'cancelado-mudo':
             cobroPrevio = null
             cobroQR.cerrar()
-            void ticket.cargar()
+            void volverDeEspera(c.ventaId)
             break
           case 'volver-error':
             audio.error()
@@ -539,6 +546,17 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     if (v === null || v.id !== c.ventaId) return 0
     const falta = v.restanteCentavos ?? v.totalFinalCentavos
     return Math.max(0, falta - (c.montoCentavos - c.recargoCentavos))
+  }
+
+  /** Los otros pagos que ya se cargaron, para la espera («Efectivo $2.000 ya anotado»). */
+  const anotadoEn = (c: CobroQR): string => textoAnotado(verPlan(c.ventaId))
+
+  // «Cargar a mano» abre el cobro por su cuenta: el aviso de que se canceló la orden no lo abre otra vez.
+  let pasandoAMano = false
+  /** El pago no entró: con otros ya anotados se vuelve al cobro como estaba; si no, al ticket. */
+  async function volverDeEspera(ventaId: number): Promise<void> {
+    if (pasandoAMano || textoAnotado(verPlan(ventaId)) === '') await ticket.cargar()
+    else await reabrirCobroParcial()
   }
 
   async function reabrirCobroParcial(): Promise<void> {
@@ -626,6 +644,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     accionQR,
     entenderPagoQR,
     restoTrasTramo,
+    anotadoEn,
   }
 }
 

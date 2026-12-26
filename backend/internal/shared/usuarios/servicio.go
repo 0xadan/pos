@@ -371,5 +371,9 @@ func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion
 	}); err != nil {
 		return Autorizacion{}, err
 	}
+	// Operando el Dueño, su PIN se pide una sola vez (propuesta 0142). El de un Cajero autoriza solo esa acción.
+	if op, ok := operador.De(ctx); ok && op.Rol == rolDueno && op.UsuarioID == d.ID && op.DispositivoID != 0 {
+		s.RecordarVerificacion(op.DispositivoID, d.ID)
+	}
 	return Autorizacion{AutorizadoPor: d.ID}, nil
 }

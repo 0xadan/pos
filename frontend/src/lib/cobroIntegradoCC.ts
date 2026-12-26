@@ -178,17 +178,16 @@ export function botonesCobroCC(c: CobroIntegradoCC): BotonQR[] {
 
 export function visualCobroCC(c: CobroIntegradoCC, ahoraMs: number): VisualEspera {
   const v = estadoVisualEspera(comoCobroCaja(c), ahoraMs)
-  if (v.tono !== 'espera' || c.medio !== 'QR') return v
-  return { ...v, texto: `Le aparece ${formatearPantalla(c.montoCentavos)} en el celular. Cuando paga, el cobro se registra solo: no hace falta tocar nada.` }
+  if (v.tono !== 'espera' || c.medio !== 'QR' || c.estado === 'Creado') return v
+  return { ...v, texto: `Le aparece ${formatearPantalla(c.montoCentavos)} en el celular. Cuando paga, el cobro se registra solo.` }
 }
 
 /** Debajo de la espera: qué no se puede hacer y cómo queda la cuenta. */
 export function notaEsperaCC(c: CobroIntegradoCC): string {
-  const fijo = 'Mientras espera no se puede cambiar de medio ni de monto.'
-  if (c.saldoCentavos <= 0) return fijo
+  if (c.saldoCentavos <= 0) return ''
   const queda = c.saldoCentavos - c.montoCentavos
   const fin = queda >= 0 ? `va a deber ${formatearPantalla(queda)}` : `quedan ${formatearPantalla(-queda)} a favor`
-  return `${fijo} Debe ${formatearPantalla(c.saldoCentavos)}; al entrar el pago ${fin}.`
+  return `Debe ${formatearPantalla(c.saldoCentavos)}; al entrar el pago ${fin}.`
 }
 
 /** Terminó sin registrarse: el motivo y cómo sigue la cuenta. `deNuevo`: se puede armar otro cobro igual. */

@@ -376,7 +376,7 @@
     <Aviso tipo="error" titulo={errorGeneral} rol="alert" class="shrink-0" />
   {/if}
   <div class="flex min-h-0 flex-1 gap-3">
-    <SubNavegacion items={itemsSecciones} activa={seccionDelMenu(seccion)} {marcas} testid="secciones-configuracion" pie="Guardar cualquier cambio pide el PIN del Dueño y queda registrado." />
+    <SubNavegacion items={itemsSecciones} activa={seccionDelMenu(seccion)} {marcas} testid="secciones-configuracion" />
     <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="seccion-configuracion" data-seccion={seccion}>
       {#if config}
         {#key version}

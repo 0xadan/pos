@@ -29,7 +29,7 @@
   import { FichaGrupo } from '../../lib/fichaGrupo.svelte'
   import { crearProductoCompleto } from '../../lib/altaProducto'
   import { crearClienteGruposPrecio, esConfirmarGrupo } from '../../lib/gruposPrecioApi'
-  import { normalizarNota } from '../../lib/notaVencimiento'
+  import { fechaVence } from '../../lib/vencimiento'
   import { rubroDeCategoria } from '../../lib/productosVista'
   import type { Categoria, ClienteProductos, ControlStock, DatosProducto, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
@@ -59,7 +59,7 @@
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
   import ModalConfirmarGrupo from './ModalConfirmarGrupo.svelte'
   import ModalControlStock from './ModalControlStock.svelte'
-  import NotaVencimiento from './NotaVencimiento.svelte'
+  import Vencimiento from './Vencimiento.svelte'
 
   interface Props {
     productoId: number | null
@@ -118,10 +118,9 @@
   let bloque = $state<ReturnType<typeof BloquePrecioProducto>>()
   let codigos = $state<ReturnType<typeof CodigosProducto>>()
   let grupoFicha = $state<ReturnType<typeof GrupoFichaProducto>>()
-  let nota = $state<ReturnType<typeof NotaVencimiento>>()
+  let vence = $state<ReturnType<typeof Vencimiento>>()
 
   let stockInicial = $state('')
-  let notaInicial = $state('')
   /** «Avisar cuando queden» (stock mínimo en unidades o kg enteros; vacío = no avisa). */
   let stockMinimo = $state('')
   /** P-Producto-nuevo: la casilla viene marcada (solo la ve el alta de la ficha, no la ventana de Cargar compra). */
@@ -275,16 +274,16 @@
           const m = await guardarMinimo(creado.id)
           if (m !== null) errores.push(m)
         }
-        const notaAlta = normalizarNota(notaInicial)
-        if (notaAlta !== null) {
+        const venceAlta = vence?.textoNuevo() ?? null
+        if (venceAlta !== null) {
           try {
-            await productosApi.cambiarNotaVencimiento(creado.id, notaAlta)
-            creado.notaVencimiento = notaAlta
+            await productosApi.cambiarVencimiento(creado.id, venceAlta)
+            creado.venceEl = venceAlta
           } catch (e) {
-            errores.push(`La nota de vencimiento no se guardó: ${mensajeError(e)}`)
+            errores.push(`La fecha de vencimiento no se guardó: ${mensajeError(e)}`)
           }
         }
-        notaInicial = stockInicial = ''
+        stockInicial = ''
         // Los renglones de «Otro código o pack» se guardan ahora que el producto existe.
         const errorCodigos = codigos ? await codigos.guardarAlta(creado.id) : null
         if (errorCodigos !== null) errores.push(errorCodigos)
@@ -325,8 +324,8 @@
             ok = null
           } else producto = { ...producto, stockMinimo: minimoNuevo.trim() === '' ? null : Number(minimoNuevo.trim()) }
         } else stockMinimo = textoMinimo(producto)
-        // La nota de vencimiento va con el «Guardar» general (el Dueño no tiene botón propio); si falla, el error queda en su campo.
-        if (esDueno && nota && !(await nota.guardarSiCambio())) ok = null
+        // La fecha de vencimiento va con el «Guardar» general (el Dueño no tiene botón propio); si falla, el error queda en su campo.
+        if (esDueno && vence && !(await vence.guardarSiCambio())) ok = null
         // Los códigos van con el mismo «Guardar»: si uno falla, el resto de la ficha ya quedó guardado.
         const errorCodigos = codigos ? await codigos.guardar() : null
         if (errorCodigos !== null) {
@@ -374,7 +373,7 @@
   async function guardar(ev?: SubmitEvent): Promise<boolean> {
     ev?.preventDefault()
     ev?.stopPropagation()
-    if (guardando) return false
+    if (guardando || !(vence?.completa() ?? true)) return false
     error = errorContenido = ok = null
     poneParcial(null)
     guardando = true
@@ -532,7 +531,7 @@
           ...(vistaStock.ajustar && stockMinimo.trim() !== textoMinimo(producto)
             ? [{ rotulo: 'Avisar cuando queden', enFrase: { articulo: 'el' as const, nombre: 'aviso de stock' }, antes: textoMinimo(producto) || '—', despues: stockMinimo.trim() || '—' }]
             : []),
-          ...(nota?.haCambiado() ? [{ rotulo: 'Nota de vencimiento', enFrase: { articulo: 'la' as const, nombre: 'nota de vencimiento' }, antes: producto.notaVencimiento ?? '—', despues: nota.textoNuevo() ?? '—' }] : []),
+          ...(vence?.haCambiado() ? [{ rotulo: 'Vencimiento', enFrase: { articulo: 'la' as const, nombre: 'fecha de vencimiento' }, antes: fechaVence(producto.venceEl), despues: fechaVence(vence.textoNuevo()) }] : []),
           ...(codigos?.haCambiado() ? [{ rotulo: 'Códigos de barras', enFrase: { articulo: 'los' as const, nombre: 'códigos' }, antes: '—', despues: 'cambiados' }] : []),
           ...(grupoFicha?.haCambiado() ? [{ rotulo: 'Grupo de precio', enFrase: { articulo: 'el' as const, nombre: 'grupo de precio' }, antes: producto.grupoPrecio?.nombre ?? 'Sin grupo', despues: 'cambiado' }] : []),
         ],
@@ -542,7 +541,7 @@
   /** Lo que pregunta «Hay cambios sin guardar» al salir. */
   function hayCambios(): boolean {
     if (id === null) return vigia.sucio || (codigos?.haCambiado() ?? false)
-    if (soloLectura) return nota?.haCambiado() ?? false
+    if (soloLectura) return vence?.haCambiado() ?? false
     return sucio
   }
 
@@ -551,7 +550,7 @@
       nombre: producto?.nombre ?? (campos.nombre.trim() || 'el producto nuevo'),
       cambios: [...cambios, ...otrosCambios],
       guardar: async () => {
-        if (soloLectura) return (await nota?.guardarSiCambio()) ?? true
+        if (soloLectura) return (await vence?.guardarSiCambio()) ?? true
         const bien = await guardar()
         if (bien) permitirSalida(window.location.hash)
         return bien
@@ -641,7 +640,7 @@
       {/if}
       {#if soloLectura}
         {#if id !== null}
-          <Boton variante="principal" icono="listo" data-testid="nota-boton" disabled={!(nota?.haCambiado() ?? false)} onclick={() => void nota?.guardarSiCambio()}>Guardar la nota</Boton>
+          <Boton variante="principal" icono="listo" data-testid="vence-boton" disabled={!(vence?.haCambiado() ?? false)} onclick={() => void vence?.guardarSiCambio()}>Guardar la fecha</Boton>
         {/if}
       {:else}
         {#if sucio}<span class="flex items-center gap-1.5 text-control font-bold text-atencion" role="status" data-testid="cambios-sin-guardar"><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>{/if}
@@ -672,14 +671,14 @@
       }}
     >
       <CamposPanelProducto
-        bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque bind:codigos bind:grupoFicha bind:nota bind:stockInicial bind:notaInicial bind:stockMinimo bind:imprimirEtiqueta
+        bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque bind:codigos bind:grupoFicha bind:vence bind:stockInicial bind:stockMinimo bind:imprimirEtiqueta
         {id} {producto} {categorias} {proveedores} {productosApi} {gruposApi}
         {verCosto} {soloLectura} {esDueno} {guardando} {errorContenido} {hayEstadoEAN} {estadoEAN}
         consultarEAN={() => void consultarEAN()}
         grupoAlta={grupo.alta}
         alElegirGrupoAlta={elegirGrupoAlta}
         hermanos={grupo.detalle?.productos ?? null}
-        alGuardarNota={(p) => producto && (producto = { ...producto, notaVencimiento: p.notaVencimiento })}
+        alGuardarVence={(p) => producto && (producto = { ...producto, venceEl: p.venceEl })}
         alBorrarErrorContenido={() => (errorContenido = null)}
         {vistaStock}
         onControlStock={() => (controlAbierto = true)}

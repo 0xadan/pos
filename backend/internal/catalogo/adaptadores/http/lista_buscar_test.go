@@ -27,7 +27,7 @@ func TestAPI_ListaBuscar_RF87(t *testing.T) {
 	y["proveedor_id"] = prov
 	yerba := id(t, a.pedir("POST", "/api/productos", y).quiere(t, 201).objeto(t))
 	a.pedir("POST", fmt.Sprintf("/api/productos/%d/codigos", yerba), codigo("7790387000013", 1, nil)).quiere(t, 201)
-	a.pedir("PUT", rutaNota(yerba), map[string]any{"nota_vencimiento": "Vence en marzo"}).quiere(t, 200)
+	a.pedir("PUT", rutaVence(yerba), map[string]any{"vence_el": "2027-03-10"}).quiere(t, 200)
 	r := a.yerba("5002")
 	r["nombre"], r["marca"] = "Yerba Rosamonte 500 g", "Rosamonte"
 	rosamonte := id(t, a.pedir("POST", "/api/productos", r).quiere(t, 201).objeto(t))
@@ -89,7 +89,7 @@ func TestAPI_ListaBuscar_RF87(t *testing.T) {
 	if fmt.Sprint(f) != fmt.Sprint(comun[0]) {
 		t.Errorf("fila de la búsqueda = %v; quiero la de la lista común %v", f, comun[0])
 	}
-	if f["precio_actualizado_en"] == "" || f["precio_actualizado_en"] == nil || f["nota_vencimiento"] != "Vence en marzo" ||
+	if f["precio_actualizado_en"] == "" || f["precio_actualizado_en"] == nil || f["vence_el"] != "2027-03-10" ||
 		f["codigo_principal"] != "7790387000013" || num(t, f, "proveedor_id") != prov {
 		t.Errorf("fila de la búsqueda sin fecha de precio, nota, código o proveedor: %v", f)
 	}

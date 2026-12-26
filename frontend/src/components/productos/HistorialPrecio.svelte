@@ -204,7 +204,6 @@
       />
       {#if error}<p class="m-0 text-minimo font-semibold text-error" role="alert">✕ {error}</p>{/if}
       {@render tabla(filas, true)}
-      {#if modo === 'costo'}<p class="m-0 text-detalle text-tinta-suave">El costo lo ve solo el Dueño. Cada compra que cambia el costo queda acá.</p>{/if}
     </div>
   </section>
 {:else}

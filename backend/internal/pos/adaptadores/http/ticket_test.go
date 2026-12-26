@@ -977,3 +977,21 @@ func TestPostSumarItem_200YErrores(t *testing.T) {
 		t.Errorf("x1 -> x2: %s", r.cuerpo)
 	}
 }
+
+// RF-36, propuesta 0143: el renglón lleva el vencimiento de la ficha desde que nace, y vender algo vencido no se frena.
+func TestPostEscanear_LlevaElVencimiento_RF36(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.sembrarProducto("Yogur", 150_000, "7790895000997")
+	a.sembrarProducto("Fideos", 90_000, "7790895000998")
+	if _, err := a.base.Escritor().ExecContext(t.Context(), `UPDATE producto SET vence_el = '2020-01-05' WHERE nombre = 'Yogur'`); err != nil {
+		t.Fatal(err)
+	}
+	r := a.post("/api/caja/ticket/escanear", `{"codigo":"7790895000997","origen":"lector"}`).quiere(t, http.StatusOK)
+	if !strings.Contains(string(r.cuerpo), `"vence_el":"2020-01-05"`) {
+		t.Errorf("recién agregado, sin su vencimiento: %s", r.cuerpo)
+	}
+	r = a.post("/api/caja/ticket/escanear", `{"codigo":"7790895000998","origen":"lector"}`).quiere(t, http.StatusOK)
+	if n := strings.Count(string(r.cuerpo), `"vence_el"`); n != 1 {
+		t.Errorf("vence_el aparece %d veces; quiero 1 (solo el que tiene fecha): %s", n, r.cuerpo)
+	}
+}

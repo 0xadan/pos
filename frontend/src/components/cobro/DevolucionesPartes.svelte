@@ -10,6 +10,8 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import PinEnVentana from '../base/PinEnVentana.svelte'
+  import { pinDirecto } from '../../lib/ventanaPin'
+  import { operador } from '../../stores/operador.svelte'
 
   interface Props {
     lista: DevolucionParte[]
@@ -22,6 +24,8 @@
   const { lista, enviando, onReintentar, onHecha, onNoSalio }: Props = $props()
 
   let confirmando = $state<number | null>(null)
+  // Con el Dueño ya verificado no se pide (RN-21, propuesta 0142).
+  const sinPin = $derived(pinDirecto(operador.operador))
   let pin = $state('')
   let errorPin = $state<string | null>(null)
   let campo: HTMLInputElement | undefined = $state()
@@ -36,7 +40,7 @@
 
   async function confirmar(id: number): Promise<void> {
     if (enviando) return
-    if (pin.length < 4) {
+    if (!sinPin && pin.length < 4) {
       errorPin = 'Ingresá el PIN del Dueño.'
       return
     }

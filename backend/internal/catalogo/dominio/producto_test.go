@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/dinero"
@@ -334,71 +335,39 @@ func TestValidarProducto_TopeMaximoImportes(t *testing.T) {
 	}
 }
 
-// RF-36, 7.2 (PRODUCTO.nota_vencimiento): texto libre de 1 a 120 letras.
-// Se recorta; vacío o solo espacios = sin nota (nil); sin caracteres de control.
-func TestValidarNotaVencimiento(t *testing.T) {
-	_ = dominio.Producto{}.NotaVencimiento // campo *string en la entidad
-	var _ *string = dominio.Producto{}.NotaVencimiento
-
-	ok := []struct {
-		nombre, entra string
-		quiero        *string
-	}{
-		{"nota normal", "Vence 20/1, 6 unidades", ptr("Vence 20/1, 6 unidades")},
-		{"se recorta", "  vence 20/1  ", ptr("vence 20/1")},
-		{"vacía borra", "", nil},
-		{"solo espacios borra", "   \t ", nil},
-		{"120 runas con acentos", strings.Repeat("é", 120), ptr(strings.Repeat("é", 120))},
-		{"1 letra", "x", ptr("x")},
-	}
-	for _, c := range ok {
-		t.Run(c.nombre, func(t *testing.T) {
-			got, err := dominio.ValidarNotaVencimiento(&c.entra)
-			if err != nil {
-				t.Fatalf("error inesperado: %v", err)
-			}
-			switch {
-			case c.quiero == nil && got != nil:
-				t.Errorf("got %q; quiero nil", *got)
-			case c.quiero != nil && (got == nil || *got != *c.quiero):
-				t.Errorf("got %v; quiero %q", got, *c.quiero)
-			}
-		})
-	}
-	t.Run("nil entra, nil sale", func(t *testing.T) {
-		got, err := dominio.ValidarNotaVencimiento(nil)
-		if err != nil || got != nil {
-			t.Errorf("= %v, %v; quiero nil, nil", got, err)
+// RF-36 (propuesta 0143): el vencimiento es un día "AAAA-MM-DD"; vacío = sin fecha (nil).
+func TestValidarVenceEl(t *testing.T) {
+	for entra, quiero := range map[string]*string{
+		"2027-01-20": ptr("2027-01-20"), " 2027-01-20 ": ptr("2027-01-20"), "2028-02-29": ptr("2028-02-29"),
+		"2020-05-01": ptr("2020-05-01"), "": nil, "   ": nil,
+	} {
+		got, err := dominio.ValidarVenceEl(&entra)
+		if err != nil || (got == nil) != (quiero == nil) || (got != nil && *got != *quiero) {
+			t.Errorf("%q = %v, %v; quiero %v", entra, got, err, quiero)
 		}
-	})
-
-	mal := map[string]string{
-		"121 runas":      strings.Repeat("é", 121),
-		"salto de línea": "Vence 20/1\nsegunda línea",
-		"nulo":           "Vence\x00 20/1",
-		"tabulación":     "Vence\t20/1",
 	}
-	for nombre, entra := range mal {
-		t.Run("inválida "+nombre, func(t *testing.T) {
-			got, err := dominio.ValidarNotaVencimiento(&entra)
-			if err == nil {
-				t.Fatalf("aceptó %q", entra)
-			}
-			if got != nil {
-				t.Errorf("devolvió %q junto con el error", *got)
-			}
-			var e *dominio.Error
-			if !errors.As(err, &e) || e.Codigo != dominio.CodigoDatosInvalidos {
-				t.Errorf("error = %v; quiero código datos_invalidos", err)
-			}
-		})
+	if got, err := dominio.ValidarVenceEl(nil); err != nil || got != nil {
+		t.Errorf("nil = %v, %v; quiero nil, nil", got, err)
 	}
-	t.Run("mensaje del largo", func(t *testing.T) {
-		largo := strings.Repeat("a", 121)
-		_, err := dominio.ValidarNotaVencimiento(&largo)
+	for _, mal := range []string{"20/1/2027", "2027-02-29", "2027-1-5", "2027-01-20T00:00:00Z", "0027-01-20", "2101-01-01", "vence 20/1"} {
+		got, err := dominio.ValidarVenceEl(&mal)
 		var e *dominio.Error
-		if !errors.As(err, &e) || e.Mensaje != "La nota de vencimiento puede tener hasta 120 letras." {
-			t.Errorf("error = %v", err)
+		if got != nil || !errors.As(err, &e) || e.Mensaje != "Esa fecha de vencimiento no es válida." {
+			t.Errorf("%q = %v, %v; quiero la fecha rechazada", mal, got, err)
 		}
-	})
+	}
+}
+
+// RF-36: la ventana se cuenta en días de Argentina, no en UTC.
+func TestVenceHasta(t *testing.T) {
+	for ahora, quiero := range map[string]string{
+		"2026-12-26T15:00:00Z": "2027-01-02",
+		"2026-12-27T02:59:00Z": "2027-01-02",
+		"2026-12-27T03:00:00Z": "2027-01-03",
+	} {
+		h, _ := time.Parse(time.RFC3339, ahora)
+		if got := dominio.VenceHasta(h); got != quiero {
+			t.Errorf("%s = %s; quiero %s", ahora, got, quiero)
+		}
+	}
 }

@@ -75,6 +75,9 @@
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
   import { mensajeError } from './errores'
+  import VenceDeCompra from './VenceDeCompra.svelte'
+  import { guardarVencimientos } from '../../lib/vencimientosCompra'
+  import { fechaVence } from '../../lib/vencimiento'
 
   interface Props {
     borrador: Borrador
@@ -109,6 +112,7 @@
   let resultados = $state<Producto[]>([])
   let elegido = $state<Producto | null>(null)
   let campos = $state<CamposLinea>({ ...CAMPOS_VACIOS })
+  let venceEl = $state('')
   let codigoDesconocido = $state<string | null>(null)
   let sinResultados = $state(false)
   let codigoAlta = $state<string | null>(null)
@@ -257,6 +261,7 @@
       costo: centavosAEntrada(precioProveedorDe(l)),
       unidadesPorPack: l.modo === 'PACK' ? String(l.unidadesPorPack) : '',
     }
+    venceEl = l.venceEl ?? ''
   }
 
   function cancelarEdicion(): void {
@@ -286,6 +291,7 @@
     editandoId = null
     elegido = p
     campos = { ...CAMPOS_VACIOS }
+    venceEl = ''
     resultados = []
     busqueda = ''
     await tick()
@@ -390,7 +396,7 @@
     const tipeado = parsearCentavos(campos.costo) ?? 0
     const editada = borrador.lineas.find((x) => x.productoId === editandoId) ?? null
     const ivaPropioPb = editada?.ivaPropioPb ?? null
-    let linea = { ...lineaConPrecioProveedor(l.linea, tipeado, tipeado), ivaPropioPb }
+    let linea: LineaBorrador = { ...lineaConPrecioProveedor(l.linea, tipeado, tipeado), ivaPropioPb }
     if (puedeSumar && borrador.impuestos.modo === 'SUMAR') {
       const pedido = lineaDeImpuestos(borrador.impuestos, tipeado, ivaPropioPb)
       if (pedido === null) {
@@ -409,6 +415,7 @@
         agregando = false
       }
     }
+    if (venceEl !== '') linea = { ...linea, venceEl }
     const lugar = borrador.lineas.findIndex((x) => x.productoId === editandoId)
     const r = agregarLinea(lugar < 0 ? borrador : quitarLinea(borrador, linea.productoId), linea)
     if (!r.ok) {
@@ -471,6 +478,10 @@
           avisoRecordar = MENSAJE_NO_RECORDO
         }
       }
+      const avisoVence = await guardarVencimientos(
+        enviado.lineas.flatMap((l) => (l.venceEl ? [{ productoId: l.productoId, nombre: l.descripcion, venceEl: l.venceEl }] : [])),
+        (pid, fecha) => productosApi.cambiarVencimiento(pid, fecha),
+      )
       recordarCompraGuardada({
         id: c.id,
         origen: 'mano',
@@ -479,6 +490,7 @@
         pesables: enviado.lineas.filter((l) => l.pesable === true).map((l) => l.productoId),
         alertasNoDisponibles,
         avisoRecordar,
+        avisoVence,
       })
       limpiar()
       irA(hrefGestion('compras', c.id))
@@ -548,6 +560,7 @@
     ...(angosto ? [] : [{ id: 'son', titulo: 'Son', ancho: 50, derecha: true }]),
     { id: 'costo', titulo: 'Costo por unidad', ancho: angosto ? 100 : 112, derecha: true },
     ...(sumando ? [{ id: 'iva', titulo: 'IVA', ancho: 86 }] : []),
+    { id: 'vence', titulo: 'Vence el', ancho: 84 },
     { id: 'alerta', titulo: 'Aviso de costo', ancho: angosto ? 134 : 140, tituloOculto: true },
     { id: 'importe', titulo: 'Importe', ancho: 92, derecha: true },
     { id: 'quitar', titulo: 'Quitar', ancho: 36, derecha: true, tituloOculto: true },
@@ -704,6 +717,7 @@
             <Campo class="min-w-32 flex-1" rotulo="Unidades por pack" derecha inputmode="numeric" bind:value={campos.unidadesPorPack} />
           {/if}
           <Campo class="min-w-36 flex-1" rotulo={campos.modo === 'PACK' ? 'Costo del pack' : pesable ? 'Costo por kg' : 'Costo unitario'} unidad="$" derecha inputmode="decimal" bind:value={campos.costo} />
+          {#key elegido.id}<VenceDeCompra class="w-40" bind:valor={venceEl} actual={elegido.venceEl} />{/key}
           <Boton type="submit" data-testid="agregar-linea" disabled={calculoPendiente}>{agregando ? 'Calculando…' : editandoId !== null ? 'Guardar cambio' : 'Agregar'}</Boton>
           <Boton variante="fantasma" data-testid="cancelar-linea" onclick={cancelarEdicion}>Cancelar</Boton>
         </div>
@@ -745,6 +759,8 @@
             opciones={OPCIONES_IVA.map((o) => ({ id: String(o.pb), nombre: o.etiqueta }))}
             onchange={(v) => elegirIva(l.productoId, v)}
           />
+        {:else if col.id === 'vence'}
+          <span data-testid="linea-vence-fecha">{fechaVence(l.venceEl ?? null)}</span>
         {:else if col.id === 'alerta'}
           {#if rev !== undefined && alertaVisible(rev)}
             {@const variacion = rev.alertaCosto ? textoVariacion(rev.variacionPb) : null}
@@ -780,7 +796,6 @@
         accion={{ texto: 'Ver después de guardar', onclick: () => (costoVisto = [...costoVisto, avisoCosto.productoId]) }}
       />
     {/if}
-    <p class="m-0 text-detalle text-tinta-suave">Cada renglón se carga por unidad o por pack; el costo por unidad se calcula solo.</p>
   </Panel>
 
   <Panel titulo="Totales y pago" class="w-95 shrink-0 max-[1365px]:w-75 max-[1279px]:w-full" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">

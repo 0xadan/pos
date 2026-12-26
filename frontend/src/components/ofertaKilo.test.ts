@@ -51,10 +51,9 @@ describe('caja (lámina 0130-3)', () => {
 describe('recuadro de peso (lámina 0130-4)', () => {
   const abrir = (extra: object): string =>
     texto(render(ModalPesable, { props: { producto: { productoId: 9, nombre: 'Tomate redondo', plu: 305, precioKgCentavos: 240_000, rubroNombre: 'Verdulería', ...extra }, onConfirmar: noop, onCancelar: noop, onEditar: noop } }).body)
-  it('arriba dice el precio de oferta y el de antes, y lo aclara abajo', () => {
+  it('arriba dice el precio de oferta y el de antes', () => {
     const t = abrir({ precioOfertaCentavos: 190_000 })
     expect(t).toContain('$1.900 el kilo · Oferta, antes $2.400')
-    expect(t).toContain('Los gramos y el importe se calculan con el precio de oferta.')
   })
   it('con un nombre largo se corta el nombre, no el precio ni la palabra «Oferta»', () => {
     const h = render(ModalPesable, { props: { producto: { productoId: 9, nombre: 'Jamón crudo estacionado Paladini', plu: 305, precioKgCentavos: 2_490_000, precioOfertaCentavos: 1_990_000, rubroNombre: 'Fiambrería' }, onConfirmar: noop, onCancelar: noop, onEditar: noop } }).body

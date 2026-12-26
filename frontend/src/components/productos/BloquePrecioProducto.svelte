@@ -300,21 +300,22 @@
 </script>
 
 <div class="flex flex-col gap-2.5 text-texto" data-testid="bloque-precio">
-  <div class="flex items-end justify-between gap-2 rounded-bloque bg-amarillo px-3 py-2 text-azul-oscuro">
-    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-      <label class="text-detalle font-bold" for={pesable ? 'prod-preciokg' : 'prod-precio'}>{pesable ? 'Precio por kg' : 'Precio de venta'}</label>
-      {#if soloLectura || fijo}
-        <p class="m-0 text-precio leading-none font-black tracking-[-0.02em]" data-testid="precio-solo-lectura">{precioCentavos === null ? '—' : formatearPantalla(precioCentavos)}</p>
-      {:else if pesable}
-        <CampoConUnidad diseno="precio" id="prod-preciokg" bind:valor={campos.precioKg} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
-      {:else}
-        <CampoConUnidad diseno="precio" id="prod-precio" bind:valor={campos.precio} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
+  <!-- La nota va en el renglón del título: al lado del importe lo cortaba («$1.282,50»). -->
+  <div class="flex min-w-0 flex-col gap-0.5 rounded-bloque bg-amarillo px-3 py-2 text-azul-oscuro">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-2 text-detalle font-bold">
+      <label for={pesable ? 'prod-preciokg' : 'prod-precio'}>{pesable ? 'Precio por kg' : 'Precio de venta'}</label>
+      {#if calculado}
+        <span>Calculado: costo + margen</span>
+      {:else if notaPrecio !== ''}
+        <span>{notaPrecio}</span>
       {/if}
     </div>
-    {#if calculado}
-      <span class="shrink-0 self-center text-detalle font-bold">Calculado: costo + margen</span>
-    {:else if notaPrecio !== ''}
-      <span class="shrink-0 self-center text-detalle font-bold">{notaPrecio}</span>
+    {#if soloLectura || fijo}
+      <p class="m-0 text-precio leading-none font-black tracking-[-0.02em]" data-testid="precio-solo-lectura">{precioCentavos === null ? '—' : formatearPantalla(precioCentavos)}</p>
+    {:else if pesable}
+      <CampoConUnidad diseno="precio" id="prod-preciokg" bind:valor={campos.precioKg} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
+    {:else}
+      <CampoConUnidad diseno="precio" id="prod-precio" bind:valor={campos.precio} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
     {/if}
   </div>
   {#if aviso}{@render aviso()}{/if}

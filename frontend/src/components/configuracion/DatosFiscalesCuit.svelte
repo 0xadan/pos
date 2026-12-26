@@ -131,7 +131,7 @@
 {/snippet}
 
 <Ventana titulo="Certificado nuevo de {cuit.razonSocial}" tamano="max-w-175" cerrarDeshabilitado={ocupado} onCerrar={onCerrar} bind:dialogo>
-  <p class="m-0 text-control text-tinta-suave">Elegí los dos archivos que te dio ARCA: el certificado y la clave. La clave solo se carga desde su archivo y no se muestra.</p>
+  <p class="m-0 text-control text-tinta-suave">Elegí los dos archivos que te dio ARCA: el certificado y la clave.</p>
   {#if estado}<Aviso tipo="listo" titulo={estado} />{/if}
   {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} rol="alert" />{/if}
   <div class="grid grid-cols-2 items-start gap-2">
@@ -145,7 +145,6 @@
       <textarea id="fiscal-cert-pem" class="h-28 resize-none rounded-control border border-borde-control bg-superficie px-2.5 py-2 font-mono text-detalle" placeholder="o pegalo acá" bind:value={certPegado} spellcheck="false"></textarea>
     </div>
   {/if}
-  <p class="m-0 text-control text-tinta-suave">Después de cargarlo, probá la conexión desde la ficha.</p>
   {#snippet pie()}
     <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>
     <Boton variante="principal" icono="candado" disabled={ocupado || !hayAlgo} onclick={() => void cargarCertificado()} aria-label="Cargar certificado · PIN">Cargar certificado</Boton>

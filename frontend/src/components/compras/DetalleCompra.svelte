@@ -278,6 +278,9 @@
   {#if guardada.avisoRecordar}
     <Aviso tipo="atencion" titulo={guardada.avisoRecordar} testid="aviso-recordar" class="shrink-0 text-texto" />
   {/if}
+  {#if guardada.avisoVence}
+    <Aviso tipo="atencion" titulo={guardada.avisoVence} testid="aviso-vencimientos" class="shrink-0 text-texto" />
+  {/if}
   {#if guardada.alertasNoDisponibles && !cerrarSinAlertas}
     <Aviso tipo="atencion" titulo="No se pudieron mostrar las alertas de costo." testid="alertas-no-disponibles" onCerrar={() => (cerrarSinAlertas = true)} class="shrink-0 text-texto" />
   {/if}

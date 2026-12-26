@@ -46,6 +46,12 @@
   import { crearClienteReposicion } from '../lib/reposicionApi'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { partirAviso } from '../lib/saludVista'
+  import { crearClienteProductos, type Producto } from '../lib/productosApi'
+  import { avisoVence } from '../lib/vencimiento'
+  import { resumenVencen } from '../lib/hoyVencen'
+  import { precargarOferta } from '../stores/ofertaPrecargada'
+  import { irA } from '../stores/ruta.svelte'
+  import Estado from '../components/base/Estado.svelte'
   import { cuitConGuiones } from '../lib/conciliacionVista'
   import { crearClienteTope } from '../lib/topeApi'
   import VentanaConPin from '../components/cobros/VentanaConPin.svelte'
@@ -67,7 +73,7 @@
   }
 
   /** Cada bloque que puede fallar y volver a pedirse solo. */
-  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'carteles' | 'semana' | 'reponer' | 'pagos'
+  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'carteles' | 'semana' | 'reponer' | 'pagos' | 'vencen'
   let errores = $state<Partial<Record<Bloque, string>>>({})
 
   let hoyInforme = $state<InformeVentas | null>(null)
@@ -93,6 +99,9 @@
   let errorCartel = $state<string | null>(null)
   let reponer = $state<ReturnType<typeof paraReponer> | null>(null)
   let pagos = $state<FilaPago[] | null>(null)
+  /** Vencidos o que vencen en 7 días, del que vence primero al último (RF-36, propuesta 0143). */
+  let vencen = $state.raw<Producto[]>([])
+  let verVencen = $state(false)
   let actualizado = $state('')
 
   const comparacion = $derived(hoyInforme && anterior ? variacionConDecimal(hoyInforme.ventasCentavos, anterior.ventasCentavos) : null)
@@ -122,10 +131,12 @@
     cuitSinAfuera?: string | null
     /** «Ya lo saqué»: de qué ofertas es el cartel (RF-16). */
     cartel?: { boton: string; ofertaIds: number[] }
+    /** Un botón que hace algo en esta pantalla. */
+    boton?: { rotulo: string; testid: string; onclick: () => void }
   }
 
   // El orden de la lámina; lo que no está dibujado va al final.
-  const ORDEN = ['FACTURA_RECHAZADA', 'cobros', 'PAGO_PROVEEDOR_VENCIDO', 'TOPE_ANUAL_ALTO', 'reponer', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO']
+  const ORDEN = ['FACTURA_RECHAZADA', 'cobros', 'PAGO_PROVEEDOR_VENCIDO', 'TOPE_ANUAL_ALTO', 'vencen', 'reponer', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO']
   const orden = (r: Renglon): number => {
     const i = ORDEN.findIndex((c) => r.clave.startsWith(c))
     return i < 0 ? ORDEN.length : i
@@ -170,8 +181,25 @@
         testid: 'hoy-aviso-reponer',
       })
     }
+    const v = resumenVencen(vencen, hoy)
+    if (v !== null) {
+      lista.push({
+        clave: 'vencen',
+        titulo: v.titulo,
+        detalle: v.detalle,
+        accion: null,
+        testid: 'hoy-aviso-vencen',
+        boton: v.unico !== null ? { rotulo: 'Armar oferta', testid: 'hoy-armar-oferta', onclick: () => armarOferta(v.unico!) } : { rotulo: v.conOferta ? 'Armar oferta' : 'Ver cuáles', testid: 'hoy-ver-vencen', onclick: () => (verVencen = true) },
+      })
+    }
     return lista.sort((a, b) => orden(a) - orden(b))
   })
+
+  function armarOferta(p: Producto): void {
+    if (p.venceEl === null) return
+    precargarOferta({ productoId: p.id, hasta: p.venceEl })
+    irA(hrefGestion('ofertas', 'nueva'))
+  }
 
   // Cada bloque lleva su número: la respuesta de un pedido viejo (antes de reconectar o de «Actualizar») se descarta.
   const tandas: Partial<Record<Bloque, number>> = {}
@@ -216,6 +244,8 @@
     carteles: () => pedir('carteles', () => clienteCarteles.colgados(), (r) => (carteles = r)),
     semana: () => pedir('semana', () => informes.ventas({ desde: restarDias(hoy, 13), hasta: hoy }), (r) => (semana = r)),
     reponer: () => pedir('reponer', () => crearClienteReposicion(api).reposicion({ dias: 7 }), (r) => (reponer = paraReponer(r))),
+    vencen: () =>
+      pedir('vencen', () => crearClienteProductos(api).listar({ revisar: 'por_vencer' }), (r) => (vencen = r.filter((p) => p.activo && p.venceEl !== null).sort((a, b) => a.venceEl!.localeCompare(b.venceEl!)))),
     pagos: () => pedir('pagos', () => clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r))),
   }
 
@@ -361,6 +391,7 @@
       </div>
       <div class="flex shrink-0 flex-col gap-1.5">
         {#if a.accion}<Boton tamano="encabezado" href={a.accion.href}>{a.accion.rotulo}</Boton>{/if}
+        {#if a.boton}<Boton tamano="encabezado" data-testid={a.boton.testid} onclick={a.boton.onclick}>{a.boton.rotulo}</Boton>{/if}
         {#if a.cuitSinAfuera}
           <Boton tamano="encabezado" data-testid="hoy-nada-afuera" onclick={() => abrirNadaAfuera(a.cuitSinAfuera!)}>No facturé nada afuera</Boton>
         {/if}
@@ -447,6 +478,23 @@
       <Boton onclick={() => (pidePin = false)}>Volver</Boton>
       <Boton variante="principal" disabled={pidiendoCajon} data-testid="hoy-cajon-confirmar" onclick={confirmarPin}>Ver</Boton>
     {/snippet}
+  </Ventana>
+{/if}
+
+{#if verVencen}
+  <Ventana titulo="Productos por vencer" onCerrar={() => (verVencen = false)} testid="ventana-vencen" tamano="max-w-150">
+    <div class="flex max-h-[60vh] flex-col overflow-y-auto">
+      {#each vencen as p (p.id)}
+        {@const v = avisoVence(p.venceEl, hoy)}
+        <div class="flex min-h-11 shrink-0 items-center gap-3 border-b border-linea-renglon text-control last:border-b-0" data-testid="vencen-fila">
+          <a class="min-w-0 flex-1 truncate font-semibold text-tinta no-underline hover:underline" href={hrefGestion('productos', p.id)} title={p.nombre}>{p.nombre}</a>
+          {#if v}<Estado tono={v.vencido ? 'error' : 'atencion'} texto={v.texto} />{/if}
+          <span class="flex w-29 shrink-0 justify-end">
+            {#if v && !v.vencido && p.tipo !== 'PRECIO_LIBRE'}<Boton tamano="renglon" data-testid="vencen-armar-oferta" aria-label="Armar oferta de {p.nombre}" onclick={() => armarOferta(p)}>Armar oferta</Boton>{/if}
+          </span>
+        </div>
+      {/each}
+    </div>
   </Ventana>
 {/if}
 

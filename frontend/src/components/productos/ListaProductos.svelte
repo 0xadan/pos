@@ -1,10 +1,11 @@
 <script lang="ts">
-  // Lista de Productos (lienzo «desde cero», P-Productos): buscador, chips Todos / Pesables / Genéricos / De baja, los
+  // Lista de Productos (lienzo «desde cero», P-Productos; filtros en una barra a lo ancho, pedido del Dueño del
+  // 2026-12-26): arriba, sobre la lista y la ficha (`children`), el buscador, chips Todos / Pesables / Genéricos / De baja, los
   // filtros Rubro (con sus categorías) / Marca / Proveedor a la vista, «Para revisar» (solo el Dueño, ADR 0086) y un renglón
   // por producto. El elegido (`elegidoId`) abre su ficha al costado; ↑ y ↓ pasan de uno a otro. La lista llega de a 500
   // (desde_id) y el total sale de GET /api/productos/total. El texto del buscador va como `buscar` (busca como la caja,
   // RF-87); el código leído por el lector va como `texto` (código exacto). RF-12, RF-13, RN-15.
-  import { onMount } from 'svelte'
+  import { onMount, type Snippet } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteFichaProducto, type FiltroRevisar, type ParaRevisar } from '../../lib/fichaProductoApi'
   import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type FiltroProductos, type Producto, type Rubro } from '../../lib/productosApi'
@@ -18,6 +19,8 @@
     type ChipLista,
   } from '../../lib/productosVista'
   import type { Proveedor } from '../../lib/proveedores'
+  import { hoyLocal } from '../../lib/fecha'
+  import { avisoVence } from '../../lib/vencimiento'
   import { pbAEntrada } from '../../lib/formProducto'
   import { operador } from '../../stores/operador.svelte'
   import { irA } from '../../stores/ruta.svelte'
@@ -48,8 +51,10 @@
     chip?: ChipLista
     /** Se cambió la categoría de varios (sus ids): la ficha abierta puede haber quedado vieja. */
     alCambiarVarios?: (ids: number[]) => void
+    /** Lo que va a la derecha de la lista (la ficha). */
+    children?: Snippet
   }
-  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar, elegidoId = null, chip = $bindable('todos'), alCambiarVarios }: Props = $props()
+  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar, elegidoId = null, chip = $bindable('todos'), alCambiarVarios, children }: Props = $props()
 
   /** Con «Dados de baja» se siguen pidiendo páginas hasta juntar esta cantidad (o terminar). */
   const MINIMO_BAJAS = 50
@@ -112,11 +117,15 @@
     sin_costo: 'Sin costo',
     precio_viejo: 'Precio viejo',
     sin_foto: 'Sin foto',
-    por_vencer: 'Con nota de vencimiento',
+    por_vencer: 'Vence pronto',
   }
-  const ORDEN_REVISAR: readonly FiltroRevisar[] = ['sin_costo', 'precio_viejo', 'sin_foto', 'por_vencer']
+  const ORDEN_REVISAR: readonly FiltroRevisar[] = ['por_vencer', 'sin_costo', 'precio_viejo', 'sin_foto']
   const botonesRevisar = $derived(paraRevisar.length === 0 ? [] : ORDEN_REVISAR.map((f) => ({ filtro: f, cantidad: paraRevisar.find((x) => x.filtro === f)?.cantidad ?? 0 })))
   const ahora = new Date()
+  const hoy = hoyLocal(ahora)
+  const hayFiltros = $derived(texto !== '' || chip !== 'todos' || revisar !== null || rubroOCategoria !== '' || marca !== '' || proveedorId !== '')
+  /** «Vence pronto» va de lo más vencido a lo que falta más. */
+  const visibles = $derived(revisar === 'por_vencer' ? [...productos].sort((a, b) => (a.venceEl ?? '').localeCompare(b.venceEl ?? '')) : productos)
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -267,7 +276,7 @@
     campoBuscar?.focus()
   }
 
-  /** «Cambió hace 7 días · Coca-Cola · grupo Coca-Cola 2,25 L» (el pesable suma «pesable»). La nota va aparte. */
+  /** «Cambió hace 7 días · Coca-Cola · grupo Coca-Cola 2,25 L» (el pesable suma «pesable»). El vencimiento va aparte. */
   function detalleDeFila(p: Producto): string {
     const cambiado = p.tipo === 'PRECIO_LIBRE' ? '' : textoPrecioCambiado(p.precioActualizadoEn, ahora)
     const margen = p.tipo === 'PRECIO_LIBRE' && !soloLectura && p.margenEstimadoPb !== null ? `margen ${pbAEntrada(p.margenEstimadoPb)} %` : ''
@@ -277,6 +286,14 @@
   function elegirRevisar(f: FiltroRevisar): void {
     revisar = revisar === f ? null : f
     cambio()
+  }
+
+  function quitarFiltros(): void {
+    chip = 'todos'
+    texto = rubroOCategoria = marca = proveedorId = ''
+    revisar = null
+    cambio()
+    campoBuscar?.focus()
   }
 
   function cambio(): void {
@@ -307,34 +324,35 @@
   })
 </script>
 
-<section class="flex min-h-0 w-full flex-col overflow-hidden rounded-bloque border border-linea bg-superficie text-texto" aria-label="Lista de productos">
-  <div class="flex shrink-0 flex-col gap-2 border-b border-linea p-2.5">
-    <Buscador
-      etiqueta="Buscar productos"
-      placeholder="Buscar o escanear un producto"
-      value={texto}
-      bind:elemento={campoBuscar}
-      data-testid="buscar-productos"
-      oninput={(ev) => {
-        texto = ev.currentTarget.value
-        cambio()
-      }}
-    />
-    <div class="flex flex-wrap items-center gap-1">
-      <FilaBotones
-        opciones={CHIPS_LISTA.map((c) => ({ id: c.id, nombre: c.texto }))}
-        elegido={chip}
-        etiqueta="Mostrar"
-        variante="pildoras"
-        testid="chips-productos"
-        onElegir={(c) => {
-          chip = c
+<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 text-texto">
+  <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-bloque border border-linea bg-superficie p-2.5" role="search" aria-label="Buscar y filtrar productos">
+    <!-- El mismo ancho que la lista de abajo. -->
+    <div class="w-[21.875rem] shrink-0 max-[1279px]:w-[16.625rem]">
+      <Buscador
+        etiqueta="Buscar productos"
+        placeholder="Buscar o escanear un producto"
+        value={texto}
+        bind:elemento={campoBuscar}
+        data-testid="buscar-productos"
+        oninput={(ev) => {
+          texto = ev.currentTarget.value
           cambio()
         }}
       />
     </div>
-    <div class="grid grid-cols-3 gap-1.5 max-[1279px]:grid-cols-2 max-[1279px]:*:last:col-span-2" data-testid="filtros-productos">
-      <ListaElegir etiqueta="Rubro" value={rubroOCategoria} onchange={(v) => { rubroOCategoria = v; cambio() }} data-testid="filtro-rubro">
+    <FilaBotones
+      opciones={CHIPS_LISTA.map((c) => ({ id: c.id, nombre: c.texto }))}
+      elegido={chip}
+      etiqueta="Mostrar"
+      variante="pildoras"
+      testid="chips-productos"
+      onElegir={(c) => {
+        chip = c
+        cambio()
+      }}
+    />
+    <div class="flex min-w-0 flex-1 basis-108 gap-1.5" data-testid="filtros-productos">
+      <ListaElegir class="min-w-32 flex-1" etiqueta="Rubro" value={rubroOCategoria} onchange={(v) => { rubroOCategoria = v; cambio() }} data-testid="filtro-rubro">
         <option value="">Rubro</option>
         {#each rubros as r (r.id)}
           <optgroup label={r.nombre}>
@@ -343,121 +361,127 @@
           </optgroup>
         {/each}
       </ListaElegir>
-      <ListaElegir etiqueta="Marca" value={marca} onchange={(v) => { marca = v; cambio() }} data-testid="filtro-marca">
+      <ListaElegir class="min-w-32 flex-1" etiqueta="Marca" value={marca} onchange={(v) => { marca = v; cambio() }} data-testid="filtro-marca">
         <option value="">Marca</option>
         {#each opcionesMarca as m (m)}<option value={m}>{m}</option>{/each}
       </ListaElegir>
-      <ListaElegir etiqueta="Proveedor" value={proveedorId} onchange={(v) => { proveedorId = v; cambio() }} data-testid="filtro-proveedor">
+      <ListaElegir class="min-w-32 flex-1" etiqueta="Proveedor" value={proveedorId} onchange={(v) => { proveedorId = v; cambio() }} data-testid="filtro-proveedor">
         <option value="">Proveedor</option>
         {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
       </ListaElegir>
     </div>
-    {#if !soloLectura && botonesRevisar.length > 0 && (codigoLeido === null || productos.length > 0)}
-      <div class="flex flex-col gap-1" data-testid="para-revisar">
+    {#if !soloLectura && botonesRevisar.length > 0}
+      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Para revisar" data-testid="para-revisar">
         <span class="text-detalle font-semibold text-tinta-suave">Para revisar</span>
-        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.17fr)] gap-1.5">
-          {#each botonesRevisar as f (f.filtro)}
-            <button
-              type="button"
-              aria-pressed={revisar === f.filtro}
-              data-testid="para-revisar-{f.filtro}"
-              class="flex h-6.5 cursor-pointer items-center justify-between gap-1 rounded-control border px-2 text-left text-detalle font-semibold {revisar === f.filtro
-                ? 'border-azul bg-azul text-white'
-                : 'border-borde-control bg-superficie text-tinta hover:bg-azul-muy-claro'}"
-              onclick={() => elegirRevisar(f.filtro)}
-            >
-              <span class="truncate">{NOMBRES_REVISAR[f.filtro]}</span>
-              <b class={revisar === f.filtro ? '' : 'text-atencion'}>{f.cantidad}</b>
-            </button>
-          {/each}
-        </div>
+        {#each botonesRevisar as f (f.filtro)}
+          <button
+            type="button"
+            aria-pressed={revisar === f.filtro}
+            data-testid="para-revisar-{f.filtro}"
+            class="flex h-6.5 cursor-pointer items-center gap-1.5 rounded-control border px-2 text-detalle font-semibold whitespace-nowrap {revisar === f.filtro
+              ? 'border-azul bg-azul text-white'
+              : 'border-borde-control bg-superficie text-tinta hover:bg-azul-muy-claro'}"
+            onclick={() => elegirRevisar(f.filtro)}
+          >
+            {NOMBRES_REVISAR[f.filtro]}
+            <b class={revisar === f.filtro ? '' : f.cantidad === 0 ? 'text-tinta-suave' : 'text-atencion'}>{num(f.cantidad)}</b>
+          </button>
+        {/each}
       </div>
     {/if}
+    {#if hayFiltros}<Boton tamano="renglon" class="ml-auto" data-testid="quitar-filtros" onclick={quitarFiltros}>Quitar filtros</Boton>{/if}
   </div>
 
-  {#if error}
-    <Aviso tipo="error" titulo={error} rol="alert" class="m-2" />
-  {/if}
-  {#if aviso}<Aviso tipo={aviso.tipo} texto={aviso.texto} class="m-2" testid="lista-aviso" onCerrar={() => (aviso = null)} />{/if}
-
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <nav aria-label="Productos" class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-productos" onkeydown={alTeclearLista}>
-    {#if codigoLeido !== null && !cargando && productos.length === 0 && error === null}
-      <div role="status" class="flex h-full items-center justify-center p-2.5" data-testid="codigo-no-cargado">
-        <EstadoVacio icono="codigo" titulo="Ese código no está cargado." texto="{codigoLeido} no está en ningún producto." class="border-0">
-          {#snippet accion()}
-            {#if !soloLectura}<Boton variante="principal" icono="mas" onclick={crearDesdeCodigo}>Crear el producto</Boton>{/if}
-          {/snippet}
-        </EstadoVacio>
-      </div>
-    {/if}
-    <ul class="m-0 list-none p-0">
-      {#each productos as p (p.id)}
-        {@const rubro = rubroDeCategoria(p.categoriaId, categorias, rubros)}
-        {@const elegido = elegidoId === p.id}
-        <li class="flex items-stretch border-b border-linea-renglon {elegido ? 'bg-azul-claro shadow-[inset_4px_0_0_var(--color-azul)]' : 'hover:bg-azul-muy-claro'}">
-          {#if marcando}
-            <Casilla class="pl-2.5" etiqueta="Marcar {p.nombre}" checked={marcados[p.id] !== undefined} disabled={!sePuedeMarcar(p)} onchange={(v) => marcar(p, v)} />
-          {/if}
-          <a
-            href={hrefGestion('productos', p.id)}
-            aria-label={p.nombre}
-            aria-current={elegido ? 'true' : undefined}
-            data-testid="producto-fila"
-            data-id={String(p.id)}
-            class="flex min-h-11.5 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-1 text-left text-tinta no-underline"
-          >
-            {#if p.tipo === 'PRECIO_LIBRE' && p.codigoGenerico !== null}
-              <span class="flex size-4.5 flex-none items-center justify-center text-minimo font-extrabold text-tinta-suave" data-testid="codigo-generico-fila">{p.codigoGenerico}</span>
-            {:else if rubro}
-              <EtiquetaRubro {rubro} tamano={18} />
-            {:else}
-              <span class="size-4.5 flex-none"></span>
-            {/if}
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-texto {elegido ? 'font-bold' : 'font-semibold'} {p.activo ? '' : 'text-tinta-suave'}">{p.nombre}</span>
-              <span class="flex min-w-0 items-center gap-1 text-minimo whitespace-nowrap text-tinta-suave">
-                {#if !p.activo}<span class="flex-none font-bold">De baja</span>{/if}
-                <span class="truncate">{detalleDeFila(p)}</span>
-              </span>
-            </span>
-            <b class="shrink-0 whitespace-nowrap {p.tipo === 'PRECIO_LIBRE' ? 'text-detalle font-semibold text-tinta-suave' : 'text-texto font-extrabold'}">{precioDeFila(p)}</b>
-          </a>
-        </li>
-      {/each}
-    </ul>
-    {#if productos.length === 0 && !(codigoLeido !== null && !cargando && error === null)}
-      <p class="m-0 p-4 text-center text-control text-tinta-suave">{cargando ? 'Cargando…' : 'No hay productos con esos filtros.'}</p>
-    {/if}
-  </nav>
-
-  <!-- P-Codigo-sin-cargar: sin resultados del lector no hay pie. -->
-  {#if marcando && !soloLectura}
-    <footer class="flex shrink-0 flex-col gap-2 border-t border-linea p-2.5">
-      <div class="flex items-center justify-between gap-2">
-        <b class="text-control" data-testid="marcados">{num(listaMarcados.length)} {listaMarcados.length === 1 ? 'marcado' : 'marcados'}</b>
-        <span class="flex gap-1.5">
-          {#if hayMas}<Boton tamano="renglon" disabled={cargando} onclick={() => void mostrarMas()}>Ver más</Boton>{/if}
-          <Boton tamano="renglon" disabled={cargando} onclick={() => (marcados = { ...marcados, ...Object.fromEntries(productos.filter(sePuedeMarcar).map((p) => [p.id, p])) })}>Marcar los de la lista</Boton>
-        </span>
-      </div>
-      <div class="flex justify-end gap-2">
-        <Boton onclick={dejarDeMarcar}>Cancelar</Boton>
-        <Boton variante="principal" disabled={listaMarcados.length === 0} onclick={() => (eligiendoCategoria = true)}>Cambiar categoría</Boton>
-      </div>
-    </footer>
-  {:else if !(codigoLeido !== null && productos.length === 0) || soloLectura}
-    <footer class="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-linea px-2.5">
-      <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${productos.length.toLocaleString('es-AR')} de ${total.toLocaleString('es-AR')}`}</span>
-      {#if soloLectura}
-        <!-- El Cajero no tiene la pestaña «Balanza» (P-Vista-del-cajero): la exportación queda acá. -->
-        <a class="ml-auto shrink-0 text-detalle font-bold text-azul" href={hrefGestion('productos', 'balanza')} data-testid="ir-balanza">Balanza</a>
+  <div class="flex min-h-0 flex-1 gap-3">
+    <section class="flex min-h-0 w-[23.25rem] shrink-0 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie max-[1279px]:w-72" aria-label="Lista de productos">
+      {#if error}
+        <Aviso tipo="error" titulo={error} rol="alert" class="m-2" />
       {/if}
-      {#if !soloLectura && productos.length > 0}<Boton onclick={() => ((marcando = true), (aviso = null))}>Marcar varios</Boton>{/if}
-      {#if hayMas}<Boton disabled={cargando} onclick={() => void mostrarMas()}>Ver más productos</Boton>{/if}
-    </footer>
-  {/if}
-</section>
+      {#if aviso}<Aviso tipo={aviso.tipo} texto={aviso.texto} class="m-2" testid="lista-aviso" onCerrar={() => (aviso = null)} />{/if}
+
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <nav aria-label="Productos" class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-productos" onkeydown={alTeclearLista}>
+        {#if codigoLeido !== null && !cargando && productos.length === 0 && error === null}
+          <div role="status" class="flex h-full items-center justify-center p-2.5" data-testid="codigo-no-cargado">
+            <EstadoVacio icono="codigo" titulo="Ese código no está cargado." texto="{codigoLeido} no está en ningún producto." class="border-0">
+              {#snippet accion()}
+                {#if !soloLectura}<Boton variante="principal" icono="mas" onclick={crearDesdeCodigo}>Crear el producto</Boton>{/if}
+              {/snippet}
+            </EstadoVacio>
+          </div>
+        {/if}
+        <ul class="m-0 list-none p-0">
+          {#each visibles as p (p.id)}
+            {@const rubro = rubroDeCategoria(p.categoriaId, categorias, rubros)}
+            {@const elegido = elegidoId === p.id}
+            {@const vence = avisoVence(p.venceEl, hoy)}
+            <li class="flex items-stretch border-b border-linea-renglon {elegido ? 'bg-azul-claro shadow-[inset_4px_0_0_var(--color-azul)]' : 'hover:bg-azul-muy-claro'}">
+              {#if marcando}
+                <Casilla class="pl-2.5" etiqueta="Marcar {p.nombre}" checked={marcados[p.id] !== undefined} disabled={!sePuedeMarcar(p)} onchange={(v) => marcar(p, v)} />
+              {/if}
+              <a
+                href={hrefGestion('productos', p.id)}
+                aria-label={p.nombre}
+                aria-current={elegido ? 'true' : undefined}
+                data-testid="producto-fila"
+                data-id={String(p.id)}
+                class="flex min-h-11.5 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-1 text-left text-tinta no-underline"
+              >
+                {#if p.tipo === 'PRECIO_LIBRE' && p.codigoGenerico !== null}
+                  <span class="flex size-4.5 flex-none items-center justify-center text-minimo font-extrabold text-tinta-suave" data-testid="codigo-generico-fila">{p.codigoGenerico}</span>
+                {:else if rubro}
+                  <EtiquetaRubro {rubro} tamano={18} />
+                {:else}
+                  <span class="size-4.5 flex-none"></span>
+                {/if}
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-texto {elegido ? 'font-bold' : 'font-semibold'} {p.activo ? '' : 'text-tinta-suave'}">{p.nombre}</span>
+                  <span class="flex min-w-0 items-center gap-1 text-minimo whitespace-nowrap text-tinta-suave">
+                    {#if !p.activo}<span class="flex-none font-bold">De baja</span>{/if}
+                    {#if vence && p.activo}<span class="flex-none font-bold {vence.vencido ? 'text-error' : 'text-atencion'}" data-testid="fila-vence">{vence.texto}</span>{/if}
+                    <span class="truncate">{detalleDeFila(p)}</span>
+                  </span>
+                </span>
+                <b class="shrink-0 whitespace-nowrap {p.tipo === 'PRECIO_LIBRE' ? 'text-detalle font-semibold text-tinta-suave' : 'text-texto font-extrabold'}">{precioDeFila(p)}</b>
+              </a>
+            </li>
+          {/each}
+        </ul>
+        {#if productos.length === 0 && !(codigoLeido !== null && !cargando && error === null)}
+          <p class="m-0 p-4 text-center text-control text-tinta-suave">{cargando ? 'Cargando…' : 'No hay productos con esos filtros.'}</p>
+        {/if}
+      </nav>
+
+      <!-- P-Codigo-sin-cargar: sin resultados del lector no hay pie. -->
+      {#if marcando && !soloLectura}
+        <footer class="flex shrink-0 flex-col gap-2 border-t border-linea p-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <b class="text-control" data-testid="marcados">{num(listaMarcados.length)} {listaMarcados.length === 1 ? 'marcado' : 'marcados'}</b>
+            <span class="flex gap-1.5">
+              {#if hayMas}<Boton tamano="renglon" disabled={cargando} onclick={() => void mostrarMas()}>Ver más</Boton>{/if}
+              <Boton tamano="renglon" disabled={cargando} onclick={() => (marcados = { ...marcados, ...Object.fromEntries(productos.filter(sePuedeMarcar).map((p) => [p.id, p])) })}>Marcar los de la lista</Boton>
+            </span>
+          </div>
+          <div class="flex justify-end gap-2">
+            <Boton onclick={dejarDeMarcar}>Cancelar</Boton>
+            <Boton variante="principal" disabled={listaMarcados.length === 0} onclick={() => (eligiendoCategoria = true)}>Cambiar categoría</Boton>
+          </div>
+        </footer>
+      {:else if !(codigoLeido !== null && productos.length === 0) || soloLectura}
+        <footer class="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-linea px-2.5">
+          <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${productos.length.toLocaleString('es-AR')} de ${total.toLocaleString('es-AR')}`}</span>
+          {#if soloLectura}
+            <!-- El Cajero no tiene la pestaña «Balanza» (P-Vista-del-cajero): la exportación queda acá. -->
+            <a class="ml-auto shrink-0 text-detalle font-bold text-azul" href={hrefGestion('productos', 'balanza')} data-testid="ir-balanza">Balanza</a>
+          {/if}
+          {#if !soloLectura && productos.length > 0}<Boton onclick={() => ((marcando = true), (aviso = null))}>Marcar varios</Boton>{/if}
+          {#if hayMas}<Boton disabled={cargando} onclick={() => void mostrarMas()}>Ver más productos</Boton>{/if}
+        </footer>
+      {/if}
+    </section>
+    {@render children?.()}
+  </div>
+</div>
 
 {#if eligiendoCategoria}
   <ModalCategoriaVarios productos={listaMarcados} {rubros} {categorias} onCerrar={() => (eligiendoCategoria = false)} onCambiados={alCambiarCategoria} />

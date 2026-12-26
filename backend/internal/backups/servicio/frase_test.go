@@ -300,8 +300,8 @@ func TestCargarFrase_CargarYCambiar(t *testing.T) {
 		t.Errorf("auditorías de backup_frase = %d; quiero 2", n)
 	}
 	for _, p := range e.aut.pedidos() {
-		if !p.SiemprePIN || p.Accion != "CONFIGURACION_CAMBIADA" {
-			t.Errorf("solicitud de PIN = acción %q, SiemprePIN %v; quiero el PIN siempre", p.Accion, p.SiemprePIN)
+		if p.SiemprePIN || p.Accion != "CONFIGURACION_CAMBIADA" {
+			t.Errorf("solicitud de PIN = acción %q, SiemprePIN %v; quiero que valga el Dueño verificado", p.Accion, p.SiemprePIN)
 		}
 	}
 }

@@ -174,6 +174,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     })
   })
   let fiadoHabilitado = $state(true)
+  let controlarLotes = $state(true)
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
   let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
@@ -202,7 +203,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         moverMedio(delta: -1 | 1): void
         medioCambiable(): boolean
         faltaCliente(): boolean
-        aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
+        alElegirCliente(): void
+        aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000'): void
+        agregarPago(): void
         confirmar(forzarImprimir?: boolean): Promise<void>
         volver(): boolean
         mostrarAviso(mensaje: string): void
@@ -213,6 +216,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   // o al salir con Esc, vuelve a abrir el cobro con Fiado elegido. Sin backend nuevo: es el mismo camino que W.
   let volverAlFiado = false
   function cambiarClienteDesdeFiado(): void {
+    modalCobroRef?.alElegirCliente()
     cobro.cerrarModalCobro()
     if (cobro.abierto) return
     volverAlFiado = true
@@ -451,6 +455,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       .obtenerFeatures()
       .then((f) => {
         fiadoHabilitado = f.fiadoEnabled
+        controlarLotes = f.controlarLotes !== false
         impresionModo = f.impresionModo
         impresionDefault = f.impresionDefault
       })
@@ -1068,7 +1073,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     billete_2000: () => modalCobroRef?.aplicarBillete('billete_2000'),
     billete_10000: () => modalCobroRef?.aplicarBillete('billete_10000'),
     billete_20000: () => modalCobroRef?.aplicarBillete('billete_20000'),
-    justo: () => modalCobroRef?.aplicarBillete('justo'),
+    justo: () => modalCobroRef?.agregarPago(),
     confirmar_imprimir: () => void modalCobroRef?.confirmar(true),
     reimprimir_ultimo: () => void impresora.reimprimirUltimo(),
     abrir_retiro: () => modales.abrirModalCaja('retiro'),
@@ -1698,6 +1703,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     pagosParciales={ticket.estado.venta.pagosParciales ?? []}
     cliente={ticket.estado.venta.cliente ?? null}
     fiadoEnabled={fiadoHabilitado}
+    {controlarLotes}
     cuentas={cobro.cuentas}
     facturar={ticket.estado.venta.facturarManual === true}
     cuitsFacturables={ticket.estado.cuitsFactura}
@@ -1734,6 +1740,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <EsperaTransferencia
     cobro={esperaQR}
     restoCentavos={cobro.restoTrasTramo(esperaQR)}
+    anotado={cobro.anotadoEn(esperaQR)}
     totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     pagados={ticket.estado.venta?.pagosParciales ?? []}
     cuenta={cobro.cuentas.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
@@ -1750,6 +1757,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <EsperaPoint
     cobro={esperaQR}
     restoCentavos={cobro.restoTrasTramo(esperaQR)}
+    anotado={cobro.anotadoEn(esperaQR)}
     totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     pagados={ticket.estado.venta?.pagosParciales ?? []}
     cuenta={cobro.cuentas.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
@@ -1763,6 +1771,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <EsperaQR
     cobro={esperaQR}
     restoCentavos={cobro.restoTrasTramo(esperaQR)}
+    anotado={cobro.anotadoEn(esperaQR)}
     totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     pagados={ticket.estado.venta?.pagosParciales ?? []}
     cuentas={cobro.cuentas}

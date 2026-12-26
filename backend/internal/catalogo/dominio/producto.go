@@ -3,7 +3,6 @@ package dominio
 import (
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
@@ -151,33 +150,37 @@ type Producto struct {
 	CategoriaControlaStock bool
 	StockExcluido          bool
 	ControlaStockEfectivo  bool
-	// NotaVencimiento es la nota libre de vencimiento (RF-36); nil = sin nota.
-	NotaVencimiento *string
+	// VenceEl es el día de vencimiento "AAAA-MM-DD" (RF-36); nil = sin fecha.
+	VenceEl *string
 	// GrupoPrecioID y GrupoPrecio son el grupo de precio del producto (RF-93); nil = sin grupo. Solo
 	// lectura: la pertenencia la escribe el servicio de grupos, nunca ActualizarProducto.
 	GrupoPrecioID *int64
 	GrupoPrecio   *GrupoDeProducto
 }
 
-// ValidarNotaVencimiento recorta la nota; nil o vacía = sin nota. Hasta 120
-// runas y sin caracteres de control.
-func ValidarNotaVencimiento(n *string) (*string, error) {
-	if n == nil {
+// DiasPorVencer es la ventana de «Vence pronto»: lo ya vencido y lo que vence de hoy a esos días (RF-36).
+const DiasPorVencer = 7
+
+// ValidarVenceEl revisa la fecha de vencimiento "AAAA-MM-DD"; nil o vacía = sin fecha. Acepta fechas
+// pasadas: el producto queda como vencido.
+func ValidarVenceEl(v *string) (*string, error) {
+	if v == nil {
 		return nil, nil
 	}
-	t := strings.TrimSpace(*n)
-	if t == "" {
+	s := strings.TrimSpace(*v)
+	if s == "" {
 		return nil, nil
 	}
-	if utf8.RuneCountInString(t) > 120 {
-		return nil, DatosInvalidos("La nota de vencimiento puede tener hasta 120 letras.")
+	t, ok := parseDia(s)
+	if !ok || t.Year() < 2000 || t.Year() > 2100 {
+		return nil, DatosInvalidos("Esa fecha de vencimiento no es válida.")
 	}
-	for _, r := range t {
-		if unicode.IsControl(r) {
-			return nil, DatosInvalidos("Hay un dato que no es válido.")
-		}
-	}
-	return &t, nil
+	return &s, nil
+}
+
+// VenceHasta es el último día "AAAA-MM-DD" que entra en «Vence pronto».
+func VenceHasta(ahora time.Time) string {
+	return DiaLocal(ahora.AddDate(0, 0, DiasPorVencer))
 }
 
 // Precios devuelve los importes del producto que llevan historial.

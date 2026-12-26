@@ -270,7 +270,7 @@
   {#if pidePin}
     <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
       <Icono nombre="candado" tamano={17} class="text-tinta-suave" />
-      <span class="min-w-0 flex-1 text-detalle text-tinta-suave">El descuento pide el PIN del Dueño. El recargo no.</span>
+      <span class="min-w-0 flex-1 text-detalle text-tinta-suave">El descuento pide el PIN del Dueño.</span>
       <CampoPin
         bind:elemento={campoPin}
         value={pin}

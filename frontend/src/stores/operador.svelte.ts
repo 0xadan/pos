@@ -1,7 +1,7 @@
 // Operador de esta caja (RF-32, RN-21, HU-03; T-PC4-02 tanda 1). El backend es la fuente de verdad: se pide al
 // quedar emparejada y en cada reconexión del WS (un reinicio borra el «verificado»); cambiar y salir se
-// refrescan con la respuesta. Dar el PIN para D, G o una devolución no verifica al Dueño (supuesto 10): después
-// de una acción con PIN no se refresca. Importar este módulo no hace pedidos.
+// refrescan con la respuesta. Operando el Dueño, el primer PIN bien puesto lo deja verificado (propuesta 0142):
+// después de una acción con PIN se relee. Con un Cajero, ese PIN autoriza solo esa acción. Importar este módulo no hace pedidos.
 import type { Operador, RolOperador } from '../lib/operador'
 import { crearClienteOperador, type ClienteOperador } from '../lib/operadorApi'
 import type { EstadoConexion } from '../lib/ws'
@@ -119,4 +119,6 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
 export const operador = crearEstadoOperador(crearClienteOperador(api))
 enganches.alBloqueoPin = (seg) => operador.fijarBloqueo(Date.now() + seg * 1000)
 enganches.alSinPermiso = () => operador.avisarSinPermiso()
-
+enganches.alPinAceptado = () => {
+  if (operador.estado.rol === 'DUENO' && !operador.estado.duenoVerificado) void operador.cargar()
+}

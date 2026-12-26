@@ -5,9 +5,9 @@ import { centavosDeCampo, type CamposProducto } from './formProducto'
 import { formatearStock } from './stock'
 
 export interface CambioFicha {
-  /** «Precio de venta», «Nota de vencimiento»… */
+  /** «Precio de venta», «Vencimiento»… */
   rotulo: string
-  /** Cómo se nombra en la frase («el precio», «la nota de vencimiento»). */
+  /** Cómo se nombra en la frase («el precio», «la marca»). */
   enFrase: { articulo: 'el' | 'la' | 'los'; nombre: string }
   antes: string
   despues: string

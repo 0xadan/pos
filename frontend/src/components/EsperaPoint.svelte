@@ -18,6 +18,7 @@
   let {
     cobro,
     restoCentavos = 0,
+    anotado = '',
     pagados = [],
     cuenta = null,
     cuentas = [],
@@ -29,6 +30,8 @@
     cobro: CobroQR
     /** Lo que falta cobrar después de este tramo (cobro mixto). */
     restoCentavos?: number
+    /** Los otros pagos ya cargados en el cobro. */
+    anotado?: string
     /** Total del ticket (la franja muestra lo que se cobra en este pago). */
     totalCentavos?: number
     /** Pagos ya aprobados de este ticket. */
@@ -87,6 +90,7 @@
   {detalleBanda}
   monto={formatearPantalla(cobro.montoCentavos)}
   idMonto="point-monto"
+  {anotado}
   resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
   {pagado}
   falta={formatearPantalla(cobro.montoCentavos - cobro.recargoCentavos + restoCentavos)}

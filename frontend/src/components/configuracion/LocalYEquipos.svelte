@@ -1,6 +1,6 @@
 <script lang="ts">
   // «Local y equipos» (lámina H-Local-y-equipos): datos del local, impresora y cajón, balanza y, a la derecha, cómo sale el
-  // ticket. Un solo «Guardar» con un solo PIN (RN-21) manda cada parte a su archivo. «Abrir el cajón» pide el PIN siempre
+  // ticket. Un solo «Guardar» con un solo PIN (RN-21) manda cada parte a su archivo. «Abrir el cajón» pide el PIN
   // (RN-21). La balanza se muestra por carpeta; lo que se guarda es la ruta del archivo (carpeta + nombre).
   import { onMount, untrack } from 'svelte'
   import { crearClienteConfiguracionPaneles, type EstadoBalanza } from '../../lib/configuracionPanelesApi'
@@ -148,7 +148,7 @@
       return true
     }, 'Se mandó la prueba a la impresora.')
   const abrirCajon = (): Promise<void> =>
-    probar(() => pedirPin((pin) => paneles.abrirCajon(pin, Number(b.cajon_pin)), { para: 'Para abrir', que: 'el cajón' }, undefined, true), 'Se abrió el cajón.')
+    probar(() => pedirPin((pin) => paneles.abrirCajon(pin, Number(b.cajon_pin)), { para: 'Para abrir', que: 'el cajón' }), 'Se abrió el cajón.')
   const actualizarArchivo = (): Promise<void> =>
     probar(async () => {
       await paneles.probarBalanza()
@@ -255,7 +255,7 @@
             {:else if balanza.actualizada === null}
               <b>Todavía no hay archivo.</b>
             {:else}
-              <b>{nombreArchivo(balanza.archivo)} · {balanza.productos} productos · actualizado {cuando(balanza.actualizada)}.</b>
+              <b>{nombreArchivo(balanza.archivo)} · {balanza.productos} {balanza.productos === 1 ? 'producto' : 'productos'} · actualizado {cuando(balanza.actualizada)}.</b>
             {/if}
             <span class="text-tinta-suave">Se carga en la balanza con el programa del fabricante.</span>
           </span>
@@ -283,6 +283,5 @@ Atendió: Ana
       {#if b.mensaje_pie.trim()}<span class="mt-3 block">{b.mensaje_pie}</span>{/if}
     </div>
     <span class="flex-1"></span>
-    <p class="m-0 text-detalle text-tinta-suave">Así sale el encabezado con lo que cargaste. Un dato vacío no imprime su línea.</p>
   </Panel>
 </SeccionConfig>

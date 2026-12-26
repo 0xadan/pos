@@ -11,7 +11,7 @@
   const detalle = untrack(() => detalleSinGuardar())
   let guardando = $state(false)
 
-  /** «el precio, la marca y la nota de vencimiento», con los nombres en negrita. */
+  /** «el precio, la marca y la fecha de vencimiento», con los nombres en negrita. */
   const partes = $derived(detalle?.cambios.map((c, i, l) => ({ ...c.enFrase, antes: i === 0 ? '' : i === l.length - 1 ? ' y ' : ', ' })) ?? [])
 
   function salir(): void {

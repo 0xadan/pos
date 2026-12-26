@@ -43,6 +43,8 @@ export interface LineaBorrador {
   ivaProveedorCentavos?: number
   /** IVA de este producto si es distinto al de la boleta; null/ausente = el de la boleta. */
   ivaPropioPb?: number | null
+  /** Vencimiento de lo que llegó, «AAAA-MM-DD»: va a la ficha después de guardar, no en la compra (RF-36). */
+  venceEl?: string
 }
 
 /** Cómo se paga la compra que se está cargando (RF-65, RF-43). `vence` solo cuenta con PENDIENTE. */

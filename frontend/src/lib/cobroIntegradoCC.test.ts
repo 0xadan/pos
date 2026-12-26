@@ -56,7 +56,7 @@ describe('lo que se ve', () => {
   it('esperando: el cobro se registra solo (no «la venta se cierra sola»)', async () => {
     const v = visualCobroCC(await cobro(), 0)
     expect(v.titulo).toBe('Que escanee el QR de la caja')
-    expect(v.texto).toBe('Le aparece $10.000 en el celular. Cuando paga, el cobro se registra solo: no hace falta tocar nada.')
+    expect(v.texto).toBe('Le aparece $10.000 en el celular. Cuando paga, el cobro se registra solo.')
   })
 
   it('sin respuesta dice lo mismo que en una venta y aparece cargar a mano', async () => {
@@ -68,7 +68,7 @@ describe('lo que se ve', () => {
   })
 
   it('la nota dice cuánto va a deber, o cuánto queda a favor', async () => {
-    expect(notaEsperaCC(await cobro())).toBe('Mientras espera no se puede cambiar de medio ni de monto. Debe $18.400; al entrar el pago va a deber $8.400.')
+    expect(notaEsperaCC(await cobro())).toBe('Debe $18.400; al entrar el pago va a deber $8.400.')
     expect(notaEsperaCC(await cobro({ saldoCentavos: 800_000 }))).toContain('Debe $8.000; al entrar el pago quedan $2.000 a favor.')
   })
 

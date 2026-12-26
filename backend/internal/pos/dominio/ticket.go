@@ -115,6 +115,7 @@ type ProductoTicket struct {
 	CostoReal           bool
 	UnidadesPorPack     int64
 	PrecioPackCentavos  *dinero.Centavos
+	VenceEl             string // AAAA-MM-DD; "" = sin fecha (RF-36)
 
 	// T-PC5-01: la oferta que le toca a la línea que nace (ConOferta, RN-18).
 	OfertaID   *int64
@@ -141,6 +142,7 @@ type ItemVenta struct {
 	RubroNombre            string // solo lectura: nombre del rubro para la insignia del ticket
 	OfertaID               *int64
 	OfertaTipo             TipoOferta // solo lectura: el tipo de la oferta de OfertaID ("" = sin oferta)
+	VenceEl                string     // solo lectura: la fecha de vencimiento de la ficha, AAAA-MM-DD ("" = sin fecha; RF-36)
 	PorImporte             bool       // pesable cargado por importe o con una etiqueta que lo trae (RN-06)
 	ItemAjustadoID         *int64
 	Tipo                   TipoItem
@@ -405,6 +407,7 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
 		RubroNombre:            p.RubroNombre,
+		VenceEl:                p.VenceEl,
 		OfertaID:               p.OfertaID,
 		OfertaTipo:             p.OfertaTipo,
 		Tipo:                   ItemProducto,
@@ -454,6 +457,7 @@ func (v *Venta) AgregarGenerico(p ProductoTicket, importe dinero.Centavos, multi
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
 		RubroNombre:            p.RubroNombre,
+		VenceEl:                p.VenceEl,
 		Tipo:                   ItemGenerico,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      cant,
@@ -505,6 +509,7 @@ func (v *Venta) AgregarPesablePorGramos(p ProductoTicket, gramos dinero.Milesima
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
 		RubroNombre:            p.RubroNombre,
+		VenceEl:                p.VenceEl,
 		OfertaID:               p.OfertaID,
 		OfertaTipo:             p.OfertaTipo,
 		Tipo:                   ItemPesable,
@@ -548,6 +553,7 @@ func (v *Venta) AgregarPesablePorImporte(p ProductoTicket, importe dinero.Centav
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
 		RubroNombre:            p.RubroNombre,
+		VenceEl:                p.VenceEl,
 		OfertaID:               p.OfertaID,
 		OfertaTipo:             p.OfertaTipo,
 		PorImporte:             true,

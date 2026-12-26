@@ -66,8 +66,8 @@ function fila(vistaStock: Vista, o: { controla?: boolean; esDueno?: boolean } = 
     codigo: '', id: 7, producto: { ...huevos, controlaStockEfectivo: o.controla ?? false } as never, categorias, proveedores: [], productosApi: {} as never, gruposApi: {} as never,
     verCosto: false, soloLectura: !vistaStock.casilla, esDueno: o.esDueno ?? false, guardando: false, errorContenido: null, hayEstadoEAN: false,
     estadoEAN: (() => {}) as never, consultarEAN: noop, grupoAlta: null, alElegirGrupoAlta: noop,
-    hermanos: null, alGuardarNota: noop, alBorrarErrorContenido: noop, vistaStock, onControlStock: noop,
-    onAjustar: noop, altaConStock: false, stockInicial: '', notaInicial: '', stockMinimo: '', imprimirEtiqueta: false, notaPrecio: '',
+    hermanos: null, alGuardarVence: noop, alBorrarErrorContenido: noop, vistaStock, onControlStock: noop,
+    onAjustar: noop, altaConStock: false, stockInicial: '', stockMinimo: '', imprimirEtiqueta: false, notaPrecio: '',
     foto: (() => {}) as never, onBaja: noop,
   }
   return render(CamposPanelProducto, { props }).body

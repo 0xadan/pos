@@ -32,7 +32,12 @@ func aProductoTicket(pv catservicio.ProductoParaVenta, stockGlobal bool) dominio
 	if efectivo {
 		saldo = pv.Producto.StockMilesimas
 	}
+	venceEl := ""
+	if pv.Producto.VenceEl != nil {
+		venceEl = *pv.Producto.VenceEl
+	}
 	return dominio.ProductoTicket{
+		VenceEl:               venceEl,
 		ControlaStockEfectivo: efectivo,
 		StockMilesimas:        saldo,
 		ProductoID:            pv.Producto.ID,

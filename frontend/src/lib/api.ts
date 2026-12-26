@@ -56,6 +56,12 @@ function extrasDelError(v: unknown): Record<string, unknown> {
   return extras
 }
 
+/** El pedido llevó un PIN escrito. */
+function llevaPin(cuerpo: unknown): boolean {
+  const pin = typeof cuerpo === 'object' && cuerpo !== null ? (cuerpo as { pin?: unknown }).pin : undefined
+  return typeof pin === 'string' && pin !== ''
+}
+
 /** `Retry-After` en segundos enteros (solo la forma numérica); undefined si falta o no sirve. */
 function segundosDeEspera(res: Response): number | undefined {
   const v = res.headers.get('Retry-After')
@@ -63,7 +69,7 @@ function segundosDeEspera(res: Response): number | undefined {
   return Number(v.trim())
 }
 
-export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; alBloqueoPin?: (segundos: number) => void; alSinPermiso?: () => void }): Api {
+export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; alBloqueoPin?: (segundos: number) => void; alSinPermiso?: () => void; alPinAceptado?: () => void }): Api {
   return {
     async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T> {
       if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
@@ -103,6 +109,7 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
 
       if (res.ok) {
         if (!jsonValido) throw new ErrorApi('error_interno', MENSAJE_GENERICO, res.status)
+        if (llevaPin(cuerpo)) op.alPinAceptado?.()
         return datos as T
       }
 

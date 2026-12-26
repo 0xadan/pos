@@ -98,11 +98,7 @@
   {#if cargando}
     <p class="m-0 py-6 text-center text-panel text-tinta-suave" role="status">Cargando…</p>
   {:else if visto}
-    <ResumenCierre resumen={visto.resumen}>
-      {#snippet derecha()}
-        <p class="m-0 text-detalle text-tinta-suave">Acá no se muestra cuánto efectivo debería haber ni la diferencia: eso sale al contar y cerrar.</p>
-      {/snippet}
-    </ResumenCierre>
+    <ResumenCierre resumen={visto.resumen} />
   {/if}
   {#snippet pie()}
     <Boton icono="impresora" sinFoco disabled={enviando || cargando} data-testid="cierre-x-imprimir" onclick={() => void confirmar()}>

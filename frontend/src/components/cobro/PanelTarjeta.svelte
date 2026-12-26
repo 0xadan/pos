@@ -27,16 +27,13 @@
     onCampo: (campo: CampoTramo, ev: Event) => void
     /** Mensaje del backend si el lote y cupón ya se usaron (va en el campo). */
     errorCupon?: string | null
+    /** Se cargan lote y cupón (propuesta 0140). */
+    controlarLotes?: boolean
     cuenta: Snippet
-    /** Monto de la parte (cobro en partes): va debajo de «Con el Point / A mano» (lámina K-Mixto-falta). */
-    monto?: Snippet
     /** Tabla del Dueño; vacía: cuotas y recargo se escriben a mano. */
     recargos?: RecargoCuotas[]
-    enPartes?: boolean
-    /** Hay una sola terminal o cuenta. */
-    unaSola?: boolean
   }
-  const { tramoId, integrada, enviando, manual, valores, recargoTexto, totalTexto, hayPoint, admiteAMano = true, onModo, onCampo, errorCupon = null, cuenta, monto, recargos = [], enPartes = false, unaSola = false }: Props = $props()
+  const { tramoId, integrada, enviando, manual, valores, recargoTexto, totalTexto, hayPoint, admiteAMano = true, onModo, onCampo, errorCupon = null, controlarLotes = true, cuenta, recargos = [] }: Props = $props()
 
   const MARCAS_SUGERIDAS = ['Visa', 'Mastercard', 'Naranja', 'Cabal', 'Amex', 'Prex', 'Visa Débito', 'Mastercard Débito']
   const CUOTAS = [{ id: '1', nombre: '1' }, { id: '3', nombre: '3' }, { id: '6', nombre: '6' }]
@@ -89,13 +86,9 @@
     />
   {/if}
 
-  {@render monto?.()}
-
-  {#if integrada}
-    {#if !(enPartes && unaSola)}{@render cuenta()}{/if}
-  {:else}
-    <div class="flex items-end gap-3">
-      <div class="min-w-0 flex-[2] [&_[data-testid=cobro-cuenta]>div]:min-h-8.5 [&_[data-testid=cobro-cuenta]>div]:border-borde-control">{@render cuenta()}</div>
+  {@render cuenta()}
+  {#if !integrada}
+    <div class="flex items-start gap-3">
       <Campo
         id="cobro-tarjeta-marca-{tramoId}"
         rotulo="Marca"
@@ -112,10 +105,10 @@
           <option value={m}></option>
         {/each}
       </datalist>
-    </div>
-    <div class="flex items-start gap-3">
+      {#if controlarLotes}
       <Campo id="cobro-tarjeta-lote-{tramoId}" rotulo="Lote" class="min-w-0 flex-1" data-texto-libre="true" inputmode="numeric" value={valores.lote} oninput={(ev) => onCampo('lote', ev)} />
       <Campo id="cobro-tarjeta-cupon-{tramoId}" rotulo="Cupón" error={errorCupon} class="min-w-0 flex-1" data-texto-libre="true" inputmode="numeric" value={valores.cupon} oninput={(ev) => onCampo('cupon', ev)} />
+      {/if}
       <Campo id="cobro-tarjeta-ultimos4-{tramoId}" rotulo="Últimos 4" class="min-w-0 flex-1" inputmode="numeric" maxlength={4} value={valores.ultimos4} oninput={(ev) => onCampo('ultimos4', ev)} />
     </div>
   {/if}
@@ -130,7 +123,7 @@
           <FilaBotones etiqueta="Cantidad de cuotas" opciones={deTabla} elegido={valores.cuotas} onElegir={ponerCuotas} deshabilitado={enviando} sinFoco class="[&>button]:h-8 [&>button]:w-8.5" />
         </div>
         <span class="flex min-w-0 items-center gap-1.5 text-control text-tinta-suave" data-testid="cobro-recargo-fijo">
-          <Icono nombre="candado" tamano={15} /><span><b class="text-tinta">{reglaRecargo}</b> · lo fija el Dueño en Configuración</span>
+          <Icono nombre="candado" tamano={15} /><span><b class="text-tinta">{reglaRecargo}</b></span>
         </span>
       </div>
       <span class="sr-only">Recargo <span data-testid="cobro-tarjeta-recargo">{recargoTexto}</span>, total tarjeta <span data-testid="cobro-tarjeta-total">{totalTexto}</span></span>

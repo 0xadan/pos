@@ -397,7 +397,6 @@ test('transferenciaCuenta_I10: cliente con saldo a favor y aviso que se va al co
   const r = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
   await page.getByTestId('boton-cobrar').click()
   await dialogo(page).getByTestId('medio-efectivo').click()
-  await dialogo(page).getByRole('button', { name: 'Justo', exact: true }).click()
   await page.getByTestId('boton-confirmar-cobro').click()
   expect((await r).status()).toBe(200)
   await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')

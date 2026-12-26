@@ -94,20 +94,20 @@ func (m *manejador) preciosDesactualizados(w http.ResponseWriter, r *http.Reques
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
-// notaVencimiento: PUT /api/productos/{id}/nota-vencimiento (RF-36).
-func (m *manejador) notaVencimiento(w http.ResponseWriter, r *http.Request) {
+// vencimiento: PUT /api/productos/{id}/vencimiento (RF-36).
+func (m *manejador) vencimiento(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDe(w, r)
 	if !ok {
 		return
 	}
 	var e struct {
-		Nota *string `json:"nota_vencimiento"`
+		VenceEl *string `json:"vence_el"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		invalido(w, "Hay un dato que no es válido.")
 		return
 	}
-	p, err := m.svc.CambiarNotaVencimiento(r.Context(), id, e.Nota)
+	p, err := m.svc.CambiarVencimiento(r.Context(), id, e.VenceEl)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

@@ -261,7 +261,6 @@ test('notas: con la banda a la vista se escanea y se cobra, y la banda sigue (CP
   const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(cobro).toBeVisible()
   await elegirMedio(page, 'EFECTIVO')
-  await cobro.getByRole('button', { name: /^Justo/ }).click() // sin el recibido el cobro no confirma («Ingresá el efectivo recibido.»)
   await cobro.getByTestId('boton-confirmar-cobro').click()
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)

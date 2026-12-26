@@ -204,6 +204,25 @@ describe('ticket store: carga solo con turno abierto y recarga al reconectar WS'
   })
 })
 
+describe('ticket store: producto vencido (RF-36, propuesta 0143)', () => {
+  it('avisa y lo agrega igual; el aviso se va con el próximo código', async () => {
+    const vencida = ventaCon([{ ...ITEM_COCA_3, venceEl: '2020-01-05' }], 1, 3, 450_000)
+    const conPan = ventaCon([{ ...ITEM_COCA_3, venceEl: '2020-01-05' }, ITEM_PAN], 2, 4, 600_000)
+    let n = 0
+    const s = crearEstadoTicket(clienteFalso({ escanear: async () => (n++ === 0 ? vencida : conPan) }), crearAudioFalso())
+    expect(await s.escanear('7790895000997', 'lector')).toBe('agregado')
+    expect(s.estado.aviso).toBe(`${ITEM_COCA_3.descripcion}: venció el 05/01/2020. Quedó en el ticket.`)
+    expect(s.estado.error).toBeNull()
+    await s.escanear('7790895000998', 'lector')
+    expect(s.estado.aviso).toBeNull()
+  })
+  it('lo que todavía no venció no avisa', async () => {
+    const s = crearEstadoTicket(clienteFalso({ escanear: async () => ventaCon([{ ...ITEM_COCA_3, venceEl: '2099-01-05' }], 1, 3, 450_000) }), crearAudioFalso())
+    await s.escanear('7790895000997', 'lector')
+    expect(s.estado.aviso).toBeNull()
+  })
+})
+
 describe('ticket store: flujo CP-01, destacado, unidades y ↑/↓', () => {
   it('3* + EAN + 02 ($1.500) + EAN → x4, contador 5, destacado y ↑/↓', async () => {
     const v1 = ventaCon([ITEM_COCA_3], 1, 3, 450_000)

@@ -214,7 +214,7 @@
         </div>
       {/each}
       {#if tramos.length > 0}
-        <p class="m-0 text-detalle text-tinta-suave">«Marcar pagado» aparece en el renglón elegido. Cierra el pago en la agenda y no mueve la caja. Si la plata sale del cajón, se registra en Caja con «Pago a proveedor».</p>
+        <p class="m-0 text-detalle text-tinta-suave">«Marcar pagado» no mueve la caja: si la plata sale del cajón, usá «Pago a proveedor».</p>
       {/if}
     </Panel>
 

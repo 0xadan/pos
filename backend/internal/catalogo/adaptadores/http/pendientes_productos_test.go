@@ -120,7 +120,7 @@ func TestHTTP_ParaRevisar(t *testing.T) {
 	sinCosto := a.alta(map[string]any{"nombre": "Sin costo", "precio_venta_centavos": 100_000})
 	viejo := a.alta(map[string]any{"nombre": "Viejo", "precio_venta_centavos": 100_000, "costo_centavos": 50_000})
 	a.exec("UPDATE producto SET precio_actualizado_en = '2026-01-01T00:00:00.000Z', foto_path = 'p2-abcd.jpg' WHERE id = ?", viejo)
-	a.pedir("PUT", fmt.Sprintf("/api/productos/%d/nota-vencimiento", viejo), map[string]any{"nota_vencimiento": "vence el viernes"}).quiere(t, 200)
+	a.pedir("PUT", fmt.Sprintf("/api/productos/%d/vencimiento", viejo), map[string]any{"vence_el": a.reloj.Ahora().Format("2006-01-02")}).quiere(t, 200)
 
 	l := a.pedir("GET", "/api/productos/para-revisar", nil).quiere(t, 200).lista(t)
 	quiero := map[string]int64{"por_vencer": 1, "sin_costo": 1, "precio_viejo": 1, "sin_foto": 1}

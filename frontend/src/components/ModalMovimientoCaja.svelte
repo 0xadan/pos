@@ -209,7 +209,6 @@
     <Campo rotulo="¿Cuál?" maxlength={80} value={otro} oninput={alEscribirOtro} bind:elemento={campoOtro} error={errorEn === 'otro' ? error : null} />
   {/if}
   <EfectivoCajon importeCentavos={centavos} signo={retiro ? -1 : 1} />
-  <p class="m-0 text-detalle text-tinta-suave">Abre el cajón e imprime un comprobante interno. Queda registrado con tu usuario.</p>
 
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>

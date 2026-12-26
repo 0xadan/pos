@@ -25,6 +25,8 @@
     idMonto: string
     /** Cobro mixto: lo que queda después de este pago y lo que ya se cobró. */
     resto?: string
+    /** Los otros pagos ya cargados («Efectivo $2.000 ya anotado»): reemplaza a lo que falta. */
+    anotado?: string
     pagado?: string
     /** «Falta $X» del pie cuando terminó sin pago. */
     falta: string
@@ -37,7 +39,7 @@
     children: Snippet
   }
   let {
-    subtitulo, idTitulo, testid, enviando, final, onCerrar, banda, detalleBanda = [], monto, idMonto, resto = '', pagado = '', falta,
+    subtitulo, idTitulo, testid, enviando, final, onCerrar, banda, detalleBanda = [], monto, idMonto, resto = '', anotado = '', pagado = '', falta,
     botonesPie, onBoton, principal, sinEsperando = false, children,
   }: Props = $props()
 </script>
@@ -56,17 +58,12 @@
   testidCerrar="marco-cobro-cerrar"
   {onCerrar}
 >
-  {#snippet cabeceraExtra()}
-    <span class="flex items-center gap-1.5 text-detalle whitespace-nowrap text-menu-texto max-md:hidden">
-      <Icono nombre="codigo" tamano={15} />El lector espera hasta terminar el cobro
-    </span>
-  {/snippet}
   <BandaEspera {banda} detalle={detalleBanda} {monto} {idMonto} />
   {@render children()}
   {#if resto || pagado}
     <p class="m-0 text-detalle text-tinta-suave tabular-nums">
       {#if pagado}Ya cobrado: {pagado}.{/if}
-      {#if resto}Después de este pago faltan <b class="text-tinta" data-testid="espera-resto">{resto}</b>.{/if}
+      {#if anotado}<b class="text-tinta" data-testid="espera-anotado">{anotado}</b>.{:else if resto}Después de este pago faltan <b class="text-tinta" data-testid="espera-resto">{resto}</b>.{/if}
     </p>
   {/if}
   {#snippet pie()}

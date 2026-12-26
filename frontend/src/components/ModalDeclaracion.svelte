@@ -754,7 +754,6 @@
 
   {#snippet pie()}
     {#if paso === 'conteo'}
-      <p class="m-0 text-detalle text-tinta-suave">{soloTotal ? '' : 'Tab pasa de un billete al otro.'}</p>
       <span class="flex-1"></span>
       <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>
       <Boton variante="principal" icono="listo" sinFoco disabled={enviando} data-testid="conteo-confirmar" onclick={() => void declarar()}>

@@ -15,6 +15,7 @@
   let {
     cobro,
     restoCentavos = 0,
+    anotado = '',
     pagados = [],
     cuentas = [],
     enviando,
@@ -24,6 +25,8 @@
   }: {
     cobro: CobroQR
     restoCentavos?: number
+    /** Los otros pagos ya cargados en el cobro. */
+    anotado?: string
     /** Total del ticket (la franja muestra lo que se cobra en este pago). */
     totalCentavos?: number
     /** Pagos ya aprobados de este ticket. */
@@ -72,6 +75,7 @@
   detalleBanda={cuenta ? [cuenta] : []}
   monto={formatearPantalla(cobro.montoCentavos)}
   idMonto="qr-monto"
+  {anotado}
   resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
   {pagado}
   falta={formatearPantalla(cobro.montoCentavos + restoCentavos)}
@@ -92,11 +96,6 @@
     onBoton={(id) => onAccion(id as BotonQR)}
     linea={final ? undefined : vence}
   />
-  {#if !final}
-    <p class="m-0 text-detalle text-tinta-suave">
-      Mientras espera no se puede cambiar de medio ni sumar productos. Si el cliente se arrepiente, «Cancelar el cobro» deja el ticket como estaba.
-    </p>
-  {/if}
 </MarcoEspera>
 
 {#snippet vence()}

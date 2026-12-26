@@ -83,9 +83,11 @@ type FiltroProductos struct {
 	IncluirBajas bool
 	// PrecioDesde deja los productos cuyo precio cambió desde ese momento (pantalla Etiquetas); cero = sin filtro.
 	PrecioDesde time.Time
-	// Revisar es un filtro de «Para revisar» (ADR 0086); PrecioAntes lo fija el servicio para precio_viejo.
+	// Revisar es un filtro de «Para revisar» (ADR 0086); PrecioAntes y VenceHasta los fija el servicio para
+	// precio_viejo y por_vencer.
 	Revisar     string
 	PrecioAntes time.Time
+	VenceHasta  string
 	DesdeID     int64
 	Limite      int
 }
@@ -173,9 +175,9 @@ type Repositorio interface {
 	ActualizarImpuestoCompra(ctx context.Context, q db.Ejecutor, id int64, nombre string, pb dinero.PuntosBasicos) error
 	BajarImpuestoCompra(ctx context.Context, q db.Ejecutor, id int64) error
 	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
-	// FijarNotaVencimiento guarda la nota (nil = sin nota) y marca updated_at;
+	// FijarVenceEl guarda el vencimiento (nil = sin fecha) y marca updated_at;
 	// no toca precios ni precio_actualizado_en.
-	FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error
+	FijarVenceEl(ctx context.Context, q db.Ejecutor, id int64, fecha *string, ahora time.Time) error
 	// ListarDesactualizados: activos NORMAL/PESABLE con precio_actualizado_en < desde, el más viejo primero.
 	ListarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time, offset, limite int) ([]ProductoDesactualizado, error)
 	ContarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time) (int, error)

@@ -372,7 +372,7 @@
         <div class="flex flex-1 flex-col items-center justify-center gap-2 text-center text-tinta-suave" data-testid="pendientes-vacio">
           <Icono nombre="listo" tamano={34} />
           <b class="text-panel text-tinta">Todas las facturas salieron.</b>
-          <span class="max-w-95 text-control">No hay nada pendiente con ARCA. Última revisión: {cuandoFue(ahora.toISOString(), ahora)}.</span>
+          <span class="max-w-95 text-control">Última revisión: {cuandoFue(ahora.toISOString(), ahora)}.</span>
         </div>
       </Panel>
       {#if sinFactura.length > 0}{@render panelSinFactura(false)}{/if}
@@ -486,7 +486,7 @@
           </div>
           <p class="m-0 text-detalle text-tinta-suave">
             «Copiar los datos» lleva también el código de ARCA{c.rechazo.length > 0 ? ` (${c.rechazo[0].codigo})` : ''}, para el contador. Corregir, descartar y
-            destrabar piden el PIN del Dueño y un motivo. Una nota de crédito rechazada se reenvía, no se descarta. A los 5 días sin salir pasa a
+            destrabar piden un motivo. Una nota de crédito rechazada se reenvía, no se descarta. A los 5 días sin salir pasa a
             «Vencida» y traba su serie.
           </p>
         </Panel>

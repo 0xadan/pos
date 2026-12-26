@@ -44,8 +44,8 @@ type Usuarios interface {
 	FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64, nombre ...string) error
 	// IntentosRestantesDueno: cuántos PIN errados faltan para la espera.
 	IntentosRestantesDueno(ctx context.Context) (int, error)
-	// OlvidarVerificacion saca la marca de Dueño verificado del dispositivo.
-	OlvidarVerificacion(dispositivoID int64)
+	// RecordarVerificacion deja al Dueño verificado en el dispositivo: acaba de poner su PIN.
+	RecordarVerificacion(dispositivoID, duenoID int64)
 }
 
 // Servicio empareja dispositivos y verifica tokens.
@@ -156,7 +156,7 @@ func (s *Servicio) Emparejar(ctx context.Context, pin registro.Secreto) (Emparej
 	if err != nil {
 		return Emparejamiento{}, err
 	}
-	s.usu.OlvidarVerificacion(disp.ID)
+	s.usu.RecordarVerificacion(disp.ID, dueno.ID)
 	return Emparejamiento{Token: tok, Dispositivo: disp, Reemparejado: reemparejado}, nil
 }
 

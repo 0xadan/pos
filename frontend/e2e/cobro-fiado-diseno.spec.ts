@@ -107,24 +107,24 @@ test('fiado sin cliente: «Elegir cliente» y W abren Asignar cliente y vuelven 
     await page.keyboard.press(' ')
     let d = dialogoCobro(page)
     await d.getByTestId('medio-fiado').click()
-    await expect(d.getByTestId('cobro-error')).toContainText('Elegí un cliente para fiar (W).')
+    await expect(d.getByTestId('cobro-fiado-sin-cliente')).toBeVisible()
 
-    // W, con el foco en «Recibió» (donde abre el cobro); Esc vuelve al cobro con el mismo aviso.
+    // W, con el foco en «Recibió» (donde abre el cobro); Esc vuelve al cobro, que sigue pidiendo el cliente.
     await page.waitForTimeout(150)
     await page.keyboard.press('w')
     await expect(dialogoCliente(page)).toBeVisible()
     await expect(dialogoCobro(page)).toHaveCount(0)
     await page.keyboard.press('Escape')
     d = dialogoCobro(page)
-    await expect(d.getByTestId('cobro-error')).toContainText('Elegí un cliente para fiar (W).')
+    await expect(d.getByTestId('cobro-fiado-sin-cliente')).toBeVisible()
 
     // El botón: al elegir, el cobro vuelve con Fiado y su cliente.
-    await d.getByRole('button', { name: 'Elegir cliente', exact: true }).click()
+    await d.getByRole('button', { name: /^Elegir cliente/ }).click()
     await elegirEnAsignar(page, nombre)
     d = dialogoCobro(page)
     await expect(d.getByTestId('cobro-fiado-cliente')).toContainText(nombre)
     await expect(d.getByTestId('medio-fiado')).toHaveAttribute('aria-pressed', 'true')
-    await expect(d.getByTestId('cobro-error')).toHaveCount(0)
+    await expect(d.getByTestId('cobro-fiado-sin-cliente')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)
   } finally {

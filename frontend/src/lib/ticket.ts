@@ -29,6 +29,8 @@ export interface ItemTicket {
   importeCentavos: number
   /** Rubro del producto, para la insignia del ticket; ausente si el backend no lo manda. */
   rubroNombre?: string
+  /** Vencimiento de la ficha, «AAAA-MM-DD»; ausente sin fecha (RF-36). */
+  venceEl?: string
 }
 
 export interface ClienteVentaEnTicket {
@@ -277,6 +279,7 @@ interface ItemVentaJSON {
   precio_unitario_centavos: number
   importe_centavos: number
   rubro_nombre?: string
+  vence_el?: string
 }
 
 interface ClienteVentaJSON {
@@ -385,6 +388,7 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
   if (it.oferta_id !== undefined) item.ofertaId = it.oferta_id
   if (it.oferta_tipo) item.ofertaTipo = it.oferta_tipo
   if (it.rubro_nombre) item.rubroNombre = it.rubro_nombre
+  if (it.vence_el) item.venceEl = it.vence_el
   return item
 }
 

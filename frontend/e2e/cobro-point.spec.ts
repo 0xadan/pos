@@ -31,7 +31,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio, irAConfiguracion, ingresarPin, LABEL_RECIBIDO, NOMBRE_SUMAR_MEDIO,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio, irAConfiguracion, ingresarPin, LABEL_RECIBIDO, pagarRestoCon,} from './ayudas'
 import { elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -246,11 +246,9 @@ test('cobroPoint_cuotasEnPartes: sin «Ver la venta» mientras falta cobrar y si
     const tarjeta = dialogo(page).getByTestId('cobro-tarjeta')
     await tarjeta.getByLabel('Cuotas', { exact: true }).fill('3')
     await tarjeta.getByLabel('Recargo (%)').fill('15')
-    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-    await dialogo(page).getByTestId('sumar-medio-efectivo').click()
-    const tramo = (i: number) => dialogo(page).getByTestId('tramo-cobro').nth(i)
-    await tramo(1).getByLabel('Monto de esta parte · Efectivo').fill('6000')
-    await tramo(1).getByLabel(LABEL_RECIBIDO).fill('6000')
+    await dialogo(page).getByLabel('Monto · Tarjeta').fill('4000')
+    await pagarRestoCon(dialogo(page), 'efectivo')
+    await dialogo(page).getByLabel(LABEL_RECIBIDO).fill('6000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page).getByTestId('point-monto')).toHaveText('$4.600')
 

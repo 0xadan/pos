@@ -34,6 +34,8 @@ type itemVentaSalida struct {
 	DevueltoMilesimas      int64   `json:"devuelto_milesimas"`
 	TieneAjuste            bool    `json:"tiene_ajuste"`
 	CreatedAt              string  `json:"created_at"`
+	// Fecha de vencimiento de la ficha (AAAA-MM-DD): la caja avisa si ya pasó, sin frenar la venta (RF-36).
+	VenceEl string `json:"vence_el,omitempty"`
 }
 
 type clienteVentaSalida struct {
@@ -115,6 +117,7 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 			DevueltoMilesimas:      int64(it.DevueltoMilesimas),
 			TieneAjuste:            it.TieneAjuste,
 			CreatedAt:              db.Fecha(it.CreatedAt),
+			VenceEl:                it.VenceEl,
 		})
 	}
 	var cli *clienteVentaSalida

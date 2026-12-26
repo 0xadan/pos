@@ -13,7 +13,7 @@ import (
 
 // Filtros de «Para revisar».
 const (
-	RevisarPorVencer   = "por_vencer" // con nota de vencimiento (RF-36: es texto libre, sin fecha)
+	RevisarPorVencer   = "por_vencer" // vencido o vence en dominio.DiasPorVencer días (RF-36)
 	RevisarSinCosto    = "sin_costo"
 	RevisarPrecioViejo = "precio_viejo" // RF-45: precio_desactualizado_dias
 	RevisarSinFoto     = "sin_foto"
@@ -29,7 +29,9 @@ type FilaParaRevisar struct {
 // completarRevisar valida el filtro y fija su corte de fecha.
 func (s *Servicio) completarRevisar(f *FiltroProductos) error {
 	switch f.Revisar {
-	case "", RevisarPorVencer, RevisarSinCosto, RevisarSinFoto:
+	case "", RevisarSinCosto, RevisarSinFoto:
+	case RevisarPorVencer:
+		f.VenceHasta = dominio.VenceHasta(s.ahora())
 	case RevisarPrecioViejo:
 		f.PrecioAntes = dominio.DesdeParaDesactualizado(s.ahora(), s.diasPrecioDesactualizado())
 	default:
@@ -41,7 +43,7 @@ func (s *Servicio) completarRevisar(f *FiltroProductos) error {
 // ParaRevisar cuenta lo que conviene revisar; los renglones en cero no salen.
 func (s *Servicio) ParaRevisar(ctx context.Context) ([]FilaParaRevisar, error) {
 	textos := []struct{ filtro, texto string }{
-		{RevisarPorVencer, "con nota de vencimiento"},
+		{RevisarPorVencer, "vencidos o que vencen en " + strconv.Itoa(dominio.DiasPorVencer) + " días"},
 		{RevisarSinCosto, "sin costo cargado"},
 		{RevisarPrecioViejo, "sin cambiar el precio hace más de " + strconv.Itoa(s.diasPrecioDesactualizado()) + " días"},
 		{RevisarSinFoto, "sin foto"},

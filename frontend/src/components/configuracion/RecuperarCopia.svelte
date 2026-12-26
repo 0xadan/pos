@@ -1,5 +1,7 @@
 <script lang="ts">
   import PinEnVentana from '../base/PinEnVentana.svelte'
+  import { pinDirecto } from '../../lib/ventanaPin'
+  import { operador } from '../../stores/operador.svelte'
   // «Recuperar una copia» (RF-25, ADR 0087; lámina H-Recuperar-copia): paso 1, PIN y contraseña de las copias; paso 2,
   // qué se pierde y escribir VOLVER; después el sistema se reinicia y la ventana espera para contar cómo salió.
   // El PIN y la contraseña viajan solo en el pedido y se vacían al usarlos o al cerrar (RNF-04).
@@ -28,6 +30,8 @@
   const ESPERA_MS = 2000
   const TOPE_ESPERA_MS = 180_000
 
+  // Con el Dueño ya verificado no se pide (RN-21, propuesta 0142).
+  const sinPin = $derived(pinDirecto(operador.operador))
   let pin = $state('')
   let campoPin = $state<HTMLInputElement>()
   let frase = $state('')
@@ -53,7 +57,7 @@
     ev.preventDefault()
     if (ocupado) return
     error = ''
-    if (pin === '') return void (error = 'Ingresá el PIN del Dueño.')
+    if (pin === '' && !sinPin) return void (error = 'Ingresá el PIN del Dueño.')
     if (frase === '') return void (error = 'Escribí la contraseña de las copias.')
     ocupado = true
     try {
@@ -133,8 +137,8 @@
 {#if paso === 1}
   <Ventana titulo="Recuperar la copia del {cuando}" tamano="max-w-121.5" cerrarDeshabilitado={ocupado} onCerrar={onCerrar}>
     <form id="form-recuperar" class="flex flex-col gap-2.5" onsubmit={abrir}>
-      <p class="m-0">Paso 1 de 2 · Para abrir la copia hacen falta las dos cosas.</p>
-      <PinEnVentana bind:value={pin} bind:elemento={campoPin} texto="PIN del Dueño." disabled={ocupado} />
+      <p class="m-0">Paso 1 de 2{sinPin ? '' : ' · Para abrir la copia hacen falta las dos cosas.'}</p>
+      {#if !sinPin}<PinEnVentana bind:value={pin} bind:elemento={campoPin} texto="PIN del Dueño." disabled={ocupado} />{/if}
       <Campo rotulo="Contraseña de las copias" type="password" bind:value={frase} />
     </form>
     {#if error}<Aviso tipo="error" titulo={error} rol="alert" />{/if}

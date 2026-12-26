@@ -517,19 +517,18 @@ export async function esperarFacturasConCae(page: Page, ventaId: number, cantida
 
 /** Botones del pie del cobro por testid (el nombre accesible ya no lleva «(Enter)», «(Esc)» ni «(P)»). */
 export const TESTID_CONFIRMAR_COBRO = 'boton-confirmar-cobro'
-/** Botón punteado que despliega los medios para sumar al cobro (T-DIS-03, tanda 5). */
-export const NOMBRE_SUMAR_MEDIO = /^(Pagar solo una parte|Agregar otro pago)$/
 export const TESTID_CERRAR_COBRO = 'marco-cobro-cerrar'
 /** Nombre de «Cancelar» y de «Confirmar e imprimir» sin atajo (RegExp: el <kbd> oculto no cuenta). */
 export const NOMBRE_CANCELAR_COBRO = /^Cancelar\b/
 /** Casilla «Imprimir el ticket» del pie del cobro (RF-47). */
 export const NOMBRE_IMPRIMIR = 'Imprimir el ticket'
-/** «Pagar el resto con otro medio» (efectivo que no alcanza) y cambio al medio pedido. */
-export async function pagarRestoCon(modal: Locator, medio: 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
-  await modal.getByTestId('pagar-resto').click()
+/** Lo que se ve cubre solo una parte: queda anotado y el resto va con el medio tocado (cobro en una sola pantalla). */
+export async function pagarRestoCon(modal: Locator, medio: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
   await modal.getByTestId(`medio-${medio}`).click()
   await expect(modal.getByTestId(`medio-${medio}`)).toHaveAttribute('aria-pressed', 'true')
 }
+/** Un pago del renglón de pagos: «Efectivo $500» o «QR $1.000 Cobrado». */
+export const pagoAnotado = (modal: Locator, nombre: string): Locator => modal.getByTestId('cobro-parte').filter({ hasText: nombre })
 
 // T-DIS-05, tanda 1: textos y pasos del cobro que las tandas siguientes van a cambiar, en un solo lugar.
 /** Nombre accesible del diálogo de cobro («Cobrar el ticket» y su sufijo; anclado para no confundirlo con otros «Cobrar…»). */
@@ -714,8 +713,6 @@ export const LABEL_DESCRIPCION_OPCIONAL = 'Qué es'
 export const NOMBRE_AGREGAR_SENA_ENVASE = 'Agregar al ticket'
 /** «Devolver $2.000 · PIN» (Seña/Envase y Devolución). */
 export const NOMBRE_DEVOLVER_CON_PIN = /^Devolver \$.* · PIN$/
-/** Nota de los modales que abren el cajón. */
-export const TXT_SE_ABRE_EL_CAJON = 'Abre el cajón e imprime un comprobante interno.'
 
 // Carril C — cierres e informe.
 export const TITULO_DECLARACION = /contar el efectivo/i // F2 y Z, paso 1 («Cierre Z · paso 1 de 2»)

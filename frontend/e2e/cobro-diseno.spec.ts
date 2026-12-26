@@ -34,7 +34,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
-  tonosError, LABEL_RECIBIDO, pagarRestoCon, TITULO_COBRO, elegirCuenta, elegirMedio, NOMBRE_SUMAR_MEDIO,
+  tonosError, LABEL_RECIBIDO, pagarRestoCon, TITULO_COBRO, elegirCuenta, elegirMedio, pagoAnotado,
   TITULO_CLIENTE,
 } from './ayudas'
 
@@ -201,12 +201,12 @@ test('cobro: los medios, el botón principal y el resto de los controles tienen 
   await limpiarTicketSiExiste(page)
 })
 
-// Billetes rápidos, «Justo» y «Borrar» (RF-67): con el mouse, sin sacar el foco de «Recibió».
-test('cobro: los billetes, Justo y Borrar no sacan el foco de «Recibió»', async ({ page }) => {
+// Billetes rápidos, «Agregar» y «Borrar» (RF-67): con el mouse, sin sacar el foco de «Recibió».
+test('cobro: los billetes y Borrar no sacan el foco de «Recibió»', async ({ page }) => {
   const d = await abrirCobro(page)
   const recibido = await aEfectivo(page, d)
   await expect(d.getByTestId('cobro-vuelto')).toBeVisible()
-  for (const nombre of [/^\$1\.000/, /^\$2\.000/, /^\$10\.000/, /^\$20\.000/, /^Justo/, /^Borrar/]) {
+  for (const nombre of [/^\$1\.000/, /^\$2\.000/, /^\$10\.000/, /^\$20\.000/, /^Borrar/]) {
     const b = d.getByRole('button', { name: nombre })
     expect((await caja(b)).height).toBeGreaterThanOrEqual(30)
     await b.click()
@@ -466,10 +466,10 @@ test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con contr
 
 // ---- Tanda 5: mixto y estados de las esperas ----
 
-// RF-06, ADR 0028 (K-Mixto): el efectivo que no alcanza ofrece pagar el resto; en partes se ve una por vez, con la
-// lista de partes a la izquierda, el total a la derecha y «Agregar otro pago».
+// RF-06, ADR 0028: una sola pantalla con uno o varios medios (decisión del Dueño, 2026-12-26). Lo que cubre una parte
+// queda anotado arriba y el resto va con el medio que se toca.
 for (const vista of VISTAS) {
-  test(`cobro mixto: partes, «Agregar otro pago» y «Falta» a ${vista.width}x${vista.height}`, async ({ page }) => {
+  test(`cobro: la misma ventana con uno o varios medios a ${vista.width}x${vista.height}`, async ({ page }) => {
     await contarTonosError(page)
     await abrirEmparejada(page)
     const cuentaId = await cuentaManualTodos(page)
@@ -478,61 +478,40 @@ for (const vista of VISTAS) {
       await aEfectivo(page, d)
       const total = (await d.getByTestId('cobro-total').textContent())!.trim()
       const totalC = aCentavos(total)
-      await expect(d.getByTestId('sumar-medio-qr')).toHaveCount(0)
+      const ancho = (await caja(d)).width
       await expect(d.getByTestId('cobro-parte')).toHaveCount(0)
-      await expect(d.getByRole('button', { name: NOMBRE_SUMAR_MEDIO })).toHaveCount(0)
-      await expect(d.getByTestId('cobro-falta-efectivo')).toHaveCount(0)
+      await expect(d.getByTestId('cobro-falta')).toHaveCount(0)
+
       await d.getByLabel(LABEL_RECIBIDO).fill('100')
-      await expect(d.getByTestId('cobro-falta-efectivo')).toBeVisible()
+      await expect(d.getByTestId('cobro-falta')).toHaveText(`${pesos(totalC - 10_000)}`)
+      await expect(d.getByTestId(TESTID_CONFIRMAR_COBRO)).toBeDisabled()
       await pagarRestoCon(d, 'qr')
-      await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
-      await expect(d.locator('[data-testid="tramo-cobro"]:visible')).toHaveCount(1)
-      await expect(d.getByTestId('cobro-qr')).toBeVisible()
-      await expect(d.getByTestId('cobro-efectivo')).toBeHidden()
+      expect((await caja(d)).width).toBe(ancho)
       for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`)).toHaveAttribute('aria-pressed', m === 'qr' ? 'true' : 'false')
-      await expect(d.getByTestId('cobro-fila-parte')).toHaveCount(2)
-      const abrir = d.getByRole('button', { name: NOMBRE_SUMAR_MEDIO })
-      await expect(abrir).toHaveAttribute('aria-expanded', 'false')
-      await abrir.click()
-      await expect(abrir).toHaveAttribute('aria-expanded', 'true')
-      await expect(d.getByTestId('menu-sumar-medio')).toBeVisible()
-      for (const m of ['transferencia', 'tarjeta']) await expect(d.getByTestId(`sumar-medio-${m}`)).toBeVisible()
-      // Tocar fuera cierra el menú sin sumar nada.
-      await d.getByRole('heading', { name: TITULO_COBRO }).click()
-      await expect(d.getByTestId('menu-sumar-medio')).toHaveCount(0)
-      await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
-      const tarjeta = d.getByTestId('cobro-total-ticket')
-      await expect(tarjeta.getByTestId('cobro-parte')).toHaveText([/^Efectivo/, /^QR/])
-      await expect(d.getByTestId('cobro-total')).toHaveText(total)
-      const quitar = d.getByRole('button', { name: 'Quitar esta parte' })
-      await expect(quitar).toHaveCount(1)
-      await d.getByLabel('Monto de esta parte · QR').fill('100')
-      await expect(tarjeta.getByTestId('cobro-parte')).toHaveText([new RegExp(`^Efectivo\\s*\\${pesos(totalC - 10_000).replace(/\./g, '\\.')}$`), /^QR\s*\$100$/])
-      await expect(tarjeta.getByTestId('cobro-estado-total')).toHaveAttribute('data-estado', 'completo')
-      // Tocar la parte en efectivo la muestra.
-      await d.getByTestId('cobro-fila-parte').first().click()
-      await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
-      await expect(d.getByTestId('cobro-qr')).toBeHidden()
-      await expect(d.getByTestId('medio-efectivo')).toHaveAttribute('aria-pressed', 'true')
+      await expect(d.getByTestId('cobro-parte')).toHaveCount(1)
+      await expect(pagoAnotado(d, 'Efectivo')).toContainText('$100')
+      await expect(d.getByTestId('cobro-total')).toHaveText(pesos(totalC - 10_000))
+      await expect(d.getByLabel('Monto · QR')).toHaveValue(pesos(totalC - 10_000).slice(1))
+
+      // Bajar el monto es pagar solo una parte; vaciarlo vuelve a valer lo que falta.
+      await d.getByLabel('Monto · QR').fill('100')
+      await expect(d.getByTestId('cobro-falta')).toHaveText(`${pesos(totalC - 20_000)}`)
+      await d.getByLabel('Monto · QR').fill('')
+      await expect(d.getByTestId('cobro-falta')).toHaveCount(0)
+      await d.getByLabel('Monto · QR').fill('100')
+
+      // Tocar Efectivo lo trae de vuelta, con lo que falta; el QR queda anotado.
+      await d.getByTestId('medio-efectivo').click()
       await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
-      await expect(d.getByLabel('Monto de esta parte · Efectivo')).toHaveValue(pesos(totalC - 10_000).slice(1))
+      await expect(pagoAnotado(d, 'QR')).toContainText('$100')
+      await expect(d.getByTestId('cobro-total')).toHaveText(pesos(totalC - 10_000))
       await d.getByLabel(LABEL_RECIBIDO).fill('50000')
-      await expect(d.getByLabel(LABEL_RECIBIDO)).toHaveValue('50.000')
       await expect(d.getByTestId('cobro-vuelto')).toHaveText(pesos(5_000_000 - (totalC - 10_000)))
-      // ↓ con el foco en «Recibió» pasa a la parte siguiente; ↑ vuelve; en el borde no se mueve.
-      await page.waitForTimeout(MS_HUMANO)
-      await page.keyboard.press('ArrowDown')
-      await expect(d.getByTestId('cobro-qr')).toBeVisible()
-      await expect(d.getByLabel('Monto de esta parte · QR')).toBeFocused()
-      await page.waitForTimeout(MS_HUMANO)
-      await page.keyboard.press('ArrowUp')
-      await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
-      await page.waitForTimeout(MS_HUMANO)
-      await page.keyboard.press('ArrowUp')
-      await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
-      await quitar.click()
-      await expect(d.getByTestId('tramo-cobro')).toHaveCount(1)
+
+      // La ✕ quita el pago anotado: el efectivo vuelve a cubrir todo.
+      await d.getByTestId('cobro-quitar-pago').click()
       await expect(d.getByTestId('cobro-parte')).toHaveCount(0)
+      await expect(d.getByTestId('cobro-total')).toHaveText(total)
       await page.keyboard.press('Escape')
       await expect(d).toHaveCount(0)
     } finally {
@@ -677,8 +656,8 @@ test('cobro (lienzo): el monto recibido se ve con formato y se envía en centavo
   await limpiarTicketSiExiste(page)
 })
 
-// Auditoría 2026-12-25, I1: en «Monto de esta parte» el punto principal separa miles; el del numérico es coma y avisa.
-test('cobro mixto: «1.250» en el monto de una parte son $1.250; con el punto del numérico avisa', async ({ page }) => {
+// Auditoría 2026-12-25, I1: en «Monto» el punto principal separa miles; el del numérico es coma y avisa.
+test('cobro mixto: «1.250» en el monto de un pago son $1.250; con el punto del numérico avisa', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
   const cuentaId = await cuentaManualTodos(page)
@@ -686,7 +665,7 @@ test('cobro mixto: «1.250» en el monto de una parte son $1.250; con el punto d
     const d = await abrirCobro(page, VISTAS[0], true)
     await (await aEfectivo(page, d)).fill('100')
     await pagarRestoCon(d, 'qr')
-    const monto = d.getByLabel('Monto de esta parte · QR')
+    const monto = d.getByLabel('Monto · QR')
     await monto.fill('')
     await teclearHumano(monto, '1.250')
     await expect(monto).toHaveValue('1.250')
@@ -761,14 +740,14 @@ test('cobro (lienzo): los dígitos escriben el monto; Alt+1…Alt+5 y ↑/↓ ca
   }
 })
 
-// Decisión 13: Alt+5 sin cliente intenta elegir Fiado: avisa y el cobro sigue en Efectivo.
-test('cobro (lienzo): Alt+5 sin cliente avisa y el cobro sigue en Efectivo', async ({ page }) => {
+// Decisión 13 y Dueño 2026-12-26: Alt+5 sin cliente marca Fiado y pide el cliente ahí mismo; no se puede cobrar.
+test('cobro (lienzo): Alt+5 sin cliente marca Fiado y pide el cliente', async ({ page }) => {
   const d = await abrirCobro(page)
   await aEfectivo(page, d)
   await page.keyboard.press('Alt+5')
-  await expect(d.getByTestId('medio-fiado')).toHaveAttribute('aria-pressed', 'false')
-  await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
-  await expect(d.getByTestId('medio-efectivo')).toHaveAttribute('aria-pressed', 'true')
+  await expect(d.getByTestId('medio-fiado')).toHaveAttribute('aria-pressed', 'true')
+  await expect(d.getByTestId('cobro-fiado-sin-cliente')).toBeVisible()
+  await expect(d.getByTestId(TESTID_CONFIRMAR_COBRO)).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
   await limpiarTicketSiExiste(page)

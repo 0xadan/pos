@@ -328,7 +328,6 @@
           >
         {/each}
       </div>
-      <p class="m-0 text-detalle text-tinta-suave">{oferta !== null ? 'Los gramos y el importe se calculan con el precio de oferta.' : 'Si elegís por importe, escribís la plata y te mostramos los gramos.'}</p>
     {/if}
     {#if errorVisible}
       <p id="pesable-error" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert">

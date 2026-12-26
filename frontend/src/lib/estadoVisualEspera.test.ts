@@ -27,11 +27,16 @@ const SIN_INTERNET = /sin internet/i
 
 describe('estadoVisualEspera: QR', () => {
   it('esperando el pago: que escanee el QR, con el monto', () => {
-    for (const estado of ['Creado', 'EsperandoPago', 'Timeout']) {
+    for (const estado of ['EsperandoPago', 'Timeout']) {
       expect(estadoVisualEspera(cobro({ estado }), AHORA)).toEqual({
         tono: 'espera', titulo: 'Que escanee el QR de la caja',
-        texto: 'Le aparece $13.000 en el celular. Cuando paga, la venta se cierra sola: no hace falta tocar nada.', destacado: '',
+        texto: 'Le aparece $13.000 en el celular. Cuando paga, la venta se cierra sola.', destacado: '',
       })
+    }
+  })
+  it('hasta que Mercado Pago toma el cobro no dice que el cliente ya lo ve (QR y Point)', () => {
+    for (const medio of ['QR', 'POINT'] as const) {
+      expect(estadoVisualEspera(cobro({ medio, estado: 'Creado' }), AHORA)).toEqual({ tono: 'espera', titulo: 'Preparando el cobro…', texto: '', destacado: '' })
     }
   })
   it('vencido: error, «El QR venció sin pago»', () => {

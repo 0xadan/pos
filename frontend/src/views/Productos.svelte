@@ -364,14 +364,13 @@
     <Aviso
       tipo="info"
       testid="aviso-cajero"
-      titulo="Estás como cajero: podés ver los productos, cambiar la nota de vencimiento e imprimir la etiqueta."
+      titulo="Estás como cajero: podés ver los productos, cambiar la fecha de vencimiento e imprimir la etiqueta."
       texto="Para cambiar precios entrá como Dueño."
       accion={{ texto: 'Cambiar de usuario', onclick: () => (cambiandoUsuario = true) }}
     />
   {/if}
   {#if cambiandoUsuario}<ModalOperador onCerrar={() => (cambiandoUsuario = false)} />{/if}
   <div class="flex min-h-0 flex-1 gap-3" data-testid="productos-con-panel">
-    <div class="flex w-[23.25rem] min-h-0 shrink-0 max-[1279px]:w-72">
       <ListaProductos
         bind:this={listaProd}
         {productosApi}
@@ -387,8 +386,7 @@
           if (fichaId !== null && ids.includes(fichaId)) versionFicha++
         }}
         bind:chip={chipLista}
-      />
-    </div>
+      >
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       {#if vista === 'lista'}
         <section class="flex min-h-0 flex-1 flex-col items-center justify-center rounded-bloque border border-linea bg-superficie p-6 text-texto" aria-label="Ficha del producto" data-testid="panel-vacio">
@@ -441,6 +439,7 @@
         {/key}
       {/if}
     </div>
+      </ListaProductos>
   </div>
 {:else if vista === 'historial'}
   <HistorialPrecio completo productoId={Number(parte)} {productosApi} nombre={nombreHistorial} soloPrecio={soloLectura} />

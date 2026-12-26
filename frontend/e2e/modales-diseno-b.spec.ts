@@ -24,7 +24,6 @@ import {
   TITULO_AJUSTE,
   TITULO_MOVIMIENTO,
   TITULO_PAGO_PROVEEDOR,
-  TXT_SE_ABRE_EL_CAJON,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarTurnoAbierto,
@@ -118,7 +117,6 @@ test('movimiento: motivos sin marcar y concepto obligatorio en el ingreso', asyn
   await expect(m.getByRole('radio')).toHaveCount(MOTIVOS_INGRESO.length)
   for (const [i, nombre] of MOTIVOS_INGRESO.entries()) await expect(m.getByRole('radio').nth(i)).toHaveAccessibleName(nombre)
   for (const r of await m.getByRole('radio').all()) await expect(r).not.toBeChecked()
-  await expect(m.getByText(TXT_SE_ABRE_EL_CAJON)).toBeVisible()
   await expect(m.getByLabel(LABEL_IMPORTE)).toBeFocused()
   await m.getByLabel(LABEL_IMPORTE).fill('3000')
   await expect(m.getByLabel(LABEL_IMPORTE)).toHaveValue('3.000')

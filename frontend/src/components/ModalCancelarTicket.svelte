@@ -150,7 +150,7 @@
     <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorVisible}</p>
   {/if}
   <p class="m-0 text-detalle text-tinta-suave">
-    Elegí el motivo para poder cancelar: queda registrado. Si el ticket ya tiene un pago cargado, primero hay que quitarlo.
+    Si el ticket ya tiene un pago cargado, primero hay que quitarlo.
   </p>
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCancelar}>Seguir vendiendo</Boton>

@@ -285,7 +285,7 @@ test('cobro: el foco vuelve a un campo tras «Registrando…» y al quitar una p
 
   await cobro.locator('[data-campo="recibido"]').fill('1000')
   await pagarRestoCon(cobro, 'transferencia')
-  await cobro.getByRole('button', { name: 'Quitar esta parte' }).click()
+  await cobro.getByTestId('cobro-quitar-pago').click()
   await expect.poll(foco).not.toBe('body')
   expect(await cobro.evaluate((el) => el.contains(document.activeElement) && document.activeElement !== el)).toBe(true)
 })

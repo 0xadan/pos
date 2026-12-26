@@ -494,7 +494,7 @@ test('espera: CP-98 Q y Enter guardan y retoman, con seña y con números', asyn
   await page.keyboard.press('q')
   await expect(modal.getByTestId('espera-actual')).toHaveAttribute('aria-selected', 'true')
   await expect(modal.getByTestId('espera-confirmar')).toHaveText(/Guardar este ticket en espera/)
-  await expect(modal.getByTestId('espera-teclas').getByText('Enter', { exact: true })).toBeVisible()
+  await expect(modal.getByTestId('espera-teclas')).toBeHidden()
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)

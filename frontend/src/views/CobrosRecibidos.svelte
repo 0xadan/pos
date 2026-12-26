@@ -21,6 +21,7 @@
   import TablaCobros from '../components/cobros/TablaCobros.svelte'
   import VentanaConPin from '../components/cobros/VentanaConPin.svelte'
   import PestanasCobros from '../components/marco/PestanasCobros.svelte'
+  import { hrefSeccionConfiguracion } from '../lib/gestion'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import {
     accionesCobro,
@@ -93,8 +94,12 @@
   let noEsVentaPara = $state<CobroRecibido | null>(null)
   let pausa = $state<AccionFacturacionGlobal | null>(null)
   let topeCentavos = $state<number | null>(null)
+  let leyoTope = $state(false)
   onMount(() => {
-    void leerTopeConsumidorFinal(api).then((t) => (topeCentavos = t))
+    void leerTopeConsumidorFinal(api).then((t) => {
+      topeCentavos = t
+      leyoTope = true
+    })
   })
   // Un solo aviso de acción vigente (éxito o error): se reemplaza con la acción siguiente y se limpia al cambiar de filtro.
   let aviso = $state<{ tono: 'exito' | 'error'; texto: string } | null>(null)
@@ -237,8 +242,12 @@
   const elegida = $derived(pedido ?? filas.find((c) => categoriaCobro(c) === 'revisar')?.id ?? null)
   const accionesDe = (c: CobroRecibido) => {
     const a = accionesCobro(cobroComoFactura(c), { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)
-    return sinFacturar ? { ...a, facturar: false, aviso: null } : a
+    return sinFacturar ? { ...a, facturar: false, aviso: null, freno: null } : a
   }
+  // Lo que frena a una cuenta entera se dice una sola vez, arriba, y no en cada renglón.
+  const frenados = $derived(filas.map((c) => ({ cuenta: c.cuentaNombre, freno: accionesDe(c).freno })))
+  const sinRubro = $derived([...new Set(frenados.filter((f) => f.freno === 'sin_rubro').map((f) => f.cuenta))])
+  const sinTope = $derived(frenados.some((f) => f.freno === 'sin_tope'))
 
   // «Pausar / Reanudar la facturación · PIN» (8.3): un PIN, el mismo PUT por cuenta que Configuración.
   const cuentasApi = crearClienteCuentas(api)
@@ -409,6 +418,18 @@
   {#if tokenRechazado}
     <Aviso tipo="error" titulo="Mercado Pago rechazó la conexión de una cuenta." accion={{ texto: 'Ir a Configuración', href: '#/configuracion/cuentas-de-cobro' }} rol="alert" />
   {/if}
+  {#if sinRubro.length > 0}
+    <Aviso
+      tipo="atencion"
+      titulo="{sinRubro.length === 1 ? `Falta elegir el rubro de ${sinRubro[0]}` : `Falta elegir el rubro de ${sinRubro.slice(0, -1).join(', ')} y ${sinRubro.at(-1)}`}."
+      texto="Sin eso, sus cobros no se pueden facturar."
+      testid="cobro-aviso-rubro"
+      accion={{ texto: 'Ir a Cuentas de cobro', href: hrefSeccionConfiguracion('cuentas-de-cobro') }}
+    />
+  {/if}
+  {#if sinTope && leyoTope}
+    <Aviso tipo="atencion" titulo="No pudimos leer el tope de facturación." texto="Por ahora no se factura a mano." testid="cobro-aviso-tope" />
+  {/if}
   {#if sinConexion}
     <Aviso
       tipo="sin-internet"
@@ -484,10 +505,6 @@
     />
   {/if}
 
-  <p class="m-0 shrink-0 text-detalle text-tinta-suave">
-    El nombre aparece cuando Mercado Pago lo informa; si no, queda solo el medio. Un cobro que coincide con una venta se resuelve solo. «Facturar», «Nota de crédito» y «Pausar» piden el PIN del Dueño. Con la facturación en
-    pausa no se factura nada hasta reanudar.
-  </p>
 </Panel>
 
 {#if avisoLector}

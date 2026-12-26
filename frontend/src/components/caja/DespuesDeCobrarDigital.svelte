@@ -85,7 +85,7 @@
 <div class="flex h-full flex-col items-center justify-center gap-2.5 px-6 py-3 text-center" data-testid="ticket-vacio">
   <div class="flex w-full flex-col items-center gap-2.5" data-testid="aviso-ultima-venta" role="status">
     <span class="flex items-center gap-1.5 font-bold text-listo"><Icono nombre="listo" tamano={18} />{textoVentaCobrada(aviso.numeroTicket)}</span>
-    <span class="text-panel font-bold">Entró {QUE[aviso.digital.medio]}</span>
+    <span class="text-panel font-bold">{aviso.digital.automatico ? `Entró ${QUE[aviso.digital.medio]}` : 'Pago anotado a mano'}</span>
     <span class="text-n54 leading-none font-black tracking-[-0.03em] tabular-nums" data-testid="ultima-venta-vuelto">{formatearPantalla(aviso.totalCentavos)}</span>
     <span class="text-control text-tinta-suave tabular-nums" data-testid="ultima-venta-detalle">
       {[aviso.digital.automatico ? 'Mercado Pago' : null, aviso.digital.cuenta || null, hora, 'no hay vuelto'].filter(Boolean).join(' · ')}

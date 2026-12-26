@@ -136,5 +136,5 @@
     </form>
   {/if}
   <Resultado estado={resultado} {error} />
-  <p class="m-0 text-detalle text-tinta-suave">La clave es de Google (Gemini). Se guarda cifrada y nunca se muestra entera.</p>
+  <p class="m-0 text-detalle text-tinta-suave">La clave es de Google (Gemini).</p>
 </Panel>

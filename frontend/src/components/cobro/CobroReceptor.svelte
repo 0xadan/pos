@@ -69,5 +69,5 @@
       onchange={onCondicion}
     />
   </div>
-  <p class="m-0 text-detalle text-tinta-suave">Con «Identificar cliente» es opcional y se puede saltear. Una vez cargado no se cambia en este cobro.</p>
+  <p class="m-0 text-detalle text-tinta-suave">Una vez cargado no se cambia en este cobro.</p>
 </div>

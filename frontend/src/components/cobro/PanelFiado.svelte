@@ -3,6 +3,7 @@
   // pasa su límite y, en el paso del PIN (RN-21), el campo en la misma ventana. Las cifras salen de lib/cifrasFiado
   // (mismo «supera» que la validación); el backend valida igual.
   import { cifrasFiado } from '../../lib/cifrasFiado'
+  import type { Snippet } from 'svelte'
   import { formatearPantalla } from '../../lib/dinero'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -14,17 +15,21 @@
     cliente: { nombre: string; saldoCentavos: number; limiteCentavos: number } | null
     /** Monto fiado del tramo en centavos (null si el campo todavía no es válido). */
     montoCentavos: number | null
-    enMixto: boolean
     enviando: boolean
+    /** El Dueño ya está verificado: pasar el límite no pide PIN. */
+    sinPin?: boolean
     /** Paso del PIN: se muestra el campo. */
     pin?: { texto: string; elemento?: HTMLInputElement; onInput: (ev: Event) => void } | null
     campoPin?: HTMLInputElement
     /** RF-86: fecha de la deuda más vieja del cliente (ISO); null si no debe o no se pudo leer. */
     debeDesde?: string | null
+    /** Tecla de asignar cliente. */
+    tecla: string
+    monto: Snippet
     /** En el paso del PIN, sale de él antes de cambiar de cliente. */
     onCambiarCliente?: () => void
   }
-  let { cliente, montoCentavos, enMixto, enviando, pin = null, campoPin = $bindable(), debeDesde = null, onCambiarCliente }: Props = $props()
+  let { cliente, montoCentavos, enviando, sinPin = false, pin = null, campoPin = $bindable(), debeDesde = null, tecla, monto, onCambiarCliente }: Props = $props()
 
   const cifras = $derived(cliente === null ? null : cifrasFiado(cliente, montoCentavos ?? 0))
   const cambiarCliente = tomarCambiarClienteFiado()
@@ -34,13 +39,15 @@
 
 <div class="flex flex-col gap-3" data-testid="cobro-fiado">
   {#if cliente && cifras}
-    <div class="flex items-center gap-2.5 rounded-control border border-linea px-3 py-2" data-testid="cobro-fiado-cliente">
+    <div class="flex items-end gap-3">
+    <div class="shrink-0">{@render monto()}</div>
+    <div class="flex h-11.5 min-w-0 flex-1 items-center gap-2.5 rounded-control border border-linea px-3" data-testid="cobro-fiado-cliente">
       <Icono nombre="usuario" tamano={20} />
       <span class="min-w-0 flex-1">
-        <b class="block truncate text-panel">{cliente.nombre}</b>
+        <b class="block truncate text-texto leading-tight">{cliente.nombre}</b>
         <span class="text-detalle text-tinta-suave">{cifras.sinTope ? 'Sin tope' : `Límite ${formatearPantalla(cliente.limiteCentavos)}`}{desde && cliente.saldoCentavos > 0 ? ` · debe desde el ${desde}` : ''}</span>
       </span>
-      {#if cambiarCliente && !enMixto}
+      {#if cambiarCliente}
         <Boton
           tamano="chico"
           sinFoco
@@ -51,6 +58,7 @@
           }}>Cambiar cliente</Boton
         >
       {/if}
+    </div>
     </div>
 
     <dl class="m-0 rounded-control border border-linea">
@@ -70,12 +78,28 @@
         </dd>
       </div>
     </dl>
+  {:else}
+    <Aviso tipo="atencion" testid="cobro-fiado-sin-cliente" titulo="¿A la cuenta de quién va?">
+      {#snippet acciones()}
+        {#if cambiarCliente}
+          <Boton icono="usuario" sinFoco disabled={enviando} atajo={tecla} onclick={() => cambiarCliente()}>Elegir cliente</Boton>
+        {/if}
+      {/snippet}
+    </Aviso>
   {/if}
 
   {#if cifras?.supera}
     <Aviso tipo="atencion" testid="cobro-alerta-limite">
       <b>Pasa su límite por {formatearPantalla(cifras.vaADeberCentavos - (cliente?.limiteCentavos ?? 0))}.</b>
-      <span class="text-tinta-suave">Se puede anotar igual con el PIN del Dueño.</span>
+      <span class="text-tinta-suave">{sinPin ? 'Se puede anotar igual.' : 'Se puede anotar igual con el PIN del Dueño.'}</span>
+      {#snippet acciones()}
+        {#if pin !== null}
+          <span data-testid="cobro-pin">
+            <label class="sr-only" for="cobro-pin-input">PIN del Dueño</label>
+            <CampoPin id="cobro-pin-input" bind:elemento={campoPin} value={pin.texto} oninput={pin.onInput} />
+          </span>
+        {/if}
+      {/snippet}
     </Aviso>
   {:else if cifras && cifras.leQuedanCentavos !== null}
     <p class="m-0 flex items-center gap-2 text-control text-listo" data-testid="cobro-fiado-dentro">
@@ -83,15 +107,5 @@
     </p>
   {:else if cifras?.sinTope}
     <p class="m-0 text-control text-tinta-suave" data-testid="cobro-fiado-sin-tope"><b>Sin tope</b> de fiado para este cliente.</p>
-  {/if}
-
-  {#if pin !== null}
-    <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-3 py-2" data-testid="cobro-pin">
-      <Icono nombre="candado" tamano={16} />
-      <label class="min-w-0 flex-1 text-detalle text-tinta-suave" for="cobro-pin-input">
-        El fiado supera el límite de {cliente?.nombre ?? 'este cliente'}. <span class="sr-only">PIN del Dueño</span>
-      </label>
-      <CampoPin id="cobro-pin-input" bind:elemento={campoPin} value={pin.texto} oninput={pin.onInput} />
-    </div>
   {/if}
 </div>

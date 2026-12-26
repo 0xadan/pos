@@ -1,11 +1,12 @@
 <script lang="ts">
   import PinEnVentana from '../base/PinEnVentana.svelte'
+  import { operador } from '../../stores/operador.svelte'
   // Cambio del PIN de un cajero (T-PC4-02 tanda 4; RN-21; lámina H-Usuario-nuevo-y-PIN). «Repetí el PIN» lo valida la
   // pantalla. El cambio limpia el bloqueo del cajero (lo hace el backend).
   import { ErrorApi } from '../../lib/api'
   import { pinsIguales, textoErrorOperador } from '../../lib/operador'
   import type { ClienteOperador, UsuarioLista } from '../../lib/operadorApi'
-  import { esErrorDePin, pinDesdeTexto } from '../../lib/ventanaPin'
+  import { esErrorDePin, pinDesdeTexto, pinDirecto } from '../../lib/ventanaPin'
   import Boton from '../base/Boton.svelte'
   import CampoPin from '../base/CampoPin.svelte'
   import Icono from '../base/Icono.svelte'
@@ -33,6 +34,8 @@
   let dialogo: HTMLDivElement | undefined = $state()
   let nuevo = $state('')
   let repetido = $state('')
+  // Con el Dueño ya verificado no se pide (RN-21, propuesta 0142).
+  const sinPin = $derived(pinDirecto(operador.operador))
   let pinDueno = $state('')
   let ocupado = $state(false)
   let error = $state('')
@@ -91,7 +94,7 @@
     {:else}
       <p class="m-0 text-detalle text-tinta-suave">{usuario.nombre} lo va a usar desde la próxima vez que entre.</p>
     {/if}
-    <PinEnVentana texto="Cambiar el PIN de otro pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />
+    {#if !sinPin}<PinEnVentana texto="Cambiar el PIN de otro pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />{/if}
   </form>
   {#snippet pie()}
     <Boton onclick={() => (ocupado ? undefined : onCerrar())}>Volver</Boton>

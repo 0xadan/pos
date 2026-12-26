@@ -33,6 +33,7 @@ import type { ClienteCostoImpuestos, PreferenciaImpuestos } from '../lib/costoIm
 import type { CamposLinea } from '../lib/compra'
 import type { ClienteCompras } from '../lib/comprasApi'
 import { hoyAR } from '../components/compras/fecha'
+import { guardarVencimientos } from '../lib/vencimientosCompra'
 import { recordarCompraGuardada } from './compra.svelte'
 
 export interface FotoBoleta {
@@ -352,6 +353,8 @@ export async function confirmarBoleta(
   aceptar?: 'numero' | 'foto',
   /** «Recordarlo para <proveedor>» (RF-92): se llama solo con la compra ya guardada y la casilla marcada. */
   alRecordar?: (proveedorId: number, pref: PreferenciaImpuestos) => Promise<unknown>,
+  /** Pasa el vencimiento a la ficha (RF-36), con la compra ya guardada. */
+  alVencer?: (productoId: number, venceEl: string) => Promise<unknown>,
 ): Promise<void> {
   const b = boletaEnCurso
   const e = b.estado
@@ -365,6 +368,12 @@ export async function confirmarBoleta(
   }
   // Lo que se necesita para armar la compra guardada, tomado al mandar (la pantalla puede cambiar mientras tanto).
   const enviadas = lineasEnviables(e)
+  const aMedias = enviadas.find((l) => l.venceAMedias === true)
+  if (aMedias !== undefined) {
+    b.avisoGuardar = { tipo: 'error', mensaje: `Completá el vencimiento de ${aMedias.producto?.nombre ?? aMedias.leida.descripcion}: día, mes y año.` }
+    return
+  }
+  const vencimientos = enviadas.flatMap((l) => (l.producto !== null && l.venceEl ? [{ productoId: l.producto.id, nombre: l.producto.nombre, venceEl: l.venceEl }] : []))
   const revisiones = enviadas.map((l) => l.revision)
   const pesables = enviadas.filter((l) => l.producto?.tipo === 'PESABLE').map((l) => l.producto!.id)
   b.guardando = true
@@ -392,7 +401,8 @@ export async function confirmarBoleta(
         avisoRecordar = MENSAJE_NO_RECORDO
       }
     }
-    recordarCompraGuardada({ id: r.id, origen: 'boleta', alertasCosto, avisoFoto: r.avisoFoto, pesables, alertasNoDisponibles, avisoRecordar })
+    const avisoVence = alVencer === undefined ? null : await guardarVencimientos(vencimientos, alVencer)
+    recordarCompraGuardada({ id: r.id, origen: 'boleta', alertasCosto, avisoFoto: r.avisoFoto, pesables, alertasNoDisponibles, avisoRecordar, avisoVence })
     b.guardando = false
     descartarBoleta()
     b.guardadaId = r.id

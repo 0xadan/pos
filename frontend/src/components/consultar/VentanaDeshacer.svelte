@@ -75,7 +75,7 @@
       </label>
     {/each}
   </fieldset>
-  <p class="m-0 text-detalle text-tinta-suave">Las tres piden el PIN del Dueño y quedan registradas. Una venta ya devuelta entera no se puede deshacer otra vez.</p>
+  <p class="m-0 text-detalle text-tinta-suave">Una venta ya devuelta entera no se puede deshacer otra vez.</p>
   {#snippet pie()}
     <Boton sinFoco onclick={onVolver}>Volver</Boton>
     <Boton variante="principal" sinFoco data-testid="btn-seguir-deshacer" onclick={onSeguir}>Seguir</Boton>
