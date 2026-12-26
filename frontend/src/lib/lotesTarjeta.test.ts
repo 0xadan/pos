@@ -23,6 +23,7 @@ const loteJSON = {
   esperado_centavos: 8_000_000,
   declarado_centavos: null,
   diferencia_centavos: null,
+  anulado_otro_turno_centavos: 0,
   por_controlar: true,
   desde: '2026-12-21T23:30:00Z',
   cierres: [cierreJSON(5, '2026-12-21T23:30:00Z', 5_000_000), cierreJSON(6, '2026-12-22T23:30:00Z', 3_000_000)],

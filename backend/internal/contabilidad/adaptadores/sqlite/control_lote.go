@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -27,14 +29,31 @@ func (*Repositorio) HuboLotes(ctx context.Context, q db.Ejecutor) (bool, error) 
 	return hay, nil
 }
 
-// CierresDeLotes devuelve lo que guardó cada Cierre Z de cada lote. Sin conPagos no cuenta los pagos.
+// anulacionDeLote une cada cobro con tarjeta a mano anulado («a») con su pago («p»).
+const anulacionDeLote = `anulacion_cobro_cc a JOIN pago p ON p.id = a.pago_id AND p.medio = 'TARJETA' AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL`
+
+// CierresDeLotes devuelve lo que guardó cada Cierre Z de cada lote y, con ConciliacionID 0, el neto de los turnos que lo
+// dejaron afuera porque anularon tanto o más de lo que cobraron (RN-22). Sin conPagos no cuenta los pagos conciliados.
 func (*Repositorio) CierresDeLotes(ctx context.Context, q db.Ejecutor, conPagos bool) ([]dominio.CierreLote, error) {
-	filas, err := q.QueryContext(ctx, `SELECT cl.id, cl.turno_id, t.orden, cl.cuenta_cobro_id, c.nombre, cl.lote,
-			CASE WHEN ? THEN `+pagosDeLote+` ELSE 0 END, cl.esperado_centavos, cl.declarado_centavos, t.cierre
-		FROM conciliacion_lote cl
-		JOIN (SELECT id, cierre, row_number() OVER (ORDER BY id) AS orden FROM caja_turno) t ON t.id = cl.turno_id
-		JOIN cuenta_cobro c ON c.id = cl.cuenta_cobro_id
-		WHERE t.cierre IS NOT NULL ORDER BY cl.id`, conPagos)
+	filas, err := q.QueryContext(ctx, `SELECT x.id, x.turno_id, t.orden, x.cuenta_cobro_id, c.nombre, x.lote, x.pagos, x.esperado_centavos,
+			x.declarado_centavos, t.cierre,
+			(SELECT group_concat(DISTINCT p.turno_id) FROM `+anulacionDeLote+`
+				WHERE a.turno_id = x.turno_id AND p.turno_id <> x.turno_id AND p.cuenta_cobro_id = x.cuenta_cobro_id AND p.lote = x.lote)
+		FROM (SELECT cl.id, cl.turno_id, cl.cuenta_cobro_id, cl.lote, CASE WHEN ? THEN `+pagosDeLote+` ELSE 0 END AS pagos,
+				cl.esperado_centavos, cl.declarado_centavos FROM conciliacion_lote cl
+			UNION ALL
+			SELECT 0, n.turno_id, n.cuenta_cobro_id, n.lote, SUM(n.pagos), SUM(n.monto), NULL FROM (
+				SELECT a.turno_id, p.cuenta_cobro_id, p.lote, -1 AS pagos, -a.monto_centavos AS monto FROM `+anulacionDeLote+`
+				UNION ALL
+				SELECT p.turno_id, p.cuenta_cobro_id, p.lote, 1, p.monto_centavos FROM pago p
+				WHERE p.medio = 'TARJETA' AND p.estado = 'APROBADO' AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL)
+					AND (p.turno_id, p.cuenta_cobro_id, p.lote) IN (SELECT a.turno_id, p.cuenta_cobro_id, p.lote FROM `+anulacionDeLote+`)) n
+			WHERE NOT EXISTS (SELECT 1 FROM conciliacion_lote cl
+				WHERE cl.turno_id = n.turno_id AND cl.cuenta_cobro_id = n.cuenta_cobro_id AND cl.lote = n.lote)
+			GROUP BY n.turno_id, n.cuenta_cobro_id, n.lote) x
+		JOIN (SELECT id, cierre, row_number() OVER (ORDER BY id) AS orden FROM caja_turno) t ON t.id = x.turno_id
+		JOIN cuenta_cobro c ON c.id = x.cuenta_cobro_id
+		WHERE t.cierre IS NOT NULL ORDER BY x.id, x.turno_id`, conPagos)
 	if err != nil {
 		return nil, fmt.Errorf("listar lotes de los cierres: %w", err)
 	}
@@ -46,10 +65,20 @@ func (*Repositorio) CierresDeLotes(ctx context.Context, q db.Ejecutor, conPagos 
 			esp    int64
 			decl   sql.NullInt64
 			cierre string
+			turnos sql.NullString
 		)
 		if err := filas.Scan(&c.ConciliacionID, &c.TurnoID, &c.Orden, &c.CuentaCobroID, &c.CuentaNombre, &c.Lote,
-			&c.CantidadPagos, &esp, &decl, &cierre); err != nil {
+			&c.CantidadPagos, &esp, &decl, &cierre, &turnos); err != nil {
 			return nil, fmt.Errorf("leer lote de un cierre: %w", err)
+		}
+		if turnos.Valid {
+			for t := range strings.SplitSeq(turnos.String, ",") {
+				id, err := strconv.ParseInt(t, 10, 64)
+				if err != nil {
+					return nil, fmt.Errorf("leer los cobros anulados de un lote: %w", err)
+				}
+				c.AnuladosDe = append(c.AnuladosDe, id)
+			}
 		}
 		if c.Cierre, err = db.LeerFecha(cierre); err != nil {
 			return nil, fmt.Errorf("turno %d cierre: %w", c.TurnoID, err)

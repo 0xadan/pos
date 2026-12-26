@@ -4,6 +4,7 @@
   // pide PIN ni mueve plata. Una lectura del lector no escribe en los campos (RN-15).
   import { untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
+  import { importeEgreso } from '../../lib/cierre'
   import { fechaHoraBA } from '../../lib/conciliacionVista'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import { MAX_NOTA_LOTE, textoDiferencia, validarControl, type CierreLote, type LoteTarjeta } from '../../lib/lotesTarjeta'
@@ -106,6 +107,12 @@
         {:else}{c.declaradoCentavos === null ? '—' : formatearPantalla(c.declaradoCentavos)}{/if}
       {/snippet}
     </Tabla>
+    {#if lote.anuladoOtroTurnoCentavos !== 0}
+      <div class="flex items-baseline justify-between gap-2 px-3 text-control" data-testid="lote-anulado-otro-turno">
+        <span>Turno con cobros anulados</span>
+        <b>{importeEgreso(-lote.anuladoOtroTurnoCentavos)}</b>
+      </div>
+    {/if}
     <div class="flex items-baseline justify-between gap-2 px-3 text-control">
       <span>Total del sistema</span>
       <b class="text-panel" data-testid="lote-esperado">{formatearPantalla(lote.esperadoCentavos)}</b>
@@ -114,7 +121,7 @@
 
   <BloqueFicha titulo="Control">
     {#if lote.control && !lote.control.vigente}
-      <Aviso tipo="atencion" titulo="Entró otro cierre de este lote." texto="Habías anotado {formatearPantalla(lote.control.declaradoCentavos)}. Controlá la suma nueva." testid="lote-otro-cierre" />
+      <Aviso tipo="atencion" titulo={lote.anuladoOtroTurnoCentavos === 0 ? 'Entró otro cierre de este lote.' : 'La suma de este lote cambió.'} texto="Habías anotado {formatearPantalla(lote.control.declaradoCentavos)}. Controlá la suma nueva." testid="lote-otro-cierre" />
     {:else if lote.control}
       <p class="m-0 text-detalle text-tinta-suave" data-testid="lote-ultimo-control">{lote.porControlar ? 'Lo anotó' : 'Lo controló'} {lote.control.usuario} el {fechaHoraBA(lote.control.fechaHora)}.</p>
     {:else if !lote.porControlar}

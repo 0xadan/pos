@@ -29,21 +29,23 @@ type controlLoteSalida struct {
 	Nota               string `json:"nota"`
 	Usuario            string `json:"usuario"`
 	FechaHora          string `json:"fecha_hora"`
-	Vigente            bool   `json:"vigente"` // false: después entró otro cierre del mismo lote
+	Vigente            bool   `json:"vigente"` // false: después entró otro cierre del mismo lote o se anuló un cobro
 }
 
 type loteControlSalida struct {
-	CuentaCobroID      int64              `json:"cuenta_cobro_id"`
-	CuentaNombre       string             `json:"cuenta_nombre"`
-	Lote               string             `json:"lote"`
-	CantidadPagos      int                `json:"cantidad_pagos"`
-	EsperadoCentavos   int64              `json:"esperado_centavos"`
-	DeclaradoCentavos  *int64             `json:"declarado_centavos"`
-	DiferenciaCentavos *int64             `json:"diferencia_centavos"`
-	PorControlar       bool               `json:"por_controlar"`
-	Desde              string             `json:"desde"`
-	Cierres            []cierreLoteSalida `json:"cierres"`
-	Control            *controlLoteSalida `json:"control"`
+	CuentaCobroID      int64  `json:"cuenta_cobro_id"`
+	CuentaNombre       string `json:"cuenta_nombre"`
+	Lote               string `json:"lote"`
+	CantidadPagos      int    `json:"cantidad_pagos"`
+	EsperadoCentavos   int64  `json:"esperado_centavos"`
+	DeclaradoCentavos  *int64 `json:"declarado_centavos"`
+	DiferenciaCentavos *int64 `json:"diferencia_centavos"`
+	// Cero o negativo: neto de los turnos que anularon cobros de este lote y no lo conciliaron. Va sumado en esperado_centavos.
+	AnuladoOtroTurnoCentavos int64              `json:"anulado_otro_turno_centavos"`
+	PorControlar             bool               `json:"por_controlar"`
+	Desde                    string             `json:"desde"`
+	Cierres                  []cierreLoteSalida `json:"cierres"`
+	Control                  *controlLoteSalida `json:"control"`
 }
 
 func centavosNulos(c *dinero.Centavos) *int64 {
@@ -57,7 +59,7 @@ func centavosNulos(c *dinero.Centavos) *int64 {
 func salidaLote(l dominio.LoteTarjeta) loteControlSalida {
 	out := loteControlSalida{CuentaCobroID: l.CuentaCobroID, CuentaNombre: l.CuentaNombre, Lote: l.Lote, CantidadPagos: l.CantidadPagos,
 		EsperadoCentavos: int64(l.EsperadoCentavos), DeclaradoCentavos: centavosNulos(l.DeclaradoCentavos),
-		DiferenciaCentavos: centavosNulos(l.DiferenciaCentavos), PorControlar: l.PorControlar, Desde: db.Fecha(l.Desde),
+		DiferenciaCentavos: centavosNulos(l.DiferenciaCentavos), AnuladoOtroTurnoCentavos: int64(l.AnuladoOtroTurnoCentavos), PorControlar: l.PorControlar, Desde: db.Fecha(l.Desde),
 		Cierres: make([]cierreLoteSalida, 0, len(l.Cierres))}
 	for _, c := range l.Cierres {
 		f := cierreLoteSalida{ConciliacionID: c.ConciliacionID, TurnoID: c.TurnoID, Cierre: db.Fecha(c.Cierre), CantidadPagos: c.CantidadPagos,

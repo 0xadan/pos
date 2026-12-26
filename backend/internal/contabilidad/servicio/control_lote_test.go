@@ -43,6 +43,9 @@ func (e *ccDigital) cerrarDia(declaraciones ...dominio.DeclaracionLote) int64 {
 	return turno
 }
 
+// loteTarjeta es el lote de e.tarjeta.
+func (e *ccDigital) loteTarjeta() string { return *e.tarjeta(1).Lote }
+
 func (e *ccDigital) lotes() dominio.LotesTarjeta {
 	e.t.Helper()
 	l, err := e.svc.LotesTarjeta(e.t.Context())
@@ -206,6 +209,86 @@ func TestLotesTarjeta_DescuentaAnulados(t *testing.T) {
 	if l := e.lotes().PorControlar; len(l) != 1 || l[0].CantidadPagos != 1 || l[0].EsperadoCentavos != 100_000 {
 		t.Errorf("lotes = %+v; quiero un pago por 100000", l)
 	}
+}
+
+// RN-22 ADR 0126 0130 (T-NUE-140): un cobro anulado en un turno posterior, que el Cierre Z no concilia porque el lote queda en
+// cero o menos, se descuenta igual del control del lote. Los Cierres Z no cambian.
+func TestLotesTarjeta_AnuladoEnOtroTurno(t *testing.T) {
+	anulado := func(t *testing.T, declaraciones ...dominio.DeclaracionLote) *ccDigital {
+		e := conPIN(t, 5_000_000)
+		pago := e.cobrar(e.tarjeta(1_000_000)).Pago.ID
+		e.facturar(pago, 0, "AnuladaConNC")
+		e.cerrarDia(declaraciones...)
+		e.anular(pago)
+		return e
+	}
+	uno := func(e *ccDigital, esperado int64, pagos, cierres int, otroTurno int64) dominio.LoteTarjeta {
+		e.t.Helper()
+		l := e.lotes()
+		if len(l.PorControlar) != 1 || len(l.Controlados) != 0 {
+			e.t.Fatalf("lotes = %+v; quiero uno por controlar", l)
+		}
+		x := l.PorControlar[0]
+		if int64(x.EsperadoCentavos) != esperado || x.CantidadPagos != pagos || len(x.Cierres) != cierres || int64(x.AnuladoOtroTurnoCentavos) != otroTurno {
+			e.t.Fatalf("lote = %+v; quiero %d en %d pagos y %d cierres, con %d de otro turno", x, esperado, pagos, cierres, otroTurno)
+		}
+		return x
+	}
+	coincide := func(e *ccDigital, l dominio.LoteTarjeta, total int64) {
+		e.t.Helper()
+		if r, err := e.svc.ControlarLote(conCaja(e.t), pedidoLote(l, total)); err != nil || r.Lote.PorControlar || *r.Lote.DiferenciaCentavos != 0 {
+			e.t.Errorf("control = %+v, %v; quiero que coincida", r, err)
+		}
+	}
+	t.Run("se anula en B y se carga de nuevo en C", func(t *testing.T) {
+		e := anulado(t)
+		uno(e, 1_000_000, 1, 1, 0) // B sigue abierto
+		e.cerrarDia()
+		if l := e.lotes(); len(l.PorControlar)+len(l.Controlados) != 0 {
+			t.Fatalf("sin nada cobrado no hay qué controlar: %+v", l)
+		}
+		e.cobrar(e.tarjeta(1_000_000))
+		e.cerrarDia()
+		coincide(e, uno(e, 1_000_000, 1, 2, -1_000_000), 1_000_000)
+	})
+	t.Run("con una venta en B", func(t *testing.T) {
+		e := anulado(t)
+		e.cobrarLote(e.loteTarjeta(), 200_000)
+		e.cerrarDia()
+		coincide(e, uno(e, 200_000, 1, 1, -800_000), 200_000)
+	})
+	t.Run("rehecho por menos en el mismo turno", func(t *testing.T) {
+		e := anulado(t)
+		e.cobrar(e.tarjeta(100_000))
+		e.cerrarDia()
+		coincide(e, uno(e, 100_000, 1, 1, -900_000), 100_000)
+	})
+	t.Run("ya controlado: vuelve a la lista", func(t *testing.T) {
+		e := conPIN(t, 5_000_000)
+		pago := e.cobrar(e.tarjeta(1_000_000)).Pago.ID
+		e.facturar(pago, 0, "AnuladaConNC")
+		e.cobrarLote(e.loteTarjeta(), 200_000)
+		e.cerrarDia()
+		coincide(e, uno(e, 1_200_000, 2, 1, 0), 1_200_000)
+		e.anular(pago)
+		anulacion := e.reloj.Ahora()
+		e.cerrarDia()
+		l := uno(e, 200_000, 1, 1, -1_000_000)
+		if l.ControlVigente() || l.DeclaradoCentavos != nil || l.Desde.Before(anulacion) {
+			t.Errorf("el control de antes no vale y los días cuentan desde que se anuló: %+v", l)
+		}
+	})
+	t.Run("con un turno en el medio y el lote conciliado en los dos", func(t *testing.T) {
+		e := conPIN(t, 5_000_000)
+		pago := e.cobrar(e.tarjeta(1_000_000)).Pago.ID
+		e.facturar(pago, 0, "AnuladaConNC")
+		e.cerrarDia()
+		e.cerrarDia()
+		e.cobrarLote(e.loteTarjeta(), 3_000_000)
+		e.anular(pago)
+		e.cerrarDia() // el Z guarda el neto, $20.000
+		coincide(e, uno(e, 3_000_000, 1, 2, 0), 3_000_000)
+	})
 }
 
 // Lo que cuadra en el propio Cierre Z no pide control.

@@ -26,7 +26,7 @@ export interface ControlLote {
   nota: string
   usuario: string
   fechaHora: string
-  /** false: después entró otro cierre del mismo lote. */
+  /** false: después entró otro cierre del mismo lote o se anuló un cobro. */
   vigente: boolean
 }
 
@@ -40,6 +40,8 @@ export interface LoteTarjeta {
   /** Declarado − esperado: negativo, la terminal pagó de menos. */
   diferenciaCentavos: number | null
   porControlar: boolean
+  /** Cero o negativo: neto de los turnos que anularon cobros del lote y no lo conciliaron. Ya está en `esperadoCentavos`. */
+  anuladoOtroTurnoCentavos: number
   /** Del más viejo al más nuevo. */
   cierres: CierreLote[]
   /** El último control; null si coincidía con lo anotado en el Cierre Z o si nadie lo controló. */
@@ -61,6 +63,7 @@ interface LoteJSON {
   esperado_centavos: number
   declarado_centavos: number | null
   diferencia_centavos: number | null
+  anulado_otro_turno_centavos: number
   por_controlar: boolean
   cierres: { conciliacion_id: number; turno_id: number; cierre: string; cantidad_pagos: number; esperado_centavos: number; declarado_centavos: number | null; diferencia_centavos: number | null }[]
   control: { declarado_centavos: number; diferencia_centavos: number; cerrado: boolean; nota: string; usuario: string; fecha_hora: string; vigente: boolean } | null
@@ -75,6 +78,7 @@ function loteDeJSON(l: LoteJSON): LoteTarjeta {
     esperadoCentavos: l.esperado_centavos,
     declaradoCentavos: l.declarado_centavos,
     diferenciaCentavos: l.diferencia_centavos,
+    anuladoOtroTurnoCentavos: l.anulado_otro_turno_centavos,
     porControlar: l.por_controlar,
     cierres: l.cierres.map((c) => ({
       conciliacionId: c.conciliacion_id,

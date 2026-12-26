@@ -24,6 +24,7 @@ Opción B.
 5. **Solo el Dueño, sin PIN** (RN-21): las dos rutas están vedadas al Cajero. Cada control queda como `LOTE_CONTROLADO`.
 6. **Aviso `LOTES_SIN_CONTROLAR`** en Hoy, uno solo con la cantidad, cuando pasaron más de `lotes_dias` (3, en `salud.json`) desde el cierre más viejo sin controlar. Un cierre nuevo no reinicia la cuenta de un lote que había quedado con diferencia. No sale en el Cierre Z ni le llega al Cajero. Una copia vieja de `salud.json` sin esa clave usa 3.
 7. **Cantidad de pagos del lote** en la impresión del Z: ahora cuenta también los cobros de cuenta y descuenta los anulados, igual que el importe.
+8. **Cobros anulados en otro turno** (T-NUE-140; ADR 0126, punto 6). El Cierre Z no concilia un lote que quedó en cero o menos por una anulación, y no se toca. El control sí lo cuenta: suma el neto de ese turno, junta en un renglón el turno del cobro con el que lo anuló (aunque no sean seguidos) y lo muestra aparte, «Turno con cobros anulados» (`anulado_otro_turno_centavos`). Si el lote ya estaba controlado, vuelve a la lista: un control vale solo mientras la suma sea la que se controló. Un lote con todo anulado no aparece. El neto cuenta recién con ese turno cerrado.
 
 ## Consecuencias
 - El sistema distingue por cuenta y lote, no por terminal. Dos terminales a mano en la misma cuenta pueden repetir el número de lote y mezclarse: **cada terminal va como una cuenta de cobro propia**. La unicidad de lote y cupón (RN-12) no cambia.

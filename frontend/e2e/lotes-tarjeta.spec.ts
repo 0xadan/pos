@@ -153,7 +153,7 @@ test('los importes de más de un millón con centavos se leen enteros; mientras 
   })
   const lote = (n: string, cierres: ReturnType<typeof cierre>[], declarado: number) => {
     const esperado = cierres.reduce((t, c) => t + c.esperado_centavos, 0)
-    return { cuenta_cobro_id: 1, cuenta_nombre: 'Posnet Caja', lote: n, cantidad_pagos: 256, esperado_centavos: esperado, declarado_centavos: declarado, diferencia_centavos: declarado - esperado, por_controlar: true, cierres, control: null }
+    return { cuenta_cobro_id: 1, cuenta_nombre: 'Posnet Caja', lote: n, cantidad_pagos: 256, esperado_centavos: esperado, declarado_centavos: declarado, diferencia_centavos: declarado - esperado, anulado_otro_turno_centavos: 0, por_controlar: true, cierres, control: null }
   }
   const por_controlar = [
     lote('0012', [cierre(1, '2026-12-21T23:30:00Z', 123_456_750, 123_456_750), cierre(2, '2026-12-22T23:30:00Z', 223_456_750, 200_000_025)], 323_456_775),
