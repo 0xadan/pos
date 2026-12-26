@@ -4,6 +4,7 @@
 - Tarea: T-PC6-22 (backend de `docs/tareas/BACKEND-PENDIENTE.md`)
 - Migración: `0069_rubro_caja_stock_minimo.sql`
 - Cambios al maestro: propuesta 0073
+- Cambiada el 2026-12-26 (propuesta 0143): el vencimiento es una fecha; `por_vencer` cuenta lo vencido y lo que vence en 7 días
 
 ## Decisiones
 
