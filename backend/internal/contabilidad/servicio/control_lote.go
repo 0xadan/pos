@@ -31,6 +31,26 @@ type detalleControlLote struct {
 	Conciliaciones     []int64         `json:"conciliaciones"`
 }
 
+// ConControlarLotes conecta la opción «Controlar lotes de tarjeta» (controlar_lotes, ADR 0132). Apagada no se piden lote ni
+// cupón, y no hay lotes en el Cierre Z, en Cobros ni en Hoy; lo ya guardado queda y vuelve a verse al prenderla.
+func (s *Servicio) ConControlarLotes(f func() bool) *Servicio {
+	s.controlarLotes = f
+	return s
+}
+
+func (s *Servicio) controlaLotes() bool { return s.controlarLotes == nil || s.controlarLotes() }
+
+// sinLotes saca los lotes del turno abierto cuando no se controlan: quedan los totales por medio y cuenta.
+func (s *Servicio) sinLotes(r *dominio.ResumenTurno) {
+	if s.controlaLotes() {
+		return
+	}
+	r.LotesTarjeta = []dominio.LoteTarjetaEsperado{}
+	for i := range r.VentasDetalle {
+		r.VentasDetalle[i].Lotes = []string{}
+	}
+}
+
 func (s *Servicio) juntarLotes(ctx context.Context, q db.Ejecutor, conPagos bool) ([]dominio.LoteTarjeta, error) {
 	cierres, err := s.repo.CierresDeLotes(ctx, q, conPagos)
 	if err != nil || len(cierres) == 0 {
@@ -46,6 +66,9 @@ func (s *Servicio) juntarLotes(ctx context.Context, q db.Ejecutor, conPagos bool
 // LotesTarjeta devuelve los lotes por controlar, el más viejo primero, y los últimos ya resueltos (RN-22). No escribe nada.
 func (s *Servicio) LotesTarjeta(ctx context.Context) (dominio.LotesTarjeta, error) {
 	out := dominio.LotesTarjeta{PorControlar: []dominio.LoteTarjeta{}, Controlados: []dominio.LoteTarjeta{}}
+	if !s.controlaLotes() {
+		return out, nil
+	}
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
 		if out.HuboLotes, err = s.repo.HuboLotes(ctx, q); err != nil {
@@ -146,6 +169,9 @@ func (s *Servicio) loteDe(ctx context.Context, q db.Ejecutor, ids []int64) (domi
 
 // avisoLotes avisa de los lotes que llevan días sin controlar (RF-75); los días salen de salud.json.
 func (s *Servicio) avisoLotes(ctx context.Context) (*dominio.Aviso, error) {
+	if !s.controlaLotes() {
+		return nil, nil
+	}
 	dias := dominio.ConfigSaludPorDefecto().LotesDias
 	if s.salud != nil && s.salud.cfg.LotesDias > 0 {
 		dias = s.salud.cfg.LotesDias

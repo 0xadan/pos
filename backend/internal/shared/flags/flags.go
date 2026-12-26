@@ -89,6 +89,7 @@ type Features struct {
 	Terminales                      []string             `json:"terminales"`
 	MPIntegracionEnabled            bool                 `json:"mp_integracion_enabled"`
 	MPQRVencimiento                 string               `json:"mp_qr_vencimiento"`
+	ControlarLotes                  bool                 `json:"controlar_lotes"` // lote y cupón en la tarjeta a mano (RF-53, RN-22, ADR 0132); si falta vale false
 	TransferenciaVentana            TransferenciaVentana `json:"transferencia_ventana"`
 	AgruparEscaneos                 bool                 `json:"agrupar_escaneos"`
 	LectorUmbralMs                  int                  `json:"lector_umbral_ms"`
@@ -115,6 +116,8 @@ const (
 	claveFuentesCodigos = "fuentes_codigos"
 
 	claveMasUsadosActivo = "mas_usados_activo"
+
+	claveControlarLotes = "controlar_lotes"
 
 	// ClaveEfectivoAvisoRetiro es la llave del aviso de retiro (RF-20). No le llega al Cajero ni al Dueño sin su PIN.
 	ClaveEfectivoAvisoRetiro = "efectivo_aviso_retiro_centavos"
@@ -251,7 +254,7 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo || clave == ClaveEfectivoAvisoRetiro) {
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo || clave == claveControlarLotes || clave == ClaveEfectivoAvisoRetiro) {
 			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false, 0 y las dos fuentes prendidas
 		}
 		if !ok && ruta == "transferencia_ventana." && clave == "ticket_max_horas" {

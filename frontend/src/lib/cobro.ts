@@ -243,6 +243,8 @@ export function validarCobro(p: {
   totalFinalCentavos: number
   cliente: EstadoClienteFiado | null
   fiadoEnabled: boolean
+  /** Exigir lote y cupón en la tarjeta a mano; sin dato, se exigen (ADR 0132). */
+  controlarLotes?: boolean
   cuentas?: readonly CuentaCobro[]
   tramos: TramoCobroInput[]
   pagosParciales?: PagoParcialCobro[]
@@ -366,10 +368,13 @@ export function validarCobro(p: {
       if (tr.cuotas === undefined || tr.cuotas === null || !Number.isSafeInteger(tr.cuotas) || tr.cuotas < 1) {
         return errorValidacion('datos_invalidos', 'Indicá la cantidad de cuotas (1 o más).')
       }
-      if (limpiarTextoRequerido(tr.lote) === null) {
+      const lote = limpiarTextoRequerido(tr.lote)
+      const cupon = limpiarTextoRequerido(tr.cupon)
+      const conLote = p.controlarLotes !== false || lote !== null || cupon !== null
+      if (conLote && lote === null) {
         return errorValidacion('datos_invalidos', 'Ingresá el número de lote.')
       }
-      if (limpiarTextoRequerido(tr.cupon) === null) {
+      if (conLote && cupon === null) {
         return errorValidacion('datos_invalidos', 'Ingresá el número de cupón.')
       }
       if (tr.ultimos4 !== undefined && tr.ultimos4 !== null) {

@@ -38,12 +38,12 @@ func (*TerminalManual) Cobrar(ctx context.Context, p dominio.PedidoTerminalCobro
 	if p.Cuotas < 1 {
 		return dominio.RespuestaTerminal{}, dominio.DatosInvalidos("Las cuotas tienen que ser al menos 1.")
 	}
-	lote := strings.TrimSpace(p.Lote)
-	if lote == "" {
+	// Van los dos o ninguno: si hacen falta lo decide la opción «Controlar lotes de tarjeta» (ADR 0132).
+	lote, cupon := strings.TrimSpace(p.Lote), strings.TrimSpace(p.Cupon)
+	if lote == "" && cupon != "" {
 		return dominio.RespuestaTerminal{}, dominio.DatosInvalidos("Ingresá el número de lote.")
 	}
-	cupon := strings.TrimSpace(p.Cupon)
-	if cupon == "" {
+	if cupon == "" && lote != "" {
 		return dominio.RespuestaTerminal{}, dominio.DatosInvalidos("Ingresá el número de cupón.")
 	}
 	var ult4 *string

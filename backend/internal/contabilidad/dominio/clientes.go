@@ -299,7 +299,7 @@ type PedidoCobroCC struct {
 	EfectivoRecibidoCentavos *dinero.Centavos
 	Nota                     *string
 	// T-PC3-04 (Alt+W digital en modo Manual, RF-77): vacío = EFECTIVO; TRANSFERENCIA, QR o TARJETA piden cuenta;
-	// TARJETA pide además marca, cuotas, lote y cupón (sin recargo).
+	// TARJETA pide además marca y cuotas (sin recargo); lote y cupón, los dos o ninguno (ADR 0132).
 	Medio         string
 	CuentaCobroID *int64
 	MarcaTarjeta  *string
@@ -562,6 +562,17 @@ func EsMismoCobroCC(primero ResultadoCobroCC, clienteID int64, p PedidoCobroCC, 
 	return igualOpcional(mov.Receptor, p.Receptor)
 }
 
+const mensajeTarjetaIncompleta = "Completá marca, cuotas, lote y cupón para cobrar con tarjeta."
+
+// ExigirLoteYCupon rechaza un cobro con tarjeta a mano sin lote o sin cupón: solo con «Controlar lotes de tarjeta»
+// prendido (RF-53, RN-12, ADR 0132).
+func (p PedidoCobroCC) ExigirLoteYCupon() error {
+	if p.Medio == "TARJETA" && (textoOpcional(p.Lote) == nil || textoOpcional(p.Cupon) == nil) {
+		return DatosInvalidos(mensajeTarjetaIncompleta)
+	}
+	return nil
+}
+
 // ValidarCobroCC valida el abono, efectivo recibido opcional y nota, y calcula
 // el vuelto (RF-21, CP-29, RNF-12).
 func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoValidacionCobroCC, error) {
@@ -589,8 +600,8 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 			return ResultadoValidacionCobroCC{}, DatosInvalidos("Elegí una cuenta de cobro válida.")
 		}
 		if medio == "TARJETA" && (textoOpcional(p.MarcaTarjeta) == nil || p.Cuotas == nil || *p.Cuotas < 1 ||
-			textoOpcional(p.Lote) == nil || textoOpcional(p.Cupon) == nil) {
-			return ResultadoValidacionCobroCC{}, DatosInvalidos("Completá marca, cuotas, lote y cupón para cobrar con tarjeta.")
+			(textoOpcional(p.Lote) == nil) != (textoOpcional(p.Cupon) == nil)) {
+			return ResultadoValidacionCobroCC{}, DatosInvalidos(mensajeTarjetaIncompleta)
 		}
 	default:
 		return ResultadoValidacionCobroCC{}, DatosInvalidos("Ese medio de pago no está habilitado.")
@@ -719,8 +730,8 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 						return ResultadoCobroVenta{}, DatosInvalidos("Falta el identificador externo del cobro con tarjeta.")
 					}
 				} else if textoOpcional(tr.MarcaTarjeta) == nil || tr.Cuotas == nil || *tr.Cuotas < 1 ||
-					textoOpcional(tr.Lote) == nil || textoOpcional(tr.Cupon) == nil {
-					return ResultadoCobroVenta{}, DatosInvalidos("Completá marca, cuotas, lote y cupón para cobrar con tarjeta.")
+					(textoOpcional(tr.Lote) == nil) != (textoOpcional(tr.Cupon) == nil) {
+					return ResultadoCobroVenta{}, DatosInvalidos(mensajeTarjetaIncompleta)
 				}
 			}
 		}

@@ -21,6 +21,7 @@ export const NOMBRES: Record<string, string> = {
   terminales: 'Terminales de tarjeta',
   mp_integracion_enabled: 'Integración con Mercado Pago',
   mp_qr_vencimiento: 'Vencimiento del QR (segundos)',
+  controlar_lotes: 'Controlar lotes de tarjeta',
   transferencia_ventana: 'Ventana de transferencias',
   agrupar_escaneos: 'Agrupar escaneos repetidos',
   lector_umbral_ms: `Velocidad del lector (ms, de ${UMBRAL_LECTOR_MIN_MS} a ${UMBRAL_LECTOR_MAX_MS})`,

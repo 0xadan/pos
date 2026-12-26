@@ -600,6 +600,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	svcContabilidad.ConMasUsadosActivo(func() bool { return vigentes.Actual().MasUsadosActivo })
+	// Lote y cupón en la tarjeta a mano (T-NUE-142, ADR 0132): rige al instante.
+	svcContabilidad.ConControlarLotes(func() bool { return vigentes.Actual().ControlarLotes })
+	svcPOS.ConControlarLotes(func() bool { return vigentes.Actual().ControlarLotes })
 	// Aviso de retiro (T-NUE-130, RF-20): rige al instante.
 	svcContabilidad.ConAvisoRetiro(func() dinero.Centavos { return dinero.Centavos(vigentes.Actual().EfectivoAvisoRetiroCentavos) })
 	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.

@@ -3,6 +3,8 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Cambiado
+- **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
 - **«Facturar de nuevo» ya no factura de más** en una venta cobrada parte en efectivo y parte fiada, si el fiado se había cubierto entero con saldo a favor de un cobro que después anulaste: lleva solo lo que tenía la factura anulada (T-NUE-140).
 - **«Lotes de tarjeta» descuenta los cobros de cuenta que anulaste en otro turno.** Antes seguía esperando esa plata y mostraba una diferencia que no existía. Si el lote ya estaba controlado, vuelve a la lista con la suma nueva (T-NUE-140).

@@ -721,11 +721,12 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
           const recargoPb = tr.recargoPb ?? 0
           exigirEnteroEnRango(recargoPb, 0, 1_000_000, 'El recargo por cuotas no es válido.')
           const lote = tr.lote?.trim() ?? ''
-          if (lote === '') {
+          const cupon = tr.cupon?.trim() ?? ''
+          // Los dos o ninguno: si hacen falta lo dice «Controlar lotes de tarjeta» (ADR 0132).
+          if (lote === '' && cupon !== '') {
             throw new ErrorApi('datos_invalidos', 'Ingresá el número de lote.', 0)
           }
-          const cupon = tr.cupon?.trim() ?? ''
-          if (cupon === '') {
+          if (cupon === '' && lote !== '') {
             throw new ErrorApi('datos_invalidos', 'Ingresá el número de cupón.', 0)
           }
           const itemPago: (typeof pagosJSON)[number] = {
@@ -735,8 +736,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
             marca_tarjeta: marca,
             cuotas,
             recargo_pb: recargoPb,
-            lote,
-            cupon,
+            ...(lote !== '' ? { lote, cupon } : {}),
           }
           const u4 = tr.ultimos4?.trim() ?? ''
           if (u4 !== '') {

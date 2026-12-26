@@ -202,6 +202,11 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err != nil {
 			return err
 		}
+		if s.controlarLotes == nil || s.controlarLotes() {
+			if err := dominio.ExigirLoteYCupon(resPre.Tramos); err != nil {
+				return err
+			}
+		}
 		preParcial = v.Estado == dominio.VentaEsperandoPago
 		cuitC, err := s.cuitFacturaDelCobro(ctx, q, v, resPre.EfectivoCentavos+resPre.FiadoCentavos, p.CUITFactura)
 		if err != nil {
@@ -265,8 +270,8 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			MarcaTarjeta:      *tarj.MarcaTarjeta,
 			Ultimos4:          tarj.Ultimos4,
 			Cuotas:            *tarj.Cuotas,
-			Lote:              *tarj.Lote,
-			Cupon:             *tarj.Cupon,
+			Lote:              valorTexto(tarj.Lote),
+			Cupon:             valorTexto(tarj.Cupon),
 		})
 		if err != nil {
 			return ResultadoCobro{}, err

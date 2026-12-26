@@ -455,13 +455,18 @@ func validarYNormalizarTarjeta(tr TramoCobro, cuentaID int64) (TramoCobro, error
 	if tr.Cuotas == nil || *tr.Cuotas < 1 {
 		return TramoCobro{}, DatosInvalidos("Indicá la cantidad de cuotas (1 o más).")
 	}
-	lote, ok := limpiarTextoRequerido(tr.Lote, maxTextoTarjeta)
-	if !ok {
-		return TramoCobro{}, DatosInvalidos("Ingresá el número de lote.")
-	}
-	cupon, ok := limpiarTextoRequerido(tr.Cupon, maxTextoTarjeta)
-	if !ok {
-		return TramoCobro{}, DatosInvalidos("Ingresá el número de cupón.")
+	// Van los dos o ninguno: si hacen falta lo decide ExigirLoteYCupon (ADR 0132).
+	var lote, cupon *string
+	if !textoVacio(tr.Lote) || !textoVacio(tr.Cupon) {
+		l, ok := limpiarTextoRequerido(tr.Lote, maxTextoTarjeta)
+		if !ok {
+			return TramoCobro{}, DatosInvalidos("Ingresá el número de lote.")
+		}
+		c, ok := limpiarTextoRequerido(tr.Cupon, maxTextoTarjeta)
+		if !ok {
+			return TramoCobro{}, DatosInvalidos("Ingresá el número de cupón.")
+		}
+		lote, cupon = &l, &c
 	}
 
 	var ultimos4 *string
@@ -489,9 +494,28 @@ func validarYNormalizarTarjeta(tr TramoCobro, cuentaID int64) (TramoCobro, error
 		Ultimos4:      ultimos4,
 		Cuotas:        &cuotas,
 		RecargoPB:     tr.RecargoPB,
-		Lote:          &lote,
-		Cupon:         &cupon,
+		Lote:          lote,
+		Cupon:         cupon,
 	}, nil
+}
+
+func textoVacio(p *string) bool { return p == nil || strings.TrimSpace(*p) == "" }
+
+// ExigirLoteYCupon rechaza una tarjeta a mano sin lote o sin cupón: solo con «Controlar lotes de tarjeta» prendido
+// (RF-53, RN-12, ADR 0132).
+func ExigirLoteYCupon(tramos []TramoCobro) error {
+	for _, tr := range tramos {
+		if tr.Medio != MedioTarjeta {
+			continue
+		}
+		if textoVacio(tr.Lote) {
+			return DatosInvalidos("Ingresá el número de lote.")
+		}
+		if textoVacio(tr.Cupon) {
+			return DatosInvalidos("Ingresá el número de cupón.")
+		}
+	}
+	return nil
 }
 
 func limpiarTextoRequerido(p *string, maxRunas int) (string, bool) {

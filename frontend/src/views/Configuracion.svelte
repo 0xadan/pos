@@ -19,6 +19,7 @@
   import Diagnostico from '../components/configuracion/Diagnostico.svelte'
   import LocalYEquipos from '../components/configuracion/LocalYEquipos.svelte'
   import FlagsCaja from '../components/configuracion/FlagsCaja.svelte'
+  import ControlarLotes from '../components/configuracion/ControlarLotes.svelte'
   import FlagsCobros from '../components/configuracion/FlagsCobros.svelte'
   import PreciosStock from '../components/configuracion/PreciosStock.svelte'
   import RecargosCuotas from '../components/configuracion/RecargosCuotas.svelte'
@@ -440,6 +441,7 @@
               {#snippet opciones()}
                 {#if config}
                   <FlagsCobros flags={config.flags} guardar={guardarSeccion} />
+                  <ControlarLotes flags={config.flags} guardar={guardarSeccion} />
                   {#if config.recargos_cuotas && !esCajero}
                     <RecargosCuotas seccion={config.recargos_cuotas} guardar={guardarSeccion} />
                   {/if}

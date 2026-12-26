@@ -189,6 +189,8 @@ export interface Deudor {
 
 export interface FeaturesCaja {
   fiadoEnabled: boolean
+  /** Pedir lote y cupón en la tarjeta a mano (RF-53, ADR 0132). */
+  controlarLotes: boolean
   impresionModo: ImpresionModo
   impresionDefault: ImpresionDefault
 }
@@ -627,6 +629,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
     async obtenerFeatures() {
       const r = await api.pedir<{
         fiado_enabled?: unknown
+        controlar_lotes?: unknown
         impresion_modo?: unknown
         impresion_default?: unknown
       }>('GET', '/api/caja/features')
@@ -639,6 +642,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       }
       return {
         fiadoEnabled: r.fiado_enabled,
+        controlarLotes: r.controlar_lotes !== false,
         impresionModo: r.impresion_modo,
         impresionDefault: r.impresion_default,
       }
@@ -788,12 +792,15 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
           const cupon = p.cupon?.trim() ?? ''
           if (marca === '') throw new ErrorApi('datos_invalidos', 'Ingresá la marca de la tarjeta.', 0)
           exigirEnteroEnRango(p.cuotas ?? 0, 1, 999, 'Indicá la cantidad de cuotas (1 o más).')
-          if (lote === '') throw new ErrorApi('datos_invalidos', 'Ingresá el número de lote.', 0)
-          if (cupon === '') throw new ErrorApi('datos_invalidos', 'Ingresá el número de cupón.', 0)
+          // Los dos o ninguno: si hacen falta lo dice «Controlar lotes de tarjeta» (ADR 0132).
+          if (lote === '' && cupon !== '') throw new ErrorApi('datos_invalidos', 'Ingresá el número de lote.', 0)
+          if (cupon === '' && lote !== '') throw new ErrorApi('datos_invalidos', 'Ingresá el número de cupón.', 0)
           cuerpo.marca_tarjeta = marca
           cuerpo.cuotas = p.cuotas
-          cuerpo.lote = lote
-          cuerpo.cupon = cupon
+          if (lote !== '') {
+            cuerpo.lote = lote
+            cuerpo.cupon = cupon
+          }
         }
         if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
       }

@@ -13,6 +13,7 @@ type featuresSalida struct {
 	ImpresionDefault     string   `json:"impresion_default"`
 	MPIntegracionEnabled bool     `json:"mp_integracion_enabled"`
 	Terminales           []string `json:"terminales"`
+	ControlarLotes       bool     `json:"controlar_lotes"` // pedir lote y cupón en la tarjeta a mano (ADR 0132)
 }
 
 // Rutas expone GET /api/caja/features (solo lectura, bajo ProtegerOrigen y
@@ -32,6 +33,7 @@ func Rutas(v *Vigente, logger *slog.Logger) servidor.Registrador {
 				ImpresionDefault:     f.ImpresionDefault,
 				MPIntegracionEnabled: f.MPIntegracionEnabled,
 				Terminales:           f.Terminales,
+				ControlarLotes:       f.ControlarLotes,
 			})
 		})
 	}

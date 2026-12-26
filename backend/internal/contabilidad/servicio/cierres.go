@@ -86,6 +86,7 @@ func (s *Servicio) CierreX(ctx context.Context, imprimir bool, hasta *time.Time)
 		if out, err = s.repo.ResumenTurno(ctx, tx, turnoID, corte); err != nil {
 			return err
 		}
+		s.sinLotes(&out)
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID: usuario, DispositivoID: disp.ID, Accion: AccionCierreX,
 			Entidad: entidadTurno, EntidadID: &turnoID,
@@ -143,6 +144,7 @@ func (s *Servicio) previa(ctx context.Context, contado dinero.Centavos) (dominio
 		if err != nil {
 			return err
 		}
+		s.sinLotes(&r)
 		esp := r.EsperadoCentavos()
 		out = dominio.PreviaCierre{Resumen: r, EsperadoCentavos: esp, ContadoCentavos: contado,
 			DiferenciaCentavos: dominio.Diferencia(contado, esp)}
@@ -291,6 +293,11 @@ func (s *Servicio) CerrarZViendo(ctx context.Context, contado, esperadoVisto din
 		r, err := s.repo.ResumenTurno(ctx, tx, turnoID, cierre)
 		if err != nil {
 			return err
+		}
+		// Apagado mientras la pantalla del cierre estaba abierta: lo anotado por lote no traba el cierre.
+		if !s.controlaLotes() {
+			s.sinLotes(&r)
+			declaraciones = nil
 		}
 		esp := r.EsperadoCentavos()
 		if esp != esperadoVisto {
@@ -447,6 +454,9 @@ func (s *Servicio) ImpresionCierre(ctx context.Context, turnoID int64, hasta *ti
 		r, err := s.repo.ResumenTurno(ctx, q, turnoID, corte)
 		if err != nil {
 			return err
+		}
+		if cerrado == nil {
+			s.sinLotes(&r)
 		}
 		out = dominio.ImpresionCierre{Resumen: r, Cierre: cerrado}
 		if cerrado != nil {

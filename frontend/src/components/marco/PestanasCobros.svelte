@@ -2,7 +2,7 @@
   // Pestañas de la sección «Cobros» del menú (I-Cobros-recibidos, I-Conciliacion): la Conciliación del mes ya no tiene
   // lugar propio en el menú. Es solo del Dueño (RF-89): el Cajero no ve pestañas. «Cobros recibidos · N» cuenta lo que
   // espera una decisión, igual que el menú. «Lotes de tarjeta» (RN-22) aparece solo si alguna vez se cobró con una
-  // terminal a mano.
+  // terminal a mano y «Controlar lotes de tarjeta» está prendido (ADR 0132): apagado, el servidor dice que no hubo.
   import { contarCobrosPendientes } from '../../lib/cobrosRecibidos'
   import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
   import { lotesTarjeta } from '../../stores/lotesTarjeta.svelte'

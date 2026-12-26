@@ -459,8 +459,10 @@ type Servicio struct {
 	// visor del cliente (RF-52)
 	avisadorVisor AvisadorQR
 	visorActivo   func() bool
-	muVisor       sync.Mutex // leer y avisar, de a uno: un aviso viejo no pisa al de «ya se cobró»
-	coordMP       CoordinadorCuentaMP
+	// controlarLotes exige lote y cupón en la tarjeta a mano; nil = sí (ADR 0132).
+	controlarLotes func() bool
+	muVisor        sync.Mutex // leer y avisar, de a uno: un aviso viejo no pisa al de «ya se cobró»
+	coordMP        CoordinadorCuentaMP
 	// poller: estado por cuenta y lock por intento del cobro con QR (ADR 0031).
 	poller   pollerQR
 	muMarcas sync.Mutex
@@ -561,6 +563,19 @@ func (s *Servicio) ConNotasCredito(nc NotasCredito) *Servicio {
 func (s *Servicio) ConComprobantes(c ComprobantesVenta) *Servicio {
 	s.comprobantes = c
 	return s
+}
+
+// ConControlarLotes conecta la opción «Controlar lotes de tarjeta» (controlar_lotes, RF-53, ADR 0132).
+func (s *Servicio) ConControlarLotes(f func() bool) *Servicio {
+	s.controlarLotes = f
+	return s
+}
+
+func valorTexto(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 // ConPagos configura el puerto Pagos (cuentas de cobro y terminal de tarjeta).

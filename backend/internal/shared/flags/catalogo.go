@@ -42,6 +42,7 @@ var catalogo = []Flag{
 	{"terminales", "PC-2", true, AplicaInstante},
 	{"mp_integracion_enabled", "PC-2", true, AplicaInstante},
 	{"mp_qr_vencimiento", "PC-2", true, AplicaInstante},
+	{claveControlarLotes, "PC-5", true, AplicaInstante},
 	{Clave: "transferencia_ventana", Etapa: "PC-2"},
 	{"agrupar_escaneos", "PC-1", true, AplicaReinicio},
 	{"lector_umbral_ms", "PC-1", true, AplicaReinicio},

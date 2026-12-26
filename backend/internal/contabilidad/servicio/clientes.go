@@ -451,6 +451,11 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			if val, err = dominio.ValidarCobroCC(cliAntes.SaldoCentavos, p); err != nil {
 				return err
 			}
+			if s.controlaLotes() {
+				if err := p.ExigirLoteYCupon(); err != nil {
+					return err
+				}
+			}
 		} else {
 			val = dominio.ResultadoValidacionCobroCC{Medio: p.Medio, MontoCentavos: p.MontoCentavos,
 				EfectivoRecibidoCentavos: p.MontoCentavos, Nota: p.Nota}

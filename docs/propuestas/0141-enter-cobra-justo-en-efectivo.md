@@ -1,6 +1,6 @@
 # Propuesta 0141 — Enter cobra justo en efectivo
 
-- Estado: **pendiente** del OK del Dueño (pedido suyo, 2026-12-26)
+- Estado: aprobada por el Dueño (2026-12-26); aplicada al maestro (v3.30); se programa con la ventana de cobro
 - Tarea: T-NUE-143
 - Sección del documento maestro: sección 5 (`Espacio`), RF-06, CP-31
 
