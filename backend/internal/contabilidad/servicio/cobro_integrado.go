@@ -698,7 +698,17 @@ func (s *Servicio) resolverTardio(ctx context.Context, clienteID, id int64, deci
 			return err
 		case i.Tardio == "":
 			return dominio.ErrPagoSinTardio
-		case i.Tardio == decision && (deOtro == 0 || (i.PagoID != nil && *i.PagoID == deOtro)):
+		case i.Tardio == decision && i.PagoID != nil:
+			// Repetir vale solo si el pago quedó donde se pide: en la cuenta de este cliente o en ese cobro de otro.
+			r, err := s.detallePagoCC(ctx, tx, 0, *i.PagoID)
+			if err != nil {
+				return err
+			}
+			if (deOtro == 0 && r.Movimiento.ClienteID == i.ClienteID) || (deOtro != 0 && r.Pago.ID == deOtro) {
+				return nil
+			}
+			return dominio.ErrPagoResuelto
+		case i.Tardio == decision:
 			return nil
 		case i.Tardio != dominio.TardioPendiente:
 			return dominio.ErrPagoResuelto

@@ -703,7 +703,9 @@ func TestCobroQR_TardioSeUneAlDeOtroCliente(t *testing.T) {
 		unir(fmt.Sprintf(`{"pago_id":%d}`, pago)).quiere(t, http.StatusOK)
 	}
 	unir(fmt.Sprintf(`{"pago_id":%d}`, lopez)).quiereError(t, http.StatusConflict, "pago_resuelto", "Ese pago ya se resolvió.")
-	// Marta no cobró nada: su último cobro no muestra el resultado de Gómez.
+	// Otra caja con el aviso viejo: no contesta que se anotó en la cuenta de Pérez.
+	a.accion(c.ID, "anotar", "").quiereError(t, http.StatusConflict, "pago_resuelto", "Ese pago ya se resolvió.")
+	// Al primer cliente no se le cobró nada: su último cobro no muestra el resultado de Gómez.
 	if r := a.actual(); r.Tardio != "ANOTADO" || r.PagoID == nil || *r.PagoID != pago || r.Resultado != nil || len(r.AnotadosA) != 0 {
 		t.Fatalf("unido = %+v", r)
 	}
