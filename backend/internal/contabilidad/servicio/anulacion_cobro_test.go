@@ -4,6 +4,7 @@ package servicio_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -601,6 +602,38 @@ func TestAnularCobro_AdelantoEnCompraConC(t *testing.T) {
 			e.facturar(nuevo.Pago.ID, 0, "FacturadaCAE")
 			if n := e.contar(`SELECT COALESCE(SUM(refacturable_centavos), 0) FROM cargo_cc_facturacion`); n != 0 {
 				t.Errorf("queda por facturar %d; quiero 0", n)
+			}
+			e.imputacionesCierran()
+		})
+	}
+}
+
+// RN-04 ADR 0126 (T-NUE-140): si el adelanto cubría el fiado entero, ese fiado lo factura siempre el cobro. La «C» de una venta
+// mixta, vuelta a facturar, lleva solo su efectivo, en cualquier orden.
+func TestAnularCobro_AdelantoEnteroEnVentaMixtaConC(t *testing.T) {
+	for _, cobroPrimero := range []bool{true, false} {
+		t.Run(fmt.Sprintf("cobro primero %t", cobroPrimero), func(t *testing.T) {
+			e := conPIN(t, 300_000)
+			adelanto := e.qrAFavor(600_000) // paga $3.000 y deja $3.000 a favor, facturados
+			venta := e.fiarVenta(300_000, true)
+			e.facturaC(venta, 300_000, true) // solo el efectivo de la venta
+			e.facturar(adelanto.Pago.ID, 0, "AnuladaConNC")
+			e.anular(adelanto.Pago.ID)
+			cobrar := func() {
+				t.Helper()
+				if n := e.cobrar(e.qr(600_000)); n.FacturableCentavos != 600_000 {
+					t.Errorf("facturable del cobro correcto = %d; quiero 600000", n.FacturableCentavos)
+				}
+			}
+			if cobroPrimero {
+				cobrar()
+			}
+			if n := e.contar(`SELECT monto_centavos FROM venta_refacturable WHERE venta_id = ?`, venta); n != 300_000 {
+				t.Errorf("para volver a facturar de la venta = %d; quiero 300000", n)
+			}
+			if !cobroPrimero {
+				e.facturaC(venta, 300_000, false)
+				cobrar()
 			}
 			e.imputacionesCierran()
 		})

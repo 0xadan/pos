@@ -24,6 +24,7 @@ Un cobro de cuenta cargado al cliente o por el monto equivocado no se podía des
 ## Consecuencias
 - Toda consulta nueva que sume imputaciones lee `imputacion_cc_vigente`, y la que pregunte si un fiado está facturado, `cargo_cc_facturacion`.
 - La «C» de una venta sigue sin llevar lo que un cobro anulado ya había facturado cuando nació: lo vuelve a facturar el cobro correcto.
+- «Facturar de nuevo» una «C» suma ese adelanto solo si cubría **parte** del fiado. Si lo cubría entero, el fiado lo factura siempre el cobro correcto y la «C» sale por lo que llevaba la anulada (T-NUE-140, migración `0125`): si no, la misma plata se facturaba dos veces en una venta mixta.
 - Anular no devuelve plata ni desarma la unión con el pago de Mercado Pago.
 
 ## Cómo se revierte
