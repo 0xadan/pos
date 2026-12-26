@@ -118,3 +118,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0130 | Control de los lotes de tarjeta contra la liquidación después del Cierre Z (`control_lote` y `control_lote_cierre`, migración 0124); aviso en Hoy con `lotes_dias` en `salud.json` (amplía el 0024) | aceptada (2026-12-25, Dueño) | T-NUE-133 |
 | 0132 | Lote y cupón opcionales en la tarjeta a mano: llave `controlar_lotes`, apagada por defecto; los dos datos o ninguno (amplía el 0024 y el 0130) | aceptada (2026-12-26, Dueño) | T-NUE-142 |
 | 0133 | El PIN del Dueño se pone una vez por sesión (`SiemprePIN` solo para emparejar y cambiar el PIN) y el cobro mixto sigue solo con lo anotado | aceptada (2026-12-26) | T-NUE-145 |
+| 0134 | Oferta de todo un grupo de precio: `oferta.grupo_precio_id`, productos al día por trigger, se evalúa como uno y por cantidad se mezclan (amplía el 0081) | aceptada (2026-12-26, Dueño) | T-NUE-147 |

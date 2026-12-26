@@ -26,7 +26,7 @@ Sistema de punto de venta para un almacén, verdulería y fiambrería en Argenti
 
 ## Documentos que mandan
 
-- `docs/analisis-funcional.md`: documento maestro (v3.31). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
+- `docs/analisis-funcional.md`: documento maestro (v3.33). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
 - `docs/PLAN_IMPLEMENTACION.md`: lista de tareas en orden. **Trabajar una tarea por sesión.**
 - `docs/decisiones/`: decisiones técnicas registradas (`0001-interfaz-pc.md`, …). Si una decisión cambia algo de este archivo, se actualiza este archivo.
 - `CHANGELOG.md`: anotar cada cambio visible.
@@ -90,7 +90,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
 ## Reglas que no se rompen
 
 - **Dinero en centavos `int64`**, cantidades en milésimas y porcentajes en puntos básicos. Nada de `float` para importes. El redondeo (al centavo, **mitad lejos de cero**) vive solo en `shared/dinero`. El redondeo de precios calculados (costo + margen, aumento por %, ofertas que arma el sistema) va al múltiplo más cercano; la mitad exacta sube y el mínimo es un múltiplo (RF-40, propuesta 0115, ADR 0110); los cobros no se redondean. El redondeo nunca deja un precio por debajo del costo cargado: va el primer múltiplo igual o mayor al costo (sin costo no hay piso). En un aumento masivo se puede elegir otro múltiplo solo para esa vez (también al más cercano); al bajar precios, el redondeo nunca deja un precio más alto que el anterior, y al subirlos nunca lo deja igual ni más bajo (va el múltiplo siguiente); el costo nunca se redondea al múltiplo (propuesta 0091). El costo estimado de RN-17 (`dinero.CostoEstimado`) sigue redondeando hacia arriba (ADR 0055).
-- **Grupos de precio** (RF-93, ADR 0081): el precio, el costo y `costo_real` de un producto agrupado son una copia de los del grupo. Todo cambio de precio o costo pasa por `cambiarPreciosTx`, que propaga al grupo en la misma transacción; ningún otro camino escribe esos campos.
+- **Grupos de precio** (RF-93, ADR 0081): el precio, el costo y `costo_real` de un producto agrupado son una copia de los del grupo. Todo cambio de precio o costo pasa por `cambiarPreciosTx`, que propaga al grupo en la misma transacción; ningún otro camino escribe esos campos. Una oferta PRECIO o CANTIDAD puede ser de todo el grupo (`oferta.grupo_precio_id`, ADR 0134): `oferta_item` la mantienen al día dos triggers mientras no termine, se evalúa y se anuncia como un producto (`Oferta.ComoUno`) y por cantidad los productos se mezclan.
 - **Una factura por cada pago digital** (RN-04): una venta mixta puede tener varios comprobantes; el efectivo y el fiado no se facturan salvo con `C` o con «Hacer factura por este pago» en un cobro de cuenta (ADR 0096).
 - **Validaciones fiscales al abrir el cobro**, con el cliente presente: cuenta cuyo CUIT tenga los rubros del ticket (`CUIT_RUBRO`), DNI desde el tope de RN-09 (**igual o superior**), condición IVA. El worker fiscal solo verifica. Detalle en ADR 0041.
 - **Idempotencia** en toda operación externa:
