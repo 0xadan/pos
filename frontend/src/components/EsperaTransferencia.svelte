@@ -17,7 +17,7 @@
     type CobroQR,
   } from '../lib/cobroQR'
   import type { CuentaCobro } from '../lib/cuentasApi'
-  import { formatearPantalla } from '../lib/dinero'
+  import { formatearPantalla, miles } from '../lib/dinero'
   import { botonesEspera, estadoVisualEspera, textoBotonEspera, tituloBanda } from '../lib/estadoVisualEspera'
   import { etiquetaMedio } from '../lib/resumenMixto'
   import Boton from './base/Boton.svelte'
@@ -82,7 +82,7 @@
         creado: u.creado,
         nombre: '',
         facturada: false,
-        usada: u.ventaNumeroTicket === null ? 'Ya usada en un cobro de cuenta' : `Ya usada en la venta ${u.ventaNumeroTicket.toLocaleString('es-AR')}`,
+        usada: u.ventaNumeroTicket === null ? 'Ya usada en un cobro de cuenta' : `Ya usada en la venta ${miles(u.ventaNumeroTicket)}`,
       })),
     ].sort((a, b) => Date.parse(b.creado) - Date.parse(a.creado)),
   )

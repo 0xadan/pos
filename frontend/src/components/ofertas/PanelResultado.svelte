@@ -10,6 +10,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Panel from '../base/Panel.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   export type EstadoPanel = { tipo: 'cargando' } | { tipo: 'listo'; resultado: ResultadoOferta } | { tipo: 'error'; error: unknown }
 
@@ -55,7 +56,7 @@
 
 <Panel titulo="Cómo le fue" class="min-h-48 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="resultado">
   {#if estado.tipo === 'cargando'}
-    <p class="m-0 text-control text-tinta-suave" data-testid="res-cargando">Cargando…</p>
+    <Cargando class="text-control" data-testid="res-cargando" />
   {:else if err}
     <Aviso tipo="error" titulo={err.texto} rol="alert" testid="res-error" accion={err.reintentar ? { texto: 'Reintentar', onclick: () => onReintentar?.(), testid: 'res-reintentar' } : undefined} />
   {:else if vista && 'sinVentas' in vista && vista.sinVentas}

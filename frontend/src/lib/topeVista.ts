@@ -1,4 +1,5 @@
 // Textos y colores del tope anual (RF-11, RF-70, HU-21). Puro: sin DOM, sin float.
+import { porcentajeSinCeros } from './dinero'
 export type NivelTope = 'sin_tope' | 'normal' | 'amarilla' | 'roja' | 'superado'
 export type ProyeccionTope = { tipo: 'meses'; meses: number } | { tipo: 'sin_datos' | 'superado' | 'sin_tope' }
 
@@ -31,11 +32,7 @@ export function claseNivelTope(n: NivelTope): string {
 export function textoPorcentajePB(pb: number | null): string {
   if (pb === null) return '—'
   const v = pb < 0 ? 0 : Math.trunc(pb)
-  const entero = (v - (v % 100)) / 100
-  const dec = v % 100
-  if (dec === 0) return `${entero}%`
-  const d = String(dec).padStart(2, '0').replace(/0$/, '')
-  return `${entero},${d}%`
+  return `${porcentajeSinCeros(v)}%`
 }
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']

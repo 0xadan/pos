@@ -5,6 +5,8 @@
   import type { FacturaVentaListado, VentaResumen } from '../../lib/devolucionesApi'
   import { horaVenta, mediosConMas, numeroVentaCorto } from '../../lib/ventasLista'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import { fechaDM2, fechaEnAR } from '../../lib/fechaAR'
+  import Cargando from '../base/Cargando.svelte'
 
   let {
     ventas,
@@ -23,8 +25,7 @@
     onElegir: (id: number) => void
   } = $props()
 
-  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
-  const diaCorto = (f: string) => dia.format(new Date(f)).slice(5).split('-').reverse().join('/')
+  const diaCorto = (f: string) => fechaDM2(new Date(f))
 
   const FACTURA: Record<Exclude<FacturaVentaListado, 'SIN'>, { texto: string; tono: TonoEstado }> = {
     FACTURADA: { texto: 'Facturada', tono: 'listo' },
@@ -44,13 +45,13 @@
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto">
     {#if cargando}
-      <p class="m-0 px-3 py-4 text-center text-tinta-suave">Cargando ventas…</p>
+      <Cargando texto="Cargando ventas…" class="px-3 py-4 text-center" />
     {:else if ventas.length === 0}
       <p class="m-0 px-3 py-4 text-center text-tinta-suave">No hay ventas para mostrar.</p>
     {:else}
       {#each ventas as v (v.id)}
         {@const elegida = v.id === seleccionadaId}
-        {@const otroDia = dia.format(new Date(v.fechaHora)) !== hoy}
+        {@const otroDia = fechaEnAR(new Date(v.fechaHora)) !== hoy}
         {@const f = v.factura && v.factura !== 'SIN' ? FACTURA[v.factura] : null}
         <button
           type="button"

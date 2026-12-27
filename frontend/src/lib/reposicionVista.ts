@@ -2,15 +2,13 @@
 // Todo con enteros (milésimas y centavos), sin float: lo tecleado pasa a milésimas con dígitos, nunca con
 // parseFloat. El backend valida y calcula igual. Plan T-PC6-02, tanda 1.
 import type { CuerpoPedido, EstadoPedido, GrupoReposicion, ItemReposicion, Pedido, Reposicion, ResumenPedido, TipoReposicion } from './reposicionApi'
+import { fechaDMHora } from './fechaAR'
+import { fraccionSinCeros } from './dinero'
 
 /** Tope de una cantidad, en milésimas (cambio 6). */
 export const TOPE_CANTIDAD_MILESIMAS = 999_999_999
 export const MAX_PACK = 9999
 export const MENSAJE_DIAS = 'Elegí entre 1 y 90 días.'
-
-function sinCerosDeSobra(resto: bigint): string {
-  return String(resto).padStart(3, '0').replace(/0+$/, '')
-}
 
 /** «24»; pesable «800 g» (menos de 1 kg) o «4,2 kg». */
 export function textoCantidad(milesimas: number, tipo: TipoReposicion): string {
@@ -18,7 +16,7 @@ export function textoCantidad(milesimas: number, tipo: TipoReposicion): string {
   const enteros = b / 1000n
   const resto = b % 1000n
   if (tipo === 'PESABLE' && b < 1000n) return `${b} g`
-  const base = resto === 0n ? String(enteros) : `${enteros},${sinCerosDeSobra(resto)}`
+  const base = resto === 0n ? String(enteros) : `${enteros},${fraccionSinCeros(resto)}`
   return tipo === 'PESABLE' ? `${base} kg` : base
 }
 
@@ -26,7 +24,7 @@ export function textoCantidad(milesimas: number, tipo: TipoReposicion): string {
 export function textoCantidadCampo(milesimas: number, tipo: TipoReposicion): string {
   const b = BigInt(milesimas)
   const resto = b % 1000n
-  const base = resto === 0n ? String(b / 1000n) : `${b / 1000n},${sinCerosDeSobra(resto)}`
+  const base = resto === 0n ? String(b / 1000n) : `${b / 1000n},${fraccionSinCeros(resto)}`
   return tipo === 'PESABLE' ? base : String(b / 1000n)
 }
 
@@ -146,19 +144,9 @@ export function estadoDeChip(chip: ChipPedidos): EstadoPedido | undefined {
   return undefined
 }
 
-const FORMATO_FILA = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
 /** «16/12 10:42» en hora de Buenos Aires: `enviadoEn`, y si no hay, `createdAt`. */
 export function fechaFila(r: { enviadoEn: string | null; createdAt: string }): string {
-  const partes = Object.fromEntries(FORMATO_FILA.formatToParts(new Date(r.enviadoEn ?? r.createdAt)).map((p) => [p.type, p.value]))
-  return `${partes.day!.padStart(2, '0')}/${partes.month!.padStart(2, '0')} ${partes.hour}:${partes.minute}`
+  return fechaDMHora(new Date(r.enviadoEn ?? r.createdAt))
 }
 
 export const SIN_PROVEEDOR = 0

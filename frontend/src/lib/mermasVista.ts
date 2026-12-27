@@ -3,7 +3,7 @@
 // milésimas (por unidad: unidades × 1000; pesables: gramos). Sin sonido propio: el error de lectura lo suena la caja.
 import { ErrorApi } from './api'
 import type { FilaBusqueda } from './busqueda'
-import { formatearKg, formatearPantalla } from './dinero'
+import { formatearPantalla, formatearKgCorto } from './dinero'
 import { fechaHoraCorta } from './clientesVista'
 import { periodoCompleto } from './fecha'
 import { rangoInvertido } from './rangoFechas'
@@ -31,7 +31,7 @@ export function textoTipo(t: TipoMerma): string {
 /** «3» por unidad (la API manda unidades × 1000); «0,350 kg» en pesables. */
 export function textoCantidad(cantidadMilesimas: number, pesable: boolean): string {
   // Como en la lámina, sin ceros de más: «3,2 kg», «2 kg».
-  if (pesable || cantidadMilesimas % 1000 !== 0) return formatearKg(cantidadMilesimas).replace(/,?0+ kg$/, ' kg')
+  if (pesable || cantidadMilesimas % 1000 !== 0) return formatearKgCorto(cantidadMilesimas)
   return `${cantidadMilesimas / 1000} u.`
 }
 

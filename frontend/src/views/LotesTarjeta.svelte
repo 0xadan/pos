@@ -22,6 +22,7 @@
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
+  import Cargando from '../components/base/Cargando.svelte'
 
   const AVISO_LECTOR = 'En esta pantalla no se puede escanear.'
 
@@ -99,7 +100,7 @@
   {#snippet pestanas()}<PestanasCobros elegida="lotes-tarjeta" />{/snippet}
   {#snippet acciones()}
     {#if !e.cargado && !e.error}
-      <span class="text-control text-tinta-suave" role="status" data-testid="lotes-cargando">Cargando…</span>
+      <Cargando como="span" class="text-control" role="status" data-testid="lotes-cargando" />
     {/if}
   {/snippet}
 </EncabezadoPantalla>

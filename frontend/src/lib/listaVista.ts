@@ -1,7 +1,7 @@
 // Textos puros de «Listas de corredores» (RF-17, CU-03, CP-17, RN-24; plan T-PC6-01, tanda 1). Sin DOM. Los motivos son
 // los nueve de diseno.md (decisión 8); el contrato da solo códigos. La diferencia en % sale de `diferencia_max_pb`
 // (puntos básicos enteros, sin float). Lo que trae la IA es texto (RN-24).
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, decimasDePb, miles } from './dinero'
 import type { TipoProductoLista } from './listasApi'
 
 export const MOTIVOS_LISTA: readonly string[] = [
@@ -124,10 +124,10 @@ export const TEXTO_HAY_MAS = 'Hay más productos. Buscá por nombre para verlos.
 export function textoDiferenciaPb(pb: number | null, cantidadProveedores: number): string {
   if (pb === null || cantidadProveedores < 2) return '—'
   // Lienzo 00f4: un decimal y un espacio antes del %, «4,7 %» (mitad hacia arriba, con enteros).
-  const decimas = Math.floor((pb + 5) / 10)
+  const decimas = decimasDePb(pb)
   const entero = Math.floor(decimas / 10)
   const dec = decimas % 10
-  return `${entero.toLocaleString('es-AR')}${dec === 0 ? '' : `,${dec}`} %`
+  return `${miles(entero)}${dec === 0 ? '' : `,${dec}`} %`
 }
 
 /** Importe por unidad; los pesables van por kilo: «$6.200/kg». */

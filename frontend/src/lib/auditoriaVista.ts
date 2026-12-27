@@ -6,6 +6,7 @@ import { etiquetaMotivoARevisar } from './cobrosFacturacion'
 import { formatearPantalla } from './dinero'
 import { hoyLocal } from './fecha'
 import { restarDias } from './periodo'
+import { fechaDMHora } from './fechaAR'
 
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_AUDITORIA = 'No se pudo cargar la auditoría.'
@@ -155,21 +156,11 @@ export function opcionesUsuario(f: FiltrosAuditoria): OpcionLista[] {
   return [{ valor: '', nombre: 'Todos' }, ...us]
 }
 
-const PARTES_FECHA = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
 /** «16/12 10:05» en hora argentina, del RFC 3339 del backend (con cualquier desfase). Ilegible: tal cual. */
 export function fechaCorta(iso: string): string {
   const t = Date.parse(iso)
   if (Number.isNaN(t)) return iso
-  const p = Object.fromEntries(PARTES_FECHA.formatToParts(new Date(t)).map((x) => [x.type, x.value]))
-  return `${p.day}/${p.month} ${p.hour}:${p.minute}`
+  return fechaDMHora(new Date(t))
 }
 
 /** Período por defecto: «Hoy» en hora argentina. */

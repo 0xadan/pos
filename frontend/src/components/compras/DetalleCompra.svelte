@@ -16,10 +16,10 @@
   import type { ClienteReposicion, TipoReposicion } from '../../lib/reposicionApi'
   import { textoCantidad } from '../../lib/reposicionVista'
   import { textoPagoCompra } from '../../lib/comprasVista'
-  import { hoyAR } from '../../lib/fechaAR'
+  import { fechaCorta, fechaDMHoraSinCero, hoyAR } from '../../lib/fechaAR'
   import ModalCambiarPedido from './ModalCambiarPedido.svelte'
   import ModalCerrarPedido from './reposicion/ModalCerrarPedido.svelte'
-  import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
+  import { formatearCantidadEntera, formatearPantalla, importeLinea, formatearRestado } from '../../lib/dinero'
   import { alertaVisible, hayPrecioParaRevisar } from '../../lib/costoVista'
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
@@ -75,7 +75,6 @@
     { id: 'importe', titulo: 'Importe', ancho: 100, derecha: true },
   ]
   const ROTULO = 'm-0 border-b border-linea pb-1 text-detalle font-bold text-azul'
-  const HORA = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' })
 
   /** «IVA 21 %» solo si el importe lo confirma (centavos de redondeo por renglón); si hay varias tasas, «IVA». */
   function rotuloIva(c: Compra): string {
@@ -87,7 +86,7 @@
     return 'IVA'
   }
 
-  const momento = (instante: string): string => HORA.format(new Date(instante)).replace(',', '')
+  const momento = (instante: string): string => fechaDMHoraSinCero(new Date(instante))
   // El costo y el importe que se ven son los de la boleta, sin impuestos, si la compra los sumó aparte (RF-92).
   type Item = Compra['items'][number]
   const costoDe = (it: Item): number => it.costoNetoUnitarioCentavos ?? it.costoUnitarioCentavos
@@ -104,7 +103,7 @@
       { rotulo: 'Percepciones', valor: importe(c.percepcionesCentavos) },
     ]
     // T-NUE-99: el backend ya reparte el IVA y las percepciones después de la bonificación; la fila solo la informa.
-    if (c.descuentoCentavos !== undefined) filas.push({ rotulo: 'Descuento (ya restado)', valor: `−${formatearPantalla(c.descuentoCentavos)}` })
+    if (c.descuentoCentavos !== undefined) filas.push({ rotulo: 'Descuento (ya restado)', valor: formatearRestado(c.descuentoCentavos) })
     return filas
   }
 
@@ -430,7 +429,7 @@
       <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
         <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
           <dt>Fecha</dt>
-          <dd class="m-0 font-bold">{c.fecha.split('-').reverse().join('/')}</dd>
+          <dd class="m-0 font-bold">{fechaCorta(c.fecha)}</dd>
         </div>
         {#each resumen(c) as r (r.rotulo)}
           <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">

@@ -4,7 +4,7 @@
   // controles «−», «+» y «×». Vacío: la última venta con su vuelto o la invitación a escanear. Solo presentación:
   // ningún control toma el foco (RN-15).
   import type { Snippet } from 'svelte'
-  import { formatearKg, formatearPantalla } from '../../lib/dinero'
+  import { formatearKg, formatearPantalla, formatearConMenos } from '../../lib/dinero'
   import { hoyLocal } from '../../lib/fecha'
   import { type ItemTicket, type VentaTicket } from '../../lib/ticket'
   import { textoVencido } from '../../lib/vencimiento'
@@ -16,6 +16,7 @@
   import Icono from '../base/Icono.svelte'
   import DespuesDeCobrarDigital from './DespuesDeCobrarDigital.svelte'
   import FacturaDespues from './FacturaDespues.svelte'
+  import { horaAR } from '../../lib/fechaAR'
 
   let {
     items,
@@ -70,8 +71,7 @@
 
   const sinFoco = (ev: Event): void => ev.preventDefault()
   // Hora de la última venta (Buenos Aires): se toma cuando aparece la tarjeta.
-  const horaFmt = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
-  const horaUltima = $derived(ultimaVenta ? horaFmt.format(new Date()) : '')
+  const horaUltima = $derived(ultimaVenta ? horaAR(new Date()) : '')
   const textoUltima = $derived(ultimaVenta ? textoUltimaVenta(ultimaVenta, horaUltima) : null)
   const cobrada = $derived(ultimaVenta && ultimaVenta.numeroTicket !== null ? textoVentaCobrada(ultimaVenta.numeroTicket) : null)
   // La última venta se recuerda para mostrarla, más tranquila, cuando el ticket queda vacío.
@@ -250,7 +250,7 @@
                   <Icono nombre="precio" tamano={14} />
                   <span data-testid="item-nombre" class="truncate">{it.descripcion}</span>
                 </span>
-                <span class="w-23 shrink-0 text-right font-bold tabular-nums">{it.importeCentavos < 0 ? '− ' : ''}{formatearPantalla(Math.abs(it.importeCentavos))}</span>
+                <span class="w-23 shrink-0 text-right font-bold tabular-nums">{formatearConMenos(it.importeCentavos, true)}</span>
                 <span class="ml-0.5 w-6.5 shrink-0" aria-hidden="true"></span>
               </li>
             {:else}

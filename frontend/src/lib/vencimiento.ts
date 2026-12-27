@@ -1,5 +1,6 @@
 // Fecha de vencimiento de un producto (RF-36, propuesta 0143): un día «AAAA-MM-DD» o null. Puro, sin DOM.
 
+import { fechaCorta } from './fechaAR'
 /** La misma ventana que el backend (dominio.DiasPorVencer): vencido o vence en hasta 7 días. */
 export const DIAS_POR_VENCER = 7
 export const MENSAJE_FECHA_INVALIDA = 'Esa fecha de vencimiento no es válida.'
@@ -7,7 +8,7 @@ export const MENSAJE_FECHA_INCOMPLETA = 'Completá la fecha: día, mes y año.'
 
 /** «2027-01-20» → «20/01/2027»; null = «—». */
 export function fechaVence(venceEl: string | null): string {
-  return venceEl === null || venceEl === '' ? '—' : venceEl.split('-').reverse().join('/')
+  return venceEl === null || venceEl === '' ? '—' : fechaCorta(venceEl)
 }
 
 /** «Venció el 24/12» si ya pasó; null si no tiene fecha o todavía no venció (la insignia y el aviso de la caja). */

@@ -3,6 +3,7 @@
 // (tono, nombre corto de cada función, tabla de datos). Nunca se recalcula un importe ni se usa parseFloat.
 import { ErrorApi } from './api'
 import { validarFotoLocal } from './boletaVista'
+import { diaMesDeFecha, fechaEnAR, horaAR } from './fechaAR'
 
 export const MENSAJE_SIN_CONEXION_IA = 'No me pude conectar con la IA. Revisá internet; la caja sigue funcionando igual.'
 export const MENSAJE_ALGO_FALLO = 'Algo falló. Probá de nuevo.'
@@ -208,20 +209,17 @@ export function validarAdjunto(f: { type: string; size: number }): string | null
   return validarFotoLocal(f)
 }
 
-const HORA_AR = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
-const DIA_AR = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' })
-
 /** «hoy 10:42», «ayer 19:30» o «14/12 11:05» (Buenos Aires). `hoy` se inyecta en pruebas. */
 export function fechaHistorial(iso: string, hoy: Date = new Date()): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  const dia = DIA_AR.format(d)
-  const hh = HORA_AR.format(d)
-  const hoyDia = DIA_AR.format(hoy)
-  const ayerDia = DIA_AR.format(new Date(hoy.getTime() - 24 * 3600 * 1000))
+  const dia = fechaEnAR(d)
+  const hh = horaAR(d)
+  const hoyDia = fechaEnAR(hoy)
+  const ayerDia = fechaEnAR(new Date(hoy.getTime() - 24 * 3600 * 1000))
   if (dia === hoyDia) return `hoy ${hh}`
   if (dia === ayerDia) return `ayer ${hh}`
-  return `${dia.slice(8, 10)}/${dia.slice(5, 7)} ${hh}`
+  return `${diaMesDeFecha(dia)} ${hh}`
 }
 
 export type TonoAviso = 'ambar' | 'azul' | 'rojo' | 'neutro'

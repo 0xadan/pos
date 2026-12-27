@@ -24,6 +24,7 @@
   import FacturadoAfuera from './FacturadoAfuera.svelte'
   import FacturasAtrasadas from './FacturasAtrasadas.svelte'
   import { mensajeDe, type PedirPin } from './comun'
+  import { fechaDMA4, horaAR, sinTirar } from '../../lib/fechaAR'
 
   let {
     c,
@@ -61,7 +62,6 @@
     pie?: Snippet
   } = $props()
 
-  const fecha = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' })
 
   const inicial = () => ({
     razon: c.razonSocial,
@@ -95,15 +95,14 @@
   })
 
   const cert = $derived(f?.certificado)
-  const vence = $derived(cert?.vence ? fecha.format(new Date(cert.vence)) : '—')
-  const cargado = $derived(cert?.cargadoEn ? fecha.format(new Date(cert.cargadoEn)) : '—')
-  const zona = 'America/Argentina/Buenos_Aires'
+  const vence = $derived(cert?.vence ? fechaDMA4(new Date(cert.vence)) : '—')
+  const cargado = $derived(cert?.cargadoEn ? fechaDMA4(new Date(cert.cargadoEn)) : '—')
   const ultimaPrueba = $derived.by(() => {
     if (probado) return `hoy ${probado}`
     if (!f?.probadoEn) return ''
     const d = new Date(f.probadoEn)
-    const hora = d.toLocaleTimeString('es-AR', { timeZone: zona, hour: '2-digit', minute: '2-digit', hour12: false })
-    return fecha.format(d) === fecha.format(new Date()) ? `hoy ${hora}` : `el ${fecha.format(d)} ${hora}`
+    const hora = sinTirar(horaAR)(d)
+    return fechaDMA4(d) === fechaDMA4(new Date()) ? `hoy ${hora}` : `el ${fechaDMA4(d)} ${hora}`
   })
   const produccion = $derived((entornoVisto || entorno) === 'produccion')
   const cartel = $derived(cartelConexionArca({ produccion, ultimaPrueba, puntoVenta: f?.puntoVenta ?? null, vence }))
@@ -240,7 +239,7 @@
     try {
       const r = await fiscal.probar(c.cuit)
       entornoVisto = r.entorno
-      probado = new Date().toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
+      probado = horaAR(new Date())
     } catch (e) {
       arcaCaida = e instanceof ErrorApi && (e.codigo === 'arca_no_disponible' || e.codigo === 'sin_conexion')
       falloPrueba = mensajeDe(e)

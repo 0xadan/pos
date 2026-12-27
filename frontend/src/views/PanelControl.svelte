@@ -14,6 +14,7 @@
   import { crearVigencia } from '../lib/vigencia'
   import { irA, ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
+  import Cargando from '../components/base/Cargando.svelte'
 
   let { pestanas }: { pestanas?: Snippet } = $props()
 
@@ -113,7 +114,7 @@
     {#if error && total === null}
       <Aviso tipo="error" rol="alert" titulo={TEXTO_ERROR_PRECIOS} testid="control-error" accion={{ texto: 'Reintentar', onclick: () => void cargar(), testid: 'control-reintentar' }} />
     {:else if total === null}
-      <p class="m-0 py-6 text-center text-tinta-suave">Cargando…</p>
+      <Cargando class="py-6 text-center" />
     {:else}
       <TablaPrecios {filas} {total} {dias} alCambiar={(id) => irA(`#/productos/${id}`)} />
       {#if errorMas}

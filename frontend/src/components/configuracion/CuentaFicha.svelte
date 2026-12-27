@@ -35,6 +35,7 @@
   import Panel from '../base/Panel.svelte'
   import { confirmarQuitarMP, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type PedirPin, leerRubros } from './comun'
   import ConexionMP from './ConexionMP.svelte'
+  import { fechaDM, horaAR, sinTirar } from '../../lib/fechaAR'
 
   let {
     cuenta,
@@ -122,9 +123,8 @@
   const revisar = $derived(conectada && (cuenta.mpEstado === 'rechazada' || (prueba?.estado === 'fallo' && prueba.rechazada === true)))
   let verAlias = $state(false)
 
-  const zona = 'America/Argentina/Buenos_Aires'
-  const hhmm = (d: Date): string => d.toLocaleTimeString('es-AR', { timeZone: zona, hour: '2-digit', minute: '2-digit', hour12: false })
-  const ddmm = (d: Date): string => d.toLocaleDateString('es-AR', { timeZone: zona, day: '2-digit', month: '2-digit' })
+  const hhmm = sinTirar(horaAR)
+  const ddmm = sinTirar(fechaDM)
   const probada = $derived.by(() => {
     if (cuenta.probadaEn) {
       const d = new Date(cuenta.probadaEn)
@@ -341,7 +341,7 @@
     }
   }
 
-  const horaAhora = (): string => new Date().toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
+  const horaAhora = (): string => horaAR(new Date())
 
   async function probar(): Promise<void> {
     if (ocupado) return

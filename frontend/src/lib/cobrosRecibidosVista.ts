@@ -3,8 +3,9 @@
 // paga; el detalle es el tipo de cobro y el número de operación. El backend decide y valida todo.
 import { estadoFacturacionCuenta, type CuentaFacturacion, type DudaFacturar, type PagoPosible } from './cobrosFacturacion'
 import type { CobroRecibido } from './cobrosRecibidos'
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, miles } from './dinero'
 import { hrefCuentaCobro } from './gestion'
+import { partesAR } from './fechaAR'
 
 export type CategoriaCobro = 'revisar' | 'facturados' | 'no_venta' | 'en_tramite'
 export type FiltroEstadoVista = 'todos' | 'revisar' | 'facturados' | 'no_venta'
@@ -46,7 +47,7 @@ export function detalleCobro(c: Pick<CobroRecibido, 'tipo' | 'medio' | 'nombrePa
 
 /** Número de venta como lo escribe el lienzo: «1.284». */
 export function numeroLienzo(n: number): string {
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return miles(n)
 }
 
 /** «C 0003-00001902»; sin punto de venta (el backend todavía no lo manda), «C N° 1902». */
@@ -98,41 +99,24 @@ export function sumarMontos(cobros: readonly Pick<CobroRecibido, 'montoCentavos'
   return cobros.reduce((n, c) => n + c.montoCentavos, 0)
 }
 
-const ZONA = 'America/Argentina/Buenos_Aires'
-const formatoPartes = new Intl.DateTimeFormat('es-AR', {
-  timeZone: ZONA,
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
-function partes(d: Date): Record<string, string> {
-  const r: Record<string, string> = {}
-  for (const p of formatoPartes.formatToParts(d)) r[p.type] = p.value
-  return r
-}
-
 /** Día de Buenos Aires como AAAA-MM-DD (comparable); una fecha rota queda vacía. */
 export function diaBA(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  const p = partes(d)
-  return `${p.year}-${p.month}-${p.day}`
+  const p = partesAR(d)
+  return `${p.anio}-${p.mes}-${p.dia}`
 }
 
 /** «Hoy 18:10», «Ayer 19:40», «14/12 13:52»; de otro año, «31/12/25 12:00». Hora de Buenos Aires. */
 export function cuandoCobro(iso: string, ahora: Date): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  const p = partes(d)
-  const hora = `${p.hour}:${p.minute}`
+  const p = partesAR(d)
+  const hora = `${p.hora}:${p.minuto}`
   const dia = diaBA(iso)
   if (dia === diaBA(ahora.toISOString())) return `Hoy ${hora}`
   if (dia === diaBA(new Date(ahora.getTime() - 86_400_000).toISOString())) return `Ayer ${hora}`
-  return `${p.day}/${p.month}${p.year === partes(ahora).year ? '' : `/${p.year.slice(-2)}`} ${hora}`
+  return `${p.dia}/${p.mes}${p.anio === partesAR(ahora).anio ? '' : `/${p.anio.slice(-2)}`} ${hora}`
 }
 
 export interface CuentaParaPausar extends CuentaFacturacion {

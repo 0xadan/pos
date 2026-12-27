@@ -68,24 +68,11 @@
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
+  import { horaDeInstante } from '../lib/fechaAR'
 
   const AVISO_LECTOR = 'En esta pantalla no se puede escanear.'
 
   const audio = crearAudioWeb()
-
-  const formatoHoraBA = new Intl.DateTimeFormat('es-AR', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  })
-
-  function horaBA(iso: string | null): string {
-    if (!iso) return ''
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return ''
-    return formatoHoraBA.format(d)
-  }
 
   const facturacion = crearClienteCobrosFacturacion(api)
   let ncPara = $state<number | null>(null)
@@ -439,7 +426,7 @@
     <Aviso
       tipo="sin-internet"
       titulo="Sin conexión con Mercado Pago."
-      texto="{ultima ? `Se muestra lo último que se supo, de las ${horaBA(ultima)}.` : 'Todavía no hubo consultas.'} Se actualiza solo cuando vuelva."
+      texto="{ultima ? `Se muestra lo último que se supo, de las ${horaDeInstante(ultima)}.` : 'Todavía no hubo consultas.'} Se actualiza solo cuando vuelva."
       testid="aviso-cobros-offline"
     />
   {/if}

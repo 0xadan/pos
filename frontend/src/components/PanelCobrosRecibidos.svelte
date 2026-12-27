@@ -15,6 +15,8 @@
   import FilaBotones from './base/FilaBotones.svelte'
   import ErrorCarga from './caja/ErrorCarga.svelte'
   import FilaCobroRecibido from './cobros/FilaCobroRecibido.svelte'
+  import { horaDeInstante } from '../lib/fechaAR'
+  import Cargando from './base/Cargando.svelte'
 
   let {
     cobros,
@@ -60,20 +62,6 @@
   } = $props()
 
   const NOTA = 'Es plata que entró sin una venta de la caja. El nombre aparece solo si Mercado Pago lo informa.'
-
-  const formatoHoraBA = new Intl.DateTimeFormat('es-AR', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  })
-
-  function horaBA(iso: string | null): string {
-    if (!iso) return ''
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return ''
-    return formatoHoraBA.format(d)
-  }
 
   let cuentaFiltroTexto = $state('')
 
@@ -144,7 +132,7 @@
   <div class="min-h-0 flex-1 overflow-y-auto">
     <div class="flex flex-col gap-2 px-3 empty:hidden [&:has(*)]:py-2">
       {#if sinConexion}
-        <Aviso tipo="sin-internet" titulo="Sin conexión{ultima ? ` · Última consulta: ${horaBA(ultima)}` : ' · Sin consultas previas'}" testid="aviso-cobros-offline" />
+        <Aviso tipo="sin-internet" titulo="Sin conexión{ultima ? ` · Última consulta: ${horaDeInstante(ultima)}` : ' · Sin consultas previas'}" testid="aviso-cobros-offline" />
       {/if}
       {#if tokenRechazado}
         <Aviso tipo="error" titulo="Mercado Pago rechazó la conexión de una cuenta." texto="Revisala en Configuración." rol="alert" />
@@ -158,7 +146,7 @@
     </div>
 
     {#if cargando && visibles.length === 0}
-      <p class="m-0 py-5 text-center text-control text-tinta-suave">Cargando cobros…</p>
+      <Cargando texto="Cargando cobros…" class="py-5 text-center text-control" />
     {:else if error && visibles.length === 0 && onActualizar}
       <div class="p-3">
         <ErrorCarga mensaje={error} testid="cobros-error-carga" onReintentar={() => onActualizar?.()} />

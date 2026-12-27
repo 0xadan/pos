@@ -1,10 +1,9 @@
 // Textos de los carteles (RF-16, ADR 0068, plan T-PC5-03). La pantalla no calcula plata: solo da forma a
 // lo que trae `Partes` del backend (importes en centavos enteros, formato único de `formatearPantalla`).
 // Fechas en America/Argentina/Buenos_Aires, como las del backend.
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, fraccionSinCeros, porcentajeSinCeros } from './dinero'
 import type { Partes, ProductoCartel, VigenciaCartel } from './cartelesApi'
-
-const ZONA = 'America/Argentina/Buenos_Aires'
+import { fechaDMA2, partesAR } from './fechaAR'
 
 export interface PrecioPartido {
   /** Parte entera con puntos de miles: «3.990». */
@@ -37,11 +36,10 @@ interface FechaLocal {
 
 /** Fecha civil de un instante en Buenos Aires. */
 export function fechaLocal(iso: string): FechaLocal {
-  const partes = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(iso))
-  const n = (t: string): number => Number(partes.find((p) => p.type === t)?.value ?? '0')
-  const anio = n('year')
-  const mes = n('month')
-  const dia = n('day')
+  const p = partesAR(new Date(iso))
+  const anio = Number(p.anio)
+  const mes = Number(p.mes)
+  const dia = Number(p.dia)
   return { anio, mes, dia, semana: new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay() }
 }
 
@@ -49,8 +47,7 @@ const dos = (n: number): string => String(n).padStart(2, '0')
 
 /** `2026-12-14T03:00:00Z` → `14/12/26`. */
 export function fechaCorta(iso: string): string {
-  const f = fechaLocal(iso)
-  return `${dos(f.dia)}/${dos(f.mes)}/${dos(f.anio % 100)}`
+  return fechaDMA2(new Date(iso))
 }
 
 /** `SÁBADO 19/12` del último día de la vigencia (`hasta` es el borde exclusivo: se resta 1 ms). */
@@ -75,26 +72,21 @@ export const DIAS_CORTOS = ['LU', 'MA', 'MI', 'JU', 'VI', 'SÁ', 'DO']
 
 /** 1250 puntos básicos → «12,5»; 2000 → «20». */
 export function porcentajeDePB(pb: number): string {
-  const signo = pb < 0 ? '-' : ''
-  const abs = Math.abs(pb)
-  const entero = Math.trunc(abs / 100)
-  const resto = abs % 100
-  if (resto === 0) return `${signo}${entero}`
-  return `${signo}${entero},${dos(resto).replace(/0$/, '')}`
+  return `${pb < 0 ? '-' : ''}${porcentajeSinCeros(Math.abs(pb))}`
 }
 
 /** 100 → «100 g»; 1500 → «1,5 kg»; 2000 → «2 kg». */
 export function cantidadPesable(milesimas: number): string {
   if (milesimas < 1000) return `${milesimas} g`
   const entero = Math.trunc(milesimas / 1000)
-  const frac = String(milesimas % 1000).padStart(3, '0').replace(/0+$/, '')
+  const frac = fraccionSinCeros(milesimas % 1000)
   return frac === '' ? `${entero} kg` : `${entero},${frac} kg`
 }
 
 /** Cantidad de un producto por unidad: 2000 → «2 u». */
 export function cantidadUnidad(milesimas: number): string {
   const entero = Math.trunc(milesimas / 1000)
-  const frac = String(milesimas % 1000).padStart(3, '0').replace(/0+$/, '')
+  const frac = fraccionSinCeros(milesimas % 1000)
   return `${frac === '' ? entero : `${entero},${frac}`} u`
 }
 

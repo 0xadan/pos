@@ -2,7 +2,7 @@
 // HU-11, RF-14, RF-85, RN-25, CP-58, CP-60. Importes en centavos enteros y porcentajes en puntos básicos
 // (sin float, RNF-12); el formato de dinero sale de `dinero.formatearPantalla`. Las fechas se muestran y se
 // arman en hora de Buenos Aires (UTC−3 fijo).
-import { centavosAEntrada, formatearPantalla, parsearCentavos, parsearGramosEnteros } from './dinero'
+import { centavosAEntrada, formatearPantalla, parsearCentavos, parsearGramosEnteros, porcentajeSinCeros } from './dinero'
 import type { EvaluacionOferta, GrupoOferta, Oferta, TipoOferta } from './ofertasApi'
 
 const HORA_MS = 3_600_000
@@ -138,14 +138,6 @@ export function parsearPb(texto: string): number | null {
   return Number.isSafeInteger(pb) ? pb : null
 }
 
-/** pb → texto de campo: 1500 → «15», 825 → «8,25», 820 → «8,2». */
-function pbAEntrada(pb: number): string {
-  const entero = Math.floor(pb / 100)
-  const dec = pb % 100
-  if (dec === 0) return String(entero)
-  return `${entero},${dec % 10 === 0 ? String(dec / 10) : String(dec).padStart(2, '0')}`
-}
-
 // --- Formulario ---
 
 export interface ItemForm {
@@ -185,7 +177,7 @@ export function formNuevo(margenPb: number | null, hoy: string): FormOferta {
     precio: '',
     descuentoPesos: '',
     descuentoPct: '',
-    margenMinimo: margenPb === null ? '' : pbAEntrada(margenPb),
+    margenMinimo: margenPb === null ? '' : porcentajeSinCeros(margenPb),
     desde: hoy,
     hasta: '',
     items: [],
@@ -208,8 +200,8 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     cantidadMinima: o.cantidadMinima === null ? '' : String(o.cantidadMinima),
     precio: o.precioCentavos === null ? '' : centavosAEntrada(o.precioCentavos),
     descuentoPesos: o.descuentoCentavos === null ? '' : centavosAEntrada(o.descuentoCentavos),
-    descuentoPct: o.descuentoPb === null ? '' : pbAEntrada(o.descuentoPb),
-    margenMinimo: pbAEntrada(o.margenMinimoPb),
+    descuentoPct: o.descuentoPb === null ? '' : porcentajeSinCeros(o.descuentoPb),
+    margenMinimo: porcentajeSinCeros(o.margenMinimoPb),
     ...(o.diasSemana?.length ? { diasSemana: [...o.diasSemana] } : {}),
     desde,
     hasta,

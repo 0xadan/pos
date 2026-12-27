@@ -9,10 +9,10 @@
   import { esErrorDePin, pinDesdeTexto, pinDirecto } from '../../lib/ventanaPin'
   import Boton from '../base/Boton.svelte'
   import CampoPin from '../base/CampoPin.svelte'
-  import Icono from '../base/Icono.svelte'
   import Ventana from '../base/Ventana.svelte'
   import type { PedirPin } from './comun'
   import { recuperarFoco } from './foco'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   let {
     cliente,
@@ -90,7 +90,7 @@
       </label>
     </div>
     {#if error || aviso}
-      <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{error || aviso}</p>
+      <ErrorCampo como="p" detalle icono={14}>{error || aviso}</ErrorCampo>
     {:else}
       <p class="m-0 text-detalle text-tinta-suave">{usuario.nombre} lo va a usar desde la próxima vez que entre.</p>
     {/if}

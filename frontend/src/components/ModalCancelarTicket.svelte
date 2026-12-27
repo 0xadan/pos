@@ -11,8 +11,8 @@
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import Circulos from './base/Circulos.svelte'
-  import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
+  import ErrorCampo from './base/ErrorCampo.svelte'
 
   let {
     articulos = 0,
@@ -147,7 +147,7 @@
     />
   {/if}
   {#if errorVisible}
-    <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorVisible}</p>
+    <ErrorCampo como="p">{errorVisible}</ErrorCampo>
   {/if}
   <p class="m-0 text-detalle text-tinta-suave">
     Si el ticket ya tiene un pago cargado, primero hay que quitarlo.

@@ -1,9 +1,10 @@
 // Textos y reglas de la pantalla de conciliación (RF-89, HU-12, CP-68). Puro: sin DOM ni red. Los importes
 // llegan en centavos enteros y se muestran con `formatearPantalla`; el porcentaje del tope lo calcula el backend.
 import type { ConsultaCuenta, DevolucionMes, Inconsistencia, TopeCuit } from './conciliacionApi'
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, formatearRestado } from './dinero'
 import { fechaEnAR } from './periodo'
 import { numeroVenta } from './ventasLista'
+import { fechaDMHora } from './fechaAR'
 
 export type TonoInsignia = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
 
@@ -62,22 +63,12 @@ export function diaCorto(fecha: string): string {
   return m ? `${m[2]}/${m[1]}` : '—'
 }
 
-const FORMATO_HORA = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
 /** Instante ISO → «09/11 10:42» en hora argentina; vacío o inválido → «—». */
 export function fechaHoraBA(iso: string): string {
   if (iso === '') return '—'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
-  const p = Object.fromEntries(FORMATO_HORA.formatToParts(d).map((x) => [x.type, x.value]))
-  return `${p.day}/${p.month} ${p.hour}:${p.minute}`
+  return fechaDMHora(d)
 }
 
 const TITULOS: Record<string, string> = {
@@ -183,7 +174,7 @@ export function textoTopeMontos(t: TopeCuit): string {
 
 /** «− $4.500» (signo menos y espacio). */
 export function textoNC(centavos: number): string {
-  return `− ${formatearPantalla(centavos)}`
+  return formatearRestado(centavos, true)
 }
 
 export function estadoDevolucion(d: Pick<DevolucionMes, 'notaCreditoEstado' | 'pagoFacturado'>): { texto: string; tono: TonoInsignia } {

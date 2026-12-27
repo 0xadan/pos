@@ -16,6 +16,7 @@
   import Circulos from '../base/Circulos.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
+  import Cargando from '../base/Cargando.svelte'
 
   let {
     mp,
@@ -176,7 +177,7 @@
     {/if}
     <p class="m-0 text-control text-tinta-suave">Es el QR impreso que tenés en el mostrador.</p>
     {#if cargando}
-      <p class="m-0 text-control text-tinta-suave" role="status">Cargando…</p>
+      <Cargando class="text-control" role="status" />
     {:else}
       <Circulos {opciones} elegido={caja || null} onElegir={(id) => (caja = id)} rotulo="Caja del QR" rotuloOculto />
     {/if}

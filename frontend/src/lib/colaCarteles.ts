@@ -1,6 +1,7 @@
 // Lógica pura de las filas de «Carteles» en Alt+E (RF-16, ADR 0068; plan de pantalla T-PC6-18). Sin plata: copias,
 // textos y estados vienen del backend. La hora se muestra en America/Argentina/Buenos_Aires.
 import type { Cartel } from './cartelesApi'
+import { fechaDM, partesAR } from './fechaAR'
 
 export const AVISO_PUDO_SALIR = 'Puede haber salido: revisá la impresora.'
 export const MENSAJE_COLA_ERROR = 'No se pudieron cargar los carteles.'
@@ -19,12 +20,9 @@ export function accionesFila(c: Cartel, codigoError: string | null): AccionesFil
   return { reintentar: codigoError === null || !SIN_REINTENTO.includes(codigoError), descartar: true }
 }
 
-const ZONA = 'America/Argentina/Buenos_Aires'
-
 function partes(d: Date): { dia: string; hora: string } {
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]))
-  return { dia: `${p.year}-${p.month}-${p.day}`, hora: `${p.hour}:${p.minute}` }
+  const p = partesAR(d)
+  return { dia: `${p.anio}-${p.mes}-${p.dia}`, hora: `${p.hora}:${p.minuto}` }
 }
 
 /** «hoy 10:42», «ayer 18:32» u «12/12 11:05», con el día y la hora de Buenos Aires. */
@@ -55,8 +53,6 @@ export interface EstadoFilaCartel {
   icono?: 'impresora'
 }
 
-const diaMes = (iso: string): string => new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' }).format(new Date(iso))
-
 /** El estado del cartel de una oferta: lo que está en la cola y lo último impreso contra la `version` vigente. */
 export function estadoCartel(ofertaId: number, pendientes: readonly Cartel[], impresos: readonly Cartel[], versiones: Readonly<Record<number, string>>): EstadoFilaCartel {
   if (pendientes.some((c) => c.oferta_id === ofertaId)) return { tono: 'atencion', texto: 'En cola: no salió' }
@@ -64,5 +60,5 @@ export function estadoCartel(ofertaId: number, pendientes: readonly Cartel[], im
   // Todavía no se imprimió: no es un problema (propuesta 0160, punto 6), va en gris y sin triángulo.
   if (ultimo === undefined) return { tono: 'apagado', texto: 'Sin imprimir', icono: 'impresora' }
   if (versiones[ofertaId] !== undefined && versiones[ofertaId] !== ultimo.version) return { tono: 'atencion', texto: 'Pendiente: cambió la oferta' }
-  return { tono: 'listo', texto: `Ya impreso el ${diaMes(ultimo.impresa_en as string)}` }
+  return { tono: 'listo', texto: `Ya impreso el ${fechaDM(new Date(ultimo.impresa_en as string))}` }
 }

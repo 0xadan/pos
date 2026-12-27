@@ -6,6 +6,7 @@
   import { teclaDe, type MapaTeclas } from '../teclado/mapa'
   import { pestanaConFotos } from '../lib/panelFotos'
   import BotonProducto from './caja/BotonProducto.svelte'
+  import Cargando from './base/Cargando.svelte'
 
   const ACCIONES_PESTANA = [
     'panel_pestana_1',
@@ -74,7 +75,7 @@
       {/if}
     </div>
   {:else if cargando && !datos}
-    <p class="py-8 text-center text-control text-tinta-suave">Cargando panel…</p>
+    <Cargando texto="Cargando panel…" class="py-8 text-center text-control" />
   {:else if datos}
     <div class="flex shrink-0 flex-wrap gap-0.5 border-b border-linea px-2 pt-2 pb-1.5" role="tablist" aria-label="Rubros del panel">
       <button type="button" role="tab" aria-selected={pestanaActiva === 0 ? 'true' : 'false'} tabindex="-1" onmousedown={evitarFoco} onclick={() => onSeleccionarPestana(0)} class={claseDe(pestanaActiva === 0)}>

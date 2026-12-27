@@ -12,6 +12,7 @@
   import Boton from './base/Boton.svelte'
   import Ventana from './base/Ventana.svelte'
   import ResumenCierre from './cierre/ResumenCierre.svelte'
+  import Cargando from './base/Cargando.svelte'
 
   let {
     onImpreso,
@@ -91,7 +92,7 @@
     <Aviso tipo="error" texto={error} rol="alert" />
   {/if}
   {#if cargando}
-    <p class="m-0 py-6 text-center text-panel text-tinta-suave" role="status">Cargando…</p>
+    <Cargando class="py-6 text-center text-panel" role="status" />
   {:else if visto}
     <ResumenCierre resumen={visto.resumen} />
   {/if}

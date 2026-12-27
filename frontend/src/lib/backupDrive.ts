@@ -2,6 +2,7 @@
 // Textos de docs/tareas/T-PC4-03/diseno.md (decisiones 5 a 7 y del Dueño). Fechas en Buenos Aires.
 import { ErrorApi, MENSAJE_GENERICO } from './api'
 import type { EstadoFrase, Backup, ConexionDrive } from './backupsApi'
+import { fechaDM, horaAR as hora } from './fechaAR'
 
 /** Motivos de `ultimo_error` (lista cerrada del backend: dominio.ErroresCortos). */
 export const MOTIVOS_SUBIDA: Readonly<Record<string, string>> = {
@@ -20,18 +21,15 @@ export function motivoSubida(codigo: string): string {
   return MOTIVOS_SUBIDA[codigo] ?? MOTIVOS_SUBIDA.rechazado
 }
 
-const ZONA = 'America/Argentina/Buenos_Aires'
-const formatoHora = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false })
-const formatoDia = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, day: '2-digit', month: '2-digit' })
 
 /** HH:MM en Buenos Aires. */
 export function horaAR(iso: string): string {
-  return formatoHora.format(new Date(iso))
+  return hora(new Date(iso))
 }
 
 /** Título de la fila: «14/12 21:40». */
 export function fechaHoraFila(iso: string): string {
-  return `${formatoDia.format(new Date(iso))} ${horaAR(iso)}`
+  return `${fechaDM(new Date(iso))} ${horaAR(iso)}`
 }
 
 /** «google.com/device» (sin protocolo, sin www. y sin la barra final). */

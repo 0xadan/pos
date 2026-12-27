@@ -23,6 +23,7 @@
   import { crearClienteFichaProducto } from '../../lib/fichaProductoApi'
   import { crearClienteOperador } from '../../lib/operadorApi'
   import { api } from '../../stores/sesion.svelte'
+  import { fechaEnAR, ZONA_AR } from '../../lib/fechaAR'
 
   interface Props {
     productoId: number
@@ -66,7 +67,7 @@
     }))
   })
 
-  const MES = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', month: 'long' })
+  const MES = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA_AR, month: 'long' })
 
   /** «Subió 36 % desde julio · 5 cambios»: entre la primera y la última de las barras. */
   const resumen = $derived.by(() => {
@@ -94,7 +95,7 @@
 
   function fechaLocal(iso: string): string {
     const f = new Date(iso)
-    return Number.isNaN(f.getTime()) ? iso : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(f)
+    return Number.isNaN(f.getTime()) ? iso : fechaEnAR(f)
   }
 
   function importe(c: number | null): string {

@@ -2,7 +2,7 @@
 // Diferencia = contado − esperado: positivo «Sobrante», negativo «Faltante».
 // La calcula el backend; acá solo se nombra. Puro, sin DOM ni red.
 // Plan T-PC1-18, tanda 3.
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, formatearRestado } from './dinero'
 
 export type TipoDiferencia = 'sobrante' | 'faltante' | 'sin_diferencia'
 
@@ -48,7 +48,7 @@ export function textoDiferenciaLienzo(diferenciaCentavos: number): string {
 
 /** Egreso del cajón (retiros, pagos, gastos, devoluciones) como el lienzo: '−$5.000'; '$0' sin signo. */
 export function importeEgreso(centavos: number): string {
-  return centavos > 0 ? `−${formatearPantalla(centavos)}` : formatearPantalla(centavos)
+  return centavos > 0 ? formatearRestado(centavos) : formatearPantalla(centavos)
 }
 
 /** Lo anotado de un lote de tarjeta en el Z, con el esperado que tenía entonces. */

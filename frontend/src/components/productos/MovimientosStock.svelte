@@ -14,6 +14,7 @@
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import Tabla from '../base/Tabla.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     productoId: number
@@ -66,7 +67,7 @@
     {#if v.estado === 'error'}
       <Aviso tipo="error" titulo={v.mensaje} rol="alert" testid="movimientos-error" accion={{ texto: 'Reintentar', onclick: () => void carga.recargar(), testid: 'movimientos-reintentar' }} />
     {:else if v.estado === 'cargando'}
-      <p class="m-0 text-tinta-suave" role="status">Cargando…</p>
+      <Cargando role="status" />
     {:else}
       <Tabla columnas={COLUMNAS} filas={v.movimientos} clave={(m) => m.id} etiqueta="Movimientos de stock" testid="movimientos-tabla" testidFila={() => 'movimiento-fila'}>
         {#snippet celda(m, c)}

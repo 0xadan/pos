@@ -2,7 +2,7 @@
 // formulario a DatosProducto (centavos y puntos básicos enteros, sin float) y
 // vuelta. Solo valida lo que hace falta para armar el pedido; las reglas
 // (tipo, PLU, genéricos, topes) las valida el backend igual. Plan T-PC1-20, tanda C.
-import { centavosAEntrada, parsearCentavos } from './dinero'
+import { centavosAEntrada, parsearCentavos, miles, porcentajeSinCeros } from './dinero'
 import { formatearEntrada } from './montoEntrada'
 import type { RolOperador } from './operador'
 import type { Categoria, DatosProducto, Producto, TipoProducto, UnidadContenido } from './productosApi'
@@ -58,13 +58,7 @@ export function parsearMargenPb(texto: string): number | null {
 }
 
 /** Puntos básicos → texto editable: 3.500 → "35", 1.050 → "10,5". */
-export function pbAEntrada(pb: number): string {
-  const enteros = Math.trunc(pb / 100)
-  const resto = pb % 100
-  if (resto === 0) return String(enteros)
-  const dec = String(resto).padStart(2, '0').replace(/0$/, '')
-  return `${enteros},${dec}`
-}
+export const pbAEntrada: (pb: number) => string = porcentajeSinCeros
 
 // «Margen %» al lado de «Calcular» (RF-40, T-DIS-13): arranca con el margen de la categoría y se puede cambiar; el
 // precio lo calcula el backend (POST /api/catalogo/precio-sugerido con margen_pb), redondeado al más cercano.
@@ -150,7 +144,7 @@ export function contenidoDeCampo(texto: string): number | null {
 
 /** Entero → texto del campo con miles: 2250 → «2.250». */
 function contenidoAEntrada(n: number): string {
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return miles(n)
 }
 
 function opcional(s: string): string | null {

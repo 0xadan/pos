@@ -2,9 +2,10 @@
 // Puro, sin DOM. RF-21, RF-44, RF-71, RN-22. Los importes y el saldo corrido los calcula el
 // backend (centavos enteros); acá solo se suman para las tarjetas de resumen y se les da formato.
 import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
-import { formatearPantalla, MAX_IMPORTE_CENTAVOS, parsearCentavos } from './dinero'
+import { formatearPantalla, MAX_IMPORTE_CENTAVOS, parsearCentavos, miles } from './dinero'
 import { sinComaFinal } from './montoEntrada'
 import { numeroVentaCorto } from './ventasLista'
+import { fechaDMHora, partesAR, type PartesAR } from './fechaAR'
 
 /** Tarjetas de la lista: deuda total, cuántos deben y cuántos hay. Solo clientes activos (3.2). */
 export function resumenClientes(clientes: readonly Cliente[]): { deudaCentavos: number; conDeuda: number; clientes: number } {
@@ -180,23 +181,11 @@ export function textoBloqueoAnulacion(codigo: string | null | undefined): Bloque
   return codigo ? (BLOQUEOS_ANULACION[codigo] ?? null) : null
 }
 
-const FORMATO_CORTO = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
 /** «12/12 13:41» en hora de Buenos Aires (4.8). Si no se entiende, la deja como vino. */
 export function fechaHoraCorta(iso: string): string {
   const f = new Date(iso)
   if (Number.isNaN(f.getTime())) return iso
-  const p = Object.fromEntries(FORMATO_CORTO.formatToParts(f).map((x) => [x.type, x.value]))
-  // es-AR no siempre respeta '2-digit' en el día: se completa a mano.
-  const dd = (v: string | undefined) => (v ?? '').padStart(2, '0')
-  return `${dd(p.day)}/${dd(p.month)} ${dd(p.hour)}:${dd(p.minute)}`
+  return fechaDMHora(f)
 }
 
 function normalizar(t: string): string {
@@ -273,32 +262,27 @@ export function resumenDeuda(clientes: readonly Cliente[]): { deudaCentavos: num
 
 // --- Pantallas «POS desde cero» (L-Clientes, L-Deudores, L-Cliente-de-baja) ---
 
-function partesFecha(iso: string): Record<string, string> | null {
+function partesFecha(iso: string): PartesAR | null {
   const f = new Date(iso)
-  if (Number.isNaN(f.getTime())) return null
-  return Object.fromEntries(
-    new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' })
-      .formatToParts(f)
-      .map((x) => [x.type, x.value]),
-  )
+  return Number.isNaN(f.getTime()) ? null : partesAR(f)
 }
 
 /** «20/12» en Buenos Aires; si no se entiende, la deja como vino. */
 export function diaMes(iso: string): string {
   const p = partesFecha(iso)
-  return p === null ? iso : `${p.day.padStart(2, '0')}/${p.month.padStart(2, '0')}`
+  return p === null ? iso : `${p.dia}/${p.mes}`
 }
 
 /** «03/2025»: «Cliente desde». */
 export function mesAnio(iso: string): string {
   const p = partesFecha(iso)
-  return p === null ? iso : `${p.month.padStart(2, '0')}/${p.year}`
+  return p === null ? iso : `${p.mes}/${p.anio}`
 }
 
 /** «DNI 14.552.871», «CUIT 20-12345678-9» (11 dígitos) o «—». */
 export function textoDocumento(doc: string | null): string {
   if (doc === null || doc === '') return '—'
-  if (/^\d{7,8}$/.test(doc)) return `DNI ${doc.replace(/\B(?=(\d{3})+$)/g, '.')}`
+  if (/^\d{7,8}$/.test(doc)) return `DNI ${miles(doc)}`
   if (/^\d{11}$/.test(doc)) return `CUIT ${doc.slice(0, 2)}-${doc.slice(2, 10)}-${doc.slice(10)}`
   return doc
 }

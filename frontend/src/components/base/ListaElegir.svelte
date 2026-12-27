@@ -4,6 +4,7 @@
   import type { Snippet } from 'svelte'
   import type { HTMLSelectAttributes } from 'svelte/elements'
   import Icono from './Icono.svelte'
+  import ErrorCampo from './ErrorCampo.svelte'
 
   type Props = Omit<HTMLSelectAttributes, 'class' | 'value' | 'children' | 'onchange'> & {
     rotulo?: string
@@ -46,6 +47,6 @@
     <Icono nombre="abajo" tamano={15} class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-tinta-suave" />
   </span>
   {#if error}
-    <span id="{id}-error" role="alert" class="flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{error}</span>
+    <ErrorCampo id="{id}-error">{error}</ErrorCampo>
   {/if}
 </div>

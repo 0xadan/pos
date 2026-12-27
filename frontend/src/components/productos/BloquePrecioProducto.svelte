@@ -33,6 +33,7 @@
   import Icono from '../base/Icono.svelte'
   import CampoConUnidad from './CampoConUnidad.svelte'
   import ModalImpuestosCosto from './ModalImpuestosCosto.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
     campos: CamposProducto
@@ -430,7 +431,7 @@
     {/if}
   </div>
   {#if errorPrecio}
-    <span id="{pesable ? 'prod-preciokg' : 'prod-precio'}-error" role="alert" class="-mt-1.5 flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{errorPrecio}</span>
+    <ErrorCampo class="-mt-1.5" id="{pesable ? 'prod-preciokg' : 'prod-precio'}-error">{errorPrecio}</ErrorCampo>
   {/if}
   {#if aviso}{@render aviso()}{/if}
   {#if verCosto}

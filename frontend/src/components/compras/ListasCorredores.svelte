@@ -28,7 +28,7 @@
   import FilaBotones from '../base/FilaBotones.svelte'
   import Panel from '../base/Panel.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
-  import { fechaCorta, hoyAR } from '../../lib/fechaAR'
+  import { diaMesDeFecha, fechaCorta, hoyAR } from '../../lib/fechaAR'
 
   interface Props {
     listasApi: ClienteListas
@@ -76,7 +76,7 @@
 
   /** «22/12» si es de este año; si no, con el año. */
   function diaMes(f: string): string {
-    return f.slice(0, 4) === hoy.slice(0, 4) ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : fechaCorta(f)
+    return f.slice(0, 4) === hoy.slice(0, 4) ? diaMesDeFecha(f) : fechaCorta(f)
   }
 
   /** Cuánto más caro que el mejor, en puntos básicos enteros (truncado, como `diferencia_max_pb` del backend). */

@@ -29,6 +29,7 @@
   import PieCartel from '../carteles/PieCartel.svelte'
   import VistaLista from '../carteles/VistaLista.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     cartelesApi: ClienteCarteles
@@ -259,7 +260,7 @@
           {#snippet accion()}<Boton variante="principal" href={hrefGestion('ofertas')} data-testid="carteles-crear-oferta">Crear oferta</Boton>{/snippet}
         </EstadoVacio>
       {:else if cargando}
-        <p class="m-0 text-tinta-suave">Cargando…</p>
+        <Cargando />
       {:else}
         <Tabla altoFila={42} class="shrink-0" {columnas} filas={visibles} clave={(o) => o.id} {celda} etiqueta="Carteles" elegida={vistaId} onElegir={(o) => (vistaId = o.id)} {seleccion} onSeleccionar={marcar} nombreFila={(o) => o.titulo} testid="carteles-lista" testidFila={() => 'cartel-oferta'} />
       {/if}

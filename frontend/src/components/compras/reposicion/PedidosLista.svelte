@@ -10,6 +10,7 @@
   import Estado, { type TonoEstado } from '../../base/Estado.svelte'
   import EstadoVacio from '../../base/EstadoVacio.svelte'
   import FilaBotones from '../../base/FilaBotones.svelte'
+  import { diaMesDeFecha } from '../../../lib/fechaAR'
 
   interface Props {
     reposicionApi: ClienteReposicion
@@ -51,7 +52,7 @@
   function estado(p: ResumenPedido): { tono: TonoEstado; texto: string } {
     const dia = (iso: string | null): string => fechaFila({ enviadoEn: iso, createdAt: p.createdAt }).slice(0, 5)
     const hoy = fechaFila({ enviadoEn: new Date().toISOString(), createdAt: p.createdAt }).slice(0, 5)
-    const llega = p.llega ? ` · llega el ${p.llega.slice(8, 10)}/${p.llega.slice(5, 7)}` : ''
+    const llega = p.llega ? ` · llega el ${diaMesDeFecha(p.llega)}` : ''
     if (p.estado === 'BORRADOR') return { tono: 'info', texto: `Borrador · ${dia(null) === hoy ? 'hoy' : dia(null)}` }
     if (p.estado === 'ENVIADO') return { tono: 'info', texto: `Enviado el ${dia(p.enviadoEn)}${llega}` }
     if (p.estado === 'RECIBIDO') return { tono: 'listo', texto: `Recibido el ${dia(p.cerradoEn)}` }

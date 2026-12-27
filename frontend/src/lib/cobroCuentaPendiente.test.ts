@@ -13,6 +13,8 @@ import {
   pedidoDelPendiente,
   transicion,
   type AlmacenPendiente,
+  type EstadoCobroCC,
+  type EventoCobroCC,
   type PendienteCobroCC,
 } from './cobroCuentaPendiente'
 
@@ -159,5 +161,9 @@ describe('transiciones de la pantalla', () => {
     expect(t('cobrando', 'repetida')).toBe('otrosDatos')
     expect(t('revisando', 'repetida')).toBe('otrosDatos')
     expect(t('otrosDatos', 'reintentar')).toBeNull()
+  })
+  it('los estados finales no cambian con ningún evento', () => {
+    const eventos: EventoCobroCC[] = ['cobrar', 'abrirConPendiente', 'reintentar', 'creado', 'yaEstaba', 'repetida', 'incierto', 'rechazo', 'noGuardado', 'pinCancelado']
+    for (const e of ['registrado', 'yaRegistrado', 'otrosDatos'] as EstadoCobroCC[]) for (const ev of eventos) expect(t(e, ev)).toBeNull()
   })
 })

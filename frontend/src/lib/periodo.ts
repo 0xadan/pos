@@ -2,6 +2,8 @@
 // y «Otro rango». Fechas AAAA-MM-DD en hora de Buenos Aires (las mismas que reciben `desde` y `hasta` de la
 // API). La semana arranca el lunes. Puro: la cuenta de días se hace sobre el calendario en UTC, sin horas.
 
+import { fechaEnAR } from './fechaAR'
+
 export type PeriodoRapido = 'hoy' | 'ayer' | 'semana' | 'mes'
 export type Periodo = PeriodoRapido | 'otro'
 
@@ -17,12 +19,7 @@ export const PERIODOS_CON_MES: readonly { id: PeriodoRapido; nombre: string }[] 
   { id: 'mes', nombre: 'Este mes' },
 ]
 
-const FORMATO_AR = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
-
-/** Fecha AAAA-MM-DD de `instante` en Buenos Aires. */
-export function fechaEnAR(instante: Date): string {
-  return FORMATO_AR.format(instante)
-}
+export { fechaEnAR }
 
 function aUTC(fecha: string): Date {
   const [a, m, d] = fecha.split('-').map(Number)

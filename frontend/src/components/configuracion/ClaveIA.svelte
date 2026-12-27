@@ -18,6 +18,7 @@
   import Panel from '../base/Panel.svelte'
   import { mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
+  import { fechaDM } from '../../lib/fechaAR'
 
   let { ia, pedirPin, inicial = null }: { ia: ClienteIA; pedirPin: PedirPin; inicial?: EstadoClaveIA | null } = $props()
 
@@ -40,8 +41,7 @@
     }
   }
 
-  const DIA_MES = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
-  const cargadaEl = $derived(cargadaEn && !Number.isNaN(Date.parse(cargadaEn)) ? DIA_MES.format(new Date(cargadaEn)) : '—')
+  const cargadaEl = $derived(cargadaEn && !Number.isNaN(Date.parse(cargadaEn)) ? fechaDM(new Date(cargadaEn)) : '—')
 
   function abrirCarga(): void {
     resultado = ''

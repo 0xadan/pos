@@ -4,10 +4,10 @@
   import { textoErrorOperador } from '../../lib/operador'
   import type { ClienteOperador, UsuarioLista } from '../../lib/operadorApi'
   import Boton from '../base/Boton.svelte'
-  import Icono from '../base/Icono.svelte'
   import Ventana from '../base/Ventana.svelte'
   import type { PedirPin } from './comun'
   import { recuperarFoco } from './foco'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   let {
     cliente,
@@ -50,7 +50,7 @@
   <p class="m-0 text-panel font-bold">{usuario.nombre} no va a poder entrar más.</p>
   <p class="m-0 text-control text-tinta-suave">Lo que vendió queda guardado.</p>
   {#if error || aviso}
-    <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{error || aviso}</p>
+    <ErrorCampo como="p" detalle icono={14}>{error || aviso}</ErrorCampo>
   {/if}
   {#snippet pie()}
     <Boton data-foco-inicial onclick={() => (ocupado ? undefined : onCerrar())}>Volver</Boton>

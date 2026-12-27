@@ -19,6 +19,8 @@
   import EstadoVacio from './base/EstadoVacio.svelte'
   import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
+  import ErrorCampo from './base/ErrorCampo.svelte'
+  import Cargando from './base/Cargando.svelte'
 
   let {
     clienteActualId = null,
@@ -252,11 +254,11 @@
     />
 
     {#if errorVisible}
-      <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorVisible}</p>
+      <ErrorCampo como="p">{errorVisible}</ErrorCampo>
     {/if}
 
     {#if cargando && clientes.length === 0}
-      <p class="m-0 py-4 text-center text-control text-tinta-suave">Cargando clientes…</p>
+      <Cargando texto="Cargando clientes…" class="py-4 text-center text-control" />
     {:else if clientes.length === 0 && !errorVisible}
       <!-- Sin buscar nada, la lista vacía es «todavía no hay»; «no coinciden» solo con algo escrito. -->
       {#if texto.trim() === ''}

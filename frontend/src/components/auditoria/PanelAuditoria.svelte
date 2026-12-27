@@ -16,6 +16,7 @@
   import BotonesInforme from '../control/BotonesInforme.svelte'
   import SelectorPeriodo from '../control/SelectorPeriodo.svelte'
   import TablaAuditoria from './TablaAuditoria.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     /** Cliente de la API; por defecto el de la sesión. */
@@ -90,7 +91,7 @@
           <Aviso tipo="error" titulo={v.mensaje} testid="auditoria-error" accion={{ texto: 'Reintentar', onclick: () => void carga.iniciar(), testid: 'auditoria-reintentar' }} />
         </div>
       {:else if v.estado === 'cargando'}
-        <p class="m-0 text-tinta-suave" role="status" data-testid="auditoria-cargando">Cargando…</p>
+        <Cargando role="status" data-testid="auditoria-cargando" />
       {:else}
         <TablaAuditoria {filas} total={v.total} {conFiltro} hayMas={v.siguiente !== null} cargandoMas={v.masCargando} errorMas={v.errorMas} onVerMas={() => void carga.verMas()} />
       {/if}

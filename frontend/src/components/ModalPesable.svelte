@@ -28,8 +28,8 @@
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import FilaBotones from './base/FilaBotones.svelte'
-  import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
+  import ErrorCampo from './base/ErrorCampo.svelte'
 
   let {
     producto,
@@ -330,9 +330,9 @@
       </div>
     {/if}
     {#if errorVisible}
-      <p id="pesable-error" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert">
-        <Icono nombre="atencion" tamano={13} />{errorVisible}
-      </p>
+      <ErrorCampo como="p" id="pesable-error">
+        {errorVisible}
+      </ErrorCampo>
     {/if}
   </div>
   {#snippet pie()}

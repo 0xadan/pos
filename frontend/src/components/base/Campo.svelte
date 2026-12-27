@@ -8,7 +8,7 @@
   import { escribirComaNumerica } from '../../teclado/comaNumerica'
   import { entradaDesdeTexto, marcaPuntoDecimal } from '../../lib/montoEntrada'
   import AvisoPuntoDecimal from '../AvisoPuntoDecimal.svelte'
-  import Icono from './Icono.svelte'
+  import ErrorCampo from './ErrorCampo.svelte'
 
   type Props = Omit<HTMLInputAttributes, 'class' | 'value' | 'children'> & {
     rotulo: string
@@ -106,7 +106,7 @@
     {#if unidad}<span class="shrink-0 text-detalle whitespace-nowrap text-tinta-suave">{unidad}</span>{/if}
   </span>
   {#if error}
-    <span id="{id}-error" role="alert" class="flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{error}</span>
+    <ErrorCampo id="{id}-error">{error}</ErrorCampo>
   {:else if ayuda}
     <span id="{id}-ayuda" class="text-minimo text-tinta-suave">{ayuda}</span>
   {/if}

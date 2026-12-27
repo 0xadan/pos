@@ -9,7 +9,7 @@
   import { ErrorApi, MENSAJE_GENERICO, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { ALTOS_BARRA, ANCHOS_BARRA, pasoBarra } from '../lib/barras'
-  import { formatearCantidadEntera, formatearPantalla } from '../lib/dinero'
+  import { formatearCantidadEntera, formatearPantalla, miles } from '../lib/dinero'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
   import { barrasPorDia, descripcionGrafico, nombreMes, periodoAnterior, variacionConDecimal } from '../lib/informeVentasVista'
   import { crearClienteInformes, type HoraPico, type InformeVentas, type Periodo, type VistaInforme } from '../lib/informesApi'
@@ -27,6 +27,8 @@
   import SelectorPeriodo from './control/SelectorPeriodo.svelte'
   import Tarjeta from './control/Tarjeta.svelte'
   import { MARCO_TABLA, TABLA, TD, TH, TR } from './control/tabla'
+  import { diaMesDeFecha } from '../lib/fechaAR'
+  import Cargando from './base/Cargando.svelte'
 
   interface Props {
     onCerrar: () => void
@@ -151,11 +153,6 @@
     }
   }
 
-  function fechaCorta(iso: string): string {
-    const [, m, d] = iso.split('-')
-    return `${d}/${m}`
-  }
-
   function cantidad(milesimas: number): string {
     const texto = formatearCantidadEntera(Math.abs(milesimas)).replace(' kg', '')
     return milesimas < 0 ? `-${texto}` : texto
@@ -166,7 +163,7 @@
   const filasDia = $derived.by((): string[][] => {
     if (informe === null) return []
     return informe.dias.map((d) => [
-      fechaCorta(d.fecha),
+      diaMesDeFecha(d.fecha),
       String(d.tickets),
       formatearPantalla(d.ventasCentavos),
       formatearPantalla(d.devolucionesCentavos),
@@ -346,7 +343,7 @@
         <Tarjeta rotulo={rotuloVendido} valor={informe ? formatearPantalla(informe.ventasCentavos) : '—'} testidValor="informe-vendido">
           {@render delta(deltaVentas, 'informe-comparacion')}
         </Tarjeta>
-        <Tarjeta rotulo="Ventas" valor={informe ? informe.tickets.toLocaleString('es-AR') : '—'} testidValor="informe-tickets" />
+        <Tarjeta rotulo="Ventas" valor={informe ? miles(informe.tickets) : '—'} testidValor="informe-tickets" />
         <Tarjeta rotulo="Ticket promedio" valor={ticketPromedio} testidValor="informe-promedio">
           {@render delta(deltaTicket, 'informe-comparacion-ticket')}
         </Tarjeta>
@@ -476,7 +473,7 @@
       {#if sinFilas}
         <p class="px-4 py-6 text-center text-tinta-suave">No hubo ventas en ese período.</p>
       {:else if !informe && !error}
-        <p class="px-4 py-6 text-center text-tinta-suave">Cargando informe…</p>
+        <Cargando texto="Cargando informe…" class="px-4 py-6 text-center" />
       {/if}
     </div>
     {#snippet pie()}

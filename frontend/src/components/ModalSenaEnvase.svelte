@@ -22,10 +22,10 @@
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import FilaBotones from './base/FilaBotones.svelte'
-  import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
 
   import type { ModoModalSenaEnvase } from '../lib/modalesDinero'
+  import ErrorCampo from './base/ErrorCampo.svelte'
   type Accion = 'AGREGAR' | 'DEVOLVER'
   type Tipo = 'SENA' | 'ENVASE'
 
@@ -254,7 +254,7 @@
     <Campo id="sena-motivo" rotulo="Motivo" maxlength={500} value={motivo} oninput={(ev) => editarTexto('motivo', ev)} bind:elemento={campoMotivo} />
   {/if}
   {#if errorVisible}
-    <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorVisible}</p>
+    <ErrorCampo como="p">{errorVisible}</ErrorCampo>
   {/if}
   <p class="m-0 text-detalle text-tinta-suave tabular-nums">
     {#if esDevolucion}

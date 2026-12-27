@@ -15,7 +15,7 @@
     type EstadoBoleta,
   } from '../../lib/boleta'
   import { motivoPrincipal, textoDescartadas, textoMotivo } from '../../lib/boletaVista'
-  import { costoUnitarioDePack, formatearCantidadEntera, formatearPantalla } from '../../lib/dinero'
+  import { costoUnitarioDePack, formatearCantidadEntera, formatearPantalla, formatearRestado } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
   import Aviso from '../base/Aviso.svelte'
@@ -204,7 +204,7 @@
         </span>
         <span role="gridcell" data-testid="boleta-cantidad">{descuento === undefined ? cantidadDe(i) : '—'}</span>
         <span role="gridcell" class="whitespace-nowrap text-right" data-testid="boleta-costo">
-          {descuento !== undefined ? `−${formatearPantalla(descuento)}` : l.propuesta === null ? costoLeido(l.leida) : formatearPantalla(l.propuesta.costoUnitarioCentavos)}
+          {descuento !== undefined ? formatearRestado(descuento) : l.propuesta === null ? costoLeido(l.leida) : formatearPantalla(l.propuesta.costoUnitarioCentavos)}
         </span>
         <span role="gridcell" class="flex min-w-0 items-center justify-between gap-1.5 max-[1279px]:flex-col max-[1279px]:items-start max-[1279px]:justify-center max-[1279px]:gap-0">
           {#if lectura === null}

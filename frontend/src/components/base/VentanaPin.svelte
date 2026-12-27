@@ -18,6 +18,7 @@
   import CampoPin from './CampoPin.svelte'
   import Icono from './Icono.svelte'
   import Ventana from './Ventana.svelte'
+  import ErrorCampo from './ErrorCampo.svelte'
 
   interface Props {
     pedido: PedidoPin
@@ -193,9 +194,9 @@
       <span class="min-w-0 flex-1 text-control font-bold">{error ?? 'Demasiados intentos.'}</span>
     </div>
   {:else if error}
-    <p id="ventana-pin-error" class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert">
-      <Icono nombre="atencion" tamano={14} />{error}
-    </p>
+    <ErrorCampo como="p" detalle icono={14} id="ventana-pin-error">
+      {error}
+    </ErrorCampo>
   {:else if aviso}
     <p class="m-0 text-detalle text-tinta-suave" role="status" data-testid="ventana-pin-aviso">{aviso}</p>
   {/if}

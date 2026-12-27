@@ -4,7 +4,8 @@
   import { periodoElegido, periodoElegidoMes, rangoDe, rangoMes, restarDias } from '../../lib/periodo'
   import { hoyLocal } from '../../lib/fecha'
   import ListaElegir from '../base/ListaElegir.svelte'
-  import Icono from '../base/Icono.svelte'
+  import { diaMesDeFecha } from '../../lib/fechaAR'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
     id: string
@@ -45,7 +46,7 @@
   // Desde / Hasta van en un panel bajo la lista, para no correr el encabezado; se cierra al salir o con Esc.
   let abierto = $state(false)
   const elegido = $derived<Opcion>(manual ? 'otro' : opcionDe(desde, hasta))
-  const corta = (f: string): string => (f.length === 10 ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : '—')
+  const corta = (f: string): string => (f.length === 10 ? diaMesDeFecha(f) : '—')
   const opciones = $derived([...OPCIONES, { id: 'otro' as Opcion, nombre: elegido === 'otro' ? `Del ${corta(desde)} al ${corta(hasta)}` : 'Otro rango' }])
 
   function elegir(o: Opcion): void {
@@ -95,10 +96,10 @@
         </label>
       {/each}
       {#if error}
-        <span role="alert" data-testid="{id}-error" class="flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{error}</span>
+        <ErrorCampo data-testid="{id}-error">{error}</ErrorCampo>
       {/if}
     </div>
   {:else if error}
-    <span role="alert" data-testid="{id}-error" class="flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{error}</span>
+    <ErrorCampo data-testid="{id}-error">{error}</ErrorCampo>
   {/if}
 </div>

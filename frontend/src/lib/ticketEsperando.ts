@@ -2,12 +2,11 @@
 // quien pagó.
 import type { TicketEsperando } from './cobrosRecibidos'
 import { formatearPantalla } from './dinero'
-
-const HORA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+import { horaAR } from './fechaAR'
 
 export function horaTicket(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '—' : HORA.format(d)
+  return Number.isNaN(d.getTime()) ? '—' : horaAR(d)
 }
 
 /** Dónde está el ticket hoy (la lista lo trae; el aviso solo dice si está en espera). */

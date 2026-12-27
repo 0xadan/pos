@@ -3,7 +3,7 @@
   // Resumen. Nada se guarda hasta «Importar». El archivo queda en memoria y se vuelve a subir en cada paso. Solo el Dueño.
   // Los pasos 1, 2 y 4 ocupan la pantalla (con su encabezado); el inicio y «Revisar» van junto a la balanza.
   import { ErrorApi, mensajeError } from '../../../lib/api'
-  import { formatearPantalla } from '../../../lib/dinero'
+  import { formatearPantalla, miles } from '../../../lib/dinero'
   import { guardarArchivo } from '../../../lib/descarga'
   import { hrefGestion } from '../../../lib/gestion'
   import {
@@ -43,7 +43,6 @@
 
   const cliente = crearClienteImportador(api)
   const TOPE_FILAS = 100
-  const num = (n: number): string => n.toLocaleString('es-AR')
 
   let paso = $state<0 | 1 | 2 | 3 | 4>(0)
   let archivo = $state.raw<File | null>(null)
@@ -217,7 +216,7 @@
   <div class="flex shrink-0 flex-col items-center gap-1 rounded-bloque border-2 border-dashed border-borde-control px-4 py-8 text-center">
     {#if archivo && analisis}
       <b class="text-texto break-all">{archivo.name}</b>
-      <span class="text-detalle text-tinta-suave">{num(analisis.filas_total)} renglones · {num(Math.max(1, Math.round(archivo.size / 1024)))} KB</span>
+      <span class="text-detalle text-tinta-suave">{miles(analisis.filas_total)} renglones · {miles(Math.max(1, Math.round(archivo.size / 1024)))} KB</span>
     {:else}
       <b class="text-texto">Exportá los productos de StarPOS como CSV</b>
       <span class="text-detalle text-tinta-suave">Elegí ese archivo. No se guarda nada hasta que toques «Importar».</span>
@@ -274,15 +273,15 @@
         <p class="m-0 text-detalle text-tinta-suave">No pisa los productos que ya existen.</p>
       {:else if vista !== null && archivo !== null}
         <dl class="m-0 shrink-0 overflow-hidden rounded-control border border-linea text-control">
-          <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-3"><dt>Archivo</dt><dd class="m-0 min-w-0 truncate font-bold">{archivo.name} · {num(vista.totales.leidos)} filas</dd></div>
-          <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Productos nuevos</dt><dd class="m-0 font-bold">{num(vista.totales.nuevos)}</dd></div>
-          <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Ya existen: {saltear ? 'se saltean' : 'se actualizan'}</dt><dd class="m-0 font-bold">{num(vista.totales.existentes)}</dd></div>
+          <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-3"><dt>Archivo</dt><dd class="m-0 min-w-0 truncate font-bold">{archivo.name} · {miles(vista.totales.leidos)} filas</dd></div>
+          <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Productos nuevos</dt><dd class="m-0 font-bold">{miles(vista.totales.nuevos)}</dd></div>
+          <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Ya existen: {saltear ? 'se saltean' : 'se actualizan'}</dt><dd class="m-0 font-bold">{miles(vista.totales.existentes)}</dd></div>
           {#if vista.totales.descartados > 0}
-            <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>No se traen (genérico o dados de baja)</dt><dd class="m-0 font-bold">{num(vista.totales.descartados)}</dd></div>
+            <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>No se traen (genérico o dados de baja)</dt><dd class="m-0 font-bold">{miles(vista.totales.descartados)}</dd></div>
           {/if}
-          <div class="flex h-7.5 items-center justify-between px-3 {revisarVista.length > 0 ? 'border-b border-linea-renglon' : ''}"><dt>Con problemas: no entran{vista.totales.con_error > 0 ? '. Van primero en la lista' : ''}</dt><dd class="m-0 font-bold {vista.totales.con_error > 0 ? 'text-atencion' : ''}">{num(vista.totales.con_error)}</dd></div>
+          <div class="flex h-7.5 items-center justify-between px-3 {revisarVista.length > 0 ? 'border-b border-linea-renglon' : ''}"><dt>Con problemas: no entran{vista.totales.con_error > 0 ? '. Van primero en la lista' : ''}</dt><dd class="m-0 font-bold {vista.totales.con_error > 0 ? 'text-atencion' : ''}">{miles(vista.totales.con_error)}</dd></div>
           {#if revisarVista.length > 0}
-            <div class="flex h-7.5 items-center justify-between px-3"><dt>Para revisar: van {vista.totales.con_error > 0 ? 'después de esos' : 'primero en la lista'}</dt><dd class="m-0 font-bold text-atencion" data-testid="importar-cuenta-revisar">{num(revisarVista.length)}</dd></div>
+            <div class="flex h-7.5 items-center justify-between px-3"><dt>Para revisar: van {vista.totales.con_error > 0 ? 'después de esos' : 'primero en la lista'}</dt><dd class="m-0 font-bold text-atencion" data-testid="importar-cuenta-revisar">{miles(revisarVista.length)}</dd></div>
           {/if}
         </dl>
         <div class="min-h-32 flex-1 overflow-auto rounded-control border border-linea">
@@ -316,14 +315,14 @@
             </tbody>
           </table>
         </div>
-        {#if vista.detalle.length > TOPE_FILAS}<p class="m-0 text-detalle text-tinta-suave">Se ven los primeros {TOPE_FILAS} de {num(vista.detalle.length)} renglones.</p>{/if}
+        {#if vista.detalle.length > TOPE_FILAS}<p class="m-0 text-detalle text-tinta-suave">Se ven los primeros {TOPE_FILAS} de {miles(vista.detalle.length)} renglones.</p>{/if}
         {#if errorIA}<Aviso tipo="atencion" texto={errorIA} rol="alert" />{/if}
         {#if faltaPin && conIA}<PinSugerencias alEntrar={() => vista && void sugerir(vista)} alFallar={(e) => (error = mensajeError(e))} />{/if}
         <div class="flex shrink-0 flex-wrap items-center gap-2">
           <span class="flex-1"></span>
           <Boton tamano="codigo" disabled={ocupado} onclick={() => (paso = 2)}>Volver</Boton>
           <Boton variante="principal" tamano="codigo" icono="listo" disabled={ocupado || aTraer === 0} data-testid="importar-confirmar" onclick={() => void importar()}>
-            {ocupado ? 'Importando…' : `Importar ${num(aTraer)} ${aTraer === 1 ? 'producto' : 'productos'}`}
+            {ocupado ? 'Importando…' : `Importar ${miles(aTraer)} ${aTraer === 1 ? 'producto' : 'productos'}`}
           </Boton>
         </div>
       {/if}
@@ -416,16 +415,16 @@
   <div class="flex min-h-0 flex-1 gap-3">
     <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <div class="flex shrink-0 flex-wrap gap-3">
-        <TarjetaNumero rotulo="Productos traídos" valor={num(resultado.totales.nuevos + (saltear ? 0 : resultado.totales.existentes))} tamano="precio" class="flex-1" testid="importar-traidos" />
-        <TarjetaNumero rotulo={saltear ? 'Ya estaban: se saltearon' : 'Ya estaban: se actualizaron'} valor={num(resultado.totales.existentes)} tamano="precio" class="flex-1">
+        <TarjetaNumero rotulo="Productos traídos" valor={miles(resultado.totales.nuevos + (saltear ? 0 : resultado.totales.existentes))} tamano="precio" class="flex-1" testid="importar-traidos" />
+        <TarjetaNumero rotulo={saltear ? 'Ya estaban: se saltearon' : 'Ya estaban: se actualizaron'} valor={miles(resultado.totales.existentes)} tamano="precio" class="flex-1">
           <span class="text-azul"><Icono nombre="info" tamano={14} /></span>
         </TarjetaNumero>
-        <TarjetaNumero rotulo="Con problemas: no entraron" valor={num(resultado.totales.con_error)} tamano="precio" class="flex-1">
+        <TarjetaNumero rotulo="Con problemas: no entraron" valor={miles(resultado.totales.con_error)} tamano="precio" class="flex-1">
           {#if resultado.totales.con_error > 0}<span class="text-error" data-testid="importar-con-problemas-icono"><Icono nombre="atencion" tamano={14} /></span>{/if}
         </TarjetaNumero>
       </div>
       {#if noEntraron.length > 0}
-        <Panel titulo="No entraron · {num(noEntraron.length)}" class="min-h-0 flex-1" claseCuerpo="overflow-y-auto p-3" testid="importar-no-entraron">
+        <Panel titulo="No entraron · {miles(noEntraron.length)}" class="min-h-0 flex-1" claseCuerpo="overflow-y-auto p-3" testid="importar-no-entraron">
           {#snippet acciones()}
             <Boton tamano="chico" disabled={ocupado} onclick={() => void descargar(noEntraron, 'no-entraron.csv')}>Descargar la lista</Boton>
           {/snippet}
@@ -453,7 +452,7 @@
         </Panel>
       {/if}
       {#if revisarResultado.length > 0}
-        <Panel titulo="Para revisar · {num(revisarResultado.length)}" class="min-h-0 flex-1" claseCuerpo="overflow-y-auto p-3" testid="importar-para-revisar">
+        <Panel titulo="Para revisar · {miles(revisarResultado.length)}" class="min-h-0 flex-1" claseCuerpo="overflow-y-auto p-3" testid="importar-para-revisar">
           {#snippet acciones()}
             <Boton tamano="chico" disabled={ocupado} onclick={() => void descargar(revisarResultado, 'para-revisar.csv')}>Descargar la lista</Boton>
           {/snippet}
@@ -484,7 +483,7 @@
           {#if revisarResultado.length > TOPE_FILAS}<p class="m-0 mt-2.5 text-detalle text-tinta-suave">Se ven los primeros {TOPE_FILAS}; la lista descargada los trae todos.</p>{/if}
         </Panel>
       {/if}
-      <Panel titulo="Códigos que cambiaron · {num(cambiados.length)}" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+      <Panel titulo="Códigos que cambiaron · {miles(cambiados.length)}" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
         {#snippet acciones()}
           {#if cambiados.length > 0}
             <Boton tamano="chico" disabled={ocupado} onclick={() => void descargar(cambiados, 'codigos-que-cambiaron.csv')}>Descargar la lista</Boton>
@@ -516,7 +515,7 @@
               </tbody>
             </table>
           </div>
-          <p class="m-0 text-detalle text-tinta-suave">{num(cambiados.length)} códigos con letras o que chocaban. Los renumerados conservan nombre y precio; conviene imprimirles etiqueta.</p>
+          <p class="m-0 text-detalle text-tinta-suave">{miles(cambiados.length)} códigos con letras o que chocaban. Los renumerados conservan nombre y precio; conviene imprimirles etiqueta.</p>
         {/if}
       </Panel>
     </div>

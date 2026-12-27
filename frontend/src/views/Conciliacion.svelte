@@ -44,6 +44,7 @@
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
+  import Cargando from '../components/base/Cargando.svelte'
 
   const AVISO_LECTOR = 'En esta pantalla no se puede escanear.'
   const TEXTO_ERROR_CARGA = 'No se pudo cargar la conciliación.'
@@ -197,7 +198,7 @@
   {#snippet pestanas()}<PestanasCobros elegida="conciliacion" />{/snippet}
   {#snippet acciones()}
     {#if cargando}
-      <span class="text-control text-tinta-suave" role="status" data-testid="conciliacion-cargando">Cargando…</span>
+      <Cargando como="span" class="text-control" role="status" data-testid="conciliacion-cargando" />
     {/if}
     {#if todos}
       <ListaElegir etiqueta="Quién factura" data-testid="conciliacion-cuits" class="w-40 max-[1279px]:w-32" value={cuitElegido ?? ''} opciones={opcionesCuit} onchange={elegirCuit} />

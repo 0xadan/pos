@@ -8,6 +8,7 @@
   import Aviso from '../base/Aviso.svelte'
   import BandaEspera from '../cobro/BandaEspera.svelte'
   import EstadoEspera from '../cobro/EstadoEspera.svelte'
+  import { horaAR } from '../../lib/fechaAR'
 
   interface Props {
     espera: EsperaCC
@@ -21,7 +22,6 @@
   }
   const { espera, elegida, destino, enviando, onElegir, onRevisar, onAMano }: Props = $props()
 
-  const hora = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   const monto = $derived(formatearPantalla(espera.montoCentavos))
   const n = $derived(espera.candidatas.length)
   const visual = $derived.by((): VisualEspera => {
@@ -65,7 +65,7 @@
 </div>
 
 {#snippet hasta()}
-  <span>Buscamos hasta las {hora.format(new Date(espera.venceEn))}</span>
+  <span>Buscamos hasta las {horaAR(new Date(espera.venceEn))}</span>
 {/snippet}
 
 {#snippet candidatas()}
@@ -87,7 +87,7 @@
       >
         <span aria-hidden="true" class="size-4 shrink-0 rounded-full {si ? 'border-[0.3125rem] border-azul' : 'border-[1.5px] border-borde-control'}"></span>
         <b class="w-27.5 shrink-0 text-panel tabular-nums">{formatearPantalla(c.montoCentavos)}</b>
-        <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums">{hora.format(new Date(c.creado))} · operación {c.id}</span>
+        <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums">{horaAR(new Date(c.creado))} · operación {c.id}</span>
       </button>
     {/each}
   </div>

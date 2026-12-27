@@ -14,6 +14,7 @@
   import TarjetaModeloGrande from './TarjetaModeloGrande.svelte'
   import ProbarModeloEtiqueta from '../productos/ProbarModeloEtiqueta.svelte'
   import VistaEtiquetaModelo from '../productos/VistaEtiquetaModelo.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     modelosApi: ClienteModelosEtiqueta
@@ -136,7 +137,7 @@
     <Aviso tipo={aviso.tono === 'ok' ? 'listo' : 'atencion'} titulo={aviso.titulo} texto={aviso.resto} testid="aviso-modelos" onCerrar={() => (aviso = null)} />
   {/if}
   {#if cargando && modelos.length === 0}
-    <p class="m-0 text-tinta-suave" data-testid="modelos-cargando">Cargando los modelos…</p>
+    <Cargando texto="Cargando los modelos…" data-testid="modelos-cargando" />
   {:else if error}
     <div data-testid="modelos-error">
       <Aviso tipo="error" rol="alert" titulo="No se pudieron cargar los modelos." accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />

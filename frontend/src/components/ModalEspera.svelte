@@ -12,10 +12,10 @@
   import { descarteEspera } from '../stores/descarteEspera.svelte'
   import Boton from './base/Boton.svelte'
   import Circulos from './base/Circulos.svelte'
-  import Icono from './base/Icono.svelte'
   import Tecla from './base/Tecla.svelte'
   import Ventana from './base/Ventana.svelte'
   import ErrorCarga from './caja/ErrorCarga.svelte'
+  import ErrorCampo from './base/ErrorCampo.svelte'
 
   let {
     tickets,
@@ -148,7 +148,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div bind:this={cuerpo} class="sin-aro outline-none flex min-h-0 flex-col gap-3" tabindex="-1" data-foco-inicial onmousedown={retenerFoco}>
     {#if error && !fallaCarga}
-      <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{error}</p>
+      <ErrorCampo como="p">{error}</ErrorCampo>
     {/if}
     {#if actual !== null || tickets.length > 0}
       <div bind:this={lista} class="max-h-90 overflow-y-auto rounded-control border border-linea" role="listbox" aria-label="Tickets pausados">
@@ -255,7 +255,7 @@
     </p>
     <Circulos opciones={MOTIVOS_CANCELAR} elegido={descarteEspera.motivo} onElegir={descarteEspera.elegir} rotulo="¿Por qué?" testid="motivo-descartar" />
     {#if descarteEspera.error}
-      <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{descarteEspera.error}</p>
+      <ErrorCampo como="p">{descarteEspera.error}</ErrorCampo>
     {/if}
     {#snippet pie()}
       <Boton sinFoco disabled={descarteEspera.enviando} onclick={descarteEspera.cancelar}>Volver</Boton>

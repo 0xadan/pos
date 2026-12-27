@@ -11,10 +11,10 @@
   import Campo from '../base/Campo.svelte'
   import Casilla from '../base/Casilla.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
-  import Icono from '../base/Icono.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Llave from '../base/Llave.svelte'
   import Panel from '../base/Panel.svelte'
+  import ErrorBajoCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
     sinonimosApi: ClienteSinonimos
@@ -134,7 +134,7 @@
       <Boton variante="principal" tamano="encabezado" icono="mas" type="submit" disabled={trabajando} data-testid="sinonimo-agregar">Agregar</Boton>
     </form>
     {#if error}
-      <p id="sinonimo-error" class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert" data-testid="sinonimo-error" data-campo={error.campo ?? ''}><Icono nombre="atencion" tamano={13} />{error.mensaje}</p>
+      <ErrorBajoCampo como="p" detalle id="sinonimo-error" data-testid="sinonimo-error" data-campo={error.campo ?? ''}>{error.mensaje}</ErrorBajoCampo>
     {/if}
 
     {#if lista !== null && lista.length === 0}

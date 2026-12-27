@@ -10,7 +10,7 @@
   import { ErrorApi, MENSAJE_GENERICO, mensajeError } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import type { FacturaNC } from '../../lib/comprobantesApi'
-  import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
+  import { centavosAEntrada, formatearPantalla, parsearCentavos, formatearRestado } from '../../lib/dinero'
   import { avisoNcPago } from '../../lib/facturaDeNuevo'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { borrarNcPendiente, claveDelEnvio, guardarNcPendiente, leerNcPendiente, pendienteTras, repiteElPendiente, restaurarNcPendiente, type NcPendiente } from '../../lib/ncPendiente'
@@ -28,6 +28,7 @@
   import FilaBotones from '../base/FilaBotones.svelte'
   import Icono from '../base/Icono.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   let {
     ventaId,
@@ -253,7 +254,7 @@
   {:else if factura}
     <dl class="m-0 rounded-control border border-linea text-control tabular-nums">
       <div class="flex justify-between border-b border-linea-renglon px-3 py-1.5"><dt>Factura</dt><dd class="m-0 font-bold">{formatearPantalla(factura.montoCentavos)}</dd></div>
-      <div class="flex justify-between border-b border-linea-renglon px-3 py-1.5"><dt>Ya devuelto con nota de crédito</dt><dd class="m-0 font-bold">{factura.ncConCaeCentavos > 0 ? `−${formatearPantalla(factura.ncConCaeCentavos)}` : formatearPantalla(0)}</dd></div>
+      <div class="flex justify-between border-b border-linea-renglon px-3 py-1.5"><dt>Ya devuelto con nota de crédito</dt><dd class="m-0 font-bold">{factura.ncConCaeCentavos > 0 ? formatearRestado(factura.ncConCaeCentavos) : formatearPantalla(0)}</dd></div>
       <div class="flex justify-between px-3 py-1.5 font-bold"><dt>Como mucho se puede hacer por</dt><dd class="m-0 font-extrabold">{formatearPantalla(queda)}</dd></div>
     </dl>
   {/if}
@@ -301,7 +302,7 @@
   </div>
   {/if}
   {#if error}
-    <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{error}</p>
+    <ErrorCampo como="p">{error}</ErrorCampo>
   {/if}
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onVolver}>Volver</Boton>

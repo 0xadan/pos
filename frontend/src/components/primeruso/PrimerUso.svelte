@@ -28,6 +28,7 @@
   import { teclado } from '../../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../../teclado/lector'
   import { instalarLector } from '../../teclado/lectorDom'
+  import { miles } from '../../lib/dinero'
 
   const cliente = crearClienteConfiguracion(api)
   const primerUso = crearClientePrimerUso(api)
@@ -327,7 +328,7 @@
           </div>
         </div>
         {#if starpos}
-          <Aviso tipo="listo" titulo="Se trajeron {starpos.importados.toLocaleString('es-AR')} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (no entraron o tienen un aviso).${memoria.ultima ? '' : ' Para verlos, elegí de nuevo el archivo: van primero en la lista.'}` : undefined} testid="primer-starpos-resultado"
+          <Aviso tipo="listo" titulo="Se trajeron {miles(starpos.importados)} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (no entraron o tienen un aviso).${memoria.ultima ? '' : ' Para verlos, elegí de nuevo el archivo: van primero en la lista.'}` : undefined} testid="primer-starpos-resultado"
             accion={starpos.paraRevisar > 0 && memoria.ultima ? { texto: `Revisar los ${starpos.paraRevisar}`, onclick: revisarStarPOS } : undefined} />
         {/if}
         {#if lista}

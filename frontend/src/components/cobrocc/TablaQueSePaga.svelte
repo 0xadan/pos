@@ -4,7 +4,7 @@
   // favor»). Con un solo cargo la tabla ya lo dice todo (propuesta 0160-8). Sin la previa, «—».
   import type { PreviaCobroCC } from '../../lib/clientesApi'
   import { diaMes } from '../../lib/clientesVista'
-  import { formatearPantalla } from '../../lib/dinero'
+  import { formatearPantalla, formatearRestado } from '../../lib/dinero'
   import { numeroVentaCorto } from '../../lib/ventasLista'
 
   interface Props {
@@ -60,7 +60,7 @@
       </div>
       <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
         <dt class="flex-1">Paga</dt>
-        <dd class="m-0 font-bold">{paga === null ? '—' : `−${formatearPantalla(paga)}`}</dd>
+        <dd class="m-0 font-bold">{paga === null ? '—' : formatearRestado(paga)}</dd>
       </div>
       <div class="flex min-h-8 items-center gap-2 px-2.5 font-bold">
         <dt class="flex-1">{aFavor > 0 ? 'Queda a favor' : 'Va a deber'}</dt>

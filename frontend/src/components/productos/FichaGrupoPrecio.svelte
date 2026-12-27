@@ -28,6 +28,7 @@
   import Ventana from '../base/Ventana.svelte'
   import ModalConfirmarGrupo from './ModalConfirmarGrupo.svelte'
   import ModalPrecioDistinto from './ModalPrecioDistinto.svelte'
+  import { fechaDM, sinTirar } from '../../lib/fechaAR'
 
   interface Props {
     grupoId: number
@@ -410,7 +411,7 @@
       {#if costoNuevo !== null && !vacio}
         <Aviso
           tipo="atencion"
-          titulo="Cambió el costo: {formatearPantalla(costoNuevo.costoNuevoCentavos)} en la compra del {new Date(costoNuevo.fechaCompra).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })} (antes {formatearPantalla(costoNuevo.costoAnteriorCentavos)})."
+          titulo="Cambió el costo: {formatearPantalla(costoNuevo.costoNuevoCentavos)} en la compra del {sinTirar(fechaDM)(new Date(costoNuevo.fechaCompra))} (antes {formatearPantalla(costoNuevo.costoAnteriorCentavos)})."
           texto="Precio sugerido: {formatearPantalla(costoNuevo.precioSugeridoCentavos)}. El precio no se cambia solo."
           accion={{ texto: 'Cambiar el precio del grupo', onclick: cambiarAlSugerido }}
           testid="aviso-costo-nuevo"

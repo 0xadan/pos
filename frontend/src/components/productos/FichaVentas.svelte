@@ -6,6 +6,7 @@
   import { crearClienteFichaProducto, type VentasYOferta } from '../../lib/fichaProductoApi'
   import { diaMes, textoCantidadVendida } from '../../lib/fichaProductoVista'
   import { api } from '../../stores/sesion.svelte'
+  import { fechaEnAR } from '../../lib/fechaAR'
 
   interface Props {
     productoId: number
@@ -39,7 +40,7 @@
   /** `hasta` llega en UTC: el día es el de Buenos Aires. */
   function dia(iso: string): string {
     const f = new Date(iso)
-    return diaMes(Number.isNaN(f.getTime()) || iso.length === 10 ? iso : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(f))
+    return diaMes(Number.isNaN(f.getTime()) || iso.length === 10 ? iso : fechaEnAR(f))
   }
 
   const filas = $derived([

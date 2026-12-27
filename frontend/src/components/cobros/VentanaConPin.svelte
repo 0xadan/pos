@@ -11,10 +11,10 @@
   import { pinDirecto, pinListo, type ErrorPinInicial } from '../../lib/ventanaPin'
   import { operador } from '../../stores/operador.svelte'
   import Boton from '../base/Boton.svelte'
-  import Icono from '../base/Icono.svelte'
   import type { NombreIcono } from '../base/iconos'
   import PinEnVentana from '../base/PinEnVentana.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
     titulo: string
@@ -132,7 +132,7 @@
       readonly={enviando || bloqueado}
     />
   {:else if error}
-    <p id="cobros-pin-error" class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{error}</p>
+    <ErrorCampo como="p" detalle icono={14} id="cobros-pin-error">{error}</ErrorCampo>
   {/if}
   {@render despues?.()}
 

@@ -9,6 +9,7 @@
   import Boton from '../base/Boton.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import { miles } from '../../lib/dinero'
 
   interface Props {
     productos: Producto[]
@@ -58,7 +59,7 @@
   {#snippet pie()}
     <Boton tamano="codigo" disabled={guardando} onclick={onCerrar}>Cancelar</Boton>
     <Boton variante="principal" tamano="codigo" icono="listo" disabled={guardando || elegida === ''} onclick={() => void guardar()}
-      >{guardando ? 'Guardando…' : `Cambiar ${n.toLocaleString('es-AR')} ${n === 1 ? 'producto' : 'productos'}`}</Boton
+      >{guardando ? 'Guardando…' : `Cambiar ${miles(n)} ${n === 1 ? 'producto' : 'productos'}`}</Boton
     >
   {/snippet}
 </Ventana>

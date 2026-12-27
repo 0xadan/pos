@@ -1,6 +1,6 @@
 <script module lang="ts">
-  const fecha = (iso: string): string =>
-    new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }).replace(',', ' ·')
+  const completa = sinTirar(fechaDMHoraComa)
+  const fecha = (iso: string): string => completa(new Date(iso)).replace(',', ' ·')
 
   /** U-049: el archivo puede haberse escrito vacío sin que nadie exportara nada. */
   export function textoUltimaExportacion(e: { actualizada: string | null; productos: number }): string {
@@ -22,6 +22,7 @@
   import Panel from '../base/Panel.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { hrefGestion } from '../../lib/gestion'
+  import { fechaDMHoraComa, sinTirar } from '../../lib/fechaAR'
 
   let { productosApi, enVuelo = $bindable(false), class: clase = '' }: { productosApi: ClienteProductos; enVuelo?: boolean; class?: string } = $props()
 

@@ -5,6 +5,7 @@
 // hay una foto sugerida y adónde va el foco. Plan T-PC1-20, tanda C; T-DIS-22.
 import { ErrorApi, type Api } from './api'
 import { validadores } from './respuesta'
+import { miles } from './dinero'
 
 const { invalido, texto } = validadores()
 
@@ -147,7 +148,7 @@ export function contenidoDeCantidad(cantidad: string): { contenido: string; unid
     n = Number(entero.replaceAll('.', ''))
   }
   if (n <= 0 || n > 999_999) return null
-  return { contenido: String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'), unidadContenido: u === 'g' || u === 'gr' || u === 'grs' || u === 'kg' ? 'G' : 'ML' }
+  return { contenido: miles(n), unidadContenido: u === 'g' || u === 'gr' || u === 'grs' || u === 'kg' ? 'G' : 'ML' }
 }
 
 export function rellenarDesdeEAN(campos: CamposAltaEAN, r: ResultadoEAN): RellenoEAN {

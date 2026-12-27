@@ -18,6 +18,8 @@
   import CampoPin from '../base/CampoPin.svelte'
   import Icono from '../base/Icono.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   let { onCerrar }: { onCerrar: () => void } = $props()
 
@@ -166,7 +168,7 @@
     {#if errorLista}
       <Aviso tipo="error" titulo={errorLista} rol="alert" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
     {:else if usuarios === null}
-      <p class="m-0 py-4 text-center text-control text-tinta-suave">Cargando…</p>
+      <Cargando class="py-4 text-center text-control" />
     {:else}
       <div role="listbox" aria-label="Usuarios" class="max-h-60 min-h-11 overflow-y-auto rounded-control border border-linea">
         {#each usuarios as u (u.id)}
@@ -208,9 +210,9 @@
           />
         </div>
         {#if errorVisible}
-          <p id="operador-pin-error" class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert">
-            <Icono nombre="atencion" tamano={14} />{errorVisible}
-          </p>
+          <ErrorCampo como="p" detalle icono={14} id="operador-pin-error">
+            {errorVisible}
+          </ErrorCampo>
         {/if}
       {/if}
     {/if}

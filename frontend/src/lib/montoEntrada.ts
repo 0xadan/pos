@@ -4,6 +4,7 @@
 // final, que existe solo mientras se escribe). Reglas: los puntos son siempre separadores de miles; la
 // coma es el decimal (con 2 como máximo); lo demás se descarta.
 
+import { miles } from './dinero'
 /** Dígitos de pesos que entran (el tope de un importe es $100.000.000). */
 export const MAX_DIGITOS_PESOS = 9
 
@@ -29,18 +30,13 @@ export function entradaDesdeTexto(texto: string): string {
   return hayComa ? `${pesos},${decimales}` : pesos
 }
 
-/** Agrupa de a tres con punto: "1234567" → "1.234.567". */
-function agrupar(digitos: string): string {
-  return digitos.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-}
-
 /** Entrada canónica → texto visible: "20000" → "$20.000"; "1250," → "$1.250,"; '' → ''. */
 export function formatearEntrada(entrada: string): string {
   const canonica = entradaDesdeTexto(entrada)
   if (canonica === '') return ''
   const i = canonica.indexOf(',')
-  if (i === -1) return `$${agrupar(canonica)}`
-  return `$${agrupar(canonica.slice(0, i))}${canonica.slice(i)}`
+  if (i === -1) return `$${miles(canonica)}`
+  return `$${miles(canonica.slice(0, i))}${canonica.slice(i)}`
 }
 
 /** La entrada sin la coma que quedó al final (la que entiende `parsearCentavos`). */

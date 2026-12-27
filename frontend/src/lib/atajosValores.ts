@@ -1,7 +1,7 @@
 // Atajos de valores y entrada de gramos de los modales de la venta en curso (T-DIS-04, carril A; lienzo
 // Pesable y Genérico). Puro, sin DOM y sin float: importes en centavos enteros y pesos en gramos enteros.
 // Los valores son constantes del frontend (relevamiento §1.6 y §2.5): no necesitan API.
-import { centavosAEntrada, formatearKg, MAX_GRAMOS_PESABLE } from './dinero'
+import { centavosAEntrada, formatearKg, MAX_GRAMOS_PESABLE, miles } from './dinero'
 
 export interface AtajoPeso {
   rotulo: string
@@ -69,7 +69,7 @@ export function avisoGramos(entrada: string): string | null {
 export function formatearGramosEntrada(entrada: string): string {
   if (CON_SEPARADOR.test(entrada)) return entrada
   const e = entradaGramosDesdeTexto(entrada)
-  return e.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return miles(e)
 }
 
 /** Peso de pantalla para el recuadro «Por importe»: menos de 1 kg en gramos («250 g»), si no en kilos («1,250 kg»). */

@@ -13,6 +13,7 @@
   import Estado from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
   import PinSugerencias from './PinSugerencias.svelte'
+  import { miles } from '../../lib/dinero'
 
   interface Props {
     /** Pide el primer lote al abrir. */
@@ -26,7 +27,6 @@
   let { automatico = true, errorInicial = null, alAplicar, alCerrar }: Props = $props()
 
   const cliente = crearClienteImportador(api)
-  const num = (n: number): string => n.toLocaleString('es-AR')
 
   let ocupado = $state(false)
   let pidiendo = $state(false)
@@ -118,7 +118,7 @@
     await con(async () => {
       const elegidas = sugeridos.filter((s) => marcadas[s.producto_id])
       const r = await cliente.aplicar(elegidas)
-      aplicados = `Listo: se guardaron ${num(r.aplicados.length)}.${r.rechazados.length > 0 ? ` No se pudieron ${num(r.rechazados.length)}.` : ''}`
+      aplicados = `Listo: se guardaron ${miles(r.aplicados.length)}.${r.rechazados.length > 0 ? ` No se pudieron ${miles(r.rechazados.length)}.` : ''}`
       sugeridos = sugeridos.filter((s) => !r.aplicados.includes(s.producto_id))
       if (r.aplicados.length > 0) alAplicar?.()
     })
@@ -129,8 +129,8 @@
     const n = sinSugerencia.length
     if (desde !== null && conSugerencia + n === 0) return 'No quedan productos en «General».'
     if (conSugerencia + n === 0) return 'No se guarda nada sin que lo aceptes.'
-    const si = `La IA sugirió rubro, categoría y marca para ${num(conSugerencia)} ${conSugerencia === 1 ? 'producto' : 'productos'}`
-    return n === 0 ? `${si}.` : `${si}; ${num(n)} ${n === 1 ? 'quedó sin sugerencia y va' : 'quedaron sin sugerencia y van'} a «General».`
+    const si = `La IA sugirió rubro, categoría y marca para ${miles(conSugerencia)} ${conSugerencia === 1 ? 'producto' : 'productos'}`
+    return n === 0 ? `${si}.` : `${si}; ${miles(n)} ${n === 1 ? 'quedó sin sugerencia y va' : 'quedaron sin sugerencia y van'} a «General».`
   })
 </script>
 
@@ -144,7 +144,7 @@
   {#if aplicados}<Aviso tipo="listo" texto={aplicados} />{/if}
   {#if unaPorUna && actual && indice < sugeridos.length}
     <dl class="m-0 shrink-0 overflow-hidden rounded-control border border-linea text-control" data-testid="importar-una">
-      <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon bg-fondo px-3"><dt class="min-w-0 truncate font-bold">{actual.nombre}</dt><dd class="m-0 shrink-0 text-detalle text-tinta-suave">{num(indice + 1)} de {num(sugeridos.length)}</dd></div>
+      <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon bg-fondo px-3"><dt class="min-w-0 truncate font-bold">{actual.nombre}</dt><dd class="m-0 shrink-0 text-detalle text-tinta-suave">{miles(indice + 1)} de {miles(sugeridos.length)}</dd></div>
       <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Rubro</dt><dd class="m-0 font-bold">{actual.sugerencia.rubro}</dd></div>
       <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Categoría</dt><dd class="m-0 font-bold">{actual.sugerencia.categoria}</dd></div>
       <div class="flex h-7.5 items-center justify-between px-3"><dt>Marca</dt><dd class="m-0 font-bold">{actual.sugerencia.marca || '—'}</dd></div>

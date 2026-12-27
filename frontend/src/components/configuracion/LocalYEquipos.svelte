@@ -19,6 +19,7 @@
   import GuardarPanel from './GuardarPanel.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
   import Segmentado from './Segmentado.svelte'
+  import { fechaDM, horaAR } from '../../lib/fechaAR'
 
   let { config, guardarVarias, pedirPin }: { config: Configuracion; guardarVarias: GuardarVarias; pedirPin: PedirPin } = $props()
 
@@ -100,8 +101,8 @@
   }
   function cuando(iso: string): string {
     const d = new Date(iso)
-    const hora = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }).format(d)
-    const dia = (x: Date): string => new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }).format(x)
+    const hora = horaAR(d)
+    const dia = fechaDM
     return dia(d) === dia(new Date()) ? `hoy ${hora}` : `el ${dia(d)} ${hora}`
   }
 

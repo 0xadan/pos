@@ -57,6 +57,7 @@
   import PanelArchivo from './PanelArchivo.svelte'
   import RevisionBoleta from './RevisionBoleta.svelte'
   import CompraDeBoleta from './CompraDeBoleta.svelte'
+  import { fechaDM, horaAR } from '../../lib/fechaAR'
 
   interface Props {
     proveedores: FichaProveedor[]
@@ -132,12 +133,10 @@
     }
   }
 
-  const HORA = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' })
-  const DIA = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
   /** «hoy 10:12» o «21/12 10:12». */
   function cuando(instante: string): { dia: string; hora: string } {
     const d = new Date(instante)
-    return { dia: DIA.format(d) === DIA.format(new Date()) ? 'hoy' : DIA.format(d), hora: HORA.format(d) }
+    return { dia: fechaDM(d) === fechaDM(new Date()) ? 'hoy' : fechaDM(d), hora: horaAR(d) }
   }
   const proveedorDe = (id: number): string => proveedores.find((p) => p.id === id)?.nombre ?? ''
 

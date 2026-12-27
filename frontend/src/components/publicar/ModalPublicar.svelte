@@ -29,6 +29,7 @@
   import Ventana from '../base/Ventana.svelte'
   import ModalPIN from '../configuracion/ModalPIN.svelte'
   import BuscarProductoOferta from '../ofertas/BuscarProductoOferta.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     ofertaId: number
@@ -334,7 +335,7 @@
 
     <div class="flex w-72.5 shrink-0 flex-col items-center gap-2">
       {#if estado.carga === 'cargando'}
-        <p role="status" data-testid="publicar-cargando" class="m-0 py-8 text-center text-texto text-tinta-suave">Cargando…</p>
+        <Cargando class="py-8 text-center text-texto" role="status" data-testid="publicar-cargando" />
       {/if}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
       <canvas

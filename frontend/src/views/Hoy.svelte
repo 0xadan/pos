@@ -76,6 +76,7 @@
   import { stockGlobal } from '../stores/stockGlobal.svelte'
   import { api } from '../stores/sesion.svelte'
   import { turno } from '../stores/turno.svelte'
+  import { horaAR } from '../lib/fechaAR'
 
   const hoy = hoyLocal()
   const informes = crearClienteInformes(api)
@@ -387,10 +388,9 @@
     } else void pedirCajon(pin)
   }
 
-  const HORA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
 
   function cargar(): void {
-    actualizado = HORA.format(new Date())
+    actualizado = horaAR(new Date())
     for (const p of Object.values(PEDIDOS)) p()
     sinTurnoAlPedir = false
     errorCajon = null

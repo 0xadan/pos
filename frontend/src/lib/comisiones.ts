@@ -1,12 +1,12 @@
 // Lógica pura de las comisiones por cuenta de cobro (RN-26, RN-21). T-PC5-06 tanda 2.
 // La conversión % ↔ puntos básicos es entera, sobre el texto (nada de float).
 import type { Comision, ComisionInformada, MedioComision } from './comisionesApi'
-import { formatearPantalla, parsearPuntosBasicosNoNegativo } from './dinero'
+import { formatearPantalla, parsearPuntosBasicosNoNegativo, MENOS, porcentajeSinCeros } from './dinero'
 import type { CuentaCobro } from './cuentasApi'
+import { partesAR, type PartesAR } from './fechaAR'
 
 export const ERROR_RANGO = 'La comisión va de 0 % a 100 %.'
 export const ERROR_CUOTAS = 'Las cuotas van de 1 a 99.'
-const MENOS = '− '
 
 export const MEDIOS: ReadonlyArray<{ id: MedioComision; texto: string }> = [
   { id: 'TRANSFERENCIA', texto: 'Transferencia' },
@@ -31,10 +31,7 @@ export function parsearComision(texto: string): ComisionParseada {
 
 /** Porcentaje exacto, sin ceros de más: 99 → «0,99 %», 1500 → «15 %», −150 → «− 1,5 %». */
 export function textoPb(pb: number): string {
-  const abs = Math.abs(pb)
-  const entero = Math.trunc(abs / 100)
-  const dec = String(abs % 100).padStart(2, '0').replace(/0+$/, '')
-  return `${pb < 0 ? MENOS : ''}${entero}${dec === '' ? '' : `,${dec}`} %`
+  return `${pb < 0 ? `${MENOS} ` : ''}${porcentajeSinCeros(Math.abs(pb))} %`
 }
 
 export type CuotasParseadas = { tipo: 'ok'; cuotas: number | null } | { tipo: 'error'; mensaje: string }
@@ -91,15 +88,9 @@ export function campoDeError(mensaje: string): CampoError {
   return CAMPOS[mensaje] ?? 'general'
 }
 
-const ZONA = 'America/Argentina/Buenos_Aires'
-const FORMATO = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-
-function partes(iso: string): Record<string, string> | null {
+function partes(iso: string): PartesAR | null {
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return null
-  const r: Record<string, string> = {}
-  for (const p of FORMATO.formatToParts(d)) r[p.type] = p.value
-  return r
+  return Number.isNaN(d.getTime()) ? null : partesAR(d)
 }
 
 /** «01/12/2026» a partir de AAAA-MM-DD o de un instante ISO (el día en Buenos Aires). */
@@ -107,13 +98,13 @@ export function fechaCorta(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
   if (m) return `${m[3]}/${m[2]}/${m[1]}`
   const p = partes(iso)
-  return p ? `${p.day}/${p.month}/${p.year}` : iso
+  return p ? `${p.dia}/${p.mes}/${p.anio}` : iso
 }
 
 /** «28/11 10:14» en hora de Buenos Aires. */
 export function fechaHoraCorta(iso: string): string {
   const p = partes(iso)
-  return p ? `${p.day}/${p.month} ${p.hour}:${p.minute}` : iso
+  return p ? `${p.dia}/${p.mes} ${p.hora}:${p.minuto}` : iso
 }
 
 /** El bloque de arriba de la lista: qué cobra Mercado Pago, qué hay cargado y de dónde sale (RN-26). La primera frase es la del aviso de «Hoy». */

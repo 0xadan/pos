@@ -10,6 +10,7 @@
   import CampoPin from '../base/CampoPin.svelte'
   import Icono from '../base/Icono.svelte'
   import { tomarCambiarClienteFiado } from './contextoFiado'
+  import { fechaDM } from '../../lib/fechaAR'
 
   interface Props {
     cliente: { nombre: string; saldoCentavos: number; limiteCentavos: number } | null
@@ -33,8 +34,7 @@
 
   const cifras = $derived(cliente === null ? null : cifrasFiado(cliente, montoCentavos ?? 0))
   const cambiarCliente = tomarCambiarClienteFiado()
-  const fecha = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
-  const desde = $derived(debeDesde === null || Number.isNaN(Date.parse(debeDesde)) ? null : fecha.format(new Date(debeDesde)))
+  const desde = $derived(debeDesde === null || Number.isNaN(Date.parse(debeDesde)) ? null : fechaDM(new Date(debeDesde)))
 </script>
 
 <div class="flex flex-col gap-3" data-testid="cobro-fiado">

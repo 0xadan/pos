@@ -9,6 +9,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import { horaAR } from '../../lib/fechaAR'
 
   interface Props {
     turnoId: number
@@ -71,10 +72,9 @@
 
   const cuit = (c: string): string => (c.length === 11 ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c)
   const porcentaje = (pb: number | null): string => (pb === null ? 'Sin tope' : `${Math.floor(pb / 100)} %`)
-  const hora = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
   /** Renglón de la copia (lámina: «Hecha a las 20:14. Subida a Google Drive.»; la hora es la del cierre). */
   function copia(r: ResumenDiario): { tipo: 'listo' | 'atencion' | 'error'; titulo: string; texto: string } {
-    const hecha = `Hecha a las ${hora.format(new Date(r.cierre))}.`
+    const hecha = `Hecha a las ${horaAR(new Date(r.cierre))}.`
     const estado = r.backup.estado
     if (estado === 'SUBIDO') return { tipo: 'listo', titulo: hecha, texto: 'Subida a Google Drive.' }
     if (estado === 'PENDIENTE') return { tipo: 'listo', titulo: hecha, texto: 'Subiendo a Google Drive.' }

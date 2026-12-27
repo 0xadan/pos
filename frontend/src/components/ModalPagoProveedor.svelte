@@ -30,6 +30,7 @@
   import Campo from './base/Campo.svelte'
   import EfectivoCajon from './cierre/EfectivoCajon.svelte'
   import Ventana from './base/Ventana.svelte'
+  import Cargando from './base/Cargando.svelte'
 
   let {
     onHecho,
@@ -459,7 +460,7 @@
     </div>
     <div class="h-55 shrink-0 overflow-y-auto rounded-control border border-linea text-control">
       {#if cargando}
-        <p class="m-0 px-3 py-4 text-center text-tinta-suave" role="status">Cargando proveedores…</p>
+        <Cargando texto="Cargando proveedores…" class="px-3 py-4 text-center" role="status" />
       {:else if errorCarga && proveedores.length === 0}
         <p class="m-0 px-3 py-4 text-center text-tinta-suave">No se pudieron cargar los proveedores.</p>
       {:else if proveedores.length === 0}

@@ -50,9 +50,46 @@ function dividirRedondeandoBig(num: bigint, den: bigint): bigint {
   return q
 }
 
-/** Agrupa de a tres con punto: "1234567" → "1.234.567". */
-function agrupar(digitos: string): string {
-  return digitos.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+/** Agrupa de a tres con punto: 1234567 → "1.234.567". Para enteros (número o sus dígitos). */
+export function miles(n: number | string | bigint): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+
+/** El signo menos tipográfico (U+2212) de las pantallas. `formatearPantalla` usa el guion. */
+export const MENOS = '−'
+
+/** Algo que se resta: «−$4.500», o «− $4.500» con `espacio`. */
+export function formatearRestado(centavos: number, espacio = false): string {
+  return `${MENOS}${espacio ? ' ' : ''}${formatearPantalla(centavos)}`
+}
+
+/** `formatearPantalla` con el signo menos tipográfico en los negativos. */
+export function formatearConMenos(centavos: number, espacio = false): string {
+  return centavos < 0 ? formatearRestado(-centavos, espacio) : formatearPantalla(centavos)
+}
+
+/** Los tres decimales de un resto de milésimas, sin los ceros de más: 500 → "5", 0 → "". */
+export function fraccionSinCeros(resto: number | bigint): string {
+  return String(resto).padStart(3, '0').replace(/0+$/, '')
+}
+
+/** Como `formatearKg` sin ceros de más: "1,5 kg", "2 kg". */
+export function formatearKgCorto(gramosMilesimas: number): string {
+  return formatearKg(gramosMilesimas).replace(/,?0+ kg$/, ' kg')
+}
+
+/** Puntos básicos → porcentaje exacto sin el «%»: 1000 → "10", 1050 → "10,5", 825 → "8,25". Para pb ≥ 0. */
+export function porcentajeSinCeros(pb: number): string {
+  const resto = pb % 100
+  const enteros = (pb - resto) / 100
+  if (resto === 0) return String(enteros)
+  return `${enteros},${String(resto).padStart(2, '0').replace(/0$/, '')}`
+}
+
+/** Décimas de punto de |pb|, con la mitad hacia arriba: 1235 → 124 (12,4 %). */
+export function decimasDePb(pb: number): number {
+  const n = Math.abs(pb) + 5
+  return (n - (n % 10)) / 10
 }
 
 /**
@@ -66,7 +103,7 @@ export function formatearPantalla(centavos: number): string {
   const resto = abs % 100
   const pesos = (abs - resto) / 100 // exacto: abs - resto es múltiplo de 100
   const decimales = resto === 0 ? '' : `,${String(resto).padStart(2, '0')}`
-  return `${signo}$${agrupar(String(pesos))}${decimales}`
+  return `${signo}$${miles(pesos)}${decimales}`
 }
 
 /**

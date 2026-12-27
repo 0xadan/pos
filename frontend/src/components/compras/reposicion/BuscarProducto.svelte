@@ -5,7 +5,7 @@
   import { crearAudioWeb } from '../../../lib/audio'
   import type { ClienteProductos, Producto } from '../../../lib/productosApi'
   import Buscador from '../../base/Buscador.svelte'
-  import Icono from '../../base/Icono.svelte'
+  import ErrorCampo from '../../base/ErrorCampo.svelte'
 
   interface Props {
     productosApi: ClienteProductos
@@ -77,7 +77,7 @@
       }
     }}
   />
-  {#if noExiste}<p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert" data-testid="pedido-buscar-error"><Icono nombre="atencion" tamano={13} />Ese producto no existe.</p>{/if}
+  {#if noExiste}<ErrorCampo como="p" detalle data-testid="pedido-buscar-error">Ese producto no existe.</ErrorCampo>{/if}
   {#if resultados.length > 0}
     <ul class="m-0 flex list-none flex-col overflow-hidden rounded-control border border-borde-control bg-superficie p-0" data-testid="pedido-resultados">
       {#each resultados as r (r.id)}

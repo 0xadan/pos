@@ -18,6 +18,7 @@
   import ModelosEliminados from './ModelosEliminados.svelte'
   import ProbarModeloCartel from './ProbarModeloCartel.svelte'
   import TarjetaModeloGrande from './TarjetaModeloGrande.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     modelosApi: ClienteModelosCartel
@@ -133,7 +134,7 @@
     <Aviso tipo={aviso.tono === 'ok' ? 'listo' : 'atencion'} rol={aviso.tono === 'ok' ? 'status' : 'alert'} titulo={aviso.titulo} texto={aviso.resto} testid="aviso-modelos-cartel" onCerrar={() => (aviso = null)} />
   {/if}
   {#if cargando && modelos.length === 0 && fijos.modelos.length === 0}
-    <p class="m-0 text-tinta-suave" data-testid="modelos-cartel-cargando">Cargando los modelos…</p>
+    <Cargando texto="Cargando los modelos…" data-testid="modelos-cartel-cargando" />
   {:else if errorCarga}
     <div data-testid="modelos-cartel-error">
       <Aviso tipo="error" rol="alert" titulo="No se pudieron cargar los modelos." accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />

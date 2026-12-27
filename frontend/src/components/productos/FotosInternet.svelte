@@ -13,6 +13,7 @@
   import Boton from '../base/Boton.svelte'
   import Casilla from '../base/Casilla.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
+  import { miles } from '../../lib/dinero'
 
   const TANDA = 12
   const SEGUIR_CADA_MS = 3000
@@ -36,7 +37,6 @@
   let salteados: number[] = []
 
   const marcadas = $derived(tarjetas.filter((t) => t.sirve && !t.rota).length)
-  const num = (n: number): string => n.toLocaleString('es-AR')
 
   async function traerTanda(): Promise<void> {
     if (pidiendo || guardando || tarjetas.length > 0) return
@@ -82,7 +82,7 @@
     } finally {
       guardando = false
     }
-    if (listas > 0) aviso = listas === 1 ? 'Se guardó 1 foto.' : `Se guardaron ${num(listas)} fotos.`
+    if (listas > 0) aviso = listas === 1 ? 'Se guardó 1 foto.' : `Se guardaron ${miles(listas)} fotos.`
     if (error === null) await actualizar()
   }
 
@@ -100,11 +100,11 @@
     <Boton href={hrefGestion('productos')}>Volver a la lista</Boton>
     <div class="min-w-0 flex-1" role="status" data-testid="fotos-estado">
       {#if estado?.buscando}
-        <b>Buscando fotos: {num(estado.revisados)} de {num(estado.total)}</b>
+        <b>Buscando fotos: {miles(estado.revisados)} de {miles(estado.total)}</b>
         <progress class="mt-1 block h-1.5 w-full max-w-100 accent-azul" value={estado.revisados} max={estado.total} aria-label="Avance"></progress>
       {:else if estado !== null}
-        <b>{estado.porRevisar === 1 ? '1 foto para revisar' : `${num(estado.porRevisar)} fotos para revisar`}</b>
-        {#if estado.sinBuscar > 0}<span class="block text-detalle text-tinta-suave">{estado.sinBuscar === 1 ? 'Falta buscar 1 producto.' : `Falta buscar ${num(estado.sinBuscar)} productos.`}</span>{/if}
+        <b>{estado.porRevisar === 1 ? '1 foto para revisar' : `${miles(estado.porRevisar)} fotos para revisar`}</b>
+        {#if estado.sinBuscar > 0}<span class="block text-detalle text-tinta-suave">{estado.sinBuscar === 1 ? 'Falta buscar 1 producto.' : `Falta buscar ${miles(estado.sinBuscar)} productos.`}</span>{/if}
       {/if}
     </div>
     {#if estado?.buscando}

@@ -6,7 +6,7 @@
   import { ErrorApi, mensajeError } from '../../lib/api'
   import type { Cliente, ClienteClientesApi } from '../../lib/clientesApi'
   import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
-  import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
+  import { centavosAEntrada, parsearCentavos, miles } from '../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { esErrorDePin, pinDesdeTexto } from '../../lib/ventanaPin'
   import { operador } from '../../stores/operador.svelte'
@@ -18,6 +18,7 @@
   import Icono from '../base/Icono.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
     /** null: alta. */
@@ -79,7 +80,7 @@
   }
 
   /** DNI con puntos («14.552.871»); lo escrito se guarda sin ellos. */
-  const conPuntos = (d: string): string => (tipoDoc === 'DNI' && /^\d{5,8}$/.test(d) ? d.replace(/\B(?=(\d{3})+$)/g, '.') : d)
+  const conPuntos = (d: string): string => (tipoDoc === 'DNI' && /^\d{5,8}$/.test(d) ? miles(d) : d)
 
   /** Importe con separadores mientras se escribe; el «$» va como unidad del campo. */
   const sinSigno = (e: string): string => formatearEntrada(e).replace('$', '')
@@ -223,7 +224,7 @@
         />
     </div>
     {#if errorPlazo}
-      <p id="cli-plazo-error" data-testid="cli-plazo-error" role="alert" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{errorPlazo}</p>
+      <ErrorCampo como="p" id="cli-plazo-error" data-testid="cli-plazo-error">{errorPlazo}</ErrorCampo>
     {/if}
     <p class="m-0 text-detalle text-tinta-suave">
       Plazo vacío: usa el general{plazoGeneralDias === null ? '' : ` (${plazoGeneralDias} días)`}. La deuda inicial se corrige desde la ficha del cliente.

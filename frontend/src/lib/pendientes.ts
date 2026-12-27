@@ -1,7 +1,8 @@
 // Lógica pura de la pantalla de facturación pendiente (T-PC3-08). El backend decide y valida; acá solo se arman
 // textos, se filtran acciones y se validan los campos antes de pedir el PIN. `ahora` siempre se inyecta.
 import { validarDocumento, type ResultadoDocumento } from './cobro'
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, miles } from './dinero'
+import { fechaDM, horaAR } from './fechaAR'
 import type {
   AccionPendiente,
   ComprobantePendiente,
@@ -150,7 +151,7 @@ export function numeroComprobante(puntoVenta: number, numero: number | null): st
 
 /** «1.281»: el número de venta como lo escribe la lámina. */
 export function numeroDeVenta(n: number): string {
-  return String(n).replace(/\B(?=(\d{3})+$)/g, '.')
+  return miles(n)
 }
 
 /** «Factura C · $8.300 · venta 79» (cabecera del reenvío). */
@@ -182,21 +183,19 @@ export function textoResultadoReintento(r: ResultadoReintento): string {
 
 // ── T-CERO-08: tablas de «Facturas» (láminas I-Facturas-*) ──
 
-const DIA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
-const HORA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 /** «12/12» (hora de Argentina). */
 export function diaCorto(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : DIA.format(d)
+  return Number.isNaN(d.getTime()) ? '' : fechaDM(d)
 }
 
 /** «hoy 16:40» o «21/12 11:03». */
 export function cuandoFue(iso: string, ahora: Date): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  const dia = DIA.format(d)
-  return `${dia === DIA.format(ahora) ? 'hoy' : dia} ${HORA.format(d)}`
+  const dia = fechaDM(d)
+  return `${dia === fechaDM(ahora) ? 'hoy' : dia} ${horaAR(d)}`
 }
 
 /** «Venta 84 · hoy 16:40», «Devolución · venta 70 · 12/12 10:00», «Cobro recibido · …». */

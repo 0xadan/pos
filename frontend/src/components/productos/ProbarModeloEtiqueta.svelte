@@ -16,6 +16,7 @@
   import Ventana from '../base/Ventana.svelte'
   import ElegirProductoModelo from './ElegirProductoModelo.svelte'
   import VistaEtiquetaModelo from './VistaEtiquetaModelo.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     modelo: ModeloEtiqueta
@@ -136,7 +137,7 @@
   {#if eligiendo}
     <ElegirProductoModelo {productosApi} onElegir={(p) => void elegir(p)} onCancelar={() => (eligiendo = false)} />
   {:else if cargando}
-    <p class="m-0 text-tinta-suave">Cargando…</p>
+    <Cargando />
   {:else if sinProductos}
     <p class="m-0 text-tinta-suave">No hay productos con precio para probar.</p>
   {:else}

@@ -19,6 +19,7 @@
   import { mensajeDe, type PedirPin } from './comun'
   import AjusteLlave from './AjusteLlave.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
+  import { fechaDM, horaAR } from '../../lib/fechaAR'
 
   let {
     usuarios,
@@ -55,13 +56,12 @@
   }
   const bloqueados = $derived(cajeros.filter((u) => bloqueadoHasta(u) !== null))
 
-  const zona = 'America/Argentina/Buenos_Aires'
   function entro(u: UsuarioLista): string {
     if (u.ultimoIngreso === undefined) return '—'
     // De un dado de baja alcanza con el día.
     const d = new Date(u.ultimoIngreso)
-    const dia = (x: Date): string => new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: zona }).format(x)
-    const hora = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zona }).format(d)
+    const dia = fechaDM
+    const hora = horaAR(d)
     if (dia(d) === dia(new Date())) return `Hoy ${hora}`
     return activo(u) ? `${dia(d)} ${hora}` : dia(d)
   }

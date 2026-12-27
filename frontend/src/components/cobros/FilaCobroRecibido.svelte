@@ -15,6 +15,7 @@
   import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
   import TicketsDelCobro from './TicketsDelCobro.svelte'
+  import { horaDeInstante } from '../../lib/fechaAR'
 
   interface Props {
     variante: 'caja'
@@ -32,20 +33,6 @@
     onNoEsVenta?: (id: number) => void
   }
   let { cobro: c, acciones: a, resaltado = false, alCierre = false, ocupado = false, pedida = false, sinFacturar = false, onFacturar, onNoEsVenta }: Props = $props()
-
-  const formatoHoraBA = new Intl.DateTimeFormat('es-AR', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  })
-
-  function horaBA(iso: string | null): string {
-    if (!iso) return ''
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return ''
-    return formatoHoraBA.format(d)
-  }
 
   const vinculo = $derived(etiquetaVinculoCobro(c, c.ventaNumeroTicket))
   const resolver = $derived(hrefResolverFactura(cobroComoFactura(c)))
@@ -66,7 +53,7 @@
     <b class="text-panel tabular-nums" data-testid="cobro-monto">{formatearPantalla(c.montoCentavos)}</b>
     {#if resaltado}<span class="sobre-azul rounded-full bg-azul px-2 py-px text-minimo font-bold text-white">Nuevo</span>{/if}
     <span class="flex-1"></span>
-    <span class="text-detalle text-tinta-suave tabular-nums">{horaBA(c.fechaPago)}</span>
+    <span class="text-detalle text-tinta-suave tabular-nums">{horaDeInstante(c.fechaPago)}</span>
   </div>
   <p class="m-0 text-detalle text-tinta-suave">{medio}{c.nombrePagador ? ` de ${c.nombrePagador}` : ''} · Mercado Pago · <span data-testid="cobro-cuenta">{c.cuentaNombre}</span>{#if c.e2eFin}&#32;· <span class="whitespace-nowrap" data-testid="cobro-termina-en">termina en {c.e2eFin}</span>{/if}</p>
   {#if resolver}

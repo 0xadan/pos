@@ -27,10 +27,10 @@
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import Circulos from '../base/Circulos.svelte'
-  import Icono from '../base/Icono.svelte'
   import PinEnVentana from '../base/PinEnVentana.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { crearPinInline } from '../pendientes/pinInline.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
     cliente: Cliente
@@ -226,7 +226,7 @@
           }}
         />
       {:else if error?.campo === 'motivo'}
-        <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{error.mensaje}</p>
+        <ErrorCampo como="p">{error.mensaje}</ErrorCampo>
       {/if}
       {#each avisosAnulacion(cobro) as a (a.titulo)}
         <Aviso tipo={a.tono} titulo={a.titulo} texto={a.texto} testid="anular-aviso" />

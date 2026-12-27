@@ -25,6 +25,7 @@
   import Panel from '../base/Panel.svelte'
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
+  import Cargando from '../base/Cargando.svelte'
 
   export interface AvisoCombos {
     tono: 'exito' | 'error'
@@ -157,7 +158,7 @@
   {#if estado === 'error'}
     <Aviso tipo="error" titulo={MENSAJE_ERROR_COMBOS} rol="alert" testid="combos-error" accion={{ texto: 'Reintentar', onclick: () => void cargar(false), testid: 'combos-reintentar' }} />
   {:else if estado === 'cargando'}
-    <p class="m-0 text-control text-tinta-suave" data-testid="combos-cargando">Cargando…</p>
+    <Cargando class="text-control" data-testid="combos-cargando" />
   {:else if (lista?.sugerencias.length ?? 0) === 0}
     <EstadoVacio titulo="Todavía no hay ventas suficientes para sugerir ideas." texto="Volvé en unos días." testid="combos-vacio" />
   {:else if lista}

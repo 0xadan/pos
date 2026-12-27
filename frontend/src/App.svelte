@@ -2,6 +2,7 @@
   // Raíz: si la pantalla no está emparejada pide el PIN; si lo está, abre la
   // conexión en vivo y muestra la pantalla del hash (la caja o una de las
   // pantallas de prueba). T-PC1-08 (a) y (b); turno en T-PC1-09; ticket en T-PC1-10.
+  import Cargando from './components/base/Cargando.svelte'
   import { onMount, type Component } from 'svelte'
   import AvisoEnlace from './components/AvisoEnlace.svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
@@ -130,7 +131,7 @@
          si no, Conciliación volvía a poner su ruta mientras se bajaba la siguiente. -->
     {#if operador.estado.carga === 'cargando' && !pantallaPermitida(ruta.actual, 'CAJERO')}
       <!-- Pantalla solo del Dueño y todavía no se sabe quién opera (recarga): no se monta ni pide nada hasta saberlo. -->
-      <p class="m-0 pt-[4em] text-center text-tinta-suave" role="status">Cargando…</p>
+      <Cargando class="pt-[4em] text-center" role="status" />
     {:else}
       {#key ruta.actual}
         <VistaDiferida cargar={VISTAS_GESTION[ruta.actual]} />
@@ -157,7 +158,7 @@
     {:else if sesion.sinConexion}
       <div class="flex justify-center pt-24"><IndicadorConexion estado="sin_conexion" /></div>
     {:else}
-      <p class="pt-24 text-center text-lg text-tinta-suave">Cargando…</p>
+      <Cargando class="pt-24 text-center text-lg" />
     {/if}
   </main>
 {/if}

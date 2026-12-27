@@ -3,7 +3,7 @@
 // llegan en puntos básicos y se pasan a texto con aritmética entera. Nada se recalcula acá.
 import { ErrorApi } from './api'
 import { pasoBarra } from './barras'
-import { formatearPantalla } from './dinero'
+import { miles, decimasDePb, formatearConMenos, fraccionSinCeros } from './dinero'
 import { MENSAJE_RANGO_INVERTIDO, rangoInvertido } from './rangoFechas'
 import type { CategoriaMapa, InformeRentabilidad, MapaProductos, ProductoMapa, TipoImporte } from './rentabilidadApi'
 
@@ -19,7 +19,7 @@ export const DIAS_MAPA: ReadonlyArray<{ id: '30' | '60'; nombre: string }> = [
 
 /** «$3.000»; los negativos van con «− » (U+2212) como lib/cierre, nunca con «-». */
 export function importeConSigno(centavos: number): string {
-  return centavos < 0 ? `− ${formatearPantalla(-centavos)}` : formatearPantalla(centavos)
+  return formatearConMenos(centavos, true)
 }
 
 export interface Celda {
@@ -43,8 +43,8 @@ export function textoCantidad(milesimas: number, unidad: string): string {
   if (!Number.isSafeInteger(milesimas)) throw new RangeError(`milésimas no enteras: ${milesimas}`)
   if (unidad !== 'u' && unidad !== 'kg') return SIN_DATO
   const abs = Math.abs(milesimas)
-  const resto = String(abs % 1000).padStart(3, '0').replace(/0+$/, '')
-  const cuerpo = `${String(Math.floor(abs / 1000)).replace(/\B(?=(\d{3})+$)/g, '.')}${resto === '' ? '' : `,${resto}`}${unidad === 'kg' ? ' kg' : ''}`
+  const resto = fraccionSinCeros(abs % 1000)
+  const cuerpo = `${miles(Math.floor(abs / 1000))}${resto === '' ? '' : `,${resto}`}${unidad === 'kg' ? ' kg' : ''}`
   return milesimas < 0 ? `− ${cuerpo}` : cuerpo
 }
 
@@ -84,7 +84,7 @@ export function parteSobreVendidoPb(centavos: number, vendidoCentavos: number): 
 
 /** «27,2 %»: un decimal (mitad lejos de cero). */
 export function textoUnDecimalPb(pb: number): string {
-  const decimas = Math.floor((Math.abs(pb) + 5) / 10)
+  const decimas = decimasDePb(pb)
   return `${pb < 0 && decimas > 0 ? '− ' : ''}${Math.floor(decimas / 10)},${decimas % 10} %`
 }
 

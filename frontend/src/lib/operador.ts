@@ -3,6 +3,7 @@
 // mostrar lo que daría 403 y prepara los textos del dibujo.
 
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
+import { horaAR } from './fechaAR'
 
 export type RolOperador = 'DUENO' | 'CAJERO'
 
@@ -13,16 +14,10 @@ export interface Operador {
   duenoVerificado: boolean
 }
 
-const HORA = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
 
 /** «HH:MM» en hora de Buenos Aires (el bloqueo de PIN, «Bloqueado hasta 15:05»). */
 export function horaBloqueo(hasta: Date): string {
-  return HORA.format(hasta)
+  return horaAR(hasta)
 }
 
 /** Nombre y estado que dibuja el indicador de la cabecera. */

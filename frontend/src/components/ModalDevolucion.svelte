@@ -10,7 +10,7 @@
   import { ErrorApi, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import type { ComprobanteVenta } from '../lib/comprobantesApi'
-  import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
+  import { centavosAEntrada, formatearPantalla, parsearCentavos, formatearRestado } from '../lib/dinero'
   import {
     esDevolucionTotal,
     esPesable,
@@ -45,6 +45,7 @@
   import Circulos from './base/Circulos.svelte'
   import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
+  import ErrorCampo from './base/ErrorCampo.svelte'
 
   type Motivo = 'vencido' | 'equivoco' | 'otro'
   const MOTIVOS: { id: Motivo; nombre: string }[] = [
@@ -344,7 +345,7 @@
 
 {#snippet lineaError()}
   {#if error}
-    <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{error}</p>
+    <ErrorCampo como="p" detalle icono={14}>{error}</ErrorCampo>
   {/if}
 {/snippet}
 
@@ -501,7 +502,7 @@
         </div>
       {/if}
       <div class="flex min-h-7.5 items-center gap-2 px-2.5 {cliente ? 'border-b border-linea-renglon' : ''}">
-        <span class="flex-1">Se le descuenta</span><b>{monto > 0 ? '−' : ''}{formatearPantalla(monto)}</b>
+        <span class="flex-1">Se le descuenta</span><b>{monto > 0 ? formatearRestado(monto) : formatearPantalla(monto)}</b>
       </div>
       {#if cliente}
         {@const queda = cliente.saldoCentavos - monto}

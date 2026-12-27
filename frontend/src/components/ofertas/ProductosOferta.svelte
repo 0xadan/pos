@@ -24,8 +24,8 @@
   import { textoTodoElGrupo, type FormOferta, type ItemForm } from '../../lib/ofertasVista'
   import Boton from '../base/Boton.svelte'
   import Casilla from '../base/Casilla.svelte'
-  import Icono from '../base/Icono.svelte'
   import BuscarProductoOferta from './BuscarProductoOferta.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
     form: FormOferta
@@ -125,7 +125,7 @@
 {/snippet}
 
 {#snippet falta(texto: string)}
-  <span role="alert" class="flex items-center gap-1 text-minimo font-semibold text-error" data-testid="oferta-error-productos"><Icono nombre="atencion" tamano={13} />{texto}</span>
+  <ErrorCampo data-testid="oferta-error-productos">{texto}</ErrorCampo>
 {/snippet}
 
 <div class="flex shrink-0 flex-col gap-2.5" data-testid="productos-oferta">

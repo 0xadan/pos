@@ -1,7 +1,7 @@
 // Visor del cliente (RF-52, HU-13, CP-16): lógica pura de la segunda pantalla, sin DOM. El backend arma
 // lo que se ve (items, total, descuento y recargo); acá solo se decide el texto de cada fila, el aviso
 // del QR y cuántas filas entran. Importes siempre en centavos enteros. T-PC5-05.
-import { formatearCantidadEntera, formatearPantalla } from './dinero'
+import { formatearCantidadEntera, formatearPantalla, formatearConMenos } from './dinero'
 
 export type EstadoVisor = 'vacio' | 'en_curso' | 'esperando_pago'
 
@@ -180,7 +180,7 @@ export function textoPagaste(montoCentavos: number): string {
 }
 
 export function textoDescuento(centavos: number): string {
-  return `Descuento ${formatearPantalla(centavos).replace('-', '−')}`
+  return `Descuento ${formatearConMenos(centavos)}`
 }
 
 export function textoRecargo(centavos: number): string {

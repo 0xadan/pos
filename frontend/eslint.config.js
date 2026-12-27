@@ -20,7 +20,7 @@ export default ts.config(
     },
   },
   // F-104: la lógica no depende de la capa visual (ADR 0028), y las dependencias van en un solo sentido:
-  // componentes -> stores -> teclado -> lib. Las pruebas quedan afuera: comparan contra lo que se ve.
+  // componentes -> (stores y teclado) -> lib; stores y teclado se pueden importar entre sí. Los import() dinámicos no se revisan. Las pruebas quedan afuera: comparan contra lo que se ve.
   {
     files: ['src/lib/**', 'src/stores/**', 'src/teclado/**'],
     ignores: ['**/*.test.ts', 'src/lib/testdata/**'],

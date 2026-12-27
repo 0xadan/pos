@@ -1,13 +1,8 @@
 // Textos de la pantalla de Productos como el lienzo (T-DIS-06 carril A; relevamiento b.1 y b.2). Puro, sin DOM.
 // Importes en centavos enteros: el formato sale de dinero.formatearPantalla. Fechas en Buenos Aires.
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, miles } from './dinero'
 import type { Categoria, Producto, Rubro, TipoProducto } from './productosApi'
-
-const ZONA = 'America/Argentina/Buenos_Aires'
-
-function miles(n: number): string {
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-}
+import { fechaDMHoraSinCero, fechaEnAR } from './fechaAR'
 
 /** Pestañas de Productos : «Productos · 4.012» y «Grupos de precio · 7»; sin la cantidad, solo el nombre. */
 export function textoPestana(nombre: string, n: number | null): string {
@@ -46,11 +41,10 @@ export function precioDeFila(p: Producto): string {
   return p.tipo === 'PESABLE' ? `${formatearPantalla(c)}/kg` : formatearPantalla(c)
 }
 
-const formatoDia = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' })
 
 /** Días de calendario (en Buenos Aires) desde 1970: sirve para restar fechas. */
 function diaBA(f: Date): number {
-  const [a, m, d] = formatoDia.format(f).split('-').map(Number)
+  const [a, m, d] = fechaEnAR(f).split('-').map(Number)
   return Math.round(Date.UTC(a, m - 1, d) / 86_400_000)
 }
 
@@ -81,21 +75,11 @@ export function rubroDeCategoria(categoriaId: number | null, categorias: readonl
   return rubros.find((r) => r.id === c.rubroId)?.nombre ?? ''
 }
 
-const formatoHistorial = new Intl.DateTimeFormat('es-AR', {
-  timeZone: ZONA,
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
 /** Fecha del historial (2.5, guía): «14/12 17:06». */
 export function fechaHistorial(iso: string): string {
   const f = new Date(iso)
   if (Number.isNaN(f.getTime())) return iso
-  const p = Object.fromEntries(formatoHistorial.formatToParts(f).map((x) => [x.type, x.value]))
-  return `${p.day}/${p.month} ${p.hour}:${p.minute}`
+  return fechaDMHoraSinCero(f)
 }
 
 /** La lista con el recién dado de alta a la vista: viene por orden de carga y puede caer en otra página (U-055). */

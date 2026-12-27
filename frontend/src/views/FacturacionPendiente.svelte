@@ -65,6 +65,7 @@
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
+  import Cargando from '../components/base/Cargando.svelte'
 
   type Flujo =
     | { paso: 'pin-leer'; c: ComprobantePendiente }
@@ -375,7 +376,7 @@
 {/snippet}
 
 {#if datos === null}
-  {#if facturacionPendiente.estado.cargando}<p class="m-0 text-control text-tinta-suave" role="status">Cargando…</p>{/if}
+  {#if facturacionPendiente.estado.cargando}<Cargando class="text-control" role="status" />{/if}
 {:else}
   <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="lista-pendientes">
     {#if vista === 'sin'}

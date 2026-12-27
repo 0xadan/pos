@@ -47,6 +47,7 @@
   import EsperaTransferenciaCC from './cobrocc/EsperaTransferenciaCC.svelte'
   import TarjetaCC from './cobrocc/TarjetaCC.svelte'
   import TablaQueSePaga from './cobrocc/TablaQueSePaga.svelte'
+  import Cargando from './base/Cargando.svelte'
 
   let {
     clientePreseleccionadoId = null,
@@ -789,7 +790,7 @@
       imprimio={flujo.pendiente.pedido.imprimir === true}
     />
   {:else if cargando}
-    <p class="m-0 text-control text-tinta-suave">Cargando clientes con deuda…</p>
+    <Cargando texto="Cargando clientes con deuda…" class="text-control" />
   {:else if fallaCarga && deudores.length === 0}
     <Aviso tipo="error" rol="alert" titulo={error ?? 'No se pudo cargar los clientes con deuda.'} testid="cc-error-carga" accion={{ texto: 'Reintentar', onclick: () => void cargarDeudores().then(enfocarInicio) }} />
   {:else if deudores.length === 0}

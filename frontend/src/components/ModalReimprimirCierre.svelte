@@ -16,6 +16,8 @@
   import Boton from './base/Boton.svelte'
   import Ventana from './base/Ventana.svelte'
   import ModalResumen from './salud/ModalResumen.svelte'
+  import { fechaEnAR, horaAR } from '../lib/fechaAR'
+  import Cargando from './base/Cargando.svelte'
 
   let {
     onReimpreso,
@@ -32,15 +34,13 @@
   // El resumen del día es solo del Dueño (T-NUE-23).
   const esDueno = $derived(operador.estado.rol === 'DUENO')
 
-  const hora = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
-  const fecha = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' })
 
   /** «Hoy», «Ayer» o «20/12» (con el año si no es este). */
   function dia(iso: string): string {
-    const f = fecha.format(new Date(iso))
-    const hoy = fecha.format(new Date())
+    const f = fechaEnAR(new Date(iso))
+    const hoy = fechaEnAR(new Date())
     if (f === hoy) return 'Hoy'
-    if (f === fecha.format(new Date(Date.now() - 86_400_000))) return 'Ayer'
+    if (f === fechaEnAR(new Date(Date.now() - 86_400_000))) return 'Ayer'
     const [a, m, d] = f.split('-')
     return a === hoy.slice(0, 4) ? `${d}/${m}` : `${d}/${m}/${a}`
   }
@@ -144,7 +144,7 @@
     <Aviso tipo="error" texto={error} rol="alert" class="shrink-0" />
   {/if}
   {#if cargando}
-    <p class="m-0 py-6 text-center text-panel text-tinta-suave" role="status">Cargando cierres…</p>
+    <Cargando texto="Cargando cierres…" class="py-6 text-center text-panel" role="status" />
   {:else if fallaCarga && cierres.length === 0}
     <ErrorCarga mensaje={error ?? MENSAJE_GENERICO} testid="cierres-error-carga" onReintentar={() => void cargar()} />
   {:else if cierres.length === 0}
@@ -170,7 +170,7 @@
               onkeydown={() => {}}
             >
               <span class="w-14 shrink-0">{dia(c.cierre)}</span>
-              <span class="w-27.5 shrink-0 font-normal text-tinta-suave">{hora.format(new Date(c.apertura))} a {hora.format(new Date(c.cierre))}</span>
+              <span class="w-27.5 shrink-0 font-normal text-tinta-suave">{horaAR(new Date(c.apertura))} a {horaAR(new Date(c.cierre))}</span>
               <span class="w-15 shrink-0 truncate font-normal">{c.cerradoPor ?? '—'}</span>
               <b class="w-22.5 shrink-0 text-right">{c.vendidoCentavos === undefined ? '—' : formatearPantalla(c.vendidoCentavos)}</b>
               <span class="flex-1 font-semibold whitespace-nowrap {e.clase}" data-testid="cierre-efectivo">{e.texto}</span>

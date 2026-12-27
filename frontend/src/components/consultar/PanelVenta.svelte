@@ -9,6 +9,7 @@
   import { fechaHoraAR } from '../../lib/fecha'
   import { cuandoVenta, numeroVentaCorto } from '../../lib/ventasLista'
   import Estado from '../base/Estado.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   let {
     detalle,
@@ -37,7 +38,7 @@
 
 <div class="flex w-160 max-w-[46%] shrink-0 flex-col gap-2 overflow-y-auto" data-testid="panel-venta">
   {#if cargando}
-    <p class="m-0 py-6 text-center text-tinta-suave">Cargando la venta…</p>
+    <Cargando texto="Cargando la venta…" class="py-6 text-center" />
   {:else if !detalle}
     <p class="m-0 py-6 text-center text-tinta-suave">Elegí una venta de la lista para ver su detalle.</p>
   {:else}

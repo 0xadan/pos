@@ -6,7 +6,7 @@
   import { textoAviso } from '../../lib/agendaVista'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { crearClienteBackups } from '../../lib/backupsApi'
-  import { formatearPantalla } from '../../lib/dinero'
+  import { formatearPantalla, miles } from '../../lib/dinero'
   import { hrefSeccionConfiguracion } from '../../lib/gestion'
   import { accionDeAviso, cuitSinAfuera, esPuestaEnMarcha } from '../../lib/hoyVista'
   import type { Aviso } from '../../lib/saludApi'
@@ -52,7 +52,7 @@
 
   function ticketRechazado(v: unknown): string {
     const f = (typeof v === 'object' && v !== null ? v : {}) as { numero_ticket?: unknown; monto_centavos?: unknown }
-    const venta = typeof f.numero_ticket === 'number' && f.numero_ticket > 0 ? `Venta ${f.numero_ticket.toLocaleString('es-AR')} · ` : ''
+    const venta = typeof f.numero_ticket === 'number' && f.numero_ticket > 0 ? `Venta ${miles(f.numero_ticket)} · ` : ''
     return Number.isSafeInteger(f.monto_centavos) ? `${venta}${formatearPantalla(f.monto_centavos as number)}` : ''
   }
 

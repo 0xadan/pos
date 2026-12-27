@@ -4,12 +4,12 @@
   import { pinDesdeTexto } from '../../lib/ventanaPin'
   import Boton from '../base/Boton.svelte'
   import CampoPin from '../base/CampoPin.svelte'
-  import Icono from '../base/Icono.svelte'
   import Panel from '../base/Panel.svelte'
   import { mensajeDe } from './comun'
   import PinOlvidado from './PinOlvidado.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   let { cliente }: { cliente: ClienteConfiguracion } = $props()
 
@@ -83,7 +83,7 @@
         </label>
       </div>
       {#if error}
-        <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{error}</p>
+        <ErrorCampo como="p" detalle icono={14}>{error}</ErrorCampo>
       {:else}
         <p class="m-0 text-detalle text-tinta-suave">De 4 a 8 números.</p>
       {/if}

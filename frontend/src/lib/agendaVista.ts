@@ -6,6 +6,7 @@ import type { PagoPendiente, RenglonComparacion, SituacionRenglon } from './agen
 import type { CambioPedidoCompra, PedidoDeCompra } from './comprasApi'
 import { textoCantidad } from './reposicionVista'
 import type { ResumenPedido, TipoReposicion } from './reposicionApi'
+import { fechaDM } from './fechaAR'
 
 export type TonoVista = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
 
@@ -92,11 +93,9 @@ export function textoSiguiente(vence: string): string {
   return `Se anotó el de ${mes}, vence el ${fechaDiaMes(vence)}.`
 }
 
-const FORMATO_DIA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
-
 /** Día y mes de un instante UTC en hora de Buenos Aires: «16/12». */
 export function diaMesDeInstante(iso: string): string {
-  return FORMATO_DIA.format(new Date(iso))
+  return fechaDM(new Date(iso))
 }
 
 function productos(n: number): string {

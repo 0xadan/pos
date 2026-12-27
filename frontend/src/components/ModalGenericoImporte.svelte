@@ -12,8 +12,8 @@
   import AvisoPuntoDecimal from './AvisoPuntoDecimal.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
-  import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
+  import ErrorCampo from './base/ErrorCampo.svelte'
 
   let {
     codigo,
@@ -133,7 +133,7 @@
       {/each}
     </div>
     {#if error}
-      <p id="generico-error" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{error}</p>
+      <ErrorCampo como="p" id="generico-error">{error}</ErrorCampo>
     {/if}
   </div>
   {#snippet pie()}

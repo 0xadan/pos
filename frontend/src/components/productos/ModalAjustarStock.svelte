@@ -14,6 +14,7 @@
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import { miles } from '../../lib/dinero'
 
   interface Props {
     productoId: number
@@ -43,7 +44,7 @@
     const valor = pesable ? formatearStockKg(Math.abs(d)) : `${partirStock(Math.abs(d), false).valor} u.`
     return { signo: d, texto: `${d < 0 ? '−' : d > 0 ? '+' : ''}${valor}` }
   })
-  const visible = $derived(flujo.entrada.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))
+  const visible = $derived(miles(flujo.entrada))
 
   function alEditarStock(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement

@@ -23,6 +23,7 @@
   import FilaBotones from './base/FilaBotones.svelte'
   import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
+  import ErrorCampo from './base/ErrorCampo.svelte'
 
   let {
     tipoInicial,
@@ -294,11 +295,11 @@
       />
     </div>
     {#if errorPin}
-      <p id="ajuste-pin-error" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorPin}</p>
+      <ErrorCampo como="p" id="ajuste-pin-error">{errorPin}</ErrorCampo>
     {/if}
   {/if}
   {#if errorVisible}
-    <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorVisible}</p>
+    <ErrorCampo como="p">{errorVisible}</ErrorCampo>
   {/if}
 
   {#snippet pie()}

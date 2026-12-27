@@ -39,6 +39,7 @@
   import RecuperarCopia from './RecuperarCopia.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
+  import { fechaEnAR, sinTirar } from '../../lib/fechaAR'
 
   // `frase` (T-PC6-14, solo Dueño): el estado y la ventana de la contraseña los lleva Configuración.
   let {
@@ -250,7 +251,8 @@
     { id: 'accion', titulo: 'Acciones', tituloOculto: true, ancho: 125 },
   ]
 
-  const dia = (iso: string): string => new Date(iso).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
+  const enDia = sinTirar(fechaEnAR)
+  const dia = (iso: string): string => enDia(new Date(iso))
   const cuando = (iso: string): string => (dia(iso) === dia(new Date().toISOString()) ? `Hoy ${horaAR(iso)}` : fechaHoraFila(iso))
   const tamano = (bytes: number): string => (bytes >= 10_485_760 ? `${Math.round(bytes / 1_048_576)} MB` : `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} MB`)
   const gigas = (bytes: number): string => `${(bytes / 1_073_741_824).toFixed(1).replace('.', ',')} GB`

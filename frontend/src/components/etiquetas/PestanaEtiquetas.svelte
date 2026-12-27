@@ -28,6 +28,7 @@
   import type { ColumnaTabla } from '../base/tabla'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import VistaEtiquetaModelo from '../productos/VistaEtiquetaModelo.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     etiquetasApi: ClienteEtiquetas
@@ -559,7 +560,7 @@
     </div>
     <div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={anchoLista}>
       {#if cargando}
-        <p class="m-0 text-tinta-suave">Cargando…</p>
+        <Cargando />
       {:else if etiquetas.length === 0}
         <EstadoVacio titulo="No hay etiquetas para imprimir." texto="Entran solas cuando cambia un precio o se crea un producto. También podés buscar o escanear uno." testid="etiquetas-vacio" />
       {:else}

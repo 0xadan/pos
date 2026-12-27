@@ -3,7 +3,7 @@
 // texto con aritmética entera. Nada se recalcula acá y al aceptar nunca se mandan montos.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import type { Sugerencia } from './combosApi'
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, miles } from './dinero'
 
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_COMBOS = 'No se pudieron cargar los combos sugeridos.'
@@ -13,7 +13,7 @@ export const MENSAJE_BORRADOR_CREADO = 'Borrador creado.'
 export function textoMiles(n: number): string {
   if (!Number.isSafeInteger(n)) throw new RangeError(`no entero: ${n}`)
   const signo = n < 0 ? '-' : ''
-  return signo + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return signo + miles(Math.abs(n))
 }
 
 /** «35 de 120»; con miles, «1.234 de 5.678». */

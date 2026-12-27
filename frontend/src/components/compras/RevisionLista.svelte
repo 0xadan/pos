@@ -22,6 +22,7 @@
   import Icono from '../base/Icono.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   interface Props {
     estado: EstadoLista
@@ -126,7 +127,7 @@
     <div class="flex min-w-0 flex-col gap-0.75">
       <Campo id="guardar-vigencia" rotulo="Fecha de la lista" type="date" invalido={errorFecha !== null} value={estado.vigenciaDesde} data-testid="guardar-vigencia" oninput={(ev) => alCambiarVigencia(ev.currentTarget.value)} />
       {#if errorFecha !== null}
-        <span class="flex items-center gap-1 text-minimo font-semibold text-error" role="alert" data-testid="guardar-error"><Icono nombre="atencion" tamano={13} />{errorFecha}</span>
+        <ErrorCampo data-testid="guardar-error">{errorFecha}</ErrorCampo>
       {/if}
     </div>
     <ListaElegir

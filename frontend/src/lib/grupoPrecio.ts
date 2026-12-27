@@ -2,6 +2,7 @@
 // son una copia de los del grupo; cambiarlos cambia todo el grupo, así que primero se confirma (CP-77) y, al sumar un
 // producto con otro precio, se avisa (CP-79). Importes en centavos enteros. El backend valida igual.
 
+import { decimasDePb } from './dinero'
 export interface GrupoDeProducto {
   id: number
   nombre: string
@@ -79,7 +80,7 @@ export function alTomaPrecioDelGrupo(e: EleccionGrupoAlta | null): boolean {
 /** Ganancia de un grupo para la lista («35 %»): el margen sobre el costo en puntos básicos, redondeado a un decimal (P-Grupos) (mitad lejos de cero). */
 export function textoGanancia(margenPb: number | null): string {
   if (margenPb === null) return '—'
-  const decimas = Math.floor((Math.abs(margenPb) + 5) / 10)
+  const decimas = decimasDePb(margenPb)
   const resto = decimas % 10
   return `${margenPb < 0 && decimas > 0 ? '-' : ''}${Math.floor(decimas / 10)}${resto === 0 ? '' : `,${resto}`} %`
 }

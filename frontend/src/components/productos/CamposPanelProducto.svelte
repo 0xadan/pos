@@ -25,6 +25,7 @@
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
   import Vencimiento from './Vencimiento.svelte'
+  import { fechaDMA4 } from '../../lib/fechaAR'
 
   interface Props {
     campos: CamposProducto
@@ -155,7 +156,7 @@
     }
     return { lista, ancho: Math.max(1, x) }
   })
-  const HOY = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())
+  const HOY = fechaDMA4(new Date())
 </script>
 
 {#snippet grupoDePrecio()}

@@ -1,6 +1,7 @@
 // Frase del backup en Configuración (T-PC6-14 tanda 1; RNF-04, RN-21, CP-44): lógica pura, sin DOM.
 // Textos de docs/tareas/T-PC6-14/diseno.md. La frase y el PIN no se guardan ni se registran acá.
 import { ErrorApi } from './api'
+import { fechaDMA4 } from './fechaAR'
 
 export const TEXTO_FRASE_VACIA = 'Escribí la contraseña.'
 export const TEXTO_FRASES_DISTINTAS = 'Las dos contraseñas no coinciden.'
@@ -35,9 +36,8 @@ export function errorDeFrase(e: unknown): ErrorCampoFrase | null {
   }
 }
 
-const formatoFecha = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' })
 
 /** «15/12/2026» en Buenos Aires. */
 export function fechaCargada(iso: string): string {
-  return formatoFecha.format(new Date(iso))
+  return fechaDMA4(new Date(iso))
 }

@@ -4,9 +4,10 @@
 import type { Api } from './api'
 import { receptorAJSON, type PagoParcialCobro, type ReceptorCobro } from './cobro'
 import type { CuentaCobro } from './cuentasApi'
-import { formatearPantalla } from './dinero'
+import { formatearPantalla, miles } from './dinero'
 import type { VentaTicket } from './ticket'
 import type { MensajeWS } from './ws'
+import { fechaDM, horaAR, horaSegundosAR } from './fechaAR'
 
 /** Pago de MP que podría ser la transferencia del cobro. Sin datos del pagador (RN-03). */
 export interface CandidataTransferencia {
@@ -329,28 +330,20 @@ export interface TarjetaCandidata {
   operacion: string
 }
 
-const HORA_BA = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-})
 
 /** Lo que se muestra de cada candidata: nunca el pagador (RN-03). */
 /** «11:20» si es de hoy; «23/12 22:10» si es de antes (la ventana llega hasta 12 h atrás, ADR 0113). */
 export function diaHoraCandidata(creado: string, ahora: Date = new Date()): string {
   const d = new Date(creado)
-  const hora = HORA_BA.format(d).slice(0, 5)
-  const dia = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
-  return dia.format(d) === dia.format(ahora) ? hora : `${dia.format(d)} ${hora}`
+  const hora = horaAR(d)
+  return fechaDM(d) === fechaDM(ahora) ? hora : `${fechaDM(d)} ${hora}`
 }
 
 export function tarjetaDeCandidata(c: CandidataTransferencia): TarjetaCandidata {
   return {
     id: c.id,
     monto: formatearPantalla(c.montoCentavos),
-    hora: HORA_BA.format(new Date(c.creado)),
+    hora: horaSegundosAR(new Date(c.creado)),
     coelsa: c.e2eFin,
     operacion: String(c.id),
   }
@@ -358,7 +351,7 @@ export function tarjetaDeCandidata(c: CandidataTransferencia): TarjetaCandidata 
 
 /** Fin de la ventana como `HH:MM` de Buenos Aires. */
 export function horaVentana(hasta: string): string {
-  return HORA_BA.format(new Date(hasta)).slice(0, 5)
+  return horaAR(new Date(hasta))
 }
 
 /** ↑/↓ de la espera: acotado a las tarjetas que hay. */
@@ -556,7 +549,7 @@ export function textoCuotasPoint(cuotas: number): string {
 
 export function textoVentaCobrada(numeroTicket: number | null): string {
   // Como en las láminas: «Venta 1.284 cobrada», sin «#».
-  return numeroTicket === null ? 'Venta cobrada' : `Venta ${String(numeroTicket).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} cobrada`
+  return numeroTicket === null ? 'Venta cobrada' : `Venta ${miles(numeroTicket)} cobrada`
 }
 
 /** Un tramo aprobado que deja resto: se vuelve al modal de cobro por el restante (RF-06). */

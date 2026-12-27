@@ -40,6 +40,7 @@
   import ResumenCierre from './cierre/ResumenCierre.svelte'
   import ModalAvisos from './salud/ModalAvisos.svelte'
   import ModalResumen from './salud/ModalResumen.svelte'
+  import { horaAR } from '../lib/fechaAR'
 
   let {
     modo,
@@ -64,7 +65,6 @@
   const audio = crearAudioWeb()
 
   const TAMANO = { conteo: 'max-w-190', resumen: 'max-w-240', cambio: 'max-w-140', cerrado: 'max-w-140' }
-  const hora = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
 
   type Paso = 'conteo' | 'resumen' | 'cambio' | 'cerrado'
   let paso = $state<Paso>('conteo')
@@ -600,7 +600,7 @@
   {:else if paso === 'cerrado' && resultado}
     <div class="flex shrink-0 flex-col items-center gap-1.5 py-1.5 text-center" data-testid="cierre-cerrado">
       <Icono nombre="listo" tamano={40} class="text-listo" />
-      <b class="text-pantalla">El turno quedó cerrado a las {hora.format(new Date(resultado.cierre))}</b>
+      <b class="text-pantalla">El turno quedó cerrado a las {horaAR(new Date(resultado.cierre))}</b>
       <span class="text-control text-tinta-suave" data-testid="cierre-cerrado-detalle">
         Vendiste {formatearPantalla(totalVendido)} en {resultado.resumen.cantidadVentas}
         {resultado.resumen.cantidadVentas === 1 ? 'venta' : 'ventas'} · {diferenciaCerrado(resultado.diferenciaCentavos)} en el efectivo

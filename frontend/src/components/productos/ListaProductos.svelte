@@ -37,6 +37,7 @@
   import FilaBotones from '../base/FilaBotones.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import ModalCategoriaVarios from './ModalCategoriaVarios.svelte'
+  import { miles } from '../../lib/dinero'
 
   interface Props {
     productosApi: ClienteProductos
@@ -109,13 +110,12 @@
     const no = r.rechazados
     aviso = {
       tipo: no === 0 ? 'listo' : 'atencion',
-      texto: `${num(n)} ${n === 1 ? 'producto pasó' : 'productos pasaron'} a «${r.categoria}».${no === 0 ? '' : ` ${num(no)} no se ${no === 1 ? 'pudo' : 'pudieron'} cambiar.`}`,
+      texto: `${miles(n)} ${n === 1 ? 'producto pasó' : 'productos pasaron'} a «${r.categoria}».${no === 0 ? '' : ` ${miles(no)} no se ${no === 1 ? 'pudo' : 'pudieron'} cambiar.`}`,
     }
     void recargar()
     alCambiarVarios?.(r.ids)
   }
 
-  const num = (n: number): string => n.toLocaleString('es-AR')
 
   const fichaApi = crearClienteFichaProducto(api)
   const NOMBRES_REVISAR: Record<FiltroRevisar, string> = {
@@ -416,7 +416,7 @@
             onclick={() => elegirRevisar(f.filtro)}
           >
             {NOMBRES_REVISAR[f.filtro]}
-            <b class={revisar === f.filtro ? '' : f.cantidad === 0 ? 'text-tinta-suave' : 'text-atencion'}>{num(f.cantidad)}</b>
+            <b class={revisar === f.filtro ? '' : f.cantidad === 0 ? 'text-tinta-suave' : 'text-atencion'}>{miles(f.cantidad)}</b>
           </button>
         {/each}
       </div>
@@ -488,7 +488,7 @@
       {#if marcando && !soloLectura}
         <footer class="flex shrink-0 flex-col gap-2 border-t border-linea p-2.5">
           <div class="flex items-center justify-between gap-2">
-            <b class="text-control" data-testid="marcados">{num(listaMarcados.length)} {listaMarcados.length === 1 ? 'marcado' : 'marcados'}</b>
+            <b class="text-control" data-testid="marcados">{miles(listaMarcados.length)} {listaMarcados.length === 1 ? 'marcado' : 'marcados'}</b>
             <span class="flex gap-1.5">
               {#if hayMas}<Boton tamano="renglon" disabled={cargando} onclick={() => void mostrarMas()}>Ver más</Boton>{/if}
               <Boton tamano="renglon" disabled={cargando} onclick={() => (marcados = { ...marcados, ...Object.fromEntries(productos.filter(sePuedeMarcar).map((p) => [p.id, p])) })}>Marcar los de la lista</Boton>
@@ -501,7 +501,7 @@
         </footer>
       {:else if !(codigoLeido !== null && productos.length === 0) || soloLectura}
         <footer class="flex min-h-12 shrink-0 items-center justify-between gap-2 border-t border-linea px-2.5 whitespace-nowrap" data-testid="pie-productos">
-          <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${productos.length.toLocaleString('es-AR')} de ${total.toLocaleString('es-AR')}`}</span>
+          <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${miles(productos.length)} de ${miles(total)}`}</span>
           {#if soloLectura}
             <!-- El Cajero no tiene la pestaña «Balanza» (P-Vista-del-cajero): la exportación queda acá. -->
             <a class="ml-auto shrink-0 text-detalle font-bold text-azul" href={hrefGestion('productos', 'balanza')} data-testid="ir-balanza">Balanza</a>

@@ -12,6 +12,7 @@
   import { MARCO_TABLA, TABLA, TD, TH, TR } from '../control/tabla'
   import AvisosRentabilidad from './AvisosRentabilidad.svelte'
   import CeldaImporte from './CeldaImporte.svelte'
+  import Cargando from '../base/Cargando.svelte'
 
   interface Props {
     estado: EstadoMapa
@@ -72,7 +73,7 @@
   {/if}
 
   {#if mapa === null}
-    <p class="m-0 py-6 text-center text-tinta-suave" data-testid="mapa-cargando">Cargando informe…</p>
+    <Cargando texto="Cargando informe…" class="py-6 text-center" data-testid="mapa-cargando" />
   {:else if grupo === null}
     <div class="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 md:grid-rows-2" role="group" aria-label="Grupos del mapa">
       {#each grupos as g (g.id)}

@@ -11,11 +11,11 @@
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import CampoPin from '../base/CampoPin.svelte'
-  import Icono from '../base/Icono.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Ventana from '../base/Ventana.svelte'
   import type { PedirPin } from './comun'
   import { recuperarFoco } from './foco'
+  import ErrorCampo from '../base/ErrorCampo.svelte'
 
   let {
     cliente,
@@ -105,11 +105,11 @@
       </label>
     </div>
     {#if errorPin}
-      <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{errorPin}</p>
+      <ErrorCampo como="p" detalle icono={14}>{errorPin}</ErrorCampo>
     {/if}
     {#if !sinPin}<PinEnVentana texto="Crear un usuario pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />{/if}
     {#if errorGeneral || aviso}
-      <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{errorGeneral || aviso}</p>
+      <ErrorCampo como="p" detalle icono={14}>{errorGeneral || aviso}</ErrorCampo>
     {/if}
   </form>
   {#snippet pie()}

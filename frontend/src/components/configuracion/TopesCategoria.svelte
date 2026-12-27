@@ -15,6 +15,7 @@
   import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
+  import { hoyAR } from '../../lib/fechaAR'
 
   let {
     pedirPin,
@@ -40,7 +41,7 @@
     { id: 'tope', titulo: 'Tope anual', derecha: true },
     { id: 'desde', titulo: 'Vale desde', ancho: 84, derecha: true },
   ]
-  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+  const hoy = hoyAR()
   // De cada categoría, el que rige hoy; si todos son a futuro, el primero que va a regir.
   const vigentes = $derived(
     [...new Set(topes.map((t) => t.categoria))].sort().map((c) => {
