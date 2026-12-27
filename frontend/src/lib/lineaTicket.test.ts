@@ -1,6 +1,6 @@
 // T-DIS-05 tanda 2: textos de la línea del ticket como el diseño (RF-60).
-import { describe, expect, it } from 'vitest'
-import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, nombreDeLinea, ordenarTicket, puedeSumar } from './lineaTicket'
+import { describe, expect, it, vi } from 'vitest'
+import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, nombreDeLinea, ordenarTicket, pasoDeRenglon, puedeSumar } from './lineaTicket'
 import { mapearVenta, type ItemTicket } from './ticket'
 import fixtureTicketOferta from './fixtures/ticketOferta.json'
 
@@ -150,5 +150,32 @@ describe('nombreDeLinea de un descuento o recargo del cajero', () => {
   it('un ajuste no lleva cantidad', () => {
     expect(cantidadVisible(it_(2, { tipo: 'AJUSTE', productoId: null, cantidadMilesimas: 1000 }))).toBe('')
     expect(cantidadVisible(it_(1, { cantidadMilesimas: 3000 }))).toBe('3')
+  })
+})
+
+// Auditoría 2026-12-26: `+` y `-` donde no hay botones suenan a error, como las demás teclas que no aplican.
+describe('pasoDeRenglon', () => {
+  const items = [
+    { id: 1, tipo: 'PRODUCTO', cantidadMilesimas: 1000 },
+    { id: 2, tipo: 'GENERICO', cantidadMilesimas: 1000 },
+    { id: 3, tipo: 'AJUSTE', cantidadMilesimas: 1000 },
+  ] as never[]
+  it.each<[number | null, string]>([
+    [2, 'generico'],
+    [3, 'ajuste'],
+    [null, 'ticket vacío o sin elegido'],
+  ])('%s (%s): error y no hace nada', (id) => {
+    const paso = vi.fn()
+    const error = vi.fn()
+    pasoDeRenglon(items, id, paso, error)
+    expect(paso).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledTimes(1)
+  })
+  it('un producto suma sin sonido', () => {
+    const paso = vi.fn()
+    const error = vi.fn()
+    pasoDeRenglon(items, 1, paso, error)
+    expect(paso).toHaveBeenCalledWith(1)
+    expect(error).not.toHaveBeenCalled()
   })
 })

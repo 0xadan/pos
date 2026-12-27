@@ -76,6 +76,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   PAGO_CC_TARDIO_RESUELTO: 'Pago de cuenta que llegó tarde',
   COBRO_CC_ANULADO: 'Cobro de cuenta anulado',
   COBRO_CC_REIMPRESO: 'Reimpresión de comprobante de cobro',
+  COBRO_QR_PASADO_MANUAL: 'Cobro QR pasado a mano',
   PARTE_COBRO_DEVOLUCION_NO_SALIO: 'Devolución que no salió',
   NOTA_CREDITO_COBRO_CUENTA: 'Nota de crédito de un cobro de cuenta',
   FACTURA_C_DE_NUEVO: 'Factura hecha de nuevo',

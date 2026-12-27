@@ -88,3 +88,18 @@ export function conElRecienCreado(lista: Producto[], nuevo: Producto | null, hay
   if (nuevo === null || hayFiltros || nuevo.activo === false) return lista
   return lista.some((p) => p.id === nuevo.id) ? lista : [nuevo, ...lista]
 }
+
+/** El nombre del producto para el título del historial. Devuelve cómo descartar la respuesta si cambia de producto. */
+export function seguirNombre(ver: (id: number) => Promise<{ nombre: string }>, id: number, poner: (nombre: string) => void): () => void {
+  let vigente = true
+  poner('')
+  void ver(id).then(
+    (p) => {
+      if (vigente) poner(p.nombre)
+    },
+    () => {},
+  )
+  return () => {
+    vigente = false
+  }
+}

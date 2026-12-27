@@ -32,7 +32,7 @@
   import { hrefGestion } from '../lib/gestion'
   import { crearClienteGruposPrecio, type GrupoSugerido } from '../lib/gruposPrecioApi'
   import { crearClienteProductos, type Categoria, type Producto, type Rubro } from '../lib/productosApi'
-  import { textoPestana, type ChipLista } from '../lib/productosVista'
+  import { seguirNombre, textoPestana, type ChipLista } from '../lib/productosVista'
   import { crearClienteSinonimos } from '../lib/sinonimosApi'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
   import { operador } from '../stores/operador.svelte'
@@ -123,12 +123,7 @@
   let nombreHistorial = $state('')
   $effect(() => {
     if (vista !== 'historial') return
-    const id = Number(parte)
-    nombreHistorial = ''
-    void productosApi.ver(id).then(
-      (p) => (nombreHistorial = p.nombre),
-      () => {},
-    )
+    return seguirNombre((id) => productosApi.ver(id), Number(parte), (n) => (nombreHistorial = n))
   })
 
   let rubros = $state<Rubro[]>([])

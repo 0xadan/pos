@@ -4,7 +4,7 @@
   // margen y grupo de precio (RF-93). Orden: Nombre, Precio, Costo y Margen (propuesta 0159-6). RN-15 (CP-38): es el modal «campo_codigo»: una lectura del lector reemplaza el
   // código (bind:codigo desde la caja), sin mover el foco ni confirmar. RF-12 (ADR 0021): consulta el EAN al abrir y
   // con cada lectura; completa lo vacío y, si encontró, pasa el foco a Precio si el cajero sigue en Nombre (CP-13).
-  import { onMount, tick, untrack } from 'svelte'
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import {
     AVISO_EAN_EXISTE,
     AVISO_EAN_SIN_CONEXION,
@@ -23,7 +23,16 @@
   import { crearClienteGruposPrecio, type GrupoConMuestra } from '../lib/gruposPrecioApi'
   import { entradaDeCentavos } from '../lib/modalesDinero'
   import { parsearMargenPb, pbAEntrada } from '../lib/formProducto'
-  import { margenDesdeTexto, margenPb, precioDesdeMargen } from '../lib/productoRapidoCuenta'
+  import {
+    crearConfirmacion,
+    crearCostoConIva,
+    crearPrecioDesdeMargen,
+    faltaParaGuardar,
+    margenDesdeTexto,
+    margenPb,
+    precioSinCalcular,
+  } from '../lib/productoRapidoCuenta'
+  import { crearClienteProductos } from '../lib/productosApi'
   import { crearClienteCostoImpuestos } from '../lib/costoImpuestos'
   import { CODIGO_PRECIO_DISTINTO } from '../lib/gruposPrecioApi'
   import { productoRapidoExtras as extras } from '../stores/productoRapidoExtras.svelte'
@@ -146,16 +155,17 @@
   const claveCosto = $derived(`${costoC}|${extras.ivaPb}`)
   const costoFinal = $derived(extras.ivaPb === 0 ? costoC : finalApi?.clave === claveCosto ? finalApi.centavos : 0)
 
+  const costoConIva = crearCostoConIva({
+    calcular: async (netoCentavos, ivaPb) => (await costoApi.calcular([{ netoCentavos, ivaPb, otrosImpuestosPb: 0 }]))[0].finalCentavos,
+    poner: (clave, centavos) => (finalApi = { clave, centavos }),
+    // Sin margen escrito el precio es el que se escribió a mano: no se toca.
+    fallar: (m) => {
+      if (margenPedido !== null) sinPrecio(m)
+    },
+  })
   $effect(() => {
     if (extras.ivaPb === 0 || costoC <= 0 || finalApi?.clave === claveCosto) return
-    const clave = claveCosto
-    const t = setTimeout(() => {
-      costoApi
-        .calcular([{ netoCentavos: costoC, ivaPb: extras.ivaPb, otrosImpuestosPb: 0 }])
-        .then((r) => (finalApi = { clave, centavos: r[0].finalCentavos }))
-        .catch(() => undefined)
-    }, 250)
-    return () => clearTimeout(t)
+    return costoConIva.programar(claveCosto, costoC, extras.ivaPb)
   })
   const gananciaC = $derived(precioC - costoFinal)
   // Se muestra en % entero; si el margen pedido lleva un decimal, también con un decimal.
@@ -169,6 +179,7 @@
   const pideConfirmar = $derived(error !== null && ticket.estado.codigoError === CODIGO_PRECIO_DISTINTO && !extras.confirmarDiferencia)
 
   function usarElDelGrupo(): void {
+    desdeMargen.descartar()
     if (precioGrupo !== null) ponerPrecio(entradaDeCentavos(precioGrupo))
     extras.confirmarDiferencia = true
     onEditar()
@@ -182,15 +193,29 @@
     )
   })
 
+  const productosApi = crearClienteProductos(api)
+  let errorMargen = $state<string | null>(null)
+  const desdeMargen = crearPrecioDesdeMargen({
+    precioSugerido: (c, cat, pb) => productosApi.precioSugerido(c, cat, pb),
+    poner: (c) => ponerPrecio(entradaDeCentavos(c)),
+    // Sin precio para ese margen no queda el de uno anterior.
+    fallar: sinPrecio,
+  })
+  function sinPrecio(mensaje: string): void {
+    errorMargen = mensaje
+    ponerPrecio('')
+  }
   function calcularPrecio(): void {
-    if (margenPedido !== null && costoFinal > 0) ponerPrecio(entradaDeCentavos(precioDesdeMargen(costoFinal, margenPedido)))
+    errorMargen = null
+    if (precioSinCalcular(margenPedido, costoC, costoFinal)) ponerPrecio('')
+    desdeMargen.calcular(costoFinal, margenPedido, categoriaId)
   }
   // Con el margen ya escrito, cambiar el costo o el IVA vuelve a sacar el precio.
-  let ultimoCostoFinal = 0
+  let ultimoCosto = ''
   $effect(() => {
-    const c = costoFinal
-    if (c === ultimoCostoFinal) return
-    ultimoCostoFinal = c
+    const c = `${claveCosto}|${costoFinal}`
+    if (c === ultimoCosto) return
+    ultimoCosto = c
     untrack(calcularPrecio)
   })
 
@@ -203,9 +228,31 @@
     calcularPrecio()
   }
 
+  // El precio del margen (o el costo con impuestos) puede estar en camino: se guarda con ese, no con el anterior.
+  const confirmacion = crearConfirmacion({
+    falta: () => faltaParaGuardar(desdeMargen.terminar(), margenPedido, costoC, costoFinal, costoConIva),
+    asentar: tick,
+    confirmar: () => {
+      if (!enviando) onConfirmar()
+    },
+  })
+
   /** Enter o «Crear y agregar al ticket». */
   export async function confirmar(): Promise<void> {
-    if (!enviando) onConfirmar()
+    await confirmacion.confirmar()
+  }
+
+  /** Cerrada la ventana, lo que esté en camino ya no guarda ni escribe nada. */
+  function soltar(): void {
+    confirmacion.cerrar()
+    desdeMargen.descartar()
+    costoConIva.descartar()
+  }
+  onDestroy(soltar)
+
+  function cancelar(): void {
+    soltar()
+    onCancelar()
   }
 
   function ponerPrecio(e: string): void {
@@ -241,6 +288,8 @@
   function alEditarPrecio(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
     margenPedido = null
+    errorMargen = null
+    desdeMargen.descartar()
     marcaPrecio = marcaPuntoDecimal(el.value)
     ponerPrecio(entradaDesdeTexto(el.value))
     el.value = sinSigno(entradaPrecio)
@@ -250,6 +299,7 @@
     // El punto del teclado numérico es la coma decimal; los demás puntos son miles (lib/montoEntrada).
     if (esPuntoNumerico(ev) && !esDeRafaga(ev)) {
       ev.preventDefault()
+      desdeMargen.descartar()
       ponerPrecio(conComaDecimal(entradaPrecio))
     }
   }
@@ -262,7 +312,7 @@
 
 <Ventana
   titulo="Producto nuevo"
-  onCerrar={onCancelar}
+  onCerrar={cancelar}
   idTitulo="titulo-producto-rapido"
   tamano="max-w-140"
   cerrarDeshabilitado={enviando}
@@ -308,6 +358,9 @@
     {/if}
   </div>
   <AvisoPuntoDecimal marca={marcaPrecio} entrada={entradaPrecio} />
+  {#if errorMargen}
+    <Aviso tipo="error" titulo={errorMargen} rol="alert" testid="rapido-error-margen" />
+  {/if}
 
   {#if !conCosto}
     <Aviso tipo="info" titulo="El costo y el margen los completa el Dueño." texto="El producto queda marcado para que lo revise." />
@@ -367,7 +420,7 @@
 
   {#snippet pie()}
     <span class="min-w-0 flex-1 text-detalle text-tinta-suave">Se agrega {multiplicador} al ticket.</span>
-    <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>
+    <Boton sinFoco disabled={enviando} onclick={cancelar}>Volver</Boton>
     <Boton variante="principal" sinFoco icono="listo" disabled={enviando || categorias.length === 0} onclick={() => void confirmar()}>Crear y agregar al ticket</Boton>
   {/snippet}
 </Ventana>

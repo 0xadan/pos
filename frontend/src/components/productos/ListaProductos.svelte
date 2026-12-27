@@ -5,6 +5,7 @@
   // por producto. El elegido (`elegidoId`) abre su ficha al costado; ↑ y ↓ pasan de uno a otro. La lista llega de a 500
   // (desde_id) y el total sale de GET /api/productos/total. El texto del buscador va como `buscar` (busca como la caja,
   // RF-87); el código leído por el lector va como `texto` (código exacto). RF-12, RF-13, RN-15.
+  import { conDemora } from '../../lib/conDemora'
   import { onMount, tick, type Snippet } from 'svelte'
   import { mensajeError } from '../../lib/api'
   import { crearClienteFichaProducto, type FiltroRevisar, type ParaRevisar } from '../../lib/fichaProductoApi'
@@ -216,6 +217,7 @@
   }
 
   export async function recargar(): Promise<void> {
+    busquedaEscrita.cancelar() // lo pendiente de escribir ya va en este pedido
     void contarParaRevisar()
     releerRecienCreado()
     // Sin la lista queda «Todas».
@@ -317,6 +319,10 @@
     enCurso = recargar()
   }
 
+  /** Escribiendo se pide cuando se deja de escribir, no una vez por letra. */
+  const busquedaEscrita = conDemora(() => cambio(), 250)
+  onMount(() => () => busquedaEscrita.cancelar())
+
   /** ↑ y ↓ pasan de un producto al otro sin cerrar la ficha (el panel muestra el que queda elegido). */
   function alTeclearLista(ev: KeyboardEvent): void {
     if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return
@@ -335,6 +341,7 @@
     const accion = teclaEnLista(ev, -1, 1)
     if (accion === null || ev.key === 'ArrowUp') return
     ev.preventDefault()
+    busquedaEscrita.ya()
     const escrito = texto
     if (accion.tipo === 'elegir' && escrito.trim() === '') return
     await enCurso
@@ -368,7 +375,9 @@
         onkeydown={(ev) => void alTeclearBuscador(ev)}
         oninput={(ev) => {
           texto = ev.currentTarget.value
-          cambio()
+          codigoLeido = null
+          recienCreado = null
+          busquedaEscrita.pedir()
         }}
       />
     </div>

@@ -52,6 +52,8 @@
     Descartado: 'apagado',
   }
 
+  // Con facturas de más de un CUIT, cada una dice cuál la emitió (F-027).
+  const variosCuits = $derived(new Set(comprobantes.map((c) => c.cuit)).size > 1)
   const relleno = (n: number, l: number) => String(n).padStart(l, '0')
   const tieneCAE = (c: ComprobanteVenta) => c.cae !== null && c.numero !== null
   const esNC = (c: ComprobanteVenta) => c.tipoCbte === 13
@@ -106,7 +108,7 @@
         <div class="flex items-center gap-2 border-b border-linea-renglon px-3 py-2">
           <div class="min-w-0 flex-1">
             <p data-testid="comprobante-{c.id}" class="m-0">
-              <b>{titulo(c)}</b> · {formatearPantalla(c.montoCentavos)}{c.medio ? ` · ${MEDIO[c.medio]}` : ''}
+              <b>{titulo(c)}</b> · {formatearPantalla(c.montoCentavos)}{c.medio ? ` · ${MEDIO[c.medio]}` : ''}{variosCuits ? ` · ${c.razonSocial}` : ''}
             </p>
             <!-- C-Ventas: una factura sin novedades no lleva segunda línea (queda para lectores de pantalla). -->
             <p class="m-0 text-detalle text-tinta-suave {!esNC(c) && c.entrega === null && c.ncConCaeCentavos === 0 ? 'sr-only' : ''}">

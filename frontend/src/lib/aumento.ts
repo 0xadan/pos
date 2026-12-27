@@ -2,6 +2,7 @@
 // (porcentaje en puntos básicos, importe en centavos, negativos para bajar, al menos
 // un filtro), cuerpo JSON y formateo de la vista previa. El cálculo y el
 // redondeo viven solo en el backend. Plan T-PC1-20, tanda C.
+import { ErrorApi } from './api'
 import { formatearPantalla, parsearCentavos } from './dinero'
 
 export type TipoAumento = 'PORCENTAJE' | 'IMPORTE'
@@ -115,4 +116,9 @@ export function formatearFilaAumento(f: FilaAumento): { nombre: string; campo: s
     antes: formatearPantalla(f.antesCentavos),
     despues: formatearPantalla(f.despuesCentavos),
   }
+}
+
+/** F-033: sin respuesta no se sabe si el aumento entró; decir «probá de nuevo» llevaba a aplicarlo dos veces. */
+export function textoRespuestaPerdida(e: unknown): string | null {
+  return e instanceof ErrorApi && e.codigo === 'sin_conexion' ? 'No llegó la respuesta: el aumento pudo haber entrado. Mirá los precios antes de repetirlo.' : null
 }

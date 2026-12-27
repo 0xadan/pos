@@ -84,3 +84,8 @@ export function textoGanancia(margenPb: number | null): string {
   const resto = decimas % 10
   return `${margenPb < 0 && decimas > 0 ? '-' : ''}${Math.floor(decimas / 10)}${resto === 0 ? '' : `,${resto}`} %`
 }
+
+/** « (12,5 %)» al lado de «Ganás»/«Perdés»: mismo redondeo que la lista, sin signo (el verbo ya lo dice). */
+export function textoMargenFicha(margenPb: number | null): string {
+  return margenPb === null ? '' : ` (${textoGanancia(Math.abs(margenPb))})`
+}

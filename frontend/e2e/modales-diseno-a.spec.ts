@@ -22,6 +22,7 @@ import {
   NOMBRE_ASIGNAR_A,
   TESTID_CERRAR_VENTANA,
   ORIGEN,
+  PIN_E2E,
   PESTANAS_PESABLE,
   PLACEHOLDER_BUSCAR_CLIENTE,
   RE_CODIGO_INEXISTENTE,
@@ -198,6 +199,24 @@ test('Producto nuevo: código leído editable por el lector, nombre y precio en 
 // CP-13 RF-12 ADR 0021: con el EAN encontrado (adaptador falso) completa el nombre y el foco pasa a Costo.
 test('Producto nuevo: CP-13 con EAN encontrado el foco pasa a Precio', async ({ page }) => {
   await cajaLista(page)
+  // La e2e corre sin redondeo (servidor.sh): acá se prende el de $50 para ver que el alta rápida redondea como la ficha.
+  const ponerRedondeo = async (centavos: number) => {
+    const { flags } = (await (await page.request.get('/api/configuracion')).json()) as { flags: { huella: string; valores: object } }
+    const r = await page.request.put('/api/configuracion/flags', {
+      headers: { Origin: ORIGEN },
+      data: { huella: flags.huella, pin: PIN_E2E, valores: { ...flags.valores, redondeo_precio_multiplo_centavos: centavos } },
+    })
+    expect(r.status(), await r.text()).toBe(200)
+  }
+  await ponerRedondeo(5000)
+  try {
+    await altaRapidaConMargen(page)
+  } finally {
+    await ponerRedondeo(0)
+  }
+})
+
+async function altaRapidaConMargen(page: Page): Promise<void> {
   await escanearConLector(page, '7790000000010')
   await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
@@ -208,17 +227,17 @@ test('Producto nuevo: CP-13 con EAN encontrado el foco pasa a Precio', async ({ 
   await costo.click()
   await teclearHumano(costo, '900')
   await expect(costo).toHaveValue('900')
-  // RF-40 (M236): 12,5 % es 12,5 %, no 125 %.
+  // RF-40 (M236): 12,5 % es 12,5 %, no 125 %. El precio va al múltiplo de redondeo ($50), como en la ficha.
   const margen = modal.getByLabel('Margen', { exact: true })
   await margen.click()
   await margen.press('ControlOrMeta+a')
   await teclearHumano(margen, '12,5')
   await expect(margen).toHaveValue('12,5')
-  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('1.013')
-  await expect(modal.getByTestId('rapido-cuenta')).toContainText('Pediste 12,5 %; queda 12,6 %.')
+  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('1.000')
+  await expect(modal.getByTestId('rapido-cuenta')).toContainText('Pediste 12,5 %; queda 11,1 %.')
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
-})
+}
 
 test('Cliente: deudores primero, búsqueda por teléfono y «Crear y asignar» (RF-21, decisión 9)', async ({ page }) => {
   await cajaLista(page)

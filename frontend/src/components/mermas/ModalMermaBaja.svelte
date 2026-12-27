@@ -12,6 +12,7 @@
   import { crearClienteMermas, type BajaMerma, type VistaPreviaBaja } from '../../lib/mermasApi'
   import {
     cantidadMilesimas,
+    crearBajaSinRepetir,
     crearBusquedaBaja,
     entradaCantidad,
     kilosDeEtiqueta,
@@ -69,6 +70,8 @@
   let errorCantidad = $state<string | null>(null)
   let errorMotivo = $state<string | null>(null)
   let enviando = $state(false)
+  // svelte-ignore state_referenced_locally
+  const darDeBaja = crearBajaSinRepetir(cliente)
 
   const motivos = MOTIVOS_RAPIDOS.map((m) => (m.id === 'otro' ? { ...m, detalle: DETALLE_OTRO } : m))
 
@@ -236,7 +239,7 @@
     errorCantidad = null
     errorMotivo = null
     try {
-      const baja = await cliente.darDeBaja({ productoId: elegido.productoId, tipo: tipoDeMotivo(motivoId), cantidadMilesimas: milesimas, motivo })
+      const baja = await darDeBaja({ productoId: elegido.productoId, tipo: tipoDeMotivo(motivoId), cantidadMilesimas: milesimas, motivo })
       limpiar()
       onHecha(baja)
       void tick().then(() => campoBuscar?.focus())

@@ -191,8 +191,8 @@
   "justo": {
     "accion": "justo",
     "tecla": "J",
-    "preparacion": "cobro_efectivo",
-    "observable": "recibido:1500",
+    "preparacion": "cobro_efectivo_con_1000",
+    "observable": "agregar:1000",
     "modo": "MODAL"
   },
   "confirmar_imprimir": {

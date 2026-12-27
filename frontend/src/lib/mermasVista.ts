@@ -7,7 +7,8 @@ import { formatearPantalla, formatearKgCorto } from './dinero'
 import { fechaHoraCorta } from './clientesVista'
 import { periodoCompleto } from './fecha'
 import { rangoInvertido } from './rangoFechas'
-import type { BajaMerma, ResumenMermas, TipoMerma } from './mermasApi'
+import type { BajaMerma, ClienteMermas, PedidoBaja, ResumenMermas, TipoMerma } from './mermasApi'
+import { hoyBA } from './ofertasVista'
 import { pasoBarra } from './barras'
 import { milesimasDeTexto } from './reposicionVista'
 
@@ -280,5 +281,40 @@ export function crearBusquedaBaja<T>(opciones: {
       }, espera)
     },
     cancelar,
+  }
+}
+
+/** Margen por el redondeo de las fechas del servidor. */
+const MARGEN_BAJA_MS = 2000
+
+/**
+ * F-044: la ruta de mermas no acepta clave de solicitud. Si se perdió la respuesta, antes de reintentar la misma baja se
+ * mira si quedó anotada desde ese intento; si está, se devuelve esa y no se anota otra.
+ */
+export function crearBajaSinRepetir(cliente: Pick<ClienteMermas, 'darDeBaja' | 'listar'>): (p: PedidoBaja) => Promise<BajaMerma> {
+  let perdida: { clave: string; desde: number } | null = null
+  return async (p) => {
+    const clave = JSON.stringify([p.productoId, p.tipo, p.cantidadMilesimas, p.motivo])
+    if (perdida?.clave === clave) {
+      const ahora = new Date()
+      const { mermas } = await cliente.listar({ desde: hoyBA(new Date(perdida.desde)), hasta: hoyBA(ahora) })
+      const desde = perdida.desde
+      const hallada = mermas.find(
+        (m) => m.productoId === p.productoId && m.tipo === p.tipo && m.cantidadMilesimas === p.cantidadMilesimas && m.motivo === p.motivo && Date.parse(m.fechaHora) >= desde - MARGEN_BAJA_MS,
+      )
+      if (hallada !== undefined) {
+        perdida = null
+        return hallada
+      }
+    }
+    const desde = perdida?.clave === clave ? perdida.desde : Date.now()
+    try {
+      const baja = await cliente.darDeBaja(p)
+      perdida = null
+      return baja
+    } catch (e) {
+      if (e instanceof ErrorApi && e.codigo === 'sin_conexion') perdida = { clave, desde }
+      throw e
+    }
   }
 }

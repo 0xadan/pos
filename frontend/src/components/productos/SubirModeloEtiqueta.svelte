@@ -2,6 +2,7 @@
   // «Subir un modelo» de etiqueta (lámina P-Modelo-subir; RF-15, T-PC6-21): el archivo SVG se revisa en el servidor
   // ANTES de guardar (POST validar): «Trae», cómo sale con un producto y prueba impresa sin guardar. Si el servidor no
   // lo acepta, se muestra el motivo del contrato. Todo se muestra como imagen (D12).
+  import { validarModeloSVG } from '../../lib/subidaVista'
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { etiquetaAPng } from '../../lib/etiquetaModeloRaster'
@@ -107,6 +108,14 @@
   async function elegirArchivo(f: File): Promise<void> {
     archivo = f
     onArchivo?.(f)
+    const falla = validarModeloSVG(f)
+    if (falla !== null) {
+      svg = null
+      analisis = null
+      errorRed = null
+      errorSvg = partirMensaje(falla)
+      return
+    }
     try {
       svg = await f.text()
     } catch {

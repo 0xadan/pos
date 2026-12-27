@@ -107,6 +107,8 @@
   const produccion = $derived((entornoVisto || entorno) === 'produccion')
   const cartel = $derived(cartelConexionArca({ produccion, ultimaPrueba, puntoVenta: f?.puntoVenta ?? null, vence }))
   const faltaPv = $derived(f !== undefined && f.puntoVenta === null)
+  // Sin el certificado sano o sin punto de venta no hay cartel que diga si es prueba o producción (F-026).
+  const entornoALaVista = $derived(faltaPv || ['SIN_CERTIFICADO', 'VENCIDO', 'POR_VENCER'].includes(cert?.estado ?? ''))
   // El punto de venta que falta se pide arriba solo con el certificado sano; si el panel de arriba está ocupado con el
   // certificado, se carga abajo con el resto de los datos.
   const pvArriba = $derived(faltaPv && !['SIN_CERTIFICADO', 'VENCIDO', 'POR_VENCER'].includes(cert?.estado ?? ''))
@@ -264,7 +266,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="cuit-ficha">
   <h3 class="sr-only">{c.razonSocial} · CUIT {cuitConGuiones(c.cuit)}</h3>
   <Panel titulo="Conexión con ARCA" class="shrink-0">
-    <span class="sr-only" data-testid="entorno-arca">{produccion ? 'Producción' : 'Modo prueba'}</span>
+    <span class={entornoALaVista ? 'text-detalle font-semibold text-tinta-suave' : 'sr-only'} data-testid="entorno-arca">{produccion ? 'Producción' : 'Modo prueba'}</span>
     {#if !f}
       <p class="m-0 text-control text-tinta-suave">Sin datos fiscales.</p>
     {:else if probando}

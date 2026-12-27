@@ -12,11 +12,13 @@ export const MENSAJE_DIAS = 'Elegí entre 1 y 90 días.'
 
 /** «24»; pesable «800 g» (menos de 1 kg) o «4,2 kg». */
 export function textoCantidad(milesimas: number, tipo: TipoReposicion): string {
-  const b = BigInt(milesimas)
+  // El signo va aparte: un stock negativo se escribe igual que uno positivo, con «-» adelante.
+  const signo = milesimas < 0 ? '-' : ''
+  const b = BigInt(Math.abs(milesimas))
   const enteros = b / 1000n
   const resto = b % 1000n
-  if (tipo === 'PESABLE' && b < 1000n) return `${b} g`
-  const base = resto === 0n ? String(enteros) : `${enteros},${fraccionSinCeros(resto)}`
+  if (tipo === 'PESABLE' && b < 1000n) return `${signo}${b} g`
+  const base = signo + (resto === 0n ? String(enteros) : `${enteros},${fraccionSinCeros(resto)}`)
   return tipo === 'PESABLE' ? `${base} kg` : base
 }
 

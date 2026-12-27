@@ -2,6 +2,7 @@
   // «Subir un modelo» de cartel (lámina P-Modelo-subir; RF-16, ADR 0078): el archivo se revisa en el servidor ANTES de
   // guardar, se ve con los datos de una oferta y se puede imprimir uno de prueba sin guardar. Los dibujos se muestran
   // como imagen (ADR 0077, D12). El lector se ignora (RN-15, ventana abierta).
+  import { validarModeloSVG } from '../../lib/subidaVista'
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import type { Partes } from '../../lib/cartelesApi'
@@ -72,6 +73,14 @@
   async function elegirArchivo(f: File): Promise<void> {
     archivo = f
     onArchivo?.(f)
+    const falla = validarModeloSVG(f)
+    if (falla !== null) {
+      svg = null
+      analisis = null
+      aviso = null
+      errorSvg = partirMensaje(falla)
+      return
+    }
     try {
       svg = await f.text()
     } catch {

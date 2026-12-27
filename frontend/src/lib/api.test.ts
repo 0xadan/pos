@@ -331,3 +331,18 @@ describe('sinAvisoDeConexion (F-021)', () => {
     expect(sinAvisoDeConexion(null)).toBeNull()
   })
 })
+
+// B-059, F-047 (auditoría 2026-12-26): otro 429 con espera (un límite de pedidos) no bloquea el teclado del PIN.
+describe('api: 429 que no es del PIN', () => {
+  it('no avisa a alBloqueoPin', async () => {
+    const alBloqueoPin = vi.fn()
+    const otro = new Response(JSON.stringify({ error: { codigo: 'limite_pedidos', mensaje: 'Esperá un momento.' } }), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json', 'Retry-After': '30' },
+    })
+    const api = crearApi({ fetch: fetchFalso(otro) as unknown as typeof fetch, alBloqueoPin })
+    const e = await capturar(api.pedir('POST', '/api/caja/ticket/escanear', {}))
+    expect(e.codigo).toBe('limite_pedidos')
+    expect(alBloqueoPin).not.toHaveBeenCalled()
+  })
+})

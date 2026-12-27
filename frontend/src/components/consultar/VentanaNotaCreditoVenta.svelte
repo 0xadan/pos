@@ -76,7 +76,8 @@
   let campoPin: HTMLInputElement | undefined = $state()
 
   const factura = $derived(facturas.find((f) => f.id === elegida) ?? facturas[0])
-  const queda = $derived(cuenta ? (factura?.montoCentavos ?? 0) : (factura?.saldoCentavos ?? 0))
+  // En un cobro de cuenta sin el saldo de la factura, lo que queda es el total (F-041).
+  const queda = $derived(cuenta ? (factura?.saldoCentavos ?? factura?.montoCentavos ?? 0) : (factura?.saldoCentavos ?? 0))
   const todoSinImporte = $derived(cuenta !== undefined && cuanto === 'TODO')
   const centavos = $derived(cuanto === 'TODO' ? queda : (parsearCentavos(sinComaFinal(parte)) ?? 0))
 
@@ -116,7 +117,7 @@
     const f = facturas.find((x) => x.id === elegida) ?? facturas[0]
     pendiente = f ? leerNcPendiente(f.id, new Date()) : null
     if (!f || pendiente === null) return
-    const todo = pendiente.montoCentavos === null || pendiente.montoCentavos === (cuenta ? f.montoCentavos : f.saldoCentavos)
+    const todo = pendiente.montoCentavos === null || pendiente.montoCentavos === (cuenta ? (f.saldoCentavos ?? f.montoCentavos) : f.saldoCentavos)
     cuanto = todo ? 'TODO' : 'PARTE'
     parte = todo || pendiente.montoCentavos === null ? '' : centavosAEntrada(pendiente.montoCentavos)
     motivo = pendiente.motivo
@@ -247,7 +248,7 @@
       }}
     />
   </div>
-  {#if factura && cuenta}
+  {#if factura && cuenta && factura.ncConCaeCentavos === 0}
     <dl class="m-0 rounded-control border border-linea text-control tabular-nums">
       <div class="flex justify-between px-3 py-1.5"><dt>Factura</dt><dd class="m-0 font-bold">{formatearPantalla(factura.montoCentavos)}</dd></div>
     </dl>

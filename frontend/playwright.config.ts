@@ -33,9 +33,6 @@ export default defineConfig({
   use: {
     baseURL: ORIGEN,
     trace: 'retain-on-failure',
-    // Tamaño «Normal» (lib/densidad.ts): son las medidas de base de las specs. El
-    // «Compacto» que viene por defecto en un equipo nuevo lo prueba e2e/densidad.spec.ts.
-    storageState: { cookies: [], origins: [{ origin: ORIGEN, localStorage: [{ name: 'pos.densidad', value: 'normal' }] }] },
   },
   // 1366 × 768: la pantalla del dibujo, donde la letra base es 16 px (app.css). En 1280 × 720 baja a 15.
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 768 } } }],

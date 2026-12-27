@@ -19,7 +19,7 @@
   import { mensajeDe, type PedirPin } from './comun'
   import AjusteLlave from './AjusteLlave.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
-  import { fechaDM, horaAR } from '../../lib/fechaAR'
+  import { esHoyAR, fechaDM, horaAR } from '../../lib/fechaAR'
 
   let {
     usuarios,
@@ -62,7 +62,7 @@
     const d = new Date(u.ultimoIngreso)
     const dia = fechaDM
     const hora = horaAR(d)
-    if (dia(d) === dia(new Date())) return `Hoy ${hora}`
+    if (esHoyAR(d)) return `Hoy ${hora}`
     return activo(u) ? `${dia(d)} ${hora}` : dia(d)
   }
 

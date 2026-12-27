@@ -1,3 +1,5 @@
+import { parsearCentavos } from './dinero'
+import { entradaDesdeTexto, sinComaFinal } from './montoEntrada'
 // Textos y colores del tope anual (RF-11, RF-70, HU-21). Puro: sin DOM, sin float.
 import { porcentajeSinCeros } from './dinero'
 export type NivelTope = 'sin_tope' | 'normal' | 'amarilla' | 'roja' | 'superado'
@@ -109,4 +111,9 @@ export function mesesDeVentana(desde: string, hasta: string): string[] {
 /** «diciembre 2026». */
 export function nombreMes(mes: string): string {
   return new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${mes}-15T12:00:00Z`)).replace(' de ', ' ')
+}
+
+/** Lo escrito en «Facturado afuera» → centavos, con las reglas de todo importe: el punto son miles (F-025). */
+export function montoExternoCentavos(texto: string): number | null {
+  return parsearCentavos(sinComaFinal(entradaDesdeTexto(texto)))
 }

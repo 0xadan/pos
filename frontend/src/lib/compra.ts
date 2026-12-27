@@ -162,6 +162,21 @@ export function totalBorrador(b: Borrador): number {
   return b.lineas.reduce((t, l) => t + importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas), 0)
 }
 
+/**
+ * El costo por unidad de un pack se redondea (ADR 0022), así que los packs pueden no sumar packs × precio del pack.
+ * null = coinciden. Solo para avisarlo: la compra guarda lo calculado.
+ */
+export function diferenciaPorPack(b: Borrador): { sumanCentavos: number; porPackCentavos: number } | null {
+  let suman = 0
+  let porPack = 0
+  for (const l of b.lineas) {
+    if (l.modo !== 'PACK' || l.packs === null || l.costoPackCentavos === null) continue
+    suman += importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas)
+    porPack += l.packs * l.costoPackCentavos
+  }
+  return suman === porPack ? null : { sumanCentavos: suman, porPackCentavos: porPack }
+}
+
 /** El descuento de la boleta en centavos (vacío = 0); null si no se entiende. */
 export function descuentoDe(b: Borrador): number | null {
   return b.descuento.trim() === '' ? 0 : parsearCentavos(b.descuento)

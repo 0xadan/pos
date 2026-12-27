@@ -98,6 +98,8 @@ export interface ResultadoAnulacionCC {
   montoCentavos: number
   saldoActualCentavos: number
   otroTurno: boolean
+  /** true si el backend respondió 200: ya estaba anulado con esa clave. */
+  yaRegistrado?: boolean
 }
 
 /** T-NUE-43: la factura de un cobro de cuenta. */
@@ -108,6 +110,8 @@ export interface FacturaCobroCC {
   numero: number | null
   cae: string | null
   montoCentavos: number
+  /** Monto menos las notas de crédito con CAE (RF-38); ausente si no vino. */
+  saldoCentavos?: number
 }
 
 /** T-NUE-41: «Qué se paga» antes de cobrar. */
@@ -295,7 +299,7 @@ export interface ClienteClientesApi {
   darDeBaja(id: number): Promise<void>
   reactivar(id: number): Promise<void>
   listarMovimientos(id: number): Promise<ResultadoMovimientosCliente>
-  corregirDeudaInicial(id: number, p: PedidoCorreccionDeuda): Promise<Cliente>
+  corregirDeudaInicial(id: number, p: PedidoCorreccionDeuda): Promise<Cliente & { yaRegistrado?: boolean }>
   listarDeudores(minDias?: number, orden?: 'saldo' | 'antiguedad'): Promise<Deudor[]>
   registrarPago(id: number, p: PedidoCobroCC): Promise<ResultadoCobroCC>
   previaCobroCC(id: number, montoCentavos: number, medio: string, facturar?: boolean): Promise<PreviaCobroCC>
@@ -369,6 +373,7 @@ interface FacturaCobroJSON {
   numero: number | null
   cae: string | null
   monto_centavos: number
+  saldo_centavos?: number | null
 }
 
 interface EsperaCCJSON {
@@ -523,7 +528,7 @@ function mapearAnulacion(a: AnulacionJSON | null): AnulacionCobroCC | null {
 
 function mapearFactura(f: FacturaCobroJSON | null): FacturaCobroCC | null {
   if (f === null) return null
-  return { estado: f.estado, comprobanteId: f.comprobante_id, puntoVenta: f.punto_venta, numero: f.numero, cae: f.cae, montoCentavos: f.monto_centavos }
+  return { estado: f.estado, comprobanteId: f.comprobante_id, puntoVenta: f.punto_venta, numero: f.numero, cae: f.cae, montoCentavos: f.monto_centavos, ...(typeof f.saldo_centavos === 'number' ? { saldoCentavos: f.saldo_centavos } : {}) }
 }
 
 export function mapearCobro(r: CobroCCJSON, yaRegistrado: boolean): ResultadoCobroCC {
@@ -724,14 +729,14 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
     async corregirDeudaInicial(id, p) {
       exigirId(id)
       exigirClave(p.claveSolicitud)
-      const r = await api.pedir<{ cliente: ClienteJSON }>('POST', `/api/clientes/${id}/deuda-inicial`, {
-        anterior_centavos: p.anteriorCentavos,
-        nueva_centavos: p.nuevaCentavos,
-        motivo: p.motivo,
-        clave_solicitud: p.claveSolicitud,
-        pin: p.pin,
-      })
-      return mapearCliente(r.cliente)
+      let estado = 0
+      const r = await api.pedir<{ cliente: ClienteJSON }>(
+        'POST',
+        `/api/clientes/${id}/deuda-inicial`,
+        { anterior_centavos: p.anteriorCentavos, nueva_centavos: p.nuevaCentavos, motivo: p.motivo, clave_solicitud: p.claveSolicitud, pin: p.pin },
+        { alEstado: (e) => (estado = e) },
+      )
+      return { ...mapearCliente(r.cliente), ...(estado === 200 ? { yaRegistrado: true } : {}) }
     },
 
     async listarDeudores(minDias = 0, orden) {
@@ -867,12 +872,20 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       exigirId(id)
       exigirId(pagoId, 'Ese cobro no es válido.')
       exigirClave(p.claveSolicitud)
+      let estado = 0
       const r = await api.pedir<{ cliente: ClienteJSON; anulacion: AnulacionJSON; saldo_actual_centavos: number; otro_turno: boolean }>(
         'POST',
         `/api/clientes/${id}/pagos/${pagoId}/anular`,
         { motivo: p.motivo, clave_solicitud: p.claveSolicitud, pin: p.pin },
+        { alEstado: (e) => (estado = e) },
       )
-      return { cliente: mapearCliente(r.cliente), montoCentavos: r.anulacion.monto_centavos, saldoActualCentavos: r.saldo_actual_centavos, otroTurno: r.otro_turno }
+      return {
+        cliente: mapearCliente(r.cliente),
+        montoCentavos: r.anulacion.monto_centavos,
+        saldoActualCentavos: r.saldo_actual_centavos,
+        otroTurno: r.otro_turno,
+        ...(estado === 200 ? { yaRegistrado: true } : {}),
+      }
     },
 
     async imprimirPago(id, pagoId) {

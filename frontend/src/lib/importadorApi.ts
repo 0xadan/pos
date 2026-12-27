@@ -92,6 +92,8 @@ export interface ResultadoAplicar {
 }
 
 export interface ClienteImportador {
+  /** Tope de tamaño configurado para el archivo; null si no se pudo saber. */
+  maxArchivoBytes(): Promise<number | null>
   analizar(archivo: File, o: OpcionesImportar): Promise<Analisis>
   previsualizar(archivo: File, o: OpcionesImportar): Promise<Resumen>
   importar(archivo: File, o: OpcionesImportar): Promise<Resumen>
@@ -120,6 +122,15 @@ function resumen(v: unknown): Resumen {
 
 export function crearClienteImportador(api: Api, f: typeof fetch = (...a) => fetch(...a)): ClienteImportador {
   return {
+    async maxArchivoBytes() {
+      try {
+        const r = await api.pedir<{ max_archivo_bytes?: unknown }>('GET', `${RUTA}/config`)
+        const n = r?.max_archivo_bytes
+        return typeof n === 'number' && n > 0 ? n : null
+      } catch {
+        return null
+      }
+    },
     async analizar(archivo, o) {
       const r = await api.pedir<Analisis>('POST', `${RUTA}/analizar`, formulario(archivo, o))
       if (!Array.isArray(r?.columnas) || !Array.isArray(r.primeras_filas)) throw invalido()

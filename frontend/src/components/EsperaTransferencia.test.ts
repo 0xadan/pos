@@ -71,3 +71,12 @@ describe('Atender a otro mientras llega', () => {
     expect(pantalla({ ventanaHasta: '2020-01-01T00:00:00Z' }, con)).toContain(BOTON)
   })
 })
+
+// F-022 (auditoría 2026-12-26): sin «La ventana de búsqueda terminó».
+describe('EsperaTransferencia con la búsqueda terminada', () => {
+  it.each([[[]], [[candidata(1001, '4F7K2Q')]]])('lo dice en palabras comunes', (candidatas) => {
+    const t = visible(pantalla({ candidatas, ventanaHasta: '2020-01-01T00:00:00Z' }))
+    expect(t).not.toContain('ventana')
+    expect(t).toContain(candidatas.length > 0 ? 'Dejamos de buscar. Elegí la transferencia o cargala a mano.' : 'No apareció. Podés revisar ahora')
+  })
+})

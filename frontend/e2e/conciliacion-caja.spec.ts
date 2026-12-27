@@ -10,8 +10,8 @@ import { modalVentas } from './consultas-d'
 test.use({ actionTimeout: 15_000, locale: 'es-AR' })
 
 const EAN = '7798001022077'
-const MES = mesActualBA()
-const HOY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
+// F-053: el mes y el día se calculan cuando se usan, no al cargar el archivo (la corrida puede cruzar de mes).
+const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
 async function vender(page: Page): Promise<void> {
@@ -36,13 +36,13 @@ async function ultimaVenta(page: Page): Promise<{ id: number; numero: number }> 
 /** Parcha GET /api/fiscal/conciliacion con las inconsistencias dadas (sin tocar el backend). */
 async function parchar(page: Page, inconsistencias: object[]): Promise<void> {
   await page.route('**/api/fiscal/conciliacion?*', async (ruta) => {
-    const mes = new URL(ruta.request().url()).searchParams.get('mes') ?? MES
+    const mes = new URL(ruta.request().url()).searchParams.get('mes') ?? mesActualBA()
     await ruta.fulfill({ json: { ...fixture, mes, cuit: '', inconsistencias, facturado_en_otro_mes: [], notas_credito: [], devoluciones: [] } })
   })
 }
 
 const incons = (tipo: string, pantalla: string, extra: object) => ({
-  tipo, cuit: fixture.cuits[0].cuit, fecha: HOY, detalle: 'x', monto_centavos: 120_000, monto_comprobante_centavos: null,
+  tipo, cuit: fixture.cuits[0].cuit, fecha: hoy(), detalle: 'x', monto_centavos: 120_000, monto_comprobante_centavos: null,
   acciones: ['revisar'], pantalla, ...extra,
 })
 
@@ -70,7 +70,7 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
 
   // Las de «monto distinto» van en su pestaña (I-Conciliacion); la devolución, en «Para revisar».
   const abrirFila = async (pestana: 'revisar' | 'monto', n: number) => {
-    await page.goto(`/#/conciliacion/${MES}`)
+    await page.goto(`/#/conciliacion/${mesActualBA()}`)
     await expect(page.getByTestId('pestana-revisar')).toHaveText('Para revisar · 1')
     await expect(page.getByTestId('pestana-monto')).toHaveText('Monto distinto · 3')
     await page.getByTestId(`pestana-${pestana}`).click()

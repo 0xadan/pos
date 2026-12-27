@@ -49,3 +49,20 @@ export const MENSAJE_SIN_TURNO_ANULAR = 'Abrí el turno para anular el cobro.'
 export function imprimirCC(f: { impresionModo: ImpresionModo; impresionDefault: ImpresionDefault } | null, elegido: boolean | null): boolean {
   return f === null ? (elegido ?? false) : resolverImpresion(f.impresionModo, f.impresionDefault, elegido)
 }
+
+/** Lee las opciones de la caja al abrir el cobro; `asegurar()` las vuelve a pedir si no llegaron. */
+export function crearLecturaOpciones<T>(leer: () => Promise<T>, alLeer: (v: T) => void): { asegurar(): Promise<void> } {
+  // En curso o ya leídas; una lectura que falla se puede volver a pedir.
+  let pedido: Promise<void> | null = null
+  return {
+    asegurar() {
+      pedido ??= leer()
+        .then(alLeer)
+        .catch(() => {
+          // Sin las opciones valen las de fábrica.
+          pedido = null
+        })
+      return pedido
+    },
+  }
+}

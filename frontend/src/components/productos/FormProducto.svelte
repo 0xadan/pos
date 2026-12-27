@@ -27,7 +27,7 @@
   import { crearClienteFotos } from '../../lib/fotosApi'
   import { necesitaConfirmarGrupo, type EleccionGrupoAlta } from '../../lib/grupoPrecio'
   import { FichaGrupo } from '../../lib/fichaGrupo.svelte'
-  import { crearProductoCompleto } from '../../lib/altaProducto'
+  import { crearProductoCompleto, type AltaPendiente } from '../../lib/altaProducto'
   import { crearClienteGruposPrecio, esConfirmarGrupo } from '../../lib/gruposPrecioApi'
   import { fechaVence } from '../../lib/vencimiento'
   import { rubroDeCategoria } from '../../lib/productosVista'
@@ -104,6 +104,8 @@
   // svelte-ignore state_referenced_locally
   let codigo = $state(codigoInicial)
   let guardando = $state(false)
+  /** F-043: un alta sin respuesta, para que el siguiente «Guardar» no la repita. */
+  const altaPendiente: AltaPendiente = { valor: null }
   let error = $state<string | null>(null)
   /** Error del campo «Contenido neto» (RF-16): el del cliente o el 400 del contrato. */
   let errorContenido = $state<string | null>(null)
@@ -267,7 +269,7 @@
         const pendiente = foto.pendiente
         const codigoSugerida = foto.sugeridaElegida ? (foto.sugerida?.codigo ?? null) : null
         const conStock = altaConStock
-        const r = await crearProductoCompleto({ productosApi, gruposApi, fotos, foto, datos, codigo, grupo: grupo.alta, mensaje: mensajeError })
+        const r = await crearProductoCompleto({ productosApi, gruposApi, fotos, foto, datos, codigo, grupo: grupo.alta, mensaje: mensajeError, pendiente: altaPendiente })
         const creado = r.producto
         const errores: string[] = r.error === null ? [] : [r.error]
         ean.reiniciar()

@@ -14,7 +14,7 @@
 //     transf-tarjeta-coelsa (6 caracteres), transf-tarjeta-operacion (role=radio) y «Confirmar esta transferencia». Nunca
 //     muestra al pagador. Con dos o más, el cajero elige con el mouse (botón) o con ↑/↓ + Enter
 //     (aria-current="true" en la elegida; con 2+ sin elegida, Enter no hace nada; con 1 queda preseleccionada).
-//   - Pasada la ventana: transf-mensaje dice «La ventana de búsqueda terminó» y sigue abierta.
+//   - Pasada la ventana: transf-mensaje dice «No apareció. Podés revisar ahora…» y sigue abierta.
 //   - Tras Pasar a Manual: panel cobro-transferencia con aviso-transferencia-manual y «Confirmar (Enter)».
 //   - Confirmar cierra el cobro (aviso-ultima-venta) sin pulso de cajón.
 import { expect, test, type Page, type Locator } from '@playwright/test'
@@ -287,7 +287,7 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
     await expect(espera(page).getByRole('button', { name: 'Cancelar el cobro', exact: true })).toBeVisible()
     await expect(tarjetas(page)).toHaveCount(0)
 
-    await expect(espera(page).getByTestId('transf-mensaje')).toContainText('La ventana de búsqueda terminó', { timeout: 100_000 })
+    await expect(espera(page).getByTestId('transf-mensaje')).toContainText('No apareció. Podés revisar ahora', { timeout: 100_000 })
     // El aviso lo dice una sola vez: sin «Esperando $X» ni «Buscamos hasta».
     await expect(espera(page).getByTestId('estado-espera-titulo')).toHaveText('No apareció')
     await expect(espera(page).getByTestId('transf-mensaje')).toHaveClass(/sr-only/)

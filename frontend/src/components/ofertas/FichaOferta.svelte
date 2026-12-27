@@ -7,14 +7,14 @@
   // un borrador son dos pedidos (PUT y /activar): si el segundo falla, se dice y el reintento hace solo /activar (AD-5).
   import { precargarOferta, tomarOfertaPrecargada } from '../../stores/ofertaPrecargada'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
-  import { onMount, tick, untrack } from 'svelte'
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import { ErrorApi, mensajeError } from '../../lib/api'
   import { crearClienteCombosApi } from '../../lib/combosApi'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
-  import type { EvaluacionOferta, Oferta, Ritmo, SePisa, TipoOferta } from '../../lib/ofertasApi'
+  import type { EvaluacionOferta, Oferta, Ritmo, SePisa, TipoOferta, CuerpoOferta } from '../../lib/ofertasApi'
   import {
     cuerpoForzado,
     cuerpoOferta,
@@ -38,6 +38,7 @@
     paradaPorPerdida,
     preguntaPerdida,
     textoFechas,
+    altaYaGuardada,
     yaTermino,
     TEXTO_TIPO,
     type FormOferta,
@@ -129,7 +130,8 @@
   let avisoMargen = $state<string | null>(null)
   let margenSeq = 0
   // Sin reactividad: marcas para las reglas de arriba.
-  let altaIncierta = false
+  /** El alta cuya respuesta se perdió: lo que se mandó. */
+  let altaIncierta: CuerpoOferta | null = null
   let puestoComo = ''
   let jsonAlFallar = ''
   let jsonAlGuardar = ''
@@ -151,6 +153,8 @@
   const modoDescuento = $derived(modoDescuentoElegido ?? (form.descuentoPct.trim() !== '' && form.descuentoPesos.trim() === '' ? 'pct' : 'pesos'))
   const modo = $derived(modoFicha(oferta, conVentas))
   const soloLectura = $derived(modo === 'terminada')
+  /** Vencida (activa con la fecha pasada): tampoco hay nada que sacar ni que decidir, como en la terminada (U-061). */
+  const terminada = $derived(soloLectura || (oferta !== null && yaTermino(oferta, new Date())))
   const sinVerificar = $derived(oferta !== null && fichaSinVerificar(oferta.estado, ventasVerificadas))
   const congelado = $derived(modo === 'terminada' || modo === 'con-ventas' || sinVerificar)
   const ahora = new Date()
@@ -227,7 +231,7 @@
     perdida = null
     perdidaAceptada = ''
     conVentas = false
-    altaIncierta = false
+    altaIncierta = null
     puestoComo = ''
     evaluacion = null
     ritmo = null
@@ -321,6 +325,10 @@
   })
 
   onMount(() => anotarSinGuardar(conCambios))
+
+  onDestroy(() => {
+    cargaSeq++
+  })
 
   onMount(() => {
     // H5: el margen mínimo por defecto sale de la configuración (flags.oferta_margen_minimo_pb); si no viene, queda vacío.
@@ -511,7 +519,7 @@
     errorGuardar = null
     forzado = forzadoInicial()
     puestoComo = ''
-    altaIncierta = false
+    altaIncierta = null
     void ofertasAlertas.cargar()
     alCambiar?.()
     if (idActual !== o.id) idActual = o.id
@@ -519,33 +527,37 @@
     if (o.estado !== 'BORRADOR') void cargarResultado()
   }
 
-  async function correr(destino: Destino, pin?: string): Promise<void> {
+  /** `mia`: la ficha desde la que se guardó. Si ya se dejó, la respuesta no la toca (se guardó igual). */
+  async function correr(destino: Destino, mia: number, pin?: string): Promise<void> {
     const cuerpo = pin !== undefined ? cuerpoForzado(form, pin) : cuerpoOferta(form)
     const json = JSON.stringify(cuerpoOferta(form))
     // AD-1: si se perdió la respuesta de un alta, antes de reintentar se mira si el borrador quedó creado.
-    if (idActual === null && altaIncierta) {
-      const l = await clienteOfertas.listar()
-      altaIncierta = false
-      const t = form.titulo.trim()
-      const hallada = l.find((o) => o.titulo === t && o.tipo === form.tipo && !yaTermino(o, new Date()))
+    if (idActual === null && altaIncierta !== null) {
+      const hallada = altaYaGuardada(await clienteOfertas.listar(), altaIncierta, new Date())
+      altaIncierta = null
+      if (mia !== cargaSeq) return
       if (hallada !== undefined) {
         idActual = hallada.id
         oferta = hallada
       }
     }
     const actual = idActual
+    const eraBorrador = oferta?.estado === 'BORRADOR'
     let o: Oferta
     if (actual === null || actual === undefined) {
       try {
         o = await clienteOfertas.crear({ ...cuerpo, estado: destino === 'activar' ? 'ACTIVA' : 'BORRADOR' })
       } catch (e) {
-        if (e instanceof ErrorApi && e.codigo === 'sin_conexion') altaIncierta = true
+        if (e instanceof ErrorApi && e.codigo === 'sin_conexion') altaIncierta = cuerpo
         throw e
       }
-    } else if (destino === 'activar' && oferta?.estado === 'BORRADOR') {
+    } else if (destino === 'activar' && eraBorrador) {
       if (puestoComo !== json) {
-        oferta = await clienteOfertas.modificar(actual, cuerpo)
-        puestoComo = json
+        const puesta = await clienteOfertas.modificar(actual, cuerpo)
+        if (mia === cargaSeq) {
+          oferta = puesta
+          puestoComo = json
+        }
       }
       try {
         o = await clienteOfertas.activar(actual, pin !== undefined ? { pin } : undefined)
@@ -556,6 +568,7 @@
     } else {
       o = await clienteOfertas.modificar(actual, cuerpo)
     }
+    if (mia !== cargaSeq) return alCambiar?.()
     aplicar(o)
   }
 
@@ -628,6 +641,7 @@
       campoPin?.focus()
       return
     }
+    const mia = cargaSeq
     enVuelo = true
     errorGuardar = null
     errorPin = null
@@ -636,10 +650,11 @@
     try {
       const parada = paradaPorPerdida(destino, oferta?.estado === 'ACTIVA')
       if (parada !== null && (await preguntarSiPierde(parada))) return
-      await correr(destino, conPin ? pin : undefined)
+      if (mia !== cargaSeq) return
+      await correr(destino, mia, conPin ? pin : undefined)
       pin = ''
     } catch (e) {
-      manejar(e)
+      if (mia === cargaSeq) manejar(e)
     } finally {
       enVuelo = false
     }
@@ -654,6 +669,7 @@
     const cuerpo = cuerpoOferta(form)
     const json = JSON.stringify(cuerpo)
     if (json === perdidaAceptada) return false
+    const mia = cargaSeq
     let texto: string | null
     try {
       const s = await clienteOfertas.simularCompleto({ ...cuerpo, ...(typeof idActual === 'number' ? { oferta_id: idActual } : {}) })
@@ -661,7 +677,7 @@
     } catch {
       return false
     }
-    if (texto === null) return false
+    if (texto === null || mia !== cargaSeq) return false
     perdida = { texto, json, ...parada }
     return true
   }
@@ -799,7 +815,7 @@
     <FilaBotones opciones={TIPOS} elegido={form.tipo} onElegir={cambiarTipo} etiqueta="Tipo de oferta" testid="oferta-tipo" estirar deshabilitado={congelado} />
   </div>
   <h3 class="{SECCION} gap-1">Productos{#if !soloLectura}<span class="text-error" title="Obligatorio" aria-hidden="true">*</span>{/if}</h3>
-  <ProductosOferta bind:this={productos} bind:form tipo={form.tipo} {info} deshabilitado={congelado} {productosApi} onElegir={elegirProducto} onQuitar={quitarProducto} verCostos={esDueno} {soloLectura} errorProductos={errorDe('productos') ?? errorDe('cantidadItem')} errorComplemento={errorDe('complemento')} />
+  <ProductosOferta bind:this={productos} bind:form tipo={form.tipo} {info} deshabilitado={congelado} {productosApi} onElegir={elegirProducto} onQuitar={quitarProducto} verCostos={esDueno} soloLectura={terminada} errorProductos={errorDe('productos') ?? errorDe('cantidadItem')} errorComplemento={errorDe('complemento')} />
   {@render precios()}
 {/snippet}
 
@@ -893,7 +909,7 @@
     </Panel>
 
     <div class="flex flex-col gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:overflow-y-auto">
-      <Simulador {evaluacion} terminada={soloLectura} falta={congelado ? [] : faltaParaSimular(form)} {errorSimular} calculando={modo !== 'terminada' && listoParaSimular(form)} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
+      <Simulador {evaluacion} {terminada} falta={congelado ? [] : faltaParaSimular(form)} {errorSimular} calculando={modo !== 'terminada' && listoParaSimular(form)} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
       {#if oferta !== null && oferta.estado !== 'BORRADOR'}
         <PanelResultado estado={resultado} necesitaPorDia={ritmo?.necesitaPorDia ?? null} pesable={form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno ? cartelYWhatsApp : undefined} />
       {/if}

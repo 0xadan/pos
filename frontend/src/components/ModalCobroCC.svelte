@@ -19,7 +19,7 @@
   import { cierreSinCobro, crearClienteCobroIntegradoCC, type CobroIntegradoCC } from '../lib/cobroIntegradoCC'
   import { crearClienteCobroQR, usaPointIntegrado, usaQRIntegrado, type BotonQR } from '../lib/cobroQR'
   import { formatearPantalla } from '../lib/dinero'
-  import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, imprimirCC, vueltoTextoCC } from '../lib/cobroCuentaVista'
+  import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, imprimirCC, vueltoTextoCC, crearLecturaOpciones } from '../lib/cobroCuentaVista'
   import { textoDocumento } from '../lib/clientesVista'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
@@ -198,6 +198,7 @@
     const lista = cuentasDe(m)
     cuentaIdStr = lista.length > 0 ? String(lista[0].id) : ''
     // Tarjeta: la última terminal a mano usada, no la del Point (U-113).
+    if (m === 'TARJETA') void opciones.asegurar()
     if (m === 'TARJETA' && lista.length > 0) {
       const terminales = lista.map((c) => ({ id: c.id, conPoint: usaPointIntegrado(true, true, c), admiteAMano: true, cuit: c.cuit }))
       cuentaIdStr = String(terminalAMano(lista[0].id, terminales))
@@ -225,6 +226,14 @@
   // error que había, como en el cobro.
   // Con los lotes apagados, la tarjeta a mano no pide lote ni cupón (propuesta 0140).
   let controlarLotes = $state(false)
+  // Si la lectura falló al abrir, se vuelve a pedir al elegir Tarjeta: sin ella no aparecen lote y cupón.
+  const opciones = crearLecturaOpciones(
+    () => clientesApi.obtenerFeatures(),
+    (f) => {
+      impresion = f
+      controlarLotes = f.controlarLotes
+    },
+  )
   type CamposCC = { monto: string; recibido: string; nota: string; marca: string; cuotas: string; lote: string; cupon: string; doc: string; error: string | null }
   const guarda = crearGuardaRafaga<CamposCC>({
     capturar: () => ({
@@ -493,13 +502,7 @@
       : flujo.primerClienteConPendiente()
     if (pendienteDe !== null) void flujo.revisar(pendienteDe)
     void cargarDeudores().then(enfocarInicio)
-    void clientesApi
-      .obtenerFeatures()
-      .then((f) => {
-        impresion = f
-        controlarLotes = f.controlarLotes
-      })
-      .catch(() => {})
+    void opciones.asegurar()
     void crearClienteCobroQR(api)
       .integrado()
       .then((v) => (mpPrendido = v))

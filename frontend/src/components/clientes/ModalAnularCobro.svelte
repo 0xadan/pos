@@ -15,6 +15,7 @@
     nombreMedioCC,
     resumenAnulacion,
     textoBloqueoAnulacion,
+    tituloCobroAnulado,
     validarMotivoAnulacion,
     type MotivoAnulacion,
   } from '../../lib/clientesVista'
@@ -175,7 +176,7 @@
   {#if hecho}
     <Aviso
       tipo="listo"
-      titulo="Se anuló el cobro de {formatearPantalla(hecho.montoCentavos)}."
+      titulo={tituloCobroAnulado(hecho.montoCentavos, hecho.yaRegistrado === true)}
       texto="{cliente.nombre} {hecho.saldoActualCentavos < 0 ? 'tiene a favor' : 'debe'} {formatearPantalla(Math.abs(hecho.saldoActualCentavos))}."
       testid="cobro-anulado-listo"
     />

@@ -778,3 +778,29 @@ describe('candidatas con nombre y ya facturada (RF-08)', () => {
     expect(diaHoraCandidata('2026-12-24T01:10:00Z', ahora)).toBe('23/12 22:10')
   })
 })
+
+// B-058, F-046: el Point vencido lo dice el servidor con `vencido`, no el texto del mensaje.
+describe('Point vencido', () => {
+  const point = { ...JSON_COBRO, medio: 'POINT', estado: 'Cancelado' }
+  it.each([
+    [{ vencido: true, mensaje: 'Se pasó el tiempo.' }, 'Vencido'],
+    [{ mensaje: 'El cobro venció.' }, 'Cancelado'],
+    [{ vencido: false, mensaje: 'El cobro venció.' }, 'Cancelado'],
+  ])('%j → %s', async (extra, estado) => {
+    const { cliente } = armar({ cobro: { ...point, ...extra } })
+    expect((await cliente.verificar()).estado).toBe(estado)
+  })
+})
+
+// N-39: QR, transferencia y Point dicen de qué venta son, como el cobro común (N-31).
+describe('inicio de un cobro integrado con venta_id', () => {
+  it('viaja en los tres', async () => {
+    const r = { cobro: JSON_COBRO }
+    const { cliente, llamadas } = armar(r, r, r)
+    const p = { cuentaCobroId: 3, montoCentavos: 1_300_000, imprimir: null, ventaId: 7 }
+    await cliente.iniciar(p)
+    await cliente.iniciarTransferencia(p)
+    await cliente.iniciarCobroPoint({ ...p, cuotas: 1, recargoPb: 0 })
+    expect(llamadas().map((l) => (l[2] as { venta_id?: number }).venta_id)).toEqual([7, 7, 7])
+  })
+})

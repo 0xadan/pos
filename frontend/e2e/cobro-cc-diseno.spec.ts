@@ -338,7 +338,7 @@ test('cobro-cc-diseno: la marca que falta se pide debajo de su campo, con el foc
   const { d, id } = await abrir(page, { width: 1366, height: 768 })
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
-  const cuit = '20111111112'
+  const cuit = '20123456786'  // el de las demás specs: 20111111112 lo da de alta configuracion.spec.ts desde la pantalla
   const lista = await page.request.get('/api/cuits')
   const { cuits } = (await lista.json()) as { cuits: Array<{ cuit: string }> }
   if (!cuits.some((c) => c.cuit === cuit)) await page.request.post('/api/cuits', con({ cuit, razon_social: 'Almacén Don José', pin: PIN_E2E }))

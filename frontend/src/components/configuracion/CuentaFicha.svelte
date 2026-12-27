@@ -35,7 +35,7 @@
   import Panel from '../base/Panel.svelte'
   import { confirmarQuitarMP, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type PedirPin, leerRubros } from './comun'
   import ConexionMP from './ConexionMP.svelte'
-  import { fechaDM, horaAR, sinTirar } from '../../lib/fechaAR'
+  import { esHoyAR, fechaDM, horaAR, sinTirar } from '../../lib/fechaAR'
 
   let {
     cuenta,
@@ -128,7 +128,7 @@
   const probada = $derived.by(() => {
     if (cuenta.probadaEn) {
       const d = new Date(cuenta.probadaEn)
-      return ddmm(d) === ddmm(new Date()) ? `hoy ${hhmm(d)}` : `el ${ddmm(d)} ${hhmm(d)}`
+      return esHoyAR(d) ? `hoy ${hhmm(d)}` : `el ${ddmm(d)} ${hhmm(d)}`
     }
     return prueba?.estado === 'ok' ? `hoy ${prueba.hora}` : ''
   })

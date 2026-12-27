@@ -9,6 +9,7 @@
   // T-DIS-22 (RF-12, ADR 0080): en el alta, si una fuente de códigos trae foto, se ofrece como miniatura con «Usar esta
   // foto» (solo el Dueño); la miniatura es una ruta de este sistema (la baja el backend). Una foto que vino de una
   // fuente muestra de dónde salió y su licencia debajo.
+  import { validarFotoProducto } from '../../lib/subidaVista'
   import { crearClienteFotos } from '../../lib/fotosApi'
   import {
     TEXTO_LINEA_GOOGLE,
@@ -130,6 +131,8 @@
 
   async function subir(foto: Blob): Promise<void> {
     if (ocupado || esperando) return
+    const falla = validarFotoProducto(foto)
+    if (falla !== null) return alAviso({ tono: 'error', texto: falla })
     ocupado = true
     alAviso(null)
     try {

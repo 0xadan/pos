@@ -2,6 +2,7 @@
   // Importar desde StarPOS (F-Importar-*, P-Balanza-e-importar; N8, RF-49, RF-62): Archivo → Columnas → Revisar →
   // Resumen. Nada se guarda hasta «Importar». El archivo queda en memoria y se vuelve a subir en cada paso. Solo el Dueño.
   // Los pasos 1, 2 y 4 ocupan la pantalla (con su encabezado); el inicio y «Revisar» van junto a la balanza.
+  import { validarCsvImportar } from '../../../lib/subidaVista'
   import { ErrorApi, mensajeError } from '../../../lib/api'
   import { formatearPantalla, miles } from '../../../lib/dinero'
   import { guardarArchivo } from '../../../lib/descarga'
@@ -136,7 +137,14 @@
   function alElegir(ev: Event & { currentTarget: HTMLInputElement }): void {
     const f = ev.currentTarget.files?.[0]
     ev.currentTarget.value = ''
-    if (f) void analizar(f, false)
+    if (f) void elegir(f)
+  }
+
+  /** El tipo y el tamaño se miran antes de mandarlo. */
+  async function elegir(f: File): Promise<void> {
+    const falla = validarCsvImportar(f, await cliente.maxArchivoBytes())
+    if (falla !== null) error = falla
+    else await analizar(f, false)
   }
 
   /** Primero lo que no entra y después lo que hay que revisar: en un archivo largo quedarían fuera de los renglones que se ven. */

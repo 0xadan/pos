@@ -89,6 +89,8 @@ export interface PedidoQR {
   imprimir: boolean | null
   receptor?: ReceptorCobro
   rubrosConfirmados?: number[]
+  /** La venta que está en pantalla (N-39): si ya no es la de la caja, el servidor responde `ticket_modificado`. */
+  ventaId?: number
 }
 
 export interface PedidoPoint {
@@ -99,6 +101,8 @@ export interface PedidoPoint {
   imprimir: boolean | null
   receptor?: ReceptorCobro
   rubrosConfirmados?: number[]
+  /** La venta que está en pantalla (N-39): si ya no es la de la caja, el servidor responde `ticket_modificado`. */
+  ventaId?: number
 }
 
 export interface LecturaQR {
@@ -118,8 +122,10 @@ export interface EstadoQR {
   avisosCuotas: AvisoCuotas[]
 }
 
-function camposFiscales(p: { receptor?: ReceptorCobro; rubrosConfirmados?: number[] }): Objeto {
+/** Lo común de los tres inicios: la venta (N-39) y lo fiscal. */
+function camposFiscales(p: { receptor?: ReceptorCobro; rubrosConfirmados?: number[]; ventaId?: number }): Objeto {
   return {
+    ...(p.ventaId === undefined ? {} : { venta_id: p.ventaId }),
     ...(p.receptor === undefined ? {} : { receptor: receptorAJSON(p.receptor) }),
     ...(p.rubrosConfirmados !== undefined && p.rubrosConfirmados.length > 0 ? { rubros_confirmados: p.rubrosConfirmados } : {}),
   }
@@ -152,9 +158,9 @@ function cobroDeJSON(o: Objeto): CobroQR {
   return {
     ventaId: Number(o.venta_id),
     numero: Number(o.numero),
-    // Pasado el plazo, el servidor cancela la orden del Point y la informa «Cancelado»: en pantalla es un vencido, con
-    // «Cobrar de nuevo con el Point» (lámina K-Espera-fallas), que arma un intento nuevo.
-    estado: medio === 'POINT' && o.estado === 'Cancelado' && o.mensaje === 'El cobro venció.' ? 'Vencido' : String(o.estado),
+    // Pasado el plazo, el servidor cancela la orden del Point y la informa «Cancelado» con `vencido`: en pantalla es
+    // un vencido, con «Cobrar de nuevo con el Point» (lámina K-Espera-fallas), que arma un intento nuevo.
+    estado: medio === 'POINT' && o.estado === 'Cancelado' && o.vencido === true ? 'Vencido' : String(o.estado),
     cuentaCobroId: Number(o.cuenta_cobro_id),
     montoCentavos: Number(o.monto_centavos),
     venceEn: String(o.vence_en),

@@ -4,9 +4,10 @@
   // el Dueño: a otro el backend le responde 403 y el panel no se muestra.
   import { onMount, untrack } from 'svelte'
   import { ErrorApi } from '../../lib/api'
-  import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
+  import { centavosAEntrada, formatearPantalla } from '../../lib/dinero'
+  import { entradaDesdeTexto, formatearEntrada } from '../../lib/montoEntrada'
   import { crearClienteTope, type FacturadoExterno } from '../../lib/topeApi'
-  import { mesesDeVentana, nombreMes } from '../../lib/topeVista'
+  import { mesesDeVentana, montoExternoCentavos, nombreMes } from '../../lib/topeVista'
   import type { ColumnaTabla } from '../base/tabla'
   import { api } from '../../stores/sesion.svelte'
   import Boton from '../base/Boton.svelte'
@@ -38,8 +39,9 @@
     { id: 'monto', titulo: 'Monto', derecha: true, ancho: 120 },
     { id: 'acciones', titulo: 'Acciones', tituloOculto: true, derecha: true, ancho: 160 },
   ]
-  const monto = $derived(editando ? parsearCentavos(editando.texto) : null)
+  const monto = $derived(editando ? montoExternoCentavos(editando.texto) : null)
   const montoListo = $derived(monto !== null && monto > 0)
+  const sinSigno = (e: string): string => formatearEntrada(e).replace('$', '')
 
   async function cargar(): Promise<void> {
     try {
@@ -105,9 +107,15 @@
       tamano="grande"
       data-foco-inicial
       data-testid="externo-monto"
-      error={e.texto.trim() !== '' && !montoListo ? 'Escribí el importe sin puntos de miles, por ejemplo 1250,50.' : null}
+      error={e.texto.trim() !== '' && !montoListo ? 'El importe tiene que ser mayor a cero.' : null}
       ayuda={montoListo && monto !== null ? `Vas a guardar ${formatearPantalla(monto)} como total del mes.` : 'Es el total del mes: reemplaza lo cargado antes.'}
-      bind:value={e.texto}
+      importe
+      value={sinSigno(e.texto)}
+      oninput={(ev) => {
+        const c = ev.currentTarget as HTMLInputElement
+        e.texto = entradaDesdeTexto(c.value)
+        c.value = sinSigno(e.texto)
+      }}
       onkeydown={(ev) => {
         if (ev.key !== 'Enter') return
         ev.preventDefault()

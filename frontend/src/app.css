@@ -163,19 +163,13 @@ kbd.tecla-alt {
 /* Escala: todas las medidas van en em sobre `--caja-base`, dentro de un contenedor .caja. La base es la letra más
    grande con la que entra el dibujo de 1366 × 768 a 16 px (85,375 × 48 em), mirando ancho y alto, entre 14 px y un
    tope. Así 1280 × 720 y 1600 × 900 no quedan más chicas que el dibujo, y una pantalla grande muestra más en vez de
-   agrandar todo. El tope sale del tamaño elegido en el equipo (`<html data-densidad>`, lib/densidad.ts) y de la zona
-   (`data-zona`): la caja, el cobro y el visor llegan a 18 px; Gestión a 16 (15 en Compacto); «Grande», 20 en todo. */
+   agrandar todo. El tope sale de la zona (`data-zona`, lib/densidad.ts): la caja, el cobro y el visor llegan a 18 px;
+   Gestión, a 15. */
 :root {
   --caja-tope: 18px;
 }
 :root[data-zona='gestion'] {
-  --caja-tope: 16px;
-}
-:root[data-densidad='compacto'][data-zona='gestion'] {
   --caja-tope: 15px;
-}
-:root[data-densidad='grande'] {
-  --caja-tope: 20px;
 }
 .caja {
   --caja-base: clamp(14px, min(100vw / 85.375, 100vh / 48), var(--caja-tope));

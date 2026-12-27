@@ -104,7 +104,7 @@ describe('textoUltimaVenta', () => {
       { ...base, medios: [{ medio: 'QR', montoCentavos: 640_000 }, { medio: 'FIADO', montoCentavos: 500_000 }], fiadoA: 'María Gómez' },
       '14:02',
     )
-    expect(t.titulo).toBe('Venta 12 cobrada')
+    expect(t.titulo).toBe('Venta 12 cobrada en parte')
     expect(t.medios).toEqual(['QR $6.400', 'Fiado $5.000 · María Gómez'])
   })
 
@@ -206,5 +206,21 @@ describe('facturaPedidaDe', () => {
   })
   it('el resumen de un cobro digital ya la muestra: no se repite', () => {
     expect(facturaPedidaDe({ id: 31, facturarManual: true }, true)).toEqual({})
+  })
+})
+
+// N-33: con una parte fiada la venta no se cobró entera.
+describe('venta con efectivo y fiado', () => {
+  it('dice «cobrada en parte»', () => {
+    const t = textoUltimaVenta(
+      {
+        numeroTicket: 8, totalCentavos: 800_000, vueltoCentavos: 0, tuvoEfectivo: true, soloEfectivo: false, fiadoA: 'Marta',
+        medios: [{ medio: 'EFECTIVO', montoCentavos: 500_000 }, { medio: 'FIADO', montoCentavos: 300_000 }],
+      },
+      '14:02',
+    )
+    expect(t.titulo).toBe('Venta 8 cobrada en parte')
+    expect(t.rotulo).toBe('Venta 8 cobrada en parte')
+    expect(t.medios).toEqual(['Efectivo $5.000', 'Fiado $3.000 · Marta'])
   })
 })

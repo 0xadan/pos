@@ -1,6 +1,7 @@
 <script lang="ts">
   // «Foto del producto» (RF-56, P-Foto): elegir de dónde sale la foto (archivo o cámara) o quitarla, verla antes de
   // guardar y pedir que se le quite el fondo con la IA. Una imagen copiada se pega con Ctrl+V (ADR 0135). No llama a la API: «Guardar la foto» devuelve lo elegido.
+  import { validarFotoProducto } from '../../lib/subidaVista'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Casilla from '../base/Casilla.svelte'
@@ -42,7 +43,13 @@
   let entrada = $state<HTMLInputElement>()
   const sinInternet = typeof navigator !== 'undefined' && navigator.onLine === false
 
+  let errorArchivo = $state<string | null>(null)
   function poner(b: Blob, nombre: string): void {
+    errorArchivo = validarFotoProducto(b)
+    if (errorArchivo !== null) {
+      foto = vista = null
+      return
+    }
     foto = b
     detalle = `${nombre} · ${(b.size / 1_048_576).toFixed(1).replace('.', ',')} MB`
     const l = new FileReader()
@@ -141,6 +148,9 @@
             <Boton tamano="renglon" aria-pressed={sugerida?.url === o.url} class={sugerida?.url === o.url ? 'border-azul bg-azul-claro' : ''} onclick={() => { if (sugerida?.url !== o.url) { sugeridaVista = false; sugerida = o } }}>{nombreFuente(o.fuente)}</Boton>
           {/each}
         </div>
+      {/if}
+      {#if errorArchivo !== null && elegida !== 'quitar' && elegida !== 'sugerida'}
+        <Aviso tipo="error" rol="alert" titulo={errorArchivo} testid="foto-error-archivo" />
       {/if}
       {#if puedeQuitarFondo && elegida !== 'quitar' && elegida !== 'sugerida'}
         <Casilla bind:checked={quitarFondo} disabled={sinInternet} data-testid="foto-quitar-fondo-casilla">Quitar el fondo con IA <span class="text-detalle text-tinta-suave">· manda la foto a Gemini</span></Casilla>

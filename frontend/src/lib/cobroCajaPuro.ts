@@ -170,3 +170,25 @@ export function escEnEspera(c: CobroQR, armado: EscArmado | null, ahora: number)
   if (armado !== null && armado.clave === clave && ahora <= armado.hasta) return { accion: 'cancelar', armado: null }
   return { accion: 'avisar', armado: { clave, hasta: ahora + PLAZO_SEGUNDO_ESC_MS } }
 }
+
+const CLAVE_ULTIMO_PEDIDO = 'pos.cobro.ultimo'
+
+/** Lo confirmado del último pedido, sin el receptor: el documento del cliente no sale de la memoria (N-36). */
+export function guardarUltimoPedido({ ventaId, cuentaCobroId, rubrosConfirmados }: UltimoPedidoCobro): void {
+  try {
+    sessionStorage.setItem(CLAVE_ULTIMO_PEDIDO, JSON.stringify({ ventaId, cuentaCobroId, rubrosConfirmados }))
+  } catch {
+    // Sin almacenamiento queda lo de la memoria.
+  }
+}
+
+export function leerUltimoPedido(): UltimoPedidoCobro | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(CLAVE_ULTIMO_PEDIDO) ?? 'null') as Partial<UltimoPedidoCobro> | null
+    if (v === null || !Number.isSafeInteger(v.ventaId) || !Number.isSafeInteger(v.cuentaCobroId)) return null
+    const rubros = Array.isArray(v.rubrosConfirmados) && v.rubrosConfirmados.every((r) => Number.isSafeInteger(r)) ? v.rubrosConfirmados : undefined
+    return { ventaId: v.ventaId as number, cuentaCobroId: v.cuentaCobroId as number, ...(rubros === undefined ? {} : { rubrosConfirmados: rubros }) }
+  } catch {
+    return null
+  }
+}

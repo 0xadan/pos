@@ -4,7 +4,7 @@
   // copia». La primera vez (o si Google rechaza los datos) «Conectar» pide el ID y el secreto de cliente en una ventana:
   // no se enlazan al estado, se leen de los campos al enviar y se vacían (RNF-04).
   // La lista se vuelve a pedir cada 5 s (API local) solo mientras hay filas por subir o subiendo.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import {
     MOTIVO_PIN_CONECTAR,
     MOTIVO_PIN_DESCONECTAR,
@@ -20,10 +20,12 @@
     textoCopiaNoHecha,
     textoErrorConectar,
     varianteConectar,
+    ventanaDeEspera,
   } from '../../lib/backupDrive'
   import type { Backup, ClienteBackups, ClienteOAuth, ConexionDrive, EstadoBackupDrive, EstadoFrase } from '../../lib/backupsApi'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../../lib/saludApi'
   import { AVISO_SIN_FRASE } from '../../lib/fraseBackup'
+  import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -83,11 +85,19 @@
       lista = l
       noCarga = false
       if (d.estado !== 'DESCONECTADA') pidiendoDatos = false
-      if (d.conexion !== null && esperando === null) esperando = d.conexion
     } catch {
       if (vista) noCarga = true
     }
   }
+
+  // El código a medio autorizar se vuelve a mostrar solo al Dueño (F-036); el operador puede llegar después que Drive.
+  $effect(() => {
+    const c = ventanaDeEspera(drive?.conexion ?? null, operador.estado.rol === 'DUENO')
+    if (c !== null)
+      untrack(() => {
+        if (esperando === null) esperando = c
+      })
+  })
 
   async function cargarAvisoPrueba(): Promise<void> {
     try {
@@ -404,6 +414,7 @@
   <BackupEsperando
     {backups}
     conexion={esperando}
+    {pedirPin}
     onConectada={() => {
       esperando = null
       void cargar()

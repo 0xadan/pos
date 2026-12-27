@@ -5,7 +5,6 @@ import ModalProductoRapido from '../ModalProductoRapido.svelte'
 import ModalMovimientoCaja from '../ModalMovimientoCaja.svelte'
 import IndicadorModo from '../IndicadorModo.svelte'
 import CajaCabecera from './CajaCabecera.svelte'
-import { precioDesdeMargen } from '../../lib/productoRapidoCuenta'
 import { validarAltaRapida } from '../../lib/entradaCajaPuro'
 
 const nada = (): void => {}
@@ -36,9 +35,8 @@ describe('alta rápida en la caja', () => {
     expect(rapido({ precioTexto: '1850' })).toContain('value="1.850"')
   })
 
-  it('con costo y margen, el precio calculado y el guardado no cambian', () => {
-    expect(precioDesdeMargen(90_000, 1250)).toBe(101_300)
-    expect(precioDesdeMargen(100_000, 3500)).toBe(135_000)
+  // El precio desde el margen lo calcula el backend (RF-40): lib/productoRapidoCuenta.test.ts.
+  it('con costo, el guardado lleva el precio y el costo escritos', () => {
     const v = validarAltaRapida({ codigo: '1', nombre: 'x', precio: '1013', categoriaId: 1, marca: '', costo: '900' }, true)
     expect(v).toMatchObject({ ok: true, pedido: { precioVentaCentavos: 101_300, costoCentavos: 90_000 } })
   })

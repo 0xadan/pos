@@ -76,3 +76,11 @@ describe('grupos de precio (U-152)', () => {
     }
   })
 })
+
+describe('oferta vencida', () => {
+  it('como la terminada: sin «Sacar» ni veredicto', () => {
+    expect(ficha).toContain('const terminada = $derived(soloLectura || (oferta !== null && yaTermino(oferta, new Date())))')
+    expect(ficha).toContain('soloLectura={terminada}')
+    expect(ficha).toContain('{terminada}')
+  })
+})

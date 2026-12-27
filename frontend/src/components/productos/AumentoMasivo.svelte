@@ -3,6 +3,7 @@
   // (porcentaje o importe), a la derecha cómo quedan. La vista previa es obligatoria y se aplica con su huella: si los
   // precios cambiaron en el medio, el backend responde 409 y hay que volver a mirarla. El cálculo y el redondeo (al más
   // cercano) los hace el backend.
+  import { textoRespuestaPerdida } from '../../lib/aumento'
   import { onMount } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
@@ -221,7 +222,7 @@
       if (e instanceof ErrorApi && e.codigo === 'vista_previa_vencida') cambiaronEnElMedio = true
       else {
         confirmando = false
-        error = mensajeError(e)
+        error = textoRespuestaPerdida(e) ?? mensajeError(e)
         if (e instanceof ErrorApi && e.codigo === 'nada_para_aumentar') vista = null
       }
     } finally {

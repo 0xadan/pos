@@ -9,6 +9,9 @@ import type { VentaTicket } from '../lib/ticket'
 import { espera } from './espera.svelte'
 import { api } from './sesion.svelte'
 
+/** El mismo plazo que el backend (`PlazoRecuperar`). */
+const PLAZO_DESHACER_MS = 10 * 60_000
+
 function crearDescarteEspera() {
   const audio = crearAudioWeb()
   let pendiente = $state.raw<VentaTicket | null>(null)
@@ -16,6 +19,9 @@ function crearDescarteEspera() {
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let deshaciendo = false
+  // El «Deshacer» vale 10 minutos y en el mismo turno (ADR 0106): pasado eso, el aviso se va solo (F-019).
+  let vence: ReturnType<typeof setTimeout> | undefined
+  let turnoVisto: number | null | undefined
   let descartado = $state.raw<{ id: number; hora: string; totalCentavos: number; error: string | null } | null>(null)
 
   function limpiar(): void {
@@ -30,7 +36,13 @@ function crearDescarteEspera() {
       return descartado
     },
     olvidar(): void {
+      clearTimeout(vence)
       descartado = null
+    },
+    /** El turno de la caja, ya conocido (null: sin turno). Si cambió, lo descartado ya no se recupera. */
+    alCambiarTurno(turnoId: number | null): void {
+      if (turnoVisto !== undefined && turnoVisto !== turnoId) this.olvidar()
+      turnoVisto = turnoId
     },
     async deshacer(): Promise<void> {
       const d = descartado
@@ -83,6 +95,8 @@ function crearDescarteEspera() {
       try {
         await descartarEnEspera(api, pendiente.id, motivo)
         descartado = { id: pendiente.id, hora: formatearHoraEspera(pendiente.fechaHora), totalCentavos: pendiente.totalFinalCentavos, error: null }
+        clearTimeout(vence)
+        vence = setTimeout(() => (descartado = null), PLAZO_DESHACER_MS)
         limpiar()
         await espera.cargar()
       } catch (e) {

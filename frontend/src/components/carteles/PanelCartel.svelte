@@ -53,12 +53,14 @@
     recargarSubidos?: () => Promise<void>
     /** Después de imprimir (puede haber quedado un cartel en la cola). */
     alImprimir?: () => void
+    /** F-035: el lote se cortó y estas ofertas ya salieron (el que tilda las saca). */
+    alSalir?: (ofertaIds: number[]) => void
     /** Para pruebas: arranca con estas `Partes` en vez de pedirlas. */
     cargaInicial?: Partes[]
     /** Para pruebas: arranca con este error de carga. */
     errorInicial?: { mensaje: string; reintentar: boolean }
   }
-  let { api, ids, vistaId, copias = {}, subidos = [], recargarSubidos, alImprimir, cargaInicial, errorInicial }: Props = $props()
+  let { api, ids, vistaId, copias = {}, subidos = [], recargarSubidos, alImprimir, alSalir, cargaInicial, errorInicial }: Props = $props()
 
   const HOJAS: Record<PorHoja, string> = { 1: 'Hoja entera', 2: 'De a 2 por hoja', 4: 'De a 4 por hoja' }
   const NOMBRE_MEDIO: Record<Medio, string> = { gondola: 'Góndola', mostrador: 'Mostrador', estante: 'Estante', vidriera: 'Vidriera A4' }
@@ -193,6 +195,13 @@
     pie = PIE_VACIO
     let enCola = 0
     let salieron = 0
+    const salidos: number[] = []
+    // F-035: lo que ya salió queda destildado, para que «Imprimir» no lo repita. El aviso del corte se conserva.
+    const destildarSalidos = (): void => {
+      if (salidos.length === 0) return
+      alSalir?.(salidos)
+      idsAntes = ids.join(',')
+    }
     try {
       if (esEpson(medio)) {
         for (const { partes, modelo, subido, copias: n } of lista) {
@@ -203,12 +212,14 @@
             const r = await imagenDe(partes, modelo)
             if (r.error !== null) {
               pie = { tipo: 'error', mensaje: mensajeLoteParcial(salieron, lista.length, r.error) }
+              destildarSalidos()
               return
             }
             png = r.png
           }
           const c = await api.imprimir(png, { copias: n, ofertaId: partes.oferta_id, version: partes.version, ...(subido === null ? {} : { modeloId: subido.id }) })
           salieron++
+          salidos.push(partes.oferta_id)
           if (c.estado !== 'IMPRESA') enCola++
           if (subido === null) guardarUltimoModelo(medio, partes.tipo, modelo)
         }
@@ -243,12 +254,14 @@
       // El modelo subido se eliminó (o ya no está): se avisa, se vuelve a leer la lista e «Imprimir» sigue prendido.
       if (lista.some((x) => x.subido !== null) && e instanceof ErrorApi && (e.codigo === 'modelo_de_baja' || e.codigo === 'no_existe')) {
         pie = { tipo: 'error', mensaje: e.message }
+        destildarSalidos()
         await recargarSubidos?.()
         return
       }
       const r = clasificarErrorImprimir(e)
       pie = { tipo: 'error', mensaje: mensajeLoteParcial(salieron, lista.length, r.mensaje) }
       if (r.apagaImprimir) apagado = true
+      destildarSalidos()
       // La oferta cambió: se piden las partes de nuevo y se redibuja lo que se ve.
       if (r.rearmar) await cargar(necesarias)
       if (salieron > 0) alImprimir?.()

@@ -144,7 +144,7 @@ export interface ContextoCaja {
   cobroMedioCambiable?: boolean
   /** Se ve «Elegí un cliente para fiar» con su botón: la tecla de asignar cliente hace lo mismo (T-NUE-108, M3). */
   cobroFaltaCliente?: boolean
-  /** Se ve «Hacer factura por esta venta» con su tecla: la tecla de la factura la marca también dentro del cobro (F-003). */
+  /** Se ve «Pedir factura» con su tecla: la tecla de la factura la marca también dentro del cobro (F-003). */
   cobroPuedeFacturar?: boolean
   /** Foco en campo de texto libre (marca/lote/cupón) en cobro: inhibe P/J (T-PC1-23). */
   enCampoTexto?: boolean

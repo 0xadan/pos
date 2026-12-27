@@ -617,7 +617,7 @@
       sinFoco
       data-testid="btn-confirmar-devolucion"
       disabled={enviando || bloqueo !== null}
-      aria-label={enviando ? undefined : anular ? 'Anular la venta · PIN' : `Devolver ${formatearPantalla(monto)} · PIN`}
+      aria-label={enviando || sinPin ? undefined : anular ? 'Anular la venta · PIN' : `Devolver ${formatearPantalla(monto)} · PIN`}
       onclick={() => confirmar()}>{enviando ? 'Registrando…' : anular ? 'Anular la venta' : `Devolver ${formatearPantalla(monto)}`}</Boton
     >
   {/snippet}

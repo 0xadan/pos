@@ -110,8 +110,8 @@
     if (cobro.limitado || cobro.sinConexion || cobro.revisarPago) return mensajeEspera(cobro, ahora)
     if (terminada) {
       return tarjetas.length > 0
-        ? 'La ventana de búsqueda terminó. Elegí la transferencia o cargala a mano.'
-        : 'La ventana de búsqueda terminó. Podés revisar ahora, cancelar o cargarla a mano.'
+        ? 'Dejamos de buscar. Elegí la transferencia o cargala a mano.'
+        : 'No apareció. Podés revisar ahora, cancelar o cargarla a mano.'
     }
     return mensajeEspera(cobro, ahora)
   })

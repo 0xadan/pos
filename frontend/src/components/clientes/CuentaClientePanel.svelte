@@ -6,7 +6,7 @@
   import type { Cliente, ClienteClientesApi, FacturaCobroCC, MovimientoCC } from '../../lib/clientesApi'
   import type { FacturaNC } from '../../lib/comprobantesApi'
   import { MENSAJE_SIN_TURNO_ANULAR, MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
-  import { diaMes, fechaHoraCorta, mesAnio, textoDocumento, textoMovimiento } from '../../lib/clientesVista'
+  import { avisoDeudaCorregida, diaMes, fechaHoraCorta, mesAnio, puedeAcreditar, textoDocumento, textoMovimiento } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
   import { ErrorApi, mensajeError } from '../../lib/api'
   import { hrefGestion } from '../../lib/gestion'
@@ -66,7 +66,7 @@
   function abrirNota(f: FacturaCobroCC): void {
     if (f.comprobanteId === null) return
     avisoListo = null
-    notaDe = { id: f.comprobanteId, puntoVenta: f.puntoVenta ?? 0, numero: f.numero, montoCentavos: f.montoCentavos, saldoCentavos: null, ncConCaeCentavos: 0, medio: null }
+    notaDe = { id: f.comprobanteId, puntoVenta: f.puntoVenta ?? 0, numero: f.numero, montoCentavos: f.montoCentavos, saldoCentavos: f.saldoCentavos ?? null, ncConCaeCentavos: f.saldoCentavos === undefined ? 0 : f.montoCentavos - f.saldoCentavos, medio: null }
   }
   let avisoTurno = $state<string | null>(null)
   let ultimoPagoServidor = $state<{ montoCentavos: number; fechaHora: string } | null>(null)
@@ -333,7 +333,7 @@
                     {:else if m.tipo === 'PAGO'}
                       <span class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1">
                         <Estado tono="listo" texto={textoMovimiento(m)} class="max-w-full min-w-0" />
-                        {#if m.factura?.estado === 'emitida' && m.factura.comprobanteId !== null}
+                        {#if m.factura && puedeAcreditar(m.factura)}
                           <Boton tamano="chico" class="h-7! shrink-0" data-testid="nc-cobro-cuenta" onclick={() => m.factura && abrirNota(m.factura)}>Nota de crédito</Boton>
                         {/if}
                         <!-- De baja no se anula: primero se reactiva. -->
@@ -419,9 +419,9 @@
       await cargar()
       alCambiar()
     }}
-    alCorregir={(nueva) => {
+    alCorregir={(nueva, yaRegistrado) => {
       corrigiendo = false
-      avisoListo = nueva > 0 ? `Deuda inicial corregida: ahora figura ${formatearPantalla(nueva)}.` : 'Deuda inicial corregida: ahora no figura ninguna.'
+      avisoListo = avisoDeudaCorregida(nueva, yaRegistrado)
       void cargar()
       alCambiar()
     }}

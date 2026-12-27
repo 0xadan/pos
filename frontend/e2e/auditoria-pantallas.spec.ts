@@ -311,15 +311,13 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
     data: { codigo: '7798001029901', origen: 'teclado', multiplicador: 1, importe_centavos: null },
   })
 
-  // 2) Caja PC en 1366×768 (compacto y normal) y 1280×720 (compacto)
-  for (const [perfil, vp, densidad] of [
-    ['1366x768-compacto', { width: 1366, height: 768 }, 'compacto'],
-    ['1280x720-compacto', { width: 1280, height: 720 }, 'compacto'],
-    ['1366x768-normal', { width: 1366, height: 768 }, 'normal'],
+  // 2) Caja PC en 1366×768 y 1280×720
+  for (const [perfil, vp] of [
+    ['1366x768', { width: 1366, height: 768 }],
+    ['1280x720', { width: 1280, height: 720 }],
   ] as const) {
     pantallaActual = `CajaPC (${perfil})`
     await page.setViewportSize(vp)
-    await page.evaluate((d) => localStorage.setItem('pos.densidad', d), densidad)
     await page.goto('/#/')
     await page.reload()
     await expect(page.getByTestId('ticket-total')).toBeVisible()
@@ -328,7 +326,6 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
 
   // 3) Modales principales de la Caja en 1366×768 y 1280×720
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.evaluate(() => localStorage.setItem('pos.densidad', 'compacto'))
   await page.goto('/#/')
   await page.reload()
   await expect(page.getByTestId('ticket-total')).toBeVisible()
@@ -426,8 +423,7 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
     ['1280x720-compacto', { width: 1280, height: 720 }],
   ] as const) {
     await page.setViewportSize(vp)
-    await page.evaluate(() => localStorage.setItem('pos.densidad', 'compacto'))
-    for (const r of rutasGestion) {
+      for (const r of rutasGestion) {
       pantallaActual = r.nombre
       await page.goto(`/${r.hash}`)
       hallazgos.push(...(await auditarPantalla(page, r.nombre, perfil, 'gestion')))

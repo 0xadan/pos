@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { costoFinalCentavos, margenDesdeTexto, margenPb, precioDesdeMargen } from './productoRapidoCuenta'
+import { describe, expect, it, vi } from 'vitest'
+import { costoFinalCentavos, crearPrecioDesdeMargen, margenDesdeTexto, margenPb } from './productoRapidoCuenta'
 
 describe('productoRapidoCuenta', () => {
   it('costo final: incluido no cambia; con IVA suma y redondea al centavo', () => {
@@ -11,20 +11,7 @@ describe('productoRapidoCuenta', () => {
     expect(margenPb(195_000, 130_000)).toBe(5_000)
     expect(margenPb(195_000, 0)).toBeNull()
   })
-  // RF-40 CP-43
-  it('precio desde el margen va al peso más cercano', () => {
-    expect(precioDesdeMargen(130_000, 5_000)).toBe(195_000)
-    expect(precioDesdeMargen(157_300, 3_000)).toBe(204_500) // $2.044,90
-    expect(precioDesdeMargen(100_003, 1_000)).toBe(110_000) // $1.100,033 baja
-    expect(precioDesdeMargen(157_303, 0)).toBe(157_400) // el redondeo no baja del costo
-    expect(precioDesdeMargen(157_303, -1_000)).toBe(141_600) // margen negativo: sin piso
-    expect(precioDesdeMargen(157_350, 0)).toBe(157_400) // la mitad sube
-    expect(precioDesdeMargen(10, 0)).toBe(100) // nunca 0
-    expect(precioDesdeMargen(0, 3_000)).toBe(0)
-  })
-  // RF-40 (M236): 12,5 % es 12,5 %, no 125 %.
-  it('margen con decimales: precio desde 12,5 % y margen real con un decimal', () => {
-    expect(precioDesdeMargen(100_000, 1_250)).toBe(112_500)
+  it('margen real con un decimal', () => {
     expect(margenPb(112_500, 100_000, 10)).toBe(1_250)
     expect(margenPb(112_500, 100_000)).toBe(1_300) // sin decimales, al % entero
   })
@@ -37,5 +24,52 @@ describe('productoRapidoCuenta', () => {
     expect(margenDesdeTexto('35 %')).toBe('35')
     expect(margenDesdeTexto('12345')).toBe('1234')
     expect(margenDesdeTexto('')).toBe('')
+  })
+})
+
+// RF-40: el precio desde el margen lo calcula el backend (múltiplo de redondeo y piso en el costo), como en la ficha.
+describe('crearPrecioDesdeMargen', () => {
+  const sugerido = (precioCentavos: number) => ({ precioCentavos, margenPb: 1_250, multiploCentavos: 1_000 })
+  function armar(precioSugerido: (c: number, cat: number | null, pb?: number | null) => Promise<ReturnType<typeof sugerido>>) {
+    const poner = vi.fn<(c: number) => void>()
+    const fallar = vi.fn<(m: string) => void>()
+    return { poner, fallar, c: crearPrecioDesdeMargen({ precioSugerido, poner, fallar }) }
+  }
+
+  it('costo $900 y 12,5 %: pone lo que dice el backend ($1.010), no el redondeo al peso', async () => {
+    const api = vi.fn(async () => sugerido(101_000))
+    const { c, poner } = armar(api)
+    c.calcular(90_000, 1_250, 4)
+    await c.terminar()
+    expect(api).toHaveBeenCalledWith(90_000, 4, 1_250)
+    expect(poner).toHaveBeenCalledWith(101_000)
+  })
+
+  it('una respuesta vieja o anterior a un precio escrito a mano no pisa nada', async () => {
+    const resolver: Array<(v: ReturnType<typeof sugerido>) => void> = []
+    const { c, poner } = armar(() => new Promise((r) => resolver.push(r)))
+    c.calcular(90_000, 100, null)
+    c.calcular(90_000, 1_250, null)
+    resolver[1](sugerido(101_000))
+    resolver[0](sugerido(91_000))
+    await c.terminar()
+    expect(poner.mock.calls).toEqual([[101_000]])
+    c.calcular(90_000, 1_300, null)
+    c.descartar()
+    resolver[2](sugerido(102_000))
+    await c.terminar()
+    expect(poner).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin margen o sin costo no pide; si falla, avisa', async () => {
+    const api = vi.fn(async () => Promise.reject(new Error('no')))
+    const { c, poner, fallar } = armar(api)
+    c.calcular(0, 1_250, null)
+    c.calcular(90_000, null, null)
+    expect(api).not.toHaveBeenCalled()
+    c.calcular(90_000, 1_250, null)
+    await c.terminar()
+    expect(poner).not.toHaveBeenCalled()
+    expect(fallar).toHaveBeenCalledWith('Algo falló. Probá de nuevo.')
   })
 })

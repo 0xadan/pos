@@ -89,8 +89,15 @@ async function preparar(page: Page, token: string): Promise<number> {
 async function limpiar(page: Page, id: number): Promise<void> {
   await page.request.post('/api/caja/ticket/cobro-qr/cancelar', con({}))
   await limpiarTicketSiExiste(page)
-  await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
-  await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
+  // Con un cobro sin resolver la cuenta no se desconecta ni se da de baja (B-025): un QR pasado a mano con Mercado Pago
+  // caído sigue abierto hasta que una consulta contesta. Se conecta un token que contesta y nunca paga, y se espera.
+  const quitar = () => page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
+  if ((await quitar()).status() === 409) {
+    await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-qr-vence-liberar', pin: PIN_E2E }))
+    await expect.poll(async () => (await quitar()).status(), { timeout: 40_000 }).not.toBe(409)
+  }
+  const baja = await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
+  expect(baja.status(), await baja.text()).toBe(200)
   await guardarFlags(page, { mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
 }
 

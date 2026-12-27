@@ -129,8 +129,14 @@ describe('clasificarError', () => {
       expect(clasificarError(e, false)).toBe('incierto')
     }
   })
-  it('una validación local (datos_invalidos, status 0) no es incierta', () => {
+  it('una validación local (datos_invalidos, status 0) no es incierta en el primer envío', () => {
     expect(clasificarError(err('datos_invalidos', 0), true)).toBe('rechazo')
+  })
+  // F-051: al reintentar, la validación local corre antes de enviar y no prueba que el primer envío no haya cobrado.
+  it('la misma validación local al reintentar sigue incierta: no vuelve al formulario ni habilita otro cobro', () => {
+    const clase = clasificarError(err('datos_invalidos', 0), false)
+    expect(clase).toBe('incierto')
+    expect(transicion('revisando', 'incierto')).toBe('incierto')
   })
 })
 

@@ -32,6 +32,18 @@ export function puedeSumar(it: LineaMinima): boolean {
 }
 
 /** T-DIS-07 (D5): el renglón elegido lleva «− cantidad +» en comunes y packs, y «Quitar» en el resto. */
+/** `+` y `-` sobre el renglón elegido: solo donde tiene los botones; si no, suena error como las demás teclas. */
+export function pasoDeRenglon(
+  items: readonly Pick<ItemTicket, 'id' | 'tipo' | 'cantidadMilesimas'>[],
+  elegidoId: number | null,
+  paso: (id: number) => void,
+  error: () => void,
+): void {
+  const it = items.find((i) => i.id === elegidoId)
+  if (it !== undefined && controlesLinea(it as ItemTicket) === 'pasos') paso(it.id)
+  else error()
+}
+
 export function controlesLinea(it: LineaMinima & Pick<ItemTicket, 'ofertaId'>): 'pasos' | 'quitar' | 'ninguno' {
   if (esAjusteOferta(it)) return 'ninguno'
   return puedeSumar(it) ? 'pasos' : 'quitar'

@@ -135,7 +135,8 @@ export interface ClienteBackups {
   estadoDrive(): Promise<EstadoBackupDrive>
   /** Sin `cliente`, usa el ID y el secreto guardados. */
   conectar(pin: string, cliente?: ClienteOAuth): Promise<ConexionDrive>
-  cancelarConexion(): Promise<void>
+  /** Con un Cajero operando pide el PIN del Dueño (F-036). */
+  cancelarConexion(pin?: string): Promise<void>
   desconectar(pin: string): Promise<void>
   listar(limite?: number): Promise<Backup[]>
   reintentar(id: number): Promise<void>
@@ -198,14 +199,14 @@ export function crearClienteBackups(api: Api): ClienteBackups {
     },
     async estadoDrive() {
       const r = await api.pedir<EstadoDriveJSON>('GET', '/api/backups/drive')
-      return { estado: r.estado, tieneCliente: r.tiene_cliente, conexion: r.conexion === null ? null : conexion(r.conexion), espacioUsadoBytes: r.espacio_usado_bytes }
+      return { estado: r.estado, tieneCliente: r.tiene_cliente, conexion: r.conexion ? conexion(r.conexion) : null, espacioUsadoBytes: r.espacio_usado_bytes }
     },
     async conectar(pin, cliente) {
       const cuerpo = cliente === undefined ? { pin } : { pin, client_id: cliente.clientId, client_secret: cliente.clientSecret }
       return conexion(await api.pedir<ConexionDriveJSON>('POST', '/api/backups/drive/conectar', cuerpo))
     },
-    async cancelarConexion() {
-      await api.pedir<void>('POST', '/api/backups/drive/conectar/cancelar')
+    async cancelarConexion(pin) {
+      await api.pedir<void>('POST', '/api/backups/drive/conectar/cancelar', pin === undefined ? undefined : { pin })
     },
     async desconectar(pin) {
       await api.pedir<void>('POST', '/api/backups/drive/desconectar', { pin })

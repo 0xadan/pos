@@ -294,7 +294,7 @@
 
   <Panel titulo="Cómo sale" class="w-110 shrink-0 max-xl:w-84" claseCuerpo="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
     {#key vuelta}
-      <PanelCartel api={cartelesApi} ids={idsEnOrden} {vistaId} {copias} {subidos} recargarSubidos={cargarSubidos} alImprimir={() => void cargarCola()} />
+      <PanelCartel api={cartelesApi} ids={idsEnOrden} {vistaId} {copias} {subidos} recargarSubidos={cargarSubidos} alImprimir={() => void cargarCola()} alSalir={(salidos) => (elegidas = elegidas.filter((id) => !salidos.includes(id)))} />
     {/key}
   </Panel>
 </div>

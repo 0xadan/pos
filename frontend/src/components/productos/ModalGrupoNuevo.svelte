@@ -1,6 +1,7 @@
 <script lang="ts">
   // «Grupo nuevo» (P-Grupo-nuevo; RF-93, ADR 0086): nombre, productos (buscados o leídos con el lector) y cuál de sus
   // precios queda. El grupo toma el costo más alto. Con 2 o más usa `juntar`; con 0 o 1 crea el grupo y después se suman.
+  import { textoMargenFicha } from '../../lib/grupoPrecio'
   import { SvelteMap } from 'svelte/reactivity'
   import { onDestroy, onMount } from 'svelte'
   import { formatearPantalla } from '../../lib/dinero'
@@ -53,7 +54,7 @@
   const costoMax = $derived(elegidos.reduce<number | null>((m, p) => (p.costoCentavos > 0 && (m === null || p.costoCentavos > m) ? p.costoCentavos : m), null))
   const ganancia = $derived(gananciaCentavos(costoMax, precio))
   const margen = $derived(margenImplicitoPb(costoMax, precio))
-  const textoMargen = $derived(margen === null ? '' : ` (${String(Math.round(margen / 10) / 10).replace('.', ',')} %)`)
+  const textoMargen = $derived(textoMargenFicha(margen))
   const pierde = $derived(precio !== null && costoMax !== null && precio < costoMax)
   const disponibles = $derived(resultados.filter((p) => p.tipo === 'NORMAL' && p.activo && !elegidos.some((e) => e.id === p.id)))
 

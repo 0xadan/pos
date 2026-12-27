@@ -59,8 +59,23 @@ export function textoFacturaDeNuevo(o: Pick<OpcionesDeNuevo, 'medio' | 'cuentaNo
  * Si se ofrece «Facturar de nuevo»: una venta sin devoluciones con una factura anulada que nada volvió a cubrir. En un
  * pago digital, también con la nota por el total en trámite o rechazada: la ventana dice qué falta. El backend decide.
  */
-export function puedeRefacturar(venta: { estado: string; conDevoluciones: boolean }, comprobantes: readonly ComprobanteVenta[]): boolean {
+export function puedeRefacturar(
+  venta: { estado: string; conDevoluciones: boolean; refacturableCentavos?: number },
+  comprobantes: readonly ComprobanteVenta[],
+): boolean {
   if (venta.estado !== 'Confirmada' || venta.conDevoluciones) return false
+  // 0 = no queda nada (también lo que ya usó un cobro de cuenta, F-041); sin el dato se deduce de las facturas.
+  // También viene 0 cuando la ventana tiene que explicar por qué no: nota de crédito en trámite o rechazada, o un pago
+  // digital anulado y sin factura nueva, donde el 0 solo puede ser que la plata puede estar ya facturada (ADR 0114).
+  const notaSinTerminar = comprobantes.some((c) => c.tipoCbte === 13 && (c.estado === 'PendienteCAE' || c.estado === 'RechazadaARCA'))
+  const pagoAnulado = comprobantes.some(
+    (c) =>
+      c.tipoCbte === 11 &&
+      c.pagoId !== null &&
+      c.estado === 'AnuladaConNC' &&
+      !comprobantes.some((o) => o.tipoCbte === 11 && o.pagoId === c.pagoId && o.estado !== 'AnuladaConNC' && o.estado !== 'Descartado'),
+  )
+  if (venta.refacturableCentavos === 0 && !notaSinTerminar && !pagoAnulado) return false
   const facturas = comprobantes.filter((c) => c.tipoCbte === 11)
   const propias = facturas.filter((c) => c.pagoId === null && c.medio === null)
   if (propias.length > 0) {

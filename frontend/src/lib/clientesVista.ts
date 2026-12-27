@@ -342,3 +342,20 @@ export function filaInicial(e: { cantidad: number; preferida: number; buscando: 
   if (e.preferida >= 0) return e.preferida
   return e.sinMarcar && !e.buscando ? -1 : 0
 }
+
+/** Si a la factura de un cobro de cuenta se le puede hacer una nota de crédito. */
+export function puedeAcreditar(f: { estado: string; comprobanteId: number | null; saldoCentavos?: number | null }): boolean {
+  // Con saldo 0 ya está anulada entera (F-041); sin el dato decide el backend.
+  return f.estado === 'emitida' && f.comprobanteId !== null && f.saldoCentavos !== 0
+}
+
+export function avisoDeudaCorregida(nuevaCentavos: number, yaRegistrado: boolean): string {
+  // F-048: con la clave repetida no se corrigió de nuevo.
+  if (yaRegistrado) return 'La corrección ya estaba registrada.'
+  return nuevaCentavos > 0 ? `Deuda inicial corregida: ahora figura ${formatearPantalla(nuevaCentavos)}.` : 'Deuda inicial corregida: ahora no figura ninguna.'
+}
+
+export function tituloCobroAnulado(montoCentavos: number, yaRegistrado: boolean): string {
+  if (yaRegistrado) return 'Ya estaba anulado: no se anuló dos veces.'
+  return `Se anuló el cobro de ${formatearPantalla(montoCentavos)}.`
+}

@@ -27,7 +27,7 @@
     pagadaCentavos: number
     /** La cuenta pudo cambiar: se vuelve a leer. */
     alReleer: () => Promise<void>
-    alCorregir: (nuevaCentavos: number) => void
+    alCorregir: (nuevaCentavos: number, yaRegistrado: boolean) => void
     alCerrar: () => void
   }
   let { cliente, clientesApi, fiadoHabilitado, pagadaCentavos, alReleer, alCorregir, alCerrar }: Props = $props()
@@ -78,9 +78,11 @@
       return
     }
     error = null
-    const r = await pin.enviar((p) =>
-      clientesApi.corregirDeudaInicial(cliente.id, { anteriorCentavos: anterior, nuevaCentavos: v.nuevaCentavos, motivo: v.motivo, claveSolicitud: clave, pin: p }),
-    )
+    let yaRegistrado = false
+    const r = await pin.enviar(async (p) => {
+      const c = await clientesApi.corregirDeudaInicial(cliente.id, { anteriorCentavos: anterior, nuevaCentavos: v.nuevaCentavos, motivo: v.motivo, claveSolicitud: clave, pin: p })
+      yaRegistrado = c.yaRegistrado === true
+    })
     if (r === null) {
       if (pin.error) audio.error()
       await tick()
@@ -88,7 +90,7 @@
       return
     }
     if (r.hecho) {
-      alCorregir(v.nuevaCentavos)
+      alCorregir(v.nuevaCentavos, yaRegistrado)
       return
     }
     audio.error()

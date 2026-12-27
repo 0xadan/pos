@@ -124,3 +124,10 @@ describe('despachoCaja: acción sin manejador falla con su nombre (T-DIS-01 F3)'
     expect(() => crearDespachoCaja(incompleto as unknown as Manejadores)).toThrow(accion)
   })
 })
+
+// N-24 (propuestas 0141 y 0142): J es «Agregar»; la tabla dice lo que hace hoy.
+describe('despachoCaja.json: J', () => {
+  it('anota la parte escrita', () => {
+    expect((tabla.justo as { observable: string }).observable).toBe('agregar:1000')
+  })
+})

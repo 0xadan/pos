@@ -60,7 +60,7 @@ beforeEach(async () => {
   })
   cobro = crearCobroCaja({
     audio: { ok: () => {}, error: () => {} }, modalAbierto: () => cobro.abierto, operandoEspera: () => false, esperarLecturas: async () => {},
-    fijarAviso: (t) => (avisoCaja = t), fijarVentaAviso: (a) => (ventaAviso = a), limpiarEntradaCodigo: () => {}, vaciarYEnfocarCodigo: () => {},
+    fijarAviso: (t) => (avisoCaja = t), avisoActual: () => avisoCaja, fijarVentaAviso: (a) => (ventaAviso = a), limpiarEntradaCodigo: () => {}, vaciarYEnfocarCodigo: () => {},
     // Como en la caja: abrir Ventas saca el aviso que hubiera.
     abrirVentas: () => {
       ventasAbiertas++
@@ -206,3 +206,38 @@ describe('el cobro nombra su venta (N-31)', () => {
   })
 })
 
+
+// N-34 (auditoría 2026-12-26): abrir otro cobro no borra el «No llegó la respuesta del cobro…».
+describe('el aviso de duda y el cobro siguiente', () => {
+  it('sigue al abrir otro cobro y se va cuando uno sale bien', async () => {
+    const pendiente = cobro.alConfirmarCobro(PEDIDO)
+    await vi.waitFor(() => expect(veces(COBRAR)).toBe(1))
+    await cobro.soltarCobro()
+    responder.falla(new ErrorApi('sin_conexion', 'No hay conexión.', 0))
+    await pendiente
+    await cobro.abrirModalCobro()
+    expect(avisoCaja).toBe(AVISO_COBRO_SIN_RESPUESTA)
+    respuestas[COBRAR] = () => cobradaJSON()
+    cobro.abierto = true
+    await cobro.alConfirmarCobro(PEDIDO)
+    expect(avisoCaja).toBeNull()
+  })
+})
+
+// N-34: el cobro siguiente con QR, Point o transferencia que sale bien también se lleva el aviso.
+describe('el aviso de duda y un cobro integrado que sale bien', () => {
+  it.each(['QR', 'POINT', 'TRANSFERENCIA'])('%s: se va al confirmarse', async (medio) => {
+    void cobro.alConfirmarCobro(PEDIDO)
+    await vi.waitFor(() => expect(veces(COBRAR)).toBe(1))
+    await cobro.soltarCobro()
+    expect(avisoCaja).toBe(AVISO_COBRO_SIN_RESPUESTA)
+    cobro.avisarCobradaQR({ ventaId: 9, cuentaCobroId: 1, medio, montoCentavos: TOTAL, recargoCentavos: 0, imprimir: false } as never)
+    expect(avisoCaja).toBeNull()
+  })
+
+  it('otro aviso de la caja no se toca', () => {
+    avisoCaja = 'Esta venta tiene un cobro en curso.'
+    cobro.avisarCobradaQR({ ventaId: 9, cuentaCobroId: 1, medio: 'QR', montoCentavos: TOTAL, recargoCentavos: 0, imprimir: false } as never)
+    expect(avisoCaja).toBe('Esta venta tiene un cobro en curso.')
+  })
+})

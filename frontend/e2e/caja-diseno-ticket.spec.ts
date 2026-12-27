@@ -449,12 +449,25 @@ test('código: al tipear «3*» se ve el multiplicador 3× a la izquierda del ca
   expect(await enCodigo(page)).toBe('campo-codigo')
 })
 
-// Limpieza (corre última, en orden de archivo): da de baja el PLU 392 para no interferir con otras specs.
-test('limpieza: da de baja el pesable de prueba (PLU 392)', async ({ page }) => {
-  await abrirEmparejada(page)
-  const prods = (await (await page.request.get('/api/productos?tipo=PESABLE')).json()) as Array<{ id: number; plu: number | null; activo: boolean }>
-  for (const p of prods.filter((x) => x.plu === QUESO.plu && x.activo)) {
-    await page.request.post(`/api/productos/${p.id}/baja`, { headers: { Origin: ORIGEN } })
+// Limpieza (al terminar el archivo, también si algo falló): da de baja el PLU 392 para no interferir con otras specs.
+// F-053: si la baja no sale, falla en voz alta.
+test.afterAll(async ({ browser }) => {
+  const page = await browser.newPage()
+  try {
+    await abrirEmparejada(page)
+    const quesos = async () => {
+      const r = await page.request.get('/api/productos?tipo=PESABLE')
+      expect(r.status(), await r.text()).toBe(200)
+      const prods = (await r.json()) as Array<{ id: number; plu: number | null; activo: boolean }>
+      return prods.filter((x) => x.plu === QUESO.plu && x.activo)
+    }
+    for (const p of await quesos()) {
+      const r = await page.request.post(`/api/productos/${p.id}/baja`, { headers: { Origin: ORIGEN } })
+      expect(r.ok(), `baja del PLU ${QUESO.plu}: ${r.status()} ${await r.text()}`).toBeTruthy()
+    }
+    expect(await quesos()).toEqual([])
+  } finally {
+    await page.close()
   }
 })
 

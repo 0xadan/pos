@@ -19,7 +19,7 @@
   import GuardarPanel from './GuardarPanel.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
   import Segmentado from './Segmentado.svelte'
-  import { fechaDM, horaAR } from '../../lib/fechaAR'
+  import { esHoyAR, fechaDM, horaAR } from '../../lib/fechaAR'
 
   let { config, guardarVarias, pedirPin }: { config: Configuracion; guardarVarias: GuardarVarias; pedirPin: PedirPin } = $props()
 
@@ -103,7 +103,7 @@
     const d = new Date(iso)
     const hora = horaAR(d)
     const dia = fechaDM
-    return dia(d) === dia(new Date()) ? `hoy ${hora}` : `el ${dia(d)} ${hora}`
+    return esHoyAR(d) ? `hoy ${hora}` : `el ${dia(d)} ${hora}`
   }
 
   function partesDe(panel: PanelLocal): Parameters<GuardarVarias>[0] {

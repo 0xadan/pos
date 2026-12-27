@@ -104,3 +104,8 @@ export function diaMesDeFecha(fecha: string): string {
 export function fechaCorta(fecha: string): string {
   return fecha.split('-').reverse().join('/')
 }
+
+/** Si el instante es del día de hoy en Argentina. */
+export function esHoyAR(d: Date, ahora: Date = new Date()): boolean {
+  return !Number.isNaN(d.getTime()) && fechaEnAR(d) === fechaEnAR(ahora)
+}

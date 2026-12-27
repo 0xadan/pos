@@ -1,18 +1,10 @@
-// Tamaño de la interfaz en este equipo (decisión del Dueño, 2026-12-20): «Compacto», «Normal» o «Grande». Queda en
-// localStorage, como el menú corto de la barra de Gestión, y se refleja en `<html data-densidad>`; el CSS (app.css)
-// hace el resto. La zona (`data-zona`: 'caja' o 'gestion') la fija App.svelte según la pantalla: la caja y el cobro
-// siguen cómodos para tocar y Gestión es la que se compacta. Puro salvo `aplicarDensidad` y `aplicarZona`.
+// Tamaño de la interfaz. La zona (`data-zona`: 'caja' o 'gestion') la fija App.svelte según la pantalla y app.css
+// pone el tope de la letra de cada una: la caja y el cobro siguen cómodos y Gestión es la que se compacta.
+// Ya no se elige por equipo (F-038): lo que haya quedado guardado se borra al arrancar.
 
-export type Densidad = 'compacto' | 'normal' | 'grande'
 export type Zona = 'caja' | 'gestion'
 
-export const CLAVE_DENSIDAD = 'pos.densidad'
-export const DENSIDAD_POR_DEFECTO: Densidad = 'compacto'
-
-/** Lo que dice el almacenamiento → la densidad a usar (algo desconocido o vacío = la de por defecto). */
-export function densidadDe(guardada: string | null): Densidad {
-  return guardada === 'compacto' || guardada === 'normal' || guardada === 'grande' ? guardada : DENSIDAD_POR_DEFECTO
-}
+const CLAVE_VIEJA = 'pos.densidad'
 
 /**
  * Letra base en px para una ventana, igual que `--caja-base` en app.css: la mayor con la que entra el dibujo de
@@ -22,27 +14,13 @@ export function basePx(ancho: number, alto: number, tope: number): number {
   return Math.min(tope, Math.max(14, Math.min(ancho / 85.375, alto / 48)))
 }
 
-type Almacen = Pick<Storage, 'getItem' | 'setItem'>
-
-function almacen(): Almacen | null {
+/** Borra el tamaño que se guardaba en este equipo. */
+export function olvidarTamanoGuardado(almacen?: Pick<Storage, 'removeItem'>): void {
   try {
-    return typeof localStorage === 'undefined' ? null : localStorage
+    ;(almacen ?? localStorage).removeItem(CLAVE_VIEJA)
   } catch {
-    return null
+    // Sin almacenamiento no hay nada que borrar.
   }
-}
-
-export function leerDensidad(a: Almacen | null = almacen()): Densidad {
-  try {
-    return densidadDe(a?.getItem(CLAVE_DENSIDAD) ?? null)
-  } catch {
-    return DENSIDAD_POR_DEFECTO
-  }
-}
-
-/** Refleja la densidad en `<html data-densidad>`. */
-export function aplicarDensidad(d: Densidad, raiz: HTMLElement = document.documentElement): void {
-  raiz.dataset.densidad = d
 }
 
 /** Refleja la zona en `<html data-zona>`. */

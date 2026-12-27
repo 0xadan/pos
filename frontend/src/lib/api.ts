@@ -137,7 +137,8 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
       if (res.status === 401 && e.codigo === 'sin_sesion') op.alSinSesion?.()
       if (res.status === 403 && e.codigo === 'sin_permiso') op.alSinPermiso?.()
       const espera = res.status === 429 ? segundosDeEspera(res) : undefined
-      if (espera !== undefined) op.alBloqueoPin?.(espera)
+      // Solo el PIN bloqueado bloquea el teclado de PIN; otro límite de pedidos no (F-047).
+      if (espera !== undefined && e.codigo === 'pin_bloqueado') op.alBloqueoPin?.(espera)
       // El pedido falló por otra cosa (un 409 que pide confirmar, Mercado Pago que rechaza): el PIN pudo ser bueno y el
       // backend haber dejado verificado al Dueño (ADR 0133). No se da por hecho: se avisa para releer el operador.
       if (llevaPin(cuerpo) && !CODIGOS_DE_PIN.has(e.codigo)) op.alErrorConPin?.()

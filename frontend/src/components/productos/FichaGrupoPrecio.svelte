@@ -3,6 +3,7 @@
   // costo nuevo y «Productos del grupo» con «Sacar» y el buscador (acepta el lector). Cambiar precio o costo pide
   // confirmar (CP-77); sumar un producto con otro precio avisa (CP-79). Borrar solo si no tiene productos. El precio y el
   // costo los guarda el backend; lo que se ve antes es una vista previa.
+  import { textoMargenFicha } from '../../lib/grupoPrecio'
   import { onDestroy, onMount, untrack } from 'svelte'
   import { crearClienteCostoImpuestos, etiquetaIva, etiquetaOtros } from '../../lib/costoImpuestos'
   import { centavosAEntrada, formatearPantalla } from '../../lib/dinero'
@@ -103,7 +104,7 @@
   const precioCentavos = $derived(centavosDeCampo(precio))
   const ganancia = $derived(gananciaCentavos(costoFinal, precioCentavos))
   const margenPb = $derived(margenImplicitoPb(costoFinal, precioCentavos))
-  const textoMargen = $derived(margenPb === null ? '' : ` (${String(Math.round(margenPb / 10) / 10).replace('.', ',')} %)`)
+  const textoMargen = $derived(textoMargenFicha(margenPb))
 
   /** Qué se le suma al costo escrito con la opción elegida. */
   function impuestosElegidos(): Omit<DesgloseCosto, 'netoCentavos'> {

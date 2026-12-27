@@ -71,7 +71,8 @@
   import { quitarFilaCompleta, TXT_NO_SE_PUDO_QUITAR } from '../lib/quitarFila'
   import { crearClienteAptitud } from '../lib/aptitudApi'
   import { avisoConSalida, avisosDelSistema } from '../lib/avisosCaja'
-  import { controlesLinea } from '../lib/lineaTicket'
+  import { pasoDeRenglon } from '../lib/lineaTicket'
+  import { crearLecturaPendiente } from '../lib/lecturaPendiente'
   import { sinCuitListo } from '../lib/cuitListo'
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
   import { crearClienteDevolucionPartes, sinResolver, type DevolucionParte } from '../lib/devolucionPartes'
@@ -315,6 +316,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     operandoEspera: () => ops.operandoEspera,
     esperarLecturas: () => colaLecturas.esperar(),
     fijarAviso: (t) => (modales.avisoCaja = t),
+    avisoActual: () => modales.avisoCaja,
     fijarVentaAviso: (a) => (modales.ultimaVentaAviso = a),
     abrirVentas: () => modales.abrirModalConsultarVentas(),
     limpiarEntradaCodigo: () => (entrada.entradaCodigo = ''),
@@ -477,18 +479,22 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     return () => clearTimeout(t)
   })
 
+  const lecturaFeatures = crearLecturaPendiente(() =>
+    clientesApi.obtenerFeatures().then((f) => {
+      fiadoHabilitado = f.fiadoEnabled
+      controlarLotes = f.controlarLotes
+      impresionModo = f.impresionModo
+      impresionDefault = f.impresionDefault
+    }),
+  )
   function cargarFeatures(): void {
-    void clientesApi
-      .obtenerFeatures()
-      .then((f) => {
-        fiadoHabilitado = f.fiadoEnabled
-        controlarLotes = f.controlarLotes
-        impresionModo = f.impresionModo
-        impresionDefault = f.impresionDefault
-      })
-      .catch(() => {})
+    lecturaFeatures.leer()
     cobro.cargarIntegrados()
   }
+  // Si no se llegó a leer (N-32: sin «Controlar lotes» faltaban lote y cupón), se pide de nuevo al abrir el cobro.
+  $effect(() => {
+    if (cobro.abierto) untrack(() => lecturaFeatures.reintentarSiFalto())
+  })
 
   onMount(() => {
     // Las pendientes (banda y cuenta del menú) se piden con el turno ya conocido; la apertura trae las suyas.
@@ -867,6 +873,13 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const ventaExtra = crearClienteVentaExtra(api)
   let notaTicketRef: { confirmar(): Promise<void> } | undefined = $state()
 
+  // Y con el cierre de la caja: ese ticket ya no se recupera (F-019).
+  $effect(() => {
+    const carga = turno.estado.carga
+    const id = turno.estado.turno?.id ?? null
+    if (carga === 'abierto' || carga === 'sin_turno') untrack(() => descarteEspera.alCambiarTurno(carga === 'abierto' ? id : null))
+  })
+
   // El aviso de «Descartaste el ticket…» se va con el próximo producto.
   let ultimoAlDescartar: number | null | undefined
   $effect(() => {
@@ -1074,8 +1087,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   }
   /** Las teclas andan solo donde el renglón elegido tiene los botones (un pesable no los tiene). */
   function pasoRenglon(paso: (id: number) => void): void {
-    const it = ticket.estado.venta?.items.find((i) => i.id === ticket.estado.itemSeleccionadoId)
-    if (it !== undefined && controlesLinea(it) === 'pasos') paso(it.id)
+    pasoDeRenglon(ticket.estado.venta?.items ?? [], ticket.estado.itemSeleccionadoId, paso, () => audio.error())
   }
 
   const despachar = crearDespachoCaja({

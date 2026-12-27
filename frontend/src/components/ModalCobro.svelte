@@ -27,7 +27,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
   import { usaPointIntegrado } from '../lib/cobroQR'
   import { recordarTerminalAMano, terminalAMano, ultimaTerminalAMano, type TerminalOfrecida } from '../lib/terminalTarjeta'
   import { internet, observarInternet } from '../lib/enLinea.svelte'
-  import { ErrorApi, MENSAJE_GENERICO, sinAvisoDeConexion } from '../lib/api'
+  import { ErrorApi, mensajeError, sinAvisoDeConexion } from '../lib/api'
   import { crearClienteDevolucionPartes, sinResolver, type DevolucionParte } from '../lib/devolucionPartes'
   import { cargarRecargosCuotas, porcentajeDePb, type RecargoCuotas } from '../lib/recargosCuotas'
   import { esErrorDePin, resultadoErrorPin } from '../lib/ventanaPin'
@@ -381,7 +381,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
   let devoluciones = $state<DevolucionParte[]>([])
   let devolviendo = $state(false)
 
-  const mensajeDe = (e: unknown): string => (e instanceof ErrorApi ? e.message : MENSAJE_GENERICO)
+  const mensajeDe = (e: unknown): string => mensajeError(e)
 
   function devolverPartes(): void {
     const venta = ticket.estado.venta

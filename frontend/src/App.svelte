@@ -14,9 +14,6 @@
   import CajaPC from './views/CajaPC.svelte'
   import Emparejar from './views/Emparejar.svelte'
   import VisorCliente from './views/VisorCliente.svelte'
-  import PruebaRam from './views/PruebaRam.svelte'
-  import PruebaTeclas from './views/PruebaTeclas.svelte'
-  import PrimerUso from './components/primeruso/PrimerUso.svelte'
   import { crearClientePrimerUso, hrefPaso } from './lib/primerUso'
   import { conectar, conexion, desconectar } from './stores/conexion.svelte'
   import { operador } from './stores/operador.svelte'
@@ -47,6 +44,10 @@
 
   // Muestra de las piezas (components/base): solo en desarrollo; en el build no existe.
   const vistaMuestra: Vista | null = import.meta.env.DEV ? () => import('./views/MuestraBase.svelte') : null
+  // Tampoco las usa la caja (F-050): el primer uso y las pantallas de prueba.
+  const vistaPrimerUso: Vista = () => import('./components/primeruso/PrimerUso.svelte')
+  const vistaPruebaRam: Vista = () => import('./views/PruebaRam.svelte')
+  const vistaPruebaTeclas: Vista = () => import('./views/PruebaTeclas.svelte')
   let hash = $state(location.hash)
 
   onMount(() => {
@@ -124,7 +125,7 @@
   <!-- Segunda pantalla del cliente (RF-52, T-PC5-05): a pantalla completa, sin marco ni controles. -->
   <VisorCliente />
 {:else if sesion.estado === 'emparejado' && ruta.actual === 'primer-uso'}
-  <PrimerUso />
+  <VistaDiferida cargar={vistaPrimerUso} />
 {:else if sesion.estado === 'emparejado' && esPantallaGestion(ruta.actual)}
   <MarcoGestion activa={ruta.actual}>
     <!-- Con `key`, la pantalla anterior se desmonta en el mismo cambio de ruta (antes de que corran sus efectos):
@@ -149,9 +150,9 @@
   <main class="min-h-screen bg-fondo text-tinta">
     {#if sesion.estado === 'emparejado'}
       {#if ruta.actual === 'prueba-ram'}
-        <PruebaRam />
+        <VistaDiferida cargar={vistaPruebaRam} />
       {:else}
-        <PruebaTeclas />
+        <VistaDiferida cargar={vistaPruebaTeclas} />
       {/if}
     {:else if sesion.estado === 'no_emparejado'}
       <Emparejar />

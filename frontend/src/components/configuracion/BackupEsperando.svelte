@@ -3,21 +3,25 @@
   // dispositivo y cuánto falta para que venza. Sondea GET /api/backups/drive (API local) solo con el código vigente; al
   // quedar CONECTADA avisa. Vencido (o sin conexión en curso): se deja de sondear y se ofrece pedir otro.
   import { onMount } from 'svelte'
-  import { SONDEO_DRIVE_MS, debeSondearDrive, urlSinWww, vencido } from '../../lib/backupDrive'
+  import { SONDEO_DRIVE_MS, cancelarEspera, conexionTrasSondeo, debeSondearDrive, urlSinWww, vencido } from '../../lib/backupDrive'
+  import { operador } from '../../stores/operador.svelte'
   import type { ClienteBackups, ConexionDrive } from '../../lib/backupsApi'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import type { PedirPin } from './comun'
 
   let {
     backups,
     conexion: inicial,
+    pedirPin,
     onConectada,
     onCerrar,
     onPedirNuevo,
   }: {
     backups: ClienteBackups
     conexion: ConexionDrive
+    pedirPin: PedirPin
     onConectada: () => void
     onCerrar: () => void
     onPedirNuevo: () => void
@@ -27,6 +31,7 @@
   let conexion = $state(inicial)
   let caducado = $state(false)
   let cancelando = $state(false)
+  let errorCancelar = $state('')
   let ahora = $state(Date.now())
   let terminado = false
   /** Minutos que duraba el código cuando se pidió; 0 si al abrir ya estaba vencido. */
@@ -49,8 +54,11 @@
       if (e.estado === 'CONECTADA') {
         terminado = true
         onConectada()
-      } else if (e.conexion === null) caducado = true
-      else conexion = e.conexion
+        return
+      }
+      const c = conexionTrasSondeo(conexion, e.conexion)
+      if (c === null) caducado = true
+      else conexion = c
     } catch {
       // Sin respuesta del sistema: se vuelve a probar en el próximo sondeo.
     }
@@ -59,12 +67,19 @@
   async function cancelar(): Promise<void> {
     if (terminado || cancelando) return
     cancelando = true
-    terminado = true
-    try {
-      await backups.cancelarConexion()
-    } catch {
-      // El backend descarta solo el código vencido; cerrar igual.
+    errorCancelar = ''
+    const r = await cancelarEspera({
+      esDueno: operador.estado.rol === 'DUENO',
+      caducado,
+      cancelar: (pin) => backups.cancelarConexion(pin),
+      pedirPin,
+    })
+    if (!r.cerrar) {
+      errorCancelar = r.error
+      cancelando = false
+      return
     }
+    terminado = true
     onCerrar()
   }
 
@@ -99,6 +114,7 @@
     </p>
     <p class="m-0 text-detalle text-tinta-suave">El sistema solo puede ver los archivos que él mismo sube, no el resto de tu Drive.</p>
   {/if}
+  {#if errorCancelar}<Aviso tipo="error" titulo={errorCancelar} rol="alert" testid="backup-error-cancelar" />{/if}
   {#snippet pie()}
     {#if caducado}
       <Boton disabled={cancelando} onclick={() => void cancelar()}>Cerrar</Boton>

@@ -12,7 +12,6 @@ import { formatearPantalla } from '../src/lib/dinero'
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, locale: 'es-AR' })
 
-const MES = mesActualBA()
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
 interface CuitApi {
@@ -25,8 +24,8 @@ interface ConciliacionApi {
   inconsistencias: Array<{ tipo: string; cuit: string; cobro_recibido_id: number | null; monto_centavos: number; acciones: string[] }>
 }
 
-async function leerConciliacion(page: Page): Promise<ConciliacionApi> {
-  const r = await page.request.get(`/api/fiscal/conciliacion?mes=${MES}`)
+async function leerConciliacion(page: Page, mes: string): Promise<ConciliacionApi> {
+  const r = await page.request.get(`/api/fiscal/conciliacion?mes=${mes}`)
   expect(r.status(), await r.text()).toBe(200)
   return (await r.json()) as ConciliacionApi
 }
@@ -35,6 +34,8 @@ const nuevoUid = () => String(Date.now())
 
 test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
   test.setTimeout(120_000)
+  // F-053: el mes se calcula al correr la prueba, no al cargar el archivo (la corrida puede cruzar de mes).
+  const MES = mesActualBA()
   await abrirEmparejada(page)
   const uid = nuevoUid()
   const id = await crearCuentaMPConCobros(page, `MP Conc ${uid}`, `TEST-usuario-${uid}-recibidos-1`)
@@ -50,19 +51,19 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     await facturarCobroPorApi(page, aFacturar!.id)
     // El worker fiscal emite después: se espera a que el facturado del CUIT incluya el cobro.
     await expect(async () => {
-      const c = (await leerConciliacion(page)).cuits.find((x) => x.cuit === CUIT_FACTURABLE)
+      const c = (await leerConciliacion(page, MES)).cuits.find((x) => x.cuit === CUIT_FACTURABLE)
       expect(c?.facturado_centavos ?? 0).toBeGreaterThanOrEqual(350_000)
     }).toPass({ timeout: 25_000 })
     // Otras specs del mismo backend pueden seguir emitiendo: se espera a que la conciliación deje de moverse.
     let previa = ''
     await expect(async () => {
-      const ahora = JSON.stringify(await leerConciliacion(page))
+      const ahora = JSON.stringify(await leerConciliacion(page, MES))
       const quieta = ahora === previa
       previa = ahora
       await page.waitForTimeout(800)
       expect(quieta).toBe(true)
     }).toPass({ timeout: 25_000, intervals: [0] })
-    const api = await leerConciliacion(page)
+    const api = await leerConciliacion(page, MES)
     const cuitApi = api.cuits.find((x) => x.cuit === CUIT_FACTURABLE)!
     const sinFactura = api.inconsistencias.find((i) => i.cuit === CUIT_FACTURABLE && i.tipo === 'cobro_sin_factura' && mios.some((m) => m.id === i.cobro_recibido_id))
     expect(sinFactura, JSON.stringify(api.inconsistencias)).toBeTruthy()

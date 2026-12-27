@@ -72,8 +72,9 @@ function tituloVentaFiada(numeroTicket: number | null): string {
 
 export function textoUltimaVenta(u: DatosUltimaVenta, hora: string): TextoUltimaVenta {
   const total = formatearPantalla(u.totalCentavos)
-  const cobrada = textoVentaCobrada(u.numeroTicket)
   const usados = porMedio(u.medios)
+  // Con una parte fiada no se cobró todo (N-33).
+  const cobrada = textoVentaCobrada(u.numeroTicket) + (usados.length > 1 && usados.some((m) => m.medio === 'FIADO') ? ' en parte' : '')
   // Un fiado no se cobró: se anotó (F-004).
   if (usados.length === 1 && usados[0]?.medio === 'FIADO') {
     const quien = u.fiadoA ? `de ${u.fiadoA}` : 'del cliente'

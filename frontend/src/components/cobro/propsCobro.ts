@@ -68,7 +68,7 @@ export interface PropsModalCobro {
   cargarAptitud?: () => Promise<AptitudCobro | null>
   /** Artículos del ticket, para la franja «A cobrar». */
   articulos?: number | null
-  /** «Hacer factura por esta venta» (lo mismo que la tecla C de la caja). */
+  /** «Pedir factura» (lo mismo que la tecla C de la caja). */
   onFacturar?: () => void
   /** Medio con el que abrir (desde una espera terminada sin pago); null = Efectivo. */
   medioInicial?: MedioPago | null

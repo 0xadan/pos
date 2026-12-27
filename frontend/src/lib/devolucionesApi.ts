@@ -73,6 +73,8 @@ export interface DetalleVenta {
   remanenteCentavos: number
   mediosRemanentes: Record<string, number>
   itemsDevolvibles: ItemDevolvible[]
+  /** Lo que queda para volver a facturar (RF-38); ausente si el servidor no lo mandó. */
+  refacturableCentavos?: number
 }
 
 /** Tramo por medio; comprobanteId elige la factura que anula, sinNotaCredito dice que ese pago no se facturó (T-PC3-07). */
@@ -198,6 +200,7 @@ interface RespuestaDetalleVentaJSON {
   remanente_centavos: number
   medios_remanentes: Record<string, number>
   items_devolvibles: ItemDevolvibleJSON[]
+  refacturable_centavos?: number
 }
 
 interface RespuestaDevolucionJSON {
@@ -371,6 +374,7 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
           ajusteGlobalCentavos: it.ajuste_global_centavos,
           valorTotalCentavos: it.valor_total_centavos,
         })),
+        ...(typeof r.refacturable_centavos === 'number' ? { refacturableCentavos: r.refacturable_centavos } : {}),
       }
     },
 

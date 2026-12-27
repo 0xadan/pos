@@ -5,6 +5,7 @@
   // calcula al guardar. Plan T-PC1-21, tanda C. T-PC5-09, tanda 4 (CompraNuevaAlertas, CompraGuardadaAlertas): vista
   // previa de las alertas de costo por línea (`revisar-costos`, sin «Cambiar precio») y, al guardar, la compra
   // guardada con sus alertas en el detalle.
+  import { diferenciaPorPack } from '../../lib/compra'
   import { onMount, tick } from 'svelte'
   import { ErrorApi, mensajeError } from '../../lib/api'
   import { esErrorDePedidoElegido } from '../../lib/agendaVista'
@@ -580,6 +581,7 @@
 
   /** Subtotal, IVA y otros impuestos de la boleta cuando se le suman (RF-92). */
   const desglose = $derived(sumando ? desgloseBorrador(borrador) : null)
+  const difPack = $derived(diferenciaPorPack(borrador))
   /** «IVA 21 %» si todos los renglones van con la misma alícuota; mezcladas, «IVA». */
   const rotuloIva = $derived.by(() => {
     const ivas = new Set(borrador.lineas.map((l) => ivaDeLinea(borrador, l)))
@@ -816,6 +818,9 @@
         <dd class="m-0">{formatearPantalla(total)}</dd>
       </div>
     </dl>
+    {#if difPack !== null}
+      <p class="m-0 text-detalle text-atencion" data-testid="compra-diferencia-pack">Los packs suman {formatearPantalla(difPack.sumanCentavos)} y no {formatearPantalla(difPack.porPackCentavos)}: el costo por unidad se redondea al centavo.</p>
+    {/if}
     <PagoDeCompra bind:pago={borrador.pago} hoy={hoyAR()} />
     <span class="flex-1"></span>
     <Boton

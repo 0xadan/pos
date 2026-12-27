@@ -6,7 +6,7 @@
 //     ticket_2_items_primera_seleccionada | cobro_efectivo (1 Coca-Cola $1.500 y cobro abierto en
 //     Efectivo) | cobro_efectivo_justo (cobro_efectivo con J ya apretada) | venta_confirmada.
 //   observable: dialogo:<id aria-labelledby> | busqueda | pestana:N (1..5) | linea:N (desde 0) |
-//     items:N | factura:on | recibido:<valor> | venta:cerrada | impresora:crece | sin-dialogos.
+//     items:N | factura:on | recibido:<valor> | agregar:<valor> | venta:cerrada | impresora:crece | sin-dialogos.
 // Al terminar cada acción se cierra con Esc (si abrió algo) y se verifica el foco en Código (F7).
 // RN-15 RF-27 F3 F7 @PC-1 HU-01 T-DIS-01. Los diálogos solo se abren; ninguno se confirma, salvo
 // el cobro en efectivo (P) y la reimpresión (Alt+P), que usan la impresora falsa.
@@ -88,6 +88,7 @@ async function preparar(page: Page, prep: string): Promise<void> {
       return
     case 'cobro_efectivo':
     case 'cobro_efectivo_justo':
+    case 'cobro_efectivo_con_1000':
       await ticketConCoca(page)
       await tecla(page, ' ')
       await expect(page.getByRole('dialog', { name: TITULO_COBRO })).toBeVisible()
@@ -98,6 +99,10 @@ async function preparar(page: Page, prep: string): Promise<void> {
         await tecla(page, 'j')
         await expect(page.getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
         await expect(page.getByTestId('cobro-parte')).toHaveCount(0)
+      }
+      if (prep === 'cobro_efectivo_con_1000') {
+        await page.locator('[data-campo="recibido"]').fill('1000')
+        await page.waitForTimeout(150)
       }
       return
     case 'venta_confirmada': {
@@ -146,6 +151,11 @@ async function afirmar(page: Page, e: Entrada, impresoraAntes: number): Promise<
       // T-CERO-03: con separador de miles; el «$» es la unidad del campo.
       await expect(page.locator('[data-campo="recibido"]')).toHaveValue(valor.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))
       break
+    case 'agregar':
+      // Propuestas 0141 y 0142: J («Agregar») anota la parte escrita.
+      await expect(pagoAnotado(page.getByRole('dialog', { name: TITULO_COBRO }), 'Efectivo')).toContainText('$1.000')
+      await expect(page.getByTestId('cobro-total')).toHaveText('$500')
+      break
     case 'venta':
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect(filas(page)).toHaveCount(0)
@@ -174,7 +184,7 @@ test.beforeAll(async ({ browser }) => {
 
 for (const e of TABLA) {
   // RN-15 RF-27 F3 F7 "<accion> con <tecla>: su efecto visible y el foco vuelve a Código"
-  test(`atajos: ${e.accion} (${e.tecla}) → ${e.accion === 'justo' ? 'agregar:1000' : e.observable}`, async ({ page }) => {
+  test(`atajos: ${e.accion} (${e.tecla}) → ${e.observable}`, async ({ page }) => {
     await preparar(page, e.preparacion)
     // C marca el ticket para facturar y el backend exige un CUIT facturable con cuenta de cobro
     // (sin_cuit_facturable): se prepara uno y se da de baja al terminar.
@@ -194,18 +204,8 @@ for (const e of TABLA) {
 async function correr(page: Page, e: Entrada): Promise<void> {
   const impresoraAntes = leerImpresoraFalsa().length
 
-  if (e.accion === 'justo') {
-    // Propuesta 0142: J pasó de «Justo» a «Agregar» (la tabla conserva el observable viejo): anota el pago parcial.
-    await page.locator('[data-campo="recibido"]').fill('1000')
-    await page.waitForTimeout(150)
-    await tecla(page, aPlaywright(e.tecla))
-    await expect(pagoAnotado(page.getByRole('dialog', { name: TITULO_COBRO }), 'Efectivo')).toContainText('$1.000')
-    await expect(page.getByTestId('cobro-total')).toHaveText('$500')
-    await expect(indicador(page)).toHaveText(TEXTO_MODO[e.modo])
-  } else {
-    await tecla(page, aPlaywright(e.tecla))
-    await afirmar(page, e, impresoraAntes)
-  }
+  await tecla(page, aPlaywright(e.tecla))
+  await afirmar(page, e, impresoraAntes)
 
   // Cierre: lo que abrió un diálogo, la búsqueda o el cobro se cierra con Esc.
   if (e.preparacion === 'sin_turno') {

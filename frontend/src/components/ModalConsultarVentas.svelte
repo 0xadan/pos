@@ -115,7 +115,7 @@
   )
   // Si un cobro de la cuenta ya usó el saldo de la «C», el backend responde que no queda nada.
   const conDevoluciones = $derived(detalle !== null && detalle.devoluciones.length > 0)
-  const refacturable = $derived(detalle !== null && puedeRefacturar({ estado: detalle.venta.estado, conDevoluciones }, comprobantes))
+  const refacturable = $derived(detalle !== null && puedeRefacturar({ estado: detalle.venta.estado, conDevoluciones, refacturableCentavos: detalle.refacturableCentavos }, comprobantes))
   const puedeDevolver = $derived(detalle !== null && detalle.venta.estado !== 'Anulada' && detalle.remanenteCentavos > 0)
   const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
   const ocupado = $derived(enviando || pidiendoFactura || registrandoEntrega || pidiendoQR)
@@ -260,6 +260,14 @@
     if (!silenciosa) {
       errorFacturas = r.error
       cargandoFacturas = false
+    }
+    // Una nota de crédito que salió después de abrir la venta cambia lo que queda por facturar: se relee (F-041).
+    if (detalle?.venta.id !== ventaId || detalle.refacturableCentavos !== 0 || !r.comprobantes.some((c) => c.tipoCbte === 11 && c.ncConCaeCentavos > 0)) return
+    try {
+      const det = await devolucionesApi.detalleVenta(ventaId)
+      if (vigenciaVenta.esVigente(token)) detalle = det
+    } catch {
+      /* queda el detalle que había */
     }
   }
 

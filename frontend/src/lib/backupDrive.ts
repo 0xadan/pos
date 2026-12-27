@@ -99,3 +99,44 @@ export function esErrorDeDisco(error: string): boolean {
 export function varianteConectar(frase: EstadoFrase | null | undefined): 'principal' | 'secundario' {
   return frase?.cargada === false ? 'secundario' : 'principal'
 }
+
+/** El código que se muestra al entrar a la sección con un «conectar» a medio autorizar: solo si opera el Dueño (F-036). */
+export function ventanaDeEspera(c: ConexionDrive | null, esDueno: boolean): ConexionDrive | null {
+  return esDueno && c?.codigoUsuario ? c : null
+}
+
+/**
+ * Qué código queda en pantalla después de un sondeo; null = venció. A un Cajero el backend le repite la conexión sin el
+ * código (F-036): se sigue esperando con el que ya está.
+ */
+export function conexionTrasSondeo(actual: ConexionDrive, recibida: ConexionDrive | null): ConexionDrive | null {
+  return recibida?.codigoUsuario === '' ? actual : recibida
+}
+
+export interface CancelarEspera {
+  esDueno: boolean
+  /** Sin código vigente no hay nada que cancelar. */
+  caducado: boolean
+  cancelar: (pin?: string) => Promise<void>
+  pedirPin: (accion: (pin: string) => Promise<unknown>, motivo: { para: string; que: string }) => Promise<boolean>
+}
+
+export const MOTIVO_PIN_CANCELAR = { para: '', que: 'Cancelar la conexión con Google Drive' } as const
+
+/** «Cancelar» y Esc (F-036): con un Cajero piden el PIN del Dueño, y si no se cancela la ventana sigue abierta. */
+export async function cancelarEspera(d: CancelarEspera): Promise<{ cerrar: boolean; error: string }> {
+  if (d.esDueno) {
+    try {
+      await d.cancelar()
+    } catch {
+      // El backend descarta solo el código vencido; cerrar igual.
+    }
+    return { cerrar: true, error: '' }
+  }
+  if (d.caducado) return { cerrar: true, error: '' }
+  try {
+    return { cerrar: await d.pedirPin((pin) => d.cancelar(pin), MOTIVO_PIN_CANCELAR), error: '' }
+  } catch (e) {
+    return { cerrar: false, error: e instanceof ErrorApi ? e.message : MENSAJE_GENERICO }
+  }
+}

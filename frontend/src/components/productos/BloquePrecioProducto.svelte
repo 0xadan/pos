@@ -469,7 +469,7 @@
       {:else if hayCosto && costoFinal !== null}
         <div>
           <p class="m-0 text-control font-bold" role="status" data-testid="costo-final-ganancia">
-            {existente ? 'Costo' : 'Costo final'} {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{#if gananciaPb !== null}&nbsp;({unDecimal(gananciaPb)} %){/if}{/if}
+            {existente ? 'Costo' : 'Costo final'} {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{#if gananciaPb !== null}&nbsp;({unDecimal(Math.abs(gananciaPb))} %){/if}{/if}
           </p>
           {#if propuesta !== null}
             <p class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-control" data-testid="precio-propuesto">
