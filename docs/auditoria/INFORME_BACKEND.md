@@ -868,4 +868,51 @@ El registro completo está en `AVANCE.md`. «Sin commit» quiere decir que el ca
 | B-039 | Corregido | 2026-12-27 | sin commit | El cliente de WSAA no sigue redirecciones, como el de WSFEv1. Prueba `TestClienteWSAA_NoSigueRedirecciones_B039`. |
 | B-040 | Corregido | 2026-12-27 | sin commit | La API y el WebSocket rechazan lo que el navegador marca como venido de otra página (`Sec-Fetch-Site` distinto de `same-origin` y `none`). La cookie sigue siendo del host: otro servicio local todavía la recibiría si se abre en el mismo navegador (solo plan B). Prueba `TestProtegerOrigen_PedidoDeOtraPagina_B040`. |
 | B-041 | Frenado | 2026-12-27 | — | Suma herramientas nuevas y un trabajo en el CI: espera que el Dueño lo apruebe. |
-
+| B-025 | Corregido | 2026-12-27 | sin commit | No se da de baja una cuenta de cobro con un cobro abierto. Tampoco se desconecta ni se da de baja con un pago tardío sin anotar (ver B-031). |
+| B-029 | Corregido | 2026-12-27 | sin commit | El tope de 5 s de la puesta al día de cobros recibidos corta recién cuando el avance supera los 5 min sobre lo ya leído. |
+| B-030 | Corregido | 2026-12-27 | sin commit | Point: un rechazo al reenviar tras reiniciar pasa a «sin confirmar», como el QR. Tras un 429 sin reinicio sigue rechazando. |
+| B-031 | Corregido | 2026-12-27 | sin commit | «Anotar» un pago tardío de una deuda consulta antes la orden: devuelto da 409 `pago_devuelto`; sin respuesta, 429 o token rechazado no anota; si la consulta no dice aprobado, `pago_no_confirmado`. Quitar Mercado Pago y dar de baja la cuenta se frenan con un pago tardío sin anotar. Toca plata: el revisor de pagos aprobó con observaciones. |
+| B-032 | Corregido | 2026-12-27 | sin commit | Pasar a mano un QR de venta audita `COBRO_QR_PASADO_MANUAL` con el operador que lo pasó (QR y Point). |
+| B-033 | Corregido en parte | 2026-12-27 | sin commit | Carrera del QR falso corregida (prueba con `-race`). Queda: las pruebas de contrato del falso contra el real. |
+| B-034 | Corregido | 2026-12-27 | sin commit | Runbook de ARCA: cuenta también `intento_cobro_cc` y nombra `pos-server revisar-modo-arca`. Solo documentación. |
+| B-035 | Corregido | 2026-12-27 | sin commit | Zona A de la Tanda 10. La bitácora no describe el cambio: confirmar antes del commit. |
+| B-042 | Corregido | 2026-12-27 | sin commit | Un combo aceptado desde una sugerencia redondea al múltiplo: $3.350 y no $3.355. |
+| B-043 | Corregido | 2026-12-27 | sin commit | El backend no acepta un vencimiento en un producto que controla stock y no tiene stock contado; con el control apagado, sí. |
+| B-044 | Corregido en parte | 2026-12-27 | sin commit | Lista de corredor con proveedor «sin IVA»: la revisión compara el precio final y el costo que se muestra y guarda no cambia. Queda: lista leída con IVA y proveedor marcado «sin IVA» después (las variaciones salen con 21 % de más). |
+| B-045 | Corregido | 2026-12-27 | sin commit | Boleta que llega cortada: aviso «Subila por partes o cargala a mano». El cupo se gasta como en las listas. |
+| B-046 | Corregido | 2026-12-27 | sin commit | `compras_resumen`: totales primero y compras al final; no pierde el total con 40 proveedores o más. |
+| B-047 | Corregido en parte | 2026-12-27 | sin commit | Asistente: un DNI o un teléfono con puntos, espacios, guiones o paréntesis se frena. Importes con `$`, «ARS», «pesos», `,dd` o terminados en `.000` pasan. Quedan frenados «10 200 300», «1,250,000» y listas tipo «200 300 1500». Un «1.250.000» sin `$` ni «pesos» se frena por parecer DNI: a mirar con el revisor. |
+| B-048 | Corregido | 2026-12-27 | sin commit | Migración 0132: el índice de boleta única pasa a un trigger que no cuenta las anuladas. Una boleta anulada se puede volver a leer. No existe «des-anular». |
+| B-049 | Frenado | 2026-12-27 | — | Decisión del Dueño: la revisión de la boleta deja cambiar el proveedor después de leer. Opciones: (a) cerrar como no error; (b) bloquear el selector y rechazar en la API como en las listas. |
+| B-050 | Corregido | 2026-12-27 | sin commit | Oferta con ventas: se puede cambiar el título y acortar la fecha, comparando contra lo guardado, también con el producto dado de baja. |
+| B-051 | Corregido | 2026-12-27 | sin commit | En el alta por código, la foto del supermercado se devuelve también con `no_encontrado`. |
+| B-053 | Frenado | 2026-12-27 | — | Decisión del Dueño: cinco llaves de `features.json` no cambian nada y tres son reservas. Espera. |
+| B-054 | Corregido | 2026-12-27 | sin commit | `db.EsUnico` y `db.EsRegla` en catálogo, pagos y ofertas; ningún error de SQLite se reconoce por texto fuera de `shared/db`. |
+| B-055 | Corregido | 2026-12-27 | sin commit | Aviso en el registro en `cobro_point.go`. Sin prueba. |
+| B-056 | Corregido | 2026-12-27 | sin commit | `seguirSiempre` vuelve a arrancar un proceso de fondo a los 5 s tras un pánico; atajo en el seguidor del QR, cobros de cuenta, fotos, EAN y condiciones IVA; el candado del intento se libera con `defer`. Sin prueba: la goroutine del alta de `ean.go` y `buscarFotos`. |
+| B-057 | Corregido | 2026-12-27 | sin commit | Ayuda `shared/redpruebas` y `TestMain` en los 8 paquetes con clientes HTTP; ninguna prueba sale a un host real. La guarda cubre solo `http.DefaultTransport`. |
+| B-058 | Corregido | 2026-12-27 | sin commit | `vencido: true` en `cobro` y en `ultimo_fallido`. |
+| B-059 | Corregido | 2026-12-27 | sin commit | Solo `pin_bloqueado` bloquea el teclado del PIN (ver F-047). |
+| B-060 | Corregido en parte | 2026-12-27 | sin commit | `saldo_centavos` en `GET /api/clientes/{id}/movimientos` y `refacturable_centavos` en `GET /api/ventas/{id}`; la pantalla ya los usa (F-041). Queda: la factura de un cobro recibido unido a la venta llega sin `pago_id`. Ver `docs/tareas/BACKEND-PENDIENTE.md`. |
+| B-061 | Corregido | 2026-12-27 | sin commit | Backend sin cambios: 201 con clave nueva, 200 si se repite. La pantalla dice «ya estaba» (F-048). |
+| B-062 | Corregido en parte | 2026-12-27 | sin commit | Carteles rechazan campos desconocidos y se agregaron cuatro comentarios. `sin_foto` no se unificó: 409 es precondición y 404 recurso que falta; la pantalla fija el 409. |
+| B-063 | Corregido | 2026-12-27 | sin commit | Auditoría, diagnóstico, tope, `pago_pendiente.go` y `textos_etiqueta.go` usan `shared/reloj`; prueba `TestZonaAR_UnicaFuente` y un borde de 2009. |
+| B-064 | Corregido | 2026-12-27 | sin commit | Nota en la propuesta 0149: la pantalla no pide motivo y manda «Conteo». Solo documentación. |
+| B-065 | No es error | 2026-12-27 | — | Vedar al Cajero las rutas de «Se acabó» contradice RF-18 (sin PIN, con o sin turno) y CP-87. `shared/permisos/rutas.go` queda como estaba; la nota del ADR 0118 dice por qué. |
+| B-066 | Corregido | 2026-12-27 | sin commit | Dos frases repetidas de `CLAUDE.md` quitadas; `AGENTS.md` regenerado con `generar.py`. |
+| B-067 | Frenado | 2026-12-27 | — | Propuesta 0162 escrita (RN-10: la cola también por tipo de comprobante). Espera al Dueño. |
+| B-068 | Frenado | 2026-12-27 | — | Propuesta 0163 escrita (redondeo por defecto de la instalación). Espera al Dueño. |
+| B-069 | Corregido | 2026-12-27 | sin commit | Nota arriba del plan: es histórico. `cola_test.py` pasa. |
+| B-070 | Corregido | 2026-12-27 | sin commit | Renglón del «Guardar» único en el CHANGELOG. |
+| B-071 | Corregido | 2026-12-27 | sin commit | `trazabilidad.py` excluye `.claude`. |
+| B-072 | Frenado | 2026-12-27 | — | El texto de la llave vive solo en la pantalla (`FlagsCobros.svelte:71`). Se corrige en el frontend. |
+| N-16 | Corregido | 2026-12-27 | sin commit | Migración `0131_oferta_grupo_alta`, preventiva: hoy ningún camino crea un producto con el grupo ya puesto. No era un error del local. |
+| N-17 | Corregido | 2026-12-27 | sin commit | Buscar fotos que faltan: si un supermercado falla y el otro contesta, el producto no cuenta como falla. |
+| N-18 | Corregido | 2026-12-27 | sin commit | Al cortar por 5 fallas, el producto cuenta en «revisados». |
+| N-19 | Corregido | 2026-12-27 | sin commit | Descartar la foto de un producto que no existe responde 404. |
+| N-38 | Corregido | 2026-12-27 | sin commit | «Te falta una»: solo se anulan las ofertas repetidas del mismo producto (el caso del revisor da $50.000 y no $100.000). |
+| N-39 | Corregido | 2026-12-27 | sin commit | `venta_id` opcional en `cobro-qr`, `cobro-transferencia` y `cobro-point`; si no es el ticket abierto, 409 `ticket_modificado`. Queda: el texto dice «mientras autorizabas», raro en un QR. |
+| N-41 | Frenado | 2026-12-27 | — | ADR 0139 en estado «propuesta», sin programar: seguir consultando la orden sin confirmar y avisar, sin anotar solo. |
+| B-026 | Corregido | 2026-12-27 | sin commit | Igual que F-042: una línea en la compra explica la diferencia por pack. El rótulo «Total de la boleta» no se tocó (está dibujado). |
+| B-037 | Corregido | 2026-12-27 | `7f676e24` | En la Tanda 9 (B-104a): lista única de tareas de fondo en `cmd/server/tareas.go`; todas se paran antes que la base. Prueba `tareas_arranque_test.go`. |
+| B-052 | Corregido | 2026-12-27 | `7f676e24` | En la Tanda 9 (B-105): los cinco adaptadores usan `TraducirErrorPIN` («de 4 a 8»), el PIN vacío da siempre `pin_requerido` y Ofertas audita el mal formado. |

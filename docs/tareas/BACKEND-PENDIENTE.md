@@ -369,12 +369,18 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Medio en los movimientos:** `GET /api/clientes/{id}/movimientos` no dice con qué pagó («Pagó · efectivo»).
 
 ### Nota de crédito de un cobro de cuenta: saldo de la factura (RF-38, ADR 0109)
-- **Falta el backend.** En `GET /api/clientes/{id}/movimientos`, `factura` suma `saldo_centavos` (monto menos notas con CAE).
-  Sin el dato la pantalla ofrece «Nota de crédito» aun con la factura ya anulada (el backend la rechaza) y la ventana no muestra cuánto queda.
+- **Backend hecho (B-060). Pantalla conectada (F-041, 2026-12-27).** En `GET /api/clientes/{id}/movimientos`, `movimientos[].factura`
+  suma `saldo_centavos` (monto menos notas con CAE; una nota pendiente no resta; 0 = anulada entera). No viaja en la
+  respuesta del cobro.
 
 ### Ventas: cuándo ofrecer «Facturar de nuevo» (RF-38, ADR 0109)
-- **Falta el backend.** En `GET /api/ventas/{id}`, `refacturable_centavos` (0 si no corresponde). Hoy la pantalla lo deduce de
-  las facturas de la venta y no ve lo que ya usó un cobro de la cuenta: en ese caso el backend responde `nada_para_facturar`.
+- **Backend hecho (B-060). Pantalla conectada (F-041, 2026-12-27).** `GET /api/ventas/{id}` suma `refacturable_centavos` en la raíz
+  (la «C» y los pagos digitales que hoy se pueden rehacer; 0 = nada). Con la nota de un pago en trámite o rechazada vale 0,
+  aunque la ventana «Facturar de nuevo» sigue diciendo qué falta.
+
+### Comprobantes: `pago_id` en la factura de un cobro recibido unido a la venta (F-041, revisor de caja)
+- **Falta el backend.** `GET /api/fiscal/comprobantes` no manda `pago_id` en la factura de un cobro recibido que quedó unido a la venta. Sin ese dato, «Facturar de nuevo» no puede saber si ese pago ya se rehízo, y la pantalla no lo cubre todavía.
+- Lo que haría falta: `pago_id` en cada comprobante de la respuesta, también en el de un cobro recibido unido a una venta, para que `refacturable_centavos` lo descuente.
 
 # Fidelidad al lienzo: backend hecho
 
@@ -969,3 +975,7 @@ Cuerpo igual: `{"pin": "...", "confirmar": false}`.
 ## Facturar un cobro recibido «A revisar»: la duda antes de confirmar (propuesta 0161, punto 12; U-141)
 - **Falta el backend.** Hoy la duda llega recién con el rechazo: `POST /api/cobros-recibidos/{id}/facturar` responde 409 `pago_anotado` con `motivos` y `candidatos`, y la pantalla abre una segunda ventana. La lámina I-Facturar-o-no-es-venta dibuja una sola.
 - Lo que haría falta: que la lista (`GET /api/cobros-recibidos`) o una lectura por cobro entregue los `motivos` y `candidatos` de un cobro «A revisar» sin pedir el PIN ni facturar nada (solo lectura, sin salida nueva a Mercado Pago: la consulta de devolución sigue yendo después del PIN, ADR 0114). Con eso la pantalla abre directo «Puede ser un pago que ya anotaste».
+
+## Alta de producto y baja de merma: clave de solicitud (auditoría 2026-12-26, F-043 y F-044)
+- **Falta el backend.** `POST /api/productos` y `POST /api/mermas` no aceptan `clave_solicitud`. Con la respuesta perdida, la pantalla evita repetir mirando si ya quedó (mismo nombre, tipo y precio y sin códigos; misma merma), solo mientras no se salga del formulario.
+- Lo que haría falta: `clave_solicitud` única en las dos rutas, como el ajuste de stock (repetirla devuelve lo primero; con otros datos, 409). El alta de oferta (F-045) tiene el mismo hueco y hoy compara título, tipo, productos y fechas.

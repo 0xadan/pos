@@ -705,3 +705,43 @@ El registro completo está en `AVANCE.md`. «Sin commit» quiere decir que el ca
 | F-018 | Corregido | 2026-12-27 | sin commit | Igual que B-024. En «¿cuál es su cobro?» el Dueño sin verificar escribe su PIN en la misma tarjeta (una por vez; se borra después de usarlo); con un Cajero las opciones quedan apagadas, no hay «Confirmar» y dice «Elegir cuál es lo hace el Dueño.». Pruebas: `lib/transferenciasAElegir.test.ts` y 4 casos en `frontend/e2e/elegir-transferencia.spec.ts`. La tarjeta suma dos estados que el lienzo no dibuja. |
 | F-009 | Corregido | 2026-12-27 | sin commit | Con U-059: Configuración pregunta antes de perder lo cargado. Prueba: `components/configuracion/guardado.test.ts`. |
 | N-09 | Frenado | 2026-12-27 | — | Hay que elegir el color: propuesta 0160, punto 2. |
+| F-019 | Corregido | 2026-12-27 | sin commit | El «Deshacer» de un ticket en espera descartado vence a los 10 min o al cambiar de turno (`stores/descarteEspera.svelte.ts`). |
+| F-022 | Corregido | 2026-12-27 | sin commit | Aviso «Dejamos de buscar. Elegí la transferencia o cargala a mano.»; la lámina no dibuja la frase vieja. |
+| F-023 | Frenado | 2026-12-27 | — | Descartado: la pestaña «Movimientos» de Informes no se renombra. |
+| F-025 | Corregido | 2026-12-27 | sin commit | En los importes en $ el punto son miles; el error pasa a «El importe tiene que ser mayor a cero.». |
+| F-026 | Corregido | 2026-12-27 | sin commit | La etiqueta de entorno de ARCA se ve también sin certificado, con el certificado vencido o por vencer, o sin punto de venta. |
+| F-027 | Corregido | 2026-12-27 | sin commit | Razón social en cada factura cuando la venta tiene más de un CUIT (el dato ya venía). |
+| F-028 | Frenado | 2026-12-27 | — | Decisión de formatos: un solo signo para la plata negativa. Espera al Dueño. |
+| F-029 | Corregido | 2026-12-27 | sin commit | Si falla el cambio de plazo se avisa; «ver más» no mezcla plazos (`lib/preciosCarga.svelte.ts`). |
+| F-030 | Corregido | 2026-12-27 | sin commit | Tipo y tamaño se validan antes de leer en foto, modelos de etiqueta y cartel, e importador (`lib/subidaVista.ts`). |
+| F-031 | Corregido | 2026-12-27 | sin commit | `textoGanancia` en la ficha del grupo y en «Grupo nuevo». |
+| F-032 | Corregido | 2026-12-27 | sin commit | `seguirNombre`: el historial de precios no toma una respuesta vieja. |
+| F-033 | Corregido | 2026-12-27 | sin commit | Solo sin conexión: «No llegó la respuesta: el aumento pudo haber entrado. Mirá los precios antes de repetirlo.». |
+| F-034 | Corregido | 2026-12-27 | sin commit | Ficha de oferta: la respuesta de un guardado que llega después de «Salir sin guardar» no vuelve a esa oferta. |
+| F-035 | Corregido | 2026-12-27 | sin commit | Lo que ya salió en un lote de carteles queda destildado. |
+| F-036 | Corregido en parte | 2026-12-27 | sin commit | Conectar Drive con el PIN del Dueño: el código no se pierde en el primer sondeo; cancelar con un Cajero pide el PIN (`conexionTrasSondeo`, `cancelarEspera`). Queda: el Dueño sin verificar ve el código y cancela sin PIN (el filtro mira solo el rol Cajero). |
+| F-038 | Corregido | 2026-12-27 | sin commit | Se fue «Tamaño de las cosas»; Gestión queda en 15 px. Una PC con «normal» o «grande» guardado la ve un poco más chica (16 → 15 px). |
+| F-039 | Frenado | 2026-12-27 | — | Toca una lámina (Diagnóstico con dos enlaces). Espera al Dueño. |
+| F-040 | Frenado | 2026-12-27 | — | Decisión: rutas sin pantalla (restaurar renglón, baja y reactivación de categoría). Espera. |
+| F-041 | Corregido en parte | 2026-12-27 | sin commit | «Nota de crédito» no se ofrece con saldo 0; «Facturar de nuevo» no se ofrece con 0, salvo nota en trámite o rechazada. Queda: la factura de un cobro recibido unido a la venta llega sin `pagoId` y no se cubre. |
+| F-042 | Corregido en parte | 2026-12-27 | sin commit | Aclaración «Los packs suman $2.999,88 y no $3.000…» en Compras. Queda el rótulo dibujado «de la boleta», sin tocar. |
+| F-043 | Corregido en parte | 2026-12-27 | sin commit | En pantalla: tras un alta sin respuesta, el segundo intento busca lo ya creado; se pierde si se sale del formulario. Falta el backend (`clave_solicitud`), en `BACKEND-PENDIENTE.md`. |
+| F-044 | Corregido en parte | 2026-12-27 | sin commit | Igual que F-043 para la baja de merma. Falta el backend, en `BACKEND-PENDIENTE.md`. |
+| F-045 | Corregido en parte | 2026-12-27 | sin commit | Alta de oferta: `altaYaGuardada` compara título, tipo, productos y fechas. Falta el backend, en `BACKEND-PENDIENTE.md`. |
+| F-046 | Corregido | 2026-12-27 | sin commit | La pantalla usa `vencido: true` y no compara el texto de Mercado Pago. |
+| F-047 | Corregido | 2026-12-27 | sin commit | Un 429 con `Retry-After` ya no bloquea el teclado del PIN: solo lo hace `pin_bloqueado` (`lib/api.ts`). |
+| F-048 | Corregido | 2026-12-27 | sin commit | «Ya estaba anulado: no se anuló dos veces.» y «La corrección ya estaba registrada.». |
+| F-049 | Corregido en parte | 2026-12-27 | sin commit | Productos espera 250 ms antes de buscar (`lib/conDemora.ts`). Falta Clientes. |
+| F-050 | Corregido | 2026-12-27 | sin commit | Primer uso y las dos pantallas de prueba se cargan aparte. |
+| F-051 | Corregido | 2026-12-27 | sin commit | Caso «sigue incierto» al reintentar, comprobado con una mutación. |
+| F-052 | Corregido | 2026-12-27 | sin commit | Spec nueva `e2e/equipos-prueba-diagnostico.spec.ts` (3 de 3). |
+| F-053 | Corregido en parte | 2026-12-27 | sin commit | Limpieza sin `expect` pasa a `afterAll`; `conciliacion` y `conciliacion-caja` calculan el mes dentro de la prueba. Queda la espera de 65 s: sacarla pide que el Mercado Pago falso deje fijar la fecha. |
+| N-23 | Corregido | 2026-12-27 | sin commit | Solo el `aria-label` del botón de devolución decía «· PIN» con el Dueño verificado. |
+| N-24 | Corregido | 2026-12-27 | sin commit | Vector `despachoCaja.json` al día, sin el pisado a mano en la spec. |
+| N-32 | Corregido en parte | 2026-12-27 | sin commit | Si no se leyó la configuración, se pide de nuevo al abrir el cobro. Probada la pieza, no el cableado. |
+| N-33 | Corregido | 2026-12-27 | sin commit | «Venta 8 cobrada en parte». |
+| N-34 | Corregido | 2026-12-27 | sin commit | El aviso de cobro sin respuesta no se borra al abrir otro cobro, y se va cuando un cobro con QR, Point o transferencia sale bien. |
+| N-35 | No es error | 2026-12-27 | — | No era cierto: U-003 ya lo cierra. El estado 0 de `cajaApi` tampoco. |
+| N-36 | Corregido | 2026-12-27 | sin commit | Venta, cuenta y rubros confirmados en `sessionStorage`, sin el documento del cliente. |
+| F-024 | Corregido | 2026-12-27 | `2df9d70e` | En la Tanda 8.3 (U-150): «Consumidor final, sin documento» en vez de «DNI 0». |
+| F-037 | Corregido | 2026-12-27 | `2df9d70e` | En la Tanda 8.1 (U-080): el botón del efectivo dice «Ver cuánto hay» y «Ver el turno» abre «Cómo va el turno». |

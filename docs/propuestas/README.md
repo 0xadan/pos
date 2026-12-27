@@ -164,6 +164,14 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0153 | Android: la compra en el mayorista hecha por un empleado (RF-78 pasa a «compra encargada»; permiso, motivo, tope y rendición) | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | diseño Android, 2026-12-27 |
 | 0154 | Android: vender sin sistema y pasar las ventas a la caja (ventas de contingencia; una sola factura por pago digital) | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | pedido del Dueño, 2026-12-27 |
 | 0155 | Android: costo visto, anotar sin conexión, control de góndola, conteo de stock y recepción por renglón | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | diseño Android, 2026-12-27 |
+| 0156 | Cobro: pedir la factura de un fiado desde el cobro, sin salir (N-05) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría 2026-12-26, N-05 |
+| 0157 | Cobro: corregir el documento del cliente mientras no se cobró nada (N-30) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría 2026-12-26, N-30 |
+| 0158 | RN-21: elegir a qué cobro corresponde un pago es solo del Dueño (B-024, F-018) | decidida por el Dueño delegado (2026-12-27); aplicada al maestro (v3.40) | auditoría 2026-12-26, B-024 y F-018 |
+| 0159 | Cambios de uso que tocan láminas aprobadas (tanda A) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tanda 8.1 |
+| 0160 | Cambios de uso que tocan láminas aprobadas (tandas B y C) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tandas 8.2 y 8.3 |
+| 0161 | Cambios de uso que tocan láminas aprobadas (tandas D y E) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tandas 8.4 y 8.5 |
+| 0162 | RN-10: la cola de ARCA es por CUIT, punto de venta y tipo de comprobante (texto, sin cambio de código) | propuesta (auditoría B-067) | T-NUE-153 |
+| 0163 | Redondeo de precios por defecto: $50 en la instalación, no «sin redondeo» (10.5) | propuesta (auditoría B-068) | T-NUE-153 |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

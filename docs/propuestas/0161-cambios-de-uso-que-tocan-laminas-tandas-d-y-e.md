@@ -5,7 +5,7 @@
 - Detectada en: auditoría de uso del 2026-12-26, Tandas 8.4 y 8.5
 - Sección del documento maestro: ninguna, salvo el punto 35 (teclas nuevas, sección 5)
 - Láminas del lienzo «POS desde cero» que cambian: van nombradas en cada punto
-- Nada de esto está programado. Lo que no tocaba láminas de estos mismos hallazgos ya se hizo en las Tandas 8.4 y 8.5.
+- Al escribirla nada de esto estaba programado; los puntos decididos con «sí» se programaron el 2026-12-27 (Tanda 8.6, ver `docs/auditoria/AVANCE.md`). Lo que no tocaba láminas de estos mismos hallazgos ya se hizo en las Tandas 8.4 y 8.5.
 
 ## Por qué va como propuesta
 

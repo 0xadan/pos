@@ -1,5 +1,7 @@
 # Plan de Implementación — POS a medida (para trabajar con Claude Code)
 
+> **Plan histórico (nota del 2026-12-27, B-069).** Desde las tareas T-NUE y T-CERO este plan ya no se sigue: quedó atrás del trabajo real. Hoy el estado se sigue en `docs/tareas/` (un registro por tarea), en `CHANGELOG.md` (lo que ya puede hacer el Dueño) y en `docs/auditoria/AVANCE.md` (la auditoría y sus tandas). Las tareas tildadas acá no son la fuente de verdad. No tildar ni destildar nada desde esta nota.
+
 Este plan parte el documento maestro (`docs/analisis-funcional.md`, v3.4) en tareas chicas, en orden de dependencias. Cada tarea entra en una sesión de Claude Code, deja el sistema funcionando y tiene un criterio de aceptación verificable.
 
 ## Cómo usar este plan

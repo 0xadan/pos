@@ -16,6 +16,15 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
 - **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **Se fue «Tamaño de las cosas» en Configuración.** Gestión queda en el tamaño normal. Una PC que tenía «normal» o «grande» guardado la ve un poco más chica.
+- **En los importes de Facturas, el punto son miles,** como en el resto de la app: «Facturado afuera» acepta $150.000 y ya no toma $1.50 como $1,50.
+- **Compras: un pack que no da redondo lo explica:** «Los packs suman $2.999,88 y no $3.000: el costo por unidad se redondea al centavo.»
+- **No se desconecta Mercado Pago ni se da de baja una cuenta de cobro con un pago sin anotar:** la caja dice «Esa cuenta tiene un pago sin anotar. Resolvelo primero.». Tampoco se da de baja una cuenta con un cobro abierto.
+- **El resumen de compras del asistente pone el total primero** y las compras al final.
+- **Al buscar en Productos, la lista espera un cuarto de segundo** antes de consultar: escribir rápido ya no manda un pedido por cada letra.
+- **La caja carga más liviana:** las pantallas de primer uso y de prueba se cargan solo cuando se abren.
+- **El «Deshacer» de un ticket en espera descartado** dura 10 minutos o hasta que cambiás de turno.
+- **Si una venta quedó cobrada en parte,** el aviso dice «Venta 8 cobrada en parte».
 - **El aviso de PIN mal escrito dice lo mismo en todas las pantallas:** «El PIN tiene que tener de 4 a 8 números.» (en Cuentas de cobro y Facturación decía «entre 4 y 6»).
 - **Teclas nuevas en la caja: `+` y `-`** suman y restan una unidad al renglón elegido, igual que los botones. También en la devolución (propuesta 0161).
 - **Alta rápida en la caja:** después del nombre viene el precio, como un campo más; costo y margen quedan abajo y siguen calculando igual (propuesta 0159).
@@ -67,6 +76,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **El stock de la ficha va en un solo renglón:** cuánto hay, desde cuánto avisa y cuándo vence. Ajustarlo ya no pide motivo, y al empezar a controlar un producto el aviso arranca en 5 (T-NUE-152, propuesta 0149).
 - **Sin stock no se puede poner el vencimiento**, y un producto agotado deja de avisar que vence. Vale solo para los que controlan stock (T-NUE-152).
 - **Los cambios de Configuración rigen en el momento**, sin reiniciar el programa: también las teclas, el redondeo, el fiado y el Asistente. Ya no aparece el cartel de reiniciar (T-NUE-152).
+- **Configuración tiene un solo «Guardar» por sección**, arriba a la derecha, y todo rige al instante (T-NUE-152, propuesta 0149).
 - **Al quitar un producto del ticket ya no aparece «Quitaste… Deshacer».** Si te equivocaste, lo volvés a cargar (T-NUE-152).
 - **«Se acabó» ya no está en la caja**, ni en la búsqueda ni en Consultar precio. Lo que falta se anota en Compras › Reposición, con el buscador de arriba. Lo ya anotado no se pierde (T-NUE-150, propuesta 0147).
 - **Una oferta por cantidad o un combo se ve una sola vez en el ticket**, en la caja y en el papel: los productos que entraron van juntos y el descuento total abajo, por ejemplo «Oferta: 2 Pepsi por $3.500 (2 veces)». Un título largo ya no se corta en el papel (T-NUE-147).
@@ -85,6 +95,41 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **El alta rápida redondea el precio como la ficha.** Con costo $900 y margen 12,5 %, el precio da $1.000 (antes $1.013). Si cambiás el costo o el margen mientras calcula, espera el precio nuevo, y `Esc` en ese momento ya no crea el producto igual.
+- **Facturas de una venta con más de un CUIT:** cada factura lleva su razón social.
+- **La etiqueta de ARCA (homologación o producción)** se ve también sin certificado, con el certificado vencido o sin punto de venta cargado.
+- **«Nota de crédito» no se ofrece cuando la factura ya no tiene saldo,** y «Facturar de nuevo» aparece solo si hay algo para rehacer. Con una nota en trámite o rechazada, la ventana lo explica.
+- **Anular o corregir algo que ya estaba hecho** avisa «Ya estaba anulado: no se anuló dos veces.» o «La corrección ya estaba registrada.».
+- **Google Drive:** con el PIN del Dueño, el código de conexión no se pierde en el primer control, y cancelar con un Cajero pide el PIN.
+- **Un cobro de Point vencido se reconoce siempre.** Un pedido de espera de Mercado Pago ya no bloquea el teclado del PIN: solo lo bloquea el PIN bloqueado.
+- **«Anotar» un pago tardío de una deuda** pregunta antes a Mercado Pago. Si el pago se devolvió, no lo anota («Mercado Pago informa que ese pago se devolvió: no lo anotes, marcalo como devuelto.»); si no lo puede confirmar, tampoco.
+- **Con Point, si la terminal rechaza un reenvío después de reiniciar la caja,** el cobro queda «sin confirmar», como con QR, y no como rechazado.
+- **Pasar a mano un cobro con QR** queda en la Auditoría con quién lo hizo.
+- **Cobros recibidos** ya no se quedan sin avanzar con conexión lenta y muchos pagos del día.
+- **Cobros de la caja:** si recargás la caja en medio de un cobro, siguen la venta, la cuenta y los rubros ya confirmados. El documento del cliente se vuelve a cargar.
+- **Si no se pudo leer la configuración al entrar,** el cobro de cuenta vuelve a leerla al abrirlo y pide lote y cupón mientras tanto.
+- **Si una tarea de fondo falla de golpe** (cobros con QR o de cuenta, fotos o Drive), vuelve a arrancar sola a los 5 segundos.
+- **Reposición:** un pesable con menos stock se lee «-1,5 kg».
+- **`+` y `-` ya no suenan a error** donde no hacen nada.
+- **«Llevando 1 más» dice cuánto se ahorra de verdad** cuando el producto ya tiene otra oferta, de precio, por cantidad o combo. Antes podía anunciar de más.
+- **Un combo aceptado desde una sugerencia se redondea al múltiplo:** $3.350 y no $3.355.
+- **Una oferta que ya tuvo ventas** puede cambiar el título y acortar la fecha de fin, también si su producto está dado de baja.
+- **Precios sin cambiar:** si falla el cambio de plazo, avisa. «Ver más» no mezcla dos plazos.
+- **Subidas de archivos** (foto, importador, modelos de etiqueta y cartel): un archivo demasiado grande o de otro tipo se rechaza antes de leerlo, con aviso.
+- **El margen negativo de un grupo de precio** se lee igual en la ficha y en la lista.
+- **El historial de precios** muestra el producto que elegiste, aunque cambies de producto mientras carga.
+- **Si se corta la respuesta de un aumento masivo,** el aviso dice que el aumento pudo haber entrado y pide mirar los precios antes de repetirlo.
+- **Si salís de una oferta sin guardar** mientras el guardado está en camino, la respuesta no la vuelve a guardar.
+- **Carteles:** si la impresión se corta, el «Imprimir» siguiente saca solo los que faltan.
+- **Alta de producto, merma y oferta:** si se corta la conexión al guardar, reintentar busca si ya quedó y no lo carga de nuevo, mientras no salgas del formulario.
+- **«Buscar fotos que faltan» no se corta** porque un solo supermercado no conteste, y cuenta bien los productos revisados.
+- **Al dar de alta un producto por código,** la foto del supermercado se guarda aunque ninguna fuente conozca el nombre.
+- **El resumen de compras del asistente** no pierde el total cuando hay 40 proveedores o más.
+- **El asistente reconoce un DNI o un teléfono** escritos con puntos, espacios o guiones. Un número con puntos que parece DNI y no lleva $ ni «pesos» se frena.
+- **Una boleta de compra anulada** deja de ocupar su número: se puede leer la foto de nuevo.
+- **Una boleta demasiado larga** avisa «La boleta es muy larga y no se llegó a leer entera. Subila por partes o cargala a mano.» y no gasta el cupo a ciegas.
+- **En la revisión de una lista de corredor de un proveedor «sin IVA»,** las variaciones comparan con el precio final: ya no aparece una baja del 17 % que no existe.
+- **«Dejamos de buscar. Elegí la transferencia o cargala a mano.»** es el aviso cuando la caja deja de esperar una transferencia.
 - **Reimprimir el comprobante de un cobro de cuenta queda en la Auditoría** («Reimpresión de comprobante de cobro»), como ya pasaba con los tickets y los cierres.
 - **Si el Cierre Z avisa que la caja cambió mientras contabas, queda anotado que se vio el efectivo esperado**, igual que al mirar el resumen.
 - **Las frases mal escritas al actualizar quedan en la Auditoría**, como las del PIN nuevo por terminal.

@@ -5,7 +5,7 @@
 - Detectada en: auditoría de uso del 2026-12-26, Tandas 8.2 y 8.3 (U-009 con U-104 y N-09, U-011, U-012, U-015, U-021, U-022, U-024, U-028, U-033, U-106 y la fila «Varios iguales» de la ayuda, por U-074)
 - Sección del documento maestro: ninguna; son textos, carteles y lugares de pantalla
 - Láminas del lienzo «POS desde cero» que cambian: I-Hoy, I-Cobros-recibidos (y las dos que la repiten), H-Copias-de-seguridad, P-Carteles, K-Esperando-* (QR, Point y transferencia), L-Cobrar-efectivo y L-Cobrar-transferencia, C-Despues-de-cobrar-digital, F-Importar-columnas y P-Balanza-e-importar, las K-* del cobro y C-Teclas
-- Nada de esto está programado. Lo que no tocaba láminas de estos mismos hallazgos ya se hizo en las Tandas 8.2 y 8.3.
+- Al escribirla nada de esto estaba programado; los puntos decididos con «sí» se programaron el 2026-12-27 (Tanda 8.6, ver `docs/auditoria/AVANCE.md`). Lo que no tocaba láminas de estos mismos hallazgos ya se hizo en las Tandas 8.2 y 8.3.
 
 ## Por qué va como propuesta
 

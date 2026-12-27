@@ -21,3 +21,7 @@ El bloque de stock repetía datos, mezclaba stock con vencimiento y pedía un mo
 - La API no cambia: el ajuste sigue llevando motivo y `POST …/items/{id}/restaurar` sigue existiendo, sin uso en la caja.
 - Un producto que controla stock pero nunca se contó sigue avisando el vencimiento.
 - Sin control de stock, la fecha se puede poner siempre.
+
+## Nota (2026-12-27): el ajuste de stock no pide motivo, pero la API lo exige
+
+La pantalla no pide motivo y manda «Conteo» (`MOTIVO_AJUSTE` en `frontend/src/lib/stock.ts`). El backend sigue exigiendo el motivo (`ValidarAjusteStock` en `backend/internal/catalogo/dominio/stock.go`) y, si llega vacío, responde «Escribí el motivo del ajuste.». Se decidió dejarlo así (auditoría, recomendación 12, B-064): el ajuste siempre queda anotado como «Conteo», con quién y cuándo.

@@ -5,6 +5,8 @@
 - Requisitos: RF-18, RF-30, HU-14, CP-87
 - Migración: `0117_faltante_anotado.sql`
 
+> **Nota (2026-12-27, B-065):** «Se acabó» ya no está en la caja (propuesta 0147): lo que falta se anota desde el buscador de Reposición. Sus rutas siguen abiertas a cualquier operador, como pide RF-18 («lo puede anotar o quitar cualquier operador, sin PIN») y como va a usar el celular en AND-2 («Queda poco»). La auditoría del 2026-12-26 recomendaba dejarlas solo para el Dueño; no se hizo porque contradice RF-18.
+
 ## Contexto
 Reposición sale de lo vendido y de «Avisar con» (ADR 0064 y 0086). Un producto que se terminó y no se vende hace días no aparece. La propuesta 0129 suma una marca que pone cualquier operador desde la búsqueda o la consulta de precio.
 

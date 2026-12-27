@@ -5,7 +5,7 @@
 - Detectada en: auditoría de uso del 2026-12-26, Tanda 8.1 (U-001, U-037, U-039, U-073, U-094; el punto de U-080 se retiró)
 - Sección del documento maestro: solo el punto 6 toca un caso de prueba (CP-13); el resto son textos y lugares de pantalla
 - Láminas del lienzo «POS desde cero» que cambian: C-Venta (avisos y chip de facturas), P-Productos y I-Mermas, P-Producto-nuevo, C-Producto-nuevo (alta rápida del Dueño)
-- Nada de esto está programado. Lo que no tocaba láminas de estos mismos hallazgos ya se hizo y se nombra en cada punto.
+- Al escribirla nada de esto estaba programado; los puntos decididos con «sí» se programaron el 2026-12-27 (Tanda 8.6, ver `docs/auditoria/AVANCE.md`). Lo que no tocaba láminas de estos mismos hallazgos ya se hizo y se nombra en cada punto.
 
 ## Por qué va como propuesta
 
