@@ -133,7 +133,7 @@ async function nuevoProducto(page: Page): Promise<void> {
 // CP-13 CP-38 RF-12 RN-15 @PC-1 HU-06: «Crear producto ahora» consulta el EAN
 // al abrir (nombre, marca y foco en costo) y no pisa lo escrito
 // cuando llega una lectura. No se confirma: #/productos da de alta este EAN.
-test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, foco en costo; la lectura no pisa lo escrito', async ({ page }) => {
+test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, foco en precio; la lectura no pisa lo escrito', async ({ page }) => {
   await cajaLista(page)
 
   await escanearConLector(page, EAN_ENCONTRADO)
@@ -145,14 +145,15 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   await expect(modal.getByLabel('Nombre')).toHaveValue(NOMBRE_OFF)
   // T-DIS-04 carril A: sin campo Marca (la de Open Food Facts se guarda igual al crear).
   await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
-  await expect(modal.getByLabel('Costo', { exact: true })).toBeFocused()
+  // CP-13 (maestro v3.40, propuesta 0159-6): con el nombre completado, el foco queda en el precio.
+  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toBeFocused()
   // T-DIS-22: de dónde vino el dato; se va cuando el cajero lo cambia.
   await expect(modal.getByTestId('ean-fuente-nombre')).toHaveText('Datos de prueba')
   await expect(modal.getByTestId('ean-fuente-marca')).toHaveCount(0)
   // Precio a mano: el EAN no trae precio.
   await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('')
   await modal.getByLabel(LABEL_PRECIO, { exact: true }).fill('800')
-  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('$800')
+  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('800')
 
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)

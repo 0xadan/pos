@@ -77,7 +77,8 @@ test('producto nuevo: el punto principal separa miles en Costo y en Precio', asy
   await escanearConLector(page, '7799999187012')
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   const d = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
-  await probarCampo(d, d.getByLabel(LABEL_PRECIO, { exact: true }), '$')
+  // Propuesta 0159-6 (Tanda 8.6): el Precio del alta rápida es un campo común, con el «$» afuera.
+  await probarCampo(d, d.getByLabel(LABEL_PRECIO, { exact: true }))
   await probarCampo(d, d.getByLabel('Costo', { exact: true }))
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)

@@ -1833,6 +1833,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <ModalCancelarTicket
     bind:this={modalCancelarRef}
     articulos={ticket.estado.venta?.unidades ?? resumenArticulos(ticket.estado.venta?.items ?? []).articulos}
+    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
     onConfirmar={ops.confirmarCancelacion}
@@ -1907,6 +1908,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     bind:this={modalAjusteRef}
     tipoInicial={modales.modalAjuste}
     itemSeleccionado={itemAjustableSeleccionado}
+    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
     codigoErrorExterno={ticket.estado.codigoError}
