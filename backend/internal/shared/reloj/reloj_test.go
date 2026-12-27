@@ -3,6 +3,10 @@
 package reloj_test
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -118,5 +122,28 @@ func TestZonaAR_Unica(t *testing.T) {
 		if l.Day() != c.dia || l.Hour() != c.hora {
 			t.Errorf("%v en AR = %v", c.utc, l)
 		}
+	}
+}
+
+// B-063: nadie más carga la zona ni arma el UTC−3 fijo; todos usan ZonaAR.
+func TestZonaAR_UnicaFuente(t *testing.T) {
+	err := filepath.WalkDir("../..", func(ruta string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(ruta, ".go") || strings.HasSuffix(ruta, "_test.go") ||
+			filepath.Dir(ruta) == "../../shared/reloj" {
+			return err
+		}
+		b, err := os.ReadFile(ruta)
+		if err != nil {
+			return err
+		}
+		for _, copia := range []string{`LoadLocation("America/Argentina`, `FixedZone("ART"`} {
+			if strings.Contains(string(b), copia) {
+				t.Errorf("%s tiene su propia zona (%s)", ruta, copia)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

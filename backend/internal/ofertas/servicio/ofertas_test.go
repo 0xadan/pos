@@ -594,3 +594,23 @@ func TestOfertas_ValidacionYSimulador(t *testing.T) {
 	_, err = e.svc.Simular(e.ctx, servicio.PedidoOferta{Tipo: dominio.TipoCombo})
 	quiere(t, err, "datos_invalidos", "Poné un título.")
 }
+
+// B-050, AD-5: con ventas y un producto dado de baja se puede cambiar el título y acortar el fin; lo demás, no.
+func TestOfertas_ConVentasYProductoDeBaja(t *testing.T) {
+	e := nuevoEntorno(t)
+	p := e.combo(250000)
+	o := e.crear(p)
+	e.venderConOferta(o.ID)
+	if err := e.cat.BajaProducto(e.ctx, e.pan); err != nil {
+		t.Fatal(err)
+	}
+	p.Titulo = "Combo viejo"
+	p.VigenciaHasta = inicio.Add(48 * time.Hour)
+	g, err := e.svc.Modificar(e.ctx, o.ID, p)
+	if err != nil || g.Titulo != "Combo viejo" || !g.VigenciaHasta.Equal(p.VigenciaHasta) {
+		t.Fatalf("Modificar = %+v, %v", g, err)
+	}
+	p.PrecioCentavos = 240000
+	_, err = e.svc.Modificar(e.ctx, o.ID, p)
+	quiere(t, err, "oferta_con_ventas", "")
+}

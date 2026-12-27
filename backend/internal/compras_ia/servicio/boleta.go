@@ -194,8 +194,8 @@ type CatalogoBoleta interface {
 	Proponer(ctx context.Context, lineas []LineaPropuesta) ([]ResultadoPropuesta, error)
 	// RegistrarCompra guarda la compra BOLETA_IA; nueva es false si la clave ya se había usado.
 	RegistrarCompra(ctx context.Context, p PedidoCompraBoleta) (CompraBoleta, bool, []RevisionCosto, error)
-	// CompraPorArchivo devuelve el id de la compra cargada con esa foto, si hay.
-	CompraPorArchivo(ctx context.Context, archivoPath string) (int64, bool, error)
+	// CompraPorArchivo devuelve la compra cargada con esa foto, si hay: la vigente y, si no, una anulada.
+	CompraPorArchivo(ctx context.Context, archivoPath string) (id int64, anulada, ok bool, err error)
 }
 
 // UbicacionFoto dice dónde está la foto de una boleta.
@@ -568,15 +568,16 @@ func rutasDeToken(token string) []string {
 	return []string{"boletas/" + token + ".jpg", "boletas/" + token + ".png"}
 }
 
-// compraDeToken devuelve la compra cargada con la foto de ese token, si hay.
-func (s *Servicio) compraDeToken(ctx context.Context, token string) (int64, bool, error) {
+// compraDeToken devuelve la compra cargada con la foto de ese token, si hay. Una anulada conserva su foto pero no
+// ocupa la boleta (RF-65).
+func (s *Servicio) compraDeToken(ctx context.Context, token string) (id int64, anulada, ok bool, err error) {
 	for _, ruta := range rutasDeToken(token) {
-		id, ok, err := s.d.Boletas.CompraPorArchivo(ctx, ruta)
+		id, anulada, ok, err = s.d.Boletas.CompraPorArchivo(ctx, ruta)
 		if err != nil || ok {
-			return id, ok, err
+			return id, anulada, ok, err
 		}
 	}
-	return 0, false, nil
+	return 0, false, false, nil
 }
 
 // compraDeImagen devuelve la compra de otra lectura de la misma imagen (excepto el token dado).
@@ -589,11 +590,11 @@ func (s *Servicio) compraDeImagen(ctx context.Context, sha, excepto string) (*in
 		if t == excepto {
 			continue
 		}
-		id, ok, err := s.compraDeToken(ctx, t)
+		id, anulada, ok, err := s.compraDeToken(ctx, t)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
+		if ok && !anulada {
 			return &id, nil
 		}
 	}
@@ -603,7 +604,7 @@ func (s *Servicio) compraDeImagen(ctx context.Context, sha, excepto string) (*in
 // purgarPendientes borra las fotos leídas hace más de 24 horas y sin compra. Un fallo no frena la lectura.
 func (s *Servicio) purgarPendientes(ctx context.Context, ahora time.Time) {
 	borradas, movidas, err := s.d.ArchivoBoletas.Purgar(ahora, VigenciaPendiente, func(token string) (bool, error) {
-		_, ok, err := s.compraDeToken(ctx, token)
+		_, _, ok, err := s.compraDeToken(ctx, token)
 		return ok, err
 	})
 	if err != nil {
@@ -801,9 +802,9 @@ func (s *Servicio) LecturaPendiente(ctx context.Context, id int64) (LecturaPendi
 	if !ok {
 		return LecturaPendiente{}, dominio.ErrBoletaNoExiste
 	}
-	if compra, hay, err := s.compraDeToken(ctx, rev.Token); err != nil {
+	if compra, anulada, hay, err := s.compraDeToken(ctx, rev.Token); err != nil {
 		return LecturaPendiente{}, err
-	} else if hay {
+	} else if hay && !anulada {
 		return LecturaPendiente{}, &ErrBoletaYaCargadaCompra{CompraID: compra}
 	}
 	vence := rev.FechaHora.Add(VigenciaPendiente)

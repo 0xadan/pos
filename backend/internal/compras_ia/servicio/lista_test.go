@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	catdominio "pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/compras_ia/adaptadores/boletas"
 	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
 	"pos/backend/internal/compras_ia/adaptadores/sqlite"
@@ -382,5 +383,24 @@ func TestConfirmarLista_ReintentoTrasVencerConCargaGuardada(t *testing.T) {
 	var ec *dominio.ErrorCompra
 	if _, err := e.svc.ConfirmarLista(conCaja(t), e.pedidoLista("cv", r.Token, cambiadas)); !errors.As(err, &ec) || ec.Codigo != "clave_repetida" {
 		t.Errorf("otros datos tras 25 h = %v; quiero clave_repetida", err)
+	}
+}
+
+// B-044, RF-17: un proveedor que pasa sus precios sin IVA se compara en precio final. $661,16 + 21 % = $800,00, que
+// es el costo vigente de los fideos: no hay variación.
+func TestServicioLeerLista_SinIVASeComparaConImpuestos(t *testing.T) {
+	e := nuevoEntornoLista(t, nil)
+	if _, err := e.cat.GuardarImpuestosProveedor(conCaja(t), e.prov,
+		catdominio.PreferenciaImpuestos{CostoSinImpuestos: true, IVAPB: 2100}); err != nil {
+		t.Fatal(err)
+	}
+	e.programarLista([]dominio.LineaListaCruda{{Descripcion: "Fideos Matarazzo 500 g", PrecioTexto: "661,16", Confianza: ent(90)}})
+	r := e.leerLista(pdfMinimo)
+	l := r.Lineas[0]
+	if l.Revision == nil || l.Propuesta == nil || l.Revision.VariacionGrande || l.Revision.CostoVigenteCentavos != 80000 {
+		t.Fatalf("revisión = %+v; quiero sin variación grande", l.Revision)
+	}
+	if l.Propuesta.CostoUnitarioCentavos != 66116 {
+		t.Fatalf("costo propuesto = %d; quiero el de la lista (66116)", l.Propuesta.CostoUnitarioCentavos)
 	}
 }

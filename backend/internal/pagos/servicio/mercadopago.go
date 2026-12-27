@@ -357,7 +357,7 @@ func (s *Servicio) QuitarMP(ctx context.Context, id int64, pin registro.Secreto)
 		case c.Tipo != dominio.TipoCuentaMP:
 			return dominio.ErrCuentaSinMP
 		}
-		return s.sinCobroAbierto(ctx, q, id)
+		return s.sinPlataPendiente(ctx, q, id)
 	}
 	if err := s.base.EnLectura(ctx, controlar); err != nil {
 		return dominio.CuentaCobro{}, err

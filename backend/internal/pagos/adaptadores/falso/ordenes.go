@@ -143,11 +143,11 @@ func (f *OrdenesMP) CancelarOrden(_ context.Context, token registro.Secreto, id,
 
 // DevolverOrden marca la orden como devuelta.
 func (f *OrdenesMP) DevolverOrden(_ context.Context, token registro.Secreto, id, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if err := f.entrar(token); err != nil {
 		return err
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	o, ok := f.ordenes[id]
 	if !ok {
 		return dominio.ErrOrdenMPRechazada

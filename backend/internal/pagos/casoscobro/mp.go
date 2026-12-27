@@ -149,6 +149,17 @@ func (m *MP) Devolver() {
 	}
 }
 
+// Contracargar deja las órdenes pagadas en un estado que el sistema no reconoce.
+func (m *MP) Contracargar() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, o := range m.ordenes {
+		if o.status == "processed" || o.status == "refunded" {
+			o.status, o.pagoID = "charged_back", ""
+		}
+	}
+}
+
 // PagarConID deja pagadas las órdenes pendientes informando ese ID de pago.
 func (m *MP) PagarConID(pagoID string) {
 	m.mu.Lock()

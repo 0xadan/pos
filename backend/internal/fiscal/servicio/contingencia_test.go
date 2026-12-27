@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"slices"
 	"strings"
@@ -1299,5 +1300,23 @@ func TestPendientes_VentaSoloEnEfectivoEnReintento(t *testing.T) {
 	evs := c.pendientes().Eventos
 	if len(evs) != 1 || evs[0].Medio != "" || evs[0].MontoCentavos != 0 || evs[0].CuentaNombre != nil {
 		t.Fatalf("eventos = %+v; quiero el pedido sin importe", evs)
+	}
+}
+
+// B-055: un pedido de factura dañado no se lee en silencio como ceros: queda en el registro y la lista sale igual.
+func TestPendientes_PedidoDanadoQuedaRegistrado_B055(t *testing.T) {
+	c := nuevoCt(t)
+	c.SQL(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, ultimo_error, created_at)
+		VALUES (?, '{"venta_id":"roto"}', 'ERROR', 5, ?, 'x', ?)`, servicio.EventoVentaFacturacionPedida,
+		db.Fecha(c.Reloj.Ahora()), db.Fecha(c.Reloj.Ahora()))
+	var registro strings.Builder
+	antes := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&registro, nil)))
+	defer slog.SetDefault(antes)
+	if p := c.pendientes(); len(p.Eventos) != 1 {
+		t.Fatalf("eventos = %+v; quiero el dañado igual en la lista", p.Eventos)
+	}
+	if !strings.Contains(registro.String(), "está dañado") {
+		t.Errorf("registro = %q; quiero el aviso del pedido dañado", registro.String())
 	}
 }

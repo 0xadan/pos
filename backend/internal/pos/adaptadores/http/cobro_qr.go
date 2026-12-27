@@ -12,9 +12,11 @@ import (
 )
 
 type cobroQREntrada struct {
-	CuentaCobroID int64 `json:"cuenta_cobro_id"`
-	MontoCentavos int64 `json:"monto_centavos"`
-	Imprimir      *bool `json:"imprimir"`
+	// VentaID: la venta que la pantalla estaba cobrando (N-39). Opcional; si no es el ticket abierto, 409 ticket_modificado.
+	VentaID       *int64 `json:"venta_id"`
+	CuentaCobroID int64  `json:"cuenta_cobro_id"`
+	MontoCentavos int64  `json:"monto_centavos"`
+	Imprimir      *bool  `json:"imprimir"`
 	// Receptor y confirmación de rubro: validación al abrir el cobro (T-PC3-05). RubrosConfirmados lleva ids de cuenta
 	// (vale la que se abre); ConfirmoRubro es el booleano anterior y vale solo para esta cuenta.
 	Receptor          *receptorEntrada `json:"receptor"`
@@ -23,6 +25,8 @@ type cobroQREntrada struct {
 }
 
 type cobroPointEntrada struct {
+	// VentaID: la venta que la pantalla estaba cobrando (N-39). Opcional; si no es el ticket abierto, 409 ticket_modificado.
+	VentaID           *int64           `json:"venta_id"`
 	CuentaCobroID     int64            `json:"cuenta_cobro_id"`
 	MontoCentavos     int64            `json:"monto_centavos"`
 	Cuotas            int              `json:"cuotas"`
@@ -127,7 +131,7 @@ func (m *manejador) iniciarCobroQR(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro no son válidos."))
 		return
 	}
-	c, err := m.svc.IniciarCobroQR(context.WithoutCancel(r.Context()), servicio.PedidoCobroQR{
+	c, err := m.svc.IniciarCobroQR(context.WithoutCancel(r.Context()), servicio.PedidoCobroQR{VentaID: e.VentaID,
 		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir,
 		Receptor: e.Receptor.aPedido(), ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID)})
 	m.responderCobroQR(w, r, &c, err)
@@ -147,7 +151,7 @@ func (m *manejador) iniciarCobroTransferencia(w http.ResponseWriter, r *http.Req
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro no son válidos."))
 		return
 	}
-	c, err := m.svc.IniciarCobroTransferencia(context.WithoutCancel(r.Context()), servicio.PedidoCobroTransferencia{
+	c, err := m.svc.IniciarCobroTransferencia(context.WithoutCancel(r.Context()), servicio.PedidoCobroTransferencia{VentaID: e.VentaID,
 		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir,
 		Receptor: e.Receptor.aPedido(), ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID)})
 	m.responderCobroQR(w, r, &c, err)
@@ -178,7 +182,7 @@ func (m *manejador) iniciarCobroPoint(w http.ResponseWriter, r *http.Request) {
 	if e.Cuotas >= 1 {
 		recargoPB, errRecargo = m.svc.RecargoCuotas(e.Cuotas, e.RecargoPB)
 	}
-	c, err := m.svc.IniciarCobroPoint(context.WithoutCancel(r.Context()), servicio.PedidoCobroPoint{
+	c, err := m.svc.IniciarCobroPoint(context.WithoutCancel(r.Context()), servicio.PedidoCobroPoint{VentaID: e.VentaID,
 		CuentaCobroID: e.CuentaCobroID,
 		MontoCentavos: dinero.Centavos(e.MontoCentavos),
 		Cuotas:        e.Cuotas,

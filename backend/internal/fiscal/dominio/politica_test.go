@@ -199,3 +199,21 @@ func TestDecidir_AnticipoFacturado(t *testing.T) {
 		t.Errorf("todo adelantado = %+v; quiero ninguno", got)
 	}
 }
+
+// B-035: Omitidos hace la misma cuenta que Decidir: lo ya facturado por adelantado (ADR 0097) no «falta».
+func TestOmitidos_DescuentaLoFacturadoPorAdelantado_B035(t *testing.T) {
+	tope := int64(1_000_000)
+	v := dominio.VentaAFacturar{VentaID: 1, FacturarManual: true, TopeCentavos: &tope, AnticipoFacturado: 1_200_000,
+		Pagos: []dominio.PagoAFacturar{{ID: 1, Medio: "FIADO", MontoCentavos: 1_200_000}}}
+	if got := dominio.Omitidos(v); len(got) != 0 {
+		t.Errorf("todo facturado antes: omitidos = %v; quiero ninguno", got)
+	}
+	v.AnticipoFacturado = 200_001 // quedan $9.999,99: bajo el tope, se factura
+	if got := dominio.Omitidos(v); len(got) != 0 {
+		t.Errorf("resto bajo el tope: omitidos = %v; quiero ninguno", got)
+	}
+	v.AnticipoFacturado = 200_000 // quedan $10.000: alcanza el tope y no hay receptor
+	if got := dominio.Omitidos(v); len(got) != 1 || got[0] != 0 {
+		t.Errorf("resto sobre el tope: omitidos = %v; quiero [0]", got)
+	}
+}

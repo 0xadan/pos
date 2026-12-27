@@ -12,6 +12,7 @@ import (
 	"go/token"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -815,5 +816,30 @@ func TestHerramientas_CompararCostosFiltraAntesDeRecortar(t *testing.T) {
 	res, js := ejecutar(t, e, dominio.HerrCompararCostos, map[string]any{"producto_id": int64(10)})
 	if !strings.Contains(js, "Mayorista Norte") || !strings.Contains(js, "Distribuidora Sur") || res.Recortado {
 		t.Errorf("comparar = %s (recortado %v); quiero los dos proveedores con compras buenas", js, res.Recortado)
+	}
+}
+
+// B-046: con muchos proveedores el resultado pasa del tope que ve el modelo (16 KiB) y se corta por el final: el
+// total y el total por proveedor tienen que ir antes que el detalle.
+func TestComprasResumen_MuchosProveedoresNoCortaElTotal(t *testing.T) {
+	e := nuevoEntorno()
+	e.cmp.lista, e.cmp.provs = nil, nil
+	for i := range 100 {
+		id := int64(i%50 + 1)
+		e.cmp.lista = append(e.cmp.lista, catdominio.Compra{ID: int64(i + 1), ProveedorID: id, Fecha: "2026-12-10", TotalCentavos: 123456789})
+		if i < 50 {
+			e.cmp.provs = append(e.cmp.provs, catdominio.Proveedor{ID: id,
+				DatosProveedor: catdominio.DatosProveedor{Nombre: "Distribuidora mayorista del oeste " + strconv.Itoa(i)}})
+		}
+	}
+	_, s := ejecutar(t, e, dominio.HerrComprasResumen, map[string]any{"desde": "2026-09-15", "hasta": "2026-12-15"})
+	if len(s) <= dominio.MaxResultadoBytes {
+		t.Fatalf("el resultado mide %d bytes; la prueba necesita pasar el tope", len(s))
+	}
+	visto := s[:dominio.MaxResultadoBytes]
+	for _, clave := range []string{`"total_centavos":12345678900,"total":`, `"por_proveedor":[`, `],"compras":[`} {
+		if !strings.Contains(visto, clave) {
+			t.Errorf("lo que ve el modelo no trae %s", clave)
+		}
 	}
 }

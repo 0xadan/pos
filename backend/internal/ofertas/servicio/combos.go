@@ -425,7 +425,19 @@ func (s *Servicio) AceptarSugerencia(ctx context.Context, p PedidoSugerencia) (O
 		DescuentoCentavos: prop, VigenciaDesde: o.VigenciaDesde, VigenciaHasta: o.VigenciaHasta, Items: items, Estado: EstadoBorrador}
 	if tipo == dominio.TipoCombo {
 		// El combo es un precio por el conjunto: el normal menos el descuento propuesto.
-		pedidoOferta.DescuentoCentavos, pedidoOferta.PrecioCentavos = 0, ev.PrecioNormalCentavos-prop
+		// Al múltiplo, como el combo armado desde los productos (RF-40).
+		var multiplo dinero.Centavos
+		if s.multiplo != nil {
+			multiplo = s.multiplo()
+		}
+		precio, err := precioBorrador(ev.PrecioNormalCentavos, prop, ev.DescuentoMaximoSeguroCentavos, multiplo)
+		if err != nil {
+			return Oferta{}, err
+		}
+		if precio >= ev.PrecioNormalCentavos {
+			return Oferta{}, dominio.NuevoError(dominio.CodigoSinMargen, "Ese combo no deja margen para hacer descuento.")
+		}
+		pedidoOferta.DescuentoCentavos, pedidoOferta.PrecioCentavos = 0, precio
 		for i := range pedidoOferta.Items {
 			pedidoOferta.Items[i].Rol = dominio.RolItem
 		}

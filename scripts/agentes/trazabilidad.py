@@ -22,14 +22,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _comun import cargar_config, ids_en, leer_documento, leer_plan, raiz_repo, ruta_cfg, texto_de_id  # noqa: E402
 
 PATRONES = ("*_test.go", "*.test.ts", "*.spec.ts", "*.test.js", "*.spec.js", "*.feature")
-IGNORAR = ("node_modules", "dist", ".git", "plugins", "vendor")
+IGNORAR = ("node_modules", "dist", ".git", ".claude", "plugins", "vendor")
 
 
 def indexar_pruebas(raiz: Path) -> dict[str, list[str]]:
     indice: dict[str, list[str]] = {}
     for patron in PATRONES:
         for p in raiz.rglob(patron):
-            if any(parte in IGNORAR for parte in p.parts):
+            if any(parte in IGNORAR for parte in p.relative_to(raiz).parts):
                 continue
             try:
                 texto = p.read_text(encoding="utf-8")

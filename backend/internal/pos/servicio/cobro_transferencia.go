@@ -74,6 +74,8 @@ type TransferenciaUsada struct {
 
 // PedidoCobroTransferencia inicia el cobro por transferencia automática, por el total.
 type PedidoCobroTransferencia struct {
+	// VentaID es la venta que la pantalla estaba cobrando (N-39). nil = el ticket abierto, sin comprobar.
+	VentaID       *int64
 	CuentaCobroID int64
 	MontoCentavos dinero.Centavos
 	Imprimir      *bool
@@ -120,6 +122,9 @@ func (s *Servicio) IniciarCobroTransferencia(ctx context.Context, p PedidoCobroT
 			return esTransferencia(i) && i.CuentaCobroID == p.CuentaCobroID && i.MontoCentavos == p.MontoCentavos
 		})
 		if err != nil {
+			return err
+		}
+		if err := pedidoDeOtraVenta(p.VentaID, v, rep); err != nil {
 			return err
 		}
 		if rep != nil {

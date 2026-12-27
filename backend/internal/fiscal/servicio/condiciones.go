@@ -10,6 +10,7 @@ import (
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 )
 
@@ -91,6 +92,7 @@ func (c *Condiciones) Disparar(cuit string) {
 	go func() {
 		defer c.wg.Done()
 		defer func() { c.mu.Lock(); c.enVuelo = false; c.mu.Unlock() }()
+		defer registro.AtajarPanico(nil, "condiciones IVA") // B-056
 		c.refrescar(cuit)
 	}()
 }

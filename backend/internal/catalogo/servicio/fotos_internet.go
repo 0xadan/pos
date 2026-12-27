@@ -11,6 +11,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
 )
 
 // Fotos de internet por código de barras (RF-12, RF-56, ADR 0135): las opciones
@@ -144,8 +145,8 @@ func (s *Servicio) guardarEntradasEAN(ctx context.Context, codigo string, nuevas
 
 // consultarFotos les pregunta a la vez a las fuentes que no tengan una
 // respuesta vigente en la caché y guarda lo que contesten. falla dice que
-// alguna no contestó.
-func (s *Servicio) consultarFotos(ctx context.Context, fila FilaCacheEAN, fuentes []ConsultorEAN) (falla bool, err error) {
+// alguna no contestó; muda, que de las consultadas no contestó ninguna.
+func (s *Servicio) consultarFotos(ctx context.Context, fila FilaCacheEAN, fuentes []ConsultorEAN) (falla, muda bool, err error) {
 	ctx, cancelar := context.WithTimeout(ctx, dominio.PlazoCadenaEAN)
 	defer cancelar()
 	var (
@@ -159,7 +160,17 @@ func (s *Servicio) consultarFotos(ctx context.Context, fila FilaCacheEAN, fuente
 			continue
 		}
 		wg.Go(func() {
+			respondio := false
+			defer func() {
+				if !respondio { // reventó: cuenta como que no contestó
+					mu.Lock()
+					defer mu.Unlock()
+					falla = true
+				}
+			}()
+			defer registro.AtajarPanico(nil, "consulta de una fuente de fotos") // B-056
 			res, errFte := f.Consultar(ctx, fila.Codigo)
+			respondio = true
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -175,9 +186,9 @@ func (s *Servicio) consultarFotos(ctx context.Context, fila FilaCacheEAN, fuente
 	}
 	wg.Wait()
 	if len(nuevas) == 0 {
-		return falla, nil
+		return falla, falla, nil
 	}
-	return falla, s.guardarEntradasEAN(context.WithoutCancel(ctx), fila.Codigo, nuevas)
+	return falla, false, s.guardarEntradasEAN(context.WithoutCancel(ctx), fila.Codigo, nuevas)
 }
 
 func (s *Servicio) leerFilaEAN(ctx context.Context, codigo string) (FilaCacheEAN, error) {
@@ -217,7 +228,7 @@ func (s *Servicio) FotosSugeridasProducto(ctx context.Context, productoID int64)
 		if err != nil {
 			return nil, err
 		}
-		falla, err := s.consultarFotos(ctx, fila, fuentes)
+		falla, _, err := s.consultarFotos(ctx, fila, fuentes)
 		if err != nil {
 			return nil, err
 		}
@@ -289,6 +300,9 @@ func (s *Servicio) FotosPorRevisar(ctx context.Context, limite int) ([]FotoPorRe
 // producto. En su ficha se siguen pudiendo elegir.
 func (s *Servicio) DescartarFotosSugeridas(ctx context.Context, productoID int64) error {
 	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.repo.LeerProducto(ctx, tx, productoID); err != nil {
+			return err
+		}
 		codigos, err := s.repo.ListarCodigosProducto(ctx, tx, productoID)
 		if err != nil {
 			return err
@@ -400,6 +414,7 @@ func (s *Servicio) buscarFotos(ctx context.Context, filas []ProductoSinFoto, fin
 		b.mu.Unlock()
 		close(fin)
 	}()
+	defer registro.AtajarPanico(nil, "búsqueda de fotos") // B-056: va último para correr primero
 	pausa := b.pausa
 	if pausa <= 0 {
 		pausa = PausaBusquedaFotos
@@ -424,13 +439,13 @@ func (s *Servicio) buscarFotos(ctx context.Context, filas []ProductoSinFoto, fin
 		if fallas++; contesto {
 			fallas = 0
 		}
+		b.mu.Lock()
+		b.estado.Revisados++
+		b.mu.Unlock()
 		if fallas >= fallasSeguidasFotos {
 			sinConexion = true
 			return
 		}
-		b.mu.Lock()
-		b.estado.Revisados++
-		b.mu.Unlock()
 	}
 }
 
@@ -448,11 +463,12 @@ func (s *Servicio) buscarFotoDe(ctx context.Context, codigo string) (contesto bo
 		if len(s.opcionesDeFila(fila, true)) > 0 {
 			return true, nil
 		}
-		falla, err := s.consultarFotos(ctx, fila, grupo)
+		// Con que conteste una, el producto no cuenta como falla.
+		_, muda, err := s.consultarFotos(ctx, fila, grupo)
 		if err != nil {
 			return false, err
 		}
-		contesto = contesto || !falla
+		contesto = contesto || !muda
 	}
 	return contesto, nil
 }

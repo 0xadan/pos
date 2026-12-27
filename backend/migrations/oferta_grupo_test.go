@@ -51,3 +51,34 @@ func TestMigracion_OfertaDeGrupo(t *testing.T) {
 		t.Error("tendría que quedar el que entró")
 	}
 }
+
+// N-16: un alta que ya nace con grupo entra en las ofertas del grupo, sin esperar a un cambio.
+func TestMigracion_OfertaDeGrupo_AltaConGrupo(t *testing.T) {
+	b := abrir(t)
+	const f = "'2026-12-26T12:00:00.000Z'"
+	hacer := func(sql string, args ...any) {
+		t.Helper()
+		if err := exec(t, b, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hacer(`INSERT INTO grupo_precio (id, nombre, created_at, updated_at) VALUES (4, 'Gaseosas', ` + f + `, ` + f + `)`)
+	comun := productoDePrueba(t, b, "Común")
+	hacer(`UPDATE producto SET grupo_precio_id = 4 WHERE id = ?`, comun)
+	const alta = `INSERT INTO oferta (id, titulo, tipo, estado, precio_centavos, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, grupo_precio_id)
+		VALUES (?, 'x', 'PRECIO', ?, 100, 0, ` + f + `, '2027-01-02T12:00:00.000Z', ` + f + `, ` + f + `, 4)`
+	hacer(alta, 1, "ACTIVA")
+	hacer(alta, 2, "FINALIZADA")
+	for _, o := range []int{1, 2} {
+		hacer(`INSERT INTO oferta_item (oferta_id, producto_id, cantidad_milesimas, rol) VALUES (?, ?, 1000, 'ITEM')`, o, comun)
+	}
+	// Copia de «Común», que ya está en el grupo.
+	hacer(`INSERT INTO producto (nombre, categoria_id, tipo, grupo_precio_id, precio_venta_centavos, precio_actualizado_en, created_at, updated_at)
+		SELECT 'Zero', categoria_id, tipo, 4, precio_venta_centavos, precio_actualizado_en, created_at, updated_at FROM producto WHERE id = ?`, comun)
+	if n := contar(t, b, "SELECT count(*) FROM oferta_item WHERE oferta_id = 1"); n != 2 {
+		t.Errorf("la activa tiene %d productos; quiero 2", n)
+	}
+	if n := contar(t, b, "SELECT count(*) FROM oferta_item WHERE oferta_id = 2"); n != 1 {
+		t.Errorf("la terminada tiene %d productos; quiero 1", n)
+	}
+}

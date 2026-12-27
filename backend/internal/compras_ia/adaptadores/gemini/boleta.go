@@ -106,7 +106,13 @@ var enteroRe = regexp.MustCompile(`^-?[0-9]{1,9}$`)
 // interpretar (compartido por boletas y listas).
 func filasModelo(crudo []byte) ([]json.RawMessage, error) {
 	var r respuesta
-	if json.Unmarshal(crudo, &r) != nil || r.Status == nil || *r.Status != "completed" {
+	if json.Unmarshal(crudo, &r) != nil || r.Status == nil {
+		return nil, dominio.ErrLLMRespuestaInvalida
+	}
+	if *r.Status == estadoCortada {
+		return nil, dominio.ErrLLMRespuestaCortada
+	}
+	if *r.Status != "completed" {
 		return nil, dominio.ErrLLMRespuestaInvalida
 	}
 	var texto bytes.Buffer

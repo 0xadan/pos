@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/reloj"
 )
 
 // Estados del pago pendiente (RF-43): PENDIENTE→PAGADO|ANULADO; los dos finales.
@@ -196,9 +197,5 @@ func AvisosPagos(hoy string, pagos []PagoPendiente) []AvisoPago {
 // DiaLocal devuelve el día "AAAA-MM-DD" en America/Argentina/Buenos_Aires
 // (UTC-3, sin horario de verano).
 func DiaLocal(t time.Time) string {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		loc = time.FixedZone("ART", -3*3600)
-	}
-	return t.In(loc).Format("2006-01-02")
+	return t.In(reloj.ZonaAR()).Format("2006-01-02")
 }

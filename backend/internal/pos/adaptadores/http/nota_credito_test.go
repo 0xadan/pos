@@ -113,13 +113,14 @@ func nuevaAPINC(t *testing.T) *apiNC {
 		t.Fatal(err)
 	}
 	fiscal := fiscalservicio.Nuevo(b, fiscalsqlite.NuevoRepositorio(b, cif), fiscalusuarios.Nuevo(usu), r, aud).
-		ConFacturacionNC(fiscalservicio.NuevoManejadorFacturacion(b, pol, ob, r), ob)
+		ConFacturacionNC(fiscalservicio.NuevoManejadorFacturacion(b, pol, ob, r), ob).
+		ConRevisorPagos(pagosSvc)
 	contAdapt := poscont.Nuevo(a.cont)
 	posSvc := posservicio.NuevoCompleto(b, possqlite.NuevoRepositorio(b), contAdapt, poscat.Nuevo(a.cat), contAdapt, contAdapt,
 		posusuarios.Nuevo(usu), ob, r, aud, true, true, "preguntar", "no_imprimir").
 		ConPagos(pospagos.Nuevo(pagosSvc)).
 		ConNotasCredito(posfiscal.Nuevo(fiscal))
-	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger))
+	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger, poshttp.ConRefacturable(fiscal)))
 	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, logger), logger)
 	m := &cobroManualAPI{cobroAPI: a, pagos: pagosSvc}
 	return &apiNC{cobroManualAPI: m, cuenta1: m.crearCuenta("MP uno", true, false, false), cuenta2: m.crearCuenta("MP dos", true, false, false)}

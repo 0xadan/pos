@@ -534,3 +534,38 @@ func TestStock_AgotadoNoAvisaVencimiento_RF36(t *testing.T) {
 		t.Errorf("control apagado: %d; quiero 1", n)
 	}
 }
+
+// B-043, RF-36, propuesta 0149: controlando stock y sin nada, la fecha no se puede poner (borrarla, sí). Nunca
+// contado o con el control apagado, se puede.
+func TestStock_SinStockNoSePoneVencimiento_RF36(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	g := e.global(true)
+	y := e.yerbaConCosto()
+	e.marcarControl(y.ID)
+	dv := e.ctxDuenoVerificado()
+	hoy := e.reloj.Ahora().Format("2006-01-02")
+	ajustar := func(clave string, antes, nuevo dinero.Milesimas) {
+		t.Helper()
+		if _, _, err := e.svc.AjustarStock(dv, y.ID, servicio.PedidoAjusteStock{ClaveSolicitud: clave,
+			StockAnteriorMilesimas: antes, StockNuevoMilesimas: nuevo, Motivo: "Conteo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.svc.CambiarVencimiento(dv, y.ID, &hoy); err != nil {
+		t.Fatalf("sin contar: %v", err)
+	}
+	ajustar("a1", 0, 2000)
+	ajustar("a2", 2000, 0)
+	_, err := e.svc.CambiarVencimiento(dv, y.ID, &hoy)
+	var de *dominio.Error
+	if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos || de.Mensaje != "Sin stock no hay nada que venza." {
+		t.Fatalf("agotado: %v; quiero datos_invalidos", err)
+	}
+	if p, err := e.svc.CambiarVencimiento(dv, y.ID, nil); err != nil || p.VenceEl != nil {
+		t.Fatalf("borrar: %+v, %v", p.VenceEl, err)
+	}
+	*g = false
+	if _, err := e.svc.CambiarVencimiento(dv, y.ID, &hoy); err != nil {
+		t.Fatalf("control apagado: %v", err)
+	}
+}

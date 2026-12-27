@@ -215,3 +215,19 @@ func TestCondiciones_ErrorNoSeLoguea(t *testing.T) {
 		})
 	}
 }
+
+type condConPanico struct{}
+
+func (condConPanico) CondicionesIVAReceptor(context.Context, string, string) ([]dominio.CondicionIVA, error) {
+	panic("falla provocada")
+}
+
+// B-056: un pánico en el refresco no tira el programa ni deja el refresco «en vuelo».
+func TestCondiciones_PanicoNoTiraElPrograma(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	c := servicio.NuevasCondiciones(e.Base, condConPanico{}, e.Reloj)
+	c.Disparar(fiscaltest.CuitA)
+	c.Esperar()
+	c.Disparar(fiscaltest.CuitA)
+	c.Esperar()
+}

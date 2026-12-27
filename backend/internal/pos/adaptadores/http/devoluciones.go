@@ -68,6 +68,8 @@ type respuestaDetalleVenta struct {
 	RemanenteCentavos int64                  `json:"remanente_centavos"`
 	MediosRemanentes  map[string]int64       `json:"medios_remanentes"`
 	ItemsDevolvibles  []itemDevolvibleSalida `json:"items_devolvibles"`
+	// RefacturableCentavos: lo que hoy se puede volver a facturar (ADR 0109 y 0124); 0 = no corresponde (B-060).
+	RefacturableCentavos int64 `json:"refacturable_centavos"`
 }
 
 type notaCreditoSalida struct {
@@ -228,6 +230,14 @@ func (m *manejador) detalleVenta(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	var refacturable dinero.Centavos
+	if m.refact != nil {
+		if refacturable, err = m.refact.RefacturableDeVenta(r.Context(), id); err != nil {
+			m.responderFallo(w, r, err)
+			return
+		}
+	}
+
 	servidor.ResponderJSON(w, http.StatusOK, respuestaDetalleVenta{
 		Venta:             salidaVenta(&det.Venta),
 		Pagos:             pagos,
@@ -235,6 +245,8 @@ func (m *manejador) detalleVenta(w http.ResponseWriter, r *http.Request) {
 		RemanenteCentavos: int64(det.RemanenteCentavos),
 		MediosRemanentes:  medios,
 		ItemsDevolvibles:  itemsDev,
+
+		RefacturableCentavos: int64(refacturable),
 	})
 }
 

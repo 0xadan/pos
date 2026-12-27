@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"pos/backend/internal/fiscal/dominio"
@@ -332,7 +331,7 @@ func (*Repositorio) TopeDeComprobante(ctx context.Context, q db.Ejecutor, c domi
 // filaUnica exige que la escritura toque una fila; si no, devuelve el error de dominio del estado que faltó.
 func filaUnica(r sql.Result, err error, falta *dominio.Error) error {
 	if err != nil {
-		if strings.Contains(err.Error(), "supera el saldo") {
+		if db.EsRegla(err, "supera el saldo") {
 			return servicio.ErrNCSuperaSaldo
 		}
 		return fmt.Errorf("fiscal: guardar comprobante: %w", err)

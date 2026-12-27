@@ -179,7 +179,8 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 			}
 		}
 		if archivo != nil {
-			if _, ya, err := s.repo.LeerCompraPorArchivo(ctx, tx, *archivo); err != nil || ya {
+			// Una compra anulada no ocupa su boleta (RF-65).
+			if previa, ya, err := s.repo.LeerCompraPorArchivo(ctx, tx, *archivo); err != nil || (ya && !previa.Anulada) {
 				if err == nil {
 					err = dominio.ErrBoletaYaCargada
 				}

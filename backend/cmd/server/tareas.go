@@ -1,9 +1,37 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"slices"
+	"time"
+
+	"pos/backend/internal/shared/registro"
 )
+
+// pausaTrasPanico evita que una tarea que entra en pánico en cada vuelta gire sin parar.
+const pausaTrasPanico = 5 * time.Second
+
+// seguirSiempre corre una tarea de fondo y, si entra en pánico, lo registra y la vuelve a arrancar después de la pausa,
+// salvo que ya se esté apagando (B-056). Vuelve cuando la tarea termina sola.
+func seguirSiempre(ctx context.Context, log *slog.Logger, nombre string, pausa time.Duration, tarea func()) {
+	for {
+		terminada := false
+		func() {
+			defer registro.AtajarPanico(log, nombre)
+			tarea()
+			terminada = true
+		}()
+		if terminada {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pausa):
+		}
+	}
+}
 
 // tareasDeFondo anota cada tarea de fondo al arrancarla, con su forma de pararla (que cancela y espera a que termine).
 // El apagado las para en orden inverso al que se anotaron, antes de cerrar la base. No es para uso concurrente.

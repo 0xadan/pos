@@ -51,12 +51,7 @@ func textoNulo(s sql.NullString) *string {
 }
 
 func esDocRepetido(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "UNIQUE constraint failed: cliente.doc_nro") ||
-		strings.Contains(msg, "cliente: doc_nro repetido")
+	return db.EsUnico(err, "cliente.doc_nro") || db.EsRegla(err, "cliente: doc_nro repetido")
 }
 
 type escaner interface {
@@ -276,7 +271,7 @@ func (*Repositorio) DarDeBajaCliente(ctx context.Context, q db.Ejecutor, id int6
 		SET activo = 0, deleted_at = ?, updated_at = ?
 		WHERE id = ? AND activo = 1`, f, f, id)
 	if err != nil {
-		if strings.Contains(err.Error(), "saldo distinto de cero") {
+		if db.EsRegla(err, "saldo distinto de cero") {
 			return dominio.ErrClienteConSaldo
 		}
 		return fmt.Errorf("dar de baja cliente %d: %w", id, err)
@@ -481,9 +476,8 @@ func insertarPago(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, er
 		db.Fecha(p.CreatedAt), int64Ptr(p.IntentoCobroID), textoPtr(p.IDExterno), centavosPtr(p.ComisionRealCentavos),
 		textoPtr(p.ClaveSolicitud))
 	if err != nil {
-		m := err.Error()
 		if p.CuentaCobroID != nil && p.Lote != nil && p.Cupon != nil &&
-			(strings.Contains(m, "pago es de solo agregado") || strings.Contains(m, "UNIQUE constraint failed: pago.cuenta_cobro_id")) {
+			(db.EsRegla(err, "pago es de solo agregado") || db.EsUnico(err, "pago.cuenta_cobro_id")) {
 			return 0, cuponRepetido(ctx, q, p)
 		}
 		return 0, fmt.Errorf("guardar pago: %w", err)
@@ -536,18 +530,20 @@ func (*Repositorio) FacturaDePagoCC(ctx context.Context, q db.Ejecutor, pagoID i
 	var estado string
 	var numero sql.NullInt64
 	var cae sql.NullString
-	var monto int64
-	err := q.QueryRowContext(ctx, `SELECT id, estado, punto_venta, numero, cae, monto_centavos FROM comprobante_fiscal
-		WHERE tipo_cbte = 11 AND estado <> 'Descartado' AND (pago_id = ?1
+	var monto, saldo int64
+	err := q.QueryRowContext(ctx, `SELECT id, estado, punto_venta, numero, cae, monto_centavos,
+		monto_centavos - COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
+			WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'FacturadaCAE'), 0)
+		FROM comprobante_fiscal c WHERE tipo_cbte = 11 AND estado <> 'Descartado' AND (pago_id = ?1
 			OR cobro_recibido_id IN (SELECT id FROM cobro_recibido WHERE pago_id = ?1)) ORDER BY id LIMIT 1`, pagoID).
-		Scan(&f.ComprobanteID, &estado, &f.PuntoVenta, &numero, &cae, &monto)
+		Scan(&f.ComprobanteID, &estado, &f.PuntoVenta, &numero, &cae, &monto, &saldo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("leer la factura del cobro: %w", err)
 	}
-	f.Numero, f.CAE, f.MontoCentavos = numero.Int64, cae.String, dinero.Centavos(monto)
+	f.Numero, f.CAE, f.MontoCentavos, f.SaldoCentavos = numero.Int64, cae.String, dinero.Centavos(monto), dinero.Centavos(saldo)
 	switch {
 	case cae.String != "":
 		f.Estado = dominio.FacturaCobroEmitida

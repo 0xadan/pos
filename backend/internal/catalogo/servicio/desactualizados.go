@@ -94,8 +94,19 @@ func (s *Servicio) CambiarVencimiento(ctx context.Context, id int64, fecha *stri
 	}
 	var p dominio.Producto
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if _, err := s.repo.LeerProducto(ctx, tx, id); err != nil {
+		actual, err := s.repo.LeerProducto(ctx, tx, id)
+		if err != nil {
 			return err
+		}
+		// RF-36: controlando stock y sin nada no hay qué fechar. Sin movimientos todavía no se contó: el 0 no dice nada.
+		if v != nil && actual.StockMilesimas <= 0 && s.completarStock(actual).ControlaStockEfectivo {
+			contado, err := s.repo.TieneMovimientosStock(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if contado {
+				return dominio.DatosInvalidos("Sin stock no hay nada que venza.")
+			}
 		}
 		if err := s.repo.FijarVenceEl(ctx, tx, id, v, s.ahora()); err != nil {
 			return err

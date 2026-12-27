@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/reloj"
 )
 
 // Consulta del tablero de auditoría (RF-46, RN-21): solo lectura.
@@ -30,13 +31,7 @@ type errFiltro string
 func (e errFiltro) Error() string      { return string(e) }
 func (e errFiltro) Is(otro error) bool { return otro == ErrFiltroInvalido }
 
-var zonaAR = func() *time.Location {
-	z, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("ART", -3*60*60)
-	}
-	return z
-}()
+var zonaAR = reloj.ZonaAR()
 
 // FiltroConsulta es el pedido ya validado. Desde es inclusivo y Hasta exclusivo (UTC).
 type FiltroConsulta struct {

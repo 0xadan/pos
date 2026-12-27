@@ -3,6 +3,7 @@
 package servicio_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -173,4 +174,40 @@ func TestTablaCobroMP_Deuda(t *testing.T) {
 		m.Reiniciar()
 		return m
 	})
+}
+
+// panicoAlConsultar es un MP que revienta al consultar la orden.
+type panicoAlConsultar struct{ contabilidad.CobrosIntegrados }
+
+func (panicoAlConsultar) Consultar(context.Context, contabilidaddominio.IntentoCobroCC) (contabilidaddominio.OrdenCobroCC, error) {
+	panic("falla provocada")
+}
+
+// B-056: un pánico al consultar un cobro de deuda no tira el programa ni deja la cuenta trabada.
+func TestCobroIntegradoCC_PanicoEnLaVuelta_NoTraba(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	e.conCobroQR()
+	mp := casoscobro.NuevoMP()
+	e.svc.ConOrdenesMP(mp)
+	m := &motorDeuda{e: e, cliente: e.cliente("Marta G.")}
+	e.fiar(m.cliente, 900, 2*casoscobro.Monto, false)
+	m.previos = m.Pagos()
+	m.Reiniciar()
+	if c := m.Iniciar(); c != "" {
+		t.Fatal(c)
+	}
+	// El primer paso deja la orden esperando; el segundo ya la consulta.
+	m.Vuelta()
+	e.cont.ConCobrosIntegrados(panicoAlConsultar{integrados.Nuevo(e.svc)}, e.limite, func() contabilidad.ConfigIntegrado {
+		return contabilidad.ConfigIntegrado{QR: true, Vencimiento: casoscobro.Vencimiento}
+	}, nil)
+	m.Avanzar(3 * time.Second)
+	m.Vuelta()
+	m.Reiniciar()
+	mp.Poner("processed")
+	m.Avanzar(3 * time.Second)
+	m.Vuelta()
+	if n := m.Pagos(); n != 1 {
+		t.Fatalf("pagos = %d; quiero 1", n)
+	}
 }

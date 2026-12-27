@@ -59,6 +59,7 @@ var (
 	ErrOrdenMPBloqueada       = &Error{"mp_orden_bloqueada", "El cliente está pagando, esperá."}
 	ErrOrdenMPYaCancelada     = &Error{"mp_orden_cancelada", "Ese cobro ya estaba cancelado."}
 	ErrCuentaConCobroQR       = &Error{"cobro_en_curso", "Hay un cobro sin resolver en esa cuenta."}
+	ErrCuentaConPagoSinAnotar = &Error{"cobro_en_curso", "Esa cuenta tiene un pago sin anotar. Resolvelo primero."}
 	ErrCuentaSinTransferencia = &Error{CodigoDatosInvalidos, "Esa cuenta no admite transferencias."}
 	ErrCuentaSinCajaMP        = &Error{CodigoDatosInvalidos, "Esa cuenta no tiene una caja de Mercado Pago elegida."}
 	ErrTerminalNoDisponible   = &Error{CodigoNoDisponible, "La terminal de tarjeta no respondió. Revisá e intentá de nuevo."}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -221,7 +222,7 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 		for _, ev := range evs {
 			p := s.armarEvento(ctx, q, ev, ahora)
 			var pl pedidoFactura
-			_ = json.Unmarshal([]byte(ev.Payload), &pl)
+			_ = json.Unmarshal([]byte(ev.Payload), &pl) // armarEvento ya lo registró si está dañado
 			if p.CobroRecibidoID != nil {
 				p.DatosSinFactura, err = s.repo.SinFacturaCobro(ctx, q, *p.CobroRecibidoID)
 			} else {
@@ -239,7 +240,7 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 		}
 		for _, ev := range oms {
 			var p pedidoFactura
-			_ = json.Unmarshal([]byte(ev.Payload), &p)
+			leerPedido(ev, &p)
 			// Un cobro de cuenta en efectivo que se omitió también se había pedido facturar.
 			datos, err := s.repo.SinFactura(ctx, q, p.VentaID, p.PagoID, p.FacturarManual || p.PagoID > 0)
 			if err != nil {
@@ -356,7 +357,7 @@ func (s *Servicio) armarEvento(ctx context.Context, q db.Ejecutor, ev FilaEvento
 		p.Codigo = &c
 	}
 	var pl pedidoFactura
-	_ = json.Unmarshal([]byte(ev.Payload), &pl)
+	leerPedido(ev, &pl)
 	p.VentaID, p.PagoID, p.CobroRecibidoID = opcionalID(pl.VentaID), opcionalID(pl.PagoID), opcionalID(pl.CobroID)
 	if ev.Estado == "ERROR" {
 		p.Motivo, p.Alerta = "ERROR", true
@@ -970,5 +971,12 @@ func conflictoDe(c dominio.Comprobante, a dominio.ComprobanteARCA) *ConflictoARC
 		ARCA: LadoCbte{Numero: a.Nro, FechaCbte: fechaARCA(a.CbteFch), MontoCentavos: int64(a.ImpTotalCentavos), DocTipo: a.DocTipo,
 			DocNroEnmascarado: dominio.EnmascararDocumento(fmt.Sprint(a.DocNro))},
 		Propio: propio,
+	}
+}
+
+// leerPedido lee el pedido de factura de un evento. Si está dañado queda en el registro y la lista se muestra igual.
+func leerPedido(ev FilaEvento, p *pedidoFactura) {
+	if err := json.Unmarshal([]byte(ev.Payload), p); err != nil {
+		slog.Warn("facturación: el pedido guardado está dañado", "evento_id", ev.ID, "error", err)
 	}
 }

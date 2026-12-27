@@ -609,3 +609,18 @@ func TestIdeas_PeriodoComboYTitulo(t *testing.T) {
 		t.Fatalf("con la IA caída = %q, %v", o.Titulo, err)
 	}
 }
+
+// B-042, RF-40: el combo aceptado desde una sugerencia se redondea al múltiplo, igual que el armado desde los productos.
+// Normal $3.720, descuento propuesto $365 → $3.355; con múltiplo de $50 queda $3.350.
+func TestAceptar_ComboSugeridoRedondeaAlMultiplo(t *testing.T) {
+	c := nuevoEntornoCombos(t)
+	c.svc.ConRedondeoPrecio(func() dinero.Centavos { return 5000 })
+	o, err := c.svc.AceptarSugerencia(c.ctx, servicio.PedidoSugerencia{Disparadores: []int64{c.hamburguesa, c.pan},
+		ComplementoID: c.feta, Tipo: dominio.TipoCombo})
+	if err != nil {
+		t.Fatalf("AceptarSugerencia: %v", err)
+	}
+	if o.PrecioCentavos != 335_000 {
+		t.Fatalf("precio del combo = %d; quiero 335000", o.PrecioCentavos)
+	}
+}

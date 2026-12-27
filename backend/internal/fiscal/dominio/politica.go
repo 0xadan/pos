@@ -126,6 +126,7 @@ func Omitidos(v VentaAFacturar) []int64 {
 			sinPago += p.MontoCentavos
 		}
 	}
+	sinPago -= v.AnticipoFacturado
 	if v.FacturarManual && sinPago > 0 && sinReceptorSobreTope(v, sinPago) {
 		out = append(out, 0)
 	}

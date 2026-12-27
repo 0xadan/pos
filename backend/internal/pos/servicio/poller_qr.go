@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
 )
 
 // Poller por cuenta de Mercado Pago (ADR 0031). Existe solo mientras la cuenta
@@ -283,6 +284,7 @@ func (s *Servicio) SeguirCobrosQR(ctx context.Context) error {
 		go func() {
 			defer wg.Done()
 			defer s.soltarCuenta(cuentaID)
+			defer registro.AtajarPanico(nil, "consulta de cobros QR") // B-056
 			if err := s.operarCuenta(ctx, cuentaID, porCuenta[cuentaID], ahora); err != nil {
 				mu.Lock()
 				fallos = append(fallos, fmt.Errorf("cuenta %d: %w", cuentaID, err))
@@ -400,8 +402,10 @@ func (s *Servicio) operarCuenta(ctx context.Context, cuentaID int64, lista []Int
 		if !m.TryLock() {
 			continue
 		}
-		err := s.operarIntentoPoller(ctx, i.ID, cuentaID, ahora)
-		m.Unlock()
+		err := func() error {
+			defer m.Unlock() // también si revienta: la pantalla espera este candado
+			return s.operarIntentoPoller(ctx, i.ID, cuentaID, ahora)
+		}()
 		if err == errIntentoResuelto {
 			continue
 		}
@@ -526,7 +530,7 @@ func (s *Servicio) avisarCruceManual(ctx context.Context, cuentaID int64, ahora 
 	if !cruza {
 		return
 	}
-	_ = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		abiertos, err := s.qr.IntentosAbiertos(ctx, q)
 		if err != nil {
 			return err
@@ -538,6 +542,12 @@ func (s *Servicio) avisarCruceManual(ctx context.Context, cuentaID int64, ahora 
 		}
 		return nil
 	})
+	if err != nil { // la vuelta siguiente vuelve a avisar
+		slog.Warn("cobro con QR: no se pudo avisar que se puede pasar a mano", "cuenta_cobro_id", cuentaID, "error", err)
+		s.poller.mu.Lock()
+		c.manualAvisado = false
+		s.poller.mu.Unlock()
+	}
 }
 
 // CorrerPollerQR da una vuelta por cada tick hasta que ctx se cancele (el

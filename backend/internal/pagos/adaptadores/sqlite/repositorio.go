@@ -110,8 +110,7 @@ func (*Repositorio) InsertarCuit(ctx context.Context, tx db.Ejecutor, d dominio.
 		INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at)
 		VALUES (?, ?, 1, ?, ?)`, d.CUIT, d.RazonSocial, f, f)
 	if err != nil {
-		m := err.Error()
-		if strings.Contains(m, "cuit duplicado") || strings.Contains(m, "UNIQUE constraint failed: cuit_monotributo.cuit") {
+		if db.EsRegla(err, "cuit duplicado") || db.EsUnico(err, "cuit_monotributo.cuit") {
 			return dominio.CuitMonotributo{}, dominio.ErrCuitRepetido
 		}
 		return dominio.CuitMonotributo{}, fmt.Errorf("insertar cuit: %w", err)
@@ -160,7 +159,7 @@ func (r *Repositorio) CambiarEstadoCuit(ctx context.Context, tx db.Ejecutor, cui
 			WHERE cuit = ? AND activo = 1`, f, f, cuit)
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "cuentas activas") {
+		if db.EsRegla(err, "cuentas activas") {
 			return dominio.CuitMonotributo{}, dominio.ErrCuitConCuentas
 		}
 		return dominio.CuitMonotributo{}, fmt.Errorf("cambiar estado cuit: %w", err)
@@ -336,16 +335,12 @@ func boolInt(b bool) int {
 }
 
 func mapearErrorCuenta(err error) error {
-	if err == nil {
-		return nil
-	}
-	m := err.Error()
 	switch {
-	case strings.Contains(m, "nombre activo repetido") || strings.Contains(m, "UNIQUE constraint failed: cuenta_cobro.nombre"):
+	case db.EsRegla(err, "nombre activo repetido") || db.EsUnico(err, "cuenta_cobro.nombre"):
 		return dominio.ErrNombreRepetido
-	case strings.Contains(m, "mp_user_id activo repetido") || strings.Contains(m, "UNIQUE constraint failed: cuenta_cobro.mp_user_id"):
+	case db.EsRegla(err, "mp_user_id activo repetido") || db.EsUnico(err, "cuenta_cobro.mp_user_id"):
 		return dominio.ErrCuentaMPRepetida
-	case strings.Contains(m, "requiere un CUIT activo"):
+	case db.EsRegla(err, "requiere un CUIT activo"):
 		return dominio.ErrCuitInactivo
 	default:
 		return err

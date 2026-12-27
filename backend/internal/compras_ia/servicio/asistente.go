@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -472,7 +473,48 @@ func validarTexto(texto string) (string, error) {
 			corrida = 0
 		}
 	}
+	if conSeparadores(t) {
+		return "", dominio.ErrTextoConDocumento
+	}
 	return t, nil
+}
+
+var (
+	// numeroConPuntosRe toma un número con puntos, con lo que puede marcarlo como importe: «$» o «ARS» adelante, los
+	// centavos o «pesos» después.
+	numeroConPuntosRe = regexp.MustCompile(`(?i)(\$\s*-?\s*|\bars\s*)?(\d+(?:\.\d+)+)(,\d{2}\b)?(\s*pesos\b)?`)
+	dniConPuntosRe    = regexp.MustCompile(`^\d{1,2}\.\d{3}\.\d{3}$`)
+	// dniPartidoRe: el DNI escrito con espacios, guiones o comas (también el de un CUIT partido).
+	dniPartidoRe = regexp.MustCompile(`(?i)(\$\s*-?\s*|\bars\s*)?\b\d{1,2}(?:[ -]+|,)\d{3}(?:[ -]+|,)\d{3}\b(\s*pesos\b)?`)
+	// palabraDNIRe: «DNI» justo antes del número; con ella no vale ninguna marca de importe.
+	palabraDNIRe = regexp.MustCompile(`(?i)\bd\.?n\.?i\b[^\d$]{0,30}$`)
+	// telefonoRe: los 10 dígitos de un teléfono con característica (11, 2xx, 3xx o de cuatro; 15 sin ella), partidos
+	// por espacios, guiones o el paréntesis. Las listas de montos que no empiezan así pasan.
+	telefonoRe = regexp.MustCompile(`\b0?(?:(?:11|15)(?:\)[ -]*|[ -]+)(?:15[ -]+)?\d{4}|` +
+		`[23]\d{2}(?:\)[ -]*|[ -]+)(?:15[ -]+)?\d{3}|[23]\d{3}(?:\)[ -]*|[ -]+)(?:15[ -]+)?\d{2})[ -]*\d{4}\b`)
+	// telefonoConPuntosRe pide los dos puntos, para no tomar «300.000 2026».
+	telefonoConPuntosRe = regexp.MustCompile(`\b0?(?:11\.\d{4}|[23]\d{2}\.\d{3}|[23]\d{3}\.\d{2})\.\d{4}\b`)
+)
+
+// conSeparadores dice si hay un DNI o un teléfono partido (ADR 0058), que la corrida de dígitos no ve. Un importe
+// marcado pasa.
+func conSeparadores(t string) bool {
+	for _, m := range numeroConPuntosRe.FindAllStringSubmatchIndex(t, -1) {
+		numero := t[m[4]:m[5]]
+		if m[6] >= 0 || !dniConPuntosRe.MatchString(numero) {
+			continue // con centavos nunca es un DNI
+		}
+		importe := m[2] >= 0 || m[8] >= 0 || strings.HasSuffix(numero, ".000")
+		if !importe || palabraDNIRe.MatchString(t[:m[4]]) {
+			return true
+		}
+	}
+	for _, m := range dniPartidoRe.FindAllStringSubmatchIndex(t, -1) {
+		if (m[2] < 0 && m[4] < 0) || palabraDNIRe.MatchString(t[:m[0]]) {
+			return true
+		}
+	}
+	return telefonoRe.MatchString(t) || telefonoConPuntosRe.MatchString(t)
 }
 
 // Consultar atiende un pedido del Dueño. Orden de los chequeos previos (no

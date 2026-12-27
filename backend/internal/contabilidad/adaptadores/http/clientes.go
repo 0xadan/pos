@@ -161,6 +161,8 @@ type facturaCobroSalida struct {
 	Numero        *int64  `json:"numero"`
 	CAE           *string `json:"cae"`
 	MontoCentavos int64   `json:"monto_centavos"`
+	// SaldoCentavos, solo en los movimientos: el monto menos las Notas de Crédito con CAE; 0 = anulada entera (B-060).
+	SaldoCentavos *int64 `json:"saldo_centavos,omitempty"`
 }
 
 func salidaFactura(f *dominio.FacturaCobro) *facturaCobroSalida {
@@ -176,6 +178,19 @@ func salidaFactura(f *dominio.FacturaCobro) *facturaCobroSalida {
 	}
 	if f.CAE != "" {
 		s.CAE = &f.CAE
+	}
+	return s
+}
+
+// conSaldo suma lo que le queda a la factura; sin comprobante todavía no hay nada anulado.
+func conSaldo(f *dominio.FacturaCobro) *facturaCobroSalida {
+	s := salidaFactura(f)
+	if s != nil {
+		saldo := int64(f.SaldoCentavos)
+		if f.ComprobanteID == 0 {
+			saldo = int64(f.MontoCentavos)
+		}
+		s.SaldoCentavos = &saldo
 	}
 	return s
 }
@@ -453,7 +468,7 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 	for _, mv := range movs {
 		f := movimientoCuentaSalida{movimientoCCSalida: salidaMovimientoCC(mv),
 			VentaNumeroTicket: mv.VentaNumeroTicket, SaldoDespuesCentavos: int64(mv.SaldoDespuesCentavos),
-			PagoID: mv.PagoID, Factura: salidaFactura(mv.Factura), Correccion: salidaCorreccion(mv.Correccion),
+			PagoID: mv.PagoID, Factura: conSaldo(mv.Factura), Correccion: salidaCorreccion(mv.Correccion),
 			Anulacion: salidaAnulacion(mv.Anulacion), TurnoCerrado: mv.TurnoCerrado}
 		if mv.BloqueoAnulacion != "" {
 			f.BloqueoAnulacion = &mv.BloqueoAnulacion

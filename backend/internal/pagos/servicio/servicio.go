@@ -76,6 +76,7 @@ type Repositorio interface {
 	MarcarAvisoVisto(ctx context.Context, tx db.Ejecutor, id int64, en time.Time) error
 	CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia dominio.EstadoIntento, ordenID, respuesta string) error
 	CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error)
+	CuentaTieneTardioPendiente(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error)
 	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
 	VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error)
 	VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)
@@ -678,8 +679,10 @@ func (s *Servicio) cambiarEstadoCuenta(ctx context.Context, id int64, activo boo
 			if !ok || !c.Activo {
 				return dominio.ErrCuitInactivo
 			}
+			return nil
 		}
-		return nil
+		// Con un cobro abierto no se da de baja: un pago tardío suelto ya no se vería.
+		return s.sinPlataPendiente(ctx, q, id)
 	}); err != nil {
 		return dominio.CuentaCobro{}, err
 	}
@@ -698,6 +701,11 @@ func (s *Servicio) cambiarEstadoCuenta(ctx context.Context, id int64, activo boo
 	var res dominio.CuentaCobro
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		var err error
+		if !activo {
+			if err = s.sinPlataPendiente(ctx, tx, id); err != nil {
+				return err
+			}
+		}
 		res, err = s.repo.CambiarEstadoCuenta(ctx, tx, id, activo, s.ahora())
 		if err != nil {
 			return err

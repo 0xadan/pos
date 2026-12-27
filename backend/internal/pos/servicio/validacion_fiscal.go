@@ -28,7 +28,8 @@ type ReceptorGuardado struct {
 	Tope     *int64
 }
 
-// ConTopeReceptor conecta el tope de RN-09 (centavos; 0 = sin tope), leído en vivo, y la regla que lo aplica
+// ConTopeReceptor conecta el tope de RN-09 (centavos; 0 = sin tope), que se lee en cada cobro (hoy, el de config/features.json
+// al arrancar), y la regla que lo aplica
 // (fiscal/dominio.ExigeIdentificacion, inyectada en main.go para que RN-09 viva en un solo lugar).
 func (s *Servicio) ConTopeReceptor(tope func() dinero.Centavos, exige func(monto, tope dinero.Centavos) bool) *Servicio {
 	s.topeReceptor = tope

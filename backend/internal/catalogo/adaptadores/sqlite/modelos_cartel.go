@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -57,10 +56,10 @@ func (*Repositorio) InsertarModeloCartel(ctx context.Context, q db.Ejecutor, nom
 	r, err := q.ExecContext(ctx, `INSERT INTO modelo_cartel (nombre, svg, alto_px, activo, created_at, updated_at)
 		VALUES (?, ?, ?, 1, ?, ?)`, nombre, svg, altoPx, db.Fecha(ahora), db.Fecha(ahora))
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") && strings.Contains(err.Error(), "modelo_cartel_nombre_activo") {
+		if db.EsUnico(err, "modelo_cartel_nombre_activo") {
 			return 0, dominio.ErrModeloRepetido(nombre)
 		}
-		if strings.Contains(err.Error(), "hay 20 modelos activos") {
+		if db.EsRegla(err, "hay 20 modelos activos") {
 			return 0, dominio.ErrModelosCartelTope
 		}
 		return 0, fmt.Errorf("insertar modelo de cartel: %w", err)

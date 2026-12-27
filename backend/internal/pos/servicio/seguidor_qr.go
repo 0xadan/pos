@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 )
 
 type detalleSinVenta struct {
@@ -301,7 +302,7 @@ func (s *Servicio) auditarQRMotivo(ctx context.Context, tx db.Ejecutor, accion s
 	monto dinero.Centavos, idExterno, motivo string) error {
 	entID := v.ID
 	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-		UsuarioID:     v.UsuarioID,
+		UsuarioID:     operador.ID(ctx, v.UsuarioID), // RN-21: quien lo hizo; los workers no traen operador
 		DispositivoID: v.DispositivoID,
 		Accion:        accion,
 		Entidad:       entidadVenta,
@@ -320,10 +321,10 @@ func (s *Servicio) aplicar(ctx context.Context, i *IntentoQR, o OrdenQR) error {
 	case intentoAprobado:
 		return s.cobrado(ctx, i, o)
 	}
-	mensaje := map[string]string{intentoVencido: "El cobro venció.", intentoRechazado: "El pago fue devuelto",
+	mensaje := map[string]string{intentoVencido: mensajeVencido, intentoRechazado: "El pago fue devuelto",
 		intentoCancelado: "El cobro se canceló."}[o.Resultado]
 	if o.Resultado == intentoCancelado && s.reloj.Ahora().After(i.VenceEn) {
-		mensaje = "El cobro venció."
+		mensaje = mensajeVencido
 	}
 	hacia := o.Resultado
 	if i.Estado == intentoTimeout {

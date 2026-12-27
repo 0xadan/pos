@@ -30,9 +30,10 @@ const (
 	solapeCobros         = 5 * time.Minute
 	tramoCobros          = 24 * time.Hour // lo que se pide de una vez
 	tramoMinimoCobros    = time.Second
-	// topeRecorridoCobros corta una puesta al día larga: la vuelta siguiente sigue desde lo guardado y el apagado no espera.
-	topeRecorridoCobros = 5 * time.Second
 )
+
+// topeRecorridoCobros corta una puesta al día larga: la vuelta siguiente sigue desde lo guardado y el apagado no espera.
+var topeRecorridoCobros = 5 * time.Second
 
 // AvisadorCobros publica eventos en tiempo real por WebSocket.
 type AvisadorCobros interface {
@@ -299,7 +300,7 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 		if err != nil {
 			return err
 		}
-		if !sigue || time.Since(inicio) > topeRecorridoCobros {
+		if !sigue || (t.avanzo() && time.Since(inicio) > topeRecorridoCobros) {
 			break
 		}
 		if err := ctx.Err(); err != nil {
@@ -316,7 +317,15 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 type recorridoCobros struct {
 	ahora, desde time.Time // desde es cero hasta el primer tramo; después, hasta dónde quedó guardado
 	tramo        time.Duration
+	previa       *time.Time           // hasta dónde estaba leído al empezar
+	guardado     bool                 // ya se guardó al menos un tramo
 	recuperada   *dominio.CuentaCobro // la cuenta venía con error y volvió a andar: falta avisar
+}
+
+// avanzo dice si el recorrido ya dejó leído algo que de verdad es nuevo. La vuelta siguiente relee el solape: con menos
+// que eso por delante, con muchos pagos juntos y conexión lenta no avanzaría nunca, así que el tope todavía no corta.
+func (t *recorridoCobros) avanzo() bool {
+	return t.guardado && (t.previa == nil || t.desde.Sub(*t.previa) >= solapeCobros)
 }
 
 // inicioCobros es desde cuándo leer: la última consulta con un solape, sin pasar el tope hacia atrás.
@@ -519,6 +528,9 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 		t.recuperada = &cuenta
 	}
 	t.desde = hasta
+	if !t.guardado { // prevUltima de la primera vez: después es la que guardó este mismo recorrido
+		t.previa, t.guardado = prevUltima, true
+	}
 	t.tramo = min(2*t.tramo, tramoCobros) // pasado el pico de pagos, vuelve a leer de a un día
 	return hasta.Before(ahora), nil
 }

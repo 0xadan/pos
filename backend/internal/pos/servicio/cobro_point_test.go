@@ -23,6 +23,7 @@ package servicio_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -46,6 +47,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/usuarios"
 )
@@ -1518,4 +1520,78 @@ func TestPasadoManual_CarreraD6Cierre(t *testing.T) {
 			t.Fatalf("D1 auditados = %d; quiero 1", n)
 		}
 	})
+}
+
+// B-030 (RF-53, RN-03): si la PC se apagó mandando la orden, un rechazo del reenvío no prueba que no haya una viva en la
+// terminal: el cobro queda en Timeout y se sigue consultando.
+func TestCobroPoint_RechazoAlReenviarTrasReiniciar_B030(t *testing.T) {
+	for _, rechazo := range []error{pagosdominio.ErrTerminalOcupada, pagosdominio.ErrOrdenMPRechazada, pagosdominio.ErrMPTokenRechazado} {
+		t.Run(rechazo.Error(), func(t *testing.T) {
+			e := nuevoEntornoPoint(t, "TEST-point-limite5-1")
+			v := e.escanear(codPoint, 1)
+			if _, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{
+				CuentaCobroID: e.cuenta, MontoCentavos: 495_000, Cuotas: 1, Imprimir: ptr(false),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			e.quieroEstados(v.ID, "EsperandoPago/Creado")
+			e.reiniciar() // se pierde lo que se sabía del primer envío
+			e.reloj.Avanzar(6 * time.Second)
+			e.tp.FallarCon(rechazo)
+			e.seguir()
+			e.quieroEstados(v.ID, "EsperandoPago/Timeout")
+		})
+	}
+}
+
+// B-058: el cobro que terminó por vencimiento lo dice con un dato propio; el que canceló el cajero, no.
+func TestCobroPoint_DiceSiVencio_B058(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-limite5-1")
+	e.escanear(codPoint, 1)
+	c, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{
+		CuentaCobroID: e.cuenta, MontoCentavos: 495_000, Cuotas: 1, Imprimir: ptr(false),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := json.Marshal(c); strings.Contains(string(j), "vencido") {
+		t.Errorf("esperando = %s; no lleva «vencido»", j)
+	}
+	e.reloj.Avanzar(16 * time.Minute)
+	e.seguir()
+	u, err := e.pos.UltimoCobroQRFallido(conCaja(t))
+	if err != nil || u == nil {
+		t.Fatalf("último fallido = %v, %v", u, err)
+	}
+	if j, _ := json.Marshal(u); !strings.Contains(string(j), `"vencido":true`) || u.Estado != "Vencido" || u.Mensaje != "El cobro venció." {
+		t.Errorf("vencido = %s", j)
+	}
+}
+
+// B-032, RN-21: el pase a mano del Point queda a nombre de quien lo hizo.
+func TestCobroPoint_PasarAManual_AuditaAlOperador_RN21(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-ok-1")
+	v := e.escanear(codPoint2, 1)
+	if _, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{
+		CuentaCobroID: e.cuenta, MontoCentavos: 1_000_000, Cuotas: 1, Imprimir: ptr(false),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.tp.FallarCon(pagosdominio.ErrMPSinConexion)
+	for range 3 {
+		e.seguir()
+	}
+	otro := v.UsuarioID + 1000
+	if _, err := e.base.Escritor().ExecContext(t.Context(), `INSERT INTO usuario (id, nombre, rol, created_at, updated_at)
+		VALUES (?, 'Marta', 'CAJERO', '2026-12-01T12:00:00.000Z', '2026-12-01T12:00:00.000Z')`, otro); err != nil {
+		t.Fatal(err)
+	}
+	ctx := operador.Con(conCaja(t), operador.Operador{UsuarioID: otro, Rol: operador.RolCajero, DispositivoID: cajaPC.ID})
+	if _, err := e.pos.PasarCobroQRAManual(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ? AND usuario_id = ?",
+		servicio.AccionCobroPointManual, otro); n != 1 {
+		t.Fatalf("auditorías a nombre de quien pasó = %d", n)
+	}
 }

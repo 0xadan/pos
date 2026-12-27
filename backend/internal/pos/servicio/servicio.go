@@ -34,6 +34,7 @@ const (
 	AccionCajonAbierto         = dominio.AuditoriaCajonAbierto
 	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
 	AccionCobroPointManual     = "COBRO_POINT_MANUAL"
+	AccionCobroQRPasadoManual  = "COBRO_QR_PASADO_MANUAL"
 	AccionCuotasDistintas      = "CUOTAS_DISTINTAS"
 	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"
 	AccionPagoQRNoCoincide     = "PAGO_QR_NO_COINCIDE"
@@ -60,6 +61,7 @@ func Acciones() []string {
 		AccionCajonAbierto,
 		AccionCobroDigitalManual,
 		AccionCobroPointManual,
+		AccionCobroQRPasadoManual,
 		AccionCuotasDistintas,
 		AccionPagoQRSinVenta,
 		AccionPagoQRNoCoincide,
@@ -440,7 +442,7 @@ type Servicio struct {
 	// T-PC3-04: CUIT aptos para la factura C y clave de la política (vacía = sin facturación automática).
 	cuitsFact     CuitsFacturables
 	clavePolitica string
-	// topeReceptor es el tope de RN-09 en vivo (T-PC3-05); nil = sin tope.
+	// topeReceptor da el tope de RN-09 vigente (T-PC3-05); nil = sin tope.
 	topeReceptor func() dinero.Centavos
 	// exigeReceptor es la regla de RN-09 (fiscal/dominio.ExigeIdentificacion); nil con tope > 0 = exige (falla cerrado).
 	exigeReceptor func(monto, tope dinero.Centavos) bool

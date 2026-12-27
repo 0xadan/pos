@@ -794,7 +794,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		diagPantalla.Rutas(),
 		fiscalhttp.Rutas(svcFiscal, logger),
 		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
-		poshttp.Rutas(svcPOS, logger),
+		poshttp.Rutas(svcPOS, logger, poshttp.ConRefacturable(svcFiscal)),
 		ofertashttp.Rutas(svcOfertas, logger),
 		hardwarehttp.Rutas(modHardware.Panel(impresoraConectada(cfg), ini.usuarios, ini.auditoria), logger),
 		atajos.Rutas(func() (atajos.Mapa, int) { return *teclasVigentes.Load(), vigentes.Actual().LectorUmbralMs }, logger),
@@ -1030,8 +1030,10 @@ func seguirCobrosQR(ctx context.Context, svc *pos.Servicio, logger *slog.Logger)
 		defer close(fin)
 		t := time.NewTicker(tickCobrosQR)
 		defer t.Stop()
-		svc.CorrerPollerQR(ctx, t.C, func(err error) {
-			logger.Error("cobro con QR: no se pudo seguir", "error", err)
+		seguirSiempre(ctx, logger, "seguidor de cobros con QR", pausaTrasPanico, func() {
+			svc.CorrerPollerQR(ctx, t.C, func(err error) {
+				logger.Error("cobro con QR: no se pudo seguir", "error", err)
+			})
 		})
 	}()
 	return func() { cancelar(); <-fin }
@@ -1054,16 +1056,18 @@ func cadaTickMP(ctx context.Context, vuelta func(context.Context) error, fallo s
 		defer close(fin)
 		t := time.NewTicker(tickCobrosQR)
 		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if err := vuelta(ctx); err != nil && ctx.Err() == nil {
-					logger.Error(fallo, "error", err)
+		seguirSiempre(ctx, logger, fallo, pausaTrasPanico, func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if err := vuelta(ctx); err != nil && ctx.Err() == nil {
+						logger.Error(fallo, "error", err)
+					}
 				}
 			}
-		}
+		})
 	}()
 	return func() { cancelar(); <-fin }
 }
@@ -1075,8 +1079,10 @@ func seguirCobrosRecibidos(ctx context.Context, svc *pagos.Servicio, logger *slo
 		defer close(fin)
 		t := time.NewTicker(tickCobrosRecibidos)
 		defer t.Stop()
-		svc.CorrerPollerCobros(ctx, t.C, func(err error) {
-			logger.Error("cobros recibidos: no se pudo seguir", "error", err)
+		seguirSiempre(ctx, logger, "cobros recibidos", pausaTrasPanico, func() {
+			svc.CorrerPollerCobros(ctx, t.C, func(err error) {
+				logger.Error("cobros recibidos: no se pudo seguir", "error", err)
+			})
 		})
 	}()
 	return func() { cancelar(); <-fin }

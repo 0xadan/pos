@@ -14,6 +14,7 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -21,20 +22,36 @@ import (
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
 
 type manejador struct {
 	svc    *servicio.Servicio
 	logger *slog.Logger
+	refact Refacturador
 }
 
+// Refacturador dice cuánto de una venta se puede volver a facturar; lo decide fiscal (B-060).
+type Refacturador interface {
+	RefacturableDeVenta(ctx context.Context, ventaID int64) (dinero.Centavos, error)
+}
+
+// Opcion completa el manejador con lo que no sale de pos.
+type Opcion func(*manejador)
+
+// ConRefacturable agrega «refacturable_centavos» al detalle de una venta; sin él vale 0.
+func ConRefacturable(r Refacturador) Opcion { return func(m *manejador) { m.refact = r } }
+
 // Rutas registra los endpoints del ticket y panel de caja en el mux del servidor.
-func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
+func Rutas(svc *servicio.Servicio, logger *slog.Logger, opciones ...Opcion) servidor.Registrador {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	m := &manejador{svc: svc, logger: logger}
+	for _, o := range opciones {
+		o(m)
+	}
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/caja/panel", m.panel)
 		mux.HandleFunc("GET /api/caja/recargos-cuotas", m.recargosCuotas)

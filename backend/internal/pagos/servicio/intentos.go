@@ -37,6 +37,19 @@ func (s *Servicio) sinCobroAbierto(ctx context.Context, q db.Ejecutor, cuentaID 
 	return err
 }
 
+// sinPlataPendiente, además, impide quitar Mercado Pago o dar de baja la cuenta con un pago tardío sin resolver: sin el
+// token no se puede consultar ni anotar (B-031).
+func (s *Servicio) sinPlataPendiente(ctx context.Context, q db.Ejecutor, cuentaID int64) error {
+	if err := s.sinCobroAbierto(ctx, q, cuentaID); err != nil {
+		return err
+	}
+	hay, err := s.repo.CuentaTieneTardioPendiente(ctx, q, cuentaID)
+	if err == nil && hay {
+		err = dominio.ErrCuentaConPagoSinAnotar
+	}
+	return err
+}
+
 // CuentaConCobroAbierto indica si la cuenta tiene un cobro sin resolver, de una venta o de una cuenta corriente (RN-03).
 func (s *Servicio) CuentaConCobroAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error) {
 	return s.repo.CuentaTieneIntentoAbierto(ctx, q, cuentaID)

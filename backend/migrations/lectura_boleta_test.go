@@ -123,15 +123,15 @@ func TestMigracion0044_SoloAgregado(t *testing.T) {
 	}
 }
 
-// dec. 16: índice único parcial sobre compra.archivo_path: los NULL se repiten, un archivo no.
+// dec. 16: un archivo_path, una compra; los NULL se repiten. Desde 0132 lo cuida un trigger (una anulada no cuenta).
 func TestMigracion0044_IndiceArchivoUnico(t *testing.T) {
 	b := abrir(t)
 	prov := nuevoProveedor(t, b, "Distribuidora Sur")
 	usuario := nuevoUsuario(t, b)
 
-	if n := contar(t, b, `SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'compra_archivo_unico'
-		AND tbl_name = 'compra' AND sql LIKE '%UNIQUE%' AND sql LIKE '%WHERE%'`); n != 1 {
-		t.Fatalf("índice único parcial compra_archivo_unico = %d; quiero 1", n)
+	if n := contar(t, b, `SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'compra_archivo_unico'
+		AND tbl_name = 'compra'`); n != 1 {
+		t.Fatalf("trigger compra_archivo_unico = %d; quiero 1", n)
 	}
 	debeAndar(t, b, insCompra, prov, usuario, "2026-12-07", nil, 100, "MANUAL", nil, "m-1", ahora)
 	debeAndar(t, b, insCompra, prov, usuario, "2026-12-07", nil, 100, "MANUAL", nil, "m-2", ahora)

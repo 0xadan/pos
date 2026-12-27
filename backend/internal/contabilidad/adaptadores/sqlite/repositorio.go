@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -139,7 +138,7 @@ func (*Repositorio) InsertarTurno(ctx context.Context, q db.Ejecutor, usuarioID,
 		VALUES (?, ?, ?, ?, ?, ?)`, usuarioID, dispositivoID, string(dominio.EstadoAbierto), int64(t.FondoFijoCentavos), f, f)
 	if err != nil {
 		// Defensa: el servicio ya revisó en la misma transacción IMMEDIATE.
-		if strings.Contains(err.Error(), msgYaHayAbierto) {
+		if db.EsRegla(err, msgYaHayAbierto) {
 			return 0, dominio.ErrTurnoAbierto
 		}
 		return 0, fmt.Errorf("guardar el turno: %w", err)

@@ -516,3 +516,11 @@ func TestRutasCarteles_Colgados(t *testing.T) {
 		t.Errorf("sacado: cartel_colgado = %v; quiero false", oferta())
 	}
 }
+
+// B-062: como el resto de la API, los carteles no aceptan campos desconocidos ni un segundo valor JSON.
+func TestCartelesPDF_CuerpoEstricto(t *testing.T) {
+	e := nuevoEntorno(t)
+	for _, cuerpo := range []string{`{"por_hoja":2,"imagenes":[],"porhoja":4}`, `{"por_hoja":2,"imagenes":[]} {}`} {
+		e.quiereError(e.pedir("POST", "/api/carteles/pdf", strings.NewReader(cuerpo)), 400, "datos_invalidos", "Los datos enviados no son válidos.")
+	}
+}

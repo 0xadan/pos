@@ -76,7 +76,8 @@ func TestMigracion0029_Unico(t *testing.T) {
 // RN-02: el acumulado por CUIT y ventana usa el índice parcial, sin recorrer la tabla de comprobantes.
 func TestMigracion0029_IndiceUsado(t *testing.T) {
 	b := abrir(t)
-	filas, err := b.Escritor().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+fiscalsqlite.ConsultaFacturadoPorCuit, "2025-12-11", "2026-12-11")
+	filas, err := b.Escritor().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+fiscalsqlite.ConsultaFacturadoPorCuit, "2025-12-11", "2026-12-11",
+		"2025-12-12T03:00:00.000Z", "2026-12-12T03:00:00.000Z")
 	if err != nil {
 		t.Fatal(err)
 	}

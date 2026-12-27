@@ -9,6 +9,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
 )
 
 // EntradaCacheEAN es lo que una fuente contestó sobre un código (RF-12, ADR
@@ -115,13 +116,15 @@ func (s *Servicio) ConsultarEAN(ctx context.Context, codigo string) (dominio.Res
 	listo := make(chan struct{})
 	go func() {
 		defer close(listo)
-		if _, err := s.consultarFotos(context.WithoutCancel(ctx), fila, fotos); err != nil {
+		defer registro.AtajarPanico(nil, "foto del alta") // B-056
+		if _, _, err := s.consultarFotos(context.WithoutCancel(ctx), fila, fotos); err != nil {
 			slog.WarnContext(ctx, "no se pudo guardar la foto encontrada", "ean", codigo, "error", err)
 		}
 	}()
 	resp, err = s.consultarCadenaEAN(ctx, codigo, fila)
 	<-listo
-	if err != nil || resp.Estado != dominio.EstadoEANEncontrado {
+	// La foto va aunque la cadena no conozca el nombre o no haya contestado (ADR 0135).
+	if err != nil {
 		return resp, err
 	}
 	if fila, err = s.leerFilaEAN(ctx, codigo); err != nil {

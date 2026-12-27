@@ -691,6 +691,11 @@ func (s *Servicio) resolverTardio(ctx context.Context, clienteID, id int64, deci
 		}
 		autorizo = &a
 	}
+	if decision == dominio.TardioAnotado && deOtro == 0 {
+		if err := s.sigueAprobadoCC(ctx, clienteID, id); err != nil {
+			return VistaCobroCC{}, err
+		}
+	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		i, err := s.intentoDelCliente(ctx, tx, clienteID, id)
 		switch {
@@ -750,6 +755,47 @@ func (s *Servicio) resolverTardio(ctx context.Context, clienteID, id int64, deci
 	}
 	s.avisarCambioCC()
 	return s.verCobroCC(ctx, id)
+}
+
+var errPagoDevuelto = &dominio.Error{Codigo: "pago_devuelto",
+	Mensaje: "Mercado Pago informa que ese pago se devolvió: no lo anotes, marcalo como devuelto."}
+
+var errPagoNoConfirmado = &dominio.Error{Codigo: "pago_no_confirmado",
+	Mensaje: "Mercado Pago no confirma ese pago: revisalo antes de anotarlo."}
+
+// sigueAprobadoCC consulta la orden de un pago tardío sin resolver antes de anotarlo (RN-03): devuelto en Mercado Pago, o
+// sin respuesta, no se anota. Nunca dentro de una transacción.
+func (s *Servicio) sigueAprobadoCC(ctx context.Context, clienteID, id int64) error {
+	var i dominio.IntentoCobroCC
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		i, err = s.intentoDelCliente(ctx, q, clienteID, id)
+		return err
+	})
+	if err != nil || i.Tardio != dominio.TardioPendiente || i.OrdenID == "" {
+		return err // lo que no está pendiente lo contesta la transacción
+	}
+	if err := s.sinEsperaMP(i.CuentaCobroID); err != nil {
+		return err
+	}
+	mp := s.integ.coord.LockCuenta(i.CuentaCobroID)
+	mp.Lock()
+	defer mp.Unlock()
+	o, err := s.consultarCC(ctx, i)
+	if codigoCC(err) == "mp_limite" {
+		if espera := s.sinEsperaMP(i.CuentaCobroID); espera != nil {
+			return espera
+		}
+	}
+	if err != nil {
+		return err
+	}
+	switch o.Resultado {
+	case dominio.CobroCCAprobado:
+		return nil
+	case "": // un estado que no se reconoce (un contracargo, por ejemplo) no confirma nada
+		return errPagoNoConfirmado
+	}
+	return errPagoDevuelto
 }
 
 // detalleCC es lo que queda en la auditoría de un cobro integrado de cuenta.
@@ -1196,6 +1242,7 @@ func (s *Servicio) VueltaCobrosIntegrados(ctx context.Context) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer registro.AtajarPanico(nil, "consulta de cobros de cuenta") // B-056
 			if err := s.seguirCobroCC(ctx, i.ID, i.CuentaCobroID); err != nil {
 				errs[k] = fmt.Errorf("cobro de cuenta %d: %w", i.ID, err)
 			}

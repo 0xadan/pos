@@ -56,6 +56,18 @@ type dtoPorProveedor struct {
 	Total         string `json:"total"`
 }
 
+// dtoComprasResumen: los totales y el resumen van antes que el detalle, que es lo que se corta si el resultado pasa
+// del tope que ve el modelo.
+type dtoComprasResumen struct {
+	Desde         string            `json:"desde"`
+	Hasta         string            `json:"hasta"`
+	Cantidad      int               `json:"cantidad"`
+	TotalCentavos int64             `json:"total_centavos"`
+	Total         string            `json:"total"`
+	PorProveedor  []dtoPorProveedor `json:"por_proveedor"`
+	Compras       []dtoCompra       `json:"compras"`
+}
+
 func comprasResumen(d Dependencias) dominio.Herramienta {
 	return nueva(dominio.HerrComprasResumen,
 		"Compras a proveedores de un período (hasta 92 días): cada compra (fecha, proveedor, total) y el total por proveedor.",
@@ -100,10 +112,10 @@ func comprasResumen(d Dependencias) dominio.Herramienta {
 				return cmp.Or(cmp.Compare(y.TotalCentavos, x.TotalCentavos), cmp.Compare(x.Proveedor, y.Proveedor))
 			})
 			filas, rec := recortar(filas, maxFilasCompra)
-			return dominio.Resultado{Datos: map[string]any{
-				"desde": desde, "hasta": hasta, "cantidad": len(cs),
-				"total_centavos": total, "total": texto(dinero.Centavos(total)),
-				"por_proveedor": resumen, "compras": filas,
+			return dominio.Resultado{Datos: dtoComprasResumen{
+				Desde: desde, Hasta: hasta, Cantidad: len(cs),
+				TotalCentavos: total, Total: texto(dinero.Centavos(total)),
+				PorProveedor: resumen, Compras: filas,
 			}, Filas: len(filas), Recortado: rec}, nil
 		})
 }

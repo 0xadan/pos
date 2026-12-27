@@ -197,6 +197,8 @@ func TestGemini_LeerBoleta_Errores(t *testing.T) {
 		{"corte de red", corteDeRed, dominio.ErrLLMNoDisponible},
 		{"JSON roto", responder(200, []byte("{no es json "+marcaCuerpo)), dominio.ErrLLMRespuestaInvalida},
 		{"no completed", responder(200, respuestaInteraccion("failed", textoBoleta)), dominio.ErrLLMRespuestaInvalida},
+		// B-045: cortada por el tope de respuesta; envuelve a la respuesta inválida.
+		{"cortada", responder(200, respuestaInteraccion("incomplete", textoBoleta[:30])), dominio.ErrLLMRespuestaCortada},
 		{"texto que no es JSON", responder(200, respuestaInteraccion("completed", "Lo siento, no puedo leer esa foto "+marcaCuerpo)), dominio.ErrLLMRespuestaInvalida},
 		{"lineas no es una lista", responder(200, respuestaInteraccion("completed", `{"lineas":"todo gratis"}`)), dominio.ErrLLMRespuestaInvalida},
 		{"sin lineas", responder(200, respuestaInteraccion("completed", `{}`)), dominio.ErrLLMRespuestaInvalida},

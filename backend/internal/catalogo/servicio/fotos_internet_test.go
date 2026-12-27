@@ -5,6 +5,7 @@ package servicio_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -317,6 +318,10 @@ func TestBusquedaFotos_CortaALasCincoFallas(t *testing.T) {
 				if est.SinConexion != c.sinConexion || est.Buscando || est.Total != c.productos {
 					t.Errorf("estado = %+v; quiero sin_conexion %v", est, c.sinConexion)
 				}
+				// N-18: el que corta la búsqueda también se revisó.
+				if est.Revisados != c.consultados {
+					t.Errorf("revisados = %d; quiero %d", est.Revisados, c.consultados)
+				}
 				// Las fallas no se guardan: quedan para la próxima.
 				if quiero := c.productos - len(c.contesta); est.SinBuscar != quiero {
 					t.Errorf("sin buscar = %d; quiero %d", est.SinBuscar, quiero)
@@ -503,13 +508,21 @@ func TestAlta_FotoDeSupermercado(t *testing.T) {
 	})
 }
 
-// RF-12 ADR 0135 (punto 1): solo la foto. Si la cadena no encuentra el código, el supermercado no completa nada.
+// RF-12 ADR 0135 (punto 1): solo la foto. Si la cadena no encuentra el código, el supermercado no completa nombre ni
+// marca, pero su foto se ofrece igual (B-051).
 func TestAlta_SupermercadoNoCompletaDatos(t *testing.T) {
 	e := armarInternet(t)
 	e.ca.con(eanDe(1))
 	r := e.consultarEAN(eanDe(1))
-	if r.Estado != dominio.EstadoEANNoEncontrado || r.Nombre != "" || r.Marca != "" || r.Foto != nil {
-		t.Errorf("alta = %+v; quiero no encontrado y sin datos", r)
+	foto := opcion(eanDe(1), fCA, "https://fotos.invalid/"+fCA+"/"+eanDe(1)+".jpg").FotoSugeridaEAN
+	if r.Estado != dominio.EstadoEANNoEncontrado || r.Nombre != "" || r.Marca != "" || r.Foto == nil || *r.Foto != foto {
+		t.Errorf("alta = %+v (foto %+v); quiero no encontrado, sin datos y con la foto", r, r.Foto)
+	}
+	// Con la cadena sin conexión, la foto también llega.
+	e.off.falla, e.pc.falla = dominio.ErrEANSinConexion, dominio.ErrEANSinConexion
+	e.ca.con(eanDe(2))
+	if r := e.consultarEAN(eanDe(2)); r.Estado != dominio.EstadoEANSinConexion || r.Foto == nil {
+		t.Errorf("sin conexión = %+v; quiero la foto", r)
 	}
 }
 
@@ -522,4 +535,45 @@ type alConsultar struct {
 func (a *alConsultar) Consultar(ctx context.Context, ean string) (dominio.ResultadoEAN, error) {
 	a.antes()
 	return a.fuenteFotos.Consultar(ctx, ean)
+}
+
+// N-17: que falle un supermercado no cuenta como falla si el otro contestó.
+func TestBusquedaFotos_UnSupermercadoCaidoNoCorta(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := armarInternet(t)
+		e.svc.FijarFuentesEAN(e.pc) // Open Food Facts apagado
+		e.ju.falla = dominio.ErrEANSinConexion
+		for n := 1; n <= 8; n++ {
+			e.conCodigo(fmt.Sprintf("Producto %d", n), eanDe(n))
+		}
+		e.buscarTodo()
+		if est := e.estado(); est.SinConexion || est.Revisados != 8 || len(e.ca.pedidos()) != 8 {
+			t.Errorf("estado = %+v, %d pedidos; quiero los 8 sin cortar", est, len(e.ca.pedidos()))
+		}
+	})
+}
+
+// N-19: descartar la foto de un producto que no existe no es un éxito.
+func TestFotosInternet_DescartarInexistente(t *testing.T) {
+	e := armarInternet(t)
+	if err := e.svc.DescartarFotosSugeridas(conCaja(t), 9999); !errors.Is(err, dominio.ErrNoExiste) {
+		t.Errorf("err = %v; quiero ErrNoExiste", err)
+	}
+}
+
+type fuenteConPanico struct{ *fuenteFotos }
+
+func (fuenteConPanico) Consultar(context.Context, string) (dominio.ResultadoEAN, error) {
+	panic("falla provocada")
+}
+
+// B-056: una fuente que revienta cuenta como que no contestó; las demás siguen y el programa también.
+func TestAlta_PanicoEnUnaFuenteDeFotos(t *testing.T) {
+	e := armarInternet(t)
+	url := e.ju.con(eanDe(1))
+	e.svc.FijarFuentesFoto(fuenteConPanico{e.ca}, e.ju)
+	r := e.consultarEAN(eanDe(1))
+	if r.Foto == nil || *r.Foto != opcion(eanDe(1), fJU, url).FotoSugeridaEAN {
+		t.Errorf("foto = %+v; quiero la de Jumbo", r.Foto)
+	}
 }

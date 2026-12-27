@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"pos/backend/internal/ofertas/dominio"
@@ -79,7 +78,7 @@ func (*Repositorio) InsertarCartel(ctx context.Context, q db.Ejecutor, f servici
 	res, err := q.ExecContext(ctx, `INSERT INTO cola_cartel (oferta_id, modelo_cartel_id, version, descripcion, copias, alto_px, huella, imagen_png, estado, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ?)`, oferta, modelo, f.Version, f.Descripcion, f.Copias, f.AltoPx, f.Huella, f.Imagen, t, t)
 	if err != nil {
-		if strings.Contains(err.Error(), "hay 20 pendientes") {
+		if db.EsRegla(err, "hay 20 pendientes") {
 			return 0, dominio.NuevoError(dominio.CodigoColaLlena, "Hay 20 carteles en la cola. Imprimí o descartá alguno.")
 		}
 		return 0, fmt.Errorf("insertar cartel: %w", err)

@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -58,27 +57,21 @@ func noExiste(err error) error {
 // traducirUnico convierte la violación de un índice único (respaldo de lo que
 // ya revisa el servicio) en el error de dominio que corresponde.
 func traducirUnico(err error) error {
-	if err == nil {
-		return nil
-	}
-	m := err.Error()
-	if !strings.Contains(m, "UNIQUE constraint failed") {
-		return err
-	}
 	switch {
-	case strings.Contains(m, "producto.referencia"):
+	case db.EsUnico(err, "producto.referencia"):
 		return dominio.ErrReferenciaRepetida
-	case strings.Contains(m, "producto.codigo_generico"):
+	case db.EsUnico(err, "producto.codigo_generico"):
 		return dominio.ErrCodigoGenericoRepetido
-	case strings.Contains(m, "producto.plu"):
+	case db.EsUnico(err, "producto.plu"):
 		return dominio.ErrPLURepetido
-	case strings.Contains(m, "codigo_barra.codigo"):
+	case db.EsUnico(err, "codigo_barra.codigo"):
 		return dominio.ErrCodigoBarraRepetido
-	case strings.Contains(m, "compra.archivo_path"):
+	// La boleta la frena un trigger (0132) que levanta el texto del índice que reemplazó.
+	case db.EsRegla(err, "compra.archivo_path"):
 		return dominio.ErrBoletaYaCargada
-	case strings.Contains(m, "sinonimo_unico"):
+	case db.EsUnico(err, "sinonimo_unico"):
 		return dominio.ErrSinonimoRepetido
-	case strings.Contains(m, ".nombre"):
+	case db.EsUnico(err, ".nombre"):
 		return dominio.ErrNombreRepetido
 	}
 	return err

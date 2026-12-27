@@ -21,6 +21,7 @@ const (
 	msjElegiProveedor   = "Elegí el proveedor."
 	msjBoletaInvalida   = "Esa imagen no se puede leer. Subí una foto JPG o PNG."
 	msjBoletaMuyGrande  = "La foto es muy pesada (hasta 10 MB)."
+	msjBoletaCortada    = "La boleta es muy larga y no se llegó a leer entera. Subila por partes o cargala a mano."
 	msjLeyendoBoleta    = "Ya se está leyendo una boleta. Esperá que termine."
 	msjTopeLecturas     = "Llegaste al tope de lecturas de hoy. Cargá la compra a mano."
 	msjBoletaNoExiste   = "Esa boleta no existe. Leela de nuevo."
@@ -396,6 +397,9 @@ func (m *manejador) responderErrorBoleta(w http.ResponseWriter, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, dominio.ErrLLMRespuestaCortada):
+		// Mismo código que una respuesta inválida: la pantalla ya ofrece cargarla a mano.
+		servidor.ResponderError(w, http.StatusBadGateway, "ia_respuesta_invalida", msjBoletaCortada)
 	case errors.Is(err, dominio.ErrBoletaInvalida):
 		servidor.ResponderError(w, http.StatusBadRequest, "boleta_invalida", msjBoletaInvalida)
 	case errors.Is(err, dominio.ErrBoletaMuyGrande):

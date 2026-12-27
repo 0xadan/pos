@@ -143,6 +143,11 @@ func (*Repositorio) CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor
 		" UNION ALL SELECT 1 FROM intento_cobro_cc WHERE cuenta_cobro_id = ?1 AND "+intentoAbierto, cuentaID)
 }
 
+// CuentaTieneTardioPendiente indica si la cuenta tiene un pago de deuda aprobado que nadie anotó ni marcó devuelto.
+func (*Repositorio) CuentaTieneTardioPendiente(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error) {
+	return existe(ctx, q, "SELECT 1 FROM intento_cobro_cc WHERE cuenta_cobro_id = ?1 AND tardio = 'PENDIENTE'", cuentaID)
+}
+
 // PagoExternoUsado indica si el ID externo ya está en un pago o en un intento
 // Aprobado de una venta o de una deuda (RN-12). El intento en Timeout todavía no lo "usó".
 func (*Repositorio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {

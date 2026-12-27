@@ -105,8 +105,9 @@ func (s *Servicio) resolverItems(ctx context.Context, q db.Ejecutor, items []dom
 	return out, nil
 }
 
-// armar convierte el pedido en una oferta de dominio con los datos vigentes y la valida.
-func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (dominio.Oferta, error) {
+// armar convierte el pedido en una oferta de dominio con los datos vigentes y la valida. Sin estricto admite
+// productos dados de baja (una oferta con ventas los conserva, AD-5).
+func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta, estricto bool) (dominio.Oferta, error) {
 	margen := s.margenPB
 	if p.MargenMinimoPB != nil {
 		margen = *p.MargenMinimoPB
@@ -126,7 +127,7 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (do
 			return dominio.Oferta{}, err
 		}
 	}
-	items, err := s.resolverItems(ctx, q, items, true)
+	items, err := s.resolverItems(ctx, q, items, estricto)
 	if err != nil {
 		return dominio.Oferta{}, err
 	}
@@ -277,7 +278,7 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 	var o dominio.Oferta
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		o, err = s.armar(ctx, q, p)
+		o, err = s.armar(ctx, q, p, true)
 		return err
 	}); err != nil {
 		return Oferta{}, err
@@ -340,10 +341,10 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 		if g.Estado == EstadoFinalizada {
 			return errFinalizada("Esa oferta ya terminó: no se puede editar.")
 		}
-		if o, err = s.armar(ctx, q, p); err != nil {
+		if ventas, err = s.repo.TieneVentas(ctx, q, id); err != nil {
 			return err
 		}
-		ventas, err = s.repo.TieneVentas(ctx, q, id)
+		o, err = s.armar(ctx, q, p, !ventas)
 		return err
 	}); err != nil {
 		return Oferta{}, err
@@ -559,7 +560,7 @@ func (s *Servicio) simular(ctx context.Context, p PedidoOferta) (dominio.Oferta,
 	var o dominio.Oferta
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		o, err = s.armar(ctx, q, p)
+		o, err = s.armar(ctx, q, p, true)
 		return err
 	}); err != nil {
 		return o, dominio.Evaluacion{}, err

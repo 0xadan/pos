@@ -402,20 +402,19 @@ var casos = []Caso{
 		}},
 	// DIFERENCIA B-102a (intencional, ADR 0128 y ADR 0030 punto 10): con nada anotado, la deuda cierra el intento Aprobado
 	// con el pago PENDIENTE de que alguien decida; la venta lo deja en Timeout, avisa «ya pagó» (D6) y lo sigue
-	// consultando. Además, el pase a mano de la venta no se audita (B-032, no intencional).
+	// consultando.
 	{Nombre: "pago tardío después de pasar a mano",
 		Quiero:       Observado{Estados: "Aprobado", Llamadas: "crear consultar×4", Tardios: 1, PasadoManual: 1},
-		Venta:        &Observado{Estados: "Timeout", Llamadas: "crear consultar×5", Tardios: 1},
+		Venta:        &Observado{Estados: "Timeout", Llamadas: "crear consultar×5", Tardios: 1, PasadoManual: 1},
 		DestinoVenta: "EnCurso", DestinoDeuda: "saldo=990000 imputado=0",
 		Pasos: func(c *Corrida) {
 			c.aMano()
 			c.MP.Poner("processed")
 			c.vueltas(2, 2*time.Second)
 		}},
-	// DIFERENCIA B-102a (B-032, no intencional): el pase a mano de la venta no queda auditado; el de la deuda sí.
+	// B-032: el pase a mano queda auditado en los dos motores.
 	{Nombre: "pago tardío ya anotado a mano: se une, un solo pago",
 		Quiero:       Observado{Estados: "Aprobado", Pagos: 1, Facturas: 1, Llamadas: "crear consultar×4", PasadoManual: 1, Cobros: "mp:PAY1 495000 QR cta-mp a-mano"},
-		Venta:        &Observado{Estados: "Aprobado", Pagos: 1, Facturas: 1, Llamadas: "crear consultar×4", Cobros: "mp:PAY1 495000 QR cta-mp a-mano"},
 		DestinoVenta: "Confirmada", DestinoDeuda: "saldo=495000 imputado=495000",
 		Pasos: func(c *Corrida) {
 			c.aMano()
@@ -423,11 +422,11 @@ var casos = []Caso{
 			c.MP.Poner("processed")
 			c.vueltas(2, 2*time.Second)
 		}},
-	// DIFERENCIA B-102a (B-031, no intencional): la venta vuelve a consultar, ve la devolución y cierra el intento; la
-	// deuda no consulta más y deja el pago PENDIENTE, así que todavía se puede anotar. El pase sin auditar es B-032.
+	// DIFERENCIA B-102a (ADR 0128): la venta vuelve a consultar, ve la devolución y cierra el intento; la deuda no consulta
+	// más y deja el pago PENDIENTE, pero al anotarlo consulta la orden y lo rechaza (B-031).
 	{Nombre: "pago tardío devuelto antes de resolverlo",
 		Quiero:       Observado{Estados: "Aprobado", Llamadas: "crear consultar×4", Tardios: 1, PasadoManual: 1},
-		Venta:        &Observado{Estados: "Cancelado", Llamadas: "crear consultar×5"},
+		Venta:        &Observado{Estados: "Cancelado", Llamadas: "crear consultar×5", PasadoManual: 1},
 		DestinoVenta: "EnCurso", DestinoDeuda: "saldo=990000 imputado=0",
 		Pasos: func(c *Corrida) {
 			c.aMano()
@@ -485,11 +484,9 @@ var casos = []Caso{
 				c.T.Errorf("pedidos = %+v, órdenes = %d; quiero el mismo dos veces y una orden", p, n)
 			}
 		}},
-	// DIFERENCIA B-102a (B-032, no intencional): el pase a mano de la venta no queda auditado; el de la deuda sí.
 	{Nombre: "reinicio con el cobro pasado a mano y después se anota",
 		Quiero:       Observado{Estados: "Aprobado", Pagos: 1, Facturas: 1, Llamadas: "crear consultar×4", PasadoManual: 1, Cobros: "mp:PAY1 495000 QR cta-mp a-mano"},
 		DestinoVenta: "Confirmada", DestinoDeuda: "saldo=495000 imputado=495000",
-		Venta: &Observado{Estados: "Aprobado", Pagos: 1, Facturas: 1, Llamadas: "crear consultar×4", Cobros: "mp:PAY1 495000 QR cta-mp a-mano"},
 		Pasos: func(c *Corrida) {
 			c.aMano()
 			c.Reiniciar()
@@ -498,11 +495,11 @@ var casos = []Caso{
 			c.vueltas(2, 2*time.Second)
 		}},
 	// DIFERENCIA B-102a (intencional, ADR 0128 y ADR 0030 punto 10): tras reiniciar, la venta sigue consultando su intento en
-	// Timeout; la deuda ya lo cerró Aprobado con el pago PENDIENTE. El pase sin auditar es B-032.
+	// Timeout; la deuda ya lo cerró Aprobado con el pago PENDIENTE.
 	{Nombre: "reinicio con un pago tardío pendiente",
 		Quiero:       Observado{Estados: "Aprobado", Llamadas: "crear consultar×4", Tardios: 1, PasadoManual: 1},
 		DestinoVenta: "EnCurso", DestinoDeuda: "saldo=990000 imputado=0",
-		Venta: &Observado{Estados: "Timeout", Llamadas: "crear consultar×6", Tardios: 1},
+		Venta: &Observado{Estados: "Timeout", Llamadas: "crear consultar×6", Tardios: 1, PasadoManual: 1},
 		Pasos: func(c *Corrida) {
 			c.aMano()
 			c.MP.Poner("processed")

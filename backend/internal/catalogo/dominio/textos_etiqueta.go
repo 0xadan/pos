@@ -5,9 +5,9 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
-	"time"
 
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/reloj"
 )
 
 // TextosEtiqueta son los textos de las seis marcas de un modelo.
@@ -36,17 +36,9 @@ func TextosDeEtiqueta(d DatosEtiqueta, antes *dinero.Centavos) TextosEtiqueta {
 		t.Antes = dinero.FormatearPantalla(*antes)
 	}
 	if !d.PrecioActualizadoEn.IsZero() {
-		t.Fecha = d.PrecioActualizadoEn.In(zonaBA()).Format("02/01/2006")
+		t.Fecha = d.PrecioActualizadoEn.In(reloj.ZonaAR()).Format("02/01/2006")
 	}
 	return t
-}
-
-func zonaBA() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("ART", -3*3600)
-	}
-	return loc
 }
 
 // VersionEtiqueta es sha256 (16 hex) de producto, tipo, textos y código de barras.

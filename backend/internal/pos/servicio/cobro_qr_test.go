@@ -45,6 +45,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/usuarios"
 )
@@ -55,6 +56,7 @@ type mpOrdenes struct {
 	status, pagoID                      string
 	monto                               int64 // 0 = el del pedido
 	errCrear, errConsultar, errCancelar error
+	panico                              bool // ConsultarOrden revienta (B-056)
 	alCrear, alCancelar                 func()
 	pedidos                             []pagosdominio.PedidoOrdenQR
 	cancelaciones                       []string
@@ -85,6 +87,9 @@ func (m *mpOrdenes) CrearOrdenQR(_ context.Context, _ registro.Secreto, p pagosd
 func (m *mpOrdenes) ConsultarOrden(_ context.Context, _ registro.Secreto, id string) (pagosdominio.OrdenMP, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.panico {
+		panic("falla provocada")
+	}
 	if m.errConsultar != nil {
 		return pagosdominio.OrdenMP{}, m.errConsultar
 	}
@@ -1052,4 +1057,42 @@ func TestTimeoutPasadoManual_BloqueoYCierre_QR(t *testing.T) {
 			t.Fatalf("cobro = %+v; quiero el intento 2 sobre la misma cuenta", c)
 		}
 	})
+}
+
+// B-032, RN-21: pasar a mano queda a nombre de quien lo hizo, no de quien abrió el ticket.
+func TestCobroQR_PasarAManual_AuditaAlOperador_RN21(t *testing.T) {
+	e := nuevoEntornoQR(t)
+	v, _ := e.vender()
+	e.mp.fijar(func() {
+		e.mp.errConsultar, e.mp.errCancelar = pagosdominio.ErrMPSinConexion, pagosdominio.ErrMPSinConexion
+	})
+	for range 3 {
+		_ = e.pos.SeguirCobrosQR(t.Context())
+	}
+	otro := v.UsuarioID + 1000
+	if _, err := e.base.Escritor().ExecContext(t.Context(), `INSERT INTO usuario (id, nombre, rol, created_at, updated_at)
+		VALUES (?, 'Marta', 'CAJERO', '2026-12-01T12:00:00.000Z', '2026-12-01T12:00:00.000Z')`, otro); err != nil {
+		t.Fatal(err)
+	}
+	ctx := operador.Con(conCaja(t), operador.Operador{UsuarioID: otro, Rol: operador.RolCajero, DispositivoID: cajaPC.ID})
+	if _, err := e.pos.PasarCobroQRAManual(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ? AND usuario_id = ?",
+		servicio.AccionCobroQRPasadoManual, otro); n != 1 {
+		t.Fatalf("auditorías a nombre de quien pasó = %d", n)
+	}
+}
+
+// B-056: un pánico al consultar una cuenta no tira el programa ni deja el cobro trabado.
+func TestCobroQR_PanicoEnElPoller_NoTraba(t *testing.T) {
+	e := nuevoEntornoQR(t)
+	v, _ := e.vender()
+	e.mp.fijar(func() { e.mp.panico = true })
+	if err := e.pos.SeguirCobrosQR(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.mp.fijar(func() { e.mp.panico, e.mp.status = false, "processed" })
+	e.seguir()
+	e.quieroEstados(v.ID, "Confirmada/Aprobado")
 }

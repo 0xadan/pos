@@ -370,6 +370,8 @@ type FacturaCobro struct {
 	PuntoVenta, Numero int64
 	CAE                string
 	MontoCentavos      dinero.Centavos
+	// SaldoCentavos es el monto menos las Notas de Crédito con CAE (B-060).
+	SaldoCentavos dinero.Centavos
 }
 
 func textoOpcional(s *string) *string {

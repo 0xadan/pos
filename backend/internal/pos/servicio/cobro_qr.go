@@ -42,6 +42,9 @@ const (
 	// enviosMaximos de la orden (1 + 3) antes de pasar a Timeout.
 	enviosMaximos = 4
 
+	// mensajeVencido es el motivo que se guarda cuando el cobro termina por vencimiento.
+	mensajeVencido = "El cobro venció."
+
 	avisoManual = "Mercado Pago no responde. Si el cliente ya pagó con el QR, cobrá QR a mano en esta cuenta; si no, que no escanee el QR de la caja."
 )
 
@@ -142,6 +145,8 @@ type ConfigQR struct {
 
 // PedidoCobroQR inicia un cobro con QR por el total del ticket.
 type PedidoCobroQR struct {
+	// VentaID es la venta que la pantalla estaba cobrando (N-39). nil = el ticket abierto, sin comprobar.
+	VentaID       *int64
 	CuentaCobroID int64
 	MontoCentavos dinero.Centavos
 	Imprimir      *bool
@@ -158,9 +163,11 @@ type CobroQR struct {
 	CuentaCobroID int64           `json:"cuenta_cobro_id"`
 	MontoCentavos dinero.Centavos `json:"monto_centavos"`
 	VenceEn       time.Time       `json:"vence_en"`
-	SinConexion   bool            `json:"sin_conexion"`
-	Mensaje       string          `json:"mensaje"`
-	Imprimir      bool            `json:"imprimir"`
+	// Vencido: el cobro terminó por vencimiento, aunque el estado sea Cancelado (B-058).
+	Vencido     bool   `json:"vencido,omitempty"`
+	SinConexion bool   `json:"sin_conexion"`
+	Mensaje     string `json:"mensaje"`
+	Imprimir    bool   `json:"imprimir"`
 	// RevisarPago: Mercado Pago respondió, pero ese pago no sirve para este cobro.
 	RevisarPago bool `json:"revisar_pago"`
 	// Limitado: Mercado Pago pidió esperar (429); ReintentoEn es la próxima
@@ -459,6 +466,7 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		c.Mensaje = r.Motivo
 	}
 	c.RevisarPago = r.Revisar
+	c.Vencido = i.Estado == intentoVencido || (i.Estado == intentoCancelado && r.Motivo == mensajeVencido)
 	if i.Estado == intentoAprobado && m.parcial {
 		c.Parcial, c.RestanteCentavos = true, m.restante
 	}
@@ -561,6 +569,14 @@ func (s *Servicio) CobroQRActual(ctx context.Context) (*CobroQR, error) {
 	return &c, nil
 }
 
+// pedidoDeOtraVenta rechaza un inicio de cobro demorado de otra venta, como en Cobrar (N-31, N-39): no abre nada.
+func pedidoDeOtraVenta(pedida *int64, v *dominio.Venta, repetido *IntentoQR) error {
+	if pedida == nil || (v != nil && *pedida == v.ID) || (v == nil && repetido == nil) || (repetido != nil && *pedida == repetido.VentaID) {
+		return nil
+	}
+	return dominio.ErrTicketModificado
+}
+
 // IniciarCobroQR (CU-01) guarda el intento y deja la venta EsperandoPago en una
 // transacción, y recién después carga la orden en Mercado Pago (CP-05,
 // RN-03). Repetirlo con el mismo cobro abierto no crea otro.
@@ -593,6 +609,9 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 			return !esTransferencia(i) && !esPoint(i) && i.CuentaCobroID == p.CuentaCobroID && i.MontoCentavos == p.MontoCentavos
 		})
 		if err != nil {
+			return err
+		}
+		if err := pedidoDeOtraVenta(p.VentaID, v, rep); err != nil {
 			return err
 		}
 		if rep != nil {
@@ -763,7 +782,18 @@ func (s *Servicio) PasarCobroQRAManual(ctx context.Context) (CobroQR, error) {
 			return err
 		}
 		err = s.base.EnTransaccion(context.WithoutCancel(ctx), func(tx db.Ejecutor) error {
+			v, err := s.repo.LeerVentaPorID(ctx, tx, i.VentaID)
+			if err != nil {
+				return err
+			}
+			if v == nil {
+				return dominio.ErrNoExiste
+			}
 			if err := s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, intentoTimeout, "", respuesta); err != nil {
+				return err
+			}
+			// RN-21: pasar a mano queda auditado, como en Point y en el cobro de una deuda.
+			if err := s.auditarQR(ctx, tx, AccionCobroQRPasadoManual, v, *i, i.MontoCentavos, ""); err != nil {
 				return err
 			}
 			return s.volverATicket(ctx, tx, i.VentaID)

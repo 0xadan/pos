@@ -726,3 +726,54 @@ func TestInstruccion_SoloNegritas(t *testing.T) {
 		}
 	}
 }
+
+// B-047, ADR 0058: un DNI con puntos y un teléfono con espacios o guiones tampoco van al modelo; los importes, las
+// fechas y los años, sí.
+func TestAsistente_DocumentoConSeparadores(t *testing.T) {
+	a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, nil)
+	for _, malo := range []string{
+		"el DNI 30.123.456 me debe", "12.345.678", "dni 5.123.456.", "CUIT 20-30.123.456-7",
+		"llamá al 11 5555-1234", "al 11 5555 1234", "al 351-555-1234", "+54 9 2944 42-1234",
+	} {
+		if _, err := a.preguntar(malo); !errors.Is(err, dominio.ErrTextoConDocumento) {
+			t.Errorf("%q = %v; quiero ErrTextoConDocumento", malo, err)
+		}
+	}
+	if a.contar("asistente_mensaje") != 0 {
+		t.Fatal("un rechazado dejó filas")
+	}
+	for _, bueno := range []string{
+		"vendí $1.250.000?", "pasé los $ 12.345.678,50?", "fueron 1.250.000 pesos?", "más de $1.250.000.000?",
+		"del 2026-12-01 al 2026-12-15", "del 15-12-2026", "compará 2024 2025 2026",
+	} {
+		if _, err := a.preguntar(bueno); err != nil {
+			t.Errorf("%q = %v", bueno, err)
+		}
+	}
+}
+
+// B-047, ADR 0058: tabla de la revisión de seguridad. Los importes y las listas de números pasan; el DNI y el
+// teléfono partidos, no.
+func TestAsistente_FiltroDocumentosYTelefonos(t *testing.T) {
+	a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, nil)
+	frenados := []string{
+		"DNI 12.345.678 pesos", "el dni: 30.000.000", "30 123 456", "30-123-456", "30,123,456", "20 12 345 678 3",
+		"(11) 2345 6789", "(011) 2345-6789", "11.2345.6789", "11  2345  6789", "02944 421234", "2944 15 421234",
+		"15 5555 1234", "(0351) 555-1234",
+	}
+	pasan := []string{
+		"1.250.000", "12.500.000 este mes", "1.250.000 Pesos", "ARS 1.250.000", "ars 1.250.000", "1.250.000,50",
+		"12.345.678,50", "$ -1.250.000", "entre $1.000.000 y 1.500.000", "precios 100 200 1500", "$ 100 200 3000",
+		"entre 1000 50 2000", "$ 12 500 000", "de 300.000 2026 cuánto fue", "clientes sin DNI que deben $1.500.000",
+	}
+	for _, texto := range frenados {
+		if _, err := a.preguntar(texto); !errors.Is(err, dominio.ErrTextoConDocumento) {
+			t.Errorf("%q = %v; quiero ErrTextoConDocumento", texto, err)
+		}
+	}
+	for _, texto := range pasan {
+		if _, err := a.preguntar(texto); errors.Is(err, dominio.ErrTextoConDocumento) {
+			t.Errorf("%q frenado", texto)
+		}
+	}
+}

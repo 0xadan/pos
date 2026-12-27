@@ -116,10 +116,11 @@ func (r *Repositorio) LeerCompraPorClave(ctx context.Context, q db.Ejecutor, cla
 	return c, err == nil, err
 }
 
-// LeerCompraPorArchivo busca la compra de una foto de boleta (archivo_path).
+// LeerCompraPorArchivo busca la compra de una foto de boleta (archivo_path): la vigente y, si no hay, la anulada.
 func (r *Repositorio) LeerCompraPorArchivo(ctx context.Context, q db.Ejecutor, archivoPath string) (dominio.Compra, bool, error) {
 	var id int64
-	err := q.QueryRowContext(ctx, "SELECT id FROM compra WHERE archivo_path = ?", archivoPath).Scan(&id)
+	err := q.QueryRowContext(ctx, `SELECT id FROM compra WHERE archivo_path = ?
+		ORDER BY EXISTS (SELECT 1 FROM compra_anulacion a WHERE a.compra_id = compra.id), id DESC LIMIT 1`, archivoPath).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.Compra{}, false, nil
 	}

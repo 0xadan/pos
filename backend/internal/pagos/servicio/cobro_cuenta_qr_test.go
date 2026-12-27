@@ -14,9 +14,11 @@ import (
 	contabilidad "pos/backend/internal/contabilidad/servicio"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/pagos/adaptadores/falso"
+	"pos/backend/internal/pagos/casoscobro"
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/sesion"
 )
 
 // conCobroQR conecta el cobro de cuenta con QR. El Mercado Pago falso paga a los 10 s.
@@ -155,6 +157,71 @@ func TestCobroDeCuentaConQR_OcupaLaCuenta(t *testing.T) {
 	if _, err := e.svc.QuitarMP(e.ctx, e.cuentaMP, pin); !errors.Is(err, dominio.ErrCuentaConCobroQR) {
 		t.Errorf("desconectar = %v", err)
 	}
+	// B-025: tampoco se da de baja; un pago tardío suelto dejaría de verse.
+	if _, err := e.svc.BajaCuenta(e.ctx, e.cuentaMP, pin); !errors.Is(err, dominio.ErrCuentaConCobroQR) {
+		t.Errorf("dar de baja = %v", err)
+	}
+}
+
+// B-031 (RN-03, RN-21): antes de anotar un pago tardío se consulta la orden; si ya se devolvió o Mercado Pago no contesta,
+// no se anota y la deuda queda como estaba.
+func TestCobroDeCuentaConQR_TardioDevueltoNoSeAnota(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	e.conCobroQR()
+	mp := casoscobro.NuevoMP()
+	e.svc.ConOrdenesMP(mp)
+	m := e.cliente("Marta G.")
+	e.fiar(m, 900, montoFiado, false)
+	v := e.cobrarConQR(m, montoFiado)
+	e.sql(`UPDATE intento_cobro_cc SET estado = 'Timeout', respuesta_json = json_object('pasado_manual', json('true'), 'pasado_en', ?) WHERE id = ?`,
+		e.reloj.Ahora().Format(time.RFC3339Nano), v.ID)
+	mp.Poner("processed")
+	e.vueltaQR(2 * time.Second)
+	if n := e.n(`SELECT count(*) FROM intento_cobro_cc WHERE tardio = 'PENDIENTE'`); n != 1 {
+		t.Fatal("tenía que quedar pendiente de que alguien decida")
+	}
+	ctx := sesion.ConDispositivo(e.ctx, sesion.Dispositivo{ID: 1, Nombre: "Caja PC", Tipo: "CAJA"})
+	sinAnotar := func() {
+		t.Helper()
+		saldo := e.n(`SELECT SUM(monto_centavos) FROM movimiento_cc WHERE cliente_id = ?`, m)
+		pend := e.n(`SELECT count(*) FROM intento_cobro_cc WHERE tardio = 'PENDIENTE'`)
+		if pagos := e.n(`SELECT count(*) FROM pago WHERE id_externo IS NOT NULL`); pagos != 0 || saldo != montoFiado || pend != 1 {
+			t.Errorf("pagos = %d, saldo = %d, pendientes = %d; quiero 0, %d y 1", pagos, saldo, pend, montoFiado)
+		}
+	}
+	codigo := func(err error) string {
+		if x, ok := errors.AsType[*contabilidaddominio.Error](err); ok {
+			return x.Codigo
+		}
+		return fmt.Sprint(err)
+	}
+
+	mp.Fallar(dominio.ErrMPSinConexion, "consultar")
+	_, err := e.cont.ResolverPagoTardio(ctx, m, v.ID, contabilidaddominio.TardioAnotado, pin)
+	if codigo(err) != "no_disponible" {
+		t.Errorf("sin respuesta = %v; quiero no_disponible", err)
+	}
+	sinAnotar()
+
+	mp.Fallar(nil, "consultar")
+	mp.Devolver()
+	_, err = e.cont.ResolverPagoTardio(ctx, m, v.ID, contabilidaddominio.TardioAnotado, pin)
+	if codigo(err) != "pago_devuelto" {
+		t.Errorf("devuelto = %v; quiero pago_devuelto", err)
+	}
+	sinAnotar()
+
+	// B-031: un estado que no se reconoce (un contracargo) tampoco confirma el pago.
+	mp.Contracargar()
+	_, err = e.cont.ResolverPagoTardio(ctx, m, v.ID, contabilidaddominio.TardioAnotado, pin)
+	if codigo(err) != "pago_no_confirmado" {
+		t.Errorf("estado desconocido = %v; quiero pago_no_confirmado", err)
+	}
+	sinAnotar()
+
+	if _, err := e.cont.ResolverPagoTardio(ctx, m, v.ID, contabilidaddominio.TardioDevuelto, pin); err != nil {
+		t.Errorf("marcar devuelto: %v", err)
+	}
 }
 
 // RN-04 RN-12 RN-23: la factura del cobro recibido ya estaba pedida cuando ese mismo pago se aprobó en el cobro de cuenta. El
@@ -270,4 +337,23 @@ func (e *entornoCierre) candidatos() map[int64]int {
 		out[x.PagoID] = len(x.Candidatos)
 	}
 	return out
+}
+
+// B-031: con un pago tardío sin anotar no se desconecta ni se da de baja la cuenta: después no habría con qué consultarlo.
+func TestCobroDeCuentaConQR_TardioPendienteFrenaQuitarMPYBaja(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	e.conCobroQR()
+	e.tardio("mp:101")
+	for nombre, f := range map[string]func() error{
+		"quitar Mercado Pago": func() error { _, err := e.svc.QuitarMP(e.ctx, e.cuentaMP, pin); return err },
+		"dar de baja":         func() error { _, err := e.svc.BajaCuenta(e.ctx, e.cuentaMP, pin); return err },
+	} {
+		if err := f(); !errors.Is(err, dominio.ErrCuentaConPagoSinAnotar) {
+			t.Errorf("%s = %v; quiero ErrCuentaConPagoSinAnotar", nombre, err)
+		}
+	}
+	e.sql(`UPDATE intento_cobro_cc SET tardio = 'DEVUELTO' WHERE tardio = 'PENDIENTE'`)
+	if _, err := e.svc.QuitarMP(e.ctx, e.cuentaMP, pin); err != nil {
+		t.Errorf("resuelto, quitar = %v", err)
+	}
 }

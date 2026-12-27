@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"pos/backend/internal/shared/reloj"
 )
 
-// BuenosAires es UTC-3 fijo (Argentina no tiene horario de verano).
-var BuenosAires = time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
+// BuenosAires es la zona en la que se muestran las horas (shared/reloj).
+var BuenosAires = reloj.ZonaAR()
 
 // Parametros de Diagnosticar.
 type Parametros struct {

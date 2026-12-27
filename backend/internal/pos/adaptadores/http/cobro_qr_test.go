@@ -153,7 +153,23 @@ func TestAPICobroQR_RF08_CP05(t *testing.T) {
 	if _, resp := a.hacer("GET", ruta, nil, nil, true); !strings.Contains(string(resp), `"pagos_sin_cobrar":[]`) {
 		t.Errorf("GET = %s", resp)
 	}
-	quiero("POST", ruta, cuerpo, 200, "EsperandoPago")
+	// N-39: un inicio de cobro demorado de otra venta no abre nada, en ninguno de los tres.
+	for _, r := range []string{ruta, "/api/caja/ticket/cobro-transferencia", "/api/caja/ticket/cobro-point"} {
+		otra := strings.TrimSuffix(cuerpo, "}") + `,"venta_id":999999}`
+		if code, resp := a.hacer("POST", r, &otra, nil, true); code != 409 || !strings.Contains(string(resp), `"ticket_modificado"`) {
+			t.Errorf("POST %s de otra venta = %d %s; quiero 409 ticket_modificado", r, code, resp)
+		}
+	}
+	if _, resp := a.hacer("GET", ruta, nil, nil, true); !strings.Contains(string(resp), `"cobro":null`) {
+		t.Fatalf("después del rechazo = %s; no se abrió nada", resp)
+	}
+	var ventaID int64
+	if err := b.Lector().QueryRowContext(ctx, "SELECT max(id) FROM venta").Scan(&ventaID); err != nil {
+		t.Fatal(err)
+	}
+	conVenta := strings.TrimSuffix(cuerpo, "}") + fmt.Sprintf(`,"venta_id":%d}`, ventaID)
+	quiero("POST", ruta, conVenta, 200, "EsperandoPago")
+	quiero("POST", ruta, conVenta, 200, "EsperandoPago") // repetido: el mismo cobro
 	quiero("GET", ruta, "", 200, "EsperandoPago")
 	quiero("POST", "/api/caja/ticket/escanear", `{"codigo":"7791111111111","origen":"lector","multiplicador":1}`, 409, "")
 	quiero("POST", ruta+"/manual", "{}", 409, "")

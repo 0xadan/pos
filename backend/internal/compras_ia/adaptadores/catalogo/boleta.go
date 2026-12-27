@@ -135,13 +135,13 @@ func (b *Boleta) RegistrarCompra(ctx context.Context, p servicio.PedidoCompraBol
 	return out, nueva, rs, nil
 }
 
-// CompraPorArchivo busca la compra cargada con esa foto.
-func (b *Boleta) CompraPorArchivo(ctx context.Context, archivoPath string) (int64, bool, error) {
+// CompraPorArchivo busca la compra cargada con esa foto; anulada dice que ya no vale.
+func (b *Boleta) CompraPorArchivo(ctx context.Context, archivoPath string) (id int64, anulada, ok bool, err error) {
 	c, ok, err := b.svc.CompraPorArchivo(ctx, archivoPath)
 	if err != nil {
-		return 0, false, err
+		return 0, false, false, err
 	}
-	return c.ID, ok, nil
+	return c.ID, c.Anulada, ok, nil
 }
 
 func aLineaCompra(l servicio.LineaConfirmada) catdominio.LineaCompra {

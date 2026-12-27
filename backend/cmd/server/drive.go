@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	backupsfalso "pos/backend/internal/backups/adaptadores/falso"
@@ -59,7 +60,7 @@ func correrSubidorDrive(ctx context.Context, svc *backupsservicio.Servicio) func
 	fin := make(chan struct{})
 	go func() {
 		defer close(fin)
-		svc.Correr(ctx, tickSubidorDrive)
+		seguirSiempre(ctx, slog.Default(), "subidor de Drive", pausaTrasPanico, func() { svc.Correr(ctx, tickSubidorDrive) })
 	}()
 	return func() { cancelar(); <-fin; svc.Detener() }
 }

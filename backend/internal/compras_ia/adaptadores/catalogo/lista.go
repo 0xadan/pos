@@ -39,12 +39,26 @@ func (l *Lista) Cruzar(ctx context.Context, entradas []servicio.EntradaCruceBole
 // Revisar compara cada costo unitario con el costo vigente (RF-72) y busca la mejor cotización de otro
 // proveedor. Solo lectura.
 func (l *Lista) Revisar(ctx context.Context, proveedorID int64, consultas []servicio.ConsultaLista) ([]servicio.RevisionLista, error) {
+	// RF-17: la comparación usa el precio final. Si el proveedor pasa sus precios sin IVA, se le suman sus
+	// impuestos antes de comparar (lo mismo que CompararCotizaciones con una lista que no lo aclara).
+	prov, err := l.svc.Proveedor(ctx, proveedorID)
+	if err != nil {
+		return nil, traducirCompra(err)
+	}
 	out := make([]servicio.RevisionLista, len(consultas))
 	for desde := 0; desde < len(consultas); desde += tandaRevision {
 		hasta := min(desde+tandaRevision, len(consultas))
 		lineas := make([]catservicio.LineaRevisionCosto, 0, hasta-desde)
 		for _, c := range consultas[desde:hasta] {
-			lineas = append(lineas, catservicio.LineaRevisionCosto{ProductoID: c.ProductoID, CostoUnitario: c.CostoUnitario})
+			costo := c.CostoUnitario
+			if imp := prov.Impuestos; imp != nil && imp.CostoSinImpuestos {
+				d, err := catdominio.CalcularCostoConImpuestos(costo, imp.IVAPB, imp.OtrosPB)
+				if err != nil {
+					return nil, traducirCompra(err)
+				}
+				costo = d.Final
+			}
+			lineas = append(lineas, catservicio.LineaRevisionCosto{ProductoID: c.ProductoID, CostoUnitario: costo})
 		}
 		res, err := l.svc.RevisarCostos(ctx, lineas)
 		if err != nil {

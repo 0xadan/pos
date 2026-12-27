@@ -88,7 +88,7 @@ func (*Repositorio) HayNumeroEnVuelo(ctx context.Context, q db.Ejecutor, s domin
 // afectar exige que el UPDATE toque exactamente una fila; las violaciones de UNIQUE son ErrSerieOcupada.
 func afectar(r sql.Result, err error) error {
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if db.EsUnico(err) {
 			return dominio.ErrSerieOcupada
 		}
 		return fmt.Errorf("fiscal: guardar comprobante: %w", err)

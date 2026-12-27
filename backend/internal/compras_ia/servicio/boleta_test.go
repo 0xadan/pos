@@ -607,3 +607,36 @@ func TestEstadoBoletas_PreviaTotalYDescuento(t *testing.T) {
 		t.Fatalf("ya cargada = %+v, %v", est, err)
 	}
 }
+
+// B-048, RF-65: una compra anulada no ocupa su boleta: la misma lectura, u otra de la misma foto, se vuelve a cargar.
+func TestConfirmarBoleta_CompraAnuladaLiberaLaBoleta(t *testing.T) {
+	e := nuevoEntornoBoleta(t, nil)
+	e.programar(lecturaBoleta())
+	a := e.leer(jpegMinimo)
+	res, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("k1", a.Token, e.lineas(24, 115000)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.cat.AnularCompra(conCaja(t), res.Compra.ID); err != nil {
+		t.Fatalf("AnularCompra = %v", err)
+	}
+	otra, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("k2", a.Token, e.lineas(24, 105000)))
+	if err != nil || !otra.Nueva || otra.Compra.ID == res.Compra.ID {
+		t.Fatalf("la misma lectura tras anular = %+v, %v", otra, err)
+	}
+	// Con la nueva vigente, la boleta vuelve a estar ocupada.
+	var ec *dominio.ErrorCompra
+	if _, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("k3", a.Token, e.lineas(1, 105000))); !errors.As(err, &ec) && !errors.Is(err, dominio.ErrBoletaRepetida) {
+		t.Fatalf("segunda vigente = %v; quiero boleta_ya_cargada", err)
+	}
+	if _, err := e.cat.AnularCompra(conCaja(t), otra.Compra.ID); err != nil {
+		t.Fatalf("AnularCompra = %v", err)
+	}
+	b := e.leer(jpegMinimo)
+	if b.YaCargada != nil {
+		t.Fatalf("ya_cargada = %d; las dos están anuladas", *b.YaCargada)
+	}
+	if r, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("k4", b.Token, e.lineas(1, 105000))); err != nil || !r.Nueva {
+		t.Fatalf("la misma foto tras anular = %+v, %v", r, err)
+	}
+}
