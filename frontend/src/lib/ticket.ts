@@ -186,6 +186,8 @@ export interface TramoCobroPedido {
 }
 
 export interface PedidoCobrar {
+  /** La venta que la pantalla estaba cobrando (N-31): si en la caja ya hay otro ticket, el backend no cobra nada. */
+  ventaId?: number
   pagos: TramoCobroPedido[]
   imprimir?: boolean
   pin?: string
@@ -757,6 +759,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         }
       }
       const cuerpo: {
+        venta_id?: number
         pagos: typeof pagosJSON
         imprimir?: boolean
         pin?: string
@@ -765,6 +768,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         rubros_confirmados?: number[]
         rubros_confirmados_c?: string[]
       } = { pagos: pagosJSON }
+      if (p.ventaId !== undefined) cuerpo.venta_id = p.ventaId
       if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
       if (p.rubrosConfirmados !== undefined && p.rubrosConfirmados.length > 0) cuerpo.rubros_confirmados = p.rubrosConfirmados
       if (p.rubrosConfirmadosC !== undefined && p.rubrosConfirmadosC.length > 0) cuerpo.rubros_confirmados_c = p.rubrosConfirmadosC

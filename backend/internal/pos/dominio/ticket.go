@@ -123,6 +123,8 @@ type ProductoTicket struct {
 
 	// EnOferta es el precio de oferta que se muestra al lado del normal en las consultas (propuesta 0130); nil = no hay.
 	EnOferta *PrecioOferta
+	// PorCantidad es la oferta «2 por $3.500» que se muestra con el precio (propuesta 0146); nil = no hay.
+	PorCantidad *PorCantidad
 
 	// T-PC4-01: solo el consultor V con una etiqueta de la balanza (RF-03).
 	ImporteEtiquetaCentavos *dinero.Centavos

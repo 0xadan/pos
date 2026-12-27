@@ -10,7 +10,7 @@
 //     cobro-motivo-revisar. Un botón no permitido no se renderiza.
 // Supuesto del arnés falso: los cobros del token «-recibidos-<n>» llevan fecha_pago de «ahora» (>= facturar_desde).
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, cerrarTurnoPorAPI, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion, irASeccionConfiguracion } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, duenoSinVerificar, cerrarTurnoPorAPI, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion, irASeccionConfiguracion } from './ayudas'
 import { apartarPagosAnotadosAjenos } from './ayudas-conciliacion'
 
 test.describe.configure({ mode: 'serial' })
@@ -114,7 +114,7 @@ async function irACobros(page: Page, cuentaId: number): Promise<void> {
 
 const fila = (page: Page, monto: string) => page.getByTestId('fila-cobro-recibido').filter({ hasText: monto })
 
-/** La facturación está en la ficha de la cuenta: llave «Facturarlos solos», rubro y «Guardar» del encabezado. */
+/** La facturación está en la ficha de la cuenta: llave «Facturarlos solos», rubro y «Guardar» de la sección. */
 async function abrirCuenta(page: Page, nombre: string): Promise<{ ficha: Locator; llave: Locator; guardar: Locator }> {
   const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
   await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
@@ -146,6 +146,8 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y la Factura C sal
 
     await f.llave.click()
     await f.ficha.getByLabel('Rubro de la factura').selectOption({ label: 'Almacén' })
+    // La cuenta se preparó con PIN por la API (ADR 0133): el Dueño sale para que el PIN equivocado se pruebe de verdad.
+    await duenoSinVerificar(page)
     await f.guardar.click()
     await confirmarPin(page, '0000') // PIN equivocado: no activa (RN-21)
     await confirmarPin(page) // la ventana sigue abierta: se reintenta con el PIN bueno
@@ -212,7 +214,11 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await expect(cobro).toBeVisible()
     await expect(cobro.getByTestId('cobro-factura-estado')).toHaveCount(0)
 
-    // Facturar a mano ignora la pausa (hueco 11) y pide el PIN del Dueño (ADR 0111).
+    // Facturar a mano ignora la pausa (hueco 11) y pide el PIN del Dueño (ADR 0111); el de «Pausar» lo dejó
+    // verificado (ADR 0133), así que antes sale.
+    await duenoSinVerificar(page)
+    await page.reload()
+    await irACobros(page, id)
     // Pregunta antes: «Volver» no factura nada.
     await cobro.getByTestId('boton-facturar-cobro').click()
     await expect(page.getByRole('dialog', { name: '¿Facturar este cobro?' })).toBeVisible()
@@ -235,6 +241,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await page.goto('/#/configuracion/cuentas-de-cobro')
     const f2 = await abrirCuenta(page, nombre)
     await f2.llave.click()
+    await duenoSinVerificar(page)
     await f2.guardar.click()
     await confirmarPin(page)
     await expect(page.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
@@ -270,8 +277,23 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
 
     // Sin rubro de la cuenta no se puede facturar a mano (hueco 13); con rubro, sí.
     await expect(mp.getByTestId('boton-facturar-cobro')).toHaveCount(0)
-    await expect(page.getByTestId('cobro-aviso-rubro')).toBeVisible()
-    await activarPorApi(page, id, false, rubro)
+    const cartel = page.getByTestId('cobro-aviso-rubro')
+    await expect(cartel).toContainText(`Falta elegir el rubro de ${nombre}.`)
+    // U-081: el botón abre la cuenta que nombra, y el rubro se elige sin prender «Facturarlos solos».
+    await cartel.getByRole('link', { name: 'Ir a Cuentas de cobro' }).click()
+    const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
+    const ficha = region.getByTestId('cuenta-ficha')
+    await expect(ficha.getByLabel('Nombre', { exact: true })).toHaveValue(nombre)
+    await expect(ficha.getByTestId('llave-facturar').getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+    await ficha.getByLabel('Rubro de la factura').selectOption(String(rubro))
+    await duenoSinVerificar(page)
+    const enviado = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith(`/api/cuentas-cobro/${id}/facturacion`))
+    await region.getByTestId('cuenta-guardar').click()
+    await confirmarPin(page)
+    expect((await enviado).postDataJSON()).toMatchObject({ activo: false, rubro_id: rubro })
+    await expect(page.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+    await duenoSinVerificar(page)
+    await irACobros(page, id)
     await page.reload()
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     const cvu = fila(page, '$3.500')
@@ -282,7 +304,10 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
       await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}/, { timeout: 1_500 })
     })
 
-    // NC total con PIN (RN-21): PIN equivocado no la hace.
+    // NC total con PIN (RN-21): PIN equivocado no la hace. «Facturar» dejó al Dueño verificado (ADR 0133): sale.
+    await duenoSinVerificar(page)
+    await page.reload()
+    await irACobros(page, id)
     await cvu.getByTestId('boton-nc-cobro').click()
     const dialogoPin = await confirmarPinNC(page, PIN_MALO)
     // Esc se ignora mientras se envía: esperar a que vuelva el error (el campo se vacía).
@@ -365,12 +390,16 @@ test('cobrosFacturacion_pagoAnotado: PIN, lista de candidatos, «No facturar» y
     await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toBeFocused()
     expect(cuerpos).toEqual([{ pin: PIN_E2E }])
 
+    // Auditoría N-20 (ADR 0133): un pedido con PIN que vuelve con dudas hace releer el operador. La preparación ya
+    // había dejado verificado al Dueño por la API, así que desde acá ninguna de las dos ventanas pide el PIN.
     await fila(page, '$3.500').getByTestId('boton-facturar-cobro').click()
-    await confirmarFacturar(page)
-    await lista.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+    await expect(page.getByTestId('modal-facturar-cobro').getByTestId('ventana-pin-campo')).toHaveCount(0)
+    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    await expect(lista).toBeVisible()
+    await expect(lista.getByTestId('ventana-pin-campo')).toHaveCount(0)
     await page.getByTestId('modal-pago-anotado-confirmar').click()
     await expect(page.getByTestId('aviso-cobros')).toContainText('Factura pedida.')
-    expect(cuerpos.at(-1)).toEqual({ pin: PIN_E2E, confirmar: true })
+    expect(cuerpos.at(-1)).toEqual({ pin: '', confirmar: true })
   } finally {
     await borrarCuenta(page, id)
   }

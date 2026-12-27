@@ -10,6 +10,7 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { formatearFilaAumento, validarAumento, type PedidoAumento, type TipoAumento } from '../../lib/aumento'
   import { formatearPantalla } from '../../lib/dinero'
+  import { hrefGestion } from '../../lib/gestion'
   import { type Categoria, type ClienteProductos, type Rubro, type VistaAumento } from '../../lib/productosApi'
   import { crearClienteFichaProducto } from '../../lib/fichaProductoApi'
   import type { Proveedor } from '../../lib/proveedores'
@@ -61,6 +62,8 @@
   let claveVista = $state('')
   let error = $state<string | null>(null)
   let ok = $state<string | null>(null)
+  /** El último aumento mandó etiquetas a la cola (U-056). */
+  let conEtiquetas = $state(false)
   let trabajando = $state(false)
 
   // Cualquier cambio en filtros, tipo o valor invalida la vista previa.
@@ -206,7 +209,9 @@
     trabajando = true
     error = null
     try {
+      const enCola = etiquetas
       const r = await productosApi.aplicarAumento(pedidoVista, vista.huella)
+      conEtiquetas = enCola > 0
       ok = `Listo: ${r.cambiados} precios actualizados. Las etiquetas quedaron en la cola.`
       confirmando = false
       vista = null
@@ -254,7 +259,7 @@
       <FilaBotones opciones={TIPOS} elegido={tipo} onElegir={(t) => (tipo = t)} etiqueta="Tipo de aumento" semantica="pestanas" estirar testid="tipo-aumento" />
       <div class="flex gap-2.5">
         <Campo rotulo="Aumento" id="aum-valor" bind:value={valor} unidad={tipo === 'PORCENTAJE' ? '%' : '$'} inputmode="decimal" class="flex-1" />
-        <ListaElegir rotulo="Redondear al más cercano, de a" id="aum-redondeo" bind:value={redondeoTxt} opciones={opcionesRedondeo} class="flex-1" />
+        <ListaElegir rotulo="Redondear de a" id="aum-redondeo" bind:value={redondeoTxt} opciones={opcionesRedondeo} class="flex-1" />
       </div>
       <Casilla bind:checked={aumentarCosto} data-testid="aumento-costo" texto="Aumentar también el costo" />
       <Boton tamano="codigo" type="submit" disabled={trabajando}>Ver cómo quedan</Boton>
@@ -270,7 +275,9 @@
       {/if}
     {/snippet}
     {#if error}<Aviso tipo="error" texto={error} rol="alert" onCerrar={() => (error = null)} />{/if}
-    {#if ok}<Aviso tipo="listo" texto={ok} onCerrar={() => (ok = null)} />{/if}
+    {#if ok}
+      <Aviso tipo="listo" texto={ok} testid="aumento-hecho" accion={conEtiquetas ? { texto: 'Imprimir las etiquetas', href: hrefGestion('etiquetas'), testid: 'aumento-imprimir' } : undefined} onCerrar={() => (ok = null)} />
+    {/if}
     {#if vista === null}
       <EstadoVacio titulo="Todavía no hay vista previa." texto="Elegí los productos y cuánto, y tocá «Ver cómo quedan»." />
     {:else}

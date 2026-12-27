@@ -21,6 +21,7 @@ type PrecioAAplicar struct {
 // historial y la auditoría, y encola la etiqueta como un cambio de precio normal (origen MANUAL: el
 // Dueño decide el precio). Devuelve cuántos productos cambiaron de verdad (los hermanos de un grupo
 // cuentan). Los renglones cuyo precio ya era ese se saltean; si ninguno cambia, ErrPreciosSinCambio.
+// Dos productos del mismo grupo con precios distintos: ErrPreciosDeGrupoDistintos, sin cambiar nada.
 func (s *Servicio) AplicarPreciosCompra(ctx context.Context, compraID int64, precios []PrecioAAplicar) (int, error) {
 	if len(precios) == 0 || len(precios) > 500 {
 		return 0, dominio.DatosInvalidos("Elegí los precios para cambiar.")
@@ -51,12 +52,31 @@ func (s *Servicio) AplicarPreciosCompra(ctx context.Context, compraID int64, pre
 				return dominio.ErrProductoFueraDeCompra
 			}
 		}
-		lote := fmt.Sprintf("compra-%d", compraID)
-		for _, p := range precios {
+		// Un grupo de precio lleva un solo precio (RF-93): dos productos del mismo grupo con precios distintos se
+		// rechazan nombrándolos. Antes ganaba el último sin aviso. Con el mismo precio pasan y el grupo cuenta una vez.
+		prods := make([]dominio.Producto, len(precios))
+		type elegido struct {
+			precio dinero.Centavos
+			nombre string
+		}
+		porGrupo := map[int64]elegido{}
+		for i, p := range precios {
 			prod, err := s.repo.LeerProducto(ctx, tx, p.ProductoID)
 			if err != nil {
 				return err
 			}
+			prods[i] = prod
+			if prod.GrupoPrecioID == nil {
+				continue
+			}
+			if e, ok := porGrupo[*prod.GrupoPrecioID]; ok && e.precio != p.Precio {
+				return dominio.PreciosDeGrupoDistintos(e.nombre, prod.Nombre)
+			}
+			porGrupo[*prod.GrupoPrecioID] = elegido{p.Precio, prod.Nombre}
+		}
+		lote := fmt.Sprintf("compra-%d", compraID)
+		for i, p := range precios {
+			prod := prods[i]
 			precio := p.Precio
 			pedido := dominio.PreciosACambiar{PrecioVentaCentavos: &precio}
 			if prod.Tipo == dominio.TipoPesable {

@@ -469,6 +469,8 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'billete_10000',
         'billete_20000',
         'borrar_item',
+        'sumar_uno', // propuesta 0161-35
+        'restar_uno',
         'buscar_articulo',
         'buscar_nombre',
         'buscar_referencia',
@@ -1771,6 +1773,53 @@ describe('teclado del cobro con un medio elegido (T-DIS-05)', () => {
         expect(accionCaja(t(n, { alt: true }), enviando), `${cobroPaso} enviando Alt+${n}`).toBe('ninguna')
         expect(accionCaja(t(n, { alt: true }), sinTramos), `${cobroPaso} no cambiable Alt+${n}`).toBe('ninguna')
       }
+    }
+  })
+})
+
+// RF-08, RN-03 (auditoría 2026-12-26, U-063; decisión D10 a; revisión de la Tanda 4): en la espera de un cobro, Esc
+// mantenido no cuenta como un segundo Esc. La repetición automática llega a medio segundo y se comía el aviso.
+describe('accionCaja: Esc mantenido en la espera de un cobro', () => {
+  const ESPERA = { ...MODAL, esperandoQR: true }
+  it('el primer Esc cancela (la caja decide si avisa o cancela)', () => {
+    expect(accionCaja(t('Escape'), ESPERA)).toBe('cancelar')
+  })
+  it('la repetición de Esc, y la de Alt+V, no hacen nada', () => {
+    expect(accionCaja(t('Escape', { repeat: true }), ESPERA)).toBe('ninguna')
+    expect(accionCaja(t('v', { alt: true, repeat: true }), ESPERA)).toBe('ninguna')
+  })
+  it('fuera de la espera, Esc mantenido sigue cancelando', () => {
+    expect(accionCaja(t('Escape', { repeat: true }), MODAL)).toBe('cancelar')
+  })
+})
+
+// Auditoría 2026-12-26, U-068: con «No encontramos el código…» a la vista, Enter abre el alta.
+describe('teclado caja: Enter con el aviso de código inexistente', () => {
+  const C: ContextoCaja = { turno: 'abierto', modalAbierto: false, enviando: false, mapa: MAPA, codigoSinProducto: true }
+  it('con el campo vacío abre el alta', () => expect(accionCaja(t('Enter'), C)).toBe('crear_producto'))
+  it('el Enter de una lectura del lector no la abre (RN-15)', () => expect(accionCaja(t('Enter'), { ...C, enRafaga: true })).toBe('ninguna'))
+  it('con algo escrito manda el código', () => expect(accionCaja(t('Enter'), { ...C, hayEntrada: true })).toBe('enviar_codigo'))
+  it('mantenida, sin aviso o mandando algo, no hace nada', () => {
+    expect(accionCaja(t('Enter', { repeat: true }), C)).toBe('ninguna')
+    expect(accionCaja(t('Enter'), { ...C, codigoSinProducto: false })).toBe('ninguna')
+    expect(accionCaja(t('Enter'), { ...C, enviando: true })).toBe('ninguna')
+  })
+  it('con una ventana abierta (Q + Enter) sigue confirmando la ventana', () =>
+    expect(accionCaja(t('Enter'), { ...C, modalAbierto: true, esperaAbierta: true })).toBe('confirmar'))
+})
+
+// Propuesta 0161-35 (RN-15): + y - suman y restan uno al renglón elegido, solo en modo Escaneo.
+describe('teclado caja: + y - en el ticket', () => {
+  it('en Escaneo con turno', () => {
+    expect(accionCaja(t('+'), ESCANEO)).toBe('sumar_uno')
+    expect(accionCaja(t('-'), ESCANEO)).toBe('restar_uno')
+  })
+  it('en Búsqueda, en una ventana, sin turno o dentro de una ráfaga no hacen nada', () => {
+    for (const k of ['+', '-']) {
+      expect(accionCaja(t(k), BUSQUEDA)).toBe('ninguna')
+      expect(accionCaja(t(k), MODAL)).toBe('ninguna')
+      expect(accionCaja(t(k), SIN_TURNO)).toBe('ninguna')
+      expect(accionCaja(t(k), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
     }
   })
 })

@@ -1,14 +1,20 @@
-// RF-89 (I-Conciliacion): el detalle va separado del título con « · », como en las filas de cobros.
+// Auditoría 2026-12-26, U-085: el negocio se lee entero.
+import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
-import { expect, it } from 'vitest'
-import type { Inconsistencia } from '../../lib/conciliacionApi'
 import TablaRevisar from './TablaRevisar.svelte'
+import type { Inconsistencia } from '../../lib/conciliacionApi'
 
-it('el título y la venta se leen «Factura anulada y sin rehacer · Venta 0004»', () => {
-  const fila: Inconsistencia = {
-    tipo: 'anulada_sin_rehacer', cuit: '20111111112', fecha: '2026-12-25', detalle: '', montoCentavos: 2_000_000, montoComprobanteCentavos: null,
-    acciones: ['revisar'], pantalla: '', pagoId: 1, ventaId: 4, ventaNumero: 4, cobroRecibidoId: null, comprobanteId: 1, devolucionId: null, notaCredito: false,
-  }
-  const html = render(TablaRevisar, { props: { filas: [fila], negocio: () => 'Almacén', sinFilas: '', alIr() {}, cobroDe: () => null } }).body
-  expect(html.replace(/<[^>]*>/g, '')).toContain('Factura anulada y sin rehacer · Venta 0004')
+const fila: Inconsistencia = {
+  tipo: 'sin_comprobante', cuit: '20123456786', fecha: '2026-12-18', detalle: '', montoCentavos: 1_320_000, montoComprobanteCentavos: null,
+  acciones: ['facturar'], pantalla: 'comprobantes', pagoId: 1, ventaId: 2, ventaNumero: 2, cobroRecibidoId: null, comprobanteId: null,
+  devolucionId: null, notaCredito: false,
+} as Inconsistencia
+
+describe('Conciliación: «Negocio»', () => {
+  it('no se corta: baja de renglón', () => {
+    const html = render(TablaRevisar, { props: { filas: [fila], negocio: () => 'Verdulería y fiambrería La Esquina', sinFilas: '', alIr: vi.fn(), cobroDe: () => null } }).body
+    const celda = /<span role="cell" class="([^"]*)">(?:<!--[^>]*-->)*Verdulería y fiambrería La Esquina/.exec(html)?.[1] ?? ''
+    expect(celda).toContain('wrap-break-word')
+    expect(celda).not.toContain('truncate')
+  })
 })

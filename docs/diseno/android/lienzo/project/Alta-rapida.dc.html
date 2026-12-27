@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Alta rápida</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Producto nuevo</h1></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><main class="cuerpo">
+      <label class="campo apagado"><span>Código de barras</span><span class="caja"><input type="text" name="codigo" value="7790040133402" disabled="" spellcheck="false"></span></label>
+      <label class="campo"><span>Nombre</span><span class="caja"><input type="text" name="nombre" autocomplete="off" value="Galletitas Oreo 118 g"></span><span class="ayuda">Sugerido por el código. Cambialo si no es.</span></label>
+      <label class="campo importe"><span>Precio de venta</span><span class="caja es-foco"><span class="u">$</span><input type="text" inputmode="decimal" name="precio" autocomplete="off" value="2.350,00"></span></label>
+      <div><span class="rotulo" id="r-rubro" style="display:block;padding:0 0 4px">Rubro</span><div class="chips" role="group" aria-labelledby="r-rubro"><button type="button" class="chip" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Almacén</button><button type="button" class="chip" aria-pressed="false">Verdulería</button><button type="button" class="chip" aria-pressed="false">Fiambrería</button><button type="button" class="chip" aria-pressed="false">Panadería</button></div></div>
+      <button type="button" class="llave" role="switch" aria-checked="true"><span class="t">Imprimir la etiqueta ahora<small>Sale en la impresora de la caja</small></span><span class="palabra">Prendido</span><span class="riel-llave"></span></button>
+      <p style="font-size:var(--l-12);color:var(--tinta-2)">El costo, el proveedor y lo demás se completan después, desde la ficha o en la PC.</p>
+    </main><div class="pie-fijo-app"><button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal" style="flex:1">Guardar producto</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

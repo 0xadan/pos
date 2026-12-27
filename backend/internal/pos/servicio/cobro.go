@@ -19,6 +19,8 @@ const entidadVenta = "venta"
 
 // CobrarPedido contiene los tramos de pago, intención de impresión y PIN opcional.
 type CobrarPedido struct {
+	// VentaID es la venta que la pantalla estaba cobrando (N-31). nil = el ticket abierto, sin comprobar.
+	VentaID  *int64
 	Tramos   []dominio.TramoCobro
 	Imprimir *bool
 	PIN      registro.Secreto
@@ -186,6 +188,10 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if v == nil || !v.TieneItemsActivos() {
 			return dominio.ErrTicketVacioCobro
 		}
+		// N-31: un pedido demorado de otra venta no cobra el ticket que hay ahora, aunque el total coincida.
+		if p.VentaID != nil && *p.VentaID != v.ID {
+			return dominio.ErrTicketModificado
+		}
 		if v.ClienteID != nil && s.clientes != nil {
 			cli, activo, err := s.clientes.ObtenerCliente(ctx, q, *v.ClienteID)
 			if err != nil {
@@ -198,7 +204,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err != nil {
 			return err
 		}
-		resPre, err = validarCierre(v, intentos, p.Tramos, s.fiadoEnabled, cuentas)
+		resPre, err = validarCierre(v, intentos, p.Tramos, s.fiadoEnabled(), cuentas)
 		if err != nil {
 			return err
 		}
@@ -325,7 +331,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return err
 		}
 
-		res, err := validarCierre(v, intentos, p.Tramos, s.fiadoEnabled, cuentas)
+		res, err := validarCierre(v, intentos, p.Tramos, s.fiadoEnabled(), cuentas)
 		if err != nil {
 			return err
 		}

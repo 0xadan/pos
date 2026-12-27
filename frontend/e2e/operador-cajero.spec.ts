@@ -52,7 +52,7 @@ import {
   dialogoCobroCC,
   LABEL_PIN,
 } from './ayudas'
-import { bajarCajeros } from './ayudas'
+import { abrirVentasConTecla, bajarCajeros } from './ayudas'
 import { abrirDevolucion, elegirMotivo } from './consultas-d'
 
 test.describe.configure({ mode: 'serial' })
@@ -190,9 +190,7 @@ test('operador-cajero: @PC-4 HU-03 CP-20 D, G y la anulación con un Cajero pide
     await page.reload()
     await esperarConectada(page)
     await esperarLetra(page)
-    await page.keyboard.press('Alt+t')
-    const ventas = page.getByRole('dialog', { name: 'Ventas' })
-    await expect(ventas).toBeVisible()
+    const ventas = await abrirVentasConTecla(page)
     await ventas.getByTestId('venta-fila').first().click()
     const detalle = ventas.getByTestId('venta-detalle')
     await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Confirmada')
@@ -439,7 +437,9 @@ test('operador-cajero: RN-21 ficha de producto del Cajero sin Costo, Margen, His
     await expect(page.getByText('Margen', { exact: false })).toHaveCount(0)
     await expect(page.getByTestId('calcular-desde-costo')).toHaveCount(0)
     await expect(page.getByText('Historial de precios')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^Guardar(?! (la )?nota)/ })).toHaveCount(0)
+    // Propuesta 0143: el Cajero sí guarda el vencimiento, con su botón; el «Guardar» de la ficha no está.
+    await expect(page.getByRole('button', { name: /^Guardar(?! la fecha)/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Guardar la fecha', exact: true })).toBeDisabled()
     // Recargar parado en la ficha no pide el historial (sería 403) ni muestra un error.
     const historial: string[] = []
     page.on('request', (r) => { if (/\/historial($|\?)/.test(r.url())) historial.push(r.url()) })

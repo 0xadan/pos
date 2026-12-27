@@ -124,16 +124,32 @@ export function derivarReceptor(e: {
   docTipo: 80 | 86 | 96
   docNro: string
   condicionIva: string
+  /** Se tocó «Cambiar» sobre el documento ya guardado en la venta: vuelve a valer lo cargado en la pantalla. */
+  corrigiendo?: boolean
 }): { obligatorio: boolean; visible: boolean; bloquea: boolean; aEnviar: ReceptorCobro | undefined } {
   const { aptitud } = e
   const obligatorio = e.receptorForzado || (aptitud !== null && exigeReceptor(e.montoComprobanteCentavos, aptitud.topeCentavos))
   // Si el backend dijo `falta_receptor` el bloque se muestra aunque la aptitud no haya cargado (offline) o vaya vieja (F5).
-  const visible = e.receptorForzado || (aptitud !== null && aptitud.receptorFijado === null && e.hayComprobante && (obligatorio || e.receptorAbierto))
+  const visible = e.receptorForzado || (aptitud !== null && (aptitud.receptorFijado === null || e.corrigiendo === true) && e.hayComprobante && (obligatorio || e.receptorAbierto))
   const doc = validarDocumento(e.docTipo, e.docNro)
   const bloquea = visible && !doc.valido && (obligatorio || e.docNro.trim() !== '')
   const aEnviar = !visible || !doc.valido ? undefined : { docTipo: doc.docTipo, docNro: doc.docNro, condicionIva: Number(e.condicionIva) }
   return { obligatorio, visible, bloquea, aEnviar }
 }
+
+/** El documento se corrige solo mientras no se cobró ninguna parte: todas las facturas de la venta van al mismo nombre. */
+export const puedeCambiarDocumento = (cobradoCentavos: number): boolean => cobradoCentavos === 0
+
+/**
+ * «Identificar cliente» sin documento; con uno ya cargado queda «Cliente: DNI …» y al lado «Cambiar» (U-115): un
+ * documento mal tipeado se corrige antes de cobrar, porque la factura sale a ese número.
+ */
+export const ofrecerIdentificar = (
+  identificable: boolean,
+  receptor: { aEnviar: ReceptorCobro | undefined },
+  cobradoCentavos = 0,
+): 'identificar' | 'cambiar' | null =>
+  !identificable ? null : receptor.aEnviar === undefined ? 'identificar' : puedeCambiarDocumento(cobradoCentavos) ? 'cambiar' : null
 
 export function faltaAlgoFiscal(aviso: object | null, receptorBloquea: boolean): boolean {
   return aviso !== null || receptorBloquea
@@ -147,6 +163,14 @@ export function errorFiscalAlConfirmar(e: { avisoPendiente: object | null; recep
     return { mensaje, selector: '[data-testid="bloque-receptor"] input' }
   }
   return null
+}
+
+const ERRORES_DEL_DOCUMENTO = ['Pedí DNI, CUIT o CUIL del cliente.', 'Revisá el documento del cliente.']
+
+/** En los datos del cliente, lo del documento va debajo de Número y no en la franja (U-097). */
+export function errorDelNumero(errorVisible: string | null, errorDoc: string | null): { campo: string | null; franja: boolean } {
+  const delDocumento = errorVisible !== null && ERRORES_DEL_DOCUMENTO.includes(errorVisible)
+  return { campo: errorDoc ?? (delDocumento ? errorVisible : null), franja: errorVisible !== null && !delDocumento }
 }
 
 export function errorCuitFactura(pedirCuitFactura: boolean, cuitFacturaElegido: string): ErrorCobro | null {

@@ -143,7 +143,10 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 		return "", err
 	}
 
-	var b bytes.Buffer
+	// El paquete comprimido se junta en bloques: un búfer que crece duplicándose pediría hasta el doble y dejaría
+	// copias viejas sin borrar (auditoría 2026-12-26, B-017).
+	var b bloques
+	defer b.borrar()
 	gz := gzip.NewWriter(&b)
 	tw := tar.NewWriter(gz)
 	if err := agregarArchivo(tw, tmpRuta+".snapshot", nombreBase); err != nil {
@@ -165,7 +168,6 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 	if err := gz.Close(); err != nil {
 		return "", err
 	}
-	plano := b.Bytes()
 
 	p := cf.Parametros()
 	k := cf.CopiaPlano()
@@ -175,16 +177,17 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 	if err != nil {
 		return "", err
 	}
-	if tam := int64(len(plano) + g.Overhead()); tam > topePayload {
-		clear(plano)
+	if tam := int64(b.largo + g.Overhead()); tam > topePayload {
 		return "", fmt.Errorf("%w: paquete de %d bytes", ErrDemasiadoGrande, tam)
 	}
 	noncePayload, err := randBytes(g.NonceSize())
 	if err != nil {
 		return "", err
 	}
-	cifradoPayload := g.Seal(nil, noncePayload, plano, []byte(aadPayload))
-	clear(plano)
+	// Un solo bloque con lugar para la etiqueta: se cifra en el mismo lugar, sin otra copia del paquete. Lo que queda
+	// en plano son los bloques, que unir borra a medida que los copia.
+	plano := b.unir(g.Overhead())
+	cifradoPayload := g.Seal(plano[:0], noncePayload, plano, []byte(aadPayload))
 
 	planoClave := clave.CopiaPlano()
 	defer clear(planoClave[:])
@@ -252,6 +255,50 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 		return "", err
 	}
 	return finalRuta, nil
+}
+
+// tamBloque es el tamaño de cada bloque donde se junta el paquete comprimido.
+const tamBloque = 1 << 20
+
+// bloques es un io.Writer que guarda lo escrito en bloques de tamaño fijo, sin copiar lo anterior al crecer.
+type bloques struct {
+	partes [][]byte
+	largo  int
+}
+
+func (b *bloques) Write(p []byte) (int, error) {
+	n := len(p)
+	for len(p) > 0 {
+		if u := len(b.partes) - 1; u < 0 || len(b.partes[u]) == cap(b.partes[u]) {
+			b.partes = append(b.partes, make([]byte, 0, tamBloque))
+		}
+		u := len(b.partes) - 1
+		c := min(len(p), cap(b.partes[u])-len(b.partes[u]))
+		b.partes[u] = append(b.partes[u], p[:c]...)
+		p = p[c:]
+	}
+	b.largo += n
+	return n, nil
+}
+
+// unir devuelve todo lo escrito en un solo bloque, con lugar para extra bytes más, y borra y suelta los bloques.
+func (b *bloques) unir(extra int) []byte {
+	out := make([]byte, 0, b.largo+extra)
+	for i, parte := range b.partes {
+		out = append(out, parte...)
+		clear(parte)
+		b.partes[i] = nil
+	}
+	b.partes, b.largo = nil, 0
+	return out
+}
+
+// borrar pone en cero lo que quede escrito: si la copia se corta antes de cifrar, el plano no queda en memoria.
+func (b *bloques) borrar() {
+	for _, parte := range b.partes {
+		clear(parte[:cap(parte)])
+	}
+	b.partes, b.largo = nil, 0
 }
 
 func topeDe(nombre string) int64 {

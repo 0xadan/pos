@@ -279,7 +279,8 @@ test('ofertas: HU-11 CP-60 la lista muestra las tarjetas, las marcas y los 7 est
   // «Terminadas» incluye la vencida y la finalizada; «Vigentes» incluye la que empieza pronto.
   await page.getByTestId('filtro-ofertas-terminadas').click()
   await expect(page.getByTestId('oferta-fila')).toHaveCount(2)
-  await page.getByTestId('filtro-ofertas-activas').click()
+  // La tarjeta «Vigentes» filtra (la píldora se sacó, propuesta 0161).
+  await page.getByTestId('resumen-activas').click()
   await expect(page.getByTestId('oferta-fila')).toHaveCount(4)
   await page.getByTestId('filtro-ofertas-borradores').click()
   await expect(page.getByTestId('oferta-fila')).toHaveCount(1)
@@ -405,7 +406,7 @@ test('ofertas: HU-11 CP-26 alta de «2 Yogures a $3.500» con el simulador y «G
 
   try {
     await page.getByTestId('oferta-guardar-activar').click()
-    await expect(page.getByTestId('oferta-ok')).toContainText('Oferta guardada.')
+    await expect(page.getByTestId('oferta-ok')).toContainText('Guardado')
     await expect(page).toHaveURL(/#\/ofertas\/\d+$/)
     const guardada = (await listarOfertas(page)).find((o) => o.titulo === titulo) as Record<string, unknown> | undefined
     expect(guardada).toMatchObject({ estado: 'ACTIVA', tipo: 'CANTIDAD', cantidad_minima: 2, precio_centavos: 350_000 })
@@ -801,4 +802,80 @@ test('ofertas: RN-15 AD-6 el lector solo llena el buscador de productos; en otro
   } finally {
     await terminar(page, o.id)
   }
+})
+
+// U-095, U-072: en «Oferta nueva» el foco arranca en Título; al guardar incompleta salen todos los errores juntos, cada uno en
+// su campo, sin pedido al backend. Con ese primer foco y el título vacío, la lectura sigue yendo al producto (RN-15).
+test('ofertas: oferta nueva con foco en Título, errores juntos y lectura al producto', async ({ page }) => {
+  await abrirEmparejada(page)
+  const p = await producto(page, 'Yerba Errores', 100_000, 50_000)
+  await abrirNueva(page)
+  const titulo = page.getByTestId('oferta-titulo')
+  await expect(titulo).toBeFocused()
+  await escanearConLector(page, p.ean)
+  await expect(page.locator(`[data-testid="oferta-producto"][data-producto-id="${p.id}"]`)).toBeVisible()
+  await expect(titulo).toHaveValue('')
+
+  const posts = await conteoPosts(page, /\/api\/ofertas$/)
+  await page.getByTestId('oferta-guardar-borrador').click()
+  await expect(titulo).toBeFocused()
+  for (const texto of ['Poné un título.', 'Poné el precio.', 'Poné hasta cuándo.']) {
+    await expect(page.getByRole('alert').filter({ hasText: texto })).toBeVisible()
+  }
+  await expect(page.getByTestId('oferta-error')).toHaveCount(0)
+  expect(posts.n()).toBe(0)
+})
+
+// U-066: en el buscador de la oferta la flecha recorre los resultados y Enter elige el marcado.
+test('ofertas: U-066 flecha y Enter eligen en el buscador de productos', async ({ page }) => {
+  await abrirEmparejada(page)
+  await producto(page, 'Teclas Buscador A', 100_000, 50_000)
+  const b = await producto(page, 'Teclas Buscador B', 100_000, 50_000)
+  await abrirNueva(page)
+  const campo = page.getByTestId('buscar-producto-oferta')
+  await campo.fill('Teclas Buscador')
+  const resultados = page.getByTestId('oferta-resultado-busqueda')
+  await expect(resultados.filter({ hasText: b.nombre })).toBeVisible()
+  await expect(resultados.first()).toHaveAttribute('aria-current', 'true')
+  await campo.press('ArrowDown')
+  await expect(resultados.nth(1)).toHaveAttribute('aria-current', 'true')
+  const nombre = (await resultados.nth(1).textContent())!.trim()
+  await campo.press('Enter')
+  await expect(page.getByTestId('oferta-producto')).toContainText(nombre)
+})
+
+// U-132: una oferta que pierde plata no se activa sin preguntar.
+test('ofertas: U-132 activar un precio que pierde plata pregunta antes, con el importe', async ({ page }) => {
+  await abrirEmparejada(page)
+  const p = await producto(page, 'Pierde Plata', 100_000, 60_000)
+  const titulo = `Pierde plata ${SUF}`
+  await abrirNueva(page)
+  await page.getByTestId('oferta-titulo').fill(titulo)
+  await elegirProducto(page, 'ITEM', p)
+  await page.getByTestId('oferta-precio').fill('555,38')
+  await llenarFechas(page)
+  try {
+    await page.getByTestId('oferta-guardar-activar').click()
+    const pregunta = page.getByTestId('oferta-perdida')
+    await expect(pregunta).toContainText('Con este precio perdés $44,62 por unidad.')
+    await page.getByTestId('oferta-perdida-volver').click()
+    await expect(pregunta).toHaveCount(0)
+    expect((await listarOfertas(page)).some((o) => o.titulo === titulo), 'no se guardó').toBe(false)
+    await page.getByTestId('oferta-guardar-activar').click()
+    await page.getByTestId('oferta-perdida-confirmar').click()
+    // Sigue como siempre: queda bajo el margen mínimo y lo dice.
+    await expect(page.getByTestId('sim-bajo-piso').or(page.getByTestId('oferta-ok')).first()).toBeVisible()
+  } finally {
+    await terminarPorTitulo(page, titulo)
+  }
+})
+
+// U-010: una oferta nueva sin nada escrito no dice «Sin guardar».
+test('ofertas: la nueva avisa «Sin guardar» recién cuando se escribe algo', async ({ page }) => {
+  await abrirEmparejada(page)
+  await abrirNueva(page)
+  await expect(page.getByTestId('oferta-titulo')).toBeVisible()
+  await expect(page.getByTestId('oferta-sin-guardar')).toHaveCount(0)
+  await page.getByTestId('oferta-titulo').fill('Prueba sin guardar')
+  await expect(page.getByTestId('oferta-sin-guardar')).toContainText('Sin guardar')
 })

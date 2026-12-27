@@ -1,6 +1,7 @@
 // Textos y filas del cobro (lienzo «POS desde cero», K-*): derivados puros de lo que ModalCobro ya calculó. Todo en
 // centavos enteros; acá no se valida ni se cobra nada (RF-06, RF-53, RN-04).
 import type { CuentaCobro, MedioPago } from '../../lib/cobro'
+import { MENSAJE_SIN_CONEXION } from '../../lib/api'
 import { formatearPantalla } from '../../lib/dinero'
 
 const esDigital = (m: MedioPago): boolean => m === 'TRANSFERENCIA' || m === 'QR' || m === 'TARJETA'
@@ -36,6 +37,23 @@ export function bandaCobro(e: {
   }
 }
 
+/** El efectivo y el fiado se facturan solo si se pide (RN-04): su renglón lleva la casilla «Pedir factura». */
+export const ofreceFacturaEnCobro = (medio: MedioPago | null): boolean => medio === 'EFECTIVO' || medio === 'FIADO'
+
+/**
+ * Por cuánto sale la Factura C pedida (RN-04): el efectivo y el fiado de la venta van juntos en un solo comprobante.
+ * null si alguna de esas partes todavía no tiene importe.
+ */
+export function montoFacturaPedida(partes: readonly { medio: MedioPago; montoCentavos: number | null }[]): number | null {
+  let suma = 0
+  for (const p of partes) {
+    if (!ofreceFacturaEnCobro(p.medio)) continue
+    if (p.montoCentavos === null) return null
+    suma += p.montoCentavos
+  }
+  return suma
+}
+
 /** La frase de la factura según el medio que se ve. */
 export function textoFactura(e: {
   medio: MedioPago
@@ -44,23 +62,68 @@ export function textoFactura(e: {
   montoCentavos: number | null
   recargoCentavos: number
   razonSocial: string | undefined
-}): { titulo: string; texto: string } {
+  /** false: al negocio de la cuenta elegida le falta el certificado o el punto de venta; sin dato, no se sabe. */
+  negocioListo?: boolean
+}): { titulo: string; texto: string; pendiente: boolean } {
   const recargo = e.medio === 'TARJETA' ? e.recargoCentavos : 0
   const porTotal = e.montoCentavos === null ? '' : ` por ${formatearPantalla(e.montoCentavos + recargo)}`
   if (esDigital(e.medio)) {
+    if (e.negocioListo === false) {
+      return { titulo: 'La factura queda pendiente:', texto: 'al negocio de esta cuenta le falta el certificado o el punto de venta de ARCA.', pendiente: true }
+    }
     const a = e.razonSocial ? `, a nombre de ${e.razonSocial}` : ''
     if (e.estado === 'parte') {
-      return { titulo: 'Se factura la parte digital:', texto: `Factura C${porTotal}${a}.` }
+      return { titulo: 'Se factura la parte digital:', texto: `Factura C${porTotal}${a}.`, pendiente: false }
     }
-    return { titulo: 'Se factura sola:', texto: `Factura C${porTotal}${recargo > 0 ? ', con el recargo incluido' : ''}${a}.` }
+    return { titulo: 'Se factura sola:', texto: `Factura C${porTotal}${recargo > 0 ? ', con el recargo incluido' : ''}${a}.`, pendiente: false }
   }
-  if (e.facturar) return { titulo: 'Con factura:', texto: `Factura C${porTotal}.` }
-  if (e.medio === 'FIADO') return { titulo: 'Sin factura.', texto: 'El fiado se factura cuando lo paga.' }
-  return { titulo: 'Sin factura.', texto: '' }
+  if (e.facturar) return { titulo: '', texto: `Factura C${porTotal}.`, pendiente: false }
+  if (e.medio === 'FIADO') return { titulo: 'Sin factura.', texto: 'El fiado se factura cuando lo paga.', pendiente: false }
+  return { titulo: 'Sin factura.', texto: '', pendiente: false }
+}
+
+/**
+ * Si el negocio de ese CUIT puede facturar ya: está entre los que tienen certificado y punto de venta.
+ * undefined cuando no se sabe (no llegó la aptitud, o la cuenta no tiene CUIT a la vista).
+ */
+export function negocioListoParaFacturar(cuit: string | undefined, listos: readonly { cuit: string }[] | undefined): boolean | undefined {
+  if (listos === undefined || cuit === undefined || cuit === '') return undefined
+  return listos.some((c) => c.cuit === cuit)
 }
 
 /** Lo que distingue a la cuenta: la terminal (Point) o el alias, y el negocio que factura si se sabe. */
 export function detalleCuenta(c: CuentaCobro, conPoint: boolean, razonSocial: string | undefined): string {
   const dato = conPoint ? (c.terminalId ? `Terminal ${c.terminalId}` : '') : (c.alias ?? c.cvu ?? '')
   return [dato, razonSocial ? `factura ${razonSocial}` : ''].filter((x) => x !== '').join(' · ')
+}
+
+/** El verbo del botón principal. Nunca nombra un medio digital distinto del que se está cargando (U-114). */
+export function etiquetaPrincipal(e: {
+  /** Sin medio en el panel y con pagos anotados: lo que falta elegir. */
+  faltaElegirCentavos: number | null
+  noSuma: boolean
+  faltaCentavos: number
+  difCentavos: number
+  soloFiado: boolean
+  visible: MedioPago | null
+  visibleEsElPedido: boolean
+  /** El pago que se manda por Mercado Pago al confirmar, con el recargo incluido. */
+  pedido: { medio: MedioPago; centavos: number } | null
+  hayAnotados: boolean
+}): string {
+  if (e.faltaElegirCentavos !== null) return `Falta ${formatearPantalla(e.faltaElegirCentavos)}`
+  if (e.noSuma) return e.faltaCentavos > 0 ? `Falta ${formatearPantalla(e.faltaCentavos)}` : `Sobran ${formatearPantalla(-e.difCentavos)}`
+  if (e.pedido !== null) {
+    if (e.visible !== null && esDigital(e.visible) && !e.visibleEsElPedido) return 'Cobrar'
+    // Con otros pagos en la venta, el botón dice cuánto se pide por Mercado Pago.
+    const cuanto = e.hayAnotados ? ` ${formatearPantalla(e.pedido.centavos)}` : ''
+    if (e.pedido.medio === 'TARJETA') return `Cobrar${cuanto} con el Point`
+    return e.pedido.medio === 'QR' ? `Cobrar${cuanto} con QR` : 'Esperar transferencia'
+  }
+  return e.soloFiado ? 'Anotar en su cuenta' : 'Cobrar'
+}
+
+/** El error del cobro tal como se lee: sin conexión, además dice qué hacer (U-005). */
+export function textoErrorCobro(error: string): string {
+  return error === MENSAJE_SIN_CONEXION ? `${error} Esperá a que vuelva antes de cobrar.` : error
 }

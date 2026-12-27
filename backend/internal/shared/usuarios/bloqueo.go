@@ -12,11 +12,34 @@ import (
 	"pos/backend/internal/shared/registro"
 )
 
-// Bloqueo por PIN incorrecto (RN-21, supuesto 3 del plan T-PC4-02).
+// Bloqueo por PIN incorrecto (RN-21, supuesto 3 del plan T-PC4-02). El primero dura DuracionBloqueo; si se repite
+// dentro de VentanaBloqueos, crece (auditoría 2026-12-26, B-022; ADR 0052, enmienda del 2026-12-27).
 const (
 	MaxIntentos     = 5
 	DuracionBloqueo = 5 * time.Minute
+	VentanaBloqueos = 24 * time.Hour
 )
+
+// escalaBloqueo: cuánto dura el primer bloqueo de la ventana, el segundo, y del tercero en adelante.
+var escalaBloqueo = [...]time.Duration{DuracionBloqueo, 15 * time.Minute, time.Hour}
+
+// DuracionDelBloqueo dice cuánto dura un bloqueo nuevo según cuántos tuvo ya ese usuario dentro de VentanaBloqueos.
+func DuracionDelBloqueo(previos int) time.Duration {
+	return escalaBloqueo[min(max(previos, 0), len(escalaBloqueo)-1)]
+}
+
+// bloqueosRecientes cuenta los bloqueos del usuario desde `desde`. Salen de la auditoría, que se escribe en la misma
+// transacción que el bloqueo; un PIN bien puesto no los borra.
+func bloqueosRecientes(ctx context.Context, q db.Ejecutor, id int64, desde time.Time) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM log_auditoria
+		WHERE entidad = ? AND entidad_id = ? AND accion = ? AND fecha_hora >= ?`,
+		entidadAudito, id, AccionUsuarioBloqueado, db.Fecha(desde)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("leer los bloqueos de PIN: %w", err)
+	}
+	return n, nil
+}
 
 // ErrPINBloqueado: el usuario está bloqueado hasta Hasta. Cumple
 // errors.Is(err, ErrPINIncorrecto), así una traducción vieja falla cerrada.
@@ -173,7 +196,11 @@ func (s *Servicio) verificarPIN(ctx context.Context, p pedido) error {
 		bloquea := st.intentos >= MaxIntentos
 		var venceTxt string
 		if bloquea {
-			venceTxt = db.Fecha(ahora.Add(DuracionBloqueo))
+			previos, err := bloqueosRecientes(ctx, tx, p.sujetoID, ahora.Add(-VentanaBloqueos))
+			if err != nil {
+				return err
+			}
+			venceTxt = db.Fecha(ahora.Add(DuracionDelBloqueo(previos)))
 			hasta = venceTxt
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE usuario SET intentos_fallidos = ?, bloqueado_hasta = ? WHERE id = ?",

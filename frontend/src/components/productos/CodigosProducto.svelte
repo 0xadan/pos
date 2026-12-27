@@ -257,5 +257,7 @@
       {#if errores[f.clave]}<p class="col-span-3 m-0 text-minimo font-semibold text-error" role="alert">✕ {errores[f.clave]}</p>{/if}
     </div>
   {/each}
-  <Boton class="self-start" icono="mas" data-testid="agregar-codigo" disabled={soloLectura} onclick={() => void agregarRenglon()}>Agregar código o pack</Boton>
+  <!-- El Cajero lo ve apagado (lámina «Vista del cajero»); en una pantalla baja (1366×768) no se muestra, para que su
+       ficha entre sin desplazarse y el vencimiento, que es lo que sí puede cambiar, quede a la vista. -->
+  <Boton class="self-start {soloLectura ? '[@media(max-height:800px)]:hidden' : ''}" icono="mas" data-testid="agregar-codigo" disabled={soloLectura} onclick={() => void agregarRenglon()}>Agregar código o pack</Boton>
 </div>

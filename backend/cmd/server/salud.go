@@ -166,7 +166,7 @@ func (f fuenteFiscalSalud) PendientesCAE(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return fiscalservicio.ContarAlertasCAE(p.Comprobantes), nil
+	return fiscalservicio.ContarTrabadasCAE(p.Comprobantes), nil
 }
 
 func (f fuenteFiscalSalud) Topes(ctx context.Context) ([]contabilidaddominio.TopeCUIT, error) {

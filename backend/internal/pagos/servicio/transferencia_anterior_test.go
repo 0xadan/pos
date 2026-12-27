@@ -64,7 +64,7 @@ func TestTransferenciaAnterior_CobroDeCuentaPregunta(t *testing.T) {
 			if len(l) != 1 || l[0].VentaID != nil || len(l[0].Candidatos) != 1 || l[0].Candidatos[0].ID != cobro {
 				t.Fatalf("a elegir = %+v; quiero el pago 1 con el cobro %d", l, cobro)
 			}
-			if err := e.svc.ElegirTransferencia(e.ctx, 1, &cobro); err != nil {
+			if err := e.svc.ElegirTransferencia(e.ctx, 1, &cobro, pin); err != nil {
 				t.Fatal(err)
 			}
 			if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE id = ? AND pago_id = 1`, cobro); n != 1 {

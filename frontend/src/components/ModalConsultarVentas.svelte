@@ -35,6 +35,7 @@
   import TablaVentas from './consultar/TablaVentas.svelte'
   import VentanaFacturaDeNuevo from './consultar/VentanaFacturaDeNuevo.svelte'
   import VentanaNotaCreditoVenta from './consultar/VentanaNotaCreditoVenta.svelte'
+  import HechoDevolucion from './consultar/HechoDevolucion.svelte'
   import VentanaDeshacer, { type OpcionDeshacer } from './consultar/VentanaDeshacer.svelte'
   import ModalDevolucion from './ModalDevolucion.svelte'
 
@@ -605,14 +606,9 @@
     {#if error}
       <p class="m-0 shrink-0 rounded-control border border-error-borde bg-error-fondo px-2.5 py-2 text-control font-semibold" role="alert">{error}</p>
     {/if}
-    {#if resumenNC}
-      <p data-testid="resumen-nc" class="m-0 shrink-0 rounded-control border border-listo-borde bg-listo-fondo px-2.5 py-2 text-control font-semibold" role="status">{resumenNC}</p>
-    {/if}
+    <HechoDevolucion exito={mensajeExito} nc={resumenNC} />
     {#if avisoDevolucion}
       <p data-testid="aviso-devolucion" class="m-0 shrink-0 rounded-control border border-atencion-borde bg-atencion-fondo px-2.5 py-2 text-control font-semibold" role="status">{avisoDevolucion}</p>
-    {/if}
-    {#if mensajeExito}
-      <p class="m-0 shrink-0 rounded-control border border-listo-borde bg-listo-fondo px-2.5 py-2 text-control font-semibold" role="status">{mensajeExito}</p>
     {/if}
 
     <div class="flex min-h-0 flex-1 gap-4">

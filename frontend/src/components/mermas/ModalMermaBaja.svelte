@@ -1,5 +1,5 @@
 <script lang="ts">
-  // «Dar de baja mercadería» (I-Mermas; RF-51, CP-15, RN-15): el panel fijo de Informes › Mermas. Buscador por nombre o
+  // «Anotar una merma» (I-Mermas; RF-51, CP-15, RN-15): el panel fijo de Informes › Mermas. Buscador por nombre o
   // código (consultor, que no exige turno); producto elegido con «Cambiar»; cantidad (unidades enteras) o gramos
   // (pesables); motivo («Otro» abre un campo de hasta 120). «Uso del local» se registra como consumo interno y los demás
   // como merma. Los errores del producto salen como aviso arriba; los de cantidad y motivo, bajo su campo. Al registrar
@@ -271,7 +271,7 @@
   })
 </script>
 
-<Panel titulo="Dar de baja mercadería" testid="baja-modal" class="min-h-0" claseCuerpo="flex min-h-0 flex-col overflow-y-auto p-3.5">
+<Panel titulo="Anotar una merma" testid="baja-modal" class="min-h-0" claseCuerpo="flex min-h-0 flex-col overflow-y-auto p-3.5">
   <!-- Enter y Esc son del formulario: el que escucha es cada campo que está adentro. -->
   <div class="flex min-h-full flex-col gap-3" onkeydown={alTeclear} role="presentation">
     {#if aviso}<Aviso tipo="error" rol="alert" texto={aviso} testid="baja-aviso" />{/if}

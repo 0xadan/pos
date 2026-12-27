@@ -15,7 +15,7 @@
   import Estado from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
   import { mensajeDe, type GuardarSeccion } from './comun'
-  import Resultado from './Resultado.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
   let { flags, guardar }: { flags?: Configuracion['flags']; guardar?: GuardarSeccion } = $props()
@@ -182,8 +182,36 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<SeccionConfig titulo="Diagnóstico" claseCuerpo="grid gap-3 min-[1440px]:grid-rows-[minmax(min-content,1fr)] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_27.4rem] max-[1439px]:grid-cols-2 max-[1439px]:auto-rows-max max-[1099px]:grid-cols-1">
-  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
+<SeccionConfig titulo="Diagnóstico" claseCuerpo="grid gap-3 min-[1440px]:grid-rows-[minmax(min-content,1fr)] grid-cols-[27.4rem_minmax(0,1fr)_minmax(0,1fr)] max-[1439px]:grid-cols-2 max-[1439px]:auto-rows-max max-[1099px]:grid-cols-1">
+
+  <Panel titulo="Cómo está todo" class="max-[1439px]:col-span-2 max-[1099px]:col-span-1" testid="diagnostico-estado">
+    {#if errorTodo}<Aviso tipo="error" titulo={errorTodo} rol="alert" />{/if}
+    {#if todo}
+      <div class="overflow-hidden rounded-bloque border border-linea">
+        <table class="w-full border-collapse text-control" aria-label="Cómo está todo">
+          <thead class="bg-azul text-left text-detalle text-white">
+            <tr><th class="h-6.5 w-40 px-3 font-bold">Qué</th><th class="px-3 font-bold">Cómo está</th></tr>
+          </thead>
+          <tbody>
+            {#each todo as r (r.que)}
+              <tr class="border-b border-linea-renglon last:border-b-0" data-testid="diagnostico-{r.que}">
+                <th class="h-9 px-3 text-left font-normal whitespace-nowrap">{ROTULOS[r.que] ?? r.que}</th>
+                <td class="px-3 py-1"><Estado tono={tonoDe(r)} texto={r.detalle} class="wrap-anywhere whitespace-normal! [&>span]:whitespace-normal!" /></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {:else if !errorTodo}
+      <p class="m-0 text-control text-tinta-suave">Revisando…</p>
+    {/if}
+    <div class="flex flex-wrap items-center gap-2">
+      <Boton disabled={revisando} onclick={() => void revisar()}>Revisar todo de nuevo</Boton>
+      <Boton icono="impresora" disabled={todo === null} onclick={() => void imprimir()}>Imprimir el diagnóstico</Boton>
+    </div>
+    {#if impreso}<Aviso tipo={impreso.tipo} titulo={impreso.texto} onCerrar={() => (impreso = null)} />{/if}
+    <p class="m-0 text-detalle text-tinta-suave">Si llamás a quien te instaló el sistema, leele esta tabla.</p>
+  </Panel>
 
   <div class="col-span-2 grid min-w-0 grid-cols-2 grid-rows-[auto_1fr] gap-3 max-[1099px]:col-span-1 max-[1099px]:grid-cols-1">
     <Panel titulo="Lector de códigos" testid="diagnostico-lector">
@@ -218,13 +246,14 @@
             data-clave="lector_umbral_ms"
             value={umbral}
             error={errorUmbral || null}
+            title="Va de {UMBRAL_LECTOR_MIN_MS} a {UMBRAL_LECTOR_MAX_MS} ms"
             oninput={(ev) => {
               umbral = ev.currentTarget.value
               errorUmbral = ''
             }}
           />
-          <Boton tamano="codigo" aria-label="Guardar · PIN" title="Va de {UMBRAL_LECTOR_MIN_MS} a {UMBRAL_LECTOR_MAX_MS} ms" disabled={umbral === guardado} onclick={() => void alGuardar()}>Guardar</Boton>
         </div>
+        <GuardarPanel inactivo={umbral === guardado} {estado} {error} guardar={() => alGuardar()} />
       {/if}
       {#if medida}
         <Aviso tipo={anda ? 'listo' : 'atencion'} titulo={anda ? 'El lector anda bien.' : 'Llega lento.'} texto={anda ? 'Escribe mucho más rápido que una persona.' : 'Si el lector corta los códigos, subí el número de arriba.'} />
@@ -279,33 +308,4 @@
       </div>
     </Panel>
   </div>
-
-  <Panel titulo="Cómo está todo" class="max-[1439px]:col-span-2 max-[1099px]:col-span-1" testid="diagnostico-estado">
-    {#if errorTodo}<Aviso tipo="error" titulo={errorTodo} rol="alert" />{/if}
-    {#if todo}
-      <div class="overflow-hidden rounded-bloque border border-linea">
-        <table class="w-full border-collapse text-control" aria-label="Cómo está todo">
-          <thead class="bg-azul text-left text-detalle text-white">
-            <tr><th class="h-6.5 w-40 px-3 font-bold">Qué</th><th class="px-3 font-bold">Cómo está</th></tr>
-          </thead>
-          <tbody>
-            {#each todo as r (r.que)}
-              <tr class="border-b border-linea-renglon last:border-b-0" data-testid="diagnostico-{r.que}">
-                <th class="h-9 px-3 text-left font-normal whitespace-nowrap">{ROTULOS[r.que] ?? r.que}</th>
-                <td class="px-3 py-1"><Estado tono={tonoDe(r)} texto={r.detalle} class="wrap-anywhere whitespace-normal! [&>span]:whitespace-normal!" /></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {:else if !errorTodo}
-      <p class="m-0 text-control text-tinta-suave">Revisando…</p>
-    {/if}
-    <div class="flex flex-wrap items-center gap-2">
-      <Boton disabled={revisando} onclick={() => void revisar()}>Revisar todo de nuevo</Boton>
-      <Boton icono="impresora" disabled={todo === null} onclick={() => void imprimir()}>Imprimir el diagnóstico</Boton>
-    </div>
-    {#if impreso}<Aviso tipo={impreso.tipo} titulo={impreso.texto} onCerrar={() => (impreso = null)} />{/if}
-    <p class="m-0 text-detalle text-tinta-suave">Si llamás a quien te instaló el sistema, leele esta tabla.</p>
-  </Panel>
 </SeccionConfig>

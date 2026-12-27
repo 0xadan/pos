@@ -8,13 +8,14 @@
   import { hoyLocal } from '../../lib/fecha'
   import { type ItemTicket, type VentaTicket } from '../../lib/ticket'
   import { textoVencido } from '../../lib/vencimiento'
-  import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, llevaOferta, ordenarTicket } from '../../lib/lineaTicket'
+  import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, llevaOferta, nombreDeLinea, ordenarTicket, textoRenglones } from '../../lib/lineaTicket'
   import { textoResumenUltima, textoUltimaVenta, type DatosUltimaVenta } from '../../lib/ultimaVenta'
   import { textoVentaCobrada } from '../../lib/cobroQR'
   import Boton from '../base/Boton.svelte'
   import EtiquetaRubro from '../base/EtiquetaRubro.svelte'
   import Icono from '../base/Icono.svelte'
   import DespuesDeCobrarDigital from './DespuesDeCobrarDigital.svelte'
+  import FacturaDespues from './FacturaDespues.svelte'
 
   let {
     items,
@@ -52,7 +53,7 @@
     onReimprimir?: () => void
     onVerVenta?: () => void
     /** Vuelto de la última venta: solo se ve con el ticket vacío. */
-    ultimaVenta?: DatosUltimaVenta | null
+    ultimaVenta?: (DatosUltimaVenta & { imprimir?: boolean | null }) | null
     /** Reemplaza el cuerpo (caja cerrada). El encabezado de columnas queda. */
     cuerpo?: Snippet
   } = $props()
@@ -105,6 +106,26 @@
     return () => obs.disconnect()
   })
 
+  // Si la lista no entra, el encabezado dice cuántos renglones hay.
+  let desborda = $state(false)
+  $effect(() => {
+    void filas.length
+    const caja = desplazable
+    if (!caja) {
+      desborda = false
+      return
+    }
+    const medir = (): void => {
+      desborda = caja.scrollHeight > caja.clientHeight + 1
+    }
+    medir()
+    if (typeof ResizeObserver === 'undefined') return
+    const obs = new ResizeObserver(medir)
+    obs.observe(caja)
+    return () => obs.disconnect()
+  })
+  const renglones = $derived(textoRenglones(filas.length, desborda))
+
   // La fila seleccionada siempre a la vista (↑ ↓ en una lista larga).
   $effect(() => {
     if (seleccionadoId === null || !lista) return
@@ -118,7 +139,8 @@
     return `${formatearPantalla(it.precioUnitarioCentavos)} c/u`
   }
   const cantidad = (it: ItemTicket): string => (it.tipo === 'PESABLE' ? formatearKg(it.cantidadMilesimas) : cantidadVisible(it))
-  const INSIGNIAS: Partial<Record<ItemTicket['tipo'], string>> = { AJUSTE: 'AJUSTE', SENA: 'SEÑA', ENVASE: 'ENVASE' }
+  // El descuento o recargo no lleva insignia: su nombre ya dice qué es y a qué se le hizo (U-041).
+  const INSIGNIAS: Partial<Record<ItemTicket['tipo'], string>> = { SENA: 'SEÑA', ENVASE: 'ENVASE' }
 </script>
 
 {#snippet paso(testid: string, etiqueta: string, titulo: string, icono: 'mas' | 'menos', accion: () => void)}
@@ -144,7 +166,10 @@
   <div class="sobre-azul flex h-6.5 shrink-0 items-center gap-2.5 bg-azul px-3.5 text-minimo font-bold text-white">
     <span class="w-5 shrink-0" aria-hidden="true"></span>
     <span class="w-17 shrink-0 text-right">Cantidad</span>
-    <span class="min-w-0 flex-1 truncate" data-testid="ticket-cabecera">Producto</span>
+    <span class="flex min-w-0 flex-1 items-center gap-2">
+      <span class="truncate" data-testid="ticket-cabecera">Producto</span>
+      {#if renglones}<span class="shrink-0 font-semibold" data-testid="ticket-renglones">· {renglones}</span>{/if}
+    </span>
     <span class="w-29.5 shrink-0 text-right max-xl:w-22">Precio</span>
     <span class="w-23 shrink-0 text-right">Importe</span>
     <span class="ml-0.5 w-6.5 shrink-0" aria-hidden="true"></span>
@@ -166,10 +191,20 @@
           <li class="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-3 text-center" role="presentation" data-testid="ticket-vacio">
             {#if textoUltima}
               <div class="flex flex-col items-center gap-2.5" data-testid="aviso-ultima-venta" role="status">
-                {#if cobrada}<span class="flex items-center gap-1.5 text-texto font-bold text-listo"><Icono nombre="listo" tamano={18} />{cobrada}</span>{/if}
-                {#if textoUltima.rotulo !== cobrada}<span class="text-panel font-extrabold">{textoUltima.rotulo}</span>{/if}
+                {#if cobrada}<span class="flex items-center gap-1.5 text-texto font-bold text-listo" data-testid="ultima-venta-titulo"><Icono nombre="listo" tamano={18} />{textoUltima.titulo}</span>{/if}
+                {#if !cobrada || textoUltima.rotulo !== textoUltima.titulo}<span class="text-panel font-extrabold" data-testid="ultima-venta-rotulo">{textoUltima.rotulo}</span>{/if}
                 <span class="text-n54 leading-none font-black tracking-[-0.03em] tabular-nums" data-testid="ultima-venta-vuelto">{formatearPantalla(textoUltima.importeCentavos)}</span>
                 <span class="text-texto text-tinta-suave tabular-nums" data-testid="ultima-venta-detalle">{textoUltima.detalle}</span>
+                {#if textoUltima.medios.length > 0}
+                  <ul class="m-0 flex list-none flex-col gap-0.5 p-0 text-texto font-bold tabular-nums" data-testid="ultima-venta-medios" aria-label="Cómo se pagó">
+                    {#each textoUltima.medios as m (m)}<li>{m}</li>{/each}
+                  </ul>
+                {/if}
+                {#if ultimaVenta?.conFactura}
+                  {#key ultimaVenta.conFactura.ventaId}
+                    <FacturaDespues ventaId={ultimaVenta.conFactura.ventaId} imprime={ultimaVenta.imprimir !== false} />
+                  {/key}
+                {/if}
                 <div class="mt-1.5 flex flex-wrap justify-center gap-2">
                   <Boton sinFoco icono="impresora" atajo={teclaReimprimir} onclick={onReimprimir}>Reimprimir el ticket</Boton>
                   <Boton sinFoco onclick={onVerVenta}>Ver la venta</Boton>
@@ -242,7 +277,7 @@
                 <span class="w-5 shrink-0">{#if rubro}<EtiquetaRubro {rubro} />{/if}</span>
                 <span data-testid="item-cantidad" aria-live="polite" class="min-w-17 shrink-0 text-right font-bold whitespace-nowrap tabular-nums">{cantidad(it)}</span>
                 <span class="flex min-w-0 flex-1 items-center gap-1.5 {destacado ? 'font-bold' : 'font-medium'}">
-                  <span data-testid="item-nombre" class="truncate" title={it.descripcion}>{it.descripcion}</span>
+                  <span data-testid="item-nombre" class="truncate" title={nombreDeLinea(it, items)}>{nombreDeLinea(it, items)}</span>
                   {#if detalle}<span data-testid="item-detalle" class="shrink-0 text-detalle font-normal text-tinta-suave">{detalle}</span>{/if}
                   {#if vencido !== null}<span data-testid="item-vencido" class="shrink-0 rounded-etiqueta border border-error-contorno bg-superficie px-1.5 text-minimo font-bold text-error">{vencido}</span>{/if}
                   {#if llevaOferta(it, items)}<span data-testid="item-oferta" class="shrink-0 rounded-etiqueta border border-azul bg-superficie px-1.5 text-minimo font-bold text-azul">Oferta</span>{/if}
@@ -250,8 +285,8 @@
                 </span>
                 {#if destacado && controlesLinea(it) === 'pasos'}
                   <span role="group" aria-label="Cantidad" class="flex shrink-0 gap-1">
-                    {@render paso('item-restar', `Restar uno a ${it.descripcion}`, `Restar uno (${teclaBorrar})`, 'menos', () => onRestarItem(it.id))}
-                    {@render paso('item-sumar', `Sumar uno a ${it.descripcion}`, 'Sumar uno', 'mas', () => onSumarItem(it.id))}
+                    {@render paso('item-restar', `Restar uno a ${it.descripcion}`, 'Restar uno (-)', 'menos', () => onRestarItem(it.id))}
+                    {@render paso('item-sumar', `Sumar uno a ${it.descripcion}`, 'Sumar uno (+)', 'mas', () => onSumarItem(it.id))}
                   </span>
                 {/if}
                 <span class="w-29.5 shrink-0 text-right text-detalle font-normal whitespace-nowrap text-tinta-suave tabular-nums max-xl:w-22">{precio(it)}</span>

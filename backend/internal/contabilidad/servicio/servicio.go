@@ -55,8 +55,11 @@ const (
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
 		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionDeudaInicialCorregida, AccionCobroCCAnulado, AccionVinculoCobroFallido,
-		AccionCobroTransferenciaCC, AccionCobroIntegradoCC, AccionPasadoManualCC, AccionTardioCC, accionQRNoCoincide, accionQRSinConfirmar, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado, AccionLoteControlado}
+		AccionCobroTransferenciaCC, AccionCobroIntegradoCC, AccionPasadoManualCC, AccionTardioCC, accionQRNoCoincide, accionQRSinConfirmar, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado, AccionLoteControlado, AccionCobroCCReimpreso}
 }
+
+// AccionCobroCCReimpreso: se volvió a imprimir el comprobante de un cobro de cuenta (RN-21: sin PIN, auditado).
+const AccionCobroCCReimpreso = "COBRO_CC_REIMPRESO"
 
 // AccionEfectivoEsperadoVisto: el Dueño miró cuánto efectivo debería haber en el cajón, fuera del cierre.
 const AccionEfectivoEsperadoVisto = "EFECTIVO_ESPERADO_VISTO"
@@ -91,6 +94,11 @@ type Repositorio interface {
 	TurnoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.Turno, error)
 	// UltimoRegistro es la fecha más nueva entre ventas confirmadas, turnos y auditoría; cero = no hay nada.
 	UltimoRegistro(ctx context.Context, q db.Ejecutor) (time.Time, error)
+	// BloqueosDePIN: cuántos bloqueos de PIN hubo desde esa hora y de quiénes (del más reciente al más viejo).
+	BloqueosDePIN(ctx context.Context, q db.Ejecutor, desde time.Time) (int, []string, error)
+	// UltimoRegistroTurno es la fecha más nueva entre los pagos, los movimientos de caja y las anulaciones de cobros de
+	// cuenta del turno; cero = no hay nada.
+	UltimoRegistroTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (time.Time, error)
 	// InsertarTurno crea un turno ABIERTO; si ya hay otro, dominio.ErrTurnoAbierto.
 	InsertarTurno(ctx context.Context, q db.Ejecutor, usuarioID, dispositivoID int64, t dominio.Turno) (int64, error)
 	// Candidatos lee los productos que pueden entrar en Más usados.
@@ -282,8 +290,8 @@ type Servicio struct {
 	ventas          VentasRecientes
 	reloj           reloj.Reloj
 	aud             *auditoria.Servicio
-	cfg             flags.MasUsados
-	fiadoEnabled    bool
+	cfg             func() flags.MasUsados // se leen en cada uso: rigen al instante (propuesta 0149)
+	fiadoEnabled    func() bool
 	pub             PublicadorOutbox
 	crearBackup     func(context.Context, int64, registro.Secreto) (bool, error)
 	cancelarEspera  func(ctx context.Context, tx db.Ejecutor, usuarioID int64) (int, error)
@@ -403,6 +411,13 @@ func (s *Servicio) ConPIN(p AutorizadorPIN) *Servicio {
 // errSinOutbox: el servicio se armó sin ConOutbox (error de armado, 500).
 var errSinOutbox = errors.New("contabilidad: falta el outbox")
 
+// ConFlagsVigentes hace que «Más usados» y el fiado se lean en cada uso. La cantidad y los días de «Más usados»
+// valen desde el próximo turno: la lista se fija al abrirlo (RF-63).
+func (s *Servicio) ConFlagsVigentes(masUsados func() flags.MasUsados, fiado func() bool) *Servicio {
+	s.cfg, s.fiadoEnabled = masUsados, fiado
+	return s
+}
+
 // Nuevo arma el servicio con fiadoEnabled = true por defecto (compatibilidad).
 func Nuevo(b *db.Base, repo Repositorio, ventas VentasRecientes, r reloj.Reloj,
 	aud *auditoria.Servicio, cfg flags.MasUsados) (*Servicio, error) {
@@ -426,7 +441,7 @@ func NuevoConFlags(b *db.Base, repo Repositorio, ventas VentasRecientes, r reloj
 		ventas:       ventas,
 		reloj:        r,
 		aud:          aud,
-		cfg:          cfg,
-		fiadoEnabled: fiadoEnabled,
+		cfg:          func() flags.MasUsados { return cfg },
+		fiadoEnabled: func() bool { return fiadoEnabled },
 	}, nil
 }

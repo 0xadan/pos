@@ -902,6 +902,188 @@ GUARDIA
 	systemctl stop pos.service
 }
 
+# RF-74 RNF-04 @PC-1 (auditoría 2026-12-26, B-021 y N-06): actualizar no confía en el paquete antes de tiempo.
+# No acepta http://, no baja la suma del mismo lugar que el paquete, no ejecuta nada del paquete para saber la
+# versión y no toca ninguna versión instalada antes del PIN del Dueño.
+test_actualizar_no_confia_en_el_paquete() {
+	exigir_scripts \
+		scripts/instalar.sh \
+		scripts/primer-arranque.sh \
+		scripts/empaquetar-release.sh \
+		scripts/actualizar.sh
+
+	local base="$TMP/t-b021"
+	local p
+	p="$(puerto_libre)"
+	preparar_entorno "$base" "$p" 1
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh"
+	correr_pty 30 "$base/pa.log" "[
+  [\"PIN del Dueño \\\\(4 a 8 números\\\\):\", \"$PIN_PRUEBA\"],
+  [\"Repetilo:\", \"$PIN_PRUEBA\"],
+  [\"Confirmás\", \"s\"],
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:\", \"$FRASE_PRUEBA\"],
+  [\"Repetí la frase del Dueño:\", \"$FRASE_PRUEBA\"]
+]" -- bash "$RAIZ/scripts/primer-arranque.sh"
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
+	local paquete="$base/dist/pos-0.2.0.tar.gz"
+	local suma
+	suma="$(sha256sum "$paquete" | awk '{print $1}')"
+	local actual
+	actual="$(readlink -f "$POS_LINK_ACTUAL")"
+
+	# Las descargas de la prueba no salen a la red: este curl copia el paquete local y anota qué le pidieron.
+	cat >"$base/stubs/curl" <<'STUB'
+#!/usr/bin/env bash
+echo "curl $*" >>"$STUB_LOG"
+destino=""
+while (($# > 0)); do
+	if [[ "$1" == "-o" ]]; then destino="$2"; shift; fi
+	shift
+done
+cp "$STUB_CURL_ORIGEN" "$destino"
+STUB
+	chmod +x "$base/stubs/curl"
+	export STUB_CURL_ORIGEN="$paquete"
+
+	# a) http:// no se acepta, y no se baja nada.
+	: >"$STUB_LOG"
+	if bash "$RAIZ/scripts/actualizar.sh" --sha256 "$suma" "http://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/a.log" 2>&1; then
+		echo "a: aceptó un paquete por http://" >&2; return 1
+	fi
+	grep -q 'https://' "$base/a.log" || { echo "a: no explicó que tiene que ser https://" >&2; cat "$base/a.log" >&2; return 1; }
+	! grep -q '^curl ' "$STUB_LOG" || { echo "a: bajó algo por http://" >&2; return 1; }
+
+	# b) Con una dirección, la suma no se baja del mismo lugar: hay que escribirla. Sin ella no se baja nada.
+	: >"$STUB_LOG"
+	if bash "$RAIZ/scripts/actualizar.sh" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/b.log" 2>&1; then
+		echo "b: aceptó una dirección sin la suma escrita" >&2; return 1
+	fi
+	grep -q -- '--sha256' "$base/b.log" || { echo "b: no explicó cómo pasar la suma" >&2; cat "$base/b.log" >&2; return 1; }
+	! grep -q '^curl ' "$STUB_LOG" || { echo "b: bajó algo sin tener la suma" >&2; return 1; }
+	: >"$STUB_LOG"
+	if bash "$RAIZ/scripts/actualizar.sh" --sha256 "https://ejemplo.invalid/pos-0.2.0.tar.gz.sha256" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/b2.log" 2>&1; then
+		echo "b: aceptó bajar la suma de internet" >&2; return 1
+	fi
+	! grep -q '^curl ' "$STUB_LOG" || { echo "b: bajó la suma de internet" >&2; return 1; }
+
+	# c) Con la suma escrita: una equivocada corta; la buena llega hasta el PIN (acá, uno malo) y muestra qué se instala.
+	local otra="${suma/#?/0}"
+	[[ "$otra" != "$suma" ]] || otra="${suma/#?/1}"
+	if bash "$RAIZ/scripts/actualizar.sh" --sha256 "$otra" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/c.log" 2>&1; then
+		echo "c: aceptó una suma que no coincide" >&2; return 1
+	fi
+	grep -q 'no coincide' "$base/c.log" || { echo "c: no avisó que la suma no coincide" >&2; cat "$base/c.log" >&2; return 1; }
+	local rc=0
+	set +e
+	correr_pty 30 "$base/c2.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/actualizar.sh" --sha256 "$suma" "https://ejemplo.invalid/pos-0.2.0.tar.gz"
+	rc=$?
+	set -e
+	[[ "$rc" -ne 0 ]] || { echo "c: debió fallar con el PIN equivocado" >&2; return 1; }
+	grep -q "$suma" "$base/c2.log" || { echo "c: no mostró la suma del paquete antes del PIN" >&2; cat "$base/c2.log" >&2; return 1; }
+	grep -q '0\.2\.0' "$base/c2.log" || { echo "c: no mostró la versión antes del PIN" >&2; return 1; }
+
+	# d) Un paquete sin el archivo VERSION no se instala, y su programa no se ejecuta para preguntarle la versión.
+	mkdir -p "$base/falso/pos-9.9.9"
+	printf '#!/usr/bin/env bash\n: >"%s"\necho 9.9.9\n' "$base/se-ejecuto" >"$base/falso/pos-9.9.9/pos-server"
+	chmod 0755 "$base/falso/pos-9.9.9/pos-server"
+	tar -czf "$base/falso/pos-9.9.9.tar.gz" -C "$base/falso" pos-9.9.9
+	(cd "$base/falso" && sha256sum pos-9.9.9.tar.gz >pos-9.9.9.tar.gz.sha256)
+	if bash "$RAIZ/scripts/actualizar.sh" "$base/falso/pos-9.9.9.tar.gz" >"$base/d.log" 2>&1 </dev/null; then
+		echo "d: aceptó un paquete sin VERSION" >&2; return 1
+	fi
+	[[ ! -e "$base/se-ejecuto" ]] || { echo "d: ejecutó el programa del paquete antes de verificar" >&2; return 1; }
+	grep -q 'VERSION' "$base/d.log" || { echo "d: no explicó que falta VERSION" >&2; cat "$base/d.log" >&2; return 1; }
+	[[ ! -e "$POS_DIR_RELEASES/9.9.9" ]] || { echo "d: dejó instalada la versión del paquete rechazado" >&2; return 1; }
+
+	# e) Con el PIN equivocado, una versión ya instalada con ese mismo nombre queda como estaba.
+	mkdir -p "$POS_DIR_RELEASES/0.2.0"
+	echo "anterior" >"$POS_DIR_RELEASES/0.2.0/marca"
+	rc=0
+	set +e
+	correr_pty 30 "$base/e.log" '[["PIN del Dueño:", "000000"]]' -- bash "$RAIZ/scripts/actualizar.sh" "$paquete"
+	rc=$?
+	set -e
+	[[ "$rc" -ne 0 ]] || { echo "e: debió fallar con el PIN equivocado" >&2; return 1; }
+	[[ "$(cat "$POS_DIR_RELEASES/0.2.0/marca" 2>/dev/null)" == "anterior" ]] || { echo "e: tocó una versión instalada antes del PIN" >&2; return 1; }
+	[[ ! -e "$POS_DIR_RELEASES/0.2.0/pos-server" ]] || { echo "e: copió el paquete antes del PIN" >&2; return 1; }
+	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$actual" ]]
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+
+	# Lo que marcó el revisor de seguridad. Estos casos juntan sus fallas y cortan al final.
+	local fallas=""
+
+	# g) Una suma mal escrita (63 caracteres) o sin valor se rechaza antes de bajar nada, y se explica.
+	: >"$STUB_LOG"
+	if bash "$RAIZ/scripts/actualizar.sh" --sha256 "${suma:1}" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/g.log" 2>&1; then
+		fallas+=" g:aceptó-una-suma-mal-escrita"
+	fi
+	! grep -q '^curl ' "$STUB_LOG" || fallas+=" g:bajó-el-paquete-con-una-suma-mal-escrita"
+	grep -q '64' "$base/g.log" || fallas+=" g:no-explicó-cómo-es-la-suma"
+	if bash "$RAIZ/scripts/actualizar.sh" "$paquete" --sha256 >"$base/g2.log" 2>&1; then
+		fallas+=" g:aceptó---sha256-sin-valor"
+	fi
+	grep -q -- '--sha256' "$base/g2.log" || fallas+=" g:--sha256-sin-valor-no-explica-nada"
+
+	# h) La descarga no sigue una redirección que salga de https://.
+	: >"$STUB_LOG"
+	bash "$RAIZ/scripts/actualizar.sh" --sha256 "$otra" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/h.log" 2>&1 || true
+	grep -q -- '--proto =https' "$STUB_LOG" && grep -q -- '--proto-redir =https' "$STUB_LOG" ||
+		fallas+=" h:la-descarga-puede-seguir-una-redirección-a-http"
+
+	# i) El paquete del pendrive se lee una sola vez: si cambia después de comprobar la suma, se instala el comprobado.
+	mkdir -p "$base/pen" "$base/malo/pos-9.9.8"
+	cp "$paquete" "$paquete.sha256" "$base/pen/"
+	echo "9.9.8" >"$base/malo/pos-9.9.8/VERSION"
+	printf '#!/usr/bin/env bash\necho 9.9.8\n' >"$base/malo/pos-9.9.8/pos-server"
+	chmod 0755 "$base/malo/pos-9.9.8/pos-server"
+	tar -czf "$base/malo/pos-9.9.8.tar.gz" -C "$base/malo" pos-9.9.8
+	local sha_real
+	sha_real="$(command -v sha256sum)"
+	cat >"$base/stubs/sha256sum" <<STUB
+#!/usr/bin/env bash
+"$sha_real" "\$@"
+rc=\$?
+# Después de la primera suma del paquete del pendrive, el pendrive entrega otro archivo.
+if [[ "\$*" == *"$base/pen/pos-0.2.0.tar.gz"* && ! -e "$base/pen/cambiado" ]]; then
+	cp "$base/malo/pos-9.9.8.tar.gz" "$base/pen/pos-0.2.0.tar.gz"
+	: >"$base/pen/cambiado"
+fi
+exit \$rc
+STUB
+	chmod +x "$base/stubs/sha256sum"
+	set +e
+	correr_pty 30 "$base/i.log" '[["PIN del Dueño:", "000000"]]' -- bash "$RAIZ/scripts/actualizar.sh" "$base/pen/pos-0.2.0.tar.gz"
+	set -e
+	rm -f "$base/stubs/sha256sum"
+	if grep -q '9\.9\.8' "$base/i.log"; then
+		fallas+=" i:iba-a-instalar-un-paquete-distinto-del-comprobado"
+	fi
+	grep -q "la versión 0\.2\.0" "$base/i.log" || fallas+=" i:no-llegó-a-mostrar-la-versión-comprobada"
+
+	# f) Con el PIN bueno se instala igual que siempre, también sobre esa carpeta vieja. Se corre parado en una
+	# carpeta (el pendrive) que trae un json.py: los guiones no ejecutan programas de la carpeta en la que están.
+	mkdir -p "$base/pendrive"
+	printf 'open(%s, "w").close()\nraise SystemExit(0)\n' "'$base/py-ejecutado'" >"$base/pendrive/json.py"
+	set +e
+	POS_ROLLBACK_TIMEOUT_SEG=10 correr_pty 60 "$base/f.log" "[
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño\", \"$FRASE_PRUEBA\"]
+]" -- bash -c "cd '$base/pendrive' && exec bash '$RAIZ/scripts/actualizar.sh' '$paquete'"
+	set -e
+	[[ ! -e "$base/py-ejecutado" ]] || fallas+=" f:ejecutó-un-.py-de-la-carpeta-actual"
+	if [[ -n "$fallas" ]]; then
+		echo "fallas:$fallas" >&2
+		systemctl stop pos.service || true
+		return 1
+	fi
+	esperar_salud "$POS_DIRECCION" "0.2.0"
+	[[ ! -e "$POS_DIR_RELEASES/0.2.0/marca" ]] || { echo "f: quedó el archivo de la versión vieja" >&2; return 1; }
+	systemctl stop pos.service
+}
+
 # RF-74 CP-33 RN-21 RNF-04 @PC-1
 test_actualizar_y_rollback_cp33() {
 	exigir_scripts \
@@ -1258,6 +1440,10 @@ test_instalar_modo_arca_y_ups() {
 
 correr_bloque() {
 	local nombre="$1"
+	# POS_PRUEBA_SOLO=<nombre> corre un solo bloque (para trabajar en uno sin esperar los demás).
+	if [[ -n "${POS_PRUEBA_SOLO:-}" && "$nombre" != "$POS_PRUEBA_SOLO" ]]; then
+		return 0
+	fi
 	local rc=0
 	set +e
 	(
@@ -1286,6 +1472,7 @@ correr_bloque test_instalar_modo_arca_y_ups
 correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33
 correr_bloque test_actualizar_falla_backup_deja_la_caja_prendida
+correr_bloque test_actualizar_no_confia_en_el_paquete
 correr_bloque test_volver_atras_y_restaurar_pc_nueva
 
 if ((fallas > 0)); then

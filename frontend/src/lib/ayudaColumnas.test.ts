@@ -39,6 +39,10 @@ describe('columnasAyuda con el catálogo real', () => {
     expect(cols[4].filas.find((f) => f.texto === 'Pestañas de rápidos')?.tecla).toBe('Alt+1…5')
     expect(cols[3].filas.find((f) => f.texto === 'Medio de pago')?.tecla).toBe('Alt+1…5')
   })
+  it('sumar y restar uno van juntas (RF-27, propuesta 0161-35); ventas es una sola entrada (0161-6)', () => {
+    expect(cols[0].filas.find((f) => f.texto === 'Sumar o restar uno')).toMatchObject({ tecla: '+ -', disponible: true, acciones: ['sumar_uno', 'restar_uno'] })
+    expect(cols[4].filas.find((f) => f.acciones[0] === 'consultar_ventas')?.texto).toBe('Ventas y devoluciones')
+  })
   it('las habilitadas no llevan etapa', () => {
     // T-PC4-02 y T-PC6-04: cambiar_usuario (U) y stock_articulo (Alt+S) ya están habilitadas.
     const todas = cols.flatMap((c) => c.filas)
@@ -50,7 +54,7 @@ describe('columnasAyuda con el catálogo real', () => {
   })
   it('las teclas fijas también están, con texto corto', () => {
     const fijas = cols.flatMap((c) => c.filas.filter((f) => f.fija).map((f) => `${f.tecla}=${f.texto}`))
-    expect(fijas).toEqual(expect.arrayContaining(['N*=Varios iguales', '01…09=Genérico (importe libre)', 'Enter=Confirmar', 'Esc=Volver', '0…9=Escribir el monto']))
+    expect(fijas).toEqual(expect.arrayContaining(['3* y el código=Varios iguales', '01…09=Genérico (importe libre)', 'Enter=Confirmar', 'Esc=Volver', '0…9=Escribir el monto']))
     // Auditoría 2026-12-25, I1: en un importe el «.» del teclado principal separa miles; no es decimal.
     expect(fijas).toContain(',=Decimales (o el punto del numérico)')
     // CP-98 (propuesta 0138): las teclas de «Tickets en espera».

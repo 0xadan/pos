@@ -6,6 +6,13 @@ import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { fotoUrlPropia } from './fotoUrl'
 import { mapearAtribucion, type AtribucionFoto } from './ean'
 
+/** Una foto de internet para el código de un producto; `url` es una ruta de este sistema. */
+export interface OpcionFoto {
+  codigo: string
+  url: string
+  fuente: string
+}
+
 export interface FotoGuardada {
   fotoUrl: string
   formato: string
@@ -20,9 +27,9 @@ export interface FotoSugeridaGuardada extends FotoGuardada {
 export interface ClienteFotos {
   subir(id: number, foto: Blob): Promise<FotoGuardada>
   /** «Usar esta foto» (solo el Dueño): el backend baja la foto sugerida del código y la deja como foto del producto. */
-  usarSugerida(id: number, codigo: string): Promise<FotoSugeridaGuardada>
+  usarSugerida(id: number, codigo: string, fuente?: string): Promise<FotoSugeridaGuardada>
   /** «Usar la foto sugerida» de un producto guardado (ADR 0095): sale a internet; solo cuando el Dueño lo toca. */
-  buscarSugerida(id: number): Promise<{ codigo: string; url: string }>
+  buscarSugerida(id: number): Promise<OpcionFoto[]>
   quitarFondo(id: number): Promise<FotoGuardada>
   /** Vuelve a la foto anterior (solo el Dueño): el archivo sigue en el servidor, con su atribución. */
   volver(id: number, actualUrl: string, anteriorUrl: string): Promise<FotoGuardada>
@@ -53,7 +60,15 @@ function mapear(v: unknown): FotoGuardada {
 }
 
 /** La miniatura sugerida tiene que ser una ruta de este sistema. */
-const fotoUrlPropiaEan = (v: unknown): string | null => (typeof v === 'string' && /^\/api\/catalogo\/ean\/[0-9]{8,14}\/foto-sugerida$/.test(v) ? v : null)
+const fotoUrlPropiaEan = (v: unknown): string | null => (typeof v === 'string' && /^\/api\/catalogo\/ean\/[0-9]{8,14}\/foto-sugerida(\?fuente=[a-z]+)?$/.test(v) ? v : null)
+
+export function mapearOpcionFoto(v: unknown): OpcionFoto {
+  if (typeof v !== 'object' || v === null) throw invalido()
+  const o = v as Record<string, unknown>
+  const url = fotoUrlPropiaEan(o.url)
+  if (typeof o.codigo !== 'string' || typeof o.fuente !== 'string' || url === null) throw invalido()
+  return { codigo: o.codigo, url, fuente: o.fuente }
+}
 
 /** El `?v=` de una foto propia: identifica el archivo. */
 const versionFoto = (url: string): string | null => (fotoUrlPropia(url) === null ? null : (/\?v=(.+)$/.exec(url)?.[1] ?? null))
@@ -71,19 +86,18 @@ export function crearClienteFotos(api: Api, buscar: typeof fetch = (...a) => glo
       return mapear(await api.pedir<unknown>('POST', `/api/productos/${id}/foto`, foto))
     },
 
-    async usarSugerida(id, codigo) {
+    async usarSugerida(id, codigo, fuente) {
       exigirId(id)
       if (!/^[0-9]{8,14}$/.test(codigo)) throw new ErrorApi('datos_invalidos', 'Ese código no es válido.', 0)
-      const r = await api.pedir<unknown>('POST', `/api/productos/${id}/foto/sugerida`, { codigo })
+      const r = await api.pedir<unknown>('POST', `/api/productos/${id}/foto/sugerida`, fuente === undefined ? { codigo } : { codigo, fuente })
       return { ...mapear(r), atribucion: mapearAtribucion((r as Record<string, unknown>).atribucion) }
     },
 
     async buscarSugerida(id) {
       exigirId(id)
       const o = (await api.pedir<unknown>('POST', `/api/productos/${id}/foto/sugerida/buscar`)) as Record<string, unknown> | null
-      const url = fotoUrlPropiaEan(o?.url)
-      if (o === null || typeof o.codigo !== 'string' || url === null) throw invalido()
-      return { codigo: o.codigo, url }
+      if (o === null || !Array.isArray(o.opciones) || o.opciones.length === 0) throw invalido()
+      return o.opciones.map(mapearOpcionFoto)
     },
 
     async quitarFondo(id) {

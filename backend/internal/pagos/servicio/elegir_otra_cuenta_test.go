@@ -48,7 +48,7 @@ func TestElegirCobroDeOtroCuit_FacturaElQueCobro(t *testing.T) {
 			e.ventaAMano(900, "TRANSFERENCIA", otra.ID, monto)
 			e.vincular(900)
 			e.facturarVenta(900)
-			if err := e.svc.ElegirTransferencia(e.ctx, 900, &cobro); err != nil {
+			if err := e.svc.ElegirTransferencia(e.ctx, 900, &cobro, pin); err != nil {
 				t.Fatal(err)
 			}
 			errMP(nil)

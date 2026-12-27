@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Publicar con Compartir</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Publicar oferta</h1></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><main class="cuerpo"><div style="display:flex;align-items:center;gap:4px;justify-content:center"><button type="button" class="btn-icono" aria-label="Diseño anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button>
+       <div class="cartel-prev" style="width:200px" role="img" aria-label="Imagen para publicar: 2 yogures Tregar 900 ml a $3.500,00"><small translate="no">EL MOLINO</small><div class="hueco">Sin foto</div><b>2 yogures Tregar 900 ml</b><strong>$3.500</strong><small>Hasta el 31/12 · Luis Braille 763</small></div>
+       <button type="button" class="btn-icono" aria-label="Diseño siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></button></div>
+     <p style="text-align:center;font-size:var(--l-12);color:var(--tinta-2)">Diseño 2 de 4</p>
+     <div class="caja-aviso aten"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg>Este producto no tiene foto</b><button type="button" class="btn texto" style="margin:0 0 -8px -12px;color:inherit;min-height:48px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>Tomar la foto ahora</button></div>
+     <label class="campo"><span>Texto para acompañar</span><span class="caja" style="align-items:flex-start;padding:12px 14px;min-height:76px;font-size:var(--l-14)">¡Oferta de fin de año! Llevá 2 yogures Tregar de 900 ml por $3.500. Hasta el 31/12 en El Molino.</span></label>
+     <button type="button" class="btn texto" style="align-self:flex-start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"></path><path d="M8.5 10.5h.5M12 10.5h.5M15.5 10.5h.5"></path></svg>Proponer otro texto con IA · quedan 27 hoy</button></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"></circle><circle cx="17.5" cy="6" r="2.5"></circle><circle cx="17.5" cy="18" r="2.5"></circle><path d="m8.2 10.8 7-3.6M8.2 13.2l7 3.6"></path></svg>Compartir</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

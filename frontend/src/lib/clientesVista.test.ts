@@ -399,3 +399,25 @@ describe('anular un cobro de cuenta', () => {
     expect(validarMotivoAnulacion('otro', ' lo cargué dos veces ')).toEqual({ ok: true, motivo: 'lo cargué dos veces' })
   })
 })
+
+// Revisión de caja de la Tanda 8 (U-025): con fiado sin cliente, Enter abre el buscador. Si ya trae marcada la primera
+// fila, tres Enter seguidos le fían al primero de la lista sin haberlo elegido.
+describe('filaInicial: qué fila trae marcada el buscador de clientes', () => {
+  it('abierto desde el cobro y sin texto, ninguna: hay que elegir', async () => {
+    const { filaInicial } = await import('./clientesVista')
+    expect(filaInicial({ cantidad: 5, preferida: -1, buscando: false, sinMarcar: true })).toBe(-1)
+  })
+
+  it('al escribir se marca la primera, como siempre', async () => {
+    const { filaInicial } = await import('./clientesVista')
+    expect(filaInicial({ cantidad: 5, preferida: -1, buscando: true, sinMarcar: true })).toBe(0)
+  })
+
+  it('con W queda como estaba: la primera, o el cliente que ya tiene el ticket', async () => {
+    const { filaInicial } = await import('./clientesVista')
+    expect(filaInicial({ cantidad: 5, preferida: -1, buscando: false, sinMarcar: false })).toBe(0)
+    expect(filaInicial({ cantidad: 5, preferida: 3, buscando: false, sinMarcar: false })).toBe(3)
+    expect(filaInicial({ cantidad: 5, preferida: 3, buscando: false, sinMarcar: true })).toBe(3)
+    expect(filaInicial({ cantidad: 0, preferida: -1, buscando: false, sinMarcar: false })).toBe(-1)
+  })
+})

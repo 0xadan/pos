@@ -73,7 +73,7 @@
       </div>
       {#if detalle.devoluciones.length > 0}
         <div class="text-detalle text-tinta-suave" data-testid="venta-devoluciones">
-          <p class="m-0 font-bold">Remanente {formatearPantalla(detalle.remanenteCentavos)}</p>
+          <p class="m-0 font-bold">Queda por devolver {formatearPantalla(detalle.remanenteCentavos)}</p>
           {#each detalle.devoluciones as dev (dev.id)}
             <p class="m-0">Devuelto el {fechaHoraAR.format(new Date(dev.fechaHora))} · {formatearPantalla(dev.montoCentavos)} — {dev.motivo}</p>
           {/each}

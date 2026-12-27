@@ -17,6 +17,7 @@ import (
 	pagosdominio "pos/backend/internal/pagos/dominio"
 	pagos "pos/backend/internal/pagos/servicio"
 	pos "pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/atajos"
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/flags"
@@ -29,7 +30,7 @@ const avisoConfiguracion = "configuracion_cambiada"
 
 // armarConfiguracion registra las secciones editables y a quién aplica cada
 // cambio en caliente (T-PC1-24, RNF-10).
-func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flags.Vigente,
+func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flags.Vigente, teclas *atomic.Pointer[atajos.Mapa],
 	cobrosVigentes *atomic.Pointer[pagosdominio.ConfigCobrosRecibidos],
 	svcPOS *pos.Servicio, modHardware *hardware.Modulo, etiquetas *hwservicio.ImpresoraEtiquetas,
 	svcCatalogo *catalogo.Servicio, cola *outbox.Outbox, dirDatos, dirSecretos string,
@@ -63,7 +64,7 @@ func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flag
 		return nil, err
 	}
 	return configuracion.Nuevo(base, dir, ini.usuarios, ini.auditoria,
-		secFlags, comercio, impresora, cobrosRecibidos, balanza, recargos, configuracion.SeccionAtajos())
+		secFlags, comercio, impresora, cobrosRecibidos, balanza, recargos, configuracion.SeccionAtajos(func(m atajos.Mapa) { teclas.Store(&m) }))
 }
 
 func seccionCobrosRecibidos(vigente *atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]) (configuracion.Seccion, error) {

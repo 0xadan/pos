@@ -17,6 +17,7 @@ interface AptitudJSON {
   receptor_precargado: ReceptorJSON | null
   receptor_fijado: ReceptorJSON | null
   cuit_sugerido?: string | null
+  cuits?: Array<{ cuit: string; razon_social: string }> | null
   point_a_mano?: number[] | null
   topes_monotributo?: Array<{ cuit: string; nivel: NivelTope; porcentaje_pb: number | null }> | null
 }
@@ -51,6 +52,8 @@ export function crearClienteAptitud(api: Api): { cargar(): Promise<AptitudCobro>
         cuitSugerido: r.cuit_sugerido ?? null,
         topesMonotributo: (r.topes_monotributo ?? []).map((t) => ({ cuit: t.cuit, nivel: t.nivel, porcentajePB: t.porcentaje_pb })),
         pointAMano: r.point_a_mano ?? [],
+        // Un backend que no manda la lista no dice nada: la frase de la factura queda como estaba.
+        ...(Array.isArray(r.cuits) ? { cuitsListos: r.cuits.map((c) => ({ cuit: c.cuit, razonSocial: c.razon_social })) } : {}),
       }
     },
   }

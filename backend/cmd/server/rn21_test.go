@@ -424,6 +424,11 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 				caso.preparar()
 			}
 			if caso.requierePIN {
+				// ADR 0133: el PIN bueno de la acción anterior dejó al Dueño verificado. La tabla prueba que cada
+				// acción lo pide cuando no lo está, así que antes de cada una se sale.
+				if s, b := c.pedir("POST", "/api/operador/salir", map[string]any{}, origin); s != http.StatusOK {
+					t.Fatalf("salir = %d %s", s, b)
+				}
 				if !caso.omitirSinPIN {
 					if s, b := caso.ejecutar(""); s != http.StatusConflict || decodificarCodigoErrorProceso(t, b) != "pin_requerido" {
 						t.Fatalf("%s sin PIN = %d %s; quiero 409 pin_requerido", caso.accion, s, b)

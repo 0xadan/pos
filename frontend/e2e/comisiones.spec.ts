@@ -217,9 +217,13 @@ test('Tarjeta: 6 cuotas con 22,5 y sin cuotas con 3,25', async ({ page }) => {
     await expect(vig.getByText('22,5 %')).toBeVisible()
     await expect(modal.getByTestId('comision-cuotas')).toHaveValue('')
     await modal.getByTestId('comision-valor').fill('3,25')
-    expect(await guardarConPin(page, modal, c.id)).toEqual({ medio: 'TARJETA', cuotas: null, comision_pb: 325, vigente_desde: null, pin: PIN_E2E })
+    // ADR 0133: con el PIN bueno de recién, el Dueño quedó verificado: no sale la ventana y va sin PIN.
+    const segundo = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/api/cuentas-cobro/${c.id}/comisiones`))
+    await modal.getByTestId('comisiones-guardar').click()
+    expect((await segundo).postDataJSON()).toEqual({ medio: 'TARJETA', cuotas: null, comision_pb: 325, vigente_desde: null, pin: '' })
     await expect(vig.getByText('Tarjeta · 1 pago')).toBeVisible()
     await expect(vig.getByText('3,25 %')).toBeVisible()
+    await expect(ventanaPin(page)).toHaveCount(0)
   } finally {
     await darDeBaja(page, c.id)
   }

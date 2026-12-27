@@ -127,3 +127,21 @@ export function validarFotoLocal(f: { type: string; size: number }): string | nu
   if (f.size > MAX_FOTO_BYTES) return MENSAJE_FOTO_PESADA
   return null
 }
+
+// U-092: un botón apagado dice por qué. null = no hay nada que decir acá (se puede, o ya está dicho al lado).
+export function motivoNoLeer(proveedorId: number | null): string | null {
+  return proveedorId === null ? 'Elegí el proveedor para leerla.' : null
+}
+
+export function motivoNoSumar(l: { producto: object | null; propuesta: object | null; estadoRev: string }): string | null {
+  if (l.producto === null || l.estadoRev === 'fallo') return null
+  if (l.propuesta === null) return 'Falta la cantidad y el costo.'
+  return l.estadoRev === 'al_dia' ? null : 'Comparando el costo…'
+}
+
+export function motivoNoGuardar(x: { tildadas: number; bloqueo: string | null; calculo: string }): string | null {
+  if (x.bloqueo !== null) return x.bloqueo
+  if (x.tildadas === 0) return 'Sumá al menos un producto.'
+  if (x.calculo === 'inactivo') return null
+  return x.calculo === 'error' ? 'Falta calcular los impuestos.' : 'Calculando los impuestos…'
+}

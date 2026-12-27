@@ -11,11 +11,9 @@
   import Panel from '../base/Panel.svelte'
   import Tabla from '../base/Tabla.svelte'
   import AjusteLlave from './AjusteLlave.svelte'
-  import AvisoReinicio from './AvisoReinicio.svelte'
-  import BotonGuardar from './BotonGuardar.svelte'
   import ClaveIA from './ClaveIA.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
   import { mensajeDe, type GuardarSeccion, type PedirPin } from './comun'
-  import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
   let {
@@ -90,13 +88,6 @@
 </script>
 
 <SeccionConfig titulo="Asistente e IA">
-  {#snippet accion()}
-    <BotonGuardar inactivo={!cambio} onclick={() => void alGuardar()} />
-  {/snippet}
-  {#snippet avisos()}
-    {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
-    <Resultado {estado} {error} />
-  {/snippet}
   <div class="flex w-full max-w-167.5 flex-col gap-3">
     <Panel titulo="Prender y apagar" class="shrink-0">
       {#if editables.has('ia_module_enabled')}
@@ -125,6 +116,7 @@
       {#if !b.modulo}
         <Aviso tipo="apagado" titulo="Apagado." texto="El asistente y la lectura con IA no aparecen en el sistema." />
       {/if}
+      <GuardarPanel inactivo={!cambio} {estado} {error} guardar={() => alGuardar()} />
     </Panel>
     {#if clave}
       <ClaveIA ia={clave.ia} pedirPin={clave.pedirPin} />

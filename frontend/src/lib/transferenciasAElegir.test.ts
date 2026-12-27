@@ -28,13 +28,14 @@ describe('transferencias a elegir', () => {
     expect(l.map(tituloTransferencia)).toEqual(['Ticket 41', 'Pago de cuenta de Rosa'])
   })
 
-  it('manda la elegida o «ninguna», nunca vacío', async () => {
+  // RN-21 (auditoría 2026-12-26, B-024 y F-018): el PIN del Dueño viaja en el mismo pedido; vacío con el Dueño verificado.
+  it('manda la elegida o «ninguna», nunca vacío, con el PIN del Dueño', async () => {
     const { api, pedir } = apiFalsa({ ok: true })
-    await elegirTransferencia(api, 1, 9)
-    await elegirTransferencia(api, 1, null)
+    await elegirTransferencia(api, 1, 9, '7391')
+    await elegirTransferencia(api, 1, null, '')
     expect(pedir.mock.calls).toEqual([
-      ['POST', '/api/transferencias-a-elegir/1', { cobro_id: 9 }],
-      ['POST', '/api/transferencias-a-elegir/1', { ninguna: true }],
+      ['POST', '/api/transferencias-a-elegir/1', { cobro_id: 9, pin: '7391' }],
+      ['POST', '/api/transferencias-a-elegir/1', { ninguna: true, pin: '' }],
     ])
   })
 })

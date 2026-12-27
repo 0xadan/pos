@@ -31,6 +31,13 @@ export interface EstadoOperador {
   cambiar(usuarioId: number, pin: string): Promise<void>
   salir(): Promise<void>
   alPinRequerido(): Promise<void>
+  /** El backend aceptó un pedido que llevaba el PIN: el Dueño queda verificado ya, y se confirma releyendo (ADR 0133). */
+  alPinAceptado(): void
+  /**
+   * Un pedido con PIN falló por otra cosa: el PIN pudo ser bueno; se relee el operador sin darlo por hecho. Quien abre
+   * enseguida otra ventana con PIN espera la promesa, para no volver a pedirlo.
+   */
+  alErrorConPin(): Promise<void>
   fijarBloqueo(hastaMs: number): void
   avisarSinPermiso(): void
   cerrarSinPermiso(): void
@@ -41,6 +48,8 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
   // Solo la última lectura pedida se aplica.
   let lectura = 0
   let conexionPrevia: EstadoConexion | null = null
+  // Con un cambio de operador o un «Salir» en curso, el PIN que viaja no es una verificación del Dueño.
+  let cambiando = 0
 
   const operador = $derived<Operador | null>(
     estado.usuarioId !== null && estado.rol !== null
@@ -89,18 +98,40 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
       else if (previa !== 'conectado') void cargar()
     },
     async cambiar(usuarioId, pin) {
-      const o = await cliente.cambiar(usuarioId, pin)
-      lectura++
-      aplicar(o)
-      estado.sinPermiso = false
+      cambiando++
+      try {
+        const o = await cliente.cambiar(usuarioId, pin)
+        lectura++
+        aplicar(o)
+        estado.sinPermiso = false
+      } finally {
+        cambiando--
+      }
     },
     async salir() {
-      const o = await cliente.salir()
-      lectura++
-      aplicar(o)
+      cambiando++
+      try {
+        const o = await cliente.salir()
+        lectura++
+        aplicar(o)
+      } finally {
+        cambiando--
+      }
     },
     async alPinRequerido() {
       if (duenoVerificado) await cargar()
+    },
+    alPinAceptado() {
+      // Al pasar a un Cajero viaja el PIN del Cajero, y la respuesta trae al operador nuevo: ahí no se marca nada.
+      if (cambiando > 0 || estado.rol !== 'DUENO' || estado.duenoVerificado) return
+      // Se marca en el momento: el guardado que sigue (otro panel de la misma sección) no tiene que volver a mostrar la
+      // ventana del PIN mientras llega la relectura. Si el backend dijera otra cosa, la relectura lo corrige, y un
+      // pedido sin PIN que lo necesite vuelve con `pin_requerido` y abre la ventana.
+      estado.duenoVerificado = true
+      void cargar()
+    },
+    async alErrorConPin() {
+      if (estado.rol === 'DUENO' && !estado.duenoVerificado) await cargar()
     },
     avisarSinPermiso() {
       estado.sinPermiso = true
@@ -119,6 +150,5 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
 export const operador = crearEstadoOperador(crearClienteOperador(api))
 enganches.alBloqueoPin = (seg) => operador.fijarBloqueo(Date.now() + seg * 1000)
 enganches.alSinPermiso = () => operador.avisarSinPermiso()
-enganches.alPinAceptado = () => {
-  if (operador.estado.rol === 'DUENO' && !operador.estado.duenoVerificado) void operador.cargar()
-}
+enganches.alPinAceptado = () => operador.alPinAceptado()
+enganches.alErrorConPin = () => void operador.alErrorConPin()

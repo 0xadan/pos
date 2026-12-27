@@ -58,3 +58,15 @@ describe('lo que reemplaza a las ventanas de antes', () => {
     expect(v).toContain("if (hayDialogo() || pestana !== 'etiquetas' || etiquetas === undefined) audio.error()")
   })
 })
+
+// 0161 punto 14 (U-030): «Vigentes» una sola vez, en la tarjeta.
+describe('Ofertas: sin la píldora «Vigentes»', () => {
+  it('los filtros son Todas, Borradores y Terminadas; la tarjeta filtra igual', () => {
+    const lista = leer('../ofertas/ListaOfertas.svelte')
+    const filtros = lista.match(/const FILTROS = \[[\s\S]*?\] as const/)![0]
+    expect(filtros).not.toContain('Vigentes')
+    expect(filtros).toContain("nombre: 'Borradores'")
+    expect(lista).toContain("tarjeta('activas', 'Vigentes'")
+    expect(lista).toContain("filtro === 'activas' ? null : filtro")
+  })
+})

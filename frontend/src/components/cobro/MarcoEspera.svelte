@@ -1,6 +1,6 @@
 <script lang="ts">
   // Ventana de una espera de cobro (láminas K-Espera-*): «Cobrar el ticket», la franja amarilla con lo que se cobra,
-  // el cuerpo de la espera y el pie. Con la espera abierta el pie es «Cancelar el cobro» y «Esperando $X»; terminada
+  // el cuerpo de la espera y el pie. Con la espera abierta el pie es «Cancelar el cobro» (el importe va en la franja); terminada
   // sin pago, «Falta $X», «Volver al ticket» y cobrar de nuevo. Los botones no toman el foco (RN-15).
   import type { Snippet } from 'svelte'
   import Boton from '../base/Boton.svelte'
@@ -34,13 +34,11 @@
     onBoton: (id: string) => void
     /** A la derecha del pie (confirmar la transferencia). */
     principal?: Snippet
-    /** Se dejó de esperar sin que el cobro terminara (la transferencia no apareció): sin «Esperando $X». */
-    sinEsperando?: boolean
     children: Snippet
   }
   let {
     subtitulo, idTitulo, testid, enviando, final, onCerrar, banda, detalleBanda = [], monto, idMonto, resto = '', anotado = '', pagado = '', falta,
-    botonesPie, onBoton, principal, sinEsperando = false, children,
+    botonesPie, onBoton, principal, children,
   }: Props = $props()
 </script>
 
@@ -51,6 +49,7 @@
   {testid}
   tamano="max-w-195"
   cabeceraGrande
+  arribaFijo
   alinearPie="libre"
   clasePie="flex-wrap gap-3!"
   cerrarDeshabilitado={enviando}
@@ -89,11 +88,6 @@
       {#if principal}
         <span class="flex-1"></span>
         {@render principal()}
-      {:else if !sinEsperando}
-        <span class="inline-flex items-center gap-1.5 text-control font-bold text-azul tabular-nums" data-testid="espera-pie">
-          <Icono nombre="reloj" tamano={15} />Esperando {monto}
-        </span>
-        <span class="flex-1"></span>
       {/if}
     {/if}
   {/snippet}

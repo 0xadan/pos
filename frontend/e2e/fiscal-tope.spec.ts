@@ -11,8 +11,8 @@
 //   - Caja: aviso role="status" con nombre «Recategorización» y el texto de
 //     textoRecordatorio, el facturado de cada CUIT y el botón «Entendido»
 //     (descarte por turno + vencimiento en localStorage); no modal.
-import { expect, test, type Page } from '@playwright/test'
-import { PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, irAGestion, irASeccionConfiguracion } from './ayudas'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, duenoSinVerificar, irAGestion, irASeccionConfiguracion } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -66,7 +66,7 @@ test('tope: cargar el tope de la categoría con PIN muestra el porcentaje y la a
   await expect(region.getByTestId('tope-aclaracion')).toContainText('ingresos brutos')
   await region.getByTestId('topes-categoria').getByRole('button', { name: 'Cambiar los topes' }).click()
   const topes = page.getByRole('dialog', { name: 'Cambiar los topes' })
-  await topes.getByLabel('Categoría').fill('C')
+  await topes.getByLabel('Categoría').selectOption('C')
   await topes.getByLabel('Tope anual (pesos)').fill('10000000')
   await topes.getByLabel('Vigente desde').fill('01/01/2020')
   await topes.getByRole('button', { name: 'Guardar tope · PIN' }).click()
@@ -88,7 +88,7 @@ test('tope: se carga uno de más de cien millones con puntos de miles', async ({
   const region = await irATope(page)
   await region.getByTestId('topes-categoria').getByRole('button', { name: 'Cambiar los topes' }).click()
   const topes = page.getByRole('dialog', { name: 'Cambiar los topes' })
-  await topes.getByLabel('Categoría').fill('K')
+  await topes.getByLabel('Categoría').selectOption('K')
   await topes.getByLabel('Vigente desde').fill('01/01/2020')
   await topes.getByLabel('Tope anual (pesos)').fill('108.357.08')
   await topes.getByRole('button', { name: 'Guardar tope · PIN' }).click()
@@ -139,10 +139,18 @@ test('tope: cargar, corregir y borrar un mes facturado afuera', async ({ page })
   const mes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()).slice(0, 7)
   const fila = panel.getByTestId(`externo-mes-${mes}`)
 
-  const cargar = async (monto: string): Promise<void> => {
+  // Con un PIN bueno ya puesto, la ventana no lo pide (ADR 0133); si el Dueño sale, el backend lo exige y aparece.
+  const pedirDeNuevo = async (d: Locator): Promise<void> => {
+    await expect(d.getByTestId('ventana-pin-aceptar')).toBeVisible()
+    await expect(d.getByTestId('ventana-pin-campo')).toHaveCount(0)
+    await duenoSinVerificar(page)
+    await d.getByTestId('ventana-pin-aceptar').click()
+  }
+  const cargar = async (monto: string, conPinPrevio = false): Promise<void> => {
     await fila.getByTestId('externo-cargar').click()
     const d = page.getByTestId('modal-externo')
     await d.getByTestId('externo-monto').fill(monto)
+    if (conPinPrevio) await pedirDeNuevo(d)
     await d.getByTestId('ventana-pin-campo').fill(PIN_E2E)
     await d.getByTestId('ventana-pin-aceptar').click()
     await expect(d).toHaveCount(0)
@@ -151,11 +159,12 @@ test('tope: cargar, corregir y borrar un mes facturado afuera', async ({ page })
   await expect(fila).toContainText('$1.250,50')
   await expect(panel.getByTestId('externo-total')).toHaveText('$1.250,50')
   await expect(region.getByTestId('tope-desglose')).toContainText('Facturado afuera $1.250,50')
-  await cargar('2000')
+  await cargar('2000', true)
   await expect(panel.getByTestId('externo-total')).toHaveText('$2.000')
 
   await fila.getByTestId('externo-borrar').click()
   const borrar = page.getByTestId('modal-externo-borrar')
+  await pedirDeNuevo(borrar)
   await borrar.getByTestId('ventana-pin-campo').fill(PIN_E2E)
   await borrar.getByTestId('ventana-pin-aceptar').click()
   await expect(panel.getByTestId('externo-total')).toHaveText('$0')

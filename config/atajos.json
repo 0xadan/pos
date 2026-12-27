@@ -30,6 +30,8 @@
     "cambiar_usuario": "U",
     "ayuda": "H",
     "borrar_item": "Supr",
+    "sumar_uno": "+",
+    "restar_uno": "-",
     "linea_anterior": "↑",
     "linea_siguiente": "↓",
     "panel_pestana_1": "Alt+1",

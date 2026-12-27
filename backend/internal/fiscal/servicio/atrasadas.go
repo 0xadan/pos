@@ -79,31 +79,14 @@ func (s *Servicio) facturasAtrasadas(ctx context.Context, q db.Ejecutor, cuit st
 	return append(out, creadas...), err
 }
 
-// planDelPedido es planDelEvento también para un cobro recibido.
+// planDelPedido es planDelEvento para los pedidos que el worker todavía va a procesar: una venta sin política no factura.
 func (s *Servicio) planDelPedido(ctx context.Context, q db.Ejecutor, ev FilaEvento) plan {
 	var p struct {
-		VentaID        int64  `json:"venta_id"`
-		PagoID         int64  `json:"pago_id"`
-		CobroID        int64  `json:"cobro_recibido_id"`
-		Politica       string `json:"politica"`
-		FacturarManual bool   `json:"facturar_manual"`
-		CuitFactura    string `json:"cuit_factura"`
-		Manual         bool   `json:"manual"`
-		TopeCentavos   *int64 `json:"tope_centavos"`
+		pedidoFactura
+		Politica string `json:"politica"`
 	}
 	if json.Unmarshal([]byte(ev.Payload), &p) != nil || (ev.Evento == EventoVentaFacturacionPedida && p.Politica == "") {
 		return plan{} // el manejador lo cierra sin facturar
 	}
-	if ev.Evento != EventoCobroRecibidoFacturacionPedida {
-		return s.planDelEvento(ctx, q, ev.Evento, p.VentaID, p.PagoID, p.FacturarManual, p.CuitFactura, p.TopeCentavos)
-	}
-	d, err := s.fact.evaluarCobro(ctx, q, p.CobroID, p.Manual, p.TopeCentavos)
-	if err != nil || d.accion != dominio.CobroFacturar {
-		return plan{}
-	}
-	pl, err := s.fact.armar(ctx, q, []dominio.ComprobanteAPedir{dominio.DecidirCobroRecibido(d.cobro)}, true)
-	if err != nil {
-		return plan{}
-	}
-	return pl
+	return s.planDelEvento(ctx, q, ev.Evento, p.pedidoFactura)
 }

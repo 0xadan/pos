@@ -5,7 +5,7 @@
   import { onMount, type Snippet } from 'svelte'
   import { crearClienteAuditoria, type ClienteAuditoria, type FiltrosAuditoria } from '../../lib/auditoriaApi'
   import { crearCargaAuditoria } from '../../lib/auditoriaCarga.svelte'
-  import { filaDe, filtrarFilas, opcionesAccion, opcionesUsuario } from '../../lib/auditoriaVista'
+  import { filaDe, filtrarFilas, gruposAccion, opcionesAccion, opcionesUsuario } from '../../lib/auditoriaVista'
   import { hoyLocal } from '../../lib/fecha'
   import { api } from '../../stores/sesion.svelte'
   import Aviso from '../base/Aviso.svelte'
@@ -36,7 +36,7 @@
   let pin = $state<'todos' | 'pin'>('todos')
 
   const sinCatalogo: FiltrosAuditoria = { acciones: [], usuarios: [] }
-  const acciones = $derived(opcionesAccion(v.catalogo ?? sinCatalogo).map((o) => ({ id: o.valor, nombre: o.valor === '' ? 'Todas las acciones' : o.nombre })))
+  const acciones = $derived(gruposAccion(opcionesAccion(v.catalogo ?? sinCatalogo)))
   const usuarios = $derived(
     opcionesUsuario(v.catalogo ?? sinCatalogo).map((o) => ({ id: o.valor, nombre: o.valor === '' ? 'Todos los usuarios' : o.baja ? `${o.nombre} (de baja)` : o.nombre })),
   )
@@ -74,7 +74,14 @@
     <Panel titulo="Todo lo que se hizo" class="min-h-0 flex-1" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
       <div class="flex shrink-0 flex-wrap items-center gap-2.5" data-testid="auditoria-filtros">
         <Buscador etiqueta="Buscar en el detalle" bind:value={texto} data-testid="auditoria-buscar" class="min-w-48 flex-1" />
-        <ListaElegir etiqueta="Acción" value={carga.filtros.accion} opciones={acciones} data-testid="auditoria-accion" class="w-50" onchange={(a) => { carga.filtros.accion = a; void carga.recargar() }} />
+        <ListaElegir etiqueta="Acción" value={carga.filtros.accion} data-testid="auditoria-accion" class="w-50" onchange={(a) => { carga.filtros.accion = a; void carga.recargar() }}>
+          <option value="">Todas las acciones</option>
+          {#each acciones as g (g.nombre)}
+            <optgroup label={g.nombre}>
+              {#each g.opciones as o (o.valor)}<option value={o.valor}>{o.nombre}</option>{/each}
+            </optgroup>
+          {/each}
+        </ListaElegir>
         <ListaElegir etiqueta="Usuario" value={carga.filtros.usuarioId} opciones={usuarios} data-testid="auditoria-usuario" class="w-45" onchange={(u) => { carga.filtros.usuarioId = u; void carga.recargar() }} />
         <ListaElegir etiqueta="Autorización" bind:value={pin} opciones={[{ id: 'todos', nombre: 'Todos' }, { id: 'pin', nombre: 'Solo con PIN' }]} data-testid="auditoria-pin" class="w-37.5" />
       </div>

@@ -15,6 +15,9 @@
 //   export function validarFotoLocal(f: { type: string; size: number }): string | null
 import { describe, expect, it } from 'vitest'
 import {
+  motivoNoGuardar,
+  motivoNoLeer,
+  motivoNoSumar,
   MOTIVOS,
   claseErrorLectura,
   motivoPrincipal,
@@ -168,5 +171,27 @@ describe('validarFotoLocal (RF-72: mismas reglas y textos que el backend)', () =
     expect(validarFotoLocal({ type: 'image/png', size: 2048 })).toBeNull()
     expect(validarFotoLocal({ type: 'image/jpeg', size: 2048 })).toBeNull()
     expect(validarFotoLocal({ type: 'image/png', size: 0 })).toBe('Esa imagen no se puede leer. Subí una foto JPG o PNG.')
+  })
+})
+
+// U-092: un botón apagado dice por qué.
+describe('motivos de un botón apagado (U-092)', () => {
+  it('«Leer la boleta» sin proveedor', () => {
+    expect(motivoNoLeer(null)).toBe('Elegí el proveedor para leerla.')
+    expect(motivoNoLeer(7)).toBeNull()
+  })
+  it('«+» de un renglón', () => {
+    expect(motivoNoSumar({ producto: null, propuesta: null, estadoRev: 'al_dia' })).toBeNull() // ya lo dice el renglón: «sin producto»
+    expect(motivoNoSumar({ producto: {}, propuesta: null, estadoRev: 'al_dia' })).toBe('Falta la cantidad y el costo.')
+    expect(motivoNoSumar({ producto: {}, propuesta: {}, estadoRev: 'pendiente' })).toBe('Comparando el costo…')
+    expect(motivoNoSumar({ producto: {}, propuesta: {}, estadoRev: 'fallo' })).toBeNull() // ya lo dice el renglón, con «Reintentar»
+    expect(motivoNoSumar({ producto: {}, propuesta: {}, estadoRev: 'al_dia' })).toBeNull()
+  })
+  it('«Guardar la compra»', () => {
+    expect(motivoNoGuardar({ tildadas: 0, bloqueo: null, calculo: 'inactivo' })).toBe('Sumá al menos un producto.')
+    expect(motivoNoGuardar({ tildadas: 2, bloqueo: 'Revisá el IVA.', calculo: 'inactivo' })).toBe('Revisá el IVA.')
+    expect(motivoNoGuardar({ tildadas: 2, bloqueo: null, calculo: 'calculando' })).toBe('Calculando los impuestos…')
+    expect(motivoNoGuardar({ tildadas: 2, bloqueo: null, calculo: 'error' })).toBe('Falta calcular los impuestos.')
+    expect(motivoNoGuardar({ tildadas: 2, bloqueo: null, calculo: 'inactivo' })).toBeNull()
   })
 })

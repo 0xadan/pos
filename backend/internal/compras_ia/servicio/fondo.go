@@ -58,7 +58,7 @@ type FotosCatalogo interface {
 // vigente si nadie la cambió mientras tanto (RF-56). Cualquier error deja la
 // original. Sin reintentos.
 func (s *Servicio) QuitarFondo(ctx context.Context, productoID int64) (FotoGuardada, error) {
-	if !s.d.IAHabilitada {
+	if !s.iaHabilitada() {
 		return FotoGuardada{}, dominio.ErrIADesactivada
 	}
 	clave, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())

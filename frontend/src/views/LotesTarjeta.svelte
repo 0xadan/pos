@@ -17,7 +17,7 @@
   import PestanasCobros from '../components/marco/PestanasCobros.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { formatearPantalla } from '../lib/dinero'
-  import { claveLoteTarjeta, cuandoCerro, resultadoLote, type LoteTarjeta } from '../lib/lotesTarjeta'
+  import { claveLoteTarjeta, cuandoCerro, resultadoLote, textoDiferenciaTabla, type LoteTarjeta } from '../lib/lotesTarjeta'
   import { lotesTarjeta } from '../stores/lotesTarjeta.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
@@ -49,7 +49,7 @@
     ...(ancho < 1366 ? [] : [{ id: 'pagos', titulo: 'Pagos', ancho: 42, derecha: true }]),
     { id: 'sistema', titulo: 'Sistema', ancho: 105, derecha: true },
     { id: 'anotado', titulo: 'Anotado', ancho: 105, derecha: true },
-    { id: 'diferencia', titulo: 'Diferencia', ancho: 124, derecha: true },
+    { id: 'diferencia', titulo: 'Diferencia', ancho: ancho < 1366 ? 124 : 168, derecha: true },
   ])
 
   /** Elegir un renglón deja el cursor en el total: se anota y se sigue con el próximo. */
@@ -71,6 +71,14 @@
     await tick()
     ficha?.enfocar()
   }
+
+  // Al entrar, el cursor ya está en el total (una sola vez: después no se le saca el foco a las pestañas).
+  let entro = false
+  $effect(() => {
+    if (entro || !ficha) return
+    entro = true
+    void tick().then(() => ficha?.enfocar())
+  })
 
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
@@ -154,7 +162,7 @@
             {:else if c.id === 'anotado'}{l.declaradoCentavos === null ? '—' : formatearPantalla(l.declaradoCentavos)}
             {:else if l.diferenciaCentavos === null}—
             {:else if l.diferenciaCentavos === 0}{formatearPantalla(0)}
-            {:else}<Estado tono="atencion" texto={formatearPantalla(l.diferenciaCentavos)} class="justify-end" />{/if}
+            {:else}<Estado tono="atencion" texto={textoDiferenciaTabla(l.diferenciaCentavos, ancho < 1366)} class="justify-end" />{/if}
           {/snippet}
         </Tabla>
       {/if}

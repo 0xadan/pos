@@ -21,7 +21,7 @@ test('«+ Nuevo producto» después de crear deja la ficha en blanco y lo creado
   await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
   await page.getByLabel('Precio de venta', { exact: true }).fill('800')
   await page.getByRole('button', { name: 'Guardar' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Producto guardado.' })).toBeVisible()
+  await expect(page.getByTestId('producto-guardado')).toBeVisible()
   await expect(page.getByTestId('ficha-panel').getByRole('heading', { name: NOMBRE, level: 2 })).toBeVisible()
 
   await page.getByRole('link', { name: 'Producto nuevo' }).click()
@@ -61,7 +61,7 @@ test('Enter en «Otro código» guarda la ficha con el código nuevo (RF-12)', a
   const campo = panel.getByLabel('Otro código', { exact: true }).first()
   await campo.fill(nuevo)
   await campo.press('Enter')
-  await expect(page.getByText('Cambios guardados.')).toBeVisible()
+  await expect(page.getByTestId('producto-guardado')).toBeVisible()
   // El producto no tenía código: el primero de una unidad queda como principal.
   await expect(panel.getByLabel('Código principal', { exact: true })).toHaveValue(nuevo)
 })
@@ -88,18 +88,16 @@ test('«Dar de baja» pide confirmar (foco en Cancelar) y solo cambia el estado,
   expect(((await (await page.request.get(`/api/productos/${id}`)).json()) as { activo: boolean }).activo).toBe(false)
 })
 
-// P-Producto-nuevo: la etiqueta viene marcada. P-Categorias: el «Borrar» que no se puede dice por qué.
-test('alta con «Imprimir la etiqueta» marcada y motivo al no poder borrar un rubro', async ({ page }) => {
+// P-Producto-nuevo: la etiqueta viene marcada. P-Categorias: «Borrar» solo donde se puede (propuesta 0161).
+test('alta con «Imprimir la etiqueta» marcada y sin «Borrar» en un rubro con productos', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/productos/nuevo')
   await expect(page.getByTestId('imprimir-al-guardar')).toBeChecked()
   await asegurarProducto(page, { nombre: `${NOMBRE} rubro`, precioCentavos: 100_000 })
   await page.goto('/#/productos/categorias')
-  const fila = page.getByTestId('rubro-fila').filter({ hasText: 'con productos' }).first()
-  await expect(fila).toBeVisible()
-  await fila.getByRole('button', { name: 'Borrar' }).click({ force: true })
-  await expect(page.getByRole('alert').filter({ hasText: 'Tiene productos.' })).toBeVisible()
-  await expect(page.getByTestId('modal-borrar-rubro')).toHaveCount(0)
+  const noBorrables = page.getByTestId('rubro-fila').filter({ hasNotText: 'Se puede borrar' })
+  await expect(noBorrables.filter({ hasText: /categoría/ }).first()).toBeVisible()
+  await expect(noBorrables.getByRole('button', { name: 'Borrar', exact: true })).toHaveCount(0)
 })
 
 // RF-40: con «Calculado: costo + margen» a la vista, el precio se tiene que leer entero.

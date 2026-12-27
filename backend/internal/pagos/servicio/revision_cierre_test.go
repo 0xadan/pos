@@ -178,7 +178,7 @@ func TestAnotarDespues_CobroYaFacturado(t *testing.T) {
 				}
 				return
 			}
-			if err := e.svc.ElegirTransferencia(e.ctx, 900, &cobro); err != nil {
+			if err := e.svc.ElegirTransferencia(e.ctx, 900, &cobro, pin); err != nil {
 				t.Fatal(err)
 			}
 			e.reloj.Avanzar(2 * time.Minute)
@@ -197,7 +197,7 @@ func TestAnotarDespues_CobroYaFacturado(t *testing.T) {
 		e.ventaAMano(900, "QR", e.manualID, monto)
 		e.vincular(900)
 		e.facturarVenta(900)
-		if err := e.svc.ElegirTransferencia(e.ctx, 900, nil); err != nil {
+		if err := e.svc.ElegirTransferencia(e.ctx, 900, nil, pin); err != nil {
 			t.Fatal(err)
 		}
 		e.reloj.Avanzar(2 * time.Minute)

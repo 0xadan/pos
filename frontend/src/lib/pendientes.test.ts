@@ -3,10 +3,14 @@
 import { describe, expect, it } from 'vitest'
 import type { ComprobantePendiente, LadoComprobante, Pendientes } from './pendientesApi'
 import {
+  origenSinFactura,
+  numeroDeVenta,
   AVISO_MOTIVO,
   AVISO_PUNTO_VENTA,
   MOTIVO_MAX,
+  accionDeFila,
   accionesVisibles,
+  AVISO_REENVIA_DUENO,
   antiguedad,
   cuentaAlertas,
   filasConflicto,
@@ -17,6 +21,7 @@ import {
   textoResultadoDestrabe,
   validarMotivo,
   validarReceptorReenvio,
+  textoReceptor,
 } from './pendientes'
 
 const BASE: ComprobantePendiente = {
@@ -53,6 +58,16 @@ describe('acciones por comprobante', () => {
   })
   it('ignora acciones desconocidas', () => {
     expect(accionesVisibles({ ...BASE, acciones: ['reenviar', 'borrar' as never] })).toEqual(['reenviar'])
+  })
+  // Auditoría 2026-12-26, F-010 (decisión D3): corregir y reenviar una factura rechazada es solo del Dueño.
+  it('operando un Cajero no se ofrece «Corregir y reenviar»; la nota de crédito sí se reenvía', () => {
+    expect(accionesVisibles(BASE, true)).toEqual(['descartar'])
+    expect(accionDeFila(BASE, true)).toBe('ver')
+    expect(accionesVisibles({ ...BASE, tipoCbte: 13, acciones: ['reenviar'] }, true)).toEqual(['reenviar'])
+    expect(accionDeFila({ ...BASE, tipoCbte: 13, acciones: ['reenviar'] }, true)).toBe('reenviar')
+    expect(accionesVisibles({ ...BASE, estado: 'PendienteCAE', acciones: ['destrabar'] }, true)).toEqual(['destrabar'])
+    expect(accionesVisibles(BASE, false)).toEqual(['reenviar', 'descartar'])
+    expect(AVISO_REENVIA_DUENO).toBe('Corregirla y reenviarla lo hace el Dueño.')
   })
   it('el receptor es editable salvo en la nota de crédito (decisión 4)', () => {
     expect(puedeEditarReceptor(BASE)).toBe(true)
@@ -103,7 +118,7 @@ describe('cuenta de alertas', () => {
     const p: Pendientes = {
       alertas: 0,
       comprobantes: [BASE, { ...BASE, id: 2, alerta: false }],
-      eventos: [{ id: 1, evento: 'x', estado: 'ERROR', motivo: 'ERROR', codigo: null, ventaId: null, pagoId: null, intentos: 1, creado: '', alerta: true }],
+      eventos: [{ id: 1, evento: 'x', estado: 'ERROR', motivo: 'ERROR', codigo: null, ventaId: null, pagoId: null, cobroRecibidoId: null, intentos: 1, creado: '', alerta: true }],
       omitidos: [{ eventoId: 1, ventaId: 1, pagoId: null, creado: '', alerta: false }],
     }
     expect(cuentaAlertas(p)).toBe(2)
@@ -144,5 +159,26 @@ describe('número y condiciones', () => {
   it('incluye la condición actual aunque no esté en la lista', () => {
     expect(opcionesCondicion(5).some((c) => c.id === 5)).toBe(true)
     expect(opcionesCondicion(99).at(-1)).toEqual({ id: 99, descripcion: 'Condición 99' })
+  })
+})
+
+// B-015 (auditoría 2026-12-26): un cobro recibido sin venta con la factura pedida también figura en la lista.
+describe('origenSinFactura', () => {
+  it('dice la venta, el cobro de cuenta o el cobro recibido', () => {
+    expect(origenSinFactura({ ventaId: 40, numeroTicket: 1281 })).toBe(numeroDeVenta(1281))
+    expect(origenSinFactura({ ventaId: 40 })).toBe(numeroDeVenta(40))
+    expect(origenSinFactura({ ventaId: null })).toBe('Cobro de cuenta')
+    expect(origenSinFactura({ ventaId: null, cobroRecibidoId: null })).toBe('Cobro de cuenta')
+    expect(origenSinFactura({ ventaId: null, cobroRecibidoId: 7 })).toBe('Cobro recibido')
+  })
+})
+
+// Auditoría 2026-12-26, U-150: a consumidor final sin documento decía «DNI 0».
+describe('textoReceptor', () => {
+  it('consumidor final sin documento: sin «DNI 0» ni repetir la condición', () => {
+    expect(textoReceptor({ docTipo: 99, docNroEnmascarado: '0', condicionIva: 5 })).toBe('Consumidor final, sin documento')
+  })
+  it('con documento: igual que antes', () => {
+    expect(textoReceptor({ docTipo: 96, docNroEnmascarado: '*****456', condicionIva: 5 })).toBe('DNI *****456 · Consumidor final')
   })
 })

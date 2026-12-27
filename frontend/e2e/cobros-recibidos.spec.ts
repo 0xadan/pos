@@ -8,7 +8,7 @@
 //
 // Contrato de pantalla esperado:
 //   - Configuración -> Cuentas de cobro: la ficha de la cuenta tiene las llaves data-testid="llave-ver-cobros" y
-//     "llave-sonido" y «Guardar» del encabezado (pide «PIN del Dueño», RN-21).
+//     "llave-sonido" y «Guardar» de la sección (pide «PIN del Dueño», RN-21).
 //   - Caja -> botón boton-cobros-recibidos -> columna con PanelCobrosRecibidos (no es modal): data-testid="panel-cobros-recibidos", filtro
 //     data-testid="filtro-cuenta-cobros", enlace/botón data-testid="ver-todos-cobros",
 //     aviso data-testid="aviso-cobros-offline", ítems data-testid="cobro-recibido-item"
@@ -33,6 +33,7 @@ import {
   abrirEmparejada,
   asegurarCocaCola,
   asegurarTurnoAbierto,
+  duenoSinVerificar,
   contarTonosError,
   contarTonosOk,
   escanearConLector,
@@ -143,6 +144,8 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
       const sonido = region.getByTestId('llave-sonido').getByRole('switch')
       if ((await ver.getAttribute('aria-checked')) !== 'true') await ver.click()
       if (((await sonido.getAttribute('aria-checked')) === 'true') !== suena) await sonido.click()
+      // Cada cuenta se guarda con PIN: el Dueño sale para que la segunda también lo pida (ADR 0133).
+      await duenoSinVerificar(page)
       await region.getByTestId('cuenta-guardar').click()
       await confirmarPin(page)
       await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()

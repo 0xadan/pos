@@ -119,3 +119,7 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0132 | Lote y cupón opcionales en la tarjeta a mano: llave `controlar_lotes`, apagada por defecto; los dos datos o ninguno (amplía el 0024 y el 0130) | aceptada (2026-12-26, Dueño) | T-NUE-142 |
 | 0133 | El PIN del Dueño se pone una vez por sesión (`SiemprePIN` solo para emparejar y cambiar el PIN) y el cobro mixto sigue solo con lo anotado | aceptada (2026-12-26) | T-NUE-145 |
 | 0134 | Oferta de todo un grupo de precio: `oferta.grupo_precio_id`, productos al día por trigger, se evalúa como uno y por cantidad se mezclan (amplía el 0081) | aceptada (2026-12-26, Dueño) | T-NUE-147 |
+| 0135 | Fotos de internet por código de barras: Carrefour y Jumbo, y búsqueda de fondo de las que faltan (amplía el 0080 y el 0095) | aceptada (2026-12-26, Dueño) | T-NUE-151 |
+| 0136 | La configuración rige al instante, sin reiniciar, y cada sección tiene un solo «Guardar» (cambia 0025 y 0013) | aceptada (2026-12-26, Dueño) | T-NUE-152 |
+| 0137 | El cliente identificado en una venta por debajo del tope también se valida, se guarda y va en la factura; uno solo por venta (cambia el 0041, puntos 10 y 14) | aceptada (2026-12-26, Dueño) | AUD-B-001 |
+| 0138 | Firma de las actualizaciones: Ed25519 hecha y verificada por `pos-server`, con la clave pública en la PC del local (completa el 0027) | **propuesta** (espera al Dueño; nada programado) | AUD-B-021 |

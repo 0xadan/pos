@@ -164,3 +164,82 @@ describe('operador store: «verificado» no sobrevive a un fallo (RN-21)', () =>
     await vi.waitFor(() => expect(e.duenoVerificado).toBe(true))
   })
 })
+
+// ADR 0133, auditoría 2026-12-26 (E-3, N-20, N-25): el PIN del Dueño se escribe una sola vez. Cuando el backend acepta
+// un pedido que llevaba el PIN, la pantalla lo sabe en el momento, sin esperar a releer el operador: si no, el guardado
+// que sigue (otro panel de la misma sección) vuelve a mostrar la ventana del PIN.
+describe('operador store: el PIN aceptado deja verificado en el momento (ADR 0133, RN-21)', () => {
+  it('alPinAceptado: el Dueño queda verificado sin esperar la relectura, que después lo confirma', async () => {
+    const c = clienteFalso({ obtener: [DUENO, DUENO_OK] })
+    const e = crearEstadoOperador(c)
+    await e.cargar()
+    expect(e.duenoVerificado).toBe(false)
+    e.alPinAceptado()
+    expect(e.duenoVerificado).toBe(true)
+    await vi.waitFor(() => expect(c.obtener).toHaveBeenCalledTimes(2))
+    expect(e.duenoVerificado).toBe(true)
+  })
+  it('alPinAceptado: si la relectura dice que no quedó verificado, vale lo que dice el backend', async () => {
+    const c = clienteFalso({ obtener: [DUENO] })
+    const e = crearEstadoOperador(c)
+    await e.cargar()
+    e.alPinAceptado()
+    expect(e.duenoVerificado).toBe(true)
+    await vi.waitFor(() => expect(c.obtener).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(e.duenoVerificado).toBe(false))
+  })
+  it('alPinAceptado: con un Cajero operando o con el Dueño ya verificado no hace nada', async () => {
+    const cajero = clienteFalso({ obtener: [ANA] })
+    const e = crearEstadoOperador(cajero)
+    await e.cargar()
+    e.alPinAceptado()
+    expect(e.duenoVerificado).toBe(false)
+    expect(e.estado.duenoVerificado).toBe(false)
+    expect(cajero.obtener).toHaveBeenCalledTimes(1)
+
+    const dueno = clienteFalso({ obtener: [DUENO_OK] })
+    const v = crearEstadoOperador(dueno)
+    await v.cargar()
+    v.alPinAceptado()
+    expect(dueno.obtener).toHaveBeenCalledTimes(1)
+  })
+  it('alErrorConPin: el pedido falló por otra cosa, pero el PIN pudo haber sido bueno: se relee y no se da por hecho', async () => {
+    const c = clienteFalso({ obtener: [DUENO, DUENO_OK] })
+    const e = crearEstadoOperador(c)
+    await e.cargar()
+    e.alErrorConPin()
+    expect(e.duenoVerificado).toBe(false)
+    await vi.waitFor(() => expect(e.duenoVerificado).toBe(true))
+    expect(c.obtener).toHaveBeenCalledTimes(2)
+  })
+  it('pasar a un Cajero con su PIN no deja «Dueño verificado» ni por un instante (revisión de seguridad)', async () => {
+    // El pedido de cambio lleva `pin` (el del Cajero): la API avisa «PIN aceptado» antes de que llegue el operador nuevo.
+    const vistos: boolean[] = []
+    // eslint-disable-next-line prefer-const -- se usa dentro del cliente falso, que se arma antes
+    let e: ReturnType<typeof crearEstadoOperador>
+    const c = clienteFalso({
+      obtener: [DUENO],
+      cambiar: async () => {
+        e.alPinAceptado()
+        vistos.push(e.duenoVerificado)
+        return ANA
+      },
+    })
+    e = crearEstadoOperador(c)
+    await e.cargar()
+    await e.cambiar(2, '4321')
+    expect(vistos).toEqual([false])
+    expect(e.estado).toMatchObject({ rol: 'CAJERO', duenoVerificado: false })
+    expect(c.obtener).toHaveBeenCalledTimes(1)
+    // Terminado el cambio, el aviso vuelve a valer (acá no hace nada: opera un Cajero).
+    e.alPinAceptado()
+    expect(e.duenoVerificado).toBe(false)
+  })
+  it('alErrorConPin: con un Cajero operando no relee', async () => {
+    const c = clienteFalso({ obtener: [ANA] })
+    const e = crearEstadoOperador(c)
+    await e.cargar()
+    e.alErrorConPin()
+    expect(c.obtener).toHaveBeenCalledTimes(1)
+  })
+})

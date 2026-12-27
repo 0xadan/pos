@@ -32,7 +32,8 @@ describe('ModalEspera', () => {
   it('con el ticket vacío: sin «Este ticket» y el botón retoma el marcado', () => {
     const h = texto({ tickets: GUARDADOS, seleccion: 1 })
     expect(h).not.toContain('Este ticket')
-    expect(h).toMatch(/Retomar el de las \d\d:27/)
+    // Con dos del mismo minuto la hora no alcanza: se nombra por el número de la fila (U-111).
+    expect(h).toMatch(/Retomar el 2, de las \d\d:27/)
     expect(h).toContain('Cambiar la seña')
     expect(h).toContain('Poner una seña')
     expect(h).toContain('Sin cliente')
@@ -40,7 +41,7 @@ describe('ModalEspera', () => {
   it('escribiendo la seña de uno guardado: el botón la guarda', () => {
     const h = texto({ tickets: GUARDADOS, seleccion: 1, editando: 2, textoFila: 'remera azul' })
     expect(h).toContain('dejarla como estaba')
-    expect(h).not.toContain('Retomar el de las')
+    expect(h).not.toContain('Retomar el 2,')
     expect(h.match(/Guardar la seña/g)).toHaveLength(2)
   })
   it('un error al guardar con la lista vacía no se toma por falla de carga', () => {

@@ -17,7 +17,7 @@
   } from '../../lib/lista'
   import type { ClienteListas } from '../../lib/listasApi'
   import { hayTrabajoEnLista } from '../../lib/comprasVista'
-  import { MAX_LISTA_BYTES, claseErrorLeerLista, textoActual, textoGuardarCotizaciones, textoPeso, validarArchivoLista, MENSAJE_LISTA_PESADA } from '../../lib/listaVista'
+  import { MAX_LISTA_BYTES, claseErrorLeerLista, textoActual, motivoSinCotizaciones, textoGuardarCotizaciones, textoPeso, validarArchivoLista, MENSAJE_LISTA_PESADA } from '../../lib/listaVista'
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import type { FichaProveedor } from '../../lib/proveedores'
   import { estadoUsoIA, motivoSinLectura, type UsoIA } from '../../lib/usoIA'
@@ -216,6 +216,9 @@
 {#snippet accionesRevision()}
   {#if b.estado !== null}
     <Boton tamano="encabezado" data-testid="subir-otra" disabled={b.guardando} onclick={pedirSubirOtra}>Descartar</Boton>
+    {#if motivoSinCotizaciones(contarTildadas(b.estado)) !== null && !guardarBloqueado}
+      <span class="text-detalle text-tinta-suave" data-testid="guardar-lista-motivo">{motivoSinCotizaciones(contarTildadas(b.estado))}</span>
+    {/if}
     <Boton variante="principal" tamano="encabezado" icono="listo" data-testid="guardar-lista" disabled={b.guardando || guardarBloqueado || contarTildadas(b.estado) === 0} onclick={guardar}
       >{b.guardando ? 'Guardando…' : textoGuardarCotizaciones(contarTildadas(b.estado))}</Boton
     >

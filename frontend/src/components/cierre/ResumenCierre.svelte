@@ -77,8 +77,8 @@
     <div class={TABLA}>
       {#each medios as v (v.rotulo)}
         <div class={FILA} data-testid="cierre-medio-{v.nombre}">
-          <span class="min-w-0 flex-1 truncate">{v.rotulo}</span>
-          <span class="w-37.5 shrink truncate text-detalle text-tinta-suave">{v.cuantas}</span>
+          <span class="min-w-0 flex-1 break-words">{v.rotulo}</span>
+          <span class="w-20 shrink-0 text-detalle text-tinta-suave">{v.cuantas}</span>
           <b class="w-22.5 shrink-0 text-right">{formatearPantalla(v.montoCentavos)}</b>
         </div>
       {/each}

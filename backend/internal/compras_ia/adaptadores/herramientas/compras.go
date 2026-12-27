@@ -31,6 +31,16 @@ func nombresProveedores(ctx context.Context, c Compras) (map[int64]string, error
 	return m, nil
 }
 
+// comprasVigentes trae las compras del filtro sin las anuladas, que siguen guardadas pero no cuentan (RF-65). Se sacan
+// acá, antes de contar, sumar y recortar.
+func comprasVigentes(ctx context.Context, c Compras, f catservicio.FiltroCompras) ([]catdominio.Compra, error) {
+	cs, err := c.Compras(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(cs), func(x catdominio.Compra) bool { return x.Anulada }), nil
+}
+
 type dtoCompra struct {
 	ID            int64  `json:"id"`
 	Fecha         string `json:"fecha"`
@@ -55,7 +65,7 @@ func comprasResumen(d Dependencias) dominio.Herramienta {
 			if err != nil {
 				return dominio.Resultado{}, err
 			}
-			cs, err := d.Compras.Compras(ctx, catservicio.FiltroCompras{Desde: desde, Hasta: hasta})
+			cs, err := comprasVigentes(ctx, d.Compras, catservicio.FiltroCompras{Desde: desde, Hasta: hasta})
 			if err != nil {
 				return dominio.Resultado{}, err
 			}
@@ -113,7 +123,7 @@ func compararCostos(d Dependencias) dominio.Herramienta {
 			pid, _ := a.Entero("producto_id")
 			hoy := hoyLocal(d.Reloj)
 			desde, hasta := hoy.AddDate(0, 0, -diasComparar+1).Format(time.DateOnly), hoy.Format(time.DateOnly)
-			cs, err := d.Compras.Compras(ctx, catservicio.FiltroCompras{Desde: desde, Hasta: hasta})
+			cs, err := comprasVigentes(ctx, d.Compras, catservicio.FiltroCompras{Desde: desde, Hasta: hasta})
 			if err != nil {
 				return dominio.Resultado{}, err
 			}

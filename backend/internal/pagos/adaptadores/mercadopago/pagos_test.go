@@ -470,3 +470,32 @@ func TestBuscarPagos_Cuotas(t *testing.T) {
 		}
 	}
 }
+
+// RF-81 RN-23 (auditoría 2026-12-26, B-007; ADR 0114, enmienda): para saber si un cobro se devolvió entero la búsqueda va
+// sin filtro de estado, porque un pago devuelto deja de ser «approved». El resto del pedido no cambia.
+func TestBuscarPagos_CualquierEstado_B007(t *testing.T) {
+	c := pagosHTTP(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Has("status") {
+			t.Errorf("status = %q; quiero el pedido sin filtro de estado", q.Get("status"))
+		}
+		if q.Get("range") != "date_created" || q.Get("begin_date") == "" || q.Get("end_date") == "" {
+			t.Errorf("faltan los filtros de fecha: %v", q)
+		}
+		_, _ = w.Write([]byte(`{"paging":{"total":2},"results":[
+ {"id":1,"status":"refunded","status_detail":"refunded","transaction_amount":13000,"transaction_amount_refunded":13000,"date_created":"2026-12-09T12:04:00.000-03:00"},
+ {"id":2,"status":"approved","status_detail":"accredited","transaction_amount":13000,"date_created":"2026-12-09T12:04:00.000-03:00"}]}`))
+	}, time.Second)
+	f := filtroTransferencias
+	f.CualquierEstado = true
+	pagos, err := c.BuscarPagos(t.Context(), centinela, f)
+	if err != nil || len(pagos) != 2 {
+		t.Fatalf("pagos = %+v, %v", pagos, err)
+	}
+	if p := pagos[0]; p.Estado != "refunded" || p.Devuelto != 1_300_000 {
+		t.Errorf("pago devuelto = %+v; quiero refunded con 1.300.000 devueltos", p)
+	}
+	if p := pagos[1]; p.Estado != "approved" || p.Devuelto != 0 {
+		t.Errorf("pago aprobado = %+v", p)
+	}
+}

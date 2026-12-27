@@ -2,6 +2,8 @@
 // DOM ni float: el monto se escribe en pesos como texto («entrada» canónica "12500", "1234,5") y se pasa a centavos
 // enteros con parsearCentavos de lib/dinero. El backend sigue siendo la fuente de verdad del cobro.
 // La entrada, su formato y el teclado numérico son los del cobro (lib/montoEntrada.ts, lib/tecladoNumerico.ts).
+import type { ImpresionDefault, ImpresionModo } from './clientesApi'
+import { resolverImpresion } from './cobro'
 import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
 import { entradaDesdeTexto, sinComaFinal } from './montoEntrada'
 
@@ -67,3 +69,8 @@ export function filtrarDeudoresCC<T extends { cliente: { nombre: string } }>(lis
 /** Cobrar la cuenta desde la ficha del cliente sin turno abierto (T-DIS-12, propuesta 0058). */
 export const MENSAJE_SIN_TURNO_COBRO = 'Abrí el turno para cobrar.'
 export const MENSAJE_SIN_TURNO_ANULAR = 'Abrí el turno para anular el cobro.'
+
+/** «Imprimir el comprobante» sigue la configuración del ticket (RF-47); sin haberla leído, no se promete papel. */
+export function imprimirCC(f: { impresionModo: ImpresionModo; impresionDefault: ImpresionDefault } | null, elegido: boolean | null): boolean {
+  return f === null ? (elegido ?? false) : resolverImpresion(f.impresionModo, f.impresionDefault, elegido)
+}

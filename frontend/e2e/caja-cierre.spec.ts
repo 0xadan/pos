@@ -295,8 +295,8 @@ async function declarar(page: Page, conteo: Locator, pesos: string, titulo: stri
   return paso2
 }
 
-// RF-20, CP-45 (auditoría M4): «Ver los tickets» del Z no tira lo contado. Al volver a apretar Z en el mismo turno
-// está el conteo por billete y la nota, y «Seguir» pide la previa de nuevo. Después de cerrar no queda nada.
+// RF-20, CP-45 (auditoría M4): «Ver los tickets» del Z no tira lo contado. Al cerrar la lista sin retomar ninguno
+// vuelve solo el Cierre Z (U-083) y está el conteo por billete y la nota, y «Seguir» pide la previa de nuevo. Después de cerrar no queda nada.
 test('cierre: CP-45 «Ver los tickets» conserva el conteo y la nota del Cierre Z', async ({ page }) => {
   await prepararCaja(page)
   await turnoNuevo(page, 2_000_000)
@@ -314,9 +314,9 @@ test('cierre: CP-45 «Ver los tickets» conserva el conteo y la nota del Cierre 
   await expect(z).toHaveCount(0)
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  const otra = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  const otra = page.getByRole('dialog', { name: TITULO_CONTEO })
+  await expect(otra).toBeVisible()
   await expect(otra.getByTestId('conteo-contado')).toHaveText('$19.500')
   await expect(otra.getByLabel('Billetes de $10.000', { exact: true })).toHaveValue('1')
   const previa = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/caja/turno/cierre-z/previa'))
@@ -367,6 +367,8 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   await modal.getByLabel('¿Cuál?').fill('Cambio del banco')
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
+  // U-053: la caja dice qué quedó anotado.
+  await expect(page.getByTestId('aviso-caja-info')).toContainText('Ingreso de $10.000 anotado.')
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
     { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null, clave_solicitud: expect.any(String) },
@@ -444,6 +446,7 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   await monto.fill('40000')
   await page.keyboard.press('Enter')
   await expect(y).toHaveCount(0)
+  await expect(page.getByTestId('aviso-caja-info')).toContainText(`Pago de $40.000 a ${PROVEEDOR_HU20} anotado.`) // U-053
   const mov = posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo) as Array<Record<string, unknown>>
   expect(mov).toHaveLength(1)
   expect(mov[0]).toMatchObject({ tipo: 'PAGO_PROVEEDOR', monto_centavos: 4_000_000, concepto: null })
@@ -632,6 +635,8 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   await r.getByLabel('Detalle (opcional)').fill('Depósito en el banco')
   await page.keyboard.press('Enter')
   await expect(r).toHaveCount(0)
+  // U-053: antes la ventana se cerraba sin decir nada.
+  await expect(page.getByTestId('aviso-caja-info')).toContainText('Retiro de $50.000 anotado.')
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
     { tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: 'Depósito en el banco', proveedor_id: null, clave_solicitud: expect.any(String) },
   ])

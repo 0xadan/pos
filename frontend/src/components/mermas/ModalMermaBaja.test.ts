@@ -18,7 +18,8 @@ function limpio(x: string): string {
 describe('Dar de baja: formulario sin producto (RF-51, CP-15)', () => {
   it('título, buscador «Nombre o código» y sin producto elegido ni aviso', () => {
     expect(h).toContain('data-testid="baja-modal"')
-    expect(limpio(h)).toContain('Dar de baja')
+    expect(limpio(h)).toContain('Anotar una merma')
+    expect(h).not.toContain('Dar de baja mercadería')
     expect(h).toMatch(/data-testid="baja-buscar"/)
     expect(h).toContain('placeholder="Nombre o código"')
     expect(h).not.toContain('data-testid="baja-elegido"')
@@ -49,9 +50,9 @@ describe('Dar de baja: formulario sin producto (RF-51, CP-15)', () => {
     expect(h).not.toContain('data-testid="baja-motivo-error"')
   })
 
-  it('el botón dice «Dar de baja» y está apagado sin producto', () => {
+  it('el botón dice «Anotar la merma» y está apagado sin producto', () => {
     expect(h).toMatch(/<button[^>]*data-testid="baja-confirmar"[^>]*\sdisabled=""|<button[^>]*\sdisabled=""[^>]*data-testid="baja-confirmar"/)
-    expect(limpio(h.slice(h.indexOf('data-testid="baja-confirmar"')))).toContain('Dar de baja')
+    expect(limpio(h.slice(h.indexOf('data-testid="baja-confirmar"')))).toContain('Anotar la merma')
   })
 
   it('campos sin error: sin aria-invalid ni mensajes', () => {

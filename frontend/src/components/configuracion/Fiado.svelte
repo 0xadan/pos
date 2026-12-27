@@ -1,6 +1,6 @@
 <script lang="ts">
   // «Fiado» (lámina H-Fiado-precios-y-stock): permitir fiado, plazo general (RF-86) y el límite de deuda que se propone a
-  // los clientes nuevos. Es un panel: el «Guardar» de la sección (PreciosStock) junta las llaves y el límite (RN-21).
+  // los clientes nuevos. Un solo «Guardar» para las llaves y el límite, que se guarda aparte (RN-21).
   import { onMount, untrack } from 'svelte'
   import { crearClienteConfiguracionPaneles } from '../../lib/configuracionPanelesApi'
   import type { Configuracion } from '../../lib/configuracionApi'
@@ -9,10 +9,11 @@
   import { api } from '../../stores/sesion.svelte'
   import Campo from '../base/Campo.svelte'
   import Panel from '../base/Panel.svelte'
-  import { mensajeDe, type PedirPin } from './comun'
+  import { GUARDADO, SIN_CAMBIOS, mensajeDe, type GuardarSeccion, type PedirPin } from './comun'
   import AjusteLlave from './AjusteLlave.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
 
-  let { flags }: { flags: Configuracion['flags']; guardar?: unknown } = $props()
+  let { flags, guardar, pedirPin }: { flags: Configuracion['flags']; guardar: GuardarSeccion; pedirPin?: PedirPin } = $props()
 
   const paneles = crearClienteConfiguracionPaneles(api)
   const editables = $derived(new Set(flags.catalogo.filter((f) => f.editable).map((f) => f.clave)))
@@ -46,48 +47,49 @@
     return c === null || c === 0 ? null : c
   }
 
-  export function hayCambios(): boolean {
-    return b.fiado_enabled !== base.fiado_enabled || b.plazo !== base.plazo || limite !== limiteBase
-  }
+  const cambio = $derived(b.fiado_enabled !== base.fiado_enabled || b.plazo !== base.plazo || limite !== limiteBase)
+  let estado = $state('')
+  let error = $state('')
 
-  /** Las llaves a guardar, o 'invalido' (el aviso queda bajo el campo). */
-  export function preparar(): Record<string, unknown> | 'invalido' {
+  async function alGuardar(): Promise<void> {
+    estado = ''
+    error = ''
     errorPlazo = ''
     errorLimite = ''
     // Vacío no vale: el plazo general es obligatorio (1 a 365).
     const plazo = editables.has('fiado_plazo_dias') ? parsearPlazo(b.plazo) : null
     if (plazo !== null && (!plazo.ok || plazo.valor === null)) {
       errorPlazo = MENSAJE_PLAZO
-      return 'invalido'
+      return
     }
-    if (limite !== limiteBase && limite.trim() !== '' && centavosDe(limite) === null) {
+    const centavos = limite.trim() === '' ? null : centavosDe(limite)
+    const cambioLimite = limite !== limiteBase
+    if (cambioLimite && limite.trim() !== '' && centavos === null) {
       errorLimite = 'Escribí el límite en pesos.'
-      return 'invalido'
+      return
     }
-    return {
-      ...(editables.has('fiado_enabled') ? { fiado_enabled: b.fiado_enabled } : {}),
-      ...(plazo !== null && plazo.ok ? { fiado_plazo_dias: plazo.valor } : {}),
+    if (cambioLimite && pedirPin !== undefined) {
+      try {
+        if (!(await pedirPin((pin) => paneles.fijarLimiteFiado(centavos, pin)))) return
+        limite = limiteBase = centavos === null ? '' : formatearPantalla(centavos)
+      } catch (e) {
+        errorLimite = mensajeDe(e)
+        return
+      }
     }
-  }
-
-  /** Guarda el límite si cambió. `'no'` = se canceló el PIN o falló (el error queda bajo el campo). */
-  export async function guardarLimite(pedirPin: PedirPin): Promise<'guardado' | 'igual' | 'no'> {
-    if (limite === limiteBase) return 'igual'
-    const c = limite.trim() === '' ? null : centavosDe(limite)
     try {
-      if (!(await pedirPin((pin) => paneles.fijarLimiteFiado(c, pin)))) return 'no'
-      limite = limiteBase = c === null ? '' : formatearPantalla(c)
-      return 'guardado'
+      const r = await guardar('flags', {
+        ...(editables.has('fiado_enabled') ? { fiado_enabled: b.fiado_enabled } : {}),
+        ...(plazo !== null && plazo.ok ? { fiado_plazo_dias: plazo.valor } : {}),
+      })
+      // El límite ya quedó guardado aparte, aunque las llaves no hayan cambiado.
+      estado = cambioLimite && r === SIN_CAMBIOS ? GUARDADO : r
+      if (r === '') return
+      b = inicial()
+      base = inicial()
     } catch (e) {
-      errorLimite = mensajeDe(e)
-      return 'no'
+      error = mensajeDe(e)
     }
-  }
-
-  /** Con las llaves guardadas, el formulario vuelve a lo guardado. */
-  export function terminar(): void {
-    b = inicial()
-    base = inicial()
   }
 </script>
 
@@ -138,4 +140,5 @@
   <p class="m-0 text-detalle text-tinta-suave">
     Vacío, sin límite. Vale para los clientes nuevos: los que ya están no cambian.
   </p>
+  <GuardarPanel inactivo={!cambio} {estado} {error} guardar={() => alGuardar()} />
 </Panel>

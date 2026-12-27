@@ -250,12 +250,25 @@ describe('armarTramo: errores, mensaje y selector, en el orden del código', () 
   })
   it('TARJETA ok: últimos 4 vacío = null; con espacios se recorta; marca, lote y cupón tal cual', () => {
     const t = tramo(1, 'TARJETA', { cuentaId: 2, marca: 'Visa', cuotas: ' 3 ', recargoPct: '10,5', lote: '12', cupon: '345' })
-    expect(armarTramo(t, 100_000)).toStrictEqual({
+    expect(armarTramo(t, 100_000, true)).toStrictEqual({
       ok: true,
       tramo: { medio: 'TARJETA', montoCentavos: 100_000, cuentaCobroId: 2, marcaTarjeta: 'Visa', cuotas: 3, recargoPb: 1050, lote: '12', cupon: '345', ultimos4: null },
     })
-    const r = armarTramo({ ...t, ultimos4: ' 1234 ' }, 100_000)
+    const r = armarTramo({ ...t, ultimos4: ' 1234 ' }, 100_000, true)
     expect(r.ok && r.tramo.ultimos4).toBe('1234')
+  })
+  // RF-53, RN-12, CP-99 (ADR 0132): sin «Controlar lotes», que es como viene el local, la tarjeta a mano viaja sin
+  // lote ni cupón: ni vacíos ni con lo que haya quedado escrito de antes de apagar la llave.
+  it('TARJETA sin control de lotes: el pedido no lleva lote ni cupón, aunque haya algo escrito', () => {
+    const esperado = { medio: 'TARJETA', montoCentavos: 100_000, cuentaCobroId: 2, marcaTarjeta: 'Visa', cuotas: 1, recargoPb: 0, ultimos4: null }
+    const vacio = tramo(1, 'TARJETA', { cuentaId: 2, marca: 'Visa' })
+    expect(armarTramo(vacio, 100_000, false)).toStrictEqual({ ok: true, tramo: esperado })
+    const conRestos = tramo(1, 'TARJETA', { cuentaId: 2, marca: 'Visa', lote: '12', cupon: '345' })
+    expect(armarTramo(conRestos, 100_000, false)).toStrictEqual({ ok: true, tramo: esperado })
+    // Con la llave prendida van los dos, tal cual.
+    expect(armarTramo(conRestos, 100_000, true)).toStrictEqual({ ok: true, tramo: { ...esperado, lote: '12', cupon: '345' } })
+    // Sin dato de la llave vale apagada, como en el backend (auditoría 2026-12-26, N-04): antes exigía lote y cupón.
+    expect(armarTramo(conRestos, 100_000)).toStrictEqual({ ok: true, tramo: esperado })
   })
 })
 

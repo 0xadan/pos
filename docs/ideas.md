@@ -139,3 +139,6 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 
 ## Control final de las propuestas 0122 a 0138 (2026-12-25)
 - (T-NUE-140) Cierre Z: «Cobros de cuenta anulados» queda debajo de «Ventas por medio y por cuenta», donde los cobros de deuda digitales no figuran, y parece que se restan de lo vendido. Opciones: un renglón «Son cobros de deuda: no se restan de lo vendido.» o mostrar también los cobros de deuda por cuenta. Ninguna cuenta está mal. Cambia una pantalla aprobada: lo decide el Dueño.
+
+## Auditoría de uso del 2026-12-26
+- (U-133) Ofertas por cantidad: atajos para las promos comunes («3×2», «2×1», «2.ª al 50 %») que llenen solos la cantidad y el precio; hoy el 3×2 se calcula a mano. De paso: en la lista, «Estado» muestra una sola cosa («Bajo tu margen» tapa «vence»), y «Cartel» y «WhatsApp» se ven solo en el renglón elegido.

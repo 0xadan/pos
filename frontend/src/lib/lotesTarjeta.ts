@@ -157,6 +157,15 @@ export function textoDiferencia(centavos: number): string {
   return `${centavos < 0 ? 'Faltan' : 'Sobran'} ${formatearPantalla(Math.abs(centavos))}`
 }
 
+/**
+ * La diferencia en la tabla. Con la columna angosta (menos de 1366 de ancho) un importe de millones no entra con la
+ * palabra: queda el importe con su signo.
+ */
+export function textoDiferenciaTabla(centavos: number, angosta: boolean): string {
+  const t = textoDiferencia(centavos)
+  return angosta && t.length > 14 ? formatearPantalla(centavos) : t
+}
+
 /** El aviso después de guardar. */
 export function resultadoLote(l: LoteTarjeta): string {
   const diferencia = l.diferenciaCentavos ?? 0

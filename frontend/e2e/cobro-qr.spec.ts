@@ -15,7 +15,7 @@
 //   - Configuración → Cuentas de cobro → «Opciones de Mercado Pago»: checkbox «Integración con Mercado Pago» y campo
 //     «Vencimiento del QR (segundos)».
 // El caso sin conexión va último: su intento queda Timeout y ocupa la cuenta falsa.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import {
   ORIGEN,
   PIN_E2E,
@@ -409,7 +409,8 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
     await expect(dura.getByRole('radio', { name: '10 min' })).toBeChecked()
     await integracion.check()
     await dura.getByRole('radio', { name: '15 min' }).click()
-    await opciones.getByRole('button', { name: 'Guardar Mercado Pago · PIN' }).click()
+    // Propuesta 0149: un solo «Guardar» por sección, arriba a la derecha.
+    await page.getByTestId('cuenta-guardar').click()
     const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
     await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
@@ -494,6 +495,10 @@ test('cobroQR_429_salida: al salir de la espera vuelve a «Que escanee el QR de 
     const cobro = await cobroActual(page)
     enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: false, reintento_en: null, sin_conexion: false, mensaje: '' } }))
     await expect(espera(page).getByTestId('qr-mensaje')).toHaveText('')
+    // Mientras Mercado Pago no toma el pedido dice que se está preparando (CHANGELOG, T-NUE-146).
+    await expect(espera(page).getByRole('heading', { name: 'Preparando el cobro…' })).toBeVisible()
+    const tomado = { ...cobro, estado: 'EsperandoPago' }
+    enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...tomado, limitado: false, reintento_en: null, sin_conexion: false, mensaje: '' } }))
     await expect(espera(page).getByRole('heading', { name: 'Que escanee el QR de la caja' })).toBeVisible()
     await expect(espera(page).getByTestId('estado-espera-texto')).toContainText('Le aparece $13.000 en el celular.')
     await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
@@ -501,7 +506,7 @@ test('cobroQR_429_salida: al salir de la espera vuelve a «Que escanee el QR de 
     enviar!(JSON.stringify({ tipo: 'cobro_visor', datos: { venta_id: cobro.venta_id, monto_centavos: 1_300_000, estado: 'Aprobado', vence_en: cobro.vence_en } }))
     // Marcador: un cobro_qr posterior con mensaje propio. Si ya se mostró, el cobro_visor
     // anterior (mismo canal, en orden) ya se procesó y no cambió nada.
-    enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: false, reintento_en: null, sin_conexion: false, mensaje: 'marcador' } }))
+    enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...tomado, limitado: false, reintento_en: null, sin_conexion: false, mensaje: 'marcador' } }))
     await expect(espera(page).getByTestId('qr-mensaje')).toHaveText('marcador')
     await expect(espera(page).getByRole('heading', { name: 'Que escanee el QR de la caja' })).toBeVisible()
   } finally {
@@ -548,6 +553,37 @@ test('cobroQR_manual: sin conexión se cobra a mano con el aviso', async ({ page
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     expect((await resp).status()).toBe(200)
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// Auditoría 2026-12-26, F-021 / U-005: «Sin conexión con el sistema.» quedaba en el cobro aunque la conexión ya
+// hubiera vuelto. Al reconectar se va solo; el cobro sigue abierto, listo para pedir el QR de nuevo.
+test('cobroQR_F021: el aviso de sin conexión se va del cobro cuando la conexión vuelve', async ({ page }) => {
+  test.setTimeout(90_000)
+  const sockets: WebSocketRoute[] = []
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    ws.connectToServer()
+    sockets.push(ws)
+  })
+  const id = await preparar(page, 'TEST-qr-f021')
+  try {
+    await elegirQR(page, id)
+    // El pedido del QR no llega al sistema.
+    await page.route('**/api/caja/ticket/cobro-qr', (ruta) => (ruta.request().method() === 'POST' ? ruta.abort('connectionfailed') : ruta.fallback()))
+    await page.getByTestId('boton-confirmar-cobro').click()
+    const aviso = dialogo(page).getByText('Sin conexión con el sistema.')
+    await expect(aviso).toBeVisible()
+    await page.unroute('**/api/caja/ticket/cobro-qr')
+
+    // Se corta la conexión en vivo y vuelve sola.
+    await sockets.at(-1)!.close()
+    await expect.poll(() => sockets.length, { timeout: 30_000 }).toBeGreaterThan(1)
+    await esperarConectada(page)
+    await expect(aviso).toHaveCount(0)
+    await expect(dialogo(page)).toBeVisible()
+    await expect(espera(page)).toHaveCount(0)
   } finally {
     await limpiar(page, id)
   }

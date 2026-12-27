@@ -57,7 +57,7 @@
     <Tarjeta rotulo="Productos con ventas o stock" valor={mapa ? String(clasificados) : '—'} testid="mapa-tarjeta-productos" />
     <Tarjeta rotulo="Plata parada en productos que no se mueven" valor={mapa && conCapital ? formatearPantalla(plata) : '—'} testid="mapa-tarjeta-parada">
       {#if mapa}
-        <span class="inline-flex items-center gap-1 text-detalle font-semibold text-atencion"><Icono nombre="atencion" tamano={13} />{parados.length} {parados.length === 1 ? 'producto' : 'productos'}</span>
+        <span class="inline-flex items-center gap-1 text-detalle font-semibold {parados.length === 0 ? 'text-tinta-suave' : 'text-atencion'}">{#if parados.length > 0}<Icono nombre="atencion" tamano={13} />{/if}{parados.length} {parados.length === 1 ? 'producto' : 'productos'}</span>
       {/if}
     </Tarjeta>
     <Tarjeta rotulo="Estrellas" valor={mapa ? String(estrellas) : '—'} testid="mapa-tarjeta-estrellas">
@@ -79,7 +79,8 @@
         {@const lista = filasGrupo(mapa.productos, g.id)}
         <Panel titulo="{g.nombre} · {g.cantidad}" testid="mapa-panel-{g.id}" claseCuerpo="flex min-h-0 flex-col items-start gap-1 overflow-y-auto p-3">
           {#snippet acciones()}
-            <span class="inline-flex items-center gap-1 text-control font-semibold {TONOS[g.accion.tono]}"><Icono nombre={ICONOS_TONO[g.accion.tono]} tamano={14} />{g.accion.texto}</span>
+            <!-- Un grupo vacío no pide hacer nada: en gris. -->
+            <span class="inline-flex items-center gap-1 text-control font-semibold {lista.length === 0 ? 'text-tinta-suave' : TONOS[g.accion.tono]}"><Icono nombre={ICONOS_TONO[g.accion.tono]} tamano={14} />{g.accion.texto}</span>
           {/snippet}
           <p class="m-0 text-detalle text-tinta-suave">
             {g.frases[0]} {g.frases[1]}{g.id === 'INMOVILIZADO' ? ` Plata parada: ${conCapital ? formatearPantalla(plata) : '—'}.` : ''}
@@ -97,8 +98,6 @@
           {/each}
           {#if lista.length > 0}
             <Boton tamano="encabezado" class="mt-1" data-testid="mapa-grupo-{g.id}" onclick={() => onGrupo(g.id)}>{g.cantidad === 1 ? 'Ver 1' : `Ver los ${g.cantidad}`}</Boton>
-          {:else}
-            <Boton tamano="encabezado" class="mt-1" data-testid="mapa-grupo-{g.id}" onclick={() => onGrupo(g.id)}>Ver la tabla</Boton>
           {/if}
         </Panel>
       {/each}

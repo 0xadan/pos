@@ -6,9 +6,9 @@
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearClienteClientesApi, type Cliente } from '../lib/clientesApi'
-  import { textoAvisoVencido } from '../lib/clientesVista'
+  import { filaInicial, textoAvisoVencido } from '../lib/clientesVista'
   import { formatearPantalla } from '../lib/dinero'
-  import { insigniaCliente, ordenarDeudoresPrimero } from '../lib/iniciales'
+  import { insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre } from '../lib/iniciales'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { api } from '../stores/sesion.svelte'
   import Aviso from './base/Aviso.svelte'
@@ -22,12 +22,15 @@
 
   let {
     clienteActualId = null,
+    sinMarcar = false,
     enviando = false,
     error = null,
     onAsignar,
     onCerrar,
   }: {
     clienteActualId?: number | null
+    /** Abierto desde el cobro con fiado: sin texto no trae ninguna fila marcada. */
+    sinMarcar?: boolean
     enviando?: boolean
     error?: string | null
     onAsignar: (clienteId: number | null) => void
@@ -47,6 +50,8 @@
   let errorLocal = $state<string | null>(null)
   let secuencia = 0
   let promesaVuelo: Promise<void> | null = null
+  /** La ventana ya se cerró: un Enter que quedó esperando la búsqueda no asigna (N-11). */
+  let cerrada = false
 
   // Alta de cliente dentro de la ventana.
   let formAlta: HTMLDivElement | undefined = $state()
@@ -93,12 +98,12 @@
     errorLocal = null
     const p = (async () => {
       try {
-        const res = vencidosPrimero(ordenarDeudoresPrimero(await clientesApi.listar({ q: q.trim() || undefined })))
+        const res = vencidosPrimero(ordenarDeudoresPrimero(ordenarPorNombre(await clientesApi.listar({ q: q.trim() || undefined }))))
         if (mia !== secuencia) return
         clientes = res
         const preferido = elegirId ?? (q.trim() === '' ? clienteActualId : null)
         const idx = preferido === null ? -1 : res.findIndex((c) => c.id === preferido)
-        seleccion = res.length === 0 ? -1 : Math.max(0, idx)
+        seleccion = filaInicial({ cantidad: res.length, preferida: idx, buscando: q.trim() !== '', sinMarcar })
       } catch (e) {
         if (mia !== secuencia) return
         clientes = []
@@ -120,6 +125,7 @@
     campoBuscar?.focus()
     void cargar('')
     return () => {
+      cerrada = true
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
@@ -202,6 +208,8 @@
       return
     }
     if (promesaVuelo !== null) await promesaVuelo
+    // Mientras esperaba la búsqueda, la ventana se cerró (Esc, Volver): ya no se asigna a nadie (N-11).
+    if (cerrada) return
     const c = seleccion >= 0 && seleccion < clientes.length ? clientes[seleccion] : null
     if (c === null) {
       errorLocal = 'Elegí un cliente de la lista.'

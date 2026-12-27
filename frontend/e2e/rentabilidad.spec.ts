@@ -218,6 +218,8 @@ test('HU-12 @PC-5 «Mapa de productos» CP-67 RF-22: Fideos con costo mayor que 
 
   const idsPorGrupo = new Map<string, string[]>()
   const textoPorGrupo = new Map<string, string>()
+  // Un grupo vacío no tiene botón (U-016): se entra por «A revisar» (ahí están los fideos) y se cambia de grupo arriba.
+  await modal.getByTestId('mapa-grupo-A_REVISAR').click()
   for (const g of ['ESTRELLA', 'GANCHO', 'INMOVILIZADO', 'A_REVISAR']) {
     await modal.getByTestId(`mapa-grupo-${g}`).click()
     await expect(modal.getByTestId(`mapa-grupo-${g}`)).toHaveAttribute('aria-pressed', 'true')
@@ -239,6 +241,7 @@ test('HU-12 @PC-5 «Mapa de productos» CP-67 RF-22: Fideos con costo mayor que 
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
   const otra = await abrirMapa(page)
+  await otra.getByTestId('mapa-grupo-A_REVISAR').click()
   for (const [g, texto] of textoPorGrupo) {
     await otra.getByTestId(`mapa-grupo-${g}`).click()
     await expect.poll(() => otra.getByTestId('mapa-tabla').textContent()).toBe(texto)
@@ -315,7 +318,8 @@ test('ADR 0028 RN-26 Avisos: dos avisos, franja «Otras comisiones» y «Cargar 
   await page.route('**/api/informes/rentabilidad*', (route) => route.fulfill({ json: informe }))
   const modal = await abrirRentabilidad(page)
   await expect(modal.getByTestId('rent-fila')).toHaveCount(informe.productos.length)
-  await expect(modal.getByTestId('rent-aviso')).toHaveCount(informe.avisos.length)
+  // U-013: varios avisos van en un solo renglón.
+  await expect(modal.getByTestId('rent-aviso')).toHaveText('Hay pagos sin comisión en 2 cuentas (Almacén MP y Mercado Pago Local): se toman como cero.')
   await expect(modal.getByTestId('rent-otras-comisiones')).toBeVisible()
   await modal.getByTestId('rent-cargar-comisiones').click()
   await expect(modal).toHaveCount(0)
@@ -464,6 +468,8 @@ test('capturas de Rentabilidad y Mapa de productos', async ({ page }) => {
   await foto('MapaProductosARevisar')
   mapaActual = { ...mapa, productos: mapa.productos.filter((p) => p.categoria !== 'ESTRELLA') }
   modal = await recargar(true)
+  await expect(modal.getByTestId('mapa-grupo-ESTRELLA')).toHaveCount(0) // U-016: vacío, sin botón en el mapa.
+  await modal.getByTestId('mapa-grupo-A_REVISAR').click()
   await modal.getByTestId('mapa-grupo-ESTRELLA').click()
   await expect(modal.getByTestId('mapa-vacio')).toBeVisible()
   await foto('MapaProductosGrupoVacio')

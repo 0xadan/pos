@@ -54,6 +54,8 @@ export interface PropsModalCobro {
   manualPoint?: { cuentaCobroId: number; aviso: string } | null
   /** Inicia el cobro en terminal Point; devuelve el mensaje de error o null. */
   onPedirPoint?: (p: PedidoPoint) => Promise<string | null>
+  /** Dejar de esperar la respuesta del cobro, sin cortar el pedido (F-006). null: no hay un cobro que soltar. */
+  onSoltar?: (() => void) | null
   onPasoChange?: (paso: PasoCobro) => void
   onCampoTextoChange?: (enTexto: boolean) => void
   onConfirmarCobro: (pedido: PedidoCobrar) => Promise<boolean>

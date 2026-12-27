@@ -12,6 +12,25 @@ import (
 
 const maxDiasPeriodo = 366
 
+// DiasTramoInforme es cuántos días de ventas leen juntos el informe y la rentabilidad. Con un año entero, tenerlas
+// todas en memoria pedía cientos de MB en una PC de 4 GB (auditoría 2026-12-26, B-016).
+const DiasTramoInforme = 15
+
+// porTramos llama a fn con cada tramo de [ini, fin), en orden.
+func porTramos(ini, fin time.Time, fn func(desde, hasta time.Time) error) error {
+	for desde := ini; desde.Before(fin); {
+		hasta := desde.AddDate(0, 0, DiasTramoInforme)
+		if hasta.After(fin) {
+			hasta = fin
+		}
+		if err := fn(desde, hasta); err != nil {
+			return err
+		}
+		desde = hasta
+	}
+	return nil
+}
+
 // zonaInformes es America/Argentina/Buenos_Aires.
 var zonaInformes = reloj.ZonaAR()
 
@@ -62,15 +81,29 @@ func (s *Servicio) InformeVentas(ctx context.Context, desde, hasta string) (domi
 	if ini == nil || fin == nil {
 		return dominio.Informe{}, dominio.DatosInvalidos("Elegí desde y hasta qué fecha.")
 	}
-	var datos dominio.DatosInforme
+	var acum *dominio.AcumuladorInforme
+	// Toda la lectura va en una sola transacción: las ventas de cada tramo se suman y se sueltan.
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		var err error
-		datos, err = s.repo.DatosInforme(ctx, q, *ini, *fin)
-		return err
+		resto, err := s.repo.DatosInformeSinVentas(ctx, q, *ini, *fin)
+		if err != nil {
+			return err
+		}
+		acum = dominio.NuevoAcumuladorInforme(zonaInformes, resto.Rubros)
+		err = porTramos(*ini, *fin, func(desde, hasta time.Time) error {
+			ventas, err := s.repo.VentasInforme(ctx, q, desde, hasta)
+			if err != nil {
+				return err
+			}
+			return acum.Ventas(ventas)
+		})
+		if err != nil {
+			return err
+		}
+		acum.Devoluciones(resto.Devoluciones)
+		return nil
 	})
 	if err != nil {
 		return dominio.Informe{}, err
 	}
-	datos.Zona = zonaInformes
-	return dominio.ArmarInforme(datos)
+	return acum.Cerrar()
 }

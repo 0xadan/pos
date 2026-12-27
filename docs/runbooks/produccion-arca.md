@@ -8,6 +8,7 @@ Convención: `<CARPETA_PRIVADA>` es una carpeta de tu PC fuera de `/tmp` y de `/
 
 ## Antes de empezar
 - La corrida de homologación de `docs/tareas/T-PC3-10/persona.md` salió con **Resultado: OK** (informe aprobado).
+- **El chequeo de la caja en homologación está hecho y anotado** (paso 6 de esa misma guía): una factura por cada condición frente al IVA (1, 4 y 6) y una con CUIL, mirando en cada comprobante que lleve el documento y la condición del cliente. Una factura que salió a Consumidor Final sin documento no cuenta como probada.
 - El CUIT de cada cuenta de cobro del local (cada CUIT emisor), con clave fiscal y acceso a ARCA.
 - Un backup vigente de la base del local (`/var/lib/pos/pos.db`), antes de cualquier cambio.
 - **La PC del local no se bloquea sola.** Prendela, dejá que la caja se abra y no la toques por **media hora**. La caja tiene que seguir a la vista, sin pantalla negra ni pedido de contraseña, y al tocar una tecla tiene que responder. El usuario de caja no tiene contraseña: si se bloquea, hay que reiniciar la PC. Si pasa, no abras el local así: en una terminal del usuario de caja corré `/opt/pos/scripts/mint/configurar-escritorio.sh`, `xfconf-query -c xfce4-screensaver -lv` y `xfconf-query -c xfce4-power-manager -lv`, y anotá lo que muestran (`/saver/enabled`, `/lock/enabled` y `dpms-enabled` tienen que estar en `false`).

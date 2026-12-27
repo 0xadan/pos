@@ -194,7 +194,10 @@ function tomarLoLeido(l: LineaListaEstado): void {
   l.precioCostoCentavos = precio
 }
 
-/** Elige el producto de la línea: toma el precio y el pack leídos si faltaban, destilda y, si ese producto no admite el pack, la línea queda bloqueada hasta corregirla. */
+/**
+ * Elige el producto de la línea: toma el precio y el pack leídos si faltaban y la tilda si ya no le queda ninguna duda y el
+ * importe se leyó sin dudas (U-138). Si ese producto no admite el pack, queda bloqueada hasta corregirla.
+ */
 export function elegirProducto(e: EstadoLista, i: number, p: ProductoLinea): void {
   const l = e.lineas[i]!
   const cambia = l.producto?.id !== p.id
@@ -205,6 +208,18 @@ export function elegirProducto(e: EstadoLista, i: number, p: ProductoLinea): voi
   // Sin propuesta, los importes son los leídos y nadie los miró todavía: una lectura dudosa lo sigue siendo.
   if (cambia && l.leida.propuesta !== null) l.editadaDeVerdad = true
   tomarLoLeido(l)
+  tildar(e, i, estadoFila(e, i) === 'buena' && importeSinDudas(l))
+}
+
+/**
+ * El tilde es «lo miré» (RN-17, CP-17): se pone solo únicamente si la lectura del importe no traía ninguna duda y la lista
+ * decía el pack. Si no, lo tilda la persona, después de mirar el costo.
+ */
+function importeSinDudas(l: LineaListaEstado): boolean {
+  const lei = l.leida
+  if (lei.unidadPack === null) return false
+  if (['confianza_baja', 'sin_costo', 'pack_invalido'].some((m) => lei.motivos.includes(m))) return false
+  return lei.revision?.variacionGrande !== true && lei.revision?.factorSospechoso !== true
 }
 
 /**

@@ -2,13 +2,14 @@
   // Reposición (lámina Q-Reposicion; RF-18, HU-14). A la izquierda los proveedores con cuántos productos hay que pedirles;
   // a la derecha, los del elegido: qué se vendió, cuánto queda, el mínimo y cuánto pedir (en packs cuando entra justo).
   // El backend calcula lo sugerido; acá se marca, se corrige y se arma el borrador, o se abre el que ya existe.
-  // Lo anotado con «Se acabó» va primero, con quién lo anotó, y desde acá se quita (T-NUE-136).
+  // Lo anotado va primero, con quién lo anotó; se anota con el buscador de arriba y se quita en su renglón (T-NUE-150).
   // «Sugerencias de la IA» lleva al Asistente: el backend solo las da como borrador suyo (RF-83).
   import { onMount } from 'svelte'
   import { ErrorApi } from '../../../lib/api'
   import { formatearPantalla, importeLinea } from '../../../lib/dinero'
   import { textoAnotado, textoFueraDelBorrador } from '../../../lib/faltantesApi'
   import { hrefGestion } from '../../../lib/gestion'
+  import type { ClienteProductos, Producto } from '../../../lib/productosApi'
   import type { FichaProveedor } from '../../../lib/proveedores'
   import type { ClienteReposicion, CuerpoPedido, ItemReposicion, Reposicion } from '../../../lib/reposicionApi'
   import { borradorPorProveedor, proveedoresReposicion, puedeRestar, restarPack, SIN_PROVEEDOR, sumarPack, textoCantidad, textoVacio, validarDias } from '../../../lib/reposicionVista'
@@ -26,13 +27,15 @@
   import { armarPedido } from '../armarPedido'
   import ComprasTabs from '../ComprasTabs.svelte'
   import { mensajeError } from '../errores'
+  import BuscarProducto from './BuscarProducto.svelte'
   import { cantidadEnPacks, textoPacks } from './packs'
 
   interface Props {
     reposicionApi: ClienteReposicion
+    productosApi: ClienteProductos
     proveedores: FichaProveedor[]
   }
-  let { reposicionApi, proveedores }: Props = $props()
+  let { reposicionApi, productosApi, proveedores }: Props = $props()
 
   type IdDias = '7' | '15' | '30' | 'otro'
 
@@ -150,7 +153,20 @@
     void cargar(v.dias)
   }
 
-  /** Quita la marca «Se acabó»; el proveedor elegido y lo corregido a mano quedan como estaban. */
+  /** Anota un producto que falta y lo deja elegido, en su proveedor; lo corregido a mano queda como estaba. */
+  async function anotar(p: Producto): Promise<void> {
+    aviso = null
+    try {
+      await clienteFaltantes.anotar(p.id)
+      await cargar(datos?.dias ?? 30, true)
+      elegidoId = grupos.find((g) => g.items.some((i) => i.productoId === p.id))?.id ?? elegidoId
+      filaElegida = p.id
+    } catch (e) {
+      aviso = mensajeError(e)
+    }
+  }
+
+  /** Quita lo anotado; el proveedor elegido y lo corregido a mano quedan como estaban. */
   async function quitarAnotado(i: ItemReposicion): Promise<void> {
     if (quitando) return
     quitando = true
@@ -261,6 +277,7 @@
   {#if aviso}<Aviso tipo="error" titulo={aviso} rol="alert" testid="reposicion-aviso" onCerrar={() => (aviso = null)} />{/if}
 
   {#if !falloCarga || datos}
+    <BuscarProducto {productosApi} texto="Anotar un producto que falta" onProducto={anotar} onError={(m) => (aviso = m)} onBuscar={() => (aviso = null)} />
     <div class="flex min-h-0 flex-1 flex-col gap-3 xl:flex-row" data-testid="tabla-reposicion">
       {#if datos && !cargando && grupos.length === 0}
         <Panel etiqueta="Reposición" class="flex-1">

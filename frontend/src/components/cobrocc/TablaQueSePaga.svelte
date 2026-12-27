@@ -1,6 +1,7 @@
 <script lang="ts">
   // «Qué se paga, de lo más viejo a lo más nuevo» (L-Cobrar-efectivo; T-NUE-41): las deudas abiertas que trae
-  // cobro-previa y el resumen «Debe ahora · Paga · Va a deber». Pagando de más: «Queda a favor». Sin la previa, «—».
+  // cobro-previa y, con más de un cargo o pagando de más, el resumen «Debe ahora · Paga · Va a deber» («Queda a
+  // favor»). Con un solo cargo la tabla ya lo dice todo (propuesta 0160-8). Sin la previa, «—».
   import type { PreviaCobroCC } from '../../lib/clientesApi'
   import { diaMes } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
@@ -15,6 +16,8 @@
 
   const paga = $derived(montoCentavos !== null && montoCentavos > 0 ? montoCentavos : null)
   const aFavor = $derived(paga !== null && paga > deudaCentavos ? paga - deudaCentavos : 0)
+
+  const conResumen = $derived(previa?.filas.length !== 1 || aFavor > 0)
 
   function compra(f: PreviaCobroCC['filas'][number]): string {
     const que =
@@ -49,18 +52,20 @@
       <p class="m-0 px-3 py-2 text-tinta-suave">—</p>
     {/each}
   </div>
-  <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
-    <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
-      <dt class="flex-1">Debe ahora</dt>
-      <dd class="m-0 font-bold" data-testid="cc-cliente-debe">{formatearPantalla(deudaCentavos)}</dd>
-    </div>
-    <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
-      <dt class="flex-1">Paga</dt>
-      <dd class="m-0 font-bold">{paga === null ? '—' : `−${formatearPantalla(paga)}`}</dd>
-    </div>
-    <div class="flex min-h-8 items-center gap-2 px-2.5 font-bold">
-      <dt class="flex-1">{aFavor > 0 ? 'Queda a favor' : 'Va a deber'}</dt>
-      <dd class="m-0 text-panel font-black" data-testid="cc-va-a-deber">{paga === null ? '—' : formatearPantalla(aFavor > 0 ? aFavor : deudaCentavos - paga)}</dd>
-    </div>
-  </dl>
+  {#if conResumen}
+    <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
+      <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
+        <dt class="flex-1">Debe ahora</dt>
+        <dd class="m-0 font-bold" data-testid="cc-cliente-debe">{formatearPantalla(deudaCentavos)}</dd>
+      </div>
+      <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
+        <dt class="flex-1">Paga</dt>
+        <dd class="m-0 font-bold">{paga === null ? '—' : `−${formatearPantalla(paga)}`}</dd>
+      </div>
+      <div class="flex min-h-8 items-center gap-2 px-2.5 font-bold">
+        <dt class="flex-1">{aFavor > 0 ? 'Queda a favor' : 'Va a deber'}</dt>
+        <dd class="m-0 text-panel font-black" data-testid="cc-va-a-deber">{paga === null ? '—' : formatearPantalla(aFavor > 0 ? aFavor : deudaCentavos - paga)}</dd>
+      </div>
+    </dl>
+  {/if}
 </section>

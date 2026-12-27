@@ -42,6 +42,9 @@ type FiltroPagos struct {
 	MontoSimulado dinero.Centavos // solo el adaptador falso
 	// Completa: si hay más pagos de los que se leen de una vez, devolver ErrMPLecturaCortada en vez de una parte.
 	Completa bool
+	// CualquierEstado: sin filtrar por aprobados. Un pago devuelto entero pasa a «refunded» y la búsqueda de siempre ya no
+	// lo trae: hace falta para saber si un cobro se devolvió (ADR 0114, enmienda de 2026-12-26).
+	CualquierEstado bool
 }
 
 // PagosMP busca pagos recibidos.

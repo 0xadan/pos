@@ -11,6 +11,7 @@
   import { parsearCentavos } from '../../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../../lib/montoEntrada'
   import { mensajeError } from '../errores'
+  import { esDeRafaga } from '../../../teclado/lectorDom'
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
   import Campo from '../../base/Campo.svelte'
@@ -115,9 +116,16 @@
     await tick()
     if (document.activeElement === document.body) campoConcepto?.focus()
   }
+
+  /** Enter confirma, como en las demás ventanas (U-070). */
+  function alTeclear(ev: KeyboardEvent): void {
+    if (ev.key !== 'Enter' || !(ev.target instanceof HTMLInputElement) || ev.repeat || ev.defaultPrevented || esDeRafaga(ev)) return
+    ev.preventDefault()
+    void anotar(repetido !== null)
+  }
 </script>
 
-<Ventana titulo="Anotar un pago" onCerrar={alCerrar} cerrarDeshabilitado={enviando} testid="modal-pago-nuevo">
+<Ventana titulo="Anotar un pago" onCerrar={alCerrar} cerrarDeshabilitado={enviando} testid="modal-pago-nuevo" onkeydown={alTeclear}>
   <ListaElegir
     id="pago-para"
     rotulo="Proveedor"

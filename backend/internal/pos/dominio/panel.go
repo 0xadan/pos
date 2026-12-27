@@ -20,6 +20,7 @@ type ProductoPanel struct {
 	PrecioVentaCentavos *dinero.Centavos
 	PrecioKgCentavos    *dinero.Centavos
 	EnOferta            *PrecioOferta // nil = sin precio de oferta (propuesta 0130)
+	PorCantidad         *PorCantidad  // nil = sin oferta por cantidad (propuesta 0146)
 	CategoriaID         int64
 	CategoriaNombre     string
 	RubroID             int64

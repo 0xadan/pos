@@ -129,11 +129,12 @@ describe('FormProducto: Cajero, solo lectura (RN-21)', () => {
     sesion.rol = 'CAJERO'
     const cajero = entera(1, 'panel')
     expect(cajero).not.toContain('type="submit"')
-    expect(texto(cajero)).toContain('Guardar la nota')
+    // Propuesta 0143: el vencimiento es una fecha; el Cajero la guarda con su propio botón.
+    expect(texto(cajero)).toContain('Guardar la fecha')
     sesion.rol = 'DUENO'
     const dueno = entera(1, 'panel')
     expect(dueno).toContain('type="submit"')
-    expect(texto(dueno)).not.toContain('Guardar la nota')
+    expect(texto(dueno)).not.toContain('Guardar la fecha')
     sesion.rol = null
   })
 
@@ -151,5 +152,45 @@ describe('FormProducto: variante modal (alta desde Compras)', () => {
     expect(t).not.toContain('Grupo de precio')
     expect(t).not.toContain('Sumar a un grupo')
     expect(t).toContain('Guardar')
+  })
+})
+
+// U-094: «Falta la categoría.» salía arriba de la ficha, sin marcar el campo.
+describe('el campo que falta se marca ahí (U-094)', () => {
+  const conFalta = (campo: 'nombre' | 'categoria' | 'precio', texto: string) =>
+    render(CamposPanelProducto, { props: { ...camposProps({ tipo: 'NORMAL', soloLectura: false }), falta: { campo, texto } } }).body
+
+  it.each([
+    ['nombre', 'Falta el nombre.', 'prod-nombre'],
+    ['categoria', 'Falta la categoría.', 'prod-categoria'],
+    ['precio', 'Ingresá el precio.', 'prod-precio'],
+  ] as const)('%s: el texto va debajo de su campo', (campo, mensaje, id) => {
+    const h = conFalta(campo, mensaje)
+    expect(h).toContain(`id="${id}-error"`)
+    expect(texto(h)).toContain(mensaje)
+  })
+
+  it('sin nada que falte no hay errores', () => {
+    expect(ficha({ tipo: 'NORMAL', soloLectura: false })).not.toMatch(/id="prod-(nombre|categoria|precio)-error"/)
+  })
+})
+
+// 0159 punto 5 (U-094) y 0161 puntos 16 y 17 (U-130, U-103).
+describe('Alta y ficha: textos y orden', () => {
+  it('el alta dice que también falta la categoría', () => {
+    sesion.rol = 'DUENO'
+    const h = render(FormProducto, { props: { productoId: null, categorias: [], proveedores: [], productosApi, eanApi: {} as never, alAbrir: () => {}, alCerrar: () => {}, variante: 'panel' as const } as never }).body
+    expect(texto(h)).toContain('Completá el nombre, el precio y la categoría para guardarlo.')
+  })
+  const orden = (h: string, ...marcas: string[]): number[] => marcas.map((m) => h.indexOf(m))
+  const creciente = (p: number[]): boolean => p.every((x, i) => x >= 0 && (i === 0 || x > p[i - 1]))
+  it('en la ficha, Datos, Stock y vencimiento y Códigos; el grupo de precio después del costo, como en el alta', () => {
+    const h = render(CamposPanelProducto, { props: camposProps({ tipo: 'NORMAL', soloLectura: false, producto: coca, id: 1 }) as never }).body
+    expect(creciente(orden(h, '>Datos<', '>Vencimiento<', '>Códigos de barras<'))).toBe(true)
+    expect(creciente(orden(h, 'id="prod-costo"', 'data-testid="grupo-precio-bloque"'))).toBe(true)
+  })
+  it('el alta deja los códigos antes del stock (ahí se escanea primero)', () => {
+    const h = render(CamposPanelProducto, { props: camposProps({ tipo: 'NORMAL', soloLectura: false }) as never }).body
+    expect(creciente(orden(h, '>Datos<', '>Códigos de barras<', '>Vencimiento<'))).toBe(true)
   })
 })

@@ -1,6 +1,6 @@
 // T-DIS-04 carril A: presentación de la lista de clientes (lienzo Cliente; decisión 9: deudores primero).
 import { describe, expect, it } from 'vitest'
-import { iniciales, insigniaCliente, ordenarDeudoresPrimero, textoLimiteFiado, type ClienteFila } from './iniciales'
+import { iniciales, insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre, textoLimiteFiado, type ClienteFila } from './iniciales'
 
 describe('iniciales', () => {
   it.each([
@@ -51,5 +51,14 @@ describe('insigniaCliente', () => {
     })
     expect(insigniaCliente(fila('A', 0))).toEqual({ texto: '✓ Al día', tono: 'al_dia' })
     expect(insigniaCliente(fila('A', -500))).toEqual({ texto: '✓ Al día', tono: 'al_dia' })
+  })
+})
+
+// RF-21 (auditoría 2026-12-26, U-077): el acento no manda al final.
+describe('ordenarPorNombre', () => {
+  it('«María» va antes que «Marta» y «Álvarez» antes que «Bravo»', () => {
+    const entrada = ['Bravo', 'Marta', 'María', 'Álvarez'].map((n) => fila(n, 0))
+    expect(ordenarPorNombre(entrada).map((c) => c.nombre)).toEqual(['Álvarez', 'Bravo', 'María', 'Marta'])
+    expect(entrada[0].nombre).toBe('Bravo')
   })
 })

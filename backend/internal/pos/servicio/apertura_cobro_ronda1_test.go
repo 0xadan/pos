@@ -203,21 +203,25 @@ func TestAperturaCobro_Ronda1_F2_AlcanceDeLaConfirmacion(t *testing.T) {
 	})
 }
 
-// P1, dec. 11: un tramo bajo el tope no guarda el receptor; el tramo siguiente puede traer otro sin chocar con receptor_fijado.
-func TestAperturaCobro_Ronda1_P1_ReceptorSoloSiHaceFalta(t *testing.T) {
+// P1, dec. 11, cambiada por el ADR 0137 (auditoría 2026-12-26, B-001): un tramo bajo el tope también guarda el receptor
+// que llega; el tramo siguiente no puede traer otro (receptor_fijado) y sin documento usa el guardado, aunque llegue al tope.
+func TestAperturaCobro_Ronda1_P1_ReceptorDelPrimerTramoVale(t *testing.T) {
 	e := nuevoEntornoTransf(t)
 	cablear(e.entornoCobro)
 	e.productoDeRubro("Almacén", "Prueba", 2_100_000_000, codApert)
 	v := e.escanear(codApert, 1)
-	e.iniciarQRRec(e.cuenta, 100_000_000, dni()) // bajo el tope: no hace falta
-	e.quieroSinReceptor(v.ID)
+	e.iniciarQRRec(e.cuenta, 100_000_000, dni()) // bajo el tope: igual se guarda
+	e.quieroReceptor(v.ID, 96, prefijoDNI, 5)
 	e.aprobarTramo("PAY-A")
 	e.mp.fijar(func() { e.mp.status = "created" })
 	_, err := e.pos.IniciarCobroQR(conCaja(t), servicio.PedidoCobroQR{CuentaCobroID: e.cuentaT, MontoCentavos: 1_000_000_000, Receptor: otroDNI()})
-	if err != nil {
-		t.Fatalf("receptor distinto en el tramo sobre el tope: %v", err)
+	if got := codigoPos(err); got != "receptor_fijado" {
+		t.Fatalf("receptor distinto en el tramo sobre el tope: error = %q; quiero receptor_fijado", got)
 	}
-	e.quieroReceptor(v.ID, 96, "27999888", 5)
+	if _, err := e.pos.IniciarCobroQR(conCaja(t), servicio.PedidoCobroQR{CuentaCobroID: e.cuentaT, MontoCentavos: 1_000_000_000}); err != nil {
+		t.Fatalf("tramo sobre el tope sin documento, con el del primero guardado: %v", err)
+	}
+	e.quieroReceptor(v.ID, 96, prefijoDNI, 5)
 }
 
 // P3: una cuenta ausente en el mapa del cierre corta con error, no saltea la validación de rubros.

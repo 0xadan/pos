@@ -8,7 +8,7 @@
 //     «Cuenta que cobra» (QR, y tarjeta sin Point) o «Terminal» (tarjeta con Point); con más de 4 cuentas, un <select> con ese mismo nombre.
 //   - Espera (esperando-qr / -transferencia / -point), láminas K-Espera-* (T-CERO-03): ventana «Cobrar el ticket» de
 //     780 px de lámina con la franja amarilla (cobro-total), la tarjeta o el aviso del estado y el pie («Cancelar el
-//     cobro» y «Esperando $X»; terminada sin pago, «Falta $X», «Volver al ticket» y «Cobrar de nuevo…»).
+//     cobro» (el importe va en la franja); terminada sin pago, «Falta $X», «Volver al ticket» y «Cobrar de nuevo…»).
 //   - Sin «La factura se hace sola» ni «Sin internet» (sin red el título dice «Mercado Pago no responde»).
 //   - Terminada sin pago, elegir un medio cierra la espera y vuelve a abrir el cobro.
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -71,7 +71,7 @@ async function abrirCobroCon(page: Page, medio: 'transferencia' | 'qr' | 'tarjet
   return panel
 }
 
-/** Lo común a toda espera: ventana «Cobrar el ticket», franja con el importe, ícono decorativo y pie (null: sin «Esperando»). */
+/** Lo común a toda espera: ventana «Cobrar el ticket», franja con el importe, ícono decorativo y pie (null: sin texto en el pie). */
 async function verificarMarcoEspera(espera: Locator, pie: RegExp | null): Promise<void> {
   await expect(espera).toHaveAttribute('role', 'dialog')
   await expect(espera.getByRole('heading', { name: /^Cobrar el ticket/ })).toBeVisible()
@@ -173,7 +173,7 @@ test('espera de QR y QR vencido como el lienzo; elegir un medio vuelve al cobro'
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     const espera = page.getByTestId('esperando-qr')
     await expect(espera).toBeVisible()
-    await verificarMarcoEspera(espera, /^Esperando \$[\d.]+$/)
+    await verificarMarcoEspera(espera, null)
     await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Que escanee el QR de la caja')
     await expect(espera.getByTestId('estado-espera-texto')).toContainText('Cuando paga, la venta se cierra sola')
     // Lámina K-Espera-QR: la cuenta va escrita en la franja amarilla (no se cambia mientras espera).
@@ -215,7 +215,7 @@ test('espera de Point y rechazo: «Pasá la tarjeta por el Point» y «El Point 
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     const espera = page.getByTestId('esperando-point')
     await expect(espera).toBeVisible()
-    await verificarMarcoEspera(espera, /^Esperando \$[\d.]+$|^Falta \$[\d.]+$/)
+    await expect(espera.getByTestId('cobro-total')).toHaveText(/^\$[\d.]+$/)
     const titulo = espera.getByTestId('estado-espera-titulo')
     await expect(titulo).toHaveText('El Point rechazó la tarjeta', { timeout: 40_000 })
     const texto = espera.getByTestId('estado-espera-texto')
@@ -248,7 +248,7 @@ test('espera sin respuesta de Mercado Pago: «Mercado Pago no responde», «Revi
     await expect(espera.getByTestId('qr-mensaje')).toContainText('Mercado Pago no responde')
     await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('data-tono', 'aviso')
     await botonesEnFila(espera, ['Revisar ahora', 'Ya pagó: cargar a mano'])
-    await verificarMarcoEspera(espera, /^Esperando \$[\d.]+$/)
+    await verificarMarcoEspera(espera, null)
   } finally {
     await limpiarMedios(page, ids)
     await limpiarTicketSiExiste(page)

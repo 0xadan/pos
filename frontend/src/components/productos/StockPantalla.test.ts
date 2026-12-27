@@ -60,10 +60,10 @@ describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
 
 type Vista = ReturnType<typeof vistaFilaStock>
 const huevos = { id: 7, nombre: 'Huevos maple x 30', tipo: 'NORMAL', precioVentaCentavos: 100_000, stockMilesimas: 12_000, controlaStock: true }
-function fila(vistaStock: Vista, o: { controla?: boolean; esDueno?: boolean } = {}): string {
+function fila(vistaStock: Vista, o: { controla?: boolean; esDueno?: boolean; stock?: number } = {}): string {
   const props = {
     campos: { ...CAMPOS_VACIOS, tipo: 'NORMAL' as const, nombre: huevos.nombre, categoriaId: 2 },
-    codigo: '', id: 7, producto: { ...huevos, controlaStockEfectivo: o.controla ?? false } as never, categorias, proveedores: [], productosApi: {} as never, gruposApi: {} as never,
+    codigo: '', id: 7, producto: { ...huevos, stockMilesimas: o.stock ?? huevos.stockMilesimas, controlaStockEfectivo: o.controla ?? false } as never, categorias, proveedores: [], productosApi: {} as never, gruposApi: {} as never,
     verCosto: false, soloLectura: !vistaStock.casilla, esDueno: o.esDueno ?? false, guardando: false, errorContenido: null, hayEstadoEAN: false,
     estadoEAN: (() => {}) as never, consultarEAN: noop, grupoAlta: null, alElegirGrupoAlta: noop,
     hermanos: null, alGuardarVence: noop, alBorrarErrorContenido: noop, vistaStock, onControlStock: noop,
@@ -75,9 +75,10 @@ function fila(vistaStock: Vista, o: { controla?: boolean; esDueno?: boolean } = 
 
 describe('Ficha: fila de stock', () => {
   const vista = { visible: true, casilla: true, ajustar: true, stock: '12 unidades', porCategoria: false }
-  it('control, stock y botón', () => {
+  it('stock, aviso y vencimiento en un renglón; abajo, los botones (propuesta 0149)', () => {
     const h = fila(vista, { controla: true })
-    expect(txt(h)).toContain('Se controla el stock · Cambiar')
+    expect(txt(h)).toMatch(/Stock y vencimiento Stock 12 .*Avisar en .*Vence el .*Ajustar stock .*Control de stock/)
+    expect(txt(h)).not.toContain('entra en Reposición')
     expect(h).toMatch(/data-testid="stock-valor"[^>]*>12</)
     expect(h).toContain('data-testid="stock-ajustar"')
     const m = render(ModalControlStock, { props: { nombre: huevos.nombre, control: 'siempre' as const, categoria: categorias[1], onGuardar: noop, onCerrar: noop } }).body
@@ -85,6 +86,13 @@ describe('Ficha: fila de stock', () => {
     expect(m).toContain('stock-controlar-siempre')
     expect(m).toContain('stock-controlar-categoria')
     expect(m).toMatch(/data-testid="stock-controlar-siempre"[^>]*(checked|aria-checked="true")|(checked|aria-checked="true")[^>]*data-testid="stock-controlar-siempre"/)
+  })
+  const vence = (h: string) => h.match(/<input[^>]*data-testid="prod-vence"[^>]*>/)![0]
+  it('sin stock, la fecha de vencimiento queda deshabilitada; con stock o sin control, no (propuesta 0149)', () => {
+    expect(vence(fila(vista, { controla: true, stock: 0 }))).toContain(' disabled=""')
+    expect(vence(fila(vista, { controla: true, stock: -2000 }))).toContain(' disabled=""')
+    expect(vence(fila(vista, { controla: true }))).not.toContain(' disabled=""')
+    expect(vence(fila({ ...vista, ajustar: false, stock: null }, { stock: 0 }))).not.toContain(' disabled=""')
   })
   it('RF-19 (T-NUE-137): «Movimientos» solo para el Dueño y si el producto controla stock', () => {
     const h = fila(vista, { controla: true, esDueno: true })
@@ -118,14 +126,14 @@ describe('Ficha: fila de stock', () => {
 
 describe('Modal «Ajustar stock» (RF-19, RN-15)', () => {
   const props = { productoId: 7, nombre: 'Huevos maple x 30', pesable: false, stockActualMilesimas: 10000, releerStock: async () => 0, onCerrar: noop, onHecho: noop }
-  it('unidades: título, stock actual, lo contado, motivo y botón apagado hasta escribir', () => {
+  it('unidades: título, stock actual, lo contado, sin motivo y botón apagado hasta escribir', () => {
     const h = render(ModalAjustarStock, { props }).body
     const t = txt(h)
     expect(t).toContain('Ajustar el stock')
     expect(t).toContain('Hay ahora')
     expect(h).toMatch(/data-testid="ajustar-stock-actual"[^>]*><span>10</)
     expect(t).toContain('Contaste')
-    expect(t).toContain('Motivo')
+    expect(t).not.toContain('Motivo')
     expect(h).toMatch(/<button[^>]*data-testid="ajustar-stock-confirmar"[^>]*\sdisabled=""|<button[^>]*\sdisabled=""[^>]*data-testid="ajustar-stock-confirmar"/)
     expect(h).not.toContain('ajustar-stock-aviso')
   })

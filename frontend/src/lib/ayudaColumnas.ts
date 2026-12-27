@@ -12,7 +12,8 @@ const TITULOS: Record<ClaveColumna, string> = { vender: 'Vender', ticket: 'Ticke
 const LUGARES: ReadonlyArray<readonly [accion: string, columna: ClaveColumna, texto?: string]> = [
   ['cobrar', 'vender'], ['buscar_articulo', 'vender'], ['buscar_nombre', 'vender'], ['buscar_referencia', 'vender'],
   ['consultar_precio', 'vender'], ['N*', 'vender', 'Varios iguales'], ['01…09 + Enter', 'vender', 'Genérico (importe libre)'],
-  ['borrar_item', 'vender', 'Quitar uno'], ['linea_anterior', 'vender', 'Renglón arriba o abajo'], ['linea_siguiente', 'vender', 'Renglón arriba o abajo'],
+  ['borrar_item', 'vender', 'Quitar uno'], ['sumar_uno', 'vender', 'Sumar o restar uno'], ['restar_uno', 'vender', 'Sumar o restar uno'],
+  ['linea_anterior', 'vender', 'Renglón arriba o abajo'], ['linea_siguiente', 'vender', 'Renglón arriba o abajo'],
   ['stock_articulo', 'vender'],
   ['asignar_cliente', 'ticket'], ['descuento', 'ticket'], ['recargo', 'ticket'], ['alternar_factura', 'ticket', 'Factura en efectivo'],
   ['enviar_espera', 'ticket', 'Mandar a espera (también esperando una transferencia)'], ['ver_espera', 'ticket'], ['1…9', 'ticket', 'En espera: retomar ese'], ['Tab', 'ticket', 'En espera: poner seña'],
@@ -27,7 +28,7 @@ const LUGARES: ReadonlyArray<readonly [accion: string, columna: ClaveColumna, te
   ['medio_tarjeta', 'cobro', 'Medio de pago'], ['medio_fiado', 'cobro', 'Medio de pago'],
   ['↑ ↓', 'cobro', 'Otro medio'], ['0…9', 'cobro', 'Escribir el monto'], [', .', 'cobro', 'Decimales (o el punto del numérico)'],
   ['Enter', 'cobro', 'Confirmar'], ['Esc', 'cobro', 'Volver'],
-  ['consultar_ventas', 'ir', 'Ventas'], ['etiquetas', 'ir'], ['reportes', 'ir', 'Informes'],
+  ['consultar_ventas', 'ir', 'Ventas y devoluciones'], ['etiquetas', 'ir'], ['reportes', 'ir', 'Informes'],
   ['panel_pestana_1', 'ir', 'Pestañas de rápidos'], ['panel_pestana_2', 'ir', 'Pestañas de rápidos'], ['panel_pestana_3', 'ir', 'Pestañas de rápidos'],
   ['panel_pestana_4', 'ir', 'Pestañas de rápidos'], ['panel_pestana_5', 'ir', 'Pestañas de rápidos'],
   ['volver', 'ir'], ['ayuda', 'ir', 'Esta ayuda'],
@@ -35,7 +36,7 @@ const LUGARES: ReadonlyArray<readonly [accion: string, columna: ClaveColumna, te
 
 const POR_CLAVE = new Map(LUGARES.map(([accion, columna, texto], orden) => [accion, { columna, texto, orden }]))
 // En un importe el «.» del teclado principal separa miles: como tecla decimal se muestra solo la coma.
-const TECLA_FIJA: Record<string, string> = { '01…09 + Enter': '01…09', ', .': ',' }
+const TECLA_FIJA: Record<string, string> = { 'N*': '3* y el código', '01…09 + Enter': '01…09', ', .': ',' }
 
 export interface FilaColumna {
   /** Acciones del mapa que muestra la fila (vacía en una fija). */

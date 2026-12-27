@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 2)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 110px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.lamina .hoja, .lamina .aviso { animation: none; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+.lamina.ancha { width: 840px; }
+.lamina.ancha .app { width: 840px; height: 600px; flex-direction: row; }
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 2</h1>
+  <p>El resto de la app, con las mismas piezas. Arranca por lo que preguntaste: <b>cargar una compra con ayuda de la IA</b> y <b>el asistente para consultas</b>. Las dos ya existen en el sistema; en el celular se vuelven más cómodas porque la cámara está en la mano.</p>
+  <p class="nota">Nota de diseño · no va en la pantalla: datos de muestra. El sello punteado violeta marca lo que hoy no existe en el sistema.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="390x844" aria-pressed="false">390×844</button></fieldset>
+    <ul class="indice"><li><a href="#ia">Compra con IA y asistente</a></li><li><a href="#precio">Precio y mayorista</a></li><li><a href="#pedido">Armar el pedido</a></li><li><a href="#ofertas">Carteles y ofertas</a></li><li><a href="#local">Góndola y depósito</a></li><li><a href="#sinluz">Sin luz</a></li><li><a href="#dia">Cajero y día</a></li><li><a href="#entrada">Entrar, Más y vender</a></li></ul>
+  </div>
+
+  <h2 id="ia">Cargar una compra con IA y preguntarle al asistente</h2>
+  <p>Sacás la foto de la boleta, la IA lee los renglones y los cruza con tus productos. Vos revisás solo lo que quedó en duda y confirmás. Nada se carga ni cambia de precio sin tu confirmación. Solo para el Dueño.</p>
+  <div class="fila" id="f-ia"></div>
+
+  <h2 id="precio">Cambiar un precio y calcular en el mayorista</h2>
+  <div class="fila" id="f-precio"></div>
+
+  <h2 id="pedido">Armar el pedido y mandárselo al empleado</h2>
+  <p>La lista sugerida ya existe en el sistema. Lo nuevo es verla con el motivo de cada renglón y poder mandarla al celular de quien compra.</p>
+  <div class="fila" id="f-pedido"></div>
+
+  <h2 id="ofertas">Carteles y publicar ofertas</h2>
+  <div class="fila" id="f-ofertas"></div>
+
+  <h2 id="local">En la góndola y en el depósito</h2>
+  <p>Las tres ideas nuevas que aprobaste: control de góndola, conteo de stock y recepción de mercadería.</p>
+  <div class="fila" id="f-local"></div>
+
+  <h2 id="sinluz">Sin luz o sin sistema: seguir vendiendo</h2>
+  <p>Con la PC apagada el celular vende con los precios que tiene guardados y anota cada venta. Cuando vuelve el sistema, las pasás a la caja de una vez: ahí se descuenta el stock y se factura lo que corresponde. Todo esto es nuevo.</p>
+  <div class="fila" id="f-sinluz"></div>
+
+  <h2 id="dia">Inicio del cajero, el día y pantalla ancha</h2>
+  <div class="fila" id="f-dia"></div>
+
+  <h2 id="entrada">Entrar, Más, vender y datos</h2>
+  <div class="fila" id="f-entrada"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const accion = (i, nombre) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}</button>`;
+const alDia = `<div class="franja" role="status">${ico('aldia')}<span class="t">Al día · datos de hace 2 min</span></div>`;
+const sinRed = (t) => `<button type="button" class="franja sin-red">${ico('sinred')}<span class="t">${t}</span>${ico('ir')}</button>`;
+const r = (i, t, s, n, extra = '') => `<button type="button" class="renglon ${extra}">${i ? ico(i) : ''}<span class="t"><b>${t}</b>${s.split(' · ').map((x) => `<small>${x}</small>`).join('')}</span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir', 'ir')}</button>`;
+const futuro = '<span class="sello futuro">Backend futuro</span>';
+const sello = (c, i, t) => `<span class="sello ${c}">${ico(i)}${t}</span>`;
+const codigo = '<svg viewBox="0 0 60 24" aria-hidden="true"><path d="M3 3v18M7 3v18M10 3v18M15 3v18M18 3v18M24 3v18M27 3v18M31 3v18M36 3v18M40 3v18M43 3v18M49 3v18M52 3v18M57 3v18"/></svg>';
+const chk = (t, s, puesto, der = '') => `<button type="button" class="renglon" style="min-height:64px" role="checkbox" aria-checked="${puesto}"><span class="casilla">${ico('tilde')}</span><span class="t"><b>${t}</b>${s.split(' · ').map((x) => `<small>${x}</small>`).join('')}</span>${der}</button>`;
+const visor = (extra, pista) => sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span>${extra}<button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button><button type="button" class="btn-icono" aria-label="Escribir el código">${ico('teclado')}</button></div><div class="marco">${codigo}</div><p class="pista">${pista}</p>`;
+const modos = (act) => `<div class="modos" role="group" aria-label="Modo de la cámara">${['Consultar', 'Etiqueta', 'Mayorista', 'Foto', 'Control'].map((m) => `<button type="button" class="chip" aria-pressed="${m === act}">${m}</button>`).join('')}</div></div>`;
+const hoja = (id, titulo, cuerpo, pie = '', clase = '') => `<section class="hoja ${clase}" role="dialog" aria-modal="true" aria-labelledby="${id}"><div class="asa"></div><div class="cabeza"><h2 id="${id}">${titulo}</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div><div class="contenido">${cuerpo}</div>${pie ? `<div class="pie">${pie}</div>` : ''}</section>`;
+const campo = (rot, val, opt = {}) => `<label class="campo ${opt.importe ? 'importe' : ''}"><span>${rot}</span><span class="caja ${opt.foco ? 'es-foco' : ''}">${opt.pre ? `<span class="u">${opt.pre}</span>` : ''}<input type="text" inputmode="${opt.modo || 'decimal'}" name="${opt.name || 'c'}" autocomplete="off" value="${val}">${opt.post ? `<span class="u">${opt.post}</span>` : ''}</span>${opt.ayuda ? `<span class="ayuda">${opt.ayuda}</span>` : ''}</label>`;
+const llave = (t, s, on) => `<button type="button" class="llave" role="switch" aria-checked="${on}"><span class="t">${t}${s ? `<small>${s}</small>` : ''}</span><span class="palabra">${on ? 'Prendido' : 'Apagado'}</span><span class="riel-llave"></span></button>`;
+const dato = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
+const p12 = (t) => `<p style="font-size:var(--l-12);color:var(--tinta-2)">${t}</p>`;
+const p14 = (t) => `<p style="font-size:var(--l-14);color:var(--tinta-2)">${t}</p>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+const pon = (id, html) => { document.getElementById(id).innerHTML = html; };
+
+/* ───────── IA ───────── */
+const boletaFoto = sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span><span class="cuenta">Hoja 2</span><button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button></div>
+  <div class="marco" style="width:82%;aspect-ratio:3/4;place-items:end center;padding-bottom:12px;font-size:var(--l-12);font-weight:600">Que entre toda la hoja</div><p class="pista">Boleta de Maxiconsumo · te quedan 28 lecturas hoy</p>
+  <div class="pie-fijo" style="display:flex;gap:8px"><button type="button" class="btn borde" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.6)">Listo, leer 1 hoja</button><button type="button" class="btn lleno principal" style="flex:1;background:#fff;color:#0E2647">${ico('camara')}Sacar</button></div><div style="height:16px"></div></div>`;
+const linea = (t, s, est) => `<button type="button" class="renglon" style="min-height:64px"><span class="t"><b>${t}</b>${s.split(' · ').map((x) => `<small>${x}</small>`).join('')}</span>${est}${ico('ir', 'ir')}</button>`;
+const boletaLeida = sis() + barra('Boleta leída', true) + alDia
+  + `<main class="cuerpo"><div class="caja-aviso aten" role="status"><b>${ico('alerta')}3 renglones para revisar</b>Los otros 18 coinciden con tus productos. El total de la boleta ($241.850,00) da igual que la suma.</div>
+     <div class="chips" role="group" aria-label="Filtrar renglones"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Para revisar · 3</button><button type="button" class="chip" aria-pressed="false">Todos · 21</button><button type="button" class="chip" aria-pressed="false">Subieron · 3</button></div>
+     <div class="panel">${linea('ACEITE NAT GIRASOL 900', 'Puede ser «Aceite Natura 900 ml» · 24 u a $2.850,00', sello('aten', 'alerta', 'Dudoso'))}${linea('GALL OREO 118G X36', 'No está en tus productos · 36 u a $1.420,00', sello('apagado', 'sumar', 'Nuevo'))}${linea('Yerba Playadito 1 kg', '30 u a $4.180,00 · antes $3.620,00', sello('aten', 'alerta', 'Subió 15&nbsp;%'))}</div>
+     ${p12('La IA lee la foto; los costos no cambian hasta que confirmes.')}</main>
+     <div class="pie-fijo-app"><span class="t">Faltan revisar<b>3 renglones</b></span><button type="button" class="btn lleno principal" disabled>Cargar la compra</button></div>`;
+const boletaDuda = sis() + barra('Boleta leída', true) + alDia + `<main class="cuerpo"></main><div class="velo"></div>`
+  + hoja('h-bd', 'ACEITE NAT GIRASOL 900', p14('La boleta dice 2 bultos de 12 a $34.200,00 el bulto.') + `<h3 class="rotulo" style="padding-top:0">¿Cuál de tus productos es?</h3>
+     <div class="panel"><button type="button" class="renglon elegido" role="radio" aria-checked="true"><span class="t"><b>Aceite Natura 900 ml</b><small>Último costo $2.410,00 · lo pediste en esta compra</small></span>${ico('tilde')}</button><button type="button" class="renglon" role="radio" aria-checked="false"><span class="t"><b>Aceite Natura 1,5 L</b><small>Último costo $3.980,00</small></span></button></div>
+     <button type="button" class="btn texto" style="align-self:flex-start">${ico('buscar')}Buscar otro producto</button>`
+     + dato('Costo por unidad', '$2.850,00') + dato('Contra el último', '18&nbsp;% más caro'), `<button type="button" class="btn texto">No cargar este renglón</button><button type="button" class="btn lleno principal">Es este</button>`);
+const compraCargada = sis() + barra('Compra cargada', true) + alDia
+  + `<main class="cuerpo"><div class="caja-aviso listo" role="status"><b>${ico('ok')}Compra de $241.850,00 cargada</b>21 productos de Maxiconsumo. El stock ya se sumó.</div>
+     <h2 class="rotulo">3 costos subieron: ¿actualizás los precios?</h2>
+     <div class="panel">${chk('Yerba Playadito 1 kg', 'Costo $4.180,00 (+15&nbsp;%) · Hoy $4.850,00 → sugerido $5.600,00', true)}${chk('Aceite Natura 900 ml', 'Costo $2.850,00 (+18&nbsp;%) · Hoy $3.290,00 → sugerido $3.900,00', true)}${chk('Arroz Gallo Oro 1 kg', 'Costo $1.920,00 (+6&nbsp;%) · Hoy $2.480,00 → sugerido $2.600,00', false)}</div>
+     ${llave('Mandar las etiquetas a imprimir', 'Quedan en la cola de Imprimir', true)}</main>
+     <div class="pie-fijo-app"><button type="button" class="btn texto">Ahora no</button><button type="button" class="btn lleno principal" style="flex:1">Actualizar 2 precios</button></div>`;
+const asistente = sis() + barra('Asistente', true, accion('reloj', 'Ver conversaciones anteriores')) + alDia
+  + `<main class="cuerpo" style="gap:10px"><p class="globo yo">¿Cuánto se vendió hoy por medio de pago?</p>
+     <div class="globo ia"><p style="margin-bottom:6px">Hoy van <b>$486.320,50</b> en 112 ventas:</p>${dato('Efectivo', '$212.400,00')}${dato('Transferencia', '$148.900,50')}${dato('QR', '$84.020,00')}${dato('Tarjeta', '$41.000,00')}
+       <button type="button" class="btn texto" style="margin:4px 0 -6px -12px;min-height:48px">${ico('lista')}Datos usados: ventas de hoy</button></div>
+     <p class="globo yo">¿Y qué me conviene pedir esta semana?</p>
+     <div class="globo ia" role="status"><span class="estado" style="color:var(--tinta-2)">${ico('reloj')}Buscando en ventas y stock…</span></div>
+     <div class="chips" style="margin-top:auto" role="group" aria-label="Preguntas sugeridas"><button type="button" class="chip">Lo más vendido del mes</button><button type="button" class="chip">Etiquetas pendientes</button><button type="button" class="chip">Cómo va la ganancia</button></div></main>
+     <div class="escribir"><button type="button" class="btn-icono" aria-label="Adjuntar la foto de una boleta">${ico('camara')}</button><label class="caja"><span class="sr">Tu pregunta</span><input type="text" name="pregunta" autocomplete="off" placeholder="Preguntá algo del negocio…"></label><button type="button" class="btn-icono" aria-label="Cancelar la consulta" style="background:var(--primario);color:var(--sobre-primario)">${ico('cerrar')}</button></div>`;
+const asistenteBoleta = sis() + barra('Asistente', true) + alDia
+  + `<main class="cuerpo" style="gap:10px"><div class="globo yo" style="display:flex;gap:10px;align-items:center"><span class="foto-prod" style="width:48px;height:48px;border-color:currentColor;color:inherit">Foto</span>Cargala</div>
+     <div class="globo ia"><p style="margin-bottom:6px">Leí la boleta de <b translate="no">Maxiconsumo</b>: 21 renglones por <b>$241.850,00</b>. Hay 3 para revisar.</p><div class="caja-aviso info" style="margin:6px 0"><b>${ico('lapiz')}Borrador de compra</b>No se cargó nada todavía.</div><button type="button" class="btn lleno ancho">Revisar y cargar</button></div>
+     ${p12('Te quedan 27 de 30 consultas y 28 lecturas de boleta hoy.')}</main>
+     <div class="escribir"><button type="button" class="btn-icono" aria-label="Adjuntar la foto de una boleta">${ico('camara')}</button><label class="caja"><span class="sr">Tu pregunta</span><input type="text" name="pregunta2" autocomplete="off" placeholder="Preguntá algo del negocio…"></label><button type="button" class="btn-icono" aria-label="Enviar la pregunta" style="background:var(--primario);color:var(--sobre-primario)">${ico('ir')}</button></div>`;
+pon('f-ia',
+  lamina('Leer boleta · la foto', boletaFoto, [['Dice', 'Que entre toda la hoja y cuántas lecturas quedan hoy'], ['Varias hojas', 'Se saca una tras otra; «Listo» manda a leer'], ['Existe', 'La lectura con IA ya está en el sistema']])
+  + lamina('Boleta leída · solo lo dudoso', boletaLeida, [['Siempre', 'Cuántos faltan revisar y si el total cierra'], ['Muestra primero', 'Lo dudoso, lo nuevo y lo que subió; el resto está en «Todos»'], ['No deja', 'Cargar la compra con renglones sin revisar']])
+  + lamina('Un renglón dudoso', boletaDuda, [['Pregunta', 'Una sola cosa: cuál de tus productos es'], ['Ayuda', 'Marca el que estaba en el pedido de esta compra'], ['Se toca', '«Es este», buscar otro o no cargarlo']])
+  + lamina('Compra cargada · precios', compraCargada, [['Propone', 'El precio sugerido solo de lo que subió'], ['Decidís vos', 'Se tilda cuál actualizar; nada cambia solo'], ['Sigue', 'Las etiquetas quedan en Imprimir']])
+  + lamina('Asistente · consulta', asistente, [['Muestra', 'La respuesta con sus números y qué datos usó'], ['Mientras busca', 'Lo dice, y el botón pasa a «Cancelar»'], ['Sugiere', 'Preguntas de un toque, para no escribir'], ['Existe', 'Es el mismo asistente de la PC; solo el Dueño']])
+  + lamina('Asistente · «cargala»', asistenteBoleta, [['Hace', 'Lee la boleta adjunta y arma un borrador'], ['Nunca', 'Carga la compra sin que la revises'], ['Dice', 'Cuánto cupo queda hoy']]));
+
+/* ───────── Precio y mayorista ───────── */
+const fondoFicha = sis() + barra('Producto', true) + alDia + `<main class="cuerpo"><div class="placa grande"><small>Precio de venta</small><strong>$4.850,00</strong><em>Costo $3.620,00 · gana 34&nbsp;%</em></div></main>${nav('Productos')}<div class="velo"></div>`;
+const cambiar = fondoFicha + hoja('h-cp', 'Cambiar precio', p14('Yerba Playadito 1 kg · hoy $4.850,00')
+  + campo('Precio nuevo', '4.990,00', { importe: true, pre: '$', foco: true, name: 'precio', ayuda: 'Costo $3.620,00 · gana 38&nbsp;%' })
+  + `<div class="chips" role="group" aria-label="Subir por porcentaje"><button type="button" class="chip">+5&nbsp;%</button><button type="button" class="chip">+10&nbsp;%</button><button type="button" class="chip">+15&nbsp;%</button><button type="button" class="chip">Sugerido $5.000,00</button></div>`
+  + llave('Imprimir la etiqueta ahora', '', true), `<button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Guardar precio</button>`);
+const mayorista = visor('', 'Apuntá al código de barras') + modos('Mayorista')
+  + hoja('h-my', 'Aceite Natura 900 ml', `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px">${campo('Unidades', '12', { modo: 'numeric', post: 'u', name: 'unidades' })}${campo('Precio del pack', '26.400,00', { importe: true, pre: '$', foco: true, name: 'pack' })}</div>
+     <div class="placa"><small>Sale cada uno</small><strong>$2.200,00</strong><em>Tu último costo: $2.410,00</em></div>
+     <div class="caja-aviso listo" role="status"><b>${ico('ok')}9&nbsp;% más barato que la última vez</b>Con tu ganancia de siempre, el precio de venta daría $3.000,00.</div>
+     ${p12('Precios de la copia de las 08:10. Sin conexión.')}`, `<button type="button" class="btn borde">Guardar costo</button><button type="button" class="btn lleno principal">Avisarle</button>`, '');
+pon('f-precio',
+  lamina('Cambiar precio', cambiar, [['Tres toques', 'Cambiar precio → escribir → Guardar; la etiqueta sale sola'], ['En vivo', 'La ganancia se recalcula al escribir (solo Dueño)'], ['Atajos', 'Porcentajes y el sugerido, de un toque'], ['Después', 'Aviso «Precio guardado · Deshacer»']])
+  + lamina('Cámara · Mayorista: calculadora de pack', mayorista, [['Responde', 'Cuánto sale cada uno y si conviene, con palabra e ícono'], ['Anda', 'Sin conexión, con los precios guardados'], ['Para el empleado', '«Avisarle» abre WhatsApp con el texto armado'], ['Nuevo', '«Guardar este costo» (N1)']]));
+
+/* ───────── Pedido ───────── */
+const cant = (n) => `<span class="contador"><button type="button" class="btn-icono" aria-label="Un bulto menos">${ico('restar')}</button><b>${n}</b><button type="button" class="btn-icono" aria-label="Un bulto más">${ico('sumar')}</button></span>`;
+const sug = (t, s, m, n) => `<div class="renglon" style="flex-direction:column;align-items:stretch;gap:6px;padding-top:10px;padding-bottom:10px"><span class="t"><b>${t}</b><small>${s}</small></span><span style="display:flex;align-items:center;justify-content:space-between;gap:8px">${m}${cant(n)}</span></div>`;
+const cuenta1 = (t, s, n, m) => `<div class="renglon" style="min-height:64px"><span class="t"><b>${t}</b><small>${s}</small>${m ? `<span style="display:block;margin-top:4px">${m}</span>` : ''}</span>${cant(n)}</div>`;
+const sugerida = sis() + barra('Pedido a Maxiconsumo', true, accion('sumar', 'Agregar un producto')) + alDia
+  + `<div class="cuenta-fija"><div class="n"><span>Suma</span><b>$238.400,00</b><span>38 productos</span></div></div>
+     <main class="cuerpo"><div class="chips" role="group" aria-label="Qué mirar"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Desde la última compra · 9 días</button><button type="button" class="chip" aria-pressed="false">Se acabó · 9</button><button type="button" class="chip" aria-pressed="false">Queda poco · 11</button></div>
+     <h2 class="rotulo">Almacén</h2>
+     <div class="panel">${sug('Aceite Natura 900 ml', 'Vendiste 21, quedan 0. Lo anotó Marta. Bulto de 12', sello('error', 'falta', 'Se acabó'), 2)}${sug('Yerba Playadito 1 kg', 'Vendiste 23, quedan 4. Bulto de 10', sello('aten', 'alerta', 'Queda poco'), 3)}${sug('Fideos Matarazzo 500 g', 'Vendiste 19, quedan 15. Bulto de 24', sello('apagado', 'ok', 'Se vende'), 1)}</div></main>
+     <div class="pie-fijo-app"><button type="button" class="btn-icono" style="border:1.5px solid var(--borde-ctl)" aria-label="Mandar el pedido por WhatsApp">${ico('compartir')}</button><button type="button" class="btn lleno principal" style="flex:1">Mandar al celular…</button></div>`;
+const mandar = sis() + barra('Pedido a Maxiconsumo', true) + alDia + `<main class="cuerpo"></main><div class="velo"></div>`
+  + hoja('h-ma', 'Mandar la compra', `<h3 class="rotulo" style="padding-top:0" id="r-quien">¿Quién va a comprar?</h3><div class="chips" role="group" aria-labelledby="r-quien"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Marta</button><button type="button" class="chip" aria-pressed="false">Lucas</button><button type="button" class="chip" aria-pressed="false">Voy yo</button></div>`
+    + campo('Que no gaste más de', '250.000,00', { importe: true, pre: '$', name: 'tope' }) + campo('Efectivo que le das', '250.000,00', { importe: true, pre: '$', name: 'efectivo', ayuda: 'Para decirle cuánto vuelto devolver. El retiro de la caja se anota en la PC.' })
+    + campo('Que te consulte si algo sube más de', '10', { modo: 'numeric', post: '%', name: 'consultar' }) + llave('Que vea el último costo', 'Nunca ve precios de venta ni ganancias', true), `<button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Mandar a Marta</button>`);
+pon('f-pedido',
+  lamina('Lista sugerida, con el motivo', sugerida + '', [['Cada renglón', 'Cuánto vendiste, cuánto queda y por qué está en la lista'], ['Se toca', 'Más y menos, de a bultos enteros'], ['Por defecto', 'Mira desde la última compra a ese mayorista'], ['Nuevo', 'El motivo guardado en el pedido (N12) y «Queda poco» (N14)']])
+  + lamina('Mandar al celular de quien compra', mandar, [['Pide', 'Quién, tope de gasto, efectivo y desde cuánto consultar'], ['Recuerda', 'Los valores de la última vez'], ['Nuevo', 'N10, N11 y N13']]));
+
+/* ───────── Ofertas ───────── */
+const carteles = sis() + barra('Imprimir', false) + alDia
+  + `<div class="cuerpo"><div class="chips" role="group" aria-label="Qué imprimir"><button type="button" class="chip" aria-pressed="false">Etiquetas · 7</button><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Carteles de oferta · 2</button></div>
+     <div class="panel">${chk('2 yogures Tregar 900 ml a $3.500,00', 'Hasta el 31/12 · sin cartel colgado', true)}${chk('Yerba Playadito 1 kg a $4.500,00', 'Hasta el 28/12 · cartel colgado el 20/12', false)}</div>
+     <h2 class="rotulo" id="r-mod">Modelo de cartel</h2><div class="chips" role="group" aria-labelledby="r-mod"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Clásico</button><button type="button" class="chip" aria-pressed="false">Precio grande</button><button type="button" class="chip" aria-pressed="false">Con foto</button></div>
+     <div class="cartel-prev" role="img" aria-label="Vista previa del cartel: 2 yogures Tregar 900 ml a $3.500,00, hasta el 31/12"><small>OFERTA</small><b>2 yogures Tregar 900 ml</b><strong>$3.500</strong><small>Hasta el 31/12</small></div></div>
+     <div class="pie-fijo-app"><button type="button" class="btn borde">${ico('compartir')}Publicar</button><button type="button" class="btn lleno principal" style="flex:1">${ico('imprimir')}Imprimir 1 cartel</button></div>${nav('Imprimir')}`;
+const publicar = sis() + barra('Publicar oferta', true) + alDia
+  + `<main class="cuerpo"><div style="display:flex;align-items:center;gap:4px;justify-content:center"><button type="button" class="btn-icono" aria-label="Diseño anterior">${ico('atras')}</button>
+       <div class="cartel-prev" style="width:200px" role="img" aria-label="Imagen para publicar: 2 yogures Tregar 900 ml a $3.500,00"><small translate="no">EL MOLINO</small><div class="hueco">Sin foto</div><b>2 yogures Tregar 900 ml</b><strong>$3.500</strong><small>Hasta el 31/12 · Luis Braille 763</small></div>
+       <button type="button" class="btn-icono" aria-label="Diseño siguiente">${ico('ir')}</button></div>
+     <p style="text-align:center;font-size:var(--l-12);color:var(--tinta-2)">Diseño 2 de 4</p>
+     <div class="caja-aviso aten"><b>${ico('alerta')}Este producto no tiene foto</b><button type="button" class="btn texto" style="margin:0 0 -8px -12px;color:inherit;min-height:48px">${ico('camara')}Tomar la foto ahora</button></div>
+     <label class="campo"><span>Texto para acompañar</span><span class="caja" style="align-items:flex-start;padding:12px 14px;min-height:76px;font-size:var(--l-14)">¡Oferta de fin de año! Llevá 2 yogures Tregar de 900 ml por $3.500. Hasta el 31/12 en El Molino.</span></label>
+     <button type="button" class="btn texto" style="align-self:flex-start">${ico('asistente')}Proponer otro texto con IA · quedan 27 hoy</button></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1">${ico('compartir')}Compartir</button></div>`;
+pon('f-ofertas',
+  lamina('Imprimir · carteles de oferta', carteles, [['Usa', 'Los modelos que ya están en la PC; acá no se editan'], ['Muestra', 'Cómo va a salir, antes de imprimir'], ['Existe', 'Imprimir carteles ya está en el sistema']])
+  + lamina('Publicar con Compartir', publicar, [['Diseño', 'Se cambia con las flechas o deslizando'], ['IA', 'Solo propone el texto, y dice cuánto cupo queda'], ['Compartir', 'Abre la hoja de Android: WhatsApp, Estados, Instagram'], ['Sin Compartir', '«Guardar la imagen» y «Copiar el texto»']]));
+
+/* ───────── Local ───────── */
+const control = visor('<span class="cuenta">12 controlados · 2 mal</span>', 'Apuntá al código y mirá el cartel de la góndola') + modos('Control')
+  + hoja('h-ct', 'Yerba Playadito 1 kg', `<div class="placa"><small>El precio es</small><strong>$4.850,00</strong><em>Cambió el 20/12 · etiqueta impresa el 18/12</em></div>${p14('¿El cartel de la góndola dice lo mismo?')}`, `<button type="button" class="btn borde">${ico('imprimir')}No, imprimir</button><button type="button" class="btn lleno principal">Sí, está bien</button>`, 'baja');
+const conteo = sis() + barra('Contar stock', true, accion('escanear', 'Escanear para contar')) + alDia
+  + `<div class="cuenta-fija"><div class="n"><span>Pasillo de almacén ${futuro}</span><span>8 contados</span></div></div>
+     <main class="cuerpo"><div class="panel">
+       ${cuenta1('Yerba Playadito 1 kg', 'El sistema dice 14', 14, '')}
+       ${cuenta1('Aceite Natura 900 ml', 'El sistema dice 6', 4, sello('aten', 'alerta', 'Faltan 2'))}
+       ${cuenta1('Fideos Matarazzo 500 g', 'El sistema dice 15', 15, '')}</div>
+     ${p12('Escaneá cada producto y poné cuántos hay. Nada cambia hasta que apliques el conteo con el PIN.')}</main>
+     <div class="pie-fijo-app"><span class="t">Con diferencia<b>1 producto</b></span><button type="button" class="btn lleno principal">Aplicar el conteo</button></div>`;
+const recepcion = sis() + barra('Recibir pedido', true, accion('camara', 'Sacar foto del remito')) + alDia
+  + `<div class="cuenta-fija"><div class="n"><span translate="no">Distribuidora Sur · 23/12 ${futuro}</span><span>5 de 14</span></div><div class="avance" aria-hidden="true"><i style="width:36%"></i></div></div>
+     <main class="cuerpo"><div class="panel">${chk('Coca-Cola 2,25 L', 'Pediste 4 packs de 8 · llegaron 4', true)}${chk('Sprite 2,25 L', 'Pediste 2 packs de 8 · llegó 1', true, sello('aten', 'alerta', 'Falta 1'))}${chk('Agua Villavicencio 2 L', 'Pediste 3 packs de 6', false)}${chk('Cerveza Quilmes 1 L', 'Pediste 2 cajones de 12', false)}</div></main>
+     <div class="pie-fijo-app"><button type="button" class="btn borde">Llegó todo</button><button type="button" class="btn lleno principal" style="flex:1">Terminar</button></div>`;
+pon('f-local',
+  lamina('Cámara · Control de góndola', control, [['Pregunta', 'Una sola cosa, con dos respuestas grandes'], ['Si está mal', 'La etiqueta sale en el momento'], ['Lleva la cuenta', 'Cuántos controlaste y cuántos estaban mal'], ['Nuevo', 'Guardar qué se controló (N3); imprimir ya existe']])
+  + lamina('Contar stock por pasillo', conteo, [['Marca', 'El renglón con diferencia, con fondo y palabra'], ['No cambia nada', 'Hasta «Aplicar el conteo», que pide el PIN'], ['Nuevo', 'El conteo en tanda (N6); hoy se ajusta de a uno']])
+  + lamina('Recibir mercadería', recepcion, [['Renglón por renglón', 'Tildar lo que llegó; tocar para poner otra cantidad'], ['Atajo', '«Llegó todo» para cuando está completo'], ['Nuevo', 'Recepción por renglón y foto del remito (N8)']]));
+
+/* ───────── Entrada, Más, vender ───────── */
+const vincular = sis() + barra('Vincular este celular', false)
+  + `<main class="cuerpo" style="gap:16px">${p14('Para usar el POS desde acá, pedí un código en la PC de la caja:')}
+     <ol style="margin:0;padding-left:20px;font-size:var(--l-14);display:flex;flex-direction:column;gap:6px"><li>Abrí Configuración › Dispositivos.</li><li>Tocá «Vincular un celular». Te pide el PIN del Dueño.</li><li>Escaneá el QR que aparece, o escribí el código.</li></ol>
+     <button type="button" class="btn lleno principal ancho">${ico('escanear')}Escanear el QR de la PC</button>
+     ${campo('O escribí el código de 6 números', '', { modo: 'numeric', name: 'codigo-vinculo' })}
+     ${campo('Nombre de este celular', 'Celular de Marta', { modo: 'text', name: 'nombre-celular' })}
+     <span class="sello futuro" style="align-self:flex-start">Backend futuro</span></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1" disabled>Vincular</button></div>`;
+const quien = sis() + barra('¿Quién sos?', false)
+  + `<main class="cuerpo"><div class="panel"><button type="button" class="renglon" role="radio" aria-checked="false">${ico('persona')}<span class="t"><b>Adán</b><small>Dueño</small></span></button><button type="button" class="renglon elegido" role="radio" aria-checked="true">${ico('persona')}<span class="t"><b>Marta</b><small>Cajera · hace las compras</small></span>${ico('tilde')}</button><button type="button" class="renglon" role="radio" aria-checked="false">${ico('persona')}<span class="t"><b>Lucas</b><small>Cajero</small></span></button></div>
+     <label class="campo mal"><span>PIN de Marta</span><span class="caja es-foco"><input type="password" inputmode="numeric" name="pin" autocomplete="off" value="1234" aria-invalid="true" aria-describedby="e-pin"></span><span class="ayuda" id="e-pin">${ico('error')}Ese PIN no es. Te quedan 3 intentos.</span></label></main>
+     <div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1">Entrar</button></div>`;
+const mas = sis() + barra('Más', false) + alDia
+  + `<main class="cuerpo"><h2 class="rotulo" style="padding-top:0">Plata</h2><div class="panel">${r('cobro', 'Vender', 'Sin sistema, guarda las ventas acá')}${r('persona', 'Clientes y fiado', '4 deben $96.450,00')}${r('cobro', 'Cobros recibidos', '3 para revisar')}${r('oferta', 'Ofertas', '2 vigentes')}</div>
+     <h2 class="rotulo">Local</h2><div class="panel">${r('calendario', 'Por vencer', '2 productos esta semana')}${r('contar', 'Contar stock', 'Último conteo, 12/12')}${r('campana', 'Avisos', '2 sin ver')}</div>
+     <h2 class="rotulo">Este celular</h2><div class="panel">${r('celular', 'Datos en el celular', 'Al día')}${r('tema', 'Tema y sonidos', 'Como el sistema')}${r('pc', 'Dispositivos', '2 celulares vinculados')}</div></main>${nav('Más')}`;
+const sumar = sis() + barra('Sumar precios', true) + sinRed('Sin conexión · datos de hoy 08:10')
+  + `<main class="cuerpo"><div class="caja-aviso apagado" role="status"><b>${ico('sinred')}Esto no registra la venta</b>Es una cuenta con los precios guardados. Cuando vuelva la conexión, pasala a la caja.</div>
+     <div class="panel">${r('', 'Yerba Playadito 1 kg', '1 u', '$4.850,00')}${r('', 'Aceite Natura 900 ml', '2 u', '$6.580,00')}${r('', 'Fideos Matarazzo 500 g', '1 u', '$1.250,00')}</div>
+     <button type="button" class="btn tonal ancho">${ico('escanear')}Escanear otro producto</button></main>
+     <div class="pie-fijo-app"><span class="t">Para cobrar<b style="font-size:var(--l-22)">$12.680,00</b></span><button type="button" class="btn borde">Empezar otra</button></div>`;
+const datos = sis() + barra('Datos en el celular', true) + `<button type="button" class="franja aten">${ico('alerta')}<span class="t">1 cambio no se pudo subir</span></button>`
+  + `<main class="cuerpo"><div class="panel" style="padding:6px 14px">${dato('Productos guardados', '4.126')}${dato('Última copia', 'Hoy 10:22')}${dato('Conexión con el local', 'Sí, por Tailscale')}</div>
+     <button type="button" class="btn borde ancho">${ico('subir')}Actualizar ahora</button>
+     <h2 class="rotulo">Cambios que no subieron ${futuro}</h2>
+     <div class="panel"><div class="renglon" style="min-height:76px;align-items:flex-start;padding-top:10px;padding-bottom:10px">${ico('error')}<span class="t"><b>Etiqueta de Galletitas Express 3 u</b><small>El producto se dio de baja en la PC</small><span style="display:flex;gap:4px;margin:6px 0 0 -12px"><button type="button" class="btn texto" style="min-height:48px">Descartar</button><button type="button" class="btn texto" style="min-height:48px">Reintentar</button></span></span></div></div>
+     <h2 class="rotulo">Subidos hoy</h2><div class="panel">${r('ok', '38 respuestas de la compra', 'Maxiconsumo · 10:20')}${r('ok', '2 fotos de boleta', '10:21')}</div></main>`;
+pon('f-entrada',
+  lamina('Vincular este celular', vincular, [['Seguro', 'El PIN del Dueño se pide en la PC, no acá'], ['Dos caminos', 'Escanear el QR o escribir el código'], ['Nuevo', 'Vincular sin desconectar la caja (P2)']])
+  + lamina('¿Quién sos?', quien, [['PIN', 'Un campo, con teclado numérico; se puede pegar'], ['Error', 'Dice qué pasó y cuántos intentos quedan'], ['Existe', 'Usuarios, PIN y bloqueo a los 5 intentos']])
+  + lamina('Más', mas, [['Agrupado', 'Plata, Local y Este celular'], ['Cada renglón', 'Dice lo que hay adentro, no solo el nombre'], ['El cajero', 'No ve Ofertas, Contar stock, Avisos ni Dispositivos']])
+  + lamina('Sumar precios (sin conexión)', sumar, [['Lo dice claro', 'No registra la venta: es una cuenta'], ['Para qué', 'Seguir atendiendo con la PC apagada'], ['Sin backend', 'Usa la copia guardada en el celular']])
+  + lamina('Datos en el celular', datos, [['Explica', 'Por qué no subió un cambio y qué hacer'], ['Se llega', 'Tocando la franja de estado o desde Más'], ['Nuevo', 'Copia de datos (P3) y cola de cambios (N2)']]));
+
+
+/* ───────── Sin luz ───────── */
+const sinSis = sinRed('Sin sistema · precios de hoy 08:10');
+const ventaSin = sis() + barra('Vender sin sistema', true, accion('lista', 'Ver las ventas guardadas, 5')) + sinSis
+  + `<main class="cuerpo"><div class="caja-aviso info" role="status"><b>${ico('celular')}Queda guardada en este celular</b>Se pasa a la caja cuando vuelva el sistema. No sale ticket. ${futuro}</div>
+     <div class="panel">${r('', 'Yerba Playadito 1 kg', '1 u', '$4.850,00')}${r('', 'Aceite Natura 900 ml', '2 u', '$6.580,00')}${r('', 'Jamón cocido', '0,250 kg · peso escrito a mano', '$3.125,00')}</div>
+     <div style="display:flex;gap:8px"><button type="button" class="btn tonal" style="flex:1">${ico('escanear')}Escanear</button><button type="button" class="btn borde" style="flex:1">${ico('buscar')}Buscar</button></div></main>
+     <div class="pie-fijo-app"><span class="t">Total<b style="font-size:var(--l-22)">$14.555,00</b></span><button type="button" class="btn lleno principal">Cobrar</button></div>`;
+const cobrarSin = sis() + barra('Vender sin sistema', true) + sinSis + `<main class="cuerpo"></main><div class="velo"></div>`
+  + hoja('h-cs', 'Cobrar $14.555,00', `<h3 class="rotulo" style="padding-top:0" id="r-medio">¿Cómo paga?</h3><div class="chips" style="flex-wrap:wrap" role="group" aria-labelledby="r-medio"><button type="button" class="chip" aria-pressed="false">Efectivo</button><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Transferencia</button><button type="button" class="chip" aria-pressed="false">QR</button><button type="button" class="chip" aria-pressed="false">Tarjeta</button><button type="button" class="chip" aria-pressed="false">Fiado</button></div>
+     <h3 class="rotulo" id="r-cta">¿A qué cuenta?</h3><div class="chips" style="flex-wrap:wrap" role="group" aria-labelledby="r-cta"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Mercado Pago de Adán</button><button type="button" class="chip" aria-pressed="false">Mercado Pago de Ana</button></div>
+     <div class="caja-aviso aten"><b>${ico('alerta')}Mirá que haya llegado</b>El celular no puede comprobar el pago. Fijate en Mercado Pago antes de entregar.</div>
+     ${p12('La factura sale sola cuando vuelva el sistema.')}`, `<button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Guardar la venta</button>`);
+const pasar = sis() + barra('Pasar a la caja', true) + alDia
+  + `<main class="cuerpo"><div class="caja-aviso listo" role="status"><b>${ico('ok')}Volvió el sistema</b>Hay 6 ventas guardadas en este celular, de 10:40 a 12:15. ${futuro}</div>
+     <div class="panel" style="padding:6px 14px">${dato('Efectivo · 3 ventas', '$21.300,00')}${dato('Transferencia · 2', '$22.955,00')}${dato('Fiado · 1', '$5.200,00')}</div>
+     <h2 class="rotulo">Para mirar antes</h2>
+     <div class="panel">${linea('Transferencia $14.555,00', '11:02 · llegó a las 11:03', sello('listo', 'ok', 'Coincide'))}${linea('Transferencia $8.400,00', '11:40 · no llegó ese monto', sello('aten', 'alerta', 'No aparece'))}${linea('Galletitas Express 3 u', 'Cobraste $1.900,00 · ya valía $2.100,00', sello('apagado', 'reloj', 'Precio viejo'))}</div>
+     ${p12('Las ventas entran con la hora y el precio que cobraste. Lo que no aparece no se factura hasta que decidas.')}</main>
+     <div class="pie-fijo-app"><span class="t">Total<b>$49.455,00</b></span><button type="button" class="btn lleno principal">Pasar 6 ventas</button></div>`;
+pon('f-sinluz',
+  lamina('Vender sin sistema', ventaSin, [['Dice siempre', 'Que no hay sistema y de cuándo son los precios'], ['Pesables', 'El peso se escribe; la balanza puede estar apagada'], ['Guarda', 'Cada venta en el celular, con su hora'], ['Nuevo', 'Ventas de contingencia (N15) sobre la copia de datos (P3)']])
+  + lamina('Cobrar sin sistema', cobrarSin, [['Pregunta', 'Medio y cuenta, para saber después qué facturar'], ['Avisa', 'Que el pago hay que mirarlo en Mercado Pago'], ['Tarjeta', 'Con el Point suelto: el importe se teclea en la terminal'], ['No hay', 'Ticket impreso']])
+  + lamina('Volvió el sistema · pasar a la caja', pasar, [['Resume', 'Cuántas ventas, de qué hora y cuánto por medio'], ['Cruza', 'Cada pago digital con los cobros que llegaron, para no facturar dos veces'], ['Decidís vos', 'Lo que no aparece queda sin facturar'], ['Pide', 'El PIN si lo pasa un cajero']]));
+
+/* ───────── Cajero, día, riel ───────── */
+const inicioCajero = sis() + barra('El Molino', false, accion('persona', 'Cambiar de usuario: Lucas')) + alDia
+  + `<main class="cuerpo con-fab"><p style="font-size:var(--l-19);font-weight:800">Hola, Lucas</p>
+     <div class="caja-aviso info"><b>${ico('lapiz')}Nota del turno anterior</b>Dejé separado el pedido de la señora Rosa abajo del mostrador. — Marta</div>
+     <h2 class="rotulo">Para hacer</h2><div class="panel">${r('etiqueta', '7 etiquetas para imprimir', 'Cambiaron de precio hoy')}${r('calendario', '2 productos por vencer', 'Esta semana')}</div>
+     <h2 class="rotulo">Anotar</h2><div class="panel">${r('falta', 'Se acabó un producto', 'Le avisa al Dueño para la compra')}${r('lapiz', 'Dejar una nota de turno', '')}</div></main>
+     <button type="button" class="fab">${ico('escanear')}Escanear</button>${nav('Inicio')}`;
+const dia = sis() + barra('Hoy', true, accion('calendario', 'Elegir otro día')) + alDia
+  + `<main class="cuerpo"><div class="placa grande"><small>Vendido hoy</small><strong>$486.320,50</strong><em>112 ventas · ayer a esta hora, $431.900,00</em></div>
+     <div class="panel" style="padding:6px 14px">${dato('Efectivo', '$212.400,00')}${dato('Transferencia', '$148.900,50')}${dato('QR', '$84.020,00')}${dato('Tarjeta', '$41.000,00')}</div>
+     <div class="panel" style="padding:6px 14px">${dato('Ganancia estimada', '$131.200,00')}${dato('Fiado de hoy', '$18.300,00')}${dato('Efectivo en la caja', '$96.400,00')}</div>
+     <div class="panel">${r('cobro', '3 cobros para revisar', 'Llegaron sin venta')}${r('error', '1 factura para mirar', 'ARCA la rechazó')}</div></main>`;
+const filaP = (t, s, n, el) => `<button type="button" class="renglon ${el ? 'elegido' : ''}"><span class="t"><b>${t}</b><small>${s}</small></span><span class="n">${n}</span></button>`;
+const ancha = `<article class="lamina ancha"><h3>Pantalla ancha (600 px o más) · riel y dos paneles</h3><div class="app" data-tema="claro">
+  <nav class="riel" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === 'Productos' ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>
+  <div class="columna" style="max-width:340px;border-right:1px solid var(--linea)">${barra('Productos', false, accion('escanear', 'Escanear'))}${alDia}<main class="cuerpo"><label class="campo"><span class="sr">Buscar producto</span><span class="caja">${ico('buscar')}<input type="search" name="buscar" autocomplete="off" placeholder="Nombre o código…"></span></label><div class="panel">${filaP('Yerba Playadito 1 kg', 'Quedan 4', '$4.850,00', true)}${filaP('Yerba Taragüi 1 kg', 'Quedan 11', '$5.100,00')}${filaP('Yerba Rosamonte 500 g', 'Quedan 7', '$2.700,00')}</div></main></div>
+  <div class="columna"><main class="cuerpo"><div class="cab-prod"><span class="foto-prod">Foto</span><div><b style="font-size:var(--l-19)">Yerba Playadito 1 kg</b><br><small style="color:var(--tinta-2)">7790387113310</small></div></div>
+     <div class="placa grande"><small>Precio de venta</small><strong>$4.850,00</strong><em>Costo $3.620,00 · gana 34&nbsp;%</em></div>
+     <div style="display:flex;gap:8px"><button type="button" class="btn lleno" style="flex:1">${ico('lapiz')}Cambiar precio</button><button type="button" class="btn borde" style="flex:1">${ico('imprimir')}Imprimir etiqueta</button></div>
+     <div class="panel" style="padding:6px 14px">${dato('Stock', '4 u · avisar con 6')}${dato('Vence', '14/03/2027')}</div></main></div></div>
+  <dl><dt>Cambia</dt><dd>La barra de abajo pasa a un riel a la izquierda; la lista y la ficha se ven juntas</dd><dt>Igual</dt><dd>Las mismas piezas y los mismos textos; nada nuevo que aprender</dd></dl></article>`;
+pon('f-dia',
+  lamina('Inicio del cajero', inicioCajero, [['No muestra', 'Ventas, costos ni ganancias'], ['Muestra', 'La nota del turno anterior y lo que tiene para hacer'], ['Existe', 'Notas de turno, faltantes, etiquetas y vencimientos']])
+  + lamina('El día, por medio de pago', dia, [['Se llega', 'Tocando «Vendido hoy» en Inicio'], ['Compara', 'Con ayer a la misma hora'], ['Existe', 'Todo sale de los informes de hoy; solo el Dueño']])
+  + ancha);
+
+/* ───────── Mandos ───────── */
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

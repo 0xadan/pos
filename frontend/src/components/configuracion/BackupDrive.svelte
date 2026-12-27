@@ -12,13 +12,18 @@
     TEXTO_NO_CARGA,
     debeSondearLista,
     esErrorDeDatos,
+    esErrorDeDisco,
+    faltaContrasena,
     fechaHoraFila,
     horaAR,
     motivoSubida,
+    textoCopiaNoHecha,
     textoErrorConectar,
+    varianteConectar,
   } from '../../lib/backupDrive'
   import type { Backup, ClienteBackups, ClienteOAuth, ConexionDrive, EstadoBackupDrive, EstadoFrase } from '../../lib/backupsApi'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../../lib/saludApi'
+  import { AVISO_SIN_FRASE } from '../../lib/fraseBackup'
   import { api } from '../../stores/sesion.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -62,6 +67,8 @@
   let campoId = $state<HTMLInputElement>()
   let campoSecreto = $state<HTMLInputElement>()
   let vista = true
+  // Sin contraseña hay un solo cartel, arriba, con el botón que lo arregla (propuesta 0160, punto 4).
+  const faltaFrase = $derived(frase?.estado?.cargada === false)
 
   const sinSubir = $derived(lista.find((b) => b.subida?.estado === 'ERROR'))
   const ultimaSubida = $derived(lista.flatMap((b) => (b.subida?.subidoEn ? [b.subida.subidoEn] : [])).sort().at(-1) ?? null)
@@ -98,8 +105,8 @@
     }
   }
 
-  /** Acción con PIN del Dueño y su resultado arriba. */
-  async function conPin(accion: (pin: string) => Promise<unknown>, mensaje: string): Promise<boolean> {
+  /** Acción con PIN del Dueño y su resultado arriba. `alFallar` se queda con el error que resuelve de otra forma. */
+  async function conPin(accion: (pin: string) => Promise<unknown>, mensaje: string, alFallar?: (e: unknown) => boolean): Promise<boolean> {
     if (ocupado) return false
     aviso = ''
     estado = ''
@@ -110,11 +117,24 @@
       await cargar()
       return true
     } catch (e) {
-      aviso = mensajeDe(e)
+      if (!alFallar?.(e)) aviso = mensajeDe(e)
       return false
     } finally {
       ocupado = false
     }
+  }
+
+  /** Sin contraseña, el Dueño va directo a cargarla: el mensaje del servidor manda a esta misma pantalla. */
+  async function copiarAhora(origen: HTMLElement): Promise<void> {
+    await conPin(
+      (pin) => backups.copiarAhora(pin),
+      'Copia hecha.',
+      (e) => {
+        if (!faltaContrasena(e) || !frase?.estado) return false
+        frase.abrir(origen)
+        return true
+      },
+    )
   }
 
   async function yaLoProbe(): Promise<void> {
@@ -242,11 +262,10 @@
     return b.cajeroNombre ? `Cierre del turno de ${b.cajeroNombre}` : `Cierre del turno ${b.turnoId}`
   }
 
-  const esDeDisco = (b: Backup): boolean => /disco|space|ENOSPC/i.test(b.error)
+  const esDeDisco = (b: Backup): boolean => esErrorDeDisco(b.error)
 
   function estadoDe(b: Backup): { tono: TonoEstado; texto: string; clase?: string } {
-    if (b.estado === 'SIN_FRASE') return { tono: 'error', texto: 'No se guardó: falta la contraseña' }
-    if (b.estado === 'FALLIDO') return { tono: 'error', texto: esDeDisco(b) ? 'No se guardó: disco lleno' : 'No se guardó' }
+    if (b.estado === 'SIN_FRASE' || b.estado === 'FALLIDO') return { tono: 'error', texto: textoCopiaNoHecha(b.estado, b.error) }
     switch (b.subida?.estado) {
       case 'SUBIENDO':
         // En marcha, no es una advertencia: gris (lámina H-Copias-de-seguridad).
@@ -287,6 +306,13 @@
 <SeccionConfig titulo="Copias de seguridad" testid="seccion-backup" claseCuerpo="flex gap-3 max-[1439px]:flex-col">
   {#snippet avisos()}
     <Resultado {estado} />
+    {#if faltaFrase && frase}
+      <Aviso tipo="error" titulo="Falta la contraseña de las copias." texto={AVISO_SIN_FRASE} rol="alert" testid="frase-aviso" class="shrink-0">
+        {#snippet acciones()}
+          <Boton variante="principal" icono="candado" data-testid="cargar-contrasena" onclick={(ev) => frase.abrir(ev.currentTarget as HTMLElement)}>Cargar contraseña</Boton>
+        {/snippet}
+      </Aviso>
+    {/if}
     {#if noCarga}
       <Aviso tipo="error" titulo={TEXTO_NO_CARGA} rol="alert" testid="backup-no-carga" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
     {:else if aviso}
@@ -297,7 +323,7 @@
   {#if drive && !noCarga}
     <Panel titulo="Últimas copias" class="min-w-0 flex-1 max-[1439px]:flex-none" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
       {#snippet acciones()}
-        <Boton tamano="encabezado" disabled={ocupado} data-testid="backup-ahora" onclick={() => void conPin((pin) => backups.copiarAhora(pin), 'Copia hecha.')}>Hacer una copia ahora</Boton>
+        <Boton tamano="encabezado" disabled={ocupado} data-testid="backup-ahora" onclick={(ev) => void copiarAhora(ev.currentTarget as HTMLElement)}>Hacer una copia ahora</Boton>
       {/snippet}
       {#if sinSubir}
         <Aviso tipo="atencion" titulo="La copia del {fechaHoraFila(sinSubir.creadoEn).split(' ')[0]} no se subió." texto="Quedó guardada en la PC. Se puede reintentar ahora." />
@@ -325,13 +351,13 @@
               <Aviso tipo="error" titulo="Sin conectar a Google Drive." texto="Las copias quedan solo en esta PC: si se rompe, se pierde todo." />
             {/if}
             <div>
-              <Boton variante="principal" disabled={ocupado} onclick={() => void conectar()} aria-label="Conectar con Google Drive · PIN">Conectar con Google Drive</Boton>
+              <Boton variante={varianteConectar(frase?.estado)} disabled={ocupado} onclick={() => void conectar()} aria-label="Conectar con Google Drive · PIN">Conectar con Google Drive</Boton>
             </div>
           {/if}
         </div>
       </Panel>
 
-      {#if frase?.estado}
+      {#if frase?.estado?.cargada}
         <FraseBackup estado={frase.estado} abrir={frase.abrir} />
       {:else if frase?.noCarga}
         <Aviso tipo="error" titulo={TEXTO_NO_CARGA} rol="alert" testid="frase-no-carga" accion={{ texto: 'Reintentar', onclick: frase.reintentar }} />

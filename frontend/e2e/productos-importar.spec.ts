@@ -123,3 +123,32 @@ test('importar: las filas que no entran se ven con su motivo, también desde los
   await expect(aviso).toContainText('Para verlos, elegí de nuevo el archivo')
   await expect(aviso.getByRole('button', { name: /Revisar los/ })).toHaveCount(0)
 })
+
+// Propuesta 0160, punto 11 (U-033): la IA se pregunta solo en la llave del paso 2, y lo que viaja al importar es lo mismo
+// con la llave prendida o apagada.
+test('importar: la llave de la IA no cambia lo que se manda al importar', async ({ page }) => {
+  const resumen = { formato: {}, totales: { leidos: 1, nuevos: 1, existentes: 0, descartados: 0, con_error: 0 }, detalle: [] }
+  const enviados: string[] = []
+  await page.route('**/api/catalogo/importar/starpos/previsualizar', (r) => r.fulfill({ json: resumen }))
+  await page.route('**/api/catalogo/importar/starpos', (r) => {
+    enviados.push(/name="opciones"\r\n\r\n([^\r]*)/.exec(r.request().postData() ?? '')?.[1] ?? '')
+    return r.fulfill({ json: resumen })
+  })
+  await page.route('**/api/ia/categorizacion/sugerir', (r) => r.fulfill({ json: { sugerencias: [], sin_sugerencia: [], siguiente_desde_id: null } }))
+  await abrirEmparejada(page)
+  for (const apagar of [false, true]) {
+    await page.goto('/#/productos')
+    await page.reload()
+    await page.getByRole('link', { name: 'Balanza e importar' }).or(page.getByRole('tab', { name: 'Balanza e importar' })).click()
+    await page.getByTestId('importar-archivo').setInputFiles({ name: 'productos.csv', mimeType: 'text/csv', buffer: Buffer.from('nombre;precio\nBolsa de hielo;1500', 'utf-8') })
+    await page.getByRole('button', { name: 'Seguir' }).click()
+    await expect(page.getByText('Manda solo los nombres a Gemini.')).toBeVisible()
+    if (apagar) await page.getByTestId('importar-llave-ia').click()
+    await page.getByRole('button', { name: 'Seguir' }).click()
+    await expect(page.getByTestId('importar-ia')).toHaveCount(0)
+    await page.getByTestId('importar-confirmar').click()
+    await expect.poll(() => enviados.length).toBe(apagar ? 2 : 1)
+  }
+  expect(enviados[0]).toContain('"actualizar_existentes":false')
+  expect(enviados[1]).toBe(enviados[0])
+})

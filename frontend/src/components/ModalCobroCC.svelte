@@ -11,14 +11,15 @@
   import { onMount, tick } from 'svelte'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type PreviaCobroCC, type ResultadoCobroCC } from '../lib/clientesApi'
+  import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type PreviaCobroCC, type ResultadoCobroCC, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearConsultorAptitudCC, estadoReceptorCC, precargarReceptorCC, receptorAEnviarCC } from '../lib/receptorCobroCC'
+  import { recordarTerminalAMano, terminalAMano } from '../lib/terminalTarjeta'
   import { CODIGO_FALTA_RECEPTOR, TIPOS_DOCUMENTO, cuentasParaMedio, cuentasTarjetaAMano, type CondicionIvaOpcion } from '../lib/cobro'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { cierreSinCobro, crearClienteCobroIntegradoCC, type CobroIntegradoCC } from '../lib/cobroIntegradoCC'
-  import { crearClienteCobroQR, usaQRIntegrado, type BotonQR } from '../lib/cobroQR'
+  import { crearClienteCobroQR, usaPointIntegrado, usaQRIntegrado, type BotonQR } from '../lib/cobroQR'
   import { formatearPantalla } from '../lib/dinero'
-  import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, vueltoTextoCC } from '../lib/cobroCuentaVista'
+  import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, imprimirCC, vueltoTextoCC } from '../lib/cobroCuentaVista'
   import { textoDocumento } from '../lib/clientesVista'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
@@ -31,12 +32,12 @@
   import { api } from '../stores/sesion.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { errorTarjetaCC, MENSAJE_SIN_MARCA } from '../lib/cobro'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import Casilla from './base/Casilla.svelte'
   import FilaBotones from './base/FilaBotones.svelte'
-  import Icono from './base/Icono.svelte'
   import ListaElegir from './base/ListaElegir.svelte'
   import Ventana from './base/Ventana.svelte'
   import BuscadorClienteCC from './cobrocc/BuscadorClienteCC.svelte'
@@ -44,6 +45,7 @@
   import PiePanelCobroCC from './cobrocc/PiePanelCobroCC.svelte'
   import EsperaIntegradaCC from './cobrocc/EsperaIntegradaCC.svelte'
   import EsperaTransferenciaCC from './cobrocc/EsperaTransferenciaCC.svelte'
+  import TarjetaCC from './cobrocc/TarjetaCC.svelte'
   import TablaQueSePaga from './cobrocc/TablaQueSePaga.svelte'
 
   let {
@@ -112,7 +114,10 @@
   /** Mientras se envía, todo apagado (la ✕ y Esc también). */
   const enviando = $derived(flujo.cobrando || transferencia.enviando || integrado.enviando)
 
-  let imprimir = $state(true)
+  // «Imprimir el comprobante» (propuesta 0161-13): la misma configuración que el ticket.
+  let impresion = $state.raw<{ impresionModo: ImpresionModo; impresionDefault: ImpresionDefault } | null>(null)
+  let imprimirElegido = $state<boolean | null>(null)
+  const imprimir = $derived(imprimirCC(impresion, imprimirElegido))
   let facturar = $state(false)
   let sinNadaParaFacturar = $state(false)
   let cuitFactura = $state('')
@@ -191,6 +196,11 @@
     faltaReceptor = false
     const lista = cuentasDe(m)
     cuentaIdStr = lista.length > 0 ? String(lista[0].id) : ''
+    // Tarjeta: la última terminal a mano usada, no la del Point (U-113).
+    if (m === 'TARJETA' && lista.length > 0) {
+      const terminales = lista.map((c) => ({ id: c.id, conPoint: usaPointIntegrado(true, true, c), admiteAMano: true, cuit: c.cuit }))
+      cuentaIdStr = String(terminalAMano(lista[0].id, terminales))
+    }
   }
   let error = $state<string | null>(null)
 
@@ -213,7 +223,7 @@
   // RN-15: una ráfaga del lector en cualquier campo (monto, recibido, tarjeta, documento, nota) se deshace con el
   // error que había, como en el cobro.
   // Con los lotes apagados, la tarjeta a mano no pide lote ni cupón (propuesta 0140).
-  let controlarLotes = $state(true)
+  let controlarLotes = $state(false)
   type CamposCC = { monto: string; recibido: string; nota: string; marca: string; cuotas: string; lote: string; cupon: string; doc: string; error: string | null }
   const guarda = crearGuardaRafaga<CamposCC>({
     capturar: () => ({
@@ -338,7 +348,7 @@
     medio = c.medio === 'POINT' ? 'TARJETA' : 'QR'
     cuentaIdStr = String(c.cuentaCobroId)
     entradaMonto = entradaDeCentavosCC(c.montoCentavos)
-    imprimir = c.imprimir
+    imprimirElegido = c.imprimir
   }
 
   async function accionIntegrado(b: BotonQR): Promise<void> {
@@ -485,8 +495,8 @@
     void clientesApi
       .obtenerFeatures()
       .then((f) => {
-        if (f.impresionModo === 'nunca') imprimir = false
-        controlarLotes = f.controlarLotes !== false
+        impresion = f
+        controlarLotes = f.controlarLotes
       })
       .catch(() => {})
     void crearClienteCobroQR(api)
@@ -527,6 +537,9 @@
     if (r === undefined || deudorSeleccionado === null || !(exige || tope === 0)) return ficha ? `${ficha.nombre} (${textoDocumento(ficha.docNro)})` : 'Consumidor Final'
     return `${deudorSeleccionado.cliente.nombre} (${textoDocumento(r.docNro)})`
   })
+  // La marca que falta se dice debajo de su campo, no en la franja (U-097).
+  const faltaMarca = $derived(medio === 'TARJETA' && error === MENSAJE_SIN_MARCA)
+  const errorFranja = $derived((faltaMarca ? null : error) ?? transferencia.error ?? integrado.error)
   const enIntegrado = $derived(!enPanel && integrado.cobro !== null)
   // El que terminó sin cobrar suena una vez: el cajero puede no estar mirando.
   $effect(() => {
@@ -646,9 +659,11 @@
     }
     const cuotas = parsearCuotas(textoCuotas)
     if (medio === 'TARJETA') {
-      if (textoMarca.trim() === '' || (controlarLotes && (textoLote.trim() === '' || textoCupon.trim() === ''))) {
+      const falta = errorTarjetaCC({ marca: textoMarca, lote: textoLote, cupon: textoCupon }, controlarLotes)
+      if (falta !== null) {
         audio.error()
-        error = controlarLotes ? 'Completá marca, lote y cupón de la tarjeta.' : 'Completá la marca de la tarjeta.'
+        error = falta
+        if (falta === MENSAJE_SIN_MARCA) void tick().then(() => document.getElementById('cc-marca')?.focus())
         return
       }
       if (cuotas === null) {
@@ -729,6 +744,7 @@
       deudorSeleccionado.cliente.nombre,
       cuentaNombre === undefined ? nombreMedioCobro : `${nombreMedioCobro} · ${cuentaNombre}`,
     )
+    if (pedido.medio === 'TARJETA' && pedido.cuentaCobroId !== null && hecho) recordarTerminalAMano(pedido.cuentaCobroId)
   }
 </script>
 
@@ -899,14 +915,23 @@
             }}
           />
           {#if medio === 'TARJETA'}
-            <div class="grid grid-cols-4 gap-2">
-              <Campo id="cc-marca" rotulo="Marca" disabled={enviando} value={textoMarca} oninput={(ev) => { textoMarca = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
-              <Campo id="cc-cuotas" rotulo="Cuotas" inputmode="numeric" disabled={enviando} value={textoCuotas} oninput={(ev) => { textoCuotas = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
-              {#if controlarLotes}
-              <Campo id="cc-lote" rotulo="Lote" inputmode="numeric" disabled={enviando} value={textoLote} oninput={(ev) => { textoLote = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
-              <Campo id="cc-cupon" rotulo="Cupón" inputmode="numeric" disabled={enviando} value={textoCupon} oninput={(ev) => { textoCupon = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
-              {/if}
-            </div>
+            <TarjetaCC
+              marca={textoMarca}
+              cuotas={textoCuotas}
+              lote={textoLote}
+              cupon={textoCupon}
+              {controlarLotes}
+              {enviando}
+              errorMarca={faltaMarca ? error : null}
+              onCampo={(campo, ev) => {
+                const v = (ev.currentTarget as HTMLInputElement).value
+                if (campo === 'marca') textoMarca = v
+                else if (campo === 'cuotas') textoCuotas = v
+                else if (campo === 'lote') textoLote = v
+                else textoCupon = v
+                alEscribirTexto(ev)
+              }}
+            />
           {/if}
           {#if medio === 'QR' && integrado.manual !== null}
             <Aviso tipo="atencion" testid="aviso-qr-manual" texto={integrado.manual.mensaje} />
@@ -975,8 +1000,8 @@
         {#if avisoAFavor}
           <Aviso tipo="atencion" rol="alert" titulo="Queda a favor {formatearPantalla(sobranteCentavos)}." texto="Paga más de lo que debe. Si está bien, confirmá otra vez." testid="cc-aviso-a-favor" />
         {/if}
-        {#if error ?? transferencia.error ?? integrado.error}
-          <Aviso tipo="error" rol="alert" titulo={error ?? transferencia.error ?? integrado.error ?? ''} />
+        {#if errorFranja}
+          <Aviso tipo="error" rol="alert" titulo={errorFranja} />
         {:else if integrado.aviso}
           <Aviso tipo="info" titulo={integrado.aviso} testid="cc-integrado-cancelado" />
         {/if}
@@ -1003,9 +1028,6 @@
     {:else if integrado.cobro !== null}
       {#if integrado.esperando}
         <Boton variante="peligro" tamano="codigo" sinFoco disabled={enviando} data-testid="cc-integrado-cancelar" onclick={() => void accionIntegrado('cancelar')}>Cancelar el cobro</Boton>
-        <span class="inline-flex items-center gap-1.5 text-control font-bold text-azul tabular-nums" data-testid="espera-pie">
-          <Icono nombre="reloj" tamano={15} />Esperando {formatearPantalla(integrado.cobro.montoCentavos)}
-        </span>
         <span class="flex-1"></span>
       {:else}
         <span class="flex-1"></span>
@@ -1020,7 +1042,7 @@
       <Boton variante="principal" tamano="codigo" sinFoco atajo="Enter" data-testid="cc-espera-confirmar" disabled={enviando || transferencia.elegida === null} onclick={() => void transferencia.confirmar()}>Confirmar esta transferencia</Boton>
     {:else}
       {#if formulario && !buscando}
-        <Casilla bind:checked={imprimir} texto="Imprimir el comprobante" disabled={enviando} data-testid="cc-imprimir" />
+        <Casilla checked={imprimir} onchange={(marcada) => (imprimirElegido = marcada)} texto="Imprimir el comprobante" disabled={enviando || (impresion !== null && impresion.impresionModo !== 'preguntar')} data-testid="cc-imprimir" />
         {#if notaVisible}
           <Campo id="cc-nota" rotulo="Nota (opcional)" rotuloOculto placeholder="Nota (opcional)" class="min-w-0 flex-1" disabled={enviando} value={textoNota} oninput={(ev) => { textoNota = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
         {:else}

@@ -5,6 +5,7 @@
   import Boton from '../base/Boton.svelte'
   import Circulos from '../base/Circulos.svelte'
   import Ventana from '../base/Ventana.svelte'
+  import { hrefGestion } from '../../lib/gestion'
   import type { ControlStock } from '../../lib/productosApi'
 
   interface Props {
@@ -32,7 +33,10 @@
     {elegido}
     onElegir={(v) => (elegido = v as ControlStock)}
   />
-  <p class="m-0 text-detalle text-tinta-suave">Con el control de stock apagado en Configuración, esto no tiene efecto.</p>
+  <p class="m-0 text-detalle text-tinta-suave">
+    Con el control de stock apagado en <a class="font-semibold text-azul underline" href={hrefGestion('configuracion', 'fiado')}>Configuración</a>, esto no tiene efecto.
+    La categoría se cambia en <a class="font-semibold text-azul underline" href={hrefGestion('productos', 'categorias')}>Rubros y categorías</a>.
+  </p>
   {#snippet pie()}
     <Boton onclick={onCerrar}>Volver</Boton>
     <Boton variante="principal" icono="listo" data-testid="stock-usar" disabled={ocupado} onclick={() => onGuardar(elegido)}>Guardar</Boton>

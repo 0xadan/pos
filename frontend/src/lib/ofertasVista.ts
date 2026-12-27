@@ -30,6 +30,11 @@ function vencida(o: Oferta, ahora: Date): boolean {
   return Date.parse(o.vigenciaHasta) < ahora.getTime()
 }
 
+/** Ya no rige: terminada a mano o pasada de fecha. */
+export function yaTermino(o: Oferta, ahora: Date): boolean {
+  return o.estado === 'FINALIZADA' || (o.estado === 'ACTIVA' && vencida(o, ahora))
+}
+
 export function estadoVisible(o: Oferta, ahora: Date): string {
   if (o.estado === 'FINALIZADA') return 'Terminada'
   if (o.estado === 'BORRADOR') return 'Borrador'
@@ -97,7 +102,7 @@ export function filtrar(ofertas: readonly Oferta[], chip: ChipOfertas, idsAlerta
     case 'borradores':
       return ofertas.filter((o) => o.estado === 'BORRADOR')
     case 'terminadas':
-      return ofertas.filter((o) => o.estado === 'FINALIZADA' || (o.estado === 'ACTIVA' && vencida(o, ahora)))
+      return ofertas.filter((o) => yaTermino(o, ahora))
     case 'bajo-piso':
       return ofertas.filter((o) => idsAlerta.includes(o.id))
   }
@@ -229,6 +234,14 @@ export function formDesdeOferta(o: Oferta): FormOferta {
   }
 }
 
+/** Una oferta nueva igual a una que terminó (propuesta 0146): desde hoy y por la misma cantidad de días. */
+export function formRepetida(o: Oferta, hoy: string): FormOferta {
+  const f = formDesdeOferta(o)
+  const [a, m, d] = hoy.split('-').map(Number)
+  const dias = Math.max(0, Math.round((Date.parse(f.hasta) - Date.parse(f.desde)) / 86_400_000))
+  return { ...f, desde: hoy, hasta: new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10), original: null }
+}
+
 const NOMBRE_DIA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábados', 'Domingos']
 /** Opciones del selector «Días» de la ficha; `id` son los días separados por coma ('' = todos). */
 export const OPCIONES_DIAS: readonly { id: string; nombre: string }[] = [
@@ -344,6 +357,71 @@ export function listoParaSimular(f: FormOferta): boolean {
     case 'CRUZADA':
       return por('DISPARADOR') >= 1 && por('COMPLEMENTO') >= 1 && ((parsearCentavos(f.descuentoPesos) ?? 0) > 0 || (parsearPb(f.descuentoPct) ?? 0) > 0)
   }
+}
+
+export type CampoError = CampoForm | 'titulo' | 'productos' | 'complemento' | 'desde' | 'hasta'
+export interface ErrorCampo {
+  campo: CampoError
+  mensaje: string
+}
+
+/** Todo lo que falta o está mal para guardar, junto y en el orden de la ficha. `modoDescuento`: el campo que se ve en una venta cruzada. */
+export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct'): ErrorCampo[] {
+  const malos = camposInvalidos(f)
+  const r: ErrorCampo[] = []
+  const falta = (campo: CampoError, mensaje: string) => r.push({ campo, mensaje })
+  const mal = (campo: CampoForm) => r.push(...malos.filter((x) => x.campo === campo))
+  const por = (rol: string) => f.items.filter((i) => i.rol === rol).length
+
+  if (f.titulo.trim() === '') falta('titulo', 'Poné un título.')
+  if (f.tipo === 'CRUZADA') {
+    if (por('DISPARADOR') === 0) falta('productos', 'Elegí el producto que lleva.')
+    if (por('COMPLEMENTO') === 0) falta('complemento', 'Elegí el producto que se le ofrece.')
+  } else if (f.tipo === 'COMBO') {
+    if (new Set(f.items.map((i) => i.productoId)).size < 2) falta('productos', 'Un combo lleva al menos dos productos distintos.')
+  } else if (f.items.length !== 1) falta('productos', 'Elegí un producto.')
+  mal('cantidadItem')
+
+  if (f.tipo === 'CANTIDAD') {
+    mal('cantidadMinima')
+    const t = f.cantidadMinima.trim()
+    if (t === '' || (cantidadMinimaValida(t) && Number(t) < 2)) falta('cantidadMinima', 'Poné cuántas unidades: 2 o más.')
+  }
+  if (f.tipo !== 'CRUZADA') {
+    mal('precio')
+    if (f.precio.trim() === '') falta('precio', 'Poné el precio.')
+    else if (parsearCentavos(f.precio) === 0) falta('precio', 'El precio de la oferta tiene que ser mayor a $0.')
+  } else {
+    mal('descuentoPesos')
+    mal('descuentoPct')
+    const campo = modoDescuento === 'pct' ? 'descuentoPct' : 'descuentoPesos'
+    if (f.descuentoPesos.trim() === '' && f.descuentoPct.trim() === '') falta(campo, 'Poné el descuento.')
+    else if ((parsearCentavos(f.descuentoPesos) ?? parsearPb(f.descuentoPct)) === 0) falta(campo, 'El descuento tiene que ser mayor a 0.')
+  }
+  mal('margenMinimo')
+  if (f.desde === '') falta('desde', 'Poné desde cuándo.')
+  if (f.hasta === '') falta('hasta', 'Poné hasta cuándo.')
+  else if (f.desde !== '' && f.hasta < f.desde) falta('hasta', 'Tiene que ser el mismo día que «Desde» o después.')
+  return r
+}
+
+const NOMBRE_FALTANTE: Record<CampoError, string> = {
+  titulo: 'el título',
+  productos: 'el producto',
+  complemento: 'el producto que se ofrece',
+  cantidadItem: 'las cantidades',
+  cantidadMinima: 'cuántas unidades',
+  precio: 'el precio',
+  descuentoPesos: 'el descuento',
+  descuentoPct: 'el descuento',
+  margenMinimo: 'el margen mínimo',
+  desde: 'la fecha «Desde»',
+  hasta: 'la fecha «Hasta»',
+}
+
+/** Lo que hay que completar para que «¿Conviene?» pueda calcular. */
+export function faltaParaSimular(f: FormOferta): string[] {
+  return erroresOferta(f, 'pesos').map((e) => (e.campo === 'productos' && f.tipo === 'COMBO' ? 'dos productos distintos' : NOMBRE_FALTANTE[e.campo]))
 }
 
 // --- Simulador ---
@@ -521,4 +599,27 @@ export function vencePronto(o: Oferta, ahora: Date): boolean {
 export function textoVence(dias: number): string {
   if (dias <= 0) return 'vence hoy'
   return dias === 1 ? 'vence mañana' : `vence en ${dias} días`
+}
+
+/** U-132: antes de activar una oferta que pierde plata. El importe lo calcula el backend. */
+export function preguntaPerdida(e: EvaluacionOferta, tipo: TipoOferta, pesable: boolean): string | null {
+  if (e.margenCentavos >= 0) return null
+  const porCada = tipo === 'PRECIO' ? (pesable ? ' por kilo' : ' por unidad') : tipo === 'COMBO' ? ' por combo' : tipo === 'CANTIDAD' ? ' por lote' : ''
+  return `Con este precio perdés ${formatearPantalla(-e.margenCentavos)}${porCada}.`
+}
+
+/**
+ * U-132: cuándo se pregunta antes de seguir con una oferta que pierde plata, y con qué palabras. Al activarla y al
+ * guardar una que ya está activa (desde ahí se cobra); un borrador se guarda sin preguntar.
+ */
+export function paradaPorPerdida(destino: 'borrador' | 'activar' | 'guardar', activa: boolean): { titulo: string; verbo: string } | null {
+  if (destino === 'activar') return { titulo: '¿Activarla igual?', verbo: 'Activar igual' }
+  if (destino === 'guardar' && activa) return { titulo: '¿Guardarla igual?', verbo: 'Guardar igual' }
+  return null
+}
+
+/** El «●» de la cabecera de la ficha; null si no hay nada para guardar (U-010: una nueva vacía no avisa). */
+export function textoSinGuardar(modo: ModoFicha, sucio: boolean): string | null {
+  if (!sucio || modo === 'terminada') return null
+  return modo === 'nueva' ? 'Sin guardar' : 'Cambios sin guardar'
 }

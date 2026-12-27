@@ -34,3 +34,27 @@ La PC del local (Linux Mint) necesita instalación idempotente, aislamiento entr
 ## Cómo se revierte
 1. Detener `pos.service`, apuntar el enlace `current` al binario anterior N y restaurar el backup previo con `pos-server restaurar-backup --volver-atras <archivo.posbkp>` (o `scripts/volver-atras.sh`).
 2. Si se requiere revertir la configuración de sistema en Mint, deshabilitar `pos.service`, quitar `/etc/udev/rules.d/99-epson-pos.rules` y `/etc/lightdm/lightdm.conf.d/50-pos-autologin.conf`, y recargar `udev`/`systemd`.
+
+## Enmienda del 2026-12-27: la frase se compara con la cargada antes de actualizar
+Auditoría del 2026-12-26, B-009. Completa el punto 2 (la frase se sigue pidiendo una sola vez cuando es la correcta).
+
+- Si ya hay una frase cargada (la de las copias de los Cierres Z, ADR 0063), `actualizar-guardia` compara la tipeada con esa antes de abrir los FIFO, parar el servicio o hacer la copia previa. Si no coincide dice «Esa no es la contraseña de las copias.» y la pide de nuevo; a la tercera corta con «No se actualizó nada.». Así la copia previa nunca queda cifrada con una frase que después no la abre.
+- Sin frase cargada sigue como antes: se acepta lo tipeado. Si la guardada no se puede leer, además avisa que no pudo comprobarla.
+- Cada frase rechazada queda en la auditoría como `PIN_RECHAZADO` con motivo `frase_incorrecta` y la acción `ACTUALIZACION_SISTEMA`, igual que en `dueno-pin restablecer` (ADR 0121; auditoría 2026-12-26, N-40). No suma intentos de PIN: antes se pide el PIN del Dueño, que sí tiene bloqueo.
+- Queda sin decidir si, sin frase cargada, se pide dos veces (pregunta al Dueño).
+
+
+## Enmienda del 2026-12-27: el paquete no es de confianza antes del PIN
+Auditoría del 2026-12-26, B-021 y N-06 (decisión del Dueño D8, opción a). Cambia el punto 4: ya no vale «`.sha256` desde ruta local o URL».
+
+- **Solo `https://`.** Una dirección `http://` (o de cualquier otro tipo) se rechaza sin bajar nada.
+- **La suma de un paquete bajado se escribe a mano:** `--sha256 <los 64 caracteres>` (o un archivo `.sha256` de esta PC). Nunca se baja: quien puede cambiar el paquete en su lugar de descarga puede cambiar también la suma. Sin la suma no se baja el paquete.
+- **Con un archivo local** (el pendrive) sigue alcanzando el `.sha256` que está al lado: ahí la suma solo dice que el archivo no se dañó. Quien toca el pendrive puede tocar los dos; por eso la línea siguiente.
+- **Antes del PIN se muestra qué se va a instalar:** la versión y la suma del paquete. `empaquetar-release.sh` muestra la misma suma al armarlo, para poder compararlas.
+- **No se ejecuta nada del paquete antes del PIN.** La versión se lee solo del archivo `VERSION`; un paquete sin ese archivo no se instala (antes se corría `pos-server version` del paquete, como root).
+- **No se toca ninguna versión instalada antes del PIN.** El paquete se descomprime en una carpeta temporal y se copia a `releases/<versión>` recién con el PIN aceptado (antes se borraba y se reemplazaba la carpeta del mismo nombre antes de pedirlo).
+- **Tampoco por una redirección:** la descarga no sigue una redirección que salga de `https://`. Una suma mal escrita (que no sea de 64 caracteres ni un archivo) corta antes de bajar.
+- **El paquete se lee una sola vez:** un archivo local se copia a la carpeta temporal y la suma, la revisión y la instalación salen de esa copia (un pendrive puede entregar otra cosa en la segunda lectura).
+- **Los guiones no ejecutan programas de la carpeta en la que se corren:** sus llamadas a Python van con `-I` (un `json.py` al lado del paquete se ejecutaba como root).
+- **Se usa el `actualizar.sh` instalado** (`/opt/pos/scripts/`), nunca el que viene dentro de un paquete sin comprobar: ese guion es el que hace las comprobaciones.
+- Sigue sin haber firma: la suma comparada a mano protege solo si el Dueño la compara. El esquema de firma está propuesto en el ADR 0138 y espera su decisión.

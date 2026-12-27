@@ -96,8 +96,10 @@ type Deps struct {
 	Autorizador   Autorizador
 	Config        Config
 	IAHabilitada  bool
-	DuenoID       int64
-	Logger        *slog.Logger
+	// IAVigente, si está, manda sobre IAHabilitada: la llave se lee en cada pedido (propuesta 0149).
+	IAVigente func() bool
+	DuenoID   int64
+	Logger    *slog.Logger
 }
 
 // Servicio es el caso de uso de la IA.
@@ -120,6 +122,13 @@ func Nuevo(d Deps) *Servicio {
 	return &Servicio{d: d, enVuelo: map[int64]struct{}{}}
 }
 
+func (s *Servicio) iaHabilitada() bool {
+	if s.d.IAVigente != nil {
+		return s.d.IAVigente()
+	}
+	return s.d.IAHabilitada
+}
+
 // EstadoIA es lo que se muestra de la IA: nunca la clave.
 type EstadoIA struct {
 	Habilitada bool
@@ -138,7 +147,7 @@ type UsoIA struct{ Boletas, Listas, Fondos UsoDelDia }
 
 // Estado dice si la IA está habilitada y si la clave está cargada.
 func (s *Servicio) Estado(ctx context.Context) (EstadoIA, error) {
-	est := EstadoIA{Habilitada: s.d.IAHabilitada, Modelo: s.d.Config.Modelo, Lote: s.d.Config.Lote}
+	est := EstadoIA{Habilitada: s.iaHabilitada(), Modelo: s.d.Config.Modelo, Lote: s.d.Config.Lote}
 	_, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())
 	switch {
 	case err == nil:

@@ -1751,3 +1751,39 @@ func TestCobroTarjetaManual_DosCuentasRecargoDistinto_Hallazgo1(t *testing.T) {
 }
 
 func (p *pinConHookModificacion) DuenoVerificado(context.Context) bool { return false }
+
+// RN-22 (auditoría 2026-12-26, N-31): el pedido de cobro dice de qué venta es. Si llega demorado y en la caja ya hay
+// otro ticket, aunque sea del mismo total, no cobra nada. Sin el dato (clientes viejos) sigue cobrando el ticket abierto.
+func TestCobrarTicket_PedidoDeOtraVenta_N31(t *testing.T) {
+	e := nuevoEntornoCobro(t, conModoImpresion("preguntar", "no_imprimir"))
+	e.prepararProducto("Aceite", 495_000, "7791111111111")
+	efectivo := func(ventaID *int64) (servicio.ResultadoCobro, error) {
+		return e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+			VentaID: ventaID,
+			Tramos:  []dominio.TramoCobro{{Medio: dominio.MedioEfectivo, MontoCentavos: 495_000, EfectivoRecibidoCentavos: cent(500_000)}},
+		})
+	}
+	primera := e.escanear("7791111111111", 1)
+	if res, err := efectivo(&primera.ID); err != nil || res.Venta.ID != primera.ID {
+		t.Fatalf("cobro de la primera con su id: %+v, %v", res.Venta, err)
+	}
+
+	// Otro ticket del mismo total. Llega un pedido que era de la primera.
+	segunda := e.escanear("7791111111111", 1)
+	if segunda.ID == primera.ID {
+		t.Fatal("la segunda venta tenía que ser otra")
+	}
+	if _, err := efectivo(&primera.ID); !errors.Is(err, dominio.ErrTicketModificado) {
+		t.Fatalf("pedido de la venta anterior = %v; quiero ErrTicketModificado", err)
+	}
+	if n := e.contar("SELECT count(*) FROM pago WHERE venta_id = ?", segunda.ID); n != 0 {
+		t.Fatalf("pagos de la segunda = %d; quiero 0", n)
+	}
+	enCurso, err := e.pos.TicketEnCurso(conCaja(t))
+	if err != nil || enCurso == nil || enCurso.ID != segunda.ID {
+		t.Fatalf("ticket en curso = %+v, %v; quiero la segunda sin cobrar", enCurso, err)
+	}
+	if res, err := efectivo(nil); err != nil || res.Venta.ID != segunda.ID {
+		t.Fatalf("sin id cobra el ticket abierto: %+v, %v", res.Venta, err)
+	}
+}

@@ -504,7 +504,7 @@ test('espera: CP-98 Q y Enter guardan y retoman, con seña y con números', asyn
   // Vacío: Q y Enter lo retoma.
   await page.keyboard.press('q')
   await esperarUltimoMarcado(page)
-  await expect(modal.getByTestId('espera-confirmar')).toHaveText(/Retomar el de las \d{2}:\d{2}/)
+  await expect(modal.getByTestId('espera-confirmar')).toHaveText(/Retomar el \d, de las \d{2}:\d{2}/)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   await expect(total).toHaveText('$1.500')

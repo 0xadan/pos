@@ -8,7 +8,7 @@
   import { onMount, untrack } from 'svelte'
   import { abrirEdicion, agregarLineaBoleta, tildar, type ProductoBoleta } from '../../lib/boleta'
   import type { ClienteBoleta, EstadoBoletas, LecturaAnotada } from '../../lib/boletaApi'
-  import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, validarFotoLocal } from '../../lib/boletaVista'
+  import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, motivoNoLeer, validarFotoLocal } from '../../lib/boletaVista'
   import type { CamposLinea } from '../../lib/compra'
   import type { ClienteCompras } from '../../lib/comprasApi'
   import { crearClienteCostoImpuestos } from '../../lib/costoImpuestos'
@@ -488,6 +488,9 @@
             onchange={(v) => (b.proveedorId = v === '' ? null : Number(v))}
           />
           <span class="flex-1"></span>
+          {#if !bloqueado && motivoNoLeer(b.proveedorId) !== null}
+            <span class="self-center text-detalle font-semibold text-atencion" data-testid="leer-boleta-motivo">{motivoNoLeer(b.proveedorId)}</span>
+          {/if}
           <Boton data-testid="boleta-subir-foto" onclick={() => entrada?.click()}>Cambiar la foto</Boton>
           <Boton data-testid="boleta-webcam" onclick={() => (webcamAbierta = true)}>Sacar con la cámara</Boton>
           <Boton variante="principal" data-testid="leer-boleta" disabled={!puedeLeer} onclick={() => void leer()}>Leer la boleta</Boton>

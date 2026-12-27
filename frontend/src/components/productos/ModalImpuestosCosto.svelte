@@ -11,6 +11,7 @@
   import { IVA_PB_DEFECTO, OPCIONES_IVA, etiquetaIva, otrosPbDeTexto, type ClienteCostoImpuestos, type ResultadoCosto } from '../../lib/costoImpuestos'
   import { formatearPantalla } from '../../lib/dinero'
   import { centavosDeCampo, entradaCanonica, importeVisible, pbAEntrada } from '../../lib/formProducto'
+  import { esDeRafaga } from '../../teclado/lectorDom'
 
   interface Props {
     nombre: string
@@ -60,9 +61,20 @@
   })
 
   const usable = $derived(centavos !== null && (modo === 'FINAL' || resultado !== null))
+
+  function usar(): void {
+    if (usable) onUsar(entradaCanonica(texto) ?? texto, modo === 'SUMAR' ? iva : 0, modo === 'SUMAR' ? (otrosNumero ?? 0) : 0)
+  }
+
+  /** Enter confirma, como en las demás ventanas (U-070). */
+  function alTeclear(ev: KeyboardEvent): void {
+    if (ev.key !== 'Enter' || !(ev.target instanceof HTMLInputElement) || ev.repeat || ev.defaultPrevented || esDeRafaga(ev)) return
+    ev.preventDefault()
+    usar()
+  }
 </script>
 
-<Ventana titulo="Impuestos del costo" tituloSufijo={nombre} {onCerrar} tamano="max-w-120" testid="modal-impuestos">
+<Ventana titulo="Impuestos del costo" tituloSufijo={nombre} {onCerrar} tamano="max-w-120" testid="modal-impuestos" onkeydown={alTeclear}>
   <Campo rotulo="Costo que te pasó el proveedor" unidad="$" inputmode="decimal" data-testid="impuestos-costo" data-foco-inicial bind:value={texto} />
   <Circulos
     rotulo="Cómo te pasó el precio"
@@ -95,6 +107,6 @@
   {/if}
   {#snippet pie()}
     <Boton onclick={onCerrar}>Volver</Boton>
-    <Boton variante="principal" icono="listo" disabled={!usable} data-testid="impuestos-usar" onclick={() => onUsar(entradaCanonica(texto) ?? texto, modo === 'SUMAR' ? iva : 0, modo === 'SUMAR' ? (otrosNumero ?? 0) : 0)}>Usar este costo</Boton>
+    <Boton variante="principal" icono="listo" disabled={!usable} data-testid="impuestos-usar" onclick={usar}>Usar este costo</Boton>
   {/snippet}
 </Ventana>

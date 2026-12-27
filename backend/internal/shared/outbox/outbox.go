@@ -225,9 +225,10 @@ func (o *Outbox) Publicar(ctx context.Context, tx db.Ejecutor, tipo string, payl
 // PublicarSiNoHayPendiente agrupa: si ya hay un evento PENDIENTE de ese tipo
 // devuelve su id y nuevo=false; si no, lo publica. Un EN_PROCESO no agrupa
 // (podría haber leído datos viejos). Corre en la transacción de quien llama.
+// «estado <> 'PROCESADO'» repite la condición del índice outbox_abiertos: sin ella recorría todo el outbox (B-018).
 func (o *Outbox) PublicarSiNoHayPendiente(ctx context.Context, tx db.Ejecutor, tipo string, payload any) (int64, bool, error) {
 	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE evento = ? AND estado = 'PENDIENTE' ORDER BY id LIMIT 1`, tipo).Scan(&id)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE evento = ? AND estado <> 'PROCESADO' AND estado = 'PENDIENTE' ORDER BY id LIMIT 1`, tipo).Scan(&id)
 	if err == nil {
 		return id, false, nil
 	}

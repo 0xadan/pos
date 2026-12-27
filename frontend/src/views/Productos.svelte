@@ -21,6 +21,7 @@
   import FormProducto, { type GuardadoParcial } from '../components/productos/FormProducto.svelte'
   import HistorialPrecio from '../components/productos/HistorialPrecio.svelte'
   import ListaGruposPrecio from '../components/productos/ListaGruposPrecio.svelte'
+  import FotosInternet from '../components/productos/FotosInternet.svelte'
   import ListaProductos from '../components/productos/ListaProductos.svelte'
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
   import Sinonimos from '../components/sinonimos/Sinonimos.svelte'
@@ -48,14 +49,14 @@
   const gruposApi = crearClienteGruposPrecio(api)
   const audio = crearAudioWeb()
 
-  type Vista = 'lista' | 'nuevo' | 'ficha' | 'historial' | 'movimientos' | 'genericos' | 'aumento' | 'categorias' | 'sinonimos' | 'balanza' | 'grupos' | 'grupo'
+  type Vista = 'lista' | 'nuevo' | 'ficha' | 'historial' | 'movimientos' | 'genericos' | 'aumento' | 'categorias' | 'sinonimos' | 'balanza' | 'grupos' | 'grupo' | 'fotos'
 
   const parte = $derived(ruta.partes[0])
   /** RN-21: alta y Aumento masivo son del Dueño; sin cargar (rol null) se trata como Cajero. */
   const soloLectura = $derived(operador.estado.rol !== 'DUENO')
   /** Ya cargó y no es el Dueño: las rutas #/productos/nuevo y /aumento vuelven a la lista. */
   const sinAlta = $derived(
-    (soloLectura && operador.estado.carga !== 'cargando' && (parte === 'nuevo' || parte === 'aumento' || parte === 'sinonimos' || parte === 'grupos' || parte === 'juntar' || (parte === 'genericos' && ruta.partes[1] === 'nuevo'))),
+    (soloLectura && operador.estado.carga !== 'cargando' && (parte === 'nuevo' || parte === 'fotos' || parte === 'aumento' || parte === 'sinonimos' || parte === 'grupos' || parte === 'juntar' || (parte === 'genericos' && ruta.partes[1] === 'nuevo'))),
   )
   const vista = $derived<Vista>(
     parte === undefined || sinAlta
@@ -68,7 +69,7 @@
             ? /^[1-9][0-9]*$/.test(ruta.partes[1] ?? '')
               ? 'grupo'
               : 'grupos'
-            : parte === 'nuevo' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos' || parte === 'balanza'
+            : parte === 'nuevo' || parte === 'fotos' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos' || parte === 'balanza'
               ? parte
               : /^[1-9][0-9]*$/.test(parte)
                 ? (ruta.partes[1] === 'historial' || ruta.partes[1] === 'movimientos') && !soloLectura
@@ -290,6 +291,7 @@
   function alCrear(p: Producto): void {
     if (parcial !== null) parcialDe = p.id
     recienCreado = p.id
+    void listaProd?.mostrarNuevo(p)
     irA(hrefGestion('productos', p.id))
   }
 
@@ -339,6 +341,7 @@
     {:else if pestana === 'genericos'}
       <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'genericos', 'nuevo')} data-testid="nuevo-generico">Genérico nuevo</Boton>
     {:else if pestana === 'productos'}
+      {#if vista !== 'fotos'}<Boton tamano="encabezado" icono="imagen" href={hrefGestion('productos', 'fotos')} data-testid="ir-fotos" title="Buscar fotos"><span class="max-[1439px]:sr-only">Buscar fotos</span></Boton>{/if}
       <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>Producto nuevo</Boton>
     {/if}
   {/snippet}
@@ -441,6 +444,8 @@
     </div>
       </ListaProductos>
   </div>
+{:else if vista === 'fotos'}
+  <FotosInternet />
 {:else if vista === 'historial'}
   <HistorialPrecio completo productoId={Number(parte)} {productosApi} nombre={nombreHistorial} soloPrecio={soloLectura} />
 {:else if vista === 'movimientos'}

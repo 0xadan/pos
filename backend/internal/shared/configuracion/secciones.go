@@ -124,8 +124,8 @@ func validarFlags(anterior, nuevo []byte) ([]byte, error) {
 	return flags.Serializar(n)
 }
 
-// SeccionAtajos es atajos.json; se aplica al reiniciar (RF-27, CP-46).
-func SeccionAtajos() Seccion {
+// SeccionAtajos es atajos.json (RF-27, CP-46). aplicar recibe el mapa guardado: rige al instante (propuesta 0149).
+func SeccionAtajos(aplicar func(atajos.Mapa)) Seccion {
 	teclas := map[string]string{}
 	for _, a := range atajos.PorDefecto().Atajos() {
 		teclas[a.Accion] = a.Tecla
@@ -143,6 +143,14 @@ func SeccionAtajos() Seccion {
 				return nil, err
 			}
 			return atajos.Serializar(t)
+		},
+		Aplicar: func(b []byte) error {
+			m, err := atajos.MapaDe(b)
+			if err != nil {
+				return err
+			}
+			aplicar(m)
+			return nil
 		},
 	}
 }

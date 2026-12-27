@@ -270,10 +270,10 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await expect.poll(() => sim.reintentos).toEqual([12])
     await expect(insignia(212)).toHaveText('Esperando para subir')
 
-    // SIN_FRASE: no se guardó porque falta la contraseña.
+    // SIN_FRASE: el motivo (falta la contraseña) se dice una sola vez, arriba (propuesta 0160).
     sim.lista = [fila(209, F210, 0, null, 'SIN_FRASE')]
     await reentrar(page)
-    await expect(insignia(209)).toHaveText('No se guardó: falta la contraseña')
+    await expect(insignia(209)).toHaveText('No se armó')
     await expect(page.getByTestId('backup-fila-209')).toContainText('Cierre del turno 209')
 
     // Lista vacía.

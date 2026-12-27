@@ -87,7 +87,7 @@
       Las letras solas funcionan en Modo Escaneo; mientras buscás o hay una ventana abierta, escriben. Las apagadas son funciones que hoy no están prendidas.
     </p>
     <p class="m-0 text-detalle text-tinta-suave">
-      Devolver una venta, seña o envase y la nota del ticket no tienen tecla propia: están en el botón Más. Las teclas se cambian en Configuración, y esta lista se arma sola con lo que esté guardado ahí.
+      Seña o envase y la nota del ticket no tienen tecla propia: están en el botón Más. Las teclas se cambian en Configuración, y esta lista se arma sola con lo que esté guardado ahí.
     </p>
     {#if sinUso.length > 0}
       <!-- El lienzo no la dibuja: queda para lectores de pantalla. -->
@@ -100,6 +100,8 @@
     {/if}
   </div>
   {#snippet pie()}
+    <!-- En el pie para que la ayuda siga entrando sin desplazar a 1366 × 768 (auditoría U-074). -->
+    <p class="m-0 mr-auto min-w-0 self-center text-control font-semibold">Mantené Alt y las teclas se ven sobre cada botón.</p>
     <Boton variante="principal" tamano="codigo" onclick={cerrar}>Cerrar</Boton>
   {/snippet}
 </Ventana>

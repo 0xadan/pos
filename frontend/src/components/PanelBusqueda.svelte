@@ -4,20 +4,17 @@
   // (stores/busqueda.svelte.ts); ↑/↓ y Enter los resuelve la caja con
   // teclado/caja.ts; un clic o toque en una fila la agrega. Esc o Alt+V
   // vuelven a Escaneo. Una lectura del lector va al ticket y la búsqueda sigue
-  // abierta. T-PC1-11 / T-PC1-13. En cada renglón, «Se acabó» lo anota para
-  // el pedido sin tocar el ticket (RF-18, T-NUE-136).
+  // abierta. T-PC1-11 / T-PC1-13.
   import { onMount } from 'svelte'
   import { textoPack, type FilaBusqueda } from '../lib/busqueda'
   import { formatearPantalla } from '../lib/dinero'
-  import { enOferta } from '../lib/precioOferta'
+  import { enOferta, textoPorCantidad } from '../lib/precioOferta'
   import { formatearStock } from '../lib/stock'
   import type { EstadoBusquedaDatos } from '../stores/busqueda.svelte'
-  import { faltantes } from '../stores/faltantes.svelte'
   import Boton from './base/Boton.svelte'
   import EtiquetaRubro from './base/EtiquetaRubro.svelte'
   import Icono from './base/Icono.svelte'
   import Tecla from './base/Tecla.svelte'
-  import SeAcabo from './SeAcabo.svelte'
 
   let {
     estado,
@@ -68,7 +65,6 @@
 
   onMount(() => {
     campo?.focus()
-    void faltantes.cargar()
   })
 
   // La fila resaltada siempre a la vista.
@@ -102,8 +98,6 @@
     if (f.stockMilesimas === 0) return 'Sin stock'
     return `${formatearStock(f.stockMilesimas, f.tipo === 'PESABLE').replace(/ unidad(es)?$/, '')} en stock`
   }
-  /** Solo mientras el producto que no se pudo anotar o quitar siga entre los resultados. */
-  const errorSeAcabo = $derived(estado.resultados.map((f) => faltantes.errorDe(f.productoId)).find((e) => e !== null) ?? null)
   const hayPanel = $derived(estado.error !== null || sinResultados || estado.resultados.length > 0)
 
   /** El clic no se lleva el foco de Buscar. */
@@ -131,7 +125,7 @@
         type="text"
         autocomplete="off"
         spellcheck="false"
-        placeholder={estado.tipo === 'referencia' ? 'Código de referencia' : 'Nombre, marca o código'}
+        placeholder={estado.tipo === 'referencia' ? 'Código de referencia' : estado.tipo === 'nombre' ? 'Buscá por nombre' : 'Nombre, marca o código'}
         role="combobox"
         aria-expanded={estado.resultados.length > 0}
         aria-controls="lista-busqueda"
@@ -156,7 +150,6 @@
         <span class="min-w-0 flex-1">Producto</span>
         <span class="w-21 shrink-0">Stock</span>
         <span class="w-21 shrink-0 text-right">Precio</span>
-        <span class="w-47 shrink-0"></span>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto">
         {#if estado.error}
@@ -170,6 +163,7 @@
             {#each estado.resultados as f, i (`${f.productoId}-${f.codigo ?? ''}`)}
               {@const elegida = i === estado.seleccion}
               {@const oferta = enOferta(f)}
+              {@const lleva = textoPorCantidad(f)}
               {@const texto = precio(oferta ?? f)}
               <li
                 id="resultado-busqueda-{i}"
@@ -189,6 +183,7 @@
                   {f.nombre}
                   {#if f.marca}<span class="text-detalle font-normal text-tinta-suave">· {f.marca}</span>{/if}
                 </span>
+                {#if lleva !== null}<b class="shrink-0 text-detalle text-azul tabular-nums" data-testid="resultado-por-cantidad">{lleva}</b>{/if}
                 {#if oferta !== null}<span class="shrink-0 text-detalle text-tinta-suave tabular-nums" data-testid="resultado-oferta"><b class="text-azul">Oferta</b> <s>{precio(f)}</s></span>{/if}
                 <span class="min-w-21 shrink-0 text-detalle whitespace-nowrap tabular-nums {stockDe(f) === 'Sin stock' ? 'text-atencion' : 'text-tinta-suave'}">
                   {#if elegida && verStock && f.controlaStockEfectivo && f.stockMilesimas !== null}
@@ -198,9 +193,6 @@
                   {/if}
                 </span>
                 <span class="min-w-21 shrink-0 text-right font-bold tabular-nums {texto.startsWith('Sin precio') ? 'text-atencion' : ''}">{texto}</span>
-                <span class="flex w-47 shrink-0 justify-end">
-                  {#if f.tipo !== 'PRECIO_LIBRE'}<SeAcabo productoId={f.productoId} nombre={f.nombre} anotado={faltantes.de(f.productoId)} />{/if}
-                </span>
               </li>
             {/each}
           </ul>
@@ -210,9 +202,6 @@
           <p class="m-0 px-4 py-2.5 text-detalle text-tinta-suave">Hay más resultados: escribí más para afinar.</p>
         {/if}
       </div>
-      {#if errorSeAcabo}
-        <p class="m-0 flex shrink-0 items-center gap-1.5 bg-error-fondo px-4 py-2 text-texto font-medium text-error" role="alert" data-testid="se-acabo-error"><Icono nombre="atencion" tamano={14} />{errorSeAcabo}</p>
-      {/if}
       <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-linea px-4 py-1.5 text-detalle text-tinta-suave">
         <span class="con-teclas flex items-center gap-1"><Tecla tecla="↑" /><Tecla tecla="↓" /> elegir</span>
         {#if soloLectura}

@@ -36,7 +36,7 @@ Un pago por transferencia confirmado a mano (venta o cobro de cuenta) puede coin
 - El evento de facturación factura los demás pagos y sigue `PENDIENTE`, mirando cada minuto. No es un estado nuevo del comprobante: todavía no existe ninguno.
 - Se resuelve al vincular un cobro (`pago.id_externo`), que no emite otra factura si ya la tenía, o con «Ninguna de estas» (`ninguna_en`), que factura el pago aparte y no deja que el emparejamiento automático lo vuelva a unir a un cobro ya facturado. Si otro pago se lleva el último candidato facturado, el pago se suelta solo. Un cobro con «Facturar» ya pedido cuenta como facturado, y los pagos que esperan compiten por los cobros con los nuevos.
 - Elegir un cobro cuya factura se descartó o se anuló deja esa venta sin factura (ADR 0045 y 0047): la pantalla lo dice en cada opción.
-- `GET /api/transferencias-a-elegir` y `POST /api/transferencias-a-elegir/{pago}` con `{"cobro_id": n}` o `{"ninguna": true}`. Sin PIN, como facturar un cobro a mano; se audita `TRANSFERENCIA_ELEGIDA`.
+- `GET /api/transferencias-a-elegir` y `POST /api/transferencias-a-elegir/{pago}` con `{"cobro_id": n}` o `{"ninguna": true}`. Sin PIN, como facturar un cobro a mano; se audita `TRANSFERENCIA_ELEGIDA`. **Cambió el 2026-12-27: ver la enmienda al final.**
 - Mientras espera, Facturas pendientes avisa (`ELEGIR_TRANSFERENCIA`, con alerta) y la devolución de esa venta da `409 elegir_transferencia`: si no, saldría sin Nota de Crédito.
 - El outbox no cuenta como intento una espera (`SeguirEn`), y por eso Facturas pendientes nunca mostraba «Falta el punto de venta». Ahora también lista los eventos que esperan.
 - **Límites:** al restaurar un backup con un pago esperando no se sabe si ya se facturó después; el comando avisa que hay que mirar ARCA antes de elegir (se suma a los límites del ADR 0083). Los candidatos se calculan con la ventana de RN-03 vigente: achicarla puede soltar un pago que esperaba.
@@ -51,3 +51,14 @@ Un pago por transferencia confirmado a mano (venta o cobro de cuenta) puede coin
 - Al apagar se espera la renovación del permiso de ARCA en marcha (como mucho 35 s) antes de cerrar la base.
 - Al reconectar Drive después de desconectarlo, o cuando Google pidió autorizar de nuevo, se olvidan los identificadores de las subidas pendientes: puede ser otra cuenta de Google (completa el ADR 0051). La carpeta se conserva; si no se puede usar, se crea otra.
 - `internal/modulos_test.go` controla también los límites de `fiscal`, `ofertas`, `hardware` y `backups`.
+
+## Enmienda del 2026-12-27: elegir a qué cobro corresponde un pago es solo del Dueño
+Decisión del Dueño (auditoría 2026-12-26, B-024 y F-018). Cambia el punto 5: la elección decide si un pago anotado a mano se factura o no, y la podía hacer un Cajero sin PIN.
+
+- `POST /api/transferencias-a-elegir/{pago}` queda vedada al Cajero: 403 `sin_permiso` antes de leer el cuerpo. `GET /api/transferencias-a-elegir` sigue abierta: el Cajero ve qué espera.
+- Pide el PIN del Dueño en el mismo pedido (`"pin"`), igual que «Facturar» a mano un cobro (ADR 0111). Con el Dueño verificado va vacío (ADR 0133). Sin PIN, `pin_requerido`; con uno malo no se vincula ni se audita nada.
+- `TRANSFERENCIA_ELEGIDA` guarda quién lo autorizó (`autorizado_por`).
+- En la pantalla, al Dueño sin verificar le aparece el campo del PIN en la misma tarjeta al marcar una opción. Operando un Cajero las opciones quedan apagadas, no hay «Confirmar» y se lee «Elegir cuál es lo hace el Dueño.».
+- No hay migración ni estado nuevo. La venta sigue sin poder devolverse mientras espera, como antes.
+- **Límite (N-37, sin decidir):** marcar «No es venta» un cobro recibido sigue sin PIN y, si ese cobro hacía esperar a un pago, lo suelta como «Ninguna de estas». No duplica facturas.
+- Texto del documento maestro: propuesta 0158 (fila nueva en RN-21).

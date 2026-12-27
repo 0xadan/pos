@@ -151,7 +151,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   }
 
   function alAbrirCajon(): void {
-    avisoCaja = 'Cajón abierto.'
+    avisarBien({ titulo: 'Cajón abierto.', texto: '', hecho: true })
     deps.enfocarCampo()
   }
 

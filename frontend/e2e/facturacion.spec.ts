@@ -134,6 +134,71 @@ test('facturación: C y el botón alternan la marca y el cobro mixto con C factu
   expect(efectivo).toMatchObject({ cuit: CUIT, monto_centavos: 700_000, doc_tipo: 99, doc_nro: '0', condicion_iva_receptor: 5 })
 })
 
+// Auditoría 2026-12-26, F-003 (decisión D9): dentro del cobro, «Pedir factura» muestra la tecla C y la
+// tecla la marca. Antes no hacía nada: el cajero cobraba creyendo que la había marcado y la venta salía sin factura.
+test('facturación: dentro del cobro en efectivo la tecla C marca «Pedir factura» y sale la factura', async ({ page }) => {
+  await prepararFiscal(page)
+  await ticketDe(page, 900_000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$9.000')
+  const antes = comprobantes().length
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
+  await expect(modal).toBeVisible()
+  await elegirMedio(page, 'EFECTIVO')
+  const casilla = modal.getByRole('checkbox', { name: 'Pedir factura' })
+  await expect(casilla).not.toBeChecked()
+  await expect(modal.getByTestId('cobro-factura')).toHaveAttribute('data-factura', 'no')
+
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press('c')
+  await expect(casilla).toBeChecked()
+  await expect(modal.getByTestId('cobro-factura')).not.toHaveAttribute('data-factura', 'no')
+  // Otra vez la saca, y otra la vuelve a poner. A ritmo de mano: dos teclas pegadas son una ráfaga del lector (RN-15).
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press('c')
+  await expect(casilla).not.toBeChecked()
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press('c')
+  await expect(casilla).toBeChecked()
+
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press('j')
+  await page.getByTestId('boton-confirmar-cobro').click()
+  await expect(modal).toHaveCount(0)
+  await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
+  expect(comprobantes().slice(antes)[0]).toMatchObject({ cuit: CUIT, monto_centavos: 900_000, pago_id: null })
+})
+
+// RN-04 (propuesta 0156): en Fiado la factura se pide desde el cobro, con la misma casilla y la tecla C.
+test('facturación: en Fiado la tecla C marca «Pedir factura», se anota en la cuenta y sale la factura', async ({ page }) => {
+  await prepararFiscal(page)
+  await ticketDe(page, 900_000)
+  const alta = await page.request.post('/api/clientes', con({ nombre: `Fiado con factura ${Date.now()}`, limite_centavos: 2_000_000_000 }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  const id = ((await alta.json()) as { cliente: { id: number } }).cliente.id
+  expect((await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: id }))).status()).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('ticket-total')).toHaveText('$9.000')
+  const antes = comprobantes().length
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
+  await expect(modal).toBeVisible()
+  await elegirMedio(page, 'FIADO')
+  const casilla = modal.getByRole('checkbox', { name: 'Pedir factura' })
+  await expect(casilla).not.toBeChecked()
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press('c')
+  await expect(casilla).toBeChecked()
+  await expect(modal.getByTestId('cobro-factura')).toHaveText(/^\s*Factura C por \$9\.000\.\s*$/)
+
+  await page.getByTestId('boton-confirmar-cobro').click()
+  await expect(modal).toHaveCount(0)
+  await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
+  expect(comprobantes().slice(antes)[0]).toMatchObject({ cuit: CUIT, monto_centavos: 900_000, pago_id: null })
+})
+
 // RF-10 RN-01 CP-07: sin C, el mismo cobro mixto factura solo la transferencia ($13.000) y el efectivo queda en ticket no fiscal.
 test('facturación: sin C el efectivo no se factura (solo la transferencia)', async ({ page }) => {
   const cuenta = await prepararFiscal(page)

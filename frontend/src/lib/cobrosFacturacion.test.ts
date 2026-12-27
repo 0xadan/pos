@@ -18,6 +18,7 @@ import {
   avisoFacturarSolos,
   comprobanteCobroDeJSON,
   crearClienteCobrosFacturacion,
+  datosFacturacion,
   estadoFacturacionCuenta,
   etiquetaFiscalCobro,
   llavesAlFacturar,
@@ -339,6 +340,14 @@ describe('dudasDe y los motivos nuevos', () => {
     expect(avisos[2]?.titulo).toBe('A esa hora está la venta 7, por otro monto.')
   })
 
+  // Auditoría 2026-12-26, B-007: «Facturar» a mano pregunta antes a Mercado Pago; si no contesta, avisa.
+  it('avisa cuando no se pudo preguntar a Mercado Pago por la devolución', () => {
+    const e = new ErrorApi('pago_anotado', 'x', 409, { motivos: [{ motivo: 'sin_comprobar', mensaje: 'm' }] })
+    expect(dudasDe(e).map((d) => avisoDeDuda(d, new Date('2026-12-22T18:00:00.000Z')))).toEqual([
+      { titulo: 'No se pudo preguntar a Mercado Pago si este cobro se devolvió.', texto: 'Revisalo en la app antes de facturarlo.' },
+    ])
+  })
+
   it('textos de «no figura» y «restaurado» en la lista', () => {
     expect(etiquetaMotivoARevisar('no_figura')).toBe('Mercado Pago no lo muestra: revisalo en la app')
     expect(etiquetaMotivoARevisar('restaurado')).toBe('Puede haberse facturado antes de recuperar la copia')
@@ -370,5 +379,34 @@ describe('«Ver los cobros» y «Facturarlos solos» van atadas (RF-80, RF-81, R
   it('avisa si la cuenta ya venía facturando sin ver los cobros', () => {
     const suelta = { verCobros: false, facturar: true }
     expect(avisoFacturarSolos(suelta, suelta)?.titulo).toBe('Esta cuenta no factura los cobros nuevos.')
+  })
+})
+
+// RF-81 RN-23.2 (auditoría 2026-12-26, U-081): lo que manda «Guardar» de la ficha. El rubro va también con la
+// facturación automática apagada: sin él no se puede facturar a mano.
+describe('datosFacturacion: lo que se manda al guardar la ficha', () => {
+  it.each<[string, boolean, string, unknown]>([
+    ['apagada y con rubro', false, '7', { activo: false, rubro_id: 7, pin: '1234' }],
+    ['apagada y sin rubro', false, '', { activo: false, rubro_id: null, pin: '1234' }],
+    ['prendida y con rubro', true, '7', { activo: true, rubro_id: 7, pin: '1234' }],
+  ])('%s', async (_n, facturar, rubro, cuerpo) => {
+    const fetch = vi.fn(async (_url: string, _i: RequestInit) => new Response(null, { status: 204 }))
+    const cliente = crearClienteCobrosFacturacion(crearApi({ fetch: fetch as unknown as typeof globalThis.fetch }))
+    await cliente.configurarFacturacion(3, { ...datosFacturacion(facturar, rubro), pin: '1234' })
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cuentas-cobro/3/facturacion')
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1].body))).toEqual(cuerpo)
+  })
+})
+
+// Revisión de dinero de la Tanda 8 (U-081): con el rubro siempre a la vista se podía dejar en «Elegí…» y guardar. El
+// backend conserva el rubro anterior, pero la ficha decía «Guardado.» y quedaba vacía.
+describe('errorRubroFactura', () => {
+  it('no deja prender la facturación sin rubro ni vaciar un rubro ya guardado', async () => {
+    const { errorRubroFactura } = await import('./cobrosFacturacion')
+    expect(errorRubroFactura(true, '', '')).toBe('Elegí el rubro de facturación antes de activar.')
+    expect(errorRubroFactura(false, '', '7')).toBe('El rubro de la factura no se puede dejar vacío: elegí uno.')
+    expect(errorRubroFactura(false, '', '')).toBeNull()
+    expect(errorRubroFactura(false, '7', '')).toBeNull()
+    expect(errorRubroFactura(true, '8', '7')).toBeNull()
   })
 })

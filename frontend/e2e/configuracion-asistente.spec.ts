@@ -7,7 +7,7 @@
 //     features.json; el guardado de verdad lo prueba Go (shared/flags).
 //   - las llaves de «Lector y búsqueda» y «Cobro con Mercado Pago» quedan debajo del título de su sección.
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, irAConfiguracion, ventanaPin } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, duenoSinVerificar, irAConfiguracion, ventanaPin } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ viewport: { width: 1366, height: 768 }, actionTimeout: 15_000 })
@@ -36,6 +36,7 @@ async function cargar(page: Page, boton: 'Cargar la clave' | 'Cambiar la clave',
   const campo = tarjeta(page).getByLabel('Clave de la IA (no se muestra)')
   await expect(campo).toHaveAttribute('type', 'password')
   await campo.fill(clave)
+  await duenoSinVerificar(page) // ADR 0133: para que cada carga vuelva a pedir el PIN.
   await tarjeta(page).getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await pinConMouse(page)
   await expect(ventanaPin(page)).toBeHidden()
@@ -86,7 +87,9 @@ test('clave de la IA: @PC-5 RF-82 RN-21 RNF-04 se carga, se cambia y se borra co
   expect(almacenado).not.toMatch(/dis16/)
 
   // Borrado.
+  await duenoSinVerificar(page)
   await tarjeta(page).getByRole('button', { name: 'Borrar la clave', exact: true }).click()
+  await page.getByTestId('confirmar-accion-aceptar').click() // La pantalla creía verificado: primero pregunta.
   await pinConMouse(page)
   await expect(tarjeta(page).getByText('Clave borrada.')).toBeVisible()
   await expect(tarjeta(page).getByTestId('ia-clave-estado')).toContainText('Falta cargar la clave.')
@@ -96,20 +99,19 @@ test('clave de la IA: @PC-5 RF-82 RN-21 RNF-04 se carga, se cambia y se borra co
   expect((await r.json()).clave).toBe('falta')
 })
 
-test('asistente: @PC-5 RF-82 RN-21 la llave «Asistente de consultas» se prende con PIN y avisa el reinicio', async ({ page }) => {
+test('asistente: @PC-5 RF-82 RN-21 la llave «Asistente de consultas» se prende con PIN, sin reiniciar', async ({ page }) => {
   let guardado: Record<string, unknown> | null = null
   await page.route('**/api/configuracion', async (route: Route) => {
     if (route.request().method() !== 'GET') return route.fallback()
     const real = await route.fetch()
     const json = await real.json()
     json.flags.valores.asistente_enabled = guardado === null ? false : guardado.asistente_enabled
-    json.flags.pendiente_reinicio = guardado !== null
     return route.fulfill({ response: real, json })
   })
   await page.route('**/api/configuracion/flags', async (route: Route) => {
     const cuerpo = route.request().postDataJSON() as { valores: Record<string, unknown> }
     guardado = cuerpo.valores
-    return route.fulfill({ status: 200, json: { huella: 'e2e-dis16', sin_cambios: false, pendiente_reinicio: true } })
+    return route.fulfill({ status: 200, json: { huella: 'e2e-dis16', sin_cambios: false, pendiente_reinicio: false } })
   })
   await abrirSeccion(page)
   const llave = seccion(page).getByTestId('flag-asistente_enabled').getByRole('switch')
@@ -119,7 +121,7 @@ test('asistente: @PC-5 RF-82 RN-21 la llave «Asistente de consultas» se prende
   await seccion(page).getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await pinConMouse(page)
   await expect(seccion(page).getByText('Guardado.')).toBeVisible()
-  await expect(seccion(page).getByText('Se aplica al reiniciar el programa.')).toBeVisible()
+  await expect(seccion(page).getByText(/reiniciar el programa/i)).toHaveCount(0)
   expect(guardado).toMatchObject({ asistente_enabled: true, ia_module_enabled: true })
   await expect(llave).toBeChecked()
 })

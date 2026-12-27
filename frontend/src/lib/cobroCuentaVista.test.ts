@@ -1,7 +1,7 @@
 // T-DIS-05, tanda 6: cobro de cuenta (Alt+W) como el lienzo. RF-21, RNF-12 (centavos enteros), ADR 0028.
 // Entrada en pesos con formato mientras se escribe, teclado numérico, línea de saldo, iniciales y buscador.
 import { describe, expect, it } from 'vitest'
-import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, inicialesCC, lineaSaldoCC, vueltoTextoCC } from './cobroCuentaVista'
+import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, inicialesCC, lineaSaldoCC, vueltoTextoCC, imprimirCC } from './cobroCuentaVista'
 // Pasada 4b: el cobro de cuenta usa la entrada y el teclado del cobro; los vectores de la tanda 6 siguen valiendo.
 import { entradaDesdeTexto as entradaCC, formatearEntrada as formatearEntradaCC } from './montoEntrada'
 import { TECLAS_NUMERICAS as TECLAS_CC, aplicarTeclaNumerica as aplicarTeclaCC } from './tecladoNumerico'
@@ -138,5 +138,22 @@ describe('vueltoTextoCC', () => {
   it('recibido mayor: la diferencia, con centavos', () => {
     expect(vueltoTextoCC(123_450, 200_000)).toBe('$765,50')
     expect(vueltoTextoCC(500_000, 1_000_000)).toBe('$5.000')
+  })
+})
+
+// RF-47 (propuesta 0161-13): el comprobante de la deuda sigue la misma configuración que el ticket.
+describe('imprimirCC', () => {
+  const f = (impresionModo: 'siempre' | 'nunca' | 'preguntar', impresionDefault: 'imprimir' | 'no_imprimir') => ({ impresionModo, impresionDefault })
+  it('preguntando, arranca como diga Configuración y vale lo que se toque', () => {
+    expect(imprimirCC(f('preguntar', 'no_imprimir'), null)).toBe(false)
+    expect(imprimirCC(f('preguntar', 'imprimir'), null)).toBe(true)
+    expect(imprimirCC(f('preguntar', 'no_imprimir'), true)).toBe(true)
+  })
+  it('con «siempre» o «nunca» no se elige', () => {
+    expect(imprimirCC(f('siempre', 'no_imprimir'), false)).toBe(true)
+    expect(imprimirCC(f('nunca', 'imprimir'), true)).toBe(false)
+  })
+  it('sin haber leído la configuración, no promete papel', () => {
+    expect(imprimirCC(null, null)).toBe(false)
   })
 })

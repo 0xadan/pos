@@ -228,7 +228,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     const original = (await flags()).busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }
     await irAConfiguracion(page, 'caja-y-teclas')
     const op = page.getByRole('region', { name: 'Lector y búsqueda', exact: true })
-    // T-DIS-19: un solo «Guardar · PIN» por sección, arriba a la derecha (región «Atajos»).
+    // T-DIS-19: un solo «Guardar · PIN» por sección (región «Atajos»).
     const guardarCaja = page.getByRole('region', { name: 'Atajos', exact: true }).getByRole('button', { name: 'Guardar · PIN' })
     const bloque = op.getByTestId('flag-busqueda_dias')
     const dias = bloque.getByLabel('Ordenar por lo más vendido en', { exact: true })
@@ -249,7 +249,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
       await confirmarPinGestion(page)
       const cuerpo = (await put).postDataJSON() as { valores: { busqueda: { tolerante: boolean; dias_mas_vendidos: number } } }
       expect(cuerpo.valores.busqueda).toEqual({ tolerante: true, dias_mas_vendidos: 31 })
-      await expect(op.getByText('Se aplica al reiniciar el programa.')).toBeVisible()
+      await expect(op.getByText(/reiniciar el programa/i)).toHaveCount(0) // rige al instante (propuesta 0149)
     } finally {
       // Se deja como estaba (tolerante, 30) para no ensuciar otras specs.
       await guardarFlagsMedios(page, { busqueda: original })

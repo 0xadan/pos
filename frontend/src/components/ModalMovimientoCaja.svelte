@@ -198,7 +198,7 @@
     opciones={motivosDe(tipo)}
     elegido={motivo}
     onElegir={(m) => void elegirMotivo(m)}
-    rotulo={retiro ? 'Motivo (opcional: no viene ninguno marcado)' : 'Motivo (obligatorio)'}
+    rotulo={retiro ? 'Motivo (opcional)' : 'Motivo (obligatorio)'}
     testid="movimiento-motivo"
     deshabilitado={enviando}
     class="shrink-0"

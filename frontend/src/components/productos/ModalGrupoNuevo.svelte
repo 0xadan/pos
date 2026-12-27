@@ -5,7 +5,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { formatearPantalla } from '../../lib/dinero'
   import { mensajeGrupo, type ClienteGruposPrecio } from '../../lib/gruposPrecioApi'
-  import { gananciaCentavos, margenImplicitoPb } from '../../lib/precioProducto'
+  import { gananciaCentavos, margenImplicitoPb, gananciaVisible } from '../../lib/precioProducto'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -204,7 +204,7 @@
     <dl class="m-0 shrink-0 overflow-hidden rounded-control border border-linea text-control">
       <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Precio del grupo</dt><dd class="m-0 font-bold">{importe(precio)}</dd></div>
       <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Costo del grupo · el más alto</dt><dd class="m-0 font-bold">{importe(costoMax)}</dd></div>
-      <div class="flex h-7.5 items-center justify-between px-3 font-bold"><dt>Ganás</dt><dd class="m-0 font-black">{ganancia === null ? '—' : `${formatearPantalla(ganancia)}${textoMargen}`}</dd></div>
+      <div class="flex h-7.5 items-center justify-between px-3 font-bold"><dt>{ganancia === null ? 'Ganás' : gananciaVisible(ganancia).verbo}</dt><dd class="m-0 font-black">{ganancia === null ? '—' : `${gananciaVisible(ganancia).importe}${textoMargen}`}</dd></div>
     </dl>
     {#if pierde && precio !== null && costoMax !== null}
       <Aviso tipo="atencion" titulo="Con {formatearPantalla(precio)} de precio perdés plata:" texto="el costo del grupo es {formatearPantalla(costoMax)}." testid="grupo-pierde" />

@@ -11,12 +11,12 @@
 <script lang="ts">
   // Ficha de una cuenta de cobro (RF-07, RF-53, RF-80, RN-21, RN-26; láminas H-Cuentas-de-cobro y H-Cuenta-para-revisar):
   // «Datos», «Mercado Pago», «Cobros recibidos y comisiones» y «Dar de baja la cuenta», todo a la vista. Lo cambiado se
-  // guarda junto, con un solo PIN, desde «Guardar» del encabezado (`guardar()`, lo llama CuentasCobro). Cada parte va en su
+  // guarda junto, desde el «Guardar» de la sección. Cada parte va en su
   // pedido de siempre: la que ya salió no se repite si el PIN se vuelve a pedir. La clave de Mercado Pago nunca se muestra.
-  // Fuera de la lámina quedan, plegados: «Alias y CVU», el rubro de la factura una vez elegido y, detrás del campo de la
-  // comisión de QR y transferencia, todas las comisiones (RN-26).
+  // Fuera de la lámina quedan, plegados: «Alias y CVU» y, detrás del campo de la comisión de QR y transferencia, todas las
+  // comisiones (RN-26). El rubro de la factura está siempre a la vista: hace falta también para facturar a mano.
   import { onMount, tick, untrack } from 'svelte'
-  import { avisoFacturarSolos, estadoFacturacionCuenta, llavesAlFacturar, llavesAlVer, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
+  import { avisoFacturarSolos, datosFacturacion, errorRubroFactura, estadoFacturacionCuenta, llavesAlFacturar, llavesAlVer, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
   import { parsearComision, textoPb } from '../../lib/comisiones'
   import type { ClienteComisiones, Comision } from '../../lib/comisionesApi'
@@ -31,8 +31,9 @@
   import Campo from '../base/Campo.svelte'
   import Casilla from '../base/Casilla.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
   import Panel from '../base/Panel.svelte'
-  import { confirmarQuitarMP, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type PedirPin } from './comun'
+  import { confirmarQuitarMP, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type PedirPin, leerRubros } from './comun'
   import ConexionMP from './ConexionMP.svelte'
 
   let {
@@ -111,6 +112,7 @@
   let listas = $state(false)
   let terminalesFallo = $state(false)
   let listaRubros = $state<Array<{ id: number; nombre: string }>>([])
+  let errorRubros = $state('')
   let vigentes = $state<Comision[]>([])
   let avisosMP = $state<string[]>([])
   let ocupado = $state(false)
@@ -119,7 +121,6 @@
   const nombreNegocio = $derived(cuits.find((c) => c.cuit === cuenta.cuit)?.razonSocial ?? '')
   const revisar = $derived(conectada && (cuenta.mpEstado === 'rechazada' || (prueba?.estado === 'fallo' && prueba.rechazada === true)))
   let verAlias = $state(false)
-  let verRubro = $state(false)
 
   const zona = 'America/Argentina/Buenos_Aires'
   const hhmm = (d: Date): string => d.toLocaleTimeString('es-AR', { timeZone: zona, hour: '2-digit', minute: '2-digit', hour12: false })
@@ -132,10 +133,21 @@
     return prueba?.estado === 'ok' ? `hoy ${prueba.hora}` : ''
   })
   const anduvo = $derived(cuenta.ultimaOkEn ? `${ddmm(new Date(cuenta.ultimaOkEn))} ${hhmm(new Date(cuenta.ultimaOkEn))}` : '—')
-  const rubroElegido = $derived(listaRubros.find((r) => String(r.id) === b.rubroId)?.nombre)
   const faltaCaja = $derived(conectada && b.qr && !b.caja)
   const porPrender = $derived(cuenta.activo && !revisar ? llavesPorPrender(llaves, cuenta) : null)
-  const cambio = $derived(JSON.stringify(b) !== JSON.stringify(base))
+  // El «Guardar» de la sección guarda por partes (propuesta 0149). «Datos» y «Mercado Pago» van juntos: el QR necesita su caja y el
+  // Point su terminal.
+  type PanelCuenta = 'datos' | 'mp' | 'cobros'
+  const CLAVES = {
+    datos: ['nombre', 'alias', 'cvu', 'transferencia', 'qr', 'point', 'manual'],
+    mp: ['caja', 'terminal'],
+    cobros: ['verCobros', 'sonidoCobros', 'facturar', 'rubroId', 'comision'],
+  } as const satisfies Record<PanelCuenta, readonly (keyof ReturnType<typeof datosDe>)[]>
+  const cambioEn = (p: PanelCuenta): boolean => CLAVES[p].some((k) => b[k] !== base[k])
+  const cambio = $derived(cambioEn('datos') || cambioEn('mp') || cambioEn('cobros'))
+  /** Lo que pasó al guardar se dice en su panel. */
+  let ultimo = $state<{ panel: PanelCuenta; estado: string; error: string } | null>(null)
+  const resultado = (p: PanelCuenta) => ({ estado: ultimo?.panel === p ? ultimo.estado : '', error: ultimo?.panel === p ? ultimo.error : '' })
   $effect(() => {
     cambios = cambio && !esCajero
   })
@@ -202,10 +214,10 @@
   onMount(() => {
     void cargarListas()
     if (cuenta.activo && cuenta.tieneToken && !esCajero) {
-      void rubros().then(
-        (r) => (listaRubros = r),
-        () => (listaRubros = []),
-      )
+      void leerRubros(rubros).then((r) => {
+        listaRubros = r.lista
+        errorRubros = r.error
+      })
     }
   })
 
@@ -241,26 +253,31 @@
     }
   }
 
-  /** «Guardar» del encabezado: un PIN para todo lo cambiado. */
-  export async function guardar(): Promise<void> {
-    if (ocupado || !cambio) return
+  /** Guarda una parte; lo cambiado en las demás queda como está. */
+  async function guardar(panel: PanelCuenta): Promise<void> {
+    if (ocupado || !cambioEn(panel)) return
     onResultado({})
-    if (b.facturar && !b.rubroId) return onResultado({ error: 'Elegí el rubro de facturación antes de activar.' })
-    if (b.point && !b.terminal) return onResultado({ error: conectada ? 'Elegí la terminal Point.' : 'Conectá Mercado Pago para cobrar con el Point.' })
+    ultimo = null
+    const falla = (error: string): void => void (ultimo = { panel, estado: '', error })
+    const claves: readonly (keyof typeof b)[] = panel === 'cobros' ? CLAVES.cobros : [...CLAVES.datos, ...CLAVES.mp]
     let comisionPb: number | null = null
-    if (b.comision.trim() !== base.comision) {
-      const c = parsearComision(b.comision)
-      if (c.tipo === 'error') return onResultado({ error: c.mensaje })
-      // Las comisiones solo se agregan (RN-26): una cargada no se borra, se pone en 0.
-      if (c.tipo === 'vacio') return onResultado({ error: 'Poné 0 si no cobra comisión.' })
-      comisionPb = c.pb
-    }
-    const distinto = (...claves: (keyof typeof b)[]): boolean => claves.some((k) => b[k] !== base[k])
+    if (panel === 'cobros') {
+      const malRubro = errorRubroFactura(b.facturar, b.rubroId, base.rubroId)
+      if (malRubro !== null) return falla(malRubro)
+      if (b.comision.trim() !== base.comision) {
+        const c = parsearComision(b.comision)
+        if (c.tipo === 'error') return falla(c.mensaje)
+        // Las comisiones solo se agregan (RN-26): una cargada no se borra, se pone en 0.
+        if (c.tipo === 'vacio') return falla('Poné 0 si no cobra comisión.')
+        comisionPb = c.pb
+      }
+    } else if (b.point && !b.terminal) return falla(conectada ? 'Elegí la terminal Point.' : 'Conectá Mercado Pago para cobrar con el Point.')
+    const distinto = (...cuales: (keyof typeof b)[]): boolean => cuales.some((k) => claves.includes(k) && b[k] !== base[k])
     const id = cuenta.id
     const pasos: Array<[boolean, (pin: string) => Promise<unknown>]> = [
       [distinto('nombre', 'alias', 'cvu', 'transferencia', 'qr', 'point', 'manual'), (pin) => admin.modificarCuenta(id, datosCuenta(), pin)],
       [distinto('verCobros', 'sonidoCobros'), (pin) => cobrosApi.configurarCuenta(id, { verCobros: b.verCobros, sonidoCobros: b.sonidoCobros, pin })],
-      [distinto('facturar', 'rubroId'), (pin) => facturacionApi.configurarFacturacion(id, { activo: b.facturar, rubroId: b.rubroId === '' ? null : Number(b.rubroId), pin })],
+      [distinto('facturar', 'rubroId'), (pin) => facturacionApi.configurarFacturacion(id, { ...datosFacturacion(b.facturar, b.rubroId), pin })],
       [distinto('caja'), (pin) => mp.elegirCaja(id, cajas.find((c) => c.externalId === b.caja)?.sucursalId ?? cuenta.mpStoreId ?? '', b.caja, pin)],
       // Vacía, el backend la limpia.
       [distinto('terminal'), (pin) => mp.guardarTerminalMP(id, b.terminal, pin)],
@@ -284,12 +301,12 @@
       if (!listo) return
       await recargar()
       await tick()
-      base = { ...b }
-      onResultado({ estado: 'Guardado.' })
+      base = { ...base, ...Object.fromEntries(claves.map((k) => [k, b[k]])) }
+      ultimo = { panel, estado: 'Guardado.', error: '' }
       void cargarComision()
     } catch (e) {
       if (hechos.length > 0) await recargar()
-      onResultado({ error: mensajeDe(e) })
+      falla(mensajeDe(e))
     } finally {
       ocupado = false
     }
@@ -394,6 +411,7 @@
         <Campo rotulo="CVU" bind:value={b.cvu} inputmode="numeric" disabled={esCajero} />
       </div>
     {/if}
+    {#if !esCajero}<GuardarPanel inactivo={!cambioEn('datos')} deshabilitado={ocupado} {...resultado('datos')} guardar={() => guardar('datos')} />{/if}
   </Panel>
 
   <Panel titulo="Mercado Pago" class="shrink-0" testid="cuenta-mp">
@@ -443,6 +461,7 @@
         {#if listas && terminalesFallo}
           <p class="m-0 text-detalle font-semibold text-error" data-testid="mp-terminales-error">No pudimos traer las terminales. Probá de nuevo en un rato.</p>
         {/if}
+        {#if !esCajero}<GuardarPanel inactivo={!cambioEn('mp')} deshabilitado={ocupado} {...resultado('mp')} guardar={() => guardar('mp')} />{/if}
       {/if}
       {#if porPrender}
         <Aviso
@@ -492,16 +511,12 @@
         {#if avisoFacturar}
           <Aviso tipo="atencion" titulo={avisoFacturar.titulo} texto={avisoFacturar.texto} testid="aviso-facturar-solos" />
         {/if}
-        {#if b.facturar && base.rubroId && !verRubro}
-          <Boton class="-mt-2 ml-11.5 self-start" variante="fantasma" tamano="renglon" data-testid="cuenta-cambiar-rubro" onclick={() => (verRubro = true)}>Rubro de la factura: {rubroElegido ?? '—'}</Boton>
-        {:else if b.facturar}
-          <ListaElegir rotulo="Rubro de la factura" bind:value={b.rubroId} class="max-w-80">
-            <option value="">Elegí…</option>
-            {#each listaRubros as r (r.id)}
-              <option value={String(r.id)}>{r.nombre}</option>
-            {/each}
-          </ListaElegir>
-        {/if}
+        <ListaElegir rotulo="Rubro de la factura" bind:value={b.rubroId} error={errorRubros || null} class="max-w-80">
+          <option value="">Elegí…</option>
+          {#each listaRubros as r (r.id)}
+            <option value={String(r.id)}>{r.nombre}</option>
+          {/each}
+        </ListaElegir>
         <AjusteLlave
           prendida={b.sonidoCobros}
           onCambiar={(v) => (b.sonidoCobros = v)}
@@ -524,6 +539,7 @@
           >
         </div>
       </div>
+      <GuardarPanel inactivo={!cambioEn('cobros')} deshabilitado={ocupado} {...resultado('cobros')} guardar={() => guardar('cobros')} />
     </Panel>
 
     <div class="flex shrink-0 items-center gap-2">

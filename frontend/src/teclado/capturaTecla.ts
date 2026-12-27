@@ -18,7 +18,7 @@ export type ResultadoCaptura =
 export const TECLAS_DE_PASO: ReadonlySet<string> = new Set(['Tab', 'Escape', 'Enter', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'])
 
 /** En Global y Búsqueda estas teclas escriben o mueven la selección (CP-46). */
-const DEL_TEXTO: ReadonlySet<string> = new Set(['Espacio', 'Supr', '↑', '↓'])
+const DEL_TEXTO: ReadonlySet<string> = new Set(['Espacio', 'Supr', '↑', '↓', '+', '-'])
 
 /** En el cobro las flechas ya recorren los medios: no sirven para elegir uno (D41). */
 const FLECHAS: ReadonlySet<string> = new Set(['↑', '↓'])

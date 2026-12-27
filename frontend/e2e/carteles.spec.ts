@@ -304,7 +304,7 @@ test('carteles: Esc vuelve de «Carteles» a «Etiquetas»', async ({ page }) =>
   }
 })
 
-test('carteles: la ficha tiene «Cartel» y, al guardar una oferta vigente, «Oferta guardada.» con «Imprimir cartel»', async ({ page }) => {
+test('carteles: la ficha tiene «Cartel» y, al guardar una oferta vigente, «✓ Guardado» con «Hacer el cartel»', async ({ page }) => {
   await abrirEmparejada(page)
   const o = await porCantidad(page, 'Ficha')
   try {
@@ -315,7 +315,7 @@ test('carteles: la ficha tiene «Cartel» y, al guardar una oferta vigente, «Of
     await expect(page.getByTestId('cartel-molde')).toBeVisible()
     await page.goto(`/#/ofertas/${o.id}`)
     await page.getByTestId('oferta-guardar').click()
-    await expect(page.getByTestId('oferta-ok')).toContainText('Oferta guardada.')
+    await expect(page.getByTestId('oferta-ok')).toContainText('Guardado')
     await captura('OfertaGuardada', page)
     await page.getByTestId('oferta-imprimir-cartel').click()
     await expect(page).toHaveURL(/#\/etiquetas\/carteles$/)

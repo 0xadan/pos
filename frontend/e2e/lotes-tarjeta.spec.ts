@@ -63,6 +63,8 @@ test('cuando llega la liquidación: un renglón con la suma, coincide y sale; co
     await aviso.getByRole('link', { name: 'Ir a Lotes' }).click()
     await expect(page.getByTestId('pestana-lotes-tarjeta')).toHaveAttribute('aria-current', 'page')
 
+    // U-149: al entrar, el cursor ya está en el total.
+    await expect(page.getByTestId('lote-total')).toBeFocused()
     const doce = fila(page, `12${SUF}`)
     await expect(doce).toHaveCount(1)
     await expect(doce).toContainText('$80.000')
@@ -99,7 +101,7 @@ test('cuando llega la liquidación: un renglón con la suma, coincide y sale; co
     await expect(ficha.getByTestId('lote-diferencia')).toHaveText('Faltan $5.000')
     await ficha.getByTestId('lote-guardar').click()
     await expect(page.getByTestId('lotes-aviso')).toContainText('Faltan $5.000: queda en la lista.')
-    await expect(trece).toContainText('-$5.000')
+    await expect(trece).toContainText('Faltan $5.000')
     await ficha.getByTestId('lote-cerrar-diferencia').click()
     await expect(ficha.getByText('Escribí por qué no coincide.')).toBeVisible()
     await expect(ficha.getByTestId('lote-nota')).toBeFocused()

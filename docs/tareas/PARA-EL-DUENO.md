@@ -7,7 +7,7 @@ La única lista, en este orden. No pases al paso siguiente si el anterior no sal
 
 **Ya está, no lo repitas:** la corrida en homologación de ARCA salió OK el 2026-12-12: 110 comprobantes con CAE, sin duplicados, y ARCA aceptó la firma (`docs/tareas/T-PC3-10/persona.md`, «Resultado»).
 
-- [ ] **1. La caja contra homologación.** Es lo único que quedó de esa prueba: paso 6 de `docs/tareas/T-PC3-10/persona.md`, con una base de prueba y nunca la del local.
+- [ ] **1. La caja contra homologación.** Es lo único que quedó de esa prueba: paso 6 de `docs/tareas/T-PC3-10/persona.md`, con una base de prueba y nunca la del local. En cada factura mirá que lleve el documento y la condición del cliente: si salió a Consumidor Final, no vale como probada.
   - Vender con pago digital a un cliente identificado y devolver esa venta. La factura y la Nota de Crédito tienen que quedar con CAE.
   - Con pago digital, una venta a un cliente con cada condición IVA que pide CUIT (1 Responsable Inscripto, 4 Exento y 6 Monotributo) y una con CUIL. Anotá si ARCA la acepta o qué código da.
   - Destrabar un número con conflicto: si no se da solo, anotalo como «no probado». No lo fuerces.

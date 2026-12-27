@@ -134,7 +134,7 @@ func (s *Servicio) GruposConCostoNuevo(ctx context.Context) ([]CostoNuevo, error
 			if !ok || g.PrecioVentaCentavos == nil || g.CostoCentavos == nil || *g.CostoCentavos != suba.Nuevo {
 				continue
 			}
-			precio, err := dominio.PrecioConElMismoMargen(*g.PrecioVentaCentavos, suba.Anterior, suba.Nuevo, s.multiplo)
+			precio, err := dominio.PrecioConElMismoMargen(*g.PrecioVentaCentavos, suba.Anterior, suba.Nuevo, s.multiplo())
 			if err != nil || precio > dinero.MaxImporteCentavos || precio <= *g.PrecioVentaCentavos {
 				continue
 			}

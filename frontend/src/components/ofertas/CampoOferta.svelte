@@ -15,11 +15,13 @@
     /** Importe en pesos: fuera del foco se ve con miles («3.990»); con el foco se edita sin miles. */
     importe?: boolean
     error?: string | null
+    /** Marca «*» al lado del rótulo (el texto del rótulo no cambia). */
+    obligatorio?: boolean
     class?: string
     /** Avisa cuando la persona escribe (no cuando el valor lo cambia el programa). */
     alEscribir?: () => void
   }
-  let { rotulo, valor = $bindable(), testid, unidad, disabled = false, type = 'text', inputmode, importe = false, error = null, class: clase = '', alEscribir }: Props = $props()
+  let { rotulo, valor = $bindable(), testid, unidad, disabled = false, type = 'text', inputmode, importe = false, error = null, obligatorio = false, class: clase = '', alEscribir }: Props = $props()
 
   let editando = $state(false)
   const visible = $derived.by(() => {
@@ -50,8 +52,12 @@
   }
 </script>
 
+{#snippet marca()}<span class="text-minimo font-bold text-error" title="Obligatorio" aria-hidden="true">*</span>{/snippet}
+
 <div class={clase}>
   <Campo
+    junto={obligatorio ? marca : undefined}
+    aria-required={obligatorio ? 'true' : undefined}
     {rotulo}
     value={visible}
     {unidad}

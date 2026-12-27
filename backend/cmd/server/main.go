@@ -29,6 +29,7 @@ import (
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
 	"pos/backend/internal/catalogo/adaptadores/preciosclaros"
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
+	"pos/backend/internal/catalogo/adaptadores/supermercados"
 	catalogousuarios "pos/backend/internal/catalogo/adaptadores/usuarios"
 	catalogodom "pos/backend/internal/catalogo/dominio"
 	catalogo "pos/backend/internal/catalogo/servicio"
@@ -148,7 +149,9 @@ func main() {
 	var err error
 	switch {
 	case len(os.Args) < 2:
-		err = run(ctx, os.Getenv, os.Stderr, nil)
+		// El registro del servidor pasa a ser también el global: lo que los módulos escriben con slog.Warn y
+		// parecidos sale con el filtro de secretos y en el formato configurado (auditoría 2026-12-26, B-028).
+		err = run(ctx, os.Getenv, os.Stderr, nil, slog.SetDefault)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoVersion:
 		_, err = fmt.Fprintln(os.Stdout, version)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoDuenoPIN:
@@ -200,7 +203,10 @@ func puertosARCA(modo string) puertosHomologacion {
 // run arranca el servidor y bloquea hasta que ctx se cancela (apagado ordenado).
 // listo, si no es nil, recibe la dirección real en la que quedó escuchando.
 // No crea carpetas: eso es de la instalación.
-func run(ctx context.Context, getenv func(string) string, stderr io.Writer, listo func(addr string)) error {
+//
+// global recibe el registro del servidor apenas se arma. Solo main lo pasa (slog.SetDefault), para que sea también el
+// registro global del proceso; las pruebas no, porque levantan varios servidores a la vez y se lo pisarían.
+func run(ctx context.Context, getenv func(string) string, stderr io.Writer, listo func(addr string), global ...func(*slog.Logger)) error {
 	cfg, err := config.Cargar(getenv)
 	if err != nil {
 		fmt.Fprintf(stderr, "configuración inválida: %v\n", err)
@@ -221,6 +227,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	motivo := archivoNoArranca(getenv)
 	logger = slog.New(anotadorNoArranca{Handler: logger.Handler(), archivo: motivo})
+	for _, poner := range global {
+		poner(logger)
+	}
 
 	// El puerto primero: si ya hay otro pos-server, este no toca la base ni retoma su trabajo (ADR 0039 y 0083). Hasta
 	// Serve, los pedidos esperan en la cola del sistema.
@@ -247,6 +256,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: feature flags inválidos", "error", err)
 		return err
 	}
+	// Las llaves se leen de acá en cada uso: lo que se guarda en Configuración rige al instante (propuesta 0149).
+	vigentes := flags.NuevoVigente(features)
+	redondeoVigente := func() dinero.Centavos { return dinero.Centavos(vigentes.Actual().RedondeoPrecioMultiploCentavos) }
 
 	// Teclado de la caja (T-PC1-11): umbral del lector entre 1 y 500 ms (10.5);
 	// config/atajos.json: sin archivo, el mapa por defecto; inválido, no
@@ -371,6 +383,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
 	fuentesEAN, fotosEAN := fuentesEANDe(cfg.EAN)
 	svcCatalogo.FijarFuentesEAN(fuentesEAN...)
+	svcCatalogo.FijarFuentesFoto(fuentesFotoDe(cfg.EAN)...)
+	defer svcCatalogo.CerrarBusquedaFotos()
 	if fotosEAN != nil {
 		svcCatalogo.FijarDescargadorFotoEAN(fotosEAN)
 	}
@@ -380,14 +394,17 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	dirFotos := filepath.Join(cfg.DirDatos, "fotos")
 	svcCatalogo.FijarArchivosFoto(catalogofotos.Nuevo(dirFotos))
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
-	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))
+	svcCatalogo.ConRedondeoVigente(redondeoVigente)
 	// Alerta de costo (RF-72, T-PC5-09): suba que dispara la alerta; <= 0 la apaga.
 	svcCatalogo.FijarAlertaCosto(dinero.PuntosBasicos(features.AlertaCostoPB))
 	// Fotos de boletas (RF-41, ADR 0057): carpeta propia 0700 (se crea al guardar la primera), fuera del backup.
 	discoBoletas := boletasdisco.ParaServicio(boletasdisco.Nuevo(cfg.DirDatos))
 	// Archivos de listas de corredores (RF-17, T-PC6-01): <POS_DIR_DATOS>/listas/, 0700, fuera del backup.
 	discoListas := boletasdisco.ParaServicio(boletasdisco.NuevoListas(cfg.DirDatos))
-	svcCatalogo.FijarBusqueda(catalogo.ConfigBusqueda{Tolerante: features.Busqueda.Tolerante, DiasMasVendidos: features.Busqueda.DiasMasVendidos})
+	svcCatalogo.ConBusquedaVigente(func() catalogo.ConfigBusqueda {
+		b := vigentes.Actual().Busqueda
+		return catalogo.ConfigBusqueda{Tolerante: b.Tolerante, DiasMasVendidos: b.DiasMasVendidos}
+	})
 
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
 	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
@@ -396,7 +413,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcOfertas.ConComercio(comercio.NombreFantasia)                   // T-PC5-03: encabezado del cartel A4 (RF-16)
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
-	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
+	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, func() bool { return vigentes.Actual().IAModuleEnabled }, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
 		lectorcat.NuevoBoleta(svcCatalogo), discoBoletas, lectorcat.NuevoLista(svcCatalogo), discoListas, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
@@ -513,7 +530,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcOfertas.ConVentas(ofertasventas.Nuevo(svcPOS), cfgCombos)                                        // T-PC5-12: combos sugeridos y resultado de ofertas (RF-85)
 	svcOfertas.ConPublicacion(ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo)) // T-PC5-02: imagen de la oferta
 	svcOfertas.ConDisenos(ofertassqlite.NuevoRepositorio(base))                                         // ADR 0089: diseños de la pieza
-	svcOfertas.ConRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))              // RF-40: «Armar oferta con estos»
+	svcOfertas.ConRedondeoPrecio(redondeoVigente)                                                       // RF-40: «Armar oferta con estos»
 
 	// Política de facturación (T-PC3-04, ADR 0040): una sola implementación (RN-01). Una clave desconocida corta el arranque.
 	clavePolitica := features.PoliticaFacturacion
@@ -596,7 +613,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// RecuperarHuerfanos; después, antes de escuchar, lo que quedó EN_PROCESO
 	// vuelve a PENDIENTE (RNF-08) y arranca el worker.
 	// Cobro con QR (T-PC2-03): flag y vencimiento rigen al instante.
-	vigentes := flags.NuevoVigente(features)
+	fiadoVigente := func() bool { return vigentes.Actual().FiadoEnabled }
+	svcContabilidad.ConFlagsVigentes(func() flags.MasUsados { return vigentes.Actual().MasUsados }, fiadoVigente)
+	svcPOS.ConFlagsVigentes(func() bool { return vigentes.Actual().AgruparEscaneos }, fiadoVigente)
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	svcContabilidad.ConMasUsadosActivo(func() bool { return vigentes.Actual().MasUsadosActivo })
@@ -708,9 +727,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return c.NombreFantasia, c.Direccion
 	})
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria).ConNombreLocal(nombreLocal)
-	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros
-	// recibidos rigen al instante; el resto, al reiniciar.
-	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, &cobrosVigentes, svcPOS, modHardware, impEtiquetas,
+	// Configuración editable (T-PC1-24): todo rige al instante.
+	var teclasVigentes atomic.Pointer[atajos.Mapa]
+	teclasVigentes.Store(&mapaAtajos)
+	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, &teclasVigentes, &cobrosVigentes, svcPOS, modHardware, impEtiquetas,
 		svcCatalogo, cola, cfg.DirDatos, cfg.DirSecretos)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la configuración", "error", err)
@@ -722,7 +742,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	conectarPrimerUso(svcConfig, svcCatalogo, svcContabilidad)
 	svcContabilidad.ConAvisosExtra(avisosCuentasMP(svcPagos), avisosTopeSinCargar(svcFiscal), avisosComision(svcPagos))
 	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
-	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
+	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, vigentes,
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
 			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{},
 			Etiquetas: svcCatalogo, OfertasBorrador: svcOfertas, Reposiciones: svcCatalogo, Boletas: svcIA}, // T-PC6-09, RF-83
@@ -765,7 +785,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		poshttp.Rutas(svcPOS, logger),
 		ofertashttp.Rutas(svcOfertas, logger),
 		hardwarehttp.Rutas(modHardware.Panel(impresoraConectada(cfg), ini.usuarios, ini.auditoria), logger),
-		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
+		atajos.Rutas(func() (atajos.Mapa, int) { return *teclasVigentes.Load(), vigentes.Actual().LectorUmbralMs }, logger),
 		flags.Rutas(vigentes, logger),
 		configuracion.Rutas(svcConfig, avisarConfiguracion(difusor, logger), logger),
 		catalogohttp.RutasGenericos(genericos, logger),
@@ -858,6 +878,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	pararPollerCobros()
 	pararSubidorDrive()
 	pararCola()
+	svcCatalogo.CerrarBusquedaFotos()
 	taFiscal.Esperar()
 	if err := cerrarBase(); err != nil {
 		return err
@@ -903,8 +924,19 @@ func fuentesEANDe(modo string) ([]catalogo.ConsultorEAN, catalogo.DescargadorFot
 				openfoodfacts.Nuevo(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{}}),
 				preciosclaros.Nuevo(preciosclaros.Opciones{Version: version, Reloj: reloj.Sistema{}}),
 			},
-			openfoodfacts.NuevoDescargador(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{}})
+			openfoodfacts.NuevoDescargador(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{},
+				HostsImagenes: append(openfoodfacts.HostsImagenes(), supermercados.HostsImagenes()...)})
 	}
+}
+
+// fuentesFotoDe arma las fuentes que solo se usan para la foto (ADR 0135): los
+// supermercados con las fuentes reales; ninguna con el falso o apagado.
+func fuentesFotoDe(modo string) []catalogo.ConsultorEAN {
+	if modo == config.EANFalso || modo == config.EANApagado {
+		return nil
+	}
+	o := supermercados.Opciones{Version: version, Reloj: reloj.Sistema{}}
+	return []catalogo.ConsultorEAN{supermercados.Nuevo(supermercados.Carrefour, o), supermercados.Nuevo(supermercados.Jumbo, o)}
 }
 
 // fuenteEANPrendida lee fuentes_codigos de las llaves vigentes: cada fuente
@@ -915,6 +947,8 @@ func fuenteEANPrendida(f flags.Features, fuente string) bool {
 		return f.FuentesCodigos.OpenFoodFacts
 	case catalogodom.FuentePreciosClaros:
 		return f.FuentesCodigos.PreciosClaros
+	case catalogodom.FuenteCarrefour, catalogodom.FuenteJumbo:
+		return f.FuentesCodigos.Supermercados
 	default:
 		return true
 	}

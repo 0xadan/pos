@@ -365,19 +365,34 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   const espInicial = await efectivoEsperadoAPI(page)
   const posts = capturarPosts(page)
 
-  // 1) Sin cliente asignado: 5 Fiado en selector avisa y no abre subpanel fiado.
+  // 1) Sin cliente asignado: Fiado queda elegido y pide el cliente ahí mismo (CHANGELOG, T-NUE-146); no cobra.
   await escanearConLector(page, ean3000)
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
   await pausaHumana(page)
   await page.keyboard.press(' ')
   const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
-  const errAntes = await tonosError(page)
   await pausaHumana(page)
   await elegirMedio(page, 'FIADO')
-  await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes)
-  await expect(modal.getByTestId('cobro-fiado')).toHaveCount(0)
+  await expect(modal.getByTestId('cobro-fiado-sin-cliente')).toBeVisible()
+  await expect(modal.getByTestId('boton-confirmar-cobro')).toBeDisabled()
+  // Auditoría 2026-12-26, U-025: Enter abre el buscador de clientes; Esc vuelve al cobro.
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: TITULO_CLIENTE })).toBeVisible()
+  await expect(modal.getByTestId('cobro-error')).toHaveCount(0)
+  expect(posts.filter((p) => p.ruta.endsWith('/api/caja/ticket/cobrar'))).toHaveLength(0)
+  // Revisión de caja (Tanda 8): abierto desde el fiado no trae ninguna fila marcada; otro Enter no le fía a nadie.
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: TITULO_CLIENTE })).toContainText('Elegí un cliente de la lista.')
+  expect(posts.filter((p) => p.ruta.endsWith('/cliente'))).toHaveLength(0)
+  await pausaHumana(page)
   await page.keyboard.press('Escape')
+  await expect(modal.getByTestId('cobro-fiado-sin-cliente')).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
 
   // 2) W asigna Juan Pérez ($15.000 / límite $20.000) -> 5 Fiado $3.000 -> saldo $18.000, RN-22 no sube.
   await pausaHumana(page)
@@ -398,6 +413,12 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await pausaHumana(page)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
+  // Auditoría 2026-12-26, F-004: un fiado no se anuncia «cobrada»; dice en qué cuenta quedó anotado.
+  const ultima = page.getByTestId('aviso-ultima-venta')
+  await expect(ultima.getByTestId('ultima-venta-titulo')).toHaveText(/^Venta [\d.]+ fiada$/)
+  await expect(ultima.getByTestId('ultima-venta-rotulo')).toContainText('Anotado en la cuenta de Juan Cobro')
+  await expect(ultima).not.toContainText('cobrada')
+  await expect(ultima.getByTestId('ultima-venta-vuelto')).toHaveText('$3.000')
 
   expect(await saldoClienteAPI(page, juan.id)).toBe(1_800_000)
   expect(await efectivoEsperadoAPI(page)).toBe(espInicial)
@@ -448,6 +469,10 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
       { medio: 'FIADO', monto_centavos: 300_000 },
     ],
   })
+  // F-020: el resumen nombra cada medio con su monto, y el fiado dice a quién.
+  await expect(ultima.getByTestId('ultima-venta-rotulo')).toHaveText('Vuelto')
+  await expect(ultima.getByTestId('ultima-venta-vuelto')).toHaveText('$3.000')
+  await expect(ultima.getByTestId('ultima-venta-medios').getByRole('listitem')).toHaveText(['Efectivo $2.000', /^Fiado \$3\.000 · Juan Cobro/])
 
   // 5) Mixto orden inverso 5 -> 1 ($1.000 fiado + $4.000 efectivo con $4.000 recibido = $5.000).
   await escanearConLector(page, ean5000)

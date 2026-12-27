@@ -372,7 +372,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
       if (cancelada !== null) {
         entrada.entradaCodigo = ''
         deps.vaciarCampoCodigo()
-        modales.avisoCaja = 'Ticket cancelado.'
+        modales.avisarBien({ titulo: 'Ticket cancelado.', texto: '', hecho: true })
         deps.enfocarCampo()
       }
       return
@@ -403,7 +403,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
       modales.cancelarAbierto = false
       entrada.entradaCodigo = ''
       deps.vaciarCampoCodigo()
-      modales.avisoCaja = 'Ticket cancelado.'
+      modales.avisarBien({ titulo: 'Ticket cancelado.', texto: '', hecho: true })
       deps.enfocarCodigo()
     }
   }
@@ -476,7 +476,9 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
   function alDevolverSenaEnvase(res: ResultadoDevolucion): void {
     modales.modalSenaEnvase = null
     modales.operandoDevoluciones = false
-    modales.avisoCaja = res.repetida ? AVISO_DEVOLUCION_REPETIDA : avisoSenaEnvaseDevuelta(res.devolucion)
+    // Lo que se devolvió es una buena noticia (verde); que ya estaba devuelto, un aviso común.
+    if (res.repetida) modales.avisoCaja = AVISO_DEVOLUCION_REPETIDA
+    else modales.avisarBien({ titulo: avisoSenaEnvaseDevuelta(res.devolucion), texto: '', hecho: true })
     deps.enfocarCampo()
   }
 

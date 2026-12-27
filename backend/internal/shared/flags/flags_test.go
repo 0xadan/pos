@@ -39,6 +39,7 @@ const features105 = `{
   "terminales": ["manual"],
   "mp_integracion_enabled": false,
   "mp_qr_vencimiento": "PT10M",
+  "controlar_lotes": false,
   "transferencia_ventana": { "antes_min": 3, "despues_min": 5 },
   "agrupar_escaneos": true,
   "lector_umbral_ms": 50,
@@ -78,6 +79,7 @@ var esperado105 = flags.Features{
 	Terminales:                      []string{"manual"},
 	MPIntegracionEnabled:            false,
 	MPQRVencimiento:                 "PT10M",
+	ControlarLotes:                  false, // apagada por defecto (ADR 0132)
 	TransferenciaVentana:            flags.TransferenciaVentana{AntesMin: 3, DespuesMin: 5},
 	AgruparEscaneos:                 true,
 	LectorUmbralMs:                  50,
@@ -91,7 +93,8 @@ var esperado105 = flags.Features{
 	CertArcaAlertaDias:              30,
 	EfectivoAvisoRetiroCentavos:     0,
 	OfertaMargenMinimoPB:            1500,
-	FuentesCodigos:                  flags.FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true},
+	// 10.5 no trae «supermercados»: si falta, vale prendida (ADR 0135, punto 6).
+	FuentesCodigos: flags.FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true, Supermercados: true},
 }
 
 func compararCampos(t *testing.T, got, quiero flags.Features) {

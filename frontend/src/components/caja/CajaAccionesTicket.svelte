@@ -3,6 +3,7 @@
   // foco (RN-15): el lector sigue escribiendo en Código. Las teclas se ven con Alt. Solo presentación: cada botón
   // llama a lo mismo que su atajo.
   import { formatearPantalla } from '../../lib/dinero'
+  import { itemsVentasHechas } from '../../lib/menuTurno'
   import type { TipoAjuste, VentaTicket } from '../../lib/ticket'
   import type { ModoModalSenaEnvase } from '../ModalSenaEnvase.svelte'
   import Boton from '../base/Boton.svelte'
@@ -93,11 +94,7 @@
     },
     {
       titulo: 'Ventas hechas',
-      items: [
-        { id: 'consultar-ventas', texto: 'Ver ventas', icono: 'buscar', onElegir: onVerVentas },
-        { id: 'devolver-venta', texto: 'Devolver una venta', icono: 'transferencia', onElegir: onVerVentas },
-        { id: 'reimprimir-ultimo', texto: 'Reimprimir el último ticket', icono: 'impresora', onElegir: onReimprimirUltimo },
-      ],
+      items: itemsVentasHechas(onVerVentas, onReimprimirUltimo),
     },
     ...(fiadoHabilitado ? [{ titulo: '', items: [{ id: 'cobro-cuenta', texto: 'Cobrar una cuenta', icono: 'fiado' as const, deshabilitado: apagadas, onElegir: onCobrarCuenta }] }] : []),
     {

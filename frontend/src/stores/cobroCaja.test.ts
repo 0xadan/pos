@@ -28,7 +28,10 @@ import {
   avisoCobroDigital,
   crearCandidatasVistas,
   crearDedupeMarca,
+  escEnEspera,
   marcaCobro,
+  PLAZO_SEGUNDO_ESC_MS,
+  pedidoDeNuevo,
   reaperturaParcial,
 } from '../lib/cobroCajaPuro'
 
@@ -114,6 +117,20 @@ describe('avisoCobroDigital', () => {
     expect(a.totalCentavos).toBe(2_000_500)
     expect(a.digital).toBeUndefined()
   })
+
+  // Auditoría 2026-12-26, F-020: el aviso lleva cada pago de la venta, para nombrarlos en la tarjeta.
+  it('mixto: lleva lo cobrado antes en partes y el último pago', () => {
+    const parciales = [
+      { medio: 'TRANSFERENCIA' as const, cuentaCobroId: 2, montoCentavos: 700_000 },
+      { medio: 'QR' as const, cuentaCobroId: 3, montoCentavos: 100_000, pasadoManual: true },
+    ]
+    const a = avisoCobroDigital(cobro({ medio: 'POINT' }), { ...v, conParciales: true, parciales }, 'MP')
+    expect(a.medios).toEqual([{ medio: 'TRANSFERENCIA', montoCentavos: 700_000 }, { medio: 'TARJETA', montoCentavos: 1_300_000 }])
+  })
+
+  it('un solo medio: lleva ese pago', () => {
+    expect(avisoCobroDigital(cobro(), v, 'MP').medios).toEqual([{ medio: 'QR', montoCentavos: 1_300_000 }])
+  })
 })
 
 describe('reapertura parcial (F4 5, RF-06)', () => {
@@ -167,5 +184,82 @@ describe('candidatas de transferencia (F4 3 y 4, RF-08, RF-77)', () => {
     expect(v.alVer(t([11]))).toBe(false)
     expect(v.alVer(cobro({ medio: 'QR' }))).toBe(false)
     expect(v.alVer(t([11, 12]))).toBe(false)
+  })
+})
+
+// Auditoría 2026-12-26, F-005: «Cobrar de nuevo» repite lo que se confirmó en el primer pedido de esa venta con esa
+// cuenta (el rubro de «Cobrar igual» y el documento del cliente). Sin eso el backend contestaba 409 y no había cómo
+// confirmar desde la espera.
+describe('pedidoDeNuevo (F-005)', () => {
+  const receptor = { docTipo: 96 as const, docNro: '30123456', condicionIva: 5 }
+  const ultimo = { ventaId: 7, cuentaCobroId: 1, receptor, rubrosConfirmados: [1] }
+
+  it('QR y transferencia: mismo monto y cuenta, con el rubro confirmado y el receptor', () => {
+    for (const medio of ['QR', 'TRANSFERENCIA'] as const) {
+      expect(pedidoDeNuevo(cobro({ medio, estado: 'Vencido', imprimir: true }), ultimo)).toEqual({
+        cuentaCobroId: 1, montoCentavos: 1_300_000, imprimir: true, receptor, rubrosConfirmados: [1],
+      })
+    }
+  })
+
+  it('Point: el monto va sin el recargo, con las cuotas, y repite lo confirmado', () => {
+    const c = cobro({ medio: 'POINT', estado: 'Rechazado', montoCentavos: 1_365_000, recargoCentavos: 65_000, recargoPb: 500, cuotas: 3 })
+    expect(pedidoDeNuevo(c, ultimo)).toEqual({
+      cuentaCobroId: 1, montoCentavos: 1_300_000, cuotas: 3, recargoPb: 500, imprimir: false, receptor, rubrosConfirmados: [1],
+    })
+    expect(pedidoDeNuevo(cobro({ medio: 'POINT', cuotas: 0 }), null)).toMatchObject({ cuotas: 1 })
+  })
+
+  it('sin pedido anterior, o si era de otra venta o de otra cuenta, no repite nada', () => {
+    const limpio = { cuentaCobroId: 1, montoCentavos: 1_300_000, imprimir: false }
+    expect(pedidoDeNuevo(cobro(), null)).toEqual(limpio)
+    expect(pedidoDeNuevo(cobro(), { ...ultimo, ventaId: 8 })).toEqual(limpio)
+    expect(pedidoDeNuevo(cobro(), { ...ultimo, cuentaCobroId: 2 })).toEqual(limpio)
+  })
+
+  it('lo que no se confirmó no viaja', () => {
+    expect(pedidoDeNuevo(cobro(), { ventaId: 7, cuentaCobroId: 1 })).toEqual({ cuentaCobroId: 1, montoCentavos: 1_300_000, imprimir: false })
+    expect(pedidoDeNuevo(cobro(), { ventaId: 7, cuentaCobroId: 1, rubrosConfirmados: [] })).toEqual({ cuentaCobroId: 1, montoCentavos: 1_300_000, imprimir: false })
+  })
+})
+
+// RF-08, RN-03 (auditoría 2026-12-26, U-063 y N-13; decisión D10 a): en la espera de una transferencia el primer Esc
+// avisa y el segundo cancela. La transferencia no tiene orden que consultar después: si el cliente ya transfirió y se
+// cancela, la plata entra sin venta. En QR y Point Esc cancela de una, como dicen los ADR 0030 y 0034.
+describe('escEnEspera (U-063, D10)', () => {
+  const T0 = 1_000_000
+  const transferencia = cobro({ medio: 'TRANSFERENCIA' })
+
+  it('QR y Point: el primer Esc cancela', () => {
+    for (const medio of ['QR', 'POINT'] as const) {
+      expect(escEnEspera(cobro({ medio }), null, T0)).toEqual({ accion: 'cancelar', armado: null })
+    }
+  })
+
+  it('transferencia: el primer Esc avisa y deja armado el segundo', () => {
+    expect(escEnEspera(transferencia, null, T0)).toEqual({
+      accion: 'avisar', armado: { clave: '7-1', hasta: T0 + PLAZO_SEGUNDO_ESC_MS },
+    })
+  })
+
+  it('transferencia: el segundo Esc dentro del plazo cancela', () => {
+    const { armado } = escEnEspera(transferencia, null, T0)
+    expect(escEnEspera(transferencia, armado, T0 + 800)).toEqual({ accion: 'cancelar', armado: null })
+    expect(escEnEspera(transferencia, armado, T0 + PLAZO_SEGUNDO_ESC_MS)).toEqual({ accion: 'cancelar', armado: null })
+  })
+
+  it('pasado el plazo, o si es otra búsqueda, vuelve a avisar', () => {
+    const { armado } = escEnEspera(transferencia, null, T0)
+    const tarde = T0 + PLAZO_SEGUNDO_ESC_MS + 1
+    expect(escEnEspera(transferencia, armado, tarde)).toEqual({ accion: 'avisar', armado: { clave: '7-1', hasta: tarde + PLAZO_SEGUNDO_ESC_MS } })
+    const otra = cobro({ medio: 'TRANSFERENCIA', numero: 2 })
+    expect(escEnEspera(otra, armado, T0 + 800)).toEqual({ accion: 'avisar', armado: { clave: '7-2', hasta: T0 + 800 + PLAZO_SEGUNDO_ESC_MS } })
+  })
+
+  it('con la búsqueda ya terminada (solo queda «Volver»), Esc vuelve sin preguntar', () => {
+    for (const estado of ['Vencido', 'Cancelado', 'Rechazado'] as const) {
+      expect(escEnEspera(cobro({ medio: 'TRANSFERENCIA', estado }), null, T0)).toEqual({ accion: 'volver', armado: null })
+    }
+    expect(escEnEspera(cobro({ medio: 'QR', estado: 'Vencido' }), null, T0)).toEqual({ accion: 'volver', armado: null })
   })
 })

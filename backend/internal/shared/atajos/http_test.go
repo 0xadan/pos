@@ -51,7 +51,7 @@ func (verificador) Verificar(_ context.Context, tok registro.Secreto) (sesion.Di
 }
 
 func manejador(m atajos.Mapa, umbral int) http.Handler {
-	mux := servidor.NuevoMux("v-prueba", atajos.Rutas(m, umbral, nil))
+	mux := servidor.NuevoMux("v-prueba", atajos.Rutas(func() (atajos.Mapa, int) { return m, umbral }, nil))
 	return servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, nil), nil)
 }
 

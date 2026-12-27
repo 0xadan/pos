@@ -131,6 +131,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"costo_otros_pb", "INTEGER", 0, 0},
 			{"stock_excluido", "INTEGER", 1, 0},         // migración 0087_stock_excluido (RF-19)
 			{"stock_minimo_milesimas", "INTEGER", 0, 0}, // migración 0069_rubro_caja_stock_minimo (RF-18, RF-19)
+			{"vence_el", "TEXT", 0, 0},                  // migración 0127_producto_vence_el (RF-36, propuesta 0143)
 		}, fechas...), true},
 		// Borrado real (parte b): no se exige el juego exacto de columnas.
 		"codigo_barra": {[]columna{

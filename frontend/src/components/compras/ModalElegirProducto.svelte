@@ -7,6 +7,7 @@
   import type { ProductoBoleta } from '../../lib/boleta'
   import type { CandidatoLeido } from '../../lib/boletaApi'
   import type { ClienteEAN } from '../../lib/ean'
+  import { teclaEnLista } from '../../lib/listaTeclas'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
   import Boton from '../base/Boton.svelte'
@@ -45,6 +46,10 @@
   // Producto creado en el alta cuyo código falló: se asigna al cerrar el alta.
   let creado: Producto | null = null
   let consulta = 0
+  let activo = $state(0)
+  /** El texto al que responden los resultados: Enter no elige una lista vieja. */
+  let buscado = ''
+  let opciones = $state<HTMLDivElement>()
   let temporizador: ReturnType<typeof setTimeout> | undefined
 
   async function buscar(): Promise<void> {
@@ -52,13 +57,18 @@
     const t = busqueda.trim()
     const mia = ++consulta
     if (t === '') {
+      activo = 0
+      buscado = ''
       resultados = null
       return
     }
     error = null
     try {
       const r = await productosApi.listar({ texto: t })
-      if (mia === consulta) resultados = r.filter((p) => p.activo).slice(0, 20)
+      if (mia !== consulta) return
+      resultados = r.filter((p) => p.activo).slice(0, 20)
+      activo = 0
+      buscado = t
     } catch (e) {
       if (mia === consulta) error = mensajeError(e)
     }
@@ -102,6 +112,19 @@
     }
   }
 
+  /** ↑ y ↓ recorren lo que se ve y Enter lo elige (U-066); sin nada que corresponda a lo escrito, Enter busca. */
+  function alTeclearBusqueda(ev: KeyboardEvent): void {
+    if (buscado !== busqueda.trim()) return
+    const accion = teclaEnLista(ev, activo, (resultados ?? candidatos).length)
+    if (accion === null) return
+    ev.preventDefault()
+    if (accion.tipo === 'mover') {
+      activo = accion.indice
+      opciones?.querySelectorAll('[role="option"]')[activo]?.scrollIntoView({ block: 'nearest' })
+    } else if (resultados !== null) asignar(resultados[accion.indice])
+    else void elegirCandidato(candidatos[accion.indice])
+  }
+
   function abrirAlta(): void {
     alAbrirAlta()
     // Sumando a mano, lo que se escaneó y no existe es el código del alta.
@@ -137,7 +160,8 @@
     void cerrarAlta()
   }
 
-  const CLASE_OPCION = 'flex min-h-9 w-full shrink-0 cursor-pointer items-center rounded-control border border-linea bg-superficie px-2.5 text-left text-control font-semibold hover:bg-azul-muy-claro'
+  const CLASE_OPCION = 'flex min-h-9 w-full shrink-0 cursor-pointer items-center rounded-control border px-2.5 text-left text-control font-semibold'
+  const claseOpcion = (i: number): string => `${CLASE_OPCION} ${i === activo ? 'border-azul bg-azul-claro' : 'border-linea bg-superficie hover:bg-azul-muy-claro'}`
   const rotulo = $derived(textoVolver === 'Volver a la lista' ? 'En la lista' : 'En la boleta')
 </script>
 
@@ -158,7 +182,7 @@
       void buscar()
     }}
   >
-    <Buscador bind:value={busqueda} bind:elemento={campo} class="w-full" etiqueta="Buscar producto" placeholder="Nombre o código" data-testid="buscar-producto-boleta" data-foco-inicial oninput={(ev) => {
+    <Buscador bind:value={busqueda} bind:elemento={campo} class="w-full" etiqueta="Buscar producto" placeholder="Nombre o código" data-testid="buscar-producto-boleta" data-foco-inicial onkeydown={alTeclearBusqueda} oninput={(ev) => {
       busqueda = ev.currentTarget.value
       alEscribir()
     }} />
@@ -170,16 +194,16 @@
 
   {#if resultados !== null || candidatos.length > 0}
     <div class="shrink-0 border-b border-linea text-detalle font-bold text-azul">{resultados !== null ? 'Resultados' : 'Parecidos'}</div>
-    <div class="flex max-h-75 min-h-0 flex-col gap-1 overflow-y-auto" role="listbox" aria-label={resultados !== null ? 'Productos encontrados' : 'Productos parecidos'}>
+    <div bind:this={opciones} class="flex max-h-75 min-h-0 flex-col gap-1 overflow-y-auto" role="listbox" aria-label={resultados !== null ? 'Productos encontrados' : 'Productos parecidos'}>
       {#if resultados !== null}
-        {#each resultados as p (p.id)}
-          <button type="button" role="option" aria-selected="false" class={CLASE_OPCION} data-testid="resultado-opcion" onclick={() => asignar(p)}>{p.nombre}</button>
+        {#each resultados as p, i (p.id)}
+          <button type="button" role="option" aria-selected={i === activo} class={claseOpcion(i)} data-testid="resultado-opcion" onclick={() => asignar(p)}>{p.nombre}</button>
         {:else}
           <p class="m-0 text-control text-tinta-suave" data-testid="elegir-sin-resultados">No encontramos ese producto.</p>
         {/each}
       {:else}
-        {#each candidatos as c (c.id)}
-          <button type="button" role="option" aria-selected="false" class={CLASE_OPCION} data-testid="candidato-opcion" onclick={() => void elegirCandidato(c)}>{c.nombre}</button>
+        {#each candidatos as c, i (c.id)}
+          <button type="button" role="option" aria-selected={i === activo} class={claseOpcion(i)} data-testid="candidato-opcion" onclick={() => void elegirCandidato(c)}>{c.nombre}</button>
         {/each}
       {/if}
     </div>

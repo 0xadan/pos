@@ -1,3 +1,13 @@
+<script module lang="ts">
+  const fecha = (iso: string): string =>
+    new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }).replace(',', ' ·')
+
+  /** U-049: el archivo puede haberse escrito vacío sin que nadie exportara nada. */
+  export function textoUltimaExportacion(e: { actualizada: string | null; productos: number }): string {
+    return e.actualizada === null || e.productos === 0 ? 'Todavía no se exportó' : fecha(e.actualizada)
+  }
+</script>
+
 <script lang="ts">
   // Exportar a la balanza (P-Balanza-e-importar; 10.4, ADR 0028, ADR 0088): arma el archivo de pesables para el programa
   // del fabricante. `exportar()` hace un pedido por vez; mientras está en vuelo, `enVuelo` es true. Lo puede hacer el
@@ -33,9 +43,6 @@
   let error = $state('')
   let estado = $state<EstadoPLU | null>(null)
   const sinPrecio = $derived(estado?.productos_sin_precio ?? [])
-
-  const fecha = (iso: string): string =>
-    new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }).replace(',', ' ·')
 
   async function cargarEstado(): Promise<void> {
     try {
@@ -79,7 +86,7 @@
         <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Con código de balanza (PLU)</dt><dd class="m-0 font-bold">{estado.con_plu}</dd></div>
         <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Sin precio: no se exportan</dt><dd class="m-0 font-bold {estado.sin_precio ? 'text-atencion' : ''}">{estado.sin_precio}</dd></div>
       {/if}
-      <div class="flex h-7.5 items-center justify-between px-3"><dt>Última exportación</dt><dd class="m-0 font-bold">{estado.actualizada === null ? 'Todavía no' : fecha(estado.actualizada)}</dd></div>
+      <div class="flex h-7.5 items-center justify-between px-3"><dt>Última exportación</dt><dd class="m-0 font-bold">{textoUltimaExportacion(estado)}</dd></div>
     </dl>
   {/if}
   <div class="flex flex-col gap-2.5" data-testid="exportar-plu-resultado" aria-live="polite">

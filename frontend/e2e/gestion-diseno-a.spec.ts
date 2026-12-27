@@ -135,7 +135,7 @@ test.describe('gestión, carril A: Productos', () => {
 
     // Códigos: campos comunes; «Agregar código o pack» muestra un renglón y todo se guarda con «Guardar».
     const guardar = page.getByRole('button', { name: 'Guardar', exact: true })
-    const guardado = page.getByText('Cambios guardados.')
+    const guardado = page.getByTestId('producto-guardado')
     await expect(page.getByLabel('Código principal', { exact: true })).toHaveValue('7798006100017')
     await page.getByTestId('agregar-codigo').click()
     await page.getByLabel('Otro código', { exact: true }).first().fill('7798006100024')

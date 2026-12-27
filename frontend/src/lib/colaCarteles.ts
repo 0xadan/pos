@@ -58,3 +58,21 @@ export const textoErrorFila = textoErrorCartel
 export function textoPestana(nombre: string, n: number): string {
   return n > 0 ? `${nombre} · ${n}` : nombre
 }
+
+export interface EstadoFilaCartel {
+  tono: 'atencion' | 'listo' | 'apagado'
+  texto: string
+  icono?: 'impresora'
+}
+
+const diaMes = (iso: string): string => new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' }).format(new Date(iso))
+
+/** El estado del cartel de una oferta: lo que está en la cola y lo último impreso contra la `version` vigente. */
+export function estadoCartel(ofertaId: number, pendientes: readonly Cartel[], impresos: readonly Cartel[], versiones: Readonly<Record<number, string>>): EstadoFilaCartel {
+  if (pendientes.some((c) => c.oferta_id === ofertaId)) return { tono: 'atencion', texto: 'En cola: no salió' }
+  const ultimo = impresos.filter((c) => c.oferta_id === ofertaId && c.impresa_en !== null).sort((a, b) => (b.impresa_en ?? '').localeCompare(a.impresa_en ?? ''))[0]
+  // Todavía no se imprimió: no es un problema (propuesta 0160, punto 6), va en gris y sin triángulo.
+  if (ultimo === undefined) return { tono: 'apagado', texto: 'Sin imprimir', icono: 'impresora' }
+  if (versiones[ofertaId] !== undefined && versiones[ofertaId] !== ultimo.version) return { tono: 'atencion', texto: 'Pendiente: cambió la oferta' }
+  return { tono: 'listo', texto: `Ya impreso el ${diaMes(ultimo.impresa_en as string)}` }
+}

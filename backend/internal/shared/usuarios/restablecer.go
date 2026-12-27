@@ -69,8 +69,14 @@ func (s *Servicio) RestablecerPINDueno(ctx context.Context, nuevo registro.Secre
 	})
 }
 
-// RegistrarFraseRechazada audita como PIN_RECHAZADO una frase que no es la cargada. No suma intentos de PIN.
+// RegistrarFraseRechazada audita como PIN_RECHAZADO una frase que no es la cargada, al poner un PIN nuevo. No suma
+// intentos de PIN.
 func (s *Servicio) RegistrarFraseRechazada(ctx context.Context, dispositivoID int64) error {
+	return s.RegistrarFraseRechazadaEn(ctx, dispositivoID, AccionPINDuenoRestablecido)
+}
+
+// RegistrarFraseRechazadaEn es RegistrarFraseRechazada diciendo para qué se pidió la frase (la acción que no se hizo).
+func (s *Servicio) RegistrarFraseRechazadaEn(ctx context.Context, dispositivoID int64, accion string) error {
 	d, err := s.Dueno(ctx)
 	if err != nil {
 		return err
@@ -78,7 +84,7 @@ func (s *Servicio) RegistrarFraseRechazada(ctx context.Context, dispositivoID in
 	_, err = s.aud.RegistrarSolo(ctx, auditoria.Entrada{
 		UsuarioID: d.ID, DispositivoID: dispositivoID, Accion: AccionPINRechazado,
 		Entidad: entidadAudito, EntidadID: &d.ID,
-		Detalle: detalleRechazo{AccionSolicitada: AccionPINDuenoRestablecido, Motivo: motivoFrase},
+		Detalle: detalleRechazo{AccionSolicitada: accion, Motivo: motivoFrase},
 	})
 	return err
 }

@@ -45,6 +45,17 @@ async function estado(editar?: (c: Record<string, any>) => void): Promise<Estado
   return estadoInicial(await lectura(editar), HOY, 'clave-1')
 }
 
+describe('elegir el producto de una línea que sigue en duda (CP-17, U-138)', () => {
+  it('no la tilda', async () => {
+    const e = await estado((c) => {
+      c.lineas[4].motivos = ['ambiguo', 'confianza_baja']
+    })
+    elegirProducto(e, 4, { id: 21, nombre: 'Oreo 118 g', tipo: 'NORMAL' })
+    expect(estadoFila(e, 4)).toBe('dudosa')
+    expect(e.lineas[4]!.tildada).toBe(false)
+  })
+})
+
 describe('estadoInicial (CP-17)', () => {
   it('solo las buenas arrancan tildadas; dudosas y bloqueadas, no', async () => {
     const e = await estado()
@@ -113,15 +124,39 @@ describe('tildar', () => {
 })
 
 describe('elegir producto', () => {
-  it('destilda, cierra los motivos de cruce y la deja tildable con su presentación', async () => {
+  // U-138: al elegir el producto queda tildada, si ya no le queda ninguna duda.
+  it('cierra los motivos de cruce y la deja tildada con su presentación', async () => {
     const e = await estado()
     expect(motivosVigentes(e, 4)).toEqual(['ambiguo'])
     elegirProducto(e, 4, { id: 21, nombre: 'Oreo 118 g', tipo: 'NORMAL' })
-    expect(e.lineas[4]!.tildada).toBe(false)
     expect(motivosVigentes(e, 4)).toEqual([])
     expect(estadoFila(e, 4)).toBe('buena')
-    tildar(e, 4)
     expect(e.lineas[4]!.tildada).toBe(true)
+  })
+
+  // Revisión de dinero de la Tanda 8 (RN-17, CP-17): el tilde es «lo miré». No se pone solo si la lectura del importe
+  // venía con dudas o sin el pack escrito: ahí nadie comparó el costo con nada.
+  it('no se tilda sola si la lectura venía con poca confianza, aunque al cambiar el producto la fila quede buena', async () => {
+    const e = await estado()
+    const l = e.lineas[4]!
+    l.leida = { ...l.leida, motivos: [...l.leida.motivos, 'confianza_baja'], propuesta: l.leida.propuesta ?? { unidadesPorPack: 12, precioCostoCentavos: 228_000, costoUnitarioCentavos: 19_000 } }
+    elegirProducto(e, 4, { id: 21, nombre: 'Oreo 118 g', tipo: 'NORMAL' })
+    expect(e.lineas[4]!.tildada).toBe(false)
+  })
+
+  it('no se tilda sola si la lista no traía el pack escrito o el costo había variado mucho', async () => {
+    const sinPack = await estado()
+    sinPack.lineas[4]!.leida = { ...sinPack.lineas[4]!.leida, unidadPack: null }
+    sinPack.lineas[4]!.unidadesPorPack = null
+    sinPack.lineas[4]!.precioCostoCentavos = null
+    elegirProducto(sinPack, 4, { id: 21, nombre: 'Oreo 118 g', tipo: 'NORMAL' })
+    expect(sinPack.lineas[4]!.tildada).toBe(false)
+
+    const variada = await estado()
+    const l = variada.lineas[4]!
+    l.leida = { ...l.leida, revision: { ...(l.leida.revision ?? variada.lineas[2]!.leida.revision!), variacionGrande: true } }
+    elegirProducto(variada, 4, { id: 21, nombre: 'Oreo 118 g', tipo: 'NORMAL' })
+    expect(variada.lineas[4]!.tildada).toBe(false)
   })
 
   it('con un producto ya usado en otra línea queda bloqueada por repetida', async () => {
@@ -161,7 +196,7 @@ describe('elegir producto conserva el precio y el pack leídos (RF-17, CP-17)', 
     expect(e.lineas[7]!.unidadesPorPack).toBe(12)
     expect(costoUnitario(e.lineas[7]!)).toBe(190000)
     expect(abrirEdicion(e, 7)).toEqual({ modo: 'PACK', costo: '22800', unidadesPorPack: '12' })
-    expect(e.lineas[7]!.tildada).toBe(false)
+    expect(e.lineas[7]!.tildada).toBe(true) // U-138
     expect(puedeTildar(e, 7)).toBe(true)
   })
 

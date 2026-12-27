@@ -1,4 +1,5 @@
 // RN-21 RN-22 RF-75 CP-93 (T-NUE-133): los lotes de tarjeta por la API; el Cajero no accede ni recibe el aviso.
+// RF-53 RN-22 (ADR 0132): con «Controlar lotes de tarjeta» apagada no hay lotes ni aviso; se prende al instante.
 package main
 
 import (
@@ -39,6 +40,25 @@ func TestLotesTarjeta_API(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
+	// ADR 0132, punto 4: «Controlar lotes de tarjeta» viene apagada, y apagada no hay aviso ni lotes por controlar.
+	const vacio = `{"hubo_lotes":false,"por_controlar":[],"controlados":[]}` + "\n"
+	if a := debe(http.StatusOK, "GET", "/api/salud/avisos", nil); contiene(a, "LOTES_SIN_CONTROLAR") {
+		t.Errorf("con la llave apagada no se avisa: %s", a)
+	}
+	if l := debe(http.StatusOK, "GET", "/api/lotes-tarjeta", nil); string(l) != vacio {
+		t.Errorf("con la llave apagada = %s", l)
+	}
+	var secciones map[string]seccionProceso
+	if err := json.Unmarshal(debe(http.StatusOK, "GET", "/api/configuracion", nil), &secciones); err != nil {
+		t.Fatal(err)
+	}
+	flags := secciones["flags"]
+	if v, hay := flags.Valores["controlar_lotes"]; !hay || v != false {
+		t.Fatalf("controlar_lotes = %v (%v); quiero false", v, hay)
+	}
+	flags.Valores["controlar_lotes"] = true
+	debe(http.StatusOK, "PUT", "/api/configuracion/flags", map[string]any{"huella": flags.Huella, "pin": pinBueno, "valores": flags.Valores})
+	// Prendida, rige al instante.
 	const texto = "1 lote de tarjeta sin controlar."
 	if a := debe(http.StatusOK, "GET", "/api/salud/avisos", nil); !contiene(a, `"LOTES_SIN_CONTROLAR"`) || !contiene(a, texto) {
 		t.Errorf("falta el aviso: %s", a)

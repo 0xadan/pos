@@ -2,7 +2,7 @@
 // medio («Devolvele $X por <medio>», nunca un reintegro automático) y contra qué factura sale la NC.
 import { describe, expect, it } from 'vitest'
 import type { ComprobanteVenta } from './comprobantesApi'
-import { renglonesResumen } from './devolucionResumen'
+import { renglonesResumen, seDevuelveRepite } from './devolucionResumen'
 import type { EleccionMedio } from './notaCredito'
 
 const texto = (r: { antes: string; negrita: string; despues: string }[]) => r.map((x) => x.antes + x.negrita + x.despues)
@@ -60,5 +60,18 @@ describe('renglonesResumen', () => {
       'Sale la Nota de Crédito C por $3.000 contra la factura 00001-00000412.',
       'Sale la Nota de Crédito C por $1.500 contra la factura 00001-00000413.',
     ])
+  })
+})
+
+// Propuesta 0161-8: el recuadro «Se devuelve» sobra cuando el único medio ya dice ese mismo importe.
+describe('seDevuelveRepite', () => {
+  const m = (medio: string, montoCentavos: number) => ({ medio, montoCentavos })
+  it('un solo medio por el total: repite', () => {
+    expect(seDevuelveRepite([m('EFECTIVO', 690_000)], 690_000)).toBe(true)
+  })
+  it('pago mixto, sin medio o distinto del total: se queda', () => {
+    expect(seDevuelveRepite([m('EFECTIVO', 690_000), m('QR', 0)], 690_000)).toBe(false)
+    expect(seDevuelveRepite([], 690_000)).toBe(false)
+    expect(seDevuelveRepite([m('EFECTIVO', 689_999)], 690_000)).toBe(false)
   })
 })

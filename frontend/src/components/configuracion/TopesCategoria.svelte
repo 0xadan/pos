@@ -2,20 +2,28 @@
   // «Topes del monotributo» (RF-11, RF-70, RN-21; lámina H-Facturacion-y-tope): la tabla de topes vigentes, con la categoría
   // del negocio elegido resaltada, y «Cambiar los topes», que abre la ventana con todos (editar y agregar). Cada alta o
   // cambio pide el PIN del Dueño. T-PC3-09.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { formatearPantalla, centavosAEntrada } from '../../lib/dinero'
   import { crearClienteTope, type TopeCategoria } from '../../lib/topeApi'
   import { centavosDeTope, fechaDesdeTexto, textoDesdeFecha } from '../../lib/topeVista'
   import { api } from '../../stores/sesion.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
   import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
 
-  let { pedirPin, alGuardar = () => {}, categoria: elegida = '' }: { pedirPin: PedirPin; alGuardar?: () => void; categoria?: string } = $props()
+  let {
+    pedirPin,
+    alGuardar = () => {},
+    categoria: elegida = '',
+    ventanaAbierta = false,
+  }: { pedirPin: PedirPin; alGuardar?: () => void; categoria?: string; ventanaAbierta?: boolean } = $props()
+
+  const CATEGORIAS = [{ id: '', nombre: 'Elegir' }, ...[...'ABCDEFGHIJK'].map((c) => ({ id: c, nombre: c }))]
 
   const cliente = crearClienteTope(api)
   let topes = $state<TopeCategoria[]>([])
@@ -25,7 +33,7 @@
   let vigencia = $state('')
   let estado = $state('')
   let error = $state('')
-  let abierta = $state(false)
+  let abierta = $state(untrack(() => ventanaAbierta))
 
   const COLUMNAS: ColumnaTabla[] = [
     { id: 'cat', titulo: 'Cat.', ancho: 40 },
@@ -79,13 +87,13 @@
     estado = ''
     error = ''
     const centavos = centavosDeTope(monto)
-    const cat = categoria.trim().toUpperCase()
+    const cat = categoria
     if (centavos === null) {
       error = monto.trim() === '' ? 'Ingresá el tope en pesos.' : 'No se entiende el tope. Escribilo así: 95.000.000,50.'
       return
     }
-    if (editando === null && !/^[A-K]$/.test(cat)) {
-      error = 'La categoría va de la A a la K.'
+    if (editando === null && cat === '') {
+      error = 'Elegí la categoría.'
       return
     }
     // «dd/mm/aaaa» escrito, no el date nativo; a la API va AAAA-MM-DD.
@@ -129,17 +137,19 @@
 {#if abierta}
   <Ventana titulo="Cambiar los topes" tamano="max-w-160" onCerrar={cerrar}>
     <Resultado {estado} {error} />
-    <ul class="m-0 max-h-72 list-none overflow-y-auto rounded-control border border-linea p-0">
-      {#each topes as t (t.id)}
-        <li class="flex min-h-9 items-center gap-3 border-b border-linea-renglon px-2.5">
-          <b class="w-24">Categoría {t.categoria}</b>
-          <span class="flex-1 text-control">{formatearPantalla(t.topeAnualCentavos)} desde {textoDesdeFecha(t.vigenciaDesde)}</span>
-          <Boton tamano="renglon" onclick={() => editar(t)}>Editar</Boton>
-        </li>
-      {/each}
-    </ul>
+    {#if topes.length > 0}
+      <ul class="m-0 max-h-72 list-none overflow-y-auto rounded-control border border-linea p-0">
+        {#each topes as t (t.id)}
+          <li class="flex min-h-9 items-center gap-3 border-b border-linea-renglon px-2.5">
+            <b class="w-24">Categoría {t.categoria}</b>
+            <span class="flex-1 text-control">{formatearPantalla(t.topeAnualCentavos)} desde {textoDesdeFecha(t.vigenciaDesde)}</span>
+            <Boton tamano="renglon" onclick={() => editar(t)}>Editar</Boton>
+          </li>
+        {/each}
+      </ul>
+    {/if}
     <form id="form-tope" class="grid grid-cols-[6rem_1fr_8rem] items-end gap-2" onsubmit={guardar}>
-      <Campo rotulo="Categoría" id="tope-categoria" maxlength={1} placeholder="E" bind:value={categoria} disabled={editando !== null} />
+      <ListaElegir rotulo="Categoría" id="tope-categoria" opciones={CATEGORIAS} bind:value={categoria} disabled={editando !== null} />
       <Campo rotulo="Tope anual (pesos)" id="tope-monto" inputmode="decimal" placeholder="$" bind:value={monto} />
       <Campo rotulo="Vigente desde" id="tope-vigencia" inputmode="numeric" maxlength={10} placeholder="dd/mm/aaaa" bind:value={vigencia} />
     </form>

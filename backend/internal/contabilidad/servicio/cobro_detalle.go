@@ -5,8 +5,10 @@ import (
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -95,6 +97,11 @@ func (s *Servicio) facturaDe(ctx context.Context, q db.Ejecutor, pagoID int64, f
 	return nil, nil
 }
 
+type detalleCobroReimpreso struct {
+	PagoID    int64 `json:"pago_id"`
+	ClienteID int64 `json:"cliente_id"`
+}
+
 // ReimprimirCobroCC vuelve a pedir el comprobante del cobro (con su factura si ya tiene CAE).
 func (s *Servicio) ReimprimirCobroCC(ctx context.Context, clienteID, pagoID int64) error {
 	disp, ok := sesion.DispositivoDe(ctx)
@@ -108,6 +115,18 @@ func (s *Servicio) ReimprimirCobroCC(ctx context.Context, clienteID, pagoID int6
 		}
 		if r.Anulacion != nil {
 			return dominio.ErrCobroAnulado // el comprobante no puede volver a salir como si valiera
+		}
+		// RN-21: la reimpresión se audita sin PIN, igual que la de un ticket o un cierre (auditoría 2026-12-26, B-027).
+		usuario, err := s.repo.DuenoConPIN(ctx, tx)
+		if err != nil {
+			return err
+		}
+		cliente := r.Cliente.ID
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: operador.ID(ctx, usuario), DispositivoID: disp.ID, Accion: AccionCobroCCReimpreso,
+			Entidad: "cliente", EntidadID: &cliente, Detalle: detalleCobroReimpreso{PagoID: pagoID, ClienteID: cliente},
+		}); err != nil {
+			return err
 		}
 		return s.pedirImpresionCobro(ctx, tx, pagoID, disp.ID, 0, true, s.reloj.Ahora().UTC().Truncate(time.Millisecond))
 	})

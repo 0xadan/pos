@@ -52,6 +52,13 @@ describe('PanelCartel', () => {
     expect(apagado(h, 'cartel-imprimir')).toBe(true)
   })
 
+  // 0161 punto 19 (U-135): la vista previa usa el alto libre del panel.
+  it('la vista previa crece con el panel', () => {
+    const clases = html().match(/class="([^"]*)" data-testid="cartel-vista"/)![1].split(/\s+/)
+    expect(clases).toEqual(expect.arrayContaining(['flex-1', 'min-h-48']))
+    expect(clases).not.toContain('h-76')
+  })
+
   it('404: «Esa oferta no existe.», sin Reintentar y Imprimir apagado', () => {
     const h = html({ cargaInicial: [], errorInicial: { mensaje: 'Esa oferta no existe.', reintentar: false } })
     expect(h).toContain('Esa oferta no existe.')
@@ -143,5 +150,13 @@ describe('ContadorCopias', () => {
     expect(boton(h, 'Más copias')).toContain(' disabled=""')
     expect(boton(h, 'Menos copias')).not.toContain('disabled=""')
     expect(h).toContain('>10<')
+  })
+})
+
+describe('PanelCartel: por qué «Guardar como PDF» está apagado (U-092)', () => {
+  it('fuera de la Vidriera lo dice a la vista, no solo en el title', () => {
+    expect(html().replace(/<[^>]+>/g, ' ')).toContain('El PDF es para la hoja de la vidriera (A4).')
+    const cruzada: Partes = { ...PARTES, tipo: 'CRUZADA', modelos: { vertical: [], horizontal: [], tira: [], a4: ['porcentaje'] } }
+    expect(html({ cargaInicial: [cruzada] }).replace(/<[^>]+>/g, ' ')).not.toContain('El PDF es para la hoja')
   })
 })

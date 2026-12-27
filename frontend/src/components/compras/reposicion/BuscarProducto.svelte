@@ -12,8 +12,9 @@
     onProducto: (p: Producto) => void | Promise<void>
     onError: (mensaje: string) => void
     onBuscar?: () => void
+    texto?: string
   }
-  let { productosApi, onProducto, onError, onBuscar }: Props = $props()
+  let { productosApi, onProducto, onError, onBuscar, texto: ayuda = 'Escaneá o buscá un producto para sumarlo' }: Props = $props()
 
   const audio = crearAudioWeb()
   let texto = $state('')
@@ -61,7 +62,7 @@
   <Buscador
     bind:value={texto}
     etiqueta="Buscar producto"
-    placeholder="Escaneá o buscá un producto para sumarlo"
+    placeholder={ayuda}
     data-testid="pedido-buscar"
     invalido={noExiste}
     oninput={(ev) => {

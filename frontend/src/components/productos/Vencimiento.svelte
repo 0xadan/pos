@@ -17,8 +17,10 @@
     alGuardar?: (p: Producto) => void
     /** Ficha del Cajero: Enter guarda la fecha (el Dueño guarda la ficha entera). */
     guardaConEnter?: boolean
+    /** Controla stock y no queda nada: no hay qué fechar (propuesta 0149). */
+    sinStock?: boolean
   }
-  let { productoId, venceEl, productosApi, alGuardar, guardaConEnter = false }: Props = $props()
+  let { productoId, venceEl, productosApi, alGuardar, guardaConEnter = false, sinStock = false }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   let valor = $state(venceEl ?? '')
@@ -28,8 +30,8 @@
   /** Se escribió la fecha a medias: el navegador da el campo como vacío, y guardarlo así borraría la que había. */
   let aMedias = $state(false)
 
-  const cambio = $derived(aMedias || (valor === '' ? null : valor) !== venceEl)
-  const aviso = $derived(avisoVence(valor === '' ? null : valor, hoyLocal()))
+  const cambio = $derived(!sinStock && (aMedias || (valor === '' ? null : valor) !== venceEl))
+  const aviso = $derived(sinStock ? null : avisoVence(valor === '' ? null : valor, hoyLocal()))
 
   function mirar(): void {
     if (!campo) return
@@ -41,7 +43,7 @@
   }
 
   export function textoNuevo(): string | null {
-    return valor === '' ? null : valor
+    return sinStock || valor === '' ? null : valor
   }
 
   /** Hay algo escrito sin guardar (cuenta para «Cambios sin guardar»). */
@@ -51,6 +53,7 @@
 
   /** La fecha está entera (o vacía). Si no, lo dice en el campo. */
   export function completa(): boolean {
+    if (sinStock) return true
     mirar()
     if (aMedias) {
       error = MENSAJE_FECHA_INCOMPLETA
@@ -100,6 +103,8 @@
   bind:elemento={campo}
   {error}
   data-testid="prod-vence"
+  disabled={sinStock}
+  title={sinStock ? 'Sin stock no hay nada que venza' : undefined}
   oninput={mirar}
   onkeyup={mirar}
   onblur={mirar}

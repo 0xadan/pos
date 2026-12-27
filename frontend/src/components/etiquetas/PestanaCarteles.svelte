@@ -1,6 +1,6 @@
 <script lang="ts">
   // Pestaña «Carteles» de «Etiquetas» (lámina P-Carteles; RF-16, ADR 0068; solo el Dueño). Izquierda: las ofertas
-  // vigentes con casilla, el estado de su cartel («oferta nueva», «cambió la oferta», «ya impreso el…») y las copias;
+  // vigentes con casilla, el estado de su cartel («Sin imprimir», «cambió la oferta», «ya impreso el…») y las copias;
   // abajo, lo que quedó en la cola de la impresora; «Lista de todas las ofertas» en la cabecera. Derecha: «Cómo sale».
   // El estado sale de la cola (PENDIENTE e IMPRESA) comparada con la `version` vigente de cada oferta. Sin plata
   // propia: textos, precios y versiones vienen del backend. Sin campo de código: la lectura se ignora (RN-15).
@@ -9,7 +9,7 @@
   import { ErrorApi } from '../../lib/api'
   import { textoErrorCartel, type Cartel, type ClienteCarteles } from '../../lib/cartelesApi'
   import { ModoLista } from '../../lib/cartelesLista.svelte'
-  import { accionesFila, AVISO_PUDO_SALIR, MENSAJE_COLA_ERROR, textoDetalleFila } from '../../lib/colaCarteles'
+  import { accionesFila, AVISO_PUDO_SALIR, estadoCartel, MENSAJE_COLA_ERROR, textoDetalleFila, type EstadoFilaCartel } from '../../lib/colaCarteles'
   import { hrefGestion } from '../../lib/gestion'
   import { crearClienteModelosCartel, type ClienteModelosCartel, type ModeloCartelConSvg } from '../../lib/modelosCartelApi'
   import type { Oferta } from '../../lib/ofertasApi'
@@ -81,19 +81,9 @@
   const seleccion = $derived(new Set(elegidas))
   const reintentables = $derived(pendientes.filter((c) => accionesFila(c, fallas[c.id]?.codigo ?? null).reintentar))
 
-  type EstadoFila = { tono: 'atencion' | 'listo'; texto: string }
-  const ZONA = 'America/Argentina/Buenos_Aires'
-  const diaMes = (iso: string): string => new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, day: '2-digit', month: '2-digit' }).format(new Date(iso))
+  const estadoDe = (id: number): EstadoFilaCartel => estadoCartel(id, pendientes, impresos, versiones)
 
-  function estadoDe(id: number): EstadoFila {
-    if (pendientes.some((c) => c.oferta_id === id)) return { tono: 'atencion', texto: 'En cola: no salió' }
-    const ultimo = impresos.filter((c) => c.oferta_id === id && c.impresa_en !== null).sort((a, b) => (b.impresa_en ?? '').localeCompare(a.impresa_en ?? ''))[0]
-    if (ultimo === undefined) return { tono: 'atencion', texto: 'Pendiente: oferta nueva' }
-    if (versiones[id] !== undefined && versiones[id] !== ultimo.version) return { tono: 'atencion', texto: 'Pendiente: cambió la oferta' }
-    return { tono: 'listo', texto: `Ya impreso el ${diaMes(ultimo.impresa_en as string)}` }
-  }
-
-  const porImprimir = $derived(visibles.filter((o) => estadoDe(o.id).tono === 'atencion'))
+  const porImprimir = $derived(visibles.filter((o) => estadoDe(o.id).tono !== 'listo'))
   // El contador de la pestaña: ofertas sin cartel al día, más lo que quedó en la cola sin oferta en la lista.
   $effect(() => {
     nPendientes = porImprimir.length + pendientes.filter((c) => !visibles.some((o) => o.id === c.oferta_id)).length
@@ -239,7 +229,7 @@
     {o.titulo}
   {:else if c.id === 'cartel'}
     {@const e = estadoDe(o.id)}
-    <Estado tono={e.tono} texto={e.texto} />
+    <Estado tono={e.tono} texto={e.texto} icono={e.icono} />
   {:else}
     <ContadorCopias copias={copias[o.id] ?? 1} onCambiar={(n) => (copias = { ...copias, [o.id]: n })} />
   {/if}

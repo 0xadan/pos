@@ -88,6 +88,47 @@ func (*Repositorio) UltimoRegistro(ctx context.Context, q db.Ejecutor) (time.Tim
 	return db.LeerFecha(f)
 }
 
+// BloqueosDePIN cuenta los bloqueos de PIN por intentos fallidos desde esa hora y dice de quiénes fueron, del más
+// reciente al más viejo. Salen de la auditoría (USUARIO_BLOQUEADO, la escribe shared/usuarios), por el índice de fecha.
+func (*Repositorio) BloqueosDePIN(ctx context.Context, q db.Ejecutor, desde time.Time) (int, []string, error) {
+	filas, err := q.QueryContext(ctx, `SELECT u.nombre, count(*) FROM log_auditoria a JOIN usuario u ON u.id = a.entidad_id
+		WHERE a.fecha_hora >= ? AND a.accion = 'USUARIO_BLOQUEADO' AND a.entidad = 'usuario'
+		GROUP BY u.id ORDER BY max(a.id) DESC`, db.Fecha(desde))
+	if err != nil {
+		return 0, nil, fmt.Errorf("leer los bloqueos de PIN: %w", err)
+	}
+	defer filas.Close()
+	total := 0
+	var nombres []string
+	for filas.Next() {
+		var nombre string
+		var n int
+		if err := filas.Scan(&nombre, &n); err != nil {
+			return 0, nil, fmt.Errorf("leer los bloqueos de PIN: %w", err)
+		}
+		total += n
+		nombres = append(nombres, nombre)
+	}
+	return total, nombres, filas.Err()
+}
+
+// UltimoRegistroTurno devuelve la fecha más nueva entre los pagos, los movimientos de caja y las anulaciones de cobros
+// de cuenta del turno; cero = no hay nada. Cada tabla tiene su índice por turno.
+func (*Repositorio) UltimoRegistroTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (time.Time, error) {
+	var f string
+	err := q.QueryRowContext(ctx, `SELECT MAX(
+		COALESCE((SELECT MAX(created_at) FROM pago WHERE turno_id = ?1), ''),
+		COALESCE((SELECT MAX(fecha_hora) FROM movimiento_caja WHERE turno_id = ?1), ''),
+		COALESCE((SELECT MAX(created_at) FROM anulacion_cobro_cc WHERE turno_id = ?1), ''))`, turnoID).Scan(&f)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("leer lo último registrado del turno %d: %w", turnoID, err)
+	}
+	if f == "" {
+		return time.Time{}, nil
+	}
+	return db.LeerFecha(f)
+}
+
 // msgYaHayAbierto es el RAISE de caja_turno_sin_reemplazo (0005) cuando ya
 // hay un turno ABIERTO. Salta antes que el índice caja_turno_un_abierto.
 const msgYaHayAbierto = "caja_turno: ya hay un turno ABIERTO"

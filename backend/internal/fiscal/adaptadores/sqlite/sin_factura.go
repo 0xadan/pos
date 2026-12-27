@@ -64,6 +64,24 @@ func (*Repositorio) SinFactura(ctx context.Context, q db.Ejecutor, ventaID, pago
 	return d, nil
 }
 
+// SinFacturaCobro: lo mismo para un cobro recibido sin venta («Transferencia» o «Mercado Pago», como en Descartados).
+func (*Repositorio) SinFacturaCobro(ctx context.Context, q db.Ejecutor, cobroID int64) (servicio.DatosSinFactura, error) {
+	var d servicio.DatosSinFactura
+	var cuenta string
+	err := q.QueryRowContext(ctx, `SELECT CASE WHEN r.tipo = 'TRANSFERENCIA_CVU' THEN 'Transferencia' ELSE 'Mercado Pago' END,
+			cc.nombre, r.monto_centavos
+		FROM cobro_recibido r JOIN cuenta_cobro cc ON cc.id = r.cuenta_cobro_id WHERE r.id = ?`, cobroID).
+		Scan(&d.Medio, &cuenta, &d.MontoCentavos)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.DatosSinFactura{}, nil
+	}
+	if err != nil {
+		return d, fmt.Errorf("fiscal: leer el cobro recibido sin factura: %w", err)
+	}
+	d.CuentaNombre = &cuenta
+	return d, nil
+}
+
 // Descartados: las facturas descartadas desde la fecha, de la más nueva a la más vieja, con su motivo de la auditoría.
 func (*Repositorio) Descartados(ctx context.Context, q db.Ejecutor, desde time.Time) ([]servicio.Descartado, error) {
 	filas, err := q.QueryContext(ctx, `SELECT c.id, c.venta_id, c.created_at, c.updated_at, c.monto_centavos, v.numero_ticket,

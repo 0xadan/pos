@@ -32,6 +32,7 @@ func (s *Servicio) completarRevisar(f *FiltroProductos) error {
 	case "", RevisarSinCosto, RevisarSinFoto:
 	case RevisarPorVencer:
 		f.VenceHasta = dominio.VenceHasta(s.ahora())
+		f.OcultarAgotados = s.StockGlobal()
 	case RevisarPrecioViejo:
 		f.PrecioAntes = dominio.DesdeParaDesactualizado(s.ahora(), s.diasPrecioDesactualizado())
 	default:

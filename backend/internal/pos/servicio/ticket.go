@@ -172,7 +172,7 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 				item, err = v.AgregarPesablePorImporte(prod, *p.ImporteCentavos, ahora)
 			}
 		default:
-			item, agrupado, err = v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos, ahora)
+			item, agrupado, err = v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos(), ahora)
 		}
 		if err != nil {
 			return err
@@ -345,6 +345,7 @@ func (s *Servicio) PanelLateral(ctx context.Context) (dominio.PanelLateral, erro
 			for i := range lista {
 				p := &lista[i]
 				p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, false)
+				p.PorCantidad = dominio.MejorPorCantidad(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, false)
 			}
 		}
 		out = dominio.ArmarPanelLateral(turnoID, masUsados, productos)
@@ -509,7 +510,7 @@ func (s *Servicio) AgregarProductoPorID(ctx context.Context, p AgregarProductoPe
 			return err
 		}
 		prod = prod.ConOferta(vigentesDe(ofertas))
-		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos, s.ahora())
+		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos(), s.ahora())
 		if err != nil {
 			return err
 		}
@@ -889,7 +890,7 @@ func (s *Servicio) SumarItem(ctx context.Context, itemID int64) (dominio.Venta, 
 			return err
 		}
 		prod = prod.ConOferta(vigentesDe(ofertas))
-		item, agrupado, err := v.AgregarProducto(prod, 1, s.agruparEscaneos, s.ahora())
+		item, agrupado, err := v.AgregarProducto(prod, 1, s.agruparEscaneos(), s.ahora())
 		if err != nil {
 			return err
 		}
@@ -957,18 +958,21 @@ func (s *Servicio) CrearProductoRapidoYAgregar(ctx context.Context, p ProductoRa
 			CostoReal:           creado.CostoReal,
 			UnidadesPorPack:     1,
 		}
-		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos, s.ahora())
+		// Las ofertas se leen después de crear el producto: si entró a un grupo con oferta, ya es parte de ella
+		// (ADR 0134) y la línea entra con el precio de oferta, como en los demás caminos que agregan productos.
+		ofertas, err := s.ofertasDelTicket(ctx, tx, v)
 		if err != nil {
 			return err
 		}
-		if agrupado {
-			if err := s.repo.ActualizarCantidadItem(ctx, tx, item); err != nil {
-				return err
-			}
-		} else if err := s.persistirItemNuevo(ctx, tx, v, item); err != nil {
+		prod = prod.ConOferta(vigentesDe(ofertas))
+		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos(), s.ahora())
+		if err != nil {
 			return err
 		}
-		if err := s.repo.ActualizarTotalesVenta(ctx, tx, *v); err != nil {
+		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
+			return err
+		}
+		if err := s.aplicarOfertas(ctx, tx, v, ofertas); err != nil {
 			return err
 		}
 		if err := s.hidratarCliente(ctx, tx, v); err != nil {

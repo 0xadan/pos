@@ -19,6 +19,9 @@ func (e *Error) Is(target error) bool {
 // CodigoDatosInvalidos es el código de API de los datos mal cargados.
 const CodigoDatosInvalidos = "datos_invalidos"
 
+// CodigoSinPermiso es el mismo código que da una ruta vedada al Cajero (shared/permisos): 403.
+const CodigoSinPermiso = "sin_permiso"
+
 // Errores de certificado y datos.
 var (
 	ErrNoEsPEM             = &Error{CodigoDatosInvalidos, "El archivo tiene que estar en formato PEM (texto, no binario)."}

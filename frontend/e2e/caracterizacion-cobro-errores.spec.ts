@@ -128,12 +128,15 @@ async function restoCon(page: Page, medio: 'transferencia' | 'qr' | 'tarjeta' | 
 }
 
 /** Confirma y verifica mensaje exacto, sonido, modal abierto, ningún POST de cobro y el foco. */
-async function afirmarFalla(page: Page, mensaje: string, foco: Locator | null, via: 'boton' | 'enter' = 'boton'): Promise<void> {
+async function afirmarFalla(page: Page, mensaje: string, foco: Locator | null, via: 'boton' | 'enter' | 'enter-en-campo' = 'boton'): Promise<void> {
   const posts = capturarPosts(page)
   const antes = await tonosError(page)
   await pausaHumana(page)
   if (via === 'boton') {
     await confirmar(page).click()
+  } else if (via === 'enter-en-campo') {
+    // Enter con el foco donde quedó, en el campo que se acaba de escribir.
+    await page.keyboard.press('Enter')
   } else {
     // Con el aviso de rubro el botón queda deshabilitado: confirma Enter, con el foco fuera del aviso.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
@@ -156,8 +159,9 @@ test('cobro errores: efectivo recibido menor al monto', async ({ page }) => {
   await abrirCobro(page, 'efectivo')
   await campo(tramo(page, 0), 'recibido').fill('1000')
   // El botón dice «Falta $X» y no se puede tocar; Enter igual avisa y no cobra.
-  await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toHaveText(/^Falta \$500/)
-  await afirmarFalla(page, 'Faltan $500: tocá otro medio para el resto.', null, 'enter')
+  await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toHaveAccessibleName('Falta $500')
+  await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toBeDisabled()
+  await afirmarFalla(page, 'Faltan $500: tocá otro medio para el resto.', campo(tramo(page, 0), 'recibido'), 'enter-en-campo')
 })
 
 // CP-31, propuesta 0141: con lo recibido vacío, Enter cobra justo.
@@ -190,7 +194,7 @@ test('cobro errores: fiado como resto con el monto en 0 no cobra', async ({ page
   await restoCon(page, 'fiado')
   await campo(tramo(page), 'monto').fill('0')
   await expect(confirmar(page)).toBeDisabled()
-  await afirmarFalla(page, 'Faltan $1.000: tocá otro medio para el resto.', null, 'enter')
+  await afirmarFalla(page, 'Faltan $1.000: tocá otro medio para el resto.', campo(tramo(page), 'monto'), 'enter-en-campo')
   await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: null }))
 })
 

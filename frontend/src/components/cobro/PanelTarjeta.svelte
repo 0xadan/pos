@@ -27,13 +27,15 @@
     onCampo: (campo: CampoTramo, ev: Event) => void
     /** Mensaje del backend si el lote y cupón ya se usaron (va en el campo). */
     errorCupon?: string | null
+    /** Falta la marca: va en su campo (U-097). */
+    errorMarca?: string | null
     /** Se cargan lote y cupón (propuesta 0140). */
     controlarLotes?: boolean
     cuenta: Snippet
     /** Tabla del Dueño; vacía: cuotas y recargo se escriben a mano. */
     recargos?: RecargoCuotas[]
   }
-  const { tramoId, integrada, enviando, manual, valores, recargoTexto, totalTexto, hayPoint, admiteAMano = true, onModo, onCampo, errorCupon = null, controlarLotes = true, cuenta, recargos = [] }: Props = $props()
+  const { tramoId, integrada, enviando, manual, valores, recargoTexto, totalTexto, hayPoint, admiteAMano = true, onModo, onCampo, errorCupon = null, errorMarca = null, controlarLotes = false, cuenta, recargos = [] }: Props = $props()
 
   const MARCAS_SUGERIDAS = ['Visa', 'Mastercard', 'Naranja', 'Cabal', 'Amex', 'Prex', 'Visa Débito', 'Mastercard Débito']
   const CUOTAS = [{ id: '1', nombre: '1' }, { id: '3', nombre: '3' }, { id: '6', nombre: '6' }]
@@ -94,6 +96,7 @@
         rotulo="Marca"
         class="min-w-0 flex-1"
         data-campo="marca"
+        error={errorMarca}
         data-texto-libre="true"
         list="marcas-tarjeta-sugeridas-{tramoId}"
         placeholder="Visa, Mastercard…"

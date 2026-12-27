@@ -27,12 +27,15 @@
   import {
     accionDeFila,
     accionesVisibles,
+    AVISO_REENVIA_DUENO,
+    reenviaSoloElDueno,
     cuandoFue,
     datosParaCopiar,
     diaCorto,
-    nombreDocReceptor,
+    textoReceptor,
     nombreTipoCbte,
     numeroDeVenta,
+    origenSinFactura,
     numeroComprobante,
     porQueSeHizo,
     porQueSinFactura,
@@ -40,10 +43,10 @@
     puedeReintentar,
     quePasa,
     resumenComprobante,
-    textoCondicion,
     textoReenviar,
     textoResultadoDestrabe,
     textoResultadoReintento,
+    tituloVentasEsperando,
     type QuePasa,
   } from '../lib/pendientes'
   import {
@@ -58,6 +61,7 @@
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { clientePendientes, facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { api } from '../stores/sesion.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
@@ -73,6 +77,8 @@
     clave: string
     testid: string
     ventaId: number | null
+    /** Solo en el pedido de factura de un cobro recibido sin venta. */
+    cobroRecibidoId?: number | null
     creado: string
     porQue: QuePasa
     /** «Ir a Configuración» en vez de «Ver la venta». */
@@ -81,6 +87,8 @@
 
   const audio = crearAudioWeb()
 
+  // Operando un Cajero no se ofrece «Corregir y reenviar»: es solo del Dueño (ADR 0045, enmienda de 2026-12-26).
+  const cajero = $derived(operador.estado.rol === 'CAJERO')
   let flujo = $state<Flujo | null>(null)
   let enviando = $state(false)
   let aviso = $state<{ texto: string; error: boolean } | null>(null)
@@ -119,6 +127,8 @@
       configurar: false,
     })),
   ])
+  // Las descartadas no esperan nada: el Dueño ya decidió no hacerlas (propuesta 0151).
+  const esperan = $derived(tituloVentasEsperando((datos?.eventos.length ?? 0) + (datos?.omitidos.length ?? 0)))
   type Vista = 'facturas' | 'sin'
   let vista = $state<Vista>('facturas')
   const pestanas = $derived<{ id: Vista; nombre: string; testid: string }[]>([
@@ -308,6 +318,8 @@
   />
 {/snippet}
 {#snippet actualizar()}
+  <!-- La nota de crédito sale de la venta: desde acá se llega a la lista (U-086). -->
+  <Boton tamano="encabezado" href="#/informes/ventas" data-testid="facturas-ventas">Ventas</Boton>
   <Boton tamano="encabezado" disabled={facturacionPendiente.estado.cargando} data-testid="actualizar-pendientes" onclick={() => void facturacionPendiente.cargar()}>
     {facturacionPendiente.estado.cargando ? 'Actualizando…' : 'Actualizar'}
   </Boton>
@@ -338,11 +350,12 @@
         }}
       />
     {/if}
+    <p class="m-0 text-detalle text-tinta-suave">Solo las que tenían que llevar factura y no la tienen. El efectivo y el fiado no la llevan si no la pedís.</p>
     <Tabla columnas={columnasSin} filas={sinFactura} clave={(s) => s.clave} testidFila={(s) => s.testid} etiqueta="Ventas sin factura" testid="lista-omitidos" class="shrink-0">
       {#snippet celda(s, col)}
         <div class="flex h-10.75 items-center {col.derecha ? 'justify-end' : ''}">
           {#if col.id === 'venta'}
-            <span class="truncate">{s.ventaId === null ? 'Cobro de cuenta' : numeroDeVenta(s.numeroTicket ?? s.ventaId)} · {cuandoFue(s.creado, ahora)}</span>
+            <span class="truncate">{origenSinFactura(s)} · {cuandoFue(s.creado, ahora)}</span>
           {:else if col.id === 'medio'}
             <span class="truncate">{[s.medio, s.cuentaNombre].filter(Boolean).join(' · ') || '—'}</span>
           {:else if col.id === 'importe'}
@@ -370,19 +383,22 @@
     {:else if comprobantes.length === 0}
       <Panel titulo="Comprobantes sin terminar" class="min-h-60 flex-1" claseCuerpo="flex p-3">
         <div class="flex flex-1 flex-col items-center justify-center gap-2 text-center text-tinta-suave" data-testid="pendientes-vacio">
-          <Icono nombre="listo" tamano={34} />
-          <b class="text-panel text-tinta">Todas las facturas salieron.</b>
+          {#if esperan}
+            <Icono nombre="atencion" tamano={34} class="text-atencion" />
+            <b class="text-panel text-tinta">{esperan.titulo}</b>
+            <span class="max-w-95 text-control">{esperan.detalle}</span>
+          {:else}
+            <Icono nombre="listo" tamano={34} />
+            <b class="text-panel text-tinta">Todas las facturas salieron.</b>
+          {/if}
           <span class="max-w-95 text-control">Última revisión: {cuandoFue(ahora.toISOString(), ahora)}.</span>
         </div>
       </Panel>
       {#if sinFactura.length > 0}{@render panelSinFactura(false)}{/if}
     {:else}
       <Panel titulo="Comprobantes sin terminar" class="shrink-0" claseCuerpo="flex flex-col gap-2.5 p-3">
-        <Aviso
-          tipo="atencion"
-          titulo={comprobantes.length === 1 ? 'Hay 1 comprobante sin salir.' : `Hay ${comprobantes.length} comprobantes sin salir.`}
-          texto={comprobantes.length === 1 ? `Es del ${diaCorto(masViejo)}.` : `El más viejo es del ${diaCorto(masViejo)}.`}
-        />
+        <!-- La cantidad ya la dice la pestaña (propuesta 0161, punto 28). -->
+        <Aviso tipo="atencion" titulo={comprobantes.length === 1 ? `Es del ${diaCorto(masViejo)}.` : `El más viejo es del ${diaCorto(masViejo)}.`} />
         <Tabla
           {columnas}
           filas={comprobantes}
@@ -408,9 +424,12 @@
                 {@const q = quePasa(c)}
                 <span class="flex min-w-0" title={q.texto}><Estado tono={q.tono} icono={q.icono} texto={q.texto} testid="motivo-{c.id}" /></span>
               {:else}
-                {@const a = accionDeFila(c)}
+                {@const a = accionDeFila(c, cajero)}
                 {#if a === 'reenviar'}
-                  <Boton tamano="chico" disabled={ocupado} data-testid="reenviar-{c.id}" onclick={() => reenviar(c)}>{textoReenviar(c)}</Boton>
+                  <!-- «Corregir y reenviar» va solo en el detalle (propuesta 0161, punto 28). -->
+                  {#if !puedeEditarReceptor(c)}
+                    <Boton tamano="chico" disabled={ocupado} data-testid="reenviar-{c.id}" onclick={() => reenviar(c)}>{textoReenviar(c)}</Boton>
+                  {/if}
                 {:else if a === 'reintentar'}
                   <Boton tamano="chico" disabled={ocupado} data-testid="reintentar-{c.id}" onclick={() => void reintentar(c)}>
                     {reintentando === c.id ? 'Reintentando…' : 'Reintentar ahora'}
@@ -427,8 +446,8 @@
       </Panel>
       {#if actual}
         {@const c = actual}
-        {@const visibles = accionesVisibles(c)}
-        {@const primaria = accionDeFila(c)}
+        {@const visibles = accionesVisibles(c, cajero)}
+        {@const primaria = accionDeFila(c, cajero)}
         {@const q = quePasa(c)}
         <Panel
           titulo="{c.ventaId !== null ? `Venta ${numeroDeVenta(c.ventaId)}` : nombreTipoCbte(c.tipoCbte)} · {c.motivo === 'RECHAZADO' ? 'rechazada' : q.texto.split(':')[0].toLowerCase()}"
@@ -444,7 +463,7 @@
             {/snippet}
             {@render dato('Comprobante', `${nombreTipoCbte(c.tipoCbte)} · número reservado ${c.numero === null ? '—' : numeroComprobante(c.puntoVenta, c.numero)}`)}
             {#if angosta}{@render dato('Negocio', `${negocio(c.cuit)} · Punto de venta ${c.puntoVenta}`)}{/if}
-            {@render dato('Cliente', `${nombreDocReceptor(c.receptor.docTipo)} ${c.receptor.docNroEnmascarado} · ${textoCondicion(c.receptor.condicionIva)}`)}
+            {@render dato('Cliente', textoReceptor(c.receptor))}
             {#if c.rechazo.length > 0}
               <div class="flex min-h-7.5 items-center justify-between gap-3 border-b border-linea-renglon px-3 last:border-b-0">
                 <dt class="shrink-0">Lo que dijo ARCA</dt>
@@ -484,6 +503,9 @@
               <Boton variante="principal" disabled={ocupado} data-testid="detalle-reenviar-{c.id}" onclick={() => reenviar(c)}>{textoReenviar(c)}</Boton>
             {/if}
           </div>
+          {#if reenviaSoloElDueno(c, cajero)}
+            <p class="m-0 text-control" data-testid="reenvia-dueno-{c.id}">{AVISO_REENVIA_DUENO}</p>
+          {/if}
           <p class="m-0 text-detalle text-tinta-suave">
             «Copiar los datos» lleva también el código de ARCA{c.rechazo.length > 0 ? ` (${c.rechazo[0].codigo})` : ''}, para el contador. Corregir, descartar y
             destrabar piden un motivo. Una nota de crédito rechazada se reenvía, no se descarta. A los 5 días sin salir pasa a

@@ -29,12 +29,12 @@
   import UsuarioBaja from '../components/configuracion/UsuarioBaja.svelte'
   import UsuarioCambioPin from '../components/configuracion/UsuarioCambioPin.svelte'
   import Usuarios from '../components/configuracion/Usuarios.svelte'
-  import { GUARDADO, SIN_CAMBIOS, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type GuardarVarias, type MotivoPin, type PedirPin } from '../components/configuracion/comun'
+  import { GUARDADO, GUARDADO_SIN_APLICAR, SIN_CAMBIOS, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type GuardarVarias, type MotivoPin, type PedirPin } from '../components/configuracion/comun'
   import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
   import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
   import SubNavegacion from '../components/gestion/SubNavegacion.svelte'
-  import { cuentaDeComisiones, hrefGestion, hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionDelMenu, seccionesConfiguracionPara } from '../lib/gestion'
+  import { cuentaDeComisiones, cuentaDeRuta, hrefGestion, hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionDelMenu, seccionesConfiguracionPara } from '../lib/gestion'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteBackups, type EstadoFrase } from '../lib/backupsApi'
@@ -132,7 +132,6 @@
   let enFrase = $state<{ origen: HTMLElement } | null>(null)
   const hayModal = $derived(pedido !== null || enFrase !== null || enFiscal !== null || enCuenta !== null || enComisiones !== null || enUsuario !== null)
   let editorAtajos = $state<ReturnType<typeof Atajos>>()
-  let llavesCaja = $state<ReturnType<typeof FlagsCaja>>()
 
   async function recargar(): Promise<void> {
     config = await cliente.obtener()
@@ -265,16 +264,20 @@
     const igual = Object.entries(cambios).every(([k, v]) => canonico(v) === canonico(actual.valores[k]))
     if (igual) return SIN_CAMBIOS
     let sinCambios = false
+    let sinAplicar = false
     const hecho = await pedirPin(async (pin) => {
       const r = await cliente.guardar(nombre, { huella: actual.huella, valores: { ...actual.valores, ...cambios }, pin })
       sinCambios = r.sinCambios
+      sinAplicar = r.pendienteReinicio
     })
     if (!hecho) return ''
     await recargar()
-    return sinCambios ? SIN_CAMBIOS : GUARDADO
+    // Las teclas y el lector rigen al instante, también en esta pantalla.
+    if (nombre === 'atajos' || nombre === 'flags') void teclado.cargar()
+    return sinCambios ? SIN_CAMBIOS : sinAplicar ? GUARDADO_SIN_APLICAR : GUARDADO
   }
 
-  // Varias partes con un solo PIN (T-DIS-19, «Caja y teclas»): se mandan en orden; si una falla, las que siguen no
+  // Varias partes con un solo PIN (T-DIS-19, «Local y equipos»): se mandan en orden; si una falla, las que siguen no
   // se mandan y el error sale. Lo ya guardado no se repite si el PIN se vuelve a pedir. Al final se recarga siempre.
   const guardarVarias: GuardarVarias = async (partes) => {
     const cambiadas = partes.filter((p) => {
@@ -390,13 +393,11 @@
                 config={teclado.estado.config}
                 {cliente}
                 guardar={guardarSeccion}
-                {guardarVarias}
-                acompanante={() => llavesCaja}
                 {pedirPin}
                 {recargar}
               >
                 {#snippet pie()}
-                  {#if config}<FlagsCaja bind:this={llavesCaja} flags={config.flags} duenoVerificado={operador.duenoVerificado} />{/if}
+                  {#if config}<FlagsCaja flags={config.flags} guardar={guardarSeccion} duenoVerificado={operador.duenoVerificado} />{/if}
                 {/snippet}
               </Atajos>
             {/if}
@@ -434,7 +435,7 @@
               {abrirComisiones}
               {versionComisiones}
               fiado={config.flags.valores.fiado_enabled === true}
-              cuentaInicial={comisionesDeRuta}
+              cuentaInicial={cuentaDeRuta(ruta.partes)}
               enOpciones={seccion === 'cobros-recibidos'}
               aviso={pedido === null ? avisoLector : ''}
             >

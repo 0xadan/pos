@@ -297,3 +297,25 @@ describe('cargas', () => {
     expect(estados).toEqual(['cargando', 'error', 'cargando', 'listo'])
   })
 })
+
+// Auditoría 2026-12-26, U-013, y revisión de dinero: varios avisos de comisión en un renglón que nombra las cuentas.
+describe('resumenAvisosComision', () => {
+  const a = (cuenta: string, mensaje = `m-${cuenta}`) => ({ cuentaCobroId: 1, cuenta, medio: 'QR', cuotas: null, mensaje })
+
+  it('con uno, el mensaje del backend', async () => {
+    const { resumenAvisosComision } = await import('./rentabilidad')
+    expect(resumenAvisosComision([a('Almacén MP', 'La cuenta «Almacén MP» no tiene comisión de QR cargada: se toma como cero.')])).toBe('La cuenta «Almacén MP» no tiene comisión de QR cargada: se toma como cero.')
+    expect(resumenAvisosComision([])).toBe('')
+  })
+
+  it('con varios, cuántas cuentas y cuáles, sin repetir la que tiene dos medios', async () => {
+    const { resumenAvisosComision } = await import('./rentabilidad')
+    expect(resumenAvisosComision([a('Almacén MP'), a('Almacén MP'), a('Payway')])).toBe('Hay pagos sin comisión en 2 cuentas (Almacén MP y Payway): se toman como cero.')
+    expect(resumenAvisosComision([a('Almacén MP'), a('Almacén MP')])).toBe('Hay pagos sin comisión en la cuenta «Almacén MP», en 2 medios: se toman como cero.')
+  })
+
+  it('con más de tres cuentas nombra tres y cuenta el resto', async () => {
+    const { resumenAvisosComision } = await import('./rentabilidad')
+    expect(resumenAvisosComision([a('A'), a('B'), a('C'), a('D'), a('E')])).toBe('Hay pagos sin comisión en 5 cuentas (A, B, C y 2 más): se toman como cero.')
+  })
+})

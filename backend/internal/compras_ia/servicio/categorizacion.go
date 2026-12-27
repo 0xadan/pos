@@ -132,7 +132,7 @@ func (s *Servicio) SugerirCategoriasFilas(ctx context.Context, filas []FilaASuge
 // claveParaSugerir exige la IA habilitada y una clave legible.
 func (s *Servicio) claveParaSugerir(ctx context.Context) (registro.Secreto, error) {
 	var vacia registro.Secreto
-	if !s.d.IAHabilitada {
+	if !s.iaHabilitada() {
 		return vacia, dominio.ErrIADesactivada
 	}
 	clave, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())

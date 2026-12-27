@@ -357,3 +357,16 @@ export function crearCargaMapa(opciones: { pedir: (dias: 30 | 60) => Promise<Map
     },
   }
 }
+
+/**
+ * Los avisos de comisión en un renglón (U-013). Con uno, el mensaje del backend; con varios, cuántas cuentas y cuáles.
+ * No dice «sin cargar»: una cuenta puede tener comisión y pagos anteriores a ella.
+ */
+export function resumenAvisosComision(avisos: readonly { cuenta: string; mensaje: string }[]): string {
+  if (avisos.length === 0) return ''
+  if (avisos.length === 1) return avisos[0].mensaje
+  const cuentas = [...new Set(avisos.map((a) => a.cuenta))]
+  if (cuentas.length === 1) return `Hay pagos sin comisión en la cuenta «${cuentas[0]}», en ${avisos.length} medios: se toman como cero.`
+  const nombres = cuentas.length <= 3 ? `${cuentas.slice(0, -1).join(', ')} y ${cuentas.at(-1)}` : `${cuentas.slice(0, 3).join(', ')} y ${cuentas.length - 3} más`
+  return `Hay pagos sin comisión en ${cuentas.length} cuentas (${nombres}): se toman como cero.`
+}

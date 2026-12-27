@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -104,6 +105,12 @@ func (e *entornoCobros) cobroEn(estado dominio.EstadoCobroRecibido, tipo dominio
 		return err
 	}); err != nil {
 		e.t.Fatal(err)
+	}
+	// El cobro figura acreditado en Mercado Pago: «Facturar» a mano lo consulta antes (B-007, ADR 0114).
+	if n, err := strconv.ParseInt(op, 10, 64); err == nil {
+		e.mpPagos.mu.Lock()
+		e.mpPagos.pagos = append(e.mpPagos.pagos, ingresoCVU(n, monto, fecha))
+		e.mpPagos.mu.Unlock()
 	}
 	return id
 }

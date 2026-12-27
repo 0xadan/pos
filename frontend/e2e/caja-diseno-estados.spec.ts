@@ -13,7 +13,7 @@
 //       QR                  -> "aviso-qr-pagado", "aviso-qr-sin-venta", "aviso-qr-no-cobrado"
 //       tope                -> los de AvisoTope (sin testid propio: se identifica por su texto)
 //       reimpresión         -> "mensaje-reimpresion"
-//       informativo         -> "aviso-caja" (texto + «Cerrar (Esc)»)
+//       informativo         -> "aviso-caja" (texto + ✕ «Cerrar aviso», Esc)
 //     La última venta NO va en la banda: es la tarjeta del estado vacío del ticket (abajo).
 //   - Estado vacío del ticket: data-testid="ticket-vacio" (sin ítems), que CONTIENE a
 //     data-testid="aviso-ultima-venta" con «Venta cobrada…: $total» y «Vuelto: $x» cuando hubo efectivo.

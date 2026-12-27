@@ -554,12 +554,37 @@ func (c *calcRent) cobroRecibido(cr CobroRecibidoRentabilidad) error {
 // prorrateada (RN-08, RN-26). Producto y rubro usan la misma clave y el mismo
 // valor con ajustes que el informe de ventas, así que los montos coinciden.
 func ArmarRentabilidad(d DatosRentabilidad) (Rentabilidad, error) {
-	c := &calcRent{d: d, avisos: map[string]AvisoComision{}, prods: map[claveInforme]*acumProd{}, rubros: map[claveInforme]*acumRubro{}}
-	for _, v := range d.Ventas {
-		if err := c.venta(v); err != nil {
-			return Rentabilidad{}, err
+	x := NuevoAcumuladorRentabilidad(d)
+	if err := x.Ventas(d.Ventas); err != nil {
+		return Rentabilidad{}, err
+	}
+	return x.Cerrar()
+}
+
+// AcumuladorRentabilidad arma lo mismo que ArmarRentabilidad recibiendo las ventas de a tramos, para no tener en
+// memoria las de todo el período (auditoría 2026-12-26, B-016). El orden es el de siempre: todas las ventas, por
+// fecha, y después devoluciones, cobros de cuenta y cobros recibidos.
+type AcumuladorRentabilidad struct{ c *calcRent }
+
+// NuevoAcumuladorRentabilidad recibe los datos del período; las ventas de d no se miran: van por Ventas.
+func NuevoAcumuladorRentabilidad(d DatosRentabilidad) *AcumuladorRentabilidad {
+	d.Ventas = nil
+	return &AcumuladorRentabilidad{c: &calcRent{d: d, avisos: map[string]AvisoComision{}, prods: map[claveInforme]*acumProd{}, rubros: map[claveInforme]*acumRubro{}}}
+}
+
+// Ventas suma un tramo de ventas; los tramos van en orden de fecha.
+func (x *AcumuladorRentabilidad) Ventas(ventas []VentaRentabilidad) error {
+	for _, v := range ventas {
+		if err := x.c.venta(v); err != nil {
+			return err
 		}
 	}
+	return nil
+}
+
+// Cerrar suma lo que no son ventas, ordena y devuelve el resultado.
+func (x *AcumuladorRentabilidad) Cerrar() (Rentabilidad, error) {
+	c, d := x.c, x.c.d
 	for _, dev := range d.Devoluciones {
 		if err := c.devolucion(dev); err != nil {
 			return Rentabilidad{}, err

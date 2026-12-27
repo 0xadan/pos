@@ -146,11 +146,28 @@ func TestAvisoRetiro_GuardarOtraLlaveNoLoPierde(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ahora, _ := m.leerComo(ctx); res.Huella != ahora.Huella {
-			t.Error("la huella devuelta no es la de su lectura")
-		}
 		if got := m.enDisco(); got != montoAviso {
 			t.Fatalf("en disco = %d; quiero %d", got, montoAviso)
+		}
+		ahora, vAhora := m.leerComo(ctx)
+		if ctx == m.cajero {
+			if res.Huella != ahora.Huella {
+				t.Error("la huella devuelta no es la de su lectura")
+			}
+		} else {
+			// ADR 0133: el PIN bueno de ese guardado dejó al Dueño verificado en su pantalla. La respuesta trae la
+			// huella de lo que él veía (sin el monto); la lectura siguiente ya es la completa, y con la huella
+			// devuelta se puede seguir guardando sin perder el monto.
+			if vAhora[claveAviso] != float64(montoAviso) || len(ahora.Ocultas) != 0 {
+				t.Errorf("Dueño ya verificado: monto %v, ocultas %v", vAhora[claveAviso], ahora.Ocultas)
+			}
+			if res.Huella == ahora.Huella {
+				t.Error("la huella devuelta tiene que ser la de la vista sin el monto")
+			}
+			v["impresion_default"] = "imprimir"
+			if _, err := m.guardarComo(ctx, res.Huella, v); err != nil || m.enDisco() != montoAviso {
+				t.Errorf("guardar otra vez con la huella devuelta: %v, en disco %d", err, m.enDisco())
+			}
 		}
 		// Sin cambios, la respuesta tampoco trae la huella completa.
 		est, v = m.leerComo(ctx)
@@ -159,7 +176,11 @@ func TestAvisoRetiro_GuardarOtraLlaveNoLoPierde(t *testing.T) {
 		}
 	}
 	// Leyó sin verificar y entró con su PIN antes de guardar: se guarda igual y el monto queda.
+	m.usu.OlvidarVerificacion(2) // el guardado de arriba lo dejó verificado (ADR 0133)
 	est, v := m.leerComo(m.sinPIN)
+	if _, hay := v[claveAviso]; hay {
+		t.Fatal("sin verificar no tiene que ver el monto")
+	}
 	v["impresion_modo"] = "preguntar"
 	if _, err := m.guardarComo(m.verificado, est.Huella, v); err != nil || m.enDisco() != montoAviso {
 		t.Errorf("verificado con la lectura anterior: %v, en disco %d", err, m.enDisco())

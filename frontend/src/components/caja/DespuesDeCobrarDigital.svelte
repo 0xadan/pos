@@ -1,13 +1,14 @@
 <script lang="ts">
   // Después de cobrar con un pago digital (lienzo C-Despues-de-cobrar-digital; RF-55, RN-04): qué entró, cómo va la
-  // factura y el ticket, y las acciones. La caja sigue en modo Escaneo: ningún control toma el foco (RN-15).
+  // factura y las acciones. La caja sigue en modo Escaneo: ningún control toma el foco (RN-15).
   import { onMount } from 'svelte'
   import { crearClienteComprobantes, type ComprobanteVenta } from '../../lib/comprobantesApi'
   import { formatearPantalla } from '../../lib/dinero'
   import { textoVentaCobrada } from '../../lib/cobroQR'
   import { horaVenta, numeroComprobante } from '../../lib/ventasLista'
   import { mostrarEnVisor } from '../../lib/visorFactura'
-  import { estadoFacturaDespues, facturaDespues, type DatosUltimaVenta } from '../../lib/ultimaVenta'
+  import { seguirFactura } from '../../lib/seguirFactura'
+  import { estadoFacturaDespues, type DatosUltimaVenta } from '../../lib/ultimaVenta'
   import { api } from '../../stores/sesion.svelte'
   import Boton from '../base/Boton.svelte'
   import Estado from '../base/Estado.svelte'
@@ -26,9 +27,7 @@
   } = $props()
 
   const clienteComprobantes = crearClienteComprobantes(api)
-  // La factura sale por el outbox: se vuelve a preguntar un rato, hasta que tenga CAE.
-  const INTENTOS = 8
-  const CADA_MS = 1500
+  // La factura sale por el outbox: se vuelve a preguntar un rato, hasta que tenga CAE (lib/seguirFactura).
   const hora = horaVenta(new Date().toISOString())
 
   let factura = $state<ComprobanteVenta | null>(null)
@@ -38,29 +37,12 @@
 
   const QUE = { QR: 'el pago con QR', TARJETA: 'el pago con tarjeta', TRANSFERENCIA: 'la transferencia' } as const
 
-  onMount(() => {
-    let vivo = true
-    let temporizador: ReturnType<typeof setTimeout> | undefined
-    let intentos = 0
-    const mirar = async (): Promise<void> => {
-      intentos++
-      try {
-        const lista = await clienteComprobantes.listar(aviso.digital.ventaId)
-        if (!vivo) return
-        factura = facturaDespues(lista)
-      } catch {
-        if (!vivo) return
-      }
-      if (factura !== null && factura.estado !== 'PendienteCAE') terminado = true
-      else if (intentos >= INTENTOS) terminado = true
-      else temporizador = setTimeout(() => void mirar(), CADA_MS)
-    }
-    void mirar()
-    return () => {
-      vivo = false
-      clearTimeout(temporizador)
-    }
-  })
+  onMount(() =>
+    seguirFactura((id) => clienteComprobantes.listar(id), aviso.digital.ventaId, (f, fin) => {
+      factura = f
+      terminado = fin
+    }),
+  )
 
   const numero = $derived(factura?.numero != null ? numeroComprobante(factura.puntoVenta, factura.numero) : null)
   const conQR = $derived(factura !== null && factura.urlQr !== null && numero !== null)
@@ -91,19 +73,15 @@
       {[aviso.digital.automatico ? 'Mercado Pago' : null, aviso.digital.cuenta || null, hora, 'no hay vuelto'].filter(Boolean).join(' · ')}
     </span>
     <dl class="m-0 mt-1 w-full max-w-130 rounded-control border border-linea text-control">
-      <div class="flex h-8.5 items-center gap-2.5 border-b border-linea-renglon px-3">
-        <dt class="flex-1 text-left">Pago</dt>
-        <dd class="m-0"><Estado tono="listo" texto={aviso.digital.automatico ? 'Aprobado por Mercado Pago' : 'Anotado a mano'} /></dd>
-      </div>
-      <div class="flex h-8.5 items-center gap-2.5 border-b border-linea-renglon px-3">
+      {#if aviso.digital.automatico}
+        <div class="flex h-8.5 items-center gap-2.5 border-b border-linea-renglon px-3">
+          <dt class="flex-1 text-left">Pago</dt>
+          <dd class="m-0"><Estado tono="listo" texto="Aprobado por Mercado Pago" /></dd>
+        </div>
+      {/if}
+      <div class="flex h-8.5 items-center gap-2.5 px-3">
         <dt class="shrink-0 text-left">Factura C</dt>
         <dd class="m-0 flex min-w-0 flex-1 justify-end" data-testid="despues-factura"><Estado tono={estadoFactura.tono} texto={estadoFactura.texto} /></dd>
-      </div>
-      <div class="flex h-8.5 items-center gap-2.5 px-3">
-        <dt class="flex-1 text-left">Ticket</dt>
-        <dd class="m-0">
-          {#if aviso.imprimir === false}<Estado tono="apagado" texto="No se imprime" />{:else}<Estado tono="listo" texto="Enviado a imprimir" />{/if}
-        </dd>
       </div>
     </dl>
   </div>

@@ -81,6 +81,8 @@ const SECCION5_SIN_MOD: Def[] = [
   ['U', 'u', 'Cambiar usuario'],
   ['H', 'h', 'Ayuda con el mapa de teclas'],
   ['Supr', 'Delete', 'Borrar el ítem seleccionado'],
+  ['+', '+', 'Sumar uno al ítem seleccionado'],
+  ['-', '-', 'Restar uno al ítem seleccionado'],
   ['↑', 'ArrowUp', 'Seleccionar línea anterior'],
   ['↓', 'ArrowDown', 'Seleccionar línea siguiente'],
 ]

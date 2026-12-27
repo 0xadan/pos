@@ -381,24 +381,34 @@ Revisores por función, al cierre final: datos en las que llevan migración; din
 
 ## Fase Android (PWA)
 
-- [ ] **T-AND1-01 PWA instalable por Tailscale.** HTTPS, manifest e instalación, diseño adaptable, backend escuchando también en la interfaz de Tailscale, token por dispositivo (RNF-04).
-  *Acepta:* la PWA instalada abre por HTTPS desde el celular; un dispositivo sin token es rechazado.
-- [ ] **T-AND1-02 Productos, cobro y etiquetas desde el celular.** RF-15 y RF-23.
-  *Acepta:* CP-14 y HU-09.
+- [ ] **T-AND1-01 PWA instalable por Tailscale.** HTTPS, manifest e instalación, diseño adaptable, backend escuchando también en la interfaz de Tailscale, token por dispositivo (RNF-04). Varios dispositivos: código de un solo uso pedido en la PC con PIN, nombre por celular, lista y baja; vincular un celular no desconecta la caja (RF-23, propuesta 0152). El WebSocket deja de mandar todo a todos. Diseño: `docs/diseno/android/` (láminas `04-pantallas.html` y `04b-pantallas.html`, piezas en `sistema.css`).
+  *Acepta:* la PWA instalada abre por HTTPS desde el celular; un dispositivo sin token es rechazado; CP-103 y CP-104.
+- [ ] **T-AND1-02 Productos, cobro, etiquetas y carteles desde el celular.** RF-15, RF-16 y RF-23: las cinco secciones, el escáner con modos Consultar y Etiqueta, alta rápida, cambio de precio con control de «precio visto», cola de Imprimir y carteles de oferta (propuesta 0152).
+  *Acepta:* CP-14, CP-105 y HU-09.
 - [ ] **T-AND1-03 Asistente desde el celular.** La misma API de T-PC5-10 desde la PWA por Tailscale, sin funciones nuevas (RF-82). Depende de T-AND1-01, T-AND1-02 y T-PC5-10.
   *Acepta:* escenario `@AND-1` de HU-23.
-- [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24).
+- [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24). Incluye ofertas vigentes; costos solo para quien puede verlos; la pantalla dice de cuándo es la copia.
   *Acepta:* después de sincronizar, en modo avión se consulta un producto; un producto borrado en la PC desaparece en la próxima sincronización.
-- [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42).
-  *Acepta:* CP-18 y HU-10.
-- [ ] **T-AND2-03 Lista de compras con tildes.** RF-78.
-  *Acepta:* la lista se genera desde las ventas y las tildes se conservan sin conexión.
+- [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42). «Guardar este costo» como cotización (propuesta 0155).
+  *Acepta:* CP-18, CP-113 y HU-10.
+- [ ] **T-AND2-05 Anotar sin conexión.** RN-29: cola de anotaciones con clave única, subida en lote y rechazos explicados (propuesta 0155). Depende de T-AND2-01. Va antes de T-AND2-03.
+  *Acepta:* CP-114 y CP-115.
+- [ ] **T-AND2-03 Compra encargada.** RF-78, RF-94, RN-27 y «Queda poco» de RF-18: encargar un pedido a una persona con tope, efectivo y porcentaje de consulta; motivo por renglón; respuestas de un toque; rendición; foto de la boleta (propuesta 0153). Backend primero. Depende de T-AND2-01 y T-AND2-05.
+  *Acepta:* CP-106 a CP-108 y el escenario nuevo de HU-10.
+- [ ] **T-AND2-04 Vender sin sistema.** RF-95 y RN-28: ventas guardadas en el celular, pasar a la caja en lote, unión con cobros recibidos, tarjeta con terminal suelta, renglón aparte en el Cierre (propuesta 0154). Backend primero; revisores de dinero, pagos y fiscal. Depende de T-AND1-01, T-AND1-02 y T-AND2-01.
+  *Acepta:* CP-109 a CP-112, CP-118 y HU-24.
 - [ ] **T-AND3-01 Foto rápida de productos.** Escanear → foto → quitar fondo (RF-56).
   *Acepta:* la foto queda asociada al producto escaneado y se ve en la PC.
 - [ ] **T-AND3-02 Publicar ofertas con Compartir.** RF-57.
   *Acepta:* CP-27.
-- [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79.
+- [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79, con el Inicio del cajero (propuesta 0152).
   *Acepta:* los totales del día coinciden con el Cierre X de la PC.
+- [ ] **T-AND3-04 Control de góndola.** RF-96 (propuesta 0155).
+  *Acepta:* una lectura marcada «No, imprimir» manda la etiqueta y queda anotado cuándo se controló el producto.
+- [ ] **T-AND3-05 Conteo de stock.** RF-97 (propuesta 0155).
+  *Acepta:* CP-116.
+- [ ] **T-AND3-06 Recepción por renglón.** RF-98 (propuesta 0155).
+  *Acepta:* CP-117.
 
 ---
 

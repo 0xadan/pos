@@ -12,6 +12,7 @@
   import type { ClienteReposicion, CuerpoPedido, ItemPedido, Pedido } from '../../../lib/reposicionApi'
   import { crearGuardado, type EstadoGuardado } from '../../../lib/guardadoBorrador'
   import { accionError, cuerpoDesdePedido, milesimasDeTexto, packDeTexto, puedeRestar, puedeSumar, restarPack, sumarPack, textoCantidad, TOPE_CANTIDAD_MILESIMAS } from '../../../lib/reposicionVista'
+  import { hrefGestion } from '../../../lib/gestion'
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
   import Casilla from '../../base/Casilla.svelte'
@@ -372,7 +373,7 @@
     </Casilla>
     <span class="flex-1"></span>
     {#if !p.telefonoValido}
-      <Aviso tipo="atencion" titulo="Este proveedor no tiene WhatsApp." texto="Copiá el texto o cargale el número." testid="enviar-sin-telefono" />
+      <Aviso tipo="atencion" titulo="Este proveedor no tiene WhatsApp." texto="Copiá el texto o cargale el número." testid="enviar-sin-telefono" accion={{ texto: 'Ir a su ficha', href: hrefGestion('compras', 'proveedores', p.proveedorId), testid: 'enviar-ir-ficha' }} />
     {/if}
     <Boton tamano="grande" class="h-9! text-control! font-semibold!" data-testid="enviar-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
     <Boton variante="principal" tamano="codigo" data-testid="enviar-confirmar" disabled={ocupado} onclick={() => void enviar()}

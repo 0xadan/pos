@@ -4,12 +4,70 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Buscar fotos que faltan.** En Productos, «Buscar fotos» busca sola, por código de barras, la foto de los productos que no tienen, empezando por los más vendidos. Las revisás de a 12, desmarcás las que estén mal y guardás el resto. Busca en Carrefour, Jumbo y Open Food Facts, y se puede apagar en Configuración (T-NUE-151, propuesta 0148).
+- **En la ficha, «Buscar en internet» deja elegir** entre las fotos encontradas. También podés pegar una imagen copiada con Ctrl+V (T-NUE-151).
+- **Al buscar se ve la oferta por cantidad:** «2 por $3.500» al lado del precio, también en Consultar precio y en los botones de la caja (T-NUE-149, propuesta 0146).
+- **Repetir una oferta terminada:** abre una nueva con lo mismo cargado, desde hoy y por la misma cantidad de días. Está en la lista y en la ficha (T-NUE-149).
+- **«Armar oferta» en la ficha de un grupo de precio**, con «Todo el grupo» ya marcado (T-NUE-149).
+- **Hoy avisa las ofertas que terminan hoy o mañana**, para que decidas si las seguís (T-NUE-149).
 - **La caja avisa cuando falta una para la oferta:** «Llevando 1 más: 2 x Pepsi 1,5 L por $3.500. Ahorra $500.», para que se lo ofrezcas al cliente. «Agregar 1 más» suma otra igual; si es de un grupo, puede ser cualquiera. No suena, no frena la venta y no insiste cuando la oferta ya entró (T-NUE-148, propuesta 0145).
 - **Ofertas para todo un grupo de precio.** Al elegir un producto agrupado en una oferta de precio o por cantidad aparece «Todo el grupo»: una sola oferta y un solo cartel para todos. Por cantidad se mezclan: una común y una light hacen el «2 ×». Si sumás o sacás un producto del grupo, la oferta lo sigue (T-NUE-147, propuesta 0144).
 - **El vencimiento se pone al cargar la compra**, a mano o desde la boleta leída, y al guardar pasa a la ficha del producto. Es opcional. Si todavía rige una fecha anterior, «Dejar 27/12» la conserva (T-NUE-146, propuesta 0143).
 - **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
 - **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **Teclas nuevas en la caja: `+` y `-`** suman y restan una unidad al renglón elegido, igual que los botones. También en la devolución (propuesta 0161).
+- **Alta rápida en la caja:** después del nombre viene el precio, como un campo más; costo y margen quedan abajo y siguen calculando igual (propuesta 0159).
+- **La caja no muestra avisos del sistema ni «Conviene hacer un retiro» en medio de una venta:** salen con el ticket vacío, y los del sistema solo al Dueño. El chip de arriba dice «1 factura trabada» (propuesta 0159).
+- **«Pedir factura» se llama igual en el ticket y en el cobro,** y ahora también se puede marcar en Fiado, con la casilla o con `C`. Marcada dice «Factura C por $…» (propuestas 0156 y 0161).
+- **El documento del cliente se puede corregir con «Cambiar» hasta que se cobre la primera parte,** también si el cobro se reabre (propuesta 0157).
+- **La ventana de cobro ya no salta:** el título y la ✕ quedan en el mismo lugar al cambiar de medio. En las esperas el importe se lee una sola vez, grande (propuesta 0160).
+- **Después de cobrar con un medio digital** queda «Factura C» y, si lo aprobó Mercado Pago, «Pago». **Cobrar una deuda con un solo cargo** muestra solo la tabla. **«Imprimir el comprobante» de una deuda** sigue la misma configuración que el ticket.
+- **Devolución:** el recuadro «Se devuelve» sale solo con pago mixto. **Cierre Z:** los avisos van en un renglón, «3 avisos del sistema · Ver los avisos».
+- **«Ver ventas» y «Devolver una venta» son una sola entrada, «Ventas y devoluciones».** Las ventanas dicen «Ventana abierta». La ayuda dice «Varios iguales · 3* y el código».
+- **Facturas:** si hay ventas esperando su factura, arriba dice «Hay 1 venta que todavía espera su factura.» en vez de «Todas las facturas salieron.» (propuesta 0151). «Corregir y reenviar» queda solo en el detalle.
+- **Hoy:** lo que falta de la puesta en marcha va en un renglón («Faltan 4 cosas de la puesta en marcha · Ver»); «Para reponer» no sale con el stock apagado; y dice cuánto te deben («Te deben $141.550 · 9 clientes»). La contraseña de las copias que falta sigue aparte, en rojo.
+- **Copias de seguridad sin contraseña:** un solo cartel, con «Cargar contraseña» en azul. **Cobros recibidos:** se fue el cartel repetido.
+- **Clientes:** «Vencidos hoy» y «al día» en gris. **Configuración:** el punto de venta se carga solo en «Conexión con ARCA»; la balanza no muestra la ruta; en Diagnóstico, «Cómo está todo» va primero.
+- **Productos:** en la ficha, «Stock y vencimiento» va antes que «Códigos» y el grupo de precio después del costo; el precio tiene forma de campo. **Mermas:** «Anotar una merma». **Carteles:** «Sin imprimir» en gris y la vista previa más grande. **Ofertas:** se fue la píldora «Vigentes». **Rubros:** «Borrar» solo donde se puede. **Importador:** la IA se pregunta una sola vez. **Compra:** el aviso de costo no repite lo que ya dice el renglón.
+- **Elegir a qué cobro corresponde un pago anotado a mano es solo del Dueño, con su PIN** (documento maestro v3.40, propuesta 0158).
+- **Después de «Ver los tickets» desde el Cierre Z, el cierre vuelve solo** al cerrar la lista, si no se retomó ninguno.
+- **Los avisos de la caja se cierran con la ✕,** y la impresora avisa en una sola franja. El encabezado del ticket dice cuántos renglones hay cuando la lista no entra.
+- **Si el servidor falla al cobrar, la caja dice qué pasó:** «No se cobró nada» solo con efectivo o fiado y el ticket intacto; con tarjeta o transferencia a mano avisa que no se le cobre de nuevo al cliente; ante la duda manda a mirar Ventas.
+- **En el cobro, con el documento cargado queda «Cliente: DNI …» y «Cambiar»** para corregirlo antes de cobrar.
+- **Descuento con una cajera:** `Enter` en «Cuánto» pasa al PIN sin marcar error.
+- **Alta de producto:** si la fuente trae la presentación («300 g»), llena «Contenido neto» y avisa que lo completó. El producto recién creado queda marcado en la lista.
+- **Etiquetas:** casilla para marcar o desmarcar todas. **Ofertas y grupos:** una ganancia negativa se lee «Perdés $50». Una oferta terminada ya no muestra botones que no sirven.
+- **Lotes de tarjeta:** «Faltan $500» o «Sobran $500» en vez del importe con signo. **Auditoría:** la lista de acciones va agrupada. **Conciliación:** «Ir a Facturas» abre esa factura.
+- **Clientes:** el orden por nombre ya no manda al final los nombres con acento.
+- **La caja tiene una sola zona de avisos.** Antes eran tres bandas que se apilaban y corrían la lista. Ahora sale un aviso por vez, con «Ver N avisos más». El error de lo que se acaba de escanear se ve siempre.
+- **Con «No encontramos el código…» a la vista, `Enter` abre el alta del producto.**
+- **«Pedir factura» se apaga, y dice por qué, cuando no hay ningún CUIT listo para facturar.**
+- **El menú dice «Dueño · sin verificar»** cuando todavía no se puso el PIN.
+- **Tarjeta a mano propone la última terminal a mano que se usó,** no la cuenta del Point. Nunca cambia sola a una cuenta de otro CUIT.
+- **En el cobro, los errores salen debajo de su campo** (la marca de la tarjeta, el DNI de una venta grande), y con fiado sin cliente `Enter` abre el buscador. El buscador abierto desde ahí no trae a nadie marcado: hay que elegir.
+- **Configuración avisa antes de perder lo cargado:** al cambiar de sección o de pantalla con algo sin guardar pregunta si lo guardás, lo descartás o seguís ahí.
+- **Los avisos de Hoy dicen qué hacer y dónde** («Cargala en Copias de seguridad.», «Se destraban en Facturas.»).
+- **En los buscadores de productos, las flechas recorren y `Enter` elige** (lista de productos, oferta, boleta y lista de corredor). `Enter` también confirma en «Anotar un pago» y en «Impuestos del costo».
+- **El alta de producto marca el campo que falta** y pone el foco ahí. Los botones apagados de la boleta dicen por qué.
+- **Antes de activar una oferta que pierde plata, pregunta** («Con este precio perdés $44,62 por combo. ¿Activarla igual?»).
+- **Lista de corredor:** al elegir el producto la fila queda tildada, salvo que el importe se haya leído con dudas. **Compras:** no se sugiere un precio igual al que ya tiene. **Aumento:** «Redondear de a» y botón «Imprimir las etiquetas» al terminar.
+- **Rentabilidad:** varias comisiones que faltan van en un renglón que nombra las cuentas. **Topes:** la categoría se elige de una lista A a K. **Facturas:** botón «Ventas» y «Consumidor final, sin documento» en vez de «DNI 0». **Auditoría:** el detalle de emparejar, clave de la IA y cobros recibidos se lee en castellano.
+- **Lo que salió bien en la caja se avisa en verde y se va solo.** «Cajón abierto.», «Ticket cancelado.» y «Envase devuelto» ya no salen en amarillo con un botón «Cerrar»: salen en verde y desaparecen con el próximo producto.
+- **El descuento del ticket dice a qué se le hizo:** «Descuento en Leche La Serenísima» o «Descuento al ticket», sin el «1» ni la palabra «AJUSTE».
+- **Después de cobrar en efectivo con factura, la caja muestra cómo va la factura** («Factura C · Saliendo…» y después su número), igual que con un pago digital.
+- **Al guardar un producto, una oferta o un grupo, la ficha no se mueve:** aparece «✓ Guardado» al lado del botón.
+- **La ficha de oferta marca todo lo que falta de una vez,** debajo de cada campo, y «¿Conviene?» dice qué falta para calcular.
+- **El rubro de la factura de una cuenta de cobro está siempre a la vista** (hace falta también para facturar a mano), y el cartel de Cobros recibidos abre la cuenta que nombra.
+- **Hoy:** «Ver el turno» abre «Cómo va el turno» y el botón del efectivo dice «Ver cuánto hay». **Copias:** «Hacer una copia ahora» sin contraseña abre la ventana para cargarla. **Facturas:** «Ventas sin factura» dice cuáles son. **Stock:** cada lugar donde se prende el control dice dónde están los otros dos.
+- **El bloqueo del PIN crece si se repite.** Cinco PIN equivocados seguidos siguen bloqueando 5 minutos; si vuelve a pasar en el mismo día, 15 minutos, y a la tercera, una hora. Poner bien el PIN en el medio no lo achica. «Hoy» avisa cuando hubo bloqueos, dice de quién y lleva a la Auditoría.
+- **En un producto ya guardado, cambiar el costo ya no cambia el precio solo.** La ficha te dice cuánto daría, por ejemplo «Para seguir ganando 50 % daría $180», y lo ponés con «Usar $180» si querés. Si el redondeo mueve lo que ganás, también lo dice. Si escribís el Margen, el precio se sigue calculando solo. En un producto nuevo no cambia nada (RF-40, propuesta 0150).
+- **El recuadro «Margen» de la ficha muestra lo que ganás de verdad** con el precio que está arriba, igual que el renglón «Ganás…».
+- **El stock de la ficha va en un solo renglón:** cuánto hay, desde cuánto avisa y cuándo vence. Ajustarlo ya no pide motivo, y al empezar a controlar un producto el aviso arranca en 5 (T-NUE-152, propuesta 0149).
+- **Sin stock no se puede poner el vencimiento**, y un producto agotado deja de avisar que vence. Vale solo para los que controlan stock (T-NUE-152).
+- **Los cambios de Configuración rigen en el momento**, sin reiniciar el programa: también las teclas, el redondeo, el fiado y el Asistente. Ya no aparece el cartel de reiniciar (T-NUE-152).
+- **Al quitar un producto del ticket ya no aparece «Quitaste… Deshacer».** Si te equivocaste, lo volvés a cargar (T-NUE-152).
+- **«Se acabó» ya no está en la caja**, ni en la búsqueda ni en Consultar precio. Lo que falta se anota en Compras › Reposición, con el buscador de arriba. Lo ya anotado no se pierde (T-NUE-150, propuesta 0147).
 - **Una oferta por cantidad o un combo se ve una sola vez en el ticket**, en la caja y en el papel: los productos que entraron van juntos y el descuento total abajo, por ejemplo «Oferta: 2 Pepsi por $3.500 (2 veces)». Un título largo ya no se corta en el papel (T-NUE-147).
 - **En Cobros, «falta elegir el rubro» se dice una sola vez**, arriba y con un botón para ir a elegirlo, y el nombre de la cuenta y el número de operación tienen más lugar (T-NUE-146).
 - En la ficha de una oferta se sacaron las dos aclaraciones de abajo del precio.
@@ -26,6 +84,49 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **Reimprimir el comprobante de un cobro de cuenta queda en la Auditoría** («Reimpresión de comprobante de cobro»), como ya pasaba con los tickets y los cierres.
+- **Si el Cierre Z avisa que la caja cambió mientras contabas, queda anotado que se vio el efectivo esperado**, igual que al mirar el resumen.
+- **Las frases mal escritas al actualizar quedan en la Auditoría**, como las del PIN nuevo por terminal.
+- Seguridad: la caja ya no acepta pedidos que vengan de otra página abierta en la misma PC, la conexión con ARCA para entrar no sigue redirecciones y todos los registros del programa pasan por el filtro que tapa los secretos.
+- **Actualizar ya no confía en el paquete antes de que pongas el PIN.** Solo baja paquetes por `https://` y la suma de un paquete bajado se escribe a mano (`--sha256`), no se baja del mismo lugar. Antes del PIN te muestra qué versión y qué suma va a instalar; al armar el paquete se muestra la misma suma para compararla. No ejecuta nada del paquete para averiguar la versión y no toca ninguna versión instalada hasta que el PIN está bien.
+- **El Cierre Z ya no se pone lento con los meses.** Con mucha historia de cobros de Mercado Pago, el cierre revisaba uno por uno todos los cobros de siempre. Ahora mira solo los que puede facturar. Lo que factura y lo que deja a revisar es lo mismo.
+- **Los informes de un año usan mucha menos memoria.** El informe de ventas, la rentabilidad y el mapa de productos leen las ventas de a quince días y las van sumando. Los números no cambian.
+- **La copia del Cierre Z usa menos memoria.** El archivo es el mismo y se restaura igual.
+- **Imprimir una factura, hacer una devolución y cambiar precios con balanza ya no revisan todo el historial de la caja.** Eran búsquedas que se volvían más lentas cada mes.
+- **El Cierre Z cuenta todo lo del turno aunque la hora de la PC se haya atrasado.** Antes, una venta anotada «más tarde que ahora» quedaba fuera del cierre y la plata esperada daba de menos. Lo mismo en el Cierre X (en pantalla e impreso), la lista de cierres y el resumen del día. La vista previa del cierre y Hoy avisan «La hora de la PC se atrasó» para que la corrijas; no frena el cierre. El esperado del cierre y el de «ver efectivo» ahora son siempre el mismo número.
+- **Elegir a qué cobro corresponde un pago es solo del Dueño.** En Facturas pendientes, la tarjeta «¿cuál es su cobro?» pide el PIN del Dueño ahí mismo (si ya lo pusiste antes, no lo vuelve a pedir). Operando un Cajero se ve la tarjeta, pero dice «Elegir cuál es lo hace el Dueño.».
+- **El aviso de venta cruzada dice lo que se ahorra de verdad.** Si el producto ya tenía otra oferta, antes anunciaba el descuento entero («$300 menos») aunque al cobrar se ahorraran $100. También cuenta las ofertas por cantidad y los combos. Y si convenía otra oferta, avisaba una que no se iba a aplicar: ahora no avisa. Lo que se cobra no cambió.
+- **Un producto creado desde la caja entra con la oferta de su grupo.** Si lo dabas de alta en el momento y su grupo de precio tenía una oferta, la primera unidad se cobraba al precio normal.
+- **Al aplicar los precios de una compra, dos productos del mismo grupo con precios distintos se rechazan** y el mensaje nombra los dos («… son del mismo grupo de precio: poneles el mismo precio.»). Antes quedaba el último sin avisar.
+- **El asistente no cuenta las compras anuladas** al resumir compras ni al comparar costos.
+- **Antes de actualizar, la frase que escribís se compara con la cargada.** Si no coincide te la pide de nuevo (hasta 3 veces) y no actualiza nada: así la copia previa siempre se puede abrir con la frase de siempre. Si la frase guardada no se puede leer, avisa que no pudo comprobarla.
+- **Un cobro que llega tarde no cobra otro ticket.** El pedido de cobro ahora dice de qué venta es; si en la caja ya hay otro ticket, no se cobra nada y la caja lo avisa.
+- **Si el cobro no contesta, la caja ya no queda trabada.** A los 20 segundos de «Registrando el cobro…» aparece «Salir y revisar en Ventas»: la caja se libera, abre Ventas y avisa que mires si la venta ya quedó cobrada antes de cobrarla de nuevo. El cobro no se repite solo; si la respuesta llega después, la venta se anuncia como siempre. El mismo aviso queda si el cobro falla por la conexión.
+- **La tarjeta de la última venta dice con qué se pagó.** En un cobro con varios medios nombra cada uno con su monto («Efectivo $2.000», «QR $5.000»). Un fiado dice «Venta 8 fiada» y «Anotado en la cuenta de Marta», no «cobrada».
+- **Dentro del cobro en efectivo, la tecla de la factura (`C`) marca «Hacer factura por esta venta».** Antes no hacía nada con el cobro abierto.
+- **«Cobrar de nuevo» después de un QR vencido o rechazado** repite lo que ya habías confirmado (el documento del cliente, «Cobrar igual» de un rubro). Antes volvía a rechazarlo sin dejar confirmarlo.
+- **Una lectura del lector ya no se manda como PIN** en Hoy, en la pantalla de emparejar ni en Primer uso. Antes cada lectura contaba como un PIN malo y a las 5 bloqueaba el PIN del Dueño.
+- **«Sin conexión con el sistema.» se va solo cuando la conexión vuelve**, también dentro del cobro.
+- **Retiro, ingreso y pago a proveedor confirman lo anotado:** «Retiro de $5.000 anotado.».
+- **Esperando una transferencia, el primer `Esc` avisa y el segundo cancela.** «Si el cliente ya transfirió, esa plata va a entrar sin venta.» Dejar `Esc` apretado no cuenta como dos. Con QR y Point sigue cancelando con un `Esc`, y el botón «Cancelar el cobro» cancela directo.
+- **Si ya cobraste una parte y el pago siguiente se cancela o vence, la caja vuelve al cobro** con ese pago anotado, no al ticket.
+- **Recién abierta la caja, `Alt+T`, `Alt+E`, `Alt+Z` y `U` ya no se pierden:** si las apretás antes de que termine de cargar, se abren apenas carga.
+- **Lote y cupón de la tarjeta no se piden** hasta que la caja sabe que «Controlar lotes» está prendido. Antes, recién abierta, podía pedirlos con la opción apagada.
+- En «Asignar cliente», `Enter` y enseguida `Esc` ya no asigna el cliente igual.
+- **Si el cliente pide la factura a su nombre en una venta chica, sale a su nombre.** Antes, con «Identificar cliente» en una venta por debajo del tope, la pantalla mostraba el documento pero la factura salía a Consumidor Final. Vale uno solo por venta: en un cobro en partes, todas las facturas van al mismo cliente, y si el QR no se paga y cobrás de otra forma, el documento sigue cargado (ADR 0137).
+- **«Facturar» un cobro recibido pregunta antes a Mercado Pago si esa plata se devolvió.** Si se devolvió toda, no se factura. Si se devolvió una parte, o no se pudo preguntar, te avisa antes de «Facturar igual».
+- **Una transferencia de una deuda que llega tarde ya no se factura sola a Consumidor Final.** Mientras el cobro de la cuenta siga esperando esa transferencia (hasta 12 horas), queda «A revisar».
+- **Una nota de crédito no sale dos veces si se cortó la respuesta.** Al reabrir la ventana, también después de reiniciar, avisa «No se supo si la nota de crédito anterior salió», trae los mismos datos y, si ya había salido, no hace otra.
+- **«Corregir y reenviar» una factura rechazada lo hace solo el Dueño.** Entrando como cajero ya no pide el PIN dos veces: dice «Corregirla y reenviarla lo hace el Dueño.». Una nota de crédito rechazada la sigue reenviando el cajero con el PIN.
+- **Facturas pendientes muestra también los cobros recibidos que esperan su factura**, con «Cobro recibido», la cuenta y el monto. Si a un negocio le falta el punto de venta, avisa en el momento y no al otro día.
+- **El aviso de facturas trabadas dice cuántas hay de verdad:** «Hay 3 facturas trabadas.», sin contar las rechazadas, que tienen su propio aviso.
+- **El cobro ya no promete «Se factura sola» si no va a poder:** cuando al negocio de la cuenta le falta el certificado o el punto de venta, dice «La factura queda pendiente» y por qué.
+- **La ficha de un negocio dice «Conectado con ARCA» solo si ARCA contestó alguna vez.** Si no, «Todavía no se probó la conexión con ARCA.».
+- **El PIN del Dueño ya no se pide dos veces seguidas** al guardar una cuenta de cobro, al tocar «Facturar igual» en un cobro y al conectar Mercado Pago cuando la clave viene rechazada.
+- En «Elegir el cobro», un cobro que ya tiene la factura pedida por el cierre de caja dice «Factura pedida» y no «Todavía sin factura».
+- Al tipear el costo de un producto que no lo tenía, el Margen quedaba en un número enorme y no dejaba guardar.
+- El stock de un pesable («18,200 kg») se cortaba en la ficha del producto en las pantallas más angostas.
+- Entrando como cajero, en la pantalla de 1366×768 la ficha del producto entra entera y el vencimiento queda a la vista sin desplazar. En esa pantalla no se muestran los botones que el cajero igual no puede usar.
 - Configuración, Facturas y Deshacer la venta ya no dicen que piden el PIN cuando estás como Dueño.
 - El precio de venta ya no se corta en la ficha del producto cuando dice «Calculado: costo + margen».
 - **El precio se lee entero en la ficha del producto.** Al calcularlo desde el costo, la nota «Calculado: costo + margen» tapaba los últimos números; ahora va arriba, en el renglón del título.

@@ -14,9 +14,7 @@
     GUARDADO,
     SIN_CAMBIOS,
     mensajeDe,
-    type Acompanante,
     type GuardarSeccion,
-    type GuardarVarias,
     type PedirPin,
   } from './comun'
   import Boton from '../base/Boton.svelte'
@@ -24,8 +22,7 @@
   import Estado from '../base/Estado.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Panel from '../base/Panel.svelte'
-  import AvisoReinicio from './AvisoReinicio.svelte'
-  import BotonGuardar from './BotonGuardar.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
@@ -34,8 +31,6 @@
     config,
     cliente,
     guardar,
-    guardarVarias,
-    acompanante,
     pedirPin,
     recargar,
     pie,
@@ -44,9 +39,6 @@
     config: ConfigTeclado
     cliente: ClienteConfiguracion
     guardar: GuardarSeccion
-    /** Con un acompañante (la tarjeta de llaves de la sección), el botón guarda las dos partes con un solo PIN. */
-    guardarVarias?: GuardarVarias
-    acompanante?: () => Acompanante | undefined
     pedirPin: PedirPin
     recargar: () => Promise<void>
     /** Lo que va debajo de las tarjetas de teclas dentro de la misma sección (las llaves de «Lector y búsqueda»). */
@@ -54,7 +46,6 @@
   } = $props()
 
   const audio = crearAudioWeb()
-  const otroCambio = (): boolean => acompanante?.()?.hayCambios?.() === true
   let busqueda = $state('')
   const sinAcentos = (t: string): string => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
   let todas = $state(false)
@@ -74,6 +65,9 @@
   const cambiado = $derived(JSON.stringify(teclas) !== JSON.stringify(guardadas()))
   let estado = $state('')
   let error = $state('')
+  // Lo que no es guardar: una tecla que no se puede usar y «Volver a las teclas de fábrica».
+  let aviso = $state('')
+  let hecho = $state('')
   let captura: { accion: string; c: CapturaTecla } | null = null
   // La acción que espera una tecla (su «Cambiar» tiene el foco) y si ya se la asignó; el valor no cambia hasta asignar.
   let enFoco = $state<string | null>(null)
@@ -105,70 +99,50 @@
     if (r.tipo === 'asignada') {
       teclas[accion] = r.tecla
       asignada = true
-      estado = ''
-      error = ''
+      hecho = ''
+      aviso = ''
     } else if (r.tipo === 'rechazada') {
       audio.error()
-      error = r.mensaje
+      aviso = r.mensaje
     }
   }
 
   async function alGuardar(): Promise<void> {
     estado = ''
     error = ''
-    const otro = acompanante?.()
     try {
-      if (!otro || !guardarVarias) {
-        estado = await guardar('atajos', { teclas: { ...teclas } })
-        return
-      }
-      const parte = otro.preparar()
-      if (parte === 'invalido') {
-        // El detalle queda bajo su campo; el aviso de la sección dice cuál es.
-        error = otro.revisar()
-        return
-      }
-      estado = await guardarVarias([{ nombre: 'atajos', cambios: { teclas: { ...teclas } } }, parte])
-      otro.terminar(estado, '')
+      estado = await guardar('atajos', { teclas: { ...teclas } })
     } catch (e) {
       error = mensajeDe(e)
-      otro?.terminar('', '')
     }
   }
 
   async function alRestaurar(): Promise<void> {
-    estado = ''
-    error = ''
+    hecho = ''
+    aviso = ''
     let sinCambios = false
     try {
-      const hecho = await pedirPin(async (pin) => {
+      const listo = await pedirPin(async (pin) => {
         sinCambios = (await cliente.restaurarAtajos({ huella: atajos.huella, pin })).sinCambios
       }, undefined, { titulo: '¿Restaurar las teclas?', texto: 'Todos los atajos vuelven a los de fábrica y se pierden los que cambiaste.', boton: 'Restaurar', peligro: true })
-      if (!hecho) return
+      if (!listo) return
       await recargar()
       teclas = guardadas()
       captura = null
-      estado = sinCambios ? SIN_CAMBIOS : GUARDADO
+      hecho = sinCambios ? SIN_CAMBIOS : GUARDADO
     } catch (e) {
-      error = mensajeDe(e)
+      aviso = mensajeDe(e)
     }
   }
 </script>
 
 <SeccionConfig titulo="Caja y teclas" region="Atajos" claseCuerpo="grid content-start gap-3 grid-cols-[minmax(0,1fr)_26.25rem] min-[1280px]:grid-rows-[minmax(0,1fr)] max-[1279px]:grid-cols-1">
-  {#snippet accion()}
-    <BotonGuardar inactivo={!cambiado && !otroCambio()} onclick={() => void alGuardar()} />
-  {/snippet}
-  {#snippet avisos()}
-    {#if atajos.pendienteReinicio}<AvisoReinicio />{/if}
-    <Resultado {estado} {error} />
-  {/snippet}
-
   <Panel titulo="Teclas de la caja" class="max-[1279px]:min-h-120" claseCuerpo="flex min-h-0 flex-col gap-3 p-3">
     <div class="flex items-center gap-2">
       <Buscador etiqueta="Buscar una acción" class="flex-1" bind:value={busqueda} />
       <Boton aria-label="Volver a las teclas de fábrica · PIN" data-testid="atajos-restaurar" onclick={() => void alRestaurar()}>Volver a las teclas de fábrica</Boton>
     </div>
+    <Resultado estado={hecho} error={aviso} />
     {#if enEspera && !asignada}
       <Aviso tipo="info" titulo="Apretá la tecla nueva para «{textoAtajo(enEspera)}»…" texto="Esc cancela. Si ya la usa otra acción: «Esa tecla ya abre el cajón. Elegí otra.»" testid="atajo-esperando" />
     {/if}
@@ -221,6 +195,7 @@
         </tbody>
       </table>
     </div>
+    <GuardarPanel inactivo={!cambiado} {estado} {error} guardar={() => alGuardar()} />
   </Panel>
   {#if pie}<div class="flex min-w-0 flex-col gap-3 overflow-y-auto">{@render pie()}</div>{/if}
 </SeccionConfig>

@@ -4,6 +4,13 @@
   // y qué reponer. Solo lee, salvo «Ya lo saqué» y «No facturé nada afuera». Cada bloque carga por su cuenta: si uno falla lo dice, ofrece probar de nuevo y los demás
   // siguen.
   import { onMount, tick } from 'svelte'
+  import AvisoLector from '../components/AvisoLector.svelte'
+  import ModalCierreX from '../components/ModalCierreX.svelte'
+  import ModalAvisos from '../components/salud/ModalAvisos.svelte'
+  import { crearAudioWeb } from '../lib/audio'
+  import { teclado } from '../stores/teclado.svelte'
+  import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
+  import { instalarLector } from '../teclado/lectorDom'
   import { conexion } from '../stores/conexion.svelte'
   import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
@@ -16,6 +23,7 @@
   import type { AvisoPago } from '../lib/agendaApi'
   import { ALTOS_BARRA, ANCHOS_BARRA, pasoBarra } from '../lib/barras'
   import { crearClienteCaja } from '../lib/cajaApi'
+  import { crearClienteClientesApi } from '../lib/clientesApi'
   import { crearClienteCarteles, type AvisoCartel } from '../lib/cartelesApi'
   import PinEnVentana from '../components/base/PinEnVentana.svelte'
   import Ventana from '../components/base/Ventana.svelte'
@@ -32,6 +40,10 @@
     cobradoSinEfectivo,
     cuitSinAfuera,
     comoVieneLaSemana,
+    esPuestaEnMarcha,
+    textoPuestaEnMarcha,
+    textoTeDeben,
+    tonoRenglonHoy,
     fechaLarga,
     masVendidos,
     pagosDeLaSemana,
@@ -49,6 +61,9 @@
   import { crearClienteProductos, type Producto } from '../lib/productosApi'
   import { avisoVence } from '../lib/vencimiento'
   import { resumenVencen } from '../lib/hoyVencen'
+  import { resumenTerminan } from '../lib/hoyTerminan'
+  import type { Oferta } from '../lib/ofertasApi'
+  import { clienteOfertas } from '../stores/ofertasAlertas.svelte'
   import { precargarOferta } from '../stores/ofertaPrecargada'
   import { irA } from '../stores/ruta.svelte'
   import Estado from '../components/base/Estado.svelte'
@@ -58,6 +73,7 @@
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { clienteAgenda, pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { operador } from '../stores/operador.svelte'
+  import { stockGlobal } from '../stores/stockGlobal.svelte'
   import { api } from '../stores/sesion.svelte'
   import { turno } from '../stores/turno.svelte'
 
@@ -73,7 +89,7 @@
   }
 
   /** Cada bloque que puede fallar y volver a pedirse solo. */
-  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'carteles' | 'semana' | 'reponer' | 'pagos' | 'vencen'
+  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'carteles' | 'semana' | 'reponer' | 'pagos' | 'vencen' | 'terminan' | 'deudas'
   let errores = $state<Partial<Record<Bloque, string>>>({})
 
   let hoyInforme = $state<InformeVentas | null>(null)
@@ -91,6 +107,15 @@
   let campoPin: HTMLInputElement | undefined = $state()
   let sinTurnoAlPedir = $state(false)
   const sinTurno = $derived(sinTurnoAlPedir || turno.estado.carga === 'sin_turno')
+  // «Ver el turno» abre «Cómo va el turno» acá mismo, sin pasar por la caja.
+  let verTurno = $state(false)
+  let cierreX = $state<ReturnType<typeof ModalCierreX>>()
+  // El Enter de una lectura no llega: el lector lo corta antes (RN-15). Sobre un botón, Enter es su clic.
+  function alTeclearTurno(ev: KeyboardEvent): void {
+    if (!verTurno || ev.key !== 'Enter' || ev.repeat || ev.defaultPrevented || ev.target instanceof HTMLButtonElement) return
+    ev.preventDefault()
+    void cierreX?.confirmar()
+  }
   let semana = $state<InformeVentas | null>(null)
   let avisos = $state<AvisoSalud[] | null>(null)
   let avisosPago = $state<AvisoPago[]>([])
@@ -102,11 +127,16 @@
   /** Vencidos o que vencen en 7 días, del que vence primero al último (RF-36, propuesta 0143). */
   let vencen = $state.raw<Producto[]>([])
   let verVencen = $state(false)
+  /** «Te deben $… · N clientes»; null si nadie debe o todavía no llegó. */
+  let teDeben = $state<string | null>(null)
+  let verSistema = $state(false)
+  /** Las activas: se avisa de las que terminan hoy o mañana (propuesta 0146). */
+  let ofertas = $state.raw<Oferta[]>([])
   let actualizado = $state('')
 
   const comparacion = $derived(hoyInforme && anterior ? variacionConDecimal(hoyInforme.ventasCentavos, anterior.ventasCentavos) : null)
   const digital = $derived(hoyInforme ? cobradoSinEfectivo(hoyInforme) : null)
-  const sinDomingos = $derived(semana ? cierraLosDomingos(semana.dias, restarDias(hoy, 13)) : false)
+  const sinDomingos = $derived(semana ? cierraLosDomingos(semana.dias, restarDias(hoy, 13), hoy) : false)
   const barras = $derived(semana ? comoVieneLaSemana(semana.dias, hoy, sinDomingos) : [])
   const vendidos = $derived(hoyInforme ? masVendidos(hoyInforme, 8) : [])
   const mayorVendido = $derived(vendidos[0]?.montoCentavos ?? 0)
@@ -133,20 +163,26 @@
     cartel?: { boton: string; ofertaIds: number[] }
     /** Un botón que hace algo en esta pantalla. */
     boton?: { rotulo: string; testid: string; onclick: () => void }
+    /** Otro color que el del panel. */
+    tono?: 'atencion'
+    /** Sin triángulo: no es un problema. */
+    sinIcono?: boolean
   }
 
   // El orden de la lámina; lo que no está dibujado va al final.
-  const ORDEN = ['FACTURA_RECHAZADA', 'cobros', 'PAGO_PROVEEDOR_VENCIDO', 'TOPE_ANUAL_ALTO', 'vencen', 'reponer', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO']
+  const ORDEN = ['FACTURA_RECHAZADA', 'cobros', 'PAGO_PROVEEDOR_VENCIDO', 'TOPE_ANUAL_ALTO', 'vencen', 'terminan', 'reponer', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO']
   const orden = (r: Renglon): number => {
     const i = ORDEN.findIndex((c) => r.clave.startsWith(c))
     return i < 0 ? ORDEN.length : i
   }
 
-  const partidos = $derived((avisos ?? []).map(partirAvisoHoy))
+  // Lo de la puesta en marcha va junto en un renglón (propuesta 0160).
+  const enMarcha = $derived((avisos ?? []).filter(esPuestaEnMarcha).length)
+  const partidos = $derived((avisos ?? []).filter((a) => !esPuestaEnMarcha(a)).map(partirAvisoHoy))
   const resolver = $derived.by((): Renglon[] => {
     const lista: Renglon[] = partidos
       .filter((p) => p.grupo === 'resolver')
-      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo, p.aviso.datos), testid: 'hoy-aviso' }))
+      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo, p.aviso.datos), testid: 'hoy-aviso', tono: tonoRenglonHoy(p.aviso.codigo) }))
     avisosPago
       .filter((a) => a.codigo === 'PAGO_PROVEEDOR_VENCIDO')
       .forEach((a, i) => {
@@ -181,6 +217,16 @@
         testid: 'hoy-aviso-reponer',
       })
     }
+    const t = resumenTerminan(ofertas, new Date())
+    if (t !== null) {
+      lista.push({
+        clave: 'terminan',
+        titulo: t.titulo,
+        detalle: t.detalle,
+        accion: t.unica !== null ? { rotulo: 'Ver la oferta', href: hrefGestion('ofertas', t.unica) } : { rotulo: 'Ver ofertas', href: hrefGestion('ofertas') },
+        testid: 'hoy-aviso-terminan',
+      })
+    }
     const v = resumenVencen(vencen, hoy)
     if (v !== null) {
       lista.push({
@@ -190,6 +236,17 @@
         accion: null,
         testid: 'hoy-aviso-vencen',
         boton: v.unico !== null ? { rotulo: 'Armar oferta', testid: 'hoy-armar-oferta', onclick: () => armarOferta(v.unico!) } : { rotulo: v.conOferta ? 'Armar oferta' : 'Ver cuáles', testid: 'hoy-ver-vencen', onclick: () => (verVencen = true) },
+      })
+    }
+    if (enMarcha > 0) {
+      lista.push({
+        clave: 'puesta',
+        titulo: textoPuestaEnMarcha(enMarcha),
+        detalle: '',
+        accion: null,
+        testid: 'hoy-aviso-puesta',
+        sinIcono: true,
+        boton: { rotulo: 'Ver', testid: 'hoy-ver-puesta', onclick: () => (verSistema = true) },
       })
     }
     return lista.sort((a, b) => orden(a) - orden(b))
@@ -246,6 +303,8 @@
     reponer: () => pedir('reponer', () => crearClienteReposicion(api).reposicion({ dias: 7 }), (r) => (reponer = paraReponer(r))),
     vencen: () =>
       pedir('vencen', () => crearClienteProductos(api).listar({ revisar: 'por_vencer' }), (r) => (vencen = r.filter((p) => p.activo && p.venceEl !== null).sort((a, b) => a.venceEl!.localeCompare(b.venceEl!)))),
+    terminan: () => pedir('terminan', () => clienteOfertas.listar('ACTIVA'), (r) => (ofertas = r)),
+    deudas: () => pedir('deudas', () => crearClienteClientesApi(api).listar({}), (r) => (teDeben = textoTeDeben(r))),
     pagos: () => pedir('pagos', () => clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r))),
   }
 
@@ -343,13 +402,30 @@
     errorCartel = null
     void turno.cargar()
     void cobrosRecibidos.cargar()
+    void stockGlobal.cargar()
   }
+
+  // El lector se ignora con sonido de error (RN-15): la ráfaga no queda en el campo del PIN y su Enter no lo envía
+  // (auditoría 2026-12-26, F-011: cada lectura contaba como un PIN malo).
+  const audio = crearAudioWeb()
+  let avisoLector = $state<{ texto: string; marca: number } | null>(null)
+  let marcaAviso = 0
 
   onMount(() => {
     viva = true
     cargar()
+    if (teclado.estado.config === null) void teclado.cargar()
+    const quitarLector = instalarLector<null>({
+      umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
+      contexto: () => null,
+      alLeer: () => {
+        audio.error()
+        avisoLector = { texto: 'En esta pantalla no se puede escanear.', marca: ++marcaAviso }
+      },
+    })
     return () => {
       viva = false
+      quitarLector()
     }
   })
 
@@ -384,8 +460,8 @@
   {#each lista as a (a.clave)}
     <div class="flex shrink-0 items-center gap-2.5 border-b border-linea-renglon py-1.5" data-testid={a.testid}>
       <div class="flex min-w-0 flex-1 flex-col">
-        <span class="flex items-center gap-1.25 text-control font-semibold {tono === 'error' ? 'text-error' : 'text-atencion'}">
-          <Icono nombre="atencion" tamano={14} class="shrink-0" /><b class="font-semibold">{a.titulo}</b>
+        <span class="flex items-center gap-1.25 text-control font-semibold {a.sinIcono ? 'text-tinta' : (a.tono ?? tono) === 'error' ? 'text-error' : 'text-atencion'}">
+          {#if !a.sinIcono}<Icono nombre="atencion" tamano={14} class="shrink-0" />{/if}<b class="font-semibold">{a.titulo}</b>
         </span>
         {#if a.detalle}<span class="pl-4.75 text-control text-tinta-suave">{a.detalle}</span>{/if}
       </div>
@@ -454,7 +530,7 @@
   </Tarjeta>
   <Tarjeta rotulo="Efectivo en el cajón" valor={cajonCentavos === null ? '—' : formatearPantalla(cajonCentavos)} testid="hoy-cajon" testidValor="hoy-cajon-cifra">
     {#if cajonCentavos === null && !sinTurno}
-      <Boton tamano="chico" disabled={pidiendoCajon} data-testid="hoy-cajon-ver" onclick={verCajon}>{pidiendoCajon ? 'Buscando…' : 'Ver'}</Boton>
+      <Boton tamano="chico" disabled={pidiendoCajon} data-testid="hoy-cajon-ver" onclick={verCajon}>{pidiendoCajon ? 'Buscando…' : 'Ver cuánto hay'}</Boton>
     {/if}
     {#snippet debajo()}
       {#if errorCajon}
@@ -464,12 +540,24 @@
       {:else if sinTurno}
         <span class="text-detalle text-tinta-suave">Sin turno abierto.</span>
       {/if}
+      {#if errores.deudas}
+        {@render chico('No se pudo cargar lo que te deben.', 'hoy-te-deben-error', 'deudas')}
+      {:else if teDeben}
+        <a class="block truncate text-detalle font-semibold text-azul underline" href={hrefGestion('clientes', 'deudores')} title={teDeben} data-testid="hoy-te-deben">{teDeben}</a>
+      {/if}
     {/snippet}
     {#snippet accion()}
-      <Boton tamano="encabezado" href="#/">Ver el turno</Boton>
+      <!-- Sin turno abierto no hay nada que mostrar: lleva a la caja, a abrirlo. -->
+      <Boton tamano="encabezado" data-testid="hoy-turno" href={sinTurno ? '#/' : undefined} onclick={sinTurno ? undefined : () => (verTurno = true)}>Ver el turno</Boton>
     {/snippet}
   </Tarjeta>
 </div>
+
+<svelte:window onkeydown={alTeclearTurno} />
+
+{#if verTurno}
+  <ModalCierreX bind:this={cierreX} onImpreso={() => (verTurno = false)} onCerrar={() => (verTurno = false)} />
+{/if}
 
 {#if pidePin}
   <Ventana titulo="Efectivo en el cajón" onCerrar={() => (pidePin = false)} testid="ventana-hoy-cajon">
@@ -479,6 +567,17 @@
       <Boton variante="principal" disabled={pidiendoCajon} data-testid="hoy-cajon-confirmar" onclick={confirmarPin}>Ver</Boton>
     {/snippet}
   </Ventana>
+{/if}
+
+{#if verSistema}
+  <ModalAvisos
+    avisos={avisos ?? []}
+    onCerrar={() => (verSistema = false)}
+    onNadaAfuera={(cuit) => {
+      verSistema = false
+      abrirNadaAfuera(cuit)
+    }}
+  />
 {/if}
 
 {#if verVencen}
@@ -604,6 +703,8 @@
       {/if}
       <Boton tamano="encabezado" href={hrefGestion('compras', 'reposicion', 'agenda')}>Ver la agenda</Boton>
     </Panel>
+    <!-- Con el control de stock apagado no hay cuánto queda: el panel no va (propuesta 0160, punto 5). -->
+    {#if stockGlobal.activo}
     <Panel titulo="Para reponer" class="shrink-0" testid="hoy-reponer" claseCuerpo="flex flex-col items-start gap-2.5 p-3">
       {#if errores.reponer}
         {@render falla('lo que hay que reponer', 'hoy-reponer-error', ['reponer'])}
@@ -637,5 +738,12 @@
         {reponer && reponer.total > 1 ? `Ver los ${reponer.total} para reponer` : 'Ir a Reposición'}
       </Boton>
     </Panel>
+    {/if}
   </div>
 </div>
+
+{#if avisoLector}
+  {#key avisoLector.marca}
+    <AvisoLector texto={avisoLector.texto} marca={avisoLector.marca} onCerrar={() => (avisoLector = null)} />
+  {/key}
+{/if}

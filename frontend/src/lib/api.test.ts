@@ -16,7 +16,7 @@
 //   // 401 con codigo sin_sesion: llama a alSinSesion() y tira ErrorApi('sin_sesion').
 //   export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void }): Api
 import { describe, expect, it, vi } from 'vitest'
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, crearApi, pedirCrudo } from './api'
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, crearApi, pedirCrudo, sinAvisoDeConexion } from './api'
 
 const SIN_SESION = {
   error: {
@@ -273,5 +273,61 @@ describe('api: multipart', () => {
     const h = init?.headers as Record<string, string>
     expect(h.Accept).toBe('application/json')
     expect(h).not.toHaveProperty('Content-Type')
+  })
+})
+
+// ADR 0133, auditoría 2026-12-26 (N-20, N-25): la API avisa cuándo el backend aceptó un pedido con PIN y cuándo el
+// pedido falló por otra cosa (el PIN pudo ser bueno y el Dueño haber quedado verificado igual).
+describe('api: avisos de PIN (ADR 0133)', () => {
+  const armar = (r: Response) => {
+    const alPinAceptado = vi.fn()
+    const alErrorConPin = vi.fn()
+    const api = crearApi({ fetch: fetchFalso(r) as unknown as typeof fetch, alPinAceptado, alErrorConPin })
+    return { api, alPinAceptado, alErrorConPin }
+  }
+  const error = (codigo: string) => ({ error: { codigo, mensaje: 'x' } })
+
+  it('2xx con PIN: avisa que se aceptó', async () => {
+    const t = armar(respuesta(200, { ok: true }))
+    await t.api.pedir('POST', '/api/x', { pin: '1234' })
+    expect(t.alPinAceptado).toHaveBeenCalledTimes(1)
+    expect(t.alErrorConPin).not.toHaveBeenCalled()
+  })
+  it('2xx sin PIN o con el PIN vacío: no avisa nada', async () => {
+    for (const cuerpo of [{ a: 1 }, { pin: '' }, undefined]) {
+      const t = armar(respuesta(200, { ok: true }))
+      await t.api.pedir('POST', '/api/x', cuerpo)
+      expect(t.alPinAceptado).not.toHaveBeenCalled()
+      expect(t.alErrorConPin).not.toHaveBeenCalled()
+    }
+  })
+  it('error que no es de PIN, con PIN (409 pago_anotado, 502 de Mercado Pago): avisa para releer el operador', async () => {
+    for (const [estado, codigo] of [[409, 'pago_anotado'], [502, 'mp_rechazo'], [400, 'dato_invalido']] as const) {
+      const t = armar(respuesta(estado, error(codigo)))
+      await expect(t.api.pedir('POST', '/api/x', { pin: '1234' })).rejects.toMatchObject({ codigo })
+      expect(t.alErrorConPin).toHaveBeenCalledTimes(1)
+      expect(t.alPinAceptado).not.toHaveBeenCalled()
+    }
+  })
+  it('error de PIN (incorrecto, requerido, formato, bloqueado): no avisa', async () => {
+    for (const [estado, codigo] of [[403, 'pin_incorrecto'], [409, 'pin_requerido'], [400, 'pin_formato'], [429, 'pin_bloqueado']] as const) {
+      const t = armar(respuesta(estado, error(codigo)))
+      await expect(t.api.pedir('POST', '/api/x', { pin: '1234' })).rejects.toMatchObject({ codigo })
+      expect(t.alErrorConPin).not.toHaveBeenCalled()
+    }
+  })
+  it('error sin PIN en el pedido: no avisa', async () => {
+    const t = armar(respuesta(409, error('pago_anotado')))
+    await expect(t.api.pedir('POST', '/api/x', { a: 1 })).rejects.toMatchObject({ codigo: 'pago_anotado' })
+    expect(t.alErrorConPin).not.toHaveBeenCalled()
+  })
+})
+
+// Auditoría 2026-12-26, F-021 / U-005: al volver la conexión, solo se saca el aviso que decía que no la había.
+describe('sinAvisoDeConexion (F-021)', () => {
+  it('saca «Sin conexión con el sistema.» y deja cualquier otro texto', () => {
+    expect(sinAvisoDeConexion(MENSAJE_SIN_CONEXION)).toBeNull()
+    expect(sinAvisoDeConexion('El monto no alcanza.')).toBe('El monto no alcanza.')
+    expect(sinAvisoDeConexion(null)).toBeNull()
   })
 })

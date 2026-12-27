@@ -4,7 +4,9 @@
   // tal cual), y abajo «Calcular desde el costo»: Costo, Impuestos (en una ventana) y Margen. Se calcula solo (espera
   // corta, sin carreras): al cambiar cualquiera se pide el costo final y el precio al backend y el precio se escribe
   // arriba; si se escribe el precio, el margen pasa a ser informativo (lib/precioProducto.margenImplicitoPb) y no vuelve
-  // a pisar el precio. Lo que se guarda es el costo final. Solo el Dueño ve costo, impuestos y margen (RN-21:
+  // a pisar el precio. En un producto ya guardado (propuesta 0150, RF-40) cambiar el costo o los impuestos no escribe el
+  // precio: se propone abajo («Para seguir ganando 50 % daría $180 · Usar $180») y «Margen» muestra lo que se gana de
+  // verdad; escribir el margen sí lo calcula. Lo que se guarda es el costo final. Solo el Dueño ve costo, impuestos y margen (RN-21:
   // `verCosto`). `fijo` deja precio y costo de solo lectura (producto que toma los del grupo, RF-93) y `soloLectura` es
   // la ficha del Cajero: precio sin costo ni margen.
   import type { Snippet } from 'svelte'
@@ -18,14 +20,16 @@
   import {
     crearCalculoPrecio,
     gananciaCentavos,
-    actuaPisoDeCosto, margenImplicitoPb,
-    textoMargenImplicito,
+    actuaPisoDeCosto, margenExacto, margenImplicitoPb, propuestaDePrecio,
+    textoMargenImplicito, textoMargenReal, textoPropuesta, unDecimalPb,
     type EntradaPrecio,
     type EstadoPrecio,
+    type PropuestaPrecio,
   } from '../../lib/precioProducto'
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import { crearClienteProveedores } from '../../lib/proveedores'
   import { api } from '../../stores/sesion.svelte'
+  import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
   import CampoConUnidad from './CampoConUnidad.svelte'
   import ModalImpuestosCosto from './ModalImpuestosCosto.svelte'
@@ -47,10 +51,10 @@
     soloLectura?: boolean
     /** A la derecha del precio en el recuadro amarillo («Cambió hace 7 días»). */
     notaPrecio?: string
+    /** «Ingresá el precio.» al guardar sin él (U-094). */
+    errorPrecio?: string | null
     /** Nombre del producto, para el título de la ventana de impuestos. */
     nombre?: string
-    /** Entre el recuadro del precio y el cálculo: el grupo de precio de la ficha. */
-    bajoPrecio?: Snippet
   }
   let {
     campos = $bindable(),
@@ -63,8 +67,8 @@
     fijo = false,
     soloLectura = false,
     notaPrecio = '',
+    errorPrecio = null,
     nombre = '',
-    bajoPrecio,
   }: Props = $props()
 
   let impuestosAbiertos = $state(false)
@@ -104,6 +108,20 @@
   /** La persona cambió costo, impuestos o margen y el precio que sale de eso todavía no se escribió. */
   let faltaPrecio = false
   let tocoImpuestos = false
+  // Propuesta 0150 (producto guardado): el precio que sale de un costo nuevo se propone, no se escribe.
+  /** La persona ya tocó costo, impuestos, margen o precio: lo de «al abrir la ficha» ya no corre. */
+  let tocado = false
+  /** El cálculo en curso es por un costo o impuestos nuevos de un producto guardado: su precio va a `propuesta`. */
+  let proponiendo = false
+  /** El recuadro «Margen» tiene un margen pedido (el de abrir, el tipeado o el del precio escrito), no el real de un costo nuevo. */
+  let margenEsPedido = true
+  /** Margen con el que se propone: el que el producto tenía; vacío = el de la categoría. */
+  let margenPedido = ''
+  /** El margen pedido es el de la categoría (el producto no tenía uno propio): si cambia la categoría, cambia con ella. */
+  let pedidoEsDeCategoria = false
+  /** El margen real que muestra el recuadro, en puntos básicos exactos (el recuadro lo redondea a un decimal). */
+  let margenRealMostradoPb: number | null = null
+  let propuesta = $state<PropuestaPrecio | null>(null)
 
   const pesable = $derived(campos.tipo === 'PESABLE')
   const ivaPb = $derived(campos.costoIvaPb ?? pbElegidos.ivaPb)
@@ -127,6 +145,17 @@
 
   // svelte-ignore state_referenced_locally
   const calculo = crearCalculoPrecio({ costoApi, productosApi }, (e) => {
+    if (e.fase === 'listo' && proponiendo) {
+      // El precio no se toca: queda propuesto, y «Margen» pasa a ser lo que se gana con el precio que está arriba.
+      const actual = centavosDeCampo(pesable ? campos.precioKg : campos.precio)
+      const final = modo === 'FINAL' ? centavosDeCampo(campos.costo) : e.costoFinalCentavos
+      costoFinalApi = e.costoFinalCentavos
+      // Al guardar se vuelve a pedir solo el costo final: la propuesta que estaba a la vista sigue valiendo.
+      if (e.sugerido !== undefined) propuesta = propuestaDePrecio(e.sugerido, actual, final, pedidoEsDeCategoria)
+      margen = textoMargenReal(margenImplicitoPb(final, actual))
+      estado = { ...e, precioCentavos: null }
+      return
+    }
     estado = e
     if (e.fase === 'listo') {
       costoFinalApi = e.costoFinalCentavos
@@ -141,12 +170,76 @@
     }
   })
 
-  /** Cambió costo, impuestos, otros o margen: se pide el cálculo (después de que el valor ya está en el estado). */
+  /** Cambió el margen (o, en un producto nuevo, costo o impuestos): se pide el cálculo, que escribe el precio. */
   async function recalcular(): Promise<void> {
+    tocado = true
+    proponiendo = false
+    margenEsPedido = true
+    margenRealMostradoPb = null
+    propuesta = null
     faltaPrecio = true
     await tick()
     calculo.programar(entrada())
   }
+
+  /**
+   * Cambió el costo o sus impuestos. En un producto nuevo se calcula el precio, como siempre. En uno ya guardado
+   * (propuesta 0150) el precio no se toca: se calcula el que saldría con el margen que tenía y se propone.
+   */
+  async function alCambiarCosto(): Promise<void> {
+    if (!existente) return recalcular()
+    tocado = true
+    if (margenEsPedido) {
+      const esReal = margenRealMostradoPb !== null && margen === textoMargenReal(margenRealMostradoPb)
+      margenPedido = margenExacto(margen, margenRealMostradoPb)
+      pedidoEsDeCategoria = !esReal && (margenPedido === '' || margenPedido === margenInicialDeCategoria(campos.categoriaId, categorias))
+      margenEsPedido = false
+    }
+    proponiendo = true
+    faltaPrecio = false
+    propuesta = null
+    await tick()
+    // Con los impuestos ya incluidos el costo final es el del recuadro: el margen real se ve sin esperar el cálculo.
+    if (modo === 'FINAL') margen = textoMargenReal(margenImplicitoPb(costoFinal, precioCentavos))
+    // Sin margen propio ni de la categoría no hay con qué proponer: solo el costo final.
+    const sinMargen = margenPedido === '' && margenInicialDeCategoria(campos.categoriaId, categorias) === ''
+    calculo.programar({ ...entrada(), margen: margenPedido }, { soloCosto: sinMargen })
+  }
+
+  /**
+   * «Usar $180»: el precio propuesto pasa al recuadro; se guarda con «Guardar», como cualquier cambio. «Margen» queda
+   * con lo que se gana de verdad con ese precio (el redondeo lo puede mover) y el foco pasa al precio: el botón
+   * desaparece, y con el teclado Enter guarda desde ahí.
+   */
+  function usarPropuesta(): void {
+    if (propuesta === null) return
+    const p = propuesta
+    escribirPrecio(p.precioCentavos)
+    margen = p.realPb !== null ? textoMargenReal(p.realPb) : unDecimalPb(p.margenPb)
+    margenRealMostradoPb = p.realPb
+    margenEsPedido = true
+    proponiendo = false
+    precioAMano = faltaPrecio = false
+    propuesta = null
+    void tick().then(() => campoPrecio?.focus())
+  }
+
+  // Cambió la categoría con una propuesta en curso: si el margen pedido era el de la categoría, vale el de la nueva;
+  // en los dos casos se vuelve a proponer y «Margen» sigue mostrando lo que se gana con el precio de arriba.
+  let categoriaAnterior: CamposProducto['categoriaId'] | undefined
+  $effect(() => {
+    const categoriaId = campos.categoriaId
+    if (categoriaAnterior === undefined || categoriaId === categoriaAnterior) {
+      categoriaAnterior = categoriaId
+      return
+    }
+    categoriaAnterior = categoriaId
+    untrack(() => {
+      if (!existente || margenEsPedido) return
+      if (pedidoEsDeCategoria) margenPedido = margenInicialDeCategoria(categoriaId, categorias)
+      void alCambiarCosto()
+    })
+  })
 
   // Un producto guardado con impuestos tildados abre con su costo sin impuestos: se pide el costo final (solo el
   // costo: el precio guardado no se toca) para que la línea de abajo y el margen cierren.
@@ -164,6 +257,11 @@
   })
 
   async function alEscribirPrecio(): Promise<void> {
+    tocado = true
+    proponiendo = false
+    margenEsPedido = true
+    margenRealMostradoPb = null
+    propuesta = null
     await tick()
     precioAMano = true
     faltaPrecio = false
@@ -231,6 +329,10 @@
       campos.costoIvaPb = campos.costoOtrosPb = null
     }
     tocoImpuestos = faltaPrecio = false
+    tocado = proponiendo = pedidoEsDeCategoria = false
+    margenEsPedido = true
+    margenRealMostradoPb = null
+    propuesta = null
     netoVisto = ''
     // Con impuestos sumados, el costo final recién guardado queda a la vista (y el margen sobre él) hasta que llega el nuevo.
     precioAMano = conservar && verCosto && modo === 'SUMAR'
@@ -247,7 +349,7 @@
     campos.costoOtrosPb = otrosImpuestos
     costoFinalApi = null
     netoVisto = ''
-    void recalcular()
+    void alCambiarCosto()
   }
 
   const textoIva = (pb: number): string => `IVA ${pbAEntrada(pb)} %`
@@ -267,16 +369,20 @@
     sugerido?.sinRedondearCentavos !== undefined && costoFinal !== null && actuaPisoDeCosto(sugerido.sinRedondearCentavos, sugerido.precioCentavos, sugerido.multiploCentavos, costoFinal),
   )
   const TEXTO_PISO = 'Redondeado hacia arriba para no quedar bajo el costo'
-  /** «31,6»: el porcentaje con un decimal, mitad lejos de cero. */
-  const unDecimal = (pb: number): string => `${pb < 0 ? '-' : ''}${pbAEntrada(Math.floor((Math.abs(pb) + 5) / 10) * 10)}`
+  const categoriaDelProducto = $derived(categorias.find((c) => c.id === campos.categoriaId) ?? null)
+  const renglonPropuesta = $derived(propuesta === null ? '' : textoPropuesta(propuesta, categoriaDelProducto?.nombre ?? ''))
+  const unDecimal = unDecimalPb
   const gananciaPb = $derived(margenImplicitoPb(costoFinal, precioCentavos))
   const desglose = $derived(estado.fase === 'listo' ? estado.desglose : null)
 
   // Un producto guardado abre con el margen que se había pedido: si el precio guardado es el que sale del margen de la
   // categoría, va ese (P-Productos: «30», aunque se gane 31,6 % por el redondeo). De paso se conoce el múltiplo.
+  // Es solo para el costo con el que abre la ficha: si la persona ya tocó algo no corre (auditoría U-124: corría con el
+  // primer dígito de un costo recién tipeado y dejaba «1471,4», que trababa el guardado).
   let margenMirado = false
   $effect(() => {
     if (!verCosto || !existente || margenMirado || !hayCosto || costoFinal === null || !campos.categoriaId) return
+    if (untrack(() => tocado)) return
     margenMirado = true
     const final = costoFinal
     const categoriaId = campos.categoriaId
@@ -284,8 +390,13 @@
     void productosApi.precioSugerido(final, categoriaId, null).then(
       (s) => {
         multiplo = s.multiploCentavos
+        if (tocado) return
         if (deCategoria !== '' && s.precioCentavos === untrack(() => precioCentavos)) margen = deCategoria
-        else if (!untrack(() => tocoImpuestos)) margen = margen === '' ? margen : unDecimal(untrack(() => gananciaPb) ?? 0)
+        else if (!untrack(() => tocoImpuestos) && margen !== '') {
+          const real = untrack(() => gananciaPb)
+          margen = unDecimal(real ?? 0)
+          margenRealMostradoPb = real
+        }
       },
       () => {},
     )
@@ -318,8 +429,10 @@
       <CampoConUnidad diseno="precio" id="prod-precio" bind:valor={campos.precio} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
     {/if}
   </div>
+  {#if errorPrecio}
+    <span id="{pesable ? 'prod-preciokg' : 'prod-precio'}-error" role="alert" class="-mt-1.5 flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{errorPrecio}</span>
+  {/if}
   {#if aviso}{@render aviso()}{/if}
-  {#if bajoPrecio}{@render bajoPrecio()}{/if}
   {#if verCosto}
     <div class="flex flex-col gap-2" data-testid="calcular-desde-costo">
       <h4 class="sr-only">Calcular desde el costo</h4>
@@ -328,7 +441,7 @@
       <div class="grid grid-cols-[minmax(0,.95fr)_minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-2.5 @max-[300px]:grid-cols-2">
         <div class="flex min-w-0 flex-col gap-0.75">
           <label class="truncate text-minimo font-semibold text-tinta-suave" for="prod-costo">{pesable ? 'Costo por kg' : 'Costo'}</label>
-          <CampoConUnidad diseno="base" id="prod-costo" bind:valor={campos.costo} sufijo="$" importe placeholder="0" alEditar={() => void recalcular()} />
+          <CampoConUnidad diseno="base" id="prod-costo" bind:valor={campos.costo} sufijo="$" importe placeholder="0" alEditar={() => void alCambiarCosto()} />
         </div>
         <div class="flex min-w-0 flex-col gap-0.75">
           <span class="truncate text-minimo font-semibold text-tinta-suave" id="titulo-impuestos-costo">Impuestos</span>
@@ -357,6 +470,12 @@
           <p class="m-0 text-control font-bold" role="status" data-testid="costo-final-ganancia">
             {existente ? 'Costo' : 'Costo final'} {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{#if gananciaPb !== null}&nbsp;({unDecimal(gananciaPb)} %){/if}{/if}
           </p>
+          {#if propuesta !== null}
+            <p class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-control" data-testid="precio-propuesto">
+              <span role="status">{renglonPropuesta}</span>
+              <Boton tamano="renglon" data-testid="usar-precio-propuesto" onclick={usarPropuesta}>Usar {formatearPantalla(propuesta.precioCentavos)}</Boton>
+            </p>
+          {/if}
           {#if multiplo !== 0}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="impuestos-ayuda">
             {#if !existente && sugerido?.sinRedondearCentavos !== undefined}

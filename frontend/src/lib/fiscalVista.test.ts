@@ -12,7 +12,7 @@
 //   leerPEM(texto, 'certificado'|'clave'): { ok: true; pem } | { ok: false; error }
 import { describe, expect, it } from 'vitest'
 import type { CertificadoFiscal } from './fiscalApi'
-import { alertaCertificado, etiquetaEntorno, leerPEM, validarFormFiscal, type FormFiscal } from './fiscalVista'
+import { alertaCertificado, cartelConexionArca, etiquetaEntorno, leerPEM, validarFormFiscal, type FormFiscal } from './fiscalVista'
 
 const cert = (estado: CertificadoFiscal['estado'], dias: number): CertificadoFiscal => ({
   estado, vence: estado === 'SIN_CERTIFICADO' ? null : '2027-01-09T12:00:00Z', diasRestantes: dias, huella: 'ab12',
@@ -151,5 +151,48 @@ describe('leerPEM (RF-09 h1/h2, RNF-04: solo PEM, clave sin frase)', () => {
   it('un archivo de más de 64 KiB se rechaza antes de enviarlo', () => {
     const grande = pem('CERTIFICATE', 'A'.repeat(65 * 1024))
     expect(leerPEM(grande, 'certificado').ok).toBe(false)
+  })
+})
+
+// RF-09 (auditoría 2026-12-26, F-008): «Conectado con ARCA» se dice solo si alguna vez ARCA contestó con ese certificado.
+describe('cartelConexionArca', () => {
+  const base = { puntoVenta: 3, vence: '14/08/2027' }
+
+  it('en Producción y probado, como la lámina', () => {
+    expect(cartelConexionArca({ ...base, produccion: true, ultimaPrueba: 'hoy 08:02' })).toEqual({
+      tipo: 'listo',
+      titulo: 'Conectado con ARCA, en Producción.',
+      texto: 'Probado hoy 08:02 · punto de venta 3 · el certificado vence el 14/08/2027.',
+    })
+  })
+
+  it('en Producción sin probar nunca no dice «Conectado»', () => {
+    expect(cartelConexionArca({ ...base, produccion: true, ultimaPrueba: '' })).toEqual({
+      tipo: 'atencion',
+      titulo: 'Todavía no se probó la conexión con ARCA.',
+      texto: 'Tocá «Probar la conexión» · punto de venta 3 · el certificado vence el 14/08/2027.',
+    })
+  })
+
+  it('en Modo prueba y probado, como la lámina', () => {
+    expect(cartelConexionArca({ ...base, produccion: false, ultimaPrueba: 'el 20/12/2026 10:15' })).toEqual({
+      tipo: 'info',
+      titulo: 'Conectado con ARCA en Modo prueba.',
+      texto: 'Las facturas no son reales. Sirve para probar antes de empezar.',
+    })
+  })
+
+  it('en Modo prueba sin probar nunca tampoco', () => {
+    expect(cartelConexionArca({ ...base, produccion: false, ultimaPrueba: '' })).toEqual({
+      tipo: 'info',
+      titulo: 'Modo prueba: todavía no se probó la conexión con ARCA.',
+      texto: 'Las facturas no son reales. Sirve para probar antes de empezar.',
+    })
+  })
+
+  it('sin punto de venta muestra la raya', () => {
+    expect(cartelConexionArca({ produccion: true, ultimaPrueba: 'hoy 08:02', puntoVenta: null, vence: '—' }).texto).toBe(
+      'Probado hoy 08:02 · punto de venta — · el certificado vence el —.',
+    )
   })
 })

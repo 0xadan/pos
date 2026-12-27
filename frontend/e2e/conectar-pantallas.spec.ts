@@ -11,13 +11,16 @@ import {
   asegurarCocaCola,
   asegurarProducto,
   asegurarTurnoAbierto,
+  duenoSinVerificar,
   escanearConLector,
+  esperarConectada,
   esperarFacturasConCae,
   filaUltimo,
   limpiarTicketSiExiste,
   pagarRestoCon,
   prepararCuitFacturable,
   TESTID_CONFIRMAR_COBRO,
+  abrirVentasConTecla,
 } from './ayudas'
 import { buscarVenta } from './consultas-d'
 
@@ -88,6 +91,8 @@ test('ventas: «Facturar de nuevo» una venta cuya factura C se anuló', async (
   await page.getByTestId('btn-seguir-deshacer').click()
   const nc = page.getByTestId('ventana-nota-credito-venta')
   await nc.getByLabel('Motivo').fill('Factura mal hecha')
+  // La preparación usó el PIN por la API (ADR 0133): el Dueño sale para que el PIN mal se pruebe de verdad.
+  await duenoSinVerificar(page)
   await nc.getByLabel('PIN del Dueño').fill('0000')
   await nc.getByTestId('nc-venta-confirmar').click()
   await expect(nc.getByRole('alert')).toBeVisible()
@@ -101,7 +106,11 @@ test('ventas: «Facturar de nuevo» una venta cuya factura C se anuló', async (
 
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
-  await page.keyboard.press('Alt+t')
+  // El PIN de la nota de crédito dejó al Dueño verificado: sale, para ver que esta ventana también lo pide.
+  await duenoSinVerificar(page)
+  await page.reload()
+  await esperarConectada(page)
+  await abrirVentasConTecla(page)
   await buscarVenta(page, '')
   await modal.locator(`[data-testid="venta-fila"][data-venta-id="${venta}"]`).click()
   await modal.getByTestId('btn-facturar-de-nuevo').click()
@@ -153,6 +162,7 @@ test('clientes: nota de crédito de la factura de un cobro de cuenta', async ({ 
     )
     .toBe('emitida')
 
+  await duenoSinVerificar(page)
   await page.goto(`/#/clientes/${id}`)
   await page.getByTestId('nc-cobro-cuenta').click()
   const nc = page.getByTestId('ventana-nota-credito-venta')
@@ -219,11 +229,16 @@ test('hoy: avisa lo que falta para el tope y se apaga con «No facturé nada afu
     return r.fulfill({ json: { ok: true } })
   })
   await page.goto('/#/hoy')
-  const tope = page.getByTestId('hoy-aviso-info').filter({ hasText: 'A Almacén le falta el tope anual.' })
-  await expect(tope.getByRole('link', { name: 'Ir a Facturación' })).toHaveAttribute('href', '#/configuracion/facturacion')
-  const afuera = page.getByTestId('hoy-aviso-info').filter({ hasText: 'facturó afuera' })
-  await expect(afuera.getByRole('link', { name: 'Ir a Facturación' })).toBeVisible()
+  // Lo de la puesta en marcha va en un renglón; «Ver» abre «Cómo está el sistema» (propuesta 0160, punto 1).
+  const puesta = page.getByTestId('hoy-aviso-puesta')
+  await expect(puesta).toContainText('Faltan 2 cosas de la puesta en marcha')
   await captura(page, 'hoy-falta-tope')
+  await puesta.getByRole('button', { name: 'Ver', exact: true }).click()
+  const sistema = page.getByTestId('modal-avisos')
+  const tope = sistema.getByTestId('linea-aviso').filter({ hasText: 'A Almacén le falta el tope anual.' })
+  await expect(tope.getByRole('button', { name: 'Ir a Facturación' })).toBeVisible()
+  const afuera = sistema.getByTestId('linea-aviso').filter({ hasText: 'facturó afuera' })
+  await expect(afuera.getByRole('button', { name: 'Ir a Facturación' })).toBeVisible()
   await afuera.getByRole('button', { name: 'No facturé nada afuera' }).click()
   const v = page.getByTestId('ventana-nada-afuera')
   const campo = v.getByLabel('PIN del Dueño')
@@ -231,8 +246,7 @@ test('hoy: avisa lo que falta para el tope y se apaga con «No facturé nada afu
   if ((await campo.count()) > 0) await campo.fill(PIN_E2E)
   await v.getByRole('button', { name: 'Confirmar' }).click()
   await expect(v).toHaveCount(0)
-  await expect(afuera).toHaveCount(0)
-  await expect(tope).toBeVisible()
+  await expect(puesta).toContainText('Falta 1 cosa de la puesta en marcha')
   expect(cuerpos).toHaveLength(1)
 })
 
@@ -279,7 +293,8 @@ test('cobro: el foco vuelve a un campo tras «Registrando…» y al quitar una p
   await expect(cobro).toBeVisible()
   await cobro.locator('[data-campo="recibido"]').fill('2500')
   await cobro.getByTestId(TESTID_CONFIRMAR_COBRO).click()
-  await expect(cobro.getByRole('alert').filter({ hasText: 'No se pudo cobrar.' })).toBeVisible()
+  // U-100: ante un error del servidor la caja relee el ticket; sigue abierto y sin nada cobrado.
+  await expect(cobro.getByRole('alert').filter({ hasText: 'No se cobró nada.' })).toBeVisible()
   const foco = () => page.evaluate(() => (document.activeElement === document.body ? 'body' : (document.activeElement?.getAttribute('data-campo') ?? document.activeElement?.tagName)))
   await expect.poll(foco).toBe('recibido')
 

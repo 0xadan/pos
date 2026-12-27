@@ -20,7 +20,6 @@
   import { api } from '../../../stores/sesion.svelte'
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
-  import Casilla from '../../base/Casilla.svelte'
   import EncabezadoPantalla from '../../base/EncabezadoPantalla.svelte'
   import Estado from '../../base/Estado.svelte'
   import Icono from '../../base/Icono.svelte'
@@ -326,12 +325,9 @@
         {#if errorIA}<Aviso tipo="atencion" texto={errorIA} rol="alert" />{/if}
         {#if faltaPin && conIA}<PinSugerencias alEntrar={() => vista && void sugerir(vista)} alFallar={(e) => (error = mensaje(e))} />{/if}
         <div class="flex shrink-0 flex-wrap items-center gap-2">
-          <Casilla bind:checked={conIA} onchange={(v) => v && vista && void sugerir(vista)} data-testid="importar-ia">
-            Sugerir la categoría con IA <span class="text-detalle text-tinta-suave">· manda solo los nombres a Gemini</span>
-          </Casilla>
           <span class="flex-1"></span>
           <Boton tamano="codigo" disabled={ocupado} onclick={() => (paso = 2)}>Volver</Boton>
-          <Boton tamano="codigo" icono="listo" disabled={ocupado || aTraer === 0} data-testid="importar-confirmar" onclick={() => void importar()}>
+          <Boton variante="principal" tamano="codigo" icono="listo" disabled={ocupado || aTraer === 0} data-testid="importar-confirmar" onclick={() => void importar()}>
             {ocupado ? 'Importando…' : `Importar ${num(aTraer)} ${aTraer === 1 ? 'producto' : 'productos'}`}
           </Boton>
         </div>
@@ -404,7 +400,7 @@
     </Panel>
     <Panel titulo="Opciones" class="w-105 max-w-[35%] shrink-0" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
       <Llave prendida={conIA} onCambiar={(v) => (conIA = v)} texto="Sugerir rubro, categoría y marca con la IA" palabras={['Prendido', 'Apagado']} testid="importar-llave-ia" />
-      <p class="m-0 -mt-2 pl-13 text-detalle text-tinta-suave">Para los productos donde falten. Las revisás antes de guardar.</p>
+      <p class="m-0 -mt-2 pl-13 text-detalle text-tinta-suave">Para los productos donde falten. Las revisás antes de guardar.<br />Manda solo los nombres a Gemini.</p>
       <Llave prendida={saltear} onCambiar={(v) => (saltear = v)} texto="Saltear los que ya están cargados" palabras={['Prendido', 'Apagado']} />
       <p class="m-0 -mt-2 pl-13 text-detalle text-tinta-suave">Se reconocen por el código de barras.</p>
       <Llave prendida={sumarIva} onCambiar={(v) => (sumarIva = v)} texto="Sumar el IVA al costo" palabras={['Prendido', 'Apagado']} />
@@ -430,7 +426,7 @@
           <span class="text-azul"><Icono nombre="info" tamano={14} /></span>
         </TarjetaNumero>
         <TarjetaNumero rotulo="Con problemas: no entraron" valor={num(resultado.totales.con_error)} tamano="precio" class="flex-1">
-          <span class="text-error"><Icono nombre="atencion" tamano={14} /></span>
+          {#if resultado.totales.con_error > 0}<span class="text-error" data-testid="importar-con-problemas-icono"><Icono nombre="atencion" tamano={14} /></span>{/if}
         </TarjetaNumero>
       </div>
       {#if noEntraron.length > 0}
@@ -514,7 +510,8 @@
               <tbody>
                 {#each cambiados.slice(0, TOPE_FILAS) as d (d.fila)}
                   <tr class="h-9 border-b border-linea-renglon last:border-b-0">
-                    <td class="truncate pl-3">{codigoDe(d)}</td>
+                    <!-- Lo que cambia es el código interno: va el del archivo, no el de barras (U-047). -->
+                    <td class="truncate pl-3">{d.referencia_original || codigoDe(d)}</td>
                     <td class="truncate">{d.nombre}</td>
                     <td class="truncate" title={d.mensaje}>
                       {#if d.estado === 'descartado'}<Estado tono="apagado" texto={d.mensaje || 'No se trae'} />{:else}<Estado tono="atencion" texto={d.mensaje || `Código nuevo: ${d.barra_final}`} />{/if}

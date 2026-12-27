@@ -98,12 +98,11 @@ test('HU-18: el Dueño elige el monto, la caja le avisa al llegar y el aviso se 
   await page.reload()
   const monto = page.getByLabel('Avisarme cuando en el cajón haya')
   await expect(monto).toHaveValue('0')
-  const guardar = page.getByRole('region', { name: 'Atajos', exact: true }).getByRole('button', { name: /^Guardar/ })
-  // Pasado del máximo: el aviso nombra el dato y el campo queda con el foco y su motivo a la vista.
+  const guardar = page.getByRole('region', { name: 'Atajos', exact: true }).getByRole('button', { name: 'Guardar · PIN' })
+  // Pasado del máximo: el campo queda con el foco y su motivo a la vista.
   await monto.fill('200000000')
   await guardar.click()
   await expect(page.getByText('El máximo es $100.000.000.')).toBeInViewport({ ratio: 1 })
-  await expect(page.getByText('Revisá el monto de «Aviso de retiro».')).toBeVisible()
   await expect(monto).toBeFocused()
   await capturar(page, 'configuracion-error')
   await monto.fill('200000')
@@ -123,21 +122,17 @@ test('HU-18: el Dueño elige el monto, la caja le avisa al llegar y el aviso se 
   await expect(aviso(page)).toContainText('Conviene hacer un retiro.')
   expect(await aviso(page).textContent()).not.toMatch(/[$\d]/)
 
-  // Se sigue escaneando sin cerrarlo.
+  // Se sigue escaneando: con el ticket cargado no sale (propuesta 0159-1); vuelve con el ticket vacío.
   await expect(codigo(page)).toBeFocused()
   await escanearConLector(page, EAN)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
-  await expect(aviso(page)).toBeVisible()
-  await expect(codigo(page)).toBeFocused()
-  await capturar(page, 'caja')
-
-  // Con el cobro abierto no aparece; al volver, sí.
-  await page.waitForTimeout(150)
-  await page.keyboard.press('Space')
-  await expect(page.getByRole('dialog', { name: TITULO_COBRO })).toBeVisible()
   await expect(aviso(page)).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  await expect(codigo(page)).toBeFocused()
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Delete')
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
   await expect(aviso(page)).toBeVisible()
+  await capturar(page, 'caja')
 
   // «Hacer un retiro» abre la ventana de siempre; con $150.000 el aviso se va.
   await aviso(page).getByRole('button', { name: 'Hacer un retiro' }).click()

@@ -11,6 +11,17 @@ export type { CuentaCobro } from './cuentasApi'
 
 export type MedioPago = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO'
 
+/** Segundos de «Registrando el cobro…» sin respuesta hasta ofrecer la salida (F-006). El pedido no se corta. */
+export const PLAZO_SIN_RESPUESTA_S = 20
+/** Lo que queda en la caja al salir de un cobro sin respuesta. */
+export const AVISO_COBRO_SIN_RESPUESTA = 'No llegó la respuesta del cobro. Antes de cobrar de nuevo, fijate en Ventas si esta venta ya quedó cobrada.'
+
+/** El servidor falló al cobrar (U-100): lo segundo solo si al releer el ticket se ve que sigue sin cobrar. */
+export const FALLO_EN_DUDA = 'Algo salió mal. Antes de cobrar de nuevo, fijate en Ventas si esta venta ya quedó cobrada.'
+export const FALLO_SIN_COBRAR = 'Algo salió mal. No se cobró nada. Probá de nuevo.'
+/** Con un pago digital en el pedido (tarjeta o transferencia a mano) el cliente puede haber pagado ya: no se dice «No se cobró nada». */
+export const FALLO_SIN_ANOTAR = 'Algo salió mal: la venta no quedó anotada. Si el cliente ya pagó, no le cobres otra vez; probá de nuevo.'
+
 const MAX_TEXTO_TARJETA = 40
 const PATRON_ULTIMOS4 = /^[0-9]{4}$/
 
@@ -243,7 +254,7 @@ export function validarCobro(p: {
   totalFinalCentavos: number
   cliente: EstadoClienteFiado | null
   fiadoEnabled: boolean
-  /** Exigir lote y cupón en la tarjeta a mano; sin dato, se exigen (ADR 0132). */
+  /** Exigir lote y cupón en la tarjeta a mano; sin dato no se exigen, como en el backend (ADR 0132, N-04). */
   controlarLotes?: boolean
   cuentas?: readonly CuentaCobro[]
   tramos: TramoCobroInput[]
@@ -363,14 +374,14 @@ export function validarCobro(p: {
         return errorValidacion('datos_invalidos', errCuenta)
       }
       if (limpiarTextoRequerido(tr.marcaTarjeta) === null) {
-        return errorValidacion('datos_invalidos', 'Ingresá la marca de la tarjeta.')
+        return errorValidacion('datos_invalidos', MENSAJE_SIN_MARCA)
       }
       if (tr.cuotas === undefined || tr.cuotas === null || !Number.isSafeInteger(tr.cuotas) || tr.cuotas < 1) {
         return errorValidacion('datos_invalidos', 'Indicá la cantidad de cuotas (1 o más).')
       }
       const lote = limpiarTextoRequerido(tr.lote)
       const cupon = limpiarTextoRequerido(tr.cupon)
-      const conLote = p.controlarLotes !== false || lote !== null || cupon !== null
+      const conLote = p.controlarLotes === true || lote !== null || cupon !== null
       if (conLote && lote === null) {
         return errorValidacion('datos_invalidos', 'Ingresá el número de lote.')
       }
@@ -587,6 +598,8 @@ export interface AptitudCobro {
   topesMonotributo: NivelTopeCuit[]
   /** Cuentas con un Point de este ticket pasado a manual: cobran a mano aunque sean «solo Point» (RN-14). */
   pointAMano?: number[]
+  /** Los negocios que pueden facturar ya: con certificado y punto de venta. Sin dato, no se sabe. */
+  cuitsListos?: Array<{ cuit: string; razonSocial: string }>
 }
 
 export const TIPOS_DOCUMENTO: ReadonlyArray<{ tipo: 80 | 86 | 96; nombre: string }> = [
@@ -629,6 +642,9 @@ export function textoSinCuenta(medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'): strin
   return `No hay una cuenta de ${nombre} cargada. Se agrega en Configuración › Cuentas de cobro.`
 }
 
+/** La tarjeta a mano sin marca: va debajo del campo Marca (U-097). */
+export const MENSAJE_SIN_MARCA = 'Ingresá la marca de la tarjeta.'
+
 /** Aviso de fiado sin cliente en el cobro; `tecla` es la de asignar cliente en el mapa. */
 export function textoFiadoSinCliente(tecla = 'W'): string {
   return `Elegí un cliente para fiar (${tecla}).`
@@ -649,4 +665,10 @@ export function repartirCondiciones(condiciones: ReadonlyArray<{ id: number; des
   const botones = CONDICIONES_BOTON.filter((b) => condiciones.some((c) => c.id === b.id)).map((b) => ({ id: String(b.id), nombre: b.nombre }))
   const otras = condiciones.filter((c) => !CONDICIONES_BOTON.some((b) => b.id === c.id)).map((c) => ({ id: String(c.id), nombre: c.descripcion }))
   return { botones, otras }
+}
+
+/** Lo que falta de la tarjeta en un cobro de cuenta; la marca va primero y se muestra en su campo (U-097). */
+export function errorTarjetaCC(t: { marca: string; lote: string; cupon: string }, controlarLotes: boolean): string | null {
+  if (t.marca.trim() === '') return MENSAJE_SIN_MARCA
+  return controlarLotes && (t.lote.trim() === '' || t.cupon.trim() === '') ? 'Completá marca, lote y cupón de la tarjeta.' : null
 }

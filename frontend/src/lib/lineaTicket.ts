@@ -5,8 +5,12 @@ import type { ItemTicket } from './ticket'
 
 type LineaMinima = Pick<ItemTicket, 'tipo' | 'cantidadMilesimas' | 'unidadesPorPack' | 'precioUnitarioCentavos' | 'productoId'>
 
-/** Columna de cantidad como el dibujo: siempre el número («1», «3»); en pesables, kilos con tres decimales y coma («0,250»). Sin «×». */
+/**
+ * Columna de cantidad como el dibujo: siempre el número («1», «3»); en pesables, kilos con tres decimales y coma («0,250»). Sin «×».
+ * Un descuento o recargo no lleva cantidad: el «1» no decía nada (U-036).
+ */
 export function cantidadVisible(it: LineaMinima): string {
+  if (it.tipo === 'AJUSTE') return ''
   if (it.tipo === 'PESABLE') return formatearKg(it.cantidadMilesimas).replace(/ kg$/, '')
   return formatearCantidadEntera(it.cantidadMilesimas)
 }
@@ -96,4 +100,20 @@ export function ordenarTicket(items: readonly ItemTicket[]): ItemTicket[] {
     }
   }
   return salida
+}
+
+/**
+ * Nombre de un renglón en pantalla. El descuento o recargo que pone el cajero dice a qué se le hizo: «Descuento en
+ * Leche…» o «Descuento al ticket» (U-041). La descripción guardada no cambia: la usa el ticket impreso.
+ */
+export function nombreDeLinea(it: Pick<ItemTicket, 'tipo' | 'descripcion' | 'itemAjustadoId'>, items: readonly Pick<ItemTicket, 'id' | 'descripcion'>[]): string {
+  if (it.tipo !== 'AJUSTE' || (it.descripcion !== 'Descuento' && it.descripcion !== 'Recargo')) return it.descripcion
+  if (it.itemAjustadoId === undefined || it.itemAjustadoId === null) return `${it.descripcion} al ticket`
+  const producto = items.find((x) => x.id === it.itemAjustadoId)
+  return producto ? `${it.descripcion} en ${producto.descripcion}` : it.descripcion
+}
+
+/** «37 renglones» en el encabezado, solo si hay renglones que no se ven (auditoría U-110). */
+export function textoRenglones(cantidad: number, desborda: boolean): string | null {
+  return desborda ? `${cantidad} renglones` : null
 }

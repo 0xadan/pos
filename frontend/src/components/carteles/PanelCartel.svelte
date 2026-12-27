@@ -315,7 +315,7 @@
   </div>
 {/if}
 
-<div class="flex h-76 min-h-48 shrink justify-center rounded-control border border-linea bg-fondo p-5" data-testid="cartel-vista">
+<div class="flex min-h-48 flex-1 justify-center rounded-control border border-linea bg-fondo p-5" data-testid="cartel-vista">
   {#if vista !== undefined && modeloVista !== null}
     {#if subidoVista !== null}
       <div class="h-full w-56 max-w-full overflow-auto" data-testid="cartel-molde">
@@ -335,7 +335,6 @@
   <p class="m-0 text-detalle text-tinta-suave" data-testid="cartel-lote-salteadas">{salteadas === 1 ? 'Una oferta no sale en este tipo de cartel.' : `${salteadas} ofertas no salen en este tipo de cartel.`}</p>
 {/if}
 
-<span class="min-h-0 flex-1"></span>
 <PieCartel {pie} />
 
 <div bind:this={oculto} aria-hidden="true" class="pointer-events-none fixed top-0 -left-[9999px] [&>svg]:h-auto [&>svg]:w-80">
@@ -343,6 +342,10 @@
     <VistaMolde partes={actual.partes} {medio} modelo={actual.modelo} porHoja={vidriera ? porHoja : 1} {orientacion} {destacar} />
   {/if}
 </div>
+
+{#if !vidriera}
+  <p class="m-0 shrink-0 text-detalle text-tinta-suave" data-testid="cartel-pdf-motivo">El PDF es para la hoja de la vidriera (A4).</p>
+{/if}
 
 <div class="flex shrink-0 items-end gap-2">
   <Boton tamano="codigo" data-testid="cartel-guardar-pdf" disabled={!habilitado || !vidriera} title={vidriera ? undefined : 'El PDF es para la hoja de la vidriera (A4).'} onclick={() => void imprimir('guardar')}>Guardar como PDF</Boton>

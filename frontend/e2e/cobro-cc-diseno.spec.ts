@@ -1,9 +1,9 @@
 // Cobro de cuenta (Alt+W) como las láminas L-Cobrar-efectivo y L-Cobrar-transferencia. RF-21, RF-44, RN-15, ADR 0028,
 // @PC-1. Contrato: ventana-cobro-cc; «Cambiar cliente» (cc-cambiar) abre el buscador (cc-deudor-{id}); «Cuánto paga»
-// con «Todo» (cc-todo); «Con qué paga» (radiogroup cc-medio); «Qué se paga» (cc-que-se-paga, cc-cliente-debe,
-// cc-va-a-deber); «Recibió» y vuelto en efectivo; «Agregar nota» (cc-agregar-nota) y cobro-cc-confirmar en el pie.
+// con «Todo» (cc-todo); «Con qué paga» (radiogroup cc-medio); «Qué se paga» (cc-que-se-paga, cc-fila-previa; con varios
+// cargos, cc-cliente-debe y cc-va-a-deber); «Recibió» y vuelto en efectivo; «Agregar nota» (cc-agregar-nota) y cobro-cc-confirmar en el pie.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, dialogoCobroCC, escanearConLector, tonosError, limpiarTicketSiExiste, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, TESTID_COBRAR_CC, elegirClienteCC, elegirMedioCC } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, dialogoCobroCC, escanearConLector, tonosError, limpiarTicketSiExiste, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, TESTID_COBRAR_CC, elegirClienteCC, elegirMedioCC, elegirCuentaCC } from './ayudas'
 
 test.use({ actionTimeout: 15_000 })
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
@@ -50,16 +50,19 @@ for (const vista of [{ width: 1024, height: 768 }, { width: 1366, height: 768 },
     const monto = d.getByLabel(LABEL_PAGA_AHORA)
     await expect(monto).toHaveValue('1.234,50')
     await expect(monto).toBeFocused()
-    await expect(d.getByTestId('cc-cliente-debe')).toHaveText('$1.234,50')
+    // Un solo cargo (propuesta 0160-8): solo la tabla, con lo que queda.
+    const queda = d.getByTestId('cc-fila-previa').getByRole('cell').last()
+    await expect(d.getByTestId('cc-fila-previa')).toContainText('$1.234,50')
+    await expect(d.getByTestId('cc-cliente-debe')).toHaveCount(0)
     await expect(d.getByTestId('cc-medio')).toHaveAttribute('role', 'radiogroup')
     await expect(d.getByTestId('cc-medio-EFECTIVO')).toHaveAttribute('aria-checked', 'true')
-    await expect(d.getByTestId('cc-va-a-deber')).toHaveText('$0')
+    await expect(queda).toHaveText('$0')
     const boton = d.getByTestId(TESTID_COBRAR_CC)
     await expect(boton).toHaveAccessibleName('Cobrar $1.234,50')
     await expect(d.getByTestId('cobro-cc-total')).toHaveText('$1.234,50')
     await monto.fill('1000')
     await expect(monto).toHaveValue('1.000')
-    await expect(d.getByTestId('cc-va-a-deber')).toHaveText('$234,50')
+    await expect(queda).toHaveText('$234,50')
     await d.getByTestId('cc-todo').click()
     await expect(monto).toHaveValue('1.234,50')
     await d.getByTestId('marco-cobro-cerrar').click()
@@ -97,7 +100,7 @@ test('cobro-cc-diseno: «Cambiar» abre el buscador, filtra y elige otro cliente
   await page.keyboard.press('Enter')
   await expect(d.getByLabel('Buscar cliente')).toHaveCount(0)
   await expect(d).toContainText(`Beto Buscador ${sufijo}`)
-  await expect(d.getByTestId('cc-cliente-debe')).toHaveText('$2.469')
+  await expect(d.getByTestId('cc-fila-previa')).toContainText('$2.469')
   await expect(d.getByLabel(LABEL_PAGA_AHORA)).toHaveValue('2.469')
   await expect(d.getByLabel(LABEL_PAGA_AHORA)).toBeFocused()
   await expect(d.getByTestId('cobro-cc-panel')).toHaveCount(0)
@@ -139,7 +142,7 @@ test('cobro-cc-diseno: Esc con el buscador abierto cierra solo el buscador; el s
   await expect(d.getByLabel('Buscar cliente')).toHaveCount(0)
   await expect(d).toBeVisible()
   await expect(d.getByLabel(LABEL_PAGA_AHORA)).toBeFocused()
-  await expect(d.getByTestId('cc-cliente-debe')).toBeVisible()
+  await expect(d.getByTestId('cc-fila-previa')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
 })
@@ -328,4 +331,43 @@ test('cobro-cc-diseno: si el cliente del ticket no debe nada, lo dice y no pasa 
   await expect(d.getByLabel(LABEL_PAGA_AHORA)).toBeFocused()
   await page.keyboard.press('Escape')
   await limpiarTicketSiExiste(page)
+})
+
+test('cobro-cc-diseno: la marca que falta se pide debajo de su campo, con el foco ahí (U-097)', async ({ page }) => {
+  // `abrir` empareja y crea al cliente; la cuenta se da de alta después y el cobro se abre de nuevo para que la traiga.
+  const { d, id } = await abrir(page, { width: 1366, height: 768 })
+  await page.keyboard.press('Escape')
+  await expect(d).toHaveCount(0)
+  const cuit = '20111111112'
+  const lista = await page.request.get('/api/cuits')
+  const { cuits } = (await lista.json()) as { cuits: Array<{ cuit: string }> }
+  if (!cuits.some((c) => c.cuit === cuit)) await page.request.post('/api/cuits', con({ cuit, razon_social: 'Almacén Don José', pin: PIN_E2E }))
+  const alta = await page.request.post('/api/cuentas-cobro', con({
+    cuit, tipo: 'MANUAL', nombre: `Posnet CC ${Date.now()}`, alias: 'posnet.cc', cvu: null, terminal_id: null,
+    admite_transferencia: false, admite_qr: false, admite_tarjeta: true, pin: PIN_E2E,
+  }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  const cuenta = ((await alta.json()) as { cuenta: { id: number } }).cuenta.id
+  const cobros: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/api\/clientes\/\d+\/cobros$/.test(r.url())) cobros.push(r.url())
+  })
+  try {
+    await page.keyboard.press('Alt+w')
+    await expect(d).toBeVisible()
+    await elegirClienteCC(d, id)
+    await elegirMedioCC(d, 'TARJETA')
+    await elegirCuentaCC(d, cuenta)
+    const marca = d.getByLabel('Marca')
+    // Dos Enter seguidos: el mismo error y ningún cobro.
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(marca).toBeFocused()
+    await expect(marca).toHaveAttribute('aria-invalid', 'true')
+    await expect(d.getByRole('alert')).toHaveCount(1)
+    await expect(d.getByRole('alert')).toHaveText('Ingresá la marca de la tarjeta.')
+    expect(cobros).toHaveLength(0)
+  } finally {
+    await page.request.post(`/api/cuentas-cobro/${cuenta}/baja`, con({ pin: PIN_E2E }))
+  }
 })

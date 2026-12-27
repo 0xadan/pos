@@ -42,6 +42,10 @@ func arrancarAsistente(t *testing.T, falsoLLM, activado bool) cajaAsistente {
 	if s, b := c.pedir("PUT", "/api/ia/clave", map[string]string{"clave": claveCentinela, "pin": pinBueno}, c.origin); s != http.StatusNoContent {
 		t.Fatalf("PUT /api/ia/clave = %d %s", s, b)
 	}
+	// Cargar la clave con el PIN deja al Dueño verificado (ADR 0133): se sale para arrancar como al prender la PC.
+	if s, b := c.post("/api/operador/salir", map[string]any{}); s != http.StatusOK {
+		t.Fatalf("salir = %d %s", s, b)
+	}
 	return c
 }
 

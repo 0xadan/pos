@@ -1,7 +1,7 @@
 <script lang="ts">
-  // «Más usados», «Búsqueda y lector» (lámina H-Caja-y-teclas) y «Aviso de retiro» (RF-20), a la derecha de las teclas. Mismo guardado con PIN de
-  // siempre (RN-21): el «Guardar» de la sección junta las teclas con esto.
-  import { tick, untrack } from 'svelte'
+  // «Más usados», «Búsqueda y lector» (lámina H-Caja-y-teclas) y «Aviso de retiro» (RF-20), a la derecha de las teclas. Los
+  // guarda el «Guardar» de la sección (RN-21, propuesta 0149).
+  import { untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, parsearDiasMasVendidos } from '../../lib/configuracionVista'
   import { MAX_IMPORTE_CENTAVOS, centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
@@ -9,13 +9,11 @@
   import Campo from '../base/Campo.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
-  import type { GuardarSeccion, ParteGuardado } from './comun'
+  import { mensajeDe, type GuardarSeccion } from './comun'
   import AjusteLlave from './AjusteLlave.svelte'
-  import AvisoReinicio from './AvisoReinicio.svelte'
-  import Resultado from './Resultado.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
 
-  // `guardar` ya no se usa: el botón de la sección guarda todo con un solo PIN (T-DIS-19).
-  let { flags, duenoVerificado = false }: { flags: Configuracion['flags']; guardar?: GuardarSeccion; duenoVerificado?: boolean } = $props()
+  let { flags, guardar, duenoVerificado = false }: { flags: Configuracion['flags']; guardar: GuardarSeccion; duenoVerificado?: boolean } = $props()
 
   const editables = $derived(new Set(flags.catalogo.filter((f) => f.editable).map((f) => f.clave)))
 
@@ -41,8 +39,6 @@
 
   let b = $state(untrack(inicial))
   let base = $state(untrack(inicial))
-  let estado = $state('')
-  let error = $state('')
   // T-PC5-11 (RF-87): el error de rango va bajo su campo.
   let errorBusqueda = $state('')
   let errorRetiro = $state('')
@@ -65,68 +61,65 @@
   const cuantos = $derived(opciones([8, 12, 16, 24], b.cantidad, (n) => `${n} productos`))
   const periodos = $derived(opciones([7, 15, 30, 90], b.dias, (n) => `Los últimos ${n} días`))
 
-  export function hayCambios(): boolean {
-    return JSON.stringify(b) !== JSON.stringify(base)
+  type PanelCaja = 'mas' | 'busqueda' | 'retiro'
+  const CLAVES = { mas: ['mas_activo', 'cantidad', 'dias'], busqueda: ['agrupar_escaneos', 'busqueda_tolerante', 'busqueda_dias'], retiro: ['retiro'] } as const
+  const cambio = (p: PanelCaja): boolean => CLAVES[p].some((k) => b[k] !== base[k])
+  /** Lo que pasó al guardar se dice en su panel. */
+  let ultimo = $state<{ panel: PanelCaja; estado: string; error: string } | null>(null)
+  const resultado = (p: PanelCaja) => ({ estado: ultimo?.panel === p ? ultimo.estado : '', error: ultimo?.panel === p ? ultimo.error : '' })
+
+  /** Guarda lo de un panel; lo que se esté cambiando en los demás no se toca. */
+  async function guardarPanel(panel: PanelCaja, valores: Record<string, unknown>): Promise<void> {
+    ultimo = null
+    try {
+      const estado = await guardar('flags', valores)
+      ultimo = { panel, estado, error: '' }
+      if (estado === '') return
+      const guardado = inicial()
+      const propias = Object.fromEntries(CLAVES[panel].map((k) => [k, guardado[k]]))
+      Object.assign(b, propias)
+      Object.assign(base, propias)
+    } catch (e) {
+      ultimo = { panel, estado: '', error: mensajeDe(e) }
+    }
   }
 
-  /** Lleva el foco al campo con error y deja su tarjeta entera a la vista, ya con el aviso de la sección puesto arriba. */
-  async function irAlCampo(id: string): Promise<void> {
-    await tick()
-    const campo = document.getElementById(id)
-    campo?.focus({ preventScroll: true })
-    campo?.closest('section')?.scrollIntoView?.({ block: 'nearest' })
-  }
+  const guardarMasUsados = (): Promise<void> =>
+    guardarPanel('mas', {
+      ...(editables.has('mas_usados_activo') ? { mas_usados_activo: b.mas_activo } : {}),
+      mas_usados: { cantidad: Number(b.cantidad), dias: Number(b.dias) },
+    })
 
-  /** Lo que dice el aviso de la sección cuando `preparar` dio 'invalido': nombra el dato por el título de su tarjeta. */
-  export function revisar(): string {
-    return errorRetiro !== '' ? 'Revisá el monto de «Aviso de retiro».' : 'Revisá los días de «Búsqueda y lector».'
-  }
-
-  /** Valida y devuelve las claves a guardar (el botón de la sección las guarda junto con los atajos). */
-  export function preparar(): ParteGuardado | 'invalido' {
-    estado = ''
-    error = ''
+  async function guardarBusqueda(): Promise<void> {
+    ultimo = null
     errorBusqueda = ''
-    errorRetiro = ''
-    const diasBusqueda = editables.has('busqueda') ? parsearDiasMasVendidos(b.busqueda_dias) : null
-    if (editables.has('busqueda') && diasBusqueda === null) {
+    const dias = editables.has('busqueda') ? parsearDiasMasVendidos(b.busqueda_dias) : null
+    if (editables.has('busqueda') && dias === null) {
       errorBusqueda = MENSAJE_DIAS_MAS_VENDIDOS
-      void irAlCampo('flag-busqueda-dias')
-      return 'invalido'
+      document.getElementById('flag-busqueda-dias')?.focus()
+      return
     }
-    // Vacío es lo mismo que 0: sin aviso.
-    const retiro = veRetiro ? parsearCentavos(sinComaFinal(b.retiro) || '0') : null
-    if (veRetiro && retiro === null) {
-      errorRetiro = `El máximo es ${formatearPantalla(MAX_IMPORTE_CENTAVOS)}.`
-      void irAlCampo('flag-aviso-retiro')
-      return 'invalido'
-    }
-    return {
-      nombre: 'flags',
-      cambios: {
-        agrupar_escaneos: b.agrupar_escaneos,
-        ...(editables.has('mas_usados_activo') ? { mas_usados_activo: b.mas_activo } : {}),
-        mas_usados: { cantidad: Number(b.cantidad), dias: Number(b.dias) },
-        ...(diasBusqueda !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: diasBusqueda } } : {}),
-        ...(retiro !== null ? { [RETIRO]: retiro } : {}),
-      },
-    }
+    await guardarPanel('busqueda', {
+      ...(editables.has('agrupar_escaneos') ? { agrupar_escaneos: b.agrupar_escaneos } : {}),
+      ...(dias !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: dias } } : {}),
+    })
   }
 
-  /** Resultado del guardado compartido: con éxito, el formulario vuelve a los valores guardados. */
-  export function terminar(e: string, _err: string): void {
-    estado = ''
-    error = ''
-    if (e !== '') {
-      b = inicial()
-      base = inicial()
+  async function guardarRetiro(): Promise<void> {
+    ultimo = null
+    errorRetiro = ''
+    // Vacío es lo mismo que 0: sin aviso.
+    const retiro = parsearCentavos(sinComaFinal(b.retiro) || '0')
+    if (retiro === null) {
+      errorRetiro = `El máximo es ${formatearPantalla(MAX_IMPORTE_CENTAVOS)}.`
+      document.getElementById('flag-aviso-retiro')?.focus()
+      return
     }
+    await guardarPanel('retiro', { [RETIRO]: retiro })
   }
 </script>
 
 <section aria-label="Lector y búsqueda" class="flex shrink-0 flex-col gap-3" data-testid="flags-caja">
-  {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
-  <Resultado {estado} {error} />
   {#if editables.has('mas_usados')}
     <Panel titulo="Más usados" class="shrink-0" testid="flag-mas_usados">
       <AjusteLlave
@@ -141,7 +134,8 @@
         <ListaElegir class="flex-1" rotulo="Cuántos" data-testid="flag-mas-cantidad" data-clave="mas_usados" bind:value={b.cantidad} opciones={cuantos} />
         <ListaElegir class="flex-1" rotulo="Mirando las ventas de" data-testid="flag-mas-dias" data-clave="mas_usados" bind:value={b.dias} opciones={periodos} />
       </div>
-      <p class="m-0 text-detalle text-tinta-suave">Se aplica al reiniciar el programa.</p>
+      <p class="m-0 text-detalle text-tinta-suave">Cambian al abrir el próximo turno.</p>
+      <GuardarPanel inactivo={!cambio('mas')} {...resultado('mas')} guardar={() => guardarMasUsados()} />
     </Panel>
   {/if}
   {#if editables.has('agrupar_escaneos') || editables.has('busqueda')}
@@ -180,6 +174,7 @@
           />
         </div>
       {/if}
+      <GuardarPanel inactivo={!cambio('busqueda')} {...resultado('busqueda')} guardar={() => guardarBusqueda()} />
     </Panel>
   {/if}
   {#if veRetiro}
@@ -201,6 +196,7 @@
         }}
       />
       <p class="m-0 text-detalle text-tinta-suave">0 = no avisar. Cuenta también el fondo fijo.</p>
+      <GuardarPanel inactivo={!cambio('retiro')} {...resultado('retiro')} guardar={() => guardarRetiro()} />
     </Panel>
   {/if}
 </section>

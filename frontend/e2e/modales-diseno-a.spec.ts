@@ -187,7 +187,7 @@ test('Producto nuevo: código leído editable por el lector, nombre y precio en 
   const precio = modal.getByLabel(LABEL_PRECIO, { exact: true })
   await precio.click()
   await teclearHumano(precio, '1850')
-  await expect(precio).toHaveValue('$1.850')
+  await expect(precio).toHaveValue('1.850')
   await expect(modal.getByLabel('Categoría').locator('option:checked')).toHaveText('General')
   await modal.getByRole('button', { name: BOTON_CREAR_Y_AGREGAR, exact: true }).click()
   await expect(modal).toHaveCount(0)
@@ -196,15 +196,16 @@ test('Producto nuevo: código leído editable por el lector, nombre y precio en 
 })
 
 // CP-13 RF-12 ADR 0021: con el EAN encontrado (adaptador falso) completa el nombre y el foco pasa a Costo.
-test('Producto nuevo: CP-13 con EAN encontrado el foco pasa a Costo', async ({ page }) => {
+test('Producto nuevo: CP-13 con EAN encontrado el foco pasa a Precio', async ({ page }) => {
   await cajaLista(page)
   await escanearConLector(page, '7790000000010')
   await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
   await expect(modal.getByLabel(LABEL_NOMBRE, { exact: true })).toHaveValue('Galletitas de agua 300 g')
+  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toBeFocused()
   const costo = modal.getByLabel('Costo', { exact: true })
-  await expect(costo).toBeFocused()
+  await costo.click()
   await teclearHumano(costo, '900')
   await expect(costo).toHaveValue('900')
   // RF-40 (M236): 12,5 % es 12,5 %, no 125 %.
@@ -213,7 +214,7 @@ test('Producto nuevo: CP-13 con EAN encontrado el foco pasa a Costo', async ({ p
   await margen.press('ControlOrMeta+a')
   await teclearHumano(margen, '12,5')
   await expect(margen).toHaveValue('12,5')
-  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('$1.013')
+  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('1.013')
   await expect(modal.getByTestId('rapido-cuenta')).toContainText('Pediste 12,5 %; queda 12,6 %.')
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)

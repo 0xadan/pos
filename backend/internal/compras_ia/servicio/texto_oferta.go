@@ -39,10 +39,10 @@ func (s *Asistente) ProponerTextoOfertas(ctx context.Context, ofertaIDs []int64)
 	if err != nil {
 		return nada, err
 	}
-	if !s.d.AsistenteHabilitado {
+	if !s.asistenteHabilitado() {
 		return nada, dominio.ErrAsistenteDesactivado
 	}
-	if !s.d.IAHabilitada || s.d.TextoOfertas == nil {
+	if !s.iaHabilitada() || s.d.TextoOfertas == nil {
 		return nada, dominio.ErrIADesactivada
 	}
 	clave, err := s.clave(ctx)

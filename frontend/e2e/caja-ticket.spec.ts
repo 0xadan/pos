@@ -275,3 +275,25 @@ test('ticket: ↑/↓, Supr y persistencia tras recarga de página (RF-05)', asy
 
   await limpiarTicketSiExiste(page)
 })
+
+// Auditoría 2026-12-26, U-068: con el aviso de código inexistente a la vista, Enter abre el alta.
+test('ticket: Enter con «No encontramos el código…» abre el producto nuevo; con lo escrito, lo manda', async ({ page }) => {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await limpiarTicketSiExiste(page)
+  await page.reload()
+  await page.getByLabel('Código').click()
+
+  // Otro código que el de la prueba del alta rápida: aquel ya quedó creado.
+  const codigo = '7799999000187'
+  await escanearConLector(page, codigo)
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO })
+  await expect(modal).toHaveCount(0)
+
+  await page.keyboard.press('Enter')
+  await expect(modal).toBeVisible()
+  await expect(modal.getByLabel('Código')).toHaveValue(codigo)
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+})

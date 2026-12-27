@@ -78,7 +78,7 @@ test('costo con impuestos: $1.200 + IVA 21 % + otros 3 % se guarda como $1.488',
   await ventana(page).getByTestId('impuestos-usar').click()
   await expect(costoFinal(page)).toContainText('$1.488')
   await guardar(page).click()
-  await expect(page.getByText('Cambios guardados.')).toBeVisible()
+  await expect(page.getByTestId('producto-guardado')).toBeVisible()
   expect(await costoApi(page)).toBe(148_800)
   // La ficha recuerda el costo sin impuestos y cuáles se sumaron (RF-92).
   await expect(page.locator('#prod-costo')).toHaveValue('1.200')
@@ -94,7 +94,7 @@ test('costo con impuestos: «Ya es el precio final» guarda $1.200 sin sumar nad
   await expect(page.getByTestId('impuestos-abrir')).toHaveText('Incluidos')
   await expect(costoFinal(page)).toContainText('$1.200')
   await guardar(page).click()
-  await expect(page.getByText('Cambios guardados.')).toBeVisible()
+  await expect(page.getByTestId('producto-guardado')).toBeVisible()
   expect(await costoApi(page)).toBe(120_000)
 })
 
@@ -105,7 +105,7 @@ test('precio directo: sin tocar el costo, el precio escrito a mano se guarda tal
   await page.locator('#prod-precio').blur()
   await expect(page.getByTestId('precio-calculo-error')).toHaveCount(0)
   await guardar(page).click()
-  await expect(page.getByText('Cambios guardados.')).toBeVisible()
+  await expect(page.getByTestId('producto-guardado')).toBeVisible()
   const p = (await (await page.request.get(`/api/productos/${productoId}`)).json()) as { precio_venta_centavos: number }
   expect(p.precio_venta_centavos).toBe(277_700)
 })
@@ -148,24 +148,27 @@ test('costo con impuestos: guardar tres veces cambiando solo el nombre no toca e
     await page.getByLabel('Nombre', { exact: true }).fill(`${nombre} ${n}`)
     await guardar(page).click()
     await expect.poll(guardado).toEqual([`${nombre} ${n}`, 157_300, 121_000])
-    await expect(page.getByText('Cambios guardados.')).toBeVisible()
+    await expect(page.getByTestId('producto-guardado')).toBeVisible()
   }
   await expect(costoFinal(page)).toContainText('$1.210')
   await expect(costoFinal(page)).toContainText('(30 %)')
   await expect(page.locator('#prod-margen-calculo')).toHaveValue('30')
 
-  // Un costo recién escrito sí mueve el precio, aunque se guarde sin esperar el cálculo: $2.420 + 30 % = $3.146.
+  // Propuesta 0150: en un producto ya guardado un costo recién escrito no mueve el precio. Se guarda el costo
+  // ($2.000 + IVA = $2.420) y el precio queda; el que saldría ($2.420 + 30 % = $3.146) queda propuesto.
   await page.locator('#prod-costo').fill('2000')
+  await expect(page.getByTestId('precio-propuesto')).toContainText('daría $3.146.')
   await guardar(page).click()
-  await expect.poll(guardado).toEqual([`${nombre} 3`, 314_600, 242_000])
+  await expect.poll(guardado).toEqual([`${nombre} 3`, 157_300, 242_000])
 })
 
-// RF-40 (T-NUE-106, I4): escribir el costo y apretar Enter enseguida guarda el precio que sale de ese costo, no el viejo.
+// RF-40 (propuesta 0150; antes T-NUE-106, I4): en un producto ya guardado, escribir el costo y apretar Enter enseguida
+// guarda el costo y deja el precio como estaba.
 for (const c of [
-  { modo: 'Incluidos', costo: 100_000, neto: null, final: 200_000, precio: 300_000 },
-  { modo: '+ IVA', costo: 121_000, neto: 100_000, final: 242_000, precio: 363_000 },
+  { modo: 'Incluidos', costo: 100_000, neto: null, final: 200_000, precio: 150_000 },
+  { modo: '+ IVA', costo: 121_000, neto: 100_000, final: 242_000, precio: 181_500 },
 ]) {
-  test(`costo nuevo y Enter enseguida (${c.modo}): espera el precio calculado y respeta el escrito a mano`, async ({ page }) => {
+  test(`costo nuevo y Enter enseguida (${c.modo}): guarda el costo, no cambia el precio y respeta el escrito a mano`, async ({ page }) => {
     await abrirEmparejada(page)
     const nombre = `Fideos Enter ${alAzar()}`
     const categorias = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
@@ -187,13 +190,13 @@ for (const c of [
     await page.goto(`/#/productos/${id}`)
     await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(nombre)
     await expect(costoFinal(page)).toContainText('Ganás')
-    // Un precio escrito antes que el costo no frena el cálculo: queda en 50 % de margen.
+    // Precio escrito a mano: queda en 50 % de margen. El costo que se escribe después no lo cambia.
     await precio.fill(String((c.costo * 3) / 200))
     await expect(page.locator('#prod-margen-calculo')).toHaveValue('50')
 
     await costo.fill('2000')
     await costo.press('Enter')
-    await expect(page.getByText('Cambios guardados.')).toBeVisible()
+    await expect(page.getByTestId('producto-guardado')).toBeVisible()
     expect(await guardado()).toEqual([c.final, c.precio])
 
     // Si lo último que se escribió fue el precio, queda ese.
@@ -201,15 +204,14 @@ for (const c of [
     await precio.fill('7777')
     await precio.press('Enter')
     await expect.poll(guardado).toEqual([c.costo, 777_700])
-    await expect(page.getByText('Cambios guardados.')).toBeVisible()
+    await expect(page.getByTestId('producto-guardado')).toBeVisible()
 
-    // Si el precio no se puede calcular, no se guarda el costo nuevo con el precio viejo.
+    // Si el precio propuesto no se puede calcular, el costo nuevo se guarda igual y el precio no se toca.
     await page.route('**/api/catalogo/precio-sugerido*', (x) => x.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'error_interno', mensaje: 'Algo falló.' } }) }))
     await costo.fill('2000')
     await costo.press('Enter')
-    await expect(page.getByTestId('precio-calculo-error')).toBeVisible()
-    await expect(guardar(page)).toBeEnabled()
-    expect(await guardado()).toEqual([c.costo, 777_700])
+    await expect.poll(guardado).toEqual([c.final, 777_700])
+    await expect(page.getByTestId('precio-propuesto')).toHaveCount(0)
   })
 }
 
@@ -247,7 +249,7 @@ test('grupo de precio desde la ficha: conserva el IVA del costo y no pregunta de
     await expect(page.getByTestId('modal-elegir-grupo')).toHaveCount(0)
   }
   const confirmar = page.getByTestId('modal-confirmar-grupo')
-  const listo = page.getByText('Cambios guardados.')
+  const listo = page.getByTestId('producto-guardado')
 
   // Crear el grupo sin tocar el costo.
   const a = await crear(`Gaseosa A ${azar}`, 100_000, 121_000, 165_000)
@@ -275,7 +277,7 @@ test('grupo de precio desde la ficha: conserva el IVA del costo y no pregunta de
     await expect(costoFinal(page)).toContainText('$1.210')
   }
 
-  // Con un costo recién escrito sí pregunta, y guarda ese costo con su IVA y el precio que sale de él ($2.420 + 50 %).
+  // Con un costo recién escrito sí pregunta, y guarda ese costo con su IVA; el precio queda como estaba (propuesta 0150).
   const c = await crear(`Gaseosa C ${azar}`, 100_000, 121_000, 181_500)
   await abrir(c, `Gaseosa C ${azar}`)
   await expect(page.locator('#prod-margen-calculo')).toHaveValue('50')
@@ -285,7 +287,7 @@ test('grupo de precio desde la ficha: conserva el IVA del costo y no pregunta de
   await expect(confirmar).toBeVisible()
   await page.getByTestId('cambiar-grupo').click()
   await expect(listo).toBeVisible()
-  expect(await guardado(c)).toEqual([`Grupo C ${azar}`, 200_000, 2100, 242_000, 363_000])
+  expect(await guardado(c)).toEqual([`Grupo C ${azar}`, 200_000, 2100, 242_000, 181_500])
 })
 
 // RN-21: el Cajero ve la ficha de solo lectura, sin costos y sin «Sumar impuestos».

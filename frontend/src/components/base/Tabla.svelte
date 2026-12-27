@@ -3,6 +3,7 @@
   // renglón elegido con fondo y barra azul de 4 px, y foco de teclado aparte (anillo por dentro). Flechas entre filas,
   // Enter elige, Espacio marca. El encabezado queda fijo si la tabla se desplaza (darle alto con `class`).
   import type { Snippet } from 'svelte'
+  import { casillaTodas } from '../../lib/tablaCasillas'
   import Casilla from './Casilla.svelte'
   import Icono from './Icono.svelte'
   import type { ColumnaTabla, OrdenTabla } from './tabla'
@@ -24,6 +25,8 @@
     seleccion?: ReadonlySet<K>
     onSeleccionar?: (clave: K, marcada: boolean) => void
     onSeleccionarTodas?: (marcar: boolean) => void
+    /** Cuántas filas se pueden marcar, si no son todas (una etiqueta sin precio no se marca). */
+    marcables?: number
     /** Nombre de la fila para la casilla («Elegir Coca-Cola»). */
     nombreFila?: (fila: F) => string
     /** Sin filas. */
@@ -48,6 +51,7 @@
     seleccion,
     onSeleccionar,
     onSeleccionarTodas,
+    marcables,
     nombreFila,
     vacio,
     testid,
@@ -58,6 +62,7 @@
 
   const conCasillas = $derived(onSeleccionar !== undefined)
   const marcadas = $derived(filas.filter((f) => seleccion?.has(clave(f))).length)
+  const todas = $derived(casillaTodas(marcadas, marcables ?? filas.length))
   // Un solo Tab para las filas: la elegida (o la primera).
   const enfocable = $derived(filas.some((f) => clave(f) === elegida) ? elegida : filas.length > 0 ? clave(filas[0]) : null)
 
@@ -88,8 +93,9 @@
             {#if onSeleccionarTodas}
               <Casilla
                 etiqueta="Elegir todas"
-                checked={filas.length > 0 && marcadas === filas.length}
-                indeterminate={marcadas > 0 && marcadas < filas.length}
+                checked={todas.checked}
+                indeterminate={todas.indeterminate}
+                disabled={todas.disabled}
                 onchange={onSeleccionarTodas}
               />
             {/if}

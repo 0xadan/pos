@@ -36,6 +36,16 @@ Con «Facturarlos solos», el cobro se facturaba al llegar. Si esa plata era de 
 - Pedir todo al cierre sin preguntar a Mercado Pago por devoluciones: el poller solo vuelve a leer los últimos 5 minutos, así que una devolución posterior no se vería nunca.
 - Un proceso aparte después del commit: un corte entre medio dejaría cobros sin pedir.
 
+## Enmienda del 2026-12-26: «Facturar» a mano también pregunta por la devolución
+Decisión del Dueño (auditoría 2026-12-26, B-007, opción a). Antes «Facturar» a mano solo miraba lo ya guardado: un cobro que quedó «A revisar» y días después se devolvió desde la app de Mercado Pago se podía facturar entero, porque el poller no vuelve a leer lo viejo.
+
+- Después del PIN y **antes de la transacción**, «Facturar» a mano hace la misma consulta del punto 6 (`GET /v1/payments/search`, con el candado por cuenta y las esperas compartidas). Solo para un cobro que se puede facturar (`Recibido` o `ARevisar`, sin unir); los demás dan su error de siempre sin salir a la red.
+- Lo que encuentra queda anotado en el cobro (`monto_devuelto_centavos`). Todo devuelto: `cobro_devuelto`, no se factura ni confirmando. Una parte: la duda `devuelto` con el monto. Mercado Pago ya no lo muestra como acreditado: la duda `no_figura`, también en un cobro que ya estaba «A revisar».
+- Si no se pudo preguntar (sin internet, Mercado Pago no contesta o la cuenta está en espera), no se frena al Dueño: es una duda más del 409, `sin_comprobar` («No se pudo preguntar a Mercado Pago si este cobro se devolvió. Fijate en la cuenta antes de facturarlo.»), y sigue con `confirmar`. Ese motivo es solo de ese pedido: no se guarda ni cambia el estado del cobro.
+- Con `POS_MP=falso` sin puerto de pagos no se consulta.
+- **La consulta de la devolución va sin filtro de estado** (revisión de la Tanda 3). La búsqueda de siempre pide `status=approved`, y un pago devuelto entero pasa a `refunded`: dejaba de aparecer, quedaba como «no figura» y confirmando se facturaba. Ahora esta consulta (la del punto 6 y la de «Facturar» a mano) trae el pago en el estado que esté; `refunded` o `charged_back` cuentan como todo devuelto aunque Mercado Pago no informe el monto. Las demás búsquedas (transferencias en caja, cobros recibidos) siguen pidiendo solo aprobados.
+- «Facturar» a mano vuelve a preguntar aunque el cobro ya tenga una parte devuelta anotada: después pueden haber devuelto el resto. El camino automático no: con algo devuelto ya no factura solo. Un cobro devuelto entero no consulta más.
+
 ## Consecuencias
 - Sin Cierre Z no hay factura automática; a los 5 días el cobro queda `ARevisar` («vencido»).
 - Tienen que estar ambos, ARCA y Mercado Pago, para que salga; el cierre no los espera.

@@ -9,7 +9,7 @@
 //     «Esperar transferencia (Enter)» y «Ya pagó: cargar a mano».
 //   - Espera: data-testid="esperando-transferencia" con transf-monto, transf-cuenta (alias, sin candidatas), transf-ventana
 //     (hora de fin «hasta HH:MM», Buenos Aires), transf-mensaje y botones «Cancelar el cobro», «Ya pagó: cargar a mano»
-//     (siempre) y «Revisar ahora» (T-DIS-05, como el lienzo; transf-monto va en el pie «Esperando $X…»).
+//     (siempre) y «Revisar ahora» (T-DIS-05, como el lienzo; transf-monto va en la franja).
 //   - Cada candidata: data-testid="transf-tarjeta" con transf-tarjeta-monto, transf-tarjeta-hora (HH:MM:SS),
 //     transf-tarjeta-coelsa (6 caracteres), transf-tarjeta-operacion (role=radio) y «Confirmar esta transferencia». Nunca
 //     muestra al pagador. Con dos o más, el cajero elige con el mouse (botón) o con ↑/↓ + Enter
@@ -309,6 +309,34 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     expect((await resp).status()).toBe(200)
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// RF-08 RN-03 (auditoría 2026-12-26, U-063 y N-13; decisión D10 a): en la espera de una transferencia el primer Esc
+// avisa y el segundo cancela. Si el cliente ya transfirió y se cancela, esa plata entra sin venta: una tecla suelta no
+// alcanza. El botón «Cancelar el cobro» sigue cancelando directo.
+test('transferenciaAutomatica_U063: el primer Esc avisa y el segundo cancela la búsqueda', async ({ page }) => {
+  test.setTimeout(60_000)
+  const id = await preparar(page, 'TEST-transf-nada-u063')
+  try {
+    await pedirTransferencia(page, id)
+    const cancelaciones: string[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/cobro-qr/cancelar')) cancelaciones.push(r.url())
+    })
+    await page.waitForTimeout(400)
+    await page.keyboard.press('Escape')
+    await expect(espera(page).getByRole('alert')).toContainText('Apretá Esc otra vez para cancelar la búsqueda.')
+    await expect(espera(page)).toBeVisible()
+    expect(cancelaciones).toEqual([])
+
+    await page.waitForTimeout(400)
+    await page.keyboard.press('Escape')
+    await expect(espera(page)).toHaveCount(0)
+    expect(cancelaciones).toHaveLength(1)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
   } finally {
     await limpiar(page, id)
   }

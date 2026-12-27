@@ -957,3 +957,15 @@ Cuerpo igual: `{"pin": "...", "confirmar": false}`.
 - Hoy un candidato pedido y todavía sin comprobante llega como `Recibido` y la pantalla dice «Todavía sin factura»; «Factura pedida» sale solo con `estado: "AFacturar"`. El frontend ya lee el campo.
 - El 409 `elegir_transferencia` (nota de crédito) dice «a qué transferencia corresponde» y «Facturas pendientes»: ahora puede ser QR o tarjeta; texto sugerido «Primero elegí qué cobro es, en Facturas.»
 
+
+## Lista de productos: «Cambió hoy» después de importar (auditoría 2026-12-26, U-014)
+- **Falta el backend.** Después de importar el catálogo, todos los productos dicen «Cambió hoy». La pantalla no puede distinguirlo: el producto no trae de dónde vino su último cambio de precio (`precio_actualizado_en` es igual a `created_at` también en un alta a mano).
+- Lo que haría falta: en `GET /api/productos`, un dato del origen del último cambio de precio (por ejemplo `precio_origen: "importacion"`), que ya está en el historial de precios. Con eso la lista no marca lo que cambió por la importación.
+
+## Cobro: sacar el documento del cliente bajo el tope (propuesta 0157, opción A)
+- **Falta el backend.** La pantalla ya deja corregir el documento con «Cambiar» mientras no se cobró ninguna parte. No puede **sacarlo** (que la factura salga a Consumidor Final): al abrir el cobro, «no mandar documento» significa «dejar el guardado» (ADR 0137, punto 4).
+- Lo que haría falta: que la apertura del cobro acepte «sin documento» de forma explícita (por ejemplo `"receptor": null` distinto de no mandar el campo), solo bajo el tope de RN-09 y solo sin partes cobradas; sobre el tope sigue siendo obligatorio. Con prueba en `pos/servicio` y enmienda del ADR 0137.
+
+## Facturar un cobro recibido «A revisar»: la duda antes de confirmar (propuesta 0161, punto 12; U-141)
+- **Falta el backend.** Hoy la duda llega recién con el rechazo: `POST /api/cobros-recibidos/{id}/facturar` responde 409 `pago_anotado` con `motivos` y `candidatos`, y la pantalla abre una segunda ventana. La lámina I-Facturar-o-no-es-venta dibuja una sola.
+- Lo que haría falta: que la lista (`GET /api/cobros-recibidos`) o una lectura por cobro entregue los `motivos` y `candidatos` de un cobro «A revisar» sin pedir el PIN ni facturar nada (solo lectura, sin salida nueva a Mercado Pago: la consulta de devolución sigue yendo después del PIN, ADR 0114). Con eso la pantalla abre directo «Puede ser un pago que ya anotaste».

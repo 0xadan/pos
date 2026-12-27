@@ -7,6 +7,8 @@ import { montoAbreviado } from './informeVentasVista'
 import { restarDias } from './periodo'
 import { hrefComisionesCuenta, hrefGestion, hrefSeccionConfiguracion } from './gestion'
 import type { PagoPendiente } from './agendaApi'
+import type { Cliente } from './clientesApi'
+import { resumenDeuda } from './clientesVista'
 import type { AvisoCartel } from './cartelesApi'
 import { diaMesDeFecha } from './ofertasVista'
 import type { Aviso } from './saludApi'
@@ -143,10 +145,16 @@ const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
 const diaDeSemana = (fecha: string): number => new Date(`${fecha}T12:00:00Z`).getUTCDay()
 
-/** El local no abre los domingos si ninguno de los que trae el informe tuvo ventas. */
-export function cierraLosDomingos(dias: readonly { fecha: string; tickets: number }[], desde: string): boolean {
-  const conVentas = dias.some((d) => diaDeSemana(d.fecha) === 0 && d.tickets > 0)
-  return !conVentas && dias.some((d) => d.fecha >= desde && d.tickets > 0)
+/**
+ * El local no abre los domingos: ninguno de los que trae el informe tuvo ventas y ya pasó alguno desde la primera venta
+ * (con un solo día de datos no se sabe).
+ */
+export function cierraLosDomingos(dias: readonly { fecha: string; tickets: number }[], desde: string, hoy: string): boolean {
+  if (dias.some((d) => diaDeSemana(d.fecha) === 0 && d.tickets > 0)) return false
+  const primera = dias.filter((d) => d.fecha >= desde && d.tickets > 0).map((d) => d.fecha).sort()[0]
+  if (primera === undefined) return false
+  for (let fecha = restarDias(hoy, 1); fecha > primera; fecha = restarDias(fecha, 1)) if (diaDeSemana(fecha) === 0) return true
+  return false
 }
 
 /** Siete lugares: los últimos cuatro días con ventas, hoy y los dos días abiertos que siguen (todavía «—»). */
@@ -187,6 +195,8 @@ export interface AccionAviso {
 const SIN_AFUERA = 'FACTURADO_AFUERA_SIN_CARGAR'
 const COMISION_DISTINTA = 'COMISION_DISTINTA'
 const LOTES_SIN_CONTROLAR = 'LOTES_SIN_CONTROLAR'
+/** Bloqueos de PIN por intentos fallidos en las últimas 24 horas (RN-21; auditoría 2026-12-26, B-022). */
+const PIN_BLOQUEADO = 'PIN_BLOQUEADO'
 
 /** El CUIT del aviso que se apaga con «No facturé nada afuera»; null en los demás. */
 export function cuitSinAfuera(a: Aviso): string | null {
@@ -204,6 +214,7 @@ export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {
   if (codigo === 'TURNO_SIN_CERRAR') return { rotulo: 'Ir a la caja', href: '#/' }
   if (codigo === 'DEUDA_VENCIDA') return { rotulo: 'Ir a Deudores', href: hrefGestion('clientes', 'deudores') }
   if (codigo === LOTES_SIN_CONTROLAR) return { rotulo: 'Ir a Lotes', href: hrefGestion('lotes-tarjeta') }
+  if (codigo === PIN_BLOQUEADO) return { rotulo: 'Ir a Auditoría', href: hrefGestion('informes', 'control', 'auditoria') }
   if (codigo === COMISION_DISTINTA) {
     if (Number.isInteger(datos.cuenta_id)) return { rotulo: 'Ir a Comisiones', href: hrefComisionesCuenta(datos.cuenta_id as number) }
     return { rotulo: 'Ir a Cuentas de cobro', href: hrefSeccionConfiguracion('cuentas-de-cobro') }
@@ -218,7 +229,7 @@ export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {
 }
 
 /** En «Hoy» esto es para tener en cuenta; lo demás se resuelve. */
-const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE', 'TOPE_SIN_CARGAR', SIN_AFUERA, COMISION_DISTINTA, LOTES_SIN_CONTROLAR])
+const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE', 'TOPE_SIN_CARGAR', SIN_AFUERA, COMISION_DISTINTA, LOTES_SIN_CONTROLAR, PIN_BLOQUEADO])
 
 /** El detalle de «Hoy», cuando es distinto del de la lista de avisos. */
 const DETALLE_HOY: Record<string, string> = {
@@ -226,6 +237,7 @@ const DETALLE_HOY: Record<string, string> = {
   TOPE_SIN_CARGAR: 'Sin el tope no te puedo avisar cuando te acercás.',
   [SIN_AFUERA]: 'Cuenta para el tope anual.',
   [LOTES_SIN_CONTROLAR]: 'Compará cada uno con la liquidación.',
+  [PIN_BLOQUEADO]: 'Alguien escribió mal un PIN cinco veces seguidas. Mirá cuándo fue.',
   DEUDA_VENCIDA: 'Avisales por WhatsApp.',
   BACKUP_NO_SUBIDO: 'Revisá la conexión.',
   IMPRESORA_SIN_RESPUESTA: 'Revisá el cable y que esté prendida.',
@@ -279,4 +291,31 @@ export function partirAvisoHoy(a: Aviso): AvisoPartido {
     detalle: a.codigo === 'FACTURA_RECHAZADA' ? detalleRechazadas(a.datos) : (DETALLE_HOY[a.codigo] ?? p.detalle),
     grupo: enCuenta ? 'tener-en-cuenta' : p.grupo,
   }
+}
+
+/**
+ * Lo que falta cargar de la puesta en marcha (propuesta 0160, punto 1): en «Hoy» va junto en un renglón. La comisión
+ * cuenta solo si no hay ninguna cargada. La contraseña de las copias no entra: sin ella no se arma ninguna copia y
+ * tiene que seguir a la vista, en rojo, en «Hay que resolver».
+ */
+export function esPuestaEnMarcha(a: Aviso): boolean {
+  if (a.codigo === 'PRIMER_USO_PENDIENTE' || a.codigo === 'TOPE_SIN_CARGAR' || a.codigo === SIN_AFUERA) return true
+  return a.codigo === COMISION_DISTINTA && a.datos.cargada_pb === null
+}
+
+export function textoPuestaEnMarcha(n: number): string {
+  return `${n === 1 ? 'Falta 1 cosa' : `Faltan ${n} cosas`} de la puesta en marcha`
+}
+
+/** En ámbar, como en «Cómo está el sistema»: ninguno frena la venta (propuesta 0160, punto 2). */
+const EN_AMBAR = new Set(['PENDIENTE_CAE', 'TURNO_SIN_CERRAR', 'HORA_POSTERIOR_EN_TURNO'])
+
+export function tonoRenglonHoy(codigo: string): 'atencion' | undefined {
+  return EN_AMBAR.has(codigo) ? 'atencion' : undefined
+}
+
+/** «Te deben $141.550 · 9 clientes» (propuesta 0161, punto 33), en centavos; null si nadie debe. */
+export function textoTeDeben(clientes: readonly Cliente[]): string | null {
+  const r = resumenDeuda(clientes)
+  return r.conDeuda === 0 ? null : `Te deben ${formatearPantalla(r.deudaCentavos)} · ${r.conDeuda === 1 ? '1 cliente' : `${r.conDeuda} clientes`}`
 }

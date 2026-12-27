@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { mapearRevision, type RevisionCosto } from './comprasApi'
 import { textoVariacion } from './boletaVista'
 import fixture from './fixtures/boletaLectura.json'
-import { alertaVisible, alertasDesdeRevisiones, detalleAlerta, sugeridoSube, textoPrecioSugerido, textoPreciosVistaPrevia } from './costoVista'
+import { alertaVisible, avisoCostoCompra, hayPrecioParaRevisar, alertasDesdeRevisiones, detalleAlerta, sugeridoSube, textoPrecioSugerido, textoPreciosVistaPrevia } from './costoVista'
 
 const rev = (o: Partial<RevisionCosto> = {}): RevisionCosto => ({
   productoId: 13, costoAnteriorCentavos: 100000, costoNuevoCentavos: 115000, subaPb: 1500, variacionPb: 1500, variacionGrande: true,
@@ -102,5 +102,45 @@ describe('sugerido contra el precio de hoy', () => {
   it('sin precio de hoy o sin sugerido no dice nada', () => {
     expect(textoPrecioSugerido(coca(null), false)).toBe('')
     expect(textoPrecioSugerido(coca(250000, { precioSugeridoCentavos: null }), false)).toBe('')
+  })
+})
+
+// U-057 ($): la compra guardada proponía $150 para un producto que ya vale $150.
+describe('hayPrecioParaRevisar (U-057)', () => {
+  it('con el sugerido igual al precio de hoy no hay nada para revisar', () => {
+    expect(hayPrecioParaRevisar(rev({ precioVigenteCentavos: 15000, precioSugeridoCentavos: 15000, margenBajo: false }))).toBe(false)
+  })
+  it('con margen bajo se muestra igual (ADR 0057)', () => {
+    expect(hayPrecioParaRevisar(rev({ precioVigenteCentavos: 15000, precioSugeridoCentavos: 15000, margenBajo: true }))).toBe(true)
+  })
+  it.each([
+    [15000, 15001],
+    [15000, 14999],
+    [null, 15000],
+    [15000, null],
+    [null, null],
+  ])('hoy %s, sugerido %s: se muestra', (hoy, sugerido) => {
+    expect(hayPrecioParaRevisar(rev({ precioVigenteCentavos: hoy, precioSugeridoCentavos: sugerido, margenBajo: false }))).toBe(true)
+  })
+})
+
+// 0161 punto 18 (U-019): la franja dice solo lo que el renglón no dice (no repite «subió 15 % (de … a …)»).
+describe('avisoCostoCompra', () => {
+  const lineas = [{ productoId: 13, descripcion: 'Fanta 1,5 L' }]
+  const fanta = rev({ costoAnteriorCentavos: 172000, costoNuevoCentavos: 198000, precioVigenteCentavos: 290000, precioSugeridoCentavos: 335000 })
+  it('el nombre y el precio sugerido, con los importes exactos', () => {
+    expect(avisoCostoCompra(lineas, { 13: fanta }, [])).toEqual({
+      productoId: 13,
+      titulo: 'Fanta 1,5 L',
+      texto: 'Para mantener tu margen, el precio sugerido es $3.350 (hoy $2.900).',
+    })
+  })
+  it('en los pesables, con /kg', () => {
+    expect(avisoCostoCompra([{ ...lineas[0], pesable: true }], { 13: fanta }, [])?.texto).toBe('Para mantener tu margen, el precio sugerido es $3.350/kg (hoy $2.900/kg).')
+  })
+  it('visto, sin revisión o sin nada que decir del precio: no hay franja', () => {
+    expect(avisoCostoCompra(lineas, { 13: fanta }, [13])).toBeNull()
+    expect(avisoCostoCompra(lineas, {}, [])).toBeNull()
+    expect(avisoCostoCompra(lineas, { 13: rev({ precioSugeridoCentavos: null }) }, [])).toBeNull()
   })
 })

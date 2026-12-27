@@ -64,6 +64,7 @@ type Busqueda struct {
 type FuentesCodigos struct {
 	OpenFoodFacts bool `json:"openfoodfacts"` // familia Open Food Facts (alimentos, limpieza, mascotas, perfumería)
 	PreciosClaros bool `json:"preciosclaros"` // Precios Claros (nombre, marca y presentación)
+	Supermercados bool `json:"supermercados"` // Carrefour y Jumbo, solo la foto (ADR 0135); si falta, prendida
 }
 
 // Features son los feature flags de 10.5.
@@ -172,8 +173,15 @@ func Decodificar(b []byte) (Features, error) {
 	if _, hay := crudo[claveMasUsadosActivo]; !hay {
 		f.MasUsadosActivo = true
 	}
-	if _, hay := crudo[claveFuentesCodigos]; !hay {
-		f.FuentesCodigos = FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true}
+	if v, hay := crudo[claveFuentesCodigos]; !hay {
+		f.FuentesCodigos = FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true, Supermercados: true}
+	} else {
+		var fuentes map[string]json.RawMessage
+		if json.Unmarshal(v, &fuentes) == nil {
+			if _, hay := fuentes["supermercados"]; !hay {
+				f.FuentesCodigos.Supermercados = true
+			}
+		}
 	}
 	if _, hay := crudo[claveOfertaMargenMinimoPB]; !hay {
 		f.OfertaMargenMinimoPB = ofertaMargenMinimoPBPorDefecto
@@ -258,6 +266,9 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false, 0 y las dos fuentes prendidas
 		}
 		if !ok && ruta == "transferencia_ventana." && clave == "ticket_max_horas" {
+			continue
+		}
+		if !ok && ruta == claveFuentesCodigos+"." && clave == "supermercados" {
 			continue
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {

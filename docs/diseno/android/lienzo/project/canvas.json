@@ -1,0 +1,438 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-27T03:56:06Z"
+ },
+ "title": "POS en el celular",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Inicio del Dueño"
+  },
+  "Inicio-del-empleado-que-compra.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Inicio del empleado que compra"
+  },
+  "Camara-Consultar-un-producto-sin-precio.dc.html": {
+   "x": 0,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Cámara · Consultar: un producto sin precio"
+  },
+  "Camara-Etiqueta-toda-una-gondola.dc.html": {
+   "x": 470,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Cámara · Etiqueta: toda una góndola"
+  },
+  "Imprimir-la-cola.dc.html": {
+   "x": 940,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Imprimir · la cola"
+  },
+  "Imprimir-la-impresora-se-freno.dc.html": {
+   "x": 1410,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Imprimir · la impresora se frenó"
+  },
+  "Ficha-de-producto-Dueno.dc.html": {
+   "x": 0,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Ficha de producto (Dueño)"
+  },
+  "Camara-el-codigo-no-existe.dc.html": {
+   "x": 470,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Cámara · el código no existe"
+  },
+  "Alta-rapida.dc.html": {
+   "x": 940,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Alta rápida"
+  },
+  "Compra-de-hoy-la-lista.dc.html": {
+   "x": 0,
+   "y": 3792,
+   "w": 390,
+   "h": 844,
+   "title": "Compra de hoy · la lista"
+  },
+  "Un-renglon-que-vino-mas-caro.dc.html": {
+   "x": 470,
+   "y": 3792,
+   "w": 390,
+   "h": 844,
+   "title": "Un renglón que vino más caro"
+  },
+  "Terminar-rendicion-y-boleta.dc.html": {
+   "x": 940,
+   "y": 3792,
+   "w": 390,
+   "h": 844,
+   "title": "Terminar: rendición y boleta"
+  },
+  "Ficha-sin-conexion.dc.html": {
+   "x": 0,
+   "y": 5056,
+   "w": 390,
+   "h": 844,
+   "title": "Ficha sin conexión"
+  },
+  "Imprimir-sin-nada.dc.html": {
+   "x": 470,
+   "y": 5056,
+   "w": 390,
+   "h": 844,
+   "title": "Imprimir · sin nada"
+  },
+  "Cargando.dc.html": {
+   "x": 940,
+   "y": 5056,
+   "w": 390,
+   "h": 844,
+   "title": "Cargando"
+  },
+  "Leer-boleta-la-foto.dc.html": {
+   "x": 0,
+   "y": 6320,
+   "w": 390,
+   "h": 844,
+   "title": "Leer boleta · la foto"
+  },
+  "Boleta-leida-solo-lo-dudoso.dc.html": {
+   "x": 470,
+   "y": 6320,
+   "w": 390,
+   "h": 844,
+   "title": "Boleta leída · solo lo dudoso"
+  },
+  "Un-renglon-dudoso.dc.html": {
+   "x": 940,
+   "y": 6320,
+   "w": 390,
+   "h": 844,
+   "title": "Un renglón dudoso"
+  },
+  "Compra-cargada-precios.dc.html": {
+   "x": 1410,
+   "y": 6320,
+   "w": 390,
+   "h": 844,
+   "title": "Compra cargada · precios"
+  },
+  "Asistente-consulta.dc.html": {
+   "x": 1880,
+   "y": 6320,
+   "w": 390,
+   "h": 844,
+   "title": "Asistente · consulta"
+  },
+  "Asistente-cargala.dc.html": {
+   "x": 2350,
+   "y": 6320,
+   "w": 390,
+   "h": 844,
+   "title": "Asistente · «cargala»"
+  },
+  "Cambiar-precio.dc.html": {
+   "x": 0,
+   "y": 7584,
+   "w": 390,
+   "h": 844,
+   "title": "Cambiar precio"
+  },
+  "Camara-Mayorista-calculadora-de-pack.dc.html": {
+   "x": 470,
+   "y": 7584,
+   "w": 390,
+   "h": 844,
+   "title": "Cámara · Mayorista: calculadora de pack"
+  },
+  "Lista-sugerida-con-el-motivo.dc.html": {
+   "x": 0,
+   "y": 8848,
+   "w": 390,
+   "h": 844,
+   "title": "Lista sugerida, con el motivo"
+  },
+  "Mandar-al-celular-de-quien-compra.dc.html": {
+   "x": 470,
+   "y": 8848,
+   "w": 390,
+   "h": 844,
+   "title": "Mandar al celular de quien compra"
+  },
+  "Imprimir-carteles-de-oferta.dc.html": {
+   "x": 0,
+   "y": 10112,
+   "w": 390,
+   "h": 844,
+   "title": "Imprimir · carteles de oferta"
+  },
+  "Publicar-con-Compartir.dc.html": {
+   "x": 470,
+   "y": 10112,
+   "w": 390,
+   "h": 844,
+   "title": "Publicar con Compartir"
+  },
+  "Camara-Control-de-gondola.dc.html": {
+   "x": 0,
+   "y": 11376,
+   "w": 390,
+   "h": 844,
+   "title": "Cámara · Control de góndola"
+  },
+  "Contar-stock-por-pasillo.dc.html": {
+   "x": 470,
+   "y": 11376,
+   "w": 390,
+   "h": 844,
+   "title": "Contar stock por pasillo"
+  },
+  "Recibir-mercaderia.dc.html": {
+   "x": 940,
+   "y": 11376,
+   "w": 390,
+   "h": 844,
+   "title": "Recibir mercadería"
+  },
+  "Vender-sin-sistema.dc.html": {
+   "x": 0,
+   "y": 12640,
+   "w": 390,
+   "h": 844,
+   "title": "Vender sin sistema"
+  },
+  "Cobrar-sin-sistema.dc.html": {
+   "x": 470,
+   "y": 12640,
+   "w": 390,
+   "h": 844,
+   "title": "Cobrar sin sistema"
+  },
+  "Volvio-el-sistema-pasar-a-la-caja.dc.html": {
+   "x": 940,
+   "y": 12640,
+   "w": 390,
+   "h": 844,
+   "title": "Volvió el sistema · pasar a la caja"
+  },
+  "Inicio-del-cajero.dc.html": {
+   "x": 0,
+   "y": 13904,
+   "w": 390,
+   "h": 844,
+   "title": "Inicio del cajero"
+  },
+  "El-dia-por-medio-de-pago.dc.html": {
+   "x": 470,
+   "y": 13904,
+   "w": 390,
+   "h": 844,
+   "title": "El día, por medio de pago"
+  },
+  "Pantalla-ancha-600-px-o-mas-riel-y-dos-paneles.dc.html": {
+   "x": 0,
+   "y": 14868,
+   "w": 840,
+   "h": 600,
+   "title": "Pantalla ancha (600 px o más) · riel y dos paneles"
+  },
+  "Vincular-este-celular.dc.html": {
+   "x": 0,
+   "y": 16132,
+   "w": 390,
+   "h": 844,
+   "title": "Vincular este celular"
+  },
+  "Quien-sos.dc.html": {
+   "x": 470,
+   "y": 16132,
+   "w": 390,
+   "h": 844,
+   "title": "¿Quién sos?"
+  },
+  "Mas.dc.html": {
+   "x": 940,
+   "y": 16132,
+   "w": 390,
+   "h": 844,
+   "title": "Más"
+  },
+  "Sumar-precios-sin-conexion.dc.html": {
+   "x": 1410,
+   "y": 16132,
+   "w": 390,
+   "h": 844,
+   "title": "Sumar precios (sin conexión)"
+  },
+  "Datos-en-el-celular.dc.html": {
+   "x": 1880,
+   "y": 16132,
+   "w": 390,
+   "h": 844,
+   "title": "Datos en el celular"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Inicio-del-empleado-que-compra.dc.html",
+  "Camara-Consultar-un-producto-sin-precio.dc.html",
+  "Camara-Etiqueta-toda-una-gondola.dc.html",
+  "Imprimir-la-cola.dc.html",
+  "Imprimir-la-impresora-se-freno.dc.html",
+  "Ficha-de-producto-Dueno.dc.html",
+  "Camara-el-codigo-no-existe.dc.html",
+  "Alta-rapida.dc.html",
+  "Compra-de-hoy-la-lista.dc.html",
+  "Un-renglon-que-vino-mas-caro.dc.html",
+  "Terminar-rendicion-y-boleta.dc.html",
+  "Ficha-sin-conexion.dc.html",
+  "Imprimir-sin-nada.dc.html",
+  "Cargando.dc.html",
+  "Leer-boleta-la-foto.dc.html",
+  "Boleta-leida-solo-lo-dudoso.dc.html",
+  "Un-renglon-dudoso.dc.html",
+  "Compra-cargada-precios.dc.html",
+  "Asistente-consulta.dc.html",
+  "Asistente-cargala.dc.html",
+  "Cambiar-precio.dc.html",
+  "Camara-Mayorista-calculadora-de-pack.dc.html",
+  "Lista-sugerida-con-el-motivo.dc.html",
+  "Mandar-al-celular-de-quien-compra.dc.html",
+  "Imprimir-carteles-de-oferta.dc.html",
+  "Publicar-con-Compartir.dc.html",
+  "Camara-Control-de-gondola.dc.html",
+  "Contar-stock-por-pasillo.dc.html",
+  "Recibir-mercaderia.dc.html",
+  "Vender-sin-sistema.dc.html",
+  "Cobrar-sin-sistema.dc.html",
+  "Volvio-el-sistema-pasar-a-la-caja.dc.html",
+  "Inicio-del-cajero.dc.html",
+  "El-dia-por-medio-de-pago.dc.html",
+  "Pantalla-ancha-600-px-o-mas-riel-y-dos-paneles.dc.html",
+  "Vincular-este-celular.dc.html",
+  "Quien-sos.dc.html",
+  "Mas.dc.html",
+  "Sumar-precios-sin-conexion.dc.html",
+  "Datos-en-el-celular.dc.html"
+ ],
+ "notes": {
+  "s1": {
+   "x": 0,
+   "y": -300,
+   "text": "Inicio",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s2": {
+   "x": 0,
+   "y": 964,
+   "text": "Imprimir desde la góndola",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s3": {
+   "x": 0,
+   "y": 2228,
+   "text": "Producto y alta rápida",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s4": {
+   "x": 0,
+   "y": 3492,
+   "text": "La compra en el mayorista",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s5": {
+   "x": 0,
+   "y": 4756,
+   "text": "Sin conexión, vacío y error",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s6": {
+   "x": 0,
+   "y": 6020,
+   "text": "Cargar una compra con IA y preguntarle al asistente",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s7": {
+   "x": 0,
+   "y": 7284,
+   "text": "Cambiar un precio y calcular en el mayorista",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s8": {
+   "x": 0,
+   "y": 8548,
+   "text": "Armar el pedido y mandárselo al empleado",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s9": {
+   "x": 0,
+   "y": 9812,
+   "text": "Carteles y publicar ofertas",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s10": {
+   "x": 0,
+   "y": 11076,
+   "text": "En la góndola y en el depósito",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s11": {
+   "x": 0,
+   "y": 12340,
+   "text": "Sin luz o sin sistema: seguir vendiendo",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s12": {
+   "x": 0,
+   "y": 13604,
+   "text": "Inicio del cajero, el día y pantalla ancha",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s13": {
+   "x": 0,
+   "y": 15832,
+   "text": "Entrar, Más, vender y datos",
+   "kind": "title1",
+   "maxW": 2740
+  }
+ },
+ "designSystems": []
+}

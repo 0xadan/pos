@@ -242,7 +242,7 @@
     {:else if enActual}
       <Boton variante="principal" sinFoco icono="reloj" data-testid="espera-confirmar" disabled={enviando} onclick={onConfirmar}>Guardar este ticket en espera</Boton>
     {:else if marcado !== null}
-      <Boton variante="principal" sinFoco icono="listo" data-testid="espera-confirmar" disabled={enviando} onclick={onConfirmar}>Retomar el de las {formatearHoraEspera(marcado.fechaHora)}</Boton>
+      <Boton variante="principal" sinFoco icono="listo" data-testid="espera-confirmar" disabled={enviando} onclick={onConfirmar}>Retomar el {seleccion < 9 ? `${seleccion + 1}, ` : ''}de las {formatearHoraEspera(marcado.fechaHora)}</Boton>
     {/if}
   {/snippet}
 </Ventana>

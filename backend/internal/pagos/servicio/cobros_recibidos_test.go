@@ -95,7 +95,13 @@ func (p *pagosMPEspia) BuscarPagos(_ context.Context, tok registro.Secreto, f do
 	p.llamadas++
 	p.filtros = append(p.filtros, f)
 	err := p.err
-	out := append([]dominio.PagoMP(nil), p.pagos...)
+	// Como el adaptador real: la búsqueda trae solo aprobados, salvo que se pida cualquier estado.
+	out := []dominio.PagoMP{}
+	for _, x := range p.pagos {
+		if f.CualquierEstado || x.Estado == "approved" {
+			out = append(out, x)
+		}
+	}
 	ch := p.consultado
 	p.mu.Unlock()
 	if ch != nil {

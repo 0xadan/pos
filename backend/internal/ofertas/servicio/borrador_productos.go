@@ -21,8 +21,8 @@ const (
 	maxLetrasTitulo      = 120
 )
 
-// ConRedondeoPrecio fija el múltiplo de los precios calculados (RF-40); 0 = sin redondeo.
-func (s *Servicio) ConRedondeoPrecio(multiplo dinero.Centavos) *Servicio {
+// ConRedondeoPrecio fija el múltiplo de los precios calculados (RF-40); 0 = sin redondeo. Se lee en cada cálculo.
+func (s *Servicio) ConRedondeoPrecio(multiplo func() dinero.Centavos) *Servicio {
 	s.multiplo = multiplo
 	return s
 }
@@ -84,7 +84,11 @@ func (s *Servicio) BorradorConProductos(ctx context.Context, ids []int64) (Ofert
 	if err != nil {
 		return Oferta{}, err
 	}
-	precio, err := precioBorrador(normal, descuento, ev.DescuentoMaximoSeguroCentavos, s.multiplo)
+	var multiplo dinero.Centavos
+	if s.multiplo != nil {
+		multiplo = s.multiplo()
+	}
+	precio, err := precioBorrador(normal, descuento, ev.DescuentoMaximoSeguroCentavos, multiplo)
 	if err != nil {
 		return Oferta{}, err
 	}

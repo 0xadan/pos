@@ -20,3 +20,12 @@ export async function consultarFichaExtra(api: Api, codigo: string, origen: Orig
   )
   return { stock: r.stock ?? null, grupo: r.grupo ?? null, oferta: r.oferta ?? null }
 }
+
+/** Renglones de la ficha: cada uno solo si hay algo que decir (auditoría U-034; propuesta 0161-3 para el grupo). */
+export function renglonesFicha(e: FichaExtraConsultor): [string, string][] {
+  const l: [string, string][] = []
+  if (e.stock !== null) l.push(['Stock', `Quedan ${e.stock}`])
+  if (e.oferta !== null) l.push(['Oferta vigente', e.oferta])
+  if (e.grupo !== null) l.push(['Grupo de precio', e.grupo])
+  return l
+}

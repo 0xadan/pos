@@ -91,3 +91,5 @@ tar -C "$TMP_PACK" -czf "$SALIDA/$ARCHIVO_TAR" "$CARPETA"
 )
 
 pos_info "Paquete creado: $SALIDA/$ARCHIVO_TAR"
+# actualizar.sh muestra esta misma suma antes de pedir el PIN, y la pide escrita si el paquete se baja de internet.
+pos_info "Suma del paquete (anotala para compararla al actualizar): $(awk 'NR==1 {print $1}' "$SALIDA/$ARCHIVO_TAR.sha256")"

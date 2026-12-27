@@ -19,7 +19,7 @@ import (
 )
 
 func (s *Servicio) exigirFiado() error {
-	if !s.fiadoEnabled {
+	if !s.fiadoEnabled() {
 		return dominio.ErrFiadoDeshabilitado
 	}
 	return nil

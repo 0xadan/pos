@@ -50,5 +50,5 @@
 {:else if vista.tipo === 'pagos-cerrados'}
   <PagosCerrados {agendaApi} {proveedores} />
 {:else}
-  <ReposicionLista {reposicionApi} {proveedores} />
+  <ReposicionLista {reposicionApi} {productosApi} {proveedores} />
 {/if}

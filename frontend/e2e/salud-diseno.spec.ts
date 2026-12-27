@@ -20,7 +20,7 @@ test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale
 const AVISOS = [
   { codigo: 'BACKUP_NO_CREADO', nivel: 'grave', texto: 'El último backup no se pudo crear.', datos: {} },
   { codigo: 'DISCO_CASI_LLENO', nivel: 'advertencia', texto: 'Queda poco espacio en el disco (7,5 % libre).', datos: {} },
-  { codigo: 'PENDIENTE_CAE', nivel: 'advertencia', texto: 'Hay 3 facturas trabadas hace más de 24 h.', datos: {} },
+  { codigo: 'PENDIENTE_CAE', nivel: 'advertencia', texto: 'Hay 3 facturas trabadas.', datos: {} },
 ]
 
 // D10 (ADR 0112): el servidor los manda en la misma lista; son de «Hoy» y el Z no los muestra ni los cuenta.
@@ -83,7 +83,7 @@ test('salud: los estados del Z, del resumen y de «Cierres» se ven y no desbord
   const z = page.getByRole('dialog', { name: TITULO_CIERRE_Z })
   const linea = z.getByTestId('linea-aviso')
   await expect(linea).toHaveCount(1)
-  await expect(linea).toContainText('El último backup no se pudo crear y ')
+  await expect(linea).toContainText('3 avisos del sistema')
   await expect(z.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
   // El cierre no crece: el cuerpo no se desplaza.
   const cuerpo = z.locator(':scope > div')

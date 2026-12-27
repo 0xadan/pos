@@ -31,7 +31,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio, irAConfiguracion, ingresarPin, LABEL_RECIBIDO, pagarRestoCon,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio, irAConfiguracion, duenoSinVerificar, ingresarPin, LABEL_RECIBIDO, pagarRestoCon,} from './ayudas'
 import { elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -251,12 +251,17 @@ test('cobroPoint_cuotasEnPartes: sin «Ver la venta» mientras falta cobrar y si
     await dialogo(page).getByLabel(LABEL_RECIBIDO).fill('6000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page).getByTestId('point-monto')).toHaveText('$4.600')
+    // Propuesta 0142: con el efectivo anotado la venta se cerraría sola; al recargar en la espera se pierde lo
+    // anotado (vive en memoria) y queda la parte cobrada sin cerrar.
+    await page.reload()
 
     await expect(dialogo(page).getByTestId('devolver-partes')).toBeVisible({ timeout: 25_000 })
     const aviso = page.getByTestId('aviso-cuotas-distintas')
     await expect(aviso).toContainText('Se cobró un recargo de $600.')
     await expect(aviso.getByRole('button', { name: 'Ver la venta' })).toHaveCount(0)
 
+    // ADR 0133: el Dueño quedó verificado; se sale para comprobar que devolver la parte pide su PIN.
+    await duenoSinVerificar(page)
     await dialogo(page).getByTestId('devolver-partes').click()
     await ingresarPin(page)
     await expect(dialogo(page)).toHaveCount(0)
@@ -326,16 +331,76 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
     await panel.getByLabel('Marca').fill('Visa')
     await panel.getByLabel('Lote').fill('10')
     await panel.getByLabel('Cupón').fill('205')
+    // Al fallar el Point se vuelve al cobro con todo como estaba (CHANGELOG, T-NUE-145): siguen las cuotas y el recargo.
+    await expect(panel.getByLabel('Cuotas', { exact: true })).toHaveValue('3')
+    await expect(panel.getByLabel('Recargo (%)')).toHaveValue('15')
+    await expect(panel.getByTestId('cobro-tarjeta-total')).toHaveText('$11.500')
+    await expect(dialogo(page).getByTestId('cobro-total-con-recargo')).toHaveText('Total a cobrar: $11.500')
 
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     const cobro = await resp
     expect(cobro.status()).toBe(200)
     expect(cobro.request().postDataJSON()).toMatchObject({
-      pagos: [{ medio: 'TARJETA', monto_centavos: 1_000_000, cuenta_cobro_id: id, marca_tarjeta: 'Visa', lote: '10', cupon: '205' }],
+      pagos: [{ medio: 'TARJETA', monto_centavos: 1_000_000, cuenta_cobro_id: id, marca_tarjeta: 'Visa', cuotas: 3, recargo_pb: 1500, lote: '10', cupon: '205' }],
     })
-    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000')
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$11.500')
   } finally {
+    await limpiar(page, id)
+  }
+})
+
+// RF-53 RF-77 (auditoría 2026-12-26, U-113; ADR 0130): al pasar a «A mano» se propone la última terminal a mano usada,
+// no la del Point.
+test('cobroPoint_U113: «A mano» propone la última terminal a mano usada', async ({ page }) => {
+  test.setTimeout(90_000)
+  const id = await preparar(page, 'TEST-point-ok-u113')
+  const alta = await page.request.post(
+    '/api/cuentas-cobro',
+    con({
+      cuit: CUIT, tipo: 'MANUAL', nombre: `Posnet e2e ${Date.now()}`, alias: null, cvu: null, terminal_id: null,
+      admite_transferencia: false, admite_qr: false, admite_tarjeta: true, pin: PIN_E2E,
+    }),
+  )
+  expect(alta.status(), await alta.text()).toBe(201)
+  const posnet = ((await alta.json()) as { cuenta: { id: number } }).cuenta.id
+  const panel = dialogo(page).getByTestId('cobro-tarjeta')
+  const elegida = (cuenta: number) => panel.locator(`[data-testid="cobro-cuenta"][data-cuenta="${cuenta}"]`)
+  const cargarAMano = async (cupon: string): Promise<void> => {
+    await panel.getByLabel('Marca').fill('Visa')
+    if ((await panel.getByLabel('Lote').count()) > 0) {
+      await panel.getByLabel('Lote').fill('11')
+      await panel.getByLabel('Cupón').fill(cupon)
+    }
+    const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    const cobro = await resp
+    expect(cobro.status()).toBe(200)
+    expect(cobro.request().postDataJSON()).toMatchObject({
+      pagos: [{ medio: 'TARJETA', monto_centavos: 1_000_000, cuenta_cobro_id: posnet }],
+    })
+    await expect(dialogo(page)).toHaveCount(0)
+  }
+  try {
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await esperarConectada(page)
+    await abrirPointPorTeclado(page, id)
+    await panel.getByRole('radio', { name: 'A mano' }).click()
+    await expect(elegida(id)).toHaveCount(0)
+    await elegirCuenta(panel, posnet)
+    await cargarAMano('301')
+
+    await abrirPointPorTeclado(page, id)
+    await panel.getByRole('radio', { name: 'A mano' }).click()
+    await expect(elegida(posnet)).toBeVisible()
+    // Se puede volver al Point con la misma cuenta de antes.
+    await panel.getByRole('radio', { name: 'Con el Point' }).click()
+    await expect(elegida(id)).toBeVisible()
+    await panel.getByRole('radio', { name: 'A mano' }).click()
+    await cargarAMano('302')
+  } finally {
+    await page.request.post(`/api/cuentas-cobro/${posnet}/baja`, con({ pin: PIN_E2E }))
     await limpiar(page, id)
   }
 })

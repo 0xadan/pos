@@ -1,6 +1,6 @@
 <script lang="ts">
   // Cuentas de cobro (RF-07; láminas H-Cuentas-de-cobro y H-Cuenta-para-revisar): la lista «Con qué se cobra» (Efectivo,
-  // las cuentas y Fiado) y al lado la ficha de la elegida. «Guardar» del encabezado guarda lo cambiado con un PIN (RN-21).
+  // las cuentas y Fiado) y al lado la ficha de la elegida. Un solo «Guardar» para la ficha (RN-21).
   // Las opciones de Mercado Pago (vencimiento del QR, Point, intervalo de cobros) y la tabla de recargo por cuotas no
   // están en la lámina: van en «Opciones y cuotas», al pie de la lista.
   import { onMount, tick, untrack, type Snippet } from 'svelte'
@@ -11,12 +11,11 @@
   import type { crearAdminCuentas, CuentaCobro, CuitMonotributo } from '../../lib/cuentasApi'
   import type { crearClienteMP } from '../../lib/cuentasMP'
   import { operador } from '../../stores/operador.svelte'
-  import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
+  import { anotarSinGuardar, hayCambiosSinGuardar } from '../../stores/sinGuardar.svelte'
   import Boton from '../base/Boton.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
   import Ventana from '../base/Ventana.svelte'
-  import BotonGuardar from './BotonGuardar.svelte'
   import type { GuardarSeccion, PedirPin } from './comun'
   import CuentaFicha, { type Prueba } from './CuentaFicha.svelte'
   import Resultado from './Resultado.svelte'
@@ -83,7 +82,6 @@
   let estado = $state('')
   let error = $state('')
   let cambios = $state(false)
-  let ficha = $state<ReturnType<typeof CuentaFicha>>()
   // Con cambios sin guardar, elegir otra cuenta pregunta antes de perderlos.
   let pendiente = $state<{ destino: number | 'opciones' } | null>(null)
 
@@ -100,7 +98,8 @@
 
   function elegir(destino: number | 'opciones'): void {
     if (destino === (verOpciones ? 'opciones' : actual?.id)) return
-    if (cambios) {
+    // Los paneles de las opciones se anotan en su sección, no en `cambios`.
+    if (cambios || (verOpciones && hayCambiosSinGuardar())) {
       pendiente = { destino }
       return
     }
@@ -139,15 +138,7 @@
   <Estado {tono} {texto} testid={testid ? 'insignia-cuenta' : undefined} />
 {/snippet}
 
-<SeccionConfig titulo="Cuentas de cobro" claseCuerpo="flex gap-3">
-  {#snippet accion()}
-    {#if !esCajero && !verOpciones && actual}
-      {#if cambios}
-        <span class="flex items-center gap-1.5 text-control font-semibold text-atencion" role="status"><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>
-      {/if}
-      <BotonGuardar inactivo={!cambios} onclick={() => void ficha?.guardar()} testid="cuenta-guardar" />
-    {/if}
-  {/snippet}
+<SeccionConfig titulo="Cuentas de cobro" testidGuardar="cuenta-guardar" claseCuerpo="flex gap-3">
   {#snippet avisos()}<Resultado {estado} error={error || aviso} />{/snippet}
 
   <Panel titulo="Con qué se cobra" class="w-82.5 shrink-0 max-xl:w-60" claseCuerpo="flex flex-col overflow-y-auto">
@@ -175,7 +166,7 @@
         <Boton variante="principal" tamano="encabezado" icono="mas" onclick={(ev) => abrirCuenta(null, ev.currentTarget as HTMLElement)}>Cuenta nueva</Boton>
       {/if}
       {#if opciones}
-        <Boton tamano="encabezado" variante="fantasma" data-testid="ir-cobros-recibidos" aria-pressed={verOpciones} onclick={() => elegir('opciones')}>Opciones y cuotas</Boton>
+        <Boton tamano="encabezado" data-testid="ir-cobros-recibidos" aria-pressed={verOpciones} onclick={() => elegir('opciones')}>Opciones y cuotas</Boton>
       {/if}
     </div>
   </Panel>
@@ -185,7 +176,6 @@
   {:else if actual}
     {#key actual.id}
       <CuentaFicha
-        bind:this={ficha}
         bind:cambios
         cuenta={actual}
         {cuits}
@@ -218,7 +208,7 @@
 
 {#if pendiente}
   <Ventana titulo="Hay cambios sin guardar" onCerrar={() => (pendiente = null)}>
-    <p class="m-0">Si seguís, se pierde lo que cambiaste en esta cuenta.</p>
+    <p class="m-0">Si seguís, se pierde lo que cambiaste en {verOpciones ? 'las opciones' : 'esta cuenta'}.</p>
     {#snippet pie()}
       <Boton data-foco-inicial onclick={() => (pendiente = null)}>Seguir editando</Boton>
       <Boton

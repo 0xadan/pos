@@ -96,6 +96,11 @@ test('ajuste: pestañas, previa del backend y PIN solo en el descuento', async (
   // Descuento: el PIN va en la misma ventana; sin PIN no se aplica nada.
   await m.getByRole('tab', { name: 'Descuento' }).click()
   await expect(m.getByTestId('ajuste-pin')).toBeVisible()
+  // U-098: Enter en «Cuánto» lleva al PIN sin marcar error; el error sale recién al confirmar.
+  await m.getByLabel(LABEL_CUANTO).focus()
+  await page.keyboard.press('Enter')
+  await expect(m.getByTestId('ajuste-pin')).toBeFocused()
+  await expect(m.getByRole('alert')).toHaveCount(0)
   await m.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
   await expect(m.getByRole('alert')).toHaveText('Ingresá el PIN del Dueño.')
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(0)

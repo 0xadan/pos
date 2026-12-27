@@ -36,6 +36,15 @@ export function pinListo(pin: string): boolean {
   return /^\d+$/.test(pin) && pin.length >= PIN_MIN && pin.length <= PIN_MAX
 }
 
+/**
+ * Al confirmar una ventana con otros campos además del PIN: con el PIN vacío y `Enter` en otro campo, se pasa al PIN sin
+ * error (U-098). `yaEnElPin`: el foco está en el PIN o se apretó el botón de confirmar.
+ */
+export function pasoPinAlConfirmar(pin: string, yaEnElPin: boolean): 'pasar' | 'error' | 'listo' {
+  if (pinListo(pin)) return 'listo'
+  return pin === '' && !yaEnElPin ? 'pasar' : 'error'
+}
+
 /** Puntos de progreso: cuatro de guía; con más dígitos, uno por dígito (llenos los escritos). */
 export function puntosPin(pin: string): boolean[] {
   const total = Math.max(PIN_MIN, pin.length)

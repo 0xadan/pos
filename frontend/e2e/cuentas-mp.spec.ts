@@ -16,6 +16,7 @@ import {
   ORIGEN, ORIGEN_WS,
   PIN_E2E,
   abrirEmparejada,
+  duenoSinVerificar,
   asegurarProducto,
   asegurarTurnoAbierto,
   contarTonosError,
@@ -92,11 +93,11 @@ async function irAConfiguracion(page: Page) {
 const ventanaMP = (page: Page) => page.getByRole('dialog', { name: 'Conectar con Mercado Pago' })
 const CLAVE = 'Clave de Mercado Pago (Access Token)'
 
-/** Escribe la clave y el PIN en la ventana y toca «Conectar». */
-async function conectar(page: Page, token: string, pin = PIN_E2E): Promise<void> {
+/** Escribe la clave y el PIN en la ventana y toca «Conectar». Con `pin` null no hay campo de PIN (Dueño verificado). */
+async function conectar(page: Page, token: string, pin: string | null = PIN_E2E): Promise<void> {
   const m = ventanaMP(page)
   await m.getByLabel(CLAVE).fill(token)
-  await m.getByLabel('PIN del Dueño', { exact: true }).fill(pin)
+  if (pin !== null) await m.getByLabel('PIN del Dueño', { exact: true }).fill(pin)
   await m.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
 }
 
@@ -131,16 +132,23 @@ test('mercado pago: conectar, elegir caja, probar, cambiar la clave y desconecta
     await expect(campo).toHaveValue('')
 
     // Errores cortos; la clave queda en el campo para reintentar.
-    for (const [token, mensaje] of [
-      ['TEST-rechazado-e2e', 'Mercado Pago rechazó el token.'],
-      ['TEST-sinconexion-e2e', 'No pudimos conectar con Mercado Pago. Probá de nuevo.'],
-    ]) {
-      await conectar(page, token)
-      await expect(modal.getByRole('alert')).toContainText(mensaje)
-      await expect(campo).toHaveValue(token)
-    }
+    const campoPin = modal.getByLabel('PIN del Dueño', { exact: true })
+    await conectar(page, 'TEST-rechazado-e2e')
+    await expect(modal.getByRole('alert')).toContainText('Mercado Pago rechazó el token.')
+    await expect(campo).toHaveValue('TEST-rechazado-e2e')
+    // Auditoría N-25 (ADR 0133): Mercado Pago rechazó la clave, pero el PIN fue bueno y el Dueño quedó verificado: la
+    // ventana deja de pedirlo, y el foco no se pierde.
+    await expect(campoPin).toHaveCount(0)
+    await expect(campo).toBeFocused()
+    await conectar(page, 'TEST-sinconexion-e2e', null)
+    await expect(modal.getByRole('alert')).toContainText('No pudimos conectar con Mercado Pago. Probá de nuevo.')
+    await expect(campo).toHaveValue('TEST-sinconexion-e2e')
 
     // PIN malo no conecta; con el bueno sí y pasa a elegir la caja.
+    await duenoSinVerificar(page) // ADR 0133: el PIN bueno de los intentos de arriba lo había dejado verificado.
+    // La pantalla lo creía verificado: el primer intento vuelve pidiendo el PIN y el campo aparece.
+    await conectar(page, tokenDe(usuario), null)
+    await expect(campoPin).toBeVisible()
     await conectar(page, tokenDe(usuario), PIN_MALO)
     await expect(modal.getByRole('alert')).toBeVisible()
     expect(await cuentaApi(page, id)).toMatchObject({ tipo: 'MANUAL' })
@@ -150,6 +158,7 @@ test('mercado pago: conectar, elegir caja, probar, cambiar la clave y desconecta
     expect(await cuentaApi(page, id)).toMatchObject({ tipo: 'MP', mp_user_id: usuario, tiene_token: true })
 
     await caja.getByRole('radio', { name: /^Caja 2/ }).check()
+    await duenoSinVerificar(page) // ADR 0133: conectar lo había dejado verificado.
     await caja.getByRole('button', { name: 'Usar esta caja' }).click()
     await confirmarPin(page)
     await expect(caja).toHaveCount(0)
@@ -165,12 +174,17 @@ test('mercado pago: conectar, elegir caja, probar, cambiar la clave y desconecta
     const otro = nuevoUsuario()
     await ficha.getByRole('button', { name: 'Cambiar la clave' }).click()
     await expect(campo).toHaveValue('')
-    await conectar(page, tokenDe(otro))
+    // ADR 0133: con el Dueño verificado, la ventana ya no trae el campo del PIN y conecta igual.
+    await expect(ventanaMP(page).getByLabel('PIN del Dueño', { exact: true })).toHaveCount(0)
+    await campo.fill(tokenDe(otro))
+    await ventanaMP(page).getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
     await expect(caja).toBeVisible()
     await caja.getByRole('button', { name: 'Volver', exact: true }).click()
     expect(await cuentaApi(page, id)).toMatchObject({ mp_user_id: otro, mp_external_pos_id: null })
 
+    await duenoSinVerificar(page)
     await ficha.getByRole('button', { name: 'Desconectar' }).click()
+    await page.getByTestId('confirmar-accion-aceptar').click() // La pantalla creía verificado: primero pregunta.
     await confirmarPin(page)
     await expect(region.getByRole('status').filter({ hasText: 'Mercado Pago quitado.' })).toBeVisible()
     await expect(fila.getByTestId('insignia-cuenta')).toHaveText('A mano')
@@ -343,6 +357,7 @@ test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Cuenta
     await expect(terminal).toBeEnabled()
     await terminal.selectOption('TERM-1')
     await ficha.getByRole('checkbox', { name: 'Tarjeta con Point' }).check()
+    await duenoSinVerificar(page) // ADR 0133: conectar por API (con PIN) lo había dejado verificado.
     await region.getByTestId('cuenta-guardar').click()
 
     await confirmarPin(page, PIN_MALO)
@@ -356,9 +371,16 @@ test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Cuenta
     const flags = region.getByTestId('flags-cobros')
     const point = flags.getByTestId('flag-terminales').getByLabel('Cobrar con tarjeta en el Point')
     await point.check()
-    await flags.getByRole('button', { name: 'Guardar Mercado Pago · PIN' }).click()
-    await confirmarPin(page)
-    await expect(flags.getByRole('status')).toBeVisible()
+    // Con las opciones sin guardar, ir a una cuenta pregunta antes de perderlas.
+    await region.getByTestId(`cuenta-cobro-${id}`).getByRole('button').click()
+    const salida = page.getByRole('dialog', { name: 'Hay cambios sin guardar' })
+    await expect(salida).toContainText('en las opciones')
+    await salida.getByRole('button', { name: 'Seguir editando' }).click()
+    await expect(point).toBeChecked()
+    // Propuesta 0149: un solo «Guardar» por sección, arriba.
+    await region.getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
+    await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0) // ADR 0133: ya verificado.
     const feat = (await (await page.request.get('/api/caja/features')).json()) as { terminales: string[] }
     expect(feat.terminales).toEqual(expect.arrayContaining(['manual', 'mp_point']))
   } finally {
@@ -395,12 +417,12 @@ test('mercado pago: la ficha avisa que la caja cobra a mano y lo prende con PIN'
     await expect(ficha.getByLabel('Terminal Point')).toBeEnabled()
     await ficha.getByLabel('Terminal Point').selectOption('TERM-1')
     await ficha.getByRole('checkbox', { name: 'Tarjeta con Point' }).check()
+    // ADR 0133: con el PIN de recién, lo que sigue se guarda sin volver a pedirlo.
     await region.getByTestId('cuenta-guardar').click()
-    await confirmarPin(page)
     await expect(aviso).toContainText('El Point todavía se cobra a mano.')
     await aviso.getByRole('button', { name: 'Prender' }).click()
-    await confirmarPin(page)
     await expect(aviso).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
     expect((await features()).terminales).toEqual(['manual', 'mp_point'])
   } finally {
     await ponerFlags({ mp_integracion_enabled: false, terminales: ['manual'] })
@@ -443,13 +465,13 @@ test('mercado pago: vaciar terminal, comisión o caja no dice «Guardado.» en f
     // Terminal: el vacío se guarda.
     await terminal.selectOption('')
     await guardar.click()
-    await confirmarPin(page)
-    await expect(pin).toHaveCount(0)
     await expect(guardado).toBeVisible()
+    await expect(pin).toHaveCount(0) // ADR 0133: ya verificado.
     expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: null })
 
     // Comisión: vacía no se guarda ni pide el PIN; con 0 sí.
     await comision.fill('')
+    await duenoSinVerificar(page) // Así, si intentara guardar, saldría la ventana del PIN.
     await guardar.click()
     await expect(region.getByRole('alert').filter({ hasText: 'Poné 0 si no cobra comisión.' })).toBeVisible()
     await expect(pin).toHaveCount(0)

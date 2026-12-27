@@ -9,6 +9,7 @@ import {
   montoDevolucion,
   montoItem,
   nada,
+  pasoPorTecla,
   restarUno,
   sumarUno,
   textoCompro,
@@ -114,5 +115,27 @@ describe('total, pedido y textos', () => {
     expect(textoCompro(YERBA)).toBe('Compró 2 · $9.000')
     expect(textoCompro(COCA)).toBe('Compró 3 · quedan 2 · $1.000')
     expect(textoCompro(JAMON)).toBe('Compró 0,250 kg · $3.000')
+  })
+})
+
+// Propuesta 0161-35: en la devolución, ↑/↓ eligen el renglón y + / - hacen lo de los botones «Más» y «Menos».
+describe('pasoPorTecla', () => {
+  const items = [YERBA, JAMON, COCA]
+  it('sin elegir, + va al primer renglón con botones', () => {
+    expect(pasoPorTecla(items, nada(items), null, 'sumar')).toEqual({ elegido: 1, cantidad: 1000 })
+  })
+  it('suma y resta sobre el elegido, con sus topes', () => {
+    expect(pasoPorTecla(items, { 2: 1000 }, 2, 'sumar')).toEqual({ elegido: 2, cantidad: 2000 })
+    expect(pasoPorTecla(items, { 2: 2000 }, 2, 'sumar')).toEqual({ elegido: 2, cantidad: 2000 })
+    expect(pasoPorTecla(items, {}, 2, 'restar')).toEqual({ elegido: 2, cantidad: 0 })
+  })
+  it('↑/↓ saltean los pesables y no dan la vuelta', () => {
+    expect(pasoPorTecla(items, {}, 1, 'bajar')).toEqual({ elegido: 2 })
+    expect(pasoPorTecla(items, {}, 2, 'bajar')).toEqual({ elegido: 2 })
+    expect(pasoPorTecla(items, {}, 2, 'subir')).toEqual({ elegido: 1 })
+    expect(pasoPorTecla(items, {}, null, 'bajar')).toEqual({ elegido: 1 })
+  })
+  it('sin renglones con botones no hace nada', () => {
+    expect(pasoPorTecla([JAMON], {}, null, 'sumar')).toBeNull()
   })
 })

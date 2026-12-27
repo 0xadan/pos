@@ -24,6 +24,7 @@
   import { textoTodoElGrupo, type FormOferta, type ItemForm } from '../../lib/ofertasVista'
   import Boton from '../base/Boton.svelte'
   import Casilla from '../base/Casilla.svelte'
+  import Icono from '../base/Icono.svelte'
   import BuscarProductoOferta from './BuscarProductoOferta.svelte'
 
   interface Props {
@@ -36,8 +37,13 @@
     onQuitar: (indice: number) => void
     /** Solo el Dueño ve el costo de cada producto. */
     verCostos?: boolean
+    errorProductos?: string | null
+    /** «Se le ofrece» (venta cruzada). */
+    errorComplemento?: string | null
+    /** Oferta terminada: no hay nada que sacar (U-061). */
+    soloLectura?: boolean
   }
-  let { form = $bindable(), tipo, info, deshabilitado, productosApi, onElegir, onQuitar, verCostos = false }: Props = $props()
+  let { form = $bindable(), tipo, info, deshabilitado, productosApi, onElegir, onQuitar, verCostos = false, errorProductos = null, errorComplemento = null, soloLectura = false }: Props = $props()
 
   let principal = $state<ReturnType<typeof BuscarProductoOferta>>()
   let complemento = $state<ReturnType<typeof BuscarProductoOferta>>()
@@ -74,7 +80,7 @@
             {#if conCantidad(rol)}<th scope="col" class="w-24 px-1.5 text-left">Cantidad</th>{/if}
             <th scope="col" class="w-30 px-1.5 text-right">Precio normal</th>
             {#if verCostos}<th scope="col" class="w-28 px-1.5 text-right">Costo</th>{/if}
-            <th scope="col" class="w-19 pr-3"><span class="sr-only">Sacar</span></th>
+            {#if !soloLectura}<th scope="col" class="w-19 pr-3"><span class="sr-only">Sacar</span></th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -105,9 +111,11 @@
                   {#if (info[it.productoId]?.costoCentavos ?? 0) > 0}<span data-testid="oferta-producto-costo">{formatearPantalla(info[it.productoId].costoCentavos ?? 0)}{pesa(it) ? ' el kilo' : ''}</span>{:else}—{/if}
                 </td>
               {/if}
-              <td class="pr-3 text-right">
-                <Boton tamano="renglon" disabled={deshabilitado} data-testid="oferta-producto-quitar" aria-label="Sacar {nombreDe(it)}" onclick={() => onQuitar(x.i)}>Sacar</Boton>
-              </td>
+              {#if !soloLectura}
+                <td class="pr-3 text-right">
+                  <Boton tamano="renglon" disabled={deshabilitado} data-testid="oferta-producto-quitar" aria-label="Sacar {nombreDe(it)}" onclick={() => onQuitar(x.i)}>Sacar</Boton>
+                </td>
+              {/if}
             </tr>
           {/each}
         </tbody>
@@ -116,9 +124,14 @@
   {/if}
 {/snippet}
 
+{#snippet falta(texto: string)}
+  <span role="alert" class="flex items-center gap-1 text-minimo font-semibold text-error" data-testid="oferta-error-productos"><Icono nombre="atencion" tamano={13} />{texto}</span>
+{/snippet}
+
 <div class="flex shrink-0 flex-col gap-2.5" data-testid="productos-oferta">
   {#if tipo === 'CRUZADA'}<span class="text-detalle font-bold text-tinta-suave">Si lleva</span>{/if}
   <BuscarProductoOferta bind:this={principal} {productosApi} {deshabilitado} onElegir={(p) => onElegir(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM', p)} />
+  {#if errorProductos}{@render falta(errorProductos)}{/if}
   {@render tabla(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM')}
   {#if grupo !== null}
     <Casilla
@@ -133,6 +146,7 @@
     <div class="flex flex-col gap-2.5" bind:this={cajaComplemento}>
       <span class="text-detalle font-bold text-tinta-suave">Se le ofrece</span>
       <BuscarProductoOferta bind:this={complemento} {productosApi} {deshabilitado} onElegir={(p) => onElegir('COMPLEMENTO', p)} etiqueta="Escaneá o buscá el producto que se ofrece" testid="buscar-producto-complemento" />
+      {#if errorComplemento}{@render falta(errorComplemento)}{/if}
       {@render tabla('COMPLEMENTO')}
     </div>
   {/if}

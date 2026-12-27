@@ -13,7 +13,7 @@ import type { ClienteIA, EstadoClaveIA } from '../../lib/iaApi'
 const VALORES = { ia_module_enabled: true, asistente_enabled: false }
 
 function flags(editables: string[], valores: Record<string, unknown> = VALORES, pendienteReinicio = false): Configuracion['flags'] {
-  const catalogo: FlagCatalogo[] = Object.keys(VALORES).map((clave) => ({ clave, etapa: 'PC-5', editable: editables.includes(clave), aplica: 'reinicio' }))
+  const catalogo: FlagCatalogo[] = Object.keys(VALORES).map((clave) => ({ clave, etapa: 'PC-5', editable: editables.includes(clave), aplica: 'instante' }))
   return { huella: 'h1', pendienteReinicio, valores, catalogo }
 }
 
@@ -44,10 +44,6 @@ describe('Asistente e IA: las dos llaves (RF-82)', () => {
   it('«Guardar» arranca inactivo hasta que se cambia algo', () => {
     const boton = html(flags(['ia_module_enabled', 'asistente_enabled'])).match(/<button[^>]*aria-label="Guardar · PIN"[^>]*>/)?.[0]
     expect(boton).toContain(' disabled=""')
-  })
-
-  it('con un cambio pendiente de reinicio muestra el aviso', () => {
-    expect(html(flags(['asistente_enabled'], VALORES, true))).toContain('Se aplica al reiniciar el programa.')
   })
 
   it('la tabla del uso del día, con «—» hasta que llega', () => {

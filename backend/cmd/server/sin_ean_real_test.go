@@ -29,7 +29,8 @@ func TestSinEANReal(t *testing.T) {
 	t.Run("ninguna prueba del backend nombra el host real", func(t *testing.T) {
 		// Armadas por partes para que este archivo no se encuentre a sí mismo. T-DIS-22 (ADR 0080): también las
 		// otras bases de la familia y el host de Precios Claros.
-		prohibidas := []string{"d3e6htiiul5ek9" + ".cloudfront"}
+		// ADR 0135: tampoco los catálogos ni las fotos de los supermercados.
+		prohibidas := []string{"d3e6htiiul5ek9" + ".cloudfront", "carre" + "four.com.ar", "jum" + "bo.com.ar", "vtex" + "img.com"}
 		for _, base := range []string{"food", "beauty", "products", "petfood"} {
 			prohibidas = append(prohibidas, "open"+base+"facts"+".org")
 		}

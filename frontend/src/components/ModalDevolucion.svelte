@@ -19,6 +19,7 @@
     montoDevolucion,
     montoItem,
     nada,
+    pasoPorTecla,
     restarUno,
     sumarUno,
     textoCompro,
@@ -27,13 +28,15 @@
   } from '../lib/devolucionCantidades'
   import type { ClienteDevolucionesApi, DetalleVenta, PedidoDevolucionVenta, ResultadoDevolucion } from '../lib/devolucionesApi'
   import { alternarFactura, alternarSinNC, eleccionesPorMedio, mediosConSaldo, nombreMedio, validarDevolucion } from '../lib/devolucionForm'
-  import { renglonesResumen } from '../lib/devolucionResumen'
+  import { renglonesResumen, seDevuelveRepite } from '../lib/devolucionResumen'
   import { avisoFacturas, bloqueoDeVenta, debeRecargarFacturas, type EstadoFacturas } from '../lib/notaCredito'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { esErrorDePin, pinDesdeTexto, pinDirecto } from '../lib/ventanaPin'
   import { numeroComprobante, numeroVentaCorto } from '../lib/ventasLista'
   import { operador } from '../stores/operador.svelte'
+  import { teclado } from '../stores/teclado.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { idDeEvento, teclaDe } from '../teclado/mapa'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
@@ -77,6 +80,7 @@
   } = $props()
 
   const audio = crearAudioWeb()
+  const MARCA_ELEGIDO = 'bg-azul-claro shadow-[inset_0.25rem_0_0_var(--color-azul)]'
   const items = $derived(detalle.itemsDevolvibles)
 
   // Estado inicial desde las props (la ventana se monta de nuevo en cada apertura).
@@ -180,6 +184,30 @@
     errorKilos = 'mensaje' in r ? { ...resto, [itemId]: r.mensaje } : resto
     cantidades = { ...cantidades, [itemId]: 'mensaje' in r ? 0 : r.milesimas }
     error = null
+  }
+
+  // Renglón elegido con el teclado (propuesta 0161-35); null hasta usar ↑/↓, + o -: con el mouse no cambia nada.
+  let elegido = $state<number | null>(null)
+
+  /** + y - (las teclas del mapa) hacen lo de «Más» y «Menos»; en un campo escriben (RN-15). */
+  function alTeclearPaso(ev: KeyboardEvent): void {
+    if (anular || enviando || ev.ctrlKey || ev.altKey || ev.metaKey || esDeRafaga(ev)) return
+    if (ev.target instanceof HTMLElement && ev.target.matches('input:not([type="checkbox"]):not([type="radio"]), textarea, select')) return
+    const id = idDeEvento(ev)
+    const mapa = teclado.estado.mapa
+    const tecla = (accion: string, defecto: string): string => (mapa ? (teclaDe(mapa, accion) ?? defecto) : defecto)
+    const paso =
+      id === tecla('sumar_uno', '+') ? 'sumar' : id === tecla('restar_uno', '-') ? 'restar' : ev.key === 'ArrowUp' ? 'subir' : ev.key === 'ArrowDown' ? 'bajar' : null
+    if (paso === null) return
+    // En los círculos de «Motivo» las flechas eligen el motivo.
+    if ((paso === 'subir' || paso === 'bajar') && ev.target instanceof HTMLElement && ev.target.matches('input[type="radio"], [role="radio"]')) return
+    // En un fiado, el de una sola unidad va con casilla, sin botones.
+    const conBotones = soloFiado ? items.filter((it) => it.disponibleMilesimas > 1000) : items
+    const r = pasoPorTecla(conBotones, cantidades, elegido, paso)
+    if (r === null) return
+    ev.preventDefault()
+    elegido = r.elegido
+    if (r.cantidad !== undefined) cambiar(r.elegido, r.cantidad)
   }
 
   function elegirMotivo(m: Motivo): void {
@@ -412,7 +440,10 @@
   tamano={anular ? 'max-w-130' : soloFiado ? 'max-w-135' : 'max-w-225'}
   testid="panel-devolucion"
   cuidaFoco="gestion"
-  onkeydown={(ev) => guardaRafaga.alTeclear(ev)}
+  onkeydown={(ev) => {
+    guardaRafaga.alTeclear(ev)
+    alTeclearPaso(ev)
+  }}
 >
   {@render avisos()}
   {#if anular}
@@ -443,7 +474,7 @@
       {#each items as it (it.itemId)}
         {@const cant = cantidades[it.itemId] ?? 0}
         {@const sub = montoItem(it, cant)}
-        <div data-testid="devolucion-item" data-item-id={it.itemId} class="flex min-h-9 items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0">
+        <div data-testid="devolucion-item" data-item-id={it.itemId} data-seleccionado={elegido === it.itemId ? 'true' : undefined} class="flex min-h-9 items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0 {elegido === it.itemId ? MARCA_ELEGIDO : ''}">
           <span class="w-6">
             <Casilla
               etiqueta="Devolver {it.descripcion}"
@@ -500,7 +531,8 @@
             <div
               data-testid="devolucion-item"
               data-item-id={it.itemId}
-              class="flex min-h-9.5 items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0 {cant > 0 ? '' : 'text-tinta-suave'}"
+              data-seleccionado={elegido === it.itemId ? 'true' : undefined}
+              class="flex min-h-9.5 items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0 {cant > 0 ? '' : 'text-tinta-suave'} {elegido === it.itemId ? MARCA_ELEGIDO : ''}"
             >
               <span class="min-w-0 flex-1 truncate {cant > 0 ? 'font-semibold' : ''}">{it.descripcion}</span>
               <span class="text-detalle whitespace-nowrap text-tinta-suave">{textoCompro(it)}</span>
@@ -537,10 +569,12 @@
         {/if}
       </div>
       <div class="flex min-w-0 flex-1 flex-col gap-2.5">
-        <div class="rounded-control border border-linea px-3 py-2">
-          <div class="text-minimo font-bold text-tinta-suave">Se devuelve</div>
-          <div class="text-precio leading-tight font-black tracking-[-0.03em]">{formatearPantalla(monto)}</div>
-        </div>
+        {#if !seDevuelveRepite(porMedio, monto)}
+          <div class="rounded-control border border-linea px-3 py-2">
+            <div class="text-minimo font-bold text-tinta-suave">Se devuelve</div>
+            <div class="text-precio leading-tight font-black tracking-[-0.03em]">{formatearPantalla(monto)}</div>
+          </div>
+        {/if}
         <div class="rounded-control border border-linea text-control" data-testid="devolucion-resumen">
           {#each porMedio as p (p.medio)}
             <div class="flex min-h-9 items-center gap-2 border-b border-linea-renglon px-3 last:border-b-0">

@@ -1,7 +1,7 @@
 <script lang="ts">
   // «Facturación y tope» (RF-07, RF-09, RF-11, RF-70; láminas H-Facturacion-y-tope y H-Certificado-estados): a la
-  // izquierda los negocios que facturan y los topes del monotributo; a la derecha la ficha del elegido. «Guardar» del
-  // encabezado guarda lo cambiado con un PIN (RN-21). El alta de un CUIT va en su ventana.
+  // izquierda los negocios que facturan y los topes del monotributo; a la derecha la ficha del elegido, con un
+  // solo «Guardar» (RN-21). El alta de un CUIT va en su ventana.
   import { onMount, tick } from 'svelte'
   import { leerTopeConsumidorFinal } from '../../lib/cobrosFacturacion'
   import { cuitConGuiones } from '../../lib/conciliacionVista'
@@ -19,7 +19,6 @@
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
   import Ventana from '../base/Ventana.svelte'
-  import BotonGuardar from './BotonGuardar.svelte'
   import { mensajeDe, type ConfirmarAccion, type PedirPin } from './comun'
   import CuitAlta from './CuitAlta.svelte'
   import CuitFicha from './CuitFicha.svelte'
@@ -57,7 +56,6 @@
   let resumen = $state<ResumenTope | null>(null)
   let topeDni = $state<number | null>(null)
   let cambios = $state(false)
-  let ficha = $state<ReturnType<typeof CuitFicha>>()
   let pendiente = $state<{ cuit: string } | null>(null)
   let alta = $state(false)
 
@@ -152,15 +150,7 @@
   })
 </script>
 
-<SeccionConfig titulo="Facturación y tope" claseCuerpo="flex gap-3">
-  {#snippet accion()}
-    {#if actual}
-      {#if cambios}
-        <span class="flex items-center gap-1.5 text-control font-semibold text-atencion" role="status"><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>
-      {/if}
-      <BotonGuardar inactivo={!cambios} onclick={() => void ficha?.guardar()} etiqueta="Guardar datos · PIN" testid="cuit-guardar" />
-    {/if}
-  {/snippet}
+<SeccionConfig titulo="Facturación y tope" testidGuardar="cuit-guardar" claseCuerpo="flex gap-3">
   {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
 
   <div class="flex min-h-0 w-82.5 shrink-0 flex-col gap-3 overflow-y-auto max-xl:w-72" data-testid="cuits-con-panel">
@@ -197,7 +187,6 @@
   {#if actual}
     {#key actual.cuit}
       <CuitFicha
-        bind:this={ficha}
         bind:cambios
         c={actual}
         f={fiscalDe(actual.cuit)}

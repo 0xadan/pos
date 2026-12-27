@@ -126,7 +126,7 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   vinculado: 'Está vinculado a una venta',
   rubro_no_habilitado: 'El rubro no está habilitado para este CUIT',
   pago_anotado: 'Puede ser un pago que ya anotaste',
-  monto_distinto_venta: 'el monto no es el de la venta',
+  monto_distinto_venta: 'El monto no es el de la venta',
   cobro_abierto: 'Hay un cobro esperando ese monto en la caja o en la cuenta',
   fiado_facturado: 'Puede ser el pago de un fiado ya facturado',
   ticket_en_espera: 'Coincide con un ticket sin cobrar',
@@ -281,6 +281,12 @@ export interface LlavesCobros {
 export const llavesAlVer = (l: LlavesCobros, prender: boolean): LlavesCobros => ({ verCobros: prender, facturar: prender && l.facturar })
 export const llavesAlFacturar = (l: LlavesCobros, prender: boolean): LlavesCobros => ({ verCobros: prender || l.verCobros, facturar: prender })
 
+/** Lo que se manda al guardar la facturación de una cuenta. El rubro va aunque la automática esté apagada. */
+export const datosFacturacion = (facturar: boolean, rubroId: string): { activo: boolean; rubroId: number | null } => ({
+  activo: facturar,
+  rubroId: rubroId === '' ? null : Number(rubroId),
+})
+
 /** Qué cambia al guardar, comparando con lo guardado: solo se factura lo que entra desde que se prende (RN-23.2). */
 export function avisoFacturarSolos(antes: LlavesCobros, ahora: LlavesCobros): { titulo: string; texto: string } | null {
   if (ahora.facturar && !ahora.verCobros) return { titulo: 'Esta cuenta no factura los cobros nuevos.', texto: 'Prendé «Ver los cobros que entran sin venta» o apagá «Facturarlos solos».' }
@@ -335,3 +341,10 @@ export function crearClienteCobrosFacturacion(api: Api) {
 }
 
 export type ClienteCobrosFacturacion = ReturnType<typeof crearClienteCobrosFacturacion>
+
+/** Lo que impide guardar el rubro de la factura de una cuenta: prender la automática sin rubro, o vaciar uno ya guardado. */
+export function errorRubroFactura(facturar: boolean, rubroId: string, rubroAntes: string): string | null {
+  if (facturar && rubroId === '') return 'Elegí el rubro de facturación antes de activar.'
+  if (rubroId === '' && rubroAntes !== '') return 'El rubro de la factura no se puede dejar vacío: elegí uno.'
+  return null
+}

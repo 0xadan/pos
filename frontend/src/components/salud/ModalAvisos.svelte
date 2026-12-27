@@ -8,6 +8,7 @@
   import { crearClienteBackups } from '../../lib/backupsApi'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefSeccionConfiguracion } from '../../lib/gestion'
+  import { accionDeAviso, cuitSinAfuera, esPuestaEnMarcha } from '../../lib/hoyVista'
   import type { Aviso } from '../../lib/saludApi'
   import { agruparAvisos, type AvisoPartido } from '../../lib/saludVista'
   import { operador } from '../../stores/operador.svelte'
@@ -25,13 +26,16 @@
     ariaCerrar?: string
     /** Encima del cierre: sin botones que saquen de la pantalla y lo dejen a medias. */
     enCierre?: boolean
+    /** Abierto desde «Hoy»: lo de la puesta en marcha lleva sus botones (propuesta 0160). */
+    onNadaAfuera?: (cuit: string) => void
   }
-  const { avisos, onCerrar, ariaCerrar = 'Cerrar', enCierre = false }: Props = $props()
+  const { avisos, onCerrar, ariaCerrar = 'Cerrar', enCierre = false, onNadaAfuera }: Props = $props()
 
   let dialogo: HTMLDivElement | undefined = $state()
   /** La prueba de restauración ya quedó registrada: ese aviso se saca. */
   let probado = $state(false)
   const esDueno = $derived(operador.estado.rol === 'DUENO')
+  const desdeHoy = $derived(onNadaAfuera !== undefined)
   // Los pagos a proveedores por vencer (RF-43) también van acá, solo para el Dueño.
   const todos = $derived<Aviso[]>([
     ...avisos.filter((a) => !(probado && a.codigo === 'RESTAURACION_SIN_PROBAR')),
@@ -89,7 +93,8 @@
     if (codigo === 'PENDIENTE_CAE') return { texto: 'Ir a Facturas', href: '#/facturacion-pendiente' }
     if (codigo.startsWith('PAGO_')) return { texto: 'Ver la agenda', href: '#/compras' }
     if (!esDueno) return null
-    if (codigo.startsWith('BACKUP_')) return { texto: 'Ir a Copias', href: hrefSeccionConfiguracion('backup') }
+    // «Hoy» no tiene la ventanita del PIN de «Ya lo probé»: se anota en Copias, donde está el mismo botón.
+    if (codigo.startsWith('BACKUP_') || (desdeHoy && codigo === 'RESTAURACION_SIN_PROBAR')) return { texto: 'Ir a Copias', href: hrefSeccionConfiguracion('backup') }
     if (codigo === 'TOPE_ANUAL_ALTO') return { texto: 'Ver el tope', href: hrefSeccionConfiguracion('facturacion') }
     if (codigo.startsWith('CERTIFICADO_')) return { texto: 'Ver el certificado', href: hrefSeccionConfiguracion('facturacion') }
     return null
@@ -151,7 +156,9 @@
     {#each grupos as g (g.grupo)}
       <h3 class="m-0 flex h-7.5 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul" data-testid="avisos-grupo-{g.grupo}">{g.titulo}</h3>
       {#each g.avisos as p (p.aviso.codigo + p.titulo)}
-        {@const a = enCierre ? null : accion(p.aviso.codigo)}
+        {@const deHoy = onNadaAfuera !== undefined && esPuestaEnMarcha(p.aviso) ? accionDeAviso(p.aviso.codigo, p.aviso.datos) : null}
+        {@const cuit = onNadaAfuera === undefined ? null : cuitSinAfuera(p.aviso)}
+        {@const a = enCierre ? null : (accion(p.aviso.codigo) ?? (deHoy && { texto: deHoy.rotulo, href: deHoy.href }))}
         {@const r = renglon(p)}
         <div
           role={g.grupo === 'resolver' ? 'alert' : 'status'}
@@ -168,10 +175,13 @@
           {#if a}
             <Boton tamano="chico" sinFoco onclick={() => ir(a.href)}>{a.texto}</Boton>
           {/if}
+          {#if cuit}
+            <Boton tamano="chico" sinFoco data-testid="aviso-nada-afuera" onclick={() => onNadaAfuera?.(cuit)}>No facturé nada afuera</Boton>
+          {/if}
           {#if p.aviso.codigo === 'IMPRESORA_SIN_RESPUESTA' && esDueno && !enCierre}
             <Boton tamano="chico" sinFoco data-testid="aviso-probar-impresora" onclick={() => void probarImpresora()}>Probar</Boton>
           {/if}
-          {#if p.aviso.codigo === 'RESTAURACION_SIN_PROBAR' && esDueno && !enCierre}
+          {#if p.aviso.codigo === 'RESTAURACION_SIN_PROBAR' && esDueno && !enCierre && !desdeHoy}
             <Boton tamano="chico" sinFoco data-testid="aviso-ya-lo-probe" onclick={yaLoProbe}>Ya lo probé</Boton>
           {/if}
         </div>

@@ -86,21 +86,17 @@ func envConfig(t *testing.T) (map[string]string, string, registro.Secreto) {
 	return env, dir, sembrarSesion(t, dir)
 }
 
-// RNF-10: lo guardado sigue al reiniciar; lo "al reiniciar" queda pendiente
-// hasta entonces.
-func TestRun_ConfiguracionPersisteYPendienteReinicio(t *testing.T) {
+// RNF-10: lo guardado rige al instante y sigue al reiniciar (propuesta 0149).
+func TestRun_ConfiguracionAlInstanteYPersiste(t *testing.T) {
 	env, _, tok := envConfig(t)
 	c := arrancarConfig(t, env, tok)
 	c.debeGuardar("flags", map[string]any{"fiado_enabled": false})
 	c.debeGuardar("comercio", map[string]any{"nombre_fantasia": "El Molino"})
 	c.debeGuardar("impresora", map[string]any{"columnas": 42})
-	if !c.seccion("flags").PendienteReinicio {
-		t.Error("flags: quiero pendiente_reinicio")
+	if c.seccion("flags").PendienteReinicio || c.seccion("comercio").PendienteReinicio || c.seccion("impresora").PendienteReinicio {
+		t.Error("todo se aplica al instante")
 	}
-	if c.seccion("comercio").PendienteReinicio || c.seccion("impresora").PendienteReinicio {
-		t.Error("comercio e impresora se aplican al instante")
-	}
-	c.quiereFeatures(`{"fiado_enabled":true,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"]}`)
+	c.quiereFeatures(`{"fiado_enabled":false,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"],"controlar_lotes":false}`)
 	apagar(t, c.e)
 
 	c = arrancarConfig(t, env, tok)
@@ -114,7 +110,7 @@ func TestRun_ConfiguracionPersisteYPendienteReinicio(t *testing.T) {
 	if got := c.seccion("impresora").Valores["columnas"]; got != float64(42) {
 		t.Errorf("columnas = %v", got)
 	}
-	c.quiereFeatures(`{"fiado_enabled":false,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"]}`)
+	c.quiereFeatures(`{"fiado_enabled":false,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"],"controlar_lotes":false}`)
 }
 
 // RF-47 HU-04 RF-39: impresion_modo y el encabezado rigen en el cobro
@@ -130,7 +126,7 @@ func TestRun_ImpresionYComercioAlInstante_RF47(t *testing.T) {
 
 	c.debeGuardar("flags", map[string]any{"impresion_modo": "siempre"})
 	c.debeGuardar("comercio", map[string]any{"nombre_fantasia": "ZZ NOMBRE NUEVO"})
-	c.quiereFeatures(`{"fiado_enabled":true,"impresion_modo":"siempre","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"]}`)
+	c.quiereFeatures(`{"fiado_enabled":true,"impresion_modo":"siempre","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"],"controlar_lotes":false}`)
 
 	if s, b := c.pedir("POST", "/api/caja/ticket/escanear",
 		map[string]any{"codigo": "7799002000018", "origen": "lector", "multiplicador": 1}, c.origin); s != http.StatusOK {
@@ -187,7 +183,7 @@ func TestRun_AvisoConfiguracionCambiada(t *testing.T) {
 }
 
 // RF-27 RN-15 CP-46: una tecla prohibida no se guarda; el cambio rige al
-// reiniciar y "Restaurar" vuelve al mapa por defecto.
+// instante y "Restaurar" vuelve al mapa por defecto.
 func TestRun_AtajosGuardarYRestaurar_CP46(t *testing.T) {
 	env, _, tok := envConfig(t)
 	teclado := func(c cajaConfig) string {
@@ -210,8 +206,8 @@ func TestRun_AtajosGuardarYRestaurar_CP46(t *testing.T) {
 	}
 	teclas["retiro"] = "Alt+R"
 	c.debeGuardar("atajos", map[string]any{"teclas": teclas})
-	if !c.seccion("atajos").PendienteReinicio || teclado(c) != porDefecto {
-		t.Error("el atajo tiene que regir recién al reiniciar")
+	if got := teclado(c); got != "Alt+R" || c.seccion("atajos").PendienteReinicio {
+		t.Errorf("retiro = %q; tiene que regir al instante", got)
 	}
 	apagar(t, c.e)
 

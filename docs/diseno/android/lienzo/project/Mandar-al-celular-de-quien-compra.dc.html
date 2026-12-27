@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Mandar al celular de quien compra</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Pedido a Maxiconsumo</h1></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><main class="cuerpo"></main><div class="velo"></div><section class="hoja " role="dialog" aria-modal="true" aria-labelledby="h-ma"><div class="asa"></div><div class="cabeza"><h2 id="h-ma">Mandar la compra</h2><button type="button" class="btn-icono" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div><div class="contenido"><h3 class="rotulo" style="padding-top:0" id="r-quien">¿Quién va a comprar?</h3><div class="chips" role="group" aria-labelledby="r-quien"><button type="button" class="chip" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Marta</button><button type="button" class="chip" aria-pressed="false">Lucas</button><button type="button" class="chip" aria-pressed="false">Voy yo</button></div><label class="campo importe"><span>Que no gaste más de</span><span class="caja "><span class="u">$</span><input type="text" inputmode="decimal" name="tope" autocomplete="off" value="250.000,00"></span></label><label class="campo importe"><span>Efectivo que le das</span><span class="caja "><span class="u">$</span><input type="text" inputmode="decimal" name="efectivo" autocomplete="off" value="250.000,00"></span><span class="ayuda">Para decirle cuánto vuelto devolver. El retiro de la caja se anota en la PC.</span></label><label class="campo "><span>Que te consulte si algo sube más de</span><span class="caja "><input type="text" inputmode="numeric" name="consultar" autocomplete="off" value="10"><span class="u">%</span></span></label><button type="button" class="llave" role="switch" aria-checked="true"><span class="t">Que vea el último costo<small>Nunca ve precios de venta ni ganancias</small></span><span class="palabra">Prendido</span><span class="riel-llave"></span></button></div><div class="pie"><button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Mandar a Marta</button></div></section></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

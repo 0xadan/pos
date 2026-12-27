@@ -34,8 +34,12 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 						OR EXISTS (SELECT 1 FROM ajuste_cc_facturado x WHERE x.movimiento_id = i.abono_movimiento_id))), 0) ELSE 0 END
 		FROM comprobante_fiscal c LEFT JOIN cobro_recibido cr ON cr.id = c.cobro_recibido_id
 		LEFT JOIN pago p ON p.id = COALESCE(c.pago_id, cr.pago_id)
-		WHERE (c.venta_id = ? OR cr.pago_id IN (SELECT id FROM pago WHERE venta_id = ?))
-		AND c.tipo_cbte = 11 AND c.estado <> 'Descartado' ORDER BY c.id`, ventaID, ventaID)
+		-- Las de la venta y las de un cobro recibido unido a uno de sus pagos: dos búsquedas por índice. Con un OR entre
+		-- las dos tablas se recorrían todos los comprobantes (auditoría 2026-12-26, B-018).
+		WHERE c.id IN (SELECT x.id FROM comprobante_fiscal x WHERE x.venta_id = ?1
+			UNION SELECT y.id FROM comprobante_fiscal y JOIN cobro_recibido r ON r.id = y.cobro_recibido_id
+				WHERE r.pago_id IN (SELECT id FROM pago WHERE venta_id = ?1))
+		AND c.tipo_cbte = 11 AND c.estado <> 'Descartado' ORDER BY c.id`, ventaID)
 	if err != nil {
 		return out, fmt.Errorf("fiscal: leer las facturas de la venta: %w", err)
 	}

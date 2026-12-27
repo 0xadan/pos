@@ -31,6 +31,10 @@ func TestCopiaAhora(t *testing.T) {
 		t.Fatalf("sin frase = %d %s", s, b)
 	}
 	c.cargarFrase()
+	// Cargar la frase con el PIN dejó al Dueño verificado (ADR 0133): el PIN malo se prueba después de salir.
+	if s, b := c.post("/api/operador/salir", map[string]any{}); s != http.StatusOK {
+		t.Fatalf("salir = %d %s", s, b)
+	}
 	if s, b := c.post("/api/backups", map[string]any{"pin": "0000"}); s != 403 {
 		t.Fatalf("PIN malo = %d %s", s, b)
 	}

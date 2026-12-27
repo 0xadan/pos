@@ -33,18 +33,6 @@ export interface ParteGuardado {
 /** Guarda varias partes con un solo PIN, en orden: si una falla, las siguientes no se mandan y el error sale. T-DIS-19. */
 export type GuardarVarias = (partes: ParteGuardado[]) => Promise<string>
 
-/** Lo que Atajos le pide a la tarjeta de llaves que lo acompaña en «Caja y teclas» para guardar todo junto. */
-export interface Acompanante {
-  /** Hay algo sin guardar (para prender «Guardar»). */
-  hayCambios?(): boolean
-  /** Valida y devuelve lo que cambia; `'invalido'` si algo no está bien (el aviso queda en su tarjeta). */
-  preparar(): ParteGuardado | 'invalido'
-  /** Qué hay que revisar después de un `'invalido'`, nombrando el dato («Revisá el monto de «Aviso de retiro».»). */
-  revisar(): string
-  /** Muestra el resultado del guardado compartido. */
-  terminar(estado: string, error: string): void
-}
-
 export function mensajeDe(e: unknown): string {
   return e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
 }
@@ -59,9 +47,19 @@ export const CLASE_CAMPO = 'mt-0.75 h-8.5 w-full rounded-control border border-b
 export const CLASE_BOTON = 'h-9 cursor-pointer rounded-control border border-azul bg-azul px-3 text-control font-semibold text-white disabled:cursor-default disabled:opacity-45'
 /** Botón chico de fila o tarjeta. */
 export const CLASE_BOTON_SUAVE = 'h-7.5 cursor-pointer rounded-control border border-borde-control bg-superficie px-3 text-control font-semibold disabled:cursor-default disabled:opacity-45'
-export const AVISO_REINICIO = 'Se aplica al reiniciar el programa.'
+/** Solo si el servidor guardó pero no lo pudo aplicar en el momento. */
+export const GUARDADO_SIN_APLICAR = 'Guardado. Reiniciá el programa para que se aplique.'
 
 /** Confirmación de «Quitar Mercado Pago» (lista de cuentas y ventana de conexión). */
 export function confirmarQuitarMP(nombre: string): ConfirmarAccion {
   return { titulo: `¿Quitar Mercado Pago de ${nombre}?`, texto: 'La cuenta deja de cobrar con QR, Point y transferencias automáticas. Para volver a usarla hay que conectarla de nuevo.', boton: 'Quitar Mercado Pago', peligro: true }
+}
+
+/** Los rubros de «Rubro de la factura»: si no se pueden leer, se dice en vez de dejar la lista en blanco sin más. */
+export async function leerRubros(leer: () => Promise<Array<{ id: number; nombre: string }>>): Promise<{ lista: Array<{ id: number; nombre: string }>; error: string }> {
+  try {
+    return { lista: await leer(), error: '' }
+  } catch {
+    return { lista: [], error: 'No se pudieron cargar los rubros.' }
+  }
 }

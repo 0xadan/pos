@@ -1,13 +1,16 @@
 <script lang="ts">
   // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > QR de una deuda > error de código > transferencia de un ticket > impresora > transferencia de una cuenta > cuotas distintas > tope > reimpresión >
-  // informativos > nota del turno > conviene un retiro, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
+  // informativos > oferta > tope > nota del turno > conviene un retiro, lib/avisosCaja); «Ver N avisos más» muestra el resto. Es la única zona de avisos de la caja
+  // (auditoría U-002): el error del ticket, lo que falta devolver y la oferta van acá. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
+  import { untrack } from 'svelte'
   import AvisoImpresora from '../AvisoImpresora.svelte'
   import Aviso_ from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import AvisoTope from '../AvisoTope.svelte'
   import AvisoNota from './AvisoNota.svelte'
   import AvisoTicketEnEspera from './AvisoTicketEnEspera.svelte'
+  import TarjetaCruzada from './TarjetaCruzada.svelte'
   import type { CobroRecibido, TicketEsperando } from '../../lib/cobrosRecibidos'
   import Icono from '../base/Icono.svelte'
   import { principal, textoVerLos } from '../../lib/salud'
@@ -17,7 +20,7 @@
   import { formatearPantalla } from '../../lib/dinero'
   import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
-  import { avisoPrioritario, avisosOcultos, ordenarAvisos, type TipoAviso } from '../../lib/avisosCaja'
+  import { repartoAvisos, type TipoAviso } from '../../lib/avisosCaja'
   import { claveDescarteRecordatorio } from '../../lib/topeVista'
   import type { AvisoCuotas, PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
   import type { AvisoImpresora as AvisoImp, ObjetoImpresora } from '../../lib/impresora'
@@ -27,6 +30,13 @@
   let {
     modalAbierto,
     codigoInexistente,
+    errorTicket = null,
+    devoluciones = null,
+    onVerDevoluciones,
+    oferta = null,
+    onAgregarOferta,
+    onCerrarOferta,
+    onOfertaALaVista,
     avisosImpresora,
     qrPagados,
     qrSinVenta,
@@ -75,6 +85,17 @@
   }: {
     modalAbierto: boolean
     codigoInexistente: string | null
+    /** Error de lo último que se hizo con el ticket. */
+    errorTicket?: string | null
+    /** «Falta devolver $X de un cobro.» (ADR 0094). */
+    devoluciones?: string | null
+    onVerDevoluciones?: () => void
+    /** Oferta sugerida (RF-84): gana sobre los avisos del sistema. */
+    oferta?: { texto: string; motivo: string | null; faltaUna: boolean; bloqueada: boolean } | null
+    onAgregarOferta?: () => void
+    onCerrarOferta?: () => void
+    /** La oferta está dibujada (no detrás de otro aviso). */
+    onOfertaALaVista?: () => void
     avisosImpresora: Record<ObjetoImpresora, AvisoImp | null>
     qrPagados: PagoSinCobrar[]
     qrSinVenta: PagoSinVenta[]
@@ -166,6 +187,7 @@
   type Candidato = { tipo: TipoAviso; cobro?: CobroRecibido; cuenta?: EsperaCuenta; cuentaQR?: CobroIntegradoCC; cuotas?: AvisoCuotas }
   const candidatos = $derived.by(() => {
     const l: Candidato[] = []
+    if (errorTicket) l.push({ tipo: 'error' })
     if (codigoInexistente) l.push({ tipo: 'codigo' })
     for (const c of avisosTicket) l.push({ tipo: 'ticket', cobro: c })
     for (const e of avisosCuenta) l.push({ tipo: 'cuenta', cuenta: e })
@@ -173,6 +195,8 @@
     for (const a of avisosCuotas) l.push({ tipo: 'cuotas', cuotas: a })
     if (hayImpresora) l.push({ tipo: 'impresora' })
     if (hayQR) l.push({ tipo: 'qr' })
+    if (devoluciones) l.push({ tipo: 'devoluciones' })
+    if (oferta) l.push({ tipo: 'oferta' })
     if (topeActivo) l.push({ tipo: 'tope' })
     if (mensajeReimpresion) l.push({ tipo: 'reimpresion' })
     if (avisoCaja || sinPermiso) l.push({ tipo: 'informativo' })
@@ -180,11 +204,24 @@
     if (convieneRetiro) l.push({ tipo: 'retiro' })
     return l
   })
-  const actual = $derived(avisoPrioritario(candidatos)?.tipo ?? null)
-  const saludPrincipal = $derived(actual === null || actual === 'retiro' ? principal(avisosSalud) : null)
-  const ocultos = $derived(saludPrincipal ? candidatos.length : avisosOcultos(candidatos))
+  // «Ver N avisos más»: se muestran todos, apilados, en orden de prioridad.
+  let verTodos = $state(false)
+  const saludHay = $derived(principal(avisosSalud))
+  const reparto = $derived(repartoAvisos(candidatos, { haySalud: saludHay !== null, verTodos }))
+  const actual = $derived(reparto.principal)
+  const saludPrincipal = $derived(reparto.salud === 'banda' ? saludHay : null)
+  const ocultos = $derived(reparto.ocultos)
+  const visibles = $derived(reparto.visibles)
+  // La oferta cuenta como mostrada recién cuando se ve (RF-84), no si quedó detrás de otro aviso.
+  $effect(() => {
+    void oferta
+    if (reparto.ofertaALaVista) untrack(() => onOfertaALaVista?.())
+  })
   const NOMBRE_AVISO: Record<string, string> = {
+    error: 'error del ticket',
     codigo: 'código inexistente',
+    devoluciones: 'falta devolver',
+    oferta: 'oferta',
     ticket: 'transferencia',
     cuenta: 'transferencia de una cuenta',
     cuentaQR: 'pago QR de una cuenta',
@@ -197,21 +234,19 @@
     nota: 'nota del turno',
     retiro: 'conviene un retiro',
   }
-  // «Ver N avisos más»: se muestran todos, apilados, en orden de prioridad.
-  let verTodos = $state(false)
   $effect(() => {
     if (ocultos === 0) verTodos = false
   })
-  const visibles = $derived(verTodos ? ordenarAvisos(candidatos) : ordenarAvisos(candidatos).slice(0, saludPrincipal ? 0 : 1))
   const textoOcultos = $derived.by(() => {
-    const tipos = ordenarAvisos(candidatos).slice(saludPrincipal ? 0 : 1).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
+    const tipos = reparto.tiposOcultos.map((t) => NOMBRE_AVISO[t] ?? t)
+    if (reparto.salud === 'oculta') tipos.push('cómo está el sistema')
     return `${ocultos} ${ocultos === 1 ? 'aviso oculto' : 'avisos ocultos'}: ${tipos.join(', ')}`
   })
   const flotante = $derived(modalAbierto && hayQR && actual === 'qr')
 </script>
 
-{#snippet cerrar(onclick: () => void)}
-  <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {onclick} />
+{#snippet cerrar(onclick: () => void, atajo?: string)}
+  <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {atajo} {onclick} />
 {/snippet}
 
 {#snippet aviso({ tipo, cobro, cuenta, cuentaQR, cuotas }: Candidato)}
@@ -253,10 +288,18 @@
         {@render cerrar(() => onCerrarCuotas?.(cuotas.intentoId))}
       {/snippet}
     </Aviso_>
+  {:else if tipo === 'error' && errorTicket}
+    <Aviso_ tipo="error" rol="alert" testid="aviso-ticket-error" titulo={errorTicket} />
+  {:else if tipo === 'devoluciones' && devoluciones}
+    <Aviso_ tipo="atencion" rol="alert" testid="aviso-devoluciones-pendientes" titulo={devoluciones}>
+      {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={() => onVerDevoluciones?.()}>Ver</Boton>{/snippet}
+    </Aviso_>
+  {:else if tipo === 'oferta' && oferta}
+    <TarjetaCruzada texto={oferta.texto} motivo={oferta.motivo} faltaUna={oferta.faltaUna} bloqueada={oferta.bloqueada} onAgregar={() => onAgregarOferta?.()} onCerrar={() => onCerrarOferta?.()} />
   {:else if tipo === 'codigo'}
     <Aviso_ tipo="error" rol="alert" testid="aviso-codigo-inexistente" titulo="No encontramos el código {codigoInexistente}.">
       {#snippet acciones()}
-        <Boton tamano="chico" sinFoco onclick={onCrearProducto}>Crear producto</Boton>
+        <Boton tamano="chico" sinFoco atajo="Enter" onclick={onCrearProducto}>Crear producto</Boton>
         {@render cerrar(onDescartarCodigo)}
       {/snippet}
     </Aviso_>
@@ -273,7 +316,7 @@
     {/each}
     {#if qrNoCobrado}
       <Aviso_ tipo="error" rol="alert" testid="aviso-qr-no-cobrado" titulo={qrNoCobrado}>
-        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={onCerrarNoCobrado}>Cerrar</Boton>{/snippet}
+        {#snippet acciones()}{@render cerrar(onCerrarNoCobrado)}{/snippet}
       </Aviso_>
     {/if}
   {:else if tipo === 'tope' && resumenTope}
@@ -293,7 +336,7 @@
     </Aviso_>
   {:else if tipo === 'informativo' && avisoCaja}
     <Aviso_ tipo="atencion" rol="alert" testid="aviso-caja" titulo={avisoCaja}>
-      {#snippet acciones()}<Boton tamano="chico" sinFoco atajo="Esc" onclick={onCerrarAvisoCaja}>Cerrar</Boton>{/snippet}
+      {#snippet acciones()}{@render cerrar(onCerrarAvisoCaja, 'Esc')}{/snippet}
     </Aviso_>
   {:else if tipo === 'nota' && nota}
     <AvisoNota
@@ -314,8 +357,8 @@
   {/if}
 {/snippet}
 
-{#snippet lista()}
-  {#each visibles as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? c.cuentaQR?.id ?? c.cuotas?.intentoId ?? 0}`)}
+{#snippet lista(cuales: Candidato[])}
+  {#each cuales as c (`${c.tipo}-${c.cobro?.id ?? c.cuenta?.esperaId ?? c.cuentaQR?.id ?? c.cuotas?.intentoId ?? 0}`)}
     {@render aviso(c)}
   {/each}
 {/snippet}
@@ -328,35 +371,42 @@
   {/if}
 {/snippet}
 
-{#if saludPrincipal}
-  <!-- Salud del sistema (T-PC4-04): con varios, el más grave y «Ver los N». Solo aparece sin otro aviso; el del retiro queda detrás. -->
-  {@const grave = saludPrincipal.nivel === 'grave'}
+{#snippet lineaSalud(a: NonNullable<typeof saludHay>)}
+  {@const grave = a.nivel === 'grave'}
   {@const verLos = textoVerLos(avisosSalud.length)}
+  <div
+    class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {grave ? 'border-error-borde bg-error-fondo' : 'border-atencion-borde bg-atencion-fondo'}"
+    role="alert"
+    data-testid="linea-aviso"
+    data-nivel={a.nivel}
+    data-codigo={a.codigo}
+  >
+    <Icono nombre="atencion" tamano={18} class={grave ? 'text-error' : 'text-atencion'} />
+    <b class="min-w-0 flex-1" data-testid="linea-aviso-texto">{a.texto}</b>
+    {#if verLos}<Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => onVerAvisosSalud?.()}>{verLos}</Boton>{/if}
+    <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" data-testid="linea-aviso-cerrar" onclick={() => onCerrarSalud?.()} />
+  </div>
+{/snippet}
+
+{#if saludPrincipal}
+  <!-- Salud del sistema (T-PC4-04): con varios, el más grave y «Ver los N». Va en la banda solo sin otro aviso; el del retiro
+       queda detrás. -->
   <div class="mx-3 mb-2.5 flex shrink-0 gap-2" data-testid="aviso-salud">
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      <div
-        class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {grave ? 'border-error-borde bg-error-fondo' : 'border-atencion-borde bg-atencion-fondo'}"
-        role="alert"
-        data-testid="linea-aviso"
-        data-nivel={saludPrincipal.nivel}
-        data-codigo={saludPrincipal.codigo}
-      >
-        <Icono nombre="atencion" tamano={18} class={grave ? 'text-error' : 'text-atencion'} />
-        <b class="min-w-0 flex-1" data-testid="linea-aviso-texto">{saludPrincipal.texto}</b>
-        {#if verLos}<Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => onVerAvisosSalud?.()}>{verLos}</Boton>{/if}
-        <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" data-testid="linea-aviso-cerrar" onclick={() => onCerrarSalud?.()} />
-      </div>
-      {@render lista()}
+      {@render lineaSalud(saludPrincipal)}
+      {@render lista(visibles)}
     </div>
     {@render botonOcultos()}
   </div>
-{:else if actual !== null}
+{:else if visibles.length > 0}
   <div
     class="flex gap-2 {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4 pt-2' : 'mx-3 mb-2.5 max-h-44 shrink-0 overflow-y-auto'}"
     data-testid="banda-avisos"
   >
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      {@render lista()}
+      {@render lista(visibles)}
+      <!-- El aviso del sistema que quedó detrás de otro: se ve con «Ver N avisos más». -->
+      {#if saludHay && reparto.saludALaVista}{@render lineaSalud(saludHay)}{/if}
     </div>
     {@render botonOcultos()}
   </div>

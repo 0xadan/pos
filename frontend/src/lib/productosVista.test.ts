@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CHIPS_LISTA,
   codigoDeFila,
+  conElRecienCreado,
   filtroDeChip,
   filtroDeTexto,
   fechaCortaHistorial,
@@ -129,5 +130,27 @@ describe('grupos de precio en Productos', () => {
     expect(textoPestana('Productos', 4012)).toBe('Productos · 4.012')
     expect(textoPestana('Grupos de precio', 7)).toBe('Grupos de precio · 7')
     expect(textoPestana('Grupos de precio', null)).toBe('Grupos de precio')
+  })
+})
+
+// U-055: el producto recién dado de alta va en la lista aunque caiga más allá de la primera página (viene por orden de carga).
+describe('conElRecienCreado (U-055)', () => {
+  const p = (id: number) => ({ id }) as Producto
+  it('si no está en la página, va primero', () => {
+    expect(conElRecienCreado([p(1), p(2)], p(900)).map((x) => x.id)).toEqual([900, 1, 2])
+  })
+  it('si ya está, la lista no cambia; sin nuevo, tampoco', () => {
+    const lista = [p(1), p(2)]
+    expect(conElRecienCreado(lista, p(2))).toBe(lista)
+    expect(conElRecienCreado(lista, null)).toBe(lista)
+  })
+  // Revisor de caja: con un filtro puesto mostraba arriba uno que no lo cumple; dado de baja seguía entre los activos.
+  it('con un filtro o una búsqueda puestos no se agrega', () => {
+    const lista = [p(1), p(2)]
+    expect(conElRecienCreado(lista, p(900), true)).toBe(lista)
+  })
+  it('dado de baja no se agrega', () => {
+    const lista = [p(1)]
+    expect(conElRecienCreado(lista, { id: 900, activo: false } as Producto)).toBe(lista)
   })
 })

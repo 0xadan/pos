@@ -1,6 +1,6 @@
 // T-DIS-05 tanda 2: textos de la línea del ticket como el diseño (RF-60).
 import { describe, expect, it } from 'vitest'
-import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, ordenarTicket, puedeSumar } from './lineaTicket'
+import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, nombreDeLinea, ordenarTicket, puedeSumar } from './lineaTicket'
 import { mapearVenta, type ItemTicket } from './ticket'
 import fixtureTicketOferta from './fixtures/ticketOferta.json'
 
@@ -117,5 +117,38 @@ describe('controlesLinea de un ajuste de oferta (CP-59)', () => {
     expect(controlesLinea(ajusteOferta(2, 1))).toBe('ninguno')
     expect(controlesLinea(ajusteCajero(2, 1))).toBe('quitar')
     expect(controlesLinea(it_(1, { ofertaId: 9 }))).toBe('pasos') // la línea con oferta sigue con «− cantidad +»
+  })
+})
+
+// Auditoría 2026-12-26, U-041 y U-036: el descuento del cajero decía «1 Descuento AJUSTE», igual para un producto que
+// para todo el ticket. Ahora dice a qué se le hizo, sin el «1» ni la palabra del sistema.
+describe('nombreDeLinea de un descuento o recargo del cajero', () => {
+  const leche = it_(1, { descripcion: 'Leche La Serenísima 1 L' })
+  it('a un producto dice a cuál', () => {
+    const d = it_(2, { tipo: 'AJUSTE', productoId: null, descripcion: 'Descuento', itemAjustadoId: 1, importeCentavos: -50000 })
+    expect(nombreDeLinea(d, [leche, d])).toBe('Descuento en Leche La Serenísima 1 L')
+    const r = it_(3, { tipo: 'AJUSTE', productoId: null, descripcion: 'Recargo', itemAjustadoId: 1, importeCentavos: 50000 })
+    expect(nombreDeLinea(r, [leche, r])).toBe('Recargo en Leche La Serenísima 1 L')
+  })
+  it('a todo el ticket dice «al ticket»', () => {
+    const d = it_(2, { tipo: 'AJUSTE', productoId: null, descripcion: 'Descuento', itemAjustadoId: null })
+    expect(nombreDeLinea(d, [leche, d])).toBe('Descuento al ticket')
+    const r = it_(3, { tipo: 'AJUSTE', productoId: null, descripcion: 'Recargo' })
+    expect(nombreDeLinea(r, [leche, r])).toBe('Recargo al ticket')
+  })
+  it('si el producto ya no está en la lista, queda la palabra sola', () => {
+    const d = it_(2, { tipo: 'AJUSTE', productoId: null, descripcion: 'Descuento', itemAjustadoId: 99 })
+    expect(nombreDeLinea(d, [leche, d])).toBe('Descuento')
+  })
+  it('lo demás queda como viene: productos, ofertas y el recargo de cuotas', () => {
+    expect(nombreDeLinea(leche, [leche])).toBe('Leche La Serenísima 1 L')
+    const cuotas = it_(4, { tipo: 'AJUSTE', productoId: null, descripcion: 'Recargo tarjeta 3 cuotas' })
+    expect(nombreDeLinea(cuotas, [leche, cuotas])).toBe('Recargo tarjeta 3 cuotas')
+    const oferta = ajusteOferta(5, 1)
+    expect(nombreDeLinea(oferta, [leche, oferta])).toBe(oferta.descripcion)
+  })
+  it('un ajuste no lleva cantidad', () => {
+    expect(cantidadVisible(it_(2, { tipo: 'AJUSTE', productoId: null, cantidadMilesimas: 1000 }))).toBe('')
+    expect(cantidadVisible(it_(1, { cantidadMilesimas: 3000 }))).toBe('3')
   })
 })

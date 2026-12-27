@@ -41,17 +41,18 @@ export const NOMBRES: Record<string, string> = {
 export const NOMBRES_FUENTES_CODIGOS = [
   { clave: 'openfoodfacts', nombre: 'Open Food Facts' },
   { clave: 'preciosclaros', nombre: 'Precios Claros' },
+  { clave: 'supermercados', nombre: 'Carrefour y Jumbo' },
 ] as const
 
 export type FuentesCodigos = Record<(typeof NOMBRES_FUENTES_CODIGOS)[number]['clave'], boolean>
 
 /** Atribución de los datos y las fotos del alta por código: va detrás del «?» de la tarjeta, no en el alta. */
-export const ATRIBUCION_FUENTES_CODIGOS = 'Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA) y Precios Claros.'
+export const ATRIBUCION_FUENTES_CODIGOS = 'Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA), Precios Claros, Carrefour y Jumbo.'
 
 /** Valor de `fuentes_codigos`; lo que falte (backend viejo) cuenta como prendido, igual que en el servidor. */
 export function fuentesCodigosDe(v: unknown): FuentesCodigos {
   const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
-  return { openfoodfacts: o.openfoodfacts !== false, preciosclaros: o.preciosclaros !== false }
+  return { openfoodfacts: o.openfoodfacts !== false, preciosclaros: o.preciosclaros !== false, supermercados: o.supermercados !== false }
 }
 
 /** Casilla de 24 px. */

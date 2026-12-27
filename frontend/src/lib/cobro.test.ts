@@ -863,6 +863,36 @@ describe('avisos del selector de medios (propuesta 0059)', () => {
   })
 })
 
+// RF-53, ADR 0132 (auditoría 2026-12-26, N-04): la pantalla exige lote y cupón solo con la llave prendida. Sin dato de
+// la llave vale apagada, como en el backend; antes valía prendida y, si no cargaban las llaves, pedía los dos.
+describe('validarCobro: lote y cupón de la tarjeta a mano según la llave (N-04)', () => {
+  const cuentas: CuentaCobro[] = [{
+    id: 2, cuit: '20123456786', tipo: 'MANUAL', nombre: 'Posnet', activo: true, admiteTransferencia: false, admiteQr: false, admiteTarjeta: true,
+  }]
+  const cobrar = (extra: { controlarLotes?: boolean; lote?: string; cupon?: string }) => {
+    const { controlarLotes, ...tarjeta } = extra
+    return validarCobro({
+      totalFinalCentavos: 1000, cliente: null, fiadoEnabled: true, cuentas,
+      ...(controlarLotes === undefined ? {} : { controlarLotes }),
+      tramos: [{ medio: 'TARJETA', montoCentavos: 1000, cuentaCobroId: 2, marcaTarjeta: 'Visa', cuotas: 1, recargoPb: 0, ...tarjeta }],
+    })
+  }
+
+  it('sin dato de la llave o apagada, no pide lote ni cupón', () => {
+    expect(cobrar({})).toMatchObject({ valido: true })
+    expect(cobrar({ controlarLotes: false })).toMatchObject({ valido: true })
+  })
+  it('prendida, pide los dos', () => {
+    expect(cobrar({ controlarLotes: true })).toMatchObject({ valido: false, errorMensaje: 'Ingresá el número de lote.' })
+    expect(cobrar({ controlarLotes: true, lote: '1' })).toMatchObject({ valido: false, errorMensaje: 'Ingresá el número de cupón.' })
+    expect(cobrar({ controlarLotes: true, lote: '1', cupon: '2' })).toMatchObject({ valido: true })
+  })
+  it('apagada, si se carga uno se pide el otro: van los dos o ninguno', () => {
+    expect(cobrar({ lote: '1' })).toMatchObject({ valido: false, errorMensaje: 'Ingresá el número de cupón.' })
+    expect(cobrar({ cupon: '2' })).toMatchObject({ valido: false, errorMensaje: 'Ingresá el número de lote.' })
+  })
+})
+
 // RF-77 RN-14 (T-NUE-108, I59): el Point de este ticket pasado a manual se termina a mano con su cuenta, aunque sea «solo Point».
 describe('habilitarPointAMano', () => {
   const soloPoint = (id: number): CuentaCobro => ({

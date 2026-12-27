@@ -763,3 +763,57 @@ func TestVentasResumen_PeriodoLargoNoCortaLosTotales(t *testing.T) {
 		}
 	}
 }
+
+// RF-65, RF-82 (auditoría 2026-12-26, B-010): una compra anulada «no suma». El asistente la contaba en el resumen y la
+// usaba como el costo más barato al comparar proveedores.
+func TestHerramientas_ComprasAnuladasNoCuentan(t *testing.T) {
+	e := nuevoEntorno()
+	// Cargada por error por $320.000 a $1 la unidad, y anulada.
+	e.cmp.lista = append([]catdominio.Compra{{ID: 3, ProveedorID: 9, Fecha: "2026-12-12", TotalCentavos: 32000000, Anulada: true}}, e.cmp.lista...)
+	e.cmp.porID[3] = catdominio.Compra{ID: 3, ProveedorID: 9, Fecha: "2026-12-12", Anulada: true, Items: []catdominio.ItemCompra{{ProductoID: 10, CostoUnitario: 100}}}
+	e.cmp.provs = append(e.cmp.provs, catdominio.Proveedor{ID: 9, DatosProveedor: catdominio.DatosProveedor{Nombre: "Cargada Mal"}})
+
+	_, js := ejecutar(t, e, dominio.HerrComprasResumen, map[string]any{"desde": "2026-12-01", "hasta": "2026-12-15"})
+	var res struct {
+		Total    int64 `json:"total_centavos"`
+		Cantidad int
+		PorProv  []struct{ Proveedor string } `json:"por_proveedor"`
+		Compras  []struct{ ID int64 }
+	}
+	if err := json.Unmarshal([]byte(js), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 80000 || res.Cantidad != 2 || len(res.PorProv) != 2 || len(res.Compras) != 2 || strings.Contains(js, "Cargada Mal") {
+		t.Errorf("resumen = %s; la anulada no tiene que contar ni figurar", js)
+	}
+
+	_, js = ejecutar(t, e, dominio.HerrCompararCostos, map[string]any{"producto_id": int64(10)})
+	var cmp struct {
+		Proveedores []struct {
+			Proveedor string
+			Costo     int64 `json:"costo_unitario_centavos"`
+		}
+	}
+	if err := json.Unmarshal([]byte(js), &cmp); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmp.Proveedores) != 2 || cmp.Proveedores[0].Costo != 8000 || strings.Contains(js, "Cargada Mal") {
+		t.Errorf("comparar = %s; la anulada no puede ser el costo más barato", js)
+	}
+}
+
+// B-010: las anuladas se sacan antes de recortar. Con 50 anuladas más nuevas, la compra buena de antes se sigue viendo.
+func TestHerramientas_CompararCostosFiltraAntesDeRecortar(t *testing.T) {
+	e := nuevoEntorno()
+	anuladas := make([]catdominio.Compra, 0, 50)
+	for i := range 50 {
+		id := int64(100 + i)
+		anuladas = append(anuladas, catdominio.Compra{ID: id, ProveedorID: 9, Fecha: "2026-12-14", TotalCentavos: 100, Anulada: true})
+		e.cmp.porID[id] = catdominio.Compra{ID: id, ProveedorID: 9, Anulada: true, Items: []catdominio.ItemCompra{{ProductoID: 10, CostoUnitario: 100}}}
+	}
+	e.cmp.lista = append(anuladas, e.cmp.lista...)
+	res, js := ejecutar(t, e, dominio.HerrCompararCostos, map[string]any{"producto_id": int64(10)})
+	if !strings.Contains(js, "Mayorista Norte") || !strings.Contains(js, "Distribuidora Sur") || res.Recortado {
+		t.Errorf("comparar = %s (recortado %v); quiero los dos proveedores con compras buenas", js, res.Recortado)
+	}
+}

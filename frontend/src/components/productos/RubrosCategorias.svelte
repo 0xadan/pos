@@ -9,11 +9,13 @@
   import { hrefGestion } from '../../lib/gestion'
   import type { Categoria, ClienteProductos, Rubro } from '../../lib/productosApi'
   import { crearClienteRubrosAjustes, type ResumenRubro } from '../../lib/rubrosAjustesApi'
+  import { detalleRubro, sePuedeBorrarRubro } from '../../lib/rubrosVista'
   import { controlaStockAEnviar, textoStockCategoria } from '../../lib/stockFicha'
   import { operador } from '../../stores/operador.svelte'
   import { irA } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { stockGlobal } from '../../stores/stockGlobal.svelte'
+  import PistaStock from './PistaStock.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
@@ -228,26 +230,11 @@
   }
 
   const cantidadCategorias = (id: number): number => categorias.filter((c) => c.rubroId === id).length
-  function detalle(r: Rubro): string {
-    const n = cantidadCategorias(r.id)
-    const cats = n === 1 ? '1 categoría' : `${n} categorías`
-    const res = resumenes[r.id]
-    if (res === undefined) return cats
-    // P-Categorias: debajo del rubro se dice por qué no se puede borrar, o que se puede (ADR 0086).
-    if (res.noBorrable === 'cuit') return 'Lo usa un CUIT'
-    if (res.noBorrable === 'cuenta') return 'Lo usa una cuenta de cobro'
-    if (res.noBorrable === null && res.productos === 0) return 'Se puede borrar'
-    return `${cats} · con productos`
-  }
+  const detalle = (r: Rubro): string => detalleRubro(cantidadCategorias(r.id), resumenes[r.id])
 
-  const MOTIVO_NO_BORRAR = { con_productos: 'Tiene productos.', cuit: 'Lo usa un CUIT para facturar.', cuenta: 'Lo usa una cuenta de cobro.' } as const
-
-  /** El «Borrar» punteado no borra: al tocarlo dice por qué. */
   function pedirBorrar(r: Rubro): void {
-    const motivo = resumenes[r.id]?.noBorrable
     ok = null
-    if (motivo) error = `No se puede borrar «${r.nombre}». ${MOTIVO_NO_BORRAR[motivo]}`
-    else borrando = r
+    borrando = r
   }
 </script>
 
@@ -293,13 +280,10 @@
                 {/if}
               </td>
               <td class="pr-3 text-right">
-                {#if !soloLectura}
+                {#if !soloLectura && sePuedeBorrarRubro(res)}
                   <Boton
                     tamano="renglon"
-                    class={res?.noBorrable ? 'border-dashed! bg-fondo! text-tinta-suave!' : ''}
                     data-testid="rubro-borrar-{r.id}"
-                    aria-disabled={res?.noBorrable ? 'true' : undefined}
-                    title={res?.noBorrable ? MOTIVO_NO_BORRAR[res.noBorrable] : undefined}
                     disabled={trabajando}
                     onclick={() => pedirBorrar(r)}>Borrar</Boton>
                 {/if}
@@ -328,7 +312,7 @@
   {:else}
     <Panel titulo="Categorías de {rubro.nombre} · {delRubro.length}" class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="rubro-panel">
       {#snippet acciones()}
-        {#if !soloLectura}<Boton variante="fantasma" tamano="chico" data-testid="rubro-cambiar-nombre" onclick={abrirCambiar}>Cambiar nombre</Boton>{/if}
+        {#if !soloLectura}<Boton variante="fantasma" tamano="chico" data-testid="rubro-cambiar-nombre" onclick={abrirCambiar}>Cambiar nombre del rubro</Boton>{/if}
       {/snippet}
       {#if error && nombrando === null && !abrirNuevo}<Aviso tipo="error" texto={error} rol="alert" onCerrar={() => (error = null)} />{/if}
       {#if ok}<Aviso tipo="listo" texto={ok} onCerrar={() => (ok = null)} />{/if}
@@ -366,6 +350,7 @@
         </table>
       </div>
       {#if !soloLectura}
+        <PistaStock nivel={verStock ? 'categoria' : 'apagado'} />
         <h3 class="m-0 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">{enEdicion === null ? 'Categoría nueva' : `Editar «${enEdicion.nombre}»`}</h3>
         <form bind:this={formulario} class="flex flex-wrap items-end gap-2" data-testid="categoria-form" onsubmit={(ev) => void guardarCategoria(ev)}>
           <Campo rotulo="Nombre" bind:value={catNombre} maxlength={60} class="min-w-40 flex-1" data-testid="categoria-nombre" />

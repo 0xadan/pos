@@ -276,8 +276,9 @@ test('modales: el foco vuelve a Código tras cobrar en efectivo y tras Esc en B�
   const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await tecla(page, ' ')
   await expect(cobro).toBeVisible()
-  await tecla(page, '1')
+  // Con lo recibido vacío, J («Agregar») no anota nada y Enter cobra justo (propuestas 0141 y 0142).
   await tecla(page, 'j')
+  await expect(cobro.getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
   await tecla(page, 'Enter')
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)

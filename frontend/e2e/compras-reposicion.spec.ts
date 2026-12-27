@@ -318,6 +318,7 @@ test('CP-70: sin teléfono avisa que no hay WhatsApp, «Copiar el texto» sirve 
   await expect(page.getByRole('heading', { name: `${d.proveedor} · borrador`, level: 2 })).toBeVisible()
 
   await expect(page.getByTestId('enviar-sin-telefono')).toBeVisible()
+  await expect(page.getByTestId('enviar-ir-ficha')).toHaveAttribute('href', /#\/compras\/proveedores\/\d+$/)
   await expect(page.getByRole('button', { name: 'Enviar por WhatsApp' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Copiar el texto' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 2 packs ${d.yerba}`)

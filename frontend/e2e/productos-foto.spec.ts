@@ -61,8 +61,8 @@ test('crear el producto de la spec', async ({ page }) => {
   expect(productoId).toBeGreaterThan(0)
 })
 
-// Guardado parcial (lámina P-Guardado-parcial): se dice una sola vez qué quedó y qué no; no además «Producto guardado.».
-test('productos-foto: si la foto del alta no se guarda, avisa el guardado parcial y no «Producto guardado.»', async ({ page }) => {
+// Guardado parcial (lámina P-Guardado-parcial): se dice una sola vez qué quedó y qué no; no además «✓ Guardado».
+test('productos-foto: si la foto del alta no se guarda, avisa el guardado parcial y no «✓ Guardado»', async ({ page }) => {
   await abrirEmparejada(page)
   await page.route('**/api/productos/*/foto', (r) =>
     r.request().method() === 'POST' ? r.fulfill({ status: 500, json: err('interno', 'No se pudo guardar la foto.') }) : r.fallback(),
@@ -76,7 +76,7 @@ test('productos-foto: si la foto del alta no se guarda, avisa el guardado parcia
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
   await expect(page.getByText('pero no la foto')).toBeVisible()
   await expect(page.getByText('Probá subir la foto de nuevo.')).toBeVisible()
-  await expect(page.getByText('Producto guardado.')).toHaveCount(0)
+  await expect(page.getByTestId('producto-guardado')).toHaveCount(0)
 })
 
 // RF-56: sin foto solo se ven «Subir foto» y «Sacar con la webcam»; subir un PNG la muestra.
@@ -249,6 +249,34 @@ test('productos-foto: 503, 429 y 403 simulados', async ({ page }) => {
   await page.getByTestId('foto-quitar-fondo').click()
   await expect(aviso(page)).toHaveText(/Esto lo puede hacer solo el Dueño\./)
   await expect(aviso(page)).toHaveAttribute('data-tono', 'error')
+})
+
+// U-103: a 1366 «Buscar fotos» queda solo con el ícono y el encabezado no baja de renglón.
+test('productos-foto: a 1366 «Buscar fotos» es un ícono en el renglón de «Producto nuevo»', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.goto('/#/productos')
+  const fotos = page.getByTestId('ir-fotos')
+  await expect(fotos).toHaveAttribute('title', 'Buscar fotos')
+  await expect(fotos).toHaveAccessibleName('Buscar fotos')
+  const cajaFotos = (await fotos.boundingBox())!
+  const cajaNuevo = (await page.getByRole('link', { name: 'Producto nuevo' }).boundingBox())!
+  const cajaTitulo = (await page.getByTestId('cabecera-gestion').getByRole('heading', { name: 'Productos' }).boundingBox())!
+  expect(cajaFotos.width).toBeLessThan(60)
+  expect(Math.abs(cajaFotos.y - cajaNuevo.y)).toBeLessThan(4)
+  expect(cajaNuevo.y).toBeLessThan(cajaTitulo.y + cajaTitulo.height + 8)
+})
+
+// U-055: el producto recién dado de alta queda marcado en la lista.
+test('productos: el recién dado de alta queda marcado en la lista', async ({ page }) => {
+  const nombre = `Alta marcada ${Date.now()}`
+  await abrirEmparejada(page)
+  await page.goto('/#/productos/nuevo')
+  const alta = page.getByTestId('ficha-panel')
+  await page.locator('#prod-nombre').fill(nombre)
+  await page.locator('#prod-categoria').selectOption({ index: 1 })
+  await page.locator('#prod-precio').fill('1234')
+  await alta.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByTestId('producto-fila').filter({ hasText: nombre })).toHaveAttribute('aria-current', 'true')
 })
 
 // RN-21 (T-PC4-02): el Cajero puede subir y quitar la foto, pero no ve «Quitar fondo» ni la línea de Google.

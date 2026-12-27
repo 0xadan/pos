@@ -40,8 +40,8 @@ type Mapa struct {
 }
 
 // teclaValida es la gramática de atajos.json: A–Z, F1–F11, Alt+A–Alt+Z,
-// Alt+1–Alt+9, Espacio, Supr, ↑ y ↓.
-var teclaValida = regexp.MustCompile(`^(?:[A-Z]|F(?:[1-9]|1[01])|Alt\+[A-Z1-9]|Espacio|Supr|↑|↓)$`)
+// Alt+1–Alt+9, Espacio, Supr, ↑, ↓, + y -.
+var teclaValida = regexp.MustCompile(`^(?:[A-Z]|F(?:[1-9]|1[01])|Alt\+[A-Z1-9]|Espacio|Supr|↑|↓|\+|-)$`)
 
 // letraSola: una letra sin modificador escribe en la Búsqueda.
 var letraSola = regexp.MustCompile(`^[A-Z]$`)
@@ -57,7 +57,7 @@ func PorDefecto() Mapa {
 
 // delTexto son teclas del campo de texto o del modal: no sirven en los modos
 // global y búsqueda (RN-15, CP-46).
-var delTexto = []string{"Espacio", "Supr", "↑", "↓"}
+var delTexto = []string{"Espacio", "Supr", "↑", "↓", "+", "-"}
 
 // nombre es la acción como se lee en la ayuda, con su id de atajos.json.
 func nombre(a Accion) string { return fmt.Sprintf("«%s» [%s]", a.Descripcion, a.ID) }
@@ -107,9 +107,18 @@ func Cargar(ruta string) (Mapa, error) {
 	if err != nil {
 		return Mapa{}, fmt.Errorf("atajos: %w", err)
 	}
-	teclas, faltan, err := completar(b)
+	m, err := MapaDe(b)
 	if err != nil {
 		return Mapa{}, fmt.Errorf("atajos %s: %w", ruta, err)
+	}
+	return m, nil
+}
+
+// MapaDe arma el mapa del contenido de atajos.json.
+func MapaDe(b []byte) (Mapa, error) {
+	teclas, faltan, err := completar(b)
+	if err != nil {
+		return Mapa{}, err
 	}
 	m := armar(teclas)
 	m.completadas = faltan

@@ -3,14 +3,17 @@
   // notas), así que «Todo lo que queda» se manda sin importe y lo resuelve el backend.
   // «Hacer una nota de crédito» de una venta sin devolver plata (lienzo F-Nota-de-credito-de-una-venta; RF-33, RN-21,
   // ADR 0044). Se elige la factura, cuánto (todo lo que queda o una parte), el motivo y el PIN del Dueño. La clave de
-  // la solicitud vive mientras los datos no cambien: repetir el envío no hace dos notas. Modo MODAL 'ignorar'.
+  // la solicitud vive mientras los datos no cambien: repetir el envío no hace dos notas. Además el pedido se guarda
+  // fuera de la memoria (lib/ncPendiente.ts): si la respuesta se pierde y la ventana se reabre o la página se recarga,
+  // pedir lo mismo lleva la misma clave (auditoría 2026-12-26, B-002). Modo MODAL 'ignorar'.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import type { FacturaNC } from '../../lib/comprobantesApi'
-  import { formatearPantalla, parsearCentavos } from '../../lib/dinero'
+  import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import { avisoNcPago } from '../../lib/facturaDeNuevo'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
+  import { borrarNcPendiente, claveDelEnvio, guardarNcPendiente, leerNcPendiente, pendienteTras, repiteElPendiente, restaurarNcPendiente, type NcPendiente } from '../../lib/ncPendiente'
   import { crearGuardaRafaga } from '../../lib/rafaga'
   import { numeroComprobante, numeroVentaCorto } from '../../lib/ventasLista'
   import { pinDesdeTexto, pinDirecto } from '../../lib/ventanaPin'
@@ -65,6 +68,8 @@
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let clave = crypto.randomUUID()
+  /** El pedido de la factura elegida que quedó sin respuesta, si hay. */
+  let pendiente = $state<NcPendiente | null>(null)
   let campoMotivo: HTMLInputElement | undefined = $state()
   let campoImporte: HTMLInputElement | undefined = $state()
   let campoPin: HTMLInputElement | undefined = $state()
@@ -105,6 +110,17 @@
     error = null
   }
 
+  /** Si quedó un pedido de esa factura sin respuesta, se muestra como se pidió: confirmarlo de nuevo no hace otra nota. */
+  function retomar(): void {
+    const f = facturas.find((x) => x.id === elegida) ?? facturas[0]
+    pendiente = f ? leerNcPendiente(f.id, new Date()) : null
+    if (!f || pendiente === null) return
+    const todo = pendiente.montoCentavos === null || pendiente.montoCentavos === (cuenta ? f.montoCentavos : f.saldoCentavos)
+    cuanto = todo ? 'TODO' : 'PARTE'
+    parte = todo || pendiente.montoCentavos === null ? '' : centavosAEntrada(pendiente.montoCentavos)
+    motivo = pendiente.motivo
+  }
+
   function fallar(mensaje: string, campo?: HTMLInputElement): void {
     audio.error()
     error = mensaje
@@ -114,22 +130,39 @@
   export async function confirmar(): Promise<void> {
     if (enviando || !factura) return
     if (!todoSinImporte && centavos <= 0) return fallar('Ingresá un importe mayor a $0.', campoImporte)
-    if (!todoSinImporte && centavos > queda) return fallar(`No puede superar lo que queda de la factura: ${formatearPantalla(queda)}.`, campoImporte)
     const motivoLimpio = motivo.trim()
+    const facturaId = factura.id
+    const datos = { montoCentavos: todoSinImporte ? null : centavos, motivo: motivoLimpio }
+    const guardada = leerNcPendiente(facturaId, new Date())
+    // Repetir lo que quedó sin respuesta no se frena por «lo que queda»: si esa nota salió, ya lo bajó, y el backend
+    // devuelve la primera en vez de hacer otra.
+    if (!todoSinImporte && centavos > queda && !repiteElPendiente(guardada, datos)) {
+      return fallar(`No puede superar lo que queda de la factura: ${formatearPantalla(queda)}.`, campoImporte)
+    }
     if (motivoLimpio === '') return fallar('Escribí el motivo.', campoMotivo)
     if (!sinPin && pin.length < 4) return fallar('Ingresá el PIN del Dueño.', campoPin)
     enviando = true
     error = null
+    // Lo mismo que quedó sin respuesta va con su misma clave; antes de enviar se guarda, sin el PIN.
+    const claveEnvio = claveDelEnvio(guardada, datos, clave)
+    guardarNcPendiente(facturaId, { ...datos, clave: claveEnvio }, new Date())
+    const enviada = leerNcPendiente(facturaId, new Date()) ?? { ...datos, clave: claveEnvio, creadoEn: new Date().toISOString() }
     try {
-      const ruta = cuenta ? `/api/fiscal/comprobantes/${factura.id}/nota-credito` : `/api/ventas/${ventaId}/comprobantes/${factura.id}/nota-credito`
+      const ruta = cuenta ? `/api/fiscal/comprobantes/${facturaId}/nota-credito` : `/api/ventas/${ventaId}/comprobantes/${facturaId}/nota-credito`
       const r = await api.pedir<{ monto_centavos?: number }>('POST', ruta, {
         ...(todoSinImporte ? {} : { monto_centavos: centavos }),
         motivo: motivoLimpio,
         pin,
-        clave_solicitud: clave,
+        clave_solicitud: claveEnvio,
       })
+      borrarNcPendiente(facturaId)
       onListo(todoSinImporte ? (r?.monto_centavos ?? centavos) : centavos)
     } catch (e) {
+      // Un PIN mal puesto o un rechazo de otros datos no dicen nada del pedido anterior sin respuesta: ese sigue guardado.
+      const quedaGuardada = pendienteTras(guardada, enviada, e)
+      if (quedaGuardada === null) borrarNcPendiente(facturaId)
+      else if (quedaGuardada.clave !== claveEnvio) restaurarNcPendiente(facturaId, quedaGuardada)
+      pendiente = leerNcPendiente(facturaId, new Date())
       pin = ''
       if (e instanceof ErrorApi) {
         fallar(e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message, campoPin)
@@ -139,7 +172,10 @@
     }
   }
 
-  onMount(() => campoMotivo?.focus())
+  onMount(() => {
+    retomar()
+    campoMotivo?.focus()
+  })
 </script>
 
 <Ventana
@@ -165,6 +201,7 @@
     onElegir={(id) => {
       elegida = id
       cambio()
+      retomar()
     }}
     rotulo="¿De qué factura?"
     testid="nc-factura"
@@ -219,6 +256,14 @@
       <div class="flex justify-between border-b border-linea-renglon px-3 py-1.5"><dt>Ya devuelto con nota de crédito</dt><dd class="m-0 font-bold">{factura.ncConCaeCentavos > 0 ? `−${formatearPantalla(factura.ncConCaeCentavos)}` : formatearPantalla(0)}</dd></div>
       <div class="flex justify-between px-3 py-1.5 font-bold"><dt>Como mucho se puede hacer por</dt><dd class="m-0 font-extrabold">{formatearPantalla(queda)}</dd></div>
     </dl>
+  {/if}
+  {#if pendiente}
+    <Aviso
+      tipo="atencion"
+      titulo="No se supo si la nota de crédito anterior salió."
+      texto="Era {pendiente.montoCentavos === null ? 'por todo lo que queda' : `por ${formatearPantalla(pendiente.montoCentavos)}`} · «{pendiente.motivo}». Confirmala de nuevo así como está: si ya salió, no se repite."
+      testid="nc-pendiente"
+    />
   {/if}
   {#if aviso}<Aviso {...aviso} testid="nc-aviso-refacturar" />{/if}
   <Campo

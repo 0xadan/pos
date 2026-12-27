@@ -9,8 +9,11 @@
   import FilaBotones from '../base/FilaBotones.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import BloquePrecioProducto from './BloquePrecioProducto.svelte'
+  import type { CampoObligatorio } from '../../lib/formProducto'
 
   interface Props {
+    /** El campo obligatorio que faltó al guardar: el texto va debajo (U-094). */
+    falta?: { campo: CampoObligatorio; texto: string } | null
     campos: CamposProducto
     codigo: string
     categorias: Categoria[]
@@ -27,6 +30,7 @@
     bloque?: ReturnType<typeof BloquePrecioProducto>
   }
   let {
+    falta = null,
     campos = $bindable(),
     codigo = $bindable(),
     categorias,
@@ -58,7 +62,7 @@
     inputmode="numeric"
     placeholder="Escaneá o escribí y Enter"
   />
-  <Campo rotulo="Nombre" id="prod-nombre" class="col-span-2" bind:elemento={campoNombre} bind:value={campos.nombre} maxlength={100} />
+  <Campo rotulo="Nombre" id="prod-nombre" class="col-span-2" bind:elemento={campoNombre} bind:value={campos.nombre} maxlength={100} error={falta?.campo === 'nombre' ? falta.texto : null} />
 </div>
 {#if hayEstadoEAN}
   <div class="flex flex-wrap items-center gap-2 text-control">{@render estadoEAN()}</div>
@@ -69,6 +73,7 @@
   <ListaElegir
     rotulo="Categoría"
     id="prod-categoria"
+    error={falta?.campo === 'categoria' ? falta.texto : null}
     value={campos.categoriaId === null ? '' : String(campos.categoriaId)}
     onchange={(v) => (campos.categoriaId = v === '' ? null : Number(v))}
   >
@@ -105,5 +110,5 @@
       <Campo rotulo="PLU (100 a 399)" id="prod-plu" bind:value={campos.plu} inputmode="numeric" maxlength={3} />
     </div>
   {/if}
-  <BloquePrecioProducto bind:this={bloque} bind:campos nombre={campos.nombre} {categorias} {productosApi} {verCosto} existente={false} />
+  <BloquePrecioProducto errorPrecio={falta?.campo === 'precio' ? falta.texto : null} bind:this={bloque} bind:campos nombre={campos.nombre} {categorias} {productosApi} {verCosto} existente={false} />
 {/if}

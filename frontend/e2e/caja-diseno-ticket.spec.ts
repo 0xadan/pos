@@ -43,6 +43,7 @@ import {
   asegurarCocaCola,
   asegurarProducto,
   asegurarTurnoAbierto,
+  duenoSinVerificar,
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano, TITULO_COBRO, TXT_BOTON_COBROS,} from './ayudas'
@@ -264,7 +265,7 @@ test('acciones: barra Cliente / En espera / Más sin atajos (lienzo 64be: «Fact
   await expect(menu).toBeVisible()
   // «Descuento o recargo» es botón propio y «Pedir factura» vive en el pie del Total (C-Venta, C-Menus).
   await expect(page.getByTestId('boton-factura')).toBeVisible()
-  for (const nombre of ['Seña o envase', 'Ver ventas', 'Cancelar el ticket']) {
+  for (const nombre of ['Seña o envase', 'Ventas y devoluciones', 'Cancelar el ticket']) {
     await expect(menu.getByRole('menuitem', { name: new RegExp(`^${nombre}`) }), nombre).toBeVisible()
   }
   expect(await enCodigo(page)).toBe('campo-codigo')
@@ -325,6 +326,8 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     const rubro = rubros.find((r) => r.nombre === 'Almacén')!.id
     expect((await page.request.put(`/api/cuentas-cobro/${id}/facturacion`, con({ activo: false, rubro_id: rubro, pin: PIN_E2E }))).status()).toBe(200)
     expect((await page.request.post('/api/cobros-recibidos/actualizar', con({}))).status()).toBe(200)
+    // ADR 0133: el PIN de arriba dejó al Dueño verificado; sin esto «Facturar» no lo pediría.
+    await duenoSinVerificar(page)
     await page.reload()
 
     await expect(page.getByTestId('panel-cobros-recibidos')).toHaveCount(0)
@@ -410,6 +413,8 @@ for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }
     for (let i = 0; i < 30; i++) await agregarPesable(page, queso, 100 + i)
     await page.reload()
     await expect(page.getByTestId('ticket-item')).toHaveCount(30)
+    // La lista no entra: el encabezado dice cuántos renglones hay (U-110).
+    await expect(page.getByTestId('ticket-renglones')).toHaveText('· 30 renglones')
     const cobrar = page.getByTestId('boton-cobrar')
     await expect(cobrar).toBeVisible()
     const caja = await cobrar.boundingBox()
@@ -451,4 +456,16 @@ test('limpieza: da de baja el pesable de prueba (PLU 392)', async ({ page }) => 
   for (const p of prods.filter((x) => x.plu === QUESO.plu && x.activo)) {
     await page.request.post(`/api/productos/${p.id}/baja`, { headers: { Origin: ORIGEN } })
   }
+})
+
+// Auditoría 2026-12-26, U-090: sin un CUIT listo, «Pedir factura» está apagado y dice por qué.
+test('factura: sin CUIT listo el botón está apagado, con el motivo al lado', async ({ page }) => {
+  await page.route('**/api/caja/ticket/aptitud-cobro', async (route) => {
+    const real = await route.fetch()
+    await route.fulfill({ response: real, json: { ...((await real.json()) as object), cuits: [] } })
+  })
+  await prepararCaja(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('boton-factura')).toBeDisabled()
+  await expect(page.getByTestId('factura-motivo')).toHaveText('No hay un CUIT listo')
 })

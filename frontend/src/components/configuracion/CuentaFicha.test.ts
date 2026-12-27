@@ -86,3 +86,39 @@ describe('CuentaFicha: aviso de que la caja cobra a mano (I15)', () => {
     expect(h).not.toContain('data-testid="mp-prender"')
   })
 })
+
+// RF-81 RN-23.2 (auditoría 2026-12-26, U-081 y N-14): el backend exige el rubro también para facturar a mano, así que
+// se ve siempre, con la facturación automática prendida o apagada y esté o no elegido.
+describe('CuentaFicha: el rubro de la factura está siempre a la vista (U-081)', () => {
+  const html = (cambio: Partial<CuentaCobro>) =>
+    render(CuentaFicha, {
+      props: {
+        cuenta: { ...CUENTA, verCobros: true, ...cambio },
+        cuits: [],
+        llaves: APAGADAS,
+        admin: {},
+        mp: {},
+        cobrosApi: {},
+        facturacionApi: {},
+        comisionesApi: {},
+        rubros: vi.fn(),
+        pedirPin: vi.fn(),
+        recargar: vi.fn(),
+        guardarLlaves: vi.fn(),
+        abrirComisiones: vi.fn(),
+        onPrueba: vi.fn(),
+        onResultado: vi.fn(),
+      } as never,
+    }).body
+
+  it.each<[string, Partial<CuentaCobro>]>([
+    ['apagada y sin rubro', { facturarAutomatico: false, rubroId: null }],
+    ['apagada y con rubro', { facturarAutomatico: false, rubroId: 7 }],
+    ['prendida y con rubro', { facturarAutomatico: true, rubroId: 7 }],
+  ])('%s', (_n, cambio) => {
+    const h = html(cambio)
+    expect(h).toContain('Rubro de la factura')
+    expect(h).toContain('Elegí…')
+    expect(h).not.toContain('data-testid="cuenta-cambiar-rubro"')
+  })
+})

@@ -437,10 +437,10 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('stock_articulo')).not.toContainText('PC-6')
   await expect(fila('stock_articulo')).not.toHaveAttribute('aria-disabled', 'true')
   await expect(fila('panel_pestana_1')).toContainText('Alt+1')
-  // Las 49 acciones del mapa están, cada una en una sola fila.
+  // Las 51 acciones del mapa están, cada una en una sola fila.
   const acciones = (await ayuda.locator('[data-testid="ayuda-fila"]').evaluateAll((fs) => fs.map((f) => f.getAttribute('data-acciones') ?? ''))).flatMap((a) => a.split(' '))
-  expect(acciones).toHaveLength(49)
-  expect(new Set(acciones).size).toBe(49)
+  expect(acciones).toHaveLength(51)
+  expect(new Set(acciones).size).toBe(51)
   for (const k of ['N', 'L', 'F9', 'F4', 'F12', 'I', 'P']) {
     await expect(ayuda.getByTestId('ayuda-eliminadas')).toContainText(k)
   }
@@ -450,7 +450,7 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fijas).toHaveCount(9)
   await expect(ayuda.locator('[data-testid="ayuda-fila"][data-acciones~="medio_qr"]')).toContainText('Alt+1…5')
   for (const [tecla, texto] of [
-    ['N*', 'Varios iguales'],
+    ['3* y el código', 'Varios iguales'],
     ['01…09', 'Genérico (importe libre)'],
     ['Enter', 'Confirmar'],
     ['Esc', 'Volver'],

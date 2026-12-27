@@ -1,12 +1,12 @@
 <script lang="ts">
   // «Ajustar el stock» (RF-19, RN-05, RN-15; P-Stock-y-baja): «Hay ahora», «Contaste» (unidades enteras; pesable en
-  // gramos), el motivo y la diferencia. Los errores de stock y de motivo salen bajo su campo; el resto, en un aviso
-  // arriba. Sin aviso de éxito: cierra y la ficha muestra el stock nuevo. La lógica (un solo pedido, `stock_cambio` con
+  // gramos) y la diferencia; no pide motivo (propuesta 0149). El error de stock sale bajo su campo; el resto, en un
+  // aviso arriba. Sin aviso de éxito: cierra y la ficha muestra el stock nuevo. La lógica (un solo pedido, `stock_cambio` con
   // clave nueva) vive en stores/ajusteStock.svelte.ts. RN-15: una lectura del lector con este modal abierto se ignora con
   // sonido de error (lo hace la vista de Productos, que ve el diálogo abierto).
   import { onMount, tick } from 'svelte'
   import { crearFlujoAjuste } from '../../stores/ajusteStock.svelte'
-  import { entradaStock, formatearStockKg, parsearStockNuevo, MAX_LARGO_MOTIVO } from '../../lib/stock'
+  import { entradaStock, formatearStockKg, parsearStockNuevo } from '../../lib/stock'
   import { partirStock } from '../../lib/fichaProductoVista'
   import { crearClienteStock, type AjusteStock, type ClienteStock } from '../../lib/stockApi'
   import { api } from '../../stores/sesion.svelte'
@@ -102,22 +102,10 @@
       />
     </div>
     {#if flujo.errorStock}<span id="ajustar-stock-error" role="alert" class="text-minimo font-semibold text-error" data-testid="ajustar-stock-error">✕ {flujo.errorStock}</span>{/if}
-    <Campo
-      rotulo="Motivo"
-      value={flujo.motivo}
-      oninput={(ev) => (flujo.motivo = ev.currentTarget.value.slice(0, MAX_LARGO_MOTIVO))}
-      maxlength={MAX_LARGO_MOTIVO}
-      data-testid="ajustar-stock-motivo"
-      disabled={flujo.enviando}
-      invalido={flujo.errorMotivo !== null}
-      aria-describedby={flujo.errorMotivo !== null ? 'ajustar-stock-motivo-error' : undefined}
-    />
-    {#if flujo.errorMotivo}<span id="ajustar-stock-motivo-error" role="alert" class="text-minimo font-semibold text-error" data-testid="ajustar-stock-motivo-error">✕ {flujo.errorMotivo}</span>{/if}
     <div class="flex items-center justify-between rounded-control border border-linea px-2.5 py-2 text-control">
       <span>Diferencia</span>
       <b class={diferencia === null || diferencia.signo === 0 ? '' : diferencia.signo < 0 ? 'text-error' : 'text-listo'} data-testid="ajustar-stock-diferencia">{diferencia?.texto ?? '—'}</b>
     </div>
-    <p class="m-0 text-detalle text-tinta-suave">Queda registrado con tu usuario.</p>
   </div>
   {#snippet pie()}
     <Boton disabled={flujo.enviando} onclick={cerrar}>Volver</Boton>

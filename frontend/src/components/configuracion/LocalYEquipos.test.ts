@@ -24,7 +24,7 @@ const campoArchivo = (h: string) => h.match(/<input[^>]*data-testid="balanza-car
 describe('Local y equipos: balanza (ADR 0025)', () => {
   it('la carpeta de la balanza se edita y muestra la del archivo guardado', () => {
     const h = html('/mnt/balanza/plu.csv')
-    expect(h).toContain('Carpeta donde se guarda')
+    expect(h).toContain('Carpeta de la balanza')
     const campo = campoArchivo(h)
     expect(campo, h).not.toBeNull()
     expect(campo![0]).toContain('value="/mnt/balanza"')
@@ -35,6 +35,8 @@ describe('Local y equipos: balanza (ADR 0025)', () => {
     const campo = campoArchivo(html(''))
     expect(campo).not.toBeNull()
     expect(campo![0]).not.toMatch(/value="[^"]+"/)
+    // Propuesta 0161, punto 30: tampoco se muestra la ruta de fábrica.
+    expect(campo![0]).not.toContain('/var/lib/pos') // guardarrailes:permitir solo comprueba que el texto no se muestra
   })
 
   it('las etiquetas EAN son solo lectura y dicen qué llevan', () => {

@@ -3,7 +3,7 @@
 // `POS_CAPTURAS=<carpeta>` guarda capturas.
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { CUIT_FACTURABLE, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, esperarFacturasConCae, limpiarTicketSiExiste, prepararCuitFacturable } from './ayudas'
+import { CUIT_FACTURABLE, PIN_E2E, abrirEmparejada, abrirVentasConTecla, asegurarProducto, asegurarTurnoAbierto, duenoSinVerificar, esperarConectada, esperarFacturasConCae, limpiarTicketSiExiste, prepararCuitFacturable } from './ayudas'
 import { mesActualBA } from './ayudas-conciliacion'
 import { bajaCuenta, con, crearCuenta } from './caracterizacion-ayudas'
 import { buscarVenta, modalVentas } from './consultas-d'
@@ -55,8 +55,7 @@ async function anularPorApi(page: Page, venta: number, factura: number): Promise
 }
 
 async function abrirVenta(page: Page, venta: number): Promise<Locator> {
-  await page.keyboard.press('Alt+t')
-  const modal = modalVentas(page)
+  const modal = await abrirVentasConTecla(page)
   await buscarVenta(page, '')
   await modal.locator(`[data-testid="venta-fila"][data-venta-id="${venta}"]`).click()
   await expect(modal.getByTestId('comprobantes-venta')).toBeVisible()
@@ -110,8 +109,11 @@ test('HU-08: anular la factura de una transferencia y hacerla de nuevo con el cl
   await expect(nc).toHaveCount(0)
   await esperarAnulada(page, venta, factura.id)
 
-  // Sin rehacer: la conciliación del mes la muestra y lleva a la venta.
+  // Sin rehacer: la conciliación del mes la muestra y lleva a la venta. El PIN de la nota de crédito dejó al Dueño
+  // verificado (ADR 0133): sale y se recarga, para ver que «Facturar de nuevo» lo pide.
+  await duenoSinVerificar(page)
   await page.goto(`/#/conciliacion/${mesActualBA()}`)
+  await page.reload()
   const fila = page.locator('[data-testid="fila-inconsistencia"][data-tipo="anulada_sin_rehacer"]').filter({ hasText: '$20.000' }).first()
   await expect(fila).toContainText('Factura anulada y sin rehacer')
   await expect(fila).toContainText('Falta hacerla de nuevo')
@@ -156,9 +158,10 @@ test('HU-08: anular la factura de una transferencia y hacerla de nuevo con el cl
   await m.getByTestId('btn-facturar-de-nuevo').click()
   await expect(v.getByText(/^CUIT .*Consumidor final$/)).toBeVisible()
   await v.getByTestId('de-nuevo-quien-FINAL').check()
-  await v.getByLabel('PIN del Dueño').fill(PIN_E2E)
+  // Con el PIN bueno de recién, no se vuelve a pedir (ADR 0133).
+  await expect(v.getByLabel('PIN del Dueño')).toHaveCount(0)
   await captura(page, '6b-consumidor-final')
-  await page.keyboard.press('Enter')
+  await v.getByTestId('factura-de-nuevo-confirmar').click()
   await expect(m.getByRole('status').filter({ hasText: 'Factura pedida por $20.000.' })).toBeVisible()
   await esperarFacturasConCae(page, venta, 3)
 })
@@ -184,7 +187,11 @@ test('CP-83: pago mixto, se ofrece solo lo anulado y se hace de a una', async ({
   await v.getByLabel('PIN del Dueño').fill(PIN_E2E)
   await v.getByTestId('factura-de-nuevo-confirmar').click()
   await expect(modal.getByRole('status').filter({ hasText: 'Factura pedida por $12.000.' })).toBeVisible()
-  // Queda la otra.
+  // Queda la otra. El Dueño sale y se recarga: lo que sigue necesita la ventana con el PIN (ADR 0133).
+  await duenoSinVerificar(page)
+  await page.reload()
+  await esperarConectada(page)
+  await abrirVenta(page, venta)
   await modal.getByTestId('btn-facturar-de-nuevo').click()
   await expect(v.getByTestId('de-nuevo-que')).toContainText(`${cuentas[0].nombre} · $8.000`)
 

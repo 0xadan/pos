@@ -5,6 +5,7 @@
 import {
   calcularVueltoEfectivo,
   preseleccionarCuenta,
+  MENSAJE_SIN_MARCA,
   type AptitudCobro,
   type CuentaCobro,
   type MedioPago,
@@ -170,7 +171,7 @@ export function parsearCuotas(raw: string): number | null {
 }
 
 /** Arma y valida un tramo a mano. Sin control de lotes, la tarjeta va sin lote ni cupón (propuesta 0140). */
-export function armarTramo(t: TramoEd, monto: number | null, controlarLotes = true): { ok: true; tramo: TramoCobroInput } | { ok: false; error: ErrorCobro } {
+export function armarTramo(t: TramoEd, monto: number | null, controlarLotes = false): { ok: true; tramo: TramoCobroInput } | { ok: false; error: ErrorCobro } {
   const base = `[data-tramo="${t.id}"] `
   const sinMonto = monto === null || monto <= 0
   if (t.medio === 'EFECTIVO') {
@@ -200,6 +201,11 @@ export function armarTramo(t: TramoEd, monto: number | null, controlarLotes = tr
       recargoPb: pb, ...(controlarLotes ? { lote: t.lote, cupon: t.cupon } : {}), ultimos4: u4 === '' ? null : u4,
     },
   }
+}
+
+/** La tarjeta a mano sin marca, apuntando a su campo (U-097); null si está o si el pago no es con tarjeta. */
+export function errorMarcaTarjeta(t: TramoEd): ErrorCobro | null {
+  return t.medio === 'TARJETA' && t.marca.trim() === '' ? { mensaje: MENSAJE_SIN_MARCA, selector: `[data-tramo="${t.id}"] [data-campo="marca"]` } : null
 }
 
 /** Valida el pedido por Mercado Pago / Point del tramo integrado `t` (los demás se cobran después). */

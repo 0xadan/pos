@@ -260,6 +260,8 @@ test('operador: RN-21 Dueño verificado con U muestra «Dueño ✓» y «Salir»
   await page.getByRole('button', { name: 'Caja y turno' }).click()
   await page.getByRole('button', { name: 'Salir del modo Dueño' }).click()
   await expect(indicador(page)).toContainText('sin verificar')
+  // Auditoría U-054: se tiene que ver, no solo estar para lectores de pantalla.
+  await expect(page.getByTestId('sesion-menu')).toContainText('Dueño · sin verificar')
   await expect(indicador(page).getByRole('button', { name: 'Salir' })).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('#campo-codigo')).toBeFocused()

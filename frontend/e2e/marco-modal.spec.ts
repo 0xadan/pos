@@ -95,7 +95,7 @@ test('ventanita de PIN: 4 dígitos no se envían solos; incorrecto avisa y sigue
   const desde = leerImpresoraFalsa().length
   await ingresarPin(page, PIN_E2E)
   await expect(v).toHaveCount(0)
-  await expect(page.getByTestId('aviso-caja')).toContainText(/caj[oó]n/i)
+  await expect(page.getByTestId('aviso-caja-info')).toContainText(/caj[oó]n/i)
   await expect.poll(() => leerImpresoraFalsa().subarray(desde).indexOf(PULSO_PIN2), { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
 })
 

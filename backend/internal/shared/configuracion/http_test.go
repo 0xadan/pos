@@ -296,8 +296,8 @@ func TestAPIConfig_GuardarFlags_RF47_RN21(t *testing.T) {
 	}
 	r = a.resultado(a.pedir("PUT", "/api/configuracion/flags",
 		a.cuerpo("flags", pin, map[string]any{"fiado_enabled": false}), pedidoAPI{}))
-	if !r.PendienteReinicio || !a.secciones()["flags"].PendienteReinicio {
-		t.Errorf("fiado: quiero pendiente_reinicio, %+v", r)
+	if r.PendienteReinicio || a.secciones()["flags"].PendienteReinicio {
+		t.Errorf("fiado: rige al instante, %+v", r)
 	}
 	if n := a.contar("CONFIGURACION_CAMBIADA"); n != 2 {
 		t.Errorf("auditoría = %d; quiero 2", n)
@@ -371,8 +371,8 @@ func TestAPIConfig_RestaurarAtajos_CP46(t *testing.T) {
 	teclas["retiro"] = "Alt+R"
 	r := a.resultado(a.pedir("PUT", "/api/configuracion/atajos",
 		a.cuerpo("atajos", pin, map[string]any{"teclas": teclas}), pedidoAPI{}))
-	if !r.PendienteReinicio {
-		t.Errorf("atajos = %+v; se aplica al reiniciar", r)
+	if r.PendienteReinicio {
+		t.Errorf("atajos = %+v; rige al instante", r)
 	}
 	restaurar := func(clave string) (int, []byte) {
 		return a.pedir("POST", "/api/configuracion/atajos/restaurar",

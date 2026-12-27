@@ -25,10 +25,24 @@ func ConfigBusquedaPorDefecto() ConfigBusqueda {
 // FijarBusqueda fija la configuración de la búsqueda por nombre. Se llama al
 // armar, antes de atender pedidos.
 func (s *Servicio) FijarBusqueda(c ConfigBusqueda) {
+	s.busq = c.completa()
+}
+
+// ConBusquedaVigente hace que la configuración se lea en cada búsqueda (propuesta 0149).
+func (s *Servicio) ConBusquedaVigente(f func() ConfigBusqueda) { s.busqVigente = f }
+
+func (c ConfigBusqueda) completa() ConfigBusqueda {
 	if c.DiasMasVendidos < 1 {
 		c.DiasMasVendidos = ConfigBusquedaPorDefecto().DiasMasVendidos
 	}
-	s.busq = c
+	return c
+}
+
+func (s *Servicio) busqueda() ConfigBusqueda {
+	if s.busqVigente != nil {
+		return s.busqVigente().completa()
+	}
+	return s.busq
 }
 
 // VencimientoMasVendidos es cuánto vale lo calculado de «más vendidos» aunque no cambie el turno (RF-87, H18 de PC-5).
@@ -38,6 +52,7 @@ const VencimientoMasVendidos = time.Hour
 type cacheVendidos struct {
 	mu        sync.Mutex
 	turno     int64
+	dias      int // ventana con la que se calculó
 	datos     map[int64]int
 	calculado time.Time
 }
@@ -51,7 +66,7 @@ func (s *Servicio) masVendidos(ctx context.Context, q db.Ejecutor, turno int64) 
 	c := &s.vend
 	ahora := s.ahora()
 	c.mu.Lock()
-	if c.datos != nil && (turno == 0 || turno == c.turno) && ahora.Sub(c.calculado) < VencimientoMasVendidos {
+	if c.datos != nil && c.dias == s.busqueda().DiasMasVendidos && (turno == 0 || turno == c.turno) && ahora.Sub(c.calculado) < VencimientoMasVendidos {
 		d := c.datos
 		c.mu.Unlock()
 		return d, nil
@@ -64,7 +79,8 @@ func (s *Servicio) masVendidos(ctx context.Context, q db.Ejecutor, turno int64) 
 // el candado: dos pedidos a la vez pueden calcular los dos; se guarda el más nuevo.
 func (s *Servicio) calcularVendidos(ctx context.Context, q db.Ejecutor, turno int64, ahora time.Time) (map[int64]int, error) {
 	c := &s.vend
-	desde := ahora.AddDate(0, 0, -s.busq.DiasMasVendidos)
+	dias := s.busqueda().DiasMasVendidos
+	desde := ahora.AddDate(0, 0, -dias)
 	d, err := s.repo.MasVendidos(ctx, q, desde)
 	if err != nil {
 		return nil, err
@@ -73,7 +89,7 @@ func (s *Servicio) calcularVendidos(ctx context.Context, q db.Ejecutor, turno in
 	// Un cálculo más viejo (de antes, o de un turno anterior) no pisa a uno más
 	// nuevo que terminó primero (revisión F4 de T-PC6-13).
 	if !c.calculado.After(ahora) && (turno == 0 || turno >= c.turno) {
-		c.datos, c.calculado = d, ahora
+		c.datos, c.calculado, c.dias = d, ahora, dias
 		if turno != 0 {
 			c.turno = turno
 		}

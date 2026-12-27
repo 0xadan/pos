@@ -29,6 +29,8 @@
     tamano?: string
     /** Encabezado de 50 px y título 19/800 (el cobro). */
     cabeceraGrande?: boolean
+    /** El borde de arriba no se mueve y hay un alto mínimo común: el título y la ✕ quedan en su lugar (el cobro). */
+    arribaFijo?: boolean
     claseDialogo?: string
     claseCuerpo?: string
     clasePie?: string
@@ -60,6 +62,7 @@
     cabeceraExtra,
     tamano = 'max-w-115',
     cabeceraGrande = false,
+    arribaFijo = false,
     claseDialogo = '',
     claseCuerpo = 'flex flex-col gap-3 overflow-y-auto px-4 py-3.5',
     clasePie = '',
@@ -142,13 +145,18 @@
 />
 
 <div
-  class="fixed inset-0 {capa === 'encima' ? 'z-30' : 'z-20'} flex items-center justify-center p-4 {sobreContenido
+  class="fixed inset-0 {capa === 'encima' ? 'z-30' : 'z-20'} flex items-center p-4 {arribaFijo ? 'flex-col justify-start' : 'justify-center'} {sobreContenido
     ? 'bg-[linear-gradient(to_right,transparent_9.25rem,var(--color-velo)_9.25rem)] pl-[10.25rem] max-[68.75rem]:bg-[linear-gradient(to_right,transparent_7.75rem,var(--color-velo)_7.75rem)] max-[68.75rem]:pl-[8.75rem]'
     : 'bg-velo'}"
   role="presentation"
 >
+  {#if arribaFijo}
+    <!-- Centra una ventana de 40rem; con más contenido este hueco se achica primero y la ventana sube solo si no entra. -->
+    <div aria-hidden="true" class="min-h-0 shrink-[999] basis-[max(0px,calc((100%-40rem)/2))]"></div>
+  {/if}
   <div
     bind:this={dialogo}
+    data-arriba-fijo={arribaFijo ? '' : undefined}
     data-testid={testid}
     tabindex="-1"
     onkeydown={alTeclear}
@@ -157,7 +165,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby={idTitulo}
-    class="sin-aro {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full flex-col overflow-hidden rounded-ventana border border-azul-oscuro bg-superficie text-texto text-tinta outline-none {tamano} {claseDialogo}"
+    class="sin-aro {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full flex-col overflow-hidden rounded-ventana border border-azul-oscuro bg-superficie text-texto text-tinta outline-none {arribaFijo ? 'min-h-[min(32.75rem,100%)]' : ''} {tamano} {claseDialogo}"
   >
     <header class="sobre-azul flex shrink-0 items-center gap-2.5 bg-azul pr-1.5 pl-4 text-white {cabeceraGrande ? 'h-12.5' : 'h-11.5'}">
       <h2 id={idTitulo} class="m-0 min-w-0 {sufijoEntero ? 'flex items-baseline' : 'truncate'} font-extrabold {cabeceraGrande ? 'text-pantalla' : 'text-panel'}">

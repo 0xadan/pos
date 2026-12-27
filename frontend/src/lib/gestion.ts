@@ -201,6 +201,16 @@ export function hrefComisionesCuenta(cuentaId: number): string {
   return hrefGestion('configuracion', 'cuentas-de-cobro', cuentaId, 'comisiones')
 }
 
+/** Cuentas de cobro con esa cuenta elegida: ahí lleva el cartel de Cobros que la nombra. */
+export function hrefCuentaCobro(cuentaId: number): string {
+  return hrefGestion('configuracion', 'cuentas-de-cobro', cuentaId)
+}
+
+/** La cuenta que pide la ruta (con o sin comisiones), o null. */
+export function cuentaDeRuta(partes: readonly string[]): number | null {
+  return partes[0] === 'cuentas-de-cobro' && /^[1-9]\d*$/.test(partes[1] ?? '') ? Number(partes[1]) : null
+}
+
 /** La cuenta de `hrefComisionesCuenta`, o null en cualquier otra ruta. */
 export function cuentaDeComisiones(partes: readonly string[]): number | null {
   return partes[0] === 'cuentas-de-cobro' && partes[2] === 'comisiones' && /^[1-9]\d*$/.test(partes[1]) ? Number(partes[1]) : null

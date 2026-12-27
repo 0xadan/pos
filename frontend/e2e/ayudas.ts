@@ -52,6 +52,19 @@ export const TXT_PLACEHOLDER_CODIGO = 'Escaneá o escribí un código'
  * que se espera el atributo `data-estado="conectado"` del indicador (condición positiva). `sin-internet`
  * también vale: solo se muestra con el sistema conectado y depende de la red de la PC que corre las pruebas.
  */
+/**
+ * Abre «Ventas» con Alt+T. Recién recargada, la caja no atiende esa tecla hasta saber si hay turno (teclado/caja.ts):
+ * se repite hasta que la ventana abre, en vez de perder la tecla cuando la PC va lenta.
+ */
+export async function abrirVentasConTecla(page: Page): Promise<Locator> {
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
+  await expect(async () => {
+    if (!(await modal.isVisible())) await page.keyboard.press('Alt+t')
+    await expect(modal).toBeVisible({ timeout: 1_500 })
+  }).toPass({ timeout: 15_000 })
+  return modal
+}
+
 export async function esperarConectada(page: Page): Promise<void> {
   await expect(page.locator('[data-testid="indicador-conexion"]').first()).toHaveAttribute('data-estado', /^(conectado|sin-internet)$/)
 }
@@ -83,12 +96,47 @@ export interface OpcionesEmparejar {
    * specs). Con `saludReal: true` no se intercepta: es el backend real el que contesta.
    */
   saludReal?: boolean
+  /**
+   * ADR 0133: emparejar deja al Dueño verificado. Por defecto las specs arrancan como al prender la PC, con el
+   * Dueño sin verificar (así se ve qué pide el PIN y qué no): se sale antes de que la pantalla lea quién opera.
+   * Con `verificado: true` queda como lo deja emparejar.
+   */
+  verificado?: boolean
 }
 
 export async function emparejar(page: Page, pin = PIN_E2E, opciones: OpcionesEmparejar = {}): Promise<void> {
   if (!opciones.saludReal) await page.route('**/api/salud/avisos', (ruta) => ruta.fulfill({ json: { avisos: [] } }))
+  if (!opciones.verificado) await salirAlLeerElOperador(page)
   await page.getByLabel('PIN').fill(pin)
   await page.getByRole('button', { name: 'Emparejar' }).click()
+}
+
+/**
+ * Deja al Dueño sin verificar, como al prender la PC (ADR 0133: el primer PIN bueno lo deja verificado hasta salir).
+ * Para la prueba que, después de un PIN bueno, quiere ver otra vez la ventana del PIN. La pantalla no se entera
+ * hasta su próximo pedido: manda `pin: ""`, el backend contesta `pin_requerido` y recién ahí muestra la ventana.
+ * Ojo en Configuración: la huella de las llaves es distinta para el Dueño verificado y el que no. Si la pantalla ya
+ * cargó la configuración, guardar después de esto da 409 «La configuración cambió» en vez de pedir el PIN: recargar.
+ */
+export async function duenoSinVerificar(page: Page): Promise<void> {
+  const r = await page.request.post('/api/operador/salir', { headers: { Origin: ORIGEN } })
+  expect(r.ok(), `salir: ${r.status()}`).toBeTruthy()
+}
+
+/**
+ * Antes de la primera lectura de `GET /api/operador` (la que hace la pantalla apenas empareja) pide «salir»: el
+ * Dueño queda sin verificar y la pantalla ya lo lee así. Una sola vez por llamada: lo que la spec verifique después
+ * con el PIN se conserva, también al recargar.
+ */
+async function salirAlLeerElOperador(page: Page): Promise<void> {
+  let hecho = false
+  await page.route('**/api/operador', async (ruta) => {
+    if (!hecho && ruta.request().method() === 'GET') {
+      hecho = true
+      await page.request.post('/api/operador/salir', { headers: { Origin: ORIGEN } })
+    }
+    await ruta.fallback()
+  })
 }
 
 /** Abre la interfaz sin sesión, empareja y espera la caja conectada. */
@@ -237,7 +285,7 @@ export async function abrirMas(page: Page, id: 'sena' | 'envase' | 'devolver-sen
   if (id === 'devolver-sena-envase') await page.getByRole('dialog').getByRole('tab', { name: 'La devolvés' }).click()
 }
 
-/** Alterna la marca de factura con el botón «Pedir factura» / «Con factura» del total (la tecla C sigue). */
+/** Alterna la marca de factura con el botón «Pedir factura» del total (la tecla C sigue). */
 export async function alternarFacturaConMenu(page: Page): Promise<void> {
   await page.getByTestId('boton-factura').click()
 }

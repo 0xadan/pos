@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Pie amarillo del ticket (C-Venta): total (el único amarillo de la pantalla), «Con factura» y «Cobrar». Sin venta
+  // Pie amarillo del ticket (C-Venta): total (el único amarillo de la pantalla), «Pedir factura» y «Cobrar». Sin venta
   // queda gris. Cobrar hace lo mismo que la tecla. Solo presentación: ningún control toma el foco (RN-15).
   import { formatearKg, formatearPantalla } from '../../lib/dinero'
   import { puedeAbrirCobro, type VentaTicket } from '../../lib/ticket'
@@ -11,6 +11,7 @@
     enviando,
     teclaCobrar,
     teclaFactura = 'C',
+    sinCuit = false,
     onCobrar,
     onAlternarFactura = () => {},
   }: {
@@ -18,6 +19,8 @@
     enviando: boolean
     teclaCobrar: string
     teclaFactura?: string
+    /** No hay ningún CUIT listo para facturar (auditoría U-090). */
+    sinCuit?: boolean
     onCobrar: () => void
     onAlternarFactura?: () => void
   } = $props()
@@ -25,6 +28,8 @@
   const items = $derived(venta?.items ?? [])
   const activo = $derived(items.length > 0)
   const conFactura = $derived(venta?.facturarManual === true)
+  // Ya marcada se puede sacar siempre.
+  const facturaApagada = $derived(sinCuit && !conFactura)
   const hayParcial = $derived(
     venta !== null && (venta.pagosParciales ?? []).some((p) => p.pasadoManual !== true) && (venta.restanteCentavos ?? 0) > 0,
   )
@@ -48,7 +53,7 @@
           type="button"
           tabindex="-1"
           aria-pressed={conFactura}
-          disabled={enviando}
+          disabled={enviando || facturaApagada}
           class="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-[5px] border-[1.5px] border-azul-oscuro px-2.25 text-minimo font-bold whitespace-nowrap disabled:opacity-45 {conFactura
             ? 'kbd-clara bg-azul-oscuro text-white'
             : 'bg-transparent text-azul-oscuro'}"
@@ -56,9 +61,10 @@
           onmousedown={(ev) => ev.preventDefault()}
           onclick={onAlternarFactura}
         >
-          {#if conFactura}<Icono nombre="listo" tamano={13} /><span data-testid="ticket-factura-marca">Con factura</span>{:else}Pedir factura{/if}
+          {#if conFactura}<Icono nombre="listo" tamano={13} /><span data-testid="ticket-factura-marca">Pedir factura</span>{:else}Pedir factura{/if}
           <kbd class="tecla-alt">{teclaFactura}</kbd>
         </button>
+        {#if facturaApagada}<span class="font-semibold" data-testid="factura-motivo">No hay un CUIT listo</span>{/if}
       {/if}
     </div>
     <div class="flex flex-wrap items-baseline gap-x-4">

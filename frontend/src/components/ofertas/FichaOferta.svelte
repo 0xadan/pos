@@ -5,9 +5,9 @@
   // Candado «en vuelo» (AD-1): mientras hay un pedido, ningún botón de guardar o terminar responde. Bajo el margen mínimo
   // se pide el PIN del Dueño en la misma ficha; cualquier edición borra el mensaje del 409 (AD-4). «Guardar y activar» de
   // un borrador son dos pedidos (PUT y /activar): si el segundo falla, se dice y el reintento hace solo /activar (AD-5).
-  import { tomarOfertaPrecargada } from '../../stores/ofertaPrecargada'
+  import { precargarOferta, tomarOfertaPrecargada } from '../../stores/ofertaPrecargada'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteCombosApi } from '../../lib/combosApi'
@@ -16,23 +16,29 @@
   import { hrefGestion } from '../../lib/gestion'
   import type { EvaluacionOferta, Oferta, Ritmo, SePisa, TipoOferta } from '../../lib/ofertasApi'
   import {
-    camposInvalidos,
     cuerpoForzado,
     cuerpoOferta,
+    erroresOferta,
     esPorKilo,
+    faltaParaSimular,
+    type CampoError,
     estadoVisible,
     formDesdeOferta,
     diaMesDeFecha,
     formNuevo,
+    formRepetida,
     forzadoBajoPiso,
     forzadoEditar,
     forzadoInicial,
     hoyBA,
     listoParaSimular,
-    modoFicha,
+    modoFicha, textoSinGuardar,
     nombreDias,
     OPCIONES_DIAS,
+    paradaPorPerdida,
+    preguntaPerdida,
     textoFechas,
+    yaTermino,
     TEXTO_TIPO,
     type FormOferta,
     type ItemForm,
@@ -48,6 +54,7 @@
   import { api } from '../../stores/sesion.svelte'
   import { pinDesdeTexto, pinDirecto } from '../../lib/ventanaPin'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
+  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import CampoPin from '../base/CampoPin.svelte'
@@ -61,6 +68,7 @@
   import ConfirmarTerminar from './ConfirmarTerminar.svelte'
   import ProductosOferta, { type InfoProducto } from './ProductosOferta.svelte'
   import Simulador from './Simulador.svelte'
+  import Guardado from '../productos/Guardado.svelte'
 
   /**
    * `id`: la oferta (null = nueva). `alCambiar`: se creó, guardó o terminó algo (la lista se vuelve a pedir). `alWhatsApp`: «Mandar
@@ -96,6 +104,7 @@
   let ritmo = $state.raw<Ritmo | null>(null)
   let sePisa = $state.raw<SePisa[]>([])
   let enVuelo = $state(false)
+  let errorSimular = $state<string | null>(null)
   let errorGuardar = $state<string | null>(null)
   let ok = $state(false)
   const esDueno = $derived(operador.estado.rol === 'DUENO')
@@ -108,6 +117,9 @@
   /** Código del último error al guardar (el solapamiento va en ámbar). */
   let codigoError = $state<string | null>(null)
   let terminarAbierto = $state(false)
+  /** U-132: la pregunta antes de activar una oferta que pierde plata, y la oferta (tal cual) a la que ya se dijo que sí. */
+  let perdida = $state<{ texto: string; json: string; titulo: string; verbo: string } | null>(null)
+  let perdidaAceptada = ''
   /** Venta cruzada (lienzo 00f4): un solo «Descuento» con el selector $ | %; null = el que ya trae el formulario. */
   let modoDescuentoElegido = $state<'pesos' | 'pct' | null>(null)
   let productos = $state<ReturnType<typeof ProductosOferta>>()
@@ -162,6 +174,7 @@
   }
 
   async function cargarInfo(o: Oferta): Promise<void> {
+    const mia = cargaSeq
     const base: Record<number, InfoProducto> = {}
     for (const i of o.items) base[i.productoId] = { nombre: i.nombre, precio: '' }
     info = base
@@ -169,7 +182,7 @@
       o.items.map(async (i) => {
         try {
           const p = await productosApi.ver(i.productoId)
-          if (oferta?.id === o.id) info[i.productoId] = infoDe(p)
+          if (mia === cargaSeq) info[i.productoId] = infoDe(p)
         } catch {
           // la fila va sin precio
         }
@@ -177,19 +190,34 @@
     )
   }
 
-  /** «Armar oferta» desde Hoy (propuesta 0143): el producto ya puesto, hasta el día que vence. Falta solo el precio. */
+  /** «Armar oferta» y «Repetir» (propuestas 0143 y 0146): la oferta nueva se abre con lo que ya se sabe. */
   async function tomarPrecarga(mia: number): Promise<void> {
     const pedida = tomarOfertaPrecargada()
     if (pedida === null) return
     try {
+      if ('repetirId' in pedida) {
+        const o = await clienteOfertas.obtener(pedida.repetirId)
+        if (mia !== cargaSeq || form.items.length > 0) return
+        form = formRepetida(o, hoyBA(new Date()))
+        void cargarInfo(o)
+        return
+      }
       const p = await productosApi.ver(pedida.productoId)
       if (mia !== cargaSeq || form.items.length > 0) return
       elegirProducto('ITEM', p)
-      if (form.titulo.trim() === '') form.titulo = p.nombre
-      if (form.hasta === '') form.hasta = pedida.hasta
+      const g = pedida.todoElGrupo && p.grupoPrecio && p.grupoPrecio.cantidadProductos > 1 ? p.grupoPrecio : null
+      if (g !== null) form.grupo = g
+      if (form.titulo.trim() === '') form.titulo = g?.nombre ?? p.nombre
+      if (form.hasta === '' && pedida.hasta !== undefined) form.hasta = pedida.hasta
     } catch (e) {
       if (mia === cargaSeq) errorGuardar = mensajeDe(e)
     }
+  }
+
+  function repetir(): void {
+    if (oferta === null) return
+    precargarOferta({ repetirId: oferta.id })
+    irA(hrefGestion('ofertas', 'nueva'))
   }
 
   function limpiar(): void {
@@ -201,6 +229,8 @@
     errorPin = null
     codigoError = null
     terminarAbierto = false
+    perdida = null
+    perdidaAceptada = ''
     conVentas = false
     altaIncierta = false
     puestoComo = ''
@@ -245,6 +275,7 @@
       form = formNuevo(margenPorDefecto, hoyBA(new Date()))
       fijarBase()
       cargando = false
+      void enfocarTitulo(mia)
       await tomarPrecarga(mia)
       return
     }
@@ -268,6 +299,20 @@
       errorCarga = mensajeDe(e)
       cargando = false
     }
+  }
+
+  let ficha = $state<HTMLElement>()
+  /** El foco sigue donde lo dejó la apertura: una lectura con el título vacío va al producto. */
+  let focoInicial = false
+  const enFicha = (testid: string) => ficha?.querySelector<HTMLInputElement>(`[data-testid="${testid}"]`)
+
+  async function enfocarTitulo(mia: number): Promise<void> {
+    await tick()
+    const titulo = enFicha('oferta-titulo')
+    if (mia !== cargaSeq || !titulo) return
+    titulo.focus()
+    focoInicial = true
+    titulo.addEventListener('blur', () => (focoInicial = false), { once: true })
   }
 
   // Cambia la oferta pedida por la ruta (no cuando la ficha misma acaba de crearla: `idActual` ya vale ese id).
@@ -305,6 +350,7 @@
     if (cargando || modo === 'terminada') return
     const cuerpo = listoParaSimular(form) ? cuerpoOferta(form) : null
     const mia = ++simSeq
+    errorSimular = null
     if (cuerpo === null) {
       evaluacion = null
       return
@@ -318,8 +364,10 @@
           ritmo = s.ritmo
           sePisa = s.sePisaCon
         },
-        () => {
-          if (mia === simSeq) evaluacion = null
+        (e) => {
+          if (mia !== simSeq) return
+          evaluacion = null
+          errorSimular = mensajeDe(e)
         },
       )
     }, 300)
@@ -484,7 +532,7 @@
       const l = await clienteOfertas.listar()
       altaIncierta = false
       const t = form.titulo.trim()
-      const hallada = l.find((o) => o.titulo === t && o.tipo === form.tipo)
+      const hallada = l.find((o) => o.titulo === t && o.tipo === form.tipo && !yaTermino(o, new Date()))
       if (hallada !== undefined) {
         idActual = hallada.id
         oferta = hallada
@@ -540,11 +588,26 @@
 
   // Un campo escrito que el backend no entendería no se omite en silencio: no se envía nada y se marca el campo.
   let intentoInvalido = $state(false)
-  const invalidos = $derived(intentoInvalido ? camposInvalidos(form) : [])
-  const errorDe = (c: string): string | null => invalidos.find((x) => x.campo === c)?.mensaje ?? null
+  const invalidos = $derived(intentoInvalido ? erroresOferta(form, modoDescuento) : [])
+  const errorDe = (c: CampoError): string | null => invalidos.find((x) => x.campo === c)?.mensaje ?? null
   $effect(() => {
-    if (intentoInvalido && camposInvalidos(form).length === 0) intentoInvalido = false
+    if (intentoInvalido && erroresOferta(form, modoDescuento).length === 0) intentoInvalido = false
   })
+
+  /** Dónde se arregla cada error. */
+  const TESTID_DE: Record<CampoError, string> = {
+    titulo: 'oferta-titulo',
+    productos: 'buscar-producto-oferta',
+    complemento: 'buscar-producto-complemento',
+    cantidadItem: 'oferta-producto-cantidad',
+    cantidadMinima: 'oferta-cantidad-minima',
+    precio: 'oferta-precio',
+    descuentoPesos: 'oferta-descuento-pesos',
+    descuentoPct: 'oferta-descuento-pct',
+    margenMinimo: 'oferta-margen-minimo',
+    desde: 'oferta-desde',
+    hasta: 'oferta-hasta',
+  }
 
   /** Queda menos que el margen mínimo: se muestra el aviso y el campo del PIN. */
   const bajoMargen = $derived(
@@ -553,12 +616,14 @@
 
   async function guardar(destino: Destino): Promise<void> {
     if (enVuelo) return
-    const malos = camposInvalidos(form)
+    const malos = erroresOferta(form, modoDescuento)
     if (malos.length > 0) {
       intentoInvalido = true
       ok = false
       codigoError = null
-      errorGuardar = malos[0].mensaje
+      errorGuardar = null
+      await tick()
+      enFicha(TESTID_DE[malos[0].campo])?.focus()
       return
     }
     // Un borrador se guarda sin PIN; activar o guardar una activa bajo el margen lo manda si está escrito (AD-4).
@@ -574,6 +639,8 @@
     ok = false
     destinoUltimo = destino
     try {
+      const parada = paradaPorPerdida(destino, oferta?.estado === 'ACTIVA')
+      if (parada !== null && (await preguntarSiPierde(parada))) return
       await correr(destino, conPin ? pin : undefined)
       pin = ''
     } catch (e) {
@@ -581,6 +648,34 @@
     } finally {
       enVuelo = false
     }
+  }
+
+  /**
+   * U-132: con lo que calcula el backend para lo que se va a activar (la vista puede estar atrasada). true = quedó la
+   * pregunta abierta. Si no se puede calcular, sigue: el backend valida igual al activar.
+   */
+  async function preguntarSiPierde(parada: { titulo: string; verbo: string }): Promise<boolean> {
+    if (!listoParaSimular(form)) return false
+    const cuerpo = cuerpoOferta(form)
+    const json = JSON.stringify(cuerpo)
+    if (json === perdidaAceptada) return false
+    let texto: string | null
+    try {
+      const s = await clienteOfertas.simularCompleto({ ...cuerpo, ...(typeof idActual === 'number' ? { oferta_id: idActual } : {}) })
+      texto = preguntaPerdida(s.evaluacion, form.tipo, form.items[0]?.tipoProducto === 'PESABLE')
+    } catch {
+      return false
+    }
+    if (texto === null) return false
+    perdida = { texto, json, ...parada }
+    return true
+  }
+
+  function activarIgual(): void {
+    if (perdida === null) return
+    perdidaAceptada = perdida.json
+    perdida = null
+    void guardar(destinoUltimo)
   }
 
   /** Enter en el PIN repite lo último que se intentó (o lo principal de la ficha). */
@@ -622,8 +717,9 @@
    * que escribió.
    */
   export function leer(codigo: string): void {
+    const enTituloRecienAbierto = focoInicial && form.titulo === '' && document.activeElement === enFicha('oferta-titulo')
     if (campoPin !== undefined && document.activeElement === campoPin) pin = ''
-    else if (!enOtroCampo() && !congelado && !terminarAbierto && !cargando && productos) {
+    else if ((enTituloRecienAbierto || !enOtroCampo()) && !congelado && !terminarAbierto && perdida === null && !cargando && productos) {
       productos.recibirLectura(codigo)
       return
     }
@@ -648,6 +744,7 @@
   })
   const titulo = $derived(form.titulo.trim() === '' ? (modo === 'nueva' ? 'Oferta nueva' : 'Oferta') : form.titulo)
   const activa = $derived(modo === 'activa' || modo === 'con-ventas')
+  const sinGuardar = $derived(textoSinGuardar(modo, sucio))
   const SECCION = 'm-0 flex h-6 shrink-0 items-end border-b border-linea pb-1 text-detalle font-bold text-azul'
 </script>
 
@@ -655,13 +752,13 @@
   <h3 class={SECCION}>Precio de la oferta</h3>
   <div class="flex shrink-0 flex-wrap items-start gap-2.5" data-testid={esDueno ? 'oferta-margen-bloque' : undefined}>
     {#if form.tipo === 'CANTIDAD'}
-      <CampoOferta class="w-24" rotulo="Llevando" unidad={unidadCantidad} inputmode="numeric" testid="oferta-cantidad-minima" bind:valor={form.cantidadMinima} error={errorDe('cantidadMinima')} disabled={congelado} />
+      <CampoOferta class="w-24" rotulo="Llevando" unidad={unidadCantidad} inputmode="numeric" testid="oferta-cantidad-minima" obligatorio={!soloLectura} bind:valor={form.cantidadMinima} error={errorDe('cantidadMinima')} disabled={congelado} />
     {/if}
     {#if form.tipo === 'CRUZADA'}
       {#if modoDescuento === 'pesos'}
-        <CampoOferta class="min-w-44 flex-1" rotulo={rotuloImporte} unidad="$" importe inputmode="decimal" testid="oferta-descuento-pesos" bind:valor={form.descuentoPesos} error={errorDe('descuentoPesos')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
+        <CampoOferta class="min-w-44 flex-1" rotulo={rotuloImporte} unidad="$" importe inputmode="decimal" testid="oferta-descuento-pesos" obligatorio={!soloLectura} bind:valor={form.descuentoPesos} error={errorDe('descuentoPesos')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
       {:else}
-        <CampoOferta class="min-w-44 flex-1" rotulo={rotuloImporte} unidad="%" inputmode="decimal" testid="oferta-descuento-pct" bind:valor={form.descuentoPct} error={errorDe('descuentoPct')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
+        <CampoOferta class="min-w-44 flex-1" rotulo={rotuloImporte} unidad="%" inputmode="decimal" testid="oferta-descuento-pct" obligatorio={!soloLectura} bind:valor={form.descuentoPct} error={errorDe('descuentoPct')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
       {/if}
       <FilaBotones
         class="mt-4.5"
@@ -679,7 +776,7 @@
         }}
       />
     {:else}
-      <CampoOferta class="min-w-36 flex-1" rotulo={porKilo ? 'Precio por kilo' : form.tipo === 'PRECIO' ? 'Precio en oferta' : rotuloImporte} unidad="$" importe inputmode="decimal" testid="oferta-precio" bind:valor={form.precio} error={errorDe('precio')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
+      <CampoOferta class="min-w-36 flex-1" rotulo={porKilo ? 'Precio por kilo' : form.tipo === 'PRECIO' ? 'Precio en oferta' : rotuloImporte} unidad="$" importe inputmode="decimal" testid="oferta-precio" obligatorio={!soloLectura} bind:valor={form.precio} error={errorDe('precio')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
     {/if}
     {#if normalKilo !== null}
       <span class="mt-6 shrink-0 text-control text-tinta-suave" data-testid="oferta-normal-kilo">Normal: <b class="num text-tinta">{formatearPantalla(normalKilo)} el kilo</b></span>
@@ -706,8 +803,8 @@
     <span class="text-minimo font-semibold text-tinta-suave">Tipo de oferta</span>
     <FilaBotones opciones={TIPOS} elegido={form.tipo} onElegir={cambiarTipo} etiqueta="Tipo de oferta" testid="oferta-tipo" estirar deshabilitado={congelado} />
   </div>
-  <h3 class={SECCION}>Productos</h3>
-  <ProductosOferta bind:this={productos} bind:form tipo={form.tipo} {info} deshabilitado={congelado} {productosApi} onElegir={elegirProducto} onQuitar={quitarProducto} verCostos={esDueno} />
+  <h3 class="{SECCION} gap-1">Productos{#if !soloLectura}<span class="text-error" title="Obligatorio" aria-hidden="true">*</span>{/if}</h3>
+  <ProductosOferta bind:this={productos} bind:form tipo={form.tipo} {info} deshabilitado={congelado} {productosApi} onElegir={elegirProducto} onQuitar={quitarProducto} verCostos={esDueno} {soloLectura} errorProductos={errorDe('productos') ?? errorDe('cantidadItem')} errorComplemento={errorDe('complemento')} />
   {@render precios()}
 {/snippet}
 
@@ -719,20 +816,24 @@
 {#if errorCarga !== null}
   <Aviso tipo="error" titulo={errorCarga} rol="alert" testid="oferta-error" accion={{ texto: 'Volver a la lista', href: hrefGestion('ofertas') }} />
 {:else if !cargando}
-  <div class="grid shrink-0 grid-cols-1 gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:flex-1 min-[68.75rem]:shrink min-[68.75rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" data-testid="ficha-oferta">
+  <div bind:this={ficha} class="grid shrink-0 grid-cols-1 gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:flex-1 min-[68.75rem]:shrink min-[68.75rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" data-testid="ficha-oferta">
     <Panel etiqueta="Ficha de la oferta" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" class="min-h-0">
       <div class="-mx-3 -mt-3 flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-linea px-3 py-1.5">
         <h2 class="m-0 min-w-0 flex-1 truncate text-panel font-extrabold" id="titulo-oferta">{titulo}</h2>
         {#if estadoCabecera}<Estado tono={estadoCabecera.tono} texto={estadoCabecera.texto} testid="oferta-estado-ficha" />{/if}
         {#if oferta?.origen === 'ASISTENTE'}<span class="text-detalle text-tinta-suave" data-testid="oferta-armada-asistente">La armó el asistente</span>{/if}
-        {#if oferta === null}
-          <span class="text-detalle font-semibold text-atencion" data-testid="oferta-sin-guardar">● Sin guardar</span>
-        {:else if sucio && modo !== 'terminada'}
-          <span class="text-detalle font-semibold text-atencion" data-testid="oferta-sin-guardar">● Cambios sin guardar</span>
+        <Guardado visible={ok} testid="oferta-ok" />
+        {#if ok && esDueno && oferta?.estado === 'ACTIVA'}
+          <Boton tamano="chico" icono="impresora" data-testid="oferta-imprimir-cartel" onclick={() => oferta !== null && pedirCartelesDeOfertas([oferta.id])}>Hacer el cartel</Boton>
+        {/if}
+        {#if sinGuardar !== null}
+          <span class="text-detalle font-semibold text-atencion" data-testid="oferta-sin-guardar">● {sinGuardar}</span>
         {/if}
         {#if modo === 'nueva' || modo === 'borrador'}
           <Boton tamano="encabezado" disabled={enVuelo} data-testid="oferta-guardar-borrador" onclick={() => void guardar('borrador')}>Guardar borrador</Boton>
           <Boton variante="principal" tamano="encabezado" icono="listo" disabled={enVuelo} data-testid="oferta-guardar-activar" onclick={() => void guardar('activar')}>Guardar y activar</Boton>
+        {:else if oferta !== null && yaTermino(oferta, ahora)}
+          <Boton variante="principal" tamano="encabezado" icono="mas" data-testid="oferta-repetir" onclick={repetir}>Repetir la oferta</Boton>
         {:else if activa}
           <Boton variante="principal" tamano="encabezado" icono="listo" disabled={enVuelo || sinVerificar || (modo === 'con-ventas' && !sucio)} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</Boton>
         {/if}
@@ -741,20 +842,11 @@
       {#if errorGuardar !== null}
         <Aviso tipo={codigoError === 'oferta_solapada' ? 'atencion' : 'error'} titulo={errorGuardar} rol="alert" testid="oferta-error" onCerrar={() => (errorGuardar = null)} />
       {/if}
-      {#if ok}
-        <Aviso
-          tipo="listo"
-          titulo="Oferta guardada."
-          testid="oferta-ok"
-          onCerrar={() => (ok = false)}
-          accion={esDueno && oferta?.estado === 'ACTIVA' ? { texto: 'Imprimir cartel', onclick: () => oferta !== null && pedirCartelesDeOfertas([oferta.id]), testid: 'oferta-imprimir-cartel' } : undefined}
-        />
-      {/if}
       {#if modo === 'con-ventas'}
         <Aviso tipo="info" titulo="Esta oferta ya tuvo ventas." texto="Solo se puede cambiar el título y la fecha de fin." testid="oferta-nota" />
       {:else if nota !== null}<Aviso tipo="info" texto={nota} testid="oferta-nota" />{/if}
 
-      <CampoOferta rotulo="Título" inputmode="text" testid="oferta-titulo" bind:valor={form.titulo} disabled={soloLectura || sinVerificar} />
+      <CampoOferta rotulo="Título" inputmode="text" testid="oferta-titulo" obligatorio={!soloLectura} bind:valor={form.titulo} error={errorDe('titulo')} disabled={soloLectura || sinVerificar} />
 
       {#if modo === 'con-ventas'}
         <!-- Como en el lienzo: los controles se ven como siempre; el recuadro dice que no se pueden cambiar. -->
@@ -786,8 +878,8 @@
 
       <h3 class={SECCION}>Cuándo</h3>
       <div class="flex shrink-0 flex-wrap items-start gap-2.5">
-        <CampoOferta class="min-w-36 flex-1" rotulo="Desde" type="date" testid="oferta-desde" bind:valor={form.desde} disabled={congelado} />
-        <CampoOferta class="min-w-36 flex-1" rotulo="Hasta" type="date" testid="oferta-hasta" bind:valor={form.hasta} disabled={soloLectura || sinVerificar} />
+        <CampoOferta class="min-w-36 flex-1" rotulo="Desde" type="date" testid="oferta-desde" obligatorio={!soloLectura} bind:valor={form.desde} error={errorDe('desde')} disabled={congelado} />
+        <CampoOferta class="min-w-36 flex-1" rotulo="Hasta" type="date" testid="oferta-hasta" obligatorio={!soloLectura} bind:valor={form.hasta} error={errorDe('hasta')} disabled={soloLectura || sinVerificar} />
         <ListaElegir class="min-w-36 flex-1" rotulo="Días" data-testid="oferta-dias" value={diasElegidos} opciones={opcionesDias} disabled={congelado} onchange={elegirDias} />
       </div>
       {#if porKilo && modo !== 'terminada'}
@@ -806,12 +898,16 @@
     </Panel>
 
     <div class="flex flex-col gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:overflow-y-auto">
-      <Simulador {evaluacion} sinProductos={form.items.length === 0} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
+      <Simulador {evaluacion} terminada={soloLectura} falta={congelado ? [] : faltaParaSimular(form)} {errorSimular} calculando={modo !== 'terminada' && listoParaSimular(form)} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
       {#if oferta !== null && oferta.estado !== 'BORRADOR'}
         <PanelResultado estado={resultado} necesitaPorDia={ritmo?.necesitaPorDia ?? null} pesable={form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno ? cartelYWhatsApp : undefined} />
       {/if}
     </div>
   </div>
+{/if}
+
+{#if perdida !== null}
+  <ModalConfirmarSimple titulo={perdida.titulo} texto={perdida.texto} verbo={perdida.verbo} ocupado={enVuelo} alConfirmar={activarIgual} alCerrar={() => (perdida = null)} testid="oferta-perdida" />
 {/if}
 
 {#if terminarAbierto}

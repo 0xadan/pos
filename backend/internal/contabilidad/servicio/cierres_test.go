@@ -517,3 +517,145 @@ func TestCobroParcial_BloqueosYMensajes_CierreZ(t *testing.T) {
 		})
 	}
 }
+
+// RF-20 RN-22 (auditoría 2026-12-26, B-008 y N-07; decisión D7 a): la PC andaba adelantada y la hora se corrige a mitad
+// del turno. El resumen cortaba por «hasta ahora» y dejaba afuera lo anotado con una hora posterior: el esperado bajaba,
+// el Z cerraba con ese «sobrante» y lo que quedaba afuera no contaba en ningún turno. Ahora el turno abierto suma todo
+// lo suyo, sin corte por hora; la hora de cierre sigue siendo la de ahora y el turno cerrado se lee igual.
+func TestCierreZ_RelojQueRetrocede_B008(t *testing.T) {
+	e := nuevaCaja(t)
+	d := e.turnoCompleto()
+	// Retrocede 2 min y medio: el retiro y el pago a proveedor quedan «en el futuro».
+	e.reloj.Avanzar(-150 * time.Second)
+	ahora := e.ahoraMs()
+
+	p, err := e.svc.PreviaZ(conCaja(t), cents(1_970_000))
+	if err != nil {
+		t.Fatalf("PreviaZ: %v", err)
+	}
+	if p.EsperadoCentavos != 1_970_000 || p.DiferenciaCentavos != 0 {
+		t.Fatalf("previa = esperado %d, diferencia %d; quiero 1970000 y 0 (todo lo del turno)", p.EsperadoCentavos, p.DiferenciaCentavos)
+	}
+	resumenCompleto(t, e, d, p.Resumen)
+	// Un solo número para el efectivo esperado: el de «ver efectivo» y el aviso de retiro es el mismo (N-07).
+	ef, err := e.svc.EfectivoEsperadoTurnoAbierto(conCaja(t))
+	if err != nil {
+		t.Fatalf("EfectivoEsperadoTurnoAbierto: %v", err)
+	}
+	if ef.EsperadoEfectivoCentavos != p.EsperadoCentavos {
+		t.Errorf("efectivo en el cajón = %d; quiero el de la previa, %d", ef.EsperadoEfectivoCentavos, p.EsperadoCentavos)
+	}
+	x, err := e.svc.CierreX(conCaja(t), false, nil)
+	if err != nil {
+		t.Fatalf("CierreX: %v", err)
+	}
+	resumenCompleto(t, e, d, x)
+
+	res, err := e.svc.CerrarZ(conCaja(t), cents(1_970_000), 1_970_000)
+	if err != nil {
+		t.Fatalf("CerrarZ: %v", err)
+	}
+	resumenCompleto(t, e, d, res.Resumen)
+	if res.EsperadoCentavos != 1_970_000 || res.DiferenciaCentavos != 0 || !res.Cierre.Equal(ahora) || !res.Resumen.Hasta.Equal(ahora) {
+		t.Fatalf("cierre = %+v; quiero esperado 1970000, sin diferencia y cierre = ahora (%v)", res, ahora)
+	}
+	// El turno ya cerrado se lee igual: la reimpresión y el resumen del día no pierden lo anotado después del cierre.
+	imp, err := e.svc.ImpresionCierre(t.Context(), d.turno, nil)
+	if err != nil {
+		t.Fatalf("ImpresionCierre: %v", err)
+	}
+	resumenCompleto(t, e, d, imp.Resumen)
+	if !imp.Resumen.Hasta.Equal(ahora) {
+		t.Errorf("hasta de la reimpresión = %v; quiero el cierre %v", imp.Resumen.Hasta, ahora)
+	}
+}
+
+// RF-20 RF-21 (B-008, revisor de pagos): la lista de cierres cuenta lo mismo que el Z. Con la hora atrasada hasta antes
+// de las ventas, «vendido» y la cantidad de ventas del cierre guardado no las pierden.
+func TestHistorialDeCierres_RelojQueRetrocede_B008(t *testing.T) {
+	e := nuevaCaja(t)
+	d := e.turnoCompleto()
+	// Vuelve a medio minuto de la apertura: las dos ventas quedan anotadas «más tarde» que el cierre.
+	e.reloj.Avanzar(-390 * time.Second)
+	if _, err := e.svc.CerrarZ(conCaja(t), cents(1_970_000), 1_970_000); err != nil {
+		t.Fatalf("CerrarZ: %v", err)
+	}
+	l, err := e.svc.ListarCierres(t.Context(), 10)
+	if err != nil || len(l) != 1 || l[0].TurnoID != d.turno {
+		t.Fatalf("ListarCierres = %+v, %v; quiero el turno %d", l, err, d.turno)
+	}
+	if l[0].VendidoCentavos != 420_000 || l[0].CantidadVentas != 2 {
+		t.Errorf("lista: vendido %d en %d ventas; quiero 420000 ($1.700 en efectivo y $2.500 fiado) en 2", l[0].VendidoCentavos, l[0].CantidadVentas)
+	}
+	// El resumen del día (RF-58) tampoco las pierde.
+	rd, err := e.svc.ResumenDiario(conCaja(t), d.turno)
+	if err != nil {
+		t.Fatalf("ResumenDiario: %v", err)
+	}
+	quiero := []dominio.VentasMedio{{Medio: "EFECTIVO", MontoCentavos: 170_000}, {Medio: "FIADO", MontoCentavos: 250_000}}
+	if !slices.Equal(rd.VentasPorMedio, quiero) {
+		t.Errorf("resumen del día: ventas por medio = %+v; quiero %+v", rd.VentasPorMedio, quiero)
+	}
+}
+
+// RF-20 (B-008, revisor de dinero): el X que se imprime dice lo mismo que el de la pantalla, también con la hora atrasada.
+func TestCierreX_ImpresoIgualALaPantalla_B008(t *testing.T) {
+	e := nuevaCaja(t)
+	d := e.turnoCompleto()
+	e.reloj.Avanzar(-150 * time.Second) // el retiro y el pago a proveedor quedan «en el futuro»
+	x, err := e.svc.CierreX(conCaja(t), true, nil)
+	if err != nil {
+		t.Fatalf("CierreX: %v", err)
+	}
+	resumenCompleto(t, e, d, x)
+	ev := e.eventosCaja()
+	p := ev[len(ev)-1]
+	if p.Tipo != servicio.ImpresionCierreX || p.Hasta == nil {
+		t.Fatalf("evento de impresión = %+v", p)
+	}
+	imp, err := e.svc.ImpresionCierre(t.Context(), d.turno, p.Hasta)
+	if err != nil {
+		t.Fatalf("ImpresionCierre: %v", err)
+	}
+	resumenCompleto(t, e, d, imp.Resumen)
+}
+
+// RF-20 RF-75 (B-008, decisión D7 a): con la hora de la PC atrasada respecto de lo anotado en el turno, la vista previa
+// del Z y los avisos de pantalla lo dicen. No frena el cierre.
+func TestAvisos_HoraPosteriorEnTurno_B008(t *testing.T) {
+	e := nuevaCaja(t)
+	e.turnoCompleto()
+	tiene := func(av []dominio.Aviso) bool {
+		for _, a := range av {
+			if a.Codigo == dominio.CodigoHoraPosteriorEnTurno {
+				return true
+			}
+		}
+		return false
+	}
+	mirar := func() (pantalla, previa bool) {
+		t.Helper()
+		av, err := e.svc.AvisosPantalla(conCaja(t))
+		if err != nil {
+			t.Fatalf("AvisosPantalla: %v", err)
+		}
+		p, err := e.svc.PreviaZ(conCaja(t), cents(1_970_000))
+		if err != nil {
+			t.Fatalf("PreviaZ: %v", err)
+		}
+		return tiene(av), tiene(p.Avisos)
+	}
+	if pantalla, previa := mirar(); pantalla || previa {
+		t.Fatalf("con la hora bien: pantalla %v, previa %v; quiero sin aviso", pantalla, previa)
+	}
+	e.reloj.Avanzar(-150 * time.Second)
+	if pantalla, previa := mirar(); !pantalla || !previa {
+		t.Fatalf("con la hora atrasada: pantalla %v, previa %v; quiero el aviso en las dos", pantalla, previa)
+	}
+	if _, err := e.svc.CerrarZ(conCaja(t), cents(1_970_000), 1_970_000); err != nil {
+		t.Fatalf("CerrarZ con la hora atrasada: %v; el aviso no frena", err)
+	}
+	if av, err := e.svc.AvisosPantalla(conCaja(t)); err != nil || tiene(av) {
+		t.Errorf("sin turno abierto: %v, %v; quiero sin el aviso", codigos(av), err)
+	}
+}

@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	posdominio "pos/backend/internal/pos/dominio"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -836,5 +837,31 @@ func TestTarjetaManual_CuponUnicoYRollback(t *testing.T) {
 	s, b = a.post("/api/caja/ticket/cobrar", sinRecargo)
 	if s != http.StatusOK || !strings.Contains(string(b), `"recargo_tarjeta_centavos":120000`) {
 		t.Fatalf("cobro con la tabla = %d %s", s, b)
+	}
+}
+
+// RN-22 (auditoría 2026-12-26, N-31): `venta_id` del pedido llega al servicio. Si no es el ticket abierto, 409 y no se
+// cobra nada; con el id del ticket abierto, o sin el dato, cobra.
+func TestHTTPCobrar_PedidoDeOtraVenta_N31(t *testing.T) {
+	a := nuevaAPICobro(t)
+	a.sembrarProducto("Aceite", 495_000, "7791111111111")
+	a.escanear("7791111111111")
+	pagos := `"pagos":[{"medio":"EFECTIVO","monto_centavos":495000,"efectivo_recibido_centavos":500000}],"imprimir":false`
+	s, b := a.post("/api/caja/ticket/cobrar", `{"venta_id":999999,`+pagos+`}`)
+	if s != http.StatusConflict || a.codigoErr(b) != "ticket_modificado" {
+		t.Fatalf("pedido de otra venta = %d %s; quiero 409 ticket_modificado", s, b)
+	}
+	s, b = a.get("/api/caja/ticket")
+	var tk struct {
+		Venta *struct {
+			ID     int64  `json:"id"`
+			Estado string `json:"estado"`
+		} `json:"venta"`
+	}
+	if err := json.Unmarshal(b, &tk); s != http.StatusOK || err != nil || tk.Venta == nil || tk.Venta.Estado != "EnCurso" {
+		t.Fatalf("ticket después del rechazo = %d %s (%v); quiero el mismo, sin cobrar", s, b, err)
+	}
+	if s, b := a.post("/api/caja/ticket/cobrar", `{"venta_id":`+strconv.FormatInt(tk.Venta.ID, 10)+`,`+pagos+`}`); s != http.StatusOK {
+		t.Fatalf("con el id del ticket abierto = %d %s; quiero 200", s, b)
 	}
 }

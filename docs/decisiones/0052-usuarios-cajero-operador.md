@@ -22,3 +22,14 @@ Los intentos cuentan contra el sujeto (el Cajero que opera, o el Dueño). Por es
 ## Consecuencias
 - `operador_usuario_id` no figura en 7.2 del maestro; se puede sumar en la próxima versión (propuesta opcional).
 - Sin dependencias nuevas.
+
+## Enmienda del 2026-12-27: el bloqueo crece y «Hoy» lo avisa
+Auditoría del 2026-12-26, B-022 (decisión del Dueño D14). Cambia el punto 3; el resto queda igual.
+
+- **El bloqueo crece si se repite.** El primero de cada 24 horas dura 5 minutos; el segundo, 15; del tercero en adelante, una hora (`usuarios.DuracionDelBloqueo`). Se cuentan los `USUARIO_BLOQUEADO` de ese usuario en las últimas 24 horas (`VentanaBloqueos`), leídos de la auditoría dentro de la misma transacción.
+- **Un PIN bien puesto no achica el siguiente bloqueo.** Borra el contador de fallos, como antes, pero no la cuenta de bloqueos del día: si no, quien prueba el PIN del Dueño espera a que el Dueño lo use y vuelve a empezar de 5 minutos.
+- **Cada uno sigue con su cuenta** (el sujeto). No hay contador único para el PIN del Dueño: es lo que este ADR evita a propósito, para que un Cajero no pueda dejar al Dueño sin PIN.
+- **Aviso en «Hoy»** (`PIN_BLOQUEADO`, advertencia, solo en «Hoy»): «Hubo N bloqueos de PIN en las últimas 24 horas: …», con los nombres y un botón a Informes › Auditoría. Se va solo a las 24 horas del último.
+- **Riesgo que crece con esto:** desde `U` o desde el emparejamiento se puede bloquear al Dueño; antes eran 5 minutos y ahora, insistiendo, llega a una hora. Sale con `scripts/restablecer-pin.sh` (la frase del Dueño, por terminal), que pone un PIN nuevo y borra el bloqueo.
+- El PIN del Dueño sigue siendo de 4 a 8 dígitos: pedir 6 queda a decisión del Dueño.
+- La lámina H-Emparejar dice «Al quinto hay que esperar 5 minutos.»: sigue siendo cierto para el primer bloqueo del día y no se tocó.

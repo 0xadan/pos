@@ -295,6 +295,68 @@ async function confirmarPin(page: Page): Promise<void> {
   await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
+async function guardarFlags(page: Page, valores: Record<string, unknown>): Promise<void> {
+  const r = await page.request.get('/api/configuracion')
+  const { flags } = (await r.json()) as { flags: { huella: string; valores: object } }
+  const g = await page.request.put('/api/configuracion/flags', con({ huella: flags.huella, valores: { ...flags.valores, ...valores }, pin: PIN_E2E }))
+  expect(g.status(), await g.text()).toBe(200)
+}
+
+// Auditoría 2026-12-26, F-005: «Cobrar de nuevo» repite la confirmación del rubro del primer pedido. Antes el segundo
+// pedido iba sin ella, el backend contestaba 409 y la espera quedaba con «Esa cuenta no puede facturar algún rubro del
+// ticket», sin forma de confirmar desde ahí.
+test('validacionCobro_F005: tras «Cobrar igual», un QR vencido se cobra de nuevo sin volver al ticket', async ({ page }) => {
+  test.setTimeout(150_000)
+  await preparar(page)
+  await guardarFlags(page, { mp_integracion_enabled: true, mp_qr_vencimiento: 'PT30S' })
+  const alta = await page.request.post(
+    '/api/cuentas-cobro',
+    con({
+      cuit: CUIT_A, tipo: 'MANUAL', nombre: `Cuenta A QR ${Date.now()}`, alias: null, cvu: null, terminal_id: null,
+      admite_transferencia: false, admite_qr: true, admite_tarjeta: false, pin: PIN_E2E,
+    }),
+  )
+  expect(alta.status(), await alta.text()).toBe(201)
+  const cuentaQR = ((await alta.json()) as { cuenta: { id: number } }).cuenta.id
+  try {
+    const mp = await page.request.post(`/api/cuentas-cobro/${cuentaQR}/mp`, con({ token: 'TEST-qr-vence-f005', pin: PIN_E2E }))
+    expect(mp.status(), await mp.text()).toBe(200)
+    const caja = await page.request.put(`/api/cuentas-cobro/${cuentaQR}/mp/caja`, con({ sucursal_id: 'S2', external_pos_id: 'CAJA2', pin: PIN_E2E }))
+    expect(caja.status(), await caja.text()).toBe(200)
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+
+    await escanearConLector(page, EAN_QUESO)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$1.000')
+    await page.getByTestId('boton-cobrar').click()
+    await dialogo(page).getByTestId('medio-qr').click()
+    await elegirCuenta(dialogo(page).getByTestId('cobro-qr'), cuentaQR)
+    await expect(page.getByTestId('aviso-rubro')).toContainText('Fiambrería')
+    await page.getByTestId('rubro-seguir').click()
+    const primero = page.waitForRequest((x) => x.method() === 'POST' && x.url().endsWith('/cobro-qr'))
+    await page.getByTestId('boton-confirmar-cobro').click()
+    expect((await primero).postDataJSON()).toMatchObject({ rubros_confirmados: [cuentaQR] })
+    const espera = page.getByTestId('esperando-qr')
+    await expect(espera).toBeVisible()
+
+    const deNuevo = espera.getByRole('button', { name: 'Cobrar de nuevo con QR' })
+    await expect(deNuevo).toBeVisible({ timeout: 45_000 })
+    const segundo = page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/cobro-qr'))
+    await deNuevo.click()
+    const r2 = await segundo
+    expect(r2.request().postDataJSON()).toMatchObject({ rubros_confirmados: [cuentaQR] })
+    expect(r2.ok(), `${r2.status()} ${await r2.text()}`).toBe(true)
+    await expect(page.getByText('Esa cuenta no puede facturar algún rubro del ticket')).toHaveCount(0)
+    await expect(espera.getByRole('button', { name: 'Cancelar el cobro' })).toBeVisible()
+  } finally {
+    await page.request.post('/api/caja/ticket/cobro-qr/cancelar', con({}))
+    await limpiarTicketSiExiste(page)
+    await page.request.post(`/api/cuentas-cobro/${cuentaQR}/mp/quitar`, con({ pin: PIN_E2E }))
+    await bajaCuenta(page, cuentaQR)
+    await guardarFlags(page, { mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
+  }
+})
+
 // RF-54 RN-21: rubros por CUIT desde Configuración, con PIN; vacío = todos; no se guarda sin ninguno.
 test('validacionCobro_Configuracion: rubros del CUIT con PIN y aviso «Sin rubros cargados»', async ({ page }) => {
   test.setTimeout(60_000)

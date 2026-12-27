@@ -19,6 +19,7 @@ import {
   asegurarTurnoAbierto,
   cerrarTurnoPorAPI,
   dialogoCobroCC,
+  duenoSinVerificar,
   elegirClienteCC,
   escanearConLector,
   esperadoDelTurno,
@@ -130,6 +131,11 @@ test('cliente equivocado: se anula con PIN, la deuda y la caja vuelven, y se cob
   await expect(page.getByTestId('tarjetas-cuenta')).toContainText(/Debe\s*\$20\.000/)
   await expect(page.getByTestId('tarjetas-cuenta')).toContainText('todavía no pagó')
   await captura(page, 'ficha-anulado')
+  // U-105: a 1366 la fecha del movimiento entra entera.
+  const antesDeAchicar = page.viewportSize()!
+  await page.setViewportSize({ width: 1366, height: 768 })
+  expect(await page.getByTestId('movimiento-fecha').evaluateAll((c) => c.filter((x) => x.scrollWidth > x.clientWidth).length)).toBe(0)
+  await page.setViewportSize(antesDeAchicar)
 
   await page.goto('/#/informes/control/auditoria')
   const fila = page.getByTestId(/^auditoria-fila-/).filter({ hasText: perez })
@@ -217,6 +223,8 @@ test('con factura pide antes la nota de crédito y después se puede anular', as
   await expect(nc).toHaveCount(0)
   await expect.poll(bloqueo, { timeout: 20_000 }).toBeNull()
 
+  // El PIN de la nota de crédito dejó al Dueño verificado (ADR 0133): para ver que anular lo pide, sale.
+  await duenoSinVerificar(page)
   await page.reload()
   await abrirAnular(page, id)
   await expect(w.getByTestId('anular-aviso')).toHaveText([/Esto no devuelve la plata\.\s*Si entró, cargala de nuevo al cliente correcto\./])

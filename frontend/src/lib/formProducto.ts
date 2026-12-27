@@ -185,9 +185,12 @@ export function camposDesdeProducto(p: Producto): CamposProducto {
   }
 }
 
-export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string; campo?: 'contenido' } {
-  if (c.nombre.trim() === '') return { ok: false, error: 'Falta el nombre.' }
-  if (c.categoriaId === null) return { ok: false, error: 'Falta la categoría.' }
+/** Campos cuyo error se muestra debajo y se lleva el foco (U-094). */
+export type CampoObligatorio = 'nombre' | 'categoria' | 'precio'
+
+export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string; campo?: CampoObligatorio | 'contenido' } {
+  if (c.nombre.trim() === '') return { ok: false, error: 'Falta el nombre.', campo: 'nombre' }
+  if (c.categoriaId === null) return { ok: false, error: 'Falta la categoría.', campo: 'categoria' }
   const costo = c.costo.trim() === '' ? 0 : centavosDeCampo(c.costo)
   if (costo === null) return { ok: false, error: 'El costo no es válido.' }
   const datos: DatosProducto = {
@@ -207,9 +210,9 @@ export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosPro
     unidadContenido: null,
   }
   if (c.tipo === 'NORMAL') {
-    if (c.precio.trim() === '') return { ok: false, error: 'Ingresá el precio.' }
+    if (c.precio.trim() === '') return { ok: false, error: 'Ingresá el precio.', campo: 'precio' }
     const p = centavosDeCampo(c.precio)
-    if (p === null) return { ok: false, error: 'El precio no es válido.' }
+    if (p === null) return { ok: false, error: 'El precio no es válido.', campo: 'precio' }
     datos.precioVentaCentavos = p
     // Solo «Por unidad» lleva contenido neto (RF-16); sin número no se manda la unidad.
     const n = contenidoDeCampo(c.contenido)
@@ -219,9 +222,9 @@ export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosPro
       datos.unidadContenido = c.unidadContenido
     }
   } else if (c.tipo === 'PESABLE') {
-    if (c.precioKg.trim() === '') return { ok: false, error: 'Ingresá el precio por kg.' }
+    if (c.precioKg.trim() === '') return { ok: false, error: 'Ingresá el precio por kg.', campo: 'precio' }
     const p = centavosDeCampo(c.precioKg)
-    if (p === null) return { ok: false, error: 'El precio por kg no es válido.' }
+    if (p === null) return { ok: false, error: 'El precio por kg no es válido.', campo: 'precio' }
     if (!/^[0-9]{3}$/.test(c.plu.trim())) return { ok: false, error: 'El PLU va de 100 a 399.' }
     datos.precioKgCentavos = p
     datos.plu = Number(c.plu.trim())

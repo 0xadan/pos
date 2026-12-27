@@ -41,6 +41,15 @@ describe('Flags: control de stock (RF-19, RN-05)', () => {
   it('editable y apagado: llave apagada', () => {
     expect(prendida(html(flags(true, false)))).toBe('false')
   })
+  // 0161 punto 23 (U-062)
+  it('el texto de abajo dice lo que pasa según esté prendido o apagado', () => {
+    const si = html(flags(true))
+    expect(si).toContain('Descuenta en cada venta y avisa cuando falta.')
+    expect(si).not.toContain('Apagado, no se descuenta')
+    const no = html(flags(true, false))
+    expect(no).toContain('Apagado, no se descuenta ni se avisa de faltantes.')
+    expect(no).not.toContain('Descuenta en cada venta')
+  })
   it('no editable: no hay llave', () => {
     expect(html(flags(false))).not.toContain('flag-stock_control_global')
   })

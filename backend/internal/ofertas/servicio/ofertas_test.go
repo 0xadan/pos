@@ -359,6 +359,8 @@ func TestEditarActivaBajoPiso(t *testing.T) {
 	if g, _ := e.svc.Oferta(e.ctx, bor.ID); g.Estado != servicio.EstadoBorrador {
 		t.Errorf("activar rechazada dejó estado %s", g.Estado)
 	}
+	// El PIN bueno de arriba dejó al Dueño verificado (ADR 0133): para ver el pedido sin PIN hay que salir.
+	e.usu.OlvidarVerificacion(1)
 	_, err = e.svc.Activar(e.ctx, bor.ID, servicio.Forzado{Forzar: true})
 	quiere(t, err, "pin_requerido", msgPINRequerido)
 	act, err := e.svc.Activar(e.ctx, bor.ID, servicio.Forzado{Forzar: true, PIN: pinDueno})

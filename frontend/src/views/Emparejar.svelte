@@ -11,6 +11,10 @@
   import CampoPin from '../components/base/CampoPin.svelte'
   import PinOlvidado from '../components/configuracion/PinOlvidado.svelte'
   import { api, emparejar, pedirSesion } from '../stores/sesion.svelte'
+  import AvisoLector from '../components/AvisoLector.svelte'
+  import { crearAudioWeb } from '../lib/audio'
+  import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
+  import { instalarLector } from '../teclado/lectorDom'
 
   const SIN_CONEXION = 'No se puede conectar con el sistema. Fijate que el programa esté abierto.'
   let local = $state('Mi local')
@@ -23,6 +27,9 @@
   let enviando = $state(false)
   let olvidado = $state(false)
   let campo = $state<HTMLInputElement>()
+  const audio = crearAudioWeb()
+  let avisoLector = $state<{ texto: string; marca: number } | null>(null)
+  let marcaAviso = 0
 
   onMount(() => {
     // Sin respuesta se sigue con «Emparejar»: si faltara el PIN, el backend lo dice al enviar.
@@ -33,6 +40,16 @@
       },
       () => {},
     )
+    // El lector se ignora con sonido de error (RN-15; auditoría 2026-12-26, N-03): una lectura no se manda como PIN.
+    // Sin emparejar no se puede leer la configuración: va el umbral por defecto.
+    return instalarLector<null>({
+      umbralMs: () => UMBRAL_POR_DEFECTO_MS,
+      contexto: () => null,
+      alLeer: () => {
+        audio.error()
+        avisoLector = { texto: 'En esta pantalla no se puede escanear.', marca: ++marcaAviso }
+      },
+    })
   })
 
   $effect(() => {
@@ -134,3 +151,9 @@
   </section>
   {#if olvidado}<PinOlvidado onCerrar={() => void cerrarOlvidado()} />{/if}
 </div>
+
+{#if avisoLector}
+  {#key avisoLector.marca}
+    <AvisoLector texto={avisoLector.texto} marca={avisoLector.marca} onCerrar={() => (avisoLector = null)} />
+  {/key}
+{/if}

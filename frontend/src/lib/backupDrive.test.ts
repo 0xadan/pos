@@ -11,6 +11,7 @@ import {
   motivoSubida,
   partirAviso,
   esErrorDeDatos,
+  faltaContrasena,
   textoErrorConectar,
   segundaLinea,
   tamanoMB,
@@ -231,5 +232,14 @@ describe('textoErrorConectar (revisión F4: sin jerga)', () => {
     expect(esErrorDeDatos(new ErrorApi('datos_invalidos', 'm', 400))).toBe(true)
     expect(esErrorDeDatos(new ErrorApi('sin_internet', 'm', 503))).toBe(false)
     expect(esErrorDeDatos(new Error('x'))).toBe(false)
+  })
+})
+
+// Auditoría 2026-12-26, U-082: «Hacer una copia ahora» sin contraseña abre «Cargar contraseña».
+describe('faltaContrasena', () => {
+  it('solo el código falta_frase del backend', () => {
+    expect(faltaContrasena(new ErrorApi('falta_frase', 'Primero cargá la contraseña.', 409))).toBe(true)
+    expect(faltaContrasena(new ErrorApi('copia_en_curso', 'Ya se está haciendo.', 409))).toBe(false)
+    expect(faltaContrasena(new Error('falta_frase'))).toBe(false)
   })
 })

@@ -15,7 +15,7 @@
   import type { AlcanceAjuste, ModoAjuste, PedidoAgregarAjuste, TipoAjuste } from '../lib/ticket'
   import { operador } from '../stores/operador.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import { esErrorDePin, pinDesdeTexto, pinDirecto, pinListo } from '../lib/ventanaPin'
+  import { esErrorDePin, pasoPinAlConfirmar, pinDesdeTexto, pinDirecto } from '../lib/ventanaPin'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import CampoPin from './base/CampoPin.svelte'
@@ -195,7 +195,8 @@
     campoPin?.focus()
   }
 
-  export async function confirmar(): Promise<void> {
+  /** `conBoton`: se apretó «Aplicar» (ahí el PIN vacío sí es un error); sin él, es `Enter`. */
+  export async function confirmar(conBoton = false): Promise<void> {
     if (enviando) return
     if (alcance === 'ITEM' && itemSeleccionado === null) {
       audio.error()
@@ -221,7 +222,13 @@
       audio.error()
       return
     }
-    if (!directo && !pinListo(pin)) {
+    const paso = directo ? 'listo' : pasoPinAlConfirmar(pin, conBoton || document.activeElement === campoPin)
+    if (paso === 'pasar') {
+      // Enter en «Cuánto»: todavía no pudo escribir el PIN (U-098).
+      campoPin?.focus()
+      return
+    }
+    if (paso === 'error') {
       fallarPin(pin === '' ? 'Ingresá el PIN del Dueño.' : 'El PIN tiene de 4 a 8 números.')
       return
     }
@@ -254,6 +261,8 @@
   </div>
   {#if itemSeleccionado !== null}
     <Circulos opciones={alcances} elegido={alcance} onElegir={elegirAlcance} rotulo="Se aplica a" testid="ajuste-alcance" deshabilitado={enviando} />
+  {:else}
+    <p class="m-0 text-detalle text-tinta-suave" data-testid="ajuste-alcance-unico">Se aplica a todo el ticket.</p>
   {/if}
   <div class="flex items-center gap-3" data-testid="ajuste-previa">
     <!-- El margen interior va en el hijo: en el propio hijo flexible ensancha la caja. -->
@@ -267,6 +276,10 @@
       {previa === null ? '' : `${previa.ajusteCentavos < 0 ? 'Descuento' : 'Recargo'} de ${formatearPantalla(Math.abs(previa.ajusteCentavos))}`}
     </span>
   </div>
+  {#if alcance === 'TOTAL' && modo === 'PORCENTAJE'}
+    <!-- Queda fijo en pesos aunque después se agreguen productos (auditoría U-107). -->
+    <p class="m-0 text-detalle text-tinta-suave">Se calcula sobre lo cargado hasta ahora.</p>
+  {/if}
   {#if pidePin}
     <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
       <Icono nombre="candado" tamano={17} class="text-tinta-suave" />
@@ -290,7 +303,7 @@
 
   {#snippet pie()}
     <Boton sinFoco disabled={enviando} onclick={onCancelar}>Volver</Boton>
-    <Boton variante="principal" sinFoco icono="listo" data-testid="ajuste-confirmar" disabled={enviando} onclick={() => void confirmar()}
+    <Boton variante="principal" sinFoco icono="listo" data-testid="ajuste-confirmar" disabled={enviando} onclick={() => void confirmar(true)}
       >{enviando ? 'Aplicando…' : esDescuento ? 'Aplicar el descuento' : 'Aplicar el recargo'}</Boton
     >
   {/snippet}

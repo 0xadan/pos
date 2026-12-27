@@ -199,6 +199,12 @@ func condicionesProductos(f servicio.FiltroProductos) ([]string, []any) {
 		case servicio.RevisarPorVencer:
 			cond = append(cond, "vence_el <= ?")
 			args = append(args, f.VenceHasta)
+			if f.OcultarAgotados {
+				// Sin ningún movimiento todavía no se contó: el 0 no dice nada y el aviso queda.
+				cond = append(cond, `NOT (stock_milesimas <= 0
+					AND (controla_stock = 1 OR (stock_excluido = 0 AND categoria_id IN (SELECT id FROM categoria WHERE controla_stock = 1)))
+					AND EXISTS (SELECT 1 FROM movimiento_stock m WHERE m.producto_id = producto.id))`)
+			}
 		case servicio.RevisarSinCosto:
 			cond = append(cond, "costo_centavos = 0")
 		case servicio.RevisarSinFoto:

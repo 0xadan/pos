@@ -133,7 +133,7 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await cobro.getByLabel('Cuánto paga').fill('5000')
     await cobro.getByLabel('Recibió').fill('10000')
     // T-DIS-12: es el modal de la caja (Alt+W) con el cliente fijo: «Con» arranca en Efectivo y suma las cuentas de cobro que haya.
-    await expect(cobro.getByTestId('cc-va-a-deber')).toHaveText('$3.000')
+    await expect(cobro.getByTestId('cc-fila-previa').getByRole('cell').last()).toHaveText('$3.000')
     await expect(cobro.getByTestId('cobro-cc-vuelto')).toHaveText('$5.000')
     await expect(cobro.getByRole('radiogroup', { name: 'Con qué paga' }).getByRole('radio').first()).toHaveText('Efectivo')
     await expect(cobro.getByTestId('cc-cambiar')).toHaveCount(0)
@@ -152,7 +152,7 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
 
     // Salda lo que queda.
     await page.getByTestId('cobrar-cuenta').click()
-    await expect(cobro.getByTestId('cc-va-a-deber')).toHaveText('$0')
+    await expect(cobro.getByTestId('cc-fila-previa').getByRole('cell').last()).toHaveText('$0')
     await cobro.getByTestId('cobro-cc-confirmar').click()
     await expect(cobro.getByTestId('cobro-cc-panel')).toHaveAttribute('data-estado', 'registrado')
     await cobro.getByTestId('cobro-cc-cerrar').click()

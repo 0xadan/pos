@@ -187,14 +187,14 @@ func TestAvisoPendienteCAE(t *testing.T) {
 	}
 	a := dominio.AvisoPendienteCAE(3)
 	if a == nil || a.Codigo != dominio.CodigoPendienteCAE || a.Nivel != dominio.NivelAdvertencia ||
-		a.Texto != "Hay 3 facturas trabadas hace más de 24 h." || a.Datos["cantidad"] != 3 {
+		a.Texto != "Hay 3 facturas trabadas." || a.Datos["cantidad"] != 3 {
 		t.Errorf("con 3 = %+v", a)
 	}
 }
 
 // RF-75: singular y textos con punto final, sin jerga.
 func TestAvisosTextosNuevos(t *testing.T) {
-	if a := dominio.AvisoPendienteCAE(1); a == nil || a.Texto != "Hay 1 factura trabada hace más de 24 h." {
+	if a := dominio.AvisoPendienteCAE(1); a == nil || a.Texto != "Hay 1 factura trabada." {
 		t.Errorf("con 1 = %+v", a)
 	}
 	if a := dominio.AvisoBackup(&dominio.EstadoBackup{TurnoID: 1, Estado: "SIN_FRASE"}); a == nil ||

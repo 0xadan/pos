@@ -23,7 +23,7 @@
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { textoDesdeApertura } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
-  import { avisosParaCierre, lineaAvisosCierre, principal } from '../lib/salud'
+  import { avisosParaCierre, principal, textoAvisosCierre } from '../lib/salud'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { conteoCierre } from '../stores/conteoCierre'
@@ -131,7 +131,7 @@
   const avisoPrincipal = $derived(principal(avisosSalud))
   const idTitulo = $derived(modo === 'cierre_z' ? 'titulo-cierre-z' : 'titulo-declaracion')
   const partesEspera = $derived(modo === 'cierre_z' ? textoTicketsACancelar(previa?.ticketsEnEspera ?? 0) : null)
-  const lineaAvisos = $derived(lineaAvisosCierre(avisosSalud))
+  const lineaAvisos = $derived(textoAvisosCierre(avisosSalud))
   const esperasCuenta = $derived(modo === 'cierre_z' ? (previa?.esperasCuenta ?? []) : [])
   const lotes = $derived(modo === 'cierre_z' ? (previa?.resumen.lotesTarjeta ?? []) : [])
   const hayParaRevisar = $derived(modo === 'cierre_z' && (partesEspera !== null || esperasCuenta.length > 0 || lotes.length > 0 || avisoPrincipal !== null))
@@ -713,11 +713,9 @@
           {#if avisoPrincipal && lineaAvisos}
             <div data-testid="linea-aviso" data-nivel={avisoPrincipal.nivel} data-codigo={avisoPrincipal.codigo}>
               <Aviso tipo={avisoPrincipal.nivel === 'grave' ? 'error' : 'atencion'} rol="alert">
-                <b data-testid="linea-aviso-texto">{lineaAvisos.titulo}</b>
-                {#if lineaAvisos.detalle}<span class="text-tinta-suave">{lineaAvisos.detalle}</span>{/if}
-                {#snippet acciones()}
-                  <Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => (hijo = 'avisos')}>Ver los avisos</Boton>
-                {/snippet}
+                <b data-testid="linea-aviso-texto">{lineaAvisos}</b>
+                <span aria-hidden="true">·</span>
+                <Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => (hijo = 'avisos')}>Ver los avisos</Boton>
               </Aviso>
             </div>
           {/if}

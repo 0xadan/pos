@@ -2,6 +2,7 @@
 // desplegables, detalle clave/valor, fecha en hora argentina y paginación sin repetidos. Sin DOM ni red.
 // El detalle es dato libre que escribió cada acción: todo sale como texto (nunca HTML ni instrucción).
 import type { EntradaAuditoria, FiltrosAuditoria } from './auditoriaApi'
+import { etiquetaMotivoARevisar } from './cobrosFacturacion'
 import { formatearPantalla } from './dinero'
 import { hoyLocal } from './fecha'
 import { restarDias } from './periodo'
@@ -73,6 +74,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   COBRO_CC_PASADO_MANUAL: 'Cobro de cuenta pasado a mano',
   PAGO_CC_TARDIO_RESUELTO: 'Pago de cuenta que llegó tarde',
   COBRO_CC_ANULADO: 'Cobro de cuenta anulado',
+  COBRO_CC_REIMPRESO: 'Reimpresión de comprobante de cobro',
   PARTE_COBRO_DEVOLUCION_NO_SALIO: 'Devolución que no salió',
   NOTA_CREDITO_COBRO_CUENTA: 'Nota de crédito de un cobro de cuenta',
   FACTURA_C_DE_NUEVO: 'Factura hecha de nuevo',
@@ -117,6 +119,33 @@ const COLACION = new Intl.Collator('es', { sensitivity: 'base' })
 export function opcionesAccion(f: FiltrosAuditoria): OpcionLista[] {
   const ac = f.acciones.map((c) => ({ valor: c, nombre: rotuloAccion(c) })).sort((a, b) => COLACION.compare(a.nombre, b.nombre))
   return [{ valor: '', nombre: 'Todas' }, ...ac]
+}
+
+/** El grupo de cada acción en el desplegable, por cómo empieza su código; el primero que coincide gana. */
+const GRUPOS_ACCION: readonly (readonly [string, RegExp])[] = [
+  ['Facturas', /^(NOTA_CREDITO|FACTURA|COMPROBANTE|SERIE_|RUBRO_CONFIRMADO)/],
+  ['Cobros y clientes', /^(COBRO|PAGO_QR|PAGO_CC|VINCULO|CUENTA_COBRO|CUOTAS|LOTE_|FIADO|LIMITE_FIADO|DEUDA|PARTE_COBRO|FACTURACION_COBROS)/],
+  ['Ventas', /^(DEVOLUCION|DESCUENTO|RECARGO|TICKET|ITEM_)/],
+  ['Caja y turno', /^(CAJON|RETIRO|INGRESO|PAGO_PROVEEDOR|PAGO_PENDIENTE|TURNO|CIERRE)/],
+  ['Productos, compras y precios', /^(PRECIO|COSTO|GRUPO_PRECIO|PRODUCTO|COMPRA|AJUSTE_STOCK|OFERTA|RUBRO)/],
+  ['Usuarios y PIN', /^(USUARIO|PIN_)/],
+  ['Sistema y copias', /^(CONFIGURACION|BACKUP|RESTAURAR|ACTUALIZACION|VOLVER)/],
+]
+
+export interface GrupoAcciones {
+  nombre: string
+  opciones: OpcionLista[]
+}
+
+/** Las acciones sin «Todas», agrupadas; dentro de cada grupo quedan en el orden en que llegan. */
+export function gruposAccion(opciones: readonly OpcionLista[]): GrupoAcciones[] {
+  const grupos = [...GRUPOS_ACCION.map(([nombre]) => ({ nombre, opciones: [] as OpcionLista[] })), { nombre: 'Otras', opciones: [] as OpcionLista[] }]
+  for (const o of opciones) {
+    if (o.valor === '') continue
+    const i = GRUPOS_ACCION.findIndex(([, patron]) => patron.test(o.valor))
+    grupos[i === -1 ? grupos.length - 1 : i].opciones.push(o)
+  }
+  return grupos.filter((g) => g.opciones.length > 0)
 }
 
 export function opcionesUsuario(f: FiltrosAuditoria): OpcionLista[] {
@@ -169,7 +198,32 @@ const ACENTOS: Readonly<Record<string, string>> = {
   clave: 'Clave',
   decision: 'Decisión',
   despues: 'Después',
+  accion: 'Acción',
+  operacion: 'Operación',
+  cuenta_cobro: 'Cuenta de cobro',
+  cobro_recibido: 'Cobro recibido n.º',
+  ver_cobros: 'Ver los cobros',
+  sonido_cobros: 'Sonido al cobrar',
 }
+
+// Códigos internos que el detalle guarda como valor. Van por clave: el mismo texto en un motivo o un nombre no se toca.
+const ESTADO_COBRO: Readonly<Record<string, string>> = {
+  Recibido: 'Recibido',
+  ARevisar: 'Para revisar',
+  AFacturar: 'Para facturar',
+  NoEsVenta: 'No es venta',
+}
+const VALORES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  ajuste: { dispositivo_emparejado: 'Caja emparejada', ia_clave: 'Clave de la IA' },
+  operacion: { emparejado: 'Primera vez', reemparejado: 'Emparejada de nuevo', cargada: 'Cargada', reemplazada: 'Cambiada', borrada: 'Borrada' },
+  origen: { pantalla: 'La pantalla', terminal: 'La terminal' },
+  accion: { no_es_venta: 'No es venta', volver_a_revisar: 'Volver a revisar', cobros_recibidos: 'Cobros recibidos' },
+  estado: ESTADO_COBRO,
+  desde: ESTADO_COBRO,
+  hacia: ESTADO_COBRO,
+}
+/** En un cambio de estado de un cobro, «desde» y «hacia» se leen «Antes» y «Ahora». */
+const ROTULO_ESTADO: Readonly<Record<string, string>> = { desde: 'Antes', hacia: 'Ahora' }
 
 /** Rótulo de una clave: sin `_id` ni `_centavos`; guiones a espacios y mayúscula inicial (tabla chica de acentos). */
 export function rotuloClave(clave: string): string {
@@ -198,7 +252,7 @@ function vacio(v: unknown): boolean {
 function textoValor(clave: string, v: unknown): string {
   if (typeof v === 'boolean') return v ? 'Sí' : 'No'
   if (typeof v === 'number') return clave.endsWith('_centavos') && Number.isSafeInteger(v) ? formatearPantalla(v) : String(v)
-  if (typeof v === 'string') return v
+  if (typeof v === 'string') return clave === 'motivos' ? etiquetaMotivoARevisar(v) : (VALORES[clave]?.[v] ?? v)
   if (Array.isArray(v)) return v.filter((x) => !vacio(x)).map((x) => textoValor(clave, x)).join(', ')
   if (esObjeto(v)) return paresEnLinea(v)
   return String(v)
@@ -254,7 +308,8 @@ export function itemsDetalle(detalle: Record<string, unknown> | null | undefined
     const lista = Array.isArray(v)
     const lineas = lista ? v.filter((x) => !vacio(x)).map((x) => textoValor(clave, x)) : [textoValor(clave, v)]
     if (lineas.length === 0 || lineas.every((l) => l === '')) continue
-    items.push({ clave, rotulo: rotuloClave(clave), lineas, ancho: lista || esObjeto(v) })
+    const rotulo = typeof v === 'string' && v in ESTADO_COBRO ? (ROTULO_ESTADO[clave] ?? rotuloClave(clave)) : rotuloClave(clave)
+    items.push({ clave, rotulo, lineas, ancho: lista || esObjeto(v) })
   }
   return items
 }
@@ -276,7 +331,16 @@ export interface FilaAuditoria {
   resumen?: string
 }
 
+/** La frase del backend trae los códigos internos en el emparejado y en la clave de la IA: se escribe acá. */
+function resumenDe(e: EntradaAuditoria): string | undefined {
+  const d = esObjeto(e.detalle) ? e.detalle : {}
+  if (d.ajuste === 'dispositivo_emparejado') return d.operacion === 'reemparejado' ? 'Caja emparejada de nuevo' : 'Caja emparejada'
+  if (d.ajuste === 'ia_clave' && typeof d.operacion === 'string') return `Clave de la IA ${(VALORES.operacion[d.operacion] ?? d.operacion).toLowerCase()}`
+  return e.resumen
+}
+
 export function filaDe(e: EntradaAuditoria): FilaAuditoria {
+  const resumen = resumenDe(e)
   return {
     id: e.id,
     fecha: fechaCorta(e.fechaHora),
@@ -286,7 +350,7 @@ export function filaDe(e: EntradaAuditoria): FilaAuditoria {
     autorizo: nombreOGuion(e.autorizante?.nombre),
     dispositivo: nombreOGuion(e.dispositivo.nombre),
     detalle: itemsDetalle(e.detalle),
-    ...(e.resumen === undefined ? {} : { resumen: e.resumen }),
+    ...(resumen === undefined ? {} : { resumen }),
   }
 }
 

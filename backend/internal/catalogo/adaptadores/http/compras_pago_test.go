@@ -208,6 +208,40 @@ func TestHTTP_Compra_AplicarPrecios_Grupo_RF93(t *testing.T) {
 	}
 }
 
+// RF-93 RF-72 (auditoría 2026-12-26, B-012): dos productos del mismo grupo de precio en una compra. Con precios
+// distintos se rechaza nombrándolos y no cambia nada (antes ganaba el último, sin aviso, y contaba 4 cambios); con el
+// mismo precio pasa y el grupo se cuenta una vez.
+func TestHTTP_Compra_AplicarPrecios_MismoGrupo_B012(t *testing.T) {
+	a := nuevaAPI(t, true)
+	prov := a.altaProveedor("Distribuidora Sur", nil)
+	p1, p2, _ := a.cocaGrupoHTTP()
+	c := a.compraConPago("g-2", prov, nil, nil, lineaUnidad(id(t, p1), 1000, 190000), lineaUnidad(id(t, p2), 1000, 190000)).quiere(t, 201).objeto(t)
+	ruta := fmt.Sprintf("/api/compras/%d/aplicar-precios", id(t, c))
+	precios := func(a1, a2 int64) map[string]any {
+		return map[string]any{"precios": []map[string]any{{"producto_id": id(t, p1), "precio_centavos": a1}, {"producto_id": id(t, p2), "precio_centavos": a2}}}
+	}
+
+	r := a.pedir("POST", ruta, precios(300000, 280000)).quiere(t, 409)
+	r.contiene(t, `"codigo":"precios_de_grupo_distintos"`)
+	r.contiene(t, "Coca-Cola 1,5 L Original")
+	r.contiene(t, "Coca-Cola 1,5 L Zero")
+	if num(t, a.productoPor(id(t, p1)), "precio_venta_centavos") != 250000 || num(t, a.productoPor(id(t, p2)), "precio_venta_centavos") != 250000 {
+		t.Fatal("el rechazo cambió un precio")
+	}
+	if n := a.contar("SELECT count(*) FROM historial_precio WHERE origen = 'MANUAL' AND compra_id IS NULL AND producto_id IN (?, ?)", id(t, p1), id(t, p2)); n != 0 {
+		t.Errorf("historial de la compra = %d; el rechazo no deja rastro", n)
+	}
+
+	// Con el mismo precio pasa: cambian los dos productos del grupo, contados una vez.
+	res := a.pedir("POST", ruta, precios(280000, 280000)).quiere(t, 200).objeto(t)
+	if num(t, res, "cambiados") != 2 {
+		t.Errorf("respuesta = %v; quiero 2", res)
+	}
+	if num(t, a.productoPor(id(t, p1)), "precio_venta_centavos") != 280000 || num(t, a.productoPor(id(t, p2)), "precio_venta_centavos") != 280000 {
+		t.Error("el grupo no quedó a $2.800")
+	}
+}
+
 // RN-21: aplicar precios, lo que se le compra y el pedido mínimo son solo del Dueño.
 func TestHTTP_Compras_Nuevas_SoloDueno(t *testing.T) {
 	a := nuevaAPI(t, true)

@@ -1,9 +1,9 @@
 <script lang="ts">
   // «Producto nuevo» (alta rápida desde la caja; CP-02, CP-13, RF-01, RN-15), lienzos C-Producto-nuevo y
   // C-Producto-nuevo-Dueno. Cajero: código, categoría, nombre y precio. Dueño: además costo, IVA del costo (RF-92),
-  // margen y grupo de precio (RF-93). RN-15 (CP-38): es el modal «campo_codigo»: una lectura del lector reemplaza el
+  // margen y grupo de precio (RF-93). Orden: Nombre, Precio, Costo y Margen (propuesta 0159-6). RN-15 (CP-38): es el modal «campo_codigo»: una lectura del lector reemplaza el
   // código (bind:codigo desde la caja), sin mover el foco ni confirmar. RF-12 (ADR 0021): consulta el EAN al abrir y
-  // con cada lectura; completa lo vacío y, si encontró, pasa el foco a Costo si el cajero sigue en Nombre.
+  // con cada lectura; completa lo vacío y, si encontró, pasa el foco a Precio si el cajero sigue en Nombre (CP-13).
   import { onMount, tick, untrack } from 'svelte'
   import {
     AVISO_EAN_EXISTE,
@@ -19,6 +19,7 @@
   import { api } from '../stores/sesion.svelte'
   import type { CategoriaActiva } from '../lib/ticket'
   import { formatearPantalla, parsearCentavos } from '../lib/dinero'
+  import { gananciaVisible } from '../lib/precioProducto'
   import { crearClienteGruposPrecio, type GrupoConMuestra } from '../lib/gruposPrecioApi'
   import { entradaDeCentavos } from '../lib/modalesDinero'
   import { parsearMargenPb, pbAEntrada } from '../lib/formProducto'
@@ -71,7 +72,7 @@
   } = $props()
 
   let campoNombre: HTMLInputElement | undefined = $state()
-  let campoCosto: HTMLInputElement | undefined = $state()
+  let campoPrecio: HTMLInputElement | undefined = $state()
   /** Precio en pesos como se escribe ("1850", "1850,5"); al padre le llega sin la coma final. */
   let entradaPrecio = $state(entradaDesdeTexto(precioTexto))
   let entradaCosto = $state(entradaDesdeTexto(costoTexto))
@@ -114,8 +115,8 @@
             : null)
       if (r.estado === 'encontrado' && rel.foco === 'costo') {
         await tick()
-        // CP-13: con el código encontrado el foco pasa a Costo (solo si el cajero sigue en Nombre).
-        if (puedeMoverFocoACosto(document.activeElement, campoNombre)) campoCosto?.focus()
+        // CP-13: con el código encontrado el foco pasa a Precio (solo si el cajero sigue en Nombre).
+        if (puedeMoverFocoACosto(document.activeElement, campoNombre)) campoPrecio?.focus()
       }
     } catch {
       // Sin datos del código: se carga a mano, sin trabar la caja.
@@ -214,7 +215,7 @@
     onEditar()
   }
 
-  /** En los campos comunes el signo va en la unidad, como en el lienzo; el precio grande sí lo lleva. */
+  /** El signo va en la unidad del campo, como en el lienzo. */
   const sinSigno = (e: string): string => formatearEntrada(e).replace('$', '')
 
   function ponerCosto(e: string): void {
@@ -242,7 +243,7 @@
     margenPedido = null
     marcaPrecio = marcaPuntoDecimal(el.value)
     ponerPrecio(entradaDesdeTexto(el.value))
-    el.value = conCosto ? formatearEntrada(entradaPrecio) : sinSigno(entradaPrecio)
+    el.value = sinSigno(entradaPrecio)
   }
 
   function alTeclearPrecio(ev: KeyboardEvent): void {
@@ -290,12 +291,25 @@
   </div>
   <Campo id="rapido-nombre" rotulo="Nombre" bind:elemento={campoNombre} bind:value={nombre} oninput={(ev) => ((nombre = ev.currentTarget.value), onEditar())} />
 
-  {#if !conCosto}
-    <div class="flex items-end gap-2.5">
-      <Campo id="rapido-precio" rotulo="Precio de venta" aria-label="Precio" class="flex-1" inputmode="decimal" unidad="$" value={sinSigno(entradaPrecio)} oninput={alEditarPrecio} onkeydown={alTeclearPrecio} />
+  <div class="flex items-end gap-2.5">
+    <Campo id="rapido-precio" rotulo="Precio de venta" aria-label="Precio" class="flex-1" inputmode="decimal" unidad="$" bind:elemento={campoPrecio} value={sinSigno(entradaPrecio)} oninput={alEditarPrecio} onkeydown={alTeclearPrecio} />
+    {#if !conCosto}
       <span class="flex-[1.4] pb-2 text-detalle text-tinta-suave">Es el precio final, el que paga el cliente.</span>
-    </div>
-    <AvisoPuntoDecimal marca={marcaPrecio} entrada={entradaPrecio} />
+    {:else}
+      <div class="min-w-0 flex-[1.4] pb-1 text-control" data-testid="rapido-cuenta">
+        {#if hayCuenta}
+          <b class="tabular-nums">{gananciaVisible(gananciaC).verbo} {gananciaVisible(gananciaC).importe} por unidad</b>
+        {/if}
+        <p class="m-0 text-detalle text-tinta-suave">
+          {#if hayCuenta && margenPedido !== null && margen !== null && margen !== margenPedido}Pediste {textoMargen(margenPedido)} %; queda {textoMargen(margen)} %. {/if}Costo, IVA y margen los
+          ve solo el Dueño.
+        </p>
+      </div>
+    {/if}
+  </div>
+  <AvisoPuntoDecimal marca={marcaPrecio} entrada={entradaPrecio} />
+
+  {#if !conCosto}
     <Aviso tipo="info" titulo="El costo y el margen los completa el Dueño." texto="El producto queda marcado para que lo revise." />
   {:else}
     <div class="flex items-end gap-2.5">
@@ -304,7 +318,6 @@
         rotulo="Costo"
         class="flex-1"
         inputmode="decimal"
-        bind:elemento={campoCosto}
         value={sinSigno(entradaCosto)}
         unidad="$"
         oninput={alEditarCosto}
@@ -326,37 +339,6 @@
       />
     </div>
     <AvisoPuntoDecimal marca={marcaCosto} entrada={entradaCosto} />
-    <div class="flex items-center gap-3">
-      <div class="min-w-0 flex-1">
-      <label class="block rounded-control bg-amarillo px-3 py-2 text-azul-oscuro focus-within:shadow-[inset_0_0_0_2px_var(--color-azul)]">
-        <span class="block text-minimo font-bold">Precio de venta</span>
-        <span class="flex items-baseline text-precio leading-[1.1] font-black tracking-[-0.03em] tabular-nums">
-          <input
-            id="rapido-precio"
-            aria-label="Precio"
-            class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-precio font-black tracking-[-0.03em] outline-none placeholder:text-azul-oscuro/40"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="$0"
-            value={formatearEntrada(entradaPrecio)}
-            oninput={alEditarPrecio}
-            onkeydown={alTeclearPrecio}
-          />
-        </span>
-      </label>
-      </div>
-      <div class="min-w-0 flex-1 text-control" data-testid="rapido-cuenta">
-        {#if hayCuenta}
-          <b class="tabular-nums">Ganás {formatearPantalla(gananciaC)} por unidad</b>
-        {/if}
-        <p class="m-0 text-detalle text-tinta-suave">
-          {#if hayCuenta && margenPedido !== null && margen !== null && margen !== margenPedido}Pediste {textoMargen(margenPedido)} %; queda {textoMargen(margen)} %. {/if}Costo, IVA y margen los
-          ve solo el Dueño.
-        </p>
-      </div>
-    </div>
-    <AvisoPuntoDecimal marca={marcaPrecio} entrada={entradaPrecio} />
     <ListaElegir
       id="rapido-grupo"
       rotulo="Grupo de precio (opcional)"

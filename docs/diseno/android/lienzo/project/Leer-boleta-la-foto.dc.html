@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Leer boleta · la foto</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button><span class="sep"></span><span class="cuenta">Hoja 2</span><button type="button" class="btn-icono" aria-label="Prender la linterna"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7zM8 7h8M12 13v2"></path></svg></button></div>
+  <div class="marco" style="width:82%;aspect-ratio:3/4;place-items:end center;padding-bottom:12px;font-size:var(--l-12);font-weight:600">Que entre toda la hoja</div><p class="pista">Boleta de Maxiconsumo · te quedan 28 lecturas hoy</p>
+  <div class="pie-fijo" style="display:flex;gap:8px"><button type="button" class="btn borde" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.6)">Listo, leer 1 hoja</button><button type="button" class="btn lleno principal" style="flex:1;background:#fff;color:#0E2647"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>Sacar</button></div><div style="height:16px"></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

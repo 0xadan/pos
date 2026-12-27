@@ -115,9 +115,18 @@
       ocupado = false
       await tick()
       // El campo deshabilitado pierde el foco: sin devolverlo, Esc no cierra la ventana.
-      if (error) campoPin?.focus()
+      if (error) (campoPin ?? campo)?.focus()
     }
   }
+
+  // Si Mercado Pago rechaza la clave pero el PIN era bueno, el Dueño quedó verificado (ADR 0133): el campo del PIN
+  // se va de la ventana. Si tenía el foco, pasa a la clave: sin foco adentro, Esc no cierra la ventana.
+  $effect(() => {
+    if (paso !== 'clave' || !pinDirecto(operador.operador)) return
+    void tick().then(() => {
+      if (document.activeElement === null || document.activeElement === document.body) campo?.focus()
+    })
+  })
 
   async function usarCaja(): Promise<void> {
     const elegida = cajas.find((c) => c.externalId === caja)

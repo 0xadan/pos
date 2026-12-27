@@ -65,12 +65,9 @@
 </script>
 
 <SeccionConfig titulo="PIN del Dueño">
-  {#snippet accion()}
-    <Boton variante="principal" tamano="encabezado" icono="listo" type="submit" form="form-pin-dueno" disabled={enviando}>Cambiar PIN</Boton>
-  {/snippet}
   {#snippet avisos()}<Resultado {estado} error={errorServidor} />{/snippet}
   <Panel titulo="El PIN que piden las acciones del Dueño" class="shrink-0">
-    <form id="form-pin-dueno" class="flex flex-col gap-3" onsubmit={enviar}>
+    <form class="flex flex-col gap-3" onsubmit={enviar}>
       <div class="flex flex-wrap gap-6">
         <label class="flex flex-col gap-0.75">
           <span class="text-minimo font-semibold text-tinta-suave">PIN actual</span>
@@ -90,7 +87,10 @@
       {:else}
         <p class="m-0 text-detalle text-tinta-suave">De 4 a 8 números.</p>
       {/if}
-      <Boton variante="fantasma" tamano="chico" class="-ml-3 self-start" data-testid="pin-olvidado" onclick={() => (olvidado = true)}>¿Olvidaste el PIN?</Boton>
+      <div class="flex items-center justify-between gap-2">
+        <Boton variante="fantasma" tamano="chico" class="-ml-3" data-testid="pin-olvidado" onclick={() => (olvidado = true)}>¿Olvidaste el PIN?</Boton>
+        <Boton variante="principal" tamano="encabezado" icono="listo" type="submit" disabled={enviando}>Cambiar PIN</Boton>
+      </div>
     </form>
   </Panel>
 </SeccionConfig>

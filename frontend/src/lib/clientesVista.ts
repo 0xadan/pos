@@ -423,6 +423,7 @@ export function diasVencido(c: Pick<Cliente, 'antiguedad' | 'plazoEfectivoDias'>
 export interface EstadoFila {
   tono: 'listo' | 'error' | 'info' | 'apagado'
   texto: string
+  sinIcono?: boolean
 }
 
 /** Estado de un cliente en la lista: ícono (por el tono) y palabra, nunca solo color. */
@@ -434,7 +435,8 @@ export function estadoFilaCliente(c: Cliente): EstadoFila {
   if (c.estadoDeuda === 'limite_superado') return { tono: 'error', texto: `${debe} · pasó su límite` }
   const d = diasVencido(c)
   if (d > 0) return { tono: 'error', texto: `${debe} · vencido hace ${d} ${d === 1 ? 'día' : 'días'}` }
-  return { tono: 'info', texto: `${debe} · al día` }
+  // Deber sin nada vencido no pide nada: en gris y sin ícono (propuesta 0161, punto 27).
+  return { tono: 'apagado', texto: `${debe} · al día`, sinIcono: true }
 }
 
 /** La columna de estado de Deudores: «Pasó su límite · vencido», «Vencido hace 12 días» o «Al día». */
@@ -455,4 +457,14 @@ export function totalesDeudores(clientes: readonly Cliente[]): { debe: number; t
     t.tMas60 += c.antiguedad?.tramoMas60Centavos ?? 0
   }
   return t
+}
+
+/**
+ * Qué fila trae marcada el buscador de clientes (-1: ninguna). Abierto desde el cobro con fiado y sin texto no marca
+ * ninguna: Enter no le fía al primero de la lista sin haberlo elegido.
+ */
+export function filaInicial(e: { cantidad: number; preferida: number; buscando: boolean; sinMarcar: boolean }): number {
+  if (e.cantidad === 0) return -1
+  if (e.preferida >= 0) return e.preferida
+  return e.sinMarcar && !e.buscando ? -1 : 0
 }

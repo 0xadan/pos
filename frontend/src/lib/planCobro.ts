@@ -14,6 +14,8 @@ export interface DatosPlan {
   cuentasConfirmadas: number[]
   cuitsCConfirmados: string[]
   imprimir: boolean | null
+  /** Se estaba corrigiendo el documento ya guardado en la venta. */
+  corrigiendo?: boolean
 }
 
 export interface PagoPlan {
@@ -67,6 +69,15 @@ export function retomarPlan(p: PlanCobro, faltaAhoraCentavos: number): PlanRetom
   if (pedido === undefined || resto.length === 0 || faltaAhoraCentavos !== p.aCobrarCentavos - pedido.montoCentavos) return null
   if (resto.reduce((s, x) => s + x.montoCentavos, 0) !== faltaAhoraCentavos) return null
   return { pagos: resto, seguir: true }
+}
+
+/**
+ * Un pago digital no entró (falló, venció o se canceló): ¿la caja vuelve al cobro o al ticket? Al cobro si quedó otro
+ * pago anotado o si esa venta ya tiene una parte cobrada (propuesta 0142; N-21): con plata cobrada lo único que sigue
+ * es cobrar el resto. Con un solo pago por todo el ticket, al ticket (ADR 0030).
+ */
+export function vuelveAlCobro(p: PlanCobro | null, hayParteCobrada: boolean): boolean {
+  return hayParteCobrada || textoAnotado(p) !== ''
 }
 
 /** «Efectivo $2.000 ya anotado» para la espera; vacío si no hay otros pagos. */

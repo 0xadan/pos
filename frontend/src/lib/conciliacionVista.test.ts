@@ -87,6 +87,10 @@ describe('destino de los botones (solo navegan)', () => {
   it('contingencia va a Facturación pendiente', () => {
     expect(destinoAccion(inc({ pantalla: 'contingencia', ventaId: 5 }))).toBe('#/facturacion-pendiente')
   })
+  it('U-085: una factura de Facturación pendiente abre esa factura', () => {
+    expect(destinoAccion(inc({ tipo: 'rechazado', pantalla: 'contingencia', ventaId: 5, comprobanteId: 33 }))).toBe('#/facturacion-pendiente/33')
+    expect(textoDestino('#/facturacion-pendiente/33')).toBe('Ir a Facturas')
+  })
   it('HU-12: el cobro recibido de $5.000 va a Cobros recibidos en ese cobro', () => {
     expect(destinoAccion(inc({ tipo: 'cobro_sin_factura', pantalla: 'cobros_recibidos', cobroRecibidoId: 17, montoCentavos: 500000 }))).toBe('#/cobros-recibidos/17')
   })

@@ -64,7 +64,7 @@ func TestRun_ClientesCC_HU07_RN22_Y_Reinicio(t *testing.T) {
 	if s, _ := c.pedir("GET", "/api/caja/features", nil, map[string]string{"Origin": "http://evil.example"}); s != http.StatusForbidden {
 		t.Fatalf("GET /api/caja/features Origin ajeno = %d; quiero 403", s)
 	}
-	if s, b := c.pedir("GET", "/api/caja/features", nil, nil); s != http.StatusOK || !mismoJSONProceso(b, `{"fiado_enabled":true,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"]}`) {
+	if s, b := c.pedir("GET", "/api/caja/features", nil, nil); s != http.StatusOK || !mismoJSONProceso(b, `{"fiado_enabled":true,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"],"controlar_lotes":false}`) {
 		t.Fatalf("GET /api/caja/features = %d %s; quiero 200 {\"fiado_enabled\":true,\"impresion_modo\":\"preguntar\",\"impresion_default\":\"no_imprimir\",\"mp_integracion_enabled\":false,\"terminales\":[\"manual\"]}", s, b)
 	}
 
@@ -193,7 +193,7 @@ func TestRun_FiadoDeshabilitadoPorConfig(t *testing.T) {
 	c.cookie = sembrarSesion(t, dir)
 	origin := map[string]string{"Origin": "http://" + e.addr}
 
-	if s, b := c.pedir("GET", "/api/caja/features", nil, nil); s != http.StatusOK || !mismoJSONProceso(b, `{"fiado_enabled":false,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"]}`) {
+	if s, b := c.pedir("GET", "/api/caja/features", nil, nil); s != http.StatusOK || !mismoJSONProceso(b, `{"fiado_enabled":false,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"],"controlar_lotes":false}`) {
 		t.Fatalf("GET /api/caja/features = %d %s; quiero 200 {\"fiado_enabled\":false,\"impresion_modo\":\"preguntar\",\"impresion_default\":\"no_imprimir\",\"mp_integracion_enabled\":false,\"terminales\":[\"manual\"]}", s, b)
 	}
 	if s, b := c.pedir("POST", "/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), origin); s != http.StatusCreated {

@@ -7,8 +7,8 @@ import type { AccionCaja } from './caja'
 type AccionDespachable = Exclude<AccionCaja, 'ninguna'>
 
 export const ACCIONES_DESPACHABLES: readonly AccionDespachable[] = [
-  'abrir_modal', 'confirmar', 'cancelar', 'reintentar', 'cerrar_aviso', 'subir', 'bajar', 'suprimir',
-  'enviar_codigo', 'limpiar_entrada', 'abrir_busqueda', 'cerrar_busqueda', 'abrir_ayuda', 'cambiar_pestana',
+  'abrir_modal', 'confirmar', 'cancelar', 'reintentar', 'cerrar_aviso', 'subir', 'bajar', 'suprimir', 'sumar_uno', 'restar_uno',
+  'enviar_codigo', 'crear_producto', 'limpiar_entrada', 'abrir_busqueda', 'cerrar_busqueda', 'abrir_ayuda', 'cambiar_pestana',
   'abrir_consultor', 'elegir_resultado', 'resultado_anterior', 'resultado_siguiente', 'enviar_espera',
   'ver_espera', 'espera_anterior', 'espera_siguiente', 'espera_numero', 'espera_sena', 'consultor_anterior', 'consultor_siguiente', 'abrir_asignar_cliente', 'abrir_cobro_cc',
   'cliente_anterior', 'cliente_siguiente', 'abrir_cobro', 'cancelar_ticket', 'elegir_efectivo',

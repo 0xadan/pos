@@ -97,7 +97,7 @@
 
   // Con transferencias encontradas y solo la ventana vencida no hay problema que avisar: lo dice el mensaje.
   const soloVentana = $derived(!cobro.sinConexion && !cobro.limitado && !cobro.revisarPago)
-  // «No apareció»: el aviso ya lo dice todo; no se repite el mensaje, no hay «Buscamos hasta» ni «Esperando».
+  // «No apareció»: el aviso ya lo dice todo; no se repite el mensaje ni hay «Buscamos hasta».
   const noAparecio = $derived(!final && terminada && soloVentana && tarjetas.length === 0)
   const vista = $derived(tarjetas.length > 0 && soloVentana ? { ...visual, tono: 'espera' as const } : visual)
   const encabezado = $derived({
@@ -160,7 +160,6 @@
   botonesPie={reparto.pie.map(comoBoton)}
   onBoton={(id) => onAccion(id as BotonQR)}
   principal={!final && tarjetas.length > 0 ? confirmar : ofreceAtender ? atender : undefined}
-  sinEsperando={noAparecio}
 >
   {#if final}<MediosEspera medio="transferencia" {enviando} onElegir={otroMedio} />{/if}
   <EstadoEspera

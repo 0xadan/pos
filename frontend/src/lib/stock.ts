@@ -5,6 +5,10 @@
 /** Tope del saldo que acepta el backend (±1.000.000.000 milésimas); el ajuste nunca lo pasa. */
 export const MAX_STOCK_MILESIMAS = 1_000_000_000
 export const MAX_LARGO_MOTIVO = 200
+/** El ajuste no pide motivo (propuesta 0149): en los movimientos y la auditoría queda siempre este. */
+export const MOTIVO_AJUSTE = 'Conteo'
+/** «Avisar cuando queden» que se propone al empezar a controlar un producto (unidades o kg). */
+export const STOCK_MINIMO_INICIAL = 5
 
 export const TXT_STOCK_FALTA = 'Escribí el stock nuevo.'
 export const TXT_STOCK_INVALIDO = 'Ese stock no es válido.'

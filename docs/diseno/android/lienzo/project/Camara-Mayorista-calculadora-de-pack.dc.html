@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Cámara · Mayorista: calculadora de pack</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button><span class="sep"></span><button type="button" class="btn-icono" aria-label="Prender la linterna"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7zM8 7h8M12 13v2"></path></svg></button><button type="button" class="btn-icono" aria-label="Escribir el código"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3z"></path><path d="M7 10h.5M11 10h.5M15 10h.5M7 14h10"></path></svg></button></div><div class="marco"><svg viewBox="0 0 60 24" aria-hidden="true"><path d="M3 3v18M7 3v18M10 3v18M15 3v18M18 3v18M24 3v18M27 3v18M31 3v18M36 3v18M40 3v18M43 3v18M49 3v18M52 3v18M57 3v18"></path></svg></div><p class="pista">Apuntá al código de barras</p><div class="modos" role="group" aria-label="Modo de la cámara"><button type="button" class="chip" aria-pressed="false">Consultar</button><button type="button" class="chip" aria-pressed="false">Etiqueta</button><button type="button" class="chip" aria-pressed="true">Mayorista</button><button type="button" class="chip" aria-pressed="false">Foto</button><button type="button" class="chip" aria-pressed="false">Control</button></div></div><section class="hoja " role="dialog" aria-modal="true" aria-labelledby="h-my"><div class="asa"></div><div class="cabeza"><h2 id="h-my">Aceite Natura 900 ml</h2><button type="button" class="btn-icono" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div><div class="contenido"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px"><label class="campo "><span>Unidades</span><span class="caja "><input type="text" inputmode="numeric" name="unidades" autocomplete="off" value="12"><span class="u">u</span></span></label><label class="campo importe"><span>Precio del pack</span><span class="caja es-foco"><span class="u">$</span><input type="text" inputmode="decimal" name="pack" autocomplete="off" value="26.400,00"></span></label></div>
+     <div class="placa"><small>Sale cada uno</small><strong>$2.200,00</strong><em>Tu último costo: $2.410,00</em></div>
+     <div class="caja-aviso listo" role="status"><b><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="m8.5 12 2.5 2.5 4.5-5"></path></svg>9&nbsp;% más barato que la última vez</b>Con tu ganancia de siempre, el precio de venta daría $3.000,00.</div>
+     <p style="font-size:var(--l-12);color:var(--tinta-2)">Precios de la copia de las 08:10. Sin conexión.</p></div><div class="pie"><button type="button" class="btn borde">Guardar costo</button><button type="button" class="btn lleno principal">Avisarle</button></div></section></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

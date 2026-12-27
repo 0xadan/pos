@@ -12,7 +12,7 @@
 //	}
 //	type FuenteFiscal interface {
 //		Certificados(ctx) ([]dominio.CertificadoCUIT, error) // solo CUIT activos con certificado
-//		PendientesCAE(ctx) (int, error)                      // ya filtrados a más de 24 h (Alerta)
+//		PendientesCAE(ctx) (int, error)                      // los trabados, sin los rechazados
 //		Topes(ctx) ([]dominio.TopeCUIT, error)
 //	}
 //	func (s *Servicio) ConSalud(d Disco, rutaDatos string, b FuenteBackups, f FuenteFiscal, cfg dominio.ConfigSalud) *Servicio
@@ -165,7 +165,7 @@ func TestAvisos_PendienteCAE(t *testing.T) {
 	s := nuevaSalud(t)
 	s.fis.pend = 4
 	av, err := s.svc.Avisos(conCaja(t))
-	if err != nil || len(av) != 1 || av[0].Texto != "Hay 4 facturas trabadas hace más de 24 h." {
+	if err != nil || len(av) != 1 || av[0].Texto != "Hay 4 facturas trabadas." {
 		t.Fatalf("Avisos = %+v, %v", av, err)
 	}
 }

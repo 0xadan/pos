@@ -100,6 +100,10 @@ func sinStaging(t *testing.T, dir string) {
 
 func TestRecuperarCopiaDesdeLaPantalla(t *testing.T) {
 	r, id := conCopia(t)
+	// Armar la copia con el PIN dejó al Dueño verificado (ADR 0133): los rechazos del PIN se prueban después de salir.
+	if s, b := r.post("/api/operador/salir", map[string]any{}); s != http.StatusOK {
+		t.Fatalf("salir = %d %s", s, b)
+	}
 
 	// Sin PIN, con PIN malo, con frase mala o una copia que no existe: nada queda preparado.
 	if s, b := r.preparar(id, "", fraseCopias); s != 409 || codigoDe(b) != "pin_requerido" {

@@ -15,13 +15,13 @@
   // costo_centavos y el precio tal cual (RF-40). Grupo de precio (RF-93, ADR 0081): cambiar el precio o el costo de un
   // producto agrupado cambia todo el grupo y antes se confirma (ModalConfirmarGrupo, `confirmar_grupo`); en el alta se
   // elige un grupo o se crea uno nuevo (GrupoFichaProducto).
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { crearVigia } from '../../lib/vigiaCambios'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { ConsultaEAN } from '../../lib/consultaEAN.svelte'
+  import { ConsultaEAN, textoContenido } from '../../lib/consultaEAN.svelte'
   import { indicadoresFuente, type ClienteEAN } from '../../lib/ean'
-  import { CAMPOS_VACIOS, MENSAJE_CONTENIDO_INVALIDO, camposDesdeProducto, datosDesdeCampos, puedeSumarImpuestos, type CamposProducto } from '../../lib/formProducto'
+  import { CAMPOS_VACIOS, MENSAJE_CONTENIDO_INVALIDO, camposDesdeProducto, datosDesdeCampos, puedeSumarImpuestos, type CampoObligatorio, type CamposProducto } from '../../lib/formProducto'
   import { FotoAlta } from '../../lib/fotoAlta.svelte'
   import type { AvisoFoto } from '../../lib/fotoProducto'
   import { crearClienteFotos } from '../../lib/fotosApi'
@@ -33,6 +33,7 @@
   import { rubroDeCategoria } from '../../lib/productosVista'
   import type { Categoria, ClienteProductos, ControlStock, DatosProducto, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
+  import { STOCK_MINIMO_INICIAL } from '../../lib/stock'
   import { vistaFilaStock } from '../../lib/stockFicha'
   import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
@@ -49,6 +50,7 @@
   import { subirFotoDiferida, usarFotoSugeridaDiferida } from '../../lib/fotoProducto'
   import { textoPrecioCambiado } from '../../lib/productosVista'
   import AvisosFicha from './AvisosFicha.svelte'
+  import Guardado from './Guardado.svelte'
   import BloquePrecioProducto from './BloquePrecioProducto.svelte'
   import CamposModalProducto from './CamposModalProducto.svelte'
   import CamposPanelProducto from './CamposPanelProducto.svelte'
@@ -105,6 +107,19 @@
   let error = $state<string | null>(null)
   /** Error del campo «Contenido neto» (RF-16): el del cliente o el 400 del contrato. */
   let errorContenido = $state<string | null>(null)
+  /** U-094: el obligatorio que faltó al guardar, con el valor que tenía: al cambiarlo se borra solo. */
+  let faltaCampo = $state<{ campo: CampoObligatorio; texto: string; valor: string } | null>(null)
+  const valorDe = (c: CampoObligatorio): string =>
+    c === 'nombre' ? campos.nombre.trim() : c === 'categoria' ? String(campos.categoriaId ?? '') : campos.tipo === 'PESABLE' ? campos.precioKg : campos.precio
+  const falta = $derived(faltaCampo !== null && valorDe(faltaCampo.campo) === faltaCampo.valor ? faltaCampo : null)
+
+  async function marcarFalta(campo: CampoObligatorio, texto: string): Promise<void> {
+    faltaCampo = { campo, texto, valor: valorDe(campo) }
+    await tick()
+    if (campo === 'precio') bloque?.enfocarPrecio()
+    else if (campo === 'nombre') campoNombre?.focus()
+    else document.getElementById('prod-categoria')?.focus()
+  }
   let ok = $state<string | null>(null)
   // Cambios sin guardar: salir de la ficha pregunta antes (no en el modal de la caja).
   const vigia = crearVigia()
@@ -147,7 +162,7 @@
   const verCosto = $derived(puedeSumarImpuestos(operador.estado.rol) && !soloLectura)
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
   const titulo = $derived(id === null ? 'Producto nuevo' : (producto?.nombre ?? 'Producto'))
-  const fuentesEAN = $derived(indicadoresFuente(ean.origen, { nombre: campos.nombre, marca: campos.marca }))
+  const fuentesEAN = $derived(indicadoresFuente(ean.origen, { nombre: campos.nombre, marca: campos.marca, contenido: textoContenido(campos) }))
   const hayEstadoEAN = $derived(ean.consultando || fuentesEAN.length > 0 || ean.aviso !== null || ean.existenteId !== null)
   const grupoId = $derived(producto?.grupoPrecio?.id ?? null)
   const vistaStock = $derived(
@@ -167,7 +182,7 @@
   /** «Avisar cuando queden» sin tocar la red si no se entiende. */
   async function guardarMinimo(pid: number): Promise<string | null> {
     const t = stockMinimo.trim()
-    if (t !== '' && !/^\d{1,7}$/.test(t)) return 'Avisar cuando queden: poné un número entero.'
+    if (t !== '' && !/^\d{1,7}$/.test(t)) return 'Avisar en: poné un número entero.'
     try {
       await fichaApi.fijarStockMinimo(pid, t === '' ? null : Number(t))
       return null
@@ -303,7 +318,7 @@
         stockMinimo = textoMinimo(producto)
         campos = camposDesdeProducto(producto)
         if (errores.length > 0) error = errores.join(' ')
-        // Guardado a medias: lo dice el aviso de arriba, no además «Producto guardado.».
+        // Guardado a medias: lo dice el aviso de arriba, no además «✓ Guardado».
         if (r.avisoFoto === null) ok = 'Producto guardado.'
         vigia.limpiar()
         if (r.avisoFoto !== null) parcialDeFoto(creado.id, pendiente, codigoSugerida)
@@ -375,6 +390,7 @@
     ev?.stopPropagation()
     if (guardando || !(vence?.completa() ?? true)) return false
     error = errorContenido = ok = null
+    faltaCampo = null
     poneParcial(null)
     guardando = true
     // Grupo de precio elegido, creado o sacado en la ficha: se aplica primero y la ficha toma el precio y el costo del grupo.
@@ -426,6 +442,7 @@
     if (!r.ok) {
       guardando = false
       if ('campo' in r && r.campo === 'contenido') errorContenido = r.error
+      else if ('campo' in r && r.campo && r.campo !== 'contenido') void marcarFalta(r.campo, r.error)
       else error = r.error
       return false
     }
@@ -490,6 +507,7 @@
     try {
       producto = await productosApi.modificar(id, r.datos)
       controlAbierto = false
+      if (!p.controlaStockEfectivo) await proponerMinimo()
       alGuardado?.()
     } catch (e) {
       controlAbierto = false
@@ -500,6 +518,18 @@
   }
   let controlAbierto = $state(false)
 
+  /** El primer aviso de stock de un producto que recién se controla; con uno guardado o escrito no toca nada. */
+  async function proponerMinimo(): Promise<void> {
+    if (id === null || producto === null || !producto.controlaStockEfectivo || producto.stockMinimo != null || stockMinimo.trim() !== '') return
+    try {
+      await fichaApi.fijarStockMinimo(id, STOCK_MINIMO_INICIAL)
+      producto = { ...producto, stockMinimo: STOCK_MINIMO_INICIAL }
+      stockMinimo = String(STOCK_MINIMO_INICIAL)
+    } catch {
+      // Es solo una propuesta: el campo queda vacío y se puede escribir.
+    }
+  }
+
   async function releerStock(): Promise<number> {
     const p = await productosApi.ver(id!)
     if (producto !== null) producto = { ...producto, stockMilesimas: p.stockMilesimas, controlaStockEfectivo: p.controlaStockEfectivo }
@@ -508,9 +538,18 @@
 
   const categoriaElegida = $derived(categorias.find((c) => c.id === campos.categoriaId) ?? null)
   const altaConStock = $derived(stockGlobal.activo && campos.tipo !== 'PRECIO_LIBRE' && categoriaElegida?.controlaStock === true)
+  // Al empezar a controlar un producto se propone un aviso (propuesta 0149); si se borra, no se vuelve a poner.
+  let minimoPropuesto = false
+  $effect(() => {
+    if (id !== null || !altaConStock || minimoPropuesto) return
+    minimoPropuesto = true
+    untrack(() => {
+      if (stockMinimo.trim() === '') stockMinimo = String(STOCK_MINIMO_INICIAL)
+    })
+  })
   const contenidoTexto = $derived(campos.contenido.trim() !== '' ? `${campos.contenido.trim()} ${campos.unidadContenido === 'ML' ? 'ml' : 'g'}` : '')
   const subTitulo = $derived(
-    id === null ? 'Completá el nombre y el precio para guardarlo.' : [rubro, categoriaElegida?.nombre ?? '', campos.marca.trim(), contenidoTexto].filter((x) => x !== '').join(' · '),
+    id === null ? 'Completá el nombre, el precio y la categoría para guardarlo.' : [rubro, categoriaElegida?.nombre ?? '', campos.marca.trim(), contenidoTexto].filter((x) => x !== '').join(' · '),
   )
   const notaPrecio = $derived.by(() => {
     const t = producto === null ? '' : textoPrecioCambiado(producto.precioActualizadoEn)
@@ -529,7 +568,7 @@
       ? []
       : [
           ...(vistaStock.ajustar && stockMinimo.trim() !== textoMinimo(producto)
-            ? [{ rotulo: 'Avisar cuando queden', enFrase: { articulo: 'el' as const, nombre: 'aviso de stock' }, antes: textoMinimo(producto) || '—', despues: stockMinimo.trim() || '—' }]
+            ? [{ rotulo: 'Avisar en', enFrase: { articulo: 'el' as const, nombre: 'aviso de stock' }, antes: textoMinimo(producto) || '—', despues: stockMinimo.trim() || '—' }]
             : []),
           ...(vence?.haCambiado() ? [{ rotulo: 'Vencimiento', enFrase: { articulo: 'la' as const, nombre: 'fecha de vencimiento' }, antes: fechaVence(producto.venceEl), despues: fechaVence(vence.textoNuevo()) }] : []),
           ...(codigos?.haCambiado() ? [{ rotulo: 'Códigos de barras', enFrase: { articulo: 'los' as const, nombre: 'códigos' }, antes: '—', despues: 'cambiados' }] : []),
@@ -638,6 +677,7 @@
       {#if id !== null}
         <Boton icono="impresora" data-testid="ficha-etiqueta" onclick={() => pedirEtiquetasDeProductos([id!])}>Etiqueta</Boton>
       {/if}
+      <Guardado visible={ok !== null && !sucio} testid="producto-guardado" />
       {#if soloLectura}
         {#if id !== null}
           <Boton variante="principal" icono="listo" data-testid="vence-boton" disabled={!(vence?.haCambiado() ?? false)} onclick={() => void vence?.guardarSiCambio()}>Guardar la fecha</Boton>
@@ -650,9 +690,9 @@
           class="disabled:border-dashed! disabled:border-borde-control! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!">{guardando ? 'Guardando…' : 'Guardar'}</Boton>
       {/if}
     </header>
-    {#if error || ok || avisoFoto || (parcial !== null && alParcial === undefined)}
+    {#if error || avisoFoto || (parcial !== null && alParcial === undefined)}
       <div class="flex shrink-0 flex-col gap-2 px-3.5 pt-2.5">
-        <AvisosFicha bind:error bind:ok bind:avisoFoto />
+        <AvisosFicha bind:error bind:avisoFoto />
         {#if parcial !== null && alParcial === undefined}
           <Aviso tipo="atencion" titulo={parcial.titulo} texto={parcial.texto} testid={parcial.testid} />
         {/if}
@@ -673,7 +713,7 @@
       <CamposPanelProducto
         bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque bind:codigos bind:grupoFicha bind:vence bind:stockInicial bind:stockMinimo bind:imprimirEtiqueta
         {id} {producto} {categorias} {proveedores} {productosApi} {gruposApi}
-        {verCosto} {soloLectura} {esDueno} {guardando} {errorContenido} {hayEstadoEAN} {estadoEAN}
+        {verCosto} {soloLectura} {esDueno} {guardando} {errorContenido} {falta} {hayEstadoEAN} {estadoEAN}
         consultarEAN={() => void consultarEAN()}
         grupoAlta={grupo.alta}
         alElegirGrupoAlta={elegirGrupoAlta}
@@ -713,7 +753,10 @@
       onCerrar={() => (ajustando = false)}
       onHecho={() => {
         ajustando = false
-        void releerStock().catch(() => {})
+        const primeraVez = (producto?.stockMilesimas ?? 0) === 0
+        void releerStock()
+          .then(() => (primeraVez ? proponerMinimo() : undefined))
+          .catch(() => {})
       }}
     />
   {/if}
@@ -732,14 +775,15 @@
   <!-- Alta desde Cargar compra: Esc lo resuelve quien la abre (con «Elegir producto» debajo, cierra solo esta). -->
   <Ventana titulo="Nuevo producto" onCerrar={alCerrar} tamano="max-w-195" ariaCerrar={textoVolver} testidCerrar="marco-modal-cerrar" {testid} escCierra={false} cuidaFoco="gestion">
     <form id="form-producto-modal" class="contents" onsubmit={(ev) => void guardar(ev)}>
-      <AvisosFicha bind:error bind:ok bind:avisoFoto />
+      <AvisosFicha bind:error bind:avisoFoto />
       <CamposModalProducto
         bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque
-        {categorias} {proveedores} {productosApi} {verCosto} tipos={TIPOS} {hayEstadoEAN} {estadoEAN}
+        {falta} {categorias} {proveedores} {productosApi} {verCosto} tipos={TIPOS} {hayEstadoEAN} {estadoEAN}
         consultarEAN={() => void consultarEAN()}
       />
     </form>
     {#snippet pie()}
+      <Guardado visible={ok !== null} testid="producto-guardado" />
       <Boton variante="principal" icono="listo" type="submit" form="form-producto-modal" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
     {/snippet}
   </Ventana>

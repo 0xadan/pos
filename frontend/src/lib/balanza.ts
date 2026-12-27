@@ -23,3 +23,8 @@ export function mensajeExportacionPLU(r: ResultadoExportacionPLU): { principal: 
       : null
   return { principal, detalle, aviso }
 }
+
+/** El renglón del archivo en Configuración: sin su nombre ni su ruta (propuesta 0161, punto 30). */
+export function textoArchivoBalanza(productos: number, cuando: string): string {
+  return `${productos} ${productos === 1 ? 'producto' : 'productos'} · actualizado ${cuando}.`
+}

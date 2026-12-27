@@ -37,8 +37,25 @@ export function nombreTipoCbte(tipo: number): string {
 const ACCIONES: readonly AccionPendiente[] = ['reenviar', 'descartar', 'destrabar']
 
 /** Acciones que se muestran: las del backend, sin descartar una nota de crédito (decisión 5). */
-export function accionesVisibles(c: ComprobantePendiente): AccionPendiente[] {
-  return c.acciones.filter((a) => ACCIONES.includes(a) && !(a === 'descartar' && c.tipoCbte === TIPO_NOTA_CREDITO_C))
+/**
+ * Las acciones que se ofrecen. Operando un Cajero no va «Corregir y reenviar»: una factura rechazada la corrige solo el
+ * Dueño (ADR 0045, enmienda de 2026-12-26). La nota de crédito, que no se corrige, se reenvía igual.
+ */
+export function accionesVisibles(c: ComprobantePendiente, cajero = false): AccionPendiente[] {
+  return c.acciones.filter(
+    (a) =>
+      ACCIONES.includes(a) &&
+      !(a === 'descartar' && c.tipoCbte === TIPO_NOTA_CREDITO_C) &&
+      !(a === 'reenviar' && cajero && c.tipoCbte !== TIPO_NOTA_CREDITO_C),
+  )
+}
+
+/** Lo que lee el Cajero en el lugar de «Corregir y reenviar». */
+export const AVISO_REENVIA_DUENO = 'Corregirla y reenviarla lo hace el Dueño.'
+
+/** Si al Cajero se le sacó «Corregir y reenviar» de este comprobante. */
+export function reenviaSoloElDueno(c: ComprobantePendiente, cajero: boolean): boolean {
+  return cajero && c.tipoCbte !== TIPO_NOTA_CREDITO_C && c.acciones.includes('reenviar')
 }
 
 /** En la nota de crédito el receptor no se corrige: es el de la factura (ADR 0044). */
@@ -230,11 +247,17 @@ export function quePasa(c: ComprobantePendiente): QuePasa {
 export type AccionFila = 'reenviar' | 'reintentar' | 'destrabar' | 'ver'
 
 /** El botón del renglón: corregir, reintentar o destrabar, en ese orden; si no hay ninguno, «Ver por qué». */
-export function accionDeFila(c: ComprobantePendiente): AccionFila {
-  const visibles = accionesVisibles(c)
+export function accionDeFila(c: ComprobantePendiente, cajero = false): AccionFila {
+  const visibles = accionesVisibles(c, cajero)
   if (visibles.includes('reenviar')) return 'reenviar'
   if (puedeReintentar(c)) return 'reintentar'
   return visibles.includes('destrabar') ? 'destrabar' : 'ver'
+}
+
+/** De qué es un renglón de «Ventas sin factura»: la venta, un cobro de cuenta o un cobro recibido sin venta. */
+export function origenSinFactura(s: { ventaId: number | null; numeroTicket?: number; cobroRecibidoId?: number | null }): string {
+  if (s.ventaId !== null) return numeroDeVenta(s.numeroTicket ?? s.ventaId)
+  return s.cobroRecibidoId != null ? 'Cobro recibido' : 'Cobro de cuenta'
 }
 
 /** Por qué una venta todavía no tiene factura (sin comprobante: evento del outbox u omitida). */
@@ -261,14 +284,28 @@ export function textoCondicion(id: number): string {
   return opcionesCondicion(id).find((o) => o.id === id)?.descripcion ?? `Condición ${id}`
 }
 
+/** El cliente de un comprobante: sin documento no se escribe «DNI 0». */
+export function textoReceptor(r: { docTipo: number; docNroEnmascarado: string; condicionIva: number }): string {
+  if (r.docTipo === 99) return 'Consumidor final, sin documento'
+  return `${nombreDocReceptor(r.docTipo)} ${r.docNroEnmascarado} · ${textoCondicion(r.condicionIva)}`
+}
+
 /** «Copiar los datos» (para el contador): solo lo que ya se ve, con el código de ARCA y el documento enmascarado. */
 export function datosParaCopiar(c: ComprobantePendiente, negocio: string): string {
   const lineas = [
     `${nombreTipoCbte(c.tipoCbte)} · ${formatearPantalla(c.montoCentavos)}${c.ventaId !== null ? ` · venta ${c.ventaId}` : ''}`,
     `${negocio} · CUIT ${c.cuit} · Punto de venta ${c.puntoVenta} · número ${numeroComprobante(c.puntoVenta, c.numero)}`,
-    `Cliente: ${nombreDocReceptor(c.receptor.docTipo)} ${c.receptor.docNroEnmascarado} · ${textoCondicion(c.receptor.condicionIva)}`,
+    `Cliente: ${textoReceptor(c.receptor)}`,
     `Qué pasa: ${quePasa(c).texto} · Intentos: ${c.intentos}`,
     ...c.rechazo.map((r) => `ARCA (${r.codigo}): ${r.mensaje}`),
   ]
   return lineas.join('\n')
+}
+
+/** El panel de arriba cuando no hay comprobantes trabados pero abajo hay ventas que esperan (propuesta 0151). */
+export function tituloVentasEsperando(n: number): { titulo: string; detalle: string } | null {
+  if (n <= 0) return null
+  return n === 1
+    ? { titulo: 'Hay 1 venta que todavía espera su factura.', detalle: 'Está abajo, en «Ventas sin factura».' }
+    : { titulo: `Hay ${n} ventas que todavía esperan su factura.`, detalle: 'Están abajo, en «Ventas sin factura».' }
 }

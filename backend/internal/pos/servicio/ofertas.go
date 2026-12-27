@@ -80,6 +80,7 @@ func (s *Servicio) conPrecioDeOferta(ctx context.Context, q db.Ejecutor, p *domi
 		return err
 	}
 	p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
+	p.PorCantidad = dominio.MejorPorCantidad(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
 	return nil
 }
 
@@ -96,6 +97,7 @@ func (s *Servicio) buscarConOferta(ctx context.Context, q db.Ejecutor, f dominio
 	for i := range r.Filas {
 		p := &r.Filas[i]
 		p.EnOferta = dominio.EnOferta(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.PrecioKgCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
+		p.PorCantidad = dominio.MejorPorCantidad(ofertas, p.ProductoID, p.Tipo, p.PrecioVentaCentavos, p.UnidadesPorPack > 1 || p.PrecioPackCentavos != nil)
 	}
 	return r, nil
 }
@@ -258,8 +260,8 @@ func (s *Servicio) candidatoAviso(ctx context.Context, q db.Ejecutor, dispositiv
 		return nil, nil, err
 	}
 	vigentes := vigentesDe(ofertas)
-	cruzada := v.AvisoCruzada(slices.DeleteFunc(slices.Clone(vigentes), func(o dominio.OfertaTicket) bool { return !pasa(o.ID) }))
-	// Se calcula con todas, para que el ahorro cuente las que se pisan, y se filtra después.
+	// Los dos se calculan con todas, para que el ahorro cuente las que se pisan, y se filtran después.
+	cruzada := v.AvisoCruzada(vigentes, pasa)
 	falta := v.AvisoFaltaUna(vigentes, pasa)
 	if falta != nil && (cruzada == nil || falta.DescuentoCentavos > cruzada.DescuentoCentavos) {
 		return v, falta, nil

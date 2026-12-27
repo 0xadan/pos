@@ -3,7 +3,7 @@
 // final: las specs comparten el backend.
 // Pantalla que asume: `flag-stock_control_global` en Configuración › Fiado, precios y stock; ficha `fila-stock`, `stock-cambiar` (radios `stock-controlar-categoria|siempre` y `stock-usar`),
 // `stock-valor`, `stock-ajustar`, `stock-por-categoria`; modal `ajustar-stock-modal` (`ajustar-stock-nuevo`,
-// `ajustar-stock-motivo`, `ajustar-stock-confirmar`, `ajustar-stock-aviso`); categorías `cat-stock`, `cat-controlar`;
+// `ajustar-stock-confirmar`, `ajustar-stock-aviso`); categorías `cat-stock`, `cat-controlar`;
 // búsqueda `resultado-busqueda`, `boton-stock`, `insignia-stock`; mapa `mapa-celda-capital`.
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -257,13 +257,14 @@ test('stock: marcar un producto y ajustar su stock; la ficha muestra el nuevo', 
   await ficha(page, normal.id)
   const fila = page.getByTestId('fila-stock')
   await expect(fila.getByTestId('stock-valor')).toHaveText('0')
+  // Sin stock no hay qué fechar; al cargarlo se habilita y queda propuesto el aviso (propuesta 0149).
+  await expect(page.getByTestId('prod-vence')).toBeDisabled()
 
   await fila.getByTestId('stock-ajustar').click()
   const modal = page.getByTestId('ajustar-stock-modal')
   await expect(modal).toBeVisible()
   await expect(modal.getByTestId('ajustar-stock-confirmar')).toBeDisabled()
   await modal.getByTestId('ajustar-stock-nuevo').fill('10')
-  await modal.getByTestId('ajustar-stock-motivo').fill('Conteo de góndola')
   await expect(modal.getByTestId('ajustar-stock-confirmar')).toHaveText('Guardar el ajuste')
   const resp = page.waitForResponse((x) => x.url().includes('/stock/ajuste'))
   await modal.getByTestId('ajustar-stock-confirmar').click()
@@ -271,6 +272,8 @@ test('stock: marcar un producto y ajustar su stock; la ficha muestra el nuevo', 
   await expect(modal).toHaveCount(0)
   await expect(fila.getByTestId('stock-valor')).toHaveText('10')
   expect((await leerProducto(page, normal.id)).stock_milesimas).toBe(10_000)
+  await expect(page.getByTestId('prod-vence')).toBeEnabled()
+  await expect(page.getByTestId('stock-minimo')).toHaveValue('5')
 })
 
 // RF-19, RF-92 (T-NUE-106, M237): «Cambiar» el control de stock de un producto con «costo + IVA» se guarda y no toca el
@@ -298,7 +301,6 @@ test('stock: el modal ignora el lector y el doble clic manda un solo pedido', as
   await escanearConLector(page, EAN_COCA)
   await expect(modal.getByTestId('ajustar-stock-nuevo')).toHaveValue('')
   await modal.getByTestId('ajustar-stock-nuevo').fill('11')
-  await modal.getByTestId('ajustar-stock-motivo').fill('Doble clic')
   let pedidos = 0
   await page.route('**/api/productos/*/stock/ajuste', async (r) => {
     pedidos++
@@ -411,7 +413,6 @@ test('stock: 409 stock_cambio relee el stock y no reintenta solo', async ({ page
   await page.getByTestId('stock-ajustar').click()
   const modal = page.getByTestId('ajustar-stock-modal')
   await modal.getByTestId('ajustar-stock-nuevo').fill('50')
-  await modal.getByTestId('ajustar-stock-motivo').fill('Cambio de stock')
   const claves: string[] = []
   await page.route('**/api/productos/*/stock/ajuste', async (r) => {
     const cuerpo = r.request().postDataJSON() as { clave_solicitud: string }
@@ -490,7 +491,6 @@ test('stock: Movimientos muestra cómo se llegó al número, y el ajuste queda e
   await page.getByTestId('stock-ajustar').click()
   const modal = page.getByTestId('ajustar-stock-modal')
   await modal.getByTestId('ajustar-stock-nuevo').fill('28')
-  await modal.getByTestId('ajustar-stock-motivo').fill('Conté el estante')
   await modal.getByTestId('ajustar-stock-confirmar').click()
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('stock-valor')).toHaveText('28')
@@ -503,7 +503,7 @@ test('stock: Movimientos muestra cómo se llegó al número, y el ajuste queda e
   const filas = pantalla.getByTestId('movimiento-fila')
   const celdas = async (i: number): Promise<string[]> => (await filas.nth(i).getByRole('cell').allInnerTexts()).slice(1, 4).map((t) => t.trim())
   await expect(filas).toHaveCount(4)
-  expect(await celdas(0)).toEqual(['Ajuste: «Conté el estante»', `${MENOS}3 u.`, '28 u.'])
+  expect(await celdas(0)).toEqual(['Ajuste: «Conteo»', `${MENOS}3 u.`, '28 u.'])
   expect((await celdas(1))[0]).toMatch(/^Venta, ticket \d+$/)
   expect((await celdas(1)).slice(1)).toEqual([`${MENOS}1 u.`, '31 u.'])
   expect(await celdas(2)).toEqual([`Compra 0001-48, ${provNombre}`, '+12 u.', '32 u.'])
@@ -527,7 +527,7 @@ test('stock: Movimientos muestra cómo se llegó al número, y el ajuste queda e
   await page.goto('/#/informes/control/auditoria')
   const enAuditoria = page.getByTestId('auditoria-tabla').getByRole('row').filter({ hasText: yerba.nombre }).filter({ hasText: 'Stock ajustado' })
   await expect(enAuditoria).toHaveCount(1)
-  await expect(enAuditoria).toContainText('31 u. → 28 u. · «Conté el estante»')
+  await expect(enAuditoria).toContainText('31 u. → 28 u. · «Conteo»')
 })
 
 // RF-19 (T-NUE-137): de a 50 con «Ver más», un pesable en kilos y el producto sin movimientos.
@@ -577,6 +577,19 @@ test('stock: el Cajero no ve casilla ni «Ajustar stock»', async ({ page }) => 
     await expect(page.getByTestId('stock-valor')).toBeVisible()
     await expect(page.getByTestId('stock-cambiar')).toBeDisabled()
     await expect(page.getByTestId('stock-ajustar')).toBeDisabled()
+    // Auditoría E-2: en la pantalla de 1366×768 la ficha del Cajero entra sin desplazarse (los botones apagados no se
+    // muestran); en la de 1920×1080 se ven apagados, como en la lámina «Vista del cajero».
+    const ficha = page.locator('div.\\@container.overflow-y-auto')
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await expect(page.getByTestId('stock-valor')).toBeVisible()
+    await expect(page.getByTestId('stock-ajustar')).toBeHidden()
+    await expect(page.getByTestId('agregar-codigo')).toBeHidden()
+    await expect.poll(() => ficha.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await expect(page.getByTestId('stock-ajustar')).toBeVisible()
+    await expect(page.getByTestId('stock-ajustar')).toBeDisabled()
+    await expect(page.getByTestId('agregar-codigo')).toBeVisible()
+    await expect.poll(() => ficha.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
     // Los movimientos son solo del Dueño: sin botón, y por la dirección cae en la ficha.
     await expect(page.getByTestId('stock-movimientos')).toHaveCount(0)
     await page.goto(`/#/productos/${normal.id}/movimientos`)

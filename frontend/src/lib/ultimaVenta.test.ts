@@ -1,7 +1,7 @@
 // RF-06, RF-67 · T-DIS-02 (relevamiento completo, decisión 3 del Dueño): la tarjeta de la última venta muestra lo
 // recibido en efectivo y el vuelto, como el lienzo CajaVacia («Total $11.400 · pagó $15.700 en efectivo · 14:02»; lienzo 00f4).
 import { describe, expect, it } from 'vitest'
-import { estadoFacturaDespues, facturaDespues, textoUltimaVenta } from './ultimaVenta'
+import { estadoFacturaDespues, facturaDespues, facturaPedidaDe, mediosDeLaVenta, textoResumenUltima, textoUltimaVenta } from './ultimaVenta'
 
 const base = { numeroTicket: 12, totalCentavos: 1_140_000, vueltoCentavos: 0, tuvoEfectivo: false }
 
@@ -11,7 +11,7 @@ describe('textoUltimaVenta', () => {
       { ...base, vueltoCentavos: 430_000, tuvoEfectivo: true, soloEfectivo: true, efectivoRecibidoCentavos: 1_570_000 },
       '14:02',
     )
-    expect(t).toEqual({ rotulo: 'Vuelto', importeCentavos: 430_000, detalle: 'Total $11.400 · pagó $15.700 en efectivo · 14:02' })
+    expect(t).toEqual({ titulo: 'Venta 12 cobrada', rotulo: 'Vuelto', importeCentavos: 430_000, detalle: 'Total $11.400 · pagó $15.700 en efectivo · 14:02', medios: [] })
   })
 
   it('solo efectivo sin el dato recibido: total más vuelto', () => {
@@ -24,7 +24,7 @@ describe('textoUltimaVenta', () => {
       { ...base, tuvoEfectivo: true, soloEfectivo: true, efectivoRecibidoCentavos: 1_140_000 },
       '09:05',
     )
-    expect(t).toEqual({ rotulo: 'Vuelto', importeCentavos: 0, detalle: 'Total $11.400 · pagó $11.400 en efectivo · 09:05' })
+    expect(t).toEqual({ titulo: 'Venta 12 cobrada', rotulo: 'Vuelto', importeCentavos: 0, detalle: 'Total $11.400 · pagó $11.400 en efectivo · 09:05', medios: [] })
   })
 
   it('mixto con efectivo: el total cobrado y aparte lo recibido en efectivo', () => {
@@ -33,15 +33,122 @@ describe('textoUltimaVenta', () => {
       '14:02',
     )
     expect(t).toEqual({
+      titulo: 'Venta 12 cobrada',
       rotulo: 'Vuelto',
       importeCentavos: 200_000,
       detalle: 'Total $11.400 · pagó $10.000 en efectivo · 14:02',
+      medios: [],
     })
   })
 
   it('sin efectivo: la venta cobrada con el total', () => {
     const t = textoUltimaVenta(base, '14:02')
-    expect(t).toEqual({ rotulo: 'Venta 12 cobrada', importeCentavos: 1_140_000, detalle: 'Total $11.400 · 14:02' })
+    expect(t).toEqual({ titulo: 'Venta 12 cobrada', rotulo: 'Venta 12 cobrada', importeCentavos: 1_140_000, detalle: 'Total $11.400 · 14:02', medios: [] })
+  })
+
+  // Auditoría 2026-12-26, F-004 / U-051: un fiado no se cobró, se anotó; y se dice a quién.
+  it('fiado: no dice «cobrada», dice en qué cuenta quedó anotado', () => {
+    const t = textoUltimaVenta({ ...base, numeroTicket: 8, totalCentavos: 500_000, medios: [{ medio: 'FIADO', montoCentavos: 500_000 }], fiadoA: 'María Gómez' }, '14:02')
+    expect(t).toEqual({
+      titulo: 'Venta 8 fiada',
+      rotulo: 'Anotado en la cuenta de María Gómez',
+      importeCentavos: 500_000,
+      detalle: 'Total $5.000 · 14:02',
+      medios: [],
+    })
+  })
+
+  it('fiado sin el nombre del cliente: igual no dice «cobrada»', () => {
+    const t = textoUltimaVenta({ ...base, medios: [{ medio: 'FIADO', montoCentavos: 1_140_000 }] }, '14:02')
+    expect(t.titulo).toBe('Venta 12 fiada')
+    expect(t.rotulo).toBe('Anotado en la cuenta del cliente')
+  })
+
+  // F-020 / U-050: en un cobro mixto se nombra cada medio con su monto; con vuelto $0 el protagonista es el total.
+  it('mixto sin vuelto: el total cobrado y un renglón por medio', () => {
+    const t = textoUltimaVenta(
+      {
+        ...base, totalCentavos: 670_000, tuvoEfectivo: true, soloEfectivo: false, efectivoRecibidoCentavos: 200_000,
+        medios: [{ medio: 'QR', montoCentavos: 270_000 }, { medio: 'TARJETA', montoCentavos: 200_000 }, { medio: 'EFECTIVO', montoCentavos: 200_000 }],
+      },
+      '10:32',
+    )
+    expect(t).toEqual({
+      titulo: 'Venta 12 cobrada',
+      rotulo: 'Venta 12 cobrada',
+      importeCentavos: 670_000,
+      detalle: 'Total $6.700 · 10:32',
+      medios: ['QR $2.700', 'Tarjeta $2.000', 'Efectivo $2.000'],
+    })
+  })
+
+  it('mixto con vuelto: el vuelto sigue adelante y los medios se nombran igual', () => {
+    const t = textoUltimaVenta(
+      {
+        ...base, vueltoCentavos: 200_000, tuvoEfectivo: true, soloEfectivo: false, efectivoRecibidoCentavos: 1_000_000,
+        medios: [{ medio: 'TRANSFERENCIA', montoCentavos: 340_000 }, { medio: 'EFECTIVO', montoCentavos: 800_000 }],
+      },
+      '14:02',
+    )
+    expect(t).toEqual({
+      titulo: 'Venta 12 cobrada',
+      rotulo: 'Vuelto',
+      importeCentavos: 200_000,
+      detalle: 'Total $11.400 · pagó $10.000 en efectivo · 14:02',
+      medios: ['Transferencia $3.400', 'Efectivo $8.000'],
+    })
+  })
+
+  it('mixto con una parte fiada: el renglón del fiado dice a quién', () => {
+    const t = textoUltimaVenta(
+      { ...base, medios: [{ medio: 'QR', montoCentavos: 640_000 }, { medio: 'FIADO', montoCentavos: 500_000 }], fiadoA: 'María Gómez' },
+      '14:02',
+    )
+    expect(t.titulo).toBe('Venta 12 cobrada')
+    expect(t.medios).toEqual(['QR $6.400', 'Fiado $5.000 · María Gómez'])
+  })
+
+  it('dos pagos del mismo medio: no hace falta el desglose', () => {
+    const t = textoUltimaVenta(
+      { ...base, medios: [{ medio: 'QR', montoCentavos: 640_000 }, { medio: 'QR', montoCentavos: 500_000 }] },
+      '14:02',
+    )
+    expect(t.medios).toEqual([])
+    expect(t.rotulo).toBe('Venta 12 cobrada')
+  })
+})
+
+describe('textoResumenUltima', () => {
+  it('solo efectivo: como antes', () => {
+    expect(textoResumenUltima({ ...base, tuvoEfectivo: true, soloEfectivo: true, vueltoCentavos: 495_000 })).toBe('Efectivo · vuelto $4.950')
+    expect(textoResumenUltima({ ...base, tuvoEfectivo: true, soloEfectivo: true })).toBe('Efectivo')
+  })
+
+  it('sin el detalle de medios: como antes', () => {
+    expect(textoResumenUltima({ ...base, tuvoEfectivo: true })).toBe('Con efectivo')
+    expect(textoResumenUltima(base)).toBe('Sin efectivo')
+  })
+
+  it('con los medios: los nombra', () => {
+    expect(textoResumenUltima({ ...base, medios: [{ medio: 'FIADO', montoCentavos: 1 }], fiadoA: 'María Gómez' })).toBe('Fiado · María Gómez')
+    expect(textoResumenUltima({ ...base, medios: [{ medio: 'FIADO', montoCentavos: 1 }] })).toBe('Fiado')
+    expect(textoResumenUltima({ ...base, medios: [{ medio: 'QR', montoCentavos: 1 }] })).toBe('QR')
+    expect(textoResumenUltima({ ...base, tuvoEfectivo: true, medios: [{ medio: 'QR', montoCentavos: 1 }, { medio: 'EFECTIVO', montoCentavos: 1 }] })).toBe('QR + Efectivo')
+  })
+})
+
+describe('mediosDeLaVenta', () => {
+  it('junta lo ya cobrado en partes con lo de este pedido, sin lo pasado a mano', () => {
+    expect(
+      mediosDeLaVenta(
+        [
+          { medio: 'QR', cuentaCobroId: 3, montoCentavos: 270_000 },
+          { medio: 'TARJETA', cuentaCobroId: 4, montoCentavos: 200_000, pasadoManual: true },
+        ],
+        [{ medio: 'TARJETA', montoCentavos: 200_000 }, { medio: 'EFECTIVO', montoCentavos: 200_000 }],
+      ),
+    ).toEqual([{ medio: 'QR', montoCentavos: 270_000 }, { medio: 'TARJETA', montoCentavos: 200_000 }, { medio: 'EFECTIVO', montoCentavos: 200_000 }])
+    expect(mediosDeLaVenta(undefined, [{ medio: 'EFECTIVO', montoCentavos: 5 }])).toEqual([{ medio: 'EFECTIVO', montoCentavos: 5 }])
   })
 })
 
@@ -85,5 +192,19 @@ describe('estadoFacturaDespues', () => {
     expect(estadoFacturaDespues(pendiente, true)).toEqual({ tono: 'espera', texto: 'En trámite: sale sola cuando ARCA responda' })
     expect(estadoFacturaDespues({ ...pendiente, estado: 'RechazadaARCA' }, true)).toEqual({ tono: 'error', texto: 'Rechazada: resolvela en Facturas' })
     expect(estadoFacturaDespues({ estado: 'FacturadaCAE', puntoVenta: 3, numero: 1913 }, true)).toEqual({ tono: 'listo', texto: 'Factura C 00003-00001913 · lista' })
+  })
+})
+
+// Auditoría 2026-12-26, U-052: cuándo el resumen de la venta muestra el renglón «Factura C».
+describe('facturaPedidaDe', () => {
+  it('efectivo con la factura pedida: se sigue la factura de esa venta', () => {
+    expect(facturaPedidaDe({ id: 31, facturarManual: true }, false)).toEqual({ conFactura: { ventaId: 31 } })
+  })
+  it('sin la factura pedida no hay renglón', () => {
+    expect(facturaPedidaDe({ id: 31, facturarManual: false }, false)).toEqual({})
+    expect(facturaPedidaDe({ id: 31 }, false)).toEqual({})
+  })
+  it('el resumen de un cobro digital ya la muestra: no se repite', () => {
+    expect(facturaPedidaDe({ id: 31, facturarManual: true }, true)).toEqual({})
   })
 })

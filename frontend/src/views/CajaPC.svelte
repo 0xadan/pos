@@ -11,10 +11,11 @@
   import Icono from '../components/base/Icono.svelte'
   import { formatearPantalla } from '../lib/dinero'
   import VentanaNotaTicket from '../components/caja/VentanaNotaTicket.svelte'
-  import { recordarQuitado, sigueEnPie, type RenglonQuitado } from '../lib/deshacerQuitar'
   import { alCambiarElDia } from '../lib/ofertasVista'
   import { crearClienteVentaExtra } from '../lib/ventaExtraApi'
   import { onDestroy, onMount, tick } from 'svelte'
+  import { itemsAbrirTurno } from '../lib/menuTurno'
+  import { pasoVolverAlCierre } from '../lib/volverAlCierre'
   import { ponerCambiarClienteFiado } from '../components/cobro/contextoFiado'
   import CajaAvisos from '../components/caja/CajaAvisos.svelte'
   import { crearClienteTope, type ResumenTope } from '../lib/topeApi'
@@ -63,11 +64,15 @@
   import { hrefGestion } from '../lib/gestion'
   import { decidirAlternarStock } from '../lib/stockFicha'
   import { crearAudioWeb } from '../lib/audio'
+  import { seguirAvisoHecho, SIN_AVISO_HECHO, tamanoDelTicket } from '../lib/avisoHecho'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearVencidoCaja } from '../lib/vencidoCaja'
   import { cerrarMenusCaja, menusCaja } from '../lib/menusCaja.svelte'
   import { quitarFilaCompleta, TXT_NO_SE_PUDO_QUITAR } from '../lib/quitarFila'
   import { crearClienteAptitud } from '../lib/aptitudApi'
+  import { avisoConSalida, avisosDelSistema } from '../lib/avisosCaja'
+  import { controlesLinea } from '../lib/lineaTicket'
+  import { sinCuitListo } from '../lib/cuitListo'
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
   import { crearClienteDevolucionPartes, sinResolver, type DevolucionParte } from '../lib/devolucionPartes'
   import Aviso from '../components/base/Aviso.svelte'
@@ -96,7 +101,9 @@
   import { panel } from '../stores/panel.svelte'
   import { descarteEspera } from '../stores/descarteEspera.svelte'
   import { hoyLocal } from '../lib/fecha'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, sinAvisoDeConexion } from '../lib/api'
+  import type { MovimientoCaja } from '../lib/cajaApi'
+  import { avisoMovimientoAnotado } from '../lib/movimientoPendiente'
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -119,12 +126,11 @@
 import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { FILAS_ESPERA, FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
   import { AVISO_SIN_TURNO, avisoLecturasSinCaja, type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
-  import { crearTeclaEnEspera } from '../teclado/teclaEnEspera'
+  import { ACCIONES_QUE_ESPERAN, crearTeclaEnEspera } from '../teclado/teclaEnEspera'
   import { crearTeclasListaEspera } from '../teclado/teclasListaEspera'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
   import { modalActivo } from '../lib/modalesCaja'
-  import TarjetaCruzada from '../components/caja/TarjetaCruzada.svelte'
   import {
     claveAviso,
     cerradasDe,
@@ -177,7 +183,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     })
   })
   let fiadoHabilitado = $state(true)
-  let controlarLotes = $state(true)
+  // Apagada hasta que el sistema diga otra cosa, como en el backend (ADR 0132; N-04).
+  let controlarLotes = $state(false)
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
   let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
@@ -187,7 +194,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const clienteAptitud = crearClienteAptitud(api)
   // T-PC3-09: recordatorio de recategorización (solo lectura; si falla, no se muestra y la caja sigue).
   let resumenTope = $state<ResumenTope | null>(null)
-  // El chip «N sin facturar» de la fila «Avisos» y el de la caja sin turno leen este store.
+  // El chip «N facturas trabadas» de la fila «Avisos» y el de la caja sin turno leen este store.
   onMount(() => facturacionPendiente.observar())
 
   onMount(() => {
@@ -206,6 +213,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         moverMedio(delta: -1 | 1): void
         medioCambiable(): boolean
         faltaCliente(): boolean
+        puedePedirFactura(): boolean
+        alVolverLaConexion(): void
         alElegirCliente(): void
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000'): void
         agregarPago(): void
@@ -218,11 +227,17 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   // «Cambiar» del panel de fiado (T-DIS-05, tanda 6): cierra el cobro, abre «Asignar cliente» (W) y, al asignar
   // o al salir con Esc, vuelve a abrir el cobro con Fiado elegido. Sin backend nuevo: es el mismo camino que W.
   let volverAlFiado = false
+  // El buscador abierto desde el fiado no trae ninguna fila marcada: Enter no le fía al primero sin elegirlo.
+  let clienteSinMarcar = $state(false)
+  $effect(() => {
+    if (!modales.clienteAbierto) clienteSinMarcar = false
+  })
   function cambiarClienteDesdeFiado(): void {
     modalCobroRef?.alElegirCliente()
     cobro.cerrarModalCobro()
     if (cobro.abierto) return
     volverAlFiado = true
+    clienteSinMarcar = true
     ops.abrirModalCliente()
     if (!modales.clienteAbierto) volverAlFiado = false
   }
@@ -301,6 +316,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     esperarLecturas: () => colaLecturas.esperar(),
     fijarAviso: (t) => (modales.avisoCaja = t),
     fijarVentaAviso: (a) => (modales.ultimaVentaAviso = a),
+    abrirVentas: () => modales.abrirModalConsultarVentas(),
     limpiarEntradaCodigo: () => (entrada.entradaCodigo = ''),
     vaciarYEnfocarCodigo: () => {
       if (campoCodigo) campoCodigo.value = ''
@@ -402,6 +418,14 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (modales.avisoBueno !== null && !modales.avisoBueno.hecho && (ticket.estado.venta?.items.length ?? 0) > 0) modales.avisoCaja = null
   })
 
+  // Lo que ya se hizo («Cajón abierto.», «Ticket cancelado.») se va con lo próximo que entra al ticket (U-003).
+  let avisoHechoSeguido = SIN_AVISO_HECHO
+  $effect(() => {
+    const paso = seguirAvisoHecho(avisoHechoSeguido, modales.avisoBueno, tamanoDelTicket(ticket.estado.venta))
+    avisoHechoSeguido = paso.sigue
+    if (paso.cerrar) modales.avisoCaja = null
+  })
+
   const itemAjustableSeleccionado = $derived.by(() => {
     const v = ticket.estado.venta
     if (!v || ticket.estado.itemSeleccionadoId === null) return null
@@ -458,7 +482,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       .obtenerFeatures()
       .then((f) => {
         fiadoHabilitado = f.fiadoEnabled
-        controlarLotes = f.controlarLotes !== false
+        controlarLotes = f.controlarLotes
         impresionModo = f.impresionModo
         impresionDefault = f.impresionDefault
       })
@@ -626,6 +650,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (avisos.configuracion === avisoPrevio) return
     avisoPrevio = avisos.configuracion
     cargarFeatures()
+    void teclado.cargar()
     void cobrosRecibidos.cargar()
   })
 
@@ -648,6 +673,12 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   $effect(() => {
     const e = conexion.estado
     if (e === 'conectado' && conexionPrevia !== 'conectado') {
+      // «Sin conexión con el sistema.» ya no es cierto (F-021): se va de la caja y del cobro. El del ticket lo saca su store.
+      untrack(() => {
+        modales.avisoCaja = sinAvisoDeConexion(modales.avisoCaja)
+        cobro.alVolverLaConexion()
+        modalCobroRef?.alVolverLaConexion()
+      })
       if (teclado.estado.carga === 'error') void teclado.cargar()
       cargarFeatures()
       if (!cobro.cuentasCargadas) cobro.cargarCuentasCobro()
@@ -719,6 +750,14 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   let cruzadaBloqueada = $state(false)
   let generacionCruzada = 0
   const cobroOcupado = $derived(cobro.abierto || esperaQR !== null)
+  // «Pedir factura» apagado sin un CUIT listo (auditoría U-090): se pregunta una vez por ticket y al cambiar la configuración.
+  let sinCuit = $state(false)
+  const ventaConProductos = $derived(turno.estado.carga === 'abierto' && ticket.estado.venta?.estado === 'EnCurso' && ticket.estado.venta.items.length > 0 ? ticket.estado.venta.id : null)
+  $effect(() => {
+    void avisos.configuracion
+    if (ventaConProductos === null) return
+    void sinCuitListo(api).then((r) => (sinCuit = r))
+  })
   const tarjetaCruzada = $derived.by(() => {
     const v = ticket.estado.venta
     return v !== null && tarjetaVisible(avisoCruzada, v.id, cerradasCruzada, cobroOcupado) ? avisoCruzada : null
@@ -733,18 +772,20 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       avisoCruzada = null
       return
     }
-    const ventaId = v.id
     // Sin seguir a las cerradas: al cerrar una no aparece otra encima, recién con el próximo cambio del ticket.
     void untrack(() => consultaAviso.consultar()).then(({ vigente, aviso }) => {
       if (!vigente || mia !== generacionCruzada) return
       avisoCruzada = aviso
-      untrack(() => {
-        if (!debeMarcarMostrado(aviso, ventaId, mostradasCruzada) || aviso === null) return
-        mostradasCruzada = new Set([...mostradasCruzada, claveAviso(ventaId, aviso.ofertaId)])
-        void cruzadaApi.mostrado(aviso.ofertaId).catch(() => {})
-      })
     })
   })
+  // Cuenta como mostrada (RF-84) recién cuando la zona de avisos la dibuja: detrás de otro aviso no se vio.
+  function alVerseLaOferta(): void {
+    const v = ticket.estado.venta
+    const aviso = avisoCruzada
+    if (v === null || aviso === null || !debeMarcarMostrado(aviso, v.id, mostradasCruzada)) return
+    mostradasCruzada = new Set([...mostradasCruzada, claveAviso(v.id, aviso.ofertaId)])
+    void cruzadaApi.mostrado(aviso.ofertaId).catch(() => {})
+  }
   function cerrarCruzada(): void {
     const v = ticket.estado.venta
     if (v === null || avisoCruzada === null) return
@@ -803,42 +844,29 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     buscador.escribir(texto)
   }
 
+  // «Ver los tickets» desde el Cierre Z: al cerrar la lista vuelve el Cierre Z (auditoría U-083).
+  let volverAlCierre = $state(false)
+  $effect(() => {
+    if (!volverAlCierre) return
+    const paso = pasoVolverAlCierre({
+      esperaAbierta,
+      productosEnTicket: ticket.estado.venta?.items.length ?? 0,
+      turnoAbierto: turno.estado.carga === 'abierto',
+    })
+    if (paso === 'seguir') return
+    volverAlCierre = false
+    if (paso === 'reabrir') untrack(() => modales.abrirModalCaja('cierre_z'))
+  })
+
   // T-DIS-02: el botón de «En espera» hace lo mismo que F3 (con ítems) o que Q (ticket vacío con tickets en espera).
   function alPulsarEspera(): void {
     if ((ticket.estado.venta?.items.length ?? 0) === 0 && espera.estado.cantidad > 0) ops.abrirEspera()
     else void ops.pausarTicket()
   }
 
-  // N5: el último renglón quitado se puede deshacer hasta el próximo producto.
   const ventaExtra = crearClienteVentaExtra(api)
-  let quitado = $state<RenglonQuitado | null>(null)
   let notaTicketRef: { confirmar(): Promise<void> } | undefined = $state()
 
-  function renglonActual(): { ventaId: number; item: ItemTicket } | null {
-    const v = ticket.estado.venta
-    const item = v?.items.find((i) => i.id === ticket.estado.itemSeleccionadoId)
-    return v && item ? { ventaId: v.id, item } : null
-  }
-  function recordarSiSeFue(antes: { ventaId: number; item: ItemTicket } | null): void {
-    if (antes === null || ticket.estado.error || ticket.estado.venta?.items.some((i) => i.id === antes.item.id)) return
-    quitado = recordarQuitado(antes.ventaId, antes.item, ticket.estado.venta)
-  }
-  async function suprimirUno(): Promise<void> {
-    const antes = renglonActual()
-    await ticket.suprimirSeleccionado()
-    recordarSiSeFue(antes)
-  }
-  async function deshacerQuitado(): Promise<void> {
-    const q = quitado
-    if (q === null || modales.abierto || ops.operandoEspera) return
-    quitado = null
-    try {
-      ticket.establecerVenta(await ventaExtra.restaurarItem(q.ventaId, q.itemId))
-    } catch (e) {
-      modales.avisoCaja = e instanceof Error ? e.message : 'No se pudo deshacer.'
-    }
-    enfocarCampo()
-  }
   // El aviso de «Descartaste el ticket…» se va con el próximo producto.
   let ultimoAlDescartar: number | null | undefined
   $effect(() => {
@@ -851,10 +879,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     const v = ticket.estado.venta
     if (v !== null) ticket.establecerVenta(await ventaExtra.guardarNota(v.id, nota))
   }
-  $effect(() => {
-    if (quitado !== null && (cobro.abierto || modales.cancelarAbierto || !sigueEnPie(quitado, ticket.estado.venta))) quitado = null
-  })
-
   /** Rubro de la insignia del ticket: el del renglón o, si no llega, el del panel de rápidos. */
   const rubrosDelPanel = $derived.by(() => {
     const p = panel.estado.panel
@@ -862,11 +886,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   })
   const rubroDe = (it: ItemTicket): string | null => it.rubroNombre ?? (it.productoId === null ? null : (rubrosDelPanel.get(it.productoId) ?? null))
 
-  // T-DIS-02: la X de cada fila quita la fila entera en un solo pedido, así «Deshacer» devuelve todas las unidades (RF-02).
+  // T-DIS-02: la X de cada fila quita la fila entera en un solo pedido (RF-02).
   async function quitarFila(id: number): Promise<void> {
     if (modales.abierto || ops.operandoEspera || ticket.estado.enviando) return
     ticket.seleccionarItem(id)
-    const antes = renglonActual()
     const quitada = await quitarFilaCompleta({
       sigueFila: () => !!ticket.estado.venta?.items.some((i) => i.id === id),
       seleccionada: () => ticket.estado.itemSeleccionadoId === id,
@@ -878,7 +901,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
     })
     if (!quitada && !ticket.estado.error) modales.avisoCaja = TXT_NO_SE_PUDO_QUITAR
-    else if (quitada) recordarSiSeFue(antes)
     enfocarCampo()
   }
 
@@ -948,7 +970,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'espera': return ops.volverEspera()
       case 'cliente': return modalClienteRef?.volver?.() ? undefined : cerrarCliente()
       case 'cobroCC': return modalCobroCCRef?.volver() ? undefined : ops.cerrarModalCobroCC()
-      case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
+      case 'esperaQR': return cobro.escEnLaEspera()
       case 'cobro': return modalCobroRef?.volver() ? undefined : cobro.cerrarModalCobro()
       case 'cancelar': return ops.cerrarModalCancelar()
       case 'fondo': return ops.cerrarModalFondo()
@@ -996,6 +1018,12 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     }
   }
 
+  // Retiro, ingreso o pago a proveedor anotado (U-053): la ventana se cierra y la caja dice qué quedó.
+  function alAnotarMovimiento(m: MovimientoCaja): void {
+    modales.modalCaja = null
+    modales.avisarBien(avisoMovimientoAnotado(m))
+  }
+
   // «Salir» del Dueño verificado (RF-32): sin PIN; el foco vuelve a Código.
   const teclaOperadorTexto = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cambiar_usuario') ?? 'U') : 'U')
   async function salirOperador(): Promise<void> {
@@ -1033,6 +1061,23 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     else if (d === 'error') audio.error()
   }
 
+  // «+» y «−» de un renglón: los botones y las teclas + / - hacen exactamente lo mismo (propuesta 0161-35).
+  function sumarRenglon(id: number): void {
+    if (modales.abierto || ops.operandoEspera) return
+    void ticket.sumarItem(id).then(() => enfocarCampo())
+  }
+  function restarRenglon(id: number): void {
+    // Igual que Supr: una unidad menos y, con una sola, quita la fila (D6).
+    if (modales.abierto || ops.operandoEspera) return
+    ticket.seleccionarItem(id)
+    void ticket.suprimirSeleccionado().then(() => enfocarCampo())
+  }
+  /** Las teclas andan solo donde el renglón elegido tiene los botones (un pesable no los tiene). */
+  function pasoRenglon(paso: (id: number) => void): void {
+    const it = ticket.estado.venta?.items.find((i) => i.id === ticket.estado.itemSeleccionadoId)
+    if (it !== undefined && controlesLinea(it) === 'pasos') paso(it.id)
+  }
+
   const despachar = crearDespachoCaja({
     abrir_modal: () => ops.abrirModalFondo(),
     cancelar: () => cancelarModalActivo(),
@@ -1041,8 +1086,11 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cerrar_aviso: () => cerrarAvisoActivo(),
     subir: () => ticket.moverSeleccion(-1),
     bajar: () => ticket.moverSeleccion(1),
-    suprimir: () => void suprimirUno(),
+    suprimir: () => void ticket.suprimirSeleccionado(),
+    sumar_uno: () => pasoRenglon(sumarRenglon),
+    restar_uno: () => pasoRenglon(restarRenglon),
     enviar_codigo: () => void entrada.enviarCodigoActual(),
+    crear_producto: () => entrada.abrirModalRapido(),
     limpiar_entrada: () => entrada.limpiarTodoEntrada(),
     abrir_busqueda: (ev) => busq.abrirBusqueda(ev),
     cerrar_busqueda: () => busq.cerrarBusqueda(),
@@ -1114,6 +1162,15 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
   // Menús de la cabecera (T-DIS-02). Hacen lo mismo que el atajo: las funciones validan igual.
   const conTurno = $derived(turno.estado.carga === 'abierto')
+  const delSistema = $derived(
+    avisosDelSistema({
+      rol: operador.estado.rol,
+      ticketVacio: (ticket.estado.venta?.items.length ?? 0) === 0,
+      salud: saludCaja.avisos,
+      convieneRetiro: avisoRetiro.visible && conTurno && operador.duenoVerificado && !cobroOcupado,
+    }),
+  )
+
   const conOSinTurno = $derived(turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno')
   // «Caja y turno» (C-Menus). El candado marca lo que pide PIN (RN-21).
   const gruposCaja = $derived<GrupoMenuCaja[]>([
@@ -1129,6 +1186,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     {
       titulo: 'Cierres',
       items: [
+        ...itemsAbrirTurno(turno.estado.carga, teclaMapa('fondo_fijo', 'F'), ops.abrirModalFondo),
         { id: 'declaracion', texto: 'Contar la caja', icono: 'efectivo', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
         { id: 'cierre-x', texto: 'Cómo va el turno (Cierre X)', icono: 'fiado', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
         {
@@ -1157,6 +1215,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const teclasAlt = $derived([
     { teclas: [teclaMapa('buscar_articulo', 'A')], accion: 'buscar por código' },
     { teclas: [teclaBorrar], accion: 'quitar uno' },
+    { teclas: [teclaMapa('sumar_uno', '+'), teclaMapa('restar_uno', '-')], accion: 'sumar o restar uno' },
     { teclas: ['↑', '↓'], accion: 'renglón' },
     { teclas: [teclaEsperaF3], accion: 'mandar a espera' },
     { teclas: [teclaMapa('cancelar_ticket', 'F11')], accion: 'cancelar' },
@@ -1172,6 +1231,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       hayEntrada: entrada.entradaCodigo.trim().length > 0,
       tieneMultiplicador: ticket.estado.multiplicador > 1,
       hayInexistente: ticket.estado.codigoInexistente !== null || ticket.estado.error !== null,
+      // U-068: Enter abre el alta solo con el aviso del código a la vista y sin un botón o enlace enfocado.
+      codigoSinProducto:
+        ticket.estado.codigoInexistente !== null && !ticket.estado.enviando && !(ev.target instanceof Element && ev.target.closest('button, a, select') !== null),
       mapa: teclado.estado.mapa,
       busqueda: busquedaAbierta,
       ayudaAbierta: modales.ayudaAbierta,
@@ -1195,6 +1257,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       tarjetaHabilitada: cobro.tarjetaHabilitada,
       cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
       cobroFaltaCliente: modalCobroRef?.faltaCliente() ?? false,
+      cobroPuedeFacturar: modalCobroRef?.puedePedirFactura() ?? false,
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
       pinAbierto: ventanaPin.abierta,
@@ -1204,14 +1267,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const tapada = (): boolean => modales.abierto || menusCaja.abiertos > 0 || ventanaPin.abierta
   const esCampoTexto = (e: EventTarget | null): boolean => e instanceof HTMLElement && (e.matches('input, textarea, select') || e.isContentEditable)
 
-  // La F apretada antes de saber el turno (o las teclas) abre el fondo apenas se sabe que no hay turno.
+  // La F apretada antes de saber el turno (o las teclas) abre el fondo apenas se sabe que no hay turno. Igual Alt+T,
+  // Alt+E, Alt+Z y U, que andan con o sin turno (N-29). Ninguna tecla que toque el ticket espera.
   const teclaEnEspera = crearTeclaEnEspera<KeyboardEvent>()
   $effect(() => {
     if (turno.estado.carga === 'cargando' || teclado.estado.carga === 'cargando') return
     untrack(() => {
       const ev = teclaEnEspera.tomar()
       if (ev === null || tapada()) return
-      if (accionDe(ev) === 'abrir_modal') despachar('abrir_modal', ev)
+      const accion = accionDe(ev)
+      if (ACCIONES_QUE_ESPERAN.has(accion)) despachar(accion, ev)
     })
   })
 
@@ -1252,7 +1317,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 <CajaCabecera
   nombre={sesion.dispositivo?.nombre ?? ''}
   {modo}
-  ventanaConCampo={modales.tipo === 'campo_codigo' || modales.tipo === 'consultor'}
   enPausa={menusCaja.abiertos > 0}
   cobrando={cobro.abierto || esperaQR !== null}
   conexion={conexion.estado}
@@ -1279,6 +1343,13 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     <CajaAvisos
       modalAbierto={modales.abierto}
       codigoInexistente={ticket.estado.codigoInexistente}
+      errorTicket={ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso ? avisoConSalida(ticket.estado.error) : null}
+      devoluciones={devolucionesSinResolver.length > 0 && !cobro.abierto ? textoDevoluciones : null}
+      onVerDevoluciones={modales.abrirDevolucionesPartes}
+      oferta={turno.estado.carga === 'abierto' && tarjetaCruzada !== null ? { texto: tarjetaCruzada.texto, motivo: tarjetaCruzada.motivo, faltaUna: tarjetaCruzada.faltaUna, bloqueada: cruzadaBloqueada } : null}
+      onOfertaALaVista={alVerseLaOferta}
+      onAgregarOferta={() => void agregarCruzada()}
+      onCerrarOferta={cerrarCruzada}
       avisosImpresora={impresora.estado.avisos}
       qrPagados={cobroQR.estado.pagados}
       qrSinVenta={cobroQR.estado.sinVenta}
@@ -1305,14 +1376,14 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       {resumenTope}
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
-      avisoCaja={avisoActivo}
+      avisoCaja={avisoConSalida(avisoActivo)}
       avisoBueno={modales.avisoBueno}
       sinPermiso={operador.estado.sinPermiso}
       nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
-      convieneRetiro={avisoRetiro.visible && conTurno && operador.duenoVerificado && !cobroOcupado}
+      convieneRetiro={delSistema.convieneRetiro}
       onHacerRetiro={() => modales.abrirModalCaja('retiro')}
       onCerrarRetiro={() => { avisoRetiro.cerrar(); enfocarCampo() }}
-      avisosSalud={saludCaja.avisos}
+      avisosSalud={delSistema.salud}
       onVerAvisosSalud={() => modales.abrirAvisosSalud()}
       onCerrarSalud={() => { saludCaja.descartar(); enfocarCampo() }}
       onHechaNota={(id) => void notasTurno.marcar(id)}
@@ -1328,11 +1399,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onCerrarNoCobrado={() => (cobro.noCobradoQR = null)}
       onCerrarAvisoCaja={cerrarAvisoActivo}
     />
-    {#if devolucionesSinResolver.length > 0 && !cobro.abierto}
-      <Aviso tipo="atencion" rol="alert" testid="aviso-devoluciones-pendientes" class="mx-3 mb-2 shrink-0" titulo={textoDevoluciones}>
-        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={modales.abrirDevolucionesPartes}>Ver</Boton>{/snippet}
-      </Aviso>
-    {/if}
   {/snippet}
 
   {#if turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno'}
@@ -1413,16 +1479,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
                 enfocarCampo()
               }}
               onQuitarItem={(id) => void quitarFila(id)}
-              onSumarItem={(id) => {
-                if (modales.abierto || ops.operandoEspera) return
-                void ticket.sumarItem(id).then(() => enfocarCampo())
-              }}
-              onRestarItem={(id) => {
-                // Igual que Supr: una unidad menos y, con una sola, quita la fila (D6).
-                if (modales.abierto || ops.operandoEspera) return
-                ticket.seleccionarItem(id)
-                void suprimirUno().then(() => enfocarCampo())
-              }}
+              onSumarItem={sumarRenglon}
+              onRestarItem={restarRenglon}
               onReimprimir={() => void impresora.reimprimirUltimo()}
               onVerVenta={() => modales.abrirModalConsultarVentas()}
               ultimaVenta={abierta ? modales.ultimaVentaAviso : null}
@@ -1445,11 +1503,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
           {/if}
         </div>
 
-        {#if ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso}
-          <div class="mx-3 mb-2.5 flex shrink-0 flex-col">
-            <Aviso tipo="error" rol="alert" testid="aviso-ticket-error" titulo={ticket.estado.error} />
-          </div>
-        {/if}
         {#if ticket.estado.venta?.nota}
           <!-- N3: la nota de la venta se ve acá y sale impresa al pie. -->
           <p class="mx-3 mb-2 flex shrink-0 items-center gap-2 text-control text-tinta-suave" data-testid="ticket-nota">
@@ -1457,13 +1510,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
           </p>
         {/if}
         {@render avisos()}
-        {#if quitado !== null}
-          <div class="mx-3 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-control border border-borde-control bg-fondo px-2.5 py-2 text-control" role="status" data-testid="aviso-quitado">
-            <Icono nombre="cerrar" tamano={16} />
-            <span class="min-w-0 flex-1"><b>{quitado.texto}</b> <span class="text-tinta-suave">Se puede deshacer hasta el próximo producto.</span></span>
-            <Boton tamano="chico" sinFoco data-testid="deshacer-quitado" onclick={() => void deshacerQuitado()}>Deshacer</Boton>
-          </div>
-        {/if}
         {#if descarteEspera.descartado !== null}
           <!-- C-En-espera: lo descartado se puede deshacer hasta el próximo producto. -->
           <div class="mx-3 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-control border border-borde-control bg-fondo px-2.5 py-2 text-control" role="status" data-testid="aviso-descartado">
@@ -1476,10 +1522,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         {#if teclasVisibles.estado.visible}
           <PanelTeclas teclas={teclasAlt} />
         {/if}
-        {#if abierta && tarjetaCruzada !== null}
-          <TarjetaCruzada texto={tarjetaCruzada.texto} motivo={tarjetaCruzada.motivo} faltaUna={tarjetaCruzada.faltaUna} bloqueada={cruzadaBloqueada} onAgregar={() => void agregarCruzada()} onCerrar={cerrarCruzada} />
-        {/if}
-
         <CajaAccionesTicket
           {venta}
           enviando={ticket.estado.enviando}
@@ -1512,6 +1554,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
           {teclaFactura}
           onCobrar={() => void cobro.abrirModalCobro()}
           onAlternarFactura={() => void ops.alternarFacturaTicket()}
+          sinCuit={sinCuit}
         />
       </section>
 
@@ -1681,6 +1724,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <ModalAsignarCliente
     bind:this={modalClienteRef}
     clienteActualId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    sinMarcar={clienteSinMarcar}
     enviando={ticket.estado.enviando}
     error={ops.clienteError}
     onAsignar={(id) => void ops.asignarClienteATicket(id).then(volverAlCobroFiado)}
@@ -1738,6 +1782,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onPedirQR={cobro.pedirQR}
     onPedirTransferencia={cobro.pedirTransferencia}
     onPedirPoint={cobro.pedirPoint}
+    onSoltar={ticket.estado.cobrando ? () => void cobro.soltarCobro() : null}
   />
 {/if}
 
@@ -1817,14 +1862,14 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <ModalMovimientoCaja
     bind:this={modalCajaRef}
     tipoInicial={modales.modalCaja === 'retiro' ? 'RETIRO' : 'INGRESO'}
-    onHecho={() => (modales.modalCaja = null)}
+    onHecho={alAnotarMovimiento}
     onEnviandoChange={(v) => (modales.operandoCaja = v)}
     onCerrar={modales.cerrarModalCaja}
   />
 {:else if modales.modalCaja === 'pago_proveedor'}
   <ModalPagoProveedor
     bind:this={modalCajaRef}
-    onHecho={() => (modales.modalCaja = null)}
+    onHecho={alAnotarMovimiento}
     onEnviandoChange={(v) => (modales.operandoCaja = v)}
     onCerrar={modales.cerrarModalCaja}
   />
@@ -1835,6 +1880,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       modo={modales.modalCaja}
       onCerrado={ops.alCerrarZ}
       onVerTickets={() => {
+        volverAlCierre = modales.modalCaja === 'cierre_z'
         modales.cerrarModalCaja()
         ops.abrirEspera()
       }}

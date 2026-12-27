@@ -109,6 +109,11 @@ export function textoGuardarCotizaciones(n: number): string {
   return n === 1 ? 'Guardar 1 cotización' : `Guardar ${n} cotizaciones`
 }
 
+/** Por qué «Guardar 0 cotizaciones» está apagado (U-092). */
+export function motivoSinCotizaciones(n: number): string | null {
+  return n === 0 ? 'Tildá las que querés guardar.' : null
+}
+
 /** Aviso verde al volver a la comparación: «3 cotizaciones guardadas.». */
 export function textoCotizacionesGuardadas(n: number): string {
   return n === 1 ? '1 cotización guardada.' : `${n} cotizaciones guardadas.`

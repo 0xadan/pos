@@ -21,7 +21,6 @@
   import TablaCobros from '../components/cobros/TablaCobros.svelte'
   import VentanaConPin from '../components/cobros/VentanaConPin.svelte'
   import PestanasCobros from '../components/marco/PestanasCobros.svelte'
-  import { hrefSeccionConfiguracion } from '../lib/gestion'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import {
     accionesCobro,
@@ -39,6 +38,7 @@
   } from '../lib/cobrosRecibidos'
   import {
     accionFacturacionGlobal,
+    avisoSinRubro,
     avisoNcCobro,
     categoriaCobro,
     cobroPedido,
@@ -245,8 +245,8 @@
     return sinFacturar ? { ...a, facturar: false, aviso: null, freno: null } : a
   }
   // Lo que frena a una cuenta entera se dice una sola vez, arriba, y no en cada renglón.
-  const frenados = $derived(filas.map((c) => ({ cuenta: c.cuentaNombre, freno: accionesDe(c).freno })))
-  const sinRubro = $derived([...new Set(frenados.filter((f) => f.freno === 'sin_rubro').map((f) => f.cuenta))])
+  const frenados = $derived(filas.map((c) => ({ id: c.cuentaCobroId, nombre: c.cuentaNombre, freno: accionesDe(c).freno })))
+  const sinRubro = $derived(avisoSinRubro(frenados.filter((f) => f.freno === 'sin_rubro')))
   const sinTope = $derived(frenados.some((f) => f.freno === 'sin_tope'))
 
   // «Pausar / Reanudar la facturación · PIN» (8.3): un PIN, el mismo PUT por cuenta que Configuración.
@@ -379,6 +379,11 @@
       <span class="text-cifra font-black tracking-[-0.02em]">{paraRevisar.length}</span>
       {#if paraRevisar.length > 0}<Estado tono="error" texto={formatearPantalla(sumarMontos(paraRevisar))} />{/if}
     </div>
+    {#if paraRevisar.length > 0}
+      <div class="text-detalle text-tinta-suave" data-testid="para-revisar-detalle">
+        {paraRevisar.length === 1 ? 'Entró a Mercado Pago y no coincide' : 'Entraron a Mercado Pago y no coinciden'} con ninguna venta.
+      </div>
+    {/if}
   </div>
   <div class="flex min-w-0 flex-1 items-center gap-2.5 rounded-bloque border border-linea bg-superficie px-3.5 py-2.25" data-testid="tarjeta-facturacion">
     <div class="min-w-0 flex-1">
@@ -418,13 +423,13 @@
   {#if tokenRechazado}
     <Aviso tipo="error" titulo="Mercado Pago rechazó la conexión de una cuenta." accion={{ texto: 'Ir a Configuración', href: '#/configuracion/cuentas-de-cobro' }} rol="alert" />
   {/if}
-  {#if sinRubro.length > 0}
+  {#if sinRubro}
     <Aviso
       tipo="atencion"
-      titulo="{sinRubro.length === 1 ? `Falta elegir el rubro de ${sinRubro[0]}` : `Falta elegir el rubro de ${sinRubro.slice(0, -1).join(', ')} y ${sinRubro.at(-1)}`}."
+      titulo={sinRubro.titulo}
       texto="Sin eso, sus cobros no se pueden facturar."
       testid="cobro-aviso-rubro"
-      accion={{ texto: 'Ir a Cuentas de cobro', href: hrefSeccionConfiguracion('cuentas-de-cobro') }}
+      accion={{ texto: 'Ir a Cuentas de cobro', href: sinRubro.href }}
     />
   {/if}
   {#if sinTope && leyoTope}
@@ -436,12 +441,6 @@
       titulo="Sin conexión con Mercado Pago."
       texto="{ultima ? `Se muestra lo último que se supo, de las ${horaBA(ultima)}.` : 'Todavía no hubo consultas.'} Se actualiza solo cuando vuelva."
       testid="aviso-cobros-offline"
-    />
-  {:else if paraRevisar.length > 0}
-    <Aviso
-      tipo="atencion"
-      titulo="{paraRevisar.length} {paraRevisar.length === 1 ? 'cobro' : 'cobros'} para revisar."
-      texto="{paraRevisar.length === 1 ? 'Entró' : 'Entraron'} a Mercado Pago y no {paraRevisar.length === 1 ? 'coincide' : 'coinciden'} con ninguna venta."
     />
   {/if}
 

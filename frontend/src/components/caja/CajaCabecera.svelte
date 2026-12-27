@@ -1,6 +1,6 @@
 <script lang="ts">
   // Encabezado de la caja (C-Venta): título, modo del teclado siempre a la vista, lo que traba una venta (sin
-  // internet, sin conexión, sin facturar, caja cerrada), usuario, «Notas», «Teclas» y «Caja y turno». Ningún
+  // internet, sin conexión, facturas trabadas), usuario, «Notas», «Teclas» y «Caja y turno». Ningún
   // control toma el foco (RN-15): el lector sigue escribiendo en Código. Solo presentación.
   import { onMount, type ComponentProps } from 'svelte'
   import { internet, observarInternet } from '../../lib/enLinea.svelte'
@@ -21,7 +21,6 @@
   let {
     nombre,
     modo,
-    ventanaConCampo = false,
     enPausa = false,
     cobrando = false,
     turno,
@@ -37,8 +36,6 @@
   }: {
     nombre: string
     modo: ComponentProps<typeof IndicadorModo>['modo']
-    /** La ventana abierta tiene campo de código: el lector escribe ahí (RN-15). */
-    ventanaConCampo?: boolean
     /** Un menú abierto: la lectura se ignora. */
     enPausa?: boolean
     /** Con el cobro a la vista, la ventana ya dice que no hay internet: acá no se repite (lienzo K-Sin-internet). */
@@ -74,10 +71,7 @@
 <header class="relative flex h-13 shrink-0 items-center gap-3 border-b border-linea bg-superficie px-4">
   <h1 class="m-0 text-pantalla font-extrabold">Caja</h1>
   <!-- Con la caja cerrada no hay nada que leer: queda para lectores de pantalla. -->
-  <span class={sinTurno ? 'sr-only' : 'contents'}><IndicadorModo {modo} {ventanaConCampo} {enPausa} /></span>
-  {#if sinTurno}
-    <span class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-apagado-fondo px-2.5 text-detalle font-bold whitespace-nowrap text-apagado"><Icono nombre="candado" tamano={14} />Caja cerrada</span>
-  {/if}
+  <span class={sinTurno ? 'sr-only' : 'contents'}><IndicadorModo {modo} {enPausa} /></span>
   {#if !internet.enLinea && !cobrando}
     <span role="status" class="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full bg-apagado-fondo px-2.5 text-detalle font-bold text-apagado" data-testid="aviso-sin-internet">
       <Icono nombre="sin-internet" tamano={15} /><span class="truncate" title="Sin internet: QR, tarjeta y facturas esperan">Sin internet: QR, tarjeta y facturas esperan</span>

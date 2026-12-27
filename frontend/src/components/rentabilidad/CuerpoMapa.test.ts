@@ -78,4 +78,20 @@ describe('CuerpoMapa', () => {
     const f = dibujar({ tipo: 'fecha', mensaje: 'Días inválidos.' })
     expect(texto(f)).toContain('Días inválidos.')
   })
+  it('U-016: un grupo vacío va en gris y sin «Ver la tabla»; con productos, como siempre', async () => {
+    const m = await mapa((j) => (j.productos = j.productos.filter((p) => p.categoria !== 'GANCHO' && p.categoria !== 'INMOVILIZADO')))
+    const h = render(CuerpoMapa, { props: { estado: listo(m), grupo: null, onGrupo: noop, onReintentar: noop, onCargarComisiones: noop } }).body
+    expect(h).not.toContain('data-testid="mapa-grupo-GANCHO"')
+    expect(h).not.toContain('Ver la tabla')
+    expect(h).toContain('data-testid="mapa-grupo-ESTRELLA"')
+    expect(h).toMatch(/text-tinta-suave[^"]*">(?:(?!<\/span>).)*Mirar el precio/s)
+    expect(h).not.toMatch(/text-azul[^"]*">(?:(?!<\/span>).)*Mirar el precio/s)
+  })
+  it('U-016: «0 productos» parados no lleva color de alarma', async () => {
+    const m = await mapa((j) => (j.productos = j.productos.filter((p) => p.categoria !== 'INMOVILIZADO')))
+    const h = render(CuerpoMapa, { props: { estado: listo(m), grupo: null, onGrupo: noop, onReintentar: noop, onCargarComisiones: noop } }).body
+    const tarjeta = h.slice(h.indexOf('data-testid="mapa-tarjeta-parada"'), h.indexOf('data-testid="mapa-tarjeta-estrellas"'))
+    expect(texto(tarjeta)).toContain('0 productos')
+    expect(tarjeta).not.toContain('text-atencion')
+  })
 })

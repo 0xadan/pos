@@ -1,7 +1,7 @@
 <script lang="ts">
   // «Fiado, precios y stock» (lámina H-Fiado-precios-y-stock): el panel de Fiado, el redondeo y los días de precio sin
   // cambiar (RF-19, RF-45), el control de stock, de dónde salen los datos de un código nuevo (RF-12, ADR 0080) y los
-  // impuestos de las compras (RF-92). Un solo «Guardar» (RN-21).
+  // impuestos de las compras (RF-92). Un solo «Guardar» para la sección (RN-21, propuesta 0149).
   import { onMount, untrack } from 'svelte'
   import { pbAEntrada } from '../../lib/formProducto'
   import { conAlicuota, crearClienteImpuestosCompra, pbDeImpuesto, type ImpuestoAGuardar, type ListaImpuestos } from '../../lib/impuestosCompra'
@@ -16,18 +16,15 @@
   import Campo from '../base/Campo.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
-  import { GUARDADO, SIN_CAMBIOS, mensajeDe, type GuardarSeccion, type PedirPin } from './comun'
+  import { GUARDADO, mensajeDe, type GuardarSeccion, type PedirPin } from './comun'
   import { ATRIBUCION_FUENTES_CODIGOS, fuentesCodigosDe } from './flagsComun'
   import AjusteLlave from './AjusteLlave.svelte'
-  import AvisoReinicio from './AvisoReinicio.svelte'
-  import BotonGuardar from './BotonGuardar.svelte'
   import Fiado from './Fiado.svelte'
-  import Resultado from './Resultado.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
+  import PistaStock from '../productos/PistaStock.svelte'
 
   let { flags, guardar, pedirPin }: { flags: Configuracion['flags']; guardar: GuardarSeccion; pedirPin?: PedirPin } = $props()
-
-  let fiado = $state<ReturnType<typeof Fiado>>()
 
   // Impuestos de compra (RF-92): se agregan, se cambian o se quitan acá (los de IVA solo se quitan y se reponen) y se
   // guardan con el «Guardar» de la sección. Sin porcentaje es «a mano»: no suma nada al costo.
@@ -120,75 +117,71 @@
 
   let b = $state(untrack(inicial))
   let baseFlags = $state(untrack(inicial))
-  let estado = $state('')
-  let error = $state('')
   // T-PC6-05 (RF-45, HU-15): el error de rango va bajo su campo.
   let errorPrecio = $state('')
 
-  const cambio = $derived(
-    JSON.stringify(b) !== JSON.stringify(baseFlags) || (pedirPin !== undefined && cambioImpuestos) || fiado?.hayCambios() === true,
-  )
+  type PanelPropio = 'precios' | 'stock' | 'codigos' | 'impuestos'
+  const CLAVES = { precios: ['redondeo', 'precio_dias'], stock: ['stock_control_global'], codigos: ['fuentes'] } as const
+  const cambio = (p: keyof typeof CLAVES): boolean => CLAVES[p].some((k) => JSON.stringify(b[k]) !== JSON.stringify(baseFlags[k]))
+  /** Lo que pasó al guardar se dice en su panel. */
+  let ultimo = $state<{ panel: PanelPropio; estado: string; error: string } | null>(null)
+  const resultado = (p: PanelPropio) => ({ estado: ultimo?.panel === p ? ultimo.estado : '', error: ultimo?.panel === p ? ultimo.error : '' })
 
-  async function alGuardar(): Promise<void> {
-    estado = ''
-    error = ''
+  /** Guarda las llaves de un panel; lo que se esté cambiando en los demás no se toca. */
+  async function guardarLlaves(panel: keyof typeof CLAVES, valores: Record<string, unknown>): Promise<void> {
+    ultimo = null
+    try {
+      const estado = await guardar('flags', valores)
+      ultimo = { panel, estado, error: '' }
+      if (estado === '') return
+      const guardado = inicial()
+      const propias = Object.fromEntries(CLAVES[panel].map((k) => [k, guardado[k]]))
+      Object.assign(b, structuredClone(propias))
+      Object.assign(baseFlags, propias)
+      if (panel !== 'stock') return
+      // Aplica al instante (RF-19): se relee el estado que consumen ficha, categorías y mapa.
+      stockGlobal.fijar(b.stock_control_global)
+      void stockGlobal.releer()
+    } catch (e) {
+      ultimo = { panel, estado: '', error: mensajeDe(e) }
+    }
+  }
+
+  async function guardarPrecios(): Promise<void> {
+    ultimo = null
     errorPrecio = ''
-    const diasPrecio = editables.has('precio_desactualizado_dias') ? parsearDiasMasVendidos(b.precio_dias) : null
-    if (editables.has('precio_desactualizado_dias') && diasPrecio === null) {
+    const dias = editables.has('precio_desactualizado_dias') ? parsearDiasMasVendidos(b.precio_dias) : null
+    if (editables.has('precio_desactualizado_dias') && dias === null) {
       errorPrecio = MENSAJE_DIAS_MAS_VENDIDOS
       return
     }
+    await guardarLlaves('precios', {
+      ...(editables.has('redondeo_precio_multiplo_centavos') ? { redondeo_precio_multiplo_centavos: Number(b.redondeo) } : {}),
+      ...(dias !== null ? { precio_desactualizado_dias: dias } : {}),
+    })
+  }
+
+  async function guardarImpuestos(): Promise<void> {
+    ultimo = null
     errorImpuestos = ''
     const impuestos = impuestosAGuardar()
-    if (impuestos === 'invalido') return
-    const deFiado = fiado?.preparar() ?? {}
-    if (deFiado === 'invalido') return
+    if (impuestos === null || impuestos === 'invalido' || pedirPin === undefined) return
     try {
-      if (impuestos !== null && pedirPin !== undefined) {
-        const hecho = await pedirPin(async (pin) => {
-          const l = await impuestosApi.guardar(pin, impuestos, { quitar: quitarIva.flatMap((r) => (r.id === undefined ? [] : [r.id])), reponer: reponerIva })
-          impuestosCompra.fijar(conAlicuota(l.impuestos))
-          ponerRenglones(l)
-        })
-        if (!hecho) return
-      }
-      const limite = pedirPin !== undefined && fiado !== undefined ? await fiado.guardarLimite(pedirPin) : 'igual'
-      if (limite === 'no') return
-      estado = await guardar('flags', {
-        ...deFiado,
-        ...(editables.has('stock_control_global') ? { stock_control_global: b.stock_control_global } : {}),
-        ...(editables.has('redondeo_precio_multiplo_centavos') ? { redondeo_precio_multiplo_centavos: Number(b.redondeo) } : {}),
-        ...(diasPrecio !== null ? { precio_desactualizado_dias: diasPrecio } : {}),
-        ...(editables.has('fuentes_codigos') ? { fuentes_codigos: { ...b.fuentes } } : {}),
+      const hecho = await pedirPin(async (pin) => {
+        const l = await impuestosApi.guardar(pin, impuestos, { quitar: quitarIva.flatMap((r) => (r.id === undefined ? [] : [r.id])), reponer: reponerIva })
+        impuestosCompra.fijar(conAlicuota(l.impuestos))
+        ponerRenglones(l)
       })
-      if (estado !== '') {
-        b = inicial()
-        baseFlags = inicial()
-        fiado?.terminar()
-        // Aplica al instante (RF-19): se relee el estado que consumen ficha, categorías y mapa.
-        if (editables.has('stock_control_global')) stockGlobal.fijar(b.stock_control_global)
-        void stockGlobal.releer()
-      }
-      if (impuestos !== null && (estado === '' || estado === SIN_CAMBIOS)) estado = GUARDADO
-      // El límite ya quedó guardado aparte, aunque las llaves no hayan cambiado.
-      if (limite === 'guardado' && estado === SIN_CAMBIOS) estado = GUARDADO
+      if (hecho) ultimo = { panel: 'impuestos', estado: GUARDADO, error: '' }
     } catch (e) {
-      error = mensajeDe(e)
+      ultimo = { panel: 'impuestos', estado: '', error: mensajeDe(e) }
     }
   }
 </script>
 
 <SeccionConfig titulo="Fiado, precios y stock" claseCuerpo="grid content-start gap-3 grid-cols-2 max-[1279px]:grid-cols-1">
-  {#snippet accion()}
-    <BotonGuardar inactivo={!cambio} onclick={() => void alGuardar()} />
-  {/snippet}
-  {#snippet avisos()}
-    {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
-    <Resultado {estado} {error} />
-  {/snippet}
-
   <div class="flex min-w-0 flex-col gap-3">
-    <Fiado bind:this={fiado} {flags} />
+    <Fiado {flags} {guardar} {pedirPin} />
 
     {#if editables.has('redondeo_precio_multiplo_centavos') || editables.has('precio_desactualizado_dias')}
       <Panel titulo="Precios" class="shrink-0">
@@ -219,6 +212,7 @@
         <p class="m-0 text-detalle text-tinta-suave">
           Los cobros nunca se redondean. Una oferta que deja menos del {pbAEntrada(margenMinimo)} % avisa y pide el PIN.
         </p>
+        <GuardarPanel inactivo={!cambio('precios')} {...resultado('precios')} guardar={() => guardarPrecios()} />
       </Panel>
     {/if}
 
@@ -227,12 +221,14 @@
         <AjusteLlave
           titulo="Controlar el stock"
           etiqueta="Control de stock"
-          detalle="Apagado, no se descuenta ni se avisa de faltantes."
+          detalle={b.stock_control_global ? 'Descuenta en cada venta y avisa cuando falta.' : 'Apagado, no se descuenta ni se avisa de faltantes.'}
           prendida={b.stock_control_global}
           onCambiar={(v) => (b.stock_control_global = v)}
           testid="flag-stock_control_global"
         />
         <p class="m-0 text-detalle text-tinta-suave">Se puede vender aunque figure en cero.</p>
+        <PistaStock nivel="general" />
+        <GuardarPanel inactivo={!cambio('stock')} {...resultado('stock')} guardar={() => guardarLlaves('stock', { stock_control_global: b.stock_control_global })} />
       </Panel>
     {/if}
   </div>
@@ -243,7 +239,9 @@
         <p class="m-0 text-detalle text-tinta-suave" title={ATRIBUCION_FUENTES_CODIGOS}>Al dar de alta un código desconocido se busca el nombre y la foto. Solo se envía el código.</p>
         <AjusteLlave titulo="Open Food Facts" detalle="Alimentos, limpieza, perfumería y mascotas." prendida={b.fuentes.openfoodfacts} onCambiar={(v) => (b.fuentes.openfoodfacts = v)} testid="fuente-openfoodfacts" />
         <AjusteLlave titulo="Precios Claros" detalle="Productos de supermercados argentinos." prendida={b.fuentes.preciosclaros} onCambiar={(v) => (b.fuentes.preciosclaros = v)} testid="fuente-preciosclaros" />
-        <Aviso tipo="apagado" titulo="Con las dos apagadas" texto="el producto nuevo se carga todo a mano." />
+        <AjusteLlave titulo="Carrefour y Jumbo" detalle="Solo la foto, por código de barras." prendida={b.fuentes.supermercados} onCambiar={(v) => (b.fuentes.supermercados = v)} testid="fuente-supermercados" />
+        <Aviso tipo="apagado" titulo="Con todo apagado" texto="el producto nuevo se carga todo a mano." />
+        <GuardarPanel inactivo={!cambio('codigos')} {...resultado('codigos')} guardar={() => guardarLlaves('codigos', { fuentes_codigos: { ...b.fuentes } })} />
       </Panel>
     {/if}
 
@@ -284,12 +282,12 @@
         </div>
         {#if cargaImpuestos === 'error'}<Aviso tipo="error" titulo="No se pudieron cargar los impuestos." rol="alert" accion={{ texto: 'Reintentar', onclick: cargarImpuestos }} />{/if}
         {#if errorImpuestos}<Aviso tipo="error" titulo={errorImpuestos} rol="alert" />{/if}
-        <div class="flex flex-wrap items-center gap-2">
+        <GuardarPanel inactivo={cargaImpuestos !== 'lista' || !cambioImpuestos} {...resultado('impuestos')} guardar={() => guardarImpuestos()}>
           <Boton icono="mas" data-testid="impuesto-agregar" disabled={cargaImpuestos !== 'lista'} onclick={() => renglones.push({ nombre: '', pb: '', esIva: false, editando: true })}>Agregar un impuesto</Boton>
           {#each reponibles as r (r.nombre)}
             <Boton variante="fantasma" tamano="chico" onclick={r.deshacer}>Reponer {r.nombre}</Boton>
           {/each}
-        </div>
+        </GuardarPanel>
       </Panel>
     {/if}
   </div>

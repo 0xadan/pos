@@ -1,11 +1,9 @@
 <script lang="ts">
   // Las tres tarjetas de arriba de Clientes (L-Clientes; solo el Dueño): «Te deben en total», «Pasaron su límite» y
-  // «Para hacer hoy» (a quién avisarle que está vencido). Se suman en pantalla sobre lo que trae la API (RF-86).
+  // «Vencidos hoy» (a quién avisarle que está vencido). Se suman en pantalla sobre lo que trae la API (RF-86).
   import type { Cliente } from '../../lib/clientesApi'
   import { resumenDeuda } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
-  import { hrefGestion } from '../../lib/gestion'
-  import Boton from '../base/Boton.svelte'
   import Estado from '../base/Estado.svelte'
   import TarjetaNumero from '../base/TarjetaNumero.svelte'
 
@@ -21,14 +19,11 @@
     <Estado tono="info" texto={plural(deuda.conDeuda)} testid="resumen-con-deuda" />
   </TarjetaNumero>
   <TarjetaNumero rotulo="Pasaron su límite" valor={String(deuda.pasaron)} testid="resumen-pasaron" />
-  <TarjetaNumero rotulo="Para hacer hoy" valor={String(vencidos)} testid="resumen-hoy">
+  <TarjetaNumero rotulo="Vencidos hoy" valor={String(vencidos)} testid="resumen-hoy">
     {#if vencidos > 0}
       <Estado tono="atencion" texto={vencidos === 1 ? 'avisarle que está vencido' : 'avisarles que están vencidos'} />
     {:else}
       <Estado tono="listo" texto="nada vencido" />
     {/if}
-    {#snippet accion()}
-      <Boton tamano="chico" href={hrefGestion('clientes', 'deudores')} data-testid="ver-deudores">Ver deudores</Boton>
-    {/snippet}
   </TarjetaNumero>
 </div>

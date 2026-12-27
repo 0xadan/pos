@@ -162,7 +162,7 @@ function pulsos(desde: number): number {
 }
 
 // Con mouse: QR $6.000 + Efectivo $7.000 (RF-06, RF-08, RN-04, RN-22, Acepta 2).
-test('mixtoDigital_QREfectivo: espera del QR, reapertura por el restante y cierre en efectivo con un pulso', async ({ page }) => {
+test('mixtoDigital_QREfectivo: espera del QR y cierre solo con el efectivo anotado, con un pulso', async ({ page }) => {
   test.setTimeout(90_000)
   await preparar(page)
   const cuentaQR = await crearCuenta(page, 'qr', 'TEST-qr-paga-mixto1')
@@ -181,12 +181,9 @@ test('mixtoDigital_QREfectivo: espera del QR, reapertura por el restante y cierr
 
     await expect(esperaQR(page)).toBeVisible()
     await expect(esperaQR(page).getByTestId('qr-monto')).toHaveText('$6.000')
-    await esperarReapertura(page, '$6.000', '$7.000')
-
-    await dialogo(page).getByTestId('medio-efectivo').click()
-    await dialogo(page).getByLabel(LABEL_RECIBIDO).fill('7000')
-    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
-    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000', { timeout: 15_000 })
+    // Propuesta 0142: cuando entra el QR, la venta se cierra sola con el efectivo ya anotado.
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000', { timeout: 25_000 })
+    await expect(esperaQR(page)).toHaveCount(0)
     await expect(dialogo(page)).toHaveCount(0)
 
     const det = await ultimaVenta(page)
@@ -219,6 +216,9 @@ test('mixtoDigital_F5: recargar con un parcial aprobado deja cobrar el restante 
     await pagarRestoCon(dialogo(page), 'efectivo')
     await tramo(page).getByLabel(LABEL_RECIBIDO).fill('7000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+    await expect(esperaQR(page)).toBeVisible()
+    // Lo anotado vive en memoria (propuesta 0142): al recargar en la espera, al entrar el QR se pide lo que falta.
+    await page.reload()
     await esperarReapertura(page, '$6.000', '$7.000')
 
     await page.waitForTimeout(MS_HUMANO)
@@ -271,6 +271,9 @@ test('mixtoDigital_DosQR: dos cuentas, lector ignorado y F11 explica cómo segui
     await expect(dialogo(page).getByTestId('boton-confirmar-a-mano')).toHaveCount(0)
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 
+    await expect(esperaQR(page)).toBeVisible()
+    // Lo anotado vive en memoria (propuesta 0142): al recargar en la espera, el segundo QR no se pide solo.
+    await page.reload()
     await expect(esperaQR(page).getByTestId('qr-monto')).toHaveText('$6.000')
     const antes = await tonosError(page)
     await page.waitForTimeout(MS_HUMANO)
@@ -311,6 +314,45 @@ test('mixtoDigital_DosQR: dos cuentas, lector ignorado y F11 explica cómo segui
   }
 })
 
+// RF-06 (propuesta 0142; auditoría 2026-12-26, N-21): «si un pago falla, vence o se cancela, la caja vuelve al cobro
+// con todo lo anotado». Con dos pagos digitales, si entra el primero y se cancela el segundo (que se pidió solo), la
+// caja volvía al ticket con «Falta cobrar $7.000» en vez de al cobro.
+test('mixtoDigital_N21: entra el primer QR y se cancela el segundo: vuelve al cobro por lo que falta', async ({ page }) => {
+  test.setTimeout(120_000)
+  await preparar(page)
+  const cuentaA = await crearCuenta(page, 'qr', 'TEST-qr-paga-n21a')
+  const cuentaB = await crearCuenta(page, 'qr', 'TEST-qr-vence-n21b')
+  try {
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await escanearYAbrirCobro(page)
+    await dialogo(page).getByTestId('medio-qr').click()
+    await elegirCuenta(tramo(page), cuentaA)
+    await dialogo(page).getByLabel('Monto · QR').fill('6000')
+    await dialogo(page).getByTestId('medio-qr').click()
+    await elegirCuenta(tramo(page), cuentaB)
+    await expect(dialogo(page).getByLabel('Monto · QR')).toHaveValue('7.000')
+    await pagoAnotado(dialogo(page), '$6.000').getByRole('button').first().click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
+
+    // Entra el de $6.000 y el de $7.000 se pide solo.
+    await expect(esperaQR(page).getByTestId('qr-monto')).toHaveText('$6.000')
+    await expect(esperaQR(page).getByTestId('qr-monto')).toHaveText('$7.000', { timeout: 25_000 })
+    await page.waitForTimeout(MS_HUMANO * 3)
+    await page.keyboard.press('Escape')
+
+    // Vuelve al cobro: lo cobrado a la vista y el QR de $7.000 anotado como estaba, para pedirlo de nuevo o cambiarlo.
+    const cobradoQR = pagoAnotado(dialogo(page), '$6.000')
+    await expect(cobradoQR).toContainText('Cobrado', { timeout: 25_000 })
+    await expect(dialogo(page).getByTestId('cobro-total')).toHaveText('$7.000')
+    await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toHaveAccessibleName('Cobrar $7.000 con QR')
+    await expect(esperaQR(page)).toHaveCount(0)
+    await expect(page.getByTestId('aviso-ultima-venta')).toHaveCount(0)
+  } finally {
+    await limpiar(page, [cuentaA, cuentaB])
+  }
+})
+
 // QR + Point (RF-53): el segundo tramo es la tarjeta con terminal.
 test('mixtoDigital_QRPoint: QR y después Point cierran la venta con dos pagos', async ({ page }) => {
   test.setTimeout(120_000)
@@ -329,12 +371,8 @@ test('mixtoDigital_QRPoint: QR y después Point cierran la venta con dos pagos',
     await pagoAnotado(dialogo(page), 'QR').getByRole('button').first().click()
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(esperaQR(page).getByTestId('qr-monto')).toHaveText('$6.000')
-    await esperarReapertura(page, '$6.000', '$7.000')
-
-    await dialogo(page).getByTestId('medio-tarjeta').click()
-    await expect(dialogo(page).getByTestId('cobro-tarjeta')).toBeVisible()
-    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
-    await expect(esperaPoint(page)).toBeVisible()
+    // Propuesta 0142: al entrar el QR, el Point ya anotado se pide solo.
+    await expect(esperaPoint(page)).toBeVisible({ timeout: 25_000 })
     await expect(esperaPoint(page).getByTestId('point-monto')).toHaveText('$7.000')
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000', { timeout: 25_000 })
 

@@ -5,12 +5,13 @@
   // por producto. El elegido (`elegidoId`) abre su ficha al costado; ↑ y ↓ pasan de uno a otro. La lista llega de a 500
   // (desde_id) y el total sale de GET /api/productos/total. El texto del buscador va como `buscar` (busca como la caja,
   // RF-87); el código leído por el lector va como `texto` (código exacto). RF-12, RF-13, RN-15.
-  import { onMount, type Snippet } from 'svelte'
+  import { onMount, tick, type Snippet } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteFichaProducto, type FiltroRevisar, type ParaRevisar } from '../../lib/fichaProductoApi'
   import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type FiltroProductos, type Producto, type Rubro } from '../../lib/productosApi'
   import {
     CHIPS_LISTA,
+    conElRecienCreado,
     filtroDeChip,
     filtroDeTexto,
     precioDeFila,
@@ -20,6 +21,7 @@
   } from '../../lib/productosVista'
   import type { Proveedor } from '../../lib/proveedores'
   import { hoyLocal } from '../../lib/fecha'
+  import { teclaEnLista } from '../../lib/listaTeclas'
   import { avisoVence } from '../../lib/vencimiento'
   import { pbAEntrada } from '../../lib/formProducto'
   import { operador } from '../../stores/operador.svelte'
@@ -76,6 +78,9 @@
   let codigoLeido = $state<string | null>(null)
   let campoBuscar = $state<HTMLInputElement>()
   let pedido = 0
+  /** La búsqueda en curso: Enter espera a que llegue lo que corresponde a lo escrito. */
+  let enCurso: Promise<void> = Promise.resolve()
+  let tabla = $state<HTMLElement>()
   const soloLectura = $derived(operador.estado.rol !== 'DUENO')
 
   /** «Marcar varios» (RF-62): los marcados quedan aunque se busque o filtre otra cosa. */
@@ -125,7 +130,24 @@
   const hoy = hoyLocal(ahora)
   const hayFiltros = $derived(texto !== '' || chip !== 'todos' || revisar !== null || rubroOCategoria !== '' || marca !== '' || proveedorId !== '')
   /** «Vence pronto» va de lo más vencido a lo que falta más. */
-  const visibles = $derived(revisar === 'por_vencer' ? [...productos].sort((a, b) => (a.venceEl ?? '').localeCompare(b.venceEl ?? '')) : productos)
+  /** El recién dado de alta queda a la vista hasta que se busca o filtra otra cosa (U-055). */
+  let recienCreado = $state.raw<Producto | null>(null)
+  const visibles = $derived(conElRecienCreado(revisar === 'por_vencer' ? [...productos].sort((a, b) => (a.venceEl ?? '').localeCompare(b.venceEl ?? '')) : productos, recienCreado, hayFiltros))
+
+  export async function mostrarNuevo(p: Producto): Promise<void> {
+    recienCreado = p
+    await tick()
+    tabla?.querySelector(`a[data-id="${p.id}"]`)?.scrollIntoView({ block: 'nearest' })
+  }
+
+  /** El que está fijado se vuelve a leer: puede haberse guardado con otro precio. */
+  function releerRecienCreado(): void {
+    const id = recienCreado?.id
+    if (id === undefined) return
+    void productosApi.ver(id).then((p) => {
+      if (recienCreado?.id === id) recienCreado = p
+    }, () => {})
+  }
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -200,6 +222,7 @@
 
   export async function recargar(): Promise<void> {
     void contarParaRevisar()
+    releerRecienCreado()
     // Sin la lista queda «Todas».
     void fichaApi.marcas().then((m) => (opcionesMarca = m), () => {})
     const mio = ++pedido
@@ -253,6 +276,7 @@
     // El lector repone lo que había en el campo: el código leído queda a la vista (P-Codigo-sin-cargar).
     if (campoBuscar) campoBuscar.value = codigo
     codigoLeido = codigo
+    recienCreado = null
     void recargar().then(() => {
       // Un código que existe abre su ficha (P-Codigo-sin-cargar: «si existe se abre»).
       const activos = productos.filter((p) => p.activo)
@@ -298,7 +322,8 @@
 
   function cambio(): void {
     codigoLeido = null
-    void recargar()
+    recienCreado = null
+    enCurso = recargar()
   }
 
   /** ↑ y ↓ pasan de un producto al otro sin cerrar la ficha (el panel muestra el que queda elegido). */
@@ -312,6 +337,21 @@
     ev.preventDefault()
     sig.focus()
     sig.click()
+  }
+
+  /** Desde el buscador (U-066): ↓ pasa a la lista y Enter abre el primero. La lectura del lector no llega acá. */
+  async function alTeclearBuscador(ev: KeyboardEvent): Promise<void> {
+    const accion = teclaEnLista(ev, -1, 1)
+    if (accion === null || ev.key === 'ArrowUp') return
+    ev.preventDefault()
+    const escrito = texto
+    if (accion.tipo === 'elegir' && escrito.trim() === '') return
+    await enCurso
+    await tick()
+    if (texto !== escrito) return
+    const primera = tabla?.querySelector<HTMLElement>('a[data-testid="producto-fila"]')
+    primera?.focus()
+    primera?.click()
   }
 
   onMount(() => {
@@ -334,6 +374,7 @@
         value={texto}
         bind:elemento={campoBuscar}
         data-testid="buscar-productos"
+        onkeydown={(ev) => void alTeclearBuscador(ev)}
         oninput={(ev) => {
           texto = ev.currentTarget.value
           cambio()
@@ -400,7 +441,7 @@
       {#if aviso}<Aviso tipo={aviso.tipo} texto={aviso.texto} class="m-2" testid="lista-aviso" onCerrar={() => (aviso = null)} />{/if}
 
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <nav aria-label="Productos" class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-productos" onkeydown={alTeclearLista}>
+      <nav bind:this={tabla} aria-label="Productos" class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-productos" onkeydown={alTeclearLista}>
         {#if codigoLeido !== null && !cargando && productos.length === 0 && error === null}
           <div role="status" class="flex h-full items-center justify-center p-2.5" data-testid="codigo-no-cargado">
             <EstadoVacio icono="codigo" titulo="Ese código no está cargado." texto="{codigoLeido} no está en ningún producto." class="border-0">
@@ -468,14 +509,14 @@
           </div>
         </footer>
       {:else if !(codigoLeido !== null && productos.length === 0) || soloLectura}
-        <footer class="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-linea px-2.5">
+        <footer class="flex min-h-12 shrink-0 items-center justify-between gap-2 border-t border-linea px-2.5 whitespace-nowrap" data-testid="pie-productos">
           <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${productos.length.toLocaleString('es-AR')} de ${total.toLocaleString('es-AR')}`}</span>
           {#if soloLectura}
             <!-- El Cajero no tiene la pestaña «Balanza» (P-Vista-del-cajero): la exportación queda acá. -->
             <a class="ml-auto shrink-0 text-detalle font-bold text-azul" href={hrefGestion('productos', 'balanza')} data-testid="ir-balanza">Balanza</a>
           {/if}
-          {#if !soloLectura && productos.length > 0}<Boton onclick={() => ((marcando = true), (aviso = null))}>Marcar varios</Boton>{/if}
-          {#if hayMas}<Boton disabled={cargando} onclick={() => void mostrarMas()}>Ver más productos</Boton>{/if}
+          {#if !soloLectura && productos.length > 0}<Boton tamano="renglon" onclick={() => ((marcando = true), (aviso = null))}>Marcar varios</Boton>{/if}
+          {#if hayMas}<Boton tamano="renglon" disabled={cargando} onclick={() => void mostrarMas()}>Ver más<span class="max-[1279px]:sr-only">&nbsp;productos</span></Boton>{/if}
         </footer>
       {/if}
     </section>

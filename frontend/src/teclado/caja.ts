@@ -21,7 +21,10 @@ export type AccionCaja =
   | 'subir'
   | 'bajar'
   | 'suprimir'
+  | 'sumar_uno'
+  | 'restar_uno'
   | 'enviar_codigo'
+  | 'crear_producto'
   | 'limpiar_entrada'
   | 'abrir_busqueda'
   | 'cerrar_busqueda'
@@ -105,6 +108,8 @@ export interface ContextoCaja {
   tieneMultiplicador?: boolean
   /** Está visible la oferta de código inexistente (T-PC1-10). */
   hayInexistente?: boolean
+  /** Se ve «No encontramos el código…»: con el campo vacío, Enter abre el alta (auditoría U-068). */
+  codigoSinProducto?: boolean
   /** Mapa de atajos vigente; null = no cargó: solo andan las teclas fijas (T-PC1-11). */
   mapa: MapaTeclas | null
   /** Modo Búsqueda abierto (A/M/B) (T-PC1-11). */
@@ -139,6 +144,8 @@ export interface ContextoCaja {
   cobroMedioCambiable?: boolean
   /** Se ve «Elegí un cliente para fiar» con su botón: la tecla de asignar cliente hace lo mismo (T-NUE-108, M3). */
   cobroFaltaCliente?: boolean
+  /** Se ve «Hacer factura por esta venta» con su tecla: la tecla de la factura la marca también dentro del cobro (F-003). */
+  cobroPuedeFacturar?: boolean
   /** Foco en campo de texto libre (marca/lote/cupón) en cobro: inhibe P/J (T-PC1-23). */
   enCampoTexto?: boolean
   /** El modal abierto es ModalCancelarTicket F11 (va con modalAbierto: true) (T-PC1-16). */
@@ -290,6 +297,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
 
   if (ctx.modalAbierto) {
     if (ctx.enviando) return 'ninguna'
+    // En la espera de un cobro una tecla mantenida no repite: Esc apretado no es un segundo Esc (U-063, D10).
+    if (ctx.esperandoQR && t.repeat) return 'ninguna'
     if (t.key === 'Escape') return 'cancelar'
     if (esVolver(id, mapa)) return 'cancelar'
     // RN-15: el Enter de una ráfaga del lector nunca envía el PIN (la lectura se ignora con error).
@@ -355,6 +364,9 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
           if (ctx.cobroFaltaCliente === true && ctx.enCampoTexto !== true && accionPara(mapa, id, 'escaneo') === 'asignar_cliente') {
             return 'abrir_asignar_cliente'
           }
+          if (ctx.cobroPuedeFacturar === true && ctx.enCampoTexto !== true && accionPara(mapa, id, 'escaneo') === 'alternar_factura') {
+            return 'alternar_factura'
+          }
         }
         if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
         return 'ninguna'
@@ -396,6 +408,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (!sinMods) return 'ninguna'
     if (ctx.turno === 'error') return 'reintentar'
     if (ctx.turno === 'abierto' && ctx.hayEntrada) return 'enviar_codigo'
+    // El Enter de una lectura del lector no abre nada (RN-15).
+    if (ctx.turno === 'abierto' && ctx.codigoSinProducto && !ctx.enRafaga && !ctx.enviando) return 'crear_producto'
     return 'ninguna'
   }
   // Protección para códigos con letras: un carácter dentro de una ráfaga del
@@ -455,6 +469,7 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'linea_anterior') return 'subir'
   if (acc === 'linea_siguiente') return 'bajar'
   if (acc === 'borrar_item') return 'suprimir'
+  if (acc === 'sumar_uno' || acc === 'restar_uno') return acc
   if (acc === 'enviar_espera') return 'enviar_espera'
   if (acc === 'ver_espera') return 'ver_espera'
   if (acc === 'cobrar') return 'abrir_cobro'

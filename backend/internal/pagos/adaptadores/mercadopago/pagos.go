@@ -114,7 +114,7 @@ func leerIDFlexible(raw json.RawMessage) string {
 	return ""
 }
 
-// BuscarPagos busca pagos aprobados en la ventana (GET /v1/payments/search).
+// BuscarPagos busca pagos aprobados en la ventana (GET /v1/payments/search); con f.CualquierEstado, en cualquier estado.
 // Pagina con offset mientras paging.total supere lo leído, hasta maxPaginasPagos;
 // si aún faltan deja un aviso en el log o, con f.Completa, devuelve ErrMPLecturaCortada. Un error en cualquier página descarta
 // todo (nunca se confirma con una lectura parcial). Un pago con id o monto
@@ -153,11 +153,13 @@ func (c *Cliente) paginaPagos(ctx context.Context, token registro.Secreto, f dom
 		"range":      {"date_created"},
 		"begin_date": {f.Desde.In(zonaBsAs).Format(formatoFechaBsAs)},
 		"end_date":   {f.Hasta.In(zonaBsAs).Format(formatoFechaBsAs)},
-		"status":     {"approved"},
 		"sort":       {"date_created"},
 		"criteria":   {"desc"},
 		"limit":      {strconv.Itoa(limitePagos)},
 		"offset":     {strconv.Itoa(offset)},
+	}
+	if !f.CualquierEstado {
+		q.Set("status", "approved")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.urlBase+"/v1/payments/search?"+q.Encode(), nil)
 	if err != nil {

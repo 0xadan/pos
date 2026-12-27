@@ -1,5 +1,5 @@
 // T-DIS-22 (RF-12, propuesta 0062, ADR 0080): tarjeta «Códigos de barras» de «Precios y stock»: una casilla por fuente
-// del alta por código, con el mismo «Guardar · PIN» de la sección, y la atribución como ayuda al pasar el mouse.
+// del alta por código, con el «Guardar» único de la sección (propuesta 0149), y la atribución como ayuda al pasar el mouse.
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import PreciosStock from './PreciosStock.svelte'
@@ -29,21 +29,25 @@ describe('Configuración: fuentes de códigos de barras (RF-12)', () => {
     expect(prendida(h, 'preciosclaros')).toBe('false')
   })
 
-  it('un solo «Guardar · PIN» en la sección', () => {
-    expect(html(flags(true)).match(/aria-label="Guardar · PIN"/g)).toHaveLength(1)
+  it('un solo «Guardar · PIN» en la sección, gris hasta que se cambia algo', () => {
+    const botones = html(flags(true)).match(/<button[^>]*aria-label="Guardar · PIN"[^>]*>/g)!
+    expect(botones).toHaveLength(1)
+    expect(botones[0]).toContain(' disabled=""')
   })
 
   it('la atribución queda como ayuda del texto, no como frase fija', () => {
     const h = html(flags(true))
-    expect(ATRIBUCION_FUENTES_CODIGOS).toBe('Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA) y Precios Claros.')
+    // ADR 0135: las fotos también salen de Carrefour y Jumbo.
+    expect(ATRIBUCION_FUENTES_CODIGOS).toBe('Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA), Precios Claros, Carrefour y Jumbo.')
     expect(h).toContain(`title="${ATRIBUCION_FUENTES_CODIGOS}"`)
     expect(h).not.toContain(`>${ATRIBUCION_FUENTES_CODIGOS}<`)
   })
 
-  it('sin la llave (backend viejo) o con un valor raro, las dos cuentan como prendidas', () => {
-    expect(fuentesCodigosDe(undefined)).toEqual({ openfoodfacts: true, preciosclaros: true })
-    expect(fuentesCodigosDe('x')).toEqual({ openfoodfacts: true, preciosclaros: true })
-    expect(fuentesCodigosDe({ openfoodfacts: false })).toEqual({ openfoodfacts: false, preciosclaros: true })
+  it('sin la llave (backend viejo) o con un valor raro, todas cuentan como prendidas (ADR 0135: también los supermercados)', () => {
+    expect(fuentesCodigosDe(undefined)).toEqual({ openfoodfacts: true, preciosclaros: true, supermercados: true })
+    expect(fuentesCodigosDe('x')).toEqual({ openfoodfacts: true, preciosclaros: true, supermercados: true })
+    expect(fuentesCodigosDe({ openfoodfacts: false })).toEqual({ openfoodfacts: false, preciosclaros: true, supermercados: true })
+    expect(fuentesCodigosDe({ supermercados: false })).toEqual({ openfoodfacts: true, preciosclaros: true, supermercados: false })
   })
 
   it('si no es editable no hay casillas (y ya no hay bloque «Solo lectura»)', () => {

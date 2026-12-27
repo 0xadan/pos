@@ -4,6 +4,7 @@
 import { estadoFacturacionCuenta, type CuentaFacturacion, type DudaFacturar, type PagoPosible } from './cobrosFacturacion'
 import type { CobroRecibido } from './cobrosRecibidos'
 import { formatearPantalla } from './dinero'
+import { hrefCuentaCobro } from './gestion'
 
 export type CategoriaCobro = 'revisar' | 'facturados' | 'no_venta' | 'en_tramite'
 export type FiltroEstadoVista = 'todos' | 'revisar' | 'facturados' | 'no_venta'
@@ -208,6 +209,8 @@ export function avisoDeDuda(d: DudaFacturar, ahora: Date): AvisoFacturar {
       }
     case 'no_figura':
       return { titulo: 'Mercado Pago no muestra este cobro.', texto: 'Revisalo en la app antes de facturarlo.' }
+    case 'sin_comprobar':
+      return { titulo: 'No se pudo preguntar a Mercado Pago si este cobro se devolvió.', texto: 'Revisalo en la app antes de facturarlo.' }
     case 'ticket_en_espera': {
       const tickets = d.tickets.map(
         (t) => `Ticket ${numeroLienzo(t.numeroTicket)} de ${cuandoEnFrase(t.hora, ahora)} · ${formatearPantalla(t.totalCentavos)}${t.enEspera ? ' · en espera' : ' · abierto en la caja'}.`,
@@ -297,4 +300,13 @@ export function avisoNcCobro(c: Pick<CobroRecibido, 'pagoId' | 'ventaNumeroTicke
     }
   }
   return { tipo: 'atencion', titulo, texto: 'Lo que anules no se va a poder volver a facturar desde el sistema.' }
+}
+
+/** El cartel de las cuentas sin rubro: las nombra y abre la primera que nombra. */
+export function avisoSinRubro(frenadas: readonly { id: number; nombre: string }[]): { titulo: string; href: string } | null {
+  const cuentas = [...new Map(frenadas.map((c) => [c.id, c])).values()]
+  if (cuentas.length === 0) return null
+  const nombres = cuentas.map((c) => c.nombre)
+  const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`
+  return { titulo: `Falta elegir el rubro de ${lista}.`, href: hrefCuentaCobro(cuentas[0].id) }
 }

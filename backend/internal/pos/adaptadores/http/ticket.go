@@ -287,8 +287,9 @@ type productoPanelSalida struct {
 	Activo              bool    `json:"activo"`
 	FotoURL             *string `json:"foto_url"`
 	// Precio de la oferta que rige ahora (por unidad o por kilo) y su oferta; null = sin precio de oferta (propuesta 0130).
-	PrecioOfertaCentavos *int64 `json:"precio_oferta_centavos"`
-	OfertaID             *int64 `json:"oferta_id"`
+	PrecioOfertaCentavos *int64             `json:"precio_oferta_centavos"`
+	OfertaID             *int64             `json:"oferta_id"`
+	PorCantidad          *porCantidadSalida `json:"oferta_cantidad"`
 }
 
 type categoriaPanelSalida struct {
@@ -312,6 +313,20 @@ func textoONulo(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// porCantidadSalida es una oferta «2 por $3.500»; null = no hay (propuesta 0146).
+type porCantidadSalida struct {
+	OfertaID       int64 `json:"oferta_id"`
+	Cantidad       int64 `json:"cantidad"`
+	PrecioCentavos int64 `json:"precio_centavos"`
+}
+
+func salidaPorCantidad(o *dominio.PorCantidad) *porCantidadSalida {
+	if o == nil {
+		return nil
+	}
+	return &porCantidadSalida{OfertaID: o.OfertaID, Cantidad: o.Cantidad, PrecioCentavos: int64(o.PrecioCentavos)}
 }
 
 func salidaPrecioOferta(o *dominio.PrecioOferta) (precio, oferta *int64) {
@@ -340,6 +355,7 @@ func salidaProductoPanel(p dominio.ProductoPanel) productoPanelSalida {
 		FotoURL:              p.FotoURL,
 		PrecioOfertaCentavos: precio,
 		OfertaID:             oferta,
+		PorCantidad:          salidaPorCantidad(p.PorCantidad),
 	}
 }
 
@@ -395,8 +411,9 @@ type codigoCajaSalida struct {
 	RubroNombre         string  `json:"rubro_nombre"`
 	CategoriaNombre     string  `json:"categoria_nombre"`
 	// Precio de la oferta que rige ahora (por unidad o por kilo) y su oferta; null = sin precio de oferta (propuesta 0130).
-	PrecioOfertaCentavos *int64 `json:"precio_oferta_centavos"`
-	OfertaID             *int64 `json:"oferta_id"`
+	PrecioOfertaCentavos *int64             `json:"precio_oferta_centavos"`
+	OfertaID             *int64             `json:"oferta_id"`
+	PorCantidad          *porCantidadSalida `json:"oferta_cantidad"`
 }
 
 type respuestaCodigoCaja struct {
@@ -427,6 +444,7 @@ func salidaCodigoCaja(prod dominio.ProductoTicket) codigoCajaSalida {
 		CategoriaNombre:      prod.CategoriaNombre,
 		PrecioOfertaCentavos: precio,
 		OfertaID:             oferta,
+		PorCantidad:          salidaPorCantidad(prod.PorCantidad),
 	}
 }
 

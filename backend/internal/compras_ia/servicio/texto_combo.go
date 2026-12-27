@@ -29,10 +29,10 @@ func (s *Asistente) RedactarTituloCombo(ctx context.Context, nombres []string) (
 	if err != nil {
 		return "", err
 	}
-	if !s.d.AsistenteHabilitado {
+	if !s.asistenteHabilitado() {
 		return "", dominio.ErrAsistenteDesactivado
 	}
-	if !s.d.IAHabilitada {
+	if !s.iaHabilitada() {
 		return "", dominio.ErrIADesactivada
 	}
 	clave, err := s.clave(ctx)

@@ -4,7 +4,7 @@ import { crearClienteBusqueda, productoDeFila } from './busqueda'
 import { llevaOferta } from './lineaTicket'
 import { crearClientePanel } from './panel'
 import { alCambiarElDia } from './ofertasVista'
-import { enOferta } from './precioOferta'
+import { enOferta, mapearPrecioOferta, textoPorCantidad } from './precioOferta'
 import { piePrecio } from './precioPanel'
 import { mapearVenta, type ItemTicket, type VentaJSON } from './ticket'
 
@@ -21,6 +21,16 @@ describe('enOferta', () => {
   it('sin oferta (o con un dato que no sirve) no hay precio de oferta', () => {
     for (const precioOfertaCentavos of [null, undefined, 0]) expect(enOferta({ tipo: 'PESABLE', precioKgCentavos: 240_000, precioVentaCentavos: null, precioOfertaCentavos })).toBeNull()
     expect(enOferta({ tipo: 'PRECIO_LIBRE', precioKgCentavos: null, precioVentaCentavos: 0, precioOfertaCentavos: 100 })).toBeNull()
+  })
+})
+
+// CP-102 (propuesta 0146)
+describe('textoPorCantidad', () => {
+  it('«2 por $3.500» y nada si no hay o el dato no sirve', () => {
+    const de = (cantidad: number, precio_centavos: number) => textoPorCantidad(mapearPrecioOferta({ oferta_cantidad: { oferta_id: 1, cantidad, precio_centavos } }))
+    expect(de(2, 350_000)).toBe('2 por $3.500')
+    for (const [c, p] of [[1, 350_000], [2, 0], [2.5, 350_000]]) expect(de(c, p)).toBeNull()
+    expect(textoPorCantidad(mapearPrecioOferta({ oferta_cantidad: null }))).toBeNull()
   })
 })
 

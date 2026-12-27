@@ -2,7 +2,7 @@
   // Producto rápido (C-Venta): rubro (color y letra), nombre, precio y código gris. Con fotos en la pestaña (RF-56,
   // T-PC5-04) todos llevan miniatura en lugar del rubro. Solo presentación: no toma el foco (RN-15).
   import type { ProductoPanel } from '../../lib/panel'
-  import { enOferta } from '../../lib/precioOferta'
+  import { enOferta, textoPorCantidad } from '../../lib/precioOferta'
   import { piePrecio } from '../../lib/precioPanel'
   import EtiquetaRubro from '../base/EtiquetaRubro.svelte'
 
@@ -22,6 +22,8 @@
   const normal = $derived(piePrecio(producto))
   // Con una oferta de precio vigente: la palabra «Oferta», el normal tachado y el de oferta (lámina 0130-3).
   const oferta = $derived(enOferta(producto))
+  // «2 por $3.500», en el mismo renglón; con una oferta de precio va esa, que es la que rige desde la primera.
+  const lleva = $derived(oferta === null ? textoPorCantidad(producto) : null)
   // La unidad de los 100 g ya está en el precio de abajo: tachada no entra en el renglón.
   const tachado = $derived(normal.replace('/100 g', ''))
   const pie = $derived(oferta === null ? normal : piePrecio(oferta))
@@ -50,10 +52,12 @@
   {:else}
     <span data-testid="boton-foto-hueco" class="box-border block size-9 flex-none rounded-etiqueta bg-fondo"></span>
   {/if}
-  <span class="flex min-w-0 flex-1 flex-col justify-between {oferta === null ? 'gap-1' : ''} self-stretch">
+  <span class="flex min-w-0 flex-1 flex-col justify-between {oferta === null && lleva === null ? 'gap-1' : ''} self-stretch">
     <span data-testid={conFotos ? 'boton-nombre' : undefined} class="line-clamp-2 text-control leading-tight font-semibold break-words">{nombreVisible}</span>
     {#if oferta !== null}
       <span data-testid="boton-oferta" class="flex items-baseline gap-x-1 text-minimo leading-none whitespace-nowrap text-tinta-suave tabular-nums"><b class="text-azul">Oferta</b> <s>{tachado}</s></span>
+    {:else if lleva !== null}
+      <b data-testid="boton-por-cantidad" class="text-minimo leading-none whitespace-nowrap text-azul tabular-nums">{lleva}</b>
     {/if}
     <span class="flex flex-wrap items-baseline gap-x-0.5 [.con-teclas_&]:flex-nowrap">
       <span data-testid={conFotos ? 'boton-pie' : undefined} class="text-detalle font-bold whitespace-nowrap tabular-nums {pie === 'Sin precio/kg' ? 'text-atencion' : 'text-azul'}">{pie}</span>

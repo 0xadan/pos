@@ -6,6 +6,7 @@ import (
 
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -39,18 +40,20 @@ func (m *manejador) transferenciasAElegir(w http.ResponseWriter, r *http.Request
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"transferencias": out})
 }
 
-// POST /api/transferencias-a-elegir/{pago}: {"cobro_id": 12} o {"ninguna": true}. Uno de los dos, nunca vacío.
+// POST /api/transferencias-a-elegir/{pago}: {"cobro_id": 12} o {"ninguna": true}, con "pin". Uno de los dos, nunca
+// vacío. Solo el Dueño, con su PIN (RN-21; ADR 0084, enmienda): vacío vale con el Dueño verificado.
 func (m *manejador) elegirTransferencia(w http.ResponseWriter, r *http.Request) {
 	var e struct {
-		CobroID *int64 `json:"cobro_id"`
-		Ninguna bool   `json:"ninguna"`
+		CobroID *int64           `json:"cobro_id"`
+		Ninguna bool             `json:"ninguna"`
+		PIN     registro.Secreto `json:"pin"`
 	}
 	id, err := strconv.ParseInt(r.PathValue("pago"), 10, 64)
 	if err != nil || id <= 0 || servidor.LeerJSON(w, r, &e) != nil || (e.CobroID != nil) == e.Ninguna {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Elegí una transferencia o «Ninguna de estas»."))
 		return
 	}
-	if err := m.svc.ElegirTransferencia(r.Context(), id, e.CobroID); err != nil {
+	if err := m.svc.ElegirTransferencia(r.Context(), id, e.CobroID, e.PIN); err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}

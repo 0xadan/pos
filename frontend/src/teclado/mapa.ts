@@ -21,10 +21,12 @@ const LETRA = /^[a-z]$/i
 const DIGITO = /^[0-9]$/
 const FUNCION = /^F([1-9]|1[0-2])$/
 const FIJA_SIMBOLO = /^[0-9*,.]$/
+/** Sumar y restar uno (propuesta 0161-35): se pueden reasignar, no son fijas. */
+const SIGNO = /^[+-]$/
 
 /**
  * Id de la tecla con la gramática de atajos.json ('R', 'Alt+V', 'Alt+1',
- * 'F3', 'Espacio', 'Supr', '↑', '↓', '0'…'9', '*', ',', '.', 'Enter', 'Esc'),
+ * 'F3', 'Espacio', 'Supr', '↑', '↓', '+', '-', '0'…'9', '*', ',', '.', 'Enter', 'Esc'),
  * o null si la tecla no tiene id (Ctrl/Meta, Tab, Shift sola, símbolos…).
  */
 export function idDeEvento(ev: EventoTecla): string | null {
@@ -37,7 +39,7 @@ export function idDeEvento(ev: EventoTecla): string | null {
   }
   if (LETRA.test(key)) return key.toUpperCase()
   if (FUNCION.test(key)) return key
-  if (FIJA_SIMBOLO.test(key)) return key
+  if (FIJA_SIMBOLO.test(key) || SIGNO.test(key)) return key
   return NOMBRADAS[key] ?? null
 }
 

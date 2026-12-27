@@ -1,9 +1,9 @@
 <script lang="ts">
   // «¿Conviene?» de la ficha de oferta (lámina P-Oferta; RF-85 b, RN-25, CP-58; T-PC5-01, T-CERO-05). Muestra solo lo que
   // calcula el backend (`/simular` o la evaluación guardada): sin datos o con un 400, el texto de ayuda.
-  import { formatearPantalla } from '../../lib/dinero'
   import type { EvaluacionOferta, Ritmo, TipoOferta } from '../../lib/ofertasApi'
-  import { filasSimulador, textoCantidadCorta } from '../../lib/ofertasVista'
+  import { textoCantidadCorta } from '../../lib/ofertasVista'
+  import { gananciaVisible } from '../../lib/precioProducto'
   import Aviso from '../base/Aviso.svelte'
   import Panel from '../base/Panel.svelte'
 
@@ -14,16 +14,25 @@
     pesable?: boolean
     /** Lo que se viene vendiendo por día con la oferta (milésimas); null si todavía no se vendió. */
     vendePorDia?: number | null
-    sinProductos?: boolean
+    /** Lo que falta completar para poder calcular («el título», «la fecha «Hasta»»). */
+    falta?: string[]
+    /** Con todo completo, lo que contestó el servidor si no pudo calcular. */
+    errorSimular?: string | null
+    calculando?: boolean
+    /** Oferta terminada: queda lo que dio, sin consejos sobre si conviene (U-061). */
+    terminada?: boolean
   }
-  let { evaluacion, tipo, ritmo = null, pesable = false, vendePorDia = null, sinProductos = true }: Props = $props()
+  let { evaluacion, tipo, ritmo = null, pesable = false, vendePorDia = null, falta = [], errorSimular = null, calculando = false, terminada = false }: Props = $props()
+
+  const enLista = (x: string[]): string => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} y ${x[x.length - 1]}`)
+  const sinDatos = $derived(
+    falta.length > 0 ? `Para ver cuánto ganás, completá ${enLista(falta)}.` : (errorSimular ?? (calculando ? 'Calculando…' : 'No hay datos para calcular.')),
+  )
 
   const corta = (m: number): string => textoCantidadCorta(m, pesable)
   const necesita = $derived(ritmo?.necesitaPorDia ?? null)
 
   const bajoPiso = $derived(evaluacion !== null && !evaluacion.cumplePiso)
-  const sim = $derived(evaluacion === null ? null : filasSimulador(evaluacion, tipo))
-  const valor = (i: number): string => sim?.filas[i]?.valor ?? '—'
   /** La oferta no baja el precio: lo que se gana es igual a lo que se ganaba sin ella. */
   const sinBaja = $derived(evaluacion !== null && (evaluacion.precioOfertaCentavos >= evaluacion.precioNormalCentavos || evaluacion.margenCentavos === evaluacion.margenSinOfertaCentavos))
   const porCada = $derived(tipo === 'PRECIO' ? (pesable ? ' por kilo' : ' por unidad') : tipo === 'COMBO' ? ' por combo' : tipo === 'CANTIDAD' ? ' por lote' : '')
@@ -40,22 +49,24 @@
 
 <Panel titulo="¿Conviene?" class="shrink-0" testid="simulador">
   {#if evaluacion === null}
-    <p class="m-0 text-control text-tinta-suave" data-testid="sim-vacio">{sinProductos ? 'Agregá un producto y un precio para ver cuánto ganás.' : 'Poné el precio para ver cuánto ganás.'}</p>
+    <p class="m-0 text-control text-tinta-suave" data-testid="sim-vacio">{sinDatos}</p>
   {:else}
     <div class="rounded-control border border-linea px-3 py-2" data-testid="sim-margen" data-bajo-piso={bajoPiso ? 'true' : 'false'}>
-      <div class="text-detalle font-bold text-tinta-suave">Ganás con la oferta</div>
-      <div class="num text-precio font-black tracking-[-0.03em] ">{formatearPantalla(evaluacion.margenCentavos)}{porCada}</div>
+      <div class="text-detalle font-bold text-tinta-suave">{gananciaVisible(evaluacion.margenCentavos).verbo} con la oferta</div>
+      <div class="num text-precio font-black tracking-[-0.03em] ">{gananciaVisible(evaluacion.margenCentavos).importe}{porCada}</div>
     </div>
     <dl class="m-0 overflow-hidden rounded-control border border-linea">
       {#if !sinBaja}
-        <div class={FILA}><dt>Ganás sin la oferta</dt><dd class="num m-0 font-bold" data-testid="sim-margen-sin-oferta">{valor(3)}{porCada}</dd></div>
+        <div class={FILA}><dt>{gananciaVisible(evaluacion.margenSinOfertaCentavos).verbo} sin la oferta</dt><dd class="num m-0 font-bold" data-testid="sim-margen-sin-oferta">{gananciaVisible(evaluacion.margenSinOfertaCentavos).importe}{porCada}</dd></div>
       {/if}
       {#if veces !== null}
         <div class={FILA}><dt>Para ganar lo mismo tenés que vender</dt><dd class="num m-0 font-bold" data-testid="sim-ventas-extra">{veces} veces más</dd></div>
       {/if}
       <div class={FILA}><dt>Venías vendiendo</dt><dd class="num m-0 font-bold" data-testid="sim-ritmo">{ritmo === null ? '—' : `${corta(ritmo.vendiaPorDia)}${pesable ? '' : ' u.'} por día`}</dd></div>
     </dl>
-    {#if bajoPiso}
+    {#if terminada}
+      <!-- Ya no hay nada que decidir. -->
+    {:else if bajoPiso}
       <Aviso tipo="error" titulo="No conviene." texto={necesita === null ? 'Queda menos que tu margen mínimo.' : `Tendrías que vender ${corta(necesita)} por día.`} testid="sim-alerta" />
     {:else if sinBaja}
       <Aviso tipo="atencion" titulo="Esta oferta no baja el precio." testid="sim-sin-baja" />

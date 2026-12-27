@@ -78,7 +78,9 @@
     const op = operador.operador
     if (op === null) return 'Dueño'
     const rol = op.rol === 'CAJERO' ? 'Cajero' : 'Dueño'
-    return op.nombre === rol ? rol : `${op.nombre} · ${rol}`
+    const quien = op.nombre === rol ? rol : `${op.nombre} · ${rol}`
+    // Después de «Salir del modo Dueño» se tiene que notar (ADR 0133, auditoría U-054).
+    return op.rol === 'DUENO' && !op.duenoVerificado ? `${quien} · sin verificar` : quien
   })
 
   const detalle = $derived.by(() => {

@@ -54,8 +54,12 @@ export async function elegirMotivo(dev: Locator, motivo: 'Vencido o en mal estad
   if (motivo === 'Otro') await dev.getByLabel('Otro motivo').fill(texto)
 }
 
-/** El PIN en la misma ventana y «Devolver $X» o «Anular la venta». Con el PIN correcto vuelve a Consultar ventas. */
-export async function confirmarDevolucion(page: Page, dev: Locator, pin = PIN_E2E): Promise<void> {
-  await dev.getByLabel(LABEL_PIN).fill(pin)
+/**
+ * El PIN en la misma ventana y «Devolver $X» o «Anular la venta». Con el PIN correcto vuelve a Consultar ventas.
+ * `pin: null` = la pantalla ya sabe que el Dueño está verificado (ADR 0133): comprueba que no lo pide y confirma.
+ */
+export async function confirmarDevolucion(page: Page, dev: Locator, pin: string | null = PIN_E2E): Promise<void> {
+  if (pin === null) await expect(dev.getByLabel(LABEL_PIN)).toHaveCount(0)
+  else await dev.getByLabel(LABEL_PIN).fill(pin)
   await dev.getByTestId('btn-confirmar-devolucion').click()
 }

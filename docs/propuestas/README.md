@@ -154,6 +154,16 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0143 | El vencimiento del producto es una fecha: compra, Hoy y caja (RF-36) | aprobada por el Dueño (2026-12-26); aplicada al maestro (v3.31) | T-NUE-146 |
 | 0144 | Ofertas para todo un grupo de precio, mezclando sus productos (RF-14, RF-93, RN-18) | aprobada por el Dueño (2026-12-26); aplicada al maestro (v3.32) | T-NUE-147 |
 | 0145 | La caja avisa cuando falta una para una oferta por cantidad (RF-84) | aprobada por el Dueño (2026-12-26); aplicada al maestro (v3.33) | T-NUE-148 |
+| 0146 | La oferta por cantidad se ve al buscar, repetir una terminada, armar la de un grupo y aviso de las que terminan (RF-14, RF-63, RF-93) | aprobada por el Dueño (2026-12-26); aplicada al maestro (v3.34) | T-NUE-149 |
+| 0147 | «Se acabó» sale de la caja y se anota en Reposición (RF-18, RF-30, HU-14) | pedida por el Dueño (2026-12-26); aplicada al maestro (v3.35) | T-NUE-150 |
+| 0148 | Fotos de internet: Carrefour, Jumbo y «Buscar fotos que faltan» (RF-12, RF-56) | aprobada por el Dueño (2026-12-26); aplicada al maestro (v3.36) | T-NUE-151 |
+| 0149 | Stock en un renglón, un solo «Guardar» por sección y sin carteles de más (RF-02, RF-18, RF-19, RF-36) | pedida por el Dueño (2026-12-26); aplicada al maestro (v3.37) | T-NUE-152 |
+| 0150 | En un producto ya guardado, el costo propone el precio en vez de cambiarlo (RF-40) | aprobada por el Dueño (2026-12-26), opción A; aplicada al maestro (v3.38) | auditoría 2026-12-26, U-125 y U-126 |
+| 0151 | Facturas: no decir «Todas las facturas salieron» si hay ventas esperando su factura (lámina I-Facturas) | espera la decisión del Dueño | auditoría 2026-12-26, F-007 |
+| 0152 | Android: entrar desde el celular (varios dispositivos sin desconectar la caja), imprimir etiquetas y carteles, secciones de la app (RF-15, RF-16, RF-23, RF-24, RF-79) | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | diseño Android, 2026-12-27 |
+| 0153 | Android: la compra en el mayorista hecha por un empleado (RF-78 pasa a «compra encargada»; permiso, motivo, tope y rendición) | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | diseño Android, 2026-12-27 |
+| 0154 | Android: vender sin sistema y pasar las ventas a la caja (ventas de contingencia; una sola factura por pago digital) | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | pedido del Dueño, 2026-12-27 |
+| 0155 | Android: costo visto, anotar sin conexión, control de góndola, conteo de stock y recepción por renglón | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | diseño Android, 2026-12-27 |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

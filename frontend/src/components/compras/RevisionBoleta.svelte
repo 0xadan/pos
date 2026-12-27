@@ -55,6 +55,10 @@
   const paraRevisar = $derived(estado.lineas.filter((l, i) => !l.agregada && !esDescuento(i) && estadoFila(estado, i) !== 'buena').length)
   const suma = $derived(sumaLeida(estado))
   const diferencia = $derived(totalLeidoCentavos === undefined ? 0 : totalLeidoCentavos - suma)
+  // U-049: sin ningún renglón con producto no hay nada que sumar; decir $0 parece un error de lectura.
+  const sinSumables = $derived(estado.lineas.some((l, i) => !l.agregada && !esDescuento(i) && l.producto === null) && !estado.lineas.some((l, i) => l.producto !== null && !l.agregada && !bloqueada(estado, i)))
+  /** Cuántos renglones de producto no piden revisión. */
+  const bienLeidos = $derived(estado.lineas.filter((l, i) => !l.agregada && !esDescuento(i)).length - paraRevisar)
 
   // El elegido arranca en el primer renglón que pide revisión.
   let tocada = $state<number | null>(null)
@@ -66,6 +70,7 @@
     if (milesimas === null) return '—'
     const t = formatearCantidadEntera(milesimas)
     if (l.producto?.tipo === 'PESABLE') return t.endsWith('kg') ? t : `${t} kg`
+    if (t.endsWith('kg')) return t
     const packs = l.propuesta?.modo === 'PACK' ? l.propuesta.packs : 0
     return packs > 0 ? `${packs} ${packs === 1 ? 'pack' : 'packs'} · ${t} u.` : `${t} u.`
   }
@@ -129,7 +134,7 @@
   {/if}
   <div class="shrink-0">
     {#if paraRevisar > 0}
-      <Aviso tipo="atencion" titulo="Revisá {paraRevisar} {paraRevisar === 1 ? 'renglón' : 'renglones'} antes de guardar." texto="Los demás se leyeron bien." testid="boleta-revisar-n" />
+      <Aviso tipo="atencion" titulo="Revisá {paraRevisar} {paraRevisar === 1 ? 'renglón' : 'renglones'} antes de guardar." texto={bienLeidos === 0 ? undefined : bienLeidos === 1 ? 'El otro se leyó bien.' : 'Los demás se leyeron bien.'} testid="boleta-revisar-n" />
     {:else}
       <Aviso tipo="listo" titulo="Todo se leyó bien." testid="boleta-revisar-n" />
     {/if}
@@ -227,7 +232,9 @@
     </div>
     <div class="flex min-h-7.5 flex-wrap items-center justify-between gap-x-3 px-3">
       <span>Suma de los renglones</span>
-      {#if diferencia === 0}
+      {#if sinSumables}
+        <span class="text-tinta-suave" data-testid="boleta-suma">Falta elegir los productos</span>
+      {:else if diferencia === 0}
         <b data-testid="boleta-suma">{formatearPantalla(suma)}</b>
       {:else}
         <span data-testid="boleta-suma"><Estado tono="atencion" texto="{formatearPantalla(suma)} · no coincide: {diferencia > 0 ? 'faltan' : 'sobran'} {formatearPantalla(Math.abs(diferencia))}" /></span>

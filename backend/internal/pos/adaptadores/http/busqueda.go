@@ -16,17 +16,18 @@ type filaBusquedaSalida struct {
 	PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
 	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
 	// Precio de la oferta que rige ahora (por unidad o por kilo) y su oferta; null = sin precio de oferta (propuesta 0130).
-	PrecioOfertaCentavos *int64  `json:"precio_oferta_centavos"`
-	OfertaID             *int64  `json:"oferta_id"`
-	CodigoGenerico       *string `json:"codigo_generico"`
-	PLU                  *int64  `json:"plu"`
-	Referencia           *string `json:"referencia"`
-	Codigo               *string `json:"codigo"`
-	CodigoExacto         bool    `json:"codigo_exacto"`
-	UnidadesPorPack      int64   `json:"unidades_por_pack"`
-	PrecioPackCentavos   *int64  `json:"precio_pack_centavos"`
-	RubroNombre          string  `json:"rubro_nombre"`
-	CategoriaNombre      string  `json:"categoria_nombre"`
+	PrecioOfertaCentavos *int64             `json:"precio_oferta_centavos"`
+	OfertaID             *int64             `json:"oferta_id"`
+	PorCantidad          *porCantidadSalida `json:"oferta_cantidad"`
+	CodigoGenerico       *string            `json:"codigo_generico"`
+	PLU                  *int64             `json:"plu"`
+	Referencia           *string            `json:"referencia"`
+	Codigo               *string            `json:"codigo"`
+	CodigoExacto         bool               `json:"codigo_exacto"`
+	UnidadesPorPack      int64              `json:"unidades_por_pack"`
+	PrecioPackCentavos   *int64             `json:"precio_pack_centavos"`
+	RubroNombre          string             `json:"rubro_nombre"`
+	CategoriaNombre      string             `json:"categoria_nombre"`
 	// Alt+S (RF-19): el saldo solo si el control de stock rige para el producto.
 	ControlaStockEfectivo bool   `json:"controla_stock_efectivo"`
 	StockMilesimas        *int64 `json:"stock_milesimas"`
@@ -83,6 +84,7 @@ func salidaBusqueda(res dominio.ResultadoBusqueda) respuestaBusqueda {
 			PrecioKgCentavos:      centavosPtr(f.PrecioKgCentavos),
 			PrecioOfertaCentavos:  precio,
 			OfertaID:              oferta,
+			PorCantidad:           salidaPorCantidad(f.PorCantidad),
 			CodigoGenerico:        f.CodigoGenerico,
 			PLU:                   f.PLU,
 			Referencia:            f.Referencia,

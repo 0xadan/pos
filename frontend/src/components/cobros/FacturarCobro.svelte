@@ -18,6 +18,7 @@
   import { formatearPantalla } from '../../lib/dinero'
   import Aviso from '../base/Aviso.svelte'
   import ResumenCobro from './ResumenCobro.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import VentanaConPin from './VentanaConPin.svelte'
 
   interface Props {
@@ -47,9 +48,14 @@
   let revisar = $state<{ candidatos: PagoPosible[]; dudas: DudaFacturar[] } | null>(null)
   const ahora = new Date()
 
-  function alResultado(r: { hecho: boolean; error?: unknown }): void {
+  async function alResultado(r: { hecho: boolean; error?: unknown }): Promise<void> {
     if (revisar === null && r.error instanceof ErrorApi && r.error.codigo === 'pago_anotado') {
-      revisar = { candidatos: pagosPosiblesDe(r.error), dudas: dudasDe(r.error) }
+      const { error } = r
+      // El PIN de recién fue bueno aunque el pedido volvió con dudas: el Dueño quedó verificado (ADR 0133). Se espera
+      // a saberlo antes de abrir «Facturar igual», para que esa ventana no lo vuelva a pedir.
+      // Con un tope: si la relectura no vuelve, la ventana se abre igual (a lo sumo pide el PIN otra vez).
+      await Promise.race([operador.alErrorConPin(), new Promise((r) => setTimeout(r, 1_500))])
+      revisar = { candidatos: pagosPosiblesDe(error), dudas: dudasDe(error) }
       return
     }
     terminar(r)

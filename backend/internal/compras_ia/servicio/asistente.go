@@ -66,11 +66,13 @@ type DepsAsistente struct {
 	TextoOfertas OfertasParaTexto
 	// Boletas lee las fotos adjuntas (RF-83); nil = sin adjuntos.
 	Boletas *Servicio
-	// AsistenteHabilitado e IAHabilitada son las dos llaves (flags, aplican al reiniciar).
+	// AsistenteHabilitado e IAHabilitada son las dos llaves (flags).
 	AsistenteHabilitado bool
 	IAHabilitada        bool
-	Config              Config
-	DuenoID             int64
+	// Vigentes, si está, manda sobre las dos: se leen en cada pedido (propuesta 0149).
+	Vigentes func() (asistente, ia bool)
+	Config   Config
+	DuenoID  int64
 	// Plazo es el corte por tiempo (0 = dominio.Plazo; se inyecta en las pruebas).
 	Plazo time.Duration
 	// Zona define el día del cupo (nil = America/Argentina/Buenos_Aires).
@@ -87,6 +89,22 @@ type Asistente struct {
 	cancelar context.CancelCauseFunc
 	paso     int    // paso en curso de la consulta (0 = todavía ninguno)
 	buscando string // qué está mirando ese paso
+}
+
+func (s *Asistente) asistenteHabilitado() bool {
+	if s.d.Vigentes != nil {
+		a, _ := s.d.Vigentes()
+		return a
+	}
+	return s.d.AsistenteHabilitado
+}
+
+func (s *Asistente) iaHabilitada() bool {
+	if s.d.Vigentes != nil {
+		_, ia := s.d.Vigentes()
+		return ia
+	}
+	return s.d.IAHabilitada
 }
 
 // NuevoAsistente arma el servicio.
@@ -341,9 +359,9 @@ func (s *Asistente) Estado(ctx context.Context) (EstadoAsistente, error) {
 	est.Ocupado, est.PasoActual, est.Buscando = s.ocupado, s.paso, s.buscando
 	s.mu.Unlock()
 	switch _, err := s.clave(ctx); {
-	case !s.d.AsistenteHabilitado:
+	case !s.asistenteHabilitado():
 		est.Motivo = "desactivado"
-	case !s.d.IAHabilitada:
+	case !s.iaHabilitada():
 		est.Motivo = "ia_desactivada"
 	case errors.Is(err, dominio.ErrSinClave):
 		est.Motivo = "sin_clave"
@@ -466,10 +484,10 @@ func (s *Asistente) Consultar(ctx context.Context, p PedidoConsulta) (RespuestaC
 	if err != nil {
 		return RespuestaConsulta{}, err
 	}
-	if !s.d.AsistenteHabilitado {
+	if !s.asistenteHabilitado() {
 		return RespuestaConsulta{}, dominio.ErrAsistenteDesactivado
 	}
-	if !s.d.IAHabilitada {
+	if !s.iaHabilitada() {
 		return RespuestaConsulta{}, dominio.ErrIADesactivada
 	}
 	clave, err := s.clave(ctx)

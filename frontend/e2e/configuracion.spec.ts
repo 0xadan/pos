@@ -34,6 +34,7 @@ import {
   ORIGEN,
   PIN_E2E,
   abrirEmparejada,
+  duenoSinVerificar,
   asegurarCocaCola,
   asegurarTurnoAbierto,
   contarTonosError,
@@ -94,6 +95,15 @@ async function guardarSinCambios(page: Page, r: Locator): Promise<void> {
   // Lienzo 00f4: sin cambios, «Guardar» está inactivo (antes avisaba «No hay cambios para guardar.»).
   await expect(r.getByRole('button', { name: 'Guardar' })).toBeDisabled()
   await expect(dialogoPin(page)).toHaveCount(0)
+}
+
+/** ADR 0133: el primer PIN bueno deja al Dueño verificado; los guardados siguientes no vuelven a mostrar la ventana. */
+function pinUnaVez(page: Page): () => Promise<void> {
+  let verificado = false
+  return async () => {
+    if (!verificado) await confirmarPin(page)
+    verificado = true
+  }
 }
 
 /** Los diálogos de cuenta conservan el aviso «No hay cambios para guardar.» (su «Guardar» no se apaga). */
@@ -312,6 +322,7 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
     await alta.getByLabel('Nombre', { exact: true }).fill(CUENTA)
     await alta.getByLabel('Negocio que factura').selectOption(CUIT)
     await alta.getByRole('checkbox', { name: 'Transferencia' }).check()
+    await duenoSinVerificar(page) // ADR 0133: el PIN del CUIT lo había dejado verificado.
     await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
     await confirmarPin(page)
     await expect(dialogoPin(page)).toHaveCount(0)
@@ -393,21 +404,22 @@ test('configuracion: «Cuenta nueva» sin ningún CUIT cargado', async ({ page }
 // sección; la atribución queda como ayuda del texto y no como frase fija.
 test('configuracion: fuentes de códigos de barras desde «Fiado, precios y stock»', async ({ page }) => {
   await abrirEmparejada(page)
-  const guardado = async () => (await seccion(page, 'flags')).valores.fuentes_codigos as { openfoodfacts: boolean; preciosclaros: boolean }
-  expect(await guardado()).toEqual({ openfoodfacts: true, preciosclaros: true })
+  const guardado = async () => (await seccion(page, 'flags')).valores.fuentes_codigos as { openfoodfacts: boolean; preciosclaros: boolean; supermercados: boolean }
+  expect(await guardado()).toEqual({ openfoodfacts: true, preciosclaros: true, supermercados: true })
   await irAConfiguracion(page, 'fiado')
   const op = region(page, 'Fiado, precios y stock')
   const tarjeta = op.getByTestId('flag-fuentes_codigos')
-  const fuentes = [tarjeta.getByTestId('fuente-openfoodfacts').getByRole('switch'), tarjeta.getByTestId('fuente-preciosclaros').getByRole('switch')]
+  const fuentes = [tarjeta.getByTestId('fuente-openfoodfacts').getByRole('switch'), tarjeta.getByTestId('fuente-preciosclaros').getByRole('switch'), tarjeta.getByTestId('fuente-supermercados').getByRole('switch')]
   for (const f of fuentes) await expect(f).toHaveAttribute('aria-checked', 'true')
   await expect(op.getByText('ODbL')).toHaveCount(0)
-  await expect(tarjeta.getByTitle('Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA) y Precios Claros.')).toBeVisible()
+  await expect(tarjeta.getByTitle('Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA), Precios Claros, Carrefour y Jumbo.')).toBeVisible()
+  const pin = pinUnaVez(page)
   const guardar = async (valor: boolean) => {
     for (const f of fuentes) if (((await f.getAttribute('aria-checked')) === 'true') !== valor) await f.click()
     await op.getByRole('button', { name: 'Guardar' }).click()
-    await confirmarPin(page)
+    await pin()
     await expect(dialogoPin(page)).toHaveCount(0)
-    await expect.poll(guardado).toEqual({ openfoodfacts: valor, preciosclaros: valor })
+    await expect.poll(guardado).toEqual({ openfoodfacts: valor, preciosclaros: valor, supermercados: valor })
     await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   }
   try {
@@ -442,10 +454,11 @@ test('configuracion: si los impuestos de las compras no cargan, no se pueden agr
   // Guardar otra cosa no manda impuestos ni esconde el aviso.
   const dias = op.locator('#flag-precio-dias')
   const original = await dias.inputValue()
+  const pin = pinUnaVez(page)
   const guardarDias = async (v: string) => {
     await dias.fill(v)
     await op.getByRole('button', { name: 'Guardar' }).click()
-    await confirmarPin(page)
+    await pin()
     await expect(dialogoPin(page)).toHaveCount(0)
     await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   }
@@ -473,10 +486,11 @@ test('configuracion: redondeo de precios desde la pantalla', async ({ page }) =>
   const op = region(page, 'Fiado, precios y stock')
   const lista = op.getByTestId('redondeo')
   const guardado = async () => (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
+  const pin = pinUnaVez(page)
   const guardar = async (centavos: number) => {
     await lista.selectOption(String(centavos))
     await op.getByRole('button', { name: 'Guardar' }).click()
-    await confirmarPin(page)
+    await pin()
     await expect(dialogoPin(page)).toHaveCount(0)
     await expect.poll(guardado).toBe(centavos)
     await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
@@ -564,11 +578,12 @@ test('configuracion: cambiar solo el límite de fiado avisa que se guardó', asy
   await cargado
   const op = region(page, 'Fiado, precios y stock')
   const campo = op.getByLabel('Límite de deuda para clientes nuevos', { exact: true })
+  const pin = pinUnaVez(page)
   try {
     for (const [texto, centavos] of [['50000', 5000000], ['', null]] as const) {
       await campo.fill(texto)
       await op.getByRole('button', { name: 'Guardar' }).click()
-      await confirmarPin(page)
+      await pin()
       await expect(dialogoPin(page)).toHaveCount(0)
       await expect.poll(guardado).toBe(centavos)
       await expect(op.getByRole('status').filter({ hasText: /Guardado|No hay cambios/ })).toHaveText('Guardado.')
@@ -579,3 +594,33 @@ test('configuracion: cambiar solo el límite de fiado avisa que se guardó', asy
     expect(r.ok()).toBe(true)
   }
 })
+
+// Auditoría 2026-12-26, U-059 (RN-21): salir de Configuración con algo sin guardar pregunta antes de perderlo.
+test('configuracion: salir con cambios sin guardar pregunta, y «Guardar y salir» guarda', async ({ page }) => {
+  await abrirEmparejada(page)
+  const original = String((await seccion(page, 'comercio')).valores.telefono ?? '')
+  await irAConfiguracion(page, 'Local y equipos')
+  const telefono = region(page, 'Local y equipos').getByLabel('Teléfono', { exact: true })
+  const pregunta = page.getByRole('dialog', { name: 'Hay cambios sin guardar' })
+  try {
+    await telefono.fill('11 5555-0000')
+    await page.getByTestId('secciones-configuracion-fiado').click()
+    await expect(pregunta).toBeVisible()
+    await pregunta.getByTestId('sin-guardar-quedarse').click()
+    await expect(telefono).toHaveValue('11 5555-0000')
+
+    await page.getByTestId('secciones-configuracion-fiado').click()
+    await pregunta.getByTestId('sin-guardar-guardar').click()
+    await confirmarPin(page)
+    await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', 'fiado')
+    expect((await seccion(page, 'comercio')).valores.telefono).toBe('11 5555-0000')
+  } finally {
+    const c = await seccion(page, 'comercio')
+    const r = await page.request.put('/api/configuracion/comercio', {
+      headers: { Origin: ORIGEN },
+      data: { huella: c.huella, pin: PIN_E2E, valores: { ...c.valores, telefono: original } },
+    })
+    expect(r.status()).toBe(200)
+  }
+})
+

@@ -115,11 +115,11 @@ async function cerrarModal(page: Page): Promise<void> {
 }
 
 /** Devolución desde la ventana (T-DIS-04): + en cada producto (o «Anular venta»), motivo y PIN en la ventanita. */
-async function devolver(page: Page, productos: string[] | 'todo'): Promise<void> {
+async function devolver(page: Page, productos: string[] | 'todo', pin: string | null = PIN_E2E): Promise<void> {
   const dev = await abrirDevolucion(page, productos === 'todo' ? 'anular' : 'devolver')
   if (productos !== 'todo') for (const p of productos) await sumarDevolucion(dev, p)
   await elegirMotivo(dev, 'Otro', 'Devolución NC e2e')
-  await confirmarDevolucion(page, dev, PIN_E2E)
+  await confirmarDevolucion(page, dev, pin)
 }
 
 test.beforeEach(async ({ page }) => {
@@ -163,7 +163,8 @@ test('NC parcial y luego total: la factura pasa a Con NC parcial (saldo $7.000) 
   await expect(modal.getByTestId(`nc-asociado-${nc.id}`)).toBeVisible()
 
   // El resto: devolución total → segunda NC por $7.000 y la factura queda anulada.
-  await devolver(page, 'todo')
+  // Con el PIN ya puesto en la primera devolución, el Dueño queda verificado y no se pide otra vez (ADR 0133).
+  await devolver(page, 'todo', null)
   await expect(modal.getByTestId('resumen-nc')).toContainText('Se pidió la nota de crédito por $7.000')
   await expect.poll(() => notas(venta).filter((n) => n.cae !== null).length, { timeout: 20_000 }).toBe(2)
   expect(notas(venta).map((n) => n.monto_centavos)).toEqual([300_000, 700_000])

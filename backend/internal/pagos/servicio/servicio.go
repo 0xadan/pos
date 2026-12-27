@@ -87,7 +87,8 @@ type Repositorio interface {
 	VincularCobroRecibido(ctx context.Context, tx db.Ejecutor, pagoID, cobroID int64, idExterno string) error
 	TransferenciasAElegir(ctx context.Context, q db.Ejecutor, v dominio.VentanaVinculo) ([]dominio.TransferenciaAElegir, error)
 	// CobroAbiertoPara dice si la caja espera una transferencia que puede ser esta (venta o cuenta corriente).
-	CobroAbiertoPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time, antes time.Duration) (bool, error)
+	// Con topeEspera > 0, una espera de cuenta corriente cuenta hasta ese tiempo después de abrirla (N-02).
+	CobroAbiertoPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time, antes, topeEspera time.Duration) (bool, error)
 	PagosTransferenciaManualPendientes(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.PagoTransferenciaManual, error)
 	DatosPagoAnotado(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.PagoAnotado, error)
 	PagoPorElegir(ctx context.Context, q db.Ejecutor, pagoID int64, v dominio.VentanaVinculo) (bool, error)
@@ -111,6 +112,10 @@ type Repositorio interface {
 	InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor, c dominio.CobroRecibido) (dominio.CobroRecibido, bool, error)
 	ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, error)
 	ListarPendientesAntesDe(ctx context.Context, q db.Ejecutor, cuentaID int64, ultimo dominio.CobroRecibido) ([]dominio.CobroRecibido, error)
+	// ListarARevisarSueltos: los «A revisar» sin venta, de cualquier día.
+	ListarARevisarSueltos(ctx context.Context, q db.Ejecutor) ([]dominio.CobroRecibido, error)
+	// ListarRecibidosSinFactura: los Recibido sueltos y sin factura; con cuentas (no nil), solo de esas y desde esa fecha.
+	ListarRecibidosSinFactura(ctx context.Context, q db.Ejecutor, cuentas []int64, desde time.Time) ([]dominio.CobroRecibido, error)
 	// ListarCobrosEntre: los pagados en [desde, hasta), del más nuevo al más viejo.
 	ListarCobrosEntre(ctx context.Context, q db.Ejecutor, desde, hasta time.Time, limite int) ([]dominio.CobroRecibido, error)
 	PagoDeIntentoCaja(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (bool, error)

@@ -9,6 +9,7 @@
   import { crearClienteBusqueda, type ClienteBusqueda, type FilaBusqueda } from '../../lib/busqueda'
   import { esBusquedaPorNombre, precioResultado } from '../../lib/colaEtiquetasBusqueda'
   import { formatearPantalla } from '../../lib/dinero'
+  import { destildadasAlMarcarTodas } from '../../lib/etiquetasPantalla'
   import { textoImprimirEtiquetas, type ClienteEtiquetas, type Etiqueta, type MotivoEtiqueta, type ResultadoImpresion } from '../../lib/etiquetasApi'
   import { etiquetaAPng } from '../../lib/etiquetaModeloRaster'
   import { pngABase64, sirvePara, soloPesables, type ClienteModelosEtiqueta, type DatosEtiqueta, type EtiquetaConImagen, type ModeloConSvg, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
@@ -312,6 +313,10 @@
     elegidaId = id
   }
 
+  function marcarTodas(marcada: boolean): void {
+    destildadas = destildadasAlMarcarTodas(etiquetas, destildadas, marcada)
+  }
+
   function elegirModelo(valor: string): void {
     modeloId = Number(valor)
     aviso = null
@@ -570,7 +575,7 @@
       {:else if etiquetas.length === 0}
         <EstadoVacio titulo="No hay etiquetas para imprimir." texto="Entran solas cuando cambia un precio o se crea un producto. También podés buscar o escanear uno." testid="etiquetas-vacio" />
       {:else}
-        <Tabla altoFila={40} {columnas} filas={etiquetas} clave={(e) => e.id} {celda} etiqueta="Cola de etiquetas" elegida={elegida?.id ?? null} onElegir={(e) => (elegidaId = e.id)} {seleccion} onSeleccionar={marcar} nombreFila={(e) => e.nombre} testid="etiquetas-lista" testidFila={() => 'etiqueta-pendiente'} />
+        <Tabla altoFila={40} {columnas} filas={etiquetas} clave={(e) => e.id} {celda} etiqueta="Cola de etiquetas" elegida={elegida?.id ?? null} onElegir={(e) => (elegidaId = e.id)} {seleccion} onSeleccionar={marcar} onSeleccionarTodas={marcarTodas} marcables={etiquetas.filter((e) => !sinPrecio(e)).length} nombreFila={(e) => e.nombre} testid="etiquetas-lista" testidFila={() => 'etiqueta-pendiente'} />
       {/if}
     </div>
   </Panel>

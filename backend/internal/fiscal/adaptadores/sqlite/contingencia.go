@@ -187,13 +187,14 @@ func (*Repositorio) EmisionAbierta(ctx context.Context, q db.Ejecutor, id int64)
 }
 
 // EventoEmisionAbierto devuelve el ComprobanteEmisionPedida PENDIENTE o EN_PROCESO más nuevo del comprobante.
+// «estado <> 'PROCESADO'» repite la condición del índice outbox_abiertos (B-018).
 func (*Repositorio) EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (servicio.EventoEmision, bool, error) {
 	var (
 		ev      servicio.EventoEmision
 		proximo string
 	)
 	err := q.QueryRowContext(ctx, `SELECT id, estado, intentos, proximo_intento, ultimo_error IS NOT NULL FROM outbox
-		WHERE evento = ? AND estado IN ('PENDIENTE', 'EN_PROCESO')
+		WHERE evento = ? AND estado <> 'PROCESADO' AND estado IN ('PENDIENTE', 'EN_PROCESO')
 		AND json_extract(payload_json, '$.comprobante_id') = ? ORDER BY id DESC LIMIT 1`,
 		servicio.EventoComprobanteEmisionPedida, id).Scan(&ev.ID, &ev.Estado, &ev.Intentos, &proximo, &ev.ConError)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -228,12 +229,12 @@ func leerEventos(filas *sql.Rows) ([]servicio.FilaEvento, error) {
 	return out, filas.Err()
 }
 
-// EventosFacturacion: VentaFacturacionPedida y CobroCCFacturacionPedida abiertos con intentos, en ERROR o que siguen
-// esperando algo (el outbox no cuenta ese intento: SeguirEn).
+// EventosFacturacion: los tres pedidos de factura (venta, cobro de cuenta y cobro recibido sin venta) abiertos con
+// intentos, en ERROR o que siguen esperando algo (el outbox no cuenta ese intento: SeguirEn).
 func (*Repositorio) EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]servicio.FilaEvento, error) {
 	filas, err := q.QueryContext(ctx, `SELECT id, evento, estado, payload_json, ultimo_error, intentos, created_at FROM outbox
-		WHERE evento IN (?, ?) AND estado <> 'PROCESADO' AND (intentos > 0 OR estado = 'ERROR' OR proximo_intento > created_at) ORDER BY id`,
-		servicio.EventoVentaFacturacionPedida, servicio.EventoCobroCCFacturacionPedida)
+		WHERE evento IN (?, ?, ?) AND estado <> 'PROCESADO' AND (intentos > 0 OR estado = 'ERROR' OR proximo_intento > created_at) ORDER BY id`,
+		servicio.EventoVentaFacturacionPedida, servicio.EventoCobroCCFacturacionPedida, servicio.EventoCobroRecibidoFacturacionPedida)
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: leer los eventos de facturación: %w", err)
 	}
@@ -299,6 +300,8 @@ func (*Repositorio) Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time
 }
 
 // TopeDeComprobante: el tope congelado en la venta o el que viajó en el evento del cobro de cuenta o del cobro recibido.
+// Los pedidos se buscan con los índices outbox_factura_pago y outbox_factura_cobro (0130); el «+» le saca el tipo a la
+// columna para que la comparación sea la misma que la del índice (B-018).
 func (*Repositorio) TopeDeComprobante(ctx context.Context, q db.Ejecutor, c dominio.Comprobante) (*int64, error) {
 	var tope sql.NullInt64
 	var err error
@@ -311,7 +314,7 @@ func (*Repositorio) TopeDeComprobante(ctx context.Context, q db.Ejecutor, c domi
 	default:
 		// Sin venta ni pago es la factura de un cobro recibido; cualquier otra no tiene fila y queda sin tope conocido.
 		err = q.QueryRowContext(ctx, `SELECT json_extract(payload_json, '$.tope_centavos') FROM outbox
-			WHERE evento = 'CobroRecibidoFacturacionPedida' AND json_extract(payload_json, '$.cobro_recibido_id') = (SELECT cobro_recibido_id FROM comprobante_fiscal WHERE id = ?)
+			WHERE evento = 'CobroRecibidoFacturacionPedida' AND json_extract(payload_json, '$.cobro_recibido_id') = (SELECT +cobro_recibido_id FROM comprobante_fiscal WHERE id = ?)
 			ORDER BY id DESC LIMIT 1`, c.ID).Scan(&tope)
 	}
 	if errors.Is(err, sql.ErrNoRows) {

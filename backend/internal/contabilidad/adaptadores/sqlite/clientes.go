@@ -508,12 +508,14 @@ func (*Repositorio) CobroCCPorPago(ctx context.Context, q db.Ejecutor, pagoID in
 }
 
 // ReceptorDePagoCC lee si el cobro quedó con receptor y el tope de su pedido de factura (nil: no hubo pedido).
+// El pedido se busca con el índice outbox_factura_pago (0130); el «+» le saca el tipo a p.id para que la comparación
+// sea la misma que la del índice (auditoría 2026-12-26, B-018).
 func (*Repositorio) ReceptorDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (bool, *int64, error) {
 	var con bool
 	var tope sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT m.receptor_doc_nro IS NOT NULL,
 			(SELECT json_extract(o.payload_json, '$.tope_centavos') FROM outbox o
-				WHERE o.evento = 'CobroCCFacturacionPedida' AND json_extract(o.payload_json, '$.pago_id') = p.id ORDER BY o.id DESC LIMIT 1)
+				WHERE o.evento = 'CobroCCFacturacionPedida' AND json_extract(o.payload_json, '$.pago_id') = +p.id ORDER BY o.id DESC LIMIT 1)
 		FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id WHERE p.id = ?`, pagoID).Scan(&con, &tope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil, nil

@@ -45,7 +45,7 @@
   } from '../../lib/impuestosBoleta'
   import { textoVariacion } from '../../lib/boletaVista'
   import type { ClienteCompras, Compra, RevisionCosto } from '../../lib/comprasApi'
-  import { alertaVisible, alertasDesdeRevisiones, textoPrecioSugerido } from '../../lib/costoVista'
+  import { alertaVisible, alertasDesdeRevisiones, avisoCostoCompra } from '../../lib/costoVista'
   import { costoUnitarioDePack, centavosAEntrada, formatearCantidadEntera, formatearPantalla, importeLinea, parsearCentavos } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
@@ -589,21 +589,7 @@
   })
 
   /** El primer costo que sube y todavía no se vio: se avisa debajo de la tabla. */
-  const avisoCosto = $derived.by(() => {
-    for (const l of borrador.lineas) {
-      const r = revisiones[l.productoId]
-      if (r === undefined || !alertaVisible(r) || !r.alertaCosto || costoVisto.includes(l.productoId)) continue
-      const v = textoVariacion(r.variacionPb)
-      if (v === null) continue
-      const u = l.pesable ? '/kg' : ''
-      return {
-        productoId: l.productoId,
-        titulo: `${l.descripcion} ${v.charAt(0).toLowerCase()}${v.slice(1)} (de ${formatearPantalla(r.costoAnteriorCentavos)}${u} a ${formatearPantalla(r.costoNuevoCentavos)}${u}).`,
-        texto: textoPrecioSugerido(r, l.pesable === true),
-      }
-    }
-    return null
-  })
+  const avisoCosto = $derived(avisoCostoCompra(borrador.lineas, revisiones, costoVisto))
 </script>
 
 <svelte:window onkeydown={alTeclear} bind:innerWidth={ancho} />

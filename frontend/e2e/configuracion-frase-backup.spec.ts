@@ -5,7 +5,7 @@
 // Capturas: CAPTURAS_FRASE=<carpeta> guarda los estados a 1366×768 con el nombre de su dibujo.
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import type { EstadoFraseJSON } from '../src/lib/backupsApi'
-import { ORIGEN, PIN_E2E, abrirEmparejada, contarTonosError, escanearConLector, irAConfiguracion, tonosError, ventanaPin } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, confirmarPinGestion, contarTonosError, duenoSinVerificar, escanearConLector, irAConfiguracion, tonosError, ventanaPin } from './ayudas'
 import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -72,12 +72,13 @@ async function captura(page: Page, nombre: string): Promise<void> {
 test('frase: @PC-6 RNF-04 sin cargar muestra el aviso, carga con PIN y queda «Cargada»', async ({ page }) => {
   const s = await simular(page, false)
   await abrirBackup(page)
-  await expect(page.getByTestId('frase-aviso')).toContainText('Al cerrar el turno no se guarda ninguna copia.')
-  await expect(tarjeta(page)).toContainText('Contraseña de las copias')
-  await expect(page.getByTestId('backup-frase-estado')).toContainText('Falta la contraseña de las copias.')
+  await expect(page.getByTestId('frase-aviso')).toContainText('Sin ella no se arma ninguna.')
+  // Sin contraseña hay un solo cartel, arriba (propuesta 0160, punto 4).
+  await expect(tarjeta(page)).toHaveCount(0)
+  await expect(page.getByTestId('frase-aviso')).toContainText('Falta la contraseña de las copias.')
   await captura(page, 'FraseSinCargar')
 
-  await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
+  await page.getByTestId('cargar-contrasena').click()
   const m = modal(page, 'Contraseña de las copias')
   await expect(m).toBeVisible()
   await expect(m.getByTestId('frase-nota')).toContainText('Anotala en papel y guardala fuera de esta PC: no se puede recuperar.')
@@ -123,7 +124,7 @@ test('frase: @PC-6 RNF-04 cambiar la frase pide el PIN y manda la nueva', async 
 test('frase: @PC-6 RNF-04 vacía y distintas se dicen bajo el campo y no abren el PIN', async ({ page }) => {
   const s = await simular(page, false)
   await abrirBackup(page)
-  await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
+  await page.getByTestId('cargar-contrasena').click()
   const m = modal(page, 'Contraseña de las copias')
   await m.getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await expect(m.getByLabel('Contraseña', { exact: true })).toHaveAttribute('aria-invalid', 'true')
@@ -141,7 +142,7 @@ test('frase: @PC-6 RNF-04 vacía y distintas se dicen bajo el campo y no abren e
 test('frase: @PC-6 RNF-04 frase inválida (400): texto corto bajo Frase y el modal sigue abierto', async ({ page }) => {
   const s = await simular(page, false)
   await abrirBackup(page)
-  await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
+  await page.getByTestId('cargar-contrasena').click()
   const m = modal(page, 'Contraseña de las copias')
   await llenar(m, ' con espacio ')
   s.proxima = { status: 400, codigo: 'frase_invalida', mensaje: 'La frase no puede empezar ni terminar con espacios, llevar saltos de línea o tabulaciones, ni pasar los 200 caracteres.' }
@@ -156,7 +157,7 @@ test('frase: @PC-6 RNF-04 frase inválida (400): texto corto bajo Frase y el mod
 test('frase: @PC-6 RN-21 PIN incorrecto o bloqueado: la ventana queda con el error y no se carga nada', async ({ page }) => {
   const s = await simular(page, false)
   await abrirBackup(page)
-  await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
+  await page.getByTestId('cargar-contrasena').click()
   const m = modal(page, 'Contraseña de las copias')
   await llenar(m, FRASE, FRASE, '0000')
   s.proxima = { status: 403, codigo: 'pin_incorrecto', mensaje: 'PIN incorrecto.' }
@@ -168,8 +169,8 @@ test('frase: @PC-6 RN-21 PIN incorrecto o bloqueado: la ventana queda con el err
   // Cerrar sin guardar la descarta: al abrir de nuevo está vacía.
   await m.getByTestId('ventana-cerrar').click()
   await expect(m).toHaveCount(0)
-  await expect(page.getByTestId('backup-frase-estado')).toContainText('Falta la contraseña de las copias.')
-  await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
+  await expect(page.getByTestId('frase-aviso')).toContainText('Falta la contraseña de las copias.')
+  await page.getByTestId('cargar-contrasena').click()
   await expect(modal(page, 'Contraseña de las copias').getByLabel('Contraseña', { exact: true })).toHaveValue('')
 })
 
@@ -177,7 +178,7 @@ test('frase: @PC-6 RN-15 el lector se ignora con sonido de error en la ventana y
   await contarTonosError(page)
   const s = await simular(page, false)
   await abrirBackup(page)
-  await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
+  await page.getByTestId('cargar-contrasena').click()
   const m = modal(page, 'Contraseña de las copias')
   const campo = m.getByLabel('Contraseña', { exact: true })
   await campo.focus()
@@ -208,7 +209,7 @@ test('frase: @PC-6 RNF-04 si no carga el estado, avisa y reintenta', async ({ pa
   await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
   s.estadoGet = 200
   await page.getByTestId('frase-no-carga').getByRole('button', { name: 'Reintentar', exact: true }).click()
-  await expect(page.getByTestId('backup-frase-estado')).toContainText('Falta la contraseña de las copias.')
+  await expect(page.getByTestId('frase-aviso')).toContainText('Falta la contraseña de las copias.')
 })
 
 // RN-21: el Cajero no ve la tarjeta ni pide la frase (la API le da 403).
@@ -238,4 +239,23 @@ test('frase: @PC-6 RN-21 el Cajero no ve «Frase del backup»', async ({ page })
     await page.request.post('/api/operador/salir', con({}))
     await page.request.post(`/api/usuarios/${usuario.id}/baja`, con({ pin: PIN_E2E }))
   }
+})
+
+// U-082 (auditoría 2026-12-26): sin contraseña, «Hacer una copia ahora» abre «Cargar contraseña». La copia se simula:
+// no se toca la frase del backend compartido.
+test('frase: @PC-6 RNF-04 «Hacer una copia ahora» sin contraseña abre la ventana para cargarla', async ({ page }) => {
+  await simular(page, false)
+  await page.route('**/api/backups', async (route: Route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    return route.fulfill({ status: 409, json: { error: { codigo: 'falta_frase', mensaje: 'Primero cargá la contraseña de las copias en Configuración, Copias de seguridad.' } } })
+  })
+  await abrirBackup(page)
+  await duenoSinVerificar(page)
+  await page.reload()
+  await irAConfiguracion(page, 'backup')
+  await expect(page.getByTestId('frase-aviso')).toBeVisible()
+  await page.getByTestId('backup-ahora').click()
+  await confirmarPinGestion(page)
+  await expect(modal(page, 'Contraseña de las copias')).toBeVisible()
+  await expect(page.getByTestId('backup-aviso')).toHaveCount(0)
 })

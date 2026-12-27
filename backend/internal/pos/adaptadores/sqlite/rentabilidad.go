@@ -36,39 +36,31 @@ func escanearPagoRent(f *sql.Rows, extra ...any) (dominio.PagoRentabilidad, erro
 }
 
 // DatosRentabilidad lee en lote lo que necesita la rentabilidad de [desde, hasta)
-// (RF-22, RN-26). Las tarifas las pone el servicio (vienen del módulo pagos).
+// (RF-22, RN-26). Las tarifas las pone el servicio (vienen del módulo pagos). Es todo el período de una vez: la
+// rentabilidad lo pide por tramos con VentasRentabilidad y DatosRentabilidadSinVentas.
 func (r *Repositorio) DatosRentabilidad(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosRentabilidad, error) {
-	d := dominio.DatosRentabilidad{Margenes: map[int64]dinero.PuntosBasicos{}, Cuentas: map[int64]string{}}
-	rango := []any{db.Fecha(desde), db.Fecha(hasta)}
-	recorrer := func(que, query string, args []any, fila func(*sql.Rows) error) error {
-		filas, err := q.QueryContext(ctx, query, args...)
-		if err != nil {
-			return fmt.Errorf("rentabilidad, %s: %w", que, err)
-		}
-		defer filas.Close()
-		for filas.Next() {
-			if err := fila(filas); err != nil {
-				return fmt.Errorf("rentabilidad, %s: %w", que, err)
-			}
-		}
-		if err := filas.Err(); err != nil {
-			return fmt.Errorf("rentabilidad, %s: %w", que, err)
-		}
-		return nil
-	}
-
-	// Ventas, ítems y rubros: la misma lectura que el informe de ventas (misma clave, mismos importes).
-	inf, err := r.DatosInforme(ctx, q, desde, hasta)
+	d, err := r.DatosRentabilidadSinVentas(ctx, q, desde, hasta)
 	if err != nil {
 		return d, err
 	}
-	d.Rubros = inf.Rubros
-	ventas := map[int64]int{}
-	for _, v := range inf.Ventas {
-		ventas[v.Venta.ID] = len(d.Ventas)
-		d.Ventas = append(d.Ventas, dominio.VentaRentabilidad{Venta: v.Venta})
+	d.Ventas, err = r.VentasRentabilidad(ctx, q, desde, hasta)
+	return d, err
+}
+
+// VentasRentabilidad lee las ventas de [desde, hasta) con sus ítems y pagos aprobados, por fecha: la misma lectura que
+// el informe de ventas (misma clave, mismos importes). La rentabilidad la llama por tramos de días para no tener en
+// memoria las de todo el período (auditoría 2026-12-26, B-016).
+func (*Repositorio) VentasRentabilidad(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.VentaRentabilidad, error) {
+	rango := []any{db.Fecha(desde), db.Fecha(hasta)}
+	lista, ventas, err := ventasConItems(ctx, q, "informe", rango)
+	if err != nil {
+		return nil, err
 	}
-	err = recorrer("pagos", `SELECT p.venta_id, `+columnasPagoRent+` FROM pago p
+	out := make([]dominio.VentaRentabilidad, len(lista))
+	for i, v := range lista {
+		out[i].Venta = v
+	}
+	err = recorrerFilas(ctx, q, "rentabilidad, pagos", `SELECT p.venta_id, `+columnasPagoRent+` FROM pago p
 		JOIN venta v ON v.id = p.venta_id
 		WHERE p.estado = 'APROBADO' AND `+ventasDelPeriodo+` ORDER BY p.id`, rango, func(f *sql.Rows) error {
 		var ventaID int64
@@ -77,11 +69,23 @@ func (r *Repositorio) DatosRentabilidad(ctx context.Context, q db.Ejecutor, desd
 			return err
 		}
 		if i, ok := ventas[ventaID]; ok {
-			d.Ventas[i].Pagos = append(d.Ventas[i].Pagos, p)
+			out[i].Pagos = append(out[i].Pagos, p)
 		}
 		return nil
 	})
-	if err != nil {
+	return out, err
+}
+
+// DatosRentabilidadSinVentas lee lo que la rentabilidad de [desde, hasta) necesita además de las ventas: devoluciones,
+// cobros de cuenta, cobros recibidos, rubros, márgenes y cuentas.
+func (*Repositorio) DatosRentabilidadSinVentas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosRentabilidad, error) {
+	d := dominio.DatosRentabilidad{Margenes: map[int64]dinero.PuntosBasicos{}, Cuentas: map[int64]string{}}
+	rango := []any{db.Fecha(desde), db.Fecha(hasta)}
+	recorrer := func(que, query string, args []any, fila func(*sql.Rows) error) error {
+		return recorrerFilas(ctx, q, "rentabilidad, "+que, query, args, fila)
+	}
+	var err error
+	if d.Rubros, err = leerRubros(ctx, q, "informe"); err != nil {
 		return d, err
 	}
 

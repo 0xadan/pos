@@ -221,7 +221,7 @@ func (s *Servicio) LeerLista(ctx context.Context, proveedorID int64, archivo []b
 	if err := s.d.Listas.ProveedorActivo(ctx, proveedorID); err != nil {
 		return ResultadoLecturaLista{}, err
 	}
-	if !s.d.IAHabilitada {
+	if !s.iaHabilitada() {
 		return ResultadoLecturaLista{}, dominio.ErrIADesactivada
 	}
 	clave, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())
@@ -492,7 +492,7 @@ type ResultadoConfirmacionLista struct {
 // salvo que se acepte, se guarda la carga en el catálogo y recién después se mueve el archivo, de
 // forma idempotente. Una cotización no es un costo real (RN-17): no toca costos, precios ni auditoría.
 func (s *Servicio) ConfirmarLista(ctx context.Context, p PedidoConfirmacionLista) (ResultadoConfirmacionLista, error) {
-	if s.d.Listas == nil || s.d.LecturasLista == nil || s.d.ArchivoListas == nil || !s.d.IAHabilitada {
+	if s.d.Listas == nil || s.d.LecturasLista == nil || s.d.ArchivoListas == nil || !s.iaHabilitada() {
 		return ResultadoConfirmacionLista{}, dominio.ErrIADesactivada
 	}
 	lectura, ok, err := s.d.LecturasLista.PorToken(ctx, p.ListaToken)

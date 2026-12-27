@@ -226,7 +226,7 @@ pos_verificar_sha256() {
 pos_consultar_salud() {
 	local direccion="$1"
 	local version_esperada="${2:-}"
-	python3 - "$direccion" "$version_esperada" <<'PY'
+	python3 -I - "$direccion" "$version_esperada" <<'PY'
 import json, sys, urllib.request
 
 addr = sys.argv[1]
@@ -252,7 +252,7 @@ pos_esperar_salud() {
 	local direccion="$1"
 	local timeout_seg="${2:-30}"
 	local version_esperada="${3:-}"
-	python3 - "$direccion" "$timeout_seg" "$version_esperada" <<'PY'
+	python3 -I - "$direccion" "$timeout_seg" "$version_esperada" <<'PY'
 import json, sys, time, urllib.request
 
 addr = sys.argv[1]
@@ -279,7 +279,7 @@ pos_render_plantilla() {
 	local plantilla="$1"
 	local destino="$2"
 	shift 2
-	python3 - "$plantilla" "$destino" "$@" <<'PY'
+	python3 -I - "$plantilla" "$destino" "$@" <<'PY'
 import os, sys, tempfile
 
 plantilla, destino = sys.argv[1], sys.argv[2]
@@ -307,7 +307,7 @@ pos_leer_metadata_actualizacion() {
 	local clave="$1"
 	local archivo="$POS_DIR_DATOS/.ultima-actualizacion"
 	[[ -f "$archivo" ]] || return 1
-	python3 - "$archivo" "$clave" <<'PY'
+	python3 -I - "$archivo" "$clave" <<'PY'
 import json, sys
 with open(sys.argv[1], "r", encoding="utf-8") as f:
     data = json.load(f)
@@ -325,7 +325,7 @@ pos_guardar_metadata_actualizacion() {
 	local release_nueva="$4"
 	local backup="$5"
 	local archivo="$POS_DIR_DATOS/.ultima-actualizacion"
-	python3 - "$archivo" "$version_anterior" "$release_anterior" "$version_nueva" "$release_nueva" "$backup" <<'PY'
+	python3 -I - "$archivo" "$version_anterior" "$release_anterior" "$version_nueva" "$release_nueva" "$backup" <<'PY'
 import datetime, json, os, sys, tempfile
 
 destino, va, ra, vn, rn, bkp = sys.argv[1:7]

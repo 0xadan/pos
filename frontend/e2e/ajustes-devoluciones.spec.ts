@@ -261,6 +261,12 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await expect(modalDesc).toHaveCount(0)
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(2)
   await expect(page.getByTestId('ticket-total')).toHaveText('$5.250')
+  // U-041 y U-036: cada ajuste dice a qué se le hizo, sin cantidad ni la palabra «AJUSTE».
+  const ajustes = page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')
+  await expect(ajustes.filter({ hasText: 'Descuento' }).getByTestId('item-nombre')).toHaveText('Descuento en Galletitas T19 B')
+  await expect(ajustes.filter({ hasText: 'Recargo' }).getByTestId('item-nombre')).toHaveText(/^Recargo (en Galletitas T19 B|al ticket)$/)
+  await expect(ajustes.getByTestId('item-cantidad')).toHaveText(['', ''])
+  await expect(ajustes.first()).not.toContainText('AJUSTE')
 
   // 3) Supr sobre Galletitas T19 B anula sus 2 AJUSTE vinculados; queda solo Mate Cocido ($3.000).
   await page.locator('[data-testid="ticket-item"][data-tipo="PRODUCTO"]', { hasText: 'Galletitas T19 B' }).click()
@@ -433,8 +439,17 @@ test('cajón: G con PIN del Dueño confirma apertura y envía pulso', async ({ p
   await ingresarPin(page, PIN_E2E)
   await expect(modalG).toHaveCount(0)
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
-  await expect(page.getByTestId('aviso-caja')).toContainText(/caj[oó]n/i)
+  // U-003: es una buena noticia (verde, con ✕ y sin «Cerrar») y se va sola con la próxima lectura.
+  const aviso = page.getByTestId('aviso-caja-info')
+  await expect(aviso).toContainText('Cajón abierto.')
+  await expect(aviso.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0)
+  await expect(aviso.getByRole('button', { name: 'Cerrar aviso' })).toBeVisible()
+  await expect(page.getByTestId('aviso-caja')).toHaveCount(0)
   await expect.poll(() => leerImpresoraFalsa().subarray(impresoraDesde).indexOf(PULSO_PIN2), { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
+  await asegurarProducto(page, { nombre: 'Azúcar T19 3000', precioCentavos: 300_000, codigos: [{ codigo: EAN_AZUCAR }] })
+  await escanearConLector(page, EAN_AZUCAR)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
+  await expect(aviso).toHaveCount(0)
 })
 
 // RF-35, RN-21, RN-22, HU-17: botones rápidos + Seña y + Envase al ticket, cobro y devolución sin ticket con motivo y PIN.
@@ -502,7 +517,7 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   await expect(vPin).toHaveCount(0)
   await expect(modalDevSena).toHaveCount(0)
 
-  await expect(page.getByTestId('aviso-caja')).toBeVisible()
+  await expect(page.getByTestId('aviso-caja-info')).toContainText(/devuelt[oa]: \$/)
   expect(await efectivoEsperadoAPI(page)).toBe(esperadoInicial + 150_000)
   await expect.poll(() => leerImpresoraFalsa().subarray(impresoraDesde).indexOf(PULSO_PIN2), { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
 })
@@ -702,7 +717,9 @@ test('tarjetaConciliadaEnZ_YDevolucion: devolución Alt+T por Tarjeta Manual y Q
     const devRespPromise = page.waitForResponse(
       (r) => r.url().endsWith(`/api/ventas/${ventaMixtaId}/devoluciones`) && r.request().method() === 'POST',
     )
-    await confirmarDevolucion(page, devQR)
+    // ADR 0133: el PIN de la devolución anterior dejó al Dueño verificado; ya no hay campo.
+    await expect(devQR.getByLabel(LABEL_PIN)).toHaveCount(0)
+    await devQR.getByTestId('btn-confirmar-devolucion').click()
     const devResp = await devRespPromise
     expect(devResp.status()).toBe(201)
     expect((await devResp.json()) as { abrir_cajon: boolean }).toMatchObject({ abrir_cajon: false })

@@ -4,6 +4,7 @@ import type { CobroRecibido } from './cobrosRecibidos'
 import {
   accionFacturacionGlobal,
   avisoNcCobro,
+  avisoSinRubro,
   cobroPedido,
   categoriaCobro,
   contarARevisar,
@@ -153,5 +154,24 @@ describe('avisoNcCobro', () => {
     })
     expect(avisoNcCobro(cobro({ pagoId: 3, ventaNumeroTicket: null }))?.texto).toBe('Lo que anules no se va a poder volver a facturar desde el sistema.')
     expect(avisoNcCobro(cobro({ pagoId: null }))).toBeNull()
+  })
+})
+
+// Auditoría 2026-12-26, U-081: el cartel nombra una cuenta y el botón abre esa, no la primera de la lista.
+describe('avisoSinRubro', () => {
+  it('sin cuentas frenadas no hay cartel', () => {
+    expect(avisoSinRubro([])).toBeNull()
+  })
+  it('nombra la cuenta y abre su ficha', () => {
+    expect(avisoSinRubro([{ id: 4, nombre: 'MP José' }, { id: 4, nombre: 'MP José' }])).toEqual({
+      titulo: 'Falta elegir el rubro de MP José.',
+      href: '#/configuracion/cuentas-de-cobro/4',
+    })
+  })
+  it('con varias, las nombra y abre la primera que nombra', () => {
+    expect(avisoSinRubro([{ id: 9, nombre: 'MP José' }, { id: 2, nombre: 'MP Ana' }, { id: 5, nombre: 'Banco' }])).toEqual({
+      titulo: 'Falta elegir el rubro de MP José, MP Ana y Banco.',
+      href: '#/configuracion/cuentas-de-cobro/9',
+    })
   })
 })

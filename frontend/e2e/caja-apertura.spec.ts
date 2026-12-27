@@ -120,6 +120,10 @@ test('caja: sin turno ofrece F', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Abrir turno', exact: true })).toBeVisible()
   await expect(resumen(page)).toHaveCount(0)
   await expect(modal(page)).toHaveCount(0) // C5: no se abre solo
+  // U-089: también está en «Caja y turno».
+  await page.getByRole('button', { name: 'Caja y turno' }).click()
+  await expect(page.getByTestId('menu-item-abrir-turno')).toBeVisible()
+  await page.keyboard.press('Escape')
 
   expect((await turnoDelBackend(page)).turno).toBeNull()
   const mu = await page.request.get('/api/caja/turno/mas-usados')

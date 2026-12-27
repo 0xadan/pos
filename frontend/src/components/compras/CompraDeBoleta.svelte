@@ -19,7 +19,7 @@
     type EstadoBoleta,
   } from '../../lib/boleta'
   import { textoVenceEn } from '../../lib/asistente'
-  import { textoRestantes, textoTildadas, textoVariacion } from '../../lib/boletaVista'
+  import { textoRestantes, textoTildadas, textoVariacion, motivoNoGuardar, motivoNoSumar } from '../../lib/boletaVista'
   import { OPCIONES_IVA, etiquetaIva } from '../../lib/costoImpuestos'
   import { costoNetoUnitario } from '../../lib/compra'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
@@ -256,7 +256,11 @@
         {:else if l.tildada}
           <Boton tamano="renglon" soloIcono icono="cerrar" nombre="Quitar {l.leida.descripcion}" data-testid="boleta-quitar" disabled={guardando} onclick={() => tildar(estado, i, false)} />
         {:else}
-          <Boton tamano="renglon" soloIcono icono="mas" nombre="Sumar {l.leida.descripcion}" data-testid="boleta-sumar" disabled={guardando || !puedeTildar(estado, i)} onclick={() => tildar(estado, i)} />
+          {@const porQueNo = motivoNoSumar(l)}
+          <span class="flex items-center justify-end gap-1.5">
+            {#if porQueNo !== null}<span class="text-minimo font-normal whitespace-normal text-tinta-suave" data-testid="boleta-sumar-motivo">{porQueNo}</span>{/if}
+            <Boton tamano="renglon" soloIcono icono="mas" nombre="Sumar {l.leida.descripcion}" data-testid="boleta-sumar" disabled={guardando || !puedeTildar(estado, i)} onclick={() => tildar(estado, i)} />
+          </span>
         {/if}
       {/snippet}
     </Tabla>
@@ -285,6 +289,8 @@
     </dl>
     <PagoDeCompra bind:pago={estado.pago} hoy={hoyAR()} idBase="boleta" />
     <span class="flex-1"></span>
+    {@const porQueNoGuardar = guardando || guardarBloqueado ? null : motivoNoGuardar({ tildadas: contarTildadas(estado), bloqueo: bloqueoImpuestos, calculo: calculo.fase })}
+    {#if porQueNoGuardar !== null}<p class="m-0 shrink-0 text-detalle font-semibold text-atencion" data-testid="guardar-boleta-motivo">{porQueNoGuardar}</p>{/if}
     <Boton
       variante="principal"
       tamano="codigo"

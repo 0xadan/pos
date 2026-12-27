@@ -317,14 +317,14 @@
             {/snippet}
             <div role="table" aria-label="Movimientos" class="shrink-0 overflow-hidden rounded-control border border-linea text-control" data-testid="tabla-movimientos">
               <div role="row" class="sobre-azul flex h-6.5 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white">
-                <span role="columnheader" class="w-25 shrink-0 max-[1535px]:w-19">Fecha</span>
+                <span role="columnheader" class="w-25 shrink-0">Fecha</span>
                 <span role="columnheader" class="min-w-0 flex-1">Movimiento</span>
                 <span role="columnheader" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">Importe</span>
                 <span role="columnheader" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">Saldo</span>
               </div>
               {#each movimientos.slice(0, visibles) as m (m.id)}
                 <div role="row" class="flex min-h-9 items-center gap-2.5 border-b border-linea-renglon px-3" data-testid="movimiento-fila">
-                  <span role="cell" class="w-25 shrink-0 max-[1535px]:w-19 truncate">{fechaHoraCorta(m.fechaHora)}</span>
+                  <span role="cell" class="w-25 shrink-0 whitespace-nowrap" data-testid="movimiento-fecha">{fechaHoraCorta(m.fechaHora)}</span>
                   <span role="cell" class="min-w-0 flex-1 {m.tipo === 'PAGO' ? '' : m.correccionDeudaInicial || m.anulacion ? 'py-1 wrap-anywhere' : 'truncate'}">
                     {#if m.tipo === 'PAGO' && m.anulacion}
                       <span class="flex min-w-0 items-center gap-2">

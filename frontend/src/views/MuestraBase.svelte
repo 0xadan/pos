@@ -467,7 +467,7 @@
             <div class="flex flex-wrap items-center gap-3.5">
               <EtiquetaRubro rubro="Fiambrería" />
               <EtiquetaModo modo="escaneo" />
-              <EtiquetaModo modo="pausa" />
+              <EtiquetaModo modo="ventana" />
               <Contador>2 nuevos</Contador>
               <Estado tono="listo" texto="Facturado" />
               <Estado tono="atencion" texto="En trámite" />

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Vender sin sistema</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Vender sin sistema</h1><button type="button" class="btn-icono" aria-label="Ver las ventas guardadas, 5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18M11 7h9M11 13h9M11 19h9"></path></svg></button></header><button type="button" class="franja sin-red"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 9 6.8M12.5 6.03a6 6 0 0 1 5.4 5.5A3.5 3.5 0 0 1 19 17.6M3 3l18 18"></path></svg><span class="t">Sin sistema · precios de hoy 08:10</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></button><main class="cuerpo"><div class="caja-aviso info" role="status"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7z"></path><path d="M11 18h2"></path></svg>Queda guardada en este celular</b>Se pasa a la caja cuando vuelva el sistema. No sale ticket. <span class="sello futuro">Backend futuro</span></div>
+     <div class="panel"><button type="button" class="renglon "><span class="t"><b>Yerba Playadito 1 kg</b><small>1 u</small></span><span class="n">$4.850,00</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button><button type="button" class="renglon "><span class="t"><b>Aceite Natura 900 ml</b><small>2 u</small></span><span class="n">$6.580,00</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button><button type="button" class="renglon "><span class="t"><b>Jamón cocido</b><small>0,250 kg</small><small>peso escrito a mano</small></span><span class="n">$3.125,00</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button></div>
+     <div style="display:flex;gap:8px"><button type="button" class="btn tonal" style="flex:1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M11 9v6M14 9v6M17 9v6"></path></svg>Escanear</button><button type="button" class="btn borde" style="flex:1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>Buscar</button></div></main>
+     <div class="pie-fijo-app"><span class="t">Total<b style="font-size:var(--l-22)">$14.555,00</b></span><button type="button" class="btn lleno principal">Cobrar</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

@@ -55,7 +55,7 @@ func (s *Servicio) AbrirTurno(ctx context.Context, fondo dinero.Centavos) (domin
 		}
 
 		// Ventana móvil [apertura − dias×24 h, apertura) (C6).
-		desde := apertura.Add(-time.Duration(s.cfg.Dias) * 24 * time.Hour)
+		desde := apertura.Add(-time.Duration(s.cfg().Dias) * 24 * time.Hour)
 		candidatos, err := s.repo.Candidatos(ctx, tx)
 		if err != nil {
 			return err
@@ -64,7 +64,7 @@ func (s *Servicio) AbrirTurno(ctx context.Context, fondo dinero.Centavos) (domin
 		if err != nil {
 			return err
 		}
-		lista := dominio.CalcularMasUsados(candidatos, ventas, s.cfg.Cantidad)
+		lista := dominio.CalcularMasUsados(candidatos, ventas, s.cfg().Cantidad)
 		if err := s.repo.InsertarMasUsados(ctx, tx, id, lista, apertura); err != nil {
 			return err
 		}
@@ -172,11 +172,11 @@ func (s *Servicio) MasUsadosPrevistos(ctx context.Context, q db.Ejecutor) ([]dom
 	if err != nil {
 		return nil, err
 	}
-	ventas, err := s.ventas.Listar(ctx, q, ahora.Add(-time.Duration(s.cfg.Dias)*24*time.Hour), ahora)
+	ventas, err := s.ventas.Listar(ctx, q, ahora.Add(-time.Duration(s.cfg().Dias)*24*time.Hour), ahora)
 	if err != nil {
 		return nil, err
 	}
-	lista := dominio.CalcularMasUsados(candidatos, ventas, s.cfg.Cantidad)
+	lista := dominio.CalcularMasUsados(candidatos, ventas, s.cfg().Cantidad)
 	out := make([]dominio.ProductoMasUsado, 0, len(lista))
 	for _, m := range lista {
 		out = append(out, dominio.ProductoMasUsado{Posicion: m.Posicion, ProductoID: m.ProductoID, Activo: true})

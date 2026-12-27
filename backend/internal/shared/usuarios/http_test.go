@@ -209,19 +209,27 @@ func TestHTTPUsuarios_AltaErrores(t *testing.T) {
 	e.duenoConPIN()
 	e.cajero("Ana")
 	h := e.servidorHTTP()
-	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"","pin_cajero":"1111","pin":"7391"}`),
-		400, "nombre_invalido", "Escribí un nombre de 1 a 40 letras.")
-	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"Beto","pin_cajero":"11","pin":"7391"}`),
-		400, "pin_formato", "El PIN del cajero tiene que tener de 4 a 8 números.")
-	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"ana","pin_cajero":"1111","pin":"7391"}`),
-		409, "nombre_repetido", "Ya hay un usuario activo con ese nombre.")
+	// RN-21, ADR 0133: los rechazos del PIN van antes del primer PIN bueno, que deja al Dueño verificado.
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"Beto","pin_cajero":"1111"}`),
 		409, "pin_requerido", "Ingresá el PIN del Dueño.")
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"Beto","pin_cajero":"1111","pin":"73915"}`),
 		403, "pin_incorrecto", "PIN incorrecto.")
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"Beto","pin_cajero":"1111","pin":"73"}`),
 		400, "pin_formato", "El PIN tiene que tener de 4 a 8 números.")
+	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"","pin_cajero":"1111","pin":"7391"}`),
+		400, "nombre_invalido", "Escribí un nombre de 1 a 40 letras.")
+	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"Beto","pin_cajero":"11","pin":"7391"}`),
+		400, "pin_formato", "El PIN del cajero tiene que tener de 4 a 8 números.")
+	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"nombre":"ana","pin_cajero":"1111","pin":"7391"}`),
+		409, "nombre_repetido", "Ya hay un usuario activo con ese nombre.")
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios", `{"x":1}`), 400, "datos_invalidos", "")
+	// ADR 0133: con un alta ya autorizada con su PIN, la siguiente no lo vuelve a pedir.
+	if r := e.pedir(h, "POST", "/api/usuarios", `{"nombre":"Caro","pin_cajero":"3333","pin":"7391"}`); r.codigo != 201 {
+		t.Fatalf("alta con PIN: %d %s", r.codigo, r.cuerpo)
+	}
+	if r := e.pedir(h, "POST", "/api/usuarios", `{"nombre":"Beto","pin_cajero":"1111"}`); r.codigo != 201 {
+		t.Errorf("alta sin PIN con el Dueño ya verificado: %d %s; quiero 201", r.codigo, r.cuerpo)
+	}
 }
 
 func TestHTTPUsuarios_SinDueno(t *testing.T) {
@@ -289,22 +297,22 @@ func TestHTTPUsuarios_BajaYPIN(t *testing.T) {
 	c := e.cajero("Ana")
 	h := e.servidorHTTP()
 	id := itoa(c.ID)
-	// Cambio de PIN.
+	// Cambio de PIN. El pedido sin PIN va primero: después del primer PIN bueno el Dueño queda verificado (ADR 0133).
+	exigirError(t, e.pedir(h, "POST", "/api/usuarios/"+id+"/pin", `{"pin_nuevo":"5678"}`),
+		409, "pin_requerido", "Ingresá el PIN del Dueño.")
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios/"+id+"/pin", `{"pin_nuevo":"12","pin":"7391"}`),
 		400, "pin_formato", "")
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios/999/pin", `{"pin_nuevo":"5678","pin":"7391"}`),
 		404, "no_existe", "Ese cajero no existe o ya está dado de baja.")
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios/"+itoa(dueno)+"/pin", `{"pin_nuevo":"5678","pin":"7391"}`),
 		409, "es_dueno", "El PIN del Dueño se cambia en Configuración.")
-	exigirError(t, e.pedir(h, "POST", "/api/usuarios/"+id+"/pin", `{"pin_nuevo":"5678"}`),
-		409, "pin_requerido", "Ingresá el PIN del Dueño.")
 	if r := e.pedir(h, "POST", "/api/usuarios/"+id+"/pin", `{"pin_nuevo":"5678","pin":"7391"}`); r.codigo != 204 {
 		t.Fatalf("cambio de PIN: %d %s", r.codigo, r.cuerpo)
 	}
 	if r := e.pedir(h, "POST", "/api/operador", `{"usuario_id":`+id+`,"pin":"5678"}`); r.codigo != 200 {
 		t.Errorf("entrar con el PIN nuevo: %d %s", r.codigo, r.cuerpo)
 	}
-	// Baja: el dispositivo vuelve al Dueño.
+	// Baja: el dispositivo vuelve al Dueño. Ahora opera el Cajero, así que el PIN se pide en cada acción.
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios/"+itoa(dueno)+"/baja", `{"pin":"7391"}`),
 		409, "es_dueno", "Al Dueño no se lo da de baja.")
 	exigirError(t, e.pedir(h, "POST", "/api/usuarios/"+id+"/baja", `{}`), 409, "pin_requerido", "")

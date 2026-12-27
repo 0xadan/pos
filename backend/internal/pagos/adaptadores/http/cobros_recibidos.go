@@ -37,6 +37,9 @@ type cobroRecibidoSalida struct {
 	PagoAnotado       *pagoAnotadoSalida      `json:"pago_anotado,omitempty"`
 	Tickets           []ticketEsperandoSalida `json:"tickets,omitempty"`
 	Fiados            []fiadoPosibleSalida    `json:"fiados,omitempty"`
+	// FacturaPedida: la factura ya se pidió y todavía no salió, a mano o por el Cierre Z (ADR 0114). La lee «Elegir el
+	// cobro» para no decir «Todavía sin factura» de un cobro que la tiene en camino.
+	FacturaPedida bool `json:"factura_pedida"`
 }
 
 // fiadoPosibleSalida es un cliente que debe justo ese monto de algo ya facturado (motivo fiado_facturado).
@@ -109,6 +112,7 @@ func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
 		MontoDevuelto: int64(c.MontoDevuelto),
 		NombrePagador: c.NombrePagador, Medio: c.Medio, VentaFacturada: facturada, MarcadoPor: c.MarcadoPor,
 		VentaSugerida: c.VentaSugerida, PagoAnotado: anotado,
+		FacturaPedida:     c.FacturaPedida || c.FacturaEnCola,
 		ID:                c.ID,
 		CuentaCobroID:     c.CuentaCobroID,
 		CuentaNombre:      c.CuentaNombre,

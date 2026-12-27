@@ -32,10 +32,13 @@ const (
 	CodigoPrimerUsoPendiente    = "PRIMER_USO_PENDIENTE" // un paso de la primera vez que se saltó
 	CodigoTurnoSinCerrar        = "TURNO_SIN_CERRAR"     // el turno lleva más de HorasTurnoSinCerrar abierto
 	CodigoRelojSinConfirmar     = "RELOJ_SIN_CONFIRMAR"  // la hora no se confirmó por red o es anterior a lo último registrado
-	CodigoTopeSinCargar         = "TOPE_SIN_CARGAR"
-	CodigoAfueraSinCargar       = "FACTURADO_AFUERA_SIN_CARGAR"
-	CodigoComisionDistinta      = "COMISION_DISTINTA"   // Mercado Pago cobra otra comisión que la cargada, o no hay cargada
-	CodigoLotesSinControlar     = "LOTES_SIN_CONTROLAR" // lotes de la terminal a mano con más de ConfigSalud.LotesDias días (RN-22)
+	// CodigoHoraPosteriorEnTurno: en el turno abierto hay algo anotado con una hora posterior a la de ahora.
+	CodigoHoraPosteriorEnTurno = "HORA_POSTERIOR_EN_TURNO"
+	CodigoTopeSinCargar        = "TOPE_SIN_CARGAR"
+	CodigoAfueraSinCargar      = "FACTURADO_AFUERA_SIN_CARGAR"
+	CodigoComisionDistinta     = "COMISION_DISTINTA"   // Mercado Pago cobra otra comisión que la cargada, o no hay cargada
+	CodigoLotesSinControlar    = "LOTES_SIN_CONTROLAR" // lotes de la terminal a mano con más de ConfigSalud.LotesDias días (RN-22)
+	CodigoPINBloqueado         = "PIN_BLOQUEADO"       // en las últimas HorasBloqueosPIN se bloqueó un PIN por intentos fallidos
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.
@@ -228,14 +231,15 @@ func AvisoCertificado(cuit, razon string, vence, ahora time.Time) *Aviso {
 		map[string]any{"cuit": cuit, "vence": venceStr, "dias": dias}}
 }
 
-// AvisoPendienteCAE avisa si hay facturas trabadas (sin CAE) hace más de 24 h.
+// AvisoPendienteCAE avisa si hay facturas trabadas: sin CAE y esperando al Dueño (detenidas, con la serie trabada,
+// vencidas o con más de 24 h, RN-19). El texto no dice hace cuánto, porque no todas llevan un día.
 func AvisoPendienteCAE(cantidad int) *Aviso {
 	if cantidad <= 0 {
 		return nil
 	}
-	texto := fmt.Sprintf("Hay %d facturas trabadas hace más de 24 h.", cantidad)
+	texto := fmt.Sprintf("Hay %d facturas trabadas.", cantidad)
 	if cantidad == 1 {
-		texto = "Hay 1 factura trabada hace más de 24 h."
+		texto = "Hay 1 factura trabada."
 	}
 	return &Aviso{CodigoPendienteCAE, NivelAdvertencia, texto, map[string]any{"cantidad": cantidad}}
 }
@@ -270,6 +274,45 @@ func AvisoReloj(confirmada, sabe bool, ahora, ultimo time.Time) *Aviso {
 	return &Aviso{CodigoRelojSinConfirmar, nivel,
 		fmt.Sprintf("La PC no pudo confirmar la hora. Dice %s %s. ¿Está bien?", diasSemana[local.Weekday()], local.Format(formato)),
 		map[string]any{"hora": ahora.UTC().Format(formatoFecha)}}
+}
+
+// ToleranciaHoraPosterior es cuánto puede adelantarse lo anotado respecto de «ahora» sin avisar (ajustes chicos de la hora).
+const ToleranciaHoraPosterior = time.Minute
+
+// AvisoHoraPosterior avisa que en el turno abierto hay algo anotado con una hora posterior a la de ahora: la hora de
+// la PC retrocedió (andaba adelantada y se corrigió). El cierre cuenta todo lo del turno igual; el aviso no frena.
+// ultimo es lo más nuevo anotado en el turno; cero = nada.
+func AvisoHoraPosterior(ahora, ultimo time.Time) *Aviso {
+	if ultimo.IsZero() || ultimo.Sub(ahora) <= ToleranciaHoraPosterior {
+		return nil
+	}
+	return &Aviso{CodigoHoraPosteriorEnTurno, NivelAdvertencia,
+		"La hora de la PC se atrasó: hay ventas de este turno anotadas más tarde que ahora.",
+		map[string]any{"hora": ahora.UTC().Format(formatoFecha), "ultimo": ultimo.UTC().Format(formatoFecha)}}
+}
+
+// HorasBloqueosPIN: cuánto tiempo se sigue avisando un bloqueo de PIN.
+const HorasBloqueosPIN = 24
+
+// AvisoBloqueosPIN avisa que hubo bloqueos de PIN por intentos fallidos (RN-21; auditoría 2026-12-26, B-022): cada
+// rechazo ya queda en la auditoría, pero nadie la mira sin un aviso. nombres son los usuarios bloqueados, del más
+// reciente al más viejo y sin repetir.
+func AvisoBloqueosPIN(cantidad int, nombres []string) *Aviso {
+	if cantidad <= 0 {
+		return nil
+	}
+	texto := fmt.Sprintf("Hubo %d bloqueos de PIN en las últimas %d horas", cantidad, HorasBloqueosPIN)
+	if cantidad == 1 {
+		texto = fmt.Sprintf("Hubo 1 bloqueo de PIN en las últimas %d horas", HorasBloqueosPIN)
+	}
+	switch n := len(nombres); {
+	case n == 1:
+		texto += ": " + nombres[0]
+	case n > 1:
+		texto += ": " + strings.Join(nombres[:n-1], ", ") + " y " + nombres[n-1]
+	}
+	return &Aviso{CodigoPINBloqueado, NivelAdvertencia, texto + ".",
+		map[string]any{"cantidad": cantidad, "usuarios": nombres}}
 }
 
 // AvisoImpresora avisa que la PC no puede usar la impresora.

@@ -371,10 +371,14 @@ type Repositorio interface {
 	// ListarVentasEntre lista ventas confirmadas, parcialmente devueltas o
 	// anuladas según el filtro, con sus medios y el conteo fiscal (T-DIS-04).
 	ListarVentasEntre(ctx context.Context, q db.Ejecutor, f FiltroVentas) ([]VentaResumen, error)
-	// DatosInforme lee ventas, devoluciones de venta y rubros de [desde, hasta) (RF-64).
-	DatosInforme(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosInforme, error)
-	// DatosRentabilidad y ProductosMapa leen lo que necesitan la rentabilidad neta y el mapa (RF-22, RN-26).
-	DatosRentabilidad(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosRentabilidad, error)
+	// VentasInforme lee las ventas de [desde, hasta) con ítems y pagos, y DatosInformeSinVentas las devoluciones de
+	// venta y los rubros (RF-64). Las ventas se piden por tramos de días (B-016).
+	VentasInforme(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.VentaInforme, error)
+	DatosInformeSinVentas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosInforme, error)
+	// VentasRentabilidad, DatosRentabilidadSinVentas y ProductosMapa leen lo que necesitan la rentabilidad neta y el
+	// mapa (RF-22, RN-26). Las ventas se piden por tramos de días (B-016).
+	VentasRentabilidad(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.VentaRentabilidad, error)
+	DatosRentabilidadSinVentas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosRentabilidad, error)
 	ProductosMapa(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoMapa, error)
 	// ProductosPorTicket, VentasDeOferta y DatosRentabilidadVentas alimentan combos sugeridos y el resultado de una oferta (T-PC5-12).
 	ProductosPorTicket(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.TicketProductos, error)
@@ -422,8 +426,8 @@ type Servicio struct {
 	outbox          PublicadorOutbox
 	reloj           reloj.Reloj
 	aud             *auditoria.Servicio
-	agruparEscaneos bool
-	fiadoEnabled    bool
+	agruparEscaneos func() bool // se leen en cada uso: rigen al instante (propuesta 0149)
+	fiadoEnabled    func() bool
 	quitados        quitados // «Deshacer» del último renglón quitado
 	// T-PC4-01: formato de la etiqueta de la balanza (nil = no se interpreta).
 	muBalanza      sync.RWMutex
@@ -471,6 +475,12 @@ type Servicio struct {
 	marcas              map[int64]marcaQR
 }
 
+// ConFlagsVigentes hace que agrupar escaneos y el fiado se lean en cada uso.
+func (s *Servicio) ConFlagsVigentes(agruparEscaneos, fiado func() bool) *Servicio {
+	s.agruparEscaneos, s.fiadoEnabled = agruparEscaneos, fiado
+	return s
+}
+
 // Nuevo arma el servicio pos con sus puertos e interruptor de agrupación (10.5).
 // Mantiene compatibilidad con pruebas previas usando fiadoEnabled = true y
 // detectando si turno implementa Clientes.
@@ -509,8 +519,8 @@ func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Cat
 		outbox:           outbox,
 		reloj:            r,
 		aud:              aud,
-		agruparEscaneos:  agruparEscaneos,
-		fiadoEnabled:     fiadoEnabled,
+		agruparEscaneos:  func() bool { return agruparEscaneos },
+		fiadoEnabled:     func() bool { return fiadoEnabled },
 		impresionModo:    impresionModo,
 		impresionDefault: impresionDefault,
 	}

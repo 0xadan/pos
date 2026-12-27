@@ -3,6 +3,8 @@
   // todos, los permisos del cajero elegido (lo que puede sin el PIN del Dueño, ADR 0087) y lo que vale para todos. Los
   // modales de alta, PIN y baja los abre y los pinta Configuración (fuera del fondo inerte). Los dados de baja se ven
   // en gris con «Reactivar».
+  import { onMount } from 'svelte'
+  import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import { horaBloqueo } from '../../lib/operador'
   import type { UsuarioLista } from '../../lib/operadorApi'
   import { crearClienteConfiguracionPaneles, type PermisosCajero } from '../../lib/configuracionPanelesApi'
@@ -12,6 +14,8 @@
   import Estado from '../base/Estado.svelte'
   import Icono from '../base/Icono.svelte'
   import Panel from '../base/Panel.svelte'
+  import Ventana from '../base/Ventana.svelte'
+  import { detalleDeSalida } from './guardado.svelte'
   import { mensajeDe, type PedirPin } from './comun'
   import AjusteLlave from './AjusteLlave.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
@@ -80,18 +84,39 @@
   let permisos = $state<PermisosCajero | null>(null)
   let errorPermisos = $state('')
   let guardado = $state(false)
+  // Lo que está guardado del cajero elegido, para saber si hay tildes sin guardar.
+  let permisosGuardados = $state<PermisosCajero | null>(null)
+  const cambiados = $derived(
+    permisos !== null &&
+      permisosGuardados !== null &&
+      (permisos.descuentos !== permisosGuardados.descuentos || permisos.abrirCajon !== permisosGuardados.abrirCajon || permisos.devoluciones !== permisosGuardados.devoluciones),
+  )
+  onMount(() =>
+    anotarSinGuardar(
+      () => cambiados,
+      () => detalleDeSalida('Usuarios y PIN', guardarPermisos),
+    ),
+  )
+  // Con tildes sin guardar, elegir otro cajero pregunta antes de perderlas.
+  let otroCajero = $state<number | null>(null)
+  function elegirCajero(id: number): void {
+    if (id === elegido?.id) return
+    if (cambiados) otroCajero = id
+    else elegidoId = id
+  }
   let pedidoDe: number | null = null
   $effect(() => {
     const id = elegido?.id ?? null
     if (id === pedidoDe) return
     pedidoDe = id
     permisos = null
+    permisosGuardados = null
     errorPermisos = ''
     guardado = false
     if (id === null) return
     paneles.permisosCajero(id).then(
       (p) => {
-        if (pedidoDe === id) permisos = p
+        if (pedidoDe === id) permisos = permisosGuardados = p
       },
       (e: unknown) => {
         if (pedidoDe === id) errorPermisos = mensajeDe(e)
@@ -99,17 +124,19 @@
     )
   })
 
-  async function guardarPermisos(): Promise<void> {
-    if (!elegido || permisos === null) return
+  async function guardarPermisos(): Promise<boolean> {
+    if (!elegido || permisos === null) return false
     const id = elegido.id
     const p = { ...permisos }
     errorPermisos = ''
     guardado = false
     try {
       guardado = await pedirPin((pin) => paneles.fijarPermisosCajero(id, p, pin))
+      if (guardado) permisosGuardados = p
     } catch (e) {
       errorPermisos = mensajeDe(e)
     }
+    return guardado
   }
 
   function cambiar(clave: keyof PermisosCajero, v: boolean): void {
@@ -167,11 +194,11 @@
               <tr
                 class="border-b border-linea-renglon last:border-b-0 {esElegido ? 'bg-azul-claro' : ''} {u.rol !== 'DUENO' && activo(u) ? 'cursor-pointer' : ''}"
                 data-testid="usuario-fila"
-                onclick={() => u.rol !== 'DUENO' && activo(u) && (elegidoId = u.id)}
+                onclick={() => u.rol !== 'DUENO' && activo(u) && elegirCajero(u.id)}
               >
                 <td class="h-11 px-3 {esElegido ? 'font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''}">
                   {#if u.rol !== 'DUENO' && activo(u)}
-                    <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-bold" aria-pressed={esElegido} title="Ver sus permisos" onclick={() => (elegidoId = u.id)}>{u.nombre}</button>
+                    <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-bold" aria-pressed={esElegido} title="Ver sus permisos" onclick={() => elegirCajero(u.id)}>{u.nombre}</button>
                   {:else}{u.nombre}{/if}
                 </td>
                 <td class="px-3">{u.rol === 'DUENO' ? 'Dueño' : 'Cajero'}</td>
@@ -251,3 +278,19 @@
     </Panel>
   </div>
 </SeccionConfig>
+
+{#if otroCajero !== null && elegido}
+  <Ventana titulo="Hay cambios sin guardar" onCerrar={() => (otroCajero = null)}>
+    <p class="m-0">Si seguís, se pierde lo que cambiaste en los permisos de {elegido.nombre}.</p>
+    {#snippet pie()}
+      <Boton data-foco-inicial onclick={() => (otroCajero = null)}>Seguir editando</Boton>
+      <Boton
+        variante="peligro"
+        onclick={() => {
+          elegidoId = otroCajero
+          otroCajero = null
+        }}>Salir sin guardar</Boton
+      >
+    {/snippet}
+  </Ventana>
+{/if}

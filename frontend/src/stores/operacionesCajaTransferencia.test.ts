@@ -1,11 +1,12 @@
 // RF-08, RF-80 (propuesta 0128): «Atender a otro mientras llega» y «Retomar y cobrar», con los stores reales y la API falsa.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const pedir = vi.hoisted(() => vi.fn<(metodo: string, ruta: string, cuerpo?: unknown) => Promise<unknown>>())
 vi.mock('./sesion.svelte', () => ({ api: { pedir }, enganches: {} }))
 vi.mock('../lib/audio', () => ({ crearAudioWeb: () => ({ error: () => {}, ok: () => {} }) }))
 
 import { ErrorApi } from '../lib/api'
+import { AVISO_SEGUNDO_ESC, PLAZO_SEGUNDO_ESC_MS } from '../lib/cobroCajaPuro'
 import { crearCobroCaja, type CobroCaja } from './cobroCaja.svelte'
 import { cobroQR } from './cobroQR.svelte'
 import { cobrosRecibidos } from './cobrosRecibidos.svelte'
@@ -63,7 +64,7 @@ beforeEach(async () => {
   })
   cobro = crearCobroCaja({
     audio: { ok: () => {}, error: () => {} }, modalAbierto: () => modales.abierto, operandoEspera: () => ops.operandoEspera,
-    esperarLecturas: async () => {}, fijarAviso: (t) => (modales.avisoCaja = t), fijarVentaAviso: () => {}, limpiarEntradaCodigo: () => {}, vaciarYEnfocarCodigo: () => {},
+    esperarLecturas: async () => {}, fijarAviso: (t) => (modales.avisoCaja = t), fijarVentaAviso: () => {}, limpiarEntradaCodigo: () => {}, vaciarYEnfocarCodigo: () => {}, abrirVentas: () => {},
   })
   modales = crearModalesCaja({
     audio: { error: () => {} }, enfocarCampo: () => {}, abrirCajon: async () => {},
@@ -179,5 +180,47 @@ describe('Retomar y cobrar', () => {
     expect(modales.avisoCaja).toBe('Ese ticket ya no está en espera.')
     expect(cobrosRecibidos.estado.avisosTicket).toEqual([5])
     expect(cobro.abierto).toBe(false)
+  })
+})
+
+// RF-08, RN-03 (auditoría 2026-12-26, U-063 y N-13; decisión D10 a): Esc en la espera de una transferencia.
+describe('Esc en la espera de una transferencia (U-063)', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    await ticket.cargar()
+    respuestas[BUSCAR] = () => ({ cobro: cobroJSON('EsperandoPago') })
+    await cobro.pedirTransferencia({ cuentaCobroId: 3, montoCentavos: TOTAL, imprimir: null })
+    pedir.mockClear()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('el primero avisa sin cancelar; el segundo cancela', async () => {
+    cobro.escEnLaEspera()
+    expect(cobro.errorQR).toBe(AVISO_SEGUNDO_ESC)
+    expect(veces(CANCELAR)).toBe(0)
+    expect(cobro.espera).not.toBeNull()
+
+    vi.advanceTimersByTime(800)
+    cobro.escEnLaEspera()
+    await vi.waitFor(() => expect(veces(CANCELAR)).toBe(1))
+  })
+
+  it('pasado el plazo el aviso se va solo, y el Esc siguiente vuelve a avisar', () => {
+    cobro.escEnLaEspera()
+    vi.advanceTimersByTime(PLAZO_SEGUNDO_ESC_MS + 1)
+    expect(cobro.errorQR).toBeNull()
+    cobro.escEnLaEspera()
+    expect(cobro.errorQR).toBe(AVISO_SEGUNDO_ESC)
+    expect(veces(CANCELAR)).toBe(0)
+  })
+
+  it('otra acción en el medio desarma el segundo Esc: no cancela sin el aviso a la vista', async () => {
+    respuestas['POST /api/caja/ticket/cobro-qr/verificar'] = () => ({ cobro: cobroJSON('EsperandoPago') })
+    cobro.escEnLaEspera()
+    await cobro.accionQR('verificar')
+    expect(cobro.errorQR).toBeNull()
+    cobro.escEnLaEspera()
+    expect(cobro.errorQR).toBe(AVISO_SEGUNDO_ESC)
+    expect(veces(CANCELAR)).toBe(0)
   })
 })

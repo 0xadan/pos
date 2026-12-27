@@ -92,9 +92,15 @@ export async function listarTransferenciasAElegir(api: Api): Promise<Transferenc
   }))
 }
 
-/** `cobroId` null = «Ninguna de estas»: el pago se factura aparte. */
-export async function elegirTransferencia(api: Api, pagoId: number, cobroId: number | null): Promise<void> {
-  await api.pedir('POST', `/api/transferencias-a-elegir/${pagoId}`, cobroId === null ? { ninguna: true } : { cobro_id: cobroId })
+/** Operando un Cajero la pantalla no ofrece elegir y lo dice (B-024, F-018; el backend corta con 403). */
+export const AVISO_ELIGE_DUENO = 'Elegir cuál es lo hace el Dueño.'
+
+/**
+ * `cobroId` null = «Ninguna de estas»: el pago se factura aparte. Solo el Dueño, con su PIN en el mismo pedido
+ * (RN-21; ADR 0084, enmienda); vacío con el Dueño verificado.
+ */
+export async function elegirTransferencia(api: Api, pagoId: number, cobroId: number | null, pin: string): Promise<void> {
+  await api.pedir('POST', `/api/transferencias-a-elegir/${pagoId}`, { ...(cobroId === null ? { ninguna: true } : { cobro_id: cobroId }), pin })
 }
 
 export function tituloTransferencia(t: TransferenciaAElegir): string {

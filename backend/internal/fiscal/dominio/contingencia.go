@@ -48,7 +48,9 @@ var (
 	ErrNumeroNoEsta = &Error{"NUMERO_NO_ESTA", "ARCA no tiene ese número."}
 	ErrOtraFactura  = &Error{"OTRA_FACTURA", "Ese número en ARCA es de otra factura."}
 
-	ErrNoRechazado       = &Error{"NO_RECHAZADO", "Ese comprobante ya no está rechazado."}
+	ErrNoRechazado = &Error{"NO_RECHAZADO", "Ese comprobante ya no está rechazado."}
+	// ErrSoloDueno: corregir y reenviar una factura rechazada no lo hace un Cajero, ni con el PIN (ADR 0045, enmienda de 2026-12-26).
+	ErrSoloDueno         = &Error{CodigoSinPermiso, "Esto lo puede hacer solo el Dueño."}
 	ErrNCNoSeDescarta    = &Error{"NC_NO_SE_DESCARTA", "Una nota de crédito rechazada no se descarta: hay que reenviarla."}
 	ErrNCSinCorreccion   = &Error{"NC_SIN_CORRECCION", "A una nota de crédito no se le cambia el receptor."}
 	ErrReceptorRequerido = &Error{"RECEPTOR_REQUERIDO", "Ese monto exige los datos del cliente. Cargalos para reenviar."}

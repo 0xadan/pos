@@ -78,6 +78,8 @@ export interface EventoPendiente extends CobroSinFactura {
   codigo: string | null
   ventaId: number | null
   pagoId: number | null
+  /** El cobro sin venta cuya factura se pidió (a mano o en el Cierre Z). */
+  cobroRecibidoId: number | null
   intentos: number
   creado: string
   alerta: boolean
@@ -189,6 +191,7 @@ interface ListadoJSON {
     codigo?: string | null
     venta_id?: number | null
     pago_id?: number | null
+    cobro_recibido_id?: number | null
     intentos: number
     creado: string
     alerta: boolean
@@ -265,6 +268,7 @@ export function crearClientePendientes(api: Api): ClientePendientes {
           codigo: e.codigo ?? null,
           ventaId: e.venta_id ?? null,
           pagoId: e.pago_id ?? null,
+          cobroRecibidoId: e.cobro_recibido_id ?? null,
           intentos: e.intentos,
           creado: e.creado,
           alerta: e.alerta,

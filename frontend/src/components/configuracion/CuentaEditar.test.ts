@@ -30,3 +30,12 @@ describe('CuentaEditar sin CUIT que facture (RF-07, M103)', () => {
     expect(h).not.toContain('data-testid="cuenta-cargar-cuit"')
   })
 })
+
+// Auditoría 2026-12-26, U-079: la cuenta recién agregada ya queda elegida; el renglón pedía elegirla.
+describe('CuentaEditar: qué pasa al agregarla', () => {
+  it('dice que queda elegida, no que haya que elegirla', () => {
+    const h = html([CUIT])
+    expect(h).not.toContain('elegila en la lista')
+    expect(h).toContain('Al agregarla queda elegida, lista para conectarla con Mercado Pago.')
+  })
+})

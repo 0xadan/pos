@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"pos/backend/internal/shared/operador"
+	"slices"
 	"time"
 
 	"pos/backend/internal/pagos/dominio"
@@ -224,11 +225,17 @@ var errCobroNoExiste = dominio.NoExiste("Ese cobro no existe.")
 // facturar_desde, no el vínculo con una venta ni el rubro. La emite el worker fiscal.
 // Con cualquiera de las dudas del cierre da PagoAnotadoError (motivos y candidatos) salvo con confirmado; con todo
 // devuelto o ya usado por una venta, no se puede.
+// Antes, fuera de la transacción, le pregunta a Mercado Pago si la plata se devolvió (ADR 0114, enmienda de 2026-12-26):
+// lo que encuentre queda anotado en el cobro y, si no se pudo preguntar, es una duda más (MotivoSinComprobar).
 func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confirmado bool, pin registro.Secreto) error {
 	if s.pubFacturacion == nil {
 		return errors.New("pagos: facturación de cobros sin configurar")
 	}
 	disp, operadorID, duenoID, err := s.verificarPINPara(ctx, AccionCobroFacturadoManual, pin, "Ingresá el PIN del Dueño para facturar este cobro.")
+	if err != nil {
+		return err
+	}
+	sinComprobar, noFigura, err := s.comprobarAntesDeFacturarAMano(ctx, cobroID)
 	if err != nil {
 		return err
 	}
@@ -246,11 +253,11 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
 			return dominio.ErrCobroEstado
 		}
-		fiados, err := s.repo.FiadosFacturadosSinPagar(ctx, tx)
+		datos, err := s.leerDatosDudas(ctx, tx)
 		if err != nil {
 			return err
 		}
-		dudas, err := s.dudasDe(ctx, tx, c, fiados)
+		dudas, err := s.dudasDe(ctx, tx, c, datos)
 		if err != nil {
 			return err
 		}
@@ -259,6 +266,13 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		}
 		if c.MontoDevuelto >= c.Monto {
 			return dominio.ErrCobroDevuelto
+		}
+		if sinComprobar {
+			dudas = append(dudas, duda{motivo: dominio.MotivoSinComprobar})
+		}
+		// Un cobro que ya estaba «A revisar» no guarda que Mercado Pago dejó de mostrarlo: se avisa igual.
+		if noFigura && !slices.ContainsFunc(dudas, func(d duda) bool { return d.motivo == dominio.MotivoNoFigura }) {
+			dudas = append(dudas, duda{motivo: dominio.MotivoNoFigura})
 		}
 		aviso := avisoDe(c, dudas)
 		if len(dudas) > 0 && !confirmado {
@@ -297,6 +311,28 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 		})
 		return err
 	})
+}
+
+// comprobarAntesDeFacturarAMano le pregunta a Mercado Pago por la devolución de un cobro que se puede facturar a mano
+// (los demás dan su error de siempre sin salir a la red). sinComprobar = no se pudo preguntar ahora; noFigura = Mercado
+// Pago ya no lo muestra como acreditado.
+func (s *Servicio) comprobarAntesDeFacturarAMano(ctx context.Context, cobroID int64) (sinComprobar, noFigura bool, err error) {
+	if s.pagosMP == nil {
+		return false, false, nil
+	}
+	var c dominio.CobroRecibido
+	var hay bool
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		c, hay, err = s.repo.ObtenerCobroRecibido(ctx, q, cobroID)
+		return err
+	}); err != nil {
+		return false, false, err
+	}
+	if !hay || c.PagoID != nil || (c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar) {
+		return false, false, nil
+	}
+	espera, noFigura, err := s.comprobarDevolucion(ctx, cobroID, true)
+	return espera > 0, noFigura, err
 }
 
 // MarcarNoEsVenta saca el cobro de la facturación (7.4). Sin PIN, audita.

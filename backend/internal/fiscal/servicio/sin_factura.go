@@ -32,5 +32,7 @@ type Descartado struct {
 type RepoSinFactura interface {
 	// SinFactura resume los pagos sin factura de la venta (o el pago pedido); manual suma el efectivo y el fiado.
 	SinFactura(ctx context.Context, q db.Ejecutor, ventaID, pagoID int64, manual bool) (DatosSinFactura, error)
+	// SinFacturaCobro: el medio, la cuenta y el monto de un cobro recibido sin venta; vacío si no existe.
+	SinFacturaCobro(ctx context.Context, q db.Ejecutor, cobroID int64) (DatosSinFactura, error)
 	Descartados(ctx context.Context, q db.Ejecutor, desde time.Time) ([]Descartado, error)
 }

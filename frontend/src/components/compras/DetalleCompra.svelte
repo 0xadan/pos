@@ -20,7 +20,7 @@
   import ModalCambiarPedido from './ModalCambiarPedido.svelte'
   import ModalCerrarPedido from './reposicion/ModalCerrarPedido.svelte'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
-  import { alertaVisible } from '../../lib/costoVista'
+  import { alertaVisible, hayPrecioParaRevisar } from '../../lib/costoVista'
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
   import ComprasTabs from './ComprasTabs.svelte'
@@ -51,7 +51,7 @@
 
   // Solo si es la compra recién guardada; sin esos datos el detalle queda como siempre.
   const guardada = $derived(compraGuardada.actual?.id === id ? compraGuardada.actual : null)
-  const alertas = $derived(guardada?.alertasCosto.filter(alertaVisible) ?? [])
+  const alertas = $derived(guardada?.alertasCosto.filter((r) => alertaVisible(r) && hayPrecioParaRevisar(r)) ?? [])
   let cerrarExito = $state(false)
   let cerrarFoto = $state(false)
   let cerrarSinAlertas = $state(false)

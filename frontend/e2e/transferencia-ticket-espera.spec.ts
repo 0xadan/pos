@@ -208,8 +208,9 @@ test('ticketEnEspera: aviso de la transferencia, retomar y motivo en Cobros reci
     await esperarConectada(page)
     await expect(retomar).toHaveText(/^\s*Retomar y cobrar\s*$/, { timeout: 20_000 })
     await retomar.click()
-    await expect(cobro.getByTestId('cobro-error')).toHaveText('Pedí DNI, CUIT o CUIL del cliente.')
-    await expect(cobro.getByTestId('bloque-receptor')).toBeVisible()
+    // U-097: el aviso va una sola vez, debajo de Número.
+    await expect(cobro.getByTestId('bloque-receptor').getByRole('alert')).toHaveText('Pedí DNI, CUIT o CUIL del cliente.')
+    await expect(cobro.getByTestId('cobro-error')).toHaveCount(0)
     await capturar(page, '7-falta-dni')
     await cobro.getByRole('button', { name: 'Volver al cobro' }).click()
     await expect(cobro.getByTestId('cobro-transferencia')).toBeVisible()

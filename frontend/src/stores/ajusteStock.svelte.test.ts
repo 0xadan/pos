@@ -12,12 +12,11 @@ function armar(ajustar: (id: number, p: PedidoAjusteStock) => Promise<AjusteStoc
   const cliente = { ajustar: vi.fn(ajustar) }
   const f = crearFlujoAjuste({ productoId: 7, pesable: false, stockActualMilesimas: 10000, cliente, releerStock: vi.fn(releer), claveNueva: () => `clave-${++n}` })
   f.entrada = '24'
-  f.motivo = ' Conteo '
   return { f, cliente }
 }
 
 describe('flujo de ajuste de stock', () => {
-  it('manda stock anterior, nuevo en milésimas, motivo recortado y la clave', async () => {
+  it('manda stock anterior, nuevo en milésimas, el motivo fijo y la clave (propuesta 0149)', async () => {
     const { f, cliente } = armar(async () => OK)
     expect(await f.confirmar()).toEqual(OK)
     expect(cliente.ajustar).toHaveBeenCalledWith(7, { claveSolicitud: 'clave-1', stockAnteriorMilesimas: 10000, stockNuevoMilesimas: 24000, motivo: 'Conteo' })
@@ -34,13 +33,11 @@ describe('flujo de ajuste de stock', () => {
     expect(cliente.ajustar).toHaveBeenCalledTimes(1)
   })
 
-  it('valida antes de enviar: sin stock ni motivo, errores bajo su campo y ningún pedido', async () => {
+  it('valida antes de enviar: sin stock, error bajo su campo y ningún pedido', async () => {
     const { f, cliente } = armar(async () => OK)
     f.entrada = ''
-    f.motivo = ''
     expect(await f.confirmar()).toBeNull()
     expect(f.errorStock).toBe('Escribí el stock nuevo.')
-    expect(f.errorMotivo).toBe('Escribí el motivo del ajuste.')
     f.entrada = '10'
     expect(await f.confirmar()).toBeNull()
     expect(f.errorStock).toBe('El stock nuevo es igual al actual.')
@@ -71,7 +68,7 @@ describe('flujo de ajuste de stock', () => {
     expect(cliente.ajustar).toHaveBeenLastCalledWith(7, expect.objectContaining({ claveSolicitud: 'clave-2' }))
   })
 
-  it('editar stock o motivo después de un error renueva la clave; sin editar se repite la misma', async () => {
+  it('editar el stock después de un error renueva la clave; sin editar se repite la misma', async () => {
     const { f, cliente } = armar(async () => {
       throw new ErrorApi('sin_conexion', 'x', 0)
     })
@@ -81,9 +78,6 @@ describe('flujo de ajuste de stock', () => {
     f.entrada = '25'
     await f.confirmar()
     expect(cliente.ajustar).toHaveBeenLastCalledWith(7, expect.objectContaining({ claveSolicitud: 'clave-2', stockNuevoMilesimas: 25000 }))
-    f.motivo = 'Otro'
-    await f.confirmar()
-    expect(cliente.ajustar).toHaveBeenLastCalledWith(7, expect.objectContaining({ claveSolicitud: 'clave-3', motivo: 'Otro' }))
   })
 
   it('stock_cambio y falla la relectura: el aviso dice que no se pudo actualizar el stock', async () => {

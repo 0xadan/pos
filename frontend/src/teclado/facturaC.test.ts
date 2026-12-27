@@ -56,10 +56,28 @@ describe('tecla C: alternar_factura (RN-15)', () => {
     expect(accionCaja(tecla('c', { repeat: true }), ESCANEO)).not.toBe('alternar_factura')
   })
 
-  it('con el cobro abierto no alterna (la marca se cambia antes de cobrar)', () => {
-    expect(accionCaja(tecla('c'), { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'selector' })).not.toBe(
-      'alternar_factura',
-    )
+  // Auditoría 2026-12-26, F-003 (decisión D9): dentro del cobro la casilla «Hacer factura por esta venta» muestra la
+  // tecla; si se ve, la tecla la marca. Antes no hacía nada y el cajero cobraba creyendo que la había marcado.
+  it('en el cobro, con «Hacer factura por esta venta» a la vista, la tecla la marca', () => {
+    const cobro = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' as const }
+    expect(accionCaja(tecla('c'), { ...cobro, cobroPuedeFacturar: true })).toBe('alternar_factura')
+    expect(accionCaja(tecla('C'), { ...cobro, cobroPuedeFacturar: true })).toBe('alternar_factura')
+  })
+
+  it('en el cobro sin esa casilla (medio digital, selector) no alterna', () => {
+    const cobro = { ...ESCANEO, modalAbierto: true, cobroAbierto: true }
+    expect(accionCaja(tecla('c'), { ...cobro, cobroPaso: 'qr' })).not.toBe('alternar_factura')
+    expect(accionCaja(tecla('c'), { ...cobro, cobroPaso: 'efectivo' })).not.toBe('alternar_factura')
+    expect(accionCaja(tecla('c'), { ...cobro, cobroPaso: 'selector', cobroPuedeFacturar: true })).not.toBe('alternar_factura')
+  })
+
+  it('en el cobro no alterna mientras se envía, con la tecla mantenida, en una ráfaga del lector ni escribiendo en un campo', () => {
+    const cobro = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' as const, cobroPuedeFacturar: true }
+    expect(accionCaja(tecla('c'), { ...cobro, enviando: true })).not.toBe('alternar_factura')
+    expect(accionCaja(tecla('c', { repeat: true }), cobro)).not.toBe('alternar_factura')
+    expect(accionCaja(tecla('c'), { ...cobro, enRafaga: true })).not.toBe('alternar_factura')
+    expect(accionCaja(tecla('c'), { ...cobro, enCampoTexto: true })).not.toBe('alternar_factura')
+    expect(accionCaja(tecla('c', { alt: true }), cobro)).not.toBe('alternar_factura')
   })
 })
 

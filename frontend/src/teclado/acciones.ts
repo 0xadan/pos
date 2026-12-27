@@ -10,6 +10,8 @@ export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string> = new Set([
   'ayuda',
   'volver',
   'borrar_item',
+  'sumar_uno', // propuesta 0161-35
+  'restar_uno',
   'linea_anterior',
   'linea_siguiente',
   'panel_pestana_1',

@@ -100,3 +100,18 @@ export function textoInciertoDeOtro(proveedor: string, montoCentavos: number): s
 export function textoYaRegistrado(m: MovimientoCaja): string {
   return `Ya se había registrado: ${formatearPantalla(m.montoCentavos)}, ${fechaHoraAR.format(new Date(m.fechaHora))}. No se registró otra vez.`
 }
+
+const ANOTADO: Partial<Record<MovimientoCaja['tipo'], string>> = { RETIRO: 'Retiro', INGRESO: 'Ingreso', PAGO_PROVEEDOR: 'Pago' }
+
+/**
+ * Lo que la caja dice al cerrar un retiro, un ingreso o un pago a proveedor (U-053): qué quedó anotado y por cuánto.
+ * Sin esto la ventana se cerraba sin decir nada y, si el cajón no abría, no se sabía si había quedado.
+ */
+export function avisoMovimientoAnotado(m: MovimientoCaja): { titulo: string; texto: string; hecho: true } {
+  const a = m.tipo === 'PAGO_PROVEEDOR' && m.proveedorNombre ? ` a ${m.proveedorNombre}` : ''
+  return {
+    titulo: `${ANOTADO[m.tipo] ?? 'Movimiento'} de ${formatearPantalla(m.montoCentavos)}${a} anotado.`,
+    texto: m.yaRegistrado ? 'Ya estaba de antes: no se cargó dos veces.' : '',
+    hecho: true,
+  }
+}

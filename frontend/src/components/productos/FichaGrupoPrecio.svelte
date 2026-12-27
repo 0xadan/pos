@@ -9,15 +9,18 @@
   import { centavosDeCampo, importeVisible } from '../../lib/formProducto'
   import { esConfirmarGrupo, esPrecioDistinto, mensajeGrupo, type ClienteGruposPrecio, type CostoNuevoGrupo, type DesgloseCosto, type GrupoConProductos } from '../../lib/gruposPrecioApi'
   import { pbDeElegidos, rotuloImpuesto } from '../../lib/impuestosCompra'
-  import { gananciaCentavos, margenImplicitoPb } from '../../lib/precioProducto'
+  import { gananciaCentavos, margenImplicitoPb, gananciaVisible } from '../../lib/precioProducto'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
   import { formatearStockUnidades } from '../../lib/stock'
   import { hrefGestion } from '../../lib/gestion'
+  import { precargarOferta } from '../../stores/ofertaPrecargada'
+  import { irA } from '../../stores/ruta.svelte'
   import { pedirEtiquetasDeProductos } from '../../stores/eleccionEtiquetas.svelte'
   import { impuestosCompra } from '../../stores/impuestosCompra.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import Aviso from '../base/Aviso.svelte'
+  import Guardado from './Guardado.svelte'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
   import Campo from '../base/Campo.svelte'
@@ -53,6 +56,7 @@
   // svelte-ignore state_referenced_locally
   let ok = $state<string | null>(recienCreado ? 'Grupo creado.' : null)
   let trabajando = $state(false)
+  let recienGuardado = $state(false)
   let buscar = $state('')
   let resultados = $state<Producto[]>([])
   let buscando = $state(false)
@@ -222,6 +226,7 @@
     ev?.preventDefault()
     if (trabajando || grupo === null) return
     error = ok = null
+    recienGuardado = false
     const n = nombre.trim()
     if (n === '') {
       error = 'Escribí el nombre del grupo (hasta 60 letras).'
@@ -269,7 +274,7 @@
     pendiente = null
     try {
       await gruposApi.modificar(grupoId, { nombre: n, precioVentaCentavos: p, costoCentavos: k, confirmarGrupo: confirmar, mandarEtiquetas, ...(desglose === undefined ? {} : { desglose }) })
-      ok = 'Cambios guardados.'
+      recienGuardado = true
       await cargar()
       alGuardado?.()
     } catch (e) {
@@ -290,6 +295,7 @@
     if (trabajando) return
     trabajando = true
     error = ok = null
+    recienGuardado = false
     try {
       await gruposApi.sacar(grupoId, productoId)
       await refrescarIntegrantes()
@@ -319,6 +325,11 @@
     } finally {
       trabajando = false
     }
+  }
+
+  function armarOferta(): void {
+    precargarOferta({ productoId: productos[0].id, todoElGrupo: true })
+    irA(hrefGestion('ofertas', 'nueva'))
   }
 
   async function borrar(): Promise<void> {
@@ -361,11 +372,13 @@
       <h2 id="titulo-grupo" class="m-0 min-w-0 truncate text-panel font-extrabold">{grupo.nombre}</h2>
       <span class="flex-1"></span>
       {#if productos.length > 0}
+        <Boton tamano="chico" disabled={trabajando || sucio} data-testid="grupo-armar-oferta" onclick={armarOferta}>Armar oferta</Boton>
         <Boton tamano="chico" icono="impresora" onclick={() => pedirEtiquetasDeProductos(productos.map((p) => p.id))}>{productos.length === 1 ? 'Imprimir la etiqueta' : `Imprimir las ${productos.length} etiquetas`}</Boton>
       {/if}
       {#if sucio}
         <span class="inline-flex items-center gap-1.25 text-detalle font-bold whitespace-nowrap text-atencion"><span class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>
       {/if}
+      <Guardado visible={recienGuardado && !sucio} testid="grupo-guardado" />
       <Boton variante="principal" tamano="chico" icono="listo" type="submit" form="form-grupo" disabled={trabajando}>{trabajando ? 'Guardando…' : 'Guardar'}</Boton>
     </header>
 
@@ -388,7 +401,7 @@
             <ListaElegir rotulo="Impuestos" bind:value={impuestoId} opciones={opcionesImpuesto} class="min-w-36 flex-[1.3]" />
           </div>
           <div class="text-control" data-testid="aviso-grupo">
-            <b>Costo {costoFinal === null ? '—' : formatearPantalla(costoFinal)} · Ganás {ganancia === null ? '—' : `${formatearPantalla(ganancia)}${textoMargen}`}</b>
+            <b>Costo {costoFinal === null ? '—' : formatearPantalla(costoFinal)} · {ganancia === null ? 'Ganás —' : `${gananciaVisible(ganancia).verbo} ${gananciaVisible(ganancia).importe}${textoMargen}`}</b>
             <span class="text-tinta-suave">· vale para {cantidad === 1 ? 'el producto' : `los ${cantidad} productos`}.</span>
           </div>
         {/if}

@@ -7,7 +7,7 @@
   import type { EleccionGrupoAlta } from '../../lib/grupoPrecio'
   import type { ClienteGruposPrecio, ProductoDeGrupo } from '../../lib/gruposPrecioApi'
   import { formatearPantalla } from '../../lib/dinero'
-  import { centavosDeCampo, contenidoDeCampo, type CamposProducto } from '../../lib/formProducto'
+  import { centavosDeCampo, contenidoDeCampo, type CamposProducto, type CampoObligatorio } from '../../lib/formProducto'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
   import type { VistaFilaStock } from '../../lib/stockFicha'
@@ -41,6 +41,8 @@
     esDueno: boolean
     guardando: boolean
     errorContenido: string | null
+    /** El campo obligatorio que faltó al guardar: el texto va debajo (U-094). */
+    falta?: { campo: CampoObligatorio; texto: string } | null
     hayEstadoEAN: boolean
     estadoEAN: Snippet
     consultarEAN: () => void
@@ -89,6 +91,7 @@
     esDueno,
     guardando,
     errorContenido,
+    falta = null,
     hayEstadoEAN,
     estadoEAN,
     consultarEAN,
@@ -125,6 +128,10 @@
     costoCentavos: alta ? centavosDeCampo(campos.costo) : (producto?.costoCentavos ?? null),
   })
   const stock = $derived(producto?.stockMilesimas == null ? null : partirStock(producto.stockMilesimas, producto.tipo === 'PESABLE'))
+  /** El producto lleva stock: en el alta lo dice su categoría. */
+  const conStock = $derived(alta ? altaConStock : vistaStock.visible && vistaStock.stock !== null)
+  /** Controla stock y no queda nada: la fecha de vencimiento no se puede poner (propuesta 0149). */
+  const sinStock = $derived(conStock && (alta ? !/[1-9]/.test(stockInicial) : (producto?.stockMilesimas ?? 0) <= 0))
   /** «Movimientos» (RF-19, propuesta 0133): solo el Dueño y si el producto controla stock. */
   const verMovimientos = $derived(esDueno && vistaStock.visible && vistaStock.stock !== null)
   const precioEtiqueta = $derived(centavosDeCampo(pesable ? campos.precioKg : campos.precio))
@@ -167,15 +174,29 @@
       {/if}
 {/snippet}
 
+{#snippet codigosDeBarras()}
+      <BloqueFicha titulo="Códigos de barras">
+        <CodigosProducto
+          bind:this={codigos}
+          bind:principal={codigo}
+          bind:campoPrincipal={campoCodigo}
+          productoId={id}
+          {productosApi}
+          {soloLectura}
+          alEnter={alta ? consultarEAN : undefined}
+        />
+      </BloqueFicha>
+{/snippet}
+
 <!-- Cajero (P-Vista-del-cajero): los campos se ven como los de siempre, sin el gris de apagado. -->
 <div class="@container min-h-0 flex-1 overflow-y-auto text-texto {soloLectura && !alta ? '[&_input:disabled]:text-tinta [&_select:disabled]:bg-superficie! [&_select:disabled]:text-tinta [&_span:has(>input:disabled)]:bg-superficie [&_input:disabled]:bg-superficie!' : ''}">
-  <div class="grid min-h-full grid-cols-1 items-stretch gap-3.5 px-3.5 py-3 @[34rem]:grid-cols-2 @[46rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,.9fr)]">
-    <!-- Datos, códigos, stock y vencimiento -->
+  <div class="grid min-h-full grid-cols-1 items-stretch gap-3.5 px-3.5 py-3 {soloLectura && !alta ? '[@media(max-height:800px)]:py-2' : ''} @[34rem]:grid-cols-2 @[46rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,.9fr)]">
+    <!-- Datos, stock y vencimiento, códigos -->
     <div class="flex min-w-0 flex-col gap-3.5" data-testid={alta ? 'alta-producto' : undefined}>
       <fieldset disabled={soloLectura && !alta} class="contents">
         <BloqueFicha titulo="Datos">
           {#if alta && hayEstadoEAN}<div class="flex flex-col gap-2">{@render estadoEAN()}</div>{/if}
-          <Campo rotulo="Nombre" id="prod-nombre" bind:elemento={campoNombre} bind:value={campos.nombre} maxlength={100} disabled={soloLectura && !alta} />
+          <Campo rotulo="Nombre" id="prod-nombre" bind:elemento={campoNombre} bind:value={campos.nombre} maxlength={100} error={falta?.campo === 'nombre' ? falta.texto : null} disabled={soloLectura && !alta} />
           <div class="grid grid-cols-2 gap-2.5">
             <Campo rotulo="Marca" id="prod-marca" bind:value={campos.marca} maxlength={60} disabled={soloLectura && !alta} />
             {#if normal}
@@ -206,7 +227,7 @@
             {/if}
           </div>
           <div class="grid grid-cols-2 gap-2.5">
-            <ListaElegir rotulo="Categoría" id="prod-categoria" value={campos.categoriaId ?? 0} onchange={(v) => (campos.categoriaId = v === 0 ? null : v)} disabled={soloLectura && !alta}>
+            <ListaElegir rotulo="Categoría" id="prod-categoria" error={falta?.campo === 'categoria' ? falta.texto : null} value={campos.categoriaId ?? 0} onchange={(v) => (campos.categoriaId = v === 0 ? null : v)} disabled={soloLectura && !alta}>
               <option value={0}>Elegí una</option>
               {#each categorias as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}
             </ListaElegir>
@@ -229,61 +250,45 @@
         </BloqueFicha>
       </fieldset>
 
-      <BloqueFicha titulo="Códigos de barras">
-        <CodigosProducto
-          bind:this={codigos}
-          bind:principal={codigo}
-          bind:campoPrincipal={campoCodigo}
-          productoId={id}
-          {productosApi}
-          {soloLectura}
-          alEnter={alta ? consultarEAN : undefined}
-        />
-      </BloqueFicha>
-
-      <BloqueFicha titulo="Stock y vencimiento">
-        {#snippet acciones()}
-          {#if !alta && (vistaStock.casilla || (soloLectura && vistaStock.visible))}
-            <Boton tamano="renglon" class="text-detalle" data-testid="stock-cambiar" disabled={soloLectura} onclick={onControlStock}>{producto?.controlaStockEfectivo ? 'Se controla el stock' : 'No se controla el stock'} · Cambiar</Boton>
-          {/if}
-        {/snippet}
-        {#if alta}
-          <div class="grid gap-2.5 {altaConStock ? 'grid-cols-[minmax(0,.9fr)_minmax(0,.9fr)_minmax(0,1.4fr)]' : 'grid-cols-1'}">
-            {#if altaConStock}
+      <!-- En la ficha el stock va antes que los códigos (propuesta 0161, punto 17); en el alta se escanea primero. -->
+      {#if alta}{@render codigosDeBarras()}{/if}
+      <BloqueFicha titulo={conStock || vistaStock.visible ? 'Stock y vencimiento' : 'Vencimiento'}>
+        <!-- Los tres datos en un renglón y, abajo, lo que se puede hacer con el stock (propuesta 0149). -->
+        <div class="flex flex-col gap-2.5" data-testid={vistaStock.visible ? 'fila-stock' : undefined}>
+          <!-- El stock nunca se corta («18,200 kg» se lee entero también en la pantalla de 1366): su columna mide como
+               mínimo lo que ocupa el número; lo que falte lo ceden «Avisar en» y el vencimiento. En el alta es un campo. -->
+          <div class="grid items-end gap-1.5 {!conStock ? 'grid-cols-1' : alta ? 'grid-cols-[minmax(0,.75fr)_minmax(0,.62fr)_minmax(0,1.28fr)]' : 'grid-cols-[minmax(max-content,.75fr)_minmax(0,.62fr)_minmax(0,1.28fr)]'}">
+            {#if alta && altaConStock}
               <Campo rotulo="Stock inicial" id="prod-stock-inicial" unidad={unidadStock} bind:value={stockInicial} inputmode="decimal" />
-              <Campo rotulo="Avisar cuando queden" id="prod-stock-minimo" unidad={unidadStock} bind:value={stockMinimo} inputmode="numeric" maxlength={6} data-testid="stock-minimo" />
-            {/if}
-            <Vencimiento bind:this={vence} productoId={null} venceEl={null} {productosApi} />
-          </div>
-          {#if altaConStock}<p class="m-0 text-detalle text-tinta-suave">La categoría controla el stock. Para guardar el stock inicial hay que estar como Dueño.</p>{/if}
-        {:else}
-          <div class="grid items-end gap-2.5 {!vistaStock.visible ? 'grid-cols-1' : verMovimientos ? 'grid-cols-[minmax(0,1fr)_auto_auto] max-[1439px]:gap-x-1.5 max-[1439px]:[&_.boton-stock]:px-2 [&>:last-child]:col-span-3 max-[1279px]:grid-cols-2 max-[1279px]:[&>:last-child]:col-span-2' : 'grid-cols-[6.875rem_auto_minmax(0,1fr)] max-[1439px]:grid-cols-[minmax(0,1fr)_auto] max-[1439px]:[&>:last-child]:col-span-2'}">
-            {#if vistaStock.visible}
-              <div class="contents" data-testid="fila-stock">
-                <!-- Angosta y con «Movimientos»: el número en su renglón, para que «18,200» se lea entero. -->
-                <div class="flex min-w-0 flex-col gap-0.75 {verMovimientos ? 'max-[1279px]:col-span-2' : ''}">
-                  <span class="text-minimo font-semibold text-tinta-suave">Stock</span>
-                  <span class="flex h-8.5 items-center justify-between gap-1 rounded-control border border-borde-control bg-superficie px-2.5 font-medium">
-                    <span class="truncate" data-testid="stock-valor">{vistaStock.stock !== null && stock !== null ? stock.valor : '—'}</span>
-                    <span class="text-detalle text-tinta-suave">{stock?.unidad ?? ''}</span>
-                  </span>
-                </div>
-                {#if vistaStock.ajustar || soloLectura}<Boton class="boton-stock" data-testid="stock-ajustar" disabled={soloLectura} onclick={onAjustar}>Ajustar</Boton>{:else}<span></span>{/if}
-                {#if verMovimientos && id !== null}<Boton href={hrefGestion('productos', id, 'movimientos')} class="boton-stock" data-testid="stock-movimientos">Movimientos</Boton>{/if}
+            {:else if conStock}
+              <div class="flex min-w-0 flex-col gap-0.75">
+                <span class="text-minimo font-semibold text-tinta-suave">Stock</span>
+                <span class="flex h-8.5 items-center justify-between gap-1 rounded-control border border-borde-control bg-fondo px-2 font-medium">
+                  <span class="truncate" data-testid="stock-valor">{stock?.valor ?? '—'}</span>
+                  <span class="text-detalle text-tinta-suave">{stock?.unidad ?? ''}</span>
+                </span>
               </div>
             {/if}
-            {#if id !== null && producto !== null}
-              <Vencimiento bind:this={vence} guardaConEnter={soloLectura} productoId={id} venceEl={producto.venceEl} {productosApi} alGuardar={alGuardarVence} />
+            {#if conStock}
+              <Campo rotulo="Avisar en" title="Avisar cuando queden" id="prod-stock-minimo" unidad={unidadStock} bind:value={stockMinimo} inputmode="numeric" maxlength={6} placeholder="No avisa" disabled={!alta && !vistaStock.ajustar} data-testid="stock-minimo" />
+            {/if}
+            {#if alta}
+              <Vencimiento bind:this={vence} productoId={null} venceEl={null} {productosApi} {sinStock} />
+            {:else if id !== null && producto !== null}
+              <Vencimiento bind:this={vence} guardaConEnter={soloLectura} productoId={id} venceEl={producto.venceEl} {productosApi} alGuardar={alGuardarVence} {sinStock} />
             {/if}
           </div>
-          {#if vistaStock.ajustar}
-            <div class="grid grid-cols-[10rem_minmax(0,1fr)] items-end gap-2.5">
-              <Campo rotulo="Avisar cuando queden" id="prod-stock-minimo" unidad={unidadStock} bind:value={stockMinimo} inputmode="numeric" maxlength={6} data-testid="stock-minimo" />
-              <p class="m-0 text-detalle text-tinta-suave">{stockMinimo.trim() === '' ? 'Vacío: no avisa.' : `Con ${stockMinimo.trim()} o menos entra en Reposición, aunque no se haya vendido. Vacío: no avisa.`}</p>
+          {#if !alta && vistaStock.visible}
+            <!-- Al Cajero le salen apagados (lámina); en una pantalla baja no se muestran, igual que «Agregar código o pack». -->
+            <div class="flex flex-wrap items-center gap-2 {soloLectura ? '[@media(max-height:800px)]:hidden' : ''}">
+              {#if conStock && (vistaStock.ajustar || soloLectura)}<Boton data-testid="stock-ajustar" disabled={soloLectura} onclick={onAjustar}>Ajustar stock</Boton>{/if}
+              {#if verMovimientos && id !== null}<Boton href={hrefGestion('productos', id, 'movimientos')} data-testid="stock-movimientos">Movimientos</Boton>{/if}
+              {#if vistaStock.casilla || soloLectura}<Boton data-testid="stock-cambiar" disabled={soloLectura} onclick={onControlStock}>{conStock ? 'Control de stock' : 'Controlar el stock'}</Boton>{/if}
             </div>
           {/if}
-        {/if}
+        </div>
       </BloqueFicha>
+      {#if !alta}{@render codigosDeBarras()}{/if}
     </div>
 
     <!-- Precio -->
@@ -302,6 +307,7 @@
             </section>
           {:else}
             <BloquePrecioProducto
+              errorPrecio={falta?.campo === 'precio' ? falta.texto : null}
               bind:this={bloque}
               bind:campos
               nombre={campos.nombre}
@@ -312,12 +318,12 @@
               existente={!alta}
               {fijo}
               {soloLectura}
-              bajoPrecio={alta ? undefined : grupoDePrecio}
             />
           {/if}
         </BloqueFicha>
       </fieldset>
-      {#if alta}{@render grupoDePrecio()}{/if}
+      <!-- El mismo lugar en el alta y en la ficha: después del costo (propuesta 0161, punto 16). -->
+      {@render grupoDePrecio()}
       {#if !alta && id !== null && campos.tipo !== 'PRECIO_LIBRE'}
         <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} nombre={campos.nombre} soloPrecio={!esDueno} />
       {/if}

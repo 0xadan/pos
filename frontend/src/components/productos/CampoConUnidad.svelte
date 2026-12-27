@@ -1,6 +1,6 @@
 <script lang="ts">
   // Campo con «$» o «%» fijos dentro del recuadro (bloque de precio de la ficha). `diseno`: 'base' = campo del sistema;
-  // 'precio' = el importe grande del recuadro amarillo. `importe`: fuera del foco se ve con miles («3.300»); con el foco
+  // 'precio' = el importe grande del recuadro amarillo, con forma de campo (propuesta 0161, punto 20). `importe`: fuera del foco se ve con miles («3.300»); con el foco
   // se edita la entrada sin miles («3300») y lo tecleado no se reescribe, así el cursor no salta. Al salir, si se
   // entiende (lib/formProducto, centavosDeCampo: «3.300», «12.50», «3.300,50»), queda la entrada canónica; si no, se
   // marca en rojo con el aviso debajo y no se corrige en silencio. El «.» del teclado numérico es la coma decimal
@@ -89,7 +89,7 @@
 <div
   class={diseno === 'base'
     ? `flex h-8.5 items-center gap-1 rounded-control border bg-superficie px-2 text-texto font-medium focus-within:border-azul focus-within:shadow-[inset_0_0_0_1px_var(--color-azul)] ${invalido ? 'border-error' : 'border-borde-control'}`
-    : `flex min-w-0 items-baseline rounded-control text-precio leading-none font-black tracking-[-0.02em] focus-within:shadow-[inset_0_-2px_0_var(--color-azul-oscuro)] ${invalido ? 'shadow-[inset_0_-2px_0_var(--color-error)]' : ''}`}
+    : `-mx-1.5 flex min-w-0 items-baseline rounded-control border bg-superficie px-1.5 py-1 text-precio leading-none font-black tracking-[-0.02em] focus-within:border-azul focus-within:shadow-[inset_0_0_0_1px_var(--color-azul)] ${invalido ? 'border-error' : 'border-borde-control'}`}
 >
   {#if prefijo}<span aria-hidden="true" class="num">{prefijo}</span>{/if}
   {#if importe}

@@ -145,7 +145,8 @@ test('carril C: X es arqueo ciego con el marco del Z', async ({ page }) => {
   await expect(modal.getByText('Ventas por medio y por cuenta', { exact: true })).toBeVisible()
   await expect(modal.getByRole('heading', { name: 'Movimientos del cajón', exact: true })).toBeVisible()
   await expect(modal.getByText(/Total vendido · \d+ ventas?/)).toBeVisible()
-  await expect(modal.getByText('eso sale al contar y cerrar.')).toBeVisible()
+  // La aclaración de abajo se sacó (CHANGELOG, T-NUE-146: aclaraciones repetidas).
+  await expect(modal.getByText('eso sale al contar y cerrar.')).toHaveCount(0)
   // Arqueo ciego: nada de esperado, declarado ni diferencia.
   await expect(modal.getByText(/Debería haber|Declarado|Diferencia/)).toHaveCount(0)
   await modal.getByRole('button', { name: BOTON_IMPRIMIR, exact: true }).click()

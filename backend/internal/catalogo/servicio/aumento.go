@@ -111,7 +111,7 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 		return VistaAumento{}, err
 	}
 	marca := strings.TrimSpace(p.Filtro.Marca)
-	multiplo := s.multiplo
+	multiplo := s.multiplo()
 	if p.Multiplo != nil {
 		multiplo = *p.Multiplo
 	}
@@ -166,7 +166,7 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 					return VistaAumento{}, err
 				}
 			}
-			f.DespuesCentavos, err = dominio.CalcularAumento(*base, f.CostoDespues, p, s.multiplo)
+			f.DespuesCentavos, err = dominio.CalcularAumento(*base, f.CostoDespues, p, multiplo)
 			if errors.Is(err, dinero.ErrDesborde) || (err == nil && f.DespuesCentavos > dinero.MaxImporteCentavos) {
 				return VistaAumento{}, dominio.AumentoFueraDeRango(c.Nombre)
 			}
@@ -286,7 +286,8 @@ func (s *Servicio) PrecioSugerido(ctx context.Context, costo dinero.Centavos, ca
 		}
 		m = c.MargenObjetivoPB
 	}
-	precio, err := dominio.PrecioDesdeCosto(costo, m, s.multiplo)
+	multiplo := s.multiplo()
+	precio, err := dominio.PrecioDesdeCosto(costo, m, multiplo)
 	if errors.Is(err, dinero.ErrDesborde) || (err == nil && precio > dinero.MaxImporteCentavos) {
 		return SugerenciaPrecio{}, dominio.DatosInvalidos("Con ese costo el precio pasa el máximo.")
 	}
@@ -297,6 +298,6 @@ func (s *Servicio) PrecioSugerido(ctx context.Context, costo dinero.Centavos, ca
 	if err != nil {
 		return SugerenciaPrecio{}, err
 	}
-	return SugerenciaPrecio{PrecioCentavos: precio, MargenPB: m, MultiploCentavos: s.multiplo,
+	return SugerenciaPrecio{PrecioCentavos: precio, MargenPB: m, MultiploCentavos: multiplo,
 		MargenCentavos: exacto - costo, SinRedondearCentavos: exacto, RedondeoCentavos: precio - exacto}, nil
 }

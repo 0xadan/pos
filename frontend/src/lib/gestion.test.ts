@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   cuentaDeComisiones,
+  cuentaDeRuta,
+  hrefCuentaCobro,
   hashControlRedirigido,
   hrefComisionesCuenta,
   esPantallaGestion,
@@ -139,6 +141,17 @@ describe('SECCIONES_CONFIGURACION (T-DIS-10, propuesta 0057)', () => {
     expect(cuentaDeComisiones(partes)).toBe(7)
     for (const p of [[], ['cuentas-de-cobro'], ['cuentas-de-cobro', '7'], ['cuentas-de-cobro', '0', 'comisiones'], ['cuentas-de-cobro', 'x', 'comisiones'], ['fiado', '7', 'comisiones']]) {
       expect(cuentaDeComisiones(p)).toBeNull()
+    }
+  })
+  // Auditoría 2026-12-26, U-081: el cartel de Cobros abre la cuenta que nombra.
+  it('la ruta de una cuenta de cobro abre esa cuenta, sin las comisiones', () => {
+    const { partes } = partesDeHash(hrefCuentaCobro(7))
+    expect(seccionConfiguracionDe(partes)).toBe('cuentas-de-cobro')
+    expect(cuentaDeRuta(partes)).toBe(7)
+    expect(cuentaDeComisiones(partes)).toBeNull()
+    expect(cuentaDeRuta(partesDeHash(hrefComisionesCuenta(7)).partes)).toBe(7)
+    for (const p of [[], ['cuentas-de-cobro'], ['cuentas-de-cobro', '0'], ['cuentas-de-cobro', 'x'], ['fiado', '7']]) {
+      expect(cuentaDeRuta(p)).toBeNull()
     }
   })
   it('el enlace viejo #/configuracion/opciones lleva a «Caja y teclas»', () => {

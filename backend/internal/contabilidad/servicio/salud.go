@@ -28,7 +28,7 @@ type FuenteBackups interface {
 type FuenteFiscal interface {
 	// Certificados devuelve el vencimiento de los CUIT activos con certificado.
 	Certificados(ctx context.Context) ([]dominio.CertificadoCUIT, error)
-	// PendientesCAE cuenta los comprobantes sin CAE hace más de 24 h.
+	// PendientesCAE cuenta los comprobantes sin CAE que esperan al Dueño, sin los rechazados (van en Rechazadas).
 	PendientesCAE(ctx context.Context) (int, error)
 	// Topes devuelve el % del tope anual de cada CUIT.
 	Topes(ctx context.Context) ([]dominio.TopeCUIT, error)
@@ -264,7 +264,7 @@ func (s *Servicio) ResumenDiario(ctx context.Context, turnoID int64) (dominio.Re
 		if cierre, err = s.repo.ObtenerCierre(ctx, q, turnoID); err != nil {
 			return err
 		}
-		resumen, err = s.repo.ResumenTurno(ctx, q, turnoID, cierre.Cierre)
+		resumen, err = s.resumenEntero(ctx, q, turnoID, cierre.Cierre)
 		return err
 	})
 	if err != nil {

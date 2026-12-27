@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Un renglón que vino más caro</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Compra en Maxiconsumo</h1></header><button type="button" class="franja sin-red"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 9 6.8M12.5 6.03a6 6 0 0 1 5.4 5.5A3.5 3.5 0 0 1 19 17.6M3 3l18 18"></path></svg><span class="t">Sin conexión · 14 cambios por subir</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></button><div class="cuenta-fija"><div class="n"><span>Llevás</span><b>$184.300,00</b><span>de $250.000,00</span></div><div class="avance" aria-hidden="true"><i style="width:74%"></i></div><div class="n"><span>14 de 38 productos</span><span>Consultar si sube más de 10&nbsp;%</span></div></div><main class="cuerpo"></main><div class="velo"></div>
+     <section class="hoja" role="dialog" aria-modal="true" aria-labelledby="h-r"><div class="asa"></div><div class="cabeza"><h2 id="h-r">Aceite Natura 900 ml</h2><button type="button" class="btn-icono" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div>
+     <div class="contenido"><p style="font-size:var(--l-14);color:var(--tinta-2)">Pedido: 2 bultos de 12 (24 unidades). La última vez, $28.920,00 el bulto.</p>
+       <label class="campo importe"><span>¿Cuánto sale hoy el bulto?</span><span class="caja es-foco"><span class="u">$</span><input type="text" inputmode="decimal" name="costo-hoy" autocomplete="off" value="34.200,00"></span></label>
+       <div class="panel" style="padding:12px 14px;background:var(--cont-aten);border-color:transparent;color:var(--sobre-cont-aten)" role="status"><span class="estado" style="color:inherit;font-size:var(--l-14)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg>18&nbsp;% más caro que la última vez</span><p style="font-size:var(--l-12);color:inherit;margin-top:4px">$2.850,00 cada uno; antes $2.410,00. Adán pidió que le consultes desde 10&nbsp;%.</p></div>
+       <button type="button" class="btn lleno principal ancho"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"></circle><circle cx="17.5" cy="6" r="2.5"></circle><circle cx="17.5" cy="18" r="2.5"></circle><path d="m8.2 10.8 7-3.6M8.2 13.2l7 3.6"></path></svg>Avisarle a Adán</button>
+       <div class="opciones"><button type="button" class="btn borde">Lo llevo igual</button><button type="button" class="btn borde">Llevo menos</button><button type="button" class="btn borde">No había</button><button type="button" class="btn borde">No lo llevo</button></div>
+       <button type="button" class="btn texto ancho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M11 9v6M14 9v6M17 9v6"></path></svg>Llevé otro: escanear el reemplazo</button></div></section></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

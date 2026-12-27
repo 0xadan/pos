@@ -206,6 +206,8 @@ test('cobro: los billetes y Borrar no sacan el foco de «Recibió»', async ({ p
   const d = await abrirCobro(page)
   const recibido = await aEfectivo(page, d)
   await expect(d.getByTestId('cobro-vuelto')).toBeVisible()
+  // U-119: «Agregar» no se ve hasta recibir de menos.
+  await expect(d.getByTestId('cobro-agregar')).toBeHidden()
   for (const nombre of [/^\$1\.000/, /^\$2\.000/, /^\$10\.000/, /^\$20\.000/, /^Borrar/]) {
     const b = d.getByRole('button', { name: nombre })
     expect((await caja(b)).height).toBeGreaterThanOrEqual(30)
@@ -426,7 +428,9 @@ test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con contr
     // «Cambiar» cliente existe desde T-DIS-05 (decisión 1, como el lienzo): lo cubre cobro-fiado-diseno.spec.ts.
     const controles = d.getByTestId('cobro-fiado').locator('input:visible, select:visible, button:visible')
     for (let i = 0; i < (await controles.count()); i++) {
-      expect((await caja(controles.nth(i))).height).toBeGreaterThanOrEqual(28)
+      // Como en la tanda 3: el input va sin borde dentro de su recuadro (`Campo`); se mide el recuadro («Monto»).
+      const esInput = await controles.nth(i).evaluate((el) => el.tagName === 'INPUT')
+      expect((await caja(esInput ? controles.nth(i).locator('xpath=..') : controles.nth(i))).height).toBeGreaterThanOrEqual(28)
     }
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)

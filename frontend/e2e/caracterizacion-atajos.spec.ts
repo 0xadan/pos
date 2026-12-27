@@ -23,6 +23,7 @@ import {
   esperarUltimoMarcado,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
+  pagoAnotado,
   prepararCuitFacturable, TITULO_COBRO,} from './ayudas'
 import { bajaCuenta, cajaLista, con, crearCuenta, idEnFoco, leerTabla, simularSinTurno, tecla, ticketConCoca } from './caracterizacion-ayudas'
 
@@ -93,8 +94,10 @@ async function preparar(page: Page, prep: string): Promise<void> {
       await tecla(page, 'Alt+1') // T-DIS-05, decisión 13: el medio se elige con Alt+N
       await expect(page.locator('[data-campo="recibido"]')).toBeVisible()
       if (prep === 'cobro_efectivo_justo') {
+        // Vacío, J («Agregar») no anota nada: lo que sigue cobra justo (propuestas 0141 y 0142).
         await tecla(page, 'j')
-        await expect(page.locator('[data-campo="recibido"]')).toHaveValue(/\d/)
+        await expect(page.getByTestId('cobro-vuelto')).toHaveText('Enter: pagó justo')
+        await expect(page.getByTestId('cobro-parte')).toHaveCount(0)
       }
       return
     case 'venta_confirmada': {
@@ -132,6 +135,9 @@ async function afirmar(page: Page, e: Entrada, impresoraAntes: number): Promise<
     case 'items':
       await expect(filas(page)).toHaveCount(Number(valor))
       break
+    case 'total':
+      await expect(page.getByTestId('ticket-total')).toHaveText(valor)
+      break
     case 'factura':
       // Lienzo 64be: el botón «Factura» salió de la barra; la marca del ticket es la señal.
       await expect(page.getByTestId('ticket-factura-marca')).toBeVisible()
@@ -168,7 +174,7 @@ test.beforeAll(async ({ browser }) => {
 
 for (const e of TABLA) {
   // RN-15 RF-27 F3 F7 "<accion> con <tecla>: su efecto visible y el foco vuelve a Código"
-  test(`atajos: ${e.accion} (${e.tecla}) → ${e.observable}`, async ({ page }) => {
+  test(`atajos: ${e.accion} (${e.tecla}) → ${e.accion === 'justo' ? 'agregar:1000' : e.observable}`, async ({ page }) => {
     await preparar(page, e.preparacion)
     // C marca el ticket para facturar y el backend exige un CUIT facturable con cuenta de cobro
     // (sin_cuit_facturable): se prepara uno y se da de baja al terminar.
@@ -188,8 +194,18 @@ for (const e of TABLA) {
 async function correr(page: Page, e: Entrada): Promise<void> {
   const impresoraAntes = leerImpresoraFalsa().length
 
-  await tecla(page, aPlaywright(e.tecla))
-  await afirmar(page, e, impresoraAntes)
+  if (e.accion === 'justo') {
+    // Propuesta 0142: J pasó de «Justo» a «Agregar» (la tabla conserva el observable viejo): anota el pago parcial.
+    await page.locator('[data-campo="recibido"]').fill('1000')
+    await page.waitForTimeout(150)
+    await tecla(page, aPlaywright(e.tecla))
+    await expect(pagoAnotado(page.getByRole('dialog', { name: TITULO_COBRO }), 'Efectivo')).toContainText('$1.000')
+    await expect(page.getByTestId('cobro-total')).toHaveText('$500')
+    await expect(indicador(page)).toHaveText(TEXTO_MODO[e.modo])
+  } else {
+    await tecla(page, aPlaywright(e.tecla))
+    await afirmar(page, e, impresoraAntes)
+  }
 
   // Cierre: lo que abrió un diálogo, la búsqueda o el cobro se cierra con Esc.
   if (e.preparacion === 'sin_turno') {

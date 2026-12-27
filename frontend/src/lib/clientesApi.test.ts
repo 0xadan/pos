@@ -89,7 +89,7 @@ describe('clientesApi: endpoints, mapeo y centavos enteros', () => {
   it('features, ABM, movimientos, deudores y cobro CC', async () => {
     const cliPostPago = { ...CLIENTE_JSON, saldo_centavos: 500_000 }
     const f = fetchFalso(
-      respuesta(200, { fiado_enabled: true, impresion_modo: 'preguntar', impresion_default: 'no_imprimir' }),
+      respuesta(200, { fiado_enabled: true, controlar_lotes: true, impresion_modo: 'preguntar', impresion_default: 'no_imprimir' }),
       respuesta(200, { clientes: [CLIENTE_JSON] }),
       respuesta(201, { cliente: CLIENTE_JSON }),
       respuesta(200, { cliente: { ...CLIENTE_JSON, nombre: 'Juan A. Pérez' } }),
@@ -313,15 +313,16 @@ describe('clientesApi: obtenerFeatures con modos de impresión (RF-47)', () => {
     )
     const api = clientesApi(f)
 
+    // Auditoría 2026-12-26, N-04: si la llave de lotes no viene, vale apagada, como en el backend (ADR 0132).
     expect(await api.obtenerFeatures()).toEqual({
       fiadoEnabled: false,
-      controlarLotes: true,
+      controlarLotes: false,
       impresionModo: 'siempre',
       impresionDefault: 'imprimir',
     })
     expect(await api.obtenerFeatures()).toEqual({
       fiadoEnabled: true,
-      controlarLotes: true,
+      controlarLotes: false,
       impresionModo: 'nunca',
       impresionDefault: 'no_imprimir',
     })

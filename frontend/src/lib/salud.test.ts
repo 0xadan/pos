@@ -1,7 +1,7 @@
 // RF-75 (avisos de salud en la caja y el Cierre Z), RF-58; @PC-4 HU-19. Decisiones del Dueño 1–3 de T-PC4-04:
 // «facturas trabadas» no va en la banda ni cuenta en «Ver los N»; una línea con el más grave (el primero de la API).
 import { describe, expect, it } from 'vitest'
-import { avisosParaCaja, avisosParaCierre, claveDescarteSalud, iconoNivel, principal, textoVerLos } from './salud'
+import { avisosParaCaja, avisosParaCierre, claveDescarteSalud, iconoNivel, principal, textoAvisosCierre, textoVerLos } from './salud'
 import type { Aviso } from './saludApi'
 
 const av = (codigo: string, nivel: Aviso['nivel'] = 'advertencia'): Aviso => ({ codigo, nivel, texto: `texto ${codigo}`, datos: {} })
@@ -44,6 +44,14 @@ describe('avisosParaCierre', () => {
   })
 })
 
+// RF-20 (auditoría 2026-12-26, B-008; decisión D7 a): la hora que retrocedió se avisa al cerrar y en Hoy, no en la caja.
+describe('hora posterior en el turno', () => {
+  it('va en el Cierre Z y no en la caja', () => {
+    expect(avisosParaCierre([av('HORA_POSTERIOR_EN_TURNO')]).map((a) => a.codigo)).toEqual(['HORA_POSTERIOR_EN_TURNO'])
+    expect(avisosParaCaja([av('HORA_POSTERIOR_EN_TURNO'), av('TOPE_ANUAL_ALTO')]).map((a) => a.codigo)).toEqual(['TOPE_ANUAL_ALTO'])
+  })
+})
+
 describe('principal', () => {
   it('es el primero de la lista (el más grave según la API) o null', () => {
     expect(principal([av('A', 'grave'), av('B')])?.codigo).toBe('A')
@@ -76,5 +84,14 @@ describe('iconoNivel', () => {
   it('«!» para advertencia y «✕» para grave', () => {
     expect(iconoNivel('advertencia')).toBe('!')
     expect(iconoNivel('grave')).toBe('✕')
+  })
+})
+
+// Propuesta 0161-9: en el Cierre Z los avisos van en un renglón, con la cantidad.
+describe('textoAvisosCierre', () => {
+  it('dice cuántos avisos hay', () => {
+    expect(textoAvisosCierre([])).toBeNull()
+    expect(textoAvisosCierre([av('A')])).toBe('1 aviso del sistema')
+    expect(textoAvisosCierre([av('A'), av('B'), av('C')])).toBe('3 avisos del sistema')
   })
 })

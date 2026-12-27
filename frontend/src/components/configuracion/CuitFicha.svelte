@@ -1,7 +1,7 @@
 <script lang="ts">
   // Ficha de un negocio que factura (RF-09, RF-11, RF-54, RF-70, RN-21; láminas H-Facturacion-y-tope y
   // H-Certificado-estados): «Conexión con ARCA», «Tope y proyección», «Datos que salen en la factura» y «Rubros que
-  // factura». Lo cambiado se guarda junto, con un PIN, desde «Guardar» del encabezado (`guardar()`, lo llama Cuits); cada
+  // factura». Lo cambiado se guarda junto, con un PIN, desde el «Guardar» de la sección; cada
   // parte va en su pedido de siempre y la que ya salió no se repite. El certificado nuevo se carga en su ventana.
   import { onMount, tick, untrack, type Snippet } from 'svelte'
   import { ErrorApi } from '../../lib/api'
@@ -9,7 +9,7 @@
   import { formatearPantalla } from '../../lib/dinero'
   import type { crearAdminCuentas, CuitMonotributo } from '../../lib/cuentasApi'
   import { facturasAtrasadasDe, type CuitFiscal, type crearClienteFiscal } from '../../lib/fiscalApi'
-  import { validarFormFiscal } from '../../lib/fiscalVista'
+  import { cartelConexionArca, validarFormFiscal } from '../../lib/fiscalVista'
   import type { Rubro } from '../../lib/productosApi'
   import type { CuitTope } from '../../lib/topeApi'
   import { fechaDesdeTexto, textoDesdeFecha, textoProyeccion } from '../../lib/topeVista'
@@ -19,6 +19,7 @@
   import Casilla from '../base/Casilla.svelte'
   import Estado from '../base/Estado.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
   import Panel from '../base/Panel.svelte'
   import FacturadoAfuera from './FacturadoAfuera.svelte'
   import FacturasAtrasadas from './FacturasAtrasadas.svelte'
@@ -104,12 +105,21 @@
     const hora = d.toLocaleTimeString('es-AR', { timeZone: zona, hour: '2-digit', minute: '2-digit', hour12: false })
     return fecha.format(d) === fecha.format(new Date()) ? `hoy ${hora}` : `el ${fecha.format(d)} ${hora}`
   })
-  const textoPrueba = $derived(ultimaPrueba ? `Probado ${ultimaPrueba}` : 'Todavía no se probó')
   const produccion = $derived((entornoVisto || entorno) === 'produccion')
+  const cartel = $derived(cartelConexionArca({ produccion, ultimaPrueba, puntoVenta: f?.puntoVenta ?? null, vence }))
   const faltaPv = $derived(f !== undefined && f.puntoVenta === null)
   // El punto de venta que falta se pide arriba solo con el certificado sano; si el panel de arriba está ocupado con el
   // certificado, se carga abajo con el resto de los datos.
   const pvArriba = $derived(faltaPv && !['SIN_CERTIFICADO', 'VENCIDO', 'POR_VENCER'].includes(cert?.estado ?? ''))
+
+  // El «Guardar» de la sección guarda por partes (propuesta 0149). El tope y los datos de la factura se guardan juntos: ARCA los pide
+  // todos en el mismo formulario.
+  type PanelCuit = 'arca' | 'tope' | 'factura' | 'rubros'
+  const cambioTope = $derived(v.cat !== base.cat)
+  const cambioFactura = $derived(v.razon !== base.razon || v.domicilio !== base.domicilio || v.inicio !== base.inicio || v.iibb !== base.iibb)
+  /** Lo que pasó al guardar se dice en su panel. */
+  let ultimo = $state<{ panel: PanelCuit; estado: string; error: string } | null>(null)
+  const resultado = (p: PanelCuit) => ({ estado: ultimo?.panel === p ? ultimo.estado : '', error: ultimo?.panel === p ? ultimo.error : '' })
 
   const barra = $derived(tope === null || tope.topeAnualCentavos === null || tope.porcentajePB === null ? null : Math.min(100, Math.max(0, Math.floor(tope.porcentajePB / 100))))
   const colorBarra = $derived(tope?.nivel === 'roja' || tope?.nivel === 'superado' ? 'bg-error' : tope?.nivel === 'amarilla' ? 'bg-atencion' : 'bg-azul')
@@ -149,32 +159,43 @@
     })
   })
 
-  export async function guardar(): Promise<void> {
+  async function guardar(panel: PanelCuit): Promise<void> {
     if (ocupado || !cambio) return
     onResultado({})
+    ultimo = null
     errores = {}
-    const razon = v.razon.trim()
-    if (razon === '') {
-      errores = { razon: 'Poné la razón social.' }
-      return
+    const deRubros = panel === 'rubros'
+    // El aviso de «Rubros» ya dice que hay que marcar uno.
+    if (deRubros && marcados.length === 0) return
+    /** Si lo que falta está en otro panel, el del botón dice dónde. */
+    const enOtroPanel = (): void => {
+      const suyos: Record<PanelCuit, string[]> = { arca: ['puntoVenta'], tope: ['categoria'], factura: ['razon', 'domicilio', 'iibb', 'inicioActividades'], rubros: [] }
+      const con = (p: PanelCuit): boolean => suyos[p].some((k) => errores[k] !== undefined)
+      if (con(panel)) return
+      const error = con('arca') ? 'Revisá el punto de venta.' : con('tope') ? 'Revisá la categoría.' : 'Revisá los datos que salen en la factura.'
+      ultimo = { panel, estado: '', error }
     }
-    if (rubrosCambiados && marcados.length === 0) return onResultado({ error: 'Marcá al menos un rubro.' })
+    const razon = v.razon.trim()
+    if (!deRubros && razon === '') {
+      errores = { razon: 'Poné la razón social.' }
+      return enOtroPanel()
+    }
     let datos: Parameters<typeof fiscal.guardarDatos>[1] | null = null
-    if (cambioDatos && f) {
+    if (!deRubros && cambioDatos && f) {
       const inicio = v.inicio.trim()
       const r = validarFormFiscal({ domicilio: v.domicilio, inicioActividades: inicio === '' ? '' : (fechaDesdeTexto(inicio) ?? inicio), iibb: v.iibb, puntoVenta: v.pv, categoria: v.cat })
       if (!r.ok) {
         errores = r.errores.inicioActividades ? { ...r.errores, inicioActividades: 'Poné una fecha válida (dd/mm/aaaa).' } : r.errores
-        return
+        return enOtroPanel()
       }
       datos = r.datos
     }
     const ids = [...marcados]
     let confirmadas = false
     const pasos: Array<[boolean, (pin: string) => Promise<unknown>]> = [
-      [razon !== c.razonSocial, (pin) => admin.modificarCuit(c.cuit, razon, pin)],
+      [!deRubros && razon !== c.razonSocial, (pin) => admin.modificarCuit(c.cuit, razon, pin)],
       [datos !== null, (pin) => fiscal.guardarDatos(c.cuit, datos!, pin, confirmadas)],
-      [rubrosCambiados, (pin) => fiscal.guardarRubros(c.cuit, ids, pin)],
+      [deRubros && rubrosCambiados, (pin) => fiscal.guardarRubros(c.cuit, ids, pin)],
     ]
     const hechos: number[] = []
     ocupado = true
@@ -197,14 +218,14 @@
         if (hechos.length > 0) await recargar()
         return
       }
-      guardados = ids
+      if (deRubros) guardados = ids
       await recargar()
       await tick()
-      base = { ...v }
-      onResultado({ estado: 'Guardado.' })
+      if (!deRubros) base = { ...v }
+      ultimo = { panel, estado: 'Guardado.', error: '' }
     } catch (e) {
       if (hechos.length > 0) await recargar()
-      onResultado({ error: mensajeDe(e) })
+      ultimo = { panel, estado: '', error: mensajeDe(e) }
     } finally {
       ocupado = false
     }
@@ -270,8 +291,7 @@
           testid="cuit-aviso-certificado"
         />
         <dl class="m-0 rounded-control border border-linea text-control">
-          <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Certificado</dt><dd class="m-0 font-bold" data-testid="cuit-certificado">Cargado el {cargado}</dd></div>
-          <div class="flex h-7.5 items-center justify-between gap-2 px-2.5"><dt>Punto de venta</dt><dd class="m-0 font-bold">{f.puntoVenta ?? '—'}</dd></div>
+          <div class="flex h-7.5 items-center justify-between gap-2 px-2.5"><dt>Certificado</dt><dd class="m-0 font-bold" data-testid="cuit-certificado">Cargado el {cargado}</dd></div>
         </dl>
         <div>{@render cargar('Renovar el certificado', true)}</div>
       {:else}
@@ -280,17 +300,25 @@
           <Aviso tipo="atencion" titulo="Falta el punto de venta." texto="Sin él, los pagos digitales de este negocio no se facturan." />
           <div class="flex items-end gap-2">
             <Campo class="w-40" rotulo="Punto de venta" inputmode="numeric" bind:value={v.pv} error={errores.puntoVenta} />
-            <Boton variante="principal" disabled={ocupado || v.pv.trim() === ''} onclick={() => void guardar()} aria-label="Guardar punto de venta · PIN">Guardar</Boton>
           </div>
+          <GuardarPanel inactivo={v.pv.trim() === base.pv} deshabilitado={ocupado} {...resultado('arca')} guardar={() => guardar('arca')} />
           <p class="m-0 text-detalle text-tinta-suave">Es el que diste de alta en ARCA como «Factura electrónica – Web services».</p>
         {:else if !produccion}
-          {#if !falloPrueba}<Aviso tipo="info" titulo="Conectado con ARCA en Modo prueba." texto="Las facturas no son reales. Sirve para probar antes de empezar." />{/if}
+          {#if !falloPrueba}<Aviso tipo={cartel.tipo} titulo={cartel.titulo} texto={cartel.texto} />{/if}
           <p class="m-0 text-detalle text-tinta-suave" data-testid="cuit-certificado">Pasar a Producción se hace una sola vez, al instalar. Si ves esto en el local, avisá a quien te instaló el sistema.</p>
         {:else if !falloPrueba}
-          <Aviso tipo="listo" titulo="Conectado con ARCA, en Producción." testid="cuit-certificado" texto="{textoPrueba} · punto de venta {f.puntoVenta ?? '—'} · el certificado vence el {vence}." />
+          <Aviso tipo={cartel.tipo} titulo={cartel.titulo} testid="cuit-certificado" texto={cartel.texto} />
         {/if}
         <div class="flex gap-2">{@render probarBoton()}{@render cargar('Cambiar el certificado', false)}</div>
       {/if}
+    {/if}
+    {#if f && !pvArriba}
+      <!-- El punto de venta se edita solo acá (propuesta 0161, punto 24). -->
+      <div class="flex items-end gap-2">
+        <Campo class="w-40" rotulo="Punto de venta" inputmode="numeric" bind:value={v.pv} error={errores.puntoVenta} />
+      </div>
+      {#if v.pv !== base.pv}<p class="m-0 text-detalle text-atencion" data-testid="aviso-pv-pendiente">Antes de cambiar el punto de venta, resolvé las facturas pendientes.</p>{/if}
+      <GuardarPanel inactivo={v.pv === base.pv} deshabilitado={ocupado} {...resultado('arca')} guardar={() => guardar('arca')} />
     {/if}
   </Panel>
 
@@ -322,15 +350,12 @@
           <option value="">Sin elegir</option>
           {#each CATEGORIAS as cat (cat)}<option value={cat}>{cat}</option>{/each}
         </ListaElegir>
-        {#if !pvArriba}
-          <Campo rotulo="Punto de venta" inputmode="numeric" bind:value={v.pv} error={errores.puntoVenta} />
-        {/if}
       </div>
-      {#if v.pv !== base.pv}<p class="m-0 text-detalle text-atencion" data-testid="aviso-pv-pendiente">Antes de cambiar el punto de venta, resolvé las facturas pendientes.</p>{/if}
     {/if}
     <p class="m-0 text-detalle text-tinta-suave" data-testid="tope-aclaracion">
       Avisa al llegar al 80 % y al 95 % del tope. {topeDni ? `En una venta de ${formatearPantalla(topeDni)} o más se pide el DNI. ` : ''}Mide lo facturado, no los ingresos brutos que usa ARCA para recategorizar.
     </p>
+    {#if f}<GuardarPanel inactivo={!cambioTope} deshabilitado={ocupado} {...resultado('tope')} guardar={() => guardar('tope')} />{/if}
   </Panel>
 
   {#if f}
@@ -346,6 +371,7 @@
           <option value="monotributo">Responsable Monotributo</option>
         </ListaElegir>
       </div>
+      <GuardarPanel inactivo={!cambioFactura} deshabilitado={ocupado} {...resultado('factura')} guardar={() => guardar('factura')} />
     </Panel>
   {/if}
 
@@ -368,6 +394,7 @@
       <p class="m-0 text-detalle font-semibold text-error" role="alert">Marcá al menos un rubro.</p>
     {/if}
     <p class="m-0 text-detalle text-tinta-suave">Un ticket con un rubro sin marcar avisa al cobrar con esta cuenta. Sin ninguno marcado, factura todos.</p>
+    <GuardarPanel inactivo={!rubrosCambiados} deshabilitado={ocupado} {...resultado('rubros')} guardar={() => guardar('rubros')} />
   </Panel>
   <FacturadoAfuera cuit={c.cuit} onCambiado={() => onTopeCambiado?.()} {onResultado} />
   {#if pie}{@render pie()}{/if}

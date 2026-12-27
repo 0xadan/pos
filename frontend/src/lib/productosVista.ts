@@ -141,3 +141,10 @@ export function fechaHistorial(iso: string): string {
   const p = Object.fromEntries(formatoHistorial.formatToParts(f).map((x) => [x.type, x.value]))
   return `${p.day}/${p.month} ${p.hour}:${p.minute}`
 }
+
+/** La lista con el recién dado de alta a la vista: viene por orden de carga y puede caer en otra página (U-055). */
+export function conElRecienCreado(lista: Producto[], nuevo: Producto | null, hayFiltros = false): Producto[] {
+  // Con un filtro o una búsqueda puestos puede no cumplirlos; dado de baja ya no va entre los activos.
+  if (nuevo === null || hayFiltros || nuevo.activo === false) return lista
+  return lista.some((p) => p.id === nuevo.id) ? lista : [nuevo, ...lista]
+}

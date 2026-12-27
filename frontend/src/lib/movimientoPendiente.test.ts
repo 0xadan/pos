@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorApi } from './api'
 import type { MovimientoCaja, PedidoMovimiento } from './cajaApi'
 import { ErrorNoGuardado, type AlmacenPendiente } from './cobroCuentaPendiente'
-import { enviarMovimiento, ErrorMovimientoIncierto, movimientoPendiente, textoIncierto, textoInciertoDeOtro, textoYaRegistrado } from './movimientoPendiente'
+import { avisoMovimientoAnotado, enviarMovimiento, ErrorMovimientoIncierto, movimientoPendiente, textoIncierto, textoInciertoDeOtro, textoYaRegistrado } from './movimientoPendiente'
 
 class Almacen implements AlmacenPendiente {
   datos = new Map<string, string>()
@@ -113,5 +113,31 @@ describe('enviarMovimiento', () => {
       expect(fuente).toContain('= movimientoPendiente<Cargado>(')
       expect(fuente).not.toContain('caja.registrarMovimiento(')
     }
+  })
+})
+
+// RF-20, RNF-12 (auditoría 2026-12-26, U-053): retiro, ingreso y pago a proveedor cerraban la ventana sin decir nada.
+// Si el cajón no se abría, el cajero no sabía si había quedado anotado y podía cargarlo dos veces.
+describe('avisoMovimientoAnotado (U-053)', () => {
+  const mov = (tipo: MovimientoCaja['tipo'], extra: Partial<MovimientoCaja> = {}): MovimientoCaja => ({
+    id: 1, tipo, montoCentavos: 500_000, concepto: null, proveedorId: null, proveedorNombre: null, fechaHora: '2026-12-27T15:00:00Z', ...extra,
+  })
+
+  it('dice qué quedó anotado y por cuánto, como algo ya hecho', () => {
+    expect(avisoMovimientoAnotado(mov('RETIRO'))).toEqual({ titulo: 'Retiro de $5.000 anotado.', texto: '', hecho: true })
+    expect(avisoMovimientoAnotado(mov('INGRESO'))).toEqual({ titulo: 'Ingreso de $5.000 anotado.', texto: '', hecho: true })
+  })
+
+  it('el pago nombra al proveedor', () => {
+    expect(avisoMovimientoAnotado(mov('PAGO_PROVEEDOR', { proveedorId: 3, proveedorNombre: 'La Serenísima', montoCentavos: 1_250_050 }))).toEqual({
+      titulo: 'Pago de $12.500,50 a La Serenísima anotado.', texto: '', hecho: true,
+    })
+    expect(avisoMovimientoAnotado(mov('PAGO_PROVEEDOR')).titulo).toBe('Pago de $5.000 anotado.')
+  })
+
+  it('si ya estaba anotado de un intento anterior, dice que no se cargó de nuevo', () => {
+    expect(avisoMovimientoAnotado(mov('RETIRO', { yaRegistrado: true }))).toEqual({
+      titulo: 'Retiro de $5.000 anotado.', texto: 'Ya estaba de antes: no se cargó dos veces.', hecho: true,
+    })
   })
 })

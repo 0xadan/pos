@@ -263,6 +263,24 @@
       "corto": "Quitar línea"
     },
     {
+      "accion": "sumar_uno",
+      "tecla": "+",
+      "modo": "escaneo",
+      "descripcion": "Sumar uno al ítem seleccionado",
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Sumar uno"
+    },
+    {
+      "accion": "restar_uno",
+      "tecla": "-",
+      "modo": "escaneo",
+      "descripcion": "Restar uno al ítem seleccionado",
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Restar uno"
+    },
+    {
       "accion": "linea_anterior",
       "tecla": "↑",
       "modo": "escaneo",
@@ -383,10 +401,10 @@
       "accion": "justo",
       "tecla": "J",
       "modo": "cobro",
-      "descripcion": "Justo (efectivo exacto)",
+      "descripcion": "Agregar este pago y seguir con otro medio",
       "etapa": "PC-1",
       "tema": "cobro_panel",
-      "corto": "Justo"
+      "corto": "Agregar pago"
     },
     {
       "accion": "confirmar_imprimir",

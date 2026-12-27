@@ -485,3 +485,52 @@ func TestStock_SinUsuarioNoFrenaLaVenta_RF19(t *testing.T) {
 		t.Errorf("falta el Warn de la línea salteada. Log: %s", buf.String())
 	}
 }
+
+// RF-36, propuesta 0149: lo que controla stock y se quedó sin nada sale de «vencidos o por vencer»; sin contarlo nunca,
+// o con el control apagado, sigue.
+func TestStock_AgotadoNoAvisaVencimiento_RF36(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	g := e.global(true)
+	y := e.yerbaConCosto()
+	e.marcarControl(y.ID)
+	dv := e.ctxDuenoVerificado()
+	hoy := e.reloj.Ahora().Format("2006-01-02")
+	if _, err := e.svc.CambiarVencimiento(dv, y.ID, &hoy); err != nil {
+		t.Fatal(err)
+	}
+	porVencer := func() int {
+		t.Helper()
+		filas, err := e.svc.ParaRevisar(dv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range filas {
+			if f.Filtro == servicio.RevisarPorVencer {
+				return f.Cantidad
+			}
+		}
+		return 0
+	}
+	ajustar := func(clave string, antes, nuevo dinero.Milesimas) {
+		t.Helper()
+		if _, _, err := e.svc.AjustarStock(dv, y.ID, servicio.PedidoAjusteStock{ClaveSolicitud: clave,
+			StockAnteriorMilesimas: antes, StockNuevoMilesimas: nuevo, Motivo: "Conteo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := porVencer(); n != 1 {
+		t.Errorf("sin contar: %d; quiero 1", n)
+	}
+	ajustar("k-1", 0, 3000)
+	if n := porVencer(); n != 1 {
+		t.Errorf("con stock: %d; quiero 1", n)
+	}
+	ajustar("k-2", 3000, 0)
+	if n := porVencer(); n != 0 {
+		t.Errorf("agotado: %d; quiero 0", n)
+	}
+	*g = false
+	if n := porVencer(); n != 1 {
+		t.Errorf("control apagado: %d; quiero 1", n)
+	}
+}

@@ -26,6 +26,8 @@ const ACCION_POR_ATAJO: Record<string, AccionCaja[]> = {
   ayuda: ['abrir_ayuda'],
   volver: ['cerrar_busqueda', 'cancelar'],
   borrar_item: ['suprimir'],
+  sumar_uno: ['sumar_uno'],
+  restar_uno: ['restar_uno'],
   linea_anterior: ['subir'],
   linea_siguiente: ['bajar'],
   panel_pestana_1: ['cambiar_pestana'],

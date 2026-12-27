@@ -2,7 +2,7 @@
 // respuestas. «Facturar» desde la columna de cobros de la caja, el aviso con dos tickets del mismo total y el abierto, y
 // la lista `pago_anotado` de una venta cobrada por transferencia a mano. POS_MP=falso: «-recibidos-<n>» trae $3.500.
 import { expect, test, type Page } from '@playwright/test'
-import { CUIT_FACTURABLE, ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, escanearConLector, esperarConectada, limpiarTicketSiExiste } from './ayudas'
+import { CUIT_FACTURABLE, ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, duenoSinVerificar, escanearConLector, esperarConectada, limpiarTicketSiExiste } from './ayudas'
 import { crearCuentaMedios, limpiarMedios } from './ayudas-medios'
 import {
   actualizarCobros,
@@ -41,6 +41,8 @@ test('cajaFacturar: «Facturar» desde la columna de cobros pide el PIN y sale l
   try {
     await elegirRubroAlmacen(page, id)
     await actualizarCobros(page)
+    // El PIN ya se puso al preparar la cuenta (ADR 0133): para ver que «Facturar» lo pide, el Dueño sale.
+    await duenoSinVerificar(page)
     await page.reload()
     await esperarConectada(page)
     await page.getByTestId('boton-cobros-recibidos').click()
@@ -53,8 +55,10 @@ test('cajaFacturar: «Facturar» desde la columna de cobros pide el PIN y sale l
     await page.getByTestId('modal-facturar-cobro-confirmar').click()
     // Sin pagos anotados parecidos sale directo; si otra spec dejó alguno, se confirma la lista.
     if ((await respuesta).status() === 409) {
+      // El PIN de recién fue bueno: «Facturar igual» no lo vuelve a pedir (ADR 0133, auditoría N-20).
       const lista = page.getByTestId('modal-pago-anotado')
-      await lista.getByTestId('ventana-pin-campo').fill(PIN_E2E)
+      await expect(lista).toBeVisible()
+      await expect(lista.getByTestId('ventana-pin-campo')).toHaveCount(0)
       await page.getByTestId('modal-pago-anotado-confirmar').click()
     }
     await expect(modal).toHaveCount(0)
@@ -110,6 +114,7 @@ test('cajaTicketsMismoTotal: dos en espera y el abierto por $3.500, con los dos 
 
     // ADR 0114: «Facturar» avisa el motivo con sus tickets; «No facturar» no pide nada.
     await elegirRubroAlmacen(page, id)
+    await duenoSinVerificar(page)
     await page.reload()
     await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     await fila.getByTestId('boton-facturar-cobro').click()
@@ -159,6 +164,9 @@ test('cajaPagoAnotado: venta cobrada por transferencia a mano y después «Factu
     await page.getByTestId('modal-facturar-cobro-confirmar').click()
     const lista = page.getByTestId('modal-pago-anotado')
     await expect(lista).toContainText('Puede ser un pago que ya anotaste')
+    // Auditoría N-20 (ADR 0133): el PIN de recién fue bueno aunque el pedido volvió con dudas; «Facturar igual» no lo
+    // vuelve a pedir.
+    await expect(lista.getByTestId('ventana-pin-campo')).toHaveCount(0)
     // Con un solo pago va en el aviso; la lista aparece si hay más de uno.
     const venta = new RegExp(`[Vv]enta ${String(numero).replace(/\B(?=(\d{3})+(?!\d))/g, '\\.')}\\b`)
     await expect(lista.getByTestId('aviso-antes-de-facturar').or(lista.getByTestId('pagos-posibles')).filter({ hasText: venta })).toHaveCount(1)
@@ -217,6 +225,8 @@ test('cajaElegirCobro: QR a mano de un cobro ya facturado, una sola factura', as
     await expect(opcion).toContainText('$1.200')
     if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/f-elegir-cobro.png` })
     await opcion.getByRole('radio').check()
+    // B-024 (ADR 0084 enmendado): elegir pide el PIN del Dueño en la misma tarjeta.
+    await tarjeta.getByLabel('PIN del Dueño').fill(PIN_E2E)
     await tarjeta.getByRole('button', { name: 'Confirmar' }).click()
     await expect(tarjeta).toHaveCount(0)
     await expect

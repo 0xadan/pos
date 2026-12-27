@@ -57,6 +57,8 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   test.setTimeout(120_000)
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGEN })
   await abrirEmparejada(page)
+  // Turno nuevo: otra spec del mismo backend puede haber dejado el efectivo en negativo (un cobro de cuenta anulado).
+  await cerrarTurnoPorAPI(page)
   await asegurarTurnoAbierto(page)
   await asegurarCocaCola(page)
   await limpiarTicketSiExiste(page)
@@ -154,7 +156,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
 })
 
 const AVISO_NO_SUBIDO = { codigo: 'BACKUP_NO_SUBIDO', nivel: 'advertencia', texto: 'El último backup no se subió a Drive.', datos: {} }
-const AVISO_PENDIENTE = { codigo: 'PENDIENTE_CAE', nivel: 'advertencia', texto: 'Hay 3 facturas trabadas hace más de 24 h.', datos: {} }
+const AVISO_PENDIENTE = { codigo: 'PENDIENTE_CAE', nivel: 'advertencia', texto: 'Hay 3 facturas trabadas.', datos: {} }
 const banda = (page: Page) => page.getByTestId('aviso-salud')
 
 test.beforeEach(async ({ page }) => {
@@ -191,7 +193,7 @@ async function cerrarPreviaZ(page: Page, z: Locator): Promise<void> {
 }
 
 // (a) El texto del escenario con la forma exacta del contrato (la falla del Drive no se puede provocar por HTTP).
-test('aviso de backup fallido (a): banda con «El último backup no se subió a Drive.» y la misma línea en la previa del Z', async ({ page }) => {
+test('aviso de backup fallido (a): banda con «El último backup no se subió a Drive.» y el aviso en la previa del Z', async ({ page }) => {
   test.setTimeout(90_000)
   await abrirEmparejada(page, { saludReal: true })
   await page.route('**/api/salud/avisos', (r) => r.fulfill({ json: { avisos: [AVISO_NO_SUBIDO] } }))
@@ -202,7 +204,7 @@ test('aviso de backup fallido (a): banda con «El último backup no se subió a 
   await expect(banda(page).getByTestId('linea-aviso')).toHaveAttribute('data-nivel', 'advertencia')
   await expect(banda(page).getByTestId('linea-aviso-ver')).toHaveCount(0)
   const z = await abrirPreviaZ(page)
-  await expect(z.getByTestId('linea-aviso-texto')).toHaveText('El último backup no se subió a Drive.')
+  await expect(z.getByTestId('linea-aviso-texto')).toHaveText('1 aviso del sistema')
   await cerrarPreviaZ(page, z)
 })
 
@@ -243,7 +245,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
 
   // Observación 1: la previa del Z del turno nuevo (backend real, sin route) trae la misma línea.
   const zReal = await abrirPreviaZ(page)
-  await expect(zReal.getByTestId('linea-aviso-texto')).toContainText('El último backup no se pudo crear y ')
+  await expect(zReal.getByTestId('linea-aviso-texto')).toHaveText('2 avisos del sistema')
   await expect(zReal.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
   await cerrarPreviaZ(page, zReal)
 
@@ -259,7 +261,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
   await expect(lista).not.toContainText('facturas trabadas')
   await tecla(page, 'Escape')
   const z = await abrirPreviaZ(page)
-  await expect(z.getByTestId('linea-aviso-texto')).toContainText('El último backup no se pudo crear y ')
+  await expect(z.getByTestId('linea-aviso-texto')).toHaveText('3 avisos del sistema')
   await expect(z.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
   await cerrarPreviaZ(page, z)
   await page.unroute('**/api/salud/avisos')
@@ -276,7 +278,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
   // El segundo Z ya pudo crear el backup (carpeta de nuevo escribible): queda el certificado de la semilla, y la banda vuelve.
   await expect(banda(page).getByTestId('linea-aviso-texto')).toContainText('vence en')
   const z2 = await abrirPreviaZ(page)
-  await expect(z2.getByTestId('linea-aviso-texto')).toContainText('vence en')
+  await expect(z2.getByTestId('linea-aviso-texto')).toHaveText(/^\d+ avisos? del sistema$/)
   await cerrarPreviaZ(page, z2)
 })
 

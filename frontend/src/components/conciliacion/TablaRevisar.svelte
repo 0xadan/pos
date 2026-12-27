@@ -56,7 +56,7 @@
           <span data-testid="inconsistencia-titulo">{x.titulo}</span>{#if x.detalle}<span class="text-tinta-suave" data-testid="inconsistencia-detalle">{` · ${x.detalle}`}</span>{/if}
         {/if}
       </span>
-      <span role="cell" class="truncate">{negocio(i.cuit)}</span>
+      <span role="cell" class="min-w-0 wrap-break-word">{negocio(i.cuit)}</span>
       <span role="cell" class="text-right">{formatearPantalla(i.montoCentavos)}</span>
       <span role="cell" class="min-w-0"><Estado tono="error" texto={queFalta(i)} /></span>
       <span role="cell" class="flex justify-start max-[1279px]:justify-end">

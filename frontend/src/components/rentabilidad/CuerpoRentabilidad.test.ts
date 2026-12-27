@@ -36,13 +36,20 @@ describe('CuerpoRentabilidad', () => {
     expect(h.indexOf('rent-tarjeta-neta')).toBeLessThan(h.indexOf('rent-tarjeta-vendido'))
     expect(texto(h)).toContain('Ganancia de diciembre ≈ $412.350 estimada')
   })
-  it('con avisos: un renglón por mensaje y «Cargar comisiones»', async () => {
+  // Auditoría 2026-12-26, U-013: varios avisos iguales eran un cartel de cuatro renglones que empujaba la tabla.
+  it('con varios avisos: un solo renglón con la cantidad y «Cargar comisiones»', async () => {
     const h = dibujar(listo(await informe()))
-    expect(h.match(/data-testid="rent-aviso"/g)).toHaveLength(2)
-    expect(texto(h)).toContain(rentJSON.avisos[0].mensaje)
-    expect(texto(h)).toContain(rentJSON.avisos[1].mensaje)
+    expect(h.match(/data-testid="rent-aviso"/g)).toHaveLength(1)
+    // Revisión de dinero: dice de qué cuentas son, y no «sin cargar» (una tiene comisión, pero empezó después).
+    expect(texto(h)).toContain('Hay pagos sin comisión en 2 cuentas (Almacén MP y Mercado Pago Local): se toman como cero.')
+    expect(texto(h)).not.toContain('sin cargar')
+    expect(texto(h)).not.toContain(rentJSON.avisos[0].mensaje)
     expect(h).toContain('data-testid="rent-cargar-comisiones"')
     expect(texto(h)).toContain('Cargar comisiones')
+  })
+  it('con un solo aviso: su mensaje, que dice de qué cuenta es', async () => {
+    const h = dibujar(listo(await informe((j) => (j.avisos = [j.avisos[0]]))))
+    expect(texto(h)).toContain(rentJSON.avisos[0].mensaje)
   })
   it('sin avisos no hay caja ni botón', async () => {
     const h = dibujar(listo(await informe((j) => (j.avisos = []))))

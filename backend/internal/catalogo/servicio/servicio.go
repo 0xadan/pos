@@ -88,8 +88,11 @@ type FiltroProductos struct {
 	Revisar     string
 	PrecioAntes time.Time
 	VenceHasta  string
-	DesdeID     int64
-	Limite      int
+	// OcultarAgotados deja afuera de por_vencer lo que controla stock y se quedó sin nada: ya no hay qué venza
+	// (propuesta 0149). Lo fija el servicio con el control global prendido.
+	OcultarAgotados bool
+	DesdeID         int64
+	Limite          int
 }
 
 // Unicidad dice qué valores de un producto ya usa otro producto activo.
@@ -264,6 +267,8 @@ type Repositorio interface {
 	// si no hay fila. GuardarCacheEAN es upsert (es una caché, no un registro).
 	LeerCacheEAN(ctx context.Context, q db.Ejecutor, codigo string) (FilaCacheEAN, bool, error)
 	GuardarCacheEAN(ctx context.Context, q db.Ejecutor, f FilaCacheEAN) error
+	// ListarProductosSinFoto: activos sin foto, una fila por código, del más vendido al menos (ADR 0135).
+	ListarProductosSinFoto(ctx context.Context, q db.Ejecutor) ([]ProductoSinFoto, error)
 
 	// Aumento masivo (T-PC1-20, RF-13): activos NORMAL y PESABLE que cumplen
 	// categoría, rubro y proveedor (la marca la filtra el servicio), en orden
@@ -452,12 +457,16 @@ type Servicio struct {
 	fuenteEANPrendida func(fuente string) bool
 	plazoCadenaEAN    time.Duration      // 0 = dominio.PlazoCadenaEAN
 	fotosEAN          DescargadorFotoEAN // nil = sin foto sugerida
-	muFotoEAN         sync.Mutex         // última foto sugerida bajada (miniatura y «Usar esta foto»)
-	ultimaFotoEAN     fotoEANBajada
+	muFotoEAN         sync.Mutex         // últimas fotos sugeridas bajadas (miniatura y «Usar esta foto»)
+	fotosBajadas      []fotoEANBajada
+	fuentesFoto       []ConsultorEAN // solo para la foto (ADR 0135)
+	busqFotos         busquedaFotos  // «Buscar fotos que faltan»
 
 	// multiplo es redondeo_precio_multiplo_centavos (RF-40): solo para el
 	// aumento por % y costo + margen.
-	multiplo dinero.Centavos
+	multiploFijo dinero.Centavos
+	// multiploVigente lee el múltiplo en cada cálculo: cambiarlo en Configuración rige al instante (propuesta 0149).
+	multiploVigente func() dinero.Centavos
 	// alertaCostoPB es alerta_costo_pb (RF-72): suba de costo que dispara la alerta; <= 0 = sin alertas.
 	alertaCostoPB dinero.PuntosBasicos
 	impEtiq       ImpresoraEtiquetas // nil = sin impresora de etiquetas
@@ -469,8 +478,9 @@ type Servicio struct {
 	balanza estadoBalanza
 
 	// RF-87: búsqueda tolerante y orden por más vendidos.
-	busq ConfigBusqueda
-	vend cacheVendidos
+	busq        ConfigBusqueda
+	busqVigente func() ConfigBusqueda // propuesta 0149: rige al instante
+	vend        cacheVendidos
 
 	// RF-56: fotos de productos.
 	fotos  ArchivosFoto // nil = sin carpeta de fotos
@@ -487,7 +497,17 @@ type Servicio struct {
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado
 // (features.json, RF-40). Se llama al armar.
-func (s *Servicio) FijarRedondeoPrecio(multiplo dinero.Centavos) { s.multiplo = multiplo }
+func (s *Servicio) FijarRedondeoPrecio(multiplo dinero.Centavos) { s.multiploFijo = multiplo }
+
+// ConRedondeoVigente hace que el múltiplo se lea en cada cálculo.
+func (s *Servicio) ConRedondeoVigente(f func() dinero.Centavos) { s.multiploVigente = f }
+
+func (s *Servicio) multiplo() dinero.Centavos {
+	if s.multiploVigente != nil {
+		return s.multiploVigente()
+	}
+	return s.multiploFijo
+}
 
 // FijarAlertaCosto fija el umbral de la alerta de costo (features.json, alerta_costo_pb; RF-72).
 // Se llama al armar.

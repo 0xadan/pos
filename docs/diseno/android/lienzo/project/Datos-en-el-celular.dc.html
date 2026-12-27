@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Datos en el celular</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Datos en el celular</h1></header><button type="button" class="franja aten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg><span class="t">1 cambio no se pudo subir</span></button><main class="cuerpo"><div class="panel" style="padding:6px 14px"><div class="dato"><span>Productos guardados</span><b>4.126</b></div><div class="dato"><span>Última copia</span><b>Hoy 10:22</b></div><div class="dato"><span>Conexión con el local</span><b>Sí, por Tailscale</b></div></div>
+     <button type="button" class="btn borde ancho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4"></path></svg>Actualizar ahora</button>
+     <h2 class="rotulo">Cambios que no subieron <span class="sello futuro">Backend futuro</span></h2>
+     <div class="panel"><div class="renglon" style="min-height:76px;align-items:flex-start;padding-top:10px;padding-bottom:10px"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5v5.5M12 16v.5"></path></svg><span class="t"><b>Etiqueta de Galletitas Express 3 u</b><small>El producto se dio de baja en la PC</small><span style="display:flex;gap:4px;margin:6px 0 0 -12px"><button type="button" class="btn texto" style="min-height:48px">Descartar</button><button type="button" class="btn texto" style="min-height:48px">Reintentar</button></span></span></div></div>
+     <h2 class="rotulo">Subidos hoy</h2><div class="panel"><button type="button" class="renglon "><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="m8.5 12 2.5 2.5 4.5-5"></path></svg><span class="t"><b>38 respuestas de la compra</b><small>Maxiconsumo</small><small>10:20</small></span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button><button type="button" class="renglon "><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="m8.5 12 2.5 2.5 4.5-5"></path></svg><span class="t"><b>2 fotos de boleta</b><small>10:21</small></span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 // RN-20, RN-21, CP-01, CP-02, RNF-03). El backend es la fuente de verdad de
 // ítems, totales, contador de unidades y último destacado. Importar este
 // módulo no dispara pedidos HTTP. Plan T-PC1-10.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, sinAvisoDeConexion } from '../lib/api'
 import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import { MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from '../lib/dinero'
 import type { ClientePanel, ProductoCodigoCaja } from '../lib/panel'
@@ -40,6 +40,8 @@ export interface EstadoTicketDatos {
   venta: VentaTicket | null
   cargando: boolean
   enviando: boolean
+  /** Hay un cobro esperando respuesta (F-006): solo ese se puede dejar de esperar. */
+  cobrando: boolean
   itemSeleccionadoId: number | null
   /** La fila está elegida a propósito (toque o ↑/↓): solo entonces se ven ✕ y + (T-DIS-05). */
   seleccionManual: boolean
@@ -83,6 +85,11 @@ export interface EstadoTicket {
   rechazarMultiplicadorPesable(): void
   establecerVenta(v: VentaTicket | null): void
   cobrar(p: PedidoCobrar): Promise<ResultadoCobroTicket | null>
+  /**
+   * El cajero deja de esperar la respuesta del cobro (F-006): libera la caja SIN cortar el pedido, porque el backend
+   * puede estar terminándolo. Si la respuesta llega después, se respeta. `false` si no había un cobro esperando.
+   */
+  soltarCobro(): boolean
   /** Tecla C / botón «Ticket / Factura» (RF-10). Sin argumento, alterna la marca vigente. */
   alternarFactura(facturar?: boolean): Promise<boolean>
   cancelar(motivo?: string): Promise<VentaTicket | null>
@@ -111,6 +118,7 @@ export function crearEstadoTicket(
     venta: null,
     cargando: false,
     enviando: false,
+    cobrando: false,
     itemSeleccionadoId: null,
     seleccionManual: false,
     multiplicador: 1,
@@ -154,6 +162,11 @@ export function crearEstadoTicket(
   function limpiar(): void {
     establecerVenta(null)
   }
+
+  // Cobros (F-006): el que espera respuesta y los que el cajero dejó de esperar.
+  let cobros = 0
+  let cobroEsperando = 0
+  let cobrosSoltados: number[] = []
 
   async function cargar(): Promise<void> {
     const mia = ++lectura
@@ -231,9 +244,14 @@ export function crearEstadoTicket(
     alCambiarConexion(e, turnoAbierto) {
       const previa = conexionPrevia
       conexionPrevia = e
-      if (e === 'conectado' && previa !== 'conectado' && turnoAbierto) {
-        void cargar()
+      if (e !== 'conectado' || previa === 'conectado') return
+      // El aviso de que no había conexión ya no es cierto (F-021): se va solo. Cualquier otro error queda.
+      if (estado.codigoError === 'sin_conexion' || estado.error === MENSAJE_SIN_CONEXION) {
+        estado.error = null
+        estado.codigoError = null
       }
+      estado.aviso = sinAvisoDeConexion(estado.aviso)
+      if (turnoAbierto) void cargar()
     },
 
     fijarMultiplicador(n) {
@@ -584,6 +602,9 @@ export function crearEstadoTicket(
 
     async cobrar(p) {
       if (estado.enviando || !cliente.cobrar) return null
+      const mio = ++cobros
+      cobroEsperando = mio
+      estado.cobrando = true
       estado.enviando = true
       estado.error = null
       estado.codigoError = null
@@ -598,15 +619,34 @@ export function crearEstadoTicket(
         estado.aviso = null
         estado.error = null
         audio.ok()
+        // Respuesta de un cobro que ya no se esperaba: en pantalla puede haber otra cosa, se relee.
+        if (cobrosSoltados.includes(mio)) void cargar()
         return res
       } catch (e) {
+        // Ya no se esperaba: ni sonido ni un error que pise lo que hay en pantalla.
+        if (cobrosSoltados.includes(mio)) return null
         audio.error()
         estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
         estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return null
       } finally {
-        estado.enviando = false
+        // Un cobro soltado ya liberó la caja: no le saca el «enviando» a lo que se esté haciendo ahora.
+        if (cobrosSoltados.includes(mio)) cobrosSoltados = cobrosSoltados.filter((x) => x !== mio)
+        else estado.enviando = false
+        if (cobroEsperando === mio) {
+          cobroEsperando = 0
+          estado.cobrando = false
+        }
       }
+    },
+
+    soltarCobro() {
+      if (cobroEsperando === 0) return false
+      cobrosSoltados = [...cobrosSoltados, cobroEsperando]
+      cobroEsperando = 0
+      estado.cobrando = false
+      estado.enviando = false
+      return true
     },
 
     async cancelar(motivo) {

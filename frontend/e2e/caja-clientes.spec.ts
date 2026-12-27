@@ -369,7 +369,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await page.getByTestId('cobrar-cuenta').click()
   const cobro = page.getByTestId('ventana-cobro-cc')
   await expect(cobro.getByLabel('Cuánto paga')).toHaveValue('5.000')
-  await expect(cobro.getByTestId('cc-va-a-deber')).toHaveText('$0')
+  await expect(cobro.getByTestId('cc-fila-previa').getByRole('cell').last()).toHaveText('$0')
   await cobro.getByTestId('cobro-cc-confirmar').click()
   await cobro.getByTestId('cobro-cc-cerrar').click()
   await expect(cobro).toHaveCount(0)
@@ -527,4 +527,45 @@ test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
 
     await limpiarTicketYClientes(page)
   })
+})
+
+// RF-21 (auditoría 2026-12-26, N-11): Enter y Esc seguidos mientras la búsqueda todavía no contestó. Enter esperaba
+// la búsqueda y, aunque la ventana ya se había cerrado con Esc, asignaba igual el primero de la lista.
+test('clientes: N-11 — Esc después de Enter, con la búsqueda sin contestar, no asigna el cliente', async ({ page }) => {
+  await prepararCajaClientes(page)
+  await crearClienteAPI(page, { nombre: `Nora Tardía ${Date.now()}`, limite_centavos: 1_000_000, saldo_inicial_centavos: 0 })
+  const asignaciones: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/caja/ticket/cliente') asignaciones.push(r.postData() ?? '')
+  })
+
+  await page.keyboard.press('w')
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
+  await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
+
+  // La búsqueda queda sin contestar hasta que la prueba la suelta.
+  let soltar!: () => void
+  const retenida = new Promise<void>((ok) => (soltar = ok))
+  let retenidas = 0
+  await page.route('**/api/clientes?*', async (ruta) => {
+    retenidas++
+    await retenida
+    await ruta.fallback()
+  })
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), 'nora')
+  await expect.poll(() => retenidas).toBeGreaterThan(0)
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press('Escape')
+  await expect(modalW).toHaveCount(0)
+
+  soltar()
+  await page.waitForTimeout(600)
+  expect(asignaciones).toEqual([])
+  await expect(page.getByTestId('aviso-deuda-cliente')).toHaveCount(0)
+  const t = (await (await page.request.get('/api/caja/ticket')).json()) as { venta: { cliente?: unknown } | null }
+  expect(t.venta?.cliente ?? null).toBeNull()
+  await page.unroute('**/api/clientes?*')
+  await limpiarTicketYClientes(page)
 })

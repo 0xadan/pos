@@ -6,7 +6,7 @@
   import type { Cliente, ClienteClientesApi, FiltroDeudores } from '../../lib/clientesApi'
   import { estadoFilaCliente, resumenClientes } from '../../lib/clientesVista'
   import { hrefGestion } from '../../lib/gestion'
-  import { ordenarDeudoresPrimero } from '../../lib/iniciales'
+  import { ordenarDeudoresPrimero, ordenarPorNombre } from '../../lib/iniciales'
   import { operador } from '../../stores/operador.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -84,7 +84,7 @@
       const r = await clientesApi.listar({ q: texto.trim() || undefined, incluirBajas: filtro === 'bajas' })
       if (mia === consulta) {
         const propios = filtro === 'bajas' ? r.filter((c) => !c.activo) : filtro === 'deuda' ? r.filter((c) => c.saldoCentavos > 0) : r
-        clientes = ordenarDeudoresPrimero(propios)
+        clientes = ordenarDeudoresPrimero(ordenarPorNombre(propios))
         error = null
       }
     } catch (e) {
@@ -205,7 +205,11 @@
                 class="min-h-12.5! px-3! max-[1279px]:flex-col! max-[1279px]:items-stretch! max-[1279px]:gap-0!"
               >
                 {#snippet fin()}
-                  <Estado tono={e.tono} texto={e.texto} testid="cliente-chip" class="max-w-[60%] shrink-0 max-[1279px]:max-w-full" />
+                  {#if e.sinIcono}
+                    <span class="max-w-[60%] shrink-0 truncate text-detalle font-semibold text-apagado max-[1279px]:max-w-full" data-testid="cliente-chip">{e.texto}</span>
+                  {:else}
+                    <Estado tono={e.tono} texto={e.texto} testid="cliente-chip" class="max-w-[60%] shrink-0 max-[1279px]:max-w-full" />
+                  {/if}
                 {/snippet}
               </ItemLista>
             {/each}

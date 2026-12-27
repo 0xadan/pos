@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Lista sugerida, con el motivo</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Pedido a Maxiconsumo</h1><button type="button" class="btn-icono" aria-label="Agregar un producto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><div class="cuenta-fija"><div class="n"><span>Suma</span><b>$238.400,00</b><span>38 productos</span></div></div>
+     <main class="cuerpo"><div class="chips" role="group" aria-label="Qué mirar"><button type="button" class="chip" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Desde la última compra · 9 días</button><button type="button" class="chip" aria-pressed="false">Se acabó · 9</button><button type="button" class="chip" aria-pressed="false">Queda poco · 11</button></div>
+     <h2 class="rotulo">Almacén</h2>
+     <div class="panel"><div class="renglon" style="flex-direction:column;align-items:stretch;gap:6px;padding-top:10px;padding-bottom:10px"><span class="t"><b>Aceite Natura 900 ml</b><small>Vendiste 21, quedan 0. Lo anotó Marta. Bulto de 12</small></span><span style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="sello error"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"></path><path d="m9 9 6 6M15 9l-6 6"></path></svg>Se acabó</span><span class="contador"><button type="button" class="btn-icono" aria-label="Un bulto menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button><b>2</b><button type="button" class="btn-icono" aria-label="Un bulto más"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></span></span></div><div class="renglon" style="flex-direction:column;align-items:stretch;gap:6px;padding-top:10px;padding-bottom:10px"><span class="t"><b>Yerba Playadito 1 kg</b><small>Vendiste 23, quedan 4. Bulto de 10</small></span><span style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="sello aten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg>Queda poco</span><span class="contador"><button type="button" class="btn-icono" aria-label="Un bulto menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button><b>3</b><button type="button" class="btn-icono" aria-label="Un bulto más"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></span></span></div><div class="renglon" style="flex-direction:column;align-items:stretch;gap:6px;padding-top:10px;padding-bottom:10px"><span class="t"><b>Fideos Matarazzo 500 g</b><small>Vendiste 19, quedan 15. Bulto de 24</small></span><span style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="sello apagado"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="m8.5 12 2.5 2.5 4.5-5"></path></svg>Se vende</span><span class="contador"><button type="button" class="btn-icono" aria-label="Un bulto menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button><b>1</b><button type="button" class="btn-icono" aria-label="Un bulto más"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></span></span></div></div></main>
+     <div class="pie-fijo-app"><button type="button" class="btn-icono" style="border:1.5px solid var(--borde-ctl)" aria-label="Mandar el pedido por WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"></circle><circle cx="17.5" cy="6" r="2.5"></circle><circle cx="17.5" cy="18" r="2.5"></circle><path d="m8.2 10.8 7-3.6M8.2 13.2l7 3.6"></path></svg></button><button type="button" class="btn lleno principal" style="flex:1">Mandar al celular…</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

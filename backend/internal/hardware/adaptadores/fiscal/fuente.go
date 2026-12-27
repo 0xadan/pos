@@ -60,6 +60,21 @@ func (f *Fuente) MarcarImpresos(ctx context.Context, tx db.Ejecutor, ids []int64
 	return f.svc.MarcarImpresos(ctx, tx, ids, sobrescribir)
 }
 
+// emisionConFalla dice si el evento de emisión del comprobante ya falló alguna vez. «estado <> 'PROCESADO'» no cambia
+// el resultado (ninguna de las fallas es de un evento procesado): repite la condición del índice outbox_abiertos para
+// no recorrer todo el outbox en cada impresión (auditoría 2026-12-26, B-018).
+func emisionConFalla(ctx context.Context, q db.Ejecutor, comprobanteID int64) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE evento = 'ComprobanteEmisionPedida' AND estado <> 'PROCESADO'
+		AND json_extract(payload_json, '$.comprobante_id') = ?
+		AND (estado = 'ERROR' OR (estado != 'PROCESADO' AND ultimo_error IS NOT NULL)
+			OR (estado = 'PENDIENTE' AND intentos > 0) OR (estado = 'EN_PROCESO' AND intentos > 1))`, comprobanteID).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("hardware: leer el evento de emisión: %w", err)
+	}
+	return n > 0, nil
+}
+
 // FacturasDeVenta devuelve el estado de la facturación de la venta y sus Facturas C con CAE, en orden de id.
 // facturacionEventoID 0 (reimpresión) cuenta como resuelta: no hay evento que esperar. La factura de un cobro recibido
 // unido a la venta entra solo en la reimpresión: no la pidió esta venta, así que el ticket ni la espera ni la imprime solo.
@@ -107,19 +122,16 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 			// Fallas previas a reservar el número (TA, último autorizado, serie ocupada) quedan en el evento de
 			// emisión y no suben `intentos` del comprobante. La emisión corre en otro carril (ADR 0074): la toma ya suma
 			// el intento, así que el primero EN_PROCESO es ARCA contestando y no una falla.
-			var n int
-			err := q.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE evento = 'ComprobanteEmisionPedida'
-				AND json_extract(payload_json, '$.comprobante_id') = ?
-				AND (estado = 'ERROR' OR (estado != 'PROCESADO' AND ultimo_error IS NOT NULL)
-					OR (estado = 'PENDIENTE' AND intentos > 0) OR (estado = 'EN_PROCESO' AND intentos > 1))`, c.ID).Scan(&n)
+			falla, err := emisionConFalla(ctx, q, c.ID)
 			if err != nil {
-				return fmt.Errorf("hardware: leer el evento de emisión: %w", err)
+				return err
 			}
-			if n > 0 {
+			if falla {
 				eventoConError = true
 			}
 			// Serie ocupada: otro comprobante de la misma serie tiene número sin CAE e intentos > 0 (incierto o
 			// incidente). El outbox deja ese evento sin error (SeguirEn), así que se mira la serie, no el evento.
+			var n int
 			if err := q.QueryRowContext(ctx, `SELECT count(*) FROM comprobante_fiscal o JOIN comprobante_fiscal c
 				ON o.cuit = c.cuit AND o.punto_venta = c.punto_venta AND o.tipo_cbte = c.tipo_cbte AND o.id <> c.id
 				WHERE c.id = ? AND o.estado = 'PendienteCAE' AND o.numero IS NOT NULL AND o.cae IS NULL AND o.intentos > 0`,

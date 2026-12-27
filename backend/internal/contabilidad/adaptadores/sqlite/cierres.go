@@ -286,13 +286,14 @@ func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor) (int, err
 	return n, nil
 }
 
+// Lo vendido es todo lo del turno, sin cortar por la hora del cierre: es lo mismo que contó el Z (B-008).
 const selectCierre = `SELECT t.id, t.apertura, t.cierre, u.nombre, t.fondo_fijo_centavos,
 	t.esperado_efectivo_centavos, t.contado_efectivo_centavos, t.diferencia_centavos, a.detalle_json,
 	cz.nombre, t.nota_cierre,
 	(SELECT COALESCE(SUM(p.monto_centavos), 0) FROM pago p
-		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at <= t.cierre),
+		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO'),
 	(SELECT count(DISTINCT p.venta_id) FROM pago p
-		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at <= t.cierre)
+		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO')
 	FROM caja_turno t JOIN usuario u ON u.id = t.usuario_id
 	LEFT JOIN arqueo_detalle a ON a.turno_id = t.id
 	LEFT JOIN (SELECT l.entidad_id, uz.nombre, MAX(l.id) FROM log_auditoria l JOIN usuario uz ON uz.id = l.usuario_id

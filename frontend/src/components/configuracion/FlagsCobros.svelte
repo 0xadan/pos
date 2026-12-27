@@ -5,12 +5,10 @@
   import type { Configuracion } from '../../lib/configuracionApi'
   import { VENCIMIENTO_QR_MIN_S, segundosAVencimiento, vencimientoASegundos } from '../../lib/configuracionVista'
   import { mensajeDe, type GuardarSeccion } from './comun'
-  import Boton from '../base/Boton.svelte'
   import Casilla from '../base/Casilla.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import Panel from '../base/Panel.svelte'
-  import AvisoReinicio from './AvisoReinicio.svelte'
-  import Resultado from './Resultado.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
 
   let { flags, guardar }: { flags: Configuracion['flags']; guardar: GuardarSeccion } = $props()
 
@@ -60,8 +58,6 @@
 </script>
 
 <Panel titulo="Cobro con Mercado Pago" class="shrink-0" testid="flags-cobros">
-  {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
-  <Resultado {estado} {error} />
   {#if editables.has('mp_qr_vencimiento')}
     <div class="flex items-center gap-3" data-testid="flag-mp_qr_vencimiento">
       <span class="flex-1 text-control font-semibold">El QR de la caja dura</span>
@@ -74,7 +70,5 @@
   {#if editables.has('mp_integracion_enabled')}
     <div data-testid="flag-mp_integracion_enabled"><Casilla texto="Integración con Mercado Pago" bind:checked={b.mp_integracion_enabled} /></div>
   {/if}
-  <div class="flex justify-end">
-    <Boton tamano="encabezado" onclick={() => void alGuardar()} aria-label="Guardar Mercado Pago · PIN">Guardar</Boton>
-  </div>
+  <GuardarPanel inactivo={JSON.stringify(b) === JSON.stringify(inicial())} {estado} {error} guardar={() => alGuardar()} />
 </Panel>

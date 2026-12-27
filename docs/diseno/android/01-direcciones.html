@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#EEF1F5">
+<title>POS Android · Paso 1 · Dos direcciones para elegir</title>
+<style>
+@font-face {
+  font-family: 'Inter';
+  src: url('letras/inter-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-display: swap;
+}
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+body {
+  margin: 0; padding: 32px 24px 64px;
+  font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5;
+  color: #14202E; background: #EEF1F5;
+  -webkit-tap-highlight-color: transparent;
+}
+h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; }
+h3 { font-size: 13px; font-weight: 700; margin: 0 0 10px; color: #4A5766; }
+p { margin: 0 0 10px; max-width: 72ch; }
+.pagina { max-width: 1200px; margin: 0 auto; }
+.ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 32px; margin: 12px 0 24px; max-width: 1100px; }
+.ficha div { border-top: 1px solid #D3DAE3; padding-top: 8px; }
+.ficha b { display: block; font-size: 12.5px; color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.muestra { font-size: 12.5px; color: #4A5766; }
+
+/* ───────── Teléfono (360×800) ───────── */
+.tel {
+  width: 360px; height: 800px; flex: none; position: relative; overflow: hidden;
+  border-radius: 28px; outline: 1px solid #8793A3; outline-offset: 3px;
+  display: flex; flex-direction: column;
+  background: var(--fondo); color: var(--tinta);
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+}
+.tel button, .tel a { font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
+.tel button { border: 0; background: none; padding: 0; }
+.tel :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.tel svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sis { height: 28px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra); color: var(--sobre-barra); }
+.sis svg { width: 14px; height: 14px; }
+.barra { flex: none; display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 0 4px 0 16px; background: var(--barra); color: var(--sobre-barra); }
+.barra h4 { flex: 1; min-width: 0; margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icono-btn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 24px; }
+.hud { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 16px; font-size: 12.5px; font-weight: 600; background: var(--hud); color: var(--sobre-hud); }
+.hud svg { width: 16px; height: 16px; }
+.cuerpo { flex: 1; min-height: 0; overflow: hidden; padding: var(--aire); display: flex; flex-direction: column; gap: var(--aire); }
+.rot { font-size: 12.5px; font-weight: 700; color: var(--tinta2); margin: 0; }
+.panel { background: var(--sup); border: var(--borde); border-radius: var(--radio); }
+.renglon { display: flex; align-items: center; gap: 12px; min-height: var(--alto-renglon); padding: 6px 14px; width: 100%; text-align: left; }
+.renglon + .renglon { border-top: 1px solid var(--linea); }
+.renglon .t { flex: 1; min-width: 0; }
+.renglon .t b { display: block; font-size: var(--letra); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.renglon .t span { display: block; font-size: 12.5px; color: var(--tinta2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.renglon .n { font-size: var(--letra); font-weight: 700; }
+.renglon > svg:first-child { color: var(--acento-icono); }
+.renglon > svg:last-child { color: var(--tinta2); width: 20px; height: 20px; }
+.renglon .t span.est, .est { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; }
+.est svg { width: 16px; height: 16px; }
+.renglon .t span.est.aten, .est.aten { color: var(--aten); } .renglon .t span.est.listo, .est.listo { color: var(--listo); }
+.placa { background: var(--placa); color: var(--sobre-placa); border-radius: var(--radio); padding: var(--placa-aire); }
+.placa small { display: block; font-size: 12.5px; font-weight: 700; }
+.placa strong { display: block; font-size: var(--precio); font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
+.placa em { font-style: normal; font-size: 13px; font-weight: 600; }
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--alto-btn); padding: 0 20px; border-radius: var(--radio-btn); font-size: var(--letra); font-weight: 700; }
+.tel button.btn.pri { background: var(--pri); color: var(--sobre-pri); }
+.tel button.btn.sec { border: 1.5px solid var(--borde-ctl); color: var(--pri-texto); background: var(--sup); }
+.par { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.foto { width: var(--foto); height: var(--foto); flex: none; display: grid; place-items: center; border-radius: var(--radio); border: 1.5px dashed var(--borde-ctl); color: var(--tinta2); font-size: 11.5px; font-weight: 600; text-align: center; }
+.cab { display: flex; gap: 12px; align-items: center; }
+.cab b { display: block; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
+.cab span { font-size: 12.5px; color: var(--tinta2); }
+.tel .fab { position: absolute; right: 16px; bottom: 96px; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 20px 0 16px; border-radius: var(--radio-fab); background: var(--fab); color: var(--sobre-fab); font-size: 15px; font-weight: 800; box-shadow: 0 2px 6px rgba(8, 20, 40, .28); }
+.nav { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); height: 80px; padding: 0 4px 12px; background: var(--nav); color: var(--sobre-nav); border-top: 1px solid var(--linea-nav); }
+.nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; }
+.nav a i { display: grid; place-items: center; width: 56px; height: 32px; border-radius: 16px; }
+.nav a[aria-current] { color: var(--nav-act-texto); font-weight: 800; }
+.nav a[aria-current] i { background: var(--nav-act); color: var(--sobre-nav-act); }
+
+/* ───────── A · Mostrador de bolsillo ───────── */
+.a { --aire: 12px; --radio: 12px; --radio-btn: 10px; --radio-fab: 16px; --alto-renglon: 56px; --alto-btn: 48px; --letra: 14px; --precio: 36px; --placa-aire: 12px 14px; --foto: 72px; --placa: #FFC627; --sobre-placa: #0E2647; }
+.a.claro { --fondo: #EEF1F5; --sup: #FFFFFF; --tinta: #14202E; --tinta2: #4A5766; --linea: #E6EAF0; --borde: 1px solid #D3DAE3; --borde-ctl: #8793A3;
+  --barra: #13315C; --sobre-barra: #FFFFFF; --hud: #E3ECF8; --sobre-hud: #13315C; --pri: #13315C; --sobre-pri: #FFFFFF; --pri-texto: #13315C; --acento-icono: #13315C;
+  --fab: #13315C; --sobre-fab: #FFFFFF; --nav: #FFFFFF; --sobre-nav: #4A5766; --linea-nav: #D3DAE3; --nav-act: #E3ECF8; --sobre-nav-act: #13315C; --nav-act-texto: #13315C;
+  --aten: #8A4B00; --listo: #1B6E3C; --foco: #13315C; }
+.a.oscuro { --fondo: #0B1626; --sup: #14243B; --tinta: #E8EEF7; --tinta2: #A9B6C8; --linea: #25374F; --borde: 1px solid #2A3D58; --borde-ctl: #6F829C;
+  --barra: #0B1626; --sobre-barra: #E8EEF7; --hud: #3A2A00; --sobre-hud: #FFD466; --pri: #A9C7F5; --sobre-pri: #0E2647; --pri-texto: #A9C7F5; --acento-icono: #A9C7F5;
+  --fab: #A9C7F5; --sobre-fab: #0E2647; --nav: #101E33; --sobre-nav: #A9B6C8; --linea-nav: #25374F; --nav-act: #27456F; --sobre-nav-act: #E8EEF7; --nav-act-texto: #E8EEF7;
+  --aten: #FFB95C; --listo: #7FD6A0; --foco: #FFC627; }
+
+/* ───────── B · Cartel de góndola ───────── */
+.b { --aire: 16px; --radio: 20px; --radio-btn: 28px; --radio-fab: 28px; --alto-renglon: 68px; --alto-btn: 56px; --letra: 16px; --precio: 52px; --placa-aire: 18px 20px 20px; --foto: 88px; --placa: #FFC627; --sobre-placa: #0E2647; }
+.b.claro { --fondo: #FFFFFF; --sup: #F2F5FA; --tinta: #0E2647; --tinta2: #44546B; --linea: #DCE3EE; --borde: 0; --borde-ctl: #0E2647;
+  --barra: #FFC627; --sobre-barra: #0E2647; --hud: #0E2647; --sobre-hud: #FFFFFF; --pri: #0E2647; --sobre-pri: #FFFFFF; --pri-texto: #0E2647; --acento-icono: #0E2647;
+  --fab: #FFC627; --sobre-fab: #0E2647; --nav: #0E2647; --sobre-nav: #C3CFE2; --linea-nav: #0E2647; --nav-act: #FFC627; --sobre-nav-act: #0E2647; --nav-act-texto: #FFFFFF;
+  --aten: #8A4B00; --listo: #1B6E3C; --foco: #0E2647; }
+.b.oscuro { --fondo: #070C14; --sup: #131C2B; --tinta: #F3F6FB; --tinta2: #A9B6C8; --linea: #263347; --borde: 0; --borde-ctl: #F3F6FB;
+  --barra: #070C14; --sobre-barra: #FFC627; --hud: #FFC627; --sobre-hud: #0E2647; --pri: #FFC627; --sobre-pri: #0E2647; --pri-texto: #F3F6FB; --acento-icono: #FFC627;
+  --fab: #FFC627; --sobre-fab: #0E2647; --nav: #131C2B; --sobre-nav: #A9B6C8; --linea-nav: #263347; --nav-act: #FFC627; --sobre-nav-act: #0E2647; --nav-act-texto: #F3F6FB;
+  --aten: #FFB95C; --listo: #7FD6A0; --foco: #FFC627; }
+.b .barra { min-height: 64px; }
+.b .barra h4 { font-size: 22px; font-weight: 900; }
+.b .rot { font-size: 13px; }
+.b .cartel { margin: calc(var(--aire) * -1) calc(var(--aire) * -1) 0; padding: 4px 20px 22px; background: var(--placa); color: var(--sobre-placa); border-radius: 0 0 28px 28px; }
+.b.oscuro .cartel { margin: 0; border-radius: 20px; padding: 18px 20px 20px; }
+.b .cartel small { font-size: 13px; font-weight: 700; display: block; }
+.b .cartel strong { display: block; font-size: 44px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
+.b .cartel em { font-style: normal; font-size: 14px; font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · dos direcciones para elegir</h1>
+  <p>Las dos parten del sistema que ya aprobaste para la PC (azul <span translate="no">#13315C</span>, amarillo <span translate="no">#FFC627</span>, letra Inter) y lo llevan a Android con sus piezas propias: barra de abajo, botón flotante para escanear, hojas que suben desde abajo y tema claro y oscuro. Cambia cuánto manda cada color, cuánto entra por pantalla y cuál es el gesto que la hace reconocible.</p>
+  <p class="muestra">Los nombres, precios y cantidades son datos de muestra. Tamaño real: 360×800.</p>
+
+  <h2>A · Mostrador de bolsillo</h2>
+  <p>El mismo POS de la PC, en la mano. Azul en la barra de arriba, paneles blancos con línea y renglones parejos. El amarillo aparece una sola vez por pantalla: la placa del precio que se dice en voz alta.</p>
+  <div class="ficha">
+    <div><b>Se reconoce por</b>La placa amarilla del precio: igual en la ficha, sobre la cámara al escanear y en la etiqueta.</div>
+    <div><b>Entra por pantalla</b>Mucho: 6 a 7 renglones de 56 px. Sirve para listas largas y para ver todo de una.</div>
+    <div><b>A favor</b>Cero reaprendizaje entre PC y celular. Estados (ámbar, verde, rojo) nunca se confunden con la marca.</div>
+    <div><b>Riesgo</b>Más sobrio. Con una mano y apurado, los renglones compactos piden más puntería.</div>
+  </div>
+  <div class="fila" id="fila-a"></div>
+
+  <h2>B · Cartel de góndola</h2>
+  <p>El celular como el cartel de precio del local: amarillo de lado a lado arriba, tinta azul bien oscura, números enormes y botones redondos y altos. Menos cosas por pantalla, cada una más grande.</p>
+  <div class="ficha">
+    <div><b>Se reconoce por</b>El cartel: una franja amarilla que cuelga de arriba con el número del momento, como un cartel de oferta.</div>
+    <div><b>Entra por pantalla</b>Poco: 4 renglones de 68 px, botones de 56 px. Pensado para el pulgar y para leer de un vistazo al sol.</div>
+    <div><b>A favor</b>Se lee de lejos y con reflejos. Tiene más carácter propio de celular.</div>
+    <div><b>Riesgo</b>Rompe la regla de la PC «el amarillo nunca va en botones». El amarillo queda cerca del ámbar de «atención». Más desplazamiento en listas.</div>
+  </div>
+  <div class="fila" id="fila-b"></div>
+
+  <p class="nota" style="margin-top:40px">Nota de diseño · no va en la pantalla: en las dos, la navegación, los controles y los gestos son los de Android (Material 3). Lo que cambia es letra, color, densidad y un gesto propio.</p>
+</main>
+
+<script>
+const I = {
+  inicio: '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+  caja: '<path d="M3 8 12 3l9 5v8l-9 5-9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  carro: '<path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6.2"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+  oferta: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+  mas: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  escanear: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M11 9v6M14 9v6M17 9v6"/>',
+  aldia: '<path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"/><path d="m9.5 13 2 2 3.5-3.5"/>',
+  sinred: '<path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 9 6.8M12.5 6.03a6 6 0 0 1 5.4 5.5A3.5 3.5 0 0 1 19 17.6M3 3l18 18"/>',
+  atras: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  camara: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  imprimir: '<path d="M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z"/>',
+  lapiz: '<path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+  ir: '<path d="m9 6 6 6-6 6"/>',
+  alerta: '<path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"/>',
+  reloj: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  cobro: '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/>',
+  etiqueta: '<path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/>',
+  lista: '<path d="m4 7 1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18M11 7h9M11 13h9M11 19h9"/>',
+  persona: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  ok: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'
+};
+const ico = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const sis = `<div class="sis" aria-hidden="true"><span>10:24</span><span>${ico('aldia')}</span></div>`;
+const nav = (act) => `<nav class="nav" aria-label="Secciones">${[
+  ['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['cobro', 'Vender'], ['mas', 'Más']
+].map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const hud = (sinRed) => sinRed
+  ? `<div class="hud" role="status">${ico('sinred')}Sin conexión · 2 cambios por subir</div>`
+  : `<div class="hud" role="status">${ico('aldia')}Al día · datos de hace 2 min</div>`;
+const fab = `<button type="button" class="fab">${ico('escanear')}Escanear</button>`;
+const renglon = (i, t, s, n) => `<button type="button" class="renglon">${ico(i)}<span class="t"><b>${t}</b><span>${s}</span></span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir')}</button>`;
+
+function inicio(dir, tema, sinRed) {
+  const hoy = dir === 'a'
+    ? `<p class="rot">Hoy</p>
+       <div class="panel">
+         <div class="renglon">${ico('cobro')}<span class="t"><b>Vendido hoy</b><span>112 ventas · abrió Marta, 08:02</span></span><span class="n">$486.320,50</span></div>
+       </div>`
+    : `<div class="cartel"><small>Vendido hoy</small><strong>$486.320,50</strong><em>112 ventas · caja abierta por Marta, 08:02</em></div>`;
+  const resolver = dir === 'a'
+    ? renglon('cobro', '3 cobros a revisar', 'Transferencias sin venta', '$41.200,00')
+      + renglon('etiqueta', '5 etiquetas sin imprimir', 'Cambiaron de precio ayer')
+      + renglon('reloj', '2 facturas en trámite', 'Esperando a ARCA')
+      + renglon('lista', 'Lista de compras', '14 productos · 6 tildados')
+      + renglon('persona', '4 clientes deben', 'El más viejo, hace 12 días', '$96.450,00')
+    : renglon('cobro', '3 cobros a revisar', 'Transferencias sin venta', '$41.200,00')
+      + renglon('etiqueta', '5 etiquetas sin imprimir', 'Cambiaron de precio ayer')
+      + renglon('lista', 'Lista de compras', '14 productos · 6 tildados');
+  return `<section class="tel ${dir} ${tema}" aria-label="Inicio, ${tema}">
+    ${sis}
+    <header class="barra"><h4 translate="no">El Molino</h4><button type="button" class="icono-btn" aria-label="Cambiar de usuario: Dueño">${ico('persona')}</button></header>
+    ${hud(sinRed)}
+    <div class="cuerpo">${hoy}<p class="rot">Para resolver</p><div class="panel">${resolver}</div></div>
+    ${fab}${nav('Inicio')}
+  </section>`;
+}
+
+function producto(dir, tema, sinRed) {
+  return `<section class="tel ${dir} ${tema}" aria-label="Producto, ${tema}">
+    ${sis}
+    <header class="barra" style="padding-left:4px"><button type="button" class="icono-btn" aria-label="Volver">${ico('atras')}</button><h4>Producto</h4><button type="button" class="icono-btn" aria-label="Sacar foto">${ico('camara')}</button></header>
+    ${hud(sinRed)}
+    <div class="cuerpo">
+      <div class="cab"><div class="foto">Sin foto</div><div><b>Yerba Playadito 1 kg</b><span>7790387000129 · Almacén</span></div></div>
+      <div class="placa"><small>Precio de venta</small><strong>$4.850,00</strong><em>Costo $3.620,00 · gana 34 %</em></div>
+      <div class="panel">
+        <div class="renglon">${ico('caja')}<span class="t"><b>Stock</b><span>Último ingreso, 22/12</span></span><span class="n">14 u</span></div>
+        <div class="renglon">${ico('etiqueta')}<span class="t"><b>Etiqueta de góndola</b><span class="est aten">${ico('alerta')}Sin imprimir desde el cambio</span></span></div>
+        ${dir === 'a' ? `<div class="renglon">${ico('oferta')}<span class="t"><b>Oferta</b><span>Ninguna vigente</span></span></div>` : ''}
+      </div>
+      <button type="button" class="btn pri">${ico('lapiz')}Cambiar precio</button>
+      <div class="par"><button type="button" class="btn sec">${ico('imprimir')}Etiqueta</button><button type="button" class="btn sec">${ico('camara')}Foto</button></div>
+    </div>
+    ${nav('Productos')}
+  </section>`;
+}
+
+for (const dir of ['a', 'b']) {
+  document.getElementById('fila-' + dir).innerHTML =
+    `<div><h3>Inicio del Dueño · claro</h3>${inicio(dir, 'claro', false)}</div>
+     <div><h3>Producto escaneado · claro</h3>${producto(dir, 'claro', false)}</div>
+     <div><h3>Producto escaneado · oscuro, sin conexión</h3>${producto(dir, 'oscuro', true)}</div>`;
+}
+</script>
+</body>
+</html>

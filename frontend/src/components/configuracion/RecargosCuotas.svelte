@@ -6,12 +6,11 @@
   import type { Seccion } from '../../lib/configuracionApi'
   import { porcentajeDePb } from '../../lib/recargosCuotas'
   import { parsearMargenPb } from '../../lib/formProducto'
-  import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
   import Panel from '../base/Panel.svelte'
   import { mensajeDe, type GuardarSeccion } from './comun'
-  import Resultado from './Resultado.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
 
   let { seccion, guardar }: { seccion: Seccion; guardar: GuardarSeccion } = $props()
 
@@ -61,7 +60,6 @@
 <Panel titulo="Recargo por cuotas" class="shrink-0" testid="recargos-cuotas">
   <p class="m-0 text-detalle text-tinta-suave">Sin renglones, se escribe a mano en el cobro.</p>
   <p class="m-0 text-detalle text-tinta-suave">Con el Point, el costo de las cuotas lo paga el local. El recargo tiene que cubrirlo.</p>
-  <Resultado {estado} />
   {#each filas as f, n (n)}
     <div class="flex items-end gap-2" data-testid="recargo-fila">
       <Campo class="w-24" rotulo="Cuotas" inputmode="numeric" bind:value={f.cuotas} />
@@ -69,9 +67,7 @@
       <Boton tamano="encabezado" aria-label="Quitar {f.cuotas || 'el renglón nuevo'}" onclick={() => filas.splice(n, 1)}>Quitar</Boton>
     </div>
   {/each}
-  {#if error}<Aviso tipo="error" titulo={error} rol="alert" />{/if}
-  <div class="flex items-center justify-between gap-2">
+  <GuardarPanel inactivo={JSON.stringify(filas) === JSON.stringify(inicial())} {estado} {error} guardar={() => alGuardar()}>
     <Boton tamano="encabezado" icono="mas" data-testid="recargo-agregar" onclick={() => filas.push({ cuotas: filas.length === 0 ? '1' : '', recargo: filas.length === 0 ? '0' : '' })}>Agregar cuotas</Boton>
-    <Boton tamano="encabezado" aria-label="Guardar recargo por cuotas · PIN" data-testid="recargo-guardar" onclick={() => void alGuardar()}>Guardar</Boton>
-  </div>
+  </GuardarPanel>
 </Panel>

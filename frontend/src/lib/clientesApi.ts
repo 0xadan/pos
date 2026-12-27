@@ -642,7 +642,8 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       }
       return {
         fiadoEnabled: r.fiado_enabled,
-        controlarLotes: r.controlar_lotes !== false,
+        // Si falta vale apagada, igual que en el backend (ADR 0132; auditoría 2026-12-26, N-04).
+        controlarLotes: r.controlar_lotes === true,
         impresionModo: r.impresion_modo,
         impresionDefault: r.impresion_default,
       }

@@ -46,3 +46,8 @@ export function insigniaCliente(c: ClienteFila): { texto: string; tono: TonoInsi
   if (c.estadoDeuda === 'limite_superado') return { texto: `${debe} · pasó el límite`, tono: 'superado' }
   return { texto: debe, tono: 'deuda' }
 }
+
+/** Por nombre sin que el acento mande al final (auditoría U-077): el backend ordena por bytes. Devuelve una copia. */
+export function ordenarPorNombre<T extends ClienteFila>(clientes: readonly T[]): T[] {
+  return [...clientes].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+}

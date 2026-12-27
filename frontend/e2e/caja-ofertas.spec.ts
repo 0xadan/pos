@@ -25,6 +25,7 @@ import {
   tonosError,
   tonosOk,
   TITULO_COBRO,
+  abrirVentasConTecla,
 } from './ayudas'
 import { abrirDevolucion, confirmarDevolucion, elegirMotivo, modalVentas, sumarDevolucion } from './consultas-d'
 
@@ -517,8 +518,7 @@ test('devolución de una oferta: 1 de 2 yogures → mensaje tal cual; los 2 → 
     await page.reload()
     await expect(page.getByLabel('Código')).toBeFocused()
 
-    await page.keyboard.press('Alt+t')
-    await expect(modalVentas(page)).toBeVisible()
+    await abrirVentasConTecla(page)
     await modalVentas(page).getByTestId('venta-fila').first().click()
     const dev = await abrirDevolucion(page)
     await sumarDevolucion(dev, yogur.nombre)

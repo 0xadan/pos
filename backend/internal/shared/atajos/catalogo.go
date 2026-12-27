@@ -82,6 +82,8 @@ var catalogo = []Accion{
 	{"cambiar_usuario", ModoEscaneo, "Cambiar usuario", "PC-4", "U", TemaOtros, "Cambiar usuario"},
 	{"ayuda", ModoEscaneo, "Ayuda con el mapa de teclas", "PC-1", "H", TemaOtros, "Ayuda"},
 	{"borrar_item", ModoEscaneo, "Borrar el ítem seleccionado", "PC-1", "Supr", TemaVenta, "Quitar línea"},
+	{"sumar_uno", ModoEscaneo, "Sumar uno al ítem seleccionado", "PC-1", "+", TemaVenta, "Sumar uno"},
+	{"restar_uno", ModoEscaneo, "Restar uno al ítem seleccionado", "PC-1", "-", TemaVenta, "Restar uno"},
 	{"linea_anterior", ModoEscaneo, "Seleccionar línea anterior", "PC-1", "↑", TemaVenta, "Moverse por las líneas"},
 	{"linea_siguiente", ModoEscaneo, "Seleccionar línea siguiente", "PC-1", "↓", TemaVenta, "Moverse por las líneas"},
 	// RF-63: panel de genéricos.

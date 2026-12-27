@@ -4,10 +4,9 @@
   import { untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { mensajeDe, type GuardarSeccion } from './comun'
-  import Boton from '../base/Boton.svelte'
   import Panel from '../base/Panel.svelte'
   import AjusteLlave from './AjusteLlave.svelte'
-  import Resultado from './Resultado.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
 
   let { flags, guardar }: { flags: Configuracion['flags']; guardar: GuardarSeccion } = $props()
 
@@ -30,7 +29,6 @@
 
 {#if flags.catalogo.some((f) => f.clave === 'controlar_lotes' && f.editable)}
   <Panel titulo="Tarjeta a mano" class="shrink-0" testid="controlar-lotes">
-    <Resultado {estado} {error} />
     <AjusteLlave
       titulo="Controlar lotes de tarjeta"
       detalle={prendida ? 'Cada cobro pide lote y cupón, para compararlo con la liquidación.' : 'No pide lote ni cupón. El sistema no avisa si cargás dos veces el mismo pago.'}
@@ -38,8 +36,6 @@
       onCambiar={(v) => (prendida = v)}
       testid="flag-controlar_lotes"
     />
-    <div class="flex justify-end">
-      <Boton tamano="encabezado" onclick={() => void alGuardar()} aria-label="Guardar control de lotes · PIN">Guardar</Boton>
-    </div>
+    <GuardarPanel inactivo={prendida === guardada()} {estado} {error} guardar={() => alGuardar()} />
   </Panel>
 {/if}

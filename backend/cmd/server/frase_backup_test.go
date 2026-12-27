@@ -70,6 +70,8 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 		t.Errorf("avisos con un backup sin probar = %d %s; quiero RESTAURACION_SIN_PROBAR", s, b)
 	}
 	// El Dueño la probó en otra PC y lo anota con su PIN: el aviso se apaga (ADR 0085). Con el PIN mal, no.
+	// Cargar la frase con el PIN lo dejó verificado (ADR 0133): el PIN malo se prueba después de salir.
+	p.post("/api/operador/salir", map[string]any{}, http.StatusOK)
 	for _, c := range []struct {
 		pin    string
 		status int

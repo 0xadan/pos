@@ -69,5 +69,5 @@
       onchange={onCondicion}
     />
   </div>
-  <p class="m-0 text-detalle text-tinta-suave">Una vez cargado no se cambia en este cobro.</p>
+  <p class="m-0 text-detalle text-tinta-suave">Después de cobrar no se cambia.</p>
 </div>

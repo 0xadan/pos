@@ -29,27 +29,28 @@ type respuestaTeclado struct {
 }
 
 // Rutas devuelve el registrador de GET /api/caja/teclado (solo lectura; se
-// monta bajo servidor.ProtegerOrigen y sesion.Exigir). El mapa y el umbral
-// son los vigentes al arrancar. nil logger = slog.Default().
-func Rutas(m Mapa, umbralMs int, logger *slog.Logger) servidor.Registrador {
+// monta bajo servidor.ProtegerOrigen y sesion.Exigir). El mapa y el umbral del
+// lector se leen en cada pedido. nil logger = slog.Default().
+func Rutas(vigente func() (m Mapa, umbralMs int), logger *slog.Logger) servidor.Registrador {
 	if logger == nil {
 		logger = slog.Default()
-	}
-	resp := respuestaTeclado{
-		LectorUmbralMs: umbralMs,
-		Atajos:         make([]atajoSalida, 0, len(m.atajos)),
-		Temas:          Temas(),
-		Fijas:          Fijas(),
-		Eliminadas:     Eliminadas(),
-		Reservadas:     Reservadas(),
-		Bloqueadas:     Bloqueadas(),
-	}
-	for _, a := range m.atajos {
-		resp.Atajos = append(resp.Atajos, atajoSalida(a))
 	}
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/caja/teclado", func(w http.ResponseWriter, r *http.Request) {
 			logger.Debug("teclado: mapa pedido", "ruta", r.URL.Path)
+			m, umbralMs := vigente()
+			resp := respuestaTeclado{
+				LectorUmbralMs: umbralMs,
+				Atajos:         make([]atajoSalida, 0, len(m.atajos)),
+				Temas:          Temas(),
+				Fijas:          Fijas(),
+				Eliminadas:     Eliminadas(),
+				Reservadas:     Reservadas(),
+				Bloqueadas:     Bloqueadas(),
+			}
+			for _, a := range m.atajos {
+				resp.Atajos = append(resp.Atajos, atajoSalida(a))
+			}
 			servidor.ResponderJSON(w, http.StatusOK, resp)
 		})
 	}

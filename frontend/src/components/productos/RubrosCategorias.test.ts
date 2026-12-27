@@ -35,7 +35,8 @@ describe('RubrosCategorias para el Cajero (RN-21)', () => {
     const h = vista({})
     expect(h).toContain('Margen')
     expect(h).toContain('Botón en la caja')
-    expect(h).toContain('rubro-borrar-1')
+    // 0161 punto 15: sin el resumen del rubro todavía no se sabe si se puede borrar, así que no hay botón.
+    expect(h).not.toContain('rubro-borrar-1')
     expect(h).toContain('categoria-form')
     expect(h).toContain('rubro-nuevo')
     // RF-62: pedir categorías a la IA no depende de volver a importar.
@@ -48,5 +49,12 @@ describe('RubrosCategorias: el color del rubro queda afuera', () => {
     const h = vista({})
     expect(h).not.toContain('rubro-color-rotulo')
     expect(h).not.toContain('type="color"')
+  })
+})
+
+// U-048: el botón está sobre las categorías y cambia el nombre del rubro; lo tiene que decir.
+describe('RubrosCategorias: cambiar el nombre (U-048)', () => {
+  it('dice que es el del rubro', () => {
+    expect(txt(vista({}))).toContain('Cambiar nombre del rubro')
   })
 })

@@ -4,7 +4,7 @@
   import type { NombreIcono } from './iconos'
 
   interface Props {
-    modo: 'escaneo' | 'busqueda' | 'ventana' | 'pausa'
+    modo: 'escaneo' | 'busqueda' | 'ventana'
     /** Otro texto para el mismo modo. */
     texto?: string
     testid?: string
@@ -16,7 +16,6 @@
     escaneo: { icono: 'codigo', texto: 'Modo Escaneo', color: 'bg-azul-claro text-azul' },
     busqueda: { icono: 'buscar', texto: 'Modo Búsqueda', color: 'bg-azul-claro text-azul' },
     ventana: { icono: 'candado', texto: 'Ventana abierta', color: 'bg-azul-claro text-azul' },
-    pausa: { icono: 'codigo', texto: 'Lector en pausa', color: 'bg-apagado-fondo text-apagado' },
   }
   const m = $derived(MODOS[modo])
 </script>

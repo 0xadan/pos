@@ -23,6 +23,11 @@ var Vedadas = map[string]bool{
 	"GET /api/catalogo/ean/{codigo}/foto-sugerida":           true, // RF-12, T-DIS-22: la foto sugerida la baja el servidor; solo el Dueño
 	"POST /api/productos/{id}/foto/sugerida":                 true,
 	"POST /api/productos/{id}/foto/sugerida/buscar":          true,
+	"GET /api/fotos-internet":                                true,
+	"POST /api/fotos-internet/buscar":                        true,
+	"POST /api/fotos-internet/detener":                       true,
+	"GET /api/fotos-internet/por-revisar":                    true,
+	"POST /api/productos/{id}/foto/sugerida/descartar":       true,
 	"POST /api/productos/{id}/stock/ajuste":                  true, // RF-19, T-PC6-04: solo el Dueño verificado
 	"GET /api/productos/{id}/stock/movimientos":              true, // RF-19, propuesta 0133: solo el Dueño, como el historial de costos
 	"GET /api/reposicion":                                    true,
@@ -124,6 +129,8 @@ var Vedadas = map[string]bool{
 	"POST /api/backups/restaurar/confirmar":                  true,
 	"GET /api/backups/restauracion":                          true,
 	"POST /api/cobros-recibidos/{id}/facturar":               true, // RF-81, T-NUE-101: facturar a mano, solo el Dueño
+	"POST /api/transferencias-a-elegir/{pago}":               true, // B-024 (ADR 0084, enmienda): elegir a qué cobro corresponde un pago, solo el Dueño
+	"POST /api/fiscal/comprobantes/{id}/receptor":            true, // F-010 (ADR 0045, enmienda): el documento del cliente de una factura rechazada, solo el Dueño
 	"GET /api/ofertas":                                       true,
 	"GET /api/ofertas/{id}":                                  true,
 	"POST /api/ofertas":                                      true,
@@ -332,7 +339,6 @@ var Permitidas = map[string]bool{
 	"POST /api/cobros-recibidos/{id}/no-es-venta":           true,
 	"POST /api/cobros-recibidos/{id}/volver-a-revisar":      true,
 	"GET /api/transferencias-a-elegir":                      true,
-	"POST /api/transferencias-a-elegir/{pago}":              true,
 	"DELETE /api/codigos/{codigo}":                          true,
 	"PUT /api/codigos/{codigo}":                             true,
 	"POST /api/dueno/pin":                                   true, // el primer PIN, antes de emparejar
@@ -373,7 +379,6 @@ var Permitidas = map[string]bool{
 	"POST /api/fiscal/comprobantes/{id}/descartar":          true,
 	"POST /api/fiscal/comprobantes/{id}/destrabar":          true,
 	"PUT /api/fiscal/comprobantes/{id}/entrega":             true,
-	"POST /api/fiscal/comprobantes/{id}/receptor":           true,
 	"POST /api/fiscal/comprobantes/{id}/reenviar":           true,
 	"GET /api/fiscal/condiciones-iva":                       true,
 	"GET /api/fiscal/pendientes":                            true,

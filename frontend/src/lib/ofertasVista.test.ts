@@ -24,7 +24,10 @@
 import { describe, expect, it } from 'vitest'
 import type { EvaluacionOferta, ItemOferta, Oferta } from './ofertasApi'
 import {
+  preguntaPerdida,
   cuerpoForzado,
+  erroresOferta,
+  faltaParaSimular,
   camposInvalidos,
   cuerpoOferta,
   textoTodoElGrupo,
@@ -42,6 +45,7 @@ import {
   listoParaSimular,
   marca,
   modoFicha,
+  textoSinGuardar,
   parsearPb,
   subtitulo,
   textoAvisoPiso,
@@ -528,5 +532,78 @@ describe('ordenarLista (P-Ofertas)', () => {
       o(6),
     ]
     expect(ordenarLista(l, new Date('2026-12-10T15:00:00Z')).map((x) => x.id)).toEqual([3, 6, 4, 2, 1, 5])
+  })
+})
+
+// U-095, U-072, U-096: todos los errores juntos, en el orden de la ficha, y qué falta para «¿Conviene?».
+describe('erroresOferta y faltaParaSimular', () => {
+  const lleno = { titulo: 'x', desde: '2026-12-12', hasta: '2026-12-31', margenMinimo: '' }
+  const campos = (f: ReturnType<typeof formCon>) => erroresOferta(f, 'pesos').map((e) => e.campo)
+
+  it('oferta nueva vacía: título, producto, precio y «Hasta», de una vez', () => {
+    const f = formCon({ titulo: '', desde: '2026-12-12', hasta: '', margenMinimo: '' })
+    expect(erroresOferta(f, 'pesos')).toEqual([
+      { campo: 'titulo', mensaje: 'Poné un título.' },
+      { campo: 'productos', mensaje: 'Elegí un producto.' },
+      { campo: 'precio', mensaje: 'Poné el precio.' },
+      { campo: 'hasta', mensaje: 'Poné hasta cuándo.' },
+    ])
+  })
+  it('completa no tiene errores', () => {
+    expect(campos(formCon({ ...lleno, precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual([])
+  })
+  it('por cantidad, combo y venta cruzada piden lo suyo', () => {
+    expect(campos(formCon({ ...lleno, tipo: 'CANTIDAD', precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual(['cantidadMinima'])
+    expect(campos(formCon({ ...lleno, tipo: 'COMBO', precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual(['productos'])
+    expect(campos(formCon({ ...lleno, tipo: 'CRUZADA', items: [item(1, '1', 'DISPARADOR')] }))).toEqual(['complemento', 'descuentoPesos'])
+    expect(erroresOferta(formCon({ ...lleno, tipo: 'CRUZADA', items: [] }), 'pct').map((e) => e.campo)).toEqual(['productos', 'complemento', 'descuentoPct'])
+  })
+  it('lo mal escrito va en su campo y «Hasta» antes de «Desde» también', () => {
+    expect(campos(formCon({ ...lleno, hasta: '2026-12-01', precio: '1,234', items: [item(1, '1', 'ITEM')] }))).toEqual(['precio', 'hasta'])
+    expect(campos(formCon({ ...lleno, precio: '0', desde: '', items: [item(1, '1', 'ITEM')] }))).toEqual(['precio', 'desde'])
+  })
+  it('«¿Conviene?»: con el precio puesto nombra lo que falta de verdad', () => {
+    expect(faltaParaSimular(formCon({ titulo: '', desde: '2026-12-12', hasta: '', precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual(['el título', 'la fecha «Hasta»'])
+    expect(faltaParaSimular(formCon({ ...lleno, precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual([])
+  })
+})
+
+// U-132 ($): un combo que perdía plata (−$44,62) se activó sin ninguna parada. El importe lo calcula el backend.
+describe('preguntaPerdida (U-132)', () => {
+  it('con ganancia negativa pregunta con el importe exacto', () => {
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -4462 }), 'COMBO', false)).toBe('Con este precio perdés $44,62 por combo.')
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -5 }), 'PRECIO', false)).toBe('Con este precio perdés $0,05 por unidad.')
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -100_000 }), 'PRECIO', true)).toBe('Con este precio perdés $1.000 por kilo.')
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -4462 }), 'CANTIDAD', false)).toBe('Con este precio perdés $44,62 por lote.')
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -4462 }), 'CRUZADA', false)).toBe('Con este precio perdés $44,62.')
+  })
+  it('si no pierde, no pregunta', () => {
+    expect(preguntaPerdida(evaluacion({ margenCentavos: 0 }), 'COMBO', false)).toBeNull()
+    expect(preguntaPerdida(evaluacion({ margenCentavos: 4462 }), 'COMBO', false)).toBeNull()
+  })
+})
+
+// Revisión de dinero de la Tanda 8 (U-132): la pregunta sale también al guardar una oferta que ya está activa.
+describe('paradaPorPerdida (U-132)', () => {
+  it('al activar y al guardar una activa; no al guardar un borrador', async () => {
+    const { paradaPorPerdida } = await import('./ofertasVista')
+    expect(paradaPorPerdida('activar', false)).toEqual({ titulo: '¿Activarla igual?', verbo: 'Activar igual' })
+    expect(paradaPorPerdida('guardar', true)).toEqual({ titulo: '¿Guardarla igual?', verbo: 'Guardar igual' })
+    expect(paradaPorPerdida('guardar', false)).toBeNull()
+    expect(paradaPorPerdida('borrador', false)).toBeNull()
+    expect(paradaPorPerdida('borrador', true)).toBeNull()
+  })
+})
+
+// U-010 (tanda 8.4): una oferta nueva sin nada escrito no tiene nada para guardar.
+describe('textoSinGuardar', () => {
+  it('una oferta nueva vacía no dice nada; con algo escrito, «Sin guardar»', () => {
+    expect(textoSinGuardar('nueva', false)).toBeNull()
+    expect(textoSinGuardar('nueva', true)).toBe('Sin guardar')
+  })
+  it('una guardada dice «Cambios sin guardar» solo si cambió, y una terminada nunca', () => {
+    expect(textoSinGuardar('activa', false)).toBeNull()
+    expect(textoSinGuardar('activa', true)).toBe('Cambios sin guardar')
+    expect(textoSinGuardar('terminada', true)).toBeNull()
   })
 })

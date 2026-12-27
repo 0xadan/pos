@@ -153,7 +153,7 @@ export function queFalta(i: Pick<Inconsistencia, 'tipo' | 'notaCredito' | 'monto
 export type DestinoAccion = string | { caja: { ventaId: number; dia: string } | null }
 
 export function destinoAccion(i: Inconsistencia): DestinoAccion {
-  if (i.pantalla === 'contingencia') return '#/facturacion-pendiente'
+  if (i.pantalla === 'contingencia') return i.comprobanteId !== null ? `#/facturacion-pendiente/${i.comprobanteId}` : '#/facturacion-pendiente'
   if (i.pantalla === 'cobros_recibidos') {
     return i.cobroRecibidoId !== null ? `#/cobros-recibidos/${i.cobroRecibidoId}` : '#/cobros-recibidos'
   }

@@ -268,7 +268,7 @@ test('combos: HU-11 CP-61 de las ventas al borrador, sin tocar la caja, y «Guar
 
     // «Guardar y activar»: ahora la caja aplica el combo.
     await page.getByTestId('oferta-guardar-activar').click()
-    await expect(page.getByTestId('oferta-ok')).toContainText('Oferta guardada.')
+    await expect(page.getByTestId('oferta-ok')).toContainText('Guardado')
     await aCaja(page)
     await escanearConLector(page, t.h.ean)
     await escanearConLector(page, t.p.ean)

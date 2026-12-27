@@ -20,7 +20,7 @@
     ofrecerFotoSugerida,
     type AvisoFoto,
   } from '../../lib/fotoProducto'
-  import { nombreFuente, textoAtribucion, type AtribucionFoto, type FotoSugerida } from '../../lib/ean'
+  import { FUENTE_OFF, nombreFuente, textoAtribucion, type AtribucionFoto, type FotoSugerida } from '../../lib/ean'
   import { ErrorApi } from '../../lib/api'
   import { api } from '../../stores/sesion.svelte'
   import Aviso from '../base/Aviso.svelte'
@@ -219,17 +219,17 @@
     cambiando = false
     if (e.accion === 'quitar') return confirmarQuitar()
     if (e.accion === 'fondo') return quitarFondo()
-    if (e.accion === 'sugerida') return usarSugeridaGuardada(e.codigo)
+    if (e.accion === 'sugerida') return usarSugeridaGuardada(e.codigo, e.fuente)
     await subir(e.foto)
     if (e.quitarFondo) await quitarFondo()
   }
 
-  async function usarSugeridaGuardada(codigo: string): Promise<void> {
+  async function usarSugeridaGuardada(codigo: string, fuente: string): Promise<void> {
     if (productoId === null || ocupado || esperando) return
     ocupado = true
     alAviso(null)
     try {
-      const r = await fotos.usarSugerida(productoId, codigo)
+      const r = await fotos.usarSugerida(productoId, codigo, fuente)
       sinFondo = false
       alCambiar(r.fotoUrl, false, r.atribucion)
     } catch (e) {
@@ -302,7 +302,7 @@
       <Boton data-testid="foto-subir" disabled={est.subir.deshabilitado} onclick={elegirArchivo}>Subir</Boton>
       <Boton data-testid="foto-webcam" disabled={est.webcam.deshabilitado} onclick={() => (webcamAbierta = true)}>Cámara</Boton>
       {#if buscarSugerida !== null}
-        <Boton data-testid="foto-pedir-sugerida" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = true; cambiando = true }}>Foto sugerida</Boton>
+        <Boton data-testid="foto-pedir-sugerida" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = true; cambiando = true }}>Buscar en internet</Boton>
       {/if}
     {:else}
       <Boton data-testid="foto-cambiar" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = false; cambiando = true }}>Cambiar</Boton>
@@ -314,7 +314,7 @@
       {/if}
     {/if}
   </div>
-  {#if ofrecerSugerida || sugeridaElegida}
+  {#if (ofrecerSugerida || sugeridaElegida) && sugerida?.fuente === FUENTE_OFF}
     <p class="m-0 text-detalle text-tinta-suave">La foto sugerida se guarda con el nombre de quien la subió a Open Food Facts.</p>
   {/if}
   {#if est.avisoTope}

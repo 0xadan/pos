@@ -195,10 +195,39 @@ func (*Repositorio) ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cu
 	return listarCobros(ctx, q, conds, args, limite)
 }
 
+// ListarARevisarSueltos devuelve los cobros «A revisar» sin venta, del más reciente al más viejo: los que cuenta la
+// vista previa del Cierre Z. Los unidos a una venta también quedan «A revisar» y se acumulan: no se leen (B-006).
+func (*Repositorio) ListarARevisarSueltos(ctx context.Context, q db.Ejecutor) ([]dominio.CobroRecibido, error) {
+	return listarCobros(ctx, q, append(slices.Clone(condsPendiente), "cr.estado = 'ARevisar'"), nil, 0)
+}
+
+// condsPendiente repite, tal cual, la condición del índice cobro_recibido_pendiente (0129): así SQLite lo usa.
+var condsPendiente = []string{"cr.pago_id IS NULL", "cr.estado IN ('Recibido', 'ARevisar')"}
+
+// ListarRecibidosSinFactura devuelve los cobros Recibido sueltos (sin venta) y sin factura, del más reciente al más
+// viejo: los que mira el Cierre Z. Con cuentas (no nil) trae solo los de esas cuentas pagados desde esa fecha; con
+// cuentas vacío, ninguno. Los unidos a una venta y los ya facturados no se leen (auditoría 2026-12-26, B-006).
+func (*Repositorio) ListarRecibidosSinFactura(ctx context.Context, q db.Ejecutor, cuentas []int64, desde time.Time) ([]dominio.CobroRecibido, error) {
+	conds := append(slices.Clone(condsPendiente), "cr.estado = 'Recibido'", "f.id IS NULL")
+	var args []any
+	if cuentas != nil {
+		if len(cuentas) == 0 {
+			return []dominio.CobroRecibido{}, nil
+		}
+		// El «+» deja la búsqueda en el índice de pendientes, por fecha: el de cuenta y fecha recorrería también los unidos.
+		conds = append(conds, "cr.fecha_pago >= ?", "+cr.cuenta_cobro_id IN (?"+strings.Repeat(", ?", len(cuentas)-1)+")")
+		args = append(args, db.Fecha(desde))
+		for _, id := range cuentas {
+			args = append(args, id)
+		}
+	}
+	return listarCobros(ctx, q, conds, args, 0)
+}
+
 // ListarPendientesAntesDe devuelve los cobros sin resolver (Recibido o ARevisar, sin venta) anteriores a ultimo en el
 // orden de ListarCobrosRecibidos, sin tope.
 func (*Repositorio) ListarPendientesAntesDe(ctx context.Context, q db.Ejecutor, cuentaID int64, ultimo dominio.CobroRecibido) ([]dominio.CobroRecibido, error) {
-	conds := []string{"cr.pago_id IS NULL", "cr.estado IN ('Recibido', 'ARevisar')", "(cr.fecha_pago, cr.id) < (?, ?)"}
+	conds := append(slices.Clone(condsPendiente), "(cr.fecha_pago, cr.id) < (?, ?)")
 	args := []any{db.Fecha(ultimo.FechaPago), ultimo.ID}
 	if cuentaID > 0 {
 		conds = append(conds, "cr.cuenta_cobro_id = ?")
@@ -487,13 +516,15 @@ func facturasPedidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error)
 
 // CobroAbiertoPara dice si hay una espera de transferencia de cuenta corriente, o un intento de transferencia de
 // una venta sin terminar, que puede ser el cobro (misma cuenta y monto, dentro de la ventana).
-func (*Repositorio) CobroAbiertoPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time, antes time.Duration) (bool, error) {
+// Con topeEspera la espera cuenta mientras siga abierta, hasta ese tiempo después de abrirla y no solo en la ventana de
+// RN-03: la transferencia de una deuda puede llegar tarde y se confirma con «Buscar de nuevo» (N-02). Con 0, solo la ventana.
+func (*Repositorio) CobroAbiertoPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time, antes, topeEspera time.Duration) (bool, error) {
 	var hay bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM espera_transferencia_cc WHERE estado = 'EsperandoPago'
-			AND cuenta_cobro_id = ?1 AND monto_centavos = ?2 AND ?3 BETWEEN desde AND vence_en)
+			AND cuenta_cobro_id = ?1 AND monto_centavos = ?2 AND desde <= ?3 AND (vence_en >= ?3 OR created_at >= ?5))
 		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout') AND medio = 'TRANSFERENCIA'
 			AND cuenta_cobro_id = ?1 AND monto_centavos = ?2 AND created_at <= ?4)`,
-		cuentaID, int64(monto), db.Fecha(fecha), db.Fecha(fecha.Add(antes))).Scan(&hay)
+		cuentaID, int64(monto), db.Fecha(fecha), db.Fecha(fecha.Add(antes)), db.Fecha(fecha.Add(-topeEspera))).Scan(&hay)
 	if err != nil {
 		return false, fmt.Errorf("buscar cobros abiertos de la cuenta %d: %w", cuentaID, err)
 	}

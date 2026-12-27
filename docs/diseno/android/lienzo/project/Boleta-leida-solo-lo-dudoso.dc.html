@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Boleta leída · solo lo dudoso</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Boleta leída</h1></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><main class="cuerpo"><div class="caja-aviso aten" role="status"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg>3 renglones para revisar</b>Los otros 18 coinciden con tus productos. El total de la boleta ($241.850,00) da igual que la suma.</div>
+     <div class="chips" role="group" aria-label="Filtrar renglones"><button type="button" class="chip" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Para revisar · 3</button><button type="button" class="chip" aria-pressed="false">Todos · 21</button><button type="button" class="chip" aria-pressed="false">Subieron · 3</button></div>
+     <div class="panel"><button type="button" class="renglon" style="min-height:64px"><span class="t"><b>ACEITE NAT GIRASOL 900</b><small>Puede ser «Aceite Natura 900 ml»</small><small>24 u a $2.850,00</small></span><span class="sello aten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg>Dudoso</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button><button type="button" class="renglon" style="min-height:64px"><span class="t"><b>GALL OREO 118G X36</b><small>No está en tus productos</small><small>36 u a $1.420,00</small></span><span class="sello apagado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Nuevo</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button><button type="button" class="renglon" style="min-height:64px"><span class="t"><b>Yerba Playadito 1 kg</b><small>30 u a $4.180,00</small><small>antes $3.620,00</small></span><span class="sello aten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg>Subió 15&nbsp;%</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button></div>
+     <p style="font-size:var(--l-12);color:var(--tinta-2)">La IA lee la foto; los costos no cambian hasta que confirmes.</p></main>
+     <div class="pie-fijo-app"><span class="t">Faltan revisar<b>3 renglones</b></span><button type="button" class="btn lleno principal" disabled="">Cargar la compra</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

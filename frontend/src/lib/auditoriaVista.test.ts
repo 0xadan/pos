@@ -61,6 +61,9 @@ describe('rótulos de acción', () => {
   it('RN-21: anular un cobro de cuenta tiene rótulo propio (0122)', () => {
     expect(ROTULOS_ACCION.COBRO_CC_ANULADO).toBe('Cobro de cuenta anulado')
   })
+  it('RN-21: reimprimir el comprobante de un cobro de cuenta tiene rótulo propio (B-027)', () => {
+    expect(rotuloAccion('COBRO_CC_REIMPRESO')).toBe('Reimpresión de comprobante de cobro')
+  })
   it('RF-90 RN-21: cambiar el pedido de una compra tiene rótulo propio (0136)', () => {
     expect(ROTULOS_ACCION.COMPRA_PEDIDO_CAMBIADO).toBe('Pedido de la compra cambiado')
   })

@@ -1,8 +1,9 @@
 <script lang="ts">
   // «Local y equipos» (lámina H-Local-y-equipos): datos del local, impresora y cajón, balanza y, a la derecha, cómo sale el
-  // ticket. Un solo «Guardar» con un solo PIN (RN-21) manda cada parte a su archivo. «Abrir el cajón» pide el PIN
+  // ticket. Un solo «Guardar» (RN-21, propuesta 0149) y manda cada parte a su archivo. «Abrir el cajón» pide el PIN
   // (RN-21). La balanza se muestra por carpeta; lo que se guarda es la ruta del archivo (carpeta + nombre).
   import { onMount, untrack } from 'svelte'
+  import { textoArchivoBalanza } from '../../lib/balanza'
   import { crearClienteConfiguracionPaneles, type EstadoBalanza } from '../../lib/configuracionPanelesApi'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { CHIPS_IMPRESION_DEFAULT } from '../../lib/configuracionVista'
@@ -15,8 +16,7 @@
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
   import { mensajeDe, type GuardarVarias, type PedirPin } from './comun'
-  import BotonGuardar from './BotonGuardar.svelte'
-  import Resultado from './Resultado.svelte'
+  import GuardarPanel from './GuardarPanel.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
   import Segmentado from './Segmentado.svelte'
 
@@ -56,7 +56,13 @@
   }
   let b = $state(untrack(inicial))
   let base = $state(untrack(inicial))
-  const cambio = $derived(JSON.stringify(b) !== JSON.stringify(base))
+  type PanelLocal = 'local' | 'impresora' | 'balanza'
+  const CLAVES = {
+    local: ['nombre_fantasia', 'direccion', 'telefono', 'mensaje_pie'],
+    impresora: ['columnas', 'cajon_pin', 'modo', 'porDefecto'],
+    balanza: ['formato', 'carpeta', 'ean'],
+  } as const satisfies Record<PanelLocal, readonly (keyof ReturnType<typeof inicial>)[]>
+  const cambio = (p: PanelLocal): boolean => CLAVES[p].some((k) => b[k] !== base[k])
   const hayBalanza = $derived(config.balanza !== undefined)
   const eanEditable = $derived((config.flags.formatosBalanza?.length ?? 0) > 0 && config.flags.catalogo.some((f) => f.clave === 'balanza_ean' && f.editable))
   const opcionesEan = $derived([
@@ -66,8 +72,9 @@
   ])
   const nombreFormato = (f: string): string => (f === 'generico-1' ? 'Genérico 1' : f)
 
-  let estado = $state('')
-  let error = $state('')
+  /** Lo que pasó al guardar se dice en su panel. */
+  let ultimo = $state<{ panel: PanelLocal; estado: string; error: string } | null>(null)
+  const resultado = (p: PanelLocal) => ({ estado: ultimo?.panel === p ? ultimo.estado : '', error: ultimo?.panel === p ? ultimo.error : '' })
   let resultadoPrueba = $state<{ tipo: 'listo' | 'error'; texto: string } | null>(null)
   let probando = $state(false)
 
@@ -85,8 +92,6 @@
     if (config.balanza !== undefined) void cargarBalanza()
   })
 
-  // Sin carpeta cargada se usa la de fábrica: se muestra la que informa el sistema.
-  const carpetaEnUso = $derived(balanza ? carpetaDe(balanza.archivo) : '')
   function rutaBalanza(): string {
     const guardada = String(dato(config.balanza?.valores.archivo_plu, ''))
     if (b.carpeta === base.carpeta) return guardada
@@ -100,37 +105,35 @@
     return dia(d) === dia(new Date()) ? `hoy ${hora}` : `el ${dia(d)} ${hora}`
   }
 
-  async function alGuardar(): Promise<void> {
-    estado = ''
-    error = ''
-    resultadoPrueba = null
-    const partes = [
-      { nombre: 'comercio' as const, cambios: { nombre_fantasia: b.nombre_fantasia, direccion: b.direccion, telefono: b.telefono, mensaje_pie: b.mensaje_pie } },
-      { nombre: 'impresora' as const, cambios: { columnas: Number(b.columnas), cajon_pin: Number(b.cajon_pin) } },
-      {
-        nombre: 'flags' as const,
-        cambios: {
-          impresion_modo: b.modo,
-          impresion_default: b.porDefecto,
-          ...(b.ean !== base.ean ? { balanza_ean: config.flags.formatosBalanza?.find((f) => f.clave === b.ean)?.valor } : {}),
-        },
-      },
-      ...(hayBalanza ? [{ nombre: 'balanza' as const, cambios: { archivo_plu: rutaBalanza(), formato_plu: b.formato } }] : []),
+  function partesDe(panel: PanelLocal): Parameters<GuardarVarias>[0] {
+    if (panel === 'local') return [{ nombre: 'comercio', cambios: { nombre_fantasia: b.nombre_fantasia, direccion: b.direccion, telefono: b.telefono, mensaje_pie: b.mensaje_pie } }]
+    if (panel === 'impresora')
+      return [
+        { nombre: 'impresora', cambios: { columnas: Number(b.columnas), cajon_pin: Number(b.cajon_pin) } },
+        { nombre: 'flags', cambios: { impresion_modo: b.modo, impresion_default: b.porDefecto } },
+      ]
+    return [
+      ...(b.ean !== base.ean ? [{ nombre: 'flags' as const, cambios: { balanza_ean: config.flags.formatosBalanza?.find((f) => f.clave === b.ean)?.valor } }] : []),
+      { nombre: 'balanza', cambios: { archivo_plu: rutaBalanza(), formato_plu: b.formato } },
     ]
+  }
+
+  async function alGuardar(panel: PanelLocal): Promise<void> {
+    ultimo = null
+    resultadoPrueba = null
     try {
-      estado = await guardarVarias(partes)
-      if (estado !== '') {
-        base = { ...b }
-        if (hayBalanza) void cargarBalanza()
-      }
+      const estado = await guardarVarias(partesDe(panel))
+      ultimo = { panel, estado, error: '' }
+      if (estado === '') return
+      base = { ...base, ...Object.fromEntries(CLAVES[panel].map((k) => [k, b[k]])) }
+      if (panel === 'balanza') void cargarBalanza()
     } catch (e) {
-      error = mensajeDe(e)
+      ultimo = { panel, estado: '', error: mensajeDe(e) }
     }
   }
 
   async function probar(accion: () => Promise<boolean>, bien: string): Promise<void> {
-    estado = ''
-    error = ''
+    ultimo = null
     resultadoPrueba = null
     probando = true
     try {
@@ -166,14 +169,7 @@
   const RAYA = '--------------------------------'
 </script>
 
-<SeccionConfig titulo="Local y equipos" claseCuerpo="grid content-start gap-3 grid-cols-[minmax(0,1fr)_20.625rem] max-[1279px]:grid-cols-1">
-  {#snippet accion()}
-    <BotonGuardar inactivo={!cambio} onclick={() => void alGuardar()} testid="local-guardar" />
-  {/snippet}
-  {#snippet avisos()}
-    <Resultado {estado} {error} />
-  {/snippet}
-
+<SeccionConfig titulo="Local y equipos" testidGuardar="local-guardar" claseCuerpo="grid content-start gap-3 grid-cols-[minmax(0,1fr)_20.625rem] max-[1279px]:grid-cols-1">
   <div class="flex min-w-0 flex-col gap-3">
     <Panel titulo="Tu local" class="shrink-0">
       <Campo rotulo="Nombre del local" bind:value={b.nombre_fantasia} />
@@ -182,6 +178,7 @@
         <Campo class="flex-1" rotulo="Teléfono" inputmode="tel" bind:value={b.telefono} />
         <Campo class="flex-[1.6]" rotulo="Mensaje al pie del ticket" maxlength={42} bind:value={b.mensaje_pie} />
       </div>
+      <GuardarPanel inactivo={!cambio('local')} {...resultado('local')} guardar={() => alGuardar('local')} />
     </Panel>
 
     <Panel titulo="Impresora y cajón" class="shrink-0">
@@ -225,21 +222,20 @@
           ]}
         />
       </div>
-      <div class="flex items-center gap-2">
-        <Boton icono="impresora" data-testid="imprimir-prueba" disabled={probando} onclick={() => void imprimir()}>Imprimir una prueba</Boton>
-        <Boton icono="cajon" data-testid="abrir-cajon" disabled={probando} onclick={() => void abrirCajon()}>Abrir el cajón</Boton>
-      </div>
       {#if resultadoPrueba}
         <Aviso tipo={resultadoPrueba.tipo} titulo={resultadoPrueba.texto} rol={resultadoPrueba.tipo === 'error' ? 'alert' : 'status'} testid="local-prueba" onCerrar={() => (resultadoPrueba = null)} />
       {/if}
-      {#if config.impresora.pendienteReinicio}<p class="m-0 text-detalle text-tinta-suave">El ancho y el cajón se aplican al reiniciar el programa.</p>{/if}
+      <GuardarPanel inactivo={!cambio('impresora')} {...resultado('impresora')} guardar={() => alGuardar('impresora')}>
+        <Boton icono="impresora" data-testid="imprimir-prueba" disabled={probando} onclick={() => void imprimir()}>Imprimir una prueba</Boton>
+        <Boton icono="cajon" data-testid="abrir-cajon" disabled={probando} onclick={() => void abrirCajon()}>Abrir el cajón</Boton>
+      </GuardarPanel>
     </Panel>
 
     {#if hayBalanza}
       <Panel titulo="Balanza" class="shrink-0">
         <div class="flex items-end gap-2">
           <ListaElegir class="flex-1" rotulo="Formato del archivo" data-testid="balanza-formato-plu" bind:value={b.formato} opciones={[{ id: b.formato, nombre: nombreFormato(b.formato) }]} />
-          <Campo class="flex-[1.6]" rotulo="Carpeta donde se guarda" data-testid="balanza-carpeta" placeholder={carpetaEnUso || '/var/lib/pos/balanza'} bind:value={b.carpeta} />
+          <Campo class="flex-[1.6]" rotulo="Carpeta de la balanza" data-testid="balanza-carpeta" bind:value={b.carpeta} />
         </div>
         <div class="flex items-end gap-2">
           <ListaElegir class="flex-1" rotulo="Etiquetas de la balanza" data-testid="balanza-ean" bind:value={b.ean} disabled={!eanEditable} opciones={opcionesEan} />
@@ -255,12 +251,13 @@
             {:else if balanza.actualizada === null}
               <b>Todavía no hay archivo.</b>
             {:else}
-              <b>{nombreArchivo(balanza.archivo)} · {balanza.productos} {balanza.productos === 1 ? 'producto' : 'productos'} · actualizado {cuando(balanza.actualizada)}.</b>
+              <b>{textoArchivoBalanza(balanza.productos, cuando(balanza.actualizada))}</b>
             {/if}
             <span class="text-tinta-suave">Se carga en la balanza con el programa del fabricante.</span>
           </span>
           <Boton tamano="chico" data-testid="probar-balanza" disabled={probando} onclick={() => void actualizarArchivo()}>Actualizar el archivo</Boton>
         </div>
+        <GuardarPanel inactivo={!cambio('balanza')} {...resultado('balanza')} guardar={() => alGuardar('balanza')} />
       </Panel>
     {/if}
 

@@ -18,7 +18,7 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, duenoSinVerificar } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -113,6 +113,7 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
   }
   async function guardarConPin(ruta: string): Promise<void> {
     await campo.fill(ruta)
+    await duenoSinVerificar(page) // ADR 0133: para que cada guardado vuelva a pedir el PIN.
     await region.getByRole('button', { name: 'Guardar · PIN' }).click()
     const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await expect(d).toBeVisible()

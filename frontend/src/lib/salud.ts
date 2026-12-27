@@ -9,12 +9,14 @@ export const TURNO_SIN_CERRAR = 'TURNO_SIN_CERRAR'
 /** La hora sin confirmar aparece al prender la PC, quizá a mitad del turno: su ✕ vale hasta el próximo arranque y no se guarda. */
 export const RELOJ_SIN_CONFIRMAR = 'RELOJ_SIN_CONFIRMAR'
 
-/** Lo que falta cargar para el tope (ADR 0112), la comisión distinta de la cargada (RF-75, RN-26) y los lotes de tarjeta sin controlar (RN-22): se resuelven en «Hoy» y no salen ni en la caja ni en el Cierre Z. */
-const SOLO_EN_HOY = ['TOPE_SIN_CARGAR', 'FACTURADO_AFUERA_SIN_CARGAR', 'COMISION_DISTINTA', 'LOTES_SIN_CONTROLAR']
+/** Lo que falta cargar para el tope (ADR 0112), la comisión distinta de la cargada (RF-75, RN-26) , los lotes de tarjeta sin controlar (RN-22) y los bloqueos de PIN (RN-21, B-022): se ven en «Hoy» y no salen ni en la caja ni en el Cierre Z. */
+const SOLO_EN_HOY = ['TOPE_SIN_CARGAR', 'FACTURADO_AFUERA_SIN_CARGAR', 'COMISION_DISTINTA', 'LOTES_SIN_CONTROLAR', 'PIN_BLOQUEADO']
 /** En el Cierre Z tampoco van el turno sin cerrar (ya se está cerrando) ni la hora sin confirmar (no la arregla el cierre). */
 const FUERA_DEL_CIERRE = new Set([TURNO_SIN_CERRAR, RELOJ_SIN_CONFIRMAR, ...SOLO_EN_HOY])
 /** En la caja tampoco van las facturas trabadas: tienen su chip. */
-const FUERA_DE_CAJA = new Set(['PENDIENTE_CAE', ...SOLO_EN_HOY])
+/** La hora que retrocedió con ventas anotadas más tarde (B-008): la cajera no la arregla; se ve en Hoy y al cerrar. */
+export const HORA_POSTERIOR_EN_TURNO = 'HORA_POSTERIOR_EN_TURNO'
+const FUERA_DE_CAJA = new Set(['PENDIENTE_CAE', HORA_POSTERIOR_EN_TURNO, ...SOLO_EN_HOY])
 
 /** Los avisos de la banda de la caja: sin los de FUERA_DE_CAJA, en el orden de la API. */
 export function avisosParaCaja(avisos: readonly Aviso[]): Aviso[] {
@@ -31,26 +33,10 @@ export function principal(avisos: readonly Aviso[]): Aviso | null {
   return avisos[0] ?? null
 }
 
-const FACTURAS = new Set(['PENDIENTE_CAE', 'FACTURA_RECHAZADA'])
-
-/** La línea de «Para revisar» del Z (Z-Cierre-Z): los dos primeros avisos en negrita y qué está bien, o cuántos faltan. */
-export function lineaAvisosCierre(avisos: readonly Aviso[]): { titulo: string; detalle: string } | null {
-  const a = avisos[0]
-  if (a === undefined) return null
-  const b = avisos[1]
-  let titulo = a.texto
-  if (b !== undefined) {
-    const segundo = b.texto.replace(/^(El|La|Los|Las|Hay|Falta|Faltan|Queda|Toca)\b/, (m) => m.toLowerCase())
-    titulo = `${a.texto.replace(/\.$/, '')} y ${segundo}`
-  }
-  if (avisos.length > 2) {
-    const n = avisos.length - 2
-    return { titulo, detalle: n === 1 ? 'Y 1 aviso más.' : `Y ${n} avisos más.` }
-  }
-  const disco = !avisos.some((x) => x.codigo === 'DISCO_CASI_LLENO')
-  const facturas = !avisos.some((x) => FACTURAS.has(x.codigo))
-  const detalle = disco && facturas ? 'El disco y las facturas están bien.' : disco ? 'El disco está bien.' : facturas ? 'Las facturas están bien.' : ''
-  return { titulo, detalle }
+/** El renglón de avisos del Z (propuesta 0161-9): cuántos hay; el detalle está en «Ver los avisos». */
+export function textoAvisosCierre(avisos: readonly Aviso[]): string | null {
+  const n = avisos.length
+  return n === 0 ? null : n === 1 ? '1 aviso del sistema' : `${n} avisos del sistema`
 }
 
 /** «Ver los N» desde 2 avisos; con 1 o ninguno, null (no hay lista que abrir). */

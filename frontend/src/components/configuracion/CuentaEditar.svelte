@@ -128,7 +128,7 @@
         <Campo rotulo="Alias" bind:value={alias} />
         <Campo rotulo="CVU" bind:value={cvu} inputmode="numeric" />
       </div>
-      <p class="m-0 text-detalle text-tinta-suave">Después de agregarla, elegila en la lista para conectarla con Mercado Pago.</p>
+      <p class="m-0 text-detalle text-tinta-suave">Al agregarla queda elegida, lista para conectarla con Mercado Pago.</p>
     </form>
     {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} rol="alert" />{/if}
     {#snippet pie()}

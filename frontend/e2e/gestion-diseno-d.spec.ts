@@ -300,7 +300,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       const t = page.getByTestId('comprobante-pendiente-2')
       await expect(t).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByTestId('rechazo-2')).toContainText('el DNI del cliente no es válido.')
-      await expect(page.getByTestId('reenviar-2')).toBeVisible()
+      await expect(page.getByTestId('detalle-reenviar-2')).toBeVisible()
       await expect(page.getByTestId('aviso-factura-ausente')).toHaveCount(0)
       await page.goto('/#/facturacion-pendiente/999')
       await expect(page.getByTestId('aviso-factura-ausente')).toContainText('Esa factura ya no está pendiente.')
@@ -348,10 +348,11 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
 
       // Rechazado: el texto de ARCA en la fila y en el detalle; Descartar, en el detalle.
       await expect(page.getByTestId('motivo-2')).toHaveText('Rechazada: el DNI del cliente no es válido')
-      await expect(page.getByTestId('reenviar-2')).toHaveText('Corregir y reenviar')
+      await expect(page.getByTestId('reenviar-2')).toHaveCount(0)
       await expect(page.getByTestId('descartar-2')).toHaveCount(0)
       await page.getByTestId('comprobante-pendiente-2').click()
       await expect(page.getByTestId('rechazo-2')).toHaveText('«el DNI del cliente no es válido.»')
+      await expect(page.getByTestId('detalle-reenviar-2')).toHaveText('Corregir y reenviar')
       await page.getByTestId('descartar-2').click()
       const motivo = page.getByRole('dialog', { name: 'Descartar la factura' })
       await expect(motivo.getByTestId('motivo-seguir')).toHaveText('Descartar la factura')
@@ -408,7 +409,8 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await page.keyboard.press('Escape')
       await expect(conflicto).toHaveCount(0)
 
-      await page.getByTestId('reenviar-2').click()
+      await page.getByTestId('comprobante-pendiente-2').click()
+      await page.getByTestId('detalle-reenviar-2').click()
       await confirmarPinGestion(page)
       const form = page.getByRole('dialog', { name: 'Corregir y reenviar' })
       await expect(form).toContainText('Factura C por $8.300 · venta 82')
@@ -420,11 +422,22 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await expect(form).toHaveCount(0)
     })
 
+    // Propuesta 0151: sin comprobantes trabados pero con ventas esperando, el panel de arriba lo dice.
+    test('vacía con ventas esperando su factura', async ({ page }) => {
+      await page.route(/\/api\/fiscal\/pendientes$/, (r) => json(r, { ...LISTA, alertas: 0, comprobantes: [] }))
+      await irA(page, '#/facturacion-pendiente', 'Facturas')
+      const panel = page.getByTestId('pendientes-vacio')
+      await expect(panel).toContainText(/Hay (1 venta que todavía espera|\d+ ventas que todavía esperan) su factura\./)
+      await expect(panel).toContainText(/Están? abajo, en «Ventas sin factura»\./)
+      await expect(panel).not.toContainText('Todas las facturas salieron.')
+    })
+
     test('vacía', async ({ page }) => {
       await page.route(/\/api\/fiscal\/pendientes$/, (r) => json(r, { alertas: 0, comprobantes: [], eventos: [], omitidos: [] }))
       await irA(page, '#/facturacion-pendiente', 'Facturas')
       await expect(page.getByTestId('pendientes-vacio')).toContainText('Todas las facturas salieron.')
-      await expect(page.getByTestId('pendientes-vacio')).toContainText('No hay nada pendiente con ARCA.')
+      // T-NUE-146 sacó la aclaración repetida: quedan el título y cuándo se revisó.
+      await expect(page.getByTestId('pendientes-vacio')).toContainText(/Última revisión: hoy \d{2}:\d{2}\./)
     })
   })
 })

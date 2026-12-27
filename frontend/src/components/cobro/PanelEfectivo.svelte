@@ -48,7 +48,8 @@
       onkeydown={onRecibidoKeydown}
       oninput={onRecibidoInput}
     />
-    <Boton tamano="encabezado" sinFoco disabled={enviando || falta === null} atajo={teclas.justo} data-testid="cobro-agregar" onclick={onAgregar}>Agregar</Boton>
+    <!-- Solo se ve al recibir de menos (U-119); guarda su lugar para que los billetes no se corran. -->
+    <Boton tamano="encabezado" class={falta === null ? 'invisible' : ''} sinFoco disabled={enviando || falta === null} atajo={teclas.justo} data-testid="cobro-agregar" onclick={onAgregar}>Agregar</Boton>
     <Boton variante="fantasma" tamano="encabezado" sinFoco disabled={enviando} atajo="Retroceso" onclick={() => onBillete('retroceso')}>Borrar</Boton>
     <div class="billetes min-w-70 flex-1">
       <div class="mb-1 text-minimo font-semibold text-tinta-suave">Sumar billetes</div>

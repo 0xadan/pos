@@ -778,7 +778,8 @@ func (s *Servicio) retenerPorTicket(ctx context.Context, tx db.Ejecutor, cuentaI
 		if c.Estado != dominio.CobroRecibidoRecibido || c.PagoID != nil {
 			continue
 		}
-		abierto, err := s.repo.CobroAbiertoPara(ctx, tx, cuentaID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes)
+		// Solo la ventana de RN-03: pasada esa, una espera de deuda abierta no le saca al cobro sus tickets (N-02).
+		abierto, err := s.repo.CobroAbiertoPara(ctx, tx, cuentaID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes, 0)
 		if err != nil {
 			return err
 		}
@@ -842,7 +843,7 @@ func (s *Servicio) apartarDudosos(ctx context.Context, tx db.Ejecutor, cuentaID 
 		}
 		// La PC estuvo apagada: la transferencia aparece después de que alguien la anotó a mano, y ese pago ya tiene su factura.
 		// Con la caja esperando una transferencia igual, puede ser esa: su factura la pide ese cobro.
-		abierto, err := s.repo.CobroAbiertoPara(ctx, tx, cuentaID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes)
+		abierto, err := s.repo.CobroAbiertoPara(ctx, tx, cuentaID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes, dominio.TopeEsperaTransferenciaCC)
 		if err != nil {
 			return err
 		}
@@ -870,11 +871,14 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 		cuits[c.ID] = c.CUIT
 	}
 	ahora := s.ahora()
-	var fiados []dominio.FiadoFacturado
+	var datos datosDudas
 	if slices.ContainsFunc(cobros, func(c dominio.CobroRecibido) bool { return c.Estado == dominio.CobroRecibidoARevisar }) {
 		var err error
-		if fiados, err = s.repo.FiadosFacturadosSinPagar(ctx, q); err != nil {
+		if datos.fiados, err = s.repo.FiadosFacturadosSinPagar(ctx, q); err != nil {
 			slog.WarnContext(ctx, "pagos: no se pudieron leer los fiados facturados", "error", err)
+		}
+		if datos.restaurada, datos.hayRestaurada, err = s.repo.UltimaRestauracion(ctx, q); err != nil {
+			slog.WarnContext(ctx, "pagos: no se pudo leer la última recuperación", "error", err)
 		}
 	}
 	for i, c := range cobros {
@@ -890,7 +894,7 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 			continue
 		}
 		if c.PagoID == nil {
-			dudas, err := s.dudasDe(ctx, q, c, fiados)
+			dudas, err := s.dudasDe(ctx, q, c, datos)
 			if err != nil {
 				slog.WarnContext(ctx, "pagos: no se pudo saber por qué un cobro está a revisar", "cobro_recibido_id", c.ID, "error", err)
 			}
@@ -922,7 +926,7 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 			case c.MotivoGuardado != "":
 				cobros[i].MotivoARevisar = c.MotivoGuardado
 				if c.MotivoGuardado == dominio.MotivoFiadoFacturado {
-					cobros[i].Fiados = dominio.FiadosQueCoinciden(c.Monto, fiados)
+					cobros[i].Fiados = dominio.FiadosQueCoinciden(c.Monto, datos.fiados)
 				}
 				continue
 			}

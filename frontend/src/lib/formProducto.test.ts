@@ -107,10 +107,11 @@ describe('datosDesdeCampos', () => {
       ok: true,
       datos: { costoCentavos: 1_250, precioVentaCentavos: 330 },
     })
-    expect(datosDesdeCampos({ ...BASE, precio: '3,300' })).toEqual({ ok: false, error: 'El precio no es válido.' })
+    expect(datosDesdeCampos({ ...BASE, precio: '3,300' })).toEqual({ ok: false, error: 'El precio no es válido.', campo: 'precio' })
     expect(datosDesdeCampos({ ...BASE, tipo: 'PESABLE', precioKg: '1,234.50', plu: '101' })).toEqual({
       ok: false,
       error: 'El precio por kg no es válido.',
+      campo: 'precio',
     })
   })
 
@@ -299,5 +300,18 @@ describe('margen propio de «Calcular» (RF-40)', () => {
       expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 80_000, categoriaId: 1, margen: m })).toEqual({ ok: false, error: MENSAJE_MARGEN_INVALIDO })
     }
     expect(MARGEN_SUGERIDO_MAX_PB).toBe(100_000)
+  })
+})
+
+// U-094: el error va debajo del campo que falta: hace falta saber cuál es.
+describe('datosDesdeCampos dice en qué campo está el error (U-094)', () => {
+  it.each([
+    [{ nombre: ' ' }, 'nombre', 'Falta el nombre.'],
+    [{ categoriaId: null }, 'categoria', 'Falta la categoría.'],
+    [{ precio: '' }, 'precio', 'Ingresá el precio.'],
+    [{ precio: 'abc' }, 'precio', 'El precio no es válido.'],
+    [{ tipo: 'PESABLE' as const, precioKg: '' }, 'precio', 'Ingresá el precio por kg.'],
+  ])('%o → %s', (cambio, campo, error) => {
+    expect(datosDesdeCampos({ ...BASE, precio: '10', ...cambio })).toEqual({ ok: false, error, campo })
   })
 })

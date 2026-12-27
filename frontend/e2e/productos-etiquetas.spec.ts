@@ -252,7 +252,7 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
   await page.getByLabel('Precio de venta', { exact: true }).fill('800')
   await page.getByRole('button', { name: 'Guardar' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Producto guardado.' })).toBeVisible()
+  await expect(page.getByTestId('producto-guardado')).toBeVisible()
 
   const r = await page.request.get(`/api/catalogo/ean/${EAN_ENCONTRADO}`)
   expect(r.status()).toBe(200)
@@ -288,7 +288,7 @@ test('productos: EAN sin conexión → aviso, campos vacíos y se guarda igual',
   await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
   await page.getByLabel('Precio de venta', { exact: true }).fill('700')
   await page.getByRole('button', { name: 'Guardar' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Producto guardado.' })).toBeVisible()
+  await expect(page.getByTestId('producto-guardado')).toBeVisible()
 
   const r = await page.request.get(`/api/catalogo/ean/${EAN_SIN_CONEXION}`)
   expect(r.status()).toBe(200)

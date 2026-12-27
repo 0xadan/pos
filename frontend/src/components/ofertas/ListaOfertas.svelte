@@ -21,8 +21,10 @@
     textoVence,
     vencePronto,
     vigentes,
+    yaTermino,
   } from '../../lib/ofertasVista'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
+  import { precargarOferta } from '../../stores/ofertaPrecargada'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -68,7 +70,6 @@
 
   const FILTROS = [
     { id: 'todas', nombre: 'Todas' },
-    { id: 'activas', nombre: 'Vigentes' },
     { id: 'borradores', nombre: 'Borradores' },
     { id: 'terminadas', nombre: 'Terminadas' },
   ] as const
@@ -140,6 +141,11 @@
     location.hash = hrefGestion('ofertas', id)
   }
 
+  function repetir(id: number): void {
+    precargarOferta({ repetirId: id })
+    location.hash = hrefGestion('ofertas', 'nueva')
+  }
+
   function elegir(o: Oferta): void {
     if (actual === o.id) abrir(o.id)
     else elegida = o.id
@@ -202,7 +208,7 @@
         <FilaBotones
           variante="pildoras"
           opciones={FILTROS}
-          elegido={filtro === 'vencen' || filtro === 'bajo-piso' ? null : filtro}
+          elegido={filtro === 'vencen' || filtro === 'bajo-piso' || filtro === 'activas' ? null : filtro}
           onElegir={(id) => (filtro = id)}
           etiqueta="Filtrar ofertas"
           testid="filtro-ofertas"
@@ -238,6 +244,11 @@
               <span class="flex justify-end gap-1.5" onclick={(ev) => ev.stopPropagation()}>
                 <Boton tamano="renglon" data-testid="oferta-fila-cartel" onclick={() => pedirCartelesDeOfertas([o.id])}>Cartel</Boton>
                 <Boton tamano="renglon" data-testid="oferta-fila-whatsapp" onclick={() => alWhatsApp(o.id)}>WhatsApp</Boton>
+              </span>
+            {:else if actual === o.id && yaTermino(o, ahora)}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <span class="flex justify-end" onclick={(ev) => ev.stopPropagation()}>
+                <Boton tamano="renglon" data-testid="oferta-fila-repetir" onclick={() => repetir(o.id)}>Repetir</Boton>
               </span>
             {/if}
           {/snippet}

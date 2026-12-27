@@ -199,7 +199,10 @@
 
   // Salir con cambios (otra fila, otra pantalla, Esc) pregunta antes. Recién guardado o guardando, no.
   let guardado = false
+  let campoNombre = $state<HTMLInputElement>()
   onMount(() => {
+    // U-072: en el alta se empieza por el nombre.
+    if (id === null) campoNombre?.focus()
     void cargar()
     return anotarSinGuardar(() => cambiado && !guardado)
   })
@@ -238,7 +241,7 @@
       <h3 class={BLOQUE}>Datos</h3>
       <form id="form-proveedor" class="flex flex-col gap-2.5" data-testid="form-proveedor" onsubmit={(ev) => void guardar(ev)}>
         <div class="flex flex-wrap items-end gap-2">
-          <Campo class="min-w-40 flex-[1.6]" rotulo="Nombre" maxlength={100} placeholder="Ej.: Distribuidora Sur" bind:value={campos.nombre} />
+          <Campo bind:elemento={campoNombre} class="min-w-40 flex-[1.6]" rotulo="Nombre" maxlength={100} placeholder="Ej.: Distribuidora Sur" bind:value={campos.nombre} />
           <Campo class="min-w-32 flex-1" rotulo="CUIT" inputmode="numeric" maxlength={13} placeholder="Solo números" value={campos.cuit ?? ''} oninput={(ev) => (campos.cuit = ev.currentTarget.value)} />
         </div>
         <div class="flex flex-wrap items-end gap-2">

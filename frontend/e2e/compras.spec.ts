@@ -282,6 +282,7 @@ test('proveedores: alta, edición, baja y reactivación', async ({ page }) => {
   await page.getByTestId('nuevo-proveedor').click()
   await expect(page).toHaveURL(/#\/compras\/proveedores\/nuevo$/)
   const panel = page.getByTestId('ficha-proveedor')
+  await expect(panel.getByLabel('Nombre')).toBeFocused()
   await panel.getByLabel('Nombre').fill('Lácteos E2E')
   await panel.getByLabel('WhatsApp').fill('11 5555-0000')
   await panel.getByLabel('Visita').fill('martes')

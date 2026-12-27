@@ -72,6 +72,15 @@ Hay que decidir cómo se destraba una serie sin inventar estados en 7.4, qué pu
 - Liberar un conflicto confía en la comparación de contenido: el Dueño ve los dos lados, confirma con PIN y la segunda consulta debe dar lo mismo. Si ARCA cambia en el medio, no se libera.
 - Un 409 de `consulta_ambigua` puede repetirse varias veces hasta cumplirse el plazo de 10 min; es intencional.
 
+## Enmienda del 2026-12-26: corregir y reenviar una factura es solo del Dueño
+Decisión del Dueño (auditoría 2026-12-26, F-010, opción a). Operando un Cajero, «Corregir y reenviar» pedía el PIN del Dueño dos veces: una para ver el documento del cliente y otra para enviar.
+
+- Un Cajero ya no corrige ni reenvía una **factura** rechazada, ni con el PIN del Dueño: la venta ya está cobrada y la factura puede esperar al Dueño, igual que «Facturar» a mano un cobro (ADR 0111).
+- `POST /api/fiscal/comprobantes/{id}/receptor` (ver el documento del cliente) queda vedada al Cajero: 403 `sin_permiso` antes de leer el PIN.
+- `POST /api/fiscal/comprobantes/{id}/reenviar` sigue abierta porque por ella se reenvía también la nota de crédito. Operando un Cajero, si el comprobante no es una nota de crédito responde 403 `sin_permiso` antes de mirar el PIN; no cambia nada ni audita.
+- La **nota de crédito** rechazada no se corrige (ADR 0044): un Cajero la sigue reenviando con el PIN del Dueño, una sola vez.
+- En la pantalla, al Cajero no se le muestra «Corregir y reenviar» y en el detalle lee «Corregirla y reenviarla lo hace el Dueño.». Destrabar y descartar no cambian.
+
 ## Consecuencias
 - 7.4 no cambia. Se usan las transiciones existentes; el destrabe y el reenvío son acciones sobre transiciones que ya estaban.
 - Nuevos índices y migraciones `0027_outbox_cierres.sql` y `0028_comprobante_fiscal_abiertos.sql` (solo índice, hacia adelante).

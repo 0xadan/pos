@@ -1,9 +1,12 @@
 // Consulta del EAN en el alta de producto (RF-12, T-DIS-22): con Enter en el código rellena solo los campos vacíos, anota de
 // qué fuente vino cada dato y deja una foto sugerida. Estado de la ficha, sin DOM. Las respuestas viejas se descartan.
 import type { ClienteEAN, OrigenEAN } from './ean'
-import { rellenarDesdeEAN } from './ean'
+import { contenidoDeCantidad, rellenarDesdeEAN } from './ean'
 import type { CamposProducto } from './formProducto'
 import type { FotoAlta } from './fotoAlta.svelte'
+
+/** «Contenido neto» como un solo texto («300 G»), para saber si sigue como lo dejó la consulta. */
+export const textoContenido = (c: Pick<CamposProducto, 'contenido' | 'unidadContenido'>): string => `${c.contenido.trim()} ${c.unidadContenido}`
 
 export class ConsultaEAN {
   consultando = $state(false)
@@ -23,6 +26,8 @@ export class ConsultaEAN {
     const mia = ++this.n
     this.consultando = true
     this.aviso = null
+    // Lo que llenó la consulta anterior y nadie tocó se saca: es de otro código (el cartel diría otro precio por kilo).
+    if (this.origen.contenido !== undefined && textoContenido(campos) === this.origen.contenido.valor) campos.contenido = ''
     this.origen = {}
     this.foto.nuevaSugerencia(null)
     this.existenteId = null
@@ -33,6 +38,11 @@ export class ConsultaEAN {
       campos.nombre = rel.campos.nombre
       campos.marca = rel.campos.marca
       this.origen = rel.origen
+      const neto = r.estado === 'encontrado' && campos.tipo === 'NORMAL' && campos.contenido.trim() === '' ? contenidoDeCantidad(r.cantidad) : null
+      if (neto !== null) {
+        Object.assign(campos, neto)
+        this.origen = { ...this.origen, contenido: { valor: textoContenido(campos), fuente: r.fuentes.cantidad || r.fuente || 'fuente' } }
+      }
       this.foto.sugerida = r.fotoSugerida
       this.existenteId = rel.productoExistenteId
       this.aviso =

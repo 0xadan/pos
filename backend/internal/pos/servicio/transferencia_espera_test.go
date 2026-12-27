@@ -219,7 +219,7 @@ func TestEspera_TransferenciaMientrasElTicketEspera_YaPago(t *testing.T) {
 			if n := e.facturas(); n != 0 {
 				t.Fatalf("facturas antes de elegir = %d; quiero 0", n)
 			}
-			if err := e.pagos.ElegirTransferencia(conCaja(t), l[0].PagoID, &l[0].Candidatos[0].ID); err != nil {
+			if err := e.pagos.ElegirTransferencia(conCaja(t), l[0].PagoID, &l[0].Candidatos[0].ID, registro.Secreto(pinDuenoPrueba)); err != nil {
 				t.Fatal(err)
 			}
 			e.reloj.Avanzar(2 * time.Minute)
@@ -311,7 +311,7 @@ func TestEspera_CobroAnteriorAlTicketNoEsCandidato(t *testing.T) {
 	if err != nil || len(l) != 1 || e.facturas() != 1 {
 		t.Fatalf("a elegir %+v (%v), facturas %d; quiero preguntar", l, err, e.facturas())
 	}
-	if err := e.pagos.ElegirTransferencia(conCaja(t), l[0].PagoID, nil); err != nil {
+	if err := e.pagos.ElegirTransferencia(conCaja(t), l[0].PagoID, nil, registro.Secreto(pinDuenoPrueba)); err != nil {
 		t.Fatal(err)
 	}
 	e.reloj.Avanzar(2 * time.Minute)
@@ -358,7 +358,7 @@ func TestEspera_YaFacturadoDesdeQueSeCreoElTicket(t *testing.T) {
 				if err != nil || len(l) != 1 || e.facturas() != 1 {
 					t.Fatalf("a elegir %+v (%v), facturas %d; quiero que espere", l, err, e.facturas())
 				}
-				if err := e.pagos.ElegirTransferencia(conCaja(t), l[0].PagoID, &l[0].Candidatos[0].ID); err != nil {
+				if err := e.pagos.ElegirTransferencia(conCaja(t), l[0].PagoID, &l[0].Candidatos[0].ID, registro.Secreto(pinDuenoPrueba)); err != nil {
 					t.Fatal(err)
 				}
 				e.reloj.Avanzar(2 * time.Minute)

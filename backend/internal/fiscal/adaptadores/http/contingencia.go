@@ -50,16 +50,18 @@ type pendienteSalida struct {
 }
 
 type eventoSalida struct {
-	ID       int64   `json:"id"`
-	Evento   string  `json:"evento"`
-	Estado   string  `json:"estado"`
-	Motivo   string  `json:"motivo"`
-	Codigo   *string `json:"codigo"`
-	VentaID  *int64  `json:"venta_id"`
-	PagoID   *int64  `json:"pago_id"`
-	Intentos int     `json:"intentos"`
-	Creado   string  `json:"creado"`
-	Alerta   bool    `json:"alerta"`
+	ID      int64   `json:"id"`
+	Evento  string  `json:"evento"`
+	Estado  string  `json:"estado"`
+	Motivo  string  `json:"motivo"`
+	Codigo  *string `json:"codigo"`
+	VentaID *int64  `json:"venta_id"`
+	PagoID  *int64  `json:"pago_id"`
+	// CobroRecibidoID: el cobro sin venta cuya factura se pidió; null en los pedidos de una venta o de un cobro de cuenta.
+	CobroRecibidoID *int64 `json:"cobro_recibido_id"`
+	Intentos        int    `json:"intentos"`
+	Creado          string `json:"creado"`
+	Alerta          bool   `json:"alerta"`
 	sinFacturaSalida
 }
 
@@ -115,7 +117,7 @@ func (m *manejador) pendientes(w http.ResponseWriter, r *http.Request) {
 	es := make([]eventoSalida, 0, len(p.Eventos))
 	for _, e := range p.Eventos {
 		es = append(es, eventoSalida{ID: e.ID, Evento: e.Evento, Estado: e.Estado, Motivo: e.Motivo, Codigo: e.Codigo, VentaID: e.VentaID,
-			PagoID: e.PagoID, Intentos: e.Intentos, Creado: db.Fecha(e.Creado), Alerta: e.Alerta, sinFacturaSalida: sinFactura(e.DatosSinFactura)})
+			PagoID: e.PagoID, CobroRecibidoID: e.CobroRecibidoID, Intentos: e.Intentos, Creado: db.Fecha(e.Creado), Alerta: e.Alerta, sinFacturaSalida: sinFactura(e.DatosSinFactura)})
 	}
 	os := make([]omitidoSalida, 0, len(p.Omitidos))
 	for _, o := range p.Omitidos {

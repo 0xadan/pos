@@ -63,6 +63,15 @@ type PagoAnotadoError struct {
 	Dudas      []DudaCobro
 }
 
+// TopeEsperaTransferenciaCC es hasta cuánto después de abrirla la espera de transferencia de un cobro de cuenta puede
+// recibir su pago («Buscar de nuevo»): el mismo tope que contabilidad/dominio.TopeBuscarDeNuevo. Mientras siga abierta,
+// un cobro por ese monto en esa cuenta no se factura solo (auditoría 2026-12-26, N-02).
+const TopeEsperaTransferenciaCC = 12 * time.Hour
+
+// MotivoSinComprobar: al «Facturar» a mano no se le pudo preguntar a Mercado Pago si el cobro se devolvió (ADR 0114,
+// enmienda de 2026-12-26). Es solo un aviso de ese pedido: no se guarda en el cobro ni lo pasa a «A revisar».
+const MotivoSinComprobar MotivoARevisar = "sin_comprobar"
+
 // DudaCobro es un motivo por el que facturar el cobro puede duplicar (o sobrar) una factura, con sus datos.
 type DudaCobro struct {
 	Motivo        MotivoARevisar
@@ -92,6 +101,8 @@ func (d DudaCobro) Mensaje() string {
 		return "Puede haberse facturado antes de recuperar la copia. Fijate en ARCA."
 	case MotivoNoFigura:
 		return "Mercado Pago no muestra este cobro. Fijate en la cuenta antes de facturarlo."
+	case MotivoSinComprobar:
+		return "No se pudo preguntar a Mercado Pago si este cobro se devolvió. Fijate en la cuenta antes de facturarlo."
 	case MotivoFiadoFacturado:
 		return "Puede ser el pago de un fiado ya facturado. Si es ese pago, anotalo en su cuenta: facturando acá queda con dos facturas."
 	default:

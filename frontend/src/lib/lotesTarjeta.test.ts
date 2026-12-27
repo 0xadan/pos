@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Api } from './api'
 import { rotuloAccion } from './auditoriaVista'
 import { esPantallaGestion, hashAlVolver, pantallaPermitida, seccionNav } from './gestion'
+import { formatearPantalla } from './dinero'
 import { accionDeAviso, partirAvisoHoy } from './hoyVista'
-import { claveLoteTarjeta, crearClienteLotes, cuandoCerro, resultadoLote, textoDiferencia, validarControl, type LoteTarjeta } from './lotesTarjeta'
+import { claveLoteTarjeta, crearClienteLotes, cuandoCerro, resultadoLote, textoDiferencia,
+  textoDiferenciaTabla, validarControl, type LoteTarjeta } from './lotesTarjeta'
 
 const cierreJSON = (id: number, fecha: string, esperado: number, declarado: number | null = null) => ({
   conciliacion_id: id,
@@ -108,5 +110,21 @@ describe('dónde está y quién la ve', () => {
   })
   it('la Auditoría lo dice en claro', () => {
     expect(rotuloAccion('LOTE_CONTROLADO')).toBe('Lote de tarjeta controlado')
+  })
+})
+
+// U-045: en la tabla va «Faltan $500»; a menos de 1366 la columna es angosta y un importe de millones no entra con la
+// palabra: ahí queda el importe con su signo, como antes (e2e `lotes-tarjeta.spec.ts`, «se leen enteros»).
+describe('textoDiferenciaTabla', () => {
+  it('con lugar, siempre con la palabra', () => {
+    expect(textoDiferenciaTabla(-23_456_725, false)).toBe('Faltan $234.567,25')
+    expect(textoDiferenciaTabla(50_000, false)).toBe('Sobran $500')
+  })
+  it('angosta: con la palabra si entra', () => {
+    expect(textoDiferenciaTabla(-50_000, true)).toBe('Faltan $500')
+    expect(textoDiferenciaTabla(-1_250_000, true)).toBe('Faltan $12.500')
+  })
+  it('angosta y no entra: el importe con su signo', () => {
+    expect(textoDiferenciaTabla(-23_456_725, true)).toBe(formatearPantalla(-23_456_725))
   })
 })

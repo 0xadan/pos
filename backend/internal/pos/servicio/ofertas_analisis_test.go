@@ -8,7 +8,7 @@
 //	  func (s *Servicio) ProductosPorTicket(ctx, desde, hasta time.Time) ([]TicketProductos, error)   // [desde, hasta), por venta_id asc
 //	  func (s *Servicio) RentabilidadOferta(ctx, ofertaID int64, disparadores []int64, margenMinimoPB dinero.PuntosBasicos) (dominio.RentabilidadOferta, error)
 //	    // toma los venta_id con item_venta.oferta_id = ofertaID, carga Repositorio.DatosRentabilidadVentas(ctx, q, ids) y arma
-//	    // dominio.ArmarRentabilidadOferta; NUNCA llama a Repositorio.DatosRentabilidad(desde, hasta).
+//	    // dominio.ArmarRentabilidadOferta; NUNCA llama a las lecturas por fechas del Repositorio (VentasRentabilidad, DatosRentabilidadSinVentas).
 //	  Repositorio suma: VentasDeOferta(ctx, q, ofertaID) ([]int64, error) y DatosRentabilidadVentas(ctx, q, ids []int64) (dominio.DatosRentabilidad, error).
 package servicio_test
 
@@ -199,9 +199,14 @@ type repoSinRango struct {
 	llamadasRango int
 }
 
-func (r *repoSinRango) DatosRentabilidad(context.Context, db.Ejecutor, time.Time, time.Time) (dominio.DatosRentabilidad, error) {
+func (r *repoSinRango) DatosRentabilidadSinVentas(context.Context, db.Ejecutor, time.Time, time.Time) (dominio.DatosRentabilidad, error) {
 	r.llamadasRango++
-	return dominio.DatosRentabilidad{}, errors.New("DatosRentabilidad(desde, hasta) no se usa para el resultado de una oferta")
+	return dominio.DatosRentabilidad{}, errors.New("la lectura por fechas no se usa para el resultado de una oferta")
+}
+
+func (r *repoSinRango) VentasRentabilidad(context.Context, db.Ejecutor, time.Time, time.Time) ([]dominio.VentaRentabilidad, error) {
+	r.llamadasRango++
+	return nil, errors.New("la lectura por fechas no se usa para el resultado de una oferta")
 }
 
 // RF-85 b: la ventana es única (por oferta_id), sin rango de fechas.

@@ -23,6 +23,11 @@
   import ModalPIN from '../configuracion/ModalPIN.svelte'
   import UsuarioAlta from '../configuracion/UsuarioAlta.svelte'
   import { memoria } from '../productos/importador/memoria'
+  import AvisoLector from '../AvisoLector.svelte'
+  import { crearAudioWeb } from '../../lib/audio'
+  import { teclado } from '../../stores/teclado.svelte'
+  import { UMBRAL_POR_DEFECTO_MS } from '../../teclado/lector'
+  import { instalarLector } from '../../teclado/lectorDom'
 
   const cliente = crearClienteConfiguracion(api)
   const primerUso = crearClientePrimerUso(api)
@@ -101,6 +106,10 @@
     }
   }
 
+  const audio = crearAudioWeb()
+  let avisoLector = $state<{ texto: string; marca: number } | null>(null)
+  let marcaAviso = 0
+
   onMount(() => {
     void cargar().catch((e: unknown) => (aviso = mensajeDe(e)))
     void cargarCuentas()
@@ -109,6 +118,17 @@
       (e) => ([starpos, saltados] = [e.starpos, e.saltados]),
       () => {},
     )
+    // El lector se ignora con sonido de error (RN-15; auditoría 2026-12-26, N-03): acá se pide el PIN del Dueño y una
+    // lectura no se manda como PIN.
+    if (teclado.estado.config === null) void teclado.cargar()
+    return instalarLector<null>({
+      umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
+      contexto: () => null,
+      alLeer: () => {
+        audio.error()
+        avisoLector = { texto: 'En esta pantalla no se puede escanear.', marca: ++marcaAviso }
+      },
+    })
   })
 
   // En «Cobros» se busca la impresora.
@@ -363,4 +383,10 @@
 
 {#if pedido}
   <ModalPIN accion={pedido.accion} alTerminar={pedido.alTerminar} />
+{/if}
+
+{#if avisoLector}
+  {#key avisoLector.marca}
+    <AvisoLector texto={avisoLector.texto} marca={avisoLector.marca} onCerrar={() => (avisoLector = null)} />
+  {/key}
 {/if}

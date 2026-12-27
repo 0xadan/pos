@@ -3,7 +3,7 @@
 // con POS_MP=falso y POS_ARCA=falso: el token «-recibidos-<n>» trae $3.500 (transferencia), $1.200 (envío) y $800 (QR,
 // «otro ingreso»: queda para revisar). Solo el «devuelto» y la falla de la vista previa se simulan.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { CUIT_FACTURABLE, ORIGEN, PIN_E2E, TITULO_CIERRE_Z, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, cerrarTurnoZ, escanearConLector, esperarConectada, esperarFacturasConCae, limpiarTicketSiExiste, terminarZ } from './ayudas'
+import { CUIT_FACTURABLE, ORIGEN, PIN_E2E, TITULO_CIERRE_Z, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, cerrarTurnoZ, duenoSinVerificar, escanearConLector, esperarConectada, esperarFacturasConCae, limpiarTicketSiExiste, terminarZ } from './ayudas'
 import { actualizarCobros, apartarPagosAnotadosAjenos, borrarCuentaMP, crearCuentaMPConCobros } from './ayudas-conciliacion'
 import { crearClienteFiado } from './ayudas-fiado'
 
@@ -158,6 +158,10 @@ test('cierreCobros_CP82: un cobro que puede ser un fiado ya facturado queda para
     const fila = page.getByTestId('fila-cobro-recibido').filter({ hasText: '$3.500' })
     await expect(fila.getByTestId('cobro-motivo-revisar')).toHaveText(motivo)
     await captura('0124-cobros')
+    // El PIN ya se puso al preparar la cuenta (ADR 0133): para ver que «Facturar» lo pide, el Dueño sale.
+    await duenoSinVerificar(page)
+    await page.reload()
+    await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
     await fila.getByTestId('boton-facturar-cobro').click()
     await page.getByTestId('modal-facturar-cobro').getByTestId('ventana-pin-campo').fill(PIN_E2E)
     await page.getByTestId('modal-facturar-cobro-confirmar').click()

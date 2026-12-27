@@ -1,7 +1,15 @@
 // Tecla apretada mientras la caja todavía no sabe el turno o el mapa de teclas
 // (RF-20, RN-15): se guarda la última y se vuelve a evaluar al terminar de
-// cargar, para que F no se pierda. Una ráfaga del lector no se guarda y la
-// guardada vence a los 3 s. Pura, sin DOM.
+// cargar, para que F (y Alt+T, Alt+E, Alt+Z, U: N-29) no se pierdan. Una ráfaga
+// del lector no se guarda y la guardada vence a los 3 s. Pura, sin DOM.
+
+/**
+ * Las acciones que se ejecutan al terminar de cargar si su tecla se apretó antes: las que andan con o sin turno y no
+ * tocan el ticket. Ninguna otra espera: una tecla que agrega, cobra o cancela no se ejecuta sola más tarde.
+ */
+export const ACCIONES_QUE_ESPERAN: ReadonlySet<string> = new Set([
+  'abrir_modal', 'abrir_consultar_ventas', 'abrir_etiquetas', 'abrir_informe_ventas', 'abrir_operador',
+])
 
 export const VIGENCIA_TECLA_MS = 3000
 
@@ -26,8 +34,8 @@ export function crearTeclaEnEspera<T extends TeclaApretada>(ahora: () => number 
   return {
     anotar(ev, enRafaga) {
       if (ev.key === 'Shift' || ev.repeat) return
-      // Cualquier otra tecla (Esc, una lectura, un atajo con modificador) descarta la anterior.
-      const suelta = ev.key.length === 1 && !ev.altKey && !ev.ctrlKey && !ev.metaKey
+      // Cualquier otra tecla (Esc, una lectura, un atajo con Ctrl o Meta) descarta la anterior.
+      const suelta = ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey
       guardada = suelta && !enRafaga ? ev : null
       desde = ahora()
     },

@@ -207,3 +207,20 @@ func TestHTTPCobrosFacturacion_FiadoYaFacturado(t *testing.T) {
 		t.Error("el nombre del cliente quedó en el registro")
 	}
 }
+
+// RN-21 RN-23.3 (auditoría 2026-12-26, B-024; ADR 0084 enmendado): el PIN del pedido llega al servicio. Sin PIN no se
+// mira nada; con uno malo, 403; con el bueno, el servicio contesta lo suyo (acá, que ese pago no espera ninguna elección).
+func TestHTTPElegirTransferencia_PidePIN_B024(t *testing.T) {
+	a, _, _ := nuevaAPIFacturacionCobros(t)
+	const ruta = "/api/transferencias-a-elegir/999"
+	if cod := a.post(ruta, `{"ninguna":true}`).quiere(t, http.StatusConflict).codigoError(t); cod != "pin_requerido" {
+		t.Errorf("sin PIN = %s; quiero pin_requerido", cod)
+	}
+	if cod := a.post(ruta, `{"ninguna":true,"pin":"0000"}`).quiere(t, http.StatusForbidden).codigoError(t); cod != "pin_incorrecto" {
+		t.Errorf("PIN malo = %s; quiero pin_incorrecto", cod)
+	}
+	r := a.post(ruta, fmt.Sprintf(`{"ninguna":true,"pin":%q}`, pinPrueba))
+	if cod := r.codigoError(t); cod == "pin_requerido" || cod == "pin_incorrecto" || r.codigo == http.StatusOK {
+		t.Errorf("con el PIN = %d %s; quiero el error del servicio (ese pago no espera nada)", r.codigo, r.cuerpo)
+	}
+}

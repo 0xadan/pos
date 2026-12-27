@@ -347,7 +347,7 @@ func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byt
 	if err := s.d.Boletas.ProveedorActivo(ctx, proveedorID); err != nil {
 		return ResultadoLectura{}, err
 	}
-	if !s.d.IAHabilitada {
+	if !s.iaHabilitada() {
 		return ResultadoLectura{}, dominio.ErrIADesactivada
 	}
 	clave, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())

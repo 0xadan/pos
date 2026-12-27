@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Terminar: rendición y boleta</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Terminar la compra</h1></header><button type="button" class="franja sin-red"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 9 6.8M12.5 6.03a6 6 0 0 1 5.4 5.5A3.5 3.5 0 0 1 19 17.6M3 3l18 18"></path></svg><span class="t">Sin conexión · 38 cambios por subir</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></button><main class="cuerpo"><div class="panel" style="padding:8px 14px"><div class="dato"><span>Gastaste</span><b style="font-size:var(--l-19)">$241.850,00</b></div><div class="dato"><span>Te dieron</span><b>$250.000,00</b></div><div class="dato"><span>Tenés que devolver</span><b style="font-size:var(--l-19)">$8.150,00</b></div></div>
+      <div class="panel" style="padding:8px 14px"><div class="dato"><span>Llevaste</span><b>31 productos</b></div><div class="dato"><span>Llevaste menos</span><b>3</b></div><div class="dato"><span>No había</span><b>2</b></div><div class="dato"><span>Estaban caros</span><b>2</b></div><div class="dato"><span>Reemplazos</span><b>1</b></div></div>
+      <h2 class="rotulo">Boleta</h2>
+      <div class="panel"><div class="renglon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg><span class="t"><b>2 fotos sacadas</b><small>Se leen cuando vuelva la conexión</small></span><button type="button" class="btn texto">Sacar otra</button></div></div>
+      <p style="font-size:var(--l-12);color:var(--tinta-2)">Adán va a ver la compra en la PC para revisar los costos. Vos no cambiás ningún precio.</p>
+    </main><div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1">Terminé la compra</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

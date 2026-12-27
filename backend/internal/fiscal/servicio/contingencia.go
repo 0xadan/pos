@@ -14,6 +14,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 )
 
@@ -139,16 +140,18 @@ type PendienteComprobante struct {
 
 // PendienteEvento es un evento de facturación en espera o con error.
 type PendienteEvento struct {
-	ID       int64
-	Evento   string
-	Estado   string // PENDIENTE o ERROR
-	Motivo   string // SIN_PUNTO_VENTA, ELEGIR_TRANSFERENCIA, ERROR o EN_ESPERA
-	Codigo   *string
-	VentaID  *int64
-	PagoID   *int64
-	Intentos int
-	Creado   time.Time
-	Alerta   bool
+	ID      int64
+	Evento  string
+	Estado  string // PENDIENTE o ERROR
+	Motivo  string // SIN_PUNTO_VENTA, ELEGIR_TRANSFERENCIA, ERROR o EN_ESPERA
+	Codigo  *string
+	VentaID *int64
+	PagoID  *int64
+	// CobroRecibidoID es el cobro sin venta cuya factura se pidió (a mano o en el Cierre Z); sin venta ni pago.
+	CobroRecibidoID *int64
+	Intentos        int
+	Creado          time.Time
+	Alerta          bool
 	DatosSinFactura
 }
 
@@ -221,8 +224,13 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 				FacturarManual bool `json:"facturar_manual"`
 			}
 			_ = json.Unmarshal([]byte(ev.Payload), &pl)
-			// Un cobro de cuenta en efectivo solo tiene pedido si se eligió facturarlo.
-			if p.DatosSinFactura, err = s.repo.SinFactura(ctx, q, idO0(p.VentaID), idO0(p.PagoID), pl.FacturarManual || p.PagoID != nil); err != nil {
+			if p.CobroRecibidoID != nil {
+				p.DatosSinFactura, err = s.repo.SinFacturaCobro(ctx, q, *p.CobroRecibidoID)
+			} else {
+				// Un cobro de cuenta en efectivo solo tiene pedido si se eligió facturarlo.
+				p.DatosSinFactura, err = s.repo.SinFactura(ctx, q, idO0(p.VentaID), idO0(p.PagoID), pl.FacturarManual || p.PagoID != nil)
+			}
+			if err != nil {
 				return err
 			}
 			out.Eventos = append(out.Eventos, p)
@@ -353,26 +361,21 @@ func (s *Servicio) armarEvento(ctx context.Context, q db.Ejecutor, ev FilaEvento
 		c := ev.UltimoError
 		p.Codigo = &c
 	}
-	var pl struct {
-		VentaID        int64  `json:"venta_id"`
-		PagoID         int64  `json:"pago_id"`
-		FacturarManual bool   `json:"facturar_manual"`
-		CuitFactura    string `json:"cuit_factura"`
-		TopeCentavos   *int64 `json:"tope_centavos"`
-	}
+	var pl pedidoFactura
 	_ = json.Unmarshal([]byte(ev.Payload), &pl)
-	p.VentaID, p.PagoID = opcionalID(pl.VentaID), opcionalID(pl.PagoID)
+	p.VentaID, p.PagoID, p.CobroRecibidoID = opcionalID(pl.VentaID), opcionalID(pl.PagoID), opcionalID(pl.CobroID)
 	if ev.Estado == "ERROR" {
 		p.Motivo, p.Alerta = "ERROR", true
 		return p
 	}
-	espera := s.planDelEvento(ctx, q, ev.Evento, pl.VentaID, pl.PagoID, pl.FacturarManual, pl.CuitFactura, pl.TopeCentavos)
+	espera := s.planDelEvento(ctx, q, ev.Evento, pl)
 	switch {
 	case espera.retenido: // depende de una persona: avisa desde el primer momento
 		p.Motivo, p.Alerta = "ELEGIR_TRANSFERENCIA", true
 		return p
-	case espera.faltaPV:
-		p.Motivo = "SIN_PUNTO_VENTA"
+	case espera.faltaPV: // también depende de una persona: hasta que cargue el punto de venta no sale nada
+		p.Motivo, p.Alerta = "SIN_PUNTO_VENTA", true
+		return p
 	default:
 		p.Motivo = "EN_ESPERA"
 	}
@@ -380,8 +383,19 @@ func (s *Servicio) armarEvento(ctx context.Context, q db.Ejecutor, ev FilaEvento
 	return p
 }
 
+// pedidoFactura es el payload de los tres pedidos de factura (venta, cobro de cuenta y cobro recibido sin venta).
+type pedidoFactura struct {
+	VentaID        int64  `json:"venta_id"`
+	PagoID         int64  `json:"pago_id"`
+	CobroID        int64  `json:"cobro_recibido_id"`
+	FacturarManual bool   `json:"facturar_manual"`
+	Manual         bool   `json:"manual"` // el del cobro recibido
+	CuitFactura    string `json:"cuit_factura"`
+	TopeCentavos   *int64 `json:"tope_centavos"`
+}
+
 // planDelEvento calcula en lectura, con el mismo plan del manejador, qué espera el evento; vacío si no se puede calcular.
-func (s *Servicio) planDelEvento(ctx context.Context, q db.Ejecutor, evento string, ventaID, pagoID int64, manual bool, cuit string, tope *int64) plan {
+func (s *Servicio) planDelEvento(ctx context.Context, q db.Ejecutor, evento string, p pedidoFactura) plan {
 	if s.fact == nil {
 		return plan{}
 	}
@@ -389,9 +403,14 @@ func (s *Servicio) planDelEvento(ctx context.Context, q db.Ejecutor, evento stri
 	var err error
 	switch evento {
 	case EventoVentaFacturacionPedida:
-		pl, err = s.fact.planVenta(ctx, q, s.fact.politicaCallada(), ventaID, manual, cuit, tope)
+		pl, err = s.fact.planVenta(ctx, q, s.fact.politicaCallada(), p.VentaID, p.FacturarManual, p.CuitFactura, p.TopeCentavos)
 	case EventoCobroCCFacturacionPedida:
-		pl, err = s.fact.planCC(ctx, q, s.fact.politicaCallada(), pagoID, tope)
+		pl, err = s.fact.planCC(ctx, q, s.fact.politicaCallada(), p.PagoID, p.TopeCentavos)
+	case EventoCobroRecibidoFacturacionPedida:
+		var d decisionCobro
+		if d, err = s.fact.evaluarCobro(ctx, q, p.CobroID, p.Manual, p.TopeCentavos); err == nil && d.accion == dominio.CobroFacturar {
+			pl, err = s.fact.armar(ctx, q, []dominio.ComprobanteAPedir{dominio.DecidirCobroRecibido(d.cobro)}, true)
+		}
 	}
 	if err != nil {
 		return plan{}
@@ -523,6 +542,19 @@ func (s *Servicio) Reenviar(ctx context.Context, id int64, p PedidoReenvio) (Com
 	if strings.TrimSpace(p.Motivo) != "" {
 		var err error
 		if motivo, err = motivoValido(p.Motivo); err != nil {
+			return ComprobanteVenta{}, err
+		}
+	}
+	// Una factura rechazada la corrige y la reenvía solo el Dueño (ADR 0045, enmienda de 2026-12-26): operando un Cajero
+	// se corta antes de mirar el PIN. La nota de crédito, que no se corrige, la sigue reenviando con el PIN.
+	if quien, ok := operador.De(ctx); ok && quien.Rol == operador.RolCajero {
+		if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+			f, err := s.leerPendiente(ctx, q, id)
+			if err == nil && f.Comprobante.TipoCbte != 13 {
+				err = dominio.ErrSoloDueno
+			}
+			return err
+		}); err != nil {
 			return ComprobanteVenta{}, err
 		}
 	}

@@ -67,9 +67,14 @@ func TestSaludAdaptadores_Reglas(t *testing.T) {
 		t.Errorf("certificadosActivos = %+v; quiero solo el CUIT 20111111112", got)
 	}
 
-	cs := []fiscalservicio.PendienteComprobante{{Alerta: true}, {Alerta: false}, {Alerta: true}}
-	if n := fiscalservicio.ContarAlertasCAE(cs); n != 2 {
-		t.Errorf("ContarAlertasCAE = %d; quiero 2", n)
+	// B-004 (auditoría 2026-12-26): una rechazada tiene su aviso propio («1 factura rechazada por ARCA.») y no
+	// cuenta también como trabada; las demás alertas (detenida, serie trabada, vencida, más de 24 h) sí.
+	cs := []fiscalservicio.PendienteComprobante{
+		{Alerta: true, Motivo: "SERIE_TRABADA"}, {Alerta: false, Motivo: "EN_TRAMITE"}, {Alerta: true, Motivo: "MAS_DE_24H"},
+		{Alerta: true, Motivo: "RECHAZADO"}, {Alerta: true, Motivo: "DETENIDA"}, {Alerta: true, Motivo: "VENCIDO"},
+	}
+	if n := fiscalservicio.ContarTrabadasCAE(cs); n != 4 {
+		t.Errorf("ContarTrabadasCAE = %d; quiero 4 (sin la rechazada ni la que está en trámite)", n)
 	}
 
 	b := backupsservicio.Backup{TurnoID: 7, Estado: "CREADO",
