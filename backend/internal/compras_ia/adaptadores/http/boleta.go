@@ -378,7 +378,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 // estadoCompra es el estado HTTP de un error de la compra o del proveedor.
 func estadoCompra(codigo string) int {
 	switch codigo {
-	case "padre_inactivo", "numero_repetido", "boleta_ya_cargada", "solicitud_repetida",
+	case "padre_inactivo", "numero_repetido", "boleta_ya_cargada", "clave_repetida",
 		"pedido_no_enviado", "pedido_cerrado", "pedido_otro_proveedor", "oferta_no_publicable":
 		return http.StatusConflict
 	case "no_existe":

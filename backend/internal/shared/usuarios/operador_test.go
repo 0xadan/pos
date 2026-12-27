@@ -206,8 +206,8 @@ func TestExento_CasosNegativos(t *testing.T) {
 		t.Error("un Cajero es exento")
 	}
 	// Con Cajero operando, RequierePIN pide el PIN del Dueño y autoriza al Dueño (CP-20).
-	if _, err := e.svc.RequierePIN(cx, usuarios.Solicitud{Accion: accionDePrueba, OperadorID: c.ID, DispositivoID: e.caja}); !errors.Is(err, usuarios.ErrFormatoPIN) {
-		t.Errorf("Cajero sin PIN: err = %v; quiero ErrFormatoPIN", err)
+	if _, err := e.svc.RequierePIN(cx, usuarios.Solicitud{Accion: accionDePrueba, OperadorID: c.ID, DispositivoID: e.caja}); !errors.Is(err, usuarios.ErrPINRequerido) {
+		t.Errorf("Cajero sin PIN: err = %v; quiero ErrPINRequerido", err)
 	}
 	aut, err := e.svc.RequierePIN(cx, usuarios.Solicitud{Accion: accionDePrueba, OperadorID: c.ID, DispositivoID: e.caja, PIN: pinCentinela})
 	if err != nil || aut.AutorizadoPor != dueno {

@@ -340,6 +340,7 @@ type detalleRechazo struct {
 //   - Sin Dueño, o Dueño inactivo: ErrSinDueno. Dueño sin PIN: ErrPINSinConfigurar.
 //   - Bloqueado: ErrPINBloqueado. Con un Cajero operando, los intentos y el bloqueo
 //     cuentan contra ese Cajero (supuesto 11), no contra el Dueño.
+//   - PIN vacío (sin SiemprePIN): ErrPINRequerido, sin auditoría.
 //   - Formato inválido: ErrFormatoPIN, auditado, sin intento. Incorrecto: ErrPINIncorrecto,
 //     auditado, suma un intento; el 5.º bloquea 5 minutos.
 //   - pin_hash guardado dañado: ErrHashInvalido, sin auditoría.
@@ -360,6 +361,11 @@ func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion
 	}
 	if !sol.SiemprePIN && s.Exento(ctx) {
 		return Autorizacion{AutorizadoPor: d.ID}, nil
+	}
+	// No escribir nada no es un intento: se pide el PIN, sin auditar un rechazo. Emparejar y cambiarlo (SiemprePIN)
+	// responden como siempre.
+	if !sol.SiemprePIN && strings.TrimSpace(string(sol.PIN)) == "" {
+		return Autorizacion{}, ErrPINRequerido
 	}
 	sujeto := d.ID
 	if op, ok := operador.De(ctx); ok && op.Rol == rolCajero && op.UsuarioID != 0 {

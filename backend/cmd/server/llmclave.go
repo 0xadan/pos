@@ -247,7 +247,7 @@ func errClaveIA(logger *slog.Logger, stderr io.Writer, err error) error {
 	switch {
 	case errors.Is(err, dominio.ErrClaveInvalida):
 		fmt.Fprintln(stderr, txtClaveIAInvalida)
-	case errors.Is(err, usuarios.ErrFormatoPIN):
+	case errors.Is(err, usuarios.ErrFormatoPIN), errors.Is(err, usuarios.ErrPINRequerido):
 		fmt.Fprintln(stderr, usuarios.ErrFormatoPIN.Error())
 	case errors.Is(err, usuarios.ErrPINIncorrecto):
 		fmt.Fprintln(stderr, usuarios.ErrPINIncorrecto.Error())

@@ -55,7 +55,7 @@ func textoFallaRestaurar(err error) string {
 		return usuarios.ErrPINBloqueado{}.Error()
 	case errors.Is(err, usuarios.ErrPINIncorrecto):
 		return usuarios.ErrPINIncorrecto.Error()
-	case errors.Is(err, usuarios.ErrFormatoPIN):
+	case errors.Is(err, usuarios.ErrFormatoPIN), errors.Is(err, usuarios.ErrPINRequerido):
 		return usuarios.ErrFormatoPIN.Error()
 	case errors.Is(err, errSinTerminal):
 		return "Corré la restauración desde una terminal: el PIN y la frase no se pueden pasar por un pipe."

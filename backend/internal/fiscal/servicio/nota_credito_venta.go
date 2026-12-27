@@ -10,6 +10,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/solicitud"
 )
 
 // Nota de Crédito C de una venta sin devolución (RF-38, ADR 0093): corrige la factura, total o parcial, sin devolver
@@ -47,18 +48,6 @@ type NCVentaGuardada struct {
 type ResultadoNCVenta struct {
 	NCVentaGuardada
 	Repetida bool
-}
-
-func claveValida(c string) bool {
-	if len(c) < 1 || len(c) > 100 {
-		return false
-	}
-	for i := range len(c) {
-		if c[i] <= ' ' || c[i] > '~' {
-			return false
-		}
-	}
-	return true
 }
 
 func (p PedidoNCVenta) repite(g NCVentaGuardada, ventaID, cbteID int64) bool {
@@ -117,7 +106,7 @@ func (s *Servicio) NotaCreditoVenta(ctx context.Context, ventaID, cbteID int64, 
 	switch {
 	case p.Clave == "":
 		return ResultadoNCVenta{}, errNCClaveFalta
-	case !claveValida(p.Clave):
+	case !solicitud.ClaveValida(p.Clave):
 		return ResultadoNCVenta{}, &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "La clave de la solicitud no es válida."}
 	case p.MontoCentavos < 0 || p.MontoCentavos > dinero.MaxImporteCentavos:
 		return ResultadoNCVenta{}, errNCMonto

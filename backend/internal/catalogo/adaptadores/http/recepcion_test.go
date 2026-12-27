@@ -229,10 +229,10 @@ func TestHTTP_CompraConPedido_VinculoYErrores_RF90(t *testing.T) {
 	if id(t, rep) != id(t, primera) || num(t, rep, "pedido_id") != pEnv || a.contar("SELECT count(*) FROM compra") != 1 {
 		t.Errorf("la clave repetida = %v; quiero la primera compra (%d)", rep, id(t, primera))
 	}
-	// La misma clave con otro pedido (o sin pedido) es otra carga: 409 solicitud_repetida.
+	// La misma clave con otro pedido (o sin pedido) es otra carga: 409 clave_repetida.
 	a.pedir("POST", "/api/compras", conPedido(compra("ok-1", sur, nil, linea), pOtro)).
-		quiereMsj(t, 409, "solicitud_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla.")
-	a.pedir("POST", "/api/compras", conPedido(compra("ok-1", sur, nil, linea), nil)).quiereError(t, 409, "solicitud_repetida")
+		quiereMsj(t, 409, "clave_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla.")
+	a.pedir("POST", "/api/compras", conPedido(compra("ok-1", sur, nil, linea), nil)).quiereError(t, 409, "clave_repetida")
 	if a.contar("SELECT count(*) FROM compra") != 1 {
 		t.Errorf("la clave repetida con otros datos creó una compra")
 	}

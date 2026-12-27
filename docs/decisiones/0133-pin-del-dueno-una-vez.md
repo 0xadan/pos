@@ -17,3 +17,7 @@
 ## Riesgo aceptado
 
 Una pantalla abierta como Dueño autoriza todo lo de RN-21. El Dueño lo pidió así; para dejar la caja a otro se pasa al Cajero.
+
+## Enmienda (2026-12-27, auditoría B-105)
+
+Un solo criterio en todos los módulos cuando hoy se rechaza: PIN vacío = `pin_requerido` (409), sin auditar un rechazo; mal formado = `pin_formato` (400) y auditado, también en Ofertas. El aviso de formato dice «de 4 a 8». Vive en `shared/usuarios`. Con el Dueño verificado el PIN vacío se sigue aceptando, y emparejar y cambiar su PIN (`SiemprePIN`) no cambian. Aprobado por el Dueño.

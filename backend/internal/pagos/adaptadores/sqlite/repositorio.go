@@ -14,6 +14,7 @@ import (
 	"pos/backend/internal/pagos/servicio"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/usuarios"
 )
 
 // Repositorio persiste CUITs y cuentas de cobro en SQLite.
@@ -30,11 +31,8 @@ func NuevoRepositorio(_ *db.Base) *Repositorio {
 
 // DuenoConPIN devuelve el ID del Dueño activo con PIN configurado.
 func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error) {
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM usuario
-		WHERE rol = 'DUENO' AND activo = 1 AND deleted_at IS NULL AND pin_hash IS NOT NULL
-		ORDER BY id LIMIT 1`).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	id, err := usuarios.DuenoConPIN(ctx, q)
+	if errors.Is(err, usuarios.ErrPINSinConfigurar) {
 		return 0, &dominio.Error{Codigo: dominio.CodigoFaltaDueno, Mensaje: "Falta configurar el PIN del Dueño."}
 	}
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/solicitud"
 )
 
 // Compras manuales a proveedores (T-PC1-21, RF-65, RF-37, RN-17, RN-21).
@@ -98,6 +99,9 @@ func (s *Servicio) RegistrarCompra(ctx context.Context, p PedidoCompra) (c domin
 func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra) (c dominio.Compra, nueva bool, alertas []dominio.RevisionCosto, err error) {
 	if p.ClaveSolicitud == "" {
 		return dominio.Compra{}, false, nil, dominio.DatosInvalidos("Falta la clave de la solicitud.")
+	}
+	if !solicitud.ClaveValida(p.ClaveSolicitud) {
+		return dominio.Compra{}, false, nil, dominio.DatosInvalidos("La clave de la solicitud no es válida.")
 	}
 	origen := dominio.OrigenCompraManual
 	var archivo *string

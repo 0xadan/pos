@@ -289,8 +289,8 @@ func TestEscenarioNoSeGuardaBajoPiso(t *testing.T) {
 	p.PIN = "12"
 	_, err = e.svc.Crear(e.ctx, p)
 	quiere(t, err, "pin_formato", "")
-	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'PIN_RECHAZADO'"); n != 1 {
-		t.Errorf("PIN_RECHAZADO auditados = %d; quiero 1 (el PIN se verifica fuera de la transacción)", n)
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'PIN_RECHAZADO'"); n != 2 { // el incorrecto y el mal formado (B-105)
+		t.Errorf("PIN_RECHAZADO auditados = %d; quiero 2 (el PIN se verifica fuera de la transacción)", n)
 	}
 	if n := e.contar("SELECT count(*) FROM oferta WHERE titulo = ?", p.Titulo); n != 0 {
 		t.Fatalf("guardó con PIN malo")

@@ -47,3 +47,7 @@ Opción A, con estas reglas:
 - Las rutas son nuevas y solo del Dueño: se quitan del registro y de `permisos.Vedadas`.
 - La tabla y la columna `compra.pedido_id` quedan (migraciones solo hacia adelante). Una compra vinculada sigue siendo válida sin el pedido: `pedido_id` es opcional.
 - El aviso se apaga quitando la ruta; no afecta a `/api/salud/avisos`.
+
+## Enmienda (2026-12-27, auditoría B-105)
+
+El código `solicitud_repetida` pasa a `clave_repetida` (igual HTTP 409 y mensaje) y la clave se valida como en el resto del sistema: de 1 a 100 caracteres ASCII visibles (`shared/solicitud`). Vale también para stock, compras y listas.

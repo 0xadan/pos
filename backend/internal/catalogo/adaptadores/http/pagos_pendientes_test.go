@@ -50,7 +50,7 @@ func TestHTTP_PagosPendientes_CicloEIdempotencia_RF43(t *testing.T) {
 	}
 	// La misma clave con otros datos: 409.
 	otro := pagoCuerpo("p-1", sur, "Factura A-0001", 15_000_100, "2026-12-05")
-	a.pedir("POST", "/api/pagos-pendientes", otro).quiereMsj(t, 409, "solicitud_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla.")
+	a.pedir("POST", "/api/pagos-pendientes", otro).quiereMsj(t, 409, "clave_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla.")
 	if a.contar("SELECT count(*) FROM pago_pendiente_proveedor") != 1 {
 		t.Fatalf("la repetición creó otro pago")
 	}

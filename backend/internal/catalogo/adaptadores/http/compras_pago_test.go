@@ -5,6 +5,7 @@ package http_test
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"pos/backend/internal/shared/operador"
@@ -119,7 +120,7 @@ func TestHTTP_Compra_PagoPagadaEInvalido_RF65(t *testing.T) {
 		t.Errorf("detalle PAGADA = %v", d["pago"])
 	}
 
-	for _, caso := range []struct {
+	for i, caso := range []struct {
 		nombre string
 		pago   any
 		msj    string
@@ -131,7 +132,7 @@ func TestHTTP_Compra_PagoPagadaEInvalido_RF65(t *testing.T) {
 		{"estado raro", map[string]any{"estado": "FIADA"}, "Elegí si ya la pagaste o si queda a pagar."},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
-			r := a.compraConPago("i-"+caso.nombre, prov, nil, caso.pago, l)
+			r := a.compraConPago("i-"+strconv.Itoa(i), prov, nil, caso.pago, l)
 			r.quiereError(t, 400, "datos_invalidos")
 			r.contiene(t, caso.msj)
 		})

@@ -369,7 +369,7 @@ func TestConfiguracion_SeccionBalanza(t *testing.T) {
 		estado int
 		codigo string
 	}{
-		{"sin PIN", map[string]any{"huella": sec.Huella, "valores": map[string]any{"archivo_plu": filepath.Join(dir, "x", "plu.csv"), "formato_plu": "generico-1"}}, http.StatusBadRequest, "pin_formato"},
+		{"sin PIN", map[string]any{"huella": sec.Huella, "valores": map[string]any{"archivo_plu": filepath.Join(dir, "x", "plu.csv"), "formato_plu": "generico-1"}}, http.StatusConflict, "pin_requerido"},
 		{"PIN incorrecto", map[string]any{"huella": sec.Huella, "pin": pinMalo, "valores": map[string]any{"archivo_plu": filepath.Join(dir, "x", "plu.csv"), "formato_plu": "generico-1"}}, http.StatusForbidden, "pin_incorrecto"},
 		{"ruta relativa", map[string]any{"huella": sec.Huella, "pin": pinBueno, "valores": map[string]any{"archivo_plu": "relativa/plu.csv", "formato_plu": "generico-1"}}, http.StatusBadRequest, "datos_invalidos"},
 		{"formato desconocido", map[string]any{"huella": sec.Huella, "pin": pinBueno, "valores": map[string]any{"archivo_plu": "", "formato_plu": "otro"}}, http.StatusBadRequest, "datos_invalidos"},

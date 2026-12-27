@@ -50,7 +50,7 @@ func TestRun_ImpresoraDesdeLaPantalla_RF39(t *testing.T) {
 		estado int
 		codigo string
 	}{
-		{map[string]any{}, 400, "pin_formato"},
+		{map[string]any{}, 409, "pin_requerido"},
 		{map[string]any{"pin": pinMalo}, 403, "pin_incorrecto"},
 		{map[string]any{"pin": pinBueno, "cajon_pin": 3}, 400, "datos_invalidos"},
 		{map[string]any{"pin": pinBueno, "cajon_pin": 0}, 400, "datos_invalidos"},

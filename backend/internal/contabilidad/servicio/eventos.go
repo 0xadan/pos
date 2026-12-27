@@ -42,3 +42,9 @@ type payloadCaja struct {
 	DispositivoID  int64      `json:"dispositivo_id"`
 	VenceEn        time.Time  `json:"vence_en"`
 }
+
+// payloadFacturacionCC es CobroCCFacturacionPedida: lo consume el módulo fiscal.
+type payloadFacturacionCC struct {
+	PagoID       int64  `json:"pago_id"`
+	TopeCentavos *int64 `json:"tope_centavos,omitempty"`
+}

@@ -270,7 +270,7 @@ func TestStock_AjusteManual_RF19(t *testing.T) {
 		t.Error("el ajuste tiene que dejar una fila AJUSTE_STOCK en LOG_AUDITORIA (RN-21, propuesta 0133)")
 	}
 
-	// Misma clave y mismos datos: el primero, sin movimiento nuevo. Otros datos: solicitud_repetida.
+	// Misma clave y mismos datos: el primero, sin movimiento nuevo. Otros datos: clave_repetida.
 	rep, nuevo, err := e.svc.AjustarStock(dv, y.ID, ped("k-1", 3000, 12000, "Conteo de góndola"))
 	if err != nil || nuevo || rep.ID != mov.ID || len(e.movimientos(y.ID)) != len(ms) {
 		t.Errorf("repetido = %+v, nuevo %v, err %v", rep, nuevo, err)

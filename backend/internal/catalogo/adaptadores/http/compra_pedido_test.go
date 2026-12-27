@@ -231,5 +231,5 @@ func TestHTTP_RepetirElAlta_TrasCambiarElPedido_RF90(t *testing.T) {
 	if id(t, rep) != c || num(t, rep, "pedido_id") != p2 {
 		t.Errorf("repetición = %v; quiero la compra %d, hoy del pedido %d", rep, c, p2)
 	}
-	a.pedir("POST", "/api/compras", conPedido(alta, p2)).quiereError(t, 409, "solicitud_repetida")
+	a.pedir("POST", "/api/compras", conPedido(alta, p2)).quiereError(t, 409, "clave_repetida")
 }

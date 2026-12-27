@@ -12,6 +12,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/solicitud"
 )
 
 // Correcciones de facturas que no nacen de una venta cerrada (ADR 0109): la Nota de Crédito de la factura de un cobro de
@@ -48,7 +49,7 @@ func (s *Servicio) NotaCreditoCuenta(ctx context.Context, cbteID int64, p Pedido
 	switch {
 	case p.Clave == "":
 		return ResultadoNCVenta{}, errNCClaveFalta
-	case !claveValida(p.Clave):
+	case !solicitud.ClaveValida(p.Clave):
 		return ResultadoNCVenta{}, &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "La clave de la solicitud no es válida."}
 	case p.MontoCentavos < 0 || p.MontoCentavos > dinero.MaxImporteCentavos:
 		return ResultadoNCVenta{}, errNCMonto

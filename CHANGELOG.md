@@ -16,6 +16,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
 - **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **El aviso de PIN mal escrito dice lo mismo en todas las pantallas:** «El PIN tiene que tener de 4 a 8 números.» (en Cuentas de cobro y Facturación decía «entre 4 y 6»).
 - **Teclas nuevas en la caja: `+` y `-`** suman y restan una unidad al renglón elegido, igual que los botones. También en la devolución (propuesta 0161).
 - **Alta rápida en la caja:** después del nombre viene el precio, como un campo más; costo y margen quedan abajo y siguen calculando igual (propuesta 0159).
 - **La caja no muestra avisos del sistema ni «Conviene hacer un retiro» en medio de una venta:** salen con el ticket vacío, y los del sistema solo al Dueño. El chip de arriba dice «1 factura trabada» (propuesta 0159).

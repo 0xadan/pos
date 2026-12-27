@@ -15,10 +15,15 @@ import (
 // Lo publican la facturación (venta y cobro), la NC y la contingencia (publicarEmision).
 const EventoComprobanteEmisionPedida = "ComprobanteEmisionPedida"
 
+// payloadEmision es ComprobanteEmisionPedida. Otros módulos leen comprobante_id con json_extract.
+type payloadEmision struct {
+	ID int64 `json:"comprobante_id"`
+}
+
 // publicarEmision pone el pedido de emisión en el outbox, dentro de la transacción de quien llama. Sin datos
 // personales: solo el id del comprobante.
 func publicarEmision(ctx context.Context, pub PublicadorOutbox, tx db.Ejecutor, id int64) error {
-	_, err := pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, map[string]int64{"comprobante_id": id})
+	_, err := pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, payloadEmision{ID: id})
 	return err
 }
 
@@ -44,9 +49,7 @@ func (m *ManejadorEmision) Registrar(o *outbox.Outbox) {
 // Manejar emite el comprobante. Incierto o sin conexión: error (el outbox reintenta con espera).
 // Serie ocupada: sigue pendiente sin sumar intento. Rechazo o incidente: termina con un código fijo.
 func (m *ManejadorEmision) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resultado, error) {
-	var p struct {
-		ID int64 `json:"comprobante_id"`
-	}
+	var p payloadEmision
 	if err := json.Unmarshal(ev.Payload, &p); err != nil || p.ID <= 0 {
 		return terminal("payload_invalido"), nil
 	}

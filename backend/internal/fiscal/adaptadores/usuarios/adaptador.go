@@ -25,15 +25,17 @@ func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorI
 	aut, err := a.svc.RequierePIN(ctx, sharedusuarios.Solicitud{
 		Accion: accion, OperadorID: operadorID, DispositivoID: dispositivoID, PIN: pin,
 	})
+	// El PIN incorrecto conserva el texto del módulo; el vacío y el mal formado salen de shared.
 	switch {
 	case err == nil:
 		return aut.AutorizadoPor, nil
-	case errors.Is(err, sharedusuarios.ErrFormatoPIN):
-		return 0, dominio.ErrPINFormato
 	case errors.Is(err, sharedusuarios.ErrPINIncorrecto) && !sharedusuarios.EsBloqueo(err):
 		return 0, dominio.ErrPINIncorrecto
 	case errors.Is(err, sharedusuarios.ErrSinDueno), errors.Is(err, sharedusuarios.ErrPINSinConfigurar):
 		return 0, dominio.ErrFaltaDueno
+	}
+	if e, ok := sharedusuarios.TraducirErrorPIN(err); ok {
+		return 0, &dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
 	}
 	return 0, err
 }

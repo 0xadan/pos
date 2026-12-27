@@ -172,6 +172,8 @@ func (m *manejador) fallo(w http.ResponseWriter, r *http.Request, seccion string
 		datosInvalidos(w)
 	case errors.Is(err, usuarios.ErrPINRepetido):
 		responder(http.StatusConflict, "pin_repetido", usuarios.ErrPINRepetido.Error())
+	case errors.Is(err, usuarios.ErrPINRequerido):
+		responder(http.StatusConflict, "pin_requerido", usuarios.ErrPINRequerido.Error())
 	case errors.Is(err, usuarios.ErrFormatoPIN):
 		responder(http.StatusBadRequest, "pin_formato", usuarios.ErrFormatoPIN.Error())
 	case errors.Is(err, usuarios.ErrPINIncorrecto):

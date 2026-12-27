@@ -14,6 +14,7 @@ import (
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/solicitud"
 )
 
 // Listas de precios de corredores (T-PC6-01, RF-17, RN-17). Una cotización es un dato histórico por
@@ -89,6 +90,9 @@ func hashPedidoLista(p PedidoLista) string {
 func (s *Servicio) GuardarListaProveedor(ctx context.Context, p PedidoLista) (c dominio.CargaLista, nueva bool, err error) {
 	if strings.TrimSpace(p.ClaveSolicitud) == "" {
 		return dominio.CargaLista{}, false, dominio.DatosInvalidos("Falta la clave de la solicitud.")
+	}
+	if !solicitud.ClaveValida(p.ClaveSolicitud) {
+		return dominio.CargaLista{}, false, dominio.DatosInvalidos("La clave de la solicitud no es válida.")
 	}
 	if strings.TrimSpace(p.ListaToken) == "" {
 		return dominio.CargaLista{}, false, dominio.DatosInvalidos("Esa lista no existe. Subila de nuevo.")

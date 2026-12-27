@@ -134,6 +134,8 @@ func (s *Servicio) ResponderErrorPIN(w http.ResponseWriter, err error) bool {
 		w.Header().Set("Retry-After", strconv.Itoa(seg))
 		servidor.ResponderError(w, http.StatusTooManyRequests, "pin_bloqueado",
 			"Demasiados intentos. Probá de nuevo en "+strconv.Itoa(minutos(seg))+" min.")
+	case errors.Is(err, ErrPINRequerido):
+		servidor.ResponderError(w, http.StatusConflict, "pin_requerido", msjPINRequerido)
 	case errors.Is(err, ErrFormatoPIN):
 		servidor.ResponderError(w, http.StatusBadRequest, "pin_formato", ErrFormatoPIN.Error())
 	case errors.Is(err, ErrPINIncorrecto):

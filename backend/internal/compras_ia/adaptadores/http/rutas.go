@@ -130,6 +130,8 @@ func (m *manejador) responderError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, dominio.ErrClaveInvalida):
 		servidor.ResponderError(w, http.StatusBadRequest, "clave_invalida", msjClaveInvalida)
+	case errors.Is(err, usuarios.ErrPINRequerido):
+		servidor.ResponderError(w, http.StatusConflict, "pin_requerido", usuarios.ErrPINRequerido.Error())
 	case errors.Is(err, usuarios.ErrFormatoPIN):
 		servidor.ResponderError(w, http.StatusBadRequest, "pin_formato", usuarios.ErrFormatoPIN.Error())
 	case errors.Is(err, usuarios.ErrPINIncorrecto):

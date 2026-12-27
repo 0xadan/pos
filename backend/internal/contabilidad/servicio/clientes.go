@@ -657,10 +657,8 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 		var eventoFactura int64
 		if facturable > 0 {
 			topeEvento := int64(tope)
-			if eventoFactura, err = s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida, struct {
-				PagoID       int64  `json:"pago_id"`
-				TopeCentavos *int64 `json:"tope_centavos,omitempty"`
-			}{pagoID, &topeEvento}); err != nil {
+			if eventoFactura, err = s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida,
+				payloadFacturacionCC{PagoID: pagoID, TopeCentavos: &topeEvento}); err != nil {
 				return err
 			}
 		}

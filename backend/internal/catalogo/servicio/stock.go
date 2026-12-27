@@ -13,6 +13,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/sesion"
+	"pos/backend/internal/shared/solicitud"
 )
 
 // Stock opcional (RF-19, RN-05, T-PC6-04). El saldo vive en producto.stock_milesimas y solo lo mueve un movimiento
@@ -317,7 +318,7 @@ func (s *Servicio) AjustarStock(ctx context.Context, productoID int64, p PedidoA
 	}
 	// Las claves con «:» las pone el sistema (merma, stock inicial, compra anulada) y dicen qué AJUSTE es (ADR 0071,
 	// punto 17): una de afuera haría pasar el ajuste a mano por otra cosa.
-	if strings.Contains(p.ClaveSolicitud, ":") {
+	if !solicitud.ClaveValida(p.ClaveSolicitud) || strings.Contains(p.ClaveSolicitud, ":") {
 		return m, false, dominio.DatosInvalidos("La clave de la solicitud no es válida.")
 	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {

@@ -144,6 +144,9 @@ const (
 // txtUso es la ayuda de los subcomandos.
 const txtUso = "Uso: pos-server [version | dueno-pin [restablecer] | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | revisar-modo-arca | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
 
+// alCerrarBase es solo para las pruebas: se llama justo antes de cerrar la base.
+var alCerrarBase func()
+
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	var err error
@@ -361,6 +364,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 			return nil
 		}
 		baseCerrada = true
+		if alCerrarBase != nil {
+			alCerrarBase()
+		}
 		if err := base.Cerrar(); err != nil {
 			logger.Error("no se pudo cerrar la base de datos", "error", err)
 			return err
@@ -368,6 +374,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return nil
 	}
 	defer cerrarBase()
+	// Toda tarea de fondo se anota acá al arrancarla. Se paran en orden inverso: lo anotado último para primero. Este
+	// defer corre antes que cerrarBase, también si el arranque falla a mitad de camino.
+	tareas := &tareasDeFondo{log: logger}
+	defer tareas.parar()
 
 	// Entorno de ARCA: un modo incompatible con la base corta el arranque (T-PC6-16).
 	if err := verificarEntornoARCA(ctx, base, modoARCA, logger); err != nil {
@@ -384,7 +394,6 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	fuentesEAN, fotosEAN := fuentesEANDe(cfg.EAN)
 	svcCatalogo.FijarFuentesEAN(fuentesEAN...)
 	svcCatalogo.FijarFuentesFoto(fuentesFotoDe(cfg.EAN)...)
-	defer svcCatalogo.CerrarBusquedaFotos()
 	if fotosEAN != nil {
 		svcCatalogo.FijarDescargadorFotoEAN(fotosEAN)
 	}
@@ -504,11 +513,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	repoFiscal := fiscalsqlite.NuevoRepositorio(base, cifradorPagos)
 	puertosFiscales := puertosARCA(modoARCA)
 	taFiscal := fiscalservicio.NuevoProveedorTA(base, repoFiscal, puertosFiscales.wsaa, reloj.Sistema{}, modoARCA)
-	defer taFiscal.Esperar() // un permiso de ARCA ya emitido se guarda antes de cerrar la base
+	// Lo primero que se anota es lo último que se para: un permiso de ARCA ya emitido se guarda antes de cerrar la base.
+	tareas.anotar("permiso de ARCA", taFiscal.Esperar)
 	svcFiscal := fiscalservicio.Nuevo(base, repoFiscal, fiscalusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).ConTA(taFiscal)
 	// Un único cliente WSFE para la emisión (T-PC3-03) y el refresco diario de condiciones IVA (T-PC3-05, dec. 8).
 	clienteWSFE := fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, puertosFiscales.wsfe)
 	condicionesIVA := fiscalservicio.NuevasCondiciones(base, clienteWSFE, reloj.Sistema{})
+	tareas.anotar("refresco de condiciones IVA", condicionesIVA.Esperar) // puede pedir un permiso de ARCA
+	tareas.anotar("búsqueda de fotos", svcCatalogo.CerrarBusquedaFotos)
 	svcFiscal.ConCondiciones(condicionesIVA)
 	urlWSAA, urlWSFE := urlsARCA(modoARCA)
 	logger.Info("ARCA", "modo", modoARCA, "wsaa", urlWSAA, "wsfe", urlWSFE)
@@ -797,6 +809,18 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	srv := servidor.Nuevo(h, logger)
 	// Shutdown no cierra las conexiones secuestradas (WebSocket).
 	srv.RegisterOnShutdown(difusor.Cerrar)
+	// Solo avisa: una dependencia opcional olvidada apaga una función sin ningún error.
+	for _, v := range []struct {
+		nombre string
+		faltan []string
+	}{
+		{"pos", svcPOS.SinConectar()}, {"pagos", svcPagos.SinConectar()},
+		{"contabilidad", svcContabilidad.SinConectar()}, {"fiscal", svcFiscal.SinConectar()},
+	} {
+		if len(v.faltan) > 0 {
+			logger.Warn("dependencias sin conectar", "servicio", v.nombre, "nombres", v.faltan)
+		}
+	}
 	// Los workers, al final: de acá en adelante el arranque solo falla por la base (ADR 0083).
 	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {
 		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
@@ -815,32 +839,24 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	ticker := time.NewTicker(tickOutbox)
 	finWorker := make(chan error, 1)
 	go func() { finWorker <- cola.Correr(ctxWorker, ticker.C) }()
-	workerParado := false
-	pararCola := func() {
-		if workerParado {
-			return
-		}
-		workerParado = true
+	tareas.anotar("worker del outbox", func() {
 		pararWorker()
 		ticker.Stop()
 		if err := <-finWorker; err != nil {
 			logger.Error("el worker del outbox terminó con error", "error", err)
 		}
-	}
-	// Si algo falla antes del apagado ordenado, el worker para antes que la
-	// base (los defer corren al revés).
-	defer pararCola()
+	})
+	pararSubidorDrive := correrSubidorDrive(context.WithoutCancel(ctx), svcBackups)
+	tareas.anotar("subidor de Drive", pararSubidorDrive)
+	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
+	tareas.anotar("cobros recibidos", pararPollerCobros)
+	pararCobrosCC := seguirCobrosCC(context.WithoutCancel(ctx), svcContabilidad, logger)
+	tareas.anotar("cobros de cuenta con QR", pararCobrosCC)
+	pararEsperasCC := seguirTransferenciasCC(context.WithoutCancel(ctx), svcContabilidad, logger)
+	tareas.anotar("transferencias de cobros de cuenta", pararEsperasCC)
 	// El seguidor retoma los cobros abiertos (RNF-08).
 	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
-	defer pararSeguidor()
-	pararEsperasCC := seguirTransferenciasCC(context.WithoutCancel(ctx), svcContabilidad, logger)
-	defer pararEsperasCC()
-	pararCobrosCC := seguirCobrosCC(context.WithoutCancel(ctx), svcContabilidad, logger)
-	defer pararCobrosCC()
-	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
-	defer pararPollerCobros()
-	pararSubidorDrive := correrSubidorDrive(context.WithoutCancel(ctx), svcBackups)
-	defer pararSubidorDrive()
+	tareas.anotar("seguidor de cobros con QR", pararSeguidor)
 
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()
@@ -873,13 +889,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("el servidor se detuvo", "error", err)
 		return err
 	}
-	// Orden: servidor → seguidor → poller cobros → subidor Drive → worker → permiso de ARCA → base.
-	pararSeguidor()
-	pararPollerCobros()
-	pararSubidorDrive()
-	pararCola()
-	svcCatalogo.CerrarBusquedaFotos()
-	taFiscal.Esperar()
+	// Orden: servidor → seguidores y pollers → subidor Drive → worker → fotos → condiciones IVA → permiso de ARCA → base.
+	tareas.parar()
 	if err := cerrarBase(); err != nil {
 		return err
 	}

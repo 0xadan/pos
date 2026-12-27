@@ -220,9 +220,7 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 		}
 		for _, ev := range evs {
 			p := s.armarEvento(ctx, q, ev, ahora)
-			var pl struct {
-				FacturarManual bool `json:"facturar_manual"`
-			}
+			var pl pedidoFactura
 			_ = json.Unmarshal([]byte(ev.Payload), &pl)
 			if p.CobroRecibidoID != nil {
 				p.DatosSinFactura, err = s.repo.SinFacturaCobro(ctx, q, *p.CobroRecibidoID)
@@ -240,11 +238,7 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 			return err
 		}
 		for _, ev := range oms {
-			var p struct {
-				VentaID        int64 `json:"venta_id"`
-				PagoID         int64 `json:"pago_id"`
-				FacturarManual bool  `json:"facturar_manual"`
-			}
+			var p pedidoFactura
 			_ = json.Unmarshal([]byte(ev.Payload), &p)
 			// Un cobro de cuenta en efectivo que se omitió también se había pedido facturar.
 			datos, err := s.repo.SinFactura(ctx, q, p.VentaID, p.PagoID, p.FacturarManual || p.PagoID > 0)

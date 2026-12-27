@@ -16,6 +16,7 @@ import (
 	"pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/usuarios"
 )
 
 // Repositorio es el adaptador SQLite de contabilidad.
@@ -30,11 +31,8 @@ func NuevoRepositorio(*db.Base) *Repositorio { return &Repositorio{} }
 
 // DuenoConPIN devuelve el Dueño activo, sin baja y con PIN (decisión 10).
 func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error) {
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM usuario
-		WHERE rol = 'DUENO' AND activo = 1 AND deleted_at IS NULL AND pin_hash IS NOT NULL
-		ORDER BY id LIMIT 1`).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	id, err := usuarios.DuenoConPIN(ctx, q)
+	if errors.Is(err, usuarios.ErrPINSinConfigurar) {
 		return 0, dominio.ErrFaltaDueno
 	}
 	if err != nil {

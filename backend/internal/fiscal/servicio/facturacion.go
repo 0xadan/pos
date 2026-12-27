@@ -102,21 +102,36 @@ type pedidoConPV struct {
 	PuntoVenta int
 }
 
+// pedidoVentaFacturacion y pedidoCobroCCFacturacion son lo que este módulo lee de VentaFacturacionPedida (pos) y de
+// CobroCCFacturacionPedida (contabilidad); cmd/server/contratos_test.go compara sus campos con los del emisor.
+type pedidoVentaFacturacion struct {
+	VentaID        int64  `json:"venta_id"`
+	Politica       string `json:"politica"`
+	FacturarManual bool   `json:"facturar_manual"`
+	CuitFactura    string `json:"cuit_factura"`
+	TopeCentavos   *int64 `json:"tope_centavos"`
+}
+
+type pedidoCobroCCFacturacion struct {
+	PagoID       int64  `json:"pago_id"`
+	TopeCentavos *int64 `json:"tope_centavos"`
+}
+
+// cerrarIlegible cierra sin facturar un pedido que no se puede leer y lo deja en el registro (solo id y tipo).
+func cerrarIlegible(ev outbox.Evento) (outbox.Resultado, error) {
+	slog.Warn("facturación: pedido ilegible, se cierra sin facturar", "evento_id", ev.ID, "evento", ev.Tipo)
+	return outbox.Resultado{}, nil
+}
+
 // Manejar decide en Resultado.Aplicar, en la transacción que cierra el evento. Un evento sin política (formato
 // anterior a T-PC3-04) o ilegible se cierra sin facturar.
 func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resultado, error) {
 	var calcular func(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion) (plan, error)
 	switch ev.Tipo {
 	case EventoVentaFacturacionPedida:
-		var p struct {
-			VentaID        int64  `json:"venta_id"`
-			Politica       string `json:"politica"`
-			FacturarManual bool   `json:"facturar_manual"`
-			CuitFactura    string `json:"cuit_factura"`
-			TopeCentavos   *int64 `json:"tope_centavos"`
-		}
+		var p pedidoVentaFacturacion
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.VentaID <= 0 || p.Politica == "" {
-			return outbox.Resultado{}, nil
+			return cerrarIlegible(ev)
 		}
 		calcular = func(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion) (plan, error) {
 			return m.planVenta(ctx, q, pol, p.VentaID, p.FacturarManual, p.CuitFactura, p.TopeCentavos)
@@ -124,12 +139,9 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 	case EventoCobroRecibidoFacturacionPedida:
 		return m.manejarCobroRecibido(ctx, ev)
 	case EventoCobroCCFacturacionPedida:
-		var p struct {
-			PagoID       int64  `json:"pago_id"`
-			TopeCentavos *int64 `json:"tope_centavos"`
-		}
+		var p pedidoCobroCCFacturacion
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.PagoID <= 0 {
-			return outbox.Resultado{}, nil
+			return cerrarIlegible(ev)
 		}
 		calcular = func(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion) (plan, error) {
 			return m.planCC(ctx, q, pol, p.PagoID, p.TopeCentavos)

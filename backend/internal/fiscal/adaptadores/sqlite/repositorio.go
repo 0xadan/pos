@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/usuarios"
 )
 
 // ServicioTA es el único servicio cuyo TA se guarda (ta_cifrado es una columna).
@@ -35,11 +36,8 @@ func NuevoRepositorio(b *db.Base, c *cifrado.Cifrador) *Repositorio {
 
 // DuenoConPIN devuelve el ID del Dueño activo con PIN configurado.
 func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error) {
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM usuario
-		WHERE rol = 'DUENO' AND activo = 1 AND deleted_at IS NULL AND pin_hash IS NOT NULL
-		ORDER BY id LIMIT 1`).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	id, err := usuarios.DuenoConPIN(ctx, q)
+	if errors.Is(err, usuarios.ErrPINSinConfigurar) {
 		return 0, dominio.ErrFaltaDueno
 	}
 	if err != nil {

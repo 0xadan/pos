@@ -11,6 +11,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/solicitud"
 )
 
 // Agenda de proveedores (T-PC6-03, RF-90, RF-43, CP-71): comparación del pedido contra lo recibido,
@@ -208,6 +209,9 @@ func (s *Servicio) vistaPago(f PagoFila, hoy string) PagoVista {
 func (s *Servicio) AltaPagoPendiente(ctx context.Context, p PedidoPago) (v PagoVista, nueva bool, err error) {
 	if p.ClaveSolicitud == "" {
 		return PagoVista{}, false, dominio.DatosInvalidos("Falta la clave de la solicitud.")
+	}
+	if !solicitud.ClaveValida(p.ClaveSolicitud) {
+		return PagoVista{}, false, dominio.DatosInvalidos("La clave de la solicitud no es válida.")
 	}
 	if p.Repite != "" && p.Repite != dominio.RepiteMensual {
 		return PagoVista{}, false, dominio.DatosInvalidos("Los datos enviados no son válidos.")

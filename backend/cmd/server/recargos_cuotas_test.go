@@ -16,7 +16,7 @@ func TestConfiguracion_SeccionRecargosCuotas_RF53(t *testing.T) {
 	tabla := map[string]any{"cuotas": []any{
 		map[string]any{"cuotas": 1, "recargo_pb": 0}, map[string]any{"cuotas": 3, "recargo_pb": 1200},
 	}}
-	if s, b := c.pedir("PUT", "/api/configuracion/recargos_cuotas", map[string]any{"huella": sec.Huella, "valores": tabla}, c.origin); s != http.StatusBadRequest {
+	if s, b := c.pedir("PUT", "/api/configuracion/recargos_cuotas", map[string]any{"huella": sec.Huella, "valores": tabla}, c.origin); s != http.StatusConflict {
 		t.Errorf("sin PIN = %d %s", s, b)
 	}
 	c.debeGuardar("recargos_cuotas", tabla)

@@ -86,15 +86,18 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 		cobro: dominio.CobroRecibidoAFacturar{CobroID: cobroID, CuitCuenta: cuit, MontoCentavos: c.MontoCentavos}}, nil
 }
 
+// pedidoCobroRecibidoFacturacion es lo que se lee de CobroRecibidoFacturacionPedida (pagos).
+type pedidoCobroRecibidoFacturacion struct {
+	CobroID      int64  `json:"cobro_recibido_id"`
+	Manual       bool   `json:"manual"`
+	TopeCentavos *int64 `json:"tope_centavos"`
+}
+
 // manejarCobroRecibido: el cobro pasa a AFacturar en la misma transacción que crea el comprobante (no al encolar).
 func (m *ManejadorFacturacion) manejarCobroRecibido(ctx context.Context, ev outbox.Evento) (outbox.Resultado, error) {
-	var p struct {
-		CobroID      int64  `json:"cobro_recibido_id"`
-		Manual       bool   `json:"manual"`
-		TopeCentavos *int64 `json:"tope_centavos"`
-	}
+	var p pedidoCobroRecibidoFacturacion
 	if err := json.Unmarshal(ev.Payload, &p); err != nil || p.CobroID <= 0 {
-		return outbox.Resultado{}, nil
+		return cerrarIlegible(ev)
 	}
 	var previo decisionCobro
 	var plan plan

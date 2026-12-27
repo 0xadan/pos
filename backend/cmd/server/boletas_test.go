@@ -487,10 +487,10 @@ func TestBoletaConfirmada_ConPedido_RF90(t *testing.T) {
 	if err := json.Unmarshal(b, &rep); err != nil || s != http.StatusOK || rep.ID != comp.ID || rep.PedidoID == nil || *rep.PedidoID != pEnv {
 		t.Errorf("repetición con el pedido cerrado = %d %s; quiero 200 con la compra %d", s, b, comp.ID)
 	}
-	// La misma clave con otro pedido (o sin pedido): 409 solicitud_repetida.
+	// La misma clave con otro pedido (o sin pedido): 409 clave_repetida.
 	for _, otro := range []any{pOtro, nil} {
-		if s, b := c.confirmar("clave-pedido", l.Token, lineas, map[string]any{"pedido_id": otro}); s != http.StatusConflict || codigoDe(b) != "solicitud_repetida" {
-			t.Errorf("misma clave con pedido %v = %d %s; quiero 409 solicitud_repetida", otro, s, b)
+		if s, b := c.confirmar("clave-pedido", l.Token, lineas, map[string]any{"pedido_id": otro}); s != http.StatusConflict || codigoDe(b) != "clave_repetida" {
+			t.Errorf("misma clave con pedido %v = %d %s; quiero 409 clave_repetida", otro, s, b)
 		}
 	}
 }

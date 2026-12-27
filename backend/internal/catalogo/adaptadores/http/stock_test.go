@@ -7,7 +7,7 @@
 //	  201 (nuevo) o 200 (clave repetida, mismo cuerpo): {movimiento_id, producto_id, stock_anterior_milesimas,
 //	  stock_nuevo_milesimas, delta_milesimas, motivo, created_at}
 //	  400 datos_invalidos | 403 sin_permiso (Cajero, por permisos) | 403 dueno_sin_verificar | 404 no_existe |
-//	  409 padre_inactivo / stock_no_controlado / stock_cambio / solicitud_repetida
+//	  409 padre_inactivo / stock_no_controlado / stock_cambio / clave_repetida
 //	GET/POST/PUT /api/productos[/{id}]: suman controla_stock, controla_stock_efectivo, stock_milesimas (null si no es efectivo);
 //	POST/PUT aceptan controla_stock opcional (boolean). GET/POST/PUT /api/categorias[/{id}]: controla_stock.
 //	El global se toma de servicio.ConStockGlobal.
@@ -71,7 +71,7 @@ func TestHTTP_AjusteStock_Contrato_RF19(t *testing.T) {
 	if num(t, r, "movimiento_id") != num(t, m, "movimiento_id") {
 		t.Errorf("repetido = %v; quiero el mismo movimiento", r)
 	}
-	a.pedir("POST", ruta, ajuste("k-1", 0, 9000, "Otro")).quiereError(t, 409, "solicitud_repetida")
+	a.pedir("POST", ruta, ajuste("k-1", 0, 9000, "Otro")).quiereError(t, 409, "clave_repetida")
 	a.pedir("POST", ruta, ajuste("k-1", 0, 9000, "Otro")).contiene(t, "Esa carga ya se hizo con otros datos. Actualizá la pantalla.")
 
 	// El producto trae el saldo.

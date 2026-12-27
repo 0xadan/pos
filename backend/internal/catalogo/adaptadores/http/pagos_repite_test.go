@@ -19,7 +19,7 @@ func TestHTTP_PagosPendientes_SeRepite_RF43(t *testing.T) {
 		t.Fatalf("alta = %v", p)
 	}
 	delete(cuerpo, "repite")
-	a.pedir("POST", "/api/pagos-pendientes", cuerpo).quiereError(t, 409, "solicitud_repetida")
+	a.pedir("POST", "/api/pagos-pendientes", cuerpo).quiereError(t, 409, "clave_repetida")
 	cuerpo["repite"] = "semanal"
 	a.pedir("POST", "/api/pagos-pendientes", cuerpo).quiereError(t, 400, "datos_invalidos")
 	a.pedir("POST", "/api/pagos-pendientes", pagoCuerpo("repite:1", sur, "x", 100, "2026-12-05")).quiereError(t, 400, "datos_invalidos")
