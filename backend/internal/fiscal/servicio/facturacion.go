@@ -103,7 +103,7 @@ type pedidoConPV struct {
 }
 
 // pedidoVentaFacturacion y pedidoCobroCCFacturacion son lo que este módulo lee de VentaFacturacionPedida (pos) y de
-// CobroCCFacturacionPedida (contabilidad); cmd/server/contratos_test.go compara sus campos con los del emisor.
+// CobroCCFacturacionPedida (contabilidad); cmd/server/contratos_campos_test.go compara sus campos con los del emisor.
 type pedidoVentaFacturacion struct {
 	VentaID        int64  `json:"venta_id"`
 	Politica       string `json:"politica"`

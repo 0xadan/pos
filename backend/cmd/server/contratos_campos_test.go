@@ -9,7 +9,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -72,8 +71,10 @@ var lecturas = []struct {
 	{emiteEmision, emiteEmision, "comprobante_id"},
 }
 
-// camposEnSQL: qué campos saca con json_extract(payload_json, …) cada archivo, y de qué evento.
+// camposEnSQL: qué campos saca con json_extract(payload_json, …) o ->> cada archivo, y de qué evento. La clave es la
+// ruta bajo internal/, o "cmd/server/…".
 var camposEnSQL = map[string]string{
+	"cmd/server/restaurarbackup_fiscal.go":               "ComprobanteEmisionPedida.comprobante_id",
 	"contabilidad/adaptadores/sqlite/anulacion_cobro.go": "CobroCCFacturacionPedida.pago_id CobroRecibidoFacturacionPedida.cobro_recibido_id",
 	"contabilidad/adaptadores/sqlite/clientes.go":        "CobroCCFacturacionPedida.pago_id CobroCCFacturacionPedida.tope_centavos",
 	"fiscal/adaptadores/sqlite/contingencia.go": "ComprobanteEmisionPedida.comprobante_id CobroCCFacturacionPedida.pago_id " +
@@ -246,7 +247,9 @@ func TestContrato_CamposDeLosEventos(t *testing.T) {
 	}
 }
 
-// Cada Publicar de un evento del contrato usa una de sus estructuras declaradas (no un mapa ni una struct suelta).
+// Cada Publicar de un evento del contrato usa una de sus estructuras declaradas (no un mapa ni una struct suelta), y el
+// evento va escrito como su constante Evento…: con una variable o un texto, la prueba no sabría cuál es y falla.
+// No mira PublicarSiNoHayPendiente (hoy solo lo usa la exportación de PLU, que no tiene contrato de campos).
 func TestContrato_LosEmisoresPublicanEsasEstructuras(t *testing.T) {
 	vistos := map[string]bool{}
 	for ruta, f := range archivosGo(t, carpetaModulos) {
@@ -260,11 +263,21 @@ func TestContrato_LosEmisoresPublicanEsasEstructuras(t *testing.T) {
 			if !ok || sel.Sel.Name != "Publicar" {
 				return true
 			}
-			ev, ok := call.Args[2].(*ast.Ident)
-			if !ok || !strings.HasPrefix(ev.Name, "Evento") {
+			var nombre string
+			switch ev := call.Args[2].(type) {
+			case *ast.Ident:
+				nombre = ev.Name
+			case *ast.SelectorExpr:
+				nombre = ev.Sel.Name
+			}
+			evento, esConstante := strings.CutPrefix(nombre, "Evento")
+			if !esConstante {
+				// PublicarSiNoHayPendiente le pasa a Publicar el evento que recibió.
+				if ruta != "shared/outbox/outbox.go" {
+					t.Errorf("%s llama a Publicar con un evento que no es una constante Evento…: la prueba no lo puede controlar", ruta)
+				}
 				return true
 			}
-			evento := strings.TrimPrefix(ev.Name, "Evento")
 			emisores := emisoresDeEvento[evento]
 			if emisores == nil {
 				t.Errorf("%s publica %s, que no está en el contrato de campos", ruta, evento)
@@ -303,19 +316,51 @@ func tipoDelArgumento(e ast.Expr) string {
 	return ""
 }
 
-var reCampoDelEvento = regexp.MustCompile(`json_extract\(\s*(?:\w+\.)?payload_json,\s*'\$\.(\w+)'`)
+var (
+	reCampoDelEvento = regexp.MustCompile(`json_extract\(\s*(?:\w+\.)?payload_json,\s*'\$\.(\w+)'|\bpayload_json\s*->>?\s*'(?:\$\.)?(\w+)'`)
+	// Los nombres de evento escritos a mano en un SQL: `evento = 'X'` y `evento IN ('X', 'Y')`.
+	reEventoEnSQL   = regexp.MustCompile(`(?i)\bevento\s*(?:=|<>|!=|(?:NOT\s+)?IN\s*\()\s*('\w+'(?:\s*,\s*'\w+')*)`)
+	reEntreComillas = regexp.MustCompile(`'(\w+)'`)
+)
 
-// Los json_extract sobre el outbox nombran campos que el emisor manda.
+// Los json_extract (y ->>) sobre el outbox nombran campos que el emisor manda, y los eventos existen.
 func TestContrato_ConsultasSobreElPayload(t *testing.T) {
 	hay := map[string]map[string]bool{}
-	for ruta, f := range archivosGo(t, carpetaModulos) {
+	archivos := archivosGo(t, carpetaModulos)
+	propios, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, nombre := range propios {
+		if strings.HasSuffix(nombre, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), nombre, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		archivos["cmd/server/"+nombre] = f
+	}
+	for ruta, f := range archivos {
 		ast.Inspect(f, func(n ast.Node) bool {
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				for _, m := range reCampoDelEvento.FindAllStringSubmatch(lit.Value, -1) {
+				texto, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, m := range reCampoDelEvento.FindAllStringSubmatch(texto, -1) {
 					if hay[ruta] == nil {
 						hay[ruta] = map[string]bool{}
 					}
-					hay[ruta][m[1]] = true
+					hay[ruta][m[1]+m[2]] = true
+				}
+				for _, m := range reEventoEnSQL.FindAllStringSubmatch(texto, -1) {
+					for _, e := range reEntreComillas.FindAllStringSubmatch(m[1], -1) {
+						// PLU no tiene contrato de campos: su lector no está en estas listas.
+						if emisoresDeEvento[e[1]] == nil && e[1] != "PLUBalanzaExportacionPedida" {
+							t.Errorf("%s consulta el evento %q, que nadie publica", ruta, e[1])
+						}
+					}
 				}
 			}
 			return true
@@ -327,8 +372,8 @@ func TestContrato_ConsultasSobreElPayload(t *testing.T) {
 		}
 	}
 	for ruta, lista := range camposEnSQL {
-		if _, err := os.Stat(filepath.Join(carpetaModulos, ruta)); err != nil {
-			t.Fatal(err)
+		if archivos[ruta] == nil {
+			t.Fatalf("%s no existe: actualizá camposEnSQL", ruta)
 		}
 		declarados := map[string]bool{}
 		for _, ec := range strings.Fields(lista) {

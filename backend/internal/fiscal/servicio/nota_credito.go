@@ -191,13 +191,7 @@ func (m *ManejadorFacturacion) bloqueoDeVenta(ctx context.Context, q db.Ejecutor
 	var enCurso, falla bool
 	var sinPV []string
 	for _, ev := range eventos {
-		var p struct {
-			VentaID        int64  `json:"venta_id"`
-			Politica       string `json:"politica"`
-			FacturarManual bool   `json:"facturar_manual"`
-			CuitFactura    string `json:"cuit_factura"`
-			TopeCentavos   *int64 `json:"tope_centavos"`
-		}
+		var p pedidoVentaFacturacion
 		if json.Unmarshal([]byte(ev.payload), &p) != nil || p.VentaID <= 0 || p.Politica == "" {
 			continue // sin política no se factura nunca (ADR 0040)
 		}

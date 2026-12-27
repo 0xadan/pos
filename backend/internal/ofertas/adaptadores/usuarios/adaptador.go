@@ -26,7 +26,6 @@ func (a *Adaptador) DuenoVerificado(ctx context.Context) bool { return a.svc.Exe
 // VerificarDueno valida el PIN del Dueño fuera de toda transacción. Con el Dueño
 // ya verificado va vacío (propuesta 0142). Un bloqueo por intentos se devuelve sin traducir para que llegue al manejador.
 func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error) {
-	// Un PIN mal formado se rechaza antes de tocar al Dueño: sin auditoría ni intento.
 	aut, err := a.svc.RequierePIN(ctx, sharedusuarios.Solicitud{
 		Accion: accion, OperadorID: operadorID, DispositivoID: dispositivoID, PIN: pin,
 	})

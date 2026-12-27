@@ -3,6 +3,7 @@
 package servicio_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -71,14 +72,18 @@ func (m *motorVenta) SinConexion() bool {
 
 func (m *motorVenta) Intentos() (out []casoscobro.Intento) {
 	filas, err := m.e.base.Lector().QueryContext(m.e.t.Context(),
-		`SELECT id, estado, external_reference, idempotency_key FROM intento_cobro ORDER BY id`)
+		`SELECT id, estado, external_reference, idempotency_key, vence_en FROM intento_cobro ORDER BY id`)
 	if err != nil {
 		m.e.t.Fatal(err)
 	}
 	defer func() { _ = filas.Close() }()
 	for filas.Next() {
 		var i casoscobro.Intento
-		if err := filas.Scan(&i.ID, &i.Estado, &i.Referencia, &i.Clave); err != nil {
+		var vence string
+		if err := filas.Scan(&i.ID, &i.Estado, &i.Referencia, &i.Clave, &vence); err != nil {
+			m.e.t.Fatal(err)
+		}
+		if i.VenceEn, err = time.Parse(time.RFC3339Nano, vence); err != nil {
 			m.e.t.Fatal(err)
 		}
 		out = append(out, i)
@@ -105,6 +110,36 @@ func (m *motorVenta) TardiosPendientes() int {
 		m.e.t.Fatal(err)
 	}
 	return len(p)
+}
+
+func (m *motorVenta) Ahora() time.Time { return m.e.reloj.Ahora() }
+
+func (m *motorVenta) Cobros() string {
+	filas, err := m.e.base.Lector().QueryContext(m.e.t.Context(), `SELECT COALESCE(id_externo, '-'), monto_centavos, medio,
+		COALESCE(cuenta_cobro_id, 0), aprobado_manual FROM pago ORDER BY id LIMIT -1 OFFSET ?`, 0)
+	if err != nil {
+		m.e.t.Fatal(err)
+	}
+	defer func() { _ = filas.Close() }()
+	var out []string
+	for filas.Next() {
+		var externo, medio string
+		var monto, cuenta int64
+		var aMano bool
+		if err := filas.Scan(&externo, &monto, &medio, &cuenta, &aMano); err != nil {
+			m.e.t.Fatal(err)
+		}
+		out = append(out, casoscobro.FilaPago(externo, monto, medio, cuenta == m.e.cuenta, aMano))
+	}
+	if err := filas.Err(); err != nil {
+		m.e.t.Fatal(err)
+	}
+	return strings.Join(out, "; ")
+}
+
+// Destino es el estado de cada venta.
+func (m *motorVenta) Destino() string {
+	return m.e.texto(`SELECT COALESCE(group_concat(estado, ' ' ORDER BY id), '') FROM venta`)
 }
 
 func TestTablaCobroMP_Venta(t *testing.T) {

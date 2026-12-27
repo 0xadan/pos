@@ -3,8 +3,10 @@ package main
 
 import (
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestApagado_NingunaTareaCorreAlCerrarLaBase(t *testing.T) {
@@ -23,10 +25,14 @@ func TestApagado_NingunaTareaCorreAlCerrarLaBase(t *testing.T) {
 	env, _ := envBase(t)
 	e := arrancar(t, env)
 	// Control: corriendo, las pilas muestran las tareas (si cambian de nombre, la prueba no quedaría mirando nada).
-	antes := pilas()
+	// Una tarea recién lanzada puede no haber entrado todavía en su función: se espera un rato corto.
+	plazo := time.Now().Add(5 * time.Second)
 	for _, m := range marcas[:5] {
-		if !strings.Contains(antes, m) {
-			t.Fatalf("con el servidor arriba no aparece %q", m)
+		for !strings.Contains(pilas(), m) {
+			if time.Now().After(plazo) {
+				t.Fatalf("con el servidor arriba no aparece %q", m)
+			}
+			time.Sleep(5 * time.Millisecond)
 		}
 	}
 	apagar(t, e)
@@ -49,5 +55,21 @@ func TestArranque_SinDependenciasSinConectar(t *testing.T) {
 		if strings.Contains(l, "sin conectar") {
 			t.Error(l)
 		}
+	}
+}
+
+// Lo que se anota al arrancar es exactamente esta lista (en el orden en que se anota; se para al revés). No depende de
+// que haya algo en vuelo: sacar un anotar, o sumar una tarea sin escribirla acá, falla.
+func TestArranque_TareasAnotadas(t *testing.T) {
+	var anotadas []string
+	alAnotarTarea = func(nombre string) { anotadas = append(anotadas, nombre) }
+	t.Cleanup(func() { alAnotarTarea = nil })
+	env, _ := envBase(t)
+	apagar(t, arrancar(t, env))
+	quiero := []string{"permiso de ARCA", "refresco de condiciones IVA", "búsqueda de fotos", "worker del outbox",
+		"subidor de Drive", "cobros recibidos", "cobros de cuenta con QR", "transferencias de cobros de cuenta",
+		"seguidor de cobros con QR"}
+	if !slices.Equal(anotadas, quiero) {
+		t.Errorf("tareas anotadas:\n%q\nquiero:\n%q", anotadas, quiero)
 	}
 }

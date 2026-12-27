@@ -25,8 +25,13 @@ type MP struct {
 	// perder: la orden queda creada y la respuesta no llega.
 	perder bool
 	// alCancelar es el estado en que queda una orden pendiente al cancelarla ("" = canceled).
-	alCancelar string
+	alCancelar    string
+	cancelaciones []Cancelacion
 }
+
+// Cancelacion es un pedido de cancelar recibido (también los que fallaron): la clave con la que llegó y la del
+// intento que creó esa orden.
+type Cancelacion struct{ Clave, ClaveIntento string }
 
 type orden struct {
 	id, status, pagoID string
@@ -46,7 +51,7 @@ func (m *MP) entrar(op string) error {
 
 func (o *orden) ver() dominio.OrdenMP {
 	r := dominio.OrdenMP{ID: o.id, ReferenciaExterna: o.pedido.ReferenciaExterna, Status: o.status, Monto: o.pedido.Monto}
-	if o.status == "processed" {
+	if o.status == "processed" || o.status == "refunded" { // como el cliente real
 		r.PagoID = o.pagoID
 	}
 	if o.otroMonto > 0 {
@@ -92,13 +97,18 @@ func (m *MP) ConsultarOrden(_ context.Context, _ registro.Secreto, id string) (d
 }
 
 // CancelarOrden solo cancela una orden pendiente, como el adaptador falso del producto.
-func (m *MP) CancelarOrden(_ context.Context, _ registro.Secreto, id, _ string) error {
+func (m *MP) CancelarOrden(_ context.Context, _ registro.Secreto, id, clave string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	o, ok := m.porID[id]
+	intento := ""
+	if ok {
+		intento = o.pedido.ClaveIdempotencia
+	}
+	m.cancelaciones = append(m.cancelaciones, Cancelacion{Clave: clave, ClaveIntento: intento})
 	if err := m.entrar("cancelar"); err != nil {
 		return err
 	}
-	o, ok := m.porID[id]
 	switch {
 	case !ok:
 		return dominio.ErrOrdenMPRechazada
@@ -137,6 +147,24 @@ func (m *MP) Devolver() {
 			o.status = "refunded"
 		}
 	}
+}
+
+// PagarConID deja pagadas las órdenes pendientes informando ese ID de pago.
+func (m *MP) PagarConID(pagoID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, o := range m.ordenes {
+		if o.status == "created" {
+			o.status, o.pagoID = "processed", pagoID
+		}
+	}
+}
+
+// Cancelaciones son los pedidos de cancelar recibidos.
+func (m *MP) Cancelaciones() []Cancelacion {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Cancelacion(nil), m.cancelaciones...)
 }
 
 // PagarOtroMonto deja las órdenes pendientes pagadas, con $ 1 de diferencia.

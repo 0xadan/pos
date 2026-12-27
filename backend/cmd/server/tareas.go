@@ -12,12 +12,18 @@ type tareasDeFondo struct {
 	lista []tareaDeFondo
 }
 
+// alAnotarTarea es solo para las pruebas: avisa cada tarea que se anota.
+var alAnotarTarea func(nombre string)
+
 type tareaDeFondo struct {
 	nombre string
 	parar  func()
 }
 
 func (t *tareasDeFondo) anotar(nombre string, parar func()) {
+	if alAnotarTarea != nil {
+		alAnotarTarea(nombre)
+	}
 	t.lista = append(t.lista, tareaDeFondo{nombre, parar})
 }
 

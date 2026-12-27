@@ -81,12 +81,15 @@ func (s *Servicio) facturasAtrasadas(ctx context.Context, q db.Ejecutor, cuit st
 
 // planDelPedido es planDelEvento para los pedidos que el worker todavía va a procesar: una venta sin política no factura.
 func (s *Servicio) planDelPedido(ctx context.Context, q db.Ejecutor, ev FilaEvento) plan {
-	var p struct {
-		pedidoFactura
-		Politica string `json:"politica"`
-	}
-	if json.Unmarshal([]byte(ev.Payload), &p) != nil || (ev.Evento == EventoVentaFacturacionPedida && p.Politica == "") {
+	var p pedidoFactura
+	if json.Unmarshal([]byte(ev.Payload), &p) != nil {
 		return plan{} // el manejador lo cierra sin facturar
 	}
-	return s.planDelEvento(ctx, q, ev.Evento, p.pedidoFactura)
+	if ev.Evento == EventoVentaFacturacionPedida {
+		var v pedidoVentaFacturacion
+		if json.Unmarshal([]byte(ev.Payload), &v) != nil || v.Politica == "" {
+			return plan{}
+		}
+	}
+	return s.planDelEvento(ctx, q, ev.Evento, p)
 }

@@ -5,6 +5,7 @@ package servicio_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,14 +95,18 @@ func (m *motorDeuda) SinConexion() bool { return m.ultimo().SinConexion }
 
 func (m *motorDeuda) Intentos() (out []casoscobro.Intento) {
 	filas, err := m.e.base.Lector().QueryContext(m.e.ctx,
-		`SELECT id, estado, external_reference, idempotency_key FROM intento_cobro_cc ORDER BY id`)
+		`SELECT id, estado, external_reference, idempotency_key, vence_en FROM intento_cobro_cc ORDER BY id`)
 	if err != nil {
 		m.e.t.Fatal(err)
 	}
 	defer func() { _ = filas.Close() }()
 	for filas.Next() {
 		var i casoscobro.Intento
-		if err := filas.Scan(&i.ID, &i.Estado, &i.Referencia, &i.Clave); err != nil {
+		var vence string
+		if err := filas.Scan(&i.ID, &i.Estado, &i.Referencia, &i.Clave, &vence); err != nil {
+			m.e.t.Fatal(err)
+		}
+		if i.VenceEn, err = time.Parse(time.RFC3339Nano, vence); err != nil {
 			m.e.t.Fatal(err)
 		}
 		out = append(out, i)
@@ -124,6 +129,37 @@ func (m *motorDeuda) Auditorias(accion string) int {
 
 func (m *motorDeuda) TardiosPendientes() int {
 	return int(m.e.n(`SELECT count(*) FROM intento_cobro_cc WHERE tardio = 'PENDIENTE'`))
+}
+
+func (m *motorDeuda) Ahora() time.Time { return m.e.reloj.Ahora() }
+
+func (m *motorDeuda) Cobros() string {
+	filas, err := m.e.base.Lector().QueryContext(m.e.ctx, `SELECT COALESCE(id_externo, '-'), monto_centavos, medio,
+		COALESCE(cuenta_cobro_id, 0), aprobado_manual FROM pago ORDER BY id LIMIT -1 OFFSET ?`, m.previos)
+	if err != nil {
+		m.e.t.Fatal(err)
+	}
+	defer func() { _ = filas.Close() }()
+	var out []string
+	for filas.Next() {
+		var externo, medio string
+		var monto, cuenta int64
+		var aMano bool
+		if err := filas.Scan(&externo, &monto, &medio, &cuenta, &aMano); err != nil {
+			m.e.t.Fatal(err)
+		}
+		out = append(out, casoscobro.FilaPago(externo, monto, medio, cuenta == m.e.cuentaMP, aMano))
+	}
+	if err := filas.Err(); err != nil {
+		m.e.t.Fatal(err)
+	}
+	return strings.Join(out, "; ")
+}
+
+// Destino es el saldo del cliente y lo imputado a sus cargos.
+func (m *motorDeuda) Destino() string {
+	return fmt.Sprintf("saldo=%d imputado=%d", m.e.n(`SELECT SUM(monto_centavos) FROM movimiento_cc WHERE cliente_id = ?`, m.cliente),
+		m.e.n(`SELECT COALESCE(SUM(monto_centavos), 0) FROM imputacion_cc_vigente`))
 }
 
 func TestTablaCobroMP_Deuda(t *testing.T) {
