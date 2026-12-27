@@ -4,7 +4,6 @@ import {
   PESTANAS_CONTROL,
   TEXTO_ERROR_PRECIOS,
   hayMas,
-  nombrePestana,
   pestanaControlDe,
   textoDias,
   textoPrecioFila,
@@ -21,11 +20,6 @@ describe('panel Control', () => {
     expect(pestanaControlDe(['control', 'precios'])).toBe('precios')
     expect(pestanaControlDe(['control'])).toBe('eventos')
     expect(pestanaControlDe(['control', 'x'])).toBe('eventos')
-  })
-  it('el nombre de la pestaña lleva el total cuando hay', () => {
-    expect(nombrePestana(14)).toBe('Precios desactualizados · 14')
-    expect(nombrePestana(0)).toBe('Precios desactualizados')
-    expect(nombrePestana(null)).toBe('Precios desactualizados')
   })
   it('textoDias: singular y plural', () => {
     expect(textoDias(45)).toBe('45 días')

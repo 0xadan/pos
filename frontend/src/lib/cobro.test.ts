@@ -84,7 +84,6 @@ import {
   DENOMINACIONES_BILLETES,
   aplicarBilleteRapido,
   avisoRubro,
-  cuentaPreseleccionada,
   preseleccionarCuenta,
   exigeReceptor,
   validarDocumento,
@@ -712,22 +711,6 @@ describe('avisoCobroCCAnotado', () => {
 
 // RF-54 RN-16 CP-28 @PC-3 HU-08 (T-PC3-05): rubro habilitado por cuenta. Las ofrecidas ya vienen filtradas por medio.
 describe('cuentaPreseleccionada / avisoRubro (RF-54, RN-16, CP-28)', () => {
-  const apt = [
-    { id: 1, apta: false, faltantes: [7] },
-    { id: 2, apta: true, faltantes: [] },
-    { id: 3, apta: true, faltantes: [] },
-  ]
-  it('elige la primera apta en el orden ofrecido', () => {
-    expect(cuentaPreseleccionada([{ id: 1 }, { id: 2 }, { id: 3 }], apt)).toBe(2)
-    expect(cuentaPreseleccionada([{ id: 3 }, { id: 2 }], apt)).toBe(3)
-  })
-  it('CP-28: si la única ofrecida no es apta, no preselecciona ninguna', () => {
-    expect(cuentaPreseleccionada([{ id: 1 }], apt)).toBeNull()
-  })
-  it('ofrecida sin dato de aptitud no cuenta como apta; lista vacía da null', () => {
-    expect(cuentaPreseleccionada([{ id: 9 }], apt)).toBeNull()
-    expect(cuentaPreseleccionada([], apt)).toBeNull()
-  })
   it('avisoRubro nombra los rubros que faltan; sin faltantes no hay aviso', () => {
     const rubros = [{ id: 7, nombre: 'Fiambrería' }, { id: 8, nombre: 'Verdulería' }]
     expect(avisoRubro([7], rubros)).toContain('Fiambrería')

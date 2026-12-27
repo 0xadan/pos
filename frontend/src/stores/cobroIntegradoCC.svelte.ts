@@ -1,11 +1,10 @@
 // La espera de un cobro de deuda con QR (T-NUE-124, propuesta 0131, ADR 0128; el Point usa la misma). Una clave de solicitud
 // por cobro: se repite solo si no se supo si llegó, y «Cobrar de nuevo» lleva otra. Mercado Pago lo consulta el backend;
 // acá se lee cada 2 s. Al aprobarse el backend ya lo registró: no hay nada que confirmar.
-import { ErrorApi } from '../lib/api'
+import { ErrorApi, mensajeError } from '../lib/api'
 import type { ResultadoCobroCC } from '../lib/clientesApi'
 import { claveNueva, clasificarError } from '../lib/cobroCuentaPendiente'
 import { cobroCCAbierto, type ClienteCobroIntegradoCC, type CobroIntegradoCC, type PedidoIntegradoCC } from '../lib/cobroIntegradoCC'
-import { mensajeErrorCC } from './flujoCobroCC.svelte'
 
 export const INTERVALO_COBRO_CC_MS = 2000
 
@@ -65,7 +64,7 @@ export function crearCobroIntegradoCC(api: ApiCobroIntegradoCC, alAprobar: (c: C
     try {
       await accion()
     } catch (e) {
-      error = mensajeErrorCC(e)
+      error = mensajeError(e)
     } finally {
       enviando = false
     }
@@ -150,5 +149,3 @@ export function crearCobroIntegradoCC(api: ApiCobroIntegradoCC, alAprobar: (c: C
     },
   }
 }
-
-export type CobroIntegradoCCStore = ReturnType<typeof crearCobroIntegradoCC>

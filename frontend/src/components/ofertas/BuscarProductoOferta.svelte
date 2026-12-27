@@ -2,11 +2,11 @@
   // Buscador de productos de Ofertas (T-PC5-01; T-CERO-05, lámina P-Oferta): código o nombre, a la vista. Busca mientras se
   // escribe; ↑ y ↓ recorren los resultados y Enter elige el marcado (U-066). La lectura del lector llena el campo (RN-15) y, con un solo producto, lo elige. No filtra tipos:
   // lo que no va en la oferta lo rechaza el backend con su mensaje. Esc borra lo escrito.
+  import { mensajeError } from '../../lib/api'
   import { onDestroy } from 'svelte'
-  import { mensajeError } from '../compras/errores'
   import { teclaEnLista } from '../../lib/listaTeclas'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
-  import { esTeclaVolver, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, usarTecla } from '../../teclado/volver'
   import Aviso from '../base/Aviso.svelte'
   import Buscador from '../base/Buscador.svelte'
 

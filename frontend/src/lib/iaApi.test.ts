@@ -2,7 +2,7 @@
 // solo en el cuerpo (nunca en la URL), el estado nunca trae la clave y la tarjeta muestra solo si está cargada.
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteIA, tarjetaClaveIA, type EstadoIAJSON } from './iaApi'
+import { crearClienteIA, type EstadoIAJSON } from './iaApi'
 
 const CLAVE = 'CLAVE-CENTINELA-DIS16'
 const PIN = '7391'
@@ -58,18 +58,5 @@ describe('cliente de la clave de la IA (RF-82, RN-21, RNF-04)', () => {
     expect(e).toBeInstanceOf(ErrorApi)
     expect((e as ErrorApi).codigo).toBe('pin_incorrecto')
     expect((e as ErrorApi).message).not.toContain(CLAVE)
-  })
-})
-
-describe('tarjeta «Clave de la IA» (RNF-04: nunca el valor)', () => {
-  it.each([
-    ['configurada', '✓ Clave cargada', 'exito', 'Cambiar clave', true],
-    ['falta', '✕ Sin clave', 'neutra', 'Cargar clave', false],
-    ['danada', '! No se puede leer', 'error', 'Cambiar clave', true],
-  ] as const)('%s → %s', (estado, texto, tono, boton, borrar) => {
-    const t = tarjetaClaveIA(estado)
-    expect(t.insignia).toEqual({ tono, texto })
-    expect(t.boton).toBe(boton)
-    expect(t.puedeBorrar).toBe(borrar)
   })
 })

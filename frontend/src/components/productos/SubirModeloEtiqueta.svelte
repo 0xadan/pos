@@ -14,7 +14,7 @@
     type ModeloEtiqueta,
   } from '../../lib/modelosEtiquetaApi'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'

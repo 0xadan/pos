@@ -19,6 +19,22 @@ export default ts.config(
       parserOptions: { parser: ts.parser, extraFileExtensions: ['.svelte'], svelteConfig },
     },
   },
+  // F-104: la lógica no depende de la capa visual (ADR 0028), y las dependencias van en un solo sentido:
+  // componentes -> stores -> teclado -> lib. Las pruebas quedan afuera: comparan contra lo que se ve.
+  {
+    files: ['src/lib/**', 'src/stores/**', 'src/teclado/**'],
+    ignores: ['**/*.test.ts', 'src/lib/testdata/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{ group: ['**/components/**', '**/views/**'], message: 'La lógica no importa de la capa visual: mové lo compartido a lib/.' }] }],
+    },
+  },
+  {
+    files: ['src/lib/**'],
+    ignores: ['**/*.test.ts', 'src/lib/testdata/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{ group: ['**/components/**', '**/views/**', '**/teclado/**', '**/stores/**'], message: 'lib/ no importa de teclado/, stores/ ni de la capa visual.' }] }],
+    },
+  },
   {
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],

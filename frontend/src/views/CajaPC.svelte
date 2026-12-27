@@ -101,7 +101,7 @@
   import { panel } from '../stores/panel.svelte'
   import { descarteEspera } from '../stores/descarteEspera.svelte'
   import { hoyLocal } from '../lib/fecha'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, sinAvisoDeConexion } from '../lib/api'
+  import { ErrorApi, MENSAJE_GENERICO, sinAvisoDeConexion, mensajeError } from '../lib/api'
   import type { MovimientoCaja } from '../lib/cajaApi'
   import { avisoMovimientoAnotado } from '../lib/movimientoPendiente'
   import { api, sesion } from '../stores/sesion.svelte'
@@ -129,8 +129,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { ACCIONES_QUE_ESPERAN, crearTeclaEnEspera } from '../teclado/teclaEnEspera'
   import { crearTeclasListaEspera } from '../teclado/teclasListaEspera'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
-  import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
-  import { modalActivo } from '../lib/modalesCaja'
+  import { decidirLectura, TXT_ESPERA } from '../teclado/lecturaCaja'
+  import { modalActivo } from '../teclado/modalesCaja'
   import {
     claveAviso,
     cerradasDe,
@@ -793,7 +793,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     guardarCerradas(cerradasCruzada)
   }
   function errorCruzada(e: unknown): void {
-    ticket.estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+    ticket.estado.error = mensajeError(e)
   }
   // «Agregar»: al primer toque la tarjeta se oculta y queda bloqueada (AD-2).
   async function agregarCruzada(): Promise<void> {
@@ -913,7 +913,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
   // Destino de cada lectura según el modo en que arrancó (RN-15, CP-37, CP-38).
   function alLeer(codigo: string, d: DestinoLectura): void {
-    // La decisión es pura (lib/lecturaCaja); acá se aplican el audio, los avisos y la cola.
+    // La decisión es pura (teclado/lecturaCaja); acá se aplican el audio, los avisos y la cola.
     // Protección ADR 0013: si la 1ª tecla de la ráfaga abrió cobro, Q, H, W, Alt+W o F11, se ignora toda la lectura.
     const dec = decidirLectura(codigo, d, {
       banderas: modales.estado,
@@ -1791,7 +1791,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cobro={esperaQR}
     restoCentavos={cobro.restoTrasTramo(esperaQR)}
     anotado={cobro.anotadoEn(esperaQR)}
-    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     pagados={ticket.estado.venta?.pagosParciales ?? []}
     cuenta={cobro.cuentas.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
     enviando={cobro.operandoQR}
@@ -1808,7 +1807,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cobro={esperaQR}
     restoCentavos={cobro.restoTrasTramo(esperaQR)}
     anotado={cobro.anotadoEn(esperaQR)}
-    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     pagados={ticket.estado.venta?.pagosParciales ?? []}
     cuenta={cobro.cuentas.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
     cuentas={cobro.cuentas}
@@ -1822,7 +1820,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cobro={esperaQR}
     restoCentavos={cobro.restoTrasTramo(esperaQR)}
     anotado={cobro.anotadoEn(esperaQR)}
-    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     pagados={ticket.estado.venta?.pagosParciales ?? []}
     cuentas={cobro.cuentas}
     enviando={cobro.operandoQR}
@@ -1836,7 +1833,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   <ModalCancelarTicket
     bind:this={modalCancelarRef}
     articulos={ticket.estado.venta?.unidades ?? resumenArticulos(ticket.estado.venta?.items ?? []).articulos}
-    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
     onConfirmar={ops.confirmarCancelacion}
@@ -1911,7 +1907,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     bind:this={modalAjusteRef}
     tipoInicial={modales.modalAjuste}
     itemSeleccionado={itemAjustableSeleccionado}
-    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
     codigoErrorExterno={ticket.estado.codigoError}

@@ -4,7 +4,7 @@
   import { fechaVence, avisoVence, MENSAJE_FECHA_INCOMPLETA, MENSAJE_FECHA_INVALIDA } from '../../lib/vencimiento'
   import { vencePrimero } from '../../lib/vencimientosCompra'
   import Campo from '../base/Campo.svelte'
-  import { hoyAR } from './fecha'
+  import { hoyAR } from '../../lib/fechaAR'
 
   interface Props {
     /** «AAAA-MM-DD» o vacío. */

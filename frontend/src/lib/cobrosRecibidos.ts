@@ -1,8 +1,11 @@
 // Lógica pura y cliente HTTP de cobros recibidos sin venta (RF-80, RN-23,
 // RNF-03, RNF-04, CP-51). Nunca lee ni expone datos personales del pagador.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { comprobanteCobroDeJSON, fiadosDeJSON, motivoARevisarDeJSON, type CobroConFactura, type ComprobanteCobro, type FiadoPosible, type MotivoARevisar } from './cobrosFacturacion'
 import { cuentaDeJSON, type CuentaCobro, type CuentaCobroJSON } from './cuentasApi'
+import { fallarRespuesta as invalido, validadores } from './respuesta'
+
+const { objeto, entero, texto, booleano } = validadores()
 
 export type EstadoCobroRecibido = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
 export type TipoCobroRecibido = 'TRANSFERENCIA_CVU' | 'ENVIO_MP' | 'OTRO_INGRESO'
@@ -75,32 +78,6 @@ export interface ListadoCobrosRecibidos {
 export interface EvaluacionAvisoCobros {
   sonar: boolean
   resaltarIDs: number[]
-}
-
-type Objeto = Record<string, unknown>
-
-function invalido(): never {
-  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function objeto(v: unknown): Objeto {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) invalido()
-  return v as Objeto
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) invalido()
-  return v
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') invalido()
-  return v
-}
-
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') invalido()
-  return v
 }
 
 function parsearTipo(v: unknown): TipoCobroRecibido {
@@ -350,17 +327,6 @@ export function etiquetaEstadoCobro(estado: EstadoCobroRecibido): string {
       return 'Para facturar'
     case 'NoEsVenta':
       return 'No es venta'
-  }
-}
-
-export function etiquetaTipoCobro(tipo: TipoCobroRecibido): string {
-  switch (tipo) {
-    case 'TRANSFERENCIA_CVU':
-      return 'Transferencia CVU'
-    case 'ENVIO_MP':
-      return 'Envío MP'
-    case 'OTRO_INGRESO':
-      return 'Otro ingreso'
   }
 }
 

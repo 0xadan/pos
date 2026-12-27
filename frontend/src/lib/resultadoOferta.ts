@@ -5,16 +5,9 @@ import type { ResultadoOferta, TotalesResultado } from './combosApi'
 import { textoMiles } from './combos'
 import { importeConSigno, SIN_DATO, type Celda } from './rentabilidad'
 
-export const MENSAJE_SIN_VENTAS = 'Todavía no tuvo ventas.'
-export const MENSAJE_BORRADOR_SIN_RESULTADO = 'Esa oferta todavía es un borrador: no tiene resultado.'
 export const MENSAJE_NO_EXISTE = 'Esa oferta no existe.'
 
 export type Pestana = 'simulador' | 'resultado'
-
-/** BORRADOR abre en Simulador; ACTIVA y FINALIZADA, en Resultado (decisión 5). */
-export function pestanaInicial(estado: 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'): Pestana {
-  return estado === 'BORRADOR' ? 'simulador' : 'resultado'
-}
 
 /** Condición 2 (falla cerrado): una oferta ACTIVA no se edita hasta que el GET resultado contestó 200 (si falló o no llegó, bloqueada). */
 export function fichaSinVerificar(estado: 'BORRADOR' | 'ACTIVA' | 'FINALIZADA', resultadoRecibido: boolean): boolean {

@@ -2,8 +2,11 @@
 // es dato hostil (RN-24): mapeo estricto, y un tipo inválido da un ErrorApi genérico. Leer cuenta para el tope de
 // lecturas: no hay reintentos (ni acá ni en api.ts); lo repite la persona. Confirmar se repite con la misma
 // clave_solicitud. Plan T-PC5-09, tanda 1.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { mapearAlertas, mapearCompra, type CompraGuardada, type RevisionCosto, mapearRevision } from './comprasApi'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, enteroONulo, texto, textoONulo, booleano: logico, lista } = validadores()
 
 export type ModoLinea = 'UNIDAD' | 'PACK'
 
@@ -93,43 +96,6 @@ export interface ClienteBoleta {
   lectura(id: number): Promise<LecturaPendiente>
   /** Cuántas lecturas van hoy, la última y, con el `sha256` de la foto, si ya se había leído. */
   estado?(sha256?: string): Promise<EstadoBoletas>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function enteroONulo(v: unknown): number | null {
-  return v === null ? null : entero(v)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function textoONulo(v: unknown): string | null {
-  return v === null ? null : texto(v)
-}
-
-function logico(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
 }
 
 function mapearProducto(v: unknown): ProductoLeido {

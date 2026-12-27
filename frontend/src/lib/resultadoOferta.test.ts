@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import { mapearResultado, type ResultadoOferta } from './combosApi'
 import fixture from './fixtures/resultadoOferta.json'
-import { celdaComision, estadoErrorResultado, fichaSinVerificar, pestanaInicial, vistaResultado, type VistaResultado } from './resultadoOferta'
+import { celdaComision, estadoErrorResultado, fichaSinVerificar, vistaResultado, type VistaResultado } from './resultadoOferta'
 
 const R = (k: 'parcial' | 'final' | 'bajoPiso' | 'sinComision' | 'estimada' | 'sinVentas'): ResultadoOferta => mapearResultado(fixture[k])
 function v(r: ResultadoOferta): VistaResultado {
@@ -101,11 +101,6 @@ describe('resultadoOferta: sin ventas y comisión (condiciones 1, 3 y 8)', () =>
 })
 
 describe('resultadoOferta: pestañas y errores (RF-85 b)', () => {
-  it('pestanaInicial: borrador en Simulador; vigente y terminada en Resultado', () => {
-    expect(pestanaInicial('BORRADOR')).toBe('simulador')
-    expect(pestanaInicial('ACTIVA')).toBe('resultado')
-    expect(pestanaInicial('FINALIZADA')).toBe('resultado')
-  })
   it('409 oferta_sin_resultado y 404: mensaje tal cual y sin reintentar', () => {
     const m = 'Esa oferta todavía es un borrador: no tiene resultado.'
     expect(estadoErrorResultado(new ErrorApi('oferta_sin_resultado', m, 409))).toEqual({ texto: m, reintentar: false })

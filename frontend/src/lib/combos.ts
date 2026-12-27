@@ -6,7 +6,6 @@ import type { Sugerencia } from './combosApi'
 import { formatearPantalla } from './dinero'
 
 export const SIN_DATO = '—'
-export const MENSAJE_VACIO_COMBOS = 'Todavía no hay combos para sugerir.'
 export const MENSAJE_ERROR_COMBOS = 'No se pudieron cargar los combos sugeridos.'
 export const MENSAJE_BORRADOR_CREADO = 'Borrador creado.'
 
@@ -17,25 +16,9 @@ export function textoMiles(n: number): string {
   return signo + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
 
-/**
- * Frecuencia con un decimal, entera, mitad lejos de cero sobre la décima: 2916 → «29,2 %», 0 → «0,0 %».
- * Nunca «100,0 %» si el grupo tuvo menos tickets que los disparadores: tope «99,9 %».
- */
-export function textoFrecuencia(pb: number, ticketsGrupo?: number, ticketsDisparadores?: number): string {
-  if (!Number.isSafeInteger(pb)) throw new RangeError(`puntos básicos no enteros: ${pb}`)
-  let d = Math.floor((Math.abs(pb) + 5) / 10)
-  if (d >= 1000 && ticketsGrupo !== undefined && ticketsDisparadores !== undefined && ticketsGrupo < ticketsDisparadores) d = 999
-  const cuerpo = `${Math.floor(d / 10)},${d % 10} %`
-  return pb < 0 ? `− ${cuerpo}` : cuerpo
-}
-
 /** «35 de 120»; con miles, «1.234 de 5.678». */
 export function textoTickets(grupo: number, disparadores: number): string {
   return `${textoMiles(grupo)} de ${textoMiles(disparadores)}`
-}
-
-export function textoFrecuenciaSugerencia(s: Pick<Sugerencia, 'frecuenciaPb' | 'ticketsGrupo' | 'ticketsDisparadores'>): string {
-  return textoFrecuencia(s.frecuenciaPb, s.ticketsGrupo, s.ticketsDisparadores)
 }
 
 /** «—» si no hay descuento propuesto (< 1 centavo). */
@@ -46,11 +29,6 @@ export function textoPropuesto(s: Pick<Sugerencia, 'descuentoPropuestoCentavos'>
 /** «Máximo seguro» siempre con importe («$0» sin margen). */
 export function textoMaximo(s: Pick<Sugerencia, 'descuentoMaximoSeguroCentavos'>): string {
   return formatearPantalla(s.descuentoMaximoSeguroCentavos)
-}
-
-/** «Tickets · 90 días»; 90 por defecto antes de cargar. */
-export function encabezadoTickets(dias?: number): string {
-  return `Tickets · ${dias ?? 90} días`
 }
 
 /** Ids de disparadores ordenados + `>` + complemento: clave del `each` y de los cambios locales. */

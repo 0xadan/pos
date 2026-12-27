@@ -19,8 +19,6 @@
 //   export const TXT_Z_CON_TICKET = 'Cobrá, cancelá o poné en espera el ticket antes de cerrar.'
 import { describe, expect, it } from 'vitest'
 import {
-  TXT_CERRAR_CAJA,
-  TXT_Z_CON_TICKET,
   importeEgreso,
   textoDiferencia,
   textoDiferenciaLienzo,
@@ -82,11 +80,9 @@ describe('cierre: textoTicketsEnEspera (CP-45)', () => {
 // Supuestos 2 y 13 (textos del hueco 17); «Ningún texto promete backup» (T-PC1-25).
 describe('cierre: textos fijos del Cierre Z', () => {
   it('son los del plan', () => {
-    expect(TXT_CERRAR_CAJA).toBe('¿Cerrar la caja? Después hay que abrirla con F.')
-    expect(TXT_Z_CON_TICKET).toBe('Cobrá, cancelá o poné en espera el ticket antes de cerrar.')
   })
   it('ninguno menciona backup ni respaldo', () => {
-    for (const s of [TXT_CERRAR_CAJA, TXT_Z_CON_TICKET, textoTicketsEnEspera(1) ?? '', textoTicketsEnEspera(3) ?? '']) {
+    for (const s of [textoTicketsEnEspera(1) ?? '', textoTicketsEnEspera(3) ?? '']) {
       expect(s.toLowerCase()).not.toMatch(/backup|respaldo|copia de seguridad/)
     }
   })

@@ -8,7 +8,7 @@
   import { onDestroy, onMount, tick } from 'svelte'
   import { crearClienteClientesApi } from '../lib/clientesApi'
   import { crearClienteConfiguracion } from '../lib/configuracionApi'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteComprobantes, type ComprobanteVenta } from '../lib/comprobantesApi'
   import { AVISO_DEVOLUCION_REPETIDA, crearClienteDevoluciones, type DetalleVenta, type ResultadoDevolucion, type VentaResumen } from '../lib/devolucionesApi'
@@ -145,11 +145,6 @@
     },
     esDeRafaga,
   })
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   function limpiarMensajes(): void {
     error = null

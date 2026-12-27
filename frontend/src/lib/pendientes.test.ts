@@ -6,7 +6,6 @@ import {
   origenSinFactura,
   numeroDeVenta,
   AVISO_MOTIVO,
-  AVISO_PUNTO_VENTA,
   MOTIVO_MAX,
   accionDeFila,
   accionesVisibles,
@@ -44,7 +43,6 @@ describe('textos', () => {
   })
   it('avisos fijos', () => {
     expect(AVISO_MOTIVO).toBe('No pongas el DNI ni el CUIT en el motivo.')
-    expect(AVISO_PUNTO_VENTA).toBe('Antes de cambiar el punto de venta, resolvé la facturación pendiente.')
   })
 })
 

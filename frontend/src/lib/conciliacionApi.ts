@@ -2,11 +2,8 @@
 // GET /api/fiscal/conciliacion y de las descargas del contador. Importes en centavos enteros; las listas
 // faltantes llegan como [] y el backend nunca manda null en ellas.
 import type { Api } from './api'
-import { descargarArchivo } from './descarga'
 import type { NivelTope } from './topeVista'
 
-export type AccionConciliacion = 'facturar' | 'marcar_no_es_venta' | 'revisar'
-export type PantallaConciliacion = 'comprobantes' | 'contingencia' | 'cobros_recibidos' | 'devoluciones'
 export type EstadoNC = 'con_cae' | 'en_tramite' | 'trabada'
 
 export interface TopeCuit {
@@ -270,9 +267,4 @@ export function crearClienteConciliacion(api: Api): ClienteConciliacion {
       return parsearConciliacion(r)
     },
   }
-}
-
-/** Baja el archivo del contador. Una respuesta que no es 2xx tira `ErrorApi`. */
-export function descargarPaquete(f: typeof fetch, url: string): Promise<{ blob: Blob; nombre: string }> {
-  return descargarArchivo(f, url, 'paquete-contador.zip')
 }

@@ -32,13 +32,11 @@ import {
   cuerpoOferta,
   textoTodoElGrupo,
   estadoVisible,
-  filasSimulador,
   filtrar,
   finDiaBA,
   forzadoBajoPiso,
   forzadoEditar,
   forzadoInicial,
-  forzadoPedir,
   formDesdeOferta,
   formNuevo,
   inicioDiaBA,
@@ -48,9 +46,8 @@ import {
   textoSinGuardar,
   parsearPb,
   subtitulo,
-  textoAvisoPiso,
   textoMargenPb,
- ordenarLista,
+  ordenarLista,
 } from './ofertasVista'
 import { parsearCentavos } from './dinero'
 import fixture from './fixtures/oferta.json'
@@ -190,14 +187,6 @@ describe('filtrar', () => {
   it('bajo-piso = las que están en alertas (solo los fideos)', () => {
     expect(ids(filtrar(LISTA, 'bajo-piso', [3], AHORA))).toEqual([3])
     expect(filtrar(LISTA, 'bajo-piso', [], AHORA)).toEqual([])
-  })
-})
-
-describe('textoAvisoPiso', () => {
-  // CP-60, dibujo Ofertas; el plural lo aprobó el Dueño delegado (diferencia 4).
-  it('singular y plural', () => {
-    expect(textoAvisoPiso(1)).toBe('1 oferta quedó bajo el margen mínimo.')
-    expect(textoAvisoPiso(2)).toBe('2 ofertas quedaron bajo el margen mínimo.')
   })
 })
 
@@ -407,62 +396,6 @@ describe('camposInvalidos (dinero: nada se omite en silencio)', () => {
   })
 })
 
-describe('filasSimulador', () => {
-  it('seguro mayor al precio normal (mismo cálculo que el 409 del backend) → «—»', () => {
-    const base = { precioNormalCentavos: 10_000, precioOfertaCentavos: 9_000, costoTotalCentavos: 5_000, costoEstimado: false, margenSinOfertaCentavos: 5_000, margenRequeridoCentavos: 500, descuentoMaximoSeguroCentavos: 20_000, ventasExtraCada100: null } as unknown as EvaluacionOferta
-    expect(filasSimulador(base, 'PRECIO').filas.at(-1)?.valor).toBe('—')
-  })
-  const ev = (fixture.oferta.evaluacion as Record<string, unknown>)
-  const evFixture: EvaluacionOferta = {
-    precioNormalCentavos: Number(ev.precio_normal_centavos),
-    precioOfertaCentavos: Number(ev.precio_oferta_centavos),
-    descuentoCentavos: Number(ev.descuento_centavos),
-    costoTotalCentavos: Number(ev.costo_total_centavos),
-    costoEstimado: false,
-    margenCentavos: Number(ev.margen_centavos),
-    margenPb: 1500,
-    margenSinOfertaCentavos: Number(ev.margen_sin_oferta_centavos),
-    margenRequeridoCentavos: Number(ev.margen_requerido_centavos),
-    cumplePiso: true,
-    descuentoMaximoSeguroCentavos: 42_000,
-    ventasExtraCada100: 140,
-    noAlcanza: false,
-  }
-  const valor = (s: ReturnType<typeof filasSimulador>, rotulo: string) => s.filas.find((f) => f.rotulo === rotulo)?.valor
-
-  // CP-58, RF-85 b: CRUZADA muestra «Descuento máximo seguro $420»; costo real; pie con las ventas extra.
-  it('CRUZADA: «Descuento máximo seguro» $420, «Costo real» y el pie', () => {
-    const s = filasSimulador(evFixture, 'CRUZADA')
-    expect(s.filas).toHaveLength(6)
-    expect(valor(s, 'Descuento máximo seguro')).toBe('$420')
-    expect(valor(s, 'Costo real')).toBe('$2.000')
-    expect(valor(s, 'Precio normal')).toBe('$2.720')
-    expect(valor(s, 'Margen mínimo')).toBe('$300')
-    expect(s.pie).toBe('Para ganar lo mismo: 140 ventas más cada 100')
-  })
-
-  // RN-17, dibujo OfertaTerminada: el combo con costo estimado dice «Costo estimado $2.000» y «Precio mínimo seguro $2.300».
-  it('COMBO con costo estimado: «Costo estimado $2.000» y «Precio mínimo seguro $2.300»', () => {
-    const s = filasSimulador({ ...evFixture, costoEstimado: true }, 'COMBO')
-    expect(valor(s, 'Costo estimado')).toBe('$2.000')
-    expect(valor(s, 'Costo real')).toBeUndefined()
-    expect(valor(s, 'Precio mínimo seguro')).toBe('$2.300')
-    expect(valor(s, 'Descuento máximo seguro')).toBeUndefined()
-  })
-
-  // AD-10: con descuento máximo seguro 0 no hay precio/descuento seguro que mostrar: «—», sin restar.
-  it('descuento máximo seguro 0 muestra «—» (cruzada y precio)', () => {
-    const cero = { ...evFixture, descuentoMaximoSeguroCentavos: 0, cumplePiso: false }
-    expect(valor(filasSimulador(cero, 'CRUZADA'), 'Descuento máximo seguro')).toBe('—')
-    expect(valor(filasSimulador(cero, 'PRECIO'), 'Precio mínimo seguro')).toBe('—')
-  })
-
-  // RF-85 b: sin ventas extra calculables (no alcanza) no hay pie.
-  it('ventas_extra_cada_100 null → pie null', () => {
-    expect(filasSimulador({ ...evFixture, ventasExtraCada100: null, noAlcanza: true }, 'CRUZADA').pie).toBeNull()
-  })
-})
-
 describe('modoFicha', () => {
   const base = oferta({ id: 1, titulo: 'x' })
   // AD-5, decisiones 4 y 7: los 5 modos de la ficha.
@@ -484,12 +417,11 @@ describe('forzado de «bajo el piso» (AD-4)', () => {
   it('el 409 guarda el mensaje; pedir el PIN deja el forzado pendiente', () => {
     const f1 = forzadoBajoPiso(forzadoInicial(), MSG)
     expect(f1).toEqual({ mensaje: MSG, pendiente: false })
-    expect(forzadoPedir(f1)).toEqual({ mensaje: MSG, pendiente: true })
   })
 
   // AD-4: cualquier edición del formulario borra la caja roja y el forzado pendiente.
   it('cualquier edición borra el mensaje y el forzado pendiente', () => {
-    const pendiente = forzadoPedir(forzadoBajoPiso(forzadoInicial(), MSG))
+    const pendiente = { ...forzadoBajoPiso(forzadoInicial(), MSG), pendiente: true }
     expect(forzadoEditar(pendiente)).toEqual({ mensaje: null, pendiente: false })
     expect(forzadoEditar(forzadoInicial())).toEqual({ mensaje: null, pendiente: false })
   })
@@ -502,21 +434,6 @@ describe('forzado de «bajo el piso» (AD-4)', () => {
     expect(c.forzar_bajo_piso).toBe(true)
     expect(c.pin).toBe('123456')
     expect(cuerpoForzado(form, '123456').descuento_centavos).toBe(50_000)
-  })
-})
-
-// Lienzo 00f4, OfeFichaPanel: atajos de «Cuándo».
-describe('atajos de «Cuándo»', () => {
-  it('«Hoy» es hoy; «Este finde», el domingo que viene (hoy si es domingo); «Hasta fin de mes», el último día', async () => {
-    const { hastaDeAtajo, diaMesDeFecha } = await import('./ofertasVista')
-    expect(hastaDeAtajo('hoy', '2026-12-20')).toBe('2026-12-20')
-    expect(hastaDeAtajo('finde', '2026-12-16')).toBe('2026-12-20') // miércoles
-    expect(hastaDeAtajo('finde', '2026-12-19')).toBe('2026-12-20') // sábado
-    expect(hastaDeAtajo('finde', '2026-12-20')).toBe('2026-12-20') // domingo
-    expect(hastaDeAtajo('finde', '2026-12-28')).toBe('2027-01-03') // cruza el año
-    expect(hastaDeAtajo('mes', '2026-12-11')).toBe('2026-12-31')
-    expect(hastaDeAtajo('mes', '2028-02-03')).toBe('2028-02-29')
-    expect(diaMesDeFecha('2026-12-11')).toBe('11/12')
   })
 })
 

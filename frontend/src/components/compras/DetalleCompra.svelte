@@ -5,7 +5,7 @@
   // Recién guardada (T-PC5-09, tandas 3 y 4; BoletaGuardada*, CompraGuardadaAlertas): suma el aviso de éxito (o el de la
   // foto), las alertas de costo y «kg» en los pesables, mientras se vuelva a la misma compra sin pasar por la lista.
   import { onMount, tick } from 'svelte'
-  import { ErrorApi } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import type { ClienteAgenda, ComparacionPedido as Comparacion, RenglonComparacion } from '../../lib/agendaApi'
   import { accionErrorPedido, diaMesDeInstante, insigniaComparacion, textoCambioPedido, textoFaltantes, textoOpcionPedido } from '../../lib/agendaVista'
   import type { ClienteProductos } from '../../lib/productosApi'
@@ -16,7 +16,7 @@
   import type { ClienteReposicion, TipoReposicion } from '../../lib/reposicionApi'
   import { textoCantidad } from '../../lib/reposicionVista'
   import { textoPagoCompra } from '../../lib/comprasVista'
-  import { hoyAR } from './fecha'
+  import { hoyAR } from '../../lib/fechaAR'
   import ModalCambiarPedido from './ModalCambiarPedido.svelte'
   import ModalCerrarPedido from './reposicion/ModalCerrarPedido.svelte'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
@@ -32,7 +32,6 @@
   import type { ColumnaTabla } from '../base/tabla'
   import { anotarPreciosAplicados, compraEnCurso, compraGuardada, olvidarCompraGuardada, precargarCompra } from '../../stores/compra.svelte'
   import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
-  import { mensajeError } from './errores'
   import AlertasCosto from './AlertasCosto.svelte'
   import AvisoOfertasBajoPiso from './AvisoOfertasBajoPiso.svelte'
 

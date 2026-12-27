@@ -2,7 +2,7 @@
   // Menú desplegable (S3): solo para acciones poco frecuentes. Borde sin sombra. Flechas, Inicio y Fin mueven; Esc
   // cierra y devuelve el foco al botón; tocar afuera cierra.
   import { tick } from 'svelte'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import Boton, { type TamanoBoton, type VarianteBoton } from './Boton.svelte'
   import Icono from './Icono.svelte'
   import type { NombreIcono } from './iconos'

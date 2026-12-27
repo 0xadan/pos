@@ -2,7 +2,10 @@
 // catálogo existente (T-PC1-05 b): GET /api/proveedores (sin bajas) y POST
 // /api/proveedores, que exige el cuerpo completo (los opcionales en null).
 // Sin reintentos en el POST. Plan T-PC1-18, tanda 3.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido, textoONulo, enteroONulo } = validadores({ estado: 0, ausenteEsNulo: true })
 
 export interface Proveedor {
   id: number
@@ -75,10 +78,6 @@ export interface ClienteProveedoresABM extends ClienteProveedores {
   reactivar(id: number): Promise<void>
 }
 
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-}
-
 function mapear(v: unknown): Proveedor {
   if (typeof v !== 'object' || v === null) throw invalido()
   const { id, nombre, activo } = v as Record<string, unknown>
@@ -86,12 +85,6 @@ function mapear(v: unknown): Proveedor {
   if (typeof nombre !== 'string' || nombre.trim() === '') throw invalido()
   if (typeof activo !== 'boolean') throw invalido()
   return { id, nombre, activo }
-}
-
-function textoONulo(v: unknown): string | null {
-  if (v === null || v === undefined) return null
-  if (typeof v !== 'string') throw invalido()
-  return v
 }
 
 function enteroODefecto(v: unknown, defecto: number): number {
@@ -117,12 +110,6 @@ function mapearFicha(v: unknown): FichaProveedor {
     otrosImpuestosPb: enteroODefecto(o.otros_impuestos_pb, PREFERENCIA_IMPUESTOS_DEFECTO.otrosImpuestosPb),
     pedidoMinimoCentavos: enteroONulo(o.pedido_minimo_centavos),
   }
-}
-
-function enteroONulo(v: unknown): number | null {
-  if (v === null || v === undefined) return null
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
 }
 
 function mapearProductoDeProveedor(v: unknown): ProductoDeProveedor {

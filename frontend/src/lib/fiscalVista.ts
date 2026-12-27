@@ -39,12 +39,6 @@ export function alertaCertificado(c: CertificadoFiscal): AlertaCertificado {
   }
 }
 
-const ENTORNOS: Record<string, string> = { falso: 'falso', homologacion: 'homologación', produccion: 'producción' }
-
-export function etiquetaEntorno(entorno: string): string {
-  return `Entorno de ARCA: ${ENTORNOS[entorno] ?? entorno}`
-}
-
 function fechaValida(t: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t)
   if (!m) return false

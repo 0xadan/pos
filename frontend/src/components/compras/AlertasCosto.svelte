@@ -4,6 +4,7 @@
   // sugerido (editable: arranca en el que calcula el backend) y margen de hoy → objetivo. «Aplicar N precios» cambia
   // los tildados de una vez. Los que ya se aplicaron quedan marcados y no se vuelven a mandar; si falla, lo dice y no
   // cambia nada (el backend aplica todos o ninguno).
+  import { mensajeError } from '../../lib/api'
   import type { ClienteCompras, RevisionCosto } from '../../lib/comprasApi'
   import { sugeridoSube, textoPrecioVigente } from '../../lib/costoVista'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
@@ -13,7 +14,6 @@
   import Estado from '../base/Estado.svelte'
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
-  import { mensajeError } from './errores'
 
   interface Props {
     compraId: number

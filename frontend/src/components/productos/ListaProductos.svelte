@@ -6,7 +6,7 @@
   // (desde_id) y el total sale de GET /api/productos/total. El texto del buscador va como `buscar` (busca como la caja,
   // RF-87); el código leído por el lector va como `texto` (código exacto). RF-12, RF-13, RN-15.
   import { onMount, tick, type Snippet } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
   import { crearClienteFichaProducto, type FiltroRevisar, type ParaRevisar } from '../../lib/fichaProductoApi'
   import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type FiltroProductos, type Producto, type Rubro } from '../../lib/productosApi'
   import {
@@ -149,11 +149,6 @@
     }, () => {})
   }
 
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
-
   function numeroDe(v: string): number | null {
     return v === '' ? null : Number(v)
   }
@@ -294,10 +289,6 @@
     texto = ''
     void recargar()
     alNuevo(codigo)
-  }
-
-  export function enfocarBuscador(): void {
-    campoBuscar?.focus()
   }
 
   /** «Cambió hace 7 días · Coca-Cola · grupo Coca-Cola 2,25 L» (el pesable suma «pesable»). El vencimiento va aparte. */

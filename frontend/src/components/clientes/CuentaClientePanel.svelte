@@ -8,7 +8,7 @@
   import { MENSAJE_SIN_TURNO_ANULAR, MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
   import { diaMes, fechaHoraCorta, mesAnio, textoDocumento, textoMovimiento } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
-  import { ErrorApi } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { hrefGestion } from '../../lib/gestion'
   import { normalizarTelefonoAR } from '../../lib/whatsapp'
   import { operador } from '../../stores/operador.svelte'
@@ -27,7 +27,6 @@
   import ModalCorregirDeuda from './ModalCorregirDeuda.svelte'
   import ModalCobroCuenta from './ModalCobroCuenta.svelte'
   import ModalEnviarSaldo from './ModalEnviarSaldo.svelte'
-  import { mensajeError } from './errores'
 
   interface Props {
     id: number

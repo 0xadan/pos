@@ -72,5 +72,4 @@ export function presentacion(a: { hayBanda: boolean; cerradaConX: boolean; conCl
 
 export const verLasN = (n: number): string => `Ver las ${n}`
 export const botonNotas = (n: number): string => (n === 1 ? '1 nota' : `${n} notas`)
-export const pendientesMenu = (n: number): string => (n <= 0 ? '' : n === 1 ? '1 pendiente' : `${n} pendientes`)
 export const claveCierre = (turnoId: number): string => `pos.notas.cerradas.turno=${turnoId}`

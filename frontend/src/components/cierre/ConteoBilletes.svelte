@@ -2,7 +2,7 @@
   // Tabla del conteo por billete (Z-Contar): cantidad por billete, subtotal y Monedas como importe. Enter / ↓ pasan a
   // la fila siguiente y ↑ a la anterior (Enter lo resuelve el que la monta). Solo presentación.
   import { FILAS_CONTEO, subtotalFila, type TextosConteo } from '../../lib/conteoBilletes'
-  import { escribirComaNumerica } from '../../lib/comaNumerica'
+  import { escribirComaNumerica } from '../../teclado/comaNumerica'
   import { formatearPantalla } from '../../lib/dinero'
   import { marcaPuntoDecimal } from '../../lib/montoEntrada'
   import AvisoPuntoDecimal from '../AvisoPuntoDecimal.svelte'

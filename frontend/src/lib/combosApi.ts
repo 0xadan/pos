@@ -2,8 +2,11 @@
 // Contrato: backend/internal/ofertas/adaptadores/http/combos.go. Todo importe llega en centavos enteros seguros
 // (RNF-12): uno que no lo es tira el pedido. Al aceptar, el cliente NUNCA manda montos: solo los ids que vinieron en
 // la sugerencia (el servidor recalcula). Sin reintentos: lo repite la persona.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { mapearOferta, type Oferta } from './ofertasApi'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, enteroONulo, texto, textoONulo, booleano, lista } = validadores({ ausenteEsNulo: true, listaNulaVacia: true })
 
 export type TipoImporteResultado = 'real' | 'estimada'
 export type TipoComisionResultado = 'ninguna' | 'estimada' | 'real'
@@ -94,37 +97,6 @@ export interface ClienteCombosApi {
   /** Solo ids: `{"disparadores":[…],"complemento_id":n}`. Devuelve el borrador creado. */
   aceptar(a: { disparadores: readonly number[]; complementoId: number; tipo?: 'COMBO' | 'CRUZADA'; dias?: number }, opciones?: { signal?: AbortSignal }): Promise<Oferta>
   resultado(id: number): Promise<ResultadoOferta>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-function textoONulo(v: unknown): string | null {
-  return v === null || v === undefined ? null : texto(v)
-}
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
-function lista(v: unknown): unknown[] {
-  if (v === null || v === undefined) return []
-  if (!Array.isArray(v)) throw invalido()
-  return v
 }
 
 function mapearProducto(v: unknown): ProductoCombo {

@@ -1,6 +1,9 @@
 // Cliente de los grupos de precio (RF-93, ADR 0081): /api/grupos-precio*. Solo el Dueño (el Cajero recibe 403).
 // Importes en centavos enteros (RNF-12): una respuesta con un importe no entero se rechaza. Sin reintentos en POST/PUT.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, type Api } from './api'
+import { exigirId, validadores } from './respuesta'
+
+const { objeto: obj, lista, entero, enteroONulo, texto, textoONulo } = validadores({ ausenteEsNulo: true })
 
 /** Cómo se armó el costo (precio sin impuestos + lo que se le suma); el guardado es el final. */
 export interface DesgloseCosto {
@@ -115,32 +118,7 @@ export function mensajeGrupo(e: unknown): string {
 
 // --- validación de la respuesta ---------------------------------------------
 
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
 type Obj = Record<string, unknown>
-function obj(v: unknown): Obj {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Obj
-}
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
-}
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-function textoONulo(v: unknown): string | null {
-  return v === null || v === undefined ? null : texto(v)
-}
 
 function mapearGrupo(v: unknown): GrupoPrecio {
   const o = obj(v)
@@ -177,10 +155,6 @@ function mapearProductoDeGrupo(v: unknown): ProductoDeGrupo {
     costoCentavos: enteroONulo(o.costo_centavos),
     stockMilesimas: enteroONulo(o.stock_milesimas),
   }
-}
-
-function exigirId(id: number): void {
-  if (!Number.isSafeInteger(id) || id <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
 }
 
 /** Respuesta de «sumar»: el grupo (con el producto al lado); alcanza con el grupo. */
@@ -244,7 +218,7 @@ export function crearClienteGruposPrecio(api: Api): ClienteGruposPrecio {
     },
 
     async juntar(p) {
-      p.productoIds.forEach(exigirId)
+      p.productoIds.forEach((n) => exigirId(n))
       const o = obj(await api.pedir<unknown>('POST', '/api/grupos-precio/juntar', { nombre: p.nombre.trim(), producto_ids: p.productoIds, precio_centavos: p.precioCentavos, ...(p.mandarEtiquetas === false ? { mandar_etiquetas: false } : {}) }))
       return { id: entero(o.id) }
     },

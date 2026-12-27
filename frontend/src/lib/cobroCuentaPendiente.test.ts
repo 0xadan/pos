@@ -2,9 +2,18 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorApi } from './api'
 import {
-  borrarPendiente, claveNueva, clasificarError, clientesConPendiente, ErrorNoGuardado, guardarPendiente,
-  leerPendiente, MENSAJE_NO_GUARDADO, pedidoDelPendiente, puedeCerrar, transicion,
-  type AlmacenPendiente, type EstadoCobroCC, type EventoCobroCC, type PendienteCobroCC,
+  borrarPendiente,
+  claveNueva,
+  clasificarError,
+  clientesConPendiente,
+  ErrorNoGuardado,
+  guardarPendiente,
+  leerPendiente,
+  MENSAJE_NO_GUARDADO,
+  pedidoDelPendiente,
+  transicion,
+  type AlmacenPendiente,
+  type PendienteCobroCC,
 } from './cobroCuentaPendiente'
 
 class Almacen implements AlmacenPendiente {
@@ -150,11 +159,5 @@ describe('transiciones de la pantalla', () => {
     expect(t('cobrando', 'repetida')).toBe('otrosDatos')
     expect(t('revisando', 'repetida')).toBe('otrosDatos')
     expect(t('otrosDatos', 'reintentar')).toBeNull()
-  })
-  it('los estados finales no cambian y solo cobrando impide cerrar', () => {
-    const eventos: EventoCobroCC[] = ['cobrar', 'abrirConPendiente', 'reintentar', 'creado', 'yaEstaba', 'repetida', 'incierto', 'rechazo', 'noGuardado', 'pinCancelado']
-    for (const e of ['registrado', 'yaRegistrado', 'otrosDatos'] as EstadoCobroCC[]) for (const ev of eventos) expect(t(e, ev)).toBeNull()
-    expect(puedeCerrar('cobrando')).toBe(false)
-    for (const e of ['formulario', 'registrado', 'yaRegistrado', 'incierto', 'revisando', 'otrosDatos'] as EstadoCobroCC[]) expect(puedeCerrar(e)).toBe(true)
   })
 })

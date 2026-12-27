@@ -1,8 +1,11 @@
 // Cliente HTTP de Reposición y pedidos a proveedor (RF-18, RF-90, HU-14, CP-70). Importes en centavos y cantidades
 // en milésimas, siempre enteros (RNF-12). El backend calcula textos, totales y el enlace de WhatsApp: la pantalla
 // no los arma. Contrato: docs/tareas/T-PC6-02/02-plan.md. Plan T-PC6-02, tanda 1.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { mapearAnotado, type Anotado } from './faltantesApi'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, enteroONulo, texto, textoONulo, booleano: logico, lista } = validadores({ ausenteEsNulo: true })
 
 export type TipoReposicion = 'NORMAL' | 'PESABLE'
 export type EstadoPedido = 'BORRADOR' | 'ENVIADO' | 'RECIBIDO' | 'ANULADO'
@@ -149,43 +152,6 @@ export interface ClienteReposicion {
   enviar(id: number, opciones?: { medio?: MedioEnvio }): Promise<Pedido>
   /** Le pone proveedor a un producto que no tiene; si ya tiene, no cambia nada. */
   asignarProveedor(productoId: number, proveedorId: number): Promise<void>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function textoONulo(v: unknown): string | null {
-  return v === null || v === undefined ? null : texto(v)
-}
-
-function logico(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
 }
 
 function tipo(v: unknown): TipoReposicion {

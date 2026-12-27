@@ -1,7 +1,7 @@
 // Tecla de cerrar un modal: Esc o la de la acción `volver` de config/atajos.json (igual que el modal del PIN).
 import { teclado } from '../stores/teclado.svelte'
-import { bloqueadaPorNavegador } from '../teclado/instalar'
-import { idDeEvento } from '../teclado/mapa'
+import { bloqueadaPorNavegador } from './instalar'
+import { idDeEvento } from './mapa'
 
 export function esTeclaVolver(ev: KeyboardEvent): boolean {
   const volver = teclado.estado.config?.atajos.find((a) => a.accion === 'volver')?.tecla ?? 'Alt+V'

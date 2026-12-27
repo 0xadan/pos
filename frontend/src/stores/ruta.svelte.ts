@@ -1,13 +1,16 @@
 // Enrutado por hash sin librería: '#/' (inicio), las pantallas de gestión con sus subrutas
 // ('#/productos/aumento', '#/configuracion/impresora'; T-DIS-06 tanda 0, lib/gestion.ts) y las pantallas
 // de prueba ('#/prueba-ram', '#/prueba-teclas'). Cambiar el hash no recarga la página. T-PC1-08 (b).
-import { hashControlRedirigido, partesDeHash } from '../lib/gestion'
+import { PANTALLAS_GESTION, hashControlRedirigido, partesDeHash } from '../lib/gestion'
 import { guardarUltimaGestion } from '../lib/ultimaGestion'
 import { alIntentarSalir } from './sinGuardar.svelte'
 
-export type Ruta = 'inicio' | 'hoy' | 'clientes' | 'productos' | 'ofertas' | 'etiquetas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'lotes-tarjeta' | 'informes' | 'asistente' | 'primer-uso' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
+// Las de Gestión y las que no tienen marco.
+const PANTALLAS = [...PANTALLAS_GESTION, 'primer-uso', 'prueba-ram', 'prueba-teclas', 'visor-cliente'] as const
 
-const RUTAS = new Set<string>(['hoy', 'clientes', 'productos', 'ofertas', 'etiquetas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'lotes-tarjeta', 'informes', 'asistente', 'primer-uso', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
+export type Ruta = 'inicio' | (typeof PANTALLAS)[number]
+
+const RUTAS = new Set<string>(PANTALLAS)
 
 export function rutaDe(hash: string): Ruta {
   const { pantalla } = partesDeHash(hash)

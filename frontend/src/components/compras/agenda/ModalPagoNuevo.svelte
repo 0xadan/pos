@@ -4,13 +4,12 @@
   // reintento de la misma ventana (un 409 repetido, un corte de red): una ventana nueva lleva clave nueva. No mueve la
   // caja: el backend solo anota. Importes en centavos, sin float.
   import { onMount, tick } from 'svelte'
-  import { ErrorApi } from '../../../lib/api'
+  import { ErrorApi, mensajeError } from '../../../lib/api'
   import { accionErrorPago } from '../../../lib/agendaVista'
   import type { ClienteAgenda } from '../../../lib/agendaApi'
   import { crearAudioWeb } from '../../../lib/audio'
   import { parsearCentavos } from '../../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../../lib/montoEntrada'
-  import { mensajeError } from '../errores'
   import { esDeRafaga } from '../../../teclado/lectorDom'
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'

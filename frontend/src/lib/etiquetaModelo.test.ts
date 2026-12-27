@@ -3,43 +3,13 @@ import { describe, expect, it } from 'vitest'
 import {
   achicarPrecio,
   anchoDisponible,
-  barrasASvg,
   barrasEan,
-  escaparXml,
   familiaDe,
-  marcasEn,
   partirNombre,
-  reemplazarMarcas,
 } from './etiquetaModelo'
-import type { TextosEtiqueta } from './modelosEtiquetaApi'
 
 // Cada letra mide medio tamaño de ancho.
 const medir = (t: string, tam: number) => t.length * tam * 0.5
-
-const textos: TextosEtiqueta = { nombre: 'Yerba', precio: '$1.250,50', precio_kilo: '$12.000,00', precio_100g: '$1.200,00', antes: '', fecha: '18/12/2026' }
-
-describe('escaparXml', () => {
-  it('escapa los cinco', () => {
-    expect(escaparXml(`a&b<c>"d"'e'`)).toBe('a&amp;b&lt;c&gt;&quot;d&quot;&apos;e&apos;')
-  })
-})
-
-describe('reemplazarMarcas', () => {
-  it('reemplaza y deja vacía la marca sin dato', () => {
-    expect(reemplazarMarcas('{{nombre}} {{precio}} antes {{antes}}|', textos)).toBe('Yerba $1.250,50 antes |')
-  })
-  it('precio_kilo y precio_100g no se pisan con precio', () => {
-    expect(reemplazarMarcas('{{precio_kilo}} {{precio_100g}}', textos)).toBe('$12.000,00 $1.200,00')
-  })
-  it('A7: un producto llamado «{{precio}}» sale tal cual, no se vuelve a reemplazar', () => {
-    const t = { ...textos, nombre: '{{precio}}' }
-    expect(reemplazarMarcas('{{nombre}}', t)).toBe('{{precio}}')
-    expect(reemplazarMarcas('{{nombre}} - {{precio}}', t)).toBe('{{precio}} - $1.250,50')
-  })
-  it('marcasEn', () => {
-    expect(marcasEn('{{precio}} y {{nombre}} {{precio}}')).toEqual(['nombre', 'precio'])
-  })
-})
 
 describe('familiaDe', () => {
   it('Liberation y genéricas; lo demás, Sans', () => {
@@ -118,8 +88,5 @@ describe('barrasEan', () => {
   })
   it('EAN-8', () => {
     expect(barrasEan('73513537', { x: 0, y: 0, width: 134, height: 10 }).length).toBeGreaterThan(10)
-  })
-  it('barrasASvg', () => {
-    expect(barrasASvg([{ x: 1, y: 2, width: 3, height: 4 }])).toBe('<rect x="1" y="2" width="3" height="4" fill="#000"/>')
   })
 })

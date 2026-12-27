@@ -2,7 +2,7 @@
 // pago y los avisos los calcula el backend (día local AR). Cantidades en milésimas y centavos, siempre enteros.
 // Plan de pantalla T-PC6-03, tanda 1.
 import { formatearPantalla } from './dinero'
-import type { PagoPendiente, RenglonComparacion, SituacionPago, SituacionRenglon } from './agendaApi'
+import type { PagoPendiente, RenglonComparacion, SituacionRenglon } from './agendaApi'
 import type { CambioPedidoCompra, PedidoDeCompra } from './comprasApi'
 import { textoCantidad } from './reposicionVista'
 import type { ResumenPedido, TipoReposicion } from './reposicionApi'
@@ -12,19 +12,6 @@ export type TonoVista = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
 export interface InsigniaVista {
   texto: string
   tono: TonoVista
-}
-
-export function insigniaPago(situacion: SituacionPago | null): InsigniaVista {
-  switch (situacion) {
-    case 'VENCIDO':
-      return { texto: '✕ Vencido', tono: 'error' }
-    case 'VENCE_HOY':
-      return { texto: '! Vence hoy', tono: 'aviso' }
-    case 'VENCE_MANANA':
-      return { texto: '! Vence mañana', tono: 'aviso' }
-    default:
-      return { texto: 'Pendiente', tono: 'neutra' }
-  }
 }
 
 /** Insignia de un renglón de la comparación; `tipo` solo cambia la unidad (pesable en kg o g). */

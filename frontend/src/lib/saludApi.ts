@@ -1,7 +1,10 @@
 // Cliente HTTP de salud del sistema y resumen diario (RF-75, RF-58, CP-09, CP-19; T-PC4-04). Solo lectura: no hay
 // PIN ni reintentos que cuidar. Importes en centavos enteros; respuestas en camelCase. La lista de avisos y el texto
 // del resumen los arma el backend: acá solo se leen. Un aviso con un nivel que no conocemos se descarta.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { ErrorApi, type Api } from './api'
+import { validadores } from './respuesta'
+
+const { objeto, enteroDesde: entero, texto, lista } = validadores({ estado: 0, sinTextoVacio: true })
 
 export type NivelAviso = 'advertencia' | 'grave'
 
@@ -41,30 +44,6 @@ export interface ClienteSalud {
 }
 
 type Obj = Record<string, unknown>
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-}
-
-function objeto(v: unknown): Obj {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Obj
-}
-
-function entero(v: unknown, minimo = Number.MIN_SAFE_INTEGER): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < minimo) throw invalido()
-  return v
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string' || v === '') throw invalido()
-  return v
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
-}
 
 function aviso(v: unknown): Aviso | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null

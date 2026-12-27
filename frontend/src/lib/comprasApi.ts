@@ -1,7 +1,10 @@
 // Cliente HTTP de compras (RF-65). Importes enteros en centavos (RNF-12). Sin
 // reintentos en el POST: lo repite la persona con la misma clave_solicitud.
 // Plan T-PC1-21, tanda C.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, texto, booleano: logico, enteroONulo } = validadores()
 
 export interface ItemCompra {
   productoId: number
@@ -116,34 +119,6 @@ export interface ClienteCompras {
   /** POST /api/compras/{id}/pedido: la une a otro pedido enviado, o a ninguno (null). Repetirlo no cambia nada. */
   cambiarPedido(id: number, pedidoId: number | null): Promise<CambioPedidoCompra>
   aplicarPrecios(compraId: number, precios: readonly { productoId: number; precioCentavos: number }[]): Promise<{ cambiados: number }>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function logico(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
-
-function enteroONulo(v: unknown): number | null {
-  return v === null ? null : entero(v)
 }
 
 /** Mapeo estricto de una revisión de costo (compras y boleta): un tipo inválido da ErrorApi genérico. */

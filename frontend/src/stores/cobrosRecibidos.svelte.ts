@@ -1,7 +1,7 @@
 // Estado vivo de cobros recibidos sin venta (RF-80, RN-23, RNF-03, CP-51).
 // Escucha eventos WebSocket y respeta modalCobroAbierto para no sonar ni
 // interrumpir un cobro en curso.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { mensajeError } from '../lib/api'
 import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import {
   cobroRecibidoDeJSON,
@@ -71,13 +71,6 @@ export interface EstadoCobrosRecibidosDatos {
   actualizando: boolean
   error: string | null
   modalCobroAbierto: boolean
-}
-
-function mensajeError(e: unknown): string {
-  if (e instanceof ErrorApi) {
-    return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  }
-  return MENSAJE_GENERICO
 }
 
 export function crearEstadoCobrosRecibidos(

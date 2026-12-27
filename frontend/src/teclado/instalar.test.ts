@@ -190,7 +190,7 @@ describe('instalar: desinstalar', () => {
 })
 
 // T-DIS-06, revisión F4: el bloqueo cancela Alt+V siempre; los modales tienen que distinguir esa cancelación de la de
-// otro oyente que ya usó la tecla (lib/volver.teclaUsada).
+// otro oyente que ya usó la tecla (teclado/volver.teclaUsada).
 describe('bloqueadaPorNavegador', () => {
   it('marca solo los eventos que canceló el bloqueo', async () => {
     const { bloqueadaPorNavegador } = await import('./instalar')

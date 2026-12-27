@@ -1,7 +1,10 @@
 // Cliente de los modelos de cartel del Dueño (RF-16, T-DIS-14, ADR 0078). Igual que los de etiqueta
 // (modelosEtiquetaApi.ts): tipos exactos al JSON (snake_case), errores del backend tal cual y sin reintentos.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { pngABase64, type ResultadoPrueba } from './modelosEtiquetaApi'
+import { exigirId, validadores } from './respuesta'
+
+const { invalido, objeto } = validadores()
 
 export interface ModeloCartel {
   id: number
@@ -31,19 +34,6 @@ export interface ClienteModelosCartel {
   baja(id: number): Promise<ModeloCartel>
   probar(id: number, png: Uint8Array): Promise<ResultadoPrueba>
   probarSinGuardar(svg: string, png: Uint8Array): Promise<ResultadoPrueba>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function objeto(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function exigirId(n: number): void {
-  if (!Number.isSafeInteger(n) || n <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
 }
 
 function textos(v: unknown): string[] {

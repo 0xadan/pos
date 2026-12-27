@@ -4,13 +4,8 @@ import type { PagoPendiente } from './agendaApi'
 import type { FichaProveedor } from './proveedores'
 import {
   centavosDePedidoMinimo,
-  chipDeuda,
-  detalleProductoDeProveedor,
   deudasPorProveedor,
   filtrarProveedores,
-  stockProductoDeProveedor,
-  subDeuda,
-  subProveedor,
   textoPedidoMinimo,
 } from './proveedoresVista'
 
@@ -30,20 +25,9 @@ describe('proveedoresVista', () => {
     expect(x.situacion).toBe('VENCIDO')
     expect(x.urgenteCentavos).toBe(16_000_000)
     expect(x.cantidad).toBe(3)
-    expect(chipDeuda(x)).toBe('! Vencido $160.000')
-    expect(subDeuda(x).texto).toContain('Le debés $160.000 vencido')
-  })
-
-  it('chips de hoy y mañana, y vacío sin urgencia', () => {
-    expect(chipDeuda(deudasPorProveedor([pago({ montoCentavos: 6_230_000, situacion: 'VENCE_HOY' })]).get(1))).toBe('! Vence hoy $62.300')
-    expect(chipDeuda(deudasPorProveedor([pago({ montoCentavos: 8_450_000, situacion: 'VENCE_MANANA' })]).get(1))).toBe('Vence mañana $84.500')
-    expect(chipDeuda(deudasPorProveedor([pago({})]).get(1))).toBe('')
-    expect(chipDeuda(undefined)).toBe('')
   })
 
   it('detalle de la fila y filtros', () => {
-    expect(subProveedor(prov({}))).toBe('Martes · Carlos')
-    expect(subProveedor(prov({ diasVisita: null, contacto: null }))).toBe('011 5555')
     const deudas = deudasPorProveedor([pago({ proveedorId: 2, situacion: 'VENCIDO' })])
     const lista = [prov({ id: 1 }), prov({ id: 2, nombre: 'Lácteos del Oeste', telefono: '011 9988-7766' }), prov({ id: 3, nombre: 'Baja', activo: false })]
     expect(filtrarProveedores(lista, 'todos', '', deudas).map((p) => p.id)).toEqual([1, 2])
@@ -65,18 +49,5 @@ describe('proveedoresVista', () => {
     // RF-66: lo guardado vuelve al campo tal como se lee.
     expect(textoPedidoMinimo(null)).toBe('')
     expect(centavosDePedidoMinimo(textoPedidoMinimo(8_000_000))).toBe(8_000_000)
-  })
-
-  // RF-66: «Lo que le comprás» de la ficha del proveedor.
-  it('detalle y stock de lo que se le compra', () => {
-    const p = { cadaDias: 20, ultimaCompra: '2026-11-26', costoCentavos: 89_000 }
-    expect(detalleProductoDeProveedor(p, '2026-12-20')).toBe('Cada 20 días · última hace 24 días · $890')
-    expect(detalleProductoDeProveedor({ ...p, cadaDias: null, ultimaCompra: '2026-12-20' }, '2026-12-20')).toBe('última hoy · $890')
-    expect(detalleProductoDeProveedor({ ...p, cadaDias: 1, ultimaCompra: '2026-12-19' }, '2026-12-20')).toBe('Todos los días · última ayer · $890')
-    expect(stockProductoDeProveedor(4000)).toBe('Quedan 4')
-    expect(stockProductoDeProveedor(2500)).toBe('Quedan 2,5')
-    expect(stockProductoDeProveedor(1000)).toBe('Queda 1')
-    expect(stockProductoDeProveedor(0)).toBe('Sin stock')
-    expect(stockProductoDeProveedor(null)).toBe('—')
   })
 })

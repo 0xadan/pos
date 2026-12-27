@@ -1,7 +1,7 @@
 // RF-75 (avisos de salud en la caja y el Cierre Z), RF-58; @PC-4 HU-19. Decisiones del Dueño 1–3 de T-PC4-04:
 // «facturas trabadas» no va en la banda ni cuenta en «Ver los N»; una línea con el más grave (el primero de la API).
 import { describe, expect, it } from 'vitest'
-import { avisosParaCaja, avisosParaCierre, claveDescarteSalud, iconoNivel, principal, textoAvisosCierre, textoVerLos } from './salud'
+import { avisosParaCaja, avisosParaCierre, claveDescarteSalud, principal, textoAvisosCierre, textoVerLos } from './salud'
 import type { Aviso } from './saludApi'
 
 const av = (codigo: string, nivel: Aviso['nivel'] = 'advertencia'): Aviso => ({ codigo, nivel, texto: `texto ${codigo}`, datos: {} })
@@ -77,13 +77,6 @@ describe('claveDescarteSalud', () => {
   it('es por turno: vuelve en el próximo', () => {
     expect(claveDescarteSalud(7)).toBe('pos.salud.descarte.7')
     expect(claveDescarteSalud(7)).not.toBe(claveDescarteSalud(8))
-  })
-})
-
-describe('iconoNivel', () => {
-  it('«!» para advertencia y «✕» para grave', () => {
-    expect(iconoNivel('advertencia')).toBe('!')
-    expect(iconoNivel('grave')).toBe('✕')
   })
 })
 

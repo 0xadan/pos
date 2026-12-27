@@ -1,7 +1,9 @@
 // Lista fija de medios del cobro (T-DIS-03, tanda 1): qué medio está elegido, cuál deshabilitado y la nota
 // escrita de cada uno. Puro y sin DOM: la plantilla solo pinta lo que devuelve (RF-06, RN-15, ADR 0028).
 import type { MedioPago } from './cobro'
-import type { PasoCobro } from '../components/cobro/propsCobro'
+
+/** En qué paso está el modal de cobro. */
+export type PasoCobro = 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
 
 export interface EntradaListaMedios {
   paso: PasoCobro

@@ -9,7 +9,7 @@
   // fijo (`clienteFijo`: sin «Cambiar») y le pone las teclas y la ventanita del PIN (components/clientes/ModalCobroCuenta).
   import { parsearCuotas } from '../lib/tramosCobro'
   import { onMount, tick } from 'svelte'
-  import { ErrorApi } from '../lib/api'
+  import { ErrorApi, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type PreviaCobroCC, type ResultadoCobroCC, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearConsultorAptitudCC, estadoReceptorCC, precargarReceptorCC, receptorAEnviarCC } from '../lib/receptorCobroCC'
@@ -24,7 +24,7 @@
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { esEstadoPanelCC, type PedidoGuardado } from '../lib/cobroCuentaPendiente'
-  import { crearFlujoCobroCC, mensajeErrorCC } from '../stores/flujoCobroCC.svelte'
+  import { crearFlujoCobroCC } from '../stores/flujoCobroCC.svelte'
   import { crearCobroIntegradoCC } from '../stores/cobroIntegradoCC.svelte'
   import { crearEsperaCC } from '../stores/esperaCC.svelte'
   import { operador } from '../stores/operador.svelte'
@@ -397,7 +397,7 @@
         clienteIdStr = ''
       }
     } catch (e) {
-      error = mensajeErrorCC(e)
+      error = mensajeError(e)
       fallaCarga = true
     } finally {
       cargando = false
@@ -578,7 +578,7 @@
       facturaError = null
     } catch (e) {
       audio.error()
-      facturaError = mensajeErrorCC(e)
+      facturaError = mensajeError(e)
     } finally {
       imprimiendo = false
     }

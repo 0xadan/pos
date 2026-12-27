@@ -2,7 +2,7 @@
   // Pedido enviado, recibido o anulado, de solo lectura (lámina Q-Pedido-enviado; RF-90, CP-70). Sin campos editables:
   // lo pedido con el costo guardado al enviar (los enviados antes no lo tienen: «—»).
   import { onDestroy } from 'svelte'
-  import { ErrorApi } from '../../../lib/api'
+  import { ErrorApi, mensajeError } from '../../../lib/api'
   import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../../lib/agendaApi'
   import { accionErrorPedido, textoCompraPedido, textoFaltantes } from '../../../lib/agendaVista'
   import { crearAudioWeb } from '../../../lib/audio'
@@ -17,7 +17,6 @@
   import Boton from '../../base/Boton.svelte'
   import Tabla from '../../base/Tabla.svelte'
   import type { ColumnaTabla } from '../../base/tabla'
-  import { mensajeError } from '../errores'
   import ComparacionPedido from './ComparacionPedido.svelte'
   import ModalCerrarPedido from './ModalCerrarPedido.svelte'
   import { cantidadEnPacks, textoPacks } from './packs'

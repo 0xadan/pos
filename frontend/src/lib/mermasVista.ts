@@ -7,16 +7,9 @@ import { formatearKg, formatearPantalla } from './dinero'
 import { fechaHoraCorta } from './clientesVista'
 import { periodoCompleto } from './fecha'
 import { rangoInvertido } from './rangoFechas'
-import type { BajaMerma, MermaProducto, ResumenMermas, TipoMerma } from './mermasApi'
+import type { BajaMerma, ResumenMermas, TipoMerma } from './mermasApi'
 import { pasoBarra } from './barras'
 import { milesimasDeTexto } from './reposicionVista'
-
-export type VistaMermas = 'bajas' | 'producto'
-
-export const VISTAS_MERMAS: ReadonlyArray<{ id: VistaMermas; nombre: string }> = [
-  { id: 'bajas', nombre: 'Cada baja' },
-  { id: 'producto', nombre: 'Por producto' },
-]
 
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_MERMAS = 'No se pudo cargar el listado.'
@@ -101,28 +94,6 @@ export function filasBajas(r: ResumenMermas, destacadoId: number | null = null):
     usuario: textoNoVacio(b.usuario),
     destacado: destacadoId !== null && b.id === destacadoId,
     paso: pasoBarra(b.costoCentavos ?? 0, tope),
-  }))
-}
-
-export interface FilaPorProducto {
-  clave: string
-  producto: string
-  tipo: string
-  cantidad: string
-  costo: string
-  paso: number
-}
-
-/** Filas de «Por producto» en el orden de la API (costo descendente). */
-export function filasPorProducto(r: ResumenMermas): FilaPorProducto[] {
-  const tope = mayorCosto(r.porProducto.map((p: MermaProducto) => p.costoCentavos))
-  return r.porProducto.map((p) => ({
-    clave: `${p.productoId}-${p.tipo}`,
-    producto: p.producto,
-    tipo: textoTipo(p.tipo),
-    cantidad: textoCantidad(p.cantidadMilesimas, p.pesable),
-    costo: p.costoCentavos === null ? SIN_DATO : formatearPantalla(p.costoCentavos),
-    paso: pasoBarra(p.costoCentavos ?? 0, tope),
   }))
 }
 

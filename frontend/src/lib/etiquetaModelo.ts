@@ -3,35 +3,12 @@
 // se calcula plata. El SVG nunca se inserta en el DOM (D12): este módulo solo arma texto y números.
 import { modulosEan } from './cartelesEan'
 import type { FamiliaCartel } from './cartelesLetrasTabla'
-import type { MarcaEtiqueta, TextosEtiqueta } from './modelosEtiquetaApi'
 
 /** Ancho en píxeles de un texto a ese tamaño de letra (lo da el navegador; en las pruebas, uno inventado). */
 export type Medidor = (texto: string, tamano: number) => number
 
 /** Ancho del papel en puntos del viewBox. */
 export const ANCHO_ETIQUETA = 576
-
-const MARCAS: readonly MarcaEtiqueta[] = ['nombre', 'precio', 'precio_kilo', 'precio_100g', 'antes', 'fecha']
-const RE_MARCA = /\{\{\s*(nombre|precio_kilo|precio_100g|precio|antes|fecha)\s*\}\}/g
-
-export function escaparXml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
-}
-
-/** Las marcas que aparecen en un texto, sin repetir. */
-export function marcasEn(texto: string): MarcaEtiqueta[] {
-  const hay = new Set<MarcaEtiqueta>()
-  for (const m of texto.matchAll(RE_MARCA)) hay.add(m[1] as MarcaEtiqueta)
-  return MARCAS.filter((k) => hay.has(k))
-}
-
-/**
- * Reemplaza todas las marcas de UN nodo de texto en una sola pasada (A7): lo que entra por un reemplazo nunca se
- * vuelve a leer, así un producto llamado «{{precio}}» sale tal cual. Una marca sin dato queda vacía (D8).
- */
-export function reemplazarMarcas(texto: string, textos: TextosEtiqueta): string {
-  return texto.replace(RE_MARCA, (_m, k: MarcaEtiqueta) => textos[k] ?? '')
-}
 
 /** Textos de cualquier modelo (etiqueta o cartel, T-DIS-14): una marca sin clave en el mapa queda tal cual. */
 export type TextosModelo = Readonly<Record<string, string | null | undefined>>
@@ -157,9 +134,4 @@ export function barrasEan(codigo: string | null | undefined, r: Recuadro): Barra
     i = j
   }
   return barras
-}
-
-/** Las barras como texto SVG `<rect …/>` negros (para anexar al lado del recuadro). */
-export function barrasASvg(barras: Barra[]): string {
-  return barras.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" fill="#000"/>`).join('')
 }

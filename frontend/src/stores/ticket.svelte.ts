@@ -2,7 +2,7 @@
 // RN-20, RN-21, CP-01, CP-02, RNF-03). El backend es la fuente de verdad de
 // ítems, totales, contador de unidades y último destacado. Importar este
 // módulo no dispara pedidos HTTP. Plan T-PC1-10.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, sinAvisoDeConexion } from '../lib/api'
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, sinAvisoDeConexion, mensajeError } from '../lib/api'
 import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import { MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from '../lib/dinero'
 import type { ClientePanel, ProductoCodigoCaja } from '../lib/panel'
@@ -187,7 +187,7 @@ export function crearEstadoTicket(
         limpiar()
         return
       }
-      estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      estado.error = mensajeError(e)
     } finally {
       if (mia === lectura) estado.cargando = false
     }
@@ -216,7 +216,7 @@ export function crearEstadoTicket(
       }
     } catch (e) {
       audio.error()
-      estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      estado.error = mensajeError(e)
     } finally {
       estado.enviando = false
     }
@@ -366,7 +366,7 @@ export function crearEstadoTicket(
             estado.error = null
             return 'aviso'
           }
-          estado.error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+          estado.error = mensajeError(e)
           estado.codigoInexistente = null
           return 'error'
         }
@@ -391,7 +391,7 @@ export function crearEstadoTicket(
         audio.ok()
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
       } finally {
         estado.enviando = false
       }
@@ -419,7 +419,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return false
       } finally {
@@ -479,7 +479,7 @@ export function crearEstadoTicket(
             estado.error = null
             return { tipo: 'aviso' }
           }
-          estado.error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+          estado.error = mensajeError(e)
           estado.codigoInexistente = null
           return { tipo: 'error' }
         }
@@ -507,7 +507,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false
@@ -532,7 +532,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false
@@ -565,7 +565,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false
@@ -593,7 +593,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false
@@ -626,7 +626,7 @@ export function crearEstadoTicket(
         // Ya no se esperaba: ni sonido ni un error que pise lo que hay en pantalla.
         if (cobrosSoltados.includes(mio)) return null
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return null
       } finally {
@@ -667,7 +667,7 @@ export function crearEstadoTicket(
         return cancelada
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return null
       } finally {
         estado.enviando = false
@@ -690,7 +690,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return false
       } finally {
@@ -713,7 +713,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false

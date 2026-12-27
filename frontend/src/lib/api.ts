@@ -27,6 +27,17 @@ export class ErrorApi extends Error {
   }
 }
 
+/**
+ * El texto que se muestra para un error: sin conexión, el del backend o el genérico. `extra` contesta los casos
+ * propios de una pantalla antes que los comunes (devolviendo `undefined` sigue el camino normal).
+ */
+export function mensajeError(e: unknown, extra?: (e: unknown) => string | undefined): string {
+  const propio = extra?.(e)
+  if (propio !== undefined) return propio
+  if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+  return MENSAJE_GENERICO
+}
+
 export interface OpcionesPedido {
   /** Corte del pedido: al abortarse, rechaza con sin_conexion (estado 0). */
   signal?: AbortSignal

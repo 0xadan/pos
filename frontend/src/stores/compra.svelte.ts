@@ -1,6 +1,6 @@
 // Borrador de la compra en curso (RF-65). Vive en el módulo para no perderse al
 // salir a la caja y volver; se reinicia al guardar. T-PC1-21.
-import { hoyAR } from '../components/compras/fecha'
+import { hoyAR } from '../lib/fechaAR'
 import { borradorVacio, type Borrador } from '../lib/compra'
 import type { CompraPrecargada } from '../lib/compraPrecargada'
 import type { RevisionCosto } from '../lib/comprasApi'

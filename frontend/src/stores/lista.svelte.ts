@@ -15,7 +15,7 @@ import {
 } from '../lib/lista'
 import type { CargaLista, ClienteListas, LecturaLista } from '../lib/listasApi'
 import { claseErrorLeerLista } from '../lib/listaVista'
-import { hoyAR } from '../components/compras/fecha'
+import { hoyAR } from '../lib/fechaAR'
 
 export interface ArchivoLista {
   blob: Blob

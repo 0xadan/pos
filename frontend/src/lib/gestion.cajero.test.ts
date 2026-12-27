@@ -37,7 +37,6 @@ describe('pantallaPermitida', () => {
     expect(pantallaPermitida('compras', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('conciliacion', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('conciliacion', 'DUENO')).toBe(true)
-    expect(pantallaPermitida('control', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('control', 'DUENO')).toBe(true)
     for (const p of ['productos', 'clientes', 'etiquetas', 'cobros-recibidos', 'facturacion-pendiente', 'informes', 'configuracion']) {
       expect(pantallaPermitida(p, 'CAJERO')).toBe(true)

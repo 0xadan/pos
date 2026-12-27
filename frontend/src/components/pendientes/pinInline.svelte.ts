@@ -64,5 +64,3 @@ export function crearPinInline() {
     },
   }
 }
-
-export type PinInline = ReturnType<typeof crearPinInline>

@@ -3,6 +3,7 @@
   // bloque por producto con un renglón por proveedor (el mejor primero, «Mejor») y «Sumar al pedido»; al costado, las
   // listas cargadas. Funciona sin internet y sin IA: solo lee lo ya guardado. Son cotizaciones: no cambian costos ni
   // precios. Lo que viene del archivo es texto (RN-24): nada de HTML.
+  import { mensajeError } from '../../lib/api'
   import { onDestroy, onMount } from 'svelte'
   import { hrefGestion } from '../../lib/gestion'
   import type { ClienteListas, CotizacionComparada, ListaCargada, ProductoComparado } from '../../lib/listasApi'
@@ -27,8 +28,7 @@
   import FilaBotones from '../base/FilaBotones.svelte'
   import Panel from '../base/Panel.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
-  import { mensajeError } from './errores'
-  import { fechaCorta, hoyAR } from './fecha'
+  import { fechaCorta, hoyAR } from '../../lib/fechaAR'
 
   interface Props {
     listasApi: ClienteListas

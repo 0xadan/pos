@@ -9,7 +9,7 @@
   import { onMount } from 'svelte'
   import type { Cliente, ResultadoCobroCC } from '../../lib/clientesApi'
   import { crearClienteCuentas, type CuentaCobro } from '../../lib/cuentasApi'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { ventanaPin } from '../../stores/ventanaPin.svelte'

@@ -121,5 +121,3 @@ export function crearCargaAuditoria(cliente: ClienteAuditoria, opciones: Opcione
 
   return { filtros, vista: v, iniciar, recargar, verMas, cerrar }
 }
-
-export type CargaAuditoria = ReturnType<typeof crearCargaAuditoria>

@@ -1,6 +1,5 @@
 // Fila de stock de la ficha y permisos (RF-19, RN-05, RN-21, T-PC6-04).
 import { describe, expect, it } from 'vitest'
-import { aplicarTeclaStock } from './stock'
 import { controlaStockAEnviar, decidirAlternarStock, textoStockCategoria, vistaFilaStock, type EntradaFilaStock } from './stockFicha'
 
 const base: EntradaFilaStock = {
@@ -51,19 +50,6 @@ describe('controla_stock solo si puede y cambió (RN-21)', () => {
   it('columna de categorías', () => {
     expect(textoStockCategoria(true)).toBe('Sí')
     expect(textoStockCategoria(false)).toBe('No')
-  })
-})
-
-describe('teclado del stock nuevo', () => {
-  it('dígitos, 00 y borrar; sin ceros a la izquierda', () => {
-    expect(aplicarTeclaStock('', '2')).toBe('2')
-    expect(aplicarTeclaStock('2', '4')).toBe('24')
-    expect(aplicarTeclaStock('4', '00')).toBe('400')
-    expect(aplicarTeclaStock('', '0')).toBe('0')
-    expect(aplicarTeclaStock('0', '5')).toBe('5')
-    expect(aplicarTeclaStock('24', '⌫')).toBe('2')
-    expect(aplicarTeclaStock('', '⌫')).toBe('')
-    expect(aplicarTeclaStock('5', ',')).toBe('5')
   })
 })
 

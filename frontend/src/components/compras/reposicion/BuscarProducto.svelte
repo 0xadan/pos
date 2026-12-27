@@ -1,11 +1,11 @@
 <script lang="ts">
   // Buscador de un pedido (lámina Q-Pedido-borrador): con un solo resultado lo suma; con varios, se elige. La lectura
   // del lector llena el campo y busca (RN-15). Sin resultados: error con sonido.
+  import { mensajeError } from '../../../lib/api'
   import { crearAudioWeb } from '../../../lib/audio'
   import type { ClienteProductos, Producto } from '../../../lib/productosApi'
   import Buscador from '../../base/Buscador.svelte'
   import Icono from '../../base/Icono.svelte'
-  import { mensajeError } from '../errores'
 
   interface Props {
     productosApi: ClienteProductos

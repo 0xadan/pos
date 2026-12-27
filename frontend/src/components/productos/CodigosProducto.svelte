@@ -5,7 +5,7 @@
   // texto. En el alta el principal está ligado a `codigo` de la ficha y los renglones extra se guardan justo después de
   // crear el producto (`guardarAlta`). La lectura del lector llena el principal si está vacío o, si no, un renglón (RN-15).
   import { onMount, tick, type Snippet } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
   import Boton from '../base/Boton.svelte'
   import { cambiarCodigo } from '../../lib/cambiarCodigo'
   import { planificarCodigos, type EntradaCodigo, type OperacionCodigo } from '../../lib/codigosFicha'
@@ -41,11 +41,6 @@
   let mostrarVacio = $state(false)
   let siguiente = 1
   let cargadoDe: number | null = null
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   function entradas(): EntradaCodigo[] {
     return [{ clave: 0, original: origenPrincipal, codigo: principal, unidades: '1', pack: packPrincipal }, ...filas.map((f) => ({ ...f }))]

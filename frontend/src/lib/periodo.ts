@@ -67,15 +67,6 @@ export function periodoElegido(
   return 'otro'
 }
 
-/** Complemento para rótulos como «Vendido hoy» / «Vendido esta semana». */
-export function rotuloPeriodo(p: Periodo): string {
-  if (p === 'hoy') return 'hoy'
-  if (p === 'ayer') return 'ayer'
-  if (p === 'semana') return 'esta semana'
-  if (p === 'mes') return 'este mes'
-  return 'en el período'
-}
-
 // Mermas y consumo (T-PC5-07, RF-51): períodos por mes. «Este mes» va del 1 a hoy; «Mes pasado», el mes anterior
 // completo (enero mira diciembre del año anterior; febrero bisiesto sale de restar un día al 1.º).
 export type PeriodoMes = 'mes' | 'mes_pasado'

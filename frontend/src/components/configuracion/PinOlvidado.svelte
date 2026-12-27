@@ -3,7 +3,7 @@
   // terminal, a propósito: acá no se pide ni se manda ningún dato. La abren Emparejar y Configuración › PIN del Dueño.
   import { COMANDO_PIN_OLVIDADO } from '../../lib/pinOlvidado'
   import { copiarTexto } from '../../lib/publicar/portapapeles'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'

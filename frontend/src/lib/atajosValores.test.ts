@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest'
 import { gramosPorImporte, importeLinea, parsearCentavos, parsearGramosEnteros } from './dinero'
 import {
-  aplicarTeclaGramos,
   ATAJOS_IMPORTE,
   ATAJOS_PESO,
   avisoGramos,
@@ -68,18 +67,6 @@ describe('entrada de gramos', () => {
     expect(formatearGramos(1_250_000)).toBe('1250,000 kg')
     expect(formatearGramos(0)).toBe('0 g')
     expect(() => formatearGramos(1.5)).toThrow(RangeError)
-  })
-
-  it('teclado en pantalla: dígitos, 00 y retroceso', () => {
-    expect(aplicarTeclaGramos('', '2')).toBe('2')
-    expect(aplicarTeclaGramos('2', '5')).toBe('25')
-    expect(aplicarTeclaGramos('25', '0')).toBe('250')
-    expect(aplicarTeclaGramos('1', '00')).toBe('100')
-    expect(aplicarTeclaGramos('', '0')).toBe('0')
-    expect(aplicarTeclaGramos('0', '5')).toBe('5')
-    expect(aplicarTeclaGramos('250', '⌫')).toBe('25')
-    expect(aplicarTeclaGramos('', '⌫')).toBe('')
-    expect(aplicarTeclaGramos('1234567', '8')).toBe('1234567')
   })
 })
 

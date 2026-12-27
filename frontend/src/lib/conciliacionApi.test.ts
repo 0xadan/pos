@@ -1,9 +1,8 @@
 // HU-12 @PC-5, RF-89, CP-68, CP-69: cliente de la conciliación del mes.
 import { describe, expect, it, vi } from 'vitest'
-import { ErrorApi, crearApi } from './api'
+import { crearApi } from './api'
 import {
   crearClienteConciliacion,
-  descargarPaquete,
   parsearConciliacion,
   urlConciliacion,
   urlCsvComprobantes,
@@ -73,15 +72,3 @@ describe('cliente', () => {
   })
 })
 
-describe('descargarPaquete (CP-69)', () => {
-  it('lee el nombre de Content-Disposition', async () => {
-    const f = vi.fn(async () => new Response('zip', { status: 200, headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="paquete-contador-2026-11.zip"' } }))
-    const r = await descargarPaquete(f as unknown as typeof fetch, urlPaquete('2026-11'))
-    expect(r.nombre).toBe('paquete-contador-2026-11.zip')
-    expect(await r.blob.text()).toBe('zip')
-  })
-  it('con 500 tira ErrorApi', async () => {
-    const f = vi.fn(async () => new Response('boom', { status: 500 }))
-    await expect(descargarPaquete(f as unknown as typeof fetch, urlPaquete('2026-11'))).rejects.toBeInstanceOf(ErrorApi)
-  })
-})

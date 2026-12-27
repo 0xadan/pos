@@ -12,7 +12,7 @@
 //   leerPEM(texto, 'certificado'|'clave'): { ok: true; pem } | { ok: false; error }
 import { describe, expect, it } from 'vitest'
 import type { CertificadoFiscal } from './fiscalApi'
-import { alertaCertificado, cartelConexionArca, etiquetaEntorno, leerPEM, validarFormFiscal, type FormFiscal } from './fiscalVista'
+import { alertaCertificado, cartelConexionArca, leerPEM, validarFormFiscal, type FormFiscal } from './fiscalVista'
 
 const cert = (estado: CertificadoFiscal['estado'], dias: number): CertificadoFiscal => ({
   estado, vence: estado === 'SIN_CERTIFICADO' ? null : '2027-01-09T12:00:00Z', diasRestantes: dias, huella: 'ab12',
@@ -29,16 +29,6 @@ describe('alertaCertificado (RF-09, h4: hasta 30 días alerta)', () => {
     ['sin certificado: gris', cert('SIN_CERTIFICADO', 0), 'gris', 'Sin certificado'],
   ])('%s', (_, c, nivel, texto) => {
     expect(alertaCertificado(c)).toEqual({ nivel, texto })
-  })
-})
-
-describe('etiquetaEntorno (RF-09, ADR 0028: texto, no selector)', () => {
-  it.each([
-    ['falso', 'Entorno de ARCA: falso'],
-    ['homologacion', 'Entorno de ARCA: homologación'],
-    ['produccion', 'Entorno de ARCA: producción'],
-  ])('%s', (entorno, texto) => {
-    expect(etiquetaEntorno(entorno)).toBe(texto)
   })
 })
 

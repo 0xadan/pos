@@ -14,7 +14,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { crearApi, ErrorApi } from './api'
 import {
   accionesCobro,
-  accionesCuenta,
   avisoFacturarSolos,
   comprobanteCobroDeJSON,
   crearClienteCobrosFacturacion,
@@ -212,17 +211,14 @@ describe('estado de la facturación automática por cuenta (RF-81, RN-23.2)', ()
   const base: CuentaFacturacion = { facturarAutomatico: false, facturarDesde: null, rubroId: null, pausada: false }
   it('apagada de fábrica: solo activar', () => {
     expect(estadoFacturacionCuenta(base)).toBe('APAGADA')
-    expect(accionesCuenta(base)).toEqual({ activar: true, pausar: false, reanudar: false })
   })
   it('activa: solo pausar', () => {
     const c = { ...base, facturarAutomatico: true, facturarDesde: '2026-12-12T10:00:00Z', rubroId: 3 }
     expect(estadoFacturacionCuenta(c)).toBe('ACTIVA')
-    expect(accionesCuenta(c)).toEqual({ activar: false, pausar: true, reanudar: false })
   })
   it('pausada: solo reanudar', () => {
     const c = { ...base, facturarAutomatico: true, facturarDesde: '2026-12-12T10:00:00Z', rubroId: 3, pausada: true }
     expect(estadoFacturacionCuenta(c)).toBe('PAUSADA')
-    expect(accionesCuenta(c)).toEqual({ activar: false, pausar: false, reanudar: true })
   })
 })
 

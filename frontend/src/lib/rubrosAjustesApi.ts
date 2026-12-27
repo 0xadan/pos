@@ -1,6 +1,9 @@
 // Rubros: resumen, botón en la caja y borrar (ADR 0086). El color del rubro queda afuera a propósito: se manda el que
 // ya tiene (o null) porque el `PUT` pide los dos campos.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido } = validadores()
 
 export interface ResumenRubro {
   id: number
@@ -15,10 +18,6 @@ export interface ClienteRubrosAjustes {
   resumen(): Promise<ResumenRubro[]>
   ajustar(id: number, a: { color: string | null; botonEnCaja: boolean }): Promise<void>
   borrar(id: number): Promise<void>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
 }
 
 export function crearClienteRubrosAjustes(api: Api): ClienteRubrosAjustes {

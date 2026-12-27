@@ -15,7 +15,7 @@
   // precio de venta, por otra ruta sin costos (RN-24). El backend da los importes; acá el % solo se muestra.
   import FilaBotones from '../base/FilaBotones.svelte'
   import { hrefGestion } from '../../lib/gestion'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
   import { diaMes, textoVariacion, variacionDecimas } from '../../lib/fichaProductoVista'
   import type { CambioPrecio, ClienteProductos } from '../../lib/productosApi'
@@ -144,7 +144,7 @@
       })
       .catch((e: unknown) => {
         if (!vigente) return
-        error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        error = mensajeError(e)
       })
     // Los nombres son informativos: sin ellos, «—».
     if (!soloPrecio)

@@ -8,7 +8,7 @@
   // Teclado (RN-15): en la caja (`data-zona="caja"`) Esc, Enter y flechas los resuelve teclado/caja.ts, como siempre; la
   // ventana no los toca. Fuera de la caja, Esc llama a `onCerrar` (salvo `escCierra={false}`).
   import { onMount, tick, type Snippet } from 'svelte'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import { crearTeclasVisibles } from '../../stores/teclasVisibles.svelte'
   import Icono from './Icono.svelte'
   // El espacio antes de un bloque se pierde al compilar: va como expresión.

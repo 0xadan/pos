@@ -1,9 +1,12 @@
 // «Publicar en WhatsApp» con varias ofertas, fotos del catálogo y texto con IA (RF-57, RF-73, RF-85; lámina P-WhatsApp;
 // contratos en docs/tareas/BACKEND-PENDIENTE.md, «Difundir ofertas › WhatsApp»). Solo Dueño. «+ Guardar este» (diseños) quedó
 // afuera del rediseño a propósito: la función sigue como estaba y no se usa.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { ErrorApi, type Api } from './api'
 import { MENSAJE_NO_DISPONIBLE } from './gestionPanelesApi'
 import { mapearPublicacion, type Publicacion } from './publicacionApi'
+import { validadores } from './respuesta'
+
+const { objeto, texto, entero, lista } = validadores({ listaNulaVacia: true })
 
 export interface FotoCatalogo {
   productoId: number
@@ -33,26 +36,6 @@ export interface ClienteDifundir {
   guardarDiseno(p: { nombre: string; plantilla: string; colores: string }): Promise<{ id: number }>
 }
 
-function invalida(): never {
-  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-function objeto(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) invalida()
-  return v as Record<string, unknown>
-}
-function texto(v: unknown): string {
-  if (typeof v !== 'string') invalida()
-  return v
-}
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) invalida()
-  return v
-}
-function lista(v: unknown): unknown[] {
-  if (v === null || v === undefined) return []
-  if (!Array.isArray(v)) invalida()
-  return v
-}
 function foto(v: unknown): FotoCatalogo {
   const o = objeto(v)
   const u = o.foto_url === null || o.foto_url === undefined ? null : texto(o.foto_url)

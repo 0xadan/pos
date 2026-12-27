@@ -1,5 +1,5 @@
 // Flujo del ajuste de stock (RF-19, RN-05, T-PC6-04): un solo POST por doble clic, `stock_cambio` con clave nueva
-// y stock releído, `solicitud_repetida` sin reintento.
+// y stock releído, `clave_repetida` sin reintento.
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from '../lib/api'
 import type { AjusteStock, PedidoAjusteStock } from '../lib/stockApi'
@@ -57,9 +57,9 @@ describe('flujo de ajuste de stock', () => {
     expect(cliente.ajustar).toHaveBeenLastCalledWith(7, { claveSolicitud: 'clave-2', stockAnteriorMilesimas: 5000, stockNuevoMilesimas: 24000, motivo: 'Conteo' })
   })
 
-  it('solicitud_repetida: aviso rojo, sin reintento automático y el nuevo intento lleva clave nueva', async () => {
+  it('clave_repetida: aviso rojo, sin reintento automático y el nuevo intento lleva clave nueva', async () => {
     const { f, cliente } = armar(async () => {
-      throw new ErrorApi('solicitud_repetida', 'x', 409)
+      throw new ErrorApi('clave_repetida', 'x', 409)
     })
     expect(await f.confirmar()).toBeNull()
     expect(f.aviso).toBe('Esa carga ya se hizo con otros datos. Actualizá la pantalla.')

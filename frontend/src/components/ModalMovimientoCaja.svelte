@@ -4,7 +4,7 @@
   // Esc / Alt+V / ✕ cierran. Motivo sin preelegido; el ingreso lo exige. El detalle del retiro viaja en el concepto.
   // Cuánto hay en el cajón lo ve solo el Dueño verificado (EfectivoCajon). El backend valida, abre el cajón e imprime.
   import { onMount, tick } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
   import { ErrorNoGuardado } from '../lib/cobroCuentaPendiente'
@@ -69,9 +69,8 @@
     esDeRafaga,
   })
 
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return e instanceof ErrorNoGuardado ? e.message : MENSAJE_GENERICO
+  function textoDelError(e: unknown): string {
+    return mensajeError(e, (x) => (x instanceof ErrorNoGuardado ? x.message : undefined))
   }
 
   onMount(() => {
@@ -158,7 +157,7 @@
         return
       }
       if (movimientoPendiente<Cargado>(tipo) !== null) incierto = textoIncierto(tipo, centavos)
-      fallar(mensajeError(e), 'general')
+      fallar(textoDelError(e), 'general')
     } finally {
       enviando = false
       onEnviandoChange?.(false)

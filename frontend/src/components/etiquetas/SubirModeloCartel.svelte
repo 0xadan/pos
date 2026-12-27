@@ -9,7 +9,7 @@
   import { esErrorDeSvg, nombreDeArchivo, partirMensaje } from '../../lib/etiquetaModeloMuestra'
   import { modeloAPng } from '../../lib/etiquetaModeloRaster'
   import type { AnalisisModeloCartel, ClienteModelosCartel } from '../../lib/modelosCartelApi'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'

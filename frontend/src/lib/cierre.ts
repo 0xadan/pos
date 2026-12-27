@@ -6,9 +6,6 @@ import { formatearPantalla } from './dinero'
 
 export type TipoDiferencia = 'sobrante' | 'faltante' | 'sin_diferencia'
 
-export const TXT_CERRAR_CAJA = '¿Cerrar la caja? Después hay que abrirla con F.'
-export const TXT_Z_CON_TICKET = 'Cobrá, cancelá o poné en espera el ticket antes de cerrar.'
-
 function exigirCentavos(c: number): void {
   if (!Number.isSafeInteger(c)) throw new RangeError(`centavos no enteros: ${c}`)
 }

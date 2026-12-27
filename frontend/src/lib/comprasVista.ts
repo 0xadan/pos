@@ -74,12 +74,6 @@ export function fechaDiaMes(fecha: string, hoy: string): string {
   return a === hoy.slice(0, 4) ? `${d}/${m}` : `${d}/${m}/${a}`
 }
 
-/** Subtítulo del detalle: «12/12/2026 · A-0003-00012345». */
-export function subtituloDetalle(c: Compra): string {
-  const fecha = c.fecha.split('-').reverse().join('/')
-  return c.numeroComprobante ? `${fecha} · ${c.numeroComprobante}` : fecha
-}
-
 /** Id de la compra de la subruta `#/compras/<id>`; null en la lista, «nueva» o «proveedores». */
 export function compraIdDeRuta(partes: readonly string[]): number | null {
   const p = partes[0]

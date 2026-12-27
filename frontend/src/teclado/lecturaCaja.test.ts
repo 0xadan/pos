@@ -1,4 +1,4 @@
-// T-DIS-01 Tanda 4a. F2. Módulo nuevo `lib/lecturaCaja.ts`: la decisión de `alLeer`
+// T-DIS-01 Tanda 4a. F2. Módulo nuevo `teclado/lecturaCaja.ts`: la decisión de `alLeer`
 // de CajaPC.svelte (L546-619) como DATO; el audio, el aviso y la cola los aplica la vista.
 // Se compara con lecturaCaja.casos.json (23 casos, 8 pasos) y con la referencia. RN-15 ADR-0013 CP-37 CP-38.
 //
@@ -16,10 +16,10 @@
 //   3 consultor, 4 etiquetas, 5 campo_codigo/rapido, 6 destino ignorar, 7 espera en vuelo, 8 ticket (y cola llena).
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { destinoLectura, type DestinoLectura } from '../teclado/modos'
+import { destinoLectura, type DestinoLectura } from './modos'
 import { decidirLectura, type EstadoLectura } from './lecturaCaja'
-import { BANDERAS, sinBanderas, soloBandera, tipoModal, type Bandera } from './testdata/modalesCaja.referencia'
-import { alLeer, TXT_ESPERA } from './testdata/lecturaCaja.referencia'
+import { BANDERAS, sinBanderas, soloBandera, tipoModal, type Bandera } from '../lib/testdata/modalesCaja.referencia'
+import { alLeer, TXT_ESPERA } from '../lib/testdata/lecturaCaja.referencia'
 
 interface Caso {
   id: string
@@ -40,7 +40,7 @@ interface Caso {
   }
   resultado: { tipo: string; aviso?: string; codigo?: string; entrada?: string }
 }
-const { casos } = JSON.parse(readFileSync(new URL('./testdata/lecturaCaja.casos.json', import.meta.url), 'utf8')) as {
+const { casos } = JSON.parse(readFileSync(new URL('../lib/testdata/lecturaCaja.casos.json', import.meta.url), 'utf8')) as {
   casos: Caso[]
 }
 

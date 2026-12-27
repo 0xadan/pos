@@ -16,8 +16,6 @@ import {
   filasRubros,
   GRUPOS_MAPA,
   gruposMapa,
-  hayEstimadas,
-  hayEstimadasMapa,
   importeConSigno,
   maxNetaPositiva,
   otrasComisiones,
@@ -26,7 +24,6 @@ import {
   textoCantidad,
   parteSobreVendidoPb,
   textoUnDecimalPb,
-  textoPorcentajePb,
 } from './rentabilidad'
 
 async function informe(): Promise<InformeRentabilidad> {
@@ -105,12 +102,6 @@ describe('otrasComisiones (decisión 4)', () => {
 })
 
 describe('hayEstimadas, barras y tarjetas', () => {
-  it('hayEstimadas mira ganancia y comisión de las filas', async () => {
-    const inf = await informe()
-    expect(hayEstimadas(filasProductos(inf))).toBe(true)
-    expect(hayEstimadas(filasProductos(inf).filter((f) => f.nombre === 'Jamón cocido'))).toBe(false)
-    expect(hayEstimadas([])).toBe(false)
-  })
   it('pasoBarraNeta: la mayor llena, negativa 0 pasos y máximo ≤ 0 sin dividir', () => {
     expect(pasoBarraNeta(1000, 1000)).toBe(20)
     expect(pasoBarraNeta(500, 1000)).toBe(10)
@@ -145,17 +136,6 @@ describe('hayEstimadas, barras y tarjetas', () => {
     const f = filasProductos(await informe())
     expect(Math.max(...f.map((x) => x.paso))).toBe(20)
     expect(f[3].paso).toBe(0)
-  })
-})
-
-describe('textoPorcentajePb', () => {
-  it('exacto, sin redondear ni ceros de más', () => {
-    expect(textoPorcentajePb(99)).toBe('0,99 %')
-    expect(textoPorcentajePb(80)).toBe('0,8 %')
-    expect(textoPorcentajePb(1500)).toBe('15 %')
-    expect(textoPorcentajePb(0)).toBe('0 %')
-    expect(textoPorcentajePb(2937)).toBe('29,37 %')
-    expect(textoPorcentajePb(-150)).toBe('− 1,5 %')
   })
 })
 
@@ -201,14 +181,6 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
     const f = filasGrupo((await mapa()).productos, 'ESTRELLA')
     expect(f[0].neta.estimada).toBe(false)
     expect(f[1].neta).toEqual({ texto: '$40.320', estimada: true })
-    expect(hayEstimadasMapa((await mapa()).productos)).toBe(true)
-  })
-  it('hayEstimadasMapa: un único estimado SIN_CLASIFICAR no cuenta y todo real da false', async () => {
-    const base = (await mapa()).productos[0]
-    const real = { ...base, categoria: 'ESTRELLA' as const, gananciaTipo: 'real' as const }
-    expect(hayEstimadasMapa([{ ...real, categoria: 'SIN_CLASIFICAR', gananciaTipo: 'estimada' }])).toBe(false)
-    expect(hayEstimadasMapa([real, { ...real, productoId: 99 }])).toBe(false)
-    expect(hayEstimadasMapa([])).toBe(false)
   })
   it('el Inmovilizado sin ventas da Tickets 0 y Margen «—»', async () => {
     const f = filasGrupo((await mapa()).productos, 'INMOVILIZADO')

@@ -286,8 +286,3 @@ const TRANSICIONES: Record<EstadoCobroCC, Partial<Record<EventoCobroCC, EstadoCo
 export function transicion(estado: EstadoCobroCC, evento: EventoCobroCC): EstadoCobroCC | null {
   return TRANSICIONES[estado][evento] ?? null
 }
-
-/** ✕ y Esc: apagados mientras se envía. */
-export function puedeCerrar(estado: EstadoCobroCC): boolean {
-  return estado !== 'cobrando'
-}

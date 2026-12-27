@@ -2,7 +2,7 @@
 // con el texto corto. Manda el catálogo (GET /api/caja/teclado), no la lámina: las acciones que comparten texto van en
 // una fila («↑ ↓», «Alt+1…5»), las de etapas posteriores en gris con su etapa, y las teclas fijas se reparten con
 // textos cortos. Puro, sin DOM.
-import type { FilaAyuda, FilaFija } from '../teclado/mapa'
+import type { FilaAyuda, FilaFija } from './mapa'
 
 export type ClaveColumna = 'vender' | 'ticket' | 'caja' | 'cobro' | 'ir'
 

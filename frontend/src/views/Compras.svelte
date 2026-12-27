@@ -2,6 +2,7 @@
   // Compras a proveedor y proveedores (RF-65, RF-66, CP-32). Sin modos de la
   // caja: la lectura del lector solo llena un campo de código (RN-15), nunca
   // va al ticket. Plan T-PC1-21, tanda C.
+  import { mensajeError } from '../lib/api'
   import { onMount } from 'svelte'
   import FormCompra from '../components/compras/FormCompra.svelte'
   import ListaCompras from '../components/compras/ListaCompras.svelte'
@@ -11,7 +12,6 @@
   import Reposicion from '../components/compras/reposicion/Reposicion.svelte'
   import ListasCorredores from '../components/compras/ListasCorredores.svelte'
   import SubirLista from '../components/compras/SubirLista.svelte'
-  import { mensajeError } from '../components/compras/errores'
   import Aviso from '../components/base/Aviso.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { destinoLectura, type PestanaCompras } from '../lib/compra'

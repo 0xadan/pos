@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { teclaUsada, usarTecla } from './volver'
 
-vi.mock('../teclado/instalar', () => ({ bloqueadaPorNavegador: (ev: { bloqueada?: boolean }) => ev.bloqueada === true }))
+vi.mock('./instalar', () => ({ bloqueadaPorNavegador: (ev: { bloqueada?: boolean }) => ev.bloqueada === true }))
 
 function ev(p: { defaultPrevented?: boolean; bloqueada?: boolean } = {}) {
   const e = { defaultPrevented: p.defaultPrevented ?? false, bloqueada: p.bloqueada ?? false, preventDefault: vi.fn() }

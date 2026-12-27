@@ -2,7 +2,6 @@
 // Pesable y Genérico). Puro, sin DOM y sin float: importes en centavos enteros y pesos en gramos enteros.
 // Los valores son constantes del frontend (relevamiento §1.6 y §2.5): no necesitan API.
 import { centavosAEntrada, formatearKg, MAX_GRAMOS_PESABLE } from './dinero'
-import type { TeclaNumerica } from './tecladoNumerico'
 
 export interface AtajoPeso {
   rotulo: string
@@ -77,10 +76,4 @@ export function formatearGramosEntrada(entrada: string): string {
 export function formatearGramos(gramos: number): string {
   if (!Number.isSafeInteger(gramos) || gramos < 0) throw new RangeError(`gramos no válidos: ${gramos}`)
   return gramos < 1000 ? `${gramos} g` : formatearKg(gramos)
-}
-
-/** Tecla del teclado en pantalla sobre la entrada de gramos (⌫ borra el último dígito). */
-export function aplicarTeclaGramos(entrada: string, tecla: TeclaNumerica): string {
-  if (tecla === '⌫') return entradaGramosDesdeTexto(entrada.slice(0, -1))
-  return entradaGramosDesdeTexto(entrada + tecla)
 }

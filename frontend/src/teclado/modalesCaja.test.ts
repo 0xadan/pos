@@ -1,4 +1,4 @@
-// T-DIS-01 Tanda 4a. F1. Módulo nuevo `lib/modalesCaja.ts`, comparado con el
+// T-DIS-01 Tanda 4a. F1. Módulo nuevo `teclado/modalesCaja.ts`, comparado con el
 // oráculo de la Tanda 0 (modalesCaja.referencia.ts + modalesCaja.json) y, para
 // las 2^21 combinaciones de banderas, con la referencia. RN-15 ADR-0013.
 //
@@ -34,8 +34,8 @@ import {
   tipoModal,
   type Bandera,
   type TipoModalRef,
-} from './testdata/modalesCaja.referencia'
-import { alLeer } from './testdata/lecturaCaja.referencia'
+} from '../lib/testdata/modalesCaja.referencia'
+import { alLeer } from '../lib/testdata/lecturaCaja.referencia'
 
 interface Fila {
   bandera: Bandera
@@ -46,7 +46,7 @@ interface Fila {
   cancelar: number | null
   confirmar: number | null
 }
-const { filas } = JSON.parse(readFileSync(new URL('./testdata/modalesCaja.json', import.meta.url), 'utf8')) as {
+const { filas } = JSON.parse(readFileSync(new URL('../lib/testdata/modalesCaja.json', import.meta.url), 'utf8')) as {
   filas: Fila[]
 }
 

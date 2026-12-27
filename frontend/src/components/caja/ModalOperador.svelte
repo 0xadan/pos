@@ -4,7 +4,7 @@
   // se tocan. ↑/↓ cambian de usuario. Para la caja es un solo modal (bandera `operador`): la lectura del lector se
   // ignora con error y Esc cierra (RN-15).
   import { onMount, tick } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, MENSAJE_GENERICO, mensajeError } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { horaBloqueo } from '../../lib/operador'
   import { crearClienteOperador, type UsuarioLista } from '../../lib/operadorApi'
@@ -134,7 +134,7 @@
           if (hasta !== null) bloqueos = { ...bloqueos, [u.id]: hasta }
         }
         fallar(r.bloqueado === true ? 'Demasiados intentos.' : r.errorPin)
-      } else fallar(e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO)
+      } else fallar(mensajeError(e))
     }
   }
 

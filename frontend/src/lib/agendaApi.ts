@@ -2,8 +2,11 @@
 // pedido contra lo recibido y cierre del pedido. Importes en centavos y cantidades en milésimas, siempre enteros
 // (RNF-12). El backend calcula situación, avisos y diferencias: la pantalla no recalcula fechas. Contrato:
 // docs/tareas/T-PC6-03/02-plan.md. Plan de pantalla T-PC6-03, tanda 1.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { mapearPedido, type EstadoPedido, type Pedido } from './reposicionApi'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, enteroONulo, texto, textoONulo, lista } = validadores({ ausenteEsNulo: true })
 
 export type EstadoPago = 'PENDIENTE' | 'PAGADO' | 'ANULADO'
 export type SituacionPago = 'VENCIDO' | 'VENCE_HOY' | 'VENCE_MANANA' | 'AL_DIA'
@@ -121,38 +124,6 @@ export interface ClienteAgenda {
   comparacion(pedidoId: number): Promise<ComparacionPedido>
   recibido(pedidoId: number): Promise<Pedido>
   anularPedido(pedidoId: number): Promise<Pedido>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function textoONulo(v: unknown): string | null {
-  return v === null || v === undefined ? null : texto(v)
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
 }
 
 function uno<T extends string>(v: unknown, validos: readonly T[]): T {

@@ -102,7 +102,7 @@ describe('errorAjuste: un caso por código (contrato de T-PC6-04)', () => {
     ['no_existe', 'Eso no existe.'],
     ['padre_inactivo', 'El producto está dado de baja.'],
     ['stock_no_controlado', 'Este producto no controla stock. Activá el control primero.'],
-    ['solicitud_repetida', 'Esa carga ya se hizo con otros datos. Actualizá la pantalla.'],
+    ['clave_repetida', 'Esa carga ya se hizo con otros datos. Actualizá la pantalla.'],
   ])('%s → aviso con el texto del contrato, sin releer', (codigo, texto) => {
     expect(errorAjuste(e(codigo, 'otro texto'))).toEqual({ donde: 'aviso', texto, releer: false })
   })

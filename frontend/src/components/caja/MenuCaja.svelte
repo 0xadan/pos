@@ -1,23 +1,9 @@
 <script lang="ts" module>
   import type { NombreIcono } from '../base/iconos'
+  import type { ItemMenu, GrupoMenu } from '../../lib/menuTurno'
 
-  export interface ItemMenuCaja {
-    id: string
-    texto: string
-    icono?: NombreIcono
-    /** Pide el PIN del Dueño: « · PIN» en el nombre accesible (la ventana que sigue lo pide). */
-    candado?: boolean
-    /** Atajo; se ve solo con Alt o con el botón «Teclas». */
-    tecla?: string
-    deshabilitado?: boolean
-    /** Opción destructiva (Cancelar ticket): fondo rojo suave, separada del resto. */
-    peligro?: boolean
-    onElegir?: () => void
-  }
-  export interface GrupoMenuCaja {
-    titulo: string
-    items: ItemMenuCaja[]
-  }
+  export type ItemMenuCaja = ItemMenu<NombreIcono>
+  export type GrupoMenuCaja = GrupoMenu<NombreIcono>
 </script>
 
 <script lang="ts">

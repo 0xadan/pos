@@ -1,6 +1,7 @@
 <script lang="ts">
   // La lista de pedidos a proveedor (lámina Q-Pedido-borrador; RF-90): filtro por estado y hasta 500 pedidos sin
   // paginar. A la derecha, el total estimado («—» si el pedido no tiene costos).
+  import { mensajeError } from '../../../lib/api'
   import { onMount } from 'svelte'
   import type { ClienteReposicion, ResumenPedido } from '../../../lib/reposicionApi'
   import { formatearPantalla } from '../../../lib/dinero'
@@ -9,7 +10,6 @@
   import Estado, { type TonoEstado } from '../../base/Estado.svelte'
   import EstadoVacio from '../../base/EstadoVacio.svelte'
   import FilaBotones from '../../base/FilaBotones.svelte'
-  import { mensajeError } from '../errores'
 
   interface Props {
     reposicionApi: ClienteReposicion

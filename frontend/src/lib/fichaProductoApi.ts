@@ -1,6 +1,9 @@
 // Datos de la ficha y de la lista de Productos que se suman al ABM (ADR 0086): «Para revisar», stock inicial del alta,
 // «Avisar con» (stock mínimo) y lo vendido en el mes. Cantidades en milésimas enteras; sin reintentos.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido, entero } = validadores()
 
 export type FiltroRevisar = 'por_vencer' | 'sin_costo' | 'precio_viejo' | 'sin_foto'
 
@@ -41,15 +44,6 @@ export interface ClienteFichaProducto {
 }
 
 const FILTROS: readonly string[] = ['por_vencer', 'sin_costo', 'precio_viejo', 'sin_foto']
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
 
 export function crearClienteFichaProducto(api: Api): ClienteFichaProducto {
   return {

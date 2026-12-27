@@ -3,7 +3,7 @@
   // productos que no tienen y acá se revisan de a 12. Todas vienen marcadas: se desmarca la que está mal y «Guardar» pone
   // las marcadas y descarta las otras. Con más de una foto encontrada se elige cuál.
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
   import { nombreFuente } from '../../lib/ean'
   import { crearClienteFotos } from '../../lib/fotosApi'
   import { crearClienteFotosInternet, type BusquedaFotos, type FotoPorRevisar } from '../../lib/fotosInternetApi'
@@ -38,11 +38,6 @@
   const marcadas = $derived(tarjetas.filter((t) => t.sirve && !t.rota).length)
   const num = (n: number): string => n.toLocaleString('es-AR')
 
-  function mensaje(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
-
   async function traerTanda(): Promise<void> {
     if (pidiendo || guardando || tarjetas.length > 0) return
     pidiendo = true
@@ -63,7 +58,7 @@
       if (estado.porRevisar > 0) await traerTanda()
       error = null
     } catch (e) {
-      error = mensaje(e)
+      error = mensajeError(e)
     }
   }
 
@@ -83,7 +78,7 @@
         tarjetas = tarjetas.filter((x) => x.productoId !== t.productoId)
       }
     } catch (e) {
-      error = `${mensaje(e)} Las que quedan abajo no se guardaron.`
+      error = `${mensajeError(e)} Las que quedan abajo no se guardaron.`
     } finally {
       guardando = false
     }

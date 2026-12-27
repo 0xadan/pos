@@ -1,6 +1,7 @@
 <script lang="ts">
   // Deudores (L-Deudores; RF-71, RF-86, CP-62): quién debe y hace cuánto, con tramos, totales y el envío del saldo por
   // WhatsApp a los marcados. Los importes los trae el backend en centavos; acá solo se suman para la fila de totales.
+  import { mensajeError } from '../../lib/api'
   import { onMount } from 'svelte'
   import type { Cliente, ClienteClientesApi, Deudor, FiltroDeudores } from '../../lib/clientesApi'
   import { celdaTramo, estadoDeudor, filtrarDeudores, textoVacioDeudores, totalesDeudores } from '../../lib/clientesVista'
@@ -18,7 +19,6 @@
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
   import ModalEnviarSaldo from './ModalEnviarSaldo.svelte'
-  import { mensajeError } from './errores'
 
   let { clientesApi, comercio, filtro = $bindable('todos') }: { clientesApi: ClienteClientesApi; comercio: string; filtro?: FiltroDeudores } = $props()
 

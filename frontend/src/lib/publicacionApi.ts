@@ -1,6 +1,9 @@
 // Cliente de la publicación de una oferta (RF-57, RF-73; T-PC5-02). Solo mapea snake_case → camelCase y valida la forma:
 // los importes llegan en centavos enteros y no se tocan. Nunca reintenta. Contrato: backend/cmd/server/ofertas_publicacion_test.go.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { fallarRespuesta as invalida, validadores } from './respuesta'
+
+const { objeto, texto, textoONulo, booleano, entero, enteroONulo } = validadores({ ausenteEsNulo: true })
 
 export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
@@ -37,33 +40,6 @@ export interface Publicacion {
   textoPropuesto: string
 }
 
-type Objeto = Record<string, unknown>
-
-function invalida(): never {
-  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-function objeto(v: unknown): Objeto {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) invalida()
-  return v as Objeto
-}
-function texto(v: unknown): string {
-  if (typeof v !== 'string') invalida()
-  return v
-}
-function textoONulo(v: unknown): string | null {
-  return v === null || v === undefined ? null : texto(v)
-}
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') invalida()
-  return v
-}
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) invalida()
-  return v
-}
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
 function uno<T extends string>(v: unknown, validos: readonly T[]): T {
   const t = texto(v)
   if (!(validos as readonly string[]).includes(t)) invalida()

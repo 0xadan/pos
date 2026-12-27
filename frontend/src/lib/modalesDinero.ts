@@ -26,12 +26,6 @@ export const ATAJOS_FONDO: readonly { id: string; nombre: string; centavos: numb
   centavos: p * 100,
 }))
 
-/** Botón del pie con el importe («Retirar $5.000»); sin importe, solo el verbo («Abrir turno con» → «Abrir turno»). */
-export function rotuloConImporte(verbo: string, centavos: number | null): string {
-  if (centavos === null) return verbo.replace(/ con$/, '')
-  return `${verbo} ${formatearPantalla(centavos)}`
-}
-
 export interface PreviaAjuste {
   totalActualCentavos: number
   /** Con signo: negativo en un descuento. */
@@ -39,14 +33,8 @@ export interface PreviaAjuste {
   totalNuevoCentavos: number
 }
 
-/** Recuadro del Ajuste: «$23.200 − $2.320» / «Nuevo total $20.880» (cifras del backend). */
-export function textoPreviaAjuste(p: PreviaAjuste): { cuenta: string; nuevo: string } {
-  const signo = p.ajusteCentavos < 0 ? '−' : '+'
-  return {
-    cuenta: `${formatearPantalla(p.totalActualCentavos)} ${signo} ${formatearPantalla(Math.abs(p.ajusteCentavos))}`,
-    nuevo: `Nuevo total ${formatearPantalla(p.totalNuevoCentavos)}`,
-  }
-}
+/** Con qué se abre la ventana de seña y envases. */
+export type ModoModalSenaEnvase = 'agregar_sena' | 'agregar_envase' | 'devolver'
 
 export type TipoMovimiento = 'RETIRO' | 'INGRESO'
 export type MotivoMovimiento = 'servicio' | 'cambio' | 'aporte' | 'otro'

@@ -3,7 +3,7 @@
 // el llenado de campos los aplica la vista. Orden de los pasos: 1 cobro/esperaQR,
 // 2 modales que ignoran, 3 consultor, 4 etiquetas, 5 campo_codigo/rápido,
 // 6 destino ignorar, 7 espera en vuelo, 8 ticket (y cola llena).
-import { AVISO_COBRO, AVISO_MODAL, entradaParaLectura, type DestinoLectura } from '../teclado/modos'
+import { AVISO_COBRO, AVISO_MODAL, entradaParaLectura, type DestinoLectura } from './modos'
 import { bloqueoDeLectura, hayModalSinConsultor, type EstadoModalesCaja } from './modalesCaja'
 
 export const TXT_ESPERA = 'Esperá un momento y volvé a escanear.'

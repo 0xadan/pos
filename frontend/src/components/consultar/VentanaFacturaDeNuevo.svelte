@@ -4,7 +4,7 @@
   // Muestra a nombre de quién sale y deja corregirlo: anular por un DNI o un CUIT mal cargado es lo más común. El CUIT
   // que factura se elige solo en la «C»: un pago digital sale con el de la cuenta que lo cobró (RN-16).
   import { onMount, tick } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { TIPOS_DOCUMENTO } from '../../lib/cobro'
   import { formatearPantalla } from '../../lib/dinero'
@@ -67,7 +67,6 @@
     esDeRafaga,
   })
 
-  const mensajeDe = (e: unknown): string => (e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO)
 
   async function cargar(): Promise<void> {
     try {
@@ -82,7 +81,7 @@
     } catch (e) {
       noSePuede = e instanceof ErrorApi && e.estado === 409
       notaRechazada = noSePuede && (e as ErrorApi).codigo === 'comprobante_rechazado'
-      errorCarga = mensajeDe(e)
+      errorCarga = mensajeError(e)
       if (noSePuede) dialogo?.focus()
     }
   }
@@ -134,7 +133,7 @@
         return
       }
       pin = ''
-      error = mensajeDe(e)
+      error = mensajeError(e)
       campo?.focus()
     } finally {
       enviando = false

@@ -15,10 +15,6 @@ export function conservar(elegidas: readonly number[], existentes: readonly numb
   return elegidas.filter((id) => existentes.includes(id))
 }
 
-export function textoElegidas(n: number): string {
-  return n === 1 ? '1 elegida' : `${n} elegidas`
-}
-
 /** Los mismos ids en el orden en que se ven en la lista. */
 export function enOrdenDeLista(elegidas: readonly number[], visibles: readonly number[]): number[] {
   return visibles.filter((id) => elegidas.includes(id))

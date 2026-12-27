@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { mapearRevision, type RevisionCosto } from './comprasApi'
 import { textoVariacion } from './boletaVista'
 import fixture from './fixtures/boletaLectura.json'
-import { alertaVisible, avisoCostoCompra, hayPrecioParaRevisar, alertasDesdeRevisiones, detalleAlerta, sugeridoSube, textoPrecioSugerido, textoPreciosVistaPrevia } from './costoVista'
+import { alertaVisible, avisoCostoCompra, hayPrecioParaRevisar, alertasDesdeRevisiones, sugeridoSube, textoPrecioSugerido } from './costoVista'
 
 const rev = (o: Partial<RevisionCosto> = {}): RevisionCosto => ({
   productoId: 13, costoAnteriorCentavos: 100000, costoNuevoCentavos: 115000, subaPb: 1500, variacionPb: 1500, variacionGrande: true,
@@ -34,24 +34,6 @@ describe('alertaVisible', () => {
 })
 
 describe('textos de la alerta', () => {
-  it('detalleAlerta con precio y sugerido', () => {
-    expect(detalleAlerta(rev(), false)).toBe('Costo $1.150 · antes $1.000 · Precio $1.300 · Sugerido $1.500')
-  })
-  it('un pesable lleva «/kg» en cada importe', () => {
-    const q = rev({ costoAnteriorCentavos: 900000, costoNuevoCentavos: 1080000, precioVigenteCentavos: 1300000, precioSugeridoCentavos: 1410000 })
-    expect(detalleAlerta(q, true)).toBe('Costo $10.800/kg · antes $9.000/kg · Precio $13.000/kg · Sugerido $14.100/kg')
-  })
-  it('sin precio o sin sugerido omite esa parte', () => {
-    expect(detalleAlerta(rev({ precioVigenteCentavos: null }), false)).toBe('Costo $1.150 · antes $1.000 · Sugerido $1.500')
-    expect(detalleAlerta(rev({ precioSugeridoCentavos: null }), false)).toBe('Costo $1.150 · antes $1.000 · Precio $1.300')
-    expect(detalleAlerta(rev({ precioVigenteCentavos: null, precioSugeridoCentavos: null }), false)).toBe('Costo $1.150 · antes $1.000')
-  })
-  it('textoPreciosVistaPrevia', () => {
-    expect(textoPreciosVistaPrevia(rev(), false)).toBe('Precio $1.300 · Sugerido $1.500')
-    expect(textoPreciosVistaPrevia(rev({ precioVigenteCentavos: 1300000, precioSugeridoCentavos: 1410000 }), true)).toBe('Precio $13.000/kg · Sugerido $14.100/kg')
-    expect(textoPreciosVistaPrevia(rev({ precioSugeridoCentavos: null }), false)).toBe('Precio $1.300')
-    expect(textoPreciosVistaPrevia(rev({ precioVigenteCentavos: null, precioSugeridoCentavos: null }), false)).toBeNull()
-  })
   it('HU-20: con el fixture 100000→115000 la insignia dice «Subió 15%»', () => {
     const r = mapearRevision(fixture.lectura.lineas[2].revision)
     expect(r.costoAnteriorCentavos).toBe(100000)

@@ -16,7 +16,6 @@ import type {
 export const MOTIVO_MAX = 200
 export const TIPO_NOTA_CREDITO_C = 13
 export const AVISO_MOTIVO = 'No pongas el DNI ni el CUIT en el motivo.'
-export const AVISO_PUNTO_VENTA = 'Antes de cambiar el punto de venta, resolvé la facturación pendiente.'
 
 const RESULTADOS: Record<ResultadoDestrabeTipo, string> = {
   FACTURADO: 'ARCA ya lo tenía: quedó facturado.',

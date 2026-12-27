@@ -18,7 +18,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import { crearVigia } from '../../lib/vigiaCambios'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { ConsultaEAN, textoContenido } from '../../lib/consultaEAN.svelte'
   import { indicadoresFuente, type ClienteEAN } from '../../lib/ean'
   import { CAMPOS_VACIOS, MENSAJE_CONTENIDO_INVALIDO, camposDesdeProducto, datosDesdeCampos, puedeSumarImpuestos, type CampoObligatorio, type CamposProducto } from '../../lib/formProducto'
@@ -216,11 +216,6 @@
         },
       },
     })
-  }
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
   }
 
   async function cargar(pid: number): Promise<void> {

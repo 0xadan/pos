@@ -19,7 +19,7 @@
   import Panel from '../components/base/Panel.svelte'
   import Tarjeta from '../components/control/Tarjeta.svelte'
   import { MARCO_TABLA, TABLA, TD, TH, TR } from '../components/control/tabla'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { ErrorApi, mensajeError } from '../lib/api'
   import type { AvisoPago } from '../lib/agendaApi'
   import { ALTOS_BARRA, ANCHOS_BARRA, pasoBarra } from '../lib/barras'
   import { crearClienteCaja } from '../lib/cajaApi'
@@ -82,11 +82,6 @@
   const clienteCarteles = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
   const unDia = { desde: hoy, hasta: hoy }
   const previo = periodoAnterior(unDia)
-
-  function mensaje(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   /** Cada bloque que puede fallar y volver a pedirse solo. */
   type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'avisos' | 'carteles' | 'semana' | 'reponer' | 'pagos' | 'vencen' | 'terminan' | 'deudas'
@@ -277,7 +272,7 @@
         enVuelo--
         if (!vigente()) return
         if (alError) alError(e)
-        else errores[bloque] = mensaje(e)
+        else errores[bloque] = mensajeError(e)
       },
     )
   }
@@ -322,7 +317,7 @@
         void focoTrasSacar(lugar)
       },
       (e) => {
-        errorCartel = mensaje(e)
+        errorCartel = mensajeError(e)
         void focoTrasSacar(lugar)
       },
     )
@@ -349,7 +344,7 @@
   function terminarNadaAfuera(r: { hecho: boolean; error?: unknown }): void {
     nadaAfuera = null
     if (r.hecho) PEDIDOS.avisos()
-    else if (r.error) errorNadaAfuera = mensaje(r.error)
+    else if (r.error) errorNadaAfuera = mensajeError(r.error)
   }
 
   function verCajon(): void {
@@ -377,9 +372,9 @@
         sinTurnoAlPedir = true
         pidePin = false
       } else if (pidePin) {
-        errorPin = mensaje(e)
+        errorPin = mensajeError(e)
         campoPin?.focus()
-      } else errorCajon = mensaje(e)
+      } else errorCajon = mensajeError(e)
     } finally {
       pidiendoCajon = false
     }

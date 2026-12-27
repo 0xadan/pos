@@ -9,7 +9,7 @@
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import { onMount, tick, untrack } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { crearClienteCombosApi } from '../../lib/combosApi'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { formatearPantalla } from '../../lib/dinero'
@@ -157,11 +157,6 @@
 
   const nota = $derived(modo === 'terminada' ? 'Esta oferta ya terminó: se puede ver, no cambiar.' : sinVerificar ? (resultado.tipo === 'error' ? 'No pudimos ver si ya tuvo ventas. Probá de nuevo.' : 'Comprobando si ya tuvo ventas…') : modo === 'con-ventas' ? 'Esta oferta ya tuvo ventas. Solo se puede cambiar el título y la fecha de fin.' : null)
 
-  function mensajeDe(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
-
   // --- Apertura ---
   function precioTexto(p: Producto): string {
     if (p.tipo === 'PESABLE' && p.precioKgCentavos !== null) return `${formatearPantalla(p.precioKgCentavos)} el kilo`
@@ -210,7 +205,7 @@
       if (form.titulo.trim() === '') form.titulo = g?.nombre ?? p.nombre
       if (form.hasta === '' && pedida.hasta !== undefined) form.hasta = pedida.hasta
     } catch (e) {
-      if (mia === cargaSeq) errorGuardar = mensajeDe(e)
+      if (mia === cargaSeq) errorGuardar = mensajeError(e)
     }
   }
 
@@ -296,7 +291,7 @@
       if (o.estado !== 'BORRADOR') void cargarResultado()
     } catch (e) {
       if (mia !== cargaSeq) return
-      errorCarga = mensajeDe(e)
+      errorCarga = mensajeError(e)
       cargando = false
     }
   }
@@ -367,7 +362,7 @@
         (e) => {
           if (mia !== simSeq) return
           evaluacion = null
-          errorSimular = mensajeDe(e)
+          errorSimular = mensajeError(e)
         },
       )
     }, 300)
@@ -445,7 +440,7 @@
           }
         },
         (err) => {
-          if (mia === margenSeq) avisoMargen = mensajeDe(err)
+          if (mia === margenSeq) avisoMargen = mensajeError(err)
         },
       )
     }, ESPERA_CALCULO_MS)
@@ -583,7 +578,7 @@
       return
     }
     codigoError = e instanceof ErrorApi ? e.codigo : null
-    errorGuardar = mensajeDe(e)
+    errorGuardar = mensajeError(e)
   }
 
   // Un campo escrito que el backend no entendería no se omite en silencio: no se envía nada y se marca el campo.

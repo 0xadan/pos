@@ -69,7 +69,7 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
       if (r.donde === 'stock') s.errorStock = r.texto
       else s.aviso = r.texto
       editadoTrasError = true
-      if (err instanceof ErrorApi && err.codigo === 'solicitud_repetida') {
+      if (err instanceof ErrorApi && err.codigo === 'clave_repetida') {
         // Sin reintento automático: el próximo intento del Dueño lleva clave nueva.
         clave = claveNueva()
         editadoTrasError = false

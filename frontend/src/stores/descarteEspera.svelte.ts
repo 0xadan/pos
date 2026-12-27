@@ -1,6 +1,6 @@
 // Confirmación de «Descartar» dentro de «Tickets en espera» (N1). La escribe ModalEspera y la lee operacionesCaja:
 // con la pregunta abierta, Enter descarta y Esc vuelve a la lista (RN-15), sin pasar por CajaPC.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { mensajeError } from '../lib/api'
 import { formatearHoraEspera } from '../lib/espera'
 import { crearAudioWeb } from '../lib/audio'
 import type { MotivoCancelar } from '../lib/cancelarTicket'
@@ -42,7 +42,7 @@ function crearDescarteEspera() {
         await espera.cargar()
       } catch (e) {
         audio.error()
-        descartado = { ...d, error: e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO }
+        descartado = { ...d, error: mensajeError(e) }
       } finally {
         deshaciendo = false
       }
@@ -87,7 +87,7 @@ function crearDescarteEspera() {
         await espera.cargar()
       } catch (e) {
         audio.error()
-        error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        error = mensajeError(e)
       } finally {
         enviando = false
       }

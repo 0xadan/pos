@@ -1,6 +1,6 @@
 // T-DIS-23 (RF-93, CP-77, CP-79): lógica pura de los grupos de precio, sin DOM (contrato de lib/grupoPrecio.ts).
 import { describe, expect, it } from 'vitest'
-import { alTomaPrecioDelGrupo, diferenciaConGrupo, necesitaConfirmarGrupo, textoBotonCambiar, textoCantidad, textoConfirmacion, textoGanancia, textoMuestra } from './grupoPrecio'
+import { alTomaPrecioDelGrupo, diferenciaConGrupo, necesitaConfirmarGrupo, textoCantidad, textoGanancia, textoMuestra } from './grupoPrecio'
 
 const grupo3 = { id: 7, nombre: 'Coca-Cola 1,5 L', cantidadProductos: 3 }
 
@@ -38,20 +38,9 @@ describe('diferenciaConGrupo', () => {
 })
 
 describe('textoConfirmacion y compañía', () => {
-  it('CP-77: «los 3 productos» y «los 4 productos»', () => {
-    expect(textoConfirmacion(3)).toBe('los 3 productos')
-    expect(textoConfirmacion(4)).toBe('los 4 productos')
-  })
-  it('un solo producto: «el producto»', () => {
-    expect(textoConfirmacion(1)).toBe('el producto')
-  })
   it('RF-93: «3 productos» y «1 producto»', () => {
     expect(textoCantidad(3)).toBe('3 productos')
     expect(textoCantidad(1)).toBe('1 producto')
-  })
-  it('CP-77 09: «Cambiar los 3 precios»', () => {
-    expect(textoBotonCambiar(3)).toBe('Cambiar los 3 precios')
-    expect(textoBotonCambiar(1)).toBe('Cambiar el precio')
   })
 })
 

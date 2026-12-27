@@ -49,7 +49,6 @@
     /** Los otros pagos ya cargados en el cobro. */
     anotado?: string
     /** Total del ticket (la franja muestra lo que se cobra en este pago). */
-    totalCentavos?: number
     /** Pagos ya aprobados de este ticket. */
     pagados?: readonly PagoParcialCobro[]
     cuenta?: CuentaCobro | null

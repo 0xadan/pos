@@ -2,7 +2,7 @@
   // Importar desde StarPOS (F-Importar-*, P-Balanza-e-importar; N8, RF-49, RF-62): Archivo → Columnas → Revisar →
   // Resumen. Nada se guarda hasta «Importar». El archivo queda en memoria y se vuelve a subir en cada paso. Solo el Dueño.
   // Los pasos 1, 2 y 4 ocupan la pantalla (con su encabezado); el inicio y «Revisar» van junto a la balanza.
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../../lib/api'
+  import { ErrorApi, mensajeError } from '../../../lib/api'
   import { formatearPantalla } from '../../../lib/dinero'
   import { guardarArchivo } from '../../../lib/descarga'
   import { hrefGestion } from '../../../lib/gestion'
@@ -103,11 +103,6 @@
     return analisis.primeras_filas[0]?.[i] || '—'
   }
 
-  function mensaje(e: unknown): string {
-    if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
-    return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  }
-
   function opciones(): OpcionesImportar {
     const m = Object.fromEntries(Object.entries(mapeo).filter(([, v]) => v !== ''))
     return { separador, codificacion, mapeo: m, actualizar_existentes: !saltear, sumar_iva_al_costo: sumarIva, incluir_inactivos: incluirInactivos }
@@ -120,7 +115,7 @@
     try {
       await accion()
     } catch (e) {
-      error = mensaje(e)
+      error = mensajeError(e)
     } finally {
       ocupado = false
     }
@@ -168,7 +163,7 @@
         faltaPin = true
         return
       }
-      errorIA = mensaje(e)
+      errorIA = mensajeError(e)
       conIA = false
     }
   }
@@ -323,7 +318,7 @@
         </div>
         {#if vista.detalle.length > TOPE_FILAS}<p class="m-0 text-detalle text-tinta-suave">Se ven los primeros {TOPE_FILAS} de {num(vista.detalle.length)} renglones.</p>{/if}
         {#if errorIA}<Aviso tipo="atencion" texto={errorIA} rol="alert" />{/if}
-        {#if faltaPin && conIA}<PinSugerencias alEntrar={() => vista && void sugerir(vista)} alFallar={(e) => (error = mensaje(e))} />{/if}
+        {#if faltaPin && conIA}<PinSugerencias alEntrar={() => vista && void sugerir(vista)} alFallar={(e) => (error = mensajeError(e))} />{/if}
         <div class="flex shrink-0 flex-wrap items-center gap-2">
           <span class="flex-1"></span>
           <Boton tamano="codigo" disabled={ocupado} onclick={() => (paso = 2)}>Volver</Boton>

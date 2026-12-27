@@ -11,14 +11,11 @@
 //     // cambiado:false → principal «La balanza ya estaba al día.»
 //     // sinPrecio > 0  → aviso «K pesables sin precio por kilo no se exportaron.» («1 pesable … no se exportó.»); si no, null
 import { describe, expect, it } from 'vitest'
-import { MENSAJE_PLU_AL_DIA, TEXTO_BOTON_EXPORTAR_PLU, mensajeExportacionPLU, type ResultadoExportacionPLU } from './balanza'
+import { MENSAJE_PLU_AL_DIA, mensajeExportacionPLU, type ResultadoExportacionPLU } from './balanza'
 
 const BASE: ResultadoExportacionPLU = { archivo: '/mnt/balanza/plu.csv', cantidad: 4, sinPrecio: 0, formato: 'generico-1', cambiado: true }
 
 describe('mensajeExportacionPLU (10.4)', () => {
-  it('el botón se llama «Exportar a la balanza»', () => {
-    expect(TEXTO_BOTON_EXPORTAR_PLU).toBe('Exportar a la balanza')
-  })
 
   it('exportó: cuenta y ruta', () => {
     expect(mensajeExportacionPLU(BASE)).toEqual({

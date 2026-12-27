@@ -2,7 +2,8 @@
 // (config/atajos.json, validado por el backend) y lector_umbral_ms. La forma
 // se valida: una respuesta rara no deja a la caja con un mapa a medias.
 // T-PC1-11.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { fallarRespuesta as invalida } from './respuesta'
 
 export type ModoAtajo = 'escaneo' | 'busqueda' | 'cobro' | 'global'
 
@@ -62,10 +63,6 @@ function atajoValido(v: unknown): Atajo | null {
   if (typeof tema === 'string' && TEMAS.has(tema)) a.tema = tema as TemaAyuda
   if (textoNoVacio(corto)) a.corto = corto
   return a
-}
-
-function invalida(): never {
-  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
 }
 
 /** Valida y mapea la respuesta; tira ErrorApi 'error_interno' si la forma no es la esperada. */

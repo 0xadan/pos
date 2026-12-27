@@ -37,7 +37,7 @@
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
   import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
-  import { hoyAR } from './fecha'
+  import { hoyAR } from '../../lib/fechaAR'
   import PagoDeCompra from './PagoDeCompra.svelte'
   import SelectorPedido from './SelectorPedido.svelte'
   import VenceDeCompra from './VenceDeCompra.svelte'

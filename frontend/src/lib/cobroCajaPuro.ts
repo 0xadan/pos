@@ -1,6 +1,5 @@
 // Parte pura de los $effect de dedupe del cobro de la caja (RF-08, RF-06, RF-77, RN-03, CP-05; T-DIS-01).
 // Sin runas ni DOM: la decisión es dato y el store (stores/cobroCaja.svelte.ts) aplica audio y llamadas.
-import { ErrorApi } from './api'
 import type { PedidoCobrar, TramoCobroPedido } from './ticket'
 import { botonesDe, reaperturaParcial, ventaCerrada, type CobroQR, type PedidoPoint, type PedidoQR } from './cobroQR'
 import type { PagoParcialCobro, ReceptorCobro } from './cobro'
@@ -103,11 +102,6 @@ export function montoCobroManual(pagos: readonly TramoCobroPedido[]): number {
   let t = 0
   for (const p of pagos) if (p.medio === 'TRANSFERENCIA' || p.medio === 'QR' || p.medio === 'TARJETA') t += p.montoCentavos
   return t
-}
-
-/** 409 `pin_requerido` del cobro: la caja abre la ventanita y reenvía el mismo pedido con `pin` (RF-77, RN-21). */
-export function esCobroManualSinPin(e: unknown): boolean {
-  return e instanceof ErrorApi && e.estado === 409 && e.codigo === 'pin_requerido'
 }
 
 /** Copia del pedido con el PIN (no muta el original). */

@@ -2,7 +2,7 @@
 // columnas Medio y Factura (siempre ícono + texto) y número con 4 dígitos.
 import { describe, expect, it } from 'vitest'
 import type { VentaResumen } from './devolucionesApi'
-import { insigniaEstadoVenta, insigniaFactura, insigniasFactura, interpretarBusqueda, numeroComprobante, numeroVenta, textoArticulos, textoMedios, unirVentas } from './ventasLista'
+import { interpretarBusqueda, numeroComprobante, numeroVenta, textoArticulos, unirVentas } from './ventasLista'
 
 describe('interpretarBusqueda', () => {
   it('vacío lista el período', () => {
@@ -42,36 +42,6 @@ describe('lista', () => {
   it('número de 4 dígitos', () => {
     expect(numeroVenta(86)).toBe('0086')
     expect(numeroVenta(12345)).toBe('12345')
-  })
-  it('medios en palabras', () => {
-    expect(textoMedios(['EFECTIVO'])).toBe('Efectivo')
-    expect(textoMedios(['EFECTIVO', 'QR'])).toBe('Efectivo y QR')
-    expect(textoMedios(['EFECTIVO', 'QR', 'TARJETA'])).toBe('Efectivo, QR y Tarjeta')
-    expect(textoMedios([])).toBe('—')
-    expect(textoMedios(undefined)).toBe('—')
-  })
-  it('insignias de factura con ícono y texto', () => {
-    expect(insigniaFactura('FACTURADA')).toEqual({ texto: '✓ Facturada', tono: 'exito' })
-    expect(insigniaFactura('EN_TRAMITE')).toEqual({ texto: '… En trámite', tono: 'info' })
-    expect(insigniaFactura('REINTENTANDO')).toEqual({ texto: '! Reintentando', tono: 'aviso' })
-    expect(insigniaFactura('RECHAZADA')).toEqual({ texto: '✕ Rechazada', tono: 'error' })
-    expect(insigniaFactura('CON_ERROR')).toEqual({ texto: '✕ Con error', tono: 'error' })
-    expect(insigniaFactura('SIN')).toEqual({ texto: 'Sin factura', tono: 'gris' })
-    expect(insigniaFactura(undefined)).toEqual({ texto: 'Sin factura', tono: 'gris' })
-  })
-  // T-DIS-04 F4 (03-api «Correcciones F4»): `factura_omitida` es un aviso aparte del peor estado.
-  it('pago omitido a propósito: «Sin facturar (omitida)», solo o junto al estado', () => {
-    const omitida = { texto: '! Sin facturar (omitida)', tono: 'aviso' }
-    expect(insigniasFactura('SIN', true)).toEqual([omitida])
-    expect(insigniasFactura(undefined, true)).toEqual([omitida])
-    expect(insigniasFactura('FACTURADA', true)).toEqual([{ texto: '✓ Facturada', tono: 'exito' }, omitida])
-    expect(insigniasFactura('CON_ERROR', undefined)).toEqual([{ texto: '✕ Con error', tono: 'error' }])
-    expect(insigniasFactura('SIN', false)).toEqual([{ texto: 'Sin factura', tono: 'gris' }])
-  })
-  it('estado de la venta solo si no es la normal', () => {
-    expect(insigniaEstadoVenta('Confirmada')).toBeNull()
-    expect(insigniaEstadoVenta('Anulada')).toBe('Anulada')
-    expect(insigniaEstadoVenta('DevueltaParcial')).toBe('Dev. parcial')
   })
   it('artículos y comprobante', () => {
     expect(textoArticulos(1)).toBe('1 artículo')

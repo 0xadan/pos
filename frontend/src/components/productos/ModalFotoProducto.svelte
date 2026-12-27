@@ -10,7 +10,7 @@
   import { onMount } from 'svelte'
   import { nombreFuente } from '../../lib/ean'
   import type { OpcionFoto } from '../../lib/fotosApi'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
 
   export type EleccionFoto = { accion: 'subir'; foto: Blob; quitarFondo: boolean } | { accion: 'fondo' } | { accion: 'sugerida'; codigo: string; fuente: string } | { accion: 'quitar' }
 
@@ -68,7 +68,7 @@
       sugerida = opciones[0]
       avisoSugerida = null
     } catch (e) {
-      avisoSugerida = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      avisoSugerida = mensajeError(e)
     }
   }
   onMount(() => {

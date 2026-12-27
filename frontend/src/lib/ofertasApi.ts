@@ -1,7 +1,10 @@
 // Cliente HTTP de ofertas del Dueño (RF-14, RF-85, RN-25, CP-58, CP-60). Importes en centavos, cantidades en
 // milésimas y porcentajes en puntos básicos, todo entero seguro (RNF-12): un valor que no lo es se rechaza, no se
 // redondea. Sin reintentos: lo repite la persona. Plan T-PC5-01, tanda 1.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, enteroONulo, texto, booleano, lista } = validadores({ ausenteEsNulo: true })
 
 export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
@@ -124,39 +127,6 @@ export interface ClienteOfertasApi {
   alertas(): Promise<AlertaOferta[]>
   /** H2: ventas que usaron la oferta (GET /api/ofertas/{id}/resultado). */
   ventasAsociadas(id: number): Promise<number>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
 }
 
 export function mapearEvaluacion(v: unknown): EvaluacionOferta {

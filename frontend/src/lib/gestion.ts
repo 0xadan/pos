@@ -4,18 +4,16 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'hoy' | 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'lotes-tarjeta' | 'informes' | 'asistente' | 'configuracion'
+/** Las pantallas de Gestión (F-105): de acá salen el tipo, el conjunto, las rutas y lo que App tiene que saber mostrar. */
+export const PANTALLAS_GESTION = [
+  'hoy', 'productos', 'ofertas', 'etiquetas', 'clientes', 'compras', 'cobros-recibidos', 'facturacion-pendiente',
+  'conciliacion', 'lotes-tarjeta', 'informes', 'asistente', 'configuracion',
+] as const
+
+export type PantallaGestion = (typeof PANTALLAS_GESTION)[number]
 
 /** Grupos del menú (SISTEMA «Navegación»): vender, lo que se vende, la gente, la plata y los papeles, el sistema. */
 export type GrupoNav = 'vender' | 'productos' | 'gente' | 'plata' | 'sistema'
-
-export const GRUPOS_NAV: readonly { id: GrupoNav; rotulo: string }[] = [
-  { id: 'vender', rotulo: 'Vender' },
-  { id: 'productos', rotulo: 'Lo que se vende' },
-  { id: 'gente', rotulo: 'La gente' },
-  { id: 'plata', rotulo: 'La plata y los papeles' },
-  { id: 'sistema', rotulo: 'El sistema' },
-]
 
 /** Aviso del menú: 'cobros' (número: novedades), 'facturacion', 'ofertas' o 'pagos' (ícono: hay algo para resolver). */
 export type ContadorNav = 'cobros' | 'facturacion' | 'ofertas' | 'pagos'
@@ -46,8 +44,8 @@ export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'configuracion', texto: 'Configuración', href: '#/configuracion', grupo: 'sistema' },
 ]
 
-/** «Conciliación del mes» y «Lotes de tarjeta» no están en el menú: son pestañas de Cobros. */
-const PANTALLAS = new Set<string>([...NAV_GESTION.map((i) => i.id), 'conciliacion', 'lotes-tarjeta'])
+// «Conciliación del mes» y «Lotes de tarjeta» no están en el menú: son pestañas de Cobros.
+const PANTALLAS = new Set<string>(PANTALLAS_GESTION)
 
 export function esPantallaGestion(r: string): r is PantallaGestion {
   return PANTALLAS.has(r)
@@ -56,11 +54,6 @@ export function esPantallaGestion(r: string): r is PantallaGestion {
 /** La sección del menú que se marca para una pantalla. */
 export function seccionNav(pantalla: PantallaGestion): PantallaGestion {
   return pantalla === 'conciliacion' || pantalla === 'lotes-tarjeta' ? 'cobros-recibidos' : pantalla
-}
-
-/** Texto del contador; con 0 no se muestra (null). */
-export function textoContador(n: number): string | null {
-  return n > 0 ? String(n) : null
 }
 
 /** '#/productos/12' → { pantalla: 'productos', partes: ['12'] }. */
@@ -220,21 +213,16 @@ export function cuentaDeComisiones(partes: readonly string[]): number | null {
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 
 /** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, y los lotes de tarjeta, RN-22, son solo del Dueño): sus rutas dan 403. */
-const VEDADAS_AL_CAJERO: readonly string[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'control', 'asistente']
+const VEDADAS_AL_CAJERO: readonly PantallaGestion[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'asistente']
+const vedada = new Set<string>(VEDADAS_AL_CAJERO)
 
 /** El menú del Cajero (SISTEMA): sin las vedadas ni «Configuración» (la ruta sigue abierta para él). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
-  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !VEDADAS_AL_CAJERO.includes(i.id) && i.id !== 'configuracion') : NAV_GESTION
+  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !vedada.has(i.id) && i.id !== 'configuracion') : NAV_GESTION
 }
 
 export function pantallaPermitida(pantalla: string, rol: RolGestion): boolean {
-  return !(rol === 'CAJERO' && VEDADAS_AL_CAJERO.includes(pantalla))
-}
-
-/** El menú en sus grupos; un grupo sin pantallas visibles para el rol no aparece. */
-export function gruposNavGestionPara(rol: RolGestion): readonly { id: GrupoNav; rotulo: string; items: readonly ItemNavGestion[] }[] {
-  const items = navGestionPara(rol)
-  return GRUPOS_NAV.map((g) => ({ ...g, items: items.filter((i) => i.grupo === g.id) })).filter((g) => g.items.length > 0)
+  return !(rol === 'CAJERO' && vedada.has(pantalla))
 }
 
 // --- Informes (propuesta 0053): pestañas de #/informes/<pestaña>. El Cajero ve solo «Ventas» (RN-21). ---

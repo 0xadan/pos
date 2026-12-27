@@ -2,6 +2,7 @@
   // Borrador vacío de un proveedor («+ Pedido nuevo», o «Armar pedido» sin sugeridos). El backend rechaza un pedido sin
   // productos, así que no se crea nada hasta elegir el primero: ese producto hace el POST con 1 unidad (1 kg si es
   // pesable) y abre el borrador de siempre. La lectura del lector llena el buscador (RN-15), como en un borrador abierto.
+  import { mensajeError } from '../../../lib/api'
   import { hrefGestion } from '../../../lib/gestion'
   import type { ClienteProductos, Producto } from '../../../lib/productosApi'
   import type { FichaProveedor } from '../../../lib/proveedores'
@@ -10,7 +11,6 @@
   import Aviso from '../../base/Aviso.svelte'
   import EstadoVacio from '../../base/EstadoVacio.svelte'
   import Panel from '../../base/Panel.svelte'
-  import { mensajeError } from '../errores'
   import BuscarProducto from './BuscarProducto.svelte'
 
   interface Props {

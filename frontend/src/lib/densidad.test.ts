@@ -1,6 +1,6 @@
 // Tamaño de la interfaz por equipo (decisión del Dueño, 2026-12-20; RNF-10: la caja sigue cómoda para tocar).
 import { describe, expect, it } from 'vitest'
-import { aplicarDensidad, aplicarZona, basePx, CLAVE_DENSIDAD, densidadDe, guardarDensidad, leerDensidad, topeBasePx } from './densidad'
+import { aplicarDensidad, aplicarZona, basePx, CLAVE_DENSIDAD, densidadDe, leerDensidad } from './densidad'
 
 function almacenFalso(inicial: Record<string, string> = {}) {
   const datos = new Map(Object.entries(inicial))
@@ -18,23 +18,12 @@ describe('densidad', () => {
   it('guarda y lee la elección del equipo', () => {
     const a = almacenFalso()
     expect(leerDensidad(a)).toBe('compacto')
-    guardarDensidad('grande', a)
-    expect(a.datos.get(CLAVE_DENSIDAD)).toBe('grande')
+    a.datos.set(CLAVE_DENSIDAD, 'grande')
     expect(leerDensidad(a)).toBe('grande')
   })
 
   it('sin almacenamiento no falla', () => {
     expect(leerDensidad(null)).toBe('compacto')
-    expect(() => guardarDensidad('normal', null)).not.toThrow()
-  })
-
-  it('el tope de la letra: la caja 18, Gestión 15 o 16, y Grande 20 en las dos', () => {
-    expect(topeBasePx('compacto', 'caja')).toBe(18)
-    expect(topeBasePx('normal', 'caja')).toBe(18)
-    expect(topeBasePx('compacto', 'gestion')).toBe(15)
-    expect(topeBasePx('normal', 'gestion')).toBe(16)
-    expect(topeBasePx('grande', 'caja')).toBe(20)
-    expect(topeBasePx('grande', 'gestion')).toBe(20)
   })
 
   it('la letra base mira ancho y alto: el dibujo de 1366 × 768 siempre entra', () => {

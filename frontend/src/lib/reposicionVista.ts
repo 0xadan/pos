@@ -132,16 +132,6 @@ export function validarDias(texto: string): { ok: true; dias: number } | { ok: f
   return { ok: false, mensaje: MENSAJE_DIAS }
 }
 
-function diaMes(fecha: string): string {
-  const [, m, d] = fecha.split('-')
-  return `${d}/${m}`
-}
-
-/** «Del 10/12 al 16/12». */
-export function rangoTexto(desdeFecha: string, hastaFecha: string): string {
-  return `Del ${diaMes(desdeFecha)} al ${diaMes(hastaFecha)}`
-}
-
 export function textoVacio(dias: number): string {
   return dias === 1 ? 'Sin ventas en este día.' : `Sin ventas en estos ${dias} días.`
 }
@@ -205,14 +195,6 @@ export function borradorPorProveedor(pedidos: readonly ResumenPedido[], proveedo
     if (mejor === null || p.id > mejor.id) mejor = p
   }
   return mejor
-}
-
-/** Insignias de la fila de grupo y texto de su botón. */
-export function insigniasGrupo(g: Pick<GrupoReposicion, 'telefonoValido'>, borrador: unknown | null): { insignias: string[]; boton: 'Editar pedido' | 'Armar pedido' } {
-  const insignias: string[] = []
-  if (borrador !== null) insignias.push('Borrador')
-  if (!g.telefonoValido) insignias.push('Sin teléfono')
-  return { insignias, boton: borrador !== null ? 'Editar pedido' : 'Armar pedido' }
 }
 
 export type AccionError = 'recargar_enviado' | 'aviso' | 'volver'

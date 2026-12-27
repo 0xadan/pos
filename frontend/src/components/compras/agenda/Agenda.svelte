@@ -4,7 +4,7 @@
   // faltan llegar y los últimos pagados, con «Deshacer». «Marcar pagado» y «Anular» van en el renglón elegido y piden
   // confirmación. La situación de cada pago la da el backend (día local AR). Solo Dueño.
   import { onMount } from 'svelte'
-  import { ErrorApi } from '../../../lib/api'
+  import { ErrorApi, mensajeError } from '../../../lib/api'
   import type { ClienteAgenda, PagoPendiente } from '../../../lib/agendaApi'
   import { accionErrorPago, diaMesDeInstante, fechaDiaMes, mezclarCerrados, textoSiguiente, tramosAgenda, type TramoAgenda } from '../../../lib/agendaVista'
   import { formatearPantalla } from '../../../lib/dinero'
@@ -21,7 +21,6 @@
   import Panel from '../../base/Panel.svelte'
   import type { NombreIcono } from '../../base/iconos'
   import ComprasTabs from '../ComprasTabs.svelte'
-  import { mensajeError } from '../errores'
   import ModalConfirmarPago from './ModalConfirmarPago.svelte'
   import ModalPagoNuevo from './ModalPagoNuevo.svelte'
 

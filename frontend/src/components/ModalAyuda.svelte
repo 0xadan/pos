@@ -1,9 +1,9 @@
 <script lang="ts">
   // Ayuda de teclas (H o «Teclas»; RF-27, sección 5; C-Teclas): cinco columnas con el texto corto del catálogo
-  // (GET /api/caja/teclado, lib/ayudaColumnas) y un buscador. Manda el catálogo, no la lámina: las teclas de etapas posteriores se ven en gris con su etapa y no se ejecutan; las
+  // (GET /api/caja/teclado, teclado/ayudaColumnas) y un buscador. Manda el catálogo, no la lámina: las teclas de etapas posteriores se ven en gris con su etapa y no se ejecutan; las
   // fijas, las bloqueadas, las reservadas y las sin uso también se muestran. H, Esc o Alt+V la cierran (los
   // resuelve teclado/caja.ts). Toma el foco al abrir (lo tecleado no llega a otro campo) y lo devuelve al cerrar.
-  import { columnasAyuda, compactarTeclas } from '../lib/ayudaColumnas'
+  import { columnasAyuda, compactarTeclas } from '../teclado/ayudaColumnas'
   import type { FilaAyuda, FilaFija } from '../teclado/mapa'
   import Boton from './base/Boton.svelte'
   import Buscador from './base/Buscador.svelte'

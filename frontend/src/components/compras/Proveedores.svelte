@@ -2,6 +2,7 @@
   // Proveedores (RF-66; lienzo «desde cero» Q-Proveedores): el encabezado de Compras y, debajo, la
   // lista a la izquierda y la ficha del proveedor a la derecha (#/compras/proveedores, …/<id> y …/nuevo). «Armar pedido»
   // abre el borrador del proveedor o lo crea con lo sugerido, como en la agenda.
+  import { mensajeError } from '../../lib/api'
   import { onMount } from 'svelte'
   import type { ClienteAgenda } from '../../lib/agendaApi'
   import type { ClienteCompras } from '../../lib/comprasApi'
@@ -16,7 +17,6 @@
   import Panel from '../base/Panel.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
   import { armarPedido } from './armarPedido'
-  import { mensajeError } from './errores'
   import FichaProveedorPanel from './FichaProveedorPanel.svelte'
   import ListaProveedores from './ListaProveedores.svelte'
 

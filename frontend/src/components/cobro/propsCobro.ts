@@ -2,9 +2,10 @@
 import type { AptitudCobro, CuentaCobro, MedioPago, PagoParcialCobro } from '../../lib/cobro'
 import type { ImpresionDefault, ImpresionModo } from '../../lib/clientesApi'
 import type { PedidoPoint, PedidoQR } from '../../lib/cobroQR'
+import type { PasoCobro } from '../../lib/listaMedios'
 import type { ClienteVentaEnTicket, CuitFacturable, PedidoCobrar } from '../../lib/ticket'
 
-export type PasoCobro = 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
+export type { PasoCobro }
 
 export interface PropsModalCobro {
   totalFinalCentavos: number

@@ -8,7 +8,7 @@
   // verificado (EfectivoCajon).
   // El backend valida, abre el cajón e imprime el ticket interno.
   import { onMount, tick } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
   import { ErrorNoGuardado } from '../lib/cobroCuentaPendiente'
@@ -152,9 +152,8 @@
     return f === '' ? proveedores : proveedores.filter((p) => normalizar(p.nombre).includes(f))
   })
 
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return e instanceof ErrorNoGuardado ? e.message : MENSAJE_GENERICO
+  function textoDelError(e: unknown): string {
+    return mensajeError(e, (x) => (x instanceof ErrorNoGuardado ? x.message : undefined))
   }
 
   function marcarEnviando(v: boolean): void {
@@ -171,7 +170,7 @@
       seleccion = 0
     } catch (e) {
       audio.error()
-      error = mensajeError(e)
+      error = textoDelError(e)
       errorCarga = true
     } finally {
       cargando = false
@@ -301,7 +300,7 @@
       elegir(p)
     } catch (e) {
       audio.error()
-      error = mensajeError(e)
+      error = textoDelError(e)
     } finally {
       marcarEnviando(false)
     }
@@ -347,7 +346,7 @@
       audio.error()
       leerSinRespuesta()
       if (e instanceof ErrorMovimientoIncierto) return
-      error = mensajeError(e)
+      error = textoDelError(e)
     } finally {
       marcarEnviando(false)
     }

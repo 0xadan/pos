@@ -13,7 +13,7 @@
   // Si se sale del Z sin cerrar, lo escrito queda para volver en el mismo turno (stores/conteoCierre.ts).
   // Modo MODAL (el lector se ignora).
   import { onMount, tick } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { ErrorApi, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type DeclaracionLote, type PreviaZ, type ResultadoCierreZ } from '../lib/cajaApi'
   import { lotesConLoAnotado, textoTicketsACancelar, tipoDiferencia, type EstadoLote } from '../lib/cierre'
@@ -156,11 +156,6 @@
     }
     return { total: lotes.length, pendientes, conDiferencia }
   })
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   let focoPendiente = false
 

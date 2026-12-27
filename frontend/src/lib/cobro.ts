@@ -506,17 +506,6 @@ export function cuitSugeridoPreseleccionable(
   return cuentas.some((c) => c.cuit === sugerido && c.apta) ? sugerido : null
 }
 
-/** Primera cuenta apta de las ofrecidas (en su orden); null si ninguna. */
-export function cuentaPreseleccionada(
-  ofrecidas: ReadonlyArray<{ id: number }>,
-  aptitud: readonly AptitudCuenta[],
-): number | null {
-  for (const c of ofrecidas) {
-    if (aptitud.find((a) => a.id === c.id)?.apta) return c.id
-  }
-  return null
-}
-
 /**
  * Cuenta preseleccionada (RN-16, CP-09, CP-28): lo elegido a mano no se pisa; si no, una apta del CUIT sugerido y,
  * si no hay, una apta cualquiera; en ambos casos la integrada primero. Nunca una no apta. No cambia de CUIT solo.
@@ -648,23 +637,6 @@ export const MENSAJE_SIN_MARCA = 'Ingresá la marca de la tarjeta.'
 /** Aviso de fiado sin cliente en el cobro; `tecla` es la de asignar cliente en el mapa. */
 export function textoFiadoSinCliente(tecla = 'W'): string {
   return `Elegí un cliente para fiar (${tecla}).`
-}
-
-/** Condiciones frente al IVA que el lienzo 00f4 muestra como botones; las demás van en «Otra condición». */
-const CONDICIONES_BOTON: ReadonlyArray<{ id: number; nombre: string }> = [
-  { id: 5, nombre: 'Consumidor final' },
-  { id: 6, nombre: 'Monotributo' },
-  { id: 1, nombre: 'Responsable inscripto' },
-]
-
-/** Reparte las condiciones que ofrece el backend en los tres botones del lienzo y el resto («Otra condición»). */
-export function repartirCondiciones(condiciones: ReadonlyArray<{ id: number; descripcion: string }>): {
-  botones: Array<{ id: string; nombre: string }>
-  otras: Array<{ id: string; nombre: string }>
-} {
-  const botones = CONDICIONES_BOTON.filter((b) => condiciones.some((c) => c.id === b.id)).map((b) => ({ id: String(b.id), nombre: b.nombre }))
-  const otras = condiciones.filter((c) => !CONDICIONES_BOTON.some((b) => b.id === c.id)).map((c) => ({ id: String(c.id), nombre: c.descripcion }))
-  return { botones, otras }
 }
 
 /** Lo que falta de la tarjeta en un cobro de cuenta; la marca va primero y se muestra en su campo (U-097). */

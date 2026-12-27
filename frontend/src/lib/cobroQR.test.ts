@@ -44,7 +44,6 @@ import {
   reaperturaParcial,
   ventaCerrada,
   primerTramoIntegrado,
-  mostrarConfirmarAMano,
   puedeSumarMedio,
   type CobroQR,
   type EstadoQR,
@@ -748,13 +747,6 @@ describe('tramos del mixto digital (RF-06, RF-53, RN-04)', () => {
     expect(primerTramoIntegrado([qrA, point], integrada)).toBe(0)
     expect(primerTramoIntegrado([efectivo, qrB], integrada)).toBe(-1)
     expect(primerTramoIntegrado([], integrada)).toBe(-1)
-  })
-
-  it('mostrarConfirmarAMano: con al menos un tramo integrado', () => {
-    expect(mostrarConfirmarAMano([qrA, efectivo], integrada)).toBe(true)
-    expect(mostrarConfirmarAMano([qrB, qrA], integrada)).toBe(true)
-    expect(mostrarConfirmarAMano([efectivo, qrB], integrada)).toBe(false)
-    expect(mostrarConfirmarAMano([efectivo], integrada)).toBe(false)
   })
 
   it('puedeSumarMedio: efectivo y fiado una vez; los digitales se repiten por cuenta; máximo 5 con parciales', () => {

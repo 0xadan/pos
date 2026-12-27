@@ -93,10 +93,6 @@ export function filtrarCobrosVista(cobros: readonly CobroRecibido[], f: FiltroVi
   )
 }
 
-export function contarARevisar(cobros: readonly CobroRecibido[], f: Pick<FiltroVista, 'cuentas' | 'cuenta'>): number {
-  return cobros.filter((c) => deLaCuenta(c, f) && categoriaCobro(c) === 'revisar').length
-}
-
 /** Suma en centavos enteros. */
 export function sumarMontos(cobros: readonly Pick<CobroRecibido, 'montoCentavos'>[]): number {
   return cobros.reduce((n, c) => n + c.montoCentavos, 0)

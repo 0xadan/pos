@@ -22,7 +22,6 @@ import {
   claseErrorLectura,
   motivoPrincipal,
   textoDescartadas,
-  textoLeido,
   textoMotivo,
   textoOfertasBajoPiso,
   textoRestantes,
@@ -113,13 +112,6 @@ describe('textoVariacion (HU-20)', () => {
 })
 
 describe('textos de la lectura', () => {
-  it('textoLeido junta lo leído de cantidad y pack', () => {
-    expect(textoLeido('2', 'x8')).toBe('2 · x8')
-    expect(textoLeido('5 kg', 'x4')).toBe('5 kg · x4')
-    expect(textoLeido('12', null)).toBe('12')
-    expect(textoLeido(null, 'x8')).toBe('x8')
-    expect(textoLeido(null, null)).toBeNull()
-  })
   it('plurales de descartadas', () => {
     expect(textoDescartadas(1)).toBe('1 renglón no se pudo leer.')
     expect(textoDescartadas(2)).toBe('2 renglones no se pudieron leer.')

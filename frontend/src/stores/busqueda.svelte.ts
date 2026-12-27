@@ -9,7 +9,7 @@
 // vuelve a ser el de los resultados vigentes (el lector restauró el campo),
 // se conservan las filas y la selección; con la búsqueda en error, elegir()
 // la relanza sin agregar.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { mensajeError } from '../lib/api'
 import { crearClienteBusqueda, type ClienteBusqueda, type FilaBusqueda, type TipoBusqueda } from '../lib/busqueda'
 import { api } from './sesion.svelte'
 
@@ -39,11 +39,6 @@ export interface EstadoBusqueda {
   siguiente(): void
   seleccionar(indice: number): void
   elegir(): Promise<FilaBusqueda | null>
-}
-
-function mensajeError(e: unknown): string {
-  if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
-  return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
 }
 
 export function crearEstadoBusqueda(cliente: Pick<ClienteBusqueda, 'buscar'>): EstadoBusqueda {

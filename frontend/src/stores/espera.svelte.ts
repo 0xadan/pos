@@ -1,6 +1,6 @@
 // Estado de tickets en espera (RF-02, RF-05, RF-20, RF-31, RF-68, RNF-03).
 // Importar este módulo no dispara pedidos HTTP. Plan T-PC1-14.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { ErrorApi, MENSAJE_GENERICO, mensajeError } from '../lib/api'
 import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import { crearClienteEspera, type ClienteEspera } from '../lib/espera'
 import type { VentaTicket } from '../lib/ticket'
@@ -67,13 +67,6 @@ export interface EstadoEspera {
   seleccionar(indice: number): void
   pausar(): Promise<boolean>
   retomar(id: number): Promise<boolean>
-}
-
-function mensajeError(e: unknown): string {
-  if (e instanceof ErrorApi) {
-    return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  }
-  return MENSAJE_GENERICO
 }
 
 export function crearEstadoEspera(

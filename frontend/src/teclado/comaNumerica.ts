@@ -1,8 +1,8 @@
 // La tecla «.» en un campo de importe o de porcentaje (auditoría 2026-12-25, I1 e I3): la del teclado numérico escribe
 // la coma decimal donde está el cursor o en lugar de lo elegido. La del teclado principal separa miles, salvo en un
 // porcentaje, que no tiene miles. Después avisa con un 'input', así el campo se actualiza por el camino de siempre.
-import { esDeRafaga } from '../teclado/lectorDom'
-import { comaEnCursor, esPuntoNumerico } from './montoEntrada'
+import { esDeRafaga } from './lectorDom'
+import { comaEnCursor, esPuntoNumerico } from '../lib/montoEntrada'
 
 export function escribirComaNumerica(ev: KeyboardEvent, porcentaje = false): void {
   const esPunto = esPuntoNumerico(ev) || (porcentaje && ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey)

@@ -5,7 +5,7 @@
   // confirmación y manda `pin: ""`; si el backend contesta `pin_requerido`, aparece el campo. Una ráfaga del lector
   // dentro del campo se deshace.
   import { onMount, tick, untrack, type Snippet } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { arrancarDirectoGestion, ejecutarConPin } from '../../lib/pinGestion'
   import { pinDirecto, pinListo, type ErrorPinInicial } from '../../lib/ventanaPin'
@@ -108,7 +108,7 @@
       if (r.tipo === 'errorPin') fallar(r.mensaje, r.bloqueado === true)
       else terminar(r.tipo === 'error' ? { hecho: false, error: r.error } : { hecho: true })
     } catch (e) {
-      fallar(e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO)
+      fallar(mensajeError(e))
     } finally {
       enviando = false
     }

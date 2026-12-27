@@ -1,7 +1,7 @@
 // Avisos de salud en pantalla (RF-75; T-PC4-04). Puro: sin DOM ni red. Decisiones del Dueño: en la caja las
 // facturas trabadas no van (ya está el chip «sin facturar»); en el Cierre Z sí. Siempre una línea con el primero
 // de la API (el más grave) y «Ver los N» para la lista.
-import type { Aviso, NivelAviso } from './saludApi'
+import type { Aviso } from './saludApi'
 
 /** El turno sin cerrar aparece recién al otro día: tiene su propia ✕, porque la del turno pudo ser por otro aviso. */
 export const TURNO_SIN_CERRAR = 'TURNO_SIN_CERRAR'
@@ -51,8 +51,4 @@ export function claveDescarteSalud(turnoId: number): string {
 
 export function claveDescarteTurnoSinCerrar(turnoId: number): string {
   return `${claveDescarteSalud(turnoId)}.sin-cerrar`
-}
-
-export function iconoNivel(nivel: NivelAviso): string {
-  return nivel === 'grave' ? '✕' : '!'
 }

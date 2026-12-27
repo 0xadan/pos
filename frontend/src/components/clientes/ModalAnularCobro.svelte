@@ -4,7 +4,7 @@
   // ofrece la nota de crédito. Al terminar ofrece cargarlo de nuevo. La clave de la solicitud vive mientras los datos no
   // cambien: repetir un envío sin respuesta no anula dos veces. El lector se ignora (RN-15).
   import { onMount, tick } from 'svelte'
-  import { ErrorApi } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import type { Cliente, ClienteClientesApi, FacturaCobroCC, MovimientoCC, ResultadoAnulacionCC } from '../../lib/clientesApi'
   import {
@@ -31,7 +31,6 @@
   import PinEnVentana from '../base/PinEnVentana.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { crearPinInline } from '../pendientes/pinInline.svelte'
-  import { mensajeError } from './errores'
 
   interface Props {
     cliente: Cliente

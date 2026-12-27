@@ -30,13 +30,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
 import {
   OPCIONES_IVA,
-  cambiarModo,
   costoFinalCentavos,
   crearCalculo,
   crearClienteCostoImpuestos,
   estadoInicial,
-  lineaDesdeEstado,
-  puedeConfirmar,
   type ClienteCostoImpuestos,
   type ResultadoCosto,
 } from './costoImpuestos'
@@ -110,41 +107,6 @@ describe('estado inicial desde la preferencia del proveedor (huecos 1, 2, 11)', 
     expect(de(300)).toBe('3')
     expect(de(1050)).toBe('10,5')
     expect(de(0)).toBe('0')
-  })
-})
-
-describe('armado del pedido (sin aritmética de impuestos)', () => {
-  it('CP-75: $1.200 + 21 % + 3 % → pb y centavos enteros', () => {
-    const e = { modo: 'SUMAR', ivaPb: 2100, otros: '3', neto: '1.200' } as const
-    expect(lineaDesdeEstado(e)).toEqual({ netoCentavos: 120_000, ivaPb: 2100, otrosImpuestosPb: 300 })
-  })
-
-  it('otros con coma decimal: «10,5» → 1050 pb; vacío cuenta como 0', () => {
-    expect(lineaDesdeEstado({ modo: 'SUMAR', ivaPb: 0, otros: '10,5', neto: '1200,50' })).toEqual({ netoCentavos: 120_050, ivaPb: 0, otrosImpuestosPb: 1050 })
-    expect(lineaDesdeEstado({ modo: 'SUMAR', ivaPb: 1050, otros: '', neto: '100' })).toEqual({ netoCentavos: 10_000, ivaPb: 1050, otrosImpuestosPb: 0 })
-  })
-
-  it('modo «precio final» no arma pedido', () => {
-    expect(lineaDesdeEstado({ modo: 'FINAL', ivaPb: 2100, otros: '3', neto: '1200' })).toBeNull()
-  })
-
-  it('neto vacío o inválido, y otros que no se entiende → null (no se llama a la API)', () => {
-    expect(lineaDesdeEstado({ modo: 'SUMAR', ivaPb: 2100, otros: '3', neto: '' })).toBeNull()
-    expect(lineaDesdeEstado({ modo: 'SUMAR', ivaPb: 2100, otros: '3', neto: 'abc' })).toBeNull()
-    expect(lineaDesdeEstado({ modo: 'SUMAR', ivaPb: 2100, otros: 'x', neto: '100' })).toBeNull()
-  })
-
-  it('nunca compone impuestos: alternar el modo dos veces conserva el neto y pide lo mismo', () => {
-    const e0 = { modo: 'SUMAR', ivaPb: 2100, otros: '3', neto: '1200' } as const
-    const e1 = cambiarModo(cambiarModo(e0, 'FINAL'), 'SUMAR')
-    expect(e1).toEqual(e0)
-    expect(lineaDesdeEstado(e1)).toEqual(lineaDesdeEstado(e0))
-  })
-
-  it('cambiar de FINAL a SUMAR no copia el costo cargado al neto (hueco 11)', () => {
-    const e = cambiarModo(estadoInicial({ preferencia: null, productoExistente: true }), 'SUMAR')
-    expect(e.neto).toBe('')
-    expect(lineaDesdeEstado(e)).toBeNull()
   })
 })
 
@@ -287,26 +249,20 @@ describe('confirmar solo con cálculo vigente y sin error (nunca se cae al campo
 
   it('SUMAR + listo → confirma con el costo final de la API ($1.488), no con el campo', () => {
     const c = { fase: 'listo', resultado: FINAL_1488 } as const
-    expect(puedeConfirmar(sumar, '1200', c)).toBe(true)
     expect(costoFinalCentavos(sumar, '1200', c)).toBe(148_800)
   })
 
   it('SUMAR + calculando / error / inactivo → no se puede confirmar y no hay costo', () => {
     for (const c of [{ fase: 'calculando' }, { fase: 'error', mensaje: 'x' }, { fase: 'inactivo' }] as const) {
-      expect(puedeConfirmar(sumar, '1200', c), c.fase).toBe(false)
       expect(costoFinalCentavos(sumar, '1200', c), c.fase).toBeNull()
     }
   })
 
   it('FINAL → el costo del campo tal cual ($1.200), sin llamar a nada; vacío o inválido no confirma', () => {
-    expect(puedeConfirmar(final, '1200', { fase: 'inactivo' })).toBe(true)
     expect(costoFinalCentavos(final, '1.200', { fase: 'inactivo' })).toBe(120_000)
-    expect(puedeConfirmar(final, '', { fase: 'inactivo' })).toBe(false)
-    expect(puedeConfirmar(final, 'abc', { fase: 'inactivo' })).toBe(false)
   })
 
   it('FINAL ignora un cálculo viejo con error o en curso', () => {
-    expect(puedeConfirmar(final, '1200', { fase: 'error', mensaje: 'x' })).toBe(true)
     expect(costoFinalCentavos(final, '1200', { fase: 'listo', resultado: FINAL_1488 })).toBe(120_000)
   })
 })

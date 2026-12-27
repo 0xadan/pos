@@ -1,7 +1,7 @@
 <script lang="ts">
   // «Cambiar categoría» de los productos marcados en la lista (RF-62). Cambia solo la categoría: ni precio, ni costo, ni
   // marca. Solo el Dueño.
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
   import { cambiarCategoria } from '../../lib/categorizar'
   import type { Categoria, Producto, Rubro } from '../../lib/productosApi'
   import { api } from '../../stores/sesion.svelte'
@@ -37,7 +37,7 @@
       const r = await cambiarCategoria(api, productos, c.id)
       onCambiados({ ids: r.aplicados, rechazados: r.rechazados, categoria: c.nombre })
     } catch (e) {
-      error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      error = mensajeError(e)
     } finally {
       guardando = false
     }

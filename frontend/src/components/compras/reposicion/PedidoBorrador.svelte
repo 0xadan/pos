@@ -4,7 +4,7 @@
   // justo; lo tecleado pasa a milésimas sin float y lo inválido no se guarda. El backend arma el texto y el enlace; a la
   // derecha, «Así le llega», desde donde se copia o se envía. Enviado no se edita.
   import { onDestroy, untrack } from 'svelte'
-  import { ErrorApi } from '../../../lib/api'
+  import { ErrorApi, mensajeError } from '../../../lib/api'
   import { crearAudioWeb } from '../../../lib/audio'
   import { abrirEnVentanaPOS } from '../../../lib/enlaceExterno'
   import { formatearPantalla, importeLinea } from '../../../lib/dinero'
@@ -18,7 +18,6 @@
   import Casilla from '../../base/Casilla.svelte'
   import Estado from '../../base/Estado.svelte'
   import Panel from '../../base/Panel.svelte'
-  import { mensajeError } from '../errores'
   import BuscarProducto from './BuscarProducto.svelte'
   import ModalDescartarPedido from './ModalDescartarPedido.svelte'
   import { cantidadEnPacks } from './packs'

@@ -7,7 +7,7 @@
   // fuera de la memoria (lib/ncPendiente.ts): si la respuesta se pierde y la ventana se reabre o la página se recarga,
   // pedir lo mismo lleva la misma clave (auditoría 2026-12-26, B-002). Modo MODAL 'ignorar'.
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, MENSAJE_GENERICO, mensajeError } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import type { FacturaNC } from '../../lib/comprobantesApi'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
@@ -165,7 +165,7 @@
       pendiente = leerNcPendiente(facturaId, new Date())
       pin = ''
       if (e instanceof ErrorApi) {
-        fallar(e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message, campoPin)
+        fallar(mensajeError(e), campoPin)
       } else fallar(MENSAJE_GENERICO)
     } finally {
       enviando = false

@@ -1,10 +1,9 @@
 // T-DIS-05, tanda 6: cobro de cuenta (Alt+W) como el lienzo. RF-21, RNF-12 (centavos enteros), ADR 0028.
 // Entrada en pesos con formato mientras se escribe, teclado numérico, línea de saldo, iniciales y buscador.
 import { describe, expect, it } from 'vitest'
-import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, inicialesCC, lineaSaldoCC, vueltoTextoCC, imprimirCC } from './cobroCuentaVista'
+import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, vueltoTextoCC, imprimirCC } from './cobroCuentaVista'
 // Pasada 4b: el cobro de cuenta usa la entrada y el teclado del cobro; los vectores de la tanda 6 siguen valiendo.
 import { entradaDesdeTexto as entradaCC, formatearEntrada as formatearEntradaCC } from './montoEntrada'
-import { TECLAS_NUMERICAS as TECLAS_CC, aplicarTeclaNumerica as aplicarTeclaCC } from './tecladoNumerico'
 
 describe('entradaCC (texto tecleado o pegado → entrada canónica)', () => {
   it.each([
@@ -56,55 +55,6 @@ describe('centavos ↔ entrada (enteros, sin float)', () => {
   })
   it('un cliente con saldo a favor no debe nada: se precarga 0 (I10, ADR 0102)', () => {
     expect(entradaDeCentavosCC(-300_000)).toBe('0')
-  })
-})
-
-describe('teclado numérico (orden del lienzo)', () => {
-  it('12 teclas: 7 8 9 / 4 5 6 / 1 2 3 / 00 0 ⌫', () => {
-    expect([...TECLAS_CC]).toEqual(['7', '8', '9', '4', '5', '6', '1', '2', '3', '00', '0', '⌫'])
-  })
-  it('agrega dígitos, 00 y borra el último', () => {
-    let e = ''
-    for (const t of ['1', '2', '5', '00'] as const) e = aplicarTeclaCC(e, t)
-    expect(e).toBe('12500')
-    e = aplicarTeclaCC(e, '⌫')
-    expect(e).toBe('1250')
-    expect(aplicarTeclaCC('', '⌫')).toBe('')
-    expect(aplicarTeclaCC('', '0')).toBe('0')
-    expect(aplicarTeclaCC('0', '5')).toBe('5')
-    expect(aplicarTeclaCC('1234,50', '⌫')).toBe('1234,5')
-  })
-  it('respeta el tope de dígitos', () => {
-    expect(aplicarTeclaCC('123456789', '0')).toBe('123456789')
-  })
-})
-
-describe('lineaSaldoCC (debajo de los medios)', () => {
-  it('monto igual a la deuda: queda al día', () => {
-    expect(lineaSaldoCC(1_250_000, 1_250_000)).toEqual({ tipo: 'al_dia', texto: '✓ Queda al día.' })
-  })
-  it('monto menor: queda debiendo la diferencia', () => {
-    expect(lineaSaldoCC(1_250_000, 1_000_000)).toEqual({ tipo: 'debe', texto: 'Queda debiendo $2.500.' })
-    expect(lineaSaldoCC(123_450, 100_000)).toEqual({ tipo: 'debe', texto: 'Queda debiendo $234,50.' })
-  })
-  it('monto mayor: avisa que supera la deuda', () => {
-    expect(lineaSaldoCC(1_250_000, 1_300_000)).toEqual({ tipo: 'supera', texto: 'Supera la deuda de $12.500.' })
-  })
-  it('sin monto o en cero: nada', () => {
-    expect(lineaSaldoCC(1_250_000, null)).toBeNull()
-    expect(lineaSaldoCC(1_250_000, 0)).toBeNull()
-  })
-})
-
-describe('inicialesCC', () => {
-  it.each([
-    ['María Gómez', 'MG'],
-    ['juan', 'J'],
-    ['  Ana  de la Cruz ', 'AD'],
-    ['', ''],
-    ['Ñandú Ávila', 'ÑÁ'],
-  ])('%j → %j', (nombre, esperado) => {
-    expect(inicialesCC(nombre)).toBe(esperado)
   })
 })
 

@@ -62,12 +62,6 @@ export function textoVariacion(pb: number | null): string | null {
   return `${pb > 0 ? 'Subió' : 'Bajó'} ${pct} %`
 }
 
-/** Lo leído de cantidad y pack, como en la boleta: «2 · x8», «5 kg · x4». */
-export function textoLeido(cantidadTexto: string | null, packTexto: string | null): string | null {
-  const partes = [cantidadTexto, packTexto].filter((p): p is string => p !== null && p !== '')
-  return partes.length === 0 ? null : partes.join(' · ')
-}
-
 export function textoDescartadas(n: number): string {
   return n === 1 ? '1 renglón no se pudo leer.' : `${n} renglones no se pudieron leer.`
 }

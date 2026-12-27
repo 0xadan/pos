@@ -1,7 +1,6 @@
-// RN-15, RF-32, HU-03 (@PC-4), T-PC4-02 tanda 1: bandera nueva `operador` de lib/modalesCaja (ModalOperador, tecla U).
-// Contrato: BANDERAS_MODAL suma 'operador' (bloqueo: 'modal', tipo: 'ignorar', Esc y Enter actúan sobre ella,
-// cuenta en «hay otro modal además del consultor»). La lectura del lector se ignora con sonido de error.
-// Aparte de modalesCaja.test.ts (que compara las 21 banderas históricas con el oráculo de T-DIS-01).
+// RN-15, RF-91, CP-72 (@PC-4 HU-06), T-PC4-08 tanda 1: bandera nueva `notas` de teclado/modalesCaja (ModalNotas y ModalNotaNueva).
+// Contrato: BANDERAS_MODAL suma 'notas' (bloqueo: 'modal', tipo: 'ignorar', Esc la cierra, cuenta en «hay otro modal
+// además del consultor»); EstadoModalesCaja la deja opcional, como `operador`. La lectura se ignora con sonido de error.
 import { describe, expect, it } from 'vitest'
 import {
   BANDERAS_MODAL,
@@ -19,27 +18,24 @@ function estado(...activas: string[]): EstadoModalesCaja {
   return e as unknown as EstadoModalesCaja
 }
 
-describe('modalesCaja: bandera `operador` (RN-15, RF-32)', () => {
+describe('modalesCaja: bandera `notas` (RN-15, RF-91)', () => {
   it('está entre las banderas', () => {
-    expect(BANDERAS_MODAL as readonly string[]).toContain('operador')
+    expect(BANDERAS_MODAL as readonly string[]).toContain('notas')
   })
   it('con el modal abierto: hay modal, el modo es Modal y la lectura se ignora con error', () => {
-    const e = estado('operador')
+    const e = estado('notas')
     expect(hayModalAbierto(e)).toBe(true)
     expect(hayModalSinConsultor(e)).toBe(true)
     expect(tipoModalCaja(e)).toBe('ignorar')
     expect(bloqueoDeLectura(e)).toBe('modal')
   })
-  it('Esc y Enter actúan sobre él', () => {
-    const e = estado('operador')
-    expect(modalActivo(e, 'cancelar')).toBe('operador')
-    expect(modalActivo(e, 'confirmar')).toBe('operador')
+  it('Esc la cierra', () => {
+    expect(modalActivo(estado('notas'), 'cancelar')).toBe('notas')
   })
-  it('sin la bandera nada cambia: ni modal ni bloqueo', () => {
+  it('sin la bandera nada cambia', () => {
     const e = estado()
     expect(hayModalAbierto(e)).toBe(false)
     expect(tipoModalCaja(e)).toBeNull()
     expect(bloqueoDeLectura(e)).toBeNull()
-    expect(modalActivo(e, 'cancelar')).toBeNull()
   })
 })

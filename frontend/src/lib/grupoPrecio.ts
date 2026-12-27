@@ -33,19 +33,9 @@ export function diferenciaConGrupo(producto: PrecioYCosto, grupo: PrecioYCosto):
   return { precioDistinto, costoDistinto, difiere: precioDistinto || costoDistinto }
 }
 
-/** «los 3 productos» (o «el producto» si es uno solo): lo que se completa en «confirmá el cambio de …». */
-export function textoConfirmacion(cantidad: number): string {
-  return cantidad === 1 ? 'el producto' : `los ${cantidad} productos`
-}
-
 /** «3 productos», «1 producto». */
 export function textoCantidad(cantidad: number): string {
   return cantidad === 1 ? '1 producto' : `${cantidad} productos`
-}
-
-/** Botón del modal de confirmación: «Cambiar los 3 precios». */
-export function textoBotonCambiar(cantidad: number): string {
-  return cantidad === 1 ? 'Cambiar el precio' : `Cambiar los ${cantidad} precios`
 }
 
 /** Saca las palabras que repiten todos los nombres al principio y al final («Coca-Cola Zero 1,5 L» → «Zero»). */

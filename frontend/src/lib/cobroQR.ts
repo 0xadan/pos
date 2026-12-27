@@ -581,10 +581,6 @@ export function primerTramoIntegrado<T extends TramoLista>(tramos: readonly T[],
   return tramos.findIndex((t) => esIntegrado(t))
 }
 
-export function mostrarConfirmarAMano<T extends TramoLista>(tramos: readonly T[], esIntegrado: (t: T) => boolean): boolean {
-  return primerTramoIntegrado(tramos, esIntegrado) !== -1
-}
-
 /** Cabe otro tramo y el medio se puede repetir (efectivo y fiado una sola vez). */
 export function puedeSumarMedio(
   medio: string,

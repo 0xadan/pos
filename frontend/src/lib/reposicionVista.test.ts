@@ -12,13 +12,11 @@ import {
   cuerpoDesdePedido,
   estadoDeChip,
   fechaFila,
-  insigniasGrupo,
   milesimasDeTexto,
   packDeTexto,
   proveedoresReposicion,
   puedeRestar,
   puedeSumar,
-  rangoTexto,
   restarPack,
   subvista,
   sumarPack,
@@ -235,9 +233,6 @@ describe('validarDias', () => {
 })
 
 describe('textos de la lista', () => {
-  it('rangoTexto', () => {
-    expect(rangoTexto('2026-12-10', '2026-12-16')).toBe('Del 10/12 al 16/12')
-  })
   it('textoVacio', () => {
     expect(textoVacio(7)).toBe('Sin ventas en estos 7 días.')
     expect(textoVacio(30)).toBe('Sin ventas en estos 30 días.')
@@ -284,20 +279,6 @@ describe('borradorPorProveedor (cambio 4)', () => {
     expect(borradorPorProveedor([r({ id: 1 }), r({ id: 8 }), r({ id: 5 })], 4)?.id).toBe(8)
   })
   it('lista vacía', () => expect(borradorPorProveedor([], 4)).toBeNull())
-})
-
-describe('insigniasGrupo', () => {
-  const borrador = { id: 2 } as ResumenPedido
-  it('sin borrador y con teléfono: sin insignias y «Armar pedido»', () => {
-    expect(insigniasGrupo(grupo(), null)).toEqual({ insignias: [], boton: 'Armar pedido' })
-  })
-  it('con borrador: «Borrador» y «Editar pedido»', () => {
-    expect(insigniasGrupo(grupo(), borrador)).toEqual({ insignias: ['Borrador'], boton: 'Editar pedido' })
-  })
-  it('sin teléfono válido: «Sin teléfono»', () => {
-    expect(insigniasGrupo(grupo({ telefonoValido: false }), borrador)).toEqual({ insignias: ['Borrador', 'Sin teléfono'], boton: 'Editar pedido' })
-    expect(insigniasGrupo(grupo({ telefonoValido: false }), null)).toEqual({ insignias: ['Sin teléfono'], boton: 'Armar pedido' })
-  })
 })
 
 describe('accionError', () => {

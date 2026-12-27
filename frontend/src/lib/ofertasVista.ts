@@ -62,11 +62,6 @@ export function textoPrecioKilo(o: Pick<Oferta, 'tipo' | 'items' | 'precioCentav
   return o.titulo.includes(t) ? null : t
 }
 
-/** «hasta 20/12» (la lista de ofertas elegidas). */
-export function textoHasta(o: Oferta): string {
-  return `hasta ${diaMes(o.vigenciaHasta)}`
-}
-
 /** «18/12 al 22/12» (el segundo renglón de la lista de ofertas; el tipo va aparte). */
 export function textoFechas(o: Pick<Oferta, 'vigenciaDesde' | 'vigenciaHasta'>): string {
   return `${diaMes(o.vigenciaDesde)} al ${diaMes(o.vigenciaHasta)}`
@@ -106,10 +101,6 @@ export function filtrar(ofertas: readonly Oferta[], chip: ChipOfertas, idsAlerta
     case 'bajo-piso':
       return ofertas.filter((o) => idsAlerta.includes(o.id))
   }
-}
-
-export function textoAvisoPiso(n: number): string {
-  return n === 1 ? '1 oferta quedó bajo el margen mínimo.' : `${n} ofertas quedaron bajo el margen mínimo.`
 }
 
 // --- Fechas de Buenos Aires ---
@@ -426,33 +417,6 @@ export function faltaParaSimular(f: FormOferta): string[] {
 
 // --- Simulador ---
 
-export interface FilaSimulador {
-  rotulo: string
-  valor: string
-}
-
-export function filasSimulador(ev: EvaluacionOferta, tipo: TipoOferta): { filas: FilaSimulador[]; pie: string | null } {
-  const seguro = ev.descuentoMaximoSeguroCentavos
-  // Misma cuenta que el backend usa en el 409 (backend/internal/ofertas/servicio/ofertas.go:203): un seguro mayor al
-  // precio normal no da un piso con sentido y se muestra «—».
-  const piso = ev.precioNormalCentavos - seguro
-  const ultima: FilaSimulador =
-    tipo === 'CRUZADA'
-      ? { rotulo: 'Descuento máximo seguro', valor: seguro > 0 ? formatearPantalla(seguro) : '—' }
-      : { rotulo: 'Precio mínimo seguro', valor: seguro > 0 && piso >= 0 ? formatearPantalla(piso) : '—' }
-  return {
-    filas: [
-      { rotulo: 'Precio normal', valor: formatearPantalla(ev.precioNormalCentavos) },
-      { rotulo: 'Con la oferta', valor: formatearPantalla(ev.precioOfertaCentavos) },
-      { rotulo: ev.costoEstimado ? 'Costo estimado' : 'Costo real', valor: formatearPantalla(ev.costoTotalCentavos) },
-      { rotulo: 'Margen sin oferta', valor: formatearPantalla(ev.margenSinOfertaCentavos) },
-      { rotulo: 'Margen mínimo', valor: formatearPantalla(ev.margenRequeridoCentavos) },
-      ultima,
-    ],
-    pie: ev.ventasExtraCada100 === null ? null : `Para ganar lo mismo: ${ev.ventasExtraCada100} ventas más cada 100`,
-  }
-}
-
 export type ModoFicha = 'nueva' | 'borrador' | 'activa' | 'con-ventas' | 'terminada'
 
 export function modoFicha(o: Oferta | null, conVentas: boolean): ModoFicha {
@@ -471,7 +435,6 @@ export interface Forzado {
 
 export const forzadoInicial = (): Forzado => ({ mensaje: null, pendiente: false })
 export const forzadoBajoPiso = (_f: Forzado, mensaje: string): Forzado => ({ mensaje, pendiente: false })
-export const forzadoPedir = (f: Forzado): Forzado => ({ mensaje: f.mensaje, pendiente: true })
 export const forzadoEditar = (_f: Forzado): Forzado => ({ mensaje: null, pendiente: false })
 
 /** El pedido con PIN se arma siempre del formulario vigente. */
@@ -480,26 +443,6 @@ export function cuerpoForzado(f: FormOferta, pin: string): Record<string, unknow
 }
 
 // --- Atajos de «Cuándo» (lienzo 00f4, OfeFichaPanel): Hoy | Este finde | Hasta fin de mes ---
-
-export type AtajoCuando = 'hoy' | 'finde' | 'mes'
-
-export const ATAJOS_CUANDO: readonly { id: AtajoCuando; nombre: string }[] = [
-  { id: 'hoy', nombre: 'Hoy' },
-  { id: 'finde', nombre: 'Este finde' },
-  { id: 'mes', nombre: 'Hasta fin de mes' },
-]
-
-/**
- * El día en que termina la oferta con cada atajo, como 'YYYY-MM-DD' (`hoy` también). «Hoy»: hoy; «Este finde»: el domingo
- * que viene (hoy, si es domingo); «Hasta fin de mes»: el último día del mes. Solo aritmética de calendario, sin zona horaria.
- */
-export function hastaDeAtajo(atajo: AtajoCuando, hoy: string): string {
-  const [a, m, d] = hoy.split('-').map(Number)
-  const dia = new Date(Date.UTC(a, m - 1, d))
-  if (atajo === 'finde') dia.setUTCDate(dia.getUTCDate() + ((7 - dia.getUTCDay()) % 7))
-  else if (atajo === 'mes') return `${a}-${dos(m)}-${dos(new Date(Date.UTC(a, m, 0)).getUTCDate())}`
-  return `${dia.getUTCFullYear()}-${dos(dia.getUTCMonth() + 1)}-${dos(dia.getUTCDate())}`
-}
 
 /** Avisa una vez por cada cambio de día en Buenos Aires (las ofertas empiezan y terminan a la medianoche); devuelve cómo cortarlo. */
 export function alCambiarElDia(avisar: () => void): () => void {
@@ -520,11 +463,6 @@ export function diaMesDeFecha(fecha: string): string {
 }
 
 // --- Resumen del panel sin oferta abierta ---
-
-export interface PendienteOferta {
-  id: number
-  texto: string
-}
 
 /** Vigentes ahora (filtro «Activas»). */
 /** P-Ofertas: vigentes, programadas, borradores y al final las terminadas; en cada grupo, el orden del backend. */
@@ -549,38 +487,6 @@ export function venceEn(o: Oferta, ahora: Date): 'hoy' | 'manana' | null {
   const [a, m, d] = hoy.split('-').map(Number)
   const s = new Date(Date.UTC(a, m - 1, d + 1))
   return fin === `${s.getUTCFullYear()}-${dos(s.getUTCMonth() + 1)}-${dos(s.getUTCDate())}` ? 'manana' : null
-}
-
-export interface ResumenOfertas {
-  vigentes: number
-  vencenPronto: number
-  bajoMargen: number
-  pendientes: PendienteOferta[]
-  /** Renglones que no entraron en `pendientes`. */
-  masPendientes: number
-}
-
-/** Todo se cuenta en pantalla sobre la lista entera ya cargada. */
-export function resumenOfertas(ofertas: readonly Oferta[], idsBajoMargen: readonly number[], ahora: Date, tope = 6): ResumenOfertas {
-  const vig = vigentes(ofertas, ahora)
-  const todos: PendienteOferta[] = []
-  let vencen = 0
-  for (const o of vig) {
-    const v = venceEn(o, ahora)
-    if (v !== null) vencen++
-    if (v === 'hoy') todos.push({ id: o.id, texto: `${o.titulo} vence hoy` })
-    else if (v === 'manana') todos.push({ id: o.id, texto: `${o.titulo} vence mañana (${diaMes(o.vigenciaHasta)})` })
-  }
-  const bajas = vig.filter((o) => idsBajoMargen.includes(o.id))
-  for (const o of bajas) todos.push({ id: o.id, texto: `${o.titulo} gana ${textoMargenPb(o.evaluacion.margenPb)}, menos que tu mínimo` })
-  for (const o of ofertas) if (o.estado === 'BORRADOR') todos.push({ id: o.id, texto: `${o.titulo} está en borrador, sin activar` })
-  return {
-    vigentes: vig.length,
-    vencenPronto: vencen,
-    bajoMargen: idsBajoMargen.length,
-    pendientes: todos.slice(0, tope),
-    masPendientes: Math.max(0, todos.length - tope),
-  }
 }
 
 // --- Lista del rediseño (T-CERO-05, lámina P-Ofertas) ---

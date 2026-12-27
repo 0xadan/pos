@@ -3,7 +3,7 @@
 // `claveSolicitud` nace con cada lectura y no se regenera nunca: con otra clave, confirmar da `boleta_ya_cargada`
 // (el token es de un solo uso). Plan T-PC5-09, tanda 1.
 import { esErrorDePedidoElegido } from '../lib/agendaVista'
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { ErrorApi, MENSAJE_GENERICO, mensajeError } from '../lib/api'
 import type { ClienteBoleta, Lectura } from '../lib/boletaApi'
 import { alertasDesdeRevisiones } from '../lib/costoVista'
 import { claseErrorLectura } from '../lib/boletaVista'
@@ -32,7 +32,7 @@ import { MENSAJE_NO_RECORDO, impuestosDesdePreferencia, preferenciaDeImpuestos, 
 import type { ClienteCostoImpuestos, PreferenciaImpuestos } from '../lib/costoImpuestos'
 import type { CamposLinea } from '../lib/compra'
 import type { ClienteCompras } from '../lib/comprasApi'
-import { hoyAR } from '../components/compras/fecha'
+import { hoyAR } from '../lib/fechaAR'
 import { guardarVencimientos } from '../lib/vencimientosCompra'
 import { recordarCompraGuardada } from './compra.svelte'
 
@@ -266,7 +266,7 @@ export async function recalcularImpuestos(costo: ClienteCostoImpuestos, compras:
       b.calculo = { fase: 'inactivo', mensaje: null }
     } catch (err) {
       if (mio !== pedidoCalculo) return
-      const mensaje = err instanceof ErrorApi ? (err.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : err.message) : MENSAJE_GENERICO
+      const mensaje = mensajeError(err)
       b.calculo = { fase: 'error', mensaje }
       return
     }

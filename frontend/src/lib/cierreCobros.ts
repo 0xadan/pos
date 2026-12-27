@@ -1,9 +1,12 @@
 // Facturas de cobros recibidos que salen con el Cierre Z (RF-20, RF-81, RN-23, RN-02, ADR 0114).
 // Cliente de la vista previa y textos del bloque del cierre. El backend decide qué entra; acá solo se muestra.
 // Nunca lee quién pagó (RNF-03): solo cantidades, montos, cuentas y motivos (con el cliente que debe, si es un fiado ya facturado).
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { etiquetaMotivoARevisar, fiadosDeJSON, motivoARevisarDeJSON, type FiadoPosible, type MotivoARevisar } from './cobrosFacturacion'
 import { formatearPantalla } from './dinero'
+import { validadores } from './respuesta'
+
+const { objeto, entero, lista } = validadores({ listaNulaVacia: true })
 
 export interface CobroDelCierre {
   id: number
@@ -35,25 +38,6 @@ export interface VistaCierreCobros {
   aRevisar: GrupoCierre
   sinFacturar: GrupoCierre
   tope: { razonSocial: string; nivelDespues: string }[]
-}
-
-type Objeto = Record<string, unknown>
-
-function invalido(): never {
-  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-function objeto(v: unknown): Objeto {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) invalido()
-  return v as Objeto
-}
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) invalido()
-  return v
-}
-function lista(v: unknown): unknown[] {
-  if (v === undefined || v === null) return []
-  if (!Array.isArray(v)) invalido()
-  return v
 }
 
 function grupoDeJSON(v: unknown): GrupoCierre {

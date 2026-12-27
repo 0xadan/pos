@@ -3,12 +3,12 @@
   // elegir el producto, ver «Qué trae» y cómo sale,
   // «Usar siempre este modelo» e imprimir una de prueba. La clásica no se prueba con imagen: se imprime desde la cola.
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { etiquetaAPng } from '../../lib/etiquetaModeloRaster'
   import { lineaProducto, partirMensaje, productoInicial, queTrae } from '../../lib/etiquetaModeloMuestra'
   import { pngABase64, soloPesables, type ClienteModelosEtiqueta, type DatosEtiqueta, type ModeloConSvg, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Casilla from '../base/Casilla.svelte'
@@ -42,18 +42,13 @@
   const soloKilo = $derived(datos !== null && !datos.pesable && soloPesables(modelo))
   const puedeProbar = $derived(!modelo.clasica && datos !== null && !noApto && !soloKilo && !trabajando && conSvg?.svg != null)
 
-  function mensaje(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
-
   async function cargarDatos(p: Producto): Promise<void> {
     try {
       datos = await modelosApi.datosProducto(p.id)
       producto = p
       if (aviso?.tono === 'error') aviso = null
     } catch (e) {
-      aviso = { tono: 'error', ...partirMensaje(mensaje(e)) }
+      aviso = { tono: 'error', ...partirMensaje(mensajeError(e)) }
     }
   }
 
@@ -66,7 +61,7 @@
       if (p === undefined) sinProductos = true
       else await cargarDatos(p)
     } catch (e) {
-      aviso = { tono: 'error', ...partirMensaje(mensaje(e)) }
+      aviso = { tono: 'error', ...partirMensaje(mensajeError(e)) }
     } finally {
       cargando = false
     }
@@ -86,7 +81,7 @@
       predeterminado = true
       onPredeterminado(m)
     } catch (e) {
-      aviso = { tono: 'error', ...partirMensaje(mensaje(e)) }
+      aviso = { tono: 'error', ...partirMensaje(mensajeError(e)) }
     } finally {
       trabajando = false
     }
@@ -106,7 +101,7 @@
       else aviso = { tono: 'error', ...partirMensaje(r.mensaje ?? 'La impresora no responde. La prueba no se imprimió.'), reintentar: true }
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'etiqueta_desactualizada' && producto !== null) await cargarDatos(producto)
-      aviso = { tono: 'error', ...partirMensaje(mensaje(e)) }
+      aviso = { tono: 'error', ...partirMensaje(mensajeError(e)) }
     } finally {
       trabajando = false
     }

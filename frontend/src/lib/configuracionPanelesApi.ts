@@ -18,13 +18,6 @@ export interface EstadoBalanza {
   formato: string
 }
 
-/** Un cajero bloqueado por equivocarse de PIN (ConfUsuarios): hasta qué hora. */
-export interface BloqueoCajero {
-  /** «18:42». */
-  hasta: string
-  intentos: number
-}
-
 export interface ClienteConfiguracionPaneles {
   /** ConfFiado «Límite de deuda por cliente»: el tope que se propone a un cliente nuevo; null = sin límite. */
   limiteFiado(): Promise<number | null>

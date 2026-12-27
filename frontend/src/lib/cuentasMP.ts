@@ -71,12 +71,6 @@ export function crearClienteMP(api: Api) {
   }
 }
 
-export function estadoMP(c: CuentaCobro): { conectada: boolean; texto: string } {
-  if (!c.tieneToken) return { conectada: false, texto: '' }
-  const sinCaja = c.mpExternalPosId ? '' : ' · sin caja: no sirve para QR'
-  return { conectada: true, texto: `Mercado Pago conectado${sinCaja}` }
-}
-
 const AVISOS: Record<string, string> = {
   sin_caja: 'Sin caja elegida: no sirve para cobrar con QR.',
   caja_sin_pdv: 'Esa caja no está en modo PDV: revisala en Mercado Pago.',

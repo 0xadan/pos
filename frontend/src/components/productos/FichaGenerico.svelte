@@ -2,7 +2,7 @@
   // Ficha de un genérico (P-Genericos; RF-59, RN-20, RN-21): un producto de precio libre con código 01 a 09. Código (solo
   // al crearlo), Nombre en la caja, Categoría (con su rubro) y Margen estimado. Guardar, crear y dar de baja piden el PIN
   // del Dueño (campo en la misma ficha; con el Dueño ya verificado no hace falta). El Cajero la ve sin margen ni botones.
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { crearClienteConfiguracion, type Generico } from '../../lib/configuracionApi'
   import { parsearMargenPb, pbAEntrada } from '../../lib/formProducto'
   import type { Categoria, Rubro } from '../../lib/productosApi'
@@ -53,11 +53,6 @@
   const libres = $derived(CODIGOS.filter((c) => !todos.some((g) => g.codigo === c)))
   const margenPb = $derived(parsearMargenPb(margen))
   const titulo = $derived(alta ? 'Genérico nuevo' : `Genérico ${codigo}`)
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   function nombreCategoria(c: Categoria): string {
     const r = rubros.find((x) => x.id === c.rubroId)?.nombre

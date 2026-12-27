@@ -5,7 +5,7 @@
 //  - 200/201 borran el pendiente y pasan a «hecho» ANTES de avisar a la caja (`alCobrar`), y un error de
 //    `alCobrar` nunca se clasifica: el cobro ya está hecho;
 //  - desde incierto/revisando solo salen 200, 201 y 409 `clave_repetida`; ante la duda, incierto.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { ErrorApi, mensajeError } from '../lib/api'
 import type { PedidoCobroCC, ResultadoCobroCC } from '../lib/clientesApi'
 import { formatearPantalla } from '../lib/dinero'
 import {
@@ -46,11 +46,6 @@ export interface DependenciasFlujoCC {
   /** Almacén del pendiente; sin definir usa `localStorage`; `null` = sin almacén. */
   almacen?: AlmacenPendiente | null
   ahora?: () => string // ISO 8601 UTC
-}
-
-export function mensajeErrorCC(e: unknown): string {
-  if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  return MENSAJE_GENERICO
 }
 
 export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
@@ -108,7 +103,7 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
     if (clienteId !== null) borrar(clienteId)
     pendiente = null
     ultimoError = e
-    mensaje = mensajeErrorCC(e)
+    mensaje = mensajeError(e)
     // Un rechazo de negocio prueba que la clave no se usó: del primer envío se conserva; de un reintento, no.
     if (huboIncierto) soltarClave()
     ir('rechazo')
@@ -168,14 +163,14 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
           if (estado === 'revisando') ir('incierto')
           return e instanceof ErrorApi && esErrorDePin(codigo)
             ? resultadoErrorPin(codigo, e.message)
-            : { errorPin: mensajeErrorCC(e) }
+            : { errorPin: mensajeError(e) }
         }
         if (primerEnvio) {
           // RF-77, RN-21: el Cajero no cobra a mano solo; el mismo pedido sale con el PIN (nunca a ciegas).
           if (!abrirVentanaPin(false)) {
             if (clienteId !== null) borrar(clienteId)
             pendiente = null
-            mensaje = mensajeErrorCC(e)
+            mensaje = mensajeError(e)
             ultimoError = e
             ir('pinCancelado')
           }
@@ -307,5 +302,3 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
     },
   }
 }
-
-export type FlujoCobroCC = ReturnType<typeof crearFlujoCobroCC>

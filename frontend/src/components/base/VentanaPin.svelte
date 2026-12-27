@@ -6,7 +6,7 @@
   // «Aceptar» o Enter (Enter llega por teclado/caja.ts → `confirmar`). Esc / ✕ cierran solo la ventanita.
   // Con `pin_bloqueado` quedan el mensaje y la ✕: «Aceptar» y el campo se deshabilitan.
   import { onMount, untrack } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { crearGuardaRafaga } from '../../lib/rafaga'
   import { horaBloqueo } from '../../lib/operador'
@@ -100,11 +100,6 @@
     if (campo && campo.value !== pin) campo.value = pin
   }
 
-  function mensaje(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
-
   function fallar(texto: string, bloquear = false, hastaBloqueo: Date | null = null): void {
     audio.error()
     error = bloquear && formatoAlmacen ? 'Demasiados intentos.' : texto
@@ -148,7 +143,7 @@
       if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
         const r = errorPinDe(e.codigo, e.message)
         fallar(r.errorPin, r.bloqueado === true, r.bloqueado ? hastaDelBloqueo(e.reintentarEnSeg, operador.estado.bloqueoPinHasta, Date.now()) : null)
-      } else fallar(mensaje(e))
+      } else fallar(mensajeError(e))
     } finally {
       ocupado = false
     }

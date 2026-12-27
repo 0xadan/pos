@@ -1,6 +1,6 @@
 // T-DIS-04 carril A: presentación de la lista de clientes (lienzo Cliente; decisión 9: deudores primero).
 import { describe, expect, it } from 'vitest'
-import { iniciales, insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre, textoLimiteFiado, type ClienteFila } from './iniciales'
+import { iniciales, insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre, type ClienteFila } from './iniciales'
 
 describe('iniciales', () => {
   it.each([
@@ -32,13 +32,6 @@ describe('ordenarDeudoresPrimero', () => {
   })
   it('lista vacía', () => {
     expect(ordenarDeudoresPrimero([])).toEqual([])
-  })
-})
-
-describe('textoLimiteFiado', () => {
-  it('con límite y sin límite (fía sin tope)', () => {
-    expect(textoLimiteFiado(5_000_000)).toBe('Límite de fiado $50.000')
-    expect(textoLimiteFiado(0)).toBe('Fiado sin tope')
   })
 })
 

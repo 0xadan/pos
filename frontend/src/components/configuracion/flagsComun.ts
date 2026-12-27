@@ -54,6 +54,3 @@ export function fuentesCodigosDe(v: unknown): FuentesCodigos {
   const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
   return { openfoodfacts: o.openfoodfacts !== false, preciosclaros: o.preciosclaros !== false, supermercados: o.supermercados !== false }
 }
-
-/** Casilla de 24 px. */
-export const CASILLA = 'm-0 size-[1.5em] flex-none accent-tinta'

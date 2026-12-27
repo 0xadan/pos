@@ -3,12 +3,15 @@
 // precio sugerido. Importes en *_centavos y márgenes en *_pb, enteros
 // (RNF-12): una respuesta con un importe no entero se rechaza. Sin reintentos
 // en POST/PUT. Plan T-PC1-20, tanda C.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { cuerpoAumento, type FilaAumento, type PedidoAumento } from './aumento'
 import type { ResultadoExportacionPLU } from './balanza'
 import { fotoUrlPropia } from './fotoUrl'
 import { mapearAtribucion, type AtribucionFoto } from './ean'
 import type { GrupoDeProducto } from './grupoPrecio'
+import { exigirId, validadores } from './respuesta'
+
+const { invalido, objeto: obj, lista, entero, enteroONulo, texto, textoONulo, booleano } = validadores({ ausenteEsNulo: true })
 
 export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
 /** Unidad del contenido neto (RF-16, ADR 0068): gramos o mililitros. */
@@ -227,44 +230,7 @@ export interface ClienteProductos {
 
 // --- validación de la respuesta ---------------------------------------------
 
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
 type Obj = Record<string, unknown>
-
-function obj(v: unknown): Obj {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Obj
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function textoONulo(v: unknown): string | null {
-  return v === null || v === undefined ? null : texto(v)
-}
-
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
 
 function uno<T extends string>(v: unknown, validos: readonly T[]): T {
   if (typeof v !== 'string' || !validos.includes(v as T)) throw invalido()
@@ -382,10 +348,6 @@ function mapearFila(v: unknown): FilaAumento {
 }
 
 // --- validación del pedido ---------------------------------------------------
-
-function exigirId(id: number): void {
-  if (!Number.isSafeInteger(id) || id <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
-}
 
 function cuerpoProducto(d: DatosProducto): Obj {
   return {

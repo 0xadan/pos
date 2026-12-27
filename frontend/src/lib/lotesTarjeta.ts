@@ -126,8 +126,6 @@ export function crearClienteLotes(api: Api) {
   }
 }
 
-export type ClienteLotes = ReturnType<typeof crearClienteLotes>
-
 /** El primer cierre identifica el renglón: no cambia cuando entra otro del mismo lote. */
 export function claveLoteTarjeta(l: LoteTarjeta): number {
   return l.cierres[0].conciliacionId

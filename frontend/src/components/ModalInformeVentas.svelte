@@ -6,7 +6,7 @@
   //   'ignorar' (lo maneja la caja). Imprimir no abre el cajón.
   import { onMount } from 'svelte'
   import type { Snippet } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { ErrorApi, MENSAJE_GENERICO, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { ALTOS_BARRA, ANCHOS_BARRA, pasoBarra } from '../lib/barras'
   import { formatearCantidadEntera, formatearPantalla } from '../lib/dinero'
@@ -230,7 +230,7 @@
     } catch (e) {
       if (n !== pedido) return
       audio.error()
-      if (e instanceof ErrorApi) error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+      if (e instanceof ErrorApi) error = mensajeError(e)
       else error = MENSAJE_GENERICO
     }
   }
@@ -260,7 +260,7 @@
       aviso = 'Informe impreso.'
     } catch (e) {
       audio.error()
-      if (e instanceof ErrorApi) error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+      if (e instanceof ErrorApi) error = mensajeError(e)
       else error = MENSAJE_GENERICO
     } finally {
       imprimiendo = false

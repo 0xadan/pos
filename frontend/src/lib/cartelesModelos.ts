@@ -86,10 +86,6 @@ export function galeria(p: Partes, medio: Medio): OpcionModelo[] {
   return modelosDe(p, medio).map((id) => ({ id, nombre: nombreModelo(id, p.tipo) }))
 }
 
-export function galeriaUnica(p: Partes, medio: Medio): boolean {
-  return modelosDe(p, medio).length === 1
-}
-
 export function moldeDe(medio: Medio, modelo: string): Molde {
   if (medio === 'gondola') return 'horizontal80'
   if (medio === 'mostrador') return 'vertical80'

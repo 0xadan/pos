@@ -314,10 +314,6 @@ export function itemsDetalle(detalle: Record<string, unknown> | null | undefined
   return items
 }
 
-export function tieneDetalle(e: EntradaAuditoria): boolean {
-  return itemsDetalle(e.detalle).length > 0
-}
-
 // --- Filas y paginación -------------------------------------------------------------------------------------
 
 export interface FilaAuditoria {

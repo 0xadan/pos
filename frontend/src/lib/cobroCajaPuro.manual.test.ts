@@ -5,12 +5,9 @@
 // Contrato (frontend/src/lib/cobroCajaPuro.ts):
 //   export function montoCobroManual(pagos: readonly TramoCobroPedido[]): number
 //     suma de los tramos TRANSFERENCIA, QR y TARJETA; el efectivo y el fiado no cuentan.
-//   export function esCobroManualSinPin(e: unknown): boolean
-//     ErrorApi 409 con codigo 'pin_requerido'.
 //   export function pedidoConPin(p: PedidoCobrar, pin: string): PedidoCobrar   // copia con pin; no muta
 import { describe, expect, it } from 'vitest'
-import { ErrorApi } from './api'
-import { abreCobroAMano, esCobroManualSinPin, montoCobroManual, pedidoConPin } from './cobroCajaPuro'
+import { abreCobroAMano, montoCobroManual, pedidoConPin } from './cobroCajaPuro'
 import type { PedidoCobrar } from './ticket'
 
 describe('montoCobroManual (la cifra de «Cobro a mano de $X»)', () => {
@@ -28,15 +25,6 @@ describe('montoCobroManual (la cifra de «Cobro a mano de $X»)', () => {
   it('sin tramos digitales es 0', () => {
     expect(montoCobroManual([{ medio: 'EFECTIVO', montoCentavos: 100 }])).toBe(0)
     expect(montoCobroManual([])).toBe(0)
-  })
-})
-
-describe('esCobroManualSinPin', () => {
-  it('solo el 409 pin_requerido', () => {
-    expect(esCobroManualSinPin(new ErrorApi('pin_requerido', 'Ingresá el PIN del Dueño para confirmar el cobro a mano.', 409))).toBe(true)
-    expect(esCobroManualSinPin(new ErrorApi('pin_incorrecto', 'PIN incorrecto.', 403))).toBe(false)
-    expect(esCobroManualSinPin(new ErrorApi('sin_permiso', 'x', 403))).toBe(false)
-    expect(esCobroManualSinPin(new Error('x'))).toBe(false)
   })
 })
 

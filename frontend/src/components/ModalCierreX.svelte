@@ -3,7 +3,7 @@
   // ciego, maestro §10). Enter imprime lo mismo que se ve (mismo «hasta»), Esc / Alt+V cierran sin imprimir. Modo MODAL
   // (el lector se ignora).
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type CierreX } from '../lib/cajaApi'
   import { textoDesdeApertura } from '../lib/modalesDinero'
@@ -31,11 +31,6 @@
   let cargando = $state(true)
   let enviando = $state(false)
   let error = $state<string | null>(null)
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   async function cargar(): Promise<void> {
     cargando = true

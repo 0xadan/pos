@@ -1,7 +1,11 @@
 // «Buscar fotos que faltan» (RF-12, RF-56, ADR 0135): el servidor busca de fondo, por código de barras, la foto de los
 // productos sin foto; acá se sigue el avance y se piden las encontradas para revisar. Ninguna se guarda sola.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { mapearOpcionFoto, type OpcionFoto } from './fotosApi'
+import { validadores } from './respuesta'
+
+const { invalido, enteroDesde } = validadores()
+const entero = (v: unknown): number => enteroDesde(v, 0)
 
 export interface BusquedaFotos {
   buscando: boolean
@@ -28,13 +32,6 @@ export interface ClienteFotosInternet {
   porRevisar(limite: number): Promise<FotoPorRevisar[]>
   /** Ninguna de las encontradas sirve: no se vuelven a mostrar para revisar. */
   descartar(productoId: number): Promise<void>
-}
-
-const invalido = (): ErrorApi => new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw invalido()
-  return v
 }
 
 function mapearEstado(v: unknown): BusquedaFotos {

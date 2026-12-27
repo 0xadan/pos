@@ -8,18 +8,13 @@ import {
   clasificarErrorImprimir,
   elegirMedio,
   elegirModelo,
-  elegirPorHoja,
-  MAX_COPIAS,
-  orientacionDe,
   pieDeCartel,
   puedeImprimir,
   puedeRestarCopia,
   puedeSumarCopia,
   mensajeLoteParcial,
   rearmar,
-  restarCopia,
   seleccionInicial,
-  sumarCopia,
   textoImprimirLote,
   type CargaCartel,
 } from './cartelesModal'
@@ -121,13 +116,10 @@ describe('pie y botón', () => {
 
 describe('copias', () => {
   it('de 1 a 10, con − y + apagados en los topes', () => {
-    expect(restarCopia(1)).toBe(1)
-    expect(sumarCopia(MAX_COPIAS)).toBe(10)
     expect(puedeRestarCopia(1)).toBe(false)
     expect(puedeSumarCopia(1)).toBe(true)
     expect(puedeSumarCopia(10)).toBe(false)
     expect(puedeRestarCopia(10)).toBe(true)
-    expect(sumarCopia(9)).toBe(10)
   })
 })
 
@@ -140,11 +132,6 @@ describe('selección y rearmado', () => {
     let s = seleccionInicial(partes(), almacen)
     s = elegirMedio(s, partes(), 'vidriera', almacen)
     expect(s).toMatchObject({ medio: 'vidriera', modelo: 'precio' })
-    s = elegirPorHoja(s, partes(), 2)
-    expect(orientacionDe(s)).toBe('horizontal')
-    s = elegirModelo(s, partes(), 'fiambreria')
-    expect(orientacionDe(s)).toBe('vertical')
-    expect(elegirPorHoja(s, partes(), 4).porHoja).toBe(4)
   })
   it('un medio sin modelos no se puede elegir', () => {
     const s = seleccionInicial(CRUZADA, almacen)

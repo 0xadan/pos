@@ -72,15 +72,6 @@ export function rotuloImpuesto(i: ImpuestoCompra): string {
   return i.esIva ? i.nombre : `${i.nombre} ${pbAEntrada(i.pb)} %`
 }
 
-/** Tildar un IVA destilda el otro; los demás se suman. */
-export function alternarImpuesto(lista: readonly ImpuestoCompra[], elegidos: readonly number[], id: number): number[] {
-  if (elegidos.includes(id)) return elegidos.filter((e) => e !== id)
-  const nuevo = lista.find((i) => i.id === id)
-  if (nuevo === undefined) return [...elegidos]
-  const base = nuevo.esIva ? elegidos.filter((e) => lista.find((i) => i.id === e)?.esIva !== true) : elegidos
-  return [...base, id]
-}
-
 /** Lo que entiende `POST /api/catalogo/costo-con-impuestos`: el IVA elegido y la suma de los demás. */
 export function pbDeElegidos(lista: readonly ImpuestoCompra[], elegidos: readonly number[]): { ivaPb: number; otrosPb: number } {
   let ivaPb = 0
@@ -91,16 +82,6 @@ export function pbDeElegidos(lista: readonly ImpuestoCompra[], elegidos: readonl
     else otrosPb += i.pb
   }
   return { ivaPb, otrosPb }
-}
-
-/** Los ids que corresponden a cómo pasa los precios un proveedor (su IVA y, si hay uno igual, su «otros»). */
-export function idsDePreferencia(lista: readonly ImpuestoCompra[], ivaPb: number, otrosPb: number): number[] {
-  const ids: number[] = []
-  const iva = lista.find((i) => i.esIva && i.pb === ivaPb)
-  if (iva !== undefined) ids.push(iva.id)
-  const otro = otrosPb > 0 ? lista.find((i) => !i.esIva && i.pb === otrosPb) : undefined
-  if (otro !== undefined) ids.push(otro.id)
-  return ids
 }
 
 /** «3», «10,5» → pb entre 1 y 10000; null si no se entiende. */

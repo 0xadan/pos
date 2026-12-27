@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   esDevolucionTotal,
-  itemsPedido,
   kilosAEntrada,
   leerKilos,
   montoDevolucion,
@@ -107,9 +106,6 @@ describe('total, pedido y textos', () => {
   it('los ítems sin disponible no cuentan para el total', () => {
     const agotado = { ...COCA, devueltoMilesimas: 3000, disponibleMilesimas: 0 }
     expect(esDevolucionTotal([YERBA, agotado], { 1: 2000 })).toBe(true)
-  })
-  it('pedido parcial: solo los que vuelven', () => {
-    expect(itemsPedido([YERBA, COCA], { 1: 1000, 2: 0 })).toEqual([{ itemId: 1, cantidadMilesimas: 1000 }])
   })
   it('renglón chico: «Compró», «quedan» y kilos', () => {
     expect(textoCompro(YERBA)).toBe('Compró 2 · $9.000')

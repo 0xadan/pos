@@ -1,10 +1,9 @@
 // «Esperar transferencia» del cobro de cuenta (T-NUE-45, RF-08, RF-21, ADR 0102). Una clave de solicitud por cobro sin
 // resolver; la búsqueda la hace el backend y acá se consulta cada 2 s mientras `buscando`. Nunca se elige sola entre
 // varias candidatas. Confirmar es idempotente (por el ID del pago): ante la duda se vuelve a tocar.
-import { ErrorApi } from '../lib/api'
+import { ErrorApi, mensajeError } from '../lib/api'
 import type { ClienteClientesApi, EsperaCC, PedidoEsperaCC, ResultadoCobroCC } from '../lib/clientesApi'
 import { claveNueva, clasificarError } from '../lib/cobroCuentaPendiente'
-import { mensajeErrorCC } from './flujoCobroCC.svelte'
 
 export const INTERVALO_ESPERA_CC_MS = 2000
 
@@ -59,7 +58,7 @@ export function crearEsperaCC(api: ApiEsperaCC, alAprobar: (clienteId: number, r
     try {
       await accion()
     } catch (e) {
-      error = mensajeErrorCC(e)
+      error = mensajeError(e)
       if (e instanceof ErrorApi && e.codigo === 'no_disponible') sinAuto = true
       if (clasificarError(e, true) !== 'incierto') clave = null
     } finally {
@@ -132,5 +131,3 @@ export function crearEsperaCC(api: ApiEsperaCC, alAprobar: (clienteId: number, r
     },
   }
 }
-
-export type EsperaCCStore = ReturnType<typeof crearEsperaCC>

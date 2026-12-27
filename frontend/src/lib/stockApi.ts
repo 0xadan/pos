@@ -4,6 +4,9 @@
 // primer resultado (200) y con otros datos da 409. Nunca reintenta solo. Respuesta con enteros estrictos.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, type Api } from './api'
 import { MAX_LARGO_MOTIVO, MAX_STOCK_MILESIMAS, TXT_MOTIVO_FALTA, TXT_MOTIVO_LARGO, TXT_STOCK_IGUAL, TXT_STOCK_INVALIDO } from './stock'
+import { validadores } from './respuesta'
+
+const { invalido, entero, texto, objeto } = validadores()
 
 export interface PedidoAjusteStock {
   claveSolicitud: string
@@ -67,25 +70,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** Clave nueva por intento: al repetir tras un `stock_cambio` hay que usar otra. */
 export function nuevaClaveSolicitud(): string {
   return crypto.randomUUID()
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function objeto(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
 }
 
 function mapearMovimiento(v: unknown): MovimientoStock {
@@ -193,7 +177,7 @@ const TEXTOS: Record<string, string> = {
   padre_inactivo: 'El producto está dado de baja.',
   stock_no_controlado: 'Este producto no controla stock. Activá el control primero.',
   stock_cambio: 'El stock cambió mientras lo editabas. Revisalo y probá de nuevo.',
-  solicitud_repetida: 'Esa carga ya se hizo con otros datos. Actualizá la pantalla.',
+  clave_repetida: 'Esa carga ya se hizo con otros datos. Actualizá la pantalla.',
 }
 const DATOS_STOCK = new Set([TXT_STOCK_INVALIDO, TXT_STOCK_IGUAL])
 const DATOS_MOTIVO = new Set([TXT_MOTIVO_FALTA, TXT_MOTIVO_LARGO])

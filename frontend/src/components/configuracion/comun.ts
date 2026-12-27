@@ -37,16 +37,6 @@ export function mensajeDe(e: unknown): string {
   return e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
 }
 
-/** Tarjeta blanca de la sección. */
-export const CLASE_SECCION = 'flex flex-col gap-2.5 rounded-bloque border border-linea bg-superficie p-3'
-/** h2 de sección. */
-export const CLASE_TITULO = 'm-0 text-panel font-extrabold text-tinta'
-/** Campo suelto (lo que no usa la pieza `Campo` de la base). */
-export const CLASE_CAMPO = 'mt-0.75 h-8.5 w-full rounded-control border border-borde-control bg-superficie px-2.5 text-control font-medium'
-/** Primario. */
-export const CLASE_BOTON = 'h-9 cursor-pointer rounded-control border border-azul bg-azul px-3 text-control font-semibold text-white disabled:cursor-default disabled:opacity-45'
-/** Botón chico de fila o tarjeta. */
-export const CLASE_BOTON_SUAVE = 'h-7.5 cursor-pointer rounded-control border border-borde-control bg-superficie px-3 text-control font-semibold disabled:cursor-default disabled:opacity-45'
 /** Solo si el servidor guardó pero no lo pudo aplicar en el momento. */
 export const GUARDADO_SIN_APLICAR = 'Guardado. Reiniciá el programa para que se aplique.'
 

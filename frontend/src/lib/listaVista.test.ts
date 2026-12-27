@@ -9,16 +9,12 @@ import {
   claseErrorLeerLista,
   motivoPrincipalLista,
   textoActual,
-  textoCostoActual,
-  textoDiferenciaCentavos,
   textoDiferenciaPb,
   textoCotizacionesGuardadas,
   textoGuardarCotizaciones,
   textoMotivoLista,
-  textoOtroProveedor,
   textoPeso,
   textoPorUnidad,
-  textoPresentacion,
   textoSinResultados,
   validarArchivoLista,
 } from './listaVista'
@@ -131,28 +127,11 @@ describe('comparación (CP-17)', () => {
     expect(textoDiferenciaPb(7, 2)).toBe('0,1 %')
   })
 
-  it('la diferencia en pesos solo si hay dato', () => {
-    expect(textoDiferenciaCentavos(30000, 1000, 3)).toBe('$300')
-    expect(textoDiferenciaCentavos(6050, 100, 2)).toBe('$60,50')
-    expect(textoDiferenciaCentavos(0, null, 2)).toBeNull()
-    expect(textoDiferenciaCentavos(30000, 1000, 1)).toBeNull()
-  })
-
   it('por unidad, costo actual (≈ si es estimado) y presentación', () => {
     expect(textoPorUnidad(300000, 'NORMAL')).toBe('$3.000')
     expect(textoPorUnidad(620000, 'PESABLE')).toBe('$6.200/kg')
-    expect(textoCostoActual({ costoActualCentavos: 330000, costoActualReal: true, productoTipo: 'NORMAL' })).toBe('Costo actual $3.300')
-    expect(textoCostoActual({ costoActualCentavos: 950000, costoActualReal: false, productoTipo: 'PESABLE' })).toBe('Costo actual ≈ $9.500/kg')
-    expect(textoPresentacion({ unidadesPorPack: 6, precioCostoCentavos: 1800000 }, 'NORMAL')).toBe('Pack x6 · $18.000')
-    expect(textoPresentacion({ unidadesPorPack: 1, precioCostoCentavos: 119000 }, 'NORMAL')).toBe('Por unidad')
-    expect(textoPresentacion({ unidadesPorPack: 1, precioCostoCentavos: 620000 }, 'PESABLE')).toBe('Por kilo')
     expect(textoActual(118000, 'NORMAL')).toBe('Actual $1.180')
     expect(textoActual(600000, 'PESABLE')).toBe('Actual $6.000/kg')
-  })
-
-  it('otro proveedor: día y mes del mismo año; con año si es de otro', () => {
-    expect(textoOtroProveedor('Mayorista Norte', '2026-12-02', '2026-12-18')).toBe('Mayorista Norte · 02/12')
-    expect(textoOtroProveedor('Mayorista Norte', '2025-12-02', '2026-12-18')).toBe('Mayorista Norte · 02/12/2025')
   })
 
   it('textos de estados', () => {

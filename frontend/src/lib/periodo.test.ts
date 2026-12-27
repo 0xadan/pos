@@ -13,7 +13,6 @@ import {
   rangoDe,
   rangoMes,
   restarDias,
-  rotuloPeriodo,
 } from './periodo'
 
 describe('fechaEnAR', () => {
@@ -67,10 +66,6 @@ describe('periodoElegido', () => {
 describe('textos', () => {
   it('píldoras del lienzo en orden y rótulo para «Vendido …»', () => {
     expect(PERIODOS_RAPIDOS.map((p) => p.nombre)).toEqual(['Hoy', 'Ayer', 'Esta semana'])
-    expect(rotuloPeriodo('hoy')).toBe('hoy')
-    expect(rotuloPeriodo('ayer')).toBe('ayer')
-    expect(rotuloPeriodo('semana')).toBe('esta semana')
-    expect(rotuloPeriodo('otro')).toBe('en el período')
   })
 })
 
@@ -148,6 +143,5 @@ describe('Este mes (T-PC5-06)', () => {
   it('las listas y el rótulo', () => {
     expect(PERIODOS_RAPIDOS).toHaveLength(3)
     expect(PERIODOS_CON_MES.map((p) => p.nombre)).toEqual(['Hoy', 'Ayer', 'Esta semana', 'Este mes'])
-    expect(rotuloPeriodo('mes')).toBe('este mes')
   })
 })

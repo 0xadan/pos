@@ -20,12 +20,10 @@ import {
 import type { ResultadoCosto } from './costoImpuestos'
 import { costoUnitarioDePack } from './dinero'
 import {
-  coincideConPreferencia,
   impuestosDesdePreferencia,
   impuestosPorDefecto,
   impuestosValidos,
   preferenciaDeImpuestos,
-  textoFranja,
   ubicarErrorProveedor,
   type ImpuestosBoleta,
 } from './impuestosBoleta'
@@ -180,15 +178,5 @@ describe('lib/impuestosBoleta (RF-92)', () => {
     expect(preferenciaDeImpuestos(SUMAR_21_3)).toEqual({ costoSinImpuestos: true, ivaPb: 2100, otrosImpuestosPb: 300 })
     expect(preferenciaDeImpuestos({ ...SUMAR_21_3, modo: 'FINAL' })).toMatchObject({ costoSinImpuestos: false })
     expect(preferenciaDeImpuestos({ ...SUMAR_21_3, otros: 'x' })).toBeNull()
-  })
-
-  it('textos de la franja', () => {
-    expect(textoFranja(impuestosPorDefecto(), null, 'Sur')).toBe('Ya es el precio final. No se suma nada.')
-    expect(textoFranja(SUMAR_21_3, null, 'Distribuidora Sur')).toBe('Falta sumar impuestos: IVA 21 % y otros impuestos 3 %.')
-    const pref = { costoSinImpuestos: true, ivaPb: 2100, otrosImpuestosPb: 300 }
-    expect(coincideConPreferencia(SUMAR_21_3, pref)).toBe(true)
-    expect(textoFranja(SUMAR_21_3, pref, 'Distribuidora Sur')).toBe('Falta sumar impuestos: IVA 21 % y otros impuestos 3 %. Recordado para Distribuidora Sur.')
-    expect(textoFranja({ ...SUMAR_21_3, ivaPb: 0, otros: '0' }, null, null)).toBe('Falta sumar impuestos: sin IVA.')
-    expect(textoFranja({ ...SUMAR_21_3, ivaPb: 1050 }, pref, 'Sur')).toBe('Falta sumar impuestos: IVA 10,5 % y otros impuestos 3 %.')
   })
 })

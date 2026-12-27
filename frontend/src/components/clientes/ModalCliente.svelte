@@ -3,7 +3,7 @@
   // ficha. En el alta se propone el límite de fiado por defecto (ADR 0087) y, si no se toca, no se manda. El backend
   // valida igual (DNI, límite, PIN del Cajero).
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import type { Cliente, ClienteClientesApi } from '../../lib/clientesApi'
   import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
@@ -55,11 +55,6 @@
   let pidioPin = $state(false)
   const conPin = $derived(operador.estado.rol === 'CAJERO' || pidioPin)
 
-  function mensaje(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
-
   async function ejecutar(accion: () => Promise<unknown>): Promise<void> {
     if (ocupado) return
     ocupado = true
@@ -75,7 +70,7 @@
         queueMicrotask(() => campoPin?.focus())
         return
       }
-      const m = mensaje(e)
+      const m = mensajeError(e)
       if (m === MENSAJE_PLAZO) errorPlazo = m
       else error = m
     } finally {

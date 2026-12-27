@@ -1,7 +1,10 @@
 // Cliente de los modelos de etiqueta del Dueño (RF-15, T-PC6-21; contrato en docs/tareas/T-PC6-21/02-plan.md).
 // Los tipos son exactos al JSON del backend (snake_case). Los textos de error son los del backend (uno por
 // código). La pantalla no calcula plata: los textos y el precio vienen de `datos`. Sin reintentos.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { ErrorApi, type Api } from './api'
+import { exigirId, validadores } from './respuesta'
+
+const { invalido, objeto } = validadores()
 
 export type MarcaEtiqueta = 'nombre' | 'precio' | 'precio_kilo' | 'precio_100g' | 'antes' | 'fecha'
 
@@ -106,19 +109,6 @@ export interface ClienteModelosEtiqueta {
   probarSinGuardar(svg: string, prueba: PruebaModelo): Promise<ResultadoPrueba>
 }
 
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function objeto(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function exigirId(n: number): void {
-  if (!Number.isSafeInteger(n) || n <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
-}
-
 function modelo(v: unknown): ModeloEtiqueta {
   const o = objeto(v)
   if (
@@ -210,7 +200,7 @@ export function crearClienteModelosEtiqueta(api: Api): ClienteModelosEtiqueta {
     },
     async datos(ids) {
       if (ids.length < 1 || ids.length > 20) throw new ErrorApi('datos_invalidos', 'Elegí de 1 a 20 etiquetas.', 0)
-      ids.forEach(exigirId)
+      ids.forEach((n) => exigirId(n))
       const o = objeto(await api.pedir<unknown>('GET', `/api/etiquetas/datos?ids=${ids.join(',')}`))
       if (!Array.isArray(o.etiquetas)) throw invalido()
       return o.etiquetas.map(dato)

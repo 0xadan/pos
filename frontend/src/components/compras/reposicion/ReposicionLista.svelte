@@ -5,7 +5,7 @@
   // Lo anotado va primero, con quién lo anotó; se anota con el buscador de arriba y se quita en su renglón (T-NUE-150).
   // «Sugerencias de la IA» lleva al Asistente: el backend solo las da como borrador suyo (RF-83).
   import { onMount } from 'svelte'
-  import { ErrorApi } from '../../../lib/api'
+  import { ErrorApi, mensajeError } from '../../../lib/api'
   import { formatearPantalla, importeLinea } from '../../../lib/dinero'
   import { textoAnotado, textoFueraDelBorrador } from '../../../lib/faltantesApi'
   import { hrefGestion } from '../../../lib/gestion'
@@ -26,7 +26,6 @@
   import type { ColumnaTabla } from '../../base/tabla'
   import { armarPedido } from '../armarPedido'
   import ComprasTabs from '../ComprasTabs.svelte'
-  import { mensajeError } from '../errores'
   import BuscarProducto from './BuscarProducto.svelte'
   import { cantidadEnPacks, textoPacks } from './packs'
 

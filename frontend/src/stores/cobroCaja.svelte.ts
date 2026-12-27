@@ -15,7 +15,7 @@ import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ven
 import { ventanaPin } from './ventanaPin.svelte'
 import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
 import { avisoReaperturaFallida, puedeAbrirCobro, type PedidoCobrar } from '../lib/ticket'
-import type { PasoCobro } from '../components/ModalCobro.svelte'
+import type { PasoCobro } from '../lib/listaMedios'
 import { cobroQR } from './cobroQR.svelte'
 import { cobrosRecibidos } from './cobrosRecibidos.svelte'
 import { api } from './sesion.svelte'

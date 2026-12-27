@@ -4,7 +4,6 @@ import type { Partes } from './cartelesApi'
 import {
   claveUltimoModelo,
   galeria,
-  galeriaUnica,
   guardarUltimoModelo,
   mediosDisponibles,
   medioInicial,
@@ -111,9 +110,6 @@ describe('galería por tipo y medio', () => {
   it('2x1 de Cantidad: la tira trae un solo modelo, ya elegido', () => {
     const p = partes({ modelos: { vertical: ['precio_gigante'], horizontal: ['precio_gigante'], tira: ['dos_por_uno'], a4: ['precio', 'dos_por_uno'] } })
     expect(galeria(p, 'estante')).toEqual([{ id: 'dos_por_uno', nombre: '2x1' }])
-    expect(galeriaUnica(p, 'estante')).toBe(true)
-    expect(galeriaUnica(p, 'mostrador')).toBe(true)
-    expect(galeriaUnica(partes(), 'mostrador')).toBe(false)
   })
   it('abre en Mostrador cuando se puede; si no, en el primero que sirve', () => {
     expect(medioInicial(partes())).toBe('mostrador')

@@ -5,7 +5,7 @@
   // recibe `{ id, describe }` para enlazarlo.
   import type { Snippet } from 'svelte'
   import type { HTMLInputAttributes } from 'svelte/elements'
-  import { escribirComaNumerica } from '../../lib/comaNumerica'
+  import { escribirComaNumerica } from '../../teclado/comaNumerica'
   import { entradaDesdeTexto, marcaPuntoDecimal } from '../../lib/montoEntrada'
   import AvisoPuntoDecimal from '../AvisoPuntoDecimal.svelte'
   import Icono from './Icono.svelte'

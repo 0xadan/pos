@@ -1,10 +1,14 @@
+<script lang="ts" module>
+  export type { ModoModalSenaEnvase } from '../lib/modalesDinero'
+</script>
+
 <script lang="ts">
   // Seña o envase (RF-35, RN-15, RN-21, RN-22, HU-17), lienzo C-Sena-o-envase: «Recibís la plata» suma la línea al
   // ticket en curso; «La devolvés» (sin ticket) pide el motivo y el PIN del Dueño en la ventanita (stores/ventanaPin),
   // con POST /api/caja/senas-envases/devolucion (misma auditoría). Modo MODAL 'ignorar': una ráfaga del lector que
   // llegó a un campo se deshace.
   import { onMount, untrack } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { ErrorApi, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteDevoluciones, type ResultadoDevolucion } from '../lib/devolucionesApi'
   import { formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
@@ -21,7 +25,7 @@
   import Icono from './base/Icono.svelte'
   import Ventana from './base/Ventana.svelte'
 
-  export type ModoModalSenaEnvase = 'agregar_sena' | 'agregar_envase' | 'devolver'
+  import type { ModoModalSenaEnvase } from '../lib/modalesDinero'
   type Accion = 'AGREGAR' | 'DEVOLVER'
   type Tipo = 'SENA' | 'ENVASE'
 
@@ -101,11 +105,6 @@
     },
     esDeRafaga,
   })
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null

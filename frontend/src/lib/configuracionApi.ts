@@ -1,7 +1,10 @@
 // Cliente HTTP de la pantalla de Configuración (RNF-10, RN-21, RF-27, RF-59).
 // Las claves de `valores` pasan tal cual: son las de cada archivo. El PIN
 // viaja en el cuerpo y no se guarda. Nunca reintenta. T-PC1-24.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { fallarRespuesta as invalida, validadores } from './respuesta'
+
+const { objeto, texto, booleano, entero } = validadores()
 
 export type NombreSeccion = 'flags' | 'comercio' | 'impresora' | 'atajos' | 'cobros_recibidos' | 'balanza' | 'recargos_cuotas'
 
@@ -47,32 +50,6 @@ export interface Generico {
   nombre: string
   categoriaId: number
   margenEstimadoPb: number
-}
-
-type Objeto = Record<string, unknown>
-
-function invalida(): never {
-  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function objeto(v: unknown): Objeto {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) invalida()
-  return v as Objeto
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') invalida()
-  return v
-}
-
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') invalida()
-  return v
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) invalida()
-  return v
 }
 
 function seccion(v: unknown): Seccion {

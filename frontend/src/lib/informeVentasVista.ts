@@ -12,27 +12,6 @@ function diaDeSemana(fecha: string): number {
   return new Date(Date.UTC(a, m - 1, d)).getUTCDay()
 }
 
-/** El mismo período, siete días antes. */
-export function periodoSemanaAnterior(p: { desde: string; hasta: string }): { desde: string; hasta: string } {
-  return { desde: restarDias(p.desde, 7), hasta: restarDias(p.hasta, 7) }
-}
-
-/** Variación en % entero (mitad lejos de cero) de `actual` contra `anterior`; null si no hay con qué comparar. */
-export function variacionPorcentual(actualCentavos: number, anteriorCentavos: number): number | null {
-  if (!Number.isSafeInteger(actualCentavos) || !Number.isSafeInteger(anteriorCentavos) || anteriorCentavos <= 0) return null
-  const dif = actualCentavos - anteriorCentavos
-  const signo = dif < 0 ? -1 : 1
-  return signo * Math.floor((Math.abs(dif) * 200 + anteriorCentavos) / (2 * anteriorCentavos))
-}
-
-/** «▲ 6 % contra la semana pasada»; con cero, «= igual que…»; con un solo día, «contra el sábado pasado». Sin base, null. */
-export function textoComparacion(pct: number | null, p: { desde: string; hasta: string }): string | null {
-  if (pct === null) return null
-  const contra = p.desde === p.hasta ? `el ${DIAS_LARGOS[diaDeSemana(p.desde)]} pasado` : 'la semana pasada'
-  if (pct === 0) return `= Igual que ${contra}`
-  return `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)} % contra ${contra}`
-}
-
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
 /**

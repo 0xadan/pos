@@ -1,7 +1,7 @@
 <script lang="ts">
   // «Cambiar pedido» de una compra ya guardada (RF-90, HU-14, CP-97; propuesta 0136): arriba el pedido de ahora, abajo
   // los otros enviados del proveedor y «Sin pedido». La compra no se toca. Sin PIN. Con Tab, flechas y Enter o el mouse.
-  import { ErrorApi } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { esErrorDePedidoElegido } from '../../lib/agendaVista'
   import type { CambioPedidoCompra, ClienteCompras, Compra } from '../../lib/comprasApi'
   import type { ClienteReposicion } from '../../lib/reposicionApi'
@@ -9,7 +9,6 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Ventana from '../base/Ventana.svelte'
-  import { mensajeError } from './errores'
   import SelectorPedido from './SelectorPedido.svelte'
 
   interface Props {

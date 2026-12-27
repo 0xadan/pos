@@ -3,7 +3,7 @@
   // proveedor. «Todos» son dos consultas unidas (el backend filtra un estado). La columna «Cerró» es quien lo marcó o
   // anuló. Un pagado se puede deshacer (propuesta 0078).
   import { onMount } from 'svelte'
-  import { ErrorApi } from '../../../lib/api'
+  import { ErrorApi, mensajeError } from '../../../lib/api'
   import type { ClienteAgenda, PagoPendiente } from '../../../lib/agendaApi'
   import { accionErrorPago, mezclarCerrados, TOPE_CERRADOS } from '../../../lib/agendaVista'
   import { formatearPantalla } from '../../../lib/dinero'
@@ -22,7 +22,6 @@
   import type { FichaProveedor } from '../../../lib/proveedores'
   import { fechaFila } from '../../../lib/reposicionVista'
   import ModalConfirmarPago from './ModalConfirmarPago.svelte'
-  import { mensajeError } from '../errores'
 
   interface Props {
     agendaApi: ClienteAgenda

@@ -1,11 +1,11 @@
-// Banderas de los modales de la caja, `estado` para lib/modalesCaja, abrir/cerrar los modales que son
+// Banderas de los modales de la caja, `estado` para teclado/modalesCaja, abrir/cerrar los modales que son
 // solo una bandera y los avisos de la pantalla (T-DIS-01 Tanda 4c; T-PC1-09, T-PC1-18, T-PC1-19, T-PC1-20).
 // Es una fábrica: se instancia UNA vez en CajaPC.svelte. Se usa el objeto devuelto con sus getters;
-// nunca se desestructura. La decisión de qué modal manda está en lib/modalesCaja (tabla).
-import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
+// nunca se desestructura. La decisión de qué modal manda está en teclado/modalesCaja (tabla).
+import type { ModoModalSenaEnvase } from '../lib/modalesDinero'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import { LINEA_PIN } from '../lib/ventanaPin'
-import { hayModalAbierto, tipoModalCaja, type EstadoModalesCaja } from '../lib/modalesCaja'
+import { hayModalAbierto, tipoModalCaja, type EstadoModalesCaja } from '../teclado/modalesCaja'
 import type { TipoAjuste } from '../lib/ticket'
 import { ventanaPin } from './ventanaPin.svelte'
 import type { AvisoVentaCobrada } from './cobroCaja.svelte'
@@ -72,7 +72,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let marcaAviso = 0
   let ultimaVentaAviso = $state<AvisoVentaCobrada | null>(null)
 
-  // Una sola tabla de modales (lib/modalesCaja): las 21 banderas de la pantalla. `pin` es la ventanita del PIN del
+  // Una sola tabla de modales (teclado/modalesCaja): las 21 banderas de la pantalla. `pin` es la ventanita del PIN del
   // Dueño (stores/ventanaPin; T-DIS-04 tanda 0), que también abre G.
   const estado: EstadoModalesCaja = $derived({
     fondo: fondoAbierto,

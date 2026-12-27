@@ -5,7 +5,7 @@
   // La lectura del lector (RN-15) suma el código a la cola. Si la impresora falla, lo que no salió queda pendiente.
   // Las copias no existen en la API de la cola (cada etiqueta sale una vez): sin contador.
   import { onMount, tick, untrack } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { crearClienteBusqueda, type ClienteBusqueda, type FilaBusqueda } from '../../lib/busqueda'
   import { esBusquedaPorNombre, precioResultado } from '../../lib/colaEtiquetasBusqueda'
   import { formatearPantalla } from '../../lib/dinero'
@@ -134,11 +134,6 @@
         },
       )
   })
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   function limpiarAvisos(): void {
     error = null
@@ -281,13 +276,6 @@
     } catch (e) {
       error = mensajeError(e)
     }
-  }
-
-  /** Esc con una búsqueda escrita: la borra (devuelve true si usó la tecla). */
-  export function limpiarBusqueda(): boolean {
-    if (codigo === '') return false
-    escribir('')
-    return true
   }
 
   function teclaCampo(ev: KeyboardEvent): void {

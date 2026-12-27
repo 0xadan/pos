@@ -9,7 +9,6 @@ export interface ResultadoExportacionPLU {
   cambiado: boolean
 }
 
-export const TEXTO_BOTON_EXPORTAR_PLU = 'Exportar a la balanza'
 export const MENSAJE_PLU_AL_DIA = 'La balanza ya estaba al día.'
 
 export function mensajeExportacionPLU(r: ResultadoExportacionPLU): { principal: string; detalle: string | null; aviso: string | null } {

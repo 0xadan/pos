@@ -2,10 +2,10 @@
 // (testdata/teclado/catalogo.json, el mismo que lee Go); manda el catálogo, no el lienzo.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { Atajo } from './teclado'
+import type { Atajo } from '../lib/teclado'
 import { columnasAyuda, compactarTeclas, unirTeclas } from './ayudaColumnas'
-import { ETAPA_ACTUAL, FILAS_ESPERA, FILAS_MEDIO_COBRO, filasAyuda, filasFijas } from '../teclado/mapa'
-import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
+import { ETAPA_ACTUAL, FILAS_ESPERA, FILAS_MEDIO_COBRO, filasAyuda, filasFijas } from './mapa'
+import { ACCIONES_IMPLEMENTADAS } from './acciones'
 
 const CATALOGO = JSON.parse(readFileSync(new URL('../../../testdata/teclado/catalogo.json', import.meta.url), 'utf8')) as { acciones: Atajo[] }
 const FIJAS = [...filasFijas(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', 'Enter', 'Esc', ',', '.']), ...FILAS_MEDIO_COBRO, ...FILAS_ESPERA]

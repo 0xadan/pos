@@ -5,13 +5,10 @@ import {
   accionSugerencia,
   claveSugerencia,
   cuerpoAceptar,
-  encabezadoTickets,
   errorAceptar,
   insignias,
   pideRefrescar,
   textoBorradorCreado,
-  textoFrecuencia,
-  textoFrecuenciaSugerencia,
   textoMaximo,
   textoPropuesto,
   textoTickets,
@@ -26,33 +23,13 @@ const con = (s: Sugerencia, c: Partial<Sugerencia>): Sugerencia => ({ ...s, ...c
 describe('combos: textos de la fila (RF-85, HU-11)', () => {
   it('120/35 da «35 de 120» y «29,2 %»', () => {
     expect(textoTickets(filas[0].ticketsGrupo, filas[0].ticketsDisparadores)).toBe('35 de 120')
-    expect(textoFrecuenciaSugerencia(filas[0])).toBe('29,2 %')
   })
   it('las 7 filas del dibujo', () => {
-    expect(filas.map((s) => textoFrecuenciaSugerencia(s))).toEqual(['29,2 %', '7,5 %', '14,7 %', '27,3 %', '6,1 %', '6,7 %', '5,4 %'])
     expect(filas.map(textoMaximo)).toEqual(['$420', '$1.150', '$180', '$360', '$240', '$0', '$130'])
     expect(filas.map(textoPropuesto)).toEqual(['$210', '$575', '$90', '$90', '$120', '—', '$65'])
   })
-  it('frecuencia: la décima es mitad lejos de cero, con aritmética entera', () => {
-    expect(textoFrecuencia(2916)).toBe('29,2 %')
-    expect(textoFrecuencia(752)).toBe('7,5 %')
-    expect(textoFrecuencia(666)).toBe('6,7 %')
-    expect(textoFrecuencia(536)).toBe('5,4 %')
-    expect(textoFrecuencia(0)).toBe('0,0 %')
-    expect(textoFrecuencia(10000)).toBe('100,0 %')
-    expect(textoFrecuencia(5)).toBe('0,1 %')
-    expect(textoFrecuencia(4)).toBe('0,0 %')
-  })
-  it('nunca «100,0 %» si el grupo tuvo menos tickets que los disparadores (tope «99,9 %»)', () => {
-    expect(textoFrecuencia(9996, 999, 1000)).toBe('99,9 %')
-    expect(textoFrecuencia(10000, 1000, 1000)).toBe('100,0 %')
-  })
   it('tickets con miles con punto', () => {
     expect(textoTickets(1234, 5678)).toBe('1.234 de 5.678')
-  })
-  it('«Tickets · 90 días» y 90 por defecto', () => {
-    expect(encabezadoTickets()).toBe('Tickets · 90 días')
-    expect(encabezadoTickets(60)).toBe('Tickets · 60 días')
   })
   it('textoPropuesto(0) es «—»; el máximo seguro siempre lleva importe', () => {
     expect(textoPropuesto(filas[5])).toBe('—')

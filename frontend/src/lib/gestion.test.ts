@@ -9,7 +9,6 @@ import {
   hashControlRedirigido,
   hrefComisionesCuenta,
   esPantallaGestion,
-  gruposNavGestionPara,
   hashAlVolver,
   pestanaInformesPermitida,
   pestanasInformesPara,
@@ -21,7 +20,6 @@ import {
   SECCION_CONFIGURACION_INICIAL,
   SECCIONES_CONFIGURACION,
   seccionConfiguracionDe,
-  textoContador,
   TEXTO_VOLVER_CAJA,
 } from './gestion'
 
@@ -55,15 +53,6 @@ describe('NAV_GESTION', () => {
     // Sin lugar propio en el menú, pero sigue siendo pantalla de gestión (pestaña de Cobros).
     expect(esPantallaGestion('conciliacion')).toBe(true)
     for (const r of ['inicio', 'prueba-ram', 'prueba-teclas', '']) expect(esPantallaGestion(r)).toBe(false)
-  })
-})
-
-describe('textoContador', () => {
-  it('con 0 no se muestra; si no, el número', () => {
-    expect(textoContador(0)).toBeNull()
-    expect(textoContador(-1)).toBeNull()
-    expect(textoContador(2)).toBe('2')
-    expect(textoContador(1234)).toBe('1234')
   })
 })
 
@@ -177,25 +166,6 @@ describe('pestanaDe', () => {
     expect(pestanaDe(['aumento'], PESTANAS, 'productos')).toBe('aumento')
     expect(pestanaDe([], PESTANAS, 'productos')).toBe('productos')
     expect(pestanaDe(['x'], PESTANAS, 'productos')).toBe('productos')
-  })
-})
-
-describe('menú en grupos (SISTEMA «Navegación»)', () => {
-  it('Dueño: los cinco grupos con sus secciones en orden', () => {
-    expect(gruposNavGestionPara('DUENO').map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
-      ['vender', ['hoy']],
-      ['productos', ['productos', 'ofertas', 'etiquetas']],
-      ['gente', ['clientes', 'compras']],
-      ['plata', ['cobros-recibidos', 'facturacion-pendiente', 'informes']],
-      ['sistema', ['asistente', 'configuracion']],
-    ])
-  })
-  it('Cajero: Productos, Etiquetas, Clientes, Cobros, Facturas e Informes (la caja va aparte)', () => {
-    expect(gruposNavGestionPara('CAJERO').map((g) => g.items.map((i) => i.id))).toEqual([
-      ['productos', 'etiquetas'],
-      ['clientes'],
-      ['cobros-recibidos', 'facturacion-pendiente', 'informes'],
-    ])
   })
 })
 

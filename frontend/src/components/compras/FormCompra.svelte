@@ -6,7 +6,7 @@
   // previa de las alertas de costo por línea (`revisar-costos`, sin «Cambiar precio») y, al guardar, la compra
   // guardada con sus alertas en el detalle.
   import { onMount, tick } from 'svelte'
-  import { ErrorApi } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { esErrorDePedidoElegido } from '../../lib/agendaVista'
   import type { ClienteReposicion } from '../../lib/reposicionApi'
   import SelectorPedido from './SelectorPedido.svelte'
@@ -59,7 +59,7 @@
   import { api } from '../../stores/sesion.svelte'
   import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
   import PagoDeCompra from './PagoDeCompra.svelte'
-  import { hoyAR } from './fecha'
+  import { hoyAR } from '../../lib/fechaAR'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
@@ -74,7 +74,6 @@
   import FormProducto from '../productos/FormProducto.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
-  import { mensajeError } from './errores'
   import VenceDeCompra from './VenceDeCompra.svelte'
   import { guardarVencimientos } from '../../lib/vencimientosCompra'
   import { fechaVence } from '../../lib/vencimiento'

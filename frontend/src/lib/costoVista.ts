@@ -21,19 +21,6 @@ function importe(centavos: number, pesable: boolean): string {
   return `${formatearPantalla(centavos)}${pesable ? '/kg' : ''}`
 }
 
-/** «Precio $1.300 · Sugerido $1.500»; sin precio o sin sugerido se omite esa parte, y sin ninguno da null. */
-export function textoPreciosVistaPrevia(r: RevisionCosto, pesable: boolean): string | null {
-  const partes: string[] = []
-  if (r.precioVigenteCentavos !== null) partes.push(`Precio ${importe(r.precioVigenteCentavos, pesable)}`)
-  if (r.precioSugeridoCentavos !== null) partes.push(`Sugerido ${importe(r.precioSugeridoCentavos, pesable)}`)
-  return partes.length === 0 ? null : partes.join(' · ')
-}
-
-/** «Costo $1.150 · antes $1.000» (con «/kg» en los pesables): lo que dice cada renglón de «Precios de venta para revisar». */
-export function textoCostoAlerta(r: RevisionCosto, pesable: boolean): string {
-  return `Costo ${importe(r.costoNuevoCentavos, pesable)} · antes ${importe(r.costoAnteriorCentavos, pesable)}`
-}
-
 /** El precio vigente con «/kg» en los pesables; sin precio, «—». */
 export function textoPrecioVigente(r: RevisionCosto, pesable: boolean): string {
   return r.precioVigenteCentavos === null ? '—' : importe(r.precioVigenteCentavos, pesable)
@@ -70,13 +57,6 @@ export function avisoCostoCompra(
     if (texto !== '') return { productoId: l.productoId, titulo: l.descripcion, texto }
   }
   return null
-}
-
-/** «Costo $1.150 · antes $1.000 · Precio $1.300 · Sugerido $1.500» (con «/kg» en los pesables). */
-export function detalleAlerta(r: RevisionCosto, pesable: boolean): string {
-  const base = `Costo ${importe(r.costoNuevoCentavos, pesable)} · antes ${importe(r.costoAnteriorCentavos, pesable)}`
-  const precios = textoPreciosVistaPrevia(r, pesable)
-  return precios === null ? base : `${base} · ${precios}`
 }
 
 /**

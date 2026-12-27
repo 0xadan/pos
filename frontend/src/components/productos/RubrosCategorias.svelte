@@ -4,7 +4,7 @@
   // (#/productos/categorias/<id>) y, abajo, el formulario para editar una o crear otra. El color del rubro queda afuera:
   // se manda el que ya tiene. El Cajero la ve de solo lectura, sin márgenes (RN-21).
   import { onMount, tick, untrack } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
   import { parsearMargenPb, pbAEntrada } from '../../lib/formProducto'
   import { hrefGestion } from '../../lib/gestion'
   import type { Categoria, ClienteProductos, Rubro } from '../../lib/productosApi'
@@ -73,11 +73,6 @@
   const delRubro = $derived(rubro === null ? [] : categorias.filter((c) => c.rubroId === rubro.id))
   const enEdicion = $derived(typeof editando === 'number' ? (categorias.find((c) => c.id === editando) ?? null) : null)
   const abrirNuevo = $derived(!soloLectura && (nombrando === 'nuevo' || elegido === 'nuevo'))
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   function poner(c: Categoria | null): void {
     editando = c === null ? 'nueva' : c.id

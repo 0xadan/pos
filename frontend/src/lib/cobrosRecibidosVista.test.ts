@@ -7,7 +7,6 @@ import {
   avisoSinRubro,
   cobroPedido,
   categoriaCobro,
-  contarARevisar,
   cuandoCobro,
   filtrarCobrosVista,
   opcionesFiltroEstado,
@@ -74,8 +73,6 @@ describe('filtrarCobrosVista y contarARevisar', () => {
     expect(r.map((c) => c.id)).toEqual([1])
   })
   it('el contador de A revisar respeta la cuenta elegida', () => {
-    expect(contarARevisar(lista, { cuentas: [7, 8], cuenta: null })).toBe(2)
-    expect(contarARevisar(lista, { cuentas: [7, 8], cuenta: 8 })).toBe(1)
     expect(sumarMontos(lista.slice(0, 2))).toBe(1_660_000)
   })
 })

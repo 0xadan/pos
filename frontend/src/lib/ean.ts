@@ -3,7 +3,10 @@
 // códigos (la familia Open Food Facts y Precios Claros, o su caché; ADR 0080);
 // acá solo se decide qué campos se completan, de qué fuente vino cada uno, si
 // hay una foto sugerida y adónde va el foco. Plan T-PC1-20, tanda C; T-DIS-22.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { ErrorApi, type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido, texto } = validadores()
 
 export type EstadoEAN = 'encontrado' | 'no_encontrado' | 'sin_conexion' | 'no_consultable' | 'existe_producto'
 
@@ -171,15 +174,6 @@ export function rellenarDesdeEAN(campos: CamposAltaEAN, r: ResultadoEAN): Rellen
     foco: vacio(salida.nombre) ? 'nombre' : 'costo',
     productoExistenteId: r.estado === 'existe_producto' ? r.productoId : null,
   }
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
 }
 
 /** Solo la ruta propia de la miniatura: `/api/catalogo/ean/<código>/foto-sugerida`. */

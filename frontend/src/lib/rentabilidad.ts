@@ -12,12 +12,6 @@ export const MENSAJE_ERROR_RENTABILIDAD = 'No se pudo cargar el informe.'
 export const MENSAJE_VACIO_RENTABILIDAD = 'Sin ventas en el período.'
 export const MENSAJE_VACIO_GRUPO = 'Sin productos en este grupo.'
 
-export type VistaRentabilidad = 'producto' | 'rubro' | 'mapa'
-export const VISTAS_RENTABILIDAD: ReadonlyArray<{ id: VistaRentabilidad; nombre: string }> = [
-  { id: 'producto', nombre: 'Por producto' },
-  { id: 'rubro', nombre: 'Por rubro' },
-  { id: 'mapa', nombre: 'Mapa de productos' },
-]
 export const DIAS_MAPA: ReadonlyArray<{ id: '30' | '60'; nombre: string }> = [
   { id: '30', nombre: '30 días' },
   { id: '60', nombre: '60 días' },
@@ -26,16 +20,6 @@ export const DIAS_MAPA: ReadonlyArray<{ id: '30' | '60'; nombre: string }> = [
 /** «$3.000»; los negativos van con «− » (U+2212) como lib/cierre, nunca con «-». */
 export function importeConSigno(centavos: number): string {
   return centavos < 0 ? `− ${formatearPantalla(-centavos)}` : formatearPantalla(centavos)
-}
-
-/** 99 → «0,99 %», 80 → «0,8 %», 1500 → «15 %», −150 → «− 1,5 %». Exacto, sin float y sin ceros de más. */
-export function textoPorcentajePb(pb: number): string {
-  if (!Number.isSafeInteger(pb)) throw new RangeError(`puntos básicos no enteros: ${pb}`)
-  const abs = Math.abs(pb)
-  const enteros = Math.floor(abs / 100)
-  const resto = String(abs % 100).padStart(2, '0').replace(/0+$/, '')
-  const cuerpo = `${enteros}${resto === '' ? '' : `,${resto}`} %`
-  return pb < 0 ? `− ${cuerpo}` : cuerpo
 }
 
 export interface Celda {
@@ -193,16 +177,6 @@ export function filasRubros(inf: InformeRentabilidad): FilaRentabilidadVista[] {
     paso: pasoBarraNeta(p.netaCentavos, max),
     ...derivadas(p),
   }))
-}
-
-/** ¿Hay algún «≈» en las filas? Decide si se ve la leyenda «≈ Estimada». */
-export function hayEstimadas(filas: ReadonlyArray<{ ganancia: Celda; comision: Celda }>): boolean {
-  return filas.some((f) => f.ganancia.estimada || f.comision.estimada)
-}
-
-/** En el mapa la neta lleva «≈» solo si la ganancia es estimada (decisión 7). */
-export function hayEstimadasMapa(productos: readonly ProductoMapa[]): boolean {
-  return productos.some((p) => p.categoria !== 'SIN_CLASIFICAR' && p.gananciaTipo === 'estimada')
 }
 
 // ---- Mapa de productos (RF-22) ----

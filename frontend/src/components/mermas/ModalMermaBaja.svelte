@@ -7,7 +7,7 @@
   // Una lectura llega por `elegirPorCodigo` y elige o cambia el producto; con una etiqueta de balanza carga los gramos,
   // que quedan editables. Enter confirma y Esc limpia.
   import { onMount, tick } from 'svelte'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import { crearClienteBusqueda, mensajeConsultor, type FilaBusqueda } from '../../lib/busqueda'
   import { crearClienteMermas, type BajaMerma, type VistaPreviaBaja } from '../../lib/mermasApi'
   import {

@@ -2,6 +2,7 @@
   // Clientes y cuenta corriente (RF-21, RF-44, RF-71, RF-86, RN-22; L-Clientes, L-Deudores, L-Cliente-de-baja y
   // L-Vacio-y-fiado-apagado): pestañas Clientes · Deudores; en Clientes, las tarjetas del Dueño, la lista (buscador y
   // «Todos · Con deuda · De baja») y la ficha del cliente abierto (#/clientes/<id>).
+  import { mensajeError } from '../../lib/api'
   import { onMount } from 'svelte'
   import type { Cliente, ClienteClientesApi, FiltroDeudores } from '../../lib/clientesApi'
   import { estadoFilaCliente, resumenClientes } from '../../lib/clientesVista'
@@ -23,7 +24,6 @@
   import DeudoresPanel from './DeudoresPanel.svelte'
   import ModalCliente from './ModalCliente.svelte'
   import ResumenClientesPanel from './ResumenClientesPanel.svelte'
-  import { mensajeError } from './errores'
 
   interface Props {
     clientesApi: ClienteClientesApi

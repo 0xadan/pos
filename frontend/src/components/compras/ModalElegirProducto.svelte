@@ -3,6 +3,7 @@
   // lo leído, los parecidos que trae la lectura (`candidatos`), un buscador y «+ Nuevo producto» (alta con el código
   // leído, como en la compra a mano). La lectura del lector llena el buscador (RN-15). Lo leído es texto (RN-24).
   // Plan T-PC5-09, tanda 2.
+  import { mensajeError } from '../../lib/api'
   import { onMount, tick } from 'svelte'
   import type { ProductoBoleta } from '../../lib/boleta'
   import type { CandidatoLeido } from '../../lib/boletaApi'
@@ -14,7 +15,6 @@
   import Buscador from '../base/Buscador.svelte'
   import Ventana from '../base/Ventana.svelte'
   import FormProducto from '../productos/FormProducto.svelte'
-  import { mensajeError } from './errores'
 
   interface Props {
     /** Lo leído de la línea (descripción) y su código, para el alta. */

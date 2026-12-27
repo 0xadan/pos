@@ -2,6 +2,7 @@
   // Compras cargadas (RF-65; lienzo Q-Compras). Tres tarjetas (comprado en el mes, lo que se debe y lo que falta reponer),
   // un buscador de proveedor o factura, el período (con «Otro rango») y el proveedor, y la tabla. La fila abre el detalle
   // (#/compras/<id>). Las anuladas se ven pero no suman.
+  import { mensajeError } from '../../lib/api'
   import { onMount } from 'svelte'
   import type { ClienteAgenda, PagoPendiente } from '../../lib/agendaApi'
   import { resumenPorPagar } from '../../lib/agendaVista'
@@ -24,8 +25,7 @@
   import TarjetaNumero from '../base/TarjetaNumero.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
   import PieTotal from './PieTotal.svelte'
-  import { mensajeError } from './errores'
-  import { hoyAR } from './fecha'
+  import { hoyAR } from '../../lib/fechaAR'
 
   interface Props {
     comprasApi: ClienteCompras

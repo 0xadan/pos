@@ -3,7 +3,7 @@
   // lectura). Ante un 409 por pedido ya enviado, recarga y muestra el enviado con un aviso (PedidoYaEnviado,
   // PedidoNoEditable). T-PC6-02.
   import { onMount } from 'svelte'
-  import { ErrorApi } from '../../../lib/api'
+  import { ErrorApi, mensajeError } from '../../../lib/api'
   import type { ClienteProductos } from '../../../lib/productosApi'
   import type { ClienteReposicion, Pedido } from '../../../lib/reposicionApi'
   import { clienteAgenda } from '../../../stores/pagosAvisos.svelte'
@@ -12,7 +12,6 @@
   import Aviso from '../../base/Aviso.svelte'
   import EstadoVacio from '../../base/EstadoVacio.svelte'
   import Panel from '../../base/Panel.svelte'
-  import { mensajeError } from '../errores'
   import PedidoBorrador from './PedidoBorrador.svelte'
   import PedidoEnviado from './PedidoEnviado.svelte'
 

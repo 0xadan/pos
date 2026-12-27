@@ -7,7 +7,7 @@
   // automático. El PIN del Dueño se escribe en la misma ventana (con el Dueño verificado no hace falta) y viaja en
   // el POST /api/ventas/{id}/devoluciones de siempre.
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { ErrorApi, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import type { ComprobanteVenta } from '../lib/comprobantesApi'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
@@ -165,11 +165,6 @@
     },
     esDeRafaga,
   })
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   function cambiar(itemId: number, valor: number): void {
     cantidades = { ...cantidades, [itemId]: valor }

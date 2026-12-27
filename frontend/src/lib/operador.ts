@@ -31,11 +31,6 @@ export function textoIndicador(op: Operador): { nombre: string; estado: string }
   return { nombre: op.nombre, estado: op.duenoVerificado ? '✓' : 'sin verificar' }
 }
 
-/** «Sesión: Dueño» / «Sesión: Ana (Cajero)» (barra de Configuración). */
-export function textoSesion(op: Operador): string {
-  return op.rol === 'CAJERO' ? `Sesión: ${op.nombre} (Cajero)` : `Sesión: ${op.nombre}`
-}
-
 export type Visible = 'compras' | 'aumento' | 'historial' | 'costos' | 'usuarios' | 'facturacion' | 'tope-anual'
 
 /** Lo que cada rol ve (RN-21). «Usuarios» pide además al Dueño verificado. */

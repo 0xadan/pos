@@ -9,7 +9,7 @@
   import MenuPrincipal from './components/marco/MenuPrincipal.svelte'
   import VistaDiferida from './components/VistaDiferida.svelte'
   import { aplicarZona } from './lib/densidad'
-  import { esPantallaGestion, pantallaPermitida } from './lib/gestion'
+  import { esPantallaGestion, pantallaPermitida, type PantallaGestion } from './lib/gestion'
   import CajaPC from './views/CajaPC.svelte'
   import Emparejar from './views/Emparejar.svelte'
   import VisorCliente from './views/VisorCliente.svelte'
@@ -28,7 +28,7 @@
   // Las pantallas de Gestión se bajan aparte (un archivo por pantalla): la caja abre con menos código que leer.
   // Cada una se trae recién al abrirla; no se adelantan, para no sacarle tiempo a la caja mientras se escanea (RNF-01).
   type Vista = () => Promise<{ default: Component }>
-  const VISTAS_GESTION: Record<string, Vista> = {
+  const VISTAS_GESTION: Record<PantallaGestion, Vista> = {
     hoy: () => import('./views/Hoy.svelte'),
     clientes: () => import('./views/Clientes.svelte'),
     productos: () => import('./views/Productos.svelte'),
@@ -37,12 +37,12 @@
     compras: () => import('./views/Compras.svelte'),
     configuracion: () => import('./views/Configuracion.svelte'),
     'cobros-recibidos': () => import('./views/CobrosRecibidos.svelte'),
+    'facturacion-pendiente': () => import('./views/FacturacionPendiente.svelte'),
     conciliacion: () => import('./views/Conciliacion.svelte'),
     'lotes-tarjeta': () => import('./views/LotesTarjeta.svelte'),
     informes: () => import('./views/Informes.svelte'),
     asistente: () => import('./views/Asistente.svelte'),
   }
-  const vistaFacturacion: Vista = () => import('./views/FacturacionPendiente.svelte')
 
   // Muestra de las piezas (components/base): solo en desarrollo; en el build no existe.
   const vistaMuestra: Vista | null = import.meta.env.DEV ? () => import('./views/MuestraBase.svelte') : null
@@ -133,7 +133,7 @@
       <p class="m-0 pt-[4em] text-center text-tinta-suave" role="status">Cargando…</p>
     {:else}
       {#key ruta.actual}
-        <VistaDiferida cargar={VISTAS_GESTION[ruta.actual] ?? vistaFacturacion} />
+        <VistaDiferida cargar={VISTAS_GESTION[ruta.actual]} />
       {/key}
     {/if}
   </MarcoGestion>

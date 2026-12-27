@@ -9,22 +9,9 @@ export type Zona = 'caja' | 'gestion'
 export const CLAVE_DENSIDAD = 'pos.densidad'
 export const DENSIDAD_POR_DEFECTO: Densidad = 'compacto'
 
-export const OPCIONES_DENSIDAD: readonly { id: Densidad; texto: string }[] = [
-  { id: 'compacto', texto: 'Compacto' },
-  { id: 'normal', texto: 'Normal' },
-  { id: 'grande', texto: 'Grande' },
-]
-
 /** Lo que dice el almacenamiento → la densidad a usar (algo desconocido o vacío = la de por defecto). */
 export function densidadDe(guardada: string | null): Densidad {
   return guardada === 'compacto' || guardada === 'normal' || guardada === 'grande' ? guardada : DENSIDAD_POR_DEFECTO
-}
-
-/** Tope de la letra base en px, igual que `--caja-tope` en app.css. */
-export function topeBasePx(densidad: Densidad, zona: Zona): number {
-  if (densidad === 'grande') return 20
-  if (zona === 'caja') return 18
-  return densidad === 'compacto' ? 15 : 16
 }
 
 /**
@@ -50,14 +37,6 @@ export function leerDensidad(a: Almacen | null = almacen()): Densidad {
     return densidadDe(a?.getItem(CLAVE_DENSIDAD) ?? null)
   } catch {
     return DENSIDAD_POR_DEFECTO
-  }
-}
-
-export function guardarDensidad(d: Densidad, a: Almacen | null = almacen()): void {
-  try {
-    a?.setItem(CLAVE_DENSIDAD, d)
-  } catch {
-    // Sin almacenamiento: vale solo hasta cerrar la ventana.
   }
 }
 

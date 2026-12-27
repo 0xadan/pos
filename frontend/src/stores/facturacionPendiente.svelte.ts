@@ -1,6 +1,6 @@
 // Estado vivo de la facturación pendiente (T-PC3-08): consulta cada 60 s mientras alguien lo observa (el
 // indicador de la caja o la pantalla) y tras cada acción. Un fallo no borra lo último que se vio.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { mensajeError } from '../lib/api'
 import { cuentaAlertas } from '../lib/pendientes'
 import { crearClientePendientes, type ClientePendientes, type Pendientes } from '../lib/pendientesApi'
 import { api } from './sesion.svelte'
@@ -11,11 +11,6 @@ export interface EstadoFacturacionPendiente {
   datos: Pendientes | null
   cargando: boolean
   error: string | null
-}
-
-function mensajeError(e: unknown): string {
-  if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  return MENSAJE_GENERICO
 }
 
 export function crearFacturacionPendiente(cliente: ClientePendientes, intervaloMs = INTERVALO_MS) {

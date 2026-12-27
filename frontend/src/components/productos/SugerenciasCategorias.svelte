@@ -3,7 +3,7 @@
   // siguen en «General», de a un lote y siguiendo desde donde quedó. Nada se guarda sin aceptarlo. Se usa en el paso 4
   // del importador y, después, en «Categorías y rubros». Solo el Dueño.
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { pedirLote } from '../../lib/categorizar'
   import { crearClienteImportador, type SugerenciaProducto } from '../../lib/importadorApi'
   import { api } from '../../stores/sesion.svelte'
@@ -73,11 +73,6 @@
     indice += 1
   }
 
-  function mensaje(e: unknown): string {
-    if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
-    return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  }
-
   async function con(accion: () => Promise<void>): Promise<void> {
     if (ocupado) return
     ocupado = true
@@ -85,7 +80,7 @@
     try {
       await accion()
     } catch (e) {
-      error = mensaje(e)
+      error = mensajeError(e)
     } finally {
       ocupado = false
     }
@@ -113,7 +108,7 @@
       unaPorUna = false
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'dueno_sin_verificar') faltaPin = true
-      else errorIA = mensaje(e)
+      else errorIA = mensajeError(e)
     } finally {
       ocupado = pidiendo = false
     }
@@ -144,7 +139,7 @@
     {#if alCerrar}<Boton tamano="chico" onclick={alCerrar}>Volver a las categorías</Boton>{/if}
   {/snippet}
   {#if error}<Aviso tipo="error" texto={error} rol="alert" onCerrar={() => (error = null)} />{/if}
-  {#if faltaPin}<PinSugerencias alEntrar={() => void pedir(desdePedido)} alFallar={(e) => (error = mensaje(e))} />{/if}
+  {#if faltaPin}<PinSugerencias alEntrar={() => void pedir(desdePedido)} alFallar={(e) => (error = mensajeError(e))} />{/if}
   {#if errorIA}<Aviso tipo="atencion" texto={errorIA} rol="alert" />{/if}
   {#if aplicados}<Aviso tipo="listo" texto={aplicados} />{/if}
   {#if unaPorUna && actual && indice < sugeridos.length}

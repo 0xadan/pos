@@ -1,8 +1,8 @@
 // RN-15, RF-27, RN-22 (auditoría 2026-12-25, I3): la tecla «.» en los importes y en el porcentaje del ajuste.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { escribirComaNumerica } from './comaNumerica'
-import { entradaDesdeTexto, formatearEntrada } from './montoEntrada'
-import { crearGuardaRafaga } from './rafaga'
+import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
+import { crearGuardaRafaga } from '../lib/rafaga'
 
 beforeAll(() => {
   // Vitest corre sin DOM.

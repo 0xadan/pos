@@ -4,6 +4,7 @@
   // que le comprás; a la derecha cuánto le debés, las últimas compras y el total por mes. Al final, dar de baja o
   // reactivar. «nuevo»: «Cancelar» y «Guardar proveedor». «Pedido mínimo» se guarda aparte (PUT …/pedido-minimo) y
   // «Lo que le comprás» sale de las compras cargadas.
+  import { mensajeError } from '../../lib/api'
   import { onMount } from 'svelte'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
   import { cuitConGuiones } from '../../lib/conciliacionVista'
@@ -12,7 +13,7 @@
   import { pbAEntrada } from '../../lib/formProducto'
   import { hrefGestion } from '../../lib/gestion'
   import type { ProductoDeProveedor } from '../../lib/proveedores'
-  import { hoyAR } from './fecha'
+  import { hoyAR } from '../../lib/fechaAR'
   import { MENSAJE_OTROS, ubicarErrorProveedor } from '../../lib/impuestosBoleta'
   import { compraDeProveedor } from '../../lib/compraPrecargada'
   import { puedeSumarImpuestos } from '../../lib/formProducto'
@@ -31,7 +32,6 @@
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
-  import { mensajeError } from './errores'
   import SelectorImpuestosProveedor from './SelectorImpuestosProveedor.svelte'
 
   interface Props {

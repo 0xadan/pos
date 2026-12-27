@@ -3,7 +3,7 @@
 // (RF-19, RF-20, RF-30, RF-33, RN-21, CP-45). T-DIS-01 Tanda 4c.
 // Es una fábrica: se instancia UNA vez en CajaPC.svelte. Se usa el objeto devuelto con sus getters;
 // nunca se desestructura. Las decisiones puras están en lib/operacionesCajaPuro.
-import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
+import type { ModoModalSenaEnvase } from '../lib/modalesDinero'
 import { MENSAJE_GENERICO } from '../lib/api'
 import { esCodigoConsultor, mensajeConsultor, productoDeFila, type OrigenConsulta, type ProductoConsultado } from '../lib/busqueda'
 import type { ResultadoCierreZ } from '../lib/cajaApi'

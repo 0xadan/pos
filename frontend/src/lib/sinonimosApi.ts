@@ -1,6 +1,9 @@
 // Cliente HTTP de los sinónimos de búsqueda (RF-87, T-PC5-11). Solo Dueño.
 // Sin edición: se crea, se activa o desactiva y se quita (baja lógica). Sin reintentos automáticos en POST.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { exigirId, validadores } from './respuesta'
+
+const { invalido } = validadores()
 
 export type TipoSinonimo = 'PALABRA' | 'CATEGORIA'
 
@@ -32,10 +35,6 @@ export interface ClienteSinonimos {
   quitar(id: number): Promise<void>
 }
 
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
 function texto(v: unknown): string | null {
   return typeof v === 'string' ? v : null
 }
@@ -54,10 +53,6 @@ function mapear(v: unknown): Sinonimo {
     ambosSentidos: r.ambos_sentidos === true,
     activo: r.activo === true,
   }
-}
-
-function exigirId(id: number): void {
-  if (!Number.isSafeInteger(id) || id <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
 }
 
 export function crearClienteSinonimos(api: Api): ClienteSinonimos {

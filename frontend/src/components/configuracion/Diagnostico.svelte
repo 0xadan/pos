@@ -5,7 +5,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_UMBRAL_LECTOR, UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearUmbralLector } from '../../lib/configuracionVista'
-  import { usarTecla } from '../../lib/volver'
+  import { usarTecla } from '../../teclado/volver'
   import { api } from '../../stores/sesion.svelte'
   import { teclado } from '../../stores/teclado.svelte'
   import { idDeEvento } from '../../teclado/mapa'

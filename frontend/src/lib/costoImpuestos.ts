@@ -3,9 +3,12 @@
 // sin IVA). El cálculo SIEMPRE lo hace el backend (POST /api/catalogo/costo-con-impuestos, `shared/dinero`): acá no
 // se suma ni se redondea ningún impuesto, solo se arma el pedido y se muestra lo que vuelve. Se guarda siempre el
 // costo final. Sin DOM ni red propia: se prueba con fetch falso.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, type Api } from './api'
+import { type Api, mensajeError } from './api'
 import { formatearPantalla } from './dinero'
 import { centavosDeCampo, parsearMargenPb, pbAEntrada } from './formProducto'
+import { validadores } from './respuesta'
+
+const { invalido, entero } = validadores({ estado: 0 })
 
 /** Cómo pasa los precios un proveedor (la misma forma que guarda `PUT /api/proveedores/{id}/impuestos`). */
 export interface PreferenciaImpuestos {
@@ -51,11 +54,6 @@ export function estadoInicial(o: { preferencia: PreferenciaImpuestos | null; pro
   }
 }
 
-/** Cambia de modo conservando lo tipeado; nunca copia el costo final al precio del proveedor. */
-export function cambiarModo(e: EstadoCosto, modo: ModoCosto): EstadoCosto {
-  return { ...e, modo }
-}
-
 export interface LineaCosto {
   netoCentavos: number
   ivaPb: number
@@ -68,15 +66,6 @@ export function otrosPbDeTexto(texto: string): number | null {
   return t === '' ? 0 : parsearMargenPb(t)
 }
 
-/** Pedido a la API; null si el modo es «precio final» o lo tipeado no se entiende. */
-export function lineaDesdeEstado(e: EstadoCosto): LineaCosto | null {
-  if (e.modo !== 'SUMAR') return null
-  const neto = centavosDeCampo(e.neto)
-  const otros = otrosPbDeTexto(e.otros)
-  if (neto === null || otros === null) return null
-  return { netoCentavos: neto, ivaPb: e.ivaPb, otrosImpuestosPb: otros }
-}
-
 export interface ResultadoCosto {
   netoCentavos: number
   ivaCentavos: number
@@ -86,15 +75,6 @@ export interface ResultadoCosto {
 
 export interface ClienteCostoImpuestos {
   calcular(lineas: LineaCosto[]): Promise<ResultadoCosto[]>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
 }
 
 function mapearResultado(v: unknown): ResultadoCosto {
@@ -158,7 +138,7 @@ export function crearCalculo(cliente: ClienteCostoImpuestos, alCambiar?: (e: Est
         poner({ fase: 'listo', resultado: r[0] })
       } catch (e) {
         if (mio !== numero) return
-        const mensaje = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        const mensaje = mensajeError(e)
         poner({ fase: 'error', mensaje })
       }
     },
@@ -167,11 +147,6 @@ export function crearCalculo(cliente: ClienteCostoImpuestos, alCambiar?: (e: Est
       poner({ fase: 'inactivo' })
     },
   }
-}
-
-/** ¿Se puede usar el costo? «Precio final»: el campo se entiende. «Falta sumar»: hay un cálculo vigente y sin error. */
-export function puedeConfirmar(e: EstadoCosto, costoCampo: string, c: EstadoCalculo): boolean {
-  return costoFinalCentavos(e, costoCampo, c) !== null
 }
 
 /** Costo final en centavos: el campo tal cual («precio final») o el que calculó la API; null si no hay. */
@@ -205,8 +180,4 @@ export function partesDesglose(l: LineaCosto, r: ResultadoCosto): string[] {
   if (l.ivaPb > 0) partes.push(`IVA ${etiquetaIva(l.ivaPb)} (${formatearPantalla(r.ivaCentavos)})`)
   if (l.otrosImpuestosPb > 0) partes.push(`otros impuestos ${etiquetaOtros(l.otrosImpuestosPb)} (${formatearPantalla(r.otrosImpuestosCentavos)})`)
   return partes
-}
-
-export function textoDesglose(l: LineaCosto, r: ResultadoCosto): string {
-  return `Costo final: ${partesDesglose(l, r).join(' + ')}.`
 }

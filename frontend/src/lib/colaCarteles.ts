@@ -1,10 +1,8 @@
 // Lógica pura de las filas de «Carteles» en Alt+E (RF-16, ADR 0068; plan de pantalla T-PC6-18). Sin plata: copias,
 // textos y estados vienen del backend. La hora se muestra en America/Argentina/Buenos_Aires.
-import type { Cartel, EstadoCartel } from './cartelesApi'
-import { textoErrorCartel } from './cartelesApi'
+import type { Cartel } from './cartelesApi'
 
 export const AVISO_PUDO_SALIR = 'Puede haber salido: revisá la impresora.'
-export const MENSAJE_COLA_VACIA = 'No hay carteles pendientes.'
 export const MENSAJE_COLA_ERROR = 'No se pudieron cargar los carteles.'
 
 /** Códigos de 409 tras los cuales el cartel ya no se puede reintentar (solo descartar). */
@@ -19,12 +17,6 @@ export interface AccionesFila {
 export function accionesFila(c: Cartel, codigoError: string | null): AccionesFila {
   if (c.estado !== 'PENDIENTE') return { reintentar: false, descartar: false }
   return { reintentar: codigoError === null || !SIN_REINTENTO.includes(codigoError), descartar: true }
-}
-
-/** «Pendientes · 3» (sin número si no hay), «Impresos», «Descartados»: solo «Pendientes» lleva cantidad. */
-export function etiquetaChip(estado: EstadoCartel, pendientes: number): string {
-  if (estado === 'PENDIENTE') return pendientes > 0 ? `Pendientes · ${pendientes}` : 'Pendientes'
-  return estado === 'IMPRESA' ? 'Impresos' : 'Descartados'
 }
 
 const ZONA = 'America/Argentina/Buenos_Aires'
@@ -51,8 +43,6 @@ export function textoDetalleFila(c: Cartel, ahora: Date = new Date()): string {
   const cuando = c.estado === 'IMPRESA' && c.impresa_en !== null ? c.impresa_en : c.created_at
   return `${copias} · ${textoFechaFila(cuando, ahora)}`
 }
-
-export const textoErrorFila = textoErrorCartel
 
 /** «Carteles · 3» / «Etiquetas · 4» en el segmentado; sin número cuando no hay nada. */
 export function textoPestana(nombre: string, n: number): string {

@@ -6,7 +6,7 @@
   // de la lista, a la caja (lib/gestion.hashAlVolver). En un campo, el primer Esc suelta el foco y el segundo vuelve.
   import type { Snippet } from 'svelte'
   import { hashAlVolver, type PantallaGestion } from '../../lib/gestion'
-  import { esTeclaVolver, teclaUsada } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada } from '../../teclado/volver'
   import { irA, ruta } from '../../stores/ruta.svelte'
   import { sinGuardar } from '../../stores/sinGuardar.svelte'
   import MenuPrincipal from '../marco/MenuPrincipal.svelte'

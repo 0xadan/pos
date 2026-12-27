@@ -4,7 +4,7 @@
   // el aviso de deuda vencida del elegido, el alta rápida «Cliente nuevo» con «Crear y asignar» y el pie «Vender sin
   // cliente» / «Asignar a <nombre>». El lector se ignora. ↑/↓ eligen, Enter o clic asignan, Esc / Alt+V cierran.
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { mensajeError } from '../lib/api'
   import { crearClienteClientesApi, type Cliente } from '../lib/clientesApi'
   import { filaInicial, textoAvisoVencido } from '../lib/clientesVista'
   import { formatearPantalla } from '../lib/dinero'
@@ -72,13 +72,6 @@
 
   const errorVisible = $derived(errorLocal ?? error)
   const elegido = $derived(seleccion >= 0 && seleccion < clientes.length ? clientes[seleccion] : null)
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) {
-      return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    }
-    return MENSAJE_GENERICO
-  }
 
   /** C-Cliente: arriba quien tiene deuda vencida; el resto conserva su orden. */
   function vencidosPrimero(lista: Cliente[]): Cliente[] {

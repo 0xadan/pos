@@ -5,18 +5,10 @@ import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
 import { formatearPantalla } from './dinero'
 import {
   celdaTramo,
-  chipCliente,
-  paraHacerHoy,
-  subCliente,
   clienteIdDeRuta,
-  columnasMovimiento,
   fechaHoraCorta,
   filtrarDeudores,
-  indicacionPlazo,
-  insigniaSaldo,
-  insigniaVencidoFila,
   parsearPlazo,
-  plazoGeneral,
   resumenClientes,
   resumenCorreccionDeuda,
   validarCorreccionDeuda,
@@ -24,7 +16,6 @@ import {
   resumenAnulacion,
   textoBloqueoAnulacion,
   validarMotivoAnulacion,
-  tarjetasCuenta,
   textoAvisoVencido,
   textoLimite,
   textoVacioDeudores,
@@ -84,58 +75,12 @@ describe('resumenClientes (3.2: tarjetas sobre GET /api/clientes)', () => {
   })
 })
 
-describe('insigniaSaldo (3.6 y decisión 4: «Debe $… · pasó el límite» en rojo)', () => {
-  it('al día en verde, con símbolo', () => {
-    expect(insigniaSaldo(cliente({}))).toEqual({ tono: 'exito', texto: '✓ Al día' })
-  })
-  it('deuda dentro del límite en ámbar', () => {
-    expect(insigniaSaldo(cliente({ saldoCentavos: 1_250_000, estadoDeuda: 'dentro_limite' }))).toEqual({ tono: 'aviso', texto: 'Debe $12.500' })
-  })
-  it('límite superado en rojo con texto, no solo color', () => {
-    expect(insigniaSaldo(cliente({ saldoCentavos: 6_000_050, estadoDeuda: 'limite_superado' }))).toEqual({
-      tono: 'error',
-      texto: 'Debe $60.000,50 · pasó el límite',
-    })
-  })
-})
-
 describe('textoLimite (3.7 [REGLA]: 0 es «Sin tope», no «Sin fiado»)', () => {
   it.each([
     [0, 'Sin tope'],
     [5_000_000, '$50.000'],
     [150, '$1,50'],
   ])('%i → %s', (c, t) => expect(textoLimite(c)).toBe(t))
-})
-
-describe('tarjetasCuenta (4.2)', () => {
-  it('con límite: Debe (ámbar), Límite y Le quedan (verde)', () => {
-    expect(tarjetasCuenta(cliente({ saldoCentavos: 1_250_000, limiteCentavos: 5_000_000, estadoDeuda: 'dentro_limite' }))).toEqual([
-      { rotulo: 'Debe', cifra: '$12.500', tono: 'aviso' },
-      { rotulo: 'Límite de fiado', cifra: '$50.000', tono: 'neutro' },
-      { rotulo: 'Le quedan', cifra: '$37.500', tono: 'exito' },
-    ])
-  })
-  it('al día: la primera en blanco con «Al día»', () => {
-    expect(tarjetasCuenta(cliente({ limiteCentavos: 5_000_000 }))[0]).toEqual({ rotulo: 'Saldo', cifra: 'Al día', tono: 'neutro' })
-  })
-  it('sin tope: «Sin tope» y no va la tercera', () => {
-    const t = tarjetasCuenta(cliente({ saldoCentavos: 100 }))
-    expect(t).toHaveLength(2)
-    expect(t[1]).toEqual({ rotulo: 'Límite de fiado', cifra: 'Sin tope', tono: 'neutro' })
-  })
-  it('pasó el límite: dice por cuánto, en ámbar', () => {
-    expect(tarjetasCuenta(cliente({ saldoCentavos: 6_000_000, limiteCentavos: 5_000_000, estadoDeuda: 'limite_superado' }))[2]).toEqual({
-      rotulo: 'Pasó el límite por',
-      cifra: '$10.000',
-      tono: 'aviso',
-    })
-  })
-  it('justo en el límite: le quedan $0, sin verde', () => {
-    expect(tarjetasCuenta(cliente({ saldoCentavos: 5_000_000, limiteCentavos: 5_000_000 }))[2]).toEqual({ rotulo: 'Le quedan', cifra: '$0', tono: 'neutro' })
-  })
-  it('saldo a favor: verde', () => {
-    expect(tarjetasCuenta(cliente({ saldoCentavos: -50_000 }))[0]).toEqual({ rotulo: 'A favor', cifra: '$500', tono: 'exito' })
-  })
 })
 
 describe('movimientos (4.6 y 4.7)', () => {
@@ -156,19 +101,6 @@ describe('movimientos (4.6 y 4.7)', () => {
     const correccionDeudaInicial = { anteriorCentavos: 5_000_000, nuevaCentavos: 500_000 }
     expect(textoMovimiento(mov({ tipo: 'AJUSTE', montoCentavos: -4_500_000, nota: 'Error al pasar el cuaderno', correccionDeudaInicial }))).toBe('Corrección de la deuda inicial · Error al pasar el cuaderno')
     expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'otro', correccionDeudaInicial: null }))).toBe('Ajuste · otro')
-  })
-  it('columnas Compra / Pago / Saldo según el signo y el saldo del backend', () => {
-    expect(columnasMovimiento(mov({ montoCentavos: 420_000, saldoDespuesCentavos: 1_250_000 }))).toEqual({
-      compra: '$4.200',
-      pago: '',
-      saldo: '$12.500',
-    })
-    expect(columnasMovimiento(mov({ tipo: 'PAGO', montoCentavos: -500_000, saldoDespuesCentavos: 830_000 }))).toEqual({
-      compra: '',
-      pago: '$5.000',
-      saldo: '$8.300',
-    })
-    expect(columnasMovimiento(mov({ montoCentavos: 100 })).saldo).toBe('')
   })
   it('fecha corta en hora de Buenos Aires (4.8)', () => {
     expect(fechaHoraCorta('2026-12-12T16:41:00Z')).toBe('12/12 13:41')
@@ -221,14 +153,9 @@ describe('antigüedad de la deuda (CP-62)', () => {
     expect(celdaTramo(a.tramo0a30Centavos)).toBe('$3.000')
     expect(celdaTramo(a.tramo31a60Centavos)).toBe('$3.000')
     expect(celdaTramo(a.tramoMas60Centavos)).toBe('—')
-    expect(insigniaVencidoFila(a)).toBe('! $3.000')
   })
   it('sin antigüedad (null) las celdas dan —, —, — y no hay insignia', () => {
     expect(celdaTramo(null)).toBe('—')
-    expect(insigniaVencidoFila(null)).toBeNull()
-  })
-  it('vencido 0 no tiene insignia', () => {
-    expect(insigniaVencidoFila(ant(600_000, 0, 0, 0))).toBeNull()
   })
 
   it('textoAvisoVencido: «! Tiene $3.000 vencidos»; null con 0, sin antigüedad o con vencido mayor que el saldo dado', () => {
@@ -258,33 +185,6 @@ describe('plazo de pago (RF-86)', () => {
   })
   it.each(['0', '366', '1,5', 'abc', '-3'])('parsearPlazo(%s) da el error del rango', (txt) => {
     expect(parsearPlazo(txt)).toEqual({ ok: false, error: 'El plazo de pago tiene que estar entre 1 y 365 días.' })
-  })
-  it('indicacionPlazo: «30 (general)» y «General» sin dato', () => {
-    expect(indicacionPlazo(30)).toBe('30 (general)')
-    expect(indicacionPlazo(null)).toBe('General')
-  })
-  it('plazoGeneral toma el plazo efectivo de un cliente sin plazo propio; null si no hay', () => {
-    expect(plazoGeneral([cliente({ plazoDias: 45, plazoEfectivoDias: 45 }), cliente({ plazoDias: null, plazoEfectivoDias: 30 })])).toBe(30)
-    expect(plazoGeneral([cliente({ plazoDias: 45, plazoEfectivoDias: 45 })])).toBeNull()
-    expect(plazoGeneral([])).toBeNull()
-  })
-})
-
-describe('lista con panel (lienzo 00f4)', () => {
-  const base = { id: 1, nombre: 'Rosa Gómez', telefono: '11 5555-8811', docNro: null, limiteCentavos: 2_000_000, saldoCentavos: 2_140_000, estadoDeuda: 'limite_superado', activo: true, antiguedad: null } as unknown as Cliente
-  it('detalle y chip de la fila', () => {
-    expect(subCliente(base, false)).toEqual({ texto: '! Pasó el límite de $20.000', aviso: true })
-    expect(subCliente({ ...base, estadoDeuda: 'dentro_limite' }, false).texto).toBe('11 5555-8811')
-    expect(subCliente({ ...base, estadoDeuda: 'dentro_limite' }, true).texto).toBe('Nada vencido')
-    expect(chipCliente(base)).toEqual({ texto: 'Debe $21.400', debe: true })
-    expect(chipCliente({ saldoCentavos: 0 }).texto).toBe('✓ Al día')
-  })
-  it('«Para hacer hoy» pone primero a los que pasaron el límite', () => {
-    const otro = { ...base, id: 2, nombre: 'María', estadoDeuda: 'dentro_limite', saldoCentavos: 1_250_000 } as Cliente
-    const h = paraHacerHoy([otro, base])
-    expect(h.map((x) => x.clienteId)).toEqual([1, 2])
-    expect(h[1].texto).toBe('María debe $12.500 (nada vencido)')
-    expect(h[1].boton).toBe('cuenta')
   })
 })
 

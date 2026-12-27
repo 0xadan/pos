@@ -3,7 +3,7 @@
   // hace falta, el PIN del Dueño. Antes de guardar dice cuánto cambia y cuánto va a deber. La clave de la solicitud vive
   // mientras los datos no cambien: repetir un envío sin respuesta no corrige dos veces. El lector se ignora (RN-15).
   import { tick } from 'svelte'
-  import { ErrorApi } from '../../lib/api'
+  import { ErrorApi, mensajeError } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import type { Cliente, ClienteClientesApi } from '../../lib/clientesApi'
   import { MAX_MOTIVO_CORRECCION, resumenCorreccionDeuda, validarCorreccionDeuda } from '../../lib/clientesVista'
@@ -17,7 +17,6 @@
   import PinEnVentana from '../base/PinEnVentana.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { crearPinInline } from '../pendientes/pinInline.svelte'
-  import { mensajeError } from './errores'
 
   interface Props {
     cliente: Cliente

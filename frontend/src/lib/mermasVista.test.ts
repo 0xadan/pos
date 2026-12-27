@@ -10,7 +10,6 @@ import {
   entradaCantidad,
   kilosDeEtiqueta,
   filasBajas,
-  filasPorProducto,
   motivoElegido,
   MOTIVOS_RAPIDOS,
   puedeDarDeBaja,
@@ -112,25 +111,6 @@ describe('mermasVista: filas (RF-51, CP-15)', () => {
     const r = { mermas: [baja({ motivo: '', usuario: ' ' })] } as ResumenMermas
     const f = filasBajas(r)[0]
     expect([f.motivo, f.usuario]).toEqual(['—', '—'])
-  })
-
-  it('filasPorProducto: en el orden de la API, con tipo, cantidad y costo', async () => {
-    const f = filasPorProducto(await resumen())
-    expect(f.map((x) => [x.producto, x.tipo, x.cantidad, x.costo])).toEqual([
-      ['Jamón cocido', 'Merma', '0,35 kg', '$2.940'],
-      ['Yogur La Serenísima frutilla 190 g', 'Consumo interno', '3 u.', '$2.550'],
-    ])
-    expect(f[0].paso).toBe(20)
-  })
-
-  it('el mismo producto como merma y como consumo son filas distintas', () => {
-    const r = {
-      porProducto: [
-        { productoId: 1, producto: 'A', pesable: false, tipo: 'MERMA', cantidadMilesimas: 1000, costoCentavos: 100 },
-        { productoId: 1, producto: 'A', pesable: false, tipo: 'CONSUMO_INTERNO', cantidadMilesimas: 1000, costoCentavos: 100 },
-      ],
-    } as ResumenMermas
-    expect(new Set(filasPorProducto(r).map((x) => x.clave)).size).toBe(2)
   })
 })
 

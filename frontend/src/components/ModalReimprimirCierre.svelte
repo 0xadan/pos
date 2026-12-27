@@ -5,7 +5,7 @@
   // MODAL (el lector se ignora).
   import ErrorCarga from './caja/ErrorCarga.svelte'
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { MENSAJE_GENERICO, mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type CierreListado } from '../lib/cajaApi'
   import { tipoDiferencia } from '../lib/cierre'
@@ -63,11 +63,6 @@
   let fallaCarga = $state(false)
   /** Turno cuyo resumen está abierto encima, o null. */
   let resumenDe = $state<number | null>(null)
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   async function cargar(): Promise<void> {
     cargando = true

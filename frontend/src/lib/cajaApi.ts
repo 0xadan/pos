@@ -2,9 +2,12 @@
 // RNF-12; ADR 0019). Importes en centavos enteros; respuestas en camelCase.
 // El Cierre X no expone esperado, contado ni diferencia (arqueo ciego). Sin
 // reintentos en los POST. Plan T-PC1-18, tanda 3.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { ErrorApi, type Api } from './api'
 import { mapearEsperaCuenta, type EsperaCuenta, type EsperaCuentaJSON } from './clientesApi'
 import type { RenglonConteo } from './conteoBilletes'
+import { validadores } from './respuesta'
+
+const { invalido, objeto, enteroDesde: entero, texto, textoONulo, lista } = validadores({ estado: 0, sinTextoVacio: true })
 
 export type TipoMovimientoCaja = 'RETIRO' | 'INGRESO' | 'PAGO_PROVEEDOR' | 'GASTO'
 
@@ -178,41 +181,8 @@ export interface ClienteCaja {
   reimprimirCierre(turnoId: number): Promise<void>
 }
 
-type Obj = Record<string, unknown>
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-}
-
-function objeto(v: unknown): Obj {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Obj
-}
-
-/** Entero seguro (importes con signo: la diferencia puede ser negativa). */
-function entero(v: unknown, minimo = Number.MIN_SAFE_INTEGER): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < minimo) throw invalido()
-  return v
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string' || v === '') throw invalido()
-  return v
-}
-
-function textoONulo(v: unknown): string | null {
-  if (v === null) return null
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
 function idONulo(v: unknown): number | null {
   return v === null ? null : entero(v, 1)
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
 }
 
 const TIPOS: readonly TipoMovimientoCaja[] = ['RETIRO', 'INGRESO', 'PAGO_PROVEEDOR', 'GASTO']

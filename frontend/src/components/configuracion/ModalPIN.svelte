@@ -10,7 +10,7 @@
   import { onMount } from 'svelte'
   import { arrancarDirectoGestion, ejecutarConPin, MOTIVO_PIN_POR_DEFECTO, type MotivoPin } from '../../lib/pinGestion'
   import { pinDirecto, type ErrorPinInicial } from '../../lib/ventanaPin'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../teclado/volver'
   import { operador } from '../../stores/operador.svelte'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
   import Boton from '../base/Boton.svelte'

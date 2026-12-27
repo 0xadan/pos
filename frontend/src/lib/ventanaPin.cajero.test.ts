@@ -21,7 +21,6 @@ import {
   arrancarPin,
   esPinRequerido,
   lineaPinCobroManual,
-  lineaPinDevolucion,
   pinDirecto,
   hastaDelBloqueo,
   hastaTrasErrorPin,
@@ -105,9 +104,6 @@ describe('línea única de la caja (dibujos PinDuenoCajero y PinDuenoCobroManual
   it('cobro a mano con el importe del dibujo ($1.250,50) y sin decimales cuando son pesos justos', () => {
     expect(lineaPinCobroManual(125_050)).toBe('Cobro a mano de $1.250,50')
     expect(lineaPinCobroManual(4_500_00)).toBe('Cobro a mano de $4.500')
-  })
-  it('devolución con el importe', () => {
-    expect(lineaPinDevolucion(4_500_00)).toBe('Devolver $4.500')
   })
 })
 

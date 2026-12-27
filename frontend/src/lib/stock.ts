@@ -50,21 +50,9 @@ export function formatearStockKg(milesimas: number): string {
   return `${neg ? MENOS : ''}${conMiles(b / 1000n)},${String(b % 1000n).padStart(3, '0')} kg`
 }
 
-/** Stock de un pesable en gramos (las milésimas de kg son gramos): «3.250 g», «−500 g». */
-export function formatearStockGramos(milesimas: number): string {
-  exigirEntero(milesimas)
-  const neg = milesimas < 0
-  return `${neg ? MENOS : ''}${conMiles(BigInt(neg ? -milesimas : milesimas))} g`
-}
-
 /** Lo que muestra la insignia y la ficha: unidades o kg según el tipo. */
 export function formatearStock(milesimas: number, pesable: boolean): string {
   return pesable ? formatearStockKg(milesimas) : formatearStockUnidades(milesimas)
-}
-
-/** Texto del botón principal del modal: «Ajustar a 24 unidades» / «Ajustar a 3.250 g». */
-export function textoAjustarA(stockNuevoMilesimas: number, pesable: boolean): string {
-  return `Ajustar a ${pesable ? formatearStockGramos(stockNuevoMilesimas) : formatearStockUnidades(stockNuevoMilesimas)}`
 }
 
 /** Lo que se ve en el campo «Stock nuevo»: solo dígitos y sin ceros a la izquierda (pesable: gramos). */
@@ -114,11 +102,4 @@ export function validarAjuste(d: DatosAjuste): ValidacionAjuste {
   else if ([...motivo].length > MAX_LARGO_MOTIVO) errores.motivo = TXT_MOTIVO_LARGO
   if (errores.stock !== undefined || errores.motivo !== undefined || nuevo === null) return { ok: false, errores }
   return { ok: true, stockNuevoMilesimas: nuevo, motivo }
-}
-
-/** Tecla del teclado en pantalla sobre el «Stock nuevo»: dígitos y «00» agregan, «⌫» borra (sin coma: enteros o gramos). */
-export function aplicarTeclaStock(entrada: string, tecla: string): string {
-  if (tecla === '⌫') return entradaStock(entrada.slice(0, -1))
-  if (!/^(\d|00)$/.test(tecla)) return entrada
-  return entradaStock(entrada + tecla)
 }

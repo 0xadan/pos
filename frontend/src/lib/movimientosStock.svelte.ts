@@ -1,6 +1,6 @@
 // Movimientos de stock de un producto (RF-19, T-NUE-137, propuesta 0133): textos de cada renglón y carga de la pantalla
 // (todo o sin las ventas, «Ver más» de a 50 y errores), con vigencia. Solo lectura y sin DOM. Los números los da el backend.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
+import { mensajeError } from './api'
 import { textoCantidadVendida } from './fichaProductoVista'
 import type { ClienteStock, MovimientoStock } from './stockApi'
 import { crearVigencia } from './vigencia'
@@ -54,11 +54,6 @@ export function quedoMovimiento(m: MovimientoStock, pesable: boolean): string {
 
 export type FiltroStock = 'todo' | 'sin-ventas'
 
-function mensajeDe(e: unknown): string {
-  if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
-  return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-}
-
 export function crearCargaMovimientos(productoId: number, cliente: Pick<ClienteStock, 'movimientos'>) {
   const vigencia = crearVigencia()
   const v = $state<{
@@ -93,7 +88,7 @@ export function crearCargaMovimientos(productoId: number, cliente: Pick<ClienteS
     } catch (e) {
       if (!vigencia.esVigente(t)) return
       v.estado = 'error'
-      v.mensaje = mensajeDe(e)
+      v.mensaje = mensajeError(e)
     }
   }
 
@@ -116,7 +111,7 @@ export function crearCargaMovimientos(productoId: number, cliente: Pick<ClienteS
       v.movimientos = [...actuales, ...p.movimientos.filter((m) => !actuales.some((a) => a.id === m.id))]
       v.siguiente = p.siguienteAntesDeId
     } catch (e) {
-      if (vigencia.esVigente(t)) v.errorMas = mensajeDe(e)
+      if (vigencia.esVigente(t)) v.errorMas = mensajeError(e)
     } finally {
       if (vigencia.esVigente(t)) v.masCargando = false
     }

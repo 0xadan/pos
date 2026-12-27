@@ -10,8 +10,6 @@ import {
   formatearPorcentajeEntrada,
   MOTIVOS_INGRESO,
   MOTIVOS_RETIRO,
-  rotuloConImporte,
-  textoPreviaAjuste,
   textoDesdeApertura,
   textoUltimoCierre,
 } from './modalesDinero'
@@ -34,33 +32,6 @@ describe('entradaDeCentavos', () => {
   it('los atajos del fondo son $10.000, $20.000 y $30.000', () => {
     expect(ATAJOS_FONDO.map((a) => a.nombre)).toEqual(['$10.000', '$20.000', '$30.000'])
     expect(ATAJOS_FONDO.map((a) => a.centavos)).toEqual([1_000_000, 2_000_000, 3_000_000])
-  })
-})
-
-describe('rotuloConImporte', () => {
-  it('suma el importe al botón cuando se entiende', () => {
-    expect(rotuloConImporte('Retirar', 500_000)).toBe('Retirar $5.000')
-    expect(rotuloConImporte('Pagar', 4_500_000)).toBe('Pagar $45.000')
-    expect(rotuloConImporte('Abrir turno con', 2_000_000)).toBe('Abrir turno con $20.000')
-  })
-  it('sin importe, solo el verbo', () => {
-    expect(rotuloConImporte('Retirar', null)).toBe('Retirar')
-    expect(rotuloConImporte('Abrir turno con', null)).toBe('Abrir turno')
-  })
-})
-
-describe('textoPreviaAjuste', () => {
-  it('descuento: total actual menos el ajuste (lo calcula el backend)', () => {
-    expect(textoPreviaAjuste({ totalActualCentavos: 2_320_000, ajusteCentavos: -232_000, totalNuevoCentavos: 2_088_000 })).toEqual({
-      cuenta: '$23.200 − $2.320',
-      nuevo: 'Nuevo total $20.880',
-    })
-  })
-  it('recargo: con +', () => {
-    expect(textoPreviaAjuste({ totalActualCentavos: 200_000, ajusteCentavos: 50_050, totalNuevoCentavos: 250_050 })).toEqual({
-      cuenta: '$2.000 + $500,50',
-      nuevo: 'Nuevo total $2.500,50',
-    })
   })
 })
 

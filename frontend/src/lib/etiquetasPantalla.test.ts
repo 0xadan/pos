@@ -1,6 +1,6 @@
 // RF-15, RF-16, RN-21 (T-DIS-18, propuesta 0061): pestañas de «Etiquetas y carteles» y sus permisos.
 import { describe, expect, it } from 'vitest'
-import { hrefPestanaEtiquetas, pestanaEtiquetasPermitida, pestanasEtiquetasPara, sumarIds, textoElegidos, textoPestanaConCuenta } from './etiquetasPantalla'
+import { hrefPestanaEtiquetas, pestanaEtiquetasPermitida, pestanasEtiquetasPara, textoPestanaConCuenta } from './etiquetasPantalla'
 import { esPantallaGestion, hrefGestion, navGestionPara, pantallaPermitida } from './gestion'
 
 describe('pestañas de Etiquetas', () => {
@@ -34,8 +34,5 @@ describe('pestañas de Etiquetas', () => {
   it('textos', () => {
     expect(textoPestanaConCuenta('Carteles', 2)).toBe('Carteles · 2')
     expect(textoPestanaConCuenta('Carteles', 0)).toBe('Carteles')
-    expect(textoElegidos(1)).toBe('1 elegido')
-    expect(textoElegidos(5)).toBe('5 elegidos')
-    expect(sumarIds([1, 2], [2, 3])).toEqual([1, 2, 3])
   })
 })

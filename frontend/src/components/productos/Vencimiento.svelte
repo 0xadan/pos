@@ -2,7 +2,7 @@
   // «Vence el» de la ficha (RF-36, propuesta 0143): una fecha y, si está cerca o pasó, el aviso al lado del rótulo.
   // En la ficha guarda por su cuenta (PUT …/vencimiento): la llama el «Guardar» de arriba (`guardarSiCambio`). La puede
   // cambiar el Cajero, sin PIN y sin tocar el resto. En el alta (`productoId` null) solo se escribe: la manda el alta.
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { mensajeError } from '../../lib/api'
   import { hoyLocal } from '../../lib/fecha'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
   import { avisoVence, MENSAJE_FECHA_INCOMPLETA, MENSAJE_FECHA_INVALIDA } from '../../lib/vencimiento'
@@ -74,7 +74,7 @@
       alGuardar?.(p)
       return true
     } catch (e) {
-      error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      error = mensajeError(e)
       return false
     } finally {
       guardando = false

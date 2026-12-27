@@ -10,11 +10,9 @@ import {
   TXT_STOCK_INVALIDO,
   entradaStock,
   formatearStock,
-  formatearStockGramos,
   formatearStockKg,
   formatearStockUnidades,
   parsearStockNuevo,
-  textoAjustarA,
   validarAjuste,
 } from './stock'
 
@@ -38,12 +36,6 @@ describe('formato del stock (RF-19)', () => {
     expect(formatearStockKg(1_234_567)).toBe('1.234,567 kg')
   })
 
-  it('gramos: enteros con punto de miles', () => {
-    expect(formatearStockGramos(3_250)).toBe('3.250 g')
-    expect(formatearStockGramos(0)).toBe('0 g')
-    expect(formatearStockGramos(-500)).toBe('−500 g')
-  })
-
   it('formatearStock elige por tipo; sin float: exacto en valores grandes', () => {
     expect(formatearStock(12_000, false)).toBe('12 unidades')
     expect(formatearStock(3_250, true)).toBe('3,250 kg')
@@ -51,17 +43,11 @@ describe('formato del stock (RF-19)', () => {
   })
 
   it('un valor no entero o inseguro no se formatea', () => {
-    for (const f of [formatearStockUnidades, formatearStockKg, formatearStockGramos]) {
+    for (const f of [formatearStockUnidades, formatearStockKg]) {
       expect(() => f(1.5)).toThrow(RangeError)
       expect(() => f(Number.NaN)).toThrow(RangeError)
       expect(() => f(Number.MAX_SAFE_INTEGER + 2)).toThrow(RangeError)
     }
-  })
-
-  it('texto del botón principal', () => {
-    expect(textoAjustarA(24_000, false)).toBe('Ajustar a 24 unidades')
-    expect(textoAjustarA(3_250, true)).toBe('Ajustar a 3.250 g')
-    expect(textoAjustarA(1_000, false)).toBe('Ajustar a 1 unidad')
   })
 })
 

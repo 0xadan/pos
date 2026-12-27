@@ -1,6 +1,9 @@
 // Importar desde StarPOS por pantalla (N8, T-NUE-06; RF-49, RF-62). Solo el Dueño. Sin estado en el servidor: el
 // archivo se vuelve a subir en cada paso (multipart `archivo` + `opciones`). Importes en centavos enteros.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido } = validadores()
 
 export type Separador = ',' | ';'
 export type Codificacion = 'UTF-8' | 'Windows-1252'
@@ -100,10 +103,6 @@ export interface ClienteImportador {
 }
 
 const RUTA = '/api/catalogo/importar/starpos'
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
 
 function formulario(archivo: File, o: OpcionesImportar): FormData {
   const f = new FormData()

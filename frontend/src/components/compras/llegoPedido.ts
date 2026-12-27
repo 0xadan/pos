@@ -5,7 +5,7 @@ import type { ClienteProductos } from '../../lib/productosApi'
 import type { Pedido } from '../../lib/reposicionApi'
 import { precargarCompra } from '../../stores/compra.svelte'
 import { irA } from '../../stores/ruta.svelte'
-import { hoyAR } from './fecha'
+import { hoyAR } from '../../lib/fechaAR'
 
 export async function llegoPedido(p: Pedido, productosApi: Pick<ClienteProductos, 'ver'>): Promise<void> {
   precargarCompra(await compraDesdePedido(p, productosApi, hoyAR()))

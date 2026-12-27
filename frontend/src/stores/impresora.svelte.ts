@@ -3,7 +3,7 @@
 // cajón y caja; RF-39, RF-47, T-PC1-18). El aviso no bloquea: solo se muestra. Una falla nueva
 // suena error una vez (RF-31). Importar el módulo no hace pedidos.
 // Plan T-PC1-17, tanda 3; revisión ronda 1.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { mensajeError } from '../lib/api'
 import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import {
   crearClienteImpresora,
@@ -28,13 +28,6 @@ export interface EstadoImpresora {
   alMensajeWS(m: MensajeWS, dispositivoId: number | null): void
   cerrarMensaje(): void
   cerrarAviso(objeto: ObjetoImpresora): void
-}
-
-function mensajeError(e: unknown): string {
-  if (e instanceof ErrorApi) {
-    return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  }
-  return MENSAJE_GENERICO
 }
 
 export function crearEstadoImpresora(cliente: ClienteImpresora, audio: ReproductorAudio): EstadoImpresora {

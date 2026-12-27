@@ -2,14 +2,13 @@
 // rápida de producto con sus categorías (RF-12, RF-63, RN-15, CP-02, CP-40). T-DIS-01 Tanda 4c.
 // Es una fábrica: se instancia UNA vez en CajaPC.svelte. Se usa el objeto devuelto con sus getters;
 // nunca se desestructura. El campo Código (`bind:this`) y el foco quedan en la vista: entran por `deps`.
-import { MENSAJE_GENERICO } from '../lib/api'
+import { MENSAJE_GENERICO, mensajeError } from '../lib/api'
 import type { ProductoPanel } from '../lib/panel'
 import type { CategoriaActiva, PedidoAgregarPesable } from '../lib/ticket'
 import { esCaracterCodigoValido, esCodigoPLU, filtrarEntradaCodigo, parsearEntradaCodigo } from '../teclado/caja'
 import {
   AVISO_PESABLE_SIN_PRECIO,
   categoriaPorDefecto,
-  mensajeErrorApi,
   multiplicadorTipeado,
   precioKgValido,
   validarAltaRapida,
@@ -216,7 +215,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       const general = categoriaPorDefecto(categorias)
       if (rapidoCategoriaId === null && general !== null) rapidoCategoriaId = general
     } catch (e) {
-      rapidoError = mensajeErrorApi(e)
+      rapidoError = mensajeError(e)
     } finally {
       cargandoCategorias = false
     }

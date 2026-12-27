@@ -4,6 +4,9 @@ import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { exigeReceptor } from './cobro'
 import type { EstadoComprobante } from './comprobantesApi'
 import { formatearPantalla } from './dinero'
+import { fallarRespuesta as invalido, validadores } from './respuesta'
+
+const { entero } = validadores()
 
 export type EstadoCobro = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
 export const MOTIVOS_A_REVISAR = [
@@ -77,15 +80,6 @@ const ESTADOS: readonly EstadoComprobante[] = [
   'AnuladaConNC',
   'Descartado',
 ]
-
-function invalido(): never {
-  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) invalido()
-  return v
-}
 
 export function comprobanteCobroDeJSON(v: unknown): ComprobanteCobro | null {
   if (v === undefined || v === null) return null
@@ -296,11 +290,6 @@ export function avisoFacturarSolos(antes: LlavesCobros, ahora: LlavesCobros): { 
     titulo: 'Esta cuenta deja de facturar sola.',
     texto: `${ahora.verCobros ? '' : 'Sin ver los cobros tampoco se pueden facturar. '}Si la volvés a prender, solo se factura lo que entre desde ese momento; lo anterior, a mano desde Cobros.`,
   }
-}
-
-export function accionesCuenta(c: CuentaFacturacion): { activar: boolean; pausar: boolean; reanudar: boolean } {
-  const e = estadoFacturacionCuenta(c)
-  return { activar: e === 'APAGADA', pausar: e === 'ACTIVA', reanudar: e === 'PAUSADA' }
 }
 
 export async function leerTopeConsumidorFinal(api: Api): Promise<number | null> {

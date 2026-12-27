@@ -1,8 +1,11 @@
 // «Se acabó» (RF-18, RF-30, HU-14, CP-87; ADR 0118): cliente HTTP y textos. La marca la pone o la quita cualquier
 // operador, sin PIN; si sigue vigente lo calcula el backend. Se piden aparte de la búsqueda (RNF-01). T-NUE-136.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { hoyLocal } from './fecha'
 import { fechaEnAR } from './periodo'
+import { validadores } from './respuesta'
+
+const { invalido } = validadores()
 
 /** Quién anotó el producto y cuándo. */
 export interface Anotado {
@@ -18,10 +21,6 @@ export interface ClienteFaltantes {
   listar(): Promise<Faltante[]>
   anotar(productoId: number): Promise<Faltante>
   quitar(productoId: number): Promise<void>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
 }
 
 export function mapearAnotado(v: unknown): Anotado {

@@ -21,7 +21,6 @@ import {
   crearClienteCobrosRecibidos,
   estadoCuentaCobrosDeJSON,
   etiquetaEstadoCobro,
-  etiquetaTipoCobro,
   etiquetaVinculoCobro,
   contarCobrosPendientes,
   textoCobrosNuevos,
@@ -367,10 +366,6 @@ describe('estado offline, última consulta y etiquetas (RF-80, RN-23, RNF-03)', 
     expect(etiquetaEstadoCobro('ARevisar')).toBe('Para revisar')
     expect(etiquetaEstadoCobro('AFacturar')).toBe('Para facturar')
     expect(etiquetaEstadoCobro('NoEsVenta')).toBe('No es venta')
-
-    expect(etiquetaTipoCobro('TRANSFERENCIA_CVU')).toBe('Transferencia CVU')
-    expect(etiquetaTipoCobro('ENVIO_MP')).toBe('Envío MP')
-    expect(etiquetaTipoCobro('OTRO_INGRESO')).toBe('Otro ingreso')
   })
 })
 

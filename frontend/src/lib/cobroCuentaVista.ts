@@ -1,7 +1,7 @@
 // Cobro de cuenta (Alt+W) como el lienzo (T-DIS-05, tanda 6): lo que la pantalla calcula para mostrar. Puro, sin
 // DOM ni float: el monto se escribe en pesos como texto («entrada» canónica "12500", "1234,5") y se pasa a centavos
 // enteros con parsearCentavos de lib/dinero. El backend sigue siendo la fuente de verdad del cobro.
-// La entrada, su formato y el teclado numérico son los del cobro (lib/montoEntrada.ts, lib/tecladoNumerico.ts).
+// La entrada y su formato son los del cobro (lib/montoEntrada.ts).
 import type { ImpresionDefault, ImpresionModo } from './clientesApi'
 import { resolverImpresion } from './cobro'
 import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
@@ -19,37 +19,12 @@ export function entradaDeCentavosCC(centavos: number): string {
   return centavosAEntrada(Math.max(0, centavos))
 }
 
-export interface LineaSaldoCC {
-  tipo: 'al_dia' | 'debe' | 'supera'
-  texto: string
-}
-
 /** «Vuelto» del cobro de cuenta en efectivo: «—» sin monto, $0 si es exacto, «Falta efectivo» si no alcanza. */
 export function vueltoTextoCC(montoCentavos: number | null, recibidoCentavos: number | null): string {
   if (montoCentavos === null || montoCentavos <= 0) return '—'
   if (recibidoCentavos === null) return formatearPantalla(0)
   if (recibidoCentavos < montoCentavos) return 'Falta efectivo'
   return formatearPantalla(recibidoCentavos - montoCentavos)
-}
-
-/** Línea debajo de los medios: cómo queda la cuenta si paga `montoCentavos`. */
-export function lineaSaldoCC(deudaCentavos: number, montoCentavos: number | null): LineaSaldoCC | null {
-  if (montoCentavos === null || montoCentavos <= 0) return null
-  if (montoCentavos === deudaCentavos) return { tipo: 'al_dia', texto: '✓ Queda al día.' }
-  if (montoCentavos < deudaCentavos) {
-    return { tipo: 'debe', texto: `Queda debiendo ${formatearPantalla(deudaCentavos - montoCentavos)}.` }
-  }
-  return { tipo: 'supera', texto: `Supera la deuda de ${formatearPantalla(deudaCentavos)}.` }
-}
-
-/** Iniciales de la tarjeta: primera letra de las dos primeras palabras. */
-export function inicialesCC(nombre: string): string {
-  return nombre
-    .split(/\s+/)
-    .filter((p) => p !== '')
-    .slice(0, 2)
-    .map((p) => p[0].toLocaleUpperCase('es-AR'))
-    .join('')
 }
 
 function normalizar(t: string): string {

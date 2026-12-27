@@ -25,7 +25,7 @@
   import ListaProductos from '../components/productos/ListaProductos.svelte'
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
   import Sinonimos from '../components/sinonimos/Sinonimos.svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteConfiguracion } from '../lib/configuracionApi'
   import { crearClienteEAN } from '../lib/ean'
@@ -166,11 +166,6 @@
   let form = $state<ReturnType<typeof FormProducto>>()
   let fichaGrupo = $state<ReturnType<typeof FichaGrupoPrecio>>()
   let listaGrupos = $state<ReturnType<typeof ListaGruposPrecio>>()
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   async function cargarListas(): Promise<void> {
     try {

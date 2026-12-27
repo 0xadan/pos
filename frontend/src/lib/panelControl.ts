@@ -16,12 +16,6 @@ export const TEXTO_ERROR_PRECIOS = 'No se pudieron cargar los precios.'
 /** Cantidad de filas por pedido («Ver más» trae otras tantas). */
 export const FILAS_POR_PEDIDO = 100
 
-/** «Precios desactualizados · 14»; sin total (todavía no cargó) o con 0, el nombre solo. */
-export function nombrePestana(total: number | null): string {
-  const base = 'Precios desactualizados'
-  return total !== null && total > 0 ? `${base} · ${total}` : base
-}
-
 export function textoDias(n: number): string {
   return n === 1 ? '1 día' : `${n} días`
 }

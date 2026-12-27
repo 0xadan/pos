@@ -5,7 +5,7 @@
   import { onMount, tick } from 'svelte'
   import { cobroPedido as idDeRuta } from '../lib/cobrosRecibidosVista'
   import { irA, ruta } from '../stores/ruta.svelte'
-  import { esTeclaVolver, usarTecla } from '../lib/volver'
+  import { esTeclaVolver, usarTecla } from '../teclado/volver'
   import AvisoLector from '../components/AvisoLector.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import Aviso from '../components/base/Aviso.svelte'

@@ -2,9 +2,12 @@
 // códigos (RF-12, T-DIS-22: la baja el backend a partir del código, nunca se le pasa una dirección), quitar fondo con la IA, quitar la foto y
 // copiar la actual como data: (el «Antes» del modal: la CSP solo deja 'self' y data: en <img>, y GET …/foto ignora
 // ?v=, así que se copia antes de pedir el cambio). Sin reintentos: el backend decide y sus errores llegan como ErrorApi.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { ErrorApi, type Api } from './api'
 import { fotoUrlPropia } from './fotoUrl'
 import { mapearAtribucion, type AtribucionFoto } from './ean'
+import { exigirId, validadores } from './respuesta'
+
+const { invalido, entero } = validadores()
 
 /** Una foto de internet para el código de un producto; `url` es una ruta de este sistema. */
 export interface OpcionFoto {
@@ -36,19 +39,6 @@ export interface ClienteFotos {
   quitar(id: number): Promise<void>
   /** La foto como `data:` (null si no se pudo leer o la ruta no es propia). */
   copiarComoDataURL(fotoUrl: string): Promise<string | null>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function exigirId(id: number): void {
-  if (!Number.isSafeInteger(id) || id <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
 }
 
 function mapear(v: unknown): FotoGuardada {

@@ -118,13 +118,6 @@ export function esDevolucionTotal(items: readonly ItemDevolucion[], cant: Cantid
   return conDisponible.length > 0 && conDisponible.every((it) => (cant[it.itemId] ?? 0) >= it.disponibleMilesimas)
 }
 
-/** Ítems con cantidad > 0, para el pedido parcial. */
-export function itemsPedido(items: readonly ItemDevolucion[], cant: Cantidades): Array<{ itemId: number; cantidadMilesimas: number }> {
-  return items
-    .filter((it) => (cant[it.itemId] ?? 0) > 0)
-    .map((it) => ({ itemId: it.itemId, cantidadMilesimas: cant[it.itemId] }))
-}
-
 /** Cantidad en pantalla: «2» o «1,250 kg». */
 export function textoCantidad(it: Pick<ItemDevolucion, 'tipo'>, milesimas: number): string {
   return esPesable(it) ? formatearKg(milesimas) : formatearCantidadEntera(milesimas)

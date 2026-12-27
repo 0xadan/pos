@@ -62,16 +62,6 @@ export function ordenarAvisos<T extends { tipo: TipoAviso }>(avisos: readonly T[
     .map((x) => x.a)
 }
 
-/** El aviso que muestra la banda, o null si no hay ninguno. */
-export function avisoPrioritario<T extends { tipo: TipoAviso }>(avisos: readonly T[]): T | null {
-  return ordenarAvisos(avisos)[0] ?? null
-}
-
-/** Cuántos avisos quedan ocultos por prioridad (todos menos el que muestra la banda). */
-export function avisosOcultos(avisos: readonly { tipo: TipoAviso }[]): number {
-  return Math.max(0, avisos.length - 1)
-}
-
 /** El encabezado ya dice «Sin conexión con el sistema»: la banda no lo repite, dice qué hacer (auditoría U-005). */
 export function avisoConSalida(texto: string | null): string | null {
   return texto === MENSAJE_SIN_CONEXION ? 'El sistema no responde. Revisá y probá de nuevo.' : texto
