@@ -71,6 +71,21 @@ Se calculan cada vez; no hay totales guardados. Control sale de la auditoría y 
 - La comisión es la que informó Mercado Pago. Si no llegó, se calcula con la tarifa cargada. Sin tarifa cuenta
   como cero y el informe lo avisa.
 - Imprimir un informe sale directo a la impresora, sin pasar por la cola. Si falla, se ve en el momento.
+- **La hora pico** (`/api/informes/ventas/hora-pico`) sale del mismo cálculo y devuelve solo la mejor franja de dos
+  horas seguidas, con su porcentaje del neto. Las 24 horas ya se suman (`horas`, en `acumInforme`,
+  `pos/dominio/informe.go`), pero no salen de ahí: para «ventas por hora» falta exponerlas. Una devolución resta en la
+  hora en que se hizo.
+
+**Ventas lo ve el Cajero**, con su planilla (CSV) y su impreso; los demás informes son solo del Dueño. El filtro
+(`ClavesCosto`) saca del JSON solo las claves de su lista, por nombre exacto: hay costos y márgenes, **ninguna de
+ganancia**. La planilla y el papel no los toca. Una ganancia nueva le llegaría al Cajero por los tres lados, y un costo,
+por la planilla y el papel (también por el JSON, si su clave no está en la lista). Hoy no va ninguno. Una columna
+nueva en la planilla hace fallar `informes_test.go`, que fija las columnas, pero en las pruebas del informe no se vio
+ninguna que mire qué ve el Cajero. Hay que sacarlo a mano según quién pide, como hace `veCostos` en mermas.
+
+Para mostrar la ganancia en Ventas: el costo de cada renglón vendido ya se lee (`VentasInforme`), pero el de las
+devoluciones no. Rentabilidad ya hace esa cuenta, con costo estimado y comisiones, por producto y por rubro
+(`pos/dominio/rentabilidad.go`): conviene partir de ahí y no escribir otra.
 
 ## Reglas que no se rompen
 
@@ -97,7 +112,9 @@ Se calculan cada vez; no hay totales guardados. Control sale de la auditoría y 
 En `backend/internal/pos/`: `pos/dominio/devolucion_test.go` (reparto de descuentos),
 `pos/servicio/devolucion_test.go`, `pos/servicio/devolucion_clave_test.go`, `pos/servicio/nota_credito_test.go`,
 `pos/servicio/reimpresion_test.go`, `pos/servicio/informe_tramos_test.go`, `pos/dominio/rentabilidad_test.go` y
-`pos/dominio/mapa_productos_test.go`. En el navegador, `ajustes-devoluciones`, `consultar-ventas`,
+`pos/dominio/mapa_productos_test.go`. Del informe de Ventas, además: `pos/dominio/informe_test.go`,
+`pos/dominio/informe_hora_pico_test.go`, `pos/adaptadores/http/informes_test.go` (que la planilla diga lo mismo que la
+pantalla) e `informe_imprimir_test.go`. En el navegador, `ajustes-devoluciones`, `consultar-ventas`,
 `informe-ventas`, `informe-control` y `rentabilidad` (`frontend/e2e/`).
 
 ## Dónde tocar

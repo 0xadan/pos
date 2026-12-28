@@ -50,6 +50,29 @@ mano. Si el precio cambió con el ticket abierto, queda otro renglón: el viejo 
 **El botón +** (`SumarItem`) agrega una unidad al precio de hoy, así que puede crear un renglón nuevo. No sirve
 para pesables ni productos de precio libre.
 
+**Qué vuelve a la pantalla.** `escanear`, `productos`, `pesables` y `sumar` contestan solo la venta entera (`venta`), sin
+la ficha del producto leído (`ultimo_item_id` dice cuál es su renglón); el alta rápida suma `producto`. El servidor sabe
+más de lo que manda: `ProductoTicket` (`pos/dominio/ticket.go`) ya trae el costo, el vencimiento y el stock
+(`StockMilesimas`, que vale solo con `ControlaStockEfectivo`).
+
+### Mostrar en el renglón un dato del producto
+
+El modelo es el vencimiento, que marca «vencido» sin frenar la venta. Buscá `VenceEl`:
+
+1. `columnasItem` y `escanearItem` (`pos/adaptadores/sqlite/repositorio.go`): lo lee de la ficha cada vez que se carga el
+   ticket, así sobrevive a recargar la página. `columnasItem` la usan también los informes y el análisis de ofertas.
+2. `ProductoTicket` y `aProductoTicket` (`pos/adaptadores/catalogo/adaptador.go`), si el dato todavía no está ahí. Después,
+   `ItemVenta` y las cuatro funciones que crean un renglón de producto: `AgregarProducto`, `AgregarGenerico`,
+   `AgregarPesablePorGramos` y `AgregarPesablePorImporte` (`pos/dominio/ticket.go`).
+3. `itemVentaSalida` y `salidaVenta` (`pos/adaptadores/http/ticket.go`), `frontend/src/lib/ticket.ts` y la etiqueta en
+   `frontend/src/components/caja/CajaTicket.svelte`.
+
+**Si el dato es el stock**, tres cuidados. No alcanza con leer la columna: que se controle depende también de la llave
+general y de la categoría ([catalogo](catalogo-stock-y-compras.md#cuándo-un-producto-controla-stock)). El número baja
+al cobrar, no al leer: no descuenta lo que ya está en este ticket ni en los que esperan. Y nunca frena la venta. El
+Cajero lo puede ver: ya está en la búsqueda y en el consultor. Para avisar arriba en vez de en el renglón, va en [la banda
+de avisos](../frontend/caja.md#sumar-un-aviso-a-la-banda).
+
 ## Cómo sale
 
 - `SuprimirItem` resta uno; en un pesable, uno de precio libre, una seña o un envase saca el renglón entero.

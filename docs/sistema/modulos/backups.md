@@ -55,6 +55,11 @@ Quedan las últimas 30 (`CopiasLocalesAConservar`, `backups/dominio/retencion.go
 viejas: la previa a una actualización, la que todavía no terminó de subir a Drive y cualquier archivo que la base no
 conozca. Se cuentan por el orden en que se anotaron, no por la fecha: un reloj atrasado no hace borrar la copia nueva.
 
+Se borra únicamente después de anotar una copia que salió bien, la del Cierre Z o la pedida a mano; nunca al arrancar. Si
+no puede borrar una vieja, lo anota en el registro del programa y la copia nueva vale igual. Hoy el número es fijo. Si
+pasara a ser una opción, bajarlo no borraría nada hasta la próxima copia, y `BackupDrive` tendría que recibir las llaves
+y cómo guardarlas ([Gestión](../frontend/gestion-configuracion.md#sumar-una-llave)).
+
 ### Subir a Drive
 
 ```mermaid
@@ -164,4 +169,4 @@ En `backend/cmd/server/`, `fallas_backup_z_test.go` y `drive_test.go`. En la pan
 | Cada cuánto se reintenta | `backups/dominio/subida.go` |
 | Cada cuánto recuerda probar | `AvisoRestauracionPrueba` (`backups/paquete.go`) |
 | Otro lugar donde guardar copias | Un adaptador de `AutorizacionDrive` y `ArchivosDrive` |
-| La pantalla | `BackupDrive.svelte`, `FraseBackup.svelte` y `RecuperarCopia.svelte`, en `frontend/src/components/configuracion/` |
+| La pantalla | En `frontend/src/components/configuracion/`: `BackupDrive.svelte`, que lleva adentro la tarjeta de la contraseña (`FraseBackup.svelte`); la ventana para cargarla o cambiarla (`FraseModal.svelte`) y `RecuperarCopia.svelte` |

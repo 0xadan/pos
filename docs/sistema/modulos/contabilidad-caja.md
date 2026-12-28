@@ -25,9 +25,22 @@ quien lo llama, así que un Cierre Z no se puede meter en el medio.
 ## Retiros, ingresos y pagos a proveedor
 
 `RegistrarMovimiento` (`contabilidad/servicio/movimientos.go`) guarda el movimiento y la auditoría, y pide abrir el
-cajón e imprimir el comprobante, todo junto. El ingreso exige un concepto y el pago a proveedor, un proveedor activo.
+cajón e imprimir el comprobante, todo junto. El pago a proveedor exige un proveedor activo.
 
 No avisa si se retira más de lo que hay: contestar eso revelaría el efectivo esperado.
+
+**El motivo es el `concepto`**, hasta 80 letras. La ventana ya lo pide en los dos casos: opcional en el retiro,
+obligatorio en el ingreso. Sale en el papel del movimiento, en el detalle del cierre (en un pago a proveedor, ahí va el
+proveedor) y en la auditoría; vacío, no imprime su renglón. Quién lo exige está en dos lugares, y tienen que decir lo mismo:
+
+- la pantalla, en `conceptoMovimiento` (`frontend/src/lib/modalesDinero.ts`), con el texto del error;
+- el servidor, en `ValidarMovimiento` (`contabilidad/dominio/movimiento.go`), que saca los espacios y toma como vacío lo
+  que quede en blanco. La ruta solo exige la clave.
+
+**La clave repetida se busca antes de contestar un error del pedido.** Un reenvío igual devuelve el primer movimiento,
+aunque el turno ya esté cerrado; con otros datos, o con un pedido que hoy no vale, contesta `clave_repetida`: el anterior
+ya se registró, con otros datos. Si se vuelve obligatorio un dato, un envío que quedó pendiente sin él no se duplica,
+pero tampoco se resuelve solo.
 
 ## Ver el efectivo sin cerrar
 
@@ -65,8 +78,9 @@ diferencia se puede dar por cerrada solo con una nota.
 
 ## Notas y mermas
 
-- **Notas para el turno que sigue** (`contabilidad/servicio/notas_turno.go`): sin PIN, con o sin turno abierto. Se
-  marcan hechas una sola vez.
+- **Notas para el turno que sigue** (RF-91, `contabilidad/servicio/notas_turno.go`): sin PIN, con o sin turno abierto,
+  también para el Cajero. Se marcan hechas una sola vez. No van a la auditoría, porque la fila ya guarda quién y cuándo,
+  ni avisan por WebSocket: otra pantalla las ve al volver a leerlas.
 - **Mermas** (`contabilidad/servicio/mermas.go`): mercadería tirada o usada en el local. Guarda el costo de ese momento
   y, si el producto controla stock, lo descuenta en la misma transacción. No toca la caja. Los costos los ve solo el
   Dueño (`veCostos`, `contabilidad/adaptadores/http/mermas.go`).
@@ -101,4 +115,6 @@ diferencia se puede dar por cerrada solo con una nota.
 | Qué frena el Cierre Z | `CerrarZViendo`, y su texto en `contabilidad/dominio/errores.go` |
 | Un dato más en el resumen del cierre | `ResumenTurno` (`contabilidad/adaptadores/sqlite/cierres.go`), la pantalla y el papel |
 | Un aviso de salud (copias, disco, ARCA, reloj, deuda vencida) | [Los avisos](contabilidad-avisos.md) |
-| La pantalla de mermas, notas o lotes | `frontend/src/components/mermas/`, `frontend/src/stores/notasTurno.svelte.ts` y `frontend/src/views/LotesTarjeta.svelte` |
+| Que el motivo de un retiro sea obligatorio | `ValidarMovimiento`; `conceptoMovimiento`, cuyos mensajes dicen «del ingreso»; el rótulo «Motivo (opcional)» de `frontend/src/components/ModalMovimientoCaja.svelte`; y las pruebas: `movimiento_test.go`, `modalesDinero.test.ts` y las que retiran sin motivo (varias de Go en `contabilidad/`, y `frontend/e2e/modales-diseno-b.spec.ts`; puede haber más). Sin migración: los retiros viejos quedan sin él |
+| La pantalla de mermas o lotes | `frontend/src/components/mermas/` y `frontend/src/views/LotesTarjeta.svelte` |
+| La pantalla de notas | [La caja: las notas del turno](../frontend/caja.md#las-notas-del-turno) |

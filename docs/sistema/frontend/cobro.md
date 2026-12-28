@@ -123,8 +123,11 @@ Láminas: L-Cobrar-efectivo, L-Cobrar-transferencia y L-Cobro-registrado.
 - **Pagar de más en una deuda** pide un segundo toque, con medio segundo de espera para que no valga un doble clic.
 - **Con un cobro abierto, los avisos de cobros recibidos no suenan.** La caja se lo dice a ese store.
 - **El recargo de la tarjeta** se suma al importe grande solo si esa tarjeta cubre todo lo que falta.
-- **Un QR o Point que quedó sin confirmar se anuncia como «No se cobró».** Es un error conocido: está en
-  [HALLAZGOS.md](../HALLAZGOS.md).
+- **Un QR o Point que quedó sin confirmar se anuncia como «No se cobró».** Es un error conocido
+  ([HALLAZGOS.md](../HALLAZGOS.md)). Sale de un solo lugar de `stores/cobroCaja.svelte.ts`: el caso `cancelado-aviso`
+  de `crearEfectos`. El mismo texto se arma en `accionQR`, al tocar «Ya pagó: cargar a mano» con un Point, pero ahí
+  Mercado Pago ya informó que la orden se cerró y es correcto. Qué manda el servidor y cómo provocarlo está en
+  [QR](../flujos/cobro-qr.md), al final de «Qué pasa si falla acá».
 
 ## Dónde tocar
 

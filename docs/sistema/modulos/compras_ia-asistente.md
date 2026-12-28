@@ -31,13 +31,30 @@ textos; los datos que se consultaron antes no viajan de nuevo.
 
 Las funciones están en `compras_ia/adaptadores/herramientas/`, y la lista cerrada la controla `NuevoCatalogoAsistente`
 (`compras_ia/dominio/catalogo_asistente.go`). Cada una arma su respuesta **campo por campo**, a propósito: si mañana
-la venta gana un campo nuevo, no se filtra solo. Algunos recortes que parecen olvidos y no lo son:
+la venta gana un campo nuevo, no se filtra solo.
+
+| Archivo | Funciones que leen |
+| :--- | :--- |
+| `informes.go` | `ventas_resumen`, `productos_mas_vendidos`, `rentabilidad` |
+| `catalogo.go` | `buscar_producto`, `historial_precio_costo`, `etiquetas_pendientes` |
+| `compras.go` | `compras_resumen`, `comparar_costos` |
+| `ofertas.go`, `pagos.go`, `caja.go` | `ofertas_vigentes`, `cobros_recibidos`, `caja_turno_actual` |
+| `borradores.go` | `armar_cartel`, que no guarda nada aunque esté en ese archivo |
+
+Ninguna da las ventas por hora ([qué hay hecho](pos-devoluciones-e-informes.md#informes)).
+
+**La descripción y los argumentos van con la función**, en `nueva(…)`, y eso es lo que recibe el modelo. Un argumento es
+un entero o una lista de enteros (con mínimo y máximo; en la lista, de cantidad), un texto de hasta 100 letras o una
+fecha. Cada uno dice si es obligatorio. Para un período se usan los que ya hay (`pDesde`, `pHasta` y `rango`, en
+`herramientas.go`), que no dejan pasar de 92 días. Un resultado de más de 16 KiB se corta por el final y lo avisa: lo
+importante va primero.
+
+Algunos recortes que parecen olvidos y no lo son:
 
 - De la caja dice si hay turno y desde cuándo, nunca cuánto efectivo debería haber. Quien cuenta la caja no tiene que
   saberlo antes.
 - De los cobros recibidos no dice quién pagó.
 - Lo que un cajero escribió a mano en un ticket se junta como «Sin producto / varios».
-- Un período no puede pasar de 92 días, y un resultado largo se recorta y lo avisa.
 
 ### Los borradores
 
@@ -120,7 +137,7 @@ configuración.
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Una consulta nueva | Su nombre en `compras_ia/dominio/asistente.go`, la función en `compras_ia/adaptadores/herramientas/` y su lugar en `Todas`; el texto de `buscandoEn` (`compras_ia/servicio/asistente.go`) y su nombre visible en `frontend/src/lib/asistente.ts`; y la regla de `consultas-externas.md` |
+| Una consulta nueva | Su nombre en `compras_ia/dominio/asistente.go`, la función en `compras_ia/adaptadores/herramientas/` y su lugar en `Todas`; el texto de `buscandoEn` (`compras_ia/servicio/asistente.go`) y su nombre visible en `frontend/src/lib/asistente.ts`; y la regla de `consultas-externas.md`. El total de 16 está escrito en `herramientas_test.go`, `backend/cmd/server/asistente_test.go`, la regla y este documento. Si usa un servicio nuevo, también `Dependencias` (`herramientas.go`) y `servicios.go` |
 | Un borrador nuevo | Lo anterior, más `NombresBorrador`, sus topes en `config/ia.json` **y** en `compras_ia/servicio/config.go` (un campo desconocido no deja arrancar) y en `topes`, `borradoresDe` y `borradoresOut`, el `borradoresDe` de la pantalla (`frontend/src/lib/asistenteApi.ts`), que descarta sin avisar un tipo que no conoce, el registro en la misma transacción y una tarjeta en `frontend/src/components/asistente/` |
 | Pasos o tiempo máximos | Las constantes de `compras_ia/dominio/asistente.go`; los textos de corte dicen los números |
 | Cómo se le habla al modelo | La instrucción fija (`instruccion`), en `compras_ia/servicio/asistente.go` |

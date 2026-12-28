@@ -22,6 +22,25 @@ mensaje del pie. Un dato vacío no imprime su renglón.
 deja en espera y otro lo cobra, el papel nombra al primero. Dónde se puede averiguar quién cobró está en
 [Datos: la venta](../datos/ventas.md#trampas).
 
+**El mensaje del pie** es `mensaje_pie`, de `config/comercio.json`: opcional, hasta 42 letras. Se carga en Configuración,
+en «Mensaje al pie del ticket», y sale únicamente en el ticket.
+
+## Qué lleva hoy la factura
+
+La arma `ComponerFactura` (`backend/internal/hardware/dominio/factura.go`), en este orden:
+
+1. Quién vende: razón social, datos del local, CUIT, Ingresos Brutos, domicilio, inicio de actividades y «Responsable
+   Monotributo».
+2. «PRUEBA - SIN VALIDEZ FISCAL», si no es producción.
+3. El tipo («FACTURA C» o «NOTA DE CRÉDITO C») con su código, el número y la fecha. La nota de crédito dice además qué
+   factura corrige.
+4. A quién: «A CONSUMIDOR FINAL» si lo es, su documento si lo dio (pueden salir los dos) y su condición de IVA.
+5. «Según ticket Nº», salvo en un cobro de cuenta, y el total. **No lleva los productos.**
+6. CAE, su vencimiento y el QR, que es lo último.
+
+**No tiene texto al pie.** Para sumar uno, los datos del local ya le llegan (`Comercio`, en `DatosFactura`), con el
+mensaje incluido; falta el renglón. Lo que tiene que llevar está en la sección 11.1 del documento maestro.
+
 ## Pasos
 
 El dato viaja de la base al papel. Para el ticket, en `backend/internal/`:

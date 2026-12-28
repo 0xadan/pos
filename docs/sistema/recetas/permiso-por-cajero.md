@@ -51,6 +51,15 @@ siempre; y **volver a mirar el permiso adentro de la transacción**, porque saca
    (`stores/operador.svelte.ts`) y usarlo en la ventana de esa acción. **Sin este paso el permiso no sirve de nada**:
    es lo que pasa con descuentos y cajón ([HALLAZGOS.md](../HALLAZGOS.md)).
 
+**El caso de los descuentos.** En `components/ModalAjuste.svelte` lo decide `pidePin`: es un descuento y no opera el Dueño
+verificado. Ahí se suma el permiso; si no hay que pedir el PIN, la ventana ya lo manda vacío. La vista previa del importe
+no pide PIN ni deja rastro. Para leer el permiso ya está `permisosCajero(id)`, en `lib/configuracionPanelesApi.ts`, que
+devuelve `descuentos`, `abrirCajon` y `devoluciones`; con el id del Dueño da error.
+
+**Si el Dueño saca el permiso con la caja abierta**, ningún WebSocket avisa: el servidor contesta `pin_requerido`. Hoy
+`alPinRequerido` (`stores/operador.svelte.ts`) relee solo con el Dueño verificado. Con un Cajero hay que releer el
+permiso ahí, o la ventana seguiría sin mostrar el PIN.
+
 ## Qué se olvida siempre
 
 - **Un PIN escrito se comprueba siempre**, también con permiso, y uno malo suma para el bloqueo.

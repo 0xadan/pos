@@ -25,7 +25,7 @@ El menú del Cajero no la muestra, pero la dirección le abre. No ve Usuarios ni
 | `cuentas-de-cobro` | `CuentasCobro`, `CuentaFicha`, `CuentaEditar`, `ConexionMP`, `ModalComisiones`; sus opciones: `FlagsCobros`, `ControlarLotes`, `RecargosCuotas`, `ConfigCobrosRecibidos` | [cuentas](../modulos/pagos-cuentas.md) | H-Cuentas-de-cobro, H-Conectar-Mercado-Pago |
 | `facturacion` | `Cuits`, `CuitAlta`, `CuitFicha`, `DatosFiscalesCuit`, `TopesCategoria`, `FacturadoAfuera` | [fiscal](../modulos/fiscal.md) | H-Facturacion-y-tope, H-Certificado-estados |
 | `usuarios` | `Usuarios`, `UsuarioAlta`, `UsuarioCambioPin`, `UsuarioBaja`, `PinDueno` | [seguridad](../modulos/shared-seguridad.md) | H-Usuarios-y-PIN |
-| `backup` | `BackupDrive`, `FraseModal`, `RecuperarCopia` | [backups](../modulos/backups.md) | H-Copias-de-seguridad, H-Recuperar-copia |
+| `backup` | `BackupDrive`, con `FraseBackup` adentro; `FraseModal` (la ventana), `RecuperarCopia` | [backups](../modulos/backups.md) | H-Copias-de-seguridad, H-Recuperar-copia |
 | `asistente-e-ia` | `AsistenteIA`, `ClaveIA` | [compras_ia](../modulos/compras_ia.md) | H-Asistente-e-IA |
 | `diagnostico` | `Diagnostico` | [hardware](../modulos/hardware.md) | H-Diagnostico |
 
@@ -53,7 +53,9 @@ terminal de una cuenta ya conectada están en la ficha y sí van con «Guardar»
    opcional**: si no, una PC ya instalada no arranca. Los pasos están en [shared: lo base](../modulos/shared-base.md).
 2. El panel que corresponda (`FlagsCaja`, `FlagsCobros`, `PreciosStock`…): el control, el valor en su copia inicial y en
    lo que manda `guardar('flags', …)`. Sin esto último se ve, pero no se guarda. Que se muestre solo si el servidor la
-   declara editable lo pregunta cada panel, no sale solo.
+   declara editable lo pregunta cada panel, no sale solo. En `usuarios`, `facturacion` y `backup` ningún panel recibe las
+   llaves: ahí la vista tiene que pasar `flags={config.flags}` y `guardar={guardarSeccion}`, y adentro va un panel con su
+   `GuardarPanel`. El «Guardar» aparece solo, porque esas secciones ya usan `SeccionConfig`.
 3. Si la caja la usa, el servidor la manda en `/api/caja/features` y la pantalla la lee en `lib/cobroQR.ts` o
    `lib/clientesApi.ts`.
 4. Si otra pantalla la tiene leída, tiene que enterarse. Si el guardado cambió algo, llega un aviso que sube

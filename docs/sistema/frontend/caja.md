@@ -74,9 +74,32 @@ Las ventanas, y las rutas que usan:
 | `Alt+T` | `ModalConsultarVentas`, `ModalDevolucion`, `consultar/` | `/api/ventas…` | [devolución](../flujos/devolucion.md) |
 | `Alt+Z` | `ModalInformeVentas` | `/api/informes/ventas` | [hoy e informes](gestion-hoy-e-informes.md) |
 | `U` | `ModalOperador` | `/api/operador` | [permisos y PIN](../flujos/permisos-y-pin.md) |
-| Seña o envase, producto nuevo, notas | `ModalSenaEnvase`, `ModalProductoRapido`, `ModalNotas` | | [pos](../modulos/pos.md) |
+| Sin tecla | `ModalSenaEnvase`, `ModalProductoRapido` | `/api/caja/ticket/senas-envases`, `/api/caja/senas-envases/devolucion`, `/api/caja/ticket/producto-rapido` | [pos: el ticket](../modulos/pos-ticket.md) |
+| Sin tecla | `ModalNotas` | `/api/notas-turno…` | [contabilidad: la caja](../modulos/contabilidad-caja.md#notas-y-mermas) |
 
 La lista completa de rutas y quién las atiende está en [rutas.md](../generado/rutas.md).
+
+### Las notas del turno
+
+`ModalNotas` se abre siempre con `modales.abrirNotas()`, desde cuatro lugares, y ninguno es `MenuCaja`: el botón del
+encabezado (`BotonNotas`, en `CajaCabecera`), la banda (`AvisoNota`, en `CajaAvisos`), la caja cerrada (`CajaSinTurno`) y
+la ventana de abrir turno (`ModalFondoFijo`). El estado está en `stores/notasTurno.svelte.ts`, las cuentas en
+`lib/notasTurno.ts` y el cliente en `lib/notasTurnoApi.ts`. Para sacarla hay que mirar además
+`stores/modalesCaja.svelte.ts` (la abre y la cierra), `views/CajaPC.svelte`, `stores/turno.svelte.ts`, `lib/turno.ts`,
+`stores/operacionesCaja.svelte.ts`, `teclado/modalesCaja.ts`, el tipo `nota` de la banda y, en `frontend/e2e/`,
+`notas-turno.spec.ts` y `ayudas.ts`.
+
+### Sumar un aviso a la banda
+
+Para un texto suelto alcanza con `avisoCaja`, o `avisarBien` si es una buena noticia, los dos en `modales`
+(`stores/modalesCaja.svelte.ts`). Un aviso con botones o prioridad propia lleva:
+
+1. **`lib/avisosCaja.ts`**: su tipo en `TipoAviso` y su lugar en `PRIORIDAD_AVISOS`. Nada va antes que `qr`, que es plata
+   cobrada sin ticket.
+2. **`components/caja/CajaAvisos.svelte`**: la propiedad, su renglón en `candidatos`, su nombre en `NOMBRE_AVISO` y su
+   dibujo.
+3. **`views/CajaPC.svelte`**: pasarle el dato, que sale de un store.
+4. **Las pruebas**: `lib/avisosCaja.test.ts` y `components/caja/CajaAvisos.test.ts`.
 
 ## Lo que parece de la caja y se comparte
 
@@ -119,7 +142,7 @@ La lista completa de rutas y quién las atiende está en [rutas.md](../generado/
 | Una acción con tecla | La receta [Atajo](../recetas/atajo.md) |
 | Una ventana nueva | [Teclado y lector](teclado-y-lector.md#sumar-una-ventana-a-la-caja) |
 | Una opción de los menús | `MenuCaja` y la acción que ya exista |
-| Qué aviso gana | `lib/avisosCaja.ts`; cómo se ve, `CajaAvisos` |
+| Un aviso nuevo, o cuál gana | [Sumar un aviso a la banda](#sumar-un-aviso-a-la-banda) |
 | Un renglón del ticket | `CajaTicket`; los textos, `lib/lineaTicket.ts` |
 | Qué pasa con una lectura | `teclado/lecturaCaja.ts` |
 

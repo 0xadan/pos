@@ -140,6 +140,17 @@ Con la orden conocida y el token sano no se cierra solo: se sigue preguntando.
 El arreglo está **decidido y sin programar** (`docs/decisiones/0139-orden-qr-sin-confirmar.md`): seguir preguntando
 durante 24 horas y avisar si aparece, sin anotarlo ni facturarlo solo.
 
+**Qué recibe la pantalla.** Dos mensajes. En `cobro_qr` el estado es `Cancelado`, igual que en una cancelación común: lo
+único distinto es el texto de `mensaje`. No hay ninguna marca. Si hace falta, se suma a `CobroQR`, en el servidor
+(`vistaQR`, en `cobro_qr.go`) y en la pantalla (`cobroDeJSON`, en `frontend/src/lib/cobroQR.ts`), en vez de comparar el
+texto. `vistaQR` la puede sacar de lo que ya se guarda: un intento `Cancelado` con `Aviso` en su respuesta solo sale de
+`sinConfirmar`. El otro mensaje, `cobro_qr_sin_venta`, trae el aviso correcto, que queda hasta tocar «Entendido».
+
+**Cómo provocarlo sin Mercado Pago.** En desarrollo, con una cuenta cuyo token empiece con `TEST-qr-caido-` (o
+`TEST-point-caido-`): el Mercado Pago falso no responde nunca y el cobro se cierra solo 30 segundos después de vencer,
+que de fábrica son 10 minutos. Los demás prefijos están en `backend/internal/pagos/adaptadores/falso/`. Sin esperar, la
+prueba `TestSeguidor_TimeoutSinOrden_PasadoVenceMasMargen_Cierra_R21` (`seguidor_qr_test.go`) adelanta el reloj.
+
 ## Dónde tocar
 
 | Cambio | Dónde |

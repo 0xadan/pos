@@ -21,7 +21,9 @@ En el servidor:
 
 1. **La columna**, con la receta [Migración](migracion.md).
 2. **`backend/internal/catalogo/dominio/producto.go`**: el campo en `DatosProducto` y su control en `ValidarProducto`.
-   Sumá también una marca que diga si vino en el pedido, como `ContenidoEnPedido`.
+   Sumá también una marca que diga si vino en el pedido, como `ContenidoEnPedido`. **Si es un texto**, copiá lo que
+   `ValidarProducto` hace con `Marca`: saca los espacios de las puntas, cuenta letras (no bytes) contra una constante
+   como `MaxMarca`, y si quedó vacío lo pasa a `nil`, así en la base hay `NULL` y nunca un texto vacío.
 3. **`backend/internal/catalogo/adaptadores/sqlite/productos.go`**, seis lugares: `columnasProducto`,
    `columnasProductoPrefijo` (la que usa la caja), la variable y su lugar en `leerProductoConExtras`, en el mismo
    orden que las columnas, `InsertarProducto` y `ActualizarProducto`.

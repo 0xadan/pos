@@ -1,7 +1,7 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** repetir el examen de la tanda 13 con agentes nuevos que lean solo `docs/sistema/` (meta: un cambio común
-con menos de 600 líneas leídas). Después, mostrarle al Dueño los cambios de `make lint` y de la definición de terminado.
+**Próximo paso:** mostrarle al Dueño los dos cambios que esperan su aprobación: el control de la documentación en
+`make lint` y la definición de terminado en `.agents/`. No queda otra tanda.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -23,7 +23,21 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 10 | `modulos/shared*.md`, `backups.md`; flujos permisos y PIN, backup y restauración, actualización | hecha |
 | 11 | `frontend.md` (índice) y `frontend/<zona>.md` | hecha |
 | 12 | `recetas.md` (índice) y `recetas/<cambio>.md` | hecha |
-| 13 | Prueba de los 10 cambios: primer examen hecho y documentación corregida; falta repetirlo. Control en `make lint` y definición de terminado, **sin aplicar** hasta que el Dueño los vea | en curso |
+| 13 | Prueba de los 10 cambios, en dos rondas, y documentación corregida | hecha |
+| 13 | Control en `make lint` y definición de terminado en `.agents/`, sin aplicar | espera al Dueño |
+
+### La prueba de los 10 cambios
+
+Agentes sin contexto resolvieron 10 cambios por ronda leyendo solo `docs/sistema/`, y cada respuesta se comparó con el
+código. La meta era leer menos de 600 líneas por cambio.
+
+| Ronda | Bajo 600 líneas | Habrían funcionado | A medias | No |
+| :-- | :-- | :-- | :-- | :-- |
+| Primera | 6 de 10 | 4 | 5 | 1 |
+| Segunda, con otros 10 cambios | 8 de 10 | 3 | 7 | 0 |
+
+Después de cada ronda se agregó lo que faltaba. No hubo una tercera, así que lo corregido en la segunda no se probó con
+lectores nuevos.
 
 ## Forma de trabajo
 
@@ -69,3 +83,6 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
   con `cuenta_cobro` ni con una base grande. El resto del recorrido de un medio de cobro nuevo sale de leer el código.
 - Tanda 13. Nada de la pantalla se corrió: ni Vitest, ni Playwright, ni la caja abierta. Los tres hallazgos nuevos salen de
   leer el código.
+- Tanda 13, segunda ronda. Todo sale de leer el código, salvo la prueba de Go que cierra un QR sin confirmar, que se corrió.
+  No se provocó ese caso con la caja abierta. No se buscó en todo el repositorio una prueba que cuide que el Cajero
+  no vea costos en la planilla de Ventas; las del informe fijan las columnas, sin mirar quién la pide.
