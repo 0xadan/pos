@@ -2,7 +2,7 @@
 
 El recorrido completo de la venta más común: cargar productos, cobrar en efectivo, abrir el cajón e imprimir. Es el
 primer flujo para leer, porque los demás cambian solo una parte de este. No cubre el cobro con Mercado Pago
-([cobro mixto](cobro-mixto.md)) ni el fiado (falta). El detalle de cada pieza está en el módulo
+([cobro mixto](cobro-mixto.md)) ni el [fiado](fiado.md). El detalle de cada pieza está en el módulo
 [pos](../modulos/pos.md).
 
 ## Qué hace

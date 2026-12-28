@@ -3,7 +3,7 @@
 El cliente transfiere desde su celular y el sistema busca ese pago en la cuenta. Cuando aparece, **el cajero
 confirma que es ese**. Leelo si vas a tocar la espera, la lista de transferencias encontradas o la ventana de
 tiempo. La que se anota sin que el sistema la busque está al final. Conviene haber leído
-[cobro con QR](cobro-qr.md). La espera de una transferencia que paga una deuda es otra (falta, tanda 6).
+[cobro con QR](cobro-qr.md). La espera de una transferencia que paga una deuda es [otra](cobro-de-cuenta-integrado.md).
 
 ## Qué hace
 

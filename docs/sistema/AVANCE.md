@@ -1,6 +1,6 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** tanda 6.
+**Próximo paso:** tanda 7.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -15,7 +15,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 3 | `datos.md` (índice) y `datos/<tema>.md` | hecha |
 | 4 | `modulos/pos*.md`; flujos venta en efectivo, cobro mixto, devolución | hecha |
 | 5 | `modulos/pagos*.md`; flujos QR, Point, transferencia, tarjeta a mano | hecha |
-| 6 | `modulos/contabilidad*.md`; flujos fiado y cobro de cuenta, Cierre Z | falta |
+| 6 | `modulos/contabilidad*.md`; flujos fiado y cobro de cuenta, Cierre Z | hecha |
 | 7 | `modulos/fiscal*.md`; flujos factura, nota de crédito, cobros recibidos | falta |
 | 8 | `modulos/catalogo*.md`; flujo cambio de precio con grupos | falta |
 | 9 | `modulos/compras_ia.md`, `ofertas.md`, `hardware.md`; flujos compra con boleta, ofertas, etiquetas y carteles | falta |
@@ -43,3 +43,5 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
   analizador de Mermaid; no se vieron dibujados.
 - Tanda 5. Que la búsqueda de pagos traiga la referencia o el número de orden de un QR o un Point pagado. De eso depende
   que Cobros recibidos no lo muestre como plata sin venta. El ADR 0139 también lo deja por comprobar con un pago real.
+- Tanda 6. Todo sale de leer el código: no se corrió ninguna prueba, no se usó la caja ni se probó un cobro de cuenta con
+  Mercado Pago real. Los diagramas pasaron el analizador de Mermaid; no se vieron dibujados.

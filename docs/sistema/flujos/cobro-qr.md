@@ -3,7 +3,7 @@
 El cliente escanea el QR impreso en la caja, le aparece el monto en el celular y paga. La venta se cierra sola. Es
 el primer flujo con Mercado Pago para leer: el de [Point](cobro-point.md) comparte casi todo y cuenta solo lo que
 cambia. Conviene haber leído [venta en efectivo](venta-efectivo.md). Si el QR es una parte del pago, sigue en
-[cobro mixto](cobro-mixto.md). Una deuda pagada con QR tiene su propio flujo (falta, tanda 6).
+[cobro mixto](cobro-mixto.md). Una deuda pagada con QR es [cobro de cuenta con Mercado Pago](cobro-de-cuenta-integrado.md).
 
 ## Qué hace
 

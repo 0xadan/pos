@@ -21,6 +21,13 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   para ese envío y no para el de antes del corte. Desde ahí un rechazo cierra como `Rechazado` y un vencimiento como
   `Vencido`, sin el aviso de revisar en Mercado Pago, y el cliente pudo haber pagado. Es el caso que faltó en el arreglo
   de B-030 (`docs/auditoria/INFORME_BACKEND.md`). Muy poco probable. Sale de leer el código; no se reprodujo. Tanda 5.
+- **Baja.** Cobro de cuenta: un rechazo seguro se trata como «no sabemos». Si se anota a mano un pago de un cliente que tiene
+  un QR esperando, el servidor responde `cobro_en_curso` sin cobrar nada (`sinCobroEsperando`,
+  `backend/internal/contabilidad/servicio/cobro_integrado.go`), pero ese código falta en `CODIGOS_RECHAZO`
+  (`frontend/src/lib/cobroCuentaPendiente.ts`). La pantalla dice «No sabemos si se registró», guarda el pedido y lo manda
+  sola al reabrir la ventana. Si para entonces el QR ya se resolvió y queda deuda, se anota un cobro que quizá no se
+  hizo. Pasa con efectivo o con el Dueño operando; con un Cajero y otro medio lo frena el PIN. Muy poco probable: la
+  ventana normalmente muestra el QR esperando y no deja cobrar. Sale de leer el código; no se reprodujo. Tanda 6.
 
 ## Otros
 
@@ -54,3 +61,9 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   `anotarDevoluciones` es otro. Tanda 4.
 - **Baja.** Comentario viejo: el campo `Medio` de `IntentoQR` (`backend/internal/pos/servicio/cobro_qr.go`) dice «QR o
   TRANSFERENCIA»; también vale `POINT`. Tanda 5.
+- **Baja.** Cierre Z: si se pierde la respuesta y se vuelve a tocar «Cerrar el turno», la ventana dice «Abrí la caja con F antes
+  de vender.» (`ErrSinTurno`, que devuelve `CerrarZViendo` en `backend/internal/contabilidad/servicio/cierres.go`). No dice
+  que el turno ya se cerró. No cierra dos veces ni se pierde plata. Tanda 6.
+- **Baja.** Al cerrar el turno, la ventana dice «El cierre se imprimió.» siempre: es un texto fijo de
+  `frontend/src/components/ModalDeclaracion.svelte`. En ese momento solo se pidió imprimir; con la impresora apagada no salió
+  nada. Tanda 6.

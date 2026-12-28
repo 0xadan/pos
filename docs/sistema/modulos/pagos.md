@@ -2,7 +2,7 @@
 
 Las cuentas donde entra la plata y todo lo que habla con Mercado Pago. Este archivo es el índice: de acá se pasa a
 una de las tres partes. No decide cuándo una venta queda cobrada: eso es de `pos` ([El cobro](pos-cobro.md)).
-Tampoco inserta las filas de `pago`, que son de `contabilidad` (falta).
+Tampoco inserta las filas de `pago`, que son de [contabilidad](contabilidad.md).
 
 ## Para qué está
 
