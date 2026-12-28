@@ -121,6 +121,6 @@ por el código. El 429 viaja con cuántos segundos hay que esperar.
 | :--- | :--- |
 | Un dato nuevo de la cuenta | `pagos/dominio/entidades.go`, `pagos/adaptadores/sqlite/repositorio.go`, `pagos/adaptadores/http/rutas.go` y una migración |
 | Un pedido nuevo a Mercado Pago | El puerto en `pagos/dominio/`, sus dos adaptadores, y siempre por el control de 429 |
-| Un medio integrado nuevo | Lo anterior, y además el motor en `pos/servicio/`: `cobro_point.go` es el ejemplo |
+| Un medio integrado nuevo | Lo anterior, y además el motor en `pos/servicio/`: `cobro_point.go` es el ejemplo. Todo lo demás que toca un medio: la receta [Medio de cobro](../recetas/medio-de-cobro.md) |
 | Un error nuevo para la caja | `pagos/dominio/errores.go` y la traducción en `pos/adaptadores/pagos/` |
 | Los valores por defecto de la integración | `config/features.json` y `config/cobros_recibidos.json` |

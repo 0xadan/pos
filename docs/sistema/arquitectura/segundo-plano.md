@@ -101,8 +101,11 @@ de esa transacción, y si hay una cuenta de Drive conectada entra en la cola.
 2. `Publicar` dentro de la transacción del dato, y `Despertar` después de guardarla si tiene que ser ya.
 3. Un manejador que tolere correr dos veces, registrado en `run` antes de que arranque el worker, con su
    carril y su tope. El manejador repite el nombre del evento en una constante propia, porque un módulo no
-   importa al otro: sumá el par a `TestContrato_EventosDelOutbox` (`backend/cmd/server/contratos_test.go`).
+   importa al otro: sumá el par a `TestContrato_EventosDelOutbox` (`backend/cmd/server/contratos_test.go`) y
+   los campos a las listas de `contratos_campos_test.go`, en la misma carpeta.
 4. Regenerar las listas. Si nadie maneja el evento, el generador corta con un error.
+
+Con ejemplos y lo que más se olvida, en la receta [Evento del outbox](../recetas/evento-del-outbox.md).
 
 En los datos del evento van identificadores, no secretos: `Publicar` rechaza claves que parecen sensibles.
 

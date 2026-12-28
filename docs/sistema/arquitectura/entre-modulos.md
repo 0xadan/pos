@@ -52,8 +52,8 @@ cancele los tickets en espera, y `contabilidad` no importa a `pos`.
 
 Para lo que pasa después y no puede frenar al que lo pide. El que publica y el que maneja no se conocen:
 `pos` publica `VentaFacturacionPedida` y `fiscal` la maneja. Comparten el nombre del evento y los nombres de
-sus campos. El nombre lo controla una prueba; los campos no los controla nadie: si renombrás uno, buscá quién
-lo lee. Ver [Trabajo en segundo plano](segundo-plano.md).
+sus campos. El nombre lo controla `contratos_test.go` y los campos, `contratos_campos_test.go`, los dos en
+`backend/cmd/server/`. Ver [Trabajo en segundo plano](segundo-plano.md).
 
 ### 4. SQL sobre una tabla ajena
 

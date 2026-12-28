@@ -1,6 +1,6 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** tanda 12.
+**Próximo paso:** tanda 13.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -21,7 +21,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 9 | `modulos/compras_ia*.md`, `ofertas*.md`, `hardware.md`; flujos compra con boleta, ofertas, etiquetas y carteles | hecha |
 | 10 | `modulos/shared*.md`, `backups.md`; flujos permisos y PIN, backup y restauración, actualización | hecha |
 | 11 | `frontend.md` (índice) y `frontend/<zona>.md` | hecha |
-| 12 | `recetas.md` (índice) y `recetas/<cambio>.md` | falta |
+| 12 | `recetas.md` (índice) y `recetas/<cambio>.md` | hecha |
 | 13 | Prueba de los 10 cambios; control en `make lint` y definición de terminado, **preparados sin aplicar** hasta que el Dueño los vea | falta |
 
 ## Forma de trabajo
@@ -59,3 +59,8 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
   nombre y por el índice del lienzo; no se comparó el dibujo con la pantalla. Las pruebas citadas existen, pero no se
   revisó una por una qué comprueban.
 - Tanda 11. No se encontró lámina de Lotes de tarjeta ni de «Fotos de internet» en Productos.
+- Tanda 12. Se probaron en una copia el campo de producto, la ruta y el atajo enteros, y solo el primer paso de la
+  migración, la llave, el evento, la pantalla y el redondeo. Medio de cobro, sistema externo, dato del cliente y eliminar
+  salen de leer el código y sus commits. No se corrió Playwright ni se abrió la pantalla.
+- Tanda 12. Sacar una llave o una acción de teclado con el sistema ya instalado: que el programa no arranca sale de leer
+  la lectura estricta de los archivos. No hay un caso anterior.

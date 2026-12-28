@@ -89,4 +89,5 @@ No confundir con los eventos del [outbox](segundo-plano.md), que sí se guardan 
 4. Regenerá las listas (cómo, en el [README](../README.md)).
 
 Si falta el segundo paso, `TestPermisos_TodosLosPatronesClasificados`
-(`backend/cmd/server/permisos_test.go`) falla.
+(`backend/cmd/server/permisos_test.go`) falla. El recorrido completo, desde el servicio hasta la pantalla, está
+en la receta [Ruta de la API](../recetas/ruta.md).

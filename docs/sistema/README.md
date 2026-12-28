@@ -3,7 +3,6 @@
 Puerta de entrada para quien va a agregar, cambiar o corregir algo sin conocer el proyecto.
 Leelo antes de tocar código. De acá se pasa a un módulo o flujo y a una receta, nada más.
 No sirve para saber qué tiene que hacer el sistema: eso está en `docs/analisis-funcional.md`.
-Lo marcado «falta» todavía no está escrito; el orden está en `AVANCE.md`.
 
 ## Qué es
 
@@ -40,7 +39,7 @@ Los demás comandos están en `CLAUDE.md`.
 | Una pantalla, un atajo, el lector | [frontend.md](frontend.md); el lector y las teclas, [teclado y lector](frontend/teclado-y-lector.md) | `frontend/src/` | `pantalla.md` |
 | La base de datos | [datos.md](datos.md) | `backend/migrations/` | `base-de-datos.md` |
 | El arranque, los workers, cómo se conecta todo | [arquitectura.md](arquitectura.md) | `backend/cmd/server/main.go` | `base-de-datos.md` |
-| Un paso a paso para un cambio común | falta (tanda 12) | | |
+| Un paso a paso para un cambio común | [Recetas](recetas.md) | | |
 
 ## Dónde está cada tipo de información
 

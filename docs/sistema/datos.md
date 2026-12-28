@@ -74,7 +74,7 @@ su clave.
 ## Agregar una migración
 
 Se crea un archivo `.sql` en `backend/migrations/` con el número siguiente; el programa la aplica al arrancar.
-El cómo está en la skill `.agents/skills/sqlite-migraciones/SKILL.md`. Lo que más se olvida:
+El paso a paso está en la receta [Migración](recetas/migracion.md). Lo que más se olvida:
 
 - **En un registro que cambia de estado, una columna nueva no queda protegida sola.** Los triggers `*_inmutable`
   nombran las columnas una por una: hay que borrarlo y crearlo de nuevo con la columna sumada, como hizo la

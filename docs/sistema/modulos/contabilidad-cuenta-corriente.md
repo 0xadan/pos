@@ -115,7 +115,7 @@ ventana responde `deuda_inicial_cambio`. Al bajarla, descuenta primero la deuda 
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Un dato del cliente | `contabilidad/dominio/clientes.go`, `contabilidad/adaptadores/sqlite/clientes.go`, `contabilidad/adaptadores/http/clientes.go`, una migración y `frontend/src/components/clientes/ModalCliente.svelte` |
+| Un dato del cliente | `contabilidad/dominio/clientes.go`, `contabilidad/adaptadores/sqlite/clientes.go`, `contabilidad/adaptadores/http/clientes.go`, una migración y `frontend/src/components/clientes/ModalCliente.svelte`. Paso a paso: la receta [Dato del cliente](../recetas/dato-del-cliente.md) |
 | El orden en que se pagan las deudas | El orden de `DeudasConSaldo` (`contabilidad/adaptadores/sqlite/imputaciones.go`) y el de `CalcularAntiguedad`. Cambia qué se factura |
 | Cómo se reparte un pago entre ellas | `ImputarFIFO` |
 | Cuándo una deuda está vencida | `CalcularAntiguedad`; el plazo general se conecta con `ConPlazoFiado` |

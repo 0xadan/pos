@@ -122,7 +122,7 @@ armado).
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Un dato nuevo del producto | Una migración, `catalogo/dominio/producto.go`, los lugares de `catalogo/adaptadores/sqlite/productos.go` que lista [Datos](../datos/productos-y-precios.md), `catalogo/adaptadores/http/productos.go` y la ficha (`frontend/src/components/productos/FormProducto.svelte`) |
+| Un dato nuevo del producto | Una migración, `catalogo/dominio/producto.go`, los lugares de `catalogo/adaptadores/sqlite/productos.go` que lista [Datos](../datos/productos-y-precios.md), `catalogo/adaptadores/http/productos.go` y la ficha (`frontend/src/components/productos/FormProducto.svelte`). Paso a paso: la receta [Campo de producto](../recetas/campo-de-producto.md) |
 | Una ruta nueva | `catalogo/adaptadores/http/rutas.go` y su permiso en `backend/internal/shared/permisos/rutas.go` |
 | Una llave de Configuración que lea el catálogo | Un método `Con…` en `catalogo/servicio/` y su conexión en `run` |
 | Un error nuevo | `catalogo/dominio/errores.go`; si puede llegar a la caja, también `pos/adaptadores/catalogo/` |

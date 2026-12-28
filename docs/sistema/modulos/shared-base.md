@@ -169,9 +169,9 @@ En `backend/internal/`:
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Una llave nueva | El campo en `Features` y su valor por defecto (`shared/flags/flags.go`), el renglón en `shared/flags/catalogo.go`, `config/features.json` y el nombre que se ve, en `frontend/src/components/configuracion/flagsComun.ts`. Antes, la primera trampa de arriba |
+| Una llave nueva | El campo en `Features` y su valor por defecto (`shared/flags/flags.go`), el renglón en `shared/flags/catalogo.go`, `config/features.json` y el nombre que se ve, en `frontend/src/components/configuracion/flagsComun.ts`. Antes, la primera trampa de arriba. El recorrido completo: la receta [Opción de configuración](../recetas/opcion-de-configuracion.md) |
 | Que un archivo de `config/` se edite desde la pantalla | Una `Seccion` en `backend/cmd/server/configuracion.go` |
-| Una acción nueva con tecla | `shared/atajos/catalogo.go`; el resto, en [Venta en efectivo](../flujos/venta-efectivo.md) |
+| Una acción nueva con tecla | La receta [Atajo](../recetas/atajo.md) |
 | Un control nuevo de la PC | La función en `shared/diagnostico/chequeos.go` y su lugar en la lista de `Diagnosticar` (`shared/diagnostico/informe.go`); si se ve en la pantalla, también `shared/diagnostico/pantalla.go` |
 | Una variable `POS_*` de carpetas o dirección | `shared/config/config.go`, `scripts/mint/pos.service`, `scripts/instalar.sh` y `scripts/mint/comun.sh`. En una PC ya instalada hay que reinstalar |
 | Una regla de redondeo | `shared/dinero/precio.go` (es una decisión del Dueño: ver los ADR que cita la regla) |

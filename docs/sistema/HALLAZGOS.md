@@ -183,3 +183,6 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   Tanda 11.
 - **Baja.** En la lista de Ofertas y en Ideas, una lectura del lector se pierde sin sonido ni aviso (`alLeer`,
   `frontend/src/views/Ofertas.svelte`); las demás pantallas que no la usan hacen sonar el error. Tanda 11.
+- **Baja.** `docs/decisiones/0110-redondeo-precio-al-mas-cercano.md` dice que el alta rápida calcula el precio en la
+  pantalla y lo redondea al peso. Hoy se lo pide al servidor, con el múltiplo y el piso del costo
+  (`crearPrecioDesdeMargen`, en `frontend/src/lib/productoRapidoCuenta.ts`). Solo está viejo el texto. Tanda 12.
