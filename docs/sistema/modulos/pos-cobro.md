@@ -3,7 +3,7 @@
 Cómo una venta pasa de abierta a cobrada, del lado del servidor. Leelo si vas a tocar qué se valida al cobrar, qué
 se guarda o qué pasa justo después. El recorrido completo, con la pantalla, está en
 [venta en efectivo](../flujos/venta-efectivo.md) y [cobro mixto](../flujos/cobro-mixto.md). Cómo se habla con
-Mercado Pago es del módulo `pagos` (falta). El índice está en [pos](pos.md).
+Mercado Pago es del módulo [pagos](pagos.md). El índice está en [pos](pos.md).
 
 ## Para qué está
 

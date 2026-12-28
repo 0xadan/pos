@@ -2,7 +2,8 @@
 
 Una venta que se paga con más de un medio: por ejemplo, una parte por QR y el resto en efectivo. Leelo si vas a
 tocar el orden de los pagos, qué se guarda en cada paso o cómo se sale a mitad de camino. No explica cómo se
-habla con Mercado Pago ni cada cuánto se consulta: eso va en los flujos de QR, Point y transferencia (falta).
+habla con Mercado Pago ni cada cuánto se consulta: eso va en los flujos de [QR](cobro-qr.md),
+[Point](cobro-point.md) y [transferencia](cobro-transferencia.md).
 Conviene haber leído antes [venta en efectivo](venta-efectivo.md).
 
 ## Qué hace
@@ -119,7 +120,7 @@ No deja salir sin turno abierto, con una espera abierta o si una parte ya tiene 
 | Cuántos tramos o qué medios se repiten | `backend/internal/pos/dominio/cobro.go` |
 | Qué pasa cuando entra un pago | `resolverPago` (QR y Point), `confirmarTransferencia` y `confirmarIntegrado` |
 | Cuándo la pantalla cierra sola la venta | `seguirSolo`, en `ModalCobro.svelte` |
-| Un medio integrado nuevo | `backend/internal/pos/servicio/cobro_qr.go` como modelo, y el módulo `pagos` (falta) |
+| Un medio integrado nuevo | `backend/internal/pos/servicio/cobro_qr.go` como modelo, y el módulo [pagos](../modulos/pagos.md) |
 | La salida a mitad de camino | `devolver_partes.go` y `frontend/src/components/cobro/DevolucionesPartes.svelte` |
 
 ## Pruebas que lo cuidan

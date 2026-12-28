@@ -1,6 +1,6 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** tanda 5.
+**Próximo paso:** tanda 6.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -14,7 +14,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 2 | Script con `generado/` (rutas, tablas y columnas, eventos, variables, configuración) y su modo de control; `arquitectura.md` (índice) y `arquitectura/<tema>.md` | hecha |
 | 3 | `datos.md` (índice) y `datos/<tema>.md` | hecha |
 | 4 | `modulos/pos*.md`; flujos venta en efectivo, cobro mixto, devolución | hecha |
-| 5 | `modulos/pagos.md`; flujos QR, Point, transferencia, tarjeta a mano | falta |
+| 5 | `modulos/pagos*.md`; flujos QR, Point, transferencia, tarjeta a mano | hecha |
 | 6 | `modulos/contabilidad*.md`; flujos fiado y cobro de cuenta, Cierre Z | falta |
 | 7 | `modulos/fiscal*.md`; flujos factura, nota de crédito, cobros recibidos | falta |
 | 8 | `modulos/catalogo*.md`; flujo cambio de precio con grupos | falta |
@@ -39,3 +39,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 - Tanda 4. Todo sale de leer el código: no se corrió ninguna prueba ni la caja. Falta confirmar con Mercado Pago real que
   repetir un pedido de QR o Point con la misma clave no crea otra orden, y que la lista de archivos para una acción nueva
   con tecla (`flujos/venta-efectivo.md`) está completa.
+- Tanda 5. Todo sale de leer el código: nada se probó con Mercado Pago real ni con una terminal. Los diagramas pasaron el
+  analizador de Mermaid; no se vieron dibujados.
+- Tanda 5. Que la búsqueda de pagos traiga la referencia o el número de orden de un QR o un Point pagado. De eso depende
+  que Cobros recibidos no lo muestre como plata sin venta. El ADR 0139 también lo deja por comprobar con un pago real.

@@ -8,7 +8,19 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 
 ## Plata y facturación
 
-Nada todavía.
+- **Media.** Un cobro con QR o Point que quedó **sin confirmar** se anuncia en la caja como «No se cobró». El servidor lo
+  cierra con el motivo «No pudimos confirmar el cobro QR de $X: revisá en Mercado Pago.» (`sinConfirmar`,
+  `backend/internal/pos/servicio/seguidor_qr.go`), y el caso `cancelado-aviso` de
+  `frontend/src/stores/cobroCaja.svelte.ts` le pone adelante «No se cobró: » a cualquier motivo. El cajero lee las dos
+  cosas juntas, además del aviso correcto. Pudo haberse cobrado: si se guía por el principio, le cobra dos veces al
+  cliente. Es distinto del seguimiento pendiente del ADR 0139 y se arregla solo con el texto. Sale de leer el código; no
+  se reprodujo. Tanda 5.
+- **Baja.** Point: un corte de luz seguido de un 429 hace olvidar que puede haber una orden viva. Si la PC se apaga al
+  mandar la orden, al volver el reenvío está en duda (`enDuda`, en `enviarPoint`,
+  `backend/internal/pos/servicio/cobro_point.go`). Si ese reenvío recibe un 429, marca `sinOrden`, que solo es cierto
+  para ese envío y no para el de antes del corte. Desde ahí un rechazo cierra como `Rechazado` y un vencimiento como
+  `Vencido`, sin el aviso de revisar en Mercado Pago, y el cliente pudo haber pagado. Es el caso que faltó en el arreglo
+  de B-030 (`docs/auditoria/INFORME_BACKEND.md`). Muy poco probable. Sale de leer el código; no se reprodujo. Tanda 5.
 
 ## Otros
 
@@ -40,3 +52,5 @@ Nada todavía.
 - **Baja.** Dos comentarios viejos: el de `Repartidor` (`backend/internal/pos/servicio/repartidor.go`) anuncia el evento fiscal
   como futuro, y el de `volverATicket` (`backend/internal/pos/servicio/seguidor_qr.go`) dice que es el único camino a `EnCurso`;
   `anotarDevoluciones` es otro. Tanda 4.
+- **Baja.** Comentario viejo: el campo `Medio` de `IntentoQR` (`backend/internal/pos/servicio/cobro_qr.go`) dice «QR o
+  TRANSFERENCIA»; también vale `POINT`. Tanda 5.
