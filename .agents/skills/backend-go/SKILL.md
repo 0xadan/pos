@@ -8,22 +8,22 @@ description: Convenciones del backend Go del POS — un binario en backend/cmd/s
 Fuentes: `CLAUDE.md` (Stack, Comandos, Convenciones), 10.1, T-PC1-01.
 
 ## Esqueleto
-- Módulo Go en `backend/` (`go.mod` con la versión estable fijada en T-PC1-01; anotarla en `CLAUDE.md`).
+- Módulo Go en `backend/` (`go.mod`, Go 1.27.5; no se cambia sin un ADR, ADR 0117).
 - Un binario: `backend/cmd/server`. Dependencias permitidas: las del stack de `CLAUDE.md`. Cualquier otra → ADR.
 
 ## HTTP (`net/http`, sin framework)
 ```go
-mux := http.NewServeMux()
-mux.HandleFunc("GET /salud", h.Salud)
-mux.HandleFunc("POST /api/ventas/{id}/items", h.AgregarItem)
-srv := &http.Server{Addr: "127.0.0.1:" + cfg.Puerto, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+ln, err := servidor.Escuchar(cfg.Direccion)       // POS_DIRECCION, por defecto 127.0.0.1:7070
+mux := servidor.NuevoMux(version, registradores...) // trae GET /salud; cada módulo expone Rutas(...) (p. ej. "POST /api/caja/ticket/escanear")
+h := servidor.ProtegerOrigen(ln.Addr().String(), mux, logger) // en main.go van antes la sesión y los permisos
+srv := servidor.Nuevo(h, logger)                  // con timeouts
 ```
 - Siempre `127.0.0.1` en la fase PC.
 - JSON con `encoding/json`; importes enteros `*_centavos`; fechas RFC 3339 UTC.
 - Errores: `{"error": {"codigo": "codigo_inexistente", "mensaje": "Ese código no existe"}}` con status 4xx/5xx. El mensaje es para el cajero; el detalle técnico va al log.
 
 ## Configuración
-Valores por defecto en `config/` del repo; en producción `/var/lib/pos/config/`. **Todas** las rutas (base, secretos, backups, impresora, config) configurables por flag o variable de entorno; en pruebas, carpetas temporales.
+Valores por defecto en `config/` del repo; en producción `/var/lib/pos/config/`. **Todas** las rutas (base, secretos, backups, impresora, config) configurables solo por variables `POS_*` (sin flags; las rutas tienen que ser absolutas); en pruebas, carpetas temporales.
 
 ## Logs
 `log/slog` (JSON en producción, texto en dev) envuelto con el filtro de secretos (skill `seguridad-secretos`). Nunca `fmt.Println` ni `log.Printf` sueltos.
@@ -34,7 +34,7 @@ Valores por defecto en `config/` del repo; en producción `/var/lib/pos/config/`
 
 ## Concurrencia y tiempo
 - `context.Context` primero en toda función que hace I/O; timeouts explícitos para red.
-- Hora por el puerto `Reloj` (falso en pruebas). Guardar UTC; mostrar en America/Argentina/Buenos_Aires (`time.LoadLocation`, con `time/tzdata` embebido para no depender del SO).
+- Hora por el puerto `Reloj` (falso en pruebas). Guardar UTC; mostrar en America/Argentina/Buenos_Aires (`reloj.ZonaAR()`, única fuente de la zona; ya trae `time/tzdata` embebido).
 - Goroutines con dueño y cierre ordenado (señales de `systemd`).
 
 ## Nombres
@@ -47,4 +47,4 @@ Dominio en español igual al documento (`Venta`, `ItemVenta`, `IntentoCobro`, `C
 - IDs del documento en comentarios.
 
 ## Herramientas
-`make test` (`go test ./...`), `make lint` (`go vet ./...` + `staticcheck ./...`). `gofmt` obligatorio.
+`make test` (Go con temporales en memoria, Vitest, pruebas de instalación y del kit) y `make lint` (`go vet`, `go tool staticcheck`, compilación sin CGO, `gofmt`, eslint y svelte-check). Para una tanda, solo el paquete: `go test ./internal/<modulo>/...`.

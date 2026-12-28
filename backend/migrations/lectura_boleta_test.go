@@ -1,9 +1,6 @@
 // RN-24 RF-41 7.2 (tablas fuera del maestro: propuesta 0038, ADR 0057) @PC-5 T-PC5-09 dec. 16 y 18:
 // migración 0044_lectura_boleta.sql, solo hacia adelante.
 //
-// NOTA PARA dev-backend: el runner exige numeración sin huecos y esta rama llega hasta 0039; la 0044
-// está reservada (reservar.py) y estas pruebas quedan rojas hasta que 0040-0043 entren a la rama (merge).
-//
 // Contrato fijado (STRICT, fechas con db.Fecha):
 //
 //	lectura_boleta (id, boleta_token TEXT UNIQUE NOT NULL, proveedor_id → proveedor, usuario_id → usuario,

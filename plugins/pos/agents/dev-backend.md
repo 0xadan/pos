@@ -52,7 +52,7 @@ Código + bitácora en `03-implementacion.md`. Devolvé: archivos tocados, prueb
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/backend-go/SKILL.md`
   - `.agents/skills/hexagonal-puertos/SKILL.md`
@@ -63,5 +63,5 @@ Código + bitácora en `03-implementacion.md`. Devolvé: archivos tocados, prueb
   - `.agents/skills/seguridad-secretos/SKILL.md`
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
-- Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
+- Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

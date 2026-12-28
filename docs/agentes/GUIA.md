@@ -1,79 +1,39 @@
-# Guía del kit multiagente del POS
+# Guía del kit de agentes del POS
 
-Este kit hace que **cualquier agente de código** (Claude Code, Antigravity, Cursor…) trabaje el proyecto igual: una tarea del plan por vez, con un orquestador que delega en especialistas, pruebas primero, revisión independiente, verificación con evidencia y dos paradas para que vos apruebes.
+Este kit hace que Claude Code trabaje el proyecto siempre igual: una tarea por vez, con un orquestador que delega en especialistas, pruebas primero, revisión independiente, verificación con evidencia y dos paradas para que vos apruebes. Otra herramienta puede seguirlo leyendo `AGENTS.md`.
 
 ---
 
 ## 1. Cómo está armado
 
-```text
-            FUENTE (se edita a mano)                         GENERADO (no se edita)
-┌──────────────────────────────────────────┐     ┌───────────────────────────────────────────┐
-│ CLAUDE.md                reglas          │     │ AGENTS.md            Antigravity, Cursor  │
-│ .agents/ORQUESTADOR.md   protocolo       │     │                      y otras              │
-│ .agents/roles/*.md       21 roles        │ ──▶ │ plugins/pos/         plugin Claude Code   │
-│ .agents/flujos/*.md      21 comandos     │     │ .agents/agents/      subagentes Antigravity│
-│ .agents/skills/*/        16 skills       │ generar.py │ .agents/skills/pos-*  comandos como skills│
-│ .agents/rules/*.md       reglas por glob │     │                                           │
-│ .agents/plantillas/      registro        │     │                                           │
-│ .agents/config/agentes.json  modelos     │     └───────────────────────────────────────────┘
-└──────────────────────────────────────────┘
-        + scripts/agentes/  (generador, guardarraíles, trazabilidad, estado, hooks de git)
-        + docs/tareas/<ID>/ (registro de cada tarea: el traspaso entre agentes)
-```
+| Fuente (se edita a mano) | Generado (no se edita) |
+| :--- | :--- |
+| `CLAUDE.md` (reglas), `.agents/ORQUESTADOR.md` (protocolo), `.agents/roles/`, `.agents/flujos/`, `.agents/skills/`, `.agents/adaptadores/claude/hooks/`, `.agents/config/agentes.json` | `plugins/pos/` y `.claude-plugin/` (plugin de Claude Code), `AGENTS.md` (otras herramientas) |
 
-**Regla de mantenimiento:** se edita solo la columna de la izquierda y después se corre `python3 scripts/agentes/generar.py`. El pre-commit avisa si te olvidaste, y el hook de Claude Code bloquea editar los archivos generados.
+Además: `scripts/agentes/` (generador, guardarraíles, trazabilidad, estado, hooks de git) y `docs/tareas/<ID>/` (registro de cada tarea).
+
+**Regla de mantenimiento:** se edita la fuente, se corre `python3 scripts/agentes/generar.py` y después `make plugin`, que deja el plugin instalado igual al del repositorio. El pre-commit avisa si te olvidaste de generar, y un hook bloquea editar los archivos generados.
 
 ---
 
 ## 2. Instalación (una vez)
 
-1. Descomprimí el kit en la **raíz del repositorio** (donde están `CLAUDE.md` y `docs/`).
-2. Asegurate de que el documento maestro esté en `docs/analisis-funcional.md` y el plan en `docs/PLAN_IMPLEMENTACION.md`.
-3. Corré:
-   ```bash
-   sh scripts/agentes/instalar.sh
-   ```
-   Genera todos los adaptadores y activa los hooks de git (`core.hooksPath`).
-4. Cuando exista el `Makefile` (T-PC1-01), agregale al final:
-   ```make
-   include scripts/agentes/Makefile.agentes
-   ```
-   Te deja `make agentes`, `make estado`, `make guardarrailes BASE=<commit>`, `make trazabilidad TAREA=T-PC1-05`.
-5. Commit: `git add -A && git commit -m "Agentes: agrega kit multiagente"`.
-
-Requisito: `python3` (viene con Linux Mint). Nada más.
-
----
-
-## 3. Uso según la herramienta
-
-### Claude Code (plugin `pos`)
 ```bash
-claude
+sh scripts/agentes/instalar.sh
+```
+Genera los adaptadores y activa los hooks de git. Después, en Claude Code:
+```bash
 /plugin marketplace add ./
 /plugin install pos@pos-local
 ```
-(Para probar sin instalar: `claude --plugin-dir ./plugins/pos`.)
-- Comandos: `/pos:tarea T-PC1-02`, `/pos:siguiente`, `/pos:retomar T-PC1-02`, `/pos:revisar`… (lista completa en la sección 5).
-- Subagentes: los 15 especialistas quedan disponibles (`/agents` para verlos). El orquestador sos vos en la sesión principal, guiado por el comando.
-- Skills: las 15 de dominio se cargan solas cuando el tema aparece.
-- Hooks: al iniciar sesión te muestra el estado del plan; bloquea editar el documento maestro, migraciones commiteadas, secretos y archivos generados; corre los guardarraíles después de cada edición.
-- Después de regenerar el kit: `/plugin` → actualizar el plugin `pos` (o reiniciá Claude Code).
+Requisito: `python3`.
 
-### Antigravity
-No hay que instalar nada: al abrir la carpeta toma
-- `AGENTS.md` (reglas, siempre activas),
-- `.agents/rules/*.md` (reglas por tipo de archivo: Go, migraciones, frontend, pruebas, config, documento maestro),
-- `.agents/skills/` (skills de dominio + comandos `pos-*`),
-- `.agents/agents/` (subagentes; `orquestador` como agente principal).
-- Comandos: `/pos-tarea T-PC1-02`, `/pos-siguiente`, `/pos-retomar T-PC1-02`… En el CLI cada skill es un comando; en la App escribí `/pos-tarea` en el cuadro de mensaje.
-- Elegí `orquestador` como agente principal en `/agents` para que delegue en los demás.
-- Si tu versión de Antigravity tiene más herramientas para subagentes (por ejemplo `write_to_file`), agregalas en `.agents/config/agentes.json` → `antigravity.herramientas` y regenerá. Un nombre mal escrito puede colgar al subagente: usá solo nombres que figuren en la documentación.
+---
 
-### Cualquier otra herramienta (Cursor, Copilot, OpenCode, Aider…)
-Casi todas leen `AGENTS.md`. Si no tienen comandos ni subagentes, pedí:
-> Leé `AGENTS.md` y `.agents/ORQUESTADOR.md` y seguí `.agents/flujos/tarea.md` con T-PC1-02, en modo secuencial.
+## 3. Uso
+
+- **Claude Code:** comandos `/pos:…` (sección 5). Las skills se cargan solas cuando el tema aparece. Los hooks muestran el estado del plan al iniciar y bloquean editar el documento maestro, migraciones commiteadas, secretos y archivos generados.
+- **Otra herramienta:** pedile «Leé `AGENTS.md` y `.agents/ORQUESTADOR.md` y seguí `.agents/flujos/tarea.md` con <ID>, en modo secuencial».
 
 ---
 
@@ -92,56 +52,24 @@ Casi todas leen `AGENTS.md`. Si no tienen comandos ni subagentes, pedí:
 
 Además para y te pregunta cuando falta información en el documento, una tarea está `[Bloquea]`, el plan tiene que cambiar, hay algo destructivo o hace falta cambiar el documento maestro (sección 8 del protocolo).
 
-Si cortás a la mitad (o se te acaban los créditos de una herramienta), abrí otra y pedí `retomar T-PC1-02`: sigue desde `ESTADO.md`.
+Si cortás a la mitad, abrí otro chat y pedí `/pos:retomar T-PC1-02`: sigue desde `ESTADO.md`.
 
 ---
 
-## 5. Comandos (flujos)
-
-Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>`.
+## 5. Comandos
 
 | Comando | Cuándo usarlo | Ejemplo |
 | :--- | :--- | :--- |
-| `tarea <ID>` | **El de todos los días.** Una tarea completa con las dos paradas. | `/pos:tarea T-PC1-03` |
-| `siguiente` | No sabés por cuál seguir: muestra la próxima, bloqueos y avance. | `/pos:siguiente` |
-| `retomar <ID>` | Una tarea quedó a medias (en esta u otra herramienta). | `/pos-retomar T-PC1-03` |
-| `analizar <ID>` | Ver alcance y preguntas de una tarea antes de decidir encararla. | `/pos:analizar T-PC1-17` |
-| `planificar <ID>` | Solo hasta el plan aprobado (para implementar otro día u otra herramienta). | `/pos:planificar T-PC1-10` |
-| `implementar <ID>` | Con el plan ya aprobado: pruebas, código, revisión, verificación, cierre. | `/pos:implementar T-PC1-10` |
-| `revisar [ID o rango]` | Revisión multiagente de cambios (de una tarea, de `main..HEAD` o sin commitear). | `/pos:revisar main..HEAD` |
-| `verificar <ID>` | Definición de terminado con evidencia. | `/pos:verificar T-PC1-10` |
-| `cerrar <ID>` | Documentación, parada de cierre, tilde y commit. | `/pos:cerrar T-PC1-10` |
+| `tarea <ID>` | **El de todos los días.** Una tarea completa con las dos paradas. | `/pos:tarea T-AND1-01` |
+| `estado` | No sabés por cuál seguir: próxima tarea, avance, bloqueos y lo que te espera. | `/pos:estado` |
+| `retomar <ID>` | Una tarea quedó a medias. | `/pos:retomar T-AND1-01` |
 | `corregir <descripción>` | Un error: primero una prueba que lo reproduce, después el arreglo. | `/pos:corregir el vuelto da $1 de más con F5+F6` |
 | `migracion <descripción>` | Una migración SQL nueva y segura. | `/pos:migracion tablas de turno de caja` |
+| `disenar <pantalla>` | Dibujar una pantalla que no tiene lámina y aprobarla antes de programarla. | `/pos:disenar ficha del proveedor` |
 | `decision <tema>` | Registrar una decisión técnica (ADR). | `/pos:decision formato de fechas en SQLite` |
 | `proponer-cambio <qué>` | Algo del documento maestro está mal o falta. Nunca lo edita solo. | `/pos:proponer-cambio falta la tecla para gastos` |
-| `persona <ID>` | Guía paso a paso para lo que tenés que hacer vos (medir RAM, imprimir, instalar). | `/pos:persona T-PC1-08` |
-| `trazabilidad [ID/etapa]` | Qué requisitos tienen pruebas y cuáles no. | `/pos:trazabilidad PC-1` |
-| `estado` | Tablero del proyecto: avance, tareas abiertas, propuestas pendientes. | `/pos:estado` |
-| `cierre-etapa <etapa>` | Antes de pasar de PC-1 a PC-2 (regla de oro). | `/pos:cierre-etapa PC-1` |
-| `autonomia [cambio]` | **Hasta dónde trabajan sin vos**: nivel 1 a 4, límite, modo y carriles. | `/pos:autonomia nivel 4 hasta PC-6` |
-| `disenar [ID]` | **Ver y aprobar el diseño de las pantallas** antes de que se programen. | `/pos:disenar` |
-| `aprobar [ID]` | Los planes y preguntas que la corrida dejó esperándote, todos juntos. | `/pos:aprobar` |
-| `autonomo` | Lo usa la corrida (`make autonomo`); no se llama a mano. | — |
-
-### Trabajar sin estar presente
-
-1. Elegí el nivel y el límite: `/pos:autonomia` (o `make autonomia` para verlo).
-
-   | Nivel | Decide solo | Frena y te espera |
-   | :--- | :--- | :--- |
-   | 1 · Con vos | Nada | Plan y cierre de cada tarea |
-   | 2 · Planes tuyos | Implementa, revisa, cierra e integra lo que aprobaste; prepara los planes siguientes | Cada plan (`/pos:aprobar`) y el cierre de etapa |
-   | 3 · Etapa sola | Además aprueba planes y cierres y corrige la auditoría | Al terminar cada etapa, hasta que pongas el tag |
-   | 4 · Hasta el límite | Además pone el tag, encadena etapas y adelanta la siguiente | Solo el límite o la hora de corte |
-
-   Nunca decide solo: el diseño de caja, cobro, ofertas y cierre, el documento maestro, credenciales y servicios reales, pasos `[Persona]`, dependencias nuevas, borrar datos, sumar alcance.
-2. Lanzá: `make autonomo` (o `make autonomo FONDO=1`). Ver cómo va: `make autonomo-estado`. Frenar: `make autonomo-parar`.
-   Después de cada integración la corrida sube `main` a GitHub sola, y ninguna etapa se cierra sin el CI en verde.
-   **Con Claude y Antigravity a la vez:** `python3 scripts/agentes/autonomia.py poner motores claude,agy,agy` (c1, c2, c3) y `make autonomo`. Lo de riesgo alto y los cierres van solo a Claude. Si uno se queda sin cupo, espera y sigue solo con la misma tarea; `make autonomo-estado` muestra el motor de cada carril y hasta qué hora espera. Detalle en `.agents/ORQUESTADOR.md` §12.1.
-3. Al volver: `make autonomo-estado` muestra «Para el Dueño»; `/pos:aprobar` resuelve lo que espera.
-
-**Backend primero.** Con `modo: backend` cada tarea cierra su parte de Go y API, queda `cerrada salvo [Frontend]` y anota su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Cuando quieras empezar las pantallas: `/pos:autonomia modo diseno` y `make autonomo` (el diseñador las dibuja en estilo Mostrador), después `/pos:disenar` para verlas en Claude Design y aprobarlas o pedir cambios, y recién ahí `/pos:autonomia modo frontend`, que solo programa lo aprobado (caja, cobro, ofertas y cierre, solo por vos; las secundarias, también por el Dueño delegado). Detalle en `.agents/ORQUESTADOR.md` §12.
+| `persona <ID>` | Guía paso a paso para lo que tenés que hacer vos (imprimir, instalar). | `/pos:persona T-PC1-17` |
+| `cierre-etapa <etapa>` | Antes de pasar a la etapa siguiente (regla de oro). | `/pos:cierre-etapa AND-1` |
 
 ---
 
@@ -168,9 +96,10 @@ Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>`.
 | `auditor-etapa` | — | cierre de etapa | se cierra una etapa (mira el código entero) |
 | `cajero-simulado` | — | cierre de etapa | se cierra una etapa o antes de instalar |
 | `verificador` | — | F5 | siempre |
+| `disenador` | láminas | F2, F4 | cambia algo visible |
 | `documentador` | docs | F6 | siempre |
 
-Podés llamarlos sueltos: "usá el `revisor-dinero` sobre `git diff`" (Claude Code), `@revisor-dinero` (Antigravity).
+Podés llamarlos sueltos: "usá el `revisor-dinero` sobre `git diff`".
 
 Modelos: en `.agents/config/agentes.json`. Por defecto en Claude Code: `opus` para analista, arquitecto, pruebas, desarrollo y revisores críticos; `sonnet` para revisor de caja, alcance, investigador y verificador; `haiku` para el documentador. Cambialo ahí y regenerá.
 
@@ -182,7 +111,7 @@ Se cargan solas cuando el tema aparece (o las nombrás). Todas en `.agents/skill
 
 | Skill | Tema |
 | :--- | :--- |
-| `dinero-centavos` | Centavos, redondeo mitad lejos de cero, precios calculados hacia arriba, pesables, prorrateo, formato |
+| `dinero-centavos` | Centavos, redondeo mitad lejos de cero, precios calculados al múltiplo más cercano, pesables, prorrateo, formato |
 | `sqlite-migraciones` | WAL, PRAGMAs, escritura única, migraciones con checksum, solo agregado, índices únicos |
 | `outbox-idempotente` | Outbox, worker, al menos una vez, manejadores idempotentes |
 | `maquinas-estados` | Venta, intento de cobro y comprobante (7.4) como tablas |
@@ -196,13 +125,14 @@ Se cargan solas cuando el tema aparece (o las nombrás). Todas en `.agents/skill
 | `importador-starpos` | CSV, codificación, reglas de códigos de RF-49 |
 | `frontend-svelte` | Svelte 5, Tailwind 4, API/WS, Vitest/Playwright |
 | `backend-go` | net/http, configuración, slog, errores, pruebas |
+| `diseno-pantallas` | Lienzo «POS desde cero», piezas base y comparación lado a lado |
 | `documentacion-cambios` | CHANGELOG, ADR, propuestas, commits |
 
 ---
 
 ## 8. Guardarraíles (tres capas)
 
-1. **Hooks de Claude Code** (plugin): bloquean al momento de editar y revisan cada archivo escrito. En los carriles de la corrida autónoma frenan además `git push`, `reset --hard`, `rm -rf`, `sudo` y las ediciones de `frontend/` en modo backend; en toda sesión, las esperas con `pgrep -f`. La lista de prohibidos de `.claude/settings.json` está versionada para que la tenga cada worktree.
+1. **Hooks de Claude Code** (plugin): bloquean al momento de editar y revisan cada archivo escrito. También frenan las esperas con `pgrep -f`. Los comandos destructivos (subir a GitHub, borrar o pisar cambios) los prohíbe `.claude/settings.json`.
 2. **Hooks de git** (para todas las herramientas y para vos):
    - `pre-commit`: adaptadores al día + `guardarrailes.py --staged`.
    - `commit-msg`: el mensaje empieza con el ID (`T-PC1-10: …`), o `Agentes:` / `Docs:`.
@@ -228,18 +158,15 @@ python3 scripts/agentes/trazabilidad.py --id CP-40
 python3 scripts/agentes/guardarrailes.py --base <commit>   # o --staged / --todo / --archivos a.go
 python3 scripts/agentes/generar.py                    # regenerar adaptadores
 python3 scripts/agentes/generar.py --check            # ¿están al día?
-python3 scripts/agentes/generar.py --destinos claude              # solo algunos
-python3 scripts/agentes/autonomia.py ver              # nivel, límite, modo (poner <campo> <valor> para cambiar)
-python3 scripts/agentes/cola.py estado                # tareas en curso, bloqueadas y cierres de la corrida
-scripts/agentes/paralelo.sh · carril.sh · autonomo.sh # corrida autónoma (make autonomo / autonomo-estado / autonomo-parar)
-make test-agentes                                     # pruebas del kit (cola, autonomía, hooks)
+make plugin                                           # plugin instalado = el del repositorio
+make test-agentes                                     # pruebas del kit (frenos, trazabilidad, plugin)
 ```
 
 ---
 
 ## 10. Registro de tareas (`docs/tareas/<ID>/`)
 
-`ESTADO.md` (fase, próximo paso, preguntas, bitácora) + un archivo por fase (`01-analisis.md` … `06-cierre.md`). Se versiona: queda como historia de por qué se hizo cada cosa y permite pasar una tarea de una herramienta a otra. Nunca lleva secretos.
+`ESTADO.md` (fase, próximo paso, preguntas, bitácora) + un archivo por fase (`01-analisis.md` … `06-cierre.md`). Se versiona: queda como historia de por qué se hizo cada cosa y permite seguir una tarea en otro chat. Nunca lleva secretos.
 
 ---
 
@@ -252,14 +179,7 @@ make test-agentes                                     # pruebas del kit (cola, a
 | Agregar un comando | Nuevo `.agents/flujos/<nombre>.md` con `name`, `description`, `argumento`; uso `{{ARGUMENTOS}}` en el cuerpo → `generar.py` |
 | Agregar conocimiento | Nueva carpeta `.agents/skills/<nombre>/SKILL.md` (`name` = carpeta, `description` ≤ 1024 caracteres que diga cuándo usarla) → `generar.py` |
 | Cambiar modelos o herramientas | `.agents/config/agentes.json` → `generar.py` |
-| Generar solo para algunas herramientas | `destinos` en `agentes.json` (o `--destinos`) |
-| Cambiar las reglas del proyecto | `CLAUDE.md` → `generar.py` (actualiza `AGENTS.md`) |
-
-Opcional: si querés que Claude Code también vea el protocolo sin el plugin, agregá al final de `CLAUDE.md`:
-```markdown
-## Trabajo con agentes
-Protocolo multiagente en `.agents/ORQUESTADOR.md`; comandos `/pos:…` del plugin `pos`; registro en `docs/tareas/<ID>/`.
-```
+| Cambiar las reglas del proyecto | `CLAUDE.md` (corto: se carga en cada sesión y en cada subagente; el detalle va en un ADR o una guía) |
 
 ---
 
@@ -269,8 +189,6 @@ Protocolo multiagente en `.agents/ORQUESTADOR.md`; comandos `/pos:…` del plugi
 | :--- | :--- |
 | El commit falla con "Adaptadores desactualizados" | `python3 scripts/agentes/generar.py` y volvé a agregar los archivos |
 | Claude Code no muestra `/pos:…` | `/plugin` → ver que `pos` esté habilitado; reiniciar. Probar `claude --plugin-dir ./plugins/pos` |
-| Antigravity no ve los comandos | `/skills reload` (CLI) o nueva conversación; revisar Customizations |
-| Un subagente de Antigravity se cuelga | Revisar `antigravity.herramientas` en `agentes.json` (nombres exactos) |
 | El hook bloquea un archivo que sí tengo que editar | Si es generado, editá la fuente; si es una migración commiteada, creá otra; si es el documento maestro, `proponer-cambio` |
 | Un falso positivo de guardarraíles | `guardarrailes:permitir <motivo>` en esa línea (queda en el código y se revisa) |
 | La herramienta no tiene subagentes | Usa el modo secuencial del protocolo (anuncia `▶ Rol: …`) |

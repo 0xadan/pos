@@ -25,7 +25,7 @@ archivo="$dir/$nombre.lock"
 
 exec 9>>"$archivo"
 if ! flock -n 9; then
-  echo "candado '$nombre': lo tiene otro carril ($(cat "$archivo.quien" 2>/dev/null || echo '?')). Espero…" >&2
+  echo "candado '$nombre': lo tiene otra corrida ($(cat "$archivo.quien" 2>/dev/null || echo '?')). Espero…" >&2
   flock 9
 fi
 echo "$(pwd) · pid $$ · $(date '+%F %T')" >"$archivo.quien"

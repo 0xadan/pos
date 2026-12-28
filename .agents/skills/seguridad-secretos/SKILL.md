@@ -11,42 +11,40 @@ Fuentes: `CLAUDE.md`, RNF-04, RF-26, RF-46, RN-21, 13, T-PC1-04.
 | | Clave de datos | Frase del Dueño |
 | :--- | :--- | :--- |
 | Qué es | 32 bytes aleatorios (`crypto/rand`) | texto que el Dueño guarda fuera de la PC |
-| Dónde | `/var/lib/pos/secretos/clave-datos`, `0600`, carpeta `0700`, dueño `pos` (`systemd-creds` si está) | en ningún lado del sistema; se guarda solo la clave que sale de ella, cifrada con la clave de datos (AAD `backup.clave_frase`, ADR 0063) |
+| Dónde | `/var/lib/pos/secretos/clave-datos`, `0600`, carpeta `0700`, dueño `pos` | en ningún lado del sistema; se guarda solo la clave que sale de ella, cifrada con la clave de datos (AAD `backup.clave_frase`, ADR 0063) |
 | Para qué | cifrar certificados, tokens, credenciales → el servicio arranca solo tras un corte | Argon2id → clave que cifra backups y **envuelve la clave de datos** dentro del backup; también permite poner un PIN nuevo del Dueño (ADR 0121) |
 | Cuándo se pide | nunca | al cargarla (dos veces, con PIN), al restaurar, en `dueno-pin restablecer` (solo por terminal, nunca por la API) y al actualizar sin frase cargada (dos veces, ADR 0027, B-009); el Cierre Z no la pide |
-Rutas configurables; en pruebas, `t.TempDir()`. Verificar permisos al arrancar (avisar si son más abiertos).
+Rutas configurables; en pruebas, `t.TempDir()`. Al arrancar se verifican dueño y permisos: si son más abiertos, no arranca.
 
 **Clave de firma de las actualizaciones** (ADR 0138): es otra clave, no se mezcla con las dos de arriba. La privada es Ed25519, cifrada con contraseña (Argon2id + AES-256-GCM), vive en la PC de armado fuera del repo (`~/.config/pos/firma-actualizaciones.clave` o `POS_FIRMA_CLAVE`); la pública va en `/etc/pos/firma-actualizaciones.pub` (root, `0644`).
 
 ## AES-256-GCM
 ```go
-bloque, _ := aes.NewCipher(clave)          // 32 bytes
-gcm, _ := cipher.NewGCM(bloque)
-nonce := make([]byte, gcm.NonceSize())     // 12 bytes, crypto/rand, NUEVO en cada cifrado
-_, _ = rand.Read(nonce)
-cifrado := gcm.Seal(nil, nonce, plano, []byte(aad)) // aad ata el secreto a su uso: "mp_token:cuenta=3"
-guardado := append([]byte{version}, append(nonce, cifrado...)...)
+c, err := cifrado.NuevoCifrador(claveDatos)               // subclave HKDF, nonce nuevo en cada cifrado
+texto, err := c.Cifrar(plano, "pagos.mp_token:cuenta=3")  // "v1:" + base64url(nonce‖cifrado‖tag)
+plano, err := c.Descifrar(texto, "pagos.mp_token:cuenta=3") // el propósito va en el AAD
 ```
-Byte de versión para poder rotar formato. Descifrar con el mismo AAD; error → "Secreto dañado", nunca el detalle.
+Nunca armar AES a mano. El prefijo `v1:` permite rotar el formato. Descifrar con el mismo propósito; error → "Secreto dañado", nunca el detalle.
 
 ## Argon2id (`golang.org/x/crypto/argon2`)
 - Sal de 16 bytes aleatoria; salida 32 bytes; guardar en formato PHC `$argon2id$v=19$m=…,t=…,p=…$<sal>$<hash>` para poder subir parámetros.
 - PIN: parámetros moderados para la PC modesta (punto de partida OWASP: m=19 MiB, t=2, p=1); medir < 300 ms en la PC del local.
 - Frase del Dueño: parámetros más altos (se usa poco).
 - Comparación con `subtle.ConstantTimeCompare`.
-- Un PIN de 4–6 dígitos es débil si roban la base: considerar un *pepper* HMAC con la clave de datos (decisión con ADR en T-PC1-04).
+- El PIN es de 4 a 8 dígitos y no se repite entre usuarios activos (ADR 0107). Argon2id se calcula sobre HMAC-SHA256(pepper, PIN), con el pepper derivado de la clave de datos (ADR 0006).
 
 ## PIN y RN-21
-Servicio reutilizable: `RequierePIN(ctx, accion, operador) (autorizante, error)`.
-- PIN incorrecto → rechazo + registro en `LOG_AUDITORIA`.
-- PC-1: siempre se pide el PIN del Dueño en las acciones marcadas (como confirmación). Desde PC-4 no se pide si el operador ya es el Dueño; bloqueo tras `pin_intentos_max` fallos.
+Servicio reutilizable: `RequierePIN(ctx, usuarios.Solicitud{Accion, OperadorID, DispositivoID, PIN, SiemprePIN}) (Autorizacion, error)`. Se llama **antes** de abrir la transacción.
+- PIN incorrecto → rechazo + registro en `LOG_AUDITORIA`. Vacío → `pin_requerido` (409), sin auditar; mal formado → `pin_formato` (400), auditado (ADR 0133).
+- Operando el Dueño, el primer PIN bueno lo deja verificado hasta salir, pasar a un Cajero o reiniciar; `SiemprePIN` queda solo para emparejar y cambiar el PIN del Dueño (ADR 0133). Con un Cajero, el PIN del Dueño autoriza solo esa acción. A los 5 fallos se bloquea: 5 min, 15 min y 1 h (ADR 0052).
 
 | Acción | PIN | Auditoría |
 | :--- | :---: | :---: |
-| Anular venta confirmada / devolución | Sí | Sí |
-| Descuento manual `D` | Sí | Sí |
+| Anular venta confirmada, devolución que pasa la mitad de la venta, seña o envase sin ticket | Sí | Sí |
+| Devolución parcial hasta la mitad de la venta | Sí, salvo cajero con el permiso | Sí |
+| Descuento manual `D` | Sí, salvo cajero con el permiso | Sí |
 | Recargo manual `E` | No | Sí |
-| Abrir cajón sin venta `G` | Sí | Sí |
+| Abrir cajón sin venta `G` | Sí, salvo cajero con el permiso | Sí |
 | Fiado por encima del límite | Sí | Sí |
 | Confirmar a mano un cobro digital | Solo Cajero | Sí |
 | Cancelar ticket con ítems `F11` | No | Sí |
@@ -66,6 +64,6 @@ Servicio reutilizable: `RequierePIN(ctx, accion, operador) (autorizante, error)`
 - Prueba: capturar logs en un `bytes.Buffer`, ejercitar el flujo con un secreto conocido y afirmar que no aparece (criterio de T-PC1-04).
 
 ## API y red
-- La API nunca devuelve secretos: `{"token_configurado": true}`.
+- La API nunca devuelve secretos: `{"tiene_token": true}`.
 - Fase PC: escuchar en `127.0.0.1:<puerto>` (nunca `":puerto"` ni `0.0.0.0`). Desde AND-1, también Tailscale con token por dispositivo.
 - Validar rutas de archivos recibidas (sin `..`).

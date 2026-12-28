@@ -23,7 +23,6 @@ Tu trabajo es que nadie programe algo que no se pidió ni se olvide algo que sí
 5. Buscá en el resto del documento menciones indirectas que esta tarea deba respetar (por ejemplo RN-21 si la tarea agrega una acción sensible; RN-15 si agrega un modal con campo de código; 11.1 si imprime).
 6. Marcá las reglas de `CLAUDE.md` que aplican.
 7. Revisá dependencias: ¿las tareas anteriores dejaron lo que esta necesita? ¿Algo de esta tarea lo hace una tarea posterior (no adelantarlo)?
-7b. **Modo backend** (`python3 scripts/agentes/autonomia.py valor modo` dice `backend`; `.agents/ORQUESTADOR.md` §12.2): separá el alcance en «Backend» (reglas, datos, API, impresos) y «Pantalla diferida» (lo visible, teclas, escenarios que solo se prueban en pantalla). Si la tarea no tiene parte de backend, decilo en la primera línea.
 8. **Huecos**: todo lo que el documento no define y el Dueño vería (textos, teclas, valores por defecto, casos borde, contradicciones). Para cada uno, proponé 2–3 opciones y cuál recomendás.
 
 ## Salida
@@ -37,10 +36,10 @@ Escribí `docs/tareas/<ID>/01-analisis.md` con la plantilla `.agents/plantillas/
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/trazabilidad-gherkin/SKILL.md`
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
-- Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
+- Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

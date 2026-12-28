@@ -11,8 +11,8 @@ DEV_DATA := $(CURDIR)/.dev-data
 DEV_CONFIG := $(DEV_DATA)/config
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-# Lo que no puede correr dos veces a la vez en la PC aunque haya varios carriles
-# (worktrees): Playwright (puertos 7171+) y make dev (7070 y 5173). El candado vive
+# Lo que no puede correr dos veces a la vez en la PC aunque haya varios
+# worktrees: Playwright (puertos 7171+) y make dev (7070 y 5173). El candado vive
 # en el directorio común de git (scripts/agentes/candado.sh).
 CANDADO := bash $(CURDIR)/scripts/agentes/candado.sh
 
@@ -94,7 +94,7 @@ test-race: ## Compuerta -race de fiscal, pos y pagos (lenta; sin tope de reloj e
 E2E_PARTES ?= $(if $(CI),1,3)
 SPEC ?=
 
-test-e2e: verificar-deps ## Playwright contra el backend con -tags e2e (datos temporales, 127.0.0.1:7171+) + e2e-semilla; E2E_PARTES=N partes en paralelo, SPEC=archivos para correr solo esas specs. Espera si otro carril la está corriendo
+test-e2e: verificar-deps ## Playwright contra el backend con -tags e2e (datos temporales, 127.0.0.1:7171+) + e2e-semilla; E2E_PARTES=N partes en paralelo, SPEC=archivos para correr solo esas specs. Espera si ya hay otra corriendo
 	@$(CANDADO) e2e $(MAKE) --no-print-directory test-e2e-directo
 
 test-e2e-directo: verificar-deps
@@ -110,8 +110,8 @@ endif
 capturas-diseno: verificar-deps ## Capturas de todas las pantallas para el rediseño (1366×768 y 1920×1080, datos de ejemplo, adaptadores falsos); CAPTURAS=carpeta (por defecto ../pos-rediseno/capturas)
 	cd $(FRONTEND) && POS_CAPTURAS_DIR=$(if $(CAPTURAS),$(abspath $(CAPTURAS)),$(abspath ../pos-rediseno/capturas)) $(CANDADO) e2e pnpm exec playwright test --config diseno/playwright.config.ts
 
-lienzo: verificar-deps ## Renderiza artboards del lienzo de Claude Design a PNG para comparar lado a lado: PANTALLAS="Configuracion Informe" (vacío = lista los disponibles); LIENZO=carpeta (por defecto ../pos-rediseno/lienzo), SALIDA=carpeta (por defecto LIENZO/render)
-	cd $(FRONTEND) && node diseno/lienzo.ts $(abspath $(or $(LIENZO),../pos-rediseno/lienzo)) $(abspath $(or $(SALIDA),$(or $(LIENZO),../pos-rediseno/lienzo)/render)) $(PANTALLAS)
+lienzo: verificar-deps ## Renderiza láminas del lienzo «POS desde cero» a PNG para comparar lado a lado: PANTALLAS="C-Venta-1920 K-Efectivo-1920" (vacío = lista los disponibles); LIENZO=carpeta (por defecto ../pos-rediseno/desde-cero), SALIDA=carpeta (por defecto LIENZO/render)
+	cd $(FRONTEND) && node diseno/lienzo.ts $(abspath $(or $(LIENZO),../pos-rediseno/desde-cero)) $(abspath $(or $(SALIDA),$(or $(LIENZO),../pos-rediseno/desde-cero)/render)) $(PANTALLAS)
 
 comparar-capturas: verificar-deps ## Compara capturas pixel a pixel con máscara de ruido: ANTES1=… ANTES2=… DESPUES=… (exit ≠ 0 si hay diferencias)
 	@test -n "$(ANTES1)" -a -n "$(ANTES2)" -a -n "$(DESPUES)" || { echo "Uso: make comparar-capturas ANTES1=… ANTES2=… DESPUES=…"; exit 2; }

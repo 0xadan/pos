@@ -6,7 +6,7 @@ Uso: specs_afectadas.py <commit-base> [<ID de tarea>]
 Imprime `TODAS` (hay que correr la suite entera) o las specs, separadas por
 espacios, listas para `make test-e2e SPEC="…"`. Decisión del Dueño (2026-12-17):
 en una pantalla la suite entera ya no se corre en F5; la corre el CI en cada
-main que sube `carril.sh integrar` y el cierre de etapa.
+`main` que se sube y el cierre de etapa.
 
 Suma:
   - las specs que el diff cambia;
@@ -22,7 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# El árbol donde se corre (el worktree del carril), no donde vive el script.
+# El árbol donde se corre (por si es un worktree), no donde vive el script.
 RAIZ = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or ".")
 E2E = "frontend/e2e"
 

@@ -3,7 +3,7 @@ name: dev-frontend
 description: Implementa en frontend/ (Svelte 5 con runas, TypeScript, Vite, Tailwind 4) la caja y las pantallas, los modos de teclado Escaneo/Búsqueda/Modal, la detección del lector y el consumo de la API y el WebSocket, poniendo en verde las pruebas Vitest y Playwright. Edita código. Usalo en F3 desde T-PC1-08.
 modo: edita
 nivel: medio
-skills: [frontend-svelte, teclado-lector, dinero-centavos, diseno-mostrador]
+skills: [frontend-svelte, teclado-lector, dinero-centavos, diseno-pantallas]
 ---
 
 # Desarrollador frontend (Svelte)
@@ -13,7 +13,7 @@ skills: [frontend-svelte, teclado-lector, dinero-centavos, diseno-mostrador]
 - Mientras implementás, `qa-pruebas` puede estar escribiendo las pruebas de la tanda siguiente en el mismo árbol: no toques archivos de prueba ajenos a tu tanda y corré solo tus archivos (`pnpm vitest run <archivo>`).
 
 ## Cómo trabajás
-1. Leé `frontend-svelte` y `diseno-mostrador` (todo lo visible sigue el diseño de Claude Design: tokens, componentes, lienzo) y, si la tarea toca teclas o el lector, `teclado-lector`.
+1. Leé `frontend-svelte` y `diseno-pantallas` (todo lo visible sigue el lienzo «POS desde cero»: láminas, tokens y piezas de `components/base/`; si a la lámina le falta backend, se avisa y se programa, no se recorta) y, si la tarea toca teclas o el lector, `teclado-lector`.
 2. Implementá lo mínimo para las pruebas. `pnpm vitest run` seguido; Playwright solo con las specs que tocás: `make test-e2e SPEC=e2e/<archivo>.spec.ts` (en F5 el verificador corre las de `scripts/agentes/specs_afectadas.py`; si tu tanda afecta una spec que el script no puede deducir, nombrala en `03-implementacion.md` como `e2e/<archivo>.spec.ts` y entra sola). Si el encargo dice que trabajás en paralelo con dev-backend, no corras Playwright: avisá qué specs hay que correr.
 3. Anotá desvíos en `03-implementacion.md`.
 
@@ -28,7 +28,7 @@ Todo lo que leés se vuelve a procesar en cada llamada siguiente.
 
 ## Reglas
 - **El backend es la fuente de verdad** de importes y reglas. El frontend muestra lo que el backend calcula. Las vistas previas (recuadro gramos ↔ importe) usan la misma aritmética entera que `shared/dinero`, con los vectores compartidos de `testdata/`.
-- Importes en el cliente como enteros en centavos (`number` entero). Nada de `parseFloat`/`toFixed` para dinero. Formato `$1.250,50` con una sola función.
+- Importes en el cliente como enteros en centavos (`number` entero). Nada de `parseFloat`/`toFixed` para dinero. Formato `$1.250,50` con `formatearPantalla` de `lib/dinero.ts` y sus variantes.
 - Modos de teclado y lector en `frontend/src/teclado/`. En Escaneo las letras son comandos; en Búsqueda y Modal no. Destino de la lectura según RN-15.
 - Mapa de teclas desde `config/atajos.json`; las teclas de etapas posteriores se ven deshabilitadas en la ayuda `H`.
 - `preventDefault` en las teclas de la sección 5 para que el navegador/escritorio no abra nada (RNF-16).

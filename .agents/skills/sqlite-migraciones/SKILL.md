@@ -32,9 +32,9 @@ lector.SetMaxOpenConns(4)   // CUATRO lectoras
 - `Abrir` verifica los PRAGMA **en cada conexión** (la escritora y las cuatro lectoras): `journal_mode` tiene que dar `wal`, y los demás valores tienen que quedar como se pidieron. Si alguno falla, el arranque falla. No alcanza con verificar una sola conexión.
 - `recursive_triggers(ON)` es obligatorio en el escritor: sin él, `INSERT OR REPLACE` no dispara los triggers de `DELETE` (ver «Solo agregado»).
 - `_txlock=immediate`: la transacción de escritura toma el lock al empezar (evita `SQLITE_BUSY` al promover).
-- Archivos: `pos.db` se crea con `0600` (`O_EXCL`). Si `pos.db`, `-wal` o `-shm` existen con permisos más abiertos, o la base no es un archivo común (enlace simbólico), **no se arranca**. Verificar dueño del archivo y permisos de la carpeta queda para T-PC1-04 o la instalación.
+- Archivos: `pos.db` se crea con `0600` (`O_EXCL`). Si `pos.db`, `-wal` o `-shm` existen con permisos más abiertos, o la base no es un archivo común (enlace simbólico), **no se arranca**. También se verifican el dueño de esos archivos y, antes de abrir la base, el dueño y los permisos de las carpetas de datos y de secretos (ADR 0006).
 - Transacciones cortas. **Nunca** red, impresora ni ARCA dentro de una transacción.
-- Repositorios reciben un `db.Ejecutor` (lo cumplen `*sql.DB`, `*sql.Tx`) para componer en la misma transacción (venta + pagos + intento + outbox). Las transacciones se abren con `db.EnTransaccion(ctx, base, func(tx db.Ejecutor) error {...})`: commit si devuelve nil, rollback si devuelve error o hay pánico.
+- Repositorios reciben un `db.Ejecutor` (lo cumplen `*sql.DB`, `*sql.Tx`) para componer en la misma transacción (venta + pagos + intento + outbox). Las transacciones se abren con `base.EnTransaccion(ctx, func(tx db.Ejecutor) error {...})`: commit si devuelve nil, rollback si devuelve error o hay pánico.
 
 ## Migraciones
 
@@ -55,7 +55,7 @@ lector.SetMaxOpenConns(4)   // CUATRO lectoras
 - **Nunca editar una migración aplicada.** Un cambio es una migración nueva.
 - Solo hacia adelante. La vuelta atrás de una actualización restaura el backup previo (RF-74).
 - Antes de migrar en producción, el comando de actualización hace backup (T-PC1-26).
-- **Limitación (ADR 0005):** `foreign_keys` no se puede apagar dentro de una transacción. Una migración que reconstruya una tabla padre (crear la nueva, copiar, borrar la vieja y renombrar) falla con FK. Si hace falta, el cambio va en el runner con su propio ADR, no en la migración.
+- **Limitación (ADR 0005):** `foreign_keys` no se puede apagar dentro de una transacción. Una migración que reconstruya una tabla padre (crear la nueva, copiar, borrar la vieja y renombrar) falla con FK si quedan hijas apuntando a la vieja. Se rehacen juntas: crear madre e hija nuevas, copiar, borrar primero la hija y después la madre, renombrar y volver a crear índices y triggers (ejemplo: 0074).
 
 ## Diseño de tablas
 
@@ -65,7 +65,7 @@ lector.SetMaxOpenConns(4)   // CUATRO lectoras
 - Fechas `TEXT NOT NULL` con `CHECK GLOB` del formato fijo (ver «Fechas»). Si la columna admite NULL, el CHECK deja pasar el NULL.
 - Maestros: `created_at`, `updated_at`, `deleted_at` (borrado lógico, para sincronizar el snapshot de la PWA).
 - Registros (venta, ítems, pagos, intentos, devoluciones, `devolucion_nc`, comprobantes, movimientos, historial, outbox, auditoría): `created_at`; cambian de estado, **nunca se borran**.
-- `id INTEGER PRIMARY KEY CHECK (id > 0)` sin `AUTOINCREMENT`: en las tablas de registro no hay borrado, así que no se reusan ids.
+- `id INTEGER PRIMARY KEY CHECK (id > 0)` sin `AUTOINCREMENT`: en las tablas de registro no hay borrado, así que no se reusan ids. Va con `AUTOINCREMENT` solo si las filas se borran y el id no se puede reusar (0061, 0063).
 
 ### Solo agregado, en la base
 
@@ -82,7 +82,7 @@ WHEN EXISTS (SELECT 1 FROM log_auditoria WHERE id = NEW.id)
 BEGIN SELECT RAISE(ABORT, 'log_auditoria es de solo agregado'); END;
 ```
 - `DELETE` bloqueado en todas las tablas de registro.
-- `UPDATE` bloqueado en `log_auditoria` e `historial_precio`. En `outbox` está permitido solo para el estado y los contadores, con `id`, `evento`, `payload_json` y `created_at` inmutables, y un evento `PROCESADO` no cambia más (`outbox_inmutable`, `outbox_procesado_final`).
+- `UPDATE` bloqueado en `log_auditoria`, `historial_precio` y los demás registros que no cambian (`*_sin_update`: `devolucion`, `movimiento_caja`, `compra`, `movimiento_stock`, `control_lote`…). Donde cambia el estado (`venta`, `pago`, `intento_cobro`, `comprobante_fiscal`, `movimiento_cc`, `caja_turno`), `*_inmutable` fija las demás columnas. En `outbox` está permitido solo para el estado y los contadores, con `id`, `evento`, `payload_json` y `created_at` inmutables, y un evento `PROCESADO` no cambia más (`outbox_inmutable`, `outbox_procesado_final`).
 - `*_sin_reemplazo` (`BEFORE INSERT ... WHEN EXISTS`) en cada tabla de registro. Va junto con `recursive_triggers(ON)`: el trigger de reemplazo cubre el caso aunque el PRAGMA falte, y el PRAGMA hace que los triggers de `DELETE` disparen también cuando el `REPLACE` borra.
 - `INSERT OR IGNORE` sobre un `id` existente **da error** en las tablas de registro (no se descarta en silencio). El código usa `INSERT` simple.
 - Las pruebas (`migrations/esquema_test.go`, `reemplazo_test.go`) intentan `DELETE`, `UPDATE`, `INSERT OR REPLACE` e `INSERT OR IGNORE` desde una conexión aparte y esperan el error.
@@ -91,10 +91,11 @@ BEGIN SELECT RAISE(ABORT, 'log_auditoria es de solo agregado'); END;
 
 ```sql
 CREATE UNIQUE INDEX pago_id_externo ON pago(id_externo) WHERE id_externo IS NOT NULL;
-CREATE UNIQUE INDEX pago_cupon_manual ON pago(cuenta_cobro_id, lote, cupon) WHERE lote IS NOT NULL AND cupon IS NOT NULL;
-CREATE UNIQUE INDEX producto_referencia_activo ON producto(referencia) WHERE activo = 1 AND deleted_at IS NULL;
-CREATE UNIQUE INDEX producto_generico_activo ON producto(codigo_generico) WHERE codigo_generico IS NOT NULL AND activo = 1 AND deleted_at IS NULL;
-CREATE UNIQUE INDEX producto_plu_activo ON producto(plu) WHERE plu IS NOT NULL AND activo = 1 AND deleted_at IS NULL;
+-- Cupón manual: el índice no es único; lo controla el trigger pago_sin_reemplazo, sin contar cobros de cuenta anulados (0119, ADR 0126).
+CREATE INDEX pago_cupon_manual ON pago(cuenta_cobro_id, lote, cupon) WHERE lote IS NOT NULL AND cupon IS NOT NULL;
+CREATE UNIQUE INDEX producto_referencia_activo ON producto(referencia) WHERE referencia IS NOT NULL AND activo = 1;
+CREATE UNIQUE INDEX producto_generico_activo ON producto(codigo_generico) WHERE codigo_generico IS NOT NULL AND activo = 1;
+CREATE UNIQUE INDEX producto_plu_activo ON producto(plu) WHERE plu IS NOT NULL AND activo = 1;
 ```
 `intento_cobro.idempotency_key` y `external_reference` `UNIQUE`; `codigo_barra.codigo` `PRIMARY KEY`.
 
@@ -111,7 +112,7 @@ Decidido en ADR 0005. Un solo formato para toda la base:
 - `TEXT` en UTC, `2006-01-02T15:04:05.000Z` (ejemplo `2026-11-27T12:00:00.000Z`), milisegundos truncados. El orden de texto coincide con el orden temporal.
 - Se escribe con `db.Fecha(t)` y se lee con `db.LeerFecha(s)`, que rechaza cualquier otro formato.
 - La hora viene del puerto `Reloj` (`reloj.Sistema` en producción, `reloj.Falso` en pruebas). Se muestra y se informa a ARCA en America/Argentina/Buenos_Aires (CLAUDE.md, Convenciones).
-- Excepción documentada: la fila inicial «Caja PC» usa `strftime('%Y-%m-%dT%H:%M:%fZ','now')` en la migración (mismo formato, no pasa por `Reloj`).
+- Excepción documentada: las filas que carga una migración («Caja PC», los rubros iniciales, los modelos de cartel…) usan `strftime('%Y-%m-%dT%H:%M:%fZ','now')` en la migración (mismo formato, no pasa por `Reloj`).
 
 ## Pruebas
 

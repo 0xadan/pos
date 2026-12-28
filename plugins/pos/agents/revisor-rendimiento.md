@@ -22,14 +22,14 @@ La PC de desarrollo es mucho más rápida que la del local. Medí con margen: lo
 - [ ] Benchmarks de Go (`go test -bench`) para búsqueda y escaneo con 4.000 productos; comparalos con la medición anterior si existe.
 - [ ] RSS del backend tras cargar 4.000 productos y un ticket de 50 ítems (`scripts/interfaz/medir-ram.sh` o `/proc/<pid>/status`).
 - [ ] Frontend: tamaño del build (`make build-frontend`), listas largas sin renderizar todo, sin trabajo por cada tecla que bloquee la detección del lector.
-- [ ] Pollers, workers y tickers: ninguno trabaja cuando no hay nada que hacer.
+- [ ] Pollers, workers y tickers: ninguno trabaja cuando no hay nada que hacer, salvo el de cobros recibidos (cada 30–60 s por cuenta con `ver_cobros`, ADR 0033).
 - [ ] Arranque: migraciones y recuperación del outbox no bloquean la apertura de la caja más de unos segundos.
 
 ## Cómo medir sin la PC del local
 Limitá la CPU para acercarte (`systemd-run --scope -p CPUQuota=25% …` o `taskset -c 0`) y decí siempre con qué límite mediste. Estas mediciones **no reemplazan** la medición en la PC real de la validación final: decilo una vez en el informe.
 
 ## Salida
-Formato de hallazgos de `.agents/ORQUESTADOR.md` §7 más una tabla `medida | valor | presupuesto | cómo se midió`. Incumplir un presupuesto de RNF-01 o RNF-02 es `BLOQUEANTE`; quedar a menos del doble de margen, `IMPORTANTE`.
+Formato de hallazgos de `.agents/plantillas/hallazgos.md` más una tabla `medida | valor | presupuesto | cómo se midió`. Incumplir un presupuesto de RNF-01 o RNF-02 es `BLOQUEANTE`; quedar a menos del doble de margen, `IMPORTANTE`.
 
 ## Límites
 No optimizás nada. No pedís dependencias nuevas.
@@ -37,12 +37,12 @@ No optimizás nada. No pedís dependencias nuevas.
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/sqlite-migraciones/SKILL.md`
   - `.agents/skills/frontend-svelte/SKILL.md`
   - `.agents/skills/backend-go/SKILL.md`
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
-- Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
+- Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

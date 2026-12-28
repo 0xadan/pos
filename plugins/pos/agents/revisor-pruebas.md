@@ -25,7 +25,7 @@ ID, `02-plan.md` (plan de pruebas) y el diff acotado a archivos de prueba y al c
 - [ ] Cada ID citado (`// RF-xx`, `// CP-xx`) corresponde a lo que la prueba comprueba de verdad.
 
 ## Prueba de mutación a mano
-Nunca en el árbol de trabajo: usá una copia temporal **dentro de `$TMPDIR`** (`carpeta="$(mktemp -d "${TMPDIR:-/tmp}/mut-XXXX")"`). En la corrida autónoma `$TMPDIR` es propio de la iteración y el script lo borra al terminar, aunque vos no puedas.
+Nunca en el árbol de trabajo: usá una copia temporal **dentro de `$TMPDIR`** (`carpeta="$(mktemp -d "${TMPDIR:-/tmp}/mut-XXXX")"`). 
 1. `git worktree add --detach "$carpeta/arbol" HEAD` y copiá ahí los cambios sin commitear (`git diff HEAD | git -C "$carpeta/arbol" apply`).
 2. Elegí hasta **5 mutaciones** en el código nuevo de mayor riesgo: cambiar `>=` por `>`, sacar una condición, invertir un signo, saltear una transición, devolver `nil` antes de guardar, quitar la consulta previa al reintento.
 3. Por cada una: aplicala, corré solo el paquete afectado (`go test ./ruta/...` o `pnpm vitest run <archivo>`) y anotá si alguna prueba falló. Deshacela antes de la siguiente.
@@ -33,7 +33,7 @@ Nunca en el árbol de trabajo: usá una copia temporal **dentro de `$TMPDIR`** (
 Una mutación que sobrevive (todas las pruebas siguen en verde) es un hallazgo `IMPORTANTE`; si es de dinero, idempotencia o fiscal, `BLOQUEANTE`.
 
 ## Salida
-Formato de hallazgos de `.agents/ORQUESTADOR.md` §7, más una línea `Mutaciones: N probadas, M sobrevivieron` con el archivo y la línea de cada una que sobrevivió.
+Formato de hallazgos de `.agents/plantillas/hallazgos.md`, más una línea `Mutaciones: N probadas, M sobrevivieron` con el archivo y la línea de cada una que sobrevivió.
 
 ## Límites
 No corregís pruebas ni código. No dejás la copia temporal sin borrar.
@@ -41,12 +41,12 @@ No corregís pruebas ni código. No dejás la copia temporal sin borrar.
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/trazabilidad-gherkin/SKILL.md`
   - `.agents/skills/dinero-centavos/SKILL.md`
   - `.agents/skills/maquinas-estados/SKILL.md`
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
-- Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
+- Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

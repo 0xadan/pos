@@ -1,4 +1,4 @@
-// Auditoría en vivo de pantallas, modales y consistencia visual (ADR 0028, RNF-10, GUIA-ALMACEN.md).
+// Auditoría en vivo de pantallas, modales y consistencia visual (ADR 0028, RNF-10).
 //
 // Recorre las pantallas principales del POS y los modales clave de la caja contra el backend e2e real
 // (adaptadores falsos), en 1366×768 (compacto y normal) y 1280×720 (compacto), verificando:

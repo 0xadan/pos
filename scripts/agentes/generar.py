@@ -11,16 +11,13 @@ Fuentes (se editan a mano):
   .agents/config/agentes.json   mapeo de modelos y herramientas
 
 Salidas (NO se editan: se regeneran):
-  AGENTS.md                               Antigravity, Cursor y otras herramientas
-  .agents/agents/*.md                     subagentes de Antigravity
-  .agents/skills/pos-<flujo>/SKILL.md     comandos como skills (Antigravity /pos-…)
+  AGENTS.md                               para cualquier otra herramienta (Cursor, Copilot…)
   plugins/pos/…                           plugin de Claude Code (agentes, comandos, skills, hooks)
   .claude-plugin/marketplace.json         marketplace local para instalar el plugin
 
 Uso:
   python3 scripts/agentes/generar.py            # genera / actualiza
   python3 scripts/agentes/generar.py --check    # solo verifica que esté al día (para pre-commit y CI)
-  python3 scripts/agentes/generar.py --destinos claude,antigravity
 """
 from __future__ import annotations
 
@@ -61,8 +58,7 @@ def leer_roles(raiz: Path) -> list[dict]:
     return roles
 
 
-ORDEN_FLUJOS = ["tarea", "siguiente", "retomar", "analizar", "planificar", "implementar", "revisar", "verificar",
-                "cerrar", "corregir", "migracion", "decision", "proponer-cambio", "persona", "trazabilidad", "estado", "cierre-etapa"]
+ORDEN_FLUJOS = ["tarea", "estado", "retomar", "corregir", "migracion", "disenar", "decision", "proponer-cambio", "persona", "cierre-etapa"]
 
 
 def leer_flujos(raiz: Path) -> list[dict]:
@@ -81,12 +77,10 @@ def leer_flujos(raiz: Path) -> list[dict]:
 
 
 def leer_skills_dominio(raiz: Path) -> list[dict]:
-    """Skills escritas a mano (todas las de .agents/skills que no empiezan con 'pos-')."""
+    """Skills de dominio: cada carpeta de .agents/skills."""
     skills = []
     base = raiz / ".agents" / "skills"
     for carpeta in sorted(p for p in base.iterdir() if p.is_dir()):
-        if carpeta.name.startswith("pos-"):
-            continue
         skill_md = carpeta / "SKILL.md"
         if not skill_md.exists():
             raise SystemExit(f"{carpeta}: falta SKILL.md")
@@ -114,12 +108,12 @@ def pie_subagente(rol: dict) -> str:
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
 {skills}
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - {edita}
-- Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
+- Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.
 """
 
@@ -140,7 +134,6 @@ def cuerpo_flujo(flujo: dict, marcador: str) -> str:
 
 
 def gen_agents_md(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
-    reglas = (raiz / cfg["rutas"]["reglas"]).read_text(encoding="utf-8") if (raiz / cfg["rutas"]["reglas"]).exists() else "(falta CLAUDE.md)\n"
     lista_flujos = ", ".join(f"`{f['name']}`" for f in flujos)
     roles_edita = ", ".join(f"`{r['name']}`" for r in roles if r["modo"] == "edita")
     roles_lectura = ", ".join(f"`{r['name']}`" for r in roles if r["modo"] != "edita")
@@ -148,12 +141,12 @@ def gen_agents_md(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
     contenido = f"""<!-- GENERADO por scripts/agentes/generar.py desde CLAUDE.md y .agents/. No editar a mano: editá las fuentes y regenerá. -->
 # AGENTS.md — POS a medida
 
-Instrucciones para **cualquier agente de código** (Antigravity, Cursor, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. Las reglas son las mismas: la sección "Reglas del proyecto" de abajo es copia exacta de `CLAUDE.md`.
+Instrucciones para **cualquier agente de código** (Cursor, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. **Antes de tocar nada, leé `CLAUDE.md`: son las reglas del proyecto y valen para cualquier agente.** Acá no se copian, para que haya una sola versión.
 
 ## Cómo se trabaja en este repositorio
 
 1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
-2. **Flujos** (`.agents/flujos/<nombre>.md`; en Antigravity `/pos-<nombre>`, Claude `/pos:<nombre>`): {lista_flujos}.
+2. **Flujos** (`.agents/flujos/<nombre>.md`; en Claude Code, `/pos:<nombre>`): {lista_flujos}.
 3. **Roles** (`.agents/roles/<rol>.md`; delegar en subagentes si hay, si no modo secuencial `▶ Rol: <rol>`):
    - Editan (de a uno): {roles_edita}.
    - Solo lectura: {roles_lectura}.
@@ -161,55 +154,8 @@ Instrucciones para **cualquier agente de código** (Antigravity, Cursor, Copilot
 5. **Registro** en `docs/tareas/<ID>/` (`ESTADO.md` es el traspaso entre agentes y herramientas).
 6. **Scripts**: `python3 scripts/agentes/guardarrailes.py --base <commit-base>`, `trazabilidad.py --tarea <ID>`, `estado.py`.
 7. **Nunca**: editar `docs/analisis-funcional.md` (proponer en `docs/propuestas/`), ampliar alcance, saltear paradas, `git push` sin pedido, secretos en repo/logs.
-
----
-
-## Reglas del proyecto (copia de `CLAUDE.md`)
-
-<!-- inicio CLAUDE.md -->
-{reglas.rstrip()}
-<!-- fin CLAUDE.md -->
 """
     return {"AGENTS.md": contenido}
-
-
-def gen_antigravity(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
-    salida: dict[str, str] = {}
-    ag = cfg["antigravity"]
-    for r in roles:
-        herramientas = list(ag["herramientas"][r["modo"]])
-        if r["web"]:
-            herramientas += [h for h in ag["herramientas"].get("web", []) if h not in herramientas]
-        fm = [
-            "---",
-            f"name: {r['name']}",
-            f"description: {yaml_escalar(r['description'])}",
-            "tools:",
-            *[f"  - {h}" for h in herramientas],
-            f"mainAgent: {'true' if r['principal'] else 'false'}",
-            f"subagent: {'false' if r['principal'] else 'true'}",
-            f"model: {ag['modelos'][r['nivel']]}",
-            f"commandExecutionPolicy: {ag['commandExecutionPolicy'][r['modo']]}",
-        ]
-        if r["skills"]:
-            fm += ["skills:", *[f"  - skills/{s}" for s in r["skills"]]]
-        fm.append("---")
-        salida[f".agents/agents/{r['name']}.md"] = "\n".join(fm) + "\n" + AVISO_MD.format(fuente=r["fuente"]) + "\n\n" + r["cuerpo"] + pie_subagente(r)
-    # Flujos como skills (para Antigravity, que lee .agents/skills)
-    for f in flujos:
-        nombre = f"pos-{f['name']}"
-        desc = f"{f['description']} Se invoca a pedido: /{nombre} (Antigravity)."
-        if len(desc) > 1024:
-            desc = desc[:1020] + "…"
-        argumento = f["argumento"] or "(sin argumento)"
-        cuerpo = cuerpo_flujo(f, "<argumento>")
-        salida[f".agents/skills/{nombre}/SKILL.md"] = (
-            f"---\nname: {nombre}\ndescription: {yaml_escalar(desc)}\n---\n"
-            + AVISO_MD.format(fuente=f["fuente"])
-            + f"\n\n> **Argumento:** {argumento}. Es lo que el usuario escribió al invocar esta skill; donde dice `<argumento>`, usá ese valor. Si falta y hace falta, preguntalo (o usá `pos-siguiente`).\n\n"
-            + cuerpo
-        )
-    return salida
 
 
 def gen_claude(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str | bytes]:
@@ -280,10 +226,7 @@ def gen_claude(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str | bytes]
     return salida
 
 
-GENERADORES = {
-    "claude": gen_claude,
-    "antigravity": gen_antigravity,
-}
+GENERADORES = {"claude": gen_claude}
 
 
 # ---------------------------------------------------------------------------

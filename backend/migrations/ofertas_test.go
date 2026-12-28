@@ -1,10 +1,6 @@
 // RF-14 RN-18 RN-25 7.2 (OFERTA, OFERTA_ITEM, OFERTA_AVISO) @PC-5 T-PC5-01 (tanda 2a):
 // migración 0039_ofertas.sql, solo hacia adelante (0006 no se toca).
 //
-// NOTA PARA dev-backend: el runner (db/migrar.go) exige numeración sin huecos desde 0001 y esta
-// rama llega hasta 0037. La 0039 está reservada (reservar.py) y la 0038 es de otro carril: estas
-// pruebas no inventan una 0038; quedan rojas hasta que la 0038 entre a la rama (merge) y no antes.
-//
 // Contrato fijado (todas STRICT, fechas con db.Fecha, dinero en centavos):
 //
 //	oferta (id, titulo, tipo PRECIO|CANTIDAD|COMBO|CRUZADA, estado BORRADOR|ACTIVA|FINALIZADA,

@@ -16,7 +16,7 @@ Los efectos posteriores a confirmar una venta (facturar, imprimir, auditar, noti
 ## Worker genérico (`shared/outbox`, ADR 0005)
 ```text
 pasada (al arrancar, cada tick de 1 s o con Despertar()):
-  Tx1 (toma): SELECT el PENDIENTE más viejo con proximo_intento <= :ahora y tipo registrado;
+  Tx1 (toma): SELECT el próximo PENDIENTE del carril con proximo_intento <= :ahora y tipo registrado (fiscal: por id; caja: primero los que no fallaron, después por id);
               UPDATE estado='EN_PROCESO', intentos=intentos+1 WHERE id=? AND estado='PENDIENTE';
               Preparar(tx, ev) si el manejador lo implementa
   Manejar(ctx, ev) → (Resultado, err)          -- FUERA de toda transacción
@@ -33,7 +33,7 @@ pasada (al arrancar, cada tick de 1 s o con Despertar()):
                 próxima pasada; con la base sin escribir, la pasada devuelve error y no entrega nada
   si se cancela el contexto (apagado): queda EN_PROCESO; RecuperarHuerfanos lo arregla al arrancar
 ```
-- Espera: `min(2 s × 2^(n-1), 10 min)` tras la falla número `n` (2, 4, …, 512 s y después 600 s). **Sin azar**: hay un único worker por carril (ADR 0074): `CarrilCaja` por defecto y `CarrilFiscal` para lo que llama a ARCA. Reloj inyectado.
+- Espera: `min(2 s × 2^(n-1), 10 min)` tras la falla número `n` (2, 4, …, 512 s y después 600 s). **Sin azar**: hay un único worker por carril (ADR 0074): `CarrilCaja` por defecto y `CarrilFiscal` para lo que sale a la red: la emisión en ARCA y `CobroRecibidoFacturacionPedida`, que antes le pregunta a Mercado Pago (ADR 0114). Reloj inyectado.
 - Tope: 10 intentos por defecto (unos 17 min); cada tipo puede fijar el suyo con `Politica{MaxIntentos}`; la facturación va con `SinTope`. Un corte por apagado ya cuenta como intento (se contó en la toma).
 - Cada cambio de estado es `WHERE id=? AND estado=?` y exige una fila (si no, `ErrEstadoCambiado`).
 - `ultimo_error` se redacta (`registro.RedactarTexto`) y después se recorta a 1000 bytes sin partir caracteres. `Publicar` **rechaza** un payload con claves sensibles (también anidadas): en el payload van ids, nunca secretos. `RedactarTexto` es una heurística: no poner secretos en mensajes de texto libre.
@@ -42,16 +42,16 @@ pasada (al arrancar, cada tick de 1 s o con Despertar()):
 - **Claves idempotentes fuera del payload.** `clave_idempotencia`, tokens o `X-Idempotency-Key` contienen segmentos sensibles (`clave`, `token`) y `Publicar` los rechaza. La clave no es un secreto en sí, pero no se duplica: la fuente de verdad es la fila del intento. El payload lleva ids (`venta_id`, `intento_id`, `pago_id`); el manejador lee la clave idempotente (UUID del intento, `external_reference`) de la fila de `INTENTO_COBRO` (o del comprobante) en la base. Lo mismo en el detalle de auditoría, que se redacta.
 - **Al arrancar**: el backend es un único proceso, así que todo `EN_PROCESO` quedó huérfano → `RecuperarHuerfanos` lo vuelve a `PENDIENTE` y avisa (Warn) de pendientes sin manejador. Se llama después de abrir y migrar la base y antes de escuchar. `Correr` hace una pasada al arrancar, sin esperar al primer tick.
 - Un manejador por tipo de evento; el worker no conoce el dominio. En `Aplicar` solo se escribe en la base (nada de red).
-- Para la emisión fiscal (PC-3): una serie por CUIT + Punto de Venta + tipo, con candado en el emisor y un número en vuelo (ADR 0039). El outbox sigue siendo FIFO global; el orden por serie lo da el emisor, no el outbox. La devolución de una venta facturada publica en su transacción el `ComprobanteEmisionPedida` de su NC (ADR 0044): el manejador es idempotente porque `UNIQUE(devolucion_id, comprobante_id)` impide duplicar la NC y `Emitir` sobre una NC resuelta no hace nada.
+- Para la emisión fiscal (PC-3): una serie por CUIT + Punto de Venta + tipo, con candado en el emisor y un número en vuelo (ADR 0039). El outbox no es FIFO global: cada carril procesa de a uno y entre carriles no hay orden (ADR 0074); el orden por serie lo da el emisor, no el outbox. La devolución de una venta facturada publica en su transacción el `ComprobanteEmisionPedida` de su NC (ADR 0044): el manejador es idempotente porque `UNIQUE(devolucion_id, comprobante_id)` impide duplicar la NC y `Emitir` sobre una NC resuelta no hace nada.
 
 ## "Al menos una vez" ⇒ manejadores idempotentes
 El mismo evento puede llegar dos veces (murió entre el efecto y marcar `PROCESADO`). Cada manejador garantiza que el **efecto se observa una sola vez**:
-- Efecto local: escribirlo con una clave natural `UNIQUE` (ej. `comprobante_fiscal(pago_id)` único) o una tabla `efecto_aplicado(evento_id, manejador)` en la misma transacción que el efecto.
+- Efecto local: escribirlo con una clave natural `UNIQUE` (ej. `pago(intento_cobro_id)` único; ojo: el índice de `comprobante_fiscal(pago_id)` cubre solo la factura vigente y deja afuera `Descartado` y `AnuladaConNC`, así que el manejador mira cualquier estado con `yaTieneComprobante` antes de crear otra, ADR 0124) o una tabla `efecto_aplicado(evento_id, manejador)` en la misma transacción que el efecto.
 - Efecto externo: clave idempotente estable derivada del evento/intento y **consultar antes de reintentar**:
   - ARCA: guardar el número antes de `FECAESolicitar`; antes de reintentar, `FECompConsultar`.
-  - Mercado Pago: `X-Idempotency-Key` = UUID del `INTENTO_COBRO`; `external_reference = venta-{id}-{intento}`. El evento lleva `intento_id`; la clave se lee del intento, no viaja en el payload.
+  - Mercado Pago: `X-Idempotency-Key` = UUID del `INTENTO_COBRO`; `external_reference = venta-{id}-{intento}` (en una deuda, `INTENTO_COBRO_CC` y `cuenta-{id}`, ADR 0128). Estas órdenes no van por el outbox: las siguen los pollers por cuenta (ADR 0031) y la clave se lee del intento.
   - Terminal: `Consultar(id_intento)` antes de reintentar.
-  - Impresora: no es idempotente por naturaleza; registrar "impreso" y, ante la duda, **no** reimprimir solo (la reimpresión es `P`, auditada).
+  - Impresora: no es idempotente por naturaleza. El pulso del cajón se reintenta solo si no salió ningún byte, hasta 60 s desde la confirmación. El ticket se reintenta con cualquier error hasta 120 s, aunque pueda salir uno de más. Después se descartan y el ticket se reimprime con `Alt+P` o `Alt+T`, auditado (ADR 0018).
 
 ## Prueba de aceptación de T-PC1-03
 Implementada en `outbox/reinicio_test.go` (`TestReinicio_AlMenosUnaVezEfectoUnaVez`). Pasos:

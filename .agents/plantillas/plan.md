@@ -16,17 +16,14 @@ Estado: **borrador** | aprobado (<fecha>)
 - Datos: migración `NNNN_….sql` — tablas/columnas (7.2) …
 - Estados (7.4): transiciones que implementa …
 - Outbox: eventos y manejadores idempotentes …
-- Frontend: vistas, componentes, teclas … (en modo backend: «diferido», ver «Pantalla diferida»)
+- Frontend: vistas, componentes, teclas …
 
 ## Contrato de la API
-<Obligatorio si la tarea agrega o cambia rutas. En modo backend es lo que recibe quien diseña y programa la pantalla.>
+<Obligatorio si la tarea agrega o cambia rutas. Tiene que alcanzar para programar la pantalla sin leer el Go.>
 | Ruta | Pide | Devuelve | Errores (código y mensaje al usuario) | PIN / permiso |
 | :--- | :--- | :--- | :--- | :--- |
 | `POST /api/…` | `{ "monto_centavos": 0 }` | `{ … }` | `409 …` | … |
 - Eventos de WebSocket: …
-
-## Pantalla diferida (solo en modo backend)
-- Pantalla o sección, teclas, y escenarios y CP que quedan para probar en pantalla (van a `docs/tareas/FRONTEND-PENDIENTE.md` en F7).
 
 ## Plan de pruebas
 | Prueba | Tipo | Cubre | Archivo |

@@ -24,7 +24,7 @@ La etapa (`PC-2`…), el commit donde cerró la etapa anterior (para saber qué 
 8. **Tiempos:** cuánto tardan `make test` y `make test-e2e`; las 5 pruebas más lentas.
 
 ## Salida
-`docs/tareas/AUDITORIA-<etapa>.md` (≤ 120 líneas): hallazgos con el formato de `.agents/ORQUESTADOR.md` §7, y al final una lista corta **"Arreglos propuestos"** ordenada por riesgo, cada uno con tamaño estimado (chico / mediano / grande). El orquestador convierte los `BLOQUEANTE` e `IMPORTANTE` en tareas de corrección (flujo `corregir`).
+`docs/tareas/AUDITORIA-<etapa>.md` (≤ 120 líneas): hallazgos con el formato de `.agents/plantillas/hallazgos.md`, y al final una lista corta **"Arreglos propuestos"** ordenada por riesgo, cada uno con tamaño estimado (chico / mediano / grande). El orquestador convierte los `BLOQUEANTE` e `IMPORTANTE` en tareas de corrección (flujo `corregir`).
 
 ## Límites
 No editás código. No proponés funciones nuevas ni cambios de requisitos: solo orden y corrección de lo que ya existe.

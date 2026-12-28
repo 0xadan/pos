@@ -13,9 +13,12 @@ description: Las cuatro máquinas de estados explícitas del POS (venta, intento
 | (nueva) | escaneo o genérico | `EnCurso` |
 | `EnCurso` | `F3` | `Pausada` |
 | `Pausada` | `Q` y retomar | `EnCurso` |
+| `Pausada` | descartar (motivo) | `Cancelada` |
+| (nueva) | deshacer un descarte: copia de la cancelada, que sigue siendo final (ADR 0106) | `Pausada` |
 | `EnCurso` | `F11` (motivo si tiene ítems) | `Cancelada` |
 | `EnCurso` | cobro QR/Point/Transferencia **integrados** | `EsperandoPago` |
 | `EsperandoPago` | intento vencido, cancelado, rechazado o sin respuesta, sin tramos aprobados (pasa a Manual) | `EnCurso` |
+| `EsperandoPago` | se devuelven las partes ya cobradas (`devolucion_tramo`, PIN; ADR 0094) | `EnCurso` |
 | `EsperandoPago` | tramo aprobado y saldo pendiente (ADR 0035) | `EsperandoPago` (no confirma) |
 | `EsperandoPago` | la suma de tramos aprobados cubre el total (uso único) | `Confirmada` |
 | `EnCurso` | efectivo, fiado o medios en modo Manual | `Confirmada` |
@@ -27,11 +30,12 @@ description: Las cuatro máquinas de estados explícitas del POS (venta, intento
 Invariantes:
 - `Confirmada` es el único punto de no retorno: venta + pagos + intento + evento del outbox en **una** transacción.
 - Con un cobro abierto (`EsperandoPago`) el backend **rechaza** agregar o quitar ítems.
-- Mixto (ADR 0035): con un tramo `Aprobado` la venta no se edita ni se cancela (`cobro_parcial`). Un `Timeout` con `pasado_manual` bloquea la venta hasta resolverse (`intento_sin_resolver`). Todos los `PAGO` y un solo evento de outbox se guardan en la transacción que confirma; ningún tramo confirma antes.
+- Mixto (ADR 0035): con un tramo `Aprobado` la venta no se edita ni se cancela (`cobro_parcial`), salvo que antes se devuelvan esas partes (ADR 0094: el intento sigue `Aprobado`, pero deja de contar para la venta). Un `Timeout` con `pasado_manual` bloquea la venta hasta resolverse (`intento_sin_resolver`). Todos los `PAGO` y un solo evento de outbox se guardan en la transacción que confirma; ningún tramo confirma antes.
 - No se devuelve una venta con un comprobante `PendienteCAE` ni `RechazadaARCA`, con una NC `PendienteCAE` o con facturación en curso que crearía un comprobante (ADR 0044). Con pago digital, tampoco si falta el PV del CUIT (decisión 18). `RechazadaARCA` se levanta con Reenviar o Descartar (PIN y auditoría, ADR 0045); un incidente se destraba con PIN (ADR 0045).
-- En PC-1 no existe `EsperandoPago` (todo es Manual): no implementarlo antes de PC-2.
+- `EsperandoPago` es solo de los cobros integrados: los medios en modo Manual confirman directo desde `EnCurso`.
 
-## Intento de cobro (QR, Point, Payway, Transferencia integrada)
+## Intento de cobro (QR, Point, Transferencia integrada)
+El cobro de una deuda con QR recorre los mismos estados en `intento_cobro_cc` (ADR 0128).
 | Desde | Evento | Hacia |
 | :--- | :--- | :--- |
 | (nuevo) | — | `Creado` |
@@ -56,7 +60,7 @@ Invariantes:
 | `PendienteCAE` | rechazo firme de ARCA (`R`) sin envío previo sin consultar; libera número y fecha (ADR 0039) | `RechazadaARCA` |
 | `PendienteCAE` | destrabe con PIN y motivo, tras la tabla de ADR 0045 (incidente resuelto a mano, o vencido) | `RechazadaARCA` (libera el número) |
 | `PendienteCAE` | destrabe: ARCA ya tiene el CAE del mismo contenido (ADR 0045) | `FacturadaCAE` |
-| `RechazadaARCA` | corregir receptor y reenviar (PIN, auditado; ADR 0045) | `PendienteCAE` |
+| `RechazadaARCA` | corregir receptor y reenviar (PIN, auditado; una factura, solo el Dueño; una NC se reenvía sin corregir y también puede un Cajero; ADR 0045) | `PendienteCAE` |
 | `RechazadaARCA` | el Dueño decide no facturar (PIN y motivo, auditado; solo facturas tipo 11; ADR 0045) | `Descartado` |
 | `FacturadaCAE` | NC parcial | `ConNCParcial` |
 | `ConNCParcial` | otra NC parcial | `ConNCParcial` |
@@ -68,18 +72,20 @@ Las NC (tipo 13) recorren la misma tabla: `PendienteCAE → FacturadaCAE | Recha
 ## Cobro recibido (RN-23, propuesta 0017)
 | Desde | Evento | Hacia |
 | :--- | :--- | :--- |
-| (nuevo) | entra una transferencia sin venta | `Recibido` |
-| `Recibido` | automático o a mano | `AFacturar` |
+| (nuevo) | entra una transferencia al CVU o un envío de otra cuenta de Mercado Pago, sin venta | `Recibido` |
+| (nuevo) | entra otro ingreso, o un pago devuelto en parte | `ARevisar` |
+| `Recibido` | pedido en el Cierre Z (ADR 0114) o «Facturar» a mano (PIN del Dueño, ADR 0111) | `AFacturar` |
 | `Recibido` | no cumple RN-23 | `ARevisar` |
 | `Recibido` | vínculo 1:1 con un `PAGO` manual (`pago_id` + `pago.id_externo`, ADR 0035, RN-23.3) | `ARevisar` (visible como «vinculado a la venta N») |
 | `Recibido` | transferencia integrada con el mismo `id_externo` (solo anota `pago_id`) | sin cambio (`Recibido`) |
-| `Recibido` | lo marca el Dueño | `NoEsVenta` |
-| `ARevisar` | el Dueño lo resuelve | `AFacturar` o `NoEsVenta` |
-| `NoEsVenta` | el Dueño lo reabre | `ARevisar` |
+| `Recibido` | «No es venta»: Dueño o Cajero, sin PIN y auditado; si es candidato de un pago que espera elección, PIN del Dueño (ADR 0084) | `NoEsVenta` |
+| `ARevisar` | «Facturar» a mano, solo el Dueño con PIN (ADR 0111) | `AFacturar` |
+| `ARevisar` | «No es venta», igual que desde `Recibido` | `NoEsVenta` |
+| `NoEsVenta` | volver a revisar (Dueño o Cajero) | `ARevisar` |
 
 `AFacturar` es **final** (ADR 0047): no hay transición de salida. La transición a `AFacturar` ocurre en la misma transacción que crea el comprobante tipo 11, nunca al encolar. Un cobro con `pago_id` no nulo (ADR 0035) no pasa a `AFacturar` ni a mano ni automático; un cobro ya en `AFacturar` sin `pago_id` sí puede vincularse a una venta, y conserva su estado (ADR 0047). `NoEsVenta` sí se permite desde `Recibido` y `ARevisar`.
 
-Esta tabla resume lo principal: antes de tocar estos estados, leé el diagrama completo de 7.4 (la facturación automática llega en T-PC3-11).
+Esta tabla resume lo principal: antes de tocar estos estados, leé el diagrama completo de 7.4 (la facturación automática sale en el Cierre Z, ADR 0114).
 
 ## Patrón en Go
 ```go
@@ -102,7 +108,7 @@ func (e EstadoVenta) Aplicar(ev EventoVenta) (EstadoVenta, error) {
 	return e, fmt.Errorf("%w: %s → %s", ErrTransicionInvalida, e, ev)
 }
 ```
-- La tabla es la **única** fuente; el resto del código llama `Aplicar`.
+- Venta y cobro recibido tienen tabla en Go y se cambian con `Aplicar`; el intento, con `CambiarA`. El comprobante no tiene tabla en Go: lo controlan el trigger `comprobante_fiscal_transicion` y los `UPDATE … WHERE estado`.
 - Persistencia: `UPDATE … SET estado = :hacia WHERE id = :id AND estado = :desde` y verificar 1 fila.
 - Guardas (motivo obligatorio, PIN) se validan antes de `Aplicar`, en el servicio.
 

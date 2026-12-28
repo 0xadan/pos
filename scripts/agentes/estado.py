@@ -23,25 +23,6 @@ from _comun import cargar_config, leer_documento, leer_estados_tareas, leer_plan
 ORDEN_ETAPAS = ["PC-1", "PC-2", "PC-3", "DIS", "PC-4", "PC-5", "PC-6", "AND-1", "AND-2", "AND-3"]
 
 
-def carriles() -> list[str]:
-    """Una línea por carril (scripts/agentes/carril.sh): nombre, estado y tareas."""
-    import re
-    import subprocess
-
-    try:
-        comun = subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return []
-    res = []
-    for ctl in sorted(Path(comun, "pos-carriles").glob("*.md")):
-        txt = ctl.read_text(encoding="utf-8")
-        campo = lambda c: (re.search(rf"^\|\s*{c}\s*\|\s*(.*?)\s*\|", txt, re.M) or [None, "?"])[1]  # noqa: E731
-        res.append(f"{ctl.stem} ({campo('Estado')}: {campo('Tareas')})")
-    return res
-
-
 def avance(tareas: list[dict]) -> dict[str, tuple[int, int]]:
     res: dict[str, tuple[int, int]] = {}
     for e in ORDEN_ETAPAS:
@@ -100,10 +81,7 @@ def main() -> int:
             print()
         if pantalla:
             print(f"Backend listo, falta la pantalla: {', '.join(pantalla)} (docs/tareas/FRONTEND-PENDIENTE.md).")
-        cs = carriles()
-        if cs:
-            print("Carriles: " + " · ".join(cs) + ". Ver make autonomo-estado.")
-        print("Protocolo multiagente: .agents/ORQUESTADOR.md · Comandos: /pos:tarea <ID>, /pos:siguiente, /pos:retomar <ID>.")
+        print("Protocolo multiagente: .agents/ORQUESTADOR.md · Comandos: /pos:tarea <ID>, /pos:estado, /pos:retomar <ID>.")
         return 0
 
     if args.tarea:

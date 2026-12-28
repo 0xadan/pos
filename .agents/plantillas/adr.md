@@ -18,7 +18,7 @@
 
 ## Consecuencias
 - …
-- Cambios en `CLAUDE.md`: ninguno / <cuáles> (si hay, regenerar adaptadores).
+- Cambios en `CLAUDE.md`: ninguno / <cuáles>.
 
 ## Cómo se revierte
 <pasos>

@@ -6,9 +6,9 @@ argumento: "<tema de la decisión, ej. 'formato de fechas en SQLite'>"
 
 # Decisión: {{ARGUMENTOS}}
 
-1. Listá `docs/decisiones/` y tomá el próximo número (`0001-interfaz-pc.md` ya está reservado por T-PC1-08).
+1. Listá `docs/decisiones/` y tomá el próximo número.
 2. Si hace falta, delegá en `investigador-apis` para las opciones vigentes.
 3. Redactá con `.agents/plantillas/adr.md`: contexto (con IDs del documento), 2–4 opciones con pros/contras, decisión recomendada, consecuencias, cómo se revierte.
 4. **🛑 Mostrá la recomendación y preguntá si la aprueba.** Una decisión no aprobada queda con `Estado: propuesta`.
-5. Si la decisión cambia algo de `CLAUDE.md` (stack, versiones, comandos, rutas), actualizalo y corré `python3 scripts/agentes/generar.py` para sincronizar `AGENTS.md` y los adaptadores.
+5. Si la decisión cambia algo de `CLAUDE.md` (stack, versiones, comandos, rutas), actualizalo con una línea y el enlace al ADR: el detalle queda en el ADR, no en `CLAUDE.md`.
 6. Entrada en `CHANGELOG.md` si es visible.

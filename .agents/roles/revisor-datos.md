@@ -16,8 +16,8 @@ ID, `02-plan.md`, el diff, el modelo 7.2 del documento maestro. Leé `.agents/sk
 - [ ] Nombres de tablas y columnas iguales a 7.2. Columnas extra justificadas (ADR).
 - [ ] Importes `INTEGER NOT NULL` (centavos); cantidades en milésimas; `_pb` para porcentajes.
 - [ ] Maestros con `created_at`, `updated_at`, `deleted_at`; registros con `created_at`.
-- [ ] Tablas de registro sin `DELETE` posible (trigger o ausencia total de código que borre). `LOG_AUDITORIA` y `HISTORIAL_PRECIO` sin `UPDATE`.
-- [ ] Unicidad: `PAGO.id_externo` (NULL no choca), `UNIQUE(cuenta_cobro_id, lote, cupon)` en tarjeta Manual, `INTENTO_COBRO.idempotency_key` y `external_reference`, `CODIGO_BARRA.codigo`, `PRODUCTO.referencia/codigo_generico/plu` entre activos (índice parcial).
+- [ ] Tablas de registro sin `DELETE` posible (trigger o ausencia total de código que borre). Los registros que no cambian, sin `UPDATE` (`*_sin_update`); los que cambian de estado, con las demás columnas fijas (`*_inmutable`).
+- [ ] Unicidad: `PAGO.id_externo` (NULL no choca), cuenta + lote + cupón en tarjeta Manual (trigger `pago_sin_reemplazo`, sin contar cobros de cuenta anulados; ADR 0126), `INTENTO_COBRO.idempotency_key` y `external_reference`, `CODIGO_BARRA.codigo`, `PRODUCTO.referencia/codigo_generico/plu` entre activos (índice parcial).
 - [ ] PRAGMAs: `journal_mode=WAL`, `foreign_keys=ON`, `synchronous=FULL`, `busy_timeout`.
 - [ ] Una sola conexión de escritura; lecturas por el pool; transacciones de escritura `IMMEDIATE` y cortas.
 - [ ] Evento de outbox **en la misma transacción** que el dato que lo origina.
@@ -28,4 +28,4 @@ ID, `02-plan.md`, el diff, el modelo 7.2 del documento maestro. Leé `.agents/sk
 - [ ] Pruebas de integración con SQLite en archivo temporal (no `:memory:` si se prueba WAL o reinicio).
 
 ## Salida
-Formato de hallazgos de `.agents/ORQUESTADOR.md` §7.
+Formato de hallazgos de `.agents/plantillas/hallazgos.md`.

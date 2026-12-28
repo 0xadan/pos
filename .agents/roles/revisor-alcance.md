@@ -23,4 +23,4 @@ ID, entrada de la tarea en el plan, `01-analisis.md`, `02-plan.md` aprobado, el 
 - [ ] `CHANGELOG.md` con la entrada de la tarea (o pendiente para F6).
 
 ## Salida
-Formato de hallazgos de `.agents/ORQUESTADOR.md` §7. Un hallazgo de alcance es BLOQUEANTE si agrega funcionalidad no pedida visible para el usuario o deja sin cubrir un criterio *Acepta*.
+Formato de hallazgos de `.agents/plantillas/hallazgos.md`. Un hallazgo de alcance es BLOQUEANTE si agrega funcionalidad no pedida visible para el usuario o deja sin cubrir un criterio *Acepta*.

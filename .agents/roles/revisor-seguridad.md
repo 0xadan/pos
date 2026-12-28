@@ -16,8 +16,8 @@ skills: [seguridad-secretos]
 - [ ] Clave de datos de 256 bits desde `crypto/rand`, archivo `0600`, carpeta `0700`, ruta configurable (temporal en pruebas).
 - [ ] Argon2id con sal aleatoria y parámetros guardados en el hash; comparación en tiempo constante.
 - [ ] La frase del Dueño solo cifra backups, envuelve la clave de datos en el backup (RNF-04) y permite poner un PIN nuevo del Dueño por terminal, nunca por la API (ADR 0121); nunca se guarda: solo su clave derivada, cifrada (ADR 0063).
-- [ ] Cada acción de la tabla RN-21 que la tarea toca: auditoría con usuario, autorizante, dispositivo, detalle; PIN donde la tabla dice "Sí".
-- [ ] PIN incorrecto rechazado y auditado (bloqueo tras 5 fallos desde PC-4).
+- [ ] Cada acción de la tabla RN-21 que la tarea toca: auditoría con usuario, autorizante, dispositivo, detalle; PIN donde la tabla dice "Sí", salvo Dueño ya verificado (ADR 0133) o cajero con el permiso (ADR 0087).
+- [ ] PIN incorrecto o mal formado rechazado y auditado; vacío, `pin_requerido` sin auditar. Bloqueo a los 5 fallos: 5 min, 15 min y 1 h (ADR 0052, ADR 0133).
 - [ ] `LOG_AUDITORIA` sin operaciones de borrado ni modificación.
 - [ ] Servidor escucha en `127.0.0.1` (fase PC); nada de `0.0.0.0` ni `":puerto"` sin host.
 - [ ] Rutas de archivos validadas (sin `../` desde entradas del usuario).
@@ -25,4 +25,4 @@ skills: [seguridad-secretos]
 - [ ] Errores al usuario sin detalles internos; detalle técnico solo al log (sin secretos).
 
 ## Salida
-Formato de hallazgos de `.agents/ORQUESTADOR.md` §7.
+Formato de hallazgos de `.agents/plantillas/hallazgos.md`.
