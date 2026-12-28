@@ -69,7 +69,8 @@ comprobante, no contra el total del ticket.
 Se controla **al abrir el cobro**, con el cliente adelante (`evaluarApertura`,
 `backend/internal/pos/servicio/validacion_fiscal.go`; para una deuda, en `contabilidad`). Ahí se guardan el receptor y
 el tope que regía. El módulo fiscal solo verifica contra ese valor guardado, así que cambiar el tope hoy no afecta lo
-que ya se empezó a cobrar.
+que ya se empezó a cobrar. En una deuda por debajo del tope, si no se mandan datos, se usa el documento de la ficha del
+cliente.
 
 No confundirlo con el **tope del Monotributo**, que es cuánto puede facturar un CUIT en 12 meses.
 
@@ -82,10 +83,16 @@ habilitado, no se factura.
 
 ## El tope del Monotributo
 
-`tope.go` suma lo facturado en los últimos 12 meses más lo que está en trámite. Incluye lo que el Dueño cargó como
-facturado por afuera del sistema (`facturado_externo.go`), por CUIT y mes. Todo sale de la base: no le pregunta a ARCA.
-Avisa desde el 80 % (amarillo) y el 95 % (rojo), y sugiere el CUIT con más margen. **Avisa, no frena**: con el tope
-pasado se sigue facturando.
+`tope.go` suma, por CUIT y en los últimos 12 meses:
+
+- las facturas con CAE, menos sus notas de crédito. Una nota resta recién con su CAE, y solo si su factura también es
+  de esos 12 meses;
+- las facturas en trámite, ya creadas. Un pedido que todavía espera (por ejemplo, sin punto de venta) no suma;
+- lo que el Dueño cargó como facturado por afuera del sistema, por mes (`facturado_externo.go`).
+
+Las rechazadas y las descartadas no cuentan. Todo sale de la base: no le pregunta a ARCA. Avisa desde el 80 %
+(amarillo), el 95 % (rojo) y al llegar al 100 % (superado), y sugiere el CUIT con más margen. **Avisa, no frena**: con
+el tope pasado se sigue facturando.
 
 ## La conciliación
 

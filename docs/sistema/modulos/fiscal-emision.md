@@ -86,9 +86,11 @@ corrige, si ARCA la informa (`MismoContenido`). La condición frente al IVA no s
 ## Cuándo es incierto
 
 La regla está en `fiscal/adaptadores/wsfe/cliente.go`: **todo es incierto salvo que se pruebe lo contrario**. Aprobado
-es solo con un CAE de 14 dígitos y el punto de venta, tipo y número pedidos. Rechazado, solo si ARCA lo dice en el
-comprobante (`R`) o si todos los errores generales están en la lista cerrada `rechazosSeguros`
-(`fiscal/dominio/wsfe_errores.go`). Un código nuevo que no esté en la lista no libera el número.
+es solo con un CAE de 14 dígitos y el punto de venta, tipo y número pedidos. Rechazado, solo en dos casos:
+
+- ARCA contesta `R` para ese comprobante. Es rechazo **siempre**, con cualquier código.
+- ARCA contesta con errores generales, sin nada sobre el comprobante, y **todos** están en la lista cerrada
+  `rechazosSeguros` (`fiscal/dominio/wsfe_errores.go`). Con uno solo que no esté, es incierto.
 
 Incierto no quiere decir que se mandó. También queda así si falló el permiso o la red después de guardar el número: el
 código no intenta distinguirlo, y la consulta de la vuelta siguiente lo resuelve igual.
@@ -100,7 +102,7 @@ código no intenta distinguirlo, y la consulta de la vuelta siguiente lo resuelv
 | Resultado | Qué hace la cola |
 | :--- | :--- |
 | Con CAE, o ya estaba resuelto | Termina |
-| Sin red, incierto, sin certificado, sin punto de venta | Reintenta, sin tope. La espera crece hasta 10 minutos |
+| Sin red, incierto, sin certificado, sin punto de venta, CUIT dado de baja | Reintenta, sin tope. La espera crece hasta 10 minutos |
 | Serie ocupada | Vuelve en 30 segundos |
 | Rechazo | Termina con el código `rechazo_arca`. Sigue una persona |
 | `CONFLICTO_CAE`, `PV_CAMBIADO`, `VENCIDO` | Termina, y el comprobante sigue en `PendienteCAE`: queda trabado |
@@ -144,8 +146,8 @@ fiscal termine ([factura](../flujos/factura.md)).
 - **La fecha se guarda con el número y no cambia al volver a enviar solo.** (La acción «Reenviar» de una rechazada es
   otra cosa: toma número y fecha nuevos.) Se calcula en hora de Buenos Aires, no en UTC.
 - **No renumerar «para salir del paso».** Un número guardado se resuelve consultando o con «Destrabar».
-- **Agregar un código a `rechazosSeguros` libera números.** Hay que estar seguro de que con ese error ARCA nunca
-  autoriza.
+- **Agregar un código a `rechazosSeguros` libera números.** Hay que estar seguro de que con ese error general ARCA
+  nunca autoriza.
 
 ## Pruebas que lo cuidan
 

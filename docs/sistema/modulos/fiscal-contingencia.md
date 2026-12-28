@@ -58,17 +58,19 @@ punto de venta y el tipo no cambian. Sale con número y fecha nuevos, porque el 
 - Pide PIN. Una factura solo la reenvía el Dueño: con un Cajero operando se rechaza antes de mirar el PIN. Una nota de
   crédito sí la reenvía un Cajero con el PIN del Dueño, y sin corregir nada.
 - No se puede si el punto de venta del CUIT cambió. Primero hay que volver a poner el anterior.
-- Una factura sin datos del cliente no se reenvía si su monto alcanza el tope que rige para ella.
+- Una factura sin datos del cliente no se reenvía si su monto alcanza el tope que rige para ella, ni si ese tope no se
+  encuentra.
 
 ### Descartar
 
-Solo facturas rechazadas, con motivo y PIN. Es una decisión: esa plata queda sin factura del sistema y no se vuelve a
-pedir. Una nota de crédito no se descarta, porque la factura que corrige sigue viva en ARCA.
+Solo facturas rechazadas, con motivo y PIN (también con un Cajero operando). Es una decisión: esa plata queda sin
+factura del sistema y no se vuelve a pedir. Una nota de crédito no se descarta, porque la factura que corrige sigue
+viva en ARCA.
 
 ### Destrabar
 
-Para lo que no se puede resolver solo. Pide motivo y PIN, toma el mismo candado que la emisión y **le pregunta a ARCA
-antes de decidir**. Solo acepta comprobantes trabados, con más de 24 horas o vencidos.
+Para lo que no se puede resolver solo. Pide motivo y PIN (también con un Cajero operando), toma el mismo candado que la
+emisión y **le pregunta a ARCA antes de decidir**. Solo acepta comprobantes trabados, con más de 24 horas o vencidos.
 
 | Situación | Resultado |
 | :--- | :--- |
@@ -84,7 +86,7 @@ factura, descartarlo. Soltar un número con el que se habló con ARCA exige que 
 intento (`EsperaLiberar`), por si el pedido todavía está viajando.
 
 **Con el número que dio ARCA** (`recuperarConNumero`). Hay dos casos en que la factura ya existe en ARCA con un número
-que el sistema no conoce: una detenida al restaurar y una en conflicto. El Dueño escribe ese número y el sistema lo
+que el sistema no conoce: una detenida al restaurar y una en conflicto. Se escribe ese número y el sistema lo
 comprueba en ARCA. Lo acepta solo si coinciden tipo, monto y documento (y la factura que corrige, en una nota de
 crédito), ningún otro comprobante lo usa y no hay otro en vuelo en la serie. En un conflicto, además, ARCA tiene que
 tener el número propio con otros datos. No pide los 10 minutos.

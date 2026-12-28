@@ -23,8 +23,12 @@ Los archivos están en `backend/internal/fiscal/servicio/`. Los tres últimos co
 stock ni lo que debe el cliente. Piden PIN. El motivo es obligatorio en el segundo y el tercero, y opcional en el
 cuarto.
 
+La de una devolución no pide un PIN propio: vale la autorización de la devolución. Un Cajero con ese permiso la hace sin
+PIN, hasta la mitad de la venta.
+
 Si la factura de un cobro recibido se unió después a un cobro de cuenta, también la anula el tercer camino. Si la
-factura es de la venta, la pantalla de cobros la rechaza (`nc_por_devolucion`) y hay que ir por la venta.
+factura no es del cobro recibido sino de la venta o del cobro de cuenta, el cuarto la rechaza (`nc_por_devolucion`): hay
+que ir por donde nació.
 
 ## Cómo se reserva el saldo
 
@@ -58,7 +62,7 @@ transferencia, falta el punto de venta, hubo un error o todavía está en curso.
 ## Facturar de nuevo
 
 Para una venta cuya factura se anuló con notas de crédito autorizadas. `OpcionesFacturaDeNuevo` lista qué se puede
-rehacer y `FacturarDeNuevoVenta` lo crea.
+rehacer y `FacturarDeNuevoVenta` lo crea. Un cobro recibido y un cobro de cuenta no tienen esta acción.
 
 | | La `C` (efectivo y fiado) | Un pago digital |
 | :--- | :--- | :--- |

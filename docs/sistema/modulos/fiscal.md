@@ -68,8 +68,9 @@ Las reglas puras (qué se factura, qué hacer después de consultar, cuándo se 
 | `RevisorPagos` | Saber si la plata de un pago puede estar ya facturada | el servicio de `pagos` | |
 
 Cuál se usa lo decide `POS_ARCA`: `homologacion` (el ARCA de prueba, por defecto), `produccion` o `falso`. La base
-recuerda con cuál se usó y el programa no arranca si no coincide. `adaptadores/cortes` simula cortes de red en el
-subcomando `homologacion`. Además están `adaptadores/sqlite` y `adaptadores/http`.
+recuerda con cuál se usó y el programa no arranca si no coincide; solo deja cambiarlo si no hay ningún comprobante ni
+nada pendiente de facturar. `adaptadores/cortes` simula cortes de red en el subcomando `homologacion`. Además están
+`adaptadores/sqlite` y `adaptadores/http`.
 
 ## Tablas propias
 
@@ -124,7 +125,8 @@ viene antes: está en [Trabajo en segundo plano](../arquitectura/segundo-plano.m
 - **Los errores de ARCA no se guardan en la cola.** `ultimo_error` lleva un código fijo; el texto del rechazo se lee de
   `response_xml`.
 - **Descartar una factura es definitivo para el sistema.** `yaTieneComprobante` cuenta también las descartadas, así que
-  ese pago no se vuelve a facturar desde el POS.
+  ese pago no se vuelve a facturar desde el POS. La excepción es una hecha con «Facturar de nuevo»: si se descarta, esa
+  acción la vuelve a ofrecer.
 - **Un método `Con…` sin conectar no frena el arranque.** En un `Servicio` sale la advertencia «dependencias sin
   conectar». `ManejadorFacturacion.ConRevisorCobros` **no avisa nada**: sin él, los cobros recibidos se facturarían
   solos sin mirar devoluciones ni duplicados.

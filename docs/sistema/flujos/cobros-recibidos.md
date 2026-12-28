@@ -76,12 +76,14 @@ entró en el medio queda para el cierre siguiente. El orden dentro de la transac
 ### Facturar a mano
 
 Desde «A revisar», o sin esperar al cierre. `frontend/src/components/cobros/FacturarCobro.svelte` pide el PIN del
-Dueño; un Cajero no ve el botón. `FacturarCobroAMano` (`backend/internal/pagos/servicio/facturacion_cobros.go`) le
-pregunta antes a Mercado Pago por devoluciones y junta **todas** las dudas. Si hay alguna responde `pago_anotado` con
-los motivos y los pagos parecidos, y la ventana los muestra. «Facturar igual» repite el pedido con `confirmar`.
+Dueño; un Cajero no puede, ni con ese PIN. `FacturarCobroAMano`
+(`backend/internal/pagos/servicio/facturacion_cobros.go`) le pregunta antes a Mercado Pago por devoluciones y junta
+**todas** las dudas. Si hay alguna responde `pago_anotado` con los motivos y los pagos parecidos, y la ventana los
+muestra. «Facturar igual» repite el pedido con `confirmar`.
 
-Hay cosas que no se pueden confirmar: el cobro ya es de una venta o de un cobro de cuenta, se devolvió entero, el monto
-alcanza el tope que exige documento o la cuenta no tiene un rubro habilitado.
+Hay cosas que no se pueden confirmar: el cobro ya es de una venta o de un cobro de cuenta, se devolvió entero, lo que
+quedó alcanza el tope que exige documento o la cuenta no tiene un rubro habilitado. La pantalla es más estricta: compara
+con el tope el monto entero, sin restar lo devuelto.
 
 ### No es venta
 
@@ -94,7 +96,8 @@ Cuando es el pago anotado a mano el que espera, se resuelve en la pantalla Factu
 (`frontend/src/components/pendientes/ElegirTransferencia.svelte`). El Dueño dice qué cobro es, o que ninguno
 (`ElegirTransferencia`, `backend/internal/pagos/servicio/transferencia_a_elegir.go`), y la factura del pago sigue sola
 en menos de un minuto: si el cobro elegido ya tenía factura, aunque esté rechazada o descartada, no sale otra, salvo
-que esté anulada entera.
+que esté anulada entera. También sigue sola, sin que nadie elija, si ya no queda ningún cobro que obligue a esperar
+(`resolverSinOpciones`): por ejemplo, el que había se marcó «No es venta» o se eligió para otro pago.
 
 ## Qué pasa si falla acá
 
@@ -112,9 +115,9 @@ que esté anulada entera.
 | **Se devuelve la plata después de facturar** | La factura no cambia sola | Hay que hacer la [nota de crédito](nota-de-credito.md) a mano |
 | **Pasan más de 5 días sin cerrar la caja** | Ya no se factura solo | A revisar, por vencido. A mano se puede |
 
-**Después de restaurar una copia** la factura automática queda apagada en todas las cuentas. El cierre no pide los
-cobros anteriores a la restauración: son una duda (`restaurado`). **Un «Facturar» a mano que en la copia seguía en la
-cola sí sale**, aunque ya se haya emitido después de hacer la copia. El resto está en
+**Después de restaurar una copia** la factura automática queda apagada en todas las cuentas. Un cobro anterior a la
+restauración no sale solo, y al tocar «Facturar» es una duda (`restaurado`). **Un «Facturar» a mano que en la copia
+seguía en la cola sí sale**, aunque ya se haya emitido después de hacer la copia. El resto está en
 [Datos: copias y ajustes](../datos/copias-y-ajustes.md).
 
 ## Dónde tocar
