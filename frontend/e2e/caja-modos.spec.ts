@@ -628,6 +628,8 @@ test('modos: con la Búsqueda abierta el foco vuelve a Buscar', async ({ page })
   await fila.dispatchEvent('click')
   await expect(buscar).toBeFocused()
 
+  // Sin la pausa, en una máquina rápida la «m» queda a menos de 50 ms y se pega a la lectura (RN-15).
+  await pausaHumana(page)
   await escanearConLector(page, EAN_NUEVO_1)
   await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
