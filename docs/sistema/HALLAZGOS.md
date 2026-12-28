@@ -186,3 +186,18 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 - **Baja.** `docs/decisiones/0110-redondeo-precio-al-mas-cercano.md` dice que el alta rápida calcula el precio en la
   pantalla y lo redondea al peso. Hoy se lo pide al servidor, con el múltiplo y el piso del costo
   (`crearPrecioDesdeMargen`, en `frontend/src/lib/productoRapidoCuenta.ts`). Solo está viejo el texto. Tanda 12.
+- **Baja.** Asistente: si alguna etiqueta que pidió el Dueño ya estaba en la cola, la pantalla pierde la respuesta entera.
+  `borradoresDe` (`frontend/src/lib/asistenteApi.ts`) espera textos en `ya_estaban` y el servidor manda números
+  (`YaEstaban`, `backend/internal/compras_ia/servicio/asistente.go`). El asistente viene apagado. Tanda 11, revisión extra.
+- **Baja.** La planilla de Auditoría sale con el período pero sin los otros filtros elegidos (`BotonesInforme`, en
+  `frontend/src/components/auditoria/PanelAuditoria.svelte`). Tanda 11, revisión extra.
+- **Baja.** Cuenta de cobro: si se pierde la respuesta al guardar la comisión y se repite, quedan dos renglones con el
+  mismo porcentaje (`guardar`, `frontend/src/components/configuracion/CuentaFicha.svelte`). No cambia ningún cálculo.
+  Tanda 11, revisión extra.
+- **Baja.** Código sin uso: la lista `NOMBRES` de `frontend/src/components/configuracion/flagsComun.ts`. Tanda 11, revisión extra.
+- **Baja, informados por la revisión y sin volver a comprobar.** Tanda 11, revisión extra:
+  guardar una compra o confirmar una boleta no relee los avisos de pagos (`FormCompra.svelte` y `stores/boleta.svelte.ts`);
+  abrir una lectura guardada descarta una revisión a medias sin preguntar (`abrirLectura`, `stores/boleta.svelte.ts`);
+  sumar por código una etiqueta destildada no la vuelve a tildar (`agregarCodigo`, `PestanaEtiquetas.svelte`);
+  importar de StarPOS no relee rubros y categorías (`views/Productos.svelte`); el aviso «Borrador guardado solo» de Compras
+  promete más de lo que hace: el borrador vive en memoria (`FormCompra.svelte`).

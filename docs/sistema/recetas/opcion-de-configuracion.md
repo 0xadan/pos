@@ -34,8 +34,8 @@ instalada la PC (carpetas, impresora, modo de ARCA): eso es una variable `POS_*`
 5. **Usarla en el servidor.** Lo que protege plata o datos se decide ahí, aunque la pantalla ya lo esconda.
 6. **Si la caja la necesita**, en `featuresSalida` (`backend/internal/shared/flags/http.go`) y en
    `frontend/src/lib/clientesApi.ts`. La lee también `cobroQR.ts`, en la misma carpeta.
-7. **La pantalla**, en `frontend/src/components/configuracion/`: su nombre en `flagsComun.ts` y el control en el panel
-   que corresponda, que la manda con `guardar('flags', …)`. Un panel nuevo se monta en
+7. **La pantalla**, en `frontend/src/components/configuracion/`: el control, con su nombre, en el panel que corresponda,
+   que la manda con `guardar('flags', …)`. La lista `NOMBRES` de `flagsComun.ts` no la usa nadie. Un panel nuevo se monta en
    `frontend/src/views/Configuracion.svelte`.
 8. **La regla**, en el archivo de su tema de `.claude/rules/`, y cuál la gobierna, en `instalacion.md`, y los pasos de
    [cierre](../recetas.md#para-cerrar).

@@ -56,8 +56,8 @@ fallaron tres pruebas:
   (`backend/internal/shared/dinero/precio_test.go`).
 - `TestCalcularAumento` (`backend/internal/catalogo/dominio/aumento_test.go`).
 
-**Las de `ofertas` pasaron todas**: ninguna usa un precio que caiga justo en la mitad. Si tu cambio la toca, agregá el
-caso en `borrador_productos_test.go`.
+**Las de `ofertas` y `catalogo/servicio` pasaron todas**: ninguna usa un precio que caiga justo en la mitad, así que en
+verde no la prueban. Si tu cambio la toca, agregá el caso en `borrador_productos_test.go`.
 
 ## Qué se olvida siempre
 

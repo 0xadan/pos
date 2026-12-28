@@ -169,7 +169,7 @@ En `backend/internal/`:
 
 | Cambio | Dónde |
 | :--- | :--- |
-| Una llave nueva | El campo en `Features` y su valor por defecto (`shared/flags/flags.go`), el renglón en `shared/flags/catalogo.go`, `config/features.json` y el nombre que se ve, en `frontend/src/components/configuracion/flagsComun.ts`. Antes, la primera trampa de arriba. El recorrido completo: la receta [Opción de configuración](../recetas/opcion-de-configuracion.md) |
+| Una llave nueva | El campo en `Features` y su valor por defecto (`shared/flags/flags.go`), el renglón en `shared/flags/catalogo.go`, `config/features.json` y su control en el panel que corresponda de `frontend/src/components/configuracion/`. Paso a paso, en [la receta](../recetas/opcion-de-configuracion.md). Antes, la primera trampa de arriba. El recorrido completo: la receta [Opción de configuración](../recetas/opcion-de-configuracion.md) |
 | Que un archivo de `config/` se edite desde la pantalla | Una `Seccion` en `backend/cmd/server/configuracion.go` |
 | Una acción nueva con tecla | La receta [Atajo](../recetas/atajo.md) |
 | Un control nuevo de la PC | La función en `shared/diagnostico/chequeos.go` y su lugar en la lista de `Diagnosticar` (`shared/diagnostico/informe.go`); si se ve en la pantalla, también `shared/diagnostico/pantalla.go` |
