@@ -219,3 +219,6 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   (`backend/internal/ofertas/adaptadores/sqlite/repositorio.go`) compara fechas y no los días de la semana. Al guardar a
   mano es solo un aviso de más; un borrador automático (idea o asistente) se rechaza. El ADR 0098 no habla de días. Sale
   de leer el código; no se reprodujo. Tanda 13.
+- **Baja, de documentación.** `CLAUDE.md` y `.claude/rules/cobros.md` dicen que toda consulta sobre pagos de la caja mira
+  `intento_cobro` e `intento_cobro_cc`. Para saber si un pago externo ya se usó también hay que mirar `pago.id_externo`,
+  como hace `PagoExternoUsado`. Tanda 5.
