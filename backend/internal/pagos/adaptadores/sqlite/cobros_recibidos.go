@@ -584,12 +584,33 @@ func (r *Repositorio) aplicar(ctx context.Context, tx db.Ejecutor, pagos []domin
 	for _, c := range cobros {
 		porID[c.ID] = c
 	}
+	var err error
+	if res.Pares, err = r.sinLosQueOtroEspera(ctx, tx, res.Pares, v); err != nil {
+		return dominio.ResultadoVinculo{}, err
+	}
 	for _, par := range res.Pares {
 		if err := r.VincularCobroRecibido(ctx, tx, par.PagoID, par.CobroID, porID[par.CobroID].IDExterno); err != nil {
 			return dominio.ResultadoVinculo{}, err
 		}
 	}
 	return res, r.MarcarCobrosARevisar(ctx, tx, res.ARevisar)
+}
+
+// sinLosQueOtroEspera quita los pares cuyo cobro es candidato de otro pago que espera elección, de cualquier cuenta:
+// unirlo solo soltaría a ese pago sin el PIN del Dueño y podrían salir dos facturas (ADR 0084, 0114).
+func (r *Repositorio) sinLosQueOtroEspera(ctx context.Context, q db.Ejecutor, pares []dominio.ParVinculo, v dominio.VentanaVinculo) ([]dominio.ParVinculo, error) {
+	if len(pares) == 0 {
+		return pares, nil
+	}
+	abiertas, err := r.TransferenciasAElegir(ctx, q, v)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(pares, func(par dominio.ParVinculo) bool {
+		return slices.ContainsFunc(abiertas, func(t dominio.TransferenciaAElegir) bool {
+			return t.PagoID != par.PagoID && slices.ContainsFunc(t.Candidatos, func(c dominio.CobroRecibido) bool { return c.ID == par.CobroID })
+		})
+	}), nil
 }
 
 // VincularTransferenciaManual busca el cobro de un PAGO manual recién creado

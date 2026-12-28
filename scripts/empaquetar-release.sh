@@ -10,6 +10,8 @@ source "$SCRIPT_DIR/mint/comun.sh"
 VERSION=""
 BINARIO="$RAIZ/dist/pos-server"
 SALIDA="$RAIZ/dist"
+# Clave privada de firma (ADR 0138): vive fuera del repositorio; se crea una vez con `pos-server firma-clave nueva`.
+CLAVE_FIRMA="${POS_FIRMA_CLAVE:-${HOME:-}/.config/pos/firma-actualizaciones.clave}"
 
 while (($# > 0)); do
 	case "$1" in
@@ -25,9 +27,13 @@ while (($# > 0)); do
 			SALIDA="${2:-}"
 			shift 2
 			;;
+		--clave)
+			CLAVE_FIRMA="${2:-}"
+			shift 2
+			;;
 		*)
 			pos_error "Opción desconocida: $1"
-			echo "Uso: empaquetar-release.sh [--version <ver>] [--binario <ruta>] [--salida <dir>]" >&2
+			echo "Uso: empaquetar-release.sh [--version <ver>] [--binario <ruta>] [--salida <dir>] [--clave <archivo>]" >&2
 			exit 1
 			;;
 	esac
@@ -55,6 +61,15 @@ mkdir -p "$DEST/scripts/mint" "$DEST/scripts/interfaz"
 cp "$BINARIO" "$DEST/pos-server"
 chmod 0755 "$DEST/pos-server"
 printf '%s\n' "$VERSION" >"$DEST/VERSION"
+# Cuándo se armó (UTC): con la clave de firma instalada, actualizar.sh no instala un paquete armado antes que el de hoy.
+date -u +%Y%m%d%H%M%S >"$DEST/ARMADO"
+if [[ -f "$CLAVE_FIRMA" ]]; then
+	[[ -f "$CLAVE_FIRMA.pub" ]] || {
+		pos_error "Falta la clave pública: $CLAVE_FIRMA.pub"
+		exit 1
+	}
+	cp "$CLAVE_FIRMA.pub" "$DEST/firma-actualizaciones.pub"
+fi
 
 if [[ -d "$RAIZ/config" ]]; then
 	mkdir -p "$DEST/config"
@@ -84,6 +99,7 @@ if [[ -f "$RAIZ/scripts/interfaz/kiosco.sh" ]]; then
 fi
 
 ARCHIVO_TAR="pos-$VERSION.tar.gz"
+rm -f "$SALIDA/$ARCHIVO_TAR.firma" # la de un armado anterior no sirve para este
 tar -C "$TMP_PACK" -czf "$SALIDA/$ARCHIVO_TAR" "$CARPETA"
 (
 	cd "$SALIDA"
@@ -91,5 +107,20 @@ tar -C "$TMP_PACK" -czf "$SALIDA/$ARCHIVO_TAR" "$CARPETA"
 )
 
 pos_info "Paquete creado: $SALIDA/$ARCHIVO_TAR"
+if [[ -f "$CLAVE_FIRMA" ]]; then
+	"$BINARIO" firmar-paquete --clave "$CLAVE_FIRMA" "$SALIDA/$ARCHIVO_TAR" || {
+		pos_error "El paquete quedó sin firmar. Volvé a armarlo."
+		exit 1
+	}
+	# El .pub viaja en el paquete y la PC del local no lo pisa nunca: tiene que ser el de la clave que firmó.
+	"$BINARIO" verificar-paquete --publica "$CLAVE_FIRMA.pub" "$SALIDA/$ARCHIVO_TAR" "$SALIDA/$ARCHIVO_TAR.firma" >/dev/null || {
+		rm -f "$SALIDA/$ARCHIVO_TAR" "$SALIDA/$ARCHIVO_TAR.sha256" "$SALIDA/$ARCHIVO_TAR.firma"
+		pos_error "$CLAVE_FIRMA.pub no es la clave pública de esa clave de firma. Se borró el paquete: poné el .pub que corresponde y armalo de nuevo."
+		exit 1
+	}
+	pos_info "Copiá al pendrive los tres archivos: el paquete, el .sha256 y el .firma."
+else
+	pos_aviso "El paquete sale sin firma: no hay clave en $CLAVE_FIRMA. Se crea una vez con: pos-server firma-clave nueva"
+fi
 # actualizar.sh muestra esta misma suma antes de pedir el PIN, y la pide escrita si el paquete se baja de internet.
 pos_info "Suma del paquete (anotala para compararla al actualizar): $(awk 'NR==1 {print $1}' "$SALIDA/$ARCHIVO_TAR.sha256")"

@@ -73,3 +73,24 @@ func TestPendientes_VentaSinPuntoVentaAvisaEnElActo_N12(t *testing.T) {
 		t.Errorf("alertas = %d; quiero 1", p.Alertas)
 	}
 }
+
+// N-08 (D20): con una parte devuelta, lo que falta facturar es lo que quedó.
+func TestPendientes_CobroDevueltoEnParte_N08(t *testing.T) {
+	c := nuevoCt(t)
+	cuenta := c.CuentaCobro(cuitB)
+	f := db.Fecha(c.Reloj.Ahora())
+	c.SQL(`UPDATE cuenta_cobro SET rubro_id = 1 WHERE id = ?`, cuenta)
+	c.SinPuntoVenta(cuitB)
+	c.SQL(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, monto_devuelto_centavos, fecha_pago, tipo, estado, created_at)
+		VALUES (?, 'mp:9002', 1300000, 300000, ?, 'TRANSFERENCIA_CVU', 'Recibido', ?)`, cuenta, f, f)
+	var cobro int64
+	if err := c.Base.Lector().QueryRowContext(c.Ctx, `SELECT max(id) FROM cobro_recibido`).Scan(&cobro); err != nil {
+		t.Fatal(err)
+	}
+	ev := c.publicar(servicio.EventoCobroRecibidoFacturacionPedida,
+		map[string]any{"cobro_recibido_id": cobro, "manual": true, "tope_centavos": 2_000_000})
+	c.procesar()
+	if e := c.pendientesEvento(ev); e.MontoCentavos != 1_000_000 {
+		t.Errorf("monto = %d; quiero 1000000", e.MontoCentavos)
+	}
+}

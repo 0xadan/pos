@@ -108,6 +108,7 @@ func (s *Servicio) copiar(ctx context.Context, cf *cifrado.ClaveFrase, usuario, 
 	if sube {
 		s.Despertar()
 	}
+	s.recortarCopias(ctx)
 	return id, sube, nil
 }
 

@@ -43,12 +43,12 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 	var (
 		c                        dominio.CobroAEvaluar
 		cuit, tipo, fecha        string
-		monto                    int64
+		monto, devuelto          int64
 		vinculado, activa, tiene int
 		habilitado, yaCobrado    int
 		desde                    sql.NullString
 	)
-	err := q.QueryRowContext(ctx, `SELECT cr.estado, cr.tipo, cr.monto_centavos, cr.fecha_pago, cr.pago_id IS NOT NULL,
+	err := q.QueryRowContext(ctx, `SELECT cr.estado, cr.tipo, cr.monto_centavos, cr.monto_devuelto_centavos, cr.fecha_pago, cr.pago_id IS NOT NULL,
 			cc.cuit, cc.facturar_automatico, cc.facturar_desde,
 			EXISTS (SELECT 1 FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11),
 			cc.rubro_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cuit_rubro r WHERE r.cuit = cc.cuit)
@@ -60,14 +60,14 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 					AND CAST(json_extract(i.respuesta_json, '$.id_externo') AS TEXT) = cr.id_externo)
 				OR EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo AND p.movimiento_cc_id IS NOT NULL)
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id WHERE cr.id = ?`, cobroID).
-		Scan(&c.Estado, &tipo, &monto, &fecha, &vinculado, &cuit, &activa, &desde, &tiene, &habilitado, &yaCobrado)
+		Scan(&c.Estado, &tipo, &monto, &devuelto, &fecha, &vinculado, &cuit, &activa, &desde, &tiene, &habilitado, &yaCobrado)
 	if errors.Is(err, sql.ErrNoRows) {
 		return decisionCobro{accion: dominio.CobroOmitir, cierre: dominio.CierreOmitidoCobro}, nil
 	}
 	if err != nil {
 		return decisionCobro{}, fmt.Errorf("fiscal: leer el cobro recibido: %w", err)
 	}
-	c.Existe, c.Tipo, c.MontoCentavos = true, tipo, dinero.Centavos(monto)
+	c.Existe, c.Tipo, c.MontoCentavos, c.MontoDevuelto = true, tipo, dinero.Centavos(monto), dinero.Centavos(devuelto)
 	c.YaCobrado = yaCobrado == 1
 	c.Vinculado, c.CuentaActiva, c.TieneComprobante, c.RubroHabilitado = vinculado == 1, activa == 1, tiene == 1, habilitado == 1
 	c.Manual, c.TopeCentavos = manual, tope
@@ -83,7 +83,7 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 	}
 	accion, cierre := dominio.EvaluarCobroRecibido(c, m.reloj.Ahora())
 	return decisionCobro{accion: accion, cierre: cierre, estado: c.Estado,
-		cobro: dominio.CobroRecibidoAFacturar{CobroID: cobroID, CuitCuenta: cuit, MontoCentavos: c.MontoCentavos}}, nil
+		cobro: dominio.CobroRecibidoAFacturar{CobroID: cobroID, CuitCuenta: cuit, MontoCentavos: c.MontoCentavos - c.MontoDevuelto}}, nil
 }
 
 // pedidoCobroRecibidoFacturacion es lo que se lee de CobroRecibidoFacturacionPedida (pagos).

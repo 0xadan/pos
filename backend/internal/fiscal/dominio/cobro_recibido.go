@@ -41,6 +41,7 @@ type CobroAEvaluar struct {
 	Estado           string // Recibido | ARevisar | AFacturar | NoEsVenta
 	Tipo             string // TRANSFERENCIA_CVU | ENVIO_MP | OTRO_INGRESO
 	MontoCentavos    dinero.Centavos
+	MontoDevuelto    dinero.Centavos // lo que Mercado Pago informó devuelto
 	FechaPago        time.Time
 	Vinculado        bool // tiene pago_id
 	YaCobrado        bool // su id externo ya cerró una venta o un cobro de cuenta
@@ -68,6 +69,11 @@ func EvaluarCobroRecibido(c CobroAEvaluar, ahora time.Time) (AccionCobro, string
 	if !c.Existe || c.Vinculado || c.YaCobrado || c.TieneComprobante {
 		return CobroOmitir, CierreOmitidoCobro
 	}
+	// Con toda la plata devuelta no hay qué facturar (ADR 0114).
+	quedo := c.MontoCentavos - c.MontoDevuelto
+	if c.MontoDevuelto > 0 && quedo <= 0 {
+		return CobroARevisar, CierreOmitidoCobro
+	}
 	if c.Manual {
 		if c.Estado != "Recibido" && c.Estado != "ARevisar" {
 			return CobroOmitir, CierreOmitidoCobro
@@ -86,7 +92,7 @@ func EvaluarCobroRecibido(c CobroAEvaluar, ahora time.Time) (AccionCobro, string
 			return CobroOmitir, CierreOmitidoCobro
 		}
 	}
-	if c.TopeCentavos == nil || ExigeIdentificacion(c.MontoCentavos, dinero.Centavos(*c.TopeCentavos)) {
+	if c.TopeCentavos == nil || ExigeIdentificacion(quedo, dinero.Centavos(*c.TopeCentavos)) {
 		return CobroARevisar, CierreOmitidoCobro
 	}
 	if !c.Manual && ahora.Sub(c.FechaPago) > LimiteDiasCobroRecibido*24*time.Hour {

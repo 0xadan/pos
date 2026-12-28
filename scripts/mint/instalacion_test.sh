@@ -9,8 +9,11 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PIN_PRUEBA="1234"
 FRASE_PRUEBA="frase secreta el molino 2026"
+CONTRASENA_FIRMA="clave de firma de prueba"
 
 TMP="$(mktemp -d)"
+# Nunca la clave de firma de quien corre las pruebas: cada bloque que firma crea la suya.
+export POS_FIRMA_CLAVE="$TMP/sin-clave-de-firma"
 cleanup() {
 	set +e
 	while IFS= read -r pidfile; do
@@ -1084,6 +1087,184 @@ STUB
 	systemctl stop pos.service
 }
 
+# RF-74 RNF-04 @PC-1 (auditoría 2026-12-26, B-021; ADR 0138): firma de las actualizaciones. Sin clave instalada se
+# actualiza como antes, avisando; con la clave, un paquete sin firma, con la firma de otro, cambiado después de firmarlo
+# o armado antes que el de hoy no se descomprime ni se instala.
+test_firma_de_actualizaciones() {
+	exigir_scripts \
+		scripts/instalar.sh \
+		scripts/primer-arranque.sh \
+		scripts/empaquetar-release.sh \
+		scripts/actualizar.sh
+
+	local base="$TMP/t-firma"
+	local p
+	p="$(puerto_libre)"
+	preparar_entorno "$base" "$p" 1
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh"
+	correr_pty 30 "$base/pa.log" "[
+  [\"PIN del Dueño \\\\(4 a 8 números\\\\):\", \"$PIN_PRUEBA\"],
+  [\"Repetilo:\", \"$PIN_PRUEBA\"],
+  [\"Confirmás\", \"s\"],
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:\", \"$FRASE_PRUEBA\"],
+  [\"Repetí la frase del Dueño:\", \"$FRASE_PRUEBA\"]
+]" -- bash "$RAIZ/scripts/primer-arranque.sh"
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	local clave_pub="$POS_DIR_SISTEMA/pos/firma-actualizaciones.pub"
+	[[ ! -e "$clave_pub" ]]
+
+	# Sin clave de firma el paquete sale sin firmar y lo dice.
+	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.0.9 --binario "$BIN_N1" --salida "$base/viejo" >"$base/sin.log" 2>&1
+	[[ ! -e "$base/viejo/pos-0.0.9.tar.gz.firma" ]]
+	grep -q 'sale sin firma' "$base/sin.log" || { echo "no avisó que el paquete sale sin firma" >&2; return 1; }
+
+	# La clave se crea una vez y el paquete sale firmado, con la pública adentro.
+	local clave="$base/dueno/firma.clave"
+	correr_pty 60 "$base/clave.log" "[
+  [\"Contraseña nueva\", \"$CONTRASENA_FIRMA\"],
+  [\"Repetí la contraseña:\", \"$CONTRASENA_FIRMA\"]
+]" -- "$BIN_N" firma-clave nueva --salida "$clave"
+	local pasos_firma="[[\"Contraseña de la clave de firma:\", \"$CONTRASENA_FIRMA\"]]"
+	correr_pty 60 "$base/emp.log" "$pasos_firma" -- bash "$RAIZ/scripts/empaquetar-release.sh" --clave "$clave" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
+	local paquete="$base/dist/pos-0.2.0.tar.gz"
+	[[ -f "$paquete.firma" ]] || { echo "no firmó el paquete" >&2; cat "$base/emp.log" >&2; return 1; }
+	tar -tzf "$paquete" | grep '/firma-actualizaciones.pub$' >/dev/null || { echo "el paquete no trae la clave pública" >&2; return 1; }
+	if grep -qF "$CONTRASENA_FIRMA" "$base/emp.log" "$base/clave.log"; then echo "mostró la contraseña" >&2; return 1; fi
+
+	# Un .pub que no es el de la clave (viejo o de otra) no llega a ningún paquete.
+	mkdir -p "$base/mal"
+	cp "$clave" "$base/mal/firma.clave"
+	correr_pty 60 "$base/clave2.log" "[
+  [\"Contraseña nueva\", \"$CONTRASENA_FIRMA\"],
+  [\"Repetí la contraseña:\", \"$CONTRASENA_FIRMA\"]
+]" -- "$BIN_N" firma-clave nueva --salida "$base/mal/otra.clave"
+	cp "$base/mal/otra.clave.pub" "$base/mal/firma.clave.pub"
+	if correr_pty 60 "$base/emp-mal.log" "$pasos_firma" -- bash "$RAIZ/scripts/empaquetar-release.sh" --clave "$base/mal/firma.clave" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist-mal" >/dev/null 2>&1; then
+		echo "empaquetó con una clave pública que no es la de la privada" >&2; return 1
+	fi
+	[[ ! -e "$base/dist-mal/pos-0.2.0.tar.gz" && ! -e "$base/dist-mal/pos-0.2.0.tar.gz.firma" ]] || { echo "dejó el paquete con la clave pública equivocada" >&2; return 1; }
+
+	# Un .pub cortado no se instala: nunca se podría pisar y la PC rechazaría todas las actualizaciones.
+	mkdir -p "$base/roto" "$base/abierto"
+	tar -xzf "$paquete" -C "$base/roto"
+	printf 'pos-ed25519 AAAA\n' >"$base/roto/pos-0.2.0/firma-actualizaciones.pub"
+	if POS_ARCA=falso POS_BINARIO="$base/roto/pos-0.2.0/pos-server" bash "$base/roto/pos-0.2.0/scripts/instalar.sh" >"$base/roto.log" 2>&1; then
+		echo "instaló con una clave pública cortada" >&2; return 1
+	fi
+	[[ ! -e "$clave_pub" ]] || { echo "quedó instalada una clave pública cortada" >&2; return 1; }
+
+	# El instalar.sh ya instalado instala desde un paquete, y así pone la clave la primera vez.
+	local instalado="$POS_DIR_OPT/scripts/instalar.sh"
+	POS_ARCA=falso env -u POS_BINARIO bash "$instalado" --paquete "$paquete" >"$base/i1.log" 2>&1 ||
+		{ echo "el instalar.sh instalado no instala desde un paquete" >&2; cat "$base/i1.log" >&2; return 1; }
+	cmp "$clave.pub" "$clave_pub" || { echo "instalar.sh no puso la clave pública" >&2; return 1; }
+	[[ "$(stat -c '%a' "$clave_pub")" == "644" ]]
+	cmp "$BIN_N1" "$POS_DIR_RELEASES/0.2.0/pos-server"
+
+	local actual
+	actual="$(readlink -f "$POS_LINK_ACTUAL")"
+	# Con la clave instalada y sin paquete, lo de afuera de /opt/pos no se instala y se dice cómo hacerlo.
+	if POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >"$base/i2.log" 2>&1; then echo "instaló sin paquete firmado" >&2; return 1; fi
+	grep -qF "sudo $instalado --paquete" "$base/i2.log" || { echo "no manda al instalar.sh instalado" >&2; cat "$base/i2.log" >&2; return 1; }
+	# --paquete con POS_BINARIO no se ignora en silencio.
+	if POS_ARCA=falso POS_BINARIO="$POS_LINK_ACTUAL/pos-server" bash "$instalado" --paquete "$paquete" >"$base/i3.log" 2>&1; then
+		echo "ignoró --paquete por POS_BINARIO" >&2; return 1
+	fi
+	grep -q 'POS_BINARIO' "$base/i3.log" || { cat "$base/i3.log" >&2; return 1; }
+	# Con el paquete firmado instala, y reemplaza sus propios guiones sin escribir encima del que está corriendo.
+	local inodo
+	inodo="$(stat -c '%i' "$instalado")"
+	POS_ARCA=falso env -u POS_BINARIO bash "$instalado" --paquete "$paquete" >"$base/i4.log" 2>&1 ||
+		{ echo "no instaló desde el paquete firmado" >&2; cat "$base/i4.log" >&2; return 1; }
+	grep -q 'La firma del paquete es correcta' "$base/i4.log"
+	[[ "$(stat -c '%i' "$instalado")" != "$inodo" ]] || { echo "escribió encima del guión que estaba corriendo" >&2; return 1; }
+
+	# instalar.sh tampoco instala un paquete armado antes que el de hoy.
+	printf '29990101000000\n' >"$actual/ARMADO"
+	if POS_ARCA=falso env -u POS_BINARIO bash "$instalado" --paquete "$paquete" >"$base/i5.log" 2>&1; then
+		echo "instalar.sh instaló un paquete más viejo" >&2; return 1
+	fi
+	grep -q 'más viejo que la versión de hoy' "$base/i5.log" || { cat "$base/i5.log" >&2; return 1; }
+	printf '20000101000000\n' >"$actual/ARMADO"
+
+	# actualizar.sh: ninguno de estos se descomprime (el stub de tar anota cada llamada).
+	local tar_real
+	tar_real="$(command -v tar)"
+	mkdir -p "$base/casos/sin" "$base/casos/otro" "$base/casos/cambiado"
+	cp "$paquete" "$paquete.sha256" "$base/casos/sin/"
+	cp "$paquete" "$paquete.sha256" "$base/casos/otro/"
+	printf 'firma-de-otra-cosa\n' >"$base/casos/otro/pos-0.2.0.tar.gz.firma"
+	cp "$paquete" "$paquete.firma" "$base/casos/cambiado/"
+	printf 'x' >>"$base/casos/cambiado/pos-0.2.0.tar.gz"
+	(cd "$base/casos/cambiado" && sha256sum pos-0.2.0.tar.gz >pos-0.2.0.tar.gz.sha256)
+	printf '#!/usr/bin/env bash\necho "tar $*" >>"$STUB_LOG"\nexec "%s" "$@"\n' "$tar_real" >"$base/stubs/tar"
+	chmod +x "$base/stubs/tar"
+	local caso
+	for caso in sin otro cambiado; do
+		: >"$STUB_LOG"
+		if bash "$RAIZ/scripts/actualizar.sh" "$base/casos/$caso/pos-0.2.0.tar.gz" >"$base/$caso.log" 2>&1 </dev/null; then
+			echo "$caso: actualizó" >&2; return 1
+		fi
+		grep -q 'No se instaló nada' "$base/$caso.log" || { echo "$caso: no lo dijo" >&2; cat "$base/$caso.log" >&2; return 1; }
+		! grep -q '^tar ' "$STUB_LOG" || { echo "$caso: descomprimió un paquete sin firma buena" >&2; return 1; }
+	done
+	rm -f "$base/stubs/tar"
+	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$actual" ]]
+
+	# Uno bien firmado pero armado antes que el de hoy no entra.
+	correr_pty 60 "$base/emp2.log" "$pasos_firma" -- bash "$RAIZ/scripts/empaquetar-release.sh" --clave "$clave" --version 0.3.0 --binario "$BIN_N1" --salida "$base/dist"
+	printf '29990101000000\n' >"$actual/ARMADO"
+	if bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.3.0.tar.gz" >"$base/v.log" 2>&1 </dev/null; then echo "instaló un paquete más viejo" >&2; return 1; fi
+	grep -q 'más viejo que la versión de hoy' "$base/v.log" || { cat "$base/v.log" >&2; return 1; }
+	printf '20000101000000\n' >"$actual/ARMADO"
+
+	# Bien firmado y más nuevo: pasa la firma y llega a pedir el PIN.
+	set +e
+	correr_pty 30 "$base/ok.log" '[["PIN del Dueño:", "000000"]]' -- bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.3.0.tar.gz"
+	set -e
+	grep -q 'La firma del paquete es correcta' "$base/ok.log" || { echo "no comprobó la firma buena" >&2; cat "$base/ok.log" >&2; return 1; }
+	grep -q 'PIN del Dueño:' "$base/ok.log"
+
+	# Tras volver atrás, el programa activo puede no saber comprobar firmas: se usa el de otra versión guardada, solo
+	# si su carpeta no la puede escribir cualquiera.
+	systemctl stop pos.service || true
+	mv "$actual/pos-server" "$base/pos-server.activo"
+	printf '#!/usr/bin/env bash\necho "Uso: pos-server [version | dueno-pin]" >&2\nexit 1\n' >"$actual/pos-server"
+	chmod 0755 "$actual/pos-server"
+	bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.3.0.tar.gz" >"$base/r1.log" 2>&1 </dev/null || true
+	grep -q 'La firma del paquete es correcta' "$base/r1.log" || { echo "actualizar.sh no usó otra versión para comprobar" >&2; cat "$base/r1.log" >&2; return 1; }
+	POS_ARCA=falso env -u POS_BINARIO bash "$instalado" --paquete "$paquete" >"$base/r2.log" 2>&1 ||
+		{ echo "instalar.sh no usó otra versión para comprobar" >&2; cat "$base/r2.log" >&2; return 1; }
+	chmod 0775 "$POS_DIR_RELEASES/0.2.0"
+	local guion
+	for guion in actualizar instalar; do
+		local args=("$base/dist/pos-0.3.0.tar.gz")
+		[[ "$guion" == actualizar ]] || args=(--paquete "$paquete")
+		if POS_ARCA=falso env -u POS_BINARIO bash "$POS_DIR_OPT/scripts/$guion.sh" "${args[@]}" >"$base/r3.log" 2>&1 </dev/null; then
+			echo "$guion: siguió sin ningún programa que compruebe" >&2; return 1
+		fi
+		grep -q 'sabe comprobar firmas' "$base/r3.log" || { echo "$guion: no explicó qué pasa" >&2; cat "$base/r3.log" >&2; return 1; }
+	done
+	chmod 0755 "$POS_DIR_RELEASES/0.2.0"
+	mv -f "$base/pos-server.activo" "$actual/pos-server"
+
+	# El comando que se sugiere sirve para copiar y pegar aunque la ruta tenga espacios. Sin clave instalada y con la
+	# clave en el paquete, actualizar.sh lo muestra.
+	rm -f "$clave_pub"
+	mkdir -p "$base/con espacios"
+	cp "$paquete" "$paquete.sha256" "$paquete.firma" "$base/con espacios/"
+	systemctl start pos.service
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	POS_ROLLBACK_TIMEOUT_SEG=10 correr_pty 60 "$base/q.log" "[
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño\", \"$FRASE_PRUEBA\"]
+]" -- bash "$RAIZ/scripts/actualizar.sh" "$base/con espacios/pos-0.2.0.tar.gz"
+	grep -qF "sudo $instalado --paquete '$base/con espacios/pos-0.2.0.tar.gz'" "$base/q.log" ||
+		{ echo "el comando sugerido no lleva la ruta entre comillas" >&2; cat "$base/q.log" >&2; return 1; }
+	systemctl stop pos.service || true
+}
+
 # RF-74 CP-33 RN-21 RNF-04 @PC-1
 test_actualizar_y_rollback_cp33() {
 	exigir_scripts \
@@ -1473,6 +1654,7 @@ correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33
 correr_bloque test_actualizar_falla_backup_deja_la_caja_prendida
 correr_bloque test_actualizar_no_confia_en_el_paquete
+correr_bloque test_firma_de_actualizaciones
 correr_bloque test_volver_atras_y_restaurar_pc_nueva
 
 if ((fallas > 0)); then

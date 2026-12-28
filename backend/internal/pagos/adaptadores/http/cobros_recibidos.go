@@ -330,6 +330,7 @@ func responderPagoAnotado(w http.ResponseWriter, e *dominio.PagoAnotadoError) {
 			mensaje = d.Mensaje()
 		}
 		motivos = append(motivos, dudaSalida{Motivo: string(d.Motivo), Mensaje: d.Mensaje(), MontoDevuelto: int64(d.MontoDevuelto),
+			MontoAFacturar:    int64(d.MontoAFacturar),
 			VentaNumeroTicket: d.VentaSugerida, Tickets: salidaTickets(d.Tickets), Fiados: salidaFiados(d.Fiados)})
 	}
 	servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
@@ -342,6 +343,7 @@ type dudaSalida struct {
 	Motivo            string                  `json:"motivo"`
 	Mensaje           string                  `json:"mensaje"`
 	MontoDevuelto     int64                   `json:"monto_devuelto_centavos,omitempty"`
+	MontoAFacturar    int64                   `json:"monto_a_facturar_centavos,omitempty"`
 	VentaNumeroTicket *int64                  `json:"venta_numero_ticket,omitempty"`
 	Tickets           []ticketEsperandoSalida `json:"tickets,omitempty"`
 	Fiados            []fiadoPosibleSalida    `json:"fiados,omitempty"`
@@ -423,20 +425,29 @@ func (m *manejador) vistaPreviaCierre(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// El cuerpo {"pin"} es opcional: hace falta solo si el cobro hace esperar a un pago (ADR 0084).
 func (m *manejador) noEsVentaCobro(w http.ResponseWriter, r *http.Request) {
-	m.cambiarCobro(w, r, m.svc.MarcarNoEsVenta)
+	var cuerpo struct {
+		PIN registro.Secreto `json:"pin"`
+	}
+	id, ok := m.idCobroCon(w, r, &cuerpo)
+	if !ok {
+		return
+	}
+	c, err := m.svc.MarcarNoEsVenta(r.Context(), id, cuerpo.PIN)
+	m.responderCobro(w, r, c, err)
 }
 
 func (m *manejador) volverARevisarCobro(w http.ResponseWriter, r *http.Request) {
-	m.cambiarCobro(w, r, m.svc.VolverARevisarCobro)
-}
-
-func (m *manejador) cambiarCobro(w http.ResponseWriter, r *http.Request, f func(context.Context, int64) (dominio.CobroRecibido, error)) {
 	id, ok := m.idCobro(w, r)
 	if !ok {
 		return
 	}
-	c, err := f(r.Context(), id)
+	c, err := m.svc.VolverARevisarCobro(r.Context(), id)
+	m.responderCobro(w, r, c, err)
+}
+
+func (m *manejador) responderCobro(w http.ResponseWriter, r *http.Request, c dominio.CobroRecibido, err error) {
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

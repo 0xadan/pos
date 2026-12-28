@@ -76,9 +76,11 @@ const MotivoSinComprobar MotivoARevisar = "sin_comprobar"
 type DudaCobro struct {
 	Motivo        MotivoARevisar
 	MontoDevuelto dinero.Centavos
-	VentaSugerida *int64
-	Tickets       []TicketEsperando
-	Fiados        []FiadoPosible
+	// MontoAFacturar es por cuánto sale la factura con esa devolución: lo que quedó.
+	MontoAFacturar dinero.Centavos
+	VentaSugerida  *int64
+	Tickets        []TicketEsperando
+	Fiados         []FiadoPosible
 }
 
 func (e *PagoAnotadoError) Error() string { return ErrCobroYaAnotado.Error() }
@@ -90,7 +92,7 @@ func (e *PagoAnotadoError) Unwrap() error { return ErrCobroYaAnotado }
 func (d DudaCobro) Mensaje() string {
 	switch d.Motivo {
 	case MotivoDevuelto:
-		return "Mercado Pago devolvió parte de este cobro. Si lo facturás, sale por el total."
+		return "Mercado Pago devolvió parte de este cobro. Si lo facturás, sale por " + dinero.FormatearPantalla(d.MontoAFacturar) + "."
 	case MotivoTicketEnEspera:
 		return "Hay un ticket sin cobrar por este monto. Si lo facturás y después cobrás el ticket, puede quedar con dos facturas."
 	case MotivoCobroAbierto:

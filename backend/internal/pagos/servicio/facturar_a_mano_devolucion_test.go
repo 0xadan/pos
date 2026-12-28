@@ -201,3 +201,56 @@ func TestFacturarAMano_PreguntaPorLaDevolucion_B007(t *testing.T) {
 		}
 	})
 }
+
+// RF-81 RN-23 (auditoría, N-08; decisión D20 del Dueño): «Facturar igual» un cobro devuelto en parte saca la factura por
+// lo que quedó; el aviso lo dice. Si antes de emitir se devolvió todo, no se factura.
+func TestFacturarAMano_DevueltoEnParteFacturaLoQueQuedo_N08(t *testing.T) {
+	const monto, devuelto = 400_000, 150_000
+	for nombre, todo := range map[string]bool{"parte": false, "todo antes de emitir": true} {
+		t.Run(nombre, func(t *testing.T) {
+			e := nuevoEntornoCierre(t)
+			cobro := e.cvu(101, monto)
+			e.enMercadoPago(monto, devuelto, "approved", "partially_refunded")
+			err := e.svc.FacturarCobroAMano(e.ctx, cobro, false, pin)
+			aviso, ok := errors.AsType[*dominio.PagoAnotadoError](err)
+			if !ok || len(aviso.Dudas) != 1 {
+				t.Fatalf("err = %v; quiero el aviso", err)
+			}
+			want := "Mercado Pago devolvió parte de este cobro. Si lo facturás, sale por " + dinero.FormatearPantalla(monto-devuelto) + "."
+			if got := aviso.Dudas[0].Mensaje(); got != want || aviso.Dudas[0].MontoAFacturar != monto-devuelto {
+				t.Errorf("aviso = %q (a facturar %d); quiero %q", got, aviso.Dudas[0].MontoAFacturar, want)
+			}
+			if err := e.svc.FacturarCobroAMano(e.ctx, cobro, true, pin); err != nil {
+				t.Fatal(err)
+			}
+			if todo {
+				e.sql(`UPDATE cobro_recibido SET monto_devuelto_centavos = monto_centavos WHERE id = ?`, cobro)
+			}
+			e.procesar()
+			if todo {
+				if n := e.n(`SELECT count(*) FROM comprobante_fiscal WHERE cobro_recibido_id = ?`, cobro); n != 0 {
+					t.Errorf("comprobantes = %d; con todo devuelto no se factura", n)
+				}
+				return
+			}
+			if n := e.n(`SELECT COALESCE(sum(monto_centavos), 0) FROM comprobante_fiscal WHERE cobro_recibido_id = ?`, cobro); n != monto-devuelto {
+				t.Errorf("facturado = %d; quiero %d", n, monto-devuelto)
+			}
+		})
+	}
+}
+
+// RN-09 (N-08): el tope se mira contra lo que se factura, no contra lo que entró.
+func TestFacturarAMano_TopeSobreLoQueQuedo_N08(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	monto := dinero.Centavos(topeFx) + 100_000
+	cobro := e.cvu(101, int64(monto))
+	e.enMercadoPago(monto, 200_000, "approved", "partially_refunded")
+	if err := e.svc.FacturarCobroAMano(e.ctx, cobro, true, pin); err != nil {
+		t.Fatalf("lo que quedó está bajo el tope: %v", err)
+	}
+	e.procesar()
+	if n := e.n(`SELECT COALESCE(sum(monto_centavos), 0) FROM comprobante_fiscal WHERE cobro_recibido_id = ?`, cobro); n != int(monto)-200_000 {
+		t.Errorf("facturado = %d; quiero %d", n, int(monto)-200_000)
+	}
+}

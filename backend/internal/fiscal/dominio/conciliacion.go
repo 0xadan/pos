@@ -142,6 +142,8 @@ type CobroConc struct {
 	ID, PagoID                  int64
 	CUIT, Cuenta, Estado, Fecha string
 	Monto                       dinero.Centavos
+	// Devuelto es lo que Mercado Pago informó devuelto del cobro.
+	Devuelto dinero.Centavos
 	// Medio en el que se cuenta un cobro sin venta: TRANSFERENCIA u OTRO.
 	Medio string
 	// NombrePagador es «Juan P.» (ADR 0100); "" si no se guardó.
@@ -311,7 +313,7 @@ type TotalesCuit struct {
 	CUIT string
 	// Facturas y NC con CAE del mes por fecha_cbte; Facturado = Facturas − NC. PorC: parte de Facturas por «C» (efectivo o fiado).
 	Facturas, NotasCredito, Facturado, FacturadoPorC dinero.Centavos
-	// CobradoDigital: pagos digitales − devoluciones digitales − cobros de cuenta anulados + cobros recibidos que no son «No es venta».
+	// CobradoDigital: pagos digitales − devoluciones digitales − cobros de cuenta anulados + cobros recibidos que no son «No es venta» (sin lo devuelto).
 	CobradoDigital       dinero.Centavos
 	CantFacturas, CantNC int
 }
@@ -582,8 +584,10 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		if c.PagoID != 0 || c.Estado == "NoEsVenta" {
 			continue
 		}
-		de(c.CUIT).CobradoDigital += c.Monto
-		r.Medios = append(r.Medios, TotalMedio{CUIT: c.CUIT, Medio: c.Medio, Cobros: 1, Cobrado: c.Monto})
+		// Lo devuelto no es plata cobrada ni para facturar (ADR 0114).
+		quedo := max(c.Monto-c.Devuelto, 0)
+		de(c.CUIT).CobradoDigital += quedo
+		r.Medios = append(r.Medios, TotalMedio{CUIT: c.CUIT, Medio: c.Medio, Cobros: 1, Cobrado: quedo})
 		cs := porCobro[c.ID]
 		// Una factura anulada con NC es una resolución del Dueño: no se vuelve a reclamar.
 		anulada := false
@@ -597,7 +601,16 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 		inc := Inconsistencia{CUIT: c.CUIT, Fecha: dia(c.Fecha), Ref: Referencia{CobroRecibidoID: c.ID},
 			FechaHora: c.Fecha, Cuenta: c.Cuenta, Medio: c.Medio, NombrePagador: c.NombrePagador}
-		malo, otro := juzgar(inc, c.Monto, cs, e.Mes, ahora, IncCobroSinFactura)
+		// Con todo devuelto y sin factura no hay nada que reclamar.
+		if quedo == 0 && !slices.ContainsFunc(cs, vigente) {
+			continue
+		}
+		// Se factura lo que quedó; la factura entera, de antes de la devolución, sigue bien.
+		esperado := quedo
+		if slices.ContainsFunc(cs, func(x ComprobanteConc) bool { return vigente(x) && x.Monto == c.Monto }) {
+			esperado = c.Monto
+		}
+		malo, otro := juzgar(inc, esperado, cs, e.Mes, ahora, IncCobroSinFactura)
 		if malo != nil {
 			r.Inconsistencias = append(r.Inconsistencias, *malo)
 		}

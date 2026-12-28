@@ -89,7 +89,7 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 
 	// Si ya hay una frase cargada (la de las copias de los Cierres Z), la tipeada tiene que ser esa: la copia previa se
 	// cifra con lo tipeado, y con una letra de más no se abriría después con la frase de verdad. Se comprueba acá,
-	// antes de parar la caja. Sin frase cargada, o si la guardada no se puede leer, sigue como siempre (ADR 0027).
+	// antes de parar la caja. Sin frase cargada, o si la guardada no se puede leer, se pide dos veces.
 	cargada, err := fraseCargada(ctx, ini)
 	switch {
 	case errors.Is(err, errSinFrase):
@@ -112,8 +112,21 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 			return backups.ErrFraseVacia
 		}
 		if cargada == nil {
-			fraseBytes = []byte(fraseSec)
-			break
+			// No hay contra qué comparar: se pide dos veces (ADR 0027, enmienda del 2026-12-27).
+			repetida, err := lector.LeerPIN(ctx, txtRepetirFraseCrear)
+			if err != nil {
+				return err
+			}
+			if repetida == fraseSec {
+				fraseBytes = []byte(fraseSec)
+				break
+			}
+			fmt.Fprintln(stderr, "Las dos frases no coinciden.")
+			if intento == intentosFrase {
+				fmt.Fprintln(stderr, "No se actualizó nada.")
+				return backupsdominio.ErrFrasesDistintas
+			}
+			continue
 		}
 		ok, errC := cargada.Coincide(fraseSec)
 		if errC != nil {

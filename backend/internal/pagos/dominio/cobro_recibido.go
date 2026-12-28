@@ -440,3 +440,6 @@ type PagoAnotado struct {
 	Cliente string
 	Monto   dinero.Centavos
 }
+
+// MontoAFacturar es por cuánto se factura el cobro: lo que entró menos lo que Mercado Pago devolvió (ADR 0114).
+func (c CobroRecibido) MontoAFacturar() dinero.Centavos { return max(c.Monto-c.MontoDevuelto, 0) }

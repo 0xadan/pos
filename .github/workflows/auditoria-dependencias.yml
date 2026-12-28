@@ -1,0 +1,52 @@
+# Fallas conocidas en las dependencias (auditoría 2026-12-26, B-041). Una vez por semana y a mano: no corre en cada
+# push, porque un aviso publicado hoy no tiene que frenar un cambio que no toca dependencias.
+name: Auditoría de dependencias
+
+on:
+  schedule:
+    - cron: "17 9 * * 1" # lunes 06:17 de Argentina
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: govulncheck (backend)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      # Con versión fija y sin sumarlo a go.mod.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+        working-directory: backend
+
+  pnpm:
+    name: pnpm audit (frontend)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+      # Solo lee el lockfile: no hace falta instalar nada.
+      - run: pnpm audit
+        working-directory: frontend
+
+  cargo:
+    name: cargo audit (Tauri)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      - run: cargo audit
+        working-directory: frontend/src-tauri

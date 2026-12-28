@@ -202,6 +202,105 @@ pos_verificar_tarball() {
 	done <<<"$listado_detallado"
 }
 
+# Clave pública con la que se comprueban los paquetes (ADR 0138). La pone instalar.sh y es de root: no va en la
+# carpeta de datos, que es del usuario del servicio.
+pos_clave_firma() {
+	printf '%s\n' "$POS_DIR_SISTEMA/pos/firma-actualizaciones.pub"
+}
+
+# Dice si un pos-server conoce verificar-paquete (uno de antes de la firma contesta con la ayuda general).
+pos_sabe_verificar() {
+	local salida
+	[[ -f "$1" && -x "$1" ]] || return 1
+	salida="$("$1" verificar-paquete 2>&1 || true)"
+	[[ "$salida" == *"Uso: pos-server verificar-paquete "* ]]
+}
+
+# Del usuario que instala (root en la PC del local), sin permiso de escritura para nadie más y sin ser un enlace.
+pos_solo_de_root() {
+	local ruta="$1" modo
+	[[ -e "$ruta" && ! -L "$ruta" ]] || return 1
+	[[ "$(stat -c '%u' "$ruta")" == "$EUID" ]] || return 1
+	modo="$(stat -c '%a' "$ruta")"
+	(((8#$modo & 8#022) == 0))
+}
+
+# El programa con el que se comprueban las firmas: el activo y, si es uno de antes de la firma (tras volver atrás), el de
+# otra versión guardada en una carpeta que solo root puede escribir.
+pos_programa_que_verifica() {
+	local dir
+	if pos_sabe_verificar "$POS_LINK_ACTUAL/pos-server"; then
+		printf '%s\n' "$POS_LINK_ACTUAL/pos-server"
+		return 0
+	fi
+	pos_solo_de_root "$POS_DIR_RELEASES" || return 1
+	for dir in "$POS_DIR_RELEASES"/*; do
+		if pos_solo_de_root "$dir" && pos_solo_de_root "$dir/pos-server" && pos_sabe_verificar "$dir/pos-server"; then
+			printf '%s\n' "$dir/pos-server"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Comprueba la firma de un paquete con la clave instalada, siempre con un programa que ya está en la PC.
+pos_verificar_firma() {
+	local paquete="$1" firma="$2" programa
+	programa="$(pos_programa_que_verifica)" || {
+		pos_error "Ninguna versión instalada en esta PC sabe comprobar firmas. No se instaló nada. No sigas a mano: llamá a quien mantiene el sistema (runbook «actualizaciones-firmadas»)."
+		return 1
+	}
+	"$programa" verificar-paquete --publica "$(pos_clave_firma)" "$paquete" "$firma" || {
+		pos_error "La firma del paquete no se pudo comprobar. No se instaló nada."
+		return 1
+	}
+}
+
+# Con la clave instalada no se vuelve a un paquete viejo, aunque esté bien firmado (ADR 0138). Se compara cuándo se armó
+# cada uno (archivo ARMADO): el nombre de la versión sale de git describe y no se puede ordenar.
+pos_comprobar_armado() {
+	local raiz_nueva="$1" release_hoy="$2" nuevo hoy
+	nuevo="$(tr -d '\r\n' <"$raiz_nueva/ARMADO" 2>/dev/null || true)"
+	hoy="$(tr -d '\r\n' <"$release_hoy/ARMADO" 2>/dev/null || true)"
+	if [[ ! "$nuevo" =~ ^[0-9]{14}$ ]]; then
+		pos_error "El paquete no dice cuándo se armó. Armalo de nuevo con empaquetar-release.sh. No se instaló nada."
+		return 1
+	fi
+	if [[ "$hoy" =~ ^[0-9]{14}$ ]] && ((10#$nuevo < 10#$hoy)); then
+		pos_error "El paquete (versión $(tr -d '\r\n' <"$raiz_nueva/VERSION" 2>/dev/null || true)) es más viejo que la versión de hoy ($(tr -d '\r\n' <"$release_hoy/VERSION" 2>/dev/null || true)). No se instaló nada. Para volver atrás está volver-atras.sh."
+		return 1
+	fi
+}
+
+# Un archivo de clave pública sirve si tiene al menos una línea «pos-ed25519 <32 bytes en base64>» y nada raro.
+pos_validar_publica() {
+	local linea hay=0
+	while IFS= read -r linea || [[ -n "$linea" ]]; do
+		linea="${linea%$'\r'}"
+		[[ "$linea" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+		[[ "$linea" =~ ^[[:space:]]*pos-ed25519[[:space:]]+[A-Za-z0-9+/]{43}=[[:space:]]*$ ]] || return 1
+		hay=1
+	done <"$1"
+	((hay == 1))
+}
+
+# Copia a un temporal y después mv: el destino puede ser el guion que está corriendo (M180).
+pos_copiar_reemplazando() {
+	local origen="$1" destino="$2" modo="$3" tmp
+	mkdir -p "$(dirname "$destino")" || return 1
+	tmp="$(mktemp "$(dirname "$destino")/.nuevo-XXXXXX")" || return 1
+	if ! { cp "$origen" "$tmp" && chmod "$modo" "$tmp" && mv -f "$tmp" "$destino"; }; then
+		rm -f "$tmp"
+		return 1
+	fi
+}
+
+# Un argumento listo para copiar y pegar en la terminal.
+pos_entre_comillas() {
+	local texto="$1" comilla="'\\''"
+	printf "'%s'" "${texto//\'/$comilla}"
+}
+
 # Verifica un archivo contra su archivo .sha256.
 pos_verificar_sha256() {
 	local archivo="$1"

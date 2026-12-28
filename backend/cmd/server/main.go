@@ -142,7 +142,7 @@ const (
 )
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [version | dueno-pin [restablecer] | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | revisar-modo-arca | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
+const txtUso = "Uso: pos-server [version | dueno-pin [restablecer] | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | revisar-modo-arca | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | firma-clave nueva | firmar-paquete <paquete> | verificar-paquete <paquete> <firma> | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
 
 // alCerrarBase es solo para las pruebas: se llama justo antes de cerrar la base.
 var alCerrarBase func()
@@ -167,6 +167,12 @@ func main() {
 		err = runRestaurarBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoActualizarGuardia:
 		err = runActualizarGuardia(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoFirmaClave:
+		err = runFirmaClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoFirmarPaquete:
+		err = runFirmarPaquete(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoVerificarPaquete:
+		err = runVerificarPaquete(os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoRevisarModoARCA:
 		err = runRevisarModoARCA(ctx, os.Getenv, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoLLMClave:

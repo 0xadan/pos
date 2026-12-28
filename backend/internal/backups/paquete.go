@@ -147,7 +147,11 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 	// copias viejas sin borrar (auditoría 2026-12-26, B-017).
 	var b bloques
 	defer b.borrar()
-	gz := gzip.NewWriter(&b)
+	// BestSpeed: la copia corre durante el Cierre Z en una PC lenta; ocupa algo más y tarda bastante menos (D13).
+	gz, err := gzip.NewWriterLevel(&b, gzip.BestSpeed)
+	if err != nil {
+		return "", err
+	}
 	tw := tar.NewWriter(gz)
 	if err := agregarArchivo(tw, tmpRuta+".snapshot", nombreBase); err != nil {
 		return "", err

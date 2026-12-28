@@ -29,7 +29,7 @@ func TestCobrosRecibidos_DatosParaLaPantalla(t *testing.T) {
 		t.Errorf("motivo = %q, venta %v; quiero monto_distinto_venta de la 1279", c.MotivoARevisar, c.VentaSugerida)
 	}
 
-	got, err := e.svc.MarcarNoEsVenta(e.ctx, c.ID)
+	got, err := e.svc.MarcarNoEsVenta(e.ctx, c.ID, "")
 	if err != nil || got.MarcadoPor == "" {
 		t.Errorf("marcado por = (%q, %v); quiero el nombre de quien lo marcó", got.MarcadoPor, err)
 	}

@@ -255,6 +255,9 @@ func (s *Servicio) RegistrarBackup(ctx context.Context, turnoID int64, ruta stri
 	if encolado {
 		s.Despertar()
 	}
+	if b.Estado == BackupCreado { // ya confirmada: una copia que no salió no hace lugar borrando las viejas
+		s.recortarCopias(ctx)
+	}
 	return nil
 }
 

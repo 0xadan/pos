@@ -171,7 +171,8 @@ func (s *Servicio) ConectarMP(ctx context.Context, id int64, token registro.Secr
 			return
 		}
 		if actual.MPUserID != nil && *actual.MPUserID != usuario.ID {
-			if err = s.sinCobroAbierto(ctx, q, id); err != nil {
+			// Con otro usuario tampoco se podría consultar un pago tardío sin anotar (T10-10, como quitar y la baja).
+			if err = s.sinPlataPendiente(ctx, q, id); err != nil {
 				return
 			}
 		}

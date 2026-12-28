@@ -126,18 +126,13 @@ PY
 instalar_scripts_nuevos() {
 	local origen="$RELEASE_NUEVA/scripts"
 	local destino="$POS_DIR_OPT/scripts"
-	local lista rel tmp modo
+	local lista rel modo
 	lista="$(cd "$origen" && find . -type f ! -path ./mint/pos.service)" || return 1
 	while IFS= read -r rel; do
 		rel="${rel#./}"
 		modo=0644
 		[[ "$rel" != *.sh ]] || modo=0755
-		mkdir -p "$(dirname "$destino/$rel")" || return 1
-		tmp="$(mktemp "$(dirname "$destino/$rel")/.nuevo-XXXXXX")" || return 1
-		if ! { cp "$origen/$rel" "$tmp" && chmod "$modo" "$tmp" && mv -f "$tmp" "$destino/$rel"; }; then
-			rm -f "$tmp"
-			return 1
-		fi
+		pos_copiar_reemplazando "$origen/$rel" "$destino/$rel" "$modo" || return 1
 	done <<<"$lista"
 }
 
@@ -184,6 +179,27 @@ fi
 pos_verificar_sha256 "$PAQUETE" "$ARCHIVO_SHA"
 SUMA_PAQUETE="$(sha256sum "$PAQUETE" | awk '{print tolower($1)}')"
 
+# La firma (ADR 0138) se comprueba antes de abrir el paquete y con el programa ya instalado, nunca con el del paquete.
+# No es un secreto: puede venir del mismo lugar que el paquete.
+FIRMA="$DIR_TRABAJO/paquete.firma"
+if [[ "$ORIGEN" =~ ^https:// ]]; then
+	descargar_url "$ORIGEN.firma" "$FIRMA" 2>/dev/null || rm -f "$FIRMA"
+elif [[ -f "$ORIGEN.firma" ]]; then
+	cp -- "$ORIGEN.firma" "$FIRMA"
+fi
+CLAVE_FIRMA="$(pos_clave_firma)"
+if [[ -e "$CLAVE_FIRMA" ]]; then
+	if [[ ! -f "$FIRMA" ]]; then
+		pos_error "Este paquete no está firmado (falta el archivo .firma) y esta PC solo instala paquetes firmados. No se instaló nada."
+		exit 1
+	fi
+	pos_verificar_firma "$PAQUETE" "$FIRMA" || exit 1
+elif [[ ! -f "$FIRMA" ]]; then
+	pos_aviso "Este paquete no está firmado."
+else
+	pos_aviso "Este paquete trae firma, pero en esta PC no hay ninguna clave instalada: no se puede comprobar."
+fi
+
 pos_verificar_tarball "$PAQUETE"
 
 UNPACK="$DIR_TRABAJO/unpack"
@@ -216,6 +232,11 @@ fi
 	exit 1
 }
 pos_validar_version "$NUEVA_VERSION"
+
+# Ni siquiera bien firmado entra un paquete armado antes que la versión de hoy. Para volver atrás, volver-atras.sh.
+if [[ -e "$CLAVE_FIRMA" ]]; then
+	pos_comprobar_armado "$RAIZ_PAQUETE" "$RELEASE_ANTERIOR" || exit 1
+fi
 
 RELEASE_NUEVA="$POS_DIR_RELEASES/$NUEVA_VERSION"
 if [[ "$(readlink -f "$RELEASE_NUEVA" 2>/dev/null || echo "$RELEASE_NUEVA")" == "$RELEASE_ANTERIOR" ]]; then
@@ -350,11 +371,22 @@ resultado="$(cat "$RESULTADO_CTRL" 2>/dev/null || echo "ERROR")"
 case "$resultado" in
 	OK)
 		pos_info "Actualización completada a la versión $NUEVA_VERSION."
-		reinstalar="Descomprimí el paquete y, con la caja cerrada: sudo systemctl stop $POS_SERVICIO, después sudo scripts/instalar.sh y al final sudo systemctl start $POS_SERVICIO."
+		# Siempre con el instalar.sh ya instalado: comprueba la firma antes de correr nada del paquete (ADR 0138).
+		if [[ "$ORIGEN" =~ ^https:// ]]; then
+			paquete_local="<ruta del paquete>"
+			bajar="Bajá a esta PC el paquete y su .firma. "
+		else
+			paquete_local="$(pos_entre_comillas "$(realpath -- "$ORIGEN")")"
+			bajar=""
+		fi
+		reinstalar="${bajar}Con la caja cerrada: sudo systemctl stop $POS_SERVICIO, después sudo $POS_DIR_OPT/scripts/instalar.sh --paquete $paquete_local y al final sudo systemctl start $POS_SERVICIO."
 		if ! instalar_scripts_nuevos; then
 			pos_aviso "La caja quedó actualizada, pero no se pudieron copiar los comandos nuevos a $POS_DIR_OPT/scripts. $reinstalar"
 		elif ! cmp -s "$RELEASE_NUEVA/scripts/mint/pos.service" "$POS_DIR_OPT/scripts/mint/pos.service"; then
 			pos_aviso "En esta versión pos.service cambió y actualizar no lo toca. $reinstalar"
+		fi
+		if [[ ! -e "$CLAVE_FIRMA" && -f "$RELEASE_NUEVA/firma-actualizaciones.pub" ]]; then
+			pos_aviso "El paquete trae la clave de firma y en esta PC todavía no está instalada. Para exigir paquetes firmados: $reinstalar"
 		fi
 		exit 0
 		;;

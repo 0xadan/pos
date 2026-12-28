@@ -210,15 +210,6 @@ func (s *Servicio) contextoAuditoria(ctx context.Context) (sesion.Dispositivo, i
 	return disp, operador.ID(ctx, operadorID), err
 }
 
-func (s *Servicio) auditarCobro(ctx context.Context, tx db.Ejecutor, disp sesion.Dispositivo, operadorID int64, accion string, cobroID int64, detalle map[string]any) error {
-	id := cobroID
-	detalle["cobro_recibido_id"] = cobroID
-	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-		UsuarioID: operadorID, DispositivoID: disp.ID, Accion: accion, Entidad: entidadCobroRecibido, EntidadID: &id, Detalle: detalle,
-	})
-	return err
-}
-
 var errCobroNoExiste = dominio.NoExiste("Ese cobro no existe.")
 
 // FacturarCobroAMano pide la Factura C de un cobro recibido (RF-81): pide PIN del Dueño (RN-21) y audita; ignora pausa y
@@ -289,7 +280,7 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 			return err
 		}
 		// ADR 0041: desde el tope de RN-09 (>=) hace falta receptor identificado; con el tope ilegible se falla cerrado.
-		if tope := s.topeCongelado(ctx, tx); tope == nil || dominio.SuperaTope(s.exigeTope, c.Monto, dinero.Centavos(*tope)) {
+		if tope := s.topeCongelado(ctx, tx); tope == nil || dominio.SuperaTope(s.exigeTope, c.MontoAFacturar(), dinero.Centavos(*tope)) {
 			return dominio.ErrCobroSobreTope
 		}
 		if err := s.publicarFacturacionCobro(ctx, tx, cobroID, true); err != nil {
@@ -305,6 +296,7 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confir
 			Accion: AccionCobroFacturadoManual, Entidad: entidadCobroRecibido, EntidadID: &entID,
 			Detalle: map[string]any{
 				"cobro_recibido_id": cobroID, "cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
+				"facturado_centavos": int64(c.MontoAFacturar()),
 				// se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
 				"pago_anotado": len(aviso.Candidatos) > 0, "pagos_posibles": pagos, "motivos": motivosDe(aviso.Dudas), "pedido": true,
 			},
@@ -335,17 +327,53 @@ func (s *Servicio) comprobarAntesDeFacturarAMano(ctx context.Context, cobroID in
 	return espera > 0, noFigura, err
 }
 
-// MarcarNoEsVenta saca el cobro de la facturación (7.4). Sin PIN, audita.
-func (s *Servicio) MarcarNoEsVenta(ctx context.Context, cobroID int64) (dominio.CobroRecibido, error) {
-	return s.cambiarEstadoCobro(ctx, cobroID, dominio.EvCobroNoEsVenta, "no_es_venta")
+// MarcarNoEsVenta saca el cobro de la facturación (7.4) y audita. Sin PIN, salvo que el cobro sea candidato de un pago
+// que espera elección: ahí decide si ese pago se factura y es solo del Dueño, como elegir (RN-21; ADR 0084, enmienda).
+func (s *Servicio) MarcarNoEsVenta(ctx context.Context, cobroID int64, pin registro.Secreto) (dominio.CobroRecibido, error) {
+	const pedirPIN = "Ingresá el PIN del Dueño para marcar que no es venta."
+	var candidato bool
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		candidato, err = s.haceEsperar(ctx, q, cobroID)
+		return err
+	}); err != nil {
+		return dominio.CobroRecibido{}, err
+	}
+	var duenoID *int64
+	if candidato {
+		_, _, id, err := s.verificarPINPara(ctx, AccionCobroNoEsVenta, pin, pedirPIN)
+		if err != nil {
+			return dominio.CobroRecibido{}, err
+		}
+		duenoID = &id
+	}
+	return s.cambiarEstadoCobro(ctx, cobroID, dominio.EvCobroNoEsVenta, "no_es_venta", duenoID, func(tx db.Ejecutor) error {
+		// Se vuelve a mirar al escribir: el pago puede haberse anotado mientras tanto.
+		if duenoID != nil {
+			return nil
+		}
+		hay, err := s.haceEsperar(ctx, tx, cobroID)
+		if err == nil && hay {
+			err = dominio.PINRequerido(pedirPIN)
+		}
+		return err
+	})
+}
+
+// haceEsperar dice si el cobro es candidato de un pago cuya factura espera que se elija.
+func (s *Servicio) haceEsperar(ctx context.Context, q db.Ejecutor, cobroID int64) (bool, error) {
+	abiertas, err := s.repo.TransferenciasAElegir(ctx, q, s.ventanaVinculo)
+	return slices.ContainsFunc(abiertas, func(t dominio.TransferenciaAElegir) bool {
+		return slices.ContainsFunc(t.Candidatos, func(c dominio.CobroRecibido) bool { return c.ID == cobroID })
+	}), err
 }
 
 // VolverARevisarCobro devuelve a ARevisar un cobro marcado «No es venta» (7.4). Sin PIN, audita.
 func (s *Servicio) VolverARevisarCobro(ctx context.Context, cobroID int64) (dominio.CobroRecibido, error) {
-	return s.cambiarEstadoCobro(ctx, cobroID, dominio.EvCobroVolverARevisar, "volver_a_revisar")
+	return s.cambiarEstadoCobro(ctx, cobroID, dominio.EvCobroVolverARevisar, "volver_a_revisar", nil, nil)
 }
 
-func (s *Servicio) cambiarEstadoCobro(ctx context.Context, cobroID int64, ev dominio.EventoCobroRecibido, accion string) (dominio.CobroRecibido, error) {
+func (s *Servicio) cambiarEstadoCobro(ctx context.Context, cobroID int64, ev dominio.EventoCobroRecibido, accion string,
+	duenoID *int64, controlar func(tx db.Ejecutor) error) (dominio.CobroRecibido, error) {
 	disp, operadorID, err := s.contextoAuditoria(ctx)
 	if err != nil {
 		return dominio.CobroRecibido{}, err
@@ -363,13 +391,20 @@ func (s *Servicio) cambiarEstadoCobro(ctx context.Context, cobroID int64, ev dom
 		if err != nil {
 			return err
 		}
+		if controlar != nil {
+			if err := controlar(tx); err != nil {
+				return err
+			}
+		}
 		if cambio, err := s.repo.CambiarEstadoCobro(ctx, tx, cobroID, c.Estado, hacia); err != nil {
 			return err
 		} else if !cambio {
 			return dominio.ErrTransicionCobroRecibido
 		}
-		if err := s.auditarCobro(ctx, tx, disp, operadorID, AccionCobroNoEsVenta, cobroID, map[string]any{
-			"accion": accion, "desde": string(c.Estado), "hacia": string(hacia),
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: operadorID, AutorizadoPor: duenoID, DispositivoID: disp.ID,
+			Accion: AccionCobroNoEsVenta, Entidad: entidadCobroRecibido, EntidadID: &cobroID,
+			Detalle: map[string]any{"cobro_recibido_id": cobroID, "accion": accion, "desde": string(c.Estado), "hacia": string(hacia)},
 		}); err != nil {
 			return err
 		}
@@ -386,7 +421,7 @@ func avisoDe(c dominio.CobroRecibido, dudas []duda) *dominio.PagoAnotadoError {
 	for _, d := range dudas {
 		x := dominio.DudaCobro{Motivo: d.motivo, VentaSugerida: d.venta, Tickets: d.tickets, Fiados: d.fiados}
 		if d.motivo == dominio.MotivoDevuelto {
-			x.MontoDevuelto = c.MontoDevuelto
+			x.MontoDevuelto, x.MontoAFacturar = c.MontoDevuelto, c.MontoAFacturar()
 		}
 		e.Dudas = append(e.Dudas, x)
 		e.Candidatos = append(e.Candidatos, d.anotados...)

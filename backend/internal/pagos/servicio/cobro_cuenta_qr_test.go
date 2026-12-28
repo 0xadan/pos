@@ -18,6 +18,7 @@ import (
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -355,5 +356,24 @@ func TestCobroDeCuentaConQR_TardioPendienteFrenaQuitarMPYBaja(t *testing.T) {
 	e.sql(`UPDATE intento_cobro_cc SET tardio = 'DEVUELTO' WHERE tardio = 'PENDIENTE'`)
 	if _, err := e.svc.QuitarMP(e.ctx, e.cuentaMP, pin); err != nil {
 		t.Errorf("resuelto, quitar = %v", err)
+	}
+}
+
+// RF-07 (auditoría, T10-10; decisión del Dueño, 2026-12-27): con un pago tardío sin anotar la cuenta no se reconecta con
+// otro usuario de Mercado Pago, que no podría consultarlo. Con el mismo usuario (token nuevo) sí.
+func TestCobroDeCuentaConQR_TardioPendienteFrenaOtroUsuarioMP_T1010(t *testing.T) {
+	e := nuevoEntornoCierre(t)
+	e.conCobroQR()
+	e.tardio("mp:101")
+	mismo := registro.Secreto("TEST-renovado")
+	if _, err := e.svc.ConectarMP(e.ctx, e.cuentaMP, "TEST-usuario-999", pin); !errors.Is(err, dominio.ErrCuentaConPagoSinAnotar) {
+		t.Errorf("otro usuario = %v; quiero ErrCuentaConPagoSinAnotar", err)
+	}
+	if _, err := e.svc.ConectarMP(e.ctx, e.cuentaMP, mismo, pin); err != nil {
+		t.Errorf("mismo usuario = %v; quiero que se pueda", err)
+	}
+	e.sql(`UPDATE intento_cobro_cc SET tardio = 'DEVUELTO' WHERE tardio = 'PENDIENTE'`)
+	if _, err := e.svc.ConectarMP(e.ctx, e.cuentaMP, "TEST-usuario-999", pin); err != nil {
+		t.Errorf("resuelto, otro usuario = %v", err)
 	}
 }

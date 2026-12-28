@@ -69,7 +69,7 @@ func (*Repositorio) SinFacturaCobro(ctx context.Context, q db.Ejecutor, cobroID 
 	var d servicio.DatosSinFactura
 	var cuenta string
 	err := q.QueryRowContext(ctx, `SELECT CASE WHEN r.tipo = 'TRANSFERENCIA_CVU' THEN 'Transferencia' ELSE 'Mercado Pago' END,
-			cc.nombre, r.monto_centavos
+			cc.nombre, MAX(r.monto_centavos - r.monto_devuelto_centavos, 0)
 		FROM cobro_recibido r JOIN cuenta_cobro cc ON cc.id = r.cuenta_cobro_id WHERE r.id = ?`, cobroID).
 		Scan(&d.Medio, &cuenta, &d.MontoCentavos)
 	if errors.Is(err, sql.ErrNoRows) {

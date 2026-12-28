@@ -9,7 +9,7 @@
 //	const EventoCobroRecibidoFacturacionPedida = "CobroRecibidoFacturacionPedida"   // payload {cobro_recibido_id, manual, tope_centavos}
 //	(*Servicio).ConfigurarFacturacionCobros(ctx, cuentaID int64, activo bool, rubroID int64, pin registro.Secreto) (dominio.CuentaCobro, bool, error)
 //	(*Servicio).FacturarCobroAMano(ctx, cobroID int64) error   // sin PIN; audita; publica manual=true
-//	(*Servicio).MarcarNoEsVenta(ctx, cobroID int64) (dominio.CobroRecibido, error)   // sin PIN; audita
+//	(*Servicio).MarcarNoEsVenta(ctx, cobroID int64, pin) (dominio.CobroRecibido, error) // PIN solo si hace esperar a un pago
 //	(*Servicio).VolverARevisarCobro(ctx, cobroID int64) (dominio.CobroRecibido, error) // sin PIN; audita
 //	const AccionFacturacionCobrosCambiada = "FACTURACION_COBROS_CAMBIADA", AccionCobroFacturadoManual = "COBRO_FACTURADO_MANUAL",
 //	      AccionCobroNoEsVenta = "COBRO_NO_ES_VENTA"   // todas en servicio.Acciones()
@@ -271,7 +271,7 @@ func TestFacturarAManoVinculadoRechazado(t *testing.T) {
 	if n := len(pub.lista()); n != 0 || e.auditorias(servicio.AccionCobroFacturadoManual) != 0 {
 		t.Errorf("eventos %d, auditorías %d; quiero 0 y 0", n, e.auditorias(servicio.AccionCobroFacturadoManual))
 	}
-	if got, err := e.svc.MarcarNoEsVenta(e.ctx, c); err != nil || got.Estado != dominio.CobroRecibidoNoEsVenta {
+	if got, err := e.svc.MarcarNoEsVenta(e.ctx, c, ""); err != nil || got.Estado != dominio.CobroRecibidoNoEsVenta {
 		t.Errorf("MarcarNoEsVenta sobre un vinculado = (%+v, %v); quiero NoEsVenta (ADR 0035)", got, err)
 	}
 }
@@ -317,14 +317,14 @@ func TestNoEsVentaSinPINAudita(t *testing.T) {
 	e := nuevoEntornoCobros(t)
 	e.conFacturacion()
 	c := e.cobroEn(dominio.CobroRecibidoRecibido, dominio.TipoCobroEnvioMP, "4201", 60_000, e.reloj.Ahora())
-	got, err := e.svc.MarcarNoEsVenta(e.ctx, c)
+	got, err := e.svc.MarcarNoEsVenta(e.ctx, c, "")
 	if err != nil || got.Estado != dominio.CobroRecibidoNoEsVenta || e.estadoCobro(c) != "NoEsVenta" {
 		t.Fatalf("MarcarNoEsVenta = (%+v, %v)", got, err)
 	}
 	if n := e.auditorias(servicio.AccionCobroNoEsVenta); n != 1 {
 		t.Errorf("auditorías COBRO_NO_ES_VENTA = %d; quiero 1", n)
 	}
-	if _, err := e.svc.MarcarNoEsVenta(e.ctx, c); !errors.Is(err, dominio.ErrTransicionCobroRecibido) {
+	if _, err := e.svc.MarcarNoEsVenta(e.ctx, c, ""); !errors.Is(err, dominio.ErrTransicionCobroRecibido) {
 		t.Errorf("No es venta dos veces = %v; quiero ErrTransicionCobroRecibido", err)
 	}
 	got, err = e.svc.VolverARevisarCobro(e.ctx, c)
@@ -335,10 +335,10 @@ func TestNoEsVentaSinPINAudita(t *testing.T) {
 		t.Errorf("auditorías tras volver a revisar = %d; quiero 2", n)
 	}
 	af := e.cobroEn(dominio.CobroRecibidoAFacturar, dominio.TipoCobroTransferenciaCVU, "4202", 60_000, e.reloj.Ahora())
-	if _, err := e.svc.MarcarNoEsVenta(e.ctx, af); !errors.Is(err, dominio.ErrTransicionCobroRecibido) {
+	if _, err := e.svc.MarcarNoEsVenta(e.ctx, af, ""); !errors.Is(err, dominio.ErrTransicionCobroRecibido) {
 		t.Errorf("No es venta sobre AFacturar = %v; quiero ErrTransicionCobroRecibido (sin salida)", err)
 	}
-	if _, err := e.svc.MarcarNoEsVenta(e.ctx, 9999); err == nil {
+	if _, err := e.svc.MarcarNoEsVenta(e.ctx, 9999, ""); err == nil {
 		t.Error("un cobro inexistente debería fallar")
 	}
 }
