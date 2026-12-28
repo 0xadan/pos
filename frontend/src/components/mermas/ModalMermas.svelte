@@ -19,7 +19,7 @@
 
   interface Props {
     pestanas?: Snippet
-    /** El formulario «Anotar una merma», a la derecha. */
+    /** El formulario «Dar de baja mercadería», a la derecha. */
     panel?: Snippet
     /** Id de la baja recién registrada: recarga, destaca su fila y muestra «✓ Baja registrada». */
     destacadoId?: number | null

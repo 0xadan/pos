@@ -206,7 +206,7 @@ export function cantidadMilesimas(texto: string, pesable: boolean): number | nul
   return mil === null || mil > TOPE_MILESIMAS_PESABLE ? null : mil
 }
 
-export const TEXTO_BOTON_BAJA = 'Anotar la merma'
+export const TEXTO_BOTON_BAJA = 'Dar de baja'
 
 /**
  * El botón se enciende con producto, cantidad válida y un motivo elegido. «Otro» sin texto cuenta como elegido: al

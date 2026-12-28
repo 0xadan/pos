@@ -106,7 +106,7 @@ test('CP-15 RF-51: dar de baja 3 unidades con clics suma el costo del momento al
   await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(prod.nombre)
   await b.getByTestId('baja-cantidad').fill('3')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Vencido' }).click()
-  await expect(b.getByTestId('baja-confirmar')).toHaveText('Anotar la merma')
+  await expect(b.getByTestId('baja-confirmar')).toHaveText('Dar de baja') // RF-51, FIX-20261228 R-1
   await b.getByTestId('baja-confirmar').click()
 
   // El panel queda limpio y la fila nueva arriba y destacada, totales al día, marca de éxito.
@@ -132,7 +132,7 @@ test('CP-15 RF-51: dar de baja 3 unidades con clics suma el costo del momento al
   await expect(m).toBeHidden()
 })
 
-test('RN-15: el lector elige el producto en «Anotar una merma»', async ({ page }) => {
+test('RN-15: el lector elige el producto en «Dar de baja mercadería»', async ({ page }) => {
   await preparar(page)
   const a = await crearProducto(page, `Galletitas mermas ${unico()}`, 90_000, 40_000)
   const b2 = await crearProducto(page, `Alfajor mermas ${unico()}`, 70_000, 30_000)

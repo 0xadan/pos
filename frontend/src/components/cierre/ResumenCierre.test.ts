@@ -20,6 +20,12 @@ describe('ventas por medio y por cuenta', () => {
     expect(fila).not.toContain('truncate')
   })
 
+  // RF-20, FIX-20261228 R-3: «1 venta · lote 10» no se parte.
+  it('la cantidad va en un solo renglón', () => {
+    const clases = /<span class="([^"]*)">(?:<!--[^>]*-->)*11 ventas · lote 042/.exec(fila)?.[1] ?? ''
+    expect(clases).toMatch(/\b(whitespace-nowrap|text-nowrap)\b/)
+  })
+
   it('la columna de la cantidad es angosta', () => {
     expect(fila).not.toContain('w-37.5')
   })

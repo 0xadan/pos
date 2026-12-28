@@ -314,6 +314,27 @@ test('productos-foto: el Cajero sube la foto y no ve «Quitar fondo»', async ({
   await cap(page, 'ProductoFotoSinPermiso')
 })
 
+// RF-56, RF-12, FIX-20261228 R-4: en la ficha, los tres botones de la foto van en un renglón.
+test('productos-foto: a 1920×1080 «Subir», «Cámara» y «Buscar en internet» quedan en el mismo renglón', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await abrirEmparejada(page)
+  // La prueba anterior deja operando al Cajero: vuelve el Dueño (solo él ve «Buscar en internet»).
+  const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
+  const dueno = lista.usuarios.find((u) => u.rol === 'DUENO')!.id
+  expect((await page.request.post('/api/operador', con({ usuario_id: dueno, pin: PIN_E2E }))).status()).toBe(200)
+  // Sin foto (si no tenía, el borrado no hace nada).
+  await page.request.delete(`/api/productos/${productoId}/foto`, { headers: { Origin: ORIGEN } })
+  await page.goto(`/#/productos/${productoId}`)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: NOMBRE })).toBeVisible()
+  const botones = ['foto-subir', 'foto-webcam', 'foto-pedir-sugerida'].map((t) => page.getByTestId('foto-producto').getByTestId(t))
+  for (const b of botones) await expect(b).toBeVisible()
+  await page.evaluate(async () => document.fonts.ready)
+  const cajas = await Promise.all(botones.map(async (b) => (await b.boundingBox())!))
+  expect(cajas.map((c) => Math.round(c.y)), 'mismo renglón').toEqual(Array(3).fill(Math.round(cajas[0].y)))
+  await page.request.post('/api/operador/salir', con({}))
+})
+
 // Limpieza: la foto, la clave de IA, el cajero y el producto de la spec (corre aunque falle una prueba).
 test.afterAll(async ({ browser }: { browser: Browser }) => {
   const ctx = await browser.newContext({ baseURL: ORIGEN })

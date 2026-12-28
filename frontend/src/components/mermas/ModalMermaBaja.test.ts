@@ -18,8 +18,9 @@ function limpio(x: string): string {
 describe('Dar de baja: formulario sin producto (RF-51, CP-15)', () => {
   it('título, buscador «Nombre o código» y sin producto elegido ni aviso', () => {
     expect(h).toContain('data-testid="baja-modal"')
-    expect(limpio(h)).toContain('Anotar una merma')
-    expect(h).not.toContain('Dar de baja mercadería')
+    // FIX-20261228 R-1: se deshace el punto 3 de la propuesta 0159 (lámina I-Mermas).
+    expect(limpio(h)).toContain('Dar de baja mercadería')
+    expect(h).not.toContain('Anotar una merma')
     expect(h).toMatch(/data-testid="baja-buscar"/)
     expect(h).toContain('placeholder="Nombre o código"')
     expect(h).not.toContain('data-testid="baja-elegido"')
@@ -50,9 +51,11 @@ describe('Dar de baja: formulario sin producto (RF-51, CP-15)', () => {
     expect(h).not.toContain('data-testid="baja-motivo-error"')
   })
 
-  it('el botón dice «Anotar la merma» y está apagado sin producto', () => {
+  // RF-51, FIX-20261228 R-1
+  it('el botón dice «Dar de baja» y está apagado sin producto', () => {
     expect(h).toMatch(/<button[^>]*data-testid="baja-confirmar"[^>]*\sdisabled=""|<button[^>]*\sdisabled=""[^>]*data-testid="baja-confirmar"/)
-    expect(limpio(h.slice(h.indexOf('data-testid="baja-confirmar"')))).toContain('Anotar la merma')
+    const boton = /<button[^>]*data-testid="baja-confirmar"[\s\S]*?<\/button>/.exec(h)?.[0] ?? ''
+    expect(limpio(boton)).toBe('Dar de baja')
   })
 
   it('campos sin error: sin aria-invalid ni mensajes', () => {

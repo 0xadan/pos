@@ -1,7 +1,7 @@
 # Propuesta 0159 — Cambios de uso que tocan láminas aprobadas (tanda A)
 
 - Estado: **decidida el 2026-12-27 por el Dueño delegado** (el Dueño pidió «Decidí vos todas las propuestas»). Programada el 2026-12-27 (Tanda 8.6 de la auditoría).
-- Decisión: **Sí** a los puntos 1, 2, 5 y 6. Punto 3: opción **A** («Anotar una merma»). El 6 cambia el renglón de CP-13.
+- Decisión: **Sí** a los puntos 1, 2, 5 y 6. Punto 3: opción **A** («Anotar una merma»), **deshecha por el Dueño el 2026-12-28**: Mermas vuelve a «Dar de baja mercadería» y su botón a «Dar de baja» (ver sección 3). El 6 cambia el renglón de CP-13.
 - Detectada en: auditoría de uso del 2026-12-26, Tanda 8.1 (U-001, U-037, U-039, U-073, U-094; el punto de U-080 se retiró)
 - Sección del documento maestro: solo el punto 6 toca un caso de prueba (CP-13); el resto son textos y lugares de pantalla
 - Láminas del lienzo «POS desde cero» que cambian: C-Venta (avisos y chip de facturas), P-Productos y I-Mermas, P-Producto-nuevo, C-Producto-nuevo (alta rápida del Dueño)
@@ -35,6 +35,8 @@ Son cinco cambios chicos que el informe de uso recomienda, pero cada uno cambia 
 **Ya hecho sin tocar el título de la lámina:** en Facturas, debajo de «Ventas sin factura», una línea dice cuáles son: «Solo las que tenían que llevar factura y no la tienen. El efectivo y el fiado no la llevan si no la pedís.» Es un agregado que la lámina no dibuja: va en la lista para mostrarte.
 
 ## 3. Productos y Mermas: «Dar de baja» quiere decir dos cosas (U-039)
+
+> **Deshecho el 2026-12-28 por el Dueño.** Ni la opción A ni la B se aplicaron en Mermas: el panel vuelve a «Dar de baja mercadería» y el botón a «Dar de baja», como en la lámina I-Mermas. Lo de abajo es la propuesta original, sin cambios.
 
 **Antes.** En la ficha del producto, el botón rojo dice «Dar de baja el producto» (dejar de venderlo). En Informes › Mermas, el panel se llama «Dar de baja mercadería» (tirar mercadería vencida o rota).
 

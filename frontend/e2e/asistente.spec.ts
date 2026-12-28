@@ -14,8 +14,11 @@ import {
   ORIGEN,
   PIN_E2E,
   TITULO_COBRO,
+  LABEL_PIN,
   abrirEmparejada,
   asegurarCocaCola,
+  duenoSinVerificar,
+  ventanaPin,
   asegurarTurnoAbierto,
   contarTonosError,
   elegirMedio,
@@ -279,4 +282,24 @@ test('RN-21 RF-82: el Cajero no ve «Asistente» en «Caja y cierres»', async (
     await page.request.post('/api/operador/salir', con({}))
     await page.request.post(`/api/usuarios/${cajero}/baja`, con({ pin: PIN_E2E }))
   }
+})
+
+// Al final del archivo (va en serie): así su falla no saltea a las demás.
+test('RF-82 RN-21 ADR 0133: con el Dueño sin verificar, «Poner el PIN» lo pide ahí y deja usar el asistente', async ({ page }) => {
+  await abrirEmparejada(page)
+  await duenoSinVerificar(page)
+  const m = await abrirAsistente(page)
+  await page.reload()
+  const panel = m.getByTestId('asistente-nodisponible')
+  await expect(panel).toHaveAttribute('data-motivo', 'sin_verificar')
+  await expect(panel).toContainText('Falta tu PIN')
+  await expect(panel).toContainText('Poné tu PIN de Dueño para usar el asistente.')
+  await expect(panel.getByRole('button', { name: 'Cambiar de usuario' })).toHaveCount(0)
+  await panel.getByTestId('asistente-poner-pin').click()
+  await expect(ventanaPin(page)).toBeVisible()
+  await ventanaPin(page).getByLabel(LABEL_PIN).fill(PIN_E2E)
+  await page.keyboard.press('Enter')
+  await expect(ventanaPin(page)).toHaveCount(0)
+  await expect(panel).toHaveCount(0)
+  await expect(m.getByTestId('asistente-campo')).toBeEnabled()
 })

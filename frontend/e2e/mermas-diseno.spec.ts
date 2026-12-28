@@ -134,7 +134,7 @@ test('estados: MermaBajaBuscar y MermaBaja', async ({ page }) => {
   await b.getByTestId('baja-resultado').first().click()
   await b.getByTestId('baja-cantidad').fill('3')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Vencido' }).click()
-  await expect(b.getByTestId('baja-confirmar')).toHaveText('Anotar la merma')
+  await expect(b.getByTestId('baja-confirmar')).toHaveText('Dar de baja') // RF-51, FIX-20261228 R-1
 })
 
 test('estados: MermaBajaPesable', async ({ page }) => {

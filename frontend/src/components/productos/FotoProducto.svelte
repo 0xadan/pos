@@ -297,15 +297,16 @@
     <Aviso tipo="info" titulo="Quitando el fondo…" texto="Puede tardar 45 segundos." testid="foto-esperando" />
   {/if}
 
-  <div class="flex flex-wrap gap-2">
+  <!-- Aire justo: a 1920 los tres de «sin foto» entran en un renglón de la columna. -->
+  <div class="flex flex-wrap gap-1.5">
     {#if ofrecerSugerida}
       <Boton data-testid="foto-usar-sugerida" onclick={() => alUsarSugerida?.()}>Usar esta foto</Boton>
     {/if}
     {#if fotoUrl === null}
-      <Boton data-testid="foto-subir" disabled={est.subir.deshabilitado} onclick={elegirArchivo}>Subir</Boton>
-      <Boton data-testid="foto-webcam" disabled={est.webcam.deshabilitado} onclick={() => (webcamAbierta = true)}>Cámara</Boton>
+      <Boton class="px-2!" data-testid="foto-subir" disabled={est.subir.deshabilitado} onclick={elegirArchivo}>Subir</Boton>
+      <Boton class="px-2!" data-testid="foto-webcam" disabled={est.webcam.deshabilitado} onclick={() => (webcamAbierta = true)}>Cámara</Boton>
       {#if buscarSugerida !== null}
-        <Boton data-testid="foto-pedir-sugerida" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = true; cambiando = true }}>Buscar en internet</Boton>
+        <Boton class="px-2!" data-testid="foto-pedir-sugerida" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = true; cambiando = true }}>Buscar en internet</Boton>
       {/if}
     {:else}
       <Boton data-testid="foto-cambiar" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = false; cambiando = true }}>Cambiar</Boton>

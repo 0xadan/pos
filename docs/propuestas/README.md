@@ -167,7 +167,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0156 | Cobro: pedir la factura de un fiado desde el cobro, sin salir (N-05) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría 2026-12-26, N-05 |
 | 0157 | Cobro: corregir el documento del cliente mientras no se cobró nada (N-30) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría 2026-12-26, N-30 |
 | 0158 | RN-21: elegir a qué cobro corresponde un pago es solo del Dueño (B-024, F-018) | decidida por el Dueño delegado (2026-12-27); aplicada al maestro (v3.40) | auditoría 2026-12-26, B-024 y F-018 |
-| 0159 | Cambios de uso que tocan láminas aprobadas (tanda A) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tanda 8.1 |
+| 0159 | Cambios de uso que tocan láminas aprobadas (tanda A) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6); **punto 3 deshecho por el Dueño (2026-12-28)**: Mermas vuelve a «Dar de baja» | auditoría de uso 2026-12-26, Tanda 8.1 |
 | 0160 | Cambios de uso que tocan láminas aprobadas (tandas B y C) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tandas 8.2 y 8.3 |
 | 0161 | Cambios de uso que tocan láminas aprobadas (tandas D y E) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tandas 8.4 y 8.5 |
 | 0162 | RN-10: la cola de ARCA es por CUIT, punto de venta y tipo de comprobante (texto, sin cambio de código) | aprobada y aplicada (2026-12-27, v3.41; auditoría B-067) | T-NUE-153 |

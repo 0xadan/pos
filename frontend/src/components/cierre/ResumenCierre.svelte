@@ -39,13 +39,14 @@
       if (detalle.length === 0) {
         const monto = resumen.ventasPorMedio.find((v) => v.medio === medio)?.montoCentavos ?? 0
         const cuantas = monto === 0 && resumen.ventasDetalle !== undefined ? ventas(0) : '—'
-        return [{ medio, nombre, rotulo: nombre, cuantas, montoCentavos: monto }]
+        return [{ medio, nombre, rotulo: nombre, cuantas, variosLotes: false, montoCentavos: monto }]
       }
       return detalle.map((d) => ({
         medio,
         nombre,
         rotulo: d.cuentaNombre === null ? nombre : `${nombre} · ${d.cuentaNombre}`,
         cuantas: d.lotes.length === 0 ? ventas(d.cantidadVentas) : `${ventas(d.cantidadVentas)} · ${d.lotes.length === 1 ? 'lote' : 'lotes'} ${d.lotes.join(', ')}`,
+        variosLotes: d.lotes.length > 1,
         montoCentavos: d.montoCentavos,
       }))
     })
@@ -78,7 +79,8 @@
       {#each medios as v (v.rotulo)}
         <div class={FILA} data-testid="cierre-medio-{v.nombre}">
           <span class="min-w-0 flex-1 break-words">{v.rotulo}</span>
-          <span class="w-20 shrink-0 text-detalle text-tinta-suave">{v.cuantas}</span>
+          <!-- «1 venta · lote 10» no se parte; con varios lotes la lista baja de renglón. -->
+          <span class="shrink-0 text-detalle text-tinta-suave {v.variosLotes ? 'w-30' : 'min-w-30 whitespace-nowrap'}">{v.cuantas}</span>
           <b class="w-22.5 shrink-0 text-right">{formatearPantalla(v.montoCentavos)}</b>
         </div>
       {/each}

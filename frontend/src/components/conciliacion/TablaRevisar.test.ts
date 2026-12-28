@@ -1,4 +1,4 @@
-// Auditoría 2026-12-26, U-085: el negocio se lee entero.
+// FIX-20261228 R-2: «Negocio» va en un renglón, cortado con «…», y entero en el `title` (cambia U-085, 2026-12-26).
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import TablaRevisar from './TablaRevisar.svelte'
@@ -11,10 +11,13 @@ const fila: Inconsistencia = {
 } as Inconsistencia
 
 describe('Conciliación: «Negocio»', () => {
-  it('no se corta: baja de renglón', () => {
-    const html = render(TablaRevisar, { props: { filas: [fila], negocio: () => 'Verdulería y fiambrería La Esquina', sinFilas: '', alIr: vi.fn(), cobroDe: () => null } }).body
-    const celda = /<span role="cell" class="([^"]*)">(?:<!--[^>]*-->)*Verdulería y fiambrería La Esquina/.exec(html)?.[1] ?? ''
-    expect(celda).toContain('wrap-break-word')
-    expect(celda).not.toContain('truncate')
+  // RF-89, FIX-20261228 R-2
+  it('un nombre largo va en un renglón con «…» y entero en el title', () => {
+    const nombre = 'Almacén con certificado por vencer'
+    const html = render(TablaRevisar, { props: { filas: [fila], negocio: () => nombre, sinFilas: '', alIr: vi.fn(), cobroDe: () => null } }).body
+    const celda = new RegExp(`<span role="cell"([^>]*)>(?:<!--[^>]*-->)*${nombre}`).exec(html)?.[1] ?? ''
+    expect(celda).toMatch(/class="[^"]*\btruncate\b/)
+    expect(celda).not.toContain('wrap-break-word')
+    expect(celda).toContain(`title="${nombre}"`)
   })
 })

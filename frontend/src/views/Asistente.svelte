@@ -15,6 +15,7 @@
   import Panel from '../components/base/Panel.svelte'
   import Ventana from '../components/base/Ventana.svelte'
   import ModalOperador from '../components/caja/ModalOperador.svelte'
+  import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import { EJEMPLOS, type AccionesBorrador } from '../lib/asistente'
   import { crearClienteAsistente } from '../lib/asistenteApi'
   import { crearAsistente, type ControladorAsistente, type EstadoVista } from '../lib/asistenteVista'
@@ -25,6 +26,7 @@
   import { crearClienteProductos } from '../lib/productosApi'
   import { crearClienteProveedores } from '../lib/proveedores'
   import { estadoUsoIA } from '../lib/usoIA'
+  import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
   import { irA } from '../stores/ruta.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -50,6 +52,8 @@
   let lecturasRestantes = $state<number | null>(null)
   let sinRed = $state(false)
   let cambiandoUsuario = $state(false)
+  let pidiendoPin = $state(false)
+  let errorPin = $state<string | null>(null)
   let avisoLector = $state<{ texto: string; marca: number } | null>(null)
   let marcaAviso = 0
 
@@ -83,6 +87,17 @@
     e = INICIAL
     ctl = crearAsistente({ cliente, boleta: crearClienteBoleta(api), alCambiar: (n) => (e = n) })
     void ctl.iniciar().then(() => campo?.focus())
+  }
+
+  // ADR 0133: al Dueño que está operando sin verificar se le pide el PIN acá mismo.
+  async function verificarDueno(pin: string): Promise<void> {
+    await operador.cambiar(operador.estado.usuarioId!, pin)
+  }
+
+  function terminarPin(r: { hecho: boolean; error?: unknown }): void {
+    pidiendoPin = false
+    if (r.hecho) arrancar()
+    else if (r.error !== undefined) errorPin = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
   }
 
   const responde = $derived(e.fase === 'respondiendo')
@@ -173,7 +188,7 @@
 
   // Enter con el foco en ningún lado envía (en el campo lo resuelve el pie).
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Enter' && !ev.repeat && ev.target === document.body && !cambiandoUsuario && elegir === null) {
+    if (ev.key === 'Enter' && !ev.repeat && ev.target === document.body && !cambiandoUsuario && !pidiendoPin && elegir === null) {
       ev.preventDefault()
       void ctl?.enviar()
     }
@@ -229,11 +244,18 @@
   {/if}
 {/snippet}
 
+{#if errorPin}<Aviso tipo="error" titulo={errorPin} testid="asistente-pin-error" />{/if}
+
 <div class="flex min-h-0 flex-1 gap-3" role="region" aria-label="Asistente" data-testid="asistente">
   {#if motivo}
     <PanelNoDisponible
       {motivo}
       cupo={e.cupo?.total ?? null}
+      esDueno={operador.estado.rol === 'DUENO'}
+      onPonerPin={() => {
+        errorPin = null
+        pidiendoPin = true
+      }}
       onIrAConfiguracion={() => irA(hrefSeccionConfiguracion('asistente-e-ia'))}
       onCambiarUsuario={() => (cambiandoUsuario = true)}
       onReintentar={() => {
@@ -364,6 +386,10 @@
       arrancar()
     }}
   />
+{/if}
+
+{#if pidiendoPin}
+  <ModalPIN siempre motivo={{ para: 'Para usar', que: 'el asistente' }} aviso={avisoLector?.texto ?? ''} accion={verificarDueno} alTerminar={terminarPin} />
 {/if}
 
 {#if avisoLector}

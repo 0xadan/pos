@@ -50,7 +50,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Hoy:** lo que falta de la puesta en marcha va en un renglón («Faltan 4 cosas de la puesta en marcha · Ver»); «Para reponer» no sale con el stock apagado; y dice cuánto te deben («Te deben $141.550 · 9 clientes»). La contraseña de las copias que falta sigue aparte, en rojo.
 - **Copias de seguridad sin contraseña:** un solo cartel, con «Cargar contraseña» en azul. **Cobros recibidos:** se fue el cartel repetido.
 - **Clientes:** «Vencidos hoy» y «al día» en gris. **Configuración:** el punto de venta se carga solo en «Conexión con ARCA»; la balanza no muestra la ruta; en Diagnóstico, «Cómo está todo» va primero.
-- **Productos:** en la ficha, «Stock y vencimiento» va antes que «Códigos» y el grupo de precio después del costo; el precio tiene forma de campo. **Mermas:** «Anotar una merma». **Carteles:** «Sin imprimir» en gris y la vista previa más grande. **Ofertas:** se fue la píldora «Vigentes». **Rubros:** «Borrar» solo donde se puede. **Importador:** la IA se pregunta una sola vez. **Compra:** el aviso de costo no repite lo que ya dice el renglón.
+- **Productos:** en la ficha, «Stock y vencimiento» va antes que «Códigos» y el grupo de precio después del costo; el precio tiene forma de campo. **Carteles:** «Sin imprimir» en gris y la vista previa más grande. **Ofertas:** se fue la píldora «Vigentes». **Rubros:** «Borrar» solo donde se puede. **Importador:** la IA se pregunta una sola vez. **Compra:** el aviso de costo no repite lo que ya dice el renglón.
 - **Elegir a qué cobro corresponde un pago anotado a mano es solo del Dueño, con su PIN** (documento maestro v3.40, propuesta 0158).
 - **Después de «Ver los tickets» desde el Cierre Z, el cierre vuelve solo** al cerrar la lista, si no se retomó ninguno.
 - **Los avisos de la caja se cierran con la ✕,** y la impresora avisa en una sola franja. El encabezado del ticket dice cuántos renglones hay cuando la lista no entra.
@@ -106,6 +106,10 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **Conciliación, «Para revisar»:** el negocio se corta con «…» en un renglón; si pasás el mouse, aparece el nombre entero.
+- **«Cómo va el turno» y Cierre Z:** «1 venta · lote 10» va en un renglón. Con varios lotes, baja de renglón.
+- **Ficha de producto, a 1920:** «Subir», «Cámara» y «Buscar en internet» quedan en un renglón (a 1366 siguen en dos).
+- **Asistente, sin tu PIN de Dueño:** dice «Falta tu PIN» y el botón «Poner el PIN» te lo pide ahí mismo. Un Cajero sigue viendo «El asistente es solo para el Dueño.».
 - **El botón de cobrar con tarjeta dice el total con el recargo de las cuotas,** como lo que se anota. Antes mostraba el importe sin recargo (N-22).
 - **El alta rápida redondea el precio como la ficha.** Con costo $900 y margen 12,5 %, el precio da $1.000 (antes $1.013). Si cambiás el costo o el margen mientras calcula, espera el precio nuevo, y `Esc` en ese momento ya no crea el producto igual.
 - **Facturas de una venta con más de un CUIT:** cada factura lleva su razón social.
