@@ -1,0 +1,35 @@
+---
+paths:
+  - "**/*_test.go"
+  - "**/*.test.ts"
+  - "frontend/e2e/**"
+  - "frontend/playwright.config.ts"
+  - "backend/internal/shared/redpruebas/**"
+  - "testdata/**"
+  - "Makefile"
+  - "scripts/agentes/**"
+  - ".github/workflows/**"
+---
+# Pruebas y comandos en detalle
+
+Se carga sola al leer o editar un archivo de este tema: qué puede tocar una prueba y cómo corren las suites. Índice de reglas: `docs/sistema/README.md`.
+
+## Lo que una prueba nunca toca
+
+- **Pruebas automáticas** (`make test`, `make test-e2e`): nunca ARCA producción, nunca credenciales reales de Mercado Pago, nunca la impresora real, nunca las fuentes de códigos reales, Open Food Facts y Precios Claros, ni sus fotos (se usa `POS_EAN=falso` o `httptest`), nunca Google Drive real (`POS_DRIVE=falso` o `httptest`), nunca Gemini real (`POS_LLM=falso` o `httptest`). Se usan homologación o adaptadores falsos; las pruebas de `cmd/server` corren con un transporte solo-loopback (ADR 0049). Las pruebas manuales que el plan marca **[Persona]** (impresión real en T-PC1-17, transferencias reales en T-PC2-01) las hace el Dueño, fuera de `make test`, y sus credenciales nunca entran al repositorio.
+
+## Cómo se prueba
+
+- Go: pruebas de tabla para el dominio; pruebas de integración con SQLite en un archivo temporal y adaptadores falsos.
+- Frontend: Vitest para lógica (modos de teclado, detección del lector, cálculo de pesables) y Playwright para flujos de caja.
+- Cada requisito que se cierra tiene al menos una prueba que cita su ID (`// RF-63`) y cubre los `CP-XX` relacionados.
+- Datos de prueba de StarPOS en `testdata/starpos/` (CSV en Windows-1252, separadores `,` y `;`).
+
+## Comandos en detalle
+
+- `make dev`: backend + frontend en modo desarrollo con adaptadores falsos (incluidos `POS_EAN=falso`, `POS_MP=falso` y `POS_DRIVE=falso`: en desarrollo y en e2e no se consulta Open Food Facts, Mercado Pago ni Google Drive). Para probar con un token real de Mercado Pago, el backend se levanta sin `POS_MP` (ver `docs/tareas/T-PC2-02/05-verificacion.md`).
+- `make test`: pruebas unitarias y de integración (Go + Vitest + pruebas del kit de agentes). Tiene que pasar antes de cerrar una tarea. Las de Go usan temporales en memoria (`scripts/agentes/tmp-rapido.sh`; `POS_TMP_DISCO=1` los deja en disco).
+- `make test-frontend`: solo Vitest, eslint y svelte-check. En las tandas de pantalla reemplaza a `make test`, que junto con `make lint` se corre una vez, al cierre de la tarea (decisión del Dueño, 2026-12-17; `.agents/ORQUESTADOR.md` F3). En el cierre de una pantalla la e2e es la de las specs afectadas (`scripts/agentes/specs_afectadas.py <commit-base> <ID>`, o la suite entera si dice `TODAS`); la suite entera la corren el CI en cada `main` integrado y el cierre de etapa (decisión del Dueño, 2026-12-17).
+- `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja. Reparte las specs en 3 partes en paralelo, cada una con su backend y su puerto desde `127.0.0.1:7171` (`E2E_PARTES=N`; en CI, las mismas 3 partes, cada una en su máquina); `make test-e2e SPEC="e2e/<archivo>.spec.ts"` corre solo esas specs. Nunca corren dos a la vez: un candado compartido entre worktrees (`scripts/agentes/candado.sh`) hace esperar a la segunda (igual con `make dev`). Cada corrida de Playwright (cada parte, y `make capturas-diseno`) tiene un tope de 30 min (`globalTimeout`; `POS_E2E_TOPE_MIN` lo cambia, 0 = sin tope; en CI, 45 min): una prueba colgada falla en vez de trabar el candado.
+- **Auditoría de dependencias**: `.github/workflows/auditoria-dependencias.yml` corre cada lunes (govulncheck, `pnpm audit`, `cargo audit`). Avisa; no entra en `make test` ni frena cambios.
+- Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm exec playwright install chromium` en `frontend/`). `make dev` corre el backend en `127.0.0.1:7070` y Vite en `http://127.0.0.1:5173/`; `make test` suma Vitest y `scripts/interfaz/medir-ram_test.sh`; `make lint` suma eslint y svelte-check. Para medir la interfaz en la PC del local: `make paquete-medicion` (y `make build-tauri` en Mint).

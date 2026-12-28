@@ -5,7 +5,7 @@ description: Seguridad del POS — clave de datos local de 256 bits y cifrado AE
 
 # Seguridad, secretos, PIN y auditoría
 
-Fuentes: `CLAUDE.md`, RNF-04, RF-26, RF-46, RN-21, 13, T-PC1-04.
+Fuentes: `CLAUDE.md`, `.claude/rules/seguridad.md`, RNF-04, RF-26, RF-46, RN-21, 13, T-PC1-04.
 
 ## Dos claves (RNF-04)
 | | Clave de datos | Frase del Dueño |

@@ -36,5 +36,5 @@ Las secciones de diseño de `docs/tareas/<ID>/02-plan.md` (plantilla `.agents/pl
 - Pasa a la primera la revisión del Dueño: hace exactamente lo que pide la tarea, cada escenario y CP en alcance tiene prueba, respeta `CLAUDE.md` y no inventa requisitos. Revisalo vos antes de entregarlo.
 - Cabe en una sesión. Si no cabe, proponé partir la tarea (y el orquestador lo pregunta).
 - Cada archivo tiene un porqué.
-- Nada de dependencias nuevas fuera del stack de `CLAUDE.md` sin ADR.
+- Nada de dependencias nuevas fuera de `.claude/rules/dependencias.md` sin ADR.
 - Nombres de dominio en español e iguales al documento (`Venta`, `ItemVenta`, `IntentoCobro`, `Comprobante`, `CuentaCobro`).

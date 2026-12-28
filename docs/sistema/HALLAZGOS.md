@@ -1,0 +1,23 @@
+# Hallazgos al documentar
+
+Errores, código sin uso, duplicados y documentos que contradicen al código, vistos mientras se
+documentaba. Nada de esto está corregido: lo decide el Dueño. Leelo antes de corregir algo, para
+ver si ya está anotado. No es una auditoría: nadie salió a buscar errores.
+
+Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo de plata y facturación.
+
+## Plata y facturación
+
+Nada todavía.
+
+## Otros
+
+- **Baja.** `PRODUCT.md` cita el documento maestro v3.19; el vigente es v3.42. Tanda 1.
+- **Baja.** `docs/tareas/FIX-20261228-visual/ESTADO.md` dice «F3 (pruebas en rojo)», pero los cinco arreglos
+  figuran hechos ahí mismo y están en el commit `9eade3a6`; faltan la revisión y la verificación. Tanda 1.
+- **Baja.** En `frontend/src/stores/ruta.svelte.ts`, el comentario que describe `partes` quedó pegado sobre
+  `hashVigente`, que hace otra cosa. Tanda 1.
+- **Baja.** Doce reglas de `.claude/rules/` están repetidas, con casi el mismo detalle, en skills de `.agents/skills/`
+  (`dinero-centavos`, `mercadopago-orders`, `arca-wsfev1`, `sqlite-migraciones`, `outbox-idempotente`,
+  `maquinas-estados`, `seguridad-secretos`, `escpos-tm-t20`, `teclado-lector`, `hexagonal-puertos`, `backend-go`). No se borró
+  ninguna: hay que decidir cuál manda y dejar un enlace en la otra. Mientras tanto, vale la de `.claude/rules/`. Tanda 1.

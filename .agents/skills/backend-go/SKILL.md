@@ -5,11 +5,11 @@ description: Convenciones del backend Go del POS — un binario en backend/cmd/s
 
 # Backend (Go)
 
-Fuentes: `CLAUDE.md` (Stack, Comandos, Convenciones), 10.1, T-PC1-01.
+Fuentes: `CLAUDE.md` (Stack, Comandos, Convenciones), `.claude/rules/dependencias.md`, 10.1, T-PC1-01.
 
 ## Esqueleto
 - Módulo Go en `backend/` (`go.mod`, Go 1.27.5; no se cambia sin un ADR, ADR 0117).
-- Un binario: `backend/cmd/server`. Dependencias permitidas: las del stack de `CLAUDE.md`. Cualquier otra → ADR.
+- Un binario: `backend/cmd/server`. Dependencias permitidas: las de `.claude/rules/dependencias.md`. Cualquier otra → ADR.
 
 ## HTTP (`net/http`, sin framework)
 ```go

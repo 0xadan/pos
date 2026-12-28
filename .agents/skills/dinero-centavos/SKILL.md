@@ -5,7 +5,7 @@ description: Reglas y patrones de dinero del POS — Centavos int64, Milesimas y
 
 # Dinero, cantidades y porcentajes
 
-Fuentes: `CLAUDE.md` ("Reglas que no se rompen"), RNF-12, RN-06, RN-08, RF-40 (propuesta 0115, ADR 0110), T-PC1-02.
+Fuentes: `CLAUDE.md` ("Reglas que no se rompen"), `.claude/rules/dinero.md`, RNF-12, RN-06, RN-08, RF-40 (propuesta 0115, ADR 0110), T-PC1-02.
 
 ## Unidades
 

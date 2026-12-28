@@ -108,7 +108,7 @@ def pie_subagente(rol: dict) -> str:
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas) y el detalle por tema en `.claude/rules/` (en Claude Code se carga solo al leer un archivo del tema; si no, leé el que corresponda). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
 {skills}
 - Además, la externa especializada de esa área según «Skills por área» de `CLAUDE.md` (`.claude/skills/<nombre>/SKILL.md`). Si contradice al proyecto, gana el proyecto.
@@ -142,7 +142,7 @@ def gen_agents_md(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
     contenido = f"""<!-- GENERADO por scripts/agentes/generar.py desde CLAUDE.md y .agents/. No editar a mano: editá las fuentes y regenerá. -->
 # AGENTS.md — POS a medida
 
-Instrucciones para **cualquier agente de código** (Cursor, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. **Antes de tocar nada, leé `CLAUDE.md`: son las reglas del proyecto y valen para cualquier agente.** Acá no se copian, para que haya una sola versión.
+Instrucciones para **cualquier agente de código** (Cursor, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. **Antes de tocar nada, leé `CLAUDE.md` (las reglas del proyecto), `docs/sistema/README.md` (cómo está hecho) y el archivo de `.claude/rules/` del tema que vas a tocar: valen para cualquier agente.** Claude Code carga esas reglas solo; con otra herramienta hay que leerlas a mano. Acá no se copian, para que haya una sola versión.
 
 ## Cómo se trabaja en este repositorio
 

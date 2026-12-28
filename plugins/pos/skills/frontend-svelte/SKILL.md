@@ -5,7 +5,7 @@ description: Convenciones del frontend del POS — Svelte 5 con runas, TypeScrip
 
 # Frontend (Svelte 5)
 
-Fuentes: `CLAUDE.md` (Stack, Arquitectura), RNF-09, 10.1, 11, T-PC1-08.
+Fuentes: `CLAUDE.md` (Stack, Arquitectura), `.claude/rules/pantalla.md`, RNF-09, 10.1, 11, T-PC1-08.
 
 ## Estructura
 ```text

@@ -1,0 +1,36 @@
+# Avance de la documentación del sistema
+
+**Próximo paso:** tanda 2.
+
+Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
+(eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
+El código que se describe es el de la rama `agentes/auditar`, desde el commit `9eade3a6`.
+
+## Tandas
+
+| # | Qué | Estado |
+| :-- | :--- | :--- |
+| 1 | `CLAUDE.md` corto, `.claude/rules/`, `README.md`, este archivo, `HALLAZGOS.md` | hecha |
+| 2 | Script con `generado/` (rutas, tablas y columnas, eventos, variables, configuración) y su modo de control; `arquitectura.md` | falta |
+| 3 | `datos.md` (índice) y `datos/<tema>.md` | falta |
+| 4 | `modulos/pos*.md`; flujos venta en efectivo, cobro mixto, devolución | falta |
+| 5 | `modulos/pagos.md`; flujos QR, Point, transferencia, tarjeta a mano | falta |
+| 6 | `modulos/contabilidad*.md`; flujos fiado y cobro de cuenta, Cierre Z | falta |
+| 7 | `modulos/fiscal*.md`; flujos factura, nota de crédito, cobros recibidos | falta |
+| 8 | `modulos/catalogo*.md`; flujo cambio de precio con grupos | falta |
+| 9 | `modulos/compras_ia.md`, `ofertas.md`, `hardware.md`; flujos compra con boleta, ofertas, etiquetas y carteles | falta |
+| 10 | `modulos/shared*.md`, `backups.md`; flujos permisos y PIN, backup y restauración, actualización | falta |
+| 11 | `frontend.md` (índice) y `frontend/<zona>.md` | falta |
+| 12 | `recetas.md` (índice) y `recetas/<cambio>.md` | falta |
+| 13 | Prueba de los 10 cambios; control en `make lint` y definición de terminado, **preparados sin aplicar** hasta que el Dueño los vea | falta |
+
+## Forma de trabajo
+
+- El Dueño aprobó el plan el 2026-12-28 y pidió hacer todas las tandas seguidas, cada una con contexto limpio.
+- Una tanda por vez: escribir, revisión de un agente que no escribió, corregir, actualizar este archivo y el
+  `README.md` (sacar el «falta»), commit local. Sin `git push`.
+- No se toca código del sistema ni el documento maestro. Lo raro va a `HALLAZGOS.md`.
+
+## Sin confirmar
+
+Nada todavía.

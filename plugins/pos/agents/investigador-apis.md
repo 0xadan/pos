@@ -38,7 +38,7 @@ Devolvé (y si el orquestador lo pide, agregá a `01-analisis.md` o `02-plan.md`
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas) y el detalle por tema en `.claude/rules/` (en Claude Code se carga solo al leer un archivo del tema; si no, leé el que corresponda). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/arca-wsfev1/SKILL.md`
   - `.agents/skills/mercadopago-orders/SKILL.md`

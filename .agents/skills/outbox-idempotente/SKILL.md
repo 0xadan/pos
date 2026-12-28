@@ -5,7 +5,7 @@ description: Patrón Transactional Outbox del POS — evento guardado en la mism
 
 # Outbox e idempotencia
 
-Fuentes: `CLAUDE.md` (Arquitectura, Idempotencia), RNF-08, RNF-13, 7.3, T-PC1-03.
+Fuentes: `CLAUDE.md` (Arquitectura, Idempotencia), `.claude/rules/base-de-datos.md`, `.claude/rules/cobros.md`, RNF-08, RNF-13, 7.3, T-PC1-03.
 
 ## Regla
 Los efectos posteriores a confirmar una venta (facturar, imprimir, auditar, notificar) **no** se ejecutan en la transacción de la venta: se escribe un evento en `outbox` en esa misma transacción y lo procesa un worker. Si el proceso muere después del commit, el evento sigue ahí.

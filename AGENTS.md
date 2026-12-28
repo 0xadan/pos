@@ -1,7 +1,7 @@
 <!-- GENERADO por scripts/agentes/generar.py desde CLAUDE.md y .agents/. No editar a mano: editá las fuentes y regenerá. -->
 # AGENTS.md — POS a medida
 
-Instrucciones para **cualquier agente de código** (Cursor, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. **Antes de tocar nada, leé `CLAUDE.md`: son las reglas del proyecto y valen para cualquier agente.** Acá no se copian, para que haya una sola versión.
+Instrucciones para **cualquier agente de código** (Cursor, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. **Antes de tocar nada, leé `CLAUDE.md` (las reglas del proyecto), `docs/sistema/README.md` (cómo está hecho) y el archivo de `.claude/rules/` del tema que vas a tocar: valen para cualquier agente.** Claude Code carga esas reglas solo; con otra herramienta hay que leerlas a mano. Acá no se copian, para que haya una sola versión.
 
 ## Cómo se trabaja en este repositorio
 

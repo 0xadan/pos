@@ -5,7 +5,7 @@ description: Impresión en la Epson TM-T20 por USB con ESC/POS crudo sobre /dev/
 
 # Impresora Epson TM-T20 y cajón
 
-Fuentes: `CLAUDE.md` (Hardware), RF-04, RF-39, RF-47, RNF-05, 11.1, 13, T-PC1-17. Modelo confirmado: TM-T20II.
+Fuentes: `.claude/rules/impresion.md`, RF-04, RF-39, RF-47, RNF-05, 11.1, 13, T-PC1-17. Modelo confirmado: TM-T20II.
 
 ## Dispositivo
 - `/dev/epson-pos` (regla `udev` sobre `/dev/usb/lp0`, módulo `usblp`). Usuario `pos` en el grupo `lp`. **No** se da de alta en CUPS.

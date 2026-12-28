@@ -36,13 +36,13 @@ Las secciones de diseño de `docs/tareas/<ID>/02-plan.md` (plantilla `.agents/pl
 - Pasa a la primera la revisión del Dueño: hace exactamente lo que pide la tarea, cada escenario y CP en alcance tiene prueba, respeta `CLAUDE.md` y no inventa requisitos. Revisalo vos antes de entregarlo.
 - Cabe en una sesión. Si no cabe, proponé partir la tarea (y el orquestador lo pregunta).
 - Cada archivo tiene un porqué.
-- Nada de dependencias nuevas fuera del stack de `CLAUDE.md` sin ADR.
+- Nada de dependencias nuevas fuera de `.claude/rules/dependencias.md` sin ADR.
 - Nombres de dominio en español e iguales al documento (`Venta`, `ItemVenta`, `IntentoCobro`, `Comprobante`, `CuentaCobro`).
 
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas) y el detalle por tema en `.claude/rules/` (en Claude Code se carga solo al leer un archivo del tema; si no, leé el que corresponda). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/hexagonal-puertos/SKILL.md`
   - `.agents/skills/backend-go/SKILL.md`

@@ -5,7 +5,7 @@ description: Cómo trazar requisitos a pruebas en el POS — IDs RF/RN/RNF/CP/HU
 
 # Trazabilidad y escenarios
 
-Fuentes: `CLAUDE.md` (Pruebas, Definición de terminado), documento maestro 6, 8, 12.
+Fuentes: `CLAUDE.md` (Definición de terminado), `.claude/rules/pruebas.md`, documento maestro 6, 8, 12.
 
 ## IDs
 | Prefijo | Qué es | Dónde |

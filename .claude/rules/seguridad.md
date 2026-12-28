@@ -1,0 +1,28 @@
+---
+paths:
+  - "backend/internal/shared/{cifrado,usuarios,permisos,sesion,auditoria,registro,operador,servidor,web,tiemporeal}/**"
+  - "backend/internal/**/*pin*.go"
+  - "backend/internal/**/*{token,secretos,clave,frase}*.go"
+  - "backend/internal/pos/servicio/devolucion.go"
+  - "backend/internal/**/adaptadores/http/**"
+  - "backend/cmd/server/*{pin,clave,frase,crearbackup,actualizacion}*.go"
+  - "scripts/restablecer-pin.sh"
+  - "frontend/src/**/*{Pin,PIN,pin}*"
+---
+# PIN, permisos, secretos y auditoría
+
+Se carga sola al leer o editar un archivo de este tema: claves, PIN, permisos, sesión, auditoría y registros. Índice de reglas: `docs/sistema/README.md`.
+
+## Secretos
+
+- **Secretos** (certificados, tokens, claves) nunca en el repositorio ni en logs. Se cifran (AES-256-GCM) con la **clave de datos** local (`/var/lib/pos/secretos/clave-datos`, `0600`); la **frase del Dueño** cifra backups y permite poner un PIN nuevo si lo olvidó (solo por terminal, con `scripts/restablecer-pin.sh`, 3 intentos auditados y sin ruta en la API; ADR 0121) (RNF-04): se carga una vez con PIN y se guarda únicamente su clave derivada, cifrada con AAD `backup.clave_frase`; el Cierre Z no la pide y restaurar sí (ADR 0063), por terminal o desde la pantalla: dos pasos con PIN y se instala al reiniciar (ADR 0087). Las rutas son configurables: en pruebas se usan carpetas temporales. Al actualizar sin contraseña de las copias cargada, se pide dos veces (ADR 0027, enmienda B-009).
+
+## Auditoría y PIN
+
+- **Auditoría**: las acciones de RN-21 quedan en `LOG_AUDITORIA` y las que lo indican piden PIN del Dueño. Operando el Dueño, el primer PIN bueno lo deja verificado hasta salir, pasar a un Cajero o reiniciar; `SiemprePIN` queda solo para emparejar y cambiar el PIN del Dueño (ADR 0133). Cada cajero puede tener permiso para descuentos, cajón o devoluciones sin ese PIN (apagado por defecto; ADR 0087): devoluciones solo hasta la mitad de la venta; anular y devolver seña o envase sin ticket lo piden siempre. Las tablas de registro (ventas, pagos, comprobantes, movimientos, historial, outbox, auditoría) son de solo agregado: nunca se borran.
+
+## Piezas
+
+- Logs: `log/slog` con un filtro que nunca escribe secretos.
+- Cripto: `crypto/aes` + `crypto/cipher` (GCM) y `golang.org/x/crypto` v0.59.0 (`argon2`, Argon2id; ver `docs/decisiones/0006-secretos-pin-primer-arranque.md`).
+- Terminal: `golang.org/x/term` v0.48.0 (lectura del PIN y la frase sin eco en `pos-server dueno-pin [restablecer]`; ver `docs/decisiones/0006-secretos-pin-primer-arranque.md` y `0121-pin-nuevo-con-la-frase.md`).

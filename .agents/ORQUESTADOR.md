@@ -157,7 +157,7 @@ Si algo falla → volver a F3 (cuenta como ronda de F4).
 ### F6 — Documentación (documentador)
 - Entrada en `CHANGELOG.md` (sección "Sin publicar") con el ID de la tarea.
 - Ayuda `H` / `config/atajos.json` si la tarea agrega teclas (las de etapas posteriores, deshabilitadas).
-- ADR en `docs/decisiones/NNNN-*.md` si hubo una decisión técnica. Si la decisión cambia algo de `CLAUDE.md`, actualizar `CLAUDE.md` (eso sí está permitido) con una línea y el enlace al ADR.
+- ADR en `docs/decisiones/NNNN-*.md` si hubo una decisión técnica. Si la decisión cambia una regla, actualizar el archivo de su tema en `.claude/rules/` (y `CLAUDE.md` solo si cambia su línea), con el enlace al ADR.
 - **Skills al día:** si hubo ADR o propuesta aplicada, buscar en `.agents/skills/` y `.agents/roles/` lo que la contradiga (`grep` por los términos que cambiaron) y corregirlo en el mismo cierre. Una skill vieja hace que la próxima tarea arranque mal.
 - Propuestas al documento maestro en `docs/propuestas/` (nunca editarlo).
 - `06-cierre.md` con el mensaje de commit propuesto.
@@ -258,7 +258,7 @@ El diseño vigente es el lienzo **«POS desde cero»** (aprobado por el Dueño e
 
 ## 12. Ahorro de contexto
 
-- **`CLAUDE.md` ya viene cargado:** no se relee, tampoco en los subagentes.
+- **`CLAUDE.md` ya viene cargado:** no se relee, tampoco en los subagentes. El detalle está en `.claude/rules/<tema>.md` y se carga solo al leer o editar un archivo del tema; para planificar sin abrir código, leer la del tema.
 - **Este protocolo se lee por partes:** al empezar, §1, §4 y §8; después, solo la fase en curso. Ejemplo: `sed -n '/^### F3/,/^### F4/p' .agents/ORQUESTADOR.md`.
 - **Primero buscar, después leer:** ubicar con `grep` y leer solo ese tramo. Los archivos grandes (`docs/analisis-funcional.md`, `docs/PLAN_IMPLEMENTACION.md`, `CHANGELOG.md`) nunca se leen enteros.
 - **Skills:** solo las que tocan los archivos del encargo, y una vez por sesión.

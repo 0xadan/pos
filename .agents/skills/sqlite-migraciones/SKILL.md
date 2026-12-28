@@ -5,7 +5,7 @@ description: Cómo usar SQLite en el POS — modernc.org/sqlite sin CGO, WAL y P
 
 # SQLite y migraciones
 
-Fuentes: `CLAUDE.md` (Stack, Convenciones), documento maestro 7.2, 10.1, RNF-14, RNF-15, T-PC1-03, `docs/decisiones/0005-base-outbox-auditoria.md`.
+Fuentes: `CLAUDE.md` (Stack, Convenciones), `.claude/rules/base-de-datos.md`, documento maestro 7.2, 10.1, RNF-14, RNF-15, T-PC1-03, `docs/decisiones/0005-base-outbox-auditoria.md`.
 
 ## Conexiones
 
