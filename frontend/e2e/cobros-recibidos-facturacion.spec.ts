@@ -275,6 +275,27 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
     await mp.getByTestId('boton-volver-a-revisar').click()
     await expect(mp.getByTestId('boton-volver-a-revisar')).toHaveCount(0)
 
+    // N-37: el backend pide el PIN (cobro que hace esperar a un pago): se pide en la ventana y se reintenta con él.
+    const cuerposNoEsVenta: unknown[] = []
+    await page.route(/\/api\/cobros-recibidos\/\d+\/no-es-venta$/, async (r) => {
+      const cuerpo = r.request().postDataJSON() as { pin?: string } | null
+      cuerposNoEsVenta.push(cuerpo)
+      if (cuerpo?.pin === PIN_E2E) return r.fulfill({ json: { cobro: {} } })
+      return r.fulfill({ status: 409, json: { error: { codigo: 'pin_requerido', mensaje: 'Ingresá el PIN del Dueño para marcar que no es venta.' } } })
+    })
+    await mp.getByTestId('boton-no-es-venta').click()
+    await page.getByTestId('modal-no-es-venta-confirmar').click()
+    const conPin = page.getByTestId('modal-no-es-venta-pin')
+    await expect(conPin).toContainText('Ingresá el PIN del Dueño para marcar que no es venta.')
+    // El Dueño figura verificado para la pantalla: la ventana queda como confirmación y el campo sale al insistir el backend.
+    const campo = conPin.getByTestId('ventana-pin-campo')
+    if ((await campo.count()) === 0) await page.getByTestId('modal-no-es-venta-pin-confirmar').click()
+    await campo.fill(PIN_E2E)
+    await page.getByTestId('modal-no-es-venta-pin-confirmar').click()
+    await expect(conPin).toHaveCount(0)
+    expect(cuerposNoEsVenta.at(-1)).toEqual({ pin: PIN_E2E })
+    await page.unroute(/\/api\/cobros-recibidos\/\d+\/no-es-venta$/)
+
     // Sin rubro de la cuenta no se puede facturar a mano (hueco 13); con rubro, sí.
     await expect(mp.getByTestId('boton-facturar-cobro')).toHaveCount(0)
     const cartel = page.getByTestId('cobro-aviso-rubro')

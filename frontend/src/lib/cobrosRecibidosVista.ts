@@ -185,7 +185,7 @@ export function avisoDeDuda(d: DudaFacturar, ahora: Date): AvisoFacturar {
     case 'devuelto':
       return {
         titulo: d.devueltoCentavos > 0 ? `Mercado Pago devolvió ${formatearPantalla(d.devueltoCentavos)} de este cobro.` : 'Mercado Pago devolvió parte de este cobro.',
-        texto: 'Si lo facturás, sale por el total.',
+        texto: d.aFacturarCentavos > 0 ? `Si lo facturás, sale por ${formatearPantalla(d.aFacturarCentavos)}.` : '',
       }
     case 'no_figura':
       return { titulo: 'Mercado Pago no muestra este cobro.', texto: 'Revisalo en la app antes de facturarlo.' }

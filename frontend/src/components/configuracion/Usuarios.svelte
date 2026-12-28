@@ -173,7 +173,7 @@
 
   <Panel titulo="Quiénes usan el sistema" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
     {#each bloqueados as u (u.id)}
-      <Aviso tipo="error" titulo="{u.nombre} está bloqueado hasta las {bloqueadoHasta(u)}." texto="Puso mal el PIN 5 veces. Se desbloquea solo a los 5 minutos, o ya mismo con «Desbloquear» y tu PIN." testid="usuario-bloqueado" />
+      <Aviso tipo="error" titulo="{u.nombre} está bloqueado hasta las {bloqueadoHasta(u)}." texto="Puso mal el PIN 5 veces. Se desbloquea solo a esa hora, o ya mismo con «Desbloquear» y tu PIN." testid="usuario-bloqueado" />
     {/each}
     {#if usuarios !== null && !error}
       <div class="shrink-0 overflow-x-auto rounded-bloque border border-linea">

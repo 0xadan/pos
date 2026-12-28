@@ -238,3 +238,12 @@ export function productoDeFila(f: FilaBusqueda): ProductoConsultado {
     ofertaId: f.ofertaId,
   }
 }
+
+/**
+ * Adónde va lo tipeado al abrir el alta desde «No hay resultados» (U-084): solo números, 4 o más, es un
+ * código; cualquier otra cosa, el nombre («7» de «7 Up» sigue siendo nombre).
+ */
+export function altaDesdeTexto(texto: string): { codigo: string; nombre: string } {
+  const t = texto.trim()
+  return /^\d{4,}$/.test(t) ? { codigo: t, nombre: '' } : { codigo: '', nombre: t }
+}

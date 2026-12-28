@@ -248,7 +248,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
       qrIntegrado, pointIntegrado, manualQR: manualQR !== null, manualTransferencia: manualTransferencia !== null, manualPoint: manualPoint !== null,
     })
 
-  const hayTarjeta = $derived(tramos.some((t) => t.medio === 'TARJETA'))
   // Recargo de cuotas de todos los tramos de tarjeta; null si alguno no es válido.
   const recargoTotalPreview = $derived(recargoTotal(tramos, aCobrarCentavos))
   const totalACobrarPreview = $derived(aCobrarCentavos + (recargoTotalPreview ?? 0))
@@ -1405,8 +1404,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, errorMarcaTa
     imprimirFijo={impresionModo !== 'preguntar'}
     teclaImprimir={teclas.confirmarImprimir}
     etiqueta={etiquetaPie}
-    total={formatearPantalla(aCobrarCentavos)}
-    totalConRecargo={hayTarjeta && recargoTotalPreview !== null && recargoTotalPreview > 0 ? formatearPantalla(totalACobrarPreview) : null}
+    total={formatearPantalla(totalACobrarPreview)}
     {bloqueado}
     aviso={avisoPie}
     avisoTestid="cobro-falta-pin"

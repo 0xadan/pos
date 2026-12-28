@@ -17,6 +17,7 @@
   import Panel from '../components/base/Panel.svelte'
   import Ventana from '../components/base/Ventana.svelte'
   import FacturarCobro from '../components/cobros/FacturarCobro.svelte'
+  import NoEsVentaConPin from '../components/cobros/NoEsVentaConPin.svelte'
   import ResumenCobro from '../components/cobros/ResumenCobro.svelte'
   import TablaCobros from '../components/cobros/TablaCobros.svelte'
   import VentanaConPin from '../components/cobros/VentanaConPin.svelte'
@@ -25,6 +26,7 @@
   import {
     accionesCobro,
     crearClienteCobrosFacturacion,
+    pideElPin,
     leerTopeConsumidorFinal,
   } from '../lib/cobrosFacturacion'
   import { crearAudioWeb } from '../lib/audio'
@@ -79,6 +81,7 @@
   let motivoNc = $state('')
   let facturarPara = $state<CobroRecibido | null>(null)
   let noEsVentaPara = $state<CobroRecibido | null>(null)
+  let pinNoEsVenta = $state<{ cobro: CobroRecibido; motivo: string } | null>(null)
   let pausa = $state<AccionFacturacionGlobal | null>(null)
   let topeCentavos = $state<number | null>(null)
   let leyoTope = $state(false)
@@ -92,7 +95,7 @@
   let aviso = $state<{ tono: 'exito' | 'error'; texto: string } | null>(null)
   // `corriendo`: una acción directa en vuelo. `ocupado` suma las ventanitas de PIN abiertas (modo directo: no se ve nada).
   let corriendo = $state(false)
-  const ocupado = $derived(corriendo || facturarPara !== null || ncPara !== null || pausa !== null)
+  const ocupado = $derived(corriendo || facturarPara !== null || pinNoEsVenta !== null || ncPara !== null || pausa !== null)
   // Facturar deja la factura «en trámite» hasta que llega el CAE: no hay evento, se vuelve a preguntar un rato.
   let tandaTramite = $state(0)
   const TRAMITE_CADA_MS = 3_000
@@ -129,6 +132,32 @@
     } finally {
       corriendo = false
     }
+  }
+
+  // Primero sin PIN: solo lo pide el backend si el cobro hace esperar a un pago (ADR 0084).
+  async function noEsVenta(c: CobroRecibido): Promise<void> {
+    if (ocupado) return
+    corriendo = true
+    aviso = null
+    try {
+      await facturacion.noEsVenta(c.id)
+      noEsVentaHecho()
+    } catch (e) {
+      const motivo = pideElPin(e)
+      if (motivo === null) avisarError(e instanceof ErrorApi ? e.message : MENSAJE_GENERICO)
+      else {
+        await operador.alPinRequerido()
+        pinNoEsVenta = { cobro: c, motivo }
+      }
+    } finally {
+      corriendo = false
+    }
+  }
+
+  function noEsVentaHecho(): void {
+    avisarHecho('Marcado como «No es venta».')
+    tandaTramite++
+    void Promise.all([cobrosRecibidos.cargar(), facturacionPendiente.cargar()])
   }
 
   // «Facturar» pide el PIN del Dueño: el Cajero no lo ve (ADR 0111).
@@ -535,13 +564,28 @@
         icono="listo"
         data-testid="modal-no-es-venta-confirmar"
         onclick={() => {
-          const id = c.id
+          // `c` sale de noEsVentaPara: se guarda antes de cerrar la ventana.
+          const cobro = c
           noEsVentaPara = null
-          void ejecutar(() => facturacion.noEsVenta(id), 'Marcado como «No es venta».')
+          void noEsVenta(cobro)
         }}>Marcar que no es venta</Boton
       >
     {/snippet}
   </Ventana>
+{/if}
+
+{#if pinNoEsVenta !== null}
+  {@const p = pinNoEsVenta}
+  <NoEsVentaConPin
+    cobro={p.cobro}
+    motivo={p.motivo}
+    accion={(pin) => facturacion.noEsVenta(p.cobro.id, pin)}
+    alTerminar={(r) => {
+      pinNoEsVenta = null
+      if (r.hecho) noEsVentaHecho()
+      else if (r.error) avisarError(r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO)
+    }}
+  />
 {/if}
 
 {#if ncPara !== null}

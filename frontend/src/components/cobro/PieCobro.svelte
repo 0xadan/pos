@@ -11,10 +11,9 @@
     /** Con la impresión en «siempre» o «nunca» no se elige. */
     imprimirFijo: boolean
     teclaImprimir: string
-    /** Texto del botón principal y lo que se cobra (nombre accesible y prueba). */
+    /** Texto del botón principal y lo que se cobra, con el recargo de tarjeta (nombre accesible y prueba). */
     etiqueta: string
     total: string
-    totalConRecargo: string | null
     bloqueado: boolean
     /** Aviso corto junto a la casilla («Falta $X», «Falta el PIN del Dueño»). */
     aviso?: string | null
@@ -29,7 +28,7 @@
     onConfirmar: () => void
   }
   const {
-    enviando, imprimir, imprimirFijo, teclaImprimir, etiqueta, total, totalConRecargo, bloqueado, aviso = null, avisoTestid,
+    enviando, imprimir, imprimirFijo, teclaImprimir, etiqueta, total, bloqueado, aviso = null, avisoTestid,
     volver = 'Volver al ticket', avisoError = false, devolver = null, onDevolver, onImprimir, onVolver, onConfirmar,
   }: Props = $props()
 </script>
@@ -55,7 +54,6 @@
     onclick={onConfirmar}
   >
     <span>{enviando ? 'Cobrando…' : etiqueta}</span>
-    {#if totalConRecargo !== null}<span class="sr-only" data-testid="cobro-total-con-recargo">Total a cobrar: {totalConRecargo}</span>{/if}
   </Boton>
 {/snippet}
 

@@ -10,6 +10,7 @@
   import Boton from '../components/base/Boton.svelte'
   import Icono from '../components/base/Icono.svelte'
   import { formatearPantalla } from '../lib/dinero'
+  import { altaDesdeTexto } from '../lib/busqueda'
   import VentanaNotaTicket from '../components/caja/VentanaNotaTicket.svelte'
   import { alCambiarElDia } from '../lib/ofertasVista'
   import { crearClienteVentaExtra } from '../lib/ventaExtraApi'
@@ -350,6 +351,27 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     bloqueado: () => modales.abierto || ops.operandoEspera,
     soloLectura: () => turno.estado.carga !== 'abierto',
   })
+
+  // U-084: el alta rápida desde «No hay resultados», con lo tipeado como nombre. Cancelar vuelve a la búsqueda;
+  // si el producto se creó (y entró al ticket), la búsqueda se cierra como al agregar una fila.
+  let altaDesdeBusqueda = false
+  function crearDesdeBusqueda(): void {
+    const texto = buscador.estado.texto.trim()
+    entrada.abrirModalRapido()
+    // Solo números (4 o más): es un código, no un nombre. «7» de «7 Up» sigue yendo a Nombre.
+    const destino = altaDesdeTexto(texto)
+    if (destino.codigo !== '') entrada.rapidoCodigo = destino.codigo
+    entrada.rapidoNombre = destino.nombre
+    altaDesdeBusqueda = true
+  }
+  function abrirAlta(): void {
+    altaDesdeBusqueda = false
+    entrada.abrirModalRapido()
+  }
+  async function confirmarAlta(): Promise<void> {
+    await entrada.confirmarProductoRapido()
+    if (altaDesdeBusqueda && !entrada.modalRapidoAbierto) busq.cerrarBusqueda()
+  }
 
   const modo = $derived(modoDe({ modal: modales.tipo, busqueda: busquedaAbierta }))
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
@@ -1102,7 +1124,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     sumar_uno: () => pasoRenglon(sumarRenglon),
     restar_uno: () => pasoRenglon(restarRenglon),
     enviar_codigo: () => void entrada.enviarCodigoActual(),
-    crear_producto: () => entrada.abrirModalRapido(),
+    crear_producto: () => abrirAlta(),
     limpiar_entrada: () => entrada.limpiarTodoEntrada(),
     abrir_busqueda: (ev) => busq.abrirBusqueda(ev),
     cerrar_busqueda: () => busq.cerrarBusqueda(),
@@ -1404,7 +1426,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onCerrarErrorNota={() => notasTurno.limpiarErrorMarcar()}
       onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
       onCambiarOperador={() => modales.abrirOperador()}
-      onCrearProducto={entrada.abrirModalRapido}
+      onCrearProducto={abrirAlta}
       onDescartarCodigo={entrada.limpiarTodoEntrada}
       onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
       onEntendidoQR={(id) => void cobro.entenderPagoQR(id)}
@@ -1511,6 +1533,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
               onCerrar={() => busq.cerrarBusqueda()}
               productosEnTicket={items.filter((i) => i.tipo !== 'AJUSTE').length}
               soloLectura={!abierta}
+              onCrearProducto={operador.estado.rol === 'DUENO' ? crearDesdeBusqueda : null}
             />
           {/if}
         </div>
@@ -1684,7 +1707,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cargandoCategorias={entrada.cargandoCategorias}
     error={entrada.rapidoError}
     enviando={ticket.estado.enviando}
-    onConfirmar={() => void entrada.confirmarProductoRapido()}
+    onConfirmar={() => void confirmarAlta()}
     onCancelar={entrada.cerrarModalRapido}
     onEditar={() => (entrada.rapidoError = null)}
   />

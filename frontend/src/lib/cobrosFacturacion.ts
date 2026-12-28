@@ -182,6 +182,8 @@ export interface DudaFacturar {
   motivo: string
   mensaje: string
   devueltoCentavos: number
+  /** Por cuánto sale la factura con esa devolución: lo que quedó (lo calcula el backend). */
+  aFacturarCentavos: number
   ventaNumeroTicket: number | null
   tickets: { numeroTicket: number; hora: string; totalCentavos: number; enEspera: boolean }[]
   fiados: FiadoPosible[]
@@ -193,6 +195,7 @@ export function dudasDe(e: unknown): DudaFacturar[] {
     motivo: String(m.motivo ?? ''),
     mensaje: String(m.mensaje ?? ''),
     devueltoCentavos: m.monto_devuelto_centavos === undefined ? 0 : entero(m.monto_devuelto_centavos),
+    aFacturarCentavos: m.monto_a_facturar_centavos === undefined ? 0 : entero(m.monto_a_facturar_centavos),
     ventaNumeroTicket: typeof m.venta_numero_ticket === 'number' ? m.venta_numero_ticket : null,
     tickets: (Array.isArray(m.tickets) ? (m.tickets as Array<Record<string, unknown>>) : []).map((t) => ({
       numeroTicket: entero(t.numero_ticket),
@@ -302,6 +305,11 @@ export async function leerTopeConsumidorFinal(api: Api): Promise<number | null> 
   }
 }
 
+/** La frase del backend si hace falta el PIN del Dueño; null con cualquier otro error. */
+export function pideElPin(e: unknown): string | null {
+  return e instanceof ErrorApi && e.codigo === 'pin_requerido' ? e.message : null
+}
+
 export function crearClienteCobrosFacturacion(api: Api) {
   return {
     async configurarFacturacion(id: number, d: { activo: boolean; rubroId: number | null; pin: string }): Promise<void> {
@@ -311,8 +319,9 @@ export function crearClienteCobrosFacturacion(api: Api) {
     async facturar(id: number, pin: string, confirmar = false): Promise<void> {
       await api.pedir('POST', `/api/cobros-recibidos/${id}/facturar`, confirmar ? { pin, confirmar: true } : { pin })
     },
-    async noEsVenta(id: number): Promise<void> {
-      await api.pedir('POST', `/api/cobros-recibidos/${id}/no-es-venta`)
+    /** El PIN del Dueño solo si el backend lo pidió (`pideElPin`); sin él no lleva cuerpo. */
+    async noEsVenta(id: number, pin = ''): Promise<void> {
+      await api.pedir('POST', `/api/cobros-recibidos/${id}/no-es-venta`, pin === '' ? undefined : { pin })
     },
     async volverARevisar(id: number): Promise<void> {
       await api.pedir('POST', `/api/cobros-recibidos/${id}/volver-a-revisar`)

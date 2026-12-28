@@ -61,7 +61,7 @@
     else if (e.codigo === 'sin_conexion') error = { titulo: SIN_CONEXION }
     else if (e.codigo === 'pin_incorrecto') {
       const quedan = e.detalle.intentos_restantes
-      error = { titulo: 'Ese PIN no es el del Dueño.', texto: `Te quedan ${typeof quedan === 'number' ? quedan : '—'} intentos. Al quinto hay que esperar 5 minutos.` }
+      error = { titulo: 'Ese PIN no es el del Dueño.', texto: `Te quedan ${typeof quedan === 'number' ? quedan : '—'} intentos. Al quinto hay que esperar: 5 minutos la primera vez y más si se repite.` }
     } else error = { titulo: e.message }
   }
 

@@ -17,6 +17,7 @@ import {
   avisoFacturarSolos,
   comprobanteCobroDeJSON,
   crearClienteCobrosFacturacion,
+  pideElPin,
   datosFacturacion,
   estadoFacturacionCuenta,
   etiquetaFiscalCobro,
@@ -251,6 +252,32 @@ describe('cliente HTTP de facturación de cobros (RF-81, RN-21)', () => {
       ['POST', '/api/cobros-recibidos/42/volver-a-revisar', undefined],
       ['POST', '/api/fiscal/cobros-recibidos/42/nota-credito', { monto_centavos: 150_000, pin: '1234' }],
     ])
+  })
+  // N-37, RN-21, ADR 0084: «No es venta» va sin cuerpo; tras `pin_requerido` se repite con el PIN del Dueño.
+  it('no es venta: sin PIN no manda cuerpo; con PIN lo manda', async () => {
+    const { cliente, llamadas } = armar({}, {})
+    await cliente.noEsVenta(42, '')
+    await cliente.noEsVenta(42, '1234')
+    expect(llamadas()).toEqual([
+      ['POST', '/api/cobros-recibidos/42/no-es-venta', undefined],
+      ['POST', '/api/cobros-recibidos/42/no-es-venta', { pin: '1234' }],
+    ])
+  })
+  // N-37: solo `pin_requerido` abre la ventana del PIN, con la frase del backend.
+  it('pideElPin reconoce solo pin_requerido', () => {
+    const frase = 'Ingresá el PIN del Dueño para marcar que no es venta.'
+    expect(pideElPin(new ErrorApi('pin_requerido', frase, 403))).toBe(frase)
+    expect(pideElPin(new ErrorApi('estado_invalido', 'No.', 409))).toBeNull()
+    expect(pideElPin(new Error('x'))).toBeNull()
+  })
+  // N-08, D20, ADR 0114: con una devolución parcial se dice por cuánto sale la factura, no «por el total».
+  it('devuelto: el aviso dice el importe que queda', () => {
+    const e = new ErrorApi('pago_anotado', 'x', 409, {
+      motivos: [{ motivo: 'devuelto', mensaje: 'm', monto_devuelto_centavos: 50_000, monto_a_facturar_centavos: 300_050 }],
+    })
+    const [d] = dudasDe(e)
+    expect(d.aFacturarCentavos).toBe(300_050)
+    expect(avisoDeDuda(d, new Date()).texto).toBe('Si lo facturás, sale por $3.000,50.')
   })
   // RF-81, RN-21, ADR 0111: «Facturar igual» repite con confirmar y el PIN; el 409 trae los pagos anotados.
   it('facturar igual manda pin y confirmar, y lee los candidatos del 409', async () => {

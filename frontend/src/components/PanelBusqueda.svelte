@@ -4,7 +4,8 @@
   // (stores/busqueda.svelte.ts); ↑/↓ y Enter los resuelve la caja con
   // teclado/caja.ts; un clic o toque en una fila la agrega. Esc o Alt+V
   // vuelven a Escaneo. Una lectura del lector va al ticket y la búsqueda sigue
-  // abierta. T-PC1-11 / T-PC1-13.
+  // abierta. T-PC1-11 / T-PC1-13. Sin resultados, el Dueño tiene «Crear producto»
+  // (U-084): solo con clic o Tab + Enter; el Enter de Buscar no crea nada (RF-31).
   import { onMount } from 'svelte'
   import { textoPack, type FilaBusqueda } from '../lib/busqueda'
   import { formatearPantalla } from '../lib/dinero'
@@ -26,6 +27,7 @@
     onCerrar,
     productosEnTicket = 0,
     soloLectura = false,
+    onCrearProducto = null,
   }: {
     estado: EstadoBusquedaDatos
     onEscribir: (texto: string) => void
@@ -41,6 +43,8 @@
     productosEnTicket?: number
     /** Sin turno: solo consulta, sin «agregar al ticket». */
     soloLectura?: boolean
+    /** Alta rápida desde «No hay resultados»; null si quien opera no es el Dueño. */
+    onCrearProducto?: (() => void) | null
   } = $props()
 
   let campo: HTMLInputElement | undefined = $state()
@@ -100,6 +104,11 @@
   }
   const hayPanel = $derived(estado.error !== null || sinResultados || estado.resultados.length > 0)
 
+  /** Con el botón enfocado, Enter y Espacio son suyos: que la caja no los tome como «agregar». */
+  function teclaEnBoton(ev: KeyboardEvent): void {
+    if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation()
+  }
+
   /** El clic no se lleva el foco de Buscar. */
   function retenerFoco(ev: Event): void {
     ev.preventDefault()
@@ -155,7 +164,12 @@
         {#if estado.error}
           <p class="m-0 bg-error-fondo px-4 py-2 text-texto font-medium text-error" role="alert">{estado.error}</p>
         {:else if sinResultados}
-          <p class="m-0 px-4 py-3 text-texto text-tinta-suave">No hay resultados</p>
+          <div class="flex flex-wrap items-center gap-3 px-4 py-3">
+            <p class="m-0 text-texto text-tinta-suave">No hay resultados</p>
+            {#if onCrearProducto && !soloLectura}
+              <Boton tamano="chico" data-testid="crear-desde-busqueda" onmousedown={retenerFoco} onkeydown={teclaEnBoton} onclick={onCrearProducto}>Crear producto</Boton>
+            {/if}
+          </div>
         {/if}
 
         {#if estado.resultados.length > 0}

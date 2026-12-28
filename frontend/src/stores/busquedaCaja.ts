@@ -51,8 +51,8 @@ export function crearBusquedaCaja(deps: DepsBusquedaCaja) {
   }
 
   // Enter en Búsqueda (RF-01, RF-27): espera la búsqueda pendiente y agrega la
-  // fila resaltada. Sin resultados: sonido de error, la búsqueda sigue y no se
-  // ofrece alta rápida.
+  // fila resaltada. Sin resultados: sonido de error y la búsqueda sigue; Enter
+  // no crea nada (el Dueño tiene el botón «Crear producto» del panel, U-084).
   async function elegirResultado(): Promise<void> {
     const habiaError = buscador.estado.error !== null
     const fila = await buscador.elegir()

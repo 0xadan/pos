@@ -340,7 +340,8 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
     await expect(panel.getByLabel('Cuotas', { exact: true })).toHaveValue('3')
     await expect(panel.getByLabel('Recargo (%)')).toHaveValue('15')
     await expect(panel.getByTestId('cobro-tarjeta-total')).toHaveText('$11.500')
-    await expect(dialogo(page).getByTestId('cobro-total-con-recargo')).toHaveText('Total a cobrar: $11.500')
+    // N-22: el botón dice lo mismo que se anota, con el recargo.
+    await expect(dialogo(page).getByTestId('boton-confirmar-cobro')).toHaveAccessibleName('Cobrar $11.500')
 
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()

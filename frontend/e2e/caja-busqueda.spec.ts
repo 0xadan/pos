@@ -22,7 +22,7 @@
 //     muestra nombre, marca (si tiene), precio ("$4.500"; pesables "$12.000/kg";
 //     genéricos "Precio libre"), referencia y código. Sin resultados: texto
 //     "No hay resultados". Con hay_mas: "Hay más resultados: escribí más".
-//     Clic/toque en una fila la agrega. Sin botón "Crear producto ahora".
+//     Clic/toque en una fila la agrega. Sin resultados, «Crear producto» solo para el Dueño (U-084).
 //   - Al agregar un NORMAL (Enter o clic) la búsqueda se cierra: indicador
 //     "ESCANEO" y foco en "Código". NORMAL por nombre/referencia → POST
 //     /api/caja/ticket/productos {producto_id, multiplicador}; con
@@ -59,7 +59,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tituloCaja,
-  tonosError, BOTON_CREAR_PRODUCTO} from './ayudas'
+  tonosError, BOTON_CREAR_PRODUCTO, PIN_E2E, bajarCajeros} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -408,26 +408,91 @@ test('búsqueda: A con el código del pack agrega el pack; por nombre, la unidad
   await limpiarTicketSiExiste(page)
 })
 
-// RF-01 RF-31 (hueco 9): sin resultados, Enter suena error, la búsqueda sigue
-// y no se ofrece alta rápida.
-test('búsqueda: sin resultados Enter suena error y no ofrece alta', async ({ page }) => {
-  await cajaLista(page)
-  const ps = capturarPedidos(page)
+/** Deja la caja con un Cajero elegido (RN-21); devuelve cómo volver al Dueño sin verificar y darlo de baja. */
+async function operarComoCajero(page: Page): Promise<() => Promise<void>> {
+  const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+  await bajarCajeros(page)
+  const nombre = `Cajero${[...String(Date.now())].map((d) => 'abcdefghij'[Number(d)]).join('')}`
+  const alta = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  const { usuario } = (await alta.json()) as { usuario: { id: number } }
+  const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
+  const dueno = lista.usuarios.find((u) => u.rol === 'DUENO')!.id
+  expect((await page.request.post('/api/operador', con({ usuario_id: usuario.id, pin: '4321' }))).status()).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('indicador-operador')).toContainText(nombre)
+  await expect(page.getByLabel('Código')).toBeFocused()
+  return async () => {
+    await page.request.post('/api/operador', con({ usuario_id: dueno, pin: PIN_E2E }))
+    await page.request.post('/api/operador/salir', con({}))
+    await page.request.post(`/api/usuarios/${usuario.id}/baja`, con({ pin: PIN_E2E }))
+  }
+}
 
-  await buscar(page, 'm', 'zzzz')
+// RF-01 RF-31 (hueco 9): sin resultados, Enter suena error, la búsqueda sigue
+// y a un Cajero no se le ofrece alta rápida (U-084).
+test('búsqueda: sin resultados Enter suena error y a un Cajero no le ofrece alta', async ({ page }) => {
+  await cajaLista(page)
+  const volver = await operarComoCajero(page)
+  try {
+    const ps = capturarPedidos(page)
+
+    await buscar(page, 'm', 'zzzz')
+    await expect(panelBusqueda(page).getByText(TXT_SIN_RESULTADOS)).toBeVisible()
+    await expect(filas(page)).toHaveCount(0)
+    const antes = await tonosError(page)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+    await expect(panelBusqueda(page)).toBeVisible()
+    await expect(indicador(page)).toHaveText('Modo Búsqueda')
+    await expect(panelBusqueda(page).getByLabel('Buscar')).toHaveValue('zzzz')
+    await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+    expect(posts(ps)).toEqual([])
+    await page.keyboard.press('Escape')
+    await cerroBusqueda(page)
+  } finally {
+    await volver()
+  }
+})
+
+// RF-01 RF-31 (U-084): al Dueño sí se le ofrece; Enter en Buscar no crea, y el botón abre el alta con lo tipeado.
+test('búsqueda: sin resultados el Dueño crea el producto con el botón, nunca con Enter', async ({ page }) => {
+  await cajaLista(page)
+  const sello = String(Date.now())
+  const nombre = `Zzqx ${sello}`
+  const ps = capturarPedidos(page)
+  const alta = page.getByRole('dialog', { name: 'Producto nuevo' })
+  const boton = panelBusqueda(page).getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })
+
+  await buscar(page, 'm', nombre)
   await expect(panelBusqueda(page).getByText(TXT_SIN_RESULTADOS)).toBeVisible()
-  await expect(filas(page)).toHaveCount(0)
+  await expect(boton).toBeVisible()
   const antes = await tonosError(page)
   await page.keyboard.press('Enter')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
-  await expect(panelBusqueda(page)).toBeVisible()
-  await expect(indicador(page)).toHaveText('Modo Búsqueda')
-  await expect(panelBusqueda(page).getByLabel('Buscar')).toHaveValue('zzzz')
-  await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
-  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await expect(alta).toHaveCount(0)
   expect(posts(ps)).toEqual([])
+
+  // Con el mouse: abre el alta con lo tipeado; Esc vuelve a la búsqueda.
+  await boton.click()
+  await expect(alta.getByLabel('Nombre')).toHaveValue(nombre)
   await page.keyboard.press('Escape')
+  await expect(alta).toHaveCount(0)
+  await expect(panelBusqueda(page).getByLabel('Buscar')).toBeFocused()
+
+  // Con el teclado: Tab hasta el botón y Enter. Al crear, entra al ticket y la búsqueda se cierra.
+  await page.keyboard.press('Tab')
+  await expect(boton).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(alta.getByLabel('Nombre')).toHaveValue(nombre)
+  await alta.getByLabel('Código leído').fill(sello)
+  await alta.getByLabel('Precio', { exact: true }).fill('100')
+  await alta.getByRole('button', { name: 'Crear y agregar al ticket' }).click()
+  await expect(alta).toHaveCount(0)
   await cerroBusqueda(page)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await limpiarTicketSiExiste(page)
 })
 
 // CP-25 RN-15 @PC-1 HU-01 "Letras en modo Búsqueda no disparan comandos"

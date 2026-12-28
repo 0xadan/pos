@@ -16,4 +16,14 @@ describe('PanelBusqueda', () => {
     expect(html('articulo')).toContain('placeholder="Nombre, marca o código"')
     expect(html('referencia')).toContain('placeholder="Código de referencia"')
   })
+
+  // RF-31, RF-01 (U-084): sin resultados el alta se ofrece solo si la caja la pasa (Dueño) y se puede agregar.
+  it('sin resultados ofrece «Crear producto» solo con el alta y la caja abierta', () => {
+    const estado: EstadoBusquedaDatos = { tipo: 'articulo', texto: 'zzzz', resultados: [], seleccion: -1, hayMas: false, cargando: false, buscado: true, error: null }
+    const vacio = (extra: { onCrearProducto?: () => void; soloLectura?: boolean }): string =>
+      render(PanelBusqueda, { props: { estado, onEscribir: () => {}, onElegir: () => {}, onCerrar: () => {}, ...extra } }).body
+    expect(vacio({ onCrearProducto: () => {} })).toContain('data-testid="crear-desde-busqueda"')
+    expect(vacio({})).not.toContain('Crear producto')
+    expect(vacio({ onCrearProducto: () => {}, soloLectura: true })).not.toContain('Crear producto')
+  })
 })

@@ -79,6 +79,9 @@
     ]
   }
 
+  // Con parte de la plata devuelta, la factura sale por lo que quedó (lo dice el backend).
+  const importeAFacturar = (dudas: readonly DudaFacturar[]): number => dudas.find((d) => d.aFacturarCentavos > 0)?.aFacturarCentavos ?? cobro.montoCentavos
+
   const mayuscula = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 
   const quien = (p: PagoPosible): string =>
@@ -119,7 +122,7 @@
     accion={(pin) => facturar(pin, true)}
     alTerminar={terminar}
   >
-    <ResumenCobro filas={[['Cobro', `${detalleCobro(cobro)} · ${cuandoEnFrase(cobro.fechaPago, ahora)}`], ['Importe', formatearPantalla(cobro.montoCentavos)]]} />
+    <ResumenCobro filas={[['Cobro', `${detalleCobro(cobro)} · ${cuandoEnFrase(cobro.fechaPago, ahora)}`], ['Importe', formatearPantalla(importeAFacturar(dudas))]]} />
     {#each avisos(candidatos, dudas) as a (a.titulo)}
       <Aviso tipo="atencion" titulo={a.titulo} texto={a.texto} testid="aviso-antes-de-facturar" />
     {/each}
