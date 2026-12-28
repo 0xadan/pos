@@ -261,8 +261,8 @@ type Repositorio interface {
 	ContarParcialesCierre(ctx context.Context, q db.Ejecutor) (int, error)
 	// ContarPausadas cuenta los tickets en espera.
 	ContarPausadas(ctx context.Context, q db.Ejecutor) (int, error)
-	// ListarCerrados devuelve los turnos CERRADO, el más reciente primero.
-	ListarCerrados(ctx context.Context, q db.Ejecutor, limite int) ([]dominio.CierreTurno, error)
+	// ListarCerrados devuelve los turnos CERRADO, el más reciente primero; deUsuario 0 = los de todos.
+	ListarCerrados(ctx context.Context, q db.Ejecutor, limite int, deUsuario int64) ([]dominio.CierreTurno, error)
 	// ObtenerCierre devuelve un turno CERRADO; abierto o inexistente: ErrCierreNoExiste.
 	ObtenerCierre(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.CierreTurno, error)
 	// PausadasAlCerrar devuelve los tickets en espera que quedaron y los que canceló el cierre.

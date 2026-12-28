@@ -101,6 +101,7 @@ type CierreTurno struct {
 	DiferenciaCentavos dinero.Centavos
 	Conteo             []RenglonConteo // nil si no se cargó billete por billete
 	CerradoPor         string          // quien hizo el Z (Operador es quien abrió)
+	AbrioID, CerroID   int64           // sus usuarios: el Cajero ve solo los cierres que abrió o cerró
 	VendidoCentavos    dinero.Centavos // ventas cobradas en el turno
 	CantidadVentas     int
 	Nota               string // nota del cierre; "" sin nota

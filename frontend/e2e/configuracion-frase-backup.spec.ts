@@ -212,7 +212,7 @@ test('frase: @PC-6 RNF-04 si no carga el estado, avisa y reintenta', async ({ pa
   await expect(page.getByTestId('frase-aviso')).toContainText('Falta la contraseña de las copias.')
 })
 
-// RN-21: el Cajero no ve la tarjeta ni pide la frase (la API le da 403).
+// RN-21, ADR 0141: el Cajero no entra a Configuración: la dirección escrita lo devuelve a la caja, sin pedir la frase.
 test('frase: @PC-6 RN-21 el Cajero no ve «Frase del backup»', async ({ page }) => {
   const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
   await abrirEmparejada(page)
@@ -227,12 +227,10 @@ test('frase: @PC-6 RN-21 el Cajero no ve «Frase del backup»', async ({ page })
     expect((await page.request.post('/api/operador', con({ usuario_id: usuario.id, pin: '4321' }))).status()).toBe(200)
     await page.reload()
     page.on('request', (r) => pedidos.push(new URL(r.url()).pathname))
-    // El menú del Cajero no tiene «Configuración» (C-Venta): se entra por la dirección, que es lo que hay que cubrir.
     await page.goto('/#/configuracion/backup')
-    await expect(seccion(page)).toBeVisible()
+    await expect(page).toHaveURL(/#\/$/)
+    await expect(seccion(page)).toHaveCount(0)
     await expect(page.getByTestId('backup-frase')).toHaveCount(0)
-    await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
-    await expect(seccion(page)).not.toContainText('Contraseña de las copias')
     expect(pedidos).not.toContain('/api/backups/frase')
   } finally {
     await page.request.post('/api/operador', con({ usuario_id: dueno.id, pin: PIN_E2E }))

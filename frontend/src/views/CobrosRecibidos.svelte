@@ -447,15 +447,15 @@
     />
   {/if}
   {#if tokenRechazado}
-    <Aviso tipo="error" titulo="Mercado Pago rechazó la conexión de una cuenta." accion={{ texto: 'Ir a Configuración', href: '#/configuracion/cuentas-de-cobro' }} rol="alert" />
+    <Aviso tipo="error" titulo="Mercado Pago rechazó la conexión de una cuenta." texto={sinFacturar ? 'Avisale al Dueño.' : undefined} accion={sinFacturar ? undefined : { texto: 'Ir a Configuración', href: '#/configuracion/cuentas-de-cobro' }} rol="alert" />
   {/if}
   {#if sinRubro}
     <Aviso
       tipo="atencion"
       titulo={sinRubro.titulo}
-      texto="Sin eso, sus cobros no se pueden facturar."
+      texto={sinFacturar ? 'Sin eso, sus cobros no se pueden facturar. Avisale al Dueño.' : 'Sin eso, sus cobros no se pueden facturar.'}
       testid="cobro-aviso-rubro"
-      accion={{ texto: 'Ir a Cuentas de cobro', href: sinRubro.href }}
+      accion={sinFacturar ? undefined : { texto: 'Ir a Cuentas de cobro', href: sinRubro.href }}
     />
   {/if}
   {#if sinTope && leyoTope}

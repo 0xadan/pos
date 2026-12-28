@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GESTION, navGestionPara, pantallaPermitida } from './gestion'
 
 describe('navGestionPara', () => {
-  it('Cajero: sin Hoy, Ofertas, Compras, Asistente (vedadas, RN-21) ni Configuración (no se le muestra), y el resto en el mismo orden', () => {
+  it('Cajero: sin Hoy, Ofertas, Compras, Asistente ni Configuración (vedadas, RN-21), y el resto en el mismo orden', () => {
     expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'etiquetas', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'informes'])
   })
   it('Dueño y sin cargar: la barra completa', () => {
@@ -37,8 +37,10 @@ describe('pantallaPermitida', () => {
     expect(pantallaPermitida('compras', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('conciliacion', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('conciliacion', 'DUENO')).toBe(true)
+    expect(pantallaPermitida('configuracion', 'CAJERO')).toBe(false)
+    expect(pantallaPermitida('configuracion', 'DUENO')).toBe(true)
     expect(pantallaPermitida('control', 'DUENO')).toBe(true)
-    for (const p of ['productos', 'clientes', 'etiquetas', 'cobros-recibidos', 'facturacion-pendiente', 'informes', 'configuracion']) {
+    for (const p of ['productos', 'clientes', 'etiquetas', 'cobros-recibidos', 'facturacion-pendiente', 'informes']) {
       expect(pantallaPermitida(p, 'CAJERO')).toBe(true)
     }
   })

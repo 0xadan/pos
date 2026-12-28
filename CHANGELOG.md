@@ -30,6 +30,11 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - **El precio de venta va siempre en un recuadro amarillo:** en la ficha, el alta, el grupo de precio y el alta rápida de la caja, sin otro borde adentro. En la caja va a todo el ancho, con lo que ganás al lado.
   - **Cobrar con tarjeta a mano pide menos:** la marca, las cuotas y el recargo, en un solo renglón. Ya no pide los últimos 4.
   - **El alta por código completa los datos sin el aviso «Encontramos este código».**
+- **El Cajero ve solo sus cierres** en «Cierres anteriores» (`F6`): los que abrió o cerró él. Vos seguís viendo todos. Al abrir la caja ve cuánto quedó en el cajón, sin la diferencia del cierre de otro (ADR 0141).
+- **El Cajero ya no entra a Configuración,** ni escribiendo la dirección: vuelve a la caja (ADR 0141).
+- **El cliente ve «¡Gracias!» y su vuelto** en la segunda pantalla cuando paga en efectivo (ADR 0141).
+- **Al fiar, la caja dice bien cuándo se factura:** al pagarlo con QR, tarjeta o transferencia; en efectivo, solo si lo piden.
+- **El Asistente muestra siempre los datos que usó,** sin tener que abrirlos.
   - **Una sola palabra: «turno».** El aviso dice «Primero abrí el turno.» (propuesta 0165) y la lista de teclas habla de «renglón» y «ventana» (propuesta 0166). Ninguna tecla cambió.
   - **Las teclas se ven con `Alt` sin que nada se mueva,** y las ventanas ya no saltan de lugar.
   - **Fechas y precios iguales en todos lados:** «Hoy 10:40», «28/12 10:40», «$12.000 el kilo». Las fechas se escriben como dd/mm/aaaa.

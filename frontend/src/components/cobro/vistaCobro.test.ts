@@ -45,7 +45,7 @@ describe('textoFactura', () => {
 
   it('efectivo y fiado no dependen del negocio de una cuenta', () => {
     expect(textoFactura({ ...base, medio: 'EFECTIVO', estado: 'no', negocioListo: false })).toEqual({ titulo: 'Sin factura.', texto: '', pendiente: false })
-    expect(textoFactura({ ...base, medio: 'FIADO', estado: 'no' })).toEqual({ titulo: 'Sin factura.', texto: 'El fiado se factura cuando lo paga.', pendiente: false })
+    expect(textoFactura({ ...base, medio: 'FIADO', estado: 'no' })).toEqual({ titulo: 'Sin factura.', texto: 'El fiado se factura al pagarlo con QR, tarjeta o transferencia. En efectivo, solo si lo piden.', pendiente: false })
     expect(textoFactura({ ...base, medio: 'EFECTIVO', estado: 'si', facturar: true })).toEqual({ titulo: '', texto: 'Factura C por $12.500,50.', pendiente: false })
   })
 })

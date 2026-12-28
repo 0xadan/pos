@@ -83,7 +83,7 @@
 
   // Carga el ticket solo con turno abierto (RF-20, evita 409) y lo recarga al
   // reconectar WebSocket mientras el turno sigue abierto (RF-05). T-PC1-10.
-  // RN-21: un Cajero no entra a Compras (daría 403): vuelve a la caja.
+  // RN-21: un Cajero no entra a Compras (daría 403) ni a Configuración: vuelve a la caja.
   $effect(() => {
     if (!pantallaPermitida(ruta.actual, operador.estado.rol)) irA('#/')
   })

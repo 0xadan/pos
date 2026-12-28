@@ -77,7 +77,7 @@
     {:else if factura?.estado === 'rechazada'}
       <Aviso tipo="atencion" titulo="ARCA rechazó la factura." texto="Miralo en Facturas." testid="cobro-cc-panel-factura" />
     {:else if hecho.pago.medio === 'EFECTIVO'}
-      <Aviso tipo="info" titulo="Sin factura." texto={sinNadaParaFacturar || hecho.sinFacturaMotivo ? 'Ese pago no tiene nada para facturar.' : 'El efectivo no se factura.'} testid="cobro-cc-panel-factura" />
+      <Aviso tipo="info" titulo="Sin factura." texto={sinNadaParaFacturar || hecho.sinFacturaMotivo ? 'Ese pago no tiene nada para facturar.' : 'En efectivo se factura solo si lo piden.'} testid="cobro-cc-panel-factura" />
     {:else if hecho.sinFacturaMotivo}
       <Aviso tipo="info" titulo="Sin factura." texto="Ese pago no tiene nada para facturar." testid="cobro-cc-panel-factura" />
     {:else if facturableCentavos === 0 || hecho.factura === null}

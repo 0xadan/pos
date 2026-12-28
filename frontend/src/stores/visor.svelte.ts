@@ -1,7 +1,7 @@
 // Estado del visor del cliente (RF-52, HU-13, CP-16): el ticket que manda la caja por WebSocket
-// (`ticket_visor`, `cobro_visor`), el «¡Gracias!» de 5 s, el aviso de «Sin conexión» a los 5 s sin
+// (`ticket_visor`, `cobro_visor`, `venta_visor`), el «¡Gracias!» de 5 s (con el vuelto, si pagó en efectivo), el aviso de «Sin conexión» a los 5 s sin
 // WebSocket y el flag apagado. Solo lectura: no muta nada en el backend. T-PC5-05.
-import { qrDeJSON, qrEnEspera, ticketDeJSON, TICKET_VACIO, type VisorTicket } from '../lib/visor'
+import { qrDeJSON, qrEnEspera, ticketDeJSON, ventaDeJSON, TICKET_VACIO, type VisorTicket } from '../lib/visor'
 import { leerTicketVisor, type RespuestaVisor } from '../lib/visorApi'
 import type { FacturaVisor } from '../lib/visorFactura'
 import type { EstadoConexion, MensajeWS } from '../lib/ws'
@@ -15,6 +15,8 @@ export interface EstadoVisor {
   ticket: VisorTicket
   /** Monto aprobado mientras se muestra «¡Gracias!»; null fuera de esos segundos. */
   pagadoCentavos: number | null
+  /** Vuelto de esa venta; 0 si no hay. */
+  vueltoCentavos: number
   sinConexion: boolean
   apagado: boolean
   /** Factura cuyo QR pidió mostrar la caja (RF-55); se va con la venta siguiente. */
@@ -22,7 +24,7 @@ export interface EstadoVisor {
 }
 
 export function crearVisor(leer: () => Promise<RespuestaVisor>) {
-  const estado = $state<EstadoVisor>({ ticket: TICKET_VACIO, pagadoCentavos: null, sinConexion: false, apagado: false, factura: null })
+  const estado = $state<EstadoVisor>({ ticket: TICKET_VACIO, pagadoCentavos: null, vueltoCentavos: 0, sinConexion: false, apagado: false, factura: null })
   let activo = false
   let versionWS = 0
   let lectura = 0
@@ -33,6 +35,14 @@ export function crearVisor(leer: () => Promise<RespuestaVisor>) {
     if (temporizadorGracias !== null) clearTimeout(temporizadorGracias)
     temporizadorGracias = null
     estado.pagadoCentavos = null
+    estado.vueltoCentavos = 0
+  }
+
+  function mostrarGracias(pagado: number, vuelto = 0): void {
+    quitarGracias()
+    estado.pagadoCentavos = pagado
+    estado.vueltoCentavos = vuelto
+    temporizadorGracias = setTimeout(quitarGracias, GRACIAS_MS)
   }
 
   async function cargar(): Promise<void> {
@@ -79,15 +89,16 @@ export function crearVisor(leer: () => Promise<RespuestaVisor>) {
         // mixto la venta sigue abierta y el total queda a la vista.
         const total = estado.ticket.totalCentavos
         if (total === 0 || q.montoCentavos >= total) {
-          quitarGracias()
-          estado.pagadoCentavos = q.montoCentavos
-          temporizadorGracias = setTimeout(quitarGracias, GRACIAS_MS)
+          mostrarGracias(q.montoCentavos)
         }
         estado.ticket = { ...estado.ticket, cobroQR: null }
       } else {
         // Vencido, Cancelado y Rechazado quitan el aviso; Creado, EsperandoPago y Timeout lo ponen.
         estado.ticket = { ...estado.ticket, cobroQR: qrEnEspera(q.estado) ? q : null }
       }
+    } else if (m.tipo === 'venta_visor') {
+      const v = ventaDeJSON(datos)
+      if (v !== null) mostrarGracias(v.pagadoCentavos, v.vueltoCentavos)
     } else if (m.tipo === 'configuracion_cambiada') {
       void cargar()
     }

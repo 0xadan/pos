@@ -2,7 +2,7 @@
   // Apertura del turno con el efectivo inicial (lámina Z-Abrir-turno; RF-20; de $0 a $100.000.000). Las teclas (Enter,
   // Esc, Alt+V) las maneja la caja con teclado/caja.ts; acá las letras van al campo (RN-15, modo Modal). Atajos
   // $10.000 / $20.000 / $30.000. El campo no pierde el foco: la ✕ y los botones no lo toman y, si se toca otra parte,
-  // vuelve. El último cierre sale de GET /api/caja/cierres?limite=1 (no exige turno).
+  // vuelve. El último cierre sale de GET /api/caja/ultimo-cierre (no exige turno).
   import { onMount } from 'svelte'
   import { crearClienteCaja } from '../lib/cajaApi'
   import { formatearPantalla, parsearCentavos } from '../lib/dinero'
@@ -37,7 +37,7 @@
   const caja = crearClienteCaja(api)
   let campo: HTMLInputElement | undefined = $state()
   let dialogo: HTMLDivElement | undefined = $state()
-  let ultimoCierre = $state<{ cuando: string; quedo: string; diferencia: string } | null>(null)
+  let ultimoCierre = $state<{ cuando: string; quedo: string; diferencia: string | null } | null>(null)
 
   // Igual que validarFondo: «20000,» todavía no se entiende.
   const centavos = $derived(parsearCentavos(texto))
@@ -45,19 +45,18 @@
 
   onMount(() => {
     void caja
-      .listarCierres(1)
-      .then((l) => {
-        if (l.length === 0) return
-        const frase = textoUltimoCierre(l[0].cierre, new Date())
+      .ultimoCierre()
+      .then((c) => {
+        if (c === null) return
+        const frase = textoUltimoCierre(c.cierre, new Date())
         // «El último turno cerró ayer a las 21:10.» → «ayer 21:10».
         if (frase === null) return
         const cuando = frase.replace('El último turno cerró ', '').replace(' a las ', ' ').replace(/\.$/, '')
-        const c = l[0]
         ultimoCierre = {
-          cuando: c.cerradoPor === undefined ? cuando : `${cuando} · ${c.cerradoPor}`,
+          cuando: c.cerradoPor === '' ? cuando : `${cuando} · ${c.cerradoPor}`,
           // Lo contado al cerrar.
-          quedo: c.contadoEfectivoCentavos === undefined ? '—' : formatearPantalla(c.contadoEfectivoCentavos),
-          diferencia: textoDiferenciaLienzo(c.diferenciaCentavos),
+          quedo: formatearPantalla(c.contadoEfectivoCentavos),
+          diferencia: c.diferenciaCentavos === null ? null : textoDiferenciaLienzo(c.diferenciaCentavos),
         }
       })
       .catch(() => {
@@ -154,12 +153,14 @@
       <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
         <span class="flex-1">Último cierre</span><b>{ultimoCierre.cuando}</b>
       </div>
-      <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
+      <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5 last:border-b-0">
         <span class="flex-1">Quedó en el cajón</span><b>{ultimoCierre.quedo}</b>
       </div>
-      <div class="flex min-h-7.5 items-center gap-2 px-2.5">
-        <span class="flex-1">Diferencia de ese cierre</span><b>{ultimoCierre.diferencia}</b>
-      </div>
+      {#if ultimoCierre.diferencia !== null}
+        <div class="flex min-h-7.5 items-center gap-2 px-2.5">
+          <span class="flex-1">Diferencia de ese cierre</span><b>{ultimoCierre.diferencia}</b>
+        </div>
+      {/if}
     </div>
   {/if}
 

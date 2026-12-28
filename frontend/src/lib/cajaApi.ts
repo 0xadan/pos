@@ -158,6 +158,14 @@ export interface CierreListado {
   cantidadVentas?: number
 }
 
+/** Lo que se ve al abrir un turno. `diferenciaCentavos` es null cuando el Cajero mira el cierre de otro (RN-21). */
+export interface UltimoCierre {
+  cierre: string
+  cerradoPor: string
+  contadoEfectivoCentavos: number
+  diferenciaCentavos: number | null
+}
+
 export interface ClienteCaja {
   registrarMovimiento(p: PedidoMovimiento): Promise<MovimientoCaja>
   cierreX(op: { imprimir: boolean; hasta?: string | null }): Promise<CierreX>
@@ -177,7 +185,10 @@ export interface ClienteCaja {
   efectivoEnCajon(pin: string): Promise<number>
   /** Solo sí o no, sin cifras, y solo con el Dueño verificado (RF-20, propuesta 0135). */
   convieneRetiro(): Promise<boolean>
+  /** Con un Cajero, solo los que abrió o cerró él. */
   listarCierres(limite?: number): Promise<CierreListado[]>
+  /** El último de la caja, sea de quien sea; null si todavía no hubo. */
+  ultimoCierre(): Promise<UltimoCierre | null>
   reimprimirCierre(turnoId: number): Promise<void>
 }
 
@@ -397,6 +408,18 @@ export function crearClienteCaja(api: Api): ClienteCaja {
         if (c.cantidad_ventas !== undefined && c.cantidad_ventas !== null) out.cantidadVentas = entero(c.cantidad_ventas, 0)
         return out
       })
+    },
+
+    async ultimoCierre() {
+      const u = objeto(await api.pedir<unknown>('GET', '/api/caja/ultimo-cierre')).ultimo
+      if (u === null || u === undefined) return null
+      const c = objeto(u)
+      return {
+        cierre: texto(c.cierre),
+        cerradoPor: texto(c.cerrado_por),
+        contadoEfectivoCentavos: entero(c.contado_efectivo_centavos),
+        diferenciaCentavos: c.diferencia_centavos === null ? null : entero(c.diferencia_centavos),
+      }
     },
 
     async efectivoEnCajon(pin) {

@@ -430,6 +430,32 @@ func (m *manejador) listarCierres(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
+// ultimoCierreSalida: la diferencia va en null cuando el Cajero mira el cierre de otro (RN-21).
+type ultimoCierreSalida struct {
+	Cierre                  string `json:"cierre"`
+	CerradoPor              string `json:"cerrado_por"`
+	ContadoEfectivoCentavos int64  `json:"contado_efectivo_centavos"`
+	DiferenciaCentavos      *int64 `json:"diferencia_centavos"`
+}
+
+// ultimoCierre es GET /api/caja/ultimo-cierre: {"ultimo": null} si todavía no hubo ninguno.
+func (m *manejador) ultimoCierre(w http.ResponseWriter, r *http.Request) {
+	c, err := m.svc.UltimoCierre(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	var out *ultimoCierreSalida
+	if c != nil {
+		out = &ultimoCierreSalida{Cierre: db.Fecha(c.Cierre), CerradoPor: c.CerradoPor, ContadoEfectivoCentavos: int64(c.ContadoCentavos)}
+		if c.VeDiferencia {
+			d := int64(c.DiferenciaCentavos)
+			out.DiferenciaCentavos = &d
+		}
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]*ultimoCierreSalida{"ultimo": out})
+}
+
 func (m *manejador) reimprimirCierre(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {

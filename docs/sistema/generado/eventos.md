@@ -77,3 +77,4 @@ saludo que manda `backend/internal/shared/tiemporeal/ws.go` al conectar.
 | impresora | hardware | backend/internal/hardware/adaptadores/tiemporeal/avisador.go Avisar |
 | ticket_visor | pos | backend/internal/pos/servicio/visor.go AvisarVisor |
 | ticket_visor | pos | backend/internal/pos/servicio/visor.go avisarVisorVacio |
+| venta_visor | pos | backend/internal/pos/servicio/visor.go avisarVentaVisor |

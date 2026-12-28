@@ -179,6 +179,18 @@ export function textoPagaste(montoCentavos: number): string {
   return `Pagaste ${formatearPantalla(montoCentavos)}`
 }
 
+export function textoVuelto(centavos: number): string {
+  return `Tu vuelto: ${formatearPantalla(centavos)}`
+}
+
+/** `venta_visor`: una venta cobrada con algo de efectivo; null si no se entiende. */
+export function ventaDeJSON(datos: unknown): { pagadoCentavos: number; vueltoCentavos: number } | null {
+  const d = (typeof datos === 'object' && datos !== null ? datos : {}) as Record<string, unknown>
+  const { pagado_centavos: pagado, vuelto_centavos: vuelto } = d
+  if (typeof pagado !== 'number' || typeof vuelto !== 'number' || !Number.isSafeInteger(pagado) || !Number.isSafeInteger(vuelto)) return null
+  return { pagadoCentavos: pagado, vueltoCentavos: vuelto }
+}
+
 export function textoDescuento(centavos: number): string {
   return `Descuento ${formatearConMenos(centavos)}`
 }

@@ -1,7 +1,7 @@
 # Rutas del servidor
 
 GENERADO, no editar a mano. Se regenera con `python3 scripts/documentacion/generar.py`.
-430 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
+431 rutas, ordenadas por ruta. Ejemplo: `grep '/api/clientes' docs/sistema/generado/rutas.md`.
 «Quién» sale de `backend/internal/shared/permisos/rutas.go` y de `backend/internal/shared/sesion/http.go`. «Sin sesión» es que no pide pantalla emparejada.
 No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 
@@ -91,6 +91,7 @@ No dice si además se pide el PIN: eso lo decide cada manejador o su servicio.
 | /api/caja/turno/cierre-z/previa | POST | Cajero y Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/caja.go previaZ |
 | /api/caja/turno/efectivo-en-cajon | POST | Cajero y Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go efectivoEnCajon |
 | /api/caja/turno/mas-usados | GET | Cajero y Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/turno.go masUsados |
+| /api/caja/ultimo-cierre | GET | Cajero y Dueño | contabilidad | backend/internal/contabilidad/adaptadores/http/caja.go ultimoCierre |
 | /api/carteles | GET | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go listarCarteles |
 | /api/carteles/imprimir | POST | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/carteles.go imprimirCartel |
 | /api/carteles/modelo-predeterminado | POST | solo Dueño | ofertas | backend/internal/ofertas/adaptadores/http/modelos_fijos.go predeterminarModeloCartel |

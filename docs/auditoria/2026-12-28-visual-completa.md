@@ -191,4 +191,4 @@ La columna «Prueba» lleva el identificador de cada hallazgo en la página de c
 
 ## Qué eligió el Dueño
 
-Los 99 puntos, con la recomendación de cada uno (2026-12-28, «corregi todo»). Tarea FIX-20261228-visual-completa, ADR 0140. Las dudas siguen esperando respuesta.
+Los 99 puntos, con la recomendación de cada uno (2026-12-28, «corregi todo»). Tarea FIX-20261228-visual-completa, ADR 0140. Las dudas se resolvieron el mismo día: cinco cambios y dos que quedan como están (ADR 0141).

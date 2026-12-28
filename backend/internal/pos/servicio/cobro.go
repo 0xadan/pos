@@ -565,6 +565,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 	}
 
 	s.outbox.Despertar()
+	s.avisarVentaVisor(salida)
 	return salida, nil
 }
 

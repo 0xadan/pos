@@ -31,31 +31,31 @@ const paso = (n: number, cambios: Partial<PasoAsistente> = {}): PasoAsistente =>
 })
 
 describe('DatosUsados', () => {
-  it('cerrada por defecto: solo la línea «Usó N consulta(s)» con aria-expanded', () => {
+  it('sin plegables: «Usó N consulta(s)» y los datos, siempre a la vista', () => {
     const h = render(DatosUsados, { props: { pasos: [paso(1)] } }).body
-    expect(texto(h)).toContain('Usó 1 consulta: más vendidos. Ver los datos')
-    expect(h).toContain('aria-expanded="false"')
-    expect(h).not.toContain('asistente-pasos')
+    expect(texto(h)).toContain('Usó 1 consulta: más vendidos.')
+    expect(texto(h)).toContain('Coca-Cola 2,25 L')
+    expect(h).not.toMatch(/<button|aria-expanded|Ver los datos/)
   })
   it('sin pasos no se dibuja nada', () => {
     expect(texto(render(DatosUsados, { props: { pasos: [] } }).body)).toBe('')
   })
-  it('abierta: nombre en criollo, período, estado y filas; «Ver datos» solo con OK y filas', () => {
+  it('nombre en criollo, período, estado y filas; la tabla de datos solo con OK y filas', () => {
     const pasos = [
       paso(1),
       paso(2, { herramienta: 'cambiar_precio', estado: 'RECHAZADA', filas: 0, resultado: null, argumentos: {} }),
       paso(3, { estado: 'OK', filas: 0 }),
     ]
-    const h = render(DatosUsados, { props: { pasos, abierto: true } }).body
+    const h = render(DatosUsados, { props: { pasos } }).body
     const t = texto(h)
     expect(t).toContain('Más vendidos · últimos 7 días Bien 1 fila')
     expect(t).toContain('Cambiar un precio Rechazada')
-    expect(h.match(/data-testid="asistente-ver-datos"/g)).toHaveLength(1)
+    expect(h.match(/data-testid="asistente-datos"/g)).toHaveLength(1)
     expect(t).not.toContain('productos_mas_vendidos')
     expect(t).not.toContain('cambiar_precio')
   })
   it('los datos son texto y nunca muestran los centavos internos', () => {
-    const h = render(DatosUsados, { props: { pasos: [paso(1)], abierto: true } }).body
+    const h = render(DatosUsados, { props: { pasos: [paso(1)] } }).body
     expect(h).not.toContain('7200000')
   })
 })
@@ -274,13 +274,13 @@ describe('TarjetasBorrador (RF-83, tanda 3)', () => {
 
 describe('DatosUsados: motivo de un paso con error (decisión 6)', () => {
   it('pone el motivo bajo el nombre', () => {
-    const h = render(DatosUsados, { props: { abierto: true, pasos: [paso(1, { herramienta: 'armar_reposicion', estado: 'ERROR', filas: 0, resultado: { error: 'Ya hice ese borrador en este pedido.' } })] } }).body
+    const h = render(DatosUsados, { props: { pasos: [paso(1, { herramienta: 'armar_reposicion', estado: 'ERROR', filas: 0, resultado: { error: 'Ya hice ese borrador en este pedido.' } })] } }).body
     expect(texto(h)).toContain('Ya hice ese borrador en este pedido.')
     expect(texto(h)).toContain('Falló')
   })
   it('un paso bien no muestra motivo y un motivo con HTML es literal', () => {
-    expect(texto(render(DatosUsados, { props: { abierto: true, pasos: [paso(1, { resultado: { error: 'x' } })] } }).body)).not.toContain(' x ')
-    const h = render(DatosUsados, { props: { abierto: true, pasos: [paso(1, { estado: 'ERROR', resultado: { error: '<b>hola</b>' } })] } }).body
+    expect(texto(render(DatosUsados, { props: { pasos: [paso(1, { resultado: { error: 'x' } })] } }).body)).not.toContain(' x ')
+    const h = render(DatosUsados, { props: { pasos: [paso(1, { estado: 'ERROR', resultado: { error: '<b>hola</b>' } })] } }).body
     expect(h).not.toContain('<b>hola</b>')
   })
 })

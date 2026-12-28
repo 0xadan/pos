@@ -117,7 +117,7 @@
       clave: `e${e.id}`,
       testid: `evento-pendiente-${e.id}`,
       porQue: porQueSinFactura(e.motivo),
-      configurar: e.motivo === 'SIN_PUNTO_VENTA',
+      configurar: e.motivo === 'SIN_PUNTO_VENTA' && !cajero, // el Cajero no entra a Configuración
     })),
     ...(datos?.omitidos ?? []).map((o) => ({
       ...o,

@@ -59,7 +59,9 @@ El aviso de retiro se prende al llegar a un monto que elige el Dueño (`efectivo
 [Cierre Z](../flujos/cierre-z.md).
 
 Al reimprimir o listar, el esperado, lo contado y la diferencia salen de lo guardado; el desglose se vuelve a sumar.
-`ReimprimirCierre` funciona sin turno abierto y deja rastro. `ResumenDiario` arma el texto para mandar por WhatsApp.
+`ReimprimirCierre` funciona sin turno abierto y deja rastro. Con un Cajero, `ListarCierres` y `ReimprimirCierre` alcanzan
+solo los cierres que abrió o cerró él (`soloSuyos`); `UltimoCierre`, el que se ve al abrir, es el de cualquiera, sin la
+diferencia si es de otro. `ResumenDiario` arma el texto para mandar por WhatsApp.
 
 ## Los lotes de tarjeta
 

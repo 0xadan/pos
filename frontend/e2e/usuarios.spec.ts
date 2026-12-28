@@ -18,7 +18,7 @@
 //   - Con un Cajero: la barra sin «Compras» y con «<nombre> · Cajero»; sin las secciones Usuarios,
 //     Facturación ni Tope anual, y sin pedir GET /api/cuits ni /api/fiscal/cuits.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, ingresarPin, asegurarTurnoAbierto, esperarConectada, esperarLetra, irAConfiguracion, irASeccionConfiguracion, seccionesConfiguracion, tituloCaja, ventanaPin } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, ingresarPin, asegurarTurnoAbierto, esperarConectada, esperarLetra, irAConfiguracion, seccionesConfiguracion, tituloCaja, ventanaPin } from './ayudas'
 import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -183,7 +183,7 @@ test('usuarios: @PC-4 RN-21 al Dueño sin verificar la sección Usuarios le pide
   await expect(page.getByTestId('usuario-fila')).toHaveCount(0)
 })
 
-// @PC-4 RN-21 ConfigCajero: con un Cajero, barra sin «Compras», «Ana · Cajero», sin Usuarios, Facturación ni Tope anual.
+// @PC-4 RN-21 ConfigCajero: con un Cajero, «Ana · Cajero», barra sin «Compras» ni «Configuración», y no entra por la dirección.
 test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page }) => {
   await prepararCaja(page)
   const cajero = await crearCajero(page)
@@ -192,24 +192,17 @@ test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page 
     await operarComo(page, cajero.id, PIN_CAJERO)
     await recargar(page)
     page.on('request', (r) => pedidos.push(new URL(r.url()).pathname))
-    // El Cajero no tiene «Configuración» en el menú (SISTEMA «Navegación»); la pantalla sigue abierta por su ruta.
-    await page.goto('/#/configuracion')
+    // ADR 0141: «Configuración» no está en su menú, y escribir la dirección lo devuelve a la caja.
+    for (const ruta of ['configuracion', 'configuracion/comercio', 'configuracion/cuentas-de-cobro', 'configuracion/facturacion']) {
+      await page.goto(`/#/${ruta}`)
+      await expect(page).toHaveURL(/#\/$/)
+      await expect(page.getByTestId('seccion-configuracion')).toHaveCount(0)
+    }
+    // Genéricos de solo lectura: no se puede pisar el margen que el backend le oculta al Cajero.
+    await page.goto('/#/productos/genericos')
     await expect(page.getByTestId('barra-gestion')).toContainText(`${cajero.nombre} · Cajero`)
     await expect(page.getByTestId('nav-gestion-compras')).toHaveCount(0)
     await expect(page.getByTestId('nav-gestion-configuracion')).toHaveCount(0)
-    const links = seccionesConfiguracion(page).getByRole('link')
-    await expect(links.first()).toBeVisible()
-    for (const vedada of ['Usuarios', 'Facturación', 'Tope anual']) {
-      await expect(seccionesConfiguracion(page).getByRole('link', { name: vedada, exact: true })).toHaveCount(0)
-    }
-    await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Local y equipos', exact: true })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Local y equipos', exact: true })).toBeVisible()
-    // Cuentas de cobro y Genéricos (ahora en Productos) cargan sin 403 (no se voltea la pantalla).
-    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
-    await expect(page.getByRole('region', { name: 'Cuentas de cobro', exact: true })).toBeVisible()
-    await expect(page.getByRole('alert')).toHaveCount(0)
-    // Genéricos de solo lectura: no se puede pisar el margen que el backend le oculta al Cajero.
-    await page.goto('/#/productos/genericos')
     await expect(page.getByTestId('tabla-genericos').getByTestId('generico-fila').first()).toBeVisible()
     const ficha = page.getByTestId('ficha-generico')
     await expect(ficha).toContainText('Solo el Dueño cambia los genéricos.')
@@ -221,9 +214,6 @@ test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page 
     await expect(ficha.getByLabel('Margen estimado')).toHaveCount(0)
     expect(pedidos).not.toContain('/api/cuits')
     expect(pedidos).not.toContain('/api/fiscal/cuits')
-    // Una ruta vedada a mano cae en Comercio.
-    await page.goto('/#/configuracion/facturacion')
-    await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', 'comercio')
   } finally {
     await restaurarDueno(page).catch(() => undefined)
     await bajaPorNombre(page, cajero.nombre)

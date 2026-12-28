@@ -449,6 +449,17 @@ describe('cajaApi: listarCierres y reimprimirCierre (F6)', () => {
     await expect(cliente.listarCierres()).resolves.toEqual([])
   })
 
+  // RN-21, ADR 0141: el Cajero no ve la diferencia del cierre de otro.
+  it('último cierre: con diferencia, sin ella (null) y sin cierres', async () => {
+    const u = { cierre: '2026-12-05T18:01:00.000Z', cerrado_por: 'Ana', contado_efectivo_centavos: 5_000_000, diferencia_centavos: null }
+    const a = fetchFalso({ estado: 200, cuerpo: { ultimo: u } })
+    await expect(a.cliente.ultimoCierre()).resolves.toEqual({ cierre: u.cierre, cerradoPor: 'Ana', contadoEfectivoCentavos: 5_000_000, diferenciaCentavos: null })
+    expect(a.llamadas).toEqual([{ ruta: '/api/caja/ultimo-cierre', metodo: 'GET', cuerpo: undefined }])
+    const b = fetchFalso({ estado: 200, cuerpo: { ultimo: { ...u, diferencia_centavos: -100 } } })
+    expect((await b.cliente.ultimoCierre())?.diferenciaCentavos).toBe(-100)
+    await expect(fetchFalso({ estado: 200, cuerpo: { ultimo: null } }).cliente.ultimoCierre()).resolves.toBeNull()
+  })
+
   it('reimprimir: POST /api/caja/cierres/12/reimprimir sin cuerpo; 202 vacío resuelve', async () => {
     const { cliente, llamadas } = fetchFalso({ estado: 202 })
     await expect(cliente.reimprimirCierre(12)).resolves.toBeUndefined()

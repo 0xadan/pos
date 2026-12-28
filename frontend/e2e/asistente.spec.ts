@@ -1,7 +1,7 @@
 // T-PC5-10 pantalla: «Asistente» (#/asistente, H-Asistente) (RF-82, RN-24, HU-23 @PC-5, CP-55, RN-15, RN-21, ADR 0028, ADR 0058).
 // Fija, en la pantalla: role="region" "Asistente"; `menu-item-asistente` (solo Dueño); `asistente-ejemplo`, `asistente-campo`,
 // `asistente-enviar`, `asistente-cancelar`, `asistente-pregunta`, `asistente-respuesta`, `asistente-uso`, `asistente-pasos`,
-// `asistente-paso`, `asistente-paso-estado`, `asistente-ver-datos`, `asistente-datos`, `asistente-aviso` (data-tono),
+// `asistente-paso`, `asistente-paso-estado`, `asistente-datos`, `asistente-aviso` (data-tono),
 // `asistente-nodisponible` (data-motivo), `asistente-ir-config`, `asistente-cupo`, `asistente-fila`, `asistente-mas`.
 // Backend real con POS_LLM=falso y asistente_enabled encendido en servidor.sh; la clave de la IA es un literal falso (se borra al final).
 // Los estados que el falso no produce se arman con page.route y el fixture `asistente.json`.
@@ -161,14 +161,11 @@ test('HU-23 @PC-5 «Consulta de más vendidos» RF-82: la respuesta sigue el ran
     desde = pos
   }
   await expect(m.getByTestId('asistente-uso')).toHaveText(/Usó 1 consulta/)
-  await expect(m.getByTestId('asistente-pasos')).toHaveCount(0)
-  await m.getByTestId('asistente-uso').click()
   const paso = m.getByTestId('asistente-paso')
   await expect(paso).toHaveCount(1)
   await expect(paso).toContainText('Más vendidos')
   await expect(paso).toContainText('últimos 7 días')
   await expect(paso.getByTestId('asistente-paso-estado')).toHaveText('Bien')
-  await paso.getByTestId('asistente-ver-datos').click()
   const filas = m.getByTestId('asistente-datos-fila')
   await expect(filas).toHaveCount(esperados.length)
   for (const [i, f] of esperados.entries()) await expect(filas.nth(i)).toContainText(f.nombre)

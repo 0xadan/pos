@@ -18,6 +18,7 @@
     textoDescuento,
     textoPagaste,
     textoRecargo,
+    textoVuelto,
   } from '../lib/visor'
   import { escucharFacturas } from '../lib/visorFactura'
   import { conexion } from '../stores/conexion.svelte'
@@ -98,6 +99,7 @@
       <Icono nombre="listo" tamano={54} />
       <div class="text-n54 leading-tight font-black text-balance">Pago recibido. ¡Gracias por tu compra!</div>
       <div class="text-precio font-bold" data-testid="visor-pagaste">{textoPagaste(est.pagadoCentavos)}</div>
+      {#if est.vueltoCentavos > 0}<div class="text-n54 leading-tight font-black" data-testid="visor-vuelto">{textoVuelto(est.vueltoCentavos)}</div>{/if}
     </section>
   {:else if !hayTicket}
     <section class="flex flex-1 items-center justify-center text-center" data-testid="visor-vacio">

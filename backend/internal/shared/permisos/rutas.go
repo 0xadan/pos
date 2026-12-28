@@ -241,6 +241,7 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/cajon/abrir":                            true,
 	"GET /api/caja/cierres":                                 true,
 	"POST /api/caja/cierres/{id}/reimprimir":                true,
+	"GET /api/caja/ultimo-cierre":                           true,
 	"GET /api/caja/consultor":                               true,
 	"GET /api/caja/consultor/{codigo}":                      true,
 	"GET /api/caja/espera":                                  true,

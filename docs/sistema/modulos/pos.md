@@ -92,7 +92,7 @@ La pantalla decide por el código, no por el texto.
 | `VentaFacturacionPedida` | `Repartidor` | `fiscal` |
 
 Cómo funcionan la cola y los reintentos está en [Trabajo en segundo plano](../arquitectura/segundo-plano.md).
-Los avisos a la pantalla por WebSocket son `ticket_visor` y los que empiezan con `cobro_`, salvo
+Los avisos a la pantalla por WebSocket son `ticket_visor`, `venta_visor` y los que empiezan con `cobro_`, salvo
 `cobro_cc_cambio`, que es de `contabilidad`. Están en [`generado/eventos.md`](../generado/eventos.md).
 
 ## Quién depende de él

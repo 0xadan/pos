@@ -430,17 +430,45 @@ func (s *Servicio) CerrarZViendo(ctx context.Context, contado, esperadoVisto din
 	return out, nil
 }
 
-// ListarCierres devuelve los últimos Z, el más reciente primero (F6).
+// soloSuyos es el usuario cuyos cierres puede ver quien opera: el Cajero, los que abrió o cerró él; 0 = todos (RN-21).
+func soloSuyos(ctx context.Context) int64 {
+	if op, ok := operador.De(ctx); ok && op.Rol == operador.RolCajero {
+		return op.UsuarioID
+	}
+	return 0
+}
+
+// esDe dice si el cierre es de ese usuario (0 = de cualquiera).
+func esDe(c dominio.CierreTurno, usuario int64) bool {
+	return usuario == 0 || c.AbrioID == usuario || c.CerroID == usuario
+}
+
+// UltimoCierre es lo que se muestra al abrir un turno: cuándo cerró el anterior y cuánto quedó en el cajón.
+type UltimoCierre struct {
+	dominio.CierreTurno
+	VeDiferencia bool // false: el Cajero mira el cierre de otro
+}
+
+// UltimoCierre devuelve el último Z, sea de quien sea; nil si no hubo ninguno.
+func (s *Servicio) UltimoCierre(ctx context.Context) (*UltimoCierre, error) {
+	l, err := s.repo.ListarCerrados(ctx, s.base.Lector(), 1, 0)
+	if err != nil || len(l) == 0 {
+		return nil, err
+	}
+	return &UltimoCierre{CierreTurno: l[0], VeDiferencia: esDe(l[0], soloSuyos(ctx))}, nil
+}
+
+// ListarCierres devuelve los últimos Z, el más reciente primero (F6). El Cajero recibe solo los suyos.
 func (s *Servicio) ListarCierres(ctx context.Context, limite int) ([]dominio.CierreTurno, error) {
 	if limite <= 0 {
 		limite = limiteCierres
 	}
 	limite = min(limite, limiteCierresMax)
-	return s.repo.ListarCerrados(ctx, s.base.Lector(), limite)
+	return s.repo.ListarCerrados(ctx, s.base.Lector(), limite, soloSuyos(ctx))
 }
 
 // ReimprimirCierre vuelve a imprimir un Z con "REIMPRESIÓN" (F6). Anda sin
-// turno abierto; audita CIERRE_REIMPRESO. Abierto o inexistente: ErrCierreNoExiste.
+// turno abierto; audita CIERRE_REIMPRESO. Abierto, inexistente o de otro (con un Cajero): ErrCierreNoExiste.
 func (s *Servicio) ReimprimirCierre(ctx context.Context, turnoID int64) error {
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
@@ -450,8 +478,12 @@ func (s *Servicio) ReimprimirCierre(ctx context.Context, turnoID int64) error {
 		return errSinOutbox
 	}
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if _, err := s.repo.ObtenerCierre(ctx, tx, turnoID); err != nil {
+		c, err := s.repo.ObtenerCierre(ctx, tx, turnoID)
+		if err != nil {
 			return err
+		}
+		if !esDe(c, soloSuyos(ctx)) {
+			return dominio.ErrCierreNoExiste
 		}
 		usuario, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {

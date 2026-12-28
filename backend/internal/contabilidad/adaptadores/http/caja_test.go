@@ -399,6 +399,8 @@ func TestHTTP_Cierres(t *testing.T) {
 			num(t, l[0], "vendido_centavos") != 170_000 || num(t, l[0], "cantidad_ventas") != 1 {
 			t.Fatalf("cierres = %s", r.cuerpo)
 		}
+		// RN-21, ADR 0141: lo que se muestra al abrir el próximo turno.
+		a.get("/api/caja/ultimo-cierre").quiereJSON(t, `{"ultimo":{"cierre":"2026-12-02T00:33:00.000Z","cerrado_por":"Dueño","contado_efectivo_centavos":3150000,"diferencia_centavos":-20000}}`)
 		// Sin turno abierto, reimprime.
 		r = a.post(fmt.Sprintf("/api/caja/cierres/%d/reimprimir", turno), `{}`)
 		if r.codigo != http.StatusAccepted {
@@ -426,6 +428,7 @@ func TestHTTP_Caja_SinSesionYOrigenAjeno(t *testing.T) {
 		{"POST", "/api/caja/turno/cierre-z/previa"},
 		{"POST", "/api/caja/turno/cierre-z"},
 		{"GET", "/api/caja/cierres"},
+		{"GET", "/api/caja/ultimo-cierre"},
 		{"POST", "/api/caja/cierres/1/reimprimir"},
 	}
 	for _, r := range rutas {

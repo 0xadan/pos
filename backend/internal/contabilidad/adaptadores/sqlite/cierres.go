@@ -289,14 +289,14 @@ func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor) (int, err
 // Lo vendido es todo lo del turno, sin cortar por la hora del cierre: es lo mismo que contó el Z (B-008).
 const selectCierre = `SELECT t.id, t.apertura, t.cierre, u.nombre, t.fondo_fijo_centavos,
 	t.esperado_efectivo_centavos, t.contado_efectivo_centavos, t.diferencia_centavos, a.detalle_json,
-	cz.nombre, t.nota_cierre,
+	cz.nombre, t.usuario_id, cz.usuario_id, t.nota_cierre,
 	(SELECT COALESCE(SUM(p.monto_centavos), 0) FROM pago p
 		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO'),
 	(SELECT count(DISTINCT p.venta_id) FROM pago p
 		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO')
 	FROM caja_turno t JOIN usuario u ON u.id = t.usuario_id
 	LEFT JOIN arqueo_detalle a ON a.turno_id = t.id
-	LEFT JOIN (SELECT l.entidad_id, uz.nombre, MAX(l.id) FROM log_auditoria l JOIN usuario uz ON uz.id = l.usuario_id
+	LEFT JOIN (SELECT l.entidad_id, l.usuario_id, uz.nombre, MAX(l.id) FROM log_auditoria l JOIN usuario uz ON uz.id = l.usuario_id
 		WHERE l.accion = 'CIERRE_Z' AND l.entidad = 'caja_turno' GROUP BY l.entidad_id) cz ON cz.entidad_id = t.id`
 
 func escanearCierre(s escaner) (dominio.CierreTurno, error) {
@@ -306,8 +306,9 @@ func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 		fondo, esp, cont, difere int64
 		conteo, cerro, nota      sql.NullString
 		vendido                  int64
+		cerroID                  sql.NullInt64
 	)
-	if err := s.Scan(&c.TurnoID, &apertura, &cierre, &c.Operador, &fondo, &esp, &cont, &difere, &conteo, &cerro, &nota, &vendido, &c.CantidadVentas); err != nil {
+	if err := s.Scan(&c.TurnoID, &apertura, &cierre, &c.Operador, &fondo, &esp, &cont, &difere, &conteo, &cerro, &c.AbrioID, &cerroID, &nota, &vendido, &c.CantidadVentas); err != nil {
 		return dominio.CierreTurno{}, err
 	}
 	var err error
@@ -319,9 +320,9 @@ func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 	}
 	c.VendidoCentavos = dinero.Centavos(vendido)
 	c.Nota = nota.String
-	c.CerradoPor = c.Operador
+	c.CerradoPor, c.CerroID = c.Operador, c.AbrioID
 	if cerro.Valid {
-		c.CerradoPor = cerro.String
+		c.CerradoPor, c.CerroID = cerro.String, cerroID.Int64
 	}
 	c.FondoFijoCentavos = dinero.Centavos(fondo)
 	c.EsperadoCentavos = dinero.Centavos(esp)
@@ -335,10 +336,11 @@ func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 	return c, nil
 }
 
-// ListarCerrados devuelve los turnos CERRADO, el más reciente primero.
-func (*Repositorio) ListarCerrados(ctx context.Context, q db.Ejecutor, limite int) ([]dominio.CierreTurno, error) {
-	filas, err := q.QueryContext(ctx, selectCierre+` WHERE t.estado = 'CERRADO'
-		ORDER BY t.cierre DESC, t.id DESC LIMIT ?`, limite)
+// ListarCerrados devuelve los turnos CERRADO, el más reciente primero; con deUsuario distinto de 0, solo los que abrió
+// o cerró esa persona.
+func (*Repositorio) ListarCerrados(ctx context.Context, q db.Ejecutor, limite int, deUsuario int64) ([]dominio.CierreTurno, error) {
+	filas, err := q.QueryContext(ctx, selectCierre+` WHERE t.estado = 'CERRADO' AND (? = 0 OR t.usuario_id = ? OR cz.usuario_id = ?)
+		ORDER BY t.cierre DESC, t.id DESC LIMIT ?`, deUsuario, deUsuario, deUsuario, limite)
 	if err != nil {
 		return nil, fmt.Errorf("listar cierres: %w", err)
 	}

@@ -11,7 +11,7 @@
 //	CerrarTurno(ctx, q, turnoID int64, esperado, contado, diferencia dinero.Centavos, cierre time.Time) error // si no está ABIERTO: dominio.ErrSinTurno
 //	ContarBloqueosCierre(ctx, q) (int, error) // ventas EnCurso con algún ítem activo (devuelto < cantidad) + EsperandoPago
 //	ContarPausadas(ctx, q) (int, error)        // ventas Pausada de todos los dispositivos
-//	ListarCerrados(ctx, q, limite int) ([]dominio.CierreTurno, error) // CERRADO, cierre DESC, id DESC
+//	ListarCerrados(ctx, q, limite int, deUsuario int64) ([]dominio.CierreTurno, error) // CERRADO, cierre DESC, id DESC
 //	ObtenerCierre(ctx, q, turnoID int64) (dominio.CierreTurno, error)  // inexistente o abierto: dominio.ErrCierreNoExiste
 package sqlite_test
 
@@ -206,7 +206,7 @@ func TestRepositorio_ListarCerrados(t *testing.T) {
 		cuando = cuando.Add(time.Hour)
 		actual = e.abrirOtro(1_000_000, cuando)
 	}
-	l, err := e.repo.ListarCerrados(t.Context(), e.b.Lector(), 10)
+	l, err := e.repo.ListarCerrados(t.Context(), e.b.Lector(), 10, 0)
 	if err != nil {
 		t.Fatalf("ListarCerrados: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestRepositorio_ListarCerrados(t *testing.T) {
 			t.Errorf("cerrado[%d] = %+v; quiero turno %d", i, c, quiero)
 		}
 	}
-	if l2, err := e.repo.ListarCerrados(t.Context(), e.b.Lector(), 3); err != nil || len(l2) != 3 {
+	if l2, err := e.repo.ListarCerrados(t.Context(), e.b.Lector(), 3, 0); err != nil || len(l2) != 3 {
 		t.Errorf("límite 3 = %d, %v", len(l2), err)
 	}
 

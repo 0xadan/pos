@@ -6,7 +6,7 @@ import { rutaDe } from './ruta.svelte'
 
 const GESTION = ['hoy', 'clientes', 'productos', 'ofertas', 'etiquetas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'lotes-tarjeta', 'informes', 'asistente']
 const OTRAS = ['primer-uso', 'prueba-ram', 'prueba-teclas', 'visor-cliente']
-const VEDADAS = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'asistente']
+const VEDADAS = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'asistente', 'configuracion']
 
 describe('rutaDe', () => {
   it.each([...GESTION, ...OTRAS])('#/%s es su pantalla, también con subruta', (p) => {

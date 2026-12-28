@@ -214,13 +214,14 @@ export function cuentaDeComisiones(partes: readonly string[]): number | null {
 /** Rol del operador para la gestión; null = todavía no cargó (se ve todo, el backend igual valida). */
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 
-/** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, y los lotes de tarjeta, RN-22, son solo del Dueño): sus rutas dan 403. */
-const VEDADAS_AL_CAJERO: readonly PantallaGestion[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'asistente']
+/** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, y los lotes de tarjeta, RN-22, son solo del Dueño): sus rutas dan 403.
+ * «Configuración» también es solo del Dueño: escribir la dirección lo devuelve a la caja (ADR 0141). */
+const VEDADAS_AL_CAJERO: readonly PantallaGestion[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'lotes-tarjeta', 'asistente', 'configuracion']
 const vedada = new Set<string>(VEDADAS_AL_CAJERO)
 
-/** El menú del Cajero (SISTEMA): sin las vedadas ni «Configuración» (la ruta sigue abierta para él). */
+/** El menú del Cajero (SISTEMA): sin las vedadas. */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
-  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !vedada.has(i.id) && i.id !== 'configuracion') : NAV_GESTION
+  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !vedada.has(i.id)) : NAV_GESTION
 }
 
 export function pantallaPermitida(pantalla: string, rol: RolGestion): boolean {

@@ -63,6 +63,21 @@ describe('store del visor (RF-52)', () => {
     expect(v.estado.ticket.totalCentavos).toBe(110_000)
   })
 
+  it('venta_visor (efectivo): «gracias» con el vuelto; se va a los 5 s o con otra venta', () => {
+    const { v } = armar()
+    const venta = { tipo: 'venta_visor', datos: { pagado_centavos: 150_000, vuelto_centavos: 50_000 } }
+    v.alMensajeWS(venta)
+    v.alMensajeWS({ tipo: 'ticket_visor', datos: JSON_VACIO })
+    expect([v.estado.pagadoCentavos, v.estado.vueltoCentavos]).toEqual([150_000, 50_000])
+    vi.advanceTimersByTime(GRACIAS_MS)
+    expect([v.estado.pagadoCentavos, v.estado.vueltoCentavos]).toEqual([null, 0])
+    v.alMensajeWS(venta)
+    v.alMensajeWS({ tipo: 'ticket_visor', datos: JSON_EN_CURSO })
+    expect([v.estado.pagadoCentavos, v.estado.vueltoCentavos]).toEqual([null, 0])
+    v.alMensajeWS({ tipo: 'venta_visor', datos: { pagado_centavos: 'x' } })
+    expect(v.estado.pagadoCentavos).toBeNull()
+  })
+
   it('«gracias» sobrevive al ticket_visor vacío y se va con uno con ítems', () => {
     const { v } = armar()
     v.alMensajeWS({ tipo: 'cobro_visor', datos: qr('Aprobado') })

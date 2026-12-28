@@ -116,7 +116,7 @@
       {#if m.rol === 'DUENO'}
         {@render pregunta(m.texto, m.adjunto)}
       {:else}
-        <DatosUsados pasos={m.pasos} abierto={m.estado === 'CORTADO_PASOS'} texto={leyoBoleta(m) ? textoBoleta : undefined} />
+        <DatosUsados pasos={m.pasos} texto={leyoBoleta(m) ? textoBoleta : undefined} />
         {#if m.rol === 'ASISTENTE'}
           {@const ids = m.productoIds ?? []}
           {@const armada = armadas[m.clave]}

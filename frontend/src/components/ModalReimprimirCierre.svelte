@@ -139,7 +139,7 @@
   {:else if fallaCarga && cierres.length === 0}
     <ErrorCarga mensaje="No se pudieron leer los cierres." sinFoco testid="cierres-error-carga" onReintentar={() => void cargar()} />
   {:else if cierres.length === 0}
-    <EstadoVacio titulo="Todavía no hay cierres." />
+    <EstadoVacio titulo={esDueno ? 'Todavía no hay cierres.' : 'Todavía no tenés cierres tuyos.'} />
   {:else}
     <div class="shrink-0 overflow-x-auto rounded-control border border-linea text-control">
       <div class="min-w-170">

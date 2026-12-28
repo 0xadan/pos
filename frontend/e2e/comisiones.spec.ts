@@ -368,7 +368,7 @@ test('carga fallida: panel con «Reintentar» y, al volver el servidor, aparecen
   }
 })
 
-test('el Cajero no ve «Comisiones»', async ({ page }) => {
+test('el Cajero no ve «Comisiones»: no entra a Configuración (ADR 0141)', async ({ page }) => {
   await abrirEmparejada(page)
   const c = await crearCuenta(page)
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/\d/g, 'x')}`
@@ -381,9 +381,9 @@ test('el Cajero no ve «Comisiones»', async ({ page }) => {
     expect((await page.request.post('/api/operador', con({ usuario_id: cajero, pin: '4321' }))).status()).toBe(200)
     await page.reload()
     await esperarConectada(page)
-    // El menú del Cajero no tiene «Configuración» (C-Venta): se entra por la dirección.
     await page.goto('/#/configuracion/cuentas-de-cobro')
-    await expect(page.getByTestId(`cuenta-cobro-${c.id}`)).toBeVisible()
+    await expect(page).toHaveURL(/#\/$/)
+    await expect(page.getByTestId(`cuenta-cobro-${c.id}`)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Comisiones', exact: true })).toHaveCount(0)
   } finally {
     await page.request.post('/api/operador', con({ usuario_id: dueno, pin: PIN_E2E }))

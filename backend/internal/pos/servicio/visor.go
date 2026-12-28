@@ -16,6 +16,7 @@ const (
 	VisorEsperandoPago = "esperando_pago"
 
 	avisoTicketVisor = "ticket_visor"
+	avisoVentaVisor  = "venta_visor"
 )
 
 // VisorItem es una línea del ticket tal como la ve el cliente: sin ids, costos ni marcas internas.
@@ -151,6 +152,33 @@ func (s *Servicio) AvisarVisor(ctx context.Context) {
 		return
 	}
 	_ = s.avisadorVisor.Publicar(avisoTicketVisor, v)
+}
+
+// VisorVenta es el mensaje WS venta_visor: una venta cobrada con algo de efectivo (RF-52). Sin ids ni datos del cliente.
+type VisorVenta struct {
+	PagadoCentavos dinero.Centavos `json:"pagado_centavos"` // lo cobrado, sin lo que quedó fiado
+	VueltoCentavos dinero.Centavos `json:"vuelto_centavos"`
+}
+
+// avisarVentaVisor le muestra al cliente «¡Gracias!» y su vuelto cuando pagó algo en efectivo. Como AvisarVisor, nunca
+// falla el cobro: la venta ya está guardada.
+func (s *Servicio) avisarVentaVisor(r ResultadoCobro) {
+	if !s.VisorActivo() || s.avisadorVisor == nil {
+		return
+	}
+	v, efectivo := VisorVenta{VueltoCentavos: r.VueltoCentavos}, false
+	for _, p := range r.Pagos {
+		efectivo = efectivo || p.Medio == dominio.MedioEfectivo
+		if p.Medio != dominio.MedioFiado {
+			v.PagadoCentavos += p.MontoCentavos
+		}
+	}
+	if !efectivo {
+		return
+	}
+	s.muVisor.Lock()
+	defer s.muVisor.Unlock()
+	_ = s.avisadorVisor.Publicar(avisoVentaVisor, v)
 }
 
 // avisarVisorVacio avisa que el ticket ya no está en pantalla (la venta se confirmó sola, por ejemplo

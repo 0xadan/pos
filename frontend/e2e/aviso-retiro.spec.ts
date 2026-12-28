@@ -165,11 +165,10 @@ test('HU-18: el Cajero no ve el aviso ni el monto; cuando entra el Dueño aparec
   await expect(aviso(page)).toHaveCount(0)
   await expect(page.getByTestId('aviso-sin-permiso')).toHaveCount(0)
   expect(pedidos).not.toContain(RUTA_AVISO)
-  // El menú del Cajero no lleva a Configuración; tampoco está escribiendo la dirección.
+  // El Cajero no entra a Configuración ni escribiendo la dirección (ADR 0141): sigue en la caja.
   await page.evaluate(() => (location.hash = '#/configuracion/caja-y-teclas'))
-  await expect(page.getByTestId('flags-caja')).toBeVisible()
-  await expect(page.getByLabel('Avisarme cuando en el cajón haya')).toHaveCount(0)
-  await page.evaluate(() => (location.hash = '#/'))
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(page.getByTestId('flags-caja')).toHaveCount(0)
   await expect(codigo(page)).toBeFocused()
 
   await cambiarOperador(page, /Dueño/, PIN_E2E)

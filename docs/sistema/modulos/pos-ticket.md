@@ -137,6 +137,9 @@ Se actualiza sola: `AvisarVisor` (`pos/adaptadores/http/visor.go`) envuelve a to
 después de cada cambio bueno bajo `/api/caja/`. Una acción que cambie el ticket con otra ruta tiene que avisar a
 mano, como hace la de «Deshacer».
 
+Una venta con algo de efectivo manda además `venta_visor` (`avisarVentaVisor`), con lo cobrado y el vuelto: la pantalla
+muestra «¡Gracias!» 5 segundos. Los cobros por Mercado Pago lo muestran con `cobro_visor` aprobado.
+
 ## Reglas que no se rompen
 
 `.claude/rules/dinero.md` (redondeo, pesables, grupos de precio) y `.claude/rules/pantalla.md` (adónde va una

@@ -1,6 +1,6 @@
 # Estado — los 99 puntos de la revisión visual completa
 
-Fase actual: F5, verificación · rama `agentes/auditar` · motor claude.
+Fase actual: cerrada · rama `agentes/auditar` · motor claude.
 Origen y numeración: `docs/auditoria/2026-12-28-visual-completa.md`. Capturas: `../pos-rediseno/visual-completa-2026-12-28/index.html`.
 
 ## Qué eligió el Dueño (2026-12-28)
@@ -21,7 +21,7 @@ Origen y numeración: `docs/auditoria/2026-12-28-visual-completa.md`. Capturas: 
 | 5. Lo que se entiende mal | 65 a 92 | hecha |
 | 6. Textos | 93 a 99 | hecha |
 | 7. Precio de venta en amarillo | 10 | hecha |
-| 8. Cierre: documentación, CHANGELOG, suites, antes y después | — | en curso |
+| 8. Cierre: documentación, CHANGELOG, suites, antes y después | — | hecha |
 
 ## Avance 2026-12-28
 - Tanda 1 (1 a 8) programada; falta mirarla en pantalla. Corrección al punto 1: en la deuda, Esc no cancela la espera (ADR 0102, la búsqueda sigue y la caja avisa); el que cancela de una es el botón «Cancelar el cobro», y ahí va el aviso en dos pasos. Al salir, la caja dice «Seguimos buscando la transferencia de…».
@@ -46,3 +46,7 @@ Origen y numeración: `docs/auditoria/2026-12-28-visual-completa.md`. Capturas: 
 6. Sin el aviso «Encontramos este código», tampoco en la caja. Propuesta 0167 (RF-12) aprobada por delegación y aplicada (maestro v3.45).
 
 Verificación de la segunda vuelta: e2e entera, 1092 pasan y 1 falla por un texto viejo de la prueba (`productos-etiquetas:136`), corregida y repetida: 7 de 7. `make lint` en verde. Capturas rehechas (138). Página de los nueve cambios: `../pos-rediseno/visual-completa-2026-12-28/tus-9-cambios.html`. Sin commit.
+
+## Las siete dudas (2026-12-28)
+El Dueño: «hacé lo que vos recomiendes». Hechas la 1, 2, 3, 4 y 6; la 5 y la 7 quedan como están. Detalle en el ADR 0141 y la propuesta 0168 (maestro v3.46).
+Verificación: `make test`, `make lint` y la e2e entera (1094 pasan, 0 fallas) en verde. Commits en `agentes/auditar`, sin push.

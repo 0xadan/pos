@@ -143,6 +143,23 @@ test('visorCliente_HU13_CP16: ítems en vivo, aviso del QR y gracias', async ({ 
   }
 })
 
+// RF-52, ADR 0141: al cobrar en efectivo el cliente ve «¡Gracias!», lo que pagó y su vuelto.
+test('visorCliente_efectivo: gracias y vuelto', async ({ page }) => {
+  const visor = await prepararCajaYVisor(page)
+  try {
+    await escanearConLector(page, EAN)
+    await expect(visor.getByTestId('visor-total')).toHaveText('$1.100')
+    await post(page, '/api/caja/ticket/cobrar', { pagos: [{ medio: 'EFECTIVO', monto_centavos: 110_000, efectivo_recibido_centavos: 200_000 }], imprimir: false })
+    await expect(visor.getByTestId('visor-gracias')).toContainText('¡Gracias por tu compra!')
+    await expect(visor.getByTestId('visor-pagaste')).toHaveText('Pagaste $1.100')
+    await expect(visor.getByTestId('visor-vuelto')).toHaveText('Tu vuelto: $900')
+    await expect(visor.getByTestId('visor-vacio')).toBeVisible({ timeout: 10_000 })
+  } finally {
+    await limpiarTicketSiExiste(page)
+    await visor.close()
+  }
+})
+
 // RF-52, RN-21: descuento como renglón aparte; el visor no muestra el ítem de ajuste.
 test('visorCliente_descuento: renglón de descuento arriba del total', async ({ page }) => {
   const visor = await prepararCajaYVisor(page)

@@ -9,7 +9,7 @@ HTTP](../arquitectura/pedido-http.md). La lista de acciones que piden PIN es la 
 ## Qué hace
 
 Hay un Dueño y cajeros, cada uno con su PIN de 4 a 8 números. La PC se empareja una sola vez y queda conectada; con la
-tecla `U` se cambia quién la está usando. El Cajero no ve costos ni entra a algunas secciones. Para una acción delicada
+tecla `U` se cambia quién la está usando. El Cajero no ve costos ni entra a algunas secciones, como Configuración. Para una acción delicada
 hace falta el PIN del Dueño.
 
 La idea que lo ordena todo: **la pantalla solo junta el PIN; el que decide es el servidor, en el mismo pedido que hace la

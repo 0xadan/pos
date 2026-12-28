@@ -84,7 +84,7 @@ export function textoFactura(e: {
     return { titulo: 'Se factura sola:', texto: `Factura C${porTotal}${recargo > 0 ? ', con el recargo incluido' : ''}${a}.`, pendiente: false }
   }
   if (e.facturar) return { titulo: '', texto: `Factura C${porTotal}.`, pendiente: false }
-  if (e.medio === 'FIADO') return { titulo: 'Sin factura.', texto: 'El fiado se factura cuando lo paga.', pendiente: false }
+  if (e.medio === 'FIADO') return { titulo: 'Sin factura.', texto: 'El fiado se factura al pagarlo con QR, tarjeta o transferencia. En efectivo, solo si lo piden.', pendiente: false }
   return { titulo: 'Sin factura.', texto: '', pendiente: false }
 }
 
