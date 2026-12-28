@@ -66,8 +66,8 @@ maestro: `TestModulosRNF07` (`backend/internal/modulos_test.go`) falla si aparec
 | `ofertas` | Ofertas, combos sugeridos y carteles | [ofertas](modulos/ofertas.md) |
 | `hardware` | Impresora, cajón y lo que se imprime | [hardware](modulos/hardware.md) |
 | `compras_ia` | Lectura de boletas y listas con IA, asistente | [compras_ia](modulos/compras_ia.md) |
-| `shared` | Lo común: dinero, base, outbox, sesión, permisos, auditoría | falta (tanda 10) |
-| `backups` | Copias, restauración y subida a Drive | falta (tanda 10) |
+| `shared` | Lo común: dinero, base, outbox, sesión, permisos, auditoría | [shared](modulos/shared.md) |
+| `backups` | Copias, restauración y subida a Drive | [backups](modulos/backups.md) |
 
 ### Por dentro
 

@@ -1,6 +1,6 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** tanda 10.
+**Próximo paso:** tanda 11.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -19,7 +19,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 7 | `modulos/fiscal*.md`; flujos factura, nota de crédito, cobros recibidos | hecha |
 | 8 | `modulos/catalogo*.md`; flujo cambio de precio con grupos | hecha |
 | 9 | `modulos/compras_ia*.md`, `ofertas*.md`, `hardware.md`; flujos compra con boleta, ofertas, etiquetas y carteles | hecha |
-| 10 | `modulos/shared*.md`, `backups.md`; flujos permisos y PIN, backup y restauración, actualización | falta |
+| 10 | `modulos/shared*.md`, `backups.md`; flujos permisos y PIN, backup y restauración, actualización | hecha |
 | 11 | `frontend.md` (índice) y `frontend/<zona>.md` | falta |
 | 12 | `recetas.md` (índice) y `recetas/<cambio>.md` | falta |
 | 13 | Prueba de los 10 cambios; control en `make lint` y definición de terminado, **preparados sin aplicar** hasta que el Dueño los vea | falta |
@@ -53,3 +53,6 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
   no se consultó ninguna fuente de códigos real. El diagrama pasó el analizador de Mermaid; no se vio dibujado.
 - Tanda 9. Todo sale de leer el código: no se corrió ninguna prueba, no se usó la pantalla ni la impresora real, y no se
   consultó a Gemini. Los diagramas pasaron el analizador de Mermaid; no se vieron dibujados.
+- Tanda 10. Todo sale de leer el código: no se corrió ninguna prueba ni ningún guion de instalación, actualización,
+  recuperación o firma, y no se probó con Google Drive real. Los diagramas pasaron el analizador de Mermaid; no se vieron
+  dibujados.

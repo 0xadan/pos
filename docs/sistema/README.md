@@ -34,8 +34,9 @@ Los demás comandos están en `CLAUDE.md`.
 | Tickets impresos, cajón | [hardware](modulos/hardware.md) | `backend/internal/hardware/` | `impresion.md` |
 | Etiquetas, carteles, balanza | Flujo [etiquetas y carteles](flujos/etiquetas-y-carteles.md); [etiquetas y balanza](modulos/catalogo-etiquetas-y-balanza.md) y [carteles](modulos/ofertas-carteles.md) | `backend/internal/catalogo/`, `backend/internal/ofertas/` | `impresion.md` |
 | Lectura de boletas y listas, asistente | [compras_ia](modulos/compras_ia.md); flujo [compra con boleta](flujos/compra-con-boleta.md) | `backend/internal/compras_ia/` | `consultas-externas.md` |
-| PIN, permisos, sesión, auditoría | falta (tanda 10) | `backend/internal/shared/` | `seguridad.md` |
-| Copias, restauración, actualización | falta (tanda 10) | `backend/internal/backups/`, `scripts/` | `instalacion.md` |
+| PIN, permisos, sesión, auditoría | [shared: seguridad](modulos/shared-seguridad.md); flujo [permisos y PIN](flujos/permisos-y-pin.md) | `backend/internal/shared/` | `seguridad.md` |
+| Lo común: dinero, base, configuración, PDF | [shared](modulos/shared.md) | `backend/internal/shared/` | `dinero.md`, `base-de-datos.md` |
+| Copias, restauración, actualización | [backups](modulos/backups.md); flujos [copia y restauración](flujos/backup-y-restauracion.md) y [actualización](flujos/actualizacion.md) | `backend/internal/backups/`, `scripts/` | `instalacion.md` |
 | Una pantalla, un atajo, el lector | falta (tanda 11) | `frontend/src/` | `pantalla.md` |
 | La base de datos | [datos.md](datos.md) | `backend/migrations/` | `base-de-datos.md` |
 | El arranque, los workers, cómo se conecta todo | [arquitectura.md](arquitectura.md) | `backend/cmd/server/main.go` | `base-de-datos.md` |

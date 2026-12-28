@@ -4,7 +4,15 @@ Errores, código sin uso, duplicados y documentos que contradicen al código, vi
 documentaba. Nada de esto está corregido: lo decide el Dueño. Leelo antes de corregir algo, para
 ver si ya está anotado. No es una auditoría: nadie salió a buscar errores.
 
-Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo de plata y facturación.
+Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo de seguridad, plata y facturación.
+
+## Seguridad
+
+- **Baja.** Al recuperar una copia, una contraseña equivocada no deja rastro en la auditoría. Pasa desde la pantalla
+  (`preparar`, `backend/cmd/server/restaurarpantalla.go`), donde además se puede probar sin límite, y por terminal
+  (`descifrarBackup`, `backend/cmd/server/restaurarbackup.go`, 3 intentos por corrida). En las otras dos entradas que piden
+  esa contraseña sí se audita: `dueno-pin restablecer` (ADR 0121) y `actualizar-guardia` (N-40, ADR 0027). Poco riesgo: hace falta el PIN del Dueño, o que ya esté verificado (por terminal en una PC nueva o con la base dañada no se pide, pero hace falta `sudo`), y cada intento es lento. No hay un ADR que lo haya decidido así. Sale de
+  leer el código; no se reprodujo. Tanda 10.
 
 ## Plata y facturación
 
@@ -57,6 +65,22 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 
 ## Otros
 
+- **Media.** Los permisos por cajero para descuentos y cajón no sirven en la pantalla. El servidor no pide el PIN a un
+  Cajero con permiso (`autorizarConPermiso`, `backend/internal/pos/servicio/pin.go`; ADR 0087: «Con permiso no se pide
+  PIN»), pero la pantalla no conoce esos permisos: solo se saltea el PIN con el Dueño verificado (`pinDirecto`,
+  `frontend/src/lib/ventanaPin.ts`). `ModalAjuste.svelte` y `VentanaPin.svelte` no dejan seguir con el PIN vacío, así que
+  el pedido no sale. En devoluciones el campo aparece igual, pero se puede dejar vacío y anda. No encontré una prueba de
+  pantalla de un Cajero con permiso. Sale de leer el código; no se reprodujo. Tanda 10.
+- **Baja.** `actualizar.sh` termina sin decir por qué si el PIN está mal o si falla la copia previa. `runActualizarGuardia`
+  (`backend/cmd/server/actualizacion.go`) devuelve el error sin escribirlo, `main` sale con código 1 y el guion hace
+  `exit "$rc_guardia"` antes de llegar a su mensaje. No se rompe nada: la caja sigue, o vuelve, con la versión de
+  siempre. `restaurar-backup` sí lo explica (`textoFallaRestaurar`, `backend/cmd/server/restaurarbackup.go`). Sale de leer el código; no se reprodujo. Tanda 10.
+- **Baja.** Recuperar una copia que obliga a emparejar de nuevo no muestra los avisos de lo que quedó en pausa. Ante un 401,
+  `esperar` (`frontend/src/components/configuracion/RecuperarCopia.svelte`) arma el resultado con la lista de avisos vacía.
+  El Dueño puede no enterarse de que la factura automática quedó apagada. Lo mismo si se apagó la PC: nadie más lee
+  `restauracion-resultado.json`. Sale de leer el código; no se reprodujo. Tanda 10.
+- **Baja.** Al recuperar una copia, la lista de lo que se pierde cuenta solo ventas, facturas y movimientos de cuentas
+  (`posterioresAlBackup`, `backend/cmd/server/restaurarbackup_perdidas.go`). Productos, precios, compras, stock y movimientos de caja no figuran. La pantalla dice antes que se pierde todo lo posterior; la terminal no, y si esas tres cuentas dan cero ni pide `VOLVER`. Tanda 10.
 - **Baja.** Columna sin uso: ningún código lee ni escribe `oferta.imagen_path`. Está en el documento maestro (7.2). Tanda 3.
 - **Baja.** `.claude/rules/dinero.md` y `CLAUDE.md` dicen que el precio y el costo cambian solo por
   `cambiarPreciosTx`. No es exacto: la ficha, los grupos y los genéricos llaman directo a `guardar` o a
@@ -115,3 +139,20 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   cualquier error que no sea del PIN, también cuando el servidor contesta que ya no es un borrador. Tanda 9.
 - **Baja.** `.claude/rules/consultas-externas.md` dice que `ia_module_enabled` viene apagada. En `config/features.json` viene
   prendida, y el ADR 0009 lo dice así; la apagada es solo `asistente_enabled`. Tanda 9.
+- **Baja.** `scripts/volver-atras.sh` puede dejar la caja apagada. Para el servicio y después pide el PIN y la contraseña; si en
+  ese momento se cierra la ventana de la terminal, no hay nada que lo vuelva a prender. `restaurar.sh` y `actualizar.sh` sí lo
+  hacen (función `cleanup`). Se arregla prendiendo el servicio o reiniciando la PC. Sale de leer el código; no se reprodujo.
+  Tanda 10.
+- **Baja.** Al recuperar por terminal una copia de otro modo de ARCA, el mensaje manda a correr `scripts/instalar.sh` desde la
+  carpeta del paquete (`textoCopiaOtroModoARCA`, `backend/cmd/server/restaurarbackup.go`). Si la PC ya tiene la clave de firma,
+  ese guion se niega (ADR 0138) y da otro comando, sin `POS_ARCA=<modo>`: seguido tal cual, conserva el modo que había. El completo está en `docs/runbooks/recuperar-en-otra-pc.md`. Tanda 10.
+- **Baja.** «Recuperar una copia» no vuelve a leer quién opera si el servidor contesta que falta el PIN (`abrir`,
+  `frontend/src/components/configuracion/RecuperarCopia.svelte`): dice «Ingresá el PIN del Dueño.» sin mostrar dónde. La
+  ventana de la contraseña (`FraseModal.svelte`) sí lo hace. Solo pasa si el Dueño dejó de estar verificado sin que la pantalla
+  se entere; se arregla al volver a abrirla. Tanda 10.
+- **Baja.** Comentarios viejos: en `frontend/src/lib/backupsApi.ts`, tres campos figuran como «Todavía no lo manda el backend»
+  (`espacio_usado_bytes`, `progreso_pb` y `cajero_nombre`) y ya los manda, igual que en `porQue` (`BackupDrive.svelte`); ahí y en `FraseModal.svelte` dice que el PIN se pide
+  siempre, y desde el ADR 0133 con el Dueño verificado no. Tanda 10.
+- **Baja.** `docs/tareas/BACKEND-PENDIENTE.md` dice que las copias de `pos-server crear-backup` se cuentan en el recorte
+  siguiente. No: `recortarCopias` (`backend/internal/backups/servicio/retencion.go`) solo mira las anotadas en la base, y esas no
+  se anotan. Quedan en el disco para siempre. Tanda 10.
