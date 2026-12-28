@@ -156,3 +156,30 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 - **Baja.** `docs/tareas/BACKEND-PENDIENTE.md` dice que las copias de `pos-server crear-backup` se cuentan en el recorte
   siguiente. No: `recortarCopias` (`backend/internal/backups/servicio/retencion.go`) solo mira las anotadas en la base, y esas no
   se anotan. Quedan en el disco para siempre. Tanda 10.
+- **Baja.** Reposición: elegir el proveedor de un producto borra las cantidades que se habían corregido a mano.
+  `asignar` (`frontend/src/components/compras/reposicion/ReposicionLista.svelte`) termina en `recargar`, que vacía los
+  cambios; `anotar` y `quitarAnotado` los conservan. Sale de leer el código; no se reprodujo. Tanda 11.
+- **Baja.** Configuración › Fiado: un Cajero puede escribir el «Límite de deuda para clientes nuevos» y tocar
+  «Guardar», pero ese valor no se manda y nada se lo dice. `alGuardar`
+  (`frontend/src/components/configuracion/Fiado.svelte`) lo saltea si no recibió cómo pedir el PIN, y
+  `views/Configuracion.svelte` no se lo pasa al Cajero. No hay riesgo: el límite no cambia. Sale de leer el código; no
+  se reprodujo. Tanda 11.
+- **Baja.** Hoy: la fecha se fija al abrir la pantalla (`hoy`, en `frontend/src/views/Hoy.svelte`). Si queda abierta
+  pasada la medianoche, «Actualizar» y la vuelta de la conexión siguen pidiendo las ventas del día anterior. Se
+  arregla saliendo y volviendo a entrar. Sale de leer el código; no se reprodujo. Tanda 11.
+- **Baja.** Compras: al terminar de guardar, la pantalla salta al detalle de la compra aunque la persona ya se haya
+  ido a otro lado mientras esperaba (`guardar`, en `frontend/src/components/compras/FormCompra.svelte`, navega sin
+  mirar dónde está). La compra queda bien guardada. Sale de leer el código; no se reprodujo. Tanda 11.
+- **Baja.** La bandera `etiquetas` de las ventanas de la caja no la prende nadie
+  (`frontend/src/stores/modalesCaja.svelte.ts` y `frontend/src/teclado/modalesCaja.ts`): quedó de cuando las etiquetas
+  eran una ventana. Tanda 11.
+- **Baja.** `.agents/skills/teclado-lector/SKILL.md` dice que una acción nueva se suma en cuatro lugares. Faltan
+  `caja.ts` y `despachoCaja.ts` (en `frontend/src/teclado/`) y `CajaPC.svelte`. La lista completa está en
+  [frontend/teclado-y-lector.md](frontend/teclado-y-lector.md#sumar-una-acción-con-tecla). Tanda 11.
+- **Baja.** Comentarios viejos en `frontend/src/`: `ModalRentabilidad.svelte` y `ModalInformeControl.svelte` dicen que
+  no se imprimen, y `components/control/BotonesInforme.svelte`, que el servidor no atiende la planilla ni la impresión (las rutas
+  existen); `lib/gestion.ts` dice que el Cajero ve solo Ventas (ve también Mermas); `teclado/modos.ts` da por futuras
+  las ventanas de cobro y pesable; y en `lib/api.ts` «El pedido llevó un PIN escrito» quedó sobre otra constante.
+  Tanda 11.
+- **Baja.** En la lista de Ofertas y en Ideas, una lectura del lector se pierde sin sonido ni aviso (`alLeer`,
+  `frontend/src/views/Ofertas.svelte`); las demás pantallas que no la usan hacen sonar el error. Tanda 11.

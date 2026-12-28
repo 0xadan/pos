@@ -37,7 +37,7 @@ Los demás comandos están en `CLAUDE.md`.
 | PIN, permisos, sesión, auditoría | [shared: seguridad](modulos/shared-seguridad.md); flujo [permisos y PIN](flujos/permisos-y-pin.md) | `backend/internal/shared/` | `seguridad.md` |
 | Lo común: dinero, base, configuración, PDF | [shared](modulos/shared.md) | `backend/internal/shared/` | `dinero.md`, `base-de-datos.md` |
 | Copias, restauración, actualización | [backups](modulos/backups.md); flujos [copia y restauración](flujos/backup-y-restauracion.md) y [actualización](flujos/actualizacion.md) | `backend/internal/backups/`, `scripts/` | `instalacion.md` |
-| Una pantalla, un atajo, el lector | falta (tanda 11) | `frontend/src/` | `pantalla.md` |
+| Una pantalla, un atajo, el lector | [frontend.md](frontend.md); el lector y las teclas, [teclado y lector](frontend/teclado-y-lector.md) | `frontend/src/` | `pantalla.md` |
 | La base de datos | [datos.md](datos.md) | `backend/migrations/` | `base-de-datos.md` |
 | El arranque, los workers, cómo se conecta todo | [arquitectura.md](arquitectura.md) | `backend/cmd/server/main.go` | `base-de-datos.md` |
 | Un paso a paso para un cambio común | falta (tanda 12) | | |

@@ -1,6 +1,6 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** tanda 11.
+**Próximo paso:** tanda 12.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -20,7 +20,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 8 | `modulos/catalogo*.md`; flujo cambio de precio con grupos | hecha |
 | 9 | `modulos/compras_ia*.md`, `ofertas*.md`, `hardware.md`; flujos compra con boleta, ofertas, etiquetas y carteles | hecha |
 | 10 | `modulos/shared*.md`, `backups.md`; flujos permisos y PIN, backup y restauración, actualización | hecha |
-| 11 | `frontend.md` (índice) y `frontend/<zona>.md` | falta |
+| 11 | `frontend.md` (índice) y `frontend/<zona>.md` | hecha |
 | 12 | `recetas.md` (índice) y `recetas/<cambio>.md` | falta |
 | 13 | Prueba de los 10 cambios; control en `make lint` y definición de terminado, **preparados sin aplicar** hasta que el Dueño los vea | falta |
 
@@ -37,8 +37,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
   analizador de Mermaid. Ninguno se vio dibujado.
 - Tanda 4. Los diagramas de `flujos/` pasaron el analizador de Mermaid; no se vieron dibujados.
 - Tanda 4. Todo sale de leer el código: no se corrió ninguna prueba ni la caja. Falta confirmar con Mercado Pago real que
-  repetir un pedido de QR o Point con la misma clave no crea otra orden, y que la lista de archivos para una acción nueva
-  con tecla (`flujos/venta-efectivo.md`) está completa.
+  repetir un pedido de QR o Point con la misma clave no crea otra orden.
 - Tanda 5. Todo sale de leer el código: nada se probó con Mercado Pago real ni con una terminal. Los diagramas pasaron el
   analizador de Mermaid; no se vieron dibujados.
 - Tanda 5. Que la búsqueda de pagos traiga la referencia o el número de orden de un QR o un Point pagado. De eso depende
@@ -56,3 +55,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 - Tanda 10. Todo sale de leer el código: no se corrió ninguna prueba ni ningún guion de instalación, actualización,
   recuperación o firma, y no se probó con Google Drive real. Los diagramas pasaron el analizador de Mermaid; no se vieron
   dibujados.
+- Tanda 11. Todo sale de leer el código: no se corrió ninguna prueba ni se abrió la pantalla. Las láminas se ubicaron por su
+  nombre y por el índice del lienzo; no se comparó el dibujo con la pantalla. Las pruebas citadas existen, pero no se
+  revisó una por una qué comprueban.
+- Tanda 11. No se encontró lámina de Lotes de tarjeta ni de «Fotos de internet» en Productos.

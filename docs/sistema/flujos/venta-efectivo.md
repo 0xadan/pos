@@ -107,7 +107,7 @@ segundos desde que se cobró. Si no llega, sale con la leyenda «Comprobante en 
 | Cambio | Dónde |
 | :--- | :--- |
 | La tecla de una acción que ya existe | `config/atajos.json` |
-| Una acción nueva con tecla | Además, `backend/internal/shared/atajos/catalogo.go`, `acciones.ts`, `caja.ts` y `despachoCaja.ts` (en `frontend/src/teclado/`) y su manejador en `CajaPC.svelte` |
+| Una acción nueva con tecla | Los pasos están en [teclado y lector](../frontend/teclado-y-lector.md#sumar-una-acción-con-tecla) |
 | La ventana de cobro | `frontend/src/components/ModalCobro.svelte` y `frontend/src/components/cobro/` |
 | Qué se valida al cobrar | `backend/internal/pos/dominio/cobro.go` y `frontend/src/lib/cobro.ts` |
 | Qué se guarda al cobrar | `CobrarTicket` y `confirmarIntegrado`: [El cobro](../modulos/pos-cobro.md) |
