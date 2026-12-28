@@ -45,3 +45,6 @@ testdata/starpos/VENTAS_*.csv
 
 # Configuración local de Claude Code
 .claude/settings.local.json
+
+# Estado local de la skill impeccable
+.impeccable/hook.cache.json
