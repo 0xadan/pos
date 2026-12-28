@@ -68,7 +68,7 @@ frena una venta.
 - **`lista_proveedor_carga`** y **`lista_proveedor_item`** son listas de precios. Son cotizaciones: **nunca son
   el costo del producto** ni lo cambian.
 - **`impuesto_compra`** son los impuestos que se ofrecen al cargar un costo.
-- **`faltante_anotado`** es «se acabó», anotado desde la caja. No tiene estado: deja de valer si alguien la
+- **`faltante_anotado`** es «se acabó», anotado desde Reposición. No tiene estado: deja de valer si alguien la
   quita, si pasan 30 días o si después entra una compra del producto. Eso lo calcula `ListarFaltantes`
   (`faltantes.go`).
 

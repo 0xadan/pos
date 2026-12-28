@@ -34,14 +34,20 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   **parcial**, que solo se puede pedir por la API (ADR 0048), repetida cuando la primera ya tiene CAE y queda saldo, haría
   una segunda nota y anularía de más. Importa si algún día se agrega la parcial a la pantalla. Sale de leer el código; no se
   reprodujo. Tanda 7.
+- **Baja.** El aumento masivo no nota un costo que cambió después de la vista previa. La huella que compara
+  (`huellaAumento`, `backend/internal/catalogo/servicio/aumento.go`) incluye el precio de cada producto, pero el costo
+  solo si se pidió aumentarlo (así la define el ADR 0021, anterior al piso de costo). El costo igual influye: es el
+  piso del redondeo. Si en el medio se carga una compra, algún precio puede salir distinto del que se mostró, sin
+  aviso; nunca por debajo del costo por culpa del redondeo. Muy poco probable. Sale de leer el código; no se
+  reprodujo. Tanda 8.
 
 ## Otros
 
 - **Baja.** Columna sin uso: ningún código lee ni escribe `oferta.imagen_path`. Está en el documento maestro (7.2). Tanda 3.
 - **Baja.** `.claude/rules/dinero.md` y `CLAUDE.md` dicen que el precio y el costo cambian solo por
-  `cambiarPreciosTx`. No es exacto: `ModificarProducto`, `modificarAgrupadoTx` y `sumarAGrupoTx`
-  (`backend/internal/catalogo/servicio/`) llaman directo a `guardar` o a `cambiarPreciosGrupoTx`. El resultado es
-  correcto (historial, auditoría y grupo); la que no coincide es la regla escrita. Tanda 3.
+  `cambiarPreciosTx`. No es exacto: la ficha, los grupos y los genéricos llaman directo a `guardar` o a
+  `cambiarPreciosGrupoTx` (`backend/internal/catalogo/servicio/`). El resultado es correcto (historial, auditoría y
+  grupo); la que no coincide es la regla escrita. La lista completa está en `flujos/cambio-de-precio.md`. Tandas 3 y 8.
 - **Baja.** `PRODUCT.md` cita el documento maestro v3.19; el vigente es v3.42. Tanda 1.
 - **Baja.** `docs/tareas/FIX-20261228-visual/ESTADO.md` dice «F3 (pruebas en rojo)», pero los cinco arreglos
   figuran hechos ahí mismo y están en el commit `9eade3a6`; faltan la revisión y la verificación. Tanda 1.

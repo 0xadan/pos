@@ -57,7 +57,8 @@ compras, el aumento masivo y los cambios de precio de una importación.
 
 La ficha del producto y la del grupo tienen su propia entrada (`ModificarProducto`, `ModificarGrupo`), pero
 terminan en las mismas dos funciones: `guardar`, que anota y audita, y `cambiarPreciosGrupoTx`, que propaga. No
-abrir otra vía. La base **no** lo controla: un `UPDATE` de un producto con grupo queda distinto a sus hermanos
+abrir otra vía. La lista completa de quién escribe un precio está en
+[Cambio de precio](../flujos/cambio-de-precio.md). La base **no** lo controla: un `UPDATE` de un producto con grupo queda distinto a sus hermanos
 sin que nada avise.
 
 - **Entrar a un grupo** cambia el precio del producto por el del grupo. Si el grupo estaba vacío, es al revés.

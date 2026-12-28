@@ -62,7 +62,7 @@ maestro: `TestModulosRNF07` (`backend/internal/modulos_test.go`) falla si aparec
 | `pagos` | Cuentas de cobro, Mercado Pago, cobros recibidos sin venta | [pagos](modulos/pagos.md) |
 | `contabilidad` | Turnos, cierres, clientes, fiado, movimientos de caja, avisos de salud | [contabilidad](modulos/contabilidad.md) |
 | `fiscal` | Facturas y notas de crédito, conexión con ARCA | [fiscal](modulos/fiscal.md) |
-| `catalogo` | Productos, precios, stock, compras, etiquetas, búsqueda | falta (tanda 8) |
+| `catalogo` | Productos, precios, stock, compras, etiquetas, búsqueda | [catalogo](modulos/catalogo.md) |
 | `ofertas` | Ofertas, combos sugeridos y carteles | falta (tanda 9) |
 | `hardware` | Impresora, cajón y lo que se imprime | falta (tanda 9) |
 | `compras_ia` | Lectura de boletas y listas con IA, asistente | falta (tanda 9) |

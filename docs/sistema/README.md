@@ -29,7 +29,7 @@ Los demás comandos están en `CLAUDE.md`.
 | Un medio de cobro, QR, Point, transferencia | [pagos](modulos/pagos.md); flujos [QR](flujos/cobro-qr.md), [Point](flujos/cobro-point.md), [transferencia](flujos/cobro-transferencia.md) y [tarjeta a mano](flujos/cobro-tarjeta-manual.md) | `backend/internal/pagos/`, `pos/servicio/cobro*.go` | `cobros.md` |
 | Fiado, clientes, turnos, Cierre Z | [contabilidad](modulos/contabilidad.md); flujos [fiado](flujos/fiado.md), [cobro de cuenta](flujos/cobro-de-cuenta.md), [el mismo con Mercado Pago](flujos/cobro-de-cuenta-integrado.md) y [Cierre Z](flujos/cierre-z.md) | `backend/internal/contabilidad/` | `cobros.md` |
 | Facturas y notas de crédito | [fiscal](modulos/fiscal.md); flujos [factura](flujos/factura.md), [nota de crédito](flujos/nota-de-credito.md) y [cobros recibidos](flujos/cobros-recibidos.md) | `backend/internal/fiscal/` | `arca.md` |
-| Productos, precios, stock, compras | falta (tanda 8) | `backend/internal/catalogo/` | `dinero.md` |
+| Productos, precios, stock, compras | [catalogo](modulos/catalogo.md); flujo [cambio de precio](flujos/cambio-de-precio.md) | `backend/internal/catalogo/` | `dinero.md` |
 | Ofertas y combos | falta (tanda 9) | `backend/internal/ofertas/` | `dinero.md` |
 | Tickets impresos, cajón, etiquetas, carteles, balanza | falta (tanda 9) | `backend/internal/hardware/` | `impresion.md` |
 | Lectura de boletas y listas, asistente | falta (tanda 9) | `backend/internal/compras_ia/` | `consultas-externas.md` |

@@ -1,0 +1,139 @@
+# catalogo: productos y búsqueda
+
+La ficha del producto, sus códigos, los rubros y categorías, los genéricos y cómo se encuentra algo escribiendo su
+nombre. Leelo si vas a tocar Productos o el buscador de la caja. El precio y el costo están en
+[Precios y costos](catalogo-precios.md), y las tablas en [Datos](../datos/productos-y-precios.md). El índice está en
+[catalogo](catalogo.md). Las rutas cortas (`catalogo/…`) cuelgan de `backend/internal/`.
+
+## Para qué está
+
+Un producto se da de alta por cuatro caminos, y no todos piden lo mismo:
+
+| Camino | Función | Particularidades |
+| :--- | :--- | :--- |
+| La ficha, en Productos | `CrearProducto` o `CrearProductoConGrupo` | Cualquier tipo |
+| Un código desconocido en la caja | `CrearProductoConCodigoTx` | Solo `NORMAL` y con precio. El producto, su código y el renglón del ticket entran juntos |
+| Un genérico, en Configuración | `Genericos.Alta` | Solo `PRECIO_LIBRE`, con PIN |
+| El importador | `ImportarStarPOS` | Muchos de una vez, ver [Importador](catalogo-importador.md) |
+
+Los dos primeros encolan la etiqueta del producto nuevo, si tiene precio fijo; los otros dos, no.
+
+En el alta rápida de la caja, el Cajero carga nombre, categoría y precio. Elegir IVA o un grupo de precio es solo del
+Dueño (`ErrExtrasSoloDueno`).
+
+## Servicios principales
+
+En `backend/internal/catalogo/servicio/`: `productos.go` (alta, cambio, baja), `codigos.go`, `rubros.go` y
+`rubros_ajustes.go`, `genericos.go`, `busqueda.go`, `productos_busqueda.go`, `sinonimos.go`, `ficha.go`,
+`para_revisar.go` y `desactualizados.go`.
+
+## La ficha
+
+`ModificarProducto` recibe **todos los datos de la ficha**, no lo que cambió, precio y costo incluidos. Si falta uno
+de los principales, la API contesta «Falta el dato…». De los opcionales, el control de stock y el contenido neto se
+conservan si no vienen, y el desglose de impuestos del costo se pierde. De ahí sale su trampa, al final. La foto, el
+vencimiento, el grupo de precio y el stock no viajan ahí: cada uno tiene su propia ruta.
+
+Dar de baja un producto lo saca de su grupo de precio y, si es pesable, rehace el archivo de la balanza. Reactivarlo
+exige que su categoría esté activa y que nadie haya tomado su referencia o su PLU.
+
+La ficha suma datos de solo lectura: lo vendido en el mes y el día de la última compra (`ResumenVentasProducto`). La del
+Cajero agrega la oferta que rige hoy y no muestra costos (`ResumenFichaProducto`, en `ficha.go`).
+
+## Códigos de barras
+
+Un producto `NORMAL` puede tener varios. Cada uno dice cuántas unidades trae y, si es un pack, puede tener su propio
+precio. **El precio de un pack es independiente**: no lo mueve el aumento masivo ni el grupo de precio. Sin precio
+propio, el pack vale la unidad por la cantidad.
+
+Quitar un código lo borra de verdad. Modificarlo puede pasarlo a otro producto.
+
+## Rubros y categorías
+
+Una **categoría** pertenece a un **rubro** y tiene el margen con que se sugiere el precio. El rubro importa para
+facturar: qué CUIT puede vender qué. Entonces mover una categoría de rubro cambia con qué cuentas se puede cobrar lo que
+hay adentro.
+
+- Cambiar el margen de una categoría **no cambia ningún precio**. Vale para los próximos cálculos y avisos.
+- Dar de baja una categoría exige que no tenga productos activos.
+- Un rubro sale de dos maneras. `BajaRubro` exige que no tenga categorías activas. `BorrarRubro`, el de la pantalla, se
+  lleva también sus categorías vacías, pero frena si un CUIT o una cuenta de cobro activa lo usan.
+- El color y «Botón en la caja» de un rubro se guardan aparte (`ModificarAjustesRubro`).
+
+Las sugerencias de categoría con IA las arma `compras_ia`; aplicarlas es de acá (`AplicarCategorizacion`,
+`categorizacion.go`). Un producto que cambió desde que se sugirió se saltea, y el resto se aplica igual.
+
+## Genéricos
+
+Son los botones 01 a 09. Desde Configuración se cambia nombre, categoría y margen, con PIN; el número no cambia. El
+costo de lo vendido se estima con el margen: por eso el margen es obligatorio y el precio no existe.
+
+## La búsqueda
+
+`BuscarProductos` (`busqueda.go`) atiende a la caja. La lista de Productos usa las mismas reglas para comparar, con su
+propia entrada (`productos_busqueda.go`), y encuentra también los que están de baja si se lo pide el filtro.
+
+| Tecla | Busca en |
+| :--- | :--- |
+| `A` | Nombre, marca, referencia y código de barras |
+| `M` | Nombre y marca |
+| `B` | Referencia, completa o el comienzo |
+
+Cómo se arma el resultado:
+
+1. Se normaliza el texto: minúsculas, sin acentos, la ñ como n.
+2. Con la búsqueda tolerante prendida, se traen todos los vendibles y se comparan en Go, aceptando sinónimos y errores
+   de tipeo: uno en palabras de 4 a 7 letras, dos en las más largas, ninguno en las cortas o con números. Apagada,
+   cada palabra tiene que aparecer tal cual.
+3. Se ordena: código exacto, comienzo de código, nombre bien escrito, nombre con error. A igual coincidencia, primero
+   lo más vendido.
+4. Se muestran 50 y se avisa si había más.
+
+**«Lo más vendido» se calcula una vez por turno** y vence a la hora, porque contarlo en cada tecla es caro. Lo deja
+listo `PrecalentarBusqueda` al arrancar y al abrir el turno. Si no llegó, lo calcula la primera búsqueda.
+
+Un **sinónimo** une dos palabras, o una palabra con una categoría. Se apaga (se puede volver a prender) o se quita. La
+llave y la ventana de días están en `busqueda`, en `config/features.json`.
+
+## Listas para revisar
+
+- «Para revisar» (`para_revisar.go`) cuenta lo que vence pronto, lo que no tiene costo, el precio que nadie tocó en
+  mucho tiempo y lo que no tiene foto.
+- «Precios sin cambiar» (`desactualizados.go`, en Informes) mira `precio_actualizado_en`. El plazo por defecto son 30
+  días (`precio_desactualizado_dias`). Confirmar el mismo precio no lo renueva.
+
+## Trampas
+
+- **Una ficha vieja pisa lo nuevo.** Si la ficha quedó abierta y mientras tanto otro camino cambió el precio, guardar
+  cualquier otro dato vuelve a poner el precio viejo, y en el historial figura como un cambio a mano. Con un grupo de
+  por medio, la confirmación obligatoria lo hace visible. Es algo aceptado (ADR 0007): el control de
+  «precio visto» está previsto para la fase del celular (T-AND1-02).
+- **El vencimiento es una sola fecha por producto**, la que vence primero. No hay lotes.
+- **Cambiar un producto `NORMAL` a otro tipo** exige quitarle antes los códigos de barras.
+- **Un pesable no lleva código de barras cargado**: se encuentra por PLU o por la etiqueta de la balanza.
+- **La búsqueda tolerante no mira precios ni stock.** Solo decide qué coincide y en qué orden.
+
+## Pruebas que lo cuidan
+
+En `backend/internal/`:
+
+- `catalogo/servicio/productos_test.go`, `codigos_test.go`, `rubros_test.go`, `genericos_test.go` y
+  `genericos_pin_test.go`.
+- `catalogo/servicio/alta_rapida_permisos_test.go`: qué puede hacer el Cajero desde la caja.
+- `catalogo/servicio/busqueda_test.go`, `busqueda_tolerante_test.go`, `busqueda_precalentado_test.go` y
+  `productos_busqueda_test.go`; el orden y la tolerancia, en `catalogo/dominio/busqueda_tolerante_test.go`.
+- `catalogo/servicio/categorizacion_test.go` y `desactualizados_test.go`.
+
+En la pantalla: `frontend/src/components/productos/FormProducto.test.ts`, `RubrosCategorias.test.ts`, y en
+`frontend/e2e/`, `productos-ficha-correcciones.spec.ts`, `productos-categorias-varios.spec.ts` y `sinonimos.spec.ts`.
+
+## Dónde tocar
+
+| Cambio | Dónde |
+| :--- | :--- |
+| Qué se exige en un producto | `ValidarProducto` (`backend/internal/catalogo/dominio/producto.go`) |
+| Un dato de la ficha | `frontend/src/components/productos/FormProducto.svelte` y `CamposPanelProducto.svelte`; en el servidor, la fila «Un dato nuevo» del [índice](catalogo.md#dónde-tocar) |
+| El alta desde la caja | `CrearProductoConCodigoTx` y `pos/adaptadores/catalogo/adaptador.go`, en `backend/internal/` |
+| Qué coincide y en qué orden | `catalogo/dominio/busqueda.go` y sus vecinos; no el SQL |
+| Que el alta no se duplique si se corta la respuesta | `frontend/src/lib/altaProducto.ts`: el alta no lleva clave, busca si la anterior entró |
+| Por qué se decidió así | `docs/decisiones/0007-modulo-catalogo.md` y `0086-pendientes-de-productos.md` |

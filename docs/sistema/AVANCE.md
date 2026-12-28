@@ -1,6 +1,6 @@
 # Avance de la documentación del sistema
 
-**Próximo paso:** tanda 8.
+**Próximo paso:** tanda 9.
 
 Cubre qué está documentado y qué falta. Leelo para seguir el trabajo, no para entender el sistema
 (eso es `README.md`). El pedido completo está en `docs/auditoria/PROMPT_DOCUMENTACION.md`, Prompt 1.
@@ -17,7 +17,7 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
 | 5 | `modulos/pagos*.md`; flujos QR, Point, transferencia, tarjeta a mano | hecha |
 | 6 | `modulos/contabilidad*.md`; flujos fiado y cobro de cuenta, Cierre Z | hecha |
 | 7 | `modulos/fiscal*.md`; flujos factura, nota de crédito, cobros recibidos | hecha |
-| 8 | `modulos/catalogo*.md`; flujo cambio de precio con grupos | falta |
+| 8 | `modulos/catalogo*.md`; flujo cambio de precio con grupos | hecha |
 | 9 | `modulos/compras_ia.md`, `ofertas.md`, `hardware.md`; flujos compra con boleta, ofertas, etiquetas y carteles | falta |
 | 10 | `modulos/shared*.md`, `backups.md`; flujos permisos y PIN, backup y restauración, actualización | falta |
 | 11 | `frontend.md` (índice) y `frontend/<zona>.md` | falta |
@@ -49,3 +49,5 @@ El código que se describe es el de la rama `agentes/auditar`, desde el commit `
   Los diagramas pasaron el analizador de Mermaid; no se vieron dibujados.
 - Tanda 7. Que ARCA no entregue otro permiso (TA) mientras vale el anterior sale de los comentarios del código, no de
   haberlo probado. Las pruebas citadas existen, pero no se revisó una por una qué comprueban.
+- Tanda 8. Todo sale de leer el código: no se corrió ninguna prueba, no se usó la pantalla, la impresora ni la balanza, y
+  no se consultó ninguna fuente de códigos real. El diagrama pasó el analizador de Mermaid; no se vio dibujado.
