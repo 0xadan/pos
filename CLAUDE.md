@@ -58,6 +58,23 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 
 Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm exec playwright install chromium` en `frontend/`). `make dev` corre el backend en `127.0.0.1:7070` y Vite en `http://127.0.0.1:5173/`; `make test` suma Vitest y `scripts/interfaz/medir-ram_test.sh`; `make lint` suma eslint y svelte-check. Para medir la interfaz en la PC del local: `make paquete-medicion` (y `make build-tauri` en Mint).
 
+## Skills por área
+
+Antes de agregar, editar o eliminar algo, cargar las de la fila que se toca (solo esas), también para un cambio chico. Las del proyecto son `pos:<nombre>` (`.agents/skills/`); las externas están en `.claude/skills/`.
+
+| Se toca | Del proyecto | Externa especializada |
+| :--- | :--- | :--- |
+| Backend Go (servicio, ruta, módulo) | `backend-go`, `hexagonal-puertos` | `golang-design-patterns` |
+| Pantalla o componente | `frontend-svelte`, `diseno-pantallas`; `teclado-lector` si hay teclas | `impeccable` al diseñar, `web-design-guidelines` al revisar |
+| Base de datos | `sqlite-migraciones` | — |
+| Plata, cobros, facturas, estados, outbox | `dinero-centavos`, `mercadopago-orders`, `arca-wsfev1`, `maquinas-estados`, `outbox-idempotente` | — |
+| Impresión, importador | `escpos-tm-t20`, `importador-starpos` | — |
+| PIN, permisos, secretos, rutas nuevas | `seguridad-secretos` | `security-audit`, solo sobre el cambio |
+| Reordenar o sacar módulos | `hexagonal-puertos` | `improve-codebase-architecture` |
+| Documentación | `documentacion-cambios` | `technical-writing` y `reviewing-technical-prose`; `documenting-contracts` (rutas), `diagramming-processes` (flujos) |
+
+Si una externa contradice este archivo, un ADR, el lienzo o una skill del proyecto, gana lo del proyecto. Una externa no autoriza a sumar dependencias, cambiar el diseño ni ampliar el alcance.
+
 ## Arquitectura (hexagonal)
 
 - Módulos en `backend/internal/`: `shared`, `pos`, `catalogo`, `ofertas`, `pagos`, `fiscal`, `hardware`, `contabilidad`, `compras_ia`, `backups`.

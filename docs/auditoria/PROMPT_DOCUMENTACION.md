@@ -125,8 +125,8 @@ chat nuevo pueda seguir solo con leerlo.
 
 La tanda 1 es achicar CLAUDE.md, porque se carga entero en cada sesión y en cada subagente
 (hoy unos 44 KB) y todas las tandas que siguen lo pagan:
-- Quedan menos de 200 líneas y 12 KB: qué es el proyecto, dónde está cada cosa, los comandos y las
-  reglas que nunca se rompen, una línea cada una.
+- Quedan menos de 200 líneas y 12 KB: qué es el proyecto, dónde está cada cosa, los comandos,
+  la tabla «Skills por área» y las reglas que nunca se rompen, una línea cada una.
 - El detalle pasa a .claude/rules/<tema>.md con `paths:` en el encabezado: Claude Code carga
   cada regla sola al leer o editar un archivo que coincide (dinero, cobros, ARCA, base de
   datos, impresión, pantalla, instalación, consultas externas).
@@ -169,8 +169,9 @@ Después decime, en palabras simples:
 - si choca con alguna regla del documento maestro o con una decisión ya tomada;
 - qué dudas tenés y qué me recomendás.
 
-Usá las skills del proyecto que correspondan a lo que se toca. Para actualizar
-docs/sistema/, usá technical-writing y reviewing-technical-prose.
+Cargá las skills de lo que se toca según la tabla «Skills por área» de CLAUDE.md: las del
+proyecto y también la externa especializada de esa área (backend, pantalla, seguridad,
+documentación). Decime cuáles usaste. Si una externa contradice al proyecto, gana el proyecto.
 
 Esperá mi aprobación. Después hacelo con el flujo del proyecto (/pos:tarea si está en el
 plan, /pos:corregir si es un error), con sus pruebas, y actualizá docs/sistema/ en el mismo

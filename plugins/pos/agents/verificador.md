@@ -38,6 +38,7 @@ No arreglás nada (si algo falla, el orquestador vuelve a F3). No marcás un pun
 - Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/trazabilidad-gherkin/SKILL.md`
+- Además, la externa especializada de esa área según «Skills por área» de `CLAUDE.md` (`.claude/skills/<nombre>/SKILL.md`). Si contradice al proyecto, gana el proyecto.
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
 - Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.

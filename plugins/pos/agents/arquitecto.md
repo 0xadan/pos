@@ -51,6 +51,7 @@ Las secciones de diseño de `docs/tareas/<ID>/02-plan.md` (plantilla `.agents/pl
   - `.agents/skills/maquinas-estados/SKILL.md`
   - `.agents/skills/frontend-svelte/SKILL.md`
   - `.agents/skills/diseno-pantallas/SKILL.md`
+- Además, la externa especializada de esa área según «Skills por área» de `CLAUDE.md` (`.claude/skills/<nombre>/SKILL.md`). Si contradice al proyecto, gana el proyecto.
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
 - Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.

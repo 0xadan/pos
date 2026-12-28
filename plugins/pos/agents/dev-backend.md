@@ -61,6 +61,7 @@ Código + bitácora en `03-implementacion.md`. Devolvé: archivos tocados, prueb
   - `.agents/skills/outbox-idempotente/SKILL.md`
   - `.agents/skills/maquinas-estados/SKILL.md`
   - `.agents/skills/seguridad-secretos/SKILL.md`
+- Además, la externa especializada de esa área según «Skills por área» de `CLAUDE.md` (`.claude/skills/<nombre>/SKILL.md`). Si contradice al proyecto, gana el proyecto.
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
 - Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.

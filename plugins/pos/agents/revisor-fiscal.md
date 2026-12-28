@@ -35,6 +35,7 @@ Formato de hallazgos de `.agents/plantillas/hallazgos.md`.
   - `.agents/skills/arca-wsfev1/SKILL.md`
   - `.agents/skills/outbox-idempotente/SKILL.md`
   - `.agents/skills/maquinas-estados/SKILL.md`
+- Además, la externa especializada de esa área según «Skills por área» de `CLAUDE.md` (`.claude/skills/<nombre>/SKILL.md`). Si contradice al proyecto, gana el proyecto.
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
 - Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.

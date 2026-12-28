@@ -63,6 +63,7 @@ No tocás código de producción (salvo stubs mínimos para que compile, avisand
   - `.agents/skills/dinero-centavos/SKILL.md`
   - `.agents/skills/backend-go/SKILL.md`
   - `.agents/skills/frontend-svelte/SKILL.md`
+- Además, la externa especializada de esa área según «Skills por área» de `CLAUDE.md` (`.claude/skills/<nombre>/SKILL.md`). Si contradice al proyecto, gana el proyecto.
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
 - Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.
