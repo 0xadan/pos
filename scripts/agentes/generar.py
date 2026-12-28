@@ -58,7 +58,7 @@ def leer_roles(raiz: Path) -> list[dict]:
     return roles
 
 
-ORDEN_FLUJOS = ["tarea", "estado", "retomar", "corregir", "migracion", "disenar", "decision", "proponer-cambio", "persona", "cierre-etapa"]
+ORDEN_FLUJOS = ["tarea", "estado", "retomar", "corregir", "auditar", "migracion", "disenar", "decision", "proponer-cambio", "persona", "cierre-etapa"]
 
 
 def leer_flujos(raiz: Path) -> list[dict]:

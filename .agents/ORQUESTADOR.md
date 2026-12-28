@@ -195,7 +195,7 @@ Con el "sí":
 
 **Riesgo alto:** una tarea es de riesgo alto si toca dinero (`shared/dinero`, cálculos de cobro), cobros o pagos, fiscal, máquinas de estados, outbox, migraciones, cripto o secretos. En esas tareas `revisor-pruebas` participa siempre. Se anota `Riesgo: alto` en `ESTADO.md` al terminar F2.
 
-`auditor-etapa`, `cajero-simulado` y `revisor-rendimiento` corren juntos **una vez por etapa**, en el flujo `cierre-etapa`: no frenan cada tarea.
+`auditor-etapa`, `cajero-simulado` y `revisor-rendimiento` corren juntos **una vez por etapa**, en el flujo `cierre-etapa`: no frenan cada tarea. Para revisar una parte suelta, flujo `auditar`.
 
 Ante la duda, se incluye el revisor: una revisión de más es barata; un error de dinero o fiscal no.
 

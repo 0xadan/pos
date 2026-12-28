@@ -64,6 +64,7 @@ Si cortás a la mitad, abrí otro chat y pedí `/pos:retomar T-PC1-02`: sigue de
 | `estado` | No sabés por cuál seguir: próxima tarea, avance, bloqueos y lo que te espera. | `/pos:estado` |
 | `retomar <ID>` | Una tarea quedó a medias. | `/pos:retomar T-AND1-01` |
 | `corregir <descripción>` | Un error: primero una prueba que lo reproduce, después el arreglo. | `/pos:corregir el vuelto da $1 de más con F5+F6` |
+| `auditar <parte>` | Revisar una parte suelta (un módulo, un flujo, una pantalla o lo visual) sin tocar código. Te da la lista y vos elegís qué corregir. | `/pos:auditar pantalla Productos` |
 | `migracion <descripción>` | Una migración SQL nueva y segura. | `/pos:migracion tablas de turno de caja` |
 | `disenar <pantalla>` | Dibujar una pantalla que no tiene lámina y aprobarla antes de programarla. | `/pos:disenar ficha del proveedor` |
 | `decision <tema>` | Registrar una decisión técnica (ADR). | `/pos:decision formato de fechas en SQLite` |

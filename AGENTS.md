@@ -6,7 +6,7 @@ Instrucciones para **cualquier agente de código** (Cursor, Copilot, OpenCode…
 ## Cómo se trabaja en este repositorio
 
 1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
-2. **Flujos** (`.agents/flujos/<nombre>.md`; en Claude Code, `/pos:<nombre>`): `tarea`, `estado`, `retomar`, `corregir`, `migracion`, `disenar`, `decision`, `proponer-cambio`, `persona`, `cierre-etapa`.
+2. **Flujos** (`.agents/flujos/<nombre>.md`; en Claude Code, `/pos:<nombre>`): `tarea`, `estado`, `retomar`, `corregir`, `auditar`, `migracion`, `disenar`, `decision`, `proponer-cambio`, `persona`, `cierre-etapa`.
 3. **Roles** (`.agents/roles/<rol>.md`; delegar en subagentes si hay, si no modo secuencial `▶ Rol: <rol>`):
    - Editan (de a uno): `dev-backend`, `dev-frontend`, `disenador`, `documentador`, `orquestador`, `qa-pruebas`.
    - Solo lectura: `analista-requisitos`, `arquitecto`, `auditor-etapa`, `cajero-simulado`, `investigador-apis`, `revisor-alcance`, `revisor-caja`, `revisor-datos`, `revisor-dinero`, `revisor-fiscal`, `revisor-pagos`, `revisor-pruebas`, `revisor-rendimiento`, `revisor-seguridad`, `verificador`.

@@ -22,6 +22,7 @@
  "plugins/pos/agents/revisor-rendimiento.md",
  "plugins/pos/agents/revisor-seguridad.md",
  "plugins/pos/agents/verificador.md",
+ "plugins/pos/commands/auditar.md",
  "plugins/pos/commands/cierre-etapa.md",
  "plugins/pos/commands/corregir.md",
  "plugins/pos/commands/decision.md",
