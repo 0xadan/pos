@@ -65,13 +65,13 @@ Antes de agregar, editar o eliminar algo, cargar las de la fila que se toca (sol
 | Se toca | Del proyecto | Externa especializada |
 | :--- | :--- | :--- |
 | Backend Go (servicio, ruta, módulo) | `backend-go`, `hexagonal-puertos` | `golang-design-patterns` |
-| Pantalla o componente | `frontend-svelte`, `diseno-pantallas`; `teclado-lector` si hay teclas | `impeccable` al diseñar, `web-design-guidelines` al revisar |
+| Pantalla o componente | `frontend-svelte`, `diseno-pantallas`; `teclado-lector` si hay teclas | `svelte-core-bestpractices` al programar; `impeccable` al diseñar algo nuevo; `web-design-guidelines` al revisar |
 | Base de datos | `sqlite-migraciones` | — |
 | Plata, cobros, facturas, estados, outbox | `dinero-centavos`, `mercadopago-orders`, `arca-wsfev1`, `maquinas-estados`, `outbox-idempotente` | — |
 | Impresión, importador | `escpos-tm-t20`, `importador-starpos` | — |
-| PIN, permisos, secretos, rutas nuevas | `seguridad-secretos` | `security-audit`, solo sobre el cambio |
+| PIN, permisos, secretos, rutas nuevas | `seguridad-secretos` | `security-audit`, solo si el cambio abre un acceso nuevo o toca claves (es larga) |
 | Reordenar o sacar módulos | `hexagonal-puertos` | `improve-codebase-architecture` |
-| Documentación | `documentacion-cambios` | `technical-writing` y `reviewing-technical-prose`; `documenting-contracts` (rutas), `diagramming-processes` (flujos) |
+| Documentación | `documentacion-cambios` | Para un documento nuevo o reescrito: `technical-writing` y `reviewing-technical-prose`; `documenting-contracts` (rutas), `diagramming-processes` (flujos). Para actualizar unas líneas, ninguna |
 
 Si una externa contradice este archivo, un ADR, el lienzo o una skill del proyecto, gana lo del proyecto. Una externa no autoriza a sumar dependencias, cambiar el diseño ni ampliar el alcance.
 

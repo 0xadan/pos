@@ -114,4 +114,4 @@ func (e EstadoVenta) Aplicar(ev EventoVenta) (EstadoVenta, error) {
 
 ## Pruebas
 - Tabla con **todas** las combinaciones (estado × evento): las válidas llegan al destino del diagrama; las demás devuelven `ErrTransicionInvalida`.
-- Una prueba que compara la tabla de Go con la tabla de este archivo (o con un JSON en `testdata/estados/`) para detectar estados agregados sin aprobación.
+- La prueba lista a mano todos los estados y transiciones esperados, así falla si alguien agrega uno sin aprobación.
