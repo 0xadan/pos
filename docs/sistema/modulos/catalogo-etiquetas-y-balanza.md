@@ -1,8 +1,9 @@
 # catalogo: etiquetas y balanza
 
 Las etiquetas de góndola, los modelos que dibuja el Dueño y el archivo de productos para la balanza. Leelo si vas a
-tocar la cola de etiquetas, un modelo o la exportación. Cómo se habla con la impresora es de `hardware`, y los
-carteles de oferta son de `ofertas` (todavía no está escrito). Las tablas están en
+tocar la cola de etiquetas, un modelo o la exportación. Cómo se habla con la impresora es de [hardware](hardware.md), y
+los carteles de oferta son de [ofertas](ofertas-carteles.md). El recorrido con la pantalla está en
+[Etiquetas y carteles](../flujos/etiquetas-y-carteles.md). Las tablas están en
 [Datos](../datos/ofertas-carteles-etiquetas.md). El índice está en [catalogo](catalogo.md). Las rutas cortas
 (`catalogo/…`) cuelgan de `backend/internal/`.
 
@@ -58,7 +59,7 @@ El modelo clásico no se puede sacar. Los que vienen con el sistema se sacan y s
 baja para siempre, y hay hasta 20 activos.
 
 Los modelos de **cartel** (`modelos_cartel.go`) usan el mismo control con otras marcas. Están acá porque comparten el
-validador; la cola de carteles es de `ofertas`.
+validador; la cola de carteles es de [ofertas](ofertas-carteles.md).
 
 ## La balanza
 

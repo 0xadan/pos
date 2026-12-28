@@ -2,7 +2,7 @@
 
 Los productos: qué son, cuánto valen, cuántos hay, a quién se le compran y cómo se los encuentra. Es el módulo más
 grande, así que este archivo es el índice y el detalle está en siete partes. No cubre las ofertas ni los renglones de
-un ticket: eso es de `ofertas` (todavía no está escrito) y de [pos](pos-ticket.md).
+un ticket: eso es de [ofertas](ofertas.md) y de [pos](pos-ticket.md).
 
 ## Para qué está
 
@@ -17,7 +17,8 @@ un ticket: eso es de `ofertas` (todavía no está escrito) y de [pos](pos-ticket
 | Traer los productos de StarPOS o de una planilla | [Importador](catalogo-importador.md) |
 
 De punta a punta: [cambio de precio](../flujos/cambio-de-precio.md), con la lista de todo lo que escribe un precio o
-un costo. Los flujos de compra con boleta y de etiquetas y carteles todavía no están escritos.
+un costo; [compra con boleta](../flujos/compra-con-boleta.md) y
+[etiquetas y carteles](../flujos/etiquetas-y-carteles.md).
 
 Palabras que se repiten. **Pesable** (`PESABLE`): se vende por kilo. **PLU**: el número de un pesable en la balanza.
 **Genérico** (`PRECIO_LIBRE`): un botón de la caja, como «Pan», al que el cajero le tipea el precio. El resto son

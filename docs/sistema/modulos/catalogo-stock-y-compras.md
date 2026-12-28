@@ -1,10 +1,10 @@
 # catalogo: stock y compras
 
 Cómo sube y baja el stock, qué hace cargar una compra, qué deshace anularla y cómo se reconoce cada renglón de una
-boleta. Leelo si vas a tocar esas partes. Los pedidos y los pagos al proveedor están en [Proveedores y
-pedidos](catalogo-proveedores.md); las tablas, en [Datos](../datos/stock-y-compras.md). El flujo de la boleta con IA,
-con la pantalla, todavía no está escrito. El índice está en [catalogo](catalogo.md). Las rutas cortas (`catalogo/…`)
-cuelgan de `backend/internal/`.
+boleta. Leelo si vas a tocar esas partes. Los pedidos y los pagos al proveedor están en
+[Proveedores y pedidos](catalogo-proveedores.md); las tablas, en [Datos](../datos/stock-y-compras.md). El flujo de la
+boleta con IA, con la pantalla, está en [Compra con boleta](../flujos/compra-con-boleta.md). El índice está en
+[catalogo](catalogo.md). Las rutas cortas (`catalogo/…`) cuelgan de `backend/internal/`.
 
 ## Para qué está
 

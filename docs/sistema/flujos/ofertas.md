@@ -1,0 +1,108 @@
+# Ofertas
+
+Una oferta desde que se arma hasta que se saca el cartel: crearla, que la caja la aplique, anunciarla y terminarla. Leelo
+si vas a tocar la pantalla Ofertas o si una oferta no aparece en la caja. Las reglas de cada tipo están en
+[ofertas](../modulos/ofertas.md); la cuenta del descuento en el ticket, en [El ticket](../modulos/pos-ticket.md); los
+carteles, en [Etiquetas y carteles](etiquetas-y-carteles.md).
+
+## Qué hace
+
+Hay cuatro tipos: un precio especial, «llevando N», un combo, y una venta cruzada (llevando esto, descuento en aquello).
+La pantalla muestra, mientras se escribe, cuánto queda de ganancia. Una vez activa, la caja la aplica sola: el cajero no
+tiene que hacer nada.
+
+Todo funciona sin internet, menos el asistente, «Proponer el texto con IA» y abrir WhatsApp Web.
+
+## Diagrama
+
+```mermaid
+stateDiagram-v2
+  [*] --> BORRADOR: guardar como borrador, idea o asistente
+  [*] --> ACTIVA: guardar y activar
+  BORRADOR --> ACTIVA: activar
+  BORRADOR --> FINALIZADA: terminar
+  ACTIVA --> FINALIZADA: terminar
+  note right of ACTIVA
+    Rige solo dentro de sus fechas y días.
+    Al vencer sigue ACTIVA, pero ya no se aplica.
+  end note
+```
+
+## Paso a paso
+
+**1. Armar.** Hay varias entradas, y todas terminan en la misma ficha (`FichaOferta.svelte`,
+`frontend/src/components/ofertas/`):
+
+- «Oferta nueva», a mano. En una de precio o por cantidad se puede elegir todo un **grupo de precio**: vale para todos sus
+  productos, también para los que entren después.
+- «Ideas: se llevan juntos» (`CombosSugeridos.svelte`): combos sacados de las ventas. Aceptar una deja un borrador.
+- El [asistente](../modulos/compras_ia-asistente.md), que deja un borrador.
+- «Armar una oferta con estos», en una respuesta del asistente. No usa la IA.
+- Botones que abren la ficha ya completada, sin guardar nada (`frontend/src/stores/ofertaPrecargada.ts`): repetir una oferta,
+  armar una desde un grupo de precio, o desde un producto por vencer en Hoy.
+
+**2. Ver si conviene.** Con los datos completos, la pantalla pide la cuenta al servidor un instante después de cada cambio
+(`Simulador.svelte`). Lo único que calcula ella es el margen que se ve al lado del precio
+(`frontend/src/lib/margenOferta.ts`). Muestra la ganancia, cuánto más hay que vender para ganar lo mismo y si otra
+oferta tiene el mismo producto.
+
+**3. Guardar.** El servidor vuelve a controlar todo. Si la oferta deja menos ganancia que el **margen mínimo**
+(`oferta_margen_minimo_pb`, en `config/features.json`), la rechaza y la ficha pide el PIN del Dueño ahí mismo, salvo
+que ya esté verificado. Si además pierde plata, pregunta antes de activarla. «Guardar y activar» sobre un borrador son
+dos pedidos: guardar y activar. Si falla el segundo, dice que quedó como borrador y el reintento hace solo ese.
+
+**4. La caja la aplica.** Cada vez que cambia un ticket, `pos` pide `VigentesParaCaja`
+(`backend/internal/ofertas/servicio/caja.go`) y rehace los descuentos. No hay aviso a la caja: una oferta recién
+activada vale para los productos que se pasen después. Los renglones que ya estaban siguen al precio de antes; los
+tienen en cuenta una venta cruzada y el reparto entre dos ofertas que comparten producto. Si dos ofertas tienen el mismo
+producto, gana la que más le conviene al cliente.
+
+**5. La caja la ofrece.** En una venta cruzada, o cuando falta una unidad para completar un «llevando N», aparece un
+aviso debajo de los renglones (`frontend/src/lib/cruzadaCaja.ts`). El cajero la ofrece y «Agregar» suma el producto.
+Queda anotado que se ofreció y si se aceptó.
+
+**6. Anunciar.** «Publicar en WhatsApp» (`frontend/src/components/publicar/ModalPublicar.svelte`) arma una imagen y un
+texto con hasta 6 ofertas vigentes. El Dueño copia y pega: **el sistema no manda nada**. Cada vez que copia algo o abre
+WhatsApp Web, las elegidas quedan marcadas como publicadas. «Proponer el texto con IA» escribe otro texto y gasta cupo
+del asistente; si falla, queda el que había.
+
+**7. Cambiarla.** Sin ventas se edita todo. Con la primera venta la ficha se congela: quedan el título y acortar el final.
+Para otro precio se termina y se hace una nueva.
+
+**8. Terminar.** A mano, con una confirmación y sin PIN, y no se puede deshacer. O deja de aplicarse sola al pasar su
+fecha. Un ticket que ya la tenía la mantiene en lo que está puesto. Si tenía un cartel, Hoy avisa que hay que sacarlo.
+
+**9. Cómo le fue.** La ficha muestra lo vendido y lo ganado con la oferta (`PanelResultado.svelte`), sacado de las ventas.
+
+## Qué pasa si falla acá
+
+| Dónde | Qué pasa | Qué se ve |
+| :--- | :--- | :--- |
+| **Sin internet** | Crear, aplicar, terminar y copiar el anuncio andan igual | Apagados el texto con IA y WhatsApp Web; el asistente no contesta |
+| **Sin respuesta** al crear | La pantalla no sabe si quedó. Al reintentar, primero busca en la lista si ya está (`altaYaGuardada`) | Un error de conexión; el reintento no la duplica |
+| **Sin respuesta** al aceptar una idea | La pantalla pide la lista de nuevo. Si se insiste, el servidor rechaza una segunda con los mismos productos | Un error de conexión, y después «Ver oferta» en esa idea |
+| **Se corta la luz** al guardar | Quedó entera o no quedó | Está o no está en la lista |
+| **Se corta la luz** con el descuento en un ticket | El ticket se recupera con sus descuentos | El ticket como estaba |
+| **Se repite el pedido** de terminar | El segundo se rechaza | «Esa oferta ya terminó.» |
+| **Se repite el pedido** de activar un borrador | El segundo se rechaza, y el mensaje confunde: dice que no se activó aunque ya esté activa ([HALLAZGOS.md](../HALLAZGOS.md)) | «Se guardó como borrador; no se activó.» |
+| El costo sube y deja la oferta con poca ganancia | Sigue activa y se sigue cobrando así | Un aviso en Ofertas, un número en el menú y un aviso al guardar la compra |
+| La idea aceptada ya no sale de las ventas | No se crea nada | Que hay que actualizar las ideas |
+
+## Dónde tocar
+
+| Cambio | Dónde |
+| :--- | :--- |
+| Los campos de la ficha | `frontend/src/components/ofertas/FichaOferta.svelte` y `frontend/src/lib/ofertasVista.ts` |
+| La cuenta del margen | `Evaluar` (`backend/internal/ofertas/dominio/piso.go`) y, para el que se ve al lado del precio, `frontend/src/lib/margenOferta.ts` |
+| Cuándo se puede editar | `modificarConVentas` (`backend/internal/ofertas/servicio/ofertas.go`) |
+| Una entrada nueva que arme ofertas | Que deje un borrador, con `crear` del mismo archivo |
+| El aviso en la caja | `AvisoCruzada` (`backend/internal/pos/servicio/ofertas.go`), `backend/internal/pos/dominio/ofertas_falta_una.go` y `frontend/src/components/caja/TarjetaCruzada.svelte` |
+| La imagen para WhatsApp | `frontend/src/lib/publicar/piezaVarias.ts` y `lienzo.ts`; el texto, en `backend/internal/ofertas/dominio/publicacion.go` |
+
+## Pruebas que lo cuidan
+
+- `frontend/e2e/`: `ofertas.spec.ts`, `ofertas-kilo.spec.ts`, `combos.spec.ts`, `caja-ofertas.spec.ts`,
+  `publicar.spec.ts` y `sacar-cartel.spec.ts`.
+- `backend/cmd/server/ofertas_test.go` (también las ideas de combo), `ofertas_publicacion_test.go` y
+  `ofertas_aviso_simultaneo_test.go`.
+- `backend/internal/pos/dominio/ofertas_test.go` y `ofertas_competencia_test.go`: el descuento en el ticket.

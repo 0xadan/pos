@@ -48,6 +48,12 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   fecha. El ADR y el código (`recuperarConNumero`, `backend/internal/fiscal/servicio/contingencia.go`) piden otra cosa:
   que la de ARCA no sea anterior al comprobante, y se toma la de ARCA. Vale el código; falta que el Dueño apruebe
   corregir la frase. Tanda 7, revisión extra.
+- **Baja.** Compra a un proveedor: si se pierde la respuesta de guardar y antes de reintentar se cambia **solo el pago**, la
+  pantalla dice que guardó y queda lo del primer intento. Pasa con la boleta leída por la IA y con la compra a mano. El
+  servidor devuelve la compra original, como debe, pero el control de la pantalla no mira el pago (`esLaMismaConfirmacion`,
+  `frontend/src/lib/boleta.ts`, y `esLaMismaCompra`, `frontend/src/lib/compra.ts`). Si se pasó de «ya pagada» a «queda a
+  pagar», la deuda con el proveedor no queda anotada; al revés, queda una deuda que ya se pagó. Sale de leer el código; no
+  se reprodujo. Tanda 9.
 
 ## Otros
 
@@ -87,3 +93,25 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 - **Baja.** Al cerrar el turno, la ventana dice «El cierre se imprimió.» siempre: es un texto fijo de
   `frontend/src/components/ModalDeclaracion.svelte`. En ese momento solo se pidió imprimir; con la impresora apagada no salió
   nada. Tanda 6.
+- **Baja.** Al cambiar el nombre del local en Configuración, los carteles de ofertas siguen saliendo con el anterior hasta
+  reiniciar. `ConComercio` (`backend/internal/ofertas/servicio/cartel.go`) se llama una sola vez, al arrancar, y el `Aplicar`
+  de `seccionComercio` (`backend/cmd/server/configuracion.go`) solo avisa a la impresora y al catálogo. El ADR 0136 dice, en
+  general, que la configuración rige al instante. El ticket y el mensaje de WhatsApp sí toman el nuevo. Tanda 9.
+- **Baja.** Una oferta con el cartel hecho solo en A4 (Vidriera) sigue figurando «Sin imprimir» y suma en el número de la
+  pestaña: `estadoCartel` (`frontend/src/lib/colaCarteles.ts`) mira la cola de la Epson, y `CartelesPDF`
+  (`backend/internal/ofertas/servicio/cola_cartel.go`) anota el PDF en otra tabla. El aviso de sacarlo sí lo cuenta. Tanda 9.
+- **Baja.** Comentarios viejos o mal ubicados: el de `Solapadas` quedó sobre `FijarPasoAsistente`
+  (`backend/internal/ofertas/servicio/servicio.go`) y el de `PlazoQuitarFondo`, sobre `maxFotoAIA`
+  (`backend/internal/compras_ia/servicio/fondo.go`); el de `AbrirCajon` (`backend/internal/hardware/servicio/panel.go`) dice
+  que pide el PIN siempre, y con el Dueño verificado no (ADR 0133); el de `ClaseHerramienta`
+  (`backend/internal/compras_ia/dominio/asistente.go`) dice que solo existe LECTURA; y el de `agregarCodigo` quedó sobre
+  `enEspera` (`frontend/src/components/etiquetas/PestanaEtiquetas.svelte`). Tanda 9.
+- **Baja.** Un cartel impreso con un modelo subido por el Dueño queda siempre «Pendiente: cambió la oferta» en la pestaña
+  Carteles, aunque no haya cambiado. `EncolarEImprimirConModelo` (`backend/internal/ofertas/servicio/cola_cartel.go`) guarda
+  la versión combinada con el modelo (`VersionConModelo`), y `estadoCartel` (`frontend/src/lib/colaCarteles.ts`) la compara
+  con la versión simple. Lleva a reimprimir de más. Sale de leer el código; no se reprodujo. Tanda 9.
+- **Baja.** Si se pierde la respuesta al activar una oferta en borrador, el reintento dice «Se guardó como borrador; no se
+  activó.» con la oferta ya activa: `correr` (`frontend/src/components/ofertas/FichaOferta.svelte`) pone ese texto ante
+  cualquier error que no sea del PIN, también cuando el servidor contesta que ya no es un borrador. Tanda 9.
+- **Baja.** `.claude/rules/consultas-externas.md` dice que `ia_module_enabled` viene apagada. En `config/features.json` viene
+  prendida, y el ADR 0009 lo dice así; la apagada es solo `asistente_enabled`. Tanda 9.
