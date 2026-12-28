@@ -41,6 +41,14 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   aviso; nunca por debajo del costo por culpa del redondeo. Muy poco probable. Sale de leer el código; no se
   reprodujo. Tanda 8.
 
+- **Baja.** Un cobro recibido, devuelto en parte, cuyo monto original llega al tope de RN-09 pero lo que quedó no, no
+  muestra «Facturar»: `accionesCobro` (`frontend/src/lib/cobrosFacturacion.ts`) compara el monto entero, y el servidor
+  resta lo devuelto. El servidor lo aceptaría. Tanda 7, revisión extra.
+- **Baja, de documentación.** `.claude/rules/arca.md` (conflicto de número, ADR 0099) dice que tiene que coincidir la
+  fecha. El ADR y el código (`recuperarConNumero`, `backend/internal/fiscal/servicio/contingencia.go`) piden otra cosa:
+  que la de ARCA no sea anterior al comprobante, y se toma la de ARCA. Vale el código; falta que el Dueño apruebe
+  corregir la frase. Tanda 7, revisión extra.
+
 ## Otros
 
 - **Baja.** Columna sin uso: ningún código lee ni escribe `oferta.imagen_path`. Está en el documento maestro (7.2). Tanda 3.
