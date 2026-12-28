@@ -415,6 +415,8 @@ const PANTALLAS: Array<[string, string, string, string]> = [
   ['72', '#/etiquetas/modelos', 'etiquetas-modelos', 'Etiquetas › Mis modelos'],
   ['73', '#/productos/nuevo', 'producto-alta', 'Alta de producto con el precio arriba'],
   ['74', '#/compras/proveedores/nuevo', 'proveedor-alta', 'Proveedor como página (alta)'],
+  ['77', '#/hoy', 'hoy', 'Hoy'],
+  ['78', '#/ofertas', 'ofertas', 'Ofertas'],
   ['75', '#/informes/control/auditoria', 'informes-control-auditoria', 'Informes › Control › Auditoría'],
 ]
 
@@ -481,7 +483,7 @@ test('40 busqueda campo almacen', async ({ page }) => {
 // T-DIS-09 (propuestas 0054 y 0055): los dos menús de la cabecera de la caja.
 test('60 menu caja y cierres', async ({ page }) => {
   await cajaLista(page)
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
+  await page.getByRole('button', { name: 'Caja y turno' }).click()
   await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
   await foto(page, 'menu-caja-y-cierres', 'Menú «Caja y cierres» en tres grupos, sin «Otros»')
 })
@@ -501,11 +503,9 @@ test('63 ficha con Guardar a la vista', async ({ page }) => {
 test('76 alta con foto sugerida', async ({ page }) => {
   await entrar(page)
   await page.goto('/#/productos/nuevo')
-  const codigo = page.getByLabel('Código de barras')
+  const codigo = page.getByLabel('Código principal', { exact: true })
   await codigo.fill('7790000000010')
   await codigo.press('Enter')
-  // Lienzo 00f4: la sugerida se ve en la ventana de la foto, que abre la miniatura «Sugerida» de la cabecera.
-  await page.getByTestId('foto-abrir').click({ timeout: 8_000 })
   await expect(page.getByTestId('foto-sugerida')).toBeVisible({ timeout: 8_000 })
   await page.waitForTimeout(600)
   await foto(page, 'producto-alta-foto-sugerida', 'Alta por código: de dónde vino cada dato y la foto sugerida con «Usar esta foto»')

@@ -22,7 +22,8 @@ export default defineConfig({
   // Mismo tope que make test-e2e (playwright.config.ts): una captura colgada no traba el candado e2e.
   globalTimeout: Number(process.env.POS_E2E_TOPE_MIN ?? 30) * 60_000,
   reporter: [['list']],
-  use: { baseURL: ORIGEN, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires' },
+  // Un botón que cambió de nombre falla enseguida, en vez de esperar los 2 min de la prueba.
+  use: { actionTimeout: 10_000, baseURL: ORIGEN, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires' },
   projects: [
     { name: '1366x768', use: { viewport: { width: 1366, height: 768 } } },
     { name: '1920x1080', use: { viewport: { width: 1920, height: 1080 } } },
