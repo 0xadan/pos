@@ -62,3 +62,9 @@ Decisión del Dueño (auditoría 2026-12-26, B-024 y F-018). Cambia el punto 5: 
 - No hay migración ni estado nuevo. La venta sigue sin poder devolverse mientras espera, como antes.
 - **Límite (N-37, sin decidir):** marcar «No es venta» un cobro recibido sigue sin PIN y, si ese cobro hacía esperar a un pago, lo suelta como «Ninguna de estas». No duplica facturas.
 - Texto del documento maestro: propuesta 0158 (fila nueva en RN-21).
+
+## Enmienda del 2026-12-27 (2): «No es venta» sobre un candidato, y N-42
+Decisión del Dueño (auditoría 2026-12-26, N-37; y N-42 hallado por el revisor de pagos). Reemplaza el «Límite (N-37, sin decidir)» de la enmienda anterior.
+- **«No es venta» pide PIN del Dueño** cuando el cobro es candidato de un pago que espera elección (`MarcarNoEsVenta` con `haceEsperar`; con el Dueño verificado no se retipea, ADR 0133). Queda auditado con `autorizado_por`. Sin esa condición sigue sin PIN. La pantalla abre la ventana de PIN ante `pin_requerido`. Se vuelve a mirar al escribir: si el pago apareció mientras tanto, también pide el PIN.
+- **N-42:** un cobro recibido que es candidato de un pago que espera elección, de cualquier cuenta, no se une solo a otro pago: ni al anotar otro pago igual (`Vincular`) ni en la vuelta del poller (`AplicarVinculos`). El pago nuevo queda esperando la elección del Dueño. Antes, el pago de una cuenta podía llevarse el cobro de otra y soltar al que esperaba sin su PIN.
+- Texto del documento maestro: propuesta 0164 (fila de RN-21).

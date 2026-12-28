@@ -58,3 +58,11 @@ Auditoría del 2026-12-26, B-021 y N-06 (decisión del Dueño D8, opción a). Ca
 - **Los guiones no ejecutan programas de la carpeta en la que se corren:** sus llamadas a Python van con `-I` (un `json.py` al lado del paquete se ejecutaba como root).
 - **Se usa el `actualizar.sh` instalado** (`/opt/pos/scripts/`), nunca el que viene dentro de un paquete sin comprobar: ese guion es el que hace las comprobaciones.
 - Sigue sin haber firma: la suma comparada a mano protege solo si el Dueño la compara. El esquema de firma está propuesto en el ADR 0138 y espera su decisión.
+
+## Enmienda 2026-12-27: sin frase cargada se pide dos veces (B-009, decisión del Dueño)
+
+Cambia el punto 2. Si no hay una frase cargada contra la cual comparar (o la guardada no se puede leer), `actualizar-guardia` la pide **dos veces** y las dos tienen que coincidir, hasta 3 intentos; si no coinciden no se actualiza nada ni se para la caja. Con una sola lectura, una letra de más dejaba la copia previa cifrada con una frase que después no abre. Con frase cargada no cambia: se escribe una vez y se compara con la cargada.
+
+## Enmienda del 2026-12-27: la firma existe (ADR 0138)
+Corrige la enmienda «El paquete no es de confianza antes del PIN», que decía «Sigue sin haber firma». Desde el ADR 0138 (aceptado el mismo día, opción A) hay firma Ed25519: `pos-server firma-clave nueva`, `firmar-paquete` y `verificar-paquete`. `actualizar.sh` e `instalar.sh --paquete` verifican la firma antes de descomprimir nada. La suma sigue comprobándose.
+La pregunta «Queda sin decidir si, sin frase cargada, se pide dos veces» queda resuelta por la enmienda B-009 de abajo.

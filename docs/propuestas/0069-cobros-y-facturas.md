@@ -1,6 +1,6 @@
 # Propuesta 0069 — «Cobros recibidos» y «Facturas pendientes» en una sola pantalla
 
-- Estado: propuesta (pedido del Dueño, 2026-12-22; falta aprobar el texto y el dibujo; sin programar)
+- Estado: **descartada** (2026-12-27: el Dueño pidió cerrar las propuestas viejas; el lienzo «POS desde cero», aprobado el 2026-12-23, conserva las dos pantallas, láminas I-Cobros-recibidos e I-Facturas-pendientes). Nunca se programó
 - Detectada en: revisión de uso de las dos pantallas (2026-12-22)
 - Sección del documento maestro: sección 11 (pantallas), RF-80 y RF-81
 

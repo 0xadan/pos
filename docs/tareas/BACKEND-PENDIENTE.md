@@ -979,3 +979,19 @@ Cuerpo igual: `{"pin": "...", "confirmar": false}`.
 ## Alta de producto y baja de merma: clave de solicitud (auditoría 2026-12-26, F-043 y F-044)
 - **Falta el backend.** `POST /api/productos` y `POST /api/mermas` no aceptan `clave_solicitud`. Con la respuesta perdida, la pantalla evita repetir mirando si ya quedó (mismo nombre, tipo y precio y sin códigos; misma merma), solo mientras no se salga del formulario.
 - Lo que haría falta: `clave_solicitud` única en las dos rutas, como el ajuste de stock (repetirla devuelve lo primero; con otros datos, 409). El alta de oferta (F-045) tiene el mismo hueco y hoy compara título, tipo, productos y fechas.
+
+## Copias de seguridad: marcar las que ya se borraron (auditoría 2026-12-27, D13)
+- **Falta el backend.** `GET /api/backups` (`backups/adaptadores/http/rutas.go`, `backupJSON`) trae `archivo` aunque el recorte de D13 ya haya borrado el archivo: la fila queda y la lista la muestra como una copia normal. La pantalla no puede distinguirla.
+- Lo que haría falta: un campo que diga si el archivo sigue en la PC (por ejemplo `en_disco: bool`, con `os.Lstat` sobre `DirBackups`). Con eso la pantalla marca «Ya no está en la PC» y no ofrece restaurarla desde ahí (sigue disponible si subió a Drive).
+
+## Copias de seguridad: `pos-server crear-backup` no recorta (auditoría 2026-12-27, D13)
+- **Falta el backend.** La copia por terminal (`cmd/server/crearbackup.go`, `backups.CrearConClave`) no llama a `recortarCopias`: no borra las viejas, y la de la pantalla o la del turno las cuenta en el próximo recorte. Con las últimas 30 de D13, una copia por terminal puede dejar una más de la cuenta hasta la siguiente copia desde la app.
+- Lo que haría falta: decidir si la copia por terminal también aplica el tope de 30 (`CopiasLocalesAConservar`), con la misma regla de `SePuedeBorrarLocal`. Si no, dejarlo escrito en el ADR de copias.
+
+## Facturar un cobro recibido: el importe que sale en la lista (auditoría 2026-12-27, D20)
+- **Falta el backend.** La primera ventana «¿Facturar este cobro?» muestra el total que entró aunque haya devolución parcial. `GET /api/cobros-recibidos` trae `monto_devuelto_centavos` pero no `monto_a_facturar_centavos` (que solo sale en los `motivos` del 409 `pago_anotado`).
+- Lo que haría falta: sumar `monto_a_facturar_centavos` (monto menos devuelto, `MontoAFacturar` de `pagos/dominio`) a cada cobro de la lista, cuando hay devolución. Así la ventana dice lo que va a salir, antes de confirmar. Sin cambio de rutas ni de errores.
+
+## Cierre Z: la vista previa del tope suma el monto entero de un cobro devuelto en parte (auditoría 2026-12-27, D20)
+- **Falta el backend.** `VistaPreviaCierre` (`pagos/servicio/facturas_cierre.go`) suma `e.cobro.Monto` al tope de cada CUIT. Con un cobro devuelto en parte, la proyección cuenta lo que ya se devolvió y se muestra más de lo que va a salir.
+- Lo que haría falta: sumar `MontoAFacturar()` en esa proyección (y en el monto de las facturas pedidas), igual que el worker. Con prueba que compare la vista previa con lo que el cierre pide.

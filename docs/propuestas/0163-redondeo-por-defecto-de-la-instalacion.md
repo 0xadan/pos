@@ -1,6 +1,6 @@
 # Propuesta 0163 — Redondeo de precios por defecto: $50 en la instalación, no «sin redondeo»
 
-- Estado: propuesta
+- Estado: aprobada por el Dueño (2026-12-27) y aplicada al documento maestro (v3.41)
 - Detectada en: auditoría del 2026-12-26, B-068 (DOC-07); tarea de cierre T-NUE-153
 - Sección del documento maestro: 10.5 (Feature Flags); la RF-40 y el CP-43 ya suponen múltiplo de $50
 

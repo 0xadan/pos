@@ -4,6 +4,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Las actualizaciones van firmadas.** Cada paquete lleva una firma de tu clave: la PC del local solo instala paquetes firmados, aunque la suma coincida. Con la firma instalada tampoco entra una versión más vieja que la de hoy. Mientras no haya clave instalada, actualizar sigue como antes y avisa «Este paquete no está firmado» (ADR 0138; procedimiento en `docs/runbooks/actualizaciones-firmadas.md`).
+- **«No hay resultados» ofrece «Crear producto»** en la búsqueda de la caja, solo para el Dueño. `Enter` sigue sin crear nada (U-084).
+- **Auditoría semanal de dependencias:** cada lunes se revisan los avisos publicados de las librerías del backend, el frontend y la app de escritorio. Solo avisa; no frena ningún cambio (B-041).
 - **Buscar fotos que faltan.** En Productos, «Buscar fotos» busca sola, por código de barras, la foto de los productos que no tienen, empezando por los más vendidos. Las revisás de a 12, desmarcás las que estén mal y guardás el resto. Busca en Carrefour, Jumbo y Open Food Facts, y se puede apagar en Configuración (T-NUE-151, propuesta 0148).
 - **En la ficha, «Buscar en internet» deja elegir** entre las fotos encontradas. También podés pegar una imagen copiada con Ctrl+V (T-NUE-151).
 - **Al buscar se ve la oferta por cantidad:** «2 por $3.500» al lado del precio, también en Consultar precio y en los botones de la caja (T-NUE-149, propuesta 0146).
@@ -16,6 +19,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Hoy avisa lo que vence en la semana** y lo que ya venció, con «Armar oferta»: abre la oferta con el producto puesto y hasta el día que vence; falta solo el precio (T-NUE-146).
 - **La caja avisa si agregás algo vencido:** «Venció el 24/12» en el renglón y un aviso abajo. No frena la venta (T-NUE-146).
 ### Cambiado
+- **Un cobro devuelto en parte se factura por lo que quedó:** el aviso dice «Si lo facturás, sale por $2.500.» y no el total.
+- **Un cobro de Mercado Pago que puede ser de un pago que está esperando elección ya no se une solo a otro**, aunque sea de otra cuenta: los dos quedan esperando que el Dueño elija.
+- **El control de facturas del mes no reclama lo devuelto** y los totales cuentan solo la plata que quedó.
+- **«No es venta» pide el PIN del Dueño** cuando ese cobro es uno de los que pueden ser un pago que está esperando que se elija.
+- **Una cuenta de cobro con un pago sin anotar no se reconecta con otro usuario de Mercado Pago.** Con el mismo usuario, sí.
+- **Las copias locales ocupan menos y se guardan las últimas 30.** Se comprimen más rápido, así que el Cierre Z tarda menos en una PC lenta. Las viejas se borran solas, pero no la de antes de cada actualización ni una que todavía no subió a Drive (D13).
+- **Al actualizar sin contraseña de las copias cargada, te la pide dos veces.** Si no coinciden, no actualiza nada (hasta 3 intentos), así la copia previa siempre se puede abrir (B-009).
+- **Los avisos de PIN bloqueado dicen cuándo se libera.** Al emparejar: «Al quinto hay que esperar: 5 minutos la primera vez y más si se repite.». En Usuarios: «Se desbloquea solo a esa hora…».
 - **Se fue «Tamaño de las cosas» en Configuración.** Gestión queda en el tamaño normal. Una PC que tenía «normal» o «grande» guardado la ve un poco más chica.
 - **En los importes de Facturas, el punto son miles,** como en el resto de la app: «Facturado afuera» acepta $150.000 y ya no toma $1.50 como $1,50.
 - **Compras: un pack que no da redondo lo explica:** «Los packs suman $2.999,88 y no $3.000: el costo por unidad se redondea al centavo.»
@@ -95,6 +106,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **El botón de cobrar con tarjeta dice el total con el recargo de las cuotas,** como lo que se anota. Antes mostraba el importe sin recargo (N-22).
 - **El alta rápida redondea el precio como la ficha.** Con costo $900 y margen 12,5 %, el precio da $1.000 (antes $1.013). Si cambiás el costo o el margen mientras calcula, espera el precio nuevo, y `Esc` en ese momento ya no crea el producto igual.
 - **Facturas de una venta con más de un CUIT:** cada factura lleva su razón social.
 - **La etiqueta de ARCA (homologación o producción)** se ve también sin certificado, con el certificado vencido o sin punto de venta cargado.

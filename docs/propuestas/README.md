@@ -77,7 +77,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0066 | La compra dice cómo se paga, pedido mínimo del proveedor y «Aplicar precios» (RF-65, RF-43, RF-66, RF-72, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | pedido del Dueño |
 | 0067 | Anular o corregir una compra, agenda por fecha y pasos conectados en Compras (RF-65, RF-43, RF-66, RF-17, RN-21, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | pedido del Dueño |
 | 0068 | Etiquetas, Carteles y Modelos: los modelos del sistema se eliminan y se vuelven a poner (RF-15, RF-16, 7.2, sección 11) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | pedido del Dueño |
-| 0069 | «Cobros recibidos» y «Facturas pendientes» en una sola pantalla (sección 11, RF-80, RF-81) | propuesta (2026-12-22; falta aprobar texto y dibujo) | pedido del Dueño |
+| 0069 | «Cobros recibidos» y «Facturas pendientes» en una sola pantalla (sección 11, RF-80, RF-81) | descartada (2026-12-27; el lienzo aprobado el 23/12 conserva las dos pantallas) | pedido del Dueño |
 | 0070 | Clave por envío en las devoluciones (7.2, Unicidad) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M3) |
 | 0071 | Transferencias iguales: elegir antes de facturar (RN-23.3, 7.2) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M18) |
 | 0072 | Transferencia hecha bastante antes de cobrar (RN-03, RN-23.3) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | auditoría del backend |
@@ -159,7 +159,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0148 | Fotos de internet: Carrefour, Jumbo y «Buscar fotos que faltan» (RF-12, RF-56) | aprobada por el Dueño (2026-12-26); aplicada al maestro (v3.36) | T-NUE-151 |
 | 0149 | Stock en un renglón, un solo «Guardar» por sección y sin carteles de más (RF-02, RF-18, RF-19, RF-36) | pedida por el Dueño (2026-12-26); aplicada al maestro (v3.37) | T-NUE-152 |
 | 0150 | En un producto ya guardado, el costo propone el precio en vez de cambiarlo (RF-40) | aprobada por el Dueño (2026-12-26), opción A; aplicada al maestro (v3.38) | auditoría 2026-12-26, U-125 y U-126 |
-| 0151 | Facturas: no decir «Todas las facturas salieron» si hay ventas esperando su factura (lámina I-Facturas) | espera la decisión del Dueño | auditoría 2026-12-26, F-007 |
+| 0151 | Facturas: no decir «Todas las facturas salieron» si hay ventas esperando su factura (lámina I-Facturas) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría 2026-12-26, F-007 |
 | 0152 | Android: entrar desde el celular (varios dispositivos sin desconectar la caja), imprimir etiquetas y carteles, secciones de la app (RF-15, RF-16, RF-23, RF-24, RF-79) | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | diseño Android, 2026-12-27 |
 | 0153 | Android: la compra en el mayorista hecha por un empleado (RF-78 pasa a «compra encargada»; permiso, motivo, tope y rendición) | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | diseño Android, 2026-12-27 |
 | 0154 | Android: vender sin sistema y pasar las ventas a la caja (ventas de contingencia; una sola factura por pago digital) | aprobada por el Dueño (2026-12-27); aplicada (v3.39) | pedido del Dueño, 2026-12-27 |
@@ -170,8 +170,9 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0159 | Cambios de uso que tocan láminas aprobadas (tanda A) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tanda 8.1 |
 | 0160 | Cambios de uso que tocan láminas aprobadas (tandas B y C) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tandas 8.2 y 8.3 |
 | 0161 | Cambios de uso que tocan láminas aprobadas (tandas D y E) | decidida por el Dueño delegado (2026-12-27); programada (Tanda 8.6) | auditoría de uso 2026-12-26, Tandas 8.4 y 8.5 |
-| 0162 | RN-10: la cola de ARCA es por CUIT, punto de venta y tipo de comprobante (texto, sin cambio de código) | propuesta (auditoría B-067) | T-NUE-153 |
-| 0163 | Redondeo de precios por defecto: $50 en la instalación, no «sin redondeo» (10.5) | propuesta (auditoría B-068) | T-NUE-153 |
+| 0162 | RN-10: la cola de ARCA es por CUIT, punto de venta y tipo de comprobante (texto, sin cambio de código) | aprobada y aplicada (2026-12-27, v3.41; auditoría B-067) | T-NUE-153 |
+| 0163 | Redondeo de precios por defecto: $50 en la instalación, no «sin redondeo» (10.5) | aprobada y aplicada (2026-12-27, v3.41; auditoría B-068) | T-NUE-153 |
+| 0164 | RN-21: «No es venta» sobre un candidato de un pago que espera elección pide el PIN del Dueño (N-37) | aprobada y aplicada (2026-12-27, v3.42) | auditoría 2026-12-26, N-37; T-NUE-153 |
 
 **Dibujos aprobados (Dueño, 2026-12-25):** las 24 láminas de 0127 a 0131, 0135 y 0138 en `../pos-rediseno/desde-cero/propuestas-2026-12-25/`, con estas decisiones: seña de hasta 30 letras y `Tab` para escribirla; en la lista de espera el más viejo va arriba con el número 1; el botón azul de esa ventana dice lo que hace `Enter`; toda oferta de precio lleva la palabra «Oferta» en la caja; el cartel por kilo muestra grande el kilo en verdulería y los 100 g en fiambrería; el aviso de cuotas distintas suma «Ver la venta»; el aviso de un pago que llegó tarde queda fijo hasta resolverlo. Lo que no tiene lámina (partes de Configuración, Reposición, Hoy y la lista de ofertas) copia pantallas ya aprobadas. Pedido del Dueño: que todo sea consistente y respete lo anterior.
 

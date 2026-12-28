@@ -13,8 +13,10 @@ Fuentes: `CLAUDE.md`, RNF-04, RF-26, RF-46, RN-21, 13, T-PC1-04.
 | Qué es | 32 bytes aleatorios (`crypto/rand`) | texto que el Dueño guarda fuera de la PC |
 | Dónde | `/var/lib/pos/secretos/clave-datos`, `0600`, carpeta `0700`, dueño `pos` (`systemd-creds` si está) | en ningún lado del sistema; se guarda solo la clave que sale de ella, cifrada con la clave de datos (AAD `backup.clave_frase`, ADR 0063) |
 | Para qué | cifrar certificados, tokens, credenciales → el servicio arranca solo tras un corte | Argon2id → clave que cifra backups y **envuelve la clave de datos** dentro del backup; también permite poner un PIN nuevo del Dueño (ADR 0121) |
-| Cuándo se pide | nunca | al cargarla (dos veces, con PIN), al restaurar y en `dueno-pin restablecer` (solo por terminal, nunca por la API); el Cierre Z no la pide |
+| Cuándo se pide | nunca | al cargarla (dos veces, con PIN), al restaurar, en `dueno-pin restablecer` (solo por terminal, nunca por la API) y al actualizar sin frase cargada (dos veces, ADR 0027, B-009); el Cierre Z no la pide |
 Rutas configurables; en pruebas, `t.TempDir()`. Verificar permisos al arrancar (avisar si son más abiertos).
+
+**Clave de firma de las actualizaciones** (ADR 0138): es otra clave, no se mezcla con las dos de arriba. La privada es Ed25519, cifrada con contraseña (Argon2id + AES-256-GCM), vive en la PC de armado fuera del repo (`~/.config/pos/firma-actualizaciones.clave` o `POS_FIRMA_CLAVE`); la pública va en `/etc/pos/firma-actualizaciones.pub` (root, `0644`).
 
 ## AES-256-GCM
 ```go

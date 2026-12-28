@@ -1,6 +1,6 @@
 # 0138 — Firma de las actualizaciones
 
-- Estado: **propuesta** (espera la decisión del Dueño; no hay nada programado)
+- Estado: **aceptada (2026-12-27, opción A)**; programada en T-NUE-153
 - Tarea: AUD-B-021 (auditoría 2026-12-26, B-021 y N-06; decisión D8, opción b)
 - Completa: ADR 0027 (enmienda del 2026-12-27)
 
@@ -19,7 +19,7 @@ Una firma lo resuelve sin depender de la vista: el paquete se firma en la PC don
 | C | `gpg`, `minisign` u `openssl` | Herramientas conocidas | Programas y formatos nuevos en las dos PC; `minisign` no viene en Mint |
 | D | Quedarse con la suma comparada a mano | Nada que hacer | Depende de que alguien compare |
 
-## Decisión que se propone: A
+## Decisión: A
 
 1. **Clave.** `pos-server firma-clave nueva` (en la PC de armado) crea un par Ed25519 y escribe la privada en un archivo `0600` fuera del repositorio (por defecto `~/.config/pos/firma-actualizaciones.clave`), cifrada con una contraseña que se pide sin eco (Argon2id + AES-256-GCM, como la frase del Dueño). Muestra la clave pública en una línea.
 2. **Firmar.** `empaquetar-release.sh` llama a `pos-server firmar-paquete <paquete>`: pide la contraseña y deja al lado `pos-<versión>.tar.gz.firma` (la firma del SHA-256 del paquete, con un prefijo fijo `pos-actualizacion-v1`). Sin clave, el paquete sale sin firma y lo dice.
@@ -42,3 +42,12 @@ Una firma lo resuelve sin depender de la vista: el paquete se firma en la PC don
 1. ¿Va la opción A?
 2. ¿Dónde se arma el paquete hoy: en esta PC de desarrollo o en otra? Ahí vive la clave privada.
 3. ¿La clave privada lleva contraseña (recomendado) o alcanza con el archivo `0600`?
+
+## Cómo quedó (2026-12-27)
+
+- **«Versión menor» (5 bis) se mide por la fecha de armado, no por el nombre.** La versión sale de `git describe` (`etapa-pc-6-582-g…`), que no se puede ordenar: cambiar de tag haría pasar por vieja una versión nueva. `empaquetar-release.sh` escribe `ARMADO` (UTC, `AAAAMMDDhhmmss`) dentro del paquete, así que queda firmada; con la clave instalada no entra un paquete armado antes que la versión de hoy, ni uno sin ese archivo.
+- **`instalar.sh` (5 ter):** con una clave instalada se usa **el que ya está en la PC**: `sudo /opt/pos/scripts/instalar.sh --paquete <paquete.tar.gz>` (con su `.firma` al lado). Comprueba la firma antes de descomprimir y de correr nada del paquete, aplica la misma regla de `ARMADO` que `actualizar.sh` e instala desde una descompresión propia. Sin `--paquete` solo instala lo que ya está en `/opt/pos`; `--paquete` con `POS_BINARIO` es un error. Correr como root el `instalar.sh` de una carpeta descomprimida a mano ejecuta guiones sin verificar: el corte que hace ese guion no protege de un paquete armado con mala intención.
+- **Programa que comprueba:** el activo. Si es anterior a la firma (tras `volver-atras.sh`), `actualizar.sh` e `instalar.sh` usan solos el `pos-server` de otra versión guardada en `/opt/pos/releases/`, solo si la carpeta y el programa son de root y nadie más puede escribirlos. Si ninguno sabe, cortan. La salida manual está en `docs/runbooks/actualizaciones-firmadas.md`; la clave pública no se mueve.
+- La clave pública que trae un paquete se valida antes de instalarla, y `empaquetar-release.sh` comprueba con ella la firma recién hecha (si el `.pub` no es el de la privada, borra el paquete).
+- `firma-clave nueva` escribe además `<clave>.pub`; `empaquetar-release.sh` la copia al paquete. La clave privada no se puede crear dentro del repositorio.
+- Preguntas para el Dueño: 1, opción A. 2 sin contestar: la clave vive en la PC donde se arme el paquete (ruta por defecto, o `--clave` / `POS_FIRMA_CLAVE`). 3: con contraseña (lo recomendado), de 8 caracteres o más.

@@ -54,3 +54,11 @@ Decisión del Dueño (auditoría 2026-12-26, B-007, opción a). Antes «Facturar
 
 ## Cómo se revierte
 Revertir el commit. La migración 0108 queda (solo hacia adelante); la columna y la tabla no molestan.
+
+## Enmienda del 2026-12-27: «Facturar igual» con devolución parcial factura lo que quedó
+Decisión del Dueño (auditoría 2026-12-27, D20 y N-08). La enmienda del 2026-12-26 dejaba la duda `devuelto` con el monto, pero el importe facturado seguía siendo lo que había entrado: un cobro devuelto en parte salía por el total.
+- **Por lo que quedó:** el monto a facturar es `monto - monto_devuelto_centavos` (`MontoAFacturar`), en «Facturar» a mano y en el worker. El tope de RN-09 (`ExigeIdentificacion`), la conciliación y «Facturación pendiente» usan ese mismo importe.
+- **Con toda la plata devuelta** no se factura ni se reclama.
+- **El aviso** de «Facturar igual» dice «Si lo facturás, sale por $X.» con el importe que queda; el 409 `pago_anotado` lo trae en `monto_a_facturar_centavos` dentro de `motivos`.
+- **Lo que no cambia:** el camino automático sigue sin facturar solo un cobro con algo devuelto (queda `ARevisar`).
+- La regla de los pagos que esperan elección (un pago nuevo no se une solo a uno de ellos) vale también para un candidato de otra cuenta y en la vuelta del poller: ver ADR 0084, enmienda del mismo día.

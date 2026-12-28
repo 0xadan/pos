@@ -122,5 +122,5 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0135 | Fotos de internet por código de barras: Carrefour y Jumbo, y búsqueda de fondo de las que faltan (amplía el 0080 y el 0095) | aceptada (2026-12-26, Dueño) | T-NUE-151 |
 | 0136 | La configuración rige al instante, sin reiniciar, y cada sección tiene un solo «Guardar» (cambia 0025 y 0013) | aceptada (2026-12-26, Dueño) | T-NUE-152 |
 | 0137 | El cliente identificado en una venta por debajo del tope también se valida, se guarda y va en la factura; uno solo por venta (cambia el 0041, puntos 10 y 14) | aceptada (2026-12-26, Dueño) | AUD-B-001 |
-| 0138 | Firma de las actualizaciones: Ed25519 hecha y verificada por `pos-server`, con la clave pública en la PC del local (completa el 0027) | **propuesta** (espera al Dueño; nada programado) | AUD-B-021 |
-| 0139 | Cobro con QR o tarjeta que queda sin confirmar y se paga (enmienda los ADR 0030, 0031 y 0128) | **propuesta** (espera al Dueño; nada programado) | T-NUE-153 (auditoría N-41) |
+| 0138 | Firma de las actualizaciones: Ed25519 hecha y verificada por `pos-server`, con la clave pública en la PC del local (completa el 0027) | **aceptada** (2026-12-27, Dueño: opción A; T-NUE-153) | AUD-B-021 |
+| 0139 | Cobro con QR o tarjeta que queda sin confirmar y se paga (enmienda los ADR 0030, 0031 y 0128) | **aceptada** (2026-12-27, opción B; sin programar) | T-NUE-153 (auditoría N-41) |

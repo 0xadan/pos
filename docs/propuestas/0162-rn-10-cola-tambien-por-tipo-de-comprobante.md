@@ -1,6 +1,6 @@
 # Propuesta 0162 — RN-10: la cola de ARCA es por CUIT, punto de venta y tipo de comprobante
 
-- Estado: propuesta
+- Estado: aprobada por el Dueño (2026-12-27) y aplicada al documento maestro (v3.41)
 - Detectada en: auditoría del 2026-12-26, B-067 (DOC-06); tarea de cierre T-NUE-153
 - Sección del documento maestro: RN-10 (y el paso 2 del CU del worker fiscal, en la sección de casos de uso de facturación)
 

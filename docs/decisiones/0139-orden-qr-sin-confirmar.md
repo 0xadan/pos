@@ -1,6 +1,6 @@
 # 0139 — Cobro con QR o tarjeta que queda sin confirmar y se paga
 
-- Estado: **propuesta** (espera la decisión del Dueño; no hay nada programado)
+- Estado: **aceptada** (2026-12-27, el Dueño tomó la recomendación B; **sin programar**: falta dibujar el aviso en el lienzo y comprobar la orden pagada)
 - Tarea: T-NUE-153 (auditoría 2026-12-26, N-41; antes duda S1 de `INFORME_BACKEND.md` §4)
 - Enmienda, si se aprueba: ADR 0030, ADR 0031 (punto 6, R2-1) y ADR 0128
 
@@ -61,6 +61,23 @@ Para que A funcionara habría que **guardar los pagos salteados** (o releer desd
 - Que `payments/search` acepte filtrar por `external_reference` y que el pago de una orden de QR y de Point la traiga.
 - Cómo se ve en «Cobros recibidos» un cobro de una cuenta con `ver_cobros` apagado (punto 7).
 - Qué pasa si se quiere quitar Mercado Pago o dar de baja la cuenta con un seguimiento pendiente.
+
+## Comprobado el 2026-12-27 (documentación y sandbox)
+
+Con la documentación oficial y con el vendedor de prueba de la aplicación de QR (sandbox, órdenes `ORDTST…`, sucursal y caja de prueba `CAJAPRUEBA0139`; sin credenciales reales ni pagos reales):
+
+- **`GET /v1/orders/{id}`** está documentado para QR y Point. Se decide por `status`: `processed` (pagada), `expired`, `canceled`, `refunded`; en Point una devolución parcial es `processed` / `partially_refunded`. El id del pago es `transactions.payments[].reference_id` (no `payments[].id`, que es `PAY…`) y lo pagado, `paid_amount`. Sirve hasta 3 meses después de creada la orden.
+- **`GET /v1/orders?begin_date=…&end_date=…&external_reference=…` devuelve las órdenes de QR** (probado: 200 con la orden `created` y con la `expired`, con su `id`, estado y transacciones; `data` vacío si la referencia no existe). Las dos fechas son obligatorias (sin ellas, 400 `missing_required_params`) y el intervalo admite hasta 30 días. La documentación lo publica solo para pagos online; para QR funciona en el sandbox. **Es el camino para los cobros sin orden conocida**, en lugar de `payments/search`.
+- **`GET /v1/payments/search?external_reference=…`** acepta el filtro, pero nada documenta que el pago de una orden traiga la referencia de la orden, y la guía de Point pide no usar la API de pagos para los cobros hechos con Orders. No se usa para este seguimiento.
+- Una orden de 30 s pasa sola a `expired` / `expired`.
+
+**El punto 2 de la recomendación cambia:** sin orden conocida se busca la orden con `GET /v1/orders` por `external_reference` (ventana desde la creación del intento hasta su vencimiento más el margen) y, encontrada, se sigue con `GET /v1/orders/{id}`.
+
+**Sigue sin comprobar:**
+
+- La orden **pagada**: qué trae `reference_id` y `paid_amount`, y si ese `reference_id` es el `id` que usa `payments/search` (hace falta para RN-12). El simulador del conector rechaza aprobar una orden de QR; hay que pagarla con el comprador de prueba desde la app de Mercado Pago, o con un pago real chico.
+- **Point:** la búsqueda por referencia no se probó (no hay terminal de prueba).
+- En el sandbox, cancelar una orden de QR después de crear otra en la misma caja dio 400 `in_store_order_delete_error` y la primera siguió `created`. No se sabe si pasa igual en producción.
 
 ## Preguntas para el Dueño
 

@@ -12,9 +12,10 @@ Si cambiás la contraseña de las copias, las copias viejas siguen abriendo con 
 
 ## Qué hace falta
 1. **Una PC con Linux Mint**, con internet y un usuario que pueda usar `sudo`.
-2. **El instalador. No viene dentro de la copia.** Guardalo hoy en un pendrive y también en tu Google Drive, y reemplazalo cada vez que actualices el sistema. Son tres archivos:
+2. **El instalador. No viene dentro de la copia.** Guardalo hoy en un pendrive y también en tu Google Drive, y reemplazalo cada vez que actualices el sistema. Son estos archivos:
    - `pos-<versión>.tar.gz`
    - `pos-<versión>.tar.gz.sha256`
+   - `pos-<versión>.tar.gz.firma` (si armás los paquetes firmados)
    - el `.deb` de la ventana de la caja
 
    Tiene que ser de la misma versión que usaba el local o de una más nueva. Si no lo tenés, se arma en otra PC desde el repositorio con `make paquete-release` y `make build-tauri`.
@@ -23,7 +24,7 @@ Si cambiás la contraseña de las copias, las copias viejas siguen abriendo con 
 ## Pasos
 En la terminal, uno por vez. Cambiá lo que está entre `< >`. Al escribir la contraseña o el PIN no se ve nada: es normal.
 
-1. Poné los tres archivos del instalador y la copia en tu carpeta personal y abrí ahí la terminal. Todavía no conectes la impresora.
+1. Poné los archivos del instalador y la copia en tu carpeta personal y abrí ahí la terminal. Todavía no conectes la impresora.
 2. Revisá que el instalador esté entero (tiene que decir que la suma coincide) y abrilo:
    ```bash
    sha256sum -c pos-<versión>.tar.gz.sha256
@@ -35,6 +36,10 @@ En la terminal, uno por vez. Cambiá lo que está entre `< >`. Al escribir la co
    sudo POS_ARCA=produccion POS_TAURI_DEB="$HOME/<ventana de la caja>.deb" scripts/instalar.sh
    ```
    Si todavía estaba en pruebas, poné `homologacion` en lugar de `produccion`.
+   Si la PC ya tenía el sistema instalado y pide **paquetes firmados**, no uses el de la carpeta que abriste: hace falta también el archivo `.firma` al lado del paquete y el comando es
+   ```bash
+   sudo POS_ARCA=produccion /opt/pos/scripts/instalar.sh --paquete "$HOME/pos-<versión>.tar.gz"
+   ```
 4. **No corras `primer-arranque.sh`**: es para empezar de cero.
 5. Traé los datos. Te pide la contraseña de las copias:
    ```bash
