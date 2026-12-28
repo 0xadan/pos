@@ -25,7 +25,7 @@ Los demás comandos están en `CLAUDE.md`.
 
 | Quiero cambiar | Documento | Código | Reglas (`.claude/rules/`) |
 | :--- | :--- | :--- | :--- |
-| El ticket, la venta, una devolución | falta (tanda 4) | `backend/internal/pos/` | `cobros.md`, `dinero.md` |
+| El ticket, la venta, una devolución | [pos](modulos/pos.md); flujos [venta en efectivo](flujos/venta-efectivo.md), [cobro mixto](flujos/cobro-mixto.md) y [devolución](flujos/devolucion.md) | `backend/internal/pos/` | `cobros.md`, `dinero.md` |
 | Un medio de cobro, QR, Point, transferencia | falta (tanda 5) | `backend/internal/pagos/`, `pos/servicio/cobro*.go` | `cobros.md` |
 | Fiado, clientes, turnos, Cierre Z | falta (tanda 6) | `backend/internal/contabilidad/` | `cobros.md` |
 | Facturas y notas de crédito | falta (tanda 7) | `backend/internal/fiscal/` | `arca.md` |

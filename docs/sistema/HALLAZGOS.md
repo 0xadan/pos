@@ -30,3 +30,13 @@ Nada todavía.
   la variable `errFraseDistinta`, y la función quedó sin comentario. Tanda 2.
 - **Baja.** El comentario de paquete de `backend/internal/shared/tiemporeal/difusor.go` dice que por el WebSocket solo
   va el saludo; hoy van 12 tipos de aviso más (`docs/sistema/generado/eventos.md`). Tanda 2.
+- **Baja.** Al pasar por el lector un pesable que tiene código de barras propio, la caja muestra un texto viejo: «Los pesables por
+  código llegan en una próxima versión.» (`ErrNoDisponible`, que devuelve `validarProductoEscaneable` en
+  `backend/internal/pos/servicio/ticket.go`). Hoy se carga por PLU, panel o etiqueta de balanza. Tanda 4.
+- **Baja.** El aviso de una venta con una parte cobrada manda a cerrarla y hacer la devolución desde Consultar ventas
+  (`ErrCobroParcial`, `backend/internal/pos/dominio/errores.go`). Desde el ADR 0094 se puede «Devolver y salir». Tanda 4.
+- **Baja.** Al devolver las partes de un cobro mixto, si falta el PIN la API responde con el texto del fiado por encima del límite
+  (`ErrPINRequerido`, usado en `backend/internal/pos/servicio/devolver_partes.go`). Tanda 4.
+- **Baja.** Dos comentarios viejos: el de `Repartidor` (`backend/internal/pos/servicio/repartidor.go`) anuncia el evento fiscal
+  como futuro, y el de `volverATicket` (`backend/internal/pos/servicio/seguidor_qr.go`) dice que es el único camino a `EnCurso`;
+  `anotarDevoluciones` es otro. Tanda 4.

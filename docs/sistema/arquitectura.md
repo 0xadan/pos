@@ -58,7 +58,7 @@ maestro: `TestModulosRNF07` (`backend/internal/modulos_test.go`) falla si aparec
 
 | Módulo | De qué se ocupa | Documento |
 | :--- | :--- | :--- |
-| `pos` | El ticket, la venta, el cobro y las devoluciones | falta (tanda 4) |
+| `pos` | El ticket, la venta, el cobro y las devoluciones | [pos](modulos/pos.md) |
 | `pagos` | Cuentas de cobro, Mercado Pago, cobros recibidos sin venta | falta (tanda 5) |
 | `contabilidad` | Turnos, cierres, clientes, fiado, movimientos de caja, avisos de salud | falta (tanda 6) |
 | `fiscal` | Facturas y notas de crédito, conexión con ARCA | falta (tanda 7) |
