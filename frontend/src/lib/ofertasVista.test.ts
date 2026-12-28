@@ -1,6 +1,5 @@
 // T-PC5-01 tandas 1 y 2 (pantalla de Ofertas): funciones puras de la lista, el formulario y el simulador.
 // HU-11 @PC-5, RF-14, RF-85, RN-25, CP-58, CP-60, RNF-12 (centavos y pb enteros, sin float), AD-4, AD-9, AD-10.
-// Dibujos Almacén: Ofertas (7 filas), OfertaCantidad, OfertaCruzada, OfertaTerminada.
 //
 // Contrato que asumen estas pruebas (frontend/src/lib/ofertasVista.ts):
 //   Tanda 1 (lista):
@@ -25,27 +24,30 @@
 import { describe, expect, it } from 'vitest'
 import type { EvaluacionOferta, ItemOferta, Oferta } from './ofertasApi'
 import {
+  preguntaPerdida,
   cuerpoForzado,
+  erroresOferta,
+  faltaParaSimular,
   camposInvalidos,
   cuerpoOferta,
+  textoTodoElGrupo,
   estadoVisible,
-  filasSimulador,
   filtrar,
   finDiaBA,
   forzadoBajoPiso,
   forzadoEditar,
   forzadoInicial,
-  forzadoPedir,
   formDesdeOferta,
   formNuevo,
   inicioDiaBA,
   listoParaSimular,
   marca,
   modoFicha,
+  textoSinGuardar,
   parsearPb,
   subtitulo,
-  textoAvisoPiso,
   textoMargenPb,
+  ordenarLista,
 } from './ofertasVista'
 import { parsearCentavos } from './dinero'
 import fixture from './fixtures/oferta.json'
@@ -188,14 +190,6 @@ describe('filtrar', () => {
   })
 })
 
-describe('textoAvisoPiso', () => {
-  // CP-60, dibujo Ofertas; el plural lo aprobó el Dueño delegado (diferencia 4).
-  it('singular y plural', () => {
-    expect(textoAvisoPiso(1)).toBe('1 oferta quedó bajo el margen mínimo.')
-    expect(textoAvisoPiso(2)).toBe('2 ofertas quedaron bajo el margen mínimo.')
-  })
-})
-
 describe('fechas de Buenos Aires', () => {
   // RN-25 / contrato: el frontend arma el fin de día en Buenos Aires (UTC−3 fijo).
   it('inicioDiaBA y finDiaBA exactos', () => {
@@ -243,6 +237,22 @@ describe('formNuevo', () => {
     expect(formNuevo(1500, '2026-12-17').margenMinimo).toBe('15')
     expect(formNuevo(null, '2026-12-17').margenMinimo).toBe('')
     expect(formNuevo(null, '2026-12-17').desde).toBe('2026-12-17')
+  })
+})
+
+describe('oferta de todo un grupo (RF-14, RF-93, CP-100)', () => {
+  const grupo = { id: 4, nombre: 'Pepsi 1,5 L', cantidadProductos: 3 }
+  const base = { titulo: '2 Pepsi', desde: '2026-12-26', hasta: '2027-01-10', precio: '3500', cantidadMinima: '2' }
+  it('manda el grupo en precio y por cantidad, nunca en un combo', () => {
+    const f = formCon({ ...base, tipo: 'CANTIDAD', items: [item(9, '1', 'ITEM')], grupo })
+    expect(cuerpoOferta(f).grupo_precio_id).toBe(4)
+    expect(cuerpoOferta({ ...f, tipo: 'PRECIO' }).grupo_precio_id).toBe(4)
+    expect(cuerpoOferta({ ...f, tipo: 'COMBO' })).not.toHaveProperty('grupo_precio_id')
+    expect(cuerpoOferta({ ...f, grupo: undefined })).not.toHaveProperty('grupo_precio_id')
+  })
+  it('el texto de la casilla', () => {
+    expect(textoTodoElGrupo(grupo, 'CANTIDAD')).toBe('Todo el grupo Pepsi 1,5 L (3 productos), se pueden mezclar')
+    expect(textoTodoElGrupo({ ...grupo, nombre: '', cantidadProductos: 1 }, 'PRECIO')).toBe('Todo el grupo (1 producto)')
   })
 })
 
@@ -386,62 +396,6 @@ describe('camposInvalidos (dinero: nada se omite en silencio)', () => {
   })
 })
 
-describe('filasSimulador', () => {
-  it('seguro mayor al precio normal (mismo cálculo que el 409 del backend) → «—»', () => {
-    const base = { precioNormalCentavos: 10_000, precioOfertaCentavos: 9_000, costoTotalCentavos: 5_000, costoEstimado: false, margenSinOfertaCentavos: 5_000, margenRequeridoCentavos: 500, descuentoMaximoSeguroCentavos: 20_000, ventasExtraCada100: null } as unknown as EvaluacionOferta
-    expect(filasSimulador(base, 'PRECIO').filas.at(-1)?.valor).toBe('—')
-  })
-  const ev = (fixture.oferta.evaluacion as Record<string, unknown>)
-  const evFixture: EvaluacionOferta = {
-    precioNormalCentavos: Number(ev.precio_normal_centavos),
-    precioOfertaCentavos: Number(ev.precio_oferta_centavos),
-    descuentoCentavos: Number(ev.descuento_centavos),
-    costoTotalCentavos: Number(ev.costo_total_centavos),
-    costoEstimado: false,
-    margenCentavos: Number(ev.margen_centavos),
-    margenPb: 1500,
-    margenSinOfertaCentavos: Number(ev.margen_sin_oferta_centavos),
-    margenRequeridoCentavos: Number(ev.margen_requerido_centavos),
-    cumplePiso: true,
-    descuentoMaximoSeguroCentavos: 42_000,
-    ventasExtraCada100: 140,
-    noAlcanza: false,
-  }
-  const valor = (s: ReturnType<typeof filasSimulador>, rotulo: string) => s.filas.find((f) => f.rotulo === rotulo)?.valor
-
-  // CP-58, RF-85 b: CRUZADA muestra «Descuento máximo seguro $420»; costo real; pie con las ventas extra.
-  it('CRUZADA: «Descuento máximo seguro» $420, «Costo real» y el pie', () => {
-    const s = filasSimulador(evFixture, 'CRUZADA')
-    expect(s.filas).toHaveLength(6)
-    expect(valor(s, 'Descuento máximo seguro')).toBe('$420')
-    expect(valor(s, 'Costo real')).toBe('$2.000')
-    expect(valor(s, 'Precio normal')).toBe('$2.720')
-    expect(valor(s, 'Margen mínimo')).toBe('$300')
-    expect(s.pie).toBe('Para ganar lo mismo: 140 ventas más cada 100')
-  })
-
-  // RN-17, dibujo OfertaTerminada: el combo con costo estimado dice «Costo estimado $2.000» y «Precio mínimo seguro $2.300».
-  it('COMBO con costo estimado: «Costo estimado $2.000» y «Precio mínimo seguro $2.300»', () => {
-    const s = filasSimulador({ ...evFixture, costoEstimado: true }, 'COMBO')
-    expect(valor(s, 'Costo estimado')).toBe('$2.000')
-    expect(valor(s, 'Costo real')).toBeUndefined()
-    expect(valor(s, 'Precio mínimo seguro')).toBe('$2.300')
-    expect(valor(s, 'Descuento máximo seguro')).toBeUndefined()
-  })
-
-  // AD-10: con descuento máximo seguro 0 no hay precio/descuento seguro que mostrar: «—», sin restar.
-  it('descuento máximo seguro 0 muestra «—» (cruzada y precio)', () => {
-    const cero = { ...evFixture, descuentoMaximoSeguroCentavos: 0, cumplePiso: false }
-    expect(valor(filasSimulador(cero, 'CRUZADA'), 'Descuento máximo seguro')).toBe('—')
-    expect(valor(filasSimulador(cero, 'PRECIO'), 'Precio mínimo seguro')).toBe('—')
-  })
-
-  // RF-85 b: sin ventas extra calculables (no alcanza) no hay pie.
-  it('ventas_extra_cada_100 null → pie null', () => {
-    expect(filasSimulador({ ...evFixture, ventasExtraCada100: null, noAlcanza: true }, 'CRUZADA').pie).toBeNull()
-  })
-})
-
 describe('modoFicha', () => {
   const base = oferta({ id: 1, titulo: 'x' })
   // AD-5, decisiones 4 y 7: los 5 modos de la ficha.
@@ -463,12 +417,11 @@ describe('forzado de «bajo el piso» (AD-4)', () => {
   it('el 409 guarda el mensaje; pedir el PIN deja el forzado pendiente', () => {
     const f1 = forzadoBajoPiso(forzadoInicial(), MSG)
     expect(f1).toEqual({ mensaje: MSG, pendiente: false })
-    expect(forzadoPedir(f1)).toEqual({ mensaje: MSG, pendiente: true })
   })
 
   // AD-4: cualquier edición del formulario borra la caja roja y el forzado pendiente.
   it('cualquier edición borra el mensaje y el forzado pendiente', () => {
-    const pendiente = forzadoPedir(forzadoBajoPiso(forzadoInicial(), MSG))
+    const pendiente = { ...forzadoBajoPiso(forzadoInicial(), MSG), pendiente: true }
     expect(forzadoEditar(pendiente)).toEqual({ mensaje: null, pendiente: false })
     expect(forzadoEditar(forzadoInicial())).toEqual({ mensaje: null, pendiente: false })
   })
@@ -484,17 +437,90 @@ describe('forzado de «bajo el piso» (AD-4)', () => {
   })
 })
 
-// Lienzo 00f4, OfeFichaPanel: atajos de «Cuándo».
-describe('atajos de «Cuándo»', () => {
-  it('«Hoy» es hoy; «Este finde», el domingo que viene (hoy si es domingo); «Hasta fin de mes», el último día', async () => {
-    const { hastaDeAtajo, diaMesDeFecha } = await import('./ofertasVista')
-    expect(hastaDeAtajo('hoy', '2026-12-20')).toBe('2026-12-20')
-    expect(hastaDeAtajo('finde', '2026-12-16')).toBe('2026-12-20') // miércoles
-    expect(hastaDeAtajo('finde', '2026-12-19')).toBe('2026-12-20') // sábado
-    expect(hastaDeAtajo('finde', '2026-12-20')).toBe('2026-12-20') // domingo
-    expect(hastaDeAtajo('finde', '2026-12-28')).toBe('2027-01-03') // cruza el año
-    expect(hastaDeAtajo('mes', '2026-12-11')).toBe('2026-12-31')
-    expect(hastaDeAtajo('mes', '2028-02-03')).toBe('2028-02-29')
-    expect(diaMesDeFecha('2026-12-11')).toBe('11/12')
+describe('ordenarLista (P-Ofertas)', () => {
+  it('vigentes, programadas, borradores y al final las terminadas o vencidas; dentro de cada grupo no reordena', () => {
+    const o = (id: number, p: Partial<Oferta> = {}) => oferta({ id, titulo: `O${id}`, ...p })
+    const l = [
+      o(1, { estado: 'FINALIZADA' }),
+      o(2, { estado: 'BORRADOR' }),
+      o(3),
+      o(4, { vigenciaDesde: desde('20'), vigenciaHasta: hasta(31) }),
+      o(5, { vigenciaHasta: hasta(5) }),
+      o(6),
+    ]
+    expect(ordenarLista(l, new Date('2026-12-10T15:00:00Z')).map((x) => x.id)).toEqual([3, 6, 4, 2, 1, 5])
+  })
+})
+
+// U-095, U-072, U-096: todos los errores juntos, en el orden de la ficha, y qué falta para «¿Conviene?».
+describe('erroresOferta y faltaParaSimular', () => {
+  const lleno = { titulo: 'x', desde: '2026-12-12', hasta: '2026-12-31', margenMinimo: '' }
+  const campos = (f: ReturnType<typeof formCon>) => erroresOferta(f, 'pesos').map((e) => e.campo)
+
+  it('oferta nueva vacía: título, producto, precio y «Hasta», de una vez', () => {
+    const f = formCon({ titulo: '', desde: '2026-12-12', hasta: '', margenMinimo: '' })
+    expect(erroresOferta(f, 'pesos')).toEqual([
+      { campo: 'titulo', mensaje: 'Poné un título.' },
+      { campo: 'productos', mensaje: 'Elegí un producto.' },
+      { campo: 'precio', mensaje: 'Poné el precio.' },
+      { campo: 'hasta', mensaje: 'Poné hasta cuándo.' },
+    ])
+  })
+  it('completa no tiene errores', () => {
+    expect(campos(formCon({ ...lleno, precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual([])
+  })
+  it('por cantidad, combo y venta cruzada piden lo suyo', () => {
+    expect(campos(formCon({ ...lleno, tipo: 'CANTIDAD', precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual(['cantidadMinima'])
+    expect(campos(formCon({ ...lleno, tipo: 'COMBO', precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual(['productos'])
+    expect(campos(formCon({ ...lleno, tipo: 'CRUZADA', items: [item(1, '1', 'DISPARADOR')] }))).toEqual(['complemento', 'descuentoPesos'])
+    expect(erroresOferta(formCon({ ...lleno, tipo: 'CRUZADA', items: [] }), 'pct').map((e) => e.campo)).toEqual(['productos', 'complemento', 'descuentoPct'])
+  })
+  it('lo mal escrito va en su campo y «Hasta» antes de «Desde» también', () => {
+    expect(campos(formCon({ ...lleno, hasta: '2026-12-01', precio: '1,234', items: [item(1, '1', 'ITEM')] }))).toEqual(['precio', 'hasta'])
+    expect(campos(formCon({ ...lleno, precio: '0', desde: '', items: [item(1, '1', 'ITEM')] }))).toEqual(['precio', 'desde'])
+  })
+  it('«¿Conviene?»: con el precio puesto nombra lo que falta de verdad', () => {
+    expect(faltaParaSimular(formCon({ titulo: '', desde: '2026-12-12', hasta: '', precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual(['el título', 'la fecha «Hasta»'])
+    expect(faltaParaSimular(formCon({ ...lleno, precio: '900', items: [item(1, '1', 'ITEM')] }))).toEqual([])
+  })
+})
+
+// U-132 ($): un combo que perdía plata (−$44,62) se activó sin ninguna parada. El importe lo calcula el backend.
+describe('preguntaPerdida (U-132)', () => {
+  it('con ganancia negativa pregunta con el importe exacto', () => {
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -4462 }), 'COMBO', false)).toBe('Con este precio perdés $44,62 por combo.')
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -5 }), 'PRECIO', false)).toBe('Con este precio perdés $0,05 por unidad.')
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -100_000 }), 'PRECIO', true)).toBe('Con este precio perdés $1.000 por kilo.')
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -4462 }), 'CANTIDAD', false)).toBe('Con este precio perdés $44,62 por lote.')
+    expect(preguntaPerdida(evaluacion({ margenCentavos: -4462 }), 'CRUZADA', false)).toBe('Con este precio perdés $44,62.')
+  })
+  it('si no pierde, no pregunta', () => {
+    expect(preguntaPerdida(evaluacion({ margenCentavos: 0 }), 'COMBO', false)).toBeNull()
+    expect(preguntaPerdida(evaluacion({ margenCentavos: 4462 }), 'COMBO', false)).toBeNull()
+  })
+})
+
+// Revisión de dinero de la Tanda 8 (U-132): la pregunta sale también al guardar una oferta que ya está activa.
+describe('paradaPorPerdida (U-132)', () => {
+  it('al activar y al guardar una activa; no al guardar un borrador', async () => {
+    const { paradaPorPerdida } = await import('./ofertasVista')
+    expect(paradaPorPerdida('activar', false)).toEqual({ titulo: '¿Activarla igual?', verbo: 'Activar igual' })
+    expect(paradaPorPerdida('guardar', true)).toEqual({ titulo: '¿Guardarla igual?', verbo: 'Guardar igual' })
+    expect(paradaPorPerdida('guardar', false)).toBeNull()
+    expect(paradaPorPerdida('borrador', false)).toBeNull()
+    expect(paradaPorPerdida('borrador', true)).toBeNull()
+  })
+})
+
+// U-010 (tanda 8.4): una oferta nueva sin nada escrito no tiene nada para guardar.
+describe('textoSinGuardar', () => {
+  it('una oferta nueva vacía no dice nada; con algo escrito, «Sin guardar»', () => {
+    expect(textoSinGuardar('nueva', false)).toBeNull()
+    expect(textoSinGuardar('nueva', true)).toBe('Sin guardar')
+  })
+  it('una guardada dice «Cambios sin guardar» solo si cambió, y una terminada nunca', () => {
+    expect(textoSinGuardar('activa', false)).toBeNull()
+    expect(textoSinGuardar('activa', true)).toBe('Cambios sin guardar')
+    expect(textoSinGuardar('terminada', true)).toBeNull()
   })
 })

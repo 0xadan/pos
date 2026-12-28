@@ -160,6 +160,11 @@ func TestE2ESemilla_FijaPINEnTemporal(t *testing.T) {
 	if n := filasAuditoria(t, b, "PIN_DUENO_CONFIGURADO"); n != 1 {
 		t.Errorf("PIN_DUENO_CONFIGURADO = %d; quiero 1", n)
 	}
+	// M172: las specs entran directo a la caja, sin la guía de primeros pasos.
+	var guia int
+	if err := b.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM ajuste_sistema WHERE clave = 'primer_uso_terminado'").Scan(&guia); err != nil || guia != 1 {
+		t.Errorf("guía terminada = %d, %v; quiero 1", guia, err)
+	}
 }
 
 // Revisión ronda 1, ítem 9: dentro del temporal pero con un nombre que no

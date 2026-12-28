@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Elegir el producto con que se prueba un modelo de etiqueta (RF-15, T-PC6-21 tanda 4; boceto
-  // EtiquetaModeloProbarElegirProducto): busca por nombre o código y lista hasta 8 con precio.
+  // Elegir el producto con que se prueba un modelo de etiqueta (RF-15, T-PC6-21 tanda 4):
+  // busca por nombre o código y lista hasta 8 con precio.
   import { onMount } from 'svelte'
   import { lineaProducto, tienePrecio } from '../../lib/etiquetaModeloMuestra'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
 
   interface Props {
     productosApi: ClienteProductos
@@ -40,44 +42,37 @@
   })
 </script>
 
-<div class="flex flex-col gap-[0.75em]" data-testid="elegir-producto-modelo">
-  <label class="font-bold" for="elegir-producto-texto">Producto</label>
-  <input
-    id="elegir-producto-texto"
-    bind:this={campo}
-    bind:value={texto}
-    oninput={() => void buscar(texto)}
-    class="h-[3.5em] w-full rounded-[0.75em] border-[2.5px] border-foco bg-white px-[1em] text-tinta shadow-[0_0_0_4px_var(--color-foco-halo)]"
-    type="text"
-    autocomplete="off"
-    spellcheck="false"
+<div class="flex flex-col gap-2" data-testid="elegir-producto-modelo">
+  <Campo
+    rotulo="Producto"
+    bind:elemento={campo}
+    value={texto}
+    oninput={(ev) => {
+      texto = ev.currentTarget.value
+      void buscar(texto)
+    }}
     placeholder="Buscá por nombre o código"
     onkeydown={(ev) => {
-      // Enter elige la primera fila (o no hace nada); nunca llega al botón primario del modal.
+      // Enter elige la primera fila (o no hace nada); nunca llega al botón principal de la ventana.
       if (ev.key !== 'Enter') return
       ev.preventDefault()
       ev.stopPropagation()
       if (lista[0] !== undefined) onElegir(lista[0])
     }}
   />
-  <ul class="flex flex-col overflow-hidden rounded-[0.75em] border border-borde" aria-label="Productos">
+  <ul class="m-0 flex list-none flex-col overflow-hidden rounded-control border border-linea p-0" aria-label="Productos">
     {#each lista as p (p.id)}
-      <li class="border-b border-superficie-2 last:border-b-0">
-        <button
-          type="button"
-          class="flex h-[3.5em] w-full items-center gap-[0.75em] px-[1em] text-left hover:bg-fondo"
-          data-testid="elegir-producto-fila"
-          onclick={() => onElegir(p)}
-        >
+      <li class="border-b border-linea-renglon last:border-b-0">
+        <button type="button" class="flex h-9 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 text-left hover:bg-azul-muy-claro" data-testid="elegir-producto-fila" onclick={() => onElegir(p)}>
           <span class="min-w-0 flex-1 truncate font-semibold">{p.nombre}</span>
-          <span class="num text-[0.9375em] text-tinta-2">{lineaProducto(p)}</span>
+          <span class="num text-control text-tinta-suave">{lineaProducto(p)}</span>
         </button>
       </li>
     {:else}
-      <li class="px-[1em] py-[1em] text-tinta-2">{cargando ? 'Buscando…' : error ? 'No se pudo buscar. Probá de nuevo.' : 'No hay productos con ese nombre.'}</li>
+      <li class="px-3 py-3 text-tinta-suave">{cargando ? 'Buscando…' : error ? 'No se pudo buscar. Probá de nuevo.' : 'No hay productos con ese nombre.'}</li>
     {/each}
   </ul>
   <div class="flex justify-end">
-    <button type="button" class="boton-secundario" data-cancelar-eleccion onclick={onCancelar}>Cancelar</button>
+    <Boton tamano="chico" data-cancelar-eleccion onclick={onCancelar}>Cancelar</Boton>
   </div>
 </div>

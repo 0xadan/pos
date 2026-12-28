@@ -25,7 +25,8 @@ export interface InformeVentas {
     devolucionesCentavos: number
     netoCentavos: number
   }>
-  medios: Array<{ medio: string; montoCentavos: number }>
+  /** `cobros`: pagos de ventas con ese medio (una devolución no cuenta). */
+  medios: Array<{ medio: string; montoCentavos: number; cobros?: number }>
   productos: Array<{
     productoId: number | null
     nombre: string
@@ -34,6 +35,14 @@ export interface InformeVentas {
     montoCentavos: number
   }>
   rubros: Array<{ rubroId: number | null; nombre: string; montoCentavos: number }>
+}
+
+export interface HoraPico {
+  /** Hora de inicio y de fin, 0 a 24 (18 y 20 = «de 18 a 20 h»). */
+  desdeHora: number
+  hastaHora: number
+  /** Parte de las ventas del período en esa franja, en puntos básicos (3100 = 31 %). */
+  porcentajePb: number
 }
 
 interface TotalesJSON {
@@ -47,7 +56,7 @@ interface InformeJSON extends TotalesJSON {
   ticket_promedio_centavos?: number
   ticket_promedio_pesos?: number
   dias: Array<TotalesJSON & { fecha: string }>
-  medios: Array<{ medio: string; monto_centavos: number }>
+  medios: Array<{ medio: string; monto_centavos: number; cobros?: number }>
   productos: Array<{
     producto_id: number | null
     nombre: string
@@ -58,7 +67,8 @@ interface InformeJSON extends TotalesJSON {
   rubros: Array<{ rubro_id: number | null; nombre: string; monto_centavos: number }>
 }
 
-export type TipoEventoControl = 'CAJON_SIN_VENTA' | 'ANULACION' | 'DESCUENTO'
+/** `ANULACION` es la devolución. Los cuatro últimos son contrato pendiente del backend. */
+export type TipoEventoControl = 'CAJON_SIN_VENTA' | 'ANULACION' | 'DESCUENTO' | 'TICKET_CANCELADO' | 'RENGLON_QUITADO' | 'RETIRO' | 'INGRESO'
 
 /** Informe de control (RF-76): cajón sin venta, anulaciones y descuentos manuales. Montos siempre ≥ 0. */
 export interface InformeControl {
@@ -67,7 +77,12 @@ export interface InformeControl {
   descuentos: number
   anuladoCentavos: number
   descontadoCentavos: number
+  /** Tickets cancelados (contrato pendiente): sin dato, ausente. */
+  cancelados?: number
+  canceladoCentavos?: number
   usuarios: Array<{
+    cancelados?: number
+    canceladoCentavos?: number
     usuario: string
     cajones: number
     anulaciones: number
@@ -97,6 +112,8 @@ interface ResumenControlJSON {
   descuentos: number
   anulado_centavos: number
   descontado_centavos: number
+  cancelados?: number
+  cancelado_centavos?: number
 }
 
 interface InformeControlJSON extends ResumenControlJSON {
@@ -121,6 +138,7 @@ function resumenControl(r: ResumenControlJSON) {
     descuentos: r.descuentos,
     anuladoCentavos: r.anulado_centavos,
     descontadoCentavos: r.descontado_centavos,
+    ...(typeof r.cancelados === 'number' ? { cancelados: r.cancelados, canceladoCentavos: r.cancelado_centavos ?? 0 } : {}),
   }
 }
 
@@ -143,7 +161,7 @@ export function crearClienteInformes(api: Api) {
         ...(r.ticket_promedio_centavos !== undefined ? { ticketPromedioCentavos: r.ticket_promedio_centavos } : {}),
         ...(r.ticket_promedio_pesos !== undefined ? { ticketPromedioPesos: r.ticket_promedio_pesos } : {}),
         dias: r.dias.map((d) => ({ fecha: d.fecha, ...totales(d) })),
-        medios: r.medios.map((m) => ({ medio: m.medio, montoCentavos: m.monto_centavos })),
+        medios: r.medios.map((m) => ({ medio: m.medio, montoCentavos: m.monto_centavos, ...(m.cobros !== undefined ? { cobros: m.cobros } : {}) })),
         productos: r.productos.map((p) => ({
           productoId: p.producto_id,
           nombre: p.nombre,
@@ -153,6 +171,15 @@ export function crearClienteInformes(api: Api) {
         })),
         rubros: r.rubros.map((x) => ({ rubroId: x.rubro_id, nombre: x.nombre, montoCentavos: x.monto_centavos })),
       }
+    },
+
+    /** Franja de dos horas con más ventas del período (RF-64); null sin ventas. */
+    async horaPico({ desde, hasta }: Periodo): Promise<HoraPico | null> {
+      const r = await api.pedir<{ hora_desde: number; hora_hasta: number; porcentaje_pb: number } | null>(
+        'GET',
+        `/api/informes/ventas/hora-pico?${new URLSearchParams({ desde, hasta })}`,
+      )
+      return r ? { desdeHora: r.hora_desde, hastaHora: r.hora_hasta, porcentajePb: r.porcentaje_pb } : null
     },
 
     /** Imprime la vista del período (POST /api/informes/ventas/imprimir, T-DIS-04). 409 no_disponible si la impresora falla. */

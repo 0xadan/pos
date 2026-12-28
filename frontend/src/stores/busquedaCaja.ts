@@ -23,6 +23,8 @@ export interface DepsBusquedaCaja {
   enfocarCampo(): void
   /** Hay un modal abierto o una operación de espera en curso: «Buscar por nombre» no abre. */
   bloqueado(): boolean
+  /** Sin turno abierto: se busca y se mira, sin agregar (RF-20). */
+  soloLectura(): boolean
 }
 
 export function crearBusquedaCaja(deps: DepsBusquedaCaja) {
@@ -49,8 +51,8 @@ export function crearBusquedaCaja(deps: DepsBusquedaCaja) {
   }
 
   // Enter en Búsqueda (RF-01, RF-27): espera la búsqueda pendiente y agrega la
-  // fila resaltada. Sin resultados: sonido de error, la búsqueda sigue y no se
-  // ofrece alta rápida.
+  // fila resaltada. Sin resultados: sonido de error y la búsqueda sigue; Enter
+  // no crea nada (el Dueño tiene el botón «Crear producto» del panel, U-084).
   async function elegirResultado(): Promise<void> {
     const habiaError = buscador.estado.error !== null
     const fila = await buscador.elegir()
@@ -80,6 +82,10 @@ export function crearBusquedaCaja(deps: DepsBusquedaCaja) {
    */
   async function agregarFila(f: FilaBusqueda): Promise<void> {
     if (ticket.estado.enviando) return
+    if (deps.soloLectura()) {
+      audio.error()
+      return
+    }
     if (f.tipo === 'PESABLE') {
       if (ticket.estado.multiplicador > 1) {
         ticket.rechazarMultiplicadorPesable()

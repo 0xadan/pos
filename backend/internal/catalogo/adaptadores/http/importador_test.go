@@ -92,7 +92,7 @@ func TestAPI_ImportarStarPOS_FlujoCompleto_CP12(t *testing.T) {
 
 	// 1. GET config vigente.
 	cfg := a.pedir(http.MethodGet, "/api/catalogo/importar/starpos/config", nil).quiere(t, 200).objeto(t)
-	if num(t, cfg, "referencia_inicial") != 4000 || num(t, cfg, "max_archivo_bytes") != 10<<20 ||
+	if num(t, cfg, "referencia_inicial") != 50000 || num(t, cfg, "max_archivo_bytes") != 10<<20 ||
 		cfg["sumar_iva_al_costo"] != true || cfg["incluir_inactivos"] != false || cfg["actualizar_existentes"] != false {
 		t.Errorf("config = %v", cfg)
 	}

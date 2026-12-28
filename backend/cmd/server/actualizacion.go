@@ -12,9 +12,13 @@ import (
 	"strings"
 
 	"pos/backend/internal/backups"
+	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
+	backupsdominio "pos/backend/internal/backups/dominio"
+	"pos/backend/internal/backups/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -24,6 +28,9 @@ const txtUsoActualizarGuardia = "Uso: pos-server actualizar-guardia --estado <fi
 // retiene la frase únicamente en RAM durante la ventana de validación y
 // coordina respaldo y eventual rollback automático vía FIFOs sin secretos
 // (RF-74, CP-33, RN-21, RNF-04).
+// errFraseDistinta: la frase tipeada al actualizar no es la que está cargada (la de las copias de los Cierres Z).
+var errFraseDistinta = errors.New("la frase no es la contraseña de las copias cargada")
+
 func runActualizarGuardia(ctx context.Context, getenv func(string) string, lector LectorPIN, args []string, stdout, stderr io.Writer) error {
 	estadoFIFO, ordenFIFO, nuevaVersion, err := parsearArgsGuardia(args, stderr)
 	if err != nil {
@@ -80,15 +87,65 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 		return err
 	}
 
-	fraseSec, err := lector.LeerPIN(ctx, "Frase del Dueño para respaldar antes de actualizar:")
-	if err != nil {
+	// Si ya hay una frase cargada (la de las copias de los Cierres Z), la tipeada tiene que ser esa: la copia previa se
+	// cifra con lo tipeado, y con una letra de más no se abriría después con la frase de verdad. Se comprueba acá,
+	// antes de parar la caja. Sin frase cargada, o si la guardada no se puede leer, se pide dos veces.
+	cargada, err := fraseCargada(ctx, ini)
+	switch {
+	case errors.Is(err, errSinFrase):
+		cargada = nil
+	case errors.Is(err, backupsdominio.ErrFraseIlegible):
+		cargada = nil
+		fmt.Fprintln(stderr, "No se pudo comprobar la frase guardada. Escribila con cuidado: la copia previa queda cifrada con lo que escribas.")
+	case err != nil:
 		return err
 	}
-	fraseBytes := []byte(fraseSec)
-	defer clear(fraseBytes)
-	if len(fraseBytes) == 0 {
-		fmt.Fprintln(stderr, "La frase no puede estar vacía.")
-		return backups.ErrFraseVacia
+	var fraseBytes []byte
+	defer func() { clear(fraseBytes) }()
+	for intento := 1; ; intento++ {
+		fraseSec, err := lector.LeerPIN(ctx, "Frase del Dueño (contraseña de las copias) para respaldar antes de actualizar:")
+		if err != nil {
+			return err
+		}
+		if fraseSec == "" {
+			fmt.Fprintln(stderr, "La frase no puede estar vacía.")
+			return backups.ErrFraseVacia
+		}
+		if cargada == nil {
+			// No hay contra qué comparar: se pide dos veces (ADR 0027, enmienda del 2026-12-27).
+			repetida, err := lector.LeerPIN(ctx, txtRepetirFraseCrear)
+			if err != nil {
+				return err
+			}
+			if repetida == fraseSec {
+				fraseBytes = []byte(fraseSec)
+				break
+			}
+			fmt.Fprintln(stderr, "Las dos frases no coinciden.")
+			if intento == intentosFrase {
+				fmt.Fprintln(stderr, "No se actualizó nada.")
+				return backupsdominio.ErrFrasesDistintas
+			}
+			continue
+		}
+		ok, errC := cargada.Coincide(fraseSec)
+		if errC != nil {
+			return errC
+		}
+		if ok {
+			fraseBytes = []byte(fraseSec)
+			break
+		}
+		// Cada frase rechazada queda en la auditoría, como al poner un PIN nuevo con la frase (RN-21, ADR 0121). Si no
+		// se puede anotar, no se sigue probando.
+		if err := ini.usuarios.RegistrarFraseRechazadaEn(context.WithoutCancel(ctx), dispID, AccionActualizacionSistema); err != nil {
+			return err
+		}
+		fmt.Fprintln(stderr, txtOtraFrase)
+		if intento == intentosFrase {
+			fmt.Fprintln(stderr, "No se actualizó nada.")
+			return errFraseDistinta
+		}
 	}
 
 	fEstado, err := abrirFIFO(estadoFIFO, os.O_WRONLY)
@@ -171,6 +228,12 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 	}, ini.clave, registro.Secreto(fraseBytes), 0)
 	if err != nil {
 		return err
+	}
+	// Antes de cerrar la base se anota la copia; si no se puede, la actualización sigue: el archivo ya está.
+	anotador := servicio.Anotador{Base: ini.base, Repo: backupssqlite.NuevoRepositorio(), Reloj: reloj.Sistema{}, Auditoria: ini.auditoria}
+	if err := anotador.AnotarActualizacion(ctx, rutaBackup, servicio.Autoria{
+		UsuarioID: ini.dueno.ID, AutorizadoPor: aut.AutorizadoPor, DispositivoID: dispID}); err != nil {
+		logger.Warn("actualización: no se pudo anotar la copia previa", "err", err)
 	}
 
 	baseAbierta = false

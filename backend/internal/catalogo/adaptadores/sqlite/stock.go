@@ -22,7 +22,7 @@ func (*Repositorio) LeerControlStock(ctx context.Context, q db.Ejecutor, product
 		activo, marca, marcaCateg int64
 		saldo                     int64
 	)
-	err := q.QueryRowContext(ctx, `SELECT p.activo, p.tipo, p.controla_stock, c.controla_stock, p.stock_milesimas
+	err := q.QueryRowContext(ctx, `SELECT p.activo, p.tipo, p.controla_stock, c.controla_stock AND p.stock_excluido = 0, p.stock_milesimas
 		FROM producto p JOIN categoria c ON c.id = p.categoria_id WHERE p.id = ?`, productoID).
 		Scan(&activo, &tipo, &marca, &marcaCateg, &saldo)
 	if err != nil {

@@ -26,6 +26,8 @@ const ACCION_POR_ATAJO: Record<string, AccionCaja[]> = {
   ayuda: ['abrir_ayuda'],
   volver: ['cerrar_busqueda', 'cancelar'],
   borrar_item: ['suprimir'],
+  sumar_uno: ['sumar_uno'],
+  restar_uno: ['restar_uno'],
   linea_anterior: ['subir'],
   linea_siguiente: ['bajar'],
   panel_pestana_1: ['cambiar_pestana'],
@@ -33,6 +35,11 @@ const ACCION_POR_ATAJO: Record<string, AccionCaja[]> = {
   panel_pestana_3: ['cambiar_pestana'],
   panel_pestana_4: ['cambiar_pestana'],
   panel_pestana_5: ['cambiar_pestana'],
+  medio_efectivo: ['elegir_efectivo'],
+  medio_transferencia: ['elegir_transferencia', 'sin_cuenta_transferencia'],
+  medio_qr: ['elegir_qr', 'sin_cuenta_qr'],
+  medio_tarjeta: ['elegir_tarjeta', 'sin_cuenta_tarjeta'],
+  medio_fiado: ['elegir_fiado', 'fiado_apagado'],
   consultar_precio: ['abrir_consultor'],
   ver_espera: ['ver_espera'],
   enviar_espera: ['enviar_espera'],
@@ -115,5 +122,12 @@ describe('despachoCaja: acción sin manejador falla con su nombre (T-DIS-01 F3)'
     const incompleto: Record<string, unknown> = { ...m }
     delete incompleto[accion]
     expect(() => crearDespachoCaja(incompleto as unknown as Manejadores)).toThrow(accion)
+  })
+})
+
+// N-24 (propuestas 0141 y 0142): J es «Agregar»; la tabla dice lo que hace hoy.
+describe('despachoCaja.json: J', () => {
+  it('anota la parte escrita', () => {
+    expect((tabla.justo as { observable: string }).observable).toBe('agregar:1000')
   })
 })

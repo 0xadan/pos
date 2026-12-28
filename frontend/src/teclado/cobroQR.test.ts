@@ -32,6 +32,27 @@ describe('esperando el pago con QR', () => {
   })
 })
 
+// RF-08, RN-15 (propuesta 0128): F3 en la espera de una transferencia que todavía no apareció.
+describe('esperando una transferencia', () => {
+  const conBoton = { ...ctx, cobroPaso: 'transferencia', puedeAtenderAOtro: true } as ContextoCaja
+  it('F3 atiende a otro solo mientras se ofrece el botón', () => {
+    expect(accionCaja(tecla('F3'), conBoton)).toBe('enviar_espera')
+    expect(accionCaja(tecla('F3'), { ...conBoton, puedeAtenderAOtro: false })).toBe('ninguna')
+    expect(accionCaja(tecla('F3'), ctx)).toBe('ninguna')
+  })
+  it('ni repetida, ni con un pedido en curso, ni en una ráfaga del lector', () => {
+    expect(accionCaja(tecla('F3', { repeat: true }), conBoton)).toBe('ninguna')
+    expect(accionCaja(tecla('F3'), { ...conBoton, enviando: true })).toBe('ninguna')
+    expect(accionCaja(tecla('F3'), { ...conBoton, enRafaga: true })).toBe('ninguna')
+  })
+  it('vale la tecla configurada y las demás siguen sin hacer nada', () => {
+    const mapa = crearMapa(ATAJOS.map((a) => (a.accion === 'enviar_espera' ? { ...a, tecla: 'F9' } : a)))
+    expect(accionCaja(tecla('F9'), { ...conBoton, mapa })).toBe('enviar_espera')
+    expect(accionCaja(tecla('F3'), { ...conBoton, mapa })).toBe('ninguna')
+    for (const k of ['q', 'Enter', '1', ' ']) expect(accionCaja(tecla(k), conBoton)).toBe('ninguna')
+  })
+})
+
 // T-PC2-06 tanda 3: atajo Espacio -> 4 y bloqueo del lector en espera Point (RN-15, CP-37, RF-53).
 describe('esperando el pago con MP Point (RN-15, CP-37)', () => {
   const ctxSelector = {

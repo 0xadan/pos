@@ -33,6 +33,8 @@ type comprobanteSalida struct {
 	Asociado       *asociadoSalida `json:"asociado"`
 	NCConCAE       int64           `json:"nc_con_cae_centavos"`
 	SaldoCentavos  *int64          `json:"saldo_centavos"` // monto − NC con CAE; null en una NC
+	// DelCobroRecibido: la factura es de un cobro recibido unido a un pago de la venta.
+	DelCobroRecibido bool `json:"del_cobro_recibido,omitempty"`
 }
 
 type asociadoSalida struct {
@@ -79,6 +81,7 @@ func aSalida(c servicio.ComprobanteVenta) comprobanteSalida {
 	if c.Asociado != nil {
 		s.Asociado = &asociadoSalida{TipoCbte: c.Asociado.Tipo, PuntoVenta: c.Asociado.PtoVta, Numero: c.Asociado.Nro}
 	}
+	s.DelCobroRecibido = c.TipoCbte == 11 && c.CobroRecibidoID != 0 && c.VentaID != 0
 	s.NCConCAE = int64(c.NCConCAE)
 	if c.TipoCbte != 13 {
 		saldo := int64(c.MontoCentavos - c.NCConCAE)

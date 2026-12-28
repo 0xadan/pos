@@ -1,35 +1,45 @@
 <script lang="ts" generics="T extends string">
-  // Sub-navegación de Configuración (lienzo Configuracion, guía §2.1 y §9): columna de 200 px, ítems de 44 alto (mínimo táctil, RNF-10), sin separación entre ellos y rótulos apretados (T-DIS-19; con 17 secciones
-  // no entran los cuatro grupos a 1366 × 768: se desplaza solo esta columna),
-  // radio 8, 15/600 tinta-suave; el activo `bg-superficie-2` y tinta. Son enlaces: la sección vive en la ruta.
+  // Lista fija de secciones de Configuración (lienzo «desde cero», H-): panel de 230 px; la elegida con fondo claro y
+  // barra azul; las que tienen algo para resolver llevan triángulo y número (rojo si no puede esperar). Abajo, qué
+  // pide guardar. Son enlaces: la sección vive en la ruta.
+  import Icono from '../base/Icono.svelte'
+
+  interface MarcaSeccion {
+    cantidad: number
+    grave?: boolean
+  }
+
   interface Props {
-    items: readonly { id: T; texto: string; href: string; grupo?: string }[]
+    items: readonly { id: T; texto: string; href: string }[]
     activa: T
+    marcas?: Partial<Record<T, MarcaSeccion>>
     etiqueta?: string
     testid?: string
-    /** Muestra el rótulo de cada grupo (`grupo` de los ítems) cuando cambia. */
-    conGrupos?: boolean
+    /** Renglón al pie del panel. */
+    pie?: string
   }
-  let { items, activa, etiqueta = 'Secciones', testid = 'subnav', conGrupos = false }: Props = $props()
+  let { items, activa, marcas = {}, etiqueta = 'Secciones', testid = 'subnav', pie }: Props = $props()
 </script>
 
-<nav aria-label={etiqueta} data-testid={testid} class="flex w-[12.5em] shrink-0 flex-col gap-0 overflow-y-auto [scrollbar-width:thin]">
-  {#each items as it, i (it.id)}
-    {#if conGrupos && it.grupo !== undefined && it.grupo !== items[i - 1]?.grupo}
-      <p
-        class="m-0 shrink-0 px-[0.8em] pb-[0.125em] text-[0.8125em] leading-[normal] font-bold tracking-[0.04em] text-tinta-2 uppercase {i > 0 ? 'pt-[0.5em]' : 'pt-0'}"
-        data-testid="{testid}-grupo-{it.grupo}"
+<div class="flex w-57.5 shrink-0 flex-col gap-2.5 overflow-y-auto rounded-bloque border border-linea bg-superficie p-2 [scrollbar-width:thin] max-[1279px]:w-44">
+  <nav aria-label={etiqueta} data-testid={testid} class="flex flex-col gap-0.5">
+    {#each items as it (it.id)}
+      {@const m = marcas[it.id]}
+      <a
+        href={it.href}
+        aria-current={it.id === activa ? 'page' : undefined}
+        data-testid="{testid}-{it.id}"
+        class="flex min-h-9.5 shrink-0 items-center gap-2 rounded-control px-3 text-control text-tinta no-underline {it.id === activa ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : 'font-medium hover:bg-azul-muy-claro'}"
       >
-        {it.grupo}
-      </p>
-    {/if}
-    <a
-      href={it.href}
-      aria-current={it.id === activa ? 'page' : undefined}
-      data-testid="{testid}-{it.id}"
-      class="g-subnav flex h-[2.9333em] shrink-0 items-center rounded-[0.5333em] px-[0.8em] text-[0.9375em] leading-[normal] font-semibold no-underline transition-colors duration-[120ms] {it.id === activa
-        ? 'bg-superficie-2 text-tinta'
-        : 'text-tinta-suave hover:bg-superficie'}">{it.texto}</a
-    >
-  {/each}
-</nav>
+        <span class="min-w-0 flex-1">{it.texto}</span>
+        {#if m && m.cantidad > 0}
+          <span class="flex items-center gap-1 text-detalle font-semibold {m.grave ? 'text-error' : 'text-atencion'}" data-testid="{testid}-{it.id}-marca">
+            <Icono nombre="atencion" tamano={13} />{m.cantidad}<span class="sr-only"> para resolver</span>
+          </span>
+        {/if}
+      </a>
+    {/each}
+  </nav>
+  <span class="flex-1"></span>
+  {#if pie}<p class="m-0 text-detalle text-tinta-suave">{pie}</p>{/if}
+</div>

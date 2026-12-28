@@ -15,12 +15,14 @@
 //	  "TEST-point-limite5-"    -> devuelve *dominio.LimiteMP{Espera: 5 * time.Second}
 //	  "TEST-point-timeout-ok-" -> primer Cobrar devuelve ErrMPSinConexion, pero crea/aprueba la orden y Consultar sin OrdenID la recupera (CP-22)
 //	  "TEST-point-caido-"      -> Cobrar y Consultar devuelven dominio.ErrMPSinConexion
+//	  "TEST-point-cuotas-<n>-" -> como «otro», pero informa <n> cuotas aunque el pedido lleve otras (T-NUE-131)
 //	  otro "TEST-"             -> Cobrar devuelve PENDIENTE y tras >= 10s Consultar devuelve APROBADO (StatusMP "processed")
 //	  sin "TEST-"              -> dominio.ErrMPTokenRechazado
 //	Programación en pruebas:
 //	  func (*TerminalPoint) ApruebaSiempre()
 //	  func (*TerminalPoint) ProgramarRechazo(mensaje string)
 //	  func (*TerminalPoint) FallarCon(err error)
+//	  func (*TerminalPoint) PagarEnCuotas(n int) // 0: no informa las cuotas
 //	  func (*TerminalPoint) LlamadasCobro() []dominio.PedidoTerminalCobro
 //	  func (*TerminalPoint) LlamadasConsulta() []dominio.PedidoTerminalEstado
 package falso_test

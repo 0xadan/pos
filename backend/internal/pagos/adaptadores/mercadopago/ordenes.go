@@ -179,3 +179,9 @@ func (c *Cliente) CancelarOrden(ctx context.Context, token registro.Secreto, ord
 	_, err := c.enviarOrden(ctx, http.MethodPost, "/v1/orders/"+url.PathEscape(ordenID)+"/cancel", token, clave, nil)
 	return err
 }
+
+// DevolverOrden pide la devolución total de la orden (POST /v1/orders/{id}/refund).
+func (c *Cliente) DevolverOrden(ctx context.Context, token registro.Secreto, ordenID, clave string) error {
+	_, err := c.enviarOrden(ctx, http.MethodPost, "/v1/orders/"+url.PathEscape(ordenID)+"/refund", token, clave, nil)
+	return err
+}

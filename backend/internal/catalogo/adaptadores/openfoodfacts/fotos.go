@@ -16,7 +16,7 @@ import (
 const (
 	TimeoutFoto     = 5 * time.Second
 	MaxBytesFotoEAN = 2 << 20 // 2 MiB: una foto de frente pesa decenas de KiB
-	TopeFotosPorMin = 30
+	TopeFotosPorMin = 120     // la pantalla para revisar muestra varias a la vez (ADR 0135)
 )
 
 // Errores de la descarga. Ninguno llega a la pantalla tal cual.

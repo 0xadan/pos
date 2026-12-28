@@ -1,0 +1,31 @@
+// RF-57 RF-73 @PC-5 (propuesta 0130, lámina 0130-2, T-NUE-135): el renglón de una oferta por kilo en la imagen de WhatsApp.
+import { describe, expect, it } from 'vitest'
+import { mapearPublicacion } from '../publicacionApi'
+import fixture from '../fixtures/publicacion.json'
+import { armarPiezaVarias, renglonDe } from './piezaVarias'
+
+const porKilo = (extra: object = {}) =>
+  mapearPublicacion({
+    ...fixture, tipo: 'PRECIO', cantidad_minima: null, precio_centavos: 1_190_000, precio_normal_centavos: 1_490_000, precio_oferta_centavos: 1_190_000,
+    items: [{ ...fixture.items[0], nombre: 'Jamón cocido', tipo_producto: 'PESABLE' }], ...extra,
+  })
+const EN_100 = { precio_100g_centavos: 119_000, normal_100g_centavos: 149_000 }
+
+describe('renglón de una oferta por kilo', () => {
+  it('en fiambrería manda los 100 g y suma el kilo; en los demás rubros, el kilo como siempre', () => {
+    expect(renglonDe(porKilo(EN_100))).toEqual({ nombre: 'Jamón cocido', antes: '$1.490/100 g', precio: '$1.190/100 g', kilo: '$11.900 el kilo' })
+    expect(renglonDe(porKilo())).toEqual({ nombre: 'Jamón cocido', antes: '$14.900/kg', precio: '$11.900/kg', kilo: '' })
+  })
+  it('sin «antes» si los 100 g redondeados quedan iguales', () => {
+    expect(renglonDe(porKilo({ precio_100g_centavos: 119_000, normal_100g_centavos: 119_000 })).antes).toBe('')
+  })
+  it('el kilo se escribe en la imagen, debajo del precio, sin salirse del renglón', () => {
+    for (const n of [1, 6]) {
+      const ops = armarPiezaVarias(Array.from({ length: n }, () => porKilo(EN_100)), 'El Molino', 'posteo', (t, tam) => t.length * tam * 0.5).operaciones
+      const kilos = ops.filter((o) => o.tipo === 'texto' && o.texto === '$11.900 el kilo')
+      expect(kilos).toHaveLength(n)
+      const lineas = ops.filter((o) => o.tipo === 'rect' && o.alto === 3).map((o) => o.y)
+      kilos.slice(0, -1).forEach((k, i) => expect(k.y).toBeLessThan(lineas[i + 1]))
+    }
+  })
+})

@@ -84,7 +84,6 @@ import {
   DENOMINACIONES_BILLETES,
   aplicarBilleteRapido,
   avisoRubro,
-  cuentaPreseleccionada,
   preseleccionarCuenta,
   exigeReceptor,
   validarDocumento,
@@ -96,6 +95,7 @@ import {
   restanteCobro,
   superaLimiteFiado,
   validarCobro,
+  habilitarPointAMano,
   type AccionBillete,
   type CuentaCobro,
   type MedioPago,
@@ -711,22 +711,6 @@ describe('avisoCobroCCAnotado', () => {
 
 // RF-54 RN-16 CP-28 @PC-3 HU-08 (T-PC3-05): rubro habilitado por cuenta. Las ofrecidas ya vienen filtradas por medio.
 describe('cuentaPreseleccionada / avisoRubro (RF-54, RN-16, CP-28)', () => {
-  const apt = [
-    { id: 1, apta: false, faltantes: [7] },
-    { id: 2, apta: true, faltantes: [] },
-    { id: 3, apta: true, faltantes: [] },
-  ]
-  it('elige la primera apta en el orden ofrecido', () => {
-    expect(cuentaPreseleccionada([{ id: 1 }, { id: 2 }, { id: 3 }], apt)).toBe(2)
-    expect(cuentaPreseleccionada([{ id: 3 }, { id: 2 }], apt)).toBe(3)
-  })
-  it('CP-28: si la única ofrecida no es apta, no preselecciona ninguna', () => {
-    expect(cuentaPreseleccionada([{ id: 1 }], apt)).toBeNull()
-  })
-  it('ofrecida sin dato de aptitud no cuenta como apta; lista vacía da null', () => {
-    expect(cuentaPreseleccionada([{ id: 9 }], apt)).toBeNull()
-    expect(cuentaPreseleccionada([], apt)).toBeNull()
-  })
   it('avisoRubro nombra los rubros que faltan; sin faltantes no hay aviso', () => {
     const rubros = [{ id: 7, nombre: 'Fiambrería' }, { id: 8, nombre: 'Verdulería' }]
     expect(avisoRubro([7], rubros)).toContain('Fiambrería')
@@ -859,5 +843,57 @@ describe('avisos del selector de medios (propuesta 0059)', () => {
   it('fiado sin cliente: usa la tecla del mapa', () => {
     expect(textoFiadoSinCliente()).toBe('Elegí un cliente para fiar (W).')
     expect(textoFiadoSinCliente('Alt+K')).toBe('Elegí un cliente para fiar (Alt+K).')
+  })
+})
+
+// RF-53, ADR 0132 (auditoría 2026-12-26, N-04): la pantalla exige lote y cupón solo con la llave prendida. Sin dato de
+// la llave vale apagada, como en el backend; antes valía prendida y, si no cargaban las llaves, pedía los dos.
+describe('validarCobro: lote y cupón de la tarjeta a mano según la llave (N-04)', () => {
+  const cuentas: CuentaCobro[] = [{
+    id: 2, cuit: '20123456786', tipo: 'MANUAL', nombre: 'Posnet', activo: true, admiteTransferencia: false, admiteQr: false, admiteTarjeta: true,
+  }]
+  const cobrar = (extra: { controlarLotes?: boolean; lote?: string; cupon?: string }) => {
+    const { controlarLotes, ...tarjeta } = extra
+    return validarCobro({
+      totalFinalCentavos: 1000, cliente: null, fiadoEnabled: true, cuentas,
+      ...(controlarLotes === undefined ? {} : { controlarLotes }),
+      tramos: [{ medio: 'TARJETA', montoCentavos: 1000, cuentaCobroId: 2, marcaTarjeta: 'Visa', cuotas: 1, recargoPb: 0, ...tarjeta }],
+    })
+  }
+
+  it('sin dato de la llave o apagada, no pide lote ni cupón', () => {
+    expect(cobrar({})).toMatchObject({ valido: true })
+    expect(cobrar({ controlarLotes: false })).toMatchObject({ valido: true })
+  })
+  it('prendida, pide los dos', () => {
+    expect(cobrar({ controlarLotes: true })).toMatchObject({ valido: false, errorMensaje: 'Ingresá el número de lote.' })
+    expect(cobrar({ controlarLotes: true, lote: '1' })).toMatchObject({ valido: false, errorMensaje: 'Ingresá el número de cupón.' })
+    expect(cobrar({ controlarLotes: true, lote: '1', cupon: '2' })).toMatchObject({ valido: true })
+  })
+  it('apagada, si se carga uno se pide el otro: van los dos o ninguno', () => {
+    expect(cobrar({ lote: '1' })).toMatchObject({ valido: false, errorMensaje: 'Ingresá el número de cupón.' })
+    expect(cobrar({ cupon: '2' })).toMatchObject({ valido: false, errorMensaje: 'Ingresá el número de lote.' })
+  })
+})
+
+// RF-77 RN-14 (T-NUE-108, I59): el Point de este ticket pasado a manual se termina a mano con su cuenta, aunque sea «solo Point».
+describe('habilitarPointAMano', () => {
+  const soloPoint = (id: number): CuentaCobro => ({
+    id, cuit: '20123456786', tipo: 'MP', nombre: `Point ${id}`, activo: true, admiteTransferencia: false, admiteQr: false,
+    admiteTarjeta: true, admiteTarjetaManual: false, admitePoint: true,
+  })
+  const cobrar = (cuentas: CuentaCobro[], cuentaCobroId: number) =>
+    validarCobro({
+      totalFinalCentavos: 1000, cliente: null, fiadoEnabled: true, cuentas,
+      tramos: [{ medio: 'TARJETA', montoCentavos: 1000, cuentaCobroId, marcaTarjeta: 'Visa', cuotas: 1, recargoPb: 0, lote: '1', cupon: '2', ultimos4: '1234' }],
+    })
+
+  it('deja cobrar a mano solo con la cuenta pasada a manual', () => {
+    const cuentas = [soloPoint(1), soloPoint(2)]
+    expect(cobrar(cuentas, 1)).toMatchObject({ valido: false, errorMensaje: 'Esa cuenta no cobra tarjeta a mano.' })
+    const con = habilitarPointAMano(cuentas, [1])
+    expect(cobrar(con, 1)).toMatchObject({ valido: true })
+    expect(cobrar(con, 2)).toMatchObject({ valido: false, errorMensaje: 'Esa cuenta no cobra tarjeta a mano.' })
+    expect(cuentas[0].admiteTarjetaManual).toBe(false)
   })
 })

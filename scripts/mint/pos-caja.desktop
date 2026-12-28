@@ -2,6 +2,6 @@
 Type=Application
 Name=POS Caja
 Comment=Inicia la interfaz de caja en pantalla completa
-Exec=__POS_DIR_OPT__/scripts/mint/iniciar-caja.sh
+Exec=env POS_USUARIO_CAJA=__POS_USUARIO_CAJA__ __POS_DIR_OPT__/scripts/mint/iniciar-caja.sh
 X-GNOME-Autostart-enabled=true
 NoDisplay=false

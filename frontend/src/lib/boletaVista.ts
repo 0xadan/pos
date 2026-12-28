@@ -1,6 +1,5 @@
 // Textos puros de «Leer boleta» (RF-72, HU-12, HU-20, CP-17). Sin DOM. Los motivos son los de diseno.md (punto 4):
 // el contrato da solo códigos. La pantalla no calcula porcentajes: «Subió X%» sale de variacion_pb. Plan T-PC5-09, tanda 1.
-import { textoPorcentajePB } from './topeVista'
 
 /** Los 11 motivos del contrato. */
 export const MOTIVOS: readonly string[] = [
@@ -54,16 +53,13 @@ export function motivoPrincipal(motivos: readonly string[]): string | null {
   return ORDEN_MOTIVOS.find((m) => motivos.includes(m)) ?? null
 }
 
-/** «Subió 15%» / «Bajó 22%» a partir de variacion_pb (con signo); null con 0 o sin dato. */
+/** «Subió 15 %» / «Bajó 22 %» a partir de variacion_pb (con signo), sin decimales (menos de 1 %: uno); null con 0 o sin dato. */
 export function textoVariacion(pb: number | null): string | null {
   if (pb === null || pb === 0) return null
-  return `${pb > 0 ? 'Subió' : 'Bajó'} ${textoPorcentajePB(Math.abs(pb))}`
-}
-
-/** Lo leído de cantidad y pack, como en la boleta: «2 · x8», «5 kg · x4». */
-export function textoLeido(cantidadTexto: string | null, packTexto: string | null): string | null {
-  const partes = [cantidadTexto, packTexto].filter((p): p is string => p !== null && p !== '')
-  return partes.length === 0 ? null : partes.join(' · ')
+  const a = Math.abs(pb)
+  // Entero, mitad hacia arriba; una suba chica no se muestra como «0 %».
+  const pct = a >= 100 ? String(Math.floor((a + 50) / 100)) : `0,${Math.max(1, Math.floor(a / 10))}`
+  return `${pb > 0 ? 'Subió' : 'Bajó'} ${pct} %`
 }
 
 export function textoDescartadas(n: number): string {
@@ -74,8 +70,9 @@ export function textoRestantes(n: number): string {
   return n === 1 ? 'Queda 1 lectura hoy.' : `Quedan ${n} lecturas hoy.`
 }
 
-export function textoOfertasBajoPiso(n: number): string {
-  return n === 1 ? '1 oferta está bajo el piso.' : `${n} ofertas están bajo el piso.`
+export function textoOfertasBajoPiso(n: number, titulo?: string): string {
+  if (n === 1) return `Con el costo nuevo, ${titulo ? `la oferta «${titulo}»` : 'una oferta'} queda bajo tu margen mínimo.`
+  return `Con el costo nuevo, ${n} ofertas quedan bajo tu margen mínimo.`
 }
 
 export function textoTildadas(tildadas: number, total: number): string {
@@ -123,4 +120,22 @@ export function validarFotoLocal(f: { type: string; size: number }): string | nu
   if ((f.type !== 'image/jpeg' && f.type !== 'image/png') || f.size === 0) return MENSAJE_FOTO_INVALIDA
   if (f.size > MAX_FOTO_BYTES) return MENSAJE_FOTO_PESADA
   return null
+}
+
+// U-092: un botón apagado dice por qué. null = no hay nada que decir acá (se puede, o ya está dicho al lado).
+export function motivoNoLeer(proveedorId: number | null): string | null {
+  return proveedorId === null ? 'Elegí el proveedor para leerla.' : null
+}
+
+export function motivoNoSumar(l: { producto: object | null; propuesta: object | null; estadoRev: string }): string | null {
+  if (l.producto === null || l.estadoRev === 'fallo') return null
+  if (l.propuesta === null) return 'Falta la cantidad y el costo.'
+  return l.estadoRev === 'al_dia' ? null : 'Comparando el costo…'
+}
+
+export function motivoNoGuardar(x: { tildadas: number; bloqueo: string | null; calculo: string }): string | null {
+  if (x.bloqueo !== null) return x.bloqueo
+  if (x.tildadas === 0) return 'Sumá al menos un producto.'
+  if (x.calculo === 'inactivo') return null
+  return x.calculo === 'error' ? 'Falta calcular los impuestos.' : 'Calculando los impuestos…'
 }

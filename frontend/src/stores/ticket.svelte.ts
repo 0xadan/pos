@@ -2,7 +2,7 @@
 // RN-20, RN-21, CP-01, CP-02, RNF-03). El backend es la fuente de verdad de
 // ítems, totales, contador de unidades y último destacado. Importar este
 // módulo no dispara pedidos HTTP. Plan T-PC1-10.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, sinAvisoDeConexion, mensajeError } from '../lib/api'
 import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import { MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from '../lib/dinero'
 import type { ClientePanel, ProductoCodigoCaja } from '../lib/panel'
@@ -19,7 +19,9 @@ import {
   type ResultadoCobroTicket,
   type VentaTicket,
 } from '../lib/ticket'
+import { hoyLocal } from '../lib/fecha'
 import { esAjusteOferta, ordenarTicket } from '../lib/lineaTicket'
+import { textoVencido } from '../lib/vencimiento'
 import type { EstadoConexion } from '../lib/ws'
 import { parsearEntradaCodigo } from '../teclado/caja'
 import { clientePanel } from './panel.svelte'
@@ -38,6 +40,8 @@ export interface EstadoTicketDatos {
   venta: VentaTicket | null
   cargando: boolean
   enviando: boolean
+  /** Hay un cobro esperando respuesta (F-006): solo ese se puede dejar de esperar. */
+  cobrando: boolean
   itemSeleccionadoId: number | null
   /** La fila está elegida a propósito (toque o ↑/↓): solo entonces se ven ✕ y + (T-DIS-05). */
   seleccionManual: boolean
@@ -68,6 +72,8 @@ export interface EstadoTicket {
   seleccionarItem(itemId: number): void
   escanear(entrada: string, origen: OrigenCodigo, importeCentavos?: number | null): Promise<ResultadoEscanear>
   suprimirSeleccionado(): Promise<void>
+  /** Quita el renglón entero en un solo pedido, tenga las unidades que tenga. */
+  quitarSeleccionado(): Promise<void>
   /** «+» de una línea: suma una unidad (T-DIS-05); la línea que quedó con el cambio queda elegida. */
   sumarItem(itemId: number): Promise<void>
   crearProductoRapido(p: Omit<PedidoProductoRapido, 'multiplicador'>): Promise<boolean>
@@ -79,6 +85,11 @@ export interface EstadoTicket {
   rechazarMultiplicadorPesable(): void
   establecerVenta(v: VentaTicket | null): void
   cobrar(p: PedidoCobrar): Promise<ResultadoCobroTicket | null>
+  /**
+   * El cajero deja de esperar la respuesta del cobro (F-006): libera la caja SIN cortar el pedido, porque el backend
+   * puede estar terminándolo. Si la respuesta llega después, se respeta. `false` si no había un cobro esperando.
+   */
+  soltarCobro(): boolean
   /** Tecla C / botón «Ticket / Factura» (RF-10). Sin argumento, alterna la marca vigente. */
   alternarFactura(facturar?: boolean): Promise<boolean>
   cancelar(motivo?: string): Promise<VentaTicket | null>
@@ -107,6 +118,7 @@ export function crearEstadoTicket(
     venta: null,
     cargando: false,
     enviando: false,
+    cobrando: false,
     itemSeleccionadoId: null,
     seleccionManual: false,
     multiplicador: 1,
@@ -139,9 +151,22 @@ export function crearEstadoTicket(
     estado.seleccionManual = false
   }
 
+  /** Lo recién agregado ya venció (RF-36, propuesta 0143): se avisa y la venta sigue. */
+  function avisarSiVencio(v: VentaTicket): void {
+    const it = v.items.find((i) => i.id === v.ultimoItemId)
+    const texto = textoVencido(it?.venceEl, hoyLocal())
+    if (it === undefined || texto === null) return
+    estado.aviso = `${it.descripcion}: ${texto.charAt(0).toLowerCase()}${texto.slice(1)}. Quedó en el ticket.`
+  }
+
   function limpiar(): void {
     establecerVenta(null)
   }
+
+  // Cobros (F-006): el que espera respuesta y los que el cajero dejó de esperar.
+  let cobros = 0
+  let cobroEsperando = 0
+  let cobrosSoltados: number[] = []
 
   async function cargar(): Promise<void> {
     const mia = ++lectura
@@ -162,9 +187,38 @@ export function crearEstadoTicket(
         limpiar()
         return
       }
-      estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      estado.error = mensajeError(e)
     } finally {
       if (mia === lectura) estado.cargando = false
+    }
+  }
+
+  async function sacarSeleccionado(pedir: (itemId: number) => Promise<VentaTicket>): Promise<void> {
+    if (estado.enviando || estado.venta === null || estado.itemSeleccionadoId === null) return
+    const itemId = estado.itemSeleccionadoId
+    const idxPrevio = ordenarTicket(estado.venta.items).findIndex((i) => i.id === itemId)
+    if (idxPrevio === -1) return
+
+    estado.enviando = true
+    estado.error = null
+    try {
+      const v = await pedir(itemId)
+      lectura++
+      estado.venta = v
+      const orden = ordenarTicket(v.items)
+      if (orden.length === 0) {
+        estado.itemSeleccionadoId = null
+      } else if (orden.some((i) => i.id === itemId)) {
+        estado.itemSeleccionadoId = itemId
+      } else {
+        const vecino = Math.min(idxPrevio, orden.length - 1)
+        estado.itemSeleccionadoId = orden[vecino].id
+      }
+    } catch (e) {
+      audio.error()
+      estado.error = mensajeError(e)
+    } finally {
+      estado.enviando = false
     }
   }
 
@@ -190,9 +244,14 @@ export function crearEstadoTicket(
     alCambiarConexion(e, turnoAbierto) {
       const previa = conexionPrevia
       conexionPrevia = e
-      if (e === 'conectado' && previa !== 'conectado' && turnoAbierto) {
-        void cargar()
+      if (e !== 'conectado' || previa === 'conectado') return
+      // El aviso de que no había conexión ya no es cierto (F-021): se va solo. Cualquier otro error queda.
+      if (estado.codigoError === 'sin_conexion' || estado.error === MENSAJE_SIN_CONEXION) {
+        estado.error = null
+        estado.codigoError = null
       }
+      estado.aviso = sinAvisoDeConexion(estado.aviso)
+      if (turnoAbierto) void cargar()
     },
 
     fijarMultiplicador(n) {
@@ -286,6 +345,7 @@ export function crearEstadoTicket(
         lectura++
         estado.venta = v
         fijarPorDefecto(v)
+        avisarSiVencio(v)
         estado.multiplicador = 1
         estado.codigoInexistente = null
         estado.error = null
@@ -306,7 +366,7 @@ export function crearEstadoTicket(
             estado.error = null
             return 'aviso'
           }
-          estado.error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+          estado.error = mensajeError(e)
           estado.codigoInexistente = null
           return 'error'
         }
@@ -331,45 +391,20 @@ export function crearEstadoTicket(
         audio.ok()
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
       } finally {
         estado.enviando = false
       }
     },
 
-    async suprimirSeleccionado() {
-      if (estado.enviando || estado.venta === null || estado.itemSeleccionadoId === null) return
-      const itemId = estado.itemSeleccionadoId
-      const idxPrevio = ordenarTicket(estado.venta.items).findIndex((i) => i.id === itemId)
-      if (idxPrevio === -1) return
-
-      estado.enviando = true
-      estado.error = null
-      try {
-        const v = await cliente.suprimirItem(itemId)
-        lectura++
-        estado.venta = v
-        const orden = ordenarTicket(v.items)
-        if (orden.length === 0) {
-          estado.itemSeleccionadoId = null
-        } else if (orden.some((i) => i.id === itemId)) {
-          estado.itemSeleccionadoId = itemId
-        } else {
-          const vecino = Math.min(idxPrevio, orden.length - 1)
-          estado.itemSeleccionadoId = orden[vecino].id
-        }
-      } catch (e) {
-        audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
-      } finally {
-        estado.enviando = false
-      }
-    },
+    suprimirSeleccionado: () => sacarSeleccionado((id) => cliente.suprimirItem(id)),
+    quitarSeleccionado: () => sacarSeleccionado((id) => cliente.quitarItem(id)),
 
     async crearProductoRapido(p) {
       if (estado.enviando) return false
       estado.enviando = true
       estado.error = null
+      estado.codigoError = null
       try {
         const res = await cliente.crearProductoRapido({
           ...p,
@@ -384,7 +419,8 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
+        estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return false
       } finally {
         estado.enviando = false
@@ -443,7 +479,7 @@ export function crearEstadoTicket(
             estado.error = null
             return { tipo: 'aviso' }
           }
-          estado.error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+          estado.error = mensajeError(e)
           estado.codigoInexistente = null
           return { tipo: 'error' }
         }
@@ -465,12 +501,13 @@ export function crearEstadoTicket(
         lectura++
         estado.venta = v
         fijarPorDefecto(v)
+        avisarSiVencio(v)
         estado.multiplicador = 1
         estado.error = null
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false
@@ -489,12 +526,13 @@ export function crearEstadoTicket(
         lectura++
         estado.venta = v
         fijarPorDefecto(v)
+        avisarSiVencio(v)
         if (multiplicador === undefined) estado.multiplicador = 1
         estado.error = null
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false
@@ -527,7 +565,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false
@@ -555,7 +593,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false
@@ -564,6 +602,9 @@ export function crearEstadoTicket(
 
     async cobrar(p) {
       if (estado.enviando || !cliente.cobrar) return null
+      const mio = ++cobros
+      cobroEsperando = mio
+      estado.cobrando = true
       estado.enviando = true
       estado.error = null
       estado.codigoError = null
@@ -578,15 +619,34 @@ export function crearEstadoTicket(
         estado.aviso = null
         estado.error = null
         audio.ok()
+        // Respuesta de un cobro que ya no se esperaba: en pantalla puede haber otra cosa, se relee.
+        if (cobrosSoltados.includes(mio)) void cargar()
         return res
       } catch (e) {
+        // Ya no se esperaba: ni sonido ni un error que pise lo que hay en pantalla.
+        if (cobrosSoltados.includes(mio)) return null
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return null
       } finally {
-        estado.enviando = false
+        // Un cobro soltado ya liberó la caja: no le saca el «enviando» a lo que se esté haciendo ahora.
+        if (cobrosSoltados.includes(mio)) cobrosSoltados = cobrosSoltados.filter((x) => x !== mio)
+        else estado.enviando = false
+        if (cobroEsperando === mio) {
+          cobroEsperando = 0
+          estado.cobrando = false
+        }
       }
+    },
+
+    soltarCobro() {
+      if (cobroEsperando === 0) return false
+      cobrosSoltados = [...cobrosSoltados, cobroEsperando]
+      cobroEsperando = 0
+      estado.cobrando = false
+      estado.enviando = false
+      return true
     },
 
     async cancelar(motivo) {
@@ -607,7 +667,7 @@ export function crearEstadoTicket(
         return cancelada
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return null
       } finally {
         estado.enviando = false
@@ -630,7 +690,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return false
       } finally {
@@ -653,7 +713,7 @@ export function crearEstadoTicket(
         return true
       } catch (e) {
         audio.error()
-        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.error = mensajeError(e)
         return false
       } finally {
         estado.enviando = false

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"pos/backend/internal/backups/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 )
 
@@ -172,7 +173,7 @@ func (s *Servicio) subirArchivo(ctx context.Context, b dominio.Backup, ruta, fid
 	}
 	defer f.Close()
 	nombre := dominio.NombreRemoto(b.TurnoID, b.CreadoEn)
-	if b.Origen == dominio.OrigenManual {
+	if b.SinTurno() {
 		nombre = dominio.NombreRemotoManual(b.ID, b.CreadoEn)
 	}
 	meta := dominio.MetaSubida{
@@ -216,7 +217,7 @@ func (s *Servicio) subirArchivo(ctx context.Context, b dominio.Backup, ruta, fid
 			}
 			s.sesiones[b.ID] = ses
 		}
-		a, err := s.enviar(ctx, f, ses, recibido, b.TamanoBytes)
+		a, err := s.enviar(ctx, f, ses, recibido, b.TamanoBytes, b.ID)
 		if errors.Is(err, dominio.ErrNoExiste) { // la sesion se perdio: se recomienza
 			delete(s.sesiones, b.ID)
 			continue
@@ -242,8 +243,10 @@ func (s *Servicio) carpetaNueva(ctx context.Context) error {
 }
 
 // enviar sube el archivo desde `desde` en trozos de dominio.TamanoTrozo.
-func (s *Servicio) enviar(ctx context.Context, f *os.File, ses string, desde, total int64) (*dominio.ArchivoDrive, error) {
+func (s *Servicio) enviar(ctx context.Context, f *os.File, ses string, desde, total, backupID int64) (*dominio.ArchivoDrive, error) {
+	defer s.avance.Delete(backupID)
 	for desde < total {
+		s.avance.Store(backupID, int(desde*10000/total))
 		n := min(int64(dominio.TamanoTrozo), total-desde)
 		buf := make([]byte, n)
 		if _, err := f.ReadAt(buf, desde); err != nil && !errors.Is(err, io.EOF) {
@@ -303,7 +306,17 @@ func (s *Servicio) resolver(ctx context.Context, id int64, err error) error {
 		s.d.Logger.Info("drive: backup subido", "backup", id)
 		// Si MarcarSubido da ErrSubidaCambio (la fila ya no estaba SUBIENDO), el
 		// error sube a vaciar y se loguea; el barrido de la pasada la retoma.
-		return cerrar(func(tx db.Ejecutor) error { return s.d.Repo.MarcarSubido(ctx, tx, id, ahora) })
+		return cerrar(func(tx db.Ejecutor) error {
+			if err := s.d.Repo.MarcarSubido(ctx, tx, id, ahora); err != nil || s.d.DispositivoID == 0 {
+				return err
+			}
+			_, err := s.d.Auditoria.Registrar(ctx, tx, auditoria.Entrada{
+				UsuarioID: s.d.DuenoID, DispositivoID: s.d.DispositivoID,
+				Accion: AccionBackupSubido, Entidad: "backup", EntidadID: &id,
+				Detalle: map[string]any{"destino": "drive"},
+			})
+			return err
+		})
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		// Antes que errInterno: una base cancelada por el apagado no es una falla.
 		return cerrar(func(tx db.Ejecutor) error { return s.d.Repo.SoltarSinGastar(ctx, tx, id, ahora) })

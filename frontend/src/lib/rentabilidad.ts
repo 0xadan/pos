@@ -3,7 +3,7 @@
 // llegan en puntos básicos y se pasan a texto con aritmética entera. Nada se recalcula acá.
 import { ErrorApi } from './api'
 import { pasoBarra } from './barras'
-import { formatearPantalla } from './dinero'
+import { miles, decimasDePb, formatearConMenos, fraccionSinCeros } from './dinero'
 import { MENSAJE_RANGO_INVERTIDO, rangoInvertido } from './rangoFechas'
 import type { CategoriaMapa, InformeRentabilidad, MapaProductos, ProductoMapa, TipoImporte } from './rentabilidadApi'
 
@@ -12,12 +12,6 @@ export const MENSAJE_ERROR_RENTABILIDAD = 'No se pudo cargar el informe.'
 export const MENSAJE_VACIO_RENTABILIDAD = 'Sin ventas en el período.'
 export const MENSAJE_VACIO_GRUPO = 'Sin productos en este grupo.'
 
-export type VistaRentabilidad = 'producto' | 'rubro' | 'mapa'
-export const VISTAS_RENTABILIDAD: ReadonlyArray<{ id: VistaRentabilidad; nombre: string }> = [
-  { id: 'producto', nombre: 'Por producto' },
-  { id: 'rubro', nombre: 'Por rubro' },
-  { id: 'mapa', nombre: 'Mapa de productos' },
-]
 export const DIAS_MAPA: ReadonlyArray<{ id: '30' | '60'; nombre: string }> = [
   { id: '30', nombre: '30 días' },
   { id: '60', nombre: '60 días' },
@@ -25,17 +19,7 @@ export const DIAS_MAPA: ReadonlyArray<{ id: '30' | '60'; nombre: string }> = [
 
 /** «$3.000»; los negativos van con «− » (U+2212) como lib/cierre, nunca con «-». */
 export function importeConSigno(centavos: number): string {
-  return centavos < 0 ? `− ${formatearPantalla(-centavos)}` : formatearPantalla(centavos)
-}
-
-/** 99 → «0,99 %», 80 → «0,8 %», 1500 → «15 %», −150 → «− 1,5 %». Exacto, sin float y sin ceros de más. */
-export function textoPorcentajePb(pb: number): string {
-  if (!Number.isSafeInteger(pb)) throw new RangeError(`puntos básicos no enteros: ${pb}`)
-  const abs = Math.abs(pb)
-  const enteros = Math.floor(abs / 100)
-  const resto = String(abs % 100).padStart(2, '0').replace(/0+$/, '')
-  const cuerpo = `${enteros}${resto === '' ? '' : `,${resto}`} %`
-  return pb < 0 ? `− ${cuerpo}` : cuerpo
+  return formatearConMenos(centavos, true)
 }
 
 export interface Celda {
@@ -59,8 +43,8 @@ export function textoCantidad(milesimas: number, unidad: string): string {
   if (!Number.isSafeInteger(milesimas)) throw new RangeError(`milésimas no enteras: ${milesimas}`)
   if (unidad !== 'u' && unidad !== 'kg') return SIN_DATO
   const abs = Math.abs(milesimas)
-  const resto = String(abs % 1000).padStart(3, '0').replace(/0+$/, '')
-  const cuerpo = `${Math.floor(abs / 1000)}${resto === '' ? '' : `,${resto}`}${unidad === 'kg' ? ' kg' : ''}`
+  const resto = fraccionSinCeros(abs % 1000)
+  const cuerpo = `${miles(Math.floor(abs / 1000))}${resto === '' ? '' : `,${resto}`}${unidad === 'kg' ? ' kg' : ''}`
   return milesimas < 0 ? `− ${cuerpo}` : cuerpo
 }
 
@@ -91,21 +75,43 @@ export function maxNetaPositiva(filas: ReadonlyArray<{ netaCentavos: number }>):
   return filas.reduce((m, f) => (f.netaCentavos > m ? f.netaCentavos : m), 0)
 }
 
+/** Parte sobre lo vendido, en puntos básicos (mitad lejos de cero); null sin venta positiva. Solo para mostrar. */
+export function parteSobreVendidoPb(centavos: number, vendidoCentavos: number): number | null {
+  if (vendidoCentavos <= 0) return null
+  const pb = Math.floor((Math.abs(centavos) * 20000 + vendidoCentavos) / (2 * vendidoCentavos))
+  return centavos < 0 ? -pb : pb
+}
+
+/** «27,2 %»: un decimal (mitad lejos de cero). */
+export function textoUnDecimalPb(pb: number): string {
+  const decimas = decimasDePb(pb)
+  return `${pb < 0 && decimas > 0 ? '− ' : ''}${Math.floor(decimas / 10)},${decimas % 10} %`
+}
+
 export interface TarjetaRentabilidad {
-  id: 'neta' | 'vendido' | 'ganancia' | 'comisiones'
+  id: 'neta' | 'vendido' | 'margen' | 'comisiones'
   rotulo: string
   cifra: string
+  /** Al lado del número: la parte que las comisiones se llevan de lo vendido. */
+  parte?: string
 }
 
 /** Las cuatro tarjetas, la neta primero; «—» sin informe (cargando, error o fecha inválida). */
 export function tarjetasRentabilidad(inf: InformeRentabilidad | null): TarjetaRentabilidad[] {
   const t = inf?.totales
   const c = (v: number | undefined): string => (v === undefined ? SIN_DATO : importeConSigno(v))
+  const margen = t ? parteSobreVendidoPb(t.netaCentavos, t.montoCentavos) : null
+  const comision = t ? parteSobreVendidoPb(t.comisionCentavos, t.montoCentavos) : null
   return [
     { id: 'neta', rotulo: 'Ganancia', cifra: c(t?.netaCentavos) },
     { id: 'vendido', rotulo: 'Vendido', cifra: c(t?.montoCentavos) },
-    { id: 'ganancia', rotulo: 'Margen', cifra: c(t?.gananciaCentavos) },
-    { id: 'comisiones', rotulo: 'Comisiones', cifra: c(t?.comisionCentavos) },
+    { id: 'margen', rotulo: 'Margen', cifra: margen === null ? SIN_DATO : textoUnDecimalPb(margen) },
+    {
+      id: 'comisiones',
+      rotulo: 'Comisiones de Mercado Pago y tarjeta',
+      cifra: c(t?.comisionCentavos),
+      ...(comision === null ? {} : { parte: textoUnDecimalPb(comision) }),
+    },
   ]
 }
 
@@ -121,6 +127,24 @@ export interface FilaRentabilidadVista {
   comision: Celda
   neta: string
   paso: number
+  costo: Celda
+  /** Ganancia neta sobre lo vendido; «—» sin costo o sin venta. */
+  margen: Celda
+  netaCelda: Celda
+  /** Sin costo cargado: no hay ganancia que mostrar. */
+  sinCosto: boolean
+}
+
+function derivadas(p: { montoCentavos: number; costoCentavos: number; netaCentavos: number; gananciaTipo: TipoImporte }) {
+  const sinCosto = p.gananciaTipo === 'ninguna'
+  const estimada = p.gananciaTipo === 'estimada'
+  const margen = sinCosto ? null : parteSobreVendidoPb(p.netaCentavos, p.montoCentavos)
+  return {
+    costo: { texto: sinCosto ? SIN_DATO : importeConSigno(p.costoCentavos), estimada },
+    margen: { texto: margen === null ? SIN_DATO : `${margen < 0 ? '− ' : ''}${Math.floor((Math.abs(margen) + 50) / 100)} %`, estimada: estimada && margen !== null },
+    netaCelda: { texto: sinCosto ? SIN_DATO : importeConSigno(p.netaCentavos), estimada },
+    sinCosto,
+  }
 }
 
 export function filasProductos(inf: InformeRentabilidad): FilaRentabilidadVista[] {
@@ -135,6 +159,7 @@ export function filasProductos(inf: InformeRentabilidad): FilaRentabilidadVista[
     comision: celdaComision(p),
     neta: importeConSigno(p.netaCentavos),
     paso: pasoBarraNeta(p.netaCentavos, max),
+    ...derivadas(p),
   }))
 }
 
@@ -150,38 +175,42 @@ export function filasRubros(inf: InformeRentabilidad): FilaRentabilidadVista[] {
     comision: celdaComision(p),
     neta: importeConSigno(p.netaCentavos),
     paso: pasoBarraNeta(p.netaCentavos, max),
+    ...derivadas(p),
   }))
-}
-
-/** ¿Hay algún «≈» en las filas? Decide si se ve la leyenda «≈ Estimada». */
-export function hayEstimadas(filas: ReadonlyArray<{ ganancia: Celda; comision: Celda }>): boolean {
-  return filas.some((f) => f.ganancia.estimada || f.comision.estimada)
-}
-
-/** En el mapa la neta lleva «≈» solo si la ganancia es estimada (decisión 7). */
-export function hayEstimadasMapa(productos: readonly ProductoMapa[]): boolean {
-  return productos.some((p) => p.categoria !== 'SIN_CLASIFICAR' && p.gananciaTipo === 'estimada')
 }
 
 // ---- Mapa de productos (RF-22) ----
 
 export type GrupoMapa = Exclude<CategoriaMapa, 'SIN_CLASIFICAR'>
 
-/** Los cuatro grupos en el orden de RF-22, con las frases aprobadas por el Dueño. */
-export const GRUPOS_MAPA: ReadonlyArray<{ id: GrupoMapa; nombre: string; frases: readonly [string, string] }> = [
-  { id: 'ESTRELLA', nombre: 'Estrella', frases: ['Se vende mucho y deja.', 'Que no falte.'] },
-  { id: 'GANCHO', nombre: 'Gancho', frases: ['Trae gente y deja poco.', 'Cuidá el precio.'] },
-  { id: 'INMOVILIZADO', nombre: 'Inmovilizado', frases: ['Casi no se vende.', 'No repongas.'] },
-  { id: 'A_REVISAR', nombre: 'A revisar', frases: ['Da pérdida.', 'Revisá precio y costo.'] },
+/** Los cuatro grupos en el orden de RF-22. «A revisar» es la regla real (RN-26): la ganancia neta es menor que cero. */
+export const GRUPOS_MAPA: ReadonlyArray<{
+  id: GrupoMapa
+  nombre: string
+  frases: readonly [string, string]
+  accion: { texto: string; tono: 'listo' | 'info' | 'atencion' | 'error' }
+}> = [
+  { id: 'ESTRELLA', nombre: 'Estrella', frases: ['Se venden mucho y dejan buen margen.', 'Que no falten.'], accion: { texto: 'Cuidar', tono: 'listo' } },
+  { id: 'GANCHO', nombre: 'Gancho', frases: ['Se venden mucho y dejan poco.', 'Traen gente: no subir de golpe.'], accion: { texto: 'Mirar el precio', tono: 'info' } },
+  { id: 'INMOVILIZADO', nombre: 'Inmovilizado', frases: ['Casi no se venden', 'y tienen stock.'], accion: { texto: 'Liquidar o no reponer', tono: 'atencion' } },
+  { id: 'A_REVISAR', nombre: 'A revisar', frases: ['Pierden plata:', 'lo que dejan no cubre el costo y la comisión.'], accion: { texto: 'Decidir', tono: 'error' } },
 ]
+
+/** La ganancia sobre lo vendido, sin decimales: el mismo número en la tarjeta del grupo y en su lista. */
+const margenMapa = (pb: number): string => `${pb < 0 ? '− ' : ''}${Math.floor((Math.abs(pb) + 50) / 100)} %`
+
+/** El dato chico de cada renglón del mapa: «412 kg · 49 %», «2 u. · 14 en stock»; lo que no llega, «—». */
+export function datoMapa(p: ProductoMapa, grupo: GrupoMapa): string {
+  const enUnidad = (m: number | null): string => (m === null || (p.unidad !== 'u' && p.unidad !== 'kg') ? SIN_DATO : textoCantidad(m, p.unidad))
+  const conUnidad = (m: number | null): string => (m !== null && p.unidad === 'u' ? `${enUnidad(m)} u.` : enUnidad(m))
+  if (grupo === 'INMOVILIZADO') return `${conUnidad(p.cantidadMilesimas)} · ${enUnidad(p.stockMilesimas)} en stock`
+  if (p.margenSobreCostoPb === null) return 'sin costo cargado'
+  // El % de la lámina es la ganancia neta sobre lo vendido; sin costo cargado no hay.
+  return `${conUnidad(p.cantidadMilesimas)} · ${margenMapa(p.margenNetoPb)}`
+}
 
 export function gruposMapa(productos: readonly ProductoMapa[]) {
   return GRUPOS_MAPA.map((g) => ({ ...g, cantidad: productos.filter((p) => p.categoria === g.id).length }))
-}
-
-/** Margen exacto; con monto ≤ 0 no hay margen que mostrar. */
-export function textoMargen(pb: number, montoCentavos: number): string {
-  return montoCentavos <= 0 ? SIN_DATO : textoPorcentajePb(pb)
 }
 
 export interface FilaMapaVista {
@@ -205,7 +234,7 @@ export function filaMapa(p: ProductoMapa, indice: number, maxNeta: number): Fila
     tickets: String(p.tickets),
     vendido: importeConSigno(p.montoCentavos),
     neta: { texto: importeConSigno(p.netaCentavos), estimada: p.gananciaTipo === 'estimada' },
-    margen: textoMargen(p.margenNetoPb, p.montoCentavos),
+    margen: p.margenSobreCostoPb === null ? SIN_DATO : margenMapa(p.margenNetoPb),
     paso: pasoBarraNeta(p.netaCentavos, maxNeta),
     capital: p.capitalParadoCentavos === null || p.capitalParadoCentavos === undefined ? null : { texto: importeConSigno(p.capitalParadoCentavos), estimada: p.capitalEstimado === true },
   }
@@ -301,4 +330,17 @@ export function crearCargaMapa(opciones: { pedir: (dias: 30 | 60) => Promise<Map
       if (ultimo !== null) await cargar(ultimo)
     },
   }
+}
+
+/**
+ * Los avisos de comisión en un renglón (U-013). Con uno, el mensaje del backend; con varios, cuántas cuentas y cuáles.
+ * No dice «sin cargar»: una cuenta puede tener comisión y pagos anteriores a ella.
+ */
+export function resumenAvisosComision(avisos: readonly { cuenta: string; mensaje: string }[]): string {
+  if (avisos.length === 0) return ''
+  if (avisos.length === 1) return avisos[0].mensaje
+  const cuentas = [...new Set(avisos.map((a) => a.cuenta))]
+  if (cuentas.length === 1) return `Hay pagos sin comisión en la cuenta «${cuentas[0]}», en ${avisos.length} medios: se toman como cero.`
+  const nombres = cuentas.length <= 3 ? `${cuentas.slice(0, -1).join(', ')} y ${cuentas.at(-1)}` : `${cuentas.slice(0, 3).join(', ')} y ${cuentas.length - 3} más`
+  return `Hay pagos sin comisión en ${cuentas.length} cuentas (${nombres}): se toman como cero.`
 }

@@ -15,6 +15,7 @@ import (
 const (
 	mensajeIDFoto        = "El id no es válido."
 	mensajeSinFoto       = "El producto no tiene foto."
+	mensajeFotoCambio    = "La foto cambió mientras tanto. Volvé a abrir el producto."
 	mensajeFotoNoGuardad = "No se pudo guardar la foto. Probá de nuevo."
 )
 
@@ -45,6 +46,8 @@ func (m *manejador) fallaFoto(w http.ResponseWriter, r *http.Request, err error)
 	switch {
 	case errors.Is(err, servicio.ErrSinFoto):
 		servidor.ResponderError(w, http.StatusNotFound, "sin_foto", mensajeSinFoto)
+	case errors.Is(err, servicio.ErrFotoCambio):
+		servidor.ResponderError(w, http.StatusConflict, "foto_cambio", mensajeFotoCambio)
 	case errors.Is(err, servicio.ErrFotoNoGuardada):
 		m.logger.Error("catálogo: foto no guardada", "ruta", r.URL.Path, "error", err)
 		servidor.ResponderError(w, http.StatusInternalServerError, "foto_no_guardada", mensajeFotoNoGuardad)
@@ -78,6 +81,31 @@ func (m *manejador) subirFoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g, err := m.svc.GuardarFoto(r.Context(), id, cuerpo)
+	if err != nil {
+		m.fallaFoto(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, RespuestaFoto(id, g))
+}
+
+type volverFotoEntrada struct {
+	Actual   string `json:"actual"`
+	Anterior string `json:"anterior"`
+}
+
+// volverFoto: POST /api/productos/{id}/foto/volver con el ?v= de la foto que se
+// ve y el de la anterior (RF-56, después de «Quitar fondo»). Solo el Dueño.
+func (m *manejador) volverFoto(w http.ResponseWriter, r *http.Request) {
+	id, ok := idFoto(w, r)
+	if !ok {
+		return
+	}
+	var in volverFotoEntrada
+	if err := servidor.LeerJSON(w, r, &in); err != nil || in.Actual == "" || in.Anterior == "" {
+		servidor.ResponderError(w, http.StatusBadRequest, dominio.CodigoDatosInvalidos, "Falta la foto anterior.")
+		return
+	}
+	g, err := m.svc.VolverAFoto(r.Context(), id, in.Actual, in.Anterior)
 	if err != nil {
 		m.fallaFoto(w, r, err)
 		return

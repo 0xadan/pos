@@ -1,7 +1,7 @@
 // RF-40 RF-13 10.4 "Aumento masivo y exportación de PLU" (T-PC4-01, Tanda 2).
 // El aumento de +10 % sobre 30 pesables y 50 normales publica un solo evento
 // (outbox agrupado) y, procesado, el archivo trae los 30 precios nuevos
-// redondeados hacia arriba al múltiplo (RF-40: $50). Contrato: ver balanza_test.go.
+// redondeados al múltiplo más cercano (RF-40: $50). Contrato: ver balanza_test.go.
 package servicio_test
 
 import (
@@ -56,7 +56,10 @@ func TestAumentoMasivo_UnSoloEvento(t *testing.T) {
 	m := int64(multiploPrueba)
 	for plu, viejo := range antes {
 		bruto := viejo * 11 / 10
-		esperado := (bruto + m - 1) / m * m // hacia arriba al múltiplo (RF-40)
+		esperado := (bruto + m/2) / m * m // al más cercano (RF-40)
+		if esperado <= viejo {            // una suba no queda igual ni más baja
+			esperado = (viejo/m + 1) * m
+		}
 		quiero := fmt.Sprintf("%d;Pesable %02d;%s;PESABLE", plu, plu-100, dinero.FormatearCSV(dinero.Centavos(esperado)))
 		var hay bool
 		for _, l := range lineas {

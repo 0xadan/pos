@@ -49,7 +49,8 @@ func (*Repositorio) ListarActivosDeGrupos(ctx context.Context, q db.Ejecutor, gr
 func consultarAumento(ctx context.Context, q db.Ejecutor, donde string, args []any) ([]servicio.CandidatoAumento, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.nombre, p.tipo, p.marca, p.precio_venta_centavos, p.precio_kg_centavos,
 		(SELECT count(*) FROM codigo_barra cb WHERE cb.producto_id = p.id AND cb.precio_pack_centavos IS NOT NULL),
-		p.grupo_precio_id, g.nombre
+		p.grupo_precio_id, g.nombre, p.costo_centavos,
+		COALESCE((SELECT min(cb.unidades_por_pack) FROM codigo_barra cb WHERE cb.producto_id = p.id AND cb.precio_pack_centavos IS NOT NULL), 0)
 		FROM producto p JOIN categoria c ON c.id = p.categoria_id
 		LEFT JOIN grupo_precio g ON g.id = p.grupo_precio_id
 		WHERE `+donde+" ORDER BY p.id", args...)
@@ -66,7 +67,7 @@ func consultarAumento(ctx context.Context, q db.Ejecutor, donde string, args []a
 			precio, preKg sql.NullInt64
 			gid           sql.NullInt64
 		)
-		if err := filas.Scan(&c.ProductoID, &c.Nombre, &tipo, &marca, &precio, &preKg, &c.PacksConPrecio, &gid, &gnom); err != nil {
+		if err := filas.Scan(&c.ProductoID, &c.Nombre, &tipo, &marca, &precio, &preKg, &c.PacksConPrecio, &gid, &gnom, &c.CostoCentavos, &c.PackUnidades); err != nil {
 			return nil, fmt.Errorf("leer producto para aumento: %w", err)
 		}
 		c.Tipo = dominio.Tipo(tipo)

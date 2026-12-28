@@ -3,7 +3,7 @@
 // el producto y usa una clave nueva en el próximo intento. Nunca reintenta solo.
 import { ErrorApi } from '../lib/api'
 import { errorAjuste, nuevaClaveSolicitud, type AjusteStock, type ClienteStock } from '../lib/stockApi'
-import { validarAjuste } from '../lib/stock'
+import { MOTIVO_AJUSTE, validarAjuste } from '../lib/stock'
 
 export interface EntradaAjuste {
   productoId: number
@@ -19,9 +19,7 @@ export interface EntradaAjuste {
 export interface FlujoAjuste {
   readonly stockActual: number
   entrada: string
-  motivo: string
   readonly errorStock: string | null
-  readonly errorMotivo: string | null
   readonly aviso: string | null
   readonly enviando: boolean
   /** Devuelve el ajuste hecho, o null si falló o no se pudo enviar. */
@@ -33,16 +31,14 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
   const s = $state({
     stockActual: e.stockActualMilesimas,
     entrada: '',
-    motivo: '',
     errorStock: null as string | null,
-    errorMotivo: null as string | null,
     aviso: null as string | null,
     enviando: false,
   })
   let clave = claveNueva()
   // Sin esperar a Svelte: dos clics seguidos no pueden pasar los dos.
   let enCurso = false
-  // Tras un error, si el Dueño cambia stock o motivo es otro pedido: clave nueva (la misma clave con otros datos da 409).
+  // Tras un error, si el Dueño cambia el stock es otro pedido: clave nueva (la misma clave con otros datos da 409).
   let editadoTrasError = false
   function editar(): void {
     if (editadoTrasError) {
@@ -53,11 +49,10 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
 
   async function confirmar(): Promise<AjusteStock | null> {
     if (enCurso) return null
-    s.errorStock = s.errorMotivo = s.aviso = null
-    const v = validarAjuste({ stockActualMilesimas: s.stockActual, entrada: s.entrada, pesable: e.pesable, motivo: s.motivo })
+    s.errorStock = s.aviso = null
+    const v = validarAjuste({ stockActualMilesimas: s.stockActual, entrada: s.entrada, pesable: e.pesable, motivo: MOTIVO_AJUSTE })
     if (!v.ok) {
       s.errorStock = v.errores.stock ?? null
-      s.errorMotivo = v.errores.motivo ?? null
       return null
     }
     enCurso = true
@@ -72,10 +67,9 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
     } catch (err) {
       const r = errorAjuste(err)
       if (r.donde === 'stock') s.errorStock = r.texto
-      else if (r.donde === 'motivo') s.errorMotivo = r.texto
       else s.aviso = r.texto
       editadoTrasError = true
-      if (err instanceof ErrorApi && err.codigo === 'solicitud_repetida') {
+      if (err instanceof ErrorApi && err.codigo === 'clave_repetida') {
         // Sin reintento automático: el próximo intento del Dueño lleva clave nueva.
         clave = claveNueva()
         editadoTrasError = false
@@ -108,19 +102,8 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
       s.entrada = v
       s.errorStock = null
     },
-    get motivo() {
-      return s.motivo
-    },
-    set motivo(v: string) {
-      editar()
-      s.motivo = v
-      s.errorMotivo = null
-    },
     get errorStock() {
       return s.errorStock
-    },
-    get errorMotivo() {
-      return s.errorMotivo
     },
     get aviso() {
       return s.aviso

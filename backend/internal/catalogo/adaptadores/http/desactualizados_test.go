@@ -1,19 +1,18 @@
 // RF-45 RF-36 RN-21 @PC-6 HU-15 "Panel del Dueño" (parte de precio), T-PC6-05 Tanda 2: API de
-// precios desactualizados y nota de vencimiento, con SQLite temporal y reloj falso.
+// precios desactualizados y fecha de vencimiento, con SQLite temporal y reloj falso.
 //
 // Contrato (02-plan.md «Contrato de la API»; el servicio asume FijarDiasPrecioDesactualizado(func() int)):
 //
 //	GET /api/productos/desactualizados?desde=&limite= (solo Dueño) → 200 {dias, actualizado_antes_de, total,
 //	    productos:[{producto_id, nombre, marca|null, referencia|null, tipo, categoria_id, categoria_nombre,
 //	    rubro_nombre, precio_venta_centavos|null, precio_kg_centavos|null, precio_actualizado_en, dias_sin_cambio}]}
-//	PUT /api/productos/{id}/nota-vencimiento {"nota_vencimiento": string|null} → 200 producto completo
+//	PUT /api/productos/{id}/vencimiento {"vence_el": string|null} → 200 producto completo
 package http_test
 
 import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -39,7 +38,7 @@ func mensajeDe(t *testing.T, r respuesta) string {
 
 func rutaDesact(q string) string { return "/api/productos/desactualizados" + q }
 
-func rutaNota(id int64) string { return fmt.Sprintf("/api/productos/%d/nota-vencimiento", id) }
+func rutaVence(id int64) string { return fmt.Sprintf("/api/productos/%d/vencimiento", id) }
 
 // RF-45 HU-15: forma del JSON y validación de query.
 func TestHTTP_Desactualizados(t *testing.T) {
@@ -93,31 +92,49 @@ func TestHTTP_Desactualizados(t *testing.T) {
 	}
 }
 
-// RF-36: guardar, borrar, errores y la nota en GET /api/productos/{id} y en el listado.
-func TestHTTP_NotaVencimiento(t *testing.T) {
+// RF-45: el plazo se puede elegir en la consulta, sin cambiar la configuración.
+func TestHTTP_Desactualizados_Plazo(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.svc.FijarDiasPrecioDesactualizado(func() int { return 30 })
+	a.pedir("POST", "/api/productos", a.yerba("4001")).quiere(t, http.StatusCreated)
+	a.reloj.Avanzar(45 * unDia)
+	for q, total := range map[string]int64{"?dias=15": 1, "?dias=90": 0, "": 1} {
+		r := a.pedir("GET", rutaDesact(q), nil).quiere(t, 200).objeto(t)
+		quiero := map[string]int64{"?dias=15": 15, "?dias=90": 90, "": 30}[q]
+		if num(t, r, "dias") != quiero || num(t, r, "total") != total {
+			t.Errorf("%q: %v", q, r)
+		}
+	}
+	for _, q := range []string{"?dias=0", "?dias=3651", "?dias=x"} {
+		a.pedir("GET", rutaDesact(q), nil).quiereError(t, http.StatusBadRequest, "datos_invalidos")
+	}
+}
+
+// RF-36: guardar, borrar, errores y la fecha en GET /api/productos/{id} y en el listado.
+func TestHTTP_Vencimiento(t *testing.T) {
 	a := nuevaAPI(t, true)
 	p := a.pedir("POST", "/api/productos", a.yerba("4002")).quiere(t, http.StatusCreated).objeto(t)
 	pid := id(t, p)
-	if v, ok := p["nota_vencimiento"]; !ok || v != nil {
-		t.Errorf("el alta debe traer nota_vencimiento: null; trae %v (presente %v)", v, ok)
+	if v, ok := p["vence_el"]; !ok || v != nil {
+		t.Errorf("el alta debe traer vence_el: null; trae %v (presente %v)", v, ok)
 	}
 
 	a.reloj.Avanzar(time.Hour)
-	g := a.pedir("PUT", rutaNota(pid), map[string]any{"nota_vencimiento": "  vence 20/1, 6 unidades "}).quiere(t, 200).objeto(t)
-	if g["nota_vencimiento"] != "vence 20/1, 6 unidades" || id(t, g) != pid || g["nombre"] != "Yerba Playadito 1 kg" ||
+	g := a.pedir("PUT", rutaVence(pid), map[string]any{"vence_el": " 2027-01-20 "}).quiere(t, 200).objeto(t)
+	if g["vence_el"] != "2027-01-20" || id(t, g) != pid || g["nombre"] != "Yerba Playadito 1 kg" ||
 		g["precio_actualizado_en"] != p["precio_actualizado_en"] {
-		t.Errorf("PUT nota = %v; quiero el producto completo con la nota y el mismo precio_actualizado_en", g)
+		t.Errorf("PUT fecha = %v; quiero el producto completo con la fecha y el mismo precio_actualizado_en", g)
 	}
-	if v := a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t); v["nota_vencimiento"] != "vence 20/1, 6 unidades" {
-		t.Errorf("GET producto = %v", v["nota_vencimiento"])
+	if v := a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t); v["vence_el"] != "2027-01-20" {
+		t.Errorf("GET producto = %v", v["vence_el"])
 	}
 	l := a.pedir("GET", "/api/productos", nil).quiere(t, 200).lista(t)
 	visto := false
 	for _, f := range l {
 		if num(t, f, "id") == pid {
 			visto = true
-			if f["nota_vencimiento"] != "vence 20/1, 6 unidades" {
-				t.Errorf("listado: nota = %v", f["nota_vencimiento"])
+			if f["vence_el"] != "2027-01-20" {
+				t.Errorf("listado: fecha = %v", f["vence_el"])
 			}
 		}
 	}
@@ -129,50 +146,50 @@ func TestHTTP_NotaVencimiento(t *testing.T) {
 	c := cuerpoDe(a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t))
 	c["nombre"] = "Yerba Playadito 1 kg x2"
 	a.pedir("PUT", fmt.Sprintf("/api/productos/%d", pid), c).quiere(t, 200)
-	if v := a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t); v["nota_vencimiento"] != "vence 20/1, 6 unidades" {
-		t.Errorf("tras el PUT completo la nota = %v", v["nota_vencimiento"])
+	if v := a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t); v["vence_el"] != "2027-01-20" {
+		t.Errorf("tras el PUT completo la fecha = %v", v["vence_el"])
 	}
 
 	// Borrar: null, "" y espacios.
 	for _, borrar := range []any{nil, "", "   "} {
-		a.pedir("PUT", rutaNota(pid), map[string]any{"nota_vencimiento": "Vence 5/2"}).quiere(t, 200)
-		g := a.pedir("PUT", rutaNota(pid), map[string]any{"nota_vencimiento": borrar}).quiere(t, 200).objeto(t)
-		if g["nota_vencimiento"] != nil {
-			t.Errorf("borrar con %#v: nota = %v", borrar, g["nota_vencimiento"])
+		a.pedir("PUT", rutaVence(pid), map[string]any{"vence_el": "2027-02-05"}).quiere(t, 200)
+		g := a.pedir("PUT", rutaVence(pid), map[string]any{"vence_el": borrar}).quiere(t, 200).objeto(t)
+		if g["vence_el"] != nil {
+			t.Errorf("borrar con %#v: fecha = %v", borrar, g["vence_el"])
 		}
 	}
 
-	// 120 letras entra; 121 no.
-	a.pedir("PUT", rutaNota(pid), map[string]any{"nota_vencimiento": strings.Repeat("ñ", 120)}).quiere(t, 200)
-	r := a.pedir("PUT", rutaNota(pid), map[string]any{"nota_vencimiento": strings.Repeat("ñ", 121)})
+	// Un texto que no es una fecha no entra.
+	a.pedir("PUT", rutaVence(pid), map[string]any{"vence_el": "2027-03-01"}).quiere(t, 200)
+	r := a.pedir("PUT", rutaVence(pid), map[string]any{"vence_el": "vence 20/1"})
 	r.quiereError(t, http.StatusBadRequest, "datos_invalidos")
-	if m := mensajeDe(t, r); m != "La nota de vencimiento puede tener hasta 120 letras." {
+	if m := mensajeDe(t, r); m != "Esa fecha de vencimiento no es válida." {
 		t.Errorf("mensaje = %q", m)
 	}
-	if v := a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t); v["nota_vencimiento"] != strings.Repeat("ñ", 120) {
-		t.Errorf("la nota rechazada no debe cambiar la anterior")
+	if v := a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t); v["vence_el"] != "2027-03-01" {
+		t.Errorf("la fecha rechazada no debe cambiar la anterior")
 	}
 
 	// Otros errores.
-	r = a.pedir("PUT", rutaNota(pid), `{"nota_vencimiento": 5}`)
+	r = a.pedir("PUT", rutaVence(pid), `{"vence_el": 5}`)
 	r.quiereError(t, http.StatusBadRequest, "datos_invalidos")
 	if m := mensajeDe(t, r); m != "Hay un dato que no es válido." {
 		t.Errorf("tipo equivocado: mensaje %q", m)
 	}
-	a.pedir("PUT", rutaNota(pid), "{no es json").quiereError(t, http.StatusBadRequest, "datos_invalidos")
-	r = a.pedir("PUT", "/api/productos/abc/nota-vencimiento", map[string]any{"nota_vencimiento": "x"})
+	a.pedir("PUT", rutaVence(pid), "{no es json").quiereError(t, http.StatusBadRequest, "datos_invalidos")
+	r = a.pedir("PUT", "/api/productos/abc/vencimiento", map[string]any{"vence_el": "2027-01-20"})
 	r.quiereError(t, http.StatusBadRequest, "datos_invalidos")
 	if m := mensajeDe(t, r); m != "Ese número no es válido." {
 		t.Errorf("id inválido: mensaje %q", m)
 	}
-	r = a.pedir("PUT", rutaNota(9999), map[string]any{"nota_vencimiento": "x"})
+	r = a.pedir("PUT", rutaVence(9999), map[string]any{"vence_el": "2027-01-20"})
 	r.quiereError(t, http.StatusNotFound, "no_existe")
 	if m := mensajeDe(t, r); m != "Eso no existe." {
 		t.Errorf("404: mensaje %q", m)
 	}
 }
 
-// RN-21 RF-26: el Cajero no ve la lista de desactualizados (403 sin_permiso); sí guarda la nota.
+// RN-21 RF-26: el Cajero no ve la lista de desactualizados (403 sin_permiso); sí guarda la fecha.
 func TestHTTP_Permisos_Desactualizados(t *testing.T) {
 	a := nuevaAPI(t, true)
 	a.svc.FijarDiasPrecioDesactualizado(func() int { return 30 })
@@ -190,13 +207,13 @@ func TestHTTP_Permisos_Desactualizados(t *testing.T) {
 		} else if o := r.quiere(t, 200).objeto(t); num(t, o, "total") != 1 {
 			t.Errorf("Dueño: %v", o)
 		}
-		g := a.pedir("PUT", rutaNota(pid), map[string]any{"nota_vencimiento": "Vence 20/1 (" + rol + ")"}).quiere(t, 200).objeto(t)
-		if g["nota_vencimiento"] != "Vence 20/1 ("+rol+")" {
-			t.Errorf("%s: nota = %v", rol, g["nota_vencimiento"])
+		g := a.pedir("PUT", rutaVence(pid), map[string]any{"vence_el": "2027-01-20"}).quiere(t, 200).objeto(t)
+		if g["vence_el"] != "2027-01-20" {
+			t.Errorf("%s: fecha = %v", rol, g["vence_el"])
 		}
-		// El GET de producto sigue permitido al Cajero y trae la nota.
-		if v := a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t); v["nota_vencimiento"] != "Vence 20/1 ("+rol+")" {
-			t.Errorf("%s: GET producto nota = %v", rol, v["nota_vencimiento"])
+		// El GET de producto sigue permitido al Cajero y trae la fecha.
+		if v := a.pedir("GET", fmt.Sprintf("/api/productos/%d", pid), nil).quiere(t, 200).objeto(t); v["vence_el"] != "2027-01-20" {
+			t.Errorf("%s: GET producto fecha = %v", rol, v["vence_el"])
 		}
 	}
 }

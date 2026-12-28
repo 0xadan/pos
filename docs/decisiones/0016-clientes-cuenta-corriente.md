@@ -2,6 +2,7 @@
 
 - Estado: aceptada (2026-12-05)
 - Tarea: T-PC1-15
+- Cambiado en parte por: ADR 0120 (la deuda inicial se puede corregir después de crear el cliente)
 - Requisitos: RF-21, RF-44, RF-71, RF-05, RF-06, RF-20, RF-27, RF-31, RF-46, RN-15, RN-21, RN-22, RNF-01, RNF-03, RNF-04, RNF-07, RNF-08, RNF-09, RNF-12, RNF-14, RNF-15, RNF-16, HU-07, CP-29, CP-37, CP-46, 1.5 [S9], 7.2, 7.4, 10.5, 11
 
 ## Contexto

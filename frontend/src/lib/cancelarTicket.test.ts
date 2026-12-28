@@ -1,6 +1,6 @@
 // T-DIS-04 carril A: motivo de la cancelación en píldoras (HU-17, RN-21: motivo obligatorio, 1–500 caracteres).
 import { describe, expect, it } from 'vitest'
-import { fraseCancelar, MOTIVOS_CANCELAR, motivoCancelacion } from './cancelarTicket'
+import { MOTIVOS_CANCELAR, motivoCancelacion } from './cancelarTicket'
 
 describe('motivoCancelacion', () => {
   it('textos de las píldoras del lienzo', () => {
@@ -18,12 +18,5 @@ describe('motivoCancelacion', () => {
     expect(motivoCancelacion('otro', '  Se olvidó la billetera ')).toEqual({ motivo: 'Se olvidó la billetera' })
     expect(motivoCancelacion('otro', 'ñ'.repeat(500))).toEqual({ motivo: 'ñ'.repeat(500) })
     expect(motivoCancelacion('otro', 'a'.repeat(501))).toEqual({ error: 'El motivo no puede superar 500 caracteres.' })
-  })
-})
-
-describe('fraseCancelar', () => {
-  it('artículos y total del ticket', () => {
-    expect(fraseCancelar(9, 2_320_000)).toBe('Se borran los 9 artículos ($23.200).')
-    expect(fraseCancelar(1, 150_050)).toBe('Se borra el artículo ($1.500,50).')
   })
 })

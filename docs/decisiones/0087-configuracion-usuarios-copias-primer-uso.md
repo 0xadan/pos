@@ -35,7 +35,7 @@ Mismo paquete y misma cola que el Cierre Z, con la frase cargada; una a la vez; 
 - **Límites:** solo copias de la carpeta local anotadas en la base (después de restaurar, las más nuevas que la copia ya no figuran: para esas, el comando). El PIN, la frase, los equipos emparejados y la conexión con Drive vuelven a los de la copia. Con la base dañada el servidor no arranca: se sigue por el comando. Fuera de systemd (desarrollo) el servidor se apaga y hay que levantarlo.
 
 ## Primer uso y primer PIN
-- `terminado` si se terminó la guía, hay una venta o `comercio.json` tiene algún dato; cuando se deduce, se guarda en `ajuste_sistema`. Los datos del local cargados en el paso 1 ya la dan por terminada si la pantalla se recarga. El `config/comercio.json` del repositorio trae datos: una instalación que lo copie no muestra la guía.
+- `terminado` si se terminó la guía o hay una venta; cuando se deduce, se guarda en `ajuste_sistema`. `comercio.json` no cuenta (decisión del Dueño, 2026-12-25, M172): el instalador lo copia ya con datos y la guía no salía nunca en una instalación real. Si la pantalla se recarga antes de terminar, la guía vuelve a salir, con lo ya cargado a la vista. Una base sin ventas que nunca la terminó la muestra una vez.
 - `POST /api/dueno/pin` es la única escritura sin sesión (sin PIN no se puede emparejar). Solo mientras el Dueño no tiene PIN, comprobado dentro de la transacción; después, 409 siempre. Rigen `127.0.0.1` y el control de origen.
 
 ## Conteo de PIN: límite conocido

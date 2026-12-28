@@ -3,8 +3,8 @@
 //
 // Contrato de pantalla que asume la spec:
 //   - #/compras/nueva: cada línea con alerta (suba de costo mayor al umbral o margen bajo) muestra bajo el nombre
-//     «Subió X%» (linea-alerta-variacion), «! Margen bajo» (linea-margen-bajo) y «Precio $… · Sugerido $…»
-//     (linea-precios, «/kg» en los pesables). Sin «Cambiar precio». El sugerido es el de POST /api/compras/revisar-costos.
+//     «Subió X%» (linea-alerta-variacion) y «Margen bajo: N %» (linea-margen-bajo); debajo de la tabla,
+//     el sugerido de la primera suba (aviso-alerta-costo). Sin «Cambiar precio».
 //   - Al guardar se navega a #/compras/<id>: «Compra guardada.» (compra-guardada-aviso), tarjetas de «Alertas de costo»
 //     (alerta-costo) con el precio nuevo y «Aplicar N precios» (aplicar-precios), y «Cargar otra» (cargar-otra).
 import { expect, test, type Page } from '@playwright/test'
@@ -77,11 +77,11 @@ async function revisar(page: Page, productoId: number, costo: number): Promise<R
 
 async function nuevaCompra(page: Page, proveedor: string): Promise<void> {
   await page.goto('/#/compras/nueva')
-  await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cargar una compra', level: 2 })).toBeVisible()
   await page.getByLabel('Proveedor').selectOption({ label: proveedor })
 }
 
-async function lineaPorNombre(page: Page, nombre: string, cantidad: string, costo: string, etiquetaCosto = 'Costo unitario ($)'): Promise<void> {
+async function lineaPorNombre(page: Page, nombre: string, cantidad: string, costo: string, etiquetaCosto = 'Costo unitario'): Promise<void> {
   const buscar = page.getByLabel('Código o nombre')
   await buscar.fill(nombre)
   await buscar.press('Enter')
@@ -97,8 +97,8 @@ const fila = (page: Page, nombre: string) => page.getByTestId('compra-linea').fi
 test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen y el precio sugerido del backend', async ({ page }) => {
   await abrirEmparejada(page)
   await crearProveedor(page, 'Distribuidora Alertas E2E')
-  // Costo $1.000 y precio $2.000: margen sano, aunque la suba es de 15 %.
-  const aceite = await producto(page, 'Aceite Alertas E2E', 'NORMAL', 200_000, 100_000, null)
+  // Costo $1.000 y precio $1.300: con la suba de 15 %, el sugerido supera el precio de hoy.
+  const aceite = await producto(page, 'Aceite Alertas E2E', 'NORMAL', 130_000, 100_000, null)
   // Costo $500 y precio $1.000: con costo $900 el margen queda bajo.
   const yerba = await producto(page, 'Yerba Alertas E2E', 'NORMAL', 100_000, 50_000, null)
   // Pesable: costo $7.000/kg y precio $14.000/kg.
@@ -109,10 +109,10 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   const revAceite = await revisar(page, aceite, 115_000)
   expect(revAceite.alerta_costo).toBe(true)
   const a = fila(page, 'Aceite Alertas E2E')
-  await expect(a.getByTestId('linea-alerta-variacion')).toHaveText('Subió 15%')
+  await expect(a.getByTestId('linea-alerta-variacion')).toHaveText('Subió 15 %')
   await expect(a.getByTestId('linea-margen-bajo')).toHaveCount(revAceite.margen_bajo ? 1 : 0)
   expect(revAceite.precio_sugerido_centavos).not.toBeNull()
-  await expect(a.getByTestId('linea-precios')).toHaveText(`Precio ${pesos(revAceite.precio_vigente_centavos!)} · Sugerido ${pesos(revAceite.precio_sugerido_centavos!)}`)
+  await expect(page.getByTestId('aviso-alerta-costo')).toContainText(`el precio sugerido es ${pesos(revAceite.precio_sugerido_centavos!)} (hoy ${pesos(revAceite.precio_vigente_centavos!)})`)
   // Sin «Cambiar precio» en la vista previa.
   await expect(page.getByRole('link', { name: 'Cambiar precio' })).toHaveCount(0)
 
@@ -120,18 +120,15 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   const revYerba = await revisar(page, yerba, 90_000)
   expect(revYerba.margen_bajo).toBe(true)
   const y = fila(page, 'Yerba Alertas E2E')
-  await expect(y.getByTestId('linea-margen-bajo')).toHaveText('! Margen bajo')
-  await expect(y.getByTestId('linea-alerta-variacion')).toHaveText('Subió 80%')
+  await expect(y.getByTestId('linea-margen-bajo')).toHaveText(/^Margen bajo: -?\d+ %$/)
+  await expect(y.getByTestId('linea-alerta-variacion')).toHaveText('Subió 80 %')
 
-  // El pesable lleva «/kg» en los precios.
-  await lineaPorNombre(page, 'Queso Alertas E2E', '4', '8400', 'Costo por kg ($)')
+  await lineaPorNombre(page, 'Queso Alertas E2E', '4', '8400', 'Costo por kg')
   const revQueso = await revisar(page, queso, 840_000)
   expect(revQueso.alerta_costo).toBe(true)
-  await expect(fila(page, 'Queso Alertas E2E').getByTestId('linea-precios')).toHaveText(
-    `Precio ${pesos(revQueso.precio_vigente_centavos!, true)} · Sugerido ${pesos(revQueso.precio_sugerido_centavos!, true)}`,
-  )
+  await expect(fila(page, 'Queso Alertas E2E').getByTestId('linea-alerta-variacion')).toBeVisible()
   // Al pie van el pago («Ya la pagué» por defecto) y el total.
-  await expect(page.getByTestId('pago-compra')).toHaveAttribute('data-estado', 'PAGADA')
+  await expect(page.locator('[data-testid="pago-compra"][data-estado]')).toHaveAttribute('data-estado', 'PAGADA')
   await captura(page, 'CompraNuevaAlertas')
 })
 
@@ -142,7 +139,9 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   const aceite = await producto(page, 'Aceite Alertas Guardar E2E', 'NORMAL', 200_000, 100_000, null)
   await nuevaCompra(page, 'Distribuidora Alertas Guardar E2E')
   await lineaPorNombre(page, 'Aceite Alertas Guardar E2E', '6', '1150')
-  await expect(fila(page, 'Aceite Alertas Guardar E2E').getByTestId('linea-alerta-variacion')).toHaveText('Subió 15%')
+  await expect(fila(page, 'Aceite Alertas Guardar E2E').getByTestId('linea-alerta-variacion')).toHaveText('Subió 15 %')
+  // Con precio $2.000 el sugerido es menor: no se propone bajar el precio.
+  await expect(page.getByTestId('aviso-alerta-costo')).toContainText('Tu precio de hoy ya cubre el margen de la categoría.')
 
   await page.getByTestId('guardar-compra').click()
   await expect(page).toHaveURL(/#\/compras\/\d+$/)
@@ -150,19 +149,21 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   const tarjeta = page.getByTestId('alerta-costo')
   await expect(tarjeta).toHaveCount(1)
   await expect(tarjeta.getByTestId('alerta-nombre')).toHaveText('Aceite Alertas Guardar E2E')
-  await expect(tarjeta.getByTestId('alerta-variacion')).toHaveText('Subió 15%')
-  await expect(tarjeta.getByTestId('alerta-detalle')).toContainText('Costo $1.150 · antes $1.000')
+  await expect(tarjeta.getByTestId('alerta-detalle')).toContainText('$1.000 → $1.150')
   await expect(page.getByTestId('cargar-otra')).toBeVisible()
   await expect(page.getByTestId('leer-otra-boleta')).toHaveCount(0)
   await captura(page, 'CompraGuardadaAlertas')
 
   // Lienzo 64be: la tarjeta trae el precio nuevo editable (arranca en el sugerido) y «Aplicar N precios».
   // RF-72, HU-20: «Aplicar» cambia el precio de venta de los tildados de una vez y lo dice; el precio queda en el producto.
-  await expect(page.getByText('Precios de venta para revisar · 1')).toBeVisible()
+  await expect(page.getByText('Precios para revisar · 1')).toBeVisible()
+  // El sugerido no supera el precio de hoy: la fila arranca sin tildar; escribir un precio la tilda.
+  await expect(tarjeta.getByRole('checkbox')).not.toBeChecked()
+  await expect(page.getByTestId('aplicar-precios')).toBeDisabled()
   await tarjeta.getByTestId('alerta-precio').fill('2350')
   await page.getByTestId('aplicar-precios').click()
   await expect(page.getByTestId('aplicar-precios-hecho')).toContainText('Se cambió 1 precio.')
-  await expect(tarjeta.getByTestId('alerta-aplicado')).toHaveText('✓ Precio cambiado')
+  await expect(tarjeta.getByTestId('alerta-aplicado')).toHaveText('Precio cambiado')
   await expect(page.getByTestId('aplicar-precios')).toBeDisabled()
   const despues = (await (await page.request.get(`/api/productos/${aceite}`)).json()) as { precio_venta_centavos: number; costo_centavos: number }
   expect(despues.precio_venta_centavos).toBe(235_000)
@@ -170,7 +171,7 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
 
   // «Cargar otra» abre una compra nueva, vacía.
   await page.getByTestId('cargar-otra').click()
-  await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cargar una compra', level: 2 })).toBeVisible()
   await expect(page.getByTestId('compra-linea')).toHaveCount(0)
 })
 
@@ -192,7 +193,7 @@ test('RF-65, RF-43: «Queda a pagar» anota el pago en la agenda; «Ya la pagué
 
   // Por defecto «Ya la pagué»: no pide fecha ni anota nada.
   await nuevaCompra(page, proveedor)
-  await expect(page.getByTestId('pago-compra')).toHaveAttribute('data-estado', 'PAGADA')
+  await expect(page.locator('[data-testid="pago-compra"][data-estado]')).toHaveAttribute('data-estado', 'PAGADA')
   await expect(page.getByTestId('pago-compra-vence')).toHaveCount(0)
   await lineaPorNombre(page, nombre, '2', '1000')
   await page.getByTestId('guardar-compra').click()
@@ -217,8 +218,8 @@ test('RF-65, RF-43: «Queda a pagar» anota el pago en la agenda; «Ya la pagué
   await page.getByTestId('pestanas-compras-compras').click()
   const filas = page.getByTestId('compra-fila').filter({ hasText: proveedor })
   await expect(filas).toHaveCount(2)
-  await expect(filas.getByTestId('compra-pago').filter({ hasText: 'Se debe · vence' })).toHaveCount(1)
-  await expect(filas.getByTestId('compra-pago').filter({ hasText: '✓ Pagada' })).toHaveCount(1)
+  await expect(filas.getByTestId('compra-pago').filter({ hasText: 'Queda a pagar · vence' })).toHaveCount(1)
+  await expect(filas.getByTestId('compra-pago').filter({ hasText: 'Pagada' })).toHaveCount(1)
 })
 
 // --- CP-60 (tanda 5): una oferta por API que cumple el piso con el costo de hoy y deja de cumplirlo con el de la compra ---
@@ -255,7 +256,7 @@ async function cantidadBajoPiso(page: Page): Promise<number> {
   return ((await r.json()) as { alertas: unknown[] }).alertas.length
 }
 function textoBajoPiso(n: number): string {
-  return n === 1 ? '1 oferta está bajo el piso.' : `${n} ofertas están bajo el piso.`
+  return n === 1 ? 'queda bajo tu margen mínimo.' : `${n} ofertas quedan bajo tu margen mínimo.`
 }
 
 // CP-60, RN-25: la compra a mano que sube el costo deja una oferta bajo el piso y la pantalla lo avisa.
@@ -292,7 +293,6 @@ test('HU-20: un producto sin suba de costo no muestra insignias ni precios', asy
   await page.waitForTimeout(300) // la vista previa ya respondió: no hay nada que mostrar
   await expect(page.getByTestId('linea-alerta-variacion')).toHaveCount(0)
   await expect(page.getByTestId('linea-margen-bajo')).toHaveCount(0)
-  await expect(page.getByTestId('linea-precios')).toHaveCount(0)
 
   await page.getByTestId('guardar-compra').click()
   await expect(page).toHaveURL(/#\/compras\/\d+$/)

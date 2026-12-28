@@ -233,8 +233,8 @@ func TestRun_ImportadorStarPOS_ProtegerOrigenYConfig(t *testing.T) {
 	var cfgResp struct {
 		ReferenciaInicial int64 `json:"referencia_inicial"`
 	}
-	if err := json.Unmarshal(b, &cfgResp); err != nil || cfgResp.ReferenciaInicial != 4000 {
-		t.Errorf("config fallback = %s (%v); quiero referencia_inicial 4000", b, err)
+	if err := json.Unmarshal(b, &cfgResp); err != nil || cfgResp.ReferenciaInicial != 50000 {
+		t.Errorf("config fallback = %s (%v); quiero referencia_inicial 50000", b, err)
 	}
 	apagar(t, e)
 

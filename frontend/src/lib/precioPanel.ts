@@ -1,11 +1,12 @@
-// Pie de precio del botón de producto (T-DIS-07 D3). Centavos enteros.
-import { formatearPantalla } from './dinero'
+// Pie de precio del botón de producto. Centavos enteros. Los fiambres se muestran cada 100 g (RF-63).
+import { formatearPantalla, precioCada100g } from './dinero'
 import type { ProductoPanel } from './panel'
+import { normalizarNombre } from './rubros'
 
-export function piePrecio(p: Pick<ProductoPanel, 'tipo' | 'precioKgCentavos' | 'precioVentaCentavos'>): string {
+export function piePrecio(p: Pick<ProductoPanel, 'tipo' | 'precioKgCentavos' | 'precioVentaCentavos'> & { rubroNombre?: string }): string {
   if (p.tipo === 'PESABLE') {
     if (p.precioKgCentavos === null || p.precioKgCentavos <= 0) return 'Sin precio/kg'
-    // Lienzo 64be: solo el $/kg (el $/100 g queda en la etiqueta y en la ficha).
+    if (p.rubroNombre !== undefined && normalizarNombre(p.rubroNombre) === 'fiambreria') return `${formatearPantalla(precioCada100g(p.precioKgCentavos))}/100 g`
     return `${formatearPantalla(p.precioKgCentavos)}/kg`
   }
   if (p.tipo === 'PRECIO_LIBRE') return 'Importe libre'

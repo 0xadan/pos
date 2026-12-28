@@ -81,7 +81,8 @@ func (r *Repositorio) GuardarTA(ctx context.Context, tx db.Ejecutor, cuit, servi
 	if err != nil {
 		return fmt.Errorf("fiscal: cifrar TA: %w", err)
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE cuit_monotributo SET ta_cifrado = ?, updated_at = ? WHERE cuit = ?`, c, db.Fecha(ahora), cuit)
+	res, err := tx.ExecContext(ctx, `UPDATE cuit_monotributo SET ta_cifrado = ?, probado_en = ?, updated_at = ? WHERE cuit = ?`,
+		c, db.Fecha(ahora), db.Fecha(ahora), cuit)
 	if err != nil {
 		return fmt.Errorf("fiscal: guardar TA: %w", err)
 	}

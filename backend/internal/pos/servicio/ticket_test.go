@@ -269,8 +269,8 @@ func TestTicket_SinTurnoRechazaTodo_RF20(t *testing.T) {
 			}); !errors.Is(err, dominio.ErrSinTurno) {
 				t.Errorf("CrearProductoRapidoYAgregar = %v; quiero ErrSinTurno", err)
 			}
-			if _, err := e.pos.PanelLateral(conCaja(t)); !errors.Is(err, dominio.ErrSinTurno) {
-				t.Errorf("PanelLateral = %v; quiero ErrSinTurno", err)
+			if p, err := e.pos.PanelLateral(conCaja(t)); err != nil || p.TurnoID != 0 {
+				t.Errorf("PanelLateral = %+v, %v; quiero la lectura sin turno (RF-63)", p.TurnoID, err)
 			}
 			if _, err := e.pos.ConsultarCodigoCaja(conCaja(t), "02"); !errors.Is(err, dominio.ErrSinTurno) {
 				t.Errorf("ConsultarCodigoCaja = %v; quiero ErrSinTurno", err)
@@ -915,8 +915,8 @@ func TestPosServicio_SinFloat_RNF12(t *testing.T) {
 // RN-17, RN-20, RN-21, RNF-03, RNF-12, RNF-15, HU-02, HU-18, CP-40.
 func TestPanelLateral_ArmadoYEstados_RF63(t *testing.T) {
 	e := nuevoEntorno(t, true)
-	if _, err := e.pos.PanelLateral(conCaja(t)); !errors.Is(err, dominio.ErrSinTurno) {
-		t.Fatalf("PanelLateral sin turno = %v; quiero ErrSinTurno", err)
+	if p, err := e.pos.PanelLateral(conCaja(t)); err != nil || p.TurnoID != 0 {
+		t.Fatalf("PanelLateral sin turno = %+v, %v; quiero la lectura sin turno", p.TurnoID, err)
 	}
 
 	catFiam := e.categoriaPorNombre("Fiambrería", "Fiambrería")

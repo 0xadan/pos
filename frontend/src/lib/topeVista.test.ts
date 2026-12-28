@@ -13,6 +13,7 @@ import {
   claseNivelTope,
   claveDescarteRecordatorio,
   avisoNivelCuit,
+  centavosDeTope,
   fechaDesdeTexto,
   textoDesdeFecha,
   textoPorcentajePB,
@@ -121,5 +122,24 @@ describe('fecha del tope', () => {
   it('textoDesdeFecha vuelve a dd/mm/aaaa', () => {
     expect(textoDesdeFecha('2020-01-01')).toBe('01/01/2020')
     expect(fechaDesdeTexto(textoDesdeFecha('2026-12-14'))).toBe('2026-12-14')
+  })
+})
+
+// RF-11, RF-70 (I33): el tope anual puede pasar los $100.000.000 de un importe de venta y se escribe como lo muestra la lista.
+describe('centavosDeTope', () => {
+  it.each([
+    ['108357084,05', 10_835_708_405],
+    ['108.357.084,05', 10_835_708_405],
+    ['$108.357.084,05', 10_835_708_405],
+    ['95.000.000', 9_500_000_000],
+    [' 99000000 ', 9_900_000_000],
+    ['108357084.05', 10_835_708_405],
+    ['108357084,5', 10_835_708_450],
+    ['999999999999,99', 99_999_999_999_999],
+  ])('%s', (texto, centavos) => {
+    expect(centavosDeTope(texto)).toBe(centavos)
+  })
+  it.each(['', '0', '0,00', '-5', 'abc', '95.000.00', '95.00.000', '1,234.50', '1,234', '1.2345', '1000000000000'])('«%s» no es un tope', (texto) => {
+    expect(centavosDeTope(texto)).toBeNull()
   })
 })

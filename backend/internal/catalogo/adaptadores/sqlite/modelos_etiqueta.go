@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -51,7 +50,7 @@ func (*Repositorio) RestaurarModeloEtiqueta(ctx context.Context, q db.Ejecutor, 
 	r, err := q.ExecContext(ctx, "UPDATE modelo_etiqueta SET activo = 1, updated_at = ? WHERE id = ? AND activo = 0 AND fabrica IS NOT NULL",
 		db.Fecha(ahora), m.ID)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if db.EsUnico(err) {
 			return dominio.ErrModeloRepetido(m.Nombre)
 		}
 		return fmt.Errorf("volver a poner el modelo de etiqueta %d: %w", m.ID, err)
@@ -103,7 +102,7 @@ func (*Repositorio) InsertarModeloEtiqueta(ctx context.Context, q db.Ejecutor, n
 		VALUES (?, ?, ?, ?, 0, 1, ?, ?)`, nombre, svg, altoPx, paraPesables, db.Fecha(ahora), db.Fecha(ahora))
 	if err != nil {
 		// Respaldo del índice único de nombre activo (lo normal lo revisa el servicio).
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") && strings.Contains(err.Error(), "modelo_etiqueta_nombre_activo") {
+		if db.EsUnico(err, "modelo_etiqueta_nombre_activo") {
 			return 0, dominio.ErrModeloRepetido(nombre)
 		}
 		return 0, fmt.Errorf("insertar modelo de etiqueta: %w", err)

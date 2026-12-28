@@ -1,6 +1,6 @@
 # 0058 — Asistente IA de consultas: ubicación, puertos, límites, catálogo y API
 
-- Estado: aceptada (2026-12-15, Dueño delegado; backend). El Dueño confirmó el 2026-12-15 que los costos y márgenes salen al proveedor (punto 5). Pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`.
+- Estado: aceptada (2026-12-15, Dueño delegado; backend). El Dueño confirmó el 2026-12-15 que los costos y márgenes salen al proveedor (punto 5). Pantalla en `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`.
 - Tarea: T-PC5-10
 - Requisitos: RF-82, RN-24, RN-21, RNF-06; CP-52, CP-53, CP-55, CP-56, CP-57; HU-23 (`@PC-5`). Migración 0045 (7.2: `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`).
 

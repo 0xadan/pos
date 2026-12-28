@@ -64,13 +64,16 @@ type DatosCierre struct {
 	VentasPorCuenta              []TotalCuenta
 	LotesTarjeta                 []LoteCierre
 	CobrosCCEfectivoCentavos     dinero.Centavos
+	CobrosAnulados               []TotalCuenta // cobros de cuenta anulados, en positivo; sin cuenta: efectivo
 	IngresosCentavos             dinero.Centavos
 	RetirosCentavos              dinero.Centavos
 	PagosProveedorCentavos       dinero.Centavos
 	GastosCentavos               dinero.Centavos
 	DevolucionesEfectivoCentavos dinero.Centavos // negativas
 	Movimientos                  []MovimientoCierre
-	EsperadoCentavos             dinero.Centavos // solo Z
+	EsperadoCentavos             dinero.Centavos // solo Z: los que quedaron en espera
+	TicketsCancelados            int             // solo Z
+	Nota                         string          // solo Z
 	ContadoCentavos              dinero.Centavos // solo Z
 	DiferenciaCentavos           dinero.Centavos // solo Z: contado − esperado
 	TicketsEnEspera              int             // solo Z
@@ -149,8 +152,22 @@ func ComponerCierre(d DatosCierre, columnas int) ([]Linea, error) {
 			l = append(l, fila("  "+normalizar(vc.CuentaNombre), vc.MontoCentavos))
 		}
 	}
+	// Lo anulado de una cuenta ya resta en «Ventas por cuenta» y no es plata del cajón: va aparte. Lo de efectivo, debajo
+	// de los cobros, entre los renglones que suman el esperado.
+	const tituloAnulados = "Cobros de cuenta anulados"
+	var deCuentas, deEfectivo []Linea
+	for _, a := range d.CobrosAnulados {
+		if a.CuentaNombre == "" {
+			deEfectivo = append(deEfectivo, fila(tituloAnulados, -a.MontoCentavos))
+			continue
+		}
+		deCuentas = append(deCuentas, fila("  "+normalizar(a.CuentaNombre), -a.MontoCentavos))
+	}
+	if len(deCuentas) > 0 {
+		l = append(append(l, izquierda(tituloAnulados)), deCuentas...)
+	}
+	l = append(append(l, fila("Cobros cuenta corriente", d.CobrosCCEfectivoCentavos)), deEfectivo...)
 	l = append(l,
-		fila("Cobros cuenta corriente", d.CobrosCCEfectivoCentavos),
 		fila("Ingresos", d.IngresosCentavos),
 		fila("Retiros", d.RetirosCentavos),
 		fila("Pagos a proveedores", d.PagosProveedorCentavos),
@@ -209,6 +226,20 @@ func ComponerCierre(d DatosCierre, columnas int) ([]Linea, error) {
 				aviso = "Hay " + strconv.Itoa(d.TicketsEnEspera) + " tickets en espera. Pasan al turno siguiente."
 			}
 			for _, r := range partirPorPalabra(aviso, n, renglonesTextoLibre) {
+				l = append(l, izquierda(r))
+			}
+		}
+		if d.TicketsCancelados > 0 {
+			aviso := "Se canceló 1 ticket en espera."
+			if d.TicketsCancelados > 1 {
+				aviso = "Se cancelaron " + strconv.Itoa(d.TicketsCancelados) + " tickets en espera."
+			}
+			for _, r := range partirPorPalabra(aviso, n, renglonesTextoLibre) {
+				l = append(l, izquierda(r))
+			}
+		}
+		if d.Nota != "" {
+			for _, r := range partirPorPalabra("Nota: "+d.Nota, n, 6) {
 				l = append(l, izquierda(r))
 			}
 		}

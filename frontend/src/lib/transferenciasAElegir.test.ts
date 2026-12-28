@@ -16,23 +16,26 @@ describe('transferencias a elegir', () => {
           { id: 9, operacion_id: '6001', fecha_pago: 'y', estado: 'AFacturar', comprobante: { estado: 'Facturado' } },
           { id: 10, operacion_id: '6002', fecha_pago: 'y', estado: 'AFacturar', comprobante: { estado: 'Descartado' } },
           { id: 11, operacion_id: '6003', fecha_pago: 'y', estado: 'ARevisar', comprobante: null },
+          { id: 12, operacion_id: '6004', fecha_pago: 'y', estado: 'AFacturar', comprobante: null, medio: 'qr', nombre_pagador: 'Laura M.', cuenta_nombre: 'MP Verdulería', monto_centavos: 360000 },
         ] },
         { pago_id: 2, numero_ticket: null, cliente: 'Rosa', cuenta_nombre: 'MP', monto_centavos: 1, creado: 'x', candidatos: null },
       ],
     })
     const l = await listarTransferenciasAElegir(api)
-    expect(l[0]).toMatchObject({ pagoId: 1, montoCentavos: 350000, candidatos: [{ id: 9, operacionId: '6001', fechaPago: 'y' }, { id: 10 }, { id: 11 }] })
-    expect(l[0]?.candidatos.map((c) => c.factura)).toEqual(['ya tiene factura', 'su factura se descartó: no se hace otra', 'todavía sin factura'])
+    expect(l[0]).toMatchObject({ pagoId: 1, montoCentavos: 350000, candidatos: [{ id: 9, operacionId: '6001', fechaPago: 'y', otraCuenta: '', montoCentavos: 350000 }, { id: 10 }, { id: 11 }, { id: 12 }] })
+    expect(l[0]?.candidatos[3]).toMatchObject({ detalle: 'Pago con QR de Laura M.', otraCuenta: 'MP Verdulería', montoCentavos: 360000 })
+    expect(l[0]?.candidatos.map((c) => c.factura)).toEqual(['Ya facturada', 'Su factura se descartó: no se hace otra', 'Todavía sin factura', 'Factura pedida'])
     expect(l.map(tituloTransferencia)).toEqual(['Ticket 41', 'Pago de cuenta de Rosa'])
   })
 
-  it('manda la elegida o «ninguna», nunca vacío', async () => {
+  // RN-21 (auditoría 2026-12-26, B-024 y F-018): el PIN del Dueño viaja en el mismo pedido; vacío con el Dueño verificado.
+  it('manda la elegida o «ninguna», nunca vacío, con el PIN del Dueño', async () => {
     const { api, pedir } = apiFalsa({ ok: true })
-    await elegirTransferencia(api, 1, 9)
-    await elegirTransferencia(api, 1, null)
+    await elegirTransferencia(api, 1, 9, '7391')
+    await elegirTransferencia(api, 1, null, '')
     expect(pedir.mock.calls).toEqual([
-      ['POST', '/api/transferencias-a-elegir/1', { cobro_id: 9 }],
-      ['POST', '/api/transferencias-a-elegir/1', { ninguna: true }],
+      ['POST', '/api/transferencias-a-elegir/1', { cobro_id: 9, pin: '7391' }],
+      ['POST', '/api/transferencias-a-elegir/1', { ninguna: true, pin: '' }],
     ])
   })
 })

@@ -233,6 +233,18 @@ func intentoCobro(e *fiscaltest.Entorno, estado string) {
 		estado, vence_en, imprimir, created_at) VALUES (?, 1, 'QR', ?, 100000, 'clave-1-1', 'venta-1-1', ?, ?, 0, ?)`, venta, cuenta, estado, f, f)
 }
 
+func intentoCobroCC(e *fiscaltest.Entorno, estado string) {
+	e.T.Helper()
+	f := db.Fecha(ahoraEntorno)
+	e.Sembrar(fiscaltest.CuitA, true)
+	cuenta := e.CuentaCobro(fiscaltest.CuitA)
+	e.SQL(`INSERT INTO cliente (id, nombre, created_at, updated_at) VALUES (77, 'Marta', ?, ?)`, f, f)
+	e.SQL(`INSERT INTO intento_cobro_cc (id, cliente_id, cuenta_cobro_id, medio, monto_centavos, clave_solicitud, idempotency_key, external_reference,
+		estado, vence_en, tope_centavos, a_favor, imprimir, usuario_id, dispositivo_id, tardio, created_at)
+		VALUES (1, 77, ?1, 'QR', 1000, 'k', 'u', 'cuenta-1', ?2, ?3, 0, 0, 0, (SELECT MIN(id) FROM usuario), 1, IIF(?2 = 'Aprobado', 'PENDIENTE', NULL), ?3)`,
+		cuenta, estado, f)
+}
+
 // RN-23, ADR 0047: un cobro sin facturar o un intento abierto de prueba tampoco dejan la base virgen.
 func TestEntornoARCA_CobrosEIntentosPendientes(t *testing.T) {
 	casos := []struct {
@@ -241,15 +253,19 @@ func TestEntornoARCA_CobrosEIntentosPendientes(t *testing.T) {
 	}{
 		{"cobro", "Recibido", false}, {"cobro", "ARevisar", false}, {"cobro", "NoEsVenta", true},
 		{"intento", "Creado", false}, {"intento", "EsperandoPago", false}, {"intento", "Timeout", false},
+		{"cuenta", "Timeout", false}, {"cuenta", "Rechazado", true}, {"cuenta", "Aprobado", false}, // tardío sin anotar (T-NUE-124)
 		{"intento", "Aprobado", true}, {"intento", "Rechazado", true}, {"intento", "Vencido", true}, {"intento", "Cancelado", true},
 	}
 	for _, c := range casos {
 		t.Run(c.tabla+"/"+c.estado, func(t *testing.T) {
 			e := fiscaltest.Nuevo(t)
 			fijar(e, "homologacion")
-			if c.tabla == "cobro" {
+			switch c.tabla {
+			case "cobro":
 				cobroRecibido(e, c.estado)
-			} else {
+			case "cuenta":
+				intentoCobroCC(e, c.estado)
+			default:
 				intentoCobro(e, c.estado)
 			}
 			r, err := verificar(e, "homologacion")
@@ -272,5 +288,24 @@ func TestEntornoARCA_BaseViejaConCobroNoArrancaEnProduccion(t *testing.T) {
 	}
 	if _, _, filas := guardadoEn(e); filas != 0 {
 		t.Errorf("la tabla quedó con %d filas; quiero 0", filas)
+	}
+}
+
+// Auditoría 2026-12-25, M173: revisar aplica la misma regla sin escribir (la base puede estar en uso con otro modo).
+func TestRevisarEntornoARCA_NoEscribe(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	fijar(e, "homologacion")
+	if err := sqlite.RevisarEntornoARCA(t.Context(), e.Base, "produccion"); err != nil {
+		t.Errorf("base virgen: err = %v; quiero nil", err)
+	}
+	if modo, _, _ := guardadoEn(e); modo != "homologacion" {
+		t.Errorf("guardado = %q; quiero homologacion, sin tocar", modo)
+	}
+	evento(e, "VentaFacturacionPedida", "PENDIENTE")
+	if err := sqlite.RevisarEntornoARCA(t.Context(), e.Base, "produccion"); !errors.Is(err, dominio.ErrEntornoARCA) {
+		t.Errorf("con un evento pendiente: err = %v; quiero ErrEntornoARCA", err)
+	}
+	if err := sqlite.RevisarEntornoARCA(t.Context(), e.Base, "homologacion"); err != nil {
+		t.Errorf("mismo modo: err = %v; quiero nil", err)
 	}
 }

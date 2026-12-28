@@ -58,6 +58,8 @@ func (a *Adaptador) ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) 
 		AdmiteTransferencia: c.AdmiteTransferencia,
 		AdmiteQR:            c.AdmiteQR,
 		AdmiteTarjeta:       c.AdmiteTarjeta,
+		SinTarjetaManual:    c.SinTarjetaManual,
+		SinPoint:            c.SinPoint,
 	}, true, nil
 }
 

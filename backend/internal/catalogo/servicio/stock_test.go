@@ -219,8 +219,8 @@ func TestStock_ComparacionPedidoNoMueve_CP71(t *testing.T) {
 	}
 }
 
-// RF-19 @PC-6: ajuste manual con rastro (usuario, dispositivo, motivo, anterior, nuevo), sin PIN ni LOG_AUDITORIA,
-// idempotente por clave y con los 409 del contrato.
+// RF-19 @PC-6: ajuste manual con rastro (usuario, dispositivo, motivo, anterior, nuevo), sin PIN y con su fila en
+// LOG_AUDITORIA (RN-21, propuesta 0133), idempotente por clave y con los 409 del contrato.
 func TestStock_AjusteManual_RF19(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	g := e.global(true)
@@ -263,17 +263,24 @@ func TestStock_AjusteManual_RF19(t *testing.T) {
 		a.clave == nil || *a.clave != "k-1" {
 		t.Errorf("rastro del ajuste = %+v", a)
 	}
-	if e.contar("SELECT count(*) FROM log_auditoria") != auditoriaAntes {
-		t.Error("el ajuste de stock no escribe LOG_AUDITORIA (RN-21 no lo lista)")
+	if e.contar("SELECT count(*) FROM log_auditoria") != auditoriaAntes+1 ||
+		e.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'AJUSTE_STOCK' AND entidad = 'producto' AND entidad_id = ? AND usuario_id = ?
+			AND autorizado_por IS NULL AND json_extract(detalle_json, '$.antes') = '3 u.' AND json_extract(detalle_json, '$.despues') = '12 u.'
+			AND json_extract(detalle_json, '$.motivo') = 'Conteo de góndola' AND json_extract(detalle_json, '$.movimiento_id') = ?`, y.ID, e.dueno, mov.ID) != 1 {
+		t.Error("el ajuste tiene que dejar una fila AJUSTE_STOCK en LOG_AUDITORIA (RN-21, propuesta 0133)")
 	}
 
-	// Misma clave y mismos datos: el primero, sin movimiento nuevo. Otros datos: solicitud_repetida.
+	// Misma clave y mismos datos: el primero, sin movimiento nuevo. Otros datos: clave_repetida.
 	rep, nuevo, err := e.svc.AjustarStock(dv, y.ID, ped("k-1", 3000, 12000, "Conteo de góndola"))
 	if err != nil || nuevo || rep.ID != mov.ID || len(e.movimientos(y.ID)) != len(ms) {
 		t.Errorf("repetido = %+v, nuevo %v, err %v", rep, nuevo, err)
 	}
 	if _, _, err := e.svc.AjustarStock(dv, y.ID, ped("k-1", 3000, 9000, "Otro")); !errors.Is(err, dominio.ErrSolicitudRepetida) {
 		t.Errorf("otros datos con la misma clave: err = %v; quiero ErrSolicitudRepetida", err)
+	}
+
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'AJUSTE_STOCK'"); n != 1 {
+		t.Errorf("%d filas AJUSTE_STOCK tras repetir y rechazar; quiero 1", n)
 	}
 
 	// Anterior esperado distinto del actual: stock_cambio (alguien lo movió mientras se editaba).
@@ -289,6 +296,10 @@ func TestStock_AjusteManual_RF19(t *testing.T) {
 		"fuera de rango neg": ped("k-6", 12000, -1_000_000_001, "Conteo"),
 		"igual al actual":    ped("k-7", 12000, 12000, "Conteo"),
 		"sin clave":          ped("", 12000, 5000, "Conteo"),
+		// Claves del sistema: la lista de movimientos lee el tipo del AJUSTE en ellas (ADR 0071, punto 17).
+		"clave de merma":          ped("merma:12", 12000, 5000, "Conteo"),
+		"clave de stock inicial":  ped("stock-inicial:999", 12000, 5000, "Conteo"),
+		"clave de compra anulada": ped("compra-anulada:3:1", 12000, 5000, "Conteo"),
 	} {
 		if _, _, err := e.svc.AjustarStock(dv, y.ID, p); codErr(err) != dominio.CodigoDatosInvalidos {
 			t.Errorf("%s: err = %v; quiero datos_invalidos", nombre, err)
@@ -472,5 +483,89 @@ func TestStock_SinUsuarioNoFrenaLaVenta_RF19(t *testing.T) {
 	}
 	if !bytes.Contains(buf.Bytes(), []byte("level=WARN")) {
 		t.Errorf("falta el Warn de la línea salteada. Log: %s", buf.String())
+	}
+}
+
+// RF-36, propuesta 0149: lo que controla stock y se quedó sin nada sale de «vencidos o por vencer»; sin contarlo nunca,
+// o con el control apagado, sigue.
+func TestStock_AgotadoNoAvisaVencimiento_RF36(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	g := e.global(true)
+	y := e.yerbaConCosto()
+	e.marcarControl(y.ID)
+	dv := e.ctxDuenoVerificado()
+	hoy := e.reloj.Ahora().Format("2006-01-02")
+	if _, err := e.svc.CambiarVencimiento(dv, y.ID, &hoy); err != nil {
+		t.Fatal(err)
+	}
+	porVencer := func() int {
+		t.Helper()
+		filas, err := e.svc.ParaRevisar(dv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range filas {
+			if f.Filtro == servicio.RevisarPorVencer {
+				return f.Cantidad
+			}
+		}
+		return 0
+	}
+	ajustar := func(clave string, antes, nuevo dinero.Milesimas) {
+		t.Helper()
+		if _, _, err := e.svc.AjustarStock(dv, y.ID, servicio.PedidoAjusteStock{ClaveSolicitud: clave,
+			StockAnteriorMilesimas: antes, StockNuevoMilesimas: nuevo, Motivo: "Conteo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := porVencer(); n != 1 {
+		t.Errorf("sin contar: %d; quiero 1", n)
+	}
+	ajustar("k-1", 0, 3000)
+	if n := porVencer(); n != 1 {
+		t.Errorf("con stock: %d; quiero 1", n)
+	}
+	ajustar("k-2", 3000, 0)
+	if n := porVencer(); n != 0 {
+		t.Errorf("agotado: %d; quiero 0", n)
+	}
+	*g = false
+	if n := porVencer(); n != 1 {
+		t.Errorf("control apagado: %d; quiero 1", n)
+	}
+}
+
+// B-043, RF-36, propuesta 0149: controlando stock y sin nada, la fecha no se puede poner (borrarla, sí). Nunca
+// contado o con el control apagado, se puede.
+func TestStock_SinStockNoSePoneVencimiento_RF36(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	g := e.global(true)
+	y := e.yerbaConCosto()
+	e.marcarControl(y.ID)
+	dv := e.ctxDuenoVerificado()
+	hoy := e.reloj.Ahora().Format("2006-01-02")
+	ajustar := func(clave string, antes, nuevo dinero.Milesimas) {
+		t.Helper()
+		if _, _, err := e.svc.AjustarStock(dv, y.ID, servicio.PedidoAjusteStock{ClaveSolicitud: clave,
+			StockAnteriorMilesimas: antes, StockNuevoMilesimas: nuevo, Motivo: "Conteo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.svc.CambiarVencimiento(dv, y.ID, &hoy); err != nil {
+		t.Fatalf("sin contar: %v", err)
+	}
+	ajustar("a1", 0, 2000)
+	ajustar("a2", 2000, 0)
+	_, err := e.svc.CambiarVencimiento(dv, y.ID, &hoy)
+	var de *dominio.Error
+	if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos || de.Mensaje != "Sin stock no hay nada que venza." {
+		t.Fatalf("agotado: %v; quiero datos_invalidos", err)
+	}
+	if p, err := e.svc.CambiarVencimiento(dv, y.ID, nil); err != nil || p.VenceEl != nil {
+		t.Fatalf("borrar: %+v, %v", p.VenceEl, err)
+	}
+	*g = false
+	if _, err := e.svc.CambiarVencimiento(dv, y.ID, &hoy); err != nil {
+		t.Fatalf("control apagado: %v", err)
 	}
 }

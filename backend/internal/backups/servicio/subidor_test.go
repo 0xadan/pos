@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/backups/adaptadores/falso"
 	"pos/backend/internal/backups/dominio"
 	"pos/backend/internal/backups/servicio"
+	"pos/backend/internal/shared/auditoria"
 )
 
 // RF-25 RN-07 CP-19 "Z sin internet": el cierre no espera a la subida; el backup
@@ -460,5 +461,23 @@ func TestSubidor_UnaSubidaALaVez_MasNuevaPrimero(t *testing.T) {
 	}
 	if e.procesar() {
 		t.Error("ProcesarSiguiente con la cola vacía = true")
+	}
+}
+
+// RN-21 (T-NUE-91): la copia que llega a Drive queda en el registro, hecha por «Sistema».
+func TestSubidor_AuditaCopiaSubida_RN21(t *testing.T) {
+	e := nuevoEntorno(t)
+	e.conectar()
+	e.registrar(7)
+	aud := auditoria.NuevoServicio(e.reloj, e.base, auditoria.AccionBackupSubido)
+	d := e.deps(aud)
+	d.DispositivoID = 1
+	if _, err := servicio.Nuevo(d).ProcesarSiguiente(conCaja(t)); err != nil {
+		t.Fatal(err)
+	}
+	f := auditoria.FiltroConsulta{Desde: e.reloj.Ahora().Add(-time.Hour), Hasta: e.reloj.Ahora().Add(time.Hour), Accion: auditoria.AccionBackupSubido, Limite: 10}
+	p, err := aud.Consultar(t.Context(), f)
+	if err != nil || len(p.Entradas) != 1 || p.Entradas[0].Accion != "BACKUP_SUBIDO" || p.Entradas[0].Usuario.Nombre != "Sistema" {
+		t.Fatalf("registro = %+v, %v", p.Entradas, err)
 	}
 }

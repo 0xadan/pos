@@ -1,4 +1,4 @@
-// Auditoría en vivo de pantallas, modales y consistencia visual (ADR 0028, RNF-10, GUIA-ALMACEN.md).
+// Auditoría en vivo de pantallas, modales y consistencia visual (ADR 0028, RNF-10).
 //
 // Recorre las pantallas principales del POS y los modales clave de la caja contra el backend e2e real
 // (adaptadores falsos), en 1366×768 (compacto y normal) y 1280×720 (compacto), verificando:
@@ -19,7 +19,6 @@ import {
   ORIGEN,
   PIN_E2E,
   PRODUCTO_JAMON,
-  PRODUCTO_YERBA_PLAYADITO,
   asegurarCocaCola,
   asegurarProducto,
   emparejar,
@@ -175,7 +174,7 @@ async function auditarPantalla(page: Page, pantalla: string, perfil: string, zon
       }
       if (recortes.length > 0) push('recorte_texto', recortes.slice(0, 4).join(' | '))
 
-      // 8. Controles interactivos: nombre accesible, tamaño táctil en Caja/Modales y solapamiento real
+      // 8. Controles interactivos: nombre accesible, tamaño mínimo en Caja/Modales (el lienzo, pensado para mouse: «Pedir factura» 24 px de alto, + y − 26 px) y solapamiento real
       const controles = [...document.querySelectorAll('button, a, input, select, textarea')].filter(esVisible)
       const sinNombre: string[] = []
       const chicos: string[] = []
@@ -196,7 +195,7 @@ async function auditarPantalla(page: Page, pantalla: string, perfil: string, zon
           const cs = getComputedStyle(el)
           const esEnLinea = tag === 'a' && cs.display === 'inline'
           const r = el.getBoundingClientRect()
-          if (!esEnLinea && (zonaActual === 'caja' || zonaActual === 'modal') && (r.height < 40 || r.width < 28)) {
+          if (!esEnLinea && (zonaActual === 'caja' || zonaActual === 'modal') && (r.height < 24 || r.width < 26)) {
             chicos.push(`${descEl(el)} (${Math.round(r.width)}×${Math.round(r.height)}px)`)
           }
           if (!esEnLinea && rv.right - rv.left > 10 && rv.bottom - rv.top > 10) {
@@ -291,7 +290,6 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
   await expect(tituloCaja(page)).toBeVisible()
   await esperarConectada(page)
   await esperarLetra(page)
-  await page.evaluate(() => localStorage.setItem('pos.primerUso', '1'))
 
   const turnoRes = (await (await page.request.get('/api/caja/turno')).json()) as { turno: unknown }
   if (!turnoRes.turno) {
@@ -300,7 +298,8 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
   }
 
   await asegurarCocaCola(page)
-  await asegurarProducto(page, PRODUCTO_YERBA_PLAYADITO)
+  // Producto propio: este ticket se cobra, y una yerba vendida pasaría primera en la búsqueda (RF-87) que mira caja-busqueda.
+  await asegurarProducto(page, { nombre: 'Polenta de la auditoría 500 g', codigos: [{ codigo: '7798001029901' }], precioCentavos: 450_000 })
   await asegurarProducto(page, PRODUCTO_JAMON)
   await limpiarTicketSiExiste(page)
   await page.request.post('/api/caja/ticket/escanear', {
@@ -309,18 +308,16 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
   })
   await page.request.post('/api/caja/ticket/escanear', {
     headers: { Origin: ORIGEN },
-    data: { codigo: '7793704000928', origen: 'teclado', multiplicador: 1, importe_centavos: null },
+    data: { codigo: '7798001029901', origen: 'teclado', multiplicador: 1, importe_centavos: null },
   })
 
-  // 2) Caja PC en 1366×768 (compacto y normal) y 1280×720 (compacto)
-  for (const [perfil, vp, densidad] of [
-    ['1366x768-compacto', { width: 1366, height: 768 }, 'compacto'],
-    ['1280x720-compacto', { width: 1280, height: 720 }, 'compacto'],
-    ['1366x768-normal', { width: 1366, height: 768 }, 'normal'],
+  // 2) Caja PC en 1366×768 y 1280×720
+  for (const [perfil, vp] of [
+    ['1366x768', { width: 1366, height: 768 }],
+    ['1280x720', { width: 1280, height: 720 }],
   ] as const) {
     pantallaActual = `CajaPC (${perfil})`
     await page.setViewportSize(vp)
-    await page.evaluate((d) => localStorage.setItem('pos.densidad', d), densidad)
     await page.goto('/#/')
     await page.reload()
     await expect(page.getByTestId('ticket-total')).toBeVisible()
@@ -329,7 +326,6 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
 
   // 3) Modales principales de la Caja en 1366×768 y 1280×720
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.evaluate(() => localStorage.setItem('pos.densidad', 'compacto'))
   await page.goto('/#/')
   await page.reload()
   await expect(page.getByTestId('ticket-total')).toBeVisible()
@@ -413,6 +409,7 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
     { nombre: 'Cobros recibidos', hash: '#/cobros-recibidos' },
     { nombre: 'Facturas pendientes', hash: '#/facturacion-pendiente' },
     { nombre: 'Conciliación', hash: '#/conciliacion' },
+    { nombre: 'Lotes de tarjeta', hash: '#/lotes-tarjeta' },
     { nombre: 'Informes - Ventas', hash: '#/informes/ventas' },
     { nombre: 'Informes - Auditoría', hash: '#/informes/control/auditoria' },
     { nombre: 'Asistente', hash: '#/asistente' },
@@ -426,8 +423,7 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
     ['1280x720-compacto', { width: 1280, height: 720 }],
   ] as const) {
     await page.setViewportSize(vp)
-    await page.evaluate(() => localStorage.setItem('pos.densidad', 'compacto'))
-    for (const r of rutasGestion) {
+      for (const r of rutasGestion) {
       pantallaActual = r.nombre
       await page.goto(`/${r.hash}`)
       hallazgos.push(...(await auditarPantalla(page, r.nombre, perfil, 'gestion')))
@@ -439,9 +435,6 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
 
   expect(erroresCriticos, `Errores de consola/red detectados:\n${erroresCriticos.join('\n')}`).toEqual([])
 
-  // Deuda conocida de la auditoría en vivo del 2026-12-20:
-  // En ModalInformeVentas a 1280×720, los 4 botones de vista miden 38px de alto (< 40px mínimo de Caja).
-  const DEUDA_EN_VIVO = ['ModalInformeVentas [1280x720-compacto] :: objetivo_tactil']
   const claves = hallazgos.map((h) => h.clave)
-  expect(claves, `Hallazgos en vivo inesperados:\n${hallazgos.map((h) => `${h.clave} → ${h.detalle}`).join('\n')}`).toEqual(DEUDA_EN_VIVO)
+  expect(claves, `Hallazgos en vivo inesperados:\n${hallazgos.map((h) => `${h.clave} → ${h.detalle}`).join('\n')}`).toEqual([])
 })

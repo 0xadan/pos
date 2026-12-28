@@ -10,6 +10,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"regexp"
 	"strings"
 
 	"pos/backend/internal/shared/imagen"
@@ -205,6 +206,17 @@ func HashFoto(nombre string) string {
 		return ""
 	}
 	return nombre[i+1 : j]
+}
+
+var reHashFoto = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
+// NombresDeFoto son los nombres de archivo que puede tener la foto de un
+// producto con ese hash (el ?v= de URLFoto); nil si el hash no es válido.
+func NombresDeFoto(id int64, hash string) []string {
+	if !reHashFoto.MatchString(hash) {
+		return nil
+	}
+	return []string{fmt.Sprintf("p%d-%s.jpg", id, hash), fmt.Sprintf("p%d-%s.png", id, hash)}
 }
 
 // FormatoDeNombreFoto es "jpeg" o "png" según la extensión del nombre.

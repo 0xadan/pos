@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#DDE3EB">
+<title>POS Android · Paso 4 · Pantallas (tanda 1)</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1240px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 4px; scroll-margin-top: 72px; }
+.pagina > p { margin: 0 0 12px; max-width: 78ch; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; }
+.mandos { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 0; background: #DDE3EB; border-bottom: 1px solid #B9C3D0; }
+.mandos fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+.mandos legend { float: left; margin-right: 8px; font-size: 13px; font-weight: 700; color: #4A5766; padding: 0; }
+.mandos button { font: inherit; font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #74808F; background: #fff; color: #13315C; cursor: pointer; }
+.mandos button[aria-pressed='true'] { background: #13315C; border-color: #13315C; color: #fff; }
+.mandos button:focus-visible, .indice a:focus-visible { outline: 2px solid #13315C; outline-offset: 2px; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 12px 0 0; list-style: none; font-weight: 600; font-size: 14px; }
+.indice a { color: #13315C; }
+.fila { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+.lamina { width: var(--ancho, 360px); }
+.lamina > h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }
+.lamina .app { width: var(--ancho, 360px); height: var(--alto, 800px); border-radius: 28px; outline: 1px solid #74808F; outline-offset: 3px; }
+.lamina dl { margin: 14px 0 0; font-size: 12.5px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.lamina dt { font-weight: 700; color: #13315C; }
+.lamina dd { margin: 0; color: #4A5766; }
+.sis { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; background: var(--barra, #13315C); color: var(--sobre-barra, #fff); }
+/* Láminas quietas: las hojas y avisos se muestran ya abiertos. El movimiento se prueba en 03-sistema.html. */
+.lamina .hoja, .lamina .aviso { animation: none; }
+[data-tema='oscuro'] .sis { --barra: #0B1626; --sobre-barra: #E8EEF7; }
+.sis.negra { background: #070C14; color: #fff; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · pantallas, tanda 1</h1>
+  <p>Armadas con el sistema del Paso 3. Esta tanda cubre lo que pediste primero: <b>imprimir desde la góndola</b>, <b>cargar un producto</b> y <b>la compra del empleado en el mayorista</b>, más Inicio y la ficha. Debajo de cada pantalla está la lectura de estructura: qué se ve siempre, qué se abre, qué se toca y qué queda al alcance del pulgar.</p>
+  <p class="nota">Nota de diseño · no va en la pantalla: los datos son de muestra. El sello punteado violeta marca lo que hoy no existe en el sistema («Backend futuro»); en la app real no aparece.</p>
+  <div class="mandos">
+    <fieldset><legend>Tema</legend><button type="button" data-tema-btn="claro" aria-pressed="true">Claro</button><button type="button" data-tema-btn="oscuro" aria-pressed="false">Oscuro</button></fieldset>
+    <fieldset><legend>Tamaño</legend><button type="button" data-tam="360x800" aria-pressed="true">360×800</button><button type="button" data-tam="390x844" aria-pressed="false">390×844</button></fieldset>
+    <ul class="indice"><li><a href="#inicio">Inicio</a></li><li><a href="#imprimir">Imprimir</a></li><li><a href="#producto">Producto y alta</a></li><li><a href="#compra">Compra en el mayorista</a></li><li><a href="#estados">Sin conexión, vacío y error</a></li></ul>
+  </div>
+
+  <h2 id="inicio">Inicio</h2>
+  <p>Cada uno ve lo suyo. El Dueño, el día y lo que hay para resolver. El empleado, la compra que le mandaron y lo que falta en el local.</p>
+  <div class="fila" id="f-inicio"></div>
+
+  <h2 id="imprimir">Imprimir desde la góndola</h2>
+  <p>Ves un producto sin precio: escaneás y sale la etiqueta. Si es toda una góndola, el modo Etiqueta de la cámara las va sumando y las imprimís juntas.</p>
+  <div class="fila" id="f-imprimir"></div>
+
+  <h2 id="producto">Producto y alta rápida</h2>
+  <p>La ficha con todo a la vista y la carga de un producto que no existe, con la etiqueta saliendo al guardar.</p>
+  <div class="fila" id="f-producto"></div>
+
+  <h2 id="compra">La compra en el mayorista</h2>
+  <p>La lista del empleado es el pedido que armó el Dueño. Anda sin conexión; lo que marca sube solo al volver.</p>
+  <div class="fila" id="f-compra"></div>
+
+  <h2 id="estados">Sin conexión, vacío y error</h2>
+  <div class="fila" id="f-estados"></div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act) => `<nav class="barra-abajo" aria-label="Secciones">${NAV.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const sis = (negra) => `<div class="sis${negra ? ' negra' : ''}" aria-hidden="true"><span>10:24</span><span>82&nbsp;%</span></div>`;
+const barra = (titulo, atras, acciones = '') => `<header class="barra-arriba${atras ? ' con-atras' : ''}">${atras ? `<button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button>` : ''}<h1>${titulo}</h1>${acciones}</header>`;
+const accion = (i, nombre, punto) => `<button type="button" class="btn-icono" aria-label="${nombre}">${ico(i)}${punto ? `<span class="punto">${punto}</span>` : ''}</button>`;
+const alDia = `<div class="franja" role="status">${ico('aldia')}<span class="t">Al día · datos de hace 2 min</span></div>`;
+const sinRed = (t) => `<button type="button" class="franja sin-red">${ico('sinred')}<span class="t">${t}</span>${ico('ir')}</button>`;
+const fab = `<button type="button" class="fab">${ico('escanear')}Escanear</button>`;
+const r = (i, t, s, n, extra = '') => `<button type="button" class="renglon ${extra}">${i ? ico(i) : ''}<span class="t"><b>${t}</b><small>${s}</small></span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir', 'ir')}</button>`;
+const futuro = '<span class="sello futuro">Backend futuro</span>';
+const codigo = '<svg viewBox="0 0 60 24" aria-hidden="true"><path d="M3 3v18M7 3v18M10 3v18M15 3v18M18 3v18M24 3v18M27 3v18M31 3v18M36 3v18M40 3v18M43 3v18M49 3v18M52 3v18M57 3v18"/></svg>';
+const chk = (t, s, puesto, extra = '') => `<button type="button" class="renglon" role="checkbox" aria-checked="${puesto}"><span class="casilla">${ico('tilde')}</span><span class="t"><b>${t}</b><small>${s}</small></span>${extra}</button>`;
+const lamina = (titulo, cuerpo, notas) => `<article class="lamina"><h3>${titulo}</h3><div class="app" data-tema="claro">${cuerpo}</div><dl>${notas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></article>`;
+
+/* ───────── Inicio ───────── */
+const inicioDueno = sis() + barra('El Molino', false, accion('campana', 'Avisos, 2 sin ver', 2) + accion('persona', 'Cambiar de usuario: Dueño')) + alDia
+  + `<main class="cuerpo con-fab">
+      <button type="button" class="panel renglon" style="min-height:72px">${ico('cobro')}<span class="t"><small>Vendido hoy · 112 ventas</small><b style="font-size:var(--l-22);font-weight:800;letter-spacing:-0.02em">$486.320,50</b><small>Abrió Marta, 08:02</small></span>${ico('ir', 'ir')}</button>
+      <h2 class="rotulo">Para resolver</h2>
+      <div class="panel">${r('cobro', '3 cobros a revisar', 'Sin venta anotada', '$41.200,00')}${r('imprimir', '5 etiquetas sin imprimir', 'Cambiaron de precio ayer')}${r('carro', 'Compra de Marta, terminada', 'Falta que la revises en la PC')}${r('persona', '4 clientes deben', 'Desde hace 12 días', '$96.450,00')}</div>
+      <button type="button" class="btn tonal ancho">${ico('asistente')}Preguntale al asistente</button>
+    </main>${fab}${nav('Inicio')}`;
+const inicioEmpleado = sis() + barra('El Molino', false, accion('persona', 'Cambiar de usuario: Marta')) + alDia
+  + `<main class="cuerpo con-fab">
+      <h2 class="rotulo">Compra de hoy ${futuro}</h2>
+      <div class="panel"><div class="renglon" style="align-items:flex-start;padding-top:12px;padding-bottom:12px">${ico('carro')}<span class="t"><b style="font-size:var(--l-16);font-weight:700" translate="no">Maxiconsumo</b><small>38 productos · 9 se acabaron</small><small>Hasta $250.000,00 · te dieron $250.000,00</small></span></div>
+        <div style="padding:0 14px 14px"><button type="button" class="btn lleno principal ancho">Empezar la compra</button></div></div>
+      <h2 class="rotulo">En el local</h2>
+      <div class="panel">${r('falta', 'Anotar lo que falta', 'Recorré las góndolas antes de salir')}${r('imprimir', '5 etiquetas sin imprimir', 'Cambiaron de precio ayer')}${r('lista', '2 notas del turno', 'La última, de Adán, 09:15')}</div>
+    </main>${fab}${nav('Inicio')}`;
+document.getElementById('f-inicio').innerHTML =
+  lamina('Inicio del Dueño', inicioDueno, [['Siempre', 'Franja de estado; vendido hoy'], ['Se abre', '«Vendido hoy» → detalle por medio de pago; cada renglón → su pantalla'], ['Se toca', 'Renglones, asistente, Escanear'], ['Pulgar', 'Escanear y la barra; «Para resolver» queda en el medio']])
+  + lamina('Inicio del empleado que compra', inicioEmpleado, [['Siempre', 'La compra que le mandaron, con el tope'], ['Se toca', '«Empezar la compra» (único botón lleno)'], ['No ve', 'Ventas en plata, ganancias, asistente, clientes'], ['Nuevo', 'Mandar el pedido a una persona (N11) y el tope (N13)']]);
+
+/* ───────── Imprimir ───────── */
+const hojaConsulta = `<section class="hoja baja" role="dialog" aria-modal="false" aria-labelledby="h-c"><div class="asa"></div>
+    <div class="cabeza"><h2 id="h-c">Yerba Playadito 1 kg</h2><button type="button" class="btn-icono" aria-label="Cerrar y seguir escaneando">${ico('cerrar')}</button></div>
+    <div class="contenido"><div class="placa"><small>Precio de venta</small><strong>$4.850,00</strong><em>Stock 14 u · etiqueta impresa el 18/12</em></div>
+      <button type="button" class="btn lleno principal ancho">${ico('imprimir')}Imprimir etiqueta</button>
+      <div class="opciones"><button type="button" class="btn borde">${ico('lapiz')}Cambiar precio</button><button type="button" class="btn borde">Abrir la ficha</button></div></div></section>`;
+const visor = (modo, extra, pista) => sis(true) + `<div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara">${ico('cerrar')}</button><span class="sep"></span>${extra}<button type="button" class="btn-icono" aria-label="Prender la linterna">${ico('linterna')}</button><button type="button" class="btn-icono" aria-label="Escribir el código">${ico('teclado')}</button></div>
+    <div class="marco">${codigo}</div><p class="pista">${pista}</p>`;
+const modos = (act) => `<div class="modos" role="group" aria-label="Modo de la cámara">${['Consultar', 'Etiqueta', 'Mayorista', 'Foto', 'Control'].map((m) => `<button type="button" class="chip" aria-pressed="${m === act}">${m}</button>`).join('')}</div></div>`;
+const camConsultar = visor('Consultar', '', 'Apuntá al código de barras') + modos('Consultar') + hojaConsulta;
+const camEtiqueta = visor('Etiqueta', '<span class="cuenta">7 etiquetas</span>', 'Cada lectura suma una etiqueta')
+  + `<div class="pie-fijo"><button type="button" class="btn lleno principal ancho" style="background:#fff;color:#0E2647">${ico('imprimir')}Imprimir 7 etiquetas</button></div>` + modos('Etiqueta')
+  + `<div class="aviso" style="top:96px;bottom:auto" role="status">${ico('ok')}<span class="t">Aceite Natura 900 ml · agregada</span><button type="button">Deshacer</button></div>`;
+const cola = sis() + barra('Imprimir', false, accion('escanear', 'Escanear para agregar etiquetas')) + alDia
+  + `<div class="cuerpo"><div class="chips" role="group" aria-label="Qué imprimir"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Etiquetas · 7</button><button type="button" class="chip" aria-pressed="false">Carteles de oferta · 2</button></div>
+      <div class="panel">${chk('Yerba Playadito 1 kg', '$4.850,00 · cambió de precio ayer', true)}${chk('Aceite Natura 900 ml', '$3.290,00 · la agregaste recién', true)}${chk('Queso cremoso La Paulina', '$18.900,00 el kilo · $1.890,00 los 100 g', true)}${chk('Fideos Matarazzo 500 g', '$1.250,00 · producto nuevo', true)}${chk('Galletitas Express 3 u', '$2.100,00 · cambió de precio ayer', false)}</div>
+      <button type="button" class="btn texto" style="align-self:flex-start">${ico('escanear')}Escanear para agregar</button></div>
+     <div class="pie-fijo-app"><span class="t">Salen en la impresora de la caja<b>4 elegidas</b></span><button type="button" class="btn lleno principal">${ico('imprimir')}Imprimir 4</button></div>${nav('Imprimir')}`;
+const imprimiendo = sis() + barra('Imprimir', false) + alDia
+  + `<div class="cuerpo"><div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:10px" role="status"><b style="font-size:var(--l-16)">La impresora se frenó</b><p style="font-size:var(--l-14);color:var(--tinta-2)">Salieron 3 de 7 etiquetas. Revisá que tenga papel y que la tapa esté cerrada.</p><div class="avance" aria-hidden="true"><i style="width:43%"></i></div><span class="estado error">${ico('error')}Faltan 4 etiquetas</span></div>
+      <div class="panel">${chk('Fideos Matarazzo 500 g', '$1.250,00 · sin imprimir', true)}${chk('Galletitas Express 3 u', '$2.100,00 · sin imprimir', true)}${chk('Arroz Gallo Oro 1 kg', '$2.480,00 · sin imprimir', true)}${chk('Leche La Serenísima 1 L', '$1.690,00 · sin imprimir', true)}</div></div>
+     <div class="pie-fijo-app"><span class="t">Las 3 que salieron ya no están en la lista<b>4 por imprimir</b></span><button type="button" class="btn lleno principal">Reintentar</button></div>${nav('Imprimir')}`;
+document.getElementById('f-imprimir').innerHTML =
+  lamina('Cámara · Consultar: un producto sin precio', camConsultar, [['Siempre', 'El visor sigue vivo atrás de la hoja'], ['Se abre', 'La hoja sube sola al leer el código'], ['Se toca', '«Imprimir etiqueta»: un toque, sin preguntas'], ['Pulgar', 'Toda la hoja; arriba solo cerrar, linterna y teclado']])
+  + lamina('Cámara · Etiqueta: toda una góndola', camEtiqueta, [['Siempre', 'Contador arriba y botón de imprimir fijo'], ['Responde', 'Vibra y avisa en cada lectura, con «Deshacer»'], ['Se toca', 'Modos abajo; el elegido en blanco'], ['Sin conexión', 'Quedan pedidas y salen al volver (N2)']])
+  + lamina('Imprimir · la cola', cola, [['Siempre', 'Cuántas hay elegidas y por dónde salen'], ['Se toca', 'Casillas, «Imprimir 4», Escanear para agregar'], ['Pulgar', 'El botón de imprimir, fijo abajo'], ['Existe', 'Es la misma cola que ve la PC']])
+  + lamina('Imprimir · la impresora se frenó', imprimiendo, [['Dice', 'Qué pasó, cuántas salieron y qué revisar'], ['Se toca', '«Reintentar» manda solo las que faltan'], ['Por qué', 'La impresora está lejos: el celular tiene que contar qué pasó']]);
+
+/* ───────── Producto y alta ───────── */
+const ficha = sis() + barra('Producto', true, accion('camara', 'Sacar foto')) + alDia
+  + `<main class="cuerpo"><div class="cab-prod"><div class="foto-prod">Sin foto</div><div><b>Yerba Playadito 1 kg</b><small>7790387000129 · Almacén</small></div></div>
+      <div class="placa grande"><small>Precio de venta</small><strong>$4.850,00</strong><em>Costo $3.620,00 · gana 34&nbsp;%</em></div>
+      <button type="button" class="btn lleno principal ancho">${ico('lapiz')}Cambiar precio</button>
+      <div class="opciones"><button type="button" class="btn borde">${ico('imprimir')}Imprimir etiqueta</button><button type="button" class="btn borde">${ico('falta')}Se acabó</button></div>
+      <div class="panel" style="padding:6px 14px"><div class="dato"><span>Stock</span><b>14 u · avisar con 6</b></div><div class="dato"><span>Etiqueta</span><b class="estado aten">${ico('alerta')}Sin imprimir desde el cambio</b></div><div class="dato"><span>Oferta</span><b>Ninguna vigente</b></div><div class="dato"><span>Último precio</span><b>$4.600,00 hasta el 20/12</b></div><div class="dato"><span>Proveedor</span><b>Maxiconsumo · bulto de 10</b></div><div class="dato"><span>Vendido en 7 días</span><b>23 u</b></div></div>
+    </main>${nav('Productos')}`;
+const noEsta = visor('Consultar', '', 'Apuntá al código de barras') + modos('Consultar')
+  + `<section class="hoja baja" role="dialog" aria-modal="false" aria-labelledby="h-n"><div class="asa"></div><div class="cabeza"><h2 id="h-n">Este producto no está cargado</h2><button type="button" class="btn-icono" aria-label="Cerrar y seguir escaneando">${ico('cerrar')}</button></div>
+     <div class="contenido"><p style="font-size:var(--l-14);color:var(--tinta-2)">Código 7790040133402. Por el código parece ser «Galletitas Oreo 118 g».</p><button type="button" class="btn lleno principal ancho">${ico('sumar')}Cargarlo ahora</button><button type="button" class="btn texto ancho">Seguir escaneando</button></div></section>`;
+const alta = sis() + barra('Producto nuevo', true) + alDia
+  + `<main class="cuerpo">
+      <label class="campo apagado"><span>Código de barras</span><span class="caja"><input type="text" name="codigo" value="7790040133402" disabled spellcheck="false"></span></label>
+      <label class="campo"><span>Nombre</span><span class="caja"><input type="text" name="nombre" autocomplete="off" value="Galletitas Oreo 118 g"></span><span class="ayuda">Sugerido por el código. Cambialo si no es.</span></label>
+      <label class="campo importe"><span>Precio de venta</span><span class="caja es-foco"><span class="u">$</span><input type="text" inputmode="decimal" name="precio" autocomplete="off" value="2.350,00"></span></label>
+      <div><span class="rotulo" id="r-rubro" style="display:block;padding:0 0 4px">Rubro</span><div class="chips" role="group" aria-labelledby="r-rubro"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Almacén</button><button type="button" class="chip" aria-pressed="false">Verdulería</button><button type="button" class="chip" aria-pressed="false">Fiambrería</button><button type="button" class="chip" aria-pressed="false">Panadería</button></div></div>
+      <button type="button" class="llave" role="switch" aria-checked="true"><span class="t">Imprimir la etiqueta ahora<small>Sale en la impresora de la caja</small></span><span class="palabra">Prendido</span><span class="riel-llave"></span></button>
+      <p style="font-size:var(--l-12);color:var(--tinta-2)">El costo, el proveedor y lo demás se completan después, desde la ficha o en la PC.</p>
+    </main><div class="pie-fijo-app"><button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal" style="flex:1">Guardar producto</button></div>`;
+document.getElementById('f-producto').innerHTML =
+  lamina('Ficha de producto (Dueño)', ficha, [['Siempre', 'Nombre y la placa del precio (el único amarillo)'], ['Se toca', 'Cambiar precio; etiqueta y «Se acabó» de un toque'], ['Todo a la vista', 'Los datos están en la misma pantalla; no hay «Ver más»'], ['El cajero', 'No ve costo ni «gana 34 %»; ve el resto']])
+  + lamina('Cámara · el código no existe', noEsta, [['Dice', 'Qué pasó y qué parece ser el producto'], ['Se toca', '«Cargarlo ahora» o seguir'], ['Responde', 'Tono grave y dos vibraciones: se nota sin mirar']])
+  + lamina('Alta rápida', alta, [['Pide', 'Solo nombre, precio y rubro: lo justo para vender y etiquetar'], ['Teclado', 'Numérico con coma en el precio'], ['Pulgar', '«Guardar producto» fijo abajo, arriba del teclado'], ['Al guardar', 'Sale la etiqueta y vuelve a la cámara']]);
+
+/* ───────── Compra en el mayorista ───────── */
+const sello = (c, i, t) => `<span class="sello ${c}">${ico(i)}${t}</span>`;
+const item = (t, s, motivo, hecho) => `<button type="button" class="renglon ${hecho ? 'tildado' : ''}" style="min-height:72px"><span class="casilla ${hecho ? 'puesta' : ''}">${ico('tilde')}</span><span class="t"><b>${t}</b>${s.split(' · ').map((x) => `<small>${x}</small>`).join('')}</span>${motivo}</button>`;
+const cuenta = (llevas, pct, resto) => `<div class="cuenta-fija"><div class="n"><span>Llevás</span><b>${llevas}</b><span>de $250.000,00</span></div><div class="avance" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="n"><span>${resto}</span><span>Consultar si sube más de 10&nbsp;%</span></div></div>`;
+const compra = sis() + barra('Compra en Maxiconsumo', true, accion('escanear', 'Escanear un producto')) + sinRed('Sin conexión · 14 cambios por subir')
+  + cuenta('$184.300,00', 74, '14 de 38 productos')
+  + `<main class="cuerpo"><div class="chips" role="group" aria-label="Filtrar la lista"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Falta comprar · 24</button><button type="button" class="chip" aria-pressed="false">Solo lo que se acabó · 5</button><button type="button" class="chip" aria-pressed="false">Todo</button></div>
+      <h2 class="rotulo">Almacén</h2>
+      <div class="panel">${item('Aceite Natura 900 ml', '2 bultos de 12 · Último: $28.920,00', sello('error', 'falta', 'Se acabó'))}${item('Yerba Playadito 1 kg', '3 bultos de 10 · Último: $36.200,00', sello('aten', 'alerta', 'Queda poco'))}${item('Fideos Matarazzo 500 g', '1 bulto de 24 · Último: $21.360,00', sello('apagado', 'ok', 'Se vende'))}</div>
+      <h2 class="rotulo">Bebidas</h2>
+      <div class="panel">${item('Coca-Cola 2,25 L', '4 packs de 8 · Último: $19.840,00', sello('error', 'falta', 'Se acabó'))}</div>
+    </main><div class="pie-fijo-app"><button type="button" class="btn borde">${ico('oferta')}Vi una oferta</button><button type="button" class="btn lleno principal" style="flex:1">Terminar</button></div>`;
+const renglonHoja = sis() + barra('Compra en Maxiconsumo', true) + sinRed('Sin conexión · 14 cambios por subir') + cuenta('$184.300,00', 74, '14 de 38 productos')
+  + `<main class="cuerpo"></main><div class="velo"></div>
+     <section class="hoja" role="dialog" aria-modal="true" aria-labelledby="h-r"><div class="asa"></div><div class="cabeza"><h2 id="h-r">Aceite Natura 900 ml</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div>
+     <div class="contenido"><p style="font-size:var(--l-14);color:var(--tinta-2)">Pedido: 2 bultos de 12 (24 unidades). La última vez, $28.920,00 el bulto.</p>
+       <label class="campo importe"><span>¿Cuánto sale hoy el bulto?</span><span class="caja es-foco"><span class="u">$</span><input type="text" inputmode="decimal" name="costo-hoy" autocomplete="off" value="34.200,00"></span></label>
+       <div class="panel" style="padding:12px 14px;background:var(--cont-aten);border-color:transparent;color:var(--sobre-cont-aten)" role="status"><span class="estado" style="color:inherit;font-size:var(--l-14)">${ico('alerta')}18&nbsp;% más caro que la última vez</span><p style="font-size:var(--l-12);color:inherit;margin-top:4px">$2.850,00 cada uno; antes $2.410,00. Adán pidió que le consultes desde 10&nbsp;%.</p></div>
+       <button type="button" class="btn lleno principal ancho">${ico('compartir')}Avisarle a Adán</button>
+       <div class="opciones"><button type="button" class="btn borde">Lo llevo igual</button><button type="button" class="btn borde">Llevo menos</button><button type="button" class="btn borde">No había</button><button type="button" class="btn borde">No lo llevo</button></div>
+       <button type="button" class="btn texto ancho">${ico('escanear')}Llevé otro: escanear el reemplazo</button></div></section>`;
+const fin = sis() + barra('Terminar la compra', true) + sinRed('Sin conexión · 38 cambios por subir')
+  + `<main class="cuerpo"><div class="panel" style="padding:8px 14px"><div class="dato"><span>Gastaste</span><b style="font-size:var(--l-19)">$241.850,00</b></div><div class="dato"><span>Te dieron</span><b>$250.000,00</b></div><div class="dato"><span>Tenés que devolver</span><b style="font-size:var(--l-19)">$8.150,00</b></div></div>
+      <div class="panel" style="padding:8px 14px"><div class="dato"><span>Llevaste</span><b>31 productos</b></div><div class="dato"><span>Llevaste menos</span><b>3</b></div><div class="dato"><span>No había</span><b>2</b></div><div class="dato"><span>Estaban caros</span><b>2</b></div><div class="dato"><span>Reemplazos</span><b>1</b></div></div>
+      <h2 class="rotulo">Boleta</h2>
+      <div class="panel"><div class="renglon">${ico('camara')}<span class="t"><b>2 fotos sacadas</b><small>Se leen cuando vuelva la conexión</small></span><button type="button" class="btn texto">Sacar otra</button></div></div>
+      <p style="font-size:var(--l-12);color:var(--tinta-2)">Adán va a ver la compra en la PC para revisar los costos. Vos no cambiás ningún precio.</p>
+    </main><div class="pie-fijo-app"><button type="button" class="btn lleno principal" style="flex:1">Terminé la compra</button></div>`;
+document.getElementById('f-compra').innerHTML =
+  lamina('Compra de hoy · la lista', compra, [['Siempre', 'La cuenta contra el tope y cuántos faltan (fija arriba)'], ['Cada renglón', 'Cuánto comprar en bultos, último costo y por qué está'], ['Se toca', 'Un renglón abre su hoja; o se escanea el producto'], ['Pulgar', '«Terminar la compra» y «Vi una oferta», fijos abajo'], ['Nuevo', 'N11 lista = pedido · N12 motivo · N13 tope · N2 sin conexión']])
+  + lamina('Un renglón que vino más caro', renglonHoja, [['Avisa', 'Cuánto más caro, con ícono y palabra, y la regla del Dueño'], ['Se toca', 'Una respuesta de un toque; nada para escribir'], ['Avisarle', 'Abre WhatsApp con el texto armado; no necesita el sistema'], ['Normal', 'Si el precio está dentro del tope, el botón lleno es «Lo llevé»']])
+  + lamina('Terminar: rendición y boleta', fin, [['Dice', 'Cuánto gastó y cuánto vuelto devuelve'], ['Pide', 'La foto de la boleta'], ['Después', 'Sube solo; el Dueño revisa la compra armada en la PC'], ['Nunca', 'El empleado no cambia costos ni precios de venta']]);
+
+/* ───────── Estados ───────── */
+const fichaSinRed = sis() + barra('Producto', true) + sinRed('Sin conexión · datos de hoy 08:10')
+  + `<main class="cuerpo"><div class="cab-prod"><div class="foto-prod">Sin foto</div><div><b>Yerba Playadito 1 kg</b><small>7790387000129 · Almacén</small></div></div>
+      <div class="placa grande"><small>Precio de venta</small><strong>$4.850,00</strong><em>Precio de la copia de las 08:10</em></div>
+      <div class="panel" style="padding:12px 14px;background:var(--cont-apagado);border-color:transparent;color:var(--sobre-cont-apagado)" role="status"><span class="estado" style="color:inherit;font-size:var(--l-14)">${ico('sinred')}Sin conexión con el local</span><p style="font-size:var(--l-12);color:inherit;margin-top:4px">El precio no se puede cambiar ahora. La etiqueta y «Se acabó» quedan pedidos y suben solos.</p></div>
+      <button type="button" class="btn lleno principal ancho" disabled>${ico('lapiz')}Cambiar precio</button>
+      <div class="opciones"><button type="button" class="btn borde">${ico('imprimir')}Pedir etiqueta</button><button type="button" class="btn borde">${ico('falta')}Se acabó</button></div></main>${nav('Productos')}`;
+const colaVacia = sis() + barra('Imprimir', false, accion('escanear', 'Escanear para agregar etiquetas')) + alDia
+  + `<div class="cuerpo"><div class="chips" role="group" aria-label="Qué imprimir"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Etiquetas</button><button type="button" class="chip" aria-pressed="false">Carteles de oferta · 2</button></div>
+     <div class="vacio">${ico('imprimir')}<b>No hay etiquetas para imprimir</b><p>Aparecen solas cuando cambia un precio. También podés escanear un producto de la góndola.</p><button type="button" class="btn lleno principal">${ico('escanear')}Escanear para agregar</button></div></div>${nav('Imprimir')}`;
+const cargando = sis() + barra('Compras', false) + alDia
+  + `<div class="cuerpo"><span class="sr" role="status">Cargando la compra…</span><div class="panel" aria-hidden="true">${[72, 58, 66, 50, 61].map((w) => `<div class="renglon" style="min-height:64px"><span class="esq" style="width:24px;height:24px"></span><span class="t"><span class="esq" style="width:${w}%"></span><span class="esq" style="width:${w - 22}%;margin-top:8px;height:10px"></span></span><span class="esq" style="width:72px;height:20px"></span></div>`).join('')}</div></div>${nav('Compras')}`;
+document.getElementById('f-estados').innerHTML =
+  lamina('Ficha sin conexión', fichaSinRed, [['Regla', 'Lo que toca plata no se guarda para después; las anotaciones sí'], ['Dice', 'De cuándo es el precio y qué se puede hacer igual']])
+  + lamina('Imprimir · sin nada', colaVacia, [['Enseña', 'De dónde salen las etiquetas y cómo agregar una']])
+  + lamina('Cargando', cargando, [['Muestra', 'La silueta de lo que viene, nunca una rueda sola']]);
+
+/* ───────── Mandos ───────── */
+document.querySelectorAll('[data-tema-btn]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.lamina .app').forEach((a) => { a.dataset.tema = b.dataset.temaBtn; });
+  document.querySelectorAll('[data-tema-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+document.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => {
+  const [w, h] = b.dataset.tam.split('x');
+  document.documentElement.style.setProperty('--ancho', w + 'px'); document.documentElement.style.setProperty('--alto', h + 'px');
+  document.querySelectorAll('[data-tam]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const q = new URLSearchParams(location.search);
+if (q.get('tema')) document.querySelector(`[data-tema-btn="${q.get('tema')}"]`)?.click();
+if (q.get('tam')) document.querySelector(`[data-tam="${q.get('tam')}"]`)?.click();
+</script>
+</body>
+</html>

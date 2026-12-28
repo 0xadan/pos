@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,6 +100,10 @@ func sinStaging(t *testing.T, dir string) {
 
 func TestRecuperarCopiaDesdeLaPantalla(t *testing.T) {
 	r, id := conCopia(t)
+	// Armar la copia con el PIN dejó al Dueño verificado (ADR 0133): los rechazos del PIN se prueban después de salir.
+	if s, b := r.post("/api/operador/salir", map[string]any{}); s != http.StatusOK {
+		t.Fatalf("salir = %d %s", s, b)
+	}
 
 	// Sin PIN, con PIN malo, con frase mala o una copia que no existe: nada queda preparado.
 	if s, b := r.preparar(id, "", fraseCopias); s != 409 || codigoDe(b) != "pin_requerido" {
@@ -147,8 +152,12 @@ func TestRecuperarCopiaDesdeLaPantalla(t *testing.T) {
 		} `json:"perdidas"`
 		Avisos []string `json:"avisos"`
 	}
-	if s != 200 || json.Unmarshal(b, &p) != nil || p.ID == "" || p.CopiaDe == "" || p.Perdidas.Ventas != 1 || len(p.Avisos) == 0 {
+	if s != 200 || json.Unmarshal(b, &p) != nil || p.ID == "" || p.CopiaDe == "" || p.Perdidas.Ventas != 1 || p.Avisos == nil {
 		t.Fatalf("preparar = %d %s", s, b)
+	}
+	// Sin facturas que perder no hay avisos de más; y en pantalla se llama «contraseña», no «frase».
+	if aviso := strings.Join(p.Avisos, " "); aviso != "" {
+		t.Errorf("avisos = %q", aviso)
 	}
 	if s, b := r.confirmar(p.ID, ""); s != 400 || codigoDe(b) != "falta_confirmar" {
 		t.Fatalf("sin confirmar = %d %s", s, b)

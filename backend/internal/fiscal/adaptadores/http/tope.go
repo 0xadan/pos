@@ -93,6 +93,8 @@ type cuitTopeSalida struct {
 	Categoria         string           `json:"categoria"`
 	Tope              *int64           `json:"tope_anual_centavos"`
 	Facturado         int64            `json:"facturado_centavos"`
+	FacturadoSistema  int64            `json:"facturado_sistema_centavos"`
+	FacturadoAfuera   int64            `json:"facturado_afuera_centavos"`
 	EnTramite         int64            `json:"en_tramite_centavos"`
 	CategoriaInvalida bool             `json:"categoria_invalida"`
 	PorcentajePB      *int64           `json:"porcentaje_pb"`
@@ -111,6 +113,7 @@ func (m *manejador) resumenTope(w http.ResponseWriter, r *http.Request) {
 	for _, c := range res.Cuits {
 		s := cuitTopeSalida{
 			CUIT: c.CUIT, RazonSocial: c.RazonSocial, Categoria: c.Categoria, Facturado: int64(c.Facturado), EnTramite: int64(c.EnTramite),
+			FacturadoSistema: int64(c.FacturadoSistema), FacturadoAfuera: int64(c.FacturadoAfuera),
 			CategoriaInvalida: c.CategoriaInvalida, Nivel: string(c.Estado.Nivel), Proyeccion: proyeccionSalida{Tipo: string(c.Estado.Proyeccion.Tipo)},
 		}
 		if c.TopeAnualCentavos != nil {

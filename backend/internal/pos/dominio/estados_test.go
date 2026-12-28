@@ -54,6 +54,7 @@ func TestVenta_MaquinaEstados74(t *testing.T) {
 		dominio.EvPausar,
 		dominio.EvRetomar,
 		dominio.EvCancelar,
+		dominio.EvDescartar,
 		dominio.EvIniciarPagoIntegrado,
 		dominio.EvPagoFallido,
 		dominio.EvConfirmarIntegrado,
@@ -76,6 +77,7 @@ func TestVenta_MaquinaEstados74(t *testing.T) {
 	validas := map[[2]string]dominio.EstadoVenta{
 		{string(dominio.VentaEnCurso), string(dominio.EvPausar)}:                    dominio.VentaPausada,
 		{string(dominio.VentaPausada), string(dominio.EvRetomar)}:                   dominio.VentaEnCurso,
+		{string(dominio.VentaPausada), string(dominio.EvDescartar)}:                 dominio.VentaCancelada,
 		{string(dominio.VentaEnCurso), string(dominio.EvCancelar)}:                  dominio.VentaCancelada,
 		{string(dominio.VentaEnCurso), string(dominio.EvIniciarPagoIntegrado)}:      dominio.VentaEsperandoPago,
 		{string(dominio.VentaEsperandoPago), string(dominio.EvPagoFallido)}:         dominio.VentaEnCurso,

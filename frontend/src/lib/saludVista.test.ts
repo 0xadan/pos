@@ -27,5 +27,30 @@ describe('saludVista', () => {
 it('RF-25: la restauración sin probar va en «Para tener en cuenta» y explica cómo se hace', () => {
   const [grupo] = agruparAvisos([{ codigo: 'RESTAURACION_SIN_PROBAR', nivel: 'advertencia', texto: 'Toca probar que el backup se puede restaurar.', datos: {} }])
   expect(grupo.grupo).toBe('tener-en-cuenta')
-  expect(grupo.avisos[0].detalle).toBe('Es una vez por mes, en otra computadora y con la frase del Dueño.')
+  expect(grupo.avisos[0].detalle).toBe('Es una vez por mes, en otra computadora y con la contraseña de las copias.')
+})
+
+// Auditoría 2026-12-26, U-042: el detalle dice qué hacer y dónde, sin hablar del Dueño en tercera persona y con los
+// nombres del menú.
+describe('saludVista: qué hacer y dónde', () => {
+  const detalle = (codigo: string, texto = 'Aviso.') => partirAviso(aviso(codigo, texto)).detalle
+
+  it('las copias', () => {
+    expect(detalle('BACKUP_NO_CREADO', 'Falta cargar la contraseña de las copias.')).toBe('Cargala en Copias de seguridad.')
+    expect(detalle('BACKUP_NO_CREADO', 'El último backup no se pudo crear.')).toBe('No se pudo armar la copia. Revisalo en Copias de seguridad.')
+    expect(detalle('BACKUP_NO_SUBIDO')).toBe('No llegó a Google Drive. Revisalo en Copias de seguridad.')
+  })
+
+  it('las facturas y el certificado', () => {
+    expect(detalle('PENDIENTE_CAE')).toBe('Se destraban en Facturas.')
+    expect(detalle('CERTIFICADO_VENCIDO')).toBe('Renovalo en Configuración › Facturación y tope.')
+    expect(detalle('CERTIFICADO_POR_VENCER')).toBe('Renovalo en Configuración › Facturación y tope.')
+  })
+})
+
+// Auditoría 2026-12-26: con una sola factura trabada, el detalle va en singular.
+it('una sola factura trabada: «Se destraba»; con varias o sin el dato, «Se destraban»', () => {
+  const con = (cantidad: number) => partirAviso({ codigo: 'PENDIENTE_CAE', nivel: 'advertencia', texto: 'Aviso.', datos: { cantidad } }).detalle
+  expect(con(1)).toBe('Se destraba en Facturas.')
+  expect(con(3)).toBe('Se destraban en Facturas.')
 })

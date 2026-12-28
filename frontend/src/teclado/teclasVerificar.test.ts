@@ -82,6 +82,8 @@ const SECCION5: Array<[string, ReturnType<typeof ev>]> = [
   ['U', ev('u')],
   ['H', ev('h')],
   ['Supr', ev('Delete')],
+  ['+', ev('+')],
+  ['-', ev('-')],
   ['↑', ev('ArrowUp')],
   ['↓', ev('ArrowDown')],
 ]

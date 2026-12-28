@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, esperarConectada, limpiarTicketSiExiste } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, locale: 'es-AR' })
@@ -109,16 +110,17 @@ test('HU-23 @PC-6 «Cargala» RF-83: la boleta queda a revisar, no cambia nada h
 
   const tarjeta = m.locator('[data-testid="asistente-borrador"][data-tipo="COMPRA_A_REVISAR"]')
   await expect(tarjeta).toBeVisible()
-  await expect(tarjeta.getByTestId('asistente-compra-estado')).toHaveText('A revisar')
-  await expect(tarjeta).toContainText('Vence en')
+  await expect(tarjeta).toContainText('BORRADOR · no se guardó nada todavía')
   expect(await (await page.request.get('/api/productos')).text()).toBe(productosAntes)
 
   await tarjeta.getByTestId('asistente-revisar-compra').click()
   await expect(page).toHaveURL(/#\/compras\/boleta\/lectura\/\d+/)
+  // La boleta abre en la revisión; el vencimiento y «Guardar la compra» están en el paso siguiente.
+  await page.getByTestId('pasar-compra').click()
   await expect(page.getByTestId('boleta-restantes')).toContainText('Vence en')
   expect(await (await page.request.get('/api/productos')).text()).toBe(productosAntes)
 
-  const guardar = page.getByRole('button', { name: /Guardar compra/ })
+  const guardar = page.getByTestId('guardar-boleta')
   await expect(guardar).toBeEnabled()
   await guardar.click()
   await expect(page).toHaveURL(/#\/compras\/\d+$/)
@@ -129,7 +131,7 @@ test('HU-23 @PC-6 «Cargala» RF-83: la boleta queda a revisar, no cambia nada h
   const m2 = await abrirAsistente(page)
   await m2.getByTestId('asistente-fila').first().click()
   const cargada = m2.locator('[data-testid="asistente-borrador"][data-tipo="COMPRA_A_REVISAR"]').first()
-  await expect(cargada.getByTestId('asistente-compra-estado')).toHaveText('✓ Cargada')
+  await expect(cargada.getByTestId('asistente-compra-estado')).toHaveText('Cargada')
   await m2.getByTestId('asistente-ver-compra').click()
   await expect(page).toHaveURL(new RegExp(`#/compras/${compraId}$`))
 })
@@ -165,7 +167,7 @@ test('RF-83 @PC-6: «La armó el asistente» se ve en la cola de etiquetas y en 
 
   await page.goto('/#/ofertas')
   await expect(page.getByTestId('oferta-armada-asistente').first()).toContainText('La armó el asistente')
-  await page.getByTestId('oferta-fila').first().click()
+  await page.getByTestId('oferta-abrir').first().click()
   await expect(page.getByTestId('ficha-oferta').getByTestId('oferta-armada-asistente')).toHaveText('La armó el asistente')
 
   await page.goto('/#/etiquetas')
@@ -181,6 +183,7 @@ test('CP-56 @PC-6 RN-21: el Cajero no ve el asistente, la API lo rechaza y no ga
   const usados = async (): Promise<number> => ((await (await page.request.get('/api/asistente/estado')).json()) as { usados_hoy: number }).usados_hoy
   const antes = await usados()
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/\d/g, 'x')}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario.id
@@ -189,8 +192,8 @@ test('CP-56 @PC-6 RN-21: el Cajero no ve el asistente, la API lo rechaza y no ga
     expect((await page.request.post('/api/operador', con({ usuario_id: cajero, pin: '4321' }))).status()).toBe(200)
     await page.reload()
     await esperarConectada(page)
-    await page.getByRole('button', { name: 'Caja y cierres' }).click()
-    await expect(page.getByTestId('menu-item-informe-ventas')).toBeVisible()
+    await page.getByRole('button', { name: 'Caja y turno' }).click()
+    await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
     await expect(page.getByTestId('menu-item-asistente')).toHaveCount(0)
     const m = await page.request.post('/api/asistente/mensajes', {
       headers: { Origin: ORIGEN },

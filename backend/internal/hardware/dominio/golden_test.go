@@ -89,6 +89,32 @@ func casosGolden() []casoGolden {
 			contiene: []string{"REIMPRESIÓN", fila("Ticket Nº 123", "05/12/2026 14:30", 48)},
 		},
 		{
+			// T-NUE-02: la nota del ticket, al pie y partida por palabra.
+			nombre: "ticket-con-nota", ticket: true,
+			generar: ticket48(func() dominio.DatosTicket {
+				d := datosEfectivoVuelto()
+				d.Nota = "Retira a las 18 la vecina del 3.º B; guardar el pan aparte, en la bolsa de tela."
+				return d
+			}),
+			contiene: []string{
+				"Documento no válido como factura",
+				"Nota: Retira a las 18 la vecina del 3.º B;", "guardar el pan aparte, en la bolsa de tela.",
+			},
+		},
+		{
+			// T-NUE-11: el mensaje al pie es lo último, después de la leyenda y de la nota.
+			nombre: "ticket-mensaje-pie", ticket: true,
+			generar: ticket48(func() dominio.DatosTicket {
+				d := datosEfectivoVuelto()
+				d.Nota = "Retira a las 18"
+				d.Comercio.MensajePie = "¡Gracias por su compra, vuelva pronto!"
+				return d
+			}),
+			contiene: []string{
+				"Documento no válido como factura", "Nota: Retira a las 18", "¡Gracias por su compra, vuelva pronto!",
+			},
+		},
+		{
 			nombre:  "solo-pulso",
 			generar: func() ([]byte, error) { return dominio.PulsoCajon(2) },
 		},
@@ -161,7 +187,7 @@ func casosGoldenCaja() []casoGolden {
 
 // RF-04 RF-39 RF-47 CP-04 @PC-1 HU-04; T-PC1-18: 11.1 RF-50 RF-69 RF-20 HU-18 HU-20; T-DIS-04: RF-64 (informe)
 func TestGolden_Escpos(t *testing.T) {
-	for _, c := range append(append(casosGolden(), casosGoldenCaja()...), casosGoldenInforme()...) {
+	for _, c := range append(append(append(casosGolden(), casosGoldenCaja()...), casosGoldenCobroCC()...), append(casosGoldenInforme(), casosGoldenListado()...)...) {
 		t.Run(c.nombre, func(t *testing.T) {
 			got, err := c.generar()
 			if err != nil {

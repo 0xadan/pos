@@ -3,7 +3,7 @@
   // CartelLista del lienzo, con los textos y números de `Partes` (RF-16, ADR 0068). La pantalla no calcula
   // plata: solo da forma a lo que trae el backend.
   import Dibujo from './Dibujo.svelte'
-  import { BLANCO, R, T, badge, pie, precio, tach, type El } from './dibujo'
+  import { BLANCO, R, T, W, badge, pie, precio, tach, type El } from './dibujo'
   import { TEXTOS_CARTEL, datosCartel, rangoFechas } from '../../../lib/cartelesTextos'
   import type { Partes } from '../../../lib/cartelesApi'
 
@@ -26,9 +26,14 @@
     for (const p of lista) {
       const d = datosCartel(p)
       if (lista.indexOf(p) % 2 === 0) o.push(R(2, y, 68, 13, 1.2, BLANCO, '#000', 0.35))
-      o.push(T(5, y + 5.6, d.nombre, 3.4, { maxw: 33 }))
-      if (p.modelos.a4.includes('dos_por_uno')) o.push(...badge(5, y + 10.8, '2x1', 2.8, 0.8).els, T(14, y + 10.6, 'las dos', 2.5, { b: false }))
-      else if (d.antesTexto) o.push(...tach(5, y + 10.5, `antes ${d.antesTexto}`, 2.5, false))
+      const dosPorUno = p.modelos.a4.includes('dos_por_uno')
+      // El precio de una oferta por cantidad es el de todas juntas: «2 × Yerba» (el 2x1 ya lo dice abajo).
+      o.push(T(5, y + 5.6, d.n !== null && !dosPorUno ? `${d.n} × ${d.nombre}` : d.nombre, 3.4, { maxw: 33 }))
+      if (dosPorUno) o.push(...badge(5, y + 10.8, '2x1', 2.8, 0.8).els, T(14, y + 10.6, 'las dos', 2.5, { b: false }))
+      else if (d.porPeso) {
+        o.push(T(5, y + 10.5, d.unidad, 2.5))
+        if (d.antesTexto) o.push(...tach(6.5 + W(d.unidad, 2.5), y + 10.5, `antes ${d.antesTexto}`, 2.5, false))
+      } else if (d.antesTexto) o.push(...tach(5, y + 10.5, `antes ${d.antesTexto}`, 2.5, false))
       else if (p.condicion) o.push(T(5, y + 10.5, p.condicion, 2.5, { b: false, maxw: 34 }))
       if (d.precio) o.push(...precio(67, y + 10.5, d.precio.entero, d.precio.centavos, 9, 26).els)
       y += 14

@@ -15,11 +15,13 @@
 //   export function validarFotoLocal(f: { type: string; size: number }): string | null
 import { describe, expect, it } from 'vitest'
 import {
+  motivoNoGuardar,
+  motivoNoLeer,
+  motivoNoSumar,
   MOTIVOS,
   claseErrorLectura,
   motivoPrincipal,
   textoDescartadas,
-  textoLeido,
   textoMotivo,
   textoOfertasBajoPiso,
   textoRestantes,
@@ -96,10 +98,12 @@ describe('motivoPrincipal', () => {
 
 describe('textoVariacion (HU-20)', () => {
   it('sube, baja y decimales: salen de variacion_pb, sin calcular', () => {
-    expect(textoVariacion(1500)).toBe('Subió 15%')
-    expect(textoVariacion(-2200)).toBe('Bajó 22%')
-    expect(textoVariacion(1505)).toBe('Subió 15,05%')
-    expect(textoVariacion(-3333)).toBe('Bajó 33,33%')
+    expect(textoVariacion(1500)).toBe('Subió 15 %')
+    expect(textoVariacion(-2200)).toBe('Bajó 22 %')
+    expect(textoVariacion(1505)).toBe('Subió 15 %')
+    expect(textoVariacion(1707)).toBe('Subió 17 %')
+    expect(textoVariacion(50)).toBe('Subió 0,5 %')
+    expect(textoVariacion(-3333)).toBe('Bajó 33 %')
   })
   it('0 y null no dicen nada', () => {
     expect(textoVariacion(0)).toBeNull()
@@ -108,20 +112,14 @@ describe('textoVariacion (HU-20)', () => {
 })
 
 describe('textos de la lectura', () => {
-  it('textoLeido junta lo leído de cantidad y pack', () => {
-    expect(textoLeido('2', 'x8')).toBe('2 · x8')
-    expect(textoLeido('5 kg', 'x4')).toBe('5 kg · x4')
-    expect(textoLeido('12', null)).toBe('12')
-    expect(textoLeido(null, 'x8')).toBe('x8')
-    expect(textoLeido(null, null)).toBeNull()
-  })
   it('plurales de descartadas', () => {
     expect(textoDescartadas(1)).toBe('1 renglón no se pudo leer.')
     expect(textoDescartadas(2)).toBe('2 renglones no se pudieron leer.')
   })
   it('plurales de ofertas bajo el piso (CP-60): «está», no «quedó»', () => {
-    expect(textoOfertasBajoPiso(1)).toBe('1 oferta está bajo el piso.')
-    expect(textoOfertasBajoPiso(3)).toBe('3 ofertas están bajo el piso.')
+    expect(textoOfertasBajoPiso(1, 'Fanta a $2.700')).toBe('Con el costo nuevo, la oferta «Fanta a $2.700» queda bajo tu margen mínimo.')
+    expect(textoOfertasBajoPiso(1)).toBe('Con el costo nuevo, una oferta queda bajo tu margen mínimo.')
+    expect(textoOfertasBajoPiso(3)).toBe('Con el costo nuevo, 3 ofertas quedan bajo tu margen mínimo.')
   })
   it('plurales de lecturas restantes', () => {
     expect(textoRestantes(27)).toBe('Quedan 27 lecturas hoy.')
@@ -165,5 +163,27 @@ describe('validarFotoLocal (RF-72: mismas reglas y textos que el backend)', () =
     expect(validarFotoLocal({ type: 'image/png', size: 2048 })).toBeNull()
     expect(validarFotoLocal({ type: 'image/jpeg', size: 2048 })).toBeNull()
     expect(validarFotoLocal({ type: 'image/png', size: 0 })).toBe('Esa imagen no se puede leer. Subí una foto JPG o PNG.')
+  })
+})
+
+// U-092: un botón apagado dice por qué.
+describe('motivos de un botón apagado (U-092)', () => {
+  it('«Leer la boleta» sin proveedor', () => {
+    expect(motivoNoLeer(null)).toBe('Elegí el proveedor para leerla.')
+    expect(motivoNoLeer(7)).toBeNull()
+  })
+  it('«+» de un renglón', () => {
+    expect(motivoNoSumar({ producto: null, propuesta: null, estadoRev: 'al_dia' })).toBeNull() // ya lo dice el renglón: «sin producto»
+    expect(motivoNoSumar({ producto: {}, propuesta: null, estadoRev: 'al_dia' })).toBe('Falta la cantidad y el costo.')
+    expect(motivoNoSumar({ producto: {}, propuesta: {}, estadoRev: 'pendiente' })).toBe('Comparando el costo…')
+    expect(motivoNoSumar({ producto: {}, propuesta: {}, estadoRev: 'fallo' })).toBeNull() // ya lo dice el renglón, con «Reintentar»
+    expect(motivoNoSumar({ producto: {}, propuesta: {}, estadoRev: 'al_dia' })).toBeNull()
+  })
+  it('«Guardar la compra»', () => {
+    expect(motivoNoGuardar({ tildadas: 0, bloqueo: null, calculo: 'inactivo' })).toBe('Sumá al menos un producto.')
+    expect(motivoNoGuardar({ tildadas: 2, bloqueo: 'Revisá el IVA.', calculo: 'inactivo' })).toBe('Revisá el IVA.')
+    expect(motivoNoGuardar({ tildadas: 2, bloqueo: null, calculo: 'calculando' })).toBe('Calculando los impuestos…')
+    expect(motivoNoGuardar({ tildadas: 2, bloqueo: null, calculo: 'error' })).toBe('Falta calcular los impuestos.')
+    expect(motivoNoGuardar({ tildadas: 2, bloqueo: null, calculo: 'inactivo' })).toBeNull()
   })
 })

@@ -3,6 +3,7 @@
 // WebSocket y el flag apagado. Solo lectura: no muta nada en el backend. T-PC5-05.
 import { qrDeJSON, qrEnEspera, ticketDeJSON, TICKET_VACIO, type VisorTicket } from '../lib/visor'
 import { leerTicketVisor, type RespuestaVisor } from '../lib/visorApi'
+import type { FacturaVisor } from '../lib/visorFactura'
 import type { EstadoConexion, MensajeWS } from '../lib/ws'
 import { api as apiSesion } from './sesion.svelte'
 
@@ -16,10 +17,12 @@ export interface EstadoVisor {
   pagadoCentavos: number | null
   sinConexion: boolean
   apagado: boolean
+  /** Factura cuyo QR pidió mostrar la caja (RF-55); se va con la venta siguiente. */
+  factura: FacturaVisor | null
 }
 
 export function crearVisor(leer: () => Promise<RespuestaVisor>) {
-  const estado = $state<EstadoVisor>({ ticket: TICKET_VACIO, pagadoCentavos: null, sinConexion: false, apagado: false })
+  const estado = $state<EstadoVisor>({ ticket: TICKET_VACIO, pagadoCentavos: null, sinConexion: false, apagado: false, factura: null })
   let activo = false
   let versionWS = 0
   let lectura = 0
@@ -56,7 +59,10 @@ export function crearVisor(leer: () => Promise<RespuestaVisor>) {
     estado.apagado = false
     estado.ticket = t
     // Sobrevive al ticket vacío que llega justo después del pago; se va con una venta nueva.
-    if (t.items.length > 0) quitarGracias()
+    if (t.items.length > 0) {
+      quitarGracias()
+      estado.factura = null
+    }
   }
 
   function alMensajeWS(m: MensajeWS): void {
@@ -121,8 +127,15 @@ export function crearVisor(leer: () => Promise<RespuestaVisor>) {
     lectura++
   }
 
+  /** La caja pidió mostrar el QR de una factura. */
+  function mostrarFactura(f: FacturaVisor): void {
+    quitarGracias()
+    estado.factura = f
+  }
+
   return {
     estado,
+    mostrarFactura,
     iniciar,
     cargar,
     alMensajeWS,

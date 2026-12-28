@@ -65,6 +65,14 @@ type apiCaja struct {
 	*api
 	reloj *reloj.Falso
 	num   int64
+	movs  int
+}
+
+// mover registra un movimiento con una clave de envío nueva (ADR 0019).
+func (a *apiCaja) mover(cuerpo string) respuesta {
+	a.t.Helper()
+	a.movs++
+	return a.post("/api/caja/movimientos", strings.Replace(cuerpo, "{", fmt.Sprintf(`{"clave_solicitud":"mov-%d",`, a.movs), 1))
 }
 
 func nuevaAPICaja(t *testing.T) *apiCaja {
@@ -192,7 +200,7 @@ func TestHTTP_Movimientos(t *testing.T) {
 	a := nuevaAPICaja(t)
 
 	// Sin turno: 409 sin_turno.
-	a.post("/api/caja/movimientos", `{"tipo":"RETIRO","monto_centavos":5000000}`).quiereError(t, http.StatusConflict, "sin_turno", msjSinTurno)
+	a.mover(`{"tipo":"RETIRO","monto_centavos":5000000}`).quiereError(t, http.StatusConflict, "sin_turno", msjSinTurno)
 
 	turno := a.abrir(2_000_000)
 	sur := a.proveedor("Distribuidora Sur", false)
@@ -200,7 +208,7 @@ func TestHTTP_Movimientos(t *testing.T) {
 	a.reloj.Avanzar(time.Hour)
 
 	t.Run("Alt+I HU-18 201 con cuerpo", func(t *testing.T) {
-		r := a.post("/api/caja/movimientos", `{"tipo":"INGRESO","monto_centavos":1000000,"concepto":"Cambio del banco"}`).quiere(t, http.StatusCreated)
+		r := a.mover(`{"tipo":"INGRESO","monto_centavos":1000000,"concepto":"Cambio del banco"}`).quiere(t, http.StatusCreated)
 		m := decodificarMapa(t, r.cuerpo)
 		if num(t, m, "id") <= 0 || m["tipo"] != "INGRESO" || num(t, m, "monto_centavos") != 1_000_000 || m["concepto"] != "Cambio del banco" ||
 			m["proveedor_id"] != nil || m["proveedor_nombre"] != nil || m["fecha_hora"] != "2026-12-02T01:30:00.000Z" {
@@ -208,14 +216,14 @@ func TestHTTP_Movimientos(t *testing.T) {
 		}
 	})
 	t.Run("Y HU-20 con el nombre del proveedor", func(t *testing.T) {
-		r := a.post("/api/caja/movimientos", fmt.Sprintf(`{"tipo":"PAGO_PROVEEDOR","monto_centavos":4000000,"proveedor_id":%d}`, sur)).quiere(t, http.StatusCreated)
+		r := a.mover(fmt.Sprintf(`{"tipo":"PAGO_PROVEEDOR","monto_centavos":4000000,"proveedor_id":%d}`, sur)).quiere(t, http.StatusCreated)
 		m := decodificarMapa(t, r.cuerpo)
 		if num(t, m, "proveedor_id") != sur || m["proveedor_nombre"] != "Distribuidora Sur" || m["concepto"] != nil {
 			t.Fatalf("cuerpo = %s", r.cuerpo)
 		}
 	})
 	t.Run("R CP-15 sin concepto", func(t *testing.T) {
-		a.post("/api/caja/movimientos", `{"tipo":"RETIRO","monto_centavos":500000}`).quiere(t, http.StatusCreated)
+		a.mover(`{"tipo":"RETIRO","monto_centavos":500000}`).quiere(t, http.StatusCreated)
 	})
 
 	movAntes := a.contar("SELECT count(*) FROM movimiento_caja")
@@ -236,7 +244,7 @@ func TestHTTP_Movimientos(t *testing.T) {
 		{"monto con decimales", `{"tipo":"RETIRO","monto_centavos":10.5}`, ""},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
-			r := a.post("/api/caja/movimientos", c.cuerpo)
+			r := a.mover(c.cuerpo)
 			if c.mensaje != "" {
 				r.quiereError(t, http.StatusBadRequest, "datos_invalidos", c.mensaje)
 				return
@@ -280,7 +288,7 @@ func TestHTTP_Cierres(t *testing.T) {
 
 	turno := a.abrir(2_000_000)
 	a.reloj.Avanzar(time.Minute)
-	a.post("/api/caja/movimientos", `{"tipo":"INGRESO","monto_centavos":1000000,"concepto":"Cambio del banco"}`).quiere(t, http.StatusCreated)
+	a.mover(`{"tipo":"INGRESO","monto_centavos":1000000,"concepto":"Cambio del banco"}`).quiere(t, http.StatusCreated)
 	a.reloj.Avanzar(time.Minute)
 
 	t.Run("cierre-x sin esperado ni diferencia", func(t *testing.T) {
@@ -330,8 +338,12 @@ func TestHTTP_Cierres(t *testing.T) {
 	})
 	t.Run("cierre-z 409 ticket_en_curso", func(t *testing.T) {
 		v := a.venta(turno, "EnCurso", 0)
-		a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3000000,"esperado_visto_centavos":3000000}`).
-			quiereError(t, http.StatusConflict, "ticket_en_curso", msjEnCurso)
+		// T-NUE-24: dice qué ticket traba.
+		r := a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3000000,"esperado_visto_centavos":3000000}`)
+		if r.codigo != http.StatusConflict || !strings.Contains(string(r.cuerpo), `"ticket_en_curso"`) ||
+			!strings.Contains(string(r.cuerpo), msjEnCurso) || !strings.Contains(string(r.cuerpo), `"productos":1`) {
+			t.Fatalf("ticket_en_curso = %d %s", r.codigo, r.cuerpo)
+		}
 		// Se pone en espera: ya no bloquea (queda para CP-45).
 		a.exec("UPDATE venta SET estado = 'Pausada' WHERE id = ?", v)
 	})
@@ -340,6 +352,14 @@ func TestHTTP_Cierres(t *testing.T) {
 		r := a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3170000,"esperado_visto_centavos":3000000}`)
 		if r.codigo != http.StatusConflict || !strings.Contains(string(r.cuerpo), `"esperado_cambio"`) {
 			t.Fatalf("cierre-z con esperado viejo = %d %s; quiero 409 esperado_cambio", r.codigo, r.cuerpo)
+		}
+		if !strings.Contains(string(r.cuerpo), `"cambio_centavos":170000`) {
+			t.Fatalf("sin el cambio: %s", r.cuerpo)
+		}
+		// T-NUE-24: «Declarar» deja anotado lo contado; la vista previa común no.
+		a.post("/api/caja/turno/cierre-z/previa", `{"contado_efectivo_centavos":3000000,"anotar":true}`).quiere(t, http.StatusOK)
+		if a.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'ARQUEO_DECLARADO'") != 1 {
+			t.Fatal("tiene que quedar un solo arqueo declarado")
 		}
 		if a.contar("SELECT count(*) FROM caja_turno WHERE estado = 'ABIERTO'") != 1 {
 			t.Fatal("cerró con el esperado viejo")
@@ -372,6 +392,11 @@ func TestHTTP_Cierres(t *testing.T) {
 		}
 		if len(l) != 1 || num(t, l[0], "turno_id") != turno || l[0]["apertura"] != "2026-12-02T00:30:00.000Z" ||
 			l[0]["cierre"] != "2026-12-02T00:33:00.000Z" || num(t, l[0], "diferencia_centavos") != -20_000 {
+			t.Fatalf("cierres = %s", r.cuerpo)
+		}
+		// T-NUE-18: quién abrió y cerró, lo que quedó en el cajón y lo vendido.
+		if l[0]["abierto_por"] != "Dueño" || l[0]["cerrado_por"] != "Dueño" || num(t, l[0], "contado_efectivo_centavos") != 3_150_000 ||
+			num(t, l[0], "vendido_centavos") != 170_000 || num(t, l[0], "cantidad_ventas") != 1 {
 			t.Fatalf("cierres = %s", r.cuerpo)
 		}
 		// Sin turno abierto, reimprime.
@@ -417,5 +442,19 @@ func TestHTTP_Caja_SinSesionYOrigenAjeno(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// RF-20, RN-21 (T-NUE-21): «Efectivo en el cajón ahora» sale solo con el PIN del Dueño y queda auditado.
+func TestHTTP_EfectivoEnCajon(t *testing.T) {
+	a := nuevaAPICaja(t)
+	const ruta = "/api/caja/turno/efectivo-en-cajon"
+	a.abrir(2_000_000)
+	r := a.post(ruta, `{}`)
+	if r.codigo == http.StatusOK || !strings.Contains(string(r.cuerpo), `"pin_requerido"`) {
+		t.Fatalf("sin PIN = %d %s", r.codigo, r.cuerpo)
+	}
+	if n := a.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'EFECTIVO_ESPERADO_VISTO'"); n != 0 {
+		t.Fatalf("auditorías = %d", n)
 	}
 }

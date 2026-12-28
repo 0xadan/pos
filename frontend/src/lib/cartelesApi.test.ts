@@ -47,6 +47,17 @@ describe('cartelesApi: rutas', () => {
     expect(init?.body).toBe(png)
   })
 
+  it('RF-16 (0134) colgados y sacados: rutas y avisos que quedan', async () => {
+    const aviso = { oferta_id: 12, titulo: 'Yerba', impreso_en: '2026-12-15T12:00:00.000Z', termino_en: '2026-12-17T12:00:00.000Z', termino_dia: '2026-12-17' }
+    const { f, c } = cliente(json(200, { avisos: [aviso] }), json(200, { avisos: [] }))
+    expect(await c.colgados()).toEqual([aviso])
+    expect(f.mock.calls[0][0]).toBe('/api/ofertas/carteles/colgados')
+    expect(await c.sacados([12])).toEqual([])
+    expect(f.mock.calls[1][0]).toBe('/api/ofertas/carteles/sacados')
+    expect(f.mock.calls[1][1]?.method).toBe('POST')
+    expect(JSON.parse(String(f.mock.calls[1][1]?.body))).toEqual({ oferta_ids: [12] })
+  })
+
   it('imprimir la lista: sin oferta_id', async () => {
     const { f, c } = cliente(json(200, { id: 1 }))
     await c.imprimir(new Blob([]), { copias: 1, version: VERSION })

@@ -23,6 +23,7 @@ type TicketImpreso struct {
 	Pagos          []PagoImpreso
 	VueltoCentavos dinero.Centavos
 	Cliente        *ClienteImpreso // solo si hubo un pago FIADO
+	Nota           string          // nota del ticket; sale al pie
 }
 
 // ItemImpreso es una línea activa del ticket (los suprimidos no salen).
@@ -32,6 +33,7 @@ type ItemImpreso struct {
 	CantidadMilesimas      dinero.Milesimas
 	PrecioUnitarioCentavos dinero.Centavos
 	ImporteCentavos        dinero.Centavos
+	Ofertas                []AjusteImpreso // descuentos de oferta que van debajo
 }
 
 // AjusteImpreso es un ajuste (descuento o recargo) del ticket.
@@ -78,10 +80,18 @@ func (s *Servicio) DatosTicket(ctx context.Context, ventaID int64) (TicketImpres
 			Operador:      vt.Operador,
 			TotalCentavos: v.TotalFinalCentavos,
 		}
-		for _, it := range v.Items {
-			if it.Tipo == dominio.ItemAjuste {
-				out.Ajustes = append(out.Ajustes, AjusteImpreso{Descripcion: it.Descripcion, ImporteCentavos: it.ImporteCentavos})
-				continue
+		if v.Nota != nil {
+			out.Nota = *v.Nota
+		}
+		renglones, ajustes := dominio.RenglonesConOfertas(v.Items)
+		for _, a := range ajustes {
+			out.Ajustes = append(out.Ajustes, AjusteImpreso{Descripcion: a.Descripcion, ImporteCentavos: a.ImporteCentavos})
+		}
+		for _, r := range renglones {
+			it := r.Item
+			var ofertas []AjusteImpreso
+			for _, o := range r.Ofertas {
+				ofertas = append(ofertas, AjusteImpreso(o))
 			}
 			out.Items = append(out.Items, ItemImpreso{
 				Descripcion:            it.Descripcion,
@@ -89,6 +99,7 @@ func (s *Servicio) DatosTicket(ctx context.Context, ventaID int64) (TicketImpres
 				CantidadMilesimas:      it.CantidadMilesimas,
 				PrecioUnitarioCentavos: it.PrecioUnitarioCentavos,
 				ImporteCentavos:        it.ImporteCentavos,
+				Ofertas:                ofertas,
 			})
 		}
 		fiado := false

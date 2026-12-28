@@ -1,25 +1,56 @@
 <script lang="ts">
-  // Panel de «no se puede usar» (dibujos AsistenteDesactivado, IADesactivada, SinClave, ClaveDanada, SinVerificar):
-  // el texto del contrato en grande y «Ir a Configuración». El Dueño sin verificar no tiene botón.
+  // Los estados en que no se puede preguntar (H-Asistente-estados): qué pasa y qué hacer.
   import type { MotivoNoDisponible } from '../../lib/asistente'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Panel from '../base/Panel.svelte'
+  import type { NombreIcono } from '../base/iconos'
+
+  export type MotivoPanel = MotivoNoDisponible | 'cupo' | 'sin_internet'
 
   interface Props {
-    motivo: MotivoNoDisponible
-    texto: string
-    onIrAConfiguracion: () => void
+    motivo: MotivoPanel
+    /** El cupo diario, para «Ya usaste las N consultas de hoy.». */
+    cupo?: number | null
+    onIrAConfiguracion?: () => void
+    onCambiarUsuario?: () => void
+    onReintentar?: () => void
   }
-  let { motivo, texto, onIrAConfiguracion }: Props = $props()
+  let { motivo, cupo = null, onIrAConfiguracion = () => {}, onCambiarUsuario = () => {}, onReintentar = () => {} }: Props = $props()
+
+  interface Forma {
+    panel: string
+    icono: NombreIcono
+    titulo: string
+    texto: string
+    boton?: { texto: string; principal?: boolean; testid: string; onclick: () => void }
+  }
+  const forma = $derived.by((): Forma => {
+    const config = { texto: 'Ir a Configuración', testid: 'asistente-ir-config', onclick: () => onIrAConfiguracion() }
+    const clave = { texto: 'Cargar la clave', principal: true, testid: 'asistente-ir-config', onclick: () => onIrAConfiguracion() }
+    switch (motivo) {
+      case 'desactivado':
+      case 'ia_desactivada':
+        return { panel: 'Apagado', icono: 'prohibido', titulo: 'El asistente está apagado.', texto: 'Se prende en Configuración › Asistente e IA.', boton: config }
+      case 'sin_clave':
+        return { panel: 'Sin clave', icono: 'atencion', titulo: 'Falta cargar la clave de la IA.', texto: 'Sin la clave el asistente no puede responder.', boton: clave }
+      case 'clave_danada':
+        return { panel: 'Sin clave', icono: 'atencion', titulo: 'No se puede leer la clave guardada.', texto: 'Cargala de nuevo.', boton: clave }
+      case 'cupo':
+        return { panel: 'Cupo agotado', icono: 'atencion', titulo: `Ya usaste las ${cupo ?? '—'} consultas de hoy.`, texto: 'Mañana vuelve a estar disponible. El resto del sistema anda igual.' }
+      case 'sin_internet':
+        return { panel: 'Sin internet', icono: 'sin-internet', titulo: 'Sin internet.', texto: 'El asistente necesita conexión. La caja sigue funcionando.', boton: { texto: 'Probar de nuevo', testid: 'asistente-reintentar', onclick: () => onReintentar() } }
+      default:
+        return { panel: 'No es el Dueño', icono: 'candado', titulo: 'El asistente es solo para el Dueño.', texto: 'Entrá con tu usuario y tu PIN para usarlo.', boton: { texto: 'Cambiar de usuario', testid: 'asistente-cambiar-usuario', onclick: () => onCambiarUsuario() } }
+    }
+  })
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.875em] rounded-[0.875em] bg-fondo p-[1.5em] text-center" data-testid="asistente-nodisponible" data-motivo={motivo}>
-  <span aria-hidden="true" class="flex h-[2em] w-[2em] items-center justify-center rounded-full bg-aviso text-[1.875em] font-black text-white">!</span>
-  <div class="max-w-[45em] text-[1.5em] font-bold">{texto}</div>
-  {#if motivo !== 'sin_verificar'}
-    <button
-      type="button"
-      class="h-[3em] rounded-[0.625em] border border-borde bg-white px-[1.125em] text-[0.9375em] font-semibold text-tinta hover:bg-suave"
-      data-testid="asistente-ir-config"
-      onclick={onIrAConfiguracion}>Ir a Configuración</button
-    >
+<Panel titulo={forma.panel} class="flex-1" claseCuerpo="flex flex-col items-center justify-center gap-2 p-3 text-center text-tinta-suave" testid="asistente-nodisponible" data-motivo={motivo}>
+  <Icono nombre={forma.icono} tamano={34} />
+  <b class="text-panel text-tinta">{forma.titulo}</b>
+  <span class="max-w-95 text-control">{forma.texto}</span>
+  {#if forma.boton}
+    <Boton tamano="encabezado" variante={forma.boton.principal ? 'principal' : 'secundario'} data-testid={forma.boton.testid} onclick={forma.boton.onclick}>{forma.boton.texto}</Boton>
   {/if}
-</div>
+</Panel>

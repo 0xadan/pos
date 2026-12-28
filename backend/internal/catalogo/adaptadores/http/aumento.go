@@ -22,6 +22,9 @@ type aumentoEntrada struct {
 	Tipo          string        `json:"tipo"`
 	ValorPB       int64         `json:"valor_pb"`
 	ValorCentavos int64         `json:"valor_centavos"`
+	// MultiploCentavos es el redondeo elegido (ausente = el configurado; 0 = sin redondear).
+	MultiploCentavos *int64 `json:"multiplo_centavos"`
+	AumentarCosto    bool   `json:"aumentar_costo"`
 }
 
 // aplicarAumentoEntrada es el cuerpo de POST /api/catalogo/aumento.
@@ -37,6 +40,8 @@ func (e aumentoEntrada) pedido() dominio.PedidoAumento {
 		Tipo:          dominio.TipoAumento(e.Tipo),
 		ValorPB:       dinero.PuntosBasicos(e.ValorPB),
 		ValorCentavos: dinero.Centavos(e.ValorCentavos),
+		Multiplo:      convertir[dinero.Centavos](e.MultiploCentavos),
+		AumentarCosto: e.AumentarCosto,
 	}
 }
 
@@ -46,6 +51,10 @@ type filaAumentoSalida struct {
 	Campo           string `json:"campo"`
 	AntesCentavos   int64  `json:"antes_centavos"`
 	DespuesCentavos int64  `json:"despues_centavos"`
+	// Costo antes y después (iguales sin «Aumentar también el costo») y el pack que mantiene su precio.
+	CostoAntesCentavos   int64 `json:"costo_antes_centavos"`
+	CostoDespuesCentavos int64 `json:"costo_despues_centavos"`
+	PackUnidades         *int  `json:"pack_unidades"`
 	// GrupoPrecioNombre es el grupo de precio del producto (RF-93); null = sin grupo.
 	GrupoPrecioNombre *string `json:"grupo_precio_nombre"`
 }
@@ -76,8 +85,12 @@ func (m *manejador) previsualizarAumento(w http.ResponseWriter, r *http.Request)
 		if f.GrupoPrecioID != 0 {
 			grupo = &f.GrupoNombre
 		}
+		var pack *int
+		if f.PackUnidades > 0 {
+			pack = &f.PackUnidades
+		}
 		out.Filas = append(out.Filas, filaAumentoSalida{f.ProductoID, f.Nombre, string(f.Campo),
-			int64(f.AntesCentavos), int64(f.DespuesCentavos), grupo})
+			int64(f.AntesCentavos), int64(f.DespuesCentavos), int64(f.CostoAntes), int64(f.CostoDespues), pack, grupo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
@@ -109,6 +122,10 @@ type precioSugeridoSalida struct {
 	PrecioCentavos   int64 `json:"precio_centavos"`
 	MargenPB         int64 `json:"margen_pb"`
 	MultiploCentavos int64 `json:"multiplo_centavos"`
+	// «Cómo sale el precio» (RF-40): margen en pesos, el precio antes de redondear y lo que sumó el redondeo.
+	MargenCentavos       int64 `json:"margen_centavos"`
+	SinRedondearCentavos int64 `json:"sin_redondear_centavos"`
+	RedondeoCentavos     int64 `json:"redondeo_centavos"`
 }
 
 // precioSugerido calcula costo + margen propio o de la categoría (RF-40, decisión 9).
@@ -128,5 +145,6 @@ func (m *manejador) precioSugerido(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, precioSugeridoSalida{int64(s.PrecioCentavos), int64(s.MargenPB), int64(s.MultiploCentavos)})
+	servidor.ResponderJSON(w, http.StatusOK, precioSugeridoSalida{int64(s.PrecioCentavos), int64(s.MargenPB), int64(s.MultiploCentavos),
+		int64(s.MargenCentavos), int64(s.SinRedondearCentavos), int64(s.RedondeoCentavos)})
 }

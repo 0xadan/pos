@@ -41,7 +41,7 @@
 {#if svg === null}
   <!-- El papel de la etiqueta es deliberadamente blanco y negro (así sale en la térmica): no usa los tokens de color. -->
   <div
-    class="w-full max-w-[17em] bg-white px-[0.875em] py-[0.75em] font-[Arial,'Liberation_Sans',sans-serif] text-black shadow-papel"
+    class="w-full max-w-[17em] bg-white px-[0.875em] py-[0.75em] font-[Arial,'Liberation_Sans',sans-serif] text-black"
     data-testid={testid}
     role="img"
     aria-label={alt}
@@ -56,6 +56,7 @@
       {/if}
       <div class="num flex-1 text-right text-[2.5em] leading-[1.1] font-black tracking-[-0.03em]">{datos.textos.precio}</div>
     </div>
+    {#if datos.textos.por_medida}<div class="num mt-[0.125em] text-right text-[0.875em] leading-[1.1]" data-testid="etiqueta-por-medida">{datos.textos.por_medida}</div>{/if}
     <div class="mt-[0.375em] flex justify-between">
       <div class="num text-[0.875em] leading-[1.1]">
         {#if datos.textos.precio_100g}cada 100 g {datos.textos.precio_100g}{:else if datos.textos.precio_kilo}Precio por kilo {datos.textos.precio_kilo}{/if}
@@ -64,9 +65,9 @@
     </div>
   </div>
 {:else if url !== null}
-  <img src={url} {alt} data-testid={testid} class="block w-full max-w-[17em] bg-white shadow-papel" />
+  <img src={url} {alt} data-testid={testid} class="block w-full max-w-[17em] bg-white" />
 {:else}
-  <div class="flex h-[6em] w-full max-w-[17em] items-center justify-center bg-white px-[0.5em] text-center text-[0.875em] text-tinta-2" data-testid={testid}>
+  <div class="flex h-[6em] w-full max-w-[17em] items-center justify-center bg-white px-[0.5em] text-center text-[0.875em] text-tinta-suave" data-testid={testid}>
     {fallo ? 'No se pudo mostrar este modelo.' : 'Armando la vista…'}
   </div>
 {/if}

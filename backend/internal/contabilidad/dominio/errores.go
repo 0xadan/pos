@@ -3,6 +3,8 @@
 // (RF-63). No importa infraestructura: ni base, ni HTTP, ni JSON (RNF-07).
 package dominio
 
+import "pos/backend/internal/shared/dinero"
+
 // Error es un error de contabilidad con código de API y mensaje para el
 // cajero (rioplatense, corto y sin jerga). El detalle técnico va al log.
 type Error struct {
@@ -37,6 +39,11 @@ var (
 	ErrClienteConSaldo       = &Error{"cliente_con_saldo", "No podés dar de baja un cliente con saldo pendiente."}
 	ErrSinDeuda              = &Error{"sin_deuda", "Ese cliente no tiene deuda para cobrar."}
 	ErrAbonoSuperaDeuda      = &Error{"abono_supera_deuda", "El monto a cobrar no puede superar la deuda actual."}
+	ErrSinCuitFacturable     = &Error{"sin_cuit_facturable", "No hay un CUIT listo para facturar."}
+	ErrCuitFacturaRequerido  = &Error{"cuit_factura_requerido", "Elegí el CUIT de la factura."}
+	ErrCuitFacturaInvalido   = &Error{"cuit_factura_invalido", "Ese CUIT no está listo para facturar."}
+	ErrNadaParaFacturar      = &Error{"nada_para_facturar", "Ese pago no tiene nada para facturar."}
+	ErrPagoCCNoExiste        = &Error{"no_existe", "Ese cobro no existe."}
 	ErrFiadoDeshabilitado    = &Error{"no_disponible", "La cuenta corriente está deshabilitada."}
 	ErrAutorizacionRequerida = &Error{"autorizacion_requerida", "Hace falta el PIN del Dueño para fiar por encima del límite."}
 
@@ -54,7 +61,41 @@ var (
 	ErrCuponRepetido      = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
 	// ErrClaveCobroRepetida: la clave del envío ya se usó para un cobro de cuenta con otros datos (ADR 0062).
 	ErrClaveCobroRepetida = &Error{"clave_repetida", "Ese cobro ya se registró con otros datos. Revisá la cuenta del cliente."}
+	// ErrClaveMovimientoRepetida: la clave del envío ya se usó para un movimiento de caja con otros datos (ADR 0019).
+	ErrClaveMovimientoRepetida = &Error{"clave_repetida", "El movimiento anterior ya se registró, con otros datos. Si este es otro, registralo de nuevo."}
 )
 
 // PINRequerido es un pin_requerido con el mensaje de la acción (RN-21).
 func PINRequerido(mensaje string) *Error { return &Error{"pin_requerido", mensaje} }
+
+// CuponRepetido es ErrCuponRepetido con la venta que ya usó ese cupón.
+type CuponRepetido struct {
+	VentaNumeroTicket int64
+}
+
+func (e *CuponRepetido) Error() string { return ErrCuponRepetido.Error() }
+
+// Unwrap permite comparar con errors.Is(err, ErrCuponRepetido).
+func (e *CuponRepetido) Unwrap() error { return ErrCuponRepetido }
+
+// TicketAbierto es un ticket que impide el Cierre Z.
+type TicketAbierto struct {
+	NumeroTicket int64
+	Productos    int // renglones activos
+}
+
+// TicketEnCurso es ErrTicketEnCurso con los tickets que traban el cierre.
+type TicketEnCurso struct{ Tickets []TicketAbierto }
+
+func (e *TicketEnCurso) Error() string { return ErrTicketEnCurso.Error() }
+
+// Unwrap permite comparar con errors.Is(err, ErrTicketEnCurso).
+func (e *TicketEnCurso) Unwrap() error { return ErrTicketEnCurso }
+
+// EsperadoCambio es ErrEsperadoCambio con cuánto cambió el efectivo desde que lo vio el cajero.
+type EsperadoCambio struct{ CambioCentavos dinero.Centavos }
+
+func (e *EsperadoCambio) Error() string { return ErrEsperadoCambio.Error() }
+
+// Unwrap permite comparar con errors.Is(err, ErrEsperadoCambio).
+func (e *EsperadoCambio) Unwrap() error { return ErrEsperadoCambio }

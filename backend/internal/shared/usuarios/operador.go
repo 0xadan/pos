@@ -69,6 +69,14 @@ func (s *Servicio) Exento(ctx context.Context) bool {
 	return s.verificados[op.DispositivoID] == op.UsuarioID
 }
 
+// RecordarVerificacion deja al Dueño verificado en un dispositivo: ya puso su PIN ahí (emparejar, o autorizar algo
+// operando él). Con un Cajero operando no exime de nada (Exento mira el rol) y no se llama.
+func (s *Servicio) RecordarVerificacion(dispositivoID, duenoID int64) {
+	s.mu.Lock()
+	s.verificados[dispositivoID] = duenoID
+	s.mu.Unlock()
+}
+
 // OlvidarVerificacion saca la marca de Dueño verificado de un dispositivo
 // (emparejar, «salir»).
 func (s *Servicio) OlvidarVerificacion(dispositivoID int64) {
@@ -115,6 +123,10 @@ func (s *Servicio) CambiarOperador(ctx context.Context, dispositivoID, usuarioID
 		}
 		if n, _ := r.RowsAffected(); n != 1 {
 			return errors.New("dispositivo inexistente")
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE usuario SET ultimo_ingreso = ? WHERE id = ?",
+			db.Fecha(s.reloj.Ahora()), usuarioID); err != nil {
+			return fmt.Errorf("anotar el ingreso: %w", err)
 		}
 		return nil
 	})

@@ -7,7 +7,7 @@
 //	  201 (nuevo) o 200 (clave repetida, mismo cuerpo): {movimiento_id, producto_id, stock_anterior_milesimas,
 //	  stock_nuevo_milesimas, delta_milesimas, motivo, created_at}
 //	  400 datos_invalidos | 403 sin_permiso (Cajero, por permisos) | 403 dueno_sin_verificar | 404 no_existe |
-//	  409 padre_inactivo / stock_no_controlado / stock_cambio / solicitud_repetida
+//	  409 padre_inactivo / stock_no_controlado / stock_cambio / clave_repetida
 //	GET/POST/PUT /api/productos[/{id}]: suman controla_stock, controla_stock_efectivo, stock_milesimas (null si no es efectivo);
 //	POST/PUT aceptan controla_stock opcional (boolean). GET/POST/PUT /api/categorias[/{id}]: controla_stock.
 //	El global se toma de servicio.ConStockGlobal.
@@ -71,7 +71,7 @@ func TestHTTP_AjusteStock_Contrato_RF19(t *testing.T) {
 	if num(t, r, "movimiento_id") != num(t, m, "movimiento_id") {
 		t.Errorf("repetido = %v; quiero el mismo movimiento", r)
 	}
-	a.pedir("POST", ruta, ajuste("k-1", 0, 9000, "Otro")).quiereError(t, 409, "solicitud_repetida")
+	a.pedir("POST", ruta, ajuste("k-1", 0, 9000, "Otro")).quiereError(t, 409, "clave_repetida")
 	a.pedir("POST", ruta, ajuste("k-1", 0, 9000, "Otro")).contiene(t, "Esa carga ya se hizo con otros datos. Actualizá la pantalla.")
 
 	// El producto trae el saldo.
@@ -256,4 +256,36 @@ func TestHTTP_ControlaStock_SoloDueno_RF19(t *testing.T) {
 	if m := a.pedir("PUT", ruta, cuerpoProducto(false)).quiere(t, 200).objeto(t); m["controla_stock"] != false {
 		t.Errorf("Dueño verificado apaga = %v", m)
 	}
+}
+
+// RF-19 (T-NUE-27): «No controlar» saca al producto aunque su categoría controle.
+func TestHTTP_Stock_NoControlar_RF19(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.conGlobal(true)
+	a.como(operador.RolDueno, true)
+	cuerpo := a.yerba("7790387000020")
+	cuerpo["control_stock"] = "siempre"
+	p := a.pedir("POST", "/api/productos", cuerpo).quiere(t, 201).objeto(t)
+	ruta := fmt.Sprintf("/api/productos/%d", id(t, p))
+	if p["control_stock"] != "siempre" || p["controla_stock_efectivo"] != true {
+		t.Fatalf("alta = %v", p)
+	}
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE categoria SET controla_stock = 1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		modo     string
+		efectivo bool
+	}{{"no_controlar", false}, {"categoria", true}, {"no_controlar", false}, {"siempre", true}} {
+		m := cuerpoDe(a.pedir("GET", ruta, nil).quiere(t, 200).objeto(t))
+		delete(m, "controla_stock")
+		m["control_stock"] = c.modo
+		g := a.pedir("PUT", ruta, m).quiere(t, 200).objeto(t)
+		if g["control_stock"] != c.modo || g["controla_stock_efectivo"] != c.efectivo || g["categoria_controla_stock"] != true {
+			t.Errorf("%s: %v", c.modo, g)
+		}
+	}
+	m := cuerpoDe(a.pedir("GET", ruta, nil).quiere(t, 200).objeto(t))
+	m["control_stock"] = "a veces"
+	a.pedir("PUT", ruta, m).quiereError(t, 400, "datos_invalidos")
 }

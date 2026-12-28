@@ -206,12 +206,31 @@ func TestExento_CasosNegativos(t *testing.T) {
 		t.Error("un Cajero es exento")
 	}
 	// Con Cajero operando, RequierePIN pide el PIN del Dueño y autoriza al Dueño (CP-20).
-	if _, err := e.svc.RequierePIN(cx, usuarios.Solicitud{Accion: accionDePrueba, OperadorID: c.ID, DispositivoID: e.caja}); !errors.Is(err, usuarios.ErrFormatoPIN) {
-		t.Errorf("Cajero sin PIN: err = %v; quiero ErrFormatoPIN", err)
+	if _, err := e.svc.RequierePIN(cx, usuarios.Solicitud{Accion: accionDePrueba, OperadorID: c.ID, DispositivoID: e.caja}); !errors.Is(err, usuarios.ErrPINRequerido) {
+		t.Errorf("Cajero sin PIN: err = %v; quiero ErrPINRequerido", err)
 	}
 	aut, err := e.svc.RequierePIN(cx, usuarios.Solicitud{Accion: accionDePrueba, OperadorID: c.ID, DispositivoID: e.caja, PIN: pinCentinela})
 	if err != nil || aut.AutorizadoPor != dueno {
 		t.Errorf("Cajero con PIN del Dueño = %+v, %v; quiero autorizante Dueño", aut, err)
+	}
+}
+
+// RN-21, propuesta 0142: operando el Dueño, un PIN bueno lo deja verificado; uno malo no, y con un Cajero tampoco.
+func TestRequierePIN_ElDuenoLoPoneUnaVez(t *testing.T) {
+	e := nuevoEntorno(t)
+	dueno := e.duenoConPIN()
+	ctx := operador.Con(t.Context(), operador.Operador{UsuarioID: dueno, Rol: "DUENO", DispositivoID: e.caja})
+	sol := usuarios.Solicitud{Accion: accionDePrueba, OperadorID: dueno, DispositivoID: e.caja, PIN: registro.Secreto(pinOtro)}
+	if _, err := e.svc.RequierePIN(ctx, sol); err == nil || e.svc.Exento(ctx) {
+		t.Fatalf("PIN malo: err = %v, exento = %v", err, e.svc.Exento(ctx))
+	}
+	sol.PIN = registro.Secreto(pinCentinela)
+	cajero := operador.Con(t.Context(), operador.Operador{UsuarioID: dueno + 1000, Rol: "CAJERO", DispositivoID: e.caja})
+	if _, err := e.svc.RequierePIN(cajero, sol); err != nil || e.svc.Exento(ctx) || e.svc.Exento(cajero) {
+		t.Fatalf("con un Cajero: err = %v; el PIN autoriza solo esa acción", err)
+	}
+	if _, err := e.svc.RequierePIN(ctx, sol); err != nil || !e.svc.Exento(ctx) {
+		t.Fatalf("PIN bueno: err = %v, exento = %v", err, e.svc.Exento(ctx))
 	}
 }
 

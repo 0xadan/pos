@@ -2,10 +2,11 @@
 // (RF-28, RF-29, RF-59, RF-63, RN-20, RNF-12, HU-02). Plan T-PC1-12.
 import { ErrorApi, type Api } from './api'
 import { fotoUrlPropia } from './fotoUrl'
+import { mapearPrecioOferta, type PrecioOferta, type PrecioOfertaJSON } from './precioOferta'
 
 export type TipoProductoPanel = 'NORMAL' | 'PRECIO_LIBRE' | 'PESABLE'
 
-export interface ProductoPanel {
+export interface ProductoPanel extends PrecioOferta {
   posicion: number | null
   productoId: number
   nombre: string
@@ -33,12 +34,13 @@ export interface CategoriaPanel {
 }
 
 export interface PanelLateral {
-  turnoId: number
+  /** null sin turno: los rápidos se ven apagados. */
+  turnoId: number | null
   masUsados: ProductoPanel[]
   categorias: CategoriaPanel[]
 }
 
-export interface ProductoCodigoCaja {
+export interface ProductoCodigoCaja extends PrecioOferta {
   productoId: number
   nombre: string
   tipo: TipoProductoPanel
@@ -56,7 +58,7 @@ export interface ClientePanel {
   consultarCodigo(codigo: string): Promise<ProductoCodigoCaja>
 }
 
-interface ProductoPanelJSON {
+interface ProductoPanelJSON extends PrecioOfertaJSON {
   posicion?: number | null
   producto_id: number
   nombre: string
@@ -83,12 +85,12 @@ interface CategoriaPanelJSON {
 }
 
 interface PanelJSON {
-  turno_id: number
+  turno_id: number | null
   mas_usados: ProductoPanelJSON[]
   categorias: CategoriaPanelJSON[]
 }
 
-interface CodigoCajaJSON {
+interface CodigoCajaJSON extends PrecioOfertaJSON {
   producto_id: number
   nombre: string
   tipo: TipoProductoPanel
@@ -123,6 +125,7 @@ function mapearProductoPanel(p: ProductoPanelJSON): ProductoPanel {
     rubroNombre: p.rubro_nombre,
     activo: p.activo,
     fotoUrl: fotoUrlPropia(p.foto_url),
+    ...mapearPrecioOferta(p),
   }
 }
 
@@ -162,6 +165,7 @@ export function crearClientePanel(api: Api): ClientePanel {
         rubroId: p.rubro_id,
         rubroNombre: p.rubro_nombre,
         categoriaNombre: p.categoria_nombre,
+        ...mapearPrecioOferta(p),
       }
     },
   }

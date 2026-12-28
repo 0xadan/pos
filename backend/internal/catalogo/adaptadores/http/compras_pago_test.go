@@ -5,6 +5,7 @@ package http_test
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"pos/backend/internal/shared/operador"
@@ -119,7 +120,7 @@ func TestHTTP_Compra_PagoPagadaEInvalido_RF65(t *testing.T) {
 		t.Errorf("detalle PAGADA = %v", d["pago"])
 	}
 
-	for _, caso := range []struct {
+	for i, caso := range []struct {
 		nombre string
 		pago   any
 		msj    string
@@ -131,7 +132,7 @@ func TestHTTP_Compra_PagoPagadaEInvalido_RF65(t *testing.T) {
 		{"estado raro", map[string]any{"estado": "FIADA"}, "Elegí si ya la pagaste o si queda a pagar."},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
-			r := a.compraConPago("i-"+caso.nombre, prov, nil, caso.pago, l)
+			r := a.compraConPago("i-"+strconv.Itoa(i), prov, nil, caso.pago, l)
 			r.quiereError(t, 400, "datos_invalidos")
 			r.contiene(t, caso.msj)
 		})
@@ -205,6 +206,40 @@ func TestHTTP_Compra_AplicarPrecios_Grupo_RF93(t *testing.T) {
 	}
 	if num(t, a.productoPor(id(t, p2)), "precio_venta_centavos") != 280000 {
 		t.Error("el hermano del grupo no cambió de precio")
+	}
+}
+
+// RF-93 RF-72 (auditoría 2026-12-26, B-012): dos productos del mismo grupo de precio en una compra. Con precios
+// distintos se rechaza nombrándolos y no cambia nada (antes ganaba el último, sin aviso, y contaba 4 cambios); con el
+// mismo precio pasa y el grupo se cuenta una vez.
+func TestHTTP_Compra_AplicarPrecios_MismoGrupo_B012(t *testing.T) {
+	a := nuevaAPI(t, true)
+	prov := a.altaProveedor("Distribuidora Sur", nil)
+	p1, p2, _ := a.cocaGrupoHTTP()
+	c := a.compraConPago("g-2", prov, nil, nil, lineaUnidad(id(t, p1), 1000, 190000), lineaUnidad(id(t, p2), 1000, 190000)).quiere(t, 201).objeto(t)
+	ruta := fmt.Sprintf("/api/compras/%d/aplicar-precios", id(t, c))
+	precios := func(a1, a2 int64) map[string]any {
+		return map[string]any{"precios": []map[string]any{{"producto_id": id(t, p1), "precio_centavos": a1}, {"producto_id": id(t, p2), "precio_centavos": a2}}}
+	}
+
+	r := a.pedir("POST", ruta, precios(300000, 280000)).quiere(t, 409)
+	r.contiene(t, `"codigo":"precios_de_grupo_distintos"`)
+	r.contiene(t, "Coca-Cola 1,5 L Original")
+	r.contiene(t, "Coca-Cola 1,5 L Zero")
+	if num(t, a.productoPor(id(t, p1)), "precio_venta_centavos") != 250000 || num(t, a.productoPor(id(t, p2)), "precio_venta_centavos") != 250000 {
+		t.Fatal("el rechazo cambió un precio")
+	}
+	if n := a.contar("SELECT count(*) FROM historial_precio WHERE origen = 'MANUAL' AND compra_id IS NULL AND producto_id IN (?, ?)", id(t, p1), id(t, p2)); n != 0 {
+		t.Errorf("historial de la compra = %d; el rechazo no deja rastro", n)
+	}
+
+	// Con el mismo precio pasa: cambian los dos productos del grupo, contados una vez.
+	res := a.pedir("POST", ruta, precios(280000, 280000)).quiere(t, 200).objeto(t)
+	if num(t, res, "cambiados") != 2 {
+		t.Errorf("respuesta = %v; quiero 2", res)
+	}
+	if num(t, a.productoPor(id(t, p1)), "precio_venta_centavos") != 280000 || num(t, a.productoPor(id(t, p2)), "precio_venta_centavos") != 280000 {
+		t.Error("el grupo no quedó a $2.800")
 	}
 }
 
@@ -345,7 +380,8 @@ func TestHTTP_Reposicion_Stock_RF18(t *testing.T) {
 		switch num(t, it, "producto_id") {
 		case aceite:
 			vistos++
-			if num(t, it, "stock_milesimas") != 10000 || num(t, it, "stock_aviso_milesimas") != 4000 {
+			// Sin «Avisar con» no hay límite de aviso (T-NUE-39).
+			if num(t, it, "stock_milesimas") != 10000 || it["stock_aviso_milesimas"] != nil {
 				t.Errorf("aceite = %v", it)
 			}
 		case arroz:
@@ -366,4 +402,32 @@ func TestHTTP_Reposicion_Stock_RF18(t *testing.T) {
 			t.Errorf("con el global apagado = %v", x)
 		}
 	}
+}
+
+// RF-18, RF-66 (T-NUE-39): lo sugerido va en packs enteros y el rubro del proveedor se guarda y se conserva.
+func TestHTTP_Reposicion_PacksYRubro(t *testing.T) {
+	a := nuevaAPI(t, true)
+	prov := id(t, a.pedir("POST", "/api/proveedores", conRubro(proveedor(map[string]any{"nombre": "Sur"}), "Fiambres")).quiere(t, 201).objeto(t))
+	ruta := fmt.Sprintf("/api/proveedores/%d", prov)
+	if m := a.pedir("PUT", ruta, proveedor(map[string]any{"nombre": "Sur"})).quiere(t, 200).objeto(t); m["rubro"] != "Fiambres" {
+		t.Errorf("sin el campo se conserva: %v", m)
+	}
+	if m := a.pedir("PUT", ruta, conRubro(proveedor(map[string]any{"nombre": "Sur"}), nil)).quiere(t, 200).objeto(t); m["rubro"] != nil {
+		t.Errorf("null lo borra: %v", m)
+	}
+	coca := a.altaProducto("Coca", prov, 50000)
+	a.pedir("POST", "/api/compras", compra("p-1", prov, nil, lineaPack(coca, 2, 6, 300000))).quiere(t, 201)
+	a.vender(coca, 7000, 1, inicio)
+	rep := a.pedir("GET", "/api/reposicion", nil).quiere(t, 200).objeto(t)
+	it := rep["grupos"].([]any)[0].(map[string]any)["items"].([]any)[0].(map[string]any)
+	pack := num(t, it, "unidades_por_pack")
+	// 7 vendidas con pack de 6: 2 packs.
+	if pack != 6 || num(t, it, "cantidad_sugerida_milesimas") != 12000 {
+		t.Errorf("renglón = %v", it)
+	}
+}
+
+func conRubro(m map[string]any, rubro any) map[string]any {
+	m["rubro"] = rubro
+	return m
 }

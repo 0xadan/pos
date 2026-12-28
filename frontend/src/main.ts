@@ -3,12 +3,12 @@
 import { mount } from 'svelte'
 import './app.css'
 import App from './App.svelte'
-import { aplicarDensidad, leerDensidad } from './lib/densidad'
+import { olvidarTamanoGuardado } from './lib/densidad'
 import { instalarBloqueo } from './teclado/instalar'
 
 instalarBloqueo()
-// Tamaño elegido en este equipo, antes de montar para que no se vea el salto.
-aplicarDensidad(leerDensidad())
+// El tamaño por equipo ya no existe (F-038): se borra lo que haya quedado guardado.
+olvidarTamanoGuardado()
 
 const destino = document.getElementById('app')
 if (destino === null) throw new Error('falta #app en index.html')

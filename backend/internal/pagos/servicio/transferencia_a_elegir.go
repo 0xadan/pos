@@ -8,10 +8,11 @@ import (
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
 )
 
-// AccionTransferenciaElegida: se dijo a qué cobro recibido corresponde un pago (o que a ninguno). Sin PIN, como facturar
-// un cobro a mano (RN-21).
+// AccionTransferenciaElegida: se dijo a qué cobro recibido corresponde un pago (o que a ninguno). Decide si ese pago se
+// factura: lo hace solo el Dueño, con su PIN, como facturar un cobro a mano (RN-21; ADR 0084, enmienda; ADR 0111).
 const AccionTransferenciaElegida = "TRANSFERENCIA_ELEGIDA"
 
 // TransferenciasAElegir lista los pagos por transferencia cuya factura espera que se elija su cobro (RN-23.3, ADR 0084).
@@ -26,8 +27,9 @@ func (s *Servicio) TransferenciasAElegir(ctx context.Context) ([]dominio.Transfe
 
 // ElegirTransferencia vincula el pago con el cobro elegido o, con cobroID nil, dice que no es ninguno. El evento de
 // facturación, que esperaba, decide solo en su próxima vuelta: con un cobro ya facturado no emite otra factura.
-func (s *Servicio) ElegirTransferencia(ctx context.Context, pagoID int64, cobroID *int64) error {
-	disp, operadorID, err := s.contextoAuditoria(ctx)
+// Pide el PIN del Dueño (con el Dueño verificado puede ir vacío, ADR 0133).
+func (s *Servicio) ElegirTransferencia(ctx context.Context, pagoID int64, cobroID *int64, pin registro.Secreto) error {
+	disp, operadorID, duenoID, err := s.verificarPINPara(ctx, AccionTransferenciaElegida, pin, "Ingresá el PIN del Dueño para elegir a qué cobro corresponde.")
 	if err != nil {
 		return err
 	}
@@ -54,7 +56,7 @@ func (s *Servicio) ElegirTransferencia(ctx context.Context, pagoID int64, cobroI
 		if err != nil {
 			return err
 		}
-		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: operadorID, DispositivoID: disp.ID,
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: operadorID, AutorizadoPor: &duenoID, DispositivoID: disp.ID,
 			Accion: AccionTransferenciaElegida, Entidad: "pago", EntidadID: &pagoID, Detalle: detalle}); err != nil {
 			return err
 		}
@@ -78,4 +80,10 @@ func (s *Servicio) resolverSinOpciones(ctx context.Context, tx db.Ejecutor) erro
 		slog.Info("pagos: el pago ya no tiene otra transferencia para elegir; se factura", "pago_id", t.PagoID)
 	}
 	return nil
+}
+
+// PagoPorElegir dice si la plata de un pago anotado a mano puede ser la de un cobro recibido ya facturado: espera que se
+// elija cuál es, o hay uno del mismo monto (ADR 0114). Lo usa fiscal antes de volver a facturar el pago (ADR 0124).
+func (s *Servicio) PagoPorElegir(ctx context.Context, q db.Ejecutor, pagoID int64) (bool, error) {
+	return s.repo.PagoPorElegir(ctx, q, pagoID, s.ventanaVinculo)
 }

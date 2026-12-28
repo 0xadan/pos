@@ -6,8 +6,16 @@ import type { ClienteCostoImpuestos, LineaCosto, ResultadoCosto } from './costoI
 import {
   crearCalculoPrecio,
   gananciaCentavos,
+  gananciaVisible,
   margenImplicitoPb,
+  margenExacto,
+  margenPedidoDe,
+  actuaPisoDeCosto,
+  propuestaDePrecio,
   textoMargenImplicito,
+  textoMargenReal,
+  textoPropuesta,
+  unDecimalPb,
   type EntradaPrecio,
   type EstadoPrecio,
 } from './precioProducto'
@@ -85,7 +93,7 @@ describe('crearCalculoPrecio', () => {
     await vi.advanceTimersByTimeAsync(250)
     expect(precioSugerido).toHaveBeenCalledTimes(1)
     expect(precioSugerido).toHaveBeenCalledWith(225000, 1, 3000)
-    expect(estados.at(-1)).toEqual({ fase: 'listo', costoFinalCentavos: 225000, precioCentavos: 292500, desglose: null })
+    expect(estados.at(-1)).toEqual({ fase: 'listo', costoFinalCentavos: 225000, precioCentavos: 292500, desglose: null, sugerido: { precioCentavos: 292500, margenPb: 3000, multiploCentavos: 0 } })
   })
 
   it('«Ya incluidos»: el costo es el final y no se pide costo-con-impuestos', async () => {
@@ -179,6 +187,24 @@ describe('crearCalculoPrecio', () => {
     expect(listos[0]).toMatchObject({ costoFinalCentavos: 200000, precioCentavos: 260000 })
   })
 
+  // T-NUE-106 (I4): la respuesta del costo a medio escribir llega entre dos teclas, antes de que salga el pedido nuevo.
+  it.each(['FINAL', 'SUMAR'] as const)('carrera: programar otro cálculo descarta la respuesta del que está en vuelo (RF-40, %s)', async (modo) => {
+    const { calculo, precioSugerido, estados } = armar()
+    let soltarVieja: (v: { precioCentavos: number; margenPb: number; multiploCentavos: number }) => void = () => {}
+    precioSugerido.mockImplementationOnce(
+      () => new Promise((res) => {
+        soltarVieja = res
+      }),
+    )
+    calculo.programar({ ...BASE, modo, ivaPb: 0, costo: '20' })
+    await vi.advanceTimersByTimeAsync(250) // sale el pedido de $20 y queda colgado
+    calculo.programar({ ...BASE, modo, ivaPb: 0, costo: '2000' })
+    soltarVieja({ precioCentavos: 2600, margenPb: 3000, multiploCentavos: 0 })
+    await vi.advanceTimersByTimeAsync(0) // todavía no salió el de $2.000
+    expect(estados.filter((e) => e.fase === 'listo')).toHaveLength(0)
+    expect(await calculo.terminar()).toMatchObject({ fase: 'listo', costoFinalCentavos: 200000, precioCentavos: 260000 })
+  })
+
   it('precio a mano con un cálculo en vuelo: no lo pisa (deja el costo final)', async () => {
     const { calculo, precioSugerido, estados } = armar()
     let soltar: (v: { precioCentavos: number; margenPb: number; multiploCentavos: number }) => void = () => {}
@@ -236,5 +262,95 @@ describe('crearCalculoPrecio', () => {
     calculo.cancelar()
     await vi.advanceTimersByTimeAsync(500)
     expect(precioSugerido).not.toHaveBeenCalled()
+  })
+})
+
+// T-NUE-100 (ADR 0110): el texto del redondeo cambia cuando actúa el piso del costo.
+describe('actuaPisoDeCosto (RF-40)', () => {
+  it('costo $110 sin margen con múltiplo $50: el más cercano ($100) quedaba bajo el costo', () => {
+    expect(actuaPisoDeCosto(11_000, 15_000, 5_000, 11_000)).toBe(true)
+  })
+  it('costo $100 da $100, y un redondeo hacia arriba normal no es el piso', () => {
+    expect(actuaPisoDeCosto(10_000, 10_000, 5_000, 10_000)).toBe(false)
+    expect(actuaPisoDeCosto(13_000, 15_000, 5_000, 10_000)).toBe(false)
+    expect(actuaPisoDeCosto(11_000, 11_000, 0, 11_000)).toBe(false)
+  })
+})
+
+// Auditoría 2026-12-26, U-124, U-125 y U-126 (propuesta 0150, opción A). RF-40: en un producto ya guardado el costo no
+// cambia el precio: lo propone. El recuadro «Margen» dice lo mismo que «Ganás … (31,6 %)».
+describe('margen real y precio propuesto en un producto guardado (RF-40, propuesta 0150)', () => {
+  it('unDecimalPb: un decimal, mitad lejos de cero', () => {
+    expect(unDecimalPb(3160)).toBe('31,6')
+    expect(unDecimalPb(3155)).toBe('31,6')
+    expect(unDecimalPb(3154)).toBe('31,5')
+    expect(unDecimalPb(5714)).toBe('57,1')
+    expect(unDecimalPb(2500)).toBe('25')
+    expect(unDecimalPb(0)).toBe('0')
+    expect(unDecimalPb(-3000)).toBe('-30')
+  })
+  it('textoMargenReal: lo que se gana de verdad; vacío si no hay o no se puede escribir en el recuadro', () => {
+    // $110 con costo $70: 57,1 %. Con el costo a medio tipear ($7) daría 1471,4 %: pasa el tope y queda vacío, sin error.
+    expect(textoMargenReal(margenImplicitoPb(7_000, 11_000))).toBe('57,1')
+    expect(textoMargenReal(margenImplicitoPb(700, 11_000))).toBe('')
+    expect(textoMargenReal(margenImplicitoPb(12_000, 15_000))).toBe('25')
+    expect(textoMargenReal(100_000)).toBe('1000')
+    expect(textoMargenReal(100_001)).toBe('')
+    expect(textoMargenReal(-1)).toBe('')
+    expect(textoMargenReal(null)).toBe('')
+  })
+  it('margenPedidoDe: el margen del recuadro si se puede usar; si no, vacío (va el de la categoría)', () => {
+    expect(margenPedidoDe('50')).toBe('50')
+    expect(margenPedidoDe(' 31,6 ')).toBe('31,6')
+    expect(margenPedidoDe('')).toBe('')
+    expect(margenPedidoDe('2000')).toBe('')
+    expect(margenPedidoDe('abc')).toBe('')
+    expect(margenPedidoDe('-5')).toBe('')
+  })
+  it('margenExacto: el margen que el producto tenía no pierde precisión por mostrarse con un decimal', () => {
+    // $110 con costo $70 es 57,14 %: el recuadro dice «57,1», pero con 57,1 % el mismo costo daría $109,97.
+    expect(margenExacto('57,1', 5714)).toBe('57,14')
+    expect(margenExacto('50', 5000)).toBe('50')
+    // Si el recuadro no es el margen real (lo escribió la persona o es el de la categoría), vale lo que dice.
+    expect(margenExacto('30', 5714)).toBe('30')
+    expect(margenExacto('30', null)).toBe('30')
+    expect(margenExacto('', 5714)).toBe('')
+    expect(margenExacto('abc', null)).toBe('')
+  })
+  it('propuestaDePrecio: nada si no hay precio calculado o es el que ya tiene; lleva lo que se ganaría de verdad', () => {
+    const sugerido = { precioCentavos: 18_000, margenPb: 5000, multiploCentavos: 0 }
+    expect(propuestaDePrecio(sugerido, 15_000, 12_000, false)).toStrictEqual({ precioCentavos: 18_000, margenPb: 5000, realPb: 5000, deCategoria: false })
+    expect(propuestaDePrecio(sugerido, null, null, true)).toStrictEqual({ precioCentavos: 18_000, margenPb: 5000, realPb: null, deCategoria: true })
+    expect(propuestaDePrecio(sugerido, 18_000, 12_000, false)).toBeNull()
+    expect(propuestaDePrecio(undefined, 15_000, 12_000, false)).toBeNull()
+    // Con redondeo a $50: costo $120 y 50 % da $180, que sube a $200; de verdad se gana 66,7 %.
+    expect(propuestaDePrecio({ precioCentavos: 20_000, margenPb: 5000, multiploCentavos: 5_000 }, 15_000, 12_000, false)).toStrictEqual({ precioCentavos: 20_000, margenPb: 5000, realPb: 6667, deCategoria: false })
+  })
+  it('textoPropuesta: con el margen que tenía, o con el de la categoría', () => {
+    const p = (precioCentavos: number, margenPb: number, realPb: number | null, deCategoria = false) => ({ precioCentavos, margenPb, realPb, deCategoria })
+    expect(textoPropuesta(p(18_000, 5000, 5000), 'Almacén')).toBe('Para seguir ganando 50 % daría $180.')
+    expect(textoPropuesta(p(9_100, 3000, 3000, true), 'Almacén')).toBe('Con 30 % de margen (Almacén) daría $91.')
+    expect(textoPropuesta(p(9_100, 3000, 3000, true), '')).toBe('Con 30 % de margen daría $91.')
+    expect(textoPropuesta(p(15_790, 3158, 3158), '')).toBe('Para seguir ganando 31,6 % daría $157,90.')
+    expect(textoPropuesta(p(11_000, 5714, 5714), '')).toBe('Para seguir ganando 57,1 % daría $110.')
+    // Que la categoría del producto tenga el mismo margen no cambia cómo se dice: depende de dónde salió el margen.
+    expect(textoPropuesta(p(18_000, 3000, 3000), 'Almacén')).toBe('Para seguir ganando 30 % daría $180.')
+  })
+  it('textoPropuesta: si el redondeo cambia lo que se gana, lo dice (el margen pedido no es el que queda)', () => {
+    const p = (precioCentavos: number, margenPb: number, realPb: number | null, deCategoria = false) => ({ precioCentavos, margenPb, realPb, deCategoria })
+    expect(textoPropuesta(p(20_000, 5000, 6667), '')).toBe('Para seguir ganando 50 % daría $200. Con el redondeo ganás 66,7 %.')
+    expect(textoPropuesta(p(15_000, 5000, 3636), '')).toBe('Para seguir ganando 50 % daría $150. Con el redondeo ganás 36,4 %.')
+    expect(textoPropuesta(p(15_000, 3000, 5000, true), 'Almacén')).toBe('Con 30 % de margen (Almacén) daría $150. Con el redondeo ganás 50 %.')
+    // Sin costo final a mano no se inventa nada.
+    expect(textoPropuesta(p(20_000, 5000, null), '')).toBe('Para seguir ganando 50 % daría $200.')
+  })
+})
+
+// U-152: una ganancia negativa se lee como pérdida, sin signo.
+describe('gananciaVisible (U-152)', () => {
+  it('separa el verbo del importe', () => {
+    expect(gananciaVisible(-5_000)).toEqual({ verbo: 'Perdés', importe: '$50' })
+    expect(gananciaVisible(125_050)).toEqual({ verbo: 'Ganás', importe: '$1.250,50' })
+    expect(gananciaVisible(0)).toEqual({ verbo: 'Ganás', importe: '$0' })
   })
 })

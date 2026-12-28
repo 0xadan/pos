@@ -77,56 +77,64 @@ func TestPedidoProveedor_Validaciones(t *testing.T) {
 }
 
 func TestPedidoProveedor_TextoWhatsApp(t *testing.T) {
-	fecha := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	yerba := dominio.LineaTexto{Nombre: "Yerba 1kg", Tipo: dominio.TipoNormal, Cantidad: 36000, UnidadesPorPack: 1, UltimoCosto: 350000}
 	azucar := dominio.LineaTexto{Nombre: "Azúcar 1kg", Tipo: dominio.TipoNormal, Cantidad: 12000, UnidadesPorPack: 1}
 
 	// HU-14 / CP-70: sin costos no hay ningún importe.
-	txt, total, err := dominio.TextoPedido("Almacén Don Pepe", fecha, false, []dominio.LineaTexto{yerba, azucar})
-	want := "Almacén Don Pepe — Pedido 15/12/2026\n- Yerba 1kg x 36\n- Azúcar 1kg x 12"
+	txt, total, err := dominio.TextoPedido("Almacén Don Pepe", "Martín Ruiz", false, []dominio.LineaTexto{yerba, azucar})
+	want := "Hola Martín, te paso el pedido de Almacén Don Pepe:\n• 36 u. Yerba 1kg\n• 12 u. Azúcar 1kg\nGracias."
 	if err != nil || txt != want || total != nil || strings.Contains(txt, "$") {
 		t.Errorf("sin costos: %q total=%v err=%v", txt, total, err)
 	}
 
 	// Con costos: último costo por renglón y total = costo × cantidad.
-	txt, total, err = dominio.TextoPedido("Almacén Don Pepe", fecha, true, []dominio.LineaTexto{yerba, azucar})
-	want = "Almacén Don Pepe — Pedido 15/12/2026\n- Yerba 1kg x 36, último costo $3.500\n- Azúcar 1kg x 12\n\nTotal estimado: $126.000"
+	txt, total, err = dominio.TextoPedido("Almacén Don Pepe", "Martín Ruiz", true, []dominio.LineaTexto{yerba, azucar})
+	want = "Hola Martín, te paso el pedido de Almacén Don Pepe:\n• 36 u. Yerba 1kg, último costo $3.500\n• 12 u. Azúcar 1kg\n\nTotal estimado: $126.000\nGracias."
 	if err != nil || txt != want || total == nil || *total != 12_600_000 {
 		t.Errorf("con costos: %q total=%v err=%v", txt, total, err)
 	}
 
-	// Sin NombreFantasia el encabezado no lleva el guion.
-	txt, _, _ = dominio.TextoPedido("  ", fecha, false, []dominio.LineaTexto{azucar})
-	if !strings.HasPrefix(txt, "Pedido 15/12/2026\n") {
+	// Sin comercio ni contacto el saludo queda corto.
+	txt, _, _ = dominio.TextoPedido("  ", "", false, []dominio.LineaTexto{azucar})
+	if !strings.HasPrefix(txt, "Hola, te paso el pedido:\n") {
 		t.Errorf("sin comercio: %q", txt)
 	}
 
-	// Bultos solo con múltiplo exacto; pesables en g y kg con coma.
+	// Packs solo con múltiplo exacto (en singular con uno); pesables en g y kg con coma.
 	casos := []struct {
 		l    dominio.LineaTexto
 		line string
 	}{
-		{dominio.LineaTexto{Nombre: "Gaseosa", Tipo: dominio.TipoNormal, Cantidad: 36000, UnidadesPorPack: 12}, "- Gaseosa x 36 (3 bultos x 12)"},
-		{dominio.LineaTexto{Nombre: "Gaseosa", Tipo: dominio.TipoNormal, Cantidad: 30000, UnidadesPorPack: 12}, "- Gaseosa x 30"},
-		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 500, UnidadesPorPack: 1}, "- Jamón x 500 g"},
-		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 1000, UnidadesPorPack: 1}, "- Jamón x 1 kg"},
-		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 2500, UnidadesPorPack: 1}, "- Jamón x 2,5 kg"},
-		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 1050, UnidadesPorPack: 1}, "- Jamón x 1,05 kg"},
+		{dominio.LineaTexto{Nombre: "Gaseosa", Tipo: dominio.TipoNormal, Cantidad: 36000, UnidadesPorPack: 12}, "• 3 packs Gaseosa"},
+		{dominio.LineaTexto{Nombre: "Gaseosa", Tipo: dominio.TipoNormal, Cantidad: 30000, UnidadesPorPack: 12}, "• 30 u. Gaseosa"},
+		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 500, UnidadesPorPack: 1}, "• 500 g Jamón"},
+		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 1000, UnidadesPorPack: 1}, "• 1 kg Jamón"},
+		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 2500, UnidadesPorPack: 1}, "• 2,5 kg Jamón"},
+		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 1050, UnidadesPorPack: 1}, "• 1,05 kg Jamón"},
 	}
+	una, par := int64(1), int64(2)
+	casos = append(casos, []struct {
+		l    dominio.LineaTexto
+		line string
+	}{
+		{dominio.LineaTexto{Nombre: "Gaseosa", Tipo: dominio.TipoNormal, Cantidad: 12000, UnidadesPorPack: 12}, "• 1 pack Gaseosa"},
+		{dominio.LineaTexto{Nombre: "Jamón", Tipo: dominio.TipoPesable, Cantidad: 9000, UnidadesPorPack: 1, Piezas: &par}, "• 2 piezas Jamón (9 kg)"},
+		{dominio.LineaTexto{Nombre: "Queso", Tipo: dominio.TipoPesable, Cantidad: 3000, UnidadesPorPack: 1, Piezas: &una}, "• 1 pieza Queso (3 kg)"},
+	}...)
 	for _, c := range casos {
-		txt, _, _ := dominio.TextoPedido("", fecha, false, []dominio.LineaTexto{c.l})
-		if !strings.HasSuffix(txt, "\n"+c.line) {
+		txt, _, _ := dominio.TextoPedido("", "", false, []dominio.LineaTexto{c.l})
+		if !strings.HasSuffix(txt, "\n"+c.line+"\nGracias.") {
 			t.Errorf("%q no termina en %q", txt, c.line)
 		}
 	}
 
 	// El pack solo se muestra: 36 unidades a $3.500 el total no se multiplica por el pack.
-	_, total, _ = dominio.TextoPedido("", fecha, true, []dominio.LineaTexto{{Nombre: "G", Tipo: dominio.TipoNormal, Cantidad: 36000, UnidadesPorPack: 12, UltimoCosto: 100}})
+	_, total, _ = dominio.TextoPedido("", "", true, []dominio.LineaTexto{{Nombre: "G", Tipo: dominio.TipoNormal, Cantidad: 36000, UnidadesPorPack: 12, UltimoCosto: 100}})
 	if total == nil || *total != 3600 {
 		t.Errorf("total = %v; quiero 3600", total)
 	}
 	// Desborde: error en vez de un total falso.
-	_, _, err = dominio.TextoPedido("", fecha, true, []dominio.LineaTexto{{Nombre: "G", Tipo: dominio.TipoNormal, Cantidad: 999_999_000, UnidadesPorPack: 1, UltimoCosto: dinero.MaxImporteCentavos}})
+	_, _, err = dominio.TextoPedido("", "", true, []dominio.LineaTexto{{Nombre: "G", Tipo: dominio.TipoNormal, Cantidad: 999_999_000, UnidadesPorPack: 1, UltimoCosto: dinero.MaxImporteCentavos}})
 	if err == nil {
 		t.Error("el desborde del total no dio error")
 	}
@@ -138,10 +146,24 @@ func TestPedidoProveedor_TextoWhatsApp(t *testing.T) {
 			{Nombre: "B", Tipo: dominio.TipoNormal, Cantidad: 1000, UnidadesPorPack: 1, UltimoCosto: c},
 		}
 	}
-	if _, _, err = dominio.TextoPedido("", fecha, true, dos(mitad+1)); err == nil {
+	if _, _, err = dominio.TextoPedido("", "", true, dos(mitad+1)); err == nil {
 		t.Error("la suma por encima del tope no dio error")
 	}
-	if _, total, err = dominio.TextoPedido("", fecha, true, dos(mitad)); err != nil || total == nil || *total != dinero.MaxImporteCentavos {
+	if _, total, err = dominio.TextoPedido("", "", true, dos(mitad)); err != nil || total == nil || *total != dinero.MaxImporteCentavos {
 		t.Errorf("justo en el tope: total = %v, err = %v", total, err)
+	}
+}
+
+// RF-90 (T-NUE-38): la llegada sale del próximo día de visita que nombre el texto del proveedor.
+func TestProximaVisita(t *testing.T) {
+	domingo := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	for texto, quiero := range map[string]string{
+		"martes y viernes": "2026-12-22", "Miércoles": "2026-12-23", "sábados y domingos": "2026-12-26",
+		"domingo": "2026-12-27", "cuando puede": "", "": "",
+	} {
+		got := dominio.ProximaVisita(texto, domingo)
+		if (got == nil && quiero != "") || (got != nil && *got != quiero) {
+			t.Errorf("%q = %v; quiero %q", texto, got, quiero)
+		}
 	}
 }

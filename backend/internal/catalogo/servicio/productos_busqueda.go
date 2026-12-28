@@ -67,7 +67,7 @@ func paginaBuscada(ids []int64, desde int64, limite int) []int64 {
 func (s *Servicio) idsBuscados(ctx context.Context, q db.Ejecutor, f FiltroProductos) ([]int64, error) {
 	texto := strings.TrimSpace(f.Buscar)
 	palabras := dominio.Palabras(texto)
-	tolerante := s.busq.Tolerante
+	tolerante := s.busqueda().Tolerante
 	var sinon dominio.Sinonimos
 	if tolerante {
 		lista, err := s.repo.ListarSinonimos(ctx, q, true)

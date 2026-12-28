@@ -3,7 +3,6 @@ package dominio
 import (
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
@@ -48,6 +47,9 @@ type DatosProducto struct {
 	MargenEstimadoPB    *dinero.PuntosBasicos
 	// ControlaStock es la marca propia de stock (RF-19, T-PC6-04): nil = conserva (alta: false).
 	ControlaStock *bool
+	// StockExcluido es «No controlar»: el producto queda fuera aunque su categoría controle
+	// (RF-19, T-NUE-27); nil = conserva.
+	StockExcluido *bool
 	// Contenido neto opcional (RF-16, 7.2): 1 = 1 g o 1 ml; las dos o ninguna; solo en NORMAL.
 	// ContenidoEnPedido dice si el pedido trae el par (null y null lo saca); false = en un alta no
 	// lleva y en una modificación se conserva el guardado. En un producto leído lleva el valor guardado.
@@ -60,6 +62,15 @@ type DatosProducto struct {
 	// Costo sin impuestos y ids de impuesto_compra que se le suman (RF-92); nil = el costo es el final.
 	CostoNetoCentavos *dinero.Centavos
 	CostoImpuestosIDs []int64
+	// CostoPorcentajes son los porcentajes sueltos sobre el costo neto, en vez de los impuestos con
+	// nombre (RF-92, T-NUE-26); nil = no se usan.
+	CostoPorcentajes *PorcentajesCosto
+}
+
+// PorcentajesCosto son el IVA y los otros impuestos de un costo, escritos en la ficha.
+type PorcentajesCosto struct {
+	IVAPB   dinero.PuntosBasicos
+	OtrosPB dinero.PuntosBasicos
 }
 
 // Unidades del contenido neto y su tope (1.000.000 g o ml).
@@ -98,6 +109,24 @@ func validarContenido(d DatosProducto) error {
 	return nil
 }
 
+// Opciones de «control_stock» de un producto (RF-19).
+const (
+	StockSegunCategoria = "categoria"
+	StockSiempre        = "siempre"
+	StockNoControlar    = "no_controlar"
+)
+
+// ModoStock es la opción elegida para el producto.
+func (p Producto) ModoStock() string {
+	switch {
+	case p.StockExcluido:
+		return StockNoControlar
+	case p.ControlaStock:
+		return StockSiempre
+	}
+	return StockSegunCategoria
+}
+
 // Producto es un PRODUCTO guardado (7.2), sin las columnas de etapas futuras.
 type Producto struct {
 	// StockMinimo es «Avisar con» (RF-18, RF-19): con ese stock o menos aparece en Reposición; nil = sin aviso.
@@ -119,34 +148,39 @@ type Producto struct {
 	ControlaStock          bool
 	StockMilesimas         dinero.Milesimas
 	CategoriaControlaStock bool
+	StockExcluido          bool
 	ControlaStockEfectivo  bool
-	// NotaVencimiento es la nota libre de vencimiento (RF-36); nil = sin nota.
-	NotaVencimiento *string
+	// VenceEl es el día de vencimiento "AAAA-MM-DD" (RF-36); nil = sin fecha.
+	VenceEl *string
 	// GrupoPrecioID y GrupoPrecio son el grupo de precio del producto (RF-93); nil = sin grupo. Solo
 	// lectura: la pertenencia la escribe el servicio de grupos, nunca ActualizarProducto.
 	GrupoPrecioID *int64
 	GrupoPrecio   *GrupoDeProducto
 }
 
-// ValidarNotaVencimiento recorta la nota; nil o vacía = sin nota. Hasta 120
-// runas y sin caracteres de control.
-func ValidarNotaVencimiento(n *string) (*string, error) {
-	if n == nil {
+// DiasPorVencer es la ventana de «Vence pronto»: lo ya vencido y lo que vence de hoy a esos días (RF-36).
+const DiasPorVencer = 7
+
+// ValidarVenceEl revisa la fecha de vencimiento "AAAA-MM-DD"; nil o vacía = sin fecha. Acepta fechas
+// pasadas: el producto queda como vencido.
+func ValidarVenceEl(v *string) (*string, error) {
+	if v == nil {
 		return nil, nil
 	}
-	t := strings.TrimSpace(*n)
-	if t == "" {
+	s := strings.TrimSpace(*v)
+	if s == "" {
 		return nil, nil
 	}
-	if utf8.RuneCountInString(t) > 120 {
-		return nil, DatosInvalidos("La nota de vencimiento puede tener hasta 120 letras.")
+	t, ok := parseDia(s)
+	if !ok || t.Year() < 2000 || t.Year() > 2100 {
+		return nil, DatosInvalidos("Esa fecha de vencimiento no es válida.")
 	}
-	for _, r := range t {
-		if unicode.IsControl(r) {
-			return nil, DatosInvalidos("Hay un dato que no es válido.")
-		}
-	}
-	return &t, nil
+	return &s, nil
+}
+
+// VenceHasta es el último día "AAAA-MM-DD" que entra en «Vence pronto».
+func VenceHasta(ahora time.Time) string {
+	return DiaLocal(ahora.AddDate(0, 0, DiasPorVencer))
 }
 
 // Precios devuelve los importes del producto que llevan historial.

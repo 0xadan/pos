@@ -205,9 +205,9 @@ func TestCobroTransferencia_UnaCoincidencia_CP06(t *testing.T) {
 		}(), // salida de otra cuenta
 		func() pagosdominio.PagoMP {
 			p := e.pago(1004, t0.Add(13*time.Second), totalTransf)
-			p.TipoPago = "money_transfer"
+			p.TipoPago, p.MedioPago, p.Operacion = "account_money", "account_money", "regular_payment"
 			return p
-		}(),
+		}(), // otro ingreso (un pago con QR)
 	)
 	e.irA(t0.Add(10 * time.Second))
 	e.seguir()
@@ -225,6 +225,30 @@ func TestCobroTransferencia_UnaCoincidencia_CP06(t *testing.T) {
 	if av := e.avisos.de("cobro_qr"); len(av) == 0 || av[len(av)-1]["medio"] != "TRANSFERENCIA" ||
 		len(av[len(av)-1]["candidatas"].([]any)) != 1 || av[len(av)-1]["ventana_hasta"] == nil {
 		t.Errorf("último aviso cobro_qr = %v", av[len(av)-1])
+	}
+}
+
+// RN-03, RN-23.1, ADR 0115: la plata mandada desde otra cuenta de Mercado Pago (sin CVU ni COELSA) se ofrece y se
+// confirma igual que una transferencia al CVU.
+func TestCobroTransferencia_EnvioEntreCuentasMP_RN03(t *testing.T) {
+	e := nuevoEntornoTransf(t)
+	v, _ := e.vender()
+	t0 := e.reloj.Ahora()
+	envio := e.pago(1001, t0.Add(10*time.Second), totalTransf)
+	envio.TipoPago, envio.MedioPago, envio.Operacion, envio.E2EID = "account_money", "account_money", "money_transfer", ""
+	salida := envio
+	salida.ID, salida.CollectorID = 1002, 555 // la mandó el local a otra cuenta
+	e.mpp.agregar(envio, salida)
+	e.irA(t0.Add(10 * time.Second))
+	e.seguir()
+	quieroIDs(t, e.actual(), 1001)
+
+	if c, err := e.confirmar(1001); err != nil || c.Estado != "Aprobado" {
+		t.Fatalf("confirmar 1001 = %+v, %v", c, err)
+	}
+	e.quieroEstados(v.ID, "Confirmada/Aprobado")
+	if e.contar("SELECT count(*) FROM pago WHERE id_externo = 'mp:1001'") != 1 {
+		t.Fatal("falta el pago con su ID externo")
 	}
 }
 
@@ -280,6 +304,14 @@ func TestCobroTransferencia_PagoUsado_NoSeOfrece_CP21(t *testing.T) {
 		t.Fatalf("la ventana de la venta 2 tiene que cubrir la 77: %+v", e.mpp.ultimo())
 	}
 	quieroIDs(t, e.actual(), 78)
+	// La ya usada se informa aparte, con la venta que la tiene (lienzo, «Esperando la transferencia»).
+	usadas := e.actual().Usadas
+	if len(usadas) != 1 || usadas[0].ID != 77 || usadas[0].VentaNumeroTicket == nil || *usadas[0].VentaNumeroTicket != 1 {
+		t.Fatalf("usadas = %+v; quiero la 77 en la venta 1", usadas)
+	}
+	if _, err := e.confirmar(77); err == nil {
+		t.Fatal("una ya usada no se puede confirmar")
+	}
 	e.quieroEstados(v2.ID, "EsperandoPago/EsperandoPago")
 }
 
@@ -741,7 +773,7 @@ func TestTransfManual_OrdenInvertido(t *testing.T) {
 		e.mpp.agregar(e.pago(5001, t0.Add(10*time.Second), totalTransf))
 		e.irA(t0.Add(30 * time.Second))
 		e.consultarCobros()
-		e.quieroCobro("5001", "Recibido", false)
+		e.quieroCobro("5001", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 
 		e.reloj.Avanzar(time.Minute)
 		res := e.cobrar(e.transfManual(totalTransf))
@@ -802,8 +834,8 @@ func TestTransfManual_OrdenInvertido(t *testing.T) {
 		e.mpp.agregar(e.pago(5003, t0.Add(10*time.Second), totalTransf), e.pago(5004, t0.Add(40*time.Second), totalTransf))
 		e.irA(t0.Add(time.Minute))
 		e.consultarCobros()
-		e.quieroCobro("5003", "Recibido", false)
-		e.quieroCobro("5004", "Recibido", false)
+		e.quieroCobro("5003", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
+		e.quieroCobro("5004", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 		e.cobrar(e.transfManual(totalTransf))
 		e.quieroCobro("5003", "ARevisar", false)
 		e.quieroCobro("5004", "ARevisar", false)
@@ -875,7 +907,7 @@ func TestCobroVinculado_NoElegibleEnCaja(t *testing.T) {
 	}
 	quieroIDs(t, *a, 5001)
 	e.consultarCobros()
-	e.quieroCobro("5001", "Recibido", false)
+	e.quieroCobro("5001", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 
 	e.reloj.Avanzar(20 * time.Second)
 	e.cobrar(e.transfManual(totalTransf)) // la venta 1 se cobra a mano y vincula la 5001

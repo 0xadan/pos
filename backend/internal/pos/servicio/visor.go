@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
 
@@ -26,7 +27,7 @@ type VisorItem struct {
 }
 
 // VisorTicket es el mensaje WS ticket_visor y la respuesta de GET /api/visor/ticket (RF-52).
-// Solo lectura y sin datos del cliente, del operador ni de la cuenta de cobro.
+// Solo lectura y sin datos del cliente ni del operador; de la cuenta de cobro, solo el alias de una transferencia.
 type VisorTicket struct {
 	Estado        string          `json:"estado"`
 	Items         []VisorItem     `json:"items"`
@@ -36,7 +37,7 @@ type VisorTicket struct {
 	// «Descuento −$500» arriba del total: Σ items.importe + descuento + recargo = total.
 	DescuentoCentavos dinero.Centavos `json:"descuento_centavos"`
 	RecargoCentavos   dinero.Centavos `json:"recargo_centavos"`
-	// CobroQR es el cobro con QR abierto; el visor muestra «Escaneá el QR de la caja».
+	// CobroQR es el cobro integrado abierto: «Escaneá el QR de la caja», «Transferí … a …» o «Pasá la tarjeta».
 	CobroQR *VisorQR `json:"cobro_qr"`
 }
 
@@ -90,10 +91,51 @@ func (s *Servicio) VistaVisor(ctx context.Context) (VisorTicket, error) {
 		return vacio, err
 	}
 	if i != nil {
-		q := s.vistaQR(*i)
-		out.CobroQR = &VisorQR{VentaID: q.VentaID, MontoCentavos: q.MontoCentavos, Estado: q.Estado, VenceEn: q.VenceEn}
+		q := s.cobroParaVisor(ctx, *i)
+		out.CobroQR = &q
 	}
 	return out, nil
+}
+
+// cobroParaVisor es lo que ve el cliente del cobro abierto: el alias solo con el visor prendido y mientras se espera la
+// transferencia, y nunca el nombre de la cuenta. Si el alias no se puede leer, el aviso sale igual, sin él.
+func (s *Servicio) cobroParaVisor(ctx context.Context, i IntentoQR) VisorQR {
+	q := s.vistaQR(i)
+	out := VisorQR{VentaID: q.VentaID, Medio: q.Medio, MontoCentavos: q.MontoCentavos, Estado: q.Estado, VenceEn: q.VenceEn}
+	if intentoAbierto(i) && (q.CancelacionPendiente || q.RevisarPago) {
+		out.Estado = intentoCancelado // se está cancelando o ya entró un pago a revisar: el cliente no tiene que pagar
+	}
+	if !s.VisorActivo() || !esTransferencia(i) || !intentoAbierto(i) || out.Estado == intentoCancelado {
+		return out
+	}
+	_ = s.base.EnLectura(ctx, func(e db.Ejecutor) (err error) {
+		out.Destino, err = s.qr.DestinoTransferencia(ctx, e, i.CuentaCobroID)
+		return err
+	})
+	return out
+}
+
+// publicarCobroVisor manda el cobro al visor. Uno pasado a mano sigue abierto por detrás, pero ya no es del ticket en
+// pantalla: no se manda, para que el cliente siguiente no vea el monto del anterior.
+func (s *Servicio) publicarCobroVisor(i IntentoQR) {
+	if respuestaDe(i).PasadoManual {
+		return
+	}
+	s.muVisor.Lock()
+	defer s.muVisor.Unlock()
+	ctx := context.Background()
+	if s.VisorActivo() && intentoAbierto(i) {
+		// El aviso pudo salir con una copia vieja: si ya se cobró o se canceló, no se repone.
+		var cur IntentoQR
+		err := s.base.EnLectura(ctx, func(e db.Ejecutor) (err error) {
+			cur, _, err = s.qr.LeerIntento(ctx, e, i.ID)
+			return err
+		})
+		if err != nil || !intentoAbierto(cur) {
+			return
+		}
+	}
+	_ = s.avisadorQR.Publicar(avisoCobroVisor, s.cobroParaVisor(ctx, i))
 }
 
 // AvisarVisor manda el ticket actual al visor por WebSocket. No hace nada con el flag apagado y
@@ -102,6 +144,8 @@ func (s *Servicio) AvisarVisor(ctx context.Context) {
 	if !s.VisorActivo() || s.avisadorVisor == nil {
 		return
 	}
+	s.muVisor.Lock()
+	defer s.muVisor.Unlock()
 	v, err := s.VistaVisor(ctx)
 	if err != nil {
 		return
@@ -115,5 +159,7 @@ func (s *Servicio) avisarVisorVacio() {
 	if !s.VisorActivo() || s.avisadorVisor == nil {
 		return
 	}
+	s.muVisor.Lock()
+	defer s.muVisor.Unlock()
 	_ = s.avisadorVisor.Publicar(avisoTicketVisor, VisorTicket{Estado: VisorVacio, Items: []VisorItem{}})
 }

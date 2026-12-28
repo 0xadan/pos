@@ -46,7 +46,7 @@ var (
 	ErrPedidoNoEditable = &Error{"pedido_no_editable", "Ese pedido ya se envió y no se puede editar."}
 	ErrPedidoYaEnviado  = &Error{"pedido_ya_enviado", "Ese pedido ya fue enviado."}
 	// Agenda de proveedores (T-PC6-03, RF-90, RF-43).
-	ErrSolicitudRepetida   = &Error{"solicitud_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla."}
+	ErrSolicitudRepetida   = &Error{"clave_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla."}
 	ErrPedidoNoEnviado     = &Error{"pedido_no_enviado", "Ese pedido todavía no se envió."}
 	ErrPedidoCerrado       = &Error{"pedido_cerrado", "Ese pedido ya está cerrado."}
 	ErrPedidoOtroProveedor = &Error{"pedido_otro_proveedor", "Ese pedido es de otro proveedor."}
@@ -55,6 +55,8 @@ var (
 	// Aplicar los precios sugeridos de una compra (RF-72, RF-65).
 	ErrProductoFueraDeCompra = &Error{"producto_fuera_de_compra", "Ese producto no es de esta compra."}
 	ErrPreciosSinCambio      = &Error{"precios_sin_cambio", "Esos precios ya estaban así."}
+	// ErrPreciosDeGrupoDistintos: en una compra se eligieron precios distintos para dos productos del mismo grupo.
+	ErrPreciosDeGrupoDistintos = &Error{"precios_de_grupo_distintos", "Dos productos del mismo grupo de precio no pueden quedar con precios distintos."}
 	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).
 	ErrProductoDeBaja  = &Error{CodigoPadreInactivo, "El producto está dado de baja."}
 	ErrCompraAnulada   = &Error{"compra_anulada", "Esa compra ya está anulada."}
@@ -103,6 +105,12 @@ func ConfirmarGrupo(nombre string, n int) error {
 func YaEnGrupo(nombre string) error {
 	return variante{&Error{ErrYaEnGrupo.Codigo,
 		"Este producto ya está en el grupo «" + nombre + "». Sacalo primero."}, ErrYaEnGrupo}
+}
+
+// PreciosDeGrupoDistintos es ErrPreciosDeGrupoDistintos con los nombres de los dos productos.
+func PreciosDeGrupoDistintos(uno, otro string) error {
+	return variante{&Error{ErrPreciosDeGrupoDistintos.Codigo,
+		"«" + uno + "» y «" + otro + "» son del mismo grupo de precio: poneles el mismo precio."}, ErrPreciosDeGrupoDistintos}
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

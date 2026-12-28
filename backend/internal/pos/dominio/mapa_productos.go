@@ -36,18 +36,23 @@ func (c CategoriaMapa) prioridad() int {
 	return 4
 }
 
-// ConfigRentabilidad son los umbrales de config/rentabilidad.json (valores iniciales del maestro).
+// ConfigRentabilidad son los umbrales de config/rentabilidad.json (valores iniciales del maestro): los del mapa y los del
+// aviso de comisión distinta de la cargada (RN-26), que usa pagos.
 type ConfigRentabilidad struct {
 	MargenAltoPB         dinero.PuntosBasicos `json:"margen_alto_pb"`
 	MargenBajoPB         dinero.PuntosBasicos `json:"margen_bajo_pb"`
 	GanchoTicketFactorPB dinero.PuntosBasicos `json:"gancho_ticket_factor_pb"`
 	FrecuenciaCortePB    dinero.PuntosBasicos `json:"frecuencia_corte_pb"`
 	InmovilizadoAltaDias int                  `json:"inmovilizado_alta_dias"`
+	ComisionAvisoDias    int                  `json:"comision_aviso_dias"`
+	ComisionAvisoPagos   int                  `json:"comision_aviso_pagos"`
+	ComisionAvisoPB      dinero.PuntosBasicos `json:"comision_aviso_pb"`
 }
 
 // ConfigRentabilidadPorDefecto devuelve los valores iniciales del maestro.
 func ConfigRentabilidadPorDefecto() ConfigRentabilidad {
-	return ConfigRentabilidad{MargenAltoPB: 2500, MargenBajoPB: 1000, GanchoTicketFactorPB: 13000, FrecuenciaCortePB: 2000, InmovilizadoAltaDias: 60}
+	return ConfigRentabilidad{MargenAltoPB: 2500, MargenBajoPB: 1000, GanchoTicketFactorPB: 13000, FrecuenciaCortePB: 2000, InmovilizadoAltaDias: 60,
+		ComisionAvisoDias: 30, ComisionAvisoPagos: 10, ComisionAvisoPB: 10}
 }
 
 // Validar revisa que los umbrales tengan sentido; uno fuera de rango corta el arranque.
@@ -57,7 +62,10 @@ func (c ConfigRentabilidad) Validar() error {
 		c.MargenBajoPB < 0 || c.MargenBajoPB > c.MargenAltoPB,
 		c.GanchoTicketFactorPB < 10_000 || c.GanchoTicketFactorPB > 1_000_000,
 		c.FrecuenciaCortePB < 1 || c.FrecuenciaCortePB > 5_000,
-		c.InmovilizadoAltaDias < 0 || c.InmovilizadoAltaDias > 3650:
+		c.InmovilizadoAltaDias < 0 || c.InmovilizadoAltaDias > 3650,
+		c.ComisionAvisoDias < 1 || c.ComisionAvisoDias > 365,
+		c.ComisionAvisoPagos < 1 || c.ComisionAvisoPagos > 10_000,
+		c.ComisionAvisoPB < 1 || c.ComisionAvisoPB > 10_000:
 		return errors.New("rentabilidad.json tiene un umbral fuera de rango")
 	}
 	return nil
@@ -70,6 +78,7 @@ type ProductoMapa struct {
 	Activo    bool
 	Generico  bool // PRECIO_LIBRE: nunca Inmovilizado
 	CreatedAt time.Time
+	Pesable   bool
 
 	// T-PC6-04: stock opcional. ControlaStock es el efectivo (global y marca).
 	ControlaStock  bool
@@ -80,13 +89,17 @@ type ProductoMapa struct {
 
 // FilaMapa es un producto clasificado.
 type FilaMapa struct {
-	ProductoID    int64
-	Nombre        string
-	Categoria     CategoriaMapa
-	Tickets       int
-	MontoCentavos dinero.Centavos
-	NetaCentavos  dinero.Centavos
-	MargenNetoPB  dinero.PuntosBasicos
+	ProductoID int64
+	Nombre     string
+	// CantidadMilesimas es lo vendido en el período, en Unidad ("u" o "kg"); StockMilesimas, nil sin control de stock.
+	CantidadMilesimas dinero.Milesimas
+	Unidad            string
+	StockMilesimas    *dinero.Milesimas
+	Categoria         CategoriaMapa
+	Tickets           int
+	MontoCentavos     dinero.Centavos
+	NetaCentavos      dinero.Centavos
+	MargenNetoPB      dinero.PuntosBasicos
 	// MargenSobreCostoPB es el que se muestra (ganancia bruta ÷ costo, como la ficha); nil si a alguna línea le faltó el costo. No clasifica.
 	MargenSobreCostoPB     *dinero.PuntosBasicos
 	TicketPromedioCentavos dinero.Centavos
@@ -152,8 +165,18 @@ func ClasificarMapa(r Rentabilidad, productos []ProductoMapa, cfg ConfigRentabil
 	vistos := map[int64]bool{}
 	armar := func(id int64, nombre string, activo, generico bool, alta time.Time, tieneProducto bool, prod *ProductoMapa) error {
 		v, hay := ventas[id]
-		f := FilaMapa{ProductoID: id, Nombre: nombre, Categoria: MapaSinClasificar}
+		f := FilaMapa{ProductoID: id, Nombre: nombre, Categoria: MapaSinClasificar, Unidad: "u"}
+		if prod != nil {
+			if prod.Pesable {
+				f.Unidad = "kg"
+			}
+			if prod.ControlaStock {
+				stock := prod.StockMilesimas
+				f.StockMilesimas = &stock
+			}
+		}
 		if hay {
+			f.CantidadMilesimas, f.Unidad = v.CantidadMilesimas, v.Unidad
 			f.Tickets, f.MontoCentavos, f.NetaCentavos = v.Tickets, v.MontoCentavos, v.NetaCentavos
 			f.GananciaEstimada, f.ComisionEstimada, f.ConPagosDigitales = v.GananciaEstimada, v.ComisionEstimada, v.TuvoPagosDigitales
 			if v.Tickets > 0 {

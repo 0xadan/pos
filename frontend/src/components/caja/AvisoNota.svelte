@@ -5,6 +5,8 @@
   // «No se pudo marcar la nota.» con ✕ (decisión 6 del Dueño, sin dibujo). Ningún botón toma el foco (RN-15): el
   // lector sigue escribiendo en Código. Solo presentación.
   import { pieNota, verLasN, type NotaTurno } from '../../lib/notasTurno'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
 
   let {
     notas,
@@ -24,36 +26,28 @@
   } = $props()
 
   const primera = $derived(notas[0] ?? null)
-  const sinFoco = (ev: Event): void => ev.preventDefault()
-  const claseBoton =
-    'h-[max(44px,2.75em)] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit'
-  const claseCerrar =
-    'flex size-[max(44px,2.1875em)] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit'
 </script>
 
 {#if primera}
   <div role="region" aria-label="Nota para el turno" data-testid="aviso-nota">
     {#if error}
-      <div
-        class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto"
-        role="alert"
-      >
-        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-error font-black text-white" aria-hidden="true">✕</span>
-        <span class="min-w-0 flex-1 truncate text-[0.9375em] font-bold">{error}</span>
-        <button type="button" class={claseCerrar} tabindex="-1" aria-label="Cerrar aviso" onmousedown={sinFoco} onclick={onCerrarError}>✕</button>
-      </div>
+      <Aviso tipo="error" titulo={error} rol="alert">
+        {#snippet acciones()}<Boton variante="fantasma" tamano="renglon" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" onclick={onCerrarError} />{/snippet}
+      </Aviso>
     {:else}
-      <div class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-borde bg-superficie-2 pr-[0.5em] pl-[0.75em] text-marca">
-        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-marca font-black text-white" aria-hidden="true">i</span>
-        <span class="min-w-0 flex-[0_1_auto] truncate text-[0.9375em] font-bold" title={primera.texto}>{primera.texto}</span>
-        <span class="flex-none text-[0.875em] whitespace-nowrap tabular-nums">{pieNota(primera, new Date())}</span>
-        <span class="flex-1"></span>
-        <button type="button" class={claseBoton} tabindex="-1" onmousedown={sinFoco} onclick={() => onHecha(primera.id)}>Hecha</button>
-        {#if notas.length > 1}
-          <button type="button" class={claseBoton} tabindex="-1" onmousedown={sinFoco} onclick={onVerTodas}>{verLasN(notas.length)}</button>
-        {/if}
-        <button type="button" class={claseCerrar} tabindex="-1" aria-label="Cerrar aviso" onmousedown={sinFoco} onclick={onCerrar}>✕</button>
-      </div>
+      <Aviso tipo="info">
+        <span class="flex min-w-0 items-baseline gap-2">
+          <b class="truncate" title={primera.texto}>{primera.texto}</b>
+          <span class="shrink-0 text-detalle text-tinta-suave tabular-nums">{pieNota(primera, new Date())}</span>
+        </span>
+        {#snippet acciones()}
+          <Boton tamano="renglon" sinFoco icono="listo" onclick={() => onHecha(primera.id)}>Hecha</Boton>
+          {#if notas.length > 1}
+            <Boton tamano="renglon" sinFoco onclick={onVerTodas}>{verLasN(notas.length)}</Boton>
+          {/if}
+          <Boton variante="fantasma" tamano="renglon" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" onclick={onCerrar} />
+        {/snippet}
+      </Aviso>
     {/if}
   </div>
 {/if}

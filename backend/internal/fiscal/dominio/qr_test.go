@@ -1,11 +1,11 @@
 // T-PC3-06 (RF-55, RN-13, 11.1 "QR de ARCA", CP-23): URL del QR de la
-// factura. https://www.afip.gob.ar/fe/qr/?p= + base64 estándar del JSON de
+// factura. https://www.arca.gob.ar/fe/qr/?p= + base64 estándar del JSON de
 // ARCA v1, armado en orden fijo y sin float. cuit, nroCmp y codAut son
 // NÚMEROS en el JSON (enmienda 6); importe con punto y dos decimales.
 //
 // Contrato que asumen estas pruebas (package dominio):
 //
-//	const URLBaseQR = "https://www.afip.gob.ar/fe/qr/?p="
+//	const URLBaseQR = "https://www.arca.gob.ar/fe/qr/?p="
 //	func URLQR(c Comprobante) (string, error)  // error si faltan CAE, número o fecha
 //	var ErrQRIncompleto error
 package dominio

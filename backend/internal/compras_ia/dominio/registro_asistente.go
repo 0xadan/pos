@@ -74,5 +74,6 @@ type AdjuntoAsistente struct {
 	Mime           string
 	Bytes          int
 	SHA256         string
+	Nombre         string // nombre del archivo elegido; "" = sin dato
 	CreadoEn       time.Time
 }

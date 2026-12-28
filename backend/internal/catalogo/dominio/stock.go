@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -79,4 +80,36 @@ type MovimientoStock struct {
 	Motivo                 string
 	ClaveSolicitud         string
 	CreatedAt              time.Time
+}
+
+// MovimientoStockVista es un movimiento con lo que hace falta para contarlo: su ticket, su compra o su motivo, y quién fue.
+type MovimientoStockVista struct {
+	ID int64
+	// Tipo es MovStock*, con el AJUSTE separado según qué lo hizo: COMPRA_ANULADA, MERMA, CONSUMO_INTERNO, STOCK_INICIAL
+	// o AJUSTE (a mano).
+	Tipo                   string
+	DeltaMilesimas         dinero.Milesimas
+	StockAnteriorMilesimas dinero.Milesimas
+	StockNuevoMilesimas    dinero.Milesimas
+	Usuario                string
+	VentaID                *int64 // venta y devolución
+	NumeroTicket           *int64
+	CompraID               *int64 // compra y compra anulada
+	CompraNumero           *string
+	Proveedor              *string
+	MermaID                *int64  // merma y consumo interno
+	Motivo                 *string // lo que escribió la persona: ajuste, merma y consumo interno
+	CreatedAt              time.Time
+}
+
+// TextoStock escribe un saldo para la auditoría: «28 u.» o, en un pesable, «2,350 kg».
+func TextoStock(tipo Tipo, saldo dinero.Milesimas) string {
+	if tipo != TipoPesable {
+		return dinero.FormatearCantidadCSV(saldo) + " u."
+	}
+	signo := ""
+	if saldo < 0 {
+		signo, saldo = "-", -saldo
+	}
+	return fmt.Sprintf("%s%d,%03d kg", signo, saldo/1000, saldo%1000)
 }

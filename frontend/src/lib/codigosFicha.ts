@@ -1,7 +1,8 @@
 // Códigos de barras de la ficha como campos comunes (RF-12): lo que el Dueño escribe se compara contra lo cargado y se
 // convierte en la lista de operaciones que se mandan con el «Guardar» de la ficha. Sin DOM. Unidades vacías = 1; precio
 // de pack vacío = sin precio de pack. Orden: primero quitar, cambiar y modificar; al final agregar.
-import { parsearCentavos, parsearMultiplicador } from './dinero'
+import { parsearMultiplicador } from './dinero'
+import { centavosDeCampo } from './formProducto'
 import type { NuevoCodigo } from './productosApi'
 
 export interface OriginalCodigo {
@@ -49,7 +50,7 @@ export function planificarCodigos(entradas: readonly EntradaCodigo[]): PlanCodig
       errores.set(e.clave, MENSAJE_UNIDADES)
       continue
     }
-    const pp = e.pack.trim() === '' ? null : parsearCentavos(e.pack)
+    const pp = e.pack.trim() === '' ? null : centavosDeCampo(e.pack)
     if (e.pack.trim() !== '' && (pp === null || pp <= 0)) {
       errores.set(e.clave, MENSAJE_PACK)
       continue

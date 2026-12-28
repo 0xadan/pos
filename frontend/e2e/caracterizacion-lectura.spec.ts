@@ -6,7 +6,7 @@
 // src/lib/testdata/lecturaCaja.casos.json.
 // RN-15 CP-37 ADR-0013 F2 @PC-1 HU-01 T-DIS-01 "Lecturas ignoradas con aviso y sonido de error".
 import { expect, test } from '@playwright/test'
-import { EAN_COCA, escanearConLector, tonosError, limpiarTicketSiExiste } from './ayudas'
+import { EAN_COCA, escanearConLector, esperarUltimoMarcado, tonosError, limpiarTicketSiExiste } from './ayudas'
 import {
   AVISO_MODAL,
   OSC_POR_SONIDO,
@@ -67,7 +67,7 @@ test('lectura: con F3 (poner en espera) en vuelo avisa «Esperá…», suena el 
 
   // Se retoma el ticket en espera para no dejar basura (Q, Enter) y se vacía.
   await tecla(page, 'q')
-  await expect(page.getByRole('dialog', { name: /espera/i })).toBeVisible()
+  await esperarUltimoMarcado(page)
   await tecla(page, 'Enter')
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await limpiarTicketSiExiste(page)

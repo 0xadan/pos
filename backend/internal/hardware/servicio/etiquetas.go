@@ -94,3 +94,27 @@ func (e *ImpresoraEtiquetas) ImprimirEtiquetaImagen(ctx context.Context, r *rast
 	}
 	return nil
 }
+
+// ImprimirDiagnostico manda el diagnóstico una sola vez, en el momento y sin outbox ni pulso de cajón (ADR 0092).
+func (e *ImpresoraEtiquetas) ImprimirDiagnostico(ctx context.Context, d dominio.DatosDiagnostico) error {
+	b, err := dominio.ImpresoDiagnostico(d, int(e.columnas.Load()))
+	if err != nil {
+		return err
+	}
+	if err := e.imp.Enviar(ctx, b); err != nil {
+		return fmt.Errorf("imprimir diagnóstico: %w", err)
+	}
+	return nil
+}
+
+// ImprimirDeudores manda la lista de deudores una sola vez, a pedido y sin pulso de cajón (T-NUE-47, RF-71).
+func (e *ImpresoraEtiquetas) ImprimirDeudores(ctx context.Context, d dominio.DatosDeudores) error {
+	b, err := dominio.ImpresoDeudores(d, int(e.columnas.Load()))
+	if err != nil {
+		return err
+	}
+	if err := e.imp.Enviar(ctx, b); err != nil {
+		return fmt.Errorf("imprimir deudores: %w", err)
+	}
+	return nil
+}

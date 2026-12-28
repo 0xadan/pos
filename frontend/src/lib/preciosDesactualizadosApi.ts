@@ -17,6 +17,8 @@ export interface ProductoDesactualizado {
   precioKgCentavos: number | null
   precioActualizadoEn: string
   diasSinCambio: number
+  /** N11: cuánto cambió el costo desde el último cambio de precio, en pb; null = sin compras. */
+  costoVariacionPb: number | null
 }
 
 export interface PreciosDesactualizados {
@@ -54,26 +56,28 @@ export function parsearDesactualizados(json: unknown): PreciosDesactualizados {
       precioKgCentavos: numONull(p.precio_kg_centavos),
       precioActualizadoEn: txt(p.precio_actualizado_en),
       diasSinCambio: num(p.dias_sin_cambio),
+      costoVariacionPb: numONull(p.costo_variacion_pb),
     })),
   }
 }
 
-export function urlDesactualizados(desde?: number, limite?: number): string {
+export function urlDesactualizados(desde?: number, limite?: number, dias?: number): string {
   const q = new URLSearchParams()
   if (desde !== undefined) q.set('desde', String(desde))
   if (limite !== undefined) q.set('limite', String(limite))
+  if (dias !== undefined) q.set('dias', String(dias))
   const s = q.toString()
   return `/api/productos/desactualizados${s ? `?${s}` : ''}`
 }
 
 export interface ClientePrecios {
-  obtener(desde?: number, limite?: number, signal?: AbortSignal): Promise<PreciosDesactualizados>
+  obtener(desde?: number, limite?: number, signal?: AbortSignal, dias?: number): Promise<PreciosDesactualizados>
 }
 
 export function crearClientePrecios(api: Api): ClientePrecios {
   return {
-    async obtener(desde, limite, signal) {
-      const r = await api.pedir<unknown>('GET', urlDesactualizados(desde, limite), undefined, signal ? { signal } : undefined)
+    async obtener(desde, limite, signal, dias) {
+      const r = await api.pedir<unknown>('GET', urlDesactualizados(desde, limite, dias), undefined, signal ? { signal } : undefined)
       return parsearDesactualizados(r)
     },
   }

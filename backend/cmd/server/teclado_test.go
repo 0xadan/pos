@@ -9,12 +9,15 @@ package main
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"pos/backend/internal/shared/config"
 )
 
 // cambiarFeature reescribe una clave de features.json en dirConfig.
@@ -174,6 +177,35 @@ func TestRun_AtajosInvalidoNoArranca(t *testing.T) {
 			t.Errorf("el registro no nombra atajos.json:\n%s", salida)
 		}
 	})
+}
+
+// RF-27 M179 (ADR 0116): el atajos.json de una versión anterior, sin una acción
+// nueva, no frena el arranque ni la recuperación de una copia; queda registrado.
+func TestRun_AtajosDeVersionAnterior_M179(t *testing.T) {
+	env, dir := envBase(t)
+	atajosConCambio(t, env["POS_DIR_CONFIG"], "retiro", "Alt+R")
+	ruta := filepath.Join(env["POS_DIR_CONFIG"], "atajos.json")
+	b, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viejo := strings.Replace(string(b), `"abrir_cajon":"G",`, "", 1)
+	if viejo == string(b) {
+		t.Fatal("no se pudo sacar abrir_cajon")
+	}
+	if err := os.WriteFile(ruta, []byte(viejo), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := validarConfigRestaurable(env["POS_DIR_CONFIG"], config.Config{}, slog.New(slog.DiscardHandler)); err != nil {
+		t.Errorf("la copia no se puede recuperar: %v", err)
+	}
+	r, salida := leerTeclado(t, env, dir)
+	if r.tecla("abrir_cajon") != "G" || r.tecla("retiro") != "Alt+R" {
+		t.Errorf("abrir_cajon = %q, retiro = %q; quiero G y Alt+R", r.tecla("abrir_cajon"), r.tecla("retiro"))
+	}
+	if !strings.Contains(salida, "abrir_cajon") {
+		t.Errorf("el registro no nombra la acción completada:\n%s", salida)
+	}
 }
 
 // 10.5 (plan T-PC1-11, "Validación"): lector_umbral_ms fuera de 1…500 no

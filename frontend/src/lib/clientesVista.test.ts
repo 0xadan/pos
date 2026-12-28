@@ -1,25 +1,21 @@
-// T-DIS-06 carril B: presentación de Clientes y de la cuenta del cliente (lienzo Clientes y ClienteFicha,
-// boceto ClientesDeudores). RF-21, RF-44, RF-71, RN-22. Importes en centavos enteros.
+// T-DIS-06 carril B: presentación de Clientes y de la cuenta del cliente.
+// RF-21, RF-44, RF-71, RN-22. Importes en centavos enteros.
 import { describe, expect, it } from 'vitest'
 import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
 import { formatearPantalla } from './dinero'
 import {
   celdaTramo,
-  chipCliente,
-  paraHacerHoy,
-  subCliente,
   clienteIdDeRuta,
-  columnasMovimiento,
   fechaHoraCorta,
   filtrarDeudores,
-  indicacionPlazo,
-  insigniaSaldo,
-  insigniaVencidoFila,
-  numeroTicket,
   parsearPlazo,
-  plazoGeneral,
   resumenClientes,
-  tarjetasCuenta,
+  resumenCorreccionDeuda,
+  validarCorreccionDeuda,
+  avisosAnulacion,
+  resumenAnulacion,
+  textoBloqueoAnulacion,
+  validarMotivoAnulacion,
   textoAvisoVencido,
   textoLimite,
   textoVacioDeudores,
@@ -79,21 +75,6 @@ describe('resumenClientes (3.2: tarjetas sobre GET /api/clientes)', () => {
   })
 })
 
-describe('insigniaSaldo (3.6 y decisión 4: «Debe $… · pasó el límite» en rojo)', () => {
-  it('al día en verde, con símbolo', () => {
-    expect(insigniaSaldo(cliente({}))).toEqual({ tono: 'exito', texto: '✓ Al día' })
-  })
-  it('deuda dentro del límite en ámbar', () => {
-    expect(insigniaSaldo(cliente({ saldoCentavos: 1_250_000, estadoDeuda: 'dentro_limite' }))).toEqual({ tono: 'aviso', texto: 'Debe $12.500' })
-  })
-  it('límite superado en rojo con texto, no solo color', () => {
-    expect(insigniaSaldo(cliente({ saldoCentavos: 6_000_050, estadoDeuda: 'limite_superado' }))).toEqual({
-      tono: 'error',
-      texto: 'Debe $60.000,50 · pasó el límite',
-    })
-  })
-})
-
 describe('textoLimite (3.7 [REGLA]: 0 es «Sin tope», no «Sin fiado»)', () => {
   it.each([
     [0, 'Sin tope'],
@@ -102,66 +83,24 @@ describe('textoLimite (3.7 [REGLA]: 0 es «Sin tope», no «Sin fiado»)', () =>
   ])('%i → %s', (c, t) => expect(textoLimite(c)).toBe(t))
 })
 
-describe('tarjetasCuenta (4.2)', () => {
-  it('con límite: Debe (ámbar), Límite y Le quedan (verde)', () => {
-    expect(tarjetasCuenta(cliente({ saldoCentavos: 1_250_000, limiteCentavos: 5_000_000, estadoDeuda: 'dentro_limite' }))).toEqual([
-      { rotulo: 'Debe', cifra: '$12.500', tono: 'aviso' },
-      { rotulo: 'Límite de fiado', cifra: '$50.000', tono: 'neutro' },
-      { rotulo: 'Le quedan', cifra: '$37.500', tono: 'exito' },
-    ])
-  })
-  it('al día: la primera en blanco con «Al día»', () => {
-    expect(tarjetasCuenta(cliente({ limiteCentavos: 5_000_000 }))[0]).toEqual({ rotulo: 'Saldo', cifra: 'Al día', tono: 'neutro' })
-  })
-  it('sin tope: «Sin tope» y no va la tercera', () => {
-    const t = tarjetasCuenta(cliente({ saldoCentavos: 100 }))
-    expect(t).toHaveLength(2)
-    expect(t[1]).toEqual({ rotulo: 'Límite de fiado', cifra: 'Sin tope', tono: 'neutro' })
-  })
-  it('pasó el límite: dice por cuánto, en ámbar', () => {
-    expect(tarjetasCuenta(cliente({ saldoCentavos: 6_000_000, limiteCentavos: 5_000_000, estadoDeuda: 'limite_superado' }))[2]).toEqual({
-      rotulo: 'Pasó el límite por',
-      cifra: '$10.000',
-      tono: 'aviso',
-    })
-  })
-  it('justo en el límite: le quedan $0, sin verde', () => {
-    expect(tarjetasCuenta(cliente({ saldoCentavos: 5_000_000, limiteCentavos: 5_000_000 }))[2]).toEqual({ rotulo: 'Le quedan', cifra: '$0', tono: 'neutro' })
-  })
-  it('saldo a favor: verde', () => {
-    expect(tarjetasCuenta(cliente({ saldoCentavos: -50_000 }))[0]).toEqual({ rotulo: 'A favor', cifra: '$500', tono: 'exito' })
-  })
-})
-
 describe('movimientos (4.6 y 4.7)', () => {
-  it('número de ticket con 4 cifras', () => {
-    expect(numeroTicket(81)).toBe('0081')
-    expect(numeroTicket(12345)).toBe('12345')
-  })
-  it('cargo con ticket del backend: «Compra · ticket 0081»', () => {
-    expect(textoMovimiento(mov({ tipo: 'CARGO', ventaId: 40, ventaNumeroTicket: 81 }))).toBe('Compra · ticket 0081')
+  it('cargo con ticket del backend: «Compra · venta 1.284»', () => {
+    expect(textoMovimiento(mov({ tipo: 'CARGO', ventaId: 40, ventaNumeroTicket: 1284 }))).toBe('Compra · venta 1.284')
   })
   it('cargo sin número de ticket: la venta', () => {
     expect(textoMovimiento(mov({ tipo: 'CARGO', ventaId: 2, ventaNumeroTicket: null }))).toBe('Compra · venta 2')
   })
   it('pago, saldo inicial y ajuste conservan la nota', () => {
-    expect(textoMovimiento(mov({ tipo: 'PAGO' }))).toBe('Pago')
-    expect(textoMovimiento(mov({ tipo: 'PAGO', nota: 'a cuenta' }))).toBe('Pago · a cuenta')
-    expect(textoMovimiento(mov({ tipo: 'SALDO_INICIAL' }))).toBe('Saldo inicial')
+    expect(textoMovimiento(mov({ tipo: 'PAGO' }))).toBe('Pagó')
+    expect(textoMovimiento(mov({ tipo: 'PAGO', nota: 'a cuenta' }))).toBe('Pagó · a cuenta')
+    expect(textoMovimiento(mov({ tipo: 'SALDO_INICIAL' }))).toBe('Deuda inicial')
     expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'devolución' }))).toBe('Ajuste · devolución')
   })
-  it('columnas Compra / Pago / Saldo según el signo y el saldo del backend', () => {
-    expect(columnasMovimiento(mov({ montoCentavos: 420_000, saldoDespuesCentavos: 1_250_000 }))).toEqual({
-      compra: '$4.200',
-      pago: '',
-      saldo: '$12.500',
-    })
-    expect(columnasMovimiento(mov({ tipo: 'PAGO', montoCentavos: -500_000, saldoDespuesCentavos: 830_000 }))).toEqual({
-      compra: '',
-      pago: '$5.000',
-      saldo: '$8.300',
-    })
-    expect(columnasMovimiento(mov({ montoCentavos: 100 })).saldo).toBe('')
+  // RF-21, propuesta 0123: el AJUSTE que corrige la deuda inicial se distingue de cualquier otro.
+  it('la corrección de la deuda inicial lleva su nombre y el motivo', () => {
+    const correccionDeudaInicial = { anteriorCentavos: 5_000_000, nuevaCentavos: 500_000 }
+    expect(textoMovimiento(mov({ tipo: 'AJUSTE', montoCentavos: -4_500_000, nota: 'Error al pasar el cuaderno', correccionDeudaInicial }))).toBe('Corrección de la deuda inicial · Error al pasar el cuaderno')
+    expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'otro', correccionDeudaInicial: null }))).toBe('Ajuste · otro')
   })
   it('fecha corta en hora de Buenos Aires (4.8)', () => {
     expect(fechaHoraCorta('2026-12-12T16:41:00Z')).toBe('12/12 13:41')
@@ -171,7 +110,7 @@ describe('movimientos (4.6 y 4.7)', () => {
   })
 })
 
-describe('deudores (boceto ClientesDeudores)', () => {
+describe('deudores', () => {
   const d = (nombre: string, telefono: string | null, docNro: string | null = null): Deudor => ({
     cliente: cliente({ nombre, telefono, docNro, saldoCentavos: 100 }),
     ultimoMovimiento: '2026-12-12T16:41:00Z',
@@ -214,14 +153,9 @@ describe('antigüedad de la deuda (CP-62)', () => {
     expect(celdaTramo(a.tramo0a30Centavos)).toBe('$3.000')
     expect(celdaTramo(a.tramo31a60Centavos)).toBe('$3.000')
     expect(celdaTramo(a.tramoMas60Centavos)).toBe('—')
-    expect(insigniaVencidoFila(a)).toBe('! $3.000')
   })
   it('sin antigüedad (null) las celdas dan —, —, — y no hay insignia', () => {
     expect(celdaTramo(null)).toBe('—')
-    expect(insigniaVencidoFila(null)).toBeNull()
-  })
-  it('vencido 0 no tiene insignia', () => {
-    expect(insigniaVencidoFila(ant(600_000, 0, 0, 0))).toBeNull()
   })
 
   it('textoAvisoVencido: «! Tiene $3.000 vencidos»; null con 0, sin antigüedad o con vencido mayor que el saldo dado', () => {
@@ -252,31 +186,138 @@ describe('plazo de pago (RF-86)', () => {
   it.each(['0', '366', '1,5', 'abc', '-3'])('parsearPlazo(%s) da el error del rango', (txt) => {
     expect(parsearPlazo(txt)).toEqual({ ok: false, error: 'El plazo de pago tiene que estar entre 1 y 365 días.' })
   })
-  it('indicacionPlazo: «30 (general)» y «General» sin dato', () => {
-    expect(indicacionPlazo(30)).toBe('30 (general)')
-    expect(indicacionPlazo(null)).toBe('General')
+})
+
+// RF-21, RN-01, HU-07, CP-81 (propuesta 0123): lo que se ve antes de guardar.
+describe('corregir la deuda inicial', () => {
+  const r = (saldoCentavos: number, anterior: number, nueva: number, pagada = 0) => resumenCorreccionDeuda({ nombre: 'Juan', saldoCentavos }, anterior, nueva, pagada)
+
+  it('baja: cuánto se descuenta y cuánto va a deber', () => {
+    expect(r(5_000_000, 5_000_000, 500_000)).toEqual({ texto: 'Se descuentan $45.000. Juan va a deber $5.000.', aviso: null })
   })
-  it('plazoGeneral toma el plazo efectivo de un cliente sin plazo propio; null si no hay', () => {
-    expect(plazoGeneral([cliente({ plazoDias: 45, plazoEfectivoDias: 45 }), cliente({ plazoDias: null, plazoEfectivoDias: 30 })])).toBe(30)
-    expect(plazoGeneral([cliente({ plazoDias: 45, plazoEfectivoDias: 45 })])).toBeNull()
-    expect(plazoGeneral([])).toBeNull()
+  it('sube, o se carga por primera vez: se suma a lo que compró', () => {
+    expect(r(300_000, 0, 800_000).texto).toBe('Se agregan $8.000. Juan va a deber $11.000.')
+  })
+  it('queda en cero o a favor', () => {
+    expect(r(5_000_000, 5_000_000, 0).texto).toBe('Se descuentan $50.000. Juan va a quedar al día.')
+    expect(r(-100_000, 200_000, 100_000).texto).toBe('Se descuentan $1.000. Juan va a quedar con $2.000 a favor.')
+  })
+  it('ya había pagado más que la deuda corregida: avisa cuánto queda a favor', () => {
+    expect(r(4_000_000, 5_000_000, 500_000, 1_000_000)).toEqual({
+      texto: 'Se descuentan $45.000. Juan va a quedar con $5.000 a favor.',
+      aviso: { titulo: 'Ya pagó $10.000 de esta deuda: le quedan $5.000 a favor.' },
+    })
+    expect(r(4_000_000, 5_000_000, 1_000_000, 1_000_000).aviso).toBeNull()
+  })
+  it('con compras sin pagar, lo que queda a favor se descuenta de ellas', () => {
+    expect(r(4_800_000, 5_000_000, 500_000, 1_000_000)).toEqual({
+      texto: 'Se descuentan $45.000. Juan va a deber $3.000.',
+      aviso: { titulo: 'Ya pagó $10.000 de esta deuda: le quedan $5.000 a favor.', texto: 'Se descuentan de lo que compró.' },
+    })
+  })
+
+  const v = (monto: string, motivo = 'Error', anterior = 5_000_000, fiado = true) => validarCorreccionDeuda(monto, motivo, anterior, fiado)
+  it('el monto: puede ser $0, no puede faltar, ser el mismo ni pasar el tope', () => {
+    expect(v('5000', '  Error al pasar  ')).toEqual({ ok: true, nuevaCentavos: 500_000, motivo: 'Error al pasar' })
+    expect(v('0')).toMatchObject({ ok: true, nuevaCentavos: 0 })
+    expect(v('5000,')).toMatchObject({ ok: true, nuevaCentavos: 500_000 })
+    expect(v('')).toEqual({ ok: false, campo: 'monto', error: 'Escribí cuánto debía de verdad.' })
+    expect(v('50000')).toEqual({ ok: false, campo: 'monto', error: 'Ese es el monto que ya figura.' })
+    expect(v('100000000,01')).toEqual({ ok: false, campo: 'monto', error: 'La deuda inicial tiene que estar entre $0 y $100.000.000.' })
+  })
+  it('el motivo es obligatorio', () => {
+    expect(v('5000', '   ')).toEqual({ ok: false, campo: 'motivo', error: 'Escribí el motivo.' })
+  })
+  it('con el fiado apagado solo se corrige para abajo', () => {
+    expect(v('60000', 'Error', 5_000_000, false)).toEqual({ ok: false, campo: 'monto', error: 'Con el fiado apagado solo se puede bajar.' })
+    expect(v('5000', 'Error', 5_000_000, false)).toMatchObject({ ok: true })
   })
 })
 
-describe('lista con panel (lienzo 00f4)', () => {
-  const base = { id: 1, nombre: 'Rosa Gómez', telefono: '11 5555-8811', docNro: null, limiteCentavos: 2_000_000, saldoCentavos: 2_140_000, estadoDeuda: 'limite_superado', activo: true, antiguedad: null } as unknown as Cliente
-  it('detalle y chip de la fila', () => {
-    expect(subCliente(base, false)).toEqual({ texto: '! Pasó el límite de $20.000', aviso: true })
-    expect(subCliente({ ...base, estadoDeuda: 'dentro_limite' }, false).texto).toBe('11 5555-8811')
-    expect(subCliente({ ...base, estadoDeuda: 'dentro_limite' }, true).texto).toBe('Nada vencido')
-    expect(chipCliente(base)).toEqual({ texto: 'Debe $21.400', debe: true })
-    expect(chipCliente({ saldoCentavos: 0 }).texto).toBe('✓ Al día')
+// RF-21, RN-21, RN-22, HU-07, CP-80 (propuesta 0122, ADR 0126).
+describe('anular un cobro de cuenta', () => {
+  const anulacion = {
+    pagoId: 5,
+    montoCentavos: 800_000,
+    motivo: 'Cliente equivocado',
+    usuarioNombre: 'Marta',
+    autorizoNombre: 'Dueño',
+    fechaHora: '2026-12-25T15:00:00.000Z',
+    cobroFechaHora: '2026-12-24T15:00:00.000Z',
+  }
+
+  it('el movimiento que lo anula dice qué cobro, por qué y quién; el cobro anulado conserva su texto', () => {
+    const ajuste = mov({ tipo: 'AJUSTE', montoCentavos: 800_000, nota: 'Cliente equivocado', anulacion })
+    expect(textoMovimiento(ajuste)).toBe('Se anuló el cobro del 24/12 · Cliente equivocado · Marta, con el PIN de Dueño')
+    expect(textoMovimiento({ ...ajuste, anulacion: { ...anulacion, usuarioNombre: 'Dueño' } })).toBe('Se anuló el cobro del 24/12 · Cliente equivocado · Dueño')
+    expect(textoMovimiento(mov({ tipo: 'PAGO', medio: 'EFECTIVO', montoCentavos: -800_000, anulacion }))).toBe('Pagó · efectivo')
+    expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'otro', anulacion: null }))).toBe('Ajuste · otro')
   })
-  it('«Para hacer hoy» pone primero a los que pasaron el límite', () => {
-    const otro = { ...base, id: 2, nombre: 'María', estadoDeuda: 'dentro_limite', saldoCentavos: 1_250_000 } as Cliente
-    const h = paraHacerHoy([otro, base])
-    expect(h.map((x) => x.clienteId)).toEqual([1, 2])
-    expect(h[1].texto).toBe('María debe $12.500 (nada vencido)')
-    expect(h[1].boton).toBe('cuenta')
+
+  it('cuánto debe ahora y cuánto va a deber, también con saldo a favor', () => {
+    expect(resumenAnulacion(1_200_000, 800_000)).toEqual([
+      ['Debe ahora', '$12.000'],
+      ['Va a deber', '$20.000'],
+    ])
+    expect(resumenAnulacion(-300_000, 800_000)).toEqual([
+      ['Ahora tiene a favor', '$3.000'],
+      ['Va a deber', '$5.000'],
+    ])
+    expect(resumenAnulacion(-300_000, 100_000)).toEqual([
+      ['Ahora tiene a favor', '$3.000'],
+      ['Le van a quedar a favor', '$2.000'],
+    ])
+    expect(resumenAnulacion(-100_000, 100_000)[1]).toEqual(['Va a deber', '$0'])
+  })
+
+  it('avisa según el medio y el turno', () => {
+    const efectivo = { tono: 'info', titulo: 'La caja va a esperar $8.000 menos.' }
+    const cerrado = { tono: 'atencion', titulo: 'Ese cobro es de un turno cerrado.', texto: 'El descuento va a la caja de hoy.' }
+    const digital = { tono: 'atencion', titulo: 'Esto no devuelve la plata.', texto: 'Si entró, cargala de nuevo al cliente correcto.' }
+    const cobro = (medio: string, turnoCerrado: boolean) => avisosAnulacion(mov({ tipo: 'PAGO', montoCentavos: -800_000, medio, turnoCerrado }))
+    expect(cobro('EFECTIVO', false)).toEqual([efectivo])
+    expect(cobro('EFECTIVO', true)).toEqual([cerrado, efectivo])
+    for (const m of ['TRANSFERENCIA', 'QR', 'TARJETA']) expect(cobro(m, false)).toEqual([digital])
+    expect(cobro('TARJETA', true)).toEqual([cerrado, digital])
+  })
+
+  it('cada bloqueo de la factura dice qué falta y adónde ir', () => {
+    expect(textoBloqueoAnulacion('requiere_nota_credito')).toEqual({ texto: 'Ese cobro tiene factura.', detalle: 'Primero hacé la nota de crédito por el total.', enFacturas: false })
+    expect(textoBloqueoAnulacion('nota_credito_en_tramite')?.enFacturas).toBe(false)
+    expect(textoBloqueoAnulacion('factura_en_tramite')?.enFacturas).toBe(false)
+    for (const c of ['nota_credito_rechazada', 'factura_rechazada', 'transferencia_a_elegir']) expect(textoBloqueoAnulacion(c)?.enFacturas, c).toBe(true)
+    // Otro error del servidor no es un bloqueo: se muestra su mensaje.
+    expect(textoBloqueoAnulacion('cobro_anulado')).toBeNull()
+    expect(textoBloqueoAnulacion(null)).toBeNull()
+  })
+
+  it('el motivo es uno de los rápidos o el que se escribe', () => {
+    expect(validarMotivoAnulacion(null, '')).toEqual({ ok: false, error: 'Elegí el motivo.' })
+    expect(validarMotivoAnulacion('cliente', 'x')).toEqual({ ok: true, motivo: 'Cliente equivocado' })
+    expect(validarMotivoAnulacion('monto', '')).toEqual({ ok: true, motivo: 'Monto equivocado' })
+    expect(validarMotivoAnulacion('otro', '  ')).toEqual({ ok: false, error: 'Escribí el motivo.' })
+    expect(validarMotivoAnulacion('otro', ' lo cargué dos veces ')).toEqual({ ok: true, motivo: 'lo cargué dos veces' })
+  })
+})
+
+// Revisión de caja de la Tanda 8 (U-025): con fiado sin cliente, Enter abre el buscador. Si ya trae marcada la primera
+// fila, tres Enter seguidos le fían al primero de la lista sin haberlo elegido.
+describe('filaInicial: qué fila trae marcada el buscador de clientes', () => {
+  it('abierto desde el cobro y sin texto, ninguna: hay que elegir', async () => {
+    const { filaInicial } = await import('./clientesVista')
+    expect(filaInicial({ cantidad: 5, preferida: -1, buscando: false, sinMarcar: true })).toBe(-1)
+  })
+
+  it('al escribir se marca la primera, como siempre', async () => {
+    const { filaInicial } = await import('./clientesVista')
+    expect(filaInicial({ cantidad: 5, preferida: -1, buscando: true, sinMarcar: true })).toBe(0)
+  })
+
+  it('con W queda como estaba: la primera, o el cliente que ya tiene el ticket', async () => {
+    const { filaInicial } = await import('./clientesVista')
+    expect(filaInicial({ cantidad: 5, preferida: -1, buscando: false, sinMarcar: false })).toBe(0)
+    expect(filaInicial({ cantidad: 5, preferida: 3, buscando: false, sinMarcar: false })).toBe(3)
+    expect(filaInicial({ cantidad: 5, preferida: 3, buscando: false, sinMarcar: true })).toBe(3)
+    expect(filaInicial({ cantidad: 0, preferida: -1, buscando: false, sinMarcar: false })).toBe(-1)
   })
 })

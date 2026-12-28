@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Un renglón dudoso</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Boleta leída</h1></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><main class="cuerpo"></main><div class="velo"></div><section class="hoja " role="dialog" aria-modal="true" aria-labelledby="h-bd"><div class="asa"></div><div class="cabeza"><h2 id="h-bd">ACEITE NAT GIRASOL 900</h2><button type="button" class="btn-icono" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div><div class="contenido"><p style="font-size:var(--l-14);color:var(--tinta-2)">La boleta dice 2 bultos de 12 a $34.200,00 el bulto.</p><h3 class="rotulo" style="padding-top:0">¿Cuál de tus productos es?</h3>
+     <div class="panel"><button type="button" class="renglon elegido" role="radio" aria-checked="true"><span class="t"><b>Aceite Natura 900 ml</b><small>Último costo $2.410,00 · lo pediste en esta compra</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></button><button type="button" class="renglon" role="radio" aria-checked="false"><span class="t"><b>Aceite Natura 1,5 L</b><small>Último costo $3.980,00</small></span></button></div>
+     <button type="button" class="btn texto" style="align-self:flex-start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>Buscar otro producto</button><div class="dato"><span>Costo por unidad</span><b>$2.850,00</b></div><div class="dato"><span>Contra el último</span><b>18&nbsp;% más caro</b></div></div><div class="pie"><button type="button" class="btn texto">No cargar este renglón</button><button type="button" class="btn lleno principal">Es este</button></div></section></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

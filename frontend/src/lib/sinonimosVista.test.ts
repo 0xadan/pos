@@ -71,7 +71,7 @@ describe('errorDelServidor: a qué campo va', () => {
 })
 
 describe('enviarAlta con API falsa', () => {
-  const falsa = (crear: ClienteSinonimos['crear']): ClienteSinonimos => ({ listar: vi.fn(), crear, activar: vi.fn(), desactivar: vi.fn() })
+  const falsa = (crear: ClienteSinonimos['crear']): ClienteSinonimos => ({ listar: vi.fn(), crear, activar: vi.fn(), desactivar: vi.fn(), quitar: vi.fn() })
   it('local inválido no llama a la API', async () => {
     const crear = vi.fn()
     expect(await enviarAlta(falsa(crear), b({ termino: 'a b', equivalente: 'x' }))).toEqual({ ok: false, error: { campo: 'termino', mensaje: 'Va una sola palabra.' } })

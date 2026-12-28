@@ -9,13 +9,17 @@ export interface UsuarioLista {
   rol: RolOperador
   /** ISO UTC; null si no está bloqueado. */
   bloqueadoHasta: string | null
+  /** Solo si el backend los manda (BACKEND-PENDIENTE, «Fidelidad al lienzo»): de baja e ingreso. */
+  activo?: boolean
+  ultimoIngreso?: string
 }
 
 export interface ClienteOperador {
   obtener(): Promise<Operador>
   cambiar(usuarioId: number, pin: string): Promise<Operador>
   salir(): Promise<Operador>
-  listarUsuarios(): Promise<UsuarioLista[]>
+  /** `incluirBajas`: también los dados de baja (solo Configuración; la caja elige de los activos). */
+  listarUsuarios(incluirBajas?: boolean): Promise<UsuarioLista[]>
   crear(nombre: string, pinCajero: string, pin: string): Promise<UsuarioLista>
   baja(id: number, pin: string): Promise<void>
   cambiarPin(id: number, pinNuevo: string, pin: string): Promise<void>
@@ -32,6 +36,8 @@ interface UsuarioDto {
   nombre: string
   rol: RolOperador
   bloqueado_hasta: string | null
+  activo?: boolean
+  ultimo_ingreso?: string | null
 }
 
 const aOperador = (d: { operador: OperadorDto }): Operador => ({
@@ -40,7 +46,14 @@ const aOperador = (d: { operador: OperadorDto }): Operador => ({
   rol: d.operador.rol,
   duenoVerificado: d.operador.dueno_verificado,
 })
-const aUsuario = (u: UsuarioDto): UsuarioLista => ({ id: u.id, nombre: u.nombre, rol: u.rol, bloqueadoHasta: u.bloqueado_hasta ?? null })
+const aUsuario = (u: UsuarioDto): UsuarioLista => ({
+  id: u.id,
+  nombre: u.nombre,
+  rol: u.rol,
+  bloqueadoHasta: u.bloqueado_hasta ?? null,
+  ...(u.activo === false ? { activo: false } : {}),
+  ...(u.ultimo_ingreso ? { ultimoIngreso: u.ultimo_ingreso } : {}),
+})
 
 export function crearClienteOperador(api: Api): ClienteOperador {
   return {
@@ -53,8 +66,8 @@ export function crearClienteOperador(api: Api): ClienteOperador {
     async salir() {
       return aOperador(await api.pedir<{ operador: OperadorDto }>('POST', '/api/operador/salir'))
     },
-    async listarUsuarios() {
-      const r = await api.pedir<{ usuarios: UsuarioDto[] }>('GET', '/api/usuarios')
+    async listarUsuarios(incluirBajas) {
+      const r = await api.pedir<{ usuarios: UsuarioDto[] }>('GET', incluirBajas ? '/api/usuarios?incluir_bajas=1' : '/api/usuarios')
       return r.usuarios.map(aUsuario)
     },
     async crear(nombre, pinCajero, pin) {

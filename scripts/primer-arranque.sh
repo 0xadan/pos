@@ -22,7 +22,7 @@ pos_correr_como_servicio "$BINARIO" dueno-pin
 COMERCIO_JSON="$POS_DIR_CONFIG/comercio.json"
 if [[ -f "$COMERCIO_JSON" ]]; then
 	pos_info "Datos actuales del comercio:"
-	python3 - "$COMERCIO_JSON" <<'PY'
+	python3 -I - "$COMERCIO_JSON" <<'PY'
 import json, sys
 with open(sys.argv[1], "r", encoding="utf-8") as f:
     d = json.load(f)
@@ -41,7 +41,7 @@ if [[ "${resp,,}" == "n" || "${resp,,}" == "no" ]]; then
 	read -r nueva_dir
 	printf 'Teléfono: '
 	read -r nuevo_tel
-	python3 - "$COMERCIO_JSON" "$nuevo_nombre" "$nueva_dir" "$nuevo_tel" <<'PY'
+	python3 -I - "$COMERCIO_JSON" "$nuevo_nombre" "$nueva_dir" "$nuevo_tel" <<'PY'
 import json, os, sys, tempfile
 ruta, nombre, direc, tel = sys.argv[1:5]
 actual = {}
@@ -69,7 +69,8 @@ PY
 	chown "$POS_USUARIO_SERVICIO:$POS_USUARIO_SERVICIO" "$COMERCIO_JSON" 2>/dev/null || true
 fi
 
-pos_info "Importante: anotá el PIN y la frase del Dueño en papel fuera de la PC."
+pos_info "Importante: anotá el PIN y la frase del Dueño (contraseña de las copias) en papel fuera de la PC."
+pos_info "Si olvidás el PIN, con esa contraseña podés poner uno nuevo: sudo $POS_DIR_OPT/scripts/restablecer-pin.sh"
 
 # 3. Backup inicial cifrado.
 pos_correr_como_servicio "$BINARIO" crear-backup

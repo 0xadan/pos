@@ -296,6 +296,7 @@ func TestRutasTicket_SinSesionYOrigenAjeno(t *testing.T) {
 		{metodo: "POST", ruta: "/api/caja/ticket/escanear", cuerpo: &cuerpo},
 		{metodo: "POST", ruta: "/api/caja/ticket/items/1/supr", cuerpo: &vacio},
 		{metodo: "POST", ruta: "/api/caja/ticket/items/1/sumar", cuerpo: &vacio},
+		{metodo: "POST", ruta: "/api/caja/ticket/items/1/quitar", cuerpo: &vacio},
 		{metodo: "POST", ruta: "/api/caja/ticket/producto-rapido", cuerpo: &vacio},
 		{metodo: "GET", ruta: "/api/caja/panel"},
 		{metodo: "GET", ruta: "/api/caja/ticket/codigo/101"},
@@ -598,8 +599,19 @@ func TestPostProductoRapido_201YValidacion(t *testing.T) {
 // RN-20, RN-21, RNF-04, RNF-12, RNF-15, HU-02, HU-18, CP-40.
 func TestGetPanel_200YOrden_RF63(t *testing.T) {
 	sin := nuevaAPI(t, false)
-	if cod := sin.get("/api/caja/panel").quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
-		t.Errorf("sin turno = %s; quiero sin_turno", cod)
+	// Sin turno se lee igual (solo lectura): turno_id null y los Más usados que tendría la apertura.
+	var sinTurno struct {
+		TurnoID   *int64 `json:"turno_id"`
+		MasUsados []struct {
+			ProductoID int64 `json:"producto_id"`
+		} `json:"mas_usados"`
+	}
+	cuerpo := sin.get("/api/caja/panel").quiere(t, http.StatusOK).cuerpo
+	if err := json.Unmarshal(cuerpo, &sinTurno); err != nil {
+		t.Fatal(err)
+	}
+	if sinTurno.TurnoID != nil || len(sinTurno.MasUsados) == 0 {
+		t.Errorf("sin turno = %+v; quiero turno_id null y productos", sinTurno)
 	}
 
 	a := nuevaAPI(t, true)
@@ -795,6 +807,7 @@ func TestPostPesables_GramosEImporte_RF29_CP40(t *testing.T) {
 			Items              []struct {
 				ID                     int64  `json:"id"`
 				RubroID                *int64 `json:"rubro_id"`
+				RubroNombre            string `json:"rubro_nombre"`
 				Tipo                   string `json:"tipo"`
 				CantidadMilesimas      int64  `json:"cantidad_milesimas"`
 				PrecioUnitarioCentavos int64  `json:"precio_unitario_centavos"`
@@ -809,6 +822,10 @@ func TestPostPesables_GramosEImporte_RF29_CP40(t *testing.T) {
 		t.Fatalf("CP-40 venta = %+v; quiero 2 ítems, 2 unidades y $4.000", resp.Venta)
 	}
 	cp40 := resp.Venta.Items[1]
+	// La insignia del ticket necesita el nombre del rubro de cada renglón.
+	if cp40.RubroNombre != "Fiambrería" {
+		t.Errorf("rubro_nombre = %q; quiero Fiambrería", cp40.RubroNombre)
+	}
 	if cp40.Tipo != "PESABLE" || cp40.RubroID == nil || *cp40.RubroID != rubroFiam ||
 		cp40.CantidadMilesimas != 83 || cp40.ImporteCentavos != 100_000 || cp40.PrecioUnitarioCentavos != 1_200_000 {
 		t.Errorf("ítem CP-40 = %+v", cp40)
@@ -958,5 +975,23 @@ func TestPostSumarItem_200YErrores(t *testing.T) {
 	r = a.post(fmt.Sprintf("/api/caja/ticket/items/%d/sumar", itemID), "").quiere(t, http.StatusOK)
 	if !strings.Contains(string(r.cuerpo), `"total_final_centavos":300000`) || !strings.Contains(string(r.cuerpo), `"unidades":2`) {
 		t.Errorf("x1 -> x2: %s", r.cuerpo)
+	}
+}
+
+// RF-36, propuesta 0143: el renglón lleva el vencimiento de la ficha desde que nace, y vender algo vencido no se frena.
+func TestPostEscanear_LlevaElVencimiento_RF36(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.sembrarProducto("Yogur", 150_000, "7790895000997")
+	a.sembrarProducto("Fideos", 90_000, "7790895000998")
+	if _, err := a.base.Escritor().ExecContext(t.Context(), `UPDATE producto SET vence_el = '2020-01-05' WHERE nombre = 'Yogur'`); err != nil {
+		t.Fatal(err)
+	}
+	r := a.post("/api/caja/ticket/escanear", `{"codigo":"7790895000997","origen":"lector"}`).quiere(t, http.StatusOK)
+	if !strings.Contains(string(r.cuerpo), `"vence_el":"2020-01-05"`) {
+		t.Errorf("recién agregado, sin su vencimiento: %s", r.cuerpo)
+	}
+	r = a.post("/api/caja/ticket/escanear", `{"codigo":"7790895000998","origen":"lector"}`).quiere(t, http.StatusOK)
+	if n := strings.Count(string(r.cuerpo), `"vence_el"`); n != 1 {
+		t.Errorf("vence_el aparece %d veces; quiero 1 (solo el que tiene fecha): %s", n, r.cuerpo)
 	}
 }

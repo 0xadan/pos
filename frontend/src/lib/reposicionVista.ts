@@ -1,24 +1,24 @@
 // Lógica pura de la pantalla de Reposición y del pedido a proveedor (RF-18, RF-90, HU-14, RN-05, RNF-12).
 // Todo con enteros (milésimas y centavos), sin float: lo tecleado pasa a milésimas con dígitos, nunca con
 // parseFloat. El backend valida y calcula igual. Plan T-PC6-02, tanda 1.
-import type { CuerpoPedido, EstadoPedido, GrupoReposicion, Pedido, ResumenPedido, TipoReposicion } from './reposicionApi'
+import type { CuerpoPedido, EstadoPedido, GrupoReposicion, ItemReposicion, Pedido, Reposicion, ResumenPedido, TipoReposicion } from './reposicionApi'
+import { fechaDMHora } from './fechaAR'
+import { fraccionSinCeros } from './dinero'
 
 /** Tope de una cantidad, en milésimas (cambio 6). */
 export const TOPE_CANTIDAD_MILESIMAS = 999_999_999
 export const MAX_PACK = 9999
 export const MENSAJE_DIAS = 'Elegí entre 1 y 90 días.'
 
-function sinCerosDeSobra(resto: bigint): string {
-  return String(resto).padStart(3, '0').replace(/0+$/, '')
-}
-
 /** «24»; pesable «800 g» (menos de 1 kg) o «4,2 kg». */
 export function textoCantidad(milesimas: number, tipo: TipoReposicion): string {
-  const b = BigInt(milesimas)
+  // El signo va aparte: un stock negativo se escribe igual que uno positivo, con «-» adelante.
+  const signo = milesimas < 0 ? '-' : ''
+  const b = BigInt(Math.abs(milesimas))
   const enteros = b / 1000n
   const resto = b % 1000n
-  if (tipo === 'PESABLE' && b < 1000n) return `${b} g`
-  const base = resto === 0n ? String(enteros) : `${enteros},${sinCerosDeSobra(resto)}`
+  if (tipo === 'PESABLE' && b < 1000n) return `${signo}${b} g`
+  const base = signo + (resto === 0n ? String(enteros) : `${enteros},${fraccionSinCeros(resto)}`)
   return tipo === 'PESABLE' ? `${base} kg` : base
 }
 
@@ -26,7 +26,7 @@ export function textoCantidad(milesimas: number, tipo: TipoReposicion): string {
 export function textoCantidadCampo(milesimas: number, tipo: TipoReposicion): string {
   const b = BigInt(milesimas)
   const resto = b % 1000n
-  const base = resto === 0n ? String(b / 1000n) : `${b / 1000n},${sinCerosDeSobra(resto)}`
+  const base = resto === 0n ? String(b / 1000n) : `${b / 1000n},${fraccionSinCeros(resto)}`
   return tipo === 'PESABLE' ? base : String(b / 1000n)
 }
 
@@ -117,6 +117,7 @@ export function cuerpoDesdePedido(p: Pick<Pedido, 'proveedorId' | 'incluyeCostos
       cantidadMilesimas: i.cantidadMilesimas,
       unidadesPorPack: i.unidadesPorPack,
       cantidadSugeridaMilesimas: i.cantidadSugeridaMilesimas,
+      ...(i.piezas === undefined ? {} : { piezas: i.piezas }),
     })),
   }
 }
@@ -129,16 +130,6 @@ export function validarDias(texto: string): { ok: true; dias: number } | { ok: f
     if (n >= 1 && n <= 90) return { ok: true, dias: n }
   }
   return { ok: false, mensaje: MENSAJE_DIAS }
-}
-
-function diaMes(fecha: string): string {
-  const [, m, d] = fecha.split('-')
-  return `${d}/${m}`
-}
-
-/** «Del 10/12 al 16/12». */
-export function rangoTexto(desdeFecha: string, hastaFecha: string): string {
-  return `Del ${diaMes(desdeFecha)} al ${diaMes(hastaFecha)}`
 }
 
 export function textoVacio(dias: number): string {
@@ -155,19 +146,35 @@ export function estadoDeChip(chip: ChipPedidos): EstadoPedido | undefined {
   return undefined
 }
 
-const FORMATO_FILA = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
 /** «16/12 10:42» en hora de Buenos Aires: `enviadoEn`, y si no hay, `createdAt`. */
 export function fechaFila(r: { enviadoEn: string | null; createdAt: string }): string {
-  const partes = Object.fromEntries(FORMATO_FILA.formatToParts(new Date(r.enviadoEn ?? r.createdAt)).map((p) => [p.type, p.value]))
-  return `${partes.day!.padStart(2, '0')}/${partes.month!.padStart(2, '0')} ${partes.hour}:${partes.minute}`
+  return fechaDMHora(new Date(r.enviadoEn ?? r.createdAt))
+}
+
+export const SIN_PROVEEDOR = 0
+
+export interface ProveedorReposicion {
+  /** `SIN_PROVEEDOR` para los que no tienen. */
+  id: number
+  nombre: string
+  items: ItemReposicion[]
+  grupo: GrupoReposicion | null
+  /** Cuántos están anotados con «Se acabó». */
+  anotados: number
+}
+
+/** Proveedores de la izquierda, en el orden del backend; «Sin proveedor» va último, salvo que tenga algo anotado (RF-18). */
+export function proveedoresReposicion(r: Reposicion): ProveedorReposicion[] {
+  const fila = (id: number, nombre: string, items: ItemReposicion[], grupo: GrupoReposicion | null): ProveedorReposicion => ({
+    id,
+    nombre,
+    items,
+    grupo,
+    anotados: items.filter((i) => i.anotado != null).length,
+  })
+  const lista = r.grupos.map((g) => fila(g.proveedorId, g.proveedorNombre, g.items, g))
+  if (r.sinProveedor.length > 0) lista.push(fila(SIN_PROVEEDOR, 'Sin proveedor', r.sinProveedor, null))
+  return lista.sort((a, b) => Number(b.anotados > 0) - Number(a.anotados > 0))
 }
 
 /** El borrador abierto de un proveedor (el de id mayor si hubiera más de uno); null si no hay. */
@@ -178,14 +185,6 @@ export function borradorPorProveedor(pedidos: readonly ResumenPedido[], proveedo
     if (mejor === null || p.id > mejor.id) mejor = p
   }
   return mejor
-}
-
-/** Insignias de la fila de grupo y texto de su botón. */
-export function insigniasGrupo(g: Pick<GrupoReposicion, 'telefonoValido'>, borrador: unknown | null): { insignias: string[]; boton: 'Editar pedido' | 'Armar pedido' } {
-  const insignias: string[] = []
-  if (borrador !== null) insignias.push('Borrador')
-  if (!g.telefonoValido) insignias.push('Sin teléfono')
-  return { insignias, boton: borrador !== null ? 'Editar pedido' : 'Armar pedido' }
 }
 
 export type AccionError = 'recargar_enviado' | 'aviso' | 'volver'

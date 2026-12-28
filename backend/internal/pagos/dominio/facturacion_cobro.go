@@ -32,11 +32,30 @@ const (
 	MotivoRubroNoHabilitado MotivoARevisar = "rubro_no_habilitado"
 	// MotivoPagoAnotado: puede ser un pago que ya se anotó a mano, con su propia factura (ADR 0085).
 	MotivoPagoAnotado MotivoARevisar = "pago_anotado"
+	// MotivoMontoDistintoVenta: hay una venta cobrada a mano por la misma cuenta, a esa hora, con otro monto (ADR 0100).
+	MotivoMontoDistintoVenta MotivoARevisar = "monto_distinto_venta"
+	// MotivoCobroAbierto: la caja está esperando una transferencia igual (venta o cuenta corriente): no se factura
+	// sola hasta que se sepa si es esa.
+	MotivoCobroAbierto MotivoARevisar = "cobro_abierto"
+	// MotivoTicketEnEspera: coincidía con un ticket sin cobrar cuando llegó; lo resuelve el cobro de ese ticket o una
+	// persona (ADR 0113).
+	MotivoTicketEnEspera MotivoARevisar = "ticket_en_espera"
+	// MotivoDevuelto: Mercado Pago devolvió parte o todo, o ya no lo muestra como acreditado (ADR 0114).
+	MotivoDevuelto MotivoARevisar = "devuelto"
+)
+
+// MotivoRestaurado: el cobro es anterior a la última recuperación de una copia: puede haberse facturado después de ella.
+// MotivoNoFigura: la búsqueda de Mercado Pago no lo trae como acreditado (ADR 0114).
+const (
+	MotivoRestaurado MotivoARevisar = "restaurado"
+	MotivoNoFigura   MotivoARevisar = "no_figura"
+	// MotivoFiadoFacturado: puede ser el pago de un fiado que ya tiene factura (RN-23.3, propuesta 0124).
+	MotivoFiadoFacturado MotivoARevisar = "fiado_facturado"
 )
 
 // MotivosARevisar es la lista exacta de códigos que viajan en `motivo_a_revisar` (contrato con el frontend).
 func MotivosARevisar() []MotivoARevisar {
-	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado}
+	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado, MotivoMontoDistintoVenta, MotivoCobroAbierto, MotivoTicketEnEspera, MotivoDevuelto, MotivoRestaurado, MotivoNoFigura, MotivoFiadoFacturado}
 }
 
 // ReglaTope es la regla de RN-09 (monto igual o superior al tope); la canónica es fiscal/dominio.ExigeIdentificacion

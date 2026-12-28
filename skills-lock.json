@@ -1,5 +1,29 @@
 {
   "skills": {
+    "diagramming-processes": {
+      "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
+      "computedHash": "9ef5bd3375d77bbb5c0fd92fa2a2e8a2f178d5c11e0f7fadab0bea2d7148374d",
+      "installMode": "copy",
+      "skillPath": "plugins/technical-writer/skills/diagramming-processes/SKILL.md",
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
+    },
+    "documenting-contracts": {
+      "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
+      "computedHash": "3d592d66605c4fc52dd0ba686d6cd4c3a78e6d418d09e664b8a437968e0f0944",
+      "installMode": "copy",
+      "skillPath": "plugins/technical-writer/skills/documenting-contracts/SKILL.md",
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
+    },
+    "documenting-legacy-codebases": {
+      "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
+      "computedHash": "8cc312eaa1b29263d905b1262537eb16f6bdb2551cc079628c2d1f660494b44e",
+      "installMode": "copy",
+      "skillPath": "plugins/technical-writer/skills/documenting-legacy-codebases/SKILL.md",
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
+    },
     "find-skills": {
       "commit": "97dc068369c333513f644050f39315cb745d73d4",
       "computedHash": "eef1286b68248a1e06278bc21833a44f61d0bc9bea17a3191cc2a254b15313c7",
@@ -30,12 +54,36 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "reviewing-technical-prose": {
+      "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
+      "computedHash": "bd571366d7a4a8fcb08ce30039ec656c25ef536b5da20aa97f38dd2389caa8d4",
+      "installMode": "copy",
+      "skillPath": "plugins/technical-writer/skills/reviewing-technical-prose/SKILL.md",
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
+    },
     "security-audit": {
       "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
       "computedHash": "df23e2827245d1e3128c698319ab88fbda0837053ba5d91ef08df8e4bb3211f7",
       "installMode": "copy",
       "skillPath": "skills/security-audit/SKILL.md",
       "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
+    },
+    "svelte-core-bestpractices": {
+      "commit": "0b1b4fca5d3000b15ca0c05ae6528b419f3f108b",
+      "computedHash": "32070b91f54f92dba3f6e1739d82bf944c14e7a4a75cfe609a59bf1117c34338",
+      "installMode": "copy",
+      "skillPath": "tools/skills/svelte-core-bestpractices/SKILL.md",
+      "source": "sveltejs/ai-tools",
+      "sourceType": "github"
+    },
+    "technical-writing": {
+      "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
+      "computedHash": "b11a3fc8b32b1f6eb7478d9d4baff76e88a23a2d585099de39865bf7dd72a6a2",
+      "installMode": "copy",
+      "skillPath": "plugins/technical-writer/skills/technical-writing/SKILL.md",
+      "source": "riekelt/technical-writer",
       "sourceType": "github"
     },
     "web-design-guidelines": {

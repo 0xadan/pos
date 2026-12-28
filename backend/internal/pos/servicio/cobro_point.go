@@ -21,10 +21,16 @@ var (
 
 // PedidoCobroPoint inicia un cobro integrado con Mercado Pago Point (RF-53).
 type PedidoCobroPoint struct {
+	// VentaID es la venta que la pantalla estaba cobrando (N-39). nil = el ticket abierto, sin comprobar.
+	VentaID       *int64
 	CuentaCobroID int64
 	MontoCentavos dinero.Centavos
 	Cuotas        int
 	RecargoPB     dinero.PuntosBasicos
+	// RecargoPedido es el recargo que mandó la pantalla (nil: el de la tabla) y ErrorRecargo lo que dijo la
+	// tabla vigente. Al repetir el pedido con el cobro abierto no importan: vuelve el mismo cobro.
+	RecargoPedido *int64
+	ErrorRecargo  error
 	Imprimir      *bool
 	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54).
 	Receptor      *ReceptorPedido
@@ -77,22 +83,25 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 			tomado = nil
 		}
 		v, intentos, rep, err := s.ventaDelTramo(ctx, tx, disp.ID, func(i IntentoQR) bool {
-			if !esPoint(i) || i.CuentaCobroID != p.CuentaCobroID || p.Cuotas < 1 || p.RecargoPB < 0 {
-				return false
-			}
-			recargo, err := dominio.CalcularRecargoCuotas(p.MontoCentavos, p.RecargoPB)
-			if err != nil {
+			if !esPoint(i) || i.CuentaCobroID != p.CuentaCobroID {
 				return false
 			}
 			r := respuestaDe(i)
-			return i.MontoCentavos == p.MontoCentavos+recargo && r.Cuotas == p.Cuotas && r.RecargoPB == p.RecargoPB
+			return r.Cuotas == p.Cuotas && i.MontoCentavos-r.RecargoCentavos == p.MontoCentavos &&
+				(p.RecargoPedido == nil || dinero.PuntosBasicos(*p.RecargoPedido) == r.RecargoPB)
 		})
 		if err != nil {
+			return err
+		}
+		if err := pedidoDeOtraVenta(p.VentaID, v, rep); err != nil {
 			return err
 		}
 		if rep != nil {
 			intento, repetido = *rep, true
 			return nil
+		}
+		if p.ErrorRecargo != nil {
+			return p.ErrorRecargo
 		}
 		cfg := s.configQR()
 		if !cfg.Integrado || !cfg.Point {
@@ -125,7 +134,7 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 		if !cta.Activo {
 			return dominio.DatosInvalidos("Esa cuenta de cobro está dada de baja.")
 		}
-		if !cta.AdmiteTarjeta {
+		if !cta.AdmiteTarjeta || cta.SinPoint {
 			return dominio.DatosInvalidos("Esa cuenta no admite cobros con tarjeta.")
 		}
 		if err := s.exigirSinEspera(p.CuentaCobroID); err != nil {
@@ -197,6 +206,9 @@ func (s *Servicio) cancelarPoint(ctx context.Context, i IntentoQR) (OrdenPoint, 
 }
 
 func (s *Servicio) enviarPoint(ctx context.Context, i *IntentoQR, primero bool) error {
+	// Un reenvío sin saber qué pasó con el anterior (la PC se apagó al mandarlo): un rechazo ya no prueba que no haya
+	// una orden viva en la terminal. Tras un 429 sí: Mercado Pago no la había tomado.
+	enDuda := !primero && !s.marca(i.ID).sinOrden
 	s.marcar(i.ID, func(m *marcaQR) { m.sinOrden = false }) // vale solo el último envío
 	o, err := s.cobrarPoint(ctx, *i)
 	if err == nil {
@@ -226,7 +238,10 @@ func (s *Servicio) enviarPoint(ctx context.Context, i *IntentoQR, primero bool) 
 	if codigo == "" {
 		return err
 	}
-	if codigo == "terminal_ocupada" || codigo == "mp_orden_rechazada" || codigo == "mp_token_rechazado" || codigo == "datos_invalidos" {
+	if !enDuda && (codigo == "terminal_ocupada" || codigo == "mp_orden_rechazada" || codigo == "mp_token_rechazado" || codigo == "datos_invalidos") {
+		if n := respuestaDe(*i).Cuotas; codigo == "mp_orden_rechazada" && n >= 2 {
+			err = dominio.ErrCuotasNoAceptadas(n)
+		}
 		de, _ := errors.AsType[*dominio.Error](err)
 		if fallarErr := s.fallarPoint(ctx, i, intentoRechazado, de.Mensaje, "", o.StatusMP); fallarErr != nil {
 			return fallarErr
@@ -256,7 +271,7 @@ func (s *Servicio) enviarPoint(ctx context.Context, i *IntentoQR, primero bool) 
 func (s *Servicio) avanzarPoint(ctx context.Context, i *IntentoQR) error {
 	if i.OrdenID == "" && s.reloj.Ahora().After(i.VenceEn.Add(margenVencida)) {
 		if i.Estado == intentoCreado && s.marca(i.ID).sinOrden {
-			return s.fallarPoint(ctx, i, intentoVencido, "El cobro venció.", "", "")
+			return s.fallarPoint(ctx, i, intentoVencido, mensajeVencido, "", "")
 		}
 		// La orden pudo haber llegado a la terminal, también en Creado (la PC se apagó al mandarla): no se sabe si se pagó.
 		return s.cerrarSinSaber(ctx, i)
@@ -420,7 +435,10 @@ func (s *Servicio) pasarPointAManual(ctx context.Context, i *IntentoQR) error {
 	}
 	if err == nil && !r.Revisar {
 		if o.OrdenID != "" && i.OrdenID == "" {
-			_ = s.cambiar(ctx, i, i.Estado, o.OrdenID, "")
+			// Si falla se guarda igual abajo, con el pase a mano.
+			if err := s.cambiar(ctx, i, i.Estado, o.OrdenID, ""); err != nil {
+				slog.Warn("cobro Point: no se pudo anotar la orden antes de pasarlo a mano", "intento_id", i.ID, "error", err)
+			}
 		}
 		if o.Resultado != "" {
 			return s.aplicarPoint(ctx, i, o)
@@ -470,7 +488,7 @@ func (s *Servicio) aplicarPoint(ctx context.Context, i *IntentoQR, o OrdenPoint)
 		return s.cobradoPoint(ctx, i, o)
 	}
 	mensaje := map[string]string{
-		intentoVencido:   "El cobro venció.",
+		intentoVencido:   mensajeVencido,
 		intentoRechazado: "La terminal rechazó el cobro.",
 		intentoCancelado: "El cobro se canceló.",
 	}[o.Resultado]
@@ -478,7 +496,7 @@ func (s *Servicio) aplicarPoint(ctx context.Context, i *IntentoQR, o OrdenPoint)
 		mensaje = o.Mensaje
 	}
 	if o.Resultado == intentoCancelado && s.reloj.Ahora().After(i.VenceEn) {
-		mensaje = "El cobro venció."
+		mensaje = mensajeVencido
 	}
 	hacia := o.Resultado
 	if i.Estado == intentoTimeout {
@@ -576,7 +594,7 @@ func (s *Servicio) cobradoPoint(ctx context.Context, i *IntentoQR, o OrdenPoint)
 		}
 		res, err = s.resolverPago(ctx, tx, pagoLlegado{cur: cur, v: v, recibido: recibido, idExterno: idExterno,
 			monto: montoRecibido, coincide: o.MontoCentavos <= 0 || o.MontoCentavos == cur.MontoCentavos, usado: usado,
-			ordenID: o.OrdenID, recargo: pedido.RecargoCentavos, cuotas: cuotas})
+			ordenID: o.OrdenID, recargo: pedido.RecargoCentavos, cuotas: cuotas, cuotasPagadas: o.Cuotas})
 		return err
 	})
 	if err != nil {

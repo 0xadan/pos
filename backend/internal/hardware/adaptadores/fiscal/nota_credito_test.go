@@ -74,7 +74,7 @@ func TestFacturaDeUnaNC(t *testing.T) {
 	if d.NumeroTicket != ticket {
 		t.Errorf("Según ticket Nº %d; quiero %d", d.NumeroTicket, ticket)
 	}
-	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(d.URLQR, "https://www.afip.gob.ar/fe/qr/?p="))
+	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(d.URLQR, "https://www.arca.gob.ar/fe/qr/?p="))
 	if err != nil || !strings.Contains(string(b), `"tipoCmp":13`) || !strings.Contains(string(b), `"nroCmp":7`) || !strings.Contains(string(b), `"importe":1200.00`) {
 		t.Errorf("QR = %s (%v); quiero tipoCmp 13, nroCmp 7, importe 1200.00", b, err)
 	}

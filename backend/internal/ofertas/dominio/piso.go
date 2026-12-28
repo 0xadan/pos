@@ -36,8 +36,9 @@ type Evaluacion struct {
 
 // Evaluar calcula el piso y el simulador sobre el conjunto mínimo de la oferta:
 // 1 unidad (PRECIO), N (CANTIDAD), los ítems (COMBO) o disparadores y
-// complemento (CRUZADA). No valida la forma: eso es Validar.
+// complemento (CRUZADA). Un grupo de precio se evalúa como un producto. No valida la forma: eso es Validar.
 func Evaluar(o Oferta) (Evaluacion, error) {
+	o = o.ComoUno()
 	var ev Evaluacion
 	var complemento dinero.Centavos
 	for _, it := range o.Items {

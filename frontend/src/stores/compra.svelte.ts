@@ -1,6 +1,6 @@
 // Borrador de la compra en curso (RF-65). Vive en el módulo para no perderse al
 // salir a la caja y volver; se reinicia al guardar. T-PC1-21.
-import { hoyAR } from '../components/compras/fecha'
+import { hoyAR } from '../lib/fechaAR'
 import { borradorVacio, type Borrador } from '../lib/compra'
 import type { CompraPrecargada } from '../lib/compraPrecargada'
 import type { RevisionCosto } from '../lib/comprasApi'
@@ -36,6 +36,8 @@ export interface CompraGuardadaInfo {
   alertasNoDisponibles: boolean
   /** Aviso suave cuando no se pudo recordar cómo pasa los precios el proveedor (RF-92); la compra sí quedó guardada. */
   avisoRecordar?: string | null
+  /** Los vencimientos que no se pudieron pasar a la ficha (RF-36); la compra sí quedó guardada. */
+  avisoVence?: string | null
   /** Productos a los que ya se les aplicó el precio desde las alertas: al volver a la compra no se ofrecen de nuevo. */
   preciosAplicados?: number[]
 }

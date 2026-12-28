@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"pos/backend/internal/shared/usuarios"
 	"strconv"
+	"time"
 
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/pagos/servicio"
@@ -53,6 +54,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/cuentas-cobro/{id}/comisiones", m.cargarComision)
 
 		mux.HandleFunc("GET /api/cobros-recibidos", m.listarCobrosRecibidos)
+		mux.HandleFunc("GET /api/cobros-recibidos/cierre-z", m.vistaPreviaCierre)
 		mux.HandleFunc("POST /api/cobros-recibidos/actualizar", m.actualizarCobrosRecibidos)
 		mux.HandleFunc("GET /api/transferencias-a-elegir", m.transferenciasAElegir)
 		mux.HandleFunc("POST /api/transferencias-a-elegir/{pago}", m.elegirTransferencia)
@@ -122,6 +124,9 @@ type cuentaSalida struct {
 	AdmiteTransferencia bool    `json:"admite_transferencia"`
 	AdmiteQR            bool    `json:"admite_qr"`
 	AdmiteTarjeta       bool    `json:"admite_tarjeta"`
+	// Las dos tarjetas por separado.
+	AdmiteTarjetaManual bool    `json:"admite_tarjeta_manual"`
+	AdmitePoint         bool    `json:"admite_point"`
 	Activo              bool    `json:"activo"`
 	CreatedAt           string  `json:"created_at"`
 	UpdatedAt           string  `json:"updated_at"`
@@ -130,6 +135,11 @@ type cuentaSalida struct {
 	MPExternalPosID     *string `json:"mp_external_pos_id"`
 	VerCobros           bool    `json:"ver_cobros"`
 	SonidoCobros        bool    `json:"sonido_cobros"`
+	// Conexión con Mercado Pago (null hasta la primera consulta; nunca el token).
+	MPEstado   *string `json:"mp_estado"`
+	ProbadaEn  *string `json:"probada_en"`
+	UltimaOKEn *string `json:"ultima_ok_en"`
+	MPCUIT     *string `json:"mp_cuit"`
 	// Facturación automática de cobros recibidos (RF-81). Pausada = tiene rubro y está apagada.
 	FacturarAutomatico bool    `json:"facturar_automatico"`
 	FacturarDesde      *string `json:"facturar_desde"`
@@ -145,7 +155,24 @@ func salidaCuenta(c dominio.CuentaCobro) cuentaSalida {
 		f := db.Fecha(*c.FacturarDesde)
 		desde = &f
 	}
+	opcional := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	fecha := func(t *time.Time) *string {
+		if t == nil {
+			return nil
+		}
+		f := db.Fecha(*t)
+		return &f
+	}
 	return cuentaSalida{
+		MPEstado:            opcional(c.Conexion.Estado),
+		ProbadaEn:           fecha(c.Conexion.ProbadaEn),
+		UltimaOKEn:          fecha(c.Conexion.UltimaOK),
+		MPCUIT:              opcional(c.Conexion.CUIT),
 		FacturarAutomatico:  c.FacturarAutomatico,
 		FacturarDesde:       desde,
 		RubroID:             c.RubroID,
@@ -160,6 +187,8 @@ func salidaCuenta(c dominio.CuentaCobro) cuentaSalida {
 		AdmiteTransferencia: c.AdmiteTransferencia,
 		AdmiteQR:            c.AdmiteQR,
 		AdmiteTarjeta:       c.AdmiteTarjeta,
+		AdmiteTarjetaManual: c.AdmiteTarjeta && !c.SinTarjetaManual,
+		AdmitePoint:         c.AdmiteTarjeta && !c.SinPoint,
 		Activo:              c.Activo,
 		CreatedAt:           db.Fecha(c.CreatedAt),
 		UpdatedAt:           db.Fecha(c.UpdatedAt),
@@ -197,6 +226,8 @@ type cuentaEntrada struct {
 	AdmiteTransferencia bool              `json:"admite_transferencia"`
 	AdmiteQR            bool              `json:"admite_qr"`
 	AdmiteTarjeta       bool              `json:"admite_tarjeta"`
+	AdmiteTarjetaManual *bool             `json:"admite_tarjeta_manual"`
+	AdmitePoint         *bool             `json:"admite_point"`
 	PIN                 *registro.Secreto `json:"pin"`
 }
 
@@ -301,7 +332,7 @@ func (m *manejador) crearCuenta(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de la cuenta de cobro no son válidos."))
 		return
 	}
-	c, err := m.svc.CrearCuenta(r.Context(), dominio.DatosCuentaCobro{
+	c, err := m.svc.CrearCuenta(r.Context(), e.tarjetas(dominio.DatosCuentaCobro{
 		CUIT:                e.CUIT,
 		Tipo:                dominio.TipoCuenta(e.Tipo),
 		Nombre:              e.Nombre,
@@ -311,12 +342,29 @@ func (m *manejador) crearCuenta(w http.ResponseWriter, r *http.Request) {
 		AdmiteTransferencia: e.AdmiteTransferencia,
 		AdmiteQR:            e.AdmiteQR,
 		AdmiteTarjeta:       e.AdmiteTarjeta,
-	}, leerPIN(e.PIN))
+	}), leerPIN(e.PIN))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusCreated, map[string]any{"cuenta": salidaCuenta(c)})
+}
+
+// tarjetas aplica admite_tarjeta_manual y admite_point. Sin ninguno de los dos, vale admite_tarjeta; con uno
+// solo, el otro toma admite_tarjeta.
+func (e cuentaEntrada) tarjetas(d dominio.DatosCuentaCobro) dominio.DatosCuentaCobro {
+	if e.AdmiteTarjetaManual == nil && e.AdmitePoint == nil {
+		return d
+	}
+	manual, point := e.AdmiteTarjeta, e.AdmiteTarjeta
+	if e.AdmiteTarjetaManual != nil {
+		manual = *e.AdmiteTarjetaManual
+	}
+	if e.AdmitePoint != nil {
+		point = *e.AdmitePoint
+	}
+	d.AdmiteTarjeta, d.SinTarjetaManual, d.SinPoint, d.TarjetaElegida = manual || point, !manual, !point, true
+	return d
 }
 
 func leerID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -338,7 +386,7 @@ func (m *manejador) modificarCuenta(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de la cuenta de cobro no son válidos."))
 		return
 	}
-	c, err := m.svc.ModificarCuenta(r.Context(), id, dominio.DatosCuentaCobro{
+	c, err := m.svc.ModificarCuenta(r.Context(), id, e.tarjetas(dominio.DatosCuentaCobro{
 		CUIT:                e.CUIT,
 		Tipo:                dominio.TipoCuenta(e.Tipo),
 		Nombre:              e.Nombre,
@@ -348,7 +396,7 @@ func (m *manejador) modificarCuenta(w http.ResponseWriter, r *http.Request) {
 		AdmiteTransferencia: e.AdmiteTransferencia,
 		AdmiteQR:            e.AdmiteQR,
 		AdmiteTarjeta:       e.AdmiteTarjeta,
-	}, leerPIN(e.PIN))
+	}), leerPIN(e.PIN))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

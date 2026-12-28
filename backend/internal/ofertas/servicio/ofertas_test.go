@@ -289,8 +289,8 @@ func TestEscenarioNoSeGuardaBajoPiso(t *testing.T) {
 	p.PIN = "12"
 	_, err = e.svc.Crear(e.ctx, p)
 	quiere(t, err, "pin_formato", "")
-	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'PIN_RECHAZADO'"); n != 1 {
-		t.Errorf("PIN_RECHAZADO auditados = %d; quiero 1 (el PIN se verifica fuera de la transacción)", n)
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'PIN_RECHAZADO'"); n != 2 { // el incorrecto y el mal formado (B-105)
+		t.Errorf("PIN_RECHAZADO auditados = %d; quiero 2 (el PIN se verifica fuera de la transacción)", n)
 	}
 	if n := e.contar("SELECT count(*) FROM oferta WHERE titulo = ?", p.Titulo); n != 0 {
 		t.Fatalf("guardó con PIN malo")
@@ -359,6 +359,8 @@ func TestEditarActivaBajoPiso(t *testing.T) {
 	if g, _ := e.svc.Oferta(e.ctx, bor.ID); g.Estado != servicio.EstadoBorrador {
 		t.Errorf("activar rechazada dejó estado %s", g.Estado)
 	}
+	// El PIN bueno de arriba dejó al Dueño verificado (ADR 0133): para ver el pedido sin PIN hay que salir.
+	e.usu.OlvidarVerificacion(1)
 	_, err = e.svc.Activar(e.ctx, bor.ID, servicio.Forzado{Forzar: true})
 	quiere(t, err, "pin_requerido", msgPINRequerido)
 	act, err := e.svc.Activar(e.ctx, bor.ID, servicio.Forzado{Forzar: true, PIN: pinDueno})
@@ -410,58 +412,31 @@ func TestOfertas_FinalizarYNoExiste(t *testing.T) {
 	}
 }
 
-// AD-4 RN-25: un producto no puede estar en dos ofertas ACTIVA con vigencias que se superponen.
-func TestOfertas_SinSolapes(t *testing.T) {
+// RF-14 (T-NUE-33): dos ofertas sobre el mismo producto se guardan igual y se avisa cuáles se pisan.
+func TestOfertas_SePisan(t *testing.T) {
 	e := nuevoEntorno(t)
 	a := e.yogures("2 yogures")
 	a.VigenciaDesde, a.VigenciaHasta = inicio.Add(-24*time.Hour), inicio.Add(10*24*time.Hour)
 	oa := e.crear(a)
-	const msg = `Tregar Yogur Bebible 900ml ya está en la oferta "2 yogures" en esas fechas. Terminala o cambiá las fechas.`
-
-	// Alta ACTIVA superpuesta (mismo producto, otro rol/tipo, fechas que se pisan): 409 sin PIN.
 	b := e.yogures("Yogur por unidad")
 	b.Tipo, b.CantidadMinima, b.PrecioCentavos = dominio.TipoPrecio, 0, 180000
 	b.VigenciaDesde, b.VigenciaHasta = inicio.Add(5*24*time.Hour), inicio.Add(20*24*time.Hour)
-	_, err := e.svc.Crear(e.ctx, b)
-	quiere(t, err, "oferta_solapada", msg)
-	// Como complemento de una cruzada también cuenta (cualquier rol).
-	c := e.cruzada(42000)
-	c.Items[1].ProductoID = e.yogur
-	c.Items[1].CantidadMilesimas = 1000
-	_, err = e.svc.Crear(e.ctx, c)
-	quiere(t, err, "oferta_solapada", msg)
-	if n := e.contar("SELECT count(*) FROM oferta"); n != 1 {
-		t.Fatalf("ofertas = %d; quiero 1 (el 409 no guarda)", n)
-	}
-
-	// Vigencias contiguas sin superponer: andan.
-	b.VigenciaDesde = a.VigenciaHasta.Add(time.Second)
 	ob := e.crear(b)
-
-	// Edición que la pisa: 409; corrida a una fecha libre, anda.
-	pisa := b
-	pisa.VigenciaDesde = inicio
-	_, err = e.svc.Modificar(e.ctx, ob.ID, pisa)
-	quiere(t, err, "oferta_solapada", msg)
-	pisa.VigenciaDesde = a.VigenciaHasta.Add(2 * time.Second)
-	if _, err = e.svc.Modificar(e.ctx, ob.ID, pisa); err != nil {
-		t.Errorf("edición sin solape: %v", err)
+	pisa, err := e.svc.SePisaCon(e.ctx, ob.Oferta, ob.ID)
+	if err != nil || len(pisa) != 1 || pisa[0].OfertaID != oa.ID || pisa[0].Titulo != "2 yogures" || !pisa[0].Hasta.Equal(a.VigenciaHasta) {
+		t.Fatalf("se pisa con = %+v, %v", pisa, err)
 	}
-
-	// BORRADOR no cuenta; al activarla, sí.
-	d := e.yogures("borrador solapado")
-	d.Estado = servicio.EstadoBorrador
-	od := e.crear(d)
-	_, err = e.svc.Activar(e.ctx, od.ID, servicio.Forzado{})
-	quiere(t, err, "oferta_solapada", msg)
-	// Una FINALIZADA libera el producto (también la que quedó contigua, ob).
-	for _, id := range []int64{oa.ID, ob.ID} {
-		if _, err := e.svc.Finalizar(e.ctx, id); err != nil {
-			t.Fatal(err)
-		}
+	// Sin fechas en común no avisa; finalizada, tampoco.
+	libre := ob.Oferta
+	libre.VigenciaDesde = a.VigenciaHasta.Add(time.Second)
+	if pisa, err = e.svc.SePisaCon(e.ctx, libre, ob.ID); err != nil || len(pisa) != 0 {
+		t.Fatalf("fechas contiguas: %+v, %v", pisa, err)
 	}
-	if o, err := e.svc.Activar(e.ctx, od.ID, servicio.Forzado{}); err != nil || o.Estado != servicio.EstadoActiva {
-		t.Errorf("activar tras finalizar la otra = %+v, %v", o, err)
+	if _, err := e.svc.Finalizar(e.ctx, oa.ID); err != nil {
+		t.Fatal(err)
+	}
+	if pisa, err = e.svc.SePisaCon(e.ctx, ob.Oferta, ob.ID); err != nil || len(pisa) != 0 {
+		t.Fatalf("con la otra terminada: %+v, %v", pisa, err)
 	}
 }
 
@@ -559,7 +534,7 @@ func TestOfertas_ValidacionYSimulador(t *testing.T) {
 		msg    string
 	}{
 		{"producto inexistente", func() servicio.PedidoOferta { p := e.combo(230000); p.Items[1].ProductoID = 9999; return p }, "Ese producto no existe o está dado de baja."},
-		{"pesable en combo", func() servicio.PedidoOferta { p := e.combo(230000); p.Items[1].ProductoID = e.cheddar; return p }, "Los productos por peso solo van en una venta cruzada."},
+		{"pesable en combo", func() servicio.PedidoOferta { p := e.combo(230000); p.Items[1].ProductoID = e.cheddar; return p }, "Los productos por peso solo van en una oferta de precio o en una venta cruzada."},
 		{"sin título", func() servicio.PedidoOferta { p := e.combo(230000); p.Titulo = " "; return p }, "Poné un título."},
 		{"margen fuera de rango", func() servicio.PedidoOferta {
 			p := e.combo(230000)
@@ -618,4 +593,24 @@ func TestOfertas_ValidacionYSimulador(t *testing.T) {
 	}
 	_, err = e.svc.Simular(e.ctx, servicio.PedidoOferta{Tipo: dominio.TipoCombo})
 	quiere(t, err, "datos_invalidos", "Poné un título.")
+}
+
+// B-050, AD-5: con ventas y un producto dado de baja se puede cambiar el título y acortar el fin; lo demás, no.
+func TestOfertas_ConVentasYProductoDeBaja(t *testing.T) {
+	e := nuevoEntorno(t)
+	p := e.combo(250000)
+	o := e.crear(p)
+	e.venderConOferta(o.ID)
+	if err := e.cat.BajaProducto(e.ctx, e.pan); err != nil {
+		t.Fatal(err)
+	}
+	p.Titulo = "Combo viejo"
+	p.VigenciaHasta = inicio.Add(48 * time.Hour)
+	g, err := e.svc.Modificar(e.ctx, o.ID, p)
+	if err != nil || g.Titulo != "Combo viejo" || !g.VigenciaHasta.Equal(p.VigenciaHasta) {
+		t.Fatalf("Modificar = %+v, %v", g, err)
+	}
+	p.PrecioCentavos = 240000
+	_, err = e.svc.Modificar(e.ctx, o.ID, p)
+	quiere(t, err, "oferta_con_ventas", "")
 }

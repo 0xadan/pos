@@ -21,10 +21,12 @@ const LETRA = /^[a-z]$/i
 const DIGITO = /^[0-9]$/
 const FUNCION = /^F([1-9]|1[0-2])$/
 const FIJA_SIMBOLO = /^[0-9*,.]$/
+/** Sumar y restar uno (propuesta 0161-35): se pueden reasignar, no son fijas. */
+const SIGNO = /^[+-]$/
 
 /**
  * Id de la tecla con la gramática de atajos.json ('R', 'Alt+V', 'Alt+1',
- * 'F3', 'Espacio', 'Supr', '↑', '↓', '0'…'9', '*', ',', '.', 'Enter', 'Esc'),
+ * 'F3', 'Espacio', 'Supr', '↑', '↓', '+', '-', '0'…'9', '*', ',', '.', 'Enter', 'Esc'),
  * o null si la tecla no tiene id (Ctrl/Meta, Tab, Shift sola, símbolos…).
  */
 export function idDeEvento(ev: EventoTecla): string | null {
@@ -37,7 +39,7 @@ export function idDeEvento(ev: EventoTecla): string | null {
   }
   if (LETRA.test(key)) return key.toUpperCase()
   if (FUNCION.test(key)) return key
-  if (FIJA_SIMBOLO.test(key)) return key
+  if (FIJA_SIMBOLO.test(key) || SIGNO.test(key)) return key
   return NOMBRADAS[key] ?? null
 }
 
@@ -106,13 +108,18 @@ export interface FilaFija {
 }
 
 /**
- * Filas de la ayuda H para el teclado del cobro (T-DIS-05, decisión 13): el medio se cambia con Alt+1…Alt+5
- * o ↑/↓ y los dígitos siempre escriben el monto. No vienen del mapa: son teclas fijas del modal de cobro.
+ * Filas de la ayuda H para el teclado del cobro (T-DIS-05, decisión 13): ↑/↓ cambian el medio y los dígitos siempre
+ * escriben el monto. Son teclas fijas del modal; la de cada medio (Alt+1…Alt+5 de fábrica) viene del mapa.
  */
 export const FILAS_MEDIO_COBRO: readonly FilaFija[] = [
-  { tecla: 'Alt+1…Alt+5', descripcion: 'En el cobro: elegir Efectivo, Transferencia, QR, Tarjeta o Fiado' },
   { tecla: '↑ ↓', descripcion: 'En el cobro: medio anterior o siguiente' },
   { tecla: '0…9', descripcion: 'En el cobro: escribir el monto' },
+]
+
+/** Teclas de la ventana «Tickets en espera» (`Q`; RF-02, sección 5). Son fijas: no se reasignan. */
+export const FILAS_ESPERA: readonly FilaFija[] = [
+  { tecla: '1…9', descripcion: 'En tickets en espera: retomar el de esa fila' },
+  { tecla: 'Tab', descripcion: 'En tickets en espera: escribir la seña' },
 ]
 
 const DIGITOS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']

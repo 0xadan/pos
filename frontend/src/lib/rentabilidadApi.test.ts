@@ -41,7 +41,7 @@ describe('rentabilidadApi', () => {
     expect(m.umbrales).toEqual({ margenAltoPb: 2500, margenBajoPb: 1500, ganchoTicketFactorPb: 10000, frecuenciaCortePb: 5000, inmovilizadoAltaDias: 30 })
     expect(m.productos[0]).toEqual({
       productoId: 7, nombre: 'Queso cremoso', categoria: 'ESTRELLA', tickets: 212, montoCentavos: 68400000, netaCentavos: 19836000,
-      margenNetoPb: 2900, ticketPromedioCentavos: 322641, gananciaTipo: 'real', comisionTipo: 'real', capitalParadoCentavos: null, capitalEstimado: false,
+      margenNetoPb: 2900, margenSobreCostoPb: 2900, cantidadMilesimas: null, unidad: '', stockMilesimas: null, ticketPromedioCentavos: 322641, gananciaTipo: 'real', comisionTipo: 'real', capitalParadoCentavos: null, capitalEstimado: false,
     })
     expect(m.productos).toHaveLength(mapaJSON.productos.length)
     expect(m.avisos).toEqual([])

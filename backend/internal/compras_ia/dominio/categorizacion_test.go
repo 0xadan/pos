@@ -47,7 +47,11 @@ func cruda(id, rubro int64, categoria, marca string, pct int) dominio.Sugerencia
 }
 
 func sin(id int64, motivo string) dominio.SinSugerencia {
-	return dominio.SinSugerencia{ProductoID: id, Motivo: motivo}
+	nombre := yerba.Nombre
+	if id == leche.ID {
+		nombre = leche.Nombre
+	}
+	return dominio.SinSugerencia{ProductoID: id, Nombre: nombre, Motivo: motivo}
 }
 
 // mismas compara dos listas tratando nil y vacía como iguales.

@@ -40,16 +40,16 @@ func leerSinonimo(f escaneable) (dominio.Sinonimo, error) {
 
 // LeerSinonimo devuelve un sinónimo por id (dominio.ErrNoExiste si no está).
 func (*Repositorio) LeerSinonimo(ctx context.Context, q db.Ejecutor, id int64) (dominio.Sinonimo, error) {
-	x, err := leerSinonimo(q.QueryRowContext(ctx, selectSinonimo+" WHERE s.id = ?", id))
+	x, err := leerSinonimo(q.QueryRowContext(ctx, selectSinonimo+" WHERE s.id = ? AND s.deleted_at IS NULL", id))
 	return x, noExiste(err)
 }
 
 // ListarSinonimos lista los sinónimos en orden de término e id; con
 // soloActivos, los apagados no salen.
 func (*Repositorio) ListarSinonimos(ctx context.Context, q db.Ejecutor, soloActivos bool) ([]dominio.Sinonimo, error) {
-	consulta := selectSinonimo
+	consulta := selectSinonimo + " WHERE s.deleted_at IS NULL"
 	if soloActivos {
-		consulta += " WHERE s.activo = 1"
+		consulta += " AND s.activo = 1"
 	}
 	filas, err := q.QueryContext(ctx, consulta+" ORDER BY s.termino, s.id")
 	if err != nil {
@@ -111,4 +111,10 @@ func (*Repositorio) MasVendidos(ctx context.Context, q db.Ejecutor, desde time.T
 		out[id] = n
 	}
 	return out, filas.Err()
+}
+
+// QuitarSinonimo lo da de baja: deja de listarse y de aplicarse.
+func (*Repositorio) QuitarSinonimo(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error {
+	f := db.Fecha(ahora)
+	return unaFila(q.ExecContext(ctx, "UPDATE sinonimo SET activo = 0, deleted_at = ?, updated_at = ? WHERE id = ?", f, f, id))
 }

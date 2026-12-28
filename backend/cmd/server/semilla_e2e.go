@@ -94,6 +94,15 @@ func runE2ESemilla(ctx context.Context, getenv func(string) string, stdout, stde
 		fmt.Fprintln(stderr, "e2e-semilla: no se pudo sembrar el CUIT con certificado.")
 		return err
 	}
+	// Las specs entran directo a la caja, sin la guía de primeros pasos.
+	if err := ini.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO ajuste_sistema (clave, valor, updated_at)
+			VALUES ('primer_uso_terminado', 1, ?)`, db.Fecha(time.Now()))
+		return err
+	}); err != nil {
+		fmt.Fprintln(stderr, "e2e-semilla: no se pudo dar por terminada la guía.")
+		return err
+	}
 	fmt.Fprintln(stdout, txtPINGuardado)
 	return nil
 }

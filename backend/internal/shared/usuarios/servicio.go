@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
@@ -21,17 +23,19 @@ const (
 	AccionPINRechazado        = "PIN_RECHAZADO"
 	AccionPINDuenoConfigurado = "PIN_DUENO_CONFIGURADO"
 	AccionPINDuenoCambiado    = "PIN_DUENO_CAMBIADO"
-	AccionUsuarioCreado       = "USUARIO_CREADO"
-	AccionUsuarioDesactivado  = "USUARIO_DESACTIVADO"
-	AccionUsuarioPINCambiado  = "USUARIO_PIN_CAMBIADO"
-	AccionUsuarioBloqueado    = "USUARIO_BLOQUEADO"
+	// AccionPINDuenoRestablecido: PIN nuevo con la frase de las copias, sin el PIN actual (ADR 0121).
+	AccionPINDuenoRestablecido = "PIN_DUENO_RESTABLECIDO"
+	AccionUsuarioCreado        = "USUARIO_CREADO"
+	AccionUsuarioDesactivado   = "USUARIO_DESACTIVADO"
+	AccionUsuarioPINCambiado   = "USUARIO_PIN_CAMBIADO"
+	AccionUsuarioBloqueado     = "USUARIO_BLOQUEADO"
 )
 
 // Acciones devuelve el catálogo de este paquete para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado,
+	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado, AccionPINDuenoRestablecido,
 		AccionUsuarioCreado, AccionUsuarioDesactivado, AccionUsuarioPINCambiado, AccionUsuarioBloqueado,
-		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado}
+		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado, AccionUsuarioReactivado}
 }
 
 // Valores de la tabla usuario.
@@ -61,8 +65,10 @@ type Usuario struct {
 	Rol      string
 	TienePIN bool
 	Activo   bool
-	// BloqueadoHasta solo viene en ListarActivos y es nil si no hay bloqueo vigente.
+	// BloqueadoHasta y UltimoIngreso solo vienen en los listados. BloqueadoHasta es nil si no hay bloqueo vigente
+	// y UltimoIngreso, si no se sabe.
 	BloqueadoHasta *time.Time
+	UltimoIngreso  *time.Time
 }
 
 // Servicio maneja al Dueño y su PIN.
@@ -77,6 +83,8 @@ type Servicio struct {
 
 	mm     sync.Mutex
 	marcas map[marcaBloqueo]time.Time // rechazos «bloqueado» ya auditados
+	// repetidos son las veces de la última hora que un PIN nuevo ya era de otro (también bajo mm).
+	repetidos []time.Time
 }
 
 // NuevoServicio arma el servicio. La auditoría tiene que aceptar Acciones().
@@ -181,13 +189,23 @@ func (s *Servicio) AsegurarDueno(ctx context.Context) (Usuario, bool, error) {
 	return u, creado, nil
 }
 
+// MaxNombreDueno es el largo del nombre que se puede poner al crear el primer PIN.
+const MaxNombreDueno = 60
+
 // FijarPINDueno guarda el primer PIN del Dueño y audita
 // PIN_DUENO_CONFIGURADO en la misma transacción. Si ya hay PIN, da
 // ErrPINYaConfigurado sin tocar nada (para cambiarlo, CambiarPINDueno). Un Dueño
 // inactivo (activo = 0) cuenta como que no hay Dueño: ErrSinDueno.
-func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64) error {
+func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64, nombre ...string) error {
 	if err := ValidarFormatoPIN(pin); err != nil {
 		return err
+	}
+	nuevo := "" // "" = queda el nombre que tiene
+	if len(nombre) > 0 {
+		nuevo = strings.TrimSpace(nombre[0])
+		if utf8.RuneCountInString(nuevo) > MaxNombreDueno || strings.ContainsFunc(nuevo, unicode.IsControl) {
+			return ErrNombreInvalido
+		}
 	}
 	d, err := s.Dueno(ctx)
 	if err != nil {
@@ -216,8 +234,8 @@ func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, disp
 			return ErrPINYaConfigurado
 		}
 		ahora := db.Fecha(s.reloj.Ahora())
-		r, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, updated_at = ?, intentos_fallidos = 0, bloqueado_hasta = NULL
-			WHERE id = ? AND pin_hash IS NULL`, phc, ahora, f.ID)
+		r, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, updated_at = ?, intentos_fallidos = 0, bloqueado_hasta = NULL,
+			nombre = COALESCE(NULLIF(?, ''), nombre), ultimo_ingreso = ? WHERE id = ? AND pin_hash IS NULL`, phc, ahora, nuevo, ahora, f.ID)
 		if err != nil {
 			return fmt.Errorf("guardar el PIN del Dueño: %w", err)
 		}
@@ -255,6 +273,9 @@ func (s *Servicio) CambiarPINDueno(ctx context.Context, actual, nuevo registro.S
 		Accion: AccionPINDuenoCambiado, OperadorID: previo.ID, DispositivoID: dispositivoID, PIN: actual,
 		SiemprePIN: true, // el Dueño verificado también lo escribe (RN-21, supuesto 10)
 	}); err != nil {
+		return err
+	}
+	if err := s.exigirPINLibre(ctx, nuevo, previo.ID, AccionPINDuenoCambiado, previo.ID, dispositivoID); err != nil {
 		return err
 	}
 	// Argon2 fuera de la transacción: no retiene la conexión de escritura.
@@ -319,6 +340,7 @@ type detalleRechazo struct {
 //   - Sin Dueño, o Dueño inactivo: ErrSinDueno. Dueño sin PIN: ErrPINSinConfigurar.
 //   - Bloqueado: ErrPINBloqueado. Con un Cajero operando, los intentos y el bloqueo
 //     cuentan contra ese Cajero (supuesto 11), no contra el Dueño.
+//   - PIN vacío (sin SiemprePIN): ErrPINRequerido, sin auditoría.
 //   - Formato inválido: ErrFormatoPIN, auditado, sin intento. Incorrecto: ErrPINIncorrecto,
 //     auditado, suma un intento; el 5.º bloquea 5 minutos.
 //   - pin_hash guardado dañado: ErrHashInvalido, sin auditoría.
@@ -340,6 +362,11 @@ func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion
 	if !sol.SiemprePIN && s.Exento(ctx) {
 		return Autorizacion{AutorizadoPor: d.ID}, nil
 	}
+	// No escribir nada no es un intento: se pide el PIN, sin auditar un rechazo. Emparejar y cambiarlo (SiemprePIN)
+	// responden como siempre.
+	if !sol.SiemprePIN && strings.TrimSpace(string(sol.PIN)) == "" {
+		return Autorizacion{}, ErrPINRequerido
+	}
 	sujeto := d.ID
 	if op, ok := operador.De(ctx); ok && op.Rol == rolCajero && op.UsuarioID != 0 {
 		sujeto = op.UsuarioID
@@ -349,6 +376,10 @@ func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion
 		duenoID: d.ID, phc: d.pinHash.String, sujetoID: sujeto,
 	}); err != nil {
 		return Autorizacion{}, err
+	}
+	// Operando el Dueño, su PIN se pide una sola vez (propuesta 0142). El de un Cajero autoriza solo esa acción.
+	if op, ok := operador.De(ctx); ok && op.Rol == rolDueno && op.UsuarioID == d.ID && op.DispositivoID != 0 {
+		s.RecordarVerificacion(op.DispositivoID, d.ID)
 	}
 	return Autorizacion{AutorizadoPor: d.ID}, nil
 }

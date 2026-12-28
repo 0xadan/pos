@@ -97,7 +97,7 @@ func nombresFilas(fs []dominio.FilaBusqueda) []string {
 
 // RF-20 RF-01: la búsqueda exige turno abierto; con turno devuelve filas
 // del catálogo real (sin bajas), con marca, $/kg y el pack exacto.
-func TestBuscarProductos_ExigeTurno_RF20(t *testing.T) {
+func TestBuscarProductos_SinTurnoYConTurno_RF01(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	yerba := e.sembrarNormal("Yerba Mate 1 kg", ptr("9101"), 450_000, 300_000, "7793704000928")
 	baja := e.sembrarNormal("Yerba Vieja", ptr("9104"), 100_000, 50_000)
@@ -106,8 +106,9 @@ func TestBuscarProductos_ExigeTurno_RF20(t *testing.T) {
 	}
 
 	f := dominio.FiltroBusqueda{Tipo: dominio.BusquedaNombre, Texto: "yerba"}
-	if _, err := e.pos.BuscarProductos(conCaja(t), f); !errors.Is(err, dominio.ErrSinTurno) {
-		t.Fatalf("sin turno = %v; quiero ErrSinTurno", err)
+	// T-NUE-93: sin turno también busca (solo lectura).
+	if r, err := e.pos.BuscarProductos(conCaja(t), f); err != nil || len(r.Filas) != 1 {
+		t.Fatalf("sin turno = %+v, %v; quiero la Yerba", r.Filas, err)
 	}
 
 	e.abrirTurno()
@@ -355,8 +356,8 @@ func TestConsultarPrecio_SinTurnoConDobles_RF30(t *testing.T) {
 	if err != nil || got.ProductoID != 7 || got.Nombre != "Coca-Cola 2.25L" {
 		t.Errorf("ConsultarPrecio con turno fallando = %+v, %v; quiero Coca-Cola", got, err)
 	}
-	if _, err := p.BuscarProductos(conCaja(t), dominio.FiltroBusqueda{Tipo: dominio.BusquedaNombre, Texto: "coca"}); !errors.Is(err, dominio.ErrSinTurno) {
-		t.Errorf("BuscarProductos con turno fallando = %v; quiero ErrSinTurno", err)
+	if _, err := p.BuscarProductos(conCaja(t), dominio.FiltroBusqueda{Tipo: dominio.BusquedaNombre, Texto: "coca"}); err != nil {
+		t.Errorf("BuscarProductos sin turno = %v; quiero nil", err)
 	}
 
 	fTurno2 := posfalso.NuevoTurno(1)

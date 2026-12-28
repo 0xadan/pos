@@ -2,7 +2,6 @@ package http
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -229,7 +228,7 @@ type pdfEntrada struct {
 // cartelesPDF arma las hojas A4 con los carteles que manda la pantalla (RF-16). Cuerpo de hasta 28 MiB.
 func (m *manejador) cartelesPDF(w http.ResponseWriter, r *http.Request) {
 	var e pdfEntrada
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, servicio.MaxCuerpoPDF)).Decode(&e); err != nil {
+	if err := servidor.LeerJSONHasta(w, r, &e, servicio.MaxCuerpoPDF); err != nil {
 		if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
 			m.fallo(w, r, errImagenGrande())
 			return

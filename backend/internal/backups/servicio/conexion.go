@@ -107,6 +107,7 @@ func (s *Servicio) Conectar(ctx context.Context, pin registro.Secreto, cli *domi
 		s.sondeos.Add(1)
 		go func() {
 			defer s.sondeos.Done()
+			defer registro.AtajarPanico(s.d.Logger, "sondeo de Drive")
 			s.sondeoAutomatico(bg, c)
 		}()
 	}
@@ -272,6 +273,15 @@ func (s *Servicio) Cancelar() {
 	if s.curso != nil {
 		s.cerrarCurso(s.curso)
 	}
+}
+
+// CancelarConPIN es Cancelar pedido por quien no puede sin el Duenio: pide su PIN, como Conectar (F-036).
+func (s *Servicio) CancelarConPIN(ctx context.Context, pin registro.Secreto) error {
+	if _, _, err := s.pedirPIN(ctx, pin); err != nil {
+		return err
+	}
+	s.Cancelar()
+	return nil
 }
 
 // Detener es el apagado: cancela la conexion en curso y espera a que termine

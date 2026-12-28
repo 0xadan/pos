@@ -1,9 +1,8 @@
 // Textos puros de «Listas de corredores» (RF-17, CU-03, CP-17, RN-24; plan T-PC6-01, tanda 1). Sin DOM. Los motivos son
 // los nueve de diseno.md (decisión 8); el contrato da solo códigos. La diferencia en % sale de `diferencia_max_pb`
 // (puntos básicos enteros, sin float). Lo que trae la IA es texto (RN-24).
-import { fechaCorta } from '../components/compras/fecha'
-import { formatearPantalla } from './dinero'
-import type { ProductoComparado, TipoProductoLista } from './listasApi'
+import { formatearPantalla, decimasDePb, miles } from './dinero'
+import type { TipoProductoLista } from './listasApi'
 
 export const MOTIVOS_LISTA: readonly string[] = [
   'confianza_baja',
@@ -109,6 +108,11 @@ export function textoGuardarCotizaciones(n: number): string {
   return n === 1 ? 'Guardar 1 cotización' : `Guardar ${n} cotizaciones`
 }
 
+/** Por qué «Guardar 0 cotizaciones» está apagado (U-092). */
+export function motivoSinCotizaciones(n: number): string | null {
+  return n === 0 ? 'Tildá las que querés guardar.' : null
+}
+
 /** Aviso verde al volver a la comparación: «3 cotizaciones guardadas.». */
 export function textoCotizacionesGuardadas(n: number): string {
   return n === 1 ? '1 cotización guardada.' : `${n} cotizaciones guardadas.`
@@ -120,16 +124,10 @@ export const TEXTO_HAY_MAS = 'Hay más productos. Buscá por nombre para verlos.
 export function textoDiferenciaPb(pb: number | null, cantidadProveedores: number): string {
   if (pb === null || cantidadProveedores < 2) return '—'
   // Lienzo 00f4: un decimal y un espacio antes del %, «4,7 %» (mitad hacia arriba, con enteros).
-  const decimas = Math.floor((pb + 5) / 10)
+  const decimas = decimasDePb(pb)
   const entero = Math.floor(decimas / 10)
   const dec = decimas % 10
-  return `${entero.toLocaleString('es-AR')}${dec === 0 ? '' : `,${dec}`} %`
-}
-
-/** «$300» (la diferencia en pesos); null si no se muestra. */
-export function textoDiferenciaCentavos(centavos: number, pb: number | null, cantidadProveedores: number): string | null {
-  if (pb === null || cantidadProveedores < 2) return null
-  return formatearPantalla(centavos)
+  return `${miles(entero)}${dec === 0 ? '' : `,${dec}`} %`
 }
 
 /** Importe por unidad; los pesables van por kilo: «$6.200/kg». */
@@ -137,27 +135,9 @@ export function textoPorUnidad(centavos: number, tipo: TipoProductoLista): strin
   return `${formatearPantalla(centavos)}${tipo === 'PESABLE' ? '/kg' : ''}`
 }
 
-/** «Costo actual $3.300», «Costo actual ≈ $9.500/kg» (≈ = costo estimado, RN-17). */
-export function textoCostoActual(p: Pick<ProductoComparado, 'costoActualCentavos' | 'costoActualReal' | 'productoTipo'>): string {
-  return `Costo actual ${p.costoActualReal ? '' : '≈ '}${textoPorUnidad(p.costoActualCentavos, p.productoTipo)}`
-}
-
-/** «Pack x6 · $18.000», «Por kilo», «Por unidad». */
-export function textoPresentacion(c: { unidadesPorPack: number; precioCostoCentavos: number }, tipo: TipoProductoLista): string {
-  if (tipo === 'PESABLE') return 'Por kilo'
-  if (c.unidadesPorPack > 1) return `Pack x${c.unidadesPorPack} · ${formatearPantalla(c.precioCostoCentavos)}`
-  return 'Por unidad'
-}
-
 /** «Actual $1.180»; con pesable «Actual $6.000/kg». */
 export function textoActual(centavos: number, tipo: TipoProductoLista): string {
   return `Actual ${textoPorUnidad(centavos, tipo)}`
-}
-
-/** «Mayorista Norte · 02/12» (día y mes, del año de `hoy`) o con año si es de otro. */
-export function textoOtroProveedor(nombre: string, vigenciaDesde: string, hoy: string): string {
-  const [a, m, d] = vigenciaDesde.split('-')
-  return `${nombre} · ${a === hoy.slice(0, 4) ? `${d}/${m}` : fechaCorta(vigenciaDesde)}`
 }
 
 export function textoSinResultados(q: string): string {

@@ -81,3 +81,16 @@ func TestVersionEtiqueta(t *testing.T) {
 		}
 	}
 }
+
+// RF-15 RF-16 (P-Etiquetas): con contenido neto la clásica dice el precio por litro; no cambia la versión.
+func TestTextosEtiqueta_PorMedida(t *testing.T) {
+	d := dominio.DatosEtiqueta{Nombre: "Coca", PrecioCentavos: 395000, PorMedidaCentavos: 175556, Medida: "litro"}
+	got := dominio.TextosDeEtiqueta(d, nil)
+	if got.PorMedida != "$1.755,56 por litro" {
+		t.Errorf("PorMedida = %q", got.PorMedida)
+	}
+	sin := dominio.TextosDeEtiqueta(dominio.DatosEtiqueta{Nombre: "Coca", PrecioCentavos: 395000}, nil)
+	if sin.PorMedida != "" || dominio.VersionEtiqueta(1, dominio.TipoNormal, got, "") != dominio.VersionEtiqueta(1, dominio.TipoNormal, sin, "") {
+		t.Errorf("sin contenido = %+v", sin)
+	}
+}

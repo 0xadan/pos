@@ -19,6 +19,8 @@ const entidadVenta = "venta"
 
 // CobrarPedido contiene los tramos de pago, intención de impresión y PIN opcional.
 type CobrarPedido struct {
+	// VentaID es la venta que la pantalla estaba cobrando (N-31). nil = el ticket abierto, sin comprobar.
+	VentaID  *int64
 	Tramos   []dominio.TramoCobro
 	Imprimir *bool
 	PIN      registro.Secreto
@@ -77,6 +79,7 @@ type detalleTicketCancelado struct {
 	NumeroTicket       int64           `json:"numero_ticket"`
 	Motivo             string          `json:"motivo"`
 	TotalFinalCentavos dinero.Centavos `json:"total_final_centavos"`
+	EnEspera           bool            `json:"en_espera,omitempty"` // descartado sin retomarlo
 }
 
 func copiarInt64Ptr(p *int64) *int64 {
@@ -185,6 +188,10 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if v == nil || !v.TieneItemsActivos() {
 			return dominio.ErrTicketVacioCobro
 		}
+		// N-31: un pedido demorado de otra venta no cobra el ticket que hay ahora, aunque el total coincida.
+		if p.VentaID != nil && *p.VentaID != v.ID {
+			return dominio.ErrTicketModificado
+		}
 		if v.ClienteID != nil && s.clientes != nil {
 			cli, activo, err := s.clientes.ObtenerCliente(ctx, q, *v.ClienteID)
 			if err != nil {
@@ -197,9 +204,14 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err != nil {
 			return err
 		}
-		resPre, err = validarCierre(v, intentos, p.Tramos, s.fiadoEnabled, cuentas)
+		resPre, err = validarCierre(v, intentos, p.Tramos, s.fiadoEnabled(), cuentas)
 		if err != nil {
 			return err
+		}
+		if s.controlarLotes == nil || s.controlarLotes() {
+			if err := dominio.ExigirLoteYCupon(resPre.Tramos); err != nil {
+				return err
+			}
 		}
 		preParcial = v.Estado == dominio.VentaEsperandoPago
 		cuitC, err := s.cuitFacturaDelCobro(ctx, q, v, resPre.EfectivoCentavos+resPre.FiadoCentavos, p.CUITFactura)
@@ -264,8 +276,8 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			MarcaTarjeta:      *tarj.MarcaTarjeta,
 			Ultimos4:          tarj.Ultimos4,
 			Cuotas:            *tarj.Cuotas,
-			Lote:              *tarj.Lote,
-			Cupon:             *tarj.Cupon,
+			Lote:              valorTexto(tarj.Lote),
+			Cupon:             valorTexto(tarj.Cupon),
 		})
 		if err != nil {
 			return ResultadoCobro{}, err
@@ -319,7 +331,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return err
 		}
 
-		res, err := validarCierre(v, intentos, p.Tramos, s.fiadoEnabled, cuentas)
+		res, err := validarCierre(v, intentos, p.Tramos, s.fiadoEnabled(), cuentas)
 		if err != nil {
 			return err
 		}
@@ -626,6 +638,13 @@ func (s *Servicio) CancelarTicket(ctx context.Context, motivo string) (dominio.V
 // el restante de una venta que ya tiene tramos cobrados (T-PC2-07).
 func validarCierre(v *dominio.Venta, intentos []IntentoQR, tramos []dominio.TramoCobro, fiado bool,
 	cuentas map[int64]dominio.CuentaCobro) (dominio.ResumenCobro, error) {
+	// Un Point de esta venta pasado a manual se termina a mano con su cuenta, aunque sea «solo Point» (RF-77, RN-14).
+	for _, id := range cuentasPointAMano(intentos) {
+		if c, ok := cuentas[id]; ok {
+			c.SinTarjetaManual = false
+			cuentas[id] = c
+		}
+	}
 	if v != nil && v.Estado == dominio.VentaEsperandoPago {
 		return dominio.ValidarCobroRestante(v, previosDe(intentos), tramos, fiado, cuentas)
 	}

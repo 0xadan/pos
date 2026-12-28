@@ -12,7 +12,7 @@
 //   export function puedeVer(op: Operador, que: Visible): boolean
 //   export function pinsIguales(a: string, b: string): boolean // iguales y de 4 a 8 números
 import { describe, expect, it } from 'vitest'
-import { horaBloqueo, pinsIguales, puedeVer, textoIndicador, textoSesion, type Operador, type Visible } from './operador'
+import { horaBloqueo, pinsIguales, puedeVer, textoIndicador, type Operador, type Visible } from './operador'
 
 const DUENO: Operador = { usuarioId: 1, nombre: 'Dueño', rol: 'DUENO', duenoVerificado: false }
 const DUENO_OK: Operador = { ...DUENO, duenoVerificado: true }
@@ -49,11 +49,6 @@ describe('textoIndicador y textoSesion (HU-03; dibujos CajaOperador*)', () => {
   })
   it('Dueño verificado: «Dueño ✓»', () => {
     expect(textoIndicador(DUENO_OK)).toEqual({ nombre: 'Dueño', estado: '✓' })
-  })
-  it('sesión de Configuración', () => {
-    expect(textoSesion(DUENO)).toBe('Sesión: Dueño')
-    expect(textoSesion(DUENO_OK)).toBe('Sesión: Dueño')
-    expect(textoSesion(ANA)).toBe('Sesión: Ana (Cajero)')
   })
 })
 

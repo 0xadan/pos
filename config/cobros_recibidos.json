@@ -1,3 +1,5 @@
 {
-  "intervalo_s": 30
+  "intervalo_s": 30,
+  "monto_cercano_pb": 1000,
+  "monto_cercano_centavos": 50000
 }

@@ -2,14 +2,18 @@
 //
 // Contrato (backend/internal/pos/servicio):
 //   - VistaVisor devuelve {estado, items[{descripcion, cantidad_milesimas, precio_unitario_centavos,
-//     importe_centavos}], total_centavos, cobro_qr {venta_id, monto_centavos, estado, vence_en} | null}.
+//     importe_centavos}], total_centavos, cobro_qr {venta_id, medio, destino, monto_centavos, estado,
+//     vence_en} | null}.
 //   - AvisarVisor publica "ticket_visor" con esa vista, solo con el flag encendido.
 package servicio_test
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
+	pagosdominio "pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/dinero"
@@ -54,7 +58,7 @@ func TestVisor_MuestraItemsTotalYCobroQR(t *testing.T) {
 	if got, q := claves(item), []string{"cantidad_milesimas", "descripcion", "importe_centavos", "precio_unitario_centavos"}; !reflect.DeepEqual(got, q) {
 		t.Fatalf("claves del ítem = %v; quiero %v", got, q)
 	}
-	if got, q := claves(av[0]["cobro_qr"].(map[string]any)), []string{"estado", "monto_centavos", "vence_en", "venta_id"}; !reflect.DeepEqual(got, q) {
+	if got, q := claves(av[0]["cobro_qr"].(map[string]any)), []string{"destino", "estado", "medio", "monto_centavos", "vence_en", "venta_id"}; !reflect.DeepEqual(got, q) {
 		t.Fatalf("claves de cobro_qr = %v; quiero %v", got, q)
 	}
 }
@@ -162,5 +166,127 @@ func TestVisor_AjustesSumadosSinLineasInternas(t *testing.T) {
 	}
 	if suma != vista.TotalCentavos {
 		t.Fatalf("Σ filas + ajustes = %d; total = %d", suma, vista.TotalCentavos)
+	}
+}
+
+// quiereCobroVisor revisa el último cobro_visor y lo que devuelve la vista.
+func quiereCobroVisor(t *testing.T, e *entornoCobro, avisos *avisosQR, medio, destino string, monto int64) {
+	t.Helper()
+	v, err := e.pos.VistaVisor(conCaja(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.CobroQR == nil || v.CobroQR.Medio != medio || v.CobroQR.Destino != destino || int64(v.CobroQR.MontoCentavos) != monto {
+		t.Fatalf("cobro de la vista = %+v; quiero %s a %q por %d", v.CobroQR, medio, destino, monto)
+	}
+	av := avisos.de("cobro_visor")
+	if len(av) == 0 {
+		t.Fatal("no hubo cobro_visor")
+	}
+	if u := av[len(av)-1]; u["medio"] != medio || u["destino"] != destino || u["monto_centavos"] != float64(monto) {
+		t.Fatalf("cobro_visor = %v; quiero %s a %q por %d", u, medio, destino, monto)
+	}
+}
+
+// RF-52 (D24): en una transferencia el visor recibe el alias y el monto, sin el nombre de la cuenta, y se le van
+// apenas se cobra, se cancela o se pasa a mano.
+func TestVisor_TransferenciaMuestraAliasYSeLimpia(t *testing.T) {
+	casos := map[string]func(*entornoTransf) error{
+		"cancelar":       func(e *entornoTransf) error { _, err := e.pos.CancelarCobroQR(conCaja(t)); return err },
+		"pasar a manual": func(e *entornoTransf) error { _, err := e.pos.PasarCobroQRAManual(conCaja(t)); return err },
+		"cobrar": func(e *entornoTransf) error {
+			e.mpp.agregar(e.pago(9001, e.reloj.Ahora(), totalTransf))
+			e.seguir()
+			_, err := e.confirmar(9001)
+			return err
+		},
+	}
+	for nombre, cerrar := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			e := nuevoEntornoTransf(t)
+			e.conVisor(true)
+			e.vender()
+			quiereCobroVisor(t, e.entornoCobro, e.avisos, "TRANSFERENCIA", "transf.mp", totalTransf)
+			e.pos.AvisarVisor(conCaja(t))
+			crudo, err := json.Marshal(e.avisos.de("ticket_visor"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(crudo), "MP transf") {
+				t.Fatalf("el visor recibió el nombre de la cuenta: %s", crudo)
+			}
+
+			if err := cerrar(e); err != nil {
+				t.Fatal(err)
+			}
+			v, err := e.pos.VistaVisor(conCaja(t))
+			if err != nil || v.CobroQR != nil {
+				t.Fatalf("cobro de la vista = %+v, %v; quiero ninguno", v.CobroQR, err)
+			}
+			av := e.avisos.de("cobro_visor")
+			if u := av[len(av)-1]; u["destino"] != "" || u["estado"] == "EsperandoPago" {
+				t.Fatalf("último cobro_visor = %v; quiero sin alias y ya cerrado", u)
+			}
+		})
+	}
+}
+
+// RF-52 (D24): con Point el visor sabe que es la tarjeta; pedida la cancelación, el aviso se va aunque la terminal
+// todavía no la confirme.
+func TestVisor_PointYCancelacionPendiente(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-202-1")
+	e.pos.ConVisor(e.avisos, func() bool { return true })
+	e.escanear(codPoint, 1)
+	e.iniciarPoint(495_000, 1, 0)
+	quiereCobroVisor(t, e.entornoCobro, e.avisos, "POINT", "", 495_000)
+
+	if _, err := e.pos.CancelarCobroQR(conCaja(t)); err != nil {
+		t.Fatal(err)
+	}
+	av := e.avisos.de("cobro_visor")
+	if u := av[len(av)-1]; u["estado"] != "Cancelado" {
+		t.Fatalf("último cobro_visor = %v; quiero Cancelado para el cliente", u)
+	}
+	v, err := e.pos.VistaVisor(conCaja(t))
+	if err != nil || v.CobroQR == nil || v.CobroQR.Estado != "Cancelado" {
+		t.Fatalf("cobro de la vista = %+v, %v; quiero Cancelado", v.CobroQR, err)
+	}
+}
+
+// RF-52 (D24): un cobro pasado a mano sigue abierto por detrás; el visor no lo vuelve a mostrar en el ticket siguiente.
+func TestVisor_CobroPasadoAManoNoVuelveAlVisor(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-ok-1")
+	e.pos.ConVisor(e.avisos, func() bool { return true })
+	e.escanear(codPoint, 1)
+	e.iniciarPoint(495_000, 1, 0)
+	e.tp.FallarCon(pagosdominio.ErrMPSinConexion)
+	for range 3 {
+		e.seguir()
+	}
+	antes := e.avisos.cuantos("cobro_visor")
+	if _, err := e.pos.PasarCobroQRAManual(conCaja(t)); err != nil {
+		t.Fatal(err)
+	}
+	e.tp.ApruebaSiempre()
+	e.seguir()
+	e.seguir()
+	if n := e.avisos.cuantos("cobro_visor"); n != antes {
+		t.Fatalf("hubo %d cobro_visor después de pasarlo a mano; quiero ninguno", n-antes)
+	}
+}
+
+// RNF-10 (D24, ADR 0031): con el visor apagado el alias de la cuenta no viaja en cobro_visor.
+func TestVisor_ApagadoNoMandaElAlias(t *testing.T) {
+	e := nuevoEntornoTransf(t)
+	e.conVisor(false)
+	e.vender()
+	av := e.avisos.de("cobro_visor")
+	if len(av) == 0 {
+		t.Fatal("no hubo cobro_visor")
+	}
+	for _, u := range av {
+		if u["destino"] != "" {
+			t.Fatalf("cobro_visor = %v; quiero sin alias", u)
+		}
 	}
 }

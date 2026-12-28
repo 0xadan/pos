@@ -298,10 +298,10 @@ func TestPedidosSQLite_CicloBorradorYEnviado(t *testing.T) {
 
 	// Envío: atómico, con texto, fecha y usuario; el segundo intento no lo repite.
 	envio := ahora.Add(2 * time.Minute)
-	if ok, err := repo.MarcarEnviado(ctx, q, id, dueno, false, "Pedido 30/11/2026\n- Azúcar x 12", envio); err != nil || !ok {
+	if ok, err := repo.MarcarEnviado(ctx, q, id, dueno, false, "Pedido 30/11/2026\n- Azúcar x 12", servicio.DatosEnvio{Medio: "COPIADO"}, envio); err != nil || !ok {
 		t.Fatalf("enviar: %v %v", ok, err)
 	}
-	if ok, err := repo.MarcarEnviado(ctx, q, id, dueno, false, "otro texto", envio.Add(time.Hour)); err != nil || ok {
+	if ok, err := repo.MarcarEnviado(ctx, q, id, dueno, false, "otro texto", servicio.DatosEnvio{Medio: "COPIADO"}, envio.Add(time.Hour)); err != nil || ok {
 		t.Errorf("reenviar: %v %v", ok, err)
 	}
 	p, _ = repo.LeerPedido(ctx, q, id)

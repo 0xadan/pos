@@ -1,8 +1,8 @@
-// T-DIS-06 carril B: presentación de Compras (lienzo Compras y CompraNueva, boceto CompraDetalle). RF-65, RF-66.
+// T-DIS-06 carril B: presentación de Compras. RF-65, RF-66.
 import { describe, expect, it } from 'vitest'
 import type { EstadoLista } from './lista'
 import type { Compra } from './comprasApi'
-import { compraIdDeRuta, errorOtroRango, hayTrabajoEnLista, lecturaIdDeRuta, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas, subtituloDetalle } from './comprasVista'
+import { compraIdDeRuta, errorOtroRango, hayTrabajoEnLista, lecturaIdDeRuta, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas } from './comprasVista'
 
 const compra = (p: Partial<Compra>): Compra => ({ id: 1, proveedorId: 1, fecha: '2026-12-12', numeroComprobante: null, totalCentavos: 0, pedidoId: null, items: [], ...p })
 
@@ -47,10 +47,6 @@ describe('fechas', () => {
   it('«12/12» en el año en curso; con año si es de otro', () => {
     expect(fechaDiaMes('2026-12-05', '2026-12-14')).toBe('05/12')
     expect(fechaDiaMes('2025-11-30', '2026-12-14')).toBe('30/11/2025')
-  })
-  it('subtítulo del detalle: fecha y número', () => {
-    expect(subtituloDetalle(compra({ fecha: '2026-12-12', numeroComprobante: 'A-0003-00012345' }))).toBe('12/12/2026 · A-0003-00012345')
-    expect(subtituloDetalle(compra({ fecha: '2026-12-12' }))).toBe('12/12/2026')
   })
 })
 

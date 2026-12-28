@@ -107,10 +107,10 @@ func TestAPIComprobantes_Listar(t *testing.T) {
 		f.FechaCbte == nil || *f.FechaCbte != "2026-12-05" || f.Entrega != nil || f.CUIT != fiscaltest.CuitA || f.RazonSocial != "Almacén de prueba" {
 		t.Errorf("factura con CAE = %+v", f)
 	}
-	if f.URLQR == nil || !strings.HasPrefix(*f.URLQR, "https://www.afip.gob.ar/fe/qr/?p=") {
+	if f.URLQR == nil || !strings.HasPrefix(*f.URLQR, "https://www.arca.gob.ar/fe/qr/?p=") {
 		t.Fatalf("url_qr = %v; quiero la URL de ARCA", f.URLQR)
 	}
-	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(*f.URLQR, "https://www.afip.gob.ar/fe/qr/?p="))
+	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(*f.URLQR, "https://www.arca.gob.ar/fe/qr/?p="))
 	if err != nil || !strings.Contains(string(b), `"nroCmp":123`) || !strings.Contains(string(b), `"importe":4950.00`) {
 		t.Errorf("JSON del QR = %s (%v)", b, err)
 	}
@@ -215,5 +215,26 @@ func TestAPIComprobantes_EntregaErrores(t *testing.T) {
 	}
 	if e := a.entregaDe(pendiente); e != nil {
 		t.Errorf("el PendienteCAE no tiene entrega: %v", *e)
+	}
+}
+
+// RF-55, RN-04, RN-23.3 (I28): la factura del cobro recibido unido a un pago de la venta va en la lista, marcada.
+func TestAPIComprobantes_ConLaFacturaDelCobroRecibido(t *testing.T) {
+	a := nuevaAPI(t)
+	a.Sembrar(fiscaltest.CuitA, true)
+	a.PuntoVenta(fiscaltest.CuitA, 2)
+	v := a.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_300_000, Cuit: fiscaltest.CuitA})
+	a.CobroRecibidoFacturado(v.Pagos[0], fiscaltest.CuitA)
+	var id int64
+	if err := a.Base.Lector().QueryRowContext(t.Context(), `SELECT id FROM comprobante_fiscal WHERE cobro_recibido_id IS NOT NULL`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	a.facturar(id, 1913)
+	ruta := "/api/fiscal/comprobantes?venta_id=" + itoa(v.ID)
+
+	r := a.get(ruta).quiere(t, 200)
+	l := decodificarLista(t, r)
+	if len(l) != 1 || l[0].ID != id || l[0].Numero == nil || *l[0].Numero != 1913 || !strings.Contains(string(r.cuerpo), `"del_cobro_recibido":true`) {
+		t.Fatalf("lista = %s", r.cuerpo)
 	}
 }

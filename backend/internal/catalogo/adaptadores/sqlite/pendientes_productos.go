@@ -139,3 +139,23 @@ func (*Repositorio) ResumenVentasProducto(ctx context.Context, q db.Ejecutor, pr
 	out.VendidoMes, out.UltimaCompra = dinero.Milesimas(vendido), textoNulo(ultima)
 	return out, nil
 }
+
+// ListarMarcas devuelve las marcas de los productos activos, una por marca sin mirar mayúsculas.
+func (*Repositorio) ListarMarcas(ctx context.Context, q db.Ejecutor) ([]string, error) {
+	filas, err := q.QueryContext(ctx, `SELECT min(trim(marca)) FROM producto
+		WHERE activo = 1 AND marca IS NOT NULL AND trim(marca) <> ''
+		GROUP BY lower(trim(marca)) ORDER BY lower(trim(marca))`)
+	if err != nil {
+		return nil, fmt.Errorf("listar marcas: %w", err)
+	}
+	defer filas.Close()
+	out := []string{}
+	for filas.Next() {
+		var m string
+		if err := filas.Scan(&m); err != nil {
+			return nil, fmt.Errorf("leer marca: %w", err)
+		}
+		out = append(out, m)
+	}
+	return out, filas.Err()
+}

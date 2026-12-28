@@ -1,6 +1,6 @@
-// Renderiza artboards del lienzo de Claude Design (`<lienzo>/project/<Nombre>.dc.html`)
+// Renderiza láminas del lienzo «POS desde cero» (`<lienzo>/project/<Nombre>.dc.html`)
 // a PNG, al tamaño de su vista previa, para compararlos lado a lado con las capturas
-// de la app (skill diseno-mostrador). Reemplaza al render/shot.mjs del lienzo, que tenía
+// de la app (skill diseno-pantallas). Reemplaza al render/shot.mjs del lienzo, que tenía
 // rutas fijas de una sesión.
 // Uso: node diseno/lienzo.ts <carpeta del lienzo> <carpeta de salida> [Nombre…]
 //      (sin nombres: lista los artboards disponibles)

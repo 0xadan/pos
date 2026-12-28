@@ -62,6 +62,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, crearApi } from './api'
 import {
+  altaDesdeTexto,
   MAX_TEXTO_BUSQUEDA,
   TXT_CODIGO_NO_ENCONTRADO,
   crearClienteBusqueda,
@@ -471,5 +472,20 @@ describe('busqueda: stock del resultado (RF-19, RN-05)', () => {
   it('el consultor por nombre usa la misma forma', async () => {
     const f = fetchFalso(respuesta(200, { resultados: [{ ...FILA, controla_stock_efectivo: true, stock_milesimas: 0 }], hay_mas: false }))
     expect((await cliente(f).consultarNombre('yerba')).resultados[0]).toMatchObject({ controlaStockEfectivo: true, stockMilesimas: 0 })
+  })
+})
+
+// U-084: lo tipeado en la búsqueda va al Código del alta si son solo números (4 o más); si no, al Nombre.
+describe('altaDesdeTexto', () => {
+  it.each([
+    ['7790895000997', { codigo: '7790895000997', nombre: '' }],
+    [' 1234 ', { codigo: '1234', nombre: '' }],
+    ['7', { codigo: '', nombre: '7' }],
+    ['123', { codigo: '', nombre: '123' }],
+    ['coca 2', { codigo: '', nombre: 'coca 2' }],
+    ['779 0895', { codigo: '', nombre: '779 0895' }],
+    ['', { codigo: '', nombre: '' }],
+  ])('%j', (texto, esperado) => {
+    expect(altaDesdeTexto(texto)).toEqual(esperado)
   })
 })

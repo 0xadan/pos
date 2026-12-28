@@ -48,6 +48,9 @@ func traducirError(err error) error {
 	case errors.Is(err, contdominio.ErrAutorizacionRequerida):
 		return dominio.ErrPINRequerido
 	case errors.Is(err, contdominio.ErrCuponRepetido):
+		if c, ok := errors.AsType[*contdominio.CuponRepetido](err); ok {
+			return &dominio.CuponRepetido{VentaNumeroTicket: c.VentaNumeroTicket}
+		}
 		return dominio.ErrCuponRepetido
 	}
 	if e, ok := errors.AsType[*contdominio.Error](err); ok {
@@ -78,6 +81,19 @@ func (a *Adaptador) MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID
 			ProductoID: p.ProductoID,
 			Activo:     p.Activo,
 		})
+	}
+	return out, nil
+}
+
+// MasUsadosPrevistos devuelve la lista que tendría el turno si se abriera ahora (caja sin turno).
+func (a *Adaptador) MasUsadosPrevistos(ctx context.Context, q db.Ejecutor) ([]servicio.MasUsadoTurno, error) {
+	lista, err := a.svc.MasUsadosPrevistos(ctx, q)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]servicio.MasUsadoTurno, 0, len(lista))
+	for _, p := range lista {
+		out = append(out, servicio.MasUsadoTurno{Posicion: p.Posicion, ProductoID: p.ProductoID, Activo: p.Activo})
 	}
 	return out, nil
 }

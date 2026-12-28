@@ -1,9 +1,8 @@
 // HU-12 @PC-5, RF-89, CP-68, CP-69: cliente de la conciliación del mes.
 import { describe, expect, it, vi } from 'vitest'
-import { ErrorApi, crearApi } from './api'
+import { crearApi } from './api'
 import {
   crearClienteConciliacion,
-  descargarPaquete,
   parsearConciliacion,
   urlConciliacion,
   urlCsvComprobantes,
@@ -35,6 +34,11 @@ describe('parsearConciliacion', () => {
     expect(c.devoluciones).toEqual([])
     expect(c.ultimaConsultaCuentas).toEqual([])
     expect(c.cuits[0].tope).toBeNull()
+  })
+  it('RF-89: los cobros de cuenta anulados cuya plata entró (0122); sin la lista, []', () => {
+    const c = parsearConciliacion({ cobros_anulados: [{ pago_id: 31, cliente_id: 7, cliente_nombre: 'Juan Pérez', cuit: '20123456789', cuenta_nombre: 'Mercado Pago', medio: 'TRANSFERENCIA', monto_centavos: 800_000, cobro_fecha_hora: '2026-12-24T15:00:00.000Z', anulado_fecha_hora: '2026-12-25T15:00:00.000Z' }] })
+    expect(c.cobrosAnulados).toEqual([{ pagoId: 31, clienteId: 7, clienteNombre: 'Juan Pérez', cuit: '20123456789', cuentaNombre: 'Mercado Pago', medio: 'TRANSFERENCIA', montoCentavos: 800_000, cobroFechaHora: '2026-12-24T15:00:00.000Z', anuladoFechaHora: '2026-12-25T15:00:00.000Z' }])
+    expect(parsearConciliacion({}).cobrosAnulados).toEqual([])
   })
   it('estado de la NC desconocido queda null', () => {
     const c = parsearConciliacion({ devoluciones: [{ id: 1, nota_credito_estado: 'trabada' }, { id: 2, nota_credito_estado: 'raro' }] })
@@ -68,15 +72,3 @@ describe('cliente', () => {
   })
 })
 
-describe('descargarPaquete (CP-69)', () => {
-  it('lee el nombre de Content-Disposition', async () => {
-    const f = vi.fn(async () => new Response('zip', { status: 200, headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="paquete-contador-2026-11.zip"' } }))
-    const r = await descargarPaquete(f as unknown as typeof fetch, urlPaquete('2026-11'))
-    expect(r.nombre).toBe('paquete-contador-2026-11.zip')
-    expect(await r.blob.text()).toBe('zip')
-  })
-  it('con 500 tira ErrorApi', async () => {
-    const f = vi.fn(async () => new Response('boom', { status: 500 }))
-    await expect(descargarPaquete(f as unknown as typeof fetch, urlPaquete('2026-11'))).rejects.toBeInstanceOf(ErrorApi)
-  })
-})

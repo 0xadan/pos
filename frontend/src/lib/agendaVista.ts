@@ -2,28 +2,17 @@
 // pago y los avisos los calcula el backend (día local AR). Cantidades en milésimas y centavos, siempre enteros.
 // Plan de pantalla T-PC6-03, tanda 1.
 import { formatearPantalla } from './dinero'
-import type { PagoPendiente, RenglonComparacion, SituacionPago, SituacionRenglon } from './agendaApi'
+import type { PagoPendiente, RenglonComparacion, SituacionRenglon } from './agendaApi'
+import type { CambioPedidoCompra, PedidoDeCompra } from './comprasApi'
 import { textoCantidad } from './reposicionVista'
 import type { ResumenPedido, TipoReposicion } from './reposicionApi'
+import { fechaDM } from './fechaAR'
 
 export type TonoVista = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
 
 export interface InsigniaVista {
   texto: string
   tono: TonoVista
-}
-
-export function insigniaPago(situacion: SituacionPago | null): InsigniaVista {
-  switch (situacion) {
-    case 'VENCIDO':
-      return { texto: '✕ Vencido', tono: 'error' }
-    case 'VENCE_HOY':
-      return { texto: '! Vence hoy', tono: 'aviso' }
-    case 'VENCE_MANANA':
-      return { texto: '! Vence mañana', tono: 'aviso' }
-    default:
-      return { texto: 'Pendiente', tono: 'neutra' }
-  }
 }
 
 /** Insignia de un renglón de la comparación; `tipo` solo cambia la unidad (pesable en kg o g). */
@@ -58,7 +47,8 @@ export interface TramoAgenda {
 
 const TITULOS: Record<TramoAgenda['id'], string> = { vencidos: 'Vencidos', hoy: 'Vencen hoy', semana: 'En los próximos 7 días', despues: 'Más adelante' }
 
-function tramoDe(p: Pick<PagoPendiente, 'situacion' | 'diasParaVencer'>): TramoAgenda['id'] {
+/** En qué tramo de la agenda cae un pago pendiente. */
+export function tramoDe(p: Pick<PagoPendiente, 'situacion' | 'diasParaVencer'>): TramoAgenda['id'] {
   if (p.situacion === 'VENCIDO') return 'vencidos'
   if (p.situacion === 'VENCE_HOY') return 'hoy'
   return (p.diasParaVencer ?? 0) <= 7 ? 'semana' : 'despues'
@@ -95,11 +85,17 @@ export function fechaDiaMes(vence: string): string {
   return `${d}/${m}`
 }
 
-const FORMATO_DIA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+
+/** «Se anotó el de enero, vence el 31/01.» (el pago del mes siguiente de uno que se repite). */
+export function textoSiguiente(vence: string): string {
+  const mes = MESES[Number(vence.split('-')[1]) - 1] ?? ''
+  return `Se anotó el de ${mes}, vence el ${fechaDiaMes(vence)}.`
+}
 
 /** Día y mes de un instante UTC en hora de Buenos Aires: «16/12». */
 export function diaMesDeInstante(iso: string): string {
-  return FORMATO_DIA.format(new Date(iso))
+  return fechaDM(new Date(iso))
 }
 
 function productos(n: number): string {
@@ -109,6 +105,31 @@ function productos(n: number): string {
 /** «Pedido del 16/12 · 2 productos». */
 export function textoOpcionPedido(r: Pick<ResumenPedido, 'enviadoEn' | 'createdAt' | 'cantidadItems'>): string {
   return `Pedido del ${diaMesDeInstante(r.enviadoEn ?? r.createdAt)} · ${productos(r.cantidadItems)}`
+}
+
+/** Id de «Sin pedido» entre las opciones de «Cambiar pedido». */
+export const SIN_PEDIDO = 'ninguno'
+
+/** Opciones de «Cambiar pedido» (RF-90): los enviados sin el de ahora y, si hoy tiene uno, «Sin pedido». */
+export function opcionesCambioPedido(
+  enviados: ReadonlyArray<Pick<ResumenPedido, 'id' | 'enviadoEn' | 'createdAt' | 'cantidadItems'>>,
+  actual: number | null,
+): { id: string; nombre: string; detalle?: string }[] {
+  const otros = enviados.filter((p) => p.id !== actual).map((p) => {
+    const [nombre, detalle] = textoOpcionPedido(p).split(' · ')
+    return { id: String(p.id), nombre, detalle }
+  })
+  return actual === null ? otros : [...otros, { id: SIN_PEDIDO, nombre: 'Sin pedido' }]
+}
+
+/** «Listo. El pedido del 17/12 quedó recibido y el del 10/12 volvió a enviado.» */
+export function textoCambioPedido(r: Pick<CambioPedidoCompra, 'anterior' | 'nuevo'>): string {
+  const del = (p: PedidoDeCompra): string => `del ${diaMesDeInstante(p.enviadoEn)}`
+  const { anterior, nuevo } = r
+  const quedo =
+    nuevo === null ? 'La compra quedó sin pedido' : nuevo.estado === 'RECIBIDO' ? `El pedido ${del(nuevo)} quedó recibido` : `La compra quedó en el pedido ${del(nuevo)}`
+  const volvio = anterior?.reabierto === true ? ` y el ${nuevo === null ? 'pedido ' : ''}${del(anterior)} volvió a enviado` : ''
+  return `Listo. ${quedo}${volvio}.`
 }
 
 /** «Factura A-0001-123 · vence 15/12». */
@@ -137,7 +158,7 @@ export type AccionErrorPago = 'recargar' | 'cargar_igual' | 'campo' | 'aviso'
 
 /** Qué hace la pantalla ante un error de la API de pagos. El resto (404, padre_inactivo…) va en aviso rojo. */
 export function accionErrorPago(codigo: string): AccionErrorPago {
-  if (codigo === 'pago_cerrado') return 'recargar'
+  if (codigo === 'pago_cerrado' || codigo === 'pago_no_pagado' || codigo === 'pago_ya_reabierto' || codigo === 'compra_anulada') return 'recargar'
   if (codigo === 'pago_repetido') return 'cargar_igual'
   if (codigo === 'datos_invalidos') return 'campo'
   return 'aviso'

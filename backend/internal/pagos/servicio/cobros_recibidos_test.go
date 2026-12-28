@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	contabilidad "pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/pagos/adaptadores/falso"
 	"pos/backend/internal/pagos/adaptadores/sqlite"
 	pagosusuarios "pos/backend/internal/pagos/adaptadores/usuarios"
@@ -94,7 +95,13 @@ func (p *pagosMPEspia) BuscarPagos(_ context.Context, tok registro.Secreto, f do
 	p.llamadas++
 	p.filtros = append(p.filtros, f)
 	err := p.err
-	out := append([]dominio.PagoMP(nil), p.pagos...)
+	// Como el adaptador real: la búsqueda trae solo aprobados, salvo que se pida cualquier estado.
+	out := []dominio.PagoMP{}
+	for _, x := range p.pagos {
+		if f.CualquierEstado || x.Estado == "approved" {
+			out = append(out, x)
+		}
+	}
 	ch := p.consultado
 	p.mu.Unlock()
 	if ch != nil {
@@ -128,6 +135,7 @@ type entornoCobros struct {
 	cfg      atomic.Pointer[dominio.ConfigCobrosRecibidos]
 	cuentaMP int64
 	manualID int64
+	usu      *usuarios.Servicio
 }
 
 func nuevoEntornoCobros(t *testing.T) *entornoCobros {
@@ -145,7 +153,7 @@ func nuevoEntornoCobros(t *testing.T) *entornoCobros {
 		t.Fatal(err)
 	}
 	repo := sqlite.NuevoRepositorio(b).ConCifrador(cif)
-	acciones := append(servicio.Acciones(), usuarios.Acciones()...)
+	acciones := append(append(servicio.Acciones(), usuarios.Acciones()...), contabilidad.Acciones()...)
 	aud := auditoria.NuevoServicio(r, b, acciones...)
 	hash := usuarios.NuevoHasheador(cifrado.ClaveAleatoria(), cifrado.ParametrosArgon2{MemoriaKiB: 64, Pasadas: 1, Hilos: 1})
 	usu := usuarios.NuevoServicio(b, r, hash, aud)
@@ -165,6 +173,7 @@ func nuevoEntornoCobros(t *testing.T) *entornoCobros {
 		mpPagos:  &pagosMPEspia{},
 		avisador: &avisadorCobrosEspia{},
 		limite:   servicio.NuevoControlLimiteMP(),
+		usu:      usu,
 	}
 	porDefecto := dominio.ConfigCobrosRecibidosPorDefecto()
 	e.cfg.Store(&porDefecto)
@@ -312,7 +321,7 @@ func TestServicio_ConfigurarCobrosCuenta_RN21(t *testing.T) {
 
 	var nAud int
 	if err := e.base.Lector().QueryRowContext(e.ctx, `SELECT count(*) FROM log_auditoria
-		WHERE accion = ? AND entidad = 'cuenta_cobro' AND entidad_id = ?`,
+		WHERE accion IN (?, 'CUENTA_COBRO_CONECTADA') AND entidad = 'cuenta_cobro' AND entidad_id = ?`,
 		auditoria.AccionConfiguracionCambiada, e.cuentaMP).Scan(&nAud); err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +375,7 @@ func TestServicio_ConsultarCobrosCuenta_ClasificaExcluyeOfflineYWS(t *testing.T)
 		// Entrante CVU válido -> TRANSFERENCIA_CVU / Recibido.
 		{ID: 1005, Estado: "approved", Detalle: "accredited", TipoPago: "bank_transfer", MedioPago: "cvu", Operacion: "account_fund", Monto: 350_000, Creado: ahora.Add(-90 * time.Second), CollectorID: 100001, E2EID: "E999000111222"},
 		// Envío MP→MP -> ENVIO_MP / Recibido.
-		{ID: 1006, Estado: "approved", Detalle: "accredited", TipoPago: "money_transfer", Operacion: "account_fund", Monto: 120_000, Creado: ahora.Add(-60 * time.Second), CollectorID: 100001},
+		{ID: 1006, Estado: "approved", Detalle: "accredited", TipoPago: "account_money", Operacion: "money_transfer", Monto: 120_000, Creado: ahora.Add(-60 * time.Second), CollectorID: 100001},
 		// Otro ingreso -> OTRO_INGRESO / ARevisar.
 		{ID: 1007, Estado: "approved", Detalle: "accredited", TipoPago: "account_money", Operacion: "regular_payment", Monto: 80_000, Creado: ahora.Add(-30 * time.Second), CollectorID: 100001},
 	}

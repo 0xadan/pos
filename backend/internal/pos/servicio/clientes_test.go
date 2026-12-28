@@ -214,6 +214,7 @@ func TestPOS_AsignarCliente_TicketVacioConItemsYQuitar(t *testing.T) {
 // por sin turno, fiado_enabled=false, cliente inactivo/inexistente y estados finales.
 func TestPOS_AsignarCliente_EsperaEstadosYAdaptadorReal(t *testing.T) {
 	e := nuevoEntorno(t, true)
+	e.cont.ConOutbox(posfalso.NuevoPublicadorOutbox())
 
 	// Sin turno abierto -> ErrSinTurno.
 	if _, err := e.pos.AsignarCliente(conCaja(t), ptr(int64(1))); !errors.Is(err, dominio.ErrSinTurno) {
@@ -316,14 +317,14 @@ func TestPOS_AsignarCliente_EsperaEstadosYAdaptadorReal(t *testing.T) {
 		}
 	}
 
-	// fiado_enabled = false en pos/servicio -> ErrFiadoDeshabilitado (no_disponible).
+	// Con fiado_enabled = false el cliente se puede elegir igual (RF-21): ya no lo frena el flag.
 	contOff, err := contservicio.NuevoConFlags(e.base, contsqlite.NuevoRepositorio(e.base), contsqlite.NuevoVentas(),
 		e.reloj, e.aud, flags.MasUsados{Cantidad: 16, Dias: 7}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	posOff := servicio.NuevoConClientes(e.base, repo, poscont.Nuevo(contOff), poscat.Nuevo(e.cat), poscont.Nuevo(contOff), e.reloj, e.aud, true, false)
-	if _, err := posOff.AsignarCliente(conCaja(t), ptr(juan.ID)); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
-		t.Errorf("AsignarCliente con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	if _, err := posOff.AsignarCliente(conCaja(t), ptr(juan.ID)); errors.Is(err, dominio.ErrFiadoDeshabilitado) {
+		t.Errorf("AsignarCliente con fiado_enabled=false = %v; no tiene que rechazarlo por el fiado", err)
 	}
 }

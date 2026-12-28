@@ -8,7 +8,7 @@
 //	  func (s *Servicio) ProductosPorTicket(ctx, desde, hasta time.Time) ([]TicketProductos, error)   // [desde, hasta), por venta_id asc
 //	  func (s *Servicio) RentabilidadOferta(ctx, ofertaID int64, disparadores []int64, margenMinimoPB dinero.PuntosBasicos) (dominio.RentabilidadOferta, error)
 //	    // toma los venta_id con item_venta.oferta_id = ofertaID, carga Repositorio.DatosRentabilidadVentas(ctx, q, ids) y arma
-//	    // dominio.ArmarRentabilidadOferta; NUNCA llama a Repositorio.DatosRentabilidad(desde, hasta).
+//	    // dominio.ArmarRentabilidadOferta; NUNCA llama a las lecturas por fechas del Repositorio (VentasRentabilidad, DatosRentabilidadSinVentas).
 //	  Repositorio suma: VentasDeOferta(ctx, q, ofertaID) ([]int64, error) y DatosRentabilidadVentas(ctx, q, ids []int64) (dominio.DatosRentabilidad, error).
 package servicio_test
 
@@ -199,9 +199,14 @@ type repoSinRango struct {
 	llamadasRango int
 }
 
-func (r *repoSinRango) DatosRentabilidad(context.Context, db.Ejecutor, time.Time, time.Time) (dominio.DatosRentabilidad, error) {
+func (r *repoSinRango) DatosRentabilidadSinVentas(context.Context, db.Ejecutor, time.Time, time.Time) (dominio.DatosRentabilidad, error) {
 	r.llamadasRango++
-	return dominio.DatosRentabilidad{}, errors.New("DatosRentabilidad(desde, hasta) no se usa para el resultado de una oferta")
+	return dominio.DatosRentabilidad{}, errors.New("la lectura por fechas no se usa para el resultado de una oferta")
+}
+
+func (r *repoSinRango) VentasRentabilidad(context.Context, db.Ejecutor, time.Time, time.Time) ([]dominio.VentaRentabilidad, error) {
+	r.llamadasRango++
+	return nil, errors.New("la lectura por fechas no se usa para el resultado de una oferta")
 }
 
 // RF-85 b: la ventana es única (por oferta_id), sin rango de fechas.
@@ -217,5 +222,33 @@ func TestRentabilidadOferta_NoUsaRangoDeFechas(t *testing.T) {
 	r, err := pos.RentabilidadOferta(conCaja(t), oferta, nil, 1500)
 	if err != nil || repo.llamadasRango != 0 || r.Oferta.MontoCentavos != 350_000 {
 		t.Fatalf("resultado = %+v, %v; llamadas al rango = %d; quiero 350.000 y 0 llamadas", r.Oferta, err, repo.llamadasRango)
+	}
+}
+
+// RF-85 b (T-NUE-32): lo vendido y lo ganado con ofertas, sin contar las devoluciones.
+func TestVendidoYGananciaDeOfertas(t *testing.T) {
+	e := nuevoEntornoCobro(t)
+	oferta, venta, prod := vendeYogures(t, e)
+	e.pos.ConComisiones(&comisionesFalsas{}, dominio.ConfigRentabilidadPorDefecto())
+	ayer, manana := e.reloj.Ahora().Add(-24*time.Hour), e.reloj.Ahora().Add(24*time.Hour)
+	v, err := e.pos.VendidoPorOferta(conCaja(t))
+	if err != nil || v[oferta] != 2000 {
+		t.Fatalf("vendido por oferta = %v, %v; quiero 2000", v, err)
+	}
+	if n, err := e.pos.VendidoDeProducto(conCaja(t), prod, ayer, manana); err != nil || n != 2000 {
+		t.Fatalf("vendido del producto = %d, %v", n, err)
+	}
+	g, _, err := e.pos.GananciaDeOfertas(conCaja(t), ayer, manana)
+	if err != nil || g != 160_000 {
+		t.Fatalf("ganancia = %d, %v; quiero 160.000", g, err)
+	}
+	if _, err := e.pos.RegistrarDevolucion(conCaja(t), servicio.DevolverVentaPedido{VentaID: venta.ID, Motivo: "Vencido", Total: true,
+		PIN: registro.Secreto(pinDuenoPrueba)}); err != nil {
+		t.Fatal(err)
+	}
+	v, _ = e.pos.VendidoPorOferta(conCaja(t))
+	g, _, _ = e.pos.GananciaDeOfertas(conCaja(t), ayer, manana)
+	if v[oferta] != 0 || g != 0 {
+		t.Fatalf("tras devolver todo: vendido %d, ganancia %d", v[oferta], g)
 	}
 }

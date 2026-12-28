@@ -42,6 +42,8 @@ var rutasCartelesCola = []string{
 	"POST /api/carteles/pdf",
 	"POST /api/carteles/{id}/imprimir",
 	"POST /api/carteles/{id}/descartar",
+	"GET /api/ofertas/carteles/colgados", // propuesta 0134, CP-95
+	"POST /api/ofertas/carteles/sacados",
 }
 
 // RF-16, ADR 0068 (T-PC6-18, tanda 2): la cola de carteles y el PDF son del Dueño, sin PIN ni auditoría.

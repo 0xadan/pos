@@ -100,9 +100,9 @@ func (r *recuperador) soltar() {
 	r.lista = nil
 }
 
-// autorizar pide el PIN del Dueño aunque esté verificado, como el comando.
+// autorizar pide el PIN del Dueño, salvo que ya esté verificado en esta pantalla (la contraseña de las copias se pide igual).
 func (r *recuperador) autorizar(w http.ResponseWriter, req *http.Request, pin registro.Secreto) (int64, bool) {
-	if strings.TrimSpace(string(pin)) == "" {
+	if strings.TrimSpace(string(pin)) == "" && !r.ini.usuarios.Exento(req.Context()) {
 		servidor.ResponderError(w, http.StatusConflict, "pin_requerido", "Ingresá el PIN del Dueño.")
 		return 0, false
 	}
@@ -113,7 +113,7 @@ func (r *recuperador) autorizar(w http.ResponseWriter, req *http.Request, pin re
 	}
 	aut, err := r.ini.usuarios.RequierePIN(req.Context(), usuarios.Solicitud{
 		Accion: AccionRestaurarBackup, OperadorID: operador.ID(req.Context(), r.ini.dueno.ID),
-		DispositivoID: disp.ID, PIN: pin, SiemprePIN: true,
+		DispositivoID: disp.ID, PIN: pin,
 	})
 	if err != nil {
 		if !r.ini.usuarios.ResponderErrorPIN(w, err) {
@@ -150,7 +150,7 @@ func (r *recuperador) preparar(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if in.Frase == "" {
-		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", "Escribí la frase de las copias.")
+		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", "Escribí la contraseña de las copias.")
 		return
 	}
 	if !r.mu.TryLock() {
@@ -196,7 +196,7 @@ func (r *recuperador) preparar(w http.ResponseWriter, req *http.Request) {
 	}()
 	switch err := backups.Restaurar(ctx, ruta, staging, in.Frase); {
 	case errors.Is(err, backups.ErrFrase):
-		servidor.ResponderError(w, http.StatusForbidden, "frase_incorrecta", "Esa frase no abre la copia.")
+		servidor.ResponderError(w, http.StatusForbidden, "frase_incorrecta", "Esa contraseña no abre la copia.")
 		return
 	case errors.Is(err, backups.ErrPaquete), errors.Is(err, backups.ErrFormato):
 		servidor.ResponderError(w, http.StatusConflict, "copia_danada", "El archivo de esa copia está dañado. Elegí otra.")
@@ -231,10 +231,8 @@ func (r *recuperador) preparar(w http.ResponseWriter, req *http.Request) {
 	})
 	r.lista, queda = lista, true
 
-	avisos := []string{
-		"Se vuelve a como estaba todo cuando se hizo la copia. Lo cargado después se borra.",
-		"El PIN, la frase, los equipos emparejados y la configuración vuelven a los de esa copia.",
-	}
+	// Lo que se pierde y las fotos ya los dice la pantalla (lienzo H-Recuperar-copia): acá solo va lo que no está ahí.
+	avisos := []string{}
 	if p.Facturas > 0 {
 		avisos = append(avisos, "Esas facturas existen o pueden existir en ARCA, pero el POS no las va a conocer. Anotalas antes de seguir: si las volvés a facturar, salen dos veces.")
 	}

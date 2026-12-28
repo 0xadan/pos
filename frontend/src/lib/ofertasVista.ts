@@ -2,8 +2,8 @@
 // HU-11, RF-14, RF-85, RN-25, CP-58, CP-60. Importes en centavos enteros y porcentajes en puntos básicos
 // (sin float, RNF-12); el formato de dinero sale de `dinero.formatearPantalla`. Las fechas se muestran y se
 // arman en hora de Buenos Aires (UTC−3 fijo).
-import { centavosAEntrada, formatearPantalla, parsearCentavos, parsearGramosEnteros } from './dinero'
-import type { EvaluacionOferta, Oferta, TipoOferta } from './ofertasApi'
+import { centavosAEntrada, formatearPantalla, parsearCentavos, parsearGramosEnteros, porcentajeSinCeros } from './dinero'
+import type { CuerpoOferta, EvaluacionOferta, GrupoOferta, Oferta, TipoOferta } from './ofertasApi'
 
 const HORA_MS = 3_600_000
 const BA_MS = 3 * HORA_MS
@@ -30,6 +30,28 @@ function vencida(o: Oferta, ahora: Date): boolean {
   return Date.parse(o.vigenciaHasta) < ahora.getTime()
 }
 
+/** Ya no rige: terminada a mano o pasada de fecha. */
+export function yaTermino(o: Oferta, ahora: Date): boolean {
+  return o.estado === 'FINALIZADA' || (o.estado === 'ACTIVA' && vencida(o, ahora))
+}
+
+/**
+ * F-045: la oferta que ya quedó creada cuando se perdió la respuesta del alta. No alcanza con el título y el tipo:
+ * tiene que tener los mismos productos y las mismas fechas, o el reintento pisaba otra.
+ */
+export function altaYaGuardada(lista: readonly Oferta[], enviado: CuerpoOferta, ahora: Date): Oferta | undefined {
+  const c = enviado as unknown as { titulo: string; tipo: TipoOferta; vigencia_desde: string; vigencia_hasta: string; grupo_precio_id?: number; items: { producto_id: number }[] }
+  const pedidos = c.items.map((i) => i.producto_id)
+  return lista.find((o) => {
+    if (o.titulo !== c.titulo || o.tipo !== c.tipo || yaTermino(o, ahora)) return false
+    if (diaBA(o.vigenciaDesde) !== diaBA(c.vigencia_desde) || diaBA(o.vigenciaHasta) !== diaBA(c.vigencia_hasta)) return false
+    const suyos = new Set(o.items.map((i) => i.productoId))
+    // La de un grupo vuelve con todos sus productos; el alta manda uno.
+    if (c.grupo_precio_id !== undefined) return o.grupo?.id === c.grupo_precio_id
+    return o.items.length === pedidos.length && pedidos.every((id) => suyos.has(id))
+  })
+}
+
 export function estadoVisible(o: Oferta, ahora: Date): string {
   if (o.estado === 'FINALIZADA') return 'Terminada'
   if (o.estado === 'BORRADOR') return 'Borrador'
@@ -45,13 +67,20 @@ export const TEXTO_TIPO: Record<TipoOferta, string> = {
   CRUZADA: 'Venta cruzada',
 }
 
-/** «hasta 20/12» (la lista de ofertas elegidas). */
-export function textoHasta(o: Oferta): string {
-  return `hasta ${diaMes(o.vigenciaHasta)}`
+/** Oferta de precio de un producto por peso: el precio es por kilo (propuesta 0130). */
+export function esPorKilo(o: { tipo: TipoOferta; items: readonly { tipoProducto: 'NORMAL' | 'PESABLE' }[] }): boolean {
+  return o.tipo === 'PRECIO' && o.items[0]?.tipoProducto === 'PESABLE'
+}
+
+/** «$1.900 el kilo» en la lista de ofertas; null si no es por kilo o el título ya lo dice. */
+export function textoPrecioKilo(o: Pick<Oferta, 'tipo' | 'items' | 'precioCentavos' | 'titulo'>): string | null {
+  if (!esPorKilo(o) || o.precioCentavos === null) return null
+  const t = `${formatearPantalla(o.precioCentavos)} el kilo`
+  return o.titulo.includes(t) ? null : t
 }
 
 /** «18/12 al 22/12» (el segundo renglón de la lista de ofertas; el tipo va aparte). */
-export function textoFechas(o: Oferta): string {
+export function textoFechas(o: Pick<Oferta, 'vigenciaDesde' | 'vigenciaHasta'>): string {
   return `${diaMes(o.vigenciaDesde)} al ${diaMes(o.vigenciaHasta)}`
 }
 
@@ -85,14 +114,10 @@ export function filtrar(ofertas: readonly Oferta[], chip: ChipOfertas, idsAlerta
     case 'borradores':
       return ofertas.filter((o) => o.estado === 'BORRADOR')
     case 'terminadas':
-      return ofertas.filter((o) => o.estado === 'FINALIZADA' || (o.estado === 'ACTIVA' && vencida(o, ahora)))
+      return ofertas.filter((o) => yaTermino(o, ahora))
     case 'bajo-piso':
       return ofertas.filter((o) => idsAlerta.includes(o.id))
   }
-}
-
-export function textoAvisoPiso(n: number): string {
-  return n === 1 ? '1 oferta quedó bajo el margen mínimo.' : `${n} ofertas quedaron bajo el margen mínimo.`
 }
 
 // --- Fechas de Buenos Aires ---
@@ -130,14 +155,6 @@ export function parsearPb(texto: string): number | null {
   return Number.isSafeInteger(pb) ? pb : null
 }
 
-/** pb → texto de campo: 1500 → «15», 825 → «8,25», 820 → «8,2». */
-function pbAEntrada(pb: number): string {
-  const entero = Math.floor(pb / 100)
-  const dec = pb % 100
-  if (dec === 0) return String(entero)
-  return `${entero},${dec % 10 === 0 ? String(dec / 10) : String(dec).padStart(2, '0')}`
-}
-
 // --- Formulario ---
 
 export interface ItemForm {
@@ -157,10 +174,14 @@ export interface FormOferta {
   descuentoPesos: string
   descuentoPct: string
   margenMinimo: string
+  /** Días que rige (1 = lunes); sin el campo, todos. */
+  diasSemana?: number[]
   /** 'YYYY-MM-DD' en Buenos Aires. */
   desde: string
   hasta: string
   items: ItemForm[]
+  /** La oferta es para todo el grupo de precio del producto (propuesta 0144); solo en PRECIO y CANTIDAD. */
+  grupo?: GrupoOferta
   /** Instantes del backend: si la persona no toca la fecha, se mandan tal cual. */
   original: { desde: string; hasta: string; vigenciaDesde: string; vigenciaHasta: string } | null
 }
@@ -173,7 +194,7 @@ export function formNuevo(margenPb: number | null, hoy: string): FormOferta {
     precio: '',
     descuentoPesos: '',
     descuentoPct: '',
-    margenMinimo: margenPb === null ? '' : pbAEntrada(margenPb),
+    margenMinimo: margenPb === null ? '' : porcentajeSinCeros(margenPb),
     desde: hoy,
     hasta: '',
     items: [],
@@ -186,6 +207,8 @@ function cantidadAForm(milesimas: number, pesable: boolean): string {
 }
 
 export function formDesdeOferta(o: Oferta): FormOferta {
+  // La de un grupo se muestra con un solo producto y la casilla marcada.
+  const items = o.grupo ? o.items.slice(0, 1) : o.items
   const desde = diaBA(o.vigenciaDesde)
   const hasta = diaBA(o.vigenciaHasta)
   return {
@@ -194,11 +217,13 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     cantidadMinima: o.cantidadMinima === null ? '' : String(o.cantidadMinima),
     precio: o.precioCentavos === null ? '' : centavosAEntrada(o.precioCentavos),
     descuentoPesos: o.descuentoCentavos === null ? '' : centavosAEntrada(o.descuentoCentavos),
-    descuentoPct: o.descuentoPb === null ? '' : pbAEntrada(o.descuentoPb),
-    margenMinimo: pbAEntrada(o.margenMinimoPb),
+    descuentoPct: o.descuentoPb === null ? '' : porcentajeSinCeros(o.descuentoPb),
+    margenMinimo: porcentajeSinCeros(o.margenMinimoPb),
+    ...(o.diasSemana?.length ? { diasSemana: [...o.diasSemana] } : {}),
     desde,
     hasta,
-    items: o.items.map((i) => ({
+    ...(o.grupo ? { grupo: o.grupo } : {}),
+    items: items.map((i) => ({
       productoId: i.productoId,
       tipoProducto: i.tipoProducto,
       cantidad: cantidadAForm(i.cantidadMilesimas, i.tipoProducto === 'PESABLE'),
@@ -207,6 +232,41 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     })),
     original: { desde, hasta, vigenciaDesde: o.vigenciaDesde, vigenciaHasta: o.vigenciaHasta },
   }
+}
+
+/** Una oferta nueva igual a una que terminó (propuesta 0146): desde hoy y por la misma cantidad de días. */
+export function formRepetida(o: Oferta, hoy: string): FormOferta {
+  const f = formDesdeOferta(o)
+  const [a, m, d] = hoy.split('-').map(Number)
+  const dias = Math.max(0, Math.round((Date.parse(f.hasta) - Date.parse(f.desde)) / 86_400_000))
+  return { ...f, desde: hoy, hasta: new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10), original: null }
+}
+
+const NOMBRE_DIA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábados', 'Domingos']
+/** Opciones del selector «Días» de la ficha; `id` son los días separados por coma ('' = todos). */
+export const OPCIONES_DIAS: readonly { id: string; nombre: string }[] = [
+  { id: '', nombre: 'Todos los días' },
+  { id: '1,2,3,4,5', nombre: 'Lunes a viernes' },
+  { id: '6,7', nombre: 'Sábados y domingos' },
+  { id: '5,6,7', nombre: 'Viernes a domingo' },
+  ...NOMBRE_DIA.map((nombre, i) => ({ id: String(i + 1), nombre })),
+]
+
+/** Nombre de un juego de días guardado que no está entre las opciones. */
+export function nombreDias(dias: readonly number[]): string {
+  return dias.map((d) => NOMBRE_DIA[d - 1] ?? String(d)).join(', ')
+}
+
+/** Cantidad en milésimas con un decimal como mucho: «4,7», «9»; en pesables, «1,2 kg». */
+export function textoCantidadCorta(milesimas: number, pesable = false): string {
+  const d = Math.round(milesimas / 100)
+  return `${Math.floor(d / 10)}${d % 10 === 0 ? '' : `,${d % 10}`}${pesable ? ' kg' : ''}`
+}
+
+/** La casilla de la ficha: «Todo el grupo Coca-Cola 1,5 L (4 productos)»; por cantidad dice que se mezclan. */
+export function textoTodoElGrupo(g: GrupoOferta, tipo: TipoOferta): string {
+  const cuantos = g.cantidadProductos === 1 ? '1 producto' : `${g.cantidadProductos} productos`
+  return `Todo el grupo${g.nombre === '' ? '' : ` ${g.nombre}`} (${cuantos})${tipo === 'CANTIDAD' ? ', se pueden mezclar' : ''}`
 }
 
 /** Unidades enteras (≥ 1) o gramos enteros del campo → milésimas; null si no sirve. */
@@ -259,6 +319,7 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
     vigencia_hasta: o !== null && o.hasta === f.hasta ? o.vigenciaHasta : finDiaBA(f.hasta),
     items,
   }
+  if (unAlaVez && f.grupo) cuerpo.grupo_precio_id = f.grupo.id
   if (f.tipo === 'CANTIDAD') {
     const n = /^\s*\d{1,6}\s*$/.test(f.cantidadMinima) ? Number(f.cantidadMinima) : null
     if (n !== null) cuerpo.cantidad_minima = n
@@ -274,6 +335,8 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
   }
   const margen = parsearPb(f.margenMinimo)
   if (margen !== null) cuerpo.margen_minimo_pb = margen
+  // Sin el campo, el backend entiende «todos los días» (también al modificar).
+  if (f.diasSemana?.length) cuerpo.dias_semana = [...f.diasSemana]
   return cuerpo
 }
 
@@ -296,34 +359,72 @@ export function listoParaSimular(f: FormOferta): boolean {
   }
 }
 
-// --- Simulador ---
-
-export interface FilaSimulador {
-  rotulo: string
-  valor: string
+export type CampoError = CampoForm | 'titulo' | 'productos' | 'complemento' | 'desde' | 'hasta'
+export interface ErrorCampo {
+  campo: CampoError
+  mensaje: string
 }
 
-export function filasSimulador(ev: EvaluacionOferta, tipo: TipoOferta): { filas: FilaSimulador[]; pie: string | null } {
-  const seguro = ev.descuentoMaximoSeguroCentavos
-  // Misma cuenta que el backend usa en el 409 (backend/internal/ofertas/servicio/ofertas.go:203): un seguro mayor al
-  // precio normal no da un piso con sentido y se muestra «—».
-  const piso = ev.precioNormalCentavos - seguro
-  const ultima: FilaSimulador =
-    tipo === 'CRUZADA'
-      ? { rotulo: 'Descuento máximo seguro', valor: seguro > 0 ? formatearPantalla(seguro) : '—' }
-      : { rotulo: 'Precio mínimo seguro', valor: seguro > 0 && piso >= 0 ? formatearPantalla(piso) : '—' }
-  return {
-    filas: [
-      { rotulo: 'Precio normal', valor: formatearPantalla(ev.precioNormalCentavos) },
-      { rotulo: 'Con la oferta', valor: formatearPantalla(ev.precioOfertaCentavos) },
-      { rotulo: ev.costoEstimado ? 'Costo estimado' : 'Costo real', valor: formatearPantalla(ev.costoTotalCentavos) },
-      { rotulo: 'Margen sin oferta', valor: formatearPantalla(ev.margenSinOfertaCentavos) },
-      { rotulo: 'Margen mínimo', valor: formatearPantalla(ev.margenRequeridoCentavos) },
-      ultima,
-    ],
-    pie: ev.ventasExtraCada100 === null ? null : `Para ganar lo mismo: ${ev.ventasExtraCada100} ventas más cada 100`,
+/** Todo lo que falta o está mal para guardar, junto y en el orden de la ficha. `modoDescuento`: el campo que se ve en una venta cruzada. */
+export function erroresOferta(f: FormOferta, modoDescuento: 'pesos' | 'pct'): ErrorCampo[] {
+  const malos = camposInvalidos(f)
+  const r: ErrorCampo[] = []
+  const falta = (campo: CampoError, mensaje: string) => r.push({ campo, mensaje })
+  const mal = (campo: CampoForm) => r.push(...malos.filter((x) => x.campo === campo))
+  const por = (rol: string) => f.items.filter((i) => i.rol === rol).length
+
+  if (f.titulo.trim() === '') falta('titulo', 'Poné un título.')
+  if (f.tipo === 'CRUZADA') {
+    if (por('DISPARADOR') === 0) falta('productos', 'Elegí el producto que lleva.')
+    if (por('COMPLEMENTO') === 0) falta('complemento', 'Elegí el producto que se le ofrece.')
+  } else if (f.tipo === 'COMBO') {
+    if (new Set(f.items.map((i) => i.productoId)).size < 2) falta('productos', 'Un combo lleva al menos dos productos distintos.')
+  } else if (f.items.length !== 1) falta('productos', 'Elegí un producto.')
+  mal('cantidadItem')
+
+  if (f.tipo === 'CANTIDAD') {
+    mal('cantidadMinima')
+    const t = f.cantidadMinima.trim()
+    if (t === '' || (cantidadMinimaValida(t) && Number(t) < 2)) falta('cantidadMinima', 'Poné cuántas unidades: 2 o más.')
   }
+  if (f.tipo !== 'CRUZADA') {
+    mal('precio')
+    if (f.precio.trim() === '') falta('precio', 'Poné el precio.')
+    else if (parsearCentavos(f.precio) === 0) falta('precio', 'El precio de la oferta tiene que ser mayor a $0.')
+  } else {
+    mal('descuentoPesos')
+    mal('descuentoPct')
+    const campo = modoDescuento === 'pct' ? 'descuentoPct' : 'descuentoPesos'
+    if (f.descuentoPesos.trim() === '' && f.descuentoPct.trim() === '') falta(campo, 'Poné el descuento.')
+    else if ((parsearCentavos(f.descuentoPesos) ?? parsearPb(f.descuentoPct)) === 0) falta(campo, 'El descuento tiene que ser mayor a 0.')
+  }
+  mal('margenMinimo')
+  if (f.desde === '') falta('desde', 'Poné desde cuándo.')
+  if (f.hasta === '') falta('hasta', 'Poné hasta cuándo.')
+  else if (f.desde !== '' && f.hasta < f.desde) falta('hasta', 'Tiene que ser el mismo día que «Desde» o después.')
+  return r
 }
+
+const NOMBRE_FALTANTE: Record<CampoError, string> = {
+  titulo: 'el título',
+  productos: 'el producto',
+  complemento: 'el producto que se ofrece',
+  cantidadItem: 'las cantidades',
+  cantidadMinima: 'cuántas unidades',
+  precio: 'el precio',
+  descuentoPesos: 'el descuento',
+  descuentoPct: 'el descuento',
+  margenMinimo: 'el margen mínimo',
+  desde: 'la fecha «Desde»',
+  hasta: 'la fecha «Hasta»',
+}
+
+/** Lo que hay que completar para que «¿Conviene?» pueda calcular. */
+export function faltaParaSimular(f: FormOferta): string[] {
+  return erroresOferta(f, 'pesos').map((e) => (e.campo === 'productos' && f.tipo === 'COMBO' ? 'dos productos distintos' : NOMBRE_FALTANTE[e.campo]))
+}
+
+// --- Simulador ---
 
 export type ModoFicha = 'nueva' | 'borrador' | 'activa' | 'con-ventas' | 'terminada'
 
@@ -343,7 +444,6 @@ export interface Forzado {
 
 export const forzadoInicial = (): Forzado => ({ mensaje: null, pendiente: false })
 export const forzadoBajoPiso = (_f: Forzado, mensaje: string): Forzado => ({ mensaje, pendiente: false })
-export const forzadoPedir = (f: Forzado): Forzado => ({ mensaje: f.mensaje, pendiente: true })
 export const forzadoEditar = (_f: Forzado): Forzado => ({ mensaje: null, pendiente: false })
 
 /** El pedido con PIN se arma siempre del formulario vigente. */
@@ -353,24 +453,16 @@ export function cuerpoForzado(f: FormOferta, pin: string): Record<string, unknow
 
 // --- Atajos de «Cuándo» (lienzo 00f4, OfeFichaPanel): Hoy | Este finde | Hasta fin de mes ---
 
-export type AtajoCuando = 'hoy' | 'finde' | 'mes'
-
-export const ATAJOS_CUANDO: readonly { id: AtajoCuando; nombre: string }[] = [
-  { id: 'hoy', nombre: 'Hoy' },
-  { id: 'finde', nombre: 'Este finde' },
-  { id: 'mes', nombre: 'Hasta fin de mes' },
-]
-
-/**
- * El día en que termina la oferta con cada atajo, como 'YYYY-MM-DD' (`hoy` también). «Hoy»: hoy; «Este finde»: el domingo
- * que viene (hoy, si es domingo); «Hasta fin de mes»: el último día del mes. Solo aritmética de calendario, sin zona horaria.
- */
-export function hastaDeAtajo(atajo: AtajoCuando, hoy: string): string {
-  const [a, m, d] = hoy.split('-').map(Number)
-  const dia = new Date(Date.UTC(a, m - 1, d))
-  if (atajo === 'finde') dia.setUTCDate(dia.getUTCDate() + ((7 - dia.getUTCDay()) % 7))
-  else if (atajo === 'mes') return `${a}-${dos(m)}-${dos(new Date(Date.UTC(a, m, 0)).getUTCDate())}`
-  return `${dia.getUTCFullYear()}-${dos(dia.getUTCMonth() + 1)}-${dos(dia.getUTCDate())}`
+/** Avisa una vez por cada cambio de día en Buenos Aires (las ofertas empiezan y terminan a la medianoche); devuelve cómo cortarlo. */
+export function alCambiarElDia(avisar: () => void): () => void {
+  let dia = hoyBA(new Date())
+  const reloj = setInterval(() => {
+    const hoy = hoyBA(new Date())
+    if (hoy === dia) return
+    dia = hoy
+    avisar()
+  }, 60_000)
+  return () => clearInterval(reloj)
 }
 
 /** «2026-12-11» → «11/12» (para el renglón de detalle de la ficha). */
@@ -381,12 +473,17 @@ export function diaMesDeFecha(fecha: string): string {
 
 // --- Resumen del panel sin oferta abierta ---
 
-export interface PendienteOferta {
-  id: number
-  texto: string
+/** Vigentes ahora (filtro «Activas»). */
+/** P-Ofertas: vigentes, programadas, borradores y al final las terminadas; en cada grupo, el orden del backend. */
+export function ordenarLista(ofertas: readonly Oferta[], ahora: Date): Oferta[] {
+  const lugar = (o: Oferta): number => {
+    if (o.estado === 'FINALIZADA' || (o.estado === 'ACTIVA' && vencida(o, ahora))) return 3
+    if (o.estado === 'BORRADOR') return 2
+    return Date.parse(o.vigenciaDesde) > ahora.getTime() ? 1 : 0
+  }
+  return [...ofertas].sort((a, b) => lugar(a) - lugar(b))
 }
 
-/** Vigentes ahora (filtro «Activas»). */
 export function vigentes(ofertas: readonly Oferta[], ahora: Date): Oferta[] {
   return filtrar(ofertas, 'activas', [], ahora)
 }
@@ -401,34 +498,43 @@ export function venceEn(o: Oferta, ahora: Date): 'hoy' | 'manana' | null {
   return fin === `${s.getUTCFullYear()}-${dos(s.getUTCMonth() + 1)}-${dos(s.getUTCDate())}` ? 'manana' : null
 }
 
-export interface ResumenOfertas {
-  vigentes: number
-  vencenPronto: number
-  bajoMargen: number
-  pendientes: PendienteOferta[]
-  /** Renglones que no entraron en `pendientes`. */
-  masPendientes: number
+// --- Lista del rediseño (T-CERO-05, lámina P-Ofertas) ---
+
+/** Días de Buenos Aires que faltan para que termine una vigente: 0 = hoy. */
+export function diasParaVencer(o: Oferta, ahora: Date): number {
+  return Math.round((Date.parse(diaBA(o.vigenciaHasta)) - Date.parse(hoyBA(ahora))) / (24 * HORA_MS))
 }
 
-/** Todo se cuenta en pantalla sobre la lista entera ya cargada. */
-export function resumenOfertas(ofertas: readonly Oferta[], idsBajoMargen: readonly number[], ahora: Date, tope = 6): ResumenOfertas {
-  const vig = vigentes(ofertas, ahora)
-  const todos: PendienteOferta[] = []
-  let vencen = 0
-  for (const o of vig) {
-    const v = venceEn(o, ahora)
-    if (v !== null) vencen++
-    if (v === 'hoy') todos.push({ id: o.id, texto: `${o.titulo} vence hoy` })
-    else if (v === 'manana') todos.push({ id: o.id, texto: `${o.titulo} vence mañana (${diaMes(o.vigenciaHasta)})` })
-  }
-  const bajas = vig.filter((o) => idsBajoMargen.includes(o.id))
-  for (const o of bajas) todos.push({ id: o.id, texto: `${o.titulo} gana ${textoMargenPb(o.evaluacion.margenPb)}, menos que tu mínimo` })
-  for (const o of ofertas) if (o.estado === 'BORRADOR') todos.push({ id: o.id, texto: `${o.titulo} está en borrador, sin activar` })
-  return {
-    vigentes: vig.length,
-    vencenPronto: vencen,
-    bajoMargen: idsBajoMargen.length,
-    pendientes: todos.slice(0, tope),
-    masPendientes: Math.max(0, todos.length - tope),
-  }
+/** «Vencen pronto»: vigente a la que le quedan 3 días o menos. */
+export function vencePronto(o: Oferta, ahora: Date): boolean {
+  return vigentes([o], ahora).length === 1 && Date.parse(o.vigenciaDesde) <= ahora.getTime() && diasParaVencer(o, ahora) <= 3
+}
+
+/** «vence hoy», «vence mañana», «vence en 3 días». */
+export function textoVence(dias: number): string {
+  if (dias <= 0) return 'vence hoy'
+  return dias === 1 ? 'vence mañana' : `vence en ${dias} días`
+}
+
+/** U-132: antes de activar una oferta que pierde plata. El importe lo calcula el backend. */
+export function preguntaPerdida(e: EvaluacionOferta, tipo: TipoOferta, pesable: boolean): string | null {
+  if (e.margenCentavos >= 0) return null
+  const porCada = tipo === 'PRECIO' ? (pesable ? ' por kilo' : ' por unidad') : tipo === 'COMBO' ? ' por combo' : tipo === 'CANTIDAD' ? ' por lote' : ''
+  return `Con este precio perdés ${formatearPantalla(-e.margenCentavos)}${porCada}.`
+}
+
+/**
+ * U-132: cuándo se pregunta antes de seguir con una oferta que pierde plata, y con qué palabras. Al activarla y al
+ * guardar una que ya está activa (desde ahí se cobra); un borrador se guarda sin preguntar.
+ */
+export function paradaPorPerdida(destino: 'borrador' | 'activar' | 'guardar', activa: boolean): { titulo: string; verbo: string } | null {
+  if (destino === 'activar') return { titulo: '¿Activarla igual?', verbo: 'Activar igual' }
+  if (destino === 'guardar' && activa) return { titulo: '¿Guardarla igual?', verbo: 'Guardar igual' }
+  return null
+}
+
+/** El «●» de la cabecera de la ficha; null si no hay nada para guardar (U-010: una nueva vacía no avisa). */
+export function textoSinGuardar(modo: ModoFicha, sucio: boolean): string | null {
+  if (!sucio || modo === 'terminada') return null
+  return modo === 'nueva' ? 'Sin guardar' : 'Cambios sin guardar'
 }

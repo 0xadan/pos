@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Deja la copia instalada del plugin «pos» igual a plugins/pos del repo. La corre paralelo.sh al arrancar.
+# Deja la copia instalada del plugin «pos» igual a plugins/pos del repo. Es «make plugin».
 #
 # Claude Code trabaja con una copia (~/.claude/plugins/cache/…) y «claude plugin update» no la refresca si el
-# número de versión no cambió: la del 29/11 quedó vieja hasta el 15/12 y los carriles corrieron sin
+# número de versión no cambió: la del 29/11 quedó vieja hasta el 15/12, sin
 # proteger_bash.py. Por eso compara el contenido y, si difiere, desinstala e instala.
 #
 # Uso: scripts/agentes/plugin-al-dia.sh     (salida 0: al día o actualizado; 1: no se pudo)

@@ -22,6 +22,8 @@ type cotizacionSalida struct {
 	VigenciaDesde         string `json:"vigencia_desde"`
 	ConfianzaPB           int    `json:"confianza_pb"`
 	EsMejor               bool   `json:"es_mejor"`
+	PreciosConIVA         *bool  `json:"precios_con_iva"`
+	Estimado              bool   `json:"estimado"`
 }
 
 type comparacionSalida struct {
@@ -68,9 +70,27 @@ func (m *manejador) compararListas(w http.ResponseWriter, r *http.Request) {
 				Descripcion: k.Descripcion, UnidadesPorPack: k.UnidadesPorPack, PrecioCostoCentavos: int64(k.PrecioCostoCentavos),
 				CostoUnitarioCentavos: int64(k.CostoUnitarioCentavos), VigenciaDesde: k.VigenciaDesde,
 				ConfianzaPB: k.ConfianzaPB, EsMejor: k.EsMejor,
+				PreciosConIVA: k.PreciosConIVA, Estimado: k.Estimado,
 			})
 		}
 		out = append(out, s)
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"productos": out, "hay_mas": hayMas})
+}
+
+// listasCargadas: GET /api/compras/listas (T-NUE-37): la última lista de cada proveedor.
+func (m *manejador) listasCargadas(w http.ResponseWriter, r *http.Request) {
+	res, err := m.svc.ListasCargadas(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(res))
+	for _, c := range res {
+		out = append(out, map[string]any{
+			"proveedor_id": c.ProveedorID, "proveedor_nombre": c.ProveedorNombre, "vigencia_desde": c.VigenciaDesde,
+			"productos": c.ItemsGuardados, "precios_con_iva": c.PreciosConIVA,
+		})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"listas": out})
 }

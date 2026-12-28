@@ -25,6 +25,8 @@ type proveedorEntrada struct {
 	OtrosImpuestosPB  *int64 `json:"otros_impuestos_pb"`
 	// RF-66: pedido mínimo en centavos. Ausente = conservar (en el alta, sin mínimo); null = borrarlo.
 	PedidoMinimo pedidoMinimoEntrada `json:"pedido_minimo_centavos"`
+	// Ausente = conservar; null o "" = borrarlo.
+	Rubro textoOpcionalEntrada `json:"rubro"`
 }
 
 // pedidoMinimoEntrada distingue «no vino» de «vino null»: UnmarshalJSON solo corre si la clave viene.
@@ -38,12 +40,23 @@ func (p *pedidoMinimoEntrada) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &p.Valor)
 }
 
+// textoOpcionalEntrada distingue «no vino» de «vino null».
+type textoOpcionalEntrada struct {
+	Vino  bool
+	Valor *string
+}
+
+func (t *textoOpcionalEntrada) UnmarshalJSON(b []byte) error {
+	t.Vino = true
+	return json.Unmarshal(b, &t.Valor)
+}
+
 var camposProveedor = map[string]bool{
 	"nombre": false, "cuit": true, "telefono": true, "contacto": true, "dias_visita": true, "notas": true,
 }
 
 // camposImpuestos son los opcionales de POST y PUT de proveedor (RF-92).
-var camposImpuestos = []string{"costo_sin_impuestos", "iva_pb", "otros_impuestos_pb", "pedido_minimo_centavos"}
+var camposImpuestos = []string{"costo_sin_impuestos", "iva_pb", "otros_impuestos_pb", "pedido_minimo_centavos", "rubro"}
 
 // datos arma los datos del proveedor; false con la respuesta ya escrita si
 // vino solo una parte de la preferencia de impuestos.
@@ -51,6 +64,9 @@ func (e proveedorEntrada) datos(w http.ResponseWriter) (dominio.DatosProveedor, 
 	d := dominio.DatosProveedor{
 		Nombre: e.Nombre, CUIT: e.CUIT, Telefono: e.Telefono, Contacto: e.Contacto,
 		DiasVisita: e.DiasVisita, Notas: e.Notas,
+	}
+	if e.Rubro.Vino {
+		d.TocaRubro, d.Rubro = true, e.Rubro.Valor
 	}
 	if e.PedidoMinimo.Vino {
 		d.TocaPedidoMinimo = true
@@ -83,7 +99,8 @@ type proveedorSalida struct {
 	UpdatedAt  string  `json:"updated_at"`
 	DeletedAt  *string `json:"deleted_at"`
 	// PedidoMinimoCentavos es lo mínimo que acepta por pedido (RF-66); null = sin mínimo.
-	PedidoMinimoCentavos *int64 `json:"pedido_minimo_centavos"`
+	PedidoMinimoCentavos *int64  `json:"pedido_minimo_centavos"`
+	Rubro                *string `json:"rubro"`
 
 	// Ausentes para el Cajero, que no ve costos ni impuestos (RF-32).
 	CostoSinImpuestos *bool  `json:"costo_sin_impuestos,omitempty"`
@@ -101,8 +118,8 @@ func salidaProveedor(p dominio.Proveedor) proveedorSalida {
 		CostoSinImpuestos: &pref.CostoSinImpuestos, IVAPB: &iva, OtrosImpuestosPB: &otros,
 		ID: p.ID, Nombre: p.Nombre, CUIT: p.CUIT, Telefono: p.Telefono, Contacto: p.Contacto,
 		DiasVisita: p.DiasVisita, Notas: p.Notas, Activo: p.Activo,
-		PedidoMinimoCentavos: entero(p.PedidoMinimo),
-		CreatedAt:            fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt), DeletedAt: fechaNula(p.DeletedAt),
+		PedidoMinimoCentavos: entero(p.PedidoMinimo), Rubro: p.Rubro,
+		CreatedAt: fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt), DeletedAt: fechaNula(p.DeletedAt),
 	}
 }
 

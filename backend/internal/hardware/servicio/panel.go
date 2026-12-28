@@ -111,7 +111,7 @@ func (p *Panel) AbrirCajon(ctx context.Context, pin registro.Secreto, cajonPin *
 	}
 	operadorID := operador.ID(ctx, dueno.ID)
 	aut, err := p.dueno.RequierePIN(ctx, usuarios.Solicitud{
-		Accion: AccionCajonAbierto, OperadorID: operadorID, DispositivoID: disp.ID, PIN: pin, SiemprePIN: true,
+		Accion: AccionCajonAbierto, OperadorID: operadorID, DispositivoID: disp.ID, PIN: pin,
 	})
 	if err != nil {
 		return err

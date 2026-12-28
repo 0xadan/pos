@@ -96,7 +96,7 @@ func TestRun_ArmarOfertaConEstos(t *testing.T) { // RF-83
 	if s != http.StatusCreated || json.Unmarshal(b, &r) != nil {
 		t.Fatalf("armar = %d %s", s, b)
 	}
-	// Normal 5.000 y costo 3.000; margen mínimo del flag: la mitad del descuento seguro, redondeada hacia arriba a $50.
+	// Normal 5.000 y costo 3.000; margen mínimo del flag: la mitad del descuento seguro, redondeada al más cercano de $50.
 	if r.Oferta.Tipo != "COMBO" || r.Oferta.Estado != "BORRADOR" || r.Oferta.Origen != "ASISTENTE" || r.Oferta.Titulo != "Yerba + Aceite" ||
 		r.Oferta.PrecioCentavos >= 500_000 || r.Oferta.PrecioCentavos <= 300_000 || r.Oferta.PrecioCentavos%5000 != 0 {
 		t.Errorf("oferta = %s", b)
@@ -104,10 +104,14 @@ func TestRun_ArmarOfertaConEstos(t *testing.T) { // RF-83
 	if s, b := c.post(ruta, map[string]any{"producto_ids": []int64{yerba, aceite}}); s != http.StatusConflict || codigoDe(b) != "oferta_solapada" {
 		t.Errorf("repetir = %d %s", s, b)
 	}
-	for _, malo := range [][]int64{{}, {queso}, {9999}, {yerba, yerba}, {1, 2, 3, 4, 5, 6}} {
+	for _, malo := range [][]int64{{}, {queso, yerba}, {9999}, {yerba, yerba}, {1, 2, 3, 4, 5, 6}} {
 		if s, b := c.post(ruta, map[string]any{"producto_ids": malo}); s != http.StatusBadRequest {
 			t.Errorf("%v = %d %s; quiero 400", malo, s, b)
 		}
+	}
+	// Propuesta 0130: un solo producto por peso arma una oferta por kilo.
+	if s, b := c.post(ruta, map[string]any{"producto_ids": []int64{queso}}); s != http.StatusCreated || json.Unmarshal(b, &r) != nil || r.Oferta.Tipo != "PRECIO" {
+		t.Errorf("por kilo = %d %s", s, b)
 	}
 }
 

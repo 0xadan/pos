@@ -1,7 +1,7 @@
 // Letras de los carteles (RF-16, ADR 0068, plan T-PC5-03 decisión 1): carga perezosa de las cinco Liberation
 // 2.1.5 (OFL 1.1, docs/licencias/liberation-OFL.txt) de components/carteles/letras/ con import `?url`, así no
 // pesan en la caja. La tabla y los @font-face puros viven en cartelesLetrasTabla.ts.
-import { LETRAS, fontFaceCss, fontFaceDataUrl, letrasUsadas, type Letra } from './cartelesLetrasTabla'
+import { LETRAS, fontFaceDataUrl, letrasUsadas, type Letra } from './cartelesLetrasTabla'
 
 export * from './cartelesLetrasTabla'
 
@@ -11,12 +11,6 @@ async function urlDe(l: Letra): Promise<string> {
   const carga = urls[`../components/carteles/letras/${l.archivo}`]
   if (!carga) throw new Error(`Falta la letra ${l.archivo}.`)
   return carga()
-}
-
-/** El CSS `@font-face` de las cinco letras, con la url de cada archivo (se pide recién al llamarla). */
-export async function cssLetrasPagina(): Promise<string> {
-  const partes = await Promise.all(LETRAS.map(async (l) => fontFaceCss(l, await urlDe(l))))
-  return partes.join('\n')
 }
 
 let instaladas: Promise<void> | null = null

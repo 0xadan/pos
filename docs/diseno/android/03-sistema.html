@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#EEF1F5">
+<title>POS Android · Paso 3 · Sistema de diseño</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 32px 24px 80px; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #14202E; background: #DDE3EB; }
+.pagina { max-width: 1180px; margin: 0 auto; }
+.pagina > h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+.pagina > h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 56px 0 6px; scroll-margin-top: 16px; }
+.pagina > p { margin: 0 0 12px; max-width: 76ch; }
+.indice { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 0; margin: 16px 0 0; list-style: none; font-weight: 600; }
+.indice a { color: #13315C; }
+.nota { color: #5B3FA0; font-style: italic; font-size: 13px; max-width: 76ch; }
+.grupo { margin: 28px 0 0; }
+.grupo > h3 { font-size: 15px; font-weight: 800; margin: 0 0 2px; }
+.grupo > p { margin: 0 0 10px; font-size: 13.5px; color: #4A5766; max-width: 80ch; }
+.temas { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.temas .app { width: 360px; border-radius: 16px; outline: 1px solid #8793A3; }
+.temas .app.suelto { padding: 16px; gap: 12px; }
+.temas .app.alto { height: 560px; }
+.temas .app.medio { height: 300px; }
+.fila-demo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mini { font-size: .75rem; font-weight: 700; color: var(--tinta-2); width: 100%; margin-top: 4px; }
+.colores { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 16px; }
+.color { border-radius: 8px; padding: 10px; min-height: 64px; font-size: .75rem; font-weight: 700; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--linea); }
+.color code { font: inherit; font-weight: 500; opacity: .85; }
+.temas .app.colores { width: min(100%, 560px); }
+.letras { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.letras div { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--linea-suave); padding-bottom: 8px; }
+.letras small { flex: none; width: 150px; font-size: .75rem; color: var(--tinta-2); }
+table { border-collapse: collapse; font-size: 13.5px; background: #fff; border-radius: 8px; overflow: hidden; margin: 8px 0; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #E6EAF0; vertical-align: top; }
+th { background: #13315C; color: #fff; font-weight: 700; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <h1>POS en el celular · sistema de diseño</h1>
+  <p>Dirección aprobada: <b>A · Mostrador de bolsillo</b>, con dos préstamos de B: el botón principal de 56&nbsp;px y la placa del precio grande cuando la pantalla tiene un solo producto. Cada pieza se muestra en claro y en oscuro. Las reglas escritas están en <code>03-sistema.md</code>; los estilos, en <code>sistema.css</code>.</p>
+  <p class="nota">Nota de diseño · no va en la pantalla: los rótulos chicos en gris («presionado», «con foco»…) nombran el estado que se muestra. Los datos son de muestra.</p>
+  <ul class="indice">
+    <li><a href="#color">Color</a></li><li><a href="#letra">Letra</a></li><li><a href="#marco">Marco de la app</a></li>
+    <li><a href="#piezas">Piezas</a></li><li><a href="#capas">Hoja, aviso y diálogo</a></li><li><a href="#vacios">Vacío, cargando y error</a></li><li><a href="#prueba">Probar el movimiento</a></li>
+  </ul>
+
+  <h2 id="color">Color</h2>
+  <p>Los mismos nombres en los dos temas; cambia el valor. El amarillo tiene un solo trabajo: el precio que se dice en voz alta. Verde, ámbar y rojo son solo de estado y siempre van con ícono y palabra.</p>
+  <div class="temas" id="g-color"></div>
+
+  <h2 id="letra">Letra</h2>
+  <p>Inter, números tabulares. Siete tamaños, en <code>rem</code>, para que crezcan con el tamaño de letra que la persona eligió en Android. Piso: 12.</p>
+  <div class="temas" id="g-letra"></div>
+
+  <h2 id="marco">Marco de la app</h2>
+  <div id="g-marco"></div>
+
+  <h2 id="piezas">Piezas</h2>
+  <div id="g-piezas"></div>
+
+  <h2 id="capas">Hoja, aviso y diálogo</h2>
+  <div id="g-capas"></div>
+
+  <h2 id="vacios">Vacío, cargando y error</h2>
+  <div id="g-vacios"></div>
+
+  <h2 id="prueba">Probar el movimiento</h2>
+  <p>Tocá los botones: la hoja sube en 250&nbsp;ms, el aviso aparece en 150&nbsp;ms y la placa «sella» cuando cambia el precio. Con «reducir movimiento» prendido en el sistema, nada se mueve.</p>
+  <div class="temas">
+    <div class="app" data-tema="claro" id="prueba-app" style="height:640px">
+      <header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"></button><h1>Producto</h1></header>
+      <div class="franja" role="status"><span class="t">Al día · datos de hace 2 min</span></div>
+      <div class="cuerpo">
+        <div class="placa grande" id="prueba-placa"><small>Precio de venta</small><strong id="prueba-precio">$4.850,00</strong><em>Costo $3.620,00 · gana 34&nbsp;%</em></div>
+        <button type="button" class="btn lleno principal ancho" id="prueba-abrir">Cambiar precio</button>
+        <button type="button" class="btn borde ancho" id="prueba-tema">Pasar a oscuro</button>
+      </div>
+      <div id="prueba-capa" aria-live="polite"></div>
+    </div>
+  </div>
+</main>
+
+<script src="iconos.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const dos = (html, clase = 'suelto') => `<div class="temas">${['claro', 'oscuro'].map((t) => `<div class="app ${clase}" data-tema="${t}">${html}</div>`).join('')}</div>`;
+const grupo = (titulo, nota, html, clase) => `<section class="grupo"><h3>${titulo}</h3>${nota ? `<p>${nota}</p>` : ''}${dos(html, clase)}</section>`;
+const mini = (t) => `<span class="mini">${t}</span>`;
+
+/* ── Color ── */
+const ROLES = [
+  ['Primario', '--primario', '--sobre-primario'], ['Contenedor primario', '--cont-primario', '--sobre-cont-primario'],
+  ['Precio', '--precio', '--sobre-precio'], ['Precio recién cambiado', '--precio-nuevo', '--tinta'],
+  ['Fondo', '--fondo', '--tinta'], ['Panel (nivel 1)', '--sup-1', '--tinta'], ['Hoja y barra (nivel 2)', '--sup-2', '--tinta'], ['Relleno (nivel 3)', '--sup-3', '--tinta'],
+  ['Tinta suave', '--sup-1', '--tinta-2'], ['Borde de control', '--sup-1', '--borde-ctl'],
+  ['Listo', '--cont-listo', '--sobre-cont-listo'], ['Atención', '--cont-aten', '--sobre-cont-aten'],
+  ['Error', '--cont-error', '--sobre-cont-error'], ['Apagado / sin conexión', '--cont-apagado', '--sobre-cont-apagado'],
+  ['Error lleno', '--error', '--sobre-error'], ['Aviso', '--aviso', '--sobre-aviso']
+];
+$('g-color').innerHTML = ['claro', 'oscuro'].map((t) => `<div class="app colores" data-tema="${t}">${ROLES.map(([n, f, s]) =>
+  `<div class="color" style="background:var(${f});color:var(${s})" data-f="${f}" data-s="${s}"><span>${n}</span><code translate="no"></code></div>`).join('')}</div>`).join('');
+document.querySelectorAll('.color').forEach((c) => {
+  const st = getComputedStyle(c);
+  const f = st.getPropertyValue(c.dataset.f).trim(), s = st.getPropertyValue(c.dataset.s).trim();
+  c.querySelector('code').textContent = c.dataset.f === '--sup-1' && c.dataset.s !== '--tinta' ? s : f;
+});
+
+/* ── Letra ── */
+const LETRAS = [
+  ['Importe · 40 / 900', '--l-40', 900, '-0.03em', '$12.350,00'], ['Precio · 32 / 900', '--l-32', 900, '-0.03em', '$4.850,00'],
+  ['Título grande · 22 / 800', '--l-22', 800, '-0.02em', 'Lista de compras'], ['Título · 19 / 800', '--l-19', 800, '-0.01em', 'Yerba Playadito 1 kg'],
+  ['Texto y botón principal · 16', '--l-16', 500, '0', 'Escaneá o buscá un producto'], ['Renglón y botón · 14 / 600', '--l-14', 600, '0', '5 etiquetas sin imprimir'],
+  ['Rótulo y detalle · 12 / 600', '--l-12', 600, '0', 'Cambiaron de precio ayer']
+];
+$('g-letra').innerHTML = ['claro', 'oscuro'].map((t) => `<div class="app letras" data-tema="${t}" style="width:min(100%,560px);border-radius:16px">${LETRAS.map(([n, v, w, ls, m]) =>
+  `<div><small>${n}</small><span style="font-size:var(${v});font-weight:${w};letter-spacing:${ls};line-height:1.15">${m}</span></div>`).join('')}</div>`).join('');
+
+/* ── Marco ── */
+const NAV = [['inicio', 'Inicio'], ['caja', 'Productos'], ['carro', 'Compras'], ['imprimir', 'Imprimir'], ['mas', 'Más']];
+const nav = (act, lista = NAV) => `<nav class="barra-abajo" aria-label="Secciones">${lista.map(([i, t]) => `<a href="#" ${t === act ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${t}</a>`).join('')}</nav>`;
+const franja = (clase, icono, texto) => clase
+  ? `<button type="button" class="franja ${clase}">${ico(icono)}<span class="t">${texto}</span>${ico('ir')}</button>`
+  : `<div class="franja" role="status">${ico(icono)}<span class="t">${texto}</span></div>`;
+$('g-marco').innerHTML =
+  grupo('Barra de arriba', 'Azul en claro; en oscuro es la superficie de fondo. Título de la pantalla y hasta dos acciones. La de volver va a la izquierda y hace lo mismo que el gesto Atrás.',
+    `<header class="barra-arriba"><h1 translate="no">El Molino</h1><button type="button" class="btn-icono" aria-label="Avisos, 2 sin ver">${ico('campana')}<span class="punto">2</span></button><button type="button" class="btn-icono" aria-label="Cambiar de usuario">${ico('persona')}</button></header>
+     <header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button><h1>Yerba Playadito 1 kg con nombre largo</h1><button type="button" class="btn-icono es-presionado" aria-label="Sacar foto">${ico('camara')}</button></header>`, '')
+  + grupo('Franja de estado', 'Siempre arriba, debajo de la barra. Dice si hay conexión, de cuándo son los datos y cuántos cambios faltan subir. En «Al día» es una línea fina que solo informa. Cuando hay algo para mirar crece a 48 px, se puede tocar y abre «Datos en el celular».',
+    franja('', 'aldia', 'Al día · datos de hace 2 min')
+    + franja('sin-red', 'sinred', 'Sin conexión · datos de hoy 08:10')
+    + franja('sin-red', 'sinred', 'Sin conexión · 3 cambios por subir')
+    + franja('subiendo', 'subir', 'Subiendo 3 cambios…')
+    + franja('aten', 'alerta', 'Datos de ayer 19:40 · pueden haber cambiado')
+    + franja('aten', 'alerta', '1 cambio no se pudo subir'), '')
+  + grupo('Barra de abajo y botón Escanear', 'Cinco destinos. El botón flotante es uno solo y siempre es Escanear.',
+    `<div style="flex:1"></div><button type="button" class="fab">${ico('escanear')}Escanear</button>${nav('Inicio')}`, 'medio')
+  + `<section class="grupo"><h3>Riel (tablet o celular acostado, desde 600 px de ancho)</h3><p>La barra de abajo pasa a la izquierda y la ficha se abre al lado de la lista.</p><div class="temas">${['claro', 'oscuro'].map((t) =>
+    `<div class="app" data-tema="${t}" style="width:560px;height:300px;flex-direction:row"><nav class="riel" aria-label="Secciones">${NAV.map(([i, n]) => `<a href="#" ${n === 'Productos' ? 'aria-current="page"' : ''}><i>${ico(i)}</i>${n}</a>`).join('')}</nav>
+     <div style="flex:1;min-width:0;display:flex;flex-direction:column"><header class="barra-arriba"><h1>Productos</h1><button type="button" class="btn-icono" aria-label="Buscar">${ico('buscar')}</button></header>
+     <div class="cuerpo"><div class="panel"><div class="renglon elegido"><span class="t"><b>Yerba Playadito 1 kg</b><small>Almacén · 14 u</small></span><span class="n">$4.850,00</span></div><div class="renglon"><span class="t"><b>Aceite Natura 900 ml</b><small>Almacén · 6 u</small></span><span class="n">$3.290,00</span></div></div></div></div></div>`).join('')}</div></section>`;
+
+/* ── Piezas ── */
+const r = (i, t, s, n, extra = '') => `<button type="button" class="renglon ${extra}">${i ? ico(i) : ''}<span class="t"><b>${t}</b><small>${s}</small></span>${n ? `<span class="n">${n}</span>` : ''}${ico('ir', 'ir')}</button>`;
+$('g-piezas').innerHTML =
+  grupo('Placa del precio', 'El gesto de la app. Chica dentro de una lista o sobre la cámara; grande cuando la pantalla es de un solo producto. Sin conexión dice de cuándo es el precio.',
+    `<div class="placa"><small>Precio de venta</small><strong>$4.850,00</strong><em>Costo $3.620,00 · gana 34&nbsp;%</em></div>
+     <div class="placa grande"><small>Precio de venta</small><strong>$4.850,00</strong><em>Precio de la copia de las 08:10</em></div>
+     <div class="placa"><small>Precio por kilo</small><strong>$18.900,00</strong><em>$1.890,00 los 100 g</em></div>`)
+  + grupo('Botones', 'Uno lleno por pantalla u hoja. El principal mide 56 px; el resto, 48. El amarillo nunca es botón.',
+    `<div class="fila-demo">${mini('Lleno principal · normal, presionado, con foco')}<button type="button" class="btn lleno principal">${ico('lapiz')}Cambiar precio</button><button type="button" class="btn lleno principal es-presionado">Guardar</button><button type="button" class="btn lleno principal es-foco">Guardar</button></div>
+     <div class="fila-demo">${mini('Lleno · guardando, deshabilitado')}<button type="button" class="btn lleno" aria-busy="true"><span class="gira"></span>Guardando…</button><button type="button" class="btn lleno" disabled>Guardar precio</button></div>
+     <div class="fila-demo">${mini('Tonal, con borde, de texto')}<button type="button" class="btn tonal">${ico('sumar')}Agregar a la lista</button><button type="button" class="btn borde">${ico('imprimir')}Etiqueta</button><button type="button" class="btn texto">Cancelar</button></div>
+     <div class="fila-demo">${mini('Presionados')}<button type="button" class="btn tonal es-presionado">Agregar</button><button type="button" class="btn borde es-presionado">Etiqueta</button><button type="button" class="btn texto es-presionado">Cancelar</button></div>
+     <div class="fila-demo">${mini('Peligro: solo para confirmar algo que no se deshace')}<button type="button" class="btn peligro">Desvincular el celular</button><button type="button" class="btn peligro-texto">${ico('basura')}Quitar</button></div>`)
+  + grupo('Renglones', 'Ícono, nombre, un detalle y, si hay, un importe a la derecha. 56 px de alto como mínimo. El tildado tacha el nombre y además marca la casilla.',
+    `<div class="panel">${r('cobro', '3 cobros a revisar', 'Transferencias sin venta', '$41.200,00')}${r('etiqueta', '5 etiquetas sin imprimir', 'Cambiaron de precio ayer', '', 'es-presionado')}
+     <button type="button" class="renglon elegido"><span class="t"><b>Yerba Playadito 1 kg</b><small>Elegido</small></span><span class="n">$4.850,00</span></button></div>
+     <div class="panel"><button type="button" class="renglon" role="checkbox" aria-checked="false"><span class="casilla">${ico('tilde')}</span><span class="t"><b>Aceite Natura 900 ml</b><small>Comprar 12 · último costo $2.410,00</small></span></button>
+     <button type="button" class="renglon tildado" role="checkbox" aria-checked="true"><span class="casilla">${ico('tilde')}</span><span class="t"><b>Fideos Matarazzo 500 g</b><small>Comprar 24 · último costo $890,00</small></span></button></div>`)
+  + grupo('Campos', 'Rótulo arriba, siempre visible. 56 px de alto. Los importes abren el teclado numérico con coma. El error dice cómo arreglarlo.',
+    `<label class="campo importe"><span>Precio nuevo</span><span class="caja es-foco"><span class="u">$</span><input type="text" inputmode="decimal" name="precio" autocomplete="off" value="4.990,00"></span></label>
+     <label class="campo"><span>Nombre del producto</span><span class="caja"><input type="text" name="nombre" autocomplete="off" placeholder="Por ejemplo, Yerba 1 kg…"></span></label>
+     <label class="campo mal"><span>Unidades del pack</span><span class="caja"><input type="text" inputmode="numeric" name="unidades" autocomplete="off" value="0" aria-invalid="true" aria-describedby="e-u"><span class="u">u</span></span><span class="ayuda" id="e-u">${ico('error')}Poné cuántas unidades trae, de 1 en adelante.</span></label>
+     <label class="campo apagado"><span>Código de barras</span><span class="caja"><input type="text" name="codigo" value="7790387000129" disabled spellcheck="false"></span><span class="ayuda">El código no se cambia desde el celular.</span></label>`)
+  + grupo('Llave, casilla y fichas para elegir', 'La llave dice «prendido» o «apagado» con palabras. Las fichas filtran una lista o eligen el modo de la cámara; su zona de toque es de 48 px aunque se vean de 32.',
+    `<button type="button" class="llave" role="switch" aria-checked="true"><span class="t">Imprimir la etiqueta ahora<small>Sale en la impresora de la caja</small></span><span class="palabra">Prendido</span><span class="riel-llave"></span></button>
+     <button type="button" class="llave" role="switch" aria-checked="false"><span class="t">Sonido al escanear</span><span class="palabra">Apagado</span><span class="riel-llave"></span></button>
+     <div class="chips" role="group" aria-label="Filtrar por rubro"><button type="button" class="chip" aria-pressed="true">${ico('tilde')}Todos</button><button type="button" class="chip" aria-pressed="false">Almacén</button><button type="button" class="chip" aria-pressed="false">Verdulería</button><button type="button" class="chip" aria-pressed="false">Fiambrería</button><button type="button" class="chip" aria-pressed="false">Sin foto</button></div>`)
+  + grupo('Estados', 'Ícono y palabra, nunca solo color. El reloj es solo para lo que espera; el triángulo nunca acompaña una buena noticia. El punteado violeta marca en las láminas lo que hoy no existe en el sistema.',
+    `<div class="fila-demo"><span class="estado listo">${ico('ok')}Etiqueta impresa</span><span class="estado aten">${ico('alerta')}Sin imprimir</span><span class="estado error">${ico('error')}No se pudo subir</span><span class="estado apagado">${ico('apagado')}Dado de baja</span><span class="estado aten">${ico('reloj')}Esperando la transferencia…</span></div>
+     <div class="fila-demo"><span class="sello listo">${ico('ok')}Cobrado</span><span class="sello aten">${ico('reloj')}Vence en 3 días</span><span class="sello error">${ico('error')}Vencido 20/12</span><span class="sello apagado">${ico('sinred')}Sin conexión</span><span class="sello futuro">Backend futuro</span></div>`);
+
+/* ── Capas ── */
+const fondoFicha = `<header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver">${ico('atras')}</button><h1>Producto</h1></header>${franja('', 'aldia', 'Al día · datos de hace 2 min')}
+  <div class="cuerpo"><div class="placa grande"><small>Precio de venta</small><strong>$4.850,00</strong><em>Costo $3.620,00 · gana 34&nbsp;%</em></div><button type="button" class="btn lleno principal ancho">${ico('lapiz')}Cambiar precio</button></div>${nav('Productos')}`;
+$('g-capas').innerHTML =
+  grupo('Hoja', 'Para editar algo corto sin perder de vista lo de atrás. Se cierra con Atrás, tocando afuera, bajándola con el dedo o con la ✕: el gesto nunca es el único camino. Los botones quedan fijos abajo, arriba del teclado.',
+    `${fondoFicha}<div class="velo"></div>
+     <section class="hoja" role="dialog" aria-modal="true" aria-labelledby="h-precio"><div class="asa"></div>
+       <div class="cabeza"><h2 id="h-precio">Cambiar precio</h2><button type="button" class="btn-icono" aria-label="Cerrar">${ico('cerrar')}</button></div>
+       <div class="contenido"><p style="font-size:var(--l-14);color:var(--tinta-2)">Yerba Playadito 1 kg · hoy $4.850,00</p>
+         <label class="campo importe"><span>Precio nuevo</span><span class="caja es-foco"><span class="u">$</span><input type="text" inputmode="decimal" name="precio-nuevo" autocomplete="off" value="4.990,00"></span><span class="ayuda">Costo $3.620,00 · gana 38&nbsp;%</span></label>
+         <button type="button" class="llave" role="switch" aria-checked="true"><span class="t">Imprimir la etiqueta ahora</span><span class="palabra">Prendido</span><span class="riel-llave"></span></button></div>
+       <div class="pie"><button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno principal">Guardar precio</button></div></section>`, 'alto')
+  + grupo('Aviso con «Deshacer»', 'Confirma algo que ya pasó y se puede revertir. Dura 5 segundos, no tapa la barra de abajo ni el botón Escanear, y nunca lleva la única copia de un error.',
+    `${fondoFicha}<div class="aviso" role="status">${ico('ok')}<span class="t">Precio guardado: $4.990,00</span><button type="button">Deshacer</button></div>`, 'alto')
+  + grupo('Diálogo', 'Solo para lo que no se deshace o necesita una decisión antes de seguir. El título dice qué va a pasar y el botón repite el verbo.',
+    `${fondoFicha}<div class="velo"></div><section class="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="d-t" aria-describedby="d-p"><h2 id="d-t">¿Cambiar el precio de los 5 productos del grupo?</h2><p id="d-p">Yerba Playadito 1 kg está en el grupo «Yerbas 1 kg». Todos pasan a $4.990,00 y sus etiquetas quedan para imprimir.</p><div class="acciones"><button type="button" class="btn texto">Cancelar</button><button type="button" class="btn lleno">Cambiar los 5</button></div></section>`, 'alto');
+
+/* ── Vacío, cargando, error ── */
+$('g-vacios').innerHTML =
+  grupo('Estado vacío', 'Dice qué falta y cómo empezar, con el botón ahí mismo. Sin dibujos.',
+    `<div class="vacio">${ico('lista')}<b>La lista de compras está vacía</b><p>Se arma sola con lo que se vendió y lo que anotaste como faltante.</p><button type="button" class="btn tonal">${ico('sumar')}Agregar un producto</button></div>`, 'medio')
+  + grupo('Cargando', 'La forma de lo que va a venir, latiendo suave. Nunca una rueda sola en el medio.',
+    `<span class="sr" role="status">Cargando productos…</span><div class="panel" aria-hidden="true">${[70, 55, 62].map((w) => `<div class="renglon"><span class="esq" style="width:24px;height:24px"></span><span class="t"><span class="esq" style="width:${w}%"></span><span class="esq" style="width:${w - 25}%;margin-top:8px;height:10px"></span></span><span class="esq" style="width:64px"></span></div>`).join('')}</div>`)
+  + grupo('Error y sin conexión', 'Qué pasó y qué hacer, con el botón para hacerlo. Si algo solo se resuelve en la PC, se dice.',
+    `<div class="vacio">${ico('sinred')}<b>Para vender hace falta conexión con el local</b><p>Acercate al Wi-Fi del local o prendé Tailscale. Los precios sí se pueden consultar.</p><button type="button" class="btn lleno">Reintentar</button><button type="button" class="btn texto">Consultar precios</button></div>`, 'medio');
+
+/* ── Prueba de movimiento ── */
+const app = $('prueba-app'), capa = $('prueba-capa');
+app.querySelector('.btn-icono').innerHTML = ico('atras');
+app.querySelector('.franja').insertAdjacentHTML('afterbegin', ico('aldia'));
+let temporizador;
+function cerrarHoja() { capa.innerHTML = ''; $('prueba-abrir').focus(); }
+function aviso(texto) {
+  clearTimeout(temporizador);
+  capa.innerHTML = `<div class="aviso" style="bottom:12px" role="status">${ico('ok')}<span class="t">${texto}</span><button type="button" id="p-deshacer">Deshacer</button></div>`;
+  $('p-deshacer').addEventListener('click', () => { $('prueba-precio').textContent = '$4.850,00'; capa.innerHTML = ''; });
+  temporizador = setTimeout(() => { capa.innerHTML = ''; }, 5000);
+}
+$('prueba-abrir').addEventListener('click', () => {
+  clearTimeout(temporizador);
+  capa.innerHTML = `<div class="velo" id="p-velo"></div><section class="hoja" role="dialog" aria-modal="true" aria-labelledby="p-h"><div class="asa"></div>
+    <div class="cabeza"><h2 id="p-h">Cambiar precio</h2><button type="button" class="btn-icono" id="p-x" aria-label="Cerrar">${ico('cerrar')}</button></div>
+    <div class="contenido"><label class="campo importe"><span>Precio nuevo</span><span class="caja"><span class="u">$</span><input type="text" inputmode="decimal" name="p-precio" id="p-campo" autocomplete="off" value="4.990,00"></span></label></div>
+    <div class="pie"><button type="button" class="btn texto" id="p-no">Cancelar</button><button type="button" class="btn lleno principal" id="p-si">Guardar precio</button></div></section>`;
+  $('p-velo').addEventListener('click', cerrarHoja); $('p-x').addEventListener('click', cerrarHoja); $('p-no').addEventListener('click', cerrarHoja);
+  $('p-si').addEventListener('click', () => {
+    const v = $('p-campo').value.trim() || '4.990,00';
+    $('prueba-precio').textContent = '$' + v;
+    const placa = $('prueba-placa'); placa.classList.remove('sella'); void placa.offsetWidth; placa.classList.add('sella');
+    aviso('Precio guardado: $' + v);
+  });
+});
+app.addEventListener('keydown', (e) => { if (e.key === 'Escape' && capa.querySelector('.hoja')) cerrarHoja(); });
+$('prueba-tema').addEventListener('click', (e) => {
+  const oscuro = app.dataset.tema === 'claro';
+  app.dataset.tema = oscuro ? 'oscuro' : 'claro';
+  e.currentTarget.textContent = oscuro ? 'Pasar a claro' : 'Pasar a oscuro';
+});
+</script>
+</body>
+</html>

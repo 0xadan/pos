@@ -4,11 +4,9 @@
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import type { PreviaAjuste } from './modalesDinero'
 import type { PedidoAgregarAjuste } from './ticket'
+import { validadores } from './respuesta'
 
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-  return v
-}
+const { entero } = validadores({ estado: 0 })
 
 export function crearClientePreviaAjuste(api: Api) {
   return {

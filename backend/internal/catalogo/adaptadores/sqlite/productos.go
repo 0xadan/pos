@@ -17,8 +17,8 @@ import (
 
 var columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_id, tipo, codigo_generico, plu,
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
-	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, nota_vencimiento,
-	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido, stock_minimo_milesimas,
+	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, vence_el,
+	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido, stock_minimo_milesimas, stock_excluido,
 	COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = producto.categoria_id), 0),
 	` + costoNetoSQL("producto") + `,
 	grupo_precio_id,
@@ -30,8 +30,10 @@ var columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_i
 func costoNetoSQL(t string) string {
 	ok := "(SELECT count(*) FROM json_each(" + t + ".costo_impuestos_ids) j JOIN impuesto_compra i ON i.id = j.value AND i.activo = 1)" +
 		" = json_array_length(" + t + ".costo_impuestos_ids)"
-	return "CASE WHEN " + t + ".costo_impuestos_ids IS NOT NULL AND " + ok + " THEN " + t + ".costo_neto_centavos END, " +
-		"CASE WHEN " + t + ".costo_impuestos_ids IS NOT NULL AND " + ok + " THEN " + t + ".costo_impuestos_ids END"
+	return "CASE WHEN " + t + ".costo_iva_pb IS NOT NULL OR (" + t + ".costo_impuestos_ids IS NOT NULL AND " + ok +
+		") THEN " + t + ".costo_neto_centavos END, " +
+		"CASE WHEN " + t + ".costo_impuestos_ids IS NOT NULL AND " + ok + " THEN " + t + ".costo_impuestos_ids END, " +
+		t + ".costo_iva_pb, " + t + ".costo_otros_pb"
 }
 
 func texto(s *string) any {
@@ -72,8 +74,8 @@ func columnasProductoPrefijo(prefijo string) string {
 		"id", "referencia", "nombre", "marca", "categoria_id", "proveedor_id", "tipo",
 		"codigo_generico", "plu", "costo_centavos", "costo_real", "precio_venta_centavos",
 		"precio_kg_centavos", "margen_estimado_pb", "precio_actualizado_en", "activo",
-		"created_at", "updated_at", "deleted_at", "foto_path", "nota_vencimiento", "controla_stock", "stock_milesimas",
-		"contenido_milesimas", "unidad_contenido", "stock_minimo_milesimas",
+		"created_at", "updated_at", "deleted_at", "foto_path", "vence_el", "controla_stock", "stock_milesimas",
+		"contenido_milesimas", "unidad_contenido", "stock_minimo_milesimas", "stock_excluido",
 	}
 	for i, c := range cols {
 		cols[i] = prefijo + c
@@ -109,18 +111,20 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 		tipo                        string
 		costo, costoReal, activo    int64
 		actualizado, creado, modi   string
-		baja, foto, nota            sql.NullString
+		baja, foto, vence           sql.NullString
 		contenido                   sql.NullInt64
 		unidadContenido             sql.NullString
 		marcaStock, stock, catMarca int64
+		excluido                    int64
 		minimo                      sql.NullInt64
 		neto                        sql.NullInt64
 		idsImpuestos                sql.NullString
+		ivaPB, otrosPB              sql.NullInt64
 	)
 	dest := []any{
 		&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
-		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &contenido, &unidadContenido, &minimo, &catMarca, &neto, &idsImpuestos,
+		&actualizado, &activo, &creado, &modi, &baja, &foto, &vence, &marcaStock, &stock, &contenido, &unidadContenido, &minimo, &excluido, &catMarca, &neto, &idsImpuestos, &ivaPB, &otrosPB,
 	}
 	dest = append(dest, extras...)
 	if err := f.Scan(dest...); err != nil {
@@ -143,7 +147,8 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 	p.ControlaStock = marcaStock == 1
 	p.StockMilesimas = dinero.Milesimas(stock)
 	p.CategoriaControlaStock = catMarca == 1
-	p.NotaVencimiento = textoNulo(nota)
+	p.StockExcluido = excluido == 1
+	p.VenceEl = textoNulo(vence)
 	p.ContenidoMilesimas = enteroNulo[int64](contenido)
 	p.UnidadContenido = textoNulo(unidadContenido)
 	if neto.Valid && idsImpuestos.Valid {
@@ -152,6 +157,10 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 		} else {
 			p.CostoImpuestosIDs = nil
 		}
+	}
+	if neto.Valid && ivaPB.Valid && otrosPB.Valid {
+		p.CostoNetoCentavos = enteroNulo[dinero.Centavos](neto)
+		p.CostoPorcentajes = &dominio.PorcentajesCosto{IVAPB: dinero.PuntosBasicos(ivaPB.Int64), OtrosPB: dinero.PuntosBasicos(otrosPB.Int64)}
 	}
 	var err error
 	if p.PrecioActualizadoEn, err = db.LeerFecha(actualizado); err != nil {
@@ -188,7 +197,14 @@ func condicionesProductos(f servicio.FiltroProductos) ([]string, []any) {
 		cond = append(cond, "activo = 1", "tipo IN ('NORMAL', 'PESABLE')")
 		switch f.Revisar {
 		case servicio.RevisarPorVencer:
-			cond = append(cond, "nota_vencimiento IS NOT NULL")
+			cond = append(cond, "vence_el <= ?")
+			args = append(args, f.VenceHasta)
+			if f.OcultarAgotados {
+				// Sin ningún movimiento todavía no se contó: el 0 no dice nada y el aviso queda.
+				cond = append(cond, `NOT (stock_milesimas <= 0
+					AND (controla_stock = 1 OR (stock_excluido = 0 AND categoria_id IN (SELECT id FROM categoria WHERE controla_stock = 1)))
+					AND EXISTS (SELECT 1 FROM movimiento_stock m WHERE m.producto_id = producto.id))`)
+			}
 		case servicio.RevisarSinCosto:
 			cond = append(cond, "costo_centavos = 0")
 		case servicio.RevisarSinFoto:
@@ -424,15 +440,17 @@ func (*Repositorio) InsertarProducto(ctx context.Context, q db.Ejecutor, p domin
 	r, err := q.ExecContext(ctx, `INSERT INTO producto (referencia, nombre, marca, categoria_id, proveedor_id,
 		tipo, codigo_generico, plu, costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos,
 		margen_estimado_pb, precio_actualizado_en, activo, created_at, updated_at, deleted_at, controla_stock,
-		contenido_milesimas, unidad_contenido, costo_neto_centavos, costo_impuestos_ids)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		contenido_milesimas, unidad_contenido, costo_neto_centavos, costo_impuestos_ids,
+		costo_iva_pb, costo_otros_pb, stock_excluido)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
 		db.Fecha(p.PrecioActualizadoEn), bit(p.Activo), db.Fecha(p.CreatedAt), db.Fecha(p.UpdatedAt),
 		fechaNula(p.DeletedAt), marcaStock(p.DatosProducto.ControlaStock),
 		contenidoPedido(p.DatosProducto, p.ContenidoMilesimas), contenidoPedido(p.DatosProducto, p.UnidadContenido),
-		entero(p.CostoNetoCentavos), idsJSON(p.CostoImpuestosIDs))
+		entero(p.CostoNetoCentavos), idsJSON(p.CostoImpuestosIDs), ivaDe(p.CostoPorcentajes), otrosDe(p.CostoPorcentajes),
+		marcaStock(p.DatosProducto.StockExcluido))
 	if err != nil {
 		return 0, traducirUnico(err)
 	}
@@ -445,15 +463,17 @@ func (*Repositorio) ActualizarProducto(ctx context.Context, q db.Ejecutor, p dom
 		categoria_id = ?, proveedor_id = ?, tipo = ?, codigo_generico = ?, plu = ?, costo_centavos = ?, costo_real = ?,
 		precio_venta_centavos = ?, precio_kg_centavos = ?, margen_estimado_pb = ?,
 		precio_actualizado_en = ?, updated_at = ?, controla_stock = COALESCE(?, controla_stock),
+		stock_excluido = COALESCE(?, stock_excluido),
 		contenido_milesimas = CASE WHEN ? THEN ? ELSE contenido_milesimas END,
 		unidad_contenido = CASE WHEN ? THEN ? ELSE unidad_contenido END,
-		costo_neto_centavos = ?, costo_impuestos_ids = ? WHERE id = ?`,
+		costo_neto_centavos = ?, costo_impuestos_ids = ?, costo_iva_pb = ?, costo_otros_pb = ? WHERE id = ?`,
 		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
 		db.Fecha(p.PrecioActualizadoEn), db.Fecha(p.UpdatedAt), marcaStockNula(p.DatosProducto.ControlaStock),
+		marcaStockNula(p.DatosProducto.StockExcluido),
 		p.ContenidoEnPedido, entero(p.ContenidoMilesimas), p.ContenidoEnPedido, texto(p.UnidadContenido),
-		entero(p.CostoNetoCentavos), idsJSON(p.CostoImpuestosIDs), p.ID))
+		entero(p.CostoNetoCentavos), idsJSON(p.CostoImpuestosIDs), ivaDe(p.CostoPorcentajes), otrosDe(p.CostoPorcentajes), p.ID))
 }
 
 // contenidoPedido es el contenido neto de un alta: solo si el pedido lo trae (si no, NULL).
@@ -624,11 +644,11 @@ func (*Repositorio) FijarFoto(ctx context.Context, q db.Ejecutor, id int64, ante
 	return n == 1, err
 }
 
-// FijarNotaVencimiento guarda la nota de vencimiento (nil = sin nota) y marca
+// FijarVenceEl guarda el vencimiento (nil = sin fecha) y marca
 // updated_at (sincronización por diferencias, RF-24); no toca precios ni la
 // fecha del precio (RF-36).
-func (*Repositorio) FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error {
-	return unaFila(q.ExecContext(ctx, "UPDATE producto SET nota_vencimiento = ?, updated_at = ? WHERE id = ?", texto(nota), db.Fecha(ahora), id))
+func (*Repositorio) FijarVenceEl(ctx context.Context, q db.Ejecutor, id int64, fecha *string, ahora time.Time) error {
+	return unaFila(q.ExecContext(ctx, "UPDATE producto SET vence_el = ?, updated_at = ? WHERE id = ?", texto(fecha), db.Fecha(ahora), id))
 }
 
 const condicionDesactualizados = `FROM producto p
@@ -640,7 +660,12 @@ const condicionDesactualizados = `FROM producto p
 // actualizó antes de desde: el más viejo primero (RF-45).
 func (*Repositorio) ListarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time, offset, limite int) ([]servicio.ProductoDesactualizado, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.nombre, p.marca, p.referencia, p.tipo, p.categoria_id, c.nombre, r.nombre,
-		p.precio_venta_centavos, p.precio_kg_centavos, p.precio_actualizado_en `+condicionDesactualizados+`
+		p.precio_venta_centavos, p.precio_kg_centavos, p.precio_actualizado_en, p.costo_centavos,
+		COALESCE((SELECT h.valor_anterior_centavos FROM historial_precio h WHERE h.producto_id = p.id AND h.campo = 'COSTO'
+			AND h.fecha_hora > p.precio_actualizado_en ORDER BY h.id LIMIT 1), p.costo_centavos),
+		EXISTS (SELECT 1 FROM producto x JOIN compra_item ci ON ci.producto_id = x.id
+			WHERE (x.id = p.id OR x.grupo_precio_id = p.grupo_precio_id)
+			AND NOT EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = ci.compra_id)) `+condicionDesactualizados+`
 		ORDER BY p.precio_actualizado_en, p.id LIMIT ? OFFSET ?`, db.Fecha(desde), limite, offset)
 	if err != nil {
 		return nil, fmt.Errorf("listar desactualizados: %w", err)
@@ -653,15 +678,19 @@ func (*Repositorio) ListarDesactualizados(ctx context.Context, q db.Ejecutor, de
 			marca, ref    sql.NullString
 			tipo, actualz string
 			precio, kg    sql.NullInt64
+
+			costo, costoEntonces int64
+			conCompras           bool
 		)
 		if err := filas.Scan(&d.ProductoID, &d.Nombre, &marca, &ref, &tipo, &d.CategoriaID, &d.CategoriaNombre,
-			&d.RubroNombre, &precio, &kg, &actualz); err != nil {
+			&d.RubroNombre, &precio, &kg, &actualz, &costo, &costoEntonces, &conCompras); err != nil {
 			return nil, fmt.Errorf("leer desactualizado: %w", err)
 		}
 		d.Marca, d.Referencia = textoNulo(marca), textoNulo(ref)
 		d.Tipo = dominio.Tipo(tipo)
 		d.PrecioVentaCentavos = enteroNulo[dinero.Centavos](precio)
 		d.PrecioKgCentavos = enteroNulo[dinero.Centavos](kg)
+		d.CostoVariacionPB = dominio.VariacionDeCosto(dinero.Centavos(costoEntonces), dinero.Centavos(costo), conCompras)
 		if d.PrecioActualizadoEn, err = db.LeerFecha(actualz); err != nil {
 			return nil, err
 		}
@@ -687,12 +716,27 @@ func idsJSON(ids []int64) any {
 }
 
 // FijarCostoNeto guarda (o limpia, con nil) el costo sin impuestos y sus impuestos; no toca nada más.
-func (*Repositorio) FijarCostoNeto(ctx context.Context, q db.Ejecutor, id int64, neto *dinero.Centavos, ids []int64) error {
-	if neto == nil || len(ids) == 0 {
-		neto, ids = nil, nil
+func (*Repositorio) FijarCostoNeto(ctx context.Context, q db.Ejecutor, id int64, neto *dinero.Centavos, ids []int64, pct *dominio.PorcentajesCosto) error {
+	if neto == nil || (len(ids) == 0 && pct == nil) {
+		neto, ids, pct = nil, nil, nil
 	}
-	return unaFila(q.ExecContext(ctx, "UPDATE producto SET costo_neto_centavos = ?, costo_impuestos_ids = ? WHERE id = ?",
-		entero(neto), idsJSON(ids), id))
+	return unaFila(q.ExecContext(ctx, `UPDATE producto SET costo_neto_centavos = ?, costo_impuestos_ids = ?,
+		costo_iva_pb = ?, costo_otros_pb = ? WHERE id = ?`,
+		entero(neto), idsJSON(ids), ivaDe(pct), otrosDe(pct), id))
+}
+
+func ivaDe(p *dominio.PorcentajesCosto) any {
+	if p == nil {
+		return nil
+	}
+	return int64(p.IVAPB)
+}
+
+func otrosDe(p *dominio.PorcentajesCosto) any {
+	if p == nil {
+		return nil
+	}
+	return int64(p.OtrosPB)
 }
 
 // ListarImpuestosCompra devuelve los activos: primero los de IVA, después por id.
@@ -713,6 +757,36 @@ func (*Repositorio) ListarImpuestosCompra(ctx context.Context, q db.Ejecutor) ([
 		out = append(out, i)
 	}
 	return out, filas.Err()
+}
+
+// ListarIVAQuitados devuelve los renglones de IVA que no están en la lista.
+func (*Repositorio) ListarIVAQuitados(ctx context.Context, q db.Ejecutor) ([]dominio.ImpuestoCompra, error) {
+	filas, err := q.QueryContext(ctx, "SELECT id, nombre, pb FROM impuesto_compra WHERE activo = 0 AND es_iva = 1 ORDER BY id")
+	if err != nil {
+		return nil, fmt.Errorf("listar el IVA quitado: %w", err)
+	}
+	defer filas.Close()
+	out := []dominio.ImpuestoCompra{}
+	for filas.Next() {
+		i := dominio.ImpuestoCompra{EsIVA: true}
+		var pb int64
+		if err := filas.Scan(&i.ID, &i.Nombre, &pb); err != nil {
+			return nil, fmt.Errorf("leer el IVA quitado: %w", err)
+		}
+		i.PB = dinero.PuntosBasicos(pb)
+		out = append(out, i)
+	}
+	return out, filas.Err()
+}
+
+// BajarIVA saca de la lista un renglón de IVA (nunca se borra).
+func (*Repositorio) BajarIVA(ctx context.Context, tx db.Ejecutor, id int64) error {
+	return unaFila(tx.ExecContext(ctx, "UPDATE impuesto_compra SET activo = 0 WHERE id = ? AND es_iva = 1 AND activo = 1", id))
+}
+
+// ReponerIVA vuelve a ofrecer el renglón de IVA de esa alícuota.
+func (*Repositorio) ReponerIVA(ctx context.Context, tx db.Ejecutor, pb dinero.PuntosBasicos) error {
+	return unaFila(tx.ExecContext(ctx, "UPDATE impuesto_compra SET activo = 1 WHERE pb = ? AND es_iva = 1 AND activo = 0", int64(pb)))
 }
 
 // InsertarImpuestoCompra crea un impuesto que no es de IVA.

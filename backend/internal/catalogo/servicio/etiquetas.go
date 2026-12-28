@@ -9,6 +9,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // motivoPorOrigen dice con qué motivo encola un cambio de precio: MANUAL →
@@ -212,6 +213,17 @@ func (s *Servicio) datosEtiqueta(ctx context.Context, productoID int64) (dominio
 	default:
 		return dominio.DatosEtiqueta{}, dominio.ErrEtiquetaSinPrecio
 	}
+	// RF-15, RF-16: el precio por kilo o litro de la góndola sale del contenido neto (el pesable ya es por kilo).
+	if !d.Pesable && p.ContenidoMilesimas != nil && p.UnidadContenido != nil && *p.ContenidoMilesimas > 0 {
+		m, err := dinero.PrecioPorMedida(d.PrecioCentavos, *p.ContenidoMilesimas)
+		if err != nil {
+			return dominio.DatosEtiqueta{}, err
+		}
+		d.PorMedidaCentavos, d.Medida = m.PorMil, "kilo"
+		if *p.UnidadContenido == "ML" {
+			d.Medida = "litro"
+		}
+	}
 	cods, err := s.repo.ListarCodigosProducto(ctx, q, productoID)
 	if err != nil {
 		return dominio.DatosEtiqueta{}, err
@@ -223,4 +235,18 @@ func (s *Servicio) datosEtiqueta(ctx context.Context, productoID int64) (dominio
 		}
 	}
 	return d, nil
+}
+
+type claveSinEtiquetas struct{}
+
+// SinEtiquetas marca el pedido en el que el Dueño destildó «Mandar las
+// etiquetas a la cola»: el cambio de precio no encola (RF-13, T-NUE-31). El
+// cartel viejo queda a su cargo; todo lo demás (historial, auditoría) sigue igual.
+func SinEtiquetas(ctx context.Context) context.Context {
+	return context.WithValue(ctx, claveSinEtiquetas{}, true)
+}
+
+func sinEtiquetas(ctx context.Context) bool {
+	v, _ := ctx.Value(claveSinEtiquetas{}).(bool)
+	return v
 }

@@ -118,11 +118,12 @@ func simularCobrosRecibidos(token registro.Secreto, filtro dominio.FiltroPagos) 
 		monto           dinero.Centavos
 		collector       int64
 		conE2E          bool
+		nombre, qr      string
 	}{
-		{"bank_transfer", "cvu", "account_fund", 350_000, collector, true},
-		{"money_transfer", "", "account_fund", 120_000, collector, false},
-		{"account_money", "", "regular_payment", 80_000, collector, false},
-		{"bank_transfer", "cvu", "account_fund", 50_000, collector + 899998, false},
+		{"bank_transfer", "cvu", "account_fund", 350_000, collector, true, "", ""},
+		{"account_money", "account_money", "money_transfer", 120_000, collector, false, "Juan P.", ""},
+		{"account_money", "", "regular_payment", 80_000, collector, false, "Laura M.", dominio.MedioCobroQR},
+		{"bank_transfer", "cvu", "account_fund", 50_000, collector + 899998, false, "", ""},
 	}
 	out := make([]dominio.PagoMP, 0, len(plantillas))
 	for i, pl := range plantillas {
@@ -146,6 +147,8 @@ func simularCobrosRecibidos(token registro.Secreto, filtro dominio.FiltroPagos) 
 			Monto:       pl.monto,
 			Creado:      creado,
 			CollectorID: pl.collector,
+
+			NombrePagador: pl.nombre, Medio: pl.qr,
 		}
 		p.ComisionCentavos = comisionFalsa(token, pl.monto)
 		if pl.conE2E {

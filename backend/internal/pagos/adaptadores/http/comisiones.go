@@ -24,6 +24,24 @@ func salidaComision(c dominio.ComisionCobro) comisionSalida {
 		VigenteDesde: db.Fecha(c.VigenteDesde), UsuarioID: c.UsuarioID, CreatedAt: db.Fecha(c.CreatedAt)}
 }
 
+// informadaSalida es lo que cobra Mercado Pago según los pagos que informó; cuotas null = 1 pago, cargada_pb null = sin cargar.
+type informadaSalida struct {
+	Medio            string `json:"medio"`
+	Cuotas           *int   `json:"cuotas"`
+	Pagos            int    `json:"pagos"`
+	MontoCentavos    int64  `json:"monto_centavos"`
+	ComisionCentavos int64  `json:"comision_centavos"`
+	PromedioPB       int64  `json:"promedio_pb"`
+	CargadaPB        *int64 `json:"cargada_pb"`
+	Desde            string `json:"desde"`
+	Avisar           bool   `json:"avisar"`
+}
+
+func salidaInformada(c dominio.ComparacionComision) informadaSalida {
+	return informadaSalida{Medio: c.Medio, Cuotas: c.Cuotas, Pagos: c.Pagos, MontoCentavos: int64(c.Monto), ComisionCentavos: int64(c.Comision),
+		PromedioPB: int64(c.PromedioPB), CargadaPB: (*int64)(c.CargadaPB), Desde: db.Fecha(c.Desde), Avisar: c.Avisar}
+}
+
 type comisionEntrada struct {
 	Medio        string            `json:"medio"`
 	Cuotas       *int              `json:"cuotas"`
@@ -32,7 +50,7 @@ type comisionEntrada struct {
 	PIN          *registro.Secreto `json:"pin"`
 }
 
-// GET /api/cuentas-cobro/{id}/comisiones: vigentes hoy e historial (RN-26).
+// GET /api/cuentas-cobro/{id}/comisiones: vigentes hoy, historial y lo que informa Mercado Pago (RN-26).
 func (m *manejador) listarComisiones(w http.ResponseWriter, r *http.Request) {
 	id, ok := leerID(w, r)
 	if !ok {
@@ -51,7 +69,11 @@ func (m *manejador) listarComisiones(w http.ResponseWriter, r *http.Request) {
 	for _, c := range h.Historial {
 		historial = append(historial, salidaComision(c))
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"vigentes": vigentes, "historial": historial})
+	informadas := make([]informadaSalida, 0, len(h.Informadas))
+	for _, c := range h.Informadas {
+		informadas = append(informadas, salidaInformada(c))
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"vigentes": vigentes, "historial": historial, "informadas": informadas})
 }
 
 // POST /api/cuentas-cobro/{id}/comisiones: agrega una fila con PIN (RN-26, RN-21).

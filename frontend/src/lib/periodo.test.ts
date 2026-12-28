@@ -13,7 +13,6 @@ import {
   rangoDe,
   rangoMes,
   restarDias,
-  rotuloPeriodo,
 } from './periodo'
 
 describe('fechaEnAR', () => {
@@ -67,21 +66,17 @@ describe('periodoElegido', () => {
 describe('textos', () => {
   it('píldoras del lienzo en orden y rótulo para «Vendido …»', () => {
     expect(PERIODOS_RAPIDOS.map((p) => p.nombre)).toEqual(['Hoy', 'Ayer', 'Esta semana'])
-    expect(rotuloPeriodo('hoy')).toBe('hoy')
-    expect(rotuloPeriodo('ayer')).toBe('ayer')
-    expect(rotuloPeriodo('semana')).toBe('esta semana')
-    expect(rotuloPeriodo('otro')).toBe('en el período')
   })
 })
 
 // T-DIS-04 F4: «Hoy» de las píldoras es el día de Buenos Aires, no el de la máquina.
-describe('hoyLocal y PildorasPeriodo', () => {
+describe('hoyLocal y SelectorPeriodo', () => {
   it('hoyLocal es fechaEnAR del instante (inyectable)', () => {
     expect(hoyLocal(new Date('2026-12-15T02:30:00Z'))).toBe('2026-12-14')
     expect(hoyLocal(new Date('2026-12-15T03:00:00Z'))).toBe('2026-12-15')
   })
-  it('PildorasPeriodo toma hoy de hoyLocal y no arma fechas con new Date() local', () => {
-    const fuente = readFileSync(new URL('../components/marco/PildorasPeriodo.svelte', import.meta.url), 'utf8')
+  it('SelectorPeriodo toma hoy de hoyLocal y no arma fechas con new Date() local', () => {
+    const fuente = readFileSync(new URL('../components/control/SelectorPeriodo.svelte', import.meta.url), 'utf8')
     expect(fuente).toMatch(/hoy = hoyLocal\(\)/)
     expect(fuente).not.toMatch(/new Date\(|getDate\(|toISOString\(/)
   })
@@ -148,6 +143,5 @@ describe('Este mes (T-PC5-06)', () => {
   it('las listas y el rótulo', () => {
     expect(PERIODOS_RAPIDOS).toHaveLength(3)
     expect(PERIODOS_CON_MES.map((p) => p.nombre)).toEqual(['Hoy', 'Ayer', 'Esta semana', 'Este mes'])
-    expect(rotuloPeriodo('mes')).toBe('este mes')
   })
 })

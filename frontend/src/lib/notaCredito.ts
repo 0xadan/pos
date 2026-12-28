@@ -87,7 +87,7 @@ export function bloqueoDeVenta(comprobantes: ComprobanteVenta[]): BloqueoVenta |
 }
 
 const TEXTO_ESTADO: Record<EstadoComprobante, string> = {
-  FacturadaCAE: 'Autorizada',
+  FacturadaCAE: 'Facturada',
   ConNCParcial: 'Con NC parcial',
   AnuladaConNC: 'Anulada con NC',
   PendienteCAE: 'En trámite',

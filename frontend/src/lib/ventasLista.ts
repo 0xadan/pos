@@ -1,9 +1,10 @@
 // Consultar ventas como el lienzo (T-DIS-04 carril D; RF-33, RF-47, HU-17). Puro, sin DOM.
 // Buscador único «Número o importe»: un texto con $, coma o punto es importe; un entero busca por número Y por
 // importe (dos consultas a GET /api/ventas que se unen). Importes en centavos enteros, sin float.
-import type { FacturaVentaListado, VentaResumen } from './devolucionesApi'
-import { MAX_IMPORTE_CENTAVOS } from './dinero'
+import type { VentaResumen } from './devolucionesApi'
+import { MAX_IMPORTE_CENTAVOS, miles } from './dinero'
 import { nombreMedio } from './devolucionForm'
+import { fechaEnAR, horaAR } from './fechaAR'
 
 export type BusquedaVenta =
   | { tipo: 'vacia' }
@@ -52,61 +53,7 @@ export function numeroVenta(n: number): string {
   return String(n).padStart(4, '0')
 }
 
-/** «Efectivo», «Efectivo y QR», «Efectivo, QR y Tarjeta»; sin medios, «—». */
-export function textoMedios(medios: readonly string[] | undefined): string {
-  const n = (medios ?? []).map(nombreMedio)
-  if (n.length === 0) return '—'
-  if (n.length === 1) return n[0]
-  return `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}`
-}
-
 export type TonoInsignia = 'gris' | 'exito' | 'info' | 'aviso' | 'error'
-
-/** Insignia de la columna Factura: siempre ícono + texto (no solo color). */
-export function insigniaFactura(f: FacturaVentaListado | undefined): { texto: string; tono: TonoInsignia } {
-  switch (f) {
-    case 'FACTURADA':
-      return { texto: '✓ Facturada', tono: 'exito' }
-    case 'EN_TRAMITE':
-      return { texto: '… En trámite', tono: 'info' }
-    case 'REINTENTANDO':
-      return { texto: '! Reintentando', tono: 'aviso' }
-    case 'CON_ERROR':
-      return { texto: '✕ Con error', tono: 'error' }
-    case 'RECHAZADA':
-      return { texto: '✕ Rechazada', tono: 'error' }
-    default:
-      return { texto: 'Sin factura', tono: 'gris' }
-  }
-}
-
-const INSIGNIA_OMITIDA = { texto: '! Sin facturar (omitida)', tono: 'aviso' } as const
-
-/**
- * Insignias de la columna Factura con el aviso `factura_omitida` (algún pago quedó sin factura a propósito): sin
- * otro estado, reemplaza a «Sin factura»; con otro, va al lado.
- */
-export function insigniasFactura(f: FacturaVentaListado | undefined, omitida: boolean | undefined): Array<{ texto: string; tono: TonoInsignia }> {
-  if (!omitida) return [insigniaFactura(f)]
-  if (f === undefined || f === 'SIN') return [{ ...INSIGNIA_OMITIDA }]
-  return [insigniaFactura(f), { ...INSIGNIA_OMITIDA }]
-}
-
-/** Estado de la venta solo cuando no es la normal (no se puede devolver dos veces). */
-export function insigniaEstadoVenta(estado: string): string | null {
-  if (estado === 'Anulada') return 'Anulada'
-  if (estado === 'DevueltaParcial') return 'Dev. parcial'
-  return null
-}
-
-/** Clases de tokens por tono (las lee Tailwind de acá). */
-export const CLASE_TONO: Record<TonoInsignia, string> = {
-  gris: 'bg-superficie-2 text-tinta-suave',
-  exito: 'bg-exito-fondo text-exito-texto',
-  info: 'bg-info-fondo text-info-texto',
-  aviso: 'bg-aviso-fondo text-aviso-texto',
-  error: 'bg-error-fondo text-error-texto',
-}
 
 /** «3 artículos» / «1 artículo» (líneas de la venta). */
 export function textoArticulos(n: number): string {
@@ -116,4 +63,24 @@ export function textoArticulos(n: number): string {
 /** Número de comprobante «00001-00000412». */
 export function numeroComprobante(puntoVenta: number, numero: number): string {
   return `${String(puntoVenta).padStart(5, '0')}-${String(numero).padStart(8, '0')}`
+}
+
+/** «1.283»: número de venta para pantalla (lienzo «POS desde cero»). */
+export function numeroVentaCorto(n: number): string {
+  return miles(n)
+}
+
+/** «Efectivo + Transferencia»; sin medios, «—». */
+export function mediosConMas(medios: readonly string[] | undefined): string {
+  return (medios ?? []).map(nombreMedio).join(' + ') || '—'
+}
+
+export function horaVenta(fechaHora: string): string {
+  return horaAR(new Date(fechaHora))
+}
+
+/** «Hoy 10:35» o «21/12 10:35»; `hoy` en AAAA-MM-DD (Buenos Aires). */
+export function cuandoVenta(fechaHora: string, hoy: string): string {
+  const [, mes, dia] = fechaEnAR(new Date(fechaHora)).split('-')
+  return `${fechaEnAR(new Date(fechaHora)) === hoy ? 'Hoy' : `${dia}/${mes}`} ${horaVenta(fechaHora)}`
 }

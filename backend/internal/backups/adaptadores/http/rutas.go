@@ -2,15 +2,16 @@
 //
 // Contrato (JSON, bajo servidor.ProtegerOrigen y sesion.Exigir; nunca devuelve secretos):
 //
-//	GET  /api/backups/drive               200 {"estado","tiene_cliente","conexion":null|{"codigo_usuario","url_verificacion","vence_en"}}
+//	GET  /api/backups/drive               200 {"estado","tiene_cliente","espacio_usado_bytes":null|n,"conexion":null|{"codigo_usuario","url_verificacion","vence_en"}}
 //	POST /api/backups/drive/conectar      {pin, client_id?, client_secret?} 202 {"codigo_usuario","url_verificacion","vence_en"}
-//	POST /api/backups/drive/conectar/cancelar  204
+//	POST /api/backups/drive/conectar/cancelar  204 (operando un Cajero: {pin}, como conectar; y en el GET de arriba
+//	                                          "conexion" trae solo "vence_en", con el código y la dirección vacíos)
 //	POST /api/backups/drive/desconectar   {pin} 204
 //	POST /api/backups                     {pin} 202 {"id","sube_a_drive"} (copia a mano)
-//	GET  /api/backups?limite=10           200 {"backups":[{"id","origen","turno_id","estado","archivo","tamano_bytes","creado_en","subida":null|{"estado","ultimo_error","intentos","proximo_intento","subido_en"}}]}
+//	GET  /api/backups?limite=10           200 {"backups":[{"id","origen","turno_id","estado","archivo","tamano_bytes","creado_en","cajero_nombre":null|"…","subida":null|{"estado","ultimo_error","intentos","proximo_intento","subido_en","progreso_pb"}}]}
 //	POST /api/backups/{id}/reintentar     204
 //	GET  /api/backups/frase               200 {"cargada","cargada_en":null|"…Z"}
-//	POST /api/backups/frase               {pin, frase, confirmacion} 204 (carga o cambia; PIN siempre)
+//	POST /api/backups/frase               {pin, frase, confirmacion} 204 (carga o cambia)
 //	POST /api/backups/prueba-restauracion {pin} 204 (el Duenio dice que ya probo restaurar; apaga el aviso 30 dias)
 //
 //	Errores {"error":{"codigo","mensaje"}}: 400 datos_invalidos | pin_formato,
@@ -28,6 +29,7 @@ import (
 	"pos/backend/internal/backups/dominio"
 	"pos/backend/internal/backups/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
@@ -79,9 +81,13 @@ func (m *manejador) estado(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		Estado       string        `json:"estado"`
 		TieneCliente bool          `json:"tiene_cliente"`
 		Conexion     *conexionJSON `json:"conexion"`
-	}{Estado: e.Estado, TieneCliente: e.TieneCliente}
+		Espacio      *int64        `json:"espacio_usado_bytes"`
+	}{Estado: e.Estado, TieneCliente: e.TieneCliente, Espacio: e.EspacioUsado}
 	if e.Conexion != nil {
 		c := aJSON(*e.Conexion)
+		if operaCajero(r) { // F-036: se sabe que hay una en curso, sin el código ni la dirección
+			c.Codigo, c.URL = "", ""
+		}
 		out.Conexion = &c
 	}
 	servidor.ResponderJSON(w, stdhttp.StatusOK, out)
@@ -109,8 +115,30 @@ func (m *manejador) conectar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	servidor.ResponderJSON(w, stdhttp.StatusAccepted, aJSON(c))
 }
 
-func (m *manejador) cancelar(w stdhttp.ResponseWriter, _ *stdhttp.Request) {
-	m.s.Cancelar()
+func operaCajero(r *stdhttp.Request) bool {
+	op, ok := operador.De(r.Context())
+	return ok && op.Rol == operador.RolCajero
+}
+
+// cancelar descarta la conexión en curso. Con un Cajero operando pide {pin}, como conectar (F-036).
+func (m *manejador) cancelar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if operaCajero(r) {
+		var in struct {
+			PIN string `json:"pin"`
+		}
+		if r.ContentLength != 0 {
+			if err := servidor.LeerJSON(w, r, &in); err != nil {
+				datosInvalidos(w)
+				return
+			}
+		}
+		if err := m.s.CancelarConPIN(r.Context(), registro.Secreto(in.PIN)); err != nil {
+			m.fallo(w, err)
+			return
+		}
+	} else {
+		m.s.Cancelar()
+	}
 	w.WriteHeader(stdhttp.StatusNoContent)
 }
 
@@ -135,6 +163,7 @@ type subidaJSON struct {
 	Intentos       int     `json:"intentos"`
 	ProximoIntento *string `json:"proximo_intento"`
 	SubidoEn       *string `json:"subido_en"`
+	ProgresoPB     *int    `json:"progreso_pb"` // null si no está subiendo en este momento
 }
 
 type backupJSON struct {
@@ -147,6 +176,7 @@ type backupJSON struct {
 	Error   string      `json:"error"`
 	Creado  string      `json:"creado_en"`
 	Subida  *subidaJSON `json:"subida"`
+	Cajero  *string     `json:"cajero_nombre"`
 }
 
 func fecha(t *time.Time) *string {
@@ -176,12 +206,18 @@ func (m *manejador) listar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	for _, b := range lista {
 		j := backupJSON{ID: b.ID, Origen: b.Origen, Estado: b.Estado, Archivo: b.Archivo,
 			Tamano: b.TamanoBytes, Error: b.Error, Creado: db.Fecha(b.CreadoEn)}
-		if b.Origen != dominio.OrigenManual {
+		if !b.SinTurno() {
 			j.TurnoID = &b.TurnoID
+		}
+		if b.CajeroNombre != "" {
+			j.Cajero = &b.CajeroNombre
 		}
 		if b.Subida != nil {
 			j.Subida = &subidaJSON{Estado: string(b.Subida.Estado), UltimoError: b.Subida.UltimoError,
 				Intentos: b.Subida.Intentos, ProximoIntento: fecha(b.Subida.ProximoIntento), SubidoEn: fecha(b.Subida.SubidoEn)}
+			if pb, ok := m.s.Progreso(b.ID); ok {
+				j.Subida.ProgresoPB = &pb
+			}
 		}
 		out = append(out, j)
 	}
@@ -263,7 +299,7 @@ func (m *manejador) fallo(w stdhttp.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, servicio.ErrFaltaFrase):
 		servidor.ResponderError(w, stdhttp.StatusConflict, "falta_frase",
-			"Primero cargá la frase de las copias en Configuración, Copias de seguridad.")
+			"Primero cargá la contraseña de las copias en Configuración, Copias de seguridad.")
 	case errors.Is(err, servicio.ErrCopiaEnCurso):
 		servidor.ResponderError(w, stdhttp.StatusConflict, "copia_en_curso", "Ya se está haciendo una copia. Esperá un momento.")
 	case errors.Is(err, servicio.ErrCopiaFallida):

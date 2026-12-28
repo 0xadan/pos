@@ -23,25 +23,10 @@ type ResultadoEntorno struct {
 func VerificarEntornoARCA(ctx context.Context, b *db.Base, actual string, ahora time.Time) (ResultadoEntorno, error) {
 	var r ResultadoEntorno
 	err := b.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		r = ResultadoEntorno{}
-		err := tx.QueryRowContext(ctx, `SELECT entorno FROM entorno_arca WHERE id = 1`).Scan(&r.Guardado)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		var err error
+		if r, err = leerEntorno(ctx, tx); err != nil {
 			return err
 		}
-		// Nombres de los eventos de facturación (literales: importar pos/servicio crearía un ciclo).
-		// Virgen = nada que pueda facturarse con el modo de prueba. EXISTS corta en la primera fila.
-		// Cobro recibido sin venta: se factura a mano (RN-23, ADR 0047). Intento abierto: puede confirmar una venta facturable.
-		var hay bool
-		if err := tx.QueryRowContext(ctx, `SELECT
-				EXISTS (SELECT 1 FROM comprobante_fiscal) OR
-				EXISTS (SELECT 1 FROM outbox WHERE estado <> 'PROCESADO' AND evento IN
-					('VentaConfirmada', 'VentaFacturacionPedida', 'CobroCCFacturacionPedida',
-					 'CobroRecibidoFacturacionPedida', 'ComprobanteEmisionPedida')) OR
-				EXISTS (SELECT 1 FROM cobro_recibido WHERE estado IN ('Recibido', 'ARevisar')) OR
-				EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout'))`).Scan(&hay); err != nil {
-			return err
-		}
-		r.Virgen = !hay
 		registrar, err := dominio.DecidirEntornoARCA(r.Guardado, r.Virgen, actual)
 		if err != nil {
 			return err
@@ -59,5 +44,42 @@ func VerificarEntornoARCA(ctx context.Context, b *db.Base, actual string, ahora 
 	if err != nil {
 		return ResultadoEntorno{}, err
 	}
+	return r, nil
+}
+
+// RevisarEntornoARCA dice si el arranque con ese modo rechazaría la base, sin escribir nada: la base puede estar en uso.
+func RevisarEntornoARCA(ctx context.Context, b *db.Base, actual string) error {
+	return b.EnLectura(ctx, func(q db.Ejecutor) error {
+		r, err := leerEntorno(ctx, q)
+		if err != nil {
+			return err
+		}
+		_, err = dominio.DecidirEntornoARCA(r.Guardado, r.Virgen, actual)
+		return err
+	})
+}
+
+// leerEntorno lee el modo guardado y si la base es virgen.
+func leerEntorno(ctx context.Context, q db.Ejecutor) (ResultadoEntorno, error) {
+	var r ResultadoEntorno
+	err := q.QueryRowContext(ctx, `SELECT entorno FROM entorno_arca WHERE id = 1`).Scan(&r.Guardado)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ResultadoEntorno{}, err
+	}
+	// Nombres de los eventos de facturación (literales: importar pos/servicio crearía un ciclo).
+	// Virgen = nada que pueda facturarse con el modo de prueba. EXISTS corta en la primera fila.
+	// Cobro recibido sin venta: se factura a mano (RN-23, ADR 0047). Intento abierto: puede confirmar una venta o un cobro de cuenta facturable.
+	var hay bool
+	if err := q.QueryRowContext(ctx, `SELECT
+			EXISTS (SELECT 1 FROM comprobante_fiscal) OR
+			EXISTS (SELECT 1 FROM outbox WHERE estado <> 'PROCESADO' AND evento IN
+				('VentaConfirmada', 'VentaFacturacionPedida', 'CobroCCFacturacionPedida',
+				 'CobroRecibidoFacturacionPedida', 'ComprobanteEmisionPedida')) OR
+			EXISTS (SELECT 1 FROM cobro_recibido WHERE estado IN ('Recibido', 'ARevisar')) OR
+			EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout')) OR
+			EXISTS (SELECT 1 FROM intento_cobro_cc WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout') OR tardio = 'PENDIENTE')`).Scan(&hay); err != nil {
+		return ResultadoEntorno{}, err
+	}
+	r.Virgen = !hay
 	return r, nil
 }

@@ -1,17 +1,11 @@
 // Lo puro de stores/entradaCaja (T-DIS-01 Tanda 4c): validaciones del genérico, del pesable, del alta
 // rápida y del multiplicador tipeado. Sin runas ni DOM; importes en centavos. RF-12 RF-63 RN-15 CP-40.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import { parsearCentavos, parsearMultiplicador } from './dinero'
 
 export const AVISO_PESABLE_SIN_PRECIO = 'Ese pesable no tiene precio por kilo cargado.'
 export const MSG_IMPORTE_GENERICO = 'Ingresá un importe mayor a $0.'
 
 const PATRON_MULT_PARCIAL = /^([0-9]+)\*$/
-
-export function mensajeErrorApi(e: unknown): string {
-  if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  return MENSAJE_GENERICO
-}
 
 export function precioKgValido(precioKgCentavos: number | null): boolean {
   return precioKgCentavos !== null && precioKgCentavos > 0

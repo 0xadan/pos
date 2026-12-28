@@ -228,12 +228,11 @@ func sisStatOpcional(sis Sistema, ruta string, sinPermiso *bool) (InfoArchivo, b
 	return info, true
 }
 
-func ChequearReloj(ctx context.Context, sis Sistema) Resultado {
+func leerReloj(ctx context.Context, sis Sistema) (sync, zona string, err error) {
 	salida, err := sis.Ejecutar(ctx, "timedatectl", "show", "-p", "NTPSynchronized", "-p", "Timezone")
 	if err != nil {
-		return falla(EtReloj, "no se pudo comprobar el reloj (timedatectl).")
+		return "", "", err
 	}
-	var sync, zona string
 	for _, l := range strings.Split(salida, "\n") {
 		k, v, _ := strings.Cut(strings.TrimSpace(l), "=")
 		switch k {
@@ -242,6 +241,20 @@ func ChequearReloj(ctx context.Context, sis Sistema) Resultado {
 		case "Timezone":
 			zona = v
 		}
+	}
+	return sync, zona, nil
+}
+
+// HoraConfirmada dice si la PC confirmó la hora por red; sabe = false si no se pudo averiguar.
+func HoraConfirmada(ctx context.Context, sis Sistema) (confirmada, sabe bool) {
+	sync, _, err := leerReloj(ctx, sis)
+	return sync == "yes", err == nil && sync != ""
+}
+
+func ChequearReloj(ctx context.Context, sis Sistema) Resultado {
+	sync, zona, err := leerReloj(ctx, sis)
+	if err != nil {
+		return falla(EtReloj, "no se pudo comprobar el reloj (timedatectl).")
 	}
 	var problemas []string
 	if sync != "yes" {
@@ -318,13 +331,11 @@ func ChequearBusqueda(m Medicion, errCarga error) Resultado {
 	return ok(EtBusqueda, det+".")
 }
 
-func ChequearUltimoBackup(sis Sistema, dir string, ahora time.Time) Resultado {
+// backupsEn devuelve los backups de la carpeta, del más nuevo al más viejo.
+func backupsEn(sis Sistema, dir string) ([]Entrada, error) {
 	es, err := sis.Listar(dir)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return falla(EtBackup, "falta la carpeta "+dir+".")
-		}
-		return falla(EtBackup, "no se pudo leer la carpeta "+dir+".")
+		return nil, err
 	}
 	var bk []Entrada
 	for _, e := range es {
@@ -332,10 +343,21 @@ func ChequearUltimoBackup(sis Sistema, dir string, ahora time.Time) Resultado {
 			bk = append(bk, e)
 		}
 	}
+	sort.Slice(bk, func(a, b int) bool { return bk[a].ModTime.After(bk[b].ModTime) })
+	return bk, nil
+}
+
+func ChequearUltimoBackup(sis Sistema, dir string, ahora time.Time) Resultado {
+	bk, err := backupsEn(sis, dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return falla(EtBackup, "falta la carpeta "+dir+".")
+		}
+		return falla(EtBackup, "no se pudo leer la carpeta "+dir+".")
+	}
 	if len(bk) == 0 {
 		return falla(EtBackup, "no hay ningún backup en "+dir+".")
 	}
-	sort.Slice(bk, func(a, b int) bool { return bk[a].ModTime.After(bk[b].ModTime) })
 	e := bk[0]
 	if e.Tamano <= 0 {
 		return falla(EtBackup, e.Nombre+" está vacío.")

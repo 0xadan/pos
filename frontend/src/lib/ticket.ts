@@ -11,18 +11,28 @@ export type { MedioPago } from './cobro'
 export type TipoItem = 'PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE'
 export type OrigenCodigo = 'lector' | 'teclado'
 
+export type TipoOfertaItem = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
+
 export interface ItemTicket {
   id: number
   productoId: number | null
   itemAjustadoId?: number | null
   /** Oferta que dio este ítem o su ajuste (RF-84); null sin oferta. */
   ofertaId?: number | null
+  /** Tipo de esa oferta: las de precio llevan la palabra «Oferta» (propuesta 0130). */
+  ofertaTipo?: TipoOfertaItem | null
+  /** En el ajuste: cuántas veces entró la oferta en el ticket; ausente si no se sabe. */
+  ofertaVeces?: number
   tipo: TipoItem
   descripcion: string
   cantidadMilesimas: number
   unidadesPorPack: number
   precioUnitarioCentavos: number
   importeCentavos: number
+  /** Rubro del producto, para la insignia del ticket; ausente si el backend no lo manda. */
+  rubroNombre?: string
+  /** Vencimiento de la ficha, «AAAA-MM-DD»; ausente sin fecha (RF-36). */
+  venceEl?: string
 }
 
 export interface ClienteVentaEnTicket {
@@ -53,6 +63,10 @@ export interface VentaTicket {
   cobroAbierto?: boolean
   /** Marca de factura (tecla C, T-PC3-04). */
   facturarManual?: boolean
+  /** Nota del ticket (N3); sale al pie del ticket impreso. */
+  nota?: string
+  /** Seña para reconocerlo en la lista de espera (RF-02); no sale impresa. */
+  sena?: string
 }
 
 /** Si Cobrar está habilitado y por cuánto (total o restante tras pagos parciales). */
@@ -121,6 +135,12 @@ export interface PedidoProductoRapido {
   marca?: string | null
   costoCentavos?: number
   multiplicador?: number
+  /** IVA que se suma al costo, en puntos básicos; con él, `costoCentavos` es sin IVA (RF-92). Solo el Dueño. */
+  ivaPb?: number
+  /** Grupo de precio al que se suma (RF-93). Solo el Dueño. */
+  grupoPrecioId?: number
+  /** Toma el precio y el costo del grupo cuando difieren (409 `precio_distinto`). */
+  confirmarDiferencia?: boolean
 }
 
 export interface PedidoAgregarPesable {
@@ -166,6 +186,8 @@ export interface TramoCobroPedido {
 }
 
 export interface PedidoCobrar {
+  /** La venta que la pantalla estaba cobrando (N-31): si en la caja ya hay otro ticket, el backend no cobra nada. */
+  ventaId?: number
   pagos: TramoCobroPedido[]
   imprimir?: boolean
   pin?: string
@@ -223,6 +245,8 @@ export interface ClienteTicket {
   obtener(): Promise<VentaTicket | null>
   escanear(p: PedidoEscanear): Promise<VentaTicket>
   suprimirItem(itemId: number): Promise<VentaTicket>
+  /** La X: quita el renglón entero en un solo paso, que «Deshacer» devuelve completo (RF-02). */
+  quitarItem(itemId: number): Promise<VentaTicket>
   /** «+» de una línea: suma una unidad (o pack) como un re-escaneo (T-DIS-05 1.2). */
   sumarItem(itemId: number): Promise<VentaTicket>
   crearProductoRapido(p: PedidoProductoRapido): Promise<{ venta: VentaTicket; producto: ProductoRapidoCreado }>
@@ -251,12 +275,16 @@ interface ItemVentaJSON {
   producto_id: number | null
   item_ajustado_id?: number | null
   oferta_id?: number | null
+  oferta_tipo?: TipoOfertaItem | null
+  oferta_veces?: number
   tipo: TipoItem
   descripcion: string
   cantidad_milesimas: number
   unidades_por_pack: number
   precio_unitario_centavos: number
   importe_centavos: number
+  rubro_nombre?: string
+  vence_el?: string
 }
 
 interface ClienteVentaJSON {
@@ -283,6 +311,8 @@ export interface VentaJSON {
   cliente?: ClienteVentaJSON | null
   items: ItemVentaJSON[]
   facturar_manual?: boolean
+  nota?: string | null
+  sena?: string | null
 }
 
 interface RespuestaVentaJSON {
@@ -361,6 +391,10 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
   }
   if (it.item_ajustado_id !== undefined) item.itemAjustadoId = it.item_ajustado_id
   if (it.oferta_id !== undefined) item.ofertaId = it.oferta_id
+  if (it.oferta_tipo) item.ofertaTipo = it.oferta_tipo
+  if (it.oferta_veces) item.ofertaVeces = it.oferta_veces
+  if (it.rubro_nombre) item.rubroNombre = it.rubro_nombre
+  if (it.vence_el) item.venceEl = it.vence_el
   return item
 }
 
@@ -392,6 +426,8 @@ export function mapearVenta(v: VentaJSON): VentaTicket {
   if (v.cliente_id !== undefined) venta.clienteId = v.cliente_id
   if (v.cliente !== undefined) venta.cliente = v.cliente === null ? null : mapearClienteVenta(v.cliente)
   if (v.facturar_manual !== undefined) venta.facturarManual = v.facturar_manual
+  if (v.nota) venta.nota = v.nota
+  if (v.sena) venta.sena = v.sena
   return venta
 }
 
@@ -465,6 +501,15 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
       return mapearVenta(r.venta)
     },
 
+    async quitarItem(itemId) {
+      if (!Number.isSafeInteger(itemId) || itemId <= 0) {
+        throw new ErrorApi('datos_invalidos', 'Ese ítem no es válido.', 0)
+      }
+      const r = await api.pedir<RespuestaVentaJSON>('POST', `/api/caja/ticket/items/${itemId}/quitar`)
+      if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return mapearVenta(r.venta)
+    },
+
     async sumarItem(itemId) {
       if (!Number.isSafeInteger(itemId) || itemId <= 0) {
         throw new ErrorApi('datos_invalidos', 'Ese ítem no es válido.', 0)
@@ -497,6 +542,9 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         marca,
         costo_centavos: costo,
         multiplicador,
+        ...(p.ivaPb ? { iva_pb: p.ivaPb } : {}),
+        ...(p.grupoPrecioId !== undefined ? { grupo_precio_id: p.grupoPrecioId } : {}),
+        ...(p.confirmarDiferencia ? { confirmar_diferencia: true } : {}),
       })
       if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       return {
@@ -683,11 +731,12 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
           const recargoPb = tr.recargoPb ?? 0
           exigirEnteroEnRango(recargoPb, 0, 1_000_000, 'El recargo por cuotas no es válido.')
           const lote = tr.lote?.trim() ?? ''
-          if (lote === '') {
+          const cupon = tr.cupon?.trim() ?? ''
+          // Los dos o ninguno: si hacen falta lo dice «Controlar lotes de tarjeta» (ADR 0132).
+          if (lote === '' && cupon !== '') {
             throw new ErrorApi('datos_invalidos', 'Ingresá el número de lote.', 0)
           }
-          const cupon = tr.cupon?.trim() ?? ''
-          if (cupon === '') {
+          if (cupon === '' && lote !== '') {
             throw new ErrorApi('datos_invalidos', 'Ingresá el número de cupón.', 0)
           }
           const itemPago: (typeof pagosJSON)[number] = {
@@ -697,8 +746,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
             marca_tarjeta: marca,
             cuotas,
             recargo_pb: recargoPb,
-            lote,
-            cupon,
+            ...(lote !== '' ? { lote, cupon } : {}),
           }
           const u4 = tr.ultimos4?.trim() ?? ''
           if (u4 !== '') {
@@ -711,6 +759,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         }
       }
       const cuerpo: {
+        venta_id?: number
         pagos: typeof pagosJSON
         imprimir?: boolean
         pin?: string
@@ -719,6 +768,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         rubros_confirmados?: number[]
         rubros_confirmados_c?: string[]
       } = { pagos: pagosJSON }
+      if (p.ventaId !== undefined) cuerpo.venta_id = p.ventaId
       if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
       if (p.rubrosConfirmados !== undefined && p.rubrosConfirmados.length > 0) cuerpo.rubros_confirmados = p.rubrosConfirmados
       if (p.rubrosConfirmadosC !== undefined && p.rubrosConfirmadosC.length > 0) cuerpo.rubros_confirmados_c = p.rubrosConfirmadosC

@@ -1,5 +1,5 @@
 // T-DIS-17 y T-DIS-20, RF-87: la lista de Gestión › Productos busca como la caja (tolerante a errores de tipeo),
-// también con «Filtros» y con «Dados de baja», y trae la fila completa («Precio cambiado»).
+// también con «Filtros» y con «De baja», y trae la fila completa («Precio cambiado»).
 // Producto propio con nombre al azar (se da de baja al final). Sin correr todavía.
 import { expect, test } from '@playwright/test'
 import { ORIGEN, abrirEmparejada, asegurarProducto } from './ayudas'
@@ -22,20 +22,19 @@ test('la lista encuentra «Yerba» tecleando «yrba», con filtros y entre los d
     // T-DIS-20: la fila que entra solo por tolerancia trae su fecha de precio, y el contador vuelve.
     await expect(fila).toContainText('hoy')
 
-    // Con un filtro de «Filtros» sigue encontrando; con el rubro equivocado, no.
-    await page.getByRole('button', { name: 'Filtros' }).click()
+    // Con un filtro elegido sigue encontrando; con el rubro equivocado, no.
     const filtros = page.getByTestId('filtros-productos')
     await filtros.getByLabel('Rubro').selectOption({ label: 'Almacén' })
     await expect(fila).toHaveCount(1)
     await filtros.getByLabel('Rubro').selectOption({ label: 'Fiambrería' })
     await expect(fila).toHaveCount(0)
-    await filtros.getByRole('button', { name: 'Limpiar' }).click()
+    await filtros.getByLabel('Rubro').selectOption('')
     await expect(fila).toHaveCount(1)
 
-    // Dado de baja: sale de «Todos» y aparece, con el mismo texto mal tipeado, en «Dados de baja».
+    // Dado de baja: sale de «Todos» y aparece, con el mismo texto mal tipeado, en «De baja».
     expect((await page.request.post(`/api/productos/${id}/baja`, { headers: { Origin: ORIGEN } })).status()).toBe(204)
     deBaja = true
-    await page.getByRole('radio', { name: 'Dados de baja' }).click()
+    await page.getByRole('radio', { name: 'De baja' }).click()
     await expect(fila).toHaveCount(1)
     await expect(fila).toContainText('De baja')
     await page.getByRole('radio', { name: 'Todos' }).click()

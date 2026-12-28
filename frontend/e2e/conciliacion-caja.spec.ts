@@ -10,8 +10,8 @@ import { modalVentas } from './consultas-d'
 test.use({ actionTimeout: 15_000, locale: 'es-AR' })
 
 const EAN = '7798001022077'
-const MES = mesActualBA()
-const HOY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
+// F-053: el mes y el día se calculan cuando se usan, no al cargar el archivo (la corrida puede cruzar de mes).
+const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
 async function vender(page: Page): Promise<void> {
@@ -36,13 +36,13 @@ async function ultimaVenta(page: Page): Promise<{ id: number; numero: number }> 
 /** Parcha GET /api/fiscal/conciliacion con las inconsistencias dadas (sin tocar el backend). */
 async function parchar(page: Page, inconsistencias: object[]): Promise<void> {
   await page.route('**/api/fiscal/conciliacion?*', async (ruta) => {
-    const mes = new URL(ruta.request().url()).searchParams.get('mes') ?? MES
+    const mes = new URL(ruta.request().url()).searchParams.get('mes') ?? mesActualBA()
     await ruta.fulfill({ json: { ...fixture, mes, cuit: '', inconsistencias, facturado_en_otro_mes: [], notas_credito: [], devoluciones: [] } })
   })
 }
 
 const incons = (tipo: string, pantalla: string, extra: object) => ({
-  tipo, cuit: fixture.cuits[0].cuit, fecha: HOY, detalle: 'x', monto_centavos: 120_000, monto_comprobante_centavos: null,
+  tipo, cuit: fixture.cuits[0].cuit, fecha: hoy(), detalle: 'x', monto_centavos: 120_000, monto_comprobante_centavos: null,
   acciones: ['revisar'], pantalla, ...extra,
 })
 
@@ -68,28 +68,32 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
     if (r.method() !== 'GET') posts.push(`${r.method()} ${new URL(r.url()).pathname}`)
   })
 
-  for (const fila of [0, 1]) {
-    await page.goto(`/#/conciliacion/${MES}`)
-    await expect(page.getByTestId('fila-inconsistencia')).toHaveCount(4)
-    await page.getByTestId('fila-inconsistencia').nth(fila).getByTestId('accion-revisar').click()
+  // Las de «monto distinto» van en su pestaña (I-Conciliacion); la devolución, en «Para revisar».
+  const abrirFila = async (pestana: 'revisar' | 'monto', n: number) => {
+    await page.goto(`/#/conciliacion/${mesActualBA()}`)
+    await expect(page.getByTestId('pestana-revisar')).toHaveText('Para revisar · 1')
+    await expect(page.getByTestId('pestana-monto')).toHaveText('Monto distinto · 3')
+    await page.getByTestId(`pestana-${pestana}`).click()
+    await page.getByTestId('fila-inconsistencia').nth(n).getByTestId('accion-revisar').click()
+  }
+  for (const pestana of ['monto', 'revisar'] as const) {
+    await abrirFila(pestana, 0)
     await expect(page).toHaveURL(/\/#\/$/)
     const m = modalVentas(page)
     await expect(m).toBeVisible()
-    await expect(m.getByTestId('venta-detalle')).toContainText(`Venta ${String(v.numero).padStart(4, '0')}`)
+    await expect(m.getByTestId('venta-detalle')).toContainText(new RegExp(`Venta ${v.numero}\\b`))
     await page.keyboard.press('Escape')
     await expect(m).toHaveCount(0)
   }
 
   // Sin venta (cuenta corriente): Alt+T abre sin venta elegida.
-  await page.goto(`/#/conciliacion/${MES}`)
-  await page.getByTestId('fila-inconsistencia').nth(2).getByTestId('accion-revisar').click()
+  await abrirFila('monto', 1)
   await expect(modalVentas(page)).toBeVisible()
   await expect(modalVentas(page).getByTestId('venta-detalle')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // La venta pedida no aparece: se abre sin elegir y sin error.
-  await page.goto(`/#/conciliacion/${MES}`)
-  await page.getByTestId('fila-inconsistencia').nth(3).getByTestId('accion-revisar').click()
+  await abrirFila('monto', 2)
   await expect(modalVentas(page)).toBeVisible()
   await expect(modalVentas(page).getByTestId('venta-detalle')).toHaveCount(0)
   await expect(modalVentas(page).getByRole('alert')).toHaveCount(0)
@@ -102,14 +106,14 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
   expect(posts).toEqual([])
 })
 
-test('RN-21: la barra de Gestión trae «Conciliación» para el Dueño y no para el Cajero', async ({ page }) => {
+test('RN-21: Cobros trae la pestaña «Conciliación del mes» para el Dueño y no para el Cajero', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/')
   await esperarConectada(page)
   const dueno = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
   const duenoId = dueno.usuarios.find((u) => u.rol === 'DUENO')!.id
-  await page.getByRole('button', { name: 'Gestión' }).click()
-  await expect(page.getByTestId('nav-gestion-conciliacion')).toBeVisible()
+  await page.goto('/#/cobros-recibidos')
+  await expect(page.getByTestId('pestana-conciliacion')).toBeVisible()
   await page.goto('/#/')
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
@@ -119,9 +123,10 @@ test('RN-21: la barra de Gestión trae «Conciliación» para el Dueño y no par
     await page.request.post('/api/operador', con({ usuario_id: usuario.id, pin: '4321' }))
     await page.reload()
     await esperarConectada(page)
-    await page.getByRole('button', { name: 'Gestión' }).click()
-    await expect(page.getByTestId('nav-gestion-facturacion-pendiente')).toBeVisible()
-    await expect(page.getByTestId('nav-gestion-conciliacion')).toHaveCount(0)
+      await expect(page.getByTestId('nav-gestion-facturacion-pendiente')).toBeVisible()
+    await page.goto('/#/cobros-recibidos')
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
+    await expect(page.getByTestId('pestana-conciliacion')).toHaveCount(0)
   } finally {
     await page.request.post('/api/operador', con({ usuario_id: duenoId, pin: PIN_E2E }))
     await page.request.post('/api/operador/salir', con({}))

@@ -76,7 +76,6 @@ export type El = ElTexto | ElRect | ElLinea | ElPoligono | ElCirculo | ElEan
 
 export const NEGRO = '#000'
 export const BLANCO = '#FFF'
-export const TIENDA_VACIA = ''
 
 const r2 = (n: number): number => Math.round(n * 100) / 100
 const r3 = (n: number): number => Math.round(n * 1000) / 1000
@@ -216,11 +215,6 @@ export function pie(w: number, h: number, txt: string): El[] {
 export function ean(x: number, y: number, codigo: string | null | undefined, mod = 0.25, h = 9, dig = 2.1): El[] {
   if (!codigo) return []
   return [{ k: 'ean', x: r2(x), y: r2(y), codigo, mod, h, dig }]
-}
-/** Ancho de las barras (95 módulos de EAN-13; 67 de EAN-8). */
-export function eanAncho(codigo: string | null | undefined, mod = 0.25): number {
-  if (!codigo) return 0
-  return (codigo.length === 8 ? 67 : 95) * mod
 }
 
 // ---------- Fiambrería: doble marco, guarda a cuadros, cinta, salame y queso, etiqueta de peso ----------

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"slices"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
@@ -33,7 +34,7 @@ var (
 	ErrFotoSugeridaNoDisponible = errors.New("no se pudo traer la foto sugerida")
 )
 
-// fotoEANBajada es la última foto sugerida que se bajó: la miniatura y «Usar
+// fotoEANBajada es una foto sugerida que ya se bajó: la miniatura y «Usar
 // esta foto» comparten la descarga.
 type fotoEANBajada struct {
 	direccion string
@@ -43,9 +44,9 @@ type fotoEANBajada struct {
 // FijarDescargadorFotoEAN fija el adaptador que baja la foto sugerida. Se llama al armar.
 func (s *Servicio) FijarDescargadorFotoEAN(d DescargadorFotoEAN) { s.fotosEAN = d }
 
-// sugerenciaFotoEAN busca en CACHE_EAN la foto que ofrece la primera fuente
-// prendida que tenga una. Nunca sale a la red.
-func (s *Servicio) sugerenciaFotoEAN(ctx context.Context, codigo string) (dominio.FotoSugeridaEAN, error) {
+// sugerenciaFotoEAN busca en CACHE_EAN la foto del código en esa fuente ("" =
+// la primera que tenga una). Nunca sale a la red.
+func (s *Servicio) sugerenciaFotoEAN(ctx context.Context, codigo, fuente string) (dominio.FotoSugeridaEAN, error) {
 	if err := validarFormatoCodigo(codigo); err != nil {
 		return dominio.FotoSugeridaEAN{}, err
 	}
@@ -56,16 +57,12 @@ func (s *Servicio) sugerenciaFotoEAN(ctx context.Context, codigo string) (domini
 	if err != nil {
 		return dominio.FotoSugeridaEAN{}, err
 	}
-	if !hay {
-		return dominio.FotoSugeridaEAN{}, ErrSinFotoSugerida
-	}
-	for _, f := range s.fuentesEANActivas() {
-		e, ok := fila.Entradas[f.Fuente()]
-		if !ok || !e.Encontrado || e.Resultado.FotoURL == "" {
-			continue
+	if hay {
+		for _, o := range s.opcionesDeFila(fila, true) {
+			if fuente == "" || o.Fuente == fuente {
+				return o.FotoSugeridaEAN, nil
+			}
 		}
-		return dominio.FotoSugeridaEAN{URL: e.Resultado.FotoURL,
-			AtribucionFoto: dominio.AtribucionDeFuenteEAN(f.Fuente(), e.Resultado.FichaURL)}, nil
 	}
 	return dominio.FotoSugeridaEAN{}, ErrSinFotoSugerida
 }
@@ -75,8 +72,10 @@ func (s *Servicio) sugerenciaFotoEAN(ctx context.Context, codigo string) (domini
 func (s *Servicio) bajarFotoEAN(ctx context.Context, codigo, direccion string) (dominio.Foto, error) {
 	s.muFotoEAN.Lock()
 	defer s.muFotoEAN.Unlock()
-	if s.ultimaFotoEAN.direccion == direccion {
-		return s.ultimaFotoEAN.foto, nil
+	for _, b := range s.fotosBajadas {
+		if b.direccion == direccion {
+			return b.foto, nil
+		}
 	}
 	if s.fotosEAN == nil {
 		return dominio.Foto{}, ErrFotoSugeridaNoDisponible
@@ -91,15 +90,18 @@ func (s *Servicio) bajarFotoEAN(ctx context.Context, codigo, direccion string) (
 		slog.WarnContext(ctx, "foto sugerida: la imagen no sirve", "ean", codigo)
 		return dominio.Foto{}, ErrFotoSugeridaNoDisponible
 	}
-	s.ultimaFotoEAN = fotoEANBajada{direccion: direccion, foto: v}
+	if len(s.fotosBajadas) >= maxFotosEnMemoria {
+		s.fotosBajadas = slices.Delete(s.fotosBajadas, 0, 1)
+	}
+	s.fotosBajadas = append(s.fotosBajadas, fotoEANBajada{direccion: direccion, foto: v})
 	return v, nil
 }
 
 // FotoSugeridaEAN devuelve la foto que sugiere una fuente para el código, para
 // mostrarla como miniatura en el alta: la baja el servidor (la pantalla nunca
 // le pide nada a un tercero). ErrSinFotoSugerida si no hay.
-func (s *Servicio) FotoSugeridaEAN(ctx context.Context, codigo string) (FotoLeida, error) {
-	sug, err := s.sugerenciaFotoEAN(ctx, codigo)
+func (s *Servicio) FotoSugeridaEAN(ctx context.Context, codigo, fuente string) (FotoLeida, error) {
+	sug, err := s.sugerenciaFotoEAN(ctx, codigo, fuente)
 	if err != nil {
 		return FotoLeida{}, err
 	}
@@ -113,8 +115,8 @@ func (s *Servicio) FotoSugeridaEAN(ctx context.Context, codigo string) (FotoLeid
 // UsarFotoSugeridaEAN baja la foto sugerida del código y la guarda como foto
 // del producto por el mismo camino que una foto subida (RF-56), con su
 // atribución al lado. El código tiene que ser de ese producto.
-func (s *Servicio) UsarFotoSugeridaEAN(ctx context.Context, productoID int64, codigo string) (FotoGuardada, dominio.AtribucionFoto, error) {
-	sug, err := s.sugerenciaFotoEAN(ctx, codigo)
+func (s *Servicio) UsarFotoSugeridaEAN(ctx context.Context, productoID int64, codigo, fuente string) (FotoGuardada, dominio.AtribucionFoto, error) {
+	sug, err := s.sugerenciaFotoEAN(ctx, codigo, fuente)
 	if err != nil {
 		return FotoGuardada{}, dominio.AtribucionFoto{}, err
 	}

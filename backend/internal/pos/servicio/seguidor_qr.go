@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 )
 
 type detalleSinVenta struct {
@@ -23,16 +24,19 @@ type detalleSinVenta struct {
 func (s *Servicio) publicarQR(i IntentoQR) {
 	// Si nadie escucha, la pantalla lo lee con CobroQRActual.
 	v := s.vistaQR(i)
+	for k := range v.Candidatas {
+		v.Candidatas[k].NombrePagador = "" // ADR 0100: el nombre no va en avisos
+	}
 	_ = s.avisadorQR.Publicar(avisoCobroQR, v)
-	// Para el visor del cliente (PC-5): solo lo que puede mostrarse.
-	_ = s.avisadorQR.Publicar(avisoCobroVisor, VisorQR{
-		VentaID: v.VentaID, MontoCentavos: v.MontoCentavos, Estado: v.Estado, VenceEn: v.VenceEn,
-	})
+	s.publicarCobroVisor(i)
 }
 
-// VisorQR es el mensaje WS cobro_visor: sin cuenta, mensajes ni datos del cliente.
+// VisorQR es el mensaje WS cobro_visor: sin el nombre de la cuenta, mensajes ni datos del cliente.
 type VisorQR struct {
-	VentaID       int64           `json:"venta_id"`
+	VentaID int64  `json:"venta_id"`
+	Medio   string `json:"medio"`
+	// Destino es el alias (o, sin alias, el CVU) mientras se espera una transferencia; si no, vacío.
+	Destino       string          `json:"destino"`
 	MontoCentavos dinero.Centavos `json:"monto_centavos"`
 	Estado        string          `json:"estado"`
 	VenceEn       time.Time       `json:"vence_en"`
@@ -298,7 +302,7 @@ func (s *Servicio) auditarQRMotivo(ctx context.Context, tx db.Ejecutor, accion s
 	monto dinero.Centavos, idExterno, motivo string) error {
 	entID := v.ID
 	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-		UsuarioID:     v.UsuarioID,
+		UsuarioID:     operador.ID(ctx, v.UsuarioID), // RN-21: quien lo hizo; los workers no traen operador
 		DispositivoID: v.DispositivoID,
 		Accion:        accion,
 		Entidad:       entidadVenta,
@@ -317,10 +321,10 @@ func (s *Servicio) aplicar(ctx context.Context, i *IntentoQR, o OrdenQR) error {
 	case intentoAprobado:
 		return s.cobrado(ctx, i, o)
 	}
-	mensaje := map[string]string{intentoVencido: "El cobro venció.", intentoRechazado: "El pago fue devuelto",
+	mensaje := map[string]string{intentoVencido: mensajeVencido, intentoRechazado: "El pago fue devuelto",
 		intentoCancelado: "El cobro se canceló."}[o.Resultado]
 	if o.Resultado == intentoCancelado && s.reloj.Ahora().After(i.VenceEn) {
-		mensaje = "El cobro venció."
+		mensaje = mensajeVencido
 	}
 	hacia := o.Resultado
 	if i.Estado == intentoTimeout {
@@ -400,6 +404,9 @@ func (s *Servicio) publicarResolucion(i *IntentoQR, res resolucionPago, ordenID 
 	}
 	if res.sinVenta != nil {
 		_ = s.avisadorQR.Publicar(avisoSinVenta, *res.sinVenta)
+	}
+	if res.cuotas != nil {
+		_ = s.avisadorQR.Publicar(avisoCuotas, *res.cuotas)
 	}
 	return nil
 }

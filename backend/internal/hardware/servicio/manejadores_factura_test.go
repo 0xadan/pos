@@ -57,7 +57,7 @@ func facturaImp(id, numero int64, doc int) servicio.FacturaImprimible {
 		Domicilio: "Calle Falsa 123, Peñaflor", InicioActividades: "2019-03-01",
 		PuntoVenta: 2, Numero: numero, FechaCbte: fechaFact, DocTipo: doc, DocNro: 0,
 		CondicionIVAID: 5, CondicionIVA: "Consumidor Final", NumeroTicket: 123, MontoCentavos: 495000,
-		CAE: "70123456789012", CAEVto: "2026-12-15", URLQR: "https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9",
+		CAE: "70123456789012", CAEVto: "2026-12-15", URLQR: "https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9",
 	}}
 }
 

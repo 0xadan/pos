@@ -106,6 +106,14 @@ const pedido = {
 }
 
 describe('reposicion (RF-18)', () => {
+  it('CP-87: trae quién anotó «Se acabó» y cuántos le faltan al borrador', async () => {
+    const anotado = { anotado_en: '2026-12-25T12:00:00.000Z', usuario_id: 2, usuario_nombre: 'Marta' }
+    const g = { ...repo.grupos[0], items: [{ ...itemRepo, anotado }, itemRepo], anotados: 1, anotados_fuera_del_borrador: 1 }
+    const r = await clienteCon(() => json(200, { ...repo, grupos: [g, repo.grupos[1]] })).cliente.reposicion()
+    expect(r.grupos[0].items.map((i) => i.anotado)).toEqual([{ anotadoEn: anotado.anotado_en, usuarioNombre: 'Marta' }, null])
+    expect(r.grupos.map((x) => x.anotadosFueraDelBorrador)).toEqual([1, 0])
+  })
+
   it('mapea los grupos, el sin proveedor y los ítems a camelCase', async () => {
     const { cliente, fetch } = clienteCon(() => json(200, repo))
     const r = await cliente.reposicion({ dias: 7 })

@@ -2,20 +2,25 @@
 // y aviso de pago (RF-06, RF-08, RF-53, RF-77, RN-03, RN-15, CP-05, CP-36). T-DIS-01 Tanda 4b.
 // Es una fábrica: se instancia UNA vez en CajaPC.svelte, en el <script> (los $effect necesitan el
 // dueño del componente). Se usa el objeto devuelto con sus getters; nunca se desestructura.
+import { textoAnotado, tomarPlan, verPlan, vuelveAlCobro } from '../lib/planCobro'
 import { untrack } from 'svelte'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
-import { cuentasParaMedio, mensajeErrorFiscal } from '../lib/cobro'
-import { botonesDe, crearClienteCobroQR, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
-import { accionCobro, crearCandidatasVistas, crearDedupeMarca, montoCobroManual, pedidoConPin } from '../lib/cobroCajaPuro'
+import { AVISO_COBRO_SIN_RESPUESTA, cuentasParaMedio, FALLO_EN_DUDA, FALLO_SIN_ANOTAR, FALLO_SIN_COBRAR, mensajeErrorFiscal, type MedioPago, type PagoParcialCobro } from '../lib/cobro'
+import { botonesDe, crearClienteCobroQR, usaPointIntegrado, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
+import {
+  abreCobroAMano, accionCobro, AVISO_SEGUNDO_ESC, avisoCobroDigital, crearCandidatasVistas, crearDedupeMarca, escEnEspera, guardarUltimoPedido, leerUltimoPedido, montoCobroManual, pedidoConPin, pedidoDeNuevo,
+  PLAZO_SEGUNDO_ESC_MS, type EscArmado, type UltimoPedidoCobro,
+} from '../lib/cobroCajaPuro'
 import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
 import { ventanaPin } from './ventanaPin.svelte'
 import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
 import { avisoReaperturaFallida, puedeAbrirCobro, type PedidoCobrar } from '../lib/ticket'
-import type { PasoCobro } from '../components/ModalCobro.svelte'
+import type { PasoCobro } from '../lib/listaMedios'
 import { cobroQR } from './cobroQR.svelte'
+import { cobrosRecibidos } from './cobrosRecibidos.svelte'
 import { api } from './sesion.svelte'
-import { ticket } from './ticket.svelte'
-import type { DatosUltimaVenta } from '../lib/ultimaVenta'
+import { clienteTicket, ticket } from './ticket.svelte'
+import { facturaPedidaDe, mediosDeLaVenta, type DatosUltimaVenta } from '../lib/ultimaVenta'
 
 export interface AvisoVentaCobrada extends DatosUltimaVenta {
   imprimir: boolean | null
@@ -28,11 +33,15 @@ export interface DepsCobroCaja {
   /** Espera a que la cola de lecturas termine lo que tiene. */
   esperarLecturas(): Promise<void>
   fijarAviso(texto: string | null): void
+  /** El aviso que está en la caja: el de «No llegó la respuesta» no lo borra abrir otro cobro (N-34). */
+  avisoActual?(): string | null
   fijarVentaAviso(aviso: AvisoVentaCobrada | null): void
   /** Vacía el texto del campo Código (estado). */
   limpiarEntradaCodigo(): void
   /** Vacía el campo Código en el DOM y le da el foco. */
   vaciarYEnfocarCodigo(): void
+  /** Abre la ventana de Ventas (para ver si un cobro sin respuesta quedó hecho, F-006). */
+  abrirVentas(): void
 }
 
 export function crearCobroCaja(deps: DepsCobroCaja) {
@@ -44,7 +53,9 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
   let cuentasCargadas = false
   const transferenciaHabilitada = $derived(cuentasParaMedio(cuentasCobro, 'TRANSFERENCIA').length > 0)
   const qrHabilitado = $derived(cuentasParaMedio(cuentasCobro, 'QR').length > 0)
-  const tarjetaHabilitada = $derived(cuentasParaMedio(cuentasCobro, 'TARJETA').length > 0)
+  const tarjetaHabilitada = $derived(
+    cuentasParaMedio(cuentasCobro, 'TARJETA').some((c) => c.admiteTarjetaManual !== false || usaPointIntegrado(qrIntegrado, pointIntegrado, c)),
+  )
   let cobroAbierto = $state(false)
   let reabriendoCobro = $state(false)
   let cobroPaso = $state<PasoCobro>('selector')
@@ -77,11 +88,13 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       .catch(() => {})
   }
 
-  function leerCobroQR(): void {
+  function leerCobroQR(alAplicar?: () => void): void {
     const pedidaEn = cobroQR.version()
     void clienteQR
       .ver()
-      .then((r) => cobroQR.leido(r, pedidaEn))
+      .then((r) => {
+        if (cobroQR.leido(r, pedidaEn)) alAplicar?.()
+      })
       .catch(() => {})
   }
 
@@ -105,7 +118,12 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     }
   }
 
-  async function abrirModalCobro(): Promise<void> {
+  // Medio con el que abrir el cobro (lo pide una espera terminada sin pago); null = Efectivo.
+  let medioInicial = $state<MedioPago | null>(null)
+  // Cuenta con la que abrir ese medio: la de la transferencia que llegó (RF-80); null = la de siempre.
+  let cuentaInicial = $state<number | null>(null)
+
+  async function abrirModalCobro(medio: MedioPago | null = null, cuentaId: number | null = null): Promise<void> {
     if (abriendoCobro || deps.operandoEspera() || deps.modalAbierto()) return
     abriendoCobro = true
     try {
@@ -125,7 +143,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
         deps.fijarAviso('Esta venta tiene un cobro en curso.')
         return
       }
-      deps.fijarAviso(null)
+      if (!hayAvisoDeDuda()) deps.fijarAviso(null)
       deps.fijarVentaAviso(null)
       await recargarCuentas(true)
       if (deps.modalAbierto()) return
@@ -135,6 +153,8 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       manualTransferencia = null
       manualPoint = null
       noCobradoQR = null
+      medioInicial = medio
+      cuentaInicial = cuentaId
       cobroAbierto = true
     } finally {
       abriendoCobro = false
@@ -143,6 +163,9 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
 
   function cerrarModalCobro(): void {
     if (ticket.estado.enviando || operandoQR) return
+    // Al salir del cobro no queda nada anotado (salvo que se haya ido a elegir el cliente).
+    const id = ticket.estado.venta?.id
+    if (id !== undefined && verPlan(id)?.pedidoId != null) tomarPlan(id)
     cobroAbierto = false
     cobroPaso = 'selector'
     cobroEnCampoTexto = false
@@ -177,11 +200,59 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     })
   }
 
-  async function alConfirmarCobro(pedido: PedidoCobrar): Promise<boolean> {
+  const nombreCuenta = (id: number | null | undefined): string => cuentasCobro.find((c) => c.id === id)?.nombre ?? ''
+
+  /** Un solo medio digital en el pedido (una venta mixta o fiada muestra el aviso de siempre). */
+  function digitalDe(ventaId: number, pedido: PedidoCobrar): Pick<AvisoVentaCobrada, 'digital'> {
+    const [p, ...resto] = pedido.pagos
+    if (p === undefined || resto.length > 0) return {}
+    if (p.medio !== 'QR' && p.medio !== 'TARJETA' && p.medio !== 'TRANSFERENCIA') return {}
+    return { digital: { ventaId, medio: p.medio, cuenta: nombreCuenta(p.cuentaCobroId), automatico: false } }
+  }
+
+  const hayAvisoDeDuda = (): boolean => deps.avisoActual?.() === AVISO_COBRO_SIN_RESPUESTA
+
+  async function alConfirmarCobro(confirmado: PedidoCobrar): Promise<boolean> {
     const totalPrevio = ticket.estado.venta?.totalFinalCentavos ?? 0
+    const clientePrevio = ticket.estado.venta?.cliente?.nombre ?? null
+    const ventaId = ticket.estado.venta?.id ?? null
+    // N-31: el pedido dice de qué venta es; también el que se reenvía con el PIN.
+    const pedido: PedidoCobrar = ventaId === null ? confirmado : { ...confirmado, ventaId }
+    const soltadosAntes = cobrosSoltados
     let res = await ticket.cobrar(pedido)
+    // El cajero dejó de esperar esta respuesta (F-006): un error tardío no abre nada; un cobro hecho sí se anuncia.
+    const tarde = cobrosSoltados !== soltadosAntes
+    if (res === null && tarde) return false
     if (res === null && ticket.estado.codigoError === 'pin_requerido') res = await cobrarConPin(pedido)
-    if (res === null) return false
+    if (res === null) {
+      const codigo = ticket.estado.codigoError
+      // Sin conexión el pedido pudo llegar igual: el aviso queda en la caja, también cuando la conexión vuelve.
+      if (codigo === 'sin_conexion') {
+        avisoIncierto = true
+        deps.fijarAviso(AVISO_COBRO_SIN_RESPUESTA)
+      }
+      // El cobro del que se salió sí había entrado: «no hay nada que cobrar» con los productos a la vista invita a
+      // cargarlos y cobrar otra vez. Se relee el ticket y se manda a mirar Ventas.
+      else if (ventaSoltada !== null && ventaSoltada === ventaId && (codigo === 'ticket_vacio' || codigo === 'ticket_modificado')) {
+        revisarEnVentas()
+        await ticket.cargar()
+      }
+      else if (codigo === 'error_interno') await aclararFallo(ventaId, pedido)
+      // N-31: el pedido era de un ticket que ya no es el de la caja. Se relee para mostrar el que hay; el mensaje queda.
+      else if (codigo === 'ticket_modificado') {
+        const texto = ticket.estado.error
+        await ticket.cargar()
+        if (ticket.estado.error === null) {
+          ticket.estado.error = texto
+          ticket.estado.codigoError = codigo
+        }
+      }
+      return false
+    }
+    if (tarde || avisoIncierto || hayAvisoDeDuda()) deps.fijarAviso(null)
+    avisoIncierto = false
+    ventaSoltada = null
+    cobrosRecibidos.releerTrasCobro() // el cobro pudo usar uno recibido o cerrar el ticket que esperaba
     deps.fijarVentaAviso({
       numeroTicket: res.venta.numeroTicket,
       totalCentavos: res.venta.totalFinalCentavos || totalPrevio,
@@ -189,7 +260,12 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       tuvoEfectivo: res.pagos.some((p) => p.medio === 'EFECTIVO'),
       soloEfectivo: res.pagos.length > 0 && res.pagos.every((p) => p.medio === 'EFECTIVO'),
       efectivoRecibidoCentavos: res.efectivoRecibidoCentavos,
+      // La respuesta trae todos los pagos de la venta, también los que ya había cobrado Mercado Pago.
+      medios: mediosDeLaVenta(undefined, res.pagos),
+      fiadoA: res.pagos.some((p) => p.medio === 'FIADO') ? (res.venta.cliente?.nombre ?? clientePrevio) : null,
       imprimir: res.imprimir,
+      ...digitalDe(res.venta.id, pedido),
+      ...facturaPedidaDe(res.venta, digitalDe(res.venta.id, pedido).digital !== undefined),
     })
     cobroAbierto = false
     cobroPaso = 'selector'
@@ -199,9 +275,81 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     return true
   }
 
+  /**
+   * El servidor falló al cobrar (U-100). «No se cobró nada» solo se dice si al releerlo sigue abierto el mismo ticket
+   * y sin nada cobrado; ante la duda se manda a mirar Ventas.
+   */
+  async function aclararFallo(ventaId: number | null, pedido: PedidoCobrar): Promise<void> {
+    ticket.estado.error = FALLO_EN_DUDA
+    const v = await clienteTicket.obtener().catch(() => null)
+    const sinCobrar = v !== null && v.id === ventaId && v.estado === 'EnCurso' && (v.pagosParciales ?? []).length === 0
+    // Con tarjeta o transferencia a mano el cliente ya pagó afuera: la venta no quedó anotada, pero la plata puede estar.
+    const soloCaja = pedido.pagos.every((p) => p.medio === 'EFECTIVO' || p.medio === 'FIADO')
+    // Si mientras tanto se cargó otra cosa o se cobró de nuevo, lo que dice la pantalla ya no es de este fallo.
+    if (sinCobrar && ticket.estado.error === FALLO_EN_DUDA) ticket.estado.error = soloCaja ? FALLO_SIN_COBRAR : FALLO_SIN_ANOTAR
+  }
+
+  // F-006: si la respuesta del cobro no vuelve, el cajero puede dejar de esperarla. El pedido NO se corta (el backend
+  // puede estar terminándolo) y nada se cobra de nuevo solo: se relee el ticket y se abre Ventas para mirar.
+  let cobrosSoltados = 0
+  /** La venta del cobro del que se salió sin respuesta, hasta que un cobro vuelva bien. */
+  let ventaSoltada: number | null = null
+  /** El aviso de duda lo dejó un cobro que falló por la conexión: el cobro siguiente que sale bien lo saca. */
+  let avisoIncierto = false
+  /** Cierra el cobro y abre Ventas con el aviso de duda. El aviso va después de abrir Ventas, que saca el que hubiera. */
+  function revisarEnVentas(): void {
+    cobroAbierto = false
+    cobroPaso = 'selector'
+    cobroEnCampoTexto = false
+    deps.abrirVentas()
+    deps.fijarAviso(AVISO_COBRO_SIN_RESPUESTA)
+  }
+  async function soltarCobro(): Promise<void> {
+    const venta = ticket.estado.venta?.id ?? null
+    if (!ticket.soltarCobro()) return
+    cobrosSoltados++
+    ventaSoltada = venta
+    // Ventas y el aviso no esperan a releer el ticket: si el sistema no contesta, esa lectura tampoco vuelve.
+    revisarEnVentas()
+    await ticket.cargar()
+  }
+
+  /** Volvió la conexión: el código del último pedido que falló por no tenerla ya no dice nada (F-021). */
+  function alVolverLaConexion(): void {
+    if (ultimoCodigoQR === 'sin_conexion') ultimoCodigoQR = null
+  }
+
   function textoDeError(e: unknown): string {
     ultimoCodigoQR = e instanceof ErrorApi ? e.codigo : null
     return e instanceof ErrorApi ? mensajeErrorFiscal(e.codigo, e.message) : MENSAJE_GENERICO
+  }
+
+  /** El pedido dice de qué venta es (N-39); «Cobrar de nuevo» ya trae la del cobro que repite. */
+  const conVenta = <P extends PedidoQR>(p: P): P => {
+    const id = p.ventaId ?? ticket.estado.venta?.id
+    return id === undefined ? p : { ...p, ventaId: id }
+  }
+
+  async function falloDeInicio(e: unknown): Promise<string> {
+    // N-39, como N-31: el pedido era de un ticket que ya no es el de la caja. Se relee para mostrar el que hay.
+    if (e instanceof ErrorApi && e.codigo === 'ticket_modificado') await ticket.cargar()
+    // La orden pudo quedar creada aunque se haya perdido la respuesta.
+    else leerCobroQR()
+    return textoDeError(e)
+  }
+
+  // Lo que el cajero confirmó en el último pedido que salió bien («Cobrar igual», el documento): «Cobrar de nuevo» lo
+  // repite, porque desde la espera no hay cómo confirmarlo otra vez (F-005). Para que también valga tras recargar la
+  // página (N-36) queda en sessionStorage sin el documento del cliente: ese ya lo guarda la venta (ADR 0137).
+  let ultimoPedido: UltimoPedidoCobro | null = leerUltimoPedido()
+  function recordarPedido(c: CobroQR, p: PedidoQR | PedidoPoint): void {
+    ultimoPedido = {
+      ventaId: c.ventaId,
+      cuentaCobroId: p.cuentaCobroId,
+      ...(p.receptor !== undefined ? { receptor: p.receptor } : {}),
+      ...(p.rubrosConfirmados !== undefined ? { rubrosConfirmados: p.rubrosConfirmados } : {}),
+    }
+    guardarUltimoPedido(ultimoPedido)
   }
 
   async function pedirQR(p: PedidoQR): Promise<string | null> {
@@ -211,16 +359,15 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     ultimoCodigoQR = null
     noCobradoQR = null
     try {
-      const c = await clienteQR.iniciar(p)
+      const c = await clienteQR.iniciar(conVenta(p))
+      recordarPedido(c, p)
       cobroAbierto = false
       cobroPaso = 'selector'
       cobroEnCampoTexto = false
       cobroQR.respuesta(c)
       return null
     } catch (e) {
-      // La orden pudo quedar creada aunque se haya perdido la respuesta.
-      leerCobroQR()
-      return textoDeError(e)
+      return await falloDeInicio(e)
     } finally {
       operandoQR = false
     }
@@ -233,15 +380,15 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     ultimoCodigoQR = null
     noCobradoQR = null
     try {
-      const c = await clienteQR.iniciarTransferencia(p)
+      const c = await clienteQR.iniciarTransferencia(conVenta(p))
+      recordarPedido(c, p)
       cobroAbierto = false
       cobroPaso = 'selector'
       cobroEnCampoTexto = false
       cobroQR.respuesta(c)
       return null
     } catch (e) {
-      leerCobroQR()
-      return textoDeError(e)
+      return await falloDeInicio(e)
     } finally {
       operandoQR = false
     }
@@ -254,15 +401,15 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     ultimoCodigoQR = null
     noCobradoQR = null
     try {
-      const c = await clienteQR.iniciarCobroPoint(p)
+      const c = await clienteQR.iniciarCobroPoint(conVenta(p))
+      recordarPedido(c, p)
       cobroAbierto = false
       cobroPaso = 'selector'
       cobroEnCampoTexto = false
       cobroQR.respuesta(c)
       return null
     } catch (e) {
-      leerCobroQR()
-      return textoDeError(e)
+      return await falloDeInicio(e)
     } finally {
       operandoQR = false
     }
@@ -284,32 +431,72 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     }
   }
 
+  /** Cancela la búsqueda de la transferencia y deja el ticket abierto (RF-08). `false`: no se canceló y la espera sigue. */
+  async function soltarTransferencia(): Promise<boolean> {
+    const c = cobroQR.estado.cobro
+    if (c === null || operandoQR) return false
+    operandoQR = true
+    errorQR = null
+    cerradoPorCajero = `${c.ventaId}-${c.numero}`
+    try {
+      const r = await clienteQR.cancelar()
+      if (r.estado !== 'Cancelado') {
+        cobroQR.respuesta(r)
+        return false
+      }
+      cobroPrevio = null
+      cobroQR.cerrar()
+      await ticket.cargar()
+      return true
+    } catch (e) {
+      cerradoPorCajero = ''
+      audio.error()
+      errorQR = textoDeError(e)
+      leerCobroQR()
+      return false
+    } finally {
+      operandoQR = false
+    }
+  }
+
+  // Esc en la espera (U-063, decisión D10 a): en la transferencia el primero avisa y el segundo cancela.
+  let escArmado: EscArmado | null = null
+  let relojEsc: ReturnType<typeof setTimeout> | undefined
+  /** El aviso y el segundo Esc van juntos: nunca queda uno sin el otro. */
+  function desarmarEsc(): void {
+    clearTimeout(relojEsc)
+    escArmado = null
+    if (errorQR === AVISO_SEGUNDO_ESC) errorQR = null
+  }
+  function escEnLaEspera(): void {
+    const c = cobroQR.estado.cobro
+    if (c === null || operandoQR) return
+    const r = escEnEspera(c, escArmado, Date.now())
+    desarmarEsc()
+    if (r.accion === 'avisar') {
+      audio.error()
+      escArmado = r.armado
+      errorQR = AVISO_SEGUNDO_ESC
+      // Vencido el plazo el aviso se va: ya no es cierto que el Esc siguiente cancele.
+      relojEsc = setTimeout(desarmarEsc, PLAZO_SEGUNDO_ESC_MS + 1)
+      return
+    }
+    void accionQR(r.accion)
+  }
+
   async function accionQR(b: BotonQR): Promise<void> {
     const c = cobroQR.estado.cobro
     if (c === null || operandoQR) return
+    desarmarEsc()
     errorQR = null
     if (b === 'volver') {
       cobroQR.cerrar()
+      if (vuelveAlCobro(verPlan(c.ventaId), hayParteCobrada(c.ventaId))) void reabrirCobroParcial()
       return
     }
     if (b === 'otro') {
-      if (c.medio === 'POINT') {
-        const baseCentavos = c.montoCentavos - c.recargoCentavos
-        const falla = await pedirPoint({
-          cuentaCobroId: c.cuentaCobroId,
-          montoCentavos: baseCentavos,
-          cuotas: c.cuotas || 1,
-          recargoPb: c.recargoPb,
-          imprimir: c.imprimir,
-        })
-        if (falla !== null) {
-          audio.error()
-          errorQR = falla
-        }
-        return
-      }
-      const pedir = c.medio === 'TRANSFERENCIA' ? pedirTransferencia : pedirQR
-      const falla = await pedir({ cuentaCobroId: c.cuentaCobroId, montoCentavos: c.montoCentavos, imprimir: c.imprimir })
+      const pedido = { ...pedidoDeNuevo(c, ultimoPedido), ventaId: c.ventaId }
+      const falla = await ('cuotas' in pedido ? pedirPoint(pedido) : c.medio === 'TRANSFERENCIA' ? pedirTransferencia(pedido) : pedirQR(pedido))
       if (falla !== null) {
         audio.error()
         errorQR = falla
@@ -317,12 +504,24 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       return
     }
     operandoQR = true
+    pasandoAMano = b === 'manual'
     if (b === 'cancelar' || b === 'manual') cerradoPorCajero = `${c.ventaId}-${c.numero}`
     try {
       const r = await clienteQR[b]()
       if (b === 'manual') {
         if (r.estado === 'Aprobado') {
           if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
+          return
+        }
+        if (!abreCobroAMano({ medio: c.medio, estado: r.estado }, cuentasCobro.find((x) => x.id === r.cuentaCobroId))) {
+          // Mercado Pago ya cerró la orden: se dice que no se cobró y la tarjeta se manda de nuevo al Point.
+          cerradoPorCajero = ''
+          pasandoAMano = false
+          if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
+          else {
+            audio.error()
+            noCobradoQR = `No se cobró: ${r.mensaje || 'El cobro se canceló.'}`
+          }
           return
         }
         cobroPrevio = null
@@ -345,30 +544,29 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       leerCobroQR()
     } finally {
       operandoQR = false
+      pasandoAMano = false
     }
   }
 
   function avisarCobradaQR(c: CobroQR): void {
     const v = ticketDelQR?.ventaId === c.ventaId ? ticketDelQR : null
     audio.ok()
-    deps.fijarVentaAviso({
-      numeroTicket: v?.numeroTicket ?? null,
-      // En un cobro mixto el aviso lleva el total de la venta, no el del último tramo.
-      totalCentavos: v?.conParciales ? v.totalCentavos + c.recargoCentavos : c.montoCentavos,
-      vueltoCentavos: 0,
-      tuvoEfectivo: false,
-      imprimir: null,
-    })
+    // N-34: ya hay un cobro bueno: la duda del anterior se va.
+    if (hayAvisoDeDuda()) deps.fijarAviso(null)
+    avisoIncierto = false
+    ventaSoltada = null
+    deps.fijarVentaAviso(avisoCobroDigital(c, v, nombreCuenta(c.cuentaCobroId)))
     ticket.establecerVenta(null)
     deps.limpiarEntradaCodigo()
     void ticket.cargar()
   }
 
   // El número de ticket se guarda mientras dura la espera.
-  let ticketDelQR: { ventaId: number; numeroTicket: number; totalCentavos: number; conParciales: boolean } | null = null
+  let ticketDelQR: { ventaId: number; numeroTicket: number; totalCentavos: number; conParciales: boolean; parciales: PagoParcialCobro[] } | null = null
   let cobroPrevio: CobroQR | null = null
   const dedupeMarca = crearDedupeMarca()
   const candidatasVistas = crearCandidatasVistas()
+  const candidatasLeidas: string[] = []
 
   /**
    * Los 4 $effect del cobro. Se llaman desde el <script> de CajaPC en el mismo lugar relativo que antes
@@ -383,6 +581,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
           numeroTicket: v.numeroTicket,
           totalCentavos: v.totalFinalCentavos,
           conParciales: (v.pagosParciales ?? []).some((p) => p.pasadoManual !== true),
+          parciales: v.pagosParciales ?? [],
         }
       }
     })
@@ -422,14 +621,13 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
           case 'cancelado-aviso':
             cobroPrevio = null
             cobroQR.cerrar()
-            void ticket.cargar()
+            void volverDeEspera(c.ventaId).then(() => (noCobradoQR = `No se cobró: ${c.mensaje || 'El cobro se canceló.'}`))
             audio.error()
-            noCobradoQR = `No se cobró: ${c.mensaje || 'El cobro se canceló.'}`
             break
           case 'cancelado-mudo':
             cobroPrevio = null
             cobroQR.cerrar()
-            void ticket.cargar()
+            void volverDeEspera(c.ventaId)
             break
           case 'volver-error':
             audio.error()
@@ -450,6 +648,15 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       })
     })
 
+    // El aviso de /ws no trae el nombre de quien pagó ni «ya facturada»: se piden al servidor (ADR 0113).
+    $effect(() => {
+      const c = esperaQR
+      if (c === null || c.medio !== 'TRANSFERENCIA' || c.candidatas.length === 0) return
+      const clave = `${c.ventaId}-${c.numero}-${c.candidatas.map((k) => k.id).join(',')}`
+      if (candidatasLeidas.includes(clave)) return
+      untrack(() => leerCobroQR(() => candidatasLeidas.push(clave)))
+    })
+
     // Cada aviso de pago suena una vez (D1, D6).
     $effect(() => {
       void cobroQR.estado
@@ -461,7 +668,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
 
   async function entenderPagoQR(intentoId: number): Promise<void> {
     try {
-      cobroQR.entendido(await clienteQR.entendido(intentoId))
+      cobroQR.entendido(await clienteQR.entendido(intentoId), intentoId)
     } catch (e) {
       audio.error()
       deps.fijarAviso(textoDeError(e))
@@ -474,6 +681,23 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     if (v === null || v.id !== c.ventaId) return 0
     const falta = v.restanteCentavos ?? v.totalFinalCentavos
     return Math.max(0, falta - (c.montoCentavos - c.recargoCentavos))
+  }
+
+  /** Los otros pagos que ya se cargaron, para la espera («Efectivo $2.000 ya anotado»). */
+  const anotadoEn = (c: CobroQR): string => textoAnotado(verPlan(c.ventaId))
+
+  // «Cargar a mano» abre el cobro por su cuenta: el aviso de que se canceló la orden no lo abre otra vez.
+  let pasandoAMano = false
+  /** El pago no entró: con otros ya anotados se vuelve al cobro como estaba; si no, al ticket. */
+  async function volverDeEspera(ventaId: number): Promise<void> {
+    if (pasandoAMano || !vuelveAlCobro(verPlan(ventaId), hayParteCobrada(ventaId))) await ticket.cargar()
+    else await reabrirCobroParcial()
+  }
+
+  /** Esa venta ya tiene una parte cobrada (las pasadas a mano sin terminar no cuentan). */
+  function hayParteCobrada(ventaId: number): boolean {
+    const v = ticket.estado.venta
+    return v !== null && v.id === ventaId && (v.pagosParciales ?? []).some((p) => p.pasadoManual !== true)
   }
 
   async function reabrirCobroParcial(): Promise<void> {
@@ -506,6 +730,8 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     manualTransferencia = null
     manualPoint = null
     noCobradoQR = null
+    medioInicial = null
+    cuentaInicial = null
     cobroPaso = 'selector'
     cobroEnCampoTexto = false
     cobroAbierto = true
@@ -521,6 +747,8 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     get transferenciaHabilitada() { return transferenciaHabilitada },
     get qrHabilitado() { return qrHabilitado },
     get tarjetaHabilitada() { return tarjetaHabilitada },
+    get medioInicial() { return medioInicial },
+    get cuentaInicial() { return cuentaInicial },
     get abierto() { return cobroAbierto },
     set abierto(v: boolean) { cobroAbierto = v },
     get reabriendo() { return reabriendoCobro },
@@ -549,13 +777,20 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     abrirModalCobro,
     cerrarModalCobro,
     alConfirmarCobro,
+    soltarCobro,
+    alVolverLaConexion,
+    escEnLaEspera,
     pedirQR,
     pedirTransferencia,
+    soltarTransferencia,
     pedirPoint,
     confirmarTransferencia,
     accionQR,
     entenderPagoQR,
     restoTrasTramo,
+    anotadoEn,
+    /** Fin de un cobro integrado (lo llaman los efectos; a la vista para las pruebas, donde no corren). */
+    avisarCobradaQR,
   }
 }
 

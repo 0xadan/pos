@@ -273,7 +273,9 @@ func TestPlanificarImportacion_EquivalenciasYCodigos_CP12(t *testing.T) {
 		{ID: 99, Referencia: ptr("4002"), Nombre: "Existente 4002", Tipo: dominio.TipoNormal, CategoriaID: 1, PrecioVentaCentavos: &precio4002},
 	}
 
-	plan, err := dominio.PlanificarImportacion(archivo, dominio.OpcionesImportacion{}, est, dominio.ConfigImportadorPorDefecto())
+	cfg := dominio.ConfigImportadorPorDefecto()
+	cfg.ReferenciaInicial = 4000 // para que la renumeración se cruce con 4000–4002
+	plan, err := dominio.PlanificarImportacion(archivo, dominio.OpcionesImportacion{}, est, cfg)
 	if err != nil {
 		t.Fatalf("PlanificarImportacion: %v", err)
 	}
@@ -281,7 +283,7 @@ func TestPlanificarImportacion_EquivalenciasYCodigos_CP12(t *testing.T) {
 	verificarInvarianteTotales(t, tot, len(plan.Resumen.Detalle))
 
 	if tot.Leidos != 15 || tot.Importados != 10 || tot.Descartados != 5 ||
-		tot.DescartadosGenericos != 4 || tot.InactivosOmitidos != 1 || tot.Renumerados != 4 {
+		tot.DescartadosGenericos != 4 || tot.InactivosOmitidos != 1 || tot.Renumerados != 3 {
 		t.Fatalf("totales = %+v; quiero Leidos=15 Importados=10 Descartados=5 (Genericos=4 Inactivos=1) Renumerados=4", tot)
 	}
 	// Advertencias: Terma (barra c), Arcor Fideo (barra 105), Alimento Gato (PRECIO-LIBRE), Producto de Balanza (BALANZA-PRECIO).
@@ -326,8 +328,12 @@ func TestPlanificarImportacion_EquivalenciasYCodigos_CP12(t *testing.T) {
 	vistas := map[string]bool{"4000": true, "4001": true, "4002": true}
 	for _, n := range []string{"Arcor Fideo 500g", "Choque Generico", "Codigo Con Letras", "Sin Referencia"} {
 		d := buscarDetallePorNombre(t, plan.Resumen, n)
-		if !d.Renumerado || d.ReferenciaFinal == "" {
-			t.Errorf("%s no quedó renumerado: %+v", n, d)
+		// El que venía sin código recibe uno, pero no cuenta como código que cambió (RF-49).
+		if d.Renumerado != (n != "Sin Referencia") || d.ReferenciaFinal == "" {
+			t.Errorf("%s no quedó renumerado como se esperaba: %+v", n, d)
+		}
+		if n == "Sin Referencia" && strings.Contains(d.Mensaje, "Renumerado") {
+			t.Errorf("sin código de origen no dice «Renumerado»: %q", d.Mensaje)
 		}
 		if err := dominio.ValidarReferencia(d.ReferenciaFinal); err != nil {
 			t.Errorf("%s referencia final %q inválida: %v", n, d.ReferenciaFinal, err)
@@ -611,6 +617,17 @@ func TestPlanificarImportacion_PreciosTopesYDuplicados_RF49(t *testing.T) {
 					"5002;Pesable Curado;250.0;  ",
 					"5003;Libre Curado;999.0;",
 					"5004;Nuevo Sin Costo;150.0;",
+				}, "\n"),
+			},
+			{
+				// StarPOS trae «0.0» en casi todos los costos (RF-49).
+				nombre: "CSV con costo 0.0",
+				csv: strings.Join([]string{
+					"referencia;nombre;precio;costo",
+					"5001;Normal Curado;120.0;0.0",
+					"5002;Pesable Curado;250.0;0",
+					"5003;Libre Curado;999.0;0.0",
+					"5004;Nuevo Sin Costo;150.0;0.0",
 				}, "\n"),
 			},
 		}

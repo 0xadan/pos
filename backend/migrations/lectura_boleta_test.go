@@ -1,9 +1,6 @@
 // RN-24 RF-41 7.2 (tablas fuera del maestro: propuesta 0038, ADR 0057) @PC-5 T-PC5-09 dec. 16 y 18:
 // migración 0044_lectura_boleta.sql, solo hacia adelante.
 //
-// NOTA PARA dev-backend: el runner exige numeración sin huecos y esta rama llega hasta 0039; la 0044
-// está reservada (reservar.py) y estas pruebas quedan rojas hasta que 0040-0043 entren a la rama (merge).
-//
 // Contrato fijado (STRICT, fechas con db.Fecha):
 //
 //	lectura_boleta (id, boleta_token TEXT UNIQUE NOT NULL, proveedor_id → proveedor, usuario_id → usuario,
@@ -123,15 +120,15 @@ func TestMigracion0044_SoloAgregado(t *testing.T) {
 	}
 }
 
-// dec. 16: índice único parcial sobre compra.archivo_path: los NULL se repiten, un archivo no.
+// dec. 16: un archivo_path, una compra; los NULL se repiten. Desde 0132 lo cuida un trigger (una anulada no cuenta).
 func TestMigracion0044_IndiceArchivoUnico(t *testing.T) {
 	b := abrir(t)
 	prov := nuevoProveedor(t, b, "Distribuidora Sur")
 	usuario := nuevoUsuario(t, b)
 
-	if n := contar(t, b, `SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'compra_archivo_unico'
-		AND tbl_name = 'compra' AND sql LIKE '%UNIQUE%' AND sql LIKE '%WHERE%'`); n != 1 {
-		t.Fatalf("índice único parcial compra_archivo_unico = %d; quiero 1", n)
+	if n := contar(t, b, `SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'compra_archivo_unico'
+		AND tbl_name = 'compra'`); n != 1 {
+		t.Fatalf("trigger compra_archivo_unico = %d; quiero 1", n)
 	}
 	debeAndar(t, b, insCompra, prov, usuario, "2026-12-07", nil, 100, "MANUAL", nil, "m-1", ahora)
 	debeAndar(t, b, insCompra, prov, usuario, "2026-12-07", nil, 100, "MANUAL", nil, "m-2", ahora)

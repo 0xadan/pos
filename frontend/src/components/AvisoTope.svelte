@@ -4,22 +4,27 @@
   import { formatearPantalla } from '../lib/dinero'
   import type { ResumenTope } from '../lib/topeApi'
   import { claseNivelTope, textoPorcentajePB, textoRecordatorio } from '../lib/topeVista'
+  import Boton from './base/Boton.svelte'
+  import Icono from './base/Icono.svelte'
 
   let { resumen, onEntendido }: { resumen: ResumenTope; onEntendido: () => void } = $props()
 </script>
 
 {#if resumen.recordatorio}
-  <div class="rounded-[12px] border border-aviso-borde bg-aviso-fondo p-[1em]" role="status" aria-label="Recategorización">
-    <p class="text-lg font-semibold text-aviso-texto">{textoRecordatorio(resumen.recordatorio.vence)}</p>
-    <ul class="mt-2 space-y-1 text-base text-tinta">
-      {#each resumen.cuits as c (c.cuit)}
-        <li class="flex flex-wrap items-center gap-3">
-          <span class="font-semibold" title={c.cuit}>{c.razonSocial || c.cuit}</span>
-          <span>Facturado {formatearPantalla(c.facturadoCentavos)}</span>
-          <span class="rounded-full px-2 py-0.5 text-sm font-semibold {claseNivelTope(c.nivel)}">{textoPorcentajePB(c.porcentajePB)}</span>
-        </li>
-      {/each}
-    </ul>
-    <button type="button" class="mt-3 min-h-11 rounded-lg bg-aviso-texto px-4 py-2 font-semibold text-white" tabindex="-1" onclick={onEntendido}>Entendido</button>
+  <div class="flex items-center gap-2.5 rounded-control border border-atencion-borde bg-atencion-fondo px-2.5 py-2 text-control" role="status" aria-label="Recategorización">
+    <Icono nombre="atencion" tamano={18} class="text-atencion" />
+    <div class="min-w-0 flex-1">
+      <b>{textoRecordatorio(resumen.recordatorio.vence)}</b>
+      <ul class="m-0 list-none p-0 text-detalle">
+        {#each resumen.cuits as c (c.cuit)}
+          <li class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold" title={c.cuit}>{c.razonSocial || c.cuit}</span>
+            <span class="tabular-nums">Facturado {formatearPantalla(c.facturadoCentavos)}</span>
+            <span class="rounded-full px-2 font-bold {claseNivelTope(c.nivel)}">{textoPorcentajePB(c.porcentajePB)}</span>
+          </li>
+        {/each}
+      </ul>
+    </div>
+    <Boton tamano="chico" sinFoco onclick={onEntendido}>Entendido</Boton>
   </div>
 {/if}

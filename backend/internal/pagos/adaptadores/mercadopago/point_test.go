@@ -443,3 +443,20 @@ func TestPoint_Devolver_TotalYParcial_RF53(t *testing.T) {
 		}
 	})
 }
+
+// RF-33: un 202 del refund es un pedido aceptado; sin «refunded» no está devuelta.
+func TestPoint_Devolver_202NoEsDevuelta(t *testing.T) {
+	for _, c := range []struct {
+		status string
+		quiero dominio.EstadoTerminal
+	}{{"processed", dominio.TerminalPendiente}, {"refunded", dominio.TerminalDevuelto}} {
+		cli := ordenes(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = w.Write([]byte(`{"id":"ORD_PT_1","status":"` + c.status + `"}`))
+		})
+		r, err := cli.Devolver(t.Context(), dominio.PedidoTerminalDevolucion{ClaveIdempotencia: "d", OrdenID: "ORD_PT_1", Token: centinela})
+		if err != nil || r.Estado != c.quiero {
+			t.Fatalf("202 %s = %+v, %v; quiero %v", c.status, r, err, c.quiero)
+		}
+	}
+}

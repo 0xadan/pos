@@ -5,22 +5,19 @@ import { formatearPantalla } from './dinero'
 import type { InformeControl, Periodo, TipoEventoControl } from './informesApi'
 import { rangoInvertido } from './rangoFechas'
 
-export type VistaControl = 'eventos' | 'usuarios'
-
-export const VISTAS_CONTROL: ReadonlyArray<{ id: VistaControl; nombre: string }> = [
-  { id: 'eventos', nombre: 'Eventos' },
-  { id: 'usuarios', nombre: 'Por usuario' },
-]
-
 export const ROTULOS_TIPO: Record<TipoEventoControl, string> = {
-  CAJON_SIN_VENTA: 'Cajón sin venta',
-  ANULACION: 'Anulación',
+  CAJON_SIN_VENTA: 'Cajón abierto sin venta',
+  ANULACION: 'Devolución',
   DESCUENTO: 'Descuento',
+  TICKET_CANCELADO: 'Ticket cancelado',
+  RENGLON_QUITADO: 'Renglón quitado',
+  RETIRO: 'Retiro',
+  INGRESO: 'Ingreso',
 }
 
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_CONTROL = 'No se pudo cargar el informe.'
-export const MENSAJE_VACIO_CONTROL = 'Sin eventos en el período.'
+export const MENSAJE_VACIO_CONTROL = 'No hubo movimientos de este tipo en el período.'
 /** Cuánto dura «✓ Descargado» en el botón del CSV. */
 export const MS_DESCARGADO = 2000
 
@@ -49,6 +46,9 @@ export interface FilaEventoControl {
   autorizo: string
   motivo: string
   importe: string
+  tipoId: TipoEventoControl
+  /** «Qué pasó» en una frase: el motivo; en un descuento sin motivo, a qué se aplicó. */
+  texto: string
 }
 
 /** Eventos del más nuevo al más viejo (la API los manda al revés; decisión 3 del Dueño). */
@@ -61,46 +61,53 @@ export function filasEventos(inf: InformeControl): FilaEventoControl[] {
     autorizo: texto(e.autorizante),
     motivo: texto(e.motivo),
     importe: e.tipo === 'CAJON_SIN_VENTA' ? SIN_DATO : formatearPantalla(e.montoCentavos),
+    tipoId: e.tipo,
+    texto: texto(e.motivo.trim() !== '' || e.tipo !== 'DESCUENTO' ? e.motivo : e.detalle),
   }))
 }
 
 export interface FilaUsuarioControl {
   usuario: string
   cajones: string
-  anulaciones: string
-  anulado: string
+  /** Es quien más veces abrió el cajón (más de una, y sin empate). */
+  destacado: boolean
+  cancelados: string
+  cancelado: string
   descuentos: string
   descontado: string
 }
 
 export function filasUsuarios(inf: InformeControl): FilaUsuarioControl[] {
+  const mayor = Math.max(0, ...inf.usuarios.map((u) => u.cajones))
+  const unico = mayor > 1 && inf.usuarios.filter((u) => u.cajones === mayor).length === 1
   return inf.usuarios.map((u) => ({
     usuario: texto(u.usuario),
     cajones: String(u.cajones),
-    anulaciones: String(u.anulaciones),
-    anulado: formatearPantalla(u.anuladoCentavos),
+    destacado: unico && u.cajones === mayor,
+    cancelados: u.cancelados === undefined ? SIN_DATO : String(u.cancelados),
+    cancelado: u.cancelados === undefined ? SIN_DATO : formatearPantalla(u.canceladoCentavos ?? 0),
     descuentos: String(u.descuentos),
     descontado: formatearPantalla(u.descontadoCentavos),
   }))
 }
 
 export interface TarjetaControl {
-  id: 'cajones' | 'anulaciones' | 'descuentos'
+  id: 'cajones' | 'cancelados' | 'descuentos'
   rotulo: string
   cantidad: string
-  /** null: sin importe («Cajón sin venta», o mientras carga o con error). */
+  /** null: sin importe («Cajón sin venta», sin dato, o mientras carga o con error). */
   importe: string | null
 }
 
-/** Las tres tarjetas, neutras; «—» sin informe cargado. */
+/** Las tres tarjetas, neutras; «—» sin informe cargado o sin el dato. */
 export function tarjetasControl(inf: InformeControl | null): TarjetaControl[] {
   return [
-    { id: 'cajones', rotulo: 'Cajón sin venta', cantidad: inf ? String(inf.cajones) : SIN_DATO, importe: null },
+    { id: 'cajones', rotulo: 'Veces que se abrió el cajón sin venta', cantidad: inf ? String(inf.cajones) : SIN_DATO, importe: null },
     {
-      id: 'anulaciones',
-      rotulo: 'Anulaciones',
-      cantidad: inf ? String(inf.anulaciones) : SIN_DATO,
-      importe: inf ? formatearPantalla(inf.anuladoCentavos) : null,
+      id: 'cancelados',
+      rotulo: 'Tickets cancelados',
+      cantidad: inf?.cancelados === undefined ? SIN_DATO : String(inf.cancelados),
+      importe: inf?.cancelados === undefined ? null : formatearPantalla(inf.canceladoCentavos ?? 0),
     },
     {
       id: 'descuentos',

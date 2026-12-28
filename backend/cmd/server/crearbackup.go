@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	txtPedirFraseCrear   = "Frase del Dueño para cifrar el backup:"
+	txtPedirFraseCrear   = "Frase del Dueño (contraseña de las copias) para cifrar el backup:"
 	txtRepetirFraseCrear = "Repetí la frase del Dueño:"
 )
 

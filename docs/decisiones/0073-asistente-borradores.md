@@ -1,6 +1,6 @@
 # 0073 — Asistente con borradores: cinco funciones (cuatro escriben borradores), paso en la misma transacción, adjunto de boleta y revisión guardada 24 h
 
-- Estado: aceptada (2026-12-16, Dueño delegado; backend en T-PC6-09, pantalla pendiente en `docs/tareas/FRONTEND-PENDIENTE.md`)
+- Estado: aceptada (2026-12-16, Dueño delegado; backend en T-PC6-09, pantalla pendiente en `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`)
 - Tarea: T-PC6-09
 - Requisitos: RF-83 (borradores del asistente), RN-24 (IA: solo Dueño, nada cambia, dato hostil, tope y registro), RN-25 (piso de margen de ofertas), RN-21 (lo que confirma el Dueño sigue sus reglas), RF-41 y ADR 0057 (lectura de boletas), RF-15, RF-16, RF-18, RF-90 (etiquetas, cartel, reposición, pedido), HU-23 `@PC-6`, CP-53, CP-54, CP-55, CP-56, CP-57
 - Complementa: ADR 0022 (asistente), 0058 (consultas y función calling), 0059 (conversador Gemini)
@@ -77,7 +77,7 @@ El maestro (7.2) ya prevé `ASISTENTE_PASO`, `origen` y `asistente_paso_id` en `
 - La oferta que arma el asistente nunca sale activa sola ni baja el piso de margen (RN-25). Si cumple el piso queda en BORRADOR y el Dueño decide.
 - Lo que el modelo puede hacer se limita a cuatro borradores y una lectura de boleta; `TestHerramientas_ListaBlanca` (16) y `TestHerramientas_SinFuncionesProhibidas` lo fijan.
 - Costo de IA: la lectura de boleta cuenta en `boleta_lecturas_por_dia`; los otros borradores no llaman a ningún LLM extra.
-- La pantalla no existe todavía: el backend queda «cerrada salvo [Frontend]» y la pantalla se anota en `FRONTEND-PENDIENTE.md`.
+- La pantalla no existe todavía: el backend queda «cerrada salvo [Frontend]» y la pantalla se anota en `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`.
 - Desvíos de 7.2: `compra` (punto 9) y las tablas `asistente_adjunto`, `lectura_boleta_revision` y la columna `asistente_adjunto_id`. Se proponen en 0048; si no se aprueban, el código no cambia.
 - Cambios en `CLAUDE.md`: sí. Stack: el asistente pasa de 11 a 16 funciones (12 de lectura + 4 de borrador). Red: la foto de boleta adjunta al asistente también va a Gemini cuando el Dueño pide «cargala», con el mismo tope `boleta_lecturas_por_dia`. Después se regeneran los adaptadores.
 

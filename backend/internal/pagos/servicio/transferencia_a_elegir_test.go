@@ -66,10 +66,10 @@ func TestM18_DosTransferenciasIgualesEsperanEleccion(t *testing.T) {
 		t.Fatalf("a elegir = %+v; quiero el pago 1 (ticket 41) con 2 candidatos", l)
 	}
 	otro := e.cobroEn(dominio.CobroRecibidoAFacturar, dominio.TipoCobroTransferenciaCVU, "6003", montoIgual+1, e.reloj.Ahora())
-	if err := e.svc.ElegirTransferencia(e.ctx, 1, &otro); !errors.Is(err, dominio.ErrCobroNoCorresponde) {
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &otro, pin); !errors.Is(err, dominio.ErrCobroNoCorresponde) {
 		t.Errorf("elegir un cobro de otro monto = %v; quiero ErrCobroNoCorresponde", err)
 	}
-	if err := e.svc.ElegirTransferencia(e.ctx, 1, &b); err != nil {
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &b, pin); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE pago_id = 1 AND id = ?`, b); n != 1 {
@@ -84,7 +84,7 @@ func TestM18_DosTransferenciasIgualesEsperanEleccion(t *testing.T) {
 	if l := e.aElegir(); len(l) != 0 {
 		t.Errorf("después de elegir quedan %+v", l)
 	}
-	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a); !errors.Is(err, dominio.ErrTransferenciaResuelta) {
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a, pin); !errors.Is(err, dominio.ErrTransferenciaResuelta) {
 		t.Errorf("elegir dos veces = %v; quiero ErrTransferenciaResuelta", err)
 	}
 	if n := e.auditorias(servicio.AccionTransferenciaElegida); n != 1 {
@@ -95,7 +95,7 @@ func TestM18_DosTransferenciasIgualesEsperanEleccion(t *testing.T) {
 func TestM18_NingunaDeEstas(t *testing.T) {
 	e, a, b := dosIguales(t)
 	e.vincular(1)
-	if err := e.svc.ElegirTransferencia(e.ctx, 1, nil); err != nil {
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, nil, pin); err != nil {
 		t.Fatal(err)
 	}
 	if l := e.aElegir(); len(l) != 0 {
@@ -123,14 +123,14 @@ func TestM18_DosVentasIguales(t *testing.T) {
 	if l := e.aElegir(); len(l) != 2 {
 		t.Fatalf("a elegir = %d; quiero 2", len(l))
 	}
-	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a); err != nil {
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a, pin); err != nil {
 		t.Fatal(err)
 	}
 	l := e.aElegir()
 	if len(l) != 1 || l[0].PagoID != 2 || len(l[0].Candidatos) != 1 || l[0].Candidatos[0].ID != b {
 		t.Fatalf("a elegir = %+v; quiero solo el pago 2 con el cobro %d", l, b)
 	}
-	if err := e.svc.ElegirTransferencia(e.ctx, 2, &b); err != nil {
+	if err := e.svc.ElegirTransferencia(e.ctx, 2, &b, pin); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -144,7 +144,7 @@ func TestM18_SinOpcionesSeSuelta(t *testing.T) {
 	e.pagoManual(3, 3, 43, montoIgual, e.reloj.Ahora().Add(-2*time.Minute))
 	e.vincular(3)
 	for pago, cobro := range map[int64]int64{1: a, 2: b} {
-		if err := e.svc.ElegirTransferencia(e.ctx, pago, &cobro); err != nil {
+		if err := e.svc.ElegirTransferencia(e.ctx, pago, &cobro, pin); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -183,7 +183,7 @@ func TestM18_ElNuevoNoLeSacaElCobroAlQueEspera(t *testing.T) {
 		t.Fatalf("resultado = %+v; quiero que el pago 2 también espere", res)
 	}
 	// Al elegir a para el 1, b queda solo para el 2, que sigue esperando.
-	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a); err != nil {
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a, pin); err != nil {
 		t.Fatal(err)
 	}
 	if l := e.aElegir(); len(l) != 1 || l[0].PagoID != 2 || len(l[0].Candidatos) != 1 || l[0].Candidatos[0].ID != b {
@@ -205,5 +205,77 @@ func TestM18_FacturaPedidaCuentaComoFacturada(t *testing.T) {
 		servicio.EventoCobroRecibidoFacturacionPedida, a, f, f)
 	if res := e.vincular(1); !res.HayQueElegir {
 		t.Error("con una factura pedida en la cola, el pago tiene que esperar")
+	}
+}
+
+// RN-21 RN-23.3 (auditoría 2026-12-26, B-024 y F-018; decisión del Dueño, enmienda del ADR 0084): elegir a qué cobro
+// corresponde un pago decide si ese pago se factura. Pide el PIN del Dueño y queda auditado con quién lo autorizó.
+// Sin PIN o con uno malo no se vincula ni se audita nada.
+func TestElegirTransferencia_PidePIN_B024(t *testing.T) {
+	e, _, b := dosIguales(t)
+	e.vincular(1)
+	sinTocar := func(paso string) {
+		t.Helper()
+		if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE pago_id = 1`); n != 0 {
+			t.Fatalf("%s: quedó un cobro vinculado al pago", paso)
+		}
+		if n := e.auditorias(servicio.AccionTransferenciaElegida); n != 0 {
+			t.Fatalf("%s: auditorías = %d; quiero 0", paso, n)
+		}
+		if l := e.aElegir(); len(l) != 1 {
+			t.Fatalf("%s: a elegir = %+v; quiero que siga esperando", paso, l)
+		}
+	}
+	err := e.svc.ElegirTransferencia(e.ctx, 1, &b, "")
+	if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoPINRequerido {
+		t.Fatalf("sin PIN = %v; quiero %s", err, dominio.CodigoPINRequerido)
+	}
+	sinTocar("sin PIN")
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &b, "0000"); err == nil {
+		t.Fatal("con un PIN malo = nil; quiero error")
+	}
+	sinTocar("PIN malo")
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, nil, ""); err == nil {
+		t.Fatal("«Ninguna de estas» sin PIN = nil; quiero error")
+	}
+	sinTocar("ninguna, sin PIN")
+
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &b, pin); err != nil {
+		t.Fatalf("con el PIN: %v", err)
+	}
+	if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE pago_id = 1 AND id = ?`, b); n != 1 {
+		t.Error("con el PIN, el cobro elegido no quedó vinculado")
+	}
+	if n := e.n(`SELECT count(*) FROM log_auditoria WHERE accion = ? AND autorizado_por IS NOT NULL`, servicio.AccionTransferenciaElegida); n != 1 {
+		t.Errorf("auditorías con quién autorizó = %d; quiero 1", n)
+	}
+}
+
+// RN-21 RN-23.3 (auditoría, N-37; decisión del Dueño, 2026-12-27): «No es venta» en un cobro que es candidato de un pago
+// que espera elección decide si ese pago se factura: pide el PIN del Dueño y queda quién lo autorizó. En los demás
+// cobros sigue sin PIN.
+func TestNoEsVenta_CandidatoDeUnaEleccionPidePIN_N37(t *testing.T) {
+	e, _, _ := dosIguales(t)
+	cand := e.cobroEn(dominio.CobroRecibidoRecibido, dominio.TipoCobroTransferenciaCVU, "6003", montoIgual, e.reloj.Ahora().Add(-30*time.Second))
+	otro := e.cobroEn(dominio.CobroRecibidoRecibido, dominio.TipoCobroTransferenciaCVU, "6004", montoIgual+100, e.reloj.Ahora().Add(-30*time.Second))
+	e.vincular(1)
+	_, err := e.svc.MarcarNoEsVenta(e.ctx, cand, "")
+	if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoPINRequerido {
+		t.Fatalf("sin PIN = %v; quiero %s", err, dominio.CodigoPINRequerido)
+	}
+	if _, err := e.svc.MarcarNoEsVenta(e.ctx, cand, "0000"); err == nil {
+		t.Fatal("con un PIN malo = nil; quiero error")
+	}
+	if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE estado = 'NoEsVenta'`); n != 0 || len(e.aElegir()) != 1 {
+		t.Fatalf("sin PIN bueno quedaron %d en NoEsVenta; quiero 0 y el pago esperando", n)
+	}
+	if _, err := e.svc.MarcarNoEsVenta(e.ctx, otro, ""); err != nil {
+		t.Errorf("cobro que no hace esperar a nadie = %v; quiero sin PIN", err)
+	}
+	if _, err := e.svc.MarcarNoEsVenta(e.ctx, cand, pin); err != nil {
+		t.Fatalf("con el PIN: %v", err)
+	}
+	if n := e.n(`SELECT count(*) FROM log_auditoria WHERE accion = ? AND entidad_id = ? AND autorizado_por IS NOT NULL`, servicio.AccionCobroNoEsVenta, cand); n != 1 {
+		t.Errorf("auditorías con quién autorizó = %d; quiero 1", n)
 	}
 }

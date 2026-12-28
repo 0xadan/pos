@@ -29,10 +29,11 @@ async function cap(page: Page, nombre: string): Promise<void> {
 async function entrar(page: Page): Promise<void> {
   await abrirEmparejada(page)
   productoId = await asegurarProducto(page, { nombre: NOMBRE, precioCentavos: 90_000 })
+  // «Cámara» solo está sin foto cargada.
+  await page.request.delete(`/api/productos/${productoId}/foto`, { headers: { Origin: ORIGEN } })
   await page.goto(`/#/productos/${productoId}`)
-  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-producto')).toBeVisible()
-  await expect(page.getByRole('heading', { name: NOMBRE })).toBeVisible()
+  await expect(page.getByRole('heading', { name: NOMBRE, level: 2 })).toBeVisible()
 }
 
 // RF-56: con cámara, «Sacar» sube el cuadro como JPEG y cierra el modal; la cámara se apaga.
@@ -50,7 +51,7 @@ test('productos-foto-webcam: «Sacar» sube un JPEG y cierra', async ({ page }) 
   })
   await page.getByTestId('foto-webcam').click()
   const modal = page.getByTestId('modal-webcam')
-  await expect(modal.getByRole('heading', { name: 'Sacar con la webcam' })).toBeVisible()
+  await expect(modal.getByRole('heading', { name: 'Sacar con la cámara' })).toBeVisible()
   const video = modal.locator('video')
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0)
   await cap(page, 'ProductoFotoWebcam')

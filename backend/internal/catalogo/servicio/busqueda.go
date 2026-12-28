@@ -111,7 +111,7 @@ func (s *Servicio) BuscarProductos(ctx context.Context, q db.Ejecutor, f FiltroB
 	// los exactos aparte, por índice (revisión F4, ronda 1).
 	var f2 FiltroCandidatos
 	porNombre := f.Tipo != dominio.BusquedaReferencia
-	tolerante := porNombre && s.busq.Tolerante
+	tolerante := porNombre && s.busqueda().Tolerante
 	var (
 		palabras []string
 		sinon    dominio.Sinonimos

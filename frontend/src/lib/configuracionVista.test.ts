@@ -1,8 +1,6 @@
 // T-PC1-24, correcciones de revisión. RF-07 RF-40 RF-59 RN-15 RNF-10.
 import { describe, expect, it } from 'vitest'
-import type { Generico } from './configuracionApi'
-import type { CuentaCobro, DatosCuenta } from './cuentasApi'
-import { filaDeGenerico, mezclarFilas, mismaCuenta, parsearUmbralLector, textoValorFlag } from './configuracionVista'
+import { parsearUmbralLector, textoValorFlag } from './configuracionVista'
 import { centavosAEntrada, parsearCentavos } from './dinero'
 
 describe('redondeo de precios en pantalla (RF-40)', () => {
@@ -53,43 +51,3 @@ describe('opciones deshabilitadas (RNF-10)', () => {
   })
 })
 
-describe('cuenta sin cambios (RF-07)', () => {
-  const datos: DatosCuenta = {
-    cuit: '20111111112',
-    tipo: 'MANUAL',
-    nombre: 'Cuenta',
-    alias: null,
-    cvu: null,
-    terminalId: null,
-    admiteTransferencia: true,
-    admiteQr: false,
-    admiteTarjeta: false,
-  }
-  const cuenta = { ...datos, id: 1, activo: true } as CuentaCobro
-
-  it('igual a la guardada', () => {
-    expect(mismaCuenta(cuenta, datos)).toBe(true)
-  })
-
-  it.each([{ nombre: 'Otra' }, { alias: 'mi.alias' }, { admiteQr: true }])('cambia %o', (cambio) => {
-    expect(mismaCuenta(cuenta, { ...datos, ...cambio })).toBe(false)
-  })
-})
-
-describe('genéricos: guardar una fila (RF-59)', () => {
-  const g = (codigo: string, nombre: string): Generico => ({ id: Number(codigo), codigo, nombre, categoriaId: 1, margenEstimadoPb: 3000 })
-
-  it('conserva lo editado en las otras', () => {
-    const previos = [g('01', 'Uno'), g('02', 'Dos'), g('03', 'Tres')]
-    const filas = previos.map(filaDeGenerico)
-    filas[0].nombre = 'Uno guardado'
-    filas[1].margen = '45'
-    const nuevos = [g('01', 'Uno guardado'), g('02', 'Dos'), g('03', 'Tres nuevo')]
-    const r = mezclarFilas(filas, previos, nuevos, '01')
-    expect(r.map((f) => [f.nombre, f.margen])).toEqual([
-      ['Uno guardado', '30'],
-      ['Dos', '45'],
-      ['Tres nuevo', '30'],
-    ])
-  })
-})

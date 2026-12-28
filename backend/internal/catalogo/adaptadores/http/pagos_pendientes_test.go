@@ -50,14 +50,14 @@ func TestHTTP_PagosPendientes_CicloEIdempotencia_RF43(t *testing.T) {
 	}
 	// La misma clave con otros datos: 409.
 	otro := pagoCuerpo("p-1", sur, "Factura A-0001", 15_000_100, "2026-12-05")
-	a.pedir("POST", "/api/pagos-pendientes", otro).quiereMsj(t, 409, "solicitud_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla.")
+	a.pedir("POST", "/api/pagos-pendientes", otro).quiereMsj(t, 409, "clave_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla.")
 	if a.contar("SELECT count(*) FROM pago_pendiente_proveedor") != 1 {
 		t.Fatalf("la repetición creó otro pago")
 	}
 
 	// Pago repetido: mismo proveedor, monto y vence con otra clave.
 	igual := pagoCuerpo("p-2", sur, "Otra factura", 15_000_000, "2026-12-05")
-	a.pedir("POST", "/api/pagos-pendientes", igual).quiereMsj(t, 409, "pago_repetido", "Ya anotaste un pago igual a ese proveedor. ¿Lo cargo igual?")
+	a.pedir("POST", "/api/pagos-pendientes", igual).quiereMsj(t, 409, "pago_repetido", "Ya hay un pago igual anotado para el 05/12. ¿Anotarlo de nuevo?")
 	igual["aceptar_repetido"] = true
 	if q := a.pedir("POST", "/api/pagos-pendientes", igual).quiere(t, http.StatusCreated).objeto(t); id(t, q) == pid {
 		t.Errorf("aceptar_repetido no creó otro pago")
@@ -141,7 +141,7 @@ func TestHTTP_PagosPendientes_CicloEIdempotencia_RF43(t *testing.T) {
 	if pg["estado"] != "PAGADO" || pg["situacion"] != nil || pg["dias_para_vencer"] != nil || num(t, pg, "cerrado_por_usuario_id") != a.dueno || pg["cerrado_en"] == nil {
 		t.Errorf("pagado = %v", pg)
 	}
-	a.pedir("POST", rutaPago(pid, "/pagado"), nil).quiereMsj(t, 409, "pago_cerrado", "Ese pago ya está cerrado.")
+	a.pedir("POST", rutaPago(pid, "/pagado"), nil).quiereMsj(t, 409, "pago_cerrado", "Este pago ya lo marcó Dueño hoy a las 09:01.")
 	a.pedir("POST", rutaPago(pid, "/anular"), nil).quiereError(t, 409, "pago_cerrado")
 	// Anular otro.
 	otroID := id(t, a.pedir("GET", fmt.Sprintf("/api/pagos-pendientes?proveedor_id=%d", norte), nil).quiere(t, 200).lista(t)[0])

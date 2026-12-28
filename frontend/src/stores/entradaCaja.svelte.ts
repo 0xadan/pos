@@ -2,14 +2,13 @@
 // rápida de producto con sus categorías (RF-12, RF-63, RN-15, CP-02, CP-40). T-DIS-01 Tanda 4c.
 // Es una fábrica: se instancia UNA vez en CajaPC.svelte. Se usa el objeto devuelto con sus getters;
 // nunca se desestructura. El campo Código (`bind:this`) y el foco quedan en la vista: entran por `deps`.
-import { MENSAJE_GENERICO } from '../lib/api'
+import { MENSAJE_GENERICO, mensajeError } from '../lib/api'
 import type { ProductoPanel } from '../lib/panel'
 import type { CategoriaActiva, PedidoAgregarPesable } from '../lib/ticket'
-import { esCaracterCodigoValido, filtrarEntradaCodigo, parsearEntradaCodigo } from '../teclado/caja'
+import { esCaracterCodigoValido, esCodigoPLU, filtrarEntradaCodigo, parsearEntradaCodigo } from '../teclado/caja'
 import {
   AVISO_PESABLE_SIN_PRECIO,
   categoriaPorDefecto,
-  mensajeErrorApi,
   multiplicadorTipeado,
   precioKgValido,
   validarAltaRapida,
@@ -17,13 +16,17 @@ import {
 } from '../lib/entradaCajaPuro'
 import type { ModalesCaja } from './modalesCaja.svelte'
 import { operador } from './operador.svelte'
+import { clientePanel } from './panel.svelte'
 import { clienteTicket, ticket } from './ticket.svelte'
+import { productoRapidoExtras } from './productoRapidoExtras.svelte'
 
 export interface PesablePendiente {
   productoId: number
   nombre: string
   plu: number | null
   precioKgCentavos: number
+  /** Precio por kilo de la oferta vigente; null sin oferta (propuesta 0130). */
+  precioOfertaCentavos?: number | null
   rubroNombre: string
   /** Gramos con los que arranca el recuadro (complemento de una venta cruzada, RF-84). */
   gramosIniciales?: number
@@ -45,6 +48,8 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
   let genericoNombre: string | null = $state(null)
   let genericoTexto = $state('')
   let genericoError: string | null = $state(null)
+  /** Multiplicador con que se abrió el importe libre: el campo Cantidad lo cambia y cancelar lo repone. */
+  let multiplicadorAlAbrir = 1
 
   let pesablePendiente: PesablePendiente | null = $state(null)
   let pesableError: string | null = $state(null)
@@ -65,6 +70,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
     genericoNombre = nombre
     genericoTexto = ''
     genericoError = null
+    multiplicadorAlAbrir = ticket.estado.multiplicador
   }
 
   /** Rechaza un pesable sin precio por kilo (suena error y avisa). true = se rechazó. */
@@ -82,10 +88,23 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       nombre: p.nombre,
       plu: p.plu,
       precioKgCentavos: p.precioKgCentavos ?? 0,
+      precioOfertaCentavos: p.precioOfertaCentavos ?? null,
       rubroNombre: p.rubroNombre,
       ...(p.gramosIniciales !== undefined ? { gramosIniciales: p.gramosIniciales } : {}),
     }
     pesableError = null
+  }
+
+  /**
+   * El panel guarda los precios de cuando se cargó: al abrir el recuadro se pide el que rige ahora, por si una oferta
+   * empezó o terminó. Si no se puede, sigue el del botón; el importe final siempre lo pone el backend.
+   */
+  async function actualizarPrecioPesable(productoId: number, plu: number | null): Promise<void> {
+    if (plu === null || !esCodigoPLU(String(plu))) return
+    const p = await clientePanel.consultarCodigo(String(plu)).catch(() => null)
+    if (p === null || p.productoId !== productoId || p.tipo !== 'PESABLE' || !precioKgValido(p.precioKgCentavos)) return
+    if (pesablePendiente?.productoId !== productoId) return
+    pesablePendiente = { ...pesablePendiente, precioKgCentavos: p.precioKgCentavos ?? 0, precioOfertaCentavos: p.precioOfertaCentavos ?? null }
   }
 
   async function enviarCodigoActual(): Promise<void> {
@@ -119,6 +138,9 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
 
   function cerrarModalGenerico(): void {
     if (ticket.estado.enviando) return
+    if (genericoPendiente !== null && ticket.estado.multiplicador !== multiplicadorAlAbrir) {
+      ticket.fijarMultiplicador(multiplicadorAlAbrir)
+    }
     genericoPendiente = null
     genericoNombre = null
     genericoError = null
@@ -138,6 +160,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       genericoNombre = null
       genericoTexto = ''
     } else {
+      if (res === 'aviso') multiplicadorAlAbrir = ticket.estado.multiplicador // la caja ya lo soltó: cancelar no lo revive
       genericoError = ticket.estado.error ?? ticket.estado.aviso ?? MENSAJE_GENERICO
     }
   }
@@ -173,6 +196,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
         return
       }
       abrirPesable(prod)
+      void actualizarPrecioPesable(prod.productoId, prod.plu)
       return
     }
     if (prod.tipo === 'PRECIO_LIBRE') {
@@ -191,7 +215,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       const general = categoriaPorDefecto(categorias)
       if (rapidoCategoriaId === null && general !== null) rapidoCategoriaId = general
     } catch (e) {
-      rapidoError = mensajeErrorApi(e)
+      rapidoError = mensajeError(e)
     } finally {
       cargandoCategorias = false
     }
@@ -204,6 +228,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
     rapidoMarca = ''
     rapidoCosto = ''
     rapidoError = null
+    productoRapidoExtras.limpiar()
     rapidoCategoriaId = categoriaPorDefecto(categorias)
     modalRapidoAbierto = true
     void cargarCategoriasParaRapido()
@@ -230,7 +255,9 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       return
     }
     rapidoError = null
-    const ok = await ticket.crearProductoRapido(v.pedido)
+    // IVA del costo y grupo de precio (solo el Dueño; los elige la ventana).
+    const extras = operador.estado.rol === 'DUENO' ? productoRapidoExtras.pedido(v.pedido.costoCentavos ?? 0) : {}
+    const ok = await ticket.crearProductoRapido({ ...v.pedido, ...extras })
     if (ok) {
       modalRapidoAbierto = false
       rapidoError = null

@@ -1,46 +1,68 @@
 <script lang="ts">
-  // Área de conversación del Asistente (dibujos AsistenteVacio, Respondiendo, Respuesta): vacío con los 4 ejemplos,
-  // la pregunta a la derecha, la respuesta en tarjeta (texto plano, nunca HTML), los datos usados y los avisos.
-  // Baja sola al final cuando llega algo nuevo.
-  import { tick } from 'svelte'
-  import { EJEMPLOS } from '../../lib/asistente'
-  import type { AccionesBorrador } from '../../lib/asistente'
+  // La conversación (H-Asistente, H-Boleta-y-respondiendo): la pregunta a la derecha en azul; debajo, qué datos usó,
+  // la respuesta (texto con negritas y saltos, nunca HTML del modelo) y los borradores. Baja sola al final cuando llega algo nuevo.
+  import { tick, type Snippet } from 'svelte'
+  import { trozosConNegrita, type AccionesBorrador } from '../../lib/asistente'
   import type { EstadoCompra, MensajeVista } from '../../lib/asistenteVista'
-  import { crearClienteConfiguracionPaneles, mensajePendiente } from '../../lib/configuracionPanelesApi'
-  import { PENDIENTE } from '../../lib/pendientesGestion'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
   import DatosUsados from './DatosUsados.svelte'
   import TarjetasBorrador from './TarjetasBorrador.svelte'
+  import Borrador from './Borrador.svelte'
+
+  /** La oferta armada con «Armar una oferta con estos», por respuesta. */
+  export interface OfertaArmada {
+    ofertaId: number
+    productos: number
+  }
 
   interface Props {
     mensajes: MensajeVista[]
     pendiente: string | null
     cargando: boolean
-    /** Sin consulta elegida ni escrita: se muestran los ejemplos. */
-    vacio: boolean
-    ejemplosActivos: boolean
-    onEjemplo: (t: string) => void
-    /** Para poner el nombre del proveedor bajo la pregunta que llevó una boleta (RF-83). */
     proveedores?: Array<{ id: number; nombre: string }>
     /** La boleta de la pregunta que se está respondiendo. */
-    adjuntoPendiente?: { proveedorId: number | null } | null
-    /** Estado de cada compra a revisar y lo que hace cada botón de las tarjetas de borrador (RF-83). */
+    adjuntoPendiente?: { proveedorId: number | null; nombre?: string } | null
     compras?: Record<number, EstadoCompra>
     acciones?: AccionesBorrador
+    /** «paso 2 de 6»; sin paso todavía (no corrió ninguna función), solo «Buscando en tus datos…». */
+    paso?: number | null
+    maxPasos?: number | null
+    buscando?: string | null
+    onCancelar?: () => void
+    cancelando?: boolean
+    /** Lecturas de boletas que quedan hoy; null sin dato. */
+    lecturasRestantes?: number | null
+    onArmarOferta?: (clave: string, productoIds: number[]) => void
+    armadas?: Record<string, OfertaArmada>
+    errorOferta?: { clave: string; texto: string } | null
+    armando?: boolean
+    /** El aviso de una respuesta que no llegó, al final. */
+    aviso?: Snippet
+    /** Sin consulta elegida ni escrita. */
+    vacio?: boolean
   }
-  let { mensajes, pendiente, cargando, vacio, ejemplosActivos, onEjemplo, proveedores = [], adjuntoPendiente = null, compras = {}, acciones }: Props = $props()
-
-  // Lienzo 64be (ConfAsistRespuesta): «Armar oferta con estos» todavía no tiene backend (docs/tareas/BACKEND-PENDIENTE.md).
-  const paneles = crearClienteConfiguracionPaneles()
-  let avisoPendiente = $state('')
-  async function armarOferta(): Promise<void> {
-    avisoPendiente = ''
-    try {
-      await paneles.armarOfertaConEstos()
-    } catch (e) {
-      avisoPendiente = mensajePendiente(e)
-    }
-  }
-  const BOTON_RESPUESTA = 'inline-flex h-[2.75em] items-center justify-center rounded-[0.5em] border border-borde bg-white px-[0.875em] text-[0.875em] font-semibold whitespace-nowrap text-tinta no-underline hover:bg-suave'
+  let {
+    mensajes,
+    pendiente,
+    cargando,
+    proveedores = [],
+    adjuntoPendiente = null,
+    compras = {},
+    acciones,
+    paso = null,
+    maxPasos = null,
+    buscando = null,
+    onCancelar = () => {},
+    cancelando = false,
+    lecturasRestantes = null,
+    onArmarOferta = () => {},
+    armadas = {},
+    errorOferta = null,
+    armando = false,
+    aviso,
+    vacio = false,
+  }: Props = $props()
 
   const SIN_ACCION = () => {}
   const sinAcciones: AccionesBorrador = {
@@ -53,9 +75,14 @@
     const id = previo?.rol === 'DUENO' ? previo.adjunto?.proveedorId : undefined
     return id === undefined ? '' : (proveedores.find((p) => p.id === id)?.nombre ?? '')
   }
+  const leyoBoleta = (m: MensajeVista): boolean => m.pasos.some((p) => p.herramienta === 'cargar_boleta' && p.estado === 'OK')
+  const textoBoleta = $derived(
+    `Leyó la boleta. Te quedan ${lecturasRestantes ?? '—'} lecturas de boletas hoy.`,
+  )
 
-  function leyendaBoleta(proveedorId: number | null): string {
-    const nombre = proveedorId === null ? undefined : proveedores.find((p) => p.id === proveedorId)?.nombre
+  function leyendaBoleta(a: { proveedorId: number | null; nombre?: string }): string {
+    if (a.nombre) return a.nombre
+    const nombre = a.proveedorId === null ? undefined : proveedores.find((p) => p.id === a.proveedorId)?.nombre
     return nombre ? `Boleta · ${nombre}` : 'Boleta'
   }
 
@@ -67,66 +94,53 @@
       if (area) area.scrollTop = area.scrollHeight
     })
   })
+
+  const BURBUJA = 'max-w-[78%] shrink-0 rounded-bloque px-3 py-2.25 text-control leading-[1.45] whitespace-pre-line'
 </script>
 
-<div bind:this={area} aria-label="Conversación" class="flex min-h-0 flex-1 flex-col gap-[0.875em] overflow-y-auto px-[1.5em] py-[1.25em]" data-testid="asistente-conversacion">
+<div bind:this={area} aria-label="Conversación" role="log" class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto" data-testid="asistente-conversacion">
   {#if cargando}
-    <div class="m-auto text-tinta-2" role="status">Cargando…</div>
+    <div class="m-auto text-tinta-suave" role="status">Cargando…</div>
   {:else if vacio && mensajes.length === 0 && pendiente === null}
-    <div class="m-auto flex w-full max-w-[45em] flex-col gap-[1em]" data-testid="asistente-vacio">
-      <div class="flex items-center justify-center gap-[0.5em] text-tinta-suave">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /></svg>
-        <span>Escribí tu consulta o tocá un ejemplo</span>
-      </div>
-      <div class="grid grid-cols-2 gap-[0.75em]">
-        {#each EJEMPLOS as ej (ej)}
-          <button
-            type="button"
-            disabled={!ejemplosActivos}
-            class="min-h-[3.5em] rounded-[0.75em] border border-borde bg-white px-[1em] py-[0.5em] text-left text-[0.9375em] font-semibold text-tinta hover:bg-suave disabled:opacity-60"
-            data-testid="asistente-ejemplo"
-            onclick={() => onEjemplo(ej)}>{ej}</button
-          >
-        {/each}
-      </div>
-    </div>
+    <div class="m-auto text-center text-tinta-suave" data-testid="asistente-vacio">Escribí tu consulta o tocá una de «Para probar».</div>
   {:else}
-    {#snippet pregunta(texto: string, boleta: { proveedorId: number | null } | null)}
-      <div class="flex max-w-[40em] shrink-0 flex-col items-end gap-[0.125em] self-end rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]" data-testid="asistente-pregunta">
-        <span class="font-semibold whitespace-pre-line">{texto}</span>
+    {#snippet pregunta(texto: string, boleta: { proveedorId: number | null; nombre?: string } | null)}
+      <div class="{BURBUJA} self-end bg-azul text-white" data-testid="asistente-pregunta">
         {#if boleta}
-          <span class="flex items-center gap-[0.375em] text-[0.875em] text-tinta-2" data-testid="asistente-pregunta-boleta">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h6" /></svg>
-            {leyendaBoleta(boleta.proveedorId)}
-          </span>
+          <span class="flex items-center gap-2" data-testid="asistente-pregunta-boleta"><Icono nombre="impresora" tamano={16} />{leyendaBoleta(boleta)}</span>
         {/if}
+        {texto}
       </div>
     {/snippet}
     {#each mensajes as m, i (m.clave)}
       {#if m.rol === 'DUENO'}
-        {@render pregunta(m.texto, m.adjunto ? { proveedorId: m.adjunto.proveedorId } : null)}
-      {:else if m.rol === 'ASISTENTE'}
-        <div class="max-w-[47.5em] shrink-0 self-start rounded-[0.75em] border border-borde border-l-[0.25em] border-l-marca bg-white px-[1.125em] py-[0.875em] leading-normal whitespace-pre-line tabular-nums" data-testid="asistente-respuesta">{m.texto}</div>
-        <TarjetasBorrador borradores={m.borradores} {compras} proveedor={proveedorDe(i)} {...acciones ?? sinAcciones} />
-        <!-- «Ver en Informes» y «Imprimir sus etiquetas» llevaban a la pantalla sin la lista de la respuesta, y «Armar oferta con estos»
-             no tiene backend (BACKEND-PENDIENTE.md): los tres se ven recién cuando llegue la ida con contexto. -->
-        {#if PENDIENTE.asistenteArmarOferta}
-          <div class="flex shrink-0 flex-wrap gap-[0.5em]" data-testid="asistente-acciones-respuesta">
-            <a class={BOTON_RESPUESTA} href="#/informes/ventas">Ver en Informes</a>
-            <a class={BOTON_RESPUESTA} href="#/etiquetas">Imprimir sus etiquetas</a>
-            <button type="button" class={BOTON_RESPUESTA} onclick={() => void armarOferta()}>Armar oferta con estos</button>
-          </div>
-          {#if avisoPendiente}<p class="m-0 shrink-0 self-start rounded-[0.5em] bg-aviso-fondo px-[0.75em] py-[0.375em] text-[0.875em] font-bold text-aviso-texto" role="status" data-testid="asistente-pendiente">{avisoPendiente}</p>{/if}
-        {/if}
-        <DatosUsados pasos={m.pasos} />
+        {@render pregunta(m.texto, m.adjunto)}
       {:else}
+        <DatosUsados pasos={m.pasos} abierto={m.estado === 'CORTADO_PASOS'} texto={leyoBoleta(m) ? textoBoleta : undefined} />
+        {#if m.rol === 'ASISTENTE'}
+          {@const ids = m.productoIds ?? []}
+          {@const armada = armadas[m.clave]}
+          <div class="{BURBUJA} self-start border border-info-borde bg-azul-muy-claro" data-testid="asistente-respuesta">{#each trozosConNegrita(m.texto) as t, j (j)}{#if t.negrita}<b>{t.texto}</b>{:else}{t.texto}{/if}{/each}{#if ids.length > 0 && armada === undefined}<div class="mt-2" data-testid="asistente-acciones-respuesta"><Boton tamano="chico" class="h-8!" disabled={armando} data-testid="asistente-armar-oferta" onclick={() => onArmarOferta(m.clave, ids)}>Armar una oferta con estos</Boton></div>{/if}{#if errorOferta?.clave === m.clave}<div class="mt-1 font-semibold text-error" role="alert" data-testid="asistente-oferta-error">{errorOferta.texto}</div>{/if}</div>
+        {/if}
         <TarjetasBorrador borradores={m.borradores} {compras} proveedor={proveedorDe(i)} {...acciones ?? sinAcciones} />
-        <DatosUsados pasos={m.pasos} abierto={m.estado === 'CORTADO_PASOS'} />
+        {#if armadas[m.clave]}
+          {@const a = armadas[m.clave]!}
+          <Borrador tipo="OFERTA" titulo="Oferta · {a.productos} {a.productos === 1 ? 'producto' : 'productos'}" detalle="Queda apagada en Ofertas: el precio y las fechas los ponés vos.">
+            {#snippet boton()}
+              <Boton tamano="encabezado" data-testid="asistente-oferta-revisar" onclick={() => (acciones ?? sinAcciones).onRevisarOferta(a.ofertaId)}>Abrir la oferta</Boton>
+            {/snippet}
+          </Borrador>
+        {/if}
       {/if}
     {/each}
     {#if pendiente !== null}
       {@render pregunta(pendiente, adjuntoPendiente)}
-      <div class="shrink-0 self-start rounded-[0.75em] border border-borde bg-white px-[1.125em] py-[0.875em] text-tinta-suave" role="status" data-testid="asistente-respondiendo">… El asistente está respondiendo…</div>
+      <div class="flex shrink-0 items-center gap-2.5 self-start text-control text-tinta-suave" role="status" data-testid="asistente-respondiendo">
+        <span aria-hidden="true" class="size-3.5 animate-spin rounded-full border-2 border-azul border-r-transparent motion-reduce:animate-none"></span>
+        Buscando en tus {buscando ?? 'datos'}…{paso === null ? '' : ` paso ${paso} de ${maxPasos ?? '—'}`}
+        <Boton tamano="renglon" data-testid="asistente-cancelar" disabled={cancelando} onclick={onCancelar}>{cancelando ? 'Cancelando…' : 'Cancelar'}</Boton>
+      </div>
     {/if}
+    {#if aviso}{@render aviso()}{/if}
   {/if}
 </div>

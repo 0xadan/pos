@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Recibir mercadería</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Recibir pedido</h1><button type="button" class="btn-icono" aria-label="Sacar foto del remito"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg></button></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><div class="cuenta-fija"><div class="n"><span translate="no">Distribuidora Sur · 23/12 <span class="sello futuro">Backend futuro</span></span><span>5 de 14</span></div><div class="avance" aria-hidden="true"><i style="width:36%"></i></div></div>
+     <main class="cuerpo"><div class="panel"><button type="button" class="renglon" style="min-height:64px" role="checkbox" aria-checked="true"><span class="casilla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span><span class="t"><b>Coca-Cola 2,25 L</b><small>Pediste 4 packs de 8</small><small>llegaron 4</small></span></button><button type="button" class="renglon" style="min-height:64px" role="checkbox" aria-checked="true"><span class="casilla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span><span class="t"><b>Sprite 2,25 L</b><small>Pediste 2 packs de 8</small><small>llegó 1</small></span><span class="sello aten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg>Falta 1</span></button><button type="button" class="renglon" style="min-height:64px" role="checkbox" aria-checked="false"><span class="casilla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span><span class="t"><b>Agua Villavicencio 2 L</b><small>Pediste 3 packs de 6</small></span></button><button type="button" class="renglon" style="min-height:64px" role="checkbox" aria-checked="false"><span class="casilla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span><span class="t"><b>Cerveza Quilmes 1 L</b><small>Pediste 2 cajones de 12</small></span></button></div></main>
+     <div class="pie-fijo-app"><button type="button" class="btn borde">Llegó todo</button><button type="button" class="btn lleno principal" style="flex:1">Terminar</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

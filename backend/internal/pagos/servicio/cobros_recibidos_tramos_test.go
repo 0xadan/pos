@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/pagos/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 )
@@ -141,4 +142,25 @@ func TestConsultarCobrosCuenta_TopeHaciaAtrasYRelojAdelantado(t *testing.T) {
 	if got := e.consultar(); len(got) != 2 {
 		t.Errorf("con el reloj corregido = %d cobros; quiero 2", len(got))
 	}
+}
+
+// B-029: con la conexión lenta (el tope de tiempo ya pasado) y más pagos de los que se leen juntos, cada consulta guarda al
+// menos un tramo; si no, la siguiente empieza de cero y nunca avanza.
+func TestConsultarCobrosCuenta_ConexionLentaIgualAvanza_B029(t *testing.T) {
+	defer servicio.TopeRecorridoCobros(-1)()
+	e := nuevoEntornoCobros(t)
+	t0 := e.reloj.Ahora()
+	m := &mpPorFecha{tope: 10}
+	for i := range 25 {
+		m.pagos = append(m.pagos, ingresoCVU(int64(200-i), 1000+int64(i), t0.Add(-time.Hour-time.Duration(i)*5*time.Second)))
+	}
+	e.conMP(m)
+	for range 100 {
+		e.consultar()
+		if e.n(`SELECT count(*) FROM cobro_recibido`) == 25 {
+			return
+		}
+		e.reloj.Avanzar(30 * time.Second)
+	}
+	t.Errorf("cobros = %d en 100 consultas; quiero 25", e.n(`SELECT count(*) FROM cobro_recibido`))
 }

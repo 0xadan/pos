@@ -64,7 +64,7 @@ func TestTransferenciaAnterior_CobroDeCuentaPregunta(t *testing.T) {
 			if len(l) != 1 || l[0].VentaID != nil || len(l[0].Candidatos) != 1 || l[0].Candidatos[0].ID != cobro {
 				t.Fatalf("a elegir = %+v; quiero el pago 1 con el cobro %d", l, cobro)
 			}
-			if err := e.svc.ElegirTransferencia(e.ctx, 1, &cobro); err != nil {
+			if err := e.svc.ElegirTransferencia(e.ctx, 1, &cobro, pin); err != nil {
 				t.Fatal(err)
 			}
 			if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE id = ? AND pago_id = 1`, cobro); n != 1 {
@@ -74,7 +74,7 @@ func TestTransferenciaAnterior_CobroDeCuentaPregunta(t *testing.T) {
 	}
 }
 
-// En una venta solo espera si el cobro es del momento y ya se facturó o está por facturarse: con 7 días esperarían casi todas.
+// En una venta espera si hay un cobro de ese monto, de los 7 días anteriores, ya facturado o por facturarse (ADR 0114).
 func TestTransferenciaAnterior_Venta(t *testing.T) {
 	for _, c := range []struct {
 		nombre string
@@ -84,7 +84,8 @@ func TestTransferenciaAnterior_Venta(t *testing.T) {
 		quiero bool
 	}{
 		{"facturadas del momento", dominio.CobroRecibidoAFacturar, "", 2 * time.Minute, true},
-		{"facturadas 8 horas antes", dominio.CobroRecibidoAFacturar, "", 8 * time.Hour, false},
+		{"facturadas 8 horas antes", dominio.CobroRecibidoAFacturar, "", 8 * time.Hour, true},
+		{"facturadas 8 días antes", dominio.CobroRecibidoAFacturar, "", 8 * 24 * time.Hour, false},
 		{"a revisar: la automática ya no sale", dominio.CobroRecibidoARevisar, "false", 2 * time.Minute, false},
 		{"a revisar con «Facturar» tocado", dominio.CobroRecibidoARevisar, "true", 2 * time.Minute, true},
 	} {
@@ -93,6 +94,9 @@ func TestTransferenciaAnterior_Venta(t *testing.T) {
 			ahora := e.reloj.Ahora()
 			for i, op := range []string{"7001", "7002"} { // dos iguales: con una sola se une sin preguntar
 				id := e.cobroEn(c.estado, dominio.TipoCobroTransferenciaCVU, op, montoIgual, ahora.Add(-c.antes).Add(time.Duration(i)*time.Second))
+				if c.estado == dominio.CobroRecibidoAFacturar { // siempre tiene su factura
+					e.facturaDe(id)
+				}
 				if c.cola != "" {
 					f := db.Fecha(ahora)
 					e.sql(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at) VALUES (?, json_object('cobro_recibido_id', ?, 'manual', json(?)), 'PENDIENTE', 0, ?, ?)`,
@@ -128,10 +132,10 @@ func TestTransferenciaAnterior_FacturarAManoAvisa(t *testing.T) {
 	if c := vista[0]; c.MotivoARevisar != dominio.MotivoPagoAnotado {
 		t.Errorf("motivo = %q; quiero %q", c.MotivoARevisar, dominio.MotivoPagoAnotado)
 	}
-	if err := e.svc.FacturarCobroAMano(e.ctx, id, false); !esError(err, dominio.ErrCobroYaAnotado) || len(pub.eventos) != 0 {
+	if err := e.svc.FacturarCobroAMano(e.ctx, id, false, pin); !esError(err, dominio.ErrCobroYaAnotado) || len(pub.eventos) != 0 {
 		t.Fatalf("sin confirmar = %v con %d pedidos; quiero ErrCobroYaAnotado y ninguno", err, len(pub.eventos))
 	}
-	if err := e.svc.FacturarCobroAMano(e.ctx, id, true); err != nil || len(pub.eventos) != 1 {
+	if err := e.svc.FacturarCobroAMano(e.ctx, id, true, pin); err != nil || len(pub.eventos) != 1 {
 		t.Fatalf("confirmado = %v con %d pedidos; quiero uno", err, len(pub.eventos))
 	}
 }
@@ -159,7 +163,8 @@ func TestTransferenciaAnterior_NoEsVentaSuelta(t *testing.T) {
 	if !e.vincular(1).HayQueElegir {
 		t.Fatal("tenía que esperar")
 	}
-	if _, err := e.svc.MarcarNoEsVenta(e.ctx, id); err != nil {
+	// Es el candidato que hace esperar al pago: pide el PIN del Dueño (N-37).
+	if _, err := e.svc.MarcarNoEsVenta(e.ctx, id, pin); err != nil {
 		t.Fatal(err)
 	}
 	if l := e.aElegir(); len(l) != 0 {
@@ -174,7 +179,7 @@ func TestTransferenciaAnterior_ApareceDespuesDelPago(t *testing.T) {
 		monto  int64
 		estado string
 		pedida int
-	}{{"mismo monto", montoIgual, "ARevisar", 0}, {"otro monto", montoIgual + 100, "Recibido", 1}} {
+	}{{"mismo monto", montoIgual, "ARevisar", 0}, {"otro monto", montoIgual + 60_000, "Recibido", 1}} {
 		t.Run(c.nombre, func(t *testing.T) {
 			e := entornoAnterior(t)
 			pub := e.conFacturacion()
@@ -188,6 +193,7 @@ func TestTransferenciaAnterior_ApareceDespuesDelPago(t *testing.T) {
 			e.vincular(1)
 			e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(7001, c.monto, transferida)}
 			cobros := e.consultar()
+			e.cerrarCaja()
 			if got := string(cobros["7001"].Estado); got != c.estado {
 				t.Errorf("estado = %q; quiero %q (%+v)", got, c.estado, cobros)
 			}
@@ -196,4 +202,55 @@ func TestTransferenciaAnterior_ApareceDespuesDelPago(t *testing.T) {
 			}
 		})
 	}
+}
+
+// facturaDe deja al cobro con una factura en trámite, sin validar sus claves.
+func (e *entornoCobros) facturaDe(cobro int64) {
+	e.t.Helper()
+	f := db.Fecha(e.reloj.Ahora())
+	e.sql(`INSERT INTO comprobante_fiscal (cobro_recibido_id, cuit, punto_venta, tipo_cbte, monto_centavos, doc_tipo, doc_nro,
+		condicion_iva_receptor, estado, intentos, created_at, updated_at) VALUES (?, ?, 4, 11, ?, 99, '0', 5, 'PendienteCAE', 0, ?, ?)`, cobro, cuit1, montoIgual, f, f)
+}
+
+// RN-04 RN-21 RN-23.3 (auditoría, N-42): el pago P (cuenta A) espera elección por un cobro ya facturado de la cuenta B.
+// Anotar otra transferencia igual en la cuenta B no puede llevarse ese cobro solo: soltaría a P sin el PIN del Dueño y
+// saldrían dos facturas si era su plata. El pago nuevo queda esperando también, ahora y en la vuelta del poller.
+func TestCobroCandidatoDeOtraCuentaNoSeUneSolo_N42(t *testing.T) {
+	e := entornoAnterior(t)
+	ahora := e.reloj.Ahora()
+	c := e.cobroEn(dominio.CobroRecibidoAFacturar, dominio.TipoCobroTransferenciaCVU, "6001", montoIgual, ahora.Add(-time.Minute))
+	f := db.Fecha(ahora)
+	e.sql(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at)
+		VALUES (?, json_object('cobro_recibido_id', ?, 'manual', json('true')), 'PENDIENTE', 0, ?, ?)`,
+		servicio.EventoCobroRecibidoFacturacionPedida, c, f, f)
+	// P: un cobro de cuenta por transferencia anotado a mano en la otra cuenta.
+	e.sql(`INSERT INTO movimiento_cc (id, cliente_id, turno_id, usuario_id, tipo, monto_centavos, fecha_hora, created_at) VALUES (1, 1, 1, 1, 'PAGO', ?, ?, ?)`, -montoIgual, f, f)
+	e.sql(`INSERT INTO pago (id, movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, created_at)
+		VALUES (1, 1, 1, ?, 'TRANSFERENCIA', ?, 'APROBADO', 1, ?)`, e.manualID, montoIgual, f)
+	if !e.vincular(1).HayQueElegir {
+		t.Fatal("P tenía que esperar")
+	}
+
+	e.pagoManual(2, 2, 42, montoIgual, ahora.Add(-2*time.Minute))
+	res := e.vincular(2)
+	sigue := func(paso string) {
+		t.Helper()
+		if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE pago_id IS NOT NULL`); n != 0 {
+			t.Errorf("%s: el cobro facturado se unió solo", paso)
+		}
+		if n := e.n(`SELECT count(*) FROM transferencia_a_elegir WHERE pago_id IN (1, 2) AND ninguna_en IS NULL`); n != 2 {
+			t.Errorf("%s: esperando = %d; quiero los dos pagos", paso, n)
+		}
+	}
+	if !res.HayQueElegir || len(res.Pares) != 0 {
+		t.Errorf("anotar el segundo = %+v; quiero que espere", res)
+	}
+	sigue("al anotar")
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+		_, err := e.repo.AplicarVinculos(e.ctx, tx, e.cuentaMP, dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sigue("en la vuelta del poller")
 }

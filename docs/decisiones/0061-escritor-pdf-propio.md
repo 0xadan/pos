@@ -1,6 +1,6 @@
 # 0061 — Escritor PDF propio con la biblioteca estándar para los carteles A4
 
-- Estado: aceptada (2026-12-15; decisión del Dueño delegado, siempre la opción conservadora). Backend en T-PC5-03; pantalla programada (T-PC5-03, 2026-12-17; ver `docs/tareas/FRONTEND-PENDIENTE.md`). El PDF de texto del cartel lo reemplazó el ADR 0068 (el cartel sale como imagen); el escritor sigue para `POST /api/carteles/pdf`.
+- Estado: aceptada (2026-12-15; decisión del Dueño delegado, siempre la opción conservadora). Backend en T-PC5-03; pantalla programada (T-PC5-03, 2026-12-17; ver `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`). El PDF de texto del cartel lo reemplazó el ADR 0068 (el cartel sale como imagen); el escritor sigue para `POST /api/carteles/pdf`.
 - Tarea: T-PC5-03
 - Requisitos: RF-16 (carteles A4/PDF generados desde las ofertas); HU-11 (oferta publicada en WhatsApp); RN-21 no aplica (solo lectura).
 
@@ -27,7 +27,7 @@ Opción B. El escritor vive en `backend/internal/shared/pdf` y solo sabe de pág
 - Sin dependencias nuevas: `go.mod` y `go.sum` no cambian.
 - Solo caracteres de WinAnsi: un nombre de producto con un glifo fuera de la tabla aparece con `?`. Si el Dueño necesita más (por ejemplo, `€` o emojis), hay que incrustar una fuente TTF: eso es otra decisión.
 - Sin compresión: un cartel de una página pesa unos pocos KB; no es problema con el HDD del local.
-- Como el formato es propio, una falla de visor que el validador no detecta aparece recién en la primera impresión real. Pendiente de verificación en la PC del local (`docs/tareas/FRONTEND-PENDIENTE.md`).
+- Como el formato es propio, una falla de visor que el validador no detecta aparece recién en la primera impresión real. Pendiente de verificación en la PC del local (`docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`).
 - Cambios en `CLAUDE.md`: una línea en Stack → Backend (escritor PDF 1.4 propio, base-14, WinAnsi, sin dependencias nuevas).
 
 ## Cómo se revierte

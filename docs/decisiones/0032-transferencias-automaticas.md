@@ -1,5 +1,7 @@
 # 0032 — Transferencias automáticas al CVU: búsqueda por monto exacto, ventana fija y confirmación con un toque
 
+> Nota (2026-12-25, ADR 0115): el envío entre cuentas de Mercado Pago se reconoce por `operation_type == "money_transfer"` y se ofrece también en la caja y en el cobro de cuenta. Cambia las filas «Filtros» y «Origen de MP→MP» y la consecuencia «Alcance de MP→MP».
+
 - Estado: aceptada (2026-12-09). Aplica la opción A de ADR 0002 con los filtros que ahí se fijaron. Ajusta el punto 6 de ADR 0031 (el mismo poller ya atiende transferencias).
 - Tarea: T-PC2-05
 - Requisitos: RF-08 (parte transferencias), RF-07 (token ya cifrado, sin cambios), RF-77 (Manual como respaldo), RN-03, RN-12, RN-15, RN-21 (sin acciones nuevas), CU-01 Alt. B, CP-06, CP-21, 7.4 (sin estados nuevos)

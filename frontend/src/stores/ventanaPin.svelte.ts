@@ -1,7 +1,7 @@
 // Pedido de la ventanita del PIN del Dueño (T-DIS-04 tanda 0, decisión 3; RN-21). Un solo pedido a la vez,
 // global como teclasVisibles: el modal que necesita el PIN (Ajuste, Devolución, Seña/Envase) o la tecla G llama
 // a `pedir` al apretar su botón de confirmar; CajaPC monta UNA `VentanaPin` mientras hay pedido y la registra en
-// lib/modalesCaja (bandera `pin`: Esc/Enter actúan sobre ella y la lectura del lector se ignora con error).
+// teclado/modalesCaja (bandera `pin`: Esc/Enter actúan sobre ella y la lectura del lector se ignora con error).
 // La ventanita solo junta el PIN y llama a `enviar`: el que la abrió lo manda en SU pedido HTTP (misma API,
 // misma auditoría) y decide qué pasa después. Nunca se guarda el PIN acá.
 
@@ -114,4 +114,3 @@ function crearVentanaPin() {
 }
 
 export const ventanaPin = crearVentanaPin()
-export type VentanaPinStore = ReturnType<typeof crearVentanaPin>

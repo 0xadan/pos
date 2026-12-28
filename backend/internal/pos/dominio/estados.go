@@ -24,6 +24,7 @@ const (
 	EvPausar               EventoVenta = "pausar"
 	EvRetomar              EventoVenta = "retomar"
 	EvCancelar             EventoVenta = "cancelar"
+	EvDescartar            EventoVenta = "descartar"
 	EvIniciarPagoIntegrado EventoVenta = "iniciar_pago_integrado"
 	EvPagoFallido          EventoVenta = "pago_fallido"
 	EvConfirmarIntegrado   EventoVenta = "confirmar_integrado"
@@ -50,7 +51,8 @@ var transicionesVenta = map[EstadoVenta]map[EventoVenta]EstadoVenta{
 		EvConfirmarDirecto:     VentaConfirmada,
 	},
 	VentaPausada: {
-		EvRetomar: VentaEnCurso,
+		EvRetomar:   VentaEnCurso,
+		EvDescartar: VentaCancelada,
 	},
 	VentaEsperandoPago: {
 		EvPagoFallido:        VentaEnCurso,

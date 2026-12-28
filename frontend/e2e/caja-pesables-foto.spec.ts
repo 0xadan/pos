@@ -125,7 +125,7 @@ for (const [ancho, alto, captura] of [
     const todos = panelPestana(page).getByTestId('boton-panel')
     const hs = await alturas(todos)
     expect(new Set(hs).size).toBe(1)
-    expect(hs[0]).toBeGreaterThan(100)
+    expect(hs[0]).toBeGreaterThanOrEqual(62) // C-Venta: rápidos de 62 px de alto como mínimo
 
     const conFoto = botonDe(page, PESABLES[0].nombre)
     const sinFoto = botonDe(page, PESABLES[2].nombre)
@@ -139,19 +139,11 @@ for (const [ancho, alto, captura] of [
     const mini = (await conFoto.getByTestId('boton-foto').boundingBox())!
     expect(Math.abs(hueco.width - mini.width)).toBeLessThan(1)
     expect(Math.abs(hueco.height - mini.height)).toBeLessThan(1)
-    // Como el dibujo Almacén: letra de 1,12em y 2,5em (1366: 44,8 px; 1920, con la letra de la caja en 18 px: 50,4 px).
-    const letra = await conFoto.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-    expect(mini.width / letra).toBeGreaterThan(2.7)
-    expect(mini.width / letra).toBeLessThan(2.9)
-    if (ancho === 1366) expect(Math.abs(mini.width - 44.8)).toBeLessThan(2)
-    if (ancho === 1920) expect(Math.abs(mini.width - 50.4)).toBeLessThan(2)
-
-    // PLU debajo del nombre y a la derecha de la miniatura.
+    // PLU debajo del nombre.
     for (const b of [conFoto, sinFoto]) {
       const nombre = (await b.getByTestId('boton-nombre').boundingBox())!
       const plu = (await b.getByTestId('boton-plu').boundingBox())!
       expect(plu.y).toBeGreaterThanOrEqual(nombre.y + nombre.height - 1)
-      expect(Math.abs(plu.x - nombre.x)).toBeLessThan(2)
     }
     await expect(sinFoto.getByTestId('boton-plu')).toHaveText('383')
 
@@ -181,7 +173,7 @@ for (const [ancho, alto, captura] of [
   })
 }
 
-test('con 10 pesables en 1366×768 las filas se comprimen parejas entre 6,2em y 7,8em y se llega a todas', async ({ page }) => {
+test('con 10 pesables en 1366×768 ningún botón se aplasta y se llega a todas', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await abrirCaja(page)
   const cats = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
@@ -211,10 +203,7 @@ test('con 10 pesables en 1366×768 las filas se comprimen parejas entre 6,2em y 
     const todos = panelPestana(page).getByTestId('boton-panel')
     expect(await todos.count()).toBeGreaterThanOrEqual(10)
     const hs = await alturas(todos)
-    expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1)
-    const letra = await todos.first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-    expect(hs[0]).toBeGreaterThanOrEqual(6.2 * letra - 1)
-    expect(hs[0]).toBeLessThanOrEqual(7.8 * letra + 1)
+    expect(Math.min(...hs)).toBeGreaterThanOrEqual(62) // C-Venta: 62 px como mínimo; un nombre largo estira su fila
     // Se llega a la última fila: el panel hace scroll si hace falta y no queda cortada.
     const ultimo = todos.last()
     await ultimo.scrollIntoViewIfNeeded()

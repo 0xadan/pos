@@ -33,21 +33,26 @@ func TextoStock(tipo string, saldo dinero.Milesimas) string {
 }
 
 // OfertaDelProducto elige la oferta a mostrar entre las vigentes: primero una de precio propio y, si no hay,
-// una venta cruzada.
+// una venta cruzada. Entre varias de precio, la más barata: es la que cobra la caja.
 func OfertaDelProducto(ofertas []OfertaTicket, productoID int64) (OfertaTicket, bool) {
-	var cruzada *OfertaTicket
+	var propia, cruzada *OfertaTicket
 	for i, o := range ofertas {
 		for _, it := range o.Items {
 			if it.ProductoID != productoID {
 				continue
 			}
-			if o.Tipo != OfertaCruzada {
-				return o, true
-			}
-			if cruzada == nil {
-				cruzada = &ofertas[i]
+			switch {
+			case o.Tipo == OfertaCruzada:
+				if cruzada == nil {
+					cruzada = &ofertas[i]
+				}
+			case propia == nil || (propia.Tipo == OfertaPrecio && o.Tipo == OfertaPrecio && o.PrecioCentavos < propia.PrecioCentavos):
+				propia = &ofertas[i]
 			}
 		}
+	}
+	if propia != nil {
+		return *propia, true
 	}
 	if cruzada == nil {
 		return OfertaTicket{}, false
@@ -55,9 +60,29 @@ func OfertaDelProducto(ofertas []OfertaTicket, productoID int64) (OfertaTicket, 
 	return *cruzada, true
 }
 
+// OtrosItemsCruzada son los productos que hay que llevar junto con el consultado para que valga la venta
+// cruzada: el primer complemento si el consultado dispara la oferta; si es el complemento, los disparadores.
+func OtrosItemsCruzada(o OfertaTicket, productoID int64) []ItemOfertaTicket {
+	dispara := false
+	for _, it := range o.Items {
+		dispara = dispara || (it.ProductoID == productoID && it.Rol == RolDisparador)
+	}
+	var out []ItemOfertaTicket
+	for _, it := range o.Items {
+		if dispara && it.Rol == RolComplemento {
+			return []ItemOfertaTicket{it}
+		}
+		if !dispara && it.Rol == RolDisparador {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 // TextoOfertaConsultor escribe «2 × $5.800 hasta el 31/12». El último día es el de hasta − 1 ms, como en el
-// cartel (ADR 0054).
-func TextoOfertaConsultor(o OfertaTicket, loc *time.Location) string {
+// cartel (ADR 0054). Una venta cruzada dice con qué se lleva: «Con 100 g de queso cremoso: $300 menos» (con
+// es la lista ya escrita de los otros productos).
+func TextoOfertaConsultor(o OfertaTicket, con string, loc *time.Location) string {
 	var t string
 	switch o.Tipo {
 	case OfertaCantidad:
@@ -70,9 +95,15 @@ func TextoOfertaConsultor(o OfertaTicket, loc *time.Location) string {
 			// 1 punto básico = 0,01 %: en milésimas es ×10.
 			descuento = dinero.FormatearCantidadCSV(dinero.Milesimas(o.DescuentoPB*10)) + " %"
 		}
+		if con != "" {
+			return "Con " + con + ": " + descuento + " menos"
+		}
 		t = "Combinada: " + descuento + " menos"
 	default:
 		t = dinero.FormatearPantalla(o.PrecioCentavos)
+		if len(o.Items) == 1 && o.Items[0].Pesable {
+			t += " el kilo"
+		}
 	}
 	return t + " hasta el " + o.VigenciaHasta.Add(-time.Millisecond).In(loc).Format("02/01")
 }

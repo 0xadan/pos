@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Sistema · Primer arranque · 1920</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
+<style>
+body{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+*{box-sizing:border-box}
+:focus-visible{outline:2px solid #13315C;outline-offset:2px;box-shadow:0 0 0 4px #fff}
+label:focus-within>span{border-color:#13315C;box-shadow:0 0 0 1px #13315C}
+
+</style>
+</helmet>
+<div style="zoom: 1.25; width: 1536px; height: 864px; overflow: hidden; background: #EEF1F5; color: #14202E; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; display: flex">
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #EEF1F5"><div style="font-size: 22px; font-weight: 900; color: #13315C">El Molino</div><section aria-label="Panel" style="flex: none; width: 520px; min-height: 0; background: #FFFFFF; border: 1px solid #D3DAE3; border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; "><div style="flex: 1; min-height: 0; padding: 22px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 19px; font-weight: 800">Bienvenido. Empecemos por tu PIN.</span></div><div style="font-size: 13.5px; color: #4A5766">Es el PIN del Dueño: autoriza descuentos, devoluciones y cambios de configuración. No lo compartas con los cajeros.</div><div style="display: flex; gap: 8px; align-items: flex-end"><label style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 12px; font-weight: 600; color: #4A5766; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Tu nombre</span><span style="height: 34px; border: 1px solid #8793A3; border-radius: 6px; background: #FFFFFF; display: flex; align-items: center; gap: 6px; padding: 0 10px"><input id="pn" value="Carlos" style="border: 0; outline: 0; background: transparent; width: 100%; min-width: 0; font-weight: 500"></span></label></div><div style="display: flex; gap: 24px"><div><div style="font-size: 12px; font-weight: 600; color: #4A5766; margin-bottom: 3px">PIN de 4 a 8 números</div><div style="display: flex; gap: 6px"><span style="width: 170px; height: 40px; border: 2px solid #13315C; border-radius: 6px; display: flex; align-items: center; padding: 0 12px; font-size: 19px; letter-spacing: .2em; box-sizing: border-box">••••<span style="width: 1.5px; height: 20px; background: #13315C"></span></span></div></div><div><div style="font-size: 12px; font-weight: 600; color: #4A5766; margin-bottom: 3px">Repetilo</div><div style="display: flex; gap: 6px"><span style="width: 170px; height: 40px; border: 2px solid #13315C; border-radius: 6px; display: flex; align-items: center; padding: 0 12px; font-size: 19px; letter-spacing: .2em; box-sizing: border-box">••<span style="width: 1.5px; height: 20px; background: #13315C"></span></span></div></div></div><p data-nota-de-diseno style="margin: 0; font-size: 12px; font-style: italic; color: #6B3FA0; border-left: 3px dotted #6B3FA0; padding-left: 8px"><b style="font-style: normal">Nota de diseño · no va en la pantalla.</b> Errores: «Los dos PIN no coinciden.» · «El PIN tiene de 4 a 8 números.» Esta pantalla aparece una sola vez, mientras el Dueño no tiene PIN; después el PIN se cambia desde Configuración.</p><div style="display: flex; gap: 8px; align-items: center"><span style="flex: 1"></span><button type="button" style="height: 40px; padding: 0 12px; border-radius: 6px; font-weight: 600; font-size: 13.5px; display: flex; align-items: center; gap: 6px; white-space: nowrap; background: #13315C; color: #fff; border: 1px solid #13315C; ">Crear el PIN y seguir</button></div></div></section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -5,6 +5,7 @@ package usuarios_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,17 +22,26 @@ const (
 	pinCajeroMal = "4322"
 )
 
-// cajero da de alta a un Cajero con pinCajero (autorizado por el Dueño).
+// cajero da de alta a un Cajero con pinCajero (autorizado por el Dueño). El alta ya no deja repetir PIN
+// (ADR 0107): se crea con uno propio y se le copia el hash de pinCajero, como en una base anterior a esa regla.
 func (e *entorno) cajero(nombre string) usuarios.Usuario {
 	e.t.Helper()
 	d, err := e.svc.Dueno(e.t.Context())
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	u, err := e.svc.CrearCajero(e.t.Context(), nombre, registro.Secreto(pinCajero),
+	e.pinPropio++
+	u, err := e.svc.CrearCajero(e.t.Context(), nombre, registro.Secreto(strconv.Itoa(70_000+e.pinPropio)),
 		usuarios.Autorizacion{AutorizadoPor: d.ID}, d.ID, e.caja)
 	if err != nil {
 		e.t.Fatalf("CrearCajero: %v", err)
+	}
+	phc, err := e.hash.Hashear(registro.Secreto(pinCajero))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.base.Escritor().ExecContext(e.t.Context(), "UPDATE usuario SET pin_hash = ? WHERE id = ?", phc, u.ID); err != nil {
+		e.t.Fatal(err)
 	}
 	return u
 }

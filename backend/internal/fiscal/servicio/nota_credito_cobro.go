@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/db"
@@ -41,6 +42,8 @@ type DatosNCCobro struct {
 type PedidoNCCobro struct {
 	PIN           registro.Secreto
 	MontoCentavos dinero.Centavos
+	// Motivo es opcional (hasta 200 letras) y queda en la auditoría, con los documentos enmascarados.
+	Motivo string
 }
 
 // ResultadoNCCobro es la NC creada (PendienteCAE).
@@ -81,6 +84,13 @@ func (s *Servicio) NotaCreditoCobro(ctx context.Context, cobroID int64, p Pedido
 	if p.MontoCentavos < 0 {
 		return ResultadoNCCobro{}, errNCMonto
 	}
+	var motivo string
+	if strings.TrimSpace(p.Motivo) != "" {
+		var err error
+		if motivo, err = motivoValido(p.Motivo); err != nil {
+			return ResultadoNCCobro{}, err
+		}
+	}
 	if s.pub == nil {
 		return ResultadoNCCobro{}, errors.New("fiscal: publicador de outbox sin configurar para las notas de crédito")
 	}
@@ -108,9 +118,13 @@ func (s *Servicio) NotaCreditoCobro(ctx context.Context, cobroID int64, p Pedido
 			return err
 		}
 		out = ResultadoNCCobro{NCID: id, MontoCentavos: monto}
-		return s.auditarComprobante(ctx, tx, AccionNotaCreditoCobro, op, dueno, disp.ID, id, map[string]any{
+		detalle := map[string]any{
 			"cobro_recibido_id": cobroID, "factura_id": d.FacturaID, "monto_centavos": int64(monto), "total": p.MontoCentavos == 0,
-		})
+		}
+		if motivo != "" {
+			detalle["motivo"] = motivo
+		}
+		return s.auditarComprobante(ctx, tx, AccionNotaCreditoCobro, op, dueno, disp.ID, id, detalle)
 	})
 	return out, err
 }

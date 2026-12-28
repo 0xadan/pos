@@ -55,6 +55,71 @@ describe('saludCaja (RF-75)', () => {
     await asentar()
     expect(s.avisos.map((a) => a.codigo)).toEqual(['A'])
   })
+  it('el turno sin cerrar se avisa aunque ese turno ya haya descartado otro aviso, y tiene su propia ✕ (auditoría I45)', async () => {
+    let lista = [av('A')]
+    const { s, cliente, mem } = armar(async () => lista)
+    s.alCambiarTurno(1)
+    await asentar()
+    s.descartar()
+    // Al otro día se vuelve a prender la PC, con el mismo turno abierto.
+    lista = [av('A'), av('TURNO_SIN_CERRAR')]
+    const s2 = crearEstadoSaludCaja(cliente, { almacen: () => ({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) }) })
+    s2.alCambiarTurno(1)
+    await asentar()
+    expect(s2.avisos.map((a) => a.codigo)).toEqual(['TURNO_SIN_CERRAR'])
+    s2.descartar()
+    expect(s2.avisos).toEqual([])
+  })
+  it('la hora sin confirmar tiene su propia ✕, que vale hasta volver a prender la PC (auditoría M122)', async () => {
+    let lista = [av('A')]
+    const { s, cliente, mem } = armar(async () => lista)
+    s.alCambiarTurno(1)
+    await asentar()
+    s.descartar()
+    // Vuelve la luz con el mismo turno abierto.
+    lista = [av('A'), av('RELOJ_SIN_CONFIRMAR')]
+    for (let arranque = 0; arranque < 2; arranque++) {
+      const s2 = crearEstadoSaludCaja(cliente, { almacen: () => ({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) }) })
+      s2.alCambiarTurno(1)
+      await asentar()
+      expect(s2.avisos.map((a) => a.codigo)).toEqual(['RELOJ_SIN_CONFIRMAR'])
+      s2.descartar()
+      expect(s2.avisos).toEqual([])
+    }
+  })
+  it.each(['RELOJ_SIN_CONFIRMAR', 'TURNO_SIN_CERRAR'])('cerrar solo %s no tapa otro aviso que aparezca en el mismo turno', async (codigo) => {
+    let lista = [av(codigo)]
+    const { s, cliente, mem } = armar(async () => lista)
+    s.alCambiarTurno(1)
+    await asentar()
+    s.descartar()
+    expect(s.avisos).toEqual([])
+    // Se reinicia la PC con el mismo turno y ahora hay otro problema.
+    lista = [av('DISCO_CASI_LLENO')]
+    const s2 = crearEstadoSaludCaja(cliente, { almacen: () => ({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) }) })
+    s2.alCambiarTurno(1)
+    await asentar()
+    expect(s2.avisos.map((a) => a.codigo)).toEqual(['DISCO_CASI_LLENO'])
+  })
+  it('la hora sin confirmar se vuelve a mirar cada minuto y se va sola al confirmarse (auditoría M122)', async () => {
+    vi.useFakeTimers()
+    try {
+      const respuestas = [async () => [av('RELOJ_SIN_CONFIRMAR')], async () => { throw new Error('x') }, async () => []]
+      let n = 0
+      const { s, cliente } = armar(() => respuestas[n++]())
+      s.alCambiarTurno(1)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(s.avisos).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(s.avisos).toHaveLength(1) // un fallo no lo saca
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(s.avisos).toEqual([])
+      await vi.advanceTimersByTimeAsync(300_000)
+      expect(cliente.avisos).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('la respuesta de un turno viejo no pisa la del nuevo', async () => {
     let n = 0
     const { s } = armar(() => {

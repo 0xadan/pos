@@ -35,9 +35,14 @@ export interface ComprobanteVenta {
   ncConCaeCentavos: number
   /** Monto menos NC con CAE; null en una NC. */
   saldoCentavos: number | null
+  /** La factura es del cobro recibido unido a la venta: ya estaba, no sale otra. */
+  delCobroRecibido?: boolean
 }
 
 export type MedioFacturado = 'TRANSFERENCIA' | 'QR' | 'TARJETA'
+
+/** Lo que necesita la ventana de la nota de crédito. En un cobro de cuenta no se conoce el saldo (null). */
+export type FacturaNC = Pick<ComprobanteVenta, 'id' | 'puntoVenta' | 'numero' | 'montoCentavos' | 'saldoCentavos' | 'ncConCaeCentavos' | 'medio'>
 
 export interface AsociadoComprobante {
   tipoCbte: number
@@ -71,6 +76,7 @@ interface ComprobanteJSON {
   asociado?: { tipo_cbte: number; punto_venta: number; numero: number } | null
   nc_con_cae_centavos?: number | null
   saldo_centavos?: number | null
+  del_cobro_recibido?: boolean
 }
 
 function mapear(c: ComprobanteJSON): ComprobanteVenta {
@@ -96,6 +102,7 @@ function mapear(c: ComprobanteJSON): ComprobanteVenta {
       : null,
     ncConCaeCentavos: c.nc_con_cae_centavos ?? 0,
     saldoCentavos: c.saldo_centavos ?? null,
+    ...(c.del_cobro_recibido === true ? { delCobroRecibido: true } : {}),
   }
 }
 

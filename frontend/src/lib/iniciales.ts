@@ -32,11 +32,6 @@ export function ordenarDeudoresPrimero<T extends ClienteFila>(clientes: readonly
   return [...clientes.filter((c) => c.saldoCentavos > 0), ...clientes.filter((c) => !(c.saldoCentavos > 0))]
 }
 
-/** Segundo renglón: «Límite de fiado $50.000»; sin límite cargado se fía sin tope («Fiado sin tope»). */
-export function textoLimiteFiado(limiteCentavos: number): string {
-  return limiteCentavos > 0 ? `Límite de fiado ${formatearPantalla(limiteCentavos)}` : 'Fiado sin tope'
-}
-
 export type TonoInsignia = 'deuda' | 'superado' | 'al_dia'
 
 /** Insignia de la derecha: «Debe $12.500» (ámbar), «Debe $X · pasó el límite» o «✓ Al día» (texto, no solo color). */
@@ -45,4 +40,9 @@ export function insigniaCliente(c: ClienteFila): { texto: string; tono: TonoInsi
   const debe = `Debe ${formatearPantalla(c.saldoCentavos)}`
   if (c.estadoDeuda === 'limite_superado') return { texto: `${debe} · pasó el límite`, tono: 'superado' }
   return { texto: debe, tono: 'deuda' }
+}
+
+/** Por nombre sin que el acento mande al final (auditoría U-077): el backend ordena por bytes. Devuelve una copia. */
+export function ordenarPorNombre<T extends ClienteFila>(clientes: readonly T[]): T[] {
+  return [...clientes].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 }

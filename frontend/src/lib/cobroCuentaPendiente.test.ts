@@ -2,9 +2,20 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorApi } from './api'
 import {
-  borrarPendiente, claveNueva, clasificarError, clientesConPendiente, ErrorNoGuardado, guardarPendiente,
-  leerPendiente, MENSAJE_NO_GUARDADO, pedidoDelPendiente, puedeCerrar, transicion,
-  type AlmacenPendiente, type EstadoCobroCC, type EventoCobroCC, type PendienteCobroCC,
+  borrarPendiente,
+  claveNueva,
+  clasificarError,
+  clientesConPendiente,
+  ErrorNoGuardado,
+  guardarPendiente,
+  leerPendiente,
+  MENSAJE_NO_GUARDADO,
+  pedidoDelPendiente,
+  transicion,
+  type AlmacenPendiente,
+  type EstadoCobroCC,
+  type EventoCobroCC,
+  type PendienteCobroCC,
 } from './cobroCuentaPendiente'
 
 class Almacen implements AlmacenPendiente {
@@ -118,8 +129,14 @@ describe('clasificarError', () => {
       expect(clasificarError(e, false)).toBe('incierto')
     }
   })
-  it('una validación local (datos_invalidos, status 0) no es incierta', () => {
+  it('una validación local (datos_invalidos, status 0) no es incierta en el primer envío', () => {
     expect(clasificarError(err('datos_invalidos', 0), true)).toBe('rechazo')
+  })
+  // F-051: al reintentar, la validación local corre antes de enviar y no prueba que el primer envío no haya cobrado.
+  it('la misma validación local al reintentar sigue incierta: no vuelve al formulario ni habilita otro cobro', () => {
+    const clase = clasificarError(err('datos_invalidos', 0), false)
+    expect(clase).toBe('incierto')
+    expect(transicion('revisando', 'incierto')).toBe('incierto')
   })
 })
 
@@ -151,10 +168,8 @@ describe('transiciones de la pantalla', () => {
     expect(t('revisando', 'repetida')).toBe('otrosDatos')
     expect(t('otrosDatos', 'reintentar')).toBeNull()
   })
-  it('los estados finales no cambian y solo cobrando impide cerrar', () => {
+  it('los estados finales no cambian con ningún evento', () => {
     const eventos: EventoCobroCC[] = ['cobrar', 'abrirConPendiente', 'reintentar', 'creado', 'yaEstaba', 'repetida', 'incierto', 'rechazo', 'noGuardado', 'pinCancelado']
     for (const e of ['registrado', 'yaRegistrado', 'otrosDatos'] as EstadoCobroCC[]) for (const ev of eventos) expect(t(e, ev)).toBeNull()
-    expect(puedeCerrar('cobrando')).toBe(false)
-    for (const e of ['formulario', 'registrado', 'yaRegistrado', 'incierto', 'revisando', 'otrosDatos'] as EstadoCobroCC[]) expect(puedeCerrar(e)).toBe(true)
   })
 })

@@ -62,6 +62,13 @@ func TestCalcularAntiguedad_CP62(t *testing.T) {
 	if got.DeudaMasViejaDesde == nil || !got.DeudaMasViejaDesde.Equal(haceDias(40)) {
 		t.Errorf("DeudaMasViejaDesde = %v; quiero %v", got.DeudaMasViejaDesde, haceDias(40))
 	}
+	// T-NUE-88: lo que queda del cargo de hace 40 días venció 31 días después de hacerse.
+	if want := "2026-12-06"; got.VencidoDesde != want {
+		t.Errorf("VencidoDesde = %q; quiero %q", got.VencidoDesde, want)
+	}
+	if al := dominio.CalcularAntiguedad(movs, 60, ahoraAnt); al.VencidoDesde != "" {
+		t.Errorf("VencidoDesde sin vencido = %q", al.VencidoDesde)
+	}
 }
 
 // CP-62: 30 días exactos no vence y 31 sí; cambio de tramo en 30/31 y 60/61; plazo propio 60 → vencido 0.

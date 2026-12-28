@@ -43,8 +43,15 @@ backend/cmd/server/server
 # Ventas reales exportadas de StarPOS: solo en la PC
 testdata/starpos/VENTAS_*.csv
 
-# Frenos de un carril con Antigravity (los copia scripts/agentes/motores.sh en cada iteración)
-.agents/hooks.json
-
 # Configuración local de Claude Code
 .claude/settings.local.json
+
+# Estado local de la skill impeccable
+.impeccable/hook.cache.json
+
+# Diseño «POS desde cero»: imágenes que se regeneran con «make lienzo» y direcciones descartadas
+docs/diseno/desde-cero/preview/
+docs/diseno/desde-cero/comparativa/
+docs/diseno/desde-cero/render/
+docs/diseno/desde-cero/fase1/
+docs/diseno/desde-cero/**/__pycache__/

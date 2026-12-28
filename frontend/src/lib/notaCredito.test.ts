@@ -17,7 +17,7 @@
 //       maxSinNotaCreditoCentavos = max(0, disponibleCentavos - Σ saldo de los candidatos) (0 si no aplica).
 //   bloqueoDeVenta(comprobantes): { codigo: 'comprobante_pendiente' | 'comprobante_rechazado' | 'nc_pendiente'; mensaje } | null
 //     precedencia: factura PendienteCAE, luego algo RechazadaARCA (factura o NC), luego NC PendienteCAE. Descartado no cuenta.
-//   textoEstadoFactura(estado): 'Autorizada' | 'En trámite' | 'Rechazada' | 'Con NC parcial' | 'Anulada con NC' | 'Descartada'
+//   textoEstadoFactura(estado): 'Facturada' | 'En trámite' | 'Rechazada' | 'Con NC parcial' | 'Anulada con NC' | 'Descartada'
 //   resumenNotasCredito(notas: Array<{ montoCentavos }>): string | null   // "Se pidió la nota de crédito por $X" (suma); null si vacío
 //   armarTramos(entradas: Array<{ medio; montoCentavos; comprobanteId?: number | null; sinNotaCredito?: boolean }>):
 //     Array<{ medio; montoCentavos; comprobanteId?: number; sinNotaCredito?: true }>  (claves solo si aplican; los dos a la vez -> lanza Error)
@@ -203,7 +203,7 @@ describe('textos (RF-38, CP-11)', () => {
   it('estado de la factura en palabras del cajero', () => {
     expect(textoEstadoFactura('ConNCParcial')).toBe('Con NC parcial')
     expect(textoEstadoFactura('AnuladaConNC')).toBe('Anulada con NC')
-    expect(textoEstadoFactura('FacturadaCAE')).toBe('Autorizada')
+    expect(textoEstadoFactura('FacturadaCAE')).toBe('Facturada')
     expect(textoEstadoFactura('PendienteCAE')).toBe('En trámite')
     expect(textoEstadoFactura('RechazadaARCA')).toBe('Rechazada')
   })

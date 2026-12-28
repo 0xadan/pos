@@ -52,6 +52,18 @@ type ItemOferta struct {
 	ContenidoMilesimas int64
 	UnidadContenido    string
 	CodigoBarras       string
+	// RubroNombre decide qué va en grande en el cartel de una oferta por kilo (propuesta 0130).
+	RubroNombre string
+}
+
+// DestacaCien dice si en grande van los 100 g y no el kilo: las ofertas por kilo de Fiambrería (propuesta 0130).
+func (o Oferta) DestacaCien() bool {
+	return o.PorKilo() && (strings.EqualFold(o.Items[0].RubroNombre, "Fiambrería") || strings.EqualFold(o.Items[0].RubroNombre, "Fiambreria"))
+}
+
+// PorKilo dice si es una oferta de precio de un producto por peso: el precio va por kilo (RN-18, propuesta 0130).
+func (o Oferta) PorKilo() bool {
+	return o.Tipo == TipoPrecio && len(o.Items) == 1 && o.Items[0].TipoProducto == TipoProductoPesable
 }
 
 // Oferta es la entidad; los ceros significan ausente.
@@ -65,7 +77,11 @@ type Oferta struct {
 	MargenMinimoPB    dinero.PuntosBasicos
 	VigenciaDesde     time.Time
 	VigenciaHasta     time.Time
-	Items             []ItemOferta
+	// DiasSemana limita los días en que la caja la aplica (ver dias.go); 0 = todos.
+	DiasSemana uint8
+	Items      []ItemOferta
+	// Grupo es el grupo de precio al que se aplica (propuesta 0144); en ese caso Items son sus productos.
+	Grupo GrupoOferta
 }
 
 const (
@@ -94,26 +110,37 @@ func (o Oferta) Validar() error {
 			return datosInvalidos("Un producto de precio libre no puede ir en una oferta.")
 		}
 	}
-	if o.Tipo != TipoCruzada {
+	if o.Tipo != TipoCruzada && o.Tipo != TipoPrecio {
 		for _, it := range o.Items {
 			if it.TipoProducto == TipoProductoPesable {
-				return datosInvalidos("Los productos por peso solo van en una venta cruzada.")
+				return datosInvalidos("Los productos por peso solo van en una oferta de precio o en una venta cruzada.")
 			}
 		}
 	}
+	if o.DeGrupo() {
+		if o.Tipo != TipoPrecio && o.Tipo != TipoCantidad {
+			return datosInvalidos("Todo el grupo solo va en una oferta de precio o por cantidad.")
+		}
+		for _, it := range o.Items {
+			if it.TipoProducto != TipoProductoNormal {
+				return datosInvalidos("Los productos por peso no van en grupos de precio.")
+			}
+		}
+	}
+	unidos := len(o.ComoUno().Items) // un grupo cuenta como un producto
 	if o.Tipo != TipoCruzada && (o.DescuentoCentavos != 0 || o.DescuentoPB != 0) {
 		return datosInvalidos(msgDescuento)
 	}
 	switch o.Tipo {
 	case TipoPrecio:
-		if len(o.Items) != 1 {
+		if unidos != 1 {
 			return datosInvalidos("Una oferta de precio lleva un solo producto.")
 		}
 		if o.PrecioCentavos <= 0 {
 			return datosInvalidos(msgPrecio)
 		}
 	case TipoCantidad:
-		if len(o.Items) != 1 || o.CantidadMinima < 2 {
+		if unidos != 1 || o.CantidadMinima < 2 {
 			return datosInvalidos("Una oferta por cantidad lleva un producto y 2 o más unidades.")
 		}
 		if o.CantidadMinima > maxCantidadMinima {

@@ -11,6 +11,9 @@ type CuitFiscal struct {
 	DatosFiscalesCuit
 	CertVence  time.Time
 	CertHuella string
+	// Cero = no se sabe. ProbadoEn: última vez que ARCA entregó un ticket de acceso con este certificado.
+	CertCargadoEn time.Time
+	ProbadoEn     time.Time
 }
 
 // TAGuardado es el TA tal como se persiste (cifrado): tipo propio, con los

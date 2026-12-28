@@ -11,7 +11,9 @@
   import { modeloAPng } from '../../lib/etiquetaModeloRaster'
   import type { ClienteModelosCartel, ModeloCartelConSvg } from '../../lib/modelosCartelApi'
   import { lugaresDe, partesDeMuestra, textoLugares, type ClienteModelosFijos, type ModeloFijo } from '../../lib/modelosFijosApi'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Ventana from '../base/Ventana.svelte'
   import VistaModeloCartel from '../carteles/VistaModeloCartel.svelte'
   import VistaMolde from '../carteles/VistaMolde.svelte'
 
@@ -58,32 +60,23 @@
   }
 </script>
 
-<MarcoModal
-  titulo={conPrueba ? `Probar «${nombre}»` : nombre}
-  idTitulo="titulo-probar-cartel"
-  onCerrar={onVolver}
-  ariaCerrar="Cerrar"
-  testidCerrar="probar-cartel-cerrar"
-  tamano="h-[37.5em] max-w-[52em]"
-  testid="modal-probar-cartel"
-  claseCuerpo="flex min-h-0 flex-col gap-[0.75em] px-[1.5em] py-[1.25em]"
->
+<Ventana titulo={conPrueba ? `Probar «${nombre}»` : nombre} tamano="h-150 max-w-160" testid="modal-probar-cartel" testidCerrar="probar-cartel-cerrar" claseCuerpo="flex min-h-0 flex-col gap-3 px-4 py-3.5" onCerrar={onVolver}>
   {#if aviso}
-    <p class="m-0 shrink-0 rounded-[0.75em] px-[1em] py-[0.625em] font-semibold {aviso.ok ? 'bg-exito-fondo text-exito-texto' : 'border border-aviso-borde bg-aviso-fondo text-aviso-texto'}" role={aviso.ok ? 'status' : 'alert'} data-testid="probar-cartel-aviso">{aviso.ok ? '✓' : '!'} {aviso.texto}</p>
+    <Aviso tipo={aviso.ok ? 'listo' : 'atencion'} rol={aviso.ok ? 'status' : 'alert'} testid="probar-cartel-aviso" titulo={aviso.texto} />
   {/if}
-  <div class="flex min-h-0 flex-1 flex-col items-center gap-[0.5em] rounded-[0.75em] bg-superficie-2 p-[1em]">
-    <div bind:this={vista} class="flex min-h-0 w-full flex-1 items-center justify-center [&>img]:h-full [&>img]:w-auto [&>img]:max-w-full [&>img]:object-contain [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full">
+  <div class="flex min-h-0 flex-1 flex-col items-center gap-2 rounded-control border border-linea bg-fondo p-4">
+    <div bind:this={vista} class="flex min-h-0 w-full flex-1 items-center justify-center [&>img]:h-full [&>img]:w-auto [&>img]:max-w-full [&>img]:object-contain [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:border [&>svg]:border-black">
       {#if 'subido' in cual}
         <VistaModeloCartel svg={cual.subido.svg} alto={cual.subido.alto_px} relleno={rellenoDeCartel(partes)} alt={`Modelo ${nombre}`} testid="probar-cartel-vista" />
       {:else}
         <VistaMolde partes={partesDeMuestra(cual.fijo.clave)} {medio} modelo={cual.fijo.clave} />
       {/if}
     </div>
-    <span class="text-[0.875em] text-tinta-2">{'fijo' in cual ? `Para ${textoLugares(cual.fijo.clave)}, con una oferta de muestra` : 'Así sale en la impresora'}</span>
+    <span class="text-detalle text-tinta-suave">{'fijo' in cual ? `Para ${textoLugares(cual.fijo.clave)}, con una oferta de muestra` : 'Así sale en la impresora'}</span>
   </div>
   {#snippet pie()}
-    {#if !conPrueba}<span class="mr-auto text-[0.9375em] text-tinta-2">Es para hojas A4: sale en PDF desde «Carteles».</span>{/if}
-    <button type="button" class="boton-secundario" data-testid="probar-cartel-volver" onclick={onVolver}>Volver a los modelos</button>
-    {#if conPrueba}<button type="button" class="boton-primario" data-primario disabled={ocupado} data-testid="probar-cartel-imprimir" onclick={() => void imprimir()}>Imprimir uno de prueba</button>{/if}
+    {#if !conPrueba}<span class="mr-auto text-control text-tinta-suave">Es para hojas A4: sale en PDF desde «Carteles».</span>{/if}
+    <Boton data-testid="probar-cartel-volver" onclick={onVolver}>Volver</Boton>
+    {#if conPrueba}<Boton variante="principal" icono="impresora" data-primario disabled={ocupado} data-testid="probar-cartel-imprimir" onclick={() => void imprimir()}>Imprimir uno de prueba</Boton>{/if}
   {/snippet}
-</MarcoModal>
+</Ventana>

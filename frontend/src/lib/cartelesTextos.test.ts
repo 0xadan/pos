@@ -22,17 +22,23 @@ describe('fechas de Buenos Aires', () => {
   it('un minuto antes todavía es el día anterior', () => {
     expect(fechaCorta('2026-12-14T02:59:00Z')).toBe('13/12/26')
   })
-  const v: VigenciaCartel = { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-20T03:00:00Z', dias: 6, solo_hoy: false, texto: 'Del 14/12/2026 al 19/12/2026' }
+  const v: VigenciaCartel = { desde: '2026-12-14T03:00:00Z', hasta: '2026-12-20T03:00:00Z', dias: 6, dias_semana: [], solo_hoy: false, texto: 'Del 14/12/2026 al 19/12/2026' }
   it('último día de la vigencia con su día de la semana', () => {
     expect(diaYFecha(v)).toBe('SÁBADO 19/12')
   })
   it('días de la semana cubiertos (lunes a sábado)', () => {
     expect(diasDeSemana(v)).toEqual([true, true, true, true, true, true, false])
   })
+  // RF-14 RF-16 (I55)
+  it('con días elegidos marca solo esos, dentro de la vigencia', () => {
+    const dosSemanas = { ...v, hasta: '2026-12-29T03:00:00Z', dias: 15 }
+    expect(diasDeSemana({ ...dosSemanas, dias_semana: [5] })).toEqual([false, false, false, false, true, false, false])
+    expect(diasDeSemana({ ...v, dias_semana: [1, 7] })).toEqual([true, false, false, false, false, false, false])
+  })
 })
 
 describe('rango y unidad', () => {
-  const v = (desde: string, hasta: string): VigenciaCartel => ({ desde, hasta, dias: 1, solo_hoy: false, texto: '' })
+  const v = (desde: string, hasta: string): VigenciaCartel => ({ desde, hasta, dias: 1, dias_semana: [], solo_hoy: false, texto: '' })
   it('rango de una lista', () => {
     expect(rangoFechas([v('2026-12-14T03:00:00Z', '2026-12-18T03:00:00Z'), v('2026-12-15T03:00:00Z', '2026-12-20T03:00:00Z')])).toBe('DEL 14/12 AL 19/12')
     expect(rangoFechas([])).toBeNull()

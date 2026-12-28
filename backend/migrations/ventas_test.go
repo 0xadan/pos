@@ -118,6 +118,8 @@ func TestVentas0006_ColumnasYCheck(t *testing.T) {
 			{"receptor_tope_centavos", "INTEGER", 0, 0},
 			{"motivo_cancelacion", "TEXT", 0, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"nota", "TEXT", 0, 0}, // 0075 (T-NUE-02)
+			{"sena", "TEXT", 0, 0}, // T-NUE-128
 		},
 		"item_venta": {
 			{"id", "INTEGER", -1, 1},
@@ -136,6 +138,7 @@ func TestVentas0006_ColumnasYCheck(t *testing.T) {
 			{"costo_estimado", "INTEGER", 1, 0},
 			{"devuelto_milesimas", "INTEGER", 1, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"por_importe", "INTEGER", 1, 0}, // 0120 (T-NUE-135)
 		},
 	}
 	for tabla, quiero := range esperadas {

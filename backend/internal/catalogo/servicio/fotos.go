@@ -1,9 +1,11 @@
 package servicio
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io/fs"
 	"log/slog"
 
@@ -118,6 +120,58 @@ func (s *Servicio) fijarFoto(ctx context.Context, id int64, v dominio.Foto, espe
 		return FotoGuardada{}, fmt.Errorf("%w: %v", ErrFotoNoGuardada, err)
 	}
 	return FotoGuardada{Nombre: nombre, Formato: v.Formato, Ancho: v.Ancho, Alto: v.Alto}, nil
+}
+
+// VolverAFoto deja como vigente una foto anterior del producto que sigue en
+// disco (RF-56), sin recodificarla y con la atribución que tenía (RF-12).
+// actual y anterior son los hashes de las dos fotos: si la vigente ya no es
+// actual, ErrFotoCambio; si no hay archivo de la anterior, ErrSinFoto.
+func (s *Servicio) VolverAFoto(ctx context.Context, productoID int64, actual, anterior string) (FotoGuardada, error) {
+	s.muFoto.Lock()
+	defer s.muFoto.Unlock()
+	if s.fotos == nil {
+		return FotoGuardada{}, ErrSinFoto
+	}
+	var g FotoGuardada
+	for _, nombre := range dominio.NombresDeFoto(productoID, anterior) {
+		b, err := s.fotos.Leer(ctx, nombre)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return FotoGuardada{}, fmt.Errorf("leer foto anterior del producto %d: %w", productoID, err)
+		}
+		cfg, formato, err := image.DecodeConfig(bytes.NewReader(b))
+		if err != nil {
+			return FotoGuardada{}, fmt.Errorf("foto anterior del producto %d: %w", productoID, err)
+		}
+		g = FotoGuardada{Nombre: nombre, Formato: formato, Ancho: cfg.Width, Alto: cfg.Height}
+		break
+	}
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		p, err := s.repo.LeerProducto(ctx, tx, productoID)
+		if err != nil {
+			return err
+		}
+		if g.Nombre == "" {
+			return ErrSinFoto
+		}
+		if p.FotoPath == nil || dominio.HashFoto(*p.FotoPath) != actual {
+			return ErrFotoCambio
+		}
+		ok, err := s.repo.FijarFoto(ctx, tx, productoID, p.FotoPath, &g.Nombre)
+		if err != nil {
+			return fmt.Errorf("volver a la foto anterior del producto %d: %w", productoID, err)
+		}
+		if !ok {
+			return ErrFotoCambio
+		}
+		return nil
+	})
+	if err != nil {
+		return FotoGuardada{}, err
+	}
+	return g, nil
 }
 
 // mismaFoto compara la foto vigente con la esperada ("" = sin foto).

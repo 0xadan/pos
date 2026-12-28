@@ -36,3 +36,9 @@ type OrdenesMP interface {
 	ConsultarOrden(ctx context.Context, token registro.Secreto, ordenID string) (OrdenMP, error)
 	CancelarOrden(ctx context.Context, token registro.Secreto, ordenID, claveIdempotencia string) error
 }
+
+// ReembolsoOrdenes devuelve entera una orden ya cobrada (POST /v1/orders/{id}/refund). Lo implementan los
+// adaptadores de órdenes que saben hacerlo.
+type ReembolsoOrdenes interface {
+	DevolverOrden(ctx context.Context, token registro.Secreto, ordenID, claveIdempotencia string) error
+}

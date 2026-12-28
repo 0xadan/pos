@@ -19,7 +19,7 @@ func TestTransfManual_CobroConIdExternoYaUsado_NoEsCandidato_Hallazgo4(t *testin
 	e.mpp.agregar(e.pago(5001, t0.Add(10*time.Second), totalQR))
 	e.irA(t0.Add(30 * time.Second))
 	e.consultarCobros()
-	e.quieroCobro("5001", "Recibido", false)
+	e.quieroCobro("5001", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 
 	// La venta A se cobró aparte y su PAGO ya lleva ese id_externo (sin intento Aprobado que lo explique).
 	e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: totalQR, EfectivoRecibidoCentavos: cent(totalQR)})
@@ -32,7 +32,7 @@ func TestTransfManual_CobroConIdExternoYaUsado_NoEsCandidato_Hallazgo4(t *testin
 	if e.contar("SELECT count(*) FROM pago WHERE id_externo = 'mp:5001' AND venta_id = ?", a.ID) != 1 {
 		t.Fatal("la venta A tiene que tener el PAGO mp:5001")
 	}
-	e.quieroCobro("5001", "Recibido", false)
+	e.quieroCobro("5001", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 
 	b := e.escanear("7791111111111", 1) // venta B: $4.950 por transferencia manual
 	e.reloj.Avanzar(30 * time.Second)
@@ -48,7 +48,7 @@ func TestTransfManual_CobroConIdExternoYaUsado_NoEsCandidato_Hallazgo4(t *testin
 	if e.contar("SELECT count(*) FROM pago WHERE id_externo = 'mp:5001'") != 1 {
 		t.Fatal("mp:5001 tiene que quedar en un solo PAGO (el de la venta A)")
 	}
-	e.quieroCobro("5001", "Recibido", false)
+	e.quieroCobro("5001", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 }
 
 // RN-03, RN-23, RF-80, CP-06 @PC-2, hallazgo 4: si el vínculo fallara, la confirmación de la venta no se
@@ -61,7 +61,7 @@ func TestTransfManual_VinculoFalla_NoRevierteLaVenta_Hallazgo4(t *testing.T) {
 	e.mpp.agregar(e.pago(5002, t0.Add(10*time.Second), totalQR))
 	e.irA(t0.Add(30 * time.Second))
 	e.consultarCobros()
-	e.quieroCobro("5002", "Recibido", false)
+	e.quieroCobro("5002", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 	if _, err := e.base.Escritor().ExecContext(t.Context(), `CREATE TRIGGER prueba_vinculo_falla BEFORE UPDATE ON cobro_recibido WHEN NEW.pago_id IS NOT NULL
 		BEGIN SELECT RAISE(ABORT, 'falla de prueba'); END`); err != nil {
 		t.Fatal(err)
@@ -79,5 +79,5 @@ func TestTransfManual_VinculoFalla_NoRevierteLaVenta_Hallazgo4(t *testing.T) {
 	if n := e.contar("SELECT count(*) FROM pago WHERE venta_id = ? AND id_externo IS NOT NULL", v.ID); n != 0 {
 		t.Fatalf("PAGO con id_externo = %d; quiero 0 (el vínculo es todo o nada)", n)
 	}
-	e.quieroCobro("5002", "Recibido", false)
+	e.quieroCobro("5002", "ARevisar", false) // frenado por el ticket abierto (ADR 0113)
 }

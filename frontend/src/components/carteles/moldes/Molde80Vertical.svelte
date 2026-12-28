@@ -3,7 +3,7 @@
   // lienzo (precio gigante, estrella, antes y ahora, cinta, de la semana), con los textos y números de
   // `Partes` (RF-16, ADR 0068). La pantalla no calcula plata: solo da forma a lo que trae el backend.
   import Dibujo from './Dibujo.svelte'
-  import { BLANCO, C, L, P, R, T, W, anchoDigitos, badge, cabecera, con, ean, pie, precioCentrado, tach, type El } from './dibujo'
+  import { BLANCO, C, L, P, R, T, W, anchoDigitos, badge, cabecera, con, ean, pie, precio, precioCentrado, tach, type El } from './dibujo'
   import { DIAS_CORTOS, TEXTOS_CARTEL, datosCartel, diasDeSemana, type DatosCartel } from '../../../lib/cartelesTextos'
   import type { Partes } from '../../../lib/cartelesApi'
 
@@ -22,7 +22,14 @@
     if (d.detalle) o.push(T(medio, yd, d.detalle, sd, { b: false, a: 'middle' }))
     return o
   }
+  /** Oferta por kilo (lámina 0130-2): «el kilo» bien grande debajo del precio; en fiambrería, «los 100 g» y el kilo en chico. */
+  function dePeso(d: DatosCartel, y: number): El[] {
+    const o: El[] = [T(medio, y, d.unidad, 6.4, { a: 'middle', maxw: 66 })]
+    if (d.ppu) o.push(T(medio, y + 4.8, d.ppu, 3.4, { a: 'middle', maxw: 66 }))
+    return o
+  }
   function cierre(d: DatosCartel, yPpu: number): El[] {
+    if (d.porPeso) return dePeso(d, yPpu + 2)
     return d.ppu ? [T(medio, yPpu, d.ppu, 2.6, { b: false, a: 'middle' })] : []
   }
 
@@ -32,14 +39,16 @@
     if (d.comercio) o.push(T(3, 8, d.comercio.toUpperCase(), 2.4, { ls: 0.4, maxw: 44 }))
     o.push(T(69, 8, d.fecha, 2.4, { a: 'end' }), L(3, 10.5, 69, 10.5, 0.6))
     o.push(...lineas(d, 21, 5.2, 26.5, 3))
-    if (d.antesTexto) o.push(...tach(medio, 35, `Antes ${d.antesTexto}`, 3.6, true, 'middle'))
+    if (d.antesTexto) o.push(...tach(medio, 35, `Antes ${d.antesTexto}${d.porPeso ? ` ${d.unidad}` : ''}`, 3.6, true, 'middle'))
     if (d.precio) {
-      o.push(T(3, 49, '$', 9), T(9, 84, d.precio.entero, 50, { fit: Math.min(52, anchoDigitos(d.precio.entero, 12.2, 2.2)) }))
-      o.push(T(69, 49, d.precio.centavos, 7, { a: 'end' }), L(61, 51, 69, 51, 0.6), T(69, 84, d.unidad, 3.4, { a: 'end' }))
+      o.push(T(3, 49, '$', 9), T(9, 84, d.precio.entero, 50, { fit: Math.min(52, anchoDigitos(d.precio.entero, 12.2, 2.2), d.porPeso ? 58 : 58 - W(d.unidad, 3.4)) }))
+      o.push(T(69, 49, d.precio.centavos, 7, { a: 'end' }), L(61, 51, 69, 51, 0.6))
+      if (!d.porPeso) o.push(T(69, 84, d.unidad, 3.4, { a: 'end' }))
     }
     o.push(L(3, 86, 69, 86, 0.6))
     // Con precio por kilo o litro, va debajo de la raya y las barras se achican para dejarle lugar.
-    if (d.ppu) o.push(T(medio, 90, d.ppu, 2.6, { b: false, a: 'middle', maxw: 66 }), ...ean(medio - 11.9, 91.5, d.codigo, 0.25, 5.5, 1.7))
+    if (d.porPeso) o.push(...dePeso(d, 93))
+    else if (d.ppu) o.push(T(medio, 90, d.ppu, 2.6, { b: false, a: 'middle', maxw: 66 }), ...ean(medio - 11.9, 91.5, d.codigo, 0.25, 5.5, 1.7))
     else o.push(...ean(medio - 11.9, 88.5, d.codigo, 0.25, 7, 1.9))
     o.push(...pie(VW, h, d.vigenciaMayus))
     return { h, els: o }
@@ -74,8 +83,7 @@
     }
     o.push(P([[medio - 4, 54], [medio + 4, 54], [medio, 58.5]]), R(3, 60, 66, 32, 2), T(8, 68, 'AHORA', 3.2, { fill: BLANCO, ls: 0.5 }))
     if (d.precio) {
-      const pr = precioCentrado(64 - 0, 88, d.precio.entero, d.precio.centavos, 17, 55, BLANCO)
-      o.push(...pr)
+      o.push(...precio(64, 88, d.precio.entero, d.precio.centavos, 17, 55, BLANCO).els)
     }
     o.push(...cierre(d, 98), ...pie(VW, h, d.vigenciaMayus))
     return { h, els: o }
@@ -107,7 +115,8 @@
     if (d.precio) o.push(...precioCentrado(medio, 80, d.precio.entero, d.precio.centavos, 22, 62))
     if (d.ahorroTexto) o.push(...badge(medio, 89, `${TEXTOS_CARTEL.ahorras.toUpperCase()} ${d.ahorroTexto}`, 3.8, 1.6, true, 'middle').els)
     // Con precio por kilo o litro, va debajo del ahorro y las barras bajan y se achican.
-    if (d.ppu) o.push(T(medio, 94, d.ppu, 2.6, { b: false, a: 'middle', maxw: 66 }), ...ean(medio - 11.9, 96, d.codigo, 0.25, 5.5, 1.7))
+    if (d.porPeso) o.push(...dePeso(d, 97))
+    else if (d.ppu) o.push(T(medio, 94, d.ppu, 2.6, { b: false, a: 'middle', maxw: 66 }), ...ean(medio - 11.9, 96, d.codigo, 0.25, 5.5, 1.7))
     else o.push(...ean(medio - 11.9, 93, d.codigo, 0.25, 7, 1.9))
     o.push(...pie(VW, h, TEXTOS_CARTEL.hastaAgotarMayus))
     return { h, els: o }

@@ -12,6 +12,9 @@ import {
   ivaDeLineaBoleta,
   listoLinea,
   pedidoConfirmarBoleta,
+  contarTildadas,
+  agregarLineaBoleta,
+  sumaLeida,
   pedidoImpuestosBoleta,
   tildar,
   type EstadoBoleta,
@@ -87,6 +90,19 @@ describe('boleta con impuestos (RF-92, CP-75)', () => {
     })
     const c = pedidoConfirmarBoleta(e)
     expect(c.ok && (c.pedido.lineas as Array<Record<string, number>>).map((l) => l.costo_unitario_centavos)).toEqual([148_800, 136_200])
+  })
+
+  it('un producto sumado a mano entra en la compra, no en la suma de lo leído; si ya está, no se repite', () => {
+    const e = estadoCon(unidad(1, 120_000))
+    const leida = sumaLeida(e)
+    const i = agregarLineaBoleta(e, { id: 9, nombre: 'Galletitas', tipo: 'NORMAL' })
+    expect(agregarLineaBoleta(e, { id: 9, nombre: 'Galletitas', tipo: 'NORMAL' })).toBe(i)
+    expect(e.lineas).toHaveLength(2)
+    expect(listoLinea(e, i, campos('500')).ok).toBe(true)
+    e.lineas[i].estadoRev = 'al_dia'
+    tildar(e, i)
+    expect(contarTildadas(e)).toBeGreaterThan(0)
+    expect(sumaLeida(e)).toBe(leida)
   })
 
   it('reabrir «Editar línea» muestra el precio del proveedor, no el final: no se componen impuestos', () => {

@@ -40,8 +40,8 @@ func (s *Servicio) EstadoFrase(ctx context.Context) (EstadoFrase, error) {
 	return EstadoFrase{Cargada: true, CargadaEn: &cuando}, nil
 }
 
-// CargarFrase carga o cambia la frase del Duenio (RNF-04, RN-21). Valida antes de pedir el PIN, que se pide
-// siempre (tambien con el Duenio verificado): quien cambie la frase decide quien abre los backups que siguen.
+// CargarFrase carga o cambia la frase del Duenio (RNF-04, RN-21). Valida antes de pedir el PIN (con el
+// Duenio verificado no se pide): quien cambie la frase decide quien abre los backups que siguen.
 // Los backups ya creados se abren con la frase que tenian.
 func (s *Servicio) CargarFrase(ctx context.Context, pin, frase, confirmacion registro.Secreto) error {
 	if err := dominio.ValidarFrase(frase, confirmacion); err != nil {
@@ -53,7 +53,7 @@ func (s *Servicio) CargarFrase(ctx context.Context, pin, frase, confirmacion reg
 	}
 	usuario := operador.ID(ctx, s.d.DuenoID)
 	a, err := s.d.Autorizador.RequierePIN(ctx, usuarios.Solicitud{
-		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: usuario, DispositivoID: disp.ID, PIN: pin, SiemprePIN: true,
+		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: usuario, DispositivoID: disp.ID, PIN: pin,
 	})
 	if err != nil {
 		return err

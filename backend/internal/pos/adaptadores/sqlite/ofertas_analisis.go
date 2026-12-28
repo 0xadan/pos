@@ -250,3 +250,60 @@ func (r *Repositorio) DatosRentabilidadVentas(ctx context.Context, q db.Ejecutor
 	}
 	return d, nil
 }
+
+// VendidoPorOferta suma lo vendido (sin lo devuelto) en las líneas de cada oferta: las que llevan su id o
+// las ajustadas por un AJUSTE suyo, de ventas confirmadas (RF-85 b, T-NUE-32).
+func (*Repositorio) VendidoPorOferta(ctx context.Context, q db.Ejecutor) (map[int64]dinero.Milesimas, error) {
+	filas, err := q.QueryContext(ctx, `SELECT x.oferta_id, SUM((l.cantidad_milesimas - l.devuelto_milesimas) * l.unidades_por_pack)
+		FROM (SELECT DISTINCT oferta_id, COALESCE(item_ajustado_id, id) AS linea FROM item_venta
+			WHERE oferta_id IS NOT NULL AND cantidad_milesimas > 0) x
+		JOIN item_venta l ON l.id = x.linea AND l.tipo IN ('PRODUCTO', 'PESABLE')
+		JOIN venta v ON v.id = l.venta_id AND v.estado IN ('Confirmada', 'DevueltaParcial')
+		GROUP BY x.oferta_id`)
+	if err != nil {
+		return nil, fmt.Errorf("vendido por oferta: %w", err)
+	}
+	defer filas.Close()
+	out := map[int64]dinero.Milesimas{}
+	for filas.Next() {
+		var id, n int64
+		if err := filas.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("vendido por oferta: %w", err)
+		}
+		out[id] = dinero.Milesimas(n)
+	}
+	return out, filas.Err()
+}
+
+// VentasConOfertas devuelve, por oferta, las ventas confirmadas de [desde, hasta) con alguna línea suya.
+func (*Repositorio) VentasConOfertas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (map[int64][]int64, error) {
+	filas, err := q.QueryContext(ctx, `SELECT DISTINCT iv.oferta_id, v.id FROM venta v JOIN item_venta iv ON iv.venta_id = v.id
+		WHERE v.estado IN ('Confirmada', 'DevueltaParcial') AND v.fecha_hora >= ? AND v.fecha_hora < ? AND iv.oferta_id IS NOT NULL
+		ORDER BY 1, 2`, db.Fecha(desde), db.Fecha(hasta))
+	if err != nil {
+		return nil, fmt.Errorf("ventas con ofertas: %w", err)
+	}
+	defer filas.Close()
+	out := map[int64][]int64{}
+	for filas.Next() {
+		var oferta, venta int64
+		if err := filas.Scan(&oferta, &venta); err != nil {
+			return nil, fmt.Errorf("ventas con ofertas: %w", err)
+		}
+		out[oferta] = append(out[oferta], venta)
+	}
+	return out, filas.Err()
+}
+
+// VendidoDeProducto suma lo vendido del producto en [desde, hasta), sin lo devuelto.
+func (*Repositorio) VendidoDeProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM((iv.cantidad_milesimas - iv.devuelto_milesimas) * iv.unidades_por_pack), 0)
+		FROM item_venta iv JOIN venta v ON v.id = iv.venta_id
+		WHERE iv.producto_id = ? AND iv.tipo IN ('PRODUCTO', 'PESABLE') AND v.estado IN ('Confirmada', 'DevueltaParcial')
+		AND v.fecha_hora >= ? AND v.fecha_hora < ?`, productoID, db.Fecha(desde), db.Fecha(hasta)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("vendido del producto %d: %w", productoID, err)
+	}
+	return dinero.Milesimas(n), nil
+}

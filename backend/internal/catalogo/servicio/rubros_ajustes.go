@@ -18,6 +18,10 @@ const entidadRubro = "rubro"
 type RubroConProductos struct {
 	dominio.Rubro
 	Productos int
+	// Categorias es cuántas categorías activas tiene; NoBorrable es por qué no se puede borrar
+	// («con_productos», «cuit» o «cuenta»; "" = se puede).
+	Categorias int
+	NoBorrable string
 }
 
 // ResumenRubros lista los rubros activos con su cantidad de productos.
@@ -35,6 +39,29 @@ func (s *Servicio) ResumenRubros(ctx context.Context) ([]RubroConProductos, erro
 		out = make([]RubroConProductos, len(rs))
 		for i, r := range rs {
 			out[i] = RubroConProductos{Rubro: r, Productos: n[r.ID]}
+			cats, err := s.repo.ListarCategorias(ctx, q, r.ID, false)
+			if err != nil {
+				return err
+			}
+			out[i].Categorias = len(cats)
+			if n[r.ID] > 0 {
+				out[i].NoBorrable = "con_productos"
+				continue
+			}
+			enCuit, err := s.repo.RubroEnCuit(ctx, q, r.ID)
+			if err != nil {
+				return err
+			}
+			enCuenta, err := s.repo.RubroEnCuentaCobro(ctx, q, r.ID)
+			if err != nil {
+				return err
+			}
+			switch {
+			case enCuit:
+				out[i].NoBorrable = "cuit"
+			case enCuenta:
+				out[i].NoBorrable = "cuenta"
+			}
 		}
 		return nil
 	})
@@ -124,4 +151,20 @@ func (s *Servicio) BorrarRubro(ctx context.Context, id int64) error {
 		return fmt.Errorf("borrar rubro %d: %w", id, err)
 	}
 	return nil
+}
+
+// ProductosPorCategoria cuenta los productos activos de cada categoría dada.
+func (s *Servicio) ProductosPorCategoria(ctx context.Context, cats []dominio.Categoria) (map[int64]int, error) {
+	out := make(map[int64]int, len(cats))
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		for _, c := range cats {
+			n, err := s.repo.ContarProductosActivos(ctx, q, c.ID)
+			if err != nil {
+				return err
+			}
+			out[c.ID] = n
+		}
+		return nil
+	})
+	return out, err
 }

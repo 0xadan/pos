@@ -6,23 +6,61 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=comun.sh
 source "$SCRIPT_DIR/comun.sh"
 
+# El arranque automático corre para cualquiera que entre al escritorio: con otro usuario
+# (el del Dueño, por ejemplo) no se tocan sus atajos ni se abre la caja.
+if [[ "$(id -un)" != "$POS_USUARIO_CAJA" ]]; then
+	pos_info "La caja se abre sola solo con el usuario $POS_USUARIO_CAJA."
+	exit 0
+fi
+
 if [[ -x "$SCRIPT_DIR/configurar-escritorio.sh" ]]; then
 	"$SCRIPT_DIR/configurar-escritorio.sh" || \
 		pos_aviso "No se pudieron aplicar los bloqueos de atajos del escritorio al iniciar la caja."
 fi
 
+# Ventana con el motivo. Sale 0 con «Probar de nuevo» y otra cosa si se cierra o no hay con qué mostrarla.
+mostrar_no_arranca() {
+	local motivo texto
+	motivo="$(cat "$POS_NO_ARRANCA" 2>/dev/null)" || motivo=""
+	texto="El sistema no arranca."
+	[[ -z "$motivo" ]] || texto+=$'\n\n'"$motivo"
+	if [[ "$motivo" == *ARCA* ]]; then
+		texto+=$'\n\n'"Si recién cambiaste el modo, volvé al modo de ARCA anterior: los pasos están en la guía produccion-arca.md, «Si algo sale mal»."
+	fi
+	pos_error "$texto"
+	if command -v zenity >/dev/null 2>&1; then
+		zenity --error --title="POS Caja" --width=600 --no-markup --ok-label="Probar de nuevo" --text="$texto"
+	else
+		xmessage -center -buttons "Probar de nuevo:0" "$texto"
+	fi
+}
+
 pos_info "Esperando que arranque el servidor en $POS_DIRECCION..."
-if ! pos_esperar_salud "$POS_DIRECCION" 30; then
+until pos_esperar_salud "$POS_DIRECCION" 30; do
 	pos_error "El servidor no respondió en $POS_DIRECCION después de 30 s."
-	exit 1
-fi
+	mostrar_no_arranca || exit 1
+done
 
 if [[ "$POS_INTERFAZ" == "kiosco" ]]; then
 	exec "$SCRIPT_DIR/../interfaz/kiosco.sh"
 fi
 
 if command -v pos-caja >/dev/null 2>&1; then
-	exec pos-caja
+	# Si la ventana se cierra, se vuelve a abrir. Cinco cierres seguidos a menos de 5 s
+	# de abrir (falla, o se está cerrando la sesión) cortan.
+	cierres=0
+	while ((cierres < 5)); do
+		abierta=$SECONDS
+		pos-caja || true
+		if ((SECONDS - abierta < 5)); then
+			cierres=$((cierres + 1))
+		else
+			cierres=0
+		fi
+		sleep 1
+	done
+	pos_error "La caja se cierra apenas abre. Reiniciá la PC."
+	exit 1
 fi
 
 if [[ -x "$SCRIPT_DIR/../interfaz/kiosco.sh" ]]; then

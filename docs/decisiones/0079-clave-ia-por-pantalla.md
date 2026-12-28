@@ -34,3 +34,7 @@ Opción B.
 - `CLAUDE.md` (stack y Secretos) dice que el asistente tiene sus llaves «apagadas por defecto» y no menciona la carga de la clave por pantalla; la API ya existía desde T-PC1-07, así que no cambia ninguna regla. Si el Dueño quiere, se agrega una línea: «la clave de la IA se carga por terminal (`pos-server llm-clave`) o desde Configuración › Asistente e IA (ADR 0079)».
 - Sin migraciones, sin dependencias nuevas, sin consultas nuevas a Gemini.
 - Se revierte quitando la tarjeta: las rutas siguen siendo las de T-PC1-07.
+
+## Enmienda (2026-12-27, auditoría B-105)
+
+Cargar, cambiar o borrar la clave sin PIN (o con el PIN vacío) responde 409 `pin_requerido`, no 400 `pin_formato` (enmienda de ADR 0133).

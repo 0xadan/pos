@@ -38,7 +38,7 @@ func TestModelosFijos_EliminarYVolverAPoner(t *testing.T) {
 		t.Errorf("vigentes = %+v, %v", l, err)
 	}
 	// Los que dejarían ofertas sin cartel no se eliminan.
-	for _, c := range []string{"precio_gigante", "verduleria", "dos_por_uno", "combo", "precio", "condicion"} {
+	for _, c := range []string{"precio_gigante", "estante", "dos_por_uno", "combo", "precio", "condicion"} {
 		if _, err := e.svc.EliminarModeloFijo(e.ctx, c); err == nil {
 			t.Errorf("%s se eliminó; quiero modelo_necesario", c)
 		}
@@ -48,6 +48,23 @@ func TestModelosFijos_EliminarYVolverAPoner(t *testing.T) {
 	}
 	if _, err := e.svc.EliminarModeloFijo(e.ctx, "otro"); err == nil {
 		t.Error("una clave desconocida tiene que dar no_existe")
+	}
+}
+
+// RF-16 (propuesta 0134): «Verdulería» se puede eliminar, porque «Estante» le sirve a cualquier oferta de precio.
+func TestModelosFijos_VerduleriaSeEliminaYQuedaEstante(t *testing.T) {
+	e := nuevoEntorno(t)
+	e.conCarteles()
+	id, _ := e.ofertaCartel()
+	est, err := e.svc.EliminarModeloFijo(e.ctx, "verduleria")
+	if err != nil || modeloFijo(est, "verduleria").Activo || modeloFijo(est, "estante").SePuedeEliminar {
+		t.Fatalf("eliminar = %+v, %v; quiero verduleria afuera y estante fijo", est, err)
+	}
+	if p, err := e.svc.PartesCartel(e.ctx, id); err != nil || !slices.Equal(p.Modelos.Tira, []string{"estante"}) {
+		t.Errorf("tira = %v, %v; quiero solo estante", p.Modelos.Tira, err)
+	}
+	if est, err = e.svc.PredeterminarModeloCartel(e.ctx, "estante"); err != nil || est.Predeterminado != "estante" {
+		t.Errorf("el de siempre = %+v, %v; quiero estante", est, err)
 	}
 }
 

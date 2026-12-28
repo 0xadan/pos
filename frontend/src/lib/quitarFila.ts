@@ -1,4 +1,4 @@
-// Quitar una fila entera del ticket repitiendo «suprimir» (una unidad por vez). T-DIS-02, F4 ronda 1.
+// Quitar una fila entera del ticket: «suprimir» la saca de una vez; si quedara, repite. T-DIS-02, F4 ronda 1.
 // Lógica pura: espera que termine cada envío en vuelo (con tope) antes de cada vuelta y avisa si la fila sigue.
 
 export const MAX_SUPR_POR_FILA = 200

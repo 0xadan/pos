@@ -1,9 +1,8 @@
 <script lang="ts">
-  // Botón primario de una sección que pide el PIN del Dueño (lienzo 00f4): candado y el verbo corto, sin « · PIN» a la vista.
-  // El nombre accesible conserva « · PIN» (`aria-label`; empieza con el texto visible). `inactivo`: gris, con el motivo en
-  // `title` («Se activa cuando cambiás algo»); no se puede apretar.
+  // «Guardar» de una sección que pide el PIN del Dueño (lienzo «desde cero»): con tilde; sin nada que guardar, gris y
+  // con borde cortado. El nombre accesible conserva « · PIN» (`aria-label`; empieza con el texto visible).
   import type { MouseEventHandler } from 'svelte/elements'
-  import Candado from './Candado.svelte'
+  import Boton from '../base/Boton.svelte'
 
   interface Props {
     texto?: string
@@ -18,16 +17,19 @@
     clase?: string
     onclick?: MouseEventHandler<HTMLButtonElement>
   }
-  let { texto = 'Guardar', etiqueta, type = 'button', form, inactivo = false, deshabilitado = false, motivoInactivo = 'Se activa cuando cambiás algo', testid, clase = 'boton-gestion-primario', onclick }: Props = $props()
+  let { texto = 'Guardar', etiqueta, type = 'button', form, inactivo = false, deshabilitado = false, motivoInactivo = 'Se activa cuando cambiás algo', testid, clase = '', onclick }: Props = $props()
 </script>
 
-<button
+<Boton
   {type}
   {form}
-  class={clase}
+  variante={inactivo ? 'secundario' : 'principal'}
+  tamano="encabezado"
+  icono="listo"
+  class="{inactivo ? 'border-dashed! bg-fondo! text-tinta-suave! opacity-100!' : ''} {clase}"
   aria-label={etiqueta ?? `${texto} · PIN`}
   disabled={inactivo || deshabilitado}
   title={inactivo ? motivoInactivo : undefined}
   data-testid={testid}
-  {onclick}><Candado />{texto}</button
+  {onclick}>{texto}</Boton
 >

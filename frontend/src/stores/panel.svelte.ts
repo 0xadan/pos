@@ -2,7 +2,7 @@
 // Se carga al abrir turno y al reconectar WebSocket; limpiar() descarta
 // respuestas viejas en vuelo. Importar este módulo no dispara pedidos HTTP.
 // Plan T-PC1-12.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { ErrorApi, mensajeError } from '../lib/api'
 import { crearClientePanel, type ClientePanel, type PanelLateral } from '../lib/panel'
 import { agruparPorRubro } from '../lib/panelRubros'
 import type { EstadoConexion } from '../lib/ws'
@@ -62,7 +62,7 @@ export function crearEstadoPanel(cliente: ClientePanel): EstadoPanel {
         limpiar()
         return
       }
-      estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      estado.error = mensajeError(e)
     } finally {
       if (mia === lectura) estado.cargando = false
     }
@@ -81,8 +81,10 @@ export function crearEstadoPanel(cliente: ClientePanel): EstadoPanel {
       turnoPrevio = carga
       if (carga === 'abierto') {
         if (previo !== 'abierto') void cargar()
-      } else if (carga === 'sin_turno') {
+      } else if (carga === 'sin_turno' && previo !== 'sin_turno') {
+        // C-Sin-turno: el panel se ve igual, con los productos apagados (turno_id null).
         limpiar()
+        void cargar()
       }
     },
 

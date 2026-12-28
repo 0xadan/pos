@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# Actualiza el POS desde un paquete .tar.gz (local o URL http/https) con .sha256,
+# Actualiza el POS desde un paquete .tar.gz (local o URL https) con su suma SHA-256,
 # backup cifrado previo y rollback automático a los POS_ROLLBACK_TIMEOUT_SEG (60 s)
 # ante fallo de arranque (RF-74, CP-33, RN-21, RNF-04).
+#
+# El paquete no es de confianza hasta que el Dueño pone el PIN (auditoría 2026-12-26, B-021 y N-06):
+# - solo se baja por https://, y la suma de un paquete bajado se escribe a mano (--sha256 <64 caracteres>):
+#   nunca se baja del mismo lugar que el paquete;
+# - la versión se lee del archivo VERSION: no se ejecuta nada del paquete para averiguarla;
+# - antes del PIN se muestra qué versión y qué suma se van a instalar, y no se toca ninguna versión instalada.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,11 +22,16 @@ SHA_EXPLICITO=""
 while (($# > 0)); do
 	case "$1" in
 		--sha256)
-			SHA_EXPLICITO="${2:-}"
+			if (($# < 2)) || [[ -z "$2" ]]; then
+				pos_error "Falta la suma después de --sha256: los 64 caracteres, o un archivo .sha256 de esta PC."
+				exit 1
+			fi
+			SHA_EXPLICITO="$2"
 			shift 2
 			;;
 		-h|--help)
-			echo "Uso: actualizar.sh [--sha256 <archivo_o_url>] <paquete.tar.gz | url>"
+			echo "Uso: actualizar.sh [--sha256 <suma de 64 caracteres | archivo .sha256>] <paquete.tar.gz | https://...>"
+			echo "Con un archivo local alcanza con tener al lado su .sha256. Con una dirección, la suma se escribe a mano."
 			exit 0
 			;;
 		-*)
@@ -39,7 +50,7 @@ while (($# > 0)); do
 done
 
 [[ -n "$ORIGEN" ]] || {
-	pos_error "Falta el paquete o URL. Uso: actualizar.sh <paquete.tar.gz | url>"
+	pos_error "Falta el paquete o la dirección. Uso: actualizar.sh <paquete.tar.gz | https://...>"
 	exit 1
 }
 
@@ -95,36 +106,99 @@ descargar_url() {
 	local url="$1"
 	local destino="$2"
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --connect-timeout 10 --max-time 300 -o "$destino" "$url"
+		# Tampoco una redirección puede sacar la descarga de https://.
+		curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 300 -o "$destino" "$url"
 	else
-		python3 - "$url" "$destino" <<'PY'
+		python3 -I - "$url" "$destino" <<'PY'
 import shutil, sys, urllib.request
-with urllib.request.urlopen(sys.argv[1], timeout=30) as r, open(sys.argv[2], "wb") as f:
-    shutil.copyfileobj(r, f)
+with urllib.request.urlopen(sys.argv[1], timeout=30) as r:
+    if not r.geturl().startswith("https://"):
+        sys.exit("La descarga salió de https://: no se baja.")
+    with open(sys.argv[2], "wb") as f:
+        shutil.copyfileobj(r, f)
 PY
 	fi
+}
+
+# Copia los comandos de la versión nueva a POS_DIR_OPT/scripts (M180). Cada uno va a un temporal y
+# después con mv: este mismo guion puede estar corriendo desde ahí. La plantilla pos.service no se
+# toca: es la que usó instalar.sh para el servicio instalado, y contra ella se ve si cambió.
+instalar_scripts_nuevos() {
+	local origen="$RELEASE_NUEVA/scripts"
+	local destino="$POS_DIR_OPT/scripts"
+	local lista rel modo
+	lista="$(cd "$origen" && find . -type f ! -path ./mint/pos.service)" || return 1
+	while IFS= read -r rel; do
+		rel="${rel#./}"
+		modo=0644
+		[[ "$rel" != *.sh ]] || modo=0755
+		pos_copiar_reemplazando "$origen/$rel" "$destino/$rel" "$modo" || return 1
+	done <<<"$lista"
 }
 
 PAQUETE=""
 ARCHIVO_SHA=""
 
-if [[ "$ORIGEN" =~ ^https?:// ]]; then
+# La suma nunca se baja: quien puede cambiar el paquete en su lugar de descarga puede cambiar también la suma.
+if [[ "$SHA_EXPLICITO" =~ ^[A-Za-z][A-Za-z0-9+.-]*:// ]]; then
+	pos_error "La suma no se baja de internet. Escribila: --sha256 <los 64 caracteres>, o pasá un archivo .sha256 de esta PC."
+	exit 1
+fi
+if [[ "$SHA_EXPLICITO" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+	ARCHIVO_SHA="$DIR_TRABAJO/suma-escrita.sha256"
+	printf '%s\n' "$SHA_EXPLICITO" >"$ARCHIVO_SHA"
+elif [[ -n "$SHA_EXPLICITO" && ! -f "$SHA_EXPLICITO" ]]; then
+	# Ni una suma bien escrita ni un archivo: se corta acá, antes de bajar nada.
+	pos_error "La suma de --sha256 tiene que ser de 64 caracteres (números y letras de la a a la f), o un archivo .sha256 de esta PC."
+	exit 1
+else
+	ARCHIVO_SHA="$SHA_EXPLICITO"
+fi
+
+if [[ "$ORIGEN" =~ ^[A-Za-z][A-Za-z0-9+.-]*:// ]]; then
+	if [[ ! "$ORIGEN" =~ ^https:// ]]; then
+		pos_error "Solo se bajan paquetes por https://. Bajá el paquete vos y pasá el archivo."
+		exit 1
+	fi
+	if [[ -z "$ARCHIVO_SHA" ]]; then
+		pos_error "Para bajar el paquete hace falta su suma, escrita a mano: --sha256 <los 64 caracteres>. Es la que mostró la PC donde se armó el paquete."
+		exit 1
+	fi
 	PAQUETE="$DIR_TRABAJO/paquete.tar.gz"
-	ARCHIVO_SHA="$DIR_TRABAJO/paquete.tar.gz.sha256"
-	URL_SHA="${SHA_EXPLICITO:-$ORIGEN.sha256}"
 	pos_info "Descargando paquete..."
 	descargar_url "$ORIGEN" "$PAQUETE"
-	if [[ "$URL_SHA" =~ ^https?:// ]]; then
-		descargar_url "$URL_SHA" "$ARCHIVO_SHA"
-	else
-		ARCHIVO_SHA="$URL_SHA"
-	fi
 else
-	PAQUETE="$ORIGEN"
-	ARCHIVO_SHA="${SHA_EXPLICITO:-$ORIGEN.sha256}"
+	[[ -f "$ORIGEN" ]] || { pos_error "No existe el paquete: $ORIGEN"; exit 1; }
+	ARCHIVO_SHA="${ARCHIVO_SHA:-$ORIGEN.sha256}"
+	# El paquete se lee una sola vez de donde esté (un pendrive puede cambiar entre lecturas): se copia y la suma, la
+	# revisión y la instalación salen de esa copia.
+	PAQUETE="$DIR_TRABAJO/paquete.tar.gz"
+	cp -- "$ORIGEN" "$PAQUETE" || { pos_error "No se pudo leer el paquete: $ORIGEN"; exit 1; }
 fi
 
 pos_verificar_sha256 "$PAQUETE" "$ARCHIVO_SHA"
+SUMA_PAQUETE="$(sha256sum "$PAQUETE" | awk '{print tolower($1)}')"
+
+# La firma (ADR 0138) se comprueba antes de abrir el paquete y con el programa ya instalado, nunca con el del paquete.
+# No es un secreto: puede venir del mismo lugar que el paquete.
+FIRMA="$DIR_TRABAJO/paquete.firma"
+if [[ "$ORIGEN" =~ ^https:// ]]; then
+	descargar_url "$ORIGEN.firma" "$FIRMA" 2>/dev/null || rm -f "$FIRMA"
+elif [[ -f "$ORIGEN.firma" ]]; then
+	cp -- "$ORIGEN.firma" "$FIRMA"
+fi
+CLAVE_FIRMA="$(pos_clave_firma)"
+if [[ -e "$CLAVE_FIRMA" ]]; then
+	if [[ ! -f "$FIRMA" ]]; then
+		pos_error "Este paquete no está firmado (falta el archivo .firma) y esta PC solo instala paquetes firmados. No se instaló nada."
+		exit 1
+	fi
+	pos_verificar_firma "$PAQUETE" "$FIRMA" || exit 1
+elif [[ ! -f "$FIRMA" ]]; then
+	pos_aviso "Este paquete no está firmado."
+else
+	pos_aviso "Este paquete trae firma, pero en esta PC no hay ninguna clave instalada: no se puede comprobar."
+fi
 
 pos_verificar_tarball "$PAQUETE"
 
@@ -148,18 +222,21 @@ fi
 	exit 1
 }
 
+# La versión sale solo del archivo VERSION: preguntársela al programa del paquete sería ejecutarlo antes del PIN.
 NUEVA_VERSION=""
 if [[ -f "$RAIZ_PAQUETE/VERSION" ]]; then
 	NUEVA_VERSION="$(tr -d '\r\n' <"$RAIZ_PAQUETE/VERSION")"
 fi
-if [[ -z "$NUEVA_VERSION" ]]; then
-	NUEVA_VERSION="$("$RAIZ_PAQUETE/pos-server" version 2>/dev/null || true)"
-fi
 [[ -n "$NUEVA_VERSION" ]] || {
-	pos_error "No se pudo determinar la versión del paquete nuevo."
+	pos_error "El paquete no trae el archivo VERSION con su versión. No se instala: armalo de nuevo con empaquetar-release.sh."
 	exit 1
 }
 pos_validar_version "$NUEVA_VERSION"
+
+# Ni siquiera bien firmado entra un paquete armado antes que la versión de hoy. Para volver atrás, volver-atras.sh.
+if [[ -e "$CLAVE_FIRMA" ]]; then
+	pos_comprobar_armado "$RAIZ_PAQUETE" "$RELEASE_ANTERIOR" || exit 1
+fi
 
 RELEASE_NUEVA="$POS_DIR_RELEASES/$NUEVA_VERSION"
 if [[ "$(readlink -f "$RELEASE_NUEVA" 2>/dev/null || echo "$RELEASE_NUEVA")" == "$RELEASE_ANTERIOR" ]]; then
@@ -167,16 +244,24 @@ if [[ "$(readlink -f "$RELEASE_NUEVA" 2>/dev/null || echo "$RELEASE_NUEVA")" == 
 	exit 1
 fi
 
-rm -rf "$RELEASE_NUEVA"
-mkdir -p "$RELEASE_NUEVA"
-cp -a "$RAIZ_PAQUETE/." "$RELEASE_NUEVA/"
-find "$RELEASE_NUEVA" -type d -exec chmod 0755 {} +
-find "$RELEASE_NUEVA" -type f -exec chmod 0644 {} +
-find "$RELEASE_NUEVA" -type f -name '*.sh' -exec chmod 0755 {} +
-chmod 0755 "$RELEASE_NUEVA/pos-server"
-if [[ "$(id -u 2>/dev/null || echo "")" == "0" ]]; then
-	chown -R root:root "$RELEASE_NUEVA"
-fi
+# Copia el paquete a su carpeta de versión. Corre recién con el PIN del Dueño aceptado: antes no se toca
+# ninguna versión instalada (una del mismo nombre se reemplaza entera).
+instalar_release_nueva() {
+	rm -rf "$RELEASE_NUEVA" || return 1
+	mkdir -p "$RELEASE_NUEVA" || return 1
+	cp -a "$RAIZ_PAQUETE/." "$RELEASE_NUEVA/" || return 1
+	find "$RELEASE_NUEVA" -type d -exec chmod 0755 {} + || return 1
+	find "$RELEASE_NUEVA" -type f -exec chmod 0644 {} + || return 1
+	find "$RELEASE_NUEVA" -type f -name '*.sh' -exec chmod 0755 {} + || return 1
+	chmod 0755 "$RELEASE_NUEVA/pos-server" || return 1
+	if [[ "$(id -u 2>/dev/null || echo "")" == "0" ]]; then
+		chown -R root:root "$RELEASE_NUEVA" || return 1
+	fi
+}
+
+pos_info "Se va a instalar la versión $NUEVA_VERSION (la de hoy es $VERSION_ANTERIOR)."
+pos_info "Suma del paquete: $SUMA_PAQUETE"
+pos_info "Si no es la que mostró la PC donde se armó el paquete, cortá con Ctrl+C."
 
 mkfifo -m 0600 "$FIFO_ESTADO" "$FIFO_ORDEN"
 chown "$POS_USUARIO_SERVICIO:$POS_USUARIO_SERVICIO" "$DIR_FIFOS" "$FIFO_ESTADO" "$FIFO_ORDEN"
@@ -188,6 +273,13 @@ controlador_actualizacion() {
 
 	local linea=""
 	if ! IFS= read -r linea <&3 || [[ "$linea" != "AUTORIZADO" ]]; then
+		echo "ERROR" >"$RESULTADO_CTRL"
+		exec 3<&- 4>&-
+		return 1
+	fi
+
+	if ! instalar_release_nueva; then
+		pos_error "No se pudo copiar la versión nueva a $RELEASE_NUEVA. La caja sigue con $VERSION_ANTERIOR."
 		echo "ERROR" >"$RESULTADO_CTRL"
 		exec 3<&- 4>&-
 		return 1
@@ -279,6 +371,23 @@ resultado="$(cat "$RESULTADO_CTRL" 2>/dev/null || echo "ERROR")"
 case "$resultado" in
 	OK)
 		pos_info "Actualización completada a la versión $NUEVA_VERSION."
+		# Siempre con el instalar.sh ya instalado: comprueba la firma antes de correr nada del paquete (ADR 0138).
+		if [[ "$ORIGEN" =~ ^https:// ]]; then
+			paquete_local="<ruta del paquete>"
+			bajar="Bajá a esta PC el paquete y su .firma. "
+		else
+			paquete_local="$(pos_entre_comillas "$(realpath -- "$ORIGEN")")"
+			bajar=""
+		fi
+		reinstalar="${bajar}Con la caja cerrada: sudo systemctl stop $POS_SERVICIO, después sudo $POS_DIR_OPT/scripts/instalar.sh --paquete $paquete_local y al final sudo systemctl start $POS_SERVICIO."
+		if ! instalar_scripts_nuevos; then
+			pos_aviso "La caja quedó actualizada, pero no se pudieron copiar los comandos nuevos a $POS_DIR_OPT/scripts. $reinstalar"
+		elif ! cmp -s "$RELEASE_NUEVA/scripts/mint/pos.service" "$POS_DIR_OPT/scripts/mint/pos.service"; then
+			pos_aviso "En esta versión pos.service cambió y actualizar no lo toca. $reinstalar"
+		fi
+		if [[ ! -e "$CLAVE_FIRMA" && -f "$RELEASE_NUEVA/firma-actualizaciones.pub" ]]; then
+			pos_aviso "El paquete trae la clave de firma y en esta PC todavía no está instalada. Para exigir paquetes firmados: $reinstalar"
+		fi
 		exit 0
 		;;
 	ROLLBACK)

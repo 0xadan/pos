@@ -3,6 +3,7 @@ package dominio
 import (
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
 )
@@ -14,6 +15,7 @@ type ComponentesEsperado struct {
 	FondoFijoCentavos            dinero.Centavos
 	PagosEfectivoVentasCentavos  dinero.Centavos // neto de vuelto
 	CobrosCCEfectivoCentavos     dinero.Centavos
+	CobrosCCAnuladosCentavos     dinero.Centavos // efectivo, en positivo: resta
 	IngresosCentavos             dinero.Centavos
 	RetirosCentavos              dinero.Centavos
 	PagosProveedorCentavos       dinero.Centavos
@@ -22,12 +24,13 @@ type ComponentesEsperado struct {
 }
 
 // CalcularEsperado aplica RN-22: fondo + efectivo de ventas + cobros CC en
-// efectivo + ingresos − retiros − pagos a proveedores − gastos +
+// efectivo − los anulados + ingresos − retiros − pagos a proveedores − gastos +
 // devoluciones. Puede dar negativo (supuesto 4: sin tope contra el esperado).
 func CalcularEsperado(c ComponentesEsperado) dinero.Centavos {
 	return c.FondoFijoCentavos +
 		c.PagosEfectivoVentasCentavos +
-		c.CobrosCCEfectivoCentavos +
+		c.CobrosCCEfectivoCentavos -
+		c.CobrosCCAnuladosCentavos +
 		c.IngresosCentavos -
 		c.RetirosCentavos -
 		c.PagosProveedorCentavos -
@@ -55,6 +58,17 @@ type VentasCuenta struct {
 	MontoCentavos dinero.Centavos
 }
 
+// VentasMedioCuenta es un renglón de «Ventas por medio y por cuenta»: solo ventas cobradas (sin cobros
+// de cuenta ni devoluciones), así que sus montos suman el total vendido.
+type VentasMedioCuenta struct {
+	Medio          string
+	CuentaCobroID  *int64 // nil: efectivo, fiado y lo que no tiene cuenta
+	CuentaNombre   string
+	CantidadVentas int
+	MontoCentavos  dinero.Centavos
+	Lotes          []string // solo tarjeta a mano
+}
+
 // ResumenTurno es lo que muestran e imprimen el Cierre X, F2 y el Cierre Z.
 // Todo se suma por PAGO.turno_id y MOVIMIENTO_CAJA.turno_id hasta Hasta
 // (inclusive): un ticket pausado cuenta en el turno donde se cobró.
@@ -65,10 +79,12 @@ type ResumenTurno struct {
 	Operador        string // quien abrió el turno
 	CantidadVentas  int    // ventas distintas con PAGO de este turno
 	VentasPorMedio  []VentasMedio
+	VentasDetalle   []VentasMedioCuenta
 	VentasPorCuenta []VentasCuenta
 	LotesTarjeta    []LoteTarjetaEsperado
 	Componentes     ComponentesEsperado
 	Movimientos     []DetalleMovimiento
+	CobrosAnulados  []CobrosAnulados // de cualquier medio, anulados en este turno
 }
 
 // EsperadoCentavos es el efectivo esperado del resumen (RN-22).
@@ -83,6 +99,11 @@ type CierreTurno struct {
 	EsperadoCentavos   dinero.Centavos
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
+	Conteo             []RenglonConteo // nil si no se cargó billete por billete
+	CerradoPor         string          // quien hizo el Z (Operador es quien abrió)
+	VendidoCentavos    dinero.Centavos // ventas cobradas en el turno
+	CantidadVentas     int
+	Nota               string // nota del cierre; "" sin nota
 }
 
 // PreviaCierre es F2 y el paso 1 del Z: no se guarda.
@@ -91,6 +112,8 @@ type PreviaCierre struct {
 	EsperadoCentavos   dinero.Centavos
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
+	TicketsEnEspera    int              // los que se van a cancelar al cerrar
+	EsperasCuenta      []EsperaDeCuenta // cobros de cuenta esperando una transferencia, sin confirmar
 	Avisos             []Aviso
 }
 
@@ -101,20 +124,27 @@ type ResultadoCierreZ struct {
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
 	Cierre             time.Time
-	TicketsEnEspera    int
-	ConciliacionesLote []ConciliacionLote
-	LotesPendientes    int
-	LotesConDiferencia int
-	Avisos             []Aviso
-	Backup             BackupResumen // el de este Z (los Avisos hablan del anterior)
-	FraseIgnorada      bool          // escribieron una frase y ya había una cargada: rige la cargada
+	TicketsEnEspera    int // los que quedaron en espera (con plata sin cerrar)
+	TicketsCancelados  int
+	// Facturas de cobros recibidos pedidas por este cierre y cobros que dejó a revisar (RN-23, ADR 0114).
+	FacturasCobros      int
+	MontoFacturasCobros dinero.Centavos
+	CobrosARevisar      int
+	Nota                string
+	ConciliacionesLote  []ConciliacionLote
+	LotesPendientes     int
+	LotesConDiferencia  int
+	Avisos              []Aviso
+	Backup              BackupResumen // el de este Z (los Avisos hablan del anterior)
+	FraseIgnorada       bool          // escribieron una frase y ya había una cargada: rige la cargada
 }
 
 // ImpresionCierre es lo que hace falta para imprimir un X o un Z.
 type ImpresionCierre struct {
 	Resumen            ResumenTurno
 	Cierre             *CierreTurno // nil si el turno sigue abierto
-	TicketsEnEspera    int          // en un turno cerrado, los que había al cerrar
+	TicketsEnEspera    int          // en un turno cerrado, los que quedaron en espera
+	TicketsCancelados  int
 	ConciliacionesLote []ConciliacionLote
 }
 
@@ -216,4 +246,22 @@ func ConciliarLotes(esperados []LoteTarjetaEsperado, declaraciones []Declaracion
 		res.Lotes = append(res.Lotes, item)
 	}
 	return res, nil
+}
+
+// NotaCierreMax es el largo máximo de la nota del cierre, en caracteres.
+const NotaCierreMax = 200
+
+// NotaCierre limpia la nota opcional del Cierre Z.
+func NotaCierre(nota string) (string, error) {
+	nota = strings.TrimSpace(nota)
+	if utf8.RuneCountInString(nota) > NotaCierreMax {
+		return "", DatosInvalidos("La nota del cierre es muy larga.")
+	}
+	return nota, nil
+}
+
+// FacturasCobros es lo que pidió el cierre sobre los cobros recibidos (ids), y cuánto suman los pedidos.
+type FacturasCobros struct {
+	Pedidas, Retenidas []int64
+	MontoCentavos      dinero.Centavos
 }

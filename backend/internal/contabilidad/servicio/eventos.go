@@ -23,9 +23,10 @@ const (
 	ImpresionCierreZ    = "CIERRE_Z"
 )
 
-// payloadCajon es CajonAperturaPedida de un movimiento de caja.
+// payloadCajon es CajonAperturaPedida de un movimiento de caja o de un cobro de cuenta en efectivo (pago_id).
 type payloadCajon struct {
-	MovimientoID  int64     `json:"movimiento_id"`
+	MovimientoID  int64     `json:"movimiento_id,omitempty"`
+	PagoID        int64     `json:"pago_id,omitempty"`
 	DispositivoID int64     `json:"dispositivo_id"`
 	VenceEn       time.Time `json:"vence_en"`
 }
@@ -40,4 +41,10 @@ type payloadCaja struct {
 	Reimpresion    bool       `json:"reimpresion"`
 	DispositivoID  int64      `json:"dispositivo_id"`
 	VenceEn        time.Time  `json:"vence_en"`
+}
+
+// payloadFacturacionCC es CobroCCFacturacionPedida: lo consume el módulo fiscal.
+type payloadFacturacionCC struct {
+	PagoID       int64  `json:"pago_id"`
+	TopeCentavos *int64 `json:"tope_centavos,omitempty"`
 }

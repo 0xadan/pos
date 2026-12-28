@@ -15,7 +15,7 @@ Para cada RF/CP/escenario de `01-analisis.md`, una o más pruebas:
 
 | Prueba | Tipo | Cubre | Archivo |
 | :--- | :--- | :--- | :--- |
-| `TestPesablePorImporte` | tabla Go | RN-06, CP-40 | `backend/internal/shared/dinero/pesable_test.go` |
+| `TestPesablePorImporte` | tabla Go | RN-06, CP-40 | `backend/internal/shared/dinero/dinero_test.go` |
 
 Tipos: tabla (dominio), integración (SQLite en `t.TempDir()` + adaptadores falsos), golden (`testdata/escpos/`), Vitest (teclado, lector, pesables en el frontend), Playwright (flujos de caja), proceso (reinicio a mitad: outbox, ticket en curso).
 Incluí **casos borde** del documento: límites "igual o superior" (RN-09), negativos (−2,5 → −3), sumas exactas de prorrateo, lectura del lector en cada modo (RN-15), sin internet.

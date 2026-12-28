@@ -9,8 +9,75 @@ source "$SCRIPT_DIR/mint/comun.sh"
 
 pos_exportar_entorno
 
+PAQUETE=""
+if [[ "${1:-}" == "--paquete" && -n "${2:-}" ]]; then
+	PAQUETE="$2"
+elif (($# > 0)); then
+	pos_error "Uso: instalar.sh [--paquete <paquete.tar.gz>]"
+	exit 1
+fi
+
+DIR_REVISION=""
+DIR_PAQUETE=""
+limpiar_temporales() {
+	[[ -z "$DIR_REVISION" ]] || rm -rf "$DIR_REVISION"
+	[[ -z "$DIR_PAQUETE" ]] || rm -rf "$DIR_PAQUETE"
+}
+trap limpiar_temporales EXIT
+
+if [[ -n "$PAQUETE" && -n "${POS_BINARIO:-}" ]]; then
+	pos_error "--paquete y POS_BINARIO no se usan juntos: con --paquete se instala el programa del paquete."
+	exit 1
+fi
+
+# Lo que ya está en /opt/pos lo puso root: no necesita paquete.
+esta_instalado() {
+	local ruta raiz
+	ruta="$(readlink -f "$1")"
+	raiz="$(readlink -f "$POS_DIR_OPT")"
+	[[ "$ruta" == "$raiz" || "$ruta" == "$raiz"/* ]]
+}
+
+CLAVE_FIRMA="$(pos_clave_firma)"
 BINARIO="${POS_BINARIO:-}"
-if [[ -z "$BINARIO" ]]; then
+if [[ -n "$PAQUETE" ]]; then
+	# Con --paquete se comprueba la firma (con un programa ya instalado) y recién ahí se descomprime en una carpeta propia:
+	# todo sale de ahí (ADR 0138).
+	[[ -f "$PAQUETE" ]] || { pos_error "No existe el paquete: $PAQUETE"; exit 1; }
+	DIR_PAQUETE="$(mktemp -d)"
+	cp -- "$PAQUETE" "$DIR_PAQUETE/paquete.tar.gz"
+	[[ ! -f "$PAQUETE.firma" ]] || cp -- "$PAQUETE.firma" "$DIR_PAQUETE/paquete.firma"
+	if [[ -e "$CLAVE_FIRMA" ]]; then
+		if [[ ! -f "$DIR_PAQUETE/paquete.firma" ]]; then
+			pos_error "Este paquete no está firmado (falta el archivo .firma) y esta PC solo instala paquetes firmados. No se instaló nada."
+			exit 1
+		fi
+		pos_verificar_firma "$DIR_PAQUETE/paquete.tar.gz" "$DIR_PAQUETE/paquete.firma" || exit 1
+	else
+		pos_aviso "En esta PC no hay ninguna clave de firma instalada: no se puede comprobar quién armó el paquete."
+	fi
+	pos_verificar_tarball "$DIR_PAQUETE/paquete.tar.gz"
+	mkdir "$DIR_PAQUETE/unpack"
+	tar -xzf "$DIR_PAQUETE/paquete.tar.gz" --no-same-owner --no-same-permissions -C "$DIR_PAQUETE/unpack"
+	RAIZ_ORIGEN=""
+	for candidato in "$DIR_PAQUETE/unpack" "$DIR_PAQUETE/unpack"/*; do
+		if [[ -f "$candidato/pos-server" && -d "$candidato/scripts/mint" ]]; then
+			RAIZ_ORIGEN="$candidato"
+			break
+		fi
+	done
+	[[ -n "$RAIZ_ORIGEN" ]] || {
+		pos_error "El paquete no trae el programa y sus guiones."
+		exit 1
+	}
+	if [[ -e "$CLAVE_FIRMA" && -L "$POS_LINK_ACTUAL" ]]; then
+		pos_comprobar_armado "$RAIZ_ORIGEN" "$(readlink -f "$POS_LINK_ACTUAL")" || exit 1
+	fi
+	chmod 0755 "$RAIZ_ORIGEN/pos-server"
+	chmod 0755 "$RAIZ_ORIGEN/scripts/mint/"*.sh
+	BINARIO="$RAIZ_ORIGEN/pos-server"
+	SCRIPT_DIR="$RAIZ_ORIGEN/scripts"
+elif [[ -z "$BINARIO" ]]; then
 	if [[ -x "$RAIZ_ORIGEN/dist/pos-server" ]]; then
 		BINARIO="$RAIZ_ORIGEN/dist/pos-server"
 	elif [[ -x "$RAIZ_ORIGEN/pos-server" ]]; then
@@ -18,7 +85,18 @@ if [[ -z "$BINARIO" ]]; then
 	fi
 fi
 if [[ -z "$BINARIO" || ! -x "$BINARIO" ]]; then
-	pos_error "No encontré el binario pos-server. Compilalo con 'make build' o pasá POS_BINARIO=<ruta>."
+	pos_error "No encontré el binario pos-server. Compilalo con 'make build', pasá POS_BINARIO=<ruta> o usá --paquete <paquete.tar.gz>."
+	exit 1
+fi
+
+if [[ -z "$PAQUETE" && -e "$CLAVE_FIRMA" ]] && ! { esta_instalado "$RAIZ_ORIGEN" && esta_instalado "$BINARIO"; }; then
+	pos_error "Esta PC solo instala paquetes firmados. Usá el instalar.sh que ya está instalado, con el paquete y su .firma: sudo $POS_DIR_OPT/scripts/instalar.sh --paquete <paquete.tar.gz>"
+	exit 1
+fi
+
+# Una clave pública rota no se instala: después no se pisa y la PC rechazaría todas las actualizaciones.
+if [[ -f "$RAIZ_ORIGEN/firma-actualizaciones.pub" && ! -e "$CLAVE_FIRMA" ]] && ! pos_validar_publica "$RAIZ_ORIGEN/firma-actualizaciones.pub"; then
+	pos_error "La clave de firma que trae el paquete está dañada. No se instaló nada: armalo de nuevo."
 	exit 1
 fi
 
@@ -29,6 +107,19 @@ UNIDAD_SERVICIO="$POS_DIR_SISTEMA/systemd/system/$POS_SERVICIO"
 POS_ARCA_ELEGIDO=""
 POS_ARCA_CAMBIADO=0
 pos_elegir_modo_arca "$UNIDAD_SERVICIO" || exit 1
+
+# Si la base no acepta el modo nuevo, el servicio no arrancaría: se corta acá, sin tocar el que anda (M173).
+# El binario se copia a una carpeta temporal porque el usuario del servicio puede no llegar a la del paquete.
+if [[ "$POS_ARCA_CAMBIADO" == "1" && -f "$POS_DIR_DATOS/pos.db" ]]; then
+	DIR_REVISION="$(mktemp -d)"
+	chmod 0755 "$DIR_REVISION"
+	cp "$BINARIO" "$DIR_REVISION/pos-server"
+	chmod 0755 "$DIR_REVISION/pos-server"
+	if ! pos_correr_como_servicio env "POS_ARCA=$POS_ARCA_ELEGIDO" "$DIR_REVISION/pos-server" revisar-modo-arca; then
+		pos_error "No se cambió nada: el servicio sigue en modo $(pos_modo_arca_de_unidad "$UNIDAD_SERVICIO")."
+		exit 1
+	fi
+fi
 
 # 1. Validar impresora sin CUPS y usblp activo antes de instalar.
 "$SCRIPT_DIR/mint/verificar-cups.sh"
@@ -49,15 +140,33 @@ mkdir -p "$POS_DIR_OPT" "$POS_DIR_RELEASES" "$POS_DIR_OPT/scripts/mint" "$POS_DI
 mkdir -p -m 0700 "$POS_DIR_DATOS" "$POS_DIR_CONFIG" "$POS_DIR_SECRETOS" "$POS_DIR_BACKUPS"
 chmod 0700 "$POS_DIR_DATOS" "$POS_DIR_CONFIG" "$POS_DIR_SECRETOS" "$POS_DIR_BACKUPS"
 
+# Clave pública de las actualizaciones (ADR 0138): solo si el paquete la trae y todavía no hay ninguna. Una que ya está
+# no se pisa nunca: se cambia a mano, con sudo.
+if [[ -f "$RAIZ_ORIGEN/firma-actualizaciones.pub" && ! -e "$CLAVE_FIRMA" ]]; then
+	mkdir -p "$(dirname "$CLAVE_FIRMA")"
+	chmod 0755 "$(dirname "$CLAVE_FIRMA")"
+	pos_copiar_reemplazando "$RAIZ_ORIGEN/firma-actualizaciones.pub" "$CLAVE_FIRMA" 0644
+	if [[ "$(id -u 2>/dev/null || echo "")" == "0" ]]; then
+		chown -R root:root "$(dirname "$CLAVE_FIRMA")"
+	fi
+	pos_info "Clave de firma instalada: desde ahora solo se instalan paquetes firmados. Comparala con la de la PC donde armás los paquetes:"
+	pos_info "$(cat "$CLAVE_FIRMA")"
+fi
+
 # 4. Instalar release inicial sin pisar un current existente en reejecución.
 VERSION_BIN="$("$BINARIO" version 2>/dev/null || true)"
 VERSION_BIN="${VERSION_BIN:-dev}"
 pos_validar_version "$VERSION_BIN"
 DIR_RELEASE="$POS_DIR_RELEASES/$VERSION_BIN"
 mkdir -p "$DIR_RELEASE"
-cp "$BINARIO" "$DIR_RELEASE/pos-server"
-chmod 0755 "$DIR_RELEASE/pos-server"
+# A un temporal y después mv: con el servicio prendido no se puede escribir sobre el binario en uso.
+cp "$BINARIO" "$DIR_RELEASE/.pos-server.nuevo"
+chmod 0755 "$DIR_RELEASE/.pos-server.nuevo"
+mv -f "$DIR_RELEASE/.pos-server.nuevo" "$DIR_RELEASE/pos-server"
 printf '%s\n' "$VERSION_BIN" >"$DIR_RELEASE/VERSION"
+if [[ -f "$RAIZ_ORIGEN/ARMADO" && "$(readlink -f "$RAIZ_ORIGEN/ARMADO")" != "$(readlink -f "$DIR_RELEASE/ARMADO")" ]]; then
+	cp "$RAIZ_ORIGEN/ARMADO" "$DIR_RELEASE/ARMADO"
+fi
 
 if [[ -d "$RAIZ_ORIGEN/config" ]]; then
 	mkdir -p "$DIR_RELEASE/config"
@@ -70,17 +179,20 @@ fi
 
 # Copiar scripts operativos a POS_DIR_OPT/scripts (si no estamos ya ahí).
 if [[ "$(readlink -f "$RAIZ_ORIGEN")" != "$(readlink -f "$POS_DIR_OPT")" ]]; then
-	for f in instalar.sh primer-arranque.sh actualizar.sh volver-atras.sh restaurar.sh empaquetar-release.sh; do
+	# Reemplazando cada archivo: este guion puede estar corriendo desde esa carpeta.
+	for f in instalar.sh primer-arranque.sh actualizar.sh volver-atras.sh restaurar.sh restablecer-pin.sh empaquetar-release.sh; do
 		if [[ -f "$RAIZ_ORIGEN/scripts/$f" ]]; then
-			cp "$RAIZ_ORIGEN/scripts/$f" "$POS_DIR_OPT/scripts/$f"
-			chmod 0755 "$POS_DIR_OPT/scripts/$f"
+			pos_copiar_reemplazando "$RAIZ_ORIGEN/scripts/$f" "$POS_DIR_OPT/scripts/$f" 0755
 		fi
 	done
-	cp -a "$RAIZ_ORIGEN/scripts/mint/." "$POS_DIR_OPT/scripts/mint/"
-	chmod 0755 "$POS_DIR_OPT/scripts/mint/"*.sh
+	for f in "$RAIZ_ORIGEN/scripts/mint/"*; do
+		[[ -f "$f" ]] || continue
+		modo=0644
+		[[ "$f" != *.sh ]] || modo=0755
+		pos_copiar_reemplazando "$f" "$POS_DIR_OPT/scripts/mint/$(basename "$f")" "$modo"
+	done
 	if [[ -f "$RAIZ_ORIGEN/scripts/interfaz/kiosco.sh" ]]; then
-		cp "$RAIZ_ORIGEN/scripts/interfaz/kiosco.sh" "$POS_DIR_OPT/scripts/interfaz/kiosco.sh"
-		chmod 0755 "$POS_DIR_OPT/scripts/interfaz/kiosco.sh"
+		pos_copiar_reemplazando "$RAIZ_ORIGEN/scripts/interfaz/kiosco.sh" "$POS_DIR_OPT/scripts/interfaz/kiosco.sh" 0755
 	fi
 fi
 
@@ -141,7 +253,8 @@ systemctl enable "$POS_SERVICIO"
 timedatectl set-ntp true
 timedatectl set-timezone America/Argentina/Buenos_Aires
 
-# 9. Autologin LightDM, autostart de caja y bloqueo de atajos Cinnamon.
+# 9. Autologin LightDM, autostart de caja y bloqueo de atajos del escritorio.
+# La sesión (Xfce o Cinnamon) la fija cada edición de Mint en lightdm.conf.d.
 pos_render_plantilla \
 	"$SCRIPT_DIR/mint/50-pos-autologin.conf" \
 	"$POS_DIR_SISTEMA/lightdm/lightdm.conf.d/50-pos-autologin.conf" \
@@ -150,6 +263,7 @@ pos_render_plantilla \
 pos_render_plantilla \
 	"$SCRIPT_DIR/mint/pos-caja.desktop" \
 	"$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop" \
+	"__POS_USUARIO_CAJA__=$POS_USUARIO_CAJA" \
 	"__POS_DIR_OPT__=$POS_DIR_OPT"
 
 if [[ -n "${POS_TAURI_DEB:-}" && -f "${POS_TAURI_DEB:-}" ]]; then
@@ -179,4 +293,7 @@ if [[ "$POS_ARCA_CAMBIADO" == "1" ]]; then
 	pos_info "Instalación lista (versión $VERSION_BIN). Para que tome el modo de ARCA nuevo, reiniciá el servicio: sudo systemctl restart $POS_SERVICIO (si nunca corriste scripts/primer-arranque.sh, corrélo primero)."
 else
 	pos_info "Instalación lista (versión $VERSION_BIN). Ahora corré scripts/primer-arranque.sh."
+fi
+if [[ ! -f "$POS_DIR_DATOS/pos.db" ]]; then
+	pos_info "¿Se rompió la otra PC? En vez del primer arranque, corré scripts/restaurar.sh <archivo> con la última copia (.posbkp)."
 fi

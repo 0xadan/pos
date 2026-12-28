@@ -18,6 +18,8 @@
   },
   "cobro_visor": {
     "venta_id": 1,
+    "medio": "QR",
+    "destino": "",
     "monto_centavos": 495000,
     "estado": "EsperandoPago",
     "vence_en": "2026-12-02T00:40:00Z"

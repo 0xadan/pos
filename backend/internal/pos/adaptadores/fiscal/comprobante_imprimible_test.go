@@ -78,3 +78,24 @@ func TestAdaptador_ComprobanteImprimible_NotaCredito(t *testing.T) {
 		}
 	}
 }
+
+// RF-55 RN-23.3 (auditoría I30): la factura del cobro unido al pago de la venta se imprime desde esa venta, no desde otra.
+func TestAdaptador_ComprobanteImprimible_CobroUnido(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	e.Sembrar(fiscaltest.CuitA, true)
+	e.PuntoVenta(fiscaltest.CuitA, 2)
+	v := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_300_000, Cuit: fiscaltest.CuitA})
+	e.CobroRecibidoFacturado(v.Pagos[0], fiscaltest.CuitA)
+	var fac int64
+	if err := e.Base.Lector().QueryRowContext(t.Context(), `SELECT id FROM comprobante_fiscal WHERE cobro_recibido_id IS NOT NULL`).Scan(&fac); err != nil {
+		t.Fatal(err)
+	}
+	e.Facturar(fac, 1)
+	ad := posfiscal.Nuevo(e.Svc)
+	if err := ad.ComprobanteImprimible(t.Context(), e.Base.Lector(), v.ID, fac); err != nil {
+		t.Errorf("desde su venta: %v; quiero nil", err)
+	}
+	if err := ad.ComprobanteImprimible(t.Context(), e.Base.Lector(), v.ID+1000, fac); !errors.Is(err, posdominio.ErrNoExiste) {
+		t.Errorf("desde otra venta: %v; quiero ErrNoExiste", err)
+	}
+}

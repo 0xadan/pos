@@ -83,6 +83,11 @@ type HistorialPrecio struct {
 	ValorNuevoCentavos    *dinero.Centavos
 	Origen                OrigenPrecio
 	FechaHora             time.Time
+	// CompraID es la compra que movió el precio o el costo; Compra*, Proveedor y Usuario solo al leer.
+	CompraID     *int64
+	CompraNumero *string
+	Proveedor    string
+	Usuario      string
 }
 
 // CambiosDePrecio devuelve un cambio por cada campo distinto entre antes y

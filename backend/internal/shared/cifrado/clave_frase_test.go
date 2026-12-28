@@ -142,3 +142,31 @@ func TestClaveFrase_NuncaSeMuestra(t *testing.T) {
 		t.Errorf("%q aparece %d veces; quiero 18", registro.Redactado, n)
 	}
 }
+
+// RF-26 RNF-04 (T-NUE-139): una frase coincide solo con la clave que salió de ella, con su sal y sus parámetros.
+func TestClaveFrase_Coincide(t *testing.T) {
+	x := cifradorPrueba(t)
+	texto, err := x.CifrarClaveFrase(claveFrasePrueba(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := x.DescifrarClaveFrase(texto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sal, liviano := []byte("0123456789abcdef"), ParametrosArgon2{MemoriaKiB: 64, Pasadas: 1, Hilos: 1}
+	k, err := DerivarClaveFrase(frasePrueba, sal, liviano)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for nombre, cf := range map[string]*ClaveFrase{"guardada": c, "con otros parámetros": {b: k, sal: sal, p: liviano}} {
+		for _, f := range []struct {
+			frase registro.Secreto
+			si    bool
+		}{{frasePrueba, true}, {frasePrueba + " ", false}, {"otra", false}, {"", false}} {
+			if si, err := cf.Coincide(f.frase); err != nil || si != f.si {
+				t.Errorf("%s: Coincide(%d letras) = %v, %v; quiero %v", nombre, len(f.frase), si, err, f.si)
+			}
+		}
+	}
+}

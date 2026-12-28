@@ -64,6 +64,10 @@ describe('mapa: idDeEvento (hueco 17)', () => {
     ['F11', ev('F11'), 'F11'],
     ['Espacio', ev(' '), 'Espacio'],
     ['Supr', ev('Delete'), 'Supr'],
+    ['+ (propuesta 0161-35)', ev('+'), '+'],
+    ['+ con Shift', ev('+', { shift: true }), '+'],
+    ['-', ev('-'), '-'],
+    ['Ctrl++ sigue sin ser tecla', ev('+', { ctrl: true }), null],
     ['↑', ev('ArrowUp'), '↑'],
     ['↓', ev('ArrowDown'), '↓'],
     ['Enter', ev('Enter'), 'Enter'],
@@ -96,6 +100,10 @@ describe('mapa: accionPara por modo (RF-27, sección 5)', () => {
     ['F', 'escaneo', 'fondo_fijo'],
     ['H', 'escaneo', 'ayuda'],
     ['Supr', 'escaneo', 'borrar_item'],
+    ['+', 'escaneo', 'sumar_uno'],
+    ['-', 'escaneo', 'restar_uno'],
+    ['+', 'busqueda', null],
+    ['-', 'cobro', null],
     ['↑', 'escaneo', 'linea_anterior'],
     ['↓', 'escaneo', 'linea_siguiente'],
     ['Espacio', 'escaneo', 'cobrar'],
@@ -346,9 +354,9 @@ describe('mapa: filas de teclas fijas en la ayuda (hallazgo 6)', () => {
 
 // T-DIS-05, decisión 13: la ayuda H dice cómo se cambia el medio dentro del cobro.
 describe('mapa: filas del medio de pago en la ayuda H (T-DIS-05)', () => {
-  it('Alt+1…Alt+5 y ↑ ↓ cambian el medio; los dígitos escriben el monto', () => {
-    expect(FILAS_MEDIO_COBRO.map((f) => f.tecla)).toEqual(['Alt+1…Alt+5', '↑ ↓', '0…9'])
-    expect(FILAS_MEDIO_COBRO[0].descripcion).toContain('Efectivo')
-    expect(FILAS_MEDIO_COBRO[2].descripcion).toContain('monto')
+  // D41: las teclas de cada medio (Alt+1…Alt+5 de fábrica) salen del mapa, no de estas filas fijas.
+  it('↑ ↓ cambian el medio; los dígitos escriben el monto', () => {
+    expect(FILAS_MEDIO_COBRO.map((f) => f.tecla)).toEqual(['↑ ↓', '0…9'])
+    expect(FILAS_MEDIO_COBRO[1].descripcion).toContain('monto')
   })
 })

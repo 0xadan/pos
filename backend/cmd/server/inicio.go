@@ -134,6 +134,7 @@ func accionesAuditoria() []string {
 		auditoria.AccionConfiguracionCambiada,
 		AccionRestaurarBackup,
 		AccionBackupCreado,
+		auditoria.AccionBackupSubido,
 		AccionActualizacionSistema,
 		AccionVolverAtras,
 	)

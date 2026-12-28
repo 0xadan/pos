@@ -1,5 +1,6 @@
 // Lógica pura de la pantalla de datos fiscales (RF-09, ADR 0028).
-import type { CertificadoFiscal, DatosFiscales } from './fiscalApi'
+import { formatearPantalla } from './dinero'
+import type { CertificadoFiscal, DatosFiscales, FacturasAtrasadas } from './fiscalApi'
 
 export type NivelAlerta = 'ninguna' | 'ambar' | 'rojo' | 'gris'
 
@@ -36,12 +37,6 @@ export function alertaCertificado(c: CertificadoFiscal): AlertaCertificado {
     default:
       return { nivel: 'ninguna', texto: '' }
   }
-}
-
-const ENTORNOS: Record<string, string> = { falso: 'falso', homologacion: 'homologación', produccion: 'producción' }
-
-export function etiquetaEntorno(entorno: string): string {
-  return `Entorno de ARCA: ${ENTORNOS[entorno] ?? entorno}`
 }
 
 function fechaValida(t: string): boolean {
@@ -96,4 +91,33 @@ export function leerPEM(texto: string, tipo: 'certificado' | 'clave'): LecturaPE
     }
   }
   return { ok: true, pem: limpio + '\n' }
+}
+
+/** «Van a salir 3 facturas atrasadas por $4.200» (RF-09): antes de cargar el punto de venta o el certificado que faltaba. */
+export function tituloAtrasadas(a: FacturasAtrasadas): string {
+  const n = a.facturas.length
+  return `${n === 1 ? 'Va a salir 1 factura atrasada' : `Van a salir ${n} facturas atrasadas`} por ${formatearPantalla(a.totalCentavos)}`
+}
+
+/**
+ * El cartel del certificado sano en la ficha del CUIT. «Conectado con ARCA» se dice solo si ARCA contestó alguna vez
+ * con ese certificado (`ultimaPrueba` no vacío: «hoy 08:02»); si no, se dice que falta probar.
+ */
+export function cartelConexionArca(e: { produccion: boolean; ultimaPrueba: string; puntoVenta: number | null; vence: string }): {
+  tipo: 'listo' | 'info' | 'atencion'
+  titulo: string
+  texto: string
+} {
+  const seProbo = e.ultimaPrueba !== ''
+  if (!e.produccion) {
+    return {
+      tipo: 'info',
+      titulo: seProbo ? 'Conectado con ARCA en Modo prueba.' : 'Modo prueba: todavía no se probó la conexión con ARCA.',
+      texto: 'Las facturas no son reales. Sirve para probar antes de empezar.',
+    }
+  }
+  const datos = `punto de venta ${e.puntoVenta ?? '—'} · el certificado vence el ${e.vence}.`
+  return seProbo
+    ? { tipo: 'listo', titulo: 'Conectado con ARCA, en Producción.', texto: `Probado ${e.ultimaPrueba} · ${datos}` }
+    : { tipo: 'atencion', titulo: 'Todavía no se probó la conexión con ARCA.', texto: `Tocá «Probar la conexión» · ${datos}` }
 }

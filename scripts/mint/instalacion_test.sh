@@ -9,8 +9,11 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PIN_PRUEBA="1234"
 FRASE_PRUEBA="frase secreta el molino 2026"
+CONTRASENA_FIRMA="clave de firma de prueba"
 
 TMP="$(mktemp -d)"
+# Nunca la clave de firma de quien corre las pruebas: cada bloque que firma crea la suya.
+export POS_FIRMA_CLAVE="$TMP/sin-clave-de-firma"
 cleanup() {
 	set +e
 	while IFS= read -r pidfile; do
@@ -80,7 +83,7 @@ PY
 correr_pty() {
 	# Uso: correr_pty <timeout_seg> <salida_log> <pasos_json> -- <cmd...>
 	python3 - "$@" <<'PY'
-import errno, json, os, pty, re, select, signal, subprocess, sys, time
+import errno, json, os, pty, re, select, signal, subprocess, sys, termios, time
 
 timeout_seg = float(sys.argv[1])
 log_path = sys.argv[2]
@@ -98,6 +101,13 @@ proc = subprocess.Popen(
     start_new_session=True,
 )
 os.close(slave)
+
+def esperar_sin_eco():
+    # El texto sale un instante antes de apagar el eco: contestar en ese hueco mostraría el PIN o la frase, cosa que
+    # a una persona no le pasa. Las preguntas con eco siguen después de 2 s.
+    fin = time.monotonic() + 2
+    while termios.tcgetattr(master)[3] & termios.ECHO and time.monotonic() < fin:
+        time.sleep(0.005)
 
 buf = b""
 salida_total = bytearray()
@@ -128,6 +138,7 @@ try:
                 m = re.search(patron, texto)
                 if not m:
                     break
+                esperar_sin_eco()
                 os.write(master, (resp + "\n").encode("utf-8"))
                 texto = texto[m.end():]
                 buf = texto.encode("utf-8")
@@ -256,7 +267,7 @@ for a in "$@"; do
 	esac
 done
 if [[ -z "$user" ]]; then
-	echo "0"
+	[[ "$*" == "-un" ]] && echo "${STUB_USUARIO:-root}" || echo "0"
 	exit 0
 fi
 if [[ ! -f "$STUB_STATE/users/$user" ]]; then
@@ -319,6 +330,20 @@ set -euo pipefail
 echo "$cmd \$*" >>"\$STUB_LOG"
 STUB
 	done
+
+	cat >"$dir_stubs/xfconf-query" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "xfconf-query $*" >>"$STUB_LOG"
+atajos="$STUB_STATE/xfce-atajos"
+if [[ "${STUB_XFCONF_RC:-0}" == 0 && "$*" == "-c xfce4-keyboard-shortcuts "* && -f "$atajos" ]]; then
+	case "$3" in
+		-l) cat "$atajos" ;;
+		-r) grep -vxF -- "$5" "$atajos" >"$atajos.nuevo" || true; mv "$atajos.nuevo" "$atajos" ;;
+	esac
+fi
+exit "${STUB_XFCONF_RC:-0}"
+STUB
 
 	cat >"$dir_stubs/lpstat" <<'STUB'
 #!/usr/bin/env bash
@@ -524,7 +549,7 @@ test_instalar_idempotente_sistema() {
 
 	# LightDM autologin + autostart + dconf bloqueando Alt+F4 / Alt+Tab / Super / Ctrl+Alt+*
 	grep -q 'autologin-user=caja' "$POS_DIR_SISTEMA/lightdm/lightdm.conf.d/50-pos-autologin.conf"
-	grep -q 'iniciar-caja.sh' "$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop"
+	grep -qxF "Exec=env POS_USUARIO_CAJA=caja $POS_DIR_OPT/scripts/mint/iniciar-caja.sh" "$POS_DIR_SISTEMA/xdg/autostart/pos-caja.desktop"
 	grep -q 'dconf' "$STUB_LOG"
 	grep -q 'close' "$STUB_LOG"
 	grep -q 'switch-windows' "$STUB_LOG"
@@ -551,11 +576,184 @@ test_instalar_idempotente_sistema() {
 	fi
 }
 
+# RF-26 RNF-16 @PC-1 (auditoría S2): el usuario de caja no tiene contraseña, así que
+# la pantalla no se bloquea ni la PC se suspende sola, en Xfce ni en Cinnamon.
+test_escritorio_no_se_bloquea_por_inactividad() {
+	local base="$TMP/t-s2" salida propiedad
+	preparar_entorno "$base" 7070 0
+	bash "$RAIZ/scripts/mint/configurar-escritorio.sh"
+
+	for propiedad in \
+		"xfce4-screensaver -p /saver/enabled -n -t bool -s false" \
+		"xfce4-screensaver -p /lock/enabled -n -t bool -s false" \
+		"xfce4-power-manager -p /xfce4-power-manager/dpms-enabled -n -t bool -s false" \
+		"xfce4-power-manager -p /xfce4-power-manager/blank-on-ac -n -t int -s 0" \
+		"xfce4-power-manager -p /xfce4-power-manager/inactivity-on-ac -n -t uint -s 30000"; do
+		grep -qxF -- "xfconf-query -c $propiedad" "$STUB_LOG" || { echo "Xfce: falta $propiedad" >&2; return 1; }
+	done
+
+	for propiedad in 'lock-enabled=false' 'idle-delay=uint32 0' 'sleep-display-ac=0' 'sleep-inactive-ac-timeout=0'; do
+		grep -qxF -- "$propiedad" "$STUB_LOG" || { echo "Cinnamon: falta $propiedad" >&2; return 1; }
+	done
+	# En una carga aparte de la de los atajos: dconf descarta entera la que tenga un valor inválido.
+	[[ "$(grep -cxF 'dconf load /org/cinnamon/' "$STUB_LOG")" == 2 ]] || { echo "Cinnamon: el bloqueo va mezclado con los atajos" >&2; return 1; }
+
+	# Sin sesión gráfica (al instalar) xfconf falla: avisa y no corta. Tampoco depende de dconf.
+	salida="$(STUB_XFCONF_RC=1 bash "$RAIZ/scripts/mint/configurar-escritorio.sh" 2>&1)" || { echo "cortó sin sesión gráfica" >&2; return 1; }
+	grep -q 'bloqueo de pantalla' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
+
+	# La caja lo aplica en cada inicio de sesión, antes de esperar al servidor.
+	grep -q '"$SCRIPT_DIR/configurar-escritorio.sh"' "$RAIZ/scripts/mint/iniciar-caja.sh"
+}
+
+# RNF-16 CP-46 @PC-1 (auditoría M171): la PC del local usa Mint Xfce, que no lee dconf.
+test_atajos_xfce_bloqueados() {
+	local base="$TMP/t-m171" salida
+	preparar_entorno "$base" 7070 0
+	# Lo que Xfce copia de fábrica a la configuración del usuario (más los de fábrica, que quedan).
+	cat >"$STUB_STATE/xfce-atajos" <<'ATAJOS'
+/commands/custom/<Alt>F2
+/commands/custom/<Alt>F2/startup-notify
+/commands/custom/<Primary><Alt>Delete
+/commands/custom/Super_L
+/commands/custom/override
+/commands/default/Super_L
+/providers
+/xfwm4/custom/<Alt>F4
+/xfwm4/custom/<Alt>Tab
+/xfwm4/custom/<Primary><Alt>Left
+/xfwm4/custom/override
+/xfwm4/default/<Alt>F4
+ATAJOS
+	bash "$RAIZ/scripts/mint/configurar-escritorio.sh"
+
+	salida="$(cat "$STUB_STATE/xfce-atajos")"
+	[[ "$salida" == $'/commands/custom/override\n/commands/default/Super_L\n/providers\n/xfwm4/custom/override\n/xfwm4/default/<Alt>F4' ]] || {
+		echo "atajos de Xfce que quedan: $salida" >&2
+		return 1
+	}
+	# Con override en true Xfce no vuelve a copiar los de fábrica.
+	local grupo
+	for grupo in commands xfwm4; do
+		grep -qxF -- "xfconf-query -c xfce4-keyboard-shortcuts -p /$grupo/custom/override -n -t bool -s true" "$STUB_LOG" || { echo "falta override de $grupo" >&2; return 1; }
+	done
+
+	# Sin sesión gráfica (al instalar) avisa y no corta.
+	salida="$(STUB_XFCONF_RC=1 bash "$RAIZ/scripts/mint/configurar-escritorio.sh" 2>&1)" || { echo "cortó sin sesión gráfica" >&2; return 1; }
+	grep -q 'atajos de Xfce' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
+
+	# La sesión la decide cada edición de Mint: fijar Cinnamon no sirve en Xfce.
+	if grep -q 'cinnamon' "$RAIZ/scripts/mint/50-pos-autologin.conf"; then
+		echo "el inicio automático fija la sesión de Cinnamon" >&2
+		return 1
+	fi
+}
+
+# RF-26 @PC-1 (auditoría M171): si la ventana de la caja se cierra, se vuelve a abrir;
+# si se cierra apenas abre varias veces seguidas, corta en vez de insistir para siempre.
+test_caja_se_vuelve_a_abrir() {
+	local base="$TMP/t-m171b" salida rc=0
+	preparar_entorno "$base" 7070 0
+	cp -r "$RAIZ/scripts/mint" "$base/mint"
+	printf '\npos_esperar_salud() { return 0; }\n' >>"$base/mint/comun.sh"
+	cat >"$base/stubs/pos-caja" <<'STUB'
+#!/usr/bin/env bash
+echo "pos-caja abierta" >>"$STUB_LOG"
+STUB
+	chmod +x "$base/stubs/pos-caja"
+
+	# El arranque automático corre para cualquiera que entre al escritorio: si no es el usuario de caja, no toca nada.
+	STUB_USUARIO=dueno timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || { echo "falló con otro usuario" >&2; return 1; }
+	if grep -qE '^(xfconf-query|dconf|pos-caja)' "$STUB_LOG"; then echo "con otro usuario tocó el escritorio o abrió la caja" >&2; return 1; fi
+	export STUB_USUARIO=caja
+
+	salida="$(PATH="$base/stubs:$PATH" timeout 30 bash "$base/mint/iniciar-caja.sh" 2>&1)" || rc=$?
+	[[ "$(grep -cxF 'pos-caja abierta' "$STUB_LOG")" == 5 ]] || { echo "no se volvió a abrir: $salida" >&2; return 1; }
+	[[ "$rc" == 1 ]] || { echo "rc=$rc: $salida" >&2; return 1; }
+	grep -q 'se cierra apenas abre' <<<"$salida" || { echo "no avisó: $salida" >&2; return 1; }
+}
+
+# RF-26 @PC-1 (auditoría M173): si el servidor no arranca, la caja lo dice con el motivo que dejó anotado.
+test_caja_avisa_por_que_no_arranca() {
+	local base="$TMP/t-m173" salida rc=0
+	preparar_entorno "$base" 7070 0
+	cp -r "$RAIZ/scripts/mint" "$base/mint"
+	printf '\npos_esperar_salud() { return 1; }\n' >>"$base/mint/comun.sh"
+	export STUB_USUARIO=caja POS_NO_ARRANCA="$base/no-arranca"
+	echo 'La base es de prueba de ARCA y no se puede usar en producción.' >"$POS_NO_ARRANCA"
+	# Primero «Probar de nuevo», después se cierra la ventana.
+	cat >"$base/stubs/zenity" <<'STUB'
+#!/usr/bin/env bash
+echo "zenity $*" >>"$STUB_LOG"
+[[ ! -e "$STUB_STATE/segunda" ]] || exit 1
+: >"$STUB_STATE/segunda"
+STUB
+	chmod +x "$base/stubs/zenity"
+
+	salida="$(timeout 30 bash "$base/mint/iniciar-caja.sh" 2>&1)" || rc=$?
+	[[ "$rc" == 1 ]] || { echo "rc=$rc: $salida" >&2; return 1; }
+	[[ "$(grep -c '^zenity ' "$STUB_LOG")" == 2 ]] || { echo "no mostró el aviso dos veces: $salida" >&2; return 1; }
+	grep -q 'La base es de prueba de ARCA' "$STUB_LOG" || { echo "el aviso no dice el motivo" >&2; return 1; }
+	grep -q 'modo de ARCA anterior' "$STUB_LOG" || { echo "el aviso no dice cómo seguir" >&2; return 1; }
+
+	# Sin motivo anotado, el aviso sale igual.
+	rm "$STUB_STATE/segunda" "$POS_NO_ARRANCA"
+	: >"$STUB_LOG"
+	timeout 30 bash "$base/mint/iniciar-caja.sh" >/dev/null 2>&1 || true
+	grep -q 'El sistema no arranca' "$STUB_LOG" || { echo "sin motivo no avisó" >&2; return 1; }
+}
+
+# RF-26 RF-09 @PC-1 (auditoría M173): el instalador no cambia a un modo de ARCA que la base rechaza al arrancar.
+test_instalar_no_cambia_a_modo_arca_rechazado() {
+	local base="$TMP/t-m173b" puerto salida rc=0 svc suma
+	puerto="$(puerto_libre)"
+	preparar_entorno "$base" "$puerto" 1
+	svc="$POS_DIR_SISTEMA/systemd/system/pos.service"
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
+	POS_ARCA=falso systemctl start pos.service
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+
+	# I37: con el servicio prendido y la misma versión se puede cambiar el modo, y el servicio sigue andando.
+	salida="$(POS_ARCA=homologacion bash "$RAIZ/scripts/instalar.sh" 2>&1)" || { echo "no cambió el modo con el servicio prendido: $salida" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=homologacion' "$svc"
+	cmp "$BIN_N" "$POS_LINK_ACTUAL/pos-server"
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
+
+	python3 - "$POS_DIR_DATOS/pos.db" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("""INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro, condicion_iva_receptor,
+	monto_centavos, estado, intentos, created_at, updated_at)
+	VALUES (999, '20123456786', 2, 11, 99, '0', 5, 100000, 'PendienteCAE', 0, '2026-12-15T12:00:00.000Z', '2026-12-15T12:00:00.000Z')""")
+con.commit()
+PY
+	suma="$(sha256sum "$svc")"
+
+	salida="$(POS_ARCA=produccion bash "$RAIZ/scripts/instalar.sh" 2>&1)" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "cambió a un modo que la base rechaza: $salida" >&2; return 1; }
+	grep -q 'no se puede usar en producción' <<<"$salida" || { echo "no dijo el motivo: $salida" >&2; return 1; }
+	grep -q 'sigue en modo falso' <<<"$salida" || { echo "no dijo que no cambió nada: $salida" >&2; return 1; }
+	[[ "$(sha256sum "$svc")" == "$suma" ]] || { echo "tocó la unidad" >&2; return 1; }
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	systemctl stop pos.service
+
+	# Con el servicio ya en un modo rechazado, volver al anterior se puede.
+	sed -i 's/^Environment=POS_ARCA=.*/Environment=POS_ARCA=produccion/' "$svc"
+	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" 2>&1)" || { echo "no dejó volver: $salida" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=falso' "$svc"
+
+	# El motivo le llega a la caja por /run/pos, sin darle el registro de todo el sistema.
+	grep -qx 'RuntimeDirectory=pos' "$svc" || { echo "la unidad no crea /run/pos" >&2; return 1; }
+	if grep -q 'systemd-journal' "$STUB_STATE/users/caja"; then echo "caja puede leer el registro del sistema" >&2; return 1; fi
+}
+
 # RF-26 RNF-04 RF-74 @PC-1
 test_primer_arranque_y_empaquetado() {
 	exigir_scripts \
 		scripts/instalar.sh \
 		scripts/primer-arranque.sh \
+		scripts/restablecer-pin.sh \
 		scripts/empaquetar-release.sh \
 		scripts/actualizar.sh
 
@@ -573,7 +771,7 @@ test_primer_arranque_y_empaquetado() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -586,9 +784,26 @@ JSON
 	[[ "$bkp_cnt" -ge 1 ]] || { echo "no se creó backup inicial" >&2; return 1; }
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 
+	# T-NUE-139 HU-03 RNF-04: el Dueño olvidó el PIN; con la frase pone uno nuevo sin cerrar el sistema.
+	grep -q 'sudo .*/scripts/restablecer-pin.sh' "$base/primer-arranque.log" || { echo "el primer arranque no dice cómo poner un PIN nuevo" >&2; return 1; }
+	local pin_nuevo="864209"
+	correr_pty 30 "$base/restablecer.log" "[
+  [\"Contraseña de las copias \\\\(no se muestra\\\\):\", \"$FRASE_PRUEBA\"],
+  [\"PIN del Dueño \\\\(4 a 8 números\\\\):\", \"$pin_nuevo\"],
+  [\"Repetilo:\", \"$pin_nuevo\"]
+]" -- bash "$POS_DIR_OPT/scripts/restablecer-pin.sh"
+	grep -q 'Listo: el PIN nuevo ya funciona' "$base/restablecer.log" || { echo "no confirmó el PIN nuevo" >&2; return 1; }
+	if grep -qF -e "$FRASE_PRUEBA" -e "$pin_nuevo" "$base/restablecer.log"; then echo "mostró la frase o el PIN" >&2; return 1; fi
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	sembrar_venta_http "$POS_DIRECCION" "$pin_nuevo" >/dev/null || { echo "el PIN nuevo no sirve en la pantalla" >&2; return 1; }
+	# Por un pipe no se puede, y falla con código distinto de 0.
+	if printf '%s\n' "$FRASE_PRUEBA" | bash "$POS_DIR_OPT/scripts/restablecer-pin.sh" >"$base/pipe.log" 2>&1; then echo "aceptó la frase por un pipe" >&2; return 1; fi
+	grep -q 'desde una terminal' "$base/pipe.log" || { echo "no explicó que hace falta una terminal" >&2; return 1; }
+
 	# Empaquetado .tar.gz + .sha256
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
 	[[ -f "$base/dist/pos-0.2.0.tar.gz" && -f "$base/dist/pos-0.2.0.tar.gz.sha256" ]]
+	tar -tzf "$base/dist/pos-0.2.0.tar.gz" | grep '/scripts/restablecer-pin.sh$' >/dev/null || { echo "el paquete no trae restablecer-pin.sh" >&2; return 1; }
 	(cd "$base/dist" && sha256sum -c pos-0.2.0.tar.gz.sha256 >/dev/null)
 
 	# actualizar.sh rechaza checksum alterado sin tocar current
@@ -620,7 +835,7 @@ test_actualizar_falla_backup_deja_la_caja_prendida() {
   [\"Repetilo:\", \"$PIN_PRUEBA\"],
   [\"Confirmás\", \"s\"],
   [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
-  [\"Frase del Dueño para cifrar el backup:\", \"$FRASE_PRUEBA\"],
+  [\"Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:\", \"$FRASE_PRUEBA\"],
   [\"Repetí la frase del Dueño:\", \"$FRASE_PRUEBA\"]
 ]" -- bash "$RAIZ/scripts/primer-arranque.sh"
 	esperar_salud "$POS_DIRECCION" "0.1.0"
@@ -690,6 +905,366 @@ GUARDIA
 	systemctl stop pos.service
 }
 
+# RF-74 RNF-04 @PC-1 (auditoría 2026-12-26, B-021 y N-06): actualizar no confía en el paquete antes de tiempo.
+# No acepta http://, no baja la suma del mismo lugar que el paquete, no ejecuta nada del paquete para saber la
+# versión y no toca ninguna versión instalada antes del PIN del Dueño.
+test_actualizar_no_confia_en_el_paquete() {
+	exigir_scripts \
+		scripts/instalar.sh \
+		scripts/primer-arranque.sh \
+		scripts/empaquetar-release.sh \
+		scripts/actualizar.sh
+
+	local base="$TMP/t-b021"
+	local p
+	p="$(puerto_libre)"
+	preparar_entorno "$base" "$p" 1
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh"
+	correr_pty 30 "$base/pa.log" "[
+  [\"PIN del Dueño \\\\(4 a 8 números\\\\):\", \"$PIN_PRUEBA\"],
+  [\"Repetilo:\", \"$PIN_PRUEBA\"],
+  [\"Confirmás\", \"s\"],
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:\", \"$FRASE_PRUEBA\"],
+  [\"Repetí la frase del Dueño:\", \"$FRASE_PRUEBA\"]
+]" -- bash "$RAIZ/scripts/primer-arranque.sh"
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
+	local paquete="$base/dist/pos-0.2.0.tar.gz"
+	local suma
+	suma="$(sha256sum "$paquete" | awk '{print $1}')"
+	local actual
+	actual="$(readlink -f "$POS_LINK_ACTUAL")"
+
+	# Las descargas de la prueba no salen a la red: este curl copia el paquete local y anota qué le pidieron.
+	cat >"$base/stubs/curl" <<'STUB'
+#!/usr/bin/env bash
+echo "curl $*" >>"$STUB_LOG"
+destino=""
+while (($# > 0)); do
+	if [[ "$1" == "-o" ]]; then destino="$2"; shift; fi
+	shift
+done
+cp "$STUB_CURL_ORIGEN" "$destino"
+STUB
+	chmod +x "$base/stubs/curl"
+	export STUB_CURL_ORIGEN="$paquete"
+
+	# a) http:// no se acepta, y no se baja nada.
+	: >"$STUB_LOG"
+	if bash "$RAIZ/scripts/actualizar.sh" --sha256 "$suma" "http://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/a.log" 2>&1; then
+		echo "a: aceptó un paquete por http://" >&2; return 1
+	fi
+	grep -q 'https://' "$base/a.log" || { echo "a: no explicó que tiene que ser https://" >&2; cat "$base/a.log" >&2; return 1; }
+	! grep -q '^curl ' "$STUB_LOG" || { echo "a: bajó algo por http://" >&2; return 1; }
+
+	# b) Con una dirección, la suma no se baja del mismo lugar: hay que escribirla. Sin ella no se baja nada.
+	: >"$STUB_LOG"
+	if bash "$RAIZ/scripts/actualizar.sh" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/b.log" 2>&1; then
+		echo "b: aceptó una dirección sin la suma escrita" >&2; return 1
+	fi
+	grep -q -- '--sha256' "$base/b.log" || { echo "b: no explicó cómo pasar la suma" >&2; cat "$base/b.log" >&2; return 1; }
+	! grep -q '^curl ' "$STUB_LOG" || { echo "b: bajó algo sin tener la suma" >&2; return 1; }
+	: >"$STUB_LOG"
+	if bash "$RAIZ/scripts/actualizar.sh" --sha256 "https://ejemplo.invalid/pos-0.2.0.tar.gz.sha256" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/b2.log" 2>&1; then
+		echo "b: aceptó bajar la suma de internet" >&2; return 1
+	fi
+	! grep -q '^curl ' "$STUB_LOG" || { echo "b: bajó la suma de internet" >&2; return 1; }
+
+	# c) Con la suma escrita: una equivocada corta; la buena llega hasta el PIN (acá, uno malo) y muestra qué se instala.
+	local otra="${suma/#?/0}"
+	[[ "$otra" != "$suma" ]] || otra="${suma/#?/1}"
+	if bash "$RAIZ/scripts/actualizar.sh" --sha256 "$otra" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/c.log" 2>&1; then
+		echo "c: aceptó una suma que no coincide" >&2; return 1
+	fi
+	grep -q 'no coincide' "$base/c.log" || { echo "c: no avisó que la suma no coincide" >&2; cat "$base/c.log" >&2; return 1; }
+	local rc=0
+	set +e
+	correr_pty 30 "$base/c2.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/actualizar.sh" --sha256 "$suma" "https://ejemplo.invalid/pos-0.2.0.tar.gz"
+	rc=$?
+	set -e
+	[[ "$rc" -ne 0 ]] || { echo "c: debió fallar con el PIN equivocado" >&2; return 1; }
+	grep -q "$suma" "$base/c2.log" || { echo "c: no mostró la suma del paquete antes del PIN" >&2; cat "$base/c2.log" >&2; return 1; }
+	grep -q '0\.2\.0' "$base/c2.log" || { echo "c: no mostró la versión antes del PIN" >&2; return 1; }
+
+	# d) Un paquete sin el archivo VERSION no se instala, y su programa no se ejecuta para preguntarle la versión.
+	mkdir -p "$base/falso/pos-9.9.9"
+	printf '#!/usr/bin/env bash\n: >"%s"\necho 9.9.9\n' "$base/se-ejecuto" >"$base/falso/pos-9.9.9/pos-server"
+	chmod 0755 "$base/falso/pos-9.9.9/pos-server"
+	tar -czf "$base/falso/pos-9.9.9.tar.gz" -C "$base/falso" pos-9.9.9
+	(cd "$base/falso" && sha256sum pos-9.9.9.tar.gz >pos-9.9.9.tar.gz.sha256)
+	if bash "$RAIZ/scripts/actualizar.sh" "$base/falso/pos-9.9.9.tar.gz" >"$base/d.log" 2>&1 </dev/null; then
+		echo "d: aceptó un paquete sin VERSION" >&2; return 1
+	fi
+	[[ ! -e "$base/se-ejecuto" ]] || { echo "d: ejecutó el programa del paquete antes de verificar" >&2; return 1; }
+	grep -q 'VERSION' "$base/d.log" || { echo "d: no explicó que falta VERSION" >&2; cat "$base/d.log" >&2; return 1; }
+	[[ ! -e "$POS_DIR_RELEASES/9.9.9" ]] || { echo "d: dejó instalada la versión del paquete rechazado" >&2; return 1; }
+
+	# e) Con el PIN equivocado, una versión ya instalada con ese mismo nombre queda como estaba.
+	mkdir -p "$POS_DIR_RELEASES/0.2.0"
+	echo "anterior" >"$POS_DIR_RELEASES/0.2.0/marca"
+	rc=0
+	set +e
+	correr_pty 30 "$base/e.log" '[["PIN del Dueño:", "000000"]]' -- bash "$RAIZ/scripts/actualizar.sh" "$paquete"
+	rc=$?
+	set -e
+	[[ "$rc" -ne 0 ]] || { echo "e: debió fallar con el PIN equivocado" >&2; return 1; }
+	[[ "$(cat "$POS_DIR_RELEASES/0.2.0/marca" 2>/dev/null)" == "anterior" ]] || { echo "e: tocó una versión instalada antes del PIN" >&2; return 1; }
+	[[ ! -e "$POS_DIR_RELEASES/0.2.0/pos-server" ]] || { echo "e: copió el paquete antes del PIN" >&2; return 1; }
+	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$actual" ]]
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+
+	# Lo que marcó el revisor de seguridad. Estos casos juntan sus fallas y cortan al final.
+	local fallas=""
+
+	# g) Una suma mal escrita (63 caracteres) o sin valor se rechaza antes de bajar nada, y se explica.
+	: >"$STUB_LOG"
+	if bash "$RAIZ/scripts/actualizar.sh" --sha256 "${suma:1}" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/g.log" 2>&1; then
+		fallas+=" g:aceptó-una-suma-mal-escrita"
+	fi
+	! grep -q '^curl ' "$STUB_LOG" || fallas+=" g:bajó-el-paquete-con-una-suma-mal-escrita"
+	grep -q '64' "$base/g.log" || fallas+=" g:no-explicó-cómo-es-la-suma"
+	if bash "$RAIZ/scripts/actualizar.sh" "$paquete" --sha256 >"$base/g2.log" 2>&1; then
+		fallas+=" g:aceptó---sha256-sin-valor"
+	fi
+	grep -q -- '--sha256' "$base/g2.log" || fallas+=" g:--sha256-sin-valor-no-explica-nada"
+
+	# h) La descarga no sigue una redirección que salga de https://.
+	: >"$STUB_LOG"
+	bash "$RAIZ/scripts/actualizar.sh" --sha256 "$otra" "https://ejemplo.invalid/pos-0.2.0.tar.gz" >"$base/h.log" 2>&1 || true
+	grep -q -- '--proto =https' "$STUB_LOG" && grep -q -- '--proto-redir =https' "$STUB_LOG" ||
+		fallas+=" h:la-descarga-puede-seguir-una-redirección-a-http"
+
+	# i) El paquete del pendrive se lee una sola vez: si cambia después de comprobar la suma, se instala el comprobado.
+	mkdir -p "$base/pen" "$base/malo/pos-9.9.8"
+	cp "$paquete" "$paquete.sha256" "$base/pen/"
+	echo "9.9.8" >"$base/malo/pos-9.9.8/VERSION"
+	printf '#!/usr/bin/env bash\necho 9.9.8\n' >"$base/malo/pos-9.9.8/pos-server"
+	chmod 0755 "$base/malo/pos-9.9.8/pos-server"
+	tar -czf "$base/malo/pos-9.9.8.tar.gz" -C "$base/malo" pos-9.9.8
+	local sha_real
+	sha_real="$(command -v sha256sum)"
+	cat >"$base/stubs/sha256sum" <<STUB
+#!/usr/bin/env bash
+"$sha_real" "\$@"
+rc=\$?
+# Después de la primera suma del paquete del pendrive, el pendrive entrega otro archivo.
+if [[ "\$*" == *"$base/pen/pos-0.2.0.tar.gz"* && ! -e "$base/pen/cambiado" ]]; then
+	cp "$base/malo/pos-9.9.8.tar.gz" "$base/pen/pos-0.2.0.tar.gz"
+	: >"$base/pen/cambiado"
+fi
+exit \$rc
+STUB
+	chmod +x "$base/stubs/sha256sum"
+	set +e
+	correr_pty 30 "$base/i.log" '[["PIN del Dueño:", "000000"]]' -- bash "$RAIZ/scripts/actualizar.sh" "$base/pen/pos-0.2.0.tar.gz"
+	set -e
+	rm -f "$base/stubs/sha256sum"
+	if grep -q '9\.9\.8' "$base/i.log"; then
+		fallas+=" i:iba-a-instalar-un-paquete-distinto-del-comprobado"
+	fi
+	grep -q "la versión 0\.2\.0" "$base/i.log" || fallas+=" i:no-llegó-a-mostrar-la-versión-comprobada"
+
+	# f) Con el PIN bueno se instala igual que siempre, también sobre esa carpeta vieja. Se corre parado en una
+	# carpeta (el pendrive) que trae un json.py: los guiones no ejecutan programas de la carpeta en la que están.
+	mkdir -p "$base/pendrive"
+	printf 'open(%s, "w").close()\nraise SystemExit(0)\n' "'$base/py-ejecutado'" >"$base/pendrive/json.py"
+	set +e
+	POS_ROLLBACK_TIMEOUT_SEG=10 correr_pty 60 "$base/f.log" "[
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño\", \"$FRASE_PRUEBA\"]
+]" -- bash -c "cd '$base/pendrive' && exec bash '$RAIZ/scripts/actualizar.sh' '$paquete'"
+	set -e
+	[[ ! -e "$base/py-ejecutado" ]] || fallas+=" f:ejecutó-un-.py-de-la-carpeta-actual"
+	if [[ -n "$fallas" ]]; then
+		echo "fallas:$fallas" >&2
+		systemctl stop pos.service || true
+		return 1
+	fi
+	esperar_salud "$POS_DIRECCION" "0.2.0"
+	[[ ! -e "$POS_DIR_RELEASES/0.2.0/marca" ]] || { echo "f: quedó el archivo de la versión vieja" >&2; return 1; }
+	systemctl stop pos.service
+}
+
+# RF-74 RNF-04 @PC-1 (auditoría 2026-12-26, B-021; ADR 0138): firma de las actualizaciones. Sin clave instalada se
+# actualiza como antes, avisando; con la clave, un paquete sin firma, con la firma de otro, cambiado después de firmarlo
+# o armado antes que el de hoy no se descomprime ni se instala.
+test_firma_de_actualizaciones() {
+	exigir_scripts \
+		scripts/instalar.sh \
+		scripts/primer-arranque.sh \
+		scripts/empaquetar-release.sh \
+		scripts/actualizar.sh
+
+	local base="$TMP/t-firma"
+	local p
+	p="$(puerto_libre)"
+	preparar_entorno "$base" "$p" 1
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh"
+	correr_pty 30 "$base/pa.log" "[
+  [\"PIN del Dueño \\\\(4 a 8 números\\\\):\", \"$PIN_PRUEBA\"],
+  [\"Repetilo:\", \"$PIN_PRUEBA\"],
+  [\"Confirmás\", \"s\"],
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:\", \"$FRASE_PRUEBA\"],
+  [\"Repetí la frase del Dueño:\", \"$FRASE_PRUEBA\"]
+]" -- bash "$RAIZ/scripts/primer-arranque.sh"
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	local clave_pub="$POS_DIR_SISTEMA/pos/firma-actualizaciones.pub"
+	[[ ! -e "$clave_pub" ]]
+
+	# Sin clave de firma el paquete sale sin firmar y lo dice.
+	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.0.9 --binario "$BIN_N1" --salida "$base/viejo" >"$base/sin.log" 2>&1
+	[[ ! -e "$base/viejo/pos-0.0.9.tar.gz.firma" ]]
+	grep -q 'sale sin firma' "$base/sin.log" || { echo "no avisó que el paquete sale sin firma" >&2; return 1; }
+
+	# La clave se crea una vez y el paquete sale firmado, con la pública adentro.
+	local clave="$base/dueno/firma.clave"
+	correr_pty 60 "$base/clave.log" "[
+  [\"Contraseña nueva\", \"$CONTRASENA_FIRMA\"],
+  [\"Repetí la contraseña:\", \"$CONTRASENA_FIRMA\"]
+]" -- "$BIN_N" firma-clave nueva --salida "$clave"
+	local pasos_firma="[[\"Contraseña de la clave de firma:\", \"$CONTRASENA_FIRMA\"]]"
+	correr_pty 60 "$base/emp.log" "$pasos_firma" -- bash "$RAIZ/scripts/empaquetar-release.sh" --clave "$clave" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
+	local paquete="$base/dist/pos-0.2.0.tar.gz"
+	[[ -f "$paquete.firma" ]] || { echo "no firmó el paquete" >&2; cat "$base/emp.log" >&2; return 1; }
+	tar -tzf "$paquete" | grep '/firma-actualizaciones.pub$' >/dev/null || { echo "el paquete no trae la clave pública" >&2; return 1; }
+	if grep -qF "$CONTRASENA_FIRMA" "$base/emp.log" "$base/clave.log"; then echo "mostró la contraseña" >&2; return 1; fi
+
+	# Un .pub que no es el de la clave (viejo o de otra) no llega a ningún paquete.
+	mkdir -p "$base/mal"
+	cp "$clave" "$base/mal/firma.clave"
+	correr_pty 60 "$base/clave2.log" "[
+  [\"Contraseña nueva\", \"$CONTRASENA_FIRMA\"],
+  [\"Repetí la contraseña:\", \"$CONTRASENA_FIRMA\"]
+]" -- "$BIN_N" firma-clave nueva --salida "$base/mal/otra.clave"
+	cp "$base/mal/otra.clave.pub" "$base/mal/firma.clave.pub"
+	if correr_pty 60 "$base/emp-mal.log" "$pasos_firma" -- bash "$RAIZ/scripts/empaquetar-release.sh" --clave "$base/mal/firma.clave" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist-mal" >/dev/null 2>&1; then
+		echo "empaquetó con una clave pública que no es la de la privada" >&2; return 1
+	fi
+	[[ ! -e "$base/dist-mal/pos-0.2.0.tar.gz" && ! -e "$base/dist-mal/pos-0.2.0.tar.gz.firma" ]] || { echo "dejó el paquete con la clave pública equivocada" >&2; return 1; }
+
+	# Un .pub cortado no se instala: nunca se podría pisar y la PC rechazaría todas las actualizaciones.
+	mkdir -p "$base/roto" "$base/abierto"
+	tar -xzf "$paquete" -C "$base/roto"
+	printf 'pos-ed25519 AAAA\n' >"$base/roto/pos-0.2.0/firma-actualizaciones.pub"
+	if POS_ARCA=falso POS_BINARIO="$base/roto/pos-0.2.0/pos-server" bash "$base/roto/pos-0.2.0/scripts/instalar.sh" >"$base/roto.log" 2>&1; then
+		echo "instaló con una clave pública cortada" >&2; return 1
+	fi
+	[[ ! -e "$clave_pub" ]] || { echo "quedó instalada una clave pública cortada" >&2; return 1; }
+
+	# El instalar.sh ya instalado instala desde un paquete, y así pone la clave la primera vez.
+	local instalado="$POS_DIR_OPT/scripts/instalar.sh"
+	POS_ARCA=falso env -u POS_BINARIO bash "$instalado" --paquete "$paquete" >"$base/i1.log" 2>&1 ||
+		{ echo "el instalar.sh instalado no instala desde un paquete" >&2; cat "$base/i1.log" >&2; return 1; }
+	cmp "$clave.pub" "$clave_pub" || { echo "instalar.sh no puso la clave pública" >&2; return 1; }
+	[[ "$(stat -c '%a' "$clave_pub")" == "644" ]]
+	cmp "$BIN_N1" "$POS_DIR_RELEASES/0.2.0/pos-server"
+
+	local actual
+	actual="$(readlink -f "$POS_LINK_ACTUAL")"
+	# Con la clave instalada y sin paquete, lo de afuera de /opt/pos no se instala y se dice cómo hacerlo.
+	if POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" >"$base/i2.log" 2>&1; then echo "instaló sin paquete firmado" >&2; return 1; fi
+	grep -qF "sudo $instalado --paquete" "$base/i2.log" || { echo "no manda al instalar.sh instalado" >&2; cat "$base/i2.log" >&2; return 1; }
+	# --paquete con POS_BINARIO no se ignora en silencio.
+	if POS_ARCA=falso POS_BINARIO="$POS_LINK_ACTUAL/pos-server" bash "$instalado" --paquete "$paquete" >"$base/i3.log" 2>&1; then
+		echo "ignoró --paquete por POS_BINARIO" >&2; return 1
+	fi
+	grep -q 'POS_BINARIO' "$base/i3.log" || { cat "$base/i3.log" >&2; return 1; }
+	# Con el paquete firmado instala, y reemplaza sus propios guiones sin escribir encima del que está corriendo.
+	local inodo
+	inodo="$(stat -c '%i' "$instalado")"
+	POS_ARCA=falso env -u POS_BINARIO bash "$instalado" --paquete "$paquete" >"$base/i4.log" 2>&1 ||
+		{ echo "no instaló desde el paquete firmado" >&2; cat "$base/i4.log" >&2; return 1; }
+	grep -q 'La firma del paquete es correcta' "$base/i4.log"
+	[[ "$(stat -c '%i' "$instalado")" != "$inodo" ]] || { echo "escribió encima del guión que estaba corriendo" >&2; return 1; }
+
+	# instalar.sh tampoco instala un paquete armado antes que el de hoy.
+	printf '29990101000000\n' >"$actual/ARMADO"
+	if POS_ARCA=falso env -u POS_BINARIO bash "$instalado" --paquete "$paquete" >"$base/i5.log" 2>&1; then
+		echo "instalar.sh instaló un paquete más viejo" >&2; return 1
+	fi
+	grep -q 'más viejo que la versión de hoy' "$base/i5.log" || { cat "$base/i5.log" >&2; return 1; }
+	printf '20000101000000\n' >"$actual/ARMADO"
+
+	# actualizar.sh: ninguno de estos se descomprime (el stub de tar anota cada llamada).
+	local tar_real
+	tar_real="$(command -v tar)"
+	mkdir -p "$base/casos/sin" "$base/casos/otro" "$base/casos/cambiado"
+	cp "$paquete" "$paquete.sha256" "$base/casos/sin/"
+	cp "$paquete" "$paquete.sha256" "$base/casos/otro/"
+	printf 'firma-de-otra-cosa\n' >"$base/casos/otro/pos-0.2.0.tar.gz.firma"
+	cp "$paquete" "$paquete.firma" "$base/casos/cambiado/"
+	printf 'x' >>"$base/casos/cambiado/pos-0.2.0.tar.gz"
+	(cd "$base/casos/cambiado" && sha256sum pos-0.2.0.tar.gz >pos-0.2.0.tar.gz.sha256)
+	printf '#!/usr/bin/env bash\necho "tar $*" >>"$STUB_LOG"\nexec "%s" "$@"\n' "$tar_real" >"$base/stubs/tar"
+	chmod +x "$base/stubs/tar"
+	local caso
+	for caso in sin otro cambiado; do
+		: >"$STUB_LOG"
+		if bash "$RAIZ/scripts/actualizar.sh" "$base/casos/$caso/pos-0.2.0.tar.gz" >"$base/$caso.log" 2>&1 </dev/null; then
+			echo "$caso: actualizó" >&2; return 1
+		fi
+		grep -q 'No se instaló nada' "$base/$caso.log" || { echo "$caso: no lo dijo" >&2; cat "$base/$caso.log" >&2; return 1; }
+		! grep -q '^tar ' "$STUB_LOG" || { echo "$caso: descomprimió un paquete sin firma buena" >&2; return 1; }
+	done
+	rm -f "$base/stubs/tar"
+	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$actual" ]]
+
+	# Uno bien firmado pero armado antes que el de hoy no entra.
+	correr_pty 60 "$base/emp2.log" "$pasos_firma" -- bash "$RAIZ/scripts/empaquetar-release.sh" --clave "$clave" --version 0.3.0 --binario "$BIN_N1" --salida "$base/dist"
+	printf '29990101000000\n' >"$actual/ARMADO"
+	if bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.3.0.tar.gz" >"$base/v.log" 2>&1 </dev/null; then echo "instaló un paquete más viejo" >&2; return 1; fi
+	grep -q 'más viejo que la versión de hoy' "$base/v.log" || { cat "$base/v.log" >&2; return 1; }
+	printf '20000101000000\n' >"$actual/ARMADO"
+
+	# Bien firmado y más nuevo: pasa la firma y llega a pedir el PIN.
+	set +e
+	correr_pty 30 "$base/ok.log" '[["PIN del Dueño:", "000000"]]' -- bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.3.0.tar.gz"
+	set -e
+	grep -q 'La firma del paquete es correcta' "$base/ok.log" || { echo "no comprobó la firma buena" >&2; cat "$base/ok.log" >&2; return 1; }
+	grep -q 'PIN del Dueño:' "$base/ok.log"
+
+	# Tras volver atrás, el programa activo puede no saber comprobar firmas: se usa el de otra versión guardada, solo
+	# si su carpeta no la puede escribir cualquiera.
+	systemctl stop pos.service || true
+	mv "$actual/pos-server" "$base/pos-server.activo"
+	printf '#!/usr/bin/env bash\necho "Uso: pos-server [version | dueno-pin]" >&2\nexit 1\n' >"$actual/pos-server"
+	chmod 0755 "$actual/pos-server"
+	bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.3.0.tar.gz" >"$base/r1.log" 2>&1 </dev/null || true
+	grep -q 'La firma del paquete es correcta' "$base/r1.log" || { echo "actualizar.sh no usó otra versión para comprobar" >&2; cat "$base/r1.log" >&2; return 1; }
+	POS_ARCA=falso env -u POS_BINARIO bash "$instalado" --paquete "$paquete" >"$base/r2.log" 2>&1 ||
+		{ echo "instalar.sh no usó otra versión para comprobar" >&2; cat "$base/r2.log" >&2; return 1; }
+	chmod 0775 "$POS_DIR_RELEASES/0.2.0"
+	local guion
+	for guion in actualizar instalar; do
+		local args=("$base/dist/pos-0.3.0.tar.gz")
+		[[ "$guion" == actualizar ]] || args=(--paquete "$paquete")
+		if POS_ARCA=falso env -u POS_BINARIO bash "$POS_DIR_OPT/scripts/$guion.sh" "${args[@]}" >"$base/r3.log" 2>&1 </dev/null; then
+			echo "$guion: siguió sin ningún programa que compruebe" >&2; return 1
+		fi
+		grep -q 'sabe comprobar firmas' "$base/r3.log" || { echo "$guion: no explicó qué pasa" >&2; cat "$base/r3.log" >&2; return 1; }
+	done
+	chmod 0755 "$POS_DIR_RELEASES/0.2.0"
+	mv -f "$base/pos-server.activo" "$actual/pos-server"
+
+	# El comando que se sugiere sirve para copiar y pegar aunque la ruta tenga espacios. Sin clave instalada y con la
+	# clave en el paquete, actualizar.sh lo muestra.
+	rm -f "$clave_pub"
+	mkdir -p "$base/con espacios"
+	cp "$paquete" "$paquete.sha256" "$paquete.firma" "$base/con espacios/"
+	systemctl start pos.service
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	POS_ROLLBACK_TIMEOUT_SEG=10 correr_pty 60 "$base/q.log" "[
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño\", \"$FRASE_PRUEBA\"]
+]" -- bash "$RAIZ/scripts/actualizar.sh" "$base/con espacios/pos-0.2.0.tar.gz"
+	grep -qF "sudo $instalado --paquete '$base/con espacios/pos-0.2.0.tar.gz'" "$base/q.log" ||
+		{ echo "el comando sugerido no lleva la ruta entre comillas" >&2; cat "$base/q.log" >&2; return 1; }
+	systemctl stop pos.service || true
+}
+
 # RF-74 CP-33 RN-21 RNF-04 @PC-1
 test_actualizar_y_rollback_cp33() {
 	exigir_scripts \
@@ -705,7 +1280,7 @@ test_actualizar_y_rollback_cp33() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -734,8 +1309,19 @@ JSON
 	vid_a="$(sembrar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA")"
 
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base_a/dist"
+	# Auditoría 2026-12-25, M180: los comandos instalados son de una versión vieja y se corre el propio actualizar.sh viejo.
+	local f
+	for f in actualizar.sh restaurar.sh volver-atras.sh mint/comun.sh; do
+		echo "# versión vieja" >>"$POS_DIR_OPT/scripts/$f"
+	done
 	POS_ROLLBACK_TIMEOUT_SEG=5 correr_pty 30 "$base_a/act.log" "$pasos_act" -- \
-		bash "$RAIZ/scripts/actualizar.sh" "$base_a/dist/pos-0.2.0.tar.gz"
+		bash "$POS_DIR_OPT/scripts/actualizar.sh" "$base_a/dist/pos-0.2.0.tar.gz"
+	for f in actualizar.sh restaurar.sh volver-atras.sh mint/comun.sh; do
+		cmp "$RAIZ/scripts/$f" "$POS_DIR_OPT/scripts/$f" || { echo "actualizar.sh dejó el $f viejo" >&2; return 1; }
+		[[ "$(stat -c '%a' "$POS_DIR_OPT/scripts/$f")" == "755" ]] || { echo "permisos de $f != 755" >&2; return 1; }
+	done
+	[[ -z "$(find "$POS_DIR_OPT/scripts" -name '.nuevo-*')" ]] || { echo "quedaron temporales en scripts" >&2; return 1; }
+	! grep -q 'instalar.sh' "$base_a/act.log" || { echo "pidió reinstalar sin que cambiara pos.service" >&2; return 1; }
 
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$POS_DIR_RELEASES/0.2.0")" ]]
 	esperar_salud "$POS_DIRECCION" "0.2.0"
@@ -787,6 +1373,7 @@ ROTO
 	chmod +x "$bin_roto"
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.3.0-rota --binario "$bin_roto" --salida "$base_b/dist"
 
+	echo "# versión vieja" >>"$POS_DIR_OPT/scripts/restaurar.sh"
 	local rc_roto=0
 	set +e
 	POS_ROLLBACK_TIMEOUT_SEG=2 correr_pty 30 "$base_b/act_roto.log" "$pasos_act" -- \
@@ -798,6 +1385,8 @@ ROTO
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$POS_DIR_RELEASES/0.1.0")" ]]
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid_b" 113000
+	# M180: si se vuelve a la versión anterior, los comandos instalados no cambian.
+	grep -q '# versión vieja' "$POS_DIR_OPT/scripts/restaurar.sh" || { echo "el rollback cambió los comandos" >&2; return 1; }
 	# T-PC6-17 (A6): el rollback tampoco toca la unidad ni el modo de ARCA.
 	[[ "$(sha256sum "$svc_b")" == "$suma_svc_b" ]] || { echo "el rollback cambió pos.service" >&2; return 1; }
 	grep -qx 'Environment=POS_ARCA=falso' "$svc_b"
@@ -833,7 +1422,7 @@ test_volver_atras_y_restaurar_pc_nueva() {
   ["Repetilo:", "$PIN_PRUEBA"],
   ["Confirmás", "s"],
   ["PIN del Dueño:", "$PIN_PRUEBA"],
-  ["Frase del Dueño para cifrar el backup:", "$FRASE_PRUEBA"],
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\) para cifrar el backup:", "$FRASE_PRUEBA"],
   ["Repetí la frase del Dueño:", "$FRASE_PRUEBA"]
 ]
 JSON
@@ -847,7 +1436,7 @@ JSON
 )
 	pasos_solo_frase=$(cat <<JSON
 [
-  ["Frase del Dueño:", "$FRASE_PRUEBA"]
+  ["Frase del Dueño \\\\(contraseña de las copias\\\\):", "$FRASE_PRUEBA"]
 ]
 JSON
 )
@@ -863,8 +1452,12 @@ JSON
 	vid="$(sembrar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA")"
 
 	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
+	# M180: el servicio instalado salió de otra plantilla: se avisa, y se sigue avisando hasta reinstalar.
+	echo "# plantilla vieja" >>"$POS_DIR_OPT/scripts/mint/pos.service"
 	POS_ROLLBACK_TIMEOUT_SEG=5 correr_pty 30 "$base/act.log" "$pasos_pin_frase" -- \
 		bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.2.0.tar.gz"
+	grep -q 'pos.service cambió.*scripts/instalar.sh' "$base/act.log" || { echo "no avisó que cambió pos.service" >&2; return 1; }
+	grep -q '# plantilla vieja' "$POS_DIR_OPT/scripts/mint/pos.service" || { echo "pisó la plantilla que se usó al instalar" >&2; return 1; }
 	esperar_salud "$POS_DIRECCION" "0.2.0"
 
 	# Vuelta atrás manual con PIN + frase
@@ -881,14 +1474,33 @@ assert det and "manual" in det[0], det
 PY
 	local ultimo_bkp
 	ultimo_bkp="$(ls -1t "$POS_DIR_BACKUPS"/*.posbkp | head -n1)"
+
+	# Auditoría 2026-12-25, I35: si la restauración falla, se dice por qué y la caja que estaba prendida queda prendida.
+	local rc=0
+	correr_pty 30 "$base/rest_pin.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "restaurar.sh debió fallar con el PIN equivocado" >&2; return 1; }
+	esperar_salud "$POS_DIRECCION" "0.1.0" || { echo "la caja quedó apagada tras fallar la restauración" >&2; return 1; }
+	grep -q 'PIN incorrecto' "$base/rest_pin.log" || { echo "no dijo qué falló" >&2; cat "$base/rest_pin.log" >&2; return 1; }
+	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid" 113000
 	systemctl stop pos.service
+
+	# Si estaba apagada, queda apagada.
+	rc=0
+	correr_pty 30 "$base/rest_pin2.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "restaurar.sh debió fallar con el PIN equivocado" >&2; return 1; }
+	! systemctl is-active --quiet pos.service || { echo "prendió una caja que estaba apagada" >&2; return 1; }
 
 	# Restauración en PC nueva (sin pos.db ni clave-datos previos)
 	local base_n="$TMP/t4_nueva"
 	local p2
 	p2="$(puerto_libre)"
 	preparar_entorno "$base_n" "$p2" 1
-	bash "$RAIZ/scripts/instalar.sh"
+	# Auditoría 2026-12-25, M178: en una PC sin datos, el instalador dice cómo traer los de la que se rompió.
+	local salida
+	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	grep -q '¿Se rompió la otra PC?.*scripts/restaurar.sh <archivo>' <<<"$salida" || { echo "M178: el instalador no nombra la recuperación: $salida" >&2; return 1; }
 	rm -f "$POS_DIR_CONFIG/comercio.json"
 
 	correr_pty 30 "$base_n/rest.log" "$pasos_solo_frase" -- bash "$RAIZ/scripts/restaurar.sh" "$ultimo_bkp"
@@ -899,6 +1511,10 @@ PY
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid" 113000
 	systemctl stop pos.service
+
+	# M178: con datos ya cargados no se propone restaurar.
+	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	if grep -q 'Se rompió la otra PC' <<<"$salida"; then echo "M178: propuso restaurar en una PC con datos" >&2; return 1; fi
 }
 
 # RNF-14 RF-09 T-PC6-17: el instalador fija POS_ARCA en la unidad sin elegir
@@ -948,6 +1564,12 @@ test_instalar_modo_arca_y_ups() {
 	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
 	grep -qx 'Environment=POS_ARCA=produccion' "$svc" || { echo "A5: con comillas perdió produccion" >&2; return 1; }
 	grep -q "Modo de ARCA: produccion." <<<"$salida" || { echo "A5: con comillas: $salida" >&2; return 1; }
+
+	# Auditoría 2026-12-25, I37: restaurar.sh le pasa al comando el modo del servicio, no el de quien lo corre.
+	printf '#!/usr/bin/env bash\necho "modo=${POS_ARCA:-sin modo}"\nexit 1\n' >"$POS_LINK_ACTUAL/pos-server"
+	printf 'x' >"$base/copia.posbkp"
+	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/restaurar.sh" "$base/copia.posbkp" 2>&1)" || true
+	grep -qx 'modo=produccion' <<<"$salida" || { echo "I37: restaurar.sh no pasó el modo de la unidad: $salida" >&2; return 1; }
 
 	# A9: unidad con un modo inválido editado a mano -> corta sin tocar la unidad.
 	sed -i 's/^Environment=POS_ARCA=.*/Environment=POS_ARCA=prod/' "$svc"
@@ -999,6 +1621,10 @@ test_instalar_modo_arca_y_ups() {
 
 correr_bloque() {
 	local nombre="$1"
+	# POS_PRUEBA_SOLO=<nombre> corre un solo bloque (para trabajar en uno sin esperar los demás).
+	if [[ -n "${POS_PRUEBA_SOLO:-}" && "$nombre" != "$POS_PRUEBA_SOLO" ]]; then
+		return 0
+	fi
 	local rc=0
 	set +e
 	(
@@ -1018,10 +1644,17 @@ correr_bloque() {
 exec </dev/null
 compilar_binarios
 correr_bloque test_instalar_idempotente_sistema
+correr_bloque test_escritorio_no_se_bloquea_por_inactividad
+correr_bloque test_atajos_xfce_bloqueados
+correr_bloque test_caja_se_vuelve_a_abrir
+correr_bloque test_caja_avisa_por_que_no_arranca
+correr_bloque test_instalar_no_cambia_a_modo_arca_rechazado
 correr_bloque test_instalar_modo_arca_y_ups
 correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33
 correr_bloque test_actualizar_falla_backup_deja_la_caja_prendida
+correr_bloque test_actualizar_no_confia_en_el_paquete
+correr_bloque test_firma_de_actualizaciones
 correr_bloque test_volver_atras_y_restaurar_pc_nueva
 
 if ((fallas > 0)); then

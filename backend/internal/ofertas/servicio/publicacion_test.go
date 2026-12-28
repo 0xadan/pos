@@ -25,6 +25,7 @@ import (
 	"time"
 
 	ofsqlite "pos/backend/internal/ofertas/adaptadores/sqlite"
+	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/ofertas/servicio"
 	"pos/backend/internal/shared/db"
 )
@@ -46,7 +47,7 @@ func (e *entorno) conPublicacion(fotos fotosFalsas) *servicio.Servicio {
 	return e.svc.ConPublicacion(ofsqlite.NuevoRepositorio(e.base), fotos)
 }
 
-const textoYogures = "¡Oferta! 2 Yogures Tregar 900ml a $3.500\nVálido del 18/12 al 20/12."
+const textoYogures = "🛒 ¡Oferta de la semana!\n• 2 × Tregar Yogur Bebible 900ml por $3.500\nHasta el 20/12 o hasta agotar stock."
 
 // RF-57 RF-73 HU-11 HU-22: BORRADOR, ACTIVA y FINALIZADA se leen; ítems con foto_url del falso o nil.
 func TestPublicacion_DatosEnCadaEstado(t *testing.T) {
@@ -102,12 +103,34 @@ func TestPublicacion_DatosEnCadaEstado(t *testing.T) {
 	if err != nil || a.Estado != servicio.EstadoActiva || !a.Vigente || a.PrecioNormalCentavos != 272000 || a.PrecioOfertaCentavos != 242000 {
 		t.Fatalf("Publicacion(ACTIVA) = %+v, %v", a, err)
 	}
-	if !strings.HasPrefix(a.TextoPropuesto, "¡Oferta! Hamburguesa + pan\nVálido del 14/12 al 30/12.") {
+	if a.TextoPropuesto != "🛒 ¡Oferta de la semana!\n• Hamburguesa + pan por $2.420\nHasta el 30/12 o hasta agotar stock." {
 		t.Errorf("TextoPropuesto ACTIVA = %q", a.TextoPropuesto)
 	}
 
 	_, err = svc.Publicacion(e.ctx, 999)
 	quiere(t, err, "no_existe", "Esa oferta no existe.")
+}
+
+// I54 RF-57 RF-14: una oferta por días lo dice en el mensaje y en la vigencia, sola o en una pieza.
+func TestPublicacion_OfertaPorDias(t *testing.T) {
+	e := nuevoEntorno(t)
+	svc := e.conPublicacion(fotosFalsas{})
+	p := e.yogures("Yogures")
+	p.DiasSemana, _ = dominio.MascaraDias([]int{2, 7}) // el reloj de prueba arranca un martes
+	o := e.crear(p)
+	got, err := svc.Publicacion(e.ctx, o.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pieza, err := svc.PublicacionVarias(e.ctx, []int64{o.ID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []string{got.VigenciaTexto, strings.ToLower(got.TextoPropuesto), strings.ToLower(pieza.Texto)} {
+		if !strings.Contains(x, "solo los martes y domingos") {
+			t.Errorf("no dice los días: %q", x)
+		}
+	}
 }
 
 // RF-57 (CU-04 p.5): guarda la última fecha; no cambia updated_at, estado ni otro campo; BORRADOR se puede marcar;

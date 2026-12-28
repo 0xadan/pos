@@ -29,7 +29,13 @@ func (s *Servicio) ExtraConsultor(ctx context.Context, codigo string, origen dom
 			return err
 		}
 		if o, ok := dominio.OfertaDelProducto(vigentesDe(ofertas), prod.ProductoID); ok {
-			out.Oferta = dominio.TextoOfertaConsultor(o, reloj.ZonaAR())
+			con := ""
+			if o.Tipo == dominio.OfertaCruzada {
+				if con, err = s.listaConCantidad(ctx, q, dominio.OtrosItemsCruzada(o, prod.ProductoID)); err != nil {
+					return err
+				}
+			}
+			out.Oferta = dominio.TextoOfertaConsultor(o, con, reloj.ZonaAR())
 		}
 		return nil
 	})

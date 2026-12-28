@@ -82,6 +82,12 @@ func TestFlujo_SugerirYConfirmar_HU05(t *testing.T) {
 		t.Fatalf("PUT /api/ia/clave = %d %s", s, b)
 	}
 
+	// Las sugerencias son solo del Dueño verificado.
+	if s, b := c.pedir("POST", "/api/operador", map[string]any{"usuario_id": 1, "pin": pinBueno},
+		map[string]string{"Origin": "http://" + e.addr}); s != http.StatusOK {
+		t.Fatalf("verificar al Dueño = %d %s", s, b)
+	}
+
 	// Dado que todos los artículos llegan en "General" (importador StarPOS).
 	csv := bytes.Join([][]byte{
 		[]byte("referencia;nombre;barra;precio;costo;iva;tipo;activo"),

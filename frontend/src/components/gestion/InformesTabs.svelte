@@ -1,26 +1,22 @@
 <script lang="ts">
-  // Pestañas de Informes (lienzo 00f4, InformesTabs): Ventas | Ganancia | Mapa de productos | Mermas | Movimientos de caja |
-  // Auditoría | Precios sin cambiar (con la cuenta ámbar de los precios viejos). Reemplazan a las dos filas de antes
-  // (Ventas · Control · Rentabilidad · Mermas y, dentro de Control, Eventos · Auditoría · Precios). Las rutas son las de siempre.
+  // Pestañas de Informes (láminas I-*): Ventas | Ganancia | Mapa de productos | Mermas | Movimientos de caja |
+  // Auditoría | Precios sin cambiar. Van en el encabezado de cada pantalla; las rutas son las de siempre.
   import { hrefGestion } from '../../lib/gestion'
-  import PestanasEnlaces from './PestanasEnlaces.svelte'
+  import Pestanas from '../base/Pestanas.svelte'
 
-  interface Props {
-    activa: 'ventas' | 'ganancia' | 'mapa' | 'mermas' | 'movimientos' | 'auditoria' | 'precios'
-    /** Productos con el precio sin cambiar hace mucho (cuenta ámbar de «Precios sin cambiar»). */
-    viejos?: number
-  }
-  let { activa, viejos = 0 }: Props = $props()
+  type Id = 'ventas' | 'ganancia' | 'mapa' | 'mermas' | 'movimientos' | 'auditoria' | 'precios'
+  /** El Cajero ve «Ventas» y «Mermas»: las demás muestran costos o registros del Dueño (RN-21, RN-24). */
+  let { activa, cajero = false }: { activa: Id; cajero?: boolean } = $props()
 
-  const items = $derived([
-    { id: 'ventas' as const, texto: 'Ventas', href: hrefGestion('informes', 'ventas') },
-    { id: 'ganancia' as const, texto: 'Ganancia', href: hrefGestion('informes', 'rentabilidad') },
-    { id: 'mapa' as const, texto: 'Mapa de productos', href: hrefGestion('informes', 'mapa') },
-    { id: 'mermas' as const, texto: 'Mermas', href: hrefGestion('informes', 'mermas') },
-    { id: 'movimientos' as const, texto: 'Movimientos de caja', href: hrefGestion('informes', 'control') },
-    { id: 'auditoria' as const, texto: 'Auditoría', href: hrefGestion('informes', 'control', 'auditoria') },
-    { id: 'precios' as const, texto: 'Precios sin cambiar', href: hrefGestion('informes', 'control', 'precios'), aviso: viejos },
-  ])
+  const items: ReadonlyArray<{ id: Id; nombre: string; href: string }> = [
+    { id: 'ventas', nombre: 'Ventas', href: hrefGestion('informes', 'ventas') },
+    { id: 'ganancia', nombre: 'Ganancia', href: hrefGestion('informes', 'rentabilidad') },
+    { id: 'mapa', nombre: 'Mapa de productos', href: hrefGestion('informes', 'mapa') },
+    { id: 'mermas', nombre: 'Mermas', href: hrefGestion('informes', 'mermas') },
+    { id: 'movimientos', nombre: 'Movimientos de caja', href: hrefGestion('informes', 'control') },
+    { id: 'auditoria', nombre: 'Auditoría', href: hrefGestion('informes', 'control', 'auditoria') },
+    { id: 'precios', nombre: 'Precios sin cambiar', href: hrefGestion('informes', 'control', 'precios') },
+  ]
 </script>
 
-<PestanasEnlaces {items} {activa} etiqueta="Informes" testid="pestana-informes" />
+<Pestanas pestanas={items.filter((i) => !cajero || i.id === 'ventas' || i.id === 'mermas').map((i) => ({ ...i, testid: `pestana-informes-${i.id}` }))} elegida={activa} etiqueta="Informes" testid="pestana-informes" />

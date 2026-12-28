@@ -48,7 +48,7 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 	const frase = "CENTINELA ñandú del molino"
 
 	// Sin frase cargada: el Z cierra igual y avisa.
-	if b := p.cerrarTurno(nil); b != (backupDelZ{Estado: "SIN_FRASE", Texto: "No se hizo: faltó la frase del Dueño"}) {
+	if b := p.cerrarTurno(nil); b != (backupDelZ{Estado: "SIN_FRASE", Texto: "No se hizo: faltó la contraseña de las copias"}) {
 		t.Errorf("Z sin frase: backup = %+v", b)
 	}
 	if s, b := p.c.pedir("GET", "/api/salud/avisos", nil, nil); s != http.StatusOK || !strings.Contains(string(b), "BACKUP_NO_CREADO") {
@@ -56,7 +56,7 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 	}
 
 	// H12 (RNF-04): sin frase cargada, una frase escrita en el Z no se usa: nadie fija la frase por el cierre.
-	if b := p.cerrarTurno(map[string]any{"frase_backup": "CENTINELA colada"}); b != (backupDelZ{Estado: "SIN_FRASE", Texto: "No se hizo: faltó la frase del Dueño"}) {
+	if b := p.cerrarTurno(map[string]any{"frase_backup": "CENTINELA colada"}); b != (backupDelZ{Estado: "SIN_FRASE", Texto: "No se hizo: faltó la contraseña de las copias"}) {
 		t.Errorf("Z con frase escrita y ninguna cargada: backup = %+v; quiero SIN_FRASE", b)
 	}
 	p.post("/api/backups/frase", map[string]any{"pin": pinBueno, "frase": frase, "confirmacion": "otra"}, http.StatusBadRequest)
@@ -70,6 +70,8 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 		t.Errorf("avisos con un backup sin probar = %d %s; quiero RESTAURACION_SIN_PROBAR", s, b)
 	}
 	// El Dueño la probó en otra PC y lo anota con su PIN: el aviso se apaga (ADR 0085). Con el PIN mal, no.
+	// Cargar la frase con el PIN lo dejó verificado (ADR 0133): el PIN malo se prueba después de salir.
+	p.post("/api/operador/salir", map[string]any{}, http.StatusOK)
 	for _, c := range []struct {
 		pin    string
 		status int

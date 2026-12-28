@@ -61,7 +61,7 @@
 //	// Como mucho un candidato: la CRUZADA (más reciente por VigenciaDesde, después ID)
 //	// con todos los disparadores completos (cantidad >= la pedida) y sin complemento
 //	// presente en el ticket. nil si la venta no está EnCurso (EsperandoPago, etc.).
-//	func (v *Venta) AvisoCruzada(ofertas []OfertaTicket) *AvisoCruzada
+//	func (v *Venta) AvisoCruzada(ofertas []OfertaTicket, pasa func(ofertaID int64) bool) *AvisoCruzada
 package dominio_test
 
 import (
@@ -402,13 +402,129 @@ func TestSuprimirItem_AjusteDeOferta(t *testing.T) {
 	}
 }
 
+// ofTodas: todas las ofertas se pueden avisar.
+func ofTodas(int64) bool { return true }
+
+// RF-84 (auditoría 2026-12-26, B-013): el aviso anuncia lo que se ahorra de verdad. Pan a $1.000, 100 g de queso a
+// $1.200 y una cruzada de $300 sobre el queso.
+func TestAvisoCruzada_AhorroReal_B013(t *testing.T) {
+	cruz := ofCruzada(9, 30_000, 0)
+	t0 := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+
+	t.Run("el pan ya está en oferta a $800: la cruzada la pisa y ahorra $100, no $300", func(t *testing.T) {
+		panBarato := dominio.OfertaTicket{ID: 20, Titulo: "Pan barato", Tipo: dominio.OfertaPrecio, Vigente: true, PrecioCentavos: 80_000,
+			VigenciaDesde: cruz.VigenciaDesde, Items: []dominio.ItemOfertaTicket{ofItem(ofPan, dominio.RolItem, 1000, 100_000)}}
+		ofertas := []dominio.OfertaTicket{panBarato, cruz}
+		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
+		if _, err := v.AplicarOfertas(ofertas, t0); err != nil || v.TotalFinalCentavos != 80_000 {
+			t.Fatalf("antes del queso: total %d, err %v; quiero el pan a $800", v.TotalFinalCentavos, err)
+		}
+		a := v.AvisoCruzada(ofertas, ofTodas)
+		if a == nil || a.OfertaID != 9 || a.DescuentoCentavos != 10_000 {
+			t.Fatalf("aviso = %+v; quiero la oferta 9 con $100 de ahorro", a)
+		}
+		// Lo que se cobra de verdad al sumar el queso: $1.000 + $1.200 − $300 = $1.900, $100 menos que $800 + $1.200.
+		v.Items = append(v.Items, ofPesable(2, ofQueso, nil, 100, 1_200_000))
+		if err := v.RecalcularTotales(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AplicarOfertas(ofertas, t0); err != nil || v.TotalFinalCentavos != 190_000 {
+			t.Fatalf("con el queso: total %d, err %v; quiero $1.900", v.TotalFinalCentavos, err)
+		}
+	})
+	t.Run("el queso tiene una oferta que ahorra $400: la cruzada no entraría y no se avisa", func(t *testing.T) {
+		quesoBarato := dominio.OfertaTicket{ID: 21, Titulo: "Queso barato", Tipo: dominio.OfertaPrecio, Vigente: true, PrecioCentavos: 800_000,
+			VigenciaDesde: cruz.VigenciaDesde, Items: []dominio.ItemOfertaTicket{{ProductoID: ofQueso, Rol: dominio.RolItem, CantidadMilesimas: 1000, PrecioNormalCentavos: 1_200_000, Pesable: true}}}
+		ofertas := []dominio.OfertaTicket{quesoBarato, cruz}
+		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
+		if a := v.AvisoCruzada(ofertas, ofTodas); a != nil {
+			t.Fatalf("aviso = %+v; quiero ninguno", a)
+		}
+		// Y de verdad no entra: con el queso en el ticket gana la oferta del queso.
+		v.Items = append(v.Items, ofPesable(2, ofQueso, nil, 100, 1_200_000))
+		if err := v.RecalcularTotales(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AplicarOfertas(ofertas, t0); err != nil || v.TotalFinalCentavos != 180_000 || len(ofAjustes(v, 9)) != 0 {
+			t.Fatalf("con el queso: total %d, ajustes de la cruzada %d, err %v; quiero $1.800 y ninguno", v.TotalFinalCentavos, len(ofAjustes(v, 9)), err)
+		}
+	})
+	// Revisor de dinero: lo que se pagaría sin la cruzada también cuenta las ofertas por cantidad y los combos.
+	t.Run("el complemento tiene una oferta por cantidad: se anuncia la diferencia con esa oferta", func(t *testing.T) {
+		// Cruzada: con un pan, 2 quesos (por unidad, $1.200) con $700 menos. Además «2 quesos por $1.800».
+		cruzada := dominio.OfertaTicket{ID: 9, Titulo: "Pan con 2 quesos", Tipo: dominio.OfertaCruzada, Vigente: true, DescuentoCentavos: 70_000,
+			VigenciaDesde: cruz.VigenciaDesde,
+			Items:         []dominio.ItemOfertaTicket{ofItem(ofPan, dominio.RolDisparador, 1000, 100_000), ofItem(ofQueso, dominio.RolComplemento, 2000, 120_000)}}
+		dosQuesos := dominio.OfertaTicket{ID: 22, Titulo: "2 quesos", Tipo: dominio.OfertaCantidad, Vigente: true, PrecioCentavos: 180_000, CantidadMinima: 2,
+			VigenciaDesde: cruz.VigenciaDesde, Items: []dominio.ItemOfertaTicket{ofItem(ofQueso, dominio.RolItem, 1000, 120_000)}}
+		ofertas := []dominio.OfertaTicket{dosQuesos, cruzada}
+		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
+		// Sin la cruzada: $1.000 + $1.800 = $2.800. Con ella: $1.000 + $2.400 − $700 = $2.700.
+		if a := v.AvisoCruzada(ofertas, ofTodas); a == nil || a.DescuentoCentavos != 10_000 {
+			t.Fatalf("aviso = %+v; quiero $100", a)
+		}
+		v.Items = append(v.Items, ofLinea(2, ofQueso, nil, 2, 120_000))
+		if err := v.RecalcularTotales(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AplicarOfertas(ofertas, t0); err != nil || v.TotalFinalCentavos != 270_000 {
+			t.Fatalf("con los quesos: total %d, err %v; quiero $2.700", v.TotalFinalCentavos, err)
+		}
+	})
+	t.Run("hay un combo con los mismos productos: se anuncia la diferencia con el combo", func(t *testing.T) {
+		// Pan $1.000 y un queso por unidad a $1.200. Combo pan + queso a $2.000 y cruzada de $300 sobre el queso.
+		cruzada := dominio.OfertaTicket{ID: 9, Titulo: "Pan con queso", Tipo: dominio.OfertaCruzada, Vigente: true, DescuentoCentavos: 30_000,
+			VigenciaDesde: cruz.VigenciaDesde,
+			Items:         []dominio.ItemOfertaTicket{ofItem(ofPan, dominio.RolDisparador, 1000, 100_000), ofItem(ofQueso, dominio.RolComplemento, 1000, 120_000)}}
+		combo := dominio.OfertaTicket{ID: 23, Titulo: "Combo pan y queso", Tipo: dominio.OfertaCombo, Vigente: true, PrecioCentavos: 200_000,
+			VigenciaDesde: cruz.VigenciaDesde,
+			Items:         []dominio.ItemOfertaTicket{ofItem(ofPan, dominio.RolItem, 1000, 100_000), ofItem(ofQueso, dominio.RolItem, 1000, 120_000)}}
+		ofertas := []dominio.OfertaTicket{combo, cruzada}
+		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
+		// Sin la cruzada entra el combo: $2.000. Con ella: $1.000 + $1.200 − $300 = $1.900.
+		if a := v.AvisoCruzada(ofertas, ofTodas); a == nil || a.DescuentoCentavos != 10_000 {
+			t.Fatalf("aviso = %+v; quiero $100", a)
+		}
+		v.Items = append(v.Items, ofLinea(2, ofQueso, nil, 1, 120_000))
+		if err := v.RecalcularTotales(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AplicarOfertas(ofertas, t0); err != nil || v.TotalFinalCentavos != 190_000 {
+			t.Fatalf("con el queso: total %d, err %v; quiero $1.900", v.TotalFinalCentavos, err)
+		}
+	})
+	t.Run("dos cruzadas iguales no se tapan entre sí: se avisa una con su descuento", func(t *testing.T) {
+		otra := ofCruzada(10, 30_000, 0)
+		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
+		if a := v.AvisoCruzada([]dominio.OfertaTicket{cruz, otra}, ofTodas); a == nil || a.DescuentoCentavos != 30_000 {
+			t.Fatalf("aviso = %+v; quiero un aviso de $300", a)
+		}
+	})
+	t.Run("la que no se puede avisar cuenta igual para el ahorro", func(t *testing.T) {
+		panBarato := dominio.OfertaTicket{ID: 20, Titulo: "Pan barato", Tipo: dominio.OfertaPrecio, Vigente: true, PrecioCentavos: 80_000,
+			VigenciaDesde: cruz.VigenciaDesde, Items: []dominio.ItemOfertaTicket{ofItem(ofPan, dominio.RolItem, 1000, 100_000)}}
+		ofertas := []dominio.OfertaTicket{panBarato, cruz}
+		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
+		if _, err := v.AplicarOfertas(ofertas, t0); err != nil {
+			t.Fatal(err)
+		}
+		soloLaCruzada := func(id int64) bool { return id == 9 }
+		if a := v.AvisoCruzada(ofertas, soloLaCruzada); a == nil || a.DescuentoCentavos != 10_000 {
+			t.Fatalf("aviso = %+v; quiero $100", a)
+		}
+		if a := v.AvisoCruzada(ofertas, func(int64) bool { return false }); a != nil {
+			t.Fatalf("aviso = %+v; la cruzada no pasa el filtro", a)
+		}
+	})
+}
+
 // RF-84: como mucho un aviso, nada con el cobro abierto, nada si el complemento ya está.
 func TestAvisoCruzada_UnoSinCobroAbierto(t *testing.T) {
 	cruz := ofCruzada(9, 30_000, 0)
 
 	t.Run("pan sin queso: propone 100 g de queso con -$300", func(t *testing.T) {
 		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
-		a := v.AvisoCruzada([]dominio.OfertaTicket{cruz})
+		a := v.AvisoCruzada([]dominio.OfertaTicket{cruz}, ofTodas)
 		if a == nil || a.OfertaID != 9 || a.Titulo != "Pan con queso" || a.DescuentoCentavos != 30_000 ||
 			a.ComplementoProductoID != ofQueso || a.ComplementoCantidadMilesimas != 100 {
 			t.Fatalf("aviso = %+v", a)
@@ -416,7 +532,7 @@ func TestAvisoCruzada_UnoSinCobroAbierto(t *testing.T) {
 	})
 	t.Run("descuento en porcentaje: se informa en centavos sobre el complemento", func(t *testing.T) {
 		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
-		a := v.AvisoCruzada([]dominio.OfertaTicket{ofCruzada(9, 0, 1000)})
+		a := v.AvisoCruzada([]dominio.OfertaTicket{ofCruzada(9, 0, 1000)}, ofTodas)
 		if a == nil || a.DescuentoCentavos != 12_000 { // 100 g × $12.000/kg = 120.000 × 10 %
 			t.Fatalf("aviso = %+v; quiero descuento 12000", a)
 		}
@@ -424,40 +540,64 @@ func TestAvisoCruzada_UnoSinCobroAbierto(t *testing.T) {
 	t.Run("nada con el cobro abierto (EsperandoPago)", func(t *testing.T) {
 		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
 		v.Estado = dominio.VentaEsperandoPago
-		if a := v.AvisoCruzada([]dominio.OfertaTicket{cruz}); a != nil {
+		if a := v.AvisoCruzada([]dominio.OfertaTicket{cruz}, ofTodas); a != nil {
 			t.Errorf("aviso con cobro abierto: %+v", a)
 		}
 	})
 	t.Run("nada si el complemento ya está en el ticket", func(t *testing.T) {
 		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000), ofPesable(2, ofQueso, nil, 100, 1_200_000))
-		if a := v.AvisoCruzada([]dominio.OfertaTicket{cruz}); a != nil {
+		if a := v.AvisoCruzada([]dominio.OfertaTicket{cruz}, ofTodas); a != nil {
 			t.Errorf("aviso con complemento presente: %+v", a)
 		}
 	})
 	t.Run("nada sin disparador, con disparador incompleto o sin ofertas", func(t *testing.T) {
-		if a := ofVenta(t, ofLinea(1, ofYogur, nil, 1, 200_000)).AvisoCruzada([]dominio.OfertaTicket{cruz}); a != nil {
+		if a := ofVenta(t, ofLinea(1, ofYogur, nil, 1, 200_000)).AvisoCruzada([]dominio.OfertaTicket{cruz}, ofTodas); a != nil {
 			t.Errorf("sin disparador: %+v", a)
 		}
 		dos := ofCruzada(9, 30_000, 0)
 		dos.Items[0].CantidadMilesimas = 2000
-		if a := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000)).AvisoCruzada([]dominio.OfertaTicket{dos}); a != nil {
+		if a := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000)).AvisoCruzada([]dominio.OfertaTicket{dos}, ofTodas); a != nil {
 			t.Errorf("disparador incompleto (1 de 2): %+v", a)
 		}
-		if a := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000)).AvisoCruzada(nil); a != nil {
+		if a := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000)).AvisoCruzada(nil, ofTodas); a != nil {
 			t.Errorf("sin ofertas: %+v", a)
 		}
 	})
-	t.Run("con dos candidatas gana la más reciente (después, el mayor ID)", func(t *testing.T) {
+	t.Run("con dos candidatas que no se pisan gana la más reciente (después, el mayor ID)", func(t *testing.T) {
+		vieja := ofCruzada(9, 30_000, 0)
+		otra := func(id int64, desc int64) dominio.OfertaTicket {
+			o := ofCruzada(id, desc, 0)
+			o.Titulo = "Fideos con salsa"
+			o.Items = []dominio.ItemOfertaTicket{ofItem(ofFideo, dominio.RolDisparador, 1000, 180_000), ofItem(ofSalsa, dominio.RolComplemento, 1000, 150_000)}
+			return o
+		}
+		nueva := otra(10, 20_000)
+		nueva.VigenciaDesde = vieja.VigenciaDesde.Add(24 * time.Hour)
+		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000), ofLinea(2, ofFideo, nil, 1, 180_000))
+		if a := v.AvisoCruzada([]dominio.OfertaTicket{vieja, nueva}, ofTodas); a == nil || a.OfertaID != 10 || a.DescuentoCentavos != 20_000 {
+			t.Errorf("aviso = %+v; quiero la oferta 10 con $200", a)
+		}
+		if a := v.AvisoCruzada([]dominio.OfertaTicket{vieja, otra(11, 10_000)}, ofTodas); a == nil || a.OfertaID != 11 {
+			t.Errorf("aviso = %+v; quiero la oferta 11 (mismo desde, mayor ID)", a)
+		}
+	})
+	// B-013: dos cruzadas sobre el mismo pan y el mismo queso no se acumulan; al sumar el queso entra la que más
+	// descuenta. El aviso nombra esa y su importe, no la más reciente con un importe que no se va a aplicar.
+	t.Run("con dos candidatas que se pisan avisa la que de verdad entra", func(t *testing.T) {
 		vieja := ofCruzada(9, 30_000, 0)
 		nueva := ofCruzada(10, 20_000, 0)
 		nueva.VigenciaDesde = vieja.VigenciaDesde.Add(24 * time.Hour)
+		ofertas := []dominio.OfertaTicket{vieja, nueva}
 		v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000))
-		if a := v.AvisoCruzada([]dominio.OfertaTicket{vieja, nueva}); a == nil || a.OfertaID != 10 {
-			t.Errorf("aviso = %+v; quiero la oferta 10", a)
+		if a := v.AvisoCruzada(ofertas, ofTodas); a == nil || a.OfertaID != 9 || a.DescuentoCentavos != 30_000 {
+			t.Errorf("aviso = %+v; quiero la oferta 9 con $300", a)
 		}
-		empate := ofCruzada(11, 10_000, 0)
-		if a := v.AvisoCruzada([]dominio.OfertaTicket{vieja, empate}); a == nil || a.OfertaID != 11 {
-			t.Errorf("aviso = %+v; quiero la oferta 11 (mismo desde, mayor ID)", a)
+		v.Items = append(v.Items, ofPesable(2, ofQueso, nil, 100, 1_200_000))
+		if err := v.RecalcularTotales(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AplicarOfertas(ofertas, time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)); err != nil || len(ofAjustes(v, 9)) != 1 || len(ofAjustes(v, 10)) != 0 {
+			t.Fatalf("al sumar el queso: ajustes de la 9 = %d, de la 10 = %d, err %v; quiero que entre solo la 9", len(ofAjustes(v, 9)), len(ofAjustes(v, 10)), err)
 		}
 	})
 }
@@ -562,19 +702,19 @@ func TestAplicarOfertas_RepartoEntreLineas(t *testing.T) {
 func TestAplicarOfertas_UnaOfertaPorLinea(t *testing.T) {
 	desde := func(dia int) time.Time { return time.Date(2026, 12, dia, 0, 0, 0, 0, time.UTC) }
 
-	t.Run("sin oferta puesta, la línea nueva toma la vigente más reciente", func(t *testing.T) {
+	// T-NUE-33: con dos ofertas para el producto la línea no toma ninguna; decide AplicarOfertas.
+	t.Run("con dos ofertas vigentes la línea entra sin oferta puesta", func(t *testing.T) {
 		a := ofYogures(1, 350_000)
 		a.VigenciaDesde = desde(1)
 		b := ofYogures(2, 300_000)
 		b.VigenciaDesde = desde(10)
 		p := dominio.ProductoTicket{ProductoID: ofYogur, Nombre: "Yogur", Tipo: "NORMAL", PrecioVentaCentavos: ptrCentavos(200_000), UnidadesPorPack: 1}
-		if po := p.ConOferta([]dominio.OfertaTicket{a, b}); po.OfertaID == nil || *po.OfertaID != 2 {
-			t.Errorf("OfertaID = %v; quiero 2 (desde más reciente)", po.OfertaID)
+		if po := p.ConOferta([]dominio.OfertaTicket{a, b}); po.OfertaID != nil {
+			t.Errorf("OfertaID = %v; quiero ninguna", *po.OfertaID)
 		}
-		c, d := ofYogures(3, 350_000), ofYogures(4, 300_000)
-		c.VigenciaDesde, d.VigenciaDesde = desde(10), desde(10)
-		if po := p.ConOferta([]dominio.OfertaTicket{d, c}); po.OfertaID == nil || *po.OfertaID != 4 {
-			t.Errorf("OfertaID = %v; quiero 4 (mismo desde, mayor ID)", po.OfertaID)
+		v := ofVenta(t, ofLinea(1, ofYogur, nil, 2, 200_000))
+		if _, err := v.AplicarOfertas([]dominio.OfertaTicket{a, b}, ofAhora); err != nil || v.TotalFinalCentavos != 300_000 {
+			t.Errorf("total = %d, %v; quiero la que más descuenta (300000)", v.TotalFinalCentavos, err)
 		}
 	})
 

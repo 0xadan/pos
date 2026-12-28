@@ -1,7 +1,8 @@
 <script lang="ts">
   // Confirmación corta de una acción que no se deshace de un toque (guía §7 y §10): «Volver» a la izquierda, con el foco inicial
-  // (data-foco-inicial; lo aplica MarcoModal), y el verbo a la derecha. Sin PIN: el que la usa lo pide aparte si hace falta.
-  import MarcoModal from './marco/MarcoModal.svelte'
+  // (data-foco-inicial; lo aplica base/Ventana), y el verbo a la derecha. Sin PIN: el que la usa lo pide aparte si hace falta.
+  import Boton from './base/Boton.svelte'
+  import Ventana from './base/Ventana.svelte'
 
   interface Props {
     titulo: string
@@ -32,13 +33,12 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal {titulo} onCerrar={alCerrar} cerrarDeshabilitado={ocupado} {capa} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" {testid} alinearPie="libre">
-  <div class="text-[1.25em] font-bold">{texto}</div>
-  {#if detalle}<div class="text-tinta-suave">{detalle}</div>{/if}
+<Ventana {titulo} onCerrar={alCerrar} cerrarDeshabilitado={ocupado} {capa} tamano="max-w-105" {testid} escCierra={false}>
+  <p class="m-0 text-control font-bold">{texto}</p>
+  {#if detalle}<p class="m-0 text-detalle text-tinta-suave">{detalle}</p>{/if}
 
   {#snippet pie()}
-    <button type="button" class="boton-secundario" data-foco-inicial data-testid="{testid}-volver" disabled={ocupado} onclick={alCerrar}>Volver</button>
-    <span class="flex-1"></span>
-    <button type="button" class={peligro ? 'boton-peligro' : 'boton-primario'} data-testid="{testid}-confirmar" disabled={ocupado} onclick={alConfirmar}>{verbo}</button>
+    <Boton disabled={ocupado} onclick={alCerrar} data-testid="{testid}-volver" data-foco-inicial>Volver</Boton>
+    <Boton variante={peligro ? 'peligro-lleno' : 'principal'} disabled={ocupado} onclick={alConfirmar} data-testid="{testid}-confirmar">{verbo}</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

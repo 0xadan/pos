@@ -99,10 +99,11 @@ func TestMovimientoCaja_Esquema_ColumnasYChecks(t *testing.T) {
 		{"concepto", "TEXT", 0, 0},
 		{"fecha_hora", "TEXT", 1, 0},
 		{"created_at", "TEXT", 1, 0},
+		{"clave_solicitud", "TEXT", 0, 0}, // 0111
 	}
 	hay := columnasDe(t, b, "movimiento_caja")
 	if len(hay) != len(quiero) {
-		t.Errorf("movimiento_caja tiene %d columnas; quiero %d (7.2 + created_at)", len(hay), len(quiero))
+		t.Errorf("movimiento_caja tiene %d columnas; quiero %d (7.2 + created_at + clave_solicitud)", len(hay), len(quiero))
 	}
 	for _, q := range quiero {
 		c, ok := hay[q.nombre]

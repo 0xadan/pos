@@ -5,9 +5,9 @@
   import { insigniaComparacion } from '../../../lib/agendaVista'
   import type { TipoReposicion } from '../../../lib/reposicionApi'
   import { textoCantidad } from '../../../lib/reposicionVista'
-  import FilaGestion from '../../gestion/FilaGestion.svelte'
-  import Insignia from '../../gestion/Insignia.svelte'
-  import TablaGestion from '../../gestion/TablaGestion.svelte'
+  import Estado, { type TonoEstado } from '../../base/Estado.svelte'
+  import Tabla from '../../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../../base/tabla'
 
   interface Props {
     comparacion: ComparacionPedido
@@ -16,26 +16,29 @@
   }
   let { comparacion, tipos = new Map() }: Props = $props()
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_6.875em_6.875em_10.625em]'
+  const COLUMNAS: ColumnaTabla[] = [
+    { id: 'producto', titulo: 'Producto' },
+    { id: 'pedido', titulo: 'Pedido', ancho: 90, derecha: true },
+    { id: 'recibido', titulo: 'Recibido', ancho: 90, derecha: true },
+    { id: 'diferencia', titulo: 'Diferencia', ancho: 140 },
+  ]
+  const TONOS: Record<string, TonoEstado> = { exito: 'listo', info: 'info', aviso: 'atencion', error: 'error', neutra: 'apagado' }
+  // El signo que trae el texto («✓», «✕», «!») lo reemplaza el ícono.
+  const sinSigno = (t: string): string => t.replace(/^[✓✕!] /, '')
 
   function tipoDe(r: RenglonComparacion): TipoReposicion {
     return tipos.get(r.productoId) ?? 'NORMAL'
   }
 </script>
 
-<TablaGestion
-  columnas={COLUMNAS}
-  encabezados={[{ texto: 'Producto' }, { texto: 'Pedido', alinear: 'derecha' }, { texto: 'Recibido', alinear: 'derecha' }, { texto: 'Diferencia' }]}
-  etiqueta="Pedido contra lo recibido"
-  testid="pedido-comparacion"
->
-  {#each comparacion.renglones as r (r.productoId)}
-    {@const ins = insigniaComparacion(r, tipoDe(r))}
-    <FilaGestion columnas={COLUMNAS} testid="comparacion-renglon">
-      <span role="cell" class="celda-gestion truncate">{r.descripcion}</span>
-      <span role="cell" class="celda-gestion text-right tabular-nums">{r.situacion === 'NO_PEDIDO' ? '—' : textoCantidad(r.pedidoMilesimas, tipoDe(r))}</span>
-      <span role="cell" class="celda-gestion text-right font-bold tabular-nums">{textoCantidad(r.recibidoMilesimas, tipoDe(r))}</span>
-      <span role="cell" class="celda-gestion"><Insignia tono={ins.tono} texto={ins.texto} /></span>
-    </FilaGestion>
-  {/each}
-</TablaGestion>
+<Tabla columnas={COLUMNAS} filas={comparacion.renglones} clave={(r) => r.productoId} etiqueta="Pedido contra lo recibido" testid="pedido-comparacion" testidFila={() => 'comparacion-renglon'} class="shrink-0">
+  {#snippet celda(r, c)}
+    {#if c.id === 'producto'}{r.descripcion}
+    {:else if c.id === 'pedido'}{r.situacion === 'NO_PEDIDO' ? '—' : textoCantidad(r.pedidoMilesimas, tipoDe(r))}
+    {:else if c.id === 'recibido'}<b>{textoCantidad(r.recibidoMilesimas, tipoDe(r))}</b>
+    {:else}
+      {@const ins = insigniaComparacion(r, tipoDe(r))}
+      <Estado tono={TONOS[ins.tono]} texto={sinSigno(ins.texto)} />
+    {/if}
+  {/snippet}
+</Tabla>

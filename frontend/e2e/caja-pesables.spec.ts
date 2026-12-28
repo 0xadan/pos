@@ -15,7 +15,7 @@
 //     e "Importe" en pestañas «Por peso» / «Por importe» (Tab cambia de pestaña; T-DIS-04), recuadro
 //     data-testid="vista-previa-pesable" («$3.000» por peso, «250 g» por importe), botón «Agregar» y ✕
 //     «Volver a la caja». Error borde 0 g con role="alert".
-//   - ModalGenericoImporte: role="dialog" «Pan · importe libre» (T-DIS-04).
+//   - ModalGenericoImporte: role="dialog" «Pan Importe libre» (T-CERO-02).
 //   - Ticket: filas PESABLE muestran "0,250 kg", "0,083 kg", "1,500 kg" sin "x"
 //     delante y "$12.000/kg"; la fila del último (data-ultimo) muestra "0,250 kg" y "$12.000/kg".
 //   - Limpieza al finalizar: da de baja PLU 101 y productos/categorías extra de
@@ -182,7 +182,7 @@ test.afterAll(async ({ browser }) => {
   try {
     await abrirEmparejada(page)
     await limpiarTicketSiExiste(page)
-    await darDeBajaPLUs(page, [101, 108, 109, 310, 357])
+    await darDeBajaPLUs(page, [101, 108, 109, 191, 193])
   } finally {
     await page.close()
   }
@@ -212,15 +212,14 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
 
   const jamonId = await prepararCajaConJamon(page)
 
-  // Panel derecho muestra Fiambrería (Alt+2) con Jamón cocido, PLU 101, $12.000/kg (lienzo 64be: sin $/100 g).
+  // Panel derecho muestra Fiambrería (Alt+2) con Jamón cocido, PLU 101, $1.200/100 g (C-Venta: los fiambres van por 100 g).
   const panel = page.getByTestId('panel-lateral')
   await page.keyboard.press('Alt+2')
   const tabFiam = panel.getByRole('tab', { name: /Fiambrería/ })
   await expect(tabFiam).toHaveAttribute('aria-selected', 'true')
   const btnJamon = panel.getByRole('tabpanel').getByRole('button', { name: /Jamón cocido/ })
   await expect(btnJamon).toContainText('101')
-  await expect(btnJamon).toContainText('$12.000/kg')
-  await expect(btnJamon).not.toContainText('/100 g') // lienzo 64be: el pie del pesable es solo $/kg (el $/100 g sigue en etiquetas y ficha)
+  await expect(btnJamon).toContainText('$1.200/100 g')
 
   // 1) HU-02 "Fiambre desde el panel lateral por gramos": toque → foco en Gramos → 250 → $3.000 → Enter (< 300 ms).
   await btnJamon.click()
@@ -245,10 +244,10 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   await expect(fila1).toContainText('Jamón cocido')
   await expect(fila1).toContainText('0,250 kg')
   await expect(fila1).not.toContainText('x0,250')
-  await expect(fila1).toContainText('$12.000/kg')
+  await expect(fila1).toContainText('$12.000 el kilo')
   await expect(fila1).toContainText('$3.000')
   await expect(filaUltimo(page)).toContainText('0,250 kg')
-  await expect(filaUltimo(page)).toContainText('$12.000/kg')
+  await expect(filaUltimo(page)).toContainText('$12.000 el kilo')
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
 
   // 2) HU-02 "Fiambre por importe": 101 + Enter → Tab a Importe → 3000 → 250 g → Enter (sin agrupar RF-60).
@@ -347,7 +346,7 @@ test('pesables: HU-18 contador 4 unidades, Supr completo en 1,500 kg, 02 — Pan
   await expect(page.getByTestId('ticket-item').nth(1)).not.toContainText('x1,500')
   await expect(filaUltimo(page)).toContainText('Jamón cocido')
   await expect(filaUltimo(page)).toContainText('1,500 kg')
-  await expect(filaUltimo(page)).toContainText('$12.000/kg')
+  await expect(filaUltimo(page)).toContainText('$12.000 el kilo')
   await expect(page.getByTestId('contador-unidades')).toHaveText('4')
   await expect(page.getByTestId('ticket-total')).toHaveText('$22.500')
 
@@ -385,11 +384,12 @@ test('pesables: HU-18 contador 4 unidades, Supr completo en 1,500 kg, 02 — Pan
   await page.keyboard.press('Alt+3')
   const panel = page.getByTestId('panel-lateral')
   await expect(panel.getByRole('tab', { name: /Panadería/ })).toHaveAttribute('aria-selected', 'true')
-  await panel.getByRole('tabpanel').getByRole('button', { name: /Pan/ }).click()
+  await panel.getByRole('tabpanel').getByRole('button', { name: /Pan.*Importe libre\s*02/ }).click()
 
   const modalGen = page.getByRole('dialog')
   await expect(modalGen).toBeVisible()
-  await expect(modalGen.getByRole('heading')).toHaveText('Pan · importe libre · ×2')
+  await expect(modalGen.getByRole('heading')).toHaveText('Pan Importe libre')
+  await expect(modalGen.getByLabel('Cantidad')).toHaveValue('2')
   await teclearHumano(modalGen.getByLabel('Importe'), '1500')
   await page.keyboard.press('Enter')
   await expect(modalGen).toHaveCount(0)
@@ -416,9 +416,10 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
 
   await asegurarCategoriaAlmacen(page, 'Bebidas y Copetín')
   await asegurarCategoriaAlmacen(page, 'Rotisería')
-  const aceitunasId = await asegurarPesable(page, 'Aceitunas', 310, 650_000, 'Bebidas y Copetín')
-  // PLU 357 y no 350: compras.spec.ts usa el 350 para «Queso Compras E2E» y, en la misma parte de la e2e, asegurarPesable devolvía ese producto.
-  const polloId = await asegurarPesable(page, 'Pollo arrollado', 357, 900_000, 'Rotisería')
+  const aceitunasId = await asegurarPesable(page, 'Aceitunas', 191, 650_000, 'Bebidas y Copetín')
+  // PLU 191 y 193: otras specs toman PLU al azar entre 200 y 398 (y compras el 350); en la misma parte de la e2e,
+  // asegurarPesable devolvía ese otro producto.
+  const polloId = await asegurarPesable(page, 'Pollo arrollado', 193, 900_000, 'Rotisería')
 
   // El snapshot de Más usados se fija al abrir el turno (antes de estos productos).
   // Enriquecemos la respuesta real del backend en este test para ejercitar NORMAL sin código + inactivo en Alt+1.
@@ -476,16 +477,16 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await expect(tabs).toHaveCount(5)
     await expect(panel.getByRole('tab', { name: /Bebidas y Copetín|Rotisería/ })).toHaveCount(0)
     await expect(tabs.nth(0)).toContainText('Más usados')
-    await expect(tabs.nth(0)).toContainText('Alt+1')
+    await expect(tabs.nth(0)).toContainText('1')
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
     await expect(tabs.nth(1)).toContainText('Fiambrería')
-    await expect(tabs.nth(1)).toContainText('Alt+2')
+    await expect(tabs.nth(1)).toContainText('2')
     await expect(tabs.nth(2)).toContainText('Panadería')
-    await expect(tabs.nth(2)).toContainText('Alt+3')
+    await expect(tabs.nth(2)).toContainText('3')
     await expect(tabs.nth(3)).toContainText('Verdulería')
-    await expect(tabs.nth(3)).toContainText('Alt+4')
+    await expect(tabs.nth(3)).toContainText('4')
     await expect(tabs.nth(4)).toContainText('Almacén')
-    await expect(tabs.nth(4)).toContainText('Alt+5')
+    await expect(tabs.nth(4)).toContainText('5')
     await expect(panel.getByRole('tab', { name: /Bebidas y Copetín|Rotisería/ })).toHaveCount(0)
 
     // En Más usados: el dado de baja está deshabilitado y el NORMAL sin código agrega respetando N*.
@@ -508,8 +509,8 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await page.keyboard.press('Alt+5')
     await expect(tabs.nth(4)).toHaveAttribute('aria-selected', 'true')
     await expect(campoCodigo).toBeFocused()
-    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Aceitunas/ })).toContainText('310')
-    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Pollo arrollado/ })).toContainText('357')
+    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Aceitunas/ })).toContainText('191')
+    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Pollo arrollado/ })).toContainText('193')
     await tabs.nth(2).click()
     await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
     await tabs.nth(4).click()
@@ -518,7 +519,7 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
 
     // En modo Búsqueda, Alt+2 no cambia la pestaña activa.
     await page.keyboard.press('m')
-    await expect(page.getByTestId('indicador-modo')).toHaveText('BÚSQUEDA')
+    await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Búsqueda')
     await page.keyboard.press('Alt+2')
     await expect(tabs.nth(4)).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Escape')
@@ -607,8 +608,8 @@ test('pesables: regresión precio/kg = 0 sin modal ni errores, importe > 1.000 k
     })
     await page.reload()
     const tabs = page.getByTestId('panel-lateral').getByRole('tab')
-    await expect(tabs.nth(0)).toContainText('Alt+8')
-    await expect(tabs.nth(1)).toContainText('Alt+9')
+    await expect(tabs.nth(0)).toContainText(/8$/) // la pestaña muestra solo el dígito: se usa con Alt (C-Venta-con-Alt)
+    await expect(tabs.nth(1)).toContainText(/9$/)
     await page.unroute('**/api/caja/teclado')
 
     expect(erroresConsola).toEqual([])
@@ -630,6 +631,38 @@ test('pesables: regresión precio/kg = 0 sin modal ni errores, importe > 1.000 k
   }
 })
 
+// RF-29, RF-63, RN-06 (auditoría M1): al cambiar de pestaña, lo que se teclea reemplaza el valor calculado.
+test('pesables: al cambiar de pestaña lo que se teclea reemplaza el valor calculado', async ({ page }) => {
+  await prepararCajaConJamon(page)
+  await teclearHumano(page.locator('#campo-codigo'), '101')
+  await page.keyboard.press('Enter')
+  const modal = page.getByRole('dialog')
+  const campoGramos = modal.getByLabel('Gramos')
+  const campoImporte = modal.getByLabel('Importe')
+  const vista = modal.getByTestId('vista-previa-pesable')
+  await expect(campoGramos).toBeFocused()
+
+  // «250 g» y «mejor dame $2.000»: Tab y 2000, sin borrar los $3.000 calculados.
+  await modal.getByTestId('atajo-valor').filter({ hasText: '250 g' }).click()
+  await page.keyboard.press('Tab')
+  await expect(campoImporte).toBeFocused()
+  await expect(campoImporte).toHaveValue('$3.000')
+  await teclearHumano(campoImporte, '2000')
+  await expect(campoImporte).toHaveValue('$2.000')
+  await expect(vista).toHaveText('167 g')
+
+  // De vuelta a gramos, con el mouse: también reemplaza.
+  await modal.getByRole('tab', { name: 'Por peso' }).click()
+  await expect(campoGramos).toBeFocused()
+  await expect(campoGramos).toHaveValue('167')
+  await teclearHumano(campoGramos, '500')
+  await expect(campoGramos).toHaveValue('500')
+  await expect(vista).toHaveText('$6.000')
+
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+})
+
 // RN-15, RF-31, RF-27, CP-46, RNF-16: ráfaga del lector dentro de ModalPesable
 // se ignora con sonido y aviso; ayuda H muestra Alt+1..Alt+5 habilitadas.
 test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitadas y baja final de PLU 101', async ({
@@ -643,7 +676,7 @@ test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitad
   await page.keyboard.press('Enter')
   const modal = page.getByRole('dialog')
   await expect(modal).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   const campoGramos = modal.getByLabel('Gramos')
   const campoImporte = modal.getByLabel('Importe')
   await expect(campoGramos).toBeFocused()
@@ -684,7 +717,7 @@ test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitad
   await expect(page.getByTestId('ticket-item').first()).toContainText('$1.000')
   await expect(page.getByTestId('ticket-item').first()).not.toContainText('$996')
   await limpiarTicketSiExiste(page)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
 
   // Ayuda H muestra Alt+1..Alt+5 habilitadas (CP-46, RNF-16).
   await page.keyboard.press('h')
@@ -739,8 +772,8 @@ for (const ancho of [1366, 1600]) {
       const desbordaImporte = await fila.locator('span.text-right').nth(1).evaluate((e) => e.scrollWidth > e.clientWidth)
       expect(desbordaImporte).toBe(false)
     }
-    // El botón de quitar y los demás controles de la fila miden al menos 44 px.
+    // El botón de quitar del renglón mide 26 px (C-Venta, pensado para mouse).
     await filas.first().click()
-    expect((await filas.first().getByTestId('quitar-item').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect((await filas.first().getByTestId('quitar-item').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(26)
   })
 }

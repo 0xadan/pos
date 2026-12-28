@@ -20,6 +20,7 @@ type Cartel struct {
 
 // ArmarCartel arma los textos del cartel según el tipo de oferta. Pura: sin base ni reloj.
 func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error) {
+	o = o.ComoUno()
 	c := Cartel{Comercio: comercio, Titulo: o.Titulo, Vigencia: vigenciaCartel(o, zona)}
 	for _, it := range o.Items {
 		c.Productos = append(c.Productos, textoProducto(it))
@@ -27,6 +28,9 @@ func ArmarCartel(o Oferta, comercio string, zona *time.Location) (Cartel, error)
 	switch o.Tipo {
 	case TipoPrecio, TipoCombo:
 		c.Destacado = dinero.FormatearPantalla(o.PrecioCentavos)
+		if o.PorKilo() {
+			c.Productos, c.Destacado = []string{o.Items[0].Nombre}, c.Destacado+" el kilo"
+		}
 	case TipoCantidad:
 		c.Destacado = fmt.Sprintf("%d x %s", o.CantidadMinima, dinero.FormatearPantalla(o.PrecioCentavos))
 	case TipoCruzada:
@@ -71,8 +75,12 @@ func textoProducto(it ItemOferta) string {
 func vigenciaCartel(o Oferta, zona *time.Location) string {
 	const formato = "02/01/2006"
 	d, h := o.VigenciaDesde.In(zona).Format(formato), ultimoDiaVigencia(o.VigenciaHasta, zona).Format(formato)
+	texto := "Del " + d + " al " + h
 	if d == h {
-		return "Válida el " + d
+		texto = "Válida el " + d
 	}
-	return "Del " + d + " al " + h
+	if ds := textoDias(o.DiasSemana); ds != "" {
+		texto += ", " + ds
+	}
+	return texto
 }

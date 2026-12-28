@@ -24,8 +24,8 @@
 // CuentaCobro (cuentasApi.ts) suma mpUserId, mpStoreId, mpExternalPosId y tieneToken.
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteCuentas, type CuentaCobro } from './cuentasApi'
-import { cajasDeSucursal, crearClienteMP, estadoMP, textosAvisos } from './cuentasMP'
+import { crearClienteCuentas } from './cuentasApi'
+import { cajasDeSucursal, crearClienteMP, textosAvisos } from './cuentasMP'
 
 const TOKEN = 'TEST-centinela-vitest-4b1a'
 const PIN = '7391'
@@ -104,20 +104,6 @@ describe('cliente de Mercado Pago (RF-07, RN-21)', () => {
 })
 
 describe('estado y avisos (RF-07)', () => {
-  const cuenta = (extra: Partial<CuentaCobro>): CuentaCobro => ({
-    id: 7, cuit: '20123456786', tipo: 'MP', nombre: 'MP', admiteTransferencia: true, admiteQr: true,
-    admiteTarjeta: false, activo: true, ...extra,
-  })
-
-  it.each<[string, Partial<CuentaCobro>, boolean, string]>([
-    ['Manual', { tipo: 'MANUAL' }, false, ''],
-    // Quitar conserva mp_user_id: no cuenta como conectada.
-    ['quitada', { tipo: 'MANUAL', mpUserId: '100001', tieneToken: false }, false, ''],
-    ['con caja', { tieneToken: true, mpExternalPosId: 'CAJA1' }, true, 'Mercado Pago conectado'],
-    ['sin caja', { tieneToken: true, mpExternalPosId: null }, true, 'Mercado Pago conectado · sin caja: no sirve para QR'],
-  ])('cuenta %s', (_, extra, conectada, texto) => {
-    expect(estadoMP(cuenta(extra))).toEqual({ conectada, texto })
-  })
 
   it('traduce los avisos y descarta los desconocidos', () => {
     expect(textosAvisos(['sin_caja', 'caja_sin_pdv', 'cuit_distinto', 'otro'])).toEqual([

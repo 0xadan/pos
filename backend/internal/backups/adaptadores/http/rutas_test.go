@@ -27,6 +27,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
@@ -78,6 +79,7 @@ type api struct {
 	logs    bytes.Buffer
 	cuerpos bytes.Buffer // todo lo que respondió la API
 	dueno   int64
+	rol     string // operador del pedido; "" = sin operador
 }
 
 func nuevaAPI(t *testing.T) *api {
@@ -117,7 +119,13 @@ func nuevaAPI(t *testing.T) *api {
 		AzarPermil: func() int { return 500 },
 	})
 	mux := servidor.NuevoMux("v-prueba", bhttp.Rutas(a.svc, logger))
-	a.h = servidor.ProtegerOrigen(hostAPI, sesion.Exigir(verificadorAPI{}, mux, logger), logger)
+	conOperador := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a.rol != "" {
+			r = r.WithContext(operador.Con(r.Context(), operador.Operador{UsuarioID: a.dueno, Rol: a.rol, DispositivoID: 1}))
+		}
+		mux.ServeHTTP(w, r)
+	})
+	a.h = servidor.ProtegerOrigen(hostAPI, sesion.Exigir(verificadorAPI{}, conOperador, logger), logger)
 	return a
 }
 

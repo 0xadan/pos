@@ -32,7 +32,7 @@ import (
 )
 
 // QR con tipoCmp 13: {"ver":1,"fecha":"2026-12-05","cuit":20123456786,"ptoVta":2,"tipoCmp":13,"nroCmp":7,...}
-const urlQRNotaCredito = "https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjEsImZlY2hhIjoiMjAyNi0xMi0wNSIsImN1aXQiOjIwMTIzNDU2Nzg2LCJwdG9WdGEiOjIsInRpcG9DbXAiOjEzLCJucm9DbXAiOjd9"
+const urlQRNotaCredito = "https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjEsImZlY2hhIjoiMjAyNi0xMi0wNSIsImN1aXQiOjIwMTIzNDU2Nzg2LCJwdG9WdGEiOjIsInRpcG9DbXAiOjEzLCJucm9DbXAiOjd9"
 
 // datosNotaCredito es la NC Nº 00002-00000007 de $1.200,00 contra la Factura C Nº 00002-00000124 (DNI 30123456).
 func datosNotaCredito() dominio.DatosFactura {

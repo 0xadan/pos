@@ -3,7 +3,11 @@
 // códigos (la familia Open Food Facts y Precios Claros, o su caché; ADR 0080);
 // acá solo se decide qué campos se completan, de qué fuente vino cada uno, si
 // hay una foto sugerida y adónde va el foco. Plan T-PC1-20, tanda C; T-DIS-22.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { ErrorApi, type Api } from './api'
+import { validadores } from './respuesta'
+import { miles } from './dinero'
+
+const { invalido, texto } = validadores()
 
 export type EstadoEAN = 'encontrado' | 'no_encontrado' | 'sin_conexion' | 'no_consultable' | 'existe_producto'
 
@@ -48,6 +52,8 @@ export const FUENTE_PRECIOS_CLAROS = 'preciosclaros'
 const NOMBRES_FUENTE: Record<string, string> = {
   [FUENTE_OFF]: 'Open Food Facts',
   [FUENTE_PRECIOS_CLAROS]: 'Precios Claros',
+  carrefour: 'Carrefour',
+  jumbo: 'Jumbo',
   falso: 'Datos de prueba',
 }
 
@@ -86,20 +92,20 @@ export interface RellenoEAN {
 }
 
 /** Qué fuente completó cada campo y con qué valor: si el usuario lo cambia, el indicador se va. */
-export type OrigenEAN = Partial<Record<'nombre' | 'marca', { valor: string; fuente: string }>>
+export type OrigenEAN = Partial<Record<'nombre' | 'marca' | 'contenido', { valor: string; fuente: string }>>
 
 export interface IndicadorFuente {
-  campo: 'nombre' | 'marca'
+  campo: 'nombre' | 'marca' | 'contenido'
   etiqueta: string
   fuente: string
 }
 
-const ETIQUETAS_CAMPO = { nombre: 'Nombre', marca: 'Marca' } as const
+const ETIQUETAS_CAMPO = { nombre: 'Nombre', marca: 'Marca', contenido: 'Contenido neto' } as const
 
 /** Indicadores «Nombre · Precios Claros» de los campos que siguen como los dejó el autocompletado. */
-export function indicadoresFuente(origen: OrigenEAN, campos: CamposAltaEAN): IndicadorFuente[] {
+export function indicadoresFuente(origen: OrigenEAN, campos: CamposAltaEAN & { contenido?: string }): IndicadorFuente[] {
   const salida: IndicadorFuente[] = []
-  for (const campo of ['nombre', 'marca'] as const) {
+  for (const campo of ['nombre', 'marca', 'contenido'] as const) {
     const o = origen[campo]
     if (o !== undefined && o.fuente !== '' && campos[campo] === o.valor) {
       salida.push({ campo, etiqueta: ETIQUETAS_CAMPO[campo], fuente: nombreFuente(o.fuente) })
@@ -116,6 +122,33 @@ const ESTADOS: readonly EstadoEAN[] = ['encontrado', 'no_encontrado', 'sin_conex
 
 function vacio(s: string): boolean {
   return s.trim() === ''
+}
+
+/**
+ * La presentación de la fuente («300 g», «2,25 L») como «Contenido neto» (RF-16): gramos o mililitros enteros, sin float.
+ * null si no se entiende con seguridad («6 x 200 ml», «12 u»).
+ */
+export function contenidoDeCantidad(cantidad: string): { contenido: string; unidadContenido: 'G' | 'ML' } | null {
+  const m = /^\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:[.,](\d{1,3}))?\s*(g|gr|grs|kg|ml|cc|cm3|l|lt|lts)\.?\s*$/i.exec(cantidad)
+  if (m === null) return null
+  const [, entero, decimales = '', unidad] = m
+  const u = unidad.toLowerCase()
+  const grande = u === 'kg' || u === 'l' || u === 'lt' || u === 'lts'
+  let n: number
+  if (grande) {
+    // En kilos y litros el punto es decimal: «1.500 kg» es un kilo y medio.
+    // «1.500,5 kg» mezcla miles y decimales: no se adivina.
+    if (decimales !== '' && entero.includes('.')) return null
+    const partes = decimales === '' ? entero.split('.') : [entero, decimales]
+    if (partes.length > 2) return null
+    n = Number(partes[0]) * 1000 + Number((partes[1] ?? '').padEnd(3, '0'))
+  } else {
+    // En gramos y mililitros no hay decimales («300.0 gr» vale); «1,000 ml» puede ser un litro con coma de miles: no se adivina.
+    if (/[1-9]/.test(decimales) || decimales.length >= 3) return null
+    n = Number(entero.replaceAll('.', ''))
+  }
+  if (n <= 0 || n > 999_999) return null
+  return { contenido: miles(n), unidadContenido: u === 'g' || u === 'gr' || u === 'grs' || u === 'kg' ? 'G' : 'ML' }
 }
 
 export function rellenarDesdeEAN(campos: CamposAltaEAN, r: ResultadoEAN): RellenoEAN {
@@ -142,15 +175,6 @@ export function rellenarDesdeEAN(campos: CamposAltaEAN, r: ResultadoEAN): Rellen
     foco: vacio(salida.nombre) ? 'nombre' : 'costo',
     productoExistenteId: r.estado === 'existe_producto' ? r.productoId : null,
   }
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
 }
 
 /** Solo la ruta propia de la miniatura: `/api/catalogo/ean/<código>/foto-sugerida`. */

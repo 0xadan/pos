@@ -119,6 +119,9 @@ func (s *Servicio) consultarSQL(ctx context.Context, f FiltroConsulta) (PaginaCo
 				red = []byte("{}")
 			}
 			e.Detalle = json.RawMessage(red)
+			if e.Accion == AccionBackupSubido {
+				e.Usuario.Nombre = "Sistema"
+			}
 			pag.Entradas = append(pag.Entradas, e)
 		}
 		return rows.Err()

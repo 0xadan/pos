@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"database/sql"
 	"encoding/json"
@@ -704,6 +705,16 @@ func reproducirJornadaStarPOS(t *testing.T, arch archivosJornadaStarPOS) {
 	// 6) Esperar drenado completo del outbox tras las ventas y verificar comprobante_fiscal.
 	esperarOutboxDrenado(t, dir)
 
+	// RF-55 (auditoría M174): se imprime una factura; con POS_ARCA=falso tiene que llevar la leyenda de prueba.
+	var ventaFact, compFact int64
+	if err := abrirBase(t, dir).Lector().QueryRowContext(t.Context(),
+		`SELECT venta_id, id FROM comprobante_fiscal WHERE estado = 'FacturadaCAE' ORDER BY id LIMIT 1`).Scan(&ventaFact, &compFact); err != nil {
+		t.Fatal(err)
+	}
+	if s, b := c.pedir("POST", fmt.Sprintf("/api/ventas/%d/comprobantes/%d/imprimir", ventaFact, compFact), nil, origin); s/100 != 2 {
+		t.Fatalf("imprimir la factura = %d %s", s, b)
+	}
+
 	// 7) Ejecutar Cierre X, previa Z y Cierre Z declarando contado = fondo_fijo + total_efectivo_csv.
 	if s, b := c.pedir("POST", "/api/caja/turno/cierre-x", map[string]any{"imprimir": true}, origin); s != http.StatusOK {
 		t.Fatalf("POST /api/caja/turno/cierre-x = %d %s", s, b)
@@ -830,6 +841,15 @@ func reproducirJornadaStarPOS(t *testing.T, arch archivosJornadaStarPOS) {
 	if totalComp != cantidadPagosQR || emitidosComp != cantidadPagosQR || sumComp != totalMPCSV {
 		t.Errorf("comprobante_fiscal = (total=%d, emitidos=%d, suma=%d); quiero (%d, %d, %d)",
 			totalComp, emitidosComp, sumComp, cantidadPagosQR, cantidadPagosQR, totalMPCSV)
+	}
+	// RF-55 (auditoría M174): la factura impresa en el paso 6 lleva la leyenda de prueba.
+	impreso, err := os.ReadFile(filepath.Join(dir, "impresora-falsa.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	facturas, leyendas := bytes.Count(impreso, []byte("FACTURA C")), bytes.Count(impreso, []byte("PRUEBA - SIN VALIDEZ FISCAL"))
+	if facturas != 1 || leyendas != 1 {
+		t.Errorf("facturas impresas = %d, leyendas de prueba = %d; quiero 1 y 1", facturas, leyendas)
 	}
 
 	for accion, quiero := range map[string]int{

@@ -13,6 +13,10 @@ export interface Dispositivo {
 export interface RespuestaSesion {
   emparejado: boolean
   dispositivo?: Dispositivo
+  /** Solo sin emparejar: el nombre de fantasía del local, si está cargado. */
+  nombre_local?: string
+  /** Solo sin emparejar y mientras el Dueño no tiene PIN. */
+  falta_pin_dueno?: boolean
 }
 
 export type EstadoSesion = 'cargando' | 'no_emparejado' | 'emparejado'
@@ -39,13 +43,15 @@ function aplicar(r: RespuestaSesion): void {
 }
 
 /** Enganche del 429 con `Retry-After` (RN-21): lo conecta stores/operador.svelte.ts sin ciclo de imports. */
-export const enganches: { alBloqueoPin?: (segundos: number) => void; alSinPermiso?: () => void } = {}
+export const enganches: { alBloqueoPin?: (segundos: number) => void; alSinPermiso?: () => void; alPinAceptado?: () => void; alErrorConPin?: () => void } = {}
 
 export const api = crearApi({
   fetch: globalThis.fetch.bind(globalThis),
   alSinSesion: marcarNoEmparejado,
   alBloqueoPin: (seg) => enganches.alBloqueoPin?.(seg),
   alSinPermiso: () => enganches.alSinPermiso?.(),
+  alPinAceptado: () => enganches.alPinAceptado?.(),
+  alErrorConPin: () => enganches.alErrorConPin?.(),
 })
 
 export function pedirSesion(): Promise<RespuestaSesion> {

@@ -3,6 +3,11 @@
 // el mensaje del backend, que ya está en castellano. T-PC1-08 (a). Un Blob va como cuerpo crudo (T-PC5-04).
 
 export const MENSAJE_SIN_CONEXION = 'Sin conexión con el sistema.'
+
+/** Al volver la conexión, el aviso de que no la había ya no es cierto (F-021): se saca. Cualquier otro texto queda. */
+export function sinAvisoDeConexion(texto: string | null): string | null {
+  return texto === MENSAJE_SIN_CONEXION ? null : texto
+}
 export const MENSAJE_GENERICO = 'Algo falló. Probá de nuevo.'
 
 export class ErrorApi extends Error {
@@ -20,6 +25,17 @@ export class ErrorApi extends Error {
     this.estado = estado
     if (reintentarEnSeg !== undefined) this.reintentarEnSeg = reintentarEnSeg
   }
+}
+
+/**
+ * El texto que se muestra para un error: sin conexión, el del backend o el genérico. `extra` contesta los casos
+ * propios de una pantalla antes que los comunes (devolviendo `undefined` sigue el camino normal).
+ */
+export function mensajeError(e: unknown, extra?: (e: unknown) => string | undefined): string {
+  const propio = extra?.(e)
+  if (propio !== undefined) return propio
+  if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+  return MENSAJE_GENERICO
 }
 
 export interface OpcionesPedido {
@@ -56,6 +72,15 @@ function extrasDelError(v: unknown): Record<string, unknown> {
   return extras
 }
 
+/** El pedido llevó un PIN escrito. */
+/** Errores que hablan del PIN mismo: con uno de estos el Dueño no quedó verificado. */
+const CODIGOS_DE_PIN = new Set(['pin_incorrecto', 'pin_requerido', 'pin_formato', 'pin_bloqueado'])
+
+function llevaPin(cuerpo: unknown): boolean {
+  const pin = typeof cuerpo === 'object' && cuerpo !== null ? (cuerpo as { pin?: unknown }).pin : undefined
+  return typeof pin === 'string' && pin !== ''
+}
+
 /** `Retry-After` en segundos enteros (solo la forma numérica); undefined si falta o no sirve. */
 function segundosDeEspera(res: Response): number | undefined {
   const v = res.headers.get('Retry-After')
@@ -63,7 +88,7 @@ function segundosDeEspera(res: Response): number | undefined {
   return Number(v.trim())
 }
 
-export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; alBloqueoPin?: (segundos: number) => void; alSinPermiso?: () => void }): Api {
+export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; alBloqueoPin?: (segundos: number) => void; alSinPermiso?: () => void; alPinAceptado?: () => void; alErrorConPin?: () => void }): Api {
   return {
     async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T> {
       if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
@@ -103,6 +128,7 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
 
       if (res.ok) {
         if (!jsonValido) throw new ErrorApi('error_interno', MENSAJE_GENERICO, res.status)
+        if (llevaPin(cuerpo)) op.alPinAceptado?.()
         return datos as T
       }
 
@@ -111,7 +137,11 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
       if (res.status === 401 && e.codigo === 'sin_sesion') op.alSinSesion?.()
       if (res.status === 403 && e.codigo === 'sin_permiso') op.alSinPermiso?.()
       const espera = res.status === 429 ? segundosDeEspera(res) : undefined
-      if (espera !== undefined) op.alBloqueoPin?.(espera)
+      // Solo el PIN bloqueado bloquea el teclado de PIN; otro límite de pedidos no (F-047).
+      if (espera !== undefined && e.codigo === 'pin_bloqueado') op.alBloqueoPin?.(espera)
+      // El pedido falló por otra cosa (un 409 que pide confirmar, Mercado Pago que rechaza): el PIN pudo ser bueno y el
+      // backend haber dejado verificado al Dueño (ADR 0133). No se da por hecho: se avisa para releer el operador.
+      if (llevaPin(cuerpo) && !CODIGOS_DE_PIN.has(e.codigo)) op.alErrorConPin?.()
       throw new ErrorApi(e.codigo, e.mensaje, res.status, extrasDelError(datos), espera)
     },
   }

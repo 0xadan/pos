@@ -126,7 +126,7 @@ func TestCerrarZ_DevuelveSuBackup(t *testing.T) {
 	}{
 		{"creado", &dominio.EstadoBackup{TurnoID: 1, Estado: "CREADO"}, nil, false, "LOCAL", "Copia local creada"},
 		{"creado con una frase escrita de más", &dominio.EstadoBackup{TurnoID: 1, Estado: "CREADO"}, nil, true, "LOCAL", "Copia local creada"},
-		{"sin frase", &dominio.EstadoBackup{TurnoID: 1, Estado: "SIN_FRASE"}, nil, false, "SIN_FRASE", "No se hizo: faltó la frase del Dueño"},
+		{"sin frase", &dominio.EstadoBackup{TurnoID: 1, Estado: "SIN_FRASE"}, nil, false, "SIN_FRASE", "No se hizo: faltó la contraseña de las copias"},
 		{"fallido", &dominio.EstadoBackup{TurnoID: 1, Estado: "FALLIDO"}, nil, false, "NO_CREADO", "No se pudo crear"},
 		{"no se pudo leer", nil, errors.New("boom"), false, "SIN_DATO", "Sin dato del backup"},
 	}

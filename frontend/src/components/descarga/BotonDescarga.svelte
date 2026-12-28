@@ -28,7 +28,7 @@
     rotulo,
     nombrePorDefecto,
     clase,
-    claseHecho = 'border-exito-borde bg-exito-fondo font-bold text-exito-texto hover:bg-exito-fondo',
+    claseHecho = 'border-listo-borde! bg-listo-fondo! font-bold text-listo',
     claseApagado = '',
     testid,
     deshabilitado = false,
@@ -81,7 +81,7 @@
 <button
   bind:this={boton}
   type="button"
-  class="{clase} {apagado ? claseApagado : ''} {descargado ? claseHecho : ''} {fallo && avisarFallo && !descargando ? 'border-error-borde bg-error-fondo font-bold text-error-texto hover:bg-error-fondo' : ''}"
+  class="{clase} {apagado ? claseApagado : ''} {descargado ? claseHecho : ''} {fallo && avisarFallo && !descargando ? 'border-error-borde! bg-error-fondo! font-bold text-error' : ''}"
   disabled={apagado || descargando}
   aria-live="polite"
   data-testid={testid}

@@ -56,8 +56,8 @@ func TestRun_PublicacionConVarias(t *testing.T) { // RF-57 RF-73
 	}
 	_, uno, _ := c.publicacion(o1)
 	_, dos, _ := c.publicacion(o2)
-	if p.Titulo != "2 ofertas" || p.Texto != dos.TextoPropuesto+"\n\n"+uno.TextoPropuesto || len(p.Ofertas) != 2 ||
-		p.Ofertas[0].OfertaID != o2 || p.Ofertas[1].PrecioOferta != uno.PrecioOferta || p.Ofertas[1].TextoPropuesto != uno.TextoPropuesto {
+	if p.Titulo != "2 ofertas" || !strings.Contains(p.Texto, "¡Ofertas de la semana") || strings.Count(p.Texto, "\n• ") != 2 || len(p.Ofertas) != 2 ||
+		p.Ofertas[0].OfertaID != o2 || p.Ofertas[0].TextoPropuesto != dos.TextoPropuesto || p.Ofertas[1].PrecioOferta != uno.PrecioOferta || p.Ofertas[1].TextoPropuesto != uno.TextoPropuesto {
 		t.Errorf("pieza = %s", b)
 	}
 	if len(p.Fotos) != 1 || p.Fotos[0].ProductoID != extra || p.Fotos[0].Nombre != "Galletitas" || p.Fotos[0].FotoURL == nil {

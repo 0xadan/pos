@@ -367,6 +367,12 @@ func TestRun_PanelYPesablesCP40YReinicio_RF63(t *testing.T) {
 			t.Errorf("%s %s Origin ajeno = %d; quiero 403", r.metodo, r.ruta, s)
 		}
 		s, b := c.pedir(r.metodo, r.ruta, r.cuerpo, origin)
+		if r.ruta == "/api/caja/panel" { // T-NUE-14: el panel se lee sin turno
+			if s != http.StatusOK || !strings.Contains(string(b), `"turno_id":null`) {
+				t.Errorf("GET %s sin turno = %d %s; quiero 200 de solo lectura", r.ruta, s, b)
+			}
+			continue
+		}
 		if s != http.StatusConflict || !strings.Contains(string(b), `"sin_turno"`) {
 			t.Errorf("%s %s sin turno = %d %s; quiero 409 sin_turno", r.metodo, r.ruta, s, b)
 		}

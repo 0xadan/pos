@@ -10,7 +10,7 @@
 //		Aplicar         func(contenido []byte) error                 // nil = al reiniciar
 //	}
 //	func SeccionFlags(aplicar func(flags.Features) error) Seccion // "flags", features.json
-//	func SeccionAtajos() Seccion                                  // "atajos", atajos.json
+//	func SeccionAtajos(aplicar func(atajos.Mapa)) Seccion                                  // "atajos", atajos.json
 //	func Nuevo(b *db.Base, dir string, u *usuarios.Servicio, a *auditoria.Servicio, s ...Seccion) (*Servicio, error)
 //	func (*Servicio) Leer(seccion string) (Estado, error)
 //	type Estado struct { Contenido []byte; Huella string; PendienteReinicio bool }
@@ -66,6 +66,7 @@ type entorno struct {
 	dueno     int64
 	svc       *configuracion.Servicio
 	aplicados []flags.Features
+	teclas    []atajos.Mapa // mapas aplicados
 	ctx       context.Context
 }
 
@@ -104,7 +105,7 @@ func nuevoEntorno(t *testing.T, acciones []string, extra ...configuracion.Seccio
 	}
 	secciones := append([]configuracion.Seccion{
 		configuracion.SeccionFlags(func(f flags.Features) error { e.aplicados = append(e.aplicados, f); return nil }),
-		configuracion.SeccionAtajos(),
+		configuracion.SeccionAtajos(func(m atajos.Mapa) { e.teclas = append(e.teclas, m) }),
 	}, extra...)
 	e.svc, err = configuracion.Nuevo(b, e.dir, e.usu, e.aud, secciones...)
 	if err != nil {
@@ -242,8 +243,8 @@ func TestGuardar_ImpresionAlInstante_RN21(t *testing.T) {
 	}
 }
 
-// Decisión del Dueño: el resto de los flags, al reiniciar (con aviso).
-func TestGuardar_AlReiniciar_RNF10(t *testing.T) {
+// Decisión del Dueño (propuesta 0149): el resto de los flags también rige al instante.
+func TestGuardar_TodoAlInstante_RNF10(t *testing.T) {
 	e := normal(t)
 	if e.leer("flags").PendienteReinicio {
 		t.Fatal("pendiente sin haber cambiado nada")
@@ -252,13 +253,11 @@ func TestGuardar_AlReiniciar_RNF10(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.PendienteReinicio || !e.leer("flags").PendienteReinicio {
-		t.Error("quiero PendienteReinicio")
+	if res.PendienteReinicio || e.leer("flags").PendienteReinicio {
+		t.Error("no tiene que esperar el reinicio")
 	}
-	for _, f := range e.aplicados {
-		if !f.FiadoEnabled || f.MasUsados.Dias != 7 {
-			t.Errorf("se aplicó en caliente un flag de reinicio: %+v", f)
-		}
+	if len(e.aplicados) != 1 || e.aplicados[0].FiadoEnabled || e.aplicados[0].MasUsados.Dias != 30 {
+		t.Errorf("aplicados = %+v; quiero el fiado apagado y 30 días", e.aplicados)
 	}
 	want := []string{"flags fiado_enabled true false", "flags mas_usados.dias 7 30"}
 	if got := e.auditados(); !slices.Equal(got, want) {
@@ -360,8 +359,11 @@ func TestGuardar_Atajos_RF27_CP46(t *testing.T) {
 		t.Errorf("se creó atajos.json: %v", err)
 	}
 	res, err := e.guardar("atajos", contenido("Alt+9"), pin)
-	if err != nil || !res.PendienteReinicio {
+	if err != nil || res.PendienteReinicio {
 		t.Fatalf("Alt+9 = %+v, %v", res, err)
+	}
+	if len(e.teclas) != 1 || e.teclas[0].Tecla(accion.Accion) != "Alt+9" {
+		t.Errorf("aplicadas = %+v; quiero Alt+9 al instante", e.teclas)
 	}
 	m, err := atajos.Cargar(filepath.Join(e.dir, "atajos.json"))
 	if err != nil || m.Tecla(accion.Accion) != "Alt+9" {

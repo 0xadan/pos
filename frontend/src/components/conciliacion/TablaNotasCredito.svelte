@@ -1,28 +1,32 @@
 <script lang="ts">
-  // Pestaña «Notas de Crédito» (dibujo Almacén ConciliacionNC): las NC del mes con la factura que anulan.
+  // Pestaña «Anuladas»: las Notas de Crédito del mes con la factura que anulan (RF-89).
   import type { NotaCreditoMes } from '../../lib/conciliacionApi'
-  import { cuitConGuiones, diaCorto, textoNC } from '../../lib/conciliacionVista'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import { diaCorto, textoNC } from '../../lib/conciliacionVista'
+  import Estado from '../base/Estado.svelte'
+  import Rejilla from './Rejilla.svelte'
 
-  let { filas }: { filas: readonly NotaCreditoMes[] } = $props()
+  let { filas, negocio }: { filas: readonly NotaCreditoMes[]; negocio: (cuit: string) => string } = $props()
 
-  const COLUMNAS = 'grid-cols-[3.5em_7.75em_10.625em_minmax(0,1fr)_7.5em]'
-  const ENCABEZADOS = [{ texto: 'Fecha' }, { texto: 'CUIT' }, { texto: 'Número' }, { texto: 'Factura' }, { texto: 'Monto', alinear: 'derecha' as const }]
+  const COLUMNAS = 'grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,11rem)_minmax(0,11rem)_8rem]'
 </script>
 
-<TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Notas de Crédito" vacia={filas.length === 0} testid="tabla-nc">
+<Rejilla
+  etiqueta="Notas de Crédito"
+  columnas={COLUMNAS}
+  encabezados={[{ texto: 'Fecha' }, { texto: 'Negocio' }, { texto: 'Número' }, { texto: 'Factura' }, { texto: 'Importe', derecha: true }]}
+  vacia={filas.length === 0}
+  testid="tabla-nc"
+>
   {#snippet vacio()}
-    <EstadoVacio icono="check" texto="No hubo Notas de Crédito en el mes." testid="nc-vacio" />
+    <div class="flex justify-center py-3" data-testid="nc-vacio"><Estado tono="listo" texto="No hubo Notas de Crédito en el mes." /></div>
   {/snippet}
   {#each filas as n (n.comprobanteId)}
-    <FilaGestion columnas={COLUMNAS} testid="fila-nc">
-      <span role="cell" class="celda-gestion tabular-nums">{diaCorto(n.fechaComprobante)}</span>
-      <span role="cell" class="celda-gestion text-[0.90625em] tabular-nums">{cuitConGuiones(n.cuit)}</span>
-      <span role="cell" class="celda-gestion tabular-nums">{n.numero}</span>
-      <span role="cell" class="celda-gestion tabular-nums">{n.facturaAsociada}</span>
-      <span role="cell" class="celda-gestion text-right tabular-nums">{textoNC(n.montoCentavos)}</span>
-    </FilaGestion>
+    <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-nc">
+      <span role="cell">{diaCorto(n.fechaComprobante)}</span>
+      <span role="cell" class="truncate">{negocio(n.cuit)}</span>
+      <span role="cell" class="truncate">{n.numero}</span>
+      <span role="cell" class="truncate">{n.facturaAsociada}</span>
+      <span role="cell" class="text-right">{textoNC(n.montoCentavos)}</span>
+    </div>
   {/each}
-</TablaGestion>
+</Rejilla>

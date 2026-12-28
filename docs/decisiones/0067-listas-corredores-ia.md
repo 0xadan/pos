@@ -1,6 +1,6 @@
 # 0067 — Listas de corredores con IA: PDF directo a Gemini, cotizaciones separadas de costos reales y comparación por costo unitario
 
-- Estado: aceptada (2026-12-16; backend en T-PC6-01, pantalla pendiente en `docs/tareas/FRONTEND-PENDIENTE.md`)
+- Estado: aceptada (2026-12-16; backend en T-PC6-01, pantalla pendiente en `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`)
 - Tarea: T-PC6-01
 - Requisitos: RF-17 (IA para listas de corredores), CU-03 (pasos 1–4 para listas), RN-17 (costos reales vs. estimados), RN-21 (auditoría solo si se tocan costos o precios), RN-24 (IA: solo Dueño, dato hostil, tope y registro), RNF-04, RNF-06, RNF-07, RNF-08, RNF-12 (centavos `int64`, pb), CP-17, CP-54
 
@@ -52,7 +52,7 @@ Las tablas son STRICT, con fechas UTC `2006-01-02T15:04:05.000Z` y triggers `*_s
 - Un PDF sale entero a Google; las listas de corredores no tienen datos de clientes, pero el archivo queda en `listas/` (0600, fuera del backup) hasta la purga o la confirmación.
 - Cambios en `CLAUDE.md`: sí, una línea en «Stack» y una en «Red» (ver T-PC6-01, F6). Gemini recibe el PDF o la foto solo con la acción «Leer lista».
 - Pendiente del maestro: propuesta 0042 (CU-03 sin `cantidad` en listas, paso 5 que no corre para listas, tablas de §7.2 y tope en RN-24).
-- Pantalla: sección «Listas de corredores» en Compras IA, en `docs/tareas/FRONTEND-PENDIENTE.md`.
+- Pantalla: sección «Listas de corredores» en Compras IA, en `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`.
 
 ## Cómo se revierte
 - Quitar las rutas de `backend/internal/compras_ia/adaptadores/http/rutas.go` y `backend/internal/catalogo/adaptadores/http/rutas.go`, y las tres entradas de `permisos.Vedadas`.

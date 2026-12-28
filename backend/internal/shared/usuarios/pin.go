@@ -29,6 +29,7 @@ var (
 	ErrFormatoPIN       error = errUsuario("El PIN tiene que tener de 4 a 8 números.")
 	ErrPINIncorrecto    error = errUsuario("PIN incorrecto.")
 	ErrPINSinConfigurar error = errUsuario("Falta configurar el PIN del Dueño.")
+	ErrPINRequerido     error = errUsuario("Ingresá el PIN del Dueño.")
 	ErrPINYaConfigurado error = errUsuario("El PIN ya está configurado.")
 	ErrNombreInvalido   error = errUsuario("Escribí un nombre de 1 a 40 letras.")
 	ErrNombreRepetido   error = errUsuario("Ya hay un usuario activo con ese nombre.")

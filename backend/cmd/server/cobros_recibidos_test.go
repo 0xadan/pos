@@ -103,3 +103,14 @@ func TestRun_PollerCobrosRecibidos_DespiertaYLista(t *testing.T) {
 		return s == http.StatusOK && json.Unmarshal(b, &res) == nil && len(res.Cobros) >= 3
 	})
 }
+
+// RF-80 RNF-10 (T-NUE-101): guardar solo el intervalo no vuelve el margen de aviso a sus valores por defecto.
+func TestConLoAnterior_ConservaElMargen(t *testing.T) {
+	got := string(conLoAnterior([]byte(`{"intervalo_s":30,"monto_cercano_pb":0,"monto_cercano_centavos":7}`), []byte(`{"intervalo_s":45}`)))
+	if want := `{"intervalo_s":45,"monto_cercano_centavos":7,"monto_cercano_pb":0}`; got != want {
+		t.Errorf("conLoAnterior = %s; quiero %s", got, want)
+	}
+	if got := string(conLoAnterior([]byte(`{}`), []byte(`x`))); got != "x" {
+		t.Errorf("JSON raro = %s; quiero el nuevo tal cual", got)
+	}
+}

@@ -19,6 +19,9 @@ func (e *Error) Is(target error) bool {
 // CodigoDatosInvalidos es el código de API de los datos mal cargados.
 const CodigoDatosInvalidos = "datos_invalidos"
 
+// CodigoSinPermiso es el mismo código que da una ruta vedada al Cajero (shared/permisos): 403.
+const CodigoSinPermiso = "sin_permiso"
+
 // Errores de certificado y datos.
 var (
 	ErrNoEsPEM             = &Error{CodigoDatosInvalidos, "El archivo tiene que estar en formato PEM (texto, no binario)."}
@@ -69,6 +72,7 @@ var (
 	ErrSinCertificado = &Error{CodigoSinCertificado, "Ese CUIT todavía no tiene certificado cargado."}
 	ErrPINRequerido   = &Error{CodigoPINRequerido, "Ingresá el PIN del Dueño."}
 	ErrPINIncorrecto  = &Error{CodigoPINIncorrecto, "El PIN del Dueño no coincide."}
-	ErrPINFormato     = &Error{CodigoPINFormato, "El PIN tiene que tener entre 4 y 6 números."}
 	ErrFaltaDueno     = &Error{CodigoFaltaDueno, "Falta configurar el PIN del Dueño."}
+	// ErrFacturasAtrasadas: al guardar saldrían solas facturas de cobros anteriores; hay que confirmarlo.
+	ErrFacturasAtrasadas = &Error{"facturas_atrasadas", "Van a salir facturas atrasadas. Hay que confirmarlo."}
 )

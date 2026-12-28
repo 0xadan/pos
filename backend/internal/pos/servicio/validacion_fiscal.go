@@ -28,7 +28,8 @@ type ReceptorGuardado struct {
 	Tope     *int64
 }
 
-// ConTopeReceptor conecta el tope de RN-09 (centavos; 0 = sin tope), leído en vivo, y la regla que lo aplica
+// ConTopeReceptor conecta el tope de RN-09 (centavos; 0 = sin tope), que se lee en cada cobro (hoy, el de config/features.json
+// al arrancar), y la regla que lo aplica
 // (fiscal/dominio.ExigeIdentificacion, inyectada en main.go para que RN-09 viva en un solo lugar).
 func (s *Servicio) ConTopeReceptor(tope func() dinero.Centavos, exige func(monto, tope dinero.Centavos) bool) *Servicio {
 	s.topeReceptor = tope
@@ -140,9 +141,10 @@ func (s *Servicio) evaluarApertura(ctx context.Context, q db.Ejecutor, v *domini
 	for _, c := range a.Comprobantes {
 		exige = exige || s.exigeIdentificacion(c.Monto, tope)
 	}
-	// 4. Receptor efectivo (dec. 11, P1): en EnCurso el nuevo pisa y se guarda solo si hace falta (exige, o tope apagado
-	// donde el receptor es opcional); sin nuevo, el guardado se conserva solo si hace falta (si no, se borra). En
-	// EsperandoPago NULL→valor, el mismo se reutiliza y uno distinto se rechaza.
+	// 4. Receptor efectivo (dec. 11; ADR 0137): en EnCurso el que llega pisa, se valida y se guarda siempre, también bajo
+	// el tope (el cliente pidió la factura a su nombre); sin nuevo, el guardado se conserva: al reabrir, la pantalla lo
+	// muestra como «Cliente identificado» y no lo vuelve a mandar. En EsperandoPago NULL→valor, el mismo se reutiliza y
+	// uno distinto se rechaza: uno solo por venta.
 	var efectivo, nuevoAValidar *ReceptorPedido
 	switch {
 	case v.Estado == dominio.VentaEsperandoPago && guardado.Receptor != nil:
@@ -150,9 +152,9 @@ func (s *Servicio) evaluarApertura(ctx context.Context, q db.Ejecutor, v *domini
 			return decisionApertura{}, dominio.ErrReceptorFijado
 		}
 		efectivo = guardado.Receptor // el fijado no se revalida (dec. 19)
-	case a.Receptor != nil && (exige || tope == 0):
+	case a.Receptor != nil:
 		efectivo, nuevoAValidar = a.Receptor, a.Receptor
-	case a.Receptor == nil && exige:
+	default:
 		efectivo = guardado.Receptor
 	}
 	if nuevoAValidar != nil {

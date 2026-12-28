@@ -33,6 +33,9 @@ type DatosProveedor struct {
 	// TocaPedidoMinimo dice si una modificación escribe PedidoMinimo (nil incluido, que lo borra). En false
 	// se conserva el guardado. En el alta siempre se escribe PedidoMinimo.
 	TocaPedidoMinimo bool
+	// Rubro es texto libre; TocaRubro, como TocaPedidoMinimo (una modificación sin el campo lo conserva).
+	Rubro     *string
+	TocaRubro bool
 }
 
 // Proveedor es un PROVEEDOR guardado (7.2, RF-66). Activo ⇔ sin deleted_at.
@@ -90,6 +93,9 @@ func ValidarProveedor(d DatosProveedor) (DatosProveedor, error) {
 		return d, err
 	}
 	if d.Notas, err = opcional(d.Notas, MaxNotas, "Las notas son muy largas (hasta 500 letras)."); err != nil {
+		return d, err
+	}
+	if d.Rubro, err = opcional(d.Rubro, 100, "El rubro es muy largo (hasta 100 letras)."); err != nil {
 		return d, err
 	}
 	if d.PedidoMinimo != nil {

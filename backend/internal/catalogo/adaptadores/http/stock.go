@@ -8,7 +8,7 @@ import (
 	"pos/backend/internal/shared/servidor"
 )
 
-// Ajuste manual del stock (T-PC6-04, RF-19, RN-05): solo el Dueño verificado, sin PIN.
+// Ajuste manual del stock (T-PC6-04, RF-19, RN-05): solo el Dueño verificado, sin PIN y con auditoría.
 
 type ajusteStockEntrada struct {
 	ClaveSolicitud         string `json:"clave_solicitud"`

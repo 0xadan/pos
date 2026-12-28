@@ -39,6 +39,8 @@ describe('sinonimosApi', () => {
     expect(pedir).toHaveBeenLastCalledWith('POST', '/api/sinonimos/3/activar')
     await c.desactivar(3)
     expect(pedir).toHaveBeenLastCalledWith('POST', '/api/sinonimos/3/desactivar')
+    await c.quitar(3)
+    expect(pedir).toHaveBeenLastCalledWith('DELETE', '/api/sinonimos/3')
   })
 
   it('rechaza un id inválido sin pedir nada', async () => {

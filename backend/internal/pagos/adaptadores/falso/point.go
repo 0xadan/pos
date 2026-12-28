@@ -2,6 +2,7 @@ package falso
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,15 +24,19 @@ type ordenPointFalsa struct {
 	cancelada         bool
 	cancelacionPedida bool
 	canceladaEn       time.Time
+	devuelta          bool
 }
 
 // TerminalPoint implementa dominio.TerminalTarjeta simulando Mercado Pago Point
 // sin red: es programable y determinista por prefijo de token TEST-point-*.
 type TerminalPoint struct {
+	alDevolver       func() (bool, error)
+	devoluciones     int
 	mu               sync.Mutex
 	reloj            reloj.Reloj
 	err              error
 	rechazo          string
+	cuotasPagadas    *int // nil: las del pedido
 	ordenes          map[string]*ordenPointFalsa
 	porClave         map[string]string
 	llamadasCobro    []dominio.PedidoTerminalCobro
@@ -77,6 +82,27 @@ func (t *TerminalPoint) FallarCon(err error) {
 	defer t.mu.Unlock()
 	t.rechazo = ""
 	t.err = err
+}
+
+// PagarEnCuotas hace que el cliente pague en n cuotas, aunque el pedido lleve otras (0: la terminal no las informa).
+func (t *TerminalPoint) PagarEnCuotas(n int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.cuotasPagadas = &n
+}
+
+// cuotasDe son las cuotas que informa la terminal: las programadas, las del token «TEST-point-cuotas-<n>-» o las del pedido.
+func (t *TerminalPoint) cuotasDe(p dominio.PedidoTerminalCobro) int {
+	if t.cuotasPagadas != nil {
+		return *t.cuotasPagadas
+	}
+	if resto, ok := strings.CutPrefix(string(p.Token), "TEST-point-cuotas-"); ok {
+		n, _, _ := strings.Cut(resto, "-")
+		if v, err := strconv.Atoi(n); err == nil {
+			return v
+		}
+	}
+	return max(p.Cuotas, 1)
 }
 
 // LlamadasCobro devuelve una copia de los pedidos recibidos en Cobrar.
@@ -135,6 +161,9 @@ func (t *TerminalPoint) ver(o *ordenPointFalsa) dominio.RespuestaTerminal {
 		StatusMP: "created",
 	}
 	switch {
+	case o.devuelta:
+		r.Estado = dominio.TerminalDevuelto
+		r.StatusMP = "refunded"
 	case o.cancelada:
 		r.Estado = dominio.TerminalCancelado
 		r.StatusMP = "canceled"
@@ -158,10 +187,6 @@ func (t *TerminalPoint) ver(o *ordenPointFalsa) dominio.RespuestaTerminal {
 	case !strings.HasPrefix(tok, "TEST-point-rechaza-") && ahora.Sub(o.creada) >= demoraPagoPoint:
 		pagoID := "PAY" + strings.TrimPrefix(o.id, "ORDPT")
 		ext := "mp:" + pagoID
-		cuotas := o.pedido.Cuotas
-		if cuotas < 1 {
-			cuotas = 1
-		}
 		marca := o.pedido.MarcaTarjeta
 		if marca == "" {
 			marca = "visa"
@@ -172,7 +197,7 @@ func (t *TerminalPoint) ver(o *ordenPointFalsa) dominio.RespuestaTerminal {
 		r.IDExterno = &ext
 		r.MontoCentavos = o.pedido.MontoCentavos
 		r.MarcaTarjeta = marca
-		r.Cuotas = cuotas
+		r.Cuotas = t.cuotasDe(o.pedido)
 	case o.pedido.Vencimiento > 0 && ahora.Sub(o.creada) >= o.pedido.Vencimiento:
 		r.Estado = dominio.TerminalCancelado
 		r.StatusMP = "expired"
@@ -318,6 +343,20 @@ func (t *TerminalPoint) Cancelar(ctx context.Context, p dominio.PedidoTerminalEs
 	}, nil
 }
 
+// AlDevolver intercepta los pedidos de devolución: marcar dice si la orden queda «refunded». Solo pruebas.
+func (t *TerminalPoint) AlDevolver(f func() (marcar bool, err error)) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.alDevolver = f
+}
+
+// Devoluciones dice cuántas devoluciones se pidieron, para las pruebas.
+func (t *TerminalPoint) Devoluciones() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.devoluciones
+}
+
 // Devolver simula la devolución total o parcial de la orden Point.
 func (t *TerminalPoint) Devolver(ctx context.Context, p dominio.PedidoTerminalDevolucion) (dominio.RespuestaTerminal, error) {
 	if err := ctx.Err(); err != nil {
@@ -330,6 +369,17 @@ func (t *TerminalPoint) Devolver(ctx context.Context, p dominio.PedidoTerminalDe
 	}
 	if err := validarTokenPoint(p.Token); err != nil {
 		return dominio.RespuestaTerminal{}, err
+	}
+	t.devoluciones++
+	marcar, errDev := true, error(nil)
+	if t.alDevolver != nil {
+		marcar, errDev = t.alDevolver()
+	}
+	if o := t.ordenes[p.OrdenID]; o != nil && marcar {
+		o.devuelta = true
+	}
+	if errDev != nil {
+		return dominio.RespuestaTerminal{}, errDev
 	}
 	return dominio.RespuestaTerminal{
 		Estado:   dominio.TerminalDevuelto,

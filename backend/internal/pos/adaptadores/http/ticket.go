@@ -14,23 +14,29 @@ import (
 )
 
 type itemVentaSalida struct {
-	ID                     int64  `json:"id"`
-	VentaID                int64  `json:"venta_id"`
-	ProductoID             *int64 `json:"producto_id"`
-	RubroID                *int64 `json:"rubro_id"`
-	OfertaID               *int64 `json:"oferta_id"`
-	ItemAjustadoID         *int64 `json:"item_ajustado_id"`
-	Tipo                   string `json:"tipo"`
-	Descripcion            string `json:"descripcion"`
-	CantidadMilesimas      int64  `json:"cantidad_milesimas"`
-	UnidadesPorPack        int64  `json:"unidades_por_pack"`
-	PrecioUnitarioCentavos int64  `json:"precio_unitario_centavos"`
-	ImporteCentavos        int64  `json:"importe_centavos"`
-	CostoUnitarioCentavos  int64  `json:"costo_unitario_centavos"`
-	CostoEstimado          bool   `json:"costo_estimado"`
-	DevueltoMilesimas      int64  `json:"devuelto_milesimas"`
-	TieneAjuste            bool   `json:"tiene_ajuste"`
-	CreatedAt              string `json:"created_at"`
+	ID          int64  `json:"id"`
+	VentaID     int64  `json:"venta_id"`
+	ProductoID  *int64 `json:"producto_id"`
+	RubroID     *int64 `json:"rubro_id"`
+	RubroNombre string `json:"rubro_nombre,omitempty"`
+	OfertaID    *int64 `json:"oferta_id"`
+	// PRECIO, CANTIDAD, COMBO o CRUZADA; null sin oferta. La caja pone «Oferta» en las de PRECIO (propuesta 0130).
+	OfertaTipo             *string `json:"oferta_tipo"`
+	OfertaVeces            int64   `json:"oferta_veces,omitempty"` // en el AJUSTE: cuántas veces entró la oferta en el ticket
+	ItemAjustadoID         *int64  `json:"item_ajustado_id"`
+	Tipo                   string  `json:"tipo"`
+	Descripcion            string  `json:"descripcion"`
+	CantidadMilesimas      int64   `json:"cantidad_milesimas"`
+	UnidadesPorPack        int64   `json:"unidades_por_pack"`
+	PrecioUnitarioCentavos int64   `json:"precio_unitario_centavos"`
+	ImporteCentavos        int64   `json:"importe_centavos"`
+	CostoUnitarioCentavos  int64   `json:"costo_unitario_centavos"`
+	CostoEstimado          bool    `json:"costo_estimado"`
+	DevueltoMilesimas      int64   `json:"devuelto_milesimas"`
+	TieneAjuste            bool    `json:"tiene_ajuste"`
+	CreatedAt              string  `json:"created_at"`
+	// Fecha de vencimiento de la ficha (AAAA-MM-DD): la caja avisa si ya pasó, sin frenar la venta (RF-36).
+	VenceEl string `json:"vence_el,omitempty"`
 }
 
 type clienteVentaSalida struct {
@@ -57,6 +63,8 @@ type ventaSalida struct {
 	Estado             string              `json:"estado"`
 	FacturarManual     bool                `json:"facturar_manual"`
 	MotivoCancelacion  *string             `json:"motivo_cancelacion"`
+	Nota               *string             `json:"nota"`
+	Sena               *string             `json:"sena"`
 	Unidades           int64               `json:"unidades"`
 	UltimoItemID       *int64              `json:"ultimo_item_id"`
 	CreatedAt          string              `json:"created_at"`
@@ -90,12 +98,19 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 	}
 	items := make([]itemVentaSalida, 0, len(v.Items))
 	for _, it := range v.Items {
+		var veces int64
+		if it.Tipo == dominio.ItemAjuste && it.OfertaID != nil && it.CantidadMilesimas > 0 {
+			veces = dominio.VecesDeOferta(v.Items, *it.OfertaID)
+		}
 		items = append(items, itemVentaSalida{
 			ID:                     it.ID,
 			VentaID:                it.VentaID,
 			ProductoID:             it.ProductoID,
 			RubroID:                it.RubroID,
+			RubroNombre:            it.RubroNombre,
 			OfertaID:               it.OfertaID,
+			OfertaTipo:             textoONulo(string(it.OfertaTipo)),
+			OfertaVeces:            veces,
 			ItemAjustadoID:         it.ItemAjustadoID,
 			Tipo:                   string(it.Tipo),
 			Descripcion:            it.Descripcion,
@@ -108,6 +123,7 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 			DevueltoMilesimas:      int64(it.DevueltoMilesimas),
 			TieneAjuste:            it.TieneAjuste,
 			CreatedAt:              db.Fecha(it.CreatedAt),
+			VenceEl:                it.VenceEl,
 		})
 	}
 	var cli *clienteVentaSalida
@@ -135,6 +151,8 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 		TotalFinalCentavos: int64(v.TotalFinalCentavos),
 		Estado:             string(v.Estado),
 		FacturarManual:     v.FacturarManual,
+		Nota:               v.Nota,
+		Sena:               v.Sena,
 		MotivoCancelacion:  v.MotivoCancelacion,
 		Unidades:           v.Unidades(),
 		UltimoItemID:       v.UltimoItemID,
@@ -268,6 +286,10 @@ type productoPanelSalida struct {
 	RubroNombre         string  `json:"rubro_nombre"`
 	Activo              bool    `json:"activo"`
 	FotoURL             *string `json:"foto_url"`
+	// Precio de la oferta que rige ahora (por unidad o por kilo) y su oferta; null = sin precio de oferta (propuesta 0130).
+	PrecioOfertaCentavos *int64             `json:"precio_oferta_centavos"`
+	OfertaID             *int64             `json:"oferta_id"`
+	PorCantidad          *porCantidadSalida `json:"oferta_cantidad"`
 }
 
 type categoriaPanelSalida struct {
@@ -280,28 +302,69 @@ type categoriaPanelSalida struct {
 }
 
 type panelSalida struct {
-	TurnoID    int64                  `json:"turno_id"`
+	TurnoID    *int64                 `json:"turno_id"` // null sin turno abierto
 	MasUsados  []productoPanelSalida  `json:"mas_usados"`
 	Categorias []categoriaPanelSalida `json:"categorias"`
 }
 
-func salidaProductoPanel(p dominio.ProductoPanel) productoPanelSalida {
-	return productoPanelSalida{
-		Posicion:            p.Posicion,
-		ProductoID:          p.ProductoID,
-		Nombre:              p.Nombre,
-		Tipo:                p.Tipo,
-		CodigoGenerico:      p.CodigoGenerico,
-		PLU:                 p.PLU,
-		PrecioVentaCentavos: centavosPtr(p.PrecioVentaCentavos),
-		PrecioKgCentavos:    centavosPtr(p.PrecioKgCentavos),
-		CategoriaID:         p.CategoriaID,
-		CategoriaNombre:     p.CategoriaNombre,
-		RubroID:             p.RubroID,
-		RubroNombre:         p.RubroNombre,
-		Activo:              p.Activo,
-		FotoURL:             p.FotoURL,
+// textoONulo devuelve nil para el texto vacío.
+func textoONulo(s string) *string {
+	if s == "" {
+		return nil
 	}
+	return &s
+}
+
+// porCantidadSalida es una oferta «2 por $3.500»; null = no hay (propuesta 0146).
+type porCantidadSalida struct {
+	OfertaID       int64 `json:"oferta_id"`
+	Cantidad       int64 `json:"cantidad"`
+	PrecioCentavos int64 `json:"precio_centavos"`
+}
+
+func salidaPorCantidad(o *dominio.PorCantidad) *porCantidadSalida {
+	if o == nil {
+		return nil
+	}
+	return &porCantidadSalida{OfertaID: o.OfertaID, Cantidad: o.Cantidad, PrecioCentavos: int64(o.PrecioCentavos)}
+}
+
+func salidaPrecioOferta(o *dominio.PrecioOferta) (precio, oferta *int64) {
+	if o == nil {
+		return nil, nil
+	}
+	return centavosPtr(&o.PrecioCentavos), &o.OfertaID
+}
+
+func salidaProductoPanel(p dominio.ProductoPanel) productoPanelSalida {
+	precio, oferta := salidaPrecioOferta(p.EnOferta)
+	return productoPanelSalida{
+		Posicion:             p.Posicion,
+		ProductoID:           p.ProductoID,
+		Nombre:               p.Nombre,
+		Tipo:                 p.Tipo,
+		CodigoGenerico:       p.CodigoGenerico,
+		PLU:                  p.PLU,
+		PrecioVentaCentavos:  centavosPtr(p.PrecioVentaCentavos),
+		PrecioKgCentavos:     centavosPtr(p.PrecioKgCentavos),
+		CategoriaID:          p.CategoriaID,
+		CategoriaNombre:      p.CategoriaNombre,
+		RubroID:              p.RubroID,
+		RubroNombre:          p.RubroNombre,
+		Activo:               p.Activo,
+		FotoURL:              p.FotoURL,
+		PrecioOfertaCentavos: precio,
+		OfertaID:             oferta,
+		PorCantidad:          salidaPorCantidad(p.PorCantidad),
+	}
+}
+
+// idONulo devuelve nil para el id 0.
+func idONulo(id int64) *int64 {
+	if id == 0 {
+		return nil
+	}
+	return &id
 }
 
 func (m *manejador) panel(w http.ResponseWriter, r *http.Request) {
@@ -330,7 +393,7 @@ func (m *manejador) panel(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, panelSalida{
-		TurnoID:    p.TurnoID,
+		TurnoID:    idONulo(p.TurnoID),
 		MasUsados:  masUsados,
 		Categorias: cats,
 	})
@@ -347,6 +410,10 @@ type codigoCajaSalida struct {
 	RubroID             int64   `json:"rubro_id"`
 	RubroNombre         string  `json:"rubro_nombre"`
 	CategoriaNombre     string  `json:"categoria_nombre"`
+	// Precio de la oferta que rige ahora (por unidad o por kilo) y su oferta; null = sin precio de oferta (propuesta 0130).
+	PrecioOfertaCentavos *int64             `json:"precio_oferta_centavos"`
+	OfertaID             *int64             `json:"oferta_id"`
+	PorCantidad          *porCantidadSalida `json:"oferta_cantidad"`
 }
 
 type respuestaCodigoCaja struct {
@@ -359,20 +426,26 @@ func (m *manejador) consultarCodigo(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, respuestaCodigoCaja{
-		Producto: codigoCajaSalida{
-			ProductoID:          prod.ProductoID,
-			Nombre:              prod.Nombre,
-			Tipo:                prod.Tipo,
-			CodigoGenerico:      prod.CodigoGenerico,
-			PLU:                 prod.PLU,
-			PrecioVentaCentavos: centavosPtr(prod.PrecioVentaCentavos),
-			PrecioKgCentavos:    centavosPtr(prod.PrecioKgCentavos),
-			RubroID:             prod.RubroID,
-			RubroNombre:         prod.RubroNombre,
-			CategoriaNombre:     prod.CategoriaNombre,
-		},
-	})
+	servidor.ResponderJSON(w, http.StatusOK, respuestaCodigoCaja{Producto: salidaCodigoCaja(prod)})
+}
+
+func salidaCodigoCaja(prod dominio.ProductoTicket) codigoCajaSalida {
+	precio, oferta := salidaPrecioOferta(prod.EnOferta)
+	return codigoCajaSalida{
+		ProductoID:           prod.ProductoID,
+		Nombre:               prod.Nombre,
+		Tipo:                 prod.Tipo,
+		CodigoGenerico:       prod.CodigoGenerico,
+		PLU:                  prod.PLU,
+		PrecioVentaCentavos:  centavosPtr(prod.PrecioVentaCentavos),
+		PrecioKgCentavos:     centavosPtr(prod.PrecioKgCentavos),
+		RubroID:              prod.RubroID,
+		RubroNombre:          prod.RubroNombre,
+		CategoriaNombre:      prod.CategoriaNombre,
+		PrecioOfertaCentavos: precio,
+		OfertaID:             oferta,
+		PorCantidad:          salidaPorCantidad(prod.PorCantidad),
+	}
 }
 
 type agregarPesableEntrada struct {
@@ -446,6 +519,36 @@ func (m *manejador) suprimirItem(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
+}
+
+func (m *manejador) quitarItem(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Ese ítem no es válido."))
+		return
+	}
+	v, err := m.svc.QuitarItem(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
+}
+
+func (m *manejador) restaurarItem(w http.ResponseWriter, r *http.Request) {
+	ventaID, errVenta := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("item_id"), 10, 64)
+	if errVenta != nil || ventaID <= 0 || err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Ese ítem no es válido."))
+		return
+	}
+	v, err := m.svc.RestaurarItem(r.Context(), ventaID, id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	m.svc.AvisarVisor(r.Context()) // la ruta no está bajo /api/caja/
 	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
 }
 

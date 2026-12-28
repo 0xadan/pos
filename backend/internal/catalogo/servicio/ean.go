@@ -9,6 +9,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
 )
 
 // EntradaCacheEAN es lo que una fuente contestó sobre un código (RF-12, ADR
@@ -19,6 +20,7 @@ type EntradaCacheEAN struct {
 	Resultado    dominio.ResultadoEAN
 	ConsultadoEn time.Time
 	Vieja        bool
+	Descartada   bool // el Dueño dijo que esa foto no sirve (ADR 0135)
 }
 
 // FilaCacheEAN es una fila de CACHE_EAN (RF-12): una entrada por fuente. Lo
@@ -105,16 +107,45 @@ func (s *Servicio) ConsultarEAN(ctx context.Context, codigo string) (dominio.Res
 	if resp.Estado != "" {
 		return resp, nil
 	}
+	fotos := s.fuentesFotoActivas()
+	if len(fotos) == 0 {
+		return s.consultarCadenaEAN(ctx, codigo, fila)
+	}
+	// Las fuentes de foto se consultan a la vez que la cadena: no alargan el alta.
+	fila.Codigo = codigo
+	listo := make(chan struct{})
+	go func() {
+		defer close(listo)
+		defer registro.AtajarPanico(nil, "foto del alta") // B-056
+		if _, _, err := s.consultarFotos(context.WithoutCancel(ctx), fila, fotos); err != nil {
+			slog.WarnContext(ctx, "no se pudo guardar la foto encontrada", "ean", codigo, "error", err)
+		}
+	}()
+	resp, err = s.consultarCadenaEAN(ctx, codigo, fila)
+	<-listo
+	// La foto va aunque la cadena no conozca el nombre o no haya contestado (ADR 0135).
+	if err != nil {
+		return resp, err
+	}
+	if fila, err = s.leerFilaEAN(ctx, codigo); err != nil {
+		return dominio.RespuestaEAN{}, err
+	}
+	if op := s.opcionesDeFila(fila, true); len(op) > 0 {
+		resp.Foto = &op[0].FotoSugeridaEAN
+	}
+	return resp, nil
+}
+
+// consultarCadenaEAN recorre las fuentes prendidas con lo que ya hay en la
+// caché y guarda lo nuevo.
+func (s *Servicio) consultarCadenaEAN(ctx context.Context, codigo string, fila FilaCacheEAN) (dominio.RespuestaEAN, error) {
+	var resp dominio.RespuestaEAN
 	activas := s.fuentesEANActivas()
 	if len(activas) == 0 {
 		return dominio.RespuestaEAN{Estado: dominio.EstadoEANSinConexion}, nil
 	}
 
 	ahora := s.reloj.Ahora()
-	entradas := make(map[string]EntradaCacheEAN, len(fila.Entradas)+len(activas))
-	for f, e := range fila.Entradas {
-		entradas[f] = e
-	}
 	plazo := s.plazoCadenaEAN
 	if plazo <= 0 {
 		plazo = dominio.PlazoCadenaEAN
@@ -128,13 +159,13 @@ func (s *Servicio) ConsultarEAN(ctx context.Context, codigo string) (dominio.Res
 		encontrados = map[string]dominio.ResultadoEAN{}
 		vistas      []string
 		consultadas int
-		cambio      bool
+		nuevas      = map[string]EntradaCacheEAN{}
 		huboFalla   bool
 	)
 	for i, f := range activas {
 		nombre := f.Fuente()
 		orden = append(orden, nombre)
-		e, hay := entradas[nombre]
+		e, hay := fila.Entradas[nombre]
 		if hay && !e.Vieja && (e.Encontrado || ahora.Sub(e.ConsultadoEn) <= dominio.VencimientoEANNoEncontrado) {
 			// Lo que ya está en la caché se usa siempre: no cuesta un pedido.
 			vistas = append(vistas, nombre)
@@ -157,12 +188,12 @@ func (s *Servicio) ConsultarEAN(ctx context.Context, codigo string) (dominio.Res
 		switch {
 		case errFte == nil:
 			res.Codigo = codigo
-			entradas[nombre] = EntradaCacheEAN{Encontrado: true, Resultado: res, ConsultadoEn: ahora}
+			nuevas[nombre] = EntradaCacheEAN{Encontrado: true, Resultado: res, ConsultadoEn: ahora}
 			encontrados[nombre] = res
-			vistas, cambio = append(vistas, nombre), true
+			vistas = append(vistas, nombre)
 		case errors.Is(errFte, dominio.ErrEANNoEncontrado):
-			entradas[nombre] = EntradaCacheEAN{ConsultadoEn: ahora}
-			vistas, cambio = append(vistas, nombre), true
+			nuevas[nombre] = EntradaCacheEAN{ConsultadoEn: ahora}
+			vistas = append(vistas, nombre)
 		default:
 			huboFalla = true
 			if !errors.Is(errFte, dominio.ErrEANSinConexion) {
@@ -174,13 +205,9 @@ func (s *Servicio) ConsultarEAN(ctx context.Context, codigo string) (dominio.Res
 			}
 		}
 	}
-	if cambio {
-		nueva := FilaCacheEAN{Codigo: codigo, Entradas: entradas, ConsultadoEn: ahora}
+	if len(nuevas) > 0 {
 		// Se guarda aunque la pantalla ya no espere la respuesta.
-		ctxGuardar := context.WithoutCancel(ctx)
-		if err := s.base.EnTransaccion(ctxGuardar, func(tx db.Ejecutor) error {
-			return s.repo.GuardarCacheEAN(ctxGuardar, tx, nueva)
-		}); err != nil {
+		if err := s.guardarEntradasEAN(context.WithoutCancel(ctx), codigo, nuevas); err != nil {
 			// La caché no corta el alta: se responde igual.
 			slog.WarnContext(ctx, "no se pudo guardar la caché EAN", "ean", codigo, "error", err)
 		}

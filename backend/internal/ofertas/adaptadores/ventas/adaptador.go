@@ -16,7 +16,25 @@ import (
 // Adaptador implementa servicio.Ventas sobre *posservicio.Servicio.
 type Adaptador struct{ svc *posservicio.Servicio }
 
-var _ ofservicio.Ventas = (*Adaptador)(nil)
+var (
+	_ ofservicio.Ventas        = (*Adaptador)(nil)
+	_ ofservicio.VentasDetalle = (*Adaptador)(nil)
+)
+
+// VendidoPorOferta es lo vendido en las líneas de cada oferta.
+func (a *Adaptador) VendidoPorOferta(ctx context.Context) (map[int64]dinero.Milesimas, error) {
+	return a.svc.VendidoPorOferta(ctx)
+}
+
+// VendidoDeProducto es lo vendido del producto en [desde, hasta).
+func (a *Adaptador) VendidoDeProducto(ctx context.Context, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error) {
+	return a.svc.VendidoDeProducto(ctx, productoID, desde, hasta)
+}
+
+// GananciaDeOfertas es la ganancia neta de lo vendido con oferta en [desde, hasta).
+func (a *Adaptador) GananciaDeOfertas(ctx context.Context, desde, hasta time.Time) (dinero.Centavos, bool, error) {
+	return a.svc.GananciaDeOfertas(ctx, desde, hasta)
+}
 
 // Nuevo arma el adaptador.
 func Nuevo(svc *posservicio.Servicio) *Adaptador { return &Adaptador{svc: svc} }

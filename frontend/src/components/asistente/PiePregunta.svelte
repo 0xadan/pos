@@ -1,36 +1,34 @@
 <script lang="ts">
-  // Pie del Asistente (dibujos AsistenteVacio, Escribiendo, Respondiendo, Cupo): el campo «Consulta» (una línea,
-  // 1000 letras) y «Enviar», apagado con el campo vacío. Mientras responde, el campo se apaga y «Enviar» pasa a
-  // «Cancelar». Enter en el campo envía (lo reparte la caja con confirmar() o el propio campo).
+  // Pie de la conversación (H-Asistente, H-Boleta): adjuntar la boleta (y decir de qué proveedor es), la pregunta y
+  // «Preguntar». Mientras responde o sin cupo, todo apagado.
   import { tick } from 'svelte'
   import { MAX_LETRAS_CONSULTA } from '../../lib/asistente'
   import type { AdjuntoVista } from '../../lib/asistenteVista'
-  import TiraAdjunto from './TiraAdjunto.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
 
   interface Props {
     texto: string
     respondiendo: boolean
-    /** Campo y botón apagados (cupo agotado, no se puede usar). */
+    /** Campo y botones apagados (cupo agotado, cargando). */
     apagado: boolean
     bordeRojo: boolean
     onTexto: (t: string) => void
     onEnviar: () => void
-    onCancelar: () => void
-    /** Se pidió cancelar y todavía no terminó: el botón dice «Cancelando…» y no se toca. */
-    cancelando?: boolean
     campo?: HTMLInputElement
-    /** La boleta elegida (RF-83); la tira se ve solo mientras no se está respondiendo. */
     adjunto?: AdjuntoVista | null
     proveedores?: Array<{ id: number; nombre: string }>
     onAdjuntar?: (f: File) => void
     onQuitar?: () => void
     onProveedor?: (id: number | null) => void
   }
-  let { texto, respondiendo, apagado, bordeRojo, onTexto, onEnviar, onCancelar, cancelando = false, campo = $bindable(), adjunto = null, proveedores = [], onAdjuntar, onQuitar, onProveedor }: Props = $props()
+  let { texto, respondiendo, apagado, bordeRojo, onTexto, onEnviar, campo = $bindable(), adjunto = null, proveedores = [], onAdjuntar, onQuitar, onProveedor }: Props = $props()
 
+  // La lámina no dibuja cómo sacar la foto: queda como última opción de «Proveedor».
+  const QUITAR = 'quitar'
   let archivo: HTMLInputElement | undefined = $state()
-  const conTira = $derived(adjunto !== null && !respondiendo)
-  const sinAdjuntar = $derived(respondiendo || apagado)
+  const bloqueado = $derived(respondiendo || apagado)
+  const APAGADO = 'disabled:border-dashed! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!'
 
   function alElegir(ev: Event & { currentTarget: HTMLInputElement }): void {
     const f = ev.currentTarget.files?.[0]
@@ -38,77 +36,63 @@
     if (f) onAdjuntar?.(f)
   }
 
-  const sinTexto = $derived(texto.trim() === '')
-
-  // Al apagarse el campo el navegador le saca el foco: cuando vuelve a quedar libre (respuesta, fallo o cancelación)
-  // se lo devolvemos para que Enter siga escribiendo y enviando.
+  // Al apagarse el campo el navegador le saca el foco: cuando vuelve a quedar libre se lo devolvemos.
   let estabaApagado = false
   $effect(() => {
-    const apagadoAhora = respondiendo || apagado
-    if (estabaApagado && !apagadoAhora) void tick().then(() => campo?.focus())
-    estabaApagado = apagadoAhora
+    const ahora = bloqueado
+    if (estabaApagado && !ahora) void tick().then(() => campo?.focus())
+    estabaApagado = ahora
   })
 </script>
 
-<footer class="flex shrink-0 flex-col justify-center gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em] {conTira ? 'py-[1em]' : 'h-[calc(5.5em+1px)]'}">
-  {#if conTira && adjunto}
-    <TiraAdjunto {adjunto} {proveedores} onProveedor={(id) => onProveedor?.(id)} onQuitar={() => onQuitar?.()} />
+<footer class="flex shrink-0 flex-wrap items-center gap-2 border-t border-linea pt-3">
+  <input bind:this={archivo} type="file" accept="image/jpeg,image/png" class="hidden" tabindex="-1" aria-hidden="true" data-testid="asistente-archivo" onchange={alElegir} />
+  <Boton tamano="codigo" class={APAGADO} disabled={bloqueado} title={adjunto?.nombre} data-testid="asistente-adjuntar" onclick={() => archivo?.click()}>Adjuntar una boleta</Boton>
+  {#if adjunto}
+    <span class="flex min-w-0 items-center gap-2" data-testid="asistente-tira" data-error-foto={adjunto.error === 'foto' ? '' : undefined}>
+      <label class="flex h-10 items-center gap-1.5 rounded-control border px-2.5 text-detalle whitespace-nowrap {adjunto.error === null ? 'border-borde-control' : 'border-error shadow-[inset_0_0_0_1px_var(--color-error)]'}">
+        <span>Proveedor:</span>
+        <select
+          class="sin-aro field-sizing-content max-w-40 min-w-0 cursor-pointer appearance-none truncate border-0 bg-transparent font-bold outline-none"
+          value={adjunto.proveedorId === null ? '' : String(adjunto.proveedorId)}
+          aria-invalid={adjunto.error === 'proveedor' ? 'true' : undefined}
+          disabled={bloqueado}
+          data-testid="asistente-proveedor"
+          onchange={(ev) => {
+            const v = ev.currentTarget.value
+            if (v === QUITAR) onQuitar?.()
+            else onProveedor?.(v === '' ? null : Number(v))
+          }}
+        >
+          <option value="">Elegir…</option>
+          {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
+          <option value={QUITAR}>Quitar la foto</option>
+        </select>
+        <Icono nombre="abajo" tamano={14} />
+      </label>
+      <span class="sr-only" data-testid="asistente-adjunto-nombre">{adjunto.nombre}</span>
+    </span>
   {/if}
-  <div class="flex items-center gap-[0.75em]">
-  <input
-    bind:this={archivo}
-    type="file"
-    accept="image/jpeg,image/png"
-    class="hidden"
-    tabindex="-1"
-    aria-hidden="true"
-    data-testid="asistente-archivo"
-    onchange={alElegir}
-  />
-  <button
-    type="button"
-    disabled={sinAdjuntar}
-    class="flex h-[3.5em] shrink-0 items-center justify-center gap-[0.5em] rounded-[0.625em] border px-[1.25em] font-semibold {sinAdjuntar
-      ? 'border-superficie-2 bg-superficie-2 text-tinta-3'
-      : 'border-borde bg-white text-tinta hover:bg-suave'}"
-    data-testid="asistente-adjuntar"
-    onclick={() => archivo?.click()}
-  >
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
-    {conTira ? 'Cambiar foto' : 'Adjuntar boleta'}
-  </button>
+  <!-- Mientras responde, la pregunta ya está en la conversación: el campo solo dice que espere. El texto se conserva
+       para reintentar. -->
   <input
     bind:this={campo}
     type="text"
     aria-label="Consulta"
-    placeholder="Escribí tu consulta"
+    placeholder={respondiendo ? 'Esperá a que termine de responder' : 'Preguntá algo sobre tu negocio'}
     maxlength={MAX_LETRAS_CONSULTA}
     autocomplete="off"
-    disabled={respondiendo || apagado}
-    value={texto}
+    disabled={bloqueado}
+    value={respondiendo ? '' : texto}
     data-testid="asistente-campo"
-    class="h-[3.5em] min-w-0 flex-1 rounded-[0.625em] border bg-white px-[0.875em] text-[1.0625em] text-tinta outline-none disabled:border-superficie-2 disabled:bg-superficie-2 {bordeRojo
-      ? 'border-2 border-error'
-      : 'border-borde-fuerte'}"
+    class="h-10 min-w-40 flex-1 rounded-control border bg-superficie px-3 text-control text-tinta placeholder:text-tinta-suave disabled:border-dashed disabled:border-borde-control disabled:bg-fondo {bordeRojo ? 'border-error shadow-[inset_0_0_0_1px_var(--color-error)]' : 'border-borde-control'}"
     oninput={(ev) => onTexto(ev.currentTarget.value)}
+    onkeydown={(ev) => {
+      if (ev.key === 'Enter' && !ev.repeat) {
+        ev.preventDefault()
+        onEnviar()
+      }
+    }}
   />
-  {#if respondiendo}
-    <button
-      type="button"
-      class="h-[3.5em] shrink-0 rounded-[0.625em] border border-borde bg-white px-[1.5em] text-[1.0625em] font-semibold text-tinta hover:bg-suave"
-      data-testid="asistente-cancelar"
-      disabled={cancelando}
-      aria-live="polite"
-      onclick={onCancelar}>{cancelando ? 'Cancelando…' : 'Cancelar'}</button
-    >
-  {:else}
-    <button
-      type="button"
-      disabled={apagado || sinTexto}
-      class="h-[3.75em] shrink-0 rounded-[0.75em] bg-marca px-[1.75em] text-[1.25em] font-bold text-white hover:bg-marca-oscuro disabled:bg-superficie-2 disabled:text-tinta-3 disabled:hover:bg-superficie-2"
-      data-testid="asistente-enviar"
-      onclick={onEnviar}>Enviar</button
-    >
-  {/if}
-  </div>
+  <Boton tamano="codigo" variante={bloqueado ? 'secundario' : 'principal'} class={APAGADO} disabled={bloqueado} data-testid="asistente-enviar" onclick={onEnviar}>Preguntar</Boton>
 </footer>

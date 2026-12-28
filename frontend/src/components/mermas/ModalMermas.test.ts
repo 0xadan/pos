@@ -1,10 +1,10 @@
 // Mermas y consumo (RF-51, CP-15, T-PC5-07). Sin DOM (Vitest corre en node): las vistas se prueban con el HTML que
 // genera Svelte en el servidor; la carga, el error único y los períodos, con lib/mermasVista.ts y lib/periodo.ts. Los
-// clics, el foco y el 201 real van en Playwright (e2e/mermas.spec.ts, tanda 3). Datos del dibujo Mermas (Almacén).
+// clics, el foco y el 201 real van en Playwright (e2e/mermas.spec.ts, tanda 3).
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
 import type { ResumenMermas } from '../../lib/mermasApi'
-import type { EstadoMermas, VistaMermas } from '../../lib/mermasVista'
+import type { EstadoMermas } from '../../lib/mermasVista'
 import CuerpoMermas from './CuerpoMermas.svelte'
 import ModalMermas from './ModalMermas.svelte'
 
@@ -38,8 +38,8 @@ const VACIO: ResumenMermas = { ...MES, mermas: [], porProducto: [], costoMermaCe
 
 const listo = (resumen: ResumenMermas): EstadoMermas => ({ tipo: 'listo', resumen, periodo: PERIODO })
 
-function cuerpo(estado: EstadoMermas, vista: VistaMermas = 'bajas', destacadoId: number | null = null): string {
-  return render(CuerpoMermas, { props: { estado, vista, destacadoId, onReintentar: noop } }).body
+function cuerpo(estado: EstadoMermas, destacadoId: number | null = null): string {
+  return render(CuerpoMermas, { props: { estado, destacadoId, onReintentar: noop } }).body
 }
 
 function limpio(h: string): string {
@@ -47,35 +47,34 @@ function limpio(h: string): string {
 }
 
 describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
-  it('tarjetas del dibujo con su formato de pesos', () => {
+  it('las dos tarjetas de la lámina con su formato de pesos', () => {
     const h = cuerpo(listo(MES))
     expect(h).toMatch(/data-testid="mermas-total"[^>]*>\$13\.490</)
-    expect(h).toMatch(/data-testid="mermas-merma"[^>]*>\$10\.290</)
     expect(h).toMatch(/data-testid="mermas-consumo"[^>]*>\$3\.200</)
     expect(h).not.toContain('mermas-insignia-estimado')
     expect(h).not.toContain('role="alert"')
   })
 
-  it('Bajas: siete columnas, la más nueva primero, cantidad por unidad o en kg', () => {
+  it('Cada baja: seis columnas, la más nueva primero, cantidad por unidad o en kg', () => {
     const t = limpio(cuerpo(listo(MES)))
-    expect(t).toContain('Fecha Producto Tipo Cantidad Costo Motivo Usuario')
-    expect(t.indexOf('16/12 09:40')).toBeGreaterThan(-1)
-    expect(t.indexOf('16/12 09:40')).toBeLessThan(t.indexOf('15/12 18:05'))
-    expect(t).toContain('Yogur La Serenísima frutilla 190 g Merma 3 $2.550 Vencido Dueño')
-    expect(t).toContain('Jamón cocido Merma 0,350 kg $2.940 En mal estado Dueño')
-    expect(t).toContain('Café La Virginia 250 g Consumo interno 1 $3.200 Uso del local Dueño')
+    expect(t).toContain('Fecha Producto Cantidad Costo Motivo Quién')
+    // La celda muestra el día; la hora queda en el `title` (lámina I-Mermas).
+    const h = cuerpo(listo(MES))
+    expect(h).toContain('title="16/12 09:40">16/12<')
+    expect(h.indexOf('title="16/12 09:40"')).toBeLessThan(h.indexOf('title="15/12 18:05"'))
+    expect(t).toContain('Yogur La Serenísima frutilla 190 g 3 u. $2.550 Vencido Dueño')
+    expect(t).toContain('Jamón cocido 0,35 kg $2.940 En mal estado Dueño')
+    expect(t).toContain('Café La Virginia 250 g 1 u. $3.200 Uso del local Dueño')
     expect((cuerpo(listo(MES)).match(/data-testid="merma-fila"/g) ?? []).length).toBe(4)
   })
 
-  it('Por producto: cuatro columnas en el orden de la API', () => {
-    const h = cuerpo(listo(MES), 'producto')
-    const t = limpio(h)
-    expect(t).toContain('Producto Tipo Cantidad Costo')
-    expect(t).not.toContain('Fecha')
-    expect(t).toContain('Huevos blancos x 30 Merma 1 $4.800')
-    expect(t).toContain('Jamón cocido Merma 0,350 kg $2.940')
-    expect((h.match(/data-testid="merma-producto-fila"/g) ?? []).length).toBe(3)
-    expect(h).not.toContain('data-testid="merma-fila"')
+  it('solo «Cada baja»: sin selector de vistas; sin costos (Cajero, RN-24) no hay tarjetas ni columna Costo', () => {
+    expect(cuerpo(listo(MES))).not.toContain('Por producto')
+    const sin: ResumenMermas = { ...MES, costoMermaCentavos: null, costoConsumoCentavos: null, costoTotalCentavos: null, mermas: MES.mermas.map((m) => ({ ...m, costoCentavos: null, costoUnitarioCentavos: null })) }
+    const h = cuerpo(listo(sin))
+    expect(h).not.toContain('mermas-tarjetas')
+    expect(limpio(h)).toContain('Fecha Producto Cantidad Motivo Quién')
+    expect(h.replace(/<!--[\s\S]*?-->/g, '')).not.toContain('$')
   })
 
   it('costo estimado: insignia en el total y «Estimado» solo en las filas con costo_real=false', () => {
@@ -84,20 +83,19 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
     expect(h).toContain('data-testid="mermas-insignia-estimado"')
     expect(limpio(h)).toContain('Costo estimado')
     expect((h.match(/data-testid="merma-estimado"/g) ?? []).length).toBe(1)
-    expect(limpio(cuerpo(listo(r), 'producto'))).not.toContain('Estimado ')
   })
 
   it('la fila destacada lleva data-destacado y el fondo; las demás no', () => {
-    const h = cuerpo(listo(MES), 'bajas', 7)
+    const h = cuerpo(listo(MES), 7)
     expect((h.match(/data-destacado="true"/g) ?? []).length).toBe(1)
     expect((h.match(/data-destacado="false"/g) ?? []).length).toBe(3)
-    expect(h).toMatch(/bg-destacado[^>]*data-testid="merma-fila" data-destacado="true"/)
+    expect(h).toMatch(/bg-azul-claro[^>]*data-testid="merma-fila" data-destacado="true"/)
     expect(cuerpo(listo(MES))).not.toContain('data-destacado="true"')
   })
 
-  it('vacío: $0 en las tarjetas, cabecera y «Sin bajas en el período.»', () => {
+  it('vacío: $0 en las tarjetas, cabecera y el texto de la lámina', () => {
     const h = cuerpo(listo(VACIO))
-    expect(limpio(h)).toContain('Sin bajas en el período.')
+    expect(limpio(h)).toContain('No se dio de baja mercadería en este período.')
     expect(h).toContain('data-testid="mermas-vacio"')
     expect(limpio(h)).toContain('Probá con otro período.')
     expect(h).toMatch(/data-testid="mermas-total"[^>]*>\$0</)
@@ -115,7 +113,7 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
 
   it('cargando: tarjetas «—» y sin alerta; fecha a medias o invertida avisa sin pedir', () => {
     const h = cuerpo({ tipo: 'cargando' })
-    expect(h).toMatch(/data-testid="mermas-merma"[^>]*>—</)
+    expect(h).toMatch(/data-testid="mermas-total"[^>]*>—</)
     expect(h).toContain('data-testid="mermas-cargando"')
     expect(h).not.toContain('role="alert"')
     expect(limpio(cuerpo({ tipo: 'incompleto' }))).toContain('Completá las dos fechas.')
@@ -124,31 +122,19 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
   })
 })
 
-describe('Mermas y consumo: modal (RF-51, CP-15)', () => {
-  const h = render(ModalMermas, { props: { onCerrar: noop, onDarDeBaja: noop } }).body
+describe('Mermas y consumo: pantalla (RF-51, CP-15)', () => {
+  const h = render(ModalMermas, { props: {} }).body
   const t = limpio(h)
 
-  it('abre cargando: título, «Bajas | Por producto», «Este mes | Mes pasado | Otro rango» y la primaria', () => {
-    expect(t).toContain('Mermas y consumo')
+  it('abre cargando: período «Este mes», sin selector de vistas y las tarjetas «—»', () => {
+    expect(t).toContain('Informes')
     expect(h).toContain('data-testid="mermas-modal"')
-    expect(t).toContain('Bajas')
-    expect(t).toContain('Por producto')
+    expect(t).not.toContain('Por producto')
     expect(t).toContain('Este mes')
     expect(t).toContain('Mes pasado')
     expect(t).toContain('Otro rango')
-    expect(t).toContain('+ Dar de baja')
-    expect(h).toContain('data-testid="mermas-dar-de-baja"')
+    expect(h).toContain('data-testid="mermas-periodo"')
     expect(h).toMatch(/data-testid="mermas-total"[^>]*>—</)
-  })
-
-  it('«Este mes» es la píldora elegida y el pie no trae «✓ Baja registrada» sin baja nueva', () => {
-    expect(h).toMatch(/aria-checked="true"[^>]*data-testid="mermas-periodo-pildora-mes"|data-testid="mermas-periodo-pildora-mes"[^>]*aria-checked="true"/)
-    expect(t).not.toContain('✓ Baja registrada')
     expect(h).not.toContain('mermas-baja-hecha')
-  })
-
-  it('con una baja nueva, el modal sigue ofreciendo «+ Dar de baja»', () => {
-    const con = render(ModalMermas, { props: { onCerrar: noop, onDarDeBaja: noop, destacadoId: 7 } }).body
-    expect(limpio(con)).toContain('+ Dar de baja')
   })
 })

@@ -1,6 +1,6 @@
 # 0064 — Lista de reposición por rotación y pedidos al proveedor por WhatsApp
 
-- Estado: aceptada (2026-12-15; decisión del Dueño delegado, siempre la opción conservadora). Backend en T-PC6-02; pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`).
+- Estado: aceptada (2026-12-15; decisión del Dueño delegado, siempre la opción conservadora). Backend en T-PC6-02; pantalla pendiente (`docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`).
 - Tarea: T-PC6-02
 - Requisitos: RF-18 (lista de reposición), RF-90 (pedido al proveedor por WhatsApp), RN-05 (stock apagado: la rotación sale de las ventas), RN-21 (sin PIN ni auditoría; solo Dueño), CP-70, HU-14.
 

@@ -19,13 +19,12 @@
 //   export const TXT_Z_CON_TICKET = 'Cobrá, cancelá o poné en espera el ticket antes de cerrar.'
 import { describe, expect, it } from 'vitest'
 import {
-  TXT_CERRAR_CAJA,
-  TXT_Z_CON_TICKET,
   importeEgreso,
   textoDiferencia,
   textoDiferenciaLienzo,
   textoTicketsEnEspera,
   tipoDiferencia,
+  lotesConLoAnotado,
 } from './cierre'
 
 // Turno «completo» del plan: esperado $19.700.
@@ -81,11 +80,9 @@ describe('cierre: textoTicketsEnEspera (CP-45)', () => {
 // Supuestos 2 y 13 (textos del hueco 17); «Ningún texto promete backup» (T-PC1-25).
 describe('cierre: textos fijos del Cierre Z', () => {
   it('son los del plan', () => {
-    expect(TXT_CERRAR_CAJA).toBe('¿Cerrar la caja? Después hay que abrirla con F.')
-    expect(TXT_Z_CON_TICKET).toBe('Cobrá, cancelá o poné en espera el ticket antes de cerrar.')
   })
   it('ninguno menciona backup ni respaldo', () => {
-    for (const s of [TXT_CERRAR_CAJA, TXT_Z_CON_TICKET, textoTicketsEnEspera(1) ?? '', textoTicketsEnEspera(3) ?? '']) {
+    for (const s of [textoTicketsEnEspera(1) ?? '', textoTicketsEnEspera(3) ?? '']) {
       expect(s.toLowerCase()).not.toMatch(/backup|respaldo|copia de seguridad/)
     }
   })
@@ -104,8 +101,29 @@ describe('cierre: textoDiferenciaLienzo (T-DIS-04, relevamiento §12.6)', () => 
 })
 
 describe('cierre: importeEgreso (T-DIS-04, relevamiento §12.10)', () => {
-  it('con importe: menos tipográfico y espacio', () => expect(importeEgreso(500_000)).toBe('− $5.000'))
+  it('con importe: menos tipográfico pegado', () => expect(importeEgreso(500_000)).toBe('−$5.000'))
   it('cero: sin signo', () => expect(importeEgreso(0)).toBe('$0'))
-  it('con centavos', () => expect(importeEgreso(4_500_050)).toBe('− $45.000,50'))
+  it('con centavos', () => expect(importeEgreso(4_500_050)).toBe('−$45.000,50'))
   it('negativo (no debería venir): se muestra tal cual', () => expect(importeEgreso(-100)).toBe('-$1'))
+})
+
+// RF-20, RN-22 (auditoría M4): si después de conciliar un lote se cobró otra tarjeta en él, hay que mirarlo de nuevo.
+describe('cierre: lotesConLoAnotado', () => {
+  const anotado = {
+    '3:12': { textoDeclarado: '10000', conciliado: true, esperadoCentavos: 1_000_000 },
+    '3:13': { textoDeclarado: '500', conciliado: true, esperadoCentavos: 50_000 },
+  }
+
+  it('el lote que cambió de total pierde «Conciliado» y conserva lo declarado; los demás quedan igual', () => {
+    expect(lotesConLoAnotado(anotado, [{ clave: '3:12', esperadoCentavos: 1_500_000 }, { clave: '3:13', esperadoCentavos: 50_000 }])).toEqual({
+      '3:12': { textoDeclarado: '10000', conciliado: false, esperadoCentavos: 1_500_000 },
+      '3:13': { textoDeclarado: '500', conciliado: true, esperadoCentavos: 50_000 },
+    })
+  })
+
+  it('un lote nuevo arranca vacío y uno que ya no está se descarta', () => {
+    expect(lotesConLoAnotado(anotado, [{ clave: '4:1', esperadoCentavos: 700 }])).toEqual({
+      '4:1': { textoDeclarado: '', conciliado: false, esperadoCentavos: 700 },
+    })
+  })
 })

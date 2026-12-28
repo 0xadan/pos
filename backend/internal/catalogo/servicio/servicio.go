@@ -30,6 +30,16 @@ const (
 	AccionPrecioPackCambiado = "PRECIO_PACK_CAMBIADO"
 	// AccionCompraAnulada: compra mal cargada que se anuló (propuesta 0067), entidad compra.
 	AccionCompraAnulada = "COMPRA_ANULADA"
+	// AccionCompraPedidoCambiado: la compra pasó a otro pedido, o a ninguno (propuesta 0136), sin PIN, entidad compra.
+	AccionCompraPedidoCambiado = "COMPRA_PEDIDO_CAMBIADO"
+	// AccionCompraCargada y AccionProductoBaja (T-NUE-91): sin PIN, entidades compra y producto.
+	AccionCompraCargada = "COMPRA_CARGADA"
+	AccionProductoBaja  = "PRODUCTO_DADO_DE_BAJA"
+	// AccionAjusteStock: el Dueño corrigió a mano el stock de un producto (propuesta 0133), sin PIN, entidad producto.
+	AccionAjusteStock = "AJUSTE_STOCK"
+	// AccionPagoReabierto: un pago de la agenda marcado pagado por error vuelve a pendiente (propuesta 0078),
+	// entidad pago_pendiente, sin PIN.
+	AccionPagoReabierto = "PAGO_PENDIENTE_REABIERTO"
 	// AccionRubroBorrado: baja de un rubro vacío desde Productos (RN-21, sin PIN), entidad rubro.
 	AccionRubroBorrado = "RUBRO_BORRADO"
 	// Grupos de precio (T-DIS-23, RF-93, ADR 0081): sin PIN, entidad grupo_precio.
@@ -42,7 +52,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado,
+	return []string{AccionCompraCargada, AccionProductoBaja, AccionAjusteStock, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionCompraPedidoCambiado, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
@@ -73,11 +83,16 @@ type FiltroProductos struct {
 	IncluirBajas bool
 	// PrecioDesde deja los productos cuyo precio cambió desde ese momento (pantalla Etiquetas); cero = sin filtro.
 	PrecioDesde time.Time
-	// Revisar es un filtro de «Para revisar» (ADR 0086); PrecioAntes lo fija el servicio para precio_viejo.
+	// Revisar es un filtro de «Para revisar» (ADR 0086); PrecioAntes y VenceHasta los fija el servicio para
+	// precio_viejo y por_vencer.
 	Revisar     string
 	PrecioAntes time.Time
-	DesdeID     int64
-	Limite      int
+	VenceHasta  string
+	// OcultarAgotados deja afuera de por_vencer lo que controla stock y se quedó sin nada: ya no hay qué venza
+	// (propuesta 0149). Lo fija el servicio con el control global prendido.
+	OcultarAgotados bool
+	DesdeID         int64
+	Limite          int
 }
 
 // Unicidad dice qué valores de un producto ya usa otro producto activo.
@@ -152,16 +167,20 @@ type Repositorio interface {
 	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
 	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
 	// FijarCostoNeto guarda (nil = limpia) el costo sin impuestos y los ids de impuesto del producto (RF-92).
-	FijarCostoNeto(ctx context.Context, q db.Ejecutor, id int64, neto *dinero.Centavos, ids []int64) error
+	FijarCostoNeto(ctx context.Context, q db.Ejecutor, id int64, neto *dinero.Centavos, ids []int64, pct *dominio.PorcentajesCosto) error
 	// Impuestos de compra (RF-92): ListarImpuestosCompra trae solo los activos, IVA primero.
 	ListarImpuestosCompra(ctx context.Context, q db.Ejecutor) ([]dominio.ImpuestoCompra, error)
+	// ListarIVAQuitados, BajarIVA y ReponerIVA sacan y vuelven a ofrecer los renglones fijos de IVA.
+	ListarIVAQuitados(ctx context.Context, q db.Ejecutor) ([]dominio.ImpuestoCompra, error)
+	BajarIVA(ctx context.Context, tx db.Ejecutor, id int64) error
+	ReponerIVA(ctx context.Context, tx db.Ejecutor, pb dinero.PuntosBasicos) error
 	InsertarImpuestoCompra(ctx context.Context, q db.Ejecutor, nombre string, pb dinero.PuntosBasicos) (int64, error)
 	ActualizarImpuestoCompra(ctx context.Context, q db.Ejecutor, id int64, nombre string, pb dinero.PuntosBasicos) error
 	BajarImpuestoCompra(ctx context.Context, q db.Ejecutor, id int64) error
 	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
-	// FijarNotaVencimiento guarda la nota (nil = sin nota) y marca updated_at;
+	// FijarVenceEl guarda el vencimiento (nil = sin fecha) y marca updated_at;
 	// no toca precios ni precio_actualizado_en.
-	FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error
+	FijarVenceEl(ctx context.Context, q db.Ejecutor, id int64, fecha *string, ahora time.Time) error
 	// ListarDesactualizados: activos NORMAL/PESABLE con precio_actualizado_en < desde, el más viejo primero.
 	ListarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time, offset, limite int) ([]ProductoDesactualizado, error)
 	ContarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time) (int, error)
@@ -170,7 +189,6 @@ type Repositorio interface {
 	BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
 	BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (ProductoParaVenta, bool, error)
 	BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (ProductoParaVenta, bool, error)
-	BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (ProductoParaVenta, bool, error)
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]ProductoPanel, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoPanel, error)
 	// FijarFoto cambia foto_path si sigue valiendo anterior (CAS, RF-56); false = no coincidió.
@@ -190,6 +208,7 @@ type Repositorio interface {
 	ListarSinonimos(ctx context.Context, q db.Ejecutor, soloActivos bool) ([]dominio.Sinonimo, error)
 	// InsertarSinonimo: uno repetido da dominio.ErrSinonimoRepetido.
 	InsertarSinonimo(ctx context.Context, q db.Ejecutor, d dominio.DatosSinonimo, ahora time.Time) (int64, error)
+	QuitarSinonimo(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
 	FijarActivoSinonimo(ctx context.Context, q db.Ejecutor, id int64, activo bool, ahora time.Time) error
 	// MasVendidos: tickets distintos por producto desde «desde».
 	MasVendidos(ctx context.Context, q db.Ejecutor, desde time.Time) (map[int64]int, error)
@@ -228,6 +247,8 @@ type Repositorio interface {
 	InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error)
 	// Anulación (propuesta 0067). HistoriaCostos: para saber qué costo queda sin esa compra.
 	InsertarAnulacionCompra(ctx context.Context, q db.Ejecutor, compraID, usuarioID int64, ahora time.Time) error
+	// TieneSiguiente dice si el pago, o alguno de los que reemplaza, ya anotó el del mes siguiente.
+	TieneSiguiente(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	AnularPagoDeCompra(ctx context.Context, q db.Ejecutor, compraID, usuarioID int64, ahora time.Time) (bool, error)
 	HistoriaCostos(ctx context.Context, q db.Ejecutor, productos []int64) (dominio.HistoriaCostos, error)
 	// AsignarProveedorSiFalta no toca un producto que ya tiene proveedor.
@@ -235,7 +256,7 @@ type Repositorio interface {
 
 	// Importador StarPOS (T-PC1-06).
 	ListarProductosParaImportar(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoImportable, error)
-	ListarCodigosParaImportar(ctx context.Context, q db.Ejecutor) (map[string]int64, error)
+	ListarCodigosParaImportar(ctx context.Context, q db.Ejecutor) (codigos map[string]int64, packs map[string]bool, err error)
 	ListarMapeosImportacion(ctx context.Context, q db.Ejecutor, origen string) (map[string]int64, error)
 	GuardarMapeoImportacion(ctx context.Context, q db.Ejecutor, origen, claveOrigen string, productoID int64, ahora time.Time) error
 
@@ -246,6 +267,8 @@ type Repositorio interface {
 	// si no hay fila. GuardarCacheEAN es upsert (es una caché, no un registro).
 	LeerCacheEAN(ctx context.Context, q db.Ejecutor, codigo string) (FilaCacheEAN, bool, error)
 	GuardarCacheEAN(ctx context.Context, q db.Ejecutor, f FilaCacheEAN) error
+	// ListarProductosSinFoto: activos sin foto, una fila por código, del más vendido al menos (ADR 0135).
+	ListarProductosSinFoto(ctx context.Context, q db.Ejecutor) ([]ProductoSinFoto, error)
 
 	// Aumento masivo (T-PC1-20, RF-13): activos NORMAL y PESABLE que cumplen
 	// categoría, rubro y proveedor (la marca la filtra el servicio), en orden
@@ -298,6 +321,7 @@ type Repositorio interface {
 	RubroEnCuentaCobro(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	TieneMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64) (bool, error)
 	FijarStockMinimo(ctx context.Context, q db.Ejecutor, productoID int64, minimo *dinero.Milesimas, ahora time.Time) error
+	ListarMarcas(ctx context.Context, q db.Ejecutor) ([]string, error)
 	ResumenVentasProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (ResumenVentas, error)
 	LeerGrupoPrecio(ctx context.Context, q db.Ejecutor, id int64) (dominio.GrupoPrecio, error)
 	ListarGruposPrecio(ctx context.Context, q db.Ejecutor, buscar string) ([]dominio.GrupoPrecio, error)
@@ -317,6 +341,11 @@ type Repositorio interface {
 	// ListarReposicion: ventas netas (cantidad - devuelto) × pack de ventas Confirmada o DevueltaParcial
 	// de la ventana, por producto activo NORMAL o PESABLE; orden vendido, tickets, nombre, id.
 	ListarReposicion(ctx context.Context, q db.Ejecutor, f FiltroReposicion) ([]FilaReposicion, error)
+	// «Se acabó» (T-NUE-136, RF-18). ListarFaltantes: la marca vigente de cada producto (productoID 0 = todos), de la más
+	// nueva a la más vieja. QuitarFaltante cierra las del producto; sin marcas no hace nada.
+	ListarFaltantes(ctx context.Context, q db.Ejecutor, productoID int64, ahora time.Time) ([]dominio.Faltante, error)
+	InsertarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
+	QuitarFaltante(ctx context.Context, q db.Ejecutor, productoID, usuarioID int64, ahora time.Time) error
 	// LeerPedido trae cabecera y renglones (con el último costo del producto); dominio.ErrNoExiste si no está.
 	LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (dominio.Pedido, error)
 	ListarPedidos(ctx context.Context, q db.Ejecutor, f FiltroPedidos) ([]dominio.ResumenPedido, error)
@@ -326,7 +355,7 @@ type Repositorio interface {
 	// DescartarBorrador borra renglones y cabecera de un BORRADOR; false si ya no lo es.
 	DescartarBorrador(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// MarcarEnviado pasa un BORRADOR a ENVIADO con su texto, fecha y usuario; false si ya no es BORRADOR.
-	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, ahora time.Time) (bool, error)
+	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, envio DatosEnvio, ahora time.Time) (bool, error)
 
 	// Agenda de proveedores (T-PC6-03, RF-90, RF-43).
 	// LeerEstadoPedido: proveedor y estado de un pedido, sin renglones; dominio.ErrNoExiste si no está.
@@ -334,6 +363,10 @@ type Repositorio interface {
 	ContarComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) (int64, error)
 	// CerrarPedido pasa un ENVIADO a RECIBIDO o ANULADO; false si ya no es ENVIADO.
 	CerrarPedido(ctx context.Context, q db.Ejecutor, id int64, destino dominio.EstadoPedido, ahora time.Time) (bool, error)
+	// ReabrirPedido vuelve un RECIBIDO a ENVIADO; la base lo rechaza si no se le sacó una compra o no le falta nada.
+	ReabrirPedido(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	// InsertarCambioPedidoCompra anota a qué pedido pasa la compra (nil = ninguno).
+	InsertarCambioPedidoCompra(ctx context.Context, q db.Ejecutor, compraID int64, pedidoID *int64, usuarioID int64, ahora time.Time) error
 	// ComprasDePedido: compras vinculadas al pedido (sin ítems), por id.
 	ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.Compra, error)
 	// RecibidoDePedido: ítems de las compras vinculadas, en el orden en que se cargaron.
@@ -350,6 +383,8 @@ type Repositorio interface {
 	LeerControlStock(ctx context.Context, q db.Ejecutor, productoID int64) (ControlStock, error)
 	InsertarMovimientoStock(ctx context.Context, q db.Ejecutor, m dominio.MovimientoStock) (int64, error)
 	LeerAjusteStock(ctx context.Context, q db.Ejecutor, clave string) (dominio.MovimientoStock, bool, error)
+	// ListarMovimientosStock: del más nuevo al más viejo, hasta f.Limite.
+	ListarMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64, f FiltroMovimientosStock) ([]dominio.MovimientoStockVista, error)
 	ExisteMovimientoVenta(ctx context.Context, q db.Ejecutor, itemVentaID int64) (bool, error)
 	ExisteMovimientoDevolucion(ctx context.Context, q db.Ejecutor, devolucionID, itemVentaID int64) (bool, error)
 	ExisteMovimientoCompra(ctx context.Context, q db.Ejecutor, compraID, productoID int64) (bool, error)
@@ -360,6 +395,8 @@ type Repositorio interface {
 	ExisteCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (bool, error)
 	// LeerCargaListaPorToken devuelve la carga de esa lectura con sus ítems; ok es false si no hay.
 	LeerCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (c dominio.CargaLista, ok bool, err error)
+	// ListarUltimasCargasLista: la última carga de cada proveedor activo, sin ítems.
+	ListarUltimasCargasLista(ctx context.Context, q db.Ejecutor) ([]dominio.CargaLista, error)
 	// InsertarCargaLista guarda la cabecera y los ítems (c.Items, con CostoUnitario ya calculado y ignorado).
 	InsertarCargaLista(ctx context.Context, q db.Ejecutor, c dominio.CargaLista, clave, hash string) (int64, error)
 	LeerCargaLista(ctx context.Context, q db.Ejecutor, id int64) (dominio.CargaLista, error)
@@ -378,6 +415,9 @@ type CandidatoAumento struct {
 	PrecioVentaCentavos *dinero.Centavos
 	PrecioKgCentavos    *dinero.Centavos
 	PacksConPrecio      int
+	// PackUnidades es el pack más chico con precio propio (0 = ninguno).
+	PackUnidades  int
+	CostoCentavos dinero.Centavos
 	// GrupoPrecioID y GrupoNombre son el grupo de precio del producto (RF-93); 0 y "" = sin grupo.
 	GrupoPrecioID int64
 	GrupoNombre   string
@@ -403,6 +443,10 @@ type ConsultorEAN interface {
 
 // Servicio es el catálogo.
 type Servicio struct {
+	trasStarPOS func(ctx context.Context, tx db.Ejecutor, t dominio.TotalesImportacion) error // nil = nada
+
+	ofertas OfertasVigentes // nil = sin oferta en la ficha (ficha.go)
+
 	base   *db.Base
 	repo   Repositorio
 	reloj  reloj.Reloj
@@ -413,12 +457,16 @@ type Servicio struct {
 	fuenteEANPrendida func(fuente string) bool
 	plazoCadenaEAN    time.Duration      // 0 = dominio.PlazoCadenaEAN
 	fotosEAN          DescargadorFotoEAN // nil = sin foto sugerida
-	muFotoEAN         sync.Mutex         // última foto sugerida bajada (miniatura y «Usar esta foto»)
-	ultimaFotoEAN     fotoEANBajada
+	muFotoEAN         sync.Mutex         // últimas fotos sugeridas bajadas (miniatura y «Usar esta foto»)
+	fotosBajadas      []fotoEANBajada
+	fuentesFoto       []ConsultorEAN // solo para la foto (ADR 0135)
+	busqFotos         busquedaFotos  // «Buscar fotos que faltan»
 
 	// multiplo es redondeo_precio_multiplo_centavos (RF-40): solo para el
 	// aumento por % y costo + margen.
-	multiplo dinero.Centavos
+	multiploFijo dinero.Centavos
+	// multiploVigente lee el múltiplo en cada cálculo: cambiarlo en Configuración rige al instante (propuesta 0149).
+	multiploVigente func() dinero.Centavos
 	// alertaCostoPB es alerta_costo_pb (RF-72): suba de costo que dispara la alerta; <= 0 = sin alertas.
 	alertaCostoPB dinero.PuntosBasicos
 	impEtiq       ImpresoraEtiquetas // nil = sin impresora de etiquetas
@@ -430,8 +478,9 @@ type Servicio struct {
 	balanza estadoBalanza
 
 	// RF-87: búsqueda tolerante y orden por más vendidos.
-	busq ConfigBusqueda
-	vend cacheVendidos
+	busq        ConfigBusqueda
+	busqVigente func() ConfigBusqueda // propuesta 0149: rige al instante
+	vend        cacheVendidos
 
 	// RF-56: fotos de productos.
 	fotos  ArchivosFoto // nil = sin carpeta de fotos
@@ -448,7 +497,17 @@ type Servicio struct {
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado
 // (features.json, RF-40). Se llama al armar.
-func (s *Servicio) FijarRedondeoPrecio(multiplo dinero.Centavos) { s.multiplo = multiplo }
+func (s *Servicio) FijarRedondeoPrecio(multiplo dinero.Centavos) { s.multiploFijo = multiplo }
+
+// ConRedondeoVigente hace que el múltiplo se lea en cada cálculo.
+func (s *Servicio) ConRedondeoVigente(f func() dinero.Centavos) { s.multiploVigente = f }
+
+func (s *Servicio) multiplo() dinero.Centavos {
+	if s.multiploVigente != nil {
+		return s.multiploVigente()
+	}
+	return s.multiploFijo
+}
 
 // FijarAlertaCosto fija el umbral de la alerta de costo (features.json, alerta_costo_pb; RF-72).
 // Se llama al armar.
@@ -508,4 +567,10 @@ func (s *Servicio) actor(ctx context.Context, tx db.Ejecutor) (Actor, error) {
 // para que lo devuelto sea igual a lo que se lee después.
 func (s *Servicio) ahora() time.Time {
 	return s.reloj.Ahora().UTC().Truncate(time.Millisecond)
+}
+
+// AlImportarStarPOS registra qué hacer, dentro de la transacción, cuando una importación de StarPOS trae
+// productos.
+func (s *Servicio) AlImportarStarPOS(f func(ctx context.Context, tx db.Ejecutor, t dominio.TotalesImportacion) error) {
+	s.trasStarPOS = f
 }

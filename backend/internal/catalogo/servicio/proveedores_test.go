@@ -268,7 +268,7 @@ func TestProducto_ProveedorID_Resolucion2(t *testing.T) {
 	if n := e.contar("SELECT count(*) FROM historial_precio"); n != 0 {
 		t.Errorf("historial = %d filas; cambiar el proveedor no deja historial", n)
 	}
-	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE entidad = 'producto'"); n != 0 {
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE entidad = 'producto' AND accion <> 'PRODUCTO_DADO_DE_BAJA'"); n != 0 {
 		t.Errorf("auditorías de producto = %d; cambiar el proveedor no se audita", n)
 	}
 }

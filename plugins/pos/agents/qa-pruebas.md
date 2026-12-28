@@ -15,7 +15,7 @@ Para cada RF/CP/escenario de `01-analisis.md`, una o más pruebas:
 
 | Prueba | Tipo | Cubre | Archivo |
 | :--- | :--- | :--- | :--- |
-| `TestPesablePorImporte` | tabla Go | RN-06, CP-40 | `backend/internal/shared/dinero/pesable_test.go` |
+| `TestPesablePorImporte` | tabla Go | RN-06, CP-40 | `backend/internal/shared/dinero/dinero_test.go` |
 
 Tipos: tabla (dominio), integración (SQLite en `t.TempDir()` + adaptadores falsos), golden (`testdata/escpos/`), Vitest (teclado, lector, pesables en el frontend), Playwright (flujos de caja), proceso (reinicio a mitad: outbox, ticket en curso).
 Incluí **casos borde** del documento: límites "igual o superior" (RN-09), negativos (−2,5 → −3), sumas exactas de prorrateo, lectura del lector en cada modo (RN-15), sin internet.
@@ -57,13 +57,14 @@ No tocás código de producción (salvo stubs mínimos para que compile, avisand
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/trazabilidad-gherkin/SKILL.md`
   - `.agents/skills/dinero-centavos/SKILL.md`
   - `.agents/skills/backend-go/SKILL.md`
   - `.agents/skills/frontend-svelte/SKILL.md`
+- Además, la externa especializada de esa área según «Skills por área» de `CLAUDE.md` (`.claude/skills/<nombre>/SKILL.md`). Si contradice al proyecto, gana el proyecto.
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
-- Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
+- Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

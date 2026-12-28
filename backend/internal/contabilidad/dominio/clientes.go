@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"pos/backend/internal/shared/cuit"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/solicitud"
 )
 
 const (
@@ -63,6 +65,10 @@ type Cliente struct {
 	PlazoDias         *int
 	PlazoEfectivoDias int
 	Antiguedad        Antiguedad
+	// DeudaInicialCentavos es la deuda inicial vigente: el SALDO_INICIAL más sus correcciones (RF-21, ADR 0120).
+	DeudaInicialCentavos dinero.Centavos
+	// DeudaInicialPagadaCentavos es lo que ya se descontó de esa deuda. Solo lo llena MovimientosCliente.
+	DeudaInicialPagadaCentavos dinero.Centavos
 }
 
 // TipoMovimientoCC es MOVIMIENTO_CC.tipo (7.2).
@@ -94,6 +100,23 @@ type MovimientoCC struct {
 	// saldo después de este movimiento (ConSaldoCorrido).
 	VentaNumeroTicket    *int64
 	SaldoDespuesCentavos dinero.Centavos
+	// Solo lectura, en los PAGO (T-NUE-48): con qué pagó, su pago y el comprobante (nil = no lleva).
+	PagoID  *int64
+	Medio   string
+	Factura *FacturaCobro
+	// Correccion: solo en el AJUSTE que corrige la deuda inicial (RF-21, ADR 0120); nil en los demás. Solo lectura.
+	Correccion *CambioDeudaInicial
+	// Anulacion: en el PAGO anulado y en el AJUSTE que lo anula (RF-21, ADR 0126); nil en los demás. Solo lectura.
+	Anulacion *AnulacionCobro
+	// BloqueoAnulacion dice por qué un PAGO sin anular todavía no se puede anular (código de error); "" si se puede.
+	BloqueoAnulacion string
+	// TurnoCerrado: el movimiento es de un turno que ya se cerró.
+	TurnoCerrado bool
+}
+
+// EsDeudaInicial dice si el movimiento es la deuda inicial o una de sus correcciones.
+func (m MovimientoCC) EsDeudaInicial() bool {
+	return m.Tipo == MovSaldoInicial || m.Correccion != nil
 }
 
 // ConSaldoCorrido llena SaldoDespuesCentavos en una lista ordenada de la más nueva a la más vieja (fecha_hora DESC,
@@ -229,6 +252,7 @@ type EfectivoEsperadoTurno struct {
 	FondoFijoCentavos            dinero.Centavos
 	PagosEfectivoVentasCentavos  dinero.Centavos
 	CobrosCCEfectivoCentavos     dinero.Centavos
+	CobrosCCAnuladosCentavos     dinero.Centavos // efectivo, en positivo: resta
 	IngresosCentavos             dinero.Centavos
 	RetirosCentavos              dinero.Centavos
 	PagosProveedorCentavos       dinero.Centavos
@@ -245,6 +269,7 @@ func NuevoEfectivoEsperadoTurno(turnoID int64, c ComponentesEsperado) EfectivoEs
 		FondoFijoCentavos:            c.FondoFijoCentavos,
 		PagosEfectivoVentasCentavos:  c.PagosEfectivoVentasCentavos,
 		CobrosCCEfectivoCentavos:     c.CobrosCCEfectivoCentavos,
+		CobrosCCAnuladosCentavos:     c.CobrosCCAnuladosCentavos,
 		IngresosCentavos:             c.IngresosCentavos,
 		RetirosCentavos:              c.RetirosCentavos,
 		PagosProveedorCentavos:       c.PagosProveedorCentavos,
@@ -260,6 +285,7 @@ func (e EfectivoEsperadoTurno) Componentes() ComponentesEsperado {
 		FondoFijoCentavos:            e.FondoFijoCentavos,
 		PagosEfectivoVentasCentavos:  e.PagosEfectivoVentasCentavos,
 		CobrosCCEfectivoCentavos:     e.CobrosCCEfectivoCentavos,
+		CobrosCCAnuladosCentavos:     e.CobrosCCAnuladosCentavos,
 		IngresosCentavos:             e.IngresosCentavos,
 		RetirosCentavos:              e.RetirosCentavos,
 		PagosProveedorCentavos:       e.PagosProveedorCentavos,
@@ -274,7 +300,7 @@ type PedidoCobroCC struct {
 	EfectivoRecibidoCentavos *dinero.Centavos
 	Nota                     *string
 	// T-PC3-04 (Alt+W digital en modo Manual, RF-77): vacío = EFECTIVO; TRANSFERENCIA, QR o TARJETA piden cuenta;
-	// TARJETA pide además marca, cuotas, lote y cupón (sin recargo).
+	// TARJETA pide además marca y cuotas (sin recargo); lote y cupón, los dos o ninguno (ADR 0132).
 	Medio         string
 	CuentaCobroID *int64
 	MarcaTarjeta  *string
@@ -283,6 +309,14 @@ type PedidoCobroCC struct {
 	Cupon         *string
 	// Receptor (T-PC3-12): se guarda solo si el cobro es digital y la regla del tope lo pide o el tope está apagado.
 	Receptor *ReceptorCC
+	// Facturar es «Hacer factura por este pago» en efectivo (ADR 0096); en un cobro digital no cambia nada.
+	// CuitFactura se elige solo si hay más de un CUIT apto.
+	Facturar    bool
+	CuitFactura string
+	// AFavor acepta un monto mayor que la deuda: lo que sobra queda a favor del cliente (ADR 0097).
+	AFavor bool
+	// Imprimir pide el comprobante del cobro por la impresora (T-NUE-43).
+	Imprimir bool
 	// PIN del Dueño: lo pide un Cajero para confirmar un cobro digital a mano (RF-77, RN-21). Nunca se loguea.
 	PIN registro.Secreto
 	// ClaveSolicitud identifica el envío (ADR 0062): repetirla devuelve el primer cobro. nil = sin protección.
@@ -310,6 +344,34 @@ type ResultadoCobroCC struct {
 	FacturableCentavos dinero.Centavos
 	// Repetido: la clave ya estaba y este es el primer cobro; no se escribió nada (ADR 0062).
 	Repetido bool
+	// FacturaPedida y CuitFactura: cobro en efectivo con factura pedida (ADR 0096).
+	FacturaPedida bool
+	CuitFactura   string
+	// Factura es el comprobante del cobro (T-NUE-43); nil = no lleva.
+	Factura *FacturaCobro
+	// NadaParaFacturar: lo pagado no tenía nada facturable (saldo inicial o ya facturado), con el medio que fuera.
+	// Solo en la respuesta del cobro, no al releerlo (T-NUE-94).
+	NadaParaFacturar bool
+	// Anulacion del cobro (ADR 0126); nil si vale. Un cobro anulado no factura nada.
+	Anulacion *AnulacionCobro
+}
+
+// Estados del comprobante de un cobro, como los ve la pantalla.
+const (
+	FacturaCobroEnTramite = "en_tramite"
+	FacturaCobroEmitida   = "emitida"
+	FacturaCobroRechazada = "rechazada"
+)
+
+// FacturaCobro es la factura de un cobro de cuenta. ComprobanteID 0 = todavía no se creó.
+type FacturaCobro struct {
+	Estado             string
+	ComprobanteID      int64
+	PuntoVenta, Numero int64
+	CAE                string
+	MontoCentavos      dinero.Centavos
+	// SaldoCentavos es el monto menos las Notas de Crédito con CAE (B-060).
+	SaldoCentavos dinero.Centavos
 }
 
 func textoOpcional(s *string) *string {
@@ -354,7 +416,7 @@ func ValidarCliente(d DatosCliente) (DatosCliente, error) {
 		return DatosCliente{}, DatosInvalidos("El límite tiene que estar entre $0 y $100.000.000.")
 	}
 	if d.SaldoInicialCentavos < 0 || d.SaldoInicialCentavos > dinero.MaxImporteCentavos {
-		return DatosCliente{}, DatosInvalidos("El saldo inicial tiene que estar entre $0 y $100.000.000.")
+		return DatosCliente{}, DatosInvalidos("La deuda inicial tiene que estar entre $0 y $100.000.000.")
 	}
 	if d.PlazoDias != nil && (*d.PlazoDias < 1 || *d.PlazoDias > 365) {
 		return DatosCliente{}, DatosInvalidos("El plazo de pago tiene que estar entre 1 y 365 días.")
@@ -447,19 +509,9 @@ func SuperaLimite(saldoActual, limite, cargo dinero.Centavos) bool {
 	return cargo > limite-saldoActual
 }
 
-// maxClaveSolicitud es el largo máximo de la clave por envío de un cobro de cuenta.
-const maxClaveSolicitud = 100
-
-// ValidarClaveSolicitud exige una clave de 1 a 100 caracteres ASCII visibles (un UUID). nil vale: sin clave (ADR 0062).
+// ValidarClaveSolicitud exige la clave común (shared/solicitud). nil vale: sin clave (ADR 0062).
 func ValidarClaveSolicitud(clave *string) error {
-	if clave == nil {
-		return nil
-	}
-	valida := len(*clave) >= 1 && len(*clave) <= maxClaveSolicitud
-	for i := 0; valida && i < len(*clave); i++ {
-		valida = (*clave)[i] > ' ' && (*clave)[i] <= '~'
-	}
-	if !valida {
+	if clave != nil && !solicitud.ClaveValida(*clave) {
 		return DatosInvalidos("La clave de la solicitud no es válida.")
 	}
 	return nil
@@ -493,10 +545,25 @@ func EsMismoCobroCC(primero ResultadoCobroCC, clienteID int64, p PedidoCobroCC, 
 		!igualOpcional(textoOpcional(pago.Cupon), textoOpcional(p.Cupon))) {
 		return false
 	}
+	if medio == "EFECTIVO" && (primero.FacturaPedida != p.Facturar ||
+		(p.Facturar && p.CuitFactura != "" && p.CuitFactura != primero.CuitFactura)) {
+		return false
+	}
 	if mov.Receptor == nil {
 		return p.Receptor == nil || !sinTope || primero.FacturableCentavos == 0
 	}
 	return igualOpcional(mov.Receptor, p.Receptor)
+}
+
+const mensajeTarjetaIncompleta = "Completá marca, cuotas, lote y cupón para cobrar con tarjeta."
+
+// ExigirLoteYCupon rechaza un cobro con tarjeta a mano sin lote o sin cupón: solo con «Controlar lotes de tarjeta»
+// prendido (RF-53, RN-12, ADR 0132).
+func (p PedidoCobroCC) ExigirLoteYCupon() error {
+	if p.Medio == "TARJETA" && (textoOpcional(p.Lote) == nil || textoOpcional(p.Cupon) == nil) {
+		return DatosInvalidos(mensajeTarjetaIncompleta)
+	}
+	return nil
 }
 
 // ValidarCobroCC valida el abono, efectivo recibido opcional y nota, y calcula
@@ -526,8 +593,8 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 			return ResultadoValidacionCobroCC{}, DatosInvalidos("Elegí una cuenta de cobro válida.")
 		}
 		if medio == "TARJETA" && (textoOpcional(p.MarcaTarjeta) == nil || p.Cuotas == nil || *p.Cuotas < 1 ||
-			textoOpcional(p.Lote) == nil || textoOpcional(p.Cupon) == nil) {
-			return ResultadoValidacionCobroCC{}, DatosInvalidos("Completá marca, cuotas, lote y cupón para cobrar con tarjeta.")
+			(textoOpcional(p.Lote) == nil) != (textoOpcional(p.Cupon) == nil)) {
+			return ResultadoValidacionCobroCC{}, DatosInvalidos(mensajeTarjetaIncompleta)
 		}
 	default:
 		return ResultadoValidacionCobroCC{}, DatosInvalidos("Ese medio de pago no está habilitado.")
@@ -545,7 +612,7 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 	if saldoActual <= 0 {
 		return ResultadoValidacionCobroCC{}, ErrSinDeuda
 	}
-	if p.MontoCentavos > saldoActual {
+	if p.MontoCentavos > saldoActual && !p.AFavor {
 		return ResultadoValidacionCobroCC{}, ErrAbonoSuperaDeuda
 	}
 	return ResultadoValidacionCobroCC{
@@ -656,8 +723,8 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 						return ResultadoCobroVenta{}, DatosInvalidos("Falta el identificador externo del cobro con tarjeta.")
 					}
 				} else if textoOpcional(tr.MarcaTarjeta) == nil || tr.Cuotas == nil || *tr.Cuotas < 1 ||
-					textoOpcional(tr.Lote) == nil || textoOpcional(tr.Cupon) == nil {
-					return ResultadoCobroVenta{}, DatosInvalidos("Completá marca, cuotas, lote y cupón para cobrar con tarjeta.")
+					(textoOpcional(tr.Lote) == nil) != (textoOpcional(tr.Cupon) == nil) {
+					return ResultadoCobroVenta{}, DatosInvalidos(mensajeTarjetaIncompleta)
 				}
 			}
 		}
@@ -729,4 +796,28 @@ func (c CuentaCobroCC) Admite(medio string) bool {
 type AbonoPendienteCC struct {
 	MovimientoID      int64
 	RemanenteCentavos dinero.Centavos
+	// YaFacturado: es el sobrante de un cobro que ya salió en su factura (ADR 0097).
+	YaFacturado bool
+}
+
+// ReceptorDeDocumento arma el receptor Consumidor Final (condición 5) a partir del documento de la ficha: 7 u 8
+// cifras es DNI (96) y 11 con dígito verificador es CUIT (80). false si no hay o no sirve.
+func ReceptorDeDocumento(doc *string) (ReceptorCC, bool) {
+	if doc == nil {
+		return ReceptorCC{}, false
+	}
+	switch len(*doc) {
+	case 7, 8:
+		if _, err := strconv.ParseUint(*doc, 10, 64); err != nil {
+			return ReceptorCC{}, false
+		}
+		return ReceptorCC{DocTipo: 96, DocNro: *doc, CondicionIVA: 5}, true
+	case 11:
+		n, err := cuit.Normalizar(*doc)
+		if err != nil || n != *doc {
+			return ReceptorCC{}, false
+		}
+		return ReceptorCC{DocTipo: 80, DocNro: n, CondicionIVA: 5}, true
+	}
+	return ReceptorCC{}, false
 }

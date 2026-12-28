@@ -48,18 +48,25 @@ type itemReposicionSalida struct {
 	StockAvisoMilesimas *int64 `json:"stock_aviso_milesimas"`
 	// StockMinimoMilesimas es «Avisar con»; null sin mínimo o sin control de stock.
 	StockMinimoMilesimas *int64 `json:"stock_minimo_milesimas"`
+	// Anotado es la marca «Se acabó»; null si nadie lo anotó.
+	Anotado *anotadoSalida `json:"anotado"`
 }
 
 func salidaItemsReposicion(items []dominio.ItemReposicion) []itemReposicionSalida {
 	out := make([]itemReposicionSalida, 0, len(items))
 	for _, it := range items {
+		var anotado *anotadoSalida
+		if it.Anotado != nil {
+			a := salidaAnotado(*it.Anotado)
+			anotado = &a
+		}
 		out = append(out, itemReposicionSalida{
 			ProductoID: it.ProductoID, Nombre: it.Nombre, Marca: it.Marca, Tipo: string(it.Tipo),
 			RubroID: it.RubroID, RubroNombre: it.RubroNombre, CategoriaID: it.CategoriaID, CategoriaNombre: it.CategoriaNombre,
 			Vendido: int64(it.Vendido), CantidadSugerida: int64(it.CantidadSugerida), Tickets: it.Tickets,
 			UnidadesPorPack: it.UnidadesPorPack, UltimoCosto: int64(it.UltimoCosto), CostoReal: it.CostoReal,
 			StockMilesimas: entero(it.StockMilesimas), StockAvisoMilesimas: entero(it.StockAvisoMilesimas),
-			StockMinimoMilesimas: entero(it.StockMinimoMilesimas),
+			StockMinimoMilesimas: entero(it.StockMinimoMilesimas), Anotado: anotado,
 		})
 	}
 	return out
@@ -73,6 +80,9 @@ type grupoReposicionSalida struct {
 	TelefonoNormalizado *string                `json:"telefono_normalizado"`
 	TelefonoValido      bool                   `json:"telefono_valido"`
 	Items               []itemReposicionSalida `json:"items"`
+	// Anotados con «Se acabó» y cuántos de esos no están en el pedido en borrador (0 sin borrador).
+	Anotados         int `json:"anotados"`
+	FueraDelBorrador int `json:"anotados_fuera_del_borrador"`
 }
 
 func (m *manejador) verReposicion(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +109,7 @@ func (m *manejador) verReposicion(w http.ResponseWriter, r *http.Request) {
 		norm, valido := telefonoSalida(g.Telefono)
 		grupos = append(grupos, grupoReposicionSalida{ProveedorID: g.ProveedorID, ProveedorNombre: g.ProveedorNombre,
 			ProveedorActivo: g.Activo, Telefono: g.Telefono, TelefonoNormalizado: norm, TelefonoValido: valido,
-			Items: salidaItemsReposicion(g.Items)})
+			Items: salidaItemsReposicion(g.Items), Anotados: g.Anotados, FueraDelBorrador: g.FueraDelBorrador})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
 		"dias": rep.Dias, "desde_fecha": rep.DesdeFecha, "hasta_fecha": rep.HastaFecha,
@@ -121,6 +131,9 @@ type resumenPedidoSalida struct {
 	CerradoEn       *string `json:"cerrado_en"`
 	CreatedAt       string  `json:"created_at"`
 	UpdatedAt       string  `json:"updated_at"`
+	// TotalCosto: el guardado al enviar o, en un borrador, con los costos de hoy. Llega: AAAA-MM-DD.
+	TotalCosto *int64  `json:"total_costo_estimado_centavos"`
+	Llega      *string `json:"llega"`
 }
 
 func (m *manejador) listarPedidos(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +165,8 @@ func (m *manejador) listarPedidos(w http.ResponseWriter, r *http.Request) {
 		out = append(out, resumenPedidoSalida{ID: p.ID, ProveedorID: p.ProveedorID, ProveedorNombre: p.ProveedorNombre,
 			TelefonoValido: valido, UsuarioID: p.UsuarioID, UsuarioNombre: p.UsuarioNombre, Estado: string(p.Estado),
 			IncluyeCostos: p.IncluyeCostos, CantidadItems: p.CantidadItems, EnviadoEn: fechaNula(p.EnviadoEn),
-			CerradoEn: fechaNula(p.CerradoEn), CreatedAt: fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt)})
+			CerradoEn: fechaNula(p.CerradoEn), CreatedAt: fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt),
+			TotalCosto: entero(p.TotalEstimado), Llega: p.Llega})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
@@ -166,6 +180,7 @@ type itemPedidoSalida struct {
 	UnidadesPorPack int64  `json:"unidades_por_pack"`
 	Sugerida        *int64 `json:"cantidad_sugerida_milesimas"`
 	UltimoCosto     *int64 `json:"ultimo_costo_centavos"`
+	Piezas          *int64 `json:"piezas"`
 }
 
 type pedidoSalida struct {
@@ -188,6 +203,10 @@ type pedidoSalida struct {
 	CreatedAt           string             `json:"created_at"`
 	UpdatedAt           string             `json:"updated_at"`
 	Items               []itemPedidoSalida `json:"items"`
+	ProveedorContacto   *string            `json:"proveedor_contacto"`
+	ContactoEnvio       *string            `json:"contacto_envio"`
+	MedioEnvio          *string            `json:"medio_envio"`
+	Llega               *string            `json:"llega"`
 }
 
 func salidaPedido(v servicio.PedidoVista) pedidoSalida {
@@ -207,7 +226,7 @@ func salidaPedido(v servicio.PedidoVista) pedidoSalida {
 	items := make([]itemPedidoSalida, 0, len(v.Items))
 	for _, it := range v.Items {
 		o := itemPedidoSalida{ID: it.ID, ProductoID: it.ProductoID, Tipo: string(it.Tipo), Descripcion: it.Descripcion,
-			Cantidad: int64(it.Cantidad), UnidadesPorPack: it.UnidadesPorPack}
+			Cantidad: int64(it.Cantidad), UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas}
 		if it.Sugerida != nil {
 			s := int64(*it.Sugerida)
 			o.Sugerida = &s
@@ -223,7 +242,8 @@ func salidaPedido(v servicio.PedidoVista) pedidoSalida {
 		UsuarioID: v.UsuarioID, UsuarioNombre: v.UsuarioNombre, Estado: string(v.Estado), IncluyeCostos: v.IncluyeCostos,
 		TextoVistaPrevia: v.TextoVistaPrevia, TextoEnviado: v.TextoEnviado, URLWhatsApp: url, TotalCosto: total,
 		EnviadoEn: fechaNula(v.EnviadoEn), CerradoEn: fechaNula(v.CerradoEn), CreatedAt: fecha(v.CreatedAt),
-		UpdatedAt: fecha(v.UpdatedAt), Items: items}
+		UpdatedAt: fecha(v.UpdatedAt), Items: items,
+		ProveedorContacto: v.ProveedorContacto, ContactoEnvio: v.ContactoEnvio, MedioEnvio: v.MedioEnvio, Llega: v.Llega}
 }
 
 type itemPedidoEntrada struct {
@@ -231,6 +251,7 @@ type itemPedidoEntrada struct {
 	Cantidad        int64  `json:"cantidad_milesimas"`
 	UnidadesPorPack int64  `json:"unidades_por_pack"`
 	Sugerida        *int64 `json:"cantidad_sugerida_milesimas"`
+	Piezas          *int64 `json:"piezas"`
 }
 
 type pedidoEntrada struct {
@@ -244,7 +265,7 @@ var camposPedido = map[string]bool{"proveedor_id": false, "incluye_costos": fals
 func (e pedidoEntrada) datos() dominio.DatosPedido {
 	d := dominio.DatosPedido{ProveedorID: e.ProveedorID, IncluyeCostos: e.IncluyeCostos}
 	for _, it := range e.Items {
-		x := dominio.DatosItemPedido{ProductoID: it.ProductoID, Cantidad: dinero.Milesimas(it.Cantidad), UnidadesPorPack: it.UnidadesPorPack}
+		x := dominio.DatosItemPedido{ProductoID: it.ProductoID, Cantidad: dinero.Milesimas(it.Cantidad), UnidadesPorPack: it.UnidadesPorPack, Piezas: it.Piezas}
 		if it.Sugerida != nil {
 			s := dinero.Milesimas(*it.Sugerida)
 			x.Sugerida = &s
@@ -311,13 +332,15 @@ func (m *manejador) enviarPedido(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var e struct {
-		IncluyeCostos *bool `json:"incluye_costos"`
+		IncluyeCostos *bool  `json:"incluye_costos"`
+		Medio         string `json:"medio"`
+		Llega         string `json:"llega"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil && !errors.Is(err, io.EOF) {
 		invalido(w, "Los datos enviados no son válidos.")
 		return
 	}
-	v, err := m.svc.EnviarPedido(r.Context(), id, e.IncluyeCostos)
+	v, err := m.svc.EnviarPedido(r.Context(), id, e.IncluyeCostos, servicio.EnvioPedido{Medio: e.Medio, Llega: e.Llega})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

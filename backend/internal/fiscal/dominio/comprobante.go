@@ -86,4 +86,5 @@ type ComprobanteEmitido struct {
 	RazonSocial, Domicilio, IIBB, InicioActividades string
 	Medio                                           string          // medio del pago de la factura (TRANSFERENCIA, QR, TARJETA); vacío en la C y en una NC
 	NCConCAE                                        dinero.Centavos // lo que suman las NC con CAE de esta factura (0 en una NC)
+	CobroRecibidoID                                 int64           // cobro recibido que facturó (RN-23); 0 = no tiene. Unido a una venta, VentaID es esa venta
 }

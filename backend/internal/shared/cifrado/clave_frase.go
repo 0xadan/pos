@@ -3,6 +3,7 @@ package cifrado
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -42,6 +43,20 @@ func NuevaClaveFrase(frase registro.Secreto) (*ClaveFrase, error) {
 
 // CopiaPlano devuelve una copia de la clave, solo para cifrar un backup; el llamador debe usar clear().
 func (c *ClaveFrase) CopiaPlano() [TamClave]byte { return c.b }
+
+// Coincide dice si la frase es la que dio esta clave: la deriva con su misma sal y sus parámetros y compara en
+// tiempo constante. Una frase vacía no coincide.
+func (c *ClaveFrase) Coincide(frase registro.Secreto) (bool, error) {
+	if frase == "" {
+		return false, nil
+	}
+	k, err := DerivarClaveFrase(frase, c.sal, c.p)
+	if err != nil {
+		return false, err
+	}
+	defer clear(k[:])
+	return subtle.ConstantTimeCompare(k[:], c.b[:]) == 1, nil
+}
 
 // Sal devuelve una copia de la sal (va en la cabecera del backup).
 func (c *ClaveFrase) Sal() []byte { return bytes.Clone(c.sal) }

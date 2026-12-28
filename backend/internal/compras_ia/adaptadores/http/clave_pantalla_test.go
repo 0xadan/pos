@@ -111,8 +111,8 @@ func TestClavePorPantalla_PINRealYAuditoria(t *testing.T) {
 		estado                       int
 		codigo                       string
 	}{
-		{"cargar sin PIN", "PUT", "/api/ia/clave", `{"clave":"` + centinelaDIS16 + `"}`, http.StatusBadRequest, "pin_formato"},
-		{"cargar con PIN vacío", "PUT", "/api/ia/clave", `{"clave":"` + centinelaDIS16 + `","pin":""}`, http.StatusBadRequest, "pin_formato"},
+		{"cargar sin PIN", "PUT", "/api/ia/clave", `{"clave":"` + centinelaDIS16 + `"}`, http.StatusConflict, "pin_requerido"},
+		{"cargar con PIN vacío", "PUT", "/api/ia/clave", `{"clave":"` + centinelaDIS16 + `","pin":""}`, http.StatusConflict, "pin_requerido"},
 		{"cargar con PIN mal", "PUT", "/api/ia/clave", `{"clave":"` + centinelaDIS16 + `","pin":"0000"}`, http.StatusForbidden, "pin_incorrecto"},
 		{"clave vacía", "PUT", "/api/ia/clave", `{"clave":"","pin":"` + pinBueno + `"}`, http.StatusBadRequest, "clave_invalida"},
 		{"clave en la URL no se acepta", "PUT", "/api/ia/clave?clave=" + centinelaDIS16, `{"pin":"` + pinBueno + `"}`, http.StatusBadRequest, "clave_invalida"},

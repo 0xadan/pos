@@ -109,8 +109,8 @@ function clienteFalso(op: {
 
 // RF-20, RF-63, RNF-03: ciclo de turno y recarga al reconectar WS.
 describe('panel store: ciclo de turno y recarga al reconectar WS', () => {
-  it('no pide GET /api/caja/panel sin turno; carga al abrir, limpia al cerrar y recarga al reconectar', async () => {
-    const c = clienteFalso({ obtener: [PANEL_CON_6_CATEGORIAS, PANEL_REDUCIDO] })
+  it('pide el panel sin turno (C-Sin-turno); carga al abrir, limpia al cerrar y recarga al reconectar', async () => {
+    const c = clienteFalso({ obtener: [PANEL_REDUCIDO, PANEL_CON_6_CATEGORIAS, PANEL_REDUCIDO] })
     const s = crearEstadoPanel(c)
 
     expect(s.estado.panel).toBeNull()
@@ -121,17 +121,17 @@ describe('panel store: ciclo de turno y recarga al reconectar WS', () => {
     s.alCambiarEstadoTurno('sin_turno')
     s.alCambiarEstadoTurno('error')
     s.alCambiarConexion('conectado', false)
-    expect(c.obtener).not.toHaveBeenCalled()
+    expect(c.obtener).toHaveBeenCalledTimes(1)
 
     // Abrir turno carga el panel.
     s.alCambiarEstadoTurno('abierto')
     await vi.waitFor(() => expect(s.estado.panel).toEqual(PANEL_CON_6_CATEGORIAS))
-    expect(c.obtener).toHaveBeenCalledTimes(1)
+    expect(c.obtener).toHaveBeenCalledTimes(2)
 
     // Repetir abierto o conectado no vuelve a pedir.
     s.alCambiarEstadoTurno('abierto')
     s.alCambiarConexion('conectado', true)
-    expect(c.obtener).toHaveBeenCalledTimes(1)
+    expect(c.obtener).toHaveBeenCalledTimes(2)
 
     // Seleccionar pestaña 4 (Alt+5) y reconectar WS → recarga panel actualizado (RNF-03).
     s.seleccionarPestana(4)
@@ -140,15 +140,16 @@ describe('panel store: ciclo de turno y recarga al reconectar WS', () => {
     s.alCambiarConexion('sin_conexion', true)
     s.alCambiarConexion('conectado', true)
     await vi.waitFor(() => expect(s.estado.panel).toEqual(PANEL_REDUCIDO))
-    expect(c.obtener).toHaveBeenCalledTimes(2)
+    expect(c.obtener).toHaveBeenCalledTimes(3)
     // Como ahora hay solo 2 categorías (índices 0..2), pestanaActiva 4 vuelve a 0.
     expect(s.estado.pestanaActiva).toBe(0)
 
-    // Al volver a sin_turno limpia panel y pestaña activa.
+    // Al volver a sin_turno limpia pestaña y vuelve a pedir el panel (se ve apagado).
     s.seleccionarPestana(1)
     expect(s.estado.pestanaActiva).toBe(1)
     s.alCambiarEstadoTurno('sin_turno')
     expect(s.estado.panel).toBeNull()
+    expect(c.obtener).toHaveBeenCalledTimes(4)
     expect(s.estado.pestanaActiva).toBe(0)
     expect(s.estado.error).toBeNull()
   })

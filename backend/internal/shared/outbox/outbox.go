@@ -92,8 +92,8 @@ type Preparador interface {
 	Preparar(ctx context.Context, tx db.Ejecutor, ev Evento) error
 }
 
-// Carril separa los eventos que se procesan a la vez (ADR 0074). Dentro de un carril van de a uno y por id; entre
-// carriles no hay orden: un manejador que depende de otro carril mira su resultado y sigue después (SeguirEn).
+// Carril separa los eventos que se procesan a la vez (ADR 0074). Dentro de un carril van de a uno y por id (en el de la caja,
+// primero los que no fallaron); entre carriles no hay orden: un manejador que depende de otro carril mira su resultado y sigue después (SeguirEn).
 type Carril int
 
 const (
@@ -225,9 +225,10 @@ func (o *Outbox) Publicar(ctx context.Context, tx db.Ejecutor, tipo string, payl
 // PublicarSiNoHayPendiente agrupa: si ya hay un evento PENDIENTE de ese tipo
 // devuelve su id y nuevo=false; si no, lo publica. Un EN_PROCESO no agrupa
 // (podría haber leído datos viejos). Corre en la transacción de quien llama.
+// «estado <> 'PROCESADO'» repite la condición del índice outbox_abiertos: sin ella recorría todo el outbox (B-018).
 func (o *Outbox) PublicarSiNoHayPendiente(ctx context.Context, tx db.Ejecutor, tipo string, payload any) (int64, bool, error) {
 	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE evento = ? AND estado = 'PENDIENTE' ORDER BY id LIMIT 1`, tipo).Scan(&id)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE evento = ? AND estado <> 'PROCESADO' AND estado = 'PENDIENTE' ORDER BY id LIMIT 1`, tipo).Scan(&id)
 	if err == nil {
 		return id, false, nil
 	}
@@ -268,6 +269,13 @@ func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, err
 		return false, nil
 	}
 
+	// En la caja, un reintento (impresora sin papel: 5 s por envío) no pasa adelante de lo que todavía no falló: el cajón y
+	// el pedido de factura de la venta nueva van primero. El carril fiscal sigue por id (ADR 0074).
+	orden := "id"
+	if slices.Equal(carriles, []Carril{CarrilCaja}) {
+		orden = "(intentos > 0), id"
+	}
+
 	var ev Evento
 	var reg registrado
 	var errPreparar error
@@ -283,7 +291,7 @@ func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, err
 		var intentos int
 		err := tx.QueryRowContext(ctx, `SELECT id, evento, payload_json, intentos FROM outbox
 			WHERE estado = 'PENDIENTE' AND proximo_intento <= ? AND evento IN (`+marcas+`)
-			ORDER BY id LIMIT 1`, args...).Scan(&ev.ID, &ev.Tipo, &payload, &intentos)
+			ORDER BY `+orden+` LIMIT 1`, args...).Scan(&ev.ID, &ev.Tipo, &payload, &intentos)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

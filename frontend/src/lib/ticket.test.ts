@@ -232,6 +232,16 @@ describe('ticket API: POST sumar (T-DIS-05 1.2)', () => {
     await expect(c.sumarItem(0)).rejects.toMatchObject({ codigo: 'datos_invalidos' })
     expect(f.mock.calls).toHaveLength(1)
   })
+
+  it('llama a /items/{id}/quitar y valida el id antes', async () => {
+    const f = fetchFalso(respuesta(200, { venta: VENTA_JSON }))
+    const c = cliente(f)
+    expect(await c.quitarItem(1)).toEqual(VENTA_ESP)
+    expect(f.mock.calls[0][0]).toBe('/api/caja/ticket/items/1/quitar')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+    await expect(c.quitarItem(0)).rejects.toMatchObject({ codigo: 'datos_invalidos' })
+    expect(f.mock.calls).toHaveLength(1)
+  })
 })
 
 describe('ticket API: POST escanear, supr y producto-rapido', () => {

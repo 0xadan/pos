@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/usuarios"
 )
 
 // ServicioTA es el único servicio cuyo TA se guarda (ta_cifrado es una columna).
@@ -35,11 +36,8 @@ func NuevoRepositorio(b *db.Base, c *cifrado.Cifrador) *Repositorio {
 
 // DuenoConPIN devuelve el ID del Dueño activo con PIN configurado.
 func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error) {
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM usuario
-		WHERE rol = 'DUENO' AND activo = 1 AND deleted_at IS NULL AND pin_hash IS NOT NULL
-		ORDER BY id LIMIT 1`).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	id, err := usuarios.DuenoConPIN(ctx, q)
+	if errors.Is(err, usuarios.ErrPINSinConfigurar) {
 		return 0, dominio.ErrFaltaDueno
 	}
 	if err != nil {
@@ -49,16 +47,17 @@ func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, erro
 }
 
 const columnasFiscal = `cuit, razon_social, activo, domicilio, inicio_actividades, iibb, punto_venta,
-	categoria, cert_cifrado, cert_vence`
+	categoria, cert_cifrado, cert_vence, cert_cargado_en, probado_en`
 
 func (r *Repositorio) leerFiscal(scan func(...any) error) (dominio.CuitFiscal, error) {
 	var (
 		c                                       dominio.CuitFiscal
 		activo                                  int
 		dom, ini, iibb, cat, certCifrado, vence sql.NullString
+		cargado, probado                        sql.NullString
 		pv                                      sql.NullInt64
 	)
-	if err := scan(&c.CUIT, &c.RazonSocial, &activo, &dom, &ini, &iibb, &pv, &cat, &certCifrado, &vence); err != nil {
+	if err := scan(&c.CUIT, &c.RazonSocial, &activo, &dom, &ini, &iibb, &pv, &cat, &certCifrado, &vence, &cargado, &probado); err != nil {
 		return dominio.CuitFiscal{}, err
 	}
 	c.Activo = activo == 1
@@ -73,6 +72,20 @@ func (r *Repositorio) leerFiscal(scan func(...any) error) (dominio.CuitFiscal, e
 			return dominio.CuitFiscal{}, fmt.Errorf("fiscal: cert_vence de %s: %w", c.CUIT, err)
 		}
 		c.CertVence = t
+	}
+	if cargado.Valid {
+		t, err := db.LeerFecha(cargado.String)
+		if err != nil {
+			return dominio.CuitFiscal{}, fmt.Errorf("fiscal: cert_cargado_en de %s: %w", c.CUIT, err)
+		}
+		c.CertCargadoEn = t
+	}
+	if probado.Valid {
+		t, err := db.LeerFecha(probado.String)
+		if err != nil {
+			return dominio.CuitFiscal{}, fmt.Errorf("fiscal: probado_en de %s: %w", c.CUIT, err)
+		}
+		c.ProbadoEn = t
 	}
 	if certCifrado.Valid {
 		plano, err := r.cif.Descifrar(certCifrado.String, PropositoCert(c.CUIT))
@@ -160,8 +173,9 @@ func (r *Repositorio) GuardarCertificado(ctx context.Context, tx db.Ejecutor, cu
 		return fmt.Errorf("fiscal: cifrar clave: %w", err)
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE cuit_monotributo
-		SET cert_cifrado = ?, clave_privada_cifrada = ?, cert_vence = ?, ta_cifrado = NULL, updated_at = ? WHERE cuit = ?`,
-		cert, k, db.Fecha(vence), db.Fecha(ahora), cuit)
+		SET cert_cifrado = ?, clave_privada_cifrada = ?, cert_vence = ?, cert_cargado_en = ?, probado_en = NULL,
+		ta_cifrado = NULL, updated_at = ? WHERE cuit = ?`,
+		cert, k, db.Fecha(vence), db.Fecha(ahora), db.Fecha(ahora), cuit)
 	if err != nil {
 		return fmt.Errorf("fiscal: guardar certificado: %w", err)
 	}

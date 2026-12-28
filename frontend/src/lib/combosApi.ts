@@ -2,8 +2,11 @@
 // Contrato: backend/internal/ofertas/adaptadores/http/combos.go. Todo importe llega en centavos enteros seguros
 // (RNF-12): uno que no lo es tira el pedido. Al aceptar, el cliente NUNCA manda montos: solo los ids que vinieron en
 // la sugerencia (el servidor recalcula). Sin reintentos: lo repite la persona.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
 import { mapearOferta, type Oferta } from './ofertasApi'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, enteroONulo, texto, textoONulo, booleano, lista } = validadores({ ausenteEsNulo: true, listaNulaVacia: true })
 
 export type TipoImporteResultado = 'real' | 'estimada'
 export type TipoComisionResultado = 'ninguna' | 'estimada' | 'real'
@@ -16,6 +19,8 @@ export interface ProductoCombo {
 
 export interface Sugerencia {
   titulo: string
+  /** Texto para mostrar bajo los nombres («A + B: llevá los dos y ahorrá»). */
+  frase?: string
   disparadores: ProductoCombo[]
   complemento: ProductoCombo
   ticketsGrupo: number
@@ -75,47 +80,23 @@ export interface ResultadoOferta {
   avisosAceptados: number
   ventasAsociadas: number
   margenMinimoPb: number
+  vendidasMilesimas?: number
+  dias?: number
+  vendidasPorDia?: number
+  antesPorDia?: number
+  /** Lo que se habría ganado sin la oferta en esos días; sin la clave, no venía vendiendo. */
+  sinOfertaCentavos?: number
   oferta: TotalesResultado
   conjunto: TotalesConjunto
   avisosComision: AvisoComisionResultado[]
 }
 
 export interface ClienteCombosApi {
-  sugerencias(): Promise<Sugerencias>
+  /** `dias`: período a mirar (7 a 365); sin él, el de la configuración. */
+  sugerencias(dias?: number): Promise<Sugerencias>
   /** Solo ids: `{"disparadores":[…],"complemento_id":n}`. Devuelve el borrador creado. */
-  aceptar(a: { disparadores: readonly number[]; complementoId: number }, opciones?: { signal?: AbortSignal }): Promise<Oferta>
+  aceptar(a: { disparadores: readonly number[]; complementoId: number; tipo?: 'COMBO' | 'CRUZADA'; dias?: number }, opciones?: { signal?: AbortSignal }): Promise<Oferta>
   resultado(id: number): Promise<ResultadoOferta>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-function textoONulo(v: unknown): string | null {
-  return v === null || v === undefined ? null : texto(v)
-}
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
-function lista(v: unknown): unknown[] {
-  if (v === null || v === undefined) return []
-  if (!Array.isArray(v)) throw invalido()
-  return v
 }
 
 function mapearProducto(v: unknown): ProductoCombo {
@@ -127,6 +108,7 @@ function mapearSugerencia(v: unknown): Sugerencia {
   const o = obj(v)
   return {
     titulo: texto(o.titulo),
+    ...(typeof o.frase === 'string' && o.frase !== '' ? { frase: o.frase } : {}),
     disparadores: lista(o.disparadores).map(mapearProducto),
     complemento: mapearProducto(o.complemento),
     ticketsGrupo: entero(o.tickets_grupo),
@@ -200,6 +182,10 @@ export function mapearResultado(v: unknown): ResultadoOferta {
     avisosAceptados: entero(o.avisos_aceptados),
     ventasAsociadas: entero(o.ventas_asociadas),
     margenMinimoPb: entero(o.margen_minimo_pb),
+    ...(o.vendidas_milesimas === undefined
+      ? {}
+      : { vendidasMilesimas: entero(o.vendidas_milesimas), dias: entero(o.dias), vendidasPorDia: entero(o.vendidas_por_dia_milesimas), antesPorDia: entero(o.antes_por_dia_milesimas) }),
+    ...(typeof o.sin_oferta_centavos === 'number' ? { sinOfertaCentavos: entero(o.sin_oferta_centavos) } : {}),
     oferta: mapearTotales(o.oferta),
     conjunto: { ...mapearTotales(c), margenRequeridoCentavos: entero(c.margen_requerido_centavos), cumplePiso: booleano(c.cumple_piso) },
     avisosComision: lista(o.avisos_comision).map((a) => {
@@ -211,11 +197,11 @@ export function mapearResultado(v: unknown): ResultadoOferta {
 
 export function crearClienteCombosApi(api: Api): ClienteCombosApi {
   return {
-    async sugerencias() {
-      return mapearSugerencias(await api.pedir<unknown>('GET', '/api/ofertas/sugerencias'))
+    async sugerencias(dias) {
+      return mapearSugerencias(await api.pedir<unknown>('GET', `/api/ofertas/sugerencias${dias === undefined ? '' : `?dias=${dias}`}`))
     },
     async aceptar(a, opciones) {
-      const cuerpo = { disparadores: [...a.disparadores], complemento_id: a.complementoId }
+      const cuerpo = { disparadores: [...a.disparadores], complemento_id: a.complementoId, ...(a.tipo ? { tipo: a.tipo } : {}), ...(a.dias ? { dias: a.dias } : {}) }
       const r = await api.pedir<unknown>('POST', '/api/ofertas/sugerencias/aceptar', cuerpo, opciones)
       return mapearOferta(obj(r).oferta)
     },

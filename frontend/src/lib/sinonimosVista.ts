@@ -1,6 +1,6 @@
 // Lógica de la pantalla «Sinónimos de búsqueda» (RF-87, T-PC5-11), sin DOM. La validación local repite la del
 // backend (`catalogo/dominio/sinonimo.go`) con sus mismos textos; el backend valida igual.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
+import { ErrorApi, MENSAJE_GENERICO, mensajeError } from './api'
 import type { ClienteSinonimos, DatosSinonimo, TipoSinonimo } from './sinonimosApi'
 
 export const MAX_PALABRA = 50
@@ -74,15 +74,10 @@ export function sentido(ambos: boolean): Sentido {
 /** Error del servidor (o de red) con el campo que va en rojo. Solo la categoría tiene campo propio. */
 export function errorDelServidor(e: unknown): ErrorCampo {
   if (e instanceof ErrorApi) {
-    const mensaje = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+    const mensaje = mensajeError(e)
     return { campo: e.codigo === 'padre_inactivo' || e.codigo === 'no_existe' ? 'categoria' : null, mensaje }
   }
   return { campo: null, mensaje: MENSAJE_GENERICO }
-}
-
-export function mensajeDeCarga(e: unknown): string {
-  if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-  return MENSAJE_GENERICO
 }
 
 export type ResultadoAlta = { ok: true } | { ok: false; error: ErrorCampo }

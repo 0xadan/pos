@@ -10,7 +10,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -24,6 +23,7 @@ import (
 	"time"
 
 	fiscalfalso "pos/backend/internal/fiscal/adaptadores/falso"
+	"pos/backend/internal/shared/redpruebas"
 )
 
 // RF-09
@@ -70,8 +70,11 @@ func TestSinARCAReal(t *testing.T) {
 				return err
 			}
 			revisados++
+			// La dirección del QR de la factura (ADR 0043) es un texto que se
+			// imprime y nunca se consulta: no cuenta como host de ARCA.
+			texto := strings.ReplaceAll(string(b), "www."+"arca"+".gob.ar/fe/qr/", "")
 			for _, h := range prohibidas {
-				if strings.Contains(string(b), h) {
+				if strings.Contains(texto, h) {
 					t.Errorf("%s nombra %s: las pruebas usan el WSAA falso o httptest", p, h)
 				}
 			}
@@ -129,20 +132,10 @@ func TestSinARCAReal(t *testing.T) {
 	})
 }
 
-// transporteSoloLoopback deja pasar solo 127.0.0.1, ::1 y localhost (T-PC3-10, ADR 0049): ninguna prueba de
-// cmd/server llega a un host externo (ARCA, Mercado Pago, Open Food Facts) por http.DefaultTransport.
-type transporteSoloLoopback struct{ base http.RoundTripper }
-
-func (t transporteSoloLoopback) RoundTrip(r *http.Request) (*http.Response, error) {
-	switch r.URL.Hostname() {
-	case "127.0.0.1", "::1", "localhost":
-		return t.base.RoundTrip(r)
-	}
-	return nil, fmt.Errorf("cmd/server: prueba con host externo %q: solo loopback", r.URL.Host)
-}
-
+// Ninguna prueba de cmd/server llega a un host externo (ARCA, Mercado Pago, Open Food Facts) por http.DefaultTransport
+// (T-PC3-10, ADR 0049). La guarda es la compartida con los paquetes con clientes HTTP (B-057).
 func TestMain(m *testing.M) {
-	http.DefaultTransport = transporteSoloLoopback{base: http.DefaultTransport}
+	redpruebas.SoloLoopback()
 	codigo := m.Run()
 	limpiarBinarioCompartido() // T-PC6-11: el binario compartido de las pruebas de subproceso
 	os.Exit(codigo)

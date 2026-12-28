@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	fiscalfalso "pos/backend/internal/fiscal/adaptadores/falso"
@@ -12,6 +14,7 @@ import (
 	"pos/backend/internal/fiscal/adaptadores/wsaa"
 	"pos/backend/internal/fiscal/adaptadores/wsfe"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/reloj"
 )
@@ -87,4 +90,31 @@ func verificarEntornoARCA(ctx context.Context, base *db.Base, modo string, logge
 		logger.Info("entorno de ARCA fijado", "entorno", modo)
 	}
 	return nil
+}
+
+// runRevisarModoARCA dice, sin escribir ni migrar, si el servicio arrancaría con POS_ARCA sobre la base de esta PC. Lo
+// corre instalar.sh antes de cambiar el modo, con el servicio prendido o apagado.
+func runRevisarModoARCA(ctx context.Context, getenv func(string) string, stderr io.Writer) error {
+	cfg, err := config.Cargar(getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, "Configuración inválida:", err)
+		return err
+	}
+	modo, err := arcaDe(getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, "Configuración inválida:", err)
+		return err
+	}
+	base, err := db.AbrirExistenteSinMigrar(ctx, filepath.Join(cfg.DirDatos, archivoBase))
+	if err != nil {
+		fmt.Fprintln(stderr, msjBase, err)
+		return err
+	}
+	err = fiscalsqlite.RevisarEntornoARCA(ctx, base, modo)
+	if errors.Is(err, fiscaldominio.ErrEntornoARCA) {
+		fmt.Fprintln(stderr, fiscaldominio.MensajeEntornoARCA(err))
+	} else if err != nil {
+		fmt.Fprintln(stderr, "No se pudo revisar la base de datos.", err)
+	}
+	return errors.Join(err, base.Cerrar())
 }

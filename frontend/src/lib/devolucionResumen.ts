@@ -42,6 +42,11 @@ function facturasDe(medio: string, e: EntradaResumen): Array<{ id: number; saldo
   return todas.filter((k) => k.id === elegida)
 }
 
+/** El recuadro «Se devuelve» sobra con un solo medio por el total: el renglón ya dice ese importe. */
+export function seDevuelveRepite(porMedio: EntradaResumen['porMedio'], montoCentavos: number): boolean {
+  return porMedio.length === 1 && porMedio[0].montoCentavos === montoCentavos
+}
+
 /** Renglones del recuadro: qué devolver por cada medio y la NC que sale (si la hay). */
 export function renglonesResumen(e: EntradaResumen): RenglonResumen[] {
   if (e.montoCentavos <= 0) return [{ antes: 'Elegí con ', negrita: '− y +', despues: ' qué vuelve.' }]

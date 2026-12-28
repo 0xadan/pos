@@ -431,6 +431,44 @@ func (e *Entorno) NuevoPagoCC(cuit string, monto dinero.Centavos) int64 {
 	return pago
 }
 
+// NuevoPagoCCEfectivo es un cobro de cuenta en efectivo con la factura pedida para ese CUIT (ADR 0096).
+func (e *Entorno) NuevoPagoCCEfectivo(cuit string, monto dinero.Centavos) int64 {
+	e.T.Helper()
+	e.cuentaDe(cuit) // el CUIT dado de alta, con punto de venta
+	f := db.Fecha(e.Reloj.Ahora())
+	var pago int64
+	err := e.Base.EnTransaccion(e.T.Context(), func(tx db.Ejecutor) error {
+		ctx := e.T.Context()
+		turno, _, err := e.turnoYDispositivo(tx)
+		if err != nil {
+			return err
+		}
+		r, err := tx.ExecContext(ctx, `INSERT INTO cliente (nombre, limite_centavos, activo, created_at, updated_at) VALUES ('Juan Pérez', 0, 1, ?, ?)`, f, f)
+		if err != nil {
+			return err
+		}
+		cli, _ := r.LastInsertId()
+		r, err = tx.ExecContext(ctx, `INSERT INTO movimiento_cc (cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+			VALUES (?, ?, ?, 'PAGO', ?, 0, ?, ?)`, cli, turno, e.Dueno, -int64(monto), f, f)
+		if err != nil {
+			return err
+		}
+		mov, _ := r.LastInsertId()
+		r, err = tx.ExecContext(ctx, `INSERT INTO pago (movimiento_cc_id, turno_id, medio, monto_centavos, created_at)
+			VALUES (?, ?, 'EFECTIVO', ?, ?)`, mov, turno, int64(monto), f)
+		if err != nil {
+			return err
+		}
+		pago, _ = r.LastInsertId()
+		_, err = tx.ExecContext(ctx, `INSERT INTO cobro_cc_factura (pago_id, cuit_factura, created_at) VALUES (?, ?, ?)`, pago, cuit, f)
+		return err
+	})
+	if err != nil {
+		e.T.Fatalf("pago de cuenta corriente: %v", err)
+	}
+	return pago
+}
+
 // CobroRecibidoFacturado vincula el pago a un cobro recibido que ya tiene un comprobante PendienteCAE (RN-23.3).
 func (e *Entorno) CobroRecibidoFacturado(pago int64, cuit string) {
 	e.T.Helper()

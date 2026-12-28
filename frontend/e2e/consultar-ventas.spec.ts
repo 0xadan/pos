@@ -1,8 +1,8 @@
 // Consultar ventas y reimprimir (Alt+T; T-PC1-22; RF-47, RN-13, RN-15).
 // Fija, en ModalConsultarVentas (T-DIS-04, como el lienzo):
-//   píldoras Hoy / Ayer / Esta semana + «Otro rango» (#ventas-desde / #ventas-hasta);
+//   lista «Período» (Hoy / Ayer / Esta semana / Otro rango, con #ventas-desde / #ventas-hasta);
 //   getByLabel('Buscar venta') («Número o importe»), Enter busca;
-//   botón «Reimprimir ticket y factura» en el panel de la venta;
+//   botón «Reimprimir el ticket» al pie de la ventana;
 //   P con el foco en una [data-testid="venta-fila"] reimprime esa venta;
 //   role="status": "Reimpresión del ticket Nº N enviada."
 import { expect, test, type Page } from '@playwright/test'
@@ -14,7 +14,6 @@ import {
   escanearConLector,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
-  elegirOtroRango,
   esperarConectada, TITULO_COBRO,} from './ayudas'
 import { buscarVenta, listarPeriodo } from './consultas-d'
 
@@ -50,9 +49,9 @@ test('consultar ventas: RF-47 filtra por período y número y reimprime con bot�
 
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   // T-DIS-04: período por píldoras (Hoy elegida al abrir) y buscador único con el foco.
-  await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
+  await expect(modal.getByLabel('Período')).toHaveValue('hoy')
   const buscar = modal.getByLabel('Buscar venta')
   await expect(buscar).toBeFocused()
 
@@ -61,7 +60,7 @@ test('consultar ventas: RF-47 filtra por período y número y reimprime con bot�
   const fila = filas.nth(1)
   const id = await fila.getAttribute('data-venta-id')
   const numero = (await fila.getAttribute('data-numero'))!
-  await expect(fila).toContainText(numero.padStart(4, '0'))
+  await expect(fila).toContainText(numero)
 
   // Filtro por número de ticket (un entero busca por número y por importe; $N no coincide con estas ventas).
   await buscarVenta(page, numero)
@@ -91,7 +90,7 @@ test('consultar ventas: RF-47 filtra por período y número y reimprime con bot�
   // Botón del panel.
   await filas.first().click()
   desde = leerImpresoraFalsa().length
-  await modal.getByRole('button', { name: 'Reimprimir ticket y factura', exact: true }).click()
+  await modal.getByRole('button', { name: 'Reimprimir el ticket', exact: true }).click()
   await expect.poll(() => posts.length).toBe(2)
   await expect.poll(() => leerImpresoraFalsa().length, { timeout: 10_000 }).toBeGreaterThan(desde)
 
@@ -111,7 +110,9 @@ test('consultar ventas: RF-47 filtra por período y número y reimprime con bot�
 
   // Un período sin ventas vacía la lista (Otro rango).
   await buscar.fill('')
-  await elegirOtroRango(modal, 'ventas', '2020-01-01', '2020-01-01')
+  await modal.getByLabel('Período').selectOption('otro')
+  await modal.locator('#ventas-desde').fill('2020-01-01')
+  await modal.locator('#ventas-hasta').fill('2020-01-01')
   await listarPeriodo(page)
   await expect(modal.getByText('No hay ventas para mostrar.')).toBeVisible()
 
@@ -150,6 +151,6 @@ test('consultar ventas: avisa cuando la lista llega al tope de 200', async ({ pa
   })
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await expect(modal.getByText('Se ven las 200 más recientes. Buscá por número o achicá las fechas.')).toBeVisible()
 })

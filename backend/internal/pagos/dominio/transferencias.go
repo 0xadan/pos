@@ -29,6 +29,14 @@ func EsTransferenciaCVU(p PagoMP, mpUserID int64) bool {
 	return true
 }
 
+// EsEnvioMP reconoce la plata mandada desde otra cuenta de Mercado Pago (RN-23.1, ADR 0115): aprobada, acreditada y
+// con operation_type = money_transfer (el payment_type_id de esos envíos es account_money). Exige collector_id igual al
+// usuario de la cuenta: sin ese dato no se sabe si entra o sale.
+func EsEnvioMP(p PagoMP, mpUserID int64) bool {
+	return p.Estado == "approved" && p.Detalle == "accredited" && p.Operacion == "money_transfer" &&
+		mpUserID > 0 && p.CollectorID == mpUserID
+}
+
 // Candidatas deja los pagos de ese monto cuya hora cae en [desde, hasta]
 // (bordes incluidos), del más reciente al más viejo. No filtra tipo.
 func Candidatas(pagos []PagoMP, monto dinero.Centavos, desde, hasta time.Time) []PagoMP {

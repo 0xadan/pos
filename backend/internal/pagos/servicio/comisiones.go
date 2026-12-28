@@ -18,6 +18,8 @@ var ErrCuentaInactiva = &dominio.Error{Codigo: "cuenta_inactiva", Mensaje: "Esa 
 type HistorialComisiones struct {
 	Vigentes  []dominio.ComisionCobro // una por medio y cuotas, la que rige hoy
 	Historial []dominio.ComisionCobro // más nueva primero
+	// Informadas es lo que cobra Mercado Pago según los pagos que informó, por medio y cuotas.
+	Informadas []dominio.ComparacionComision
 }
 
 // CargarComision agrega una fila de comisión a una cuenta (RN-26). Pide el PIN
@@ -134,7 +136,8 @@ func (s *Servicio) ListarComisiones(ctx context.Context, cuentaID int64) (Histor
 				out.Vigentes = append(out.Vigentes, t)
 			}
 		}
-		return nil
+		out.Informadas, err = s.compararComisiones(ctx, q, cuentaID, filas)
+		return err
 	})
 	return out, err
 }

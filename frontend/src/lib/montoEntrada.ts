@@ -4,6 +4,7 @@
 // final, que existe solo mientras se escribe). Reglas: los puntos son siempre separadores de miles; la
 // coma es el decimal (con 2 como máximo); lo demás se descarta.
 
+import { miles } from './dinero'
 /** Dígitos de pesos que entran (el tope de un importe es $100.000.000). */
 export const MAX_DIGITOS_PESOS = 9
 
@@ -29,23 +30,31 @@ export function entradaDesdeTexto(texto: string): string {
   return hayComa ? `${pesos},${decimales}` : pesos
 }
 
-/** Agrupa de a tres con punto: "1234567" → "1.234.567". */
-function agrupar(digitos: string): string {
-  return digitos.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-}
-
 /** Entrada canónica → texto visible: "20000" → "$20.000"; "1250," → "$1.250,"; '' → ''. */
 export function formatearEntrada(entrada: string): string {
   const canonica = entradaDesdeTexto(entrada)
   if (canonica === '') return ''
   const i = canonica.indexOf(',')
-  if (i === -1) return `$${agrupar(canonica)}`
-  return `$${agrupar(canonica.slice(0, i))}${canonica.slice(i)}`
+  if (i === -1) return `$${miles(canonica)}`
+  return `$${miles(canonica.slice(0, i))}${canonica.slice(i)}`
 }
 
 /** La entrada sin la coma que quedó al final (la que entiende `parsearCentavos`). */
 export function sinComaFinal(entrada: string): string {
   return entrada.endsWith(',') ? entrada.slice(0, -1) : entrada
+}
+
+/** El «.» del teclado numérico (con Bloq Num), que es la coma decimal; el del teclado principal separa miles. */
+export function esPuntoNumerico(ev: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'metaKey'>): boolean {
+  return ev.code === 'NumpadDecimal' && ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey
+}
+
+/**
+ * Texto recién escrito con forma de miles pero con coma («1,250»: el punto del numérico y tres dígitos): devuelve
+ * la entrada que quedó («1,25») para avisar que son pocos pesos; si no, null.
+ */
+export function marcaPuntoDecimal(texto: string): string | null {
+  return /^\$?[1-9]\d{0,2},\d{3}/.test(texto) ? entradaDesdeTexto(texto) : null
 }
 
 /** Agrega la coma decimal si todavía no hay una (la tecla «.» del teclado numérico). */

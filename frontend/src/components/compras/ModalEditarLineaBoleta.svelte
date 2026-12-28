@@ -1,15 +1,18 @@
 <script lang="ts">
-  // «Editar línea» de la revisión de la boleta (RF-72, CU-03; dibujo Almacén BoletaEditarLinea, 760×580). Lo leído va
+  // «Editar línea» de la revisión de la boleta (RF-72, CU-03). Lo leído va
   // entre «», el producto se cambia con «Cambiar» y los campos son los de la compra a mano. «Listo» valida con
   // `armarLinea` (los mismos textos de error, sin lógica nueva). Lo leído es texto (RN-24). Plan T-PC5-09, tanda 2.
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy } from 'svelte'
   import type { ProductoBoleta } from '../../lib/boleta'
   import type { CamposLinea } from '../../lib/compra'
   import { crearCalculo, etiquetaIva, OPCIONES_IVA, partesDesglose, type ClienteCostoImpuestos, type EstadoCalculo } from '../../lib/costoImpuestos'
   import { costoUnitarioDePack, formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import { lineaDeImpuestos, type ImpuestosBoleta } from '../../lib/impuestosBoleta'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import Segmentado from '../marco/Segmentado.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     /** Los textos leídos, ya con «» (descripción aparte). */
@@ -40,7 +43,6 @@
   // svelte-ignore state_referenced_locally
   const motor = crearCalculo(cliente ?? { calcular: async () => [] }, (e) => (calculo = e))
   let temporizador: ReturnType<typeof setTimeout> | undefined
-  let campoCantidad = $state<HTMLInputElement>()
 
   const MODOS = [
     { id: 'UNIDAD', nombre: 'Por unidad' },
@@ -94,91 +96,67 @@
     error = alListo({ ...campos, modo: producto?.tipo === 'NORMAL' ? campos.modo : 'UNIDAD' }, sumando ? iva : ivaInicial)
   }
 
-  function alTeclear(ev: KeyboardEvent): void {
-    if (cubierto || ev.defaultPrevented) return
-    if (ev.key === 'Escape') {
-      ev.preventDefault()
-      alCerrar()
-    }
-  }
-
-  onMount(() => campoCantidad?.focus())
-
-  const CAMPO = 'campo-gestion h-[3.2941em] text-right'
 </script>
 
-<svelte:window onkeydown={alTeclear} />
-
-<MarcoModal titulo="Editar línea" onCerrar={alCerrar} tamano={sumando ? 'h-[40em] max-w-[47.5em]' : 'h-[36.25em] max-w-[47.5em]'} ariaCerrar="Volver a la boleta" testid="modal-editar-linea" alinearPie="libre">
+<Ventana titulo="Editar línea" onCerrar={alCerrar} escCierra={!cubierto} tamano="max-w-150" ariaCerrar="Volver a la boleta" testid="modal-editar-linea" alinearPie="libre">
   <form class="contents" onsubmit={listo} id="form-editar-linea">
-    <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-      <span class="text-[0.9375em] text-tinta-2">En la boleta</span>
-      <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold tabular-nums" data-testid="editar-leido">{descripcion}</span>
+    <div class="flex shrink-0 flex-wrap items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-control">
+      <span class="text-tinta-suave">En la boleta</span>
+      <b class="min-w-0 flex-1 truncate text-panel" data-testid="editar-leido">{descripcion}</b>
       {#if textosLeidos.length > 0}
-        <span class="text-[0.9375em] whitespace-nowrap text-tinta-2 tabular-nums" data-testid="editar-textos">{textosLeidos.join(' · ')}</span>
+        <span class="whitespace-nowrap text-tinta-suave" data-testid="editar-textos">{textosLeidos.join(' · ')}</span>
       {/if}
     </div>
 
-    <div class="flex shrink-0 flex-col gap-[0.3529em]">
-      <span class="etiqueta-campo">Producto</span>
-      <div class="flex items-center gap-[0.5em]">
-        <span class="flex h-[3.0588em] min-w-0 flex-1 items-center truncate rounded-[0.5882em] bg-fondo px-[0.8235em] text-[1.0625em]" data-testid="editar-producto">{producto?.nombre ?? 'Sin producto'}</span>
-        <button type="button" class="boton-gestion h-[3.0588em] shrink-0 rounded-[0.5882em] px-[0.9412em] text-[0.8824em] font-semibold" data-testid="editar-cambiar-producto" onclick={alCambiarProducto}>{producto === null ? 'Elegir' : 'Cambiar'}</button>
+    <div class="flex shrink-0 flex-col gap-0.75">
+      <span class="text-minimo font-semibold text-tinta-suave">Producto</span>
+      <div class="flex items-center gap-2">
+        <span class="flex h-8.5 min-w-0 flex-1 items-center truncate rounded-control border border-linea bg-fondo px-2.5 font-medium" data-testid="editar-producto">{producto?.nombre ?? 'Sin producto'}</span>
+        <Boton tamano="encabezado" data-testid="editar-cambiar-producto" onclick={alCambiarProducto}>{producto === null ? 'Elegir' : 'Cambiar'}</Boton>
       </div>
     </div>
 
     {#if producto?.tipo === 'NORMAL'}
-      <Segmentado opciones={MODOS} elegido={campos.modo} onElegir={(m) => (campos.modo = m)} etiqueta="Cómo viene" testid="modo-linea-boleta" />
+      <FilaBotones opciones={MODOS} elegido={campos.modo} onElegir={(m) => (campos.modo = m)} etiqueta="Cómo viene" testid="modo-linea-boleta" semantica="pestanas" />
     {/if}
 
-    <div class="grid shrink-0 gap-[0.875em] {porPack ? 'grid-cols-3' : 'grid-cols-2'}">
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="editar-cantidad">{porPack ? 'Packs' : pesable ? 'Cantidad (kg)' : 'Cantidad'}</label>
-        <input id="editar-cantidad" bind:this={campoCantidad} bind:value={campos.cantidad} class={CAMPO} type="text" inputmode="decimal" autocomplete="off" data-testid="editar-cantidad" />
-      </div>
+    <div class="grid shrink-0 gap-3 {porPack ? 'grid-cols-3' : 'grid-cols-2'}">
+      <Campo id="editar-cantidad" rotulo={porPack ? 'Packs' : pesable ? 'Cantidad (kg)' : 'Cantidad'} bind:value={campos.cantidad} derecha inputmode="decimal" data-testid="editar-cantidad" data-foco-inicial />
       {#if porPack}
-        <div class="flex min-w-0 flex-col">
-          <label class="etiqueta-campo" for="editar-unidades">Unidades por pack</label>
-          <input id="editar-unidades" bind:value={campos.unidadesPorPack} class={CAMPO} type="text" inputmode="numeric" autocomplete="off" data-testid="editar-unidades" />
-        </div>
+        <Campo id="editar-unidades" rotulo="Unidades por pack" bind:value={campos.unidadesPorPack} derecha inputmode="numeric" data-testid="editar-unidades" />
       {/if}
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="editar-costo">{porPack ? 'Costo del pack ($)' : pesable ? 'Costo por kg ($)' : 'Costo unitario ($)'}</label>
-        <input id="editar-costo" bind:value={campos.costo} class={CAMPO} type="text" inputmode="decimal" autocomplete="off" data-testid="editar-costo-unitario" />
-      </div>
+      <Campo id="editar-costo" rotulo={porPack ? 'Costo del pack ($)' : pesable ? 'Costo por kg ($)' : 'Costo unitario ($)'} bind:value={campos.costo} derecha inputmode="decimal" data-testid="editar-costo-unitario" />
     </div>
     {#if porPack && unitarioPack !== null}
-      <p class="m-0 shrink-0 text-[0.9375em] text-tinta-2 tabular-nums" data-testid="editar-cada-unidad">Cada unidad: {formatearPantalla(unitarioPack)}</p>
+      <p class="m-0 shrink-0 text-control text-tinta-suave" data-testid="editar-cada-unidad">Cada unidad: {formatearPantalla(unitarioPack)}</p>
     {/if}
     {#if sumando && impuestos !== null}
-      <div class="flex shrink-0 flex-col gap-[0.3529em]" data-testid="editar-iva">
-        <span class="etiqueta-campo" id="editar-iva-rotulo">IVA de este producto</span>
-        <div class="flex flex-wrap items-center gap-[0.5em]" role="group" aria-labelledby="editar-iva-rotulo">
-          {#each OPCIONES_IVA as o (o.pb)}
-            {@const elegido = iva === o.pb}
-            <button
-              type="button"
-              data-testid="editar-iva-{o.pb}"
-              aria-pressed={elegido}
-              class="h-[2.75em] rounded-full px-[1.125em] text-[1em] font-semibold leading-[normal] hover:bg-fondo {elegido ? 'border-2 border-foco bg-seleccion text-info-texto' : 'border border-borde bg-white'}"
-              onclick={() => (iva = o.pb)}>{elegido ? '✓ ' : ''}{o.etiqueta}</button
-            >
-          {/each}
-          <span class="ml-[0.5em] text-[0.875em] text-tinta-2" data-testid="editar-iva-boleta">La boleta va {impuestos.ivaPb === 0 ? 'sin IVA' : `con ${etiquetaIva(impuestos.ivaPb)}`}.</span>
+      <div class="flex shrink-0 flex-col gap-1" data-testid="editar-iva">
+        <span class="text-minimo font-semibold text-tinta-suave">IVA de este producto</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <FilaBotones
+            variante="pildoras"
+            etiqueta="IVA de este producto"
+            opciones={OPCIONES_IVA.map((o) => ({ id: String(o.pb), nombre: o.etiqueta }))}
+            elegido={String(iva)}
+            onElegir={(pb) => (iva = Number(pb))}
+            testid="editar-iva"
+          />
+          <span class="text-detalle text-tinta-suave" data-testid="editar-iva-boleta">La boleta va {impuestos.ivaPb === 0 ? 'sin IVA' : `con ${etiquetaIva(impuestos.ivaPb)}`}.</span>
         </div>
       </div>
-      <p class="m-0 shrink-0 text-[0.9375em] text-tinta-2 tabular-nums" role="status" data-testid="editar-adelanto">
-        {#if adelanto !== null}Cada unidad: <b>{formatearPantalla(adelanto.unitario)}</b>{adelanto.resto}{:else if calculo.fase === 'error'}<span class="font-bold text-error">✕ No se pudo calcular el costo final.</span>{:else if lineaPedida === null}Poné el costo para ver el final.{:else}Calculando…{/if}
+      <p class="m-0 shrink-0 text-control text-tinta-suave" role="status" data-testid="editar-adelanto">
+        {#if adelanto !== null}Cada unidad: <b>{formatearPantalla(adelanto.unitario)}</b>{adelanto.resto}{:else if calculo.fase === 'error'}<span class="font-bold text-error">No se pudo calcular el costo final.</span>{:else if lineaPedida === null}Poné el costo para ver el final.{:else}Calculando…{/if}
       </p>
     {/if}
     {#if error !== null}
-      <p class="m-0 shrink-0 text-[0.9375em] font-bold text-error" role="alert" data-testid="editar-error">{error}</p>
+      <p class="m-0 flex shrink-0 items-center gap-1.5 text-control font-bold text-error" role="alert" data-testid="editar-error"><Icono nombre="atencion" tamano={14} />{error}</p>
     {/if}
   </form>
 
   {#snippet pie()}
-    <button type="button" class="boton-secundario" data-testid="editar-cancelar" onclick={alCerrar}>Cancelar</button>
+    <Boton data-testid="editar-cancelar" onclick={alCerrar}>Cancelar</Boton>
     <span class="flex-1"></span>
-    <button type="submit" form="form-editar-linea" class="boton-primario" data-testid="editar-listo">Listo</button>
+    <Boton variante="principal" type="submit" form="form-editar-linea" data-testid="editar-listo">Listo</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

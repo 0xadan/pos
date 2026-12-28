@@ -5,14 +5,15 @@
 import {
   calcularVueltoEfectivo,
   preseleccionarCuenta,
+  MENSAJE_SIN_MARCA,
   type AptitudCobro,
   type CuentaCobro,
   type MedioPago,
-  type PagoParcialCobro,
   type TramoCobroInput,
 } from './cobro'
-import { puedeSumarMedio, usaPointIntegrado, usaQRIntegrado, usaTransferenciaIntegrada } from './cobroQR'
+import { usaPointIntegrado, usaQRIntegrado, usaTransferenciaIntegrada } from './cobroQR'
 import { calcularRecargoCuotas, formatearPantalla, parsearCentavos, parsearPuntosBasicosNoNegativo } from './dinero'
+import { montoRepartido } from './repartoCobro'
 import type { TramoCobroPedido } from './ticket'
 
 /** Un tramo del cobro tal como se edita: todo texto, sin float. */
@@ -71,8 +72,6 @@ export function nuevoTramo(id: number, medio: MedioPago, cuentaId: number | null
   }
 }
 
-const esDigital = (m: MedioPago): m is 'TRANSFERENCIA' | 'QR' | 'TARJETA' => m === 'TRANSFERENCIA' || m === 'QR' || m === 'TARJETA'
-
 /** Cuenta por defecto: la única que queda sin usar o, si hay varias, la integrada (RF-54, CP-28 con aptitud). */
 export function cuentaInicial(
   medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA',
@@ -115,8 +114,9 @@ export function rotuloCuentaTarjeta(
   return conPoint ? 'Terminal' : 'Cuenta que cobra'
 }
 
-export function montoDe(t: TramoEd, enMixto: boolean, aCobrarCentavos: number): number | null {
-  return enMixto ? parsearCentavos(t.monto) : aCobrarCentavos
+/** Lo escrito en «Monto» o, vacío, lo que dejan los demás pagos (lib/repartoCobro). */
+export function montoDe(t: TramoEd, tramos: readonly TramoEd[], aCobrarCentavos: number): number | null {
+  return montoRepartido(t.id, tramos, aCobrarCentavos)
 }
 
 export function recibidoDe(t: TramoEd): number | null {
@@ -156,7 +156,7 @@ export function recargoTotal(tramos: TramoEd[], aCobrarCentavos: number): number
   let suma = 0
   for (const t of tramos) {
     if (t.medio !== 'TARJETA') continue
-    const r = recargoDe(t, montoDe(t, tramos.length > 1, aCobrarCentavos))
+    const r = recargoDe(t, montoDe(t, tramos, aCobrarCentavos))
     if (r === null) return null
     suma += r
   }
@@ -170,8 +170,8 @@ export function parsearCuotas(raw: string): number | null {
   return Number.isSafeInteger(n) && n >= 1 && n <= 999 ? n : null
 }
 
-/** Arma y valida un tramo a mano. */
-export function armarTramo(t: TramoEd, monto: number | null): { ok: true; tramo: TramoCobroInput } | { ok: false; error: ErrorCobro } {
+/** Arma y valida un tramo a mano. Sin control de lotes, la tarjeta va sin lote ni cupón (propuesta 0140). */
+export function armarTramo(t: TramoEd, monto: number | null, controlarLotes = false): { ok: true; tramo: TramoCobroInput } | { ok: false; error: ErrorCobro } {
   const base = `[data-tramo="${t.id}"] `
   const sinMonto = monto === null || monto <= 0
   if (t.medio === 'EFECTIVO') {
@@ -198,9 +198,14 @@ export function armarTramo(t: TramoEd, monto: number | null): { ok: true; tramo:
     ok: true,
     tramo: {
       medio: 'TARJETA', montoCentavos: monto, cuentaCobroId: t.cuentaId, marcaTarjeta: t.marca, cuotas,
-      recargoPb: pb, lote: t.lote, cupon: t.cupon, ultimos4: u4 === '' ? null : u4,
+      recargoPb: pb, ...(controlarLotes ? { lote: t.lote, cupon: t.cupon } : {}), ultimos4: u4 === '' ? null : u4,
     },
   }
+}
+
+/** La tarjeta a mano sin marca, apuntando a su campo (U-097); null si está o si el pago no es con tarjeta. */
+export function errorMarcaTarjeta(t: TramoEd): ErrorCobro | null {
+  return t.medio === 'TARJETA' && t.marca.trim() === '' ? { mensaje: MENSAJE_SIN_MARCA, selector: `[data-tramo="${t.id}"] [data-campo="marca"]` } : null
 }
 
 /** Valida el pedido por Mercado Pago / Point del tramo integrado `t` (los demás se cobran después). */
@@ -211,10 +216,9 @@ export function validarIntegrado(
 ):
   | { ok: true; montoCentavos: number; cuentaCobroId: number; cuotas: number | null; recargoPb: number | null }
   | { ok: false; error: ErrorCobro } {
-  const enMixto = tramos.length > 1
   let suma = 0
   for (const x of tramos) {
-    const m = montoDe(x, enMixto, aCobrarCentavos)
+    const m = montoDe(x, tramos, aCobrarCentavos)
     if (m === null || m <= 0) return error('Ingresá un monto válido en cada pago.', `[data-tramo="${t.id}"] [data-campo="monto"]`)
     if (x.medio !== 'EFECTIVO' && x.medio !== 'FIADO' && x.cuentaId === null) {
       return error('Elegí una cuenta de cobro en cada pago.', `[data-tramo="${x.id}"] [data-campo="cuenta"]`)
@@ -222,7 +226,7 @@ export function validarIntegrado(
     suma += m
   }
   if (suma !== aCobrarCentavos) return error(`Los pagos tienen que sumar ${formatearPantalla(aCobrarCentavos)}.`)
-  const montoCentavos = montoDe(t, enMixto, aCobrarCentavos) ?? 0
+  const montoCentavos = montoDe(t, tramos, aCobrarCentavos) ?? 0
   const cuentaCobroId = t.cuentaId as number
   if (t.medio !== 'TARJETA') return { ok: true, montoCentavos, cuentaCobroId, cuotas: null, recargoPb: null }
   const cuotas = parsearCuotas(t.cuotas)
@@ -242,26 +246,6 @@ export function aPedidoPago(t: TramoCobroInput): TramoCobroPedido {
     ultimos4: t.ultimos4 ?? null, cuotas: t.cuotas, recargoPb: t.recargoPb ?? 0, lote: t.lote, cupon: t.cupon,
   }
 }
-
-export function mediosParaSumar(
-  tramos: TramoEd[],
-  parciales: PagoParcialCobro[],
-  cuentasPorMedio: { TRANSFERENCIA: number; QR: number; TARJETA: number },
-): MedioPago[] {
-  const lista: MedioPago[] = []
-  for (const m of ['EFECTIVO', 'TRANSFERENCIA', 'QR', 'TARJETA', 'FIADO'] as const) {
-    if (!puedeSumarMedio(m, tramos, parciales)) continue
-    if (esDigital(m) && cuentasPorMedio[m] === 0) continue
-    lista.push(m)
-  }
-  return lista
-}
-
-const ETIQUETAS_SUMAR: Record<MedioPago, string> = {
-  EFECTIVO: 'Combinar con Efectivo', FIADO: 'Combinar con Fiado', TRANSFERENCIA: '+ Transferencia', QR: '+ QR', TARJETA: '+ Tarjeta',
-}
-export const etiquetaSumar = (m: MedioPago): string => ETIQUETAS_SUMAR[m]
-export const testidSumar = (m: MedioPago): string => `sumar-medio-${m.toLowerCase()}`
 
 /** Botón principal del cobro (lienzo «Todas las pantallas y flujos»): «Esperar transferencia» o «Cobrar». */
 export function etiquetaPrincipal(medioIntegrado: MedioPago | null): string {

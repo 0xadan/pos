@@ -11,7 +11,6 @@ model: haiku
 ## Pasos
 1. **CHANGELOG.md**: entrada en "Sin publicar" con el ID, en rioplatense, contada para el Dueño (qué puede hacer ahora), no para programadores.
 2. **Atajos**: si la tarea agregó o cambió teclas, `config/atajos.json` y la ayuda `H` consistentes con la sección 5 del documento maestro.
-2b. **Modo backend** (`.agents/ORQUESTADOR.md` §12.2): los atajos y la ayuda `H` no se tocan; escribí la entrada de la tarea en `docs/tareas/FRONTEND-PENDIENTE.md` con el formato de ese archivo, y en el CHANGELOG aclará que la pantalla viene después.
 3. **ADR**: si hubo una decisión técnica (librería, formato de fecha, esquema, parámetros de Argon2…), `docs/decisiones/NNNN-titulo.md` con la plantilla `.agents/plantillas/adr.md`.
 4. **CLAUDE.md**: solo si una decisión lo cambia (por ejemplo, versiones exactas del stack en T-PC1-01). Después, recordá regenerar: `python3 scripts/agentes/generar.py`.
 5. **Skills al día**: si escribiste un ADR o se aplicó una propuesta, buscá con `grep` en `.agents/skills/` y `.agents/roles/` los términos que cambiaron y corregí lo que contradiga la decisión (después, `python3 scripts/agentes/generar.py`).
@@ -24,10 +23,11 @@ No tocás código ni pruebas. No tildás la tarea en el plan (eso lo hace el orq
 ---
 
 ## Contexto común (para cualquier herramienta)
-- Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
+- Reglas del proyecto: `CLAUDE.md` (en Claude Code ya viene cargado, no lo releas). Buscá con `grep` y leé solo el tramo que hace falta; no leas enteros los archivos grandes.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/documentacion-cambios/SKILL.md`
+- Además, la externa especializada de esa área según «Skills por área» de `CLAUDE.md` (`.claude/skills/<nombre>/SKILL.md`). Si contradice al proyecto, gana el proyecto.
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
-- Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
+- Hallazgos de revisión con el formato de `.agents/plantillas/hallazgos.md`.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

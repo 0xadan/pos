@@ -6,11 +6,11 @@ import "slices"
 // eliminar y cuáles se ofrecen. Un modelo es uno solo en todos los lugares donde aparece.
 
 // ModelosFijos son las claves de todos, en el orden de la pantalla.
-var ModelosFijos = []string{"precio_gigante", "semana", "estrella", "antes_ahora", "cinta", "verduleria", "dos_por_uno", "combo",
+var ModelosFijos = []string{"precio_gigante", "semana", "estrella", "antes_ahora", "cinta", "estante", "verduleria", "dos_por_uno", "combo",
 	"precio", "porcentaje", "pesable", "segunda_al_50", "fiambreria", "solo_hoy", "condicion"}
 
 // modelosQueQuedan son los únicos que le sirven a algún tipo de oferta en un lugar: sin ellos no habría cartel.
-var modelosQueQuedan = []string{"verduleria", "dos_por_uno", "combo", "precio", "condicion"}
+var modelosQueQuedan = []string{"estante", "dos_por_uno", "combo", "precio", "condicion"}
 
 // modelosBase sirven a cualquier oferta en Góndola y Mostrador (los demás piden un ahorro): queda al menos uno.
 var modelosBase = []string{"precio_gigante", "semana"}

@@ -60,14 +60,18 @@ func TestDecodificar_Estricto_RNF10(t *testing.T) {
 	}
 }
 
-// Decisión del Dueño: editables los que hoy tienen efecto; impresion_* al
-// instante y el resto al reiniciar; los de etapas futuras, con su etapa.
+// Decisión del Dueño: editables los que hoy tienen efecto; todos
+// al instante (propuesta 0149); los de etapas futuras, con su etapa.
 func TestCatalogo_RNF10(t *testing.T) {
 	editables := map[string]any{
 		"impresion_modo": flags.AplicaInstante, "impresion_default": flags.AplicaInstante,
-		"fiado_enabled": flags.AplicaReinicio, "agrupar_escaneos": flags.AplicaReinicio,
-		"lector_umbral_ms": flags.AplicaReinicio, "mas_usados": flags.AplicaReinicio,
-		"redondeo_precio_multiplo_centavos": flags.AplicaReinicio, "ia_module_enabled": flags.AplicaReinicio, "asistente_enabled": flags.AplicaReinicio,
+		"fiado_enabled": flags.AplicaInstante, "agrupar_escaneos": flags.AplicaInstante,
+		"lector_umbral_ms": flags.AplicaInstante, "mas_usados": flags.AplicaInstante,
+		// T-NUE-69: prender y apagar el panel «Más usados» (RF-63), sin reinicio.
+		"mas_usados_activo": flags.AplicaInstante,
+		// T-NUE-71: formato de las etiquetas de la balanza (RF-03), con PIN y sin reinicio.
+		"balanza_ean":                       flags.AplicaInstante,
+		"redondeo_precio_multiplo_centavos": flags.AplicaInstante, "ia_module_enabled": flags.AplicaInstante, "asistente_enabled": flags.AplicaInstante,
 		// T-PC2-03, decisión 6: se editan en Configuración.
 		"mp_integracion_enabled": flags.AplicaInstante, "mp_qr_vencimiento": flags.AplicaInstante,
 		// T-PC2-06: habilitación de Point en Configuración.
@@ -75,13 +79,17 @@ func TestCatalogo_RNF10(t *testing.T) {
 		// T-PC4-07: plazo general del fiado (RF-86).
 		"fiado_plazo_dias": flags.AplicaInstante,
 		// T-PC5-11: búsqueda tolerante y ventana de más vendidos (RF-87).
-		"busqueda": flags.AplicaReinicio,
+		"busqueda": flags.AplicaInstante,
 		// T-PC6-04: control de stock global (RF-19, RN-05), con PIN y sin reinicio.
 		"stock_control_global": flags.AplicaInstante,
 		// T-PC6-05: días para marcar un precio como desactualizado (RF-45, RN-21).
 		"precio_desactualizado_dias": flags.AplicaInstante,
 		// T-DIS-22: fuentes de códigos de barras del alta (RF-12, ADR 0080), con PIN y sin reinicio.
 		"fuentes_codigos": flags.AplicaInstante,
+		// T-NUE-130: aviso de mucho efectivo en el cajón (RF-20), con PIN y sin reinicio.
+		"efectivo_aviso_retiro_centavos": flags.AplicaInstante,
+		// T-NUE-142: pedir lote y cupón en la tarjeta a mano (RF-53, ADR 0132), con PIN y sin reinicio.
+		"controlar_lotes": flags.AplicaInstante,
 	}
 	cat := map[string]flags.Flag{}
 	for _, f := range flags.Catalogo() {

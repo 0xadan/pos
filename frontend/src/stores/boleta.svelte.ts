@@ -3,7 +3,7 @@
 // `claveSolicitud` nace con cada lectura y no se regenera nunca: con otra clave, confirmar da `boleta_ya_cargada`
 // (el token es de un solo uso). Plan T-PC5-09, tanda 1.
 import { esErrorDePedidoElegido } from '../lib/agendaVista'
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { ErrorApi, MENSAJE_GENERICO, mensajeError } from '../lib/api'
 import type { ClienteBoleta, Lectura } from '../lib/boletaApi'
 import { alertasDesdeRevisiones } from '../lib/costoVista'
 import { claseErrorLectura } from '../lib/boletaVista'
@@ -28,11 +28,12 @@ import {
   type EstadoBoleta,
   type ProductoBoleta,
 } from '../lib/boleta'
-import { MENSAJE_NO_RECORDO, preferenciaDeImpuestos, type ImpuestosBoleta } from '../lib/impuestosBoleta'
+import { MENSAJE_NO_RECORDO, impuestosDesdePreferencia, preferenciaDeImpuestos, type ImpuestosBoleta } from '../lib/impuestosBoleta'
 import type { ClienteCostoImpuestos, PreferenciaImpuestos } from '../lib/costoImpuestos'
 import type { CamposLinea } from '../lib/compra'
 import type { ClienteCompras } from '../lib/comprasApi'
-import { hoyAR } from '../components/compras/fecha'
+import { hoyAR } from '../lib/fechaAR'
+import { guardarVencimientos } from '../lib/vencimientosCompra'
 import { recordarCompraGuardada } from './compra.svelte'
 
 export interface FotoBoleta {
@@ -85,15 +86,21 @@ export interface BoletaEnCurso {
   /** RF-83: la lectura del asistente que se está revisando y cuándo vence (null si se leyó acá). */
   lecturaId: number | null
   venceEn: string | null
+  /** Lectura reabierta a la que todavía no se le aplicó cómo pasa los precios su proveedor (RF-92). */
+  faltanImpuestosProveedor: boolean
   /** Cálculo de los costos finales con impuestos (RF-92): mientras no está «inactivo» no se puede guardar. */
   calculo: { fase: 'inactivo' | 'calculando' | 'error'; mensaje: string | null }
+  /** Ya se tocó «Pasar a la compra»: se ve la compra en vez de la revisión. */
+  pasada?: boolean
 }
 
 function vacia(): BoletaEnCurso {
   return {
     proveedorId: null, foto: null, leyendo: false, lectura: null, estado: null, claveSolicitud: null, error: null,
     guardando: false, avisoGuardar: null, confirmacionIncierta: false, guardadaId: null, fallaPedido: 0, lecturaId: null, venceEn: null,
+    faltanImpuestosProveedor: false,
     calculo: { fase: 'inactivo', mensaje: null },
+    pasada: false,
   }
 }
 
@@ -117,6 +124,25 @@ export function limpiarErrorDeLectura(): void {
   if (!boletaEnCurso.leyendo) boletaEnCurso.error = null
 }
 
+// Número de la lectura pedida: una cancelada no pisa nada cuando llega su respuesta.
+let pedidoLectura = 0
+let empezoEn = 0
+
+/** Cuándo arrancó la lectura en curso (para contar los segundos aunque se salga y se vuelva a la pantalla). */
+export function inicioDeLectura(): number {
+  return empezoEn
+}
+
+/**
+ * Deja de esperar la lectura («Cancelar y cargar a mano»). El pedido ya salió y cuenta para el tope del día: lo que
+ * devuelva se descarta.
+ */
+export function cancelarLectura(): void {
+  if (!boletaEnCurso.leyendo) return
+  pedidoLectura++
+  boletaEnCurso.leyendo = false
+}
+
 /**
  * Pide la lectura. Un solo pedido en vuelo y nunca se repite solo: cada lectura cuenta para el tope diario.
  * Con otra lectura (o leer de nuevo) nace una clave de confirmar nueva.
@@ -124,25 +150,30 @@ export function limpiarErrorDeLectura(): void {
 export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
   const b = boletaEnCurso
   if (b.leyendo || b.proveedorId === null || b.foto === null) return
+  const mio = ++pedidoLectura
+  empezoEn = Date.now()
   b.leyendo = true
   b.error = null
   b.lectura = null
   b.estado = null
+  b.pasada = false
   b.claveSolicitud = null
   b.avisoGuardar = null
   b.confirmacionIncierta = false
   try {
     const l = await cliente.leer(b.proveedorId, b.foto.blob)
+    if (mio !== pedidoLectura) return
     const clave = crypto.randomUUID()
     b.lectura = l
     b.claveSolicitud = clave
     b.estado = estadoInicial(l, hoyAR(), clave)
   } catch (e) {
+    if (mio !== pedidoLectura) return
     const err = e instanceof ErrorApi ? { codigo: e.codigo, mensaje: e.message } : { codigo: 'error_interno', mensaje: MENSAJE_GENERICO }
     b.error = err
     if (claseErrorLectura(err.codigo).limpiaFoto) b.foto = null
   } finally {
-    b.leyendo = false
+    if (mio === pedidoLectura) b.leyendo = false
   }
 }
 
@@ -166,6 +197,7 @@ export async function abrirLectura(cliente: ClienteBoleta, id: number): Promise<
     b.venceEn = l.venceEn
     b.claveSolicitud = clave
     b.estado = estadoInicial(l, hoyAR(), clave)
+    b.faltanImpuestosProveedor = true
   } catch (e) {
     if (e instanceof ErrorApi && e.estado === 409 && e.codigo === 'boleta_ya_cargada') {
       const c = e.detalle.compra_id
@@ -234,7 +266,7 @@ export async function recalcularImpuestos(costo: ClienteCostoImpuestos, compras:
       b.calculo = { fase: 'inactivo', mensaje: null }
     } catch (err) {
       if (mio !== pedidoCalculo) return
-      const mensaje = err instanceof ErrorApi ? (err.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : err.message) : MENSAJE_GENERICO
+      const mensaje = mensajeError(err)
       b.calculo = { fase: 'error', mensaje }
       return
     }
@@ -251,11 +283,30 @@ export async function recalcularImpuestos(costo: ClienteCostoImpuestos, compras:
 export function cambiarImpuestosDeBoleta(impuestos: ImpuestosBoleta, costo: ClienteCostoImpuestos, compras: ClienteCompras): Promise<void> {
   const e = boletaEnCurso.estado
   if (e === null) return Promise.resolve()
+  boletaEnCurso.faltanImpuestosProveedor = false
   const antes = e.impuestos
   cambiarImpuestosBoleta(e, impuestos)
   // Solo cambió la casilla de recordar (o sigue «precio final»): no hay nada que recalcular.
   const igual = antes.modo === impuestos.modo && (impuestos.modo === 'FINAL' || (antes.ivaPb === impuestos.ivaPb && antes.otros === impuestos.otros))
   return igual ? Promise.resolve() : recalcularImpuestos(costo, compras)
+}
+
+/**
+ * Lectura reabierta (asistente o «Abrir esa lectura»): suma los impuestos si su proveedor pasa los precios sin ellos,
+ * igual que al leer la foto. Una sola vez por lectura; si el proveedor todavía no está en la lista, espera a que llegue,
+ * y si la persona ya eligió los impuestos no los pisa.
+ */
+export function aplicarImpuestosDelProveedor(
+  proveedores: readonly ({ id: number } & PreferenciaImpuestos)[],
+  costo: ClienteCostoImpuestos,
+  compras: ClienteCompras,
+): Promise<void> {
+  const b = boletaEnCurso
+  if (!b.faltanImpuestosProveedor || b.estado === null) return Promise.resolve()
+  const proveedorId = b.estado.proveedorId
+  const f = proveedores.find((p) => p.id === proveedorId)
+  if (f === undefined) return Promise.resolve()
+  return cambiarImpuestosDeBoleta(impuestosDesdePreferencia(f), costo, compras)
 }
 
 export function elegirProductoBoleta(i: number, p: ProductoBoleta, compras: ClienteCompras): Promise<void> {
@@ -302,6 +353,8 @@ export async function confirmarBoleta(
   aceptar?: 'numero' | 'foto',
   /** «Recordarlo para <proveedor>» (RF-92): se llama solo con la compra ya guardada y la casilla marcada. */
   alRecordar?: (proveedorId: number, pref: PreferenciaImpuestos) => Promise<unknown>,
+  /** Pasa el vencimiento a la ficha (RF-36), con la compra ya guardada. */
+  alVencer?: (productoId: number, venceEl: string) => Promise<unknown>,
 ): Promise<void> {
   const b = boletaEnCurso
   const e = b.estado
@@ -315,6 +368,12 @@ export async function confirmarBoleta(
   }
   // Lo que se necesita para armar la compra guardada, tomado al mandar (la pantalla puede cambiar mientras tanto).
   const enviadas = lineasEnviables(e)
+  const aMedias = enviadas.find((l) => l.venceAMedias === true)
+  if (aMedias !== undefined) {
+    b.avisoGuardar = { tipo: 'error', mensaje: `Completá el vencimiento de ${aMedias.producto?.nombre ?? aMedias.leida.descripcion}: día, mes y año.` }
+    return
+  }
+  const vencimientos = enviadas.flatMap((l) => (l.producto !== null && l.venceEl ? [{ productoId: l.producto.id, nombre: l.producto.nombre, venceEl: l.venceEl }] : []))
   const revisiones = enviadas.map((l) => l.revision)
   const pesables = enviadas.filter((l) => l.producto?.tipo === 'PESABLE').map((l) => l.producto!.id)
   b.guardando = true
@@ -342,7 +401,8 @@ export async function confirmarBoleta(
         avisoRecordar = MENSAJE_NO_RECORDO
       }
     }
-    recordarCompraGuardada({ id: r.id, origen: 'boleta', alertasCosto, avisoFoto: r.avisoFoto, pesables, alertasNoDisponibles, avisoRecordar })
+    const avisoVence = alVencer === undefined ? null : await guardarVencimientos(vencimientos, alVencer)
+    recordarCompraGuardada({ id: r.id, origen: 'boleta', alertasCosto, avisoFoto: r.avisoFoto, pesables, alertasNoDisponibles, avisoRecordar, avisoVence })
     b.guardando = false
     descartarBoleta()
     b.guardadaId = r.id

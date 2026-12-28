@@ -1,6 +1,6 @@
 module pos/backend
 
-go 1.27.4
+go 1.27.5
 
 tool honnef.co/go/tools/cmd/staticcheck
 

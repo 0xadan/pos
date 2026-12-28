@@ -27,7 +27,7 @@ Un doble toque o una respuesta cortada en `Alt+W` podía dejar dos `PAGO`: la de
 
 ## Consecuencias
 - Un cliente de la API (PWA de AND-1, script) tiene que mandar la clave: sin ella no cobra.
-- La clave es por **cobro sin resolver**, no por apertura del modal: si se renovara al reabrir, el pago doble volvería. Las reglas están en `docs/tareas/FRONTEND-PENDIENTE.md`.
+- La clave es por **cobro sin resolver**, no por apertura del modal: si se renovara al reabrir, el pago doble volvería. Las reglas están en `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`.
 - Si el primer cobro ignoró el receptor porque estaba bajo el tope o no había comprobante, un reintento con otro receptor devuelve el primer cobro sin avisar.
 - La columna no está en 7.2: propuesta 0040, pendiente del Dueño.
 

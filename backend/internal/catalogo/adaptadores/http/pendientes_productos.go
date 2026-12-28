@@ -84,10 +84,17 @@ func (m *manejador) resumenRubros(w http.ResponseWriter, r *http.Request) {
 		Color       *string `json:"color"`
 		BotonEnCaja bool    `json:"boton_en_caja"`
 		Productos   int     `json:"productos"`
+		Categorias  int     `json:"categorias"`
+		NoBorrable  *string `json:"no_borrable"`
 	}
 	out := make([]fila, 0, len(rs))
 	for _, x := range rs {
-		out = append(out, fila{ID: x.ID, Color: x.Color, BotonEnCaja: x.BotonEnCaja, Productos: x.Productos})
+		var motivo *string
+		if x.NoBorrable != "" {
+			motivo = &x.NoBorrable
+		}
+		out = append(out, fila{ID: x.ID, Color: x.Color, BotonEnCaja: x.BotonEnCaja, Productos: x.Productos,
+			Categorias: x.Categorias, NoBorrable: motivo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
@@ -116,15 +123,16 @@ func (m *manejador) borrarRubro(w http.ResponseWriter, r *http.Request) {
 
 func (m *manejador) juntarEnGrupo(w http.ResponseWriter, r *http.Request) {
 	var e struct {
-		Nombre         string  `json:"nombre"`
-		ProductoIDs    []int64 `json:"producto_ids"`
-		PrecioCentavos int64   `json:"precio_centavos"`
+		Nombre          string  `json:"nombre"`
+		ProductoIDs     []int64 `json:"producto_ids"`
+		PrecioCentavos  int64   `json:"precio_centavos"`
+		MandarEtiquetas *bool   `json:"mandar_etiquetas"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		invalido(w, "Los datos enviados no son válidos.")
 		return
 	}
-	id, err := m.svc.JuntarEnGrupo(r.Context(), e.Nombre, e.ProductoIDs, dinero.Centavos(e.PrecioCentavos))
+	id, err := m.svc.JuntarEnGrupo(conEtiquetas(r, e.MandarEtiquetas), e.Nombre, e.ProductoIDs, dinero.Centavos(e.PrecioCentavos))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

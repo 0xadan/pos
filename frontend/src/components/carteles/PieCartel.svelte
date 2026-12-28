@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Lado izquierdo del pie del modal (lienzos CartelImpreso, CartelEnCola y los errores de CartelColaLlena,
-  // CartelDesactualizado, CartelNoImprimible y CartelSinPermiso): «✓ Impreso», «! En cola» + «La impresora no
-  // responde.» o el error con su círculo ✕. Solo presentación.
+  // El resultado de imprimir un cartel: «Impreso», «En cola» + «La impresora no responde.» o el error. Cada estado con
+  // ícono y palabra. Solo presentación.
   import type { PieCartelEstado } from '../../lib/cartelesModal'
+  import Aviso from '../base/Aviso.svelte'
 
   interface Props {
     pie: PieCartelEstado
@@ -10,14 +10,12 @@
   let { pie }: Props = $props()
 </script>
 
-<div class="flex min-w-0 flex-1 items-center gap-[0.75em]" data-testid="cartel-pie" aria-live="polite">
+<div class="min-w-0 empty:hidden" data-testid="cartel-pie" aria-live="polite">
   {#if pie.tipo === 'impreso'}
-    <span data-testid="cartel-impreso" class="inline-flex whitespace-nowrap rounded-[0.5333em] bg-exito-fondo px-[0.8em] py-[0.4em] text-[0.9375em] font-bold text-exito-texto">✓ Impreso</span>
+    <Aviso tipo="listo" titulo="Impreso" testid="cartel-impreso" />
   {:else if pie.tipo === 'en_cola'}
-    <span data-testid="cartel-en-cola" class="inline-flex whitespace-nowrap rounded-[0.5333em] bg-aviso-fondo px-[0.8em] py-[0.4em] text-[0.9375em] font-bold text-aviso-texto">! En cola</span>
-    <span class="text-[0.9375em] text-tinta-suave">{pie.mensaje}</span>
+    <Aviso tipo="atencion" titulo="En cola" texto={pie.mensaje} testid="cartel-en-cola" />
   {:else if pie.tipo === 'error'}
-    <span aria-hidden="true" class="flex h-[1.75em] w-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
-    <span data-testid="cartel-error" role="alert" class="text-[0.9375em] font-semibold text-error-texto">{pie.mensaje}</span>
+    <Aviso tipo="error" rol="alert" titulo={pie.mensaje} testid="cartel-error" />
   {/if}
 </div>

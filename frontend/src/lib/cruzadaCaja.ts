@@ -1,4 +1,4 @@
-// Venta cruzada en la caja (RF-84, RN-25; T-PC5-01 tanda 3): cliente del aviso y lógica pura de la tarjeta.
+// Oferta que propone la caja (RF-84, RN-25): una venta cruzada o una por cantidad a la que le falta una (propuesta 0145).
 // El backend decide si hay aviso y cuánto descuenta; acá solo se muestra y se avisa (idempotente en el backend).
 import type { Api } from './api'
 
@@ -14,10 +14,12 @@ export interface AvisoCruzada {
   ofertaId: number
   titulo: string
   texto: string
-  /** «Oferta porque lleva 2 Coca-Cola 2,25 L». El backend todavía no lo manda (lienzo 00f4). */
+  /** «Oferta porque lleva 2 Coca-Cola 2,25 L». Va al lado del texto (C-Venta). */
   motivo: string | null
   descuentoCentavos: number
   yaMostrado: boolean
+  /** Es una oferta por cantidad: sumar una más de lo mismo la completa. */
+  faltaUna: boolean
   complemento: ComplementoAviso
 }
 
@@ -28,6 +30,7 @@ interface AvisoJSON {
   motivo?: string | null
   descuento_centavos: number
   ya_mostrado: boolean
+  falta_una?: boolean
   complemento: { producto_id: number; nombre: string; tipo: 'NORMAL' | 'PESABLE'; plu: number | null; cantidad_milesimas: number }
 }
 
@@ -36,10 +39,10 @@ function mapear(a: AvisoJSON): AvisoCruzada {
     ofertaId: a.oferta_id,
     titulo: a.titulo,
     texto: a.texto,
-    // PENDIENTE-BACKEND (ver docs/tareas/BACKEND-PENDIENTE.md): `motivo` todavía no viene en el aviso.
     motivo: a.motivo ?? null,
     descuentoCentavos: a.descuento_centavos,
     yaMostrado: a.ya_mostrado,
+    faltaUna: a.falta_una === true,
     complemento: {
       productoId: a.complemento.producto_id,
       nombre: a.complemento.nombre,
@@ -51,13 +54,15 @@ function mapear(a: AvisoJSON): AvisoCruzada {
 }
 
 export function crearClienteCruzada(api: Api): {
-  aviso(): Promise<AvisoCruzada | null>
+  /** `omitir`: las ofertas que ya se cerraron en este ticket. */
+  aviso(signal?: AbortSignal, omitir?: readonly number[]): Promise<AvisoCruzada | null>
   mostrado(ofertaId: number): Promise<void>
   aceptado(ofertaId: number): Promise<void>
 } {
   return {
-    async aviso() {
-      const r = await api.pedir<{ aviso: AvisoJSON | null }>('GET', '/api/caja/ofertas/aviso')
+    async aviso(signal, omitir = []) {
+      const ruta = `/api/caja/ofertas/aviso${omitir.length > 0 ? `?omitir=${omitir.join(',')}` : ''}`
+      const r = await api.pedir<{ aviso: AvisoJSON | null }>('GET', ruta, undefined, signal ? { signal } : undefined)
       return r.aviso ? mapear(r.aviso) : null
     },
     async mostrado(ofertaId) {
@@ -73,33 +78,60 @@ export function claveAviso(ventaId: number, ofertaId: number): string {
   return `${ventaId}:${ofertaId}`
 }
 
-/** Una tarjeta cerrada nunca vuelve; un aviso ya mostrado por otra sesión tampoco; con el cobro abierto no se ve. */
+/** Ofertas cerradas en esta venta, para que la caja proponga otra si hay. */
+export function cerradasDe(ventaId: number, cerradas: ReadonlySet<string>): number[] {
+  const prefijo = `${ventaId}:`
+  return [...cerradas].filter((k) => k.startsWith(prefijo)).map((k) => Number(k.slice(prefijo.length)))
+}
+
+/** Solo la ✕ (o «Agregar») la saca, y no vuelve en ese ticket: haberse mostrado antes no la esconde. Con el cobro abierto no se ve. */
 export function tarjetaVisible(
   aviso: AvisoCruzada | null,
   ventaId: number,
-  mostradas: ReadonlySet<string>,
   cerradas: ReadonlySet<string>,
   cobroAbierto: boolean,
 ): boolean {
   if (aviso === null || cobroAbierto) return false
-  const k = claveAviso(ventaId, aviso.ofertaId)
-  if (cerradas.has(k)) return false
-  return !aviso.yaMostrado || mostradas.has(k)
+  return !cerradas.has(claveAviso(ventaId, aviso.ofertaId))
+}
+
+const GUARDADAS = 'pos.avisos-cerrados'
+
+/** Las cerradas sobreviven a recargar la pantalla. Sin almacenamiento, valen hasta recargar. */
+export function leerCerradas(almacen: Pick<Storage, 'getItem'> = sessionStorage): ReadonlySet<string> {
+  try {
+    const v: unknown = JSON.parse(almacen.getItem(GUARDADAS) ?? '[]')
+    return new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+/** Guarda las últimas 100: alcanza para los tickets abiertos y en espera. */
+export function guardarCerradas(cerradas: ReadonlySet<string>, almacen: Pick<Storage, 'setItem'> = sessionStorage): void {
+  try {
+    almacen.setItem(GUARDADAS, JSON.stringify([...cerradas].slice(-100)))
+  } catch {
+    // sin almacenamiento, valen hasta recargar
+  }
 }
 
 export function debeMarcarMostrado(aviso: AvisoCruzada | null, ventaId: number, mostradas: ReadonlySet<string>): boolean {
   return aviso !== null && !aviso.yaMostrado && !mostradas.has(claveAviso(ventaId, aviso.ofertaId))
 }
 
-/** Solo la última consulta es vigente; si el pedido falla, no hay aviso (y no suena). */
-export function crearConsultaAviso(pedir: () => Promise<AvisoCruzada | null>): {
+/** Solo la última consulta es vigente y corta el pedido anterior; si el pedido falla, no hay aviso (y no suena). */
+export function crearConsultaAviso(pedir: (signal: AbortSignal) => Promise<AvisoCruzada | null>): {
   consultar(): Promise<{ vigente: boolean; aviso: AvisoCruzada | null }>
 } {
   let ultima = 0
+  let corte: AbortController | null = null
   return {
     async consultar() {
       const mia = ++ultima
-      const aviso = await pedir().catch(() => null)
+      corte?.abort()
+      corte = new AbortController()
+      const aviso = await pedir(corte.signal).catch(() => null)
       return { vigente: mia === ultima, aviso }
     },
   }

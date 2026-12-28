@@ -80,14 +80,21 @@ func (s *Servicio) resolverEtiqueta(ctx context.Context, q db.Ejecutor, codigo s
 		return r, true, nil
 	}
 	// Para mostrar en el consultor: el dato que la etiqueta no trae, al precio
-	// vigente. Si el cálculo falla (desborde), el dato queda sin completar: el
+	// que rige (el de la oferta por kilo, si hay; RN-06). Si el cálculo falla (desborde), el dato queda sin completar: el
 	// consultor muestra solo lo que trae la etiqueta, y no corta la consulta.
+	if err := s.conPrecioDeOferta(ctx, q, &r.prod); err != nil {
+		return etiquetaResuelta{}, true, err
+	}
+	precioKg := *prod.PrecioKgCentavos
+	if r.prod.EnOferta != nil {
+		precioKg = r.prod.EnOferta.PrecioCentavos
+	}
 	if r.importe != nil && r.gramos == nil {
-		if g, err := dinero.GramosPorImporte(*r.importe, *prod.PrecioKgCentavos); err == nil {
+		if g, err := dinero.GramosPorImporte(*r.importe, precioKg); err == nil {
 			r.gramos = &g
 		} // err ignorado a propósito: ver el comentario de arriba
 	} else if r.gramos != nil && r.importe == nil {
-		if i, err := dinero.ImporteLinea(*prod.PrecioKgCentavos, *r.gramos); err == nil {
+		if i, err := dinero.ImporteLinea(precioKg, *r.gramos); err == nil {
 			r.importe = &i
 		} // err ignorado a propósito: ver el comentario de arriba
 	}

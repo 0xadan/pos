@@ -34,14 +34,24 @@ var (
 	ErrPaquete    = errors.New("backup dañado")
 	ErrRuta       = errors.New("ruta de backup inválida")
 	ErrFraseVacia = errors.New("la frase está vacía")
+	// ErrDemasiadoGrande: Restaurar no aceptaría el paquete, así que no se crea.
+	ErrDemasiadoGrande = errors.New("los datos son demasiado grandes para una copia restaurable")
 )
+
+// Topes de tamaño: los mismos al crear y al restaurar. Son variables solo para bajarlos en las pruebas.
+var (
+	topePayload int64 = 4 << 30 // paquete cifrado
+	topeBase    int64 = 4 << 30 // datos/pos.db
+	topeArchivo int64 = 1 << 30 // cada uno de los demás archivos
+)
+
+const nombreBase = "datos/pos.db"
 
 const (
 	magic      = "POS-BKP1\n"
 	aadPayload = "pos-backup/payload/v1"
 	aadClave   = "pos-backup/clave-datos/v1"
 	version    = 1
-	maxPayload = 4 << 30
 )
 
 type Config struct {
@@ -133,10 +143,17 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 		return "", err
 	}
 
-	var b bytes.Buffer
-	gz := gzip.NewWriter(&b)
+	// El paquete comprimido se junta en bloques: un búfer que crece duplicándose pediría hasta el doble y dejaría
+	// copias viejas sin borrar (auditoría 2026-12-26, B-017).
+	var b bloques
+	defer b.borrar()
+	// BestSpeed: la copia corre durante el Cierre Z en una PC lenta; ocupa algo más y tarda bastante menos (D13).
+	gz, err := gzip.NewWriterLevel(&b, gzip.BestSpeed)
+	if err != nil {
+		return "", err
+	}
 	tw := tar.NewWriter(gz)
-	if err := agregarArchivo(tw, tmpRuta+".snapshot", "datos/pos.db"); err != nil {
+	if err := agregarArchivo(tw, tmpRuta+".snapshot", nombreBase); err != nil {
 		return "", err
 	}
 	if cfg.DirConfig != "" {
@@ -155,7 +172,6 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 	if err := gz.Close(); err != nil {
 		return "", err
 	}
-	plano := b.Bytes()
 
 	p := cf.Parametros()
 	k := cf.CopiaPlano()
@@ -165,12 +181,17 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 	if err != nil {
 		return "", err
 	}
+	if tam := int64(b.largo + g.Overhead()); tam > topePayload {
+		return "", fmt.Errorf("%w: paquete de %d bytes", ErrDemasiadoGrande, tam)
+	}
 	noncePayload, err := randBytes(g.NonceSize())
 	if err != nil {
 		return "", err
 	}
-	cifradoPayload := g.Seal(nil, noncePayload, plano, []byte(aadPayload))
-	clear(plano)
+	// Un solo bloque con lugar para la etiqueta: se cifra en el mismo lugar, sin otra copia del paquete. Lo que queda
+	// en plano son los bloques, que unir borra a medida que los copia.
+	plano := b.unir(g.Overhead())
+	cifradoPayload := g.Seal(plano[:0], noncePayload, plano, []byte(aadPayload))
 
 	planoClave := clave.CopiaPlano()
 	defer clear(planoClave[:])
@@ -240,6 +261,57 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 	return finalRuta, nil
 }
 
+// tamBloque es el tamaño de cada bloque donde se junta el paquete comprimido.
+const tamBloque = 1 << 20
+
+// bloques es un io.Writer que guarda lo escrito en bloques de tamaño fijo, sin copiar lo anterior al crecer.
+type bloques struct {
+	partes [][]byte
+	largo  int
+}
+
+func (b *bloques) Write(p []byte) (int, error) {
+	n := len(p)
+	for len(p) > 0 {
+		if u := len(b.partes) - 1; u < 0 || len(b.partes[u]) == cap(b.partes[u]) {
+			b.partes = append(b.partes, make([]byte, 0, tamBloque))
+		}
+		u := len(b.partes) - 1
+		c := min(len(p), cap(b.partes[u])-len(b.partes[u]))
+		b.partes[u] = append(b.partes[u], p[:c]...)
+		p = p[c:]
+	}
+	b.largo += n
+	return n, nil
+}
+
+// unir devuelve todo lo escrito en un solo bloque, con lugar para extra bytes más, y borra y suelta los bloques.
+func (b *bloques) unir(extra int) []byte {
+	out := make([]byte, 0, b.largo+extra)
+	for i, parte := range b.partes {
+		out = append(out, parte...)
+		clear(parte)
+		b.partes[i] = nil
+	}
+	b.partes, b.largo = nil, 0
+	return out
+}
+
+// borrar pone en cero lo que quede escrito: si la copia se corta antes de cifrar, el plano no queda en memoria.
+func (b *bloques) borrar() {
+	for _, parte := range b.partes {
+		clear(parte[:cap(parte)])
+	}
+	b.partes, b.largo = nil, 0
+}
+
+func topeDe(nombre string) int64 {
+	if nombre == nombreBase {
+		return topeBase
+	}
+	return topeArchivo
+}
+
 func agregarArchivo(tw *tar.Writer, origen, destino string) error {
 	i, err := os.Lstat(origen)
 	if err != nil {
@@ -247,6 +319,9 @@ func agregarArchivo(tw *tar.Writer, origen, destino string) error {
 	}
 	if !i.Mode().IsRegular() {
 		return fmt.Errorf("%w: %s", ErrPaquete, origen)
+	}
+	if i.Size() > topeDe(destino) {
+		return fmt.Errorf("%w: %s de %d bytes", ErrDemasiadoGrande, destino, i.Size())
 	}
 	f, err := os.Open(origen)
 	if err != nil {
@@ -318,11 +393,11 @@ func Restaurar(ctx context.Context, ruta, destino string, frase registro.Secreto
 	if err := json.Unmarshal(j, &cab); err != nil || cab.Version != version {
 		return ErrFormato
 	}
-	cifradoPayload, err := io.ReadAll(io.LimitReader(f, maxPayload+1))
+	cifradoPayload, err := io.ReadAll(io.LimitReader(f, topePayload+1))
 	if err != nil {
 		return err
 	}
-	if len(cifradoPayload) == 0 || int64(len(cifradoPayload)) > maxPayload {
+	if len(cifradoPayload) == 0 || int64(len(cifradoPayload)) > topePayload {
 		return ErrPaquete
 	}
 	sum := sha256.Sum256(cifradoPayload)
@@ -376,7 +451,7 @@ func Restaurar(ctx context.Context, ruta, destino string, frase registro.Secreto
 			return ErrPaquete
 		}
 		limpia, ok := rutaSegura(h.Name)
-		if !ok || h.Size < 0 || h.Size > 1<<30 {
+		if !ok || h.Size < 0 || h.Size > topeDe(filepath.ToSlash(limpia)) {
 			return ErrPaquete
 		}
 		salida := filepath.Join(tmp, limpia)
@@ -401,7 +476,7 @@ func Restaurar(ctx context.Context, ruta, destino string, frase registro.Secreto
 	}
 
 	base := filepath.Join(tmp, "datos", "pos.db")
-	if _, ok := vista["datos/pos.db"]; !ok {
+	if _, ok := vista[nombreBase]; !ok {
 		return ErrPaquete
 	}
 	ro, err := sql.Open("sqlite", "file:"+base+"?mode=ro")
@@ -537,6 +612,23 @@ func AvisoRestauracionPrueba(dirDatos string, ahora time.Time) (bool, error) {
 		return false, err
 	}
 	return !ahora.Before(ultima.Add(30 * 24 * time.Hour)), nil
+}
+
+// DiasSinProbar son los días desde la última prueba de restauración; ok=false si nunca se probó.
+func DiasSinProbar(dirDatos string, ahora time.Time) (int, bool) {
+	b, err := os.ReadFile(filepath.Join(dirDatos, "restauracion-prueba.json"))
+	if err != nil {
+		return 0, false
+	}
+	var e estadoRestauracion
+	if json.Unmarshal(b, &e) != nil {
+		return 0, false
+	}
+	ultima, err := time.Parse(time.RFC3339, e.Ultima)
+	if err != nil || ahora.Before(ultima) {
+		return 0, false
+	}
+	return int(ahora.Sub(ultima) / (24 * time.Hour)), true
 }
 
 // RegistrarRestauracionPrueba persiste una prueba exitosa sin guardar la frase.

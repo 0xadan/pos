@@ -1,9 +1,7 @@
 <script lang="ts">
-  // Resultado de guardar una sección (guía §3.9; boceto ConfigComercio): aviso verde «Guardado.», azul «No hay cambios
-  // para guardar.» (role="status") o rojo con el error (role="alert"). Vacío no ocupa lugar. T-PC1-24, T-DIS-06.
-  // Todos se cierran con la ✕; el de éxito y el de «sin cambios» además se van solos (guía §9): no quedan clavados
-  // mientras se sigue editando. Un resultado nuevo vuelve a mostrarse.
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  // Resultado de guardar una sección: «Guardado.» (listo), «No hay cambios para guardar.» (info), o el error. El éxito
+  // y el «sin cambios» se van solos; todos se pueden cerrar. Un resultado nuevo vuelve a mostrarse.
+  import Aviso from '../base/Aviso.svelte'
   import { SIN_CAMBIOS } from './comun'
 
   let { estado = '', error = '' }: { estado?: string; error?: string } = $props()
@@ -23,7 +21,7 @@
 {#if cerrado}
   <!-- cerrado -->
 {:else if error}
-  <AvisoGestion tono="error" texto={error} onCerrar={() => (cerrado = true)} />
+  <Aviso tipo="error" titulo={error} rol="alert" class="shrink-0" onCerrar={() => (cerrado = true)} />
 {:else if estado}
-  <AvisoGestion tono={estado === SIN_CAMBIOS ? 'info' : 'exito'} texto={estado} duraMs={0} onCerrar={() => (cerrado = true)} />
+  <Aviso tipo={estado === SIN_CAMBIOS ? 'info' : 'listo'} titulo={estado} class="shrink-0" onCerrar={() => (cerrado = true)} />
 {/if}

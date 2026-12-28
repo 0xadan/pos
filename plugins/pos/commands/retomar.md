@@ -8,7 +8,7 @@ argument-hint: "<ID de la tarea>"
 
 # Retomar $ARGUMENTS
 
-1. Leé `CLAUDE.md`, `.agents/ORQUESTADOR.md` y todo `docs/tareas/$ARGUMENTS/` (empezando por `ESTADO.md`).
+1. Leé `docs/tareas/$ARGUMENTS/ESTADO.md` y después solo lo que haga falta para la fase en curso: el archivo de la fase anterior en esa carpeta y la sección de esa fase en `.agents/ORQUESTADOR.md` (§12 dice cómo leerlo por partes).
 2. Comprobá que el árbol coincide con el estado:
    - `git log --oneline <commit-base>..HEAD` y `git status`.
    - Si `ESTADO.md` dice F3 o posterior, corré `make test` para ver dónde está.

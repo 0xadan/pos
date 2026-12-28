@@ -2,7 +2,10 @@
 // (RNF-12). Lo que lee la IA (descripciones, textos) y lo que viene de la comparación es dato hostil: mapeo estricto y
 // un tipo inválido da un ErrorApi genérico. Leer cuenta para el tope diario: no hay reintentos (ni acá ni en api.ts);
 // lo repite la persona. Confirmar se repite con la misma clave_solicitud. Comparar funciona sin internet ni IA.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, enteroONulo, texto, textoONulo, booleano: logico, lista } = validadores()
 
 export type TipoProductoLista = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
 export type FormatoLista = 'pdf' | 'jpg' | 'png'
@@ -107,6 +110,16 @@ export interface CotizacionComparada {
   vigenciaDesde: string
   confianzaPb: number
   esMejor: boolean
+  /** La lista no aclara el IVA: el costo por unidad es estimado («≈»). */
+  estimado?: boolean
+}
+
+/** La última lista cargada de un proveedor (T-NUE-37). */
+export interface ListaCargada {
+  proveedorId: number
+  proveedorNombre: string
+  vigenciaDesde: string
+  productos: number
 }
 
 export interface ProductoComparado {
@@ -135,43 +148,8 @@ export interface ClienteListas {
   leer(proveedorId: number, archivo: Blob): Promise<LecturaLista>
   confirmar(pedido: Record<string, unknown>): Promise<CargaLista>
   comparar(q?: string): Promise<Comparacion>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function enteroONulo(v: unknown): number | null {
-  return v === null ? null : entero(v)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function textoONulo(v: unknown): string | null {
-  return v === null ? null : texto(v)
-}
-
-function logico(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
+  /** Las listas cargadas, la más nueva primero. */
+  listas?(): Promise<ListaCargada[]>
 }
 
 function fecha(v: unknown): string {
@@ -307,6 +285,7 @@ function mapearCotizacion(v: unknown): CotizacionComparada {
     vigenciaDesde: fecha(o.vigencia_desde),
     confianzaPb: entero(o.confianza_pb),
     esMejor: logico(o.es_mejor),
+    ...(o.estimado === true ? { estimado: true } : {}),
   }
 }
 
@@ -334,6 +313,13 @@ export function crearClienteListas(api: Api): ClienteListas {
     },
     async confirmar(pedido) {
       return mapearCarga(await api.pedir<unknown>('POST', '/api/compras/listas/confirmar', pedido))
+    },
+    async listas() {
+      const r = obj(await api.pedir<unknown>('GET', '/api/compras/listas'))
+      return lista(r.listas).map((v) => {
+        const o = obj(v)
+        return { proveedorId: entero(o.proveedor_id), proveedorNombre: texto(o.proveedor_nombre), vigenciaDesde: fecha(o.vigencia_desde), productos: entero(o.productos) }
+      })
     },
     async comparar(q) {
       const t = (q ?? '').trim()

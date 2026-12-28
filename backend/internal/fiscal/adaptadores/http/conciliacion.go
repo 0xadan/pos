@@ -63,6 +63,10 @@ type inconsistenciaSalida struct {
 	Tipo             string   `json:"tipo"`
 	CUIT             string   `json:"cuit"`
 	Fecha            string   `json:"fecha"`
+	FechaHora        string   `json:"fecha_hora"`
+	CuentaNombre     string   `json:"cuenta_nombre,omitempty"`
+	Medio            string   `json:"medio,omitempty"`
+	NombrePagador    string   `json:"nombre_pagador,omitempty"`
 	Detalle          string   `json:"detalle"`
 	Monto            int64    `json:"monto_centavos"`
 	MontoComprobante *int64   `json:"monto_comprobante_centavos"`
@@ -116,6 +120,26 @@ type consultaSalida struct {
 	Estado   string `json:"estado_consulta"`
 }
 
+type medioSalida struct {
+	Medio     string `json:"medio"`
+	Cobros    int    `json:"cobros"`
+	Cobrado   int64  `json:"cobrado_centavos"`
+	Facturado int64  `json:"facturado_centavos"`
+}
+
+// cobroAnuladoSalida es un cobro de cuenta anulado en el mes cuya plata Mercado Pago había confirmado (RF-89).
+type cobroAnuladoSalida struct {
+	PagoID        int64  `json:"pago_id"`
+	ClienteID     int64  `json:"cliente_id"`
+	ClienteNombre string `json:"cliente_nombre"`
+	CUIT          string `json:"cuit"`
+	CuentaNombre  string `json:"cuenta_nombre"`
+	Medio         string `json:"medio"`
+	Monto         int64  `json:"monto_centavos"`
+	Cobrado       string `json:"cobro_fecha_hora"`
+	Anulado       string `json:"anulado_fecha_hora"`
+}
+
 type conciliacionSalida struct {
 	Mes              string                 `json:"mes"`
 	CUIT             string                 `json:"cuit"`
@@ -126,6 +150,8 @@ type conciliacionSalida struct {
 	NotasCredito     []ncSalida             `json:"notas_credito"`
 	Devoluciones     []devolucionSalida     `json:"devoluciones"`
 	Consultas        []consultaSalida       `json:"ultima_consulta_cuentas"`
+	Medios           []medioSalida          `json:"medios"`
+	CobrosAnulados   []cobroAnuladoSalida   `json:"cobros_anulados"`
 }
 
 func i64(c dinero.Centavos) int64 { return int64(c) }
@@ -133,7 +159,14 @@ func i64(c dinero.Centavos) int64 { return int64(c) }
 func salidaConciliacion(c servicio.Conciliacion) conciliacionSalida {
 	o := conciliacionSalida{Mes: string(c.Mes), CUIT: c.CUIT, Aclaracion: c.Aclaracion, Cuits: []totalesSalida{},
 		Inconsistencias: []inconsistenciaSalida{}, FacturadoOtroMes: []otroMesSalida{}, NotasCredito: []ncSalida{},
-		Devoluciones: []devolucionSalida{}, Consultas: []consultaSalida{}}
+		Devoluciones: []devolucionSalida{}, Consultas: []consultaSalida{}, Medios: []medioSalida{}, CobrosAnulados: []cobroAnuladoSalida{}}
+	for _, x := range c.Medios {
+		o.Medios = append(o.Medios, medioSalida{Medio: x.Medio, Cobros: x.Cobros, Cobrado: i64(x.Cobrado), Facturado: i64(x.Facturado)})
+	}
+	for _, x := range c.CobrosAnulados {
+		o.CobrosAnulados = append(o.CobrosAnulados, cobroAnuladoSalida{PagoID: x.PagoID, ClienteID: x.ClienteID, ClienteNombre: x.Cliente, CUIT: x.CUIT,
+			CuentaNombre: x.Cuenta, Medio: x.Medio, Monto: i64(x.Monto), Cobrado: x.Fecha, Anulado: x.AnuladoEn})
+	}
 	for _, x := range c.Cuits {
 		t := totalesSalida{CUIT: x.CUIT, RazonSocial: x.RazonSocial, Facturas: i64(x.Facturas), NotasCredito: i64(x.NotasCredito),
 			Facturado: i64(x.Facturado), FacturadoPorC: i64(x.FacturadoPorC), CobradoDigital: i64(x.CobradoDigital),
@@ -150,7 +183,7 @@ func salidaConciliacion(c servicio.Conciliacion) conciliacionSalida {
 		o.Cuits = append(o.Cuits, t)
 	}
 	for _, i := range c.Inconsistencias {
-		s := inconsistenciaSalida{Tipo: i.Tipo, CUIT: i.CUIT, Fecha: i.Fecha, Detalle: i.Detalle, Monto: i64(i.Monto), Acciones: i.Acciones,
+		s := inconsistenciaSalida{Tipo: i.Tipo, CUIT: i.CUIT, Fecha: i.Fecha, FechaHora: i.FechaHora, CuentaNombre: i.Cuenta, Medio: i.Medio, NombrePagador: i.NombrePagador, Detalle: i.Detalle, Monto: i64(i.Monto), Acciones: i.Acciones,
 			Pantalla: i.Pantalla, PagoID: i.Ref.PagoID, VentaID: i.Ref.VentaID, VentaNumero: i.Ref.VentaNumero, CobroRecibidoID: i.Ref.CobroRecibidoID,
 			ComprobanteID: i.Ref.ComprobanteID, DevolucionID: i.Ref.DevolucionID, NotaCredito: i.NotaCredito, Comprobantes: i.Comprobantes}
 		if i.MontoComprobante != nil {

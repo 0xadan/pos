@@ -67,6 +67,8 @@ type RegistroLecturasLista interface {
 	// RegistrarPedido guarda el pedido si en [desde, hasta) hay menos de tope; si no,
 	// dominio.ErrTopeLecturasLista. Devuelve el id y cuántos pedidos hay en la ventana contando este.
 	RegistrarPedido(ctx context.Context, p PedidoLecturaLista, desde, hasta time.Time, tope int) (id int64, usadas int, err error)
+	// Usadas cuenta los pedidos de [desde, hasta).
+	Usadas(ctx context.Context, desde, hasta time.Time) (int, error)
 	RegistrarResultado(ctx context.Context, lecturaID int64, codigo string, lineas, descartadas int, ahora time.Time) error
 	// PorToken: ok es false si no hay pedido con ese token.
 	PorToken(ctx context.Context, token string) (LecturaListaRegistrada, bool, error)
@@ -141,6 +143,7 @@ type PedidoGuardarLista struct {
 	ProveedorID    int64
 	VigenciaDesde  string
 	Lineas         []LineaGuardar
+	PreciosConIVA  *bool // nil = la lista no lo aclara
 }
 
 // CatalogoLista es lo que la lectura de listas necesita del catálogo. Los errores del catálogo
@@ -218,7 +221,7 @@ func (s *Servicio) LeerLista(ctx context.Context, proveedorID int64, archivo []b
 	if err := s.d.Listas.ProveedorActivo(ctx, proveedorID); err != nil {
 		return ResultadoLecturaLista{}, err
 	}
-	if !s.d.IAHabilitada {
+	if !s.iaHabilitada() {
 		return ResultadoLecturaLista{}, dominio.ErrIADesactivada
 	}
 	clave, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())
@@ -265,6 +268,7 @@ func (s *Servicio) LeerLista(ctx context.Context, proveedorID int64, archivo []b
 	llmCtx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), PlazoLeerLista)
 	defer cancelar()
 	crudas, err := s.d.LLM.LeerLista(llmCtx, clave, dominio.DocumentoEntrada{MimeType: mime, Datos: archivo})
+	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			err = dominio.ErrLLMNoDisponible
@@ -473,6 +477,7 @@ type PedidoConfirmacionLista struct {
 	VigenciaDesde        string
 	AceptarListaRepetida bool
 	Lineas               []LineaGuardar
+	PreciosConIVA        *bool // nil = la lista no lo aclara
 }
 
 // ResultadoConfirmacionLista es la carga guardada. Nueva es false si la clave ya se había usado.
@@ -487,7 +492,7 @@ type ResultadoConfirmacionLista struct {
 // salvo que se acepte, se guarda la carga en el catálogo y recién después se mueve el archivo, de
 // forma idempotente. Una cotización no es un costo real (RN-17): no toca costos, precios ni auditoría.
 func (s *Servicio) ConfirmarLista(ctx context.Context, p PedidoConfirmacionLista) (ResultadoConfirmacionLista, error) {
-	if s.d.Listas == nil || s.d.LecturasLista == nil || s.d.ArchivoListas == nil || !s.d.IAHabilitada {
+	if s.d.Listas == nil || s.d.LecturasLista == nil || s.d.ArchivoListas == nil || !s.iaHabilitada() {
 		return ResultadoConfirmacionLista{}, dominio.ErrIADesactivada
 	}
 	lectura, ok, err := s.d.LecturasLista.PorToken(ctx, p.ListaToken)
@@ -529,7 +534,7 @@ func (s *Servicio) ConfirmarLista(ctx context.Context, p PedidoConfirmacionLista
 	}
 	carga, nueva, err := s.d.Listas.Guardar(ctx, PedidoGuardarLista{
 		ClaveSolicitud: p.ClaveSolicitud, ListaToken: p.ListaToken, ProveedorID: p.ProveedorID,
-		VigenciaDesde: strings.TrimSpace(p.VigenciaDesde), Lineas: p.Lineas,
+		VigenciaDesde: strings.TrimSpace(p.VigenciaDesde), Lineas: p.Lineas, PreciosConIVA: p.PreciosConIVA,
 	})
 	if err != nil {
 		return ResultadoConfirmacionLista{}, err

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Asistente · consulta</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Asistente</h1><button type="button" class="btn-icono" aria-label="Ver conversaciones anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg></button></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><main class="cuerpo" style="gap:10px"><p class="globo yo">¿Cuánto se vendió hoy por medio de pago?</p>
+     <div class="globo ia"><p style="margin-bottom:6px">Hoy van <b>$486.320,50</b> en 112 ventas:</p><div class="dato"><span>Efectivo</span><b>$212.400,00</b></div><div class="dato"><span>Transferencia</span><b>$148.900,50</b></div><div class="dato"><span>QR</span><b>$84.020,00</b></div><div class="dato"><span>Tarjeta</span><b>$41.000,00</b></div>
+       <button type="button" class="btn texto" style="margin:4px 0 -6px -12px;min-height:48px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18M11 7h9M11 13h9M11 19h9"></path></svg>Datos usados: ventas de hoy</button></div>
+     <p class="globo yo">¿Y qué me conviene pedir esta semana?</p>
+     <div class="globo ia" role="status"><span class="estado" style="color:var(--tinta-2)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>Buscando en ventas y stock…</span></div>
+     <div class="chips" style="margin-top:auto" role="group" aria-label="Preguntas sugeridas"><button type="button" class="chip">Lo más vendido del mes</button><button type="button" class="chip">Etiquetas pendientes</button><button type="button" class="chip">Cómo va la ganancia</button></div></main>
+     <div class="escribir"><button type="button" class="btn-icono" aria-label="Adjuntar la foto de una boleta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg></button><label class="caja"><span class="sr">Tu pregunta</span><input type="text" name="pregunta" autocomplete="off" placeholder="Preguntá algo del negocio…"></label><button type="button" class="btn-icono" aria-label="Cancelar la consulta" style="background:var(--primario);color:var(--sobre-primario)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

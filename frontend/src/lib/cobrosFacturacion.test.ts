@@ -11,20 +11,27 @@
 //   accionesCuenta(cuenta) -> { activar, pausar, reanudar } (cada una pide PIN)
 //   crearClienteCobrosFacturacion(api) -> { configurarFacturacion, facturar, noEsVenta, volverARevisar, notaCredito }
 import { describe, expect, it, vi } from 'vitest'
-import { crearApi } from './api'
+import { crearApi, ErrorApi } from './api'
 import {
   accionesCobro,
-  accionesCuenta,
+  avisoFacturarSolos,
   comprobanteCobroDeJSON,
   crearClienteCobrosFacturacion,
+  pideElPin,
+  datosFacturacion,
   estadoFacturacionCuenta,
   etiquetaFiscalCobro,
+  llavesAlFacturar,
+  llavesAlVer,
   etiquetaMotivoARevisar,
   motivoARevisarDeJSON,
+  pagosPosiblesDe,
   type CobroConFactura,
   type ComprobanteCobro,
   type CuentaFacturacion,
+  dudasDe,
 } from './cobrosFacturacion'
+import { avisoDeDuda } from './cobrosRecibidosVista'
 
 function comp(p: Partial<ComprobanteCobro> = {}): ComprobanteCobro {
   return { id: 5, estado: 'FacturadaCAE', numero: 12, montoCentavos: 350_000, cobroRecibidoId: 1, ...p }
@@ -46,7 +53,7 @@ describe('accionesCobro: botones por estado, vínculo y comprobante (RF-81, RN-2
   it('sin rubro en la cuenta no se puede facturar y avisa', () => {
     const a = accionesCobro(cobro(), { rubroId: null })
     expect(a.facturar).toBe(false)
-    expect(a.aviso).toMatch(/rubro/i)
+    expect(a.freno).toBe('sin_rubro')
     expect(a.noEsVenta).toBe(true)
   })
   // RF-81 RN-23.3 (T7): AFacturar sin comprobante cargado (aún no llegó) no se ofrece facturar ni marcar No es venta.
@@ -105,7 +112,7 @@ describe('accionesCobro: botones por estado, vínculo y comprobante (RF-81, RN-2
     expect(accionesCobro(c(TOPE + 1), cuentaConRubro, TOPE).facturar).toBe(false)
     const sinSaber = accionesCobro(c(100), cuentaConRubro, null)
     expect(sinSaber.facturar).toBe(false)
-    expect(sinSaber.aviso).toMatch(/tope/i)
+    expect(sinSaber.freno).toBe('sin_tope')
     expect(accionesCobro(c(TOPE * 2), cuentaConRubro, 0).facturar).toBe(true)
   })
   // Descartado no se refactura (ADR 0045) y no hay estado nuevo.
@@ -205,17 +212,14 @@ describe('estado de la facturación automática por cuenta (RF-81, RN-23.2)', ()
   const base: CuentaFacturacion = { facturarAutomatico: false, facturarDesde: null, rubroId: null, pausada: false }
   it('apagada de fábrica: solo activar', () => {
     expect(estadoFacturacionCuenta(base)).toBe('APAGADA')
-    expect(accionesCuenta(base)).toEqual({ activar: true, pausar: false, reanudar: false })
   })
   it('activa: solo pausar', () => {
     const c = { ...base, facturarAutomatico: true, facturarDesde: '2026-12-12T10:00:00Z', rubroId: 3 }
     expect(estadoFacturacionCuenta(c)).toBe('ACTIVA')
-    expect(accionesCuenta(c)).toEqual({ activar: false, pausar: true, reanudar: false })
   })
   it('pausada: solo reanudar', () => {
     const c = { ...base, facturarAutomatico: true, facturarDesde: '2026-12-12T10:00:00Z', rubroId: 3, pausada: true }
     expect(estadoFacturacionCuenta(c)).toBe('PAUSADA')
-    expect(accionesCuenta(c)).toEqual({ activar: false, pausar: false, reanudar: true })
   })
 })
 
@@ -237,17 +241,64 @@ describe('cliente HTTP de facturación de cobros (RF-81, RN-21)', () => {
   it('arma rutas, métodos y cuerpos del plan', async () => {
     const { cliente, llamadas } = armar({}, {}, {}, {}, {})
     await cliente.configurarFacturacion(7, { activo: true, rubroId: 3, pin: '1234' })
-    await cliente.facturar(42)
+    await cliente.facturar(42, '1234')
     await cliente.noEsVenta(42)
     await cliente.volverARevisar(42)
     await cliente.notaCredito(42, { montoCentavos: 150_000, pin: '1234' })
     expect(llamadas()).toEqual([
       ['PUT', '/api/cuentas-cobro/7/facturacion', { activo: true, rubro_id: 3, pin: '1234' }],
-      ['POST', '/api/cobros-recibidos/42/facturar', undefined],
+      ['POST', '/api/cobros-recibidos/42/facturar', { pin: '1234' }],
       ['POST', '/api/cobros-recibidos/42/no-es-venta', undefined],
       ['POST', '/api/cobros-recibidos/42/volver-a-revisar', undefined],
       ['POST', '/api/fiscal/cobros-recibidos/42/nota-credito', { monto_centavos: 150_000, pin: '1234' }],
     ])
+  })
+  // N-37, RN-21, ADR 0084: «No es venta» va sin cuerpo; tras `pin_requerido` se repite con el PIN del Dueño.
+  it('no es venta: sin PIN no manda cuerpo; con PIN lo manda', async () => {
+    const { cliente, llamadas } = armar({}, {})
+    await cliente.noEsVenta(42, '')
+    await cliente.noEsVenta(42, '1234')
+    expect(llamadas()).toEqual([
+      ['POST', '/api/cobros-recibidos/42/no-es-venta', undefined],
+      ['POST', '/api/cobros-recibidos/42/no-es-venta', { pin: '1234' }],
+    ])
+  })
+  // N-37: solo `pin_requerido` abre la ventana del PIN, con la frase del backend.
+  it('pideElPin reconoce solo pin_requerido', () => {
+    const frase = 'Ingresá el PIN del Dueño para marcar que no es venta.'
+    expect(pideElPin(new ErrorApi('pin_requerido', frase, 403))).toBe(frase)
+    expect(pideElPin(new ErrorApi('estado_invalido', 'No.', 409))).toBeNull()
+    expect(pideElPin(new Error('x'))).toBeNull()
+  })
+  // N-08, D20, ADR 0114: con una devolución parcial se dice por cuánto sale la factura, no «por el total».
+  it('devuelto: el aviso dice el importe que queda', () => {
+    const e = new ErrorApi('pago_anotado', 'x', 409, {
+      motivos: [{ motivo: 'devuelto', mensaje: 'm', monto_devuelto_centavos: 50_000, monto_a_facturar_centavos: 300_050 }],
+    })
+    const [d] = dudasDe(e)
+    expect(d.aFacturarCentavos).toBe(300_050)
+    expect(avisoDeDuda(d, new Date()).texto).toBe('Si lo facturás, sale por $3.000,50.')
+  })
+  // RF-81, RN-21, ADR 0111: «Facturar igual» repite con confirmar y el PIN; el 409 trae los pagos anotados.
+  it('facturar igual manda pin y confirmar, y lee los candidatos del 409', async () => {
+    const { cliente, llamadas } = armar({})
+    await cliente.facturar(42, '1234', true)
+    expect(llamadas()[0][2]).toEqual({ pin: '1234', confirmar: true })
+    const e = new ErrorApi('pago_anotado', 'Puede ser un pago anotado.', 409, {
+      candidatos: [
+        {
+          pago_id: 5, fecha_hora: '2026-12-24T13:31:00Z', medio: 'QR', monto_centavos: 850_000, cuenta_cobro_id: 1, cuenta: 'Local',
+          venta_numero_ticket: 1284, cobro_de_cuenta: false, cliente: '', factura: { estado: 'FacturadaCAE', numero: 1902, punto_venta: 3 },
+        },
+      ],
+    })
+    expect(pagosPosiblesDe(e)).toEqual([
+      {
+        pagoId: 5, fechaHora: '2026-12-24T13:31:00Z', medio: 'QR', montoCentavos: 850_000, cuenta: 'Local', ventaNumeroTicket: 1284,
+        cobroDeCuenta: false, cliente: '', factura: { estado: 'FacturadaCAE', numero: 1902, puntoVenta: 3 },
+      },
+    ])
+    expect(pagosPosiblesDe(new Error('x'))).toEqual([])
   })
   it('NC total: sin monto_centavos en el cuerpo', async () => {
     const { cliente, llamadas } = armar({})
@@ -286,5 +337,99 @@ describe('accionesCobro: tope de RN-09 con la regla compartida (RN-09, CP-08)', 
     const a = accionesCobro(cobro({ estado: 'ARevisar', montoCentavos: monto }), cuentaConRubro, tope)
     expect(a.facturar).toBe(facturar)
     if (!facturar) expect(a.aviso).toBe('El monto llega al tope de consumidor final: no se factura desde acá.')
+  })
+})
+
+// RF-81 RN-23 (ADR 0114): el 409 de «Facturar» trae un motivo por cada duda.
+describe('dudasDe y los motivos nuevos', () => {
+  it('lee los motivos con sus datos', () => {
+    const e = new ErrorApi('pago_anotado', 'x', 409, {
+      motivos: [
+        { motivo: 'devuelto', mensaje: 'm', monto_devuelto_centavos: 100 },
+        { motivo: 'ticket_en_espera', mensaje: 'm', tickets: [{ venta_id: 1, numero_ticket: 12, hora: '2026-12-22T14:00:00.000Z', total_centavos: 850000, en_espera: true }] },
+        { motivo: 'monto_distinto_venta', mensaje: 'm', venta_numero_ticket: 7 },
+      ],
+    })
+    expect(dudasDe(e)).toMatchObject([
+      { motivo: 'devuelto', devueltoCentavos: 100 },
+      { motivo: 'ticket_en_espera', tickets: [{ numeroTicket: 12, totalCentavos: 850000, enEspera: true }] },
+      { motivo: 'monto_distinto_venta', ventaNumeroTicket: 7 },
+    ])
+    expect(dudasDe(new ErrorApi('pago_anotado', 'x', 409))).toEqual([])
+    const ahora = new Date('2026-12-22T18:00:00.000Z')
+    const avisos = dudasDe(e).map((d) => avisoDeDuda(d, ahora))
+    expect(avisos[0]?.titulo).toBe('Mercado Pago devolvió $1 de este cobro.')
+    expect(avisos[1]?.texto).toContain('Ticket 12 de hoy 11:00 · $8.500 · en espera.')
+    expect(avisos[2]?.titulo).toBe('A esa hora está la venta 7, por otro monto.')
+  })
+
+  // Auditoría 2026-12-26, B-007: «Facturar» a mano pregunta antes a Mercado Pago; si no contesta, avisa.
+  it('avisa cuando no se pudo preguntar a Mercado Pago por la devolución', () => {
+    const e = new ErrorApi('pago_anotado', 'x', 409, { motivos: [{ motivo: 'sin_comprobar', mensaje: 'm' }] })
+    expect(dudasDe(e).map((d) => avisoDeDuda(d, new Date('2026-12-22T18:00:00.000Z')))).toEqual([
+      { titulo: 'No se pudo preguntar a Mercado Pago si este cobro se devolvió.', texto: 'Revisalo en la app antes de facturarlo.' },
+    ])
+  })
+
+  it('textos de «no figura» y «restaurado» en la lista', () => {
+    expect(etiquetaMotivoARevisar('no_figura')).toBe('Mercado Pago no lo muestra: revisalo en la app')
+    expect(etiquetaMotivoARevisar('restaurado')).toBe('Puede haberse facturado antes de recuperar la copia')
+  })
+})
+
+describe('«Ver los cobros» y «Facturarlos solos» van atadas (RF-80, RF-81, RN-23.2)', () => {
+  it('apagar «Ver» apaga «Facturarlos solos»; prenderla no la prende', () => {
+    expect(llavesAlVer({ verCobros: true, facturar: true }, false)).toEqual({ verCobros: false, facturar: false })
+    expect(llavesAlVer({ verCobros: false, facturar: false }, true)).toEqual({ verCobros: true, facturar: false })
+  })
+  it('prender «Facturarlos solos» prende «Ver»; apagarla no la toca', () => {
+    expect(llavesAlFacturar({ verCobros: false, facturar: false }, true)).toEqual({ verCobros: true, facturar: true })
+    expect(llavesAlFacturar({ verCobros: true, facturar: true }, false)).toEqual({ verCobros: true, facturar: false })
+  })
+  it('avisa antes de guardar que la cuenta deja de facturar y qué pasa al volver a prenderla', () => {
+    const antes = { verCobros: true, facturar: true }
+    expect(avisoFacturarSolos(antes, antes)).toBeNull()
+    expect(avisoFacturarSolos({ verCobros: true, facturar: false }, { verCobros: false, facturar: false })).toBeNull()
+    const sinVer = avisoFacturarSolos(antes, { verCobros: false, facturar: false })
+    expect(sinVer?.titulo).toBe('Esta cuenta deja de facturar sola.')
+    expect(sinVer?.texto).toContain('Sin ver los cobros')
+    expect(sinVer?.texto).toContain('solo se factura lo que entre desde ese momento')
+    expect(avisoFacturarSolos(antes, { verCobros: true, facturar: false })?.texto).not.toContain('Sin ver los cobros')
+  })
+  it('avisa al prenderla que lo anterior no se factura solo', () => {
+    expect(avisoFacturarSolos({ verCobros: true, facturar: false }, { verCobros: true, facturar: true })?.titulo).toBe('Se factura solo lo que entre desde que guardes.')
+  })
+  it('avisa si la cuenta ya venía facturando sin ver los cobros', () => {
+    const suelta = { verCobros: false, facturar: true }
+    expect(avisoFacturarSolos(suelta, suelta)?.titulo).toBe('Esta cuenta no factura los cobros nuevos.')
+  })
+})
+
+// RF-81 RN-23.2 (auditoría 2026-12-26, U-081): lo que manda «Guardar» de la ficha. El rubro va también con la
+// facturación automática apagada: sin él no se puede facturar a mano.
+describe('datosFacturacion: lo que se manda al guardar la ficha', () => {
+  it.each<[string, boolean, string, unknown]>([
+    ['apagada y con rubro', false, '7', { activo: false, rubro_id: 7, pin: '1234' }],
+    ['apagada y sin rubro', false, '', { activo: false, rubro_id: null, pin: '1234' }],
+    ['prendida y con rubro', true, '7', { activo: true, rubro_id: 7, pin: '1234' }],
+  ])('%s', async (_n, facturar, rubro, cuerpo) => {
+    const fetch = vi.fn(async (_url: string, _i: RequestInit) => new Response(null, { status: 204 }))
+    const cliente = crearClienteCobrosFacturacion(crearApi({ fetch: fetch as unknown as typeof globalThis.fetch }))
+    await cliente.configurarFacturacion(3, { ...datosFacturacion(facturar, rubro), pin: '1234' })
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cuentas-cobro/3/facturacion')
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1].body))).toEqual(cuerpo)
+  })
+})
+
+// Revisión de dinero de la Tanda 8 (U-081): con el rubro siempre a la vista se podía dejar en «Elegí…» y guardar. El
+// backend conserva el rubro anterior, pero la ficha decía «Guardado.» y quedaba vacía.
+describe('errorRubroFactura', () => {
+  it('no deja prender la facturación sin rubro ni vaciar un rubro ya guardado', async () => {
+    const { errorRubroFactura } = await import('./cobrosFacturacion')
+    expect(errorRubroFactura(true, '', '')).toBe('Elegí el rubro de facturación antes de activar.')
+    expect(errorRubroFactura(false, '', '7')).toBe('El rubro de la factura no se puede dejar vacío: elegí uno.')
+    expect(errorRubroFactura(false, '', '')).toBeNull()
+    expect(errorRubroFactura(false, '7', '')).toBeNull()
+    expect(errorRubroFactura(true, '8', '7')).toBeNull()
   })
 })

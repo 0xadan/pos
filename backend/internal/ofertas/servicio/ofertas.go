@@ -34,10 +34,14 @@ type PedidoOferta struct {
 	MargenMinimoPB    *dinero.PuntosBasicos // nil = el del flag oferta_margen_minimo_pb
 	VigenciaDesde     time.Time
 	VigenciaHasta     time.Time
+	DiasSemana        uint8 // 0 = todos los días
+	OfertaID          int64 // solo al simular: la oferta que se está editando
 	Items             []ItemPedido
-	Estado            Estado // "" = ACTIVA; solo en el alta
-	ForzarBajoPiso    bool
-	PIN               registro.Secreto
+	// GrupoPrecioID: la oferta es para todo ese grupo (propuesta 0144) y Items no se mira; 0 = sin grupo.
+	GrupoPrecioID  int64
+	Estado         Estado // "" = ACTIVA; solo en el alta
+	ForzarBajoPiso bool
+	PIN            registro.Secreto
 }
 
 // Oferta es una oferta guardada con los datos vigentes de sus productos y su evaluación.
@@ -101,8 +105,9 @@ func (s *Servicio) resolverItems(ctx context.Context, q db.Ejecutor, items []dom
 	return out, nil
 }
 
-// armar convierte el pedido en una oferta de dominio con los datos vigentes y la valida.
-func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (dominio.Oferta, error) {
+// armar convierte el pedido en una oferta de dominio con los datos vigentes y la valida. Sin estricto admite
+// productos dados de baja (una oferta con ventas los conserva, AD-5).
+func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta, estricto bool) (dominio.Oferta, error) {
 	margen := s.margenPB
 	if p.MargenMinimoPB != nil {
 		margen = *p.MargenMinimoPB
@@ -115,7 +120,14 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (do
 		}
 		items = append(items, dominio.ItemOferta{ProductoID: it.ProductoID, CantidadMilesimas: it.CantidadMilesimas, Rol: rol})
 	}
-	items, err := s.resolverItems(ctx, q, items, true)
+	var grupo dominio.GrupoOferta
+	if p.GrupoPrecioID != 0 {
+		var err error
+		if grupo, items, err = s.itemsDeGrupo(ctx, q, p.GrupoPrecioID); err != nil {
+			return dominio.Oferta{}, err
+		}
+	}
+	items, err := s.resolverItems(ctx, q, items, estricto)
 	if err != nil {
 		return dominio.Oferta{}, err
 	}
@@ -123,7 +135,10 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (do
 		Titulo: strings.TrimSpace(p.Titulo), Tipo: p.Tipo, PrecioCentavos: p.PrecioCentavos,
 		CantidadMinima: p.CantidadMinima, DescuentoCentavos: p.DescuentoCentavos, DescuentoPB: p.DescuentoPB,
 		MargenMinimoPB: margen, VigenciaDesde: p.VigenciaDesde.UTC().Truncate(time.Millisecond),
-		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), Items: items,
+		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), DiasSemana: p.DiasSemana, Items: items, Grupo: grupo,
+	}
+	if o.PorKilo() {
+		o.Items[0].CantidadMilesimas = 1000 // el precio es por 1 kg, venga la cantidad que venga
 	}
 	if err := o.Validar(); err != nil {
 		return dominio.Oferta{}, err
@@ -157,7 +172,7 @@ func (s *Servicio) componer(ctx context.Context, q db.Ejecutor, g Guardada) (Ofe
 	}
 	ahora := s.ahora()
 	return Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, AsistentePasoID: g.AsistentePasoID, Evaluacion: ev,
-		Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta),
+		Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, nil
 }
 
@@ -169,22 +184,20 @@ func idsDe(o dominio.Oferta) []int64 {
 	return ids
 }
 
-// controlarSolape rechaza una oferta cuyo producto ya está en otra ACTIVA con vigencia
-// superpuesta (AD-4).
-func (s *Servicio) controlarSolape(ctx context.Context, q db.Ejecutor, o dominio.Oferta, excluirID int64) error {
-	cs, err := s.repo.Solapadas(ctx, q, idsDe(o), o.VigenciaDesde, o.VigenciaHasta, excluirID, false)
-	if err != nil || len(cs) == 0 {
-		return err
-	}
-	for _, it := range o.Items { // el primero en el orden de la oferta
+// SePisaCon devuelve las otras ofertas ACTIVA que comparten un producto con o en sus fechas, una vez cada una.
+// No impide guardar: en la caja se aplica la que más le conviene al cliente (T-NUE-33).
+func (s *Servicio) SePisaCon(ctx context.Context, o dominio.Oferta, excluirID int64) ([]Conflicto, error) {
+	out := []Conflicto{}
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		cs, err := s.repo.Solapadas(ctx, q, idsDe(o), o.VigenciaDesde, o.VigenciaHasta, excluirID, false)
 		for _, c := range cs {
-			if c.ProductoID == it.ProductoID {
-				return dominio.NuevoError(dominio.CodigoOfertaSolapada, fmt.Sprintf(
-					`%s ya está en la oferta "%s" en esas fechas. Terminala o cambiá las fechas.`, it.Nombre, c.Titulo))
+			if !slices.ContainsFunc(out, func(x Conflicto) bool { return x.OfertaID == c.OfertaID }) {
+				out = append(out, c)
 			}
 		}
-	}
-	return nil
+		return err
+	})
+	return out, err
 }
 
 func porcentaje(pb dinero.PuntosBasicos) string { return dominio.FormatearPorcentaje(pb) }
@@ -205,7 +218,8 @@ func (s *Servicio) autorizarPiso(ctx context.Context, o dominio.Oferta, ev domin
 		return nil, dominio.NuevoError(dominio.CodigoBajoPiso,
 			"La oferta queda por debajo del margen mínimo ("+porcentaje(o.MargenMinimoPB)+"). "+cola)
 	}
-	if strings.TrimSpace(string(f.PIN)) == "" {
+	v, sabe := s.pin.(interface{ DuenoVerificado(context.Context) bool })
+	if strings.TrimSpace(string(f.PIN)) == "" && !(sabe && v.DuenoVerificado(ctx)) {
 		return nil, dominio.NuevoError(dominio.CodigoPINRequerido, "Ingresá el PIN del Dueño para guardar la oferta bajo el margen mínimo.")
 	}
 	disp, ok := sesion.DispositivoDe(ctx)
@@ -264,13 +278,8 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 	var o dominio.Oferta
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		if o, err = s.armar(ctx, q, p); err != nil {
-			return err
-		}
-		if estado == EstadoActiva {
-			return s.controlarSolape(ctx, q, o, 0)
-		}
-		return nil
+		o, err = s.armar(ctx, q, p, true)
+		return err
 	}); err != nil {
 		return Oferta{}, err
 	}
@@ -284,11 +293,6 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 	}
 	var id int64
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if estado == EstadoActiva {
-			if err := s.controlarSolape(ctx, tx, o, 0); err != nil {
-				return err
-			}
-		}
 		if enTx != nil {
 			if err := enTx(tx, o); err != nil {
 				return err
@@ -337,16 +341,11 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 		if g.Estado == EstadoFinalizada {
 			return errFinalizada("Esa oferta ya terminó: no se puede editar.")
 		}
-		if o, err = s.armar(ctx, q, p); err != nil {
-			return err
-		}
 		if ventas, err = s.repo.TieneVentas(ctx, q, id); err != nil {
 			return err
 		}
-		if !ventas && g.Estado == EstadoActiva {
-			return s.controlarSolape(ctx, q, o, id)
-		}
-		return nil
+		o, err = s.armar(ctx, q, p, !ventas)
+		return err
 	}); err != nil {
 		return Oferta{}, err
 	}
@@ -377,11 +376,6 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 		} else if conVentas {
 			return dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
 		}
-		if actual.Estado == EstadoActiva {
-			if err := s.controlarSolape(ctx, tx, o, id); err != nil {
-				return err
-			}
-		}
 		if err := s.repo.Actualizar(ctx, tx, Guardada{ID: id, Oferta: o}, s.ahora()); err != nil {
 			return err
 		}
@@ -398,7 +392,7 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 	errVentas := dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
 	if o.Tipo != g.Tipo || o.PrecioCentavos != g.PrecioCentavos || o.CantidadMinima != g.CantidadMinima ||
 		o.DescuentoCentavos != g.DescuentoCentavos || o.DescuentoPB != g.DescuentoPB ||
-		o.MargenMinimoPB != g.MargenMinimoPB || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) {
+		o.MargenMinimoPB != g.MargenMinimoPB || o.DiasSemana != g.DiasSemana || o.Grupo.ID != g.Grupo.ID || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) {
 		return Oferta{}, errVentas
 	}
 	ahora := s.ahora()
@@ -464,7 +458,7 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 		if err := o.Validar(); err != nil {
 			return err
 		}
-		return s.controlarSolape(ctx, q, o, id)
+		return nil
 	}); err != nil {
 		return Oferta{}, err
 	}
@@ -486,9 +480,6 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 		}
 		if actual.Estado != EstadoBorrador {
 			return dominio.NuevoError(dominio.CodigoTransicionInvalida, "Solo se activa una oferta en borrador.")
-		}
-		if err := s.controlarSolape(ctx, tx, o, id); err != nil {
-			return err
 		}
 		if err := s.repo.CambiarEstado(ctx, tx, id, EstadoBorrador, EstadoActiva, s.ahora()); err != nil {
 			return err
@@ -561,15 +552,21 @@ func (s *Servicio) Ofertas(ctx context.Context, estado Estado) ([]Oferta, error)
 
 // Simular evalúa el piso y el simulador de un pedido sin guardar ni auditar (RF-85 b).
 func (s *Servicio) Simular(ctx context.Context, p PedidoOferta) (dominio.Evaluacion, error) {
+	_, ev, err := s.simular(ctx, p)
+	return ev, err
+}
+
+func (s *Servicio) simular(ctx context.Context, p PedidoOferta) (dominio.Oferta, dominio.Evaluacion, error) {
 	var o dominio.Oferta
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		o, err = s.armar(ctx, q, p)
+		o, err = s.armar(ctx, q, p, true)
 		return err
 	}); err != nil {
-		return dominio.Evaluacion{}, err
+		return o, dominio.Evaluacion{}, err
 	}
-	return dominio.Evaluar(o)
+	ev, err := dominio.Evaluar(o)
+	return o, ev, err
 }
 
 // Alertas lista las ofertas ACTIVA no vencidas que, con el costo vigente, quedaron bajo

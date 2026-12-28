@@ -2,7 +2,10 @@
 // agregar a mano por producto o por código, descartar e imprimir. Una falla de
 // la impresora no es error HTTP: viene en la respuesta (lo impreso, la que
 // falló y el mensaje). Sin reintentos. Plan T-PC1-20, tanda C.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { ErrorApi, type Api } from './api'
+import { exigirId, validadores } from './respuesta'
+
+const { invalido, texto } = validadores()
 
 export type MotivoEtiqueta = 'AUMENTO_MASIVO' | 'PRECIO_MANUAL' | 'PRODUCTO_NUEVO' | 'MANUAL'
 export type EstadoEtiqueta = 'PENDIENTE' | 'IMPRESA' | 'DESCARTADA'
@@ -57,17 +60,8 @@ export function textoMotivo(m: MotivoEtiqueta): string {
   }
 }
 
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
 function id(v: unknown): number {
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw invalido()
-  return v
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
   return v
 }
 
@@ -99,10 +93,6 @@ function mapear(v: unknown): Etiqueta {
   }
 }
 
-function exigirId(n: number): void {
-  if (!Number.isSafeInteger(n) || n <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
-}
-
 export function crearClienteEtiquetas(api: Api): ClienteEtiquetas {
   return {
     async pendientes() {
@@ -129,7 +119,7 @@ export function crearClienteEtiquetas(api: Api): ClienteEtiquetas {
 
     async imprimir(ids) {
       if (ids.length === 0) throw new ErrorApi('datos_invalidos', 'Elegí al menos una etiqueta.', 0)
-      ids.forEach(exigirId)
+      ids.forEach((n) => exigirId(n))
       const r = await api.pedir<unknown>('POST', '/api/etiquetas/imprimir', { ids })
       if (typeof r !== 'object' || r === null) throw invalido()
       const o = r as Record<string, unknown>
@@ -146,9 +136,4 @@ export function crearClienteEtiquetas(api: Api): ClienteEtiquetas {
 /** Botón del pie del modal Alt+E (lienzo Etiquetas): «Imprimir 3 etiquetas» / «Imprimir 1 etiqueta». T-DIS-04. */
 export function textoImprimirEtiquetas(n: number): string {
   return n === 1 ? 'Imprimir 1 etiqueta' : `Imprimir ${n} etiquetas`
-}
-
-/** Nombre de la fila: los pesables llevan «(por kilo)» (el precio es por kg). T-DIS-04. */
-export function nombreEtiqueta(e: Pick<Etiqueta, 'nombre' | 'pesable'>): string {
-  return e.pesable ? `${e.nombre} (por kilo)` : e.nombre
 }

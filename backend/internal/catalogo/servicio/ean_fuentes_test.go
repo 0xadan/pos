@@ -537,7 +537,7 @@ func entornoFotoSugerida(t *testing.T) (*entornoFotos, *descargadorGuion, domini
 func TestFotoSugerida_UsarYAtribucion(t *testing.T) {
 	e, d, p := entornoFotoSugerida(t)
 
-	mini, err := e.svc.FotoSugeridaEAN(conCaja(t), eanLeche)
+	mini, err := e.svc.FotoSugeridaEAN(conCaja(t), eanLeche, "")
 	if err != nil {
 		t.Fatalf("FotoSugeridaEAN: %v", err)
 	}
@@ -551,7 +551,7 @@ func TestFotoSugerida_UsarYAtribucion(t *testing.T) {
 		t.Fatal("ver la miniatura no guarda nada: nada se baja al producto solo")
 	}
 
-	g, atrib, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, eanLeche)
+	g, atrib, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, eanLeche, "")
 	if err != nil {
 		t.Fatalf("UsarFotoSugeridaEAN: %v", err)
 	}
@@ -627,7 +627,7 @@ func TestFotoSugerida_Rechazos(t *testing.T) {
 	t.Run("el código no es de ese producto", func(t *testing.T) {
 		e, d, _ := entornoFotoSugerida(t)
 		otro := e.crear(e.yerba("4002"))
-		_, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), otro.ID, eanLeche)
+		_, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), otro.ID, eanLeche, "")
 		if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoDatosInvalidos {
 			t.Errorf("err = %v; quiero datos_invalidos", err)
 		}
@@ -638,14 +638,14 @@ func TestFotoSugerida_Rechazos(t *testing.T) {
 	t.Run("código sin sugerencia o que no es un código", func(t *testing.T) {
 		e, d, p := entornoFotoSugerida(t)
 		for _, codigo := range []string{falso.EANNoEncontrado, "123"} {
-			if _, err := e.svc.FotoSugeridaEAN(conCaja(t), codigo); !errors.Is(err, servicio.ErrSinFotoSugerida) {
+			if _, err := e.svc.FotoSugeridaEAN(conCaja(t), codigo, ""); !errors.Is(err, servicio.ErrSinFotoSugerida) {
 				t.Errorf("FotoSugeridaEAN(%s): err = %v; quiero ErrSinFotoSugerida", codigo, err)
 			}
-			if _, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, codigo); !errors.Is(err, servicio.ErrSinFotoSugerida) {
+			if _, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, codigo, ""); !errors.Is(err, servicio.ErrSinFotoSugerida) {
 				t.Errorf("UsarFotoSugeridaEAN(%s): err = %v; quiero ErrSinFotoSugerida", codigo, err)
 			}
 		}
-		if _, err := e.svc.FotoSugeridaEAN(conCaja(t), "https://malo.example/a.jpg"); err == nil {
+		if _, err := e.svc.FotoSugeridaEAN(conCaja(t), "https://malo.example/a.jpg", ""); err == nil {
 			t.Error("una dirección en lugar de un código tiene que dar error")
 		}
 		if d.llamadas() != 0 {
@@ -655,7 +655,7 @@ func TestFotoSugerida_Rechazos(t *testing.T) {
 	t.Run("la fuente de la foto está apagada", func(t *testing.T) {
 		e, d, p := entornoFotoSugerida(t)
 		e.svc.FijarFuenteEANPrendida(func(f string) bool { return f != fOFF })
-		if _, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, eanLeche); !errors.Is(err, servicio.ErrSinFotoSugerida) || d.llamadas() != 0 {
+		if _, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, eanLeche, ""); !errors.Is(err, servicio.ErrSinFotoSugerida) || d.llamadas() != 0 {
 			t.Errorf("err = %v con %d descargas; quiero ErrSinFotoSugerida sin descargas", err, d.llamadas())
 		}
 	})
@@ -670,10 +670,10 @@ func TestFotoSugerida_Rechazos(t *testing.T) {
 		t.Run(nombre, func(t *testing.T) {
 			e, d, p := entornoFotoSugerida(t)
 			romper(d)
-			if _, err := e.svc.FotoSugeridaEAN(conCaja(t), eanLeche); !errors.Is(err, servicio.ErrFotoSugeridaNoDisponible) {
+			if _, err := e.svc.FotoSugeridaEAN(conCaja(t), eanLeche, ""); !errors.Is(err, servicio.ErrFotoSugeridaNoDisponible) {
 				t.Errorf("FotoSugeridaEAN: err = %v; quiero ErrFotoSugeridaNoDisponible", err)
 			}
-			if _, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, eanLeche); !errors.Is(err, servicio.ErrFotoSugeridaNoDisponible) {
+			if _, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, eanLeche, ""); !errors.Is(err, servicio.ErrFotoSugeridaNoDisponible) {
 				t.Errorf("UsarFotoSugeridaEAN: err = %v; quiero ErrFotoSugeridaNoDisponible", err)
 			}
 			if e.fotoPath(p.ID) != nil || len(e.archivos()) != 0 {
@@ -684,7 +684,7 @@ func TestFotoSugerida_Rechazos(t *testing.T) {
 	t.Run("sin descargador (POS_EAN=apagado)", func(t *testing.T) {
 		e, _, p := entornoFotoSugerida(t)
 		e.svc.FijarDescargadorFotoEAN(nil)
-		if _, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, eanLeche); !errors.Is(err, servicio.ErrFotoSugeridaNoDisponible) {
+		if _, _, err := e.svc.UsarFotoSugeridaEAN(conCaja(t), p.ID, eanLeche, ""); !errors.Is(err, servicio.ErrFotoSugeridaNoDisponible) {
 			t.Errorf("err = %v; quiero ErrFotoSugeridaNoDisponible", err)
 		}
 	})

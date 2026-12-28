@@ -133,6 +133,7 @@ function clienteFalso(op: {
     escanear: vi.fn(op.escanear ?? (async () => ventaCon([], null, 0, 0))),
     suprimirItem: vi.fn(op.suprimirItem ?? (async () => ventaCon([], null, 0, 0))),
     sumarItem: vi.fn(async () => ventaCon([], null, 0, 0)),
+    quitarItem: vi.fn(async () => ventaCon([], null, 0, 0)),
     crearProductoRapido: vi.fn(
       op.crearProductoRapido ??
         (async (p) => ({
@@ -200,6 +201,25 @@ describe('ticket store: carga solo con turno abierto y recarga al reconectar WS'
     s.alCambiarConexion('sin_conexion', true)
     s.alCambiarConexion('conectado', true)
     await vi.waitFor(() => expect(c.obtener).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('ticket store: producto vencido (RF-36, propuesta 0143)', () => {
+  it('avisa y lo agrega igual; el aviso se va con el próximo código', async () => {
+    const vencida = ventaCon([{ ...ITEM_COCA_3, venceEl: '2020-01-05' }], 1, 3, 450_000)
+    const conPan = ventaCon([{ ...ITEM_COCA_3, venceEl: '2020-01-05' }, ITEM_PAN], 2, 4, 600_000)
+    let n = 0
+    const s = crearEstadoTicket(clienteFalso({ escanear: async () => (n++ === 0 ? vencida : conPan) }), crearAudioFalso())
+    expect(await s.escanear('7790895000997', 'lector')).toBe('agregado')
+    expect(s.estado.aviso).toBe(`${ITEM_COCA_3.descripcion}: venció el 05/01/2020. Quedó en el ticket.`)
+    expect(s.estado.error).toBeNull()
+    await s.escanear('7790895000998', 'lector')
+    expect(s.estado.aviso).toBeNull()
+  })
+  it('lo que todavía no venció no avisa', async () => {
+    const s = crearEstadoTicket(clienteFalso({ escanear: async () => ventaCon([{ ...ITEM_COCA_3, venceEl: '2099-01-05' }], 1, 3, 450_000) }), crearAudioFalso())
+    await s.escanear('7790895000997', 'lector')
+    expect(s.estado.aviso).toBeNull()
   })
 })
 
@@ -597,6 +617,24 @@ describe('ticket store: agregarPesable y agregarProductoPanel', () => {
   })
 })
 
+// RF-02 (I6): la X quita el renglón entero en un solo pedido, así «Deshacer» devuelve todas las unidades.
+describe('ticket store: quitarSeleccionado quita el renglón entero', () => {
+  it('con 4 unidades hace un solo pedido, sin Supr, y elige la vecina', async () => {
+    const c = clienteFalso({ obtener: [ventaCon([ITEM_COCA_4, ITEM_PAN], 1, 5, 750_000)] })
+    c.quitarItem.mockResolvedValueOnce(ventaCon([ITEM_PAN], 2, 1, 150_000))
+    const s = crearEstadoTicket(c, crearAudioFalso())
+    await s.cargar()
+
+    s.seleccionarItem(1)
+    await s.quitarSeleccionado()
+    expect(c.quitarItem).toHaveBeenCalledTimes(1)
+    expect(c.quitarItem).toHaveBeenCalledWith(1)
+    expect(c.suprimirItem).not.toHaveBeenCalled()
+    expect(s.estado.venta?.items).toEqual([ITEM_PAN])
+    expect(s.estado.itemSeleccionadoId).toBe(2)
+  })
+})
+
 // RN-21, RF-60, HU-02: Supr borra la línea PESABLE completa (aun > 1 kg).
 describe('ticket store: suprimirSeleccionado borra PESABLE completo', () => {
   it('borra línea PESABLE de 1,500 kg completa en un solo Supr', async () => {
@@ -714,6 +752,42 @@ describe('ticket store: establecerVenta y limpiarEntrada (T-PC1-14)', () => {
   })
 })
 
+// RNF-03 (auditoría 2026-12-26, F-021 / U-005): «Sin conexión con el sistema.» no queda en pantalla cuando la
+// conexión ya volvió. Cualquier otro error sigue hasta que el cajero lo vea.
+describe('ticket store: al volver la conexión se va el aviso de sin conexión (F-021)', () => {
+  const PEDIDO = { pagos: [{ medio: 'EFECTIVO' as const, montoCentavos: 450_000, efectivoRecibidoCentavos: 500_000 }], imprimir: false }
+
+  it('saca el error de sin conexión y su código, aunque no haya turno para releer el ticket', async () => {
+    const v = ventaCon([ITEM_COCA_3], 1, 3, 450_000)
+    const c = clienteFalso({ obtener: [v], cobrar: async () => { throw new ErrorApi('sin_conexion', 'x', 0) } })
+    const s = crearEstadoTicket(c, crearAudioFalso())
+    await s.cargar()
+    expect(await s.cobrar(PEDIDO)).toBeNull()
+    expect(s.estado.error).toBe('Sin conexión con el sistema.')
+    expect(s.estado.codigoError).toBe('sin_conexion')
+
+    s.alCambiarConexion('sin_conexion', false)
+    expect(s.estado.error).toBe('Sin conexión con el sistema.')
+    s.alCambiarConexion('conectado', false)
+    expect(s.estado.error).toBeNull()
+    expect(s.estado.codigoError).toBeNull()
+    expect(s.estado.venta).toEqual(v)
+  })
+
+  it('otro error no se toca', async () => {
+    const v = ventaCon([ITEM_COCA_3], 1, 3, 450_000)
+    const c = clienteFalso({ obtener: [v], cobrar: async () => { throw new ErrorApi('monto_invalido', 'El monto no alcanza.', 400) } })
+    const s = crearEstadoTicket(c, crearAudioFalso())
+    await s.cargar()
+    expect(await s.cobrar(PEDIDO)).toBeNull()
+
+    s.alCambiarConexion('sin_conexion', false)
+    s.alCambiarConexion('conectado', false)
+    expect(s.estado.error).toBe('El monto no alcanza.')
+    expect(s.estado.codigoError).toBe('monto_invalido')
+  })
+})
+
 // RF-05, RF-06, RF-31, RF-47, RF-71, RN-21, CP-04, CP-31, CP-34, @PC-1 HU-17, RNF-03, RNF-12:
 // cobrar y cancelar en el store de ticket, sonido ok/error, limpieza al confirmar
 // y bloqueo contra doble envío.
@@ -786,6 +860,91 @@ describe('ticket store: cobrar y cancelar (T-PC1-16)', () => {
     expect(s.estado.error).toBe('El PIN del Dueño no es correcto.')
     expect(s.estado.venta).toEqual(vInicial)
     expect(s.estado.itemSeleccionadoId).toBe(1)
+  })
+
+  // Auditoría 2026-12-26, F-006 / U-060: si la respuesta del cobro no vuelve, la caja no queda trabada. El cajero
+  // deja de esperarla (el pedido NO se corta: el backend puede estar terminando) y la respuesta, si llega, se respeta.
+  describe('soltarCobro (F-006)', () => {
+    const vInicial = ventaCon([ITEM_COCA_3], 1, 3, 450_000)
+    const cobrada: ResultadoCobroTicket = { venta: { ...vInicial, estado: 'Confirmada' }, pagos: [], vueltoCentavos: 0, efectivoRecibidoCentavos: 450_000, imprimir: false }
+    const pedido = { pagos: [{ medio: 'EFECTIVO' as const, montoCentavos: 450_000, efectivoRecibidoCentavos: 450_000 }] }
+
+    function colgado() {
+      let ok!: (r: ResultadoCobroTicket) => void
+      let falla!: (e: unknown) => void
+      const promesa = new Promise<ResultadoCobroTicket>((res, rej) => {
+        ok = res
+        falla = rej
+      })
+      return { promesa, ok, falla }
+    }
+
+    it('sin un cobro esperando no hace nada', async () => {
+      const s = crearEstadoTicket(clienteFalso({ obtener: [vInicial] }), crearAudioFalso())
+      await s.cargar()
+      expect(s.soltarCobro()).toBe(false)
+      expect(s.estado.enviando).toBe(false)
+    })
+
+    it('libera la caja sin cortar el pedido; si la respuesta llega bien, la venta quedó cobrada y se relee el ticket', async () => {
+      const audio = crearAudioFalso()
+      const h = colgado()
+      const c = clienteFalso({ obtener: [vInicial, vInicial, null], cobrar: () => h.promesa })
+      const s = crearEstadoTicket(c, audio)
+      await s.cargar()
+      const p = s.cobrar(pedido)
+      expect(s.estado.enviando).toBe(true)
+
+      expect(s.soltarCobro()).toBe(true)
+      expect(s.estado.enviando).toBe(false)
+      expect(s.soltarCobro()).toBe(false) // ya estaba suelto
+      await s.cargar() // la caja relee: todavía figura el ticket
+      expect(s.estado.venta).toEqual(vInicial)
+      expect(c.cobrar).toHaveBeenCalledTimes(1)
+
+      h.ok(cobrada)
+      expect(await p).toEqual(cobrada)
+      await vi.waitFor(() => expect(c.obtener).toHaveBeenCalledTimes(3)) // se relee: en pantalla podía haber otra cosa
+      expect(s.estado.venta).toBeNull()
+      expect(s.estado.enviando).toBe(false)
+      expect(audio.llamadas).toEqual(['ok'])
+    })
+
+    it('si la respuesta tardía es un error, no suena ni pisa lo que hay en pantalla', async () => {
+      const audio = crearAudioFalso()
+      const h = colgado()
+      const s = crearEstadoTicket(clienteFalso({ obtener: [vInicial], cobrar: () => h.promesa }), audio)
+      await s.cargar()
+      const p = s.cobrar(pedido)
+      s.soltarCobro()
+
+      h.falla(new ErrorApi('sin_conexion', 'x', 0))
+      expect(await p).toBeNull()
+      expect(audio.llamadas).toEqual([])
+      expect(s.estado.error).toBeNull()
+      expect(s.estado.venta).toEqual(vInicial)
+    })
+
+    it('la respuesta tardía no le saca el «enviando» a lo que se esté haciendo después', async () => {
+      const h = colgado()
+      const otro = colgado()
+      let n = 0
+      const c = clienteFalso({ obtener: [vInicial], cobrar: () => (n++ === 0 ? h.promesa : otro.promesa) })
+      const s = crearEstadoTicket(c, crearAudioFalso())
+      await s.cargar()
+      const p1 = s.cobrar(pedido)
+      s.soltarCobro()
+      const p2 = s.cobrar(pedido) // el cajero, después de mirar, cobra de nuevo
+      expect(s.estado.enviando).toBe(true)
+
+      h.falla(new ErrorApi('sin_conexion', 'x', 0))
+      expect(await p1).toBeNull()
+      expect(s.estado.enviando).toBe(true) // sigue el segundo
+
+      otro.ok(cobrada)
+      expect(await p2).toEqual(cobrada)
+      expect(s.estado.enviando).toBe(false)
+    })
   })
 
   it('cancelar (F11) exitoso suena audio.ok(), vacía el ticket; error offline suena audio.error() y preserva', async () => {

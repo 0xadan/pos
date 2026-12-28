@@ -41,7 +41,7 @@ describe('BotonProducto con fotos en la pestaña', () => {
     const h = html(JAMON, { conFotos: true })
     expect(h).not.toContain('truncate')
     expect(h).not.toContain('text-ellipsis')
-    expect(h).not.toContain('/100 g') // lienzo 64be: solo $/kg
+    expect(h).toContain('$1.200/100 g') // RF-63: los fiambres, cada 100 g
   })
 
   it('sin conFotos: sin hueco ni miniatura de foto, aunque el producto tenga fotoUrl (como hoy)', () => {
@@ -49,6 +49,6 @@ describe('BotonProducto con fotos en la pestaña', () => {
     expect(h).not.toContain('boton-foto')
     expect(h).not.toContain('boton-plu')
     expect(h).not.toContain('<img')
-    expect(h).toContain('min-h-[4.75em]')
+    expect(h).toContain('min-h-15.5')
   })
 })

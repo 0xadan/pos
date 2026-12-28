@@ -26,12 +26,14 @@ import (
 	"testing"
 
 	catdominio "pos/backend/internal/catalogo/dominio"
+	catservicio "pos/backend/internal/catalogo/servicio"
 	poscat "pos/backend/internal/pos/adaptadores/catalogo"
 	posfalso "pos/backend/internal/pos/adaptadores/falso"
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 )
 
@@ -260,7 +262,19 @@ func TestStock_DescuentaAlConfirmarIntegradoQR_RF19(t *testing.T) {
 	}
 	e.stockMarcar(id)
 
-	v, _ := e.vender() // saldo 0 → -1000: no bloquea
+	// El ticket lo arma Marta: aunque el pago lo confirme el sistema, en «Movimientos» la venta es de ella (propuesta 0133).
+	ahora := db.Fecha(e.reloj.Ahora())
+	r, err := e.base.Escritor().ExecContext(t.Context(), "INSERT INTO usuario (nombre, rol, created_at, updated_at) VALUES ('Marta', 'CAJERO', ?, ?)", ahora, ahora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marta, _ := r.LastInsertId()
+	v, err := e.pos.EscanearCodigo(operador.Con(conCaja(t), operador.Operador{UsuarioID: marta, Rol: operador.RolCajero, DispositivoID: cajaPC.ID}),
+		servicio.EscanearPedido{Codigo: "7791111111111", Origen: dominio.OrigenLector, Multiplicador: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.iniciar() // saldo 0 → -1000: no bloquea
 	e.mp.fijar(func() { e.mp.status = "processed" })
 	e.seguir()
 	e.seguir()
@@ -268,6 +282,9 @@ func TestStock_DescuentaAlConfirmarIntegradoQR_RF19(t *testing.T) {
 	ms := e.stockMovs(id, "VENTA")
 	if len(ms) != 1 || ms[0].delta != -1000 || ms[0].anterior != 0 || ms[0].nuevo != -1000 || e.stockSaldo(id) != -1000 {
 		t.Errorf("movimientos por QR = %+v", ms)
+	}
+	if l, err := e.cat.MovimientosStock(t.Context(), id, catservicio.FiltroMovimientosStock{}); err != nil || len(l.Movimientos) != 1 || l.Movimientos[0].Usuario != "Marta" {
+		t.Errorf("quién vendió = %+v, %v; quiero Marta", l.Movimientos, err)
 	}
 	// Seguir consultando una venta ya confirmada no vuelve a descontar.
 	e.seguir()

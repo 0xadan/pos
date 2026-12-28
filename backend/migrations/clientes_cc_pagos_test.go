@@ -391,7 +391,7 @@ func TestClientes0007_SoloAgregadoReemplazoYBajaConSaldo(t *testing.T) {
 			[]any{ventaID, turno, luego}, "solo agregado"},
 		{"UPSERT pago por cuenta/lote/cupon", `INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, lote, cupon, created_at)
 			VALUES (?, ?, 1, 'TARJETA', 1, 0, 'APROBADO', 'L1', 'C1', ?) ON CONFLICT(cuenta_cobro_id, lote, cupon) WHERE lote IS NOT NULL AND cupon IS NOT NULL DO UPDATE SET monto_centavos = excluded.monto_centavos`,
-			[]any{ventaID, turno, luego}, "solo agregado"},
+			[]any{ventaID, turno, luego}, "ON CONFLICT clause does not match"}, // sin índice único desde 0119: el alta la frena el trigger
 		{"UPDATE OR REPLACE pago id_externo colisionando", `UPDATE OR REPLACE pago SET estado = 'APROBADO', id_externo = 'ext-existente' WHERE id = ?`,
 			[]any{pagoManual}, "pago:"},
 		{"UPDATE pago monto", "UPDATE pago SET monto_centavos = 1 WHERE id = ?", []any{pagoAuto}, "pago:"},

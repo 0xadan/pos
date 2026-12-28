@@ -115,9 +115,16 @@ type ProductoTicket struct {
 	CostoReal           bool
 	UnidadesPorPack     int64
 	PrecioPackCentavos  *dinero.Centavos
+	VenceEl             string // AAAA-MM-DD; "" = sin fecha (RF-36)
 
 	// T-PC5-01: la oferta que le toca a la línea que nace (ConOferta, RN-18).
-	OfertaID *int64
+	OfertaID   *int64
+	OfertaTipo TipoOferta
+
+	// EnOferta es el precio de oferta que se muestra al lado del normal en las consultas (propuesta 0130); nil = no hay.
+	EnOferta *PrecioOferta
+	// PorCantidad es la oferta «2 por $3.500» que se muestra con el precio (propuesta 0146); nil = no hay.
+	PorCantidad *PorCantidad
 
 	// T-PC4-01: solo el consultor V con una etiqueta de la balanza (RF-03).
 	ImporteEtiquetaCentavos *dinero.Centavos
@@ -130,11 +137,19 @@ type ProductoTicket struct {
 
 // ItemVenta es una línea de ITEM_VENTA (7.2) con datos congelados al vender (RN-17).
 type ItemVenta struct {
-	ID                     int64
-	VentaID                int64
-	ProductoID             *int64
-	RubroID                *int64
-	OfertaID               *int64
+	ID          int64
+	VentaID     int64
+	ProductoID  *int64
+	RubroID     *int64
+	RubroNombre string // solo lectura: nombre del rubro para la insignia del ticket
+	OfertaID    *int64
+	OfertaTipo  TipoOferta // solo lectura: el tipo de la oferta de OfertaID ("" = sin oferta)
+	// Solo lectura, en el AJUSTE de una oferta CANTIDAD o COMBO: lo que cuesta un juego y cuánto pide del producto de la
+	// línea ajustada. Con eso se sabe cuántas veces entró (VecesDeOferta).
+	OfertaPrecioCentavos   dinero.Centavos
+	OfertaPideMilesimas    dinero.Milesimas
+	VenceEl                string // solo lectura: la fecha de vencimiento de la ficha, AAAA-MM-DD ("" = sin fecha; RF-36)
+	PorImporte             bool   // pesable cargado por importe o con una etiqueta que lo trae (RN-06)
 	ItemAjustadoID         *int64
 	Tipo                   TipoItem
 	Descripcion            string
@@ -175,6 +190,8 @@ type Venta struct {
 	Estado             EstadoVenta
 	FacturarManual     bool
 	MotivoCancelacion  *string
+	Nota               *string // nota corta del ticket (11.1)
+	Sena               *string // para reconocerlo en espera (RF-02); no sale impresa
 	CreatedAt          time.Time
 	Items              []ItemVenta
 	UltimoItemID       *int64
@@ -395,7 +412,10 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		RubroNombre:            p.RubroNombre,
+		VenceEl:                p.VenceEl,
 		OfertaID:               p.OfertaID,
+		OfertaTipo:             p.OfertaTipo,
 		Tipo:                   ItemProducto,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      cantidadAgregar,
@@ -442,6 +462,8 @@ func (v *Venta) AgregarGenerico(p ProductoTicket, importe dinero.Centavos, multi
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		RubroNombre:            p.RubroNombre,
+		VenceEl:                p.VenceEl,
 		Tipo:                   ItemGenerico,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      cant,
@@ -492,6 +514,10 @@ func (v *Venta) AgregarPesablePorGramos(p ProductoTicket, gramos dinero.Milesima
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		RubroNombre:            p.RubroNombre,
+		VenceEl:                p.VenceEl,
+		OfertaID:               p.OfertaID,
+		OfertaTipo:             p.OfertaTipo,
 		Tipo:                   ItemPesable,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      gramos,
@@ -532,6 +558,11 @@ func (v *Venta) AgregarPesablePorImporte(p ProductoTicket, importe dinero.Centav
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		RubroNombre:            p.RubroNombre,
+		VenceEl:                p.VenceEl,
+		OfertaID:               p.OfertaID,
+		OfertaTipo:             p.OfertaTipo,
+		PorImporte:             true,
 		Tipo:                   ItemPesable,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      gramos,
@@ -583,6 +614,15 @@ func (v *Venta) ItemSumable(itemID int64) (ItemVenta, error) {
 // ítems no-ajuste), rechaza si el total restante sería <= 0 sin mutar, y recalcula
 // totales y destacado.
 func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
+	return v.suprimir(itemID, false)
+}
+
+// QuitarItem es SuprimirItem con la línea completa, tenga las unidades que tenga.
+func (v *Venta) QuitarItem(itemID int64) (ItemVenta, error) {
+	return v.suprimir(itemID, true)
+}
+
+func (v *Venta) suprimir(itemID int64, completa bool) (ItemVenta, error) {
 	if v.Estado != VentaEnCurso {
 		return ItemVenta{}, ErrTransicionInvalida
 	}
@@ -622,7 +662,7 @@ func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
 				v.UltimoItemID = v.ultimoItemNoAjusteActivoID()
 			}
 		} else {
-			esLineaCompleta := v.Items[i].Tipo == ItemPesable || v.Items[i].Tipo == ItemGenerico ||
+			esLineaCompleta := completa || v.Items[i].Tipo == ItemPesable || v.Items[i].Tipo == ItemGenerico ||
 				v.Items[i].Tipo == ItemSena || v.Items[i].Tipo == ItemEnvase
 			if !esLineaCompleta && v.Items[i].CantidadMilesimas > 1000 {
 				v.Items[i].CantidadMilesimas -= 1000

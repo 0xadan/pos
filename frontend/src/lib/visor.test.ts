@@ -22,11 +22,11 @@ const item = (cantidadMilesimas: number, precio: number, importe: number, descri
   descripcion, cantidadMilesimas, precioUnitarioCentavos: precio, importeCentavos: importe,
 })
 
-const conQR = (estado: string, monto: number, total = 1_230_000): VisorTicket => ({
+const conQR = (estado: string, monto: number, total = 1_230_000, medio = 'QR', destino = ''): VisorTicket => ({
   ...TICKET_VACIO,
   estado: 'esperando_pago',
   totalCentavos: total,
-  cobroQR: { ventaId: 1, montoCentavos: monto, estado, venceEn: '2026-12-17T10:00:00Z' },
+  cobroQR: { ventaId: 1, medio, destino, montoCentavos: monto, estado, venceEn: '2026-12-17T10:00:00Z' },
 })
 
 describe('detalleFila (RF-52)', () => {
@@ -55,10 +55,32 @@ describe('artículos', () => {
 
 describe('avisoQR (CP-16)', () => {
   it('en espera y por el total: aviso sin monto', () => {
-    for (const e of ['Creado', 'EsperandoPago', 'Timeout']) expect(avisoQR(conQR(e, 1_230_000))).toEqual({ monto: null })
+    for (const e of ['Creado', 'EsperandoPago', 'Timeout']) {
+      expect(avisoQR(conQR(e, 1_230_000))).toEqual({ icono: 'qr', texto: 'Escaneá el QR de la caja', destino: null, monto: null })
+    }
   })
   it('por una parte: muestra el monto', () => {
-    expect(avisoQR(conQR('EsperandoPago', 730_000))).toEqual({ monto: '$7.300' })
+    expect(avisoQR(conQR('EsperandoPago', 730_000))).toMatchObject({ monto: '$7.300' })
+  })
+  // RF-52 (D24): el cartel del QR sale solo con QR.
+  it('transferencia: el monto y el alias, sin repetir el monto', () => {
+    expect(avisoQR(conQR('EsperandoPago', 530_000, 530_000, 'TRANSFERENCIA', 'almacen.mp'))).toEqual({
+      icono: 'transferencia', texto: 'Transferí $5.300 a', destino: 'almacen.mp', monto: null,
+    })
+    expect(avisoQR(conQR('EsperandoPago', 530_000, 900_000, 'TRANSFERENCIA'))).toEqual({
+      icono: 'transferencia', texto: 'Transferí $5.300', destino: null, monto: null,
+    })
+  })
+  it('Point: «Pasá la tarjeta», con el monto solo si no es el total', () => {
+    expect(avisoQR(conQR('EsperandoPago', 530_000, 530_000, 'POINT'))).toEqual({
+      icono: 'tarjeta', texto: 'Pasá la tarjeta', destino: null, monto: null,
+    })
+    expect(avisoQR(conQR('EsperandoPago', 530_000, 900_000, 'POINT'))).toMatchObject({ monto: '$5.300' })
+  })
+  it('transferencia o Point ya cobrados o cancelados: sin aviso', () => {
+    for (const m of ['TRANSFERENCIA', 'POINT']) {
+      for (const e of ['Vencido', 'Cancelado', 'Rechazado', 'Aprobado']) expect(avisoQR(conQR(e, 530_000, 530_000, m, 'almacen.mp'))).toBeNull()
+    }
   })
   it('Vencido, Cancelado, Rechazado y Aprobado no avisan; sin cobro tampoco', () => {
     for (const e of ['Vencido', 'Cancelado', 'Rechazado', 'Aprobado']) expect(avisoQR(conQR(e, 1_230_000))).toBeNull()
@@ -93,12 +115,12 @@ describe('ticketDeJSON', () => {
       estado: 'esperando_pago',
       items: [{ descripcion: 'Leche', cantidad_milesimas: 3000, precio_unitario_centavos: 110_000, importe_centavos: 330_000 }],
       total_centavos: 280_000, descuento_centavos: -50_000, recargo_centavos: 0,
-      cobro_qr: { venta_id: 4, monto_centavos: 280_000, estado: 'EsperandoPago', vence_en: '2026-12-17T10:00:00Z' },
+      cobro_qr: { venta_id: 4, medio: 'TRANSFERENCIA', destino: 'almacen.mp', monto_centavos: 280_000, estado: 'EsperandoPago', vence_en: '2026-12-17T10:00:00Z' },
     })
     expect(t.estado).toBe('esperando_pago')
     expect(t.items[0]).toEqual({ descripcion: 'Leche', cantidadMilesimas: 3000, precioUnitarioCentavos: 110_000, importeCentavos: 330_000 })
     expect(t.descuentoCentavos).toBe(-50_000)
-    expect(t.cobroQR?.ventaId).toBe(4)
+    expect(t.cobroQR).toMatchObject({ ventaId: 4, medio: 'TRANSFERENCIA', destino: 'almacen.mp' })
   })
   it('lo malformado queda vacío', () => {
     expect(ticketDeJSON(null)).toEqual(TICKET_VACIO)
@@ -117,7 +139,7 @@ describe('hayTicketVisible (RF-52)', () => {
     expect(hayTicketVisible({ ...TICKET_VACIO, estado: 'en_curso', items: [leche], totalCentavos: 110_000 })).toBe(true)
     expect(hayTicketVisible({ ...TICKET_VACIO, estado: 'en_curso', totalCentavos: 5_000, recargoCentavos: 5_000 })).toBe(true)
     expect(
-      hayTicketVisible({ ...TICKET_VACIO, estado: 'esperando_pago', cobroQR: { ventaId: 1, montoCentavos: 0, estado: 'Creado', venceEn: '' } }),
+      hayTicketVisible({ ...TICKET_VACIO, estado: 'esperando_pago', cobroQR: { ventaId: 1, medio: 'QR', destino: '', montoCentavos: 0, estado: 'Creado', venceEn: '' } }),
     ).toBe(true)
   })
 })

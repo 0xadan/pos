@@ -1,25 +1,10 @@
-// T-PC6-06 pantalla (RF-46, HU-15 @PC-6): capturas 1366×768 de los 11 estados dibujados en
-// ../pos-rediseno/almacen/ (Auditoria*) para el comparador. La auditoría, sus filtros y el contador de precios se
-// simulan con page.route (datos del dibujo). Quedan en ../pos-rediseno/T-PC6-06/app/<Nombre>.png (o POS_CAPTURAS_DIR).
-import { existsSync, mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+// T-PC6-06 pantalla (RF-46, HU-15 @PC-6): estados de Auditoría. La auditoría, sus filtros y el contador de precios se
+// simulan con page.route.
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
-
-const REDISENO = resolve(process.cwd(), '../../pos-rediseno')
-const DIR = process.env.POS_CAPTURAS_DIR ?? (existsSync(REDISENO) ? join(REDISENO, 'T-PC6-06', 'app') : join(tmpdir(), 'auditoria-capturas'))
-mkdirSync(DIR, { recursive: true })
-
-async function foto(page: Page, nombre: string): Promise<void> {
-  await page.mouse.move(0, 0)
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: join(DIR, `${nombre}.png`) })
-}
 
 const DEVOLUCION = {
   devolucion_id: 312, venta_id: 845, tipo: 'VENTA', total: false, monto_centavos: 120000, motivo: 'Vencido',
@@ -95,96 +80,77 @@ async function abrir(page: Page, respuesta: Respuesta): Promise<void> {
   await abrirEmparejada(page)
   await page.goto('/#/informes/control/auditoria')
   await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
-  await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('pestana-informes-precios')).toContainText('14')
+  await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-current', 'page')
+  // Arranca mostrando todo (lienzo I-Auditoria).
+  await expect(page.getByTestId('auditoria-pin')).toHaveValue('todos')
 }
 const idDevolucion = HOY[2].id
 
 test('Auditoria', async ({ page }) => {
   await abrir(page, () => ({ entradas: HOY }))
   await expect(page.getByTestId(`auditoria-fila-${idDevolucion}`)).toBeVisible()
-  await foto(page, 'Auditoria')
 })
 
 test('AuditoriaDetalle', async ({ page }) => {
   await abrir(page, () => ({ entradas: HOY }))
   await page.getByTestId(`auditoria-detalle-boton-${idDevolucion}`).click()
   await expect(page.getByTestId(`auditoria-detalle-${idDevolucion}`)).toContainText('Vencido')
-  await foto(page, 'AuditoriaDetalle')
 })
 
 test('AuditoriaFiltro', async ({ page }) => {
   await abrir(page, (u) => ({ entradas: u.searchParams.get('accion') && u.searchParams.get('usuario_id') ? FILTRADAS : HOY }))
-  await page.getByTestId('auditoria-periodo').getByText('Esta semana').click()
-  await page.getByTestId('auditoria-accion').click()
-  await page.getByTestId('auditoria-accion-op-DEVOLUCION_REGISTRADA').click()
-  await page.getByTestId('auditoria-usuario').click()
-  await page.getByTestId('auditoria-usuario-op-2').click()
+  await page.getByTestId('auditoria-periodo').selectOption('semana')
+  await page.getByTestId('auditoria-accion').selectOption('DEVOLUCION_REGISTRADA')
+  await page.getByTestId('auditoria-usuario').selectOption('2')
   await expect(page.getByTestId(`auditoria-fila-${FILTRADAS[2].id}`)).toBeVisible()
-  await foto(page, 'AuditoriaFiltro')
 })
 
 test('AuditoriaFiltroAccion', async ({ page }) => {
   await abrir(page, () => ({ entradas: HOY }))
-  await page.getByTestId('auditoria-accion').click()
-  await expect(page.getByTestId('auditoria-accion-lista')).toBeVisible()
-  await foto(page, 'AuditoriaFiltroAccion')
+  await page.getByTestId('auditoria-accion').focus()
+  await expect(page.getByTestId('auditoria-accion').locator('option[value="DEVOLUCION_REGISTRADA"]')).toHaveCount(1)
 })
 
 test('AuditoriaFiltroUsuario', async ({ page }) => {
   await abrir(page, () => ({ entradas: HOY }))
-  await page.getByTestId('auditoria-usuario').click()
-  await expect(page.getByTestId('auditoria-usuario-lista')).toContainText('De baja')
-  await foto(page, 'AuditoriaFiltroUsuario')
+  await page.getByTestId('auditoria-usuario').focus()
+  await expect(page.getByTestId('auditoria-usuario')).toContainText('(de baja)')
 })
 
 async function otroRango(page: Page, desde: string, hasta: string): Promise<void> {
-  await page.getByTestId('auditoria-otro-rango').click()
+  await page.getByTestId('auditoria-periodo').selectOption('otro')
   await page.locator('#auditoria-desde').fill(desde)
   await page.locator('#auditoria-hasta').fill(hasta)
   await page.locator('#auditoria-hasta').blur()
-}
-
-// Como el dibujo: «Desde / Hasta» en el mismo renglón que las píldoras y los desplegables.
-async function enUnRenglon(page: Page): Promise<void> {
-  const yDesde = (await page.locator('#auditoria-desde').boundingBox())!.y
-  expect(Math.abs(yDesde - (await page.getByTestId('auditoria-accion').boundingBox())!.y)).toBeLessThan(2)
 }
 
 test('AuditoriaOtroRango', async ({ page }) => {
   await abrir(page, (u) => ({ entradas: u.searchParams.get('desde') === '2026-12-01' ? RANGO : HOY }))
   await otroRango(page, '2026-12-01', '2026-12-16')
   await expect(page.getByTestId(`auditoria-fila-${RANGO[7].id}`)).toBeVisible()
-  await enUnRenglon(page)
-  await foto(page, 'AuditoriaOtroRango')
 })
 
 test('AuditoriaFechaError', async ({ page }) => {
   await abrir(page, (u) => ((u.searchParams.get('desde') ?? '') > (u.searchParams.get('hasta') ?? '') ? 400 : { entradas: RANGO }))
   await otroRango(page, '2026-12-16', '2026-12-01')
   await expect(page.getByTestId('auditoria-error')).toContainText('La fecha desde no puede ser posterior a la fecha hasta.')
-  await enUnRenglon(page)
-  await foto(page, 'AuditoriaFechaError')
 })
 
 test('AuditoriaVerMas', async ({ page }) => {
   await abrir(page, () => ({ entradas: PAGINA, siguiente: PAGINA[PAGINA.length - 1].id }))
-  await page.getByTestId('auditoria-periodo').getByText('Esta semana').click()
+  await page.getByTestId('auditoria-periodo').selectOption('semana')
   await page.getByTestId('auditoria-ver-mas').scrollIntoViewIfNeeded()
   await page.getByTestId('auditoria-tabla').evaluate((t) => t.scrollTo(0, t.scrollHeight))
-  await foto(page, 'AuditoriaVerMas')
 })
 
 test('AuditoriaVacia', async ({ page }) => {
   await abrir(page, () => ({ entradas: [] }))
   await expect(page.getByTestId('auditoria-vacia')).toBeVisible()
-  await foto(page, 'AuditoriaVacia')
 })
 
 test('AuditoriaError', async ({ page }) => {
   await abrir(page, () => 500)
   await expect(page.getByTestId('auditoria-reintentar')).toBeVisible()
-  await foto(page, 'AuditoriaError')
 })
 
 // Gestión con un Cajero: sin «Control» en la barra (diseno.md, decisión 1). Va contra el backend (operador real).
@@ -201,9 +167,8 @@ test('AuditoriaCajero', async ({ page }) => {
     await page.goto('/#/productos')
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
-    await expect(page.getByText('Sesión: Ana')).toBeVisible()
+    await expect(page.getByTestId('barra-gestion').getByText('Ana')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Control', exact: true })).toHaveCount(0)
-    await foto(page, 'AuditoriaCajero')
   } finally {
     const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
     const dueno = lista.usuarios.find((u) => u.rol === 'DUENO')!

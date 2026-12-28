@@ -1,18 +1,16 @@
 ---
 name: estado
-description: Tablero del proyecto — avance por etapa, tareas abiertas en docs/tareas con su fase, pendientes del documento maestro que bloquean tareas próximas, propuestas y decisiones sin resolver.
+description: Tablero del proyecto — próxima tarea del plan y si está bloqueada, avance por etapa, tareas a medio hacer, y propuestas y decisiones que esperan al Dueño; ofrece arrancar.
 argumento: "(sin argumento)"
 ---
 
 # Estado del proyecto
 
-1. `python3 scripts/agentes/estado.py --completo`, `python3 scripts/agentes/autonomia.py ver` y `scripts/agentes/carril.sh estado` (corrida autónoma, si hay).
+1. `python3 scripts/agentes/estado.py --completo`.
 2. Listá `docs/propuestas/` y `docs/decisiones/` con `Estado: propuesta` (sin resolver).
 3. Mostrá un tablero corto:
    - Avance por etapa.
-   - Tareas abiertas y su fase / próximo paso.
-   - Próximas 3 tareas con sus marcas `[Persona]` y `[Bloquea]`.
-   - Pendientes del 10.6 del documento maestro que bloquean algo cercano.
-   - Propuestas y decisiones esperando al Dueño (`docs/tareas/PARA-EL-DUENO.md` y «Para el Dueño» de la corrida).
-   - Pantallas pendientes: cuántas entradas tiene `docs/tareas/FRONTEND-PENDIENTE.md`.
-4. Recomendá una sola próxima acción.
+   - Tareas abiertas con su fase y próximo paso. Si hay alguna, recomendá `retomar` antes de empezar otra.
+   - Próxima tarea sin tildar: ID, título, criterio *Acepta* y marcas: `[Persona]` (qué tiene que hacer el Dueño) y `[Bloquea: pendiente N]` (texto del pendiente en 10.6 del documento maestro y si parece resuelto).
+   - Lo que espera al Dueño: propuestas, decisiones y `docs/tareas/PARA-EL-DUENO.md`.
+4. Recomendá una sola próxima acción y preguntá: "¿Arrancamos con <ID>?". Si dice que sí, seguí el flujo `tarea` con ese ID.

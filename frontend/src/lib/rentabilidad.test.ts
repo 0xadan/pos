@@ -16,16 +16,14 @@ import {
   filasRubros,
   GRUPOS_MAPA,
   gruposMapa,
-  hayEstimadas,
-  hayEstimadasMapa,
   importeConSigno,
   maxNetaPositiva,
   otrasComisiones,
   pasoBarraNeta,
   tarjetasRentabilidad,
   textoCantidad,
-  textoMargen,
-  textoPorcentajePb,
+  parteSobreVendidoPb,
+  textoUnDecimalPb,
 } from './rentabilidad'
 
 async function informe(): Promise<InformeRentabilidad> {
@@ -104,12 +102,6 @@ describe('otrasComisiones (decisión 4)', () => {
 })
 
 describe('hayEstimadas, barras y tarjetas', () => {
-  it('hayEstimadas mira ganancia y comisión de las filas', async () => {
-    const inf = await informe()
-    expect(hayEstimadas(filasProductos(inf))).toBe(true)
-    expect(hayEstimadas(filasProductos(inf).filter((f) => f.nombre === 'Jamón cocido'))).toBe(false)
-    expect(hayEstimadas([])).toBe(false)
-  })
   it('pasoBarraNeta: la mayor llena, negativa 0 pasos y máximo ≤ 0 sin dividir', () => {
     expect(pasoBarraNeta(1000, 1000)).toBe(20)
     expect(pasoBarraNeta(500, 1000)).toBe(10)
@@ -129,8 +121,9 @@ describe('hayEstimadas, barras y tarjetas', () => {
   })
   it('tarjetas: neta primero, y «—» sin informe', async () => {
     const t = tarjetasRentabilidad(await informe())
-    expect(t.map((x) => x.id)).toEqual(['neta', 'vendido', 'ganancia', 'comisiones'])
-    expect(t.map((x) => x.rotulo)).toEqual(['Ganancia', 'Vendido', 'Margen', 'Comisiones'])
+    expect(t.map((x) => x.id)).toEqual(['neta', 'vendido', 'margen', 'comisiones'])
+    expect(t.map((x) => x.rotulo)).toEqual(['Ganancia', 'Vendido', 'Margen', 'Comisiones de Mercado Pago y tarjeta'])
+    expect(t[2].cifra).toMatch(/^\d+,\d %$/)
     expect(t[0].cifra).toBe('$412.350')
     expect(tarjetasRentabilidad(null).map((x) => x.cifra)).toEqual(['—', '—', '—', '—'])
   })
@@ -143,17 +136,6 @@ describe('hayEstimadas, barras y tarjetas', () => {
     const f = filasProductos(await informe())
     expect(Math.max(...f.map((x) => x.paso))).toBe(20)
     expect(f[3].paso).toBe(0)
-  })
-})
-
-describe('textoPorcentajePb', () => {
-  it('exacto, sin redondear ni ceros de más', () => {
-    expect(textoPorcentajePb(99)).toBe('0,99 %')
-    expect(textoPorcentajePb(80)).toBe('0,8 %')
-    expect(textoPorcentajePb(1500)).toBe('15 %')
-    expect(textoPorcentajePb(0)).toBe('0 %')
-    expect(textoPorcentajePb(2937)).toBe('29,37 %')
-    expect(textoPorcentajePb(-150)).toBe('− 1,5 %')
   })
 })
 
@@ -172,17 +154,17 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
   it('grupos en el orden de RF-22, con las frases aprobadas', async () => {
     expect(GRUPOS_MAPA.map((g) => g.nombre)).toEqual(['Estrella', 'Gancho', 'Inmovilizado', 'A revisar'])
     expect(GRUPOS_MAPA.map((g) => g.id)).toEqual(['ESTRELLA', 'GANCHO', 'INMOVILIZADO', 'A_REVISAR'])
-    expect(GRUPOS_MAPA[0].frases).toEqual(['Se vende mucho y deja.', 'Que no falte.'])
-    expect(GRUPOS_MAPA[1].frases).toEqual(['Trae gente y deja poco.', 'Cuidá el precio.'])
-    expect(GRUPOS_MAPA[2].frases).toEqual(['Casi no se vende.', 'No repongas.'])
-    expect(GRUPOS_MAPA[3].frases).toEqual(['Da pérdida.', 'Revisá precio y costo.'])
+    expect(GRUPOS_MAPA[0].frases).toEqual(['Se venden mucho y dejan buen margen.', 'Que no falten.'])
+    expect(GRUPOS_MAPA[1].frases).toEqual(['Se venden mucho y dejan poco.', 'Traen gente: no subir de golpe.'])
+    expect(GRUPOS_MAPA[2].frases).toEqual(['Casi no se venden', 'y tienen stock.'])
+    expect(GRUPOS_MAPA[3].frases).toEqual(['Pierden plata:', 'lo que dejan no cubre el costo y la comisión.'])
     expect(gruposMapa((await mapa()).productos).map((g) => g.cantidad)).toEqual([2, 1, 2, 1])
   })
-  it('A revisar: neta «− $44,25» y margen «− 1,5 %»', async () => {
+  it('A revisar: neta «− $44,25» y margen «− 2 %»', async () => {
     const f = filasGrupo((await mapa()).productos, 'A_REVISAR')
     expect(f).toHaveLength(1)
     expect(f[0].neta).toEqual({ texto: '− $44,25', estimada: false })
-    expect(f[0].margen).toBe('− 1,5 %')
+    expect(f[0].margen).toBe('− 2 %')
   })
   it('ordena por tickets y después por id; dos llamadas dan lo mismo', async () => {
     const m = await mapa()
@@ -199,14 +181,6 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
     const f = filasGrupo((await mapa()).productos, 'ESTRELLA')
     expect(f[0].neta.estimada).toBe(false)
     expect(f[1].neta).toEqual({ texto: '$40.320', estimada: true })
-    expect(hayEstimadasMapa((await mapa()).productos)).toBe(true)
-  })
-  it('hayEstimadasMapa: un único estimado SIN_CLASIFICAR no cuenta y todo real da false', async () => {
-    const base = (await mapa()).productos[0]
-    const real = { ...base, categoria: 'ESTRELLA' as const, gananciaTipo: 'real' as const }
-    expect(hayEstimadasMapa([{ ...real, categoria: 'SIN_CLASIFICAR', gananciaTipo: 'estimada' }])).toBe(false)
-    expect(hayEstimadasMapa([real, { ...real, productoId: 99 }])).toBe(false)
-    expect(hayEstimadasMapa([])).toBe(false)
   })
   it('el Inmovilizado sin ventas da Tickets 0 y Margen «—»', async () => {
     const f = filasGrupo((await mapa()).productos, 'INMOVILIZADO')
@@ -214,8 +188,9 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
     expect(sal?.tickets).toBe('0')
     expect(sal?.margen).toBe('—')
     expect(sal?.vendido).toBe('$0')
-    expect(textoMargen(2900, 68400000)).toBe('29 %')
-    expect(textoMargen(0, 0)).toBe('—')
+    expect(parteSobreVendidoPb(19836000, 68400000)).toBe(2900)
+    expect(parteSobreVendidoPb(0, 0)).toBeNull()
+    expect(textoUnDecimalPb(2720)).toBe('27,2 %')
   })
   it('filaMapa: barra relativa a la mayor neta del grupo', async () => {
     const f = filasGrupo((await mapa()).productos, 'ESTRELLA')
@@ -292,5 +267,27 @@ describe('cargas', () => {
     await c.reintentar()
     expect(pedir.mock.calls.map((x) => x[0])).toEqual([60, 60])
     expect(estados).toEqual(['cargando', 'error', 'cargando', 'listo'])
+  })
+})
+
+// Auditoría 2026-12-26, U-013, y revisión de dinero: varios avisos de comisión en un renglón que nombra las cuentas.
+describe('resumenAvisosComision', () => {
+  const a = (cuenta: string, mensaje = `m-${cuenta}`) => ({ cuentaCobroId: 1, cuenta, medio: 'QR', cuotas: null, mensaje })
+
+  it('con uno, el mensaje del backend', async () => {
+    const { resumenAvisosComision } = await import('./rentabilidad')
+    expect(resumenAvisosComision([a('Almacén MP', 'La cuenta «Almacén MP» no tiene comisión de QR cargada: se toma como cero.')])).toBe('La cuenta «Almacén MP» no tiene comisión de QR cargada: se toma como cero.')
+    expect(resumenAvisosComision([])).toBe('')
+  })
+
+  it('con varios, cuántas cuentas y cuáles, sin repetir la que tiene dos medios', async () => {
+    const { resumenAvisosComision } = await import('./rentabilidad')
+    expect(resumenAvisosComision([a('Almacén MP'), a('Almacén MP'), a('Payway')])).toBe('Hay pagos sin comisión en 2 cuentas (Almacén MP y Payway): se toman como cero.')
+    expect(resumenAvisosComision([a('Almacén MP'), a('Almacén MP')])).toBe('Hay pagos sin comisión en la cuenta «Almacén MP», en 2 medios: se toman como cero.')
+  })
+
+  it('con más de tres cuentas nombra tres y cuenta el resto', async () => {
+    const { resumenAvisosComision } = await import('./rentabilidad')
+    expect(resumenAvisosComision([a('A'), a('B'), a('C'), a('D'), a('E')])).toBe('Hay pagos sin comisión en 5 cuentas (A, B, C y 2 más): se toman como cero.')
   })
 })

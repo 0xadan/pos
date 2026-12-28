@@ -3,7 +3,7 @@
 //
 // Contrato que asumen estas pruebas (frontend/src/lib/reposicionVista.ts): ver las importaciones.
 import { describe, expect, it } from 'vitest'
-import type { GrupoReposicion, ItemReposicion, Pedido, ResumenPedido } from './reposicionApi'
+import type { GrupoReposicion, ItemReposicion, Pedido, Reposicion, ResumenPedido } from './reposicionApi'
 import {
   TOPE_CANTIDAD_MILESIMAS,
   accionError,
@@ -12,12 +12,11 @@ import {
   cuerpoDesdePedido,
   estadoDeChip,
   fechaFila,
-  insigniasGrupo,
   milesimasDeTexto,
   packDeTexto,
+  proveedoresReposicion,
   puedeRestar,
   puedeSumar,
-  rangoTexto,
   restarPack,
   subvista,
   sumarPack,
@@ -234,9 +233,6 @@ describe('validarDias', () => {
 })
 
 describe('textos de la lista', () => {
-  it('rangoTexto', () => {
-    expect(rangoTexto('2026-12-10', '2026-12-16')).toBe('Del 10/12 al 16/12')
-  })
   it('textoVacio', () => {
     expect(textoVacio(7)).toBe('Sin ventas en estos 7 días.')
     expect(textoVacio(30)).toBe('Sin ventas en estos 30 días.')
@@ -285,20 +281,6 @@ describe('borradorPorProveedor (cambio 4)', () => {
   it('lista vacía', () => expect(borradorPorProveedor([], 4)).toBeNull())
 })
 
-describe('insigniasGrupo', () => {
-  const borrador = { id: 2 } as ResumenPedido
-  it('sin borrador y con teléfono: sin insignias y «Armar pedido»', () => {
-    expect(insigniasGrupo(grupo(), null)).toEqual({ insignias: [], boton: 'Armar pedido' })
-  })
-  it('con borrador: «Borrador» y «Editar pedido»', () => {
-    expect(insigniasGrupo(grupo(), borrador)).toEqual({ insignias: ['Borrador'], boton: 'Editar pedido' })
-  })
-  it('sin teléfono válido: «Sin teléfono»', () => {
-    expect(insigniasGrupo(grupo({ telefonoValido: false }), borrador)).toEqual({ insignias: ['Borrador', 'Sin teléfono'], boton: 'Editar pedido' })
-    expect(insigniasGrupo(grupo({ telefonoValido: false }), null)).toEqual({ insignias: ['Sin teléfono'], boton: 'Armar pedido' })
-  })
-})
-
 describe('accionError', () => {
   it.each([
     ['pedido_no_editable', 'recargar_enviado'],
@@ -334,4 +316,18 @@ describe('subvista (partes después de «reposicion»)', () => {
     [['pedidos', 'nuevo', 'x'], { tipo: 'lista' }],
     [['pedidos', 'nuevo', '0'], { tipo: 'lista' }],
   ] as const)('%j → %j', (partes, quiero) => expect(subvista(partes)).toEqual(quiero))
+})
+
+describe('proveedoresReposicion (CP-87): lo anotado con «Se acabó» primero', () => {
+  const anotado = { anotadoEn: '2026-12-25T12:00:00Z', usuarioNombre: 'Marta' }
+  const it1 = { productoId: 1 } as ItemReposicion
+  const con = { productoId: 2, anotado } as ItemReposicion
+  const g = (proveedorId: number, items: ItemReposicion[]): GrupoReposicion => ({ proveedorId, proveedorNombre: `P${proveedorId}`, items }) as GrupoReposicion
+
+  it('«Sin proveedor» sube si tiene alguno; si no, queda último', () => {
+    const orden = (sinProveedor: ItemReposicion[]) => proveedoresReposicion({ grupos: [g(4, [con, it1]), g(5, [it1])], sinProveedor } as unknown as Reposicion)
+    expect(orden([con]).map((x) => [x.id, x.anotados])).toEqual([[4, 1], [0, 1], [5, 0]])
+    expect(orden([it1]).map((x) => x.id)).toEqual([4, 5, 0])
+    expect(orden([]).map((x) => x.id)).toEqual([4, 5])
+  })
 })

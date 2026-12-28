@@ -1,7 +1,7 @@
 // T-PC6-14 tanda 1. RNF-04 RN-21 RN-15 CP-44: lógica pura de la frase del backup.
 import { describe, expect, it } from 'vitest'
 import { ErrorApi } from './api'
-import { TEXTO_FRASE_INVALIDA, errorDeFrase, fechaCargada, tarjetaFrase, validarFrase } from './fraseBackup'
+import { TEXTO_FRASE_INVALIDA, errorDeFrase, fechaCargada, validarFrase } from './fraseBackup'
 
 describe('validarFrase', () => {
   it('vacía: «Escribí la contraseña.» bajo Frase', () => {
@@ -32,16 +32,6 @@ describe('errorDeFrase', () => {
 })
 
 describe('tarjetaFrase', () => {
-  it('sin cargar: insignia roja y «Cargar contraseña»', () => {
-    expect(tarjetaFrase({ cargada: false, cargadaEn: null })).toEqual({ insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar contraseña', detalle: '' })
-  })
-  it('cargada: insignia verde con fecha en Buenos Aires y «Cambiar»', () => {
-    expect(tarjetaFrase({ cargada: true, cargadaEn: '2026-12-15T02:00:00Z' })).toEqual({
-      insignia: { tono: 'exito', texto: '✓ Cargada' },
-      boton: 'Cambiar',
-      detalle: 'Cargada el 14/12/2026',
-    })
-  })
   it('fechaCargada: dd/mm/aaaa', () => {
     expect(fechaCargada('2026-12-15T12:00:00Z')).toBe('15/12/2026')
   })

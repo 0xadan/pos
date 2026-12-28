@@ -1,5 +1,7 @@
 # Plan de Implementación — POS a medida (para trabajar con Claude Code)
 
+> **Plan histórico (nota del 2026-12-27, B-069).** Desde las tareas T-NUE y T-CERO este plan ya no se sigue: quedó atrás del trabajo real. Hoy el estado se sigue en `docs/tareas/` (un registro por tarea), en `CHANGELOG.md` (lo que ya puede hacer el Dueño) y en `docs/auditoria/AVANCE.md` (la auditoría y sus tandas). Las tareas tildadas acá no son la fuente de verdad. No tildar ni destildar nada desde esta nota.
+
 Este plan parte el documento maestro (`docs/analisis-funcional.md`, v3.4) en tareas chicas, en orden de dependencias. Cada tarea entra en una sesión de Claude Code, deja el sistema funcionando y tiene un criterio de aceptación verificable.
 
 ## Cómo usar este plan
@@ -233,9 +235,9 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 > **Orden (decisión del Dueño, 2026-12-15):** primero lo que protege los datos y la plata (T-PC6-14 a 17), las pruebas de jornada y de fallas y los pendientes menores; stock opcional (T-PC6-04) y borradores del asistente (T-PC6-09) van al final.
 
-- [x] **T-PC6-14 Backup sin frase en el Cierre Z.** La frase del Dueño se carga y se confirma una sola vez, con PIN y auditoría, y desde ahí cada Cierre Z crea su backup sin pedirla; se pide solo para restaurar (RNF-04, RN-07, RF-25; decisión del Dueño, 2026-12-15). Necesita un ADR: qué se guarda (nunca la frase), cifrado con la clave de datos, y qué pasa al cambiarla. La pantalla del Cierre Z y la de cargar la frase van a `docs/tareas/FRONTEND-PENDIENTE.md` y las aprueba el Dueño. Va antes de T-PC6-11 y T-PC6-08.
+- [x] **T-PC6-14 Backup sin frase en el Cierre Z.** La frase del Dueño se carga y se confirma una sola vez, con PIN y auditoría, y desde ahí cada Cierre Z crea su backup sin pedirla; se pide solo para restaurar (RNF-04, RN-07, RF-25; decisión del Dueño, 2026-12-15). Necesita un ADR: qué se guarda (nunca la frase), cifrado con la clave de datos, y qué pasa al cambiarla. La pantalla del Cierre Z y la de cargar la frase van a `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md` y las aprueba el Dueño. Va antes de T-PC6-11 y T-PC6-08.
   *Acepta:* con la frase cargada, un Z sin `frase_backup` crea un backup que se restaura con esa frase en una carpeta nueva y no abre con otra (CP-44); sin frase cargada el Z cierra igual y avisa; dos frases distintas al cargarla se rechazan; los backups ya creados se siguen restaurando; la frase y su clave no aparecen en logs, API ni auditoría.
-- [x] **T-PC6-15 Cobro de cuenta corriente sin pagos dobles.** Clave de idempotencia por envío en el cobro de `Alt+W`, en efectivo y digital, guardada con índice único en la misma transacción que el pago (RF-21, RN-22; reemplaza el desvío 6 del ADR 0040). La pantalla manda la clave: va a `docs/tareas/FRONTEND-PENDIENTE.md`. Va antes de T-PC6-11 y T-PC6-08.
+- [x] **T-PC6-15 Cobro de cuenta corriente sin pagos dobles.** Clave de idempotencia por envío en el cobro de `Alt+W`, en efectivo y digital, guardada con índice único en la misma transacción que el pago (RF-21, RN-22; reemplaza el desvío 6 del ADR 0040). La pantalla manda la clave: va a `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`. Va antes de T-PC6-11 y T-PC6-08.
   *Acepta:* primero, una prueba que reproduce el pago doble; después, repetir el mismo envío (también a la vez) devuelve el primer resultado con un solo `PAGO`, un movimiento, una auditoría y un evento de facturación; la misma clave con otro monto, cliente o medio se rechaza; dos cobros iguales con claves distintas valen los dos.
 - [x] **T-PC6-16 Homologación separada de producción.** La base recuerda con qué entorno de ARCA se emitieron sus comprobantes y el servicio no arranca si no coincide con `POS_ARCA` (RF-09, RF-10, RF-11; riesgo del ADR 0049). Migración nueva, sin editar comprobantes existentes. Va antes de T-PC6-08.
   *Acepta:* una base con comprobantes de homologación o `falso`, o con eventos de facturación sin procesar de esos entornos, no arranca con `POS_ARCA=produccion` y el mensaje dice qué hacer; una base sin comprobantes arranca; una de producción no arranca en homologación; el paso 1 de `docs/runbooks/produccion-arca.md` queda al día.
@@ -269,7 +271,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
 - [x] **T-PC6-19 Etiqueta automática del producto nuevo.** El alta y el alta rápida encolan la etiqueta con motivo `PRODUCTO_NUEVO` (RF-13, propuesta 0049). Migración nueva. Va antes de T-PC6-08.
   *Acepta:* CP-74.
-- [x] **T-PC6-20 Costo con impuestos.** IVA y otros impuestos, o precio final, en la ficha, el alta y las compras, con el IVA por producto y la preferencia del proveedor (RF-92, propuesta 0050). Migración nueva. Va antes de T-PC6-08. (Alta rápida de caja pendiente: `FRONTEND-PENDIENTE.md`.)
+- [x] **T-PC6-20 Costo con impuestos.** IVA y otros impuestos, o precio final, en la ficha, el alta y las compras, con el IVA por producto y la preferencia del proveedor (RF-92, propuesta 0050). Migración nueva. Va antes de T-PC6-08. (Alta rápida de caja pendiente: `docs/tareas/historial/FRONTEND-PENDIENTE-2026-12.md`.)
   *Acepta:* CP-75.
 - [ ] **T-PC6-21 Modelos de etiqueta del Dueño.** Subir, probar, elegir y eliminar modelos SVG, impresos como imagen (RF-15, propuesta 0051). Necesita ADR propio y migración nueva. Va antes de T-PC6-08.
   *Acepta:* CP-76.
@@ -334,26 +336,81 @@ Aprobada por el Dueño el 2026-12-18 sobre los bocetos de `../pos-rediseno/mejor
 
 ---
 
+## Rediseño desde cero (lienzo «POS desde cero», aprobado el 2026-12-23)
+
+Encargo: `../pos-rediseno/desde-cero/PROMPT-FRONTEND.md`. Rama `frontend/desde-cero`. Las suites se corren una sola vez, en T-CERO-10.
+
+### Carril A · Frontend
+
+- [x] **T-CERO-01 Base.** Tokens en `app.css` (colores, letra, medidas ×1,25, foco, movimiento) y piezas de `S1`–`S4`: botón, campo, elegir, tabla, lista, ficha, ventana, menú, aviso, estado vacío, etiquetas, PIN de un campo, tarjeta de número, menú lateral de 12 secciones (7 para el cajero) y encabezado de pantalla. Se reemplaza `components/marco` y las piezas viejas.
+  *Acepta:* una página de muestra se ve igual a S1–S4; sin sombras ni blur; foco siempre visible; anda a 1366 y 1024.
+- [x] **T-CERO-02 Caja (`C-`, 34 láminas).** Venta con ticket, panel de rápidos, búsqueda, pesable, importe libre, descuento, quitar renglón, cancelar, en espera, cliente, consultor (conecta N4), notas, seña o envase, devolución, ventas, «Deshacer una venta» (nuevo), después de cobrar (efectivo y digital, nuevo), errores, menús, teclas con Alt y ayuda `H`, usuario, sin turno, cobros recibidos, producto nuevo (cajero y Dueño), visor y visor con QR de factura. Pantallas de N1, N2, N3 y N5.
+  *Acepta:* lado a lado con las 34 láminas, incluidas 1366 y 1024; RN-15 intacta; ninguna tecla escrita en botones.
+- [x] **T-CERO-03 Cobro (`K-`, 22 láminas).** El modal de cobro se escribe de nuevo reusando la lógica: efectivo, falta, mixto, transferencia, QR, Point, tarjeta a mano, fiado, esperas y sus fallas, registrando, receptor, rubro, negocio, sin internet.
+  *Acepta:* lado a lado; el lector se ignora con sonido de error; ninguna regla de cobro cambia.
+- [x] **T-CERO-04 Turnos y cierres (`Z-`, 12).** Abrir turno, contar (con N6), Cierre X y Z, cierre bloqueado, turno cerrado, cierres anteriores, retiro, ingreso, pago a proveedor, resumen del día, salud.
+- [x] **T-CERO-05 Productos, ofertas, etiquetas y carteles (`P-`, 30, más `F-Impuestos-historial-y-stock` y `F-Importar-*`).** Lista y ficha, alta, «Cambios sin guardar» (nuevo), grupos, categorías, genéricos, sinónimos, stock y baja, foto, aumento, ofertas, ideas, WhatsApp, etiquetas, modelos, carteles, balanza e importador de cuatro pasos (N8). Conecta los contratos de ADR 0086 y 0089.
+- [x] **T-CERO-06 Compras (`Q-`, 15).** Compras, cargar, detalle, factura repetida, boletas, listas, reposición, pedidos, proveedores, pagos (N9 y N17).
+- [x] **T-CERO-07 Clientes (`L-`, 10).** Lista y ficha, alta y baja, deudores, cobrar en efectivo y por transferencia, cobro registrado, enviar saldo, sin turno, vacío y fiado apagado.
+- [x] **T-CERO-08 Informes, cobros y facturas (`I-`, 18, más `F-Nota-de-credito-de-una-venta` y `F-Devolver-fiado-y-anular`).** Hoy, ventas, ganancia, mapa, mermas, movimientos, precios sin cambiar (N11), auditoría, cobros recibidos, conciliación (N10), facturas pendientes y sus ventanas. Conecta hora pico, cobros digitales, destrabar con número de ARCA y `pago_anotado`.
+- [x] **T-CERO-09 Configuración, asistente y primer arranque (`H-`, 20).** Las secciones de Configuración (N12, N13, N14), asistente y sus estados, primer PIN (N15), primeros pasos, emparejar, recuperar copia. Conecta los contratos de ADR 0087 y 0088.
+- [x] **T-CERO-10 Limpieza y cierre final.** Borrar lo que quede de Mostrador y Almacén; `impeccable polish`; una vez `make test`, `make lint` y `make test-e2e`; se corrige y se repite solo lo que falle; `pos:revisor-caja`, `pos:revisor-alcance`, revisores del backend y `pos:verificador`.
+  *Acepta:* todo en verde y la lista final entregada.
+
+De T-CERO-04 a T-CERO-09 el criterio es el mismo: lado a lado con todas sus láminas, estados de las notas de diseño programados, lo viejo de la zona borrado y sus líneas de `BACKEND-PENDIENTE.md` actualizadas.
+
+### Carril B · Backend (contrato escrito en `docs/tareas/historial/BACKEND-PENDIENTE-2026-12.md`, pruebas con el código)
+
+Orden: primero lo que necesita la caja, después por zona.
+
+- [x] **T-NUE-01 (N1) Descartar un ticket en espera.** `POST /api/ventas/{id}/descartar` con motivo; auditado como cancelación; 409 con cobro abierto o pago. Propuesta (RN-21).
+- [x] **T-NUE-02 (N3) Nota en el ticket.** `PUT /api/ventas/{id}/nota` (120 letras), migración, sale al pie del ticket (golden ESC/POS). Propuesta.
+- [x] **T-NUE-03 (N5) Restaurar el último renglón quitado.** `POST /api/ventas/{id}/items/{item_id}/restaurar`; 409 si ya se agregó otro o hay cobro abierto.
+- [x] **T-NUE-04 (N2) Filtros de ventas.** `?medio=` y `?cliente_id=` en el listado, resueltos en SQL.
+- [x] **T-NUE-05 (N6) Conteo billete por billete.** Campo opcional `detalle` en la declaración; migración; la suma tiene que dar el total declarado.
+- [x] **T-NUE-06 (N8) Importador de StarPOS por pantalla.** Vista previa con archivo y mapeo (estado por fila, categoría sugerida) e importación, reusando el importador existente.
+- [x] **T-NUE-07 (N9) Pagos que se repiten.** `repite: "mensual"`; al marcar pagado crea el del mes siguiente en la misma transacción.
+- [x] **T-NUE-08 (N17) Deshacer un pago marcado pagado.** `POST /api/compras/pagos/{id}/reabrir` con un movimiento nuevo que lo revierte (sin tocar el candado ni el registro), auditado. Migración y ADR. Acordado con T-NUE-07: reabrir no duplica el pago del mes siguiente.
+- [x] **T-NUE-09 (N10) Conciliación por medio.** `medios[]` en `GET /api/fiscal/conciliacion`.
+- [x] **T-NUE-10 (N11) Cuánto subió el costo.** `costo_variacion_pb` en desactualizados, solo Dueño.
+- [x] **T-NUE-11 (N12) Mensaje al pie del ticket.** `mensaje_pie` (42 letras) en `comercio.json`; golden. Propuesta.
+- [x] **T-NUE-12 (N13) Diagnóstico en pantalla.** `GET /api/diagnostico` y `POST /api/diagnostico/imprimir`, solo Dueño, reusando `pos-server diagnostico` sin carga sintética. ADR que amplía el 0070.
+- [x] **T-NUE-13 (N14) Uso del día de la IA.** `uso` (boletas, listas, fondos) en `GET /api/ia/estado`.
+
+Revisores por función, al cierre final: datos en las que llevan migración; dinero en T-NUE-05, 09 y 10; pagos en T-NUE-01, 03, 07 y 08; seguridad en T-NUE-01, 08 y 12.
+
+---
+
 ## Fase Android (PWA)
 
-- [ ] **T-AND1-01 PWA instalable por Tailscale.** HTTPS, manifest e instalación, diseño adaptable, backend escuchando también en la interfaz de Tailscale, token por dispositivo (RNF-04).
-  *Acepta:* la PWA instalada abre por HTTPS desde el celular; un dispositivo sin token es rechazado.
-- [ ] **T-AND1-02 Productos, cobro y etiquetas desde el celular.** RF-15 y RF-23.
-  *Acepta:* CP-14 y HU-09.
+- [ ] **T-AND1-01 PWA instalable por Tailscale.** HTTPS, manifest e instalación, diseño adaptable, backend escuchando también en la interfaz de Tailscale, token por dispositivo (RNF-04). Varios dispositivos: código de un solo uso pedido en la PC con PIN, nombre por celular, lista y baja; vincular un celular no desconecta la caja (RF-23, propuesta 0152). El WebSocket deja de mandar todo a todos. Diseño: `docs/diseno/android/` (láminas `04-pantallas.html` y `04b-pantallas.html`, piezas en `sistema.css`).
+  *Acepta:* la PWA instalada abre por HTTPS desde el celular; un dispositivo sin token es rechazado; CP-103 y CP-104.
+- [ ] **T-AND1-02 Productos, cobro, etiquetas y carteles desde el celular.** RF-15, RF-16 y RF-23: las cinco secciones, el escáner con modos Consultar y Etiqueta, alta rápida, cambio de precio con control de «precio visto», cola de Imprimir y carteles de oferta (propuesta 0152).
+  *Acepta:* CP-14, CP-105 y HU-09.
 - [ ] **T-AND1-03 Asistente desde el celular.** La misma API de T-PC5-10 desde la PWA por Tailscale, sin funciones nuevas (RF-82). Depende de T-AND1-01, T-AND1-02 y T-PC5-10.
   *Acepta:* escenario `@AND-1` de HU-23.
-- [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24).
+- [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24). Incluye ofertas vigentes; costos solo para quien puede verlos; la pantalla dice de cuándo es la copia.
   *Acepta:* después de sincronizar, en modo avión se consulta un producto; un producto borrado en la PC desaparece en la próxima sincronización.
-- [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42).
-  *Acepta:* CP-18 y HU-10.
-- [ ] **T-AND2-03 Lista de compras con tildes.** RF-78.
-  *Acepta:* la lista se genera desde las ventas y las tildes se conservan sin conexión.
+- [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42). «Guardar este costo» como cotización (propuesta 0155).
+  *Acepta:* CP-18, CP-113 y HU-10.
+- [ ] **T-AND2-05 Anotar sin conexión.** RN-29: cola de anotaciones con clave única, subida en lote y rechazos explicados (propuesta 0155). Depende de T-AND2-01. Va antes de T-AND2-03.
+  *Acepta:* CP-114 y CP-115.
+- [ ] **T-AND2-03 Compra encargada.** RF-78, RF-94, RN-27 y «Queda poco» de RF-18: encargar un pedido a una persona con tope, efectivo y porcentaje de consulta; motivo por renglón; respuestas de un toque; rendición; foto de la boleta (propuesta 0153). Backend primero. Depende de T-AND2-01 y T-AND2-05.
+  *Acepta:* CP-106 a CP-108 y el escenario nuevo de HU-10.
+- [ ] **T-AND2-04 Vender sin sistema.** RF-95 y RN-28: ventas guardadas en el celular, pasar a la caja en lote, unión con cobros recibidos, tarjeta con terminal suelta, renglón aparte en el Cierre (propuesta 0154). Backend primero; revisores de dinero, pagos y fiscal. Depende de T-AND1-01, T-AND1-02 y T-AND2-01.
+  *Acepta:* CP-109 a CP-112, CP-118 y HU-24.
 - [ ] **T-AND3-01 Foto rápida de productos.** Escanear → foto → quitar fondo (RF-56).
   *Acepta:* la foto queda asociada al producto escaneado y se ve en la PC.
 - [ ] **T-AND3-02 Publicar ofertas con Compartir.** RF-57.
   *Acepta:* CP-27.
-- [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79.
+- [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79, con el Inicio del cajero (propuesta 0152).
   *Acepta:* los totales del día coinciden con el Cierre X de la PC.
+- [ ] **T-AND3-04 Control de góndola.** RF-96 (propuesta 0155).
+  *Acepta:* una lectura marcada «No, imprimir» manda la etiqueta y queda anotado cuándo se controló el producto.
+- [ ] **T-AND3-05 Conteo de stock.** RF-97 (propuesta 0155).
+  *Acepta:* CP-116.
+- [ ] **T-AND3-06 Recepción por renglón.** RF-98 (propuesta 0155).
+  *Acepta:* CP-117.
 
 ---
 

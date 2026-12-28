@@ -82,6 +82,8 @@ var catalogo = []Accion{
 	{"cambiar_usuario", ModoEscaneo, "Cambiar usuario", "PC-4", "U", TemaOtros, "Cambiar usuario"},
 	{"ayuda", ModoEscaneo, "Ayuda con el mapa de teclas", "PC-1", "H", TemaOtros, "Ayuda"},
 	{"borrar_item", ModoEscaneo, "Borrar el ítem seleccionado", "PC-1", "Supr", TemaVenta, "Quitar línea"},
+	{"sumar_uno", ModoEscaneo, "Sumar uno al ítem seleccionado", "PC-1", "+", TemaVenta, "Sumar uno"},
+	{"restar_uno", ModoEscaneo, "Restar uno al ítem seleccionado", "PC-1", "-", TemaVenta, "Restar uno"},
 	{"linea_anterior", ModoEscaneo, "Seleccionar línea anterior", "PC-1", "↑", TemaVenta, "Moverse por las líneas"},
 	{"linea_siguiente", ModoEscaneo, "Seleccionar línea siguiente", "PC-1", "↓", TemaVenta, "Moverse por las líneas"},
 	// RF-63: panel de genéricos.
@@ -92,13 +94,19 @@ var catalogo = []Accion{
 	{"panel_pestana_5", ModoEscaneo, "Panel lateral, pestaña 5", "PC-1", "Alt+5", TemaCobroPanel, "Pestañas del panel"},
 	{"stock_articulo", ModoBusqueda, "Stock del artículo seleccionado", "PC-6", "Alt+S", TemaOtros, "Stock"},
 	{"volver", ModoGlobal, "Volver a ventas / cancelar modal", "PC-1", "Alt+V", TemaOtros, "Volver"},
-	// RF-67: billetes rápidos y Justo en el cobro.
+	// RF-67: billetes rápidos y «Agregar» en el cobro (el id sigue siendo «justo»: ya está en los atajos.json instalados).
 	{"billete_1000", ModoCobro, "Billete de $1.000", "PC-1", "F5", TemaCobroPanel, "Billete $1.000"},
 	{"billete_2000", ModoCobro, "Billete de $2.000", "PC-1", "F6", TemaCobroPanel, "Billete $2.000"},
 	{"billete_10000", ModoCobro, "Billete de $10.000", "PC-1", "F7", TemaCobroPanel, "Billete $10.000"},
 	{"billete_20000", ModoCobro, "Billete de $20.000", "PC-1", "F8", TemaCobroPanel, "Billete $20.000"},
-	{"justo", ModoCobro, "Justo (efectivo exacto)", "PC-1", "J", TemaCobroPanel, "Justo"},
+	{"justo", ModoCobro, "Agregar este pago y seguir con otro medio", "PC-1", "J", TemaCobroPanel, "Agregar pago"},
 	{"confirmar_imprimir", ModoCobro, "Confirmar e imprimir", "PC-1", "P", TemaCobroPanel, "Cobrar e imprimir"},
+	// RF-06, propuesta 0037: medio de pago en el cobro.
+	{"medio_efectivo", ModoCobro, "Cobrar con efectivo", "PC-1", "Alt+1", TemaCobroPanel, "Medio de pago"},
+	{"medio_transferencia", ModoCobro, "Cobrar con transferencia", "PC-1", "Alt+2", TemaCobroPanel, "Medio de pago"},
+	{"medio_qr", ModoCobro, "Cobrar con QR", "PC-1", "Alt+3", TemaCobroPanel, "Medio de pago"},
+	{"medio_tarjeta", ModoCobro, "Cobrar con tarjeta", "PC-1", "Alt+4", TemaCobroPanel, "Medio de pago"},
+	{"medio_fiado", ModoCobro, "Cobrar con fiado", "PC-1", "Alt+5", TemaCobroPanel, "Medio de pago"},
 }
 
 // fijas son las teclas del campo de código (cantidad, multiplicador,

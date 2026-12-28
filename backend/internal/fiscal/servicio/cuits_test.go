@@ -3,8 +3,8 @@
 //
 // Contrato fijado:
 //
-//	(*Servicio).GuardarDatos(ctx, cuit string, d dominio.DatosFiscalesCuit, pin registro.Secreto) (dominio.CuitFiscal, error)
-//	(*Servicio).CargarCertificado(ctx, cuit string, certPEM []byte, clavePEM, pin registro.Secreto) (dominio.CuitFiscal, error)
+//	(*Servicio).GuardarDatos(ctx, cuit string, d dominio.DatosFiscalesCuit, pin registro.Secreto, confirmarAtrasadas bool) (dominio.CuitFiscal, error)
+//	(*Servicio).CargarCertificado(ctx, cuit string, certPEM []byte, clavePEM, pin registro.Secreto, confirmarAtrasadas bool) (dominio.CuitFiscal, error)
 //	Auditoría: accion CONFIGURACION_CAMBIADA, entidad "cuit_monotributo", autorizado_por = Dueño,
 //	  detalle {"accion":"datos_fiscales","campos":[...]} o
 //	  {"accion":"certificado_cargado","huella_sha256":...,"vence":...,"reemplazo":bool}; nunca PEM ni TA.
@@ -61,7 +61,7 @@ func TestCargarCertificadoPINyAuditoria_RF09_RN21_RNF04(t *testing.T) {
 		{"sin PIN", "", dominio.ErrPINRequerido},
 		{"PIN incorrecto", "0000", dominio.ErrPINIncorrecto},
 	} {
-		_, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, clave, c.pin)
+		_, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, clave, c.pin, false)
 		esperarError(t, err, c.quiero)
 		if certGuardado(t, e, fiscaltest.CuitA) || e.Contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'CONFIGURACION_CAMBIADA'`) != 0 {
 			t.Fatalf("%s: guardó el certificado o auditó", c.nombre)
@@ -73,14 +73,14 @@ func TestCargarCertificadoPINyAuditoria_RF09_RN21_RNF04(t *testing.T) {
 
 	// Un par inválido no guarda ni audita aunque el PIN sea correcto.
 	otro := fiscaltest.Par(t, fiscaltest.CuitA, 29)
-	_, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, registro.Secreto(otro.ClavePEM), fiscaltest.PIN)
+	_, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, registro.Secreto(otro.ClavePEM), fiscaltest.PIN, false)
 	esperarError(t, err, dominio.ErrParNoCoincide)
 	if certGuardado(t, e, fiscaltest.CuitA) || e.Contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'CONFIGURACION_CAMBIADA'`) != 0 {
 		t.Fatal("un par que no coincide guardó o auditó")
 	}
 
 	// Con PIN: guarda, devuelve vencimiento y huella, y audita una vez.
-	r, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, clave, fiscaltest.PIN)
+	r, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par.CertPEM, clave, fiscaltest.PIN, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestCargarCertificadoPINyAuditoria_RF09_RN21_RNF04(t *testing.T) {
 
 	// Reemplazar: segunda fila con reemplazo = true.
 	par2 := fiscaltest.Par(t, fiscaltest.CuitA, 300)
-	if _, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par2.CertPEM, registro.Secreto(par2.ClavePEM), fiscaltest.PIN); err != nil {
+	if _, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, par2.CertPEM, registro.Secreto(par2.ClavePEM), fiscaltest.PIN, false); err != nil {
 		t.Fatal(err)
 	}
 	if d, crudo, _, _ := ultimaAuditoria(t, e); d.Reempl == nil || !*d.Reempl || d.Huella != par2.Huella {
@@ -136,18 +136,18 @@ func TestGuardarDatosFiscalesPINyAuditoria_RF09_RN21(t *testing.T) {
 	pv := 3
 	d := dominio.DatosFiscalesCuit{Domicilio: "Av. Siempre Viva 742", InicioActividades: "2020-03-01", PuntoVenta: &pv, Categoria: "C"}
 
-	_, err := e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, d, "")
+	_, err := e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, d, "", false)
 	esperarError(t, err, dominio.ErrPINRequerido)
-	_, err = e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, d, "0000")
+	_, err = e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, d, "0000", false)
 	esperarError(t, err, dominio.ErrPINIncorrecto)
 	if e.Contar(`SELECT count(*) FROM cuit_monotributo WHERE domicilio IS NOT NULL`) != 0 {
 		t.Fatal("guardó sin PIN válido")
 	}
 	malo := 0
-	_, err = e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, dominio.DatosFiscalesCuit{PuntoVenta: &malo}, fiscaltest.PIN)
+	_, err = e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, dominio.DatosFiscalesCuit{PuntoVenta: &malo}, fiscaltest.PIN, false)
 	esperarError(t, err, dominio.ErrPuntoVentaInvalido)
 
-	r, err := e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, d, fiscaltest.PIN)
+	r, err := e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, d, fiscaltest.PIN, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestGuardarDatosFiscalesPINyAuditoria_RF09_RN21(t *testing.T) {
 
 	// Cambiar solo el IIBB audita solo ese campo.
 	d.IIBB = "901-123456-7"
-	if _, err := e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, d, fiscaltest.PIN); err != nil {
+	if _, err := e.Svc.GuardarDatos(e.Ctx, fiscaltest.CuitA, d, fiscaltest.PIN, false); err != nil {
 		t.Fatal(err)
 	}
 	if a, crudo, _, _ := ultimaAuditoria(t, e); strings.Join(a.Campos, ",") != "iibb" {
@@ -171,7 +171,7 @@ func TestGuardarDatosFiscalesPINyAuditoria_RF09_RN21(t *testing.T) {
 	if n := e.Contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'CONFIGURACION_CAMBIADA'`); n != 2 {
 		t.Errorf("CONFIGURACION_CAMBIADA = %d; quiero 2", n)
 	}
-	_, err = e.Svc.GuardarDatos(e.Ctx, "30711111116", d, fiscaltest.PIN)
+	_, err = e.Svc.GuardarDatos(e.Ctx, "30711111116", d, fiscaltest.PIN, false)
 	esperarError(t, err, dominio.ErrCuitNoExiste)
 }
 
@@ -179,6 +179,6 @@ func TestGuardarDatosFiscalesPINyAuditoria_RF09_RN21(t *testing.T) {
 func TestCargarCertificadoPINAntesDelPar_RN21(t *testing.T) {
 	e := fiscaltest.Nuevo(t)
 	e.Sembrar(fiscaltest.CuitA, true)
-	_, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, []byte("no es pem"), registro.Secreto("x"), "0000")
+	_, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, []byte("no es pem"), registro.Secreto("x"), "0000", false)
 	esperarError(t, err, dominio.ErrPINIncorrecto)
 }

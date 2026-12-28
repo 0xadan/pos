@@ -37,22 +37,36 @@ type ResultadoMapa struct {
 }
 
 func (s *Servicio) rentabilidadEntre(ctx context.Context, ini, fin time.Time) (dominio.Rentabilidad, error) {
-	var datos dominio.DatosRentabilidad
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		var err error
-		datos, err = s.repo.DatosRentabilidad(ctx, q, ini, fin)
-		return err
+	var (
+		tarifas []dominio.TarifaComision
+		err     error
+	)
+	if s.comisiones != nil {
+		if tarifas, err = s.comisiones.Tarifas(ctx); err != nil {
+			return dominio.Rentabilidad{}, err
+		}
+	}
+	var acum *dominio.AcumuladorRentabilidad
+	// Toda la lectura va en una sola transacción: las ventas de cada tramo se suman y se sueltan (B-016).
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		datos, err := s.repo.DatosRentabilidadSinVentas(ctx, q, ini, fin)
+		if err != nil {
+			return err
+		}
+		datos.Tarifas, datos.Zona = tarifas, zonaInformes
+		acum = dominio.NuevoAcumuladorRentabilidad(datos)
+		return porTramos(ini, fin, func(desde, hasta time.Time) error {
+			ventas, err := s.repo.VentasRentabilidad(ctx, q, desde, hasta)
+			if err != nil {
+				return err
+			}
+			return acum.Ventas(ventas)
+		})
 	})
 	if err != nil {
 		return dominio.Rentabilidad{}, err
 	}
-	if s.comisiones != nil {
-		if datos.Tarifas, err = s.comisiones.Tarifas(ctx); err != nil {
-			return dominio.Rentabilidad{}, err
-		}
-	}
-	datos.Zona = zonaInformes
-	return dominio.ArmarRentabilidad(datos)
+	return acum.Cerrar()
 }
 
 // Rentabilidad arma el ranking por producto y rubro de los días locales desde..hasta,

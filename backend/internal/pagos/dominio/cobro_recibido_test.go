@@ -142,9 +142,9 @@ func TestClasificarPagoRecibido_RN23_RF80(t *testing.T) {
 		{
 			nombre: "MP a MP (money_transfer) con collector igual al usuario",
 			mutar: func(p *dominio.PagoMP) {
-				p.TipoPago = "money_transfer"
+				p.TipoPago = "account_money"
 				p.MedioPago = "account_money"
-				p.Operacion = "account_fund"
+				p.Operacion = "money_transfer"
 				p.CollectorID = mpUserID
 			},
 			wantTipo:   dominio.TipoCobroEnvioMP,
@@ -154,9 +154,9 @@ func TestClasificarPagoRecibido_RN23_RF80(t *testing.T) {
 		{
 			nombre: "MP a MP (money_transfer) sin collector_id se descarta",
 			mutar: func(p *dominio.PagoMP) {
-				p.TipoPago = "money_transfer"
+				p.TipoPago = "account_money"
 				p.MedioPago = "account_money"
-				p.Operacion = "account_fund"
+				p.Operacion = "money_transfer"
 				p.CollectorID = 0
 			},
 			wantOK: false,
@@ -191,9 +191,9 @@ func TestClasificarPagoRecibido_RN23_RF80(t *testing.T) {
 		{
 			nombre: "salida money_transfer (collector distinto) se descarta",
 			mutar: func(p *dominio.PagoMP) {
-				p.TipoPago = "money_transfer"
+				p.TipoPago = "account_money"
 				p.MedioPago = "account_money"
-				p.Operacion = "account_fund"
+				p.Operacion = "money_transfer"
 				p.CollectorID = 999
 			},
 			wantOK: false,
@@ -411,5 +411,33 @@ func TestEmparejarTransferenciaManual(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// RN-23 (ADR 0114): un pago devuelto en parte se guarda a revisar, nunca como listo para facturar.
+func TestClasificarPagoRecibido_Devuelto(t *testing.T) {
+	p := dominio.PagoMP{ID: 1, Estado: "approved", Detalle: "partially_refunded", TipoPago: "bank_transfer", MedioPago: "cvu",
+		Operacion: "account_fund", Monto: 1_000, CollectorID: 7, Devuelto: 1}
+	if tipo, estado, ok := dominio.ClasificarPagoRecibido(p, 7); !ok || tipo != dominio.TipoCobroTransferenciaCVU || estado != dominio.CobroRecibidoARevisar {
+		t.Errorf("devuelto en parte = %s %s %v", tipo, estado, ok)
+	}
+	p.Estado = "refunded"
+	if _, _, ok := dominio.ClasificarPagoRecibido(p, 7); ok {
+		t.Error("un pago que no está aprobado no se guarda")
+	}
+}
+
+// RN-23.3 (ADR 0114): un pago que espera que se elija su cobro también compite por él, con su ventana ancha.
+func TestEmparejar_ElQueEsperaEleccionCompite(t *testing.T) {
+	ahora := time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)
+	v := dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute}
+	cobro := dominio.CobroRecibido{ID: 1, CuentaCobroID: 1, Monto: 100, FechaPago: ahora.Add(-time.Hour),
+		Tipo: dominio.TipoCobroTransferenciaCVU, Estado: dominio.CobroRecibidoRecibido}
+	viejo := dominio.PagoTransferenciaManual{ID: 1, CuentaCobroID: 1, Monto: 100, DeCuenta: true, Esperando: true,
+		InicioCobro: ahora.Add(-30 * time.Minute), CreadoEn: ahora.Add(-30 * time.Minute)}
+	nuevo := dominio.PagoTransferenciaManual{ID: 2, CuentaCobroID: 1, Monto: 100,
+		InicioCobro: ahora.Add(-59 * time.Minute), CreadoEn: ahora.Add(-59 * time.Minute)}
+	if r := dominio.EmparejarTransferenciaManual([]dominio.PagoTransferenciaManual{nuevo, viejo}, []dominio.CobroRecibido{cobro}, v); len(r.Pares) != 0 {
+		t.Fatalf("pares = %+v; quiero ninguno", r.Pares)
 	}
 }

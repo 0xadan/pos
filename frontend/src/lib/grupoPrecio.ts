@@ -2,6 +2,7 @@
 // son una copia de los del grupo; cambiarlos cambia todo el grupo, así que primero se confirma (CP-77) y, al sumar un
 // producto con otro precio, se avisa (CP-79). Importes en centavos enteros. El backend valida igual.
 
+import { decimasDePb } from './dinero'
 export interface GrupoDeProducto {
   id: number
   nombre: string
@@ -33,19 +34,9 @@ export function diferenciaConGrupo(producto: PrecioYCosto, grupo: PrecioYCosto):
   return { precioDistinto, costoDistinto, difiere: precioDistinto || costoDistinto }
 }
 
-/** «los 3 productos» (o «el producto» si es uno solo): lo que se completa en «confirmá el cambio de …». */
-export function textoConfirmacion(cantidad: number): string {
-  return cantidad === 1 ? 'el producto' : `los ${cantidad} productos`
-}
-
 /** «3 productos», «1 producto». */
 export function textoCantidad(cantidad: number): string {
   return cantidad === 1 ? '1 producto' : `${cantidad} productos`
-}
-
-/** Botón del modal de confirmación: «Cambiar los 3 precios». */
-export function textoBotonCambiar(cantidad: number): string {
-  return cantidad === 1 ? 'Cambiar el precio' : `Cambiar los ${cantidad} precios`
 }
 
 /** Saca las palabras que repiten todos los nombres al principio y al final («Coca-Cola Zero 1,5 L» → «Zero»). */
@@ -86,9 +77,15 @@ export function alTomaPrecioDelGrupo(e: EleccionGrupoAlta | null): boolean {
   return e !== null && e.id !== null && e.precioCentavos !== null
 }
 
-/** Ganancia de un grupo para la lista («35 %»): el margen sobre el costo en puntos básicos, redondeado al entero (mitad lejos de cero). */
+/** Ganancia de un grupo para la lista («35 %»): el margen sobre el costo en puntos básicos, redondeado a un decimal (P-Grupos) (mitad lejos de cero). */
 export function textoGanancia(margenPb: number | null): string {
   if (margenPb === null) return '—'
-  const r = Math.floor((Math.abs(margenPb) + 50) / 100)
-  return `${margenPb < 0 && r > 0 ? '-' : ''}${r} %`
+  const decimas = decimasDePb(margenPb)
+  const resto = decimas % 10
+  return `${margenPb < 0 && decimas > 0 ? '-' : ''}${Math.floor(decimas / 10)}${resto === 0 ? '' : `,${resto}`} %`
+}
+
+/** « (12,5 %)» al lado de «Ganás»/«Perdés»: mismo redondeo que la lista, sin signo (el verbo ya lo dice). */
+export function textoMargenFicha(margenPb: number | null): string {
+  return margenPb === null ? '' : ` (${textoGanancia(Math.abs(margenPb))})`
 }

@@ -5,4 +5,4 @@
   let { celda }: { celda: Celda } = $props()
 </script>
 
-{#if celda.estimada}<span aria-label="estimada" class="font-normal text-tinta-2">≈&#32;</span>{/if}{celda.texto}
+{#if celda.estimada}<span aria-label="estimada" class="font-normal text-tinta-suave">≈&#32;</span>{/if}{celda.texto}

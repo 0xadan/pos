@@ -74,24 +74,11 @@ export function preferenciaDeImpuestos(i: ImpuestosBoleta): PreferenciaImpuestos
   return { costoSinImpuestos: i.modo === 'SUMAR', ivaPb: i.ivaPb, otrosImpuestosPb: otros }
 }
 
-/** El proveedor ya tiene guardado esto mismo (para decir «Recordado para …»). */
-export function coincideConPreferencia(i: ImpuestosBoleta, pref: PreferenciaImpuestos | null): boolean {
-  if (pref === null || !pref.costoSinImpuestos || i.modo !== 'SUMAR') return false
-  return pref.ivaPb === i.ivaPb && pref.otrosImpuestosPb === otrosBoletaPb(i)
-}
-
 /** «IVA 21 % y otros impuestos 3 %», «sin IVA y otros impuestos 3 %», «IVA 10,5 %». */
 export function textoImpuestos(i: ImpuestosBoleta): string {
   const otros = otrosBoletaPb(i) ?? 0
   const iva = i.ivaPb === 0 ? 'sin IVA' : `IVA ${etiquetaIva(i.ivaPb)}`
   return otros === 0 ? iva : `${iva} y otros impuestos ${etiquetaOtros(otros)}`
-}
-
-/** Renglón de la franja «Impuestos de la boleta». */
-export function textoFranja(i: ImpuestosBoleta, pref: PreferenciaImpuestos | null, proveedor: string | null): string {
-  if (i.modo === 'FINAL') return 'Ya es el precio final. No se suma nada.'
-  const recordado = proveedor !== null && proveedor !== '' && coincideConPreferencia(i, pref) ? ` Recordado para ${proveedor}.` : ''
-  return `Falta sumar impuestos: ${textoImpuestos(i)}.${recordado}`
 }
 
 /**

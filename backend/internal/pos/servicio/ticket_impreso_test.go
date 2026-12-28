@@ -83,6 +83,9 @@ func TestDatosTicket_Venta(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.escanear("7790040000012", 1)
+		if _, err := e.pos.FijarSena(conCaja(t), v.ID, "campera roja"); err != nil { // RF-02 CP-98: la seña no sale impresa
+			t.Fatal(err)
+		}
 		e.reloj.Avanzar(time.Minute)
 		res := e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: 495_000, EfectivoRecibidoCentavos: cent(500_000)})
 

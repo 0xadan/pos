@@ -175,7 +175,7 @@ const selectResultados = `SELECT p.id, p.nombre, p.marca, p.tipo,
 		p.precio_venta_centavos, p.precio_kg_centavos, p.codigo_generico, p.plu, p.referencia,
 		(SELECT cb.codigo FROM codigo_barra cb WHERE cb.producto_id = p.id
 			AND cb.unidades_por_pack = 1 ORDER BY cb.codigo LIMIT 1),
-		r.nombre, c.nombre, p.controla_stock, c.controla_stock, p.stock_milesimas
+		r.nombre, c.nombre, p.controla_stock, c.controla_stock AND p.stock_excluido = 0, p.stock_milesimas
 		FROM producto p
 		JOIN categoria c ON c.id = p.categoria_id
 		JOIN rubro r ON r.id = c.rubro_id

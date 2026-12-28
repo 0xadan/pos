@@ -2,23 +2,28 @@ package servicio
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/db"
 )
 
-// BuscarProductos busca en el catálogo por texto (A, M, B; RF-01). Exige
-// turno abierto (RF-20). No escribe.
+// BuscarProductos busca en el catálogo por texto (A, M, B; RF-01), con o sin
+// turno abierto. No escribe.
 func (s *Servicio) BuscarProductos(ctx context.Context, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error) {
 	var out dominio.ResultadoBusqueda
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		// Es de solo lectura: sin turno también busca (0 = los más vendidos no salen de ningún turno).
 		turno, err := s.turno.ExigirTurnoAbierto(ctx, q)
+		if errors.Is(err, dominio.ErrSinTurno) {
+			turno, err = 0, nil
+		}
 		if err != nil {
 			return err
 		}
 		f.TurnoID = turno
-		r, err := s.cat.BuscarProductos(ctx, q, f)
+		r, err := s.buscarConOferta(ctx, q, f)
 		if err != nil {
 			return err
 		}
@@ -40,7 +45,7 @@ func (s *Servicio) BuscarProductos(ctx context.Context, f dominio.FiltroBusqueda
 func (s *Servicio) BuscarParaConsultor(ctx context.Context, texto string) (dominio.ResultadoBusqueda, error) {
 	var out dominio.ResultadoBusqueda
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		r, err := s.cat.BuscarProductos(ctx, q, dominio.FiltroBusqueda{Tipo: dominio.BusquedaArticulo, Texto: texto})
+		r, err := s.buscarConOferta(ctx, q, dominio.FiltroBusqueda{Tipo: dominio.BusquedaArticulo, Texto: texto})
 		out = r
 		return err
 	})
@@ -114,7 +119,7 @@ func (s *Servicio) ConsultarPrecio(ctx context.Context, codigo string, origen do
 			return dominio.DatosInvalidos("El código no es válido.")
 		}
 		out = prod
-		return nil
+		return s.conPrecioDeOferta(ctx, q, &out)
 	})
 	if err != nil {
 		return dominio.ProductoTicket{}, err

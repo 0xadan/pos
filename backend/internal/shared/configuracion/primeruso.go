@@ -20,7 +20,7 @@ import (
 const clavePrimerUso = "primer_uso_terminado"
 
 // PrimerUsoTerminado dice si no hay que mostrar la guía: porque se terminó o porque el local ya está en uso (hay una
-// venta o datos del comercio). Cuando lo deduce, lo guarda.
+// venta). Cuando lo deduce, lo guarda. Los datos del local no cuentan: el instalador ya los deja cargados.
 func (s *Servicio) PrimerUsoTerminado(ctx context.Context) (bool, error) {
 	var marcado, hayVentas bool
 	err := s.base.Lector().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ajuste_sistema WHERE clave = ?),
@@ -31,7 +31,7 @@ func (s *Servicio) PrimerUsoTerminado(ctx context.Context) (bool, error) {
 	if marcado {
 		return true, nil
 	}
-	if !hayVentas && !s.hayDatosDelLocal() {
+	if !hayVentas {
 		return false, nil
 	}
 	return true, s.TerminarPrimerUso(ctx)
@@ -72,10 +72,40 @@ func (m *manejador) verPrimerUso(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, "primer uso", err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]bool{"terminado": terminado})
+	starpos, err := m.svc.StarPOS(r.Context())
+	if err != nil {
+		m.fallo(w, r, "primer uso", err)
+		return
+	}
+	saltados, err := m.svc.Saltados(r.Context())
+	if err != nil {
+		m.fallo(w, r, "primer uso", err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		Terminado bool              `json:"terminado"`
+		StarPOS   *ResultadoStarPOS `json:"starpos"`
+		Saltados  []string          `json:"saltados"`
+	}{terminado, starpos, saltados})
 }
 
+// terminarPrimerUso acepta sin cuerpo (no toca lo saltado) o {"saltados":[…]}.
 func (m *manejador) terminarPrimerUso(w http.ResponseWriter, r *http.Request) {
+	var c struct {
+		Saltados []string `json:"saltados"`
+	}
+	if r.ContentLength != 0 {
+		if err := servidor.LeerJSON(w, r, &c); err != nil {
+			datosInvalidos(w)
+			return
+		}
+	}
+	if c.Saltados != nil {
+		if err := m.svc.GuardarSaltados(r.Context(), c.Saltados); err != nil {
+			m.fallo(w, r, "primer uso", err)
+			return
+		}
+	}
 	if err := m.svc.TerminarPrimerUso(r.Context()); err != nil {
 		m.fallo(w, r, "primer uso", err)
 		return

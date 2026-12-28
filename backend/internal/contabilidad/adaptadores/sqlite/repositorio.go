@@ -9,13 +9,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/usuarios"
 )
 
 // Repositorio es el adaptador SQLite de contabilidad.
@@ -30,11 +30,8 @@ func NuevoRepositorio(*db.Base) *Repositorio { return &Repositorio{} }
 
 // DuenoConPIN devuelve el Dueño activo, sin baja y con PIN (decisión 10).
 func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error) {
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM usuario
-		WHERE rol = 'DUENO' AND activo = 1 AND deleted_at IS NULL AND pin_hash IS NOT NULL
-		ORDER BY id LIMIT 1`).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	id, err := usuarios.DuenoConPIN(ctx, q)
+	if errors.Is(err, usuarios.ErrPINSinConfigurar) {
 		return 0, dominio.ErrFaltaDueno
 	}
 	if err != nil {
@@ -72,6 +69,63 @@ func (*Repositorio) TurnoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.T
 	return &t, nil
 }
 
+// UltimoRegistro devuelve la fecha más nueva entre las ventas confirmadas, los turnos y la auditoría; cero = no hay nada.
+func (*Repositorio) UltimoRegistro(ctx context.Context, q db.Ejecutor) (time.Time, error) {
+	var f string
+	err := q.QueryRowContext(ctx, `SELECT MAX(
+		COALESCE((SELECT MAX(fecha_hora) FROM venta WHERE estado = 'Confirmada'), ''),
+		COALESCE((SELECT MAX(MAX(apertura, COALESCE(cierre, ''))) FROM caja_turno), ''),
+		COALESCE((SELECT MAX(fecha_hora) FROM log_auditoria), ''))`).Scan(&f)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("leer lo último registrado: %w", err)
+	}
+	if f == "" {
+		return time.Time{}, nil
+	}
+	return db.LeerFecha(f)
+}
+
+// BloqueosDePIN cuenta los bloqueos de PIN por intentos fallidos desde esa hora y dice de quiénes fueron, del más
+// reciente al más viejo. Salen de la auditoría (USUARIO_BLOQUEADO, la escribe shared/usuarios), por el índice de fecha.
+func (*Repositorio) BloqueosDePIN(ctx context.Context, q db.Ejecutor, desde time.Time) (int, []string, error) {
+	filas, err := q.QueryContext(ctx, `SELECT u.nombre, count(*) FROM log_auditoria a JOIN usuario u ON u.id = a.entidad_id
+		WHERE a.fecha_hora >= ? AND a.accion = 'USUARIO_BLOQUEADO' AND a.entidad = 'usuario'
+		GROUP BY u.id ORDER BY max(a.id) DESC`, db.Fecha(desde))
+	if err != nil {
+		return 0, nil, fmt.Errorf("leer los bloqueos de PIN: %w", err)
+	}
+	defer filas.Close()
+	total := 0
+	var nombres []string
+	for filas.Next() {
+		var nombre string
+		var n int
+		if err := filas.Scan(&nombre, &n); err != nil {
+			return 0, nil, fmt.Errorf("leer los bloqueos de PIN: %w", err)
+		}
+		total += n
+		nombres = append(nombres, nombre)
+	}
+	return total, nombres, filas.Err()
+}
+
+// UltimoRegistroTurno devuelve la fecha más nueva entre los pagos, los movimientos de caja y las anulaciones de cobros
+// de cuenta del turno; cero = no hay nada. Cada tabla tiene su índice por turno.
+func (*Repositorio) UltimoRegistroTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (time.Time, error) {
+	var f string
+	err := q.QueryRowContext(ctx, `SELECT MAX(
+		COALESCE((SELECT MAX(created_at) FROM pago WHERE turno_id = ?1), ''),
+		COALESCE((SELECT MAX(fecha_hora) FROM movimiento_caja WHERE turno_id = ?1), ''),
+		COALESCE((SELECT MAX(created_at) FROM anulacion_cobro_cc WHERE turno_id = ?1), ''))`, turnoID).Scan(&f)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("leer lo último registrado del turno %d: %w", turnoID, err)
+	}
+	if f == "" {
+		return time.Time{}, nil
+	}
+	return db.LeerFecha(f)
+}
+
 // msgYaHayAbierto es el RAISE de caja_turno_sin_reemplazo (0005) cuando ya
 // hay un turno ABIERTO. Salta antes que el índice caja_turno_un_abierto.
 const msgYaHayAbierto = "caja_turno: ya hay un turno ABIERTO"
@@ -84,7 +138,7 @@ func (*Repositorio) InsertarTurno(ctx context.Context, q db.Ejecutor, usuarioID,
 		VALUES (?, ?, ?, ?, ?, ?)`, usuarioID, dispositivoID, string(dominio.EstadoAbierto), int64(t.FondoFijoCentavos), f, f)
 	if err != nil {
 		// Defensa: el servicio ya revisó en la misma transacción IMMEDIATE.
-		if strings.Contains(err.Error(), msgYaHayAbierto) {
+		if db.EsRegla(err, msgYaHayAbierto) {
 			return 0, dominio.ErrTurnoAbierto
 		}
 		return 0, fmt.Errorf("guardar el turno: %w", err)

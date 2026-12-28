@@ -73,6 +73,8 @@ export interface DetalleVenta {
   remanenteCentavos: number
   mediosRemanentes: Record<string, number>
   itemsDevolvibles: ItemDevolvible[]
+  /** Lo que queda para volver a facturar (RF-38); ausente si el servidor no lo mandó. */
+  refacturableCentavos?: number
 }
 
 /** Tramo por medio; comprobanteId elige la factura que anula, sinNotaCredito dice que ese pago no se facturó (T-PC3-07). */
@@ -123,6 +125,10 @@ export interface ClienteDevolucionesApi {
     numeroTicket?: number | null
     /** Total exacto en centavos (AND con los demás filtros). T-DIS-04. */
     totalCentavos?: number | null
+    /** Medio de pago de la venta (N2). */
+    medio?: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | null
+    /** Cliente de la venta (N2). */
+    clienteId?: number | null
     limite?: number
   }): Promise<VentaResumen[]>
   reimprimirVenta(id: number): Promise<{ numero_ticket: number }>
@@ -194,6 +200,7 @@ interface RespuestaDetalleVentaJSON {
   remanente_centavos: number
   medios_remanentes: Record<string, number>
   items_devolvibles: ItemDevolvibleJSON[]
+  refacturable_centavos?: number
 }
 
 interface RespuestaDevolucionJSON {
@@ -301,6 +308,8 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         }
         params.set('total_centavos', String(op.totalCentavos))
       }
+      if (op.medio) params.set('medio', op.medio)
+      if (op.clienteId !== undefined && op.clienteId !== null) params.set('cliente_id', String(op.clienteId))
       if (op.limite !== undefined) {
         if (!Number.isSafeInteger(op.limite) || op.limite <= 0) {
           throw new ErrorApi('datos_invalidos', 'El límite de consulta no es válido.', 0)
@@ -365,6 +374,7 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
           ajusteGlobalCentavos: it.ajuste_global_centavos,
           valorTotalCentavos: it.valor_total_centavos,
         })),
+        ...(typeof r.refacturable_centavos === 'number' ? { refacturableCentavos: r.refacturable_centavos } : {}),
       }
     },
 

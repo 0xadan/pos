@@ -1,4 +1,7 @@
+import { parsearCentavos } from './dinero'
+import { entradaDesdeTexto, sinComaFinal } from './montoEntrada'
 // Textos y colores del tope anual (RF-11, RF-70, HU-21). Puro: sin DOM, sin float.
+import { porcentajeSinCeros } from './dinero'
 export type NivelTope = 'sin_tope' | 'normal' | 'amarilla' | 'roja' | 'superado'
 export type ProyeccionTope = { tipo: 'meses'; meses: number } | { tipo: 'sin_datos' | 'superado' | 'sin_tope' }
 
@@ -31,11 +34,7 @@ export function claseNivelTope(n: NivelTope): string {
 export function textoPorcentajePB(pb: number | null): string {
   if (pb === null) return '—'
   const v = pb < 0 ? 0 : Math.trunc(pb)
-  const entero = (v - (v % 100)) / 100
-  const dec = v % 100
-  if (dec === 0) return `${entero}%`
-  const d = String(dec).padStart(2, '0').replace(/0$/, '')
-  return `${entero},${d}%`
+  return `${porcentajeSinCeros(v)}%`
 }
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -61,8 +60,25 @@ export function avisoNivelCuit(cuit: string, nivel: NivelTope, pb: number | null
   return null
 }
 
+const MILES = /^(\d{1,3}(?:\.\d{3})+)(?:,(\d{0,2}))?$/
+const SIN_MILES = /^(\d{1,12})(?:[.,](\d{0,2}))?$/
+
 /**
- * «Vigente desde» escrito como dd/mm/aaaa (boceto ConfigTopeAnual) → AAAA-MM-DD, la fecha que espera la API.
+ * Tope anual escrito → centavos enteros; null si no se entiende o es 0. Acepta «$» y puntos de miles, como lo muestra
+ * la lista. No usa MAX_IMPORTE_CENTAVOS: ese límite es de los importes de venta y hay topes que lo pasan.
+ */
+export function centavosDeTope(texto: string): number | null {
+  const t = texto.trim().replace(/^\$\s*/, '')
+  const m = MILES.exec(t) ?? SIN_MILES.exec(t)
+  if (m === null) return null
+  const pesos = m[1].replaceAll('.', '')
+  if (pesos.length > 12) return null
+  const centavos = Number(pesos + (m[2] ?? '').padEnd(2, '0'))
+  return centavos > 0 ? centavos : null
+}
+
+/**
+ * «Vigente desde» escrito como dd/mm/aaaa → AAAA-MM-DD, la fecha que espera la API.
  * Acepta 1 o 2 dígitos en día y mes y «/», «-» o «.» como separador; null si no es una fecha que exista.
  */
 export function fechaDesdeTexto(texto: string): string | null {
@@ -82,4 +98,22 @@ export function fechaDesdeTexto(texto: string): string | null {
 export function textoDesdeFecha(fecha: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha)
   return m === null ? fecha : `${m[3]}/${m[2]}/${m[1]}`
+}
+
+/** Los meses «AAAA-MM» de la ventana del tope, del más nuevo al más viejo (sin futuros: el backend no los admite). */
+export function mesesDeVentana(desde: string, hasta: string): string[] {
+  const n = (m: string): number => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1
+  const salida: string[] = []
+  for (let i = n(hasta); i >= n(desde) && salida.length < 24; i--) salida.push(`${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`)
+  return salida
+}
+
+/** «diciembre 2026». */
+export function nombreMes(mes: string): string {
+  return new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${mes}-15T12:00:00Z`)).replace(' de ', ' ')
+}
+
+/** Lo escrito en «Facturado afuera» → centavos, con las reglas de todo importe: el punto son miles (F-025). */
+export function montoExternoCentavos(texto: string): number | null {
+  return parsearCentavos(sinComaFinal(entradaDesdeTexto(texto)))
 }

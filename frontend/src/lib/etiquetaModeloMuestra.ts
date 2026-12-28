@@ -113,14 +113,6 @@ export function medidaModelo(m: Pick<ModeloEtiqueta, 'clasica' | 'alto_px'>): st
   return m.alto_px === null ? '' : `${cm(576 / 80)} × ${cm(m.alto_px / 80)} cm`
 }
 
-/** «nombre, código de barras, precio y fecha»: lo que trae el modelo (el renglón «Trae:» de la vista previa). */
-export function traeModelo(m: DatosDeModelo): string {
-  const n = queTrae(m.marcas, m.tiene_codigo_barras)
-    .filter((f) => f.tiene)
-    .map((f) => f.texto.toLocaleLowerCase('es'))
-  return n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : (n[0] ?? '')
-}
-
 /** «Precio y precio por kilo · 6×3 cm»: el renglón de la tarjeta de «Mis modelos» (sin el nombre ni el código de barras). */
 export function descripcionModelo(m: DatosDeModelo): string {
   const n = queTrae(m.marcas, m.tiene_codigo_barras)

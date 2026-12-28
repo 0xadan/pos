@@ -302,3 +302,15 @@ func TestComponerEtiqueta_Columnas(t *testing.T) {
 		}
 	}
 }
+
+// RF-15 (P-Etiquetas): el precio por litro sale debajo del precio.
+func TestComponerEtiqueta_PorMedida(t *testing.T) {
+	ls, err := dominio.ComponerEtiqueta(dominio.DatosEtiqueta{Nombre: "Coca", PrecioCentavos: 395000,
+		PorMedidaCentavos: 175556, Medida: "litro", PrecioActualizadoEn: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)}, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ls) < 3 || ls[2].Texto != "$1.755,56 por litro" {
+		t.Errorf("renglones = %+v", ls)
+	}
+}

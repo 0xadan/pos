@@ -37,6 +37,8 @@ func (e *Etiquetas) ImprimirEtiqueta(ctx context.Context, d catdom.DatosEtiqueta
 		PrecioCentavos:      d.PrecioCentavos,
 		CodigoBarras:        d.CodigoBarras,
 		PrecioActualizadoEn: d.PrecioActualizadoEn,
+		PorMedidaCentavos:   d.PorMedidaCentavos,
+		Medida:              d.Medida,
 	})
 }
 

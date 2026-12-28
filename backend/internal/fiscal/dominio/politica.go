@@ -37,6 +37,8 @@ type VentaAFacturar struct {
 	// T-PC3-05: receptor de la venta (nil = Consumidor Final) y tope congelado (nil = evento viejo, 99/"0"/5; 0 = apagado).
 	Receptor     *Receptor
 	TopeCentavos *int64
+	// AnticipoFacturado es la parte del fiado que ya salió en la factura de un cobro anterior (ADR 0097).
+	AnticipoFacturado dinero.Centavos
 }
 
 // ComprobanteAPedir es un comprobante a crear. PagoID 0 = sin pago (la factura C de efectivo/fiado).
@@ -124,6 +126,7 @@ func Omitidos(v VentaAFacturar) []int64 {
 			sinPago += p.MontoCentavos
 		}
 	}
+	sinPago -= v.AnticipoFacturado
 	if v.FacturarManual && sinPago > 0 && sinReceptorSobreTope(v, sinPago) {
 		out = append(out, 0)
 	}
@@ -161,6 +164,7 @@ func (pd PoliticaDigitales) Decidir(v VentaAFacturar) []ComprobanteAPedir {
 			sinPago += p.MontoCentavos
 		}
 	}
+	sinPago -= v.AnticipoFacturado
 	if v.FacturarManual && sinPago > 0 {
 		if rec, ok := pd.receptorVenta(v, sinPago); ok {
 			out = append(out, ComprobanteAPedir{VentaID: v.VentaID, CUIT: v.CuitFactura, MontoCentavos: sinPago,

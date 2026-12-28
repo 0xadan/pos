@@ -13,8 +13,9 @@ export interface BajaMerma {
   pesable: boolean
   tipo: TipoMerma
   cantidadMilesimas: number
-  costoUnitarioCentavos: number
-  costoCentavos: number
+  /** Los importes van en null cuando el backend no los manda (Cajero, RN-24). */
+  costoUnitarioCentavos: number | null
+  costoCentavos: number | null
   /** false: el costo del momento era un estimado (RN-17). */
   costoReal: boolean
   motivo: string
@@ -29,7 +30,7 @@ export interface MermaProducto {
   pesable: boolean
   tipo: TipoMerma
   cantidadMilesimas: number
-  costoCentavos: number
+  costoCentavos: number | null
 }
 
 export interface ResumenMermas {
@@ -37,9 +38,9 @@ export interface ResumenMermas {
   hasta: string
   /** Más nueva primero, como viene. */
   mermas: BajaMerma[]
-  costoMermaCentavos: number
-  costoConsumoCentavos: number
-  costoTotalCentavos: number
+  costoMermaCentavos: number | null
+  costoConsumoCentavos: number | null
+  costoTotalCentavos: number | null
   costoEstimado: boolean
   /** Por costo descendente, como viene. */
   porProducto: MermaProducto[]
@@ -100,6 +101,11 @@ function entero(v: unknown, campo: string): number {
   return v
 }
 
+/** Un importe que puede no venir; si viene, entero. */
+function importe(v: unknown, campo: string): number | null {
+  return v === undefined || v === null ? null : entero(v, campo)
+}
+
 function mapearBaja(b: BajaJSON): BajaMerma {
   return {
     id: entero(b.id, 'id'),
@@ -108,8 +114,8 @@ function mapearBaja(b: BajaJSON): BajaMerma {
     pesable: b.pesable === true,
     tipo: b.tipo,
     cantidadMilesimas: entero(b.cantidad_milesimas, 'cantidad_milesimas'),
-    costoUnitarioCentavos: entero(b.costo_unitario_centavos, 'costo_unitario_centavos'),
-    costoCentavos: entero(b.costo_centavos, 'costo_centavos'),
+    costoUnitarioCentavos: importe(b.costo_unitario_centavos, 'costo_unitario_centavos'),
+    costoCentavos: importe(b.costo_centavos, 'costo_centavos'),
     costoReal: b.costo_real,
     motivo: b.motivo,
     usuario: b.usuario,
@@ -124,7 +130,7 @@ function mapearProducto(p: ProductoJSON): MermaProducto {
     pesable: p.pesable === true,
     tipo: p.tipo,
     cantidadMilesimas: entero(p.cantidad_milesimas, 'cantidad_milesimas'),
-    costoCentavos: entero(p.costo_centavos, 'costo_centavos'),
+    costoCentavos: importe(p.costo_centavos, 'costo_centavos'),
   }
 }
 
@@ -145,6 +151,14 @@ export interface ClienteMermas {
   darDeBaja(p: PedidoBaja): Promise<BajaMerma>
   /** GET /api/caja/consultor/{codigo}?origen=lector (sin turno): el producto y, si era una etiqueta, sus gramos. */
   consultarCodigo(codigo: string): Promise<ProductoPorCodigo>
+  /** Stock antes y después y lo que se pierde al costo (contrato pendiente en el backend: 404 mientras no exista). */
+  vistaPrevia?(productoId: number, cantidadMilesimas: number | null): Promise<VistaPreviaBaja>
+}
+
+export interface VistaPreviaBaja {
+  stockMilesimas: number | null
+  quedaMilesimas: number | null
+  perdidaCentavos: number | null
 }
 
 export function crearClienteMermas(api: Api): ClienteMermas {
@@ -156,9 +170,9 @@ export function crearClienteMermas(api: Api): ClienteMermas {
         desde: r.desde,
         hasta: r.hasta,
         mermas: (r.mermas ?? []).map(mapearBaja),
-        costoMermaCentavos: entero(r.costo_merma_centavos, 'costo_merma_centavos'),
-        costoConsumoCentavos: entero(r.costo_consumo_centavos, 'costo_consumo_centavos'),
-        costoTotalCentavos: entero(r.costo_total_centavos, 'costo_total_centavos'),
+        costoMermaCentavos: importe(r.costo_merma_centavos, 'costo_merma_centavos'),
+        costoConsumoCentavos: importe(r.costo_consumo_centavos, 'costo_consumo_centavos'),
+        costoTotalCentavos: importe(r.costo_total_centavos, 'costo_total_centavos'),
         costoEstimado: r.costo_estimado === true,
         porProducto: (r.por_producto ?? []).map(mapearProducto),
       }
@@ -174,6 +188,12 @@ export function crearClienteMermas(api: Api): ClienteMermas {
       return mapearBaja(r)
     },
 
+    async vistaPrevia(productoId, cantidadMilesimas) {
+      const q = new URLSearchParams({ producto_id: String(productoId) })
+      if (cantidadMilesimas !== null) q.set('cantidad_milesimas', String(cantidadMilesimas))
+      const r = await api.pedir<{ stock_milesimas?: number | null; queda_milesimas?: number | null; perdida_centavos?: number | null }>('GET', `/api/mermas/vista-previa?${q.toString()}`)
+      return { stockMilesimas: r.stock_milesimas ?? null, quedaMilesimas: r.queda_milesimas ?? null, perdidaCentavos: r.perdida_centavos ?? null }
+    },
     async consultarCodigo(codigo) {
       const limpio = codigo.trim()
       const r = await api.pedir<{ producto: ConsultadoJSON }>('GET', `/api/caja/consultor/${encodeURIComponent(limpio)}?origen=lector`)

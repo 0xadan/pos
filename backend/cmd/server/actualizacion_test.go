@@ -35,6 +35,8 @@ import (
 	"time"
 
 	"pos/backend/internal/backups"
+	"pos/backend/internal/backups/dominio"
+	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/usuarios"
@@ -347,6 +349,29 @@ func TestRestaurarBackup_VolverAtrasYPCNueva(t *testing.T) {
 		verificarSinSecretosEnSalida(t, "stderr PC nueva", errOut.String(), frasePruebaAct)
 	})
 
+	// RNF-11: el servicio arranca solo al prender la PC y deja un Dueño sin PIN; no hay PIN que pedir.
+	t.Run("PC nueva ya arrancada, sin PIN cargado (RNF-11)", func(t *testing.T) {
+		envNueva, dirNueva := envBase(t)
+		apagar(t, arrancar(t, envNueva))
+
+		lector := nuevoLectorFalso(frasePruebaAct)
+		var out, errOut bufferSeguro
+		if err := runRestaurarBackup(t.Context(), entorno(envNueva), lector, []string{rutaBackup}, &out, &errOut); err != nil {
+			t.Fatalf("runRestaurarBackup PC nueva ya arrancada = %v; pidió %q\nstdout:\n%s", err, lector.lecturas(), out.String())
+		}
+		apagar(t, arrancar(t, envNueva))
+
+		b := abrirBase(t, dirNueva)
+		var total int64
+		if err := b.Lector().QueryRowContext(t.Context(),
+			"SELECT total_final_centavos FROM venta WHERE id = ?", ventaID).Scan(&total); err != nil || total != 113_000 {
+			t.Errorf("venta restaurada = %d (%v); quiero 113000", total, err)
+		}
+		if n := filasAuditoria(t, b, AccionRestaurarBackup); n != 1 {
+			t.Errorf("RESTAURAR_BACKUP = %d; quiero 1", n)
+		}
+	})
+
 	t.Run("volver-atras sobre ErrBaseMasNueva limpia -wal/-shm y audita VOLVER_ATRAS", func(t *testing.T) {
 		rutaDB := filepath.Join(dir, "pos.db")
 		simularMigracionFutura(t, rutaDB)
@@ -485,7 +510,7 @@ func TestActualizarGuardia_ExitoYRechazos(t *testing.T) {
 		fin := make(chan error, 1)
 		go func() {
 			fin <- runActualizarGuardia(t.Context(), entorno(env),
-				nuevoLectorFalso(pinBueno, frasePruebaAct),
+				nuevoLectorFalso(pinBueno, frasePruebaAct, frasePruebaAct),
 				[]string{"--estado", estadoFIFO, "--orden", ordenFIFO, "--nueva-version", "1.2.0"},
 				&out, &errOut)
 		}()
@@ -553,6 +578,12 @@ func TestActualizarGuardia_ExitoYRechazos(t *testing.T) {
 		}
 
 		b := abrirBase(t, dir)
+		// T-NUE-86: la copia previa queda en la lista con su origen.
+		var origen, archivo string
+		if err := b.Lector().QueryRowContext(t.Context(), "SELECT origen, archivo FROM backup").Scan(&origen, &archivo); err != nil ||
+			origen != "ACTUALIZACION" || archivo != filepath.Base(rutaBkp) {
+			t.Errorf("copia anotada = %q %q (%v)", origen, archivo, err)
+		}
 		if n := filasAuditoria(t, b, AccionActualizacionSistema); n != 1 {
 			t.Errorf("ACTUALIZACION_SISTEMA = %d; quiero 1", n)
 		}
@@ -643,7 +674,7 @@ func TestActualizarGuardia_RollbackMigracionFallida_CP33(t *testing.T) {
 			fin := make(chan error, 1)
 			go func() {
 				fin <- runActualizarGuardia(t.Context(), entorno(env),
-					nuevoLectorFalso(pinBueno, frasePruebaAct),
+					nuevoLectorFalso(pinBueno, frasePruebaAct, frasePruebaAct),
 					[]string{"--estado", estadoFIFO, "--orden", ordenFIFO, "--nueva-version", "2.0.0-rota"},
 					&out, &errOut)
 			}()
@@ -740,5 +771,126 @@ func TestActualizarGuardia_RollbackMigracionFallida_CP33(t *testing.T) {
 			verificarSinSecretosEnSalida(t, "stderr", errOut.String(), pinBueno, frasePruebaAct)
 			verificarSinSecretosEnAuditoria(t, b, pinBueno, frasePruebaAct)
 		})
+	}
+}
+
+// RF-74 RNF-04 (auditoría 2026-12-26, B-009): la copia previa a una actualización se cifraba con la frase tipeada, sin
+// compararla con la cargada. Con una letra de más no avisaba, la actualización decía que había terminado bien y esa
+// copia no se abría con la frase de verdad. Ahora se compara antes de parar la caja y se vuelve a pedir, hasta 3 veces.
+func TestActualizarGuardia_FraseDistintaDeLaCargada_B009(t *testing.T) {
+	env, dir := envBase(t)
+	fijarPINPrevio(t, env)
+	dirBackups := crearDirBackups(t, dir)
+	// La frase queda cargada con una copia a mano (se pide dos veces).
+	var out, errOut bufferSeguro
+	if err := runCrearBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct, frasePruebaAct), &out, &errOut); err != nil {
+		t.Fatalf("cargar la frase: %v\n%s", err, errOut.String())
+	}
+	antes := len(archivosBackup(t, dirBackups))
+	args := []string{"--estado", filepath.Join(dir, "estado.fifo"), "--orden", filepath.Join(dir, "orden.fifo"), "--nueva-version", "1.2.0"}
+
+	// Tres veces mal: no autoriza, no hace ninguna copia y no llega a abrir los FIFO (que no existen).
+	lector := nuevoLectorFalso(pinBueno, frasePruebaAct+"x", "otra frase", frasePruebaAct+"y")
+	err := runActualizarGuardia(t.Context(), entorno(env), lector, args, &out, &errOut)
+	if !errors.Is(err, errFraseDistinta) {
+		t.Fatalf("frase distinta de la cargada = %v; quiero errFraseDistinta\n%s", err, errOut.String())
+	}
+	if got := len(lector.lecturas()); got != 4 {
+		t.Errorf("lecturas = %d; quiero 4 (el PIN y tres veces la frase)", got)
+	}
+	if !strings.Contains(errOut.String(), "Esa no es la contraseña de las copias.") {
+		t.Errorf("stderr = %q; quiero el aviso de frase distinta", errOut.String())
+	}
+	if got := len(archivosBackup(t, dirBackups)); got != antes {
+		t.Errorf("copias = %d; quiero %d (ninguna con la frase equivocada)", got, antes)
+	}
+	b := abrirBase(t, dir)
+	if n := filasAuditoria(t, b, AccionActualizacionSistema); n != 0 {
+		t.Errorf("ACTUALIZACION_SISTEMA = %d; quiero 0", n)
+	}
+	// RN-21 (N-40): cada frase rechazada queda en la auditoría, como al poner un PIN nuevo con la frase (ADR 0121).
+	var rechazos int
+	if err := b.Lector().QueryRowContext(t.Context(), `SELECT count(*) FROM log_auditoria WHERE accion = 'PIN_RECHAZADO'
+		AND json_extract(detalle_json, '$.motivo') = 'frase_incorrecta'
+		AND json_extract(detalle_json, '$.accion_solicitada') = ?`, AccionActualizacionSistema).Scan(&rechazos); err != nil {
+		t.Fatal(err)
+	}
+	if rechazos != 3 {
+		t.Errorf("frases rechazadas auditadas = %d; quiero 3", rechazos)
+	}
+	verificarSinSecretosEnSalida(t, "stderr", errOut.String(), pinBueno, frasePruebaAct)
+
+	// Mal una vez y bien la segunda: sigue adelante (falla recién al abrir los FIFO, que acá no existen).
+	lector = nuevoLectorFalso(pinBueno, frasePruebaAct+"x", frasePruebaAct)
+	err = runActualizarGuardia(t.Context(), entorno(env), lector, args, &out, &errOut)
+	if err == nil || errors.Is(err, errFraseDistinta) || !strings.Contains(err.Error(), "FIFO") {
+		t.Fatalf("frase buena al segundo intento = %v; quiero que pase la frase y falle al abrir el FIFO", err)
+	}
+}
+
+// RNF-04 RF-74 (auditoría 2026-12-26, B-009; revisor de seguridad): si la frase guardada no se puede leer, no hay
+// contra qué comparar la tipeada. Se sigue como siempre (ADR 0027), pero se avisa antes de pedirla.
+func TestActualizarGuardia_FraseGuardadaIlegibleAvisa_B009(t *testing.T) {
+	env, dir := envBase(t)
+	fijarPINPrevio(t, env)
+	crearDirBackups(t, dir)
+	var out, errOut bufferSeguro
+	if err := runCrearBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct, frasePruebaAct), &out, &errOut); err != nil {
+		t.Fatalf("cargar la frase: %v\n%s", err, errOut.String())
+	}
+	b := abrirBase(t, dir)
+	if err := b.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE secreto SET valor_cifrado = 'v1:roto' WHERE proposito = ?", cifrado.PropositoClaveFrase)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Cerrar(); err != nil {
+		t.Fatal(err)
+	}
+	errOut = bufferSeguro{}
+	args := []string{"--estado", filepath.Join(dir, "estado.fifo"), "--orden", filepath.Join(dir, "orden.fifo"), "--nueva-version", "1.2.0"}
+	lector := nuevoLectorFalso(pinBueno, "cualquier frase", "cualquier frase")
+	err := runActualizarGuardia(t.Context(), entorno(env), lector, args, &out, &errOut)
+	if err == nil || errors.Is(err, errFraseDistinta) || !strings.Contains(err.Error(), "FIFO") {
+		t.Fatalf("con la frase guardada ilegible = %v; quiero que siga y falle al abrir el FIFO", err)
+	}
+	if !strings.Contains(errOut.String(), "No se pudo comprobar la frase") {
+		t.Errorf("stderr = %q; quiero el aviso de que no se pudo comprobar", errOut.String())
+	}
+	verificarSinSecretosEnSalida(t, "stderr", errOut.String(), pinBueno, "cualquier frase")
+}
+
+// RF-74 RNF-04 (auditoría 2026-12-26, B-009, enmienda del ADR 0027): sin frase cargada no hay contra qué comparar, así
+// que se pide dos veces y tienen que coincidir; con una letra de más la copia previa no se abriría después.
+func TestActualizarGuardia_SinFraseCargadaSePideDosVeces_B009(t *testing.T) {
+	env, dir := envBase(t)
+	fijarPINPrevio(t, env)
+	dirBackups := crearDirBackups(t, dir)
+	args := []string{"--estado", filepath.Join(dir, "estado.fifo"), "--orden", filepath.Join(dir, "orden.fifo"), "--nueva-version", "1.2.0"}
+
+	var out, errOut bufferSeguro
+	mal := frasePruebaAct + "x"
+	lector := nuevoLectorFalso(pinBueno, frasePruebaAct, mal, frasePruebaAct, mal, mal, frasePruebaAct)
+	err := runActualizarGuardia(t.Context(), entorno(env), lector, args, &out, &errOut)
+	if !errors.Is(err, dominio.ErrFrasesDistintas) {
+		t.Fatalf("tres veces distintas = %v; quiero ErrFrasesDistintas\n%s", err, errOut.String())
+	}
+	if got := len(lector.lecturas()); got != 7 {
+		t.Errorf("lecturas = %d; quiero 7 (el PIN y tres veces las dos frases)", got)
+	}
+	if !strings.Contains(errOut.String(), "Las dos frases no coinciden.") || !strings.Contains(errOut.String(), "No se actualizó nada.") {
+		t.Errorf("stderr = %q", errOut.String())
+	}
+	if got := archivosBackup(t, dirBackups); len(got) != 0 {
+		t.Errorf("se crearon copias: %v", got)
+	}
+	verificarSinSecretosEnSalida(t, "stderr", errOut.String(), pinBueno, frasePruebaAct)
+
+	// Distintas una vez e iguales la segunda: sigue adelante (falla recién al abrir los FIFO, que acá no existen).
+	lector = nuevoLectorFalso(pinBueno, frasePruebaAct, mal, frasePruebaAct, frasePruebaAct)
+	err = runActualizarGuardia(t.Context(), entorno(env), lector, args, &out, &errOut)
+	if err == nil || !strings.Contains(err.Error(), "FIFO") {
+		t.Fatalf("iguales al segundo intento = %v; quiero que pase la frase y falle al abrir el FIFO", err)
 	}
 }

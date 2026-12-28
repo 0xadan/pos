@@ -1,6 +1,6 @@
 // Lo puro de stores/operacionesCaja (T-DIS-01 Tanda 4c): fondo de apertura, cancelación del ticket,
 // ajuste, factura C y seña/envase devueltos. Sin runas, DOM ni audio. RF-19 RF-10 RF-33 RN-21 CP-45.
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
+import { ErrorApi, MENSAJE_GENERICO, mensajeError } from './api'
 import { formatearPantalla, parsearCentavos } from './dinero'
 import type { VentaTicket } from './ticket'
 
@@ -19,7 +19,7 @@ export type ResolucionErrorFondo = { tipo: 'turno_abierto'; aviso: string } | { 
 
 export function resolverErrorFondo(e: unknown): ResolucionErrorFondo {
   if (e instanceof ErrorApi && e.codigo === 'turno_abierto') return { tipo: 'turno_abierto', aviso: e.message }
-  if (e instanceof ErrorApi) return { tipo: 'error', mensaje: e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message }
+  if (e instanceof ErrorApi) return { tipo: 'error', mensaje: mensajeError(e) }
   return { tipo: 'error', mensaje: MENSAJE_GENERICO }
 }
 

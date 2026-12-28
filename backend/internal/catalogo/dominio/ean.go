@@ -26,6 +26,9 @@ var (
 const (
 	FuenteOpenFoodFacts = "openfoodfacts"
 	FuentePreciosClaros = "preciosclaros"
+	// Solo para la foto (ADR 0135).
+	FuenteCarrefour = "carrefour"
+	FuenteJumbo     = "jumbo"
 )
 
 // LicenciaFotoOpenFoodFacts es la licencia de las fotos de la familia Open

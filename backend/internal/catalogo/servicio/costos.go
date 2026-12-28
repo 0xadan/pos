@@ -38,7 +38,7 @@ func (s *Servicio) RevisarCostos(ctx context.Context, lineas []LineaRevisionCost
 	if len(lineas) > maxLineasRevisionCostos {
 		return ResultadoRevisionCostos{}, dominio.DatosInvalidos("Son demasiados productos para revisar juntos.")
 	}
-	res := ResultadoRevisionCostos{UmbralPB: s.alertaCostoPB, MultiploCentavos: s.multiplo,
+	res := ResultadoRevisionCostos{UmbralPB: s.alertaCostoPB, MultiploCentavos: s.multiplo(),
 		Revisiones: make([]dominio.RevisionCosto, 0, len(lineas))}
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		for _, l := range lineas {
@@ -80,7 +80,7 @@ func (s *Servicio) revisarProducto(ctx context.Context, q db.Ejecutor, prod domi
 	if prod.Tipo == dominio.TipoPesable {
 		precio = prod.PrecioKgCentavos
 	}
-	r := dominio.RevisarCosto(prod.CostoCentavos, nuevo, s.alertaCostoPB, precio, cat.MargenObjetivoPB, s.multiplo)
+	r := dominio.RevisarCosto(prod.CostoCentavos, nuevo, s.alertaCostoPB, precio, cat.MargenObjetivoPB, s.multiplo())
 	r.ProductoID = prod.ID
 	return r, nil
 }

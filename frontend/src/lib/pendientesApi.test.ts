@@ -34,6 +34,18 @@ function armar(estado: number, cuerpo: unknown) {
 }
 
 describe('listar', () => {
+  // B-015 (auditoría 2026-12-26)
+  it('lee el cobro recibido de un pedido de factura sin venta', async () => {
+    const { cliente } = armar(200, {
+      alertas: 1,
+      comprobantes: [],
+      eventos: [{ id: 6, evento: 'CobroRecibidoFacturacionPedida', estado: 'PENDIENTE', motivo: 'SIN_PUNTO_VENTA', codigo: null, venta_id: null, pago_id: null, cobro_recibido_id: 12, intentos: 0, creado: '2026-12-12T09:00:00Z', alerta: true, medio: 'Transferencia', cuenta_nombre: 'Verdulería', monto_centavos: 1_300_000, numero_ticket: null }],
+      omitidos: [],
+    })
+    const r = await cliente.listar()
+    expect(r.eventos[0]).toMatchObject({ id: 6, ventaId: null, pagoId: null, cobroRecibidoId: 12, medio: 'Transferencia', cuentaNombre: 'Verdulería', montoCentavos: 1_300_000 })
+  })
+
   it('pide el listado y pasa a camelCase con nulos explícitos', async () => {
     const { cliente, llamada } = armar(200, {
       alertas: 3,
@@ -50,7 +62,7 @@ describe('listar', () => {
       receptor: { docTipo: 96, docNroEnmascarado: '*****111', condicionIva: 5 },
       rechazo: [{ codigo: '10015', mensaje: 'Documento inválido' }],
     })
-    expect(r.eventos[0]).toMatchObject({ id: 5, motivo: 'SIN_PUNTO_VENTA', ventaId: 40, pagoId: null, estado: 'ERROR' })
+    expect(r.eventos[0]).toMatchObject({ id: 5, motivo: 'SIN_PUNTO_VENTA', ventaId: 40, pagoId: null, cobroRecibidoId: null, estado: 'ERROR' })
     expect(r.omitidos[0]).toEqual({ eventoId: 9, ventaId: 41, pagoId: null, creado: '2026-12-12T08:00:00Z', alerta: false })
   })
 
@@ -81,6 +93,12 @@ describe('acciones con PIN', () => {
     const { cliente, llamada } = armar(200, COMPROBANTE)
     await cliente.reenviar(7, '7391', null)
     expect(llamada().cuerpo).toEqual({ pin: '7391', receptor: null })
+  })
+
+  it('reenviar con motivo lo manda sin espacios; un 400 llega tal cual, sin reenviar solo', async () => {
+    const { cliente, llamada } = armar(200, COMPROBANTE)
+    await cliente.reenviar(7, '7391', null, ' Faltaba un dígito ')
+    expect(llamada().cuerpo).toEqual({ pin: '7391', receptor: null, motivo: 'Faltaba un dígito' })
   })
 
   it('descartar manda el motivo sin espacios sobrantes', async () => {

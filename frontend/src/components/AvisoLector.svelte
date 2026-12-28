@@ -3,6 +3,7 @@
   // por encima de los modales y se va solo a los 3 s; no toma el foco.
   // T-PC1-11.
   import { onDestroy } from 'svelte'
+  import Icono from './base/Icono.svelte'
 
   const DURACION_AVISO_MS = 3000
 
@@ -25,13 +26,8 @@
   })
 </script>
 
-<div class="pointer-events-none fixed inset-x-0 top-4 font-caja z-50 flex justify-center px-4">
-  <p
-    class="rounded-lg bg-error px-5 py-3 text-lg font-semibold text-white shadow-xl"
-    role="status"
-    aria-live="assertive"
-    data-testid="aviso-lector"
-  >
-    {texto}
+<div class="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4">
+  <p class="m-0 flex items-center gap-2 rounded-control bg-error px-4 py-2.5 text-panel font-bold text-white" role="status" aria-live="assertive" data-testid="aviso-lector">
+    <Icono nombre="atencion" tamano={18} />{texto}
   </p>
 </div>

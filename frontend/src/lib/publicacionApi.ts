@@ -1,6 +1,9 @@
 // Cliente de la publicación de una oferta (RF-57, RF-73; T-PC5-02). Solo mapea snake_case → camelCase y valida la forma:
 // los importes llegan en centavos enteros y no se tocan. Nunca reintenta. Contrato: backend/cmd/server/ofertas_publicacion_test.go.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { fallarRespuesta as invalida, validadores } from './respuesta'
+
+const { objeto, texto, textoONulo, booleano, entero, enteroONulo } = validadores({ ausenteEsNulo: true })
 
 export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
@@ -26,6 +29,9 @@ export interface Publicacion {
   descuentoPb: number | null
   precioNormalCentavos: number
   precioOfertaCentavos: number
+  /** Los 100 g de una oferta por kilo de fiambrería, con y sin oferta (propuesta 0130); ausentes en las demás. */
+  precio100gCentavos?: number
+  normal100gCentavos?: number
   vigenciaDesde: string
   vigenciaHasta: string
   vigenciaTexto: string
@@ -34,33 +40,6 @@ export interface Publicacion {
   textoPropuesto: string
 }
 
-type Objeto = Record<string, unknown>
-
-function invalida(): never {
-  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-function objeto(v: unknown): Objeto {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) invalida()
-  return v as Objeto
-}
-function texto(v: unknown): string {
-  if (typeof v !== 'string') invalida()
-  return v
-}
-function textoONulo(v: unknown): string | null {
-  return v === null || v === undefined ? null : texto(v)
-}
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') invalida()
-  return v
-}
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) invalida()
-  return v
-}
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
 function uno<T extends string>(v: unknown, validos: readonly T[]): T {
   const t = texto(v)
   if (!(validos as readonly string[]).includes(t)) invalida()
@@ -84,7 +63,7 @@ function item(v: unknown): ItemPublicacion {
   }
 }
 
-function publicacion(v: unknown): Publicacion {
+export function mapearPublicacion(v: unknown): Publicacion {
   const o = objeto(v)
   if (!Array.isArray(o.items)) invalida()
   return {
@@ -99,6 +78,7 @@ function publicacion(v: unknown): Publicacion {
     descuentoPb: enteroONulo(o.descuento_pb),
     precioNormalCentavos: entero(o.precio_normal_centavos),
     precioOfertaCentavos: entero(o.precio_oferta_centavos),
+    ...(o.precio_100g_centavos === undefined ? {} : { precio100gCentavos: entero(o.precio_100g_centavos), normal100gCentavos: entero(o.normal_100g_centavos) }),
     vigenciaDesde: texto(o.vigencia_desde),
     vigenciaHasta: texto(o.vigencia_hasta),
     vigenciaTexto: texto(o.vigencia_texto),
@@ -111,7 +91,7 @@ function publicacion(v: unknown): Publicacion {
 export function crearClientePublicacion(api: Api) {
   return {
     async obtener(id: number): Promise<Publicacion> {
-      return publicacion(await api.pedir<unknown>('GET', `/api/ofertas/${id}/publicacion`))
+      return mapearPublicacion(await api.pedir<unknown>('GET', `/api/ofertas/${id}/publicacion`))
     },
     async marcarPublicada(id: number): Promise<{ ofertaId: number; publicadaEn: string }> {
       const o = objeto(await api.pedir<unknown>('POST', `/api/ofertas/${id}/publicada`))

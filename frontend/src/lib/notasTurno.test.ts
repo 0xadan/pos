@@ -27,7 +27,6 @@ import {
   cuandoNota,
   largoNota,
   notasDeLaBanda,
-  pendientesMenu,
   pieNota,
   presentacion,
   puedeDejar,
@@ -142,11 +141,6 @@ describe('textos', () => {
     [1, '1 nota'],
     [3, '3 notas'],
   ])('botonNotas(%i)', (n, t) => expect(botonNotas(n)).toBe(t))
-  it.each([
-    [0, ''],
-    [1, '1 pendiente'],
-    [3, '3 pendientes'],
-  ])('pendientesMenu(%i)', (n, t) => expect(pendientesMenu(n)).toBe(t))
   it('claveCierre', () => expect(claveCierre(214)).toBe('pos.notas.cerradas.turno=214'))
 })
 

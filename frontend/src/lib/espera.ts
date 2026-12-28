@@ -3,6 +3,7 @@
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { formatearKg } from './dinero'
 import { mapearVenta, type ItemTicket, type VentaJSON, type VentaTicket } from './ticket'
+import { partesAR } from './fechaAR'
 
 export interface ResultadoListarEspera {
   tickets: VentaTicket[]
@@ -77,41 +78,6 @@ export function crearClienteEspera(api: Api): ClienteEspera {
   }
 }
 
-const FORMATO_BA = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
-interface PartesFechaBA {
-  year: string
-  month: string
-  day: string
-  hour: string
-  minute: string
-}
-
-function partesBA(fecha: Date): PartesFechaBA {
-  const partes = FORMATO_BA.formatToParts(fecha)
-  let year = ''
-  let month = ''
-  let day = ''
-  let hour = '00'
-  let minute = '00'
-  for (const p of partes) {
-    if (p.type === 'year') year = p.value
-    else if (p.type === 'month') month = p.value
-    else if (p.type === 'day') day = p.value
-    else if (p.type === 'hour') hour = p.value === '24' ? '00' : p.value
-    else if (p.type === 'minute') minute = p.value
-  }
-  return { year, month, day, hour, minute }
-}
-
 /**
  * Formatea una fecha ISO UTC en hora de America/Argentina/Buenos_Aires:
  * "HH:mm" si corresponde al mismo día BA que `ahora`; "dd/MM HH:mm" si es de otro día.
@@ -119,12 +85,17 @@ function partesBA(fecha: Date): PartesFechaBA {
 export function formatearHoraEspera(fechaHoraIso: string, ahora: Date = new Date()): string {
   const fecha = new Date(fechaHoraIso)
   if (Number.isNaN(fecha.getTime()) || Number.isNaN(ahora.getTime())) return ''
-  const f = partesBA(fecha)
-  const h = partesBA(ahora)
-  if (f.year === h.year && f.month === h.month && f.day === h.day) {
-    return `${f.hour}:${f.minute}`
+  const f = partesAR(fecha)
+  const h = partesAR(ahora)
+  if (f.anio === h.anio && f.mes === h.mes && f.dia === h.dia) {
+    return `${f.hora}:${f.minuto}`
   }
-  return `${f.day}/${f.month} ${f.hour}:${f.minute}`
+  return `${f.dia}/${f.mes} ${f.hora}:${f.minuto}`
+}
+
+/** De quién es un ticket en espera: cliente y seña; sin ninguno, «Sin cliente» (RF-02). */
+export function quienEspera(t: Pick<VentaTicket, 'cliente' | 'sena'>): string {
+  return [t.cliente?.nombre, t.sena].filter(Boolean).join(' · ') || 'Sin cliente'
 }
 
 /**
@@ -142,6 +113,7 @@ export function detalleEspera(items: readonly ItemTicket[]): string {
   let lista: string
   if (n === 1) lista = nombres[0]
   else if (n <= 3) lista = `${nombres.slice(0, -1).join(', ')} y ${nombres[n - 1]}`
-  else lista = `${nombres.slice(0, 2).join(', ')} y ${n - 2} más`
+  // Con muchos, C-En-espera nombra los dos primeros por su primera palabra.
+  else lista = `${items.slice(0, 2).map((it) => it.descripcion.split(' ')[0]).join(', ')} y ${n - 2} más`
   return `${cuantos} · ${lista}`
 }

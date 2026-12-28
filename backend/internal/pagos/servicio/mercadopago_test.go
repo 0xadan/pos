@@ -227,7 +227,7 @@ func (e *entorno) foto(id int64) string {
 func (e *entorno) ultimaAuditoria() (detalle string, autorizada bool) {
 	e.t.Helper()
 	if err := e.base.Lector().QueryRowContext(e.ctx, `SELECT detalle_json, autorizado_por IS NOT NULL FROM log_auditoria
-		WHERE accion = 'CONFIGURACION_CAMBIADA' ORDER BY id DESC LIMIT 1`).Scan(&detalle, &autorizada); err != nil {
+		WHERE accion IN ('CONFIGURACION_CAMBIADA', 'CUENTA_COBRO_CONECTADA') ORDER BY id DESC LIMIT 1`).Scan(&detalle, &autorizada); err != nil {
 		e.t.Fatal(err)
 	}
 	return detalle, autorizada
@@ -289,12 +289,27 @@ func TestConectarMP_RF07_RN21(t *testing.T) {
 	e.auditado("mp_conectada")
 }
 
-func TestConectarMP_CuitDistintoSoloAvisa_RF07(t *testing.T) {
+// RF-07 RN-16 (T-NUE-85): la clave de otro CUIT se rechaza sin guardar; verificar una ya guardada solo avisa.
+func TestConectarMP_CuitDistintoSeRechaza_RF07(t *testing.T) {
 	e := nuevo(t)
+	id := e.cuenta("A").ID
 	e.mp.usuario.CUIT = "27123456780"
-	r, err := e.svc.ConectarMP(e.ctx, e.cuenta("A").ID, token, pin)
-	if err != nil || !slices.Contains(r.Avisos, servicio.AvisoCuitDistinto) || r.Cuenta.CUIT != cuit1 {
-		t.Errorf("= %+v, %v", r, err)
+	_, err := e.svc.ConectarMP(e.ctx, id, token, pin)
+	var de *dominio.Error
+	if !errors.As(err, &de) || de.Codigo != "cuit_distinto" || de.Mensaje != "Esa clave es de otro CUIT (27-12345678-0)." {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := e.svc.VerificarMP(e.ctx, id); !errors.Is(err, dominio.ErrCuentaSinMP) {
+		t.Errorf("quedó conectada: %v", err)
+	}
+	e.mp.usuario.CUIT = cuit1
+	if _, err := e.svc.ConectarMP(e.ctx, id, token, pin); err != nil {
+		t.Fatal(err)
+	}
+	e.mp.usuario.CUIT = "27123456780"
+	r, err := e.svc.VerificarMP(e.ctx, id)
+	if err != nil || !slices.Contains(r.Avisos, servicio.AvisoCuitDistinto) {
+		t.Errorf("verificar = %+v, %v", r, err)
 	}
 }
 

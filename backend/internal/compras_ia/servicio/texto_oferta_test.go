@@ -87,3 +87,23 @@ func TestProponerTextoOfertas_Cortes(t *testing.T) {
 		})
 	}
 }
+
+// RF-85 (T-NUE-34): el título del combo sale de la IA con solo los nombres, dentro del mismo cupo; un número
+// que no está en los nombres lo descarta.
+func TestRedactarTituloCombo(t *testing.T) {
+	a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, func(d *servicio.DepsAsistente) { d.Config.CupoDiario = 2 })
+	nombres := []string{"Fernet 750 ml", "Coca 2,25 L"}
+	a.conv.Guion = []dominio.RespuestaTurno{{Texto: "Fernet + Coca a $900"}, {Texto: "Fernet 750 + Coca: llevá los dos y ahorrá"}}
+	if _, err := a.svc.RedactarTituloCombo(a.ctx, nombres); !errors.Is(err, dominio.ErrTextoNumeroInventado) {
+		t.Fatalf("inventado = %v", err)
+	}
+	if titulo, err := a.svc.RedactarTituloCombo(a.ctx, nombres); err != nil || titulo != "Fernet 750 + Coca: llevá los dos y ahorrá" {
+		t.Fatalf("título = %q (%v)", titulo, err)
+	}
+	if _, err := a.svc.RedactarTituloCombo(a.ctx, nombres); !errors.Is(err, dominio.ErrCupoAgotado) {
+		t.Errorf("tercer pedido = %v; quiero cupo agotado", err)
+	}
+	if h := a.conv.Pedidos()[0].Historial[0].Texto; h != `{"combo":["Fernet 750 ml","Coca 2,25 L"]}` {
+		t.Errorf("salió %s; solo van los nombres", h)
+	}
+}

@@ -25,10 +25,14 @@ func (*Repositorio) LeerEstadoPedido(ctx context.Context, q db.Ejecutor, id int6
 	return prov, dominio.EstadoPedido(estado), nil
 }
 
+// delPedido filtra las compras que hoy corresponden a un pedido (nunca compra.pedido_id: es el elegido al cargarla);
+// la tabla compra va con el alias c.
+const delPedido = "c.id IN (SELECT v.compra_id FROM compra_pedido_vigente v WHERE v.pedido_id = ?)"
+
 // ContarComprasDePedido cuenta las compras vinculadas al pedido.
 func (*Repositorio) ContarComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) (int64, error) {
 	var n int64
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM compra c WHERE c.pedido_id = ?"+sinAnular, id).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM compra c WHERE "+delPedido+sinAnular, id).Scan(&n); err != nil {
 		return 0, fmt.Errorf("contar compras del pedido: %w", err)
 	}
 	return n, nil
@@ -45,9 +49,27 @@ func (*Repositorio) CerrarPedido(ctx context.Context, q db.Ejecutor, id int64, d
 	return n == 1, nil
 }
 
+// ReabrirPedido vuelve un RECIBIDO a ENVIADO.
+func (*Repositorio) ReabrirPedido(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error {
+	if _, err := q.ExecContext(ctx, `UPDATE pedido_proveedor SET estado = 'ENVIADO', cerrado_en = NULL, updated_at = ?
+		WHERE id = ? AND estado = 'RECIBIDO'`, db.Fecha(ahora), id); err != nil {
+		return fmt.Errorf("reabrir pedido: %w", err)
+	}
+	return nil
+}
+
+// InsertarCambioPedidoCompra anota a qué pedido pasa la compra.
+func (*Repositorio) InsertarCambioPedidoCompra(ctx context.Context, q db.Ejecutor, compraID int64, pedidoID *int64, usuarioID int64, ahora time.Time) error {
+	if _, err := q.ExecContext(ctx, "INSERT INTO compra_pedido_cambio (compra_id, pedido_id, usuario_id, created_at) VALUES (?, ?, ?, ?)",
+		compraID, entero(pedidoID), usuarioID, db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("cambiar el pedido de la compra: %w", err)
+	}
+	return nil
+}
+
 // ComprasDePedido lista las compras vinculadas al pedido, sin ítems.
 func (*Repositorio) ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.Compra, error) {
-	filas, err := q.QueryContext(ctx, "SELECT "+columnasCompra+" FROM compra WHERE pedido_id = ? AND NOT EXISTS (SELECT 1 FROM compra_anulacion x WHERE x.compra_id = compra.id) ORDER BY id", id)
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasCompra+" FROM compra WHERE id IN (SELECT c.id FROM compra c WHERE "+delPedido+sinAnular+") ORDER BY id", id)
 	if err != nil {
 		return nil, fmt.Errorf("listar compras del pedido: %w", err)
 	}
@@ -66,7 +88,7 @@ func (*Repositorio) ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64
 // RecibidoDePedido devuelve los ítems de las compras vinculadas, en el orden en que se cargaron.
 func (*Repositorio) RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.CantidadProducto, error) {
 	filas, err := q.QueryContext(ctx, `SELECT ci.producto_id, ci.descripcion, ci.cantidad_milesimas
-		FROM compra_item ci JOIN compra c ON c.id = ci.compra_id WHERE c.pedido_id = ?`+sinAnular+` ORDER BY ci.id`, id)
+		FROM compra_item ci JOIN compra c ON c.id = ci.compra_id WHERE `+delPedido+sinAnular+` ORDER BY ci.id`, id)
 	if err != nil {
 		return nil, fmt.Errorf("listar lo recibido del pedido: %w", err)
 	}
@@ -83,22 +105,33 @@ func (*Repositorio) RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int6
 }
 
 const columnasPago = `p.id, p.proveedor_id, pr.nombre, p.concepto, p.monto_centavos, p.vence, p.estado, p.clave_solicitud,
-	p.usuario_id, u.nombre, p.cerrado_por_usuario_id, p.cerrado_en, p.created_at`
+	p.usuario_id, u.nombre, p.cerrado_por_usuario_id, p.cerrado_en, p.created_at, p.repite_dia,
+	p.compra_id, p.reabre_pago_id, (SELECT r.id FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id),
+	(SELECT c.nombre FROM usuario c WHERE c.id = p.cerrado_por_usuario_id)`
+
+// pagoVigente deja afuera los pagos que se volvieron a pendiente (T-NUE-08).
+const pagoVigente = " AND NOT EXISTS (SELECT 1 FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id)"
 
 const joinsPago = ` FROM pago_pendiente_proveedor p JOIN proveedor pr ON pr.id = p.proveedor_id JOIN usuario u ON u.id = p.usuario_id`
 
 func leerPago(f escaneable) (servicio.PagoFila, error) {
 	var (
 		p        servicio.PagoFila
+		nombre   sql.NullString
 		cerrador sql.NullInt64
 		cerrado  sql.NullString
 		creado   string
+		repite   sql.NullInt64
+
+		compra, reabre, reabierto sql.NullInt64
 	)
 	if err := f.Scan(&p.ID, &p.ProveedorID, &p.ProveedorNombre, &p.Concepto, &p.Monto, &p.Vence, &p.Estado,
-		&p.ClaveSolicitud, &p.UsuarioID, &p.UsuarioNombre, &cerrador, &cerrado, &creado); err != nil {
+		&p.ClaveSolicitud, &p.UsuarioID, &p.UsuarioNombre, &cerrador, &cerrado, &creado, &repite, &compra, &reabre, &reabierto, &nombre); err != nil {
 		return p, err
 	}
-	p.CerradoPorID = enteroNulo[int64](cerrador)
+	p.CerradoPorID, p.CerradoPorNombre = enteroNulo[int64](cerrador), nombre.String
+	p.RepiteDia = int(repite.Int64)
+	p.CompraID, p.ReabrePagoID, p.ReabiertoComoID = enteroNulo[int64](compra), enteroNulo[int64](reabre), enteroNulo[int64](reabierto)
 	var err error
 	if p.CerradoEn, err = leerFechaNula(cerrado); err != nil {
 		return p, err
@@ -110,8 +143,10 @@ func leerPago(f escaneable) (servicio.PagoFila, error) {
 // InsertarPago guarda un pago PENDIENTE.
 func (*Repositorio) InsertarPago(ctx context.Context, q db.Ejecutor, n servicio.NuevoPago) (int64, error) {
 	r, err := q.ExecContext(ctx, `INSERT INTO pago_pendiente_proveedor (proveedor_id, usuario_id, concepto, monto_centavos,
-		vence, estado, clave_solicitud, created_at, compra_id) VALUES (?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?)`,
-		n.ProveedorID, n.UsuarioID, n.Concepto, n.Monto, n.Vence, n.Clave, db.Fecha(n.Ahora), entero(n.CompraID))
+		vence, estado, clave_solicitud, created_at, compra_id, repite_dia, origen_id, reabre_pago_id)
+		VALUES (?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, NULLIF(?, 0), ?, ?)`,
+		n.ProveedorID, n.UsuarioID, n.Concepto, n.Monto, n.Vence, n.Clave, db.Fecha(n.Ahora), entero(n.CompraID),
+		n.RepiteDia, entero(n.OrigenID), entero(n.ReabrePagoID))
 	if err != nil {
 		return 0, fmt.Errorf("insertar pago pendiente: %w", err)
 	}
@@ -141,7 +176,7 @@ func (*Repositorio) LeerPagoPorClave(ctx context.Context, q db.Ejecutor, clave s
 
 // ListarPagos lista por estado: PENDIENTE por vence e id; los finales por cierre, del más nuevo al más viejo.
 func (*Repositorio) ListarPagos(ctx context.Context, q db.Ejecutor, f servicio.FiltroPagos) ([]servicio.PagoFila, error) {
-	consulta := "SELECT " + columnasPago + joinsPago + " WHERE p.estado = ?"
+	consulta := "SELECT " + columnasPago + joinsPago + " WHERE p.estado = ?" + pagoVigente
 	args := []any{f.Estado}
 	if f.ProveedorID != 0 {
 		consulta += " AND p.proveedor_id = ?"
@@ -170,6 +205,20 @@ func (*Repositorio) ListarPagos(ctx context.Context, q db.Ejecutor, f servicio.F
 		out = append(out, p)
 	}
 	return out, filas.Err()
+}
+
+// TieneSiguiente dice si el pago, o alguno de los que reemplaza, ya anotó el del mes siguiente.
+func (*Repositorio) TieneSiguiente(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	var hay bool
+	err := q.QueryRowContext(ctx, `WITH RECURSIVE cadena(id) AS (
+			SELECT ?
+			UNION SELECT p.reabre_pago_id FROM pago_pendiente_proveedor p JOIN cadena c ON p.id = c.id
+			WHERE p.reabre_pago_id IS NOT NULL)
+		SELECT EXISTS (SELECT 1 FROM pago_pendiente_proveedor WHERE origen_id IN (SELECT id FROM cadena))`, id).Scan(&hay)
+	if err != nil {
+		return false, fmt.Errorf("buscar el pago del mes siguiente: %w", err)
+	}
+	return hay, nil
 }
 
 // CerrarPago pasa un PENDIENTE a PAGADO o ANULADO.

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Cámara · Etiqueta: toda una góndola</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><div class="visor"><div class="arriba"><button type="button" class="btn-icono" aria-label="Cerrar la cámara"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button><span class="sep"></span><span class="cuenta">7 etiquetas</span><button type="button" class="btn-icono" aria-label="Prender la linterna"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7zM8 7h8M12 13v2"></path></svg></button><button type="button" class="btn-icono" aria-label="Escribir el código"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3z"></path><path d="M7 10h.5M11 10h.5M15 10h.5M7 14h10"></path></svg></button></div>
+    <div class="marco"><svg viewBox="0 0 60 24" aria-hidden="true"><path d="M3 3v18M7 3v18M10 3v18M15 3v18M18 3v18M24 3v18M27 3v18M31 3v18M36 3v18M40 3v18M43 3v18M49 3v18M52 3v18M57 3v18"></path></svg></div><p class="pista">Cada lectura suma una etiqueta</p><div class="pie-fijo"><button type="button" class="btn lleno principal ancho" style="background:#fff;color:#0E2647"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z"></path></svg>Imprimir 7 etiquetas</button></div><div class="modos" role="group" aria-label="Modo de la cámara"><button type="button" class="chip" aria-pressed="false">Consultar</button><button type="button" class="chip" aria-pressed="true">Etiqueta</button><button type="button" class="chip" aria-pressed="false">Mayorista</button><button type="button" class="chip" aria-pressed="false">Foto</button><button type="button" class="chip" aria-pressed="false">Control</button></div></div><div class="aviso" style="top:96px;bottom:auto" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="m8.5 12 2.5 2.5 4.5-5"></path></svg><span class="t">Aceite Natura 900 ml · agregada</span><button type="button">Deshacer</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

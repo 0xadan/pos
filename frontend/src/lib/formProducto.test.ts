@@ -107,10 +107,11 @@ describe('datosDesdeCampos', () => {
       ok: true,
       datos: { costoCentavos: 1_250, precioVentaCentavos: 330 },
     })
-    expect(datosDesdeCampos({ ...BASE, precio: '3,300' })).toEqual({ ok: false, error: 'El precio no es válido.' })
+    expect(datosDesdeCampos({ ...BASE, precio: '3,300' })).toEqual({ ok: false, error: 'El precio no es válido.', campo: 'precio' })
     expect(datosDesdeCampos({ ...BASE, tipo: 'PESABLE', precioKg: '1,234.50', plu: '101' })).toEqual({
       ok: false,
       error: 'El precio por kg no es válido.',
+      campo: 'precio',
     })
   })
 
@@ -188,7 +189,7 @@ describe('margen y vuelta desde el producto', () => {
       controlaStock: false,
       controlaStockEfectivo: false,
       stockMilesimas: null,
-      notaVencimiento: null,
+      venceEl: null,
     }
     expect(camposDesdeProducto(p)).toMatchObject({ costo: '125,05', precioKg: '12000', plu: '101', precio: '', marca: '' })
   })
@@ -228,7 +229,7 @@ describe('contenido neto', () => {
   })
 
   it('camposDesdeProducto: 400 g, 2.250 ml y sin dato (g por defecto)', () => {
-    const base = { id: 1, referencia: null, nombre: 'x', marca: null, categoriaId: 2, proveedorId: null, tipo: 'NORMAL', codigoGenerico: null, plu: null, costoCentavos: 0, costoReal: false, precioVentaCentavos: 100, precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '', activo: true, createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, notaVencimiento: null, controlaStock: false, controlaStockEfectivo: false, stockMilesimas: null } as const
+    const base = { id: 1, referencia: null, nombre: 'x', marca: null, categoriaId: 2, proveedorId: null, tipo: 'NORMAL', codigoGenerico: null, plu: null, costoCentavos: 0, costoReal: false, precioVentaCentavos: 100, precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '', activo: true, createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, venceEl: null, controlaStock: false, controlaStockEfectivo: false, stockMilesimas: null } as const
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: 400, unidadContenido: 'G' })).toMatchObject({ contenido: '400', unidadContenido: 'G' })
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: 2250, unidadContenido: 'ML' })).toMatchObject({ contenido: '2.250', unidadContenido: 'ML' })
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: null, unidadContenido: null })).toMatchObject({ contenido: '', unidadContenido: 'G' })
@@ -259,7 +260,7 @@ describe('costo con impuestos en el formulario (RF-92)', () => {
   })
 
   it('un producto existente conserva su costo final al abrirlo: no se le suma nada solo', () => {
-    const base = { id: 1, referencia: null, nombre: 'x', marca: null, categoriaId: 2, proveedorId: 7, tipo: 'NORMAL', codigoGenerico: null, plu: null, costoCentavos: 148_800, costoReal: false, precioVentaCentavos: 200_000, precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '', activo: true, createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, notaVencimiento: null, controlaStock: false, controlaStockEfectivo: false, stockMilesimas: null, contenidoMilesimas: null, unidadContenido: null } as const
+    const base = { id: 1, referencia: null, nombre: 'x', marca: null, categoriaId: 2, proveedorId: 7, tipo: 'NORMAL', codigoGenerico: null, plu: null, costoCentavos: 148_800, costoReal: false, precioVentaCentavos: 200_000, precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '', activo: true, createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, venceEl: null, controlaStock: false, controlaStockEfectivo: false, stockMilesimas: null, contenidoMilesimas: null, unidadContenido: null } as const
     const c = camposDesdeProducto(base)
     expect(c.costo).toBe('1488')
     expect(datosDesdeCampos(c)).toMatchObject({ ok: true, datos: { costoCentavos: 148_800 } })
@@ -299,5 +300,18 @@ describe('margen propio de «Calcular» (RF-40)', () => {
       expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 80_000, categoriaId: 1, margen: m })).toEqual({ ok: false, error: MENSAJE_MARGEN_INVALIDO })
     }
     expect(MARGEN_SUGERIDO_MAX_PB).toBe(100_000)
+  })
+})
+
+// U-094: el error va debajo del campo que falta: hace falta saber cuál es.
+describe('datosDesdeCampos dice en qué campo está el error (U-094)', () => {
+  it.each([
+    [{ nombre: ' ' }, 'nombre', 'Falta el nombre.'],
+    [{ categoriaId: null }, 'categoria', 'Falta la categoría.'],
+    [{ precio: '' }, 'precio', 'Ingresá el precio.'],
+    [{ precio: 'abc' }, 'precio', 'El precio no es válido.'],
+    [{ tipo: 'PESABLE' as const, precioKg: '' }, 'precio', 'Ingresá el precio por kg.'],
+  ])('%o → %s', (cambio, campo, error) => {
+    expect(datosDesdeCampos({ ...BASE, precio: '10', ...cambio })).toEqual({ ok: false, error, campo })
   })
 })

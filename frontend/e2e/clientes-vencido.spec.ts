@@ -87,6 +87,11 @@ async function irAClientes(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible()
 }
 
+async function irADeudores(page: Page): Promise<void> {
+  await page.goto(`/${RUTA_GESTION.clientes}/deudores`)
+  await expect(page.getByTestId('tabla-deudores')).toBeVisible()
+}
+
 async function conDeudores(page: Page, lista: DeudorFalso[] | null): Promise<void> {
   await page.route(/\/api\/clientes\/deudores(\?.*)?$/, (r) => {
     if (lista === null) return json(r, { error: { codigo: 'error_interno', mensaje: 'Algo falló.' } }, 500)
@@ -135,12 +140,13 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
       await context.route(/^https:\/\/wa\.me\//, (r) => r.fulfill({ status: 200, body: 'ok' }))
       const espia = espiar(page)
       await conDeudores(page, DEUDORES)
-      await irAClientes(page)
-      await page.getByTestId('filtro-clientes-deuda').click()
+      await irADeudores(page)
 
       const filas = page.getByTestId('deudor-fila')
       await expect(filas).toHaveCount(6)
-      for (const [i, d] of DEUDORES.entries()) await expect(filas.nth(i)).toContainText(d.nombre)
+      // L-Deudores: de la deuda más grande a la más chica.
+      const porSaldo = [...DEUDORES].sort((a, b) => b.saldo - a.saldo)
+      for (const [i, d] of porSaldo.entries()) await expect(filas.nth(i)).toContainText(d.nombre)
       // Lienzo 00f4: «Cuánto hace que deben» (tres tramos, sin saldo ni «vencido» por fila); el WhatsApp va en la cuenta.
       await expect(page.getByTestId('tabla-deudores')).toContainText('Hasta 30 días')
       await expect(page.getByTestId('tabla-deudores')).toContainText('31 a 60')
@@ -166,18 +172,16 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
   test('DeudoresVacia y DeudoresVaciaFiltro: textos vacíos con los encabezados visibles', async ({ page }) => {
     await abrirEmparejada(page)
     await conDeudores(page, [])
-    await irAClientes(page)
-    await page.getByTestId('filtro-clientes-deuda').click()
+    await irADeudores(page)
     await expect(page.getByTestId('clientes-vacio')).toContainText('Nadie debe nada.')
     await expect(page.getByTestId('tabla-deudores')).toContainText('Hasta 30 días')
   })
 
   // HU-07 @PC-4 (dibujo DeudoresError)
-  test('DeudoresError: con un 500 se ven el aviso y las tarjetas «—»; Reintentar trae las filas', async ({ page }) => {
+  test('DeudoresError: con un 500 se ve el aviso; Reintentar trae las filas', async ({ page }) => {
     await abrirEmparejada(page)
     await conDeudores(page, null)
-    await irAClientes(page)
-    await page.getByTestId('filtro-clientes-deuda').click()
+    await irADeudores(page)
     await expect(page.getByTestId('clientes-vacio')).toContainText('No se pudieron cargar los deudores.')
   })
 
@@ -187,11 +191,11 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     await asegurarTurnoAbierto(page)
     const nombre = `Juan Vencido ${SUF}`
     const id = await crearCliente(page, { nombre, telefono: '11 4444-2020', limite: 2_000_000, saldoInicial: 600_000 })
-    await irAClientes(page)
-    await page.getByTestId('filtro-clientes-deuda').click()
+    await irADeudores(page)
     const fila = page.getByTestId('deudor-fila').filter({ hasText: nombre })
     await expect(fila.getByTestId('deudor-tramo-0-30')).toHaveText('$6.000')
-    await fila.click()
+    await fila.locator('td').nth(2).click()
+    await fila.locator('td').nth(2).click()
     await expect(page).toHaveURL(new RegExp(`#/clientes/${id}$`))
 
     // (1) Parcho antigüedad de Juan: vencido 300000 en la lista «Todos» y en la ficha.
@@ -207,14 +211,11 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
       const cuerpo = (await res.json()) as { cliente: Record<string, unknown> }
       await r.fulfill({ response: res, json: { ...cuerpo, cliente: parcharAntiguedad(cuerpo.cliente, 300_000) } })
     })
-    const esperado = `Hola ${nombre}, te recordamos tu saldo actual en cuenta corriente: $6.000. Tu cuenta tiene $3.000 vencidos.`
     await page.reload()
-    await expect(page.getByRole('link', { name: 'Enviar el saldo por WhatsApp' })).toBeVisible()
-    const hrefFicha = (await page.getByRole('link', { name: 'Enviar el saldo por WhatsApp' }).getAttribute('href')) ?? ''
-    expect(decodeURIComponent(hrefFicha)).toContain(esperado)
-    await irAClientes(page)
-    const hrefLista = (await page.getByTestId('hacer-fila').filter({ hasText: nombre }).getByRole('link', { name: 'Enviar saldo' }).getAttribute('href')) ?? ''
-    expect(decodeURIComponent(hrefLista)).toContain(esperado)
+    const esperado = 'Tu cuenta tiene un saldo de $6.000, y $3.000 están vencidos.'
+    await page.getByTestId('enviar-saldo').click()
+    const href = (await page.getByTestId('abrir-whatsapp').getAttribute('href')) ?? ''
+    expect(decodeURIComponent(href)).toContain(esperado)
   })
 
   // HU-07 @PC-4 RF-86 (dibujos ClienteEditarPlazo y ClienteEditarPlazoError), backend real
@@ -230,27 +231,26 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     await page.goto(`/${RUTA_GESTION.cliente(id)}`)
     await page.getByRole('button', { name: 'Editar', exact: true }).click()
     const modal = page.getByRole('dialog', { name: 'Editar cliente' })
-    const campo = modal.getByLabel('Plazo de pago (días)')
-    await expect(campo).toHaveAttribute('placeholder', '30 (general)')
+    const campo = modal.getByLabel('Plazo para pagar')
     await expect(campo).toHaveValue('')
 
     await campo.fill('45')
-    await modal.getByRole('button', { name: 'Guardar cliente' }).click()
+    await modal.getByRole('button', { name: 'Guardar' }).click()
     await expect(modal).toHaveCount(0)
     expect(await plazoDe()).toBe(45)
 
     // Reabrir: se ve «45»; guardar sin tocar nada manda plazo_dias 45 (g).
     await page.getByRole('button', { name: 'Editar', exact: true }).click()
-    await expect(modal.getByLabel('Plazo de pago (días)')).toHaveValue('45')
+    await expect(modal.getByLabel('Plazo para pagar')).toHaveValue('45')
     const put = page.waitForRequest((r) => r.method() === 'PUT' && new RegExp(`/api/clientes/${id}$`).test(r.url()))
-    await modal.getByRole('button', { name: 'Guardar cliente' }).click()
+    await modal.getByRole('button', { name: 'Guardar' }).click()
     expect((await put).postDataJSON().plazo_dias).toBe(45)
     await expect(modal).toHaveCount(0)
 
     // Vaciar el campo vuelve al general (null).
     await page.getByRole('button', { name: 'Editar', exact: true }).click()
-    await modal.getByLabel('Plazo de pago (días)').fill('')
-    await modal.getByRole('button', { name: 'Guardar cliente' }).click()
+    await modal.getByLabel('Plazo para pagar').fill('')
+    await modal.getByRole('button', { name: 'Guardar' }).click()
     await expect(modal).toHaveCount(0)
     expect(await plazoDe()).toBeNull()
 
@@ -260,10 +260,10 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
       if (r.method() === 'PUT' && new RegExp(`/api/clientes/${id}$`).test(r.url())) puts++
     })
     await page.getByRole('button', { name: 'Editar', exact: true }).click()
-    const c2 = modal.getByLabel('Plazo de pago (días)')
+    const c2 = modal.getByLabel('Plazo para pagar')
     await c2.fill('366')
-    await modal.getByRole('button', { name: 'Guardar cliente' }).click()
-    await expect(modal.getByTestId('cli-plazo-error')).toHaveText(`✕ ${RANGO}`)
+    await modal.getByRole('button', { name: 'Guardar' }).click()
+    await expect(modal.getByTestId('cli-plazo-error')).toHaveText(RANGO)
     await expect(c2).toHaveAttribute('aria-invalid', 'true')
     await expect(c2).toHaveAttribute('aria-describedby', /cli-plazo-error/)
     expect(puts).toBe(0)
@@ -273,18 +273,18 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
       r.request().method() === 'PUT' ? json(r, { error: { codigo: 'invalid', mensaje: RANGO } }, 400) : r.fallback(),
     )
     await c2.fill('45')
-    await modal.getByRole('button', { name: 'Guardar cliente' }).click()
-    await expect(modal.getByTestId('cli-plazo-error')).toHaveText(`✕ ${RANGO}`)
+    await modal.getByRole('button', { name: 'Guardar' }).click()
+    await expect(modal.getByTestId('cli-plazo-error')).toHaveText(RANGO)
     await page.keyboard.press('Escape')
 
     // Alta con plazo 60.
     const alta = `Plazo Alta ${SUF}`
     await irAClientes(page)
-    await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo cliente' }).click()
-    const nuevo = page.getByRole('dialog', { name: 'Nuevo cliente' })
+    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Cliente nuevo' }).click()
+    const nuevo = page.getByRole('dialog', { name: 'Cliente nuevo' })
     await nuevo.getByLabel('Nombre').fill(alta)
-    await nuevo.getByLabel('Plazo de pago (días)').fill('60')
-    await nuevo.getByRole('button', { name: 'Guardar cliente' }).click()
+    await nuevo.getByLabel('Plazo para pagar').fill('60')
+    await nuevo.getByRole('button', { name: 'Guardar' }).click()
     await expect(nuevo).toHaveCount(0)
     const lista = (await (await page.request.get(`/api/clientes?q=${encodeURIComponent(alta)}`)).json()) as {
       clientes: Array<{ nombre: string; plazo_dias: number | null }>

@@ -127,7 +127,7 @@ test('visorCliente_HU13_CP16: ítems en vivo, aviso del QR y gracias', async ({ 
     // Aprobado (adaptador falso): «¡Gracias!» con lo pagado.
     await page.getByTestId('esperando-qr').getByRole('button', { name: 'Revisar ahora' }).click()
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$3.630', { timeout: 20_000 })
-    await expect(visor.getByTestId('visor-gracias')).toContainText('¡Gracias!')
+    await expect(visor.getByTestId('visor-gracias')).toContainText('¡Gracias por tu compra!')
     await expect(visor.getByTestId('visor-pagaste')).toHaveText('Pagaste $3.630')
     // A los 5 s vuelve a la bienvenida (el ticket quedó vacío).
     await expect(visor.getByTestId('visor-vacio')).toBeVisible({ timeout: 10_000 })

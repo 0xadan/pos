@@ -94,18 +94,6 @@ export function validarDevolucion(e: EntradaDevolucion): ResultadoDevolucion {
 
 type EleccionNC = Record<string, { comprobanteId: number | null; sin: boolean }>
 
-/** Textos vacíos del formulario: un campo por ítem y por medio con saldo. */
-export function formularioInicial(det: {
-  itemsDevolvibles: Array<{ itemId: number }>
-  mediosRemanentes: Record<string, number>
-}): { cantidadesTexto: Record<number, string>; tramosTexto: Record<string, string> } {
-  const cantidadesTexto: Record<number, string> = {}
-  for (const it of det.itemsDevolvibles) cantidadesTexto[it.itemId] = ''
-  const tramosTexto: Record<string, string> = {}
-  for (const [medio, disp] of Object.entries(det.mediosRemanentes)) if (disp > 0) tramosTexto[medio] = ''
-  return { cantidadesTexto, tramosTexto }
-}
-
 /** Elegir la factura de un medio; volver a tocarla la desmarca. */
 export function alternarFactura(el: EleccionNC, medio: string, comprobanteId: number): EleccionNC {
   const mismo = el[medio]?.comprobanteId === comprobanteId

@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/reloj"
 )
 
 // ListarTopes devuelve los topes por categoría y vigencia ascendentes.
@@ -38,7 +38,7 @@ func (*Repositorio) InsertarTope(ctx context.Context, tx db.Ejecutor, t dominio.
 	r, err := tx.ExecContext(ctx, `INSERT INTO tope_monotributo (categoria, tope_anual_centavos, vigencia_desde, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?)`, t.Categoria, int64(t.TopeAnualCentavos), t.VigenciaDesde, f, f)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if db.EsUnico(err) {
 			return dominio.TopeMonotributo{}, dominio.ErrTopeDuplicado
 		}
 		return dominio.TopeMonotributo{}, fmt.Errorf("fiscal: insertar tope: %w", err)
@@ -52,7 +52,7 @@ func (*Repositorio) ActualizarTope(ctx context.Context, tx db.Ejecutor, id int64
 	r, err := tx.ExecContext(ctx, `UPDATE tope_monotributo SET tope_anual_centavos = ?, vigencia_desde = ?, updated_at = ? WHERE id = ?`,
 		int64(tope), vigenciaDesde, db.Fecha(ahora), id)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if db.EsUnico(err) {
 			return dominio.TopeMonotributo{}, dominio.ErrTopeDuplicado
 		}
 		return dominio.TopeMonotributo{}, fmt.Errorf("fiscal: actualizar tope: %w", err)
@@ -81,12 +81,9 @@ func leerTope(ctx context.Context, q db.Ejecutor, id int64) (dominio.TopeMonotri
 	return t, nil
 }
 
-// ConsultaFacturadoPorCuit es el SQL de FacturadoPorCuit (parámetros ?1 desde exclusivo y ?2 hasta, fechas ISO de Buenos Aires).
+// ConsultaFacturadoPorCuit es el SQL de FacturadoPorCuit: ?1 desde exclusivo y ?2 hasta (fechas ISO de Buenos Aires) y
+// ?3 y ?4, los mismos bordes como instantes UTC para lo que no tiene fecha_cbte: desde ?3 inclusive hasta ?4 exclusive.
 // Se exporta para que la prueba de migraciones haga EXPLAIN QUERY PLAN sobre la consulta real.
-//
-// Suposición (a recoger en el ADR): un comprobante sin fecha_cbte entra por created_at (UTC) llevado a hora de Buenos Aires
-// restando 3 horas fijas. Es correcto mientras Argentina no tenga horario de verano (hoy no lo tiene); si lo retomara,
-// habría que pasar por el puerto Reloj y la zona America/Argentina/Buenos_Aires en lugar del desplazamiento fijo.
 const ConsultaFacturadoPorCuit = `SELECT c.cuit,
 			COALESCE(SUM(CASE
 				WHEN c.tipo_cbte = 11 AND c.estado IN ('FacturadaCAE', 'ConNCParcial', 'AnuladaConNC') THEN c.monto_centavos
@@ -100,15 +97,32 @@ const ConsultaFacturadoPorCuit = `SELECT c.cuit,
 			UNION ALL
 			SELECT id, cuit, tipo_cbte, estado, monto_centavos, fecha_cbte, cbte_asociado_id FROM comprobante_fiscal
 			WHERE tipo_cbte IN (11, 13) AND estado NOT IN ('RechazadaARCA', 'Descartado')
-			  AND fecha_cbte IS NULL AND date(created_at, '-3 hours') > ?1 AND date(created_at, '-3 hours') <= ?2) c
+			  AND fecha_cbte IS NULL AND created_at >= ?3 AND created_at < ?4) c
 		LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id AND c.tipo_cbte = 13
 		GROUP BY c.cuit`
 
+// finDelDia es el instante en que termina ese día de Buenos Aires, como lo guarda la base.
+func finDelDia(dia string) (string, error) {
+	t, err := time.ParseInLocation(time.DateOnly, dia, reloj.ZonaAR())
+	if err != nil {
+		return "", fmt.Errorf("fiscal: fecha del acumulado: %w", err)
+	}
+	return db.Fecha(t.AddDate(0, 0, 1)), nil
+}
+
 // FacturadoPorCuit acumula por CUIT la ventana (desdeExclusivo, hasta] (RN-02): facturas (tipo 11) con CAE suman y sus NC
 // (tipo 13) con CAE restan solo si la factura asociada también está en la ventana; las pendientes van aparte, en trámite.
-// Un comprobante sin fecha_cbte (pendiente sin número) entra por la fecha de alta en hora de Buenos Aires (UTC−3 fijo, ver ConsultaFacturadoPorCuit).
+// Un comprobante sin fecha_cbte (pendiente sin número) entra por la fecha de alta en hora de Buenos Aires (shared/reloj).
 func (*Repositorio) FacturadoPorCuit(ctx context.Context, q db.Ejecutor, desdeExclusivo, hasta string) (map[string]dominio.AcumuladoCuit, error) {
-	filas, err := q.QueryContext(ctx, ConsultaFacturadoPorCuit, desdeExclusivo, hasta)
+	desdeUTC, err := finDelDia(desdeExclusivo)
+	if err != nil {
+		return nil, err
+	}
+	hastaUTC, err := finDelDia(hasta)
+	if err != nil {
+		return nil, err
+	}
+	filas, err := q.QueryContext(ctx, ConsultaFacturadoPorCuit, desdeExclusivo, hasta, desdeUTC, hastaUTC)
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: acumulado por CUIT: %w", err)
 	}

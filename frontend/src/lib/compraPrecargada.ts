@@ -3,6 +3,7 @@
 import { borradorVacio, type Borrador, type LineaBorrador } from './compra'
 import type { Compra } from './comprasApi'
 import { impuestosDesdePreferencia } from './impuestosBoleta'
+import { centavosAEntrada } from './dinero'
 import type { ClienteProductos, Producto } from './productosApi'
 import type { FichaProveedor } from './proveedores'
 import type { Pedido } from './reposicionApi'
@@ -80,6 +81,7 @@ export async function compraParaCorregir(c: Compra, productosApi: Pick<ClientePr
       numero: c.numeroComprobante ?? '',
       pedidoId: c.pedidoId,
       lineas: r.lineas,
+      descuento: c.descuentoCentavos === undefined ? '' : centavosAEntrada(c.descuentoCentavos),
       ...(vence !== null ? { pago: { estado: 'PENDIENTE' as const, vence } } : {}),
     },
     aviso: conSalteados('La compra anterior quedó anulada. Corregí lo que estaba mal y guardá esta.', r.salteados),

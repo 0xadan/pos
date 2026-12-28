@@ -1,5 +1,5 @@
 // T-DIS-06, correcciones de la revisión F4 (caja y seguridad):
-//   - RN-15: en Clientes la lectura del lector se ignora con error (no se escribe en «Paga ahora» ni envía el cobro);
+//   - RN-15: en Clientes la lectura del lector se ignora con error (no se escribe en «Cuánto paga» ni envía el cobro);
 //     en Productos, Aumento masivo y un diálogo encima («Quitar código») la ignoran con error, y la ficha sin modal
 //     encima sigue llenando el código.
 //   - Cierre coherente: Alt+V cierra la confirmación del aumento como Esc.
@@ -49,16 +49,16 @@ test.describe('T-DIS-06, revisión F4', () => {
     const movs = page.getByTestId('movimiento-fila')
     await expect(movs).toHaveCount(1)
     await page.getByTestId('cobrar-cuenta').click()
-    const cobro = page.getByRole('dialog', { name: 'Cobrar deuda' })
-    const monto = cobro.getByLabel('Paga ahora')
-    await expect(monto).toHaveValue('$8.000')
+    const cobro = page.getByTestId('ventana-cobro-cc')
+    const monto = cobro.getByLabel('Cuánto paga')
+    await expect(monto).toHaveValue('8.000')
     await monto.click()
     const antes = await tonosError(page)
     await leer(page)
     await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
     await expect(page.getByTestId('aviso-lector')).toHaveText('En esta pantalla no se puede escanear.')
     await expect(cobro).toBeVisible()
-    await expect(monto).toHaveValue('$8.000')
+    await expect(monto).toHaveValue('8.000')
     await page.waitForTimeout(500)
     const r = await page.request.get(`/api/clientes/${id}/movimientos`)
     expect(((await r.json()) as { movimientos: unknown[] }).movimientos).toHaveLength(1)
@@ -76,7 +76,7 @@ test.describe('T-DIS-06, revisión F4', () => {
   })
 
   // RN-15: Aumento masivo y un diálogo encima ignoran la lectura con error; la ficha sin modal la recibe.
-  test('productos: lectura en Aumento masivo y con «Quitar código» abierto suena el error; en la ficha llena el código', async ({ page }) => {
+  test('productos: lectura en Aumento masivo y con «Dar de baja» abierto suena el error; en la ficha llena el código', async ({ page }) => {
     await contarTonosError(page)
     await abrirEmparejada(page)
     const id = await asegurarProducto(page, {
@@ -86,31 +86,28 @@ test.describe('T-DIS-06, revisión F4', () => {
     })
 
     await page.goto(`/${RUTA_GESTION.productosAumento}`)
-    await expect(page.getByRole('heading', { name: 'Aumento masivo', level: 1 })).toBeVisible()
+    await expect(page.getByTestId('pestana-aumento')).toHaveAttribute('aria-current', 'page')
     let antes = await tonosError(page)
     await leer(page)
     await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
 
     await page.goto(`/${RUTA_GESTION.producto(id)}`)
     await expect(page.getByRole('heading', { name: `Lector Prod ${SUF}`, level: 2 })).toBeVisible()
-    await page.getByRole('button', { name: 'Cambiar código 7798006200021' }).click()
-    await page.getByRole('button', { name: 'Quitar código 7798006200021' }).click()
-    const quitar = page.getByRole('dialog', { name: 'Quitar código' })
-    await expect(quitar).toBeVisible()
+    await expect(page.getByLabel('Código 7798006200021')).toHaveValue('7798006200021')
+    await page.getByTestId('ficha-baja').click()
+    const baja = page.getByTestId('modal-baja-producto')
+    await expect(baja).toBeVisible()
     antes = await tonosError(page)
     await leer(page)
     await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
-    await expect(quitar).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(quitar).toHaveCount(0)
-    await page.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(page.getByLabel('Agregar código')).toHaveCount(0)
-    await expect(page.getByTestId('codigo-chip')).toHaveCount(2)
+    await expect(baja).toBeVisible()
+    await page.getByTestId('baja-cancelar').click()
+    await expect(page.getByLabel('Código principal', { exact: true })).toHaveValue('7798006200014')
 
-    // Sin modal encima, la lectura abre «Agregar código» con el código leído.
+    // Sin modal encima, la lectura llena un renglón de «Otro código o pack» con el código leído.
     antes = await tonosError(page)
     await leer(page)
-    await expect(page.getByLabel('Agregar código')).toHaveValue(LECTURA)
+    await expect(page.getByLabel('Otro código', { exact: true }).first()).toHaveValue(LECTURA)
     expect(await tonosError(page)).toBe(antes)
   })
 
@@ -119,13 +116,13 @@ test.describe('T-DIS-06, revisión F4', () => {
     await abrirEmparejada(page)
     await asegurarProducto(page, { nombre: `AltV ${SUF}`, marca: `MarcaAltV${SUF}`, precioCentavos: 100_000 })
     await page.goto(`/${RUTA_GESTION.productosAumento}`)
-    await page.getByLabel('Marca').fill(`MarcaAltV${SUF}`)
-    await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Importe fijo ($)' }).click()
-    await page.getByLabel('Aumento ($)').fill('50')
-    await page.getByRole('button', { name: 'Ver vista previa' }).click()
-    await expect(page.getByRole('heading', { name: 'Así quedan' })).toBeVisible()
+    await page.locator('#aum-marca').selectOption(`MarcaAltV${SUF}`)
+    await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Importe fijo' }).click()
+    await page.getByLabel('Aumento', { exact: true }).fill('50')
+    await page.getByRole('button', { name: 'Ver cómo quedan' }).click()
+    await expect(page.getByTestId('tabla-aumento')).toBeVisible()
     await page.getByTestId('aumento-aplicar').click()
-    const confirmar = page.getByRole('dialog', { name: 'Aplicar aumento' })
+    const confirmar = page.getByRole('dialog', { name: '¿Aplicar el aumento?' })
     await expect(confirmar).toBeVisible()
     await page.keyboard.press('Alt+v')
     await expect(confirmar).toHaveCount(0)
@@ -136,8 +133,8 @@ test.describe('T-DIS-06, revisión F4', () => {
   test('Esc con el foco en un campo: el primero suelta el campo, el segundo vuelve', async ({ page }) => {
     await abrirEmparejada(page)
     await page.goto(`/${RUTA_GESTION.productosAumento}`)
-    const marca = page.getByLabel('Marca')
-    await marca.click()
+    const marca = page.locator('#aum-marca')
+    await marca.focus()
     await expect(marca).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(marca).not.toBeFocused()
@@ -150,9 +147,9 @@ test.describe('T-DIS-06, revisión F4', () => {
   test('datos fiscales: cancelar el PIN borra el certificado pegado y la clave elegida', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page, 'facturacion')
-    const region = page.getByRole('region', { name: 'CUITs', exact: true })
+    const region = page.getByRole('region', { name: 'Facturación y tope', exact: true })
     await region.locator('[data-testid^="cuit-fila-"]').first().click()
-    await region.getByTestId('cuit-ficha').getByRole('button', { name: /^Cargar (certificado|el nuevo)$/ }).first().click()
+    await region.getByTestId('cuit-ficha').getByRole('button', { name: /^(Cargar|Renovar|Cambiar) .*certificado/ }).first().click()
     const modal = page.getByRole('dialog', { name: /^Certificado nuevo de / })
     await expect(modal).toBeVisible()
     await modal.getByRole('button', { name: 'Otra forma: pegar el certificado' }).click()

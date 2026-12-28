@@ -194,3 +194,30 @@ func TestHTTP_FotoSugerida_DescargaFalla(t *testing.T) {
 		t.Errorf("el producto quedó con foto: %d", w.Code)
 	}
 }
+
+// RF-12 (T-NUE-28): un producto ya cargado con su código puede pedir la foto sugerida aunque nunca se haya
+// consultado; buscar no baja la foto y usarla la guarda con su atribución.
+func TestHTTP_FotoSugerida_ProductoGuardado_RF12(t *testing.T) {
+	a := nuevaAPISugerida(t)
+	y := id(t, a.pedir("POST", "/api/productos", a.yerba("5001")).quiere(t, http.StatusCreated).objeto(t))
+	ruta := fmt.Sprintf("/api/productos/%d/foto/sugerida", y)
+	a.pedir("POST", ruta+"/buscar", nil).quiereError(t, http.StatusNotFound, "sin_foto_sugerida")
+	a.pedir("POST", fmt.Sprintf("/api/productos/%d/codigos", y), codigo(falso.EANEncontrado, 1, nil)).quiere(t, http.StatusCreated)
+	m := a.pedir("POST", ruta+"/buscar", nil).quiere(t, http.StatusOK).objeto(t)
+	// ADR 0135: cada opción lleva su fuente en la dirección; la primera va también suelta.
+	const urlFalso = rutaMiniatura + "?fuente=falso"
+	if m["codigo"] != falso.EANEncontrado || m["url"] != urlFalso || m["fuente"] != "falso" {
+		t.Fatalf("sugerida = %v", m)
+	}
+	ops, _ := m["opciones"].([]any)
+	if len(ops) != 1 {
+		t.Fatalf("opciones = %v; quiero 1", m["opciones"])
+	}
+	if op, _ := ops[0].(map[string]any); op["codigo"] != falso.EANEncontrado || op["url"] != urlFalso || op["fuente"] != "falso" {
+		t.Errorf("opción = %v", ops[0])
+	}
+	if a.descargas.Llamadas() != 0 {
+		t.Error("buscar no tiene que bajar la foto")
+	}
+	a.pedir("POST", ruta, map[string]any{"codigo": falso.EANEncontrado}).quiere(t, http.StatusOK)
+}

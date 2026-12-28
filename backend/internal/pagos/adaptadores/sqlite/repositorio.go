@@ -14,6 +14,7 @@ import (
 	"pos/backend/internal/pagos/servicio"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/usuarios"
 )
 
 // Repositorio persiste CUITs y cuentas de cobro en SQLite.
@@ -30,11 +31,8 @@ func NuevoRepositorio(_ *db.Base) *Repositorio {
 
 // DuenoConPIN devuelve el ID del Dueño activo con PIN configurado.
 func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error) {
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM usuario
-		WHERE rol = 'DUENO' AND activo = 1 AND deleted_at IS NULL AND pin_hash IS NOT NULL
-		ORDER BY id LIMIT 1`).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	id, err := usuarios.DuenoConPIN(ctx, q)
+	if errors.Is(err, usuarios.ErrPINSinConfigurar) {
 		return 0, &dominio.Error{Codigo: dominio.CodigoFaltaDueno, Mensaje: "Falta configurar el PIN del Dueño."}
 	}
 	if err != nil {
@@ -112,8 +110,7 @@ func (*Repositorio) InsertarCuit(ctx context.Context, tx db.Ejecutor, d dominio.
 		INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at)
 		VALUES (?, ?, 1, ?, ?)`, d.CUIT, d.RazonSocial, f, f)
 	if err != nil {
-		m := err.Error()
-		if strings.Contains(m, "cuit duplicado") || strings.Contains(m, "UNIQUE constraint failed: cuit_monotributo.cuit") {
+		if db.EsRegla(err, "cuit duplicado") || db.EsUnico(err, "cuit_monotributo.cuit") {
 			return dominio.CuitMonotributo{}, dominio.ErrCuitRepetido
 		}
 		return dominio.CuitMonotributo{}, fmt.Errorf("insertar cuit: %w", err)
@@ -162,7 +159,7 @@ func (r *Repositorio) CambiarEstadoCuit(ctx context.Context, tx db.Ejecutor, cui
 			WHERE cuit = ? AND activo = 1`, f, f, cuit)
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "cuentas activas") {
+		if db.EsRegla(err, "cuentas activas") {
 			return dominio.CuitMonotributo{}, dominio.ErrCuitConCuentas
 		}
 		return dominio.CuitMonotributo{}, fmt.Errorf("cambiar estado cuit: %w", err)
@@ -198,12 +195,29 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 		factDesde            sql.NullString
 		rubro                sql.NullInt64
 		cre, upd             string
+
+		mpEstado, mpProbada, mpOK, mpCUIT sql.NullString
+		manual, point                     sql.NullBool
 	)
 	if err := scan(&c.ID, &c.CUIT, &tipo, &c.Nombre, &alias, &cvu, &termID,
-		&trans, &qr, &tarj, &act, &cre, &upd, &userID, &store, &pos, &ver, &sonido, &fact, &factDesde, &rubro); err != nil {
+		&trans, &qr, &tarj, &act, &cre, &upd, &userID, &store, &pos, &ver, &sonido, &fact, &factDesde, &rubro,
+		&mpEstado, &mpProbada, &mpOK, &mpCUIT, &manual, &point); err != nil {
 		return dominio.CuentaCobro{}, err
 	}
 	c.Tipo = dominio.TipoCuenta(tipo)
+	c.Conexion = dominio.ConexionMP{Estado: mpEstado.String, CUIT: mpCUIT.String}
+	for _, f := range []struct {
+		v sql.NullString
+		d **time.Time
+	}{{mpProbada, &c.Conexion.ProbadaEn}, {mpOK, &c.Conexion.UltimaOK}} {
+		if f.v.Valid {
+			t, err := db.LeerFecha(f.v.String)
+			if err != nil {
+				return dominio.CuentaCobro{}, err
+			}
+			*f.d = &t
+		}
+	}
 	if alias.Valid {
 		c.Alias = &alias.String
 	}
@@ -225,6 +239,8 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 	c.AdmiteTransferencia = trans == 1
 	c.AdmiteQR = qr == 1
 	c.AdmiteTarjeta = tarj == 1
+	c.SinTarjetaManual = c.AdmiteTarjeta && manual.Valid && !manual.Bool
+	c.SinPoint = c.AdmiteTarjeta && point.Valid && !point.Bool
 	c.Activo = act == 1
 	c.VerCobros = ver == 1
 	c.SonidoCobros = sonido == 1
@@ -272,7 +288,8 @@ func (*Repositorio) ListarCuentas(ctx context.Context, q db.Ejecutor, incluirBaj
 		SELECT id, cuit, tipo, nombre, alias, cvu, terminal_id,
 		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
 		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros,
-		       facturar_automatico, facturar_desde, rubro_id
+		       facturar_automatico, facturar_desde, rubro_id,
+		       mp_estado, mp_probada_en, mp_ultima_ok_en, mp_cuit, admite_tarjeta_manual, admite_point
 		FROM cuenta_cobro %s
 		ORDER BY activo DESC, id ASC`, where))
 	if err != nil {
@@ -297,7 +314,8 @@ func (*Repositorio) ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) 
 		SELECT id, cuit, tipo, nombre, alias, cvu, terminal_id,
 		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
 		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros,
-		       facturar_automatico, facturar_desde, rubro_id
+		       facturar_automatico, facturar_desde, rubro_id,
+		       mp_estado, mp_probada_en, mp_ultima_ok_en, mp_cuit, admite_tarjeta_manual, admite_point
 		FROM cuenta_cobro WHERE id = ?`, id)
 	c, err := leerCuenta(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -317,16 +335,12 @@ func boolInt(b bool) int {
 }
 
 func mapearErrorCuenta(err error) error {
-	if err == nil {
-		return nil
-	}
-	m := err.Error()
 	switch {
-	case strings.Contains(m, "nombre activo repetido") || strings.Contains(m, "UNIQUE constraint failed: cuenta_cobro.nombre"):
+	case db.EsRegla(err, "nombre activo repetido") || db.EsUnico(err, "cuenta_cobro.nombre"):
 		return dominio.ErrNombreRepetido
-	case strings.Contains(m, "mp_user_id activo repetido") || strings.Contains(m, "UNIQUE constraint failed: cuenta_cobro.mp_user_id"):
+	case db.EsRegla(err, "mp_user_id activo repetido") || db.EsUnico(err, "cuenta_cobro.mp_user_id"):
 		return dominio.ErrCuentaMPRepetida
-	case strings.Contains(m, "requiere un CUIT activo"):
+	case db.EsRegla(err, "requiere un CUIT activo"):
 		return dominio.ErrCuitInactivo
 	default:
 		return err
@@ -338,10 +352,12 @@ func (r *Repositorio) InsertarCuenta(ctx context.Context, tx db.Ejecutor, d domi
 	f := db.Fecha(ahora)
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO cuenta_cobro
-			(cuit, tipo, nombre, alias, cvu, terminal_id, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+			(cuit, tipo, nombre, alias, cvu, terminal_id, admite_transferencia, admite_qr, admite_tarjeta,
+			 admite_tarjeta_manual, admite_point, activo, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 		d.CUIT, string(d.Tipo), d.Nombre, d.Alias, d.CVU, d.TerminalID,
-		boolInt(d.AdmiteTransferencia), boolInt(d.AdmiteQR), boolInt(d.AdmiteTarjeta), f, f)
+		boolInt(d.AdmiteTransferencia), boolInt(d.AdmiteQR), boolInt(d.AdmiteTarjeta),
+		apagada(d.SinTarjetaManual), apagada(d.SinPoint), f, f)
 	if err != nil {
 		return dominio.CuentaCobro{}, mapearErrorCuenta(fmt.Errorf("insertar cuenta: %w", err))
 	}
@@ -367,10 +383,12 @@ func (r *Repositorio) ActualizarCuenta(ctx context.Context, tx db.Ejecutor, id i
 	res, err := tx.ExecContext(ctx, `
 		UPDATE cuenta_cobro
 		SET cuit = ?, tipo = ?, nombre = ?, alias = ?, cvu = ?, terminal_id = ?,
-		    admite_transferencia = ?, admite_qr = ?, admite_tarjeta = ?, updated_at = ?
+		    admite_transferencia = ?, admite_qr = ?, admite_tarjeta = ?, admite_tarjeta_manual = ?, admite_point = ?,
+		    updated_at = ?
 		WHERE id = ?`,
 		d.CUIT, string(d.Tipo), d.Nombre, d.Alias, d.CVU, d.TerminalID,
 		boolInt(d.AdmiteTransferencia), boolInt(d.AdmiteQR), boolInt(d.AdmiteTarjeta),
+		apagada(d.SinTarjetaManual), apagada(d.SinPoint),
 		db.Fecha(ahora), id)
 	if err != nil {
 		return dominio.CuentaCobro{}, mapearErrorCuenta(fmt.Errorf("actualizar cuenta: %w", err))
@@ -422,4 +440,23 @@ func (r *Repositorio) CambiarEstadoCuenta(ctx context.Context, tx db.Ejecutor, i
 	}
 	c, _, err := r.ObtenerCuenta(ctx, tx, id)
 	return c, err
+}
+
+// AnotarConexionMP guarda lo último que Mercado Pago dijo del token de la cuenta. cuit "" no cambia el guardado.
+func (*Repositorio) AnotarConexionMP(ctx context.Context, q db.Ejecutor, id int64, estado, cuit string, ahora time.Time) error {
+	f := db.Fecha(ahora)
+	if _, err := q.ExecContext(ctx, `UPDATE cuenta_cobro SET mp_estado = ?, mp_probada_en = ?,
+		mp_ultima_ok_en = CASE WHEN ? = 'ok' THEN ? ELSE mp_ultima_ok_en END, mp_cuit = COALESCE(NULLIF(?, ''), mp_cuit)
+		WHERE id = ? AND tipo = 'MP'`, estado, f, estado, f, cuit, id); err != nil {
+		return fmt.Errorf("anotar la conexión con Mercado Pago: %w", err)
+	}
+	return nil
+}
+
+// apagada guarda 0 cuando esa tarjeta no se admite y NULL cuando sigue a admite_tarjeta.
+func apagada(sin bool) any {
+	if sin {
+		return 0
+	}
+	return nil
 }

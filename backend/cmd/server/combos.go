@@ -6,7 +6,8 @@ import (
 
 // T-PC5-12 (RF-85 a): config/combos.json con los umbrales de los combos sugeridos. Sin el archivo
 // rigen los valores iniciales; los campos ausentes toman el valor inicial y uno inválido o
-// desconocido corta el arranque.
+// desconocido hace usar los valores iniciales
+// y queda en el registro (ADR 0075).
 func decodificarConfigCombos(b []byte) (ofdom.ConfigCombos, error) {
 	return decodificarJSON(b, "combos.json", ofdom.ConfigCombosPorDefecto())
 }

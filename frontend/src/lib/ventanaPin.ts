@@ -2,7 +2,6 @@
 // El PIN admite de 4 a 8 dígitos (`ValidarFormatoPIN` del backend); se confirma con «Aceptar» o Enter:
 // nunca se envía solo. La validación es del backend: acá solo se junta y se manda.
 import { formatearPantalla } from './dinero'
-import type { TeclaPin } from './tecladoNumerico'
 
 export const PIN_MIN = 4
 export const PIN_MAX = 8
@@ -24,22 +23,18 @@ export function pinDesdeTexto(texto: string): string {
   return texto.replace(/\D/g, '').slice(0, PIN_MAX)
 }
 
-/** PIN después de una tecla en pantalla (la vacía no hace nada; ⌫ borra el último). */
-export function aplicarTeclaPin(pin: string, tecla: TeclaPin): string {
-  if (tecla === '') return pin
-  if (tecla === '⌫') return pin.slice(0, -1)
-  return pinDesdeTexto(pin + tecla)
-}
-
 /** El PIN tiene un largo que el backend puede aceptar. */
 export function pinListo(pin: string): boolean {
   return /^\d+$/.test(pin) && pin.length >= PIN_MIN && pin.length <= PIN_MAX
 }
 
-/** Puntos de progreso: cuatro de guía; con más dígitos, uno por dígito (llenos los escritos). */
-export function puntosPin(pin: string): boolean[] {
-  const total = Math.max(PIN_MIN, pin.length)
-  return Array.from({ length: total }, (_, i) => i < pin.length)
+/**
+ * Al confirmar una ventana con otros campos además del PIN: con el PIN vacío y `Enter` en otro campo, se pasa al PIN sin
+ * error (U-098). `yaEnElPin`: el foco está en el PIN o se apretó el botón de confirmar.
+ */
+export function pasoPinAlConfirmar(pin: string, yaEnElPin: boolean): 'pasar' | 'error' | 'listo' {
+  if (pinListo(pin)) return 'listo'
+  return pin === '' && !yaEnElPin ? 'pasar' : 'error'
 }
 
 /** ¿El Dueño está verificado? Entonces la ventanita no se pinta: se manda `pin: ""` (RN-21). */
@@ -115,10 +110,6 @@ export const LINEA_PIN = {
   sena: 'Devolver la seña',
   envase: 'Devolver el envase',
 } as const
-
-export function lineaPinDevolucion(centavos: number): string {
-  return `Devolver ${formatearPantalla(centavos)}`
-}
 
 export function lineaPinCobroManual(centavos: number): string {
   return `Cobro a mano de ${formatearPantalla(centavos)}`

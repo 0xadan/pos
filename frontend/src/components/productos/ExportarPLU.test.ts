@@ -11,7 +11,7 @@
 //   Estado inicial: sin mensajes (ni role="alert") y sin llamar a la API.
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
-import ExportarPLU from './ExportarPLU.svelte'
+import ExportarPLU, { textoUltimaExportacion } from './ExportarPLU.svelte'
 import type { ClienteProductos } from '../../lib/productosApi'
 
 describe('ExportarPLU (ADR 0028)', () => {
@@ -20,7 +20,18 @@ describe('ExportarPLU (ADR 0028)', () => {
     const h = render(ExportarPLU, { props: { productosApi } }).body
     expect(productosApi.exportarPLU).not.toHaveBeenCalled()
     expect(h).not.toContain('role="alert"')
-    expect(h).not.toContain('Listo:')
+    expect(h).not.toContain('Se exportaron')
     expect(h).toMatch(/data-testid="exportar-plu-resultado"[^>]*aria-live="polite"|aria-live="polite"[^>]*data-testid="exportar-plu-resultado"/)
+  })
+})
+
+// U-049: el backend informa la fecha del archivo, que puede haberse escrito vacío sin que nadie exportara nada.
+describe('textoUltimaExportacion (U-049)', () => {
+  it('sin archivo o con el archivo sin productos dice «Todavía no se exportó»', () => {
+    expect(textoUltimaExportacion({ actualizada: null, productos: 0 })).toBe('Todavía no se exportó')
+    expect(textoUltimaExportacion({ actualizada: '2026-12-26T16:09:00-03:00', productos: 0 })).toBe('Todavía no se exportó')
+  })
+  it('con productos en el archivo dice cuándo', () => {
+    expect(textoUltimaExportacion({ actualizada: '2026-12-26T16:09:00-03:00', productos: 3 })).toContain('26/12')
   })
 })

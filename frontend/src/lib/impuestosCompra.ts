@@ -15,31 +15,54 @@ export interface ImpuestoCompra {
 export interface ImpuestoAGuardar {
   id?: number
   nombre: string
-  pb: number
+  pb: number | null
+}
+
+/** Un renglón de la lista de Configuración: `pb` null es un impuesto «a mano», que no suma nada al costo. */
+export interface ImpuestoConfig {
+  id: number
+  nombre: string
+  pb: number | null
+  esIva: boolean
+}
+
+export interface ListaImpuestos {
+  impuestos: ImpuestoConfig[]
+  /** Alícuotas de IVA quitadas (2100, 1050). */
+  ivaQuitados: number[]
 }
 
 export interface ClienteImpuestosCompra {
+  /** Los que se pueden sumar al costo (sin los «a mano»). */
   listar(): Promise<ImpuestoCompra[]>
-  guardar(pin: string, impuestos: ImpuestoAGuardar[]): Promise<ImpuestoCompra[]>
+  listarTodo(): Promise<ListaImpuestos>
+  guardar(pin: string, impuestos: ImpuestoAGuardar[], iva?: { quitar: number[]; reponer: number[] }): Promise<ListaImpuestos>
 }
 
-function mapear(r: unknown): ImpuestoCompra[] {
-  const filas = typeof r === 'object' && r !== null ? (r as Record<string, unknown>).impuestos : undefined
-  if (!Array.isArray(filas)) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-  return filas.map((v) => {
-    const o = v as Record<string, unknown>
-    if (typeof o.id !== 'number' || typeof o.nombre !== 'string' || typeof o.pb !== 'number') throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-    return { id: o.id, nombre: o.nombre, pb: o.pb, esIva: o.es_iva === true }
+function mapear(r: unknown): ListaImpuestos {
+  const o = typeof r === 'object' && r !== null ? (r as Record<string, unknown>) : {}
+  if (!Array.isArray(o.impuestos)) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+  const impuestos = o.impuestos.map((v) => {
+    const i = v as Record<string, unknown>
+    if (typeof i.id !== 'number' || typeof i.nombre !== 'string' || (typeof i.pb !== 'number' && i.pb !== null)) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+    return { id: i.id, nombre: i.nombre, pb: i.pb, esIva: i.es_iva === true }
   })
+  return { impuestos, ivaQuitados: Array.isArray(o.iva_quitados) ? o.iva_quitados.filter((x): x is number => typeof x === 'number') : [] }
 }
+
+/** Los que suman al costo. */
+export const conAlicuota = (l: readonly ImpuestoConfig[]): ImpuestoCompra[] => l.filter((i): i is ImpuestoCompra => i.pb !== null)
 
 export function crearClienteImpuestosCompra(api: Api): ClienteImpuestosCompra {
+  const listarTodo = async (): Promise<ListaImpuestos> => mapear(await api.pedir<unknown>('GET', '/api/catalogo/impuestos-compra'))
   return {
+    listarTodo,
     async listar() {
-      return mapear(await api.pedir<unknown>('GET', '/api/catalogo/impuestos-compra'))
+      return conAlicuota((await listarTodo()).impuestos)
     },
-    async guardar(pin, impuestos) {
-      return mapear(await api.pedir<unknown>('PUT', '/api/catalogo/impuestos-compra', { pin, impuestos }))
+    async guardar(pin, impuestos, iva) {
+      const extra = { ...(iva?.quitar.length ? { quitar_iva: iva.quitar } : {}), ...(iva?.reponer.length ? { reponer_iva: iva.reponer } : {}) }
+      return mapear(await api.pedir<unknown>('PUT', '/api/catalogo/impuestos-compra', { pin, impuestos, ...extra }))
     },
   }
 }
@@ -47,15 +70,6 @@ export function crearClienteImpuestosCompra(api: Api): ClienteImpuestosCompra {
 /** «IVA 21 %» ya trae el número en el nombre; a los demás se les agrega: «Ingresos Brutos 3 %». */
 export function rotuloImpuesto(i: ImpuestoCompra): string {
   return i.esIva ? i.nombre : `${i.nombre} ${pbAEntrada(i.pb)} %`
-}
-
-/** Tildar un IVA destilda el otro; los demás se suman. */
-export function alternarImpuesto(lista: readonly ImpuestoCompra[], elegidos: readonly number[], id: number): number[] {
-  if (elegidos.includes(id)) return elegidos.filter((e) => e !== id)
-  const nuevo = lista.find((i) => i.id === id)
-  if (nuevo === undefined) return [...elegidos]
-  const base = nuevo.esIva ? elegidos.filter((e) => lista.find((i) => i.id === e)?.esIva !== true) : elegidos
-  return [...base, id]
 }
 
 /** Lo que entiende `POST /api/catalogo/costo-con-impuestos`: el IVA elegido y la suma de los demás. */
@@ -68,16 +82,6 @@ export function pbDeElegidos(lista: readonly ImpuestoCompra[], elegidos: readonl
     else otrosPb += i.pb
   }
   return { ivaPb, otrosPb }
-}
-
-/** Los ids que corresponden a cómo pasa los precios un proveedor (su IVA y, si hay uno igual, su «otros»). */
-export function idsDePreferencia(lista: readonly ImpuestoCompra[], ivaPb: number, otrosPb: number): number[] {
-  const ids: number[] = []
-  const iva = lista.find((i) => i.esIva && i.pb === ivaPb)
-  if (iva !== undefined) ids.push(iva.id)
-  const otro = otrosPb > 0 ? lista.find((i) => !i.esIva && i.pb === otrosPb) : undefined
-  if (otro !== undefined) ids.push(otro.id)
-  return ids
 }
 
 /** «3», «10,5» → pb entre 1 y 10000; null si no se entiende. */

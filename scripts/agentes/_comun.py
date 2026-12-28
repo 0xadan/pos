@@ -239,9 +239,9 @@ def leer_estados_tareas(carpeta: Path) -> list[dict]:
         return res
     for estado in sorted(carpeta.glob("*/ESTADO.md")):
         txt = estado.read_text(encoding="utf-8")
-        # Dos formatos: tabla (| Fase actual | … |) o lista (- Fase: …).
+        # Tres formatos: tabla (| Fase actual | … |), lista (- Fase: …) o renglón (Fase actual: …).
         fase = re.search(r"^\|\s*Fase actual\s*\|\s*(.+?)\s*\|", txt, re.M) or re.search(
-            r"^-\s*Fase:\s*(.+?)\s*$", txt, re.M
+            r"^(?:-\s*Fase|Fase actual):\s*(.+?)\s*$", txt, re.M
         )
         prox = re.search(r"^\|\s*Próximo paso\s*\|\s*(.+?)\s*\|", txt, re.M) or re.search(
             r"^-\s*Próximo paso:\s*(.+?)\s*$", txt, re.M

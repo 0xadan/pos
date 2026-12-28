@@ -3,6 +3,7 @@
 // enteros; nada de float. Las reglas (prorrateo del ajuste, concepto obligatorio) las valida el backend igual.
 import { formatearPantalla } from './dinero'
 import { entradaDesdeTexto } from './montoEntrada'
+import { partesAR } from './fechaAR'
 
 /** Entrada de porcentaje con el % adentro del campo, como el lienzo: «10» → «10 %». */
 export function formatearPorcentajeEntrada(entrada: string): string {
@@ -26,12 +27,6 @@ export const ATAJOS_FONDO: readonly { id: string; nombre: string; centavos: numb
   centavos: p * 100,
 }))
 
-/** Botón del pie con el importe («Retirar $5.000»); sin importe, solo el verbo («Abrir turno con» → «Abrir turno»). */
-export function rotuloConImporte(verbo: string, centavos: number | null): string {
-  if (centavos === null) return verbo.replace(/ con$/, '')
-  return `${verbo} ${formatearPantalla(centavos)}`
-}
-
 export interface PreviaAjuste {
   totalActualCentavos: number
   /** Con signo: negativo en un descuento. */
@@ -39,14 +34,8 @@ export interface PreviaAjuste {
   totalNuevoCentavos: number
 }
 
-/** Recuadro del Ajuste: «$23.200 − $2.320» / «Nuevo total $20.880» (cifras del backend). */
-export function textoPreviaAjuste(p: PreviaAjuste): { cuenta: string; nuevo: string } {
-  const signo = p.ajusteCentavos < 0 ? '−' : '+'
-  return {
-    cuenta: `${formatearPantalla(p.totalActualCentavos)} ${signo} ${formatearPantalla(Math.abs(p.ajusteCentavos))}`,
-    nuevo: `Nuevo total ${formatearPantalla(p.totalNuevoCentavos)}`,
-  }
-}
+/** Con qué se abre la ventana de seña y envases. */
+export type ModoModalSenaEnvase = 'agregar_sena' | 'agregar_envase' | 'devolver'
 
 export type TipoMovimiento = 'RETIRO' | 'INGRESO'
 export type MotivoMovimiento = 'servicio' | 'cambio' | 'aporte' | 'otro'
@@ -75,14 +64,15 @@ export type ResultadoConcepto = { ok: true; concepto: string | null } | { ok: fa
  * Concepto que se manda: el texto de la píldora o lo escrito en «Otro». El retiro puede ir sin concepto; el ingreso
  * no (RN-22: hoy el backend lo exige). Ninguna píldora manda un concepto vacío.
  */
-export function conceptoMovimiento(tipo: TipoMovimiento, motivo: MotivoMovimiento | null, otro: string): ResultadoConcepto {
+export function conceptoMovimiento(tipo: TipoMovimiento, motivo: MotivoMovimiento | null, otro: string, detalle = ''): ResultadoConcepto {
   const opcion = motivo === null ? undefined : motivosDe(tipo).find((m) => m.id === motivo)
   const obligatorio = tipo === 'INGRESO'
+  const extra = detalle.trim()
   if (opcion === undefined) {
-    return obligatorio ? { ok: false, mensaje: 'Elegí el motivo del ingreso.', foco: 'motivo' } : { ok: true, concepto: null }
+    return obligatorio ? { ok: false, mensaje: 'Elegí el motivo del ingreso.', foco: 'motivo' } : { ok: true, concepto: extra || null }
   }
-  if (opcion.id !== 'otro') return { ok: true, concepto: opcion.nombre }
-  const texto = otro.trim()
+  if (opcion.id !== 'otro') return { ok: true, concepto: extra === '' ? opcion.nombre : `${opcion.nombre}: ${extra}` }
+  const texto = otro.trim() || extra
   if (texto !== '') return { ok: true, concepto: texto }
   return obligatorio ? { ok: false, mensaje: 'Escribí el motivo del ingreso.', foco: 'otro' } : { ok: true, concepto: null }
 }
@@ -96,19 +86,9 @@ export function conceptoProveedor(factura: string): string | null {
   return t === '' ? null : `Factura ${t}`
 }
 
-const PARTES_AR = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/Argentina/Buenos_Aires',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
-function partesAR(d: Date): { fecha: string; anio: string; mes: string; dia: string; hora: string } {
-  const p = Object.fromEntries(PARTES_AR.formatToParts(d).map((x) => [x.type, x.value]))
-  return { fecha: `${p.year}-${p.month}-${p.day}`, anio: p.year, mes: p.month, dia: p.day, hora: `${p.hour}:${p.minute}` }
+function partes(d: Date): { fecha: string; anio: string; mes: string; dia: string; hora: string } {
+  const p = partesAR(d)
+  return { fecha: `${p.anio}-${p.mes}-${p.dia}`, anio: p.anio, mes: p.mes, dia: p.dia, hora: `${p.hora}:${p.minuto}` }
 }
 
 function diaAnterior(fecha: string): string {
@@ -117,12 +97,21 @@ function diaAnterior(fecha: string): string {
   return f.toISOString().slice(0, 10)
 }
 
+/** «desde las 08:00» si el turno se abrió hoy; si no, con el día: «desde ayer 08:00», «desde el 23/12 08:00». */
+export function textoDesdeApertura(aperturaISO: string, ahora: Date): string {
+  const pa = partes(new Date(aperturaISO))
+  const ph = partes(ahora)
+  if (pa.fecha === ph.fecha) return `desde las ${pa.hora}`
+  if (pa.fecha === diaAnterior(ph.fecha)) return `desde ayer ${pa.hora}`
+  return `desde el ${pa.dia}/${pa.mes}${pa.anio === ph.anio ? '' : `/${pa.anio}`} ${pa.hora}`
+}
+
 /** «El último turno cerró ayer a las 21:10.» en hora de Buenos Aires; null si la fecha no se entiende. */
 export function textoUltimoCierre(cierreISO: string, ahora: Date): string | null {
   const c = new Date(cierreISO)
   if (Number.isNaN(c.getTime())) return null
-  const pc = partesAR(c)
-  const ph = partesAR(ahora)
+  const pc = partes(c)
+  const ph = partes(ahora)
   let cuando: string
   if (pc.fecha === ph.fecha) cuando = 'hoy'
   else if (pc.fecha === diaAnterior(ph.fecha)) cuando = 'ayer'

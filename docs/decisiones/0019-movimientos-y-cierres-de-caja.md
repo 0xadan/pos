@@ -65,8 +65,16 @@ Decisiones del Dueño (2026-12-06, `docs/tareas/T-PC1-18/ESTADO.md`): `R`, `Alt+
 
 ### Riesgos aceptados
 - **Nombre de proveedor al reimprimir.** Como `contabilidad` lee el nombre de `proveedor` al imprimir o reimprimir, si se renombra un proveedor después de un turno cerrado, una reimpresión `F6` mostrará el nombre vigente. Se acepta como compromiso para evitar duplicar nombres en `movimiento_caja` fuera del modelo 7.2.
-- **Doble envío accidental de un movimiento.** Sin clave idempotente en `movimiento_caja` (7.2), se evita en pantalla bloqueando el envío mientras la petición está en curso (`enviando`).
+- **Doble envío de un movimiento.** Ya no se acepta: ver «Clave por envío» (2026-12-25).
 - **Impresión de más tras un reinicio.** Mismo riesgo aceptado de ADR 0018: la deduplicación del manejador `caja` vive en memoria dentro de la ventana de 120 s.
+
+## Clave por envío (2026-12-25, M6 de la auditoría, aprobado por el Dueño)
+Bloquear el botón mientras se envía no cubre la respuesta perdida: si el servidor guardaba el movimiento y se caía antes de contestar, el reintento registraba otro. Se usa la regla del ADR 0062:
+1. `movimiento_caja.clave_solicitud` (migración `0111_movimiento_caja_clave`): única, de 1 a 100 caracteres ASCII visibles; `NULL` solo en los movimientos anteriores. `POST /api/caja/movimientos` la exige: sin ella, `400` «Falta la clave de la solicitud.».
+2. La clave se busca al empezar la transacción, antes de mirar turno y proveedor. **Mismos datos** (tipo, monto, concepto y proveedor): `200` con el primer movimiento, sin otro pulso de cajón ni otro impreso, aunque el turno ya esté cerrado. **Otros datos:** `409 clave_repetida`, sin escribir nada.
+3. La pantalla guarda la clave y lo cargado antes de mandar (`lib/movimientoPendiente.ts`, uno por tipo) y los suelta cuando hay respuesta. Sin respuesta avisa «No sabemos si se registró…» y, aunque se cierre la ventana, el próximo envío de ese tipo usa esa clave. Al reabrir no reenvía sola: el movimiento abre el cajón, así que lo confirma la persona.
+4. En un pago a proveedor se guarda también el pago de la agenda elegido, con su importe: al saberse que entró, se marca pagado aunque la lista de pendientes no haya cargado. Si se elige otro proveedor, el aviso nombra al del pago sin respuesta y el botón no dice «Reintentar».
+5. La columna no está en 7.2 del documento maestro: propuesta `0137`, a la espera del Dueño.
 
 ## Cómo se revierte
 1. Agregar una migración posterior que elimine `movimiento_caja` y `caja_turno_cierre_valido` (sin editar `0008_movimiento_caja.sql` si ya se aplicó en una base real).

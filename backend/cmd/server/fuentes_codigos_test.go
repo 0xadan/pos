@@ -2,6 +2,8 @@
 // Con POS_EAN real salen, en orden, Open Food Facts y Precios Claros, y el transporte solo-loopback de TestMain
 // corta toda salida (el alta sigue «sin conexión»); con falso o apagado no se intenta ningún host. La llave
 // fuentes_codigos se edita con PIN y rige al instante.
+// RF-12 y RF-56 (ADR 0135): con POS_EAN real se suman Carrefour y Jumbo, solo para la foto; son las únicas salidas
+// nuevas, y con falso o apagado no existen.
 package main
 
 import (
@@ -9,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 
 	catalogodom "pos/backend/internal/catalogo/dominio"
@@ -23,6 +26,11 @@ var (
 	hostOFF      = "world.open" + "food" + "facts" + ".org"
 	hostFotosOFF = "images.open" + "food" + "facts" + ".org"
 	hostPC       = "d3e6htiiul5ek9" + ".cloudfront" + ".net"
+	// ADR 0135: catálogo y fotos de los supermercados.
+	hostCarrefour      = "www.carre" + "four" + ".com.ar"
+	hostJumbo          = "www.jum" + "bo" + ".com.ar"
+	hostFotosCarrefour = "carre" + "fourar.vtex" + "img.com.br"
+	hostFotosJumbo     = "jum" + "boargentina.vtex" + "img.com.br"
 )
 
 // RF-12 ADR 0049
@@ -59,6 +67,38 @@ func TestServidor_FuentesCodigos_SoloLoopback(t *testing.T) {
 		}
 	})
 
+	t.Run("los supermercados salen solo a sus dos catálogos y a sus dos hosts de fotos, y el transporte los corta", func(t *testing.T) {
+		vistos := registrarSalidas(t)
+		deFoto := fuentesFotoDe(config.EANOpenFoodFacts)
+		if len(deFoto) != 2 || deFoto[0].Fuente() != catalogodom.FuenteCarrefour || deFoto[1].Fuente() != catalogodom.FuenteJumbo {
+			t.Fatalf("fuentes de foto = %v; quiero Carrefour y después Jumbo", deFoto)
+		}
+		for _, f := range deFoto {
+			if _, err := f.Consultar(t.Context(), eanPrueba); !errors.Is(err, catalogodom.ErrEANSinConexion) {
+				t.Errorf("%s: err = %v; quiero ErrEANSinConexion (el transporte solo-loopback corta la salida)", f.Fuente(), err)
+			}
+		}
+		_, fotos := fuentesEANDe(config.EANOpenFoodFacts)
+		for _, h := range []string{hostFotosCarrefour, hostFotosJumbo} {
+			if _, err := fotos.Descargar(t.Context(), "https://"+h+"/arquivos/ids/1/foto.jpg"); err == nil {
+				t.Errorf("la descarga de la foto de %s salió de loopback", h)
+			}
+		}
+		quiero := []string{hostCarrefour, hostJumbo, hostFotosCarrefour, hostFotosJumbo}
+		if got := vistos.vistos(); !reflect.DeepEqual(got, quiero) {
+			t.Errorf("hosts a los que intentó salir = %v; quiero %v", got, quiero)
+		}
+		// Del catálogo de un supermercado no se baja ninguna foto, y sus fotos solo van por https.
+		for _, u := range []string{"https://" + hostCarrefour + "/a.jpg", "https://" + hostJumbo + "/a.jpg", "http://" + hostFotosCarrefour + "/a.jpg"} {
+			if _, err := fotos.Descargar(t.Context(), u); err == nil {
+				t.Errorf("Descargar(%s) sin error", u)
+			}
+		}
+		if got := vistos.vistos(); len(got) != len(quiero) {
+			t.Errorf("una dirección no permitida llegó al transporte (%v)", got[len(quiero):])
+		}
+	})
+
 	t.Run("falso y apagado no salen a ningún host", func(t *testing.T) {
 		vistos := registrarSalidas(t)
 		fuentes, fotos := fuentesEANDe(config.EANFalso)
@@ -76,6 +116,12 @@ func TestServidor_FuentesCodigos_SoloLoopback(t *testing.T) {
 		}
 		if _, err := fuentes[0].Consultar(t.Context(), eanPrueba); !errors.Is(err, catalogodom.ErrEANSinConexion) {
 			t.Errorf("apagado: err = %v; quiero ErrEANSinConexion", err)
+		}
+		// ADR 0135: con el falso o apagado no hay fuentes de foto de internet.
+		for _, modo := range []string{config.EANFalso, config.EANApagado} {
+			if deFoto := fuentesFotoDe(modo); len(deFoto) != 0 {
+				t.Errorf("%s: fuentes de foto = %v; quiero ninguna", modo, deFoto)
+			}
 		}
 		if got := vistos.vistos(); len(got) != 0 {
 			t.Errorf("hosts a los que intentó salir = %v; quiero ninguno", got)
@@ -98,16 +144,25 @@ func TestServidor_FuentesCodigos_SoloLoopback(t *testing.T) {
 		if s != http.StatusOK || json.Unmarshal(b, &r) != nil || r.Estado != "sin_conexion" || r.Nombre != "" || r.FotoSugerida != nil {
 			t.Fatalf("GET /api/catalogo/ean = %d %s; quiero 200 sin_conexion con los campos vacíos", s, b)
 		}
-		externos := []string{}
+		// La cadena va en orden; los supermercados se consultan a la vez que ella (ADR 0135, punto 3), una vez cada
+		// uno. Cualquier otro host es una salida que nadie decidió.
+		externos, supermercados := []string{}, []string{}
 		for _, h := range vistos.vistos() {
-			if h == hostOFF || h == hostPC {
+			switch {
+			case h == hostOFF || h == hostPC:
 				externos = append(externos, h)
-			} else if h != "127.0.0.1" && h != e.addr {
+			case h == hostCarrefour || h == hostJumbo:
+				supermercados = append(supermercados, h)
+			case h != "127.0.0.1" && h != e.addr:
 				t.Errorf("salida inesperada a %s", h)
 			}
 		}
 		if !reflect.DeepEqual(externos, []string{hostOFF, hostPC}) {
 			t.Errorf("fuentes intentadas = %v; quiero %v, en ese orden", externos, []string{hostOFF, hostPC})
+		}
+		slices.Sort(supermercados)
+		if !reflect.DeepEqual(supermercados, []string{hostCarrefour, hostJumbo}) {
+			t.Errorf("supermercados intentados = %v; quiero una vez %s y una vez %s", supermercados, hostCarrefour, hostJumbo)
 		}
 	})
 }

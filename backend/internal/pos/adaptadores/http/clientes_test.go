@@ -213,9 +213,10 @@ func TestHTTP_TicketCliente_SeguridadYContrato(t *testing.T) {
 		t.Errorf("quitar cliente = %s; quiero cliente_id:null y cliente:null", rQuitar.cuerpo)
 	}
 
-	// 8) fiado_enabled = false -> 409 no_disponible.
+	// 8) fiado_enabled = false: elegir cliente sigue funcionando, solo se bloquea fiar (RF-21, T-NUE-46). Con esta
+	// base sin clientes, el 1 no existe.
 	aOff := nuevaAPIConClientes(t, true, false)
-	if cod := aOff.post("/api/caja/ticket/cliente", `{"cliente_id":1}`).quiere(t, http.StatusConflict).codigoError(t); cod != "no_disponible" {
-		t.Errorf("fiado_enabled=false = %s; quiero no_disponible", cod)
+	if cod := aOff.post("/api/caja/ticket/cliente", `{"cliente_id":1}`).quiere(t, http.StatusNotFound).codigoError(t); cod != "no_existe" {
+		t.Errorf("fiado_enabled=false = %s; quiero no_existe", cod)
 	}
 }

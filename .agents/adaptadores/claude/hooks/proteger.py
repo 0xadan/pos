@@ -5,15 +5,13 @@
 - Migraciones ya commiteadas
 - Archivos de secretos
 - Archivos generados por scripts/agentes/generar.py
-- frontend/ cuando la corrida es un carril (POS_CARRIL) y el modo es «backend» (autonomia.json)
 Salida 2 = bloquear; el motivo va por stderr y Claude lo ve.
 """
-import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _puente import leer_entrada, motivo_edicion, raiz_proyecto, ruta_relativa  # noqa: E402
+from _puente import cargar_guardarrailes, leer_entrada, raiz_proyecto, ruta_relativa  # noqa: E402
 
 entrada = leer_entrada()
 raiz = raiz_proyecto(entrada)
@@ -24,7 +22,8 @@ rel = ruta_relativa(raiz, datos.get("file_path") or datos.get("notebook_path") o
 if not rel:
     sys.exit(0)
 try:
-    motivo = motivo_edicion(raiz, rel, bool(os.environ.get("POS_CARRIL")))
+    guardarrailes, cfg = cargar_guardarrailes(raiz)
+    motivo = guardarrailes.motivo_protegido(rel, raiz, cfg)
 except Exception as e:  # nunca romper la sesión por un error del hook
     print(f"(hook proteger: {e})", file=sys.stderr)
     sys.exit(0)

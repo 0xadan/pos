@@ -32,6 +32,17 @@ type detalleCierreZ struct {
 	ContadoEfectivoCentavos  dinero.Centavos `json:"contado_efectivo_centavos"`
 	DiferenciaCentavos       dinero.Centavos `json:"diferencia_centavos"`
 	Pausadas                 int             `json:"pausadas"`
+	EnEsperaCancelados       int             `json:"en_espera_cancelados"`
+	// Cobros recibidos: a cuáles se les pidió factura y cuáles quedaron a revisar (ADR 0114).
+	CobrosAFacturar []int64 `json:"cobros_a_facturar,omitempty"`
+	CobrosARevisar  []int64 `json:"cobros_a_revisar,omitempty"`
+}
+
+type detalleArqueo struct {
+	EsperadoEfectivoCentavos dinero.Centavos         `json:"esperado_efectivo_centavos"`
+	ContadoEfectivoCentavos  dinero.Centavos         `json:"contado_efectivo_centavos"`
+	DiferenciaCentavos       dinero.Centavos         `json:"diferencia_centavos"`
+	Conteo                   []dominio.RenglonConteo `json:"conteo,omitempty"`
 }
 
 type detalleReimpresion struct {
@@ -72,9 +83,24 @@ func (s *Servicio) CierreX(ctx context.Context, imprimir bool, hasta *time.Time)
 		if hasta != nil {
 			corte = hasta.UTC().Truncate(time.Millisecond)
 		}
-		if out, err = s.repo.ResumenTurno(ctx, tx, turnoID, corte); err != nil {
+		// El X de ahora suma todo lo del turno. El que se pide «hasta» una hora sí corta ahí.
+		if hasta == nil {
+			out, err = s.resumenEntero(ctx, tx, turnoID, ahora)
+			// El papel se arma después, cortando por hora para no sumar lo que entre mientras tanto: el corte va hasta
+			// lo último anotado, que con la hora de la PC atrasada es más tarde que ahora (B-008).
+			if err == nil && imprimir {
+				var ultimo time.Time
+				if ultimo, err = s.repo.UltimoRegistroTurno(ctx, tx, turnoID); err == nil && ultimo.After(corte) {
+					corte = ultimo.UTC().Truncate(time.Millisecond)
+				}
+			}
+		} else {
+			out, err = s.repo.ResumenTurno(ctx, tx, turnoID, corte)
+		}
+		if err != nil {
 			return err
 		}
+		s.sinLotes(&out)
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID: usuario, DispositivoID: disp.ID, Accion: AccionCierreX,
 			Entidad: entidadTurno, EntidadID: &turnoID,
@@ -100,32 +126,115 @@ func (s *Servicio) CierreX(ctx context.Context, imprimir bool, hasta *time.Time)
 	return out, nil
 }
 
-// PreviaZ es F2 y el paso 1 del Z: con el efectivo contado devuelve el
-// resumen, el esperado (RN-22) y la diferencia. No guarda, no audita ni publica.
+// sinCorte es un tope que ninguna fecha válida supera.
+var sinCorte = time.Date(9999, 12, 31, 23, 59, 59, 999_000_000, time.UTC)
+
+// resumenEntero arma el resumen con todo lo del turno, sin cortar por hora, y le pone hasta como su hora. Un turno
+// junta lo suyo por turno_id: cortar además por «hasta ahora» dejaba afuera lo anotado con una hora posterior cuando
+// la hora de la PC retrocede, y el Z cerraba con ese faltante de registros como si fuera un sobrante.
+func (s *Servicio) resumenEntero(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) (dominio.ResumenTurno, error) {
+	r, err := s.repo.ResumenTurno(ctx, q, turnoID, sinCorte)
+	if err != nil {
+		return dominio.ResumenTurno{}, err
+	}
+	r.Hasta = hasta.UTC()
+	return r, nil
+}
+
+// PreviaZ es F2 y el paso 1 del Z: con el efectivo contado devuelve el resumen, el esperado (RN-22) y la diferencia.
+// No guarda ni publica, pero el arqueo es ciego: cada vez que muestra el esperado queda auditado (RF-20, RN-21).
 func (s *Servicio) PreviaZ(ctx context.Context, contado dinero.Centavos) (dominio.PreviaCierre, error) {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return dominio.PreviaCierre{}, ErrSinDispositivo
+	}
+	out, err := s.previa(ctx, contado)
+	if err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	err = s.auditarArqueo(ctx, disp.ID, AccionEfectivoEsperadoVisto, out, nil)
+	if err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	return out, nil
+}
+
+func (s *Servicio) previa(ctx context.Context, contado dinero.Centavos) (dominio.PreviaCierre, error) {
 	if err := validarContado(contado); err != nil {
 		return dominio.PreviaCierre{}, err
 	}
 	var out dominio.PreviaCierre
+	var horaPosterior *dominio.Aviso
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		turnoID, err := s.ExigirTurnoAbierto(ctx, q)
 		if err != nil {
 			return err
 		}
-		r, err := s.repo.ResumenTurno(ctx, q, turnoID, s.ahoraMs())
+		r, err := s.resumenEntero(ctx, q, turnoID, s.ahoraMs())
 		if err != nil {
 			return err
 		}
+		s.sinLotes(&r)
 		esp := r.EsperadoCentavos()
 		out = dominio.PreviaCierre{Resumen: r, EsperadoCentavos: esp, ContadoCentavos: contado,
 			DiferenciaCentavos: dominio.Diferencia(contado, esp)}
-		return nil
+		if out.TicketsEnEspera, err = s.repo.ContarPausadas(ctx, q); err != nil {
+			return err
+		}
+		if out.EsperasCuenta, err = s.esperasCuenta(ctx, q); err != nil {
+			return err
+		}
+		horaPosterior, err = s.avisoHoraPosterior(ctx, q, turnoID)
+		return err
 	})
 	if err != nil {
 		return dominio.PreviaCierre{}, err
 	}
 	out.Avisos = s.avisosSinFallar(ctx)
+	// La hora de la PC retrocedió: el cierre cuenta todo igual, pero se avisa (D7).
+	if horaPosterior != nil {
+		out.Avisos = append(out.Avisos, *horaPosterior)
+	}
 	return out, nil
+}
+
+// DeclararArqueo es PreviaZ dejando anotado lo contado (RF-20): el turno sigue abierto.
+func (s *Servicio) DeclararArqueo(ctx context.Context, contado dinero.Centavos, detalle []dominio.RenglonConteo) (dominio.PreviaCierre, error) {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return dominio.PreviaCierre{}, ErrSinDispositivo
+	}
+	if err := dominio.ValidarConteo(detalle, contado); err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	out, err := s.previa(ctx, contado)
+	if err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	if err := s.auditarArqueo(ctx, disp.ID, AccionArqueoDeclarado, out, detalle); err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	return out, nil
+}
+
+// auditarArqueo deja asentado quién vio el esperado y con cuánto contado.
+func (s *Servicio) auditarArqueo(ctx context.Context, dispositivoID int64, accion string, p dominio.PreviaCierre, detalle []dominio.RenglonConteo) error {
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		usuario, err := s.repo.DuenoConPIN(ctx, tx)
+		if err != nil {
+			return err
+		}
+		turnoID := p.Resumen.TurnoID
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: operador.ID(ctx, usuario), DispositivoID: dispositivoID, Accion: accion,
+			Entidad: entidadTurno, EntidadID: &turnoID,
+			Detalle: detalleArqueo{
+				EsperadoEfectivoCentavos: p.EsperadoCentavos, ContadoEfectivoCentavos: p.ContadoCentavos,
+				DiferenciaCentavos: p.DiferenciaCentavos, Conteo: detalle,
+			},
+		})
+		return err
+	})
 }
 
 // CerrarZ cierra el turno con el efectivo contado (RF-20) sin declaraciones de lote.
@@ -145,7 +254,31 @@ func (s *Servicio) CerrarZConLotes(ctx context.Context, contado, esperadoVisto d
 
 // CerrarZConLotesFrase completa el Z y crea el backup local después del commit.
 func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, frase registro.Secreto) (dominio.ResultadoCierreZ, error) {
+	return s.CerrarZConConteo(ctx, contado, esperadoVisto, declaraciones, nil, frase)
+}
+
+// CerrarZConConteo es CerrarZConLotesFrase guardando además el conteo billete por billete, que tiene que
+// sumar lo contado.
+func (s *Servicio) CerrarZConConteo(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, conteo []dominio.RenglonConteo, frase registro.Secreto) (dominio.ResultadoCierreZ, error) {
+	return s.CerrarZConNota(ctx, contado, esperadoVisto, declaraciones, conteo, "", frase)
+}
+
+// CerrarZConNota es CerrarZConConteo guardando además la nota del cierre.
+func (s *Servicio) CerrarZConNota(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, conteo []dominio.RenglonConteo, nota string, frase registro.Secreto) (dominio.ResultadoCierreZ, error) {
+	return s.CerrarZViendo(ctx, contado, esperadoVisto, declaraciones, conteo, nota, frase, nil)
+}
+
+// CerrarZViendo es CerrarZConNota limitando las facturas de cobros recibidos a los que se mostraron antes de confirmar
+// (nil: todos los limpios; ADR 0114).
+func (s *Servicio) CerrarZViendo(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, conteo []dominio.RenglonConteo, nota string, frase registro.Secreto, cobrosVistos []int64) (dominio.ResultadoCierreZ, error) {
+	nota, err := dominio.NotaCierre(nota)
+	if err != nil {
+		return dominio.ResultadoCierreZ{}, err
+	}
 	if err := validarContado(contado); err != nil {
+		return dominio.ResultadoCierreZ{}, err
+	}
+	if err := dominio.ValidarConteo(conteo, contado); err != nil {
 		return dominio.ResultadoCierreZ{}, err
 	}
 	disp, ok := sesion.DispositivoDe(ctx)
@@ -156,7 +289,8 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 		return dominio.ResultadoCierreZ{}, errSinOutbox
 	}
 	var out dominio.ResultadoCierreZ
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	var rechazo *dominio.PreviaCierre // el esperado que deja ver un rechazo por «la caja cambió»
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		turnoID, err := s.ExigirTurnoAbierto(ctx, tx)
 		if err != nil {
 			return err
@@ -173,7 +307,20 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 			return err
 		}
 		if bloqueos > 0 {
-			return dominio.ErrTicketEnCurso
+			tickets, err := s.repo.TicketsEnCurso(ctx, tx)
+			if err != nil {
+				return err
+			}
+			return &dominio.TicketEnCurso{Tickets: tickets}
+		}
+		if i, hay, err := s.repo.IntentoCCEsperando(ctx, tx, 0); err != nil {
+			return err
+		} else if hay {
+			cli, err := s.repo.ObtenerClientePorID(ctx, tx, i.ClienteID)
+			if err != nil {
+				return err
+			}
+			return dominio.CobroCuentaEnCurso(cli.Nombre)
 		}
 		usuario, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {
@@ -181,13 +328,20 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 		}
 		usuario = operador.ID(ctx, usuario)
 		cierre := s.ahoraMs()
-		r, err := s.repo.ResumenTurno(ctx, tx, turnoID, cierre)
+		r, err := s.resumenEntero(ctx, tx, turnoID, cierre)
 		if err != nil {
 			return err
 		}
+		// Apagado mientras la pantalla del cierre estaba abierta: lo anotado por lote no traba el cierre.
+		if !s.controlaLotes() {
+			s.sinLotes(&r)
+			declaraciones = nil
+		}
 		esp := r.EsperadoCentavos()
 		if esp != esperadoVisto {
-			return dominio.ErrEsperadoCambio
+			rechazo = &dominio.PreviaCierre{Resumen: r, EsperadoCentavos: esp, ContadoCentavos: contado,
+				DiferenciaCentavos: dominio.Diferencia(contado, esp)}
+			return &dominio.EsperadoCambio{CambioCentavos: esp - esperadoVisto}
 		}
 		conc, err := dominio.ConciliarLotes(r.LotesTarjeta, declaraciones)
 		if err != nil {
@@ -199,8 +353,25 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 			}
 		}
 		dif := dominio.Diferencia(contado, esp)
-		if err := s.repo.CerrarTurno(ctx, tx, turnoID, esp, contado, dif, cierre); err != nil {
+		if err := s.repo.CerrarTurno(ctx, tx, turnoID, esp, contado, dif, cierre, nota); err != nil {
 			return err
+		}
+		if len(conteo) > 0 {
+			if err := s.repo.InsertarConteo(ctx, tx, turnoID, conteo, cierre); err != nil {
+				return err
+			}
+		}
+		var cobros dominio.FacturasCobros
+		if s.facturasCobros != nil {
+			if cobros, err = s.facturasCobros(ctx, tx, cobrosVistos); err != nil {
+				return err
+			}
+		}
+		cancelados := 0
+		if s.cancelarEspera != nil {
+			if cancelados, err = s.cancelarEspera(ctx, tx, usuario); err != nil {
+				return err
+			}
 		}
 		pausadas, err := s.repo.ContarPausadas(ctx, tx)
 		if err != nil {
@@ -210,7 +381,8 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 			UsuarioID: usuario, DispositivoID: disp.ID, Accion: AccionCierreZ,
 			Entidad: entidadTurno, EntidadID: &turnoID,
 			Detalle: detalleCierreZ{TurnoID: turnoID, EsperadoEfectivoCentavos: esp,
-				ContadoEfectivoCentavos: contado, DiferenciaCentavos: dif, Pausadas: pausadas},
+				ContadoEfectivoCentavos: contado, DiferenciaCentavos: dif, Pausadas: pausadas, EnEsperaCancelados: cancelados,
+				CobrosAFacturar: cobros.Pedidas, CobrosARevisar: cobros.Retenidas},
 		}); err != nil {
 			return err
 		}
@@ -221,19 +393,31 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 			return err
 		}
 		out = dominio.ResultadoCierreZ{
-			Resumen:            r,
-			EsperadoCentavos:   esp,
-			ContadoCentavos:    contado,
-			DiferenciaCentavos: dif,
-			Cierre:             cierre,
-			TicketsEnEspera:    pausadas,
-			ConciliacionesLote: conc.Lotes,
-			LotesPendientes:    conc.LotesPendientes,
-			LotesConDiferencia: conc.LotesConDiferencia,
+			Resumen:             r,
+			EsperadoCentavos:    esp,
+			ContadoCentavos:     contado,
+			DiferenciaCentavos:  dif,
+			Cierre:              cierre,
+			TicketsEnEspera:     pausadas,
+			TicketsCancelados:   cancelados,
+			FacturasCobros:      len(cobros.Pedidas),
+			MontoFacturasCobros: cobros.MontoCentavos,
+			CobrosARevisar:      len(cobros.Retenidas),
+			Nota:                nota,
+			ConciliacionesLote:  conc.Lotes,
+			LotesPendientes:     conc.LotesPendientes,
+			LotesConDiferencia:  conc.LotesConDiferencia,
 		}
 		return nil
 	})
 	if err != nil {
+		// El rechazo dice cuánto cambió el esperado: es mostrarlo. El arqueo es ciego (RF-20, RN-21), así que queda
+		// auditado igual que la vista previa; si no se puede auditar, tampoco se dice (auditoría 2026-12-26, B-036).
+		if rechazo != nil {
+			if errAud := s.auditarArqueo(ctx, disp.ID, AccionEfectivoEsperadoVisto, *rechazo, nil); errAud != nil {
+				return dominio.ResultadoCierreZ{}, errAud
+			}
+		}
 		return dominio.ResultadoCierreZ{}, err
 	}
 	// Los avisos se calculan antes del backup de este Z: el de backup habla del Z anterior (RF-75).
@@ -294,8 +478,8 @@ func (s *Servicio) ReimprimirCierre(ctx context.Context, turnoID int64) error {
 }
 
 // ImpresionCierre junta lo que hace falta para imprimir un X o un Z. En un
-// turno cerrado: corte = cierre (si hasta es nil), importes congelados y
-// tickets en espera del momento del cierre. En el abierto: corte = hasta o ahora.
+// turno cerrado: todo lo del turno (si hasta es nil), importes congelados y
+// tickets en espera del momento del cierre. En el abierto: todo lo del turno o, con hasta, lo anotado hasta esa hora.
 func (s *Servicio) ImpresionCierre(ctx context.Context, turnoID int64, hasta *time.Time) (dominio.ImpresionCierre, error) {
 	var out dominio.ImpresionCierre
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
@@ -314,13 +498,21 @@ func (s *Servicio) ImpresionCierre(ctx context.Context, turnoID int64, hasta *ti
 		if hasta != nil {
 			corte = hasta.UTC().Truncate(time.Millisecond)
 		}
-		r, err := s.repo.ResumenTurno(ctx, q, turnoID, corte)
+		var r dominio.ResumenTurno
+		if hasta == nil {
+			r, err = s.resumenEntero(ctx, q, turnoID, corte)
+		} else {
+			r, err = s.repo.ResumenTurno(ctx, q, turnoID, corte)
+		}
 		if err != nil {
 			return err
 		}
+		if cerrado == nil {
+			s.sinLotes(&r)
+		}
 		out = dominio.ImpresionCierre{Resumen: r, Cierre: cerrado}
 		if cerrado != nil {
-			if out.TicketsEnEspera, err = s.repo.PausadasAlCerrar(ctx, q, turnoID); err != nil {
+			if out.TicketsEnEspera, out.TicketsCancelados, err = s.repo.PausadasAlCerrar(ctx, q, turnoID); err != nil {
 				return err
 			}
 			if out.ConciliacionesLote, err = s.repo.ListarConciliacionesLote(ctx, q, turnoID); err != nil {

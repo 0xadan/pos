@@ -21,6 +21,7 @@ export const NOMBRES: Record<string, string> = {
   terminales: 'Terminales de tarjeta',
   mp_integracion_enabled: 'Integración con Mercado Pago',
   mp_qr_vencimiento: 'Vencimiento del QR (segundos)',
+  controlar_lotes: 'Controlar lotes de tarjeta',
   transferencia_ventana: 'Ventana de transferencias',
   agrupar_escaneos: 'Agrupar escaneos repetidos',
   lector_umbral_ms: `Velocidad del lector (ms, de ${UMBRAL_LECTOR_MIN_MS} a ${UMBRAL_LECTOR_MAX_MS})`,
@@ -33,24 +34,23 @@ export const NOMBRES: Record<string, string> = {
   fiado_plazo_dias: 'Plazo de pago del fiado (días)',
   busqueda: 'Búsqueda tolerante',
   fuentes_codigos: 'Códigos de barras',
+  efectivo_aviso_retiro_centavos: 'Aviso de retiro',
 }
 
 /** Fuentes del alta por código (RF-12, ADR 0080), en el orden en que se consultan. */
 export const NOMBRES_FUENTES_CODIGOS = [
   { clave: 'openfoodfacts', nombre: 'Open Food Facts' },
   { clave: 'preciosclaros', nombre: 'Precios Claros' },
+  { clave: 'supermercados', nombre: 'Carrefour y Jumbo' },
 ] as const
 
 export type FuentesCodigos = Record<(typeof NOMBRES_FUENTES_CODIGOS)[number]['clave'], boolean>
 
 /** Atribución de los datos y las fotos del alta por código: va detrás del «?» de la tarjeta, no en el alta. */
-export const ATRIBUCION_FUENTES_CODIGOS = 'Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA) y Precios Claros.'
+export const ATRIBUCION_FUENTES_CODIGOS = 'Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA), Precios Claros, Carrefour y Jumbo.'
 
 /** Valor de `fuentes_codigos`; lo que falte (backend viejo) cuenta como prendido, igual que en el servidor. */
 export function fuentesCodigosDe(v: unknown): FuentesCodigos {
   const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
-  return { openfoodfacts: o.openfoodfacts !== false, preciosclaros: o.preciosclaros !== false }
+  return { openfoodfacts: o.openfoodfacts !== false, preciosclaros: o.preciosclaros !== false, supermercados: o.supermercados !== false }
 }
-
-/** Casilla de 24 px (boceto ConfigOpciones). */
-export const CASILLA = 'm-0 size-[1.5em] flex-none accent-tinta'

@@ -5,13 +5,11 @@ import { ErrorApi } from './api'
 import { MENSAJE_CARTEL_DESACTUALIZADO, textoErrorCartel, type Cartel, type Partes } from './cartelesApi'
 import { subidoDe, vanEnMedio } from './cartelModelo'
 import {
-  esEpson,
   mediosDisponibles,
   medioInicial,
   modeloInicial,
   modelosDe,
   opcionesDestacar,
-  orientacionEfectiva,
   porHojaPosibles,
   type Almacen,
   type Destacar,
@@ -103,12 +101,6 @@ export function puedeImprimir(c: CondicionesImprimir): boolean {
 // ---------------------------------------------------------------------------------------------------------
 // Copias
 
-export function sumarCopia(n: number): number {
-  return Math.min(MAX_COPIAS, n + 1)
-}
-export function restarCopia(n: number): number {
-  return Math.max(MIN_COPIAS, n - 1)
-}
 export const puedeRestarCopia = (n: number): boolean => n > MIN_COPIAS
 export const puedeSumarCopia = (n: number): boolean => n < MAX_COPIAS
 
@@ -155,15 +147,6 @@ export function elegirModelo(s: Seleccion, p: Partes, modelo: string, subidos: r
   return normalizar({ ...s, modelo }, p)
 }
 
-export function elegirPorHoja(s: Seleccion, p: Partes, porHoja: PorHoja): Seleccion {
-  return normalizar({ ...s, porHoja }, p)
-}
-
-/** Orientación con la que se dibuja (la del por hoja o el modelo si la fijan). */
-export function orientacionDe(s: Seleccion): Orientacion {
-  return orientacionEfectiva(s.orientacion, s.modelo ?? '', s.porHoja)
-}
-
 /**
  * Ante `cartel_desactualizado` se piden las partes otra vez y se conserva lo elegido mientras siga sirviendo
  * (medio, modelo, copias, por hoja, orientación, Destacar); lo que ya no sirve vuelve a lo de siempre.
@@ -173,11 +156,6 @@ export function rearmar(s: Seleccion, nuevas: Partes, almacen?: Almacen | null, 
   const medio = medios.includes(s.medio) ? s.medio : medioInicial(nuevas)
   const modelo = s.modelo !== null && sirve(nuevas, medio, s.modelo, subidos) ? s.modelo : modeloInicial(nuevas, medio, almacen, subidos)
   return normalizar({ ...s, medio, modelo }, nuevas)
-}
-
-/** La Vidriera no lleva copias (sale una hoja por vez): solo la Epson. */
-export function llevaCopias(medio: Medio): boolean {
-  return esEpson(medio)
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -198,8 +176,4 @@ export function mensajeLoteParcial(salieron: number, total: number, mensaje: str
 export function textoImprimirLote(n: number): string {
   if (n <= 0) return 'Imprimir carteles'
   return n === 1 ? 'Imprimir 1 cartel' : `Imprimir ${n} carteles`
-}
-
-export function textoTituloLote(n: number): string {
-  return n === 1 ? 'Carteles · 1 oferta' : `Carteles · ${n} ofertas`
 }

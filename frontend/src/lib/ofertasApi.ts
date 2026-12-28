@@ -1,7 +1,10 @@
 // Cliente HTTP de ofertas del Dueño (RF-14, RF-85, RN-25, CP-58, CP-60). Importes en centavos, cantidades en
 // milésimas y porcentajes en puntos básicos, todo entero seguro (RNF-12): un valor que no lo es se rechaza, no se
 // redondea. Sin reintentos: lo repite la persona. Plan T-PC5-01, tanda 1.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { type Api } from './api'
+import { validadores } from './respuesta'
+
+const { invalido, objeto: obj, entero, enteroONulo, texto, booleano, lista } = validadores({ ausenteEsNulo: true })
 
 export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
 export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
@@ -13,6 +16,8 @@ export interface EvaluacionOferta {
   descuentoCentavos: number
   costoTotalCentavos: number
   costoEstimado: boolean
+  /** AAAA-MM-DD de la compra de la que sale el costo; sin la clave, no hay. */
+  costoCompraFecha?: string
   margenCentavos: number
   margenPb: number | null
   margenSinOfertaCentavos: number
@@ -29,6 +34,13 @@ export interface ItemOferta {
   tipoProducto: 'NORMAL' | 'PESABLE'
   cantidadMilesimas: number
   rol: RolItemOferta
+}
+
+/** El grupo de precio de una oferta que vale para todo el grupo (propuesta 0144); sin nombre si el grupo ya no existe. */
+export interface GrupoOferta {
+  id: number
+  nombre: string
+  cantidadProductos: number
 }
 
 export interface Oferta {
@@ -48,9 +60,47 @@ export interface Oferta {
   vigenciaHasta: string
   vigente: boolean
   items: ItemOferta[]
+  /** Vale para todo el grupo: `items` son sus productos. */
+  grupo?: GrupoOferta
   evaluacion: EvaluacionOferta
   createdAt: string
   updatedAt: string
+  /** Días que rige (1 = lunes); vacío = todos. */
+  diasSemana?: number[]
+  /** Solo en la lista: unidades (milésimas) o gramos vendidos con la oferta. */
+  vendidoMilesimas?: number
+  /** Ofertas activas con algún producto en común en esas fechas. */
+  sePisaCon?: SePisa[]
+  /** Solo en el detalle. */
+  ritmo?: Ritmo
+  /** Hay un cartel impreso que no se marcó como sacado, termine o no la oferta (RF-16). */
+  cartelColgado?: boolean
+}
+
+export interface SePisa {
+  ofertaId: number
+  titulo: string
+  vigenciaDesde: string
+  vigenciaHasta: string
+}
+
+/** Milésimas por día del producto principal; `necesitaPorDia` es null si no venía vendiendo o la oferta no deja margen. */
+export interface Ritmo {
+  vendiaPorDia: number
+  necesitaPorDia: number | null
+}
+
+export interface Simulacion {
+  evaluacion: EvaluacionOferta
+  ritmo: Ritmo | null
+  sePisaCon: SePisa[]
+}
+
+export interface ListaConGanancia {
+  ofertas: Oferta[]
+  /** Del mes en curso; null si el backend no lo manda. */
+  gananciaMesCentavos: number | null
+  gananciaMesEstimada: boolean
 }
 
 export interface AlertaOferta {
@@ -64,6 +114,7 @@ export type CuerpoOferta = Record<string, unknown>
 
 export interface ClienteOfertasApi {
   listar(estado?: string): Promise<Oferta[]>
+  listarConGanancia(): Promise<ListaConGanancia>
   obtener(id: number): Promise<Oferta>
   crear(cuerpo: CuerpoOferta): Promise<Oferta>
   modificar(id: number, cuerpo: CuerpoOferta): Promise<Oferta>
@@ -71,42 +122,11 @@ export interface ClienteOfertasApi {
   activar(id: number, forzar?: { pin: string }): Promise<Oferta>
   finalizar(id: number): Promise<Oferta>
   simular(cuerpo: CuerpoOferta): Promise<EvaluacionOferta>
+  /** Como `simular`, con el ritmo de venta y con qué ofertas se pisa. */
+  simularCompleto(cuerpo: CuerpoOferta): Promise<Simulacion>
   alertas(): Promise<AlertaOferta[]>
   /** H2: ventas que usaron la oferta (GET /api/ofertas/{id}/resultado). */
   ventasAsociadas(id: number): Promise<number>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
-}
-
-function obj(v: unknown): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
-  return v as Record<string, unknown>
-}
-
-function entero(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
-  return v
-}
-
-function enteroONulo(v: unknown): number | null {
-  return v === null || v === undefined ? null : entero(v)
-}
-
-function texto(v: unknown): string {
-  if (typeof v !== 'string') throw invalido()
-  return v
-}
-
-function booleano(v: unknown): boolean {
-  if (typeof v !== 'boolean') throw invalido()
-  return v
-}
-
-function lista(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw invalido()
-  return v
 }
 
 export function mapearEvaluacion(v: unknown): EvaluacionOferta {
@@ -117,6 +137,7 @@ export function mapearEvaluacion(v: unknown): EvaluacionOferta {
     descuentoCentavos: entero(o.descuento_centavos),
     costoTotalCentavos: entero(o.costo_total_centavos),
     costoEstimado: booleano(o.costo_estimado),
+    ...(typeof o.costo_compra_fecha === 'string' ? { costoCompraFecha: o.costo_compra_fecha } : {}),
     margenCentavos: entero(o.margen_centavos),
     margenPb: enteroONulo(o.margen_pb),
     margenSinOfertaCentavos: entero(o.margen_sin_oferta_centavos),
@@ -135,6 +156,22 @@ function mapearItem(v: unknown): ItemOferta {
   if (tipo !== 'NORMAL' && tipo !== 'PESABLE') throw invalido()
   if (rol !== 'ITEM' && rol !== 'DISPARADOR' && rol !== 'COMPLEMENTO') throw invalido()
   return { productoId: entero(o.producto_id), nombre: texto(o.nombre), tipoProducto: tipo, cantidadMilesimas: entero(o.cantidad_milesimas), rol }
+}
+
+function mapearGrupo(v: unknown): GrupoOferta {
+  const o = obj(v)
+  return { id: entero(o.id), nombre: texto(o.nombre), cantidadProductos: entero(o.cantidad_productos) }
+}
+
+function mapearSePisa(v: unknown): SePisa {
+  const o = obj(v)
+  return { ofertaId: entero(o.oferta_id), titulo: texto(o.titulo), vigenciaDesde: texto(o.vigencia_desde), vigenciaHasta: texto(o.vigencia_hasta) }
+}
+
+function mapearRitmo(v: unknown): Ritmo | null {
+  if (v === null || v === undefined) return null
+  const o = obj(v)
+  return { vendiaPorDia: entero(o.vendia_por_dia_milesimas), necesitaPorDia: enteroONulo(o.necesita_por_dia_milesimas) }
 }
 
 export function mapearOferta(v: unknown): Oferta {
@@ -159,14 +196,33 @@ export function mapearOferta(v: unknown): Oferta {
     vigenciaHasta: texto(o.vigencia_hasta),
     vigente: booleano(o.vigente),
     items: lista(o.items ?? []).map(mapearItem),
+    ...(o.grupo === undefined || o.grupo === null ? {} : { grupo: mapearGrupo(o.grupo) }),
     evaluacion: mapearEvaluacion(o.evaluacion),
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
+    ...(Array.isArray(o.dias_semana) && o.dias_semana.length > 0 ? { diasSemana: o.dias_semana.map(entero) } : {}),
+    ...(o.vendido_milesimas === undefined ? {} : { vendidoMilesimas: entero(o.vendido_milesimas) }),
+    ...(Array.isArray(o.se_pisa_con) && o.se_pisa_con.length > 0 ? { sePisaCon: o.se_pisa_con.map(mapearSePisa) } : {}),
+    ...(o.ritmo === undefined || o.ritmo === null ? {} : { ritmo: mapearRitmo(o.ritmo)! }),
+    ...(o.cartel_colgado === undefined ? {} : { cartelColgado: booleano(o.cartel_colgado) }),
   }
 }
 
 export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
+  async function simularCompleto(cuerpo: CuerpoOferta): Promise<Simulacion> {
+    const r = obj(await api.pedir<unknown>('POST', '/api/ofertas/simular', cuerpo))
+    return { evaluacion: mapearEvaluacion(r.evaluacion), ritmo: mapearRitmo(r.ritmo), sePisaCon: lista(r.se_pisa_con ?? []).map(mapearSePisa) }
+  }
   return {
+    simularCompleto,
+    async listarConGanancia() {
+      const r = obj(await api.pedir<unknown>('GET', '/api/ofertas'))
+      return {
+        ofertas: lista(r.ofertas ?? []).map(mapearOferta),
+        gananciaMesCentavos: enteroONulo(r.ganancia_mes_centavos),
+        gananciaMesEstimada: r.ganancia_mes_tipo === 'estimada',
+      }
+    },
     async listar(estado) {
       const q = estado === undefined ? '' : `?estado=${encodeURIComponent(estado)}`
       const r = obj(await api.pedir<unknown>('GET', `/api/ofertas${q}`))
@@ -189,7 +245,7 @@ export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
       return mapearOferta(obj(await api.pedir<unknown>('POST', `/api/ofertas/${id}/finalizar`, {})).oferta)
     },
     async simular(cuerpo) {
-      return mapearEvaluacion(obj(await api.pedir<unknown>('POST', '/api/ofertas/simular', cuerpo)).evaluacion)
+      return (await simularCompleto(cuerpo)).evaluacion
     },
     async alertas() {
       const r = obj(await api.pedir<unknown>('GET', '/api/ofertas/alertas'))

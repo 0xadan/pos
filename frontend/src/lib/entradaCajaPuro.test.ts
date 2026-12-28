@@ -5,7 +5,6 @@
 // Contrato fijado:
 //   export const AVISO_PESABLE_SIN_PRECIO = 'Ese pesable no tiene precio por kilo cargado.'
 //   export const MSG_IMPORTE_GENERICO = 'Ingresá un importe mayor a $0.'
-//   export function mensajeErrorApi(e: unknown): string
 //     // ErrorApi 'sin_conexion' -> MENSAJE_SIN_CONEXION; otro ErrorApi -> e.message; lo demás -> MENSAJE_GENERICO
 //   export function precioKgValido(precioKgCentavos: number | null): boolean   // no null y > 0
 //   export function validarImporteGenerico(texto: string): { ok: true; centavos: number } | { ok: false; mensaje: string }
@@ -21,12 +20,10 @@
 //   export function multiplicadorTipeado(filtrado: string): number | null
 //     // 'N*' (solo dígitos y '*' final) con N entero 1..1000 -> N; cualquier otra cosa -> null
 import { describe, expect, it } from 'vitest'
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import {
   AVISO_PESABLE_SIN_PRECIO,
   MSG_IMPORTE_GENERICO,
   categoriaPorDefecto,
-  mensajeErrorApi,
   multiplicadorTipeado,
   precioKgValido,
   validarAltaRapida,
@@ -41,13 +38,6 @@ describe('entradaCajaPuro (T-DIS-01 4c)', () => {
   })
 
   // RF-63 "mensaje de error de API"
-  it('mensajeErrorApi', () => {
-    expect(mensajeErrorApi(new ErrorApi('sin_conexion', 'x', 0))).toBe(MENSAJE_SIN_CONEXION)
-    expect(mensajeErrorApi(new ErrorApi('otro', 'Código repetido', 409))).toBe('Código repetido')
-    expect(mensajeErrorApi(new Error('boom'))).toBe(MENSAJE_GENERICO)
-    expect(mensajeErrorApi(null)).toBe(MENSAJE_GENERICO)
-  })
-
   // CP-40 "Pesable sin precio por kilo"
   it('precioKgValido: null y no positivo se rechazan', () => {
     expect(precioKgValido(null)).toBe(false)

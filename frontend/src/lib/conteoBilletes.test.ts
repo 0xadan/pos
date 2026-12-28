@@ -1,15 +1,13 @@
-// Conteo por billete de la declaración y del Cierre Z (T-DIS-04 carril C; relevamiento §11; decisión 7 del
-// Dueño: denominaciones del lienzo + $5.000, $200 y $100). RF-20, RN-22: el total va al backend como
+// Conteo por billete de la declaración y del Cierre Z (lámina Z-Contar). RF-20, RN-22: el total va al backend como
 // `contado_efectivo_centavos`; el detalle no se guarda. Todo en centavos enteros.
 import { describe, expect, it } from 'vitest'
 import { FILAS_CONTEO, parsearCantidadBilletes, subtotalFila, totalContado, type TextosConteo } from './conteoBilletes'
 
-describe('conteoBilletes: filas (decisión 7)', () => {
-  it('las filas del lienzo más $5.000, $200 y $100, de mayor a menor, y Monedas al final', () => {
+describe('conteoBilletes: filas (Z-Contar)', () => {
+  it('las filas de la lámina, de mayor a menor, y Monedas al final', () => {
     expect(FILAS_CONTEO.map((f) => f.rotulo)).toEqual([
       '$20.000',
       '$10.000',
-      '$5.000',
       '$2.000',
       '$1.000',
       '$500',
@@ -18,7 +16,7 @@ describe('conteoBilletes: filas (decisión 7)', () => {
       'Monedas',
     ])
     expect(FILAS_CONTEO.map((f) => f.denominacionCentavos)).toEqual([
-      2_000_000, 1_000_000, 500_000, 200_000, 100_000, 50_000, 20_000, 10_000, null,
+      2_000_000, 1_000_000, 200_000, 100_000, 50_000, 20_000, 10_000, null,
     ])
   })
 
@@ -86,7 +84,6 @@ describe('conteoBilletes: totalContado', () => {
     const textos: TextosConteo = {
       b20000: '1',
       b10000: '1',
-      b5000: '1',
       b2000: '1',
       b1000: '1',
       b500: '1',
@@ -94,7 +91,7 @@ describe('conteoBilletes: totalContado', () => {
       b100: '1',
       monedas: '12,30',
     }
-    expect(totalContado(textos)).toEqual({ totalCentavos: 3_880_000 + 1_230, invalida: null })
+    expect(totalContado(textos)).toEqual({ totalCentavos: 3_380_000 + 1_230, invalida: null })
   })
   it('vacío → $0 (se puede declarar un cajón vacío)', () => {
     expect(totalContado({})).toEqual({ totalCentavos: 0, invalida: null })
@@ -111,6 +108,6 @@ describe('conteoBilletes: totalContado', () => {
     const r = totalContado(textos)
     expect(r.invalida).toBeNull()
     expect(Number.isSafeInteger(r.totalCentavos)).toBe(true)
-    expect(r.totalCentavos).toBe(99_999 * 3_880_000 + 9_999_999_900)
+    expect(r.totalCentavos).toBe(99_999 * 3_380_000 + 9_999_999_900)
   })
 })

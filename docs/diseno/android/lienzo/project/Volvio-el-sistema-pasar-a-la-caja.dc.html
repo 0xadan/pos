@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Volvió el sistema · pasar a la caja</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./sistema.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hoja,.aviso{animation:none}
+</style>
+</helmet>
+<div class="app" data-tema="{{tema}}" style="width: 390px; height: 844px"><header class="barra-arriba con-atras"><button type="button" class="btn-icono" aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h1>Pasar a la caja</h1></header><div class="franja" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"></path><path d="m9.5 13 2 2 3.5-3.5"></path></svg><span class="t">Al día · datos de hace 2 min</span></div><main class="cuerpo"><div class="caja-aviso listo" role="status"><b><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="m8.5 12 2.5 2.5 4.5-5"></path></svg>Volvió el sistema</b>Hay 6 ventas guardadas en este celular, de 10:40 a 12:15. <span class="sello futuro">Backend futuro</span></div>
+     <div class="panel" style="padding:6px 14px"><div class="dato"><span>Efectivo · 3 ventas</span><b>$21.300,00</b></div><div class="dato"><span>Transferencia · 2</span><b>$22.955,00</b></div><div class="dato"><span>Fiado · 1</span><b>$5.200,00</b></div></div>
+     <h2 class="rotulo">Para mirar antes</h2>
+     <div class="panel"><button type="button" class="renglon" style="min-height:64px"><span class="t"><b>Transferencia $14.555,00</b><small>11:02</small><small>llegó a las 11:03</small></span><span class="sello listo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="m8.5 12 2.5 2.5 4.5-5"></path></svg>Coincide</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button><button type="button" class="renglon" style="min-height:64px"><span class="t"><b>Transferencia $8.400,00</b><small>11:40</small><small>no llegó ese monto</small></span><span class="sello aten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.5"></path></svg>No aparece</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button><button type="button" class="renglon" style="min-height:64px"><span class="t"><b>Galletitas Express 3 u</b><small>Cobraste $1.900,00</small><small>ya valía $2.100,00</small></span><span class="sello apagado"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>Precio viejo</span><svg viewBox="0 0 24 24" aria-hidden="true" class="ir"><path d="m9 6 6 6-6 6"></path></svg></button></div>
+     <p style="font-size:var(--l-12);color:var(--tinta-2)">Las ventas entran con la hora y el precio que cobraste. Lo que no aparece no se factura hasta que decidas.</p></main>
+     <div class="pie-fijo-app"><span class="t">Total<b>$49.455,00</b></span><button type="button" class="btn lleno principal">Pasar 6 ventas</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema":{"editor":"enum","options":["claro","oscuro"],"default":"claro"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'claro' };
+}
+}
+</script>
+</body>
+</html>

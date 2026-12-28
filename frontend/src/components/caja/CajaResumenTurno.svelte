@@ -3,18 +3,13 @@
   // decisión 1). T-DIS-05: el lienzo no lo dibuja, queda solo para lectores de pantalla. Solo presentación.
   import { formatearPantalla } from '../../lib/dinero'
   import type { Turno } from '../../lib/turno'
+  import { horaAR } from '../../lib/fechaAR'
 
   let { turno }: { turno: Turno } = $props()
 
-  const hora = new Intl.DateTimeFormat('es-AR', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
 </script>
 
 <p class="sr-only" data-testid="resumen-turno">
-  Abrió {turno.usuario.nombre} · {hora.format(new Date(turno.apertura))}
+  Abrió {turno.usuario.nombre} · {horaAR(new Date(turno.apertura))}
   <span class="sr-only"> Fondo fijo {formatearPantalla(turno.fondoFijoCentavos)}. Pantalla {turno.dispositivo.nombre}.</span>
 </p>

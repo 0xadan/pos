@@ -57,7 +57,7 @@ async function cortarRespuesta(page: Page, veces = 1): Promise<void> {
   )
 }
 
-const dialogoCaja = (page: Page): Locator => page.getByRole('dialog', { name: 'Cobrar deuda' })
+const dialogoCaja = (page: Page): Locator => page.getByTestId('ventana-cobro-cc')
 const panel = (d: Locator): Locator => d.getByTestId('cobro-cc-panel')
 
 async function abrirAltW(page: Page, id: number, monto: string): Promise<Locator> {
@@ -133,10 +133,13 @@ test('cobro-cuenta-clave: respuesta cortada y recarga de la página: un solo pag
   expect(guardado[0][1]).not.toMatch(/pin/i)
 
   await page.reload()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
-  await page.keyboard.press('Alt+w')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   const d2 = dialogoCaja(page)
-  await expect(d2).toBeVisible()
+  // Recién recargada, la caja todavía no sabe si el fiado está prendido y la tecla no hace nada: se insiste.
+  await expect(async () => {
+    await page.keyboard.press('Alt+w')
+    await expect(d2).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
   await expect(panel(d2)).toHaveAttribute('data-estado', 'yaRegistrado')
   expect(await pagosDe(page, id)).toBe(1)
   expect(await saldoDe(page, id)).toBe(850_000)
@@ -272,9 +275,9 @@ test('cobro-cuenta-clave: ficha, doble toque y corte con un solo pago', async ({
   await expect(page.getByTestId('cobrar-cuenta')).toBeVisible()
   await cortarRespuesta(page)
   await page.getByTestId('cobrar-cuenta').click()
-  const cobro = page.getByRole('dialog', { name: 'Cobrar deuda' })
+  const cobro = page.getByTestId('ventana-cobro-cc')
   await expect(cobro).toBeVisible()
-  await cobro.getByLabel('Paga ahora').fill('2000')
+  await cobro.getByLabel('Cuánto paga').fill('2000')
   await cobro.getByTestId('cobro-cc-confirmar').click({ clickCount: 2, force: true })
   await expect(panel(cobro)).toHaveAttribute('data-estado', 'incierto')
   expect(await pagosDe(page, id)).toBe(1)

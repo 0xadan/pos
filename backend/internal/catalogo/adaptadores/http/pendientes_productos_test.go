@@ -101,7 +101,7 @@ func TestHTTP_GruposCostoNuevo_RF40(t *testing.T) {
 	if !ok {
 		t.Fatalf("costo nuevo = %v", m)
 	}
-	// 135.000 × 105/100 = 141.750 → hacia arriba al múltiplo $10.
+	// 135.000 × 105/100 = 141.750 → al múltiplo $10 más cercano.
 	if num(t, x, "costo_anterior_centavos") != 100_000 || num(t, x, "costo_nuevo_centavos") != 105_000 ||
 		x["fecha_compra"] != "2026-12-01" || num(t, x, "precio_sugerido_centavos") != 142_000 {
 		t.Errorf("costo nuevo = %v", x)
@@ -120,7 +120,7 @@ func TestHTTP_ParaRevisar(t *testing.T) {
 	sinCosto := a.alta(map[string]any{"nombre": "Sin costo", "precio_venta_centavos": 100_000})
 	viejo := a.alta(map[string]any{"nombre": "Viejo", "precio_venta_centavos": 100_000, "costo_centavos": 50_000})
 	a.exec("UPDATE producto SET precio_actualizado_en = '2026-01-01T00:00:00.000Z', foto_path = 'p2-abcd.jpg' WHERE id = ?", viejo)
-	a.pedir("PUT", fmt.Sprintf("/api/productos/%d/nota-vencimiento", viejo), map[string]any{"nota_vencimiento": "vence el viernes"}).quiere(t, 200)
+	a.pedir("PUT", fmt.Sprintf("/api/productos/%d/vencimiento", viejo), map[string]any{"vence_el": a.reloj.Ahora().Format("2006-01-02")}).quiere(t, 200)
 
 	l := a.pedir("GET", "/api/productos/para-revisar", nil).quiere(t, 200).lista(t)
 	quiero := map[string]int64{"por_vencer": 1, "sin_costo": 1, "precio_viejo": 1, "sin_foto": 1}

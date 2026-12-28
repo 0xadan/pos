@@ -24,6 +24,8 @@ export function vencidoVisible(vencidoCentavos: number | null, saldoCentavos: nu
 export function crearVencidoCaja(o: {
   obtener: (id: number) => Promise<Pick<Cliente, 'antiguedad'>>
   alCambiar: (vencidoCentavos: number | null) => void
+  /** RF-86: desde cuándo debe (ISO), para el panel de fiado; null si no se sabe. */
+  alDeuda?: (desde: string | null) => void
 }): VencidoCaja {
   let previa: EntradaVencidoCaja | null = null
   let pedido = 0
@@ -34,10 +36,12 @@ export function crearVencidoCaja(o: {
       (c) => {
         if (mio !== pedido) return
         o.alCambiar(vencidoVisible(c.antiguedad?.vencidoCentavos ?? null, e.saldoCentavos))
+        o.alDeuda?.(c.antiguedad?.deudaMasViejaDesde || null)
       },
       () => {
         if (mio !== pedido) return
         o.alCambiar(null)
+        o.alDeuda?.(null)
       },
     )
   }
@@ -50,13 +54,17 @@ export function crearVencidoCaja(o: {
         if (p?.clienteId !== null) {
           pedido++
           o.alCambiar(null)
+          o.alDeuda?.(null)
         }
         return
       }
       const abrio = e.cobroAbierto && !(p?.cobroAbierto ?? false)
       if (p === null || p.clienteId !== e.clienteId || p.saldoCentavos !== e.saldoCentavos || p.ventaId !== e.ventaId || abrio) {
         // Otro cliente u otra venta: el vencido anterior no se muestra mientras llega la respuesta.
-        if (p === null || p.clienteId !== e.clienteId || p.ventaId !== e.ventaId) o.alCambiar(null)
+        if (p === null || p.clienteId !== e.clienteId || p.ventaId !== e.ventaId) {
+          o.alCambiar(null)
+          o.alDeuda?.(null)
+        }
         pedir({ ...e, clienteId: e.clienteId })
       }
     },

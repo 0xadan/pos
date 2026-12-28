@@ -109,11 +109,13 @@ type categoriaSalida struct {
 	CreatedAt        string  `json:"created_at"`
 	UpdatedAt        string  `json:"updated_at"`
 	DeletedAt        *string `json:"deleted_at"`
+	// Productos activos de la categoría; solo en la lista (T-NUE-30).
+	Productos *int `json:"productos,omitempty"`
 }
 
 func salidaCategoria(c dominio.Categoria) categoriaSalida {
 	return categoriaSalida{c.ID, c.RubroID, c.Nombre, int64(c.MargenObjetivoPB), c.ControlaStock, c.Activo,
-		fecha(c.CreatedAt), fecha(c.UpdatedAt), fechaNula(c.DeletedAt)}
+		fecha(c.CreatedAt), fecha(c.UpdatedAt), fechaNula(c.DeletedAt), nil}
 }
 
 type categoriaEntrada struct {
@@ -144,9 +146,17 @@ func (m *manejador) listarCategorias(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
+	cuantos, err := m.svc.ProductosPorCategoria(r.Context(), cs)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
 	out := make([]categoriaSalida, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, salidaCategoria(c))
+		x := salidaCategoria(c)
+		n := cuantos[c.ID]
+		x.Productos = &n
+		out = append(out, x)
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

@@ -19,8 +19,9 @@ import (
 func TestContratoRespuestaIntento_TagsIgualanConstantes_RN12(t *testing.T) {
 	tipo := reflect.TypeOf(respuestaIntento{})
 	for campo, clave := range map[string]string{
-		"IDExterno": pagosdominio.ClaveRespuestaIDExterno,
-		"Aviso":     pagosdominio.ClaveRespuestaAviso,
+		"IDExterno":       pagosdominio.ClaveRespuestaIDExterno,
+		"Aviso":           pagosdominio.ClaveRespuestaAviso,
+		"CuotasDistintas": pagosdominio.ClaveRespuestaCuotasDistintas,
 	} {
 		f, ok := tipo.FieldByName(campo)
 		if !ok {

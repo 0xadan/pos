@@ -6,6 +6,7 @@
 // cada estado con el nombre del dibujo Almacén (../pos-rediseno/almacen/project/ProductoFoto*.dc.html).
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, emparejar } from './ayudas'
+import { bajarCajeros } from './ayudas'
 import { pngJamon, webpFalso } from './fotos-prueba'
 
 test.describe.configure({ mode: 'serial' })
@@ -31,8 +32,6 @@ async function entrar(page: Page, antes?: () => Promise<void>): Promise<void> {
   await abrirEmparejada(page)
   await antes?.()
   await page.goto(`/#/productos/${productoId}`)
-  // Lienzo 00f4: la foto vive en una ventana que abre la miniatura de la cabecera del panel.
-  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-producto')).toBeVisible()
   await expect(page.getByRole('heading', { name: NOMBRE })).toBeVisible()
 }
@@ -62,6 +61,24 @@ test('crear el producto de la spec', async ({ page }) => {
   expect(productoId).toBeGreaterThan(0)
 })
 
+// Guardado parcial (lámina P-Guardado-parcial): se dice una sola vez qué quedó y qué no; no además «✓ Guardado».
+test('productos-foto: si la foto del alta no se guarda, avisa el guardado parcial y no «✓ Guardado»', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.route('**/api/productos/*/foto', (r) =>
+    r.request().method() === 'POST' ? r.fulfill({ status: 500, json: err('interno', 'No se pudo guardar la foto.') }) : r.fallback(),
+  )
+  await page.goto('/#/productos/nuevo')
+  const nombre = `${NOMBRE} parcial`
+  await page.getByLabel('Nombre', { exact: true }).fill(nombre)
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
+  await page.getByLabel('Precio de venta', { exact: true }).fill('800')
+  await page.getByTestId('foto-archivo').setInputFiles(archivo(page, pngJamon(), 'jamon.png', 'image/png'))
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('pero no la foto')).toBeVisible()
+  await expect(page.getByText('Probá subir la foto de nuevo.')).toBeVisible()
+  await expect(page.getByTestId('producto-guardado')).toHaveCount(0)
+})
+
 // RF-56: sin foto solo se ven «Subir foto» y «Sacar con la webcam»; subir un PNG la muestra.
 test('productos-foto: sin foto, subir un PNG por archivo', async ({ page }) => {
   await entrar(page)
@@ -80,14 +97,11 @@ test('productos-foto: sin foto, subir un PNG por archivo', async ({ page }) => {
   await expect.poll(() => miniatura(page).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(640)
   await expect(page.getByTestId('foto-vacia')).toHaveCount(0)
   await expect(page.getByTestId('foto-quitar-fondo')).toHaveText('Quitar fondo')
-  await expect(page.getByTestId('foto-quitar')).toHaveText('Quitar foto')
+  await expect(page.getByTestId('foto-quitar')).toHaveText('Quitar la foto')
   // T-DIS-23: el aviso ya no es un texto fijo; es la ayuda (title) del botón «Quitar fondo».
   await expect(page.getByTestId('foto-quitar-fondo')).toHaveAttribute('title', 'Quitar fondo manda la foto a Google.')
-  for (const t of ['foto-subir', 'foto-webcam', 'foto-quitar-fondo', 'foto-quitar']) await expect(tarjeta.getByTestId(t)).toBeEnabled()
+  for (const t of ['foto-cambiar', 'foto-quitar-fondo', 'foto-quitar']) await expect(tarjeta.getByTestId(t)).toBeEnabled()
   await expect(aviso(page)).toHaveCount(0)
-  // Botones de 44 px.
-  const alto = (await page.getByTestId('foto-subir').boundingBox())!.height
-  expect(alto).toBeGreaterThanOrEqual(43.5)
   await cap(page, 'ProductoFoto')
 
   const api = (await (await page.request.get(`/api/productos/${productoId}`)).json()) as { foto_url: string | null }
@@ -107,7 +121,7 @@ test('productos-foto: quitar fondo, antes y después, y «✓ Sin fondo»', asyn
   const espera = page.getByTestId('foto-esperando')
   await expect(espera).toContainText('Quitando el fondo…')
   await expect(espera).toContainText('Puede tardar 45 segundos.')
-  for (const t of ['foto-subir', 'foto-webcam', 'foto-quitar-fondo', 'foto-quitar']) await expect(page.getByTestId(t)).toBeDisabled()
+  for (const t of ['foto-cambiar', 'foto-quitar-fondo', 'foto-quitar']) await expect(page.getByTestId(t)).toBeDisabled()
   await cap(page, 'ProductoFotoQuitandoFondo')
 
   const modal = page.getByTestId('modal-antes-despues')
@@ -118,6 +132,13 @@ test('productos-foto: quitar fondo, antes y después, y «✓ Sin fondo»', asyn
   await expect.poll(() => page.getByTestId('foto-despues').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(640)
   expect(await page.getByTestId('foto-despues').getAttribute('src')).not.toBe(urlAntes)
   await cap(page, 'ProductoFotoAntesDespues')
+  // «Volver a la anterior»: queda la foto con fondo y se puede volver a quitar.
+  await page.getByTestId('foto-volver-anterior').click()
+  await expect(modal).toHaveCount(0)
+  await expect(miniatura(page)).toHaveAttribute('src', urlAntes!)
+  await expect(page.getByTestId('foto-quitar-fondo')).toHaveText('Quitar fondo')
+  await page.getByTestId('foto-quitar-fondo').click()
+  await expect(modal).toBeVisible()
   await modal.getByRole('button', { name: 'Listo' }).click()
   await expect(modal).toHaveCount(0)
 
@@ -220,7 +241,6 @@ test('productos-foto: 503, 429 y 403 simulados', async ({ page }) => {
 
   await page.reload()
 
-  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-quitar-fondo')).toBeEnabled()
   await expect(page.getByTestId('foto-tope')).toHaveCount(0)
   await page.route('**/api/productos/*/foto/quitar-fondo', (r) =>
@@ -231,11 +251,40 @@ test('productos-foto: 503, 429 y 403 simulados', async ({ page }) => {
   await expect(aviso(page)).toHaveAttribute('data-tono', 'error')
 })
 
+// U-103: a 1366 «Buscar fotos» queda solo con el ícono y el encabezado no baja de renglón.
+test('productos-foto: a 1366 «Buscar fotos» es un ícono en el renglón de «Producto nuevo»', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.goto('/#/productos')
+  const fotos = page.getByTestId('ir-fotos')
+  await expect(fotos).toHaveAttribute('title', 'Buscar fotos')
+  await expect(fotos).toHaveAccessibleName('Buscar fotos')
+  const cajaFotos = (await fotos.boundingBox())!
+  const cajaNuevo = (await page.getByRole('link', { name: 'Producto nuevo' }).boundingBox())!
+  const cajaTitulo = (await page.getByTestId('cabecera-gestion').getByRole('heading', { name: 'Productos' }).boundingBox())!
+  expect(cajaFotos.width).toBeLessThan(60)
+  expect(Math.abs(cajaFotos.y - cajaNuevo.y)).toBeLessThan(4)
+  expect(cajaNuevo.y).toBeLessThan(cajaTitulo.y + cajaTitulo.height + 8)
+})
+
+// U-055: el producto recién dado de alta queda marcado en la lista.
+test('productos: el recién dado de alta queda marcado en la lista', async ({ page }) => {
+  const nombre = `Alta marcada ${Date.now()}`
+  await abrirEmparejada(page)
+  await page.goto('/#/productos/nuevo')
+  const alta = page.getByTestId('ficha-panel')
+  await page.locator('#prod-nombre').fill(nombre)
+  await page.locator('#prod-categoria').selectOption({ index: 1 })
+  await page.locator('#prod-precio').fill('1234')
+  await alta.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByTestId('producto-fila').filter({ hasText: nombre })).toHaveAttribute('aria-current', 'true')
+})
+
 // RN-21 (T-PC4-02): el Cajero puede subir y quitar la foto, pero no ve «Quitar fondo» ni la línea de Google.
 test('productos-foto: el Cajero sube la foto y no ve «Quitar fondo»', async ({ page }) => {
   await abrirEmparejada(page)
   await quitarFotoPorApi(page)
   const nombre = `Cajero${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 8) || 'abcdefgh'}`
+  await bajarCajeros(page)
   const c = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(c.status(), await c.text()).toBe(201)
   cajeroId = ((await c.json()) as { usuario: { id: number } }).usuario.id
@@ -243,17 +292,16 @@ test('productos-foto: el Cajero sube la foto y no ve «Quitar fondo»', async ({
   expect(o.status(), await o.text()).toBe(200)
   await page.goto(`/#/productos/${productoId}`)
   await page.reload()
-  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-producto')).toBeVisible()
   await expect(page.getByTestId('foto-vacia')).toBeVisible()
-  await expect(page.getByTestId('historial-precio')).toHaveCount(0)
+  // El Cajero ve el historial del precio de venta, sin el costo (RN-24).
+  await expect(page.getByTestId('historial-modo-costo')).toBeDisabled()
 
   await page.getByTestId('foto-archivo').setInputFiles(archivo(page, pngJamon(), 'jamon.png', 'image/png'))
   await expect(miniatura(page)).toBeVisible()
   await expect(page.getByTestId('foto-quitar-fondo')).toHaveCount(0)
   await expect(page.getByTestId('foto-quitar')).toBeEnabled()
-  await expect(page.getByTestId('foto-subir')).toBeEnabled()
-  await expect(page.getByTestId('foto-webcam')).toBeEnabled()
+  await expect(page.getByTestId('foto-cambiar')).toBeEnabled()
   await cap(page, 'ProductoFotoCajero')
 
   await page.route('**/api/productos/*/foto', (r) =>

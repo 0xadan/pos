@@ -110,11 +110,34 @@ func TestHTTP_Aumento_Errores(t *testing.T) {
 	texto := pedidoAumento(cat, 1000)
 	texto["valor_pb"] = "1000"
 	for nombre, cuerpo := range map[string]any{
-		"sin filtros": sinFiltro, "pb 0": pedidoAumento(cat, 0), "pb negativo": pedidoAumento(cat, -1000),
+		"sin filtros": sinFiltro, "pb 0": pedidoAumento(cat, 0), "baja del 100 %": pedidoAumento(cat, -10_000),
 		"tipo desconocido": tipoMalo, "pb decimal": decimal, "pb como texto": texto, "no JSON": "{",
 	} {
 		t.Run(nombre, func(t *testing.T) {
 			a.pedir("POST", rutaVistaAumento, cuerpo).quiereError(t, http.StatusBadRequest, "datos_invalidos")
 		})
 	}
+}
+
+// RF-13 RF-40 (T-NUE-29): «Aumentar también el costo», redondeo elegido y bajar precios.
+func TestHTTP_Aumento_CostoRedondeoYBaja_RF13(t *testing.T) {
+	a, cat, coca := apiBebidas(t)
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE producto SET costo_centavos = 200000 WHERE id = ?", coca); err != nil {
+		t.Fatal(err)
+	}
+	p := pedidoAumento(cat, -700)
+	p["aumentar_costo"] = true
+	p["multiplo_centavos"] = 10_000
+	v := a.pedir("POST", rutaVistaAumento, p).quiere(t, http.StatusOK).objeto(t)
+	f := v["filas"].([]any)[0].(map[string]any)
+	if num(t, f, "despues_centavos") != 310_000 || num(t, f, "costo_antes_centavos") != 200_000 ||
+		num(t, f, "costo_despues_centavos") != 186_000 || num(t, v, "multiplo_centavos") != 10_000 {
+		t.Fatalf("vista = %v", v)
+	}
+	a.pedir("POST", rutaAumento, conHuella(p, v["huella"])).quiere(t, http.StatusOK)
+	g := a.pedir("GET", fmt.Sprintf("/api/productos/%d", coca), nil).quiere(t, 200).objeto(t)
+	if num(t, g, "precio_venta_centavos") != 310_000 || num(t, g, "costo_centavos") != 186_000 {
+		t.Errorf("producto = %v", g)
+	}
+	a.pedir("POST", rutaVistaAumento, pedidoAumento(cat, -10_000)).quiereError(t, 400, "datos_invalidos")
 }

@@ -50,6 +50,7 @@ export interface MensajeVista {
   adjunto: AdjuntoAsistente | null
   /** En la respuesta: lo que dejaron las funciones de borrador. */
   borradores: Borrador[]
+  productoIds?: number[]
 }
 
 export interface EstadoVista {
@@ -143,8 +144,8 @@ export function crearAsistente(op: OpcionesAsistente) {
   }
   const clave = (): string => `m${++contador}`
 
-  function deConversacion(m: { rol: 'DUENO' | 'ASISTENTE'; texto: string; estado: string | null; pasos: PasoAsistente[]; adjunto: AdjuntoAsistente | null; borradores: Borrador[] }): MensajeVista {
-    return { clave: clave(), rol: m.rol, texto: m.texto, estado: m.estado, pasos: m.pasos, adjunto: m.adjunto, borradores: m.borradores }
+  function deConversacion(m: { rol: 'DUENO' | 'ASISTENTE'; texto: string; estado: string | null; pasos: PasoAsistente[]; adjunto: AdjuntoAsistente | null; borradores: Borrador[]; productoIds?: number[] }): MensajeVista {
+    return { clave: clave(), rol: m.rol, texto: m.texto, estado: m.estado, pasos: m.pasos, adjunto: m.adjunto, borradores: m.borradores, ...(m.productoIds ? { productoIds: m.productoIds } : {}) }
   }
 
   function marcarNoDisponible(motivo: MotivoNoDisponible, texto?: string): void {
@@ -338,7 +339,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     emitir()
     let r: RespuestaMensaje
     try {
-      r = adj && adj.proveedorId !== null ? await op.cliente.enviar(e.elegida, pedido, undefined, { foto: adj.foto, proveedorId: adj.proveedorId }) : await op.cliente.enviar(e.elegida, pedido)
+      r = adj && adj.proveedorId !== null ? await op.cliente.enviar(e.elegida, pedido, undefined, { foto: adj.foto, proveedorId: adj.proveedorId, nombre: adj.nombre }) : await op.cliente.enviar(e.elegida, pedido)
     } catch (err) {
       if (!vivo || mio !== seqEnvio) return
       e.pendiente = null
@@ -367,10 +368,10 @@ export function crearAsistente(op: OpcionesAsistente) {
     e.pendiente = null
     e.cupo = { usados: r.cupo.usados, total: r.cupo.total }
     e.elegida = r.conversacionId
-    e.mensajes.push({ clave: clave(), rol: 'DUENO', texto: r.pedido.texto, estado: null, pasos: [], adjunto: r.adjunto, borradores: [] })
+    e.mensajes.push({ clave: clave(), rol: 'DUENO', texto: r.pedido.texto, estado: null, pasos: [], adjunto: r.adjunto && adj ? { ...r.adjunto, nombre: adj.nombre } : r.adjunto, borradores: [] })
     if (r.respuesta.estado === 'RESPONDIDO') {
       e.aviso = null // un «No se pudo cancelar» de antes ya no corresponde
-      e.mensajes.push({ clave: clave(), rol: 'ASISTENTE', texto: r.respuesta.texto, estado: 'RESPONDIDO', pasos: r.pasos, adjunto: null, borradores: r.borradores })
+      e.mensajes.push({ clave: clave(), rol: 'ASISTENTE', texto: r.respuesta.texto, estado: 'RESPONDIDO', pasos: r.pasos, adjunto: null, borradores: r.borradores, ...(r.productoIds ? { productoIds: r.productoIds } : {}) })
       e.texto = ''
       e.adjunto = null
     } else {

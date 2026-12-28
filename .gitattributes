@@ -1,5 +1,2 @@
-# Carriles en paralelo (.agents/ORQUESTADOR.md §11): las entradas que agregan dos ramas
-# a la vez en estos archivos se suman al mergear en lugar de chocar.
+# Las entradas que agregan dos ramas a la vez se suman al mergear en lugar de chocar.
 CHANGELOG.md merge=union
-docs/tareas/AUTONOMO.md merge=union
-docs/tareas/FRONTEND-PENDIENTE.md merge=union

@@ -35,16 +35,17 @@ func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorI
 		PIN:           pin,
 	})
 	if err != nil {
+		// El PIN incorrecto conserva el texto del módulo; el vacío y el mal formado salen de shared.
 		switch {
-		case errors.Is(err, sharedusuarios.ErrFormatoPIN):
-			return 0, dominio.ErrPINFormato
 		case errors.Is(err, sharedusuarios.ErrPINIncorrecto) && !sharedusuarios.EsBloqueo(err):
 			return 0, dominio.ErrPINIncorrecto
 		case errors.Is(err, sharedusuarios.ErrSinDueno), errors.Is(err, sharedusuarios.ErrPINSinConfigurar):
 			return 0, dominio.ErrFaltaDueno
-		default:
-			return 0, err
 		}
+		if e, ok := sharedusuarios.TraducirErrorPIN(err); ok {
+			return 0, &dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
+		}
+		return 0, err
 	}
 	return aut.AutorizadoPor, nil
 }

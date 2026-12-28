@@ -1,6 +1,9 @@
 // Cliente HTTP de los sinónimos de búsqueda (RF-87, T-PC5-11). Solo Dueño.
-// Sin edición: se crea y se activa o desactiva. Sin reintentos automáticos en POST.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+// Sin edición: se crea, se activa o desactiva y se quita (baja lógica). Sin reintentos automáticos en POST.
+import { type Api } from './api'
+import { exigirId, validadores } from './respuesta'
+
+const { invalido } = validadores()
 
 export type TipoSinonimo = 'PALABRA' | 'CATEGORIA'
 
@@ -29,10 +32,7 @@ export interface ClienteSinonimos {
   crear(datos: DatosSinonimo): Promise<Sinonimo>
   activar(id: number): Promise<Sinonimo>
   desactivar(id: number): Promise<Sinonimo>
-}
-
-function invalido(): ErrorApi {
-  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
+  quitar(id: number): Promise<void>
 }
 
 function texto(v: unknown): string | null {
@@ -55,10 +55,6 @@ function mapear(v: unknown): Sinonimo {
   }
 }
 
-function exigirId(id: number): void {
-  if (!Number.isSafeInteger(id) || id <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
-}
-
 export function crearClienteSinonimos(api: Api): ClienteSinonimos {
   return {
     async listar(soloActivos) {
@@ -77,6 +73,10 @@ export function crearClienteSinonimos(api: Api): ClienteSinonimos {
     async desactivar(id) {
       exigirId(id)
       return mapear(await api.pedir<unknown>('POST', `/api/sinonimos/${id}/desactivar`))
+    },
+    async quitar(id) {
+      exigirId(id)
+      await api.pedir<void>('DELETE', `/api/sinonimos/${id}`)
     },
   }
 }

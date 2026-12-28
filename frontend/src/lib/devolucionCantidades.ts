@@ -48,6 +48,28 @@ export function restarUno(_it: ItemDevolucion, actual: number): number {
   return Math.max(actual - UNA, 0)
 }
 
+/**
+ * + / - y ↑/↓ en la ventana de devolución (propuesta 0161-35): solo sobre los renglones con botones «Menos» y «Más»
+ * (los que se pasan acá). Devuelve el renglón elegido y, con + o -, su cantidad nueva; null si no hay ninguno.
+ */
+export function pasoPorTecla(
+  items: readonly ItemDevolucion[],
+  cant: Cantidades,
+  elegido: number | null,
+  paso: 'sumar' | 'restar' | 'subir' | 'bajar',
+): { elegido: number; cantidad?: number } | null {
+  const con = items.filter((it) => !esPesable(it) && it.disponibleMilesimas > 0)
+  if (con.length === 0) return null
+  const i = Math.max(0, con.findIndex((it) => it.itemId === elegido))
+  if (paso === 'subir' || paso === 'bajar') {
+    const j = elegido === null ? i : Math.min(con.length - 1, Math.max(0, i + (paso === 'bajar' ? 1 : -1)))
+    return { elegido: con[j].itemId }
+  }
+  const it = con[i]
+  const actual = cant[it.itemId] ?? 0
+  return { elegido: it.itemId, cantidad: paso === 'sumar' ? sumarUno(it, actual) : restarUno(it, actual) }
+}
+
 export const TXT_KILOS_INVALIDOS = 'Escribí los kilos así: 0,250.'
 
 /** Campo de kilos de un pesable: «1,5» → 1500 g; vacío o 0 → nada; más que lo disponible, error. */
@@ -94,13 +116,6 @@ export function nada(items: readonly ItemDevolucion[]): Cantidades {
 export function esDevolucionTotal(items: readonly ItemDevolucion[], cant: Cantidades): boolean {
   const conDisponible = items.filter((it) => it.disponibleMilesimas > 0)
   return conDisponible.length > 0 && conDisponible.every((it) => (cant[it.itemId] ?? 0) >= it.disponibleMilesimas)
-}
-
-/** Ítems con cantidad > 0, para el pedido parcial. */
-export function itemsPedido(items: readonly ItemDevolucion[], cant: Cantidades): Array<{ itemId: number; cantidadMilesimas: number }> {
-  return items
-    .filter((it) => (cant[it.itemId] ?? 0) > 0)
-    .map((it) => ({ itemId: it.itemId, cantidadMilesimas: cant[it.itemId] }))
 }
 
 /** Cantidad en pantalla: «2» o «1,250 kg». */

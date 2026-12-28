@@ -55,6 +55,12 @@ type FuenteFacturas interface {
 	Factura(ctx context.Context, comprobanteID int64) (FacturaImprimible, error)
 }
 
+// FuenteCobroCC da lo que lleva el comprobante de un cobro de cuenta y su factura (T-NUE-43).
+type FuenteCobroCC interface {
+	DatosCobroCC(ctx context.Context, pagoID int64) (dominio.DatosCobroCC, error)
+	FacturasDeCobro(ctx context.Context, pagoID, facturacionEventoID int64) (FacturasVenta, error)
+}
+
 // RegistroEntrega marca IMPRESO en los comprobantes, dentro de la transacción que cierra el evento.
 // sobrescribir=false (impresión automática y P) no pisa DIGITAL ni RECHAZADO; true es el botón "Imprimir factura".
 type RegistroEntrega interface {

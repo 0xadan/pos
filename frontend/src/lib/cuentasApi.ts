@@ -29,6 +29,14 @@ export interface CuentaCobro {
   facturarDesde?: string | null
   rubroId?: number | null
   pausada?: boolean
+  /** Última respuesta de Mercado Pago con esta clave (T-NUE-68); null si todavía no hubo. */
+  mpEstado?: 'ok' | 'rechazada' | null
+  probadaEn?: string | null
+  ultimaOkEn?: string | null
+  mpCuit?: string | null
+  /** Tarjeta a mano y Point por separado (T-NUE-73); `admiteTarjeta` es «alguna de las dos». */
+  admiteTarjetaManual?: boolean
+  admitePoint?: boolean
 }
 
 export interface ClienteCuentasApi {
@@ -59,6 +67,12 @@ export interface CuentaCobroJSON {
   facturar_desde?: string | null
   rubro_id?: number | null
   pausada?: boolean
+  mp_estado?: 'ok' | 'rechazada' | null
+  probada_en?: string | null
+  ultima_ok_en?: string | null
+  mp_cuit?: string | null
+  admite_tarjeta_manual?: boolean
+  admite_point?: boolean
 }
 
 interface RespuestaCuentasJSON {
@@ -90,6 +104,12 @@ export function cuentaDeJSON(c: CuentaCobroJSON): CuentaCobro {
     facturarDesde: c.facturar_desde ?? null,
     rubroId: c.rubro_id ?? null,
     pausada: c.pausada ?? false,
+    ...(c.mp_estado !== undefined ? { mpEstado: c.mp_estado } : {}),
+    ...(c.probada_en !== undefined ? { probadaEn: c.probada_en } : {}),
+    ...(c.ultima_ok_en !== undefined ? { ultimaOkEn: c.ultima_ok_en } : {}),
+    ...(c.mp_cuit !== undefined ? { mpCuit: c.mp_cuit } : {}),
+    ...(c.admite_tarjeta_manual !== undefined ? { admiteTarjetaManual: c.admite_tarjeta_manual } : {}),
+    ...(c.admite_point !== undefined ? { admitePoint: c.admite_point } : {}),
   }
 }
 
@@ -126,6 +146,8 @@ export interface DatosCuenta {
   admiteTransferencia: boolean
   admiteQr: boolean
   admiteTarjeta: boolean
+  admiteTarjetaManual?: boolean
+  admitePoint?: boolean
 }
 
 export function crearAdminCuentas(api: Api) {
@@ -139,6 +161,8 @@ export function crearAdminCuentas(api: Api) {
     admite_transferencia: d.admiteTransferencia,
     admite_qr: d.admiteQr,
     admite_tarjeta: d.admiteTarjeta,
+    admite_tarjeta_manual: d.admiteTarjetaManual,
+    admite_point: d.admitePoint,
     pin,
   })
   const rutaCuit = (cuit: string) => `/api/cuits/${encodeURIComponent(cuit)}`

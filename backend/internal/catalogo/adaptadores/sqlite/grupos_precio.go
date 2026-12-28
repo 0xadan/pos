@@ -42,7 +42,7 @@ func leerGrupoPrecio(f escaneable) (dominio.GrupoPrecio, error) {
 
 // traducirNombreGrupo convierte la violación del índice del nombre en dominio.ErrGrupoRepetido.
 func traducirNombreGrupo(err error) error {
-	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") && strings.Contains(err.Error(), "grupo_precio_nombre") {
+	if db.EsUnico(err, "grupo_precio_nombre") {
 		return dominio.ErrGrupoRepetido
 	}
 	return err

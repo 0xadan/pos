@@ -62,7 +62,7 @@ describe('cliente de tope anual (RF-11, RF-70)', () => {
     expect(r.recordatorio).toEqual({ vence: '2027-08-05' })
     expect(r.cuits[0]).toEqual({
       cuit: '20300000011', razonSocial: 'Almacén', categoria: 'C', topeAnualCentavos: 1_000_000_000,
-      facturadoCentavos: 600_000_000, enTramiteCentavos: 5_000_000, categoriaInvalida: false,
+      facturadoCentavos: 600_000_000, facturadoSistemaCentavos: 600_000_000, facturadoAfueraCentavos: 0, enTramiteCentavos: 5_000_000, categoriaInvalida: false,
       porcentajePB: 6000, nivel: 'normal', margenCentavos: 395_000_000, proyeccion: { tipo: 'meses', meses: 5 },
     })
   })

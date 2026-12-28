@@ -55,6 +55,12 @@ export interface ProductoMapa {
   montoCentavos: number
   netaCentavos: number
   margenNetoPb: number
+  /** Margen sobre el costo, como en la ficha; null sin costo. No cambia la categoría. */
+  margenSobreCostoPb: number | null
+  /** Vendido y stock del producto (contrato pendiente en el backend): null mientras no lleguen. */
+  cantidadMilesimas: number | null
+  unidad: string
+  stockMilesimas: number | null
   ticketPromedioCentavos: number
   gananciaTipo: TipoImporte
   comisionTipo: TipoImporte
@@ -116,6 +122,10 @@ interface MapaJSON {
     monto_centavos: number
     neta_centavos: number
     margen_neto_pb: number
+    margen_sobre_costo_pb?: number | null
+    cantidad_milesimas?: number | null
+    unidad?: string
+    stock_milesimas?: number | null
     ticket_promedio_centavos: number
     ganancia_tipo: string
     comision_tipo: string
@@ -220,6 +230,10 @@ export function crearClienteRentabilidad(api: Api) {
             montoCentavos: entero(p.monto_centavos, 'monto_centavos'),
             netaCentavos: entero(p.neta_centavos, 'neta_centavos'),
             margenNetoPb: entero(p.margen_neto_pb, 'margen_neto_pb'),
+            margenSobreCostoPb: enteroONulo(p.margen_sobre_costo_pb, 'margen_sobre_costo_pb'),
+            cantidadMilesimas: enteroONulo(p.cantidad_milesimas, 'cantidad_milesimas'),
+            unidad: p.unidad ?? '',
+            stockMilesimas: enteroONulo(p.stock_milesimas, 'stock_milesimas'),
             ticketPromedioCentavos: entero(p.ticket_promedio_centavos, 'ticket_promedio_centavos'),
             gananciaTipo: tipo(p.ganancia_tipo, 'ganancia_tipo'),
             comisionTipo: tipo(p.comision_tipo, 'comision_tipo'),

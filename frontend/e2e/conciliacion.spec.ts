@@ -5,19 +5,18 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { CUIT_FACTURABLE, ORIGEN, PIN_E2E, abrirEmparejada, tituloCaja } from './ayudas'
+import { bajarCajeros } from './ayudas'
 import { actualizarCobros, borrarCuentaMP, crearCuentaMPConCobros, elegirRubroAlmacen, facturarCobroPorApi, leerZip, mesActualBA } from './ayudas-conciliacion'
 import { formatearPantalla } from '../src/lib/dinero'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, locale: 'es-AR' })
 
-const MES = mesActualBA()
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
 interface CuitApi {
   cuit: string
   facturado_centavos: number
-  facturado_por_c_centavos: number
   cobrado_digital_centavos: number
 }
 interface ConciliacionApi {
@@ -25,8 +24,8 @@ interface ConciliacionApi {
   inconsistencias: Array<{ tipo: string; cuit: string; cobro_recibido_id: number | null; monto_centavos: number; acciones: string[] }>
 }
 
-async function leerConciliacion(page: Page): Promise<ConciliacionApi> {
-  const r = await page.request.get(`/api/fiscal/conciliacion?mes=${MES}`)
+async function leerConciliacion(page: Page, mes: string): Promise<ConciliacionApi> {
+  const r = await page.request.get(`/api/fiscal/conciliacion?mes=${mes}`)
   expect(r.status(), await r.text()).toBe(200)
   return (await r.json()) as ConciliacionApi
 }
@@ -35,6 +34,8 @@ const nuevoUid = () => String(Date.now())
 
 test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
   test.setTimeout(120_000)
+  // F-053: el mes se calcula al correr la prueba, no al cargar el archivo (la corrida puede cruzar de mes).
+  const MES = mesActualBA()
   await abrirEmparejada(page)
   const uid = nuevoUid()
   const id = await crearCuentaMPConCobros(page, `MP Conc ${uid}`, `TEST-usuario-${uid}-recibidos-1`)
@@ -50,45 +51,46 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     await facturarCobroPorApi(page, aFacturar!.id)
     // El worker fiscal emite después: se espera a que el facturado del CUIT incluya el cobro.
     await expect(async () => {
-      const c = (await leerConciliacion(page)).cuits.find((x) => x.cuit === CUIT_FACTURABLE)
+      const c = (await leerConciliacion(page, MES)).cuits.find((x) => x.cuit === CUIT_FACTURABLE)
       expect(c?.facturado_centavos ?? 0).toBeGreaterThanOrEqual(350_000)
     }).toPass({ timeout: 25_000 })
     // Otras specs del mismo backend pueden seguir emitiendo: se espera a que la conciliación deje de moverse.
     let previa = ''
     await expect(async () => {
-      const ahora = JSON.stringify(await leerConciliacion(page))
+      const ahora = JSON.stringify(await leerConciliacion(page, MES))
       const quieta = ahora === previa
       previa = ahora
       await page.waitForTimeout(800)
       expect(quieta).toBe(true)
     }).toPass({ timeout: 25_000, intervals: [0] })
-    const api = await leerConciliacion(page)
+    const api = await leerConciliacion(page, MES)
     const cuitApi = api.cuits.find((x) => x.cuit === CUIT_FACTURABLE)!
     const sinFactura = api.inconsistencias.find((i) => i.cuit === CUIT_FACTURABLE && i.tipo === 'cobro_sin_factura' && mios.some((m) => m.id === i.cobro_recibido_id))
     expect(sinFactura, JSON.stringify(api.inconsistencias)).toBeTruthy()
 
     // HU-12: la tarjeta muestra lo que calcula el backend.
     await page.goto(`/#/conciliacion/${MES}`)
-    await expect(page.getByRole('heading', { name: 'Conciliación del mes' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
     const tarjeta = page.locator(`[data-testid="tarjeta-cuit"][data-cuit="${CUIT_FACTURABLE}"]`)
     await expect(tarjeta).toBeVisible()
-    // Con varios CUIT (en el CI las specs en serie dejan más cuentas) las tarjetas vienen plegadas: se abre la que se mira.
-    if ((await tarjeta.getAttribute('data-plegada')) === 'plegada') await tarjeta.locator('button[aria-expanded]').first().click()
     await expect(tarjeta.getByTestId('cuit-facturado')).toHaveText(formatearPantalla(cuitApi.facturado_centavos))
     await expect(tarjeta.getByTestId('cuit-cobrado')).toHaveText(formatearPantalla(cuitApi.cobrado_digital_centavos))
-    await expect(tarjeta.getByTestId('cuit-facturado-c')).toHaveText(formatearPantalla(cuitApi.facturado_por_c_centavos))
     // Por el id del cobro: con la suite entera otras specs dejan cobros del mismo monto en el mismo CUIT.
     const fila = page.locator(`[data-testid="fila-inconsistencia"][data-cobro="${sinFactura!.cobro_recibido_id}"]`).filter({ has: page.locator('[data-testid="accion-facturar"]') })
-    await expect(fila).toContainText('Cobro recibido sin factura')
+    await expect(fila).toContainText(`Cobro en MP Conc ${uid}`)
     await expect(fila.getByTestId('accion-facturar')).toBeVisible()
-    await expect(fila.getByTestId('accion-marcar_no_es_venta')).toBeVisible()
+    await expect(fila.getByRole('button')).toHaveText('Ir a Cobros')
 
-    // CP-69: el CSV del CUIT con lo facturado.
-    const [csv] = await Promise.all([page.waitForEvent('download'), tarjeta.getByTestId('cuit-csv').click()])
+    // CP-69: el CSV del CUIT con lo facturado («Planilla», con el CUIT elegido arriba).
+    await page.getByTestId('conciliacion-cuits').selectOption(CUIT_FACTURABLE)
+    await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(1)
+    const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('cuit-csv').click()])
     expect(csv.suggestedFilename()).toBe(`comprobantes-${CUIT_FACTURABLE}-${MES}.csv`)
     const textoCsv = readFileSync((await csv.path())!, 'utf8')
     expect(textoCsv).toContain('3500')
-    await expect(tarjeta.getByTestId('cuit-csv')).toHaveText('✓ Descargado')
+    await expect(page.getByTestId('cuit-csv')).toHaveText('✓ Descargado')
+    await page.getByTestId('conciliacion-cuits').selectOption('')
+    await expect(page).toHaveURL(new RegExp(`#/conciliacion/${MES}$`))
 
     // CP-69: el paquete del mes, dos veces, con los mismos bytes.
     const bajar = async (): Promise<{ nombre: string; datos: Buffer }> => {
@@ -97,7 +99,7 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     }
     const p1 = await bajar()
     await expect(page.getByTestId('boton-paquete')).toHaveText('✓ Descargado')
-    await expect(page.getByTestId('boton-paquete')).toHaveText('Descargar paquete del mes', { timeout: 10_000 })
+    await expect(page.getByTestId('boton-paquete')).toHaveText('Descargar el paquete para el contador', { timeout: 10_000 })
     const p2 = await bajar()
     expect(p1.nombre).toBe(`paquete-contador-${MES}.zip`)
     expect(p2.nombre).toBe(p1.nombre)
@@ -124,14 +126,14 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     await expect(elegida).toContainText(formatearPantalla(sinFactura!.monto_centavos))
     await expect(elegida).toBeInViewport()
     expect(await (await page.request.get('/api/cobros-recibidos')).json()).toEqual(antes)
-    await page.locator('body').click({ position: { x: 700, y: 20 } })
+    await page.getByRole('heading', { level: 1 }).click() // fuera de todo campo: en un campo el primer Esc solo suelta el foco
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/#\/cobros-recibidos$/)
     await expect(page.locator('[data-elegida="true"]')).toHaveCount(0)
     await page.goto(`/#/conciliacion/${MES}`)
 
     // Esc desde la pantalla vuelve a la caja.
-    await page.locator('body').click({ position: { x: 700, y: 20 } })
+    await page.getByRole('heading', { level: 1 }).click() // fuera de todo campo: en un campo el primer Esc solo suelta el foco
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/#\/$/)
     await expect(tituloCaja(page)).toBeVisible()
@@ -140,9 +142,10 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
   }
 })
 
-test('Permisos: el Cajero no ve «Conciliación» y #/conciliacion lo devuelve a la caja', async ({ page }) => {
+test('Permisos: el Cajero no ve la pestaña «Conciliación del mes» y #/conciliacion lo devuelve a la caja', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: { id: number } }
@@ -151,10 +154,10 @@ test('Permisos: el Cajero no ve «Conciliación» y #/conciliacion lo devuelve a
   try {
     const o = await page.request.post('/api/operador', con({ usuario_id: usuario.id, pin: '4321' }))
     expect(o.status(), await o.text()).toBe(200)
-    await page.goto('/#/productos')
+    await page.goto('/#/cobros-recibidos')
     await page.reload()
-    await expect(page.getByTestId('nav-gestion-productos')).toBeVisible()
-    await expect(page.getByTestId('nav-gestion-conciliacion')).toHaveCount(0)
+    await expect(page.getByTestId('nav-gestion-cobros-recibidos')).toBeVisible()
+    await expect(page.getByTestId('pestana-conciliacion')).toHaveCount(0)
     await page.goto('/#/conciliacion')
     await expect(page).toHaveURL(/\/#\/$/)
     await expect(tituloCaja(page)).toBeVisible()
@@ -165,11 +168,11 @@ test('Permisos: el Cajero no ve «Conciliación» y #/conciliacion lo devuelve a
   }
 })
 
-test('El Dueño ve «Conciliación» en la barra y entra con el mes por defecto', async ({ page }) => {
+test('El Dueño ve la pestaña «Conciliación del mes» y entra con el mes por defecto', async ({ page }) => {
   await abrirEmparejada(page)
-  await page.goto('/#/productos')
-  await page.getByTestId('nav-gestion-conciliacion').click()
-  await expect(page.getByRole('heading', { name: 'Conciliación del mes' })).toBeVisible()
+  await page.goto('/#/cobros-recibidos')
+  await page.getByTestId('pestana-conciliacion').click()
+  await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/#\/conciliacion\/\d{4}-\d{2}$/)
   await expect(page.getByTestId('conciliacion-mes')).toHaveValue(/^\d{4}-\d{2}$/)
 })

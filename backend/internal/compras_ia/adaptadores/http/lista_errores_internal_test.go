@@ -52,3 +52,13 @@ func TestResponderErrorLista_Cortada(t *testing.T) {
 		t.Errorf("= %d %s; quiero 502 lista_cortada", estado, cuerpo)
 	}
 }
+
+// B-045: la boleta cortada tiene su mensaje, con el mismo código que la pantalla ya conoce.
+func TestResponderErrorBoleta_Cortada(t *testing.T) {
+	m := &manejador{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	w := httptest.NewRecorder()
+	m.responderErrorBoleta(w, fmt.Errorf("leer boleta: %w", dominio.ErrLLMRespuestaCortada))
+	if c := w.Body.String(); w.Code != http.StatusBadGateway || !strings.Contains(c, `"ia_respuesta_invalida"`) || !strings.Contains(c, "por partes") {
+		t.Errorf("= %d %s; quiero 502 con «por partes»", w.Code, c)
+	}
+}

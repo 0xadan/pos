@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GESTION, navGestionPara, pantallaPermitida } from './gestion'
 
 describe('navGestionPara', () => {
-  it('Cajero: sin Compras, Ofertas, Conciliación, Control ni Asistente (vedadas al Cajero, RN-21, RF-89 y RF-45) y con el resto en el mismo orden', () => {
-    expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'clientes', 'etiquetas', 'cobros-recibidos', 'facturacion-pendiente', 'informes', 'configuracion'])
+  it('Cajero: sin Hoy, Ofertas, Compras, Asistente (vedadas, RN-21) ni Configuración (no se le muestra), y el resto en el mismo orden', () => {
+    expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'etiquetas', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'informes'])
   })
   it('Dueño y sin cargar: la barra completa', () => {
     expect(navGestionPara('DUENO')).toEqual(NAV_GESTION)
@@ -37,7 +37,6 @@ describe('pantallaPermitida', () => {
     expect(pantallaPermitida('compras', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('conciliacion', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('conciliacion', 'DUENO')).toBe(true)
-    expect(pantallaPermitida('control', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('control', 'DUENO')).toBe(true)
     for (const p of ['productos', 'clientes', 'etiquetas', 'cobros-recibidos', 'facturacion-pendiente', 'informes', 'configuracion']) {
       expect(pantallaPermitida(p, 'CAJERO')).toBe(true)

@@ -13,6 +13,8 @@ package servicio_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -570,4 +572,71 @@ func TestConfirmarBoleta(t *testing.T) {
 			t.Errorf("foto purgada = %v; quiero ErrBoletaVencida", err)
 		}
 	})
+}
+
+// RF-41 (T-NUE-36): la bonificación no se cruza con el catálogo, el total leído se guarda y la misma foto
+// ofrece abrir la lectura anterior hasta que se carga como compra.
+func TestEstadoBoletas_PreviaTotalYDescuento(t *testing.T) {
+	e := nuevoEntornoBoleta(t, nil)
+	e.programar(append(lecturaBoleta(),
+		dominio.LineaBoletaCruda{Descripcion: "BONIF. VOLUMEN", PrecioTexto: "-4.200", Clase: dominio.ClaseDescuento},
+		dominio.LineaBoletaCruda{Clase: dominio.ClaseTotal, PrecioTexto: "237.097,20"}))
+	suma := sha256.Sum256(jpegMinimo)
+	sha := hex.EncodeToString(suma[:])
+	est, err := e.svc.EstadoBoletas(conCaja(t), sha)
+	if err != nil || est.Hoy != 0 || est.Ultima != nil || est.Previa != nil || est.Tope != servicio.ConfigPorDefecto().BoletaLecturasPorDia {
+		t.Fatalf("sin leer = %+v, %v", est, err)
+	}
+	r := e.leer(jpegMinimo)
+	ultima := r.Lineas[len(r.Lineas)-1]
+	if r.TotalCentavos == nil || *r.TotalCentavos != 23_709_720 || ultima.DescuentoCentavos == nil || ultima.Producto != nil {
+		t.Fatalf("total %v, descuento %+v", r.TotalCentavos, ultima)
+	}
+	est, err = e.svc.EstadoBoletas(conCaja(t), sha)
+	if err != nil || est.Hoy != 1 || est.Ultima == nil || est.Previa == nil || est.Previa.ID != r.LecturaID {
+		t.Fatalf("leída = %+v, %v", est, err)
+	}
+	p, err := e.svc.LecturaPendiente(conCaja(t), est.Previa.ID)
+	if err != nil || p.Token != r.Token || p.TotalCentavos == nil {
+		t.Fatalf("abrir la lectura = %+v, %v", p, err)
+	}
+	if _, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("c-bonif", r.Token, e.lineas(1000, 100_000))); err != nil {
+		t.Fatal(err)
+	}
+	if est, err = e.svc.EstadoBoletas(conCaja(t), sha); err != nil || est.Previa != nil {
+		t.Fatalf("ya cargada = %+v, %v", est, err)
+	}
+}
+
+// B-048, RF-65: una compra anulada no ocupa su boleta: la misma lectura, u otra de la misma foto, se vuelve a cargar.
+func TestConfirmarBoleta_CompraAnuladaLiberaLaBoleta(t *testing.T) {
+	e := nuevoEntornoBoleta(t, nil)
+	e.programar(lecturaBoleta())
+	a := e.leer(jpegMinimo)
+	res, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("k1", a.Token, e.lineas(24, 115000)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.cat.AnularCompra(conCaja(t), res.Compra.ID); err != nil {
+		t.Fatalf("AnularCompra = %v", err)
+	}
+	otra, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("k2", a.Token, e.lineas(24, 105000)))
+	if err != nil || !otra.Nueva || otra.Compra.ID == res.Compra.ID {
+		t.Fatalf("la misma lectura tras anular = %+v, %v", otra, err)
+	}
+	// Con la nueva vigente, la boleta vuelve a estar ocupada.
+	var ec *dominio.ErrorCompra
+	if _, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("k3", a.Token, e.lineas(1, 105000))); !errors.As(err, &ec) && !errors.Is(err, dominio.ErrBoletaRepetida) {
+		t.Fatalf("segunda vigente = %v; quiero boleta_ya_cargada", err)
+	}
+	if _, err := e.cat.AnularCompra(conCaja(t), otra.Compra.ID); err != nil {
+		t.Fatalf("AnularCompra = %v", err)
+	}
+	b := e.leer(jpegMinimo)
+	if b.YaCargada != nil {
+		t.Fatalf("ya_cargada = %d; las dos están anuladas", *b.YaCargada)
+	}
+	if r, err := e.svc.ConfirmarBoleta(conCaja(t), e.pedido("k4", b.Token, e.lineas(1, 105000))); err != nil || !r.Nueva {
+		t.Fatalf("la misma foto tras anular = %+v, %v", r, err)
+	}
 }

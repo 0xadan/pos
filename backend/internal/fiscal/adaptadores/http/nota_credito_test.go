@@ -73,7 +73,7 @@ func TestAPIComprobantes_NotaCredito_Listado(t *testing.T) {
 		}
 	}
 	if n1.ID != nc1 || n1.Estado != "FacturadaCAE" || n1.CAE == nil || n1.MontoCentavos != 150000 || n1.URLQR == nil ||
-		!strings.Contains(*n1.URLQR, "afip.gob.ar/fe/qr/") {
+		!strings.Contains(*n1.URLQR, "www.arca.gob.ar/fe/qr/") {
 		t.Errorf("NC con CAE = %+v; quiero FacturadaCAE con CAE y url_qr", n1)
 	}
 	if n2.ID != nc2 || n2.Estado != "PendienteCAE" || n2.CAE != nil || n2.URLQR != nil {

@@ -1,16 +1,18 @@
 <script lang="ts">
-  // Cierre X (X; RF-20, supuesto 1, ADR 0019): movimientos y totales del turno
-  // sin el efectivo esperado (arqueo ciego, maestro §10). Enter imprime lo mismo
-  // que se ve (mismo «hasta»), Esc / Alt+V cierran sin imprimir. Modo MODAL (el
-  // lector se ignora). Plan T-PC1-18, tanda 3. T-DIS-04 (relevamiento §20.1): el
-  // marco del Z (980×660) con las tarjetas, sin «Debería haber».
+  // Cierre X (X; RF-20, supuesto 1, ADR 0019; lámina Z-Cierre-X): cómo va el turno sin el efectivo esperado (arqueo
+  // ciego, maestro §10). Enter imprime lo mismo que se ve (mismo «hasta»), Esc / Alt+V cierran sin imprimir. Modo MODAL
+  // (el lector se ignora).
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { mensajeError } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type CierreX } from '../lib/cajaApi'
+  import { textoDesdeApertura } from '../lib/modalesDinero'
   import { api } from '../stores/sesion.svelte'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import ResumenCierre from './ResumenCierre.svelte'
+  import Aviso from './base/Aviso.svelte'
+  import Boton from './base/Boton.svelte'
+  import Ventana from './base/Ventana.svelte'
+  import ResumenCierre from './cierre/ResumenCierre.svelte'
+  import Cargando from './base/Cargando.svelte'
 
   let {
     onImpreso,
@@ -30,11 +32,6 @@
   let cargando = $state(true)
   let enviando = $state(false)
   let error = $state<string | null>(null)
-
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   async function cargar(): Promise<void> {
     cargando = true
@@ -81,29 +78,29 @@
   }
 </script>
 
-<MarcoModal
+<Ventana
   titulo="Cómo va el turno"
+  tituloSufijo={visto ? `Cierre X · ${visto.resumen.operador} · ${textoDesdeApertura(visto.resumen.apertura, new Date())}` : 'Cierre X'}
   idTitulo="titulo-cierre-x"
-  tamano="h-[41.25em] max-w-[61.25em]"
+  tamano="max-w-225"
+  alinearPie="libre"
   bind:dialogo
   {onCerrar}
   cerrarDeshabilitado={enviando}
 >
   {#if error}
-    <p class="shrink-0 rounded-[0.75em] bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{error}</p>
+    <Aviso tipo="error" texto={error} rol="alert" />
   {/if}
   {#if cargando}
-    <p class="py-[1.5em] text-center text-[1.125em] text-tinta-2">Cargando…</p>
+    <Cargando class="py-6 text-center text-panel" role="status" />
   {:else if visto}
-    <ResumenCierre resumen={visto.resumen}>
-      {#snippet entre()}
-        <p class="nota-modal shrink-0">No cierra el turno.</p>
-      {/snippet}
-    </ResumenCierre>
+    <ResumenCierre resumen={visto.resumen} />
   {/if}
   {#snippet pie()}
-    <button type="button" class="boton-primario" tabindex="-1" disabled={enviando || cargando} onclick={() => void confirmar()}>
+    <Boton icono="impresora" sinFoco disabled={enviando || cargando} data-testid="cierre-x-imprimir" onclick={() => void confirmar()}>
       {enviando ? 'Imprimiendo…' : visto === null && !cargando ? 'Reintentar' : 'Imprimir'}
-    </button>
+    </Boton>
+    <span class="flex-1"></span>
+    <Boton variante="principal" sinFoco disabled={enviando} onclick={onCerrar}>Cerrar</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

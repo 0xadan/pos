@@ -1,25 +1,14 @@
 // Lógica pura de las notas para el turno siguiente (T-PC4-08; RF-91, CP-72). Sin DOM ni stores.
 import type { NotaTurno } from './notasTurnoApi'
+import { partesAR } from './fechaAR'
 
 export type { NotaTurno }
 
 export const TOPE_NOTA = 200
 
-const ZONA = 'America/Argentina/Buenos_Aires'
-const formato = new Intl.DateTimeFormat('en-GB', {
-  timeZone: ZONA,
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
 function partes(d: Date) {
-  const p: Record<string, number> = {}
-  for (const x of formato.formatToParts(d)) if (x.type !== 'literal') p[x.type] = Number(x.value)
-  return { a: p.year, m: p.month, d: p.day, h: p.hour, min: p.minute }
+  const p = partesAR(d)
+  return { a: Number(p.anio), m: Number(p.mes), d: Number(p.dia), h: Number(p.hora), min: Number(p.minuto) }
 }
 
 /** «hoy H:MM», «ayer H:MM», «D/M H:MM» o «D/M/AAAA H:MM» (otro año), en hora de Buenos Aires. */
@@ -72,5 +61,4 @@ export function presentacion(a: { hayBanda: boolean; cerradaConX: boolean; conCl
 
 export const verLasN = (n: number): string => `Ver las ${n}`
 export const botonNotas = (n: number): string => (n === 1 ? '1 nota' : `${n} notas`)
-export const pendientesMenu = (n: number): string => (n <= 0 ? '' : n === 1 ? '1 pendiente' : `${n} pendientes`)
 export const claveCierre = (turnoId: number): string => `pos.notas.cerradas.turno=${turnoId}`

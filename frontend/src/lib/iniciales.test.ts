@@ -1,6 +1,6 @@
 // T-DIS-04 carril A: presentación de la lista de clientes (lienzo Cliente; decisión 9: deudores primero).
 import { describe, expect, it } from 'vitest'
-import { iniciales, insigniaCliente, ordenarDeudoresPrimero, textoLimiteFiado, type ClienteFila } from './iniciales'
+import { iniciales, insigniaCliente, ordenarDeudoresPrimero, ordenarPorNombre, type ClienteFila } from './iniciales'
 
 describe('iniciales', () => {
   it.each([
@@ -35,13 +35,6 @@ describe('ordenarDeudoresPrimero', () => {
   })
 })
 
-describe('textoLimiteFiado', () => {
-  it('con límite y sin límite (fía sin tope)', () => {
-    expect(textoLimiteFiado(5_000_000)).toBe('Límite de fiado $50.000')
-    expect(textoLimiteFiado(0)).toBe('Fiado sin tope')
-  })
-})
-
 describe('insigniaCliente', () => {
   it('debe, pasó el límite y al día', () => {
     expect(insigniaCliente(fila('A', 1_250_000))).toEqual({ texto: 'Debe $12.500', tono: 'deuda' })
@@ -51,5 +44,14 @@ describe('insigniaCliente', () => {
     })
     expect(insigniaCliente(fila('A', 0))).toEqual({ texto: '✓ Al día', tono: 'al_dia' })
     expect(insigniaCliente(fila('A', -500))).toEqual({ texto: '✓ Al día', tono: 'al_dia' })
+  })
+})
+
+// RF-21 (auditoría 2026-12-26, U-077): el acento no manda al final.
+describe('ordenarPorNombre', () => {
+  it('«María» va antes que «Marta» y «Álvarez» antes que «Bravo»', () => {
+    const entrada = ['Bravo', 'Marta', 'María', 'Álvarez'].map((n) => fila(n, 0))
+    expect(ordenarPorNombre(entrada).map((c) => c.nombre)).toEqual(['Álvarez', 'Bravo', 'María', 'Marta'])
+    expect(entrada[0].nombre).toBe('Bravo')
   })
 })

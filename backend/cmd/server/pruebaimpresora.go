@@ -237,7 +237,7 @@ func autorizarCajon(ctx context.Context, cfg config.Config, lector LectorPIN, st
 	})
 	if err != nil {
 		switch {
-		case errors.Is(err, usuarios.ErrFormatoPIN):
+		case errors.Is(err, usuarios.ErrFormatoPIN), errors.Is(err, usuarios.ErrPINRequerido):
 			fmt.Fprintln(stderr, usuarios.ErrFormatoPIN.Error(), txtCajonNoAbierto)
 		case errors.Is(err, usuarios.ErrPINIncorrecto):
 			fmt.Fprintln(stderr, usuarios.ErrPINIncorrecto.Error(), txtCajonNoAbierto)

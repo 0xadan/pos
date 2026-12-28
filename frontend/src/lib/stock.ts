@@ -2,9 +2,14 @@
 // (1000 = 1 unidad o 1 kg), sin punto flotante. El saldo lo calcula el backend; acá solo se muestra y se valida
 // lo que se tipea antes de mandarlo (el backend valida igual).
 
+import { MENOS, miles } from './dinero'
 /** Tope del saldo que acepta el backend (±1.000.000.000 milésimas); el ajuste nunca lo pasa. */
 export const MAX_STOCK_MILESIMAS = 1_000_000_000
 export const MAX_LARGO_MOTIVO = 200
+/** El ajuste no pide motivo (propuesta 0149): en los movimientos y la auditoría queda siempre este. */
+export const MOTIVO_AJUSTE = 'Conteo'
+/** «Avisar cuando queden» que se propone al empezar a controlar un producto (unidades o kg). */
+export const STOCK_MINIMO_INICIAL = 5
 
 export const TXT_STOCK_FALTA = 'Escribí el stock nuevo.'
 export const TXT_STOCK_INVALIDO = 'Ese stock no es válido.'
@@ -12,15 +17,9 @@ export const TXT_STOCK_IGUAL = 'El stock nuevo es igual al actual.'
 export const TXT_MOTIVO_FALTA = 'Escribí el motivo del ajuste.'
 export const TXT_MOTIVO_LARGO = 'El motivo puede tener hasta 200 letras.'
 
-const MENOS = '−' // «−», como en el diseño (no un guion)
 
 function exigirEntero(n: number): void {
   if (!Number.isSafeInteger(n)) throw new RangeError(`milésimas no válidas: ${n}`)
-}
-
-/** Enteros con punto de miles («12.000»), de BigInt, sin Intl. */
-function conMiles(n: bigint): string {
-  return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
 
 /**
@@ -34,8 +33,8 @@ export function formatearStockUnidades(milesimas: number): string {
   const resto = b % 1000n
   const enteros = b / 1000n
   const signo = neg ? MENOS : ''
-  if (resto === 0n) return `${signo}${conMiles(enteros)} ${enteros === 1n ? 'unidad' : 'unidades'}`
-  return `${signo}${conMiles(enteros)},${String(resto).padStart(3, '0')} unidades`
+  if (resto === 0n) return `${signo}${miles(enteros)} ${enteros === 1n ? 'unidad' : 'unidades'}`
+  return `${signo}${miles(enteros)},${String(resto).padStart(3, '0')} unidades`
 }
 
 /** Stock de un pesable en kilos: «3,250 kg», «−0,500 kg» (tres decimales y coma). */
@@ -43,24 +42,12 @@ export function formatearStockKg(milesimas: number): string {
   exigirEntero(milesimas)
   const neg = milesimas < 0
   const b = BigInt(neg ? -milesimas : milesimas)
-  return `${neg ? MENOS : ''}${conMiles(b / 1000n)},${String(b % 1000n).padStart(3, '0')} kg`
-}
-
-/** Stock de un pesable en gramos (las milésimas de kg son gramos): «3.250 g», «−500 g». */
-export function formatearStockGramos(milesimas: number): string {
-  exigirEntero(milesimas)
-  const neg = milesimas < 0
-  return `${neg ? MENOS : ''}${conMiles(BigInt(neg ? -milesimas : milesimas))} g`
+  return `${neg ? MENOS : ''}${miles(b / 1000n)},${String(b % 1000n).padStart(3, '0')} kg`
 }
 
 /** Lo que muestra la insignia y la ficha: unidades o kg según el tipo. */
 export function formatearStock(milesimas: number, pesable: boolean): string {
   return pesable ? formatearStockKg(milesimas) : formatearStockUnidades(milesimas)
-}
-
-/** Texto del botón principal del modal: «Ajustar a 24 unidades» / «Ajustar a 3.250 g». */
-export function textoAjustarA(stockNuevoMilesimas: number, pesable: boolean): string {
-  return `Ajustar a ${pesable ? formatearStockGramos(stockNuevoMilesimas) : formatearStockUnidades(stockNuevoMilesimas)}`
 }
 
 /** Lo que se ve en el campo «Stock nuevo»: solo dígitos y sin ceros a la izquierda (pesable: gramos). */
@@ -110,11 +97,4 @@ export function validarAjuste(d: DatosAjuste): ValidacionAjuste {
   else if ([...motivo].length > MAX_LARGO_MOTIVO) errores.motivo = TXT_MOTIVO_LARGO
   if (errores.stock !== undefined || errores.motivo !== undefined || nuevo === null) return { ok: false, errores }
   return { ok: true, stockNuevoMilesimas: nuevo, motivo }
-}
-
-/** Tecla del teclado en pantalla sobre el «Stock nuevo»: dígitos y «00» agregan, «⌫» borra (sin coma: enteros o gramos). */
-export function aplicarTeclaStock(entrada: string, tecla: string): string {
-  if (tecla === '⌫') return entradaStock(entrada.slice(0, -1))
-  if (!/^(\d|00)$/.test(tecla)) return entrada
-  return entradaStock(entrada + tecla)
 }

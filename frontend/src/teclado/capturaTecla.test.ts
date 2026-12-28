@@ -121,6 +121,15 @@ describe('capturaTecla: según el modo de la acción (CP-46)', () => {
     expect(conModo('escaneo').procesar(ev(key, 1000))).toEqual({ tipo: 'asignada', tecla: nombre })
   })
 
+  // D41: en el cobro las flechas ya recorren los medios.
+  it('↑/↓ se rechazan para un medio del cobro, no para otra acción del cobro', () => {
+    const de = (accion: string) => new CapturaTecla({ tecla: 'Alt+1', accion, modo: 'cobro', listas: LISTAS, umbralMs: 50 })
+    for (const [key, nombre] of [['ArrowUp', '↑'], ['ArrowDown', '↓']] as const) {
+      expect(de('medio_efectivo').procesar(ev(key, 1000))).toMatchObject({ tipo: 'rechazada', tecla: nombre })
+      expect(de('justo').procesar(ev(key, 1000))).toEqual({ tipo: 'asignada', tecla: nombre })
+    }
+  })
+
   it.each([
     ['0', { altKey: true }, 'Alt+0'],
     ['PageDown', {}, 'Av Pág'],

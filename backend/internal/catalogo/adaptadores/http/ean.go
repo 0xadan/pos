@@ -99,7 +99,7 @@ func (m *manejador) fallaFotoSugerida(w http.ResponseWriter, r *http.Request, er
 // imagen que sugiere una fuente para ese código, bajada y revisada por el
 // servidor (RF-12, ADR 0080). Solo el Dueño.
 func (m *manejador) verFotoSugerida(w http.ResponseWriter, r *http.Request) {
-	f, err := m.svc.FotoSugeridaEAN(r.Context(), r.PathValue("codigo"))
+	f, err := m.svc.FotoSugeridaEAN(r.Context(), r.PathValue("codigo"), r.URL.Query().Get("fuente"))
 	if err != nil {
 		m.fallaFotoSugerida(w, r, err)
 		return
@@ -114,6 +114,7 @@ func (m *manejador) verFotoSugerida(w http.ResponseWriter, r *http.Request) {
 
 type usarFotoSugeridaEntrada struct {
 	Codigo string `json:"codigo"`
+	Fuente string `json:"fuente"` // vacía = la primera que tenga foto
 }
 
 type fotoSugeridaGuardadaSalida struct {
@@ -135,7 +136,7 @@ func (m *manejador) usarFotoSugerida(w http.ResponseWriter, r *http.Request) {
 		servidor.ResponderError(w, http.StatusBadRequest, dominio.CodigoDatosInvalidos, "Falta el código de barras.")
 		return
 	}
-	g, a, err := m.svc.UsarFotoSugeridaEAN(r.Context(), id, in.Codigo)
+	g, a, err := m.svc.UsarFotoSugeridaEAN(r.Context(), id, in.Codigo, in.Fuente)
 	if err != nil {
 		m.fallaFotoSugerida(w, r, err)
 		return
@@ -145,4 +146,40 @@ func (m *manejador) usarFotoSugerida(w http.ResponseWriter, r *http.Request) {
 		fotoSalida: fotoSalida{FotoURL: *dominio.URLFoto(id, &n), Formato: g.Formato, Ancho: g.Ancho, Alto: g.Alto},
 		Atribucion: salidaAtribucion(a),
 	})
+}
+
+type opcionFotoSalida struct {
+	Codigo string `json:"codigo"`
+	fotoSugeridaSalida
+}
+
+// fotoSugeridaProductoSalida es la primera opción más la lista completa.
+type fotoSugeridaProductoSalida struct {
+	opcionFotoSalida
+	Opciones []opcionFotoSalida `json:"opciones"`
+}
+
+func salidaOpciones(ops []servicio.OpcionFoto) []opcionFotoSalida {
+	out := make([]opcionFotoSalida, 0, len(ops))
+	for _, o := range ops {
+		out = append(out, opcionFotoSalida{Codigo: o.Codigo, fotoSugeridaSalida: fotoSugeridaSalida{
+			URL:              "/api/catalogo/ean/" + url.PathEscape(o.Codigo) + "/foto-sugerida?fuente=" + url.QueryEscape(o.Fuente),
+			atribucionSalida: salidaAtribucion(o.AtribucionFoto)}})
+	}
+	return out
+}
+
+// buscarFotoSugerida: POST /api/productos/{id}/foto/sugerida/buscar. Busca en
+// las fuentes la foto de un producto ya guardado (RF-12, T-NUE-28). Solo el Dueño.
+func (m *manejador) buscarFotoSugerida(w http.ResponseWriter, r *http.Request) {
+	id, ok := idFoto(w, r)
+	if !ok {
+		return
+	}
+	ops, err := m.svc.FotosSugeridasProducto(r.Context(), id)
+	if err != nil {
+		m.fallaFotoSugerida(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, fotoSugeridaProductoSalida{opcionFotoSalida: salidaOpciones(ops)[0], Opciones: salidaOpciones(ops)})
 }

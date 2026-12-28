@@ -2,7 +2,7 @@
 // formulario a DatosProducto (centavos y puntos básicos enteros, sin float) y
 // vuelta. Solo valida lo que hace falta para armar el pedido; las reglas
 // (tipo, PLU, genéricos, topes) las valida el backend igual. Plan T-PC1-20, tanda C.
-import { centavosAEntrada, parsearCentavos } from './dinero'
+import { centavosAEntrada, parsearCentavos, miles, porcentajeSinCeros } from './dinero'
 import { formatearEntrada } from './montoEntrada'
 import type { RolOperador } from './operador'
 import type { Categoria, DatosProducto, Producto, TipoProducto, UnidadContenido } from './productosApi'
@@ -25,6 +25,9 @@ export interface CamposProducto {
   unidadContenido: UnidadContenido
   /** Impuestos de compra tildados (ids): lo que le falta sumar a `costo`. Vacío = `costo` ya es el final. */
   impuestosIds?: number[]
+  /** Ficha (T-NUE-26): IVA y otros impuestos como porcentaje sobre el costo, en puntos básicos; null = sin desglose. */
+  costoIvaPb?: number | null
+  costoOtrosPb?: number | null
 }
 
 export const CAMPOS_VACIOS: CamposProducto = {
@@ -55,16 +58,10 @@ export function parsearMargenPb(texto: string): number | null {
 }
 
 /** Puntos básicos → texto editable: 3.500 → "35", 1.050 → "10,5". */
-export function pbAEntrada(pb: number): string {
-  const enteros = Math.trunc(pb / 100)
-  const resto = pb % 100
-  if (resto === 0) return String(enteros)
-  const dec = String(resto).padStart(2, '0').replace(/0$/, '')
-  return `${enteros},${dec}`
-}
+export const pbAEntrada: (pb: number) => string = porcentajeSinCeros
 
 // «Margen %» al lado de «Calcular» (RF-40, T-DIS-13): arranca con el margen de la categoría y se puede cambiar; el
-// precio lo calcula el backend (POST /api/catalogo/precio-sugerido con margen_pb), redondeado hacia arriba.
+// precio lo calcula el backend (POST /api/catalogo/precio-sugerido con margen_pb), redondeado al más cercano.
 
 /** Tope del margen propio que acepta el backend: 1.000 % (100.000 pb). */
 export const MARGEN_SUGERIDO_MAX_PB = 100_000
@@ -147,7 +144,7 @@ export function contenidoDeCampo(texto: string): number | null {
 
 /** Entero → texto del campo con miles: 2250 → «2.250». */
 function contenidoAEntrada(n: number): string {
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return miles(n)
 }
 
 function opcional(s: string): string | null {
@@ -156,7 +153,7 @@ function opcional(s: string): string | null {
 }
 
 function conNeto(p: Producto): boolean {
-  return p.costoNetoCentavos != null && (p.costoImpuestosIds ?? []).length > 0
+  return p.costoNetoCentavos != null && ((p.costoImpuestosIds ?? []).length > 0 || p.costoIvaPb != null || p.costoOtrosImpuestosPb != null)
 }
 
 export function camposDesdeProducto(p: Producto): CamposProducto {
@@ -170,6 +167,8 @@ export function camposDesdeProducto(p: Producto): CamposProducto {
     // Si el producto recuerda su costo sin impuestos, la ficha muestra ese y los impuestos tildados (RF-92).
     costo: centavosAEntrada(conNeto(p) ? (p.costoNetoCentavos as number) : p.costoCentavos),
     impuestosIds: conNeto(p) ? [...(p.costoImpuestosIds ?? [])] : [],
+    costoIvaPb: conNeto(p) ? (p.costoIvaPb ?? null) : null,
+    costoOtrosPb: conNeto(p) ? (p.costoOtrosImpuestosPb ?? null) : null,
     precio: p.precioVentaCentavos === null ? '' : centavosAEntrada(p.precioVentaCentavos),
     precioKg: p.precioKgCentavos === null ? '' : centavosAEntrada(p.precioKgCentavos),
     plu: p.plu === null ? '' : String(p.plu),
@@ -180,9 +179,12 @@ export function camposDesdeProducto(p: Producto): CamposProducto {
   }
 }
 
-export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string; campo?: 'contenido' } {
-  if (c.nombre.trim() === '') return { ok: false, error: 'Falta el nombre.' }
-  if (c.categoriaId === null) return { ok: false, error: 'Falta la categoría.' }
+/** Campos cuyo error se muestra debajo y se lleva el foco (U-094). */
+export type CampoObligatorio = 'nombre' | 'categoria' | 'precio'
+
+export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string; campo?: CampoObligatorio | 'contenido' } {
+  if (c.nombre.trim() === '') return { ok: false, error: 'Falta el nombre.', campo: 'nombre' }
+  if (c.categoriaId === null) return { ok: false, error: 'Falta la categoría.', campo: 'categoria' }
   const costo = c.costo.trim() === '' ? 0 : centavosDeCampo(c.costo)
   if (costo === null) return { ok: false, error: 'El costo no es válido.' }
   const datos: DatosProducto = {
@@ -202,9 +204,9 @@ export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosPro
     unidadContenido: null,
   }
   if (c.tipo === 'NORMAL') {
-    if (c.precio.trim() === '') return { ok: false, error: 'Ingresá el precio.' }
+    if (c.precio.trim() === '') return { ok: false, error: 'Ingresá el precio.', campo: 'precio' }
     const p = centavosDeCampo(c.precio)
-    if (p === null) return { ok: false, error: 'El precio no es válido.' }
+    if (p === null) return { ok: false, error: 'El precio no es válido.', campo: 'precio' }
     datos.precioVentaCentavos = p
     // Solo «Por unidad» lleva contenido neto (RF-16); sin número no se manda la unidad.
     const n = contenidoDeCampo(c.contenido)
@@ -214,9 +216,9 @@ export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosPro
       datos.unidadContenido = c.unidadContenido
     }
   } else if (c.tipo === 'PESABLE') {
-    if (c.precioKg.trim() === '') return { ok: false, error: 'Ingresá el precio por kg.' }
+    if (c.precioKg.trim() === '') return { ok: false, error: 'Ingresá el precio por kg.', campo: 'precio' }
     const p = centavosDeCampo(c.precioKg)
-    if (p === null) return { ok: false, error: 'El precio por kg no es válido.' }
+    if (p === null) return { ok: false, error: 'El precio por kg no es válido.', campo: 'precio' }
     if (!/^[0-9]{3}$/.test(c.plu.trim())) return { ok: false, error: 'El PLU va de 100 a 399.' }
     datos.precioKgCentavos = p
     datos.plu = Number(c.plu.trim())

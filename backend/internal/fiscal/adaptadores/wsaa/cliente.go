@@ -81,7 +81,10 @@ func (c *Cliente) LoginCms(ctx context.Context, cred dominio.Credencial, servici
 	}
 	req.Header.Set("Content-Type", "text/xml; charset=utf-8")
 	req.Header.Set("SOAPAction", `""`)
-	resp, err := (&http.Client{Timeout: c.timeout}).Do(req)
+	// Sin seguir redirecciones: un 307 o un 308 reenviaría el pedido firmado con el certificado a otra dirección (B-039).
+	cliente := &http.Client{Timeout: c.timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := cliente.Do(req)
 	if err != nil {
 		slog.Warn("wsaa: sin respuesta de ARCA", "servicio", servicio)
 		return dominio.TA{}, dominio.ErrWSAANoDisponible

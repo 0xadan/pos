@@ -16,8 +16,10 @@ package servicio_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
+	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/fiscaltest"
 	"pos/backend/internal/fiscal/servicio"
@@ -216,3 +218,38 @@ func TestNCCobroRecibido_Bloqueos(t *testing.T) {
 // Ayudas de conversión para mantener los parámetros del helper como tipos simples.
 func registroSecreto(s string) registro.Secreto { return registro.Secreto(s) }
 func dineroCentavos(n int64) dinero.Centavos    { return dinero.Centavos(n) }
+
+// RF-81 RN-21: el motivo de la NC es opcional y queda en la auditoría; de más de 200 letras no pasa.
+func TestNCCobroRecibido_Motivo(t *testing.T) {
+	f := nuevoFzn(t)
+	cobro, _ := f.facturado()
+	p := servicio.PedidoNCCobro{PIN: fiscaltest.PIN, Motivo: strings.Repeat("x", 201)}
+	if _, err := f.Svc.NotaCreditoCobro(f.Ctx, cobro, p); err == nil {
+		t.Fatal("motivo largo sin error")
+	}
+	f.exigirSinNC()
+	p.Motivo = "Se devolvió la plata"
+	if _, err := f.Svc.NotaCreditoCobro(f.Ctx, cobro, p); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.Contar(`SELECT count(*) FROM log_auditoria WHERE accion = ? AND json_extract(detalle_json, '$.motivo') = ?`,
+		servicio.AccionNotaCreditoCobro, p.Motivo); n != 1 {
+		t.Errorf("auditorías con motivo = %d; quiero 1", n)
+	}
+}
+
+// RF-38, ADR 0093: la NC por la ruta de cobros sobre un cobro ligado a una venta cuenta como ya descontada: una
+// devolución posterior no pide esa parte de nuevo.
+func TestNCCobroVinculado_CuentaComoAbsorbido(t *testing.T) {
+	f := nuevoFzn(t)
+	cobro, _ := f.facturado()
+	v := f.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: montoCobroFx, Cuit: cuitB})
+	f.SQL(`UPDATE cobro_recibido SET pago_id = ? WHERE id = ?`, v.Pagos[0], cobro)
+	if _, err := f.nc(cobro, 300_000, string(fiscaltest.PIN)); err != nil {
+		t.Fatal(err)
+	}
+	d, err := fiscalsqlite.NuevoRepositorio(f.Base, nil).LeerNC(f.Ctx, f.Base.Lector(), v.ID)
+	if err != nil || len(d.Facturas) != 1 || d.Facturas[0].Absorbido != 300_000 {
+		t.Fatalf("facturas = %+v, %v; quiero Absorbido 300000", d.Facturas, err)
+	}
+}

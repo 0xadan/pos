@@ -6,17 +6,17 @@ import ModalPublicar from './ModalPublicar.svelte'
 
 describe('ModalPublicar al abrir (cargando)', () => {
   const { body } = render(ModalPublicar, { props: { ofertaId: 1, onCerrar: () => {} } })
-  it('título «Publicar», cuerpo vacío y las tres acciones apagadas', () => {
-    expect(body).toContain('>Publicar<')
-    expect(body).not.toContain('publicar-canvas')
-    for (const t of ['Copiar imagen', 'Copiar texto']) {
-      const m = new RegExp(`<button[^>]*disabled[^>]*>${t}</button>`)
-      expect(body).toMatch(m)
+  it('título «Publicar en WhatsApp», vista previa oculta y las tres acciones apagadas', () => {
+    expect(body).toContain('Publicar en WhatsApp')
+    expect(body).toMatch(/<canvas[^>]*class="[^"]*hidden/)
+    for (const id of ['publicar-copiar-imagen', 'publicar-copiar-texto']) {
+      expect(body).toMatch(new RegExp(`<button[^>]*(\\sdisabled=""[^>]*data-testid="${id}"|data-testid="${id}"[^>]*\\sdisabled="")`))
     }
-    expect(body).toMatch(/role="link" aria-disabled="true"[^>]*>Abrir WhatsApp Web/)
+    expect(body).toMatch(/<button[^>]*role="link"[^>]*>/)
+    expect(body).toContain('aria-disabled="true"')
     expect(body).not.toContain('web.whatsapp.com')
   })
   it('muestra «Cargando…» como estado', () => {
-    expect(body).toMatch(/role="status"[^>]*>Cargando…</)
+    expect(body).toMatch(/role="status"[^>]*>(<!--[^>]*-->)*Cargando…</)
   })
 })

@@ -287,3 +287,33 @@ func TestListarVentas_CorreccionesF4(t *testing.T) {
 		t.Errorf("medios = %v, quiero solo EFECTIVO", got)
 	}
 }
+
+// RN-23.3 ADR 0047 (auditoría I30): la venta cuyo pago se unió a un cobro ya facturado figura con esa factura, y sus
+// notas de crédito cuentan como las de cualquier otra.
+func TestListarVentas_FacturaDelCobroUnido(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	e.Sembrar(fiscaltest.CuitA, true)
+	e.PuntoVenta(fiscaltest.CuitA, 2)
+	v := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_300_000, Cuit: fiscaltest.CuitA})
+	e.CobroRecibidoFacturado(v.Pagos[0], fiscaltest.CuitA)
+	var fac int64
+	if err := e.Base.Lector().QueryRowContext(t.Context(), `SELECT id FROM comprobante_fiscal WHERE cobro_recibido_id IS NOT NULL`).Scan(&fac); err != nil {
+		t.Fatal(err)
+	}
+	estado := func() dominio.EstadoFacturaVenta {
+		t.Helper()
+		vs, err := sqlite.NuevoRepositorio(e.Base).ListarVentasEntre(t.Context(), e.Base.Lector(), servicio.FiltroVentas{})
+		if err != nil || len(vs) != 1 {
+			t.Fatalf("ventas = %+v, %v", vs, err)
+		}
+		return dominio.ResumirFactura(vs[0].Fiscal)
+	}
+	emision(e, fac, "PENDIENTE", 0)
+	if got := estado(); got != dominio.FacturaEnTramite {
+		t.Errorf("sin CAE todavía: %q, quiero %q", got, dominio.FacturaEnTramite)
+	}
+	e.Facturar(fac, 1)
+	if got := estado(); got != dominio.FacturaFacturada {
+		t.Errorf("con CAE: %q, quiero %q", got, dominio.FacturaFacturada)
+	}
+}

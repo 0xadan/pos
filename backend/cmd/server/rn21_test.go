@@ -355,7 +355,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			requierePIN: false,
 			ejecutar: func(_ string) (int, []byte) {
 				return c.pedir("POST", "/api/caja/movimientos", map[string]any{
-					"tipo": "RETIRO", "monto_centavos": 50_000, "concepto": "Retiro RN21",
+					"clave_solicitud": "mov-1", "tipo": "RETIRO", "monto_centavos": 50_000, "concepto": "Retiro RN21",
 				}, origin)
 			},
 			wantStatus: http.StatusCreated,
@@ -365,7 +365,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			requierePIN: false,
 			ejecutar: func(_ string) (int, []byte) {
 				return c.pedir("POST", "/api/caja/movimientos", map[string]any{
-					"tipo": "PAGO_PROVEEDOR", "monto_centavos": 100_000, "proveedor_id": provResp.ID,
+					"clave_solicitud": "mov-2", "tipo": "PAGO_PROVEEDOR", "monto_centavos": 100_000, "proveedor_id": provResp.ID,
 				}, origin)
 			},
 			wantStatus: http.StatusCreated,
@@ -375,7 +375,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			requierePIN: false,
 			ejecutar: func(_ string) (int, []byte) {
 				return c.pedir("POST", "/api/caja/movimientos", map[string]any{
-					"tipo": "INGRESO", "monto_centavos": 200_000, "concepto": "Ingreso RN21",
+					"clave_solicitud": "mov-3", "tipo": "INGRESO", "monto_centavos": 200_000, "concepto": "Ingreso RN21",
 				}, origin)
 			},
 			wantStatus: http.StatusCreated,
@@ -424,6 +424,11 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 				caso.preparar()
 			}
 			if caso.requierePIN {
+				// ADR 0133: el PIN bueno de la acción anterior dejó al Dueño verificado. La tabla prueba que cada
+				// acción lo pide cuando no lo está, así que antes de cada una se sale.
+				if s, b := c.pedir("POST", "/api/operador/salir", map[string]any{}, origin); s != http.StatusOK {
+					t.Fatalf("salir = %d %s", s, b)
+				}
 				if !caso.omitirSinPIN {
 					if s, b := caso.ejecutar(""); s != http.StatusConflict || decodificarCodigoErrorProceso(t, b) != "pin_requerido" {
 						t.Fatalf("%s sin PIN = %d %s; quiero 409 pin_requerido", caso.accion, s, b)

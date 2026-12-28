@@ -61,7 +61,7 @@ func TestInformeControl_3CajonesY2Anulaciones_HU19(t *testing.T) {
 		}
 	}
 	motivos := []string{inf.Eventos[3].Motivo, inf.Eventos[4].Motivo}
-	if motivos[0] != "Vencido" || motivos[1] != "Mal estado" {
+	if motivos[0] != "Venta 1 · «Vencido»" || motivos[1] != "Venta 2 · «Mal estado»" {
 		t.Fatalf("motivos = %v", motivos)
 	}
 	for _, ev := range inf.Eventos[3:] {
@@ -178,13 +178,13 @@ func TestInformeControl_UsuarioAutorizanteYBorde_RF76(t *testing.T) {
 	if len(inf.Eventos) != 3 {
 		t.Fatalf("eventos = %+v; quiero 3 (el de las 03:00Z es del día siguiente)", inf.Eventos)
 	}
-	if ev := inf.Eventos[0]; ev.Usuario != "Luis" || ev.Autorizante != "Dueño" || ev.Motivo != "Con PIN" || ev.MontoCentavos != 500 {
+	if ev := inf.Eventos[0]; ev.Usuario != "Luis" || ev.Autorizante != "Dueño" || ev.Motivo != "«Con PIN»" || ev.MontoCentavos != 500 {
 		t.Fatalf("evento 0 = %+v", ev)
 	}
-	if ev := inf.Eventos[1]; ev.Usuario != "Luis" || ev.Autorizante != "" || ev.Motivo != "Sin autorizante" {
+	if ev := inf.Eventos[1]; ev.Usuario != "Luis" || ev.Autorizante != "" || ev.Motivo != "«Sin autorizante»" {
 		t.Fatalf("evento 1 = %+v", ev)
 	}
-	if inf.Eventos[2].Motivo != "Último instante" {
+	if inf.Eventos[2].Motivo != "«Último instante»" {
 		t.Fatalf("evento 2 = %+v", inf.Eventos[2])
 	}
 }

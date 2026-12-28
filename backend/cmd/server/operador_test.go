@@ -97,6 +97,10 @@ func TestOperador_PorDefectoYVerificarDueno(t *testing.T) {
 	if s, b := c.post("/api/usuarios", map[string]string{"nombre": "Beto", "pin_cajero": "1234"}); s != http.StatusCreated {
 		t.Fatalf("alta sin PIN con Dueño verificado = %d %s", s, b)
 	}
+	// RF-26 (ADR 0107): el PIN de Beto no se repite.
+	if s, b := c.post("/api/usuarios", map[string]string{"nombre": "Dora", "pin_cajero": "1234"}); s != http.StatusConflict || codigoDe(b) != "pin_repetido" {
+		t.Fatalf("PIN repetido = %d %s", s, b)
+	}
 	if s, b := c.post("/api/operador/salir", nil); s != 200 || !strings.Contains(string(b), `"dueno_verificado":false`) {
 		t.Fatalf("salir = %d %s", s, b)
 	}
@@ -182,5 +186,27 @@ func TestOperador_EmparejarBloqueo429(t *testing.T) {
 	}
 	if s, b := c.pedir("POST", "/api/sesion/emparejar", map[string]string{"pin": pinBueno}, origin); s != http.StatusTooManyRequests || codigoDe(b) != "pin_bloqueado" {
 		t.Fatalf("bloqueado = %d %s", s, b)
+	}
+}
+
+// RF-32, RF-62 (T-NUE-98): las sugerencias de la IA piden Dueño verificado, y las bajas y el último ingreso son solo
+// del Dueño.
+func TestOperador_SugerenciasYBajasSoloDueno(t *testing.T) {
+	c := arrancarOperador(t)
+	rutas := []string{"/api/ia/categorizacion/sugerir", "/api/ia/categorizacion/sugerir-filas"}
+	for _, r := range rutas {
+		if s, b := c.post(r, map[string]any{}); s != http.StatusForbidden || codigoDe(b) != "dueno_sin_verificar" {
+			t.Fatalf("%s sin verificar = %d %s", r, s, b)
+		}
+	}
+	c.cajeroEnCaja()
+	for _, r := range rutas {
+		if s, b := c.post(r, map[string]any{}); s != http.StatusForbidden || codigoDe(b) != "sin_permiso" {
+			t.Fatalf("%s del cajero = %d %s", r, s, b)
+		}
+	}
+	s, b := c.pedir("GET", "/api/usuarios?incluir_bajas=1", nil, nil)
+	if s != http.StatusOK || strings.Contains(string(b), `"ultimo_ingreso":"`) {
+		t.Fatalf("usuarios del cajero = %d %s", s, b)
 	}
 }

@@ -34,15 +34,8 @@ export function textoPestanaConCuenta(nombre: string, n: number): string {
   return n > 0 ? `${nombre} · ${n}` : nombre
 }
 
-export function textoElegidos(n: number): string {
-  return n === 1 ? '1 elegido' : `${n} elegidos`
-}
-
-export function textoElegidasOfertas(n: number): string {
-  return n === 1 ? '1 elegida' : `${n} elegidas`
-}
-
-/** Los ids de `nuevos` que ya estaban en `previos` se conservan una sola vez. */
-export function sumarIds(previos: readonly number[], nuevos: readonly number[]): number[] {
-  return [...previos, ...nuevos.filter((n) => !previos.includes(n))]
+/** La casilla del encabezado de la cola (U-134). Una sin precio no se imprime: con todas las demás tildadas, desmarca. */
+export function destildadasAlMarcarTodas(cola: readonly { id: number; precioCentavos?: number | null }[], destildadas: readonly number[], marcar: boolean): number[] {
+  const faltaAlguna = cola.some((e) => e.precioCentavos !== null && destildadas.includes(e.id))
+  return marcar && faltaAlguna ? [] : cola.map((e) => e.id)
 }

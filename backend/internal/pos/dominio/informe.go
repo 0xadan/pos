@@ -309,23 +309,56 @@ func (a *acumInforme) horaPico() (*HoraPico, error) {
 // valor con ajustes prorrateados (RN-08); las devoluciones restan en su fecha.
 // Señas y envases no son ventas (RF-35).
 func ArmarInforme(d DatosInforme) (Informe, error) {
-	a := &acumInforme{
+	x := NuevoAcumuladorInforme(d.Zona, d.Rubros)
+	if err := x.Ventas(d.Ventas); err != nil {
+		return Informe{}, err
+	}
+	x.Devoluciones(d.Devoluciones)
+	return x.Cerrar()
+}
+
+// AcumuladorInforme arma el mismo informe que ArmarInforme recibiendo las ventas de a tramos, para no tener en memoria
+// las de todo el período (auditoría 2026-12-26, B-016). El orden es el de siempre: todas las ventas, por fecha, y
+// después las devoluciones.
+type AcumuladorInforme struct {
+	a    *acumInforme
+	zona *time.Location
+}
+
+// NuevoAcumuladorInforme recibe la zona horaria y los nombres de los rubros.
+func NuevoAcumuladorInforme(zona *time.Location, rubros map[int64]string) *AcumuladorInforme {
+	return &AcumuladorInforme{zona: zona, a: &acumInforme{
 		dias:      map[string]*FilaDiaInforme{},
 		medios:    map[MedioPago]dinero.Centavos{},
 		productos: map[claveInforme]*FilaProductoInforme{},
 		rubros:    map[claveInforme]*FilaRubroInforme{},
 		cobros:    map[MedioPago]int{},
-		nombres:   d.Rubros,
-	}
-	fecha := func(t time.Time) string { return t.In(d.Zona).Format(time.DateOnly) }
-	for _, v := range d.Ventas {
-		if err := a.venta(v, fecha(v.Venta.FechaHora), v.Venta.FechaHora.In(d.Zona).Hour()); err != nil {
-			return Informe{}, err
+		nombres:   rubros,
+	}}
+}
+
+func (x *AcumuladorInforme) fecha(t time.Time) string { return t.In(x.zona).Format(time.DateOnly) }
+
+// Ventas suma un tramo de ventas; los tramos van en orden de fecha.
+func (x *AcumuladorInforme) Ventas(ventas []VentaInforme) error {
+	for _, v := range ventas {
+		if err := x.a.venta(v, x.fecha(v.Venta.FechaHora), v.Venta.FechaHora.In(x.zona).Hour()); err != nil {
+			return err
 		}
 	}
-	for _, dev := range d.Devoluciones {
-		a.devolucion(dev, fecha(dev.FechaHora), dev.FechaHora.In(d.Zona).Hour())
+	return nil
+}
+
+// Devoluciones resta las devoluciones del período; va después de la última venta.
+func (x *AcumuladorInforme) Devoluciones(devoluciones []DevolucionInforme) {
+	for _, dev := range devoluciones {
+		x.a.devolucion(dev, x.fecha(dev.FechaHora), dev.FechaHora.In(x.zona).Hour())
 	}
+}
+
+// Cerrar ordena las vistas y devuelve el informe.
+func (x *AcumuladorInforme) Cerrar() (Informe, error) {
+	a := x.a
 	if a.err != nil {
 		return Informe{}, a.err
 	}

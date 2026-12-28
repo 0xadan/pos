@@ -36,9 +36,9 @@
 </script>
 
 {#if url !== null}
-  <img src={url} {alt} data-testid={testid} class="block w-full bg-white shadow-papel" />
+  <img src={url} {alt} data-testid={testid} class="block w-full bg-white" />
 {:else}
-  <div class="flex h-[6em] w-full items-center justify-center bg-white px-[0.5em] text-center text-[0.875em] text-tinta-2" data-testid={testid}>
+  <div class="flex h-[6em] w-full items-center justify-center bg-white px-[0.5em] text-center text-[0.875em] text-tinta-suave" data-testid={testid}>
     {fallo ? 'No se pudo mostrar este modelo.' : 'Armando la vista…'}
   </div>
 {/if}

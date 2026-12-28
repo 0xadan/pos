@@ -796,13 +796,38 @@ func TestValidarCobroVenta_TarjetaIntegradaYManual_RF06_RN12(t *testing.T) {
 			ok: true,
 		},
 		{
-			nombre: "TARJETA manual sin lote ni cupón -> rechaza",
+			// ADR 0132: lote y cupón van los dos o ninguno; si hacen falta lo decide el servicio con la llave.
+			nombre: "TARJETA manual sin lote ni cupón -> ok",
 			tramo: dominio.TramoPagoVenta{
 				Medio:         "TARJETA",
 				MontoCentavos: 115_000,
 				CuentaCobroID: &ctaID,
 				MarcaTarjeta:  ptr("Visa"),
 				Cuotas:        &cuotas1,
+			},
+			ok: true,
+		},
+		{
+			nombre: "TARJETA manual con lote y sin cupón -> rechaza",
+			tramo: dominio.TramoPagoVenta{
+				Medio:         "TARJETA",
+				MontoCentavos: 115_000,
+				CuentaCobroID: &ctaID,
+				MarcaTarjeta:  ptr("Visa"),
+				Cuotas:        &cuotas1,
+				Lote:          ptr("001"),
+			},
+			ok: false,
+		},
+		{
+			nombre: "TARJETA manual con cupón y sin lote -> rechaza",
+			tramo: dominio.TramoPagoVenta{
+				Medio:         "TARJETA",
+				MontoCentavos: 115_000,
+				CuentaCobroID: &ctaID,
+				MarcaTarjeta:  ptr("Visa"),
+				Cuotas:        &cuotas1,
+				Cupon:         ptr("0042"),
 			},
 			ok: false,
 		},

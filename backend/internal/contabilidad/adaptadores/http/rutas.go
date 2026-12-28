@@ -32,7 +32,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/caja/turno", m.verTurno)
 		mux.HandleFunc("POST /api/caja/turno/apertura", m.abrirTurno)
 		mux.HandleFunc("GET /api/caja/turno/mas-usados", m.masUsados)
-		mux.HandleFunc("GET /api/caja/turno/efectivo-esperado", m.efectivoEsperado)
+		mux.HandleFunc("POST /api/caja/turno/efectivo-en-cajon", m.efectivoEnCajon)
+		mux.HandleFunc("GET /api/caja/turno/aviso-retiro", m.avisoRetiro)
 		mux.HandleFunc("POST /api/caja/movimientos", m.registrarMovimiento)
 		mux.HandleFunc("POST /api/caja/turno/cierre-x", m.cierreX)
 		mux.HandleFunc("POST /api/caja/turno/cierre-z/previa", m.previaZ)
@@ -40,24 +41,51 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/caja/cierres", m.listarCierres)
 		mux.HandleFunc("POST /api/caja/cierres/{id}/reimprimir", m.reimprimirCierre)
 		mux.HandleFunc("GET /api/caja/cierres/{id}/resumen-diario", m.resumenDiario)
+		mux.HandleFunc("GET /api/lotes-tarjeta", m.lotesTarjeta)
+		mux.HandleFunc("POST /api/lotes-tarjeta/controlar", m.controlarLote)
 		mux.HandleFunc("GET /api/salud/avisos", m.avisosSalud)
 		mux.HandleFunc("GET /api/notas-turno", m.listarNotas)
 		mux.HandleFunc("POST /api/notas-turno", m.crearNota)
 		mux.HandleFunc("POST /api/notas-turno/{id}/hecha", m.marcarNotaHecha)
 		mux.HandleFunc("POST /api/mermas", m.registrarMerma)
 		mux.HandleFunc("GET /api/mermas", m.listarMermas)
+		mux.HandleFunc("GET /api/mermas.csv", m.mermasCSV)
+		mux.HandleFunc("GET /api/mermas/vista-previa", m.vistaPreviaMerma)
+		mux.HandleFunc("POST /api/mermas/imprimir", m.imprimirMermas)
 		mux.HandleFunc("GET /api/configuracion/fiado/limite", m.verLimiteDefecto)
 		mux.HandleFunc("PUT /api/configuracion/fiado/limite", m.fijarLimiteDefecto)
 		mux.HandleFunc("GET /api/clientes", m.listarClientes)
 		mux.HandleFunc("POST /api/clientes", m.crearCliente)
 		mux.HandleFunc("GET /api/clientes/deudores", m.listarDeudores)
+		mux.HandleFunc("POST /api/clientes/deudores/imprimir", m.imprimirDeudores)
+		mux.HandleFunc("GET /api/clientes/transferencias", m.listarEsperas)
 		mux.HandleFunc("GET /api/clientes/{id}", m.obtenerCliente)
 		mux.HandleFunc("PUT /api/clientes/{id}", m.actualizarCliente)
 		mux.HandleFunc("POST /api/clientes/{id}/baja", m.darDeBajaCliente)
 		mux.HandleFunc("POST /api/clientes/{id}/reactivar", m.reactivarCliente)
+		mux.HandleFunc("POST /api/clientes/{id}/deuda-inicial", m.corregirDeudaInicial)
 		mux.HandleFunc("GET /api/clientes/{id}/movimientos", m.movimientosCliente)
 		mux.HandleFunc("POST /api/clientes/{id}/pagos", m.cobrarCC)
+		mux.HandleFunc("POST /api/clientes/{id}/transferencia", m.iniciarEspera)
+		mux.HandleFunc("GET /api/clientes/{id}/transferencia", m.verEspera)
+		mux.HandleFunc("POST /api/clientes/{id}/transferencia/{eid}/confirmar", m.confirmarEspera)
+		mux.HandleFunc("POST /api/clientes/{id}/transferencia/{eid}/cancelar", m.cancelarEspera)
+		mux.HandleFunc("POST /api/clientes/{id}/transferencia/{eid}/revisar", m.revisarEspera)
+		mux.HandleFunc("GET /api/clientes/cobros-integrados", m.listarCobrosIntegrados)
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado", m.iniciarCobroIntegrado)
+		mux.HandleFunc("GET /api/clientes/{id}/cobro-integrado", m.verCobroIntegrado)
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/verificar", m.accionCobroIntegrado(m.svc.VerificarCobroIntegrado))
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/cancelar", m.accionCobroIntegrado(m.svc.CancelarCobroIntegrado))
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/manual", m.accionCobroIntegrado(m.svc.PasarCobroIntegradoAManual))
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/anotar", m.resolverPagoTardio(dominio.TardioAnotado))
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/unir", m.unirPagoTardio)
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/devuelto", m.resolverPagoTardio(dominio.TardioDevuelto))
+		mux.HandleFunc("POST /api/clientes/{id}/cobro-integrado/{iid}/visto", m.entenderCobroIntegrado)
+		mux.HandleFunc("GET /api/clientes/{id}/pagos/{pago_id}", m.detallePagoCC)
+		mux.HandleFunc("POST /api/clientes/{id}/pagos/{pago_id}/imprimir", m.imprimirPagoCC)
+		mux.HandleFunc("POST /api/clientes/{id}/pagos/{pago_id}/anular", m.anularCobroCC)
 		mux.HandleFunc("GET /api/clientes/{id}/aptitud-cobro-cc", m.aptitudCobroCC)
+		mux.HandleFunc("GET /api/clientes/{id}/cobro-previa", m.previaCobroCC)
 	}
 }
 
@@ -66,6 +94,23 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 // y el detalle solo en el registro.
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
 	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
+	if t, ok := errors.AsType[*dominio.TicketEnCurso](err); ok {
+		tickets := make([]map[string]any, 0, len(t.Tickets))
+		for _, a := range t.Tickets {
+			tickets = append(tickets, map[string]any{"numero_ticket": a.NumeroTicket, "productos": a.Productos})
+		}
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": dominio.ErrTicketEnCurso.Codigo, "mensaje": dominio.ErrTicketEnCurso.Mensaje, "tickets": tickets,
+		}})
+		return
+	}
+	if c, ok := errors.AsType[*dominio.EsperadoCambio](err); ok {
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": dominio.ErrEsperadoCambio.Codigo, "mensaje": dominio.ErrEsperadoCambio.Mensaje,
+			"cambio_centavos": int64(c.CambioCentavos),
+		}})
 		return
 	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {

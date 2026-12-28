@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -299,14 +300,46 @@ func TestCobroCC_Efectivo_NuncaPideReceptor(t *testing.T) {
 	}
 }
 
-// ADR 0041 #14: bajo el tope (tope > 0) el receptor enviado se ignora, no se guarda.
-func TestCobroCC_BajoTope_IgnoraReceptorEnviado(t *testing.T) {
+// ADR 0104: bajo el tope el receptor enviado también se guarda (antes se ignoraba, ADR 0041 #14).
+func TestCobroCC_BajoTope_GuardaReceptorEnviado(t *testing.T) {
 	e := nuevoCCDigital(t, 800_000).conTope(topeCC)
 	res, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, e.qrCon(300_000, dni(dniJuan)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.exigirSinReceptor(res.Movimiento.ID)
+	e.exigirReceptorGuardado(res.Movimiento.ID, 96, dniJuan, 5)
+}
+
+// ADR 0104: bajo el tope, el documento de la ficha identifica solo la factura; repetir la clave devuelve el mismo
+// cobro, y un documento de la ficha que no sirve no frena.
+func TestCobroCC_BajoTope_DocumentoDeLaFicha_RN09(t *testing.T) {
+	for _, c := range []struct {
+		nombre, doc string
+		tipo        int
+	}{{"DNI", dniJuan, 96}, {"CUIT inválido", "20111111119", 0}, {"sin documento", "", 0}} {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := nuevoCCDigital(t, 800_000).conTope(topeCC)
+			if c.doc != "" {
+				e.exec("UPDATE cliente SET doc_nro = ? WHERE id = ?", c.doc, e.cliente)
+			}
+			p := e.qrCon(300_000, nil)
+			clave := "clave-ficha-" + strconv.Itoa(len(c.doc))
+			p.ClaveSolicitud = &clave
+			res, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.tipo == 0 {
+				e.exigirSinReceptor(res.Movimiento.ID)
+			} else {
+				e.exigirReceptorGuardado(res.Movimiento.ID, c.tipo, c.doc, 5)
+			}
+			otra, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, p)
+			if err != nil || !otra.Repetido || otra.Pago.ID != res.Pago.ID {
+				t.Fatalf("repetido = %+v, %v", otra, err)
+			}
+		})
+	}
 }
 
 // RN-11 ADR 0041 #12: las condiciones 1, 4 y 6 exigen CUIT; 5 admite DNI; el CUIT con dígito verificador malo se rechaza.
@@ -416,22 +449,16 @@ func (e *ccDigital) remanente(monto int64) {
 		VALUES (?, ?, ?, 'PAGO', ?, 0, ?, ?)`, e.cliente, turno, e.dueno, -monto, f, f)
 }
 
-// Bajo el tope el receptor inválido enviado ni se valida: el cobro pasa y no se guarda nada. El validador no se llama.
-func TestCobroCC_BajoTope_ReceptorInvalidoSeIgnoraSinValidar(t *testing.T) {
-	e := nuevoCCDigital(t, 800_000)
-	llamadas := 0
-	e.svc.ConReceptorCC(func() dinero.Centavos { return topeCC }, fiscaldominio.ExigeIdentificacion,
-		func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error {
-			llamadas++
-			return errors.New("no debería llamarse")
-		})
-	res, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, e.qrCon(300_000, &dominio.ReceptorCC{DocTipo: 96, DocNro: "abc", CondicionIVA: 9}))
-	if err != nil {
-		t.Fatalf("receptor inválido bajo el tope: %v", err)
+// ADR 0104: bajo el tope un receptor inválido enviado se rechaza, sin dejar rastro.
+func TestCobroCC_BajoTope_ReceptorInvalido_Rechaza(t *testing.T) {
+	e := nuevoCCDigital(t, 800_000).conTope(topeCC)
+	antes := e.rastro()
+	_, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, e.qrCon(300_000, &dominio.ReceptorCC{DocTipo: 96, DocNro: "123", CondicionIVA: 5}))
+	if !esDatosInvalidos(err) {
+		t.Fatalf("err = %v; quiero datos_invalidos", err)
 	}
-	e.exigirSinReceptor(res.Movimiento.ID)
-	if llamadas != 0 {
-		t.Errorf("ValidarReceptor llamado %d veces; quiero 0", llamadas)
+	if g := e.rastro(); g != antes {
+		t.Errorf("rastro = %v; quiero %v", g, antes)
 	}
 }
 
@@ -603,5 +630,18 @@ func TestAptitudCobroCC_SinCablear_Error(t *testing.T) {
 	e.svc.ConReceptorCC(nil, nil, nil)
 	if _, err := e.svc.AptitudCobroCC(conCaja(t), e.cliente, "QR", 500_000); err == nil {
 		t.Error("AptitudCobroCC sin cablear: quiero error")
+	}
+}
+
+// ADR 0104: la vista previa dice a nombre de quién saldría la factura, sin escribir.
+func TestPreviaCobroCC_Receptor_RN09(t *testing.T) {
+	e := nuevoCCDigital(t, 800_000).conTope(topeCC)
+	e.exec("UPDATE cliente SET doc_nro = ? WHERE id = ?", dniJuan, e.cliente)
+	p, err := e.svc.PrevisualizarCobroCC(conCaja(t), e.cliente, "TRANSFERENCIA", 300_000)
+	if err != nil || p.Receptor == nil || p.Receptor.DocNro != dniJuan || p.Receptor.DocTipo != 96 || p.ReceptorNombre == "" {
+		t.Fatalf("previa = %+v, %v", p, err)
+	}
+	if p, err = e.svc.PrevisualizarCobroCC(conCaja(t), e.cliente, "EFECTIVO", 300_000); err != nil || p.Receptor != nil {
+		t.Fatalf("efectivo sin factura = %+v, %v", p, err)
 	}
 }

@@ -29,12 +29,9 @@ Listo. Próximos pasos según la herramienta:
 
   Claude Code   claude            → /plugin marketplace add ./   y   /plugin install pos@pos-local
                 (o para probar sin instalar: claude --plugin-dir ./plugins/pos)
-                Después: /pos:siguiente  o  /pos:tarea T-PC1-01
+                Después: /pos:estado  o  /pos:tarea <ID>
 
-  Antigravity   abrí la carpeta   → toma AGENTS.md, .agents/rules, .agents/skills y .agents/agents solo.
-                Después: /pos-siguiente  o  /pos-tarea T-PC1-01
-
-  Otra          pedile: "Leé AGENTS.md y seguí .agents/flujos/tarea.md con T-PC1-01"
+  Otra          pedile: "Leé AGENTS.md y seguí .agents/flujos/tarea.md con <ID>"
 
 Guía completa: docs/agentes/GUIA.md
 EOF

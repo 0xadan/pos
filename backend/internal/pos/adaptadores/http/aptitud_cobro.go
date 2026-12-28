@@ -87,5 +87,6 @@ func (m *manejador) aptitudCobro(w http.ResponseWriter, r *http.Request) {
 		"cuit_sugerido": sugerido, "topes_monotributo": topes,
 		"tope_centavos": a.TopeCentavos, "rubros_ticket": a.RubrosTicket, "cuentas": cuentas, "cuits": cuits,
 		"condiciones": conds, "receptor_precargado": salidaReceptor(a.ReceptorPrecargado), "receptor_fijado": salidaReceptor(a.ReceptorFijado),
+		"point_a_mano": a.PointAMano,
 	})
 }

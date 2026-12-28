@@ -175,3 +175,19 @@ func TestTotalCompra_Rechaza_RF65(t *testing.T) {
 		})
 	}
 }
+
+// RF-92: el neto del pack se divide igual que el costo; nunca supera el costo final.
+func TestNormalizarLinea_Neto_RF92(t *testing.T) {
+	neto := dinero.Centavos(1000)
+	l := porPack(1, 12, 1210)
+	l.Neto = &neto
+	got, err := dominio.NormalizarLinea(l, dominio.TipoNormal)
+	if err != nil || got.CostoUnitario != 101 || got.CostoNetoUnitario == nil || *got.CostoNetoUnitario != 83 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	mayor := dinero.Centavos(1211)
+	l.Neto = &mayor
+	if _, err := dominio.NormalizarLinea(l, dominio.TipoNormal); err == nil {
+		t.Error("aceptó un neto mayor que el costo final")
+	}
+}
