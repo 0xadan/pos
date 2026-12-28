@@ -4,7 +4,7 @@
 // nunca se desestructura. La decisión de qué modal manda está en teclado/modalesCaja (tabla).
 import type { ModoModalSenaEnvase } from '../lib/modalesDinero'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
-import { LINEA_PIN } from '../lib/ventanaPin'
+import { LINEA_PIN, pinRequeridoDe } from '../lib/ventanaPin'
 import { hayModalAbierto, tipoModalCaja, type EstadoModalesCaja } from '../teclado/modalesCaja'
 import type { TipoAjuste } from '../lib/ticket'
 import { ventanaPin } from './ventanaPin.svelte'
@@ -141,9 +141,16 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
       para: 'Para',
       que: 'abrir el cajón',
       linea: LINEA_PIN.cajon,
+      permiso: 'abrirCajon',
       alErrorDirecto: (e) => avisarTicketEnCurso(e instanceof ErrorApi ? e.message : MENSAJE_GENERICO),
       enviar: async (pin) => {
-        await deps.abrirCajon(pin)
+        try {
+          await deps.abrirCajon(pin)
+        } catch (e) {
+          // Se creía que no hacía falta el PIN (permiso recién sacado, Dueño ya no verificado): se abre la ventanita.
+          if (e instanceof ErrorApi && e.codigo === 'pin_requerido') return pinRequeridoDe(e.message)
+          throw e
+        }
         alAbrirCajon()
         return { listo: true }
       },

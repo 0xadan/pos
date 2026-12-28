@@ -45,20 +45,15 @@ siempre; y **volver a mirar el permiso adentro de la transacción**, porque saca
 
 8. **Configuración**: `PermisosCajero` en `lib/configuracionPanelesApi.ts` y la casilla en
    `components/configuracion/Usuarios.svelte`.
-9. **No pedir el PIN a quien tiene permiso.** Hoy ninguna ventana lo hace: `pinDirecto` (`lib/ventanaPin.ts`) mira solo
-   si es el Dueño verificado, y la usan muchas ventanas, así que no se cambia para todas. El dato ya se puede pedir:
-   `GET /api/usuarios/{id}/permisos` está permitido al Cajero. Falta guardarlo junto al operador
-   (`stores/operador.svelte.ts`) y usarlo en la ventana de esa acción. **Sin este paso el permiso no sirve de nada**:
-   es lo que pasa con descuentos y cajón ([HALLAZGOS.md](../HALLAZGOS.md)).
+9. **No pedir el PIN a quien tiene permiso.** **Sin este paso el permiso no sirve de nada.** El permiso del Cajero que
+   opera ya está en `operador.estado.permisos` (`stores/operador.svelte.ts`); `sinPinPara` (`lib/ventanaPin.ts`) dice si
+   la acción sale sin PIN. `pinDirecto` mira solo al Dueño verificado y la usan muchas ventanas: no se cambia.
+   - **Si el campo del PIN está en la ventana**, el modelo es `pidePin`, en `components/ModalAjuste.svelte`.
+   - **Si se pide con la ventanita**, sumá `permiso` al llamar a `ventanaPin.pedir`, como `abrirModalCajon`
+     (`stores/modalesCaja.svelte.ts`). `enviar` tiene que devolver `pinRequeridoDe(…)` ante `pin_requerido`.
 
-**El caso de los descuentos.** En `components/ModalAjuste.svelte` lo decide `pidePin`: es un descuento y no opera el Dueño
-verificado. Ahí se suma el permiso; si no hay que pedir el PIN, la ventana ya lo manda vacío. La vista previa del importe
-no pide PIN ni deja rastro. Para leer el permiso ya está `permisosCajero(id)`, en `lib/configuracionPanelesApi.ts`, que
-devuelve `descuentos`, `abrirCajon` y `devoluciones`; con el id del Dueño da error.
-
-**Si el Dueño saca el permiso con la caja abierta**, ningún WebSocket avisa: el servidor contesta `pin_requerido`. Hoy
-`alPinRequerido` (`stores/operador.svelte.ts`) relee solo con el Dueño verificado. Con un Cajero hay que releer el
-permiso ahí, o la ventana seguiría sin mostrar el PIN.
+**Si el Dueño saca el permiso con la caja abierta**, ningún WebSocket avisa: el servidor contesta `pin_requerido`. La
+ventana llama a `operador.alPinRequerido`, que olvida los permisos, los relee y hace aparecer el PIN.
 
 ## Qué se olvida siempre
 

@@ -22,7 +22,7 @@ acción**. No existe un «PIN aceptado» que la pantalla pueda guardar o inventa
 | **El Dueño, ya verificado** | Nada: puso el PIN antes | Que lo hizo y lo autorizó él |
 | **El Dueño, sin verificar** | Su PIN, una vez. Con ese queda verificado | Lo mismo |
 | **Un Cajero** | El PIN del Dueño, **cada vez** | Que lo hizo el Cajero y lo autorizó el Dueño |
-| **Un Cajero con permiso** | Nada para el servidor, en las tres acciones que se le pueden habilitar. **La pantalla todavía lo pide**: ver abajo | Que lo hizo el Cajero, por permiso |
+| **Un Cajero con permiso** | Nada, en las tres acciones que se le pueden habilitar | Que lo hizo el Cajero, por permiso |
 
 **Dueño verificado** vale hasta que toca «Salir», pasa la caja a un Cajero o se reinicia el programa. Emparejar también
 lo deja verificado. Vive en la memoria del servidor: un reinicio lo borra a propósito.
@@ -34,9 +34,8 @@ Dueño.
 llega hasta la mitad de la venta, contando lo ya devuelto; anularla entera, o devolver una seña o un envase sin ticket,
 sigue pidiendo el PIN.
 
-**Hoy la pantalla no conoce esos permisos.** En descuentos y cajón abre igual la ventana y no deja seguir con el campo
-vacío, así que el permiso no sirve de nada. En devoluciones el campo aparece, pero se puede dejar vacío y el servidor lo
-acepta. Está en [HALLAZGOS.md](../HALLAZGOS.md).
+**Qué ve el Cajero con permiso.** En descuentos y cajón la pantalla no muestra el PIN. En devoluciones el campo aparece
+igual, porque pasada la mitad de la venta hace falta; se puede dejar vacío y el servidor decide.
 
 ## Diagrama
 
@@ -72,11 +71,12 @@ sequenceDiagram
 ## Paso a paso
 
 **1. La pantalla decide si muestra la ventana.** `pinDirecto` (`frontend/src/lib/ventanaPin.ts`) mira si el operador es
-el Dueño verificado. No mira los permisos del Cajero. Ese dato lo tiene `frontend/src/stores/operador.svelte.ts`, que lo
-relee cada vez que vuelve la conexión.
+el Dueño verificado. En descuentos y cajón lo decide `sinPinPara`, que suma el permiso del Cajero. Los dos datos los tiene
+`frontend/src/stores/operador.svelte.ts`, que los relee al cambiar de operador y cuando vuelve la conexión. Si todavía no
+sabe los permisos, pide el PIN.
 
-**2. Si está verificado, manda el pedido con el PIN vacío.** Si el servidor contesta `pin_requerido` (por ejemplo, porque
-se reinició), la pantalla relee el operador y recién ahí muestra la ventana (`arrancarPin`).
+**2. Si no hace falta, manda el pedido con el PIN vacío.** Si el servidor contesta `pin_requerido` (porque se reinició, o
+porque el Dueño le sacó el permiso al Cajero), la pantalla relee el operador o sus permisos y recién ahí muestra la ventana (`arrancarPin`).
 
 **3. Si no, junta el PIN.** En la caja es una sola ventana, `VentanaPin.svelte` (`frontend/src/components/base/`), que
 se pide con `frontend/src/stores/ventanaPin.svelte.ts`. En las pantallas de gestión la envuelve

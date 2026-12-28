@@ -25,6 +25,7 @@ import {
   hastaDelBloqueo,
   hastaTrasErrorPin,
   pinRequeridoDe,
+  sinPinPara,
 } from './ventanaPin'
 
 describe('pinDirecto (RN-21: el Dueño verificado no ve la ventana)', () => {
@@ -38,6 +39,25 @@ describe('pinDirecto (RN-21: el Dueño verificado no ve la ventana)', () => {
     [null, false],
   ] as const)('%j → %s', (op, esperado) => {
     expect(pinDirecto(op)).toBe(esperado)
+  })
+})
+
+describe('sinPinPara (ADR 0087: un Cajero con el permiso no ve la ventana)', () => {
+  const NADA = { descuentos: false, abrirCajon: false, devoluciones: false }
+  const CAJERO = { rol: 'CAJERO', duenoVerificado: false } as const
+  it('Cajero: solo con el permiso de esa acción', () => {
+    expect(sinPinPara(CAJERO, { ...NADA, descuentos: true }, 'descuentos')).toBe(true)
+    expect(sinPinPara(CAJERO, { ...NADA, descuentos: true }, 'abrirCajon')).toBe(false)
+    expect(sinPinPara(CAJERO, { ...NADA, abrirCajon: true }, 'abrirCajon')).toBe(true)
+    expect(sinPinPara(CAJERO, NADA, 'descuentos')).toBe(false)
+  })
+  it('sin saber los permisos se pide el PIN', () => {
+    expect(sinPinPara(CAJERO, null, 'descuentos')).toBe(false)
+    expect(sinPinPara(null, { ...NADA, descuentos: true }, 'descuentos')).toBe(false)
+  })
+  it('el Dueño depende solo de estar verificado', () => {
+    expect(sinPinPara({ rol: 'DUENO', duenoVerificado: true }, null, 'descuentos')).toBe(true)
+    expect(sinPinPara({ rol: 'DUENO', duenoVerificado: false }, { ...NADA, descuentos: true }, 'descuentos')).toBe(false)
   })
 })
 

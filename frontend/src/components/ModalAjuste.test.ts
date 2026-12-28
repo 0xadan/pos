@@ -1,6 +1,8 @@
 // RN-08 (auditoría 2026-12-26, U-107): el % sobre todo el ticket queda fijo en pesos; la ventana lo dice.
 import { describe, expect, it } from 'vitest'
 import { render } from 'svelte/server'
+import type { PermisosCajero } from '../lib/configuracionPanelesApi'
+import { operador } from '../stores/operador.svelte'
 import ModalAjuste from './ModalAjuste.svelte'
 
 const nada = () => {}
@@ -20,5 +22,17 @@ describe('ModalAjuste', () => {
     const con = render(ModalAjuste, { props: { ...props, itemSeleccionado: { id: 1, descripcion: 'Yerba', importeCentavos: 465_000 } } }).body
     expect(con).not.toContain('Se aplica a todo el ticket.')
     expect(con).toContain('Solo Yerba')
+  })
+
+  // RN-21, ADR 0087: el permiso de descuentos de un Cajero saca el campo del PIN; el del cajón no.
+  it('un Cajero ve el campo del PIN salvo que tenga el permiso de descuentos', () => {
+    const props = { tipoInicial: 'DESCUENTO' as const, totalCentavos: 2_680_000, onConfirmar: nada, onCancelar: nada }
+    const con = (permisos: PermisosCajero | null): string => {
+      Object.assign(operador.estado, { usuarioId: 2, nombre: 'Ana', rol: 'CAJERO', permisos })
+      return render(ModalAjuste, { props }).body
+    }
+    expect(con(null)).toContain('El descuento pide el PIN del Dueño.')
+    expect(con({ descuentos: false, abrirCajon: true, devoluciones: true })).toContain('El descuento pide el PIN del Dueño.')
+    expect(con({ descuentos: true, abrirCajon: false, devoluciones: false })).not.toContain('El descuento pide el PIN del Dueño.')
   })
 })

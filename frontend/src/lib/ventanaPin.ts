@@ -1,6 +1,7 @@
 // Ventanita del PIN del Dueño (T-DIS-04 tanda 0, decisión 3; RN-21, ADR 0006). Puro, sin DOM.
 // El PIN admite de 4 a 8 dígitos (`ValidarFormatoPIN` del backend); se confirma con «Aceptar» o Enter:
 // nunca se envía solo. La validación es del backend: acá solo se junta y se manda.
+import type { PermisosCajero } from './configuracionPanelesApi'
 import { formatearPantalla } from './dinero'
 
 export const PIN_MIN = 4
@@ -40,6 +41,14 @@ export function pasoPinAlConfirmar(pin: string, yaEnElPin: boolean): 'pasar' | '
 /** ¿El Dueño está verificado? Entonces la ventanita no se pinta: se manda `pin: ""` (RN-21). */
 export function pinDirecto(op: { rol: 'DUENO' | 'CAJERO' | null; duenoVerificado: boolean } | null): boolean {
   return op !== null && op.rol === 'DUENO' && op.duenoVerificado
+}
+
+/**
+ * ¿Esta acción sale sin mostrar el PIN? Con el Dueño verificado, o con un Cajero que tiene ese permiso (RN-21, ADR 0087).
+ * Con `permisos` en null (todavía no se leyeron) se pide. Es solo lo que se muestra: el backend decide igual.
+ */
+export function sinPinPara(op: Parameters<typeof pinDirecto>[0], permisos: PermisosCajero | null, permiso: keyof PermisosCajero): boolean {
+  return pinDirecto(op) || (op?.rol === 'CAJERO' && permisos?.[permiso] === true)
 }
 
 /** Como `errorPinDe`, pero marca `pin_requerido` para que el modo directo (Dueño verificado) refresque el operador. */

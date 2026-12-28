@@ -207,6 +207,69 @@ test('operador-cajero: @PC-4 HU-03 CP-20 D, G y la anulación con un Cajero pide
   }
 })
 
+// RN-21, ADR 0087: un Cajero con permiso hace D y G sin el PIN del Dueño. Si el Dueño se lo saca con la caja abierta,
+// el servidor no hace la acción y la pantalla vuelve a pedir el PIN ahí mismo.
+test('operador-cajero: RN-21 un Cajero con permiso hace D y G sin PIN; si se lo sacan, el PIN vuelve', async ({ page }) => {
+  await prepararCaja(page)
+  await asegurarCocaCola(page)
+  const cajero = await crearCajero(page)
+  const permitir = async (puede: boolean): Promise<void> => {
+    const r = await page.request.put(`/api/usuarios/${cajero.id}/permisos`, con({ descuentos: puede, abrir_cajon: puede, devoluciones: false, pin: PIN_E2E }))
+    expect(r.ok(), await r.text()).toBe(true)
+  }
+  const ajustes = page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')
+  const pulsoDesde = (desde: number): number => leerImpresoraFalsa().subarray(desde).indexOf(PULSO_PIN2)
+  try {
+    await permitir(true)
+    await recargarComo(page, cajero)
+    await escanearConLector(page, EAN_COCA)
+    await expect.poll(() => totalTicketAPI(page)).toBeGreaterThan(0)
+    const total = await totalTicketAPI(page)
+
+    const conPermiso = await abrirDescuento(page)
+    await expect(conPermiso.getByTestId('ajuste-pin')).toHaveCount(0)
+    await conPermiso.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
+    await expect(conPermiso).toHaveCount(0)
+    await expect(ajustes).toHaveCount(1)
+    expect(await totalTicketAPI(page)).toBe(total - Math.round(total / 10))
+
+    let desde = leerImpresoraFalsa().length
+    await page.keyboard.press('g')
+    await expect.poll(() => pulsoDesde(desde), { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
+    await expect(ventanaPin(page)).toHaveCount(0)
+
+    // Se lo sacan con la caja abierta: G muestra la ventana del PIN y no abre el cajón hasta que se pone.
+    await permitir(false)
+    desde = leerImpresoraFalsa().length
+    await page.keyboard.press('g')
+    await expect(linea(page)).toHaveText('Abrir el cajón')
+    expect(pulsoDesde(desde)).toBe(-1)
+    await ingresarPin(page, PIN_E2E)
+    await expect(ventanaPin(page)).toHaveCount(0)
+    await expect.poll(() => pulsoDesde(desde), { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
+
+    // Lo mismo con D: aparece el campo, con el foco puesto, y el descuento no se aplicó.
+    await permitir(true)
+    await recargarComo(page, cajero)
+    const antes = await totalTicketAPI(page)
+    await escanearConLector(page, EAN_COCA) // deja un renglón elegido: la ventana ofrece «Todo el ticket»
+    await expect.poll(() => totalTicketAPI(page)).toBeGreaterThan(antes)
+    const sinPermiso = await abrirDescuento(page)
+    await expect(sinPermiso.getByTestId('ajuste-pin')).toHaveCount(0)
+    await permitir(false)
+    await sinPermiso.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
+    await expect(sinPermiso.getByTestId('ajuste-pin')).toBeFocused()
+    await expect(ajustes).toHaveCount(1)
+    await sinPermiso.getByTestId('ajuste-pin').fill(PIN_E2E)
+    await sinPermiso.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
+    await expect(sinPermiso).toHaveCount(0)
+    await expect(ajustes).toHaveCount(2)
+  } finally {
+    await restaurarDueno(page)
+    await bajaCajero(page, cajero)
+  }
+})
+
 // RN-21 (supuesto 10): con el Dueño verificado no aparece la ventana del PIN; con «Salir» vuelve a pedirse.
 test('operador-cajero: RN-21 Dueño verificado hace D y G sin ventana del PIN; tras «Salir» la ventana vuelve', async ({ page }) => {
   await prepararCaja(page)

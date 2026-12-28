@@ -20,6 +20,7 @@
 //   // y la instancia de la app (`operador`) con el cliente real de la api de sesion.svelte.ts.
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from '../lib/api'
+import type { PermisosCajero } from '../lib/configuracionPanelesApi'
 import type { Operador } from '../lib/operador'
 import type { ClienteOperador } from '../lib/operadorApi'
 import { crearEstadoOperador } from './operador.svelte'
@@ -44,6 +45,60 @@ function clienteFalso(op: { obtener?: Array<Operador | Error>; cambiar?: () => P
     cambiarPin: vi.fn(),
   } satisfies ClienteOperador
 }
+
+describe('operador store: permisos del Cajero (RN-21, ADR 0087)', () => {
+  const DESCUENTOS: PermisosCajero = { descuentos: true, abrirCajon: false, devoluciones: false }
+  const NINGUNO: PermisosCajero = { descuentos: false, abrirCajon: false, devoluciones: false }
+  it('al cargar un Cajero lee los suyos; con el Dueño no pregunta', async () => {
+    const leer = vi.fn(async () => DESCUENTOS)
+    const e = crearEstadoOperador(clienteFalso({ obtener: [ANA] }), leer)
+    await e.cargar()
+    await vi.waitFor(() => expect(e.estado.permisos).toEqual(DESCUENTOS))
+    expect(leer).toHaveBeenCalledExactlyOnceWith(2)
+
+    const nunca = vi.fn(async () => DESCUENTOS)
+    const d = crearEstadoOperador(clienteFalso({ obtener: [DUENO_OK] }), nunca)
+    await d.cargar()
+    expect(nunca).not.toHaveBeenCalled()
+    expect(d.estado.permisos).toBeNull()
+  })
+  it('al cambiar de Cajero no arrastra los del anterior, ni una respuesta que llega tarde', async () => {
+    let soltarAna: (p: PermisosCajero) => void = () => undefined
+    const leer = vi.fn((id: number) => (id === 2 ? new Promise<PermisosCajero>((r) => (soltarAna = r)) : Promise.resolve(NINGUNO)))
+    const e = crearEstadoOperador(clienteFalso({ obtener: [ANA], cambiar: async () => ({ ...ANA, usuarioId: 3, nombre: 'Beto' }) }), leer)
+    await e.cargar()
+    await e.cambiar(3, '4321')
+    await vi.waitFor(() => expect(e.estado.permisos).toEqual(NINGUNO))
+    soltarAna(DESCUENTOS)
+    await Promise.resolve()
+    expect(e.estado.permisos).toEqual(NINGUNO)
+  })
+  it('al salir (vuelve el Dueño) se olvidan', async () => {
+    const e = crearEstadoOperador(clienteFalso({ obtener: [ANA] }), async () => DESCUENTOS)
+    await e.cargar()
+    await vi.waitFor(() => expect(e.estado.permisos).toEqual(DESCUENTOS))
+    await e.salir()
+    expect(e.estado.permisos).toBeNull()
+  })
+  it('pin_requerido con un Cajero: los olvida en el momento y los relee', async () => {
+    const respuestas = [DESCUENTOS, NINGUNO]
+    const e = crearEstadoOperador(clienteFalso({ obtener: [ANA] }), async () => respuestas.shift()!)
+    await e.cargar()
+    await vi.waitFor(() => expect(e.estado.permisos).toEqual(DESCUENTOS))
+    const relectura = e.alPinRequerido()
+    expect(e.estado.permisos).toBeNull()
+    await relectura
+    expect(e.estado.permisos).toEqual(NINGUNO)
+  })
+  it('si no se pueden leer, se pide el PIN como siempre', async () => {
+    const respuestas: Array<() => Promise<PermisosCajero>> = [async () => DESCUENTOS, async () => Promise.reject(new Error('sin conexión'))]
+    const e = crearEstadoOperador(clienteFalso({ obtener: [ANA] }), () => respuestas.shift()!())
+    await e.cargar()
+    await vi.waitFor(() => expect(e.estado.permisos).toEqual(DESCUENTOS))
+    await e.cargar()
+    await vi.waitFor(() => expect(e.estado.permisos).toBeNull())
+  })
+})
 
 describe('operador store: carga (RF-32)', () => {
   it('arranca cargando y sin operador', () => {

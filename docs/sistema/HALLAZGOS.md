@@ -68,12 +68,6 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 
 ## Otros
 
-- **Media.** Los permisos por cajero para descuentos y cajón no sirven en la pantalla. El servidor no pide el PIN a un
-  Cajero con permiso (`autorizarConPermiso`, `backend/internal/pos/servicio/pin.go`; ADR 0087: «Con permiso no se pide
-  PIN»), pero la pantalla no conoce esos permisos: solo se saltea el PIN con el Dueño verificado (`pinDirecto`,
-  `frontend/src/lib/ventanaPin.ts`). `ModalAjuste.svelte` y `VentanaPin.svelte` no dejan seguir con el PIN vacío, así que
-  el pedido no sale. En devoluciones el campo aparece igual, pero se puede dejar vacío y anda. No encontré una prueba de
-  pantalla de un Cajero con permiso. Sale de leer el código; no se reprodujo. Tanda 10.
 - **Baja.** `actualizar.sh` termina sin decir por qué si el PIN está mal o si falla la copia previa. `runActualizarGuardia`
   (`backend/cmd/server/actualizacion.go`) devuelve el error sin escribirlo, `main` sale con código 1 y el guion hace
   `exit "$rc_guardia"` antes de llegar a su mensaje. No se rompe nada: la caja sigue, o vuelve, con la versión de

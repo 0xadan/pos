@@ -21,22 +21,25 @@ export interface PedidoPin {
   enviar: (pin: string) => Promise<ResultadoPin>
   /** Se cerró sin terminar (✕, Esc o Alt+V). */
   alCancelar?: () => void
-  /** Con el Dueño verificado (sin ventana): un error que no es de PIN llega acá en vez de quedar en la ventanita. */
+  /** Permiso con el que un Cajero hace esto sin el PIN del Dueño (ADR 0087); sin él, se le pide siempre. */
+  permiso?: keyof PermisosCajero
+  /** En modo directo (sin ventana): un error que no es de PIN llega acá en vez de quedar en la ventanita. */
   alErrorDirecto?: (e: unknown) => void
 }
 
-import { arrancarPin, pinDirecto, type ArranquePin, type ErrorPinInicial } from '../lib/ventanaPin'
+import type { PermisosCajero } from '../lib/configuracionPanelesApi'
+import { arrancarPin, pinDirecto, sinPinPara, type ArranquePin, type ErrorPinInicial } from '../lib/ventanaPin'
 import { operador } from './operador.svelte'
 
 function crearVentanaPin() {
   let pedido = $state.raw<PedidoPin | null>(null)
   let enviando = $state(false)
-  /** Modo directo (Dueño verificado): hay pedido pero la ventanita no se pinta. */
+  /** Modo directo (Dueño verificado o Cajero con el permiso): hay pedido pero la ventanita no se pinta. */
   let oculta = $state(false)
   /** Error de PIN con que abre la ventanita tras el modo directo (bloqueado, formato…); null = abre vacía. */
   let errorDirecto = $state.raw<ErrorPinInicial | null>(null)
 
-  // RN-21: con el Dueño verificado el PIN no se pide: se manda `pin: ""` y solo se muestra la ventanita si el
+  // RN-21: con el Dueño verificado, o un Cajero con el permiso, el PIN no se pide: se manda `pin: ""` y solo se muestra la ventanita si el
   // backend contesta `pin_requerido` (después de refrescar el operador).
   async function arrancarDirecto(p: PedidoPin): Promise<void> {
     enviando = true
@@ -74,7 +77,7 @@ function crearVentanaPin() {
     get enviando(): boolean {
       return enviando
     },
-    /** La ventanita no se pinta (Dueño verificado). */
+    /** La ventanita no se pinta (modo directo). */
     get oculta(): boolean {
       return oculta
     },
@@ -87,7 +90,7 @@ function crearVentanaPin() {
       enviando = false
       errorDirecto = null
       pedido = p
-      if (pinDirecto(operador.operador)) {
+      if (p.permiso ? sinPinPara(operador.operador, operador.estado.permisos, p.permiso) : pinDirecto(operador.operador)) {
         oculta = true
         void arrancarDirecto(p)
       }

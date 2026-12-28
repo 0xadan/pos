@@ -2,7 +2,7 @@
   // «Descuento o recargo» (RF-27, RN-08, RN-15, RN-21), lienzo C-Descuento: Descuento / Recargo (E y D eligen la
   // inicial), «Cuánto» con % o $, «Se aplica a» con una línea elegida en el ticket, y «Nuevo total» de
   // POST /api/caja/ticket/ajustes/previa: el frontend no calcula el ajuste. El descuento pide el PIN del Dueño en la
-  // misma ventana (salvo con el Dueño verificado) y va en el mismo pedido, con la misma auditoría; el recargo no.
+  // misma ventana (salvo con el Dueño verificado o un Cajero con el permiso) y va en el mismo pedido, con la misma auditoría; el recargo no.
   // Modo MODAL 'ignorar': una ráfaga del lector que llegó a un campo se deshace.
   import { onMount, untrack } from 'svelte'
   import { api } from '../stores/sesion.svelte'
@@ -15,7 +15,7 @@
   import type { AlcanceAjuste, ModoAjuste, PedidoAgregarAjuste, TipoAjuste } from '../lib/ticket'
   import { operador } from '../stores/operador.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import { esErrorDePin, pasoPinAlConfirmar, pinDesdeTexto, pinDirecto } from '../lib/ventanaPin'
+  import { esErrorDePin, pasoPinAlConfirmar, pinDesdeTexto, sinPinPara } from '../lib/ventanaPin'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import CampoPin from './base/CampoPin.svelte'
@@ -70,8 +70,8 @@
   let montado = true
 
   const esDescuento = $derived(tipo === 'DESCUENTO')
-  // El descuento pide el PIN salvo con el Dueño verificado (RN-21).
-  const pidePin = $derived(esDescuento && !pinDirecto(operador.operador))
+  // El descuento pide el PIN salvo con el Dueño verificado o un Cajero con ese permiso (RN-21, ADR 0087).
+  const pidePin = $derived(esDescuento && !sinPinPara(operador.operador, operador.estado.permisos, 'descuentos'))
   let pin = $state('')
   let campoPin: HTMLInputElement | undefined = $state()
   let errorPin = $state<string | null>(null)
@@ -217,7 +217,7 @@
       await onConfirmar(pedido)
       return
     }
-    // RN-21: el descuento lleva el PIN del Dueño en el mismo pedido (vacío con el Dueño verificado).
+    // RN-21: el descuento lleva el PIN del Dueño en el mismo pedido (vacío si no hay que pedirlo).
     const directo = !pidePin
     if (bloqueado && !directo) {
       audio.error()
