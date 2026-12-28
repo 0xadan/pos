@@ -47,8 +47,8 @@ flowchart LR
   E --> R[Se restan retiros, pagos a proveedor,<br/>devoluciones y cobros anulados]
 ```
 
-Recién al cerrar se congela en `esperado_efectivo_centavos`. Un informe de un turno cerrado usa ese valor, no
-vuelve a calcular.
+Recién al cerrar se congela en `esperado_efectivo_centavos`. Un informe de un turno cerrado usa ese esperado, no
+uno recalculado; el desglose sí se vuelve a sumar desde los pagos y movimientos.
 
 ## Cómo se corrige
 
@@ -71,9 +71,9 @@ vuelve a calcular.
   `anulacion_cobro_cc`; `componentes` y `ResumenTurno` lo hacen.
 - **Un lote puede quedar en cero o en negativo** en un turno, si se anuló tanto o más de lo que se cobró. Ese
   turno no genera `conciliacion_lote`, y `CierresDeLotes` (`control_lote.go`) lo agrega con identificador 0.
-- **El orden del cierre importa.** La base rechaza movimientos, lotes y anulaciones sobre un turno cerrado: todo
-  eso se inserta antes de cerrar, en la misma transacción. Un `pago`, en cambio, **no lo rechaza**: ahí el turno
-  abierto lo exige solo el servicio (`ExigirTurnoAbierto`).
+- **El orden del cierre importa.** La base rechaza movimientos, lotes y anulaciones sobre un turno cerrado. Por
+  eso el Cierre Z inserta `conciliacion_lote` antes de cerrar el turno, en la misma transacción. Un `pago`, en
+  cambio, **no lo rechaza**: ahí el turno abierto lo exige solo el servicio (`ExigirTurnoAbierto`).
 - La merma mueve stock solo si el producto lo controla. Lo hace catálogo, en la misma transacción
   (`DescontarMermaTx`, [Stock y compras](stock-y-compras.md)).
 

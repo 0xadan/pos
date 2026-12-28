@@ -37,12 +37,16 @@ no tener archivo. La base se copia con `VACUUM INTO`, que da una foto coherente 
 La base vuelve al momento de la copia y no sabe qué pasó después. Para no facturar dos veces, antes de
 instalarla (`frenarFacturacion`, `backend/cmd/server/restaurarbackup_fiscal.go`):
 
-- apaga la factura automática de todas las cuentas de cobro;
+- apaga la factura automática de los cobros recibidos, en todas las cuentas de cobro;
 - deja las emisiones sin número con una fecha imposible en `outbox.proximo_intento` (`EmisionDetenida`): no
   salen hasta que alguien las destraba.
 
 No frena todo. Un comprobante que ya tenía número se consulta en ARCA antes de reenviarlo, y un cobro con QR o
 terminal que estaba abierto solo se avisa: si ya estaba pagado, al abrir el POS se confirma y se factura.
+
+Tampoco frena un pedido de factura que en la copia todavía no tenía comprobante (`VentaConfirmada`,
+`VentaFacturacionPedida`, `CobroCCFacturacionPedida`): sale como siempre, **aunque ya se haya emitido después de
+la copia** (ADR 0083, límites conocidos).
 
 Trabaja sobre una base que puede ser de una versión vieja, sin las últimas tablas. Una tabla nueva que se
 consulte ahí tiene que preguntar antes si existe.
@@ -81,5 +85,6 @@ En las dos tablas la lista de claves está en un `CHECK`, así que una clave nue
 
 ## Dónde se escribe
 
-`backend/internal/backups/adaptadores/sqlite/`, `backend/internal/shared/outbox/outbox.go` y
-`backend/internal/shared/configuracion/`.
+`backend/internal/backups/adaptadores/sqlite/`, `backend/internal/shared/outbox/outbox.go`,
+`backend/internal/shared/configuracion/` y, para el límite de fiado,
+`backend/internal/contabilidad/adaptadores/sqlite/limite_defecto.go`.

@@ -39,8 +39,8 @@ las sugerencias de categoría no dejan ninguna fila ni tienen tope diario.
   y se cierra una sola vez.
 - **`lectura_boleta`** y **`lectura_lista`**: cada lectura pedida. El token une la lectura con lo que se guarda
   después.
-- **`lectura_boleta_revision`**: los renglones leídos de una boleta del asistente, para poder revisarlos más
-  tarde sin pagar otra lectura.
+- **`lectura_boleta_revision`**: los renglones leídos de una boleta, para poder revisarlos más tarde sin pagar
+  otra lectura. Si no se puede guardar, la lectura manual sigue; la del asistente falla.
 - **`foto_quitar_fondo_uso`**: una fila por cada «Quitar fondo». Existe solo para contar el tope diario.
 - **`llm_clave_rechazo`**: una fila que avisa que Gemini rechazó la clave cargada. Se borra con la primera
   respuesta buena.

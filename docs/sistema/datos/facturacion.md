@@ -7,9 +7,9 @@ la plata que entró sin ticket en [Cobros recibidos](cobros-recibidos.md).
 ```mermaid
 erDiagram
   cuit_monotributo ||--o{ comprobante_fiscal : emite
-  venta |o--o{ comprobante_fiscal : "origen 1"
-  pago |o--o{ comprobante_fiscal : "origen 1 o 2"
-  cobro_recibido |o--o{ comprobante_fiscal : "origen 3"
+  venta |o--o{ comprobante_fiscal : "pago digital o C"
+  pago |o--o{ comprobante_fiscal : "pago digital o cobro de cuenta"
+  cobro_recibido |o--o{ comprobante_fiscal : "cobro sin venta"
   comprobante_fiscal |o--o{ comprobante_fiscal : "nota de crédito de"
   devolucion ||--o{ devolucion_nc : "pide"
   devolucion_nc |o--|| comprobante_fiscal : "es la nota"
@@ -30,8 +30,9 @@ erDiagram
   el aviso del tope anual. Se editan.
 - **`arca_condicion_iva`** es una copia local de una lista de ARCA. Se reemplaza entera.
 - **`entorno_arca`** es una fila que dice con qué entorno trabaja la base: `homologacion`, `produccion` o
-  `falso`. Si no coincide con `POS_ARCA`, el programa no arranca. Mientras la base no tenga cobros ni nada
-  fiscal, toma el nuevo.
+  `falso`. Si no coincide con `POS_ARCA`, el programa no arranca. Toma el nuevo solo si la base no tiene
+  comprobantes, pedidos de factura sin procesar, cobros recibidos sin resolver, cobros electrónicos abiertos ni
+  pagos tardíos de una deuda sin decidir. Las ventas ya cobradas no lo traban.
 
 ## De dónde sale una factura
 
@@ -58,9 +59,9 @@ Una venta puede tener varios comprobantes, así que unir `venta` con `comprobant
 stateDiagram-v2
   [*] --> PendienteCAE
   PendienteCAE --> FacturadaCAE: ARCA la autorizó
-  PendienteCAE --> RechazadaARCA: ARCA la rechazó
+  PendienteCAE --> RechazadaARCA: ARCA la rechazó, o se liberó el número al destrabar
   RechazadaARCA --> PendienteCAE: se corrige y se reenvía
-  RechazadaARCA --> Descartado: se descarta
+  RechazadaARCA --> Descartado: se descarta (solo facturas)
   FacturadaCAE --> ConNCParcial: nota de crédito con CAE
   FacturadaCAE --> AnuladaConNC: nota de crédito por todo
   ConNCParcial --> AnuladaConNC: se completó
@@ -72,9 +73,11 @@ cambio, se reserva al crearla: la base suma las notas vigentes y no deja pasarse
 ## Cómo se corrige
 
 - Una factura con CAE no se toca: se hace una nota de crédito y, si corresponde, otra factura.
-- Una rechazada se corrige en el mismo comprobante. El receptor de la venta queda como estaba.
-- **Un número guardado no se reemplaza por otro.** Se libera (pasa por `RechazadaARCA` y vuelve) y se guarda el
-  nuevo, todo en una transacción. Lo hace `backend/internal/fiscal/servicio/contingencia.go`.
+- Una factura rechazada se corrige en el mismo comprobante. El receptor de la venta queda como estaba. Una nota
+  de crédito rechazada se reenvía igual: ni se corrige ni se descarta.
+- **Un número guardado no se reemplaza por otro.** Se libera (el comprobante pasa a `RechazadaARCA`) y el nuevo
+  se toma al reenviarlo. Solo cuando ARCA ya tiene esa factura con otro número se libera y se guarda el de ARCA
+  en una misma transacción (`recuperarConNumero`, `backend/internal/fiscal/servicio/contingencia.go`).
 
 ## Índices únicos que son reglas
 
@@ -83,31 +86,45 @@ cambio, se reserva al crearla: la base suma las notas vigentes y no deja pasarse
   se traba, frena a los demás de su serie hasta que se resuelve.
 - Una factura vigente por pago, una «C» vigente por venta y una por cobro recibido. Las descartadas no cuentan.
   En las dos primeras tampoco las anuladas, y en la «C» ni las anuladas en parte: por eso se pueden emitir de
-  nuevo.
+  nuevo. Eso es lo que permite la base. El programa es más estricto: una primera factura descartada no se vuelve
+  a crear, ni sola ni con «Facturar de nuevo», que sirve para lo anulado con nota de crédito.
 
 ## Copias y cuál manda
 
-- **Receptor:** se copia de la venta, o del movimiento del cobro de cuenta, al crear el comprobante. Desde ahí
-  manda el comprobante.
-- **CUIT y punto de venta:** se copian de la cuenta que cobró y de su CUIT. Cambiar la cuenta no mueve facturas
-  hechas.
+- **Receptor:** en la primera factura se copia de la venta, o del movimiento del cobro de cuenta; sin receptor
+  cargado es Consumidor Final. La de un cobro recibido es siempre a Consumidor Final. La nota de crédito copia
+  el de su factura, y una factura hecha de nuevo, el de la anterior o el corregido. Desde ahí manda el
+  comprobante.
+- **CUIT:** en un pago digital es el de la cuenta donde entró la plata: si el pago está unido a un cobro
+  recibido, la cuenta del cobro y no la del pago. En la «C» y en un cobro de cuenta en efectivo, es el que se
+  eligió al cobrar. **Punto de venta:** el que tiene ese CUIT al crear la factura. Cambiar la cuenta no mueve
+  facturas hechas.
 - **`cae`, número y fecha:** manda ARCA. Ante la duda se consulta, no se inventa.
 
 ## Trampas
 
 - **Facturado no es «existe un comprobante», y las notas se guardan en positivo.** El neto es la suma de los
   tipo 11 con CAE (`FacturadaCAE`, `ConNCParcial`, `AnuladaConNC`) menos la de los tipo 13 en `FacturadaCAE`,
-  como hace `ConsultaFacturadoPorCuit` (`tope.go`). Sumar sin mirar `tipo_cbte` suma las notas.
-- El motivo de una nota sobre un cobro recibido está solo en `log_auditoria`, no en las tablas de pedidos.
+  como hace `ConsultaFacturadoPorCuit` (`tope.go`). Esa consulta es la del tope: resta una nota solo si la
+  factura que corrige también cae en el período. Sumar sin mirar `tipo_cbte` suma las notas.
+- Una nota pedida desde Cobros recibidos no deja fila en `nota_credito_venta` ni en `nota_credito_cc`: su
+  motivo, que es opcional, está solo en `log_auditoria`.
 - `fecha_cbte` es el día de Buenos Aires; `created_at` está en UTC. Una factura de las 22 tiene distinto día en
   cada una.
 - **`updated_at` no es decorativo**: también marca cuándo se envió a ARCA, y de ahí sale cuánto esperar antes de
   destrabar.
 - `entrega` (impresa, digital, rechazada) solo existe con CAE y no vuelve a vacía.
-- `request_xml` y `response_xml` guardan lo conversado con ARCA. Sirven para investigar, no para mostrar.
-- Sumar un origen nuevo obliga a tocar el trigger de alta, un índice de vigencia y las consultas del tope.
+- `request_xml` y `response_xml` guardan lo conversado con ARCA. No se muestran crudos, pero el motivo de un
+  rechazo se lee de `response_xml`: no vaciarlo.
+- Sumar un origen nuevo obliga a rehacer la tabla (un `CHECK` exige venta, pago o cobro recibido) y a tocar
+  `comprobante_fiscal_inmutable`, `comprobante_fiscal_nc_alta`, un índice de vigencia, `InsertarNC`,
+  `yaTieneComprobante` y `TopeDeComprobante` (`contingencia.go`). El tope anual (`tope.go`) no mira el origen.
 
 ## Dónde se escribe
 
-`backend/internal/fiscal/adaptadores/sqlite/`: `comprobantes.go`, `nota_credito.go`, `contingencia.go`,
-`tope.go`, `facturado_externo.go`. `cuit_monotributo` lo escriben también las cuentas de cobro, desde pagos.
+Las facturas nacen en `backend/internal/fiscal/servicio/facturacion.go` (`insertar`). Las notas de crédito y las
+facturas hechas de nuevo, en `backend/internal/fiscal/adaptadores/sqlite/nota_credito.go`. En esa carpeta están
+también los cambios de estado (`comprobantes.go`, `contingencia.go`), los topes (`tope.go`,
+`facturado_externo.go`), los datos del CUIT (`repositorio.go`, `ta.go`) y `entorno.go`. `cuit_rubro` y
+`arca_condicion_iva` se escriben en `rubros.go` y `condiciones.go`, en `backend/internal/fiscal/servicio/`.
+`cuit_monotributo` lo escriben también las cuentas de cobro, desde pagos.

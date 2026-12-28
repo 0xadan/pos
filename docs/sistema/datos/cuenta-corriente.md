@@ -30,8 +30,17 @@ todos los del cliente y **no se guarda en ningún lado**. Positivo es deuda; neg
 
 **Las imputaciones dicen qué pago cubrió qué deuda.** Imputar es asignar un pago a una deuda. Se reparte de la
 deuda más vieja a la más nueva (`ImputarFIFO`, `backend/internal/contabilidad/dominio/imputacion.go`). Hacen
-falta para saber qué se factura: un cobro digital se factura, pero solo por la parte que cubre fiados que
-todavía no tenían factura. Esa parte lleva `facturable = 1`.
+falta para saber qué se factura: un cobro digital, o en efectivo con factura pedida, no se factura siempre por
+el total.
+
+Ese cobro se factura por tres cosas:
+
+- la parte que cubre fiados sin factura, que lleva `facturable = 1`;
+- lo que vuelve a cubrir de un fiado cuya factura se anuló: queda en `facturable = 0` y se anota en
+  `imputacion_cc_refacturada`;
+- el sobrante, si lo hubo.
+
+Por eso no alcanza con sumar `facturable = 1`: usar `cobro_cc_facturable`.
 
 Un mismo pago puede cubrir la misma deuda en dos filas: una facturable y otra que no.
 
@@ -47,9 +56,10 @@ Una vista es una consulta guardada con nombre. Estas existen porque la tabla cru
 | Los movimientos que se anulan entre sí | `movimiento_cc_anulado` | Mirar solo el saldo: el cobro y su ajuste dan 0, pero siguen en la lista |
 | De qué ventas se puede facturar de nuevo lo anulado | `venta_refacturable` | |
 
-En `cargo_cc_facturacion`, `facturado` vuelve a 0 si se anula el cobro con el que se había facturado. Con una
-nota de crédito, en cambio, puede seguir en 1: lo que se puede facturar de nuevo está en
-`refacturable_centavos`. Mirar solo `facturado` deja esa plata sin facturar.
+En `cargo_cc_facturacion`, `facturado` vuelve a 0 si el fiado se había facturado entero con cobros y se anula
+uno. Si una parte había salido con la «C», sigue en 1 y lo que se puede facturar de nuevo aparece en
+`refacturable_centavos`, igual que con una nota de crédito sobre la «C». Mirar solo `facturado` deja esa plata
+sin facturar. Una nota de crédito sobre la factura de un cobro de cuenta no cambia ninguna de las dos.
 
 `imputacion_facturable` es la pieza de abajo de esas cuentas; el servicio la usa solo en `imputaciones.go`.
 
@@ -62,7 +72,8 @@ entrar en la factura «C» aunque después se anule el cobro (ADR 0126). No «ar
 
 - **`cobro_cc_factura`**: un cobro en efectivo por el que se pidió factura, y con qué CUIT. Hace falta porque el
   efectivo no tiene cuenta de cobro de donde sacarlo.
-- **`cobro_cc_excedente`**: lo que sobró de un cobro mayor que la deuda. Se factura una sola vez, con ese cobro.
+- **`cobro_cc_excedente`**: lo que sobró de un cobro mayor que la deuda. Con `facturado = 1` se factura una sola
+  vez, con ese cobro. Con 0 (efectivo sin factura) no se facturó: no sumarlo sin mirar esa columna.
 - **`ajuste_cc_facturado`**: plata a favor que viene de devolver un fiado ya facturado. Evita facturarla de
   nuevo cuando cubre otro fiado.
 - **`imputacion_cc_refacturada`**: qué parte de una imputación volvió a salir en una factura después de una nota
@@ -74,7 +85,7 @@ entrar en la factura «C» aunque después se anule el cobro (ADR 0126). No «ar
 
 | Error | Corrección |
 | :--- | :--- |
-| Un cobro mal cargado | `anulacion_cobro_cc`, un `AJUSTE` positivo por el total y una fila en `imputacion_cc_anulada` por cada imputación. La deuda que cubría vuelve a estar abierta. Siempre entera |
+| Un cobro mal cargado | `anulacion_cobro_cc`, un `AJUSTE` positivo por el total y una fila en `imputacion_cc_anulada` por cada imputación. La deuda que cubría se vuelve a abrir y, en la misma transacción, se le aplica cualquier otro saldo a favor del cliente. Se anula siempre el cobro entero |
 | La deuda inicial | `correccion_deuda_inicial` y un `AJUSTE` por la diferencia. La fila `SALDO_INICIAL` no cambia |
 | Una venta fiada | Devolver la venta: genera un `AJUSTE` negativo que se imputa a ese fiado hasta lo que faltaba pagar; el resto queda a favor |
 

@@ -91,10 +91,11 @@ la oferta, para no dejarla vacía. Se reemplaza cuando entra otro.
 - `precio_actualizado_en` cambia con el precio, no con el costo.
 - Un cambio de precio que no cambia nada no escribe ni deja historia. No sirve para «tocar» un producto.
 - `nota_vencimiento` ya no se usa; el vencimiento está en `vence_el`.
-- `costo_neto_centavos` se lee con `costoNetoSQL`, no directo: si un impuesto guardado se dio de baja, ya no
-  vale.
+- `costo_neto_centavos` se lee con `costoNetoSQL`, no directo: si depende de un impuesto guardado que se dio de
+  baja, ya no vale; si se cargó con porcentajes, sigue valiendo.
 - Solo los `NORMAL` llevan código de barras. Lo controla el servicio, no la base.
-- En `sinonimo`, `activo` es «prendido» y `deleted_at` es «quitado»: no van juntos.
+- En `sinonimo`, apagar pone `activo` en 0; quitar pone `activo` en 0 y además `deleted_at`. Para saber si
+  existe, mirar `deleted_at`.
 - La foto no está en la base: `foto_path` es el nombre de un archivo, y ese archivo no entra en la copia de
   seguridad.
 - Al sumar una columna a `producto`, tocar `InsertarProducto`, `ActualizarProducto`, las **dos** listas de
@@ -104,4 +105,4 @@ la oferta, para no dejarla vacía. Se reemplaza cuando entra otro.
 ## Dónde se escribe
 
 `backend/internal/catalogo/adaptadores/sqlite/`: `productos.go`, `grupos_precio.go`, `codigos.go`, `rubros.go`,
-`historial.go`.
+`historial.go`, `ean.go`, `importador.go`, `sinonimos.go`, `pendientes_productos.go`.

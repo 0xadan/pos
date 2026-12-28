@@ -46,8 +46,14 @@ Un día y un momento no se comparan entre sí como texto: a las 22 de Buenos Air
    todos los índices únicos miran solo los activos, así que un nombre dado de baja se puede volver a usar.
 3. **Estado del sistema.** Conexiones, cachés y ajustes. Se pisan o se borran sin dejar historia.
 
-Lo que se borra de verdad son relaciones y borradores: códigos de barra, productos de una oferta en borrador, un
-grupo de precio vacío, un pedido a proveedor que no se mandó, los rubros de un CUIT.
+Se borran de verdad pocas cosas:
+
+- códigos de barra y grupos de precio vacíos;
+- los productos de una oferta que todavía no tuvo ventas, y los de una oferta de grupo cuando un producto sale;
+- un pedido a proveedor en borrador, con sus renglones;
+- los rubros de un CUIT y lo facturado afuera cargado a mano;
+- algo de estado: claves guardadas, el aviso de clave rechazada, el límite de fiado por defecto y las
+  condiciones de IVA de ARCA.
 
 ## La base también controla
 
@@ -60,16 +66,19 @@ seguridad. Un **trigger** es código que SQLite corre solo cuando cambia una tab
   `movimiento_stock`, y los productos de una oferta de grupo los mantienen tres triggers sobre `producto`. No
   hay más que esos cuatro; `grep 'escribe en' docs/sistema/generado/tablas.md` los lista.
 
-`INSERT OR REPLACE` e `INSERT OR IGNORE` no sirven sobre un registro: sus triggers de alta frenan la fila
-repetida con un error. Para saber si algo ya se hizo, primero se busca por su clave.
+No usar `INSERT OR REPLACE` ni `INSERT OR IGNORE` sobre un registro. Casi siempre un trigger de alta frena la
+fila repetida con un error, pero hay índices únicos que ningún trigger mira (por ejemplo, `oferta_aviso` por
+venta y oferta): ahí `OR IGNORE` no guarda nada y no avisa. Para saber si algo ya se hizo, primero se busca por
+su clave.
 
 ## Agregar una migración
 
 Se crea un archivo `.sql` en `backend/migrations/` con el número siguiente; el programa la aplica al arrancar.
 El cómo está en la skill `.agents/skills/sqlite-migraciones/SKILL.md`. Lo que más se olvida:
 
-- **Una columna nueva en un registro no queda protegida sola.** Los triggers `*_inmutable` nombran las columnas
-  una por una: hay que borrarlo y crearlo de nuevo con la columna sumada, como hizo la 0040.
+- **En un registro que cambia de estado, una columna nueva no queda protegida sola.** Los triggers `*_inmutable`
+  nombran las columnas una por una: hay que borrarlo y crearlo de nuevo con la columna sumada, como hizo la
+  0040. Los `*_sin_update` cubren todas.
 - **Un `CHECK` o un `UNIQUE` de la tabla no se cambian.** Se rehace la tabla entera, con sus índices y triggers.
   La 0119 es un ejemplo. Un valor nuevo en una lista cerrada (medio, tipo, origen, estado) casi siempre pide
   esto.
