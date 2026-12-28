@@ -261,7 +261,7 @@ func (s *Servicio) sinConfirmar(ctx context.Context, i *IntentoQR) error {
 	}
 	aviso := "No pudimos confirmar el " + que + " de " + dinero.FormatearPantalla(i.MontoCentavos) + ": revisá en Mercado Pago."
 	r := respuestaDe(*i)
-	r.Motivo, r.Aviso = aviso, aviso
+	r.Motivo, r.Aviso, r.SinConfirmar = aviso, aviso, true
 	respuesta, err := r.texto()
 	if err != nil {
 		return err

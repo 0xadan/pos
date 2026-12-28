@@ -518,6 +518,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
           cerradoPorCajero = ''
           pasandoAMano = false
           if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
+          else if (r.sinConfirmar === true) leerCobroQR()
           else {
             audio.error()
             noCobradoQR = `No se cobró: ${r.mensaje || 'El cobro se canceló.'}`
@@ -628,6 +629,13 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
             cobroPrevio = null
             cobroQR.cerrar()
             void volverDeEspera(c.ventaId)
+            break
+          case 'cancelado-sin-confirmar':
+            // Lo dice y lo hace sonar «revisá en Mercado Pago» (`sinVenta`); se relee por si no llegó por /ws.
+            cobroPrevio = null
+            cobroQR.cerrar()
+            void volverDeEspera(c.ventaId)
+            leerCobroQR()
             break
           case 'volver-error':
             audio.error()

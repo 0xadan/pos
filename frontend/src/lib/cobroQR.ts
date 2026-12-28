@@ -35,6 +35,8 @@ export interface CobroQR {
   cuentaCobroId: number
   montoCentavos: number
   venceEn: string
+  /** Cancelado sin saber si el cliente pagó: no es «No se cobró» (RF-08). */
+  sinConfirmar?: boolean
   sinConexion: boolean
   mensaje: string
   imprimir: boolean
@@ -164,6 +166,7 @@ function cobroDeJSON(o: Objeto): CobroQR {
     cuentaCobroId: Number(o.cuenta_cobro_id),
     montoCentavos: Number(o.monto_centavos),
     venceEn: String(o.vence_en),
+    ...(o.sin_confirmar === true ? { sinConfirmar: true } : {}),
     sinConexion: o.sin_conexion === true,
     mensaje: String(o.mensaje ?? ''),
     imprimir: o.imprimir === true,

@@ -547,6 +547,29 @@ test('cobroQR_429_60s: a los 60 s aparece «Ya pagó: cargar a mano» como botó
   }
 })
 
+// RF-08: vence sin que Mercado Pago haya contestado nunca. Pudo haberse pagado: queda solo «revisá en Mercado Pago», sin
+// «No se cobró», que invita a cobrar dos veces.
+test('cobroQR_sinConfirmar: vencido sin respuesta no dice que no se cobró', async ({ page }) => {
+  test.setTimeout(150_000)
+  const id = await preparar(page, 'TEST-qr-caido-sinconfirmar')
+  try {
+    await guardarFlags(page, { mp_qr_vencimiento: 'PT30S' })
+    await pedirQR(page, id)
+    const aviso = page.getByTestId('aviso-qr-sin-venta')
+    await expect(aviso).toContainText('No pudimos confirmar el cobro QR de $13.000: revisá en Mercado Pago.', { timeout: 100_000 })
+    await expect(espera(page)).toHaveCount(0)
+    // El ticket vuelve a la caja; recién ahí saldría el otro aviso.
+    await expect(page.getByTestId('boton-cobrar')).toBeEnabled()
+    await page.waitForTimeout(1_000)
+    await expect(page.getByTestId('aviso-qr-no-cobrado')).toHaveCount(0)
+    await expect(page.getByText('No se cobró')).toHaveCount(0)
+    await aviso.getByRole('button', { name: 'Entendido' }).click()
+    await expect(aviso).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
 // RF-77: Mercado Pago no responde → «Ya pagó: cargar a mano» y cobrar a mano.
 test('cobroQR_manual: sin conexión se cobra a mano con el aviso', async ({ page }) => {
   test.setTimeout(60_000)

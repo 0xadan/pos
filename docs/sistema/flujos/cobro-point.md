@@ -105,7 +105,7 @@ Vale la tabla de [cobro con QR](cobro-qr.md). Lo que cambia:
 | **Se repite el pedido** | Con la misma cuenta, monto, cuotas y recargo, devuelve el intento abierto. Con otros, `cobro_en_curso` | La misma espera, o un aviso |
 | **No se puede cancelar** | La cuenta queda ocupada hasta que Mercado Pago contesta. **La orden sigue viva y se puede pagar.** No se cierra sola mientras se conozca la orden y el token ande | Que no se pudo cancelar. Si además Mercado Pago no contesta, puede pasarlo a mano y cobrar por otro medio, después de ver que la terminal ya no muestra el cobro |
 | **Vence y 30 segundos después sigue pendiente** | El sistema la cancela y pregunta. Queda `Cancelado`, pero marcado como vencido | «El cobro en el Point venció», con cobrar de nuevo o volver al ticket |
-| **Vence y nunca se supo si hubo orden** | `Cancelado` con `COBRO_QR_SIN_CONFIRMAR` y no se pregunta más | Lo mismo que en el QR, con el mismo «No se cobró:» adelante, que es un error anotado |
+| **Vence y nunca se supo si hubo orden** | `Cancelado` con `COBRO_QR_SIN_CONFIRMAR` y no se pregunta más | Lo mismo que en el QR: «No pudimos confirmar el cobro con tarjeta… revisá en Mercado Pago» |
 
 La última fila es el mismo hueco del QR, con el mismo arreglo decidido y sin programar
 (`docs/decisiones/0139-orden-qr-sin-confirmar.md`).

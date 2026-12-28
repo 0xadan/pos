@@ -106,6 +106,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Se sacaron aclaraciones repetidas o de más en la caja, el cobro, Compras, Productos, Cobros y Configuración.
 - **La tarjeta a mano se cobra sin lote ni cupón.** Se cargan solo la marca y las cuotas, y no aparecen los lotes en Cobros, en Hoy ni en el Cierre Z. Si algún día querés controlarlos, prendé «Controlar lotes de tarjeta» en Configuración › Cuentas de cobro, con tu PIN. Con la opción apagada, el sistema no puede avisarte si cargás dos veces el mismo pago (T-NUE-142, propuesta 0140).
 ### Corregido
+- **Un cobro con QR o Point que no se pudo confirmar ya no dice «No se cobró».** El cliente pudo haber pagado: queda solo «No pudimos confirmar el cobro… revisá en Mercado Pago», hasta tocar «Entendido». Antes salían los dos avisos juntos y se podía cobrar dos veces.
 - **Los permisos del cajero ahora sirven en la caja.** Si le diste permiso para descuentos o para abrir el cajón, `D` y `G` ya no le piden tu PIN; antes lo pedían igual. Si se lo sacás con la caja abierta, el PIN vuelve a aparecer. Queda anotado como siempre.
 - **Conciliación, «Para revisar»:** el negocio se corta con «…» en un renglón; si pasás el mouse, aparece el nombre entero.
 - **«Cómo va el turno» y Cierre Z:** «1 venta · lote 10» va en un renglón. Con varios lotes, baja de renglón.

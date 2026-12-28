@@ -16,14 +16,6 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
 
 ## Plata y facturación
 
-- **Media.** Un cobro con QR o Point que quedó **sin confirmar** se anuncia en la caja como «No se cobró». El servidor lo
-  cierra con el motivo «No pudimos confirmar el cobro QR de $X: revisá en Mercado Pago.» (`sinConfirmar`,
-  `backend/internal/pos/servicio/seguidor_qr.go`), y el caso `cancelado-aviso` de
-  `frontend/src/stores/cobroCaja.svelte.ts` le pone adelante «No se cobró: » a cualquier motivo. El cajero lee las dos
-  cosas juntas, además del aviso correcto. Pudo haberse cobrado: si se guía por las primeras palabras, le cobra dos
-  veces al cliente. Es distinto del seguimiento pendiente del ADR 0139. No alcanza con sacar el «No se cobró: », porque
-  una cancelación común lo necesita, y en `cobro_qr` no viene nada que distinga los dos casos salvo el texto: falta una
-  marca. Sale de leer el código; no se reprodujo. Tandas 5 y 13.
 - **Baja.** Point: un corte de luz seguido de un 429 hace olvidar que puede haber una orden viva. Si la PC se apaga al
   mandar la orden, al volver el reenvío está en duda (`enDuda`, en `enviarPoint`,
   `backend/internal/pos/servicio/cobro_point.go`). Si ese reenvío recibe un 429, marca `sinOrden`, que solo es cierto

@@ -85,6 +85,14 @@ describe('accionCobro', () => {
     expect(accionCobro(cobro({ estado: 'Cancelado' }), '7-0')).toBe('cancelado-aviso')
   })
 
+  it('RF-08: Cancelado sin confirmar no es «No se cobró», lo haya cerrado quien lo haya cerrado', () => {
+    for (const medio of ['QR', 'POINT'] as const) {
+      const c = cobro({ medio, estado: 'Cancelado', sinConfirmar: true })
+      expect(accionCobro(c, '')).toBe('cancelado-sin-confirmar')
+      expect(accionCobro(c, '7-1')).toBe('cancelado-sin-confirmar')
+    }
+  })
+
   it('Aprobado no parcial avisa la venta cobrada', () => {
     expect(accionCobro(cobro({ estado: 'Aprobado' }), '')).toBe('avisar-cobrada')
   })

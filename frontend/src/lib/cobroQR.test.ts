@@ -126,6 +126,14 @@ describe('cliente del cobro QR (RF-08)', () => {
     })
   })
 
+  // RF-08: Cancelado porque no se supo si se pagó, distinto de cancelado.
+  it('sin_confirmar llega a la pantalla solo cuando viene', async () => {
+    const cancelado = { ...JSON_COBRO, estado: 'Cancelado' }
+    const { cliente } = armar({ cobro: { ...cancelado, sin_confirmar: true } }, { cobro: cancelado })
+    expect(await cliente.verificar()).toEqual({ ...COBRO, estado: 'Cancelado', sinConfirmar: true })
+    expect(await cliente.verificar()).toEqual({ ...COBRO, estado: 'Cancelado' })
+  })
+
   it('entendido manda el intento y devuelve lo que queda', async () => {
     const { cliente, llamadas } = armar({ pagos_sin_venta: [JSON_SIN_VENTA] })
     expect(await cliente.entendido(9)).toEqual([SIN_VENTA])

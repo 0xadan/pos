@@ -54,6 +54,11 @@ func TestSeguidor_TimeoutSinOrden_PasadoVenceMasMargen_Cierra_R21(t *testing.T) 
 			if len(l) != 1 || !strings.Contains(l[0].Mensaje, "revisá en Mercado Pago") {
 				t.Errorf("aviso pendiente = %+v; quiero «revisá en Mercado Pago»", l)
 			}
+			// RF-08: la caja lo distingue de un cobro cancelado, que sí dice «No se cobró».
+			av := e.avisos.de("cobro_qr")
+			if len(av) == 0 || av[len(av)-1]["estado"] != "Cancelado" || av[len(av)-1]["sin_confirmar"] != true {
+				t.Errorf("último cobro_qr = %v; quiero Cancelado con sin_confirmar", av)
+			}
 			// Libera la cuenta: se puede abrir otro cobro.
 			if n := e.contar("SELECT count(*) FROM intento_cobro WHERE estado IN ('Creado','EsperandoPago','Timeout')"); n != 0 {
 				t.Errorf("intentos abiertos = %d; quiero 0", n)

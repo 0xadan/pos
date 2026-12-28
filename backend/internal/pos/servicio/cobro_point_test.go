@@ -990,6 +990,9 @@ func TestCobroPoint_Reenvio429RechazoYVencimientoSinOrden_RF53_RN03(t *testing.T
 			!strings.Contains(l[0].Mensaje, "revisá en Mercado Pago") {
 			t.Errorf("aviso = %+v, %v; quiero «cobro con tarjeta… revisá en Mercado Pago»", l, err)
 		}
+		if av := e.avisos.de("cobro_qr"); len(av) == 0 || av[len(av)-1]["sin_confirmar"] != true {
+			t.Errorf("último cobro_qr = %v; quiero sin_confirmar", av)
+		}
 		if got := len(e.tp.LlamadasCobro()); got != cobrosIniciales {
 			t.Errorf("LlamadasCobro = %d; no debía emitir otro POST vencido", got)
 		}

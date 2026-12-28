@@ -13,6 +13,7 @@ export type AccionCobro =
   | 'avisar-cobrada'
   | 'cancelado-aviso'
   | 'cancelado-mudo'
+  | 'cancelado-sin-confirmar'
   | 'volver-error'
   | 'ninguna'
 
@@ -41,6 +42,8 @@ export function accionCobro(c: CobroQR, cerradoPorCajero: string): AccionCobro {
   }
   if (c.estado === 'Aprobado') return 'avisar-cobrada'
   if (c.estado === 'Cancelado') {
+    // Pudo haberse pagado: nunca «No se cobró» (RF-08).
+    if (c.sinConfirmar === true) return 'cancelado-sin-confirmar'
     return cerradoPorCajero !== `${c.ventaId}-${c.numero}` ? 'cancelado-aviso' : 'cancelado-mudo'
   }
   if (botonesDe(c).includes('volver')) return 'volver-error'

@@ -164,10 +164,12 @@ type CobroQR struct {
 	MontoCentavos dinero.Centavos `json:"monto_centavos"`
 	VenceEn       time.Time       `json:"vence_en"`
 	// Vencido: el cobro terminó por vencimiento, aunque el estado sea Cancelado (B-058).
-	Vencido     bool   `json:"vencido,omitempty"`
-	SinConexion bool   `json:"sin_conexion"`
-	Mensaje     string `json:"mensaje"`
-	Imprimir    bool   `json:"imprimir"`
+	Vencido bool `json:"vencido,omitempty"`
+	// SinConfirmar: el Cancelado no quiere decir que no se cobró. Nunca se supo si el cliente pagó (RF-08).
+	SinConfirmar bool   `json:"sin_confirmar,omitempty"`
+	SinConexion  bool   `json:"sin_conexion"`
+	Mensaje      string `json:"mensaje"`
+	Imprimir     bool   `json:"imprimir"`
 	// RevisarPago: Mercado Pago respondió, pero ese pago no sirve para este cobro.
 	RevisarPago bool `json:"revisar_pago"`
 	// Limitado: Mercado Pago pidió esperar (429); ReintentoEn es la próxima
@@ -222,10 +224,11 @@ type respuestaIntento struct {
 	Status        string          `json:"status,omitempty"`
 	PagoID        string          `json:"pago_id,omitempty"`
 	MontoCentavos dinero.Centavos `json:"monto_centavos,omitempty"`
-	SinCobrar     bool            `json:"sin_cobrar,omitempty"` // aviso D6 ya emitido
-	Motivo        string          `json:"motivo,omitempty"`     // por qué no se cobró
-	Revisar       bool            `json:"revisar,omitempty"`    // el pago no sirve para este cobro
-	Aviso         string          `json:"aviso,omitempty"`      // pendiente hasta "Entendido"
+	SinCobrar     bool            `json:"sin_cobrar,omitempty"`    // aviso D6 ya emitido
+	Motivo        string          `json:"motivo,omitempty"`        // por qué no se cobró
+	Revisar       bool            `json:"revisar,omitempty"`       // el pago no sirve para este cobro
+	Aviso         string          `json:"aviso,omitempty"`         // pendiente hasta "Entendido"
+	SinConfirmar  bool            `json:"sin_confirmar,omitempty"` // se cerró sin saber si se pagó
 	// Transferencia automática: ventana fija y candidatas (sin datos del pagador).
 	VentanaDesde *time.Time               `json:"ventana_desde,omitempty"`
 	Candidatas   []CandidataTransferencia `json:"candidatas,omitempty"`
@@ -466,6 +469,7 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		c.Mensaje = r.Motivo
 	}
 	c.RevisarPago = r.Revisar
+	c.SinConfirmar = i.Estado == intentoCancelado && r.SinConfirmar
 	c.Vencido = i.Estado == intentoVencido || (i.Estado == intentoCancelado && r.Motivo == mensajeVencido)
 	if i.Estado == intentoAprobado && m.parcial {
 		c.Parcial, c.RestanteCentavos = true, m.restante

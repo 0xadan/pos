@@ -524,6 +524,12 @@ func TestCobroQR_CancelarContraPago_CP36(t *testing.T) {
 			if len(e.mp.cancelaciones) != 1 || e.mp.cancelaciones[0] != pagosdominio.ClaveCancelacion(clave) {
 				t.Errorf("cancelaciones = %v", e.mp.cancelaciones)
 			}
+			// Mercado Pago contestó: ninguno de estos cierres queda en duda.
+			for _, a := range e.avisos.de("cobro_qr") {
+				if _, hay := a["sin_confirmar"]; hay {
+					t.Errorf("cobro_qr = %v; no quiero sin_confirmar", a)
+				}
+			}
 		})
 	}
 }

@@ -116,7 +116,7 @@ cobrado a mano, sí.
 | **La orden vence y Mercado Pago lo informa** | El intento queda `Vencido` y el ticket se libera | «El QR venció sin pago», y «Cobrar de nuevo con QR» |
 | **Vence y 30 segundos después sigue pendiente** | El sistema la cancela y pregunta. Queda `Cancelado` | La espera se cierra y sale «No se cobró» con el motivo |
 | **El monto no coincide, o el pago es de otra venta** | No cierra la venta. Queda `Timeout`, marcado, y en la auditoría (`PAGO_QR_NO_COINCIDE`). Cancelar y revisar repiten el motivo | «Revisá el pago». Se sale con «Ya pagó: cargar a mano», después de mirar Mercado Pago |
-| **Nunca se sabe si se pagó** | Se cierra `Cancelado` con `COBRO_QR_SIN_CONFIRMAR` en la auditoría y **no se vuelve a preguntar** | «No pudimos confirmar el cobro… revisá en Mercado Pago». Hoy sale además con «No se cobró:» adelante, que es un error anotado en [hallazgos](../HALLAZGOS.md) |
+| **Nunca se sabe si se pagó** | Se cierra `Cancelado` con `COBRO_QR_SIN_CONFIRMAR` en la auditoría y **no se vuelve a preguntar** | «No pudimos confirmar el cobro… revisá en Mercado Pago», hasta tocar «Entendido». Nunca dice «No se cobró», porque no se sabe |
 
 **«Cobrar de nuevo» nunca reusa nada**: crea un intento nuevo, con clave y referencia nuevas.
 
@@ -140,11 +140,10 @@ Con la orden conocida y el token sano no se cierra solo: se sigue preguntando.
 El arreglo está **decidido y sin programar** (`docs/decisiones/0139-orden-qr-sin-confirmar.md`): seguir preguntando
 durante 24 horas y avisar si aparece, sin anotarlo ni facturarlo solo.
 
-**Qué recibe la pantalla.** Dos mensajes. En `cobro_qr` el estado es `Cancelado`, igual que en una cancelación común: lo
-único distinto es el texto de `mensaje`. No hay ninguna marca. Si hace falta, se suma a `CobroQR`, en el servidor
-(`vistaQR`, en `cobro_qr.go`) y en la pantalla (`cobroDeJSON`, en `frontend/src/lib/cobroQR.ts`), en vez de comparar el
-texto. `vistaQR` la puede sacar de lo que ya se guarda: un intento `Cancelado` con `Aviso` en su respuesta solo sale de
-`sinConfirmar`. El otro mensaje, `cobro_qr_sin_venta`, trae el aviso correcto, que queda hasta tocar «Entendido».
+**Qué recibe la pantalla.** Dos mensajes. En `cobro_qr` el estado es `Cancelado`, igual que en una cancelación común, y
+lo distingue la marca `sin_confirmar` (solo viene en este caso). Con ella la caja cierra la espera sin anunciar «No se
+cobró» y vuelve a pedir los avisos, por si el otro mensaje se perdió. Ese otro, `cobro_qr_sin_venta`, trae el aviso, que
+queda hasta tocar «Entendido». La marca la guarda `sinConfirmar` en la respuesta del intento y la publica `vistaQR`.
 
 **Cómo provocarlo sin Mercado Pago.** En desarrollo, con una cuenta cuyo token empiece con `TEST-qr-caido-` (o
 `TEST-point-caido-`): el Mercado Pago falso no responde nunca y el cobro se cierra solo 30 segundos después de vencer,
