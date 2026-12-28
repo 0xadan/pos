@@ -2,7 +2,7 @@
 
 Un cliente trae algo de vuelta, o se anula una venta entera ya cobrada. Leelo si vas a tocar cuánto se devuelve,
 por dónde vuelve la plata o qué se registra. Llega hasta que la nota de crédito queda pedida; cómo la autoriza
-ARCA va en su propio flujo (falta). Para salir de un cobro a medio pagar, es [cobro mixto](cobro-mixto.md).
+ARCA está en [nota de crédito](nota-de-credito.md). Para salir de un cobro a medio pagar, es [cobro mixto](cobro-mixto.md).
 
 ## Qué hace
 
@@ -86,7 +86,7 @@ pide la nota de crédito a ARCA. La factura cambia de estado recién cuando ARCA
 | **Se recarga la página sin respuesta** | La clave se pierde: un pedido nuevo es otra devolución. No puede pasar lo que queda por devolver | Hay que mirar el detalle de la venta antes de repetir |
 | **Se corta la luz antes de guardar** | No quedó nada | Se hace de nuevo |
 | **Se corta la luz después de guardar** | Está completa. La cola sigue al volver | El cajón se abre solo si no pasaron 60 segundos |
-| **ARCA rechaza la nota de crédito** | La devolución no se deshace | Queda en la pantalla Facturación pendiente, para reenviarla |
+| **ARCA rechaza la nota de crédito** | La devolución no se deshace | Queda en la pantalla Facturas, para reenviarla |
 | **La factura de la venta no se pudo armar** | Mientras se reintenta, `facturacion_con_error`: no deja devolver. Si el evento quedó en `ERROR`, se devuelve sin nota de crédito | Un error, o la devolución hecha con un aviso |
 
 ## Dónde tocar
@@ -96,7 +96,7 @@ pide la nota de crédito a ARCA. La factura cambia de estado recién cuando ARCA
 | Cuánto corresponde devolver | `backend/internal/pos/dominio/devolucion.go` **y** `frontend/src/lib/devolucionCantidades.ts`, que repite la cuenta para mostrar el importe |
 | Cuándo pide PIN | `RegistrarDevolucion` y `excedePermiso` |
 | Cómo vuelve el fiado o el turno que se afecta | `RegistrarDevolucionEnTx`, en `backend/internal/contabilidad/servicio/` |
-| Cuándo una factura deja devolver | `backend/internal/fiscal/servicio/` (módulo, falta) |
+| Cuándo una factura deja devolver | `BloqueoNC` y `bloqueoDeVenta`, en [fiscal: notas de crédito](../modulos/fiscal-notas-de-credito.md) |
 | Los textos por medio | `frontend/src/components/ModalDevolucion.svelte` y `frontend/src/lib/devolucionForm.ts` |
 | Seña o envase sin ticket | `DevolverSenaEnvaseSinTicket` |
 

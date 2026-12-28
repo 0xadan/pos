@@ -82,7 +82,7 @@ de la impresora.
 
 **9. Se revisa si hay algo que facturar.** Lo hace `backend/internal/fiscal/servicio/facturacion.go`. El
 efectivo no se factura, así que no crea nada. Si el cajero apretó la tecla `C` (hacer factura por la parte en
-efectivo o fiado), la arma y sigue el flujo de factura (falta).
+efectivo o fiado), la arma y sigue el flujo de [factura](factura.md).
 
 **10. Se imprime el ticket**, si se pidió. Con una factura en camino, espera su autorización de ARCA hasta 10
 segundos desde que se cobró. Si no llega, sale con la leyenda «Comprobante en trámite».

@@ -45,8 +45,8 @@ No frena todo. Un comprobante que ya tenía número se consulta en ARCA antes de
 terminal que estaba abierto solo se avisa: si ya estaba pagado, al abrir el POS se confirma y se factura.
 
 Tampoco frena un pedido de factura que en la copia todavía no tenía comprobante (`VentaConfirmada`,
-`VentaFacturacionPedida`, `CobroCCFacturacionPedida`): sale como siempre, **aunque ya se haya emitido después de
-la copia** (ADR 0083, límites conocidos).
+`VentaFacturacionPedida`, `CobroCCFacturacionPedida` y el `CobroRecibidoFacturacionPedida` que pidió el Dueño a mano):
+sale como siempre, **aunque ya se haya emitido después de la copia** (ADR 0083, límites conocidos).
 
 Trabaja sobre una base que puede ser de una versión vieja, sin las últimas tablas. Una tabla nueva que se
 consulte ahí tiene que preguntar antes si existe.

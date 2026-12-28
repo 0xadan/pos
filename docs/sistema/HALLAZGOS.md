@@ -28,6 +28,12 @@ Formato: gravedad, qué pasa, evidencia (archivo y función), tanda. Primero lo 
   sola al reabrir la ventana. Si para entonces el QR ya se resolvió y queda deuda, se anota un cobro que quizá no se
   hizo. Pasa con efectivo o con el Dueño operando; con un Cajero y otro medio lo frena el PIN. Muy poco probable: la
   ventana normalmente muestra el QR esperando y no deja cobrar. Sale de leer el código; no se reprodujo. Tanda 6.
+- **Baja.** La nota de crédito de un cobro recibido no lleva clave contra repetidos (`NotaCreditoCobro`,
+  `backend/internal/fiscal/servicio/nota_credito_cobro.go`); las otras dos sin devolución sí la exigen (ADR 0093 y 0109).
+  Con la pantalla no hay riesgo: pide siempre el total, y repetirlo choca con la nota en trámite o sin saldo. Una nota
+  **parcial**, que solo se puede pedir por la API (ADR 0048), repetida cuando la primera ya tiene CAE y queda saldo, haría
+  una segunda nota y anularía de más. Importa si algún día se agrega la parcial a la pantalla. Sale de leer el código; no se
+  reprodujo. Tanda 7.
 
 ## Otros
 

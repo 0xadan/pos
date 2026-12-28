@@ -2,7 +2,8 @@
 
 La caja y la cuenta de los clientes: el turno, el efectivo que entra y sale, el Cierre Z, el fiado y el cobro de
 deudas. Este archivo es el índice: de acá se pasa a una de las partes. No cubre cómo se cierra una venta
-([pos](pos.md)), cómo se le pide algo a Mercado Pago ([pagos](pagos.md)) ni cómo se emite una factura (falta, tanda 7).
+([pos](pos.md)), cómo se le pide algo a Mercado Pago ([pagos](pagos.md)) ni cómo se emite una factura
+([fiscal](fiscal.md)).
 
 ## Para qué está
 

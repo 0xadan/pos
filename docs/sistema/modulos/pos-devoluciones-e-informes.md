@@ -8,7 +8,7 @@ devolución](../flujos/devolucion.md). Las tablas, en [Datos: ventas](../datos/v
 ## Para qué está
 
 Una venta cobrada no se borra, y en ella solo cambian el estado y la cantidad devuelta de cada renglón. Lo demás
-se anota aparte: una devolución, una nota de crédito (módulo `fiscal`, falta) o un renglón de auditoría.
+se anota aparte: una devolución, una [nota de crédito](fiscal-notas-de-credito.md) o un renglón de auditoría.
 
 ## Devolver una venta
 

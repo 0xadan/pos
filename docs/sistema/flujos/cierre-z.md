@@ -67,7 +67,7 @@ cobros recibidos que mostró.
 pantalla lo dice. La cola también se mira sola cada segundo, así que el Z puede salir mientras se hace la copia.
 
 **8. La pantalla muestra «Turno cerrado»**, con la diferencia, las facturas pedidas y el estado de la copia. La cola
-imprime el Z y las facturas siguen su camino (falta, tanda 7).
+imprime el Z y las facturas siguen [su camino](cobros-recibidos.md).
 
 ## Lo que hace la transacción, en orden
 

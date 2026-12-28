@@ -75,7 +75,8 @@ Dueño: nadie comprobó que esa plata entró.
 hasta que tenga la autorización de ARCA. El comprobante impreso la espera hasta 10 segundos.
 
 **Qué se factura.** Un pago digital factura solo lo que cubre compras **sin factura**, más lo que queda a favor. El
-efectivo no se factura, salvo con «Hacer factura por este pago». Los detalles son de `fiscal` (falta, tanda 7).
+efectivo no se factura, salvo con «Hacer factura por este pago». Los detalles están en
+[Qué se factura](../modulos/fiscal-politica.md).
 
 ## Qué pasa si falla acá
 

@@ -3,7 +3,7 @@
 La plata que entra a una cuenta de Mercado Pago sin que el sistema la haya pedido: alguien transfirió directo, o
 pagó con un QR que no era el de la caja. Acá está cómo se lee, cómo se une con una venta y qué la deja «A revisar».
 Las tablas y los estados están en [Datos: cobros recibidos](../datos/cobros-recibidos.md); el recorrido hasta la
-factura irá en su propio flujo (falta, tanda 7). El índice está en [pagos](pagos.md).
+factura, en su [flujo](../flujos/cobros-recibidos.md). El índice está en [pagos](pagos.md).
 
 ## Para qué está
 

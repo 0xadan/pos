@@ -2,7 +2,7 @@
 
 El ticket, la venta, su cobro, sus devoluciones y los informes de lo vendido. Es la caja vista desde el
 servidor. Este archivo es el índice: de acá se pasa a una de las tres partes. No hace falta para tocar cómo
-habla el sistema con Mercado Pago (módulo [pagos](pagos.md)) ni con ARCA (módulo `fiscal`, falta).
+habla el sistema con Mercado Pago (módulo [pagos](pagos.md)) ni con ARCA (módulo [fiscal](fiscal.md)).
 
 ## Para qué está
 
